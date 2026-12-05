@@ -1,8 +1,10 @@
-# How to Wire Your Model (`noblewoods`)
+# Interconnect-Bounded LLM Inference (`noblewoods`)
 
-> **Circuit-calibrated 2D on-chip interconnect vs. 3D hybrid-bonded SRAM-on-logic simulator — bridging 45nm SPICE physics to modern LLM rooflines (*Inkling 2 Mini* & *Qwen4-35B-A3B*).**
+> **Circuit-calibrated 2D, 2.5D, and 3D hybrid-bonding interconnect frontiers for sparse and recurrent LLM architectures — bridging 45 nm BSIM4 SPICE + layout physics to dual time/energy rooflines.**
 
-In [*How to Scale Your Model*](https://jax-ml.github.io/scaling-book/), hardware bandwidth $W$ and compute $C_{\text{peak}}$ are black-box datasheet constants, and wire energy is ignored. **This project builds the silicon prequel:** deriving $W(M, p, V_{\text{DD}})$, $E_{\text{bit}}(M, p, V_{\text{DD}}, \alpha)$, and dual ridge points ($B_{\text{crit}}^{\text{time}}$ vs. $B_{\text{crit}}^{\text{energy}}$) from 45nm BSIM4 SPICE + layout constraints, then mapping modern inference architectures directly onto the resulting silicon frontier.
+Analytical LLM roofline frameworks (*How to Scale Your Model*, `GenZ`, `LLM-Viewer`) treat hardware bandwidth $W$ and compute $C_{\text{peak}}$ as fixed scalar constants and omit interconnect energy. Physical packaging and interconnect estimators (`IntSim`, `CACTI-3DD`, `Omelet`) characterize static wire/link energies without modeling how modern decode operators—looped-layer weight reuse (**Inkling 2 Mini**), fixed recurrent states (**Qwen4-35B-A3B** Gated DeltaNet), fine-grained `8/256` MoE batch occupancy, and `NVFP4`/`MXFP8` bit-plane statistics—drive traffic.
+
+**`noblewoods`** bridges both layers: deriving $W_{\text{link}}(M, p, V_{\text{DD}})$, $E_{\text{bit}}(M, p, V_{\text{DD}}, \alpha)$, and coupled dual rooflines ($B_{\text{crit}}^{\text{time}}$ vs. $B_{\text{crit}}^{\text{energy}}$) directly from 45 nm `ngspice` BSIM4 simulations and layout constraints, with matching Cadence Spectre calibration decks.
 
 ---
 

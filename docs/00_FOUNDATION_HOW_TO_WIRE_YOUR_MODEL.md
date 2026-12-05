@@ -1,19 +1,25 @@
-# How to Wire Your Model: Foundational Research Document
+# Interconnect-Bounded LLM Inference: Foundational Research Specification
 
-**Project (`noblewoods`)** — *Circuit-Calibrated 2D Planar On-Chip Interconnects vs. 3D Face-to-Face Hybrid Bonding for Modern LLM Inference*  
+**Project (`noblewoods`)** — *Circuit-Calibrated 2D, 2.5D, and 3D Hybrid-Bonding Frontiers for Sparse and Recurrent LLM Architectures*  
 **Course Anchor:** Princeton ECE 462 (VLSI Design) — Energy, Delay/Performance, and Bandwidth  
 **Hardware Node:** 45 nm CMOS (`ngspice` BSIM4 Level-54 open model + Cadence Spectre/Virtuoso PEX calibration hooks)  
 **Target Workloads:** `Dense-3B-GQA`, Thinking Machines Lab **Inkling 2 Mini** (Looped MoE, `NVFP4`/`MXFP8`), and Alibaba **Qwen4-35B-A3B** (`3:1` Gated DeltaNet + Qwen Sparse Attention + 256-Expert MoE + Engram N-gram)
 
 ---
 
-## 1. Central Research Thesis
+## 1. Thesis, Motivation, and Literature Gap
 
-In [*How to Scale Your Model*](https://jax-ml.github.io/scaling-book/) and open-source LLM roofline tools (`GenZ`, `LLM-Viewer`, `DeepFlow`), hardware is abstracted down to two black-box constants—peak compute $C_{\text{peak}}$ (`TOPS`) and memory bandwidth $W$ (`TB/s`)—and **interconnect energy is omitted completely**. At the other end of the stack, physical EDA tools (`IntSim`, `CACTI-3DD`, `Open3DBench`) characterize wires and TSVs/bonds without modeling how **modern LLM execution mechanics** (MoE expert occupancy vs. batch size, looped-layer SRAM reuse, recurrent linear-attention states, and `FP4`/`FP8` bit-plane statistics) stress those interconnects.
+### Motivation
+Mark Horowitz (*ISSCC 2014*, *"Computing's Energy Problem"*) established that on-chip and off-chip data movement dominates arithmetic energy, and subsequent *Energy Roofline* formulations (Choi et al.) formalized energy bounds alongside the classic time Roofline (Williams et al., 2009). However, modern LLM systems and packaging have moved past the 2014 baseline along two orthogonal axes:
+1. **Packaging & Interconnects:** Industry is actively choosing among clustered 2D on-chip SRAM buses, 2.5D passive silicon interposers (`CoWoS`/`UCIe`), and 3D face-to-face (F2F) Cu-Cu hybrid bonding (`TSMC SoIC`, `IMEC` — `0.1–1.0 fF` at `1–5 µm` pitch up to `1.0–7.2 fF` at `~10 µm` DBI, targeting `20–50 fJ/bit` 3DIO PHYs vs. `0.5–1.0+ pJ/bit` for `30–100+ fF` microbumps).
+2. **Model Architectures:** Inference-oriented models increasingly rely on **looped weight reuse** (`Inkling 2 Mini`), **fixed-size recurrent state** (`Qwen4-35B-A3B` Gated DeltaNet), **fine-grained MoE** (`8/128` and `8/256` routing), and **4-bit floating-point (`NVFP4`)** representations.
 
-This project builds the missing bridge: **we derive $W_{\text{link}}(M, p, V_{\text{DD}})$, $E_{\text{bit}}(M, p, V_{\text{DD}}, \alpha)$, and a coupled Dual Roofline ($B_{\text{crit}}^{\text{time}}$ vs. $B_{\text{crit}}^{\text{energy}}$) directly from 45 nm transistor SPICE simulations and I/O layout geometry**, then evaluate what 2D global metal interconnects vs. 3D face-to-face (F2F) hybrid bonding actually buy for frontier inference architectures.
+**The Scientific Gap:** Existing LLM roofline simulators (*How to Scale Your Model*, `GenZ`, `LLM-Viewer`) treat bandwidth $W$ as a fixed scalar constant and omit interconnect physics. Conversely, VLSI interconnect estimators (`IntSim`, `CACTI-3DD`, `Omelet`) characterize static wire/link metrics without modeling how looped reuse, recurrent states, MoE batch occupancy, and quantized bit-plane coupling drive traffic.
 
-### Four Falsifiable Hypotheses (and Where Each One Can Fail)
+### Central Thesis
+By deriving $W_{\text{link}}(M, p, V_{\text{DD}})$ and $E_{\text{bit}}(M, p, V_{\text{DD}}, \alpha)$ directly from 45 nm BSIM4 SPICE and layout geometry, we can quantify the exact physical ceilings—transceiver overhead, layout pitch $p^* = \sqrt{A_{\text{I/O}}}$, SRAM array floor (`65 fJ/bit`), and 3D SRAM overhang ($A_{\text{SRAM}} > A_{\text{logic}}$)—that govern throughput (`Tokens/s`) and energy efficiency (`Tokens/J`) across **2D**, **2.5D**, and **3D** architectures for sparse and recurrent LLMs.
+
+### Four Falsifiable Hypotheses (and Explicit Failure Conditions)
 
 | Hypothesis | Claim | Mechanism / Physics | How It Can Fail (Critical Self-Test) |
 | :--- | :--- | :--- | :--- |

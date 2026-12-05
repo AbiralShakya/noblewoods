@@ -70,7 +70,7 @@ To test whether clever 2D floorplanning or 2.5D chiplet packaging eliminates the
   * `2.5D Interposer` (`10.21 mm`, `0.37 TB/s`): `188.1` / `281.1 Tok/J` — thick `35 Ω/mm` RDL saves wire energy over 2D `Slab`, **but microbump shoreline (`35 µm` pitch) crushes bandwidth (`0.37 TB/s`)**.
   * `2D Checkerboard (4×4 islands)` (`2.72 mm` local, `5.95 TB/s`): `209.8` / `311.9 Tok/J` — beats `2.5D` in both efficiency and throughput (`5,696` vs. `370 tok/s`).
   * `3D 4 µm @ 0.65V` (`306.7 TB/s`): **`936.8` / `1,468.8 Tok/J`** — still `4.5×–4.7×` higher efficiency and `8.5×–9.3×` faster than the best clustered 2D layout!
-* **Iso-100 mm² Co-Design Maps (`fig10`):** Sweeping logic fraction $\phi \in [0.15, 0.85]$ at fixed `100 mm²` silicon area proves that **different models select different chip shapes**: `Dense-3B` and `Qwen4-35B-A3B` form U-shaped 2D/2.5D curves (minimizing Manhattan wire distance away from `50/50`), whereas **Inkling 2 Mini** climbs monotonically with SRAM share until its **`~12 MB` (`65%` SRAM) looped-core working-set knee** (`940.3 Tok/J` on 3D).
+* **Iso-100 mm² Co-Design Maps (`fig10`):** Sweeping logic fraction $\phi \in [0.15, 0.85]$ at fixed `100 mm²` silicon area proves that **different models select different chip shapes**: `Dense-3B` and `Qwen4-35B-A3B` form U-shaped 2D/2.5D curves (minimizing Manhattan wire distance away from `50/50`), whereas **Inkling 2 Mini** climbs monotonically with SRAM share until saturating at the parameterized per-tile looped working-set threshold (`working_set_mb = 12.0`, `65%` SRAM on 3D at `940.3 Tok/J`).
 
 ---
 

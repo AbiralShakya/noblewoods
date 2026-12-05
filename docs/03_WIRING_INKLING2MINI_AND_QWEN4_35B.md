@@ -27,7 +27,7 @@ In **Inkling 2 Mini**, layers `6–17` execute **three times sequentially** per 
 1. **The Wire Penalty on Eviction (`fig8` left):**
    * **If local SRAM evicts looped weights (`cache_hit = 0%`):** Total bytes moved across the bus at $B=4, S=4096$ jumps to **`7.64 GB`**, trapping efficiency at **`50.8 Tokens/J` (2D)** and **`581.8 Tokens/J` (3D)**.
    * **If local SRAM retains the looped core (`cache_hit = 100%`):** Off-tile wire fetches drop to **`4.50 GB`** (`41%` less wire traffic!), boosting efficiency by **`1.73×` in 2D (`87.9 Tokens/J`)** and **`1.49×` in 3D (`864.4 Tokens/J`)**.
-   * **Physical takeaway:** Layer looping without sufficient fast local SRAM *multiplies* wire energy; 3D hybrid bonding over stacked SRAM directly turns Inkling's looped core from a memory bottleneck into free compute depth.
+   * **Physical takeaway:** Layer looping without sufficient fast local SRAM *multiplies* wire energy; 3D hybrid bonding over stacked SRAM directly turns Inkling's looped core from a memory bottleneck into free compute depth. *(Modeling note: in `arch/tile.py`, `working_set_mb = 12.0` is an explicitly parameterized per-tile shard threshold representing a multi-tile slice of the looped block, not an intrinsic constant of Inkling 2 Mini's `~6.6 GB` full looped core.)*
 2. **Global vs. Sliding-Window Attention (`fig5` left):**
    * `20` of `24` layers cap KV reads at `1,024` tokens, while `4` global GQA layers still grow linearly with $S$. Out at $S = 128\text{K}$ (`B=1`), Inkling's decode energy rises `~2.3×` from `S=1K -> 128K` on 3D (`~1.8 -> 4.3 mJ/token`)—far milder than `Dense-3B`'s `~4.8×` jump, yet steeper than Qwen4.
 
