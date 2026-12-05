@@ -16,7 +16,7 @@ Models implemented:
 """
 
 from dataclasses import dataclass
-from typing import Dict, List, Literal
+from typing import Dict, List, Literal, Optional, Tuple
 
 from workloads.weight_stats import PrecisionKind
 
@@ -27,7 +27,10 @@ OpCategory = Literal[
     "moe_ffn",
     "dense_ffn",
     "ngram_lookup",
+    "optimizer_update",
 ]
+OptimizerKind = Literal["adamw", "muon"]
+ArchKind = Literal["dense_3b", "inkling_2_mini", "qwen4_35b_a3b"]
 
 
 @dataclass(frozen=True)
@@ -42,6 +45,12 @@ class OperatorWorkload:
     act_bytes: float             # Activation / residual bytes moved
     precision: PrecisionKind     # Primary weight/compute precision
     is_loop_revisit: bool = False  # True on passes 2 & 3 of Inkling 2 Mini's looped core
+    raw_weight_bytes: Optional[float] = None  # Un-discounted logical weight bytes (before loop cache factor)
+    state_footprint_bytes: float = 0.0        # Resident memory footprint for SRAM capacity spill accounting
+
+    @property
+    def full_weight_bytes(self) -> float:
+        return self.raw_weight_bytes if self.raw_weight_bytes is not None else self.weight_bytes
 
     @property
     def total_bytes(self) -> float:
@@ -62,6 +71,13 @@ class ModelSummary:
     active_params_per_visit_b: float
     logical_passes: int
     operators: List[OperatorWorkload]
+    d_model: int = 0
+    top_k: int = 0
+    batch_size: int = 1
+    seq_len: int = 4096
+    tokens_per_step: int = 0  # 0 => inference uses evaluator batch_size; >0 => explicit training tokens
+    is_training: bool = False
+    optimizer: Optional[str] = None
 
     @property
     def total_macs(self) -> float:
@@ -141,6 +157,7 @@ def build_dense_baseline(
                 state_bytes=kv_bytes,
                 act_bytes=batch_size * d * 2.0,
                 precision="bf16",
+                state_footprint_bytes=kv_bytes,
             )
         )
         ops.append(
@@ -162,6 +179,10 @@ def build_dense_baseline(
         active_params_per_visit_b=phys_b,
         logical_passes=n_layers,
         operators=ops,
+        d_model=d,
+        top_k=0,
+        batch_size=batch_size,
+        seq_len=seq_len,
     )
 
 
@@ -169,6 +190,7 @@ def build_inkling_2_mini(
     batch_size: int = 1,
     seq_len: int = 4096,
     loop_sram_cache_hit: float = 0.55,
+    weight_precision: Optional[PrecisionKind] = None,
 ) -> ModelSummary:
     """Thinking Machines Lab Inkling 2 Mini (Looped MoE, NVFP4/MXFP8).
 
@@ -201,7 +223,7 @@ def build_inkling_2_mini(
 
     ops: List[OperatorWorkload] = []
     for phys_idx, loop_iter in schedule:
-        prec: PrecisionKind = "nvfp4" if phys_idx < 20 else "mxfp8"
+        prec: PrecisionKind = weight_precision if weight_precision is not None else ("nvfp4" if phys_idx < 20 else "mxfp8")
         bpp = _bytes_per_param(prec)
         revisit = loop_iter > 0
         # If local SRAM holds part of the looped core (layers 6-17), passes 2 & 3 avoid re-fetching
@@ -218,6 +240,7 @@ def build_inkling_2_mini(
                 act_bytes=batch_size * d * 4 * 2.0,
                 precision=prec,
                 is_loop_revisit=revisit,
+                raw_weight_bytes=qkv_params * bpp,
             )
         )
 
@@ -234,6 +257,7 @@ def build_inkling_2_mini(
                 act_bytes=batch_size * d * 2.0,
                 precision="bf16",
                 is_loop_revisit=revisit,
+                state_footprint_bytes=kv_bytes if not revisit else 0.0,
             )
         )
 
@@ -247,6 +271,7 @@ def build_inkling_2_mini(
                 act_bytes=batch_size * n_experts * 2.0,
                 precision="bf16",
                 is_loop_revisit=revisit,
+                raw_weight_bytes=router_params * 2.0,
             )
         )
 
@@ -261,6 +286,7 @@ def build_inkling_2_mini(
                 act_bytes=batch_size * top_k * (d + d_ff_exp) * 2.0,
                 precision=prec,
                 is_loop_revisit=revisit,
+                raw_weight_bytes=unique_exp * one_exp_params * bpp,
             )
         )
 
@@ -272,6 +298,10 @@ def build_inkling_2_mini(
         active_params_per_visit_b=active_visits_b,
         logical_passes=len(schedule),
         operators=ops,
+        d_model=d,
+        top_k=top_k,
+        batch_size=batch_size,
+        seq_len=seq_len,
     )
 
 
@@ -330,6 +360,7 @@ def build_qwen4_35b_a3b(
                     state_bytes=state_elems * 2.0 * 2.0,  # read + write in BF16
                     act_bytes=batch_size * 32 * 128 * 2.0,
                     precision="bf16",
+                    state_footprint_bytes=state_elems * 2.0,
                 )
             )
         else:
@@ -358,6 +389,7 @@ def build_qwen4_35b_a3b(
                     state_bytes=kv_bytes,
                     act_bytes=batch_size * d * 2.0,
                     precision="bf16",
+                    state_footprint_bytes=kv_bytes,
                 )
             )
 
@@ -396,6 +428,7 @@ def build_qwen4_35b_a3b(
                 state_bytes=batch_size * 64.0 * 1024.0,  # ~64 KB scattered embedding vectors per token
                 act_bytes=batch_size * d * 2.0,
                 precision="bf16",
+                state_footprint_bytes=20.5e9,
             )
         )
 
@@ -407,4 +440,385 @@ def build_qwen4_35b_a3b(
         active_params_per_visit_b=active_b,
         logical_passes=n_layers,
         operators=ops,
+        d_model=d,
+        top_k=top_k,
+        batch_size=batch_size,
+        seq_len=seq_len,
+    )
+
+
+def _newton_schulz_5_macs(weight_matrices: List[Tuple[int, int]]) -> float:
+    """5 Newton-Schulz orthogonalization iterations (~15 * m * n * min(m, n) MACs across 2D matrices)."""
+    return sum(15.0 * float(m) * float(n) * float(min(m, n)) for m, n in weight_matrices)
+
+
+def build_training_step_workload(
+    arch: ArchKind,
+    batch_size: int = 32,
+    seq_len: int = 4096,
+    optimizer: OptimizerKind = "adamw",
+    weight_precision: PrecisionKind = "bf16",
+) -> ModelSummary:
+    """Build a full training-step workload (FWD + BWD + Optimizer Update Pass).
+
+    Args:
+        arch: Model architecture ("dense_3b", "inkling_2_mini", or "qwen4_35b_a3b").
+        batch_size: Sequences in the training step batch (total tokens = batch_size * seq_len).
+        seq_len: Sequence length per training sequence.
+        optimizer: "adamw" (~16 B/param state traffic, ~6 FLOPs/param) or
+            "muon" (~6 B/param momentum traffic on 2D matrices + 5 Newton-Schulz iterations).
+        weight_precision: Primary compute/weight storage precision during FWD/BWD.
+    """
+    tokens = max(1, batch_size * seq_len)
+    bpp = _bytes_per_param(weight_precision)
+    ops: List[OperatorWorkload] = []
+    weight_matrices: List[Tuple[int, int]] = []
+    non_matrix_params = 0.0
+
+    if arch == "dense_3b":
+        n_layers = 28
+        d = 2560
+        d_ff = 6912
+        n_q, n_kv, head_dim = 20, 4, 128
+        top_k = 0
+        q_dim = n_q * head_dim
+        kv_dim = n_kv * head_dim
+        qkv_params = d * (q_dim + 2 * kv_dim + q_dim)
+        ffn_params = 3 * d * d_ff
+
+        for l_idx in range(n_layers):
+            weight_matrices.extend([
+                (d, q_dim),
+                (d, kv_dim),
+                (d, kv_dim),
+                (q_dim, d),
+                (d, d_ff),
+                (d, d_ff),
+                (d_ff, d),
+            ])
+            ckpt_fp = tokens * d * 2.0
+            ops.append(
+                OperatorWorkload(
+                    name=f"train_dense_L{l_idx}_attn_proj",
+                    category="attn_proj",
+                    macs=3.0 * tokens * qkv_params,
+                    weight_bytes=3.0 * qkv_params * bpp,
+                    state_bytes=2.0 * ckpt_fp,
+                    act_bytes=3.0 * tokens * d * 4 * 2.0,
+                    precision=weight_precision,
+                    state_footprint_bytes=ckpt_fp,
+                )
+            )
+            attn_fwd = batch_size * 2.0 * n_q * head_dim * (seq_len * (seq_len + 1.0) / 2.0)
+            softmax_stat_bytes = tokens * n_q * 4.0
+            ops.append(
+                OperatorWorkload(
+                    name=f"train_dense_L{l_idx}_attn_core",
+                    category="attn_kv_or_state",
+                    macs=3.0 * attn_fwd,
+                    weight_bytes=0.0,
+                    state_bytes=2.0 * softmax_stat_bytes,
+                    act_bytes=3.0 * tokens * d * 2.0,
+                    precision="bf16",
+                    state_footprint_bytes=softmax_stat_bytes,
+                )
+            )
+            ops.append(
+                OperatorWorkload(
+                    name=f"train_dense_L{l_idx}_ffn",
+                    category="dense_ffn",
+                    macs=3.0 * tokens * ffn_params,
+                    weight_bytes=3.0 * ffn_params * bpp,
+                    state_bytes=2.0 * ckpt_fp,
+                    act_bytes=3.0 * tokens * (d + d_ff) * 2.0,
+                    precision=weight_precision,
+                    state_footprint_bytes=ckpt_fp,
+                )
+            )
+
+        base_name = "Dense-3B-GQA"
+        phys_b = n_layers * (qkv_params + ffn_params) / 1e9
+        active_b = phys_b
+        logical_passes = n_layers
+
+    elif arch == "inkling_2_mini":
+        d = 2304
+        n_q, n_kv, head_dim = 24, 8, 96
+        n_experts, top_k = 128, 8
+        d_ff_exp = 1200
+        q_dim = n_q * head_dim
+        kv_dim = n_kv * head_dim
+        qkv_params = d * (q_dim + 2 * kv_dim + q_dim)
+        router_params = d * n_experts
+        one_exp_params = 3 * d * d_ff_exp
+        unique_exp = _expected_unique_experts(n_experts, top_k, min(tokens, 4096))
+
+        for _ in range(24):
+            weight_matrices.extend([
+                (d, q_dim),
+                (d, kv_dim),
+                (d, kv_dim),
+                (q_dim, d),
+            ])
+            for _exp in range(n_experts):
+                weight_matrices.extend([
+                    (d, d_ff_exp),
+                    (d, d_ff_exp),
+                    (d_ff_exp, d),
+                ])
+            non_matrix_params += router_params
+        non_matrix_params += 0.5e9  # Embedding / LM head
+
+        schedule = [(i, 0) for i in range(6)]
+        for loop_iter in range(3):
+            for i in range(6, 18):
+                schedule.append((i, loop_iter))
+        schedule.extend([(i, 0) for i in range(18, 24)])
+        global_layers = {5, 11, 17, 23}
+
+        for phys_idx, loop_iter in schedule:
+            revisit = loop_iter > 0
+            ckpt_fp = tokens * d * 2.0
+            ops.append(
+                OperatorWorkload(
+                    name=f"train_inkling_L{phys_idx}_p{loop_iter}_attn_proj",
+                    category="attn_proj",
+                    macs=3.0 * tokens * qkv_params,
+                    weight_bytes=3.0 * qkv_params * bpp,
+                    state_bytes=2.0 * ckpt_fp,
+                    act_bytes=3.0 * tokens * d * 4 * 2.0,
+                    precision=weight_precision,
+                    is_loop_revisit=revisit,
+                    raw_weight_bytes=3.0 * qkv_params * bpp,
+                    state_footprint_bytes=ckpt_fp,
+                )
+            )
+            eff_s = seq_len if phys_idx in global_layers else min(seq_len, 1024)
+            attn_fwd = batch_size * 2.0 * n_q * head_dim * (eff_s * (seq_len - 0.5 * (eff_s - 1.0)))
+            softmax_stat_bytes = tokens * n_q * 4.0
+            ops.append(
+                OperatorWorkload(
+                    name=f"train_inkling_L{phys_idx}_p{loop_iter}_attn_core",
+                    category="attn_kv_or_state",
+                    macs=3.0 * attn_fwd,
+                    weight_bytes=0.0,
+                    state_bytes=2.0 * softmax_stat_bytes,
+                    act_bytes=3.0 * tokens * d * 2.0,
+                    precision="bf16",
+                    is_loop_revisit=revisit,
+                    state_footprint_bytes=softmax_stat_bytes,
+                )
+            )
+            ops.append(
+                OperatorWorkload(
+                    name=f"train_inkling_L{phys_idx}_p{loop_iter}_router",
+                    category="moe_router",
+                    macs=3.0 * tokens * router_params,
+                    weight_bytes=3.0 * router_params * 2.0,
+                    state_bytes=0.0,
+                    act_bytes=3.0 * tokens * n_experts * 2.0,
+                    precision="bf16",
+                    is_loop_revisit=revisit,
+                    raw_weight_bytes=3.0 * router_params * 2.0,
+                )
+            )
+            ops.append(
+                OperatorWorkload(
+                    name=f"train_inkling_L{phys_idx}_p{loop_iter}_moe_ffn",
+                    category="moe_ffn",
+                    macs=3.0 * tokens * top_k * one_exp_params,
+                    weight_bytes=3.0 * unique_exp * one_exp_params * bpp,
+                    state_bytes=2.0 * ckpt_fp,
+                    act_bytes=3.0 * tokens * top_k * (d + d_ff_exp) * 2.0,
+                    precision=weight_precision,
+                    is_loop_revisit=revisit,
+                    raw_weight_bytes=3.0 * unique_exp * one_exp_params * bpp,
+                    state_footprint_bytes=ckpt_fp,
+                )
+            )
+
+        base_name = "Inkling-2-Mini"
+        phys_b = (24 * (qkv_params + router_params + n_experts * one_exp_params) + 0.5e9) / 1e9
+        active_b = (48 * (qkv_params + top_k * one_exp_params)) / 1e9
+        logical_passes = len(schedule)
+
+    elif arch == "qwen4_35b_a3b":
+        d = 2048
+        n_layers = 40
+        n_experts, top_k = 256, 8
+        d_ff_exp = 512
+        one_exp_params = 3 * d * d_ff_exp
+        router_params = d * n_experts
+        unique_exp = _expected_unique_experts(n_experts, top_k, min(tokens, 4096))
+
+        for l_idx in range(n_layers):
+            is_qsa = (l_idx % 4 == 3)
+            ckpt_fp = tokens * d * 2.0
+            if not is_qsa:
+                proj_params = d * (16 * 128 * 2 + 32 * 128 * 2 + 32 * 128)
+                weight_matrices.extend([
+                    (d, 2048),  # Q
+                    (d, 2048),  # K
+                    (d, 4096),  # V
+                    (4096, d),  # O
+                    (d, 4096),  # gate/beta
+                ])
+                ops.append(
+                    OperatorWorkload(
+                        name=f"train_qwen4_L{l_idx}_deltanet_proj",
+                        category="attn_proj",
+                        macs=3.0 * tokens * proj_params,
+                        weight_bytes=3.0 * proj_params * bpp,
+                        state_bytes=2.0 * ckpt_fp,
+                        act_bytes=3.0 * tokens * d * 4 * 2.0,
+                        precision=weight_precision,
+                        state_footprint_bytes=ckpt_fp,
+                    )
+                )
+                # Chunkwise parallel DeltaNet training: recurrent state (32 * 128 * 128) per chunk of 64 tokens
+                n_chunks = max(1.0, seq_len / 64.0)
+                state_per_seq_bytes = 32 * 128 * 128 * 2.0
+                ops.append(
+                    OperatorWorkload(
+                        name=f"train_qwen4_L{l_idx}_deltanet_state",
+                        category="attn_kv_or_state",
+                        macs=3.0 * tokens * 32 * 128 * 128 * 2.0,
+                        weight_bytes=0.0,
+                        state_bytes=3.0 * batch_size * n_chunks * state_per_seq_bytes * 2.0,
+                        act_bytes=3.0 * tokens * 32 * 128 * 2.0,
+                        precision="bf16",
+                        state_footprint_bytes=batch_size * state_per_seq_bytes,
+                    )
+                )
+            else:
+                proj_params = d * (16 * 256 * 2 + 2 * 256 * 2) + d * (4 * 128 + 128)
+                weight_matrices.extend([
+                    (d, 4096),  # Q
+                    (4096, d),  # O
+                    (d, 512),   # K
+                    (d, 512),   # V
+                    (d, 512),   # sparse indexer Q
+                    (d, 128),   # sparse indexer K
+                ])
+                ops.append(
+                    OperatorWorkload(
+                        name=f"train_qwen4_L{l_idx}_qsa_proj",
+                        category="attn_proj",
+                        macs=3.0 * tokens * proj_params,
+                        weight_bytes=3.0 * proj_params * bpp,
+                        state_bytes=2.0 * ckpt_fp,
+                        act_bytes=3.0 * tokens * d * 4 * 2.0,
+                        precision=weight_precision,
+                        state_footprint_bytes=ckpt_fp,
+                    )
+                )
+                eff_s = min(seq_len, 2048)
+                qsa_fwd = batch_size * 2.0 * 16 * 256 * (eff_s * (seq_len - 0.5 * (eff_s - 1.0)))
+                softmax_stat_bytes = tokens * 16 * 4.0
+                ops.append(
+                    OperatorWorkload(
+                        name=f"train_qwen4_L{l_idx}_qsa_core",
+                        category="attn_kv_or_state",
+                        macs=3.0 * qsa_fwd,
+                        weight_bytes=0.0,
+                        state_bytes=2.0 * softmax_stat_bytes,
+                        act_bytes=3.0 * tokens * d * 2.0,
+                        precision="bf16",
+                        state_footprint_bytes=softmax_stat_bytes,
+                    )
+                )
+
+            non_matrix_params += router_params
+            ops.append(
+                OperatorWorkload(
+                    name=f"train_qwen4_L{l_idx}_router",
+                    category="moe_router",
+                    macs=3.0 * tokens * router_params,
+                    weight_bytes=3.0 * router_params * 2.0,
+                    state_bytes=0.0,
+                    act_bytes=3.0 * tokens * n_experts * 2.0,
+                    precision="bf16",
+                )
+            )
+            for _exp in range(n_experts + 1):
+                weight_matrices.extend([
+                    (d, d_ff_exp),
+                    (d, d_ff_exp),
+                    (d_ff_exp, d),
+                ])
+            ops.append(
+                OperatorWorkload(
+                    name=f"train_qwen4_L{l_idx}_moe_ffn",
+                    category="moe_ffn",
+                    macs=3.0 * tokens * (top_k + 1) * one_exp_params,
+                    weight_bytes=3.0 * (unique_exp + 1.0) * one_exp_params * bpp,
+                    state_bytes=2.0 * ckpt_fp,
+                    act_bytes=3.0 * tokens * (top_k + 1) * (d + d_ff_exp) * 2.0,
+                    precision=weight_precision,
+                    state_footprint_bytes=ckpt_fp,
+                )
+            )
+
+        # Engram N-gram lookup: forward gather + backward sparse gradient scatter
+        ops.append(
+            OperatorWorkload(
+                name="train_qwen4_engram_ngram_lookup",
+                category="ngram_lookup",
+                macs=0.0,
+                weight_bytes=0.0,
+                state_bytes=2.0 * tokens * 64.0 * 1024.0,
+                act_bytes=2.0 * tokens * d * 2.0,
+                precision="bf16",
+                state_footprint_bytes=20.5e9,
+            )
+        )
+        non_matrix_params += 2048.0 * 248320.0
+        base_name = "Qwen4-35B-A3B"
+        phys_b = (40 * (29e6 + (n_experts + 1) * one_exp_params) + 2048 * 248320) / 1e9
+        active_b = (40 * (29e6 + (top_k + 1) * one_exp_params)) / 1e9
+        logical_passes = n_layers
+    else:
+        raise ValueError(f"Unknown arch for training workload: {arch}")
+
+    # Optimizer Update Pass across all trainable physical parameters
+    matrix_params = sum(float(m) * float(n) for m, n in weight_matrices)
+    total_opt_params = matrix_params + non_matrix_params
+    if optimizer == "adamw":
+        # Reads & writes master FP32 weight + m + v + grad (~16 B/param), ~6 elementwise FLOPs/param (3 MACs)
+        opt_macs = 3.0 * total_opt_params
+        opt_bytes = 16.0 * total_opt_params
+    elif optimizer == "muon":
+        # 2D matrices: ~6 B/param (weight+grad+momentum, zero v variance buffer) + 5 Newton-Schulz iters
+        # Small 1D/router/embedding params fall back to AdamW (~16 B/param)
+        opt_macs = _newton_schulz_5_macs(weight_matrices) + 3.0 * non_matrix_params
+        opt_bytes = 6.0 * matrix_params + 16.0 * non_matrix_params
+    else:
+        raise ValueError(f"Unknown optimizer: {optimizer}")
+
+    ops.append(
+        OperatorWorkload(
+            name=f"train_optimizer_{optimizer}",
+            category="optimizer_update",
+            macs=opt_macs,
+            weight_bytes=0.0,
+            state_bytes=opt_bytes,
+            act_bytes=0.0,
+            precision="bf16",
+            state_footprint_bytes=opt_bytes,
+        )
+    )
+
+    return ModelSummary(
+        name=f"{base_name}-Train-{optimizer.upper()}",
+        physical_params_b=phys_b,
+        active_params_per_visit_b=active_b,
+        logical_passes=logical_passes,
+        operators=ops,
+        d_model=d,
+        top_k=top_k,
+        batch_size=batch_size,
+        seq_len=seq_len,
+        tokens_per_step=tokens,
+        is_training=True,
+        optimizer=optimizer,
     )

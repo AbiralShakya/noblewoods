@@ -7,8 +7,9 @@ Provides explicit comparative baselines so `noblewoods` is grounded directly aga
 """
 
 from dataclasses import dataclass
-from typing import Dict
+from typing import Dict, List
 
+from arch.tile import build_tile
 from silicon.analytical import eval_2d_wire_analytical, eval_3d_bond_analytical
 
 
@@ -72,4 +73,187 @@ def fixed_bandwidth_roofline_predict(
         "tokens_per_sec": batch_size / max(t_step_s, 1e-12),
         "b_crit_time_ai": peak_tops_fp8 / fixed_bw_tbps,
         "wire_energy_accounted_mj": 0.0,
+    }
+
+
+def build_prior_art_comparison_matrix() -> List[Dict[str, object]]:
+    """Structured, honest comparison of `noblewoods` against 8 prior-art simulators & rooflines."""
+    return [
+        {
+            "framework": "noblewoods (This Work)",
+            "venue_or_scope": "45nm Circuit-to-Dual-Roofline LLM Co-Design (Inference & Training)",
+            "circuit_backend": "Yes: live ngspice 45nm BSIM4 (FO4=13.01ps) + Spectre .scs + Elmore/Bakoglu + Domino coupling",
+            "receiver_crossover_L_rx": "Yes: SPICE L_RX* across Full-Swing (<159um), Zhang98 PD (159-910um), Hiraki95 CS (>910um), StrongARM SA",
+            "layout_pitch_wall_p_star": "Yes: p_eff=max(p, sqrt(A_IO)) (1.5um inv, 3.5um inv+FF, 5.0um SA, 4.0um eff 4:1 SerDes)",
+            "sram_overhang_cliff": "Yes: A_SRAM > 1.15*A_logic M8 overhang tax + 3D-DRAM (1.1 pJ/b) vs 2.5D HBM (4.2 pJ/b) spill tier",
+            "ct_matrix_weight_stats": "Yes: Lecture 13 C_T matrix (1D V-S-G-S-V-S & 2D checkerboard) on block-NVFP4/MXFP8/INT8/BF16 + BI",
+            "dual_roofline_b_crit": "Yes: coupled time vs energy ridge points (B_crit^time=1 vs B_crit^energy=64 on 3D)",
+            "looped_and_deltanet_ops": "Yes: Inkling-2-Mini (3x looped MoE reuse cliff) + Qwen4-35B-A3B (3:1 DeltaNet + QSA + 256E MoE + Engram)",
+            "collectives_and_muon_training": "Yes: TP All-Reduce, MoE All-to-All, Loop-PP cyclic back-edges, & AdamW vs Muon training step",
+        },
+        {
+            "framework": "Omelet (ISCA 2026)",
+            "venue_or_scope": "ISCA 2026 — 2.5D/3D Chiplet Interconnect Simulator",
+            "circuit_backend": "Static HFSS EM + compact SPICE lookup tables (cycle-level NoC/NoI/NoL)",
+            "receiver_crossover_L_rx": "No: fixed per-link transceiver table without StrongARM vs inverter L_rx inversion",
+            "layout_pitch_wall_p_star": "Partial: nominal bond/interposer density tables without active transceiver cell p*=sqrt(A_IO) floor",
+            "sram_overhang_cliff": "No: chiplet/tier NoL topology modeling without SRAM-over-logic overhang redistribution cliff",
+            "ct_matrix_weight_stats": "No: uniform traffic toggle assumptions (no C_T matrix or FP4/FP8 bit-plane coding)",
+            "dual_roofline_b_crit": "No: cycle-level latency/energy reporting without coupled dual B_crit^time vs B_crit^energy ridges",
+            "looped_and_deltanet_ops": "No: standard Transformer/MoE traces (no looped-core SRAM cliff or DeltaNet fixed state)",
+            "collectives_and_muon_training": "Partial: chiplet-to-chiplet NoI/NoL collective routing; inference-focused (no Muon training)",
+        },
+        {
+            "framework": "HISIM",
+            "venue_or_scope": "Analytical 2.5D/3D Heterogeneous Integration DSE",
+            "circuit_backend": "No: analytical interconnect/IMC + discrete thermal model (no live BSIM4 SPICE)",
+            "receiver_crossover_L_rx": "No: lumped analytical link energy/delay (no StrongARM vs full-swing signaling crossover)",
+            "layout_pitch_wall_p_star": "No: macro TSV/microbump area budgets without per-lane transceiver area pitch wall p*",
+            "sram_overhang_cliff": "No: analytical tier placement without SRAM-over-logic horizontal redistribution penalty",
+            "ct_matrix_weight_stats": "No: scalar activity factors (no C_T matrix or NVFP4/MXFP8 weight statistics)",
+            "dual_roofline_b_crit": "No: analytical latency/energy/thermal DSE (no dual batch ridge B_crit^energy)",
+            "looped_and_deltanet_ops": "No: CNN/ViT/Transformer & IMC workloads (no looped MoE or Gated DeltaNet)",
+            "collectives_and_muon_training": "Partial: inter-chiplet NoP/NoC traffic modeling; inference/IMC DSE (no Muon training)",
+        },
+        {
+            "framework": "LaMoSys3.5D",
+            "venue_or_scope": "3.5D-IC LLM Serving & Transient Thermal Co-Design",
+            "circuit_backend": "No: analytical 2.5D interposer + 3D-DRAM + transient thermal DSE",
+            "receiver_crossover_L_rx": "No: fixed UCIe/3D-DRAM PHY parameters (no transceiver L_rx crossover)",
+            "layout_pitch_wall_p_star": "No: package-level microbump/HB density limits without per-lane circuit area p*",
+            "sram_overhang_cliff": "No: compute-die + 3D-DRAM stack partitioning (no SRAM-over-logic overhang cliff)",
+            "ct_matrix_weight_stats": "No: tensor-level byte counts (no C_T bus coupling or quantized bit statistics)",
+            "dual_roofline_b_crit": "Partial: prefill/decode phase-aware thermal+BW DSE (no coupled wire energy ridge B_crit^energy)",
+            "looped_and_deltanet_ops": "No: standard dense/MoE prefill-decode serving (no looped layers or DeltaNet)",
+            "collectives_and_muon_training": "Yes (inference): multi-chiplet TP/PP/EP serving schedules over 3.5D links (no Muon training)",
+        },
+        {
+            "framework": "LLMCompass (ISCA)",
+            "venue_or_scope": "ISCA 2024 — Analytical LLM Hardware Architecture Explorer",
+            "circuit_backend": "No: hardware description + analytical tile/memory/NoC cost model (no SPICE)",
+            "receiver_crossover_L_rx": "No: fixed interconnect/memory access energy constants",
+            "layout_pitch_wall_p_star": "No: does not model 3D hybrid-bond pitch or I/O transceiver area p*",
+            "sram_overhang_cliff": "No: parameterized buffer area/latency without 3D SRAM overhang routing",
+            "ct_matrix_weight_stats": "No: byte-level precision scaling only (no C_T matrix or bit-level coupling)",
+            "dual_roofline_b_crit": "Partial: latency & area/cost DSE (no coupled wire-energy B_crit^energy ridge)",
+            "looped_and_deltanet_ops": "No: standard dense/GQA LLM operators (no looped MoE or DeltaNet)",
+            "collectives_and_muon_training": "Yes (inference collectives): multi-device AllReduce/AllGather latency modeling (no Muon training)",
+        },
+        {
+            "framework": "GenZ (scaling-book)",
+            "venue_or_scope": "Cluster & Chip LLM Roofline Modeling (How to Scale Your Model)",
+            "circuit_backend": "No: zero circuit physics (black-box scalar TOPS and TB/s)",
+            "receiver_crossover_L_rx": "No: omits wire/transceiver energy and signaling entirely (0.0 mJ wire)",
+            "layout_pitch_wall_p_star": "No: fixed external memory bandwidth without packaging/pitch geometry",
+            "sram_overhang_cliff": "No: assumes flat uniform cache/HBM access",
+            "ct_matrix_weight_stats": "No: scalar bytes per parameter only",
+            "dual_roofline_b_crit": "No: single time ridge B_crit^time = C_peak / W (no energy roofline)",
+            "looped_and_deltanet_ops": "Partial: standard Transformer/MoE/Mamba decode rooflines (no Inkling loop cliff or Engram)",
+            "collectives_and_muon_training": "Yes: analytical TP/PP/DP/EP AllReduce & All-to-All communication models (inference & training)",
+        },
+        {
+            "framework": "CACTI-3DD",
+            "venue_or_scope": "3D-Stacked DRAM & Cache Array Area/Timing/Energy Estimator",
+            "circuit_backend": "Partial: analytical RC + repeater/sense-amp cache models calibrated to ITRS/MASTAR (TSV/DRAM)",
+            "receiver_crossover_L_rx": "Partial: models sense-amp vs repeater inside memory banks (not F2F Cu-Cu SoC links)",
+            "layout_pitch_wall_p_star": "No: TSV keep-out zone overhead (not sub-5um F2F hybrid-bond transceiver p*)",
+            "sram_overhang_cliff": "No: standalone memory macro optimization (no logic-to-SRAM overhang cliff)",
+            "ct_matrix_weight_stats": "No: fixed 0.5 toggle factor per bitline/H-tree wire",
+            "dual_roofline_b_crit": "No: memory macro estimator only (no LLM compute roofline)",
+            "looped_and_deltanet_ops": "No: workload-agnostic memory macro tool",
+            "collectives_and_muon_training": "No: single memory subsystem estimator only",
+        },
+        {
+            "framework": "Choi et al. (Energy Roofline)",
+            "venue_or_scope": "HPCA 2013 — Foundational Time + Energy Roofline Model",
+            "circuit_backend": "No: high-level empirical per-op / per-byte energy constants",
+            "receiver_crossover_L_rx": "No: fixed scalar energy per byte across memory hierarchy",
+            "layout_pitch_wall_p_star": "No: no packaging, pitch, or silicon layout geometry",
+            "sram_overhang_cliff": "No: flat memory-tier abstraction",
+            "ct_matrix_weight_stats": "No: no bit-level switching or capacitive coupling matrix",
+            "dual_roofline_b_crit": "Yes (foundational): introduced energy roofline alongside time roofline (with fixed scalar E_byte)",
+            "looped_and_deltanet_ops": "No: pre-LLM HPC/dense kernels",
+            "collectives_and_muon_training": "No: single-node kernel energy/time bounds",
+        },
+        {
+            "framework": "Loop-PP (Fireworks / ICLR)",
+            "venue_or_scope": "Depth-Recurrent Looped Transformer Distributed Pipeline Compiler",
+            "circuit_backend": "No: distributed ML compiler/scheduler only (no hardware/circuit model)",
+            "receiver_crossover_L_rx": "No: software pipeline scheduling only",
+            "layout_pitch_wall_p_star": "No: software scheduling only",
+            "sram_overhang_cliff": "No: GPU HBM activation/checkpoint memory optimization only",
+            "ct_matrix_weight_stats": "No: tensor-level weights/activations",
+            "dual_roofline_b_crit": "No: throughput & peak GPU memory minimization (no dual energy roofline)",
+            "looped_and_deltanet_ops": "Yes (looped PP): depth-recurrent Looped Transformer semantic graph & cyclic 1F1B schedule",
+            "collectives_and_muon_training": "Yes: distributed pipeline P2P + TP/DP training schedules for 8B-60B looped models",
+        },
+    ]
+
+
+def omelet_static_table_blindspot_demo() -> Dict[str, Dict[str, float]]:
+    """Quantify three concrete failure modes of static nominal link-table simulators (e.g., Omelet).
+
+    1. Low-swing StrongARM at 3D 4um: extrapolating 2D low-swing savings without the ~32 fJ SA strobe floor.
+    2. Pitch scaling below p* (4um -> 1.5um with A_IO = 25 um2): naive p^2 scaling overpredicts lane BW by 7.11x.
+    3. SRAM overhang past 1.15 * A_logic (16 MB -> 64 MB): horizontal M8 redistribution adds 8.74x redist tax.
+    """
+    # 1. Low-swing StrongARM vs full-swing inverter on 3D 4um hybrid bond
+    fs_rand = eval_3d_bond_analytical(4.0, vdd=1.0, signaling="full_swing", alpha_01=0.25)
+    sa_rand = eval_3d_bond_analytical(4.0, vdd=1.0, signaling="low_swing_sa", alpha_01=0.25)
+    fs_cyc = eval_3d_bond_analytical(4.0, vdd=1.0, signaling="full_swing", alpha_01=1.0)
+    sa_cyc = eval_3d_bond_analytical(4.0, vdd=1.0, signaling="low_swing_sa", alpha_01=1.0)
+    naive_static_sa_rand_pj = 0.25 * (fs_rand.e_wire_or_bond_pj + fs_rand.e_drv_rx_pj)
+
+    # 2. Bond pitch scaling 4.0um -> 1.5um under StrongARM I/O area A_IO = 25 um2 (p* = 5.0um)
+    t_sa_4um = build_tile("3d_hybrid", sram_mb=16.0, bond_pitch_um=4.0, signaling="low_swing_sa")
+    t_sa_15um = build_tile("3d_hybrid", sram_mb=16.0, bond_pitch_um=1.5, signaling="low_swing_sa")
+    static_p2_bw_gain = (4.0 / 1.5) ** 2
+    actual_bw_gain = t_sa_15um.bandwidth_tbps / max(t_sa_4um.bandwidth_tbps, 1e-12)
+
+    # 3. SRAM overhang cliff past 1.15 * A_logic (101.74 mm2 256x256 MAC die: 16 MB vs 32 MB vs 64 MB)
+    t_3d_16 = build_tile("3d_hybrid", sram_mb=16.0, vdd_link=0.65, bond_pitch_um=4.0)
+    t_3d_32 = build_tile("3d_hybrid", sram_mb=32.0, vdd_link=0.65, bond_pitch_um=4.0)
+    t_3d_64 = build_tile("3d_hybrid", sram_mb=64.0, vdd_link=0.65, bond_pitch_um=4.0)
+
+    return {
+        "low_swing_strongarm_3d_4um": {
+            "full_swing_cycle_pj": fs_cyc.e_total_pj,
+            "strongarm_cycle_pj": sa_cyc.e_total_pj,
+            "strongarm_cycle_penalty_x": sa_cyc.e_total_pj / fs_cyc.e_total_pj,
+            "full_swing_random_pj": fs_rand.e_total_pj,
+            "strongarm_random_pj": sa_rand.e_total_pj,
+            "strongarm_random_penalty_x": sa_rand.e_total_pj / fs_rand.e_total_pj,
+            "naive_static_lowswing_rand_pj": naive_static_sa_rand_pj,
+            "static_underprediction_x": sa_rand.e_total_pj / naive_static_sa_rand_pj,
+        },
+        "pitch_scaling_below_p_star": {
+            "io_area_um2": t_sa_4um.link_point.io_area_um2,
+            "p_star_um": t_sa_4um.bond_pitch_eff_um,
+            "nominal_pitch_start_um": 4.0,
+            "nominal_pitch_end_um": 1.5,
+            "effective_pitch_4um": t_sa_4um.bond_pitch_eff_um,
+            "effective_pitch_15um": t_sa_15um.bond_pitch_eff_um,
+            "actual_bw_4um_tbps": t_sa_4um.bandwidth_tbps,
+            "actual_bw_15um_tbps": t_sa_15um.bandwidth_tbps,
+            "static_p2_predicted_bw_gain_x": static_p2_bw_gain,
+            "actual_bw_gain_x": actual_bw_gain,
+            "static_bw_overprediction_x": static_p2_bw_gain / actual_bw_gain,
+        },
+        "sram_overhang_cliff": {
+            "logic_area_mm2": t_3d_16.logic_area_mm2,
+            "overhang_threshold_ratio": 1.15,
+            "sram_16mb_area_ratio": t_3d_16.sram_area_mm2 / t_3d_16.logic_area_mm2,
+            "sram_32mb_area_ratio": t_3d_32.sram_area_mm2 / t_3d_32.logic_area_mm2,
+            "sram_64mb_area_ratio": t_3d_64.sram_area_mm2 / t_3d_64.logic_area_mm2,
+            "e_link_3d_4um_065v_pj_bit": t_3d_16.e_link_pj_per_bit,
+            "e_redist_16mb_pj_bit": t_3d_16.e_redist_pj_per_bit,
+            "e_redist_32mb_pj_bit": t_3d_32.e_redist_pj_per_bit,
+            "e_redist_64mb_pj_bit": t_3d_64.e_redist_pj_per_bit,
+            "e_move_16mb_pj_bit": t_3d_16.e_total_move_pj_per_bit,
+            "e_move_32mb_pj_bit": t_3d_32.e_total_move_pj_per_bit,
+            "e_move_64mb_pj_bit": t_3d_64.e_total_move_pj_per_bit,
+            "redist_penalty_64mb_vs_16mb_x": t_3d_64.e_redist_pj_per_bit / t_3d_16.e_redist_pj_per_bit,
+            "total_move_penalty_64mb_vs_16mb_x": t_3d_64.e_total_move_pj_per_bit / t_3d_16.e_total_move_pj_per_bit,
+            "static_bond_only_underprediction_at_64mb_x": t_3d_64.e_total_move_pj_per_bit / t_3d_64.e_link_pj_per_bit,
+        },
     }

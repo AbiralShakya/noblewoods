@@ -1,0 +1,18 @@
+// Cadence Spectre Calibration Deck: Domino Logic Coupling & Vdd Margin (3d_bond, param=4.0um, Vdd=0.75V)
+simulator lang=spectre
+global 0 vdd!
+// TODO(Cadence): include your Princeton 45nm PDK models.scs and map Domino precharge/eval/keeper/hiskew-Z
+parameters vdd=0.75 keeper_ratio=0.15 r_ch=2.300 c_gnd=2.216f c_coup=2.875f c_dyn_coup=2.420f
+
+Vdd (vdd! 0) vsource dc=vdd
+Vphi (phi 0) vsource type=pulse val0=0 val1=vdd delay=250p rise=12p fall=12p width=900p period=1.5n
+Vagg (a_n0 0) vsource type=pulse val0=0 val1=vdd delay=300p rise=12p fall=12p width=900p period=1.5n
+Vdyn_agg (dyn_agg 0) vsource type=pulse val0=vdd val1=0 delay=350p rise=12p fall=12p width=900p period=1.5n
+
+Rhold (w_n0 0) resistor r=350
+Cgnd1 (w_n0 0) capacitor c=1.108f
+Rw (w_n0 w_rx) resistor r=r_ch
+Cgnd2 (w_rx 0) capacitor c=1.108f
+Ccoup (w_rx a_n0) capacitor c=c_coup
+Cdyn_c (dyn dyn_agg) capacitor c=c_dyn_coup
+tran1 tran stop=1.6n

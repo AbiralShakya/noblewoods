@@ -484,14 +484,463 @@ def gen_25d_interposer_cir(
     return "\n".join(lines) + "\n"
 
 
-def export_spectre_scs(
+def _build_rc_channel(
+    kind: Literal["2d_wire", "3d_bond"],
+    param_um: float,
+    layer_name: str = "M6",
+    prefix: str = "w",
+    n_pi: int = 6,
+    dual_rail: bool = False,
+) -> tuple[str, str, str, float, float]:
+    """Build passive RC block for 2D distributed wire or 3D bond (+ optional complementary rail)."""
+    if kind == "2d_wire":
+        layer = METAL_LAYERS_45NM[layer_name]
+        c_wire = layer.c_total_ff_per_um * param_um
+        r_wire = layer.r_ohm_per_um * param_um
+        r_pi = r_wire / n_pi
+        c_pi = c_wire / n_pi
+        lines = []
+        cur_p, cur_n = f"{prefix}p_n0", f"{prefix}n_n0"
+        if not dual_rail:
+            cur_p = f"{prefix}_n0"
+        for i in range(n_pi):
+            nxt_p = f"{prefix}p_n{i+1}" if dual_rail else f"{prefix}_n{i+1}"
+            lines.append(f"C_{prefix}p_{i}a {cur_p} 0 {0.5*c_pi:.4f}f")
+            lines.append(f"R_{prefix}p_{i} {cur_p} {nxt_p} {r_pi:.4f}")
+            lines.append(f"C_{prefix}p_{i}b {nxt_p} 0 {0.5*c_pi:.4f}f")
+            if dual_rail:
+                nxt_n = f"{prefix}n_n{i+1}"
+                lines.append(f"C_{prefix}n_{i}a {cur_n} 0 {0.5*c_pi:.4f}f")
+                lines.append(f"R_{prefix}n_{i} {cur_n} {nxt_n} {r_pi:.4f}")
+                lines.append(f"C_{prefix}n_{i}b {nxt_n} 0 {0.5*c_pi:.4f}f")
+                cur_n = nxt_n
+            cur_p = nxt_p
+        tau_wire = 0.5 * r_wire * c_wire * 1e-3
+        return "\n".join(lines), cur_p, cur_n, c_wire, tau_wire
+
+    if kind == "3d_bond":
+        bond = hybrid_bond_parasitics(param_um)
+        m6 = METAL_LAYERS_45NM["M6"]
+        c_wire = bond.c_total_quiet_ff + m6.c_total_ff_per_um * bond.stub_len_um
+        r_tot = max(0.05, bond.r_bond_ohm + m6.r_ohm_per_um * bond.stub_len_um)
+        p_in = f"{prefix}p_n0" if dual_rail else f"{prefix}_n0"
+        p_out = f"{prefix}p_rx" if dual_rail else f"{prefix}_rx"
+        lines = [
+            f"C_{prefix}p_top {p_in} 0 {0.5*c_wire:.4f}f",
+            f"R_{prefix}p_hb {p_in} {p_out} {r_tot:.4f}",
+            f"C_{prefix}p_bot {p_out} 0 {0.5*c_wire:.4f}f",
+        ]
+        n_out = f"{prefix}n_rx"
+        if dual_rail:
+            lines += [
+                f"C_{prefix}n_top {prefix}n_n0 0 {0.5*c_wire:.4f}f",
+                f"R_{prefix}n_hb {prefix}n_n0 {n_out} {r_tot:.4f}",
+                f"C_{prefix}n_bot {n_out} 0 {0.5*c_wire:.4f}f",
+            ]
+        tau_wire = max(5.0, r_tot * c_wire * 1e-3)
+        return "\n".join(lines), p_out, n_out, c_wire, tau_wire
+
+    raise ValueError(f"Unsupported interconnect kind: {kind}")
+
+
+def gen_hiraki95_charge_sharing_cir(
     kind: Literal["2d_wire", "3d_bond"],
     param_um: float,
     vdd: float = 1.0,
+    n_cs_stages: int = 3,
     layer_name: str = "M6",
+) -> str:
+    """Hiraki95 switched-capacitor charge-sharing step-down driver + clocked latch RX (ngspice).
+
+    Models `n_cs_stages` pump capacitors charged in series from `Vdd` during `phi_chg`
+    and switched in parallel onto the interconnect via 45nm CMOS transmission gates during
+    `phi_drv`, achieving `V_swing ~ Vdd/(n_cs+1)` without an external LDO rail. Runs two
+    full cycles and measures steady-state Cycle 2 delay and energy.
+    """
+    n_cs = max(1, int(n_cs_stages))
+    rc_block, rx_node, _, c_wire, tau_wire = _build_rc_channel(
+        kind=kind, param_um=param_um, layer_name=layer_name, prefix="w", dual_rail=False
+    )
+
+    c_p = max(12.0, 1.15 * c_wire)
+    sw_mult = max(1.0, min(10.0, (c_p / 50.0) ** 0.55))
+    vdd_scale = (1.0 / max(vdd, 0.5)) ** 1.45
+
+    r_drv_eff = (1800.0 / (n_cs * sw_mult)) * vdd_scale
+    tau_eff = (0.8 * tau_wire * vdd_scale) + r_drv_eff * c_wire * 1e-3
+
+    t_chg = max(180.0, 2.5 * (1800.0 / sw_mult) * (c_p / n_cs) * 1e-3) * vdd_scale
+    t_drv = max(180.0, 2.2 * tau_eff + 80.0 * vdd_scale)
+    t_rst = max(140.0, 1.4 * tau_eff + 40.0 * vdd_scale)
+    t_gap = 25.0
+    t_cyc = t_chg + t_gap + t_drv + t_gap + t_rst + t_gap
+    t_end = 2.0 * t_cyc + 50.0
+
+    t_chg_start = 20.0
+    t_drv_start = t_chg_start + t_chg + t_gap
+    t_strobe_off = min(max(55.0 * vdd_scale, 1.35 * tau_eff + 30.0 * vdd_scale), t_drv - 60.0)
+    t_strobe_start = t_drv_start + t_strobe_off
+    t_rst_start = t_drv_start + t_drv + t_gap
+
+    c2_off = t_cyc
+    c2_drv_start = c2_off + t_drv_start
+    c2_meas_start = c2_off + 10.0
+    c2_meas_end = 2.0 * t_cyc + 10.0
+
+    v_swing_exp = vdd / (n_cs + 1.0)
+    v_ref = 0.5 * v_swing_exp
+    half_vdd = 0.5 * vdd
+    buf_mult = max(1.0, sw_mult * 0.5)
+
+    tg_lines = []
+    for k in range(n_cs):
+        top, bot = f"cp_top_{k}", f"cp_bot_{k}"
+        tg_lines.append(f"Cp_{k} {top} {bot} {c_p:.4f}f")
+        tg_lines.append(f"Mn_pbot_{k} {bot} phi_drv vss vss nmos_45 l=45n w={sw_mult*360e-9:.3e}")
+        tg_lines.append(f"Xtg_pdrv_{k} {top} w_n0 phi_drv phi_drv_b vdd_drv vss tg_sw mult={sw_mult:.2f}")
+
+    tg_lines.append(f"Mp_stop cp_top_0 phi_chg_b vdd_drv vdd_drv pmos_45 l=45n w={sw_mult*540e-9:.3e}")
+    for k in range(n_cs - 1):
+        tg_lines.append(f"Xtg_ser_{k} cp_bot_{k} cp_top_{k+1} phi_chg phi_chg_b vdd_drv vss tg_sw mult={sw_mult:.2f}")
+    tg_lines.append(f"Mn_sbot cp_bot_{n_cs-1} phi_chg vss vss nmos_45 l=45n w={sw_mult*360e-9:.3e}")
+    pump_block = "\n".join(tg_lines)
+
+    return f"""* Hiraki95 Charge-Sharing Bus ({kind} param={param_um}um, Vdd={vdd}V, n_cs={n_cs})
+{BSIM4_45NM_MODELS}
+.subckt tg_sw a b en enb vdd vss mult=1
+Mn a en b vss nmos_45 l=45n w='mult*180n' ad='mult*180n*120n' as='mult*180n*120n' pd='2*(mult*180n+120n)' ps='2*(mult*180n+120n)'
+Mp a enb b vdd pmos_45 l=45n w='mult*360n' ad='mult*360n*120n' as='mult*360n*120n' pd='2*(mult*360n+120n)' ps='2*(mult*360n+120n)'
+.ends tg_sw
+
+Vdd_drv vdd_drv 0 DC {vdd}
+Vdd_rx vdd_rx 0 DC {vdd}
+Vss_gnd vss 0 DC 0
+V_ref v_ref_node 0 DC {v_ref:.4f}
+
+V_chg phi_chg_raw 0 PULSE(0 {vdd} {t_chg_start:.1f}p 10p 10p {t_chg:.1f}p {t_cyc:.1f}p)
+Xchg_b phi_chg_raw phi_chg_b vdd_drv vss inv1x mult={buf_mult:.2f}
+Xchg_d phi_chg_b phi_chg vdd_drv vss inv1x mult={buf_mult:.2f}
+
+V_drv phi_drv_raw 0 PULSE(0 {vdd} {t_drv_start:.1f}p 10p 10p {t_drv:.1f}p {t_cyc:.1f}p)
+Xdrv_b phi_drv_raw phi_drv_b vdd_drv vss inv1x mult={buf_mult:.2f}
+Xdrv_d phi_drv_b phi_drv vdd_drv vss inv1x mult={buf_mult:.2f}
+
+V_rst phi_rst_raw 0 PULSE(0 {vdd} {t_rst_start:.1f}p 10p 10p {t_rst:.1f}p {t_cyc:.1f}p)
+Xrst_1 phi_rst_raw phi_rst_b vdd_drv vss inv1x mult=1
+Xrst_2 phi_rst_b phi_rst vdd_drv vss inv1x mult={buf_mult:.2f}
+
+V_clkb clkb_raw 0 PULSE(0 {vdd} {t_strobe_start:.1f}p 10p 10p {t_drv - t_strobe_off + 20.0:.1f}p {t_cyc:.1f}p)
+Xclk_buf clkb_raw clkb vdd_rx vss inv1x mult=3
+
+{pump_block}
+Mn_wrst w_n0 phi_rst vss vss nmos_45 l=45n w={max(1.0, sw_mult)*500e-9:.3e}
+
+{rc_block}
+
+* Receiver PMOS-input clocked comparator/latch
+Mp_tail tail clkb vdd_rx vdd_rx pmos_45 l=45n w=2.4u
+Mp_in_p d_p {rx_node} tail vdd_rx pmos_45 l=45n w=1.6u
+Mp_in_n d_n v_ref_node tail vdd_rx pmos_45 l=45n w=1.6u
+Mp_cc_p out_p out_n d_p vdd_rx pmos_45 l=45n w=1.0u
+Mp_cc_n out_n out_p d_n vdd_rx pmos_45 l=45n w=1.0u
+Mn_cc_p out_p out_n vss vss nmos_45 l=45n w=0.7u
+Mn_cc_n out_n out_p vss vss nmos_45 l=45n w=0.7u
+Mn_pre_dp d_p clkb vss vss nmos_45 l=45n w=0.6u
+Mn_pre_dn d_n clkb vss vss nmos_45 l=45n w=0.6u
+Mn_pre_op out_p clkb vss vss nmos_45 l=45n w=0.6u
+Mn_pre_on out_n clkb vss vss nmos_45 l=45n w=0.6u
+C_outp out_p 0 2f
+C_outn out_n 0 2f
+
+.tran 2p {t_end:.1f}p
+.control
+run
+meas tran v_rx_max MAX v({rx_node}) FROM={c2_drv_start:.1f}p TO={c2_drv_start + t_drv:.1f}p
+meas tran t_delay TRIG v(phi_drv) VAL={half_vdd} RISE=2 TARG v(out_n) VAL={half_vdd} RISE=2
+meas tran q_drv INTEG vdd_drv#branch FROM={c2_meas_start:.1f}p TO={c2_meas_end:.1f}p
+meas tran q_rx INTEG vdd_rx#branch FROM={c2_meas_start:.1f}p TO={c2_meas_end:.1f}p
+let e_drv_pj = abs(q_drv) * {vdd} * 1e12
+let e_rx_pj = abs(q_rx) * {vdd} * 1e12
+let e_cycle_pj = e_drv_pj + e_rx_pj
+print v_rx_max t_delay e_drv_pj e_rx_pj e_cycle_pj
+quit
+.endc
+.end
+"""
+
+
+def gen_zhang98_reduced_activity_cir(
+    kind: Literal["2d_wire", "3d_bond"],
+    param_um: float,
+    vdd: float = 1.0,
+    v_swing: float = 0.30,
+    layer_name: str = "M6",
+) -> str:
+    """Zhang98 unclocked dual-rail pseudo-differential skewed-keeper reduced-activity link (ngspice).
+
+    `v_swing` defaults to 0.30 (interpreted as `0.30 * vdd` when left at the 0.30 nominal ratio,
+    or exact voltage in Volts when explicitly overridden). Avoids clocked StrongARM tail-precharge
+    energy via an unclocked wide-NMOS / skewed cross-coupled PMOS keeper level-restoring RX.
+    """
+    v_sw = v_swing * vdd if abs(v_swing - 0.30) < 1e-9 else v_swing
+    rc_block, rx_p, rx_n, c_wire, tau_wire = _build_rc_channel(
+        kind=kind, param_um=param_um, layer_name=layer_name, prefix="w", dual_rail=True
+    )
+
+    drv_w_um = max(0.8, min(6.0, 0.8 + c_wire / 150.0))
+    vdd_scale = (1.0 / max(vdd, 0.5)) ** 1.6
+    t_pw = max(700.0, 2.8 * (tau_wire + 50.0)) * vdd_scale
+    t_per = 2.0 * t_pw
+    t_end = 2.0 * t_per + 50.0
+    c2_start = 100.0 + t_per
+    c2_end = 100.0 + 2.0 * t_per
+    half_vdd = 0.5 * vdd
+
+    return f"""* Zhang98 Pseudo-Differential Reduced-Activity ({kind} param={param_um}um, Vdd={vdd}V, Vsw={v_sw:.3f}V)
+{BSIM4_45NM_MODELS}
+Vdd_rx vdd_rx 0 DC {vdd}
+Vdd_sw vdd_sw 0 DC {v_sw:.4f}
+Vdd_aux vdd_aux 0 DC {vdd}
+Vss_gnd vss 0 DC 0
+
+Vin_raw vin_raw 0 PULSE(0 {vdd} 150p 12p 12p {t_pw:.1f}p {t_per:.1f}p)
+Xpre_b vin_raw din_b vdd_aux vss inv1x mult=2
+Xpre_t din_b din_t vdd_aux vss inv1x mult=2
+
+* Complementary reduced-swing NMOS push-pull drivers
+Mn_p_up wp_n0 din_t vdd_sw vss nmos_45 l=45n w={drv_w_um:.2f}u
+Mn_p_dn wp_n0 din_b vss vss nmos_45 l=45n w={drv_w_um:.2f}u
+Mn_n_up wn_n0 din_b vdd_sw vss nmos_45 l=45n w={drv_w_um:.2f}u
+Mn_n_dn wn_n0 din_t vss vss nmos_45 l=45n w={drv_w_um:.2f}u
+
+{rc_block}
+
+* Unclocked pseudo-differential skewed keeper level-restoring RX
+Mn_rx_p out_b {rx_p} vss vss nmos_45 l=45n w=1.6u
+Mn_rx_n out_t {rx_n} vss vss nmos_45 l=45n w=1.6u
+Mp_keep_p out_b out_t vdd_rx vdd_rx pmos_45 l=90n w=180n
+Mp_keep_n out_t out_b vdd_rx vdd_rx pmos_45 l=90n w=180n
+
+Xrx_buf out_b v_rx_out vdd_rx vss inv1x mult=1
+Cload v_rx_out 0 2f
+
+.tran 2p {t_end:.1f}p
+.control
+run
+meas tran t_delay TRIG v(din_t) VAL={half_vdd} RISE=2 TARG v(v_rx_out) VAL={half_vdd} RISE=2
+meas tran q_rx INTEG vdd_rx#branch FROM={c2_start:.1f}p TO={c2_end:.1f}p
+meas tran q_sw INTEG vdd_sw#branch FROM={c2_start:.1f}p TO={c2_end:.1f}p
+let e_rx_pj = abs(q_rx) * {vdd} * 1e12
+let e_sw_pj = abs(q_sw) * {vdd} * 1e12
+let e_cycle_pj = e_rx_pj + e_sw_pj
+print t_delay e_rx_pj e_sw_pj e_cycle_pj
+quit
+.endc
+.end
+"""
+
+
+def gen_domino_coupling_cir(
+    kind: Literal["2d_wire", "3d_bond"],
+    param_um: float,
+    vdd: float = 1.0,
+    keeper_ratio: float = 0.15,
+    coupling_aggressors_opp: bool = True,
+    layer_name: str = "M8",
+) -> str:
+    """45nm BSIM4 Domino logic capacitive-coupling & Vdd-margin testbench (ngspice).
+
+    Instantiates two identical Domino + interconnect lanes:
+    - Noise lane (victim TX held at DC 0; optional opposing coupled aggressors toggle during eval)
+      measuring `v_dyn_min`, normalized droop `(vdd - v_dyn_min)/vdd`, and `v_out_glitch_max`.
+    - Active lane (victim toggles 0->Vdd->0 during eval) measuring `t_delay` and `e_cycle_010_pj`
+      (explicitly including per-instance `phi` clock precharge/footer load).
+    """
+    if kind == "2d_wire":
+        layer = METAL_LAYERS_45NM[layer_name]
+        n_pi = 6
+        r_wire = layer.r_ohm_per_um * param_um
+        c_gnd = layer.c_gnd_ff_per_um * param_um
+        c_coup = 2.0 * layer.c_coup_each_ff_per_um * param_um
+        r_pi = r_wire / n_pi
+        cg_pi = c_gnd / n_pi
+        cc_pi = c_coup / n_pi
+        tx_mult = max(2.0, min(12.0, (c_gnd + c_coup) / 60.0))
+        agg_mult = max(tx_mult * 2.0, 20.0)
+        tau_est = 0.5 * r_wire * (c_gnd + c_coup) * 1e-3 + (4230.0 / tx_mult) * (c_gnd + c_coup) * 1e-3
+        lambda_coup = c_coup / max(c_gnd + c_coup, 1e-6)
+
+        def _rc(pfx: str) -> tuple[str, str]:
+            lines = []
+            cur_v, cur_a = f"{pfx}_vn0", f"{pfx}_an0"
+            for i in range(n_pi):
+                nxt_v, nxt_a = f"{pfx}_vn{i+1}", f"{pfx}_an{i+1}"
+                lines.append(f"Cv_{pfx}_{i}a {cur_v} 0 {0.5*cg_pi:.4f}f")
+                lines.append(f"Rv_{pfx}_{i} {cur_v} {nxt_v} {r_pi:.4f}")
+                lines.append(f"Cv_{pfx}_{i}b {nxt_v} 0 {0.5*cg_pi:.4f}f")
+                if coupling_aggressors_opp:
+                    lines.append(f"Ca_{pfx}_{i}a {cur_a} 0 {0.5*cg_pi:.4f}f")
+                    lines.append(f"Ra_{pfx}_{i} {cur_a} {nxt_a} {r_pi:.4f}")
+                    lines.append(f"Ca_{pfx}_{i}b {nxt_a} 0 {0.5*cg_pi:.4f}f")
+                    lines.append(f"Cc_{pfx}_{i}a {cur_v} {cur_a} {0.5*cc_pi:.4f}f")
+                    lines.append(f"Cc_{pfx}_{i}b {nxt_v} {nxt_a} {0.5*cc_pi:.4f}f")
+                else:
+                    lines.append(f"Ccq_{pfx}_{i}a {cur_v} 0 {0.5*cc_pi:.4f}f")
+                    lines.append(f"Ccq_{pfx}_{i}b {nxt_v} 0 {0.5*cc_pi:.4f}f")
+                cur_v, cur_a = nxt_v, nxt_a
+            return "\n".join(lines), cur_v
+
+    elif kind == "3d_bond":
+        bond = hybrid_bond_parasitics(param_um)
+        m6 = METAL_LAYERS_45NM["M6"]
+        c_stub = m6.c_total_ff_per_um * bond.stub_len_um
+        r_tot = max(0.05, bond.r_bond_ohm + m6.r_ohm_per_um * bond.stub_len_um)
+        c_gnd = bond.c_self_ff + c_stub
+        c_coup = 4.0 * (bond.c_coup_axial_ff + bond.c_coup_diag_ff)
+        tx_mult = max(1.5, min(12.0, 0.35 * (c_gnd + c_coup) / 0.89))
+        agg_mult = max(tx_mult * 2.0, 6.0)
+        tau_est = (4230.0 / tx_mult + r_tot) * (c_gnd + c_coup) * 1e-3 + 20.0
+        lambda_coup = c_coup / max(c_gnd + c_coup, 1e-6)
+
+        def _rc(pfx: str) -> tuple[str, str]:
+            lines = [
+                f"Cv_top_{pfx} {pfx}_vn0 0 {0.5*c_gnd:.4f}f",
+                f"Rv_hb_{pfx} {pfx}_vn0 {pfx}_vrx {r_tot:.4f}",
+                f"Cv_bot_{pfx} {pfx}_vrx 0 {0.5*c_gnd:.4f}f",
+            ]
+            if coupling_aggressors_opp:
+                lines += [
+                    f"Ra_hb_{pfx} {pfx}_an0 {pfx}_arx {r_tot:.4f}",
+                    f"Ca_top_{pfx} {pfx}_an0 0 {0.5*c_gnd:.4f}f",
+                    f"Cc_hb_{pfx} {pfx}_vrx {pfx}_arx {c_coup:.4f}f",
+                ]
+            else:
+                lines.append(f"Ccq_hb_{pfx} {pfx}_vrx 0 {c_coup:.4f}f")
+            return "\n".join(lines), f"{pfx}_vrx"
+    else:
+        raise ValueError(f"Unsupported interconnect kind: {kind}")
+
+    rc_noise, rx_noise = _rc("nz")
+    rc_act, rx_act = _rc("ac")
+
+    vdd_scale = (1.0 / max(vdd, 0.5)) ** 1.4
+    t_pre = max(200.0, 1.5 * tau_est) * vdd_scale
+    t_eval = max(450.0, 3.2 * tau_est) * vdd_scale
+    t_per = t_pre + t_eval + 120.0
+    t_end = t_per + 60.0
+
+    t_agg = t_pre + 40.0 * vdd_scale
+    t_dyn_agg = t_agg + 0.35 * tau_est * vdd_scale
+    t_act_in = t_pre + 30.0 * vdd_scale
+    half_vdd = 0.5 * vdd
+
+    w_eval_um = 1.44
+    w_keep_um = max(0.06, keeper_ratio * w_eval_um)
+    c_dyn_coup_ff = 2.4 * (lambda_coup / 0.56)
+
+    if coupling_aggressors_opp:
+        agg_block_nz = f"""
+V_nz_agg nz_agg_raw 0 PULSE(0 {vdd} {t_agg:.1f}p 12p 12p {t_eval:.1f}p {t_per:.1f}p)
+Xnz_apre nz_agg_raw nz_agg_b vdd_aux vss inv1x mult=2
+Xnz_atx nz_agg_b nz_an0 vdd_aux vss inv1x mult={agg_mult:.2f}
+V_dyn_agg nz_dyn_agg 0 PULSE({vdd} 0 {t_dyn_agg:.1f}p 12p 12p {t_eval:.1f}p {t_per:.1f}p)
+Cdyn_coup nz_dyn nz_dyn_agg {c_dyn_coup_ff:.3f}f
+"""
+        agg_block_ac = f"""
+V_ac_agg ac_agg_raw 0 PULSE({vdd} 0 {t_act_in:.1f}p 12p 12p {t_eval:.1f}p {t_per:.1f}p)
+Xac_apre ac_agg_raw ac_agg_b vdd_aux vss inv1x mult=2
+Xac_atx ac_agg_b ac_an0 vdd_aux vss inv1x mult={agg_mult:.2f}
+"""
+    else:
+        agg_block_nz = f"Ra_nz_q nz_an0 0 1\nCdyn_q nz_dyn 0 {c_dyn_coup_ff:.3f}f\n"
+        agg_block_ac = "Ra_ac_q ac_an0 0 1\n"
+
+    return f"""* 45nm Domino Logic Capacitive-Coupling & Vdd Margin ({kind} param={param_um}um, Vdd={vdd}V, keeper={keeper_ratio}, opp={coupling_aggressors_opp})
+{BSIM4_45NM_MODELS}
+.subckt inv_hiskew in out vdd vss mult=1
+Mp out in vdd vdd pmos_45 l=45n w='mult*720n' ad='mult*720n*120n' as='mult*720n*120n' pd='2*(mult*720n+120n)' ps='2*(mult*720n+120n)'
+Mn out in vss vss nmos_45 l=45n w='mult*120n' ad='mult*120n*120n' as='mult*120n*120n' pd='2*(mult*120n+120n)' ps='2*(mult*120n+120n)'
+.ends inv_hiskew
+
+Vdd_dom vdd_dom 0 DC {vdd}
+Vdd_aux vdd_aux 0 DC {vdd}
+Vdd_nz vdd_nz 0 DC {vdd}
+Vss_gnd vss 0 DC 0
+
+* Separate per-lane clock drivers so Vdd_dom measures single-lane active Domino energy cleanly
+V_phi_nz phi_nz_raw 0 PULSE(0 {vdd} {t_pre:.1f}p 12p 12p {t_eval:.1f}p {t_per:.1f}p)
+Xphi_nz1 phi_nz_raw phi_nz_b vdd_nz vss inv1x mult=1
+Xphi_nz2 phi_nz_b phi_nz vdd_nz vss inv1x mult=2
+
+V_phi_ac phi_ac_raw 0 PULSE(0 {vdd} {t_pre:.1f}p 12p 12p {t_eval:.1f}p {t_per:.1f}p)
+Xphi_ac1 phi_ac_raw phi_ac_b vdd_dom vss inv1x mult=1
+Xphi_ac2 phi_ac_b phi_ac vdd_dom vss inv1x mult=2
+
+* --- INSTANCE 1: NOISE / DROOP (Victim TX holds DC 0; Aggressors toggle opposing) ---
+V_nz_txin nz_tx_in 0 DC {vdd}
+Xnz_tx nz_tx_in nz_vn0 vdd_nz vss inv1x mult={tx_mult:.2f}
+{agg_block_nz}
+{rc_noise}
+
+Mp_nz_pre nz_dyn phi_nz vdd_nz vdd_nz pmos_45 l=45n w=0.72u
+Mn_nz_eval nz_dyn {rx_noise} nz_foot vss nmos_45 l=45n w={w_eval_um:.3f}u
+Mn_nz_foot nz_foot phi_nz vss vss nmos_45 l=45n w={w_eval_um:.3f}u
+Xnz_z nz_dyn nz_z_out vdd_nz vss inv_hiskew mult=1
+Mp_nz_keep nz_dyn nz_z_out vdd_nz vdd_nz pmos_45 l=45n w={w_keep_um:.3f}u
+Cload_nz nz_z_out 0 2f
+
+* --- INSTANCE 2: ACTIVE SWITCHING CYCLE (Victim 0->Vdd->0 during eval) ---
+V_ac_in ac_raw 0 PULSE(0 {vdd} {t_act_in:.1f}p 12p 12p {t_eval - 40.0:.1f}p {t_per:.1f}p)
+Xac_pre ac_raw ac_tx_in vdd_aux vss inv1x mult=2
+Xac_tx ac_tx_in ac_vn0 vdd_dom vss inv1x mult={tx_mult:.2f}
+{agg_block_ac}
+{rc_act}
+
+Mp_ac_pre ac_dyn phi_ac vdd_dom vdd_dom pmos_45 l=45n w=0.72u
+Mn_ac_eval ac_dyn {rx_act} ac_foot vss nmos_45 l=45n w={w_eval_um:.3f}u
+Mn_ac_foot ac_foot phi_ac vss vss nmos_45 l=45n w={w_eval_um:.3f}u
+Xac_z ac_dyn ac_z_out vdd_dom vss inv_hiskew mult=1
+Mp_ac_keep ac_dyn ac_z_out vdd_dom vdd_dom pmos_45 l=45n w={w_keep_um:.3f}u
+Cload_ac ac_z_out 0 2f
+
+.tran 1p {t_end:.1f}p
+.control
+run
+meas tran v_rx_glitch_max MAX v({rx_noise}) FROM={t_pre:.1f}p TO={t_pre + t_eval:.1f}p
+meas tran v_dyn_min MIN v(nz_dyn) FROM={t_pre:.1f}p TO={t_pre + t_eval:.1f}p
+meas tran v_out_glitch_max MAX v(nz_z_out) FROM={t_pre:.1f}p TO={t_pre + t_eval:.1f}p
+meas tran t_delay TRIG v(ac_tx_in) VAL={half_vdd} FALL=1 TARG v(ac_z_out) VAL={half_vdd} RISE=1
+meas tran q_dom INTEG vdd_dom#branch FROM=5p TO={t_end - 10:.1f}p
+meas tran q_nz INTEG vdd_nz#branch FROM=5p TO={t_end - 10:.1f}p
+let droop_frac = ({vdd} - v_dyn_min) / {vdd}
+let e_cycle_010_pj = abs(q_dom) * {vdd} * 1e12
+let e_idle_cycle_pj = abs(q_nz) * {vdd} * 1e12
+print v_rx_glitch_max v_dyn_min droop_frac v_out_glitch_max t_delay e_cycle_010_pj e_idle_cycle_pj
+quit
+.endc
+.end
+"""
+
+
+def export_spectre_scs(
+    kind: Literal[
+        "2d_wire",
+        "3d_bond",
+        "25d_interposer",
+        "low_swing_sa",
+        "hiraki95_cs",
+        "domino_coupling",
+    ],
+    param_um: float,
+    vdd: float = 1.0,
+    layer_name: str = "M6",
+    sub_kind: Optional[Literal["2d_wire", "3d_bond"]] = None,
 ) -> str:
     """Emit a clean Cadence Spectre (.scs) deck matching the ngspice topology.
 
+    Supports `2d_wire`, `3d_bond`, `25d_interposer`, `low_swing_sa`, `hiraki95_cs`,
+    and `domino_coupling`. When `sub_kind` is None on receiver/domino kinds, parameters
+    `<= 50 um` map to `3d_bond` and `> 50 um` map to `2d_wire`.
     Swap the `model nch/pch` include with the Princeton 45nm PDK path on server runs.
     """
     if kind == "2d_wire":
@@ -522,8 +971,9 @@ ends wire_stage
 Xstage (v_in v_out) wire_stage
 tran1 tran stop=3.5n
 """
-    bond = hybrid_bond_parasitics(param_um)
-    return f"""// Cadence Spectre Calibration Deck: 3D Hybrid Bond Link (pitch={param_um}um, Vdd={vdd}V)
+    if kind == "3d_bond":
+        bond = hybrid_bond_parasitics(param_um)
+        return f"""// Cadence Spectre Calibration Deck: 3D Hybrid Bond Link (pitch={param_um}um, Vdd={vdd}V)
 simulator lang=spectre
 global 0 vdd!
 // TODO(Cadence): include your Princeton 45nm PDK models.scs + PEX extracted I/O cell view here
@@ -536,3 +986,109 @@ Cself (v_bot 0) capacitor c=c_self
 Ccoup (v_bot 0) capacitor c=c_coup
 tran1 tran stop=2.5n
 """
+    if kind == "25d_interposer":
+        tech = Tech45nm()
+        c_int = tech.interposer_c_ff_per_um * param_um
+        r_int = tech.interposer_r_ohm_per_um * param_um
+        return f"""// Cadence Spectre Calibration Deck: 2.5D Passive Silicon Interposer (L={param_um}um, Vdd={vdd}V)
+simulator lang=spectre
+global 0 vdd!
+// TODO(Cadence): include your Princeton 45nm PDK models.scs here and instantiate 3-stage TX + 4x RX cells
+parameters vdd={vdd} r_bump={tech.interposer_bump_r_ohm:.3f} c_bump={tech.interposer_bump_c_ff:.3f}f r_int={r_int:.3f} c_int={c_int:.3f}f
+
+Vdd (vdd! 0) vsource dc=vdd
+Vin (v_in 0) vsource type=pulse val0=0 val1=vdd delay=150p rise=20p fall=20p width=1.8n period=3.8n
+
+Rb1 (v_in n1) resistor r=r_bump
+Cb1 (n1 0) capacitor c=c_bump
+Ci1 (n1 0) capacitor c={0.5*c_int:.3f}f
+Rint (n1 n2) resistor r=r_int
+Ci2 (n2 0) capacitor c={0.5*c_int:.3f}f
+Rb2 (n2 v_out) resistor r=r_bump
+Cb2 (v_out 0) capacitor c=c_bump
+tran1 tran stop=4.0n
+"""
+
+    eff_sub = sub_kind if sub_kind is not None else ("3d_bond" if param_um <= 50.0 else "2d_wire")
+    if eff_sub == "2d_wire":
+        layer = METAL_LAYERS_45NM[layer_name]
+        r_wire = layer.r_ohm_per_um * param_um
+        c_gnd = layer.c_gnd_ff_per_um * param_um
+        c_coup = 2.0 * layer.c_coup_each_ff_per_um * param_um
+        c_tot = c_gnd + c_coup
+    else:
+        bond = hybrid_bond_parasitics(param_um)
+        m6 = METAL_LAYERS_45NM["M6"]
+        r_wire = bond.r_bond_ohm + m6.r_ohm_per_um * bond.stub_len_um
+        c_gnd = bond.c_self_ff + m6.c_total_ff_per_um * bond.stub_len_um
+        c_coup = 4.0 * (bond.c_coup_axial_ff + bond.c_coup_diag_ff)
+        c_tot = c_gnd + c_coup
+
+    if kind == "low_swing_sa":
+        v_sw = 0.25 * vdd
+        return f"""// Cadence Spectre Calibration Deck: Low-Swing + Clocked StrongARM SA ({eff_sub}, param={param_um}um, Vdd={vdd}V)
+simulator lang=spectre
+global 0 vdd!
+// TODO(Cadence): include your Princeton 45nm PDK models.scs and map TX/StrongARM SA subckt
+parameters vdd={vdd} v_swing={v_sw:.4f} v_ref={0.5*v_sw + 0.02:.4f} r_ch={r_wire:.3f} c_ch={c_tot:.3f}f
+
+Vdd (vdd! 0) vsource dc=vdd
+Vsw (vdd_sw 0) vsource dc=v_swing
+Vref (v_ref 0) vsource dc=v_ref
+Vtx (tx_in 0) vsource type=pulse val0=0 val1=vdd delay=150p rise=15p fall=15p width=1.2n period=3.0n
+Vclkb (clkb 0) vsource type=pulse val0=vdd val1=0 delay=500p rise=15p fall=15p width=400p period=3.0n
+
+Rsw_drv (tx_in w_n0) resistor r=180
+Cw1 (w_n0 0) capacitor c={0.5*c_tot:.3f}f
+Rw (w_n0 w_rx) resistor r=r_ch
+Cw2 (w_rx 0) capacitor c={0.5*c_tot:.3f}f
+tran1 tran stop=3.2n
+"""
+
+    if kind == "hiraki95_cs":
+        n_cs = 3
+        c_p = max(12.0, 1.15 * c_tot)
+        v_sw = vdd / (n_cs + 1.0)
+        return f"""// Cadence Spectre Calibration Deck: Hiraki95 Charge-Sharing Bus ({eff_sub}, param={param_um}um, Vdd={vdd}V, n_cs={n_cs})
+simulator lang=spectre
+global 0 vdd!
+// TODO(Cadence): include your Princeton 45nm PDK models.scs and instantiate 45nm TGs + clocked latch
+parameters vdd={vdd} n_cs={n_cs} c_pump={c_p:.3f}f v_swing_est={v_sw:.4f} r_ch={r_wire:.3f} c_ch={c_tot:.3f}f
+
+Vdd (vdd! 0) vsource dc=vdd
+Vphi_chg (phi_chg 0) vsource type=pulse val0=0 val1=vdd delay=20p rise=10p fall=10p width=400p period=2.0n
+Vphi_drv (phi_drv 0) vsource type=pulse val0=0 val1=vdd delay=445p rise=10p fall=10p width=600p period=2.0n
+
+Cp0 (cp_top0 0) capacitor c=c_pump
+Cp1 (cp_top1 0) capacitor c=c_pump
+Cp2 (cp_top2 0) capacitor c=c_pump
+Cw1 (w_n0 0) capacitor c={0.5*c_tot:.3f}f
+Rw (w_n0 w_rx) resistor r=r_ch
+Cw2 (w_rx 0) capacitor c={0.5*c_tot:.3f}f
+tran1 tran stop=4.2n
+"""
+
+    if kind == "domino_coupling":
+        lambda_c = c_coup / max(c_tot, 1e-6)
+        c_dyn_c = 2.4 * (lambda_c / 0.56)
+        return f"""// Cadence Spectre Calibration Deck: Domino Logic Coupling & Vdd Margin ({eff_sub}, param={param_um}um, Vdd={vdd}V)
+simulator lang=spectre
+global 0 vdd!
+// TODO(Cadence): include your Princeton 45nm PDK models.scs and map Domino precharge/eval/keeper/hiskew-Z
+parameters vdd={vdd} keeper_ratio=0.15 r_ch={r_wire:.3f} c_gnd={c_gnd:.3f}f c_coup={c_coup:.3f}f c_dyn_coup={c_dyn_c:.3f}f
+
+Vdd (vdd! 0) vsource dc=vdd
+Vphi (phi 0) vsource type=pulse val0=0 val1=vdd delay=250p rise=12p fall=12p width=900p period=1.5n
+Vagg (a_n0 0) vsource type=pulse val0=0 val1=vdd delay=300p rise=12p fall=12p width=900p period=1.5n
+Vdyn_agg (dyn_agg 0) vsource type=pulse val0=vdd val1=0 delay=350p rise=12p fall=12p width=900p period=1.5n
+
+Rhold (w_n0 0) resistor r=350
+Cgnd1 (w_n0 0) capacitor c={0.5*c_gnd:.3f}f
+Rw (w_n0 w_rx) resistor r=r_ch
+Cgnd2 (w_rx 0) capacitor c={0.5*c_gnd:.3f}f
+Ccoup (w_rx a_n0) capacitor c=c_coup
+Cdyn_c (dyn dyn_agg) capacitor c=c_dyn_coup
+tran1 tran stop=1.6n
+"""
+
+    raise ValueError(f"Unsupported Spectre export kind: {kind}")

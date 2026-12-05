@@ -5,12 +5,140 @@ directly to operator-level execution of Dense-3B, Inkling-2-Mini, and Qwen4-35B-
 """
 
 from dataclasses import dataclass
+import math
 from typing import Dict, Iterable, List, Literal, Optional, Sequence, Tuple
 
-from arch.tile import IsoMode, TileConfig, build_tile
-from silicon.analytical import SignalingMode
+from arch.tile import (
+    ExternalMemoryTier,
+    IsoMode,
+    TileConfig,
+    build_tile,
+    get_external_memory_spec,
+    inkling_loop_cache_hit,
+)
+from silicon.analytical import (
+    SignalingMode,
+    eval_25d_interposer_analytical,
+    eval_2d_wire_analytical,
+    eval_3d_bond_analytical,
+)
+from silicon.tech_45nm import METAL_LAYERS_45NM, Tech45nm
 from workloads.models import ModelSummary, OperatorWorkload
 from workloads.weight_stats import BusActivityStats, measure_bus_activity
+
+CollectiveFabric = Literal[
+    "on_die_3d_hb",
+    "on_die_2d_noc",
+    "pkg_25d_interposer",
+    "off_pkg_serdes",
+]
+PPSchedule = Literal["naive_1f1b_unrolled", "loop_pp"]
+
+
+@dataclass(frozen=True)
+class CollectiveConfig:
+    """Multi-tile / multi-chiplet parallelism, fabric topology, and pipeline schedule."""
+
+    n_tiles: int = 1
+    tp_degree: int = 1
+    ep_degree: int = 1
+    pp_degree: int = 1
+    fabric: CollectiveFabric = "on_die_3d_hb"
+    pp_schedule: PPSchedule = "loop_pp"
+    n_microbatches: int = 8
+
+
+ClusterConfig = CollectiveConfig
+
+
+@dataclass(frozen=True)
+class FabricLinkSpec:
+    """Physical energy, bandwidth, and hop latency for an inter-tile collective fabric."""
+
+    fabric: CollectiveFabric
+    e_bit_fabric_pj: float
+    bw_tbps_fabric: float
+    latency_per_hop_ns: float
+
+
+def eval_collective_fabric(
+    tile: TileConfig,
+    fabric: CollectiveFabric,
+    tech: Tech45nm = Tech45nm(),
+) -> FabricLinkSpec:
+    """Derive inter-tile collective fabric physics directly from 45nm silicon analytical models."""
+    tile_side_um = math.sqrt(max(tile.footprint_mm2, 1.0)) * 1000.0
+    v_scale = (tile.vdd_link / tech.vdd_nom) ** 2
+
+    if fabric == "on_die_3d_hb":
+        pitch = min(tile.bond_pitch_nom_um, 4.0)
+        lp_hb = eval_3d_bond_analytical(
+            pitch_um=pitch, vdd=tile.vdd_link, signaling="full_swing", tech=tech
+        )
+        lp_stub = eval_2d_wire_analytical(
+            length_um=250.0, vdd=tile.vdd_link, layer_name="M8", signaling="full_swing", tech=tech
+        )
+        e_bit_pj = lp_hb.e_total_pj + lp_stub.e_total_pj + 0.02 * v_scale
+        p_eff = max(pitch, math.sqrt(lp_hb.io_area_um2))
+        n_lanes = max(256, (int((tile.logic_area_mm2 * 1e6 * 0.06) / (p_eff ** 2)) // 64) * 64)
+        eff_rate = min(lp_hb.max_rate_gbps, tile.f_core_ghz)
+        bw_tbps = (n_lanes * eff_rate) / 8000.0
+        lat_ns = (lp_hb.delay_ps + lp_stub.delay_ps) * 1e-3 + 0.6
+        return FabricLinkSpec(
+            fabric=fabric,
+            e_bit_fabric_pj=e_bit_pj,
+            bw_tbps_fabric=bw_tbps,
+            latency_per_hop_ns=lat_ns,
+        )
+
+    if fabric == "on_die_2d_noc":
+        hop_len_um = 0.65 * tile_side_um
+        lp_2d = eval_2d_wire_analytical(
+            length_um=hop_len_um, vdd=tile.vdd_link, layer_name="M8", signaling="full_swing", tech=tech
+        )
+        e_bit_pj = lp_2d.e_total_pj + 0.12 * v_scale
+        wire_pitch = METAL_LAYERS_45NM["M8"].pitch_um
+        n_lanes = max(128, (int((tile_side_um * 0.30 * 2.0) / wire_pitch) // 64) * 64)
+        eff_rate = min(lp_2d.max_rate_gbps, tile.f_core_ghz)
+        bw_tbps = (n_lanes * eff_rate) / 8000.0
+        lat_ns = lp_2d.delay_ps * 1e-3 + 1.5
+        return FabricLinkSpec(
+            fabric=fabric,
+            e_bit_fabric_pj=e_bit_pj,
+            bw_tbps_fabric=bw_tbps,
+            latency_per_hop_ns=lat_ns,
+        )
+
+    if fabric == "pkg_25d_interposer":
+        vdd_io = max(tile.vdd_link, 0.75)
+        v_io_scale = (vdd_io / tech.vdd_nom) ** 2
+        lp_int = eval_25d_interposer_analytical(length_um=3500.0, vdd=vdd_io, tech=tech)
+        lp_shore = eval_2d_wire_analytical(
+            length_um=0.35 * tile_side_um, vdd=vdd_io, layer_name="M8", signaling="full_swing", tech=tech
+        )
+        e_bit_pj = lp_int.e_total_pj + lp_shore.e_total_pj + 0.35 * v_io_scale
+        shore_bumps = (tile_side_um * 1200.0 / (tech.interposer_bump_pitch_um ** 2)) * 0.50
+        rdl_tracks = (tile_side_um * 2.0 * 0.50) / tech.interposer_pitch_um
+        n_lanes = max(128, (int(min(shore_bumps, rdl_tracks)) // 64) * 64)
+        eff_rate = min(lp_int.max_rate_gbps, tile.f_core_ghz * 2.0)
+        bw_tbps = (n_lanes * eff_rate) / 8000.0
+        lat_ns = (lp_int.delay_ps + lp_shore.delay_ps) * 1e-3 + 3.5
+        return FabricLinkSpec(
+            fabric=fabric,
+            e_bit_fabric_pj=e_bit_pj,
+            bw_tbps_fabric=bw_tbps,
+            latency_per_hop_ns=lat_ns,
+        )
+
+    if fabric == "off_pkg_serdes":
+        return FabricLinkSpec(
+            fabric=fabric,
+            e_bit_fabric_pj=4.0,
+            bw_tbps_fabric=0.2,
+            latency_per_hop_ns=50.0,
+        )
+
+    raise ValueError(f"Unknown collective fabric: {fabric}")
 
 
 @dataclass(frozen=True)
@@ -44,6 +172,11 @@ class EvalResult:
     e_by_category_mj: Dict[str, float]
     t_math_ms: float
     t_wire_ms: float
+    e_ext_mem_mj: float = 0.0
+    e_collective_mj: float = 0.0
+    t_ext_mem_ms: float = 0.0
+    t_collective_ms: float = 0.0
+    memory_tier: str = "none_on_die"
 
     @property
     def e_total_move_mj(self) -> float:
@@ -53,6 +186,8 @@ class EvalResult:
             + self.e_link_wire_or_bond_mj
             + self.e_link_drv_rx_mj
             + self.e_link_leak_mj
+            + self.e_ext_mem_mj
+            + self.e_collective_mj
         )
 
     @property
@@ -61,28 +196,30 @@ class EvalResult:
 
     @property
     def is_time_wire_bound(self) -> bool:
-        return self.t_wire_ms > self.t_math_ms
+        return max(self.t_wire_ms, self.t_ext_mem_ms) + self.t_collective_ms > self.t_math_ms
 
     @property
     def is_energy_wire_bound(self) -> bool:
         return self.e_total_move_mj > self.e_mac_mj
 
 
-def evaluate_model_on_tile(
+def _evaluate_model_core(
     model: ModelSummary,
     tile: TileConfig,
     batch_size: int,
     seq_len: int,
     use_bus_invert: bool = False,
     n_tiles_scale: int = 1,
+    memory_tier: ExternalMemoryTier = "none_on_die",
+    loop_working_set_mb: Optional[float] = None,
+    unroll_loop_factor: float = 1.0,
 ) -> EvalResult:
-    """Evaluate a complete model forward pass (decode/prefill step) on a 45nm tile/cluster.
+    """Internal evaluator supporting tiered external memory and optional loop-unroll penalty."""
+    effective_tier: ExternalMemoryTier = (
+        memory_tier if memory_tier != "none_on_die" else tile.external_memory
+    )
+    effective_tokens = model.tokens_per_step if model.tokens_per_step > 0 else batch_size
 
-    Note: `n_tiles_scale` scales aggregate compute & SRAM bandwidth uniformly across K identical
-    tiles (keeping arithmetic intensity and energy/bit physics unchanged while letting a 45nm
-    cluster represent wafer-scale or multi-tile inference). Default K=1 reports normalized
-    per-tile throughput alongside exact system-independent Tokens/J and ridge points!
-    """
     stats_cache: Dict[str, BusActivityStats] = {}
     for prec in ("nvfp4", "mxfp8", "int8", "bf16"):
         stats_cache[prec] = measure_bus_activity(prec, use_bus_invert=use_bus_invert)  # type: ignore[arg-type]
@@ -91,9 +228,56 @@ def evaluate_model_on_tile(
     agg_ops_fp8 = tile.peak_tops_fp8 * 1e12 * n_tiles_scale
     agg_ops_fp4 = tile.peak_tops_fp4 * 1e12 * n_tiles_scale
 
+    ext_spec = get_external_memory_spec(effective_tier)
+    agg_ext_bw_bytes_per_s = ext_spec.bandwidth_tbps * 1e12 * n_tiles_scale
+    eff_sram_mb = tile.sram_mb * n_tiles_scale
+    eff_sram_bytes = eff_sram_mb * 1024.0 * 1024.0
+
+    # Precompute workload residency pools for honest SRAM vs. external memory tier assignment
+    deltanet_footprints = [
+        (op.state_footprint_bytes if op.state_footprint_bytes > 0.0 else op.state_bytes * 0.5)
+        for op in model.operators
+        if "deltanet_state" in op.name
+    ]
+    max_deltanet_layer_bytes = max(deltanet_footprints) if deltanet_footprints else 0.0
+    total_deltanet_bytes = sum(deltanet_footprints)
+    deltanet_fits_sram = (
+        tile.sram_mb >= 4.0 and max_deltanet_layer_bytes <= eff_sram_bytes
+    )
+    reserved_sram_bytes = min(eff_sram_bytes, max_deltanet_layer_bytes) if deltanet_fits_sram else 0.0
+    rem_sram_bytes = max(0.0, eff_sram_bytes - reserved_sram_bytes)
+
+    first_visit_weight_bytes = sum(
+        op.full_weight_bytes for op in model.operators if not op.is_loop_revisit
+    )
+    kv_or_ckpt_footprint = sum(
+        (op.state_footprint_bytes if op.state_footprint_bytes > 0.0 else op.state_bytes)
+        for op in model.operators
+        if op.category not in ("ngram_lookup", "optimizer_update")
+        and "deltanet_state" not in op.name
+    )
+    persistent_pool_bytes = first_visit_weight_bytes + kv_or_ckpt_footprint
+    persistent_fit_frac = min(1.0, rem_sram_bytes / max(persistent_pool_bytes, 1.0))
+
+    n_revisit_passes = max(
+        1,
+        len({op.name.split("_p")[1].split("_")[0] for op in model.operators if op.is_loop_revisit and "_p" in op.name}),
+    )
+    looped_attn_mb = sum(
+        op.full_weight_bytes
+        for op in model.operators
+        if op.is_loop_revisit and op.category in ("attn_proj", "moe_router")
+    ) / (float(n_revisit_passes) * 1024.0 * 1024.0)
+    looped_moe_mb = sum(
+        op.full_weight_bytes
+        for op in model.operators
+        if op.is_loop_revisit and op.category == "moe_ffn"
+    ) / (float(n_revisit_passes) * 1024.0 * 1024.0)
+
     total_t_ms = 0.0
     total_t_math_ms = 0.0
     total_t_wire_ms = 0.0
+    total_t_ext_mem_ms = 0.0
 
     e_mac = 0.0
     e_sram = 0.0
@@ -101,6 +285,7 @@ def evaluate_model_on_tile(
     e_wire_bond = 0.0
     e_drv_rx = 0.0
     e_leak = 0.0
+    e_ext_mem = 0.0
     cat_energy: Dict[str, float] = {}
 
     for op in model.operators:
@@ -113,18 +298,62 @@ def evaluate_model_on_tile(
         coup_scale = 0.55 + 0.45 * miller
         dyn_scale = alpha_scale * coup_scale
 
-        # If a looped core pass hit local SRAM (is_loop_revisit), weight_bytes already reflects
-        # reduced off-tile fetches; act/state still traverse local interface.
-        bytes_moved = op.total_bytes
+        if effective_tier == "none_on_die":
+            if unroll_loop_factor > 1.0 and op.is_loop_revisit:
+                # Naive 1F1B unrolling duplicates looped weights across stages, losing SRAM loop reuse
+                bytes_moved = op.full_weight_bytes + op.state_bytes + op.act_bytes
+            else:
+                bytes_moved = op.total_bytes
+            ext_bytes = 0.0
+        else:
+            # Tiered physical SRAM vs. external memory spill assignment
+            if op.is_loop_revisit:
+                if loop_working_set_mb is not None:
+                    ws_mb = loop_working_set_mb
+                elif op.category in ("attn_proj", "moe_router"):
+                    ws_mb = max(12.0, looped_attn_mb)
+                else:
+                    ws_mb = max(12.0, looped_attn_mb + looped_moe_mb)
+                hit_frac = inkling_loop_cache_hit(eff_sram_mb / unroll_loop_factor, ws_mb)
+                ext_weight_bytes = op.full_weight_bytes * (1.0 - hit_frac)
+            else:
+                ext_weight_bytes = op.full_weight_bytes * (1.0 - persistent_fit_frac)
+
+            if "deltanet_state" in op.name:
+                if deltanet_fits_sram:
+                    ext_state_bytes = 0.0
+                else:
+                    dn_fit = min(1.0, eff_sram_bytes / max(total_deltanet_bytes, 1.0))
+                    ext_state_bytes = op.state_bytes * (1.0 - dn_fit)
+            elif op.category == "ngram_lookup":
+                ngram_fp = max(op.state_footprint_bytes, 20.5e9)
+                ng_fit = min(1.0, rem_sram_bytes / ngram_fp)
+                ext_state_bytes = op.state_bytes * (1.0 - ng_fit)
+            elif op.category == "optimizer_update":
+                opt_fp = op.state_footprint_bytes if op.state_footprint_bytes > 0.0 else op.state_bytes
+                opt_fit = min(1.0, eff_sram_bytes / max(opt_fp, 1.0))
+                ext_state_bytes = op.state_bytes * (1.0 - opt_fit)
+            else:
+                ext_state_bytes = op.state_bytes * (1.0 - persistent_fit_frac)
+
+            # Intra-layer activation vectors stream through tiled on-die SRAM buffers;
+            # persistent cross-layer activations are accounted in state_bytes (checkpoints).
+            ext_act_bytes = 0.0
+            ext_bytes = ext_weight_bytes + ext_state_bytes + ext_act_bytes
+            bytes_moved = op.full_weight_bytes + op.state_bytes + op.act_bytes
+
         bits_moved = bytes_moved * 8.0
+        ext_bits = ext_bytes * 8.0
 
         peak_ops = agg_ops_fp4 if op.precision == "nvfp4" else agg_ops_fp8
         t_math_s = (2.0 * op.macs) / peak_ops
         t_wire_s = bytes_moved / agg_bw_bytes_per_s
-        t_op_s = max(t_math_s, t_wire_s)
+        t_ext_s = (ext_bytes / agg_ext_bw_bytes_per_s) if (ext_bytes > 0.0 and agg_ext_bw_bytes_per_s > 0.0) else 0.0
+        t_op_s = max(t_math_s, t_wire_s, t_ext_s)
 
         total_t_math_ms += t_math_s * 1e3
         total_t_wire_ms += t_wire_s * 1e3
+        total_t_ext_mem_ms += t_ext_s * 1e3
         total_t_ms += t_op_s * 1e3
 
         op_e_mac = (op.macs * (tile.e_mac_fp4_pj if op.precision == "nvfp4" else tile.e_mac_fp8_pj)) * 1e-9
@@ -133,6 +362,9 @@ def evaluate_model_on_tile(
         op_e_wb = (bits_moved * tile.link_point.e_wire_or_bond_pj * dyn_scale) * 1e-9
         op_e_drx = (bits_moved * tile.link_point.e_drv_rx_pj * alpha_scale) * 1e-9
         op_e_leak = (bits_moved * tile.link_point.e_leak_pj) * 1e-9
+        op_e_ext = (
+            ext_bits * (ext_spec.e_io_pj_per_bit * alpha_scale + ext_spec.e_array_pj_per_bit)
+        ) * 1e-9
 
         e_mac += op_e_mac
         e_sram += op_e_sram
@@ -140,13 +372,14 @@ def evaluate_model_on_tile(
         e_wire_bond += op_e_wb
         e_drv_rx += op_e_drx
         e_leak += op_e_leak
+        e_ext_mem += op_e_ext
 
-        op_tot = op_e_mac + op_e_sram + op_e_redist + op_e_wb + op_e_drx + op_e_leak
+        op_tot = op_e_mac + op_e_sram + op_e_redist + op_e_wb + op_e_drx + op_e_leak + op_e_ext
         cat_energy[op.category] = cat_energy.get(op.category, 0.0) + op_tot
 
-    e_tot_mj = e_mac + e_sram + e_redist + e_wire_bond + e_drv_rx + e_leak
-    tokens_per_s = batch_size / max(total_t_ms * 1e-3, 1e-12)
-    tokens_per_j = batch_size / max(e_tot_mj * 1e-3, 1e-12)
+    e_tot_mj = e_mac + e_sram + e_redist + e_wire_bond + e_drv_rx + e_leak + e_ext_mem
+    tokens_per_s = effective_tokens / max(total_t_ms * 1e-3, 1e-12)
+    tokens_per_j = effective_tokens / max(e_tot_mj * 1e-3, 1e-12)
 
     return EvalResult(
         model_name=model.name,
@@ -172,6 +405,218 @@ def evaluate_model_on_tile(
         e_by_category_mj=cat_energy,
         t_math_ms=total_t_math_ms,
         t_wire_ms=total_t_wire_ms,
+        e_ext_mem_mj=e_ext_mem,
+        e_collective_mj=0.0,
+        t_ext_mem_ms=total_t_ext_mem_ms,
+        t_collective_ms=0.0,
+        memory_tier=effective_tier,
+    )
+
+
+def evaluate_model_on_tile(
+    model: ModelSummary,
+    tile: TileConfig,
+    batch_size: int,
+    seq_len: int,
+    use_bus_invert: bool = False,
+    n_tiles_scale: int = 1,
+    memory_tier: ExternalMemoryTier = "none_on_die",
+    loop_working_set_mb: Optional[float] = None,
+) -> EvalResult:
+    """Evaluate a complete model forward/training step on a 45nm tile/cluster.
+
+    Note: `n_tiles_scale` scales aggregate compute, SRAM capacity & bandwidth uniformly across K
+    identical tiles. When `memory_tier == "none_on_die"`, behaves identically to legacy on-die mode;
+    otherwise, working sets/weights/Engram/optimizer state exceeding on-die SRAM spill to `memory_tier`.
+    """
+    return _evaluate_model_core(
+        model=model,
+        tile=tile,
+        batch_size=batch_size,
+        seq_len=seq_len,
+        use_bus_invert=use_bus_invert,
+        n_tiles_scale=n_tiles_scale,
+        memory_tier=memory_tier,
+        loop_working_set_mb=loop_working_set_mb,
+        unroll_loop_factor=1.0,
+    )
+
+
+def evaluate_cluster_collective_step(
+    model: ModelSummary,
+    tile: TileConfig,
+    collective_cfg: CollectiveConfig,
+    batch_size: Optional[int] = None,
+    seq_len: Optional[int] = None,
+    use_bus_invert: bool = False,
+    memory_tier: ExternalMemoryTier = "none_on_die",
+    loop_working_set_mb: Optional[float] = None,
+) -> EvalResult:
+    """Evaluate a multi-tile / multi-chiplet step with TP All-Reduce, MoE All-to-All, and PP/Loop-PP."""
+    eff_batch = batch_size if batch_size is not None else model.batch_size
+    eff_seq = seq_len if seq_len is not None else model.seq_len
+    eff_tokens = model.tokens_per_step if model.tokens_per_step > 0 else eff_batch
+
+    tp = max(1, collective_cfg.tp_degree)
+    ep = max(1, collective_cfg.ep_degree)
+    pp = max(1, collective_cfg.pp_degree)
+    effective_n_tiles = max(collective_cfg.n_tiles, tp * ep * pp)
+
+    if collective_cfg.n_tiles == 1 and tp == 1 and ep == 1 and pp == 1:
+        return evaluate_model_on_tile(
+            model=model,
+            tile=tile,
+            batch_size=eff_batch,
+            seq_len=eff_seq,
+            use_bus_invert=use_bus_invert,
+            n_tiles_scale=1,
+            memory_tier=memory_tier,
+            loop_working_set_mb=loop_working_set_mb,
+        )
+
+    has_looped_core = any(op.is_loop_revisit for op in model.operators)
+    unroll_factor = (
+        3.0
+        if (pp > 1 and has_looped_core and collective_cfg.pp_schedule == "naive_1f1b_unrolled")
+        else 1.0
+    )
+
+    base_res = _evaluate_model_core(
+        model=model,
+        tile=tile,
+        batch_size=eff_batch,
+        seq_len=eff_seq,
+        use_bus_invert=use_bus_invert,
+        n_tiles_scale=effective_n_tiles,
+        memory_tier=memory_tier,
+        loop_working_set_mb=loop_working_set_mb,
+        unroll_loop_factor=unroll_factor,
+    )
+
+    fabric_spec = eval_collective_fabric(tile, collective_cfg.fabric)
+    bw_fabric_bps = fabric_spec.bw_tbps_fabric * 1e12
+    hop_lat_s = fabric_spec.latency_per_hop_ns * 1e-9
+    e_bit_pj = fabric_spec.e_bit_fabric_pj
+
+    d_model = model.d_model if model.d_model > 0 else 2048
+    top_k = model.top_k if model.top_k > 0 else 8
+    bwd_mult = 2.0 if model.is_training else 1.0
+    hidden_tensor_bytes = float(eff_tokens) * float(d_model) * 2.0
+
+    # 1. TP All-Reduce: 2 * (tp - 1) / tp * act_bytes on O-proj / DeltaNet output & FFN Down-proj
+    e_tp_mj = 0.0
+    t_tp_ms = 0.0
+    if tp > 1:
+        n_tp_collectives = sum(
+            1 for op in model.operators if op.category in ("attn_proj", "dense_ffn", "moe_ffn")
+        )
+        per_rank_bytes = 2.0 * (tp - 1) / float(tp) * (hidden_tensor_bytes / float(ep)) * bwd_mult
+        # Total cluster bytes = tp * ep * per_rank_bytes = 2 * (tp - 1) * hidden_tensor_bytes * bwd_mult
+        cluster_tp_bytes = float(n_tp_collectives) * 2.0 * (tp - 1) * hidden_tensor_bytes * bwd_mult
+        e_tp_mj = (cluster_tp_bytes * 8.0 * e_bit_pj) * 1e-9
+        stages_per_rank = float(n_tp_collectives) / float(pp)
+        n_mb_sync = max(1, collective_cfg.n_microbatches) if pp > 1 else 1
+        t_tp_s = stages_per_rank * (per_rank_bytes / bw_fabric_bps + 2.0 * (tp - 1) * hop_lat_s * n_mb_sync)
+        t_tp_ms = t_tp_s * 1e3
+
+    # 2. MoE All-to-All: 2 * (ep - 1) / ep * active_token_act_bytes at dispatch + combine
+    e_ep_mj = 0.0
+    t_ep_ms = 0.0
+    if ep > 1:
+        n_moe_layers = sum(1 for op in model.operators if op.category == "moe_ffn")
+        if n_moe_layers > 0:
+            active_token_act_bytes = float(eff_tokens) * float(top_k) * float(d_model) * 2.0
+            avg_hops = 1.0 if collective_cfg.fabric == "on_die_3d_hb" else max(1.0, 0.5 * math.sqrt(ep))
+            cluster_ep_bytes = (
+                float(n_moe_layers)
+                * 2.0
+                * (ep - 1)
+                / float(ep)
+                * active_token_act_bytes
+                * bwd_mult
+                * avg_hops
+            )
+            e_ep_mj = (cluster_ep_bytes * 8.0 * e_bit_pj) * 1e-9
+            per_tile_ep_bytes = (
+                (float(n_moe_layers) / float(pp))
+                * (2.0 * (ep - 1) / float(ep) * (active_token_act_bytes / float(ep * tp)) * bwd_mult * avg_hops)
+            )
+            t_ep_s = per_tile_ep_bytes / bw_fabric_bps + (float(n_moe_layers) / float(pp)) * (ep - 1) * hop_lat_s
+            t_ep_ms = t_ep_s * 1e3
+
+    # 3. PP / Loop-PP cyclic back-edges & pipeline bubble
+    e_pp_mj = 0.0
+    t_pp_ms = 0.0
+    t_bubble_ms = 0.0
+    if pp > 1:
+        n_mb = max(1, collective_cfg.n_microbatches)
+        if has_looped_core:
+            if collective_cfg.pp_schedule == "loop_pp":
+                # Cyclic activation back-edges across 3 loop passes + prologue/epilogue boundaries
+                n_pp_sends = (pp - 1) + (3 * pp - 1)
+                bubble_frac = (pp - 1.0) / float(n_mb + pp - 1.0)
+            else:
+                # Naive 1F1B unrolled: linear stage boundaries + 3x drain bubble across unrolled blocks
+                n_pp_sends = 3 * (pp - 1) + (pp - 1)
+                bubble_frac = (3.0 * (pp - 1.0)) / float(n_mb + 3.0 * (pp - 1.0))
+        else:
+            n_pp_sends = pp - 1
+            bubble_frac = (pp - 1.0) / float(n_mb + pp - 1.0)
+
+        cluster_pp_bytes = float(n_pp_sends) * hidden_tensor_bytes * bwd_mult
+        e_pp_mj = (cluster_pp_bytes * 8.0 * e_bit_pj) * 1e-9
+        per_tile_pp_bytes = float(n_pp_sends) * (hidden_tensor_bytes / float(ep * tp)) * bwd_mult
+        t_pp_ms = (per_tile_pp_bytes / bw_fabric_bps + float(n_pp_sends) * hop_lat_s) * 1e3
+        t_bubble_ms = base_res.latency_ms_per_step * (bubble_frac / max(1.0 - bubble_frac, 0.1))
+
+    # 4. Optional DP gradient All-Reduce during training if n_tiles > tp * ep * pp
+    e_dp_mj = 0.0
+    t_dp_ms = 0.0
+    dp = max(1, effective_n_tiles // (tp * ep * pp))
+    if model.is_training and dp > 1:
+        grad_bytes = model.physical_params_b * 1e9 * 2.0
+        shard_grad_bytes = grad_bytes / float(tp * ep * pp)
+        cluster_dp_bytes = 2.0 * (dp - 1) / float(dp) * grad_bytes
+        e_dp_mj = (cluster_dp_bytes * 8.0 * e_bit_pj) * 1e-9
+        t_dp_ms = ((2.0 * (dp - 1) / float(dp) * shard_grad_bytes) / bw_fabric_bps + 2.0 * (dp - 1) * hop_lat_s) * 1e3
+
+    e_coll_mj = e_tp_mj + e_ep_mj + e_pp_mj + e_dp_mj
+    t_coll_ms = t_tp_ms + t_ep_ms + t_pp_ms + t_dp_ms + t_bubble_ms
+
+    tot_energy_mj = base_res.energy_mj_per_step + e_coll_mj
+    tot_latency_ms = base_res.latency_ms_per_step + t_coll_ms
+    cat_energy = dict(base_res.e_by_category_mj)
+    cat_energy["collective"] = cat_energy.get("collective", 0.0) + e_coll_mj
+
+    return EvalResult(
+        model_name=base_res.model_name,
+        topology=base_res.topology,
+        signaling=base_res.signaling,
+        batch_size=base_res.batch_size,
+        seq_len=base_res.seq_len,
+        sram_mb=base_res.sram_mb,
+        bond_pitch_um=base_res.bond_pitch_um,
+        vdd_link=base_res.vdd_link,
+        bandwidth_tbps=base_res.bandwidth_tbps,
+        peak_tops_fp8=base_res.peak_tops_fp8,
+        latency_ms_per_step=tot_latency_ms,
+        tokens_per_sec=eff_tokens / max(tot_latency_ms * 1e-3, 1e-12),
+        energy_mj_per_step=tot_energy_mj,
+        tokens_per_joule=eff_tokens / max(tot_energy_mj * 1e-3, 1e-12),
+        e_mac_mj=base_res.e_mac_mj,
+        e_sram_array_mj=base_res.e_sram_array_mj,
+        e_redist_mj=base_res.e_redist_mj,
+        e_link_wire_or_bond_mj=base_res.e_link_wire_or_bond_mj,
+        e_link_drv_rx_mj=base_res.e_link_drv_rx_mj,
+        e_link_leak_mj=base_res.e_link_leak_mj,
+        e_by_category_mj=cat_energy,
+        t_math_ms=base_res.t_math_ms,
+        t_wire_ms=base_res.t_wire_ms,
+        e_ext_mem_mj=base_res.e_ext_mem_mj,
+        e_collective_mj=e_coll_mj,
+        t_ext_mem_ms=base_res.t_ext_mem_ms,
+        t_collective_ms=t_coll_ms,
+        memory_tier=base_res.memory_tier,
     )
 
 
@@ -180,13 +625,17 @@ def find_dual_ridge_points(
     tile: TileConfig,
     seq_len: int = 4096,
     batch_grid: Sequence[int] = (1, 2, 4, 8, 16, 32, 48, 64, 96, 128, 192, 256, 384, 512, 768, 1024),
+    memory_tier: ExternalMemoryTier = "none_on_die",
+    n_tiles_scale: int = 1,
 ) -> Tuple[Optional[int], Optional[int]]:
     """Find empirical B_crit^time and B_crit^energy across a batch-size sweep."""
     b_time: Optional[int] = None
     b_energy: Optional[int] = None
     for b in batch_grid:
         m = model_builder(batch_size=b, seq_len=seq_len)
-        res = evaluate_model_on_tile(m, tile, batch_size=b, seq_len=seq_len)
+        res = evaluate_model_on_tile(
+            m, tile, batch_size=b, seq_len=seq_len, n_tiles_scale=n_tiles_scale, memory_tier=memory_tier
+        )
         if b_time is None and not res.is_time_wire_bound:
             b_time = b
         if b_energy is None and not res.is_energy_wire_bound:
@@ -207,6 +656,7 @@ def optimize_vdd_link(
     signaling_modes: Sequence[SignalingMode] = ("full_swing", "low_swing_sa"),
     iso_mode: IsoMode = "iso_capacity",
     footprint_budget_mm2: Optional[float] = None,
+    memory_tier: ExternalMemoryTier = "none_on_die",
 ) -> EvalResult:
     """Sweep Vdd_link and signaling mode to maximize Tokens/J at >=92% peak throughput."""
     m = model_builder(batch_size=batch_size, seq_len=seq_len)
@@ -222,7 +672,11 @@ def optimize_vdd_link(
                 iso_mode=iso_mode,
                 footprint_budget_mm2=footprint_budget_mm2,
             )
-            candidates.append(evaluate_model_on_tile(m, tile, batch_size=batch_size, seq_len=seq_len))
+            candidates.append(
+                evaluate_model_on_tile(
+                    m, tile, batch_size=batch_size, seq_len=seq_len, memory_tier=memory_tier
+                )
+            )
 
     max_tps = max(c.tokens_per_sec for c in candidates)
     feasible = [c for c in candidates if c.tokens_per_sec >= 0.92 * max_tps]

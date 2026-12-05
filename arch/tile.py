@@ -30,6 +30,98 @@ from silicon.tech_45nm import METAL_LAYERS_45NM, Tech45nm
 IsoMode = Literal["iso_capacity", "iso_footprint", "iso_bandwidth"]
 TopologyKind = Literal["2d_planar", "25d_interposer", "3d_hybrid"]
 LayoutPattern = Literal["single_slab", "perimeter_ring", "clustered_checkerboard"]
+ExternalMemoryTier = Literal[
+    "none_on_die",
+    "hbm_25d_interposer",
+    "dram_3d_stacked",
+    "off_chip_lpddr_dram",
+]
+
+
+@dataclass(frozen=True)
+class ExternalMemorySpec:
+    """Physical energy, bandwidth, capacity, and latency model for an external memory tier."""
+
+    tier: ExternalMemoryTier
+    description: str
+    e_io_pj_per_bit: float       # Off-die PHY / TSV / microbump + interposer/board link energy
+    e_array_pj_per_bit: float    # DRAM bank sense-amp / bitline / precharge energy
+    bandwidth_tbps: float        # Aggregate external memory bandwidth per tile/stack (TB/s)
+    capacity_gb: float           # Capacity per stack / attached memory module (GB)
+    access_latency_ns: float     # Typical random/row-hit access latency (ns)
+
+    @property
+    def e_total_pj_per_bit(self) -> float:
+        return self.e_io_pj_per_bit + self.e_array_pj_per_bit
+
+
+def get_external_memory_spec(
+    tier: ExternalMemoryTier,
+    tech: Tech45nm = Tech45nm(),
+    vdd_io: float = 1.0,
+) -> ExternalMemorySpec:
+    """Return 45nm-anchored, literature-bounded specs for an external memory spill tier."""
+    v_scale = (vdd_io / tech.vdd_nom) ** 2
+    if tier == "none_on_die":
+        return ExternalMemorySpec(
+            tier="none_on_die",
+            description="Legacy ideal on-die SRAM only (zero external spill)",
+            e_io_pj_per_bit=0.0,
+            e_array_pj_per_bit=0.0,
+            bandwidth_tbps=0.0,
+            capacity_gb=0.0,
+            access_latency_ns=0.0,
+        )
+    if tier == "hbm_25d_interposer":
+        # Anchor RDL + microbump link to 45nm 2.5D interposer analytical model (~0.27 pJ/b)
+        # + HBM base-die TSV/PHY (~0.83 pJ/b) + HBM3E/HBM4 DRAM core array (~3.10 pJ/b) -> ~4.2 pJ/b
+        lp_25d = eval_25d_interposer_analytical(length_um=4000.0, vdd=vdd_io, alpha_01=0.25, tech=tech)
+        e_io = lp_25d.e_total_pj + 0.83 * v_scale
+        return ExternalMemorySpec(
+            tier="hbm_25d_interposer",
+            description="2.5D CoWoS/HBM3E-class stack via microbump + silicon interposer RDL",
+            e_io_pj_per_bit=e_io,
+            e_array_pj_per_bit=3.10,
+            bandwidth_tbps=2.4,
+            capacity_gb=36.0,
+            access_latency_ns=55.0,
+        )
+    if tier == "dram_3d_stacked":
+        # Fine-pitch TSV + F2F Cu-Cu hybrid bond (SeDRAM / 3D-DRAM) directly over logic/SRAM:
+        # 4um bond (~0.004 pJ/b) + TSV/subarray I/O (~0.146 pJ/b) + fine-grain 3D DRAM array (~0.95 pJ/b) -> ~1.1 pJ/b
+        lp_3d = eval_3d_bond_analytical(
+            pitch_um=4.0, vdd=vdd_io, signaling="full_swing", alpha_01=0.25, tech=tech
+        )
+        e_io = lp_3d.e_total_pj + 0.146 * v_scale
+        return ExternalMemorySpec(
+            tier="dram_3d_stacked",
+            description="3D-stacked DRAM (SeDRAM-class) via fine-pitch TSV + F2F hybrid bonds",
+            e_io_pj_per_bit=e_io,
+            e_array_pj_per_bit=0.95,
+            bandwidth_tbps=12.0,
+            capacity_gb=8.0,
+            access_latency_ns=12.0,
+        )
+    if tier == "off_chip_lpddr_dram":
+        # Package/PCB traces + high-speed LPDDR5X PHY + standard commodity DRAM array -> ~12.5 pJ/b
+        return ExternalMemorySpec(
+            tier="off_chip_lpddr_dram",
+            description="Off-package LPDDR5X / DDR DRAM over package substrate & PCB traces",
+            e_io_pj_per_bit=8.50 * v_scale,
+            e_array_pj_per_bit=4.00,
+            bandwidth_tbps=0.4,
+            capacity_gb=128.0,
+            access_latency_ns=95.0,
+        )
+    raise ValueError(f"Unknown external memory tier: {tier}")
+
+
+EXTERNAL_MEMORY_SPECS: Dict[ExternalMemoryTier, ExternalMemorySpec] = {
+    "none_on_die": get_external_memory_spec("none_on_die"),
+    "hbm_25d_interposer": get_external_memory_spec("hbm_25d_interposer"),
+    "dram_3d_stacked": get_external_memory_spec("dram_3d_stacked"),
+    "off_chip_lpddr_dram": get_external_memory_spec("off_chip_lpddr_dram"),
+}
 
 
 @dataclass(frozen=True)
@@ -60,6 +152,7 @@ class TileConfig:
     e_mac_fp8_pj: float
     e_mac_fp4_pj: float
     layout_pattern: LayoutPattern = "single_slab"
+    external_memory: ExternalMemoryTier = "none_on_die"
 
     @property
     def e_total_move_pj_per_bit(self) -> float:
@@ -107,6 +200,7 @@ def build_tile(
     cap_sram_ports: bool = False,
     layout_pattern: LayoutPattern = "single_slab",
     tech: Tech45nm = Tech45nm(),
+    external_memory: ExternalMemoryTier = "none_on_die",
 ) -> TileConfig:
     """Construct a calibrated 2D or 3D 45nm compute-memory tile.
 
@@ -270,6 +364,7 @@ def build_tile(
         e_mac_fp8_pj=e_mac_fp8,
         e_mac_fp4_pj=e_mac_fp4,
         layout_pattern=layout_pattern,
+        external_memory=external_memory,
     )
 
 
@@ -286,6 +381,7 @@ def build_iso_die_tile(
     vdd_link: float = 1.0,
     bond_pitch_um: float = 4.0,
     tech: Tech45nm = Tech45nm(),
+    external_memory: ExternalMemoryTier = "none_on_die",
 ) -> TileConfig:
     """Co-design a single-chip tile at fixed silicon footprint (iso-die-size).
 
@@ -313,4 +409,5 @@ def build_iso_die_tile(
         layout_pattern=layout_pattern,
         iso_mode="iso_capacity",
         tech=tech,
+        external_memory=external_memory,
     )

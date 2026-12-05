@@ -1,0 +1,17 @@
+// Cadence Spectre Calibration Deck: 2.5D Passive Silicon Interposer (L=4000.0um, Vdd=1.0V)
+simulator lang=spectre
+global 0 vdd!
+// TODO(Cadence): include your Princeton 45nm PDK models.scs here and instantiate 3-stage TX + 4x RX cells
+parameters vdd=1.0 r_bump=0.250 c_bump=55.000f r_int=140.000 c_int=720.000f
+
+Vdd (vdd! 0) vsource dc=vdd
+Vin (v_in 0) vsource type=pulse val0=0 val1=vdd delay=150p rise=20p fall=20p width=1.8n period=3.8n
+
+Rb1 (v_in n1) resistor r=r_bump
+Cb1 (n1 0) capacitor c=c_bump
+Ci1 (n1 0) capacitor c=360.000f
+Rint (n1 n2) resistor r=r_int
+Ci2 (n2 0) capacitor c=360.000f
+Rb2 (n2 v_out) resistor r=r_bump
+Cb2 (v_out 0) capacitor c=c_bump
+tran1 tran stop=4.0n
