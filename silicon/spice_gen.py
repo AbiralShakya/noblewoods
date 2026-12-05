@@ -304,6 +304,116 @@ def gen_3d_bond_grid_cir(
     return "\n".join(lines) + "\n"
 
 
+def gen_low_swing_sa_link_cir(
+    kind: Literal["2d_wire", "3d_bond"],
+    param_um: float,
+    vdd: float = 1.0,
+    v_swing: float = 0.25,
+    v_offset_mv: float = 20.0,
+    layer_name: str = "M6",
+) -> str:
+    """Transistor-level Low-Swing Driver + Clocked PMOS-Input StrongARM Sense-Amp (ngspice).
+
+    - Transmitter swings wire from 0V -> v_swing (e.g. 0.25V) using full-Vdd gate drive
+      against a v_swing LDO rail (V_GS = 1.0 - 0.25 = 0.75V >> Vth -> fast strong inversion).
+    - Wire energy drawn from Vdd LDO is exact E_wire = Q_rail * Vdd = C_w * Vdd * v_swing.
+    - PMOS-input StrongARM latch (V_SG = 1.0 - 0.25 = 0.75V >> |Vthp|) compares rx_node
+      against (0.5*v_swing - Vos), resolving rail-to-rail at out_p / out_n.
+    """
+    # Worst-case opposing input offset shrinks differential overdrive (fails as Vos -> 0.5*v_swing)
+    v_ref = min(v_swing + 0.05, 0.5 * v_swing + (v_offset_mv * 1e-3))
+
+    if kind == "2d_wire":
+        layer = METAL_LAYERS_45NM[layer_name]
+        n_pi = 6
+        r_pi = (layer.r_ohm_per_um * param_um) / n_pi
+        c_pi = (layer.c_total_ff_per_um * param_um) / n_pi
+        rc_lines = []
+        cur = "w_n0"
+        for i in range(n_pi):
+            nxt = f"w_n{i+1}"
+            rc_lines.append(f"C_sa_{i}a {cur} 0 {0.5*c_pi:.4f}f")
+            rc_lines.append(f"R_sa_{i} {cur} {nxt} {r_pi:.4f}")
+            rc_lines.append(f"C_sa_{i}b {nxt} 0 {0.5*c_pi:.4f}f")
+            cur = nxt
+        rc_block = "\n".join(rc_lines)
+        rx_node = cur
+        tau_est_ps = 0.7 * (layer.r_ohm_per_um * layer.c_total_ff_per_um * 1e-3) * (param_um ** 2) * 0.5 + 100.0
+    else:
+        bond = hybrid_bond_parasitics(param_um)
+        m6 = METAL_LAYERS_45NM["M6"]
+        c_tot = bond.c_total_quiet_ff + m6.c_total_ff_per_um * bond.stub_len_um
+        r_tot = bond.r_bond_ohm + m6.r_ohm_per_um * bond.stub_len_um
+        rc_block = (
+            f"C_sa_top w_n0 0 {0.5*c_tot:.4f}f\n"
+            f"R_sa_hb w_n0 w_rx {max(0.05, r_tot):.4f}\n"
+            f"C_sa_bot w_rx 0 {0.5*c_tot:.4f}f"
+        )
+        rx_node = "w_rx"
+        tau_est_ps = 50.0
+
+    t_strobe_ps = max(250.0, min(2500.0, 200.0 + 1.4 * tau_est_ps))
+    t_eval_end = t_strobe_ps + 180.0
+    t_end_ps = t_eval_end + 260.0
+    half_vdd = 0.5 * vdd
+
+    return f"""* Low-Swing Driver + PMOS-Input StrongARM Sense-Amp ({kind} param={param_um}um, Vswing={v_swing}V, Vos={v_offset_mv}mV)
+{BSIM4_45NM_MODELS}
+Vdd_sa vdd_sa 0 DC {vdd}
+Vdd_sw vdd_sw 0 DC {v_swing}
+Vss_gnd vss 0 DC 0
+
+* Transmitter control: reset wire to 0 -> drive up to v_swing at t=150p -> reset back to 0 after eval
+V_tx_up tx_up 0 PULSE(0 {vdd} 150p 12p 12p {t_eval_end - 160.0:.1f}p 8000p)
+V_tx_dn tx_dn 0 PULSE({vdd} 0 140p 10p 10p {t_eval_end - 130.0:.1f}p 8000p)
+V_ref v_ref_node 0 DC {v_ref}
+
+* PMOS StrongARM clk_b: high (precharge SA to 0V) -> low at t_strobe_ps (evaluate!) -> high (re-precharge)
+V_clkb_raw clkb_raw 0 PULSE(0 {vdd} {t_strobe_ps:.1f}p 12p 12p {t_eval_end - t_strobe_ps + 30.0:.1f}p 8000p)
+Xclk_buf clkb_raw clkb vdd_sa vss inv1x mult=4
+
+* Low-swing NMOS pull-up to vdd_sw (0.25V) and NMOS pull-down to GND
+Mn_wup w_n0 tx_up vdd_sw vss nmos_45 l=45n w=4.0u
+Mn_wdn w_n0 tx_dn vss vss nmos_45 l=45n w=4.0u
+
+{rc_block}
+
+* PMOS-Input StrongARM Clocked Sense-Amp Latch (powered by vdd_sa)
+Mp_tail tail clkb vdd_sa vdd_sa pmos_45 l=45n w=3.2u
+Mp_in_p d_p {rx_node} tail vdd_sa pmos_45 l=45n w=2.0u
+Mp_in_n d_n v_ref_node tail vdd_sa pmos_45 l=45n w=2.0u
+
+Mp_cc_p out_p out_n d_p vdd_sa pmos_45 l=45n w=1.2u
+Mp_cc_n out_n out_p d_n vdd_sa pmos_45 l=45n w=1.2u
+
+Mn_cc_p out_p out_n vss vss nmos_45 l=45n w=0.8u
+Mn_cc_n out_n out_p vss vss nmos_45 l=45n w=0.8u
+
+* NMOS precharge-to-GND devices (active when clkb=Vdd)
+Mn_pre_dp d_p clkb vss vss nmos_45 l=45n w=0.8u
+Mn_pre_dn d_n clkb vss vss nmos_45 l=45n w=0.8u
+Mn_pre_op out_p clkb vss vss nmos_45 l=45n w=0.8u
+Mn_pre_on out_n clkb vss vss nmos_45 l=45n w=0.8u
+
+C_outp out_p 0 2f
+C_outn out_n 0 2f
+
+.tran 1p {t_end_ps:.1f}p
+.control
+run
+* Since rx_node = v_swing > v_ref, Mp_in_n conducts MORE -> out_n rises to Vdd while out_p stays 0
+meas tran t_delay TRIG v(tx_up) VAL={half_vdd} RISE=1 TARG v(out_n) VAL={half_vdd} RISE=1
+meas tran q_sa INTEG vdd_sa#branch FROM=100p TO={t_end_ps - 10:.1f}p
+meas tran q_sw INTEG vdd_sw#branch FROM=140p TO={t_eval_end:.1f}p
+* Wire charge drawn from Vdd via LDO costs q_sw * Vdd; SA latch+clock costs q_sa * Vdd
+let e_cycle_pj = (abs(q_sa) + abs(q_sw)) * {vdd} * 1e12
+print t_delay e_cycle_pj
+quit
+.endc
+.end
+"""
+
+
 def export_spectre_scs(
     kind: Literal["2d_wire", "3d_bond"],
     param_um: float,

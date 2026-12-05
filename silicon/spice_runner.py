@@ -11,6 +11,7 @@ from silicon.spice_gen import (
     gen_2d_repeated_wire_cir,
     gen_3d_bond_grid_cir,
     gen_fo4_calibration_cir,
+    gen_low_swing_sa_link_cir,
 )
 
 
@@ -90,6 +91,34 @@ def simulate_2d_wire(
     )
 
 
+def simulate_low_swing_sa(
+    kind: str,
+    param_um: float,
+    vdd: float = 1.0,
+    v_swing: float = 0.25,
+    v_offset_mv: float = 20.0,
+    layer_name: str = "M6",
+) -> SpiceResult:
+    """Run ngspice on the transistor-level low-swing + clocked StrongARM sense-amp link."""
+    cir = gen_low_swing_sa_link_cir(
+        kind=kind,  # type: ignore[arg-type]
+        param_um=param_um,
+        vdd=vdd,
+        v_swing=v_swing,
+        v_offset_mv=v_offset_mv,
+        layer_name=layer_name,
+    )
+    out = run_ngspice_cir(cir)
+    t_delay_s = _extract_float(r"t_delay\s*=\s*([0-9eE.+\-]+)", out, "t_delay")
+    e_cycle_pj = _extract_float(r"e_cycle_pj\s*=\s*([0-9eE.+\-]+)", out, "e_cycle_pj")
+    return SpiceResult(
+        delay_ps=t_delay_s * 1e12,
+        e_cycle_010_pj=e_cycle_pj,
+        e_random_bit_pj=0.25 * e_cycle_pj,
+        raw_stdout=out,
+    )
+
+
 def simulate_3d_bond(
     pitch_um: float,
     vdd: float = 1.0,
@@ -102,6 +131,34 @@ def simulate_3d_bond(
         vdd=vdd,
         neighbor_mode=neighbor_mode,  # type: ignore[arg-type]
         bond_scale=bond_scale,
+    )
+    out = run_ngspice_cir(cir)
+    t_delay_s = _extract_float(r"t_delay\s*=\s*([0-9eE.+\-]+)", out, "t_delay")
+    e_cycle_pj = _extract_float(r"e_cycle_pj\s*=\s*([0-9eE.+\-]+)", out, "e_cycle_pj")
+    return SpiceResult(
+        delay_ps=t_delay_s * 1e12,
+        e_cycle_010_pj=e_cycle_pj,
+        e_random_bit_pj=0.25 * e_cycle_pj,
+        raw_stdout=out,
+    )
+
+
+def simulate_low_swing_sa(
+    kind: str,
+    param_um: float,
+    vdd: float = 1.0,
+    v_swing: float = 0.25,
+    v_offset_mv: float = 20.0,
+    layer_name: str = "M6",
+) -> SpiceResult:
+    """Run ngspice on the transistor-level low-swing + clocked StrongARM sense-amp link."""
+    cir = gen_low_swing_sa_link_cir(
+        kind=kind,  # type: ignore[arg-type]
+        param_um=param_um,
+        vdd=vdd,
+        v_swing=v_swing,
+        v_offset_mv=v_offset_mv,
+        layer_name=layer_name,
     )
     out = run_ngspice_cir(cir)
     t_delay_s = _extract_float(r"t_delay\s*=\s*([0-9eE.+\-]+)", out, "t_delay")

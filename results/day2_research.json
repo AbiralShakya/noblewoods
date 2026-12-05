@@ -1,0 +1,344 @@
+{
+  "experiment_a": {
+    "sweep_2d_sa": [
+      {
+        "length_um": 250.0,
+        "fs_delay_ps": 15.617600000000001,
+        "fs_e_cycle_pj": 0.2137596,
+        "fs_e_rand_pj": 0.0534399,
+        "sa_delay_ps": 221.183,
+        "sa_e_cycle_pj": 0.04171346
+      },
+      {
+        "length_um": 500.0,
+        "fs_delay_ps": 30.277500000000003,
+        "fs_e_cycle_pj": 0.3247223,
+        "fs_e_rand_pj": 0.081180575,
+        "sa_delay_ps": 233.07399999999998,
+        "sa_e_cycle_pj": 0.05391408
+      },
+      {
+        "length_um": 1000.0,
+        "fs_delay_ps": 62.94689999999999,
+        "fs_e_cycle_pj": 0.5924605,
+        "fs_e_rand_pj": 0.148115125,
+        "sa_delay_ps": 280.599,
+        "sa_e_cycle_pj": 0.07856952
+      },
+      {
+        "length_um": 1500.0,
+        "fs_delay_ps": 95.3672,
+        "fs_e_cycle_pj": 0.8313767,
+        "fs_e_rand_pj": 0.207844175,
+        "sa_delay_ps": 360.278,
+        "sa_e_cycle_pj": 0.1022312
+      },
+      {
+        "length_um": 3000.0,
+        "fs_delay_ps": 192.599,
+        "fs_e_cycle_pj": 1.625785,
+        "fs_e_rand_pj": 0.40644625,
+        "sa_delay_ps": 789.448,
+        "sa_e_cycle_pj": 0.160046
+      },
+      {
+        "length_um": 5000.0,
+        "fs_delay_ps": 322.247,
+        "fs_e_cycle_pj": 2.662245,
+        "fs_e_rand_pj": 0.66556125,
+        "sa_delay_ps": 1801.64,
+        "sa_e_cycle_pj": 0.2318225
+      }
+    ],
+    "sweep_3d_sa": [
+      {
+        "pitch_um": 2.0,
+        "fs_delay_ps": 27.3543,
+        "fs_e_cycle_pj": 0.01797477,
+        "fs_e_rand_pj": 0.0044936925,
+        "sa_delay_ps": 147.504,
+        "sa_e_cycle_pj": 0.03366693
+      },
+      {
+        "pitch_um": 4.0,
+        "fs_delay_ps": 26.727,
+        "fs_e_cycle_pj": 0.01714853,
+        "fs_e_rand_pj": 0.0042871325,
+        "sa_delay_ps": 147.50699999999998,
+        "sa_e_cycle_pj": 0.0338334
+      },
+      {
+        "pitch_um": 10.0,
+        "fs_delay_ps": 27.8115,
+        "fs_e_cycle_pj": 0.01859708,
+        "fs_e_rand_pj": 0.00464927,
+        "sa_delay_ps": 147.504,
+        "sa_e_cycle_pj": 0.03354149
+      },
+      {
+        "pitch_um": 40.0,
+        "fs_delay_ps": 49.632600000000004,
+        "fs_e_cycle_pj": 0.1205042,
+        "fs_e_rand_pj": 0.03012605,
+        "sa_delay_ps": 147.60999999999999,
+        "sa_e_cycle_pj": 0.04700825
+      }
+    ],
+    "vos_sweep": [
+      {
+        "vos_mv": 0.0,
+        "delay_ps": 146.939,
+        "e_cycle_pj": 0.03370894
+      },
+      {
+        "vos_mv": 20.0,
+        "delay_ps": 147.50699999999998,
+        "e_cycle_pj": 0.0338334
+      },
+      {
+        "vos_mv": 40.0,
+        "delay_ps": 148.23899999999998,
+        "e_cycle_pj": 0.03400993
+      },
+      {
+        "vos_mv": 60.0,
+        "delay_ps": 149.223,
+        "e_cycle_pj": 0.03426483
+      },
+      {
+        "vos_mv": 80.0,
+        "delay_ps": 150.644,
+        "e_cycle_pj": 0.03464669
+      },
+      {
+        "vos_mv": 100.0,
+        "delay_ps": 152.93699999999998,
+        "e_cycle_pj": 0.03527144
+      },
+      {
+        "vos_mv": 115.0,
+        "delay_ps": 156.07999999999998,
+        "e_cycle_pj": 0.03612745
+      },
+      {
+        "vos_mv": 125.0,
+        "delay_ps": 160.297,
+        "e_cycle_pj": 0.03725886
+      }
+    ]
+  },
+  "experiment_b": {
+    "iso_capacity_sweep": [
+      {
+        "sram_mb": 2.0,
+        "wire_2d_mm": 6.6945777928920025,
+        "e_move_2d_pj_b": 0.9008020848743582,
+        "e_move_3d_pj_b": 0.08969219882604283,
+        "e_redist_3d_pj_b": 0.023040188620771444,
+        "tok_per_j_2d": 110.5658875095851,
+        "tok_per_j_3d": 808.1798886533247,
+        "bw_2d_tbps": 1.9727999999999999,
+        "bw_3d_tbps": 38.332800000000006
+      },
+      {
+        "sram_mb": 4.0,
+        "wire_2d_mm": 7.378506676643494,
+        "e_move_2d_pj_b": 1.0007075502103648,
+        "e_move_3d_pj_b": 0.0905030013950632,
+        "e_redist_3d_pj_b": 0.023850991189791827,
+        "tok_per_j_2d": 99.93726427411956,
+        "tok_per_j_3d": 803.3200783815502,
+        "bw_2d_tbps": 1.9727999999999999,
+        "bw_3d_tbps": 76.66560000000001
+      },
+      {
+        "sram_mb": 8.0,
+        "wire_2d_mm": 8.345728179743546,
+        "e_move_2d_pj_b": 1.1196138485303668,
+        "e_move_3d_pj_b": 0.09193872081372735,
+        "e_redist_3d_pj_b": 0.025286710608455963,
+        "tok_per_j_2d": 89.61400277935273,
+        "tok_per_j_3d": 794.8564914477679,
+        "bw_2d_tbps": 1.9727999999999999,
+        "bw_3d_tbps": 153.34560000000002
+      },
+      {
+        "sram_mb": 16.0,
+        "wire_2d_mm": 9.713585947246528,
+        "e_move_2d_pj_b": 1.3264193208218715,
+        "e_move_3d_pj_b": 0.09396913468736458,
+        "e_redist_3d_pj_b": 0.027317124482093204,
+        "tok_per_j_2d": 76.01991249970462,
+        "tok_per_j_3d": 783.1871489159241,
+        "bw_2d_tbps": 1.9727999999999999,
+        "bw_3d_tbps": 306.70560000000006
+      },
+      {
+        "sram_mb": 32.0,
+        "wire_2d_mm": 11.648028953446632,
+        "e_move_2d_pj_b": 1.575160807450886,
+        "e_move_3d_pj_b": 0.1580960384208361,
+        "e_redist_3d_pj_b": 0.09144402821556473,
+        "tok_per_j_2d": 64.21564233521481,
+        "tok_per_j_3d": 535.0828095305518,
+        "bw_2d_tbps": 1.9727999999999999,
+        "bw_3d_tbps": 357.696
+      },
+      {
+        "sram_mb": 64.0,
+        "wire_2d_mm": 14.383744488452598,
+        "e_move_2d_pj_b": 1.9601638586456243,
+        "e_move_3d_pj_b": 0.30544982921866903,
+        "e_redist_3d_pj_b": 0.2387978190133976,
+        "tok_per_j_2d": 51.776078419683245,
+        "tok_per_j_3d": 309.6668786330858,
+        "bw_2d_tbps": 1.636431909883464,
+        "bw_3d_tbps": 357.696
+      }
+    ],
+    "iso_bw_2d_ref": {
+      "bw_tbps": 1.9727999999999999,
+      "e_link_pj_b": 1.2341021963397782,
+      "vdd_link": 1.0
+    },
+    "iso_bw_3d_low_vdd": {
+      "bw_tbps": 49.0608,
+      "e_link_pj_b": 0.0010698708442514386,
+      "vdd_link": 0.5
+    },
+    "iso_footprint_115mm2": {
+      "sram_2d_mb": 2.431018535907451,
+      "sram_3d_mb": 16.0,
+      "footprint_2d_mm2": 115.0,
+      "footprint_3d_mm2": 101.74464
+    }
+  },
+  "experiment_c": {
+    "inkling_loop_cliff": [
+      {
+        "cache_hit": 0.0,
+        "total_bytes_gb": 7.635420303881172,
+        "tok_per_j_2d": 50.83163887378166,
+        "tok_per_j_3d": 581.7523856968868
+      },
+      {
+        "cache_hit": 0.25,
+        "total_bytes_gb": 6.850412298700255,
+        "tok_per_j_2d": 56.82583245457309,
+        "tok_per_j_3d": 633.5439729993213
+      },
+      {
+        "cache_hit": 0.55,
+        "total_bytes_gb": 5.822406353283156,
+        "tok_per_j_2d": 67.20515326020946,
+        "tok_per_j_3d": 717.1637296120751
+      },
+      {
+        "cache_hit": 0.8,
+        "total_bytes_gb": 5.08517409210224,
+        "tok_per_j_2d": 77.33284135515693,
+        "tok_per_j_3d": 792.1273731458547
+      },
+      {
+        "cache_hit": 1.0,
+        "total_bytes_gb": 4.495388283157507,
+        "tok_per_j_2d": 87.93403398288265,
+        "tok_per_j_3d": 864.411491532971
+      }
+    ],
+    "qwen4_precision_ablation": [
+      {
+        "label": "BF16 Raw",
+        "tok_per_j_2d": 27.366661843121236,
+        "tok_per_j_3d": 349.63806406388045
+      },
+      {
+        "label": "MXFP8 Raw",
+        "tok_per_j_2d": 40.207640130932916,
+        "tok_per_j_3d": 472.273802242753
+      },
+      {
+        "label": "NVFP4 Raw",
+        "tok_per_j_2d": 65.34533976735592,
+        "tok_per_j_3d": 796.9756630902224
+      },
+      {
+        "label": "NVFP4 + Bus-Invert",
+        "tok_per_j_2d": 80.06644440495333,
+        "tok_per_j_3d": 950.1248784710857
+      }
+    ],
+    "genz_vs_noblewoods_inkling_b64": {
+      "genz_tps": 27964.20581655481,
+      "noblewoods_tps": 48204.38659918054,
+      "genz_wire_energy_mj": 0.0,
+      "noblewoods_wire_energy_mj": 23.355755833007375,
+      "noblewoods_wire_share_pct": 47.13718754388515
+    },
+    "horowitz_2026_table": {
+      "2D M6 0.5mm (Full-Swing)": {
+        "e_random_pj_per_bit": 0.06310918982098862,
+        "e_64bit_word_pj": 4.038988148543272,
+        "delay_ps": 31.48376461200502,
+        "max_rate_gbps": 15.881201189305862,
+        "equiv_8bit_macs_per_64b_move": 20.19494074271636
+      },
+      "2D M6 2.0mm (Full-Swing)": {
+        "e_random_pj_per_bit": 0.24173557609161664,
+        "e_64bit_word_pj": 15.471076869863465,
+        "delay_ps": 121.5251304480201,
+        "max_rate_gbps": 4.114375340776654,
+        "equiv_8bit_macs_per_64b_move": 77.35538434931732
+      },
+      "2D M6 5.0mm (Full-Swing)": {
+        "e_random_pj_per_bit": 0.6133473391332326,
+        "e_64bit_word_pj": 39.254229704526885,
+        "delay_ps": 303.8128261200502,
+        "max_rate_gbps": 1.6457501363106617,
+        "equiv_8bit_macs_per_64b_move": 196.2711485226344
+      },
+      "2D M6 5.0mm (Low-Swing SA)": {
+        "e_random_pj_per_bit": 0.12350022519819133,
+        "e_64bit_word_pj": 7.904014412684245,
+        "delay_ps": 1231.2718743433452,
+        "max_rate_gbps": 0.4060841560818216,
+        "equiv_8bit_macs_per_64b_move": 39.520072063421225
+      },
+      "3D Microbump 40um (1.0V)": {
+        "e_random_pj_per_bit": 0.029258064541123188,
+        "e_64bit_word_pj": 1.872516130631884,
+        "delay_ps": 46.82596519786862,
+        "max_rate_gbps": 8.542269194233434,
+        "equiv_8bit_macs_per_64b_move": 9.36258065315942
+      },
+      "3D Hybrid Bond 10um (1.0V)": {
+        "e_random_pj_per_bit": 0.004250274262606401,
+        "e_64bit_word_pj": 0.27201755280680967,
+        "delay_ps": 25.851366707538606,
+        "max_rate_gbps": 15.473069742318675,
+        "equiv_8bit_macs_per_64b_move": 1.3600877640340483
+      },
+      "3D Hybrid Bond 4um (1.0V)": {
+        "e_random_pj_per_bit": 0.003908768903252086,
+        "e_64bit_word_pj": 0.2501612098081335,
+        "delay_ps": 24.832690612428852,
+        "max_rate_gbps": 16.107799442393027,
+        "equiv_8bit_macs_per_64b_move": 1.2508060490406674
+      },
+      "3D Hybrid Bond 4um (0.65V)": {
+        "e_random_pj_per_bit": 0.0016520102052713765,
+        "e_64bit_word_pj": 0.1057286531373681,
+        "delay_ps": 42.83313725060749,
+        "max_rate_gbps": 9.338564150920954,
+        "equiv_8bit_macs_per_64b_move": 0.5286432656868404
+      },
+      "3D Hybrid Bond 4um (Low-Swing SA)": {
+        "e_random_pj_per_bit": 0.03341063757841078,
+        "e_64bit_word_pj": 2.1382808050182898,
+        "delay_ps": 38.02634471135714,
+        "max_rate_gbps": 10.519023141357419,
+        "equiv_8bit_macs_per_64b_move": 10.691404025091447
+      }
+    }
+  }
+}

@@ -9,8 +9,9 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from arch.tile import build_tile
+from baselines.open_source_grounding import build_2026_interconnect_extension_table
 from silicon.analytical import eval_2d_wire_analytical, eval_3d_bond_analytical
-from silicon.spice_runner import measure_fo4, simulate_2d_wire, simulate_3d_bond
+from silicon.spice_runner import measure_fo4, simulate_2d_wire, simulate_3d_bond, simulate_low_swing_sa
 from workloads.models import (
     build_dense_baseline,
     build_inkling_2_mini,
@@ -91,6 +92,21 @@ class TestSiliconAndModels(unittest.TestCase):
         self.assertIsNotNone(be)
         # "Compute-bound in time, wire-bound in energy" zone exists: B_crit^energy > B_crit^time
         self.assertGreater(be, bt)  # type: ignore[arg-type]
+
+    def test_spice_strongarm_crossover_and_baselines(self) -> None:
+        # In real transistor SPICE: StrongARM low-swing beats full-swing at 2D 5mm,
+        # while full-swing inverter beats StrongARM on 3D 4um hybrid bond!
+        fs_2d = simulate_2d_wire(5000.0, vdd=1.0, layer_name="M6", neighbor_mode="quiet")
+        sa_2d = simulate_low_swing_sa("2d_wire", 5000.0, vdd=1.0, v_swing=0.25, v_offset_mv=20.0)
+        self.assertLess(sa_2d.e_cycle_010_pj, fs_2d.e_cycle_010_pj * 0.25)
+
+        fs_3d = simulate_3d_bond(4.0, vdd=1.0, neighbor_mode="quiet")
+        sa_3d = simulate_low_swing_sa("3d_bond", 4.0, vdd=1.0, v_swing=0.25, v_offset_mv=20.0)
+        self.assertLess(fs_3d.e_cycle_010_pj, sa_3d.e_cycle_010_pj)
+
+        # Horowitz 2026 extension table sanity
+        tbl = build_2026_interconnect_extension_table()
+        self.assertGreater(tbl["2D M6 5.0mm (Full-Swing)"]["e_64bit_word_pj"], tbl["3D Hybrid Bond 4um (1.0V)"]["e_64bit_word_pj"] * 20.0)
 
 
 if __name__ == "__main__":

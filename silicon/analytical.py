@@ -102,7 +102,7 @@ def eval_2d_wire_analytical(
         e_wire_pj = alpha_01 * (c_total_wire * 1e-3) * vdd * v_swing
         e_drv_rx_pj = (
             alpha_01 * ((tech.gamma_par + 1.0) * k_drv * c_in * 1e-3) * (vdd ** 2)
-            + 0.055 * (vdd ** 2)  # clocked sense-amp + precharge fixed overhead (~55 fJ @ 1V)
+            + 0.032 * (vdd ** 2)  # calibrated to ngspice 45nm PMOS StrongARM latch + clock buffer (~32 fJ @ 1V)
         )
         n_rep = 1
         k_opt = k_drv
@@ -206,7 +206,7 @@ def eval_3d_bond_analytical(
         e_bond_pj = alpha_01 * (c_bond_eff_ff * 1e-3) * vdd * v_swing
         e_drv_rx_pj = (
             alpha_01 * ((tech.gamma_par * k_drv + 2.0) * c_in * 1e-3) * (vdd ** 2)
-            + 0.055 * (vdd ** 2)  # sense-amp + strobe overhead dominates 3D link!
+            + 0.032 * (vdd ** 2)  # calibrated StrongARM SA + strobe floor dominates 3D link!
         )
         io_area = tech.io_area_sense_amp_um2
         k_total = k_drv

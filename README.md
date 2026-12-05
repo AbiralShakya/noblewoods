@@ -9,10 +9,17 @@ In [*How to Scale Your Model*](https://jax-ml.github.io/scaling-book/), hardware
 ## Architecture of the Stack
 
 ```text
+docs/
+  00_FOUNDATION_HOW_TO_WIRE_YOUR_MODEL.md         # Foundational thesis, hypotheses, critical review, open-source grounding
+  01_SILICON_WIRES_BONDS_AND_TRANSCEIVERS.md      # Part I: 45nm BSIM4 SPICE, repeaters, StrongARM SA, p*, 2D crosstalk
+  02_ARCHITECTURE_ISO_CONSTRAINTS_AND_DUAL_ROOFLINE.md # Part II: iso-capacity/footprint/BW, SRAM overhang cliff, B_crit^time vs energy
+  03_WIRING_INKLING2MINI_AND_QWEN4_35B.md         # Part III: Inkling 2 Mini looped MoE vs Qwen4-35B-A3B DeltaNet+QSA+MoE
+baselines/
+  open_source_grounding.py # Horowitz 2014 45nm extension table + fixed-bandwidth GenZ-style roofline baseline
 silicon/
   tech_45nm.py       # Calibrated 45nm BSIM4 constants, M4/M6/M8 RC stack, literature hybrid-bond sensitivity bands
   analytical.py      # Closed-form Elmore, Bakoglu optimal repeaters (l_opt, k_opt), logical effort, Vdd E-D scaling
-  spice_gen.py       # Dual-backend netlist emitter: ngspice (open BSIM4 45nm) + Cadence Spectre (.scs) export
+  spice_gen.py       # Dual-backend netlist emitter: ngspice (FO4, 2D bus, 3D 3x3 grid, PMOS StrongARM SA) + Spectre .scs
   spice_runner.py    # Automated transient runner & waveform parser (delay, 0->1->0 cycle & random-bit energy)
 arch/
   tile.py            # 45nm 256x256 MAC + banked SRAM tile under iso-capacity, iso-footprint, and Vdd scaling
@@ -21,9 +28,10 @@ workloads/
   models.py          # Exact operator graphs for Dense-3B, Inkling-2-Mini (looped 3x MoE), and Qwen4-35B-A3B (DeltaNet+QSA+MoE)
   roofline_bridge.py # Dual-roofline solver (B_crit^time vs B_crit^energy), optimal Vdd_link*(B), and energy breakdown
 scripts/
-  run_day1.py        # End-to-end ngspice sweeps, Spectre export, model evaluation, and 5 publication figures
+  run_day1.py        # End-to-end ngspice sweeps, Spectre export, model evaluation, and fig1..fig5
+  run_day2_research.py # SPICE StrongARM crossover + offset sweep, iso-scaling, loop cliff, Qwen4 ablations (fig6..fig8)
 tests/
-  test_silicon_and_models.py  # Unittest verification: SPICE vs analytical accuracy, coupling order, pitch wall, model invariants
+  test_silicon_and_models.py  # 7/7 unittest suite: SPICE vs analytical, StrongARM crossover, coupling, pitch wall, invariants
 ```
 
 ---
@@ -34,10 +42,11 @@ tests/
 
 ```bash
 python3 scripts/run_day1.py
+python3 scripts/run_day2_research.py
 python3 -m unittest discover -s tests -v
 ```
 
-This runs live `ngspice` 45nm BSIM4 transient simulations, exports matching Cadence Spectre `.scs` decks into `cadence_decks/`, evaluates **Dense-3B**, **Inkling 2 Mini**, and **Qwen4-35B-A3B**, and saves `results/day1_summary.json` plus `results/fig1..fig5.png`.
+This runs live `ngspice` 45nm BSIM4 transient simulations (including transistor-level PMOS-input StrongARM sense-amp sweeps), exports matching Cadence Spectre `.scs` decks into `cadence_decks/`, evaluates **Dense-3B**, **Inkling 2 Mini**, and **Qwen4-35B-A3B**, and saves `results/day1_summary.json`, `results/day2_research.json`, and `results/fig1..fig8.png`.
 
 ---
 
