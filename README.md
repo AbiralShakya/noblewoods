@@ -12,6 +12,8 @@ Analytical LLM roofline frameworks (*How to Scale Your Model*, `GenZ`, `LLM-View
 
 ```text
 docs/
+  ML_SYS_POV_TRI_DAO.md        # ML Systems & Architecture POV (operators, dual roofline, Inkling 2 Mini, Qwen4-35B-A3B, edge & gaps)
+  VLSI_POV_NAVEEN_VERMA.md     # VLSI Circuits & Physical Design POV (45nm BSIM4, StrongARM, p*, 2.5D/3D validation & Cadence plan)
   00_FOUNDATION_HOW_TO_WIRE_YOUR_MODEL.md         # Foundational thesis, hypotheses, critical review, open-source grounding
   01_SILICON_WIRES_BONDS_AND_TRANSCEIVERS.md      # Part I: 45nm BSIM4 SPICE, repeaters, StrongARM SA, p*, 2D crosstalk
   02_ARCHITECTURE_ISO_CONSTRAINTS_AND_DUAL_ROOFLINE.md # Part II: iso-capacity/footprint/BW, SRAM overhang cliff, B_crit^time vs energy
