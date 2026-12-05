@@ -1,0 +1,21 @@
+// Cadence Spectre Calibration Deck: 2D M6 Repeated Bus (L=1000.0um, Vdd=1.0V)
+simulator lang=spectre
+global 0 vdd!
+// TODO(Cadence): include your Princeton 45nm PDK models.scs here and map inv1x to PDK cells
+parameters vdd=1.0 n_rep=3 k_opt=38.05 r_seg=216.667 c_seg=66.000f
+
+Vdd (vdd! 0) vsource dc=vdd
+Vin (v_in 0) vsource type=pulse val0=0 val1=vdd delay=150p rise=20p fall=20p width=1.5n period=3.2n
+
+// Single representative repeater stage (multiply energy/delay by n_rep=3)
+subckt wire_stage (in out)
+  // Replace ideal_inv with 45nm PDK nmos/pmos sized to k_opt
+  Rdrv (in drv_n) resistor r=136.66
+  Cpar (drv_n 0) capacitor c=36.147f
+  Cw1 (drv_n mid) capacitor c=33.000f
+  Rw (drv_n out) resistor r=216.667
+  Cw2 (out 0) capacitor c=69.147f
+ends wire_stage
+
+Xstage (v_in v_out) wire_stage
+tran1 tran stop=3.5n

@@ -1,0 +1,12 @@
+// Cadence Spectre Calibration Deck: 3D Hybrid Bond Link (pitch=40.0um, Vdd=1.0V)
+simulator lang=spectre
+global 0 vdd!
+// TODO(Cadence): include your Princeton 45nm PDK models.scs + PEX extracted I/O cell view here
+parameters vdd=1.0 r_hb=0.250 c_self=55.000f c_coup=10.000f
+
+Vdd (vdd! 0) vsource dc=vdd
+Vin (v_in 0) vsource type=pulse val0=0 val1=vdd delay=150p rise=15p fall=15p width=1n period=2.2n
+Rbond (v_in v_bot) resistor r=r_hb
+Cself (v_bot 0) capacitor c=c_self
+Ccoup (v_bot 0) capacitor c=c_coup
+tran1 tran stop=2.5n
