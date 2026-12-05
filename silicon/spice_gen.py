@@ -10,7 +10,11 @@ Generates transient testbenches for:
 
 from typing import Literal, Optional
 
-from silicon.analytical import eval_2d_wire_analytical, eval_3d_bond_analytical
+from silicon.analytical import (
+    eval_25d_interposer_analytical,
+    eval_2d_wire_analytical,
+    eval_3d_bond_analytical,
+)
 from silicon.tech_45nm import METAL_LAYERS_45NM, Tech45nm, hybrid_bond_parasitics
 
 # Open 45nm BSIM4 (Level 54) PTM-style compact model for ngspice 47
@@ -412,6 +416,72 @@ quit
 .endc
 .end
 """
+
+
+def gen_25d_interposer_cir(
+    length_um: float,
+    vdd: float = 1.0,
+    pi_sections: int = 6,
+    tech: Tech45nm = Tech45nm(),
+) -> str:
+    """Generate a 2.5D passive silicon interposer + dual microbump SPICE testbench for ngspice."""
+    pt = eval_25d_interposer_analytical(length_um, vdd=vdd, tech=tech)
+    c_int_pi = (tech.interposer_c_ff_per_um * length_um) / pi_sections
+    r_int_pi = (tech.interposer_r_ohm_per_um * length_um) / pi_sections
+    c_load_est = 2.0 * tech.interposer_bump_c_ff + tech.interposer_c_ff_per_um * length_um + 4.0 * tech.c_in_1x_ff
+    g_tot = max(4.0, c_load_est / tech.c_in_1x_ff)
+    f = g_tot ** (1.0 / 3.0)
+    stages = [1.0, f, f * f]
+
+    t_pw = max(1400.0, 4.0 * pt.delay_ps)
+    t_per = 2.0 * t_pw
+    t_stop = t_per + 80.0
+    t_meas_end = t_per + 50.0
+    half_vdd = 0.5 * vdd
+
+    lines = [
+        f"* 2.5D Passive Silicon Interposer L={length_um}um Vdd={vdd}V",
+        BSIM4_45NM_MODELS,
+        f"Vdd_dut vdd_dut 0 DC {vdd}",
+        f"Vdd_aux vdd_aux 0 DC {vdd}",
+        "Vss_gnd vss 0 DC 0",
+        f"Vin_raw vin_raw 0 PULSE(0 {vdd} 150p 20p 20p {t_pw:.1f}p {t_per:.1f}p)",
+        "Xpre1 vin_raw vin_b vdd_aux vss inv1x mult=1",
+        "Xpre2 vin_b v_in vdd_aux vss inv1x mult=1",
+    ]
+    cur = "v_in"
+    for idx, mult in enumerate(stages):
+        nxt = f"v_drv_{idx}"
+        lines.append(f"Xdrv_{idx} {cur} {nxt} vdd_dut vss inv1x mult={mult:.2f}")
+        cur = nxt
+
+    # Microbump #1 -> Passive RDL pi-RC -> Microbump #2
+    lines.append(f"Cb1 {cur} 0 {tech.interposer_bump_c_ff:.3f}f")
+    lines.append(f"Rb1 {cur} int_n0 {tech.interposer_bump_r_ohm:.4f}")
+    for i in range(pi_sections):
+        n_l = f"int_n{i}"
+        n_r = f"int_n{i+1}"
+        lines.append(f"Ci_L_{i} {n_l} 0 {0.5*c_int_pi:.4f}f")
+        lines.append(f"Ri_{i} {n_l} {n_r} {r_int_pi:.4f}")
+        lines.append(f"Ci_R_{i} {n_r} 0 {0.5*c_int_pi:.4f}f")
+    end_int = f"int_n{pi_sections}"
+    lines.append(f"Rb2 {end_int} rx_pad {tech.interposer_bump_r_ohm:.4f}")
+    lines.append(f"Cb2 rx_pad 0 {tech.interposer_bump_c_ff:.3f}f")
+    lines.append("Xrx rx_pad v_rx_out vdd_dut vss inv1x mult=4")
+    lines.append("Cload v_rx_out 0 2f")
+
+    lines.append(f".tran 1p {t_stop:.1f}p")
+    lines.append(".control")
+    lines.append("run")
+    # 3 TX stages + 1 RX stage = 4 inversions -> non-inverting RISE=1 -> RISE=1
+    lines.append(f"meas tran t_delay TRIG v(v_in) VAL={half_vdd} RISE=1 TARG v(v_rx_out) VAL={half_vdd} RISE=1")
+    lines.append(f"meas tran q_tot INTEG vdd_dut#branch FROM=100p TO={t_meas_end:.1f}p")
+    lines.append(f"let e_cycle_pj = abs(q_tot) * {vdd} * 1e12")
+    lines.append("print t_delay e_cycle_pj")
+    lines.append("quit")
+    lines.append(".endc")
+    lines.append(".end")
+    return "\n".join(lines) + "\n"
 
 
 def export_spectre_scs(

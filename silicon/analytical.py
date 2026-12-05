@@ -285,3 +285,75 @@ def eval_3d_bond_analytical(
         repeater_size_x=k_total,
         io_area_um2=io_area,
     )
+
+
+def eval_25d_interposer_analytical(
+    length_um: float,
+    vdd: float = 1.0,
+    alpha_01: float = 0.25,
+    coupling_miller: float = 1.0,
+    tech: Tech45nm = Tech45nm(),
+) -> LinkPoint:
+    """Analytical ECE 462 model for a 2.5D passive silicon interposer link.
+
+    Models: logic TX buffer -> microbump #1 -> unrepeated passive Cu RDL (length_um)
+    -> microbump #2 -> receiver inverter. No active repeaters sit inside the passive interposer!
+    """
+    r_inv = r_eff_at_vdd(tech, vdd)
+    c_in = tech.c_in_1x_ff
+
+    c_wire_per_um = tech.interposer_c_ff_per_um * (0.65 + 0.35 * coupling_miller)
+    c_int_ff = c_wire_per_um * length_um
+    r_int_ohm = tech.interposer_r_ohm_per_um * length_um
+    c_bumps_ff = 2.0 * tech.interposer_bump_c_ff
+    r_bumps_ohm = 2.0 * tech.interposer_bump_r_ohm
+    c_rx_ff = 4.0 * c_in
+
+    c_load_ff = c_bumps_ff + c_int_ff + c_rx_ff
+    # 3-stage logical effort TX driver for large off-die microbump + interposer load
+    g_tot = max(4.0, c_load_ff / c_in)
+    f = g_tot ** (1.0 / 3.0)
+    stages = [1.0, f, f * f]
+
+    delay_ps = 0.0
+    c_drv_sw = 0.0
+    for idx, sz in enumerate(stages):
+        c_next = (stages[idx + 1] * c_in) if (idx + 1 < len(stages)) else c_load_ff
+        r_s = r_inv / sz
+        c_par = tech.gamma_par * sz * c_in
+        delay_ps += 0.69 * r_s * (c_par + c_next) * 1e-3
+        c_drv_sw += (1.0 + tech.gamma_par) * sz * c_in
+
+    # Unrepeated passive interposer distributed Elmore delay
+    c_far = tech.interposer_bump_c_ff + c_rx_ff
+    delay_ps += 0.69 * (
+        r_bumps_ohm * (0.5 * c_bumps_ff + c_int_ff + c_rx_ff)
+        + r_int_ohm * (0.5 * c_int_ff + c_far)
+    ) * 1e-3
+    # Receiver stage delay
+    delay_ps += 0.69 * (r_inv / 4.0) * (4.0 * tech.gamma_par * c_in + 2.0 * c_in) * 1e-3
+
+    e_int_pj = alpha_01 * ((c_bumps_ff + c_int_ff) * 1e-3) * (vdd ** 2)
+    e_drv_rx_pj = alpha_01 * 1.10 * ((c_drv_sw + c_rx_ff + 4.0 * tech.gamma_par * c_in) * 1e-3) * (vdd ** 2)
+
+    t_cycle_ps = max(2.2 * delay_ps, 4.0 * 13.0 * (tech.vdd_nom / max(vdd, 0.45)))
+    max_rate_gbps = 1000.0 / t_cycle_ps
+
+    k_tot = sum(stages) + 4.0
+    p_leak_uw = k_tot * tech.i_leak_1x_na * 1e-3 * vdd * leakage_scale_at_vdd(tech, vdd)
+    e_leak_pj = p_leak_uw * (t_cycle_ps * 1e-3) * 1e-3
+
+    return LinkPoint(
+        topology="25d_interposer",
+        signaling="full_swing",
+        length_or_pitch_um=length_um,
+        vdd_link=vdd,
+        delay_ps=delay_ps,
+        max_rate_gbps=max_rate_gbps,
+        e_wire_or_bond_pj=e_int_pj,
+        e_drv_rx_pj=e_drv_rx_pj,
+        e_leak_pj=e_leak_pj,
+        n_repeaters=1,
+        repeater_size_x=k_tot,
+        io_area_um2=tech.io_area_inv_ff_um2,
+    )

@@ -28,10 +28,12 @@ workloads/
   models.py          # Exact operator graphs for Dense-3B, Inkling-2-Mini (looped 3x MoE), and Qwen4-35B-A3B (DeltaNet+QSA+MoE)
   roofline_bridge.py # Dual-roofline solver (B_crit^time vs B_crit^energy), optimal Vdd_link*(B), and energy breakdown
 scripts/
-  run_day1.py        # End-to-end ngspice sweeps, Spectre export, model evaluation, and fig1..fig5
+  run_day1.py          # End-to-end ngspice sweeps, Spectre export, model evaluation, and fig1..fig5
   run_day2_research.py # SPICE StrongARM crossover + offset sweep, iso-scaling, loop cliff, Qwen4 ablations (fig6..fig8)
+  run_day3_codesign.py # 2.5D interposer ngspice verification, 2D layout patterns, iso-100mm2 co-design (fig9..fig10)
 tests/
-  test_silicon_and_models.py  # 7/7 unittest suite: SPICE vs analytical, StrongARM crossover, coupling, pitch wall, invariants
+  test_silicon_and_models.py # 7 unittest checks: SPICE vs analytical, StrongARM crossover, coupling, pitch wall
+  test_codesign_and_25d.py   # 3 unittest checks: 2.5D ngspice match, layout hierarchy, iso-die 3D>2.5D>2D
 ```
 
 ---
@@ -43,6 +45,7 @@ tests/
 ```bash
 python3 scripts/run_day1.py
 python3 scripts/run_day2_research.py
+python3 scripts/run_day3_codesign.py
 python3 -m unittest discover -s tests -v
 ```
 

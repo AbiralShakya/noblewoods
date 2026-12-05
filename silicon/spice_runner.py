@@ -8,6 +8,7 @@ import tempfile
 from typing import Dict, Optional
 
 from silicon.spice_gen import (
+    gen_25d_interposer_cir,
     gen_2d_repeated_wire_cir,
     gen_3d_bond_grid_cir,
     gen_fo4_calibration_cir,
@@ -91,6 +92,20 @@ def simulate_2d_wire(
     )
 
 
+def simulate_25d_interposer(length_um: float, vdd: float = 1.0) -> SpiceResult:
+    """Run ngspice on the 2.5D passive silicon interposer + dual microbump link."""
+    cir = gen_25d_interposer_cir(length_um=length_um, vdd=vdd)
+    out = run_ngspice_cir(cir)
+    t_delay_s = _extract_float(r"t_delay\s*=\s*([0-9eE.+\-]+)", out, "t_delay")
+    e_cycle_pj = _extract_float(r"e_cycle_pj\s*=\s*([0-9eE.+\-]+)", out, "e_cycle_pj")
+    return SpiceResult(
+        delay_ps=t_delay_s * 1e12,
+        e_cycle_010_pj=e_cycle_pj,
+        e_random_bit_pj=0.25 * e_cycle_pj,
+        raw_stdout=out,
+    )
+
+
 def simulate_low_swing_sa(
     kind: str,
     param_um: float,
@@ -108,6 +123,20 @@ def simulate_low_swing_sa(
         v_offset_mv=v_offset_mv,
         layer_name=layer_name,
     )
+    out = run_ngspice_cir(cir)
+    t_delay_s = _extract_float(r"t_delay\s*=\s*([0-9eE.+\-]+)", out, "t_delay")
+    e_cycle_pj = _extract_float(r"e_cycle_pj\s*=\s*([0-9eE.+\-]+)", out, "e_cycle_pj")
+    return SpiceResult(
+        delay_ps=t_delay_s * 1e12,
+        e_cycle_010_pj=e_cycle_pj,
+        e_random_bit_pj=0.25 * e_cycle_pj,
+        raw_stdout=out,
+    )
+
+
+def simulate_25d_interposer(length_um: float, vdd: float = 1.0) -> SpiceResult:
+    """Run ngspice on the 2.5D passive silicon interposer + dual microbump link."""
+    cir = gen_25d_interposer_cir(length_um=length_um, vdd=vdd)
     out = run_ngspice_cir(cir)
     t_delay_s = _extract_float(r"t_delay\s*=\s*([0-9eE.+\-]+)", out, "t_delay")
     e_cycle_pj = _extract_float(r"e_cycle_pj\s*=\s*([0-9eE.+\-]+)", out, "e_cycle_pj")
@@ -143,6 +172,20 @@ def simulate_3d_bond(
     )
 
 
+def simulate_25d_interposer(length_um: float, vdd: float = 1.0) -> SpiceResult:
+    """Run ngspice on the 2.5D passive silicon interposer + dual microbump link."""
+    cir = gen_25d_interposer_cir(length_um=length_um, vdd=vdd)
+    out = run_ngspice_cir(cir)
+    t_delay_s = _extract_float(r"t_delay\s*=\s*([0-9eE.+\-]+)", out, "t_delay")
+    e_cycle_pj = _extract_float(r"e_cycle_pj\s*=\s*([0-9eE.+\-]+)", out, "e_cycle_pj")
+    return SpiceResult(
+        delay_ps=t_delay_s * 1e12,
+        e_cycle_010_pj=e_cycle_pj,
+        e_random_bit_pj=0.25 * e_cycle_pj,
+        raw_stdout=out,
+    )
+
+
 def simulate_low_swing_sa(
     kind: str,
     param_um: float,
@@ -160,6 +203,20 @@ def simulate_low_swing_sa(
         v_offset_mv=v_offset_mv,
         layer_name=layer_name,
     )
+    out = run_ngspice_cir(cir)
+    t_delay_s = _extract_float(r"t_delay\s*=\s*([0-9eE.+\-]+)", out, "t_delay")
+    e_cycle_pj = _extract_float(r"e_cycle_pj\s*=\s*([0-9eE.+\-]+)", out, "e_cycle_pj")
+    return SpiceResult(
+        delay_ps=t_delay_s * 1e12,
+        e_cycle_010_pj=e_cycle_pj,
+        e_random_bit_pj=0.25 * e_cycle_pj,
+        raw_stdout=out,
+    )
+
+
+def simulate_25d_interposer(length_um: float, vdd: float = 1.0) -> SpiceResult:
+    """Run ngspice on the 2.5D passive silicon interposer + dual microbump link."""
+    cir = gen_25d_interposer_cir(length_um=length_um, vdd=vdd)
     out = run_ngspice_cir(cir)
     t_delay_s = _extract_float(r"t_delay\s*=\s*([0-9eE.+\-]+)", out, "t_delay")
     e_cycle_pj = _extract_float(r"e_cycle_pj\s*=\s*([0-9eE.+\-]+)", out, "e_cycle_pj")

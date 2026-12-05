@@ -20,6 +20,7 @@ from typing import Dict, Literal, Optional, Tuple
 from silicon.analytical import (
     LinkPoint,
     SignalingMode,
+    eval_25d_interposer_analytical,
     eval_2d_wire_analytical,
     eval_3d_bond_analytical,
     r_eff_at_vdd,
@@ -27,15 +28,17 @@ from silicon.analytical import (
 from silicon.tech_45nm import METAL_LAYERS_45NM, Tech45nm
 
 IsoMode = Literal["iso_capacity", "iso_footprint", "iso_bandwidth"]
+TopologyKind = Literal["2d_planar", "25d_interposer", "3d_hybrid"]
+LayoutPattern = Literal["single_slab", "perimeter_ring", "clustered_checkerboard"]
 
 
 @dataclass(frozen=True)
 class TileConfig:
     """Physical and architectural configuration of one 45nm compute-memory tile."""
 
-    topology: Literal["2d_planar", "3d_hybrid"]
+    topology: TopologyKind
     sram_mb: float
-    mac_array_dim: int             # e.g., 64 -> 64x64 systolic MACs = 4096 MACs/cycle
+    mac_array_dim: int             # e.g., 256 -> 256x256 systolic MACs = 65536 MACs/cycle
     logic_area_mm2: float
     sram_area_mm2: float
     footprint_mm2: float
@@ -44,7 +47,7 @@ class TileConfig:
     f_core_ghz: float
     peak_tops_fp8: float           # 2 * MACs * f_core (in TOPS = 1e12 ops/s)
     peak_tops_fp4: float           # 2x density at FP4/INT4 bit-serial/split MAC
-    wire_len_2d_um: float          # Manhattan routing length (2D bus OR 3D intra-bank stub)
+    wire_len_2d_um: float          # Manhattan routing length (2D bus OR 2.5D interposer OR 3D subbank)
     bond_pitch_nom_um: float       # Nominal bond pitch (for 3D)
     bond_pitch_eff_um: float       # max(pitch, p*) from I/O cell area
     signaling: SignalingMode
@@ -52,10 +55,11 @@ class TileConfig:
     bandwidth_tbps: float
     link_point: LinkPoint
     e_sram_array_pj_per_bit: float
-    e_redist_pj_per_bit: float     # Internal SRAM sub-bank H-tree routing energy (non-zero even in 3D!)
-    e_link_pj_per_bit: float       # Off-subbank 2D bus OR 3D hybrid-bond + transceiver energy
+    e_redist_pj_per_bit: float     # Internal SRAM sub-bank H-tree + cluster reduce routing energy
+    e_link_pj_per_bit: float       # Off-subbank 2D bus OR 2.5D interposer OR 3D bond + transceiver
     e_mac_fp8_pj: float
     e_mac_fp4_pj: float
+    layout_pattern: LayoutPattern = "single_slab"
 
     @property
     def e_total_move_pj_per_bit(self) -> float:
@@ -84,7 +88,7 @@ def _core_freq_and_mac_energy(
 
 
 def build_tile(
-    topology: Literal["2d_planar", "3d_hybrid"],
+    topology: TopologyKind,
     sram_mb: float = 16.0,
     mac_array_dim: int = 256,
     vdd_core: float = 1.0,
@@ -101,6 +105,7 @@ def build_tile(
     iso_mode: IsoMode = "iso_capacity",
     footprint_budget_mm2: Optional[float] = None,
     cap_sram_ports: bool = False,
+    layout_pattern: LayoutPattern = "single_slab",
     tech: Tech45nm = Tech45nm(),
 ) -> TileConfig:
     """Construct a calibrated 2D or 3D 45nm compute-memory tile.
@@ -117,7 +122,7 @@ def build_tile(
     sram_area_mm2 = (sram_bits * tech.sram_eff_bit_area_um2) * 1e-6
 
     if iso_mode == "iso_footprint" and footprint_budget_mm2 is not None:
-        if topology == "2d_planar":
+        if topology in ("2d_planar", "25d_interposer"):
             # Split footprint proportionally: preserve MACs if possible, cap SRAM to remaining area
             rem_sram_area = max(1.0, footprint_budget_mm2 - logic_area_mm2)
             if rem_sram_area < sram_area_mm2:
@@ -127,7 +132,7 @@ def build_tile(
         else:
             footprint_mm2 = max(logic_area_mm2, sram_area_mm2)
     else:
-        footprint_mm2 = (logic_area_mm2 + sram_area_mm2) if topology == "2d_planar" else max(logic_area_mm2, sram_area_mm2)
+        footprint_mm2 = (logic_area_mm2 + sram_area_mm2) if topology in ("2d_planar", "25d_interposer") else max(logic_area_mm2, sram_area_mm2)
 
     logic_side_um = math.sqrt(logic_area_mm2) * 1000.0
     sram_side_um = math.sqrt(sram_area_mm2) * 1000.0
@@ -144,8 +149,30 @@ def build_tile(
     e_sram_array_pj = (alpha_01 / 0.25) * tech.e_sram_bit_pj_nom * ((vdd_core / tech.vdd_nom) ** 2)
 
     if topology == "2d_planar":
-        # Average Manhattan distance from SRAM banks flanking the MAC array to MAC center
-        l_2d_um = 0.5 * (logic_side_um + sram_side_um)
+        base_dist_um = 0.5 * (logic_side_um + sram_side_um)
+        if layout_pattern == "perimeter_ring":
+            # Wrapping SRAM around 4 sides shortens Manhattan distance and widens edge perimeter
+            l_2d_um = 0.70 * base_dist_um
+            edge_mult = 3.5
+        elif layout_pattern == "clustered_checkerboard":
+            # 16 interleaved MAC+SRAM islands (4x4): 0.28x local wire, 3x local ports,
+            # PLUS inter-cluster partial-sum reduction tax across global M8 wires!
+            l_2d_um = 0.28 * base_dist_um
+            edge_mult = 6.0
+            reduce_pt = eval_2d_wire_analytical(
+                0.35 * (logic_side_um + sram_side_um),
+                vdd=vdd_core,
+                layer_name="M8",
+                signaling="full_swing",
+                alpha_01=alpha_01,
+                coupling_miller=coupling_miller,
+                tech=tech,
+            )
+            e_redist_pj += 0.18 * reduce_pt.e_total_pj
+        else:
+            l_2d_um = base_dist_um
+            edge_mult = 2.0
+
         lp = eval_2d_wire_analytical(
             l_2d_um,
             vdd=vdd_link,
@@ -156,16 +183,32 @@ def build_tile(
             tech=tech,
         )
         wire_pitch = METAL_LAYERS_45NM[metal_layer].pitch_um
-        # Bus enters across 2 edges of the MAC die across global routing tracks (~35% track allocation)
-        edge_budget_um = 2.0 * logic_side_um * n_2d_bus_layers * 0.35
+        edge_budget_um = edge_mult * logic_side_um * n_2d_bus_layers * 0.35
         n_lanes = max(64, int(edge_budget_um / wire_pitch))
-        # Synchronous 2D link cannot exceed core clock unless SerDes
         eff_rate_gbps = min(lp.max_rate_gbps, f_core_ghz)
         n_lanes = (n_lanes // 64) * 64
-        bw_tbps = (n_lanes * eff_rate_gbps) / 8000.0  # Gbps * lanes -> TBytes/s
+        bw_tbps = (n_lanes * eff_rate_gbps) / 8000.0
         pitch_eff = wire_pitch
         e_link_pj = lp.e_total_pj
         wire_len_um = l_2d_um
+    elif topology == "25d_interposer":
+        l_int_um = 0.5 * (logic_side_um + sram_side_um) + 500.0
+        lp = eval_25d_interposer_analytical(
+            l_int_um,
+            vdd=vdd_link,
+            alpha_01=alpha_01,
+            coupling_miller=coupling_miller,
+            tech=tech,
+        )
+        shore_bumps = (min(logic_side_um, sram_side_um) * 1200.0 / (tech.interposer_bump_pitch_um ** 2)) * 0.50
+        rdl_tracks = (min(logic_side_um, sram_side_um) * 2.0 * 0.50) / tech.interposer_pitch_um
+        n_lanes = max(64, int(min(shore_bumps, rdl_tracks)))
+        n_lanes = (n_lanes // 64) * 64
+        eff_rate_gbps = min(lp.max_rate_gbps, f_core_ghz)
+        bw_tbps = (n_lanes * eff_rate_gbps) / 8000.0
+        pitch_eff = tech.interposer_bump_pitch_um
+        e_link_pj = lp.e_total_pj
+        wire_len_um = l_int_um
     else:
         lp = eval_3d_bond_analytical(
             bond_pitch_um,
@@ -226,4 +269,48 @@ def build_tile(
         e_link_pj_per_bit=e_link_pj,
         e_mac_fp8_pj=e_mac_fp8,
         e_mac_fp4_pj=e_mac_fp4,
+        layout_pattern=layout_pattern,
+    )
+
+
+def inkling_loop_cache_hit(sram_mb: float, working_set_mb: float = 12.0) -> float:
+    """Fraction of Inkling 2 Mini's looped-core active weights retained on-die vs SRAM size."""
+    return min(1.0, max(0.0, (sram_mb / working_set_mb) ** 0.85))
+
+
+def build_iso_die_tile(
+    footprint_mm2: float = 100.0,
+    logic_fraction_phi: float = 0.5,
+    topology: TopologyKind = "2d_planar",
+    layout_pattern: LayoutPattern = "single_slab",
+    vdd_link: float = 1.0,
+    bond_pitch_um: float = 4.0,
+    tech: Tech45nm = Tech45nm(),
+) -> TileConfig:
+    """Co-design a single-chip tile at fixed silicon footprint (iso-die-size).
+
+    - For 2D and 2.5D: A_logic = phi * footprint_mm2, A_sram = (1 - phi) * footprint_mm2.
+    - For 3D: Logic sits on the full base die (0.98 * footprint_mm2) while SRAM stacks directly
+      on top using (1 - phi) * footprint_mm2 (zero overhang!).
+    """
+    if topology == "3d_hybrid":
+        a_logic = footprint_mm2 * 0.98
+        a_sram = max(2.0, (1.0 - logic_fraction_phi) * footprint_mm2)
+    else:
+        a_logic = max(4.0, logic_fraction_phi * footprint_mm2)
+        a_sram = max(4.0, (1.0 - logic_fraction_phi) * footprint_mm2)
+
+    n_macs = (a_logic * 1e6) / (1150.0 * 1.35)
+    mac_dim = max(32, int(round(math.sqrt(n_macs) / 8.0) * 8))
+    sram_mb = (a_sram * 1e6) / (tech.sram_eff_bit_area_um2 * 8.0 * 1024.0 * 1024.0)
+
+    return build_tile(
+        topology=topology,
+        sram_mb=sram_mb,
+        mac_array_dim=mac_dim,
+        vdd_link=vdd_link,
+        bond_pitch_um=bond_pitch_um,
+        layout_pattern=layout_pattern,
+        iso_mode="iso_capacity",
+        tech=tech,
     )

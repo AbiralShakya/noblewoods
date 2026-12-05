@@ -60,6 +60,14 @@ class Tech45nm:
     io_area_sense_amp_um2: float = 25.0  # p* = 5.0 um
     io_area_serdes_um2: float = 64.0     # p* = 8.0 um (shared over M:1 muxed lane)
 
+    # 2.5D passive silicon interposer RDL + microbump constants (CoWoS/UCIe-class literature)
+    interposer_r_ohm_per_um: float = 0.035   # ~35 ohm/mm thick Cu RDL
+    interposer_c_ff_per_um: float = 0.180    # ~180 fF/mm (gnd + coupling)
+    interposer_pitch_um: float = 4.0         # RDL trace pitch (um)
+    interposer_bump_pitch_um: float = 35.0   # microbump array pitch (um)
+    interposer_bump_c_ff: float = 55.0       # one microbump + ESD + pad cap (fF)
+    interposer_bump_r_ohm: float = 0.25      # one microbump resistance (ohm)
+
 
 METAL_LAYERS_45NM: Dict[str, MetalLayer] = {
     "M4": MetalLayer(

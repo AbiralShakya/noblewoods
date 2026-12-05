@@ -60,7 +60,21 @@ Notice why these two ridge points decouple completely:
 
 ---
 
-## 4. Worked Q&As (*How to Scale Your Model* Style)
+## 4. 2.5D Interposer, 2D Layout Mitigation & Iso-100 mm² Co-Design (`fig9`, `fig10`)
+
+To test whether clever 2D floorplanning or 2.5D chiplet packaging eliminates the 3D gap, `scripts/run_day3_codesign.py` evaluates **2.5D passive silicon interposers** (`ngspice` calibrated: `0.2%–3.5%` delay err, `5.7%–12.8%` energy err across `1–8 mm`) alongside three 2D floorplans (`single_slab`, `perimeter_ring`, `clustered_checkerboard` with explicit partial-sum reduction tax):
+
+* **Layout & Packaging Hierarchy (`Iso-16 MB`, `B=8`, `fig9`):**
+  * `2D Slab` (`9.71 mm` wire, `1.97 TB/s`): `99.4` (Inkling) / `146.4` (Qwen4) `Tok/J`
+  * `2D Ring` (`6.80 mm`, `3.47 TB/s`): `134.4` / `198.5 Tok/J`
+  * `2.5D Interposer` (`10.21 mm`, `0.37 TB/s`): `188.1` / `281.1 Tok/J` — thick `35 Ω/mm` RDL saves wire energy over 2D `Slab`, **but microbump shoreline (`35 µm` pitch) crushes bandwidth (`0.37 TB/s`)**.
+  * `2D Checkerboard (4×4 islands)` (`2.72 mm` local, `5.95 TB/s`): `209.8` / `311.9 Tok/J` — beats `2.5D` in both efficiency and throughput (`5,696` vs. `370 tok/s`).
+  * `3D 4 µm @ 0.65V` (`306.7 TB/s`): **`936.8` / `1,468.8 Tok/J`** — still `4.5×–4.7×` higher efficiency and `8.5×–9.3×` faster than the best clustered 2D layout!
+* **Iso-100 mm² Co-Design Maps (`fig10`):** Sweeping logic fraction $\phi \in [0.15, 0.85]$ at fixed `100 mm²` silicon area proves that **different models select different chip shapes**: `Dense-3B` and `Qwen4-35B-A3B` form U-shaped 2D/2.5D curves (minimizing Manhattan wire distance away from `50/50`), whereas **Inkling 2 Mini** climbs monotonically with SRAM share until its **`~12 MB` (`65%` SRAM) looped-core working-set knee** (`940.3 Tok/J` on 3D).
+
+---
+
+## 5. Worked Q&As (*How to Scale Your Model* Style)
 
 > **Q2.1:** *Your `16 MB` 3D tile (`p=4 µm, Vdd_link=0.65 V`) hits $B_{\text{crit}}^{\text{time}} = 1$ for `Dense-3B`, `Inkling-2-Mini`, and `Qwen4-35B-A3B`. Does that mean data movement is no longer the energy bottleneck during decode?*  
 > **Answer:** **No.** For `Inkling-2-Mini` and `Qwen4-35B-A3B`, `3d_B_crit_energy = 64` (`day1_summary.json`). At $B=1, S=4096$, data movement consumes **`~79%–84%` of total energy** even on 3D (`fig3` left). You are **compute-bound in time yet SRAM/wire-bound in energy** across the entire practical decode batch regime ($B = 1\text{–}32$).
