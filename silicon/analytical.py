@@ -16,6 +16,7 @@ from silicon.tech_45nm import (
     BondParasitics,
     MetalLayer,
     Tech45nm,
+    estimate_45nm_io_layout_area,
     hybrid_bond_parasitics,
 )
 
@@ -26,6 +27,8 @@ SignalingMode = Literal[
     "hiraki95_cs",
     "zhang98_pd",
 ]
+
+SeqCaptureTopo = Literal["tg_ff", "tspc_ff", "pulsed_latch", "saff_rx"]
 
 
 @dataclass(frozen=True)
@@ -557,4 +560,148 @@ def sweep_receiver_crossover(
         "crossovers_um": crossovers_um,
         "summary_2d": summary_2d,
         "summary_3d": summary_3d,
+    }
+
+
+@dataclass(frozen=True)
+class SeqCapturePoint:
+    """Analytical ECE 462 model for a 45nm sequential capture register / RX flip-flop."""
+
+    topo: SeqCaptureTopo
+    vdd: float
+    lane_sharing: int
+    load_ff: float
+    alpha_01: float
+    f_clk_ghz: float
+    t_cq_ps: float
+    e_idle_clk_pj: float
+    e_data_only_010_pj: float
+    e_cycle_010_pj: float
+    e_random_bit_pj: float
+    e_leak_pj: float
+    io_area_um2: float
+
+    @property
+    def e_total_per_bit_pj(self) -> float:
+        return self.e_random_bit_pj + self.e_leak_pj
+
+
+def eval_seq_capture_analytical(
+    topo: SeqCaptureTopo,
+    vdd: float = 1.0,
+    lane_sharing: int = 1,
+    load_ff: float = 2.0,
+    alpha_01: float = 0.25,
+    f_clk_ghz: float = 1.8,
+    tech: Tech45nm = Tech45nm(),
+) -> SeqCapturePoint:
+    """Closed-form alpha-power + C*Vdd^2 model for Lecture 10-11 sequential capture cells.
+
+    Calibrated to 45nm BSIM4 ngspice 47 simulations across `Vdd = 1.0, 0.75, 0.65V` at `1.8 GHz`:
+    - `tg_ff`: 20T static TG leader-follower D-FF + local `clk`/`clkb` inverters
+    - `tspc_ff`: 13T TSPC dynamic D-FF (`9T` core + `1x` clk buf + `2x` out buf)
+    - `pulsed_latch`: 1 shared 5-inv+NAND pulse gen amortized over `lane_sharing` 10T TG latches
+    - `saff_rx`: Kawaguchi & Sakurai StrongARM + NOR SR slave latch capturing 250 mV input
+    """
+    r_scale = r_eff_at_vdd(tech, vdd) / tech.r_inv_1x_ohm
+    n_share = max(1, int(lane_sharing)) if topo == "pulsed_latch" else 1
+    vdd_ratio = max(vdd, 0.35) / tech.vdd_nom
+    t_cycle_ps = 1000.0 / max(f_clk_ghz, 0.1)
+
+    # Short-circuit crowbar current drops off as Vdd approaches Vth_n + |Vth_p| (~0.66V)
+    sc_factor = 0.84 + 0.16 * max(0.0, min(1.5, (vdd - (tech.vth_n + tech.vth_p)) / max(tech.vdd_nom - (tech.vth_n + tech.vth_p), 0.1)))
+
+    if topo == "tg_ff":
+        t_cq_ps = 30.3 * r_scale
+        c_clk_ff = 4.76 * sc_factor
+        c_data_int_ff = 8.65 * sc_factor
+        k_leak = 8.0
+        io_area = estimate_45nm_io_layout_area("tg_ff_io").per_lane_area_um2
+    elif topo == "tspc_ff":
+        t_cq_ps = 20.7 * r_scale
+        c_clk_ff = 4.30 * (0.80 + 0.20 * max(0.0, min(1.5, (vdd - 0.65) / 0.35)))
+        c_data_int_ff = 2.85
+        k_leak = 5.5
+        io_area = estimate_45nm_io_layout_area("tspc_io").per_lane_area_um2
+    elif topo == "pulsed_latch":
+        t_cq_ps = (50.0 + 2.0 * n_share) * r_scale
+        c_clk_ff = (2.30 + 15.8 / n_share) * (0.80 + 0.20 * max(0.0, min(1.5, (vdd - 0.65) / 0.35)))
+        c_data_int_ff = 5.70 * sc_factor
+        k_leak = 4.5 + 8.0 / n_share
+        pl4 = estimate_45nm_io_layout_area("pulsed_latch_4x")
+        macro_sans_latches = 7.2
+        per_latch = (pl4.cell_area_um2 - macro_sans_latches) / 4.0
+        io_area = per_latch + macro_sans_latches / n_share
+    elif topo == "saff_rx":
+        t_cq_ps = 51.6 * r_scale
+        c_clk_ff = 25.4 * (0.80 + 0.20 * max(0.0, min(1.5, (vdd - 0.65) / 0.35)))
+        c_data_int_ff = 8.55 * sc_factor
+        k_leak = 16.0
+        io_area = estimate_45nm_io_layout_area("strongarm_sa").per_lane_area_um2
+    else:
+        raise ValueError(f"Unsupported sequential capture topology: {topo!r}")
+
+    e_idle_clk_pj = (c_clk_ff * 1e-3) * (vdd ** 2)
+    e_data_only_010_pj = ((c_data_int_ff + load_ff) * 1e-3) * (vdd ** 2)
+    e_cycle_010_pj = e_data_only_010_pj + e_idle_clk_pj
+    e_random_bit_pj = alpha_01 * e_data_only_010_pj + e_idle_clk_pj
+
+    p_leak_uw = k_leak * tech.i_leak_1x_na * 1e-3 * vdd * leakage_scale_at_vdd(tech, vdd)
+    e_leak_pj = p_leak_uw * (t_cycle_ps * 1e-3) * 1e-3
+
+    return SeqCapturePoint(
+        topo=topo,
+        vdd=vdd,
+        lane_sharing=n_share,
+        load_ff=load_ff,
+        alpha_01=alpha_01,
+        f_clk_ghz=f_clk_ghz,
+        t_cq_ps=t_cq_ps,
+        e_idle_clk_pj=e_idle_clk_pj,
+        e_data_only_010_pj=e_data_only_010_pj,
+        e_cycle_010_pj=e_cycle_010_pj,
+        e_random_bit_pj=e_random_bit_pj,
+        e_leak_pj=e_leak_pj,
+        io_area_um2=io_area,
+    )
+
+
+def eval_synchronous_3d_link_analytical(
+    pitch_um: float = 4.0,
+    vdd: float = 1.0,
+    seq_topo: SeqCaptureTopo = "tg_ff",
+    lane_sharing: int = 1,
+    n_capture_stages: int = 1,
+    alpha_01: float = 0.25,
+    f_clk_ghz: float = 1.8,
+    tech: Tech45nm = Tech45nm(),
+) -> Dict[str, Any]:
+    """Compare bare 3D hybrid-bond link energy vs total synchronous link (bond + TX/RX sequential capture)."""
+    signaling: SignalingMode = "low_swing_sa" if seq_topo == "saff_rx" else "full_swing"
+    link = eval_3d_bond_analytical(pitch_um=pitch_um, vdd=vdd, signaling=signaling, alpha_01=alpha_01, tech=tech)
+    seq = eval_seq_capture_analytical(
+        topo=seq_topo,
+        vdd=vdd,
+        lane_sharing=lane_sharing,
+        alpha_01=alpha_01,
+        f_clk_ghz=f_clk_ghz,
+        tech=tech,
+    )
+    seq_mult = max(1, int(n_capture_stages))
+    e_seq_pj = seq_mult * seq.e_total_per_bit_pj
+    # For saff_rx, SAFF replaces the StrongARM receiver inside eval_3d_bond_analytical
+    e_link_wire_only_pj = link.e_wire_or_bond_pj + (0.0 if seq_topo == "saff_rx" else link.e_drv_rx_pj + link.e_leak_pj)
+    return {
+        "pitch_um": pitch_um,
+        "vdd": vdd,
+        "seq_topo": seq_topo,
+        "lane_sharing": seq.lane_sharing,
+        "e_bond_cap_only_pj": link.e_wire_or_bond_pj,
+        "e_comb_link_pj": link.e_total_pj,
+        "e_seq_capture_pj": e_seq_pj,
+        "e_sync_total_pj": e_link_wire_only_pj + e_seq_pj,
+        "seq_fraction_of_sync": e_seq_pj / max(e_link_wire_only_pj + e_seq_pj, 1e-12),
+        "seq_to_comb_link_ratio": e_seq_pj / max(link.e_total_pj, 1e-12),
+        "t_comb_plus_cq_ps": link.delay_ps + seq.t_cq_ps,
+        "io_area_um2": max(link.io_area_um2, seq.io_area_um2),
     }

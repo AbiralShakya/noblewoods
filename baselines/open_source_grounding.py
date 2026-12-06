@@ -7,10 +7,24 @@ Provides explicit comparative baselines so `noblewoods` is grounded directly aga
 """
 
 from dataclasses import dataclass
-from typing import Dict, List
+from typing import Any, Dict, List
+
+import numpy as np
 
 from arch.tile import build_tile
 from silicon.analytical import eval_2d_wire_analytical, eval_3d_bond_analytical
+from silicon.tech_45nm import METAL_LAYERS_45NM, hybrid_bond_parasitics
+from workloads.weight_stats import (
+    BusCodingKind,
+    BusTopologyKind,
+    PackingKind,
+    PrecisionKind,
+    ProjKind,
+    build_1d_ct_matrix,
+    build_2d_ct_matrix,
+    evaluate_ct_matrix_bus,
+    evaluate_real_checkpoint_ct,
+)
 
 
 @dataclass(frozen=True)
@@ -255,5 +269,133 @@ def omelet_static_table_blindspot_demo() -> Dict[str, Dict[str, float]]:
             "redist_penalty_64mb_vs_16mb_x": t_3d_64.e_redist_pj_per_bit / t_3d_16.e_redist_pj_per_bit,
             "total_move_penalty_64mb_vs_16mb_x": t_3d_64.e_total_move_pj_per_bit / t_3d_16.e_total_move_pj_per_bit,
             "static_bond_only_underprediction_at_64mb_x": t_3d_64.e_total_move_pj_per_bit / t_3d_64.e_link_pj_per_bit,
+        },
+    }
+
+
+def real_weight_vs_uniform_random_gap(
+    model_hint: str = "Qwen3-0.6B",
+    proj_kind: ProjKind = "q_proj",
+    max_weights: int = 65536,
+    layer_idx: int = 0,
+) -> Dict[str, Any]:
+    """Quantify how real pretrained LLM weight statistics diverge from uniform random (alpha=0.25, Miller=1.0).
+
+    Exposes the blindspot in static simulators (Omelet / CACTI-3DD) that assume i.i.d. uniform
+    alpha_01 = 0.25 and Miller = 1.0 across BF16, INT8, MXFP8, and block-scaled NVFP4 streams:
+    - BF16 switches ~29% less often than alpha=0.25 due to quasi-static upper exponent bits.
+    - INT8 two's-complement sign extension creates same-direction neighbor switching (Miller < 1.0).
+    - MXFP8 suffers anti-correlated exponent transitions in word-contiguous order (Miller > 1.0),
+      eliminated by bit-plane MSB grouping + Bus-Invert.
+    - Block-scaled NVFP4 incurs a +12.5% shared FP8 scale traffic overhead that uniform alpha=0.25
+      under-predicts, recovered by bit-plane MSB grouping + 8-lane Bus-Invert (1.125x vs 1.25x wires).
+    """
+    m6 = METAL_LAYERS_45NM["M6"]
+    ct_1d_64 = build_1d_ct_matrix(
+        64, m6.c_gnd_ff_per_um * 1000.0, m6.c_coup_each_ff_per_um * 1000.0, shielded=False
+    )
+    bond_4um = hybrid_bond_parasitics(4.0)
+    ct_2d_64 = build_2d_ct_matrix(
+        8,
+        8,
+        bond_4um.c_self_ff + m6.c_total_ff_per_um * bond_4um.stub_len_um,
+        bond_4um.c_coup_axial_ff,
+        bond_4um.c_coup_diag_ff,
+        checkerboard_shield=False,
+    )
+    uniform_e_by_topo: Dict[BusTopologyKind, float] = {
+        "1d_m6": 0.25 * float(np.mean(np.diag(ct_1d_64))),
+        "2d_hb_4um": 0.25 * float(np.mean(np.diag(ct_2d_64))),
+    }
+
+    precisions: tuple[PrecisionKind, ...] = ("bf16", "int8", "mxfp8", "nvfp4")
+    packings: tuple[PackingKind, ...] = (
+        "word_contiguous",
+        "bit_plane_msb_grouped",
+        "col_major_bitplane",
+    )
+    codings: tuple[BusCodingKind, ...] = ("raw", "bus_invert")
+
+    by_topology: Dict[str, Dict[str, Any]] = {}
+    source_tensor = ""
+
+    for topo in ("1d_m6", "2d_hb_4um"):
+        u_ref = uniform_e_by_topo[topo]
+        topo_rows: Dict[str, Any] = {}
+        for prec in precisions:
+            runs: Dict[tuple[PackingKind, BusCodingKind], Dict[str, Any]] = {}
+            for pack in packings:
+                for cod in codings:
+                    runs[(pack, cod)] = evaluate_real_checkpoint_ct(
+                        model_hint=model_hint,
+                        proj_kind=proj_kind,
+                        precision=prec,
+                        topology=topo,
+                        packing=pack,
+                        coding=cod,
+                        max_weights=max_weights,
+                        layer_idx=layer_idx,
+                    )
+            wc_raw = runs[("word_contiguous", "raw")]
+            bp_raw = runs[("bit_plane_msb_grouped", "raw")]
+            cm_raw = runs[("col_major_bitplane", "raw")]
+            wc_bi = runs[("word_contiguous", "bus_invert")]
+            bp_bi = runs[("bit_plane_msb_grouped", "bus_invert")]
+            cm_bi = runs[("col_major_bitplane", "bus_invert")]
+            source_tensor = wc_raw["source_tensor"]
+
+            syn_wc_raw = evaluate_ct_matrix_bus(prec, topo, "raw", use_block_nvfp4=True)
+            best_res = min(runs.values(), key=lambda d: d["e_ct_ff_per_bit"])
+
+            topo_rows[prec] = {
+                "alpha_01": wc_raw["alpha_01"],
+                "alpha_01_ratio_vs_uniform": wc_raw["alpha_01"] / 0.25,
+                "toggle_rate": wc_raw["toggle_rate"],
+                "shannon_entropy_bits": wc_raw["shannon_entropy_bits"],
+                "uniform_random_e_ct_ff_per_bit": u_ref,
+                "word_contiguous_raw_e_ct_ff_per_bit": wc_raw["e_ct_ff_per_bit"],
+                "word_contiguous_coupling_multiplier": wc_raw["coupling_multiplier"],
+                "word_contiguous_vs_uniform_pct": 100.0 * (wc_raw["e_ct_ff_per_bit"] / u_ref - 1.0),
+                "bit_plane_msb_grouped_raw_e_ct_ff_per_bit": bp_raw["e_ct_ff_per_bit"],
+                "bit_plane_raw_reduction_vs_wc_pct": bp_raw["reduction_vs_word_contiguous_raw_pct"],
+                "col_major_bitplane_raw_e_ct_ff_per_bit": cm_raw["e_ct_ff_per_bit"],
+                "col_major_raw_reduction_vs_wc_pct": cm_raw["reduction_vs_word_contiguous_raw_pct"],
+                "word_contiguous_bi_e_ct_ff_per_bit": wc_bi["e_ct_ff_per_bit"],
+                "bit_plane_msb_grouped_bi_e_ct_ff_per_bit": bp_bi["e_ct_ff_per_bit"],
+                "col_major_bitplane_bi_e_ct_ff_per_bit": cm_bi["e_ct_ff_per_bit"],
+                "synthetic_gaussian_wc_raw_e_ct_ff_per_bit": syn_wc_raw["e_ct_ff_per_bit"],
+                "real_vs_synthetic_wc_raw_pct": 100.0
+                * (wc_raw["e_ct_ff_per_bit"] / syn_wc_raw["e_ct_ff_per_bit"] - 1.0),
+                "best_packing": best_res["packing"],
+                "best_coding": best_res["coding"],
+                "best_e_ct_ff_per_bit": best_res["e_ct_ff_per_bit"],
+                "best_wire_overhead": best_res["wire_overhead"],
+                "best_vs_uniform_random_savings_pct": 100.0 * (1.0 - best_res["e_ct_ff_per_bit"] / u_ref),
+                "best_vs_word_contiguous_raw_savings_pct": best_res["reduction_vs_word_contiguous_raw_pct"],
+            }
+        by_topology[topo] = topo_rows
+
+    return {
+        "source_tensor": source_tensor,
+        "model_hint": model_hint,
+        "proj_kind": proj_kind,
+        "layer_idx": layer_idx,
+        "uniform_random_assumption": {
+            "alpha_01": 0.25,
+            "toggle_rate": 0.50,
+            "miller": 1.0,
+            "e_1d_m6_ff_per_bit": uniform_e_by_topo["1d_m6"],
+            "e_2d_hb_4um_ff_per_bit": uniform_e_by_topo["2d_hb_4um"],
+        },
+        "by_topology": by_topology,
+        "summary_gaps": {
+            "bf16_1d_alpha_drop_pct": 100.0 * (1.0 - by_topology["1d_m6"]["bf16"]["alpha_01_ratio_vs_uniform"]),
+            "bf16_2d_wc_vs_uniform_pct": by_topology["2d_hb_4um"]["bf16"]["word_contiguous_vs_uniform_pct"],
+            "int8_1d_miller_sign_ext": by_topology["1d_m6"]["int8"]["word_contiguous_coupling_multiplier"],
+            "mxfp8_1d_wc_miller": by_topology["1d_m6"]["mxfp8"]["word_contiguous_coupling_multiplier"],
+            "mxfp8_1d_bp_raw_reduction_pct": by_topology["1d_m6"]["mxfp8"]["bit_plane_raw_reduction_vs_wc_pct"],
+            "mxfp8_1d_best_savings_vs_uniform_pct": by_topology["1d_m6"]["mxfp8"]["best_vs_uniform_random_savings_pct"],
+            "nvfp4_2d_wc_vs_uniform_underprediction_pct": by_topology["2d_hb_4um"]["nvfp4"]["word_contiguous_vs_uniform_pct"],
+            "nvfp4_2d_best_savings_vs_wc_raw_pct": by_topology["2d_hb_4um"]["nvfp4"]["best_vs_word_contiguous_raw_savings_pct"],
         },
     }

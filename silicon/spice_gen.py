@@ -17,6 +17,9 @@ from silicon.analytical import (
 )
 from silicon.tech_45nm import METAL_LAYERS_45NM, Tech45nm, hybrid_bond_parasitics
 
+CornerKind = Literal["TT_27C", "SS_85C", "FF_0C"]
+SeqCaptureTopo = Literal["tg_ff", "tspc_ff", "pulsed_latch", "saff_rx"]
+
 # Open 45nm BSIM4 (Level 54) PTM-style compact model for ngspice 47
 BSIM4_45NM_MODELS = """
 * Open 45nm BSIM4 (Level 54) HP/GP-style compact model for reproducible ngspice runs
@@ -69,11 +72,58 @@ Mn out in vss vss nmos_45 l=45n w='mult*180n' ad='mult*180n*120n' as='mult*180n*
 """
 
 
-def gen_fo4_calibration_cir(vdd: float = 1.0) -> str:
+def get_bsim4_model_block(corner: CornerKind = "TT_27C") -> str:
+    """Return 45nm BSIM4 (Level 54) model block + temperature card for TT_27C, SS_85C, or FF_0C.
+
+    - `TT_27C`: nominal `BSIM4_45NM_MODELS` at `.temp 27` (`tnom=27`).
+    - `SS_85C`: slow-slow hot (`vth0 += 0.045V` NMOS / `-0.045V` PMOS, `u0 *= 0.84`,
+      `toxe *= 1.04`, `toxp *= 1.04`, `.temp 85`, `tnom=27`).
+    - `FF_0C`: fast-fast cold (`vth0 -= 0.040V` NMOS / `+0.040V` PMOS, `u0 *= 1.14`,
+      `toxe *= 0.96`, `toxp *= 0.96`, `.temp 0`, `tnom=27`).
+    """
+    if corner == "TT_27C":
+        return f"{BSIM4_45NM_MODELS.rstrip()}\n.temp 27\n"
+
+    if corner == "SS_85C":
+        dvth_n, dvth_p = 0.045, -0.045
+        u_scale = 0.84
+        tox_scale = 1.04
+        temp_c = 85
+    elif corner == "FF_0C":
+        dvth_n, dvth_p = -0.040, 0.040
+        u_scale = 1.14
+        tox_scale = 0.96
+        temp_c = 0
+    else:
+        raise ValueError(f"Unsupported PVT corner: {corner!r}")
+
+    toxe = 1.25e-9 * tox_scale
+    toxp = 0.95e-9 * tox_scale
+    toxm = toxe
+    dtox = toxe - toxp
+    block = BSIM4_45NM_MODELS
+    block = block.replace(
+        "toxe=1.25e-9 toxp=0.95e-9 toxm=1.25e-9 dtox=0.3e-9",
+        f"toxe={toxe:.6e} toxp={toxp:.6e} toxm={toxm:.6e} dtox={dtox:.6e}",
+    )
+    block = block.replace("vth0=0.34", f"vth0={0.34 + dvth_n:.4f}")
+    block = block.replace("vth0=-0.35", f"vth0={-0.35 + dvth_p:.4f}")
+    block = block.replace("u0=0.042", f"u0={0.042 * u_scale:.6f}")
+    block = block.replace("u0=0.019", f"u0={0.019 * u_scale:.6f}")
+    return f"{block.rstrip()}\n.option tnom=27\n.temp {temp_c}\n"
+
+
+def _corner_model_block(corner: CornerKind) -> str:
+    """Keep default TT_27C netlists bit-identical to BSIM4_45NM_MODELS while supporting PVT corners."""
+    return BSIM4_45NM_MODELS if corner == "TT_27C" else get_bsim4_model_block(corner)
+
+
+def gen_fo4_calibration_cir(vdd: float = 1.0, corner: CornerKind = "TT_27C") -> str:
     """5-stage FO4 inverter chain to measure exact 45nm FO4 delay & 1x inverter switching energy."""
     half_vdd = 0.5 * vdd
-    return f"""* 45nm FO4 Calibration Testbench (Vdd={vdd}V)
-{BSIM4_45NM_MODELS}
+    models = _corner_model_block(corner)
+    return f"""* 45nm FO4 Calibration Testbench (Vdd={vdd}V, corner={corner})
+{models}
 Vdd_src vdd 0 DC {vdd}
 Vdd_dut vdd_dut 0 DC {vdd}
 Vss_src vss 0 DC 0
@@ -106,6 +156,7 @@ def gen_2d_repeated_wire_cir(
     layer_name: str = "M6",
     neighbor_mode: Literal["quiet", "opposite", "same"] = "quiet",
     pi_sections_per_seg: int = 4,
+    corner: CornerKind = "TT_27C",
 ) -> str:
     """Generate a distributed RC + optimal-repeater 2D bus netlist for ngspice.
 
@@ -138,7 +189,7 @@ def gen_2d_repeated_wire_cir(
 
     lines = [
         f"* 2D {layer_name} Repeated Bus L={length_um}um Vdd={vdd}V Nrep={n_rep} k={k_opt} mode={neighbor_mode}",
-        BSIM4_45NM_MODELS,
+        _corner_model_block(corner),
         f"Vdd_dut vdd_dut 0 DC {vdd}",
         f"Vdd_aux vdd_aux 0 DC {vdd}",
         "Vss_gnd vss 0 DC 0",
@@ -214,6 +265,7 @@ def gen_3d_bond_grid_cir(
     vdd: float = 1.0,
     neighbor_mode: Literal["quiet", "opposite", "same"] = "quiet",
     bond_scale: float = 1.0,
+    corner: CornerKind = "TT_27C",
 ) -> str:
     """Generate a 3x3 coupled 3D hybrid-bond (or microbump) SPICE testbench for ngspice.
 
@@ -251,7 +303,7 @@ def gen_3d_bond_grid_cir(
 
     lines = [
         f"* 3D Bond 3x3 Grid Pitch={pitch_um}um Vdd={vdd}V mode={neighbor_mode}",
-        BSIM4_45NM_MODELS,
+        _corner_model_block(corner),
         f"Vdd_dut vdd_dut 0 DC {vdd}",
         f"Vdd_aux vdd_aux 0 DC {vdd}",
         "Vss_gnd vss 0 DC 0",
@@ -315,6 +367,7 @@ def gen_low_swing_sa_link_cir(
     v_swing: float = 0.25,
     v_offset_mv: float = 20.0,
     layer_name: str = "M6",
+    corner: CornerKind = "TT_27C",
 ) -> str:
     """Transistor-level Low-Swing Driver + Clocked PMOS-Input StrongARM Sense-Amp (ngspice).
 
@@ -362,7 +415,7 @@ def gen_low_swing_sa_link_cir(
     half_vdd = 0.5 * vdd
 
     return f"""* Low-Swing Driver + PMOS-Input StrongARM Sense-Amp ({kind} param={param_um}um, Vswing={v_swing}V, Vos={v_offset_mv}mV)
-{BSIM4_45NM_MODELS}
+{_corner_model_block(corner)}
 Vdd_sa vdd_sa 0 DC {vdd}
 Vdd_sw vdd_sw 0 DC {v_swing}
 Vss_gnd vss 0 DC 0
@@ -423,6 +476,7 @@ def gen_25d_interposer_cir(
     vdd: float = 1.0,
     pi_sections: int = 6,
     tech: Tech45nm = Tech45nm(),
+    corner: CornerKind = "TT_27C",
 ) -> str:
     """Generate a 2.5D passive silicon interposer + dual microbump SPICE testbench for ngspice."""
     pt = eval_25d_interposer_analytical(length_um, vdd=vdd, tech=tech)
@@ -441,7 +495,7 @@ def gen_25d_interposer_cir(
 
     lines = [
         f"* 2.5D Passive Silicon Interposer L={length_um}um Vdd={vdd}V",
-        BSIM4_45NM_MODELS,
+        _corner_model_block(corner),
         f"Vdd_dut vdd_dut 0 DC {vdd}",
         f"Vdd_aux vdd_aux 0 DC {vdd}",
         "Vss_gnd vss 0 DC 0",
@@ -549,6 +603,7 @@ def gen_hiraki95_charge_sharing_cir(
     vdd: float = 1.0,
     n_cs_stages: int = 3,
     layer_name: str = "M6",
+    corner: CornerKind = "TT_27C",
 ) -> str:
     """Hiraki95 switched-capacitor charge-sharing step-down driver + clocked latch RX (ngspice).
 
@@ -606,7 +661,7 @@ def gen_hiraki95_charge_sharing_cir(
     pump_block = "\n".join(tg_lines)
 
     return f"""* Hiraki95 Charge-Sharing Bus ({kind} param={param_um}um, Vdd={vdd}V, n_cs={n_cs})
-{BSIM4_45NM_MODELS}
+{_corner_model_block(corner)}
 .subckt tg_sw a b en enb vdd vss mult=1
 Mn a en b vss nmos_45 l=45n w='mult*180n' ad='mult*180n*120n' as='mult*180n*120n' pd='2*(mult*180n+120n)' ps='2*(mult*180n+120n)'
 Mp a enb b vdd pmos_45 l=45n w='mult*360n' ad='mult*360n*120n' as='mult*360n*120n' pd='2*(mult*360n+120n)' ps='2*(mult*360n+120n)'
@@ -675,6 +730,7 @@ def gen_zhang98_reduced_activity_cir(
     vdd: float = 1.0,
     v_swing: float = 0.30,
     layer_name: str = "M6",
+    corner: CornerKind = "TT_27C",
 ) -> str:
     """Zhang98 unclocked dual-rail pseudo-differential skewed-keeper reduced-activity link (ngspice).
 
@@ -697,7 +753,7 @@ def gen_zhang98_reduced_activity_cir(
     half_vdd = 0.5 * vdd
 
     return f"""* Zhang98 Pseudo-Differential Reduced-Activity ({kind} param={param_um}um, Vdd={vdd}V, Vsw={v_sw:.3f}V)
-{BSIM4_45NM_MODELS}
+{_corner_model_block(corner)}
 Vdd_rx vdd_rx 0 DC {vdd}
 Vdd_sw vdd_sw 0 DC {v_sw:.4f}
 Vdd_aux vdd_aux 0 DC {vdd}
@@ -747,6 +803,7 @@ def gen_domino_coupling_cir(
     keeper_ratio: float = 0.15,
     coupling_aggressors_opp: bool = True,
     layer_name: str = "M8",
+    corner: CornerKind = "TT_27C",
 ) -> str:
     """45nm BSIM4 Domino logic capacitive-coupling & Vdd-margin testbench (ngspice).
 
@@ -856,7 +913,7 @@ Xac_atx ac_agg_b ac_an0 vdd_aux vss inv1x mult={agg_mult:.2f}
         agg_block_ac = "Ra_ac_q ac_an0 0 1\n"
 
     return f"""* 45nm Domino Logic Capacitive-Coupling & Vdd Margin ({kind} param={param_um}um, Vdd={vdd}V, keeper={keeper_ratio}, opp={coupling_aggressors_opp})
-{BSIM4_45NM_MODELS}
+{_corner_model_block(corner)}
 .subckt inv_hiskew in out vdd vss mult=1
 Mp out in vdd vdd pmos_45 l=45n w='mult*720n' ad='mult*720n*120n' as='mult*720n*120n' pd='2*(mult*720n+120n)' ps='2*(mult*720n+120n)'
 Mn out in vss vss nmos_45 l=45n w='mult*120n' ad='mult*120n*120n' as='mult*120n*120n' pd='2*(mult*120n+120n)' ps='2*(mult*120n+120n)'
@@ -1092,3 +1149,203 @@ tran1 tran stop=1.6n
 """
 
     raise ValueError(f"Unsupported Spectre export kind: {kind}")
+
+
+_SEQ_SUBCKTS_45NM = """
+.subckt tg_ff_cell d clk_ext q vdd vss
+Xclk1 clk_ext clkb vdd vss inv1x mult=1
+Xclk2 clkb clk_i vdd vss inv1x mult=1
+Mn_tg1 d clkb m_in vss nmos_45 l=45n w=240n ad=28.8f as=28.8f pd=720n ps=720n
+Mp_tg1 d clk_i m_in vdd pmos_45 l=45n w=360n ad=43.2f as=43.2f pd=960n ps=960n
+Xm_fwd m_in mb vdd vss inv1x mult=1
+Mp_k1a mk_p mb vdd vdd pmos_45 l=45n w=240n ad=28.8f as=28.8f pd=720n ps=720n
+Mp_k1b m_in clkb mk_p vdd pmos_45 l=45n w=240n ad=28.8f as=28.8f pd=720n ps=720n
+Mn_k1a m_in clk_i mk_n vss nmos_45 l=45n w=180n ad=21.6f as=21.6f pd=600n ps=600n
+Mn_k1b mk_n mb vss vss nmos_45 l=45n w=180n ad=21.6f as=21.6f pd=600n ps=600n
+Mn_tg2 mb clk_i s_in vss nmos_45 l=45n w=240n ad=28.8f as=28.8f pd=720n ps=720n
+Mp_tg2 mb clkb s_in vdd pmos_45 l=45n w=360n ad=43.2f as=43.2f pd=960n ps=960n
+Xs_fwd s_in q vdd vss inv1x mult=2
+Mp_k2a sk_p q vdd vdd pmos_45 l=45n w=240n ad=28.8f as=28.8f pd=720n ps=720n
+Mp_k2b s_in clk_i sk_p vdd pmos_45 l=45n w=240n ad=28.8f as=28.8f pd=720n ps=720n
+Mn_k2a s_in clkb sk_n vss nmos_45 l=45n w=180n ad=21.6f as=21.6f pd=600n ps=600n
+Mn_k2b sk_n q vss vss nmos_45 l=45n w=180n ad=21.6f as=21.6f pd=600n ps=600n
+.ends tg_ff_cell
+
+.subckt tspc_ff_cell d clk_b_ext q vdd vss
+Xclk clk_b_ext clk_i vdd vss inv1x mult=0.75
+Mp1 n1 d vdd vdd pmos_45 l=45n w=240n ad=28.8f as=28.8f pd=720n ps=720n
+Mp2 x clk_i n1 vdd pmos_45 l=45n w=240n ad=28.8f as=28.8f pd=720n ps=720n
+Mn1 x d vss vss nmos_45 l=45n w=180n ad=21.6f as=21.6f pd=600n ps=600n
+Mp3 y clk_i vdd vdd pmos_45 l=45n w=300n ad=36f as=36f pd=840n ps=840n
+Mn2 y x n2 vss nmos_45 l=45n w=240n ad=28.8f as=28.8f pd=720n ps=720n
+Mn3 n2 clk_i vss vss nmos_45 l=45n w=240n ad=28.8f as=28.8f pd=720n ps=720n
+Mp4 qb y vdd vdd pmos_45 l=45n w=300n ad=36f as=36f pd=840n ps=840n
+Mn4 qb clk_i n3 vss nmos_45 l=45n w=240n ad=28.8f as=28.8f pd=720n ps=720n
+Mn5 n3 y vss vss nmos_45 l=45n w=240n ad=28.8f as=28.8f pd=720n ps=720n
+Xout qb q vdd vss inv1x mult=2
+.ends tspc_ff_cell
+
+.subckt nand2_seq a b y vdd vss mult=1
+Mp1 y a vdd vdd pmos_45 l=45n w='mult*360n' ad='mult*43.2f' as='mult*43.2f' pd='2*(mult*360n+120n)' ps='2*(mult*360n+120n)'
+Mp2 y b vdd vdd pmos_45 l=45n w='mult*360n' ad='mult*43.2f' as='mult*43.2f' pd='2*(mult*360n+120n)' ps='2*(mult*360n+120n)'
+Mn1 y a n1 vss nmos_45 l=45n w='mult*360n' ad='mult*43.2f' as='mult*43.2f' pd='2*(mult*360n+120n)' ps='2*(mult*360n+120n)'
+Mn2 n1 b vss vss nmos_45 l=45n w='mult*360n' ad='mult*43.2f' as='mult*43.2f' pd='2*(mult*360n+120n)' ps='2*(mult*360n+120n)'
+.ends nand2_seq
+
+.subckt nor2_seq a b y vdd vss mult=1
+Mp1 n1 a vdd vdd pmos_45 l=45n w='mult*540n' ad='mult*64.8f' as='mult*64.8f' pd='2*(mult*540n+120n)' ps='2*(mult*540n+120n)'
+Mp2 y b n1 vdd pmos_45 l=45n w='mult*540n' ad='mult*64.8f' as='mult*64.8f' pd='2*(mult*540n+120n)' ps='2*(mult*540n+120n)'
+Mn1 y a vss vss nmos_45 l=45n w='mult*240n' ad='mult*28.8f' as='mult*28.8f' pd='2*(mult*240n+120n)' ps='2*(mult*240n+120n)'
+Mn2 y b vss vss nmos_45 l=45n w='mult*240n' ad='mult*28.8f' as='mult*28.8f' pd='2*(mult*240n+120n)' ps='2*(mult*240n+120n)'
+.ends nor2_seq
+
+.subckt tg_latch_cell d pulse pulseb q vdd vss
+Mn_tg d pulse lat_n vss nmos_45 l=45n w=240n ad=28.8f as=28.8f pd=720n ps=720n
+Mp_tg d pulseb lat_n vdd pmos_45 l=45n w=360n ad=43.2f as=43.2f pd=960n ps=960n
+Xfwd lat_n lat_b vdd vss inv1x mult=1
+Xout lat_b q vdd vss inv1x mult=2
+Mp_ka lk_p lat_b vdd vdd pmos_45 l=45n w=240n ad=28.8f as=28.8f pd=720n ps=720n
+Mp_kb lat_n pulse lk_p vdd pmos_45 l=45n w=240n ad=28.8f as=28.8f pd=720n ps=720n
+Mn_ka lat_n pulseb lk_n vss nmos_45 l=45n w=180n ad=21.6f as=21.6f pd=600n ps=600n
+Mn_kb lk_n lat_b vss vss nmos_45 l=45n w=180n ad=21.6f as=21.6f pd=600n ps=600n
+.ends tg_latch_cell
+
+.subckt saff_rx_cell in_p v_ref clk_ext q vdd vss
+Xclk_b clk_ext clkb vdd vss inv1x mult=2
+Mp_tail tail clkb vdd vdd pmos_45 l=45n w=2.4u
+Mp_inp d_p in_p tail vdd pmos_45 l=45n w=1.6u
+Mp_inn d_n v_ref tail vdd pmos_45 l=45n w=1.6u
+Mp_ccp out_p out_n d_p vdd pmos_45 l=45n w=1.0u
+Mp_ccn out_n out_p d_n vdd pmos_45 l=45n w=1.0u
+Mn_ccp out_p out_n vss vss nmos_45 l=45n w=0.7u
+Mn_ccn out_n out_p vss vss nmos_45 l=45n w=0.7u
+Mn_pdp d_p clkb vss vss nmos_45 l=45n w=0.6u
+Mn_pdn d_n clkb vss vss nmos_45 l=45n w=0.6u
+Mn_pop out_p clkb vss vss nmos_45 l=45n w=0.6u
+Mn_pon out_n clkb vss vss nmos_45 l=45n w=0.6u
+Xnor_qb out_n q_int qb_int vdd vss nor2_seq mult=1
+Xnor_q out_p qb_int q_int vdd vss nor2_seq mult=1
+Xout_buf qb_int q vdd vss inv1x mult=2
+.ends saff_rx_cell
+"""
+
+
+def gen_seq_capture_cir(
+    topo: SeqCaptureTopo,
+    vdd: float = 1.0,
+    lane_sharing: int = 1,
+    load_ff: float = 2.0,
+    corner: CornerKind = "TT_27C",
+) -> str:
+    """Generate a 1.8 GHz 45nm BSIM4 sequential capture testbench (`tg_ff`, `tspc_ff`, `pulsed_latch`, `saff_rx`).
+
+    Instantiates three matched rails over two full clock cycles (`T_clk = 556 ps`):
+    - `vdd_act`: data toggles `0 -> 1 -> 0` (measures `t_cq` and 2-cycle active charge)
+    - `vdd_id0`: constant `D = 0` (measures pure clock + dynamic precharge tax)
+    - `vdd_id1`: constant `D = 1` (ensures exact baseline for dynamic `tspc_ff`)
+    """
+    n_lanes = max(1, int(lane_sharing)) if topo == "pulsed_latch" else 1
+    d_high = 0.25 if topo == "saff_rx" else vdd
+    d1_val = 0.25 if topo == "saff_rx" else vdd
+    half_vdd = 0.5 * vdd
+
+    dut_lines = []
+    for rail, dn in [("act", "d_act"), ("id0", "d_0"), ("id1", "d_1")]:
+        vrail = f"vdd_{rail}"
+        q_main = "q_act" if rail == "act" else f"q_{rail}"
+        if topo == "tg_ff":
+            dut_lines.append(f"Xdut_{rail} {dn} clk_in {q_main} {vrail} vss tg_ff_cell")
+            dut_lines.append(f"Cload_{rail} {q_main} 0 {load_ff:.3f}f")
+        elif topo == "tspc_ff":
+            dut_lines.append(f"Xdut_{rail} {dn} clk_shb {q_main} {vrail} vss tspc_ff_cell")
+            dut_lines.append(f"Cload_{rail} {q_main} 0 {load_ff:.3f}f")
+        elif topo == "saff_rx":
+            dut_lines.append(f"Xdut_{rail} {dn} v_ref_node clk_in {q_main} {vrail} vss saff_rx_cell")
+            dut_lines.append(f"Cload_{rail} {q_main} 0 {load_ff:.3f}f")
+        elif topo == "pulsed_latch":
+            pm_out = max(1.0, 0.35 * n_lanes)
+            pm_mid = max(1.0, pm_out ** 0.5)
+            dut_lines += [
+                f"Xpg_{rail}_c1 clk_in {rail}_clkb {vrail} vss inv1x mult=0.8",
+                f"Xpg_{rail}_c2 {rail}_clkb {rail}_ci {vrail} vss inv1x mult=1.2",
+                f"Xpg_{rail}_d1 {rail}_ci {rail}_d1 {vrail} vss inv1x mult=0.5",
+                f"Xpg_{rail}_d2 {rail}_d1 {rail}_d2 {vrail} vss inv1x mult=0.5",
+                f"Xpg_{rail}_d3 {rail}_d2 {rail}_d3 {vrail} vss inv1x mult=0.5",
+                f"Xpg_{rail}_d4 {rail}_d3 {rail}_d4 {vrail} vss inv1x mult=0.5",
+                f"Xpg_{rail}_d5 {rail}_d4 {rail}_d5 {vrail} vss inv1x mult=0.5",
+                f"Xpg_{rail}_nd {rail}_ci {rail}_d5 {rail}_pbr {vrail} vss nand2_seq mult=1",
+                f"Mn_eq_{rail} {rail}_pbr vdd_aux {rail}_pbeq vss nmos_45 l=45n w=240n",
+                f"Mp_eq_{rail} {rail}_pbr vss {rail}_pbeq {vrail} pmos_45 l=45n w=360n",
+                f"Xpg_{rail}_p {rail}_pbeq {rail}_p {vrail} vss inv1x mult={pm_out:.2f}",
+                f"Xpg_{rail}_pm {rail}_pbr {rail}_pm {vrail} vss inv1x mult={pm_mid:.2f}",
+                f"Xpg_{rail}_pb {rail}_pm {rail}_pb {vrail} vss inv1x mult={pm_out:.2f}",
+            ]
+            for i in range(n_lanes):
+                qn = q_main if i == 0 else f"{q_main}_{i}"
+                dut_lines.append(f"Xlat_{rail}_{i} {dn} {rail}_p {rail}_pb {qn} {vrail} vss tg_latch_cell")
+                dut_lines.append(f"Cload_{rail}_{i} {qn} 0 {load_ff:.3f}f")
+        else:
+            raise ValueError(f"Unsupported sequential capture topology: {topo!r}")
+
+    if topo == "saff_rx":
+        d_drv = "Rd_pass d_raw d_act 1"
+    else:
+        d_drv = (
+            f"Xd1 d_raw d_b vdd_aux vss inv1x mult={n_lanes}\n"
+            f"Xd2 d_b d_act vdd_aux vss inv1x mult={n_lanes}"
+        )
+
+    if topo == "tspc_ff":
+        idle_expr = (
+            "let e_idle_clk_pj = 0.5 * (e_idle_d0_pj + e_idle_d1_pj)\n"
+            "let e_data_only_010_pj = e_act_2cyc_pj - (e_idle_d0_pj + e_idle_d1_pj)"
+        )
+    else:
+        idle_expr = (
+            "let e_idle_clk_pj = e_idle_d0_pj\n"
+            "let e_data_only_010_pj = e_act_2cyc_pj - 2.0 * e_idle_d0_pj"
+        )
+
+    return f"""* 1.8 GHz Sequential Capture Zoo ({topo}, Vdd={vdd}V, lane_sharing={n_lanes}, Cload={load_ff}fF, corner={corner})
+{_corner_model_block(corner)}
+{_SEQ_SUBCKTS_45NM}
+Vdd_act vdd_act 0 DC {vdd}
+Vdd_id0 vdd_id0 0 DC {vdd}
+Vdd_id1 vdd_id1 0 DC {vdd}
+Vdd_aux vdd_aux 0 DC {vdd}
+Vss_gnd vss 0 DC 0
+V_ref v_ref_node 0 DC 0.125
+
+* 1.8 GHz clock (T=556 ps): edges at 200p, 756p, 1312p
+V_clk_raw clk_raw 0 PULSE(0 {vdd} 180p 12p 12p 266p 556p)
+Xclk_sh1 clk_raw clk_shb vdd_aux vss inv1x mult=2
+Xclk_sh2 clk_shb clk_in vdd_aux vss inv1x mult=4
+
+* Active data toggles 0->1 before edge 2 (450p < 756p) and 1->0 before edge 3 (1020p < 1312p)
+V_d_raw d_raw 0 PULSE(0 {d_high} 450p 15p 15p 570p 5000p)
+{d_drv}
+V_d0 d_0 0 DC 0
+V_d1 d_1 0 DC {d1_val}
+
+{chr(10).join(dut_lines)}
+
+.tran 1p 1680p
+.control
+run
+meas tran t_cq TRIG v(clk_in) VAL={half_vdd} RISE=2 TARG v(q_act) VAL={half_vdd} RISE=1
+meas tran q_hi MAX v(q_act) FROM=880p TO=1250p
+meas tran q_lo MIN v(q_act) FROM=1480p TO=1660p
+meas tran q_act_2cyc INTEG vdd_act#branch FROM=460p TO=1572p
+meas tran q_id0_2cyc INTEG vdd_id0#branch FROM=460p TO=1572p
+meas tran q_id1_2cyc INTEG vdd_id1#branch FROM=460p TO=1572p
+let e_act_2cyc_pj = abs(q_act_2cyc) * {vdd} * 1e12 / {n_lanes}
+let e_idle_d0_pj = abs(q_id0_2cyc) * {vdd} * 1e12 / (2.0 * {n_lanes})
+let e_idle_d1_pj = abs(q_id1_2cyc) * {vdd} * 1e12 / (2.0 * {n_lanes})
+{idle_expr}
+let e_cycle_010_pj = e_data_only_010_pj + e_idle_clk_pj
+let e_random_bit_pj = 0.25 * e_data_only_010_pj + e_idle_clk_pj
+print t_cq q_hi q_lo e_idle_d0_pj e_idle_d1_pj e_idle_clk_pj e_data_only_010_pj e_cycle_010_pj e_random_bit_pj
+quit
+.endc
+.end
+"""

@@ -458,6 +458,7 @@ def build_training_step_workload(
     seq_len: int = 4096,
     optimizer: OptimizerKind = "adamw",
     weight_precision: PrecisionKind = "bf16",
+    sparse_active_muon: bool = False,
 ) -> ModelSummary:
     """Build a full training-step workload (FWD + BWD + Optimizer Update Pass).
 
@@ -468,12 +469,20 @@ def build_training_step_workload(
         optimizer: "adamw" (~16 B/param state traffic, ~6 FLOPs/param) or
             "muon" (~6 B/param momentum traffic on 2D matrices + 5 Newton-Schulz iterations).
         weight_precision: Primary compute/weight storage precision during FWD/BWD.
+        sparse_active_muon: When True with optimizer="muon", applies Newton-Schulz 5-step
+            orthogonalization and momentum state traffic only to active touched MoE experts
+            (_expected_unique_experts(num_experts, top_k, batch_size)) plus dense/shared layers,
+            while keeping state_footprint_bytes equal to full physical optimizer state capacity.
     """
     tokens = max(1, batch_size * seq_len)
     bpp = _bytes_per_param(weight_precision)
     ops: List[OperatorWorkload] = []
     weight_matrices: List[Tuple[int, int]] = []
+    dense_weight_matrices: List[Tuple[int, int]] = []
+    routed_expert_matrices: List[Tuple[int, int]] = []
     non_matrix_params = 0.0
+    n_routed_experts = 0
+    moe_top_k = 0
 
     if arch == "dense_3b":
         n_layers = 28
@@ -487,7 +496,7 @@ def build_training_step_workload(
         ffn_params = 3 * d * d_ff
 
         for l_idx in range(n_layers):
-            weight_matrices.extend([
+            layer_mats = [
                 (d, q_dim),
                 (d, kv_dim),
                 (d, kv_dim),
@@ -495,7 +504,9 @@ def build_training_step_workload(
                 (d, d_ff),
                 (d, d_ff),
                 (d_ff, d),
-            ])
+            ]
+            weight_matrices.extend(layer_mats)
+            dense_weight_matrices.extend(layer_mats)
             ckpt_fp = tokens * d * 2.0
             ops.append(
                 OperatorWorkload(
@@ -553,19 +564,26 @@ def build_training_step_workload(
         one_exp_params = 3 * d * d_ff_exp
         unique_exp = _expected_unique_experts(n_experts, top_k, min(tokens, 4096))
 
+        n_routed_experts = n_experts
+        moe_top_k = top_k
+
         for _ in range(24):
-            weight_matrices.extend([
+            attn_mats = [
                 (d, q_dim),
                 (d, kv_dim),
                 (d, kv_dim),
                 (q_dim, d),
-            ])
+            ]
+            weight_matrices.extend(attn_mats)
+            dense_weight_matrices.extend(attn_mats)
             for _exp in range(n_experts):
-                weight_matrices.extend([
+                exp_mats = [
                     (d, d_ff_exp),
                     (d, d_ff_exp),
                     (d_ff_exp, d),
-                ])
+                ]
+                weight_matrices.extend(exp_mats)
+                routed_expert_matrices.extend(exp_mats)
             non_matrix_params += router_params
         non_matrix_params += 0.5e9  # Embedding / LM head
 
@@ -651,18 +669,23 @@ def build_training_step_workload(
         router_params = d * n_experts
         unique_exp = _expected_unique_experts(n_experts, top_k, min(tokens, 4096))
 
+        n_routed_experts = n_experts
+        moe_top_k = top_k
+
         for l_idx in range(n_layers):
             is_qsa = (l_idx % 4 == 3)
             ckpt_fp = tokens * d * 2.0
             if not is_qsa:
                 proj_params = d * (16 * 128 * 2 + 32 * 128 * 2 + 32 * 128)
-                weight_matrices.extend([
+                dn_mats = [
                     (d, 2048),  # Q
                     (d, 2048),  # K
                     (d, 4096),  # V
                     (4096, d),  # O
                     (d, 4096),  # gate/beta
-                ])
+                ]
+                weight_matrices.extend(dn_mats)
+                dense_weight_matrices.extend(dn_mats)
                 ops.append(
                     OperatorWorkload(
                         name=f"train_qwen4_L{l_idx}_deltanet_proj",
@@ -692,14 +715,16 @@ def build_training_step_workload(
                 )
             else:
                 proj_params = d * (16 * 256 * 2 + 2 * 256 * 2) + d * (4 * 128 + 128)
-                weight_matrices.extend([
+                qsa_mats = [
                     (d, 4096),  # Q
                     (4096, d),  # O
                     (d, 512),   # K
                     (d, 512),   # V
                     (d, 512),   # sparse indexer Q
                     (d, 128),   # sparse indexer K
-                ])
+                ]
+                weight_matrices.extend(qsa_mats)
+                dense_weight_matrices.extend(qsa_mats)
                 ops.append(
                     OperatorWorkload(
                         name=f"train_qwen4_L{l_idx}_qsa_proj",
@@ -740,12 +765,18 @@ def build_training_step_workload(
                     precision="bf16",
                 )
             )
-            for _exp in range(n_experts + 1):
-                weight_matrices.extend([
+            for exp_idx in range(n_experts + 1):
+                exp_mats = [
                     (d, d_ff_exp),
                     (d, d_ff_exp),
                     (d_ff_exp, d),
-                ])
+                ]
+                weight_matrices.extend(exp_mats)
+                # First `n_experts` are routed experts; the last (+1) is the shared dense expert.
+                if exp_idx < n_experts:
+                    routed_expert_matrices.extend(exp_mats)
+                else:
+                    dense_weight_matrices.extend(exp_mats)
             ops.append(
                 OperatorWorkload(
                     name=f"train_qwen4_L{l_idx}_moe_ffn",
@@ -780,18 +811,33 @@ def build_training_step_workload(
     else:
         raise ValueError(f"Unknown arch for training workload: {arch}")
 
-    # Optimizer Update Pass across all trainable physical parameters
+    # Optimizer Update Pass across trainable physical parameters
     matrix_params = sum(float(m) * float(n) for m, n in weight_matrices)
     total_opt_params = matrix_params + non_matrix_params
     if optimizer == "adamw":
         # Reads & writes master FP32 weight + m + v + grad (~16 B/param), ~6 elementwise FLOPs/param (3 MACs)
         opt_macs = 3.0 * total_opt_params
         opt_bytes = 16.0 * total_opt_params
+        opt_footprint_bytes = opt_bytes
     elif optimizer == "muon":
         # 2D matrices: ~6 B/param (weight+grad+momentum, zero v variance buffer) + 5 Newton-Schulz iters
         # Small 1D/router/embedding params fall back to AdamW (~16 B/param)
-        opt_macs = _newton_schulz_5_macs(weight_matrices) + 3.0 * non_matrix_params
-        opt_bytes = 6.0 * matrix_params + 16.0 * non_matrix_params
+        opt_footprint_bytes = 6.0 * matrix_params + 16.0 * non_matrix_params
+        if sparse_active_muon and n_routed_experts > 0:
+            active_routed = _expected_unique_experts(n_routed_experts, moe_top_k, batch_size)
+            active_frac = min(1.0, max(0.0, active_routed / float(n_routed_experts)))
+            dense_params = sum(float(m) * float(n) for m, n in dense_weight_matrices)
+            routed_params = sum(float(m) * float(n) for m, n in routed_expert_matrices)
+            active_matrix_params = dense_params + active_frac * routed_params
+            opt_macs = (
+                _newton_schulz_5_macs(dense_weight_matrices)
+                + active_frac * _newton_schulz_5_macs(routed_expert_matrices)
+                + 3.0 * non_matrix_params
+            )
+            opt_bytes = 6.0 * active_matrix_params + 16.0 * non_matrix_params
+        else:
+            opt_macs = _newton_schulz_5_macs(weight_matrices) + 3.0 * non_matrix_params
+            opt_bytes = opt_footprint_bytes
     else:
         raise ValueError(f"Unknown optimizer: {optimizer}")
 
@@ -804,12 +850,13 @@ def build_training_step_workload(
             state_bytes=opt_bytes,
             act_bytes=0.0,
             precision="bf16",
-            state_footprint_bytes=opt_bytes,
+            state_footprint_bytes=opt_footprint_bytes,
         )
     )
 
+    opt_label = f"{optimizer.upper()}-SPARSE" if (optimizer == "muon" and sparse_active_muon) else optimizer.upper()
     return ModelSummary(
-        name=f"{base_name}-Train-{optimizer.upper()}",
+        name=f"{base_name}-Train-{opt_label}",
         physical_params_b=phys_b,
         active_params_per_visit_b=active_b,
         logical_passes=logical_passes,

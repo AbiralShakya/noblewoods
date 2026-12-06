@@ -20,33 +20,37 @@ docs/
 baselines/
   open_source_grounding.py   # Horowitz 2014->2026 table, GenZ fixed-BW baseline, Omelet/HISIM/LaMoSys3.5D/Loop-PP matrix & blindspots
 silicon/
-  tech_45nm.py               # Calibrated 45nm BSIM4 constants, M4/M6/M8 RC stack, hybrid-bond & microbump sensitivity bands
-  analytical.py              # Elmore, Bakoglu repeaters (l_opt, k_opt), receiver zoo (CMOS, StrongARM, Hiraki95, Zhang98) & L_RX*
-  spice_gen.py               # Dual backend: ngspice (FO4, 2D bus, 2.5D, 3D 3x3 grid, StrongARM, Hiraki95, Zhang98, Domino) + Spectre .scs
-  spice_runner.py            # Automated ngspice 47 transient runner & .meas parser
+  tech_45nm.py               # Calibrated 45nm BSIM4 constants, M4/M6/M8 RC, hybrid-bond bands & CPP/M1 bottom-up cell area p*
+  analytical.py              # Elmore, Bakoglu repeaters, receiver zoo (CMOS, SA, Hiraki95, Zhang98), & sequential FFs
+  spice_gen.py               # Dual backend: ngspice (FF/TT/SS PVT, receiver zoo, Domino, TG/TSPC/Pulsed/SAFF) + Spectre .scs
+  spice_runner.py            # Automated ngspice 47 transient runner, PVT corner & sequential capture sweeps
 arch/
   tile.py                    # 45nm 256x256 systolic MAC + banked SRAM + ExternalMemoryTier (3D-DRAM, 2.5D HBM, LPDDR) & 2D/2.5D/3D floorplans
 workloads/
-  weight_stats.py            # Formal Lecture 13 1D/2D C_T matrices (V-S-G-S-V-S & checkerboard) + block-NVFP4/MXFP8/INT8/BF16 + Bus-Invert
-  models.py                  # Inference + training (AdamW vs Muon) operator graphs for Dense-3B, Inkling-2-Mini, Qwen4-35B-A3B
-  roofline_bridge.py         # Dual-roofline solver, external memory spill, & 64-tile collectives (TP All-Reduce, EP All-to-All, Loop-PP)
+  weight_stats.py            # Lecture 13 1D/2D C_T matrices + spatial packing + real Qwen3-0.6B/SmolLM2 safetensors & NVFP4/MXFP8
+  models.py                  # Inference + training (AdamW, Dense Muon, Sparse-Active Muon) for Dense-3B, Inkling-2-Mini, Qwen4-35B-A3B
+  roofline_bridge.py         # Dual-roofline solver, external spill, 64-tile collectives (Loop-PP) & power-density SLA Pareto solver
 scripts/
   run_day1.py                # 45nm calibration, Spectre export, dual-roofline basics (fig1..fig5, day1_summary.json)
   run_day2_research.py       # SPICE StrongARM crossover + offset, iso-scaling, loop cliff, Horowitz/GenZ (fig6..fig8, day2_research.json)
   run_day3_codesign.py       # 2.5D interposer SPICE, 2D Slab/Ring/Checkerboard, iso-100mm2 maps (fig9..fig10, day3_codesign.json)
   run_day4_frontier.py       # Receiver zoo L_RX*, Domino SPICE proof, 2D C_T matrix, 3D-DRAM spill, collectives & Muon (fig11..fig14, day4_frontier.json)
-  reproduce_all.py           # One-command full regeneration of Day 1-4 results + Spectre decks + test suite
+  run_day5_frontier.py       # PVT corners, seq capture FFs, real Qwen3 C_T packing, W/mm2 Pareto & sparse Muon (fig15..fig18, day5_frontier.json)
+  della_qwen4_ct_job.py      # Standalone CPU-only safetensors slice C_T packing analyzer for Qwen4-35B-A3B on Della
+  della_qwen4_ct_slurm.sh    # CPU-only Slurm submission wrapper (0 GPUs requested)
+  reproduce_all.py           # One-command full regeneration of Day 1-5 results + Spectre decks + test suite
 tests/
   test_silicon_and_models.py # Core SPICE vs analytical, StrongARM crossover, coupling, pitch wall, ridge tests
   test_codesign_and_25d.py   # 2.5D ngspice match, layout hierarchy, iso-100mm2 3D > 2.5D > 2D checks
-  test_frontier_circuits_and_ml.py # Hiraki95/Zhang98/Domino SPICE, C_T matrix algebra, Omelet blindspots, 3D-DRAM, Loop-PP, Muon checks
+  test_frontier_circuits_and_ml.py # Hiraki95/Zhang98/Domino SPICE, C_T matrix algebra, Omelet blindspots, 3D-DRAM, Loop-PP, Muon
+  test_day5_frontier.py      # PVT SS_85C cliff, seq capture FFs, bottom-up p*, real Qwen3 C_T, W/mm2 Pareto & sparse Muon
 ```
 
 ---
 
 ## Quickstart (100% Reproducible Locally)
 
-**Prerequisites:** Python `>=3.10` (`numpy`, `matplotlib`) and `ngspice` (`brew install ngspice` on macOS).
+**Prerequisites:** Python `>=3.10` (`numpy`, `matplotlib`) and `ngspice` (`brew install ngspice` on macOS). Optional: local `safetensors`/`torch` for real HuggingFace checkpoint weight analysis (deterministic outlier fallback when offline).
 
 ```bash
 python3 scripts/reproduce_all.py
@@ -55,10 +59,11 @@ python3 scripts/run_day1.py
 python3 scripts/run_day2_research.py
 python3 scripts/run_day3_codesign.py
 python3 scripts/run_day4_frontier.py
+python3 scripts/run_day5_frontier.py
 python3 -m unittest discover -s tests -v
 ```
 
-This runs live `ngspice 47` 45 nm BSIM4 transient simulations (`14` figures `results/fig1..fig14.png`, `4` JSON summaries `results/day1..day4`, matching Cadence Spectre decks in `cadence_decks/`), and verifies all **15** unit and SPICE integration tests.
+This runs live `ngspice 47` 45 nm BSIM4 transient simulations (`18` figures `results/fig1..fig18.png`, `5` JSON summaries `results/day1..day5`, matching Cadence Spectre decks in `cadence_decks/`), and verifies all **19** unit and SPICE integration tests.
 
 ---
 

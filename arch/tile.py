@@ -382,6 +382,7 @@ def build_iso_die_tile(
     bond_pitch_um: float = 4.0,
     tech: Tech45nm = Tech45nm(),
     external_memory: ExternalMemoryTier = "none_on_die",
+    vdd_core: float = 1.0,
 ) -> TileConfig:
     """Co-design a single-chip tile at fixed silicon footprint (iso-die-size).
 
@@ -404,6 +405,7 @@ def build_iso_die_tile(
         topology=topology,
         sram_mb=sram_mb,
         mac_array_dim=mac_dim,
+        vdd_core=vdd_core,
         vdd_link=vdd_link,
         bond_pitch_um=bond_pitch_um,
         layout_pattern=layout_pattern,

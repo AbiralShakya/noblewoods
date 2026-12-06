@@ -5,13 +5,17 @@ directly to operator-level execution of Dense-3B, Inkling-2-Mini, and Qwen4-35B-
 """
 
 from dataclasses import dataclass
+from functools import lru_cache
 import math
-from typing import Dict, Iterable, List, Literal, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterable, List, Literal, Optional, Sequence, Tuple
 
 from arch.tile import (
     ExternalMemoryTier,
     IsoMode,
+    LayoutPattern,
     TileConfig,
+    TopologyKind,
+    build_iso_die_tile,
     build_tile,
     get_external_memory_spec,
     inkling_loop_cache_hit,
@@ -23,8 +27,21 @@ from silicon.analytical import (
     eval_3d_bond_analytical,
 )
 from silicon.tech_45nm import METAL_LAYERS_45NM, Tech45nm
-from workloads.models import ModelSummary, OperatorWorkload
-from workloads.weight_stats import BusActivityStats, measure_bus_activity
+from workloads.models import (
+    ArchKind,
+    ModelSummary,
+    OperatorWorkload,
+    build_dense_baseline,
+    build_inkling_2_mini,
+    build_qwen4_35b_a3b,
+)
+from workloads.weight_stats import BusActivityStats, PrecisionKind, measure_bus_activity
+
+
+@lru_cache(maxsize=16)
+def _cached_bus_activity(precision: PrecisionKind, use_bus_invert: bool) -> BusActivityStats:
+    """Deterministic cache over fixed-seed bit-switching statistics."""
+    return measure_bus_activity(precision, use_bus_invert=use_bus_invert)
 
 CollectiveFabric = Literal[
     "on_die_3d_hb",
@@ -177,6 +194,8 @@ class EvalResult:
     t_ext_mem_ms: float = 0.0
     t_collective_ms: float = 0.0
     memory_tier: str = "none_on_die"
+    power_watts: float = 0.0
+    power_density_w_mm2: float = 0.0
 
     @property
     def e_total_move_mj(self) -> float:
@@ -222,7 +241,7 @@ def _evaluate_model_core(
 
     stats_cache: Dict[str, BusActivityStats] = {}
     for prec in ("nvfp4", "mxfp8", "int8", "bf16"):
-        stats_cache[prec] = measure_bus_activity(prec, use_bus_invert=use_bus_invert)  # type: ignore[arg-type]
+        stats_cache[prec] = _cached_bus_activity(prec, use_bus_invert)  # type: ignore[arg-type]
 
     agg_bw_bytes_per_s = tile.bandwidth_tbps * 1e12 * n_tiles_scale
     agg_ops_fp8 = tile.peak_tops_fp8 * 1e12 * n_tiles_scale
@@ -380,6 +399,8 @@ def _evaluate_model_core(
     e_tot_mj = e_mac + e_sram + e_redist + e_wire_bond + e_drv_rx + e_leak + e_ext_mem
     tokens_per_s = effective_tokens / max(total_t_ms * 1e-3, 1e-12)
     tokens_per_j = effective_tokens / max(e_tot_mj * 1e-3, 1e-12)
+    power_watts = (e_tot_mj * 1e-3) / max(total_t_ms * 1e-3, 1e-12)
+    power_density_w_mm2 = (power_watts / max(1, n_tiles_scale)) / max(tile.footprint_mm2, 1e-6)
 
     return EvalResult(
         model_name=model.name,
@@ -410,6 +431,8 @@ def _evaluate_model_core(
         t_ext_mem_ms=total_t_ext_mem_ms,
         t_collective_ms=0.0,
         memory_tier=effective_tier,
+        power_watts=power_watts,
+        power_density_w_mm2=power_density_w_mm2,
     )
 
 
@@ -451,6 +474,7 @@ def evaluate_cluster_collective_step(
     use_bus_invert: bool = False,
     memory_tier: ExternalMemoryTier = "none_on_die",
     loop_working_set_mb: Optional[float] = None,
+    comm_overlap_eff: float = 0.0,
 ) -> EvalResult:
     """Evaluate a multi-tile / multi-chiplet step with TP All-Reduce, MoE All-to-All, and PP/Loop-PP."""
     eff_batch = batch_size if batch_size is not None else model.batch_size
@@ -581,12 +605,20 @@ def evaluate_cluster_collective_step(
         t_dp_ms = ((2.0 * (dp - 1) / float(dp) * shard_grad_bytes) / bw_fabric_bps + 2.0 * (dp - 1) * hop_lat_s) * 1e3
 
     e_coll_mj = e_tp_mj + e_ep_mj + e_pp_mj + e_dp_mj
-    t_coll_ms = t_tp_ms + t_ep_ms + t_pp_ms + t_dp_ms + t_bubble_ms
+    t_net_coll_ms = t_tp_ms + t_ep_ms + t_pp_ms + t_dp_ms
+    if comm_overlap_eff > 0.0:
+        overlap = min(1.0, max(0.0, comm_overlap_eff))
+        t_net_exposed_ms = max(0.0, t_net_coll_ms - overlap * base_res.t_math_ms)
+        t_coll_ms = t_net_exposed_ms + t_bubble_ms
+    else:
+        t_coll_ms = t_net_coll_ms + t_bubble_ms
 
     tot_energy_mj = base_res.energy_mj_per_step + e_coll_mj
     tot_latency_ms = base_res.latency_ms_per_step + t_coll_ms
     cat_energy = dict(base_res.e_by_category_mj)
     cat_energy["collective"] = cat_energy.get("collective", 0.0) + e_coll_mj
+    power_watts = (tot_energy_mj * 1e-3) / max(tot_latency_ms * 1e-3, 1e-12)
+    power_density_w_mm2 = (power_watts / max(1, effective_n_tiles)) / max(tile.footprint_mm2, 1e-6)
 
     return EvalResult(
         model_name=base_res.model_name,
@@ -617,6 +649,8 @@ def evaluate_cluster_collective_step(
         t_ext_mem_ms=base_res.t_ext_mem_ms,
         t_collective_ms=t_coll_ms,
         memory_tier=base_res.memory_tier,
+        power_watts=power_watts,
+        power_density_w_mm2=power_density_w_mm2,
     )
 
 
@@ -681,3 +715,189 @@ def optimize_vdd_link(
     max_tps = max(c.tokens_per_sec for c in candidates)
     feasible = [c for c in candidates if c.tokens_per_sec >= 0.92 * max_tps]
     return max(feasible, key=lambda c: c.tokens_per_joule)
+
+
+def _strict_pareto_2d(points: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Extract strict 2D Pareto frontier maximizing (tokens_per_sec, tokens_per_joule)."""
+    if not points:
+        return []
+    ordered = sorted(
+        points,
+        key=lambda p: (-p["tokens_per_sec"], -p["tokens_per_joule"], p["power_density_w_mm2"]),
+    )
+    frontier: List[Dict[str, Any]] = []
+    best_tok_j = -1.0
+    for pt in ordered:
+        if pt["tokens_per_joule"] > best_tok_j:
+            frontier.append(pt)
+            best_tok_j = pt["tokens_per_joule"]
+    frontier.reverse()
+    return frontier
+
+
+def solve_pareto_accelerators(
+    arch: ArchKind,
+    memory_tier: ExternalMemoryTier = "dram_3d_stacked",
+    max_power_density_w_mm2: float = 0.85,
+    max_tpot_ms: float = 15.0,
+    seq_len: int = 4096,
+    footprint_budget_mm2: Optional[float] = 100.0,
+) -> Dict[str, Any]:
+    """Sweep packaging, DVFS, bond pitch, area split, and batch size under thermal & TPOT SLA caps.
+
+    Evaluates 2D clustered checkerboard, 2.5D silicon interposer, and 3D F2F hybrid bonding across
+    `vdd_core`, `vdd_link`, `bond_pitch_um` (for 3D), `logic_fraction_phi`, and `batch_size`.
+    Returns all points, thermal/SLA feasibility breakdowns, best-per-topology side-by-side winners,
+    and the strict 2D Pareto frontier maximizing (tokens_per_sec, tokens_per_joule).
+    """
+    if arch not in ("dense_3b", "inkling_2_mini", "qwen4_35b_a3b"):
+        raise ValueError(f"Unknown arch for Pareto sweep: {arch}")
+
+    topologies: Tuple[TopologyKind, ...] = ("2d_planar", "25d_interposer", "3d_hybrid")
+    vdd_core_grid: Tuple[float, ...] = (0.75, 0.85, 1.0)
+    vdd_link_grid: Tuple[float, ...] = (0.60, 0.65, 0.75, 0.85, 1.0)
+    bond_pitches_3d: Tuple[float, ...] = (2.0, 4.0, 8.0)
+    phis: Tuple[float, ...] = (0.35, 0.50, 0.65, 0.80)
+    batches: Tuple[int, ...] = (1, 4, 16, 64)
+
+    model_cache: Dict[Tuple[float, int], ModelSummary] = {}
+
+    def _get_model(sram_mb: float, b: int) -> ModelSummary:
+        cache_key = (inkling_loop_cache_hit(sram_mb) if arch == "inkling_2_mini" else 0.0, b)
+        if cache_key not in model_cache:
+            if arch == "dense_3b":
+                model_cache[cache_key] = build_dense_baseline(batch_size=b, seq_len=seq_len)
+            elif arch == "inkling_2_mini":
+                model_cache[cache_key] = build_inkling_2_mini(
+                    batch_size=b,
+                    seq_len=seq_len,
+                    loop_sram_cache_hit=cache_key[0],
+                )
+            else:
+                model_cache[cache_key] = build_qwen4_35b_a3b(batch_size=b, seq_len=seq_len)
+        return model_cache[cache_key]
+
+    all_points: List[Dict[str, Any]] = []
+    for topo in topologies:
+        layout_pattern: LayoutPattern = "clustered_checkerboard" if topo == "2d_planar" else "single_slab"
+        pitches = bond_pitches_3d if topo == "3d_hybrid" else (4.0,)
+        for vc in vdd_core_grid:
+            for vl in vdd_link_grid:
+                for pitch in pitches:
+                    for phi in phis:
+                        if footprint_budget_mm2 is not None:
+                            tile = build_iso_die_tile(
+                                footprint_mm2=footprint_budget_mm2,
+                                logic_fraction_phi=phi,
+                                topology=topo,
+                                layout_pattern=layout_pattern,
+                                vdd_link=vl,
+                                bond_pitch_um=pitch,
+                                external_memory=memory_tier,
+                                vdd_core=vc,
+                            )
+                        else:
+                            tile = build_tile(
+                                topology=topo,
+                                sram_mb=max(4.0, 32.0 * (1.0 - phi)),
+                                mac_array_dim=256,
+                                vdd_core=vc,
+                                vdd_link=vl,
+                                bond_pitch_um=pitch,
+                                layout_pattern=layout_pattern,
+                                iso_mode="iso_capacity",
+                                external_memory=memory_tier,
+                            )
+                        for b in batches:
+                            model = _get_model(tile.sram_mb, b)
+                            res = evaluate_model_on_tile(
+                                model=model,
+                                tile=tile,
+                                batch_size=b,
+                                seq_len=seq_len,
+                                memory_tier=memory_tier,
+                            )
+                            passes_thermal = res.power_density_w_mm2 <= max_power_density_w_mm2
+                            passes_sla = res.latency_ms_per_step <= max_tpot_ms
+                            all_points.append(
+                                {
+                                    "topology": topo,
+                                    "layout_pattern": layout_pattern,
+                                    "vdd_core": vc,
+                                    "vdd_link": vl,
+                                    "bond_pitch_um": pitch,
+                                    "logic_fraction_phi": phi,
+                                    "batch_size": b,
+                                    "seq_len": seq_len,
+                                    "sram_mb": tile.sram_mb,
+                                    "footprint_mm2": tile.footprint_mm2,
+                                    "peak_tops_fp8": res.peak_tops_fp8,
+                                    "bandwidth_tbps": res.bandwidth_tbps,
+                                    "tokens_per_joule": res.tokens_per_joule,
+                                    "tokens_per_sec": res.tokens_per_sec,
+                                    "tpot_ms": res.latency_ms_per_step,
+                                    "latency_ms_per_step": res.latency_ms_per_step,
+                                    "energy_mj_per_step": res.energy_mj_per_step,
+                                    "power_watts": res.power_watts,
+                                    "power_density_w_mm2": res.power_density_w_mm2,
+                                    "passes_thermal": passes_thermal,
+                                    "passes_sla": passes_sla,
+                                    "feasible": passes_thermal and passes_sla,
+                                }
+                            )
+
+    feasible_points = [p for p in all_points if p["feasible"]]
+    thermal_violating_points = [p for p in all_points if not p["passes_thermal"]]
+    sla_violating_points = [p for p in all_points if not p["passes_sla"]]
+    pareto_frontier = _strict_pareto_2d(feasible_points)
+
+    best_by_topology: Dict[str, Dict[str, Any]] = {}
+    for topo in topologies:
+        t_all = [p for p in all_points if p["topology"] == topo]
+        t_feas = [p for p in feasible_points if p["topology"] == topo]
+        t_therm_bad = [p for p in t_all if not p["passes_thermal"]]
+        t_sla_bad = [p for p in t_all if not p["passes_sla"]]
+        best_by_topology[topo] = {
+            "n_total": len(t_all),
+            "n_feasible": len(t_feas),
+            "n_thermal_violations": len(t_therm_bad),
+            "n_sla_violations": len(t_sla_bad),
+            "min_power_density_w_mm2": min(p["power_density_w_mm2"] for p in t_all),
+            "max_power_density_w_mm2": max(p["power_density_w_mm2"] for p in t_all),
+            "min_tpot_ms": min(p["tpot_ms"] for p in t_all),
+            "best_tok_per_j": max(
+                t_feas,
+                key=lambda p: (p["tokens_per_joule"], p["tokens_per_sec"], -p["power_density_w_mm2"]),
+            ) if t_feas else None,
+            "best_tok_per_s": max(
+                t_feas,
+                key=lambda p: (p["tokens_per_sec"], p["tokens_per_joule"], -p["power_density_w_mm2"]),
+            ) if t_feas else None,
+            "closest_to_thermal_cap": min(t_all, key=lambda p: p["power_density_w_mm2"]),
+        }
+
+    return {
+        "arch": arch,
+        "memory_tier": memory_tier,
+        "max_power_density_w_mm2": max_power_density_w_mm2,
+        "max_tpot_ms": max_tpot_ms,
+        "seq_len": seq_len,
+        "footprint_budget_mm2": footprint_budget_mm2,
+        "n_total": len(all_points),
+        "n_feasible": len(feasible_points),
+        "n_thermal_violations": len(thermal_violating_points),
+        "n_sla_violations": len(sla_violating_points),
+        "all_points": all_points,
+        "feasible_points": feasible_points,
+        "thermal_violating_points": thermal_violating_points,
+        "pareto_frontier": pareto_frontier,
+        "best_by_topology": best_by_topology,
+        "best_overall_tok_per_j": max(
+            feasible_points,
+            key=lambda p: (p["tokens_per_joule"], p["tokens_per_sec"], -p["power_density_w_mm2"]),
+        ) if feasible_points else None,
+        "best_overall_tok_per_s": max(
+            feasible_points,
+            key=lambda p: (p["tokens_per_sec"], p["tokens_per_joule"], -p["power_density_w_mm2"]),
+        ) if feasible_points else None,
+    }
