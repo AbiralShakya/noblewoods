@@ -1,277 +1,297 @@
 # noblewoods v0.2: 11 days, 3 h/day each, due Sat Dec 19
 
-The audit (T1-T12) and the target architecture are in `docs/PLAN_TWO_WEEKS.md`. This file is the
-schedule.
+**The split:**
+- **Humans** do what a student without agents would do for an ECE 462 project: layout, extraction,
+  post-layout simulation, sizing and design decisions, interpreting results, and writing the report.
+- **Agents** build the modeling tool around that silicon work and do the scripting the silicon work
+  needs: netlist and testbench generation, SKILL generators, result parsing, sweeps, plots.
+
+The tool is the scope multiplier. The measured silicon is what makes it credible.
 
 **Roles:**
-- **A (hardware):** the tech file, interconnects, memory cost, calibration.
-- **B (system):** the IR, the residency planner, model builders, the CLI.
+- **A (silicon):** Cadence layout/PEX/Spectre. A replaces the repo's guessed constants with measured
+  ones.
+- **B (system/tool):** owns the tool's architecture and the system-level experiments, and drives the
+  agents through the refactor from `PLAN_TWO_WEEKS.md` (T1-T12).
 
-Each reviews the other's PRs.
+The audit and target architecture are in `docs/PLAN_TWO_WEEKS.md`.
 
-## Rules
+## Ground rules
 
-**Each 3-hour day:**
+- **Each session:** ~2 h on your own work while your agent runs in parallel; ~30 min reviewing the
+  other person's merged work; 5 min adding 2-3 lines to `notes/report_material.md` (what was done,
+  key number, figure path). That file becomes the report outline, which keeps you close enough to the
+  work to write it.
+- **Agent invariants** (in `CLAUDE.md`):
+  - `main` stays green.
+  - Refactors keep `tests/golden/` bit-identical.
+  - Number-changing PRs are labeled `model-change` and get a `CHANGELOG.md` entry.
+  - New constants only go in the tech file, with a source.
+  - Agents never loosen tests.
+- **PDK confidentiality:** course/foundry PDK files (models, DRC decks, layer maps) are usually under
+  NDA. Check the course policy before an agent reads them. Safe default: agents write generic scripts
+  and parsers, and only see your **extracted numbers**, never the PDK files.
+- **Running agents on the Cadence server:** if department policy allows, run Claude Code on the
+  server so it can drive `spectre`/`ocean` batch runs and parse the outputs directly. Layout GUI work
+  stays yours either way.
+- **Missed day:** don't shift the schedule. Do that day's **Core** next session and drop the next
+  item on the cut list.
+- **One person out:** the other stays on their own track.
+- **Buffer days:** D6 and D11.
 
-| Block | What happens |
-|---|---|
-| 0:00-0:10 | Stand-up |
-| 0:10-0:55 | **Hands-only:** derive, read, write the spec and the acceptance test. No agent writes code. |
-| 0:55-2:30 | **Agent driving:** one branch, the prompt below. Plan mode for multi-file changes. Read diffs as they land. |
-| 2:30-3:00 | **Swap review:** `/code-review` plus your own read of the other student's PR. Merge only if CI is green and you can explain the change. Then one line in `notes/learning_log.md`. |
-
-**Invariants:**
-- `main` stays green and usable after every merge.
-- Refactors keep `tests/golden/` bit-identical.
-- A PR that changes numbers is labeled `model-change`, with a `CHANGELOG.md` line whose "why" is
-  written by the *other* human.
-- Agents never add constants outside the tech file and never loosen tests.
-
-**Setbacks:**
-- **Missed day:** don't shift the schedule. Next day, do that day's **Core**, then drop the top item
-  of the cut list below.
-- **One person out:** the other stays on their own track and clears the review backlog. Nobody takes
-  over the other's branch.
-- **Buffer days:** D6 (Mon 14) and D11 (Sat 19). If you're on track, use them for **Stretch** items.
-- **Agent stuck for more than 30 min:** stop it, shrink the task, restart with a narrower prompt.
-
-**Cut list (drop in this order):**
-1. Monte Carlo UQ
-2. `calibrate` fitting
-3. Qwen4 from config (keep Inkling)
-4. the extending guide
-5. the second demo
+**Cut list (drop in order):**
+1. StrongARM layout
+2. Della real-weight run
+3. PVT corner sweep
+4. the `calibrate` command (update the YAML by hand instead)
+5. Qwen4 from config (keep Inkling)
+6. TSPC layout (keep the inverter driver)
 
 **Never cut:**
 - golden tests
-- the capacity check
+- capacity check
 - bandwidth = min over limits
-- tech-file provenance
+- **measured metal RC, bond-pad C, and SRAM read energy**
 - `what_changed.md`
 
-## Starting knowledge → code (use it in the hands-only blocks)
-
-| Class | Code | Check by hand |
-|---|---|---|
-| L3: tp = 0.69·R·C | `r_inv_1x_ohm`, `c_in_1x_ff` | FO4 = 0.69·4230·(0.89 + 3.56) fF = **12.99 ps** (13.01 measured) |
-| L7: α = p0·p1 | `alpha_01 = 0.25` | random bits: ½·½ |
-| L3: Miller 2·CGD | `coupling_miller` | 1.92x delay swing between same-direction and opposite-direction neighbors |
-| L5 + L12: Elmore, repeaters | `eval_2d_wire_analytical` | M6 l_opt **342 µm**, k_opt **38** |
-| L4: CV², short-circuit ≤ 10% | the `1.12` factor | 2 mm M6 wire-only energy = 0.25·0.198·2000 fF·1 V² = **0.099 pJ** vs. 0.242 pJ in total: where does the rest go? |
-| L7: EDP, VDD,opt = 1.5·VT | `optimize_vdd_link` | 0.48 V vs. the tool's 0.55-0.65 V: why? |
-
-**New material you'll need:**
-- SRAM read path (L6 precharge + L12 low swing)
-- HBM/DRAM energy
-- rooflines (*How to Scale Your Model*)
-- Accelergy/Timeloop structure
+**If Cadence/PDK access isn't working by the end of D1:** switch A to the open SKY130 flow (Magic
+layout, Netgen LVS, Magic extraction, ngspice). Agents can script all of it end to end. You also get a
+second tech node in the tool, which is itself a demo of the tool.
 
 ---
 
-## Day 1, Wed Dec 9: CI + goldens
+## D1, Wed Dec 9: get the silicon flow running / lock the tool architecture
 
-**A, hands:** run `gen_fo4_calibration_cir` in ngspice yourself; do the FO4 and α checks.
+**A, you:**
+1. Log into the Cadence server and set up a library on the course 45 nm PDK.
+2. Run `cadence_decks/wire_2d_m6_2000um.scs` and `bond_3d_4um.scs` in Spectre with the real PDK
+   models (replace the `TODO(Cadence)` include).
+3. Get FO4 for a PDK inverter.
 
 **A, agent:**
-> Add `.github/workflows/ci.yml` (Ubuntu, Python 3.11 + 3.13, `apt-get install -y ngspice`, a pinned `requirements.txt`, unittest). Fix the README (21 tests; ngspice 42 works). Add a `CLAUDE.md` with the invariants from `docs/DAY_BY_DAY.md`. No source changes. Done = CI green.
+> Write `cadence/` tooling: (1) a generator that emits Spectre testbenches from our circuit descriptions, with PDK device/model names as parameters in a local untracked config (no PDK content in the repo); (2) a batch runner (spectre CLI or OCEAN) that writes measurements to CSV; (3) `scripts/compare_spice.py`, which tabulates ngspice vs Spectre for FO4, 2D wire delay/energy, and 3D bond delay/energy.
 
-**B, hands:** compute Dense-3B bytes and FLOPs per token by hand. Key: 1.93 GB of weights (it's
-really 1.93B parameters, so file a rename issue), 235 MB of KV at S = 4K, AI ≈ 2.3 (18.9 at B = 64).
+**B, you:** decide the tool architecture: the interfaces for TechNode, Interconnect, MemoryLevel/Hierarchy, the workload IR with residency fields, and Report. Write `docs/ARCHITECTURE.md` and the ADRs. **This is the most important design work of the project.**
 
 **B, agent:**
-> Write `tests/test_golden.py`: snapshot all numeric fields of `build_tile` (3 topologies × sram {2, 16, 64} × vdd_link {0.55, 1.0}) and of `evaluate_model_on_tile` (3 models × 3 topologies × tiers {none_on_die, hbm_25d_interposer, dram_3d_stacked} × B {1, 8, 64}) to `tests/golden/*.json`, rel tol 1e-9. Add `scripts/update_goldens.py`, gated behind a `--i-know-this-changes-the-model` flag. Prove a perturbed constant fails the test. Touch only tests/ and scripts/.
+> Add GitHub Actions CI (ngspice + pinned requirements) and `CLAUDE.md` with our invariants. Write golden characterization tests that snapshot `build_tile` and `evaluate_model_on_tile` outputs over a config grid (3 topologies × 3 SRAM sizes × 2 VDDs; 3 models × 3 topologies × 3 tiers × B {1, 8, 64}), plus a gated `scripts/update_goldens.py`.
+
+**Output:** the first ngspice-vs-Spectre FO4 number; `ARCHITECTURE.md`; CI green.
 
 ---
 
-## Day 2, Thu Dec 10: namespace move (A) / IR design (B)
+## D2, Thu Dec 10: measured metal stack / namespace + tech file
 
-**A, hands:**
-1. Read Horowitz 2014 (the 45 nm MAC and SRAM numbers).
-2. Write the tech schema `{value, unit, kind: measured|literature|estimated|fitted, source, range}`
-   and fill ranges for the ~15 key constants in `notes/tech_ranges.md`.
-3. Mark p\* as `estimated`: its parameters are tuned to the assumed answer.
-
-**A, agent:**
-> Move `arch/`, `silicon/`, `workloads/` and `baselines/` to `noblewoods.hw`, `noblewoods.circuits`, `noblewoods.workload` and `noblewoods.baselines`. Leave re-export shims with a DeprecationWarning at the old paths. pyproject installs only `noblewoods*`. Goldens bit-identical. Done = a clean-venv `pip install -e .` plus the full suite passes.
-
-**B, hands:**
-1. Read `_evaluate_model_core` until you can trace one op (Dense L0 FFN, B = 1, 3D) by hand.
-2. Write `notes/ir_design.md` with the fields `footprint_bytes`, `reuse_count`,
-   `residency_class` ∈ {weights, weights_looped, kv_cache, recurrent_state, lookup_table, optimizer_state, activations}
-   and `loop_group`.
-3. Write `tests/test_ir_no_names.py`.
-
-**B, agent (read-only until A's PR merges):**
-> List every place in `workloads/roofline_bridge.py` that depends on operator names or on model-specific structure, with line numbers, in `notes/name_coupling.md`. Don't edit code.
-
----
-
-## Day 3, Fri Dec 11: tech file (A) / clean IR (B)
-
-**A, hands:** spot-check 10 inline literals in `circuits/` and `hw/` (e.g. `26.0*fo4`, `1150` µm²/MAC,
-`0.032` pJ, `0.35`): what is each, and where did it come from?
+**A, you:**
+1. Build wire test structures on M4, M6 and M8: a victim plus 2 neighbors, 2 lengths.
+2. DRC clean, then run PEX.
+3. Decide minimum vs. global-route width/spacing per layer.
+4. Sanity-check the extracted r, c_gnd and c_coup against the guessed table in `tech_45nm.py`.
 
 **A, agent:**
-> Implement `noblewoods/tech/loader.py` (a `TechNode` loaded from `tech/45nm.yaml`, per `notes/tech_ranges.md`). Move every `Tech45nm` field and every inline physical literal in `hw/` and `circuits/` into the YAML. Keep `Tech45nm()` as a wrapper. Goldens bit-identical. Done = grep finds none of the moved literals in the code.
-
-**B, hands:** predict which goldens could break if residency logic stops using names. Answer: none,
-if you did it right.
+> Write a SKILL script that generates parallel-wire test structures (layer, width, spacing, length, neighbor count as parameters) in a given cellview. Write a parser that turns the PEX netlist/DSPF into r, c_gnd and c_coup per µm per layer, and emits YAML entries with `kind: measured`, `source: PEX <date>`.
 
 **B, agent:**
-> Add the IR fields from `notes/ir_design.md` to `OperatorWorkload`. Set them in all builders and importers. Replace every name-based branch listed in `notes/name_coupling.md` with field-based logic. Goldens bit-identical; `tests/test_ir_no_names.py` passes.
+> Move `arch/silicon/workloads/baselines` into `noblewoods.{hw,circuits,workload,baselines}` with shims. Implement the `TechNode` YAML loader per `docs/adr/`: every constant gets value, unit, kind, source and range. Move every `Tech45nm` field and inline physical literal (`26.0*fo4`, `1150` µm²/MAC, `0.032`, `0.35`, …) into `tech/45nm.yaml`. Goldens bit-identical.
+
+**B, you:**
+1. Set the ranges and provenance for the constants A isn't measuring: MAC energy, DRAM/HBM pJ/bit,
+   the hybrid-bond Cu-Cu contact itself.
+2. Review the agent's move.
+
+**Output:** a measured metal RC table; a provenance-tagged tech file.
 
 ---
 
-## Day 4, Sat Dec 12: first model changes. Write predictions first.
+## D3, Fri Dec 11: bond-pad array PEX / IR without name parsing
 
-**A, hands:**
-1. Derive Bakoglu l_opt and k_opt yourself.
-2. Explain the gap between 0.099 pJ (wire only) and 0.242 pJ (total).
-3. SRAM read path: pick a port width for a 64 KB bank and justify it.
-4. Predict: with port limits on, how much does 3D bandwidth drop from 306.7 TB/s (≈ 5,325 bits/cycle
-   per bank)?
+**A, you:**
+1. Design a top-metal pad-array proxy for hybrid bonds: 5×5 pads at p = 2, 4 and 10 µm, pad ≈ p/2,
+   over a lower-metal ground plane.
+2. DRC, then PEX.
+3. The PDK has no Cu-Cu bond layer. Decide what you measure (pad self-C, axial and diagonal coupling,
+   stub) and what stays from literature (the bond contact itself). This is the validation method the
+   repo's report already proposes.
 
 **A, agent:**
-> Add an `Interconnect` protocol (`limits()`, `energy_per_bit()`, `area_per_lane()`, `delay()`) and port the 2D, 2.5D and 3D eval functions behind it. Tile bandwidth = min over {lanes, SRAM ports (banks × port_bits × f, port_bits from YAML), MAC consumption}; expose `binding_limit`. Model change: regenerate goldens, CHANGELOG with the why left TODO. Done = a test where each limit binds in at least one config.
-
-**B, hands:**
-1. Design the residency planner on paper: greedy by reuse per byte, with a capacity check.
-2. Work Qwen4, B = 1, 16 MB by hand: does one DeltaNet layer's state (1 MB) fit? All 30 MB? The
-   1.47 GB of weights per token?
-3. Write `tests/test_residency.py` first:
-   - capacity never exceeded
-   - everything placed somewhere
-   - more SRAM never costs more energy
-   - too-large models raise `CapacityError`
+> SKILL generator for pad arrays (pitch, pad size, N×N, layers). Parse PEX into C_self, C_axial and C_diag vs. pitch, and fit to the form of `hybrid_bond_parasitics()`. Plot measured vs. current literature values.
 
 **B, agent:**
-> Add `MemoryLevel` and `Hierarchy` (`hw/memory.py`) and a planner (`mapping/residency.py`) that passes my tests. Remove the `none_on_die` default; keep it only behind `assume_infinite_sram=True`, with a warning. Model change: goldens, CHANGELOG with the why left TODO.
+> Add the IR fields from `docs/adr/0002` (footprint_bytes, reuse_count, residency_class, loop_group) to all builders and importers. Remove every `op.name`-based branch from the evaluator. Goldens bit-identical.
 
-**Swap review:** each of you writes the CHANGELOG "why" for the *other's* change.
+**B, you:** design the memory hierarchy and the residency planner (greedy by reuse per byte vs.
+something better). Write down the capacity semantics and how Inkling's looped core and Qwen4's
+DeltaNet state should be placed.
+
+**Output:** measured bond-pad parasitics vs. pitch; a name-free evaluator.
 
 ---
 
-## Day 5, Sun Dec 13: integration. MILESTONE 1: the honest core is shipped
+## D4, Sat Dec 12: TX/RX driver layout / the honest hardware model
 
-**Both, hands (0:10-1:10, longer than usual):**
-1. Write predictions.
-2. Rerun the audit (`scripts/audit_memory_tier_sensitivity.py`) and the ported figures.
-3. **Write `notes/what_changed.md` yourselves:** old claim → new number → cause → do you believe it.
+**A, you:**
+1. Lay out the 3D link driver (1x→3x inverter TX) and the RX inverter. DRC/LVS clean, then PEX.
+2. Measure the cell area. This gives the **real p\*** for full-swing I/O, replacing the 1.5 µm
+   estimate.
+3. Run a post-layout sim of TX → extracted pad (from D3) → RX at 1.8 GHz with PRBS data: delay and
+   energy per bit.
 
 **A, agent:**
-> Port fig1 (SPICE vs analytical) and fig6 (StrongARM crossover) into `examples/` using only the public API. No physics changes.
+> Post-layout testbench generator: PRBS source, TX/RX extracted views, the pad model from D3's YAML. Measure delay, energy/bit (integrated supply current) and max data rate; write the results to CSV and YAML (`kind: measured`).
 
 **B, agent:**
-> Port fig3 (dual roofline) and fig8 (Inkling loop cliff) into `examples/` using the new hierarchy (HBM as the external level).
+> (1) An `Interconnect` protocol with Wire2D/Interposer25D/HybridBond3D, where tile bandwidth = min over {lanes, SRAM bank ports, MAC consumption}, exposed as `binding_limit`. (2) `MemoryLevel` + `Hierarchy` + the residency planner from my design note, raising `CapacityError` when a model doesn't fit; `none_on_die` survives only as `assume_infinite_sram=True` with a warning. Model change: regenerate goldens and add CHANGELOG entries.
+
+**B, you:** write the CHANGELOG "why" lines. Run `scripts/audit_memory_tier_sensitivity.py` before and
+after, and record what moved.
+
+**Output:** a real I/O cell area and post-layout link energy; a tool that refuses impossible inputs.
 
 ---
 
-## Day 6, Mon Dec 14: BUFFER
+## D5, Sun Dec 13: MILESTONE 1: measured data flows into the tool
 
-**Core:** catch up on anything unfinished from D1-D5.
+**A, you:**
+1. Lay out a TSPC flip-flop as the 3D capture cell (DRC/LVS/PEX).
+2. Post-layout capture energy at 1.8 GHz.
 
-**Stretch (if on track):**
+This tests the repo's claim that capture energy dominates the 3D link, now with real layout.
 
-- **A, agent:**
-  > SRAM read energy = f(bank size) from YAML, not scaled by data activity. Model change.
+**A, agent:**
+> Reuse the D4 testbench for the capture cell. Add sequential-capture energy and the cell area to the YAML.
+
+**B, you:**
+1. Load everything A has measured into the tech file (metal RC, pad C, driver area/energy).
+2. Rerun the core experiments.
+3. Write `notes/what_changed.md`: old claim → new number → cause.
+
+This is the backbone of the report's results section.
+
+**B, agent:**
+> Port fig1 (SPICE/Spectre vs. analytical), fig3 (dual roofline), fig7 (iso regimes) and fig8 (Inkling loop cliff) into `examples/` on the public API, reading the measured tech file.
+
+**Both, 20 minutes together:** does the 2D-vs-3D story still hold with measured numbers? What does
+the remaining work need to answer?
+
+---
+
+## D6, Mon Dec 14: BUFFER
+
+**Core:** finish anything from D1-D5.
+
+**Stretch:**
+- **A:** start the SRAM column (D7).
 - **B, agent:**
-  > (1) Remove the Inkling attn_proj step at cache_hit = 0.5 so it's continuous. (2) AdamW traffic: fp32 master + m + v read/write + grad + bf16 copy (≈ 28-32 B/param), with the breakdown in the docstring. (3) Label 'sparse-active Muon' as needing lazy momentum. (4) The real-weight loader tags `synthetic_fallback` and warns. Model change.
+  > Fix the physics bugs: SRAM energy must not scale with data activity; AdamW traffic should be ≈ 28-32 B/param; remove the Inkling cache-hit step; label sparse-active Muon; real-weight loader must tag synthetic fallback. Model change.
 
 ---
 
-## Day 7, Tue Dec 15: models from configs (B) / calibration (A)
+## D7, Tue Dec 15: SRAM read energy / models from configs
 
-**B, hands:**
-1. Fetch **only** `config.json` for Inkling 2 Mini and Qwen4-35B-A3B into `configs/`. If the sandbox
-   blocks Hugging Face, fetch them on your laptop.
-2. Count one layer's parameters by hand. Check against the model card (Inkling: 26.4B total / 3.4B
-   active / 5.4B effective).
-
-**B, agent:**
-> `from_hf_config(path)` built from blocks (gqa, sliding_window, moe + shared, deltanet, sparse_attention(indexer budget), loop_schedule), emitting the IR with residency fields. Tests: parameter counts within 2% of `tests/model_cards.json`. Print where it disagrees with the hand-written builders; don't silently choose.
-
-**A, hands:**
-1. Run one 2D M6 2 mm deck. Compute E = |Q|·VDD from the measured supply charge yourself.
-2. Choose which literals to fit from SPICE: the SA floor `0.032`, the short-circuit `1.12`.
-
-**A, agent** (cut-list #2: if behind, do only the tolerance test):
-> `noblewoods calibrate`: run the existing ngspice sweeps, fit the coefficients in `notes/calibration_plan.md` by least squares, write `tech/45nm.calibrated.yaml` (`kind: fitted`, residuals, ngspice version). Test analytical vs SPICE within 8% delay / 15% energy; skip if ngspice is missing.
-
----
-
-## Day 8, Wed Dec 16: the user-facing surface
-
-**A, hands:** choose ranges and distributions for UQ. Derive by hand how the 3D/2D ratio changes with
-E_sram. Predict the #1 constant in the tornado.
+**A, you:** characterize SRAM read energy. **This is the constant the 3D conclusion depends on most.**
+1. A 6T cell at PDK sizing, a bitline column with N = 64/128/256 cells, precharge, column mux, and a
+   sense amp (reuse the StrongARM).
+2. Choose the sizing and the bitline swing; debug the read until it's correct.
+3. Get read energy per bit vs. N and the bank organization.
+4. Compare with Horowitz/CACTI and with the repo's 0.065 pJ/bit.
 
 **A, agent:**
-> `noblewoods/uq/tornado.py`: one-at-a-time sensitivity over TechNode ranges for any `f(tech) -> dict`, ranked, seeded, parallel. (Monte Carlo only if time; it's cut-list #1.)
+> Generate parameterized SRAM column netlists (N, cell sizing, swing, mux ratio) and the sweep. Extract read energy per bit and read delay. Fit E_read(bank_kB, organization) and write it to the YAML as a function, not a scalar, plus a port-width parameter for the bandwidth limit.
 
-**B, hands:** write down what `explain` must print for one run (binding limit, energy by
-level/link/category, the `estimated` constants it depends on). Mock the output by hand first.
+**B, you:**
+1. Get the official `config.json` for Inkling 2 Mini and Qwen4-35B-A3B.
+2. Decide how to resolve where the hand-coded specs disagree with them (layers, active parameters,
+   Engram size).
+3. Decide which blocks the builder needs.
 
 **B, agent:**
-> CLI: `noblewoods evaluate | sweep | explain` (and `calibrate` if A's work landed). JSON output with `schema_version: 2` plus a JSON-Schema file and a test. `explain` output matches my mock in `notes/explain_mock.txt`.
+> `from_hf_config()` from composable blocks (gqa, sliding_window, moe + shared, deltanet, sparse_attention(indexer budget), loop_schedule), emitting the IR with residency fields. Parameter counts must match the model cards within 2%. Report where it disagrees with the old builders.
+
+**Output:** a measured SRAM energy model; models loaded from configs.
 
 ---
 
-## Day 9, Thu Dec 17: extensibility test. MILESTONE 2
+## D8, Wed Dec 16: calibration and corners / the tool's interface
 
-**Both, hands (0:10-1:40, no agent at all):**
-- **A:** add one interconnect (e.g. a UCIe-style 2.5D link) through the public API.
-- **B:** add one model from a raw config (e.g. OLMoE or gpt-oss-20b).
-- Both: log every friction point as an issue. Target ≤ 50 lines, with no edits to core files.
-
-**Agents (1:40-2:30):**
-> Fix friction issues #… without breaking goldens.
-
-**If time:**
-> Draft `docs/extending.md` from our two real extensions.
-
-Then edit the draft yourselves.
-
----
-
-## Day 10, Fri Dec 18: release candidate
+**A, you:**
+1. Decide which analytical terms get fitted from post-layout data and what tolerance is acceptable.
+2. Run the D4/D5 link in Spectre across the PDK's real corners (SS/TT/FF × temperature × VDD
+   0.65-1.0). Interpret the results: which signaling fails, and where?
 
 **A, agent:**
-> Move unported research code into `noblewoods/contrib/` with a README saying it's experimental and not validated: the receiver zoo beyond StrongARM, Domino, PVT, the seq FF zoo, training/Muon, collectives, Della, `run_day*.py`. Rename the two professor-named POV docs to audience-based names and fix the links. Rewrite the README around install → evaluate → explain → extend.
+> Add `noblewoods calibrate`: ingest the Spectre/PEX CSVs, fit the chosen coefficients, and write `tech/45nm.calibrated.yaml` (kind: fitted, residuals). Tests: analytical vs. post-layout within the tolerance in `notes/calibration_plan.md`. Corner sweep scripts and plots.
+
+**B, you:**
+1. Design the experiments that become the report's system results: the 2D vs. 3D regime map (axes,
+   hierarchies, batch/context grid), Inkling loop count 1-5 vs. SRAM size, and Qwen4 state/KV
+   residency.
+2. Specify what `explain` must show.
 
 **B, agent:**
-> Two example notebooks/scripts run in CI: (1) a 2D vs 3D regime map across hierarchies, with tornado bands; (2) Inkling 2 Mini residency vs SRAM size and loop count 1-5.
-
-**Both, hands:**
-1. Fresh-clone install on a laptop that has never run the repo. Time it and fix each hiccup.
-2. Write the user guide by hand (agents may only fix grammar).
+> CLI `evaluate | sweep | explain`. `explain` shows the binding limit, the energy by level/link/category, and the constants with kind=estimated it depends on. Versioned JSON output schema. A one-at-a-time sensitivity (tornado) over tech-file ranges.
 
 ---
 
-## Day 11, Sat Dec 19: BUFFER + submit
+## D9, Thu Dec 17: MILESTONE 2: freeze the results
 
-**Core:**
-1. Finish anything left. CI green.
-2. Tag `v0.2`.
-3. Rehearse a 10-minute demo:
-   - the architecture
-   - a live `explain`
-   - the regime map
-   - `what_changed.md`
-   - the extensibility test
-4. Submit.
+**A, you:**
+1. If ahead, lay out the StrongARM RX (cut-list #1) for the 2D long-wire case.
+2. Otherwise, finalize and build the silicon results table: estimated vs. measured for metal RC, pad
+   C, p\*, link energy, capture energy, SRAM energy.
 
-**Stretch (only if everything else is done):** Monte Carlo UQ, or a Spectre run of
-`cadence_decks/` if you have Cadence access.
+**A, agent:**
+> Generate the silicon tables and figures from the CSV/YAML.
+
+**B, you:**
+1. Run the final experiments and judge whether the results make sense.
+2. Validation: define an H100-like system in YAML and compare predicted decode tok/s against a
+   published measurement.
+3. Optional (cut-list #2): submit the Della real-weight C_T job for Qwen4.
+
+**B, agent:**
+> Run the experiment grid from `notes/experiments.md`. Produce the regime-map and Inkling figures with tornado bands, plus a `validation/report.md`.
+
+**End of day:** numbers frozen.
 
 ---
 
-## Done = by Dec 19
+## D10, Fri Dec 18: report and release candidate
 
-- `pip install` works.
-- The tool refuses impossible inputs (capacity, ports).
-- `explain` shows the binding limit, the breakdown, and provenance.
-- Every constant has a source and a range.
-- Models load from `config.json`.
-- 2 demos, CI green.
-- `what_changed.md` and the extending guide exist.
+**Both, you:** write the report.
+- **A:** circuits, layout, extraction and post-layout methodology and results.
+- **B:** tool architecture, the modeling corrections (`what_changed.md`), system results.
+- **Both:** the conclusions, and what the measured data changed.
 
-Each of you can redo your track's hand checks and add a component in under an hour without an agent.
+**Agent:**
+> Build the LaTeX from our outline in `notes/report_material.md`: figures and tables generated from the results files, captions drafted for us to rewrite, and the bibliography. Separately: move unported research code to `noblewoods/contrib/` (experimental), rename the two professor-named POV docs, and rewrite the README around install → evaluate → explain → extend.
+
+---
+
+## D11, Sat Dec 19: BUFFER, then submit
+
+1. Finish the report.
+2. Fresh-clone install test.
+3. Tag `v0.2`.
+4. Rehearse the demo: one layout, measured vs. estimated, a live `explain`, the regime map.
+5. Submit.
+
+---
+
+## What exists on Dec 19
+
+**Measured, from your own layout and simulation:**
+- metal RC
+- hybrid-bond pad parasitics vs. pitch
+- I/O cell area and real p\*
+- post-layout link energy and delay
+- capture-cell energy
+- SRAM read energy vs. bank size
+- corner behavior
+
+**The tool:**
+- a provenance-tagged tech file driven by those measurements
+- models built from configs
+- refuses impossible inputs and explains its results
+- CI green
+
+**The report:** written by you from `report_material.md` and `what_changed.md`.
