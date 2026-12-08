@@ -1039,6 +1039,31 @@ def _fx_node_shape(node: Any) -> Optional[Tuple[int, ...]]:
     return None
 
 
+def _prod(shape: Tuple[int, ...]) -> int:
+    out = 1
+    for d in shape:
+        out *= max(1, int(d))
+    return out
+
+
+def _fx_second_operand_is_weight(node: Any, fx_op: str, target_str: str) -> bool:
+    """True when a matmul's second operand is a parameter (weights), not an activation.
+
+    Weights: nn.Linear modules (call_module), F.linear, a get_attr parameter, a torch.export lifted
+    parameter placeholder (named ``p_*``), or a single traced operand (the other is an untraced
+    parameter). Two traced activations (e.g. Q @ K^T) are not weights.
+    """
+    if fx_op == "call_module" or "linear" in target_str:
+        return True
+    args = getattr(node, "args", ())
+    if len(args) < 2 or not hasattr(args[1], "op"):
+        return True
+    second = args[1]
+    if second.op == "get_attr":
+        return True
+    return second.op == "placeholder" and str(getattr(second, "name", "")).startswith(("p_", "param"))
+
+
 def from_torch_fx(
     graph_or_module: Any,
     *,
@@ -1081,7 +1106,7 @@ def from_torch_fx(
             s_bytes = float(spec.get("state_bytes", 0.0))
             a_bytes = float(spec.get("act_bytes", 0.0))
         elif out_shape and in_shapes and any(k in target_str for k in ("mm", "linear", "matmul")):
-            # Estimate GEMM MACs and weight/activation bytes from input & output tensor shapes
+            # Estimate GEMM MACs from input & output tensor shapes
             in_s = in_shapes[0]
             k_dim = int(in_s[-1])
             m_elems = 1
@@ -1089,14 +1114,19 @@ def from_torch_fx(
                 m_elems *= max(1, d)
             n_dim = max(1, out_shape[-1])
             macs = float(m_elems * k_dim * n_dim)
-            w_bytes = float(k_dim * n_dim) * bpp
             s_bytes = 0.0
-            a_bytes = float(m_elems * (k_dim + n_dim)) * 2.0
+            if _fx_second_operand_is_weight(node, fx_op, target_str):
+                w_bytes = float(k_dim * n_dim) * bpp
+                a_bytes = float(m_elems * (k_dim + n_dim)) * 2.0
+            else:
+                # Activation x activation (e.g. Q @ K^T, P @ V): no weights; both operands + output move
+                w_bytes = 0.0
+                other = _prod(in_shapes[1]) if len(in_shapes) > 1 else k_dim * n_dim
+                a_bytes = float(_prod(in_s) + other + _prod(out_shape)) * 2.0
         elif out_shape:
-            elems = 1
-            for d in out_shape:
-                elems *= max(1, d)
-            macs = float(elems)
+            # Elementwise / normalization / softmax: vector-unit work, not multiply-accumulates
+            elems = _prod(out_shape)
+            macs = 0.0
             w_bytes = 0.0
             s_bytes = float(elems) * 2.0 if ("attention" in target_str or "sdpa" in target_str) else 0.0
             a_bytes = float(elems) * 2.0

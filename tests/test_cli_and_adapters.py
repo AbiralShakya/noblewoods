@@ -97,5 +97,26 @@ class TestAdaptersAndCLI(unittest.TestCase):
         self.assertEqual(summary.operators[1].category, "attn_kv_or_state")
 
 
+    def test_from_torch_fx_weights_vs_activations(self) -> None:
+        q = SimpleNamespace(op="call_function", name="q", target="aten.view", args=(), meta={"shape": (1, 16, 1, 128)})
+        kt = SimpleNamespace(op="call_function", name="k_t", target="aten.transpose", args=(), meta={"shape": (1, 16, 128, 4096)})
+        w = SimpleNamespace(op="get_attr", name="w_o", target="w_o", args=(), meta={"shape": (2048, 2048)})
+        x = SimpleNamespace(op="placeholder", name="x", target="x", args=(), meta={"shape": (1, 2048)})
+        scores = SimpleNamespace(op="call_function", name="attn_scores_matmul", target="aten.matmul",
+                                 args=(q, kt), meta={"shape": (1, 16, 1, 4096)})
+        o_proj = SimpleNamespace(op="call_function", name="o_proj_mm", target="aten.mm",
+                                 args=(x, w), meta={"shape": (1, 2048)})
+        soft = SimpleNamespace(op="call_function", name="softmax", target="aten._softmax",
+                               args=(scores,), meta={"shape": (1, 16, 1, 4096)})
+        ops = {o.name: o for o in from_torch_fx(SimpleNamespace(nodes=[q, kt, w, x, scores, o_proj, soft])).operators}
+        # Q @ K^T: activation x activation -> MACs but no weight bytes
+        self.assertEqual(ops["attn_scores_matmul"].weight_bytes, 0.0)
+        self.assertAlmostEqual(ops["attn_scores_matmul"].macs, 16 * 128 * 4096)
+        # x @ W with W a get_attr parameter -> weight bytes counted
+        self.assertAlmostEqual(ops["o_proj_mm"].weight_bytes, 2048 * 2048 * 2.0)
+        # softmax is vector work, not MACs
+        self.assertEqual(ops["softmax"].macs, 0.0)
+        self.assertGreater(ops["softmax"].act_bytes, 0.0)
+
 if __name__ == "__main__":
     unittest.main()
