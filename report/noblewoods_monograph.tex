@@ -1,4 +1,4 @@
-\documentclass[11pt]{article}
+\documentclass[11pt]{report}
 
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
@@ -12,6 +12,7 @@
 \usepackage{array}
 \usepackage{enumitem}
 \usepackage{float}
+\usepackage{fancyhdr}
 
 \hypersetup{
     colorlinks=true,
@@ -20,14 +21,22 @@
     citecolor=blue!60!black
 }
 
-\newtheorem{proposition}{Proposition}
-\newtheorem{remark}{Remark}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\textit{noblewoods}: Interconnect-Bounded AI Systems (45\,nm BSIM4 $\to$ Dual Rooflines)}
+\fancyhead[R]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
 
-\title{\textbf{Interconnect-Bounded AI Systems:\\
-From 45\,nm BSIM4 Circuit Physics and Layout Pitch Walls\\
-to Dual Time--Energy Rooflines for Frontier LLMs}\\[6pt]
-\large A Ground-Up VLSI, Packaging, and ML-Systems Technical Monograph (\texttt{noblewoods})}
-\author{Abiral Shakya\\
+\newtheorem{proposition}{Proposition}[chapter]
+\newtheorem{theorem}{Theorem}[chapter]
+\newtheorem{definition}{Definition}[chapter]
+\newtheorem{remark}{Remark}[chapter]
+
+\title{\Huge\textbf{Interconnect-Bounded AI Systems:\\[6pt]
+From 45\,nm BSIM4 Circuit Physics, PVT Corners, and Layout Pitch Walls\\
+to Dual Time--Energy Rooflines for Frontier LLMs}\\[14pt]
+\Large A Comprehensive Ground-Up VLSI, Packaging, and ML-Systems Technical Monograph (\texttt{noblewoods})}
+\author{\textbf{Abiral Shakya}\\
 Department of Electrical and Computer Engineering, Princeton University}
 \date{December 2026}
 
@@ -35,122 +44,184 @@ Department of Electrical and Computer Engineering, Princeton University}
 \maketitle
 
 \begin{abstract}
-Modern AI hardware and systems research suffers from a persistent abstraction gap. On the machine learning systems side, roofline frameworks such as \textit{How to Scale Your Model}, \texttt{GenZ}, and \texttt{LLM-Viewer} treat hardware memory bandwidth $W$ and compute $C_{\text{peak}}$ as fixed scalar constants and omit interconnect energy entirely, while local telemetry harnesses (\texttt{intelligence-per-watt}) measure batch-1 black-box endpoints without causal circuit or scale physics. On the VLSI and chiplet packaging side, estimators such as \texttt{IntSim}, \texttt{CACTI-3DD}, \texttt{HISIM}, and \texttt{Omelet} (ISCA~2026) rely on static lookup tables at nominal supply voltages, missing transistor-level receiver inversions, process-voltage-temperature (PVT) collapse, sequential register capture overhead, active transceiver layout pitch floors $p^* = \sqrt{A_{\text{I/O}}}$, SRAM-over-logic overhang routing, and real quantized weight switching statistics.
+Modern AI hardware and machine learning systems research suffers from a structural abstraction gap. On the ML-systems side, roofline frameworks such as \textit{How to Scale Your Model}, \texttt{GenZ}, and \texttt{LLMCompass} model hardware memory bandwidth $W$ and compute throughput $C_{\text{peak}}$ as fixed scalar constants and omit interconnect switching energy altogether, while local telemetry harnesses (\texttt{intelligence-per-watt}) profile off-the-shelf GPUs at batch size $B=1$ without causal circuit or scale physics. On the VLSI and chiplet packaging side, estimators such as \texttt{IntSim}, \texttt{CACTI-3DD}, \texttt{HISIM}, \texttt{LaMoSys3.5D}, and \texttt{Omelet} (ISCA~2026) rely on static nominal lookup tables or scalar toggle assumptions ($\alpha = 0.25$), missing transistor-level receiver inversions, process--voltage--temperature (PVT) collapse, synchronous flip-flop capture energy, active transceiver layout pitch floors $p^* = \sqrt{A_{\text{I/O}}}$, 3D SRAM-over-logic overhang routing cliffs, and real quantized weight switching correlations.
 
-\texttt{noblewoods} bridges both disciplines from the ground up inside a single calibrated 45\,nm CMOS stack. Starting from a 45\,nm BSIM4 Level-54 \texttt{ngspice 47} deck ($\text{FO4} = 13.01\,\text{ps}$) with matching Cadence Spectre \texttt{.scs} exports, we derive closed-form Elmore, Bakoglu, $\alpha$-power $V_{\text{DD}}$ scaling, and Lecture~13 $C_T$ bus-energy matrix models, verify them against live transient SPICE across 2D repeated metal buses (\texttt{M4/M6/M8}), 2.5D passive silicon interposers ($35\,\mu\text{m}$ microbumps + RDL), and $3\times 3$ 3D face-to-face (F2F) Cu--Cu hybrid-bond arrays, and couple them directly to Dual Time and Energy Rooflines ($B_{\text{crit}}^{\text{time}}$ vs.\ $B_{\text{crit}}^{\text{energy}}$) for \textbf{Dense-3B-GQA}, \textbf{Inkling 2 Mini} ($3\times$ looped MoE, \texttt{NVFP4}/\texttt{MXFP8}), and \textbf{Qwen4-35B-A3B} (3:1 Gated DeltaNet + Sparse Attention + 8/256 MoE + 20.5B Engram). Across 18 experiments and 19 automated unit/SPICE tests, we establish: (i) receiver-topology inversion across length $L_{\text{RX}}^*$ (\texttt{Zhang98} wins $158.8\text{--}910.4\,\mu\text{m}$ and \texttt{Hiraki95} cuts 5\,mm 2D cycle energy $17.5\times$, yet static CMOS wins on $4\,\mu\text{m}$ 3D bonds while \texttt{Zhang98} fails at $0.65\,\text{V}$ \texttt{SS\_85C}); (ii) quantitative exclusion of 45\,nm Domino on coupled links ($100\%$ false-eval droop on 2D \texttt{M8} 3\,mm, $4.3\times\text{--}4.6\times$ random-bit energy penalty on 3D); (iii) synchronous $1.8\,\text{GHz}$ \texttt{tg\_ff} capture energy ($8.22\,\text{fJ/b}$) accounts for $67.8\%$ of 3D link energy; (iv) real \texttt{Qwen3-0.6B} \texttt{safetensors} weights reveal that bit-plane MSB grouping + Bus-Invert beats $2.0\times$ \texttt{V-S-G-S-V-S} shielding; (v) 3D bonding hits $B_{\text{crit}}^{\text{time}}=1$ while chips burn $50\%\text{--}84\%$ of energy moving bits until $B_{\text{crit}}^{\text{energy}}=64$; (vi) continuous $12\,\text{TB/s}$ \texttt{3D-DRAM} spill ($105.6\,\text{W}$) violates $0.85\,\text{W/mm}^2$ air cooling on $100\,\text{mm}^2$ dies; and (vii) \texttt{Sparse-Active Muon} + $80\%$ collective overlap strictly outperforms \texttt{AdamW} on \texttt{2.5D+HBM} in both latency ($B\le 32$, $2.14\times$ at $B=1$) and $\text{Tokens/J}$ ($B\le 8$, $+66.6\%$ at $B=1$).
+\texttt{noblewoods} bridges both disciplines from the ground up inside a single calibrated 45\,nm CMOS stack. Starting from a 45\,nm BSIM4 Level-54 \texttt{ngspice 47} deck ($\text{FO4} = 13.01\,\text{ps}$) with 13 matching Cadence Spectre \texttt{.scs} exports, we derive closed-form Elmore, Bakoglu, $\alpha$-power $V_{\text{DD}}$ scaling, and Lecture~13 $C_T$ bus-energy matrix models; verify them against live transient SPICE across 2D repeated buses (\texttt{M4/M6/M8}), 2.5D passive silicon interposers ($35\,\mu\text{m}$ microbumps + RDL), and $3\times 3$ 3D face-to-face (F2F) Cu--Cu hybrid-bond grids; and couple them directly to Dual Time and Energy Rooflines ($B_{\text{crit}}^{\text{time}}$ vs.\ $B_{\text{crit}}^{\text{energy}}$) for \textbf{Dense-3B-GQA}, \textbf{Inkling 2 Mini} ($3\times$ looped MoE, \texttt{NVFP4}/\texttt{MXFP8}), and \textbf{Qwen4-35B-A3B} (3:1 Gated DeltaNet + Qwen Sparse Attention + 8/256 MoE + 20.5B Engram). Across 18 coupled experiments and 19 automated unit/SPICE tests, we prove:
+\begin{enumerate}[leftmargin=1.5em]
+\item \textbf{Signaling Regime Inversion ($L_{\text{RX}}^*$):} On 2D \texttt{M6}, \texttt{Zhang98} wins $158.8\text{--}910.4\,\mu\text{m}$ and \texttt{Hiraki95} cuts 5\,mm cycle energy $17.5\times$ ($2.662\to 0.152\,\text{pJ}$), yet static CMOS wins on $4\,\mu\text{m}$ 3D bonds ($0.01715\,\text{pJ/cycle}$, $26.7\,\text{ps}$) while \texttt{Zhang98} fails at $0.65\,\text{V}$ \texttt{SS\_85C}.
+\item \textbf{Domino Exclusion:} Cross-wire coupling causes $100.0\%$ false-evaluation droop on 2D \texttt{M8} 3\,mm ($1.0\,\text{V}$) and a $4.3\times\text{--}4.6\times$ random-bit energy penalty on 3D.
+\item \textbf{Sequential Capture Dominance:} At $1.8\,\text{GHz}$, a 20T \texttt{tg\_ff} burns $8.22\,\text{fJ/bit}$ ($67.8\%$ of synchronous 3D link energy), dropping to $5.53\text{--}6.06\,\text{fJ/bit}$ with 13T \texttt{tspc\_ff} or $8\times$-shared \texttt{pulsed\_latch}.
+\item \textbf{Real Weight $C_T$ Physics:} On real \texttt{Qwen3-0.6B} \texttt{safetensors} weights, \texttt{INT8} sign extension creates beneficial common-mode cancellation ($0.909\times$ Miller) that \texttt{V-S-G-S-V-S} shielding destroys, while \texttt{bit\_plane\_msb\_grouped + Bus-Invert} cuts \texttt{MXFP8} 1D \texttt{M6} energy by $29.7\%$ vs.\ uniform random.
+\item \textbf{Dual-Roofline Divergence:} 3D bonding collapses $B_{\text{crit}}^{\text{time}}$ to $1$ while chips still spend $50\%\text{--}84\%$ of total energy on SRAM + wires until $B_{\text{crit}}^{\text{energy}} = 64$.
+\item \textbf{Thermal Power-Density Wall:} Continuous $12\,\text{TB/s}$ \texttt{3D-DRAM} spill ($105.6\,\text{W}$) violates $0.85\,\text{W/mm}^2$ air cooling across all 720 3D points on Inkling and Qwen4, favoring \texttt{2D Checkerboard} unless liquid cooling ($1.50\,\text{W/mm}^2$) is used.
+\item \textbf{CS~312 Sparse-Active \texttt{Muon}:} Restricting 5 Newton--Schulz steps to touched MoE experts with $80\%$ collective overlap on \texttt{2.5D+HBM} beats \texttt{AdamW} in both latency ($B\le 32$, $2.14\times$ at $B=1$) and $\text{Tokens/J}$ ($B\le 8$, $+66.6\%$ at $B=1$).
+\end{enumerate}
 \end{abstract}
 
 \tableofcontents
-\newpage
 
 % ==============================================================================
-\section{Motivation, Thesis, and Falsifiable Hypotheses}
+\chapter{Motivation, Blind Spots, and Falsifiable Hypotheses}
 % ==============================================================================
 
-\subsection{Why Two Communities Walk Into Blind Spots}
-In his landmark ISSCC~2014 address, Mark Horowitz showed that moving 64~bits across a 45\,nm chip or off-package to DRAM costs orders of magnitude more energy than an 8-bit integer multiply ($0.20\,\text{pJ}$). Over the subsequent decade, two revolutions reshaped AI hardware and model architectures simultaneously:
+\section{The Abstraction Gap Between VLSI and ML Systems}
+In his landmark ISSCC~2014 address, Mark Horowitz quantified the energy hierarchy of 45\,nm CMOS: an 8-bit integer multiply costs $0.20\,\text{pJ}$, a 64-bit read from a local 32\,KB SRAM costs $\sim 5\,\text{pJ}$ ($78\,\text{fJ/bit}$), and fetching 64\,bits from off-chip DRAM costs $640\text{--}1280\,\text{pJ}$ ($10\text{--}20\,\text{pJ/bit}$). In the decade since, two simultaneous revolutions reshaped AI hardware and frontier model architectures:
 \begin{enumerate}[leftmargin=1.5em]
-\item \textbf{Advanced 2.5D and 3D Packaging:} Industry moved from monolithic 2D planar dies to 2.5D passive silicon interposers (\texttt{CoWoS}, \texttt{UCIe}, $35\text{--}45\,\mu\text{m}$ microbumps) and bumpless 3D face-to-face (F2F) Cu--Cu hybrid bonding (\texttt{TSMC SoIC}, \texttt{IMEC}, $1\text{--}10\,\mu\text{m}$ pitch, targeting $0.1\text{--}7.2\,\text{fF}$ junction capacitance).
-\item \textbf{Post-Dense LLM Architectures:} Frontier inference and training workloads moved beyond uniform dense GQA transformers (\texttt{Dense-3B-GQA}) toward \textbf{looped depth-recurrent MoEs} (\textbf{Inkling 2 Mini}, reusing a shared core $3\times$ per token in \texttt{NVFP4}/\texttt{MXFP8}), \textbf{hybrid linear-attention + ultra-sparse MoEs} (\textbf{Qwen4-35B-A3B}, pairing 3:1 Gated DeltaNet with Qwen Sparse Attention, $8/256$ routed experts, and a 20.5B Engram N-gram lookup table), and second-order matrix optimizers (\textbf{Muon}).
+\item \textbf{2.5D Interposers and 3D Hybrid Bonding:} Monolithic 2D planar dies hit reticle limits and perimeter-wire bottlenecks. Packaging advanced to 2.5D passive silicon interposers (\texttt{CoWoS}, \texttt{UCIe}, $35\text{--}45\,\mu\text{m}$ microbumps over unrepeated thick-Cu RDL) and bumpless 3D face-to-face (F2F) Cu--Cu hybrid bonding (\texttt{TSMC SoIC}, \texttt{IMEC}, $1\text{--}10\,\mu\text{m}$ pitch, reducing raw junction capacitance to a few femtofarads).
+\item \textbf{Post-Dense LLM Operator Graphs:} Frontier AI workloads moved far beyond uniform dense GQA transformers (\texttt{Dense-3B-GQA}) toward \textbf{depth-recurrent looped MoEs} (\textbf{Inkling 2 Mini}, reusing a 12-layer core $3\times$ per token in native \texttt{NVFP4}/\texttt{MXFP8}) and \textbf{hybrid linear-attention + ultra-sparse MoEs} (\textbf{Qwen4-35B-A3B}, interleaving 3:1 Gated DeltaNet with Qwen Sparse Attention, $8/256$ routed experts + 1 shared expert, and a 20.5B Engram N-gram lookup table), trained with matrix-orthogonalized second-order optimizers (\textbf{Muon}).
 \end{enumerate}
 
-Because ML systems tools rarely model transistor-level wires and VLSI tools rarely model modern LLM operator graphs, both communities repeatedly make three quantitative errors:
+Because VLSI circuit designers rarely simulate modern LLM operator graphs and ML systems engineers rarely simulate transistor-level wires, both communities systematically commit three compounding quantitative errors:
 \begin{enumerate}[leftmargin=1.5em]
-\item \textbf{Treating $B > B_{\text{crit}}^{\text{time}}$ as Healthy:} Pushing batch size past the time-roofline ridge point $B_{\text{crit}}^{\text{time}}$ saturates compute latency, yet a 3D chip can reach $B_{\text{crit}}^{\text{time}} = 1$ while still burning $50\%\text{--}84\%$ of its joules on SRAM and wire capacitance until $B_{\text{crit}}^{\text{energy}} = 64$.
-\item \textbf{Assuming 3D Capacitance Scales System Efficiency by $100\times$:} Looking only at raw $\sim 4\,\text{fF}$ hybrid-bond capacitance misses the $65\,\text{fJ/bit}$ 6T SRAM array floor, intra-subbank \texttt{M4} horizontal redistribution, the StrongARM sense-amp strobe floor ($\sim 32\,\text{fJ/cycle}$), synchronous flip-flop capture overhead ($8.22\,\text{fJ/bit}$), the active I/O layout pitch wall $p^* = \sqrt{A_{\text{I/O}}}$, and the 3D SRAM overhang cliff ($A_{\text{SRAM}} > 1.15\,A_{\text{logic}}$).
-\item \textbf{Treating All $\sim 3.5\text{B}$-Active Models Identically:} \texttt{Inkling 2 Mini} turns 3D SRAM capacity into a $3\times$ weight-reuse weapon up to its working-set retention knee, whereas \texttt{Qwen4-35B-A3B} eliminates $O(S)$ KV-cache growth via a fixed $32\times 128\times 128$ DeltaNet state and instead trades SRAM capacity for ultra-low-energy bond bandwidth, \texttt{All-to-All} collectives, \texttt{NVFP4} bit coding, and external stacked DRAM/HBM spill.
+\item \textbf{Conflating Time Saturation with Energy Optimality:} Standard rooflines declare a chip healthy once batch size $B \ge B_{\text{crit}}^{\text{time}} = C_{\text{peak}}/W$. We prove that 3D hybrid bonding pushes $B_{\text{crit}}^{\text{time}} = 1$, yet between $B=1$ and $B=64$ the chip burns $50\%\text{--}84\%$ of its energy moving bits across SRAM arrays, intra-subbank wires, and registers until reaching $B_{\text{crit}}^{\text{energy}} = 64$.
+\item \textbf{Assuming 3D Capacitance Scales System Efficiency by $100\times$:} Focusing on raw $\sim 4\,\text{fF}$ hybrid-bond capacitance ignores five hard physical floors: (a) the $65\,\text{fJ/bit}$ 6T SRAM bitline/sense-amp floor; (b) intra-subbank \texttt{M4} horizontal redistribution; (c) the StrongARM receiver strobe floor ($\sim 32\,\text{fJ/cycle}$); (d) synchronous flip-flop capture energy ($8.22\,\text{fJ/bit}$ at $1.0\,\text{V}$); and (e) the active I/O layout pitch wall $p^* = \sqrt{A_{\text{I/O}}}$ plus 3D SRAM overhang ($A_{\text{SRAM}} > 1.15\,A_{\text{logic}}$).
+\item \textbf{Treating All $\sim 3.5\text{B}$-Active Models Identically:} \texttt{Inkling 2 Mini} turns 3D SRAM capacity into a $3\times$ weight-reuse weapon up to its working-set retention knee, whereas \texttt{Qwen4-35B-A3B} eliminates $O(S)$ KV-cache growth via a fixed $32\times 128\times 128$ DeltaNet state and trades SRAM capacity for ultra-low-energy bond bandwidth, \texttt{All-to-All} collectives, \texttt{NVFP4} bit coding, and external \texttt{3D-DRAM}/\texttt{2.5D-HBM} spill.
 \end{enumerate}
 
-\subsection{Central Thesis and Four Falsifiable Hypotheses}
-\textbf{Central Thesis:} \emph{By deriving per-lane link bandwidth $W_{\text{link}}(M, p, V_{\text{DD}})$ and energy per bit $E_{\text{bit}}(M, p, V_{\text{DD}}, \alpha)$ directly from 45\,nm BSIM4 SPICE, PVT corner analysis, physical cell layout rules, and Lecture~13 $C_T$ bit-coupling matrices, we expose the exact physical cliffs---receiver inversion, sequential capture dominance, $p^*$, SRAM overhang, $B_{\text{crit}}^{\text{energy}}$, and $0.85\,\text{W/mm}^2$ power density---that govern real \texttt{Tokens/s} and \texttt{Tokens/J} across 2D, 2.5D, and 3D AI accelerators.}
+\section{Central Thesis and Four Falsifiable Hypotheses}
+\begin{proposition}[Central Thesis]
+By deriving per-lane link bandwidth $W_{\text{link}}(M, p, V_{\text{DD}})$ and energy per bit $E_{\text{bit}}(M, p, V_{\text{DD}}, \alpha)$ directly from calibrated 45\,nm BSIM4 SPICE, multi-corner PVT sweeps, physical cell layout rules, and Lecture~13 $C_T$ bit-coupling matrices, \texttt{noblewoods} exposes the exact physical cliffs---receiver inversion, sequential capture dominance, $p^*$, SRAM overhang, $B_{\text{crit}}^{\text{energy}}$, and $0.85\,\text{W/mm}^2$ power density---that govern real \texttt{Tokens/s} and \texttt{Tokens/J} across 2D, 2.5D, and 3D AI accelerators.
+\end{proposition}
 
-We structure the entire research program around four falsifiable hypotheses:
-\begin{description}[leftmargin=1.2em]
-\item[H1 (Signaling Regime Inversion):] Low-swing receivers (StrongARM SA, Hiraki95 charge-sharing, Zhang98 pseudo-diff) achieve $3\times\text{--}17.5\times$ energy savings on millimeter-scale 2D buses, yet \emph{lose} in both energy and delay to bare full-swing CMOS inverters on $4\,\mu\text{m}$ 3D hybrid bonds because fixed latch/pump capacitances exceed the $\sim 4\,\text{fF}$ bond load.
-\item[H2 (Wide-and-Slow $V_{\text{DD}}$ Law \& $p^*$ Pitch Floor):] 3D hybrid bonding unlocks $5\times\text{--}6\times$ system \texttt{Tokens/J} primarily by trading massive area-scaled lane density ($N \propto A_{\text{overlap}} / \max(p, p^*)^2$) for quadratic $V_{\text{DD,link}}^2$ voltage scaling ($1.0\to 0.65\,\text{V}$) rather than bond capacitance alone---until capped by active transceiver cell area $p^* = \sqrt{A_{\text{I/O}}}$ and SRAM overhang ($A_{\text{SRAM}} > 1.15\,A_{\text{logic}}$).
+We organize the entire experimental stack around four falsifiable hypotheses:
+\begin{description}[leftmargin=1.5em]
+\item[H1 (Signaling Regime Inversion):] Low-swing receivers (\texttt{StrongARM SA}, \texttt{Hiraki95 CS}, \texttt{Zhang98 PD}) deliver $3\times\text{--}17.5\times$ energy savings on millimeter-scale 2D buses, yet \emph{lose} in both energy and delay to bare full-swing CMOS inverters on $4\,\mu\text{m}$ 3D hybrid bonds because fixed latch/pump capacitances exceed the $\sim 4\,\text{fF}$ bond load.
+\item[H2 (Wide-and-Slow $V_{\text{DD}}$ Law \& $p^*$ Pitch Floor):] 3D hybrid bonding achieves $5\times\text{--}6\times$ system \texttt{Tokens/J} primarily by trading area-scaled lane density ($N \propto A_{\text{overlap}} / \max(p, p^*)^2$) for quadratic $V_{\text{DD,link}}^2$ scaling ($1.0\to 0.65\,\text{V}$) rather than bond capacitance alone---until capped by active transceiver area $p^* = \sqrt{A_{\text{I/O}}}$ and SRAM overhang ($A_{\text{SRAM}} > 1.15\,A_{\text{logic}}$).
 \item[H3 (Dual-Roofline Divergence):] $B_{\text{crit}}^{\text{energy}} > B_{\text{crit}}^{\text{time}}$ across both 2D and 3D accelerators; adding parallel 2D metal layers lowers $B_{\text{crit}}^{\text{time}}$ without shortening Manhattan wire length $L \propto \sqrt{M}$, leaving $B_{\text{crit}}^{\text{energy}}$ invariant.
 \item[H4 (Workload--Silicon Divergence):] Looped MoEs (\texttt{Inkling 2 Mini}) exhibit an on-die SRAM retention cliff and favor \texttt{Loop-PP} cyclic schedules, whereas linear-attention + sparse MoEs (\texttt{Qwen4-35B-A3B}) keep decode energy flat to $128\text{K}$ context while shifting bottlenecks to \texttt{3D-DRAM}/\texttt{2.5D-HBM} spill power density and \texttt{Sparse-Active Muon} optimizer arithmetic intensity.
 \end{description}
 
 % ==============================================================================
-\section{Prior Literature and Competitive Grounding}
+\chapter{Prior Literature and Competitive Grounding}
 % ==============================================================================
 
-Table~\ref{tab:lit_comp} synthesizes how \texttt{noblewoods} builds upon and extends prior work across four research lineages:
-
+\section{Four Research Lineages and Their Blind Spots}
 \begin{enumerate}[leftmargin=1.5em]
-\item \textbf{VLSI Energy Tables \& Wire Estimators:} Horowitz (ISSCC~2014) provides the canonical 45\,nm anchor ($0.20\,\text{pJ}$ 8-bit multiply, $5\,\text{pJ}/64\,\text{b}$ SRAM, $640\text{--}1280\,\text{pJ}/64\,\text{b}$ off-chip DRAM) prior to 3D hybrid bonding. \texttt{IntSim} models Bakoglu 2D global repeaters, and \texttt{CACTI-3DD} models 3D-stacked cache/DRAM macros in isolation. Neither captures 3D F2F receiver crossovers, $p^*$, SRAM-over-logic overhang, or LLM bit-plane statistics.
-\item \textbf{2.5D/3D Chiplet Simulators:} \texttt{Omelet} (Kim et al., ISCA~2026) unifies packet-level NoC, 2.5D NoI, and 3D NoL routing using pre-baked static HFSS + SPICE lookup tables. \texttt{HISIM} models analytical chiplet PPA and thermal maps, while \texttt{LaMoSys3.5D} models disaggregated 3.5D prefill/decode chiplet serving. Because all three treat link energy as fixed nominal parameters at fixed $V_{\text{DD}}$ with uniform $\alpha=0.25$ traffic, they miss the $8.55\times$ StrongARM 3D penalty, the $7.11\times$ bandwidth overprediction below $p^*$, the $8.74\times$ M8 overhang redistribution cliff, PVT failures, and real quantized bit coupling.
-\item \textbf{ML Roofline \& Telemetry Harnesses:} Williams' Time Roofline, \textit{How to Scale Your Model} (\texttt{jax-ml/scaling-book}), \texttt{GenZ}, \texttt{LLMCompass}, and \texttt{DeepFlow} compute $B_{\text{crit}}^{\text{time}} = C_{\text{peak}}/W$ from fixed hardware bandwidths. Choi et al.\ (HPCA~2013) introduced the theoretical Energy Roofline $B_{\text{crit}}^{\text{energy}}$, but with abstract scalar constants. Hazy Research's \texttt{intelligence-per-watt} (\texttt{IPW}, Nov~2025) profiles black-box wall power on off-the-shelf GPUs strictly at batch size $B=1$---operating deep in the memory-bound regime with zero circuit physics, batch scaling, or architectural co-design capability.
-\item \textbf{Looped Transformers \& CS~312 Optimization:} \texttt{Loop-PP} (Fireworks/ICLR) solves cyclic pipeline back-edges across GPUs without weight duplication. Stanford CS~312 (\textit{Deep Learning Alchemy}) highlights how matrix-orthogonalized optimizers (\textbf{Muon}) trade memory-bandwidth state (\texttt{AdamW}'s $m,v$) for dense Newton--Schulz compute---a principle we formalize hardware-up for 2.5D/3D systems.
+\item \textbf{VLSI Energy Tables \& Analytical Wire Estimators:} Horowitz (ISSCC~2014) provides the canonical 45\,nm anchor prior to 3D hybrid bonding. \texttt{IntSim} models Bakoglu 2D global repeaters, and \texttt{CACTI-3DD} models 3D-stacked cache/DRAM macros in isolation. Neither captures 3D F2F receiver crossovers, $p^*$, SRAM-over-logic overhang, or LLM bit-plane switching statistics.
+\item \textbf{2.5D/3D Chiplet Simulators (\texttt{Omelet}, \texttt{HISIM}, \texttt{LaMoSys3.5D}):} \texttt{Omelet} (Kim et al., ISCA~2026) unifies packet-level NoC, 2.5D NoI, and 3D NoL routing using pre-baked static HFSS + SPICE lookup tables. \texttt{HISIM} models analytical chiplet PPA and thermal maps, while \texttt{LaMoSys3.5D} models disaggregated 3.5D prefill/decode chiplet serving. Because all three treat link energy as fixed nominal parameters at fixed $V_{\text{DD}}$ with uniform $\alpha=0.25$ traffic, they miss the $8.55\times$ StrongARM 3D penalty, the $7.11\times$ bandwidth overprediction below $p^*$, the $8.74\times$ M8 overhang redistribution cliff, PVT failures, and real quantized bit coupling.
+\item \textbf{ML Roofline \& Black-Box Telemetry (\texttt{GenZ}, \texttt{LLMCompass}, Choi '13, \texttt{IPW}):} Williams' Time Roofline, \textit{How to Scale Your Model} (\texttt{jax-ml/scaling-book}), \texttt{GenZ}, and \texttt{LLMCompass} (ISCA~2024) compute $B_{\text{crit}}^{\text{time}} = C_{\text{peak}}/W$ from fixed hardware bandwidths with zero interconnect energy ($0.0\,\text{mJ}$). Choi et al.\ (HPCA~2013) introduced the theoretical Energy Roofline $B_{\text{crit}}^{\text{energy}}$, but with abstract scalar constants. Hazy Research's \texttt{intelligence-per-watt} (\texttt{IPW}, Nov~2025) measures black-box wall power on off-the-shelf GPUs strictly at batch size $B=1$---operating deep in the memory-bound regime with zero circuit physics, batch scaling, or architectural co-design capability.
+\item \textbf{Looped Transformers \& CS~312 Optimization:} \texttt{Loop-PP} (ICLR) solves cyclic pipeline back-edges across GPUs without weight duplication. Stanford CS~312 (\textit{Deep Learning Alchemy}) highlights how matrix-orthogonalized optimizers (\textbf{Muon}) trade memory-bandwidth state (\texttt{AdamW}'s $m,v$) for dense Newton--Schulz compute---a principle we formalize hardware-up for 2.5D/3D systems.
 \end{enumerate}
 
-\begin{table*}[t]
+\section{Nine-Framework Capability Comparison Matrix}
+Table~\ref{tab:prior_art_9} presents an explicit audit of \texttt{noblewoods} against eight prior-art frameworks (matching \texttt{build\_prior\_art\_comparison\_matrix()} in \texttt{baselines/open\_source\_grounding.py}).
+
+\begin{table}[H]
 \centering
-\caption{Detailed capability comparison across prior VLSI, chiplet packaging, and ML-systems frameworks.}
-\label{tab:lit_comp}
+\caption{Structured capability comparison across 9 VLSI, packaging, and ML-systems frameworks.}
+\label{tab:prior_art_9}
 \scriptsize
-\begin{tabular}{@{}p{2.5cm}p{2.7cm}p{2.5cm}p{2.5cm}p{3.0cm}@{}}
+\resizebox{\linewidth}{!}{
+\begin{tabular}{@{}p{2.3cm}p{3.0cm}p{2.5cm}p{2.5cm}p{3.3cm}@{}}
 \toprule
-\textbf{Framework} & \textbf{Circuit / PVT Physics} & \textbf{Pitch Wall $p^*$ \& Overhang} & \textbf{$C_T$ Weight Bit-Physics} & \textbf{Roofline / Collectives / Training} \\
+\textbf{Framework} & \textbf{Circuit / PVT / Domino} & \textbf{Pitch $p^*$ \& Overhang} & \textbf{$C_T$ Weight Bit-Physics} & \textbf{Dual Roofline / Collectives / Training} \\
 \midrule
 \textbf{Horowitz ('14)} & 45\,nm MAC/SRAM/DRAM table & No 2D/2.5D/3D links & No & No \\
-\textbf{Omelet (ISCA '26)} & Static HFSS/SPICE tables & Beachfront; no $A_{\text{I/O}}$ $p^*$ or overhang & Uniform $\alpha=0.25$ & Cycle NoC/NoI/NoL; no $B_{\text{crit}}^{\text{energy}}$ \\
-\textbf{HISIM / CACTI-3DD} & Analytical RC/cache + thermal & TSV keep-out only & Scalar $\alpha$ & IMC/macro PPA; no LLM Dual Roofline \\
-\textbf{LaMoSys3.5D / LLMCompass} & Fixed PHY/memory constants & Package microbump/area only & Byte-level only & Prefill/decode serving; no $B_{\text{crit}}^{\text{energy}}$ \\
-\textbf{GenZ / \textit{scaling-book}} & None (black-box TOPS, TB/s) & Fixed external BW & Bytes/param only & $B_{\text{crit}}^{\text{time}}$ + TP/EP/PP; 0 wire energy \\
-\textbf{Choi et al.\ (HPCA '13)} & Abstract scalar $\text{pJ/op, pJ/B}$ & None & None & Foundational $B_{\text{crit}}^{\text{energy}}$ theory \\
-\textbf{Hazy \texttt{IPW} ('25)} & None (wall power telemetry) & None & None & $B=1$ local only; zero interconnect scale \\
-\textbf{Loop-PP (ICLR)} & None (GPU PP compiler) & HBM activation memory & Tensor-level & Distributed looped-transformer PP \\
+\textbf{CACTI-3DD} & Analytical RC/SA cache macro & TSV keep-out only & Fixed $\alpha=0.5$ & Memory macro only \\
+\textbf{HISIM} & Analytical RC/IMC + thermal & TSV/microbump budget & Scalar $\alpha$ & Analytical DSE; no $B_{\text{crit}}^{\text{energy}}$ \\
+\textbf{Omelet (ISCA '26)} & Static HFSS + SPICE LUTs & Beachfront; no $A_{\text{I/O}}$ $p^*$ or overhang & Uniform $\alpha=0.25$ & Cycle NoC/NoI/NoL; no $B_{\text{crit}}^{\text{energy}}$ \\
+\textbf{LaMoSys3.5D} & Fixed UCIe/3D-DRAM PHY & Package bump density & Byte counts only & Inference 3.5D TP/PP/EP; no Muon \\
+\textbf{LLMCompass ('24)} & Fixed tile/NoC constants & Parameterized buffer & Byte precision only & Inference AllReduce; no $B_{\text{crit}}^{\text{energy}}$ \\
+\textbf{GenZ / \textit{scaling-book}} & None (0\,mJ wire energy) & Fixed external BW & Bytes/param only & $B_{\text{crit}}^{\text{time}}$ + TP/EP/PP/DP \\
+\textbf{Hazy \texttt{IPW} ('25)} & None (wall power telemetry) & None & None & $B=1$ local GPU only; zero scale \\
 \midrule
-\textbf{\texttt{noblewoods}} & \textbf{Live \texttt{ngspice 47} + PVT + Seq FFs + Domino proof} & \textbf{Bottom-up $p^*=\sqrt{A_{\text{I/O}}}$ + SRAM overhang} & \textbf{1D/2D $C_T$ on real \texttt{Qwen3-0.6B}} & \textbf{Dual Roofline + \texttt{W/mm$^2$} Pareto + Collectives + Sparse Muon} \\
+\textbf{\texttt{noblewoods}} & \textbf{Live \texttt{ngspice 47} BSIM4 + Spectre \texttt{.scs} + PVT + Seq FFs + Domino} & \textbf{Bottom-up $p^*=\sqrt{A_{\text{I/O}}}$ + M8 overhang cliff} & \textbf{1D/2D $C_T$ on real \texttt{Qwen3-0.6B} + Bus-Invert} & \textbf{Dual $B_{\text{crit}}^{\text{time}}$/$B_{\text{crit}}^{\text{energy}}$ + \texttt{W/mm$^2$} Pareto + \texttt{Loop-PP} + Sparse Muon} \\
 \bottomrule
 \end{tabular}
-\end{table*}
+}
+\end{table}
 
 % ==============================================================================
-\section{Ground-Up Electrical Engineering and VLSI Circuit Derivations}
+\chapter{Ground-Up 45 nm BSIM4 Device Physics and Interconnect Derivations}
 % ==============================================================================
 
-\subsection{45\,nm BSIM4 Device Calibration and $\alpha$-Power Scaling}
-All simulations use a 45\,nm BSIM4 Level-54 compact model (\texttt{BSIM4\_45NM\_MODELS} in \texttt{silicon/spice\_gen.py}) with oxide thickness $t_{\text{oxe}} = 1.25\,\text{nm}$, drawn gate length $L = 45\,\text{nm}$, unit $1\times$ inverter widths $W_n = 180\,\text{nm}, W_p = 360\,\text{nm}$, nominal threshold voltages $V_{\text{th},n} = 0.32\,\text{V}, |V_{\text{th},p}| = 0.34\,\text{V}$, and velocity-saturation exponent $\alpha = 1.35$. A 5-stage FO4 inverter chain ($1\times \to 4\times \to 16\times \to 64\times$) simulated in \texttt{ngspice 47} at $V_{\text{DD}} = 1.0\,\text{V}$ measures $t_{pHL} = 13.25\,\text{ps}$ and $t_{pLH} = 12.78\,\text{ps}$, establishing:
-\begin{equation}
-\text{FO4} = \frac{t_{pHL} + t_{pLH}}{2} = 13.01\,\text{ps}, \quad C_{\text{in,1x}} = 0.89\,\text{fF}, \quad R_{\text{inv,1x}} = 4.23\,\text{k}\Omega, \quad \gamma = \frac{C_{\text{diff}}}{C_{\text{gate}}} = 1.0.
-\end{equation}
-Under short-channel velocity saturation, the effective pull-up/pull-down drive resistance scales nonlinearly with supply voltage:
-\begin{equation}
-R_{\text{eff}}(V_{\text{DD}}) = R_{\text{inv,1x}} \cdot \frac{V_{\text{DD}}}{V_{\text{DD,nom}}} \left(\frac{V_{\text{DD,nom}} - V_{\text{th},n}}{V_{\text{DD}} - V_{\text{th},n}}\right)^{\alpha},
-\end{equation}
-while subthreshold + DIBL static leakage scales as $I_{\text{leak}}(V_{\text{DD}}) \propto (V_{\text{DD}}/V_{\text{DD,nom}}) \exp[-1.5(V_{\text{DD,nom}} - V_{\text{DD}})]$ from $I_{\text{leak,1x}} = 180\,\text{nA}$.
+\section{45\,nm BSIM4 Level-54 Device Calibration and $\alpha$-Power Scaling}
+All circuit simulations in \texttt{noblewoods} execute against a calibrated 45\,nm BSIM4 Level-54 (`version=4.5`) compact model (\texttt{BSIM4\_45NM\_MODELS} in \texttt{silicon/spice\_gen.py}) using \texttt{ngspice 47}. Key nominal (`TT\_27C`) physical parameters are:
+\begin{itemize}[leftmargin=1.5em]
+\item \textbf{Gate Stack \& Geometry:} Electrical oxide thickness $t_{\text{oxe}} = 1.25\,\text{nm}$, physical $t_{\text{oxp}} = 0.95\,\text{nm}$, $\varepsilon_{\text{ox}} = 3.9$, drawn gate length $L = 45\,\text{nm}$ ($L_{\text{int}} = 4.5\,\text{nm}$, $W_{\text{int}} = 5.0\,\text{nm}$). Unit $1\times$ inverter (\texttt{inv1x}) widths: $W_n = 180\,\text{nm}$, $W_p = 360\,\text{nm}$ (2:1 $P/N$ ratio to equalize drive).
+\item \textbf{Thresholds, Mobility \& Saturation:} Long-channel zero-bias threshold $v_{\text{th}0,n} = +0.34\,\text{V}$, $v_{\text{th}0,p} = -0.35\,\text{V}$ (effective circuit thresholds $V_{\text{th},n} = 0.32\,\text{V}, |V_{\text{th},p}| = 0.34\,\text{V}$), low-field mobility $u_{0,n} = 0.042\,\text{m}^2/\text{V}\cdot\text{s}$, $u_{0,p} = 0.019\,\text{m}^2/\text{V}\cdot\text{s}$, saturation velocity $v_{\text{sat},n} = 1.25\times 10^5\,\text{m/s}$, $v_{\text{sat},p} = 1.0\times 10^5\,\text{m/s}$, parasitic series resistance $r_{\text{dsw},n} = 140\,\Omega\cdot\mu\text{m}$, $r_{\text{dsw},p} = 180\,\Omega\cdot\mu\text{m}$.
+\item \textbf{Overlap \& Junction Capacitances:} $C_{\text{gso}} = C_{\text{gdo}} = 1.8\times 10^{-10}\,\text{F/m}$, area junction $C_{js} = C_{jd} = 1.1\times 10^{-3}\,\text{F/m}^2$, sidewall $C_{jsws} = 1.8\times 10^{-10}\,\text{F/m}$.
+\end{itemize}
 
-\subsection{Distributed $RC$ Diffusion, Elmore Delay, and Bakoglu Repeater Optimization}
-An unrepeated interconnect of length $L$, resistance per unit length $r_w$, and capacitance per unit length $c_w = c_{\text{gnd}} + 2 M c_{\text{coup}}$ (where $M \in \{0, 1, 2\}$ is the adjacent-neighbor Miller switching factor derived from $\Delta V_Y = \frac{C_{XY}}{C_Y + C_{XY}}\Delta V_X$) obeys the linear diffusion equation $\frac{\partial V}{\partial t} = \frac{1}{r_w c_w}\frac{\partial^2 V}{\partial x^2}$, yielding quadratic $O(L^2)$ delay $\tau_{\text{wire}} \approx 0.38\, r_w c_w L^2$. Inserting $N_{\text{rep}}$ inverting repeaters of size $k$ (each with input capacitance $k C_{\text{in}}$, parasitic drain capacitance $\gamma k C_{\text{in}}$, and drive resistance $R_{\text{eff}}/k$) partitions the line into segments of length $\ell = L/N_{\text{rep}}$ with total Elmore 50\% delay:
+Simulating a 5-stage FO4 inverter chain ($1\times \to 1\times \to 4\times\text{ [DUT]} \to 16\times \to 64\times$) in \texttt{gen\_fo4\_calibration\_cir} at $V_{\text{DD}} = 1.0\,\text{V}$ measures $t_{pHL} = 13.247\,\text{ps}$, $t_{pLH} = 12.777\,\text{ps}$, and $E_{\text{4x,cycle}} = 17.827\,\text{fJ}$, establishing our technology anchor:
+\begin{equation}
+\text{FO4} = \frac{t_{pHL} + t_{pLH}}{2} = 13.012\,\text{ps}, \quad C_{\text{in,1x}} = 0.89\,\text{fF}, \quad R_{\text{inv,1x}} = 4230\,\Omega, \quad \gamma = \frac{C_{\text{diff}}}{C_{\text{gate}}} = 1.0, \quad I_{\text{leak,1x}} = 180\,\text{nA}.
+\end{equation}
+
+Under short-channel velocity saturation ($\alpha = 1.35$), drain saturation current obeys $I_{\text{Dsat}} \propto (V_{\text{DD}} - V_{\text{th},n})^\alpha$. Modeling the inverter as a switched resistor $R_{\text{eff}} \propto V_{\text{DD}} / I_{\text{Dsat}}$ yields the closed-form supply-scaling law (\texttt{r\_eff\_at\_vdd}):
+\begin{equation}
+R_{\text{eff}}(V_{\text{DD}}) = R_{\text{inv,1x}} \cdot \frac{V_{\text{DD}}}{V_{\text{DD,nom}}} \left(\frac{V_{\text{DD,nom}} - V_{\text{th},n}}{V_{\text{DD}} - V_{\text{th},n}}\right)^{\alpha}, \qquad V_{\text{DD}} \ge V_{\text{th},n} + 0.08\,\text{V},
+\end{equation}
+while subthreshold + DIBL leakage current scales exponentially with supply reduction:
+\begin{equation}
+I_{\text{leak}}(V_{\text{DD}}) = I_{\text{leak,1x}} \cdot \frac{V_{\text{DD}}}{V_{\text{DD,nom}}} \exp\!\Big[-1.5\big(V_{\text{DD,nom}} - V_{\text{DD}}\big)\Big].
+\end{equation}
+
+\section{Distributed $RC$ Diffusion, Miller Coupling, and Bakoglu Optimization}
+Consider a uniform planar interconnect of length $L$, resistance per unit length $r_w$, capacitance to ground $c_{\text{gnd}}$, and coupling capacitance $c_{\text{coup}}$ to each of two immediate neighbors. By charge conservation on an aggressor--victim pair $(X, Y)$, a voltage step $\Delta V_X$ on an aggressor with victim $Y$ quiet induces $\Delta V_Y = \frac{C_{XY}}{C_Y + C_{XY}}\Delta V_X$; conversely, when $X$ switches by $\Delta V$ in the opposite direction to $Y$, the effective coupling capacitance doubles, giving the Miller factor $M \in \{0, 1, 2\}$ ($M=0$ same-phase, $M=1$ quiet, $M=2$ worst-case opposing) and effective capacitance per unit length:
+\begin{equation}
+c_w(M) = c_{\text{gnd}} + 2 M c_{\text{coup}}.
+\end{equation}
+Table~\ref{tab:metal_45nm} lists the exact 45\,nm metal stack (\texttt{METAL\_LAYERS\_45NM}) used throughout \texttt{noblewoods}.
+
+\begin{table}[H]
+\centering
+\caption{Calibrated 45\,nm on-chip metal stack (\texttt{M4}, \texttt{M6}, \texttt{M8}) and 2.5D passive RDL parameters.}
+\label{tab:metal_45nm}
+\small
+\resizebox{\linewidth}{!}{
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{Layer} & \textbf{Pitch ($\mu\text{m}$)} & \textbf{Width ($\mu\text{m}$)} & \textbf{$r_w$ ($\Omega/\mu\text{m}$)} & \textbf{$c_{\text{gnd}}$ ($\text{fF}/\mu\text{m}$)} & \textbf{$c_{\text{coup}}$ ($\text{fF}/\mu\text{m}$)} & \textbf{$c_{\text{tot}}(M=1)$ ($\text{fF}/\mu\text{m}$)} \\
+\midrule
+\texttt{M4} (Subbank) & 0.14 & 0.07 & 2.20 & 0.080 & 0.055 & 0.190 \\
+\texttt{M6} (Semi-global) & 0.28 & 0.14 & 0.65 & 0.082 & 0.058 & 0.198 \\
+\texttt{M8} (Global) & 0.80 & 0.40 & 0.09 & 0.090 & 0.060 & 0.210 \\
+\texttt{2.5D RDL} (Passive) & 4.00 & --- & 0.035 & \multicolumn{2}{c}{total $c_{\text{int}} = 0.180\,\text{fF}/\mu\text{m}$} & 0.180 \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+An unrepeated distributed $RC$ line satisfies the linear diffusion PDE:
+\begin{equation}
+\frac{\partial V(x,t)}{\partial t} = \frac{1}{r_w c_w}\frac{\partial^2 V(x,t)}{\partial x^2} \implies t_{50\%} \approx 0.38\, r_w c_w L^2,
+\end{equation}
+whose $O(L^2)$ scaling becomes prohibitive at millimeter lengths. Inserting $N_{\text{rep}} = L/\ell$ inverting repeaters of size $k$ breaks the line into segments of length $\ell$. Each segment sees driver resistance $R_{\text{eff}}/k$, drain parasitic capacitance $\gamma k C_{\text{in}}$, distributed wire resistance $r_w \ell$ and capacitance $c_w \ell$, and next-stage gate load $k C_{\text{in}}$. Applying the Elmore delay formula ($t_{50\%} = 0.69 \sum_i R_i C_i$) gives total delay:
 \begin{equation}
 D_{\text{2D}}(L, k, \ell) = \frac{L}{\ell} \cdot 0.69 \left[ \frac{R_{\text{eff}}}{k}\big((\gamma + 1) k C_{\text{in}} + c_w \ell\big) + r_w \ell \left(\frac{c_w \ell}{2} + k C_{\text{in}}\right) \right].
 \end{equation}
-Taking partial derivatives $\frac{\partial D_{\text{2D}}}{\partial \ell} = 0$ and $\frac{\partial D_{\text{2D}}}{\partial k} = 0$ yields the classic Bakoglu optimum:
-\begin{equation}
-\ell_{\text{opt}} = \sqrt{\frac{2 R_{\text{eff}} C_{\text{in}} (1 + \gamma)}{r_w c_w}}, \qquad k_{\text{opt}} = \sqrt{\frac{R_{\text{eff}} c_w}{r_w C_{\text{in}}}},
-\end{equation}
-making total delay linear in $L$. For random i.i.d.\ data with $0\to 1$ supply-drawing probability $\alpha_{01} = 0.25$, per-bit dynamic energy includes wire switching plus repeater gate/drain switching and $\approx 12\%$ short-circuit crowbar current:
+Setting $\frac{\partial D_{\text{2D}}}{\partial \ell} = 0$ and $\frac{\partial D_{\text{2D}}}{\partial k} = 0$ yields:
+\begin{align}
+\frac{\partial D_{\text{2D}}}{\partial \ell} &= 0.69 L \left[-\frac{R_{\text{eff}}(1+\gamma)C_{\text{in}}}{\ell^2} + \frac{r_w c_w}{2}\right] = 0 \implies \ell_{\text{opt}} = \sqrt{\frac{2 R_{\text{eff}} C_{\text{in}} (1 + \gamma)}{r_w c_w}}, \\
+\frac{\partial D_{\text{2D}}}{\partial k} &= 0.69 \frac{L}{\ell} \left[-\frac{R_{\text{eff}} c_w \ell}{k^2} + r_w \ell C_{\text{in}}\right] = 0 \implies k_{\text{opt}} = \sqrt{\frac{R_{\text{eff}} c_w}{r_w C_{\text{in}}}}.
+\end{align}
+At $1.0\,\text{V}$ on \texttt{M6}, $\ell_{\text{opt}} \approx 341\,\mu\text{m}$ and $k_{\text{opt}} \approx 30.7\times$, linearizing delay to $D_{\text{2D}} \propto L$. Including the $12\%$ short-circuit crowbar factor observed in SPICE on distributed RC ramps, random-bit energy ($\alpha_{01}=0.25$) is:
 \begin{equation}
 E_{\text{2D,bit}} = \alpha_{01} \Big[ c_w L + 1.12 (N_{\text{rep}} + 1)(1 + \gamma) k_{\text{opt}} C_{\text{in}} \Big] V_{\text{DD}}^2 + P_{\text{leak}} T_{\text{cycle}}.
 \end{equation}
 
-\subsection{2.5D Passive Interposer and 3D $3\times 3$ Hybrid-Bond Models}
+\section{2.5D Passive Interposer and 3D $3\times 3$ Hybrid-Bond Models}
 \begin{itemize}[leftmargin=1.5em]
-\item \textbf{2.5D Passive Silicon Interposer:} An off-die interposer link cannot place active CMOS repeaters inside the passive interposer. A 3-stage logical-effort TX driver ($f = g_{\text{tot}}^{1/3}$) drives microbump~1 ($C_b=55\,\text{fF}, R_b=0.25\,\Omega$), an unrepeated thick-Cu RDL trace ($r_{\text{int}}=35\,\Omega/\text{mm}, c_{\text{int}}=180\,\text{fF/mm}, 4\,\mu\text{m}$ pitch), microbump~2, and a $4\times$ RX buffer.
-\item \textbf{3D F2F Hybrid Bond ($3\times 3$ Coupled Grid):} Each hybrid bond at pitch $p \in [1.5, 40]\,\mu\text{m}$ is modeled with vertical Cu--Cu resistance $R_{\text{hb}}$, pad self-capacitance $C_{\text{self}}$, an \texttt{M6} horizontal redistribution stub of length $p/2$, 4 axial neighbor couplings $C_{\text{ax}}$, and 4 diagonal neighbor couplings $C_{\text{diag}}$:
+\item \textbf{2.5D Passive Silicon Interposer (\texttt{eval\_25d\_interposer\_analytical}):} Because no active repeaters can be placed inside a passive silicon interposer, a 3-stage logical-effort TX chain ($g_{\text{tot}} = C_{\text{load}}/C_{\text{in}}$, $f = g_{\text{tot}}^{1/3}$, sizes $[1, f, f^2]$) drives microbump~1 ($C_b = 55\,\text{fF}, R_b = 0.25\,\Omega$), an unrepeated passive Cu RDL trace of length $L_{\text{int}}$ ($c_{\text{wire}} = 0.18(0.65 + 0.35M)\,\text{fF}/\mu\text{m}, r_{\text{int}} = 0.035\,\Omega/\mu\text{m}$), microbump~2, and a $4\times$ RX inverter.
+\item \textbf{3D F2F Hybrid Bond ($3\times 3$ Coupled Grid, \texttt{hybrid\_bond\_parasitics}):} For pitch $p \in [1.5, 15]\,\mu\text{m}$ (and microbump regime $p \ge 25\,\mu\text{m}$ with $C_{\text{self}}=55\,\text{fF}, R_b=0.25\,\Omega$), hybrid-bond parasitics scale geometrically with pad diameter $\approx 0.5p$:
 \begin{equation}
-C_{\text{bond,eff}} = C_{\text{self}} + M \big(4 C_{\text{ax}} + 4 C_{\text{diag}}\big) + c_{\text{M6}} \cdot \frac{p}{2},
+R_{\text{hb}}(p) = 1.0\,\Omega \cdot \left(\frac{4.0}{p}\right)^{1.4}, \quad C_{\text{self}}(p) = 1.1 + 0.18 p\;\text{(fF)}, \quad C_{\text{ax}}(p) = 0.35 + \frac{0.9}{p}\;\text{(fF)}, \quad C_{\text{diag}} = 0.25\,C_{\text{ax}}.
 \end{equation}
-driven by a 1--3 stage logical-effort CMOS chain ($f \approx 3.5\text{--}4.0$). Table~\ref{tab:spice_calib_full} and Fig.~\ref{fig:spice_calib} demonstrate close quantitative agreement between our analytical equations and live 4-$\pi$-section / $3\times 3$ \texttt{ngspice 47} BSIM4 runs.
+Including the \texttt{M6} horizontal redistribution stub of length $p/2$, the effective bond capacitance is:
+\begin{equation}
+C_{\text{bond,eff}}(p, M) = C_{\text{self}}(p) + M\big(4 C_{\text{ax}}(p) + 4 C_{\text{diag}}(p)\big) + c_{\text{M6}}\frac{p}{2},
+\end{equation}
+driven by a 1-, 2-, or 3-stage logical-effort CMOS chain ($g_{\text{tot}} = (C_{\text{bond,eff}} + 2C_{\text{in}})/C_{\text{in}}$) into a $2\times$ RX inverter.
 \end{itemize}
+
+\section{Live \texttt{ngspice 47} Calibration Results}
+Every 2D segment in \texttt{gen\_2d\_repeated\_wire\_cir} uses a 4-section $\pi$-RC ladder flanked by two active aggressor lines; every 3D deck uses a $3\times 3$ pad grid (victim + 4 axial + 4 diagonal neighbors); and every 2.5D deck models a 6-section $\pi$-RC interposer between two $55\,\text{fF}$ microbumps. Cycle energy is integrated directly from the supply current over one exact $0\to 1\to 0$ period: $E_{\text{cycle}} = |Q_{\text{tot}}| V_{\text{DD}}$, with $E_{\text{rand}} = 0.25\,E_{\text{cycle}}$. Table~\ref{tab:spice_calib_all} and Fig.~\ref{fig:ch3_spice} summarize the verification.
 
 \begin{table}[H]
 \centering
 \caption{Analytical Elmore/Bakoglu accuracy vs.\ live \texttt{ngspice 47} BSIM4 ($V_{\text{DD}}=1.0\,\text{V}$, quiet neighbors, $\alpha_{01}=0.25$).}
-\label{tab:spice_calib_full}
+\label{tab:spice_calib_all}
 \small
 \begin{tabular}{@{}lcccccc@{}}
 \toprule
@@ -182,210 +253,415 @@ driven by a 1--3 stage logical-effort CMOS chain ($f \approx 3.5\text{--}4.0$). 
 \centering
 \includegraphics[width=0.95\linewidth]{../results/fig1_spice_vs_analytical.png}
 \caption{45\,nm \texttt{ngspice 47} BSIM4 calibration vs.\ analytical Elmore/Bakoglu models across 2D \texttt{M6} wires, 3D bond pitches, and $V_{\text{DD}}$ scaling.}
-\label{fig:spice_calib}
+\label{fig:ch3_spice}
 \end{figure}
 
-\subsection{Receiver Topology Zoo, Crossover $L_{\text{RX}}^*$, and PVT Failure Cliffs}
-Reducing interconnect swing from $V_{\text{DD}}$ to $V_{\text{swing}} < V_{\text{DD}}$ lowers wire energy to $E_{\text{wire}} = C_w V_{\text{DD}} V_{\text{swing}}$ (or $C_w V_{\text{swing}}^2$ with an on-chip DC-DC / charge-sharing pump), at the cost of receiver complexity and timing sensitivity. We built and verified four Lecture~12 receiver/driver topologies in 45\,nm BSIM4 \texttt{ngspice 47}:
+% ==============================================================================
+\chapter{Receiver Zoo ($L_{\text{RX}}^*$), Domino Exclusion, PVT Cliffs, and Sequential Capture}
+% ==============================================================================
+
+\section{Four Lecture 12 Signaling Topologies and Crossover $L_{\text{RX}}^*$}
+Reducing wire swing to $V_{\text{swing}} < V_{\text{DD}}$ lowers dynamic wire energy to $E_{\text{wire}} = C_w V_{\text{DD}} V_{\text{swing}}$ (or $C_w V_{\text{swing}}^2$ with charge recycling), at the expense of receiver complexity and timing sensitivity. We built and verified four Lecture~12 signaling circuits in 45\,nm BSIM4 \texttt{ngspice 47}:
 \begin{enumerate}[leftmargin=1.5em]
-\item \textbf{Full-Swing CMOS (\texttt{full\_swing}):} Inverter drivers + inverter RX (minimal RX energy, quadratic $C_w V_{\text{DD}}^2$ wire penalty).
-\item \textbf{StrongARM Clocked Sense-Amp (\texttt{low\_swing\_sa}, Kawaguchi \& Sakurai):} NMOS TX pulling up to a $250\,\text{mV}$ LDO rail + clocked PMOS-input StrongARM latch ($V_{\text{SG}} = 0.75\,\text{V} \gg |V_{\text{th},p}|$). Every clock edge burns a fixed $\sim 32\,\text{fJ}$ precharge/clock-buffer energy floor regardless of wire length. Sweeping worst-case opposing input offset $V_{\text{os}} \in [0, 125]\,\text{mV}$ slows regeneration $146.9\to 160.3\,\text{ps}$ and raises crowbar latch energy $33.7\to 37.3\,\text{fJ}$.
-\item \textbf{Hiraki95 Charge-Sharing (\texttt{hiraki95\_cs}):} A 3-stage series-parallel switched-capacitor pump recycles charge ($P \approx \frac{n}{n+1} C_w V_{\text{swing}}^2 f_{\text{clk}}$) into a PMOS-input clocked latch, eliminating LDO $V_{\text{DD}} V_{\text{swing}}$ loss on long buses.
-\item \textbf{Zhang98 Pseudo-Differential Reduced-Activity (\texttt{zhang98\_pd}):} Unclocked dual-rail $0.30 V_{\text{DD}}$ bus driving a wide-NMOS / skewed cross-coupled PMOS keeper receiver, avoiding StrongARM clock precharge.
+\item \textbf{Full-Swing CMOS (\texttt{full\_swing}):} Inverter TX/RX with minimal receiver overhead ($E_{\text{wire}} \propto C_w V_{\text{DD}}^2$).
+\item \textbf{StrongARM Clocked Sense-Amp (\texttt{low\_swing\_sa}, Kawaguchi \& Sakurai):} NMOS TX pulling up to a $250\,\text{mV}$ LDO rail ($V_{\text{swing}} = \max(0.18, 0.25 V_{\text{DD}})$) into a clocked PMOS-input StrongARM latch ($V_{\text{SG}} = 0.75\,\text{V} \gg |V_{\text{th},p}|$). Every clock edge burns a fixed $\sim 32\,\text{fJ}$ precharge/clock-buffer energy floor regardless of wire capacitance. Sweeping worst-case opposing input offset $V_{\text{os}} \in [0, 125]\,\text{mV}$ slows regeneration $146.9\to 160.3\,\text{ps}$ and raises crowbar latch energy $33.7\to 37.3\,\text{fJ}$.
+\item \textbf{Hiraki95 Switched-Cap Charge Sharing (\texttt{hiraki95\_cs}):} A 3-stage series--parallel switched-capacitor driver ($n_{\text{cs}} = 3$, $V_{\text{swing}} = V_{\text{DD}}/(n_{\text{cs}}+1)$) recycles charge ($E_{\text{wire}} \approx \alpha_{01} \cdot 0.57\frac{n_{\text{cs}}}{n_{\text{cs}}+1} C_w V_{\text{DD}} V_{\text{swing}}$) into a PMOS-input clocked latch, eliminating LDO $V_{\text{DD}}V_{\text{swing}}$ loss on long buses.
+\item \textbf{Zhang98 Pseudo-Differential Reduced-Activity (\texttt{zhang98\_pd}):} Unclocked dual-rail $0.30 V_{\text{DD}}$ swing ($E_{\text{wire}} = \alpha_{01} \cdot 2 C_w V_{\text{DD}} V_{\text{swing}}$) driving a wide-NMOS / skewed cross-coupled PMOS keeper receiver, avoiding StrongARM clock precharge.
 \end{enumerate}
 
-Across 24 swept operating points ($2\text{D M6 } 0.2\text{--}5\,\text{mm}$, $3\text{D } 2\text{--}40\,\mu\text{m}$, $V_{\text{DD}} \in \{0.65, 0.75, 1.00\}\,\text{V}$), closed-form models match \texttt{ngspice 47} within $\le 11.05\%$ delay error and $\le 15.18\%$ cycle-energy error. Two decisive hardware phenomena emerge (Figs.~\ref{fig:sa_cross},~\ref{fig:rx_zoo}):
+Across 24 swept \texttt{ngspice 47} operating points ($2\text{D M6 } 0.2\text{--}5\,\text{mm}$, $3\text{D } 2\text{--}40\,\mu\text{m}$, $V_{\text{DD}} \in \{0.65, 0.75, 1.00\}\,\text{V}$), our closed-form models match SPICE within $\le 11.05\%$ delay error and $\le 15.18\%$ cycle-energy error. Two decisive hardware inversions govern design (Figs.~\ref{fig:ch4_sa},~\ref{fig:ch4_rx}):
 \begin{itemize}[leftmargin=1.5em]
-\item \textbf{2D Crossover $L_{\text{RX}}^*$ vs.\ 3D Inversion:} On 2D \texttt{M6} ($1.0\,\text{V}, \alpha_{01}=0.25$), full-swing CMOS wins below $158.8\,\mu\text{m}$; \textbf{Zhang98} wins from $158.8\,\mu\text{m}$ to $910.4\,\mu\text{m}$; and \textbf{Hiraki95} wins above $910.4\,\mu\text{m}$ ($0.1518\,\text{pJ/cycle}$ at $5\,\text{mm}$, a $17.5\times$ reduction vs.\ full-swing $2.6622\,\text{pJ/cycle}$ and beating StrongARM $0.2318\,\text{pJ/cycle}$). On a $4\,\mu\text{m}$ 3D hybrid bond, however, \textbf{full-swing CMOS wins outright} ($0.01715\,\text{pJ/cycle}$, $26.7\,\text{ps}$) vs.\ Zhang98 ($0.02050\,\text{pJ}$, $29.4\,\text{ps}$), StrongARM ($0.03383\,\text{pJ}$, $147.5\,\text{ps}$), and Hiraki95 ($0.03815\,\text{pJ}$, $65.5\,\text{ps}$).
-\item \textbf{PVT Failure Cliff (\texttt{FF\_0C}, \texttt{TT\_27C}, \texttt{SS\_85C}):} Sweeping process ($v_{\text{th}0} \pm 40\text{--}45\,\text{mV}$, $u_0 \times [0.84, 1.14]$, $t_{\text{oxe}} \times [0.96, 1.04]$) and temperature ($0^\circ\text{C}\text{--}85^\circ\text{C}$) across $V_{\text{DD}} \in \{1.00, 0.75, 0.65\}\,\text{V}$ proves that \texttt{full\_swing}, \texttt{low\_swing\_sa} ($V_{\text{os}}=35\,\text{mV}$), and \texttt{hiraki95\_cs} pass $9/9$ corners, whereas \textbf{\texttt{zhang98\_pd} fails ($8/9$) at $0.65\,\text{V}$ \texttt{SS\_85C}} on both 3D $4\,\mu\text{m}$ and 2D $2\,\text{mm}$ (Fig.~\ref{fig:pvt_seq_full}, left). Its unclocked skewed PMOS keeper fails to regenerate $0.30 V_{\text{DD}}$ when $|V_{\text{th},p}|$ shifts $+45\,\text{mV}$ at hot SS.
+\item \textbf{2D Crossover $L_{\text{RX}}^*$ vs.\ 3D Inversion:} On 2D \texttt{M6} ($1.0\,\text{V}, \alpha_{01}=0.25$), \texttt{full\_swing} wins below $158.78\,\mu\text{m}$; \texttt{zhang98\_pd} wins from $158.78\,\mu\text{m}$ to $910.36\,\mu\text{m}$; and \texttt{hiraki95\_cs} wins above $910.36\,\mu\text{m}$ ($0.1518\,\text{pJ/cycle}$ at $5\,\text{mm}$, a $17.5\times$ reduction vs.\ full-swing $2.6622\,\text{pJ/cycle}$, and beating StrongARM $0.2318\,\text{pJ/cycle}$). On a $4\,\mu\text{m}$ 3D hybrid bond, however, \textbf{\texttt{full\_swing} wins outright} ($0.01715\,\text{pJ/cycle}$, $26.73\,\text{ps}$) vs.\ \texttt{zhang98\_pd} ($0.02050\,\text{pJ}$, $29.37\,\text{ps}$), \texttt{low\_swing\_sa} ($0.03396\,\text{pJ}$, $148.04\,\text{ps}$), and \texttt{hiraki95\_cs} ($0.03815\,\text{pJ}$, $65.5\,\text{ps}$).
 \end{itemize}
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.95\linewidth]{../results/fig6_senseamp_spice_crossover.png}
-\caption{Transistor-level StrongARM sense-amp crossover between 2D 5\,mm wires ($11.5\times$ win) and 3D $4\,\mu\text{m}$ hybrid bonds ($2.0\times$ cycle / $\sim 8\times$ random-bit loss) plus $V_{\text{os}}$ metastability sweep.}
-\label{fig:sa_cross}
+\caption{Transistor-level StrongARM sense-amp crossover between 2D 5\,mm wires ($11.5\times$ win) and 3D $4\,\mu\text{m}$ hybrid bonds ($\sim 2\times$ cycle / $8.55\times$ random-bit loss) plus $V_{\text{os}}$ metastability sweep.}
+\label{fig:ch4_sa}
 \end{figure}
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=\linewidth]{../results/fig11_receiver_zoo_and_domino_spice.png}
-\caption{Left: 2D \texttt{M6} receiver crossover $L_{\text{RX}}^*$ across all four topologies (curves + \texttt{ngspice 47}). Center: 3D $4\,\mu\text{m}$ SPICE comparison. Right: 45\,nm Domino coupling droop and precharge energy tax.}
-\label{fig:rx_zoo}
+\caption{Left: 2D \texttt{M6} receiver crossover $L_{\text{RX}}^*$ across all four topologies. Center: 3D $4\,\mu\text{m}$ SPICE comparison. Right: 45\,nm Domino coupling droop and precharge energy tax.}
+\label{fig:ch4_rx}
 \end{figure}
 
-\subsection{Why 45\,nm Domino Logic Is Quantitatively Excluded}
-Dual-$V_t$ Domino logic (\texttt{Kao '99}) was heavily deployed at 45\,nm in $4\text{--}5\,\text{GHz}$ CPU ALUs and wide-OR CAMs. To test whether Domino belongs on interconnect receivers, we built \texttt{gen\_domino\_coupling\_cir} (PMOS precharge, NMOS eval + footer, weak PMOS keeper $\text{ratio}=0.15$, high-skewed output inverter) in \texttt{ngspice 47} (Fig.~\ref{fig:rx_zoo}, right):
+\section{PVT Corner Failure Cliffs (\texttt{FF\_0C}, \texttt{TT\_27C}, \texttt{SS\_85C})}
+We perturb the 45\,nm BSIM4 model across three corners in \texttt{get\_bsim4\_model\_block}: \texttt{TT\_27C} (nominal), \texttt{SS\_85C} ($\Delta v_{\text{th}0,n}=+45\,\text{mV}, \Delta v_{\text{th}0,p}=-45\,\text{mV}, u_0\times 0.84, t_{\text{oxe}}\times 1.04, 85^\circ\text{C}$), and \texttt{FF\_0C} ($\Delta v_{\text{th}0,n}=-40\,\text{mV}, \Delta v_{\text{th}0,p}=+40\,\text{mV}, u_0\times 1.14, t_{\text{oxe}}\times 0.96, 0^\circ\text{C}$) across $V_{\text{DD}} \in \{1.00, 0.75, 0.65\}\,\text{V}$ (with $V_{\text{os}}=35\,\text{mV}$ on StrongARM). Table~\ref{tab:pvt_3d} summarizes the 3D $4\,\mu\text{m}$ corner matrix: \texttt{full\_swing}, \texttt{low\_swing\_sa}, and \texttt{hiraki95\_cs} pass $9/9$ corners, whereas \textbf{\texttt{zhang98\_pd} fails ($8/9$) at $0.65\,\text{V}$ \texttt{SS\_85C}} on both 3D $4\,\mu\text{m}$ and 2D $2\,\text{mm}$ because its unclocked skewed PMOS keeper cannot flip $0.30 V_{\text{DD}} = 0.195\,\text{V}$ when $|V_{\text{th},p}|$ rises $+45\,\text{mV}$ at hot SS.
+
+\begin{table}[H]
+\centering
+\caption{3D $4\,\mu\text{m}$ Hybrid-Bond PVT corner summary across 9 corners ($\text{FF\_0C}, \text{TT\_27C}, \text{SS\_85C} \times \{1.0, 0.75, 0.65\}\,\text{V}$).}
+\label{tab:pvt_3d}
+\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Receiver Topology} & \textbf{Passed} & \textbf{Worst Delay (ps)} & \textbf{Worst $E_{\text{rand}}$ (fJ/b)} & \textbf{Failure Mode} \\
+\midrule
+\texttt{full\_swing} (CMOS Inv) & 9 / 9 & 60.37 (\texttt{0.65V SS\_85C}) & 4.76 (\texttt{1.0V FF\_0C}) & None \\
+\texttt{low\_swing\_sa} ($V_{\text{os}}=35\,\text{mV}$) & 9 / 9 & 192.18 (\texttt{0.65V SS\_85C}) & 9.28 (\texttt{1.0V FF\_0C}) & None \\
+\texttt{hiraki95\_cs} (3-stage CS) & 9 / 9 & 136.29 (\texttt{0.65V SS\_85C}) & 10.29 (\texttt{1.0V FF\_0C}) & None \\
+\texttt{zhang98\_pd} (Unclocked PD) & \textbf{8 / 9} & 861.12 (\texttt{0.75V SS\_85C}) & 6.64 (\texttt{1.0V FF\_0C}) & \textbf{Fails at \texttt{0.65V SS\_85C}} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Quantitative Exclusion of 45\,nm Domino Logic}
+Dual-$V_t$ Domino logic (\texttt{Kao '99}) was tested via \texttt{gen\_domino\_coupling\_cir} (PMOS precharge, NMOS eval + footer, weak PMOS keeper $\text{ratio}=0.15$, high-skewed output inverter) in \texttt{ngspice 47} (Fig.~\ref{fig:ch4_rx}, right). Table~\ref{tab:domino_table} proves two fatal flaws:
 \begin{enumerate}[leftmargin=1.5em]
-\item \textbf{Cross-Wire Capacitive Droop:} With victim held at `0` and adjacent wires switching opposing, the floating dynamic evaluation node experiences \textbf{$100.0\%$ droop} ($1.000\,\text{V}$ full false-evaluation glitch) on 2D \texttt{M8} $3\,\text{mm}$ at $1.0\,\text{V}$, and \textbf{$86.0\%$ droop} ($0.749\,\text{V}$) at $0.75\,\text{V}$. On 3D $4\,\mu\text{m}$, droop worsens from $37.3\%$ ($1.0\,\text{V}$) to $42.4\%$ ($0.65\,\text{V}$).
-\item \textbf{Precharge Activity Floor ($\alpha=0.5$):} Unconditional precharge + clock footer switching causes Domino on 3D $4\,\mu\text{m}$ to burn \textbf{$4.3\times\text{--}4.6\times$ higher random-bit energy} ($0.0183$ vs.\ $0.0043\,\text{pJ/bit}$ at $1.0\,\text{V}$) than static CMOS, erasing sparsity and bus-coding gains.
+\item \textbf{Cross-Wire Capacitive Droop:} Holding the victim at `0` while adjacent lines switch opposing causes \textbf{$100.03\%$ droop} ($1.000\,\text{V}$ full false-evaluation glitch) on 2D \texttt{M8} 3\,mm at $1.0\,\text{V}$, and $86.01\%$ droop at $0.75\,\text{V}$. On 3D $4\,\mu\text{m}$, droop worsens from $37.30\%$ ($1.0\,\text{V}$) to $42.44\%$ ($0.65\,\text{V}$).
+\item \textbf{Precharge Activity Floor:} Unconditional precharge + footer clocking forces Domino on 3D $4\,\mu\text{m}$ to burn \textbf{$4.27\times\text{--}4.60\times$ higher random-bit energy} than static CMOS ($18.29$ vs.\ $4.29\,\text{fJ/b}$ at $1.0\,\text{V}$; $7.17$ vs.\ $1.56\,\text{fJ/b}$ at $0.65\,\text{V}$).
 \end{enumerate}
 
-\subsection{Lecture 10--11 Sequential Capture Zoo and Bottom-Up $p^* = \sqrt{A_{\text{I/O}}}$}
-At a $1.8\,\text{GHz}$ synchronous die-to-die boundary, register capture energy cannot be neglected. Simulating four Lecture~10--11 sequential topologies in \texttt{ngspice 47} (\texttt{gen\_seq\_capture\_cir}) reveals that \textbf{flip-flop capture energy exceeds the $4\,\mu\text{m}$ hybrid bond itself} (Table~\ref{tab:seq_full}, Fig.~\ref{fig:pvt_seq_full}): a 20T \texttt{tg\_ff} burns $7.44\,\text{fJ/bit}$ standalone ($8.22\,\text{fJ/bit}$ in synchronous 3D budget = $67.8\%$ of total $12.13\,\text{fJ/bit}$ at $1.0\,\text{V}$), whereas a 13T \texttt{tspc\_ff} drops this to $5.53\,\text{fJ/bit}$ ($1.91\,\text{fJ/bit}$ at $0.65\,\text{V}$) and an $8$-wide shared \texttt{pulsed\_latch} slashes idle clock power $4.14\times$ ($18.14\to 4.38\,\text{fJ/bit}$ at $1.0\,\text{V}$).
+\begin{table}[H]
+\centering
+\caption{45\,nm \texttt{ngspice 47} Domino coupling droop and random-bit energy vs.\ static CMOS and StrongARM.}
+\label{tab:domino_table}
+\small
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{Link} & \textbf{$V_{\text{DD}}$ (V)} & \textbf{Opp.\ Droop (\%)} & \textbf{Glitch $V_{\text{out}}$ (V)} & \textbf{Domino $E_{\text{rand}}$ (fJ/b)} & \textbf{CMOS $E_{\text{rand}}$ (fJ/b)} & \textbf{SA $E_{\text{rand}}$ (fJ/b)} \\
+\midrule
+2D \texttt{M8} 3\,mm & 1.00 & \textbf{100.03} & \textbf{0.9999} & 516.74 & 480.47 & 45.94 \\
+2D \texttt{M8} 3\,mm & 0.75 & 86.01 & 0.7494 & 292.56 & 215.04 & 31.65 \\
+2D \texttt{M8} 3\,mm & 0.65 & 55.44 & 0.1775 & 219.38 & 153.12 & 25.39 \\
+\midrule
+3D $4\,\mu\text{m}$ HB & 1.00 & 37.30 & 0.1611 & \textbf{18.29} & 4.29 & 8.46 \\
+3D $4\,\text{um}$ HB & 0.75 & 40.35 & 0.0588 & \textbf{9.70} & 2.14 & 3.94 \\
+3D $4\,\mu\text{m}$ HB & 0.65 & 42.44 & 0.0350 & \textbf{7.17} & 1.56 & 2.93 \\
+\bottomrule
+\end{tabular}
+\end{table}
 
-Furthermore, usable bond density is area-capped by $p_{\text{eff}} = \max(p, p^*)$ where $p^* = \sqrt{A_{\text{I/O}}}$. Using 45\,nm physical design rules ($\text{CPP} = 0.19\,\mu\text{m}$, $\text{M1 pitch} = 0.13\,\mu\text{m}$, $1.25\times$ well-tap overhead) over the exact transistor lists in our SPICE subcircuits grounds every cell's $p^*$ bottom-up (Table~\ref{tab:seq_full}, Fig.~\ref{fig:pstar_vdd}).
+\section{Lecture 10--11 Sequential Capture Zoo and Bottom-Up $p^* = \sqrt{A_{\text{I/O}}}$}
+At a $1.8\,\text{GHz}$ synchronous die-to-die boundary, register capture energy cannot be neglected. Simulating four Lecture~10--11 capture topologies in \texttt{ngspice 47} (\texttt{gen\_seq\_capture\_cir}) reveals that \textbf{flip-flop capture energy dominates the $4\,\mu\text{m}$ hybrid bond itself}: a 20T \texttt{tg\_ff} burns $7.44\,\text{fJ/b}$ standalone ($8.22\,\text{fJ/b}$ in the synchronous 3D link budget = \textbf{$67.8\%$} of total $12.13\,\text{fJ/b}$ at $1.0\,\text{V}$), whereas a 13T \texttt{tspc\_ff} drops this to $5.53\,\text{fJ/b}$ ($1.91\,\text{fJ/b}$ at $0.65\,\text{V}$) and an $8$-wide shared \texttt{pulsed\_latch} amortizes its 5-inv+NAND pulse generator to cut idle clock power $4.14\times$ ($18.14\to 4.38\,\text{fJ/b}$ at $1.0\,\text{V}$).
+
+Usable 3D bond density is area-capped by $p_{\text{eff}} = \max(p, p^*)$ where $p^* = \sqrt{A_{\text{I/O}}}$. Using 45\,nm physical design rules ($\text{CPP} = 0.19\,\mu\text{m}$, $\text{M1 pitch} = 0.13\,\mu\text{m}$, $1.25\times$ well-tap overhead) directly over the explicit transistor lists in our SPICE subcircuits grounds every cell's $p^*$ bottom-up (Table~\ref{tab:seq_layout_9}, Figs.~\ref{fig:ch4_pvt},~\ref{fig:ch4_pstar}).
 
 \begin{table}[H]
 \centering
 \caption{Bottom-up 45\,nm physical layout area $p^* = \sqrt{A_{\text{I/O}}}$ and $1.8\,\text{GHz}$ \texttt{ngspice 47} sequential capture measurements ($\alpha_{01}=0.25$).}
-\label{tab:seq_full}
+\label{tab:seq_layout_9}
 \small
-\begin{tabular}{@{}lcccccc@{}}
+\resizebox{\linewidth}{!}{
+\begin{tabular}{@{}lccccccc@{}}
 \toprule
-\textbf{Cell / Register} & \textbf{FETs} & \textbf{Area ($\mu\text{m}^2$)} & \textbf{$p^*_{\text{lane}}$ ($\mu\text{m}$)} & \textbf{$t_{cq}$ (1V, ps)} & \textbf{$E_{\text{rand}}$ (1V, fJ/b)} & \textbf{$E_{\text{rand}}$ (0.65V, fJ/b)} \\
+\textbf{Cell / Register} & \textbf{FETs} & \textbf{$\sum W$ ($\mu\text{m}$)} & \textbf{Area ($\mu\text{m}^2$)} & \textbf{$p^*_{\text{lane}}$ ($\mu\text{m}$)} & \textbf{$t_{cq}$ (1V, ps)} & \textbf{$E_{\text{rand}}$ (1V, fJ/b)} & \textbf{$E_{\text{rand}}$ (0.65V, fJ/b)} \\
 \midrule
-\texttt{inv\_driver} & 4 & 2.24 & 1.50 & --- & --- & --- \\
-\texttt{tg\_ff} (\texttt{tg\_ff\_io}) & 20 & 8.10 & 2.85 & 30.31 & 7.44 & 2.65 \\
-\texttt{tspc\_ff} (\texttt{tspc\_io}) & 13 & 3.93 & 1.98 & 20.65 & 5.53 & 1.91 \\
-\texttt{pulsed\_latch} ($1\times$) & --- & --- & --- & 56.90 & 20.03 & 7.08 \\
-\texttt{pulsed\_latch} ($8\times$) & 66\,(4$\times$) & 19.64\,(4$\times$) & 2.00 & 66.92 & 6.33 & 2.12 \\
-\texttt{saff\_rx} (\texttt{strongarm\_sa}) & 13 & 24.90 & 4.99 & 51.61 & 28.12 & 9.25 \\
-\texttt{zhang98\_pd} & 14 & 12.19 & 3.49 & --- & --- & --- \\
-\texttt{hiraki95\_cs} & 41 & 30.23 & 5.50 & --- & --- & --- \\
-\texttt{serdes\_4to1} & 126 & 64.02 & 4.00 & --- & --- & --- \\
+\texttt{inv\_driver} & 4 & 2.16 & 2.24 & 1.50 & --- & --- & --- \\
+\texttt{tg\_ff\_io} (\texttt{tg\_ff}) & 20 & 5.58 & 8.10 & 2.85 & 30.31 & 7.44 & 2.65 \\
+\texttt{inv\_ff} & 26 & 8.82 & 11.96 & 3.46 & --- & --- & --- \\
+\texttt{tspc\_io} (\texttt{tspc\_ff}) & 13 & 3.71 & 3.93 & 1.98 & 20.65 & 5.53 & 1.91 \\
+\texttt{pulsed\_latch} ($1\times$) & --- & --- & --- & --- & 56.90 & 20.03 & 7.08 \\
+\texttt{pulsed\_latch\_4x} ($8\times$) & 66\,(4$\times$) & 18.87 & 19.64\,(4$\times$) & 2.00\,(8$\times$) & 66.92 & 6.33 & 2.12 \\
+\texttt{strongarm\_sa} (\texttt{saff\_rx}) & 13 & 16.56 & 24.90 & 4.99 & 51.61 & 28.12 & 9.25 \\
+\texttt{zhang98\_pd} & 14 & 9.46 & 12.19 & 3.49 & --- & --- & --- \\
+\texttt{hiraki95\_cs} & 41 & 21.44 & 30.23 & 5.50 & --- & --- & --- \\
+\texttt{serdes\_4to1} & 126 & 42.66 & 64.02 & 4.00\,(eff) & --- & --- & --- \\
 \bottomrule
 \end{tabular}
+}
 \end{table}
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=\linewidth]{../results/fig15_pvt_corners_and_seq_capture.png}
 \caption{Left: 45\,nm \texttt{SS\_85C} PVT corner sweep exposing \texttt{zhang98\_pd} failure at $0.65\,\text{V}$. Center: $1.8\,\text{GHz}$ sequential capture energy vs.\ $4\,\mu\text{m}$ bond capacitance. Right: Synchronous 3D link energy split at $0.65\,\text{V}$ with derived $p^*$.}
-\label{fig:pvt_seq_full}
+\label{fig:ch4_pvt}
 \end{figure}
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.95\linewidth]{../results/fig2_pitch_wall_and_vdd_pareto.png}
 \caption{Layout pitch floor $p^* = \sqrt{A_{\text{I/O}}}$ bandwidth saturation and wide-and-slow $V_{\text{DD,link}}$ energy--delay Pareto.}
-\label{fig:pstar_vdd}
+\label{fig:ch4_pstar}
 \end{figure}
 
 % ==============================================================================
-\section{Formal Lecture 13 $C_T$ Matrix on Real Checkpoints}
+\chapter{Formal Lecture 13 $C_T$ Matrix and Real Checkpoint Bit-Physics}
 % ==============================================================================
 
-For a parallel bus transitioning from $V^{\text{old}} \in \{0,1\}^N$ to $V^{\text{new}} \in \{0,1\}^N$, the exact energy drawn from $V_{\text{DD}}$ (ECE~462 Lecture~13) is:
+\section{Exact Matrix Formulation of Interconnect Supply Energy}
+Consider an $N$-lane parallel bus transitioning from state $V^{\text{old}} \in \{0, 1\}^N$ to $V^{\text{new}} \in \{0, 1\}^N$ over one clock cycle. From charge conservation on each node $i$, the total charge drawn from the $V_{\text{DD}}$ rail during charging transitions ($V_i^{\text{new}} = 1$) is:
 \begin{equation}
-E_{\text{Tran}} = (V^{\text{new}})^T \, C_T \, (V^{\text{new}} - V^{\text{old}}) \, V_{\text{DD}}^2,
+Q_{\text{DD}} = V_{\text{DD}} \sum_{i : V_i^{\text{new}} = 1} \left[ C_{i,i}(V_i^{\text{new}} - V_i^{\text{old}}) - \sum_{j \ne i} C_{i,j}(V_j^{\text{new}} - V_j^{\text{old}}) \right] = V_{\text{DD}} \, (V^{\text{new}})^T \, C_T \, (V^{\text{new}} - V^{\text{old}}),
 \end{equation}
-where $C_T$ is tridiagonal ($C_L + 2C_I$ on interior diagonals, $-C_I$ on adjacent off-diagonals) for 1D planar metal buses, and a 2D 9-stencil ($C_{\text{self}} + 4 C_{\text{ax}} + 4 C_{\text{diag}}$ on interior diagonals, $-C_{\text{ax}}$ and $-C_{\text{diag}}$ on axial/diagonal neighbors) for 3D hybrid-bond arrays.
+yielding the exact Lecture~13 transition energy $E_{\text{Tran}} = (V^{\text{new}})^T C_T (V^{\text{new}} - V^{\text{old}}) V_{\text{DD}}^2$.
+\begin{itemize}[leftmargin=1.5em]
+\item \textbf{1D Planar Metal Bus ($C_T^{\text{1D}}$):} Tridiagonal symmetric matrix with $C_L + 2C_I$ on interior diagonals ($C_L + C_I$ at edges) and $-C_I$ on immediate off-diagonals $(i, i\pm 1)$.
+\item \textbf{2D Hybrid-Bond Array ($C_T^{\text{2D}}$):} 9-point stencil on an $8\times 8$ pad grid with $C_{\text{self}} + 4 C_{\text{ax}} + 4 C_{\text{diag}}$ on interior diagonals, $-C_{\text{ax}}$ on 4 axial neighbors, and $-C_{\text{diag}}$ on 4 diagonal neighbors.
+\end{itemize}
 
-Evaluating real \texttt{safetensors} weight slices from \textbf{\texttt{Qwen3-0.6B}} (\texttt{q\_proj}, \texttt{up\_proj}, \texttt{down\_proj}) and \textbf{\texttt{SmolLM2-135M}} across \texttt{BF16}, \texttt{INT8}, \texttt{MXFP8}, and block-scaled \texttt{NVFP4} (16-weight E2M1 + shared FP8 E4M3 scale) yields four non-obvious co-design findings (Figs.~\ref{fig:ct_shield},~\ref{fig:ct_qwen3_full}):
+\section{Real \texttt{Qwen3-0.6B} \texttt{safetensors} Weight Statistics and Bus Coding}
+Evaluating real \texttt{safetensors} weights from \textbf{\texttt{Qwen3-0.6B}} (\texttt{model.layers.0.self\_attn.q\_proj}, \texttt{up\_proj}, \texttt{down\_proj}) and \textbf{\texttt{SmolLM2-135M}} across \texttt{BF16}, \texttt{INT8}, \texttt{MXFP8}, and block-scaled \texttt{NVFP4} (16-weight E2M1 + shared FP8 E4M3 scale = $4.5\,\text{bits/param}$) under \texttt{word\_contiguous}, \texttt{bit\_plane\_msb\_grouped}, \texttt{col\_major\_bitplane}, Stan--Burleson \texttt{Bus-Invert} ($1.125\times$ wires per 8-bit group), and \texttt{V-S-G-S-V-S} shielding ($2.0\times$ wires) yields four decisive findings (Table~\ref{tab:qwen3_ct}, Figs.~\ref{fig:ch5_ct},~\ref{fig:ch5_qwen3}):
+
+\begin{table}[H]
+\centering
+\caption{Real \texttt{Qwen3-0.6B} \texttt{q\_proj} $C_T$ supply capacitance per logical bit ($\text{fF/bit}$) on 1D \texttt{M6} and 2D $4\,\mu\text{m}$ HB.}
+\label{tab:qwen3_ct}
+\small
+\resizebox{\linewidth}{!}{
+\begin{tabular}{@{}llccccc@{}}
+\toprule
+\textbf{Topology} & \textbf{Precision} & \textbf{Uniform $\alpha=0.25$} & \textbf{Word-Contig Raw} & \textbf{Bit-Plane MSB Raw} & \textbf{Best Coding} & \textbf{Best ($\text{fF/bit}$)} \\
+\midrule
+1D \texttt{M6} & \texttt{BF16} & 49.05 & 35.49 & 34.51 & \texttt{bit\_plane\_msb + BI} & \textbf{30.02} ($-38.8\%$) \\
+1D \texttt{M6} & \texttt{INT8} & 49.05 & \textbf{44.65} ($0.909\times$ Miller) & 49.12 & \texttt{word\_contig + BI} & \textbf{37.88} ($-22.8\%$) \\
+1D \texttt{M6} & \texttt{MXFP8} & 49.05 & 44.32 ($1.048\times$ Miller) & 42.23 & \texttt{bit\_plane\_msb + BI} & \textbf{34.47} ($-29.7\%$) \\
+1D \texttt{M6} & \texttt{NVFP4} & 49.05 & --- & --- & \texttt{col\_major + BI} & --- \\
+\midrule
+2D $4\,\mu\text{m}$ HB & \texttt{BF16} & 1.167 & 0.817 ($-30.0\%$) & --- & \texttt{bit\_plane\_msb + BI} & --- \\
+2D $4\,\mu\text{m}$ HB & \texttt{INT8} & 1.167 & 1.125 ($0.962\times$ Miller) & 1.125 & \texttt{word\_contig + BI} & \textbf{0.918} ($-21.4\%$) \\
+2D $4\,\mu\text{m}$ HB & \texttt{MXFP8} & 1.167 & 0.975 ($-16.5\%$) & 0.975 & \texttt{bit\_plane\_msb + BI} & \textbf{0.820} ($-29.7\%$) \\
+2D $4\,\mu\text{m}$ HB & \texttt{NVFP4} & 1.167 & \textbf{1.327} ($+13.7\%$) & 1.311 & \texttt{col\_major + BI} & \textbf{1.090} ($-17.8\%$ vs raw) \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
 \begin{enumerate}[leftmargin=1.5em]
-\item \textbf{\texttt{BF16}:} Quasi-static upper exponent bits reduce $\alpha_{01}$ by $29.26\%$ vs.\ uniform $0.25$ ($-30.0\%$ energy raw on 2D $4\,\mu\text{m}$ HB).
-\item \textbf{\texttt{INT8}:} Two's-complement sign extension induces same-direction switching on adjacent bits ($0.909\times$ Miller raw on 1D \texttt{M6}). Consequently, \textbf{\texttt{word\_contiguous\_raw} ($44.65\,\text{fJ/b}$) outperforms $2.0\times$-area \texttt{V-S-G-S-V-S} shielding ($49.59\,\text{fJ/b}$)}, because AC-ground shields break beneficial common-mode coupling cancellation.
-\item \textbf{\texttt{MXFP8}:} Word-contiguous ordering suffers anti-correlated exponent transitions ($1.048\times$ Miller on 1D \texttt{M6}). \textbf{\texttt{bit\_plane\_msb\_grouped} raw} eliminates this penalty with zero extra wires ($+4.72\%$ on 1D \texttt{M6}), and pairing with 8-lane Stan--Burleson Bus-Invert ($1.125\times$ wires) achieves \textbf{$-29.7\%$ vs.\ uniform random} on 1D \texttt{M6} and $-15.8\%$ vs.\ raw on 2D $4\,\mu\text{m}$ HB (more than doubling word-contiguous Bus-Invert).
-\item \textbf{\texttt{NVFP4}:} Shared FP8 E4M3 scale nibbles add $+12.5\%$ physical wire traffic, causing uniform $\alpha=0.25$ to underpredict raw \texttt{NVFP4} by $13.65\%$ on 2D $4\,\mu\text{m}$ HB; \texttt{col\_major\_bitplane + Bus-Invert} recovers $+17.83\%$.
+\item \textbf{\texttt{BF16}:} Quasi-static upper exponent bits reduce $\alpha_{01}$ by $29.26\%$ vs.\ uniform $0.25$ ($0.1768$ vs.\ $0.25$), cutting 2D $4\,\mu\text{m}$ HB energy by $30.03\%$ raw.
+\item \textbf{\texttt{INT8} Shielding Paradox:} Two's-complement sign extension creates positive neighbor correlation ($0.9087\times$ Miller on 1D \texttt{M6}). \texttt{V-S-G-S-V-S} AC-ground shields destroy this beneficial common-mode cancellation, making \texttt{word\_contiguous\_raw} ($44.65\,\text{fJ/b}$) strictly beat $2\times$-area shielding ($49.59\,\text{fJ/b}$).
+\item \textbf{\texttt{MXFP8} Bit-Plane Rescue:} Word-contiguous \texttt{MXFP8} suffers $1.0485\times$ Miller anti-correlation on 1D \texttt{M6}; \texttt{bit\_plane\_msb\_grouped} removes it with zero extra wires ($+4.72\%$), and pairing with Bus-Invert achieves $-29.7\%$ vs.\ uniform random.
+\item \textbf{\texttt{NVFP4} Scale Tax:} Shared FP8 E4M3 scale nibbles add $+12.5\%$ wire traffic, causing uniform $\alpha=0.25$ to \emph{underpredict} raw \texttt{NVFP4} by $13.65\%$ on 2D $4\,\mu\text{m}$ HB; \texttt{col\_major\_bitplane + BI} recovers $+17.83\%$.
+\end{enumerate}
+
+\section{Quantifying Three \texttt{Omelet} (ISCA~2026) Blindspots}
+Using \texttt{omelet\_blindspot\_demo} in \texttt{day4\_frontier.json}, we directly quantify the errors committed by static lookup-table simulators:
+\begin{enumerate}[leftmargin=1.5em]
+\item \textbf{StrongARM 3D Penalty:} Static low-swing scaling predicts $0.96\,\text{fJ/b}$ on a $4\,\mu\text{m}$ 3D bond; live BSIM4 StrongARM measures $33.41\,\text{fJ/b}$---a \textbf{$34.76\times$ static underprediction} and \textbf{$8.55\times$ penalty} over full-swing CMOS ($3.91\,\text{fJ/b}$).
+\item \textbf{Pitch Scaling Below $p^*$:} Scaling nominal pitch $4.0\to 1.5\,\mu\text{m}$ with a StrongARM receiver ($p^* = 4.99\,\mu\text{m}$) predicts $7.11\times$ bandwidth gain ($p^{-2}$), whereas actual bandwidth saturates at $196.29\,\text{TB/s}$ (\textbf{$7.11\times$ overprediction}).
+\item \textbf{SRAM Overhang Cliff:} Scaling 3D SRAM $16\to 64\,\text{MB}$ over a $101.74\,\text{mm}^2$ logic die pushes $A_{\text{SRAM}}/A_{\text{logic}}$ from $0.86\to 3.43$, multiplying horizontal \texttt{M8} redistribution energy \textbf{$8.74\times$} ($0.0273\to 0.2388\,\text{pJ/b}$) and causing bond-only models ($0.00165\,\text{pJ/b}$) to underpredict real data-movement energy by \textbf{$184.9\times$}.
 \end{enumerate}
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=\linewidth]{../results/fig12_ct_matrix_shielding_vs_businvert.png}
-\caption{1D \texttt{M6} and 2D $4\,\mu\text{m}$ hybrid-bond $C_T$ supply energy across \texttt{Raw}, \texttt{Bus-Invert}, and \texttt{V-S-G-S-V-S} shielding, showing why Bus-Invert dominates on Area--Delay--Energy (ADE) product.}
-\label{fig:ct_shield}
+\caption{1D \texttt{M6} and 2D $4\,\mu\text{m}$ hybrid-bond $C_T$ supply energy across \texttt{Raw}, \texttt{Bus-Invert}, and \texttt{V-S-G-S-V-S} shielding.}
+\label{fig:ch5_ct}
 \end{figure}
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.95\linewidth]{../results/fig16_real_qwen3_ct_packing.png}
 \caption{Real \texttt{Qwen3-0.6B} \texttt{safetensors} $C_T$ energy vs.\ uniform $\alpha=0.25$ (left) and spatial bit-packing $\times$ Bus-Invert savings on 1D \texttt{M6} (right).}
-\label{fig:ct_qwen3_full}
+\label{fig:ch5_qwen3}
 \end{figure}
 
 % ==============================================================================
-\section{Software Simulation Stack Engineering}
+\chapter{Tile Floorplanning, Memory Tiers, and Thermal Power-Density Pareto}
 % ==============================================================================
 
-\texttt{noblewoods} is engineered as a modular, deterministic, end-to-end Python + \texttt{ngspice 47} pipeline (`python3 scripts/reproduce\_all.py`):
-\begin{itemize}[leftmargin=1.5em]
-\item \textbf{\texttt{silicon/}:} \texttt{tech\_45nm.py} defines the physical 45\,nm stack and bottom-up `CPP/M1` cell geometry; \texttt{analytical.py} implements closed-form Bakoglu, logical effort, $\alpha$-power $V_{\text{DD}}$, and sequential capture equations; \texttt{spice\_gen.py} emits parametric BSIM4 netlists and Spectre \texttt{.scs} decks; \texttt{spice\_runner.py} executes \texttt{ngspice -b} in isolated temp files, integrates $I(V_{\text{DD}})$ over exact full cycles to compute $E_{\text{cycle}} = |Q_{\text{tot}}| V_{\text{DD}}$, and safely catches PVT `.meas` failures.
-\item \textbf{\texttt{arch/tile.py}:} Models a $256\times 256$ systolic MAC tile ($101.74\,\text{mm}^2$, $1.8\,\text{GHz}$, $235.9\,\text{TOPS}$ FP8 / $471.9\,\text{TOPS}$ FP4, $0.16\,\text{pJ/MAC}$ FP8, $0.085\,\text{pJ/MAC}$ FP4) + banked 6T SRAM ($0.065\,\text{pJ/bit}$ array + \texttt{M4} sub-bank redistribution) under \texttt{iso\_capacity}, \texttt{iso\_footprint}, \texttt{iso\_bandwidth}, \texttt{iso-100\,mm$^2$}, 2D layout patterns (\texttt{Slab}, \texttt{Ring}, \texttt{Checkerboard}), and external memory tiers (\texttt{dram\_3d\_stacked}, \texttt{hbm\_25d\_interposer}, \texttt{off\_chip\_lpddr\_dram}).
-\item \textbf{\texttt{workloads/}:} \texttt{weight\_stats.py} loads local \texttt{safetensors} (or deterministic fallback) and evaluates 1D/2D $C_T$ matrices; \texttt{models.py} builds exact per-layer operator graphs for \texttt{Dense-3B-GQA}, \texttt{Inkling 2 Mini}, \texttt{Qwen4-35B-A3B}, and training workloads (\texttt{AdamW}, \texttt{Dense Muon}, \texttt{Sparse-Active Muon}); \texttt{roofline\_bridge.py} solves Dual Rooflines, 64-tile collectives (\texttt{TP All-Reduce}, \texttt{EP All-to-All}, \texttt{Loop-PP}), and constrained `W/mm$^2$` + TPOT Pareto frontiers.
-\item \textbf{\texttt{scripts/della\_qwen4\_ct\_job.py} \& \texttt{della\_qwen4\_ct\_slurm.sh}:} Standalone 0-GPU CPU Slurm package using \texttt{safetensors} `mmap` to sample attention, DeltaNet, router, and expert slices from \texttt{/scratch/gpfs/GOENKA/as0714/models/Qwen4-35B-A3B} without copying the 70\,GB checkpoint.
-\end{itemize}
+\section{45\,nm Systolic Tile Architecture and Non-Strawman 2D Layouts}
+In \texttt{arch/tile.py}, each compute-memory tile comprises a $M_{\text{dim}}\times M_{\text{dim}}$ systolic MAC array (default $256\times 256 = 65{,}536$ MACs/cycle, $1150\,\mu\text{m}^2/\text{MAC} \times 1.35$ control overhead $\implies A_{\text{logic}} = 101.74\,\text{mm}^2$) and $M_{\text{SRAM}}$ MB of banked 6T SRAM ($0.65\,\mu\text{m}^2/\text{bit}$ effective). Core frequency scales with 26 FO4 delays (capped at $1.8\,\text{GHz}$ at $1.0\,\text{V}$), yielding $235.93\,\text{TOPS}$ FP8 ($0.16\,\text{pJ/MAC}$) and $471.86\,\text{TOPS}$ FP4 ($0.085\,\text{pJ/MAC}$). Every topology pays the $65\,\text{fJ/bit}$ SRAM array floor and \texttt{M4} subbank redistribution ($L_{\text{sub}} = 0.25\sqrt{A_{\text{SRAM}}/256}$).
 
-% ==============================================================================
-\section{Architecture, Memory Tiers, and Thermal Power-Density Pareto}
-% ==============================================================================
+To avoid strawman 2D comparisons, we model three planar layouts (\texttt{2D Slab}, \texttt{2D Perimeter Ring}, and \texttt{4x4 Clustered Checkerboard} with an explicit $0.18\times$ global \texttt{M8} partial-sum reduction tax) alongside \texttt{2.5D Interposer} and \texttt{3D 4$\mu$m @ 0.65V} at $16\,\text{MB}$ iso-capacity ($B=8, S=4096$, Table~\ref{tab:layout_comp}, Fig.~\ref{fig:ch6_layouts}).
 
-\subsection{Non-Strawman 2D Layouts vs.\ 2.5D vs.\ 3D Overhang Cliff}
-At $16\,\text{MB}$ iso-capacity ($B=8, S=4096$, Fig.~\ref{fig:25d_layouts}), clustering 2D into a $4\times 4$ \texttt{Checkerboard} ($209.8 / 311.9\,\text{Tok/J}$ for Inkling / Qwen4, even after an explicit $0.18\times$ global \texttt{M8} partial-sum reduction tax) beats \texttt{2.5D Interposer} ($188.1 / 281.1\,\text{Tok/J}$), while \texttt{3D $4\,\mu\text{m}$ @ $0.65\,\text{V}$} reaches $936.8 / 1468.8\,\text{Tok/J}$ ($4.5\times\text{--}4.7\times$ over \texttt{2D Checkerboard}). However, pushing 3D SRAM capacity past $A_{\text{SRAM}} > 1.15\,A_{\text{logic}}$ triggers the \textbf{3D SRAM overhang cliff} (Fig.~\ref{fig:iso_cliff}): bits on the overhanging perimeter must travel over lossy horizontal \texttt{M8} wires to reach a bond, crashing efficiency $783 \to 535 \to 310\,\text{Tok/J}$ ($16\to 32\to 64\,\text{MB}$). Under iso-$100\,\text{mm}^2$ footprint optimization, optimal logic fraction $\phi^*$ diverges by model: \texttt{Dense-3B-GQA} peaks at $\phi^* = 0.85$ ($2.75\,\text{MB}$ SRAM), whereas \texttt{Inkling 2 Mini} peaks at $\phi^* = 0.15$ ($15.59\,\text{MB}$ SRAM) to retain looped weights.
+\begin{table}[H]
+\centering
+\caption{Non-strawman 2D layouts vs.\ 2.5D Interposer vs.\ 3D $4\,\mu\text{m}$ @ $0.65\,\text{V}$ ($16\,\text{MB}$ iso-capacity, $B=8, S=4096$).}
+\label{tab:layout_comp}
+\small
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{Topology / Layout} & \textbf{BW (TB/s)} & \textbf{Wire $L$ (mm)} & \textbf{$E_{\text{move}}$ (pJ/b)} & \textbf{Inkling Tok/J} & \textbf{Qwen4 Tok/J} & \textbf{Qwen4 Tok/s} \\
+\midrule
+\texttt{2D Slab} & 1.97 & 9.71 & 1.326 & 99.4 & 146.4 & 3,011 \\
+\texttt{2D Ring} & 3.47 & 6.80 & 0.970 & 134.4 & 198.5 & 5,296 \\
+\texttt{2D Checkerboard} ($4\times 4$) & 5.95 & 2.72 & 0.610 & 209.8 & 311.9 & 9,076 \\
+\texttt{2.5D Interposer} & 0.37 & 10.21 & 0.697 & 188.1 & 281.1 & 563 \\
+\textbf{\texttt{3D $4\,\mu$m @ 0.65V}} & \textbf{306.71} & \textbf{0.146} & \textbf{0.094} & \textbf{936.8} & \textbf{1,468.8} & \textbf{84,824} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Iso-Regimes, SRAM Overhang Cliff, and Iso-$100\,\text{mm}^2$ Co-Design}
+Sweeping 3D SRAM capacity from $16\to 64\,\text{MB}$ (Fig.~\ref{fig:ch6_iso}) exposes the \textbf{3D SRAM overhang cliff}: once $A_{\text{SRAM}} > 1.15\,A_{\text{logic}}$, bits on the overhanging perimeter must route horizontally over lossy \texttt{M8} wires to reach a hybrid bond, crashing efficiency $783\to 535\to 310\,\text{Tok/J}$. Under strict iso-$100\,\text{mm}^2$ footprint optimization (Fig.~\ref{fig:ch6_isodie}), optimal logic area fraction $\phi^*$ diverges by workload: \texttt{Dense-3B-GQA} and \texttt{Qwen4-35B-A3B} peak at $\phi^*=0.85$ ($2.75\,\text{MB}$ SRAM, $1449.6$ and $1511.6\,\text{Tok/J}$ on 3D), whereas \texttt{Inkling 2 Mini} peaks at $\phi^*=0.35$ ($11.92\,\text{MB}$ SRAM, $940.3\,\text{Tok/J}$) on 3D and $\phi^*=0.15$ ($15.59\,\text{MB}$ SRAM) on 2D to retain looped weights on-die.
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.95\linewidth]{../results/fig9_25d_interposer_and_layouts.png}
 \caption{2.5D passive interposer \texttt{ngspice} verification and 2D \texttt{Slab/Ring/Checkerboard} vs.\ 2.5D vs.\ 3D \texttt{Tokens/J}.}
-\label{fig:25d_layouts}
+\label{fig:ch6_layouts}
 \end{figure}
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.95\linewidth]{../results/fig7_iso_regimes_and_sram_scaling.png}
 \caption{3D SRAM overhang cliff ($16\to 64\,\text{MB}$) under iso-capacity, iso-footprint, and iso-bandwidth constraints.}
-\label{fig:iso_cliff}
+\label{fig:ch6_iso}
 \end{figure}
 
-\subsection{External Spill Tiers and the $0.85\,\text{W/mm}^2$ Thermal Ceiling}
-When models spill beyond on-die SRAM (\texttt{dram\_3d\_stacked}: $1.1\,\text{pJ/b}, 12\,\text{TB/s}$; \texttt{hbm\_25d\_interposer}: $4.2\,\text{pJ/b}, 2.4\,\text{TB/s}$; \texttt{off\_chip\_lpddr}: $12.5\,\text{pJ/b}, 0.4\,\text{TB/s}$), moving from 2.5D HBM to 3D-DRAM at $B=8$ boosts Inkling ($18.0\to 62.9\,\text{Tok/J}$) and Qwen4 ($49.8\to 172.1\,\text{Tok/J}$) by $3.5\times$ efficiency and $5.0\times$ throughput (Fig.~\ref{fig:spill_coll}). However, sweeping $1,200$ iso-$100\,\text{mm}^2$ candidates under TPOT $\le 15\,\text{ms}$ and air cooling ($\le 0.85\,\text{W/mm}^2$, Fig.~\ref{fig:pareto_full}) exposes a fundamental thermal bottleneck: continuous $12\,\text{TB/s} \times 1.1\,\text{pJ/b} = 105.6\,\text{W}$ \texttt{3D-DRAM} spill violates $0.85\,\text{W/mm}^2$ across all $720/720$ 3D points on Inkling and Qwen4, making \texttt{2D Checkerboard} ($273.6\,\text{Tok/J}$ Qwen4) the air-cooled \texttt{3D-DRAM} winner until liquid cooling ($1.50\,\text{W/mm}^2$) or higher-AI Dense-3B ($392.7\,\text{Tok/J}$ at $0.72\,\text{W/mm}^2$) unlocks 3D.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\linewidth]{../results/fig10_iso_die_codesign_maps.png}
+\caption{Iso-$100\,\text{mm}^2$ logic-vs.-SRAM co-design maps ($\phi \in [0.15, 0.85]$) across models and packaging topologies.}
+\label{fig:ch6_isodie}
+\end{figure}
+
+\section{External Memory Tiers and the $0.85\,\text{W/mm}^2$ Thermal Pareto}
+Because frontier models exceed $16\,\text{MB}$ on-die SRAM, we model three external spill tiers in \texttt{get\_external\_memory\_spec}: \texttt{dram\_3d\_stacked} ($1.1\,\text{pJ/b}, 12.0\,\text{TB/s}, 8\,\text{GB}$), \texttt{hbm\_25d\_interposer} ($4.2\,\text{pJ/b}, 2.4\,\text{TB/s}, 36\,\text{GB}$), and \texttt{off\_chip\_lpddr\_dram} ($12.5\,\text{pJ/b}, 0.4\,\text{TB/s}, 128\,\text{GB}$). Sweeping $1{,}200$ iso-$100\,\text{mm}^2$ candidates under $\text{TPOT} \le 15\,\text{ms}$ and thermal power-density caps ($P/A_{\text{die}} \le 0.85\,\text{W/mm}^2$ air-cooled vs.\ $1.50\,\text{W/mm}^2$ liquid-cooled, Table~\ref{tab:pareto_thermal}, Fig.~\ref{fig:ch6_pareto}) reveals a decisive thermal cliff: driving $12\,\text{TB/s}$ of \texttt{3D-DRAM} spill at $1.1\,\text{pJ/b}$ dissipates $105.6\,\text{W}$ ($> 1.0\,\text{W/mm}^2$), violating air cooling across \textbf{all $720/720$ 3D candidates} on Inkling and Qwen4! Thus \texttt{2D Checkerboard} ($273.62\,\text{Tok/J}$ Qwen4) wins air-cooled \texttt{3D-DRAM} until liquid cooling ($1.50\,\text{W/mm}^2$, unlocking 3D at $304.03\,\text{Tok/J}$ and $2.17\,\text{ms}$ TPOT) or higher-AI \texttt{Dense-3B} ($392.67\,\text{Tok/J}$ at $0.721\,\text{W/mm}^2$) is deployed.
+
+\begin{table}[H]
+\centering
+\caption{Iso-$100\,\text{mm}^2$ constrained Pareto optima ($\text{TPOT} \le 15\,\text{ms}$, $1{,}200$ candidates per sweep).}
+\label{tab:pareto_thermal}
+\small
+\resizebox{\linewidth}{!}{
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+\textbf{Workload \& Tier} & \textbf{Cap ($\text{W/mm}^2$)} & \textbf{Feasible} & \textbf{Winner} & \textbf{$\phi^*$} & \textbf{Tok/J} & \textbf{TPOT (ms)} & \textbf{$\text{W/mm}^2$} \\
+\midrule
+\texttt{Dense-3B + 3D-DRAM} & 0.85 (Air) & 543 / 1200 & \texttt{3d\_hybrid} & 0.80 & 392.67 & 2.37 & 0.721 \\
+\texttt{Inkling + 3D-DRAM} & 0.85 (Air) & 300 / 1200 & \texttt{2d\_checkerboard} & 0.80 & 138.49 & 8.79 & 0.537 \\
+\texttt{Qwen4 + 3D-DRAM} & 0.85 (Air) & 354 / 1200 & \texttt{2d\_checkerboard} & 0.80 & 273.62 & 4.63 & 0.516 \\
+\texttt{Qwen4 + 3D-DRAM} & 1.50 (Liq) & 1074 / 1200 & \texttt{3d\_hybrid} & 0.80 & \textbf{304.03} & \textbf{2.17} & 1.017 \\
+\texttt{Qwen4 + 2.5D-HBM} & 0.85 (Air) & 905 / 1200 & \texttt{3d\_hybrid} & 0.35 & 86.13 & 9.39 & 0.829 \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=\linewidth]{../results/fig17_power_density_pareto_sla.png}
 \caption{Iso-$100\,\text{mm}^2$ constrained Pareto frontier under TPOT $\le 15\,\text{ms}$ comparing $0.85\,\text{W/mm}^2$ air-cooled vs.\ $1.50\,\text{W/mm}^2$ liquid-cooled limits.}
-\label{fig:pareto_full}
+\label{fig:ch6_pareto}
 \end{figure}
 
 % ==============================================================================
-\section{Dual-Roofline ML Systems, Collectives, and CS~312 Training}
+\chapter{Frontier LLM Operator Graphs and Dual Time--Energy Rooflines}
 % ==============================================================================
 
-\subsection{Time Roofline $\neq$ Energy Roofline ($B_{\text{crit}}^{\text{time}} \ll B_{\text{crit}}^{\text{energy}}$)}
-Coupling Williams' Time Roofline ($T = \max(\text{FLOPs}/C_{\text{peak}}, \text{Bytes}/W_{\text{link}})$) to Choi's Energy Roofline ($E = \text{MACs}\cdot E_{\text{MAC}} + \text{Bits}\cdot E_{\text{move}}$) defines two distinct ridge points:
+\section{Exact Per-Layer Operator Graphs}
+In \texttt{workloads/models.py}, we construct exact per-layer operator graphs (with coupon-collector unique experts $\mathbb{E}[U(B)] = E\,[1 - (1 - K/E)^{1 + (B-1)(1-0.15)}]$):
+\begin{itemize}[leftmargin=1.5em]
+\item \textbf{\texttt{Dense-3B-GQA}:} 28 layers, $d=2560, d_{\text{ff}}=6912$ SwiGLU, $20\text{Q}/4\text{KV}$ heads ($d_h=128$), INT8 weights, BF16 KV cache growing as $O(S)$.
+\item \textbf{\texttt{Inkling 2 Mini}:} 24 physical layers $\to$ 48 logical passes (layers 0--5 once, 6--17 looped $3\times$, 18--23 once); $d=2304, 24\text{Q}/8\text{KV}$ ($d_h=96$), 20 sliding-window ($S\le 1024$) + 4 global layers; 128 routed experts, top-8 active ($d_{\text{ff,exp}}=1200$, $\sim 26.4\text{B}$ physical / $\sim 5.4\text{B}$ visits); native \texttt{NVFP4} ($0.5625\,\text{B/param}$) on layers 0--19 and \texttt{MXFP8} ($1.03125\,\text{B/param}$) on layers 20--23.
+\item \textbf{\texttt{Qwen4-35B-A3B}:} 40 layers = $10\times(3\text{ Gated DeltaNet} + 1\text{ Qwen Sparse Attention})$; $d=2048$, 256 routed + 1 shared expert, top-8 active ($d_{\text{ff,exp}}=512$). DeltaNet uses $32$ V heads, $16$ QK heads, $d_h=128$ with a \emph{fixed} $32\times 128\times 128$ BF16 recurrent state independent of $S$; QSA uses $16\text{Q}/2\text{KV}$ ($d_h=256$) with a 2048-token sparse indexer; plus a $20.5\text{B}$ Engram N-gram lookup table ($64\,\text{KB/token}$ pure gather, 0 MACs).
+\end{itemize}
+
+\section{Dual Time--Energy Roofline Theory}
+Coupling Williams' Time Roofline ($T_{\text{step}} = \max(\text{FLOPs}/C_{\text{peak}}, \text{Bytes}/W_{\text{link}})$) to Choi's Energy Roofline ($E_{\text{step}} = \text{MACs}\cdot E_{\text{MAC}} + \text{Bits}\cdot E_{\text{move}}$) defines two distinct ridge points:
 \begin{equation}
-B_{\text{crit}}^{\text{time}} = \frac{C_{\text{peak}}}{W_{\text{link}}(M,p,V_{\text{DD}})}, \qquad
-B_{\text{crit}}^{\text{energy}} = \frac{E_{\text{move}}(M,p,V_{\text{DD}},\alpha)}{E_{\text{MAC}}} .
+B_{\text{crit}}^{\text{time}} \;\Longleftrightarrow\; \text{AI} = \frac{C_{\text{peak}}}{W_{\text{link}}(M,p,V_{\text{DD}})}, \qquad
+B_{\text{crit}}^{\text{energy}} \;\Longleftrightarrow\; \text{AI}_{\text{bit}} = \frac{E_{\text{move}}(M,p,V_{\text{DD}},\alpha)}{E_{\text{MAC}}}.
 \end{equation}
-Because 3D bonding increases $W_{\text{link}}$ by $\sim 155\times$ ($1.97 \to 306.7\,\text{TB/s}$), $B_{\text{crit}}^{\text{time}}$ collapses to $1$ on both Inkling 2 Mini and Qwen4-35B-A3B, whereas the $65\,\text{fJ/bit}$ SRAM floor + $27\,\text{fJ/bit}$ redistribution holds $B_{\text{crit}}^{\text{energy}} = 64$ (Fig.~\ref{fig:dual_roof}). Between $B=1$ and $B=64$, the chip is $100\%$ compute-bound in latency yet spends $50\%\text{--}84\%$ of its joules moving bits.
+Because 3D hybrid bonding boosts $W_{\text{link}}$ by $\sim 155\times$ ($1.97\to 306.7\,\text{TB/s}$), $B_{\text{crit}}^{\text{time}}$ collapses to \textbf{1} on both Inkling 2 Mini and Qwen4-35B-A3B, whereas the $65\,\text{fJ/bit}$ SRAM floor + $27\,\text{fJ/bit}$ redistribution holds $B_{\text{crit}}^{\text{energy}} = \textbf{64}$ (Fig.~\ref{fig:ch7_dual}). Between $B=1$ and $B=64$, the chip is $100\%$ compute-bound in latency yet burns $50\%\text{--}84\%$ of its joules moving bits. At $B=64$ on Inkling 3D, black-box \texttt{GenZ} predicts $27{,}964\,\text{tok/s}$ and $0.0\,\text{mJ}$ wire energy, missing $23.36\,\text{mJ}$ ($47.1\%$ of total chip energy!).
+
+Figs.~\ref{fig:ch7_2d3d},~\ref{fig:ch7_ctx}, and~\ref{fig:ch7_ablation} show the 2D vs.\ 3D \texttt{Inkling} and \texttt{Qwen4} scaling, the flat $128\text{K}$ context behavior of DeltaNet vs.\ Dense-3B, the \texttt{Inkling} loop SRAM retention cliff ($581.8\to 864.4\,\text{Tok/J}$ as cache hit goes $0\to 1$), and \texttt{Qwen4} precision + Bus-Invert ablations ($349.6\to 950.1\,\text{Tok/J}$ from BF16 Raw to NVFP4 + Bus-Invert).
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.95\linewidth]{../results/fig3_dual_roofline_phase.png}
 \caption{Dual-Roofline phase diagram showing the ``compute-bound in time ($B \ge 1$), wire/SRAM-bound in energy ($B < 64$)'' regime.}
-\label{fig:dual_roof}
+\label{fig:ch7_dual}
 \end{figure}
 
-\subsection{64-Tile Collectives and \texttt{AdamW} vs.\ Sparse-Active \texttt{Muon}}
-Across a 64-tile cluster ($\text{TP}=4, \text{EP}=8, \text{PP}=2, B=64$, Fig.~\ref{fig:spill_coll}):
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\linewidth]{../results/fig4_inkling_vs_qwen4_2d_vs_3d.png}
+\caption{End-to-end \texttt{Tokens/s} and \texttt{Tokens/J} for \texttt{Dense-3B}, \texttt{Inkling 2 Mini}, and \texttt{Qwen4-35B-A3B} across 2D and 3D.}
+\label{fig:ch7_2d3d}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\linewidth]{../results/fig5_context_and_bit_coupling.png}
+\caption{Context length scaling ($4\text{K}\to 128\text{K}$, showing flat DeltaNet state vs.\ $O(S)$ Dense KV) and Miller bit-coupling.}
+\label{fig:ch7_ctx}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\linewidth]{../results/fig8_inkling_loop_cliff_and_qwen4_ablations.png}
+\caption{Left: \texttt{Inkling 2 Mini} looped-core SRAM retention cliff. Right: \texttt{Qwen4-35B-A3B} precision + Bus-Invert ablations.}
+\label{fig:ch7_ablation}
+\end{figure}
+
+% ==============================================================================
+\chapter{64-Tile Collectives, \texttt{Loop-PP}, and CS~312 Training}
+% ==============================================================================
+
+\section{64-Tile Collective Fabrics and \texttt{Loop-PP}}
+Across a 64-tile cluster ($\text{TP}=4, \text{EP}=8, \text{PP}=2, B=64$, Fig.~\ref{fig:ch8_coll}), we derive inter-tile collective fabrics (\texttt{eval\_collective\_fabric}) directly from 45\,nm physics:
 \begin{itemize}[leftmargin=1.5em]
-\item \textbf{\texttt{Loop-PP} vs.\ Unrolled 1F1B (Inkling):} \texttt{Loop-PP} cyclic back-edges avoid $3\times$ weight duplication and drain bubbles, improving throughput $+20.7\%$ on-die ($2.56\text{M}$ vs.\ $2.12\text{M tok/s}$) and $+26.4\%$ with \texttt{3D-DRAM} spill ($993\text{k}$ vs.\ $785\text{k tok/s}$).
-\item \textbf{MoE \texttt{All-to-All} + \texttt{TP} (Qwen4):} Collective energy drops $20.5\times$ from 2D NoC ($3.32\,\text{mJ}$) / 2.5D RDL ($3.15\,\text{mJ}$) to 3D HB ($0.16\,\text{mJ}$).
-\item \textbf{CS~312 Training (\texttt{AdamW} vs.\ \texttt{Sparse-Active Muon}, Fig.~\ref{fig:muon_full}):} \texttt{AdamW} streams $\sim 16\,\text{B/param}$ of master weights and $(m,v)$ moments at $\sim 6\,\text{FLOPs/param}$. Dense \texttt{Muon} shrinks state traffic to $\sim 6\,\text{B/param}$ via 5 Newton--Schulz orthogonalization iterations ($\sim 15 m n \min(m,n)$ MACs), but wastes compute on cold MoE experts. Restricting Newton--Schulz updates to touched active experts (\texttt{sparse\_active\_muon=True}) with $80\%$ collective overlap cuts $B=1$ latency $9.5\times$ (Inkling) and $5.6\times$ (Qwen4). On \texttt{2.5D+HBM}, \texttt{SparseMuon} beats \texttt{AdamW} in step latency across $B=1\text{--}32$ ($2.14\times$ at $B=1$, $1.74\times$ at $B=4$) \emph{and} beats \texttt{AdamW} in $\text{Tokens/J}$ across $B\le 8$ ($+66.6\%$ at $B=1$, $+30.8\%$ at $B=4$) while collapsing $B_{\text{crit}}^{\text{energy}}$ from $32\to 1$.
+\item \textbf{\texttt{Loop-PP} vs.\ Unrolled 1F1B (Inkling):} \texttt{Loop-PP} cyclic back-edges avoid $3\times$ weight duplication and pipeline drain bubbles, boosting throughput \textbf{$+20.7\%$} on-die ($2.56\text{M}$ vs.\ $2.12\text{M tok/s}$) and \textbf{$+26.4\%$} with \texttt{3D-DRAM} spill ($992.6\text{k}$ vs.\ $785.5\text{k tok/s}$).
+\item \textbf{MoE \texttt{All-to-All} + \texttt{TP} (Qwen4):} Collective energy drops \textbf{$20.5\times$} from \texttt{2D NoC} ($3.32\,\text{mJ}$) / \texttt{2.5D RDL} ($3.15\,\text{mJ}$) to \texttt{3D HB} ($0.16\,\text{mJ}$). Moving from \texttt{2.5D HBM} to \texttt{3D-DRAM} boosts 64-tile \texttt{Qwen4} efficiency $3.3\times$ ($106.6\to 353.4\,\text{Tok/J}$) and throughput $4.0\times$ ($491.9\text{k}\to 1.99\text{M tok/s}$).
 \end{itemize}
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=\linewidth]{../results/fig13_collectives_and_3d_dram_spill.png}
 \caption{External spill tiers (\texttt{3D-DRAM} vs.\ \texttt{2.5D HBM}), 64-tile \texttt{Qwen4} fabric scaling, and \texttt{Inkling} \texttt{Loop-PP} vs.\ naive 1F1B.}
-\label{fig:spill_coll}
+\label{fig:ch8_coll}
+\end{figure}
+
+\section{CS~312 Training: \texttt{AdamW} vs.\ \texttt{Dense Muon} vs.\ \texttt{Sparse-Active Muon}}
+In \texttt{build\_training\_step\_workload}, \texttt{AdamW} streams $\sim 16\,\text{B/param}$ of FP32 master weights, gradients, and $(m,v)$ moments at $\sim 6\,\text{FLOPs/param}$. \texttt{Muon} shrinks state traffic to $\sim 6\,\text{B/param}$ (momentum only) while performing 5 Newton--Schulz matrix orthogonalization iterations ($\sum 15 m n \min(m,n)$ MACs across 2D weight matrices).
+
+However, naive \textbf{\texttt{Dense Muon}} orthogonalizes all 256 cold MoE experts on every step, exploding latency at small batch sizes (Fig.~\ref{fig:ch8_train_dual}). Enabling \textbf{\texttt{Sparse-Active Muon}} (\texttt{sparse\_active\_muon=True}, orthogonalizing only the $\mathbb{E}[U(B)]$ touched experts plus dense/shared matrices) with $80\%$ collective overlap cuts $B=1$ latency $9.5\times$ (Inkling) and $5.6\times$ (Qwen4). On \texttt{2.5D+HBM} ($S=1024$, Table~\ref{tab:muon_table}, Fig.~\ref{fig:ch8_muon}), \texttt{Sparse-Active Muon} strictly beats \texttt{AdamW} in step latency across $B=1\text{--}32$ ($2.14\times$ at $B=1$, $1.74\times$ at $B=4$) \emph{and} beats \texttt{AdamW} in $\text{Tokens/J}$ across $B\le 8$ ($+66.6\%$ at $B=1$, $+30.8\%$ at $B=4$) while collapsing $B_{\text{crit}}^{\text{energy}}$ from $32\to 1$.
+
+\begin{table}[H]
+\centering
+\caption{64-tile \texttt{Qwen4-35B-A3B} training ($S=1024$) on \texttt{2.5D+HBM}: \texttt{AdamW} vs.\ \texttt{Sparse-Active Muon + Overlap} vs.\ \texttt{Dense Muon}.}
+\label{tab:muon_table}
+\small
+\begin{tabular}{@{}cccccc@{}}
+\toprule
+\textbf{Batch $B$} & \textbf{AdamW (ms)} & \textbf{SparseMuon (ms)} & \textbf{DenseMuon (ms)} & \textbf{AdamW (Tok/J)} & \textbf{SparseMuon (Tok/J)} \\
+\midrule
+1 & 36.39 & \textbf{17.01} ($2.14\times$) & 52.84 & 37.76 & \textbf{62.92} ($+66.6\%$) \\
+2 & 37.55 & \textbf{19.01} ($1.98\times$) & 54.00 & 71.89 & \textbf{108.72} ($+51.2\%$) \\
+4 & 39.88 & \textbf{22.95} ($1.74\times$) & 56.33 & 131.16 & \textbf{171.62} ($+30.8\%$) \\
+8 & 44.53 & \textbf{30.53} ($1.46\times$) & 60.98 & 223.17 & \textbf{244.00} ($+9.3\%$) \\
+16 & 53.84 & \textbf{44.71} ($1.20\times$) & 70.29 & \textbf{343.71} & 316.70 \\
+32 & 72.46 & \textbf{69.93} ($1.04\times$) & 88.91 & \textbf{470.88} & 389.49 \\
+64 & \textbf{115.35} & 118.27 & 131.80 & \textbf{577.77} & 470.83 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\linewidth]{../results/fig14_training_adamw_vs_muon_dual_roofline.png}
+\caption{Training Dual Roofline across \texttt{Dense-3B}, \texttt{Inkling 2 Mini}, and \texttt{Qwen4-35B-A3B} for \texttt{AdamW} vs.\ \texttt{Dense Muon}.}
+\label{fig:ch8_train_dual}
 \end{figure}
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=\linewidth]{../results/fig18_sparse_muon_overlap_training.png}
 \caption{64-tile \texttt{Qwen4-35B-A3B} training ($S=1024$): \texttt{Sparse-Active Muon} + $80\%$ overlap beats \texttt{AdamW} in both latency ($B\le 32$) and $\text{Tokens/J}$ ($B\le 8$) on \texttt{2.5D+HBM}.}
-\label{fig:muon_full}
+\label{fig:ch8_muon}
 \end{figure}
 
 % ==============================================================================
-\section{Cadence Spectre/Virtuoso Signoff Plan and Remaining Roadmap}
+\chapter{Software Simulation Stack and Automated Verification}
 % ==============================================================================
 
-All 19 unit and SPICE integration tests pass in $4.17\,\text{s}$ via \texttt{python3 scripts/reproduce\_all.py}. Two final external validation runs complete foundry and frontier-checkpoint signoff:
+\texttt{noblewoods} is engineered as a modular, deterministic Python + \texttt{ngspice 47} pipeline invoked via \texttt{python3 scripts/reproduce\_all.py}:
+\begin{itemize}[leftmargin=1.5em]
+\item \textbf{\texttt{silicon/}:} \texttt{tech\_45nm.py} (45\,nm stack, hybrid-bond RC, bottom-up \texttt{CPP/M1} cell layout geometry), \texttt{analytical.py} (Elmore, Bakoglu, logical effort, receiver zoo, sequential capture), \texttt{spice\_gen.py} (BSIM4 Level-54 netlists, 3-corner PVT, 13 Spectre \texttt{.scs} decks), and \texttt{spice\_runner.py} (isolated \texttt{ngspice -b} execution and \texttt{.meas} failure capture).
+\item \textbf{\texttt{arch/tile.py}:} $256\times 256$ MAC tile, 6T SRAM array + \texttt{M4} subbank redistribution, 2D \texttt{Slab}/\texttt{Ring}/\texttt{Checkerboard}, \texttt{2.5D Interposer}, \texttt{3D Hybrid}, and external spill tiers.
+\item \textbf{\texttt{workloads/}:} \texttt{weight\_stats.py} (\texttt{safetensors} loader + 1D/2D $C_T$ matrix evaluator), \texttt{models.py} (\texttt{Dense-3B}, \texttt{Inkling 2 Mini}, \texttt{Qwen4-35B-A3B}, \texttt{AdamW}/\texttt{Muon}/\texttt{SparseMuon}), and \texttt{roofline\_bridge.py} (Dual Rooflines, 64-tile collectives, constrained thermal/SLA Pareto solver).
+\item \textbf{\texttt{scripts/} \& \texttt{tests/}:} \texttt{run\_day1.py} through \texttt{run\_day5\_frontier.py} regenerate \texttt{results/day1..day5*.json} and \texttt{fig1..fig18.png}; \texttt{python3 -m unittest discover -s tests} passes all \textbf{19 unit and live SPICE integration tests in $4.170\,\text{s}$}.
+\end{itemize}
+
+% ==============================================================================
+\chapter{Cadence Spectre/Virtuoso Signoff Plan and Della Protocol}
+% ==============================================================================
+
+Two final external validation runs complete foundry and frontier-checkpoint signoff without altering any core conclusions:
 \begin{enumerate}[leftmargin=1.5em]
-\item \textbf{Cadence Spectre \& Virtuoso 45\,nm PDK Signoff (Princeton Server):} Because university 45\,nm PDKs cannot be redistributed publicly, \texttt{cadence\_decks/} ships 13 ready-to-run \texttt{.scs} calibration decks (\texttt{2D}, \texttt{2.5D}, \texttt{3D}, \texttt{StrongARM}, \texttt{Hiraki95}, and \texttt{Domino}). On the Cadence server: (a) swap the \texttt{TODO(Cadence)} model include with the 45\,nm PDK \texttt{models.scs} to tabulate \texttt{ngspice}-vs.-Spectre parity across \texttt{FF/TT/SS}; and (b) lay out three cells (\texttt{inv\_driver}, \texttt{tspc\_io}/\texttt{tg\_ff\_io}, \texttt{strongarm\_sa}) plus a $3\times 3$ \texttt{M8} pad-grid proxy over \texttt{M7} in Virtuoso (DRC/LVS/Quantus PEX) to replace bottom-up $A_{\text{I/O}}$ estimates with extracted $p^*$ and lateral fringing capacitance.
-\item \textbf{Della \texttt{Qwen4-35B-A3B} Real-Weight Job:} Once Duo/SSH ControlMaster is authenticated (\texttt{ssh -MNf della-tridao}), submit \texttt{scripts/della\_qwen4\_ct\_slurm.sh} ($0$ GPUs, $4$ CPUs, $16\,\text{GB}$ RAM) to measure real \texttt{Qwen4-35B-A3B} attention, Gated DeltaNet, router, and expert $C_T$ packing statistics alongside \texttt{Qwen3-0.6B}.
+\item \textbf{Cadence Spectre \& Virtuoso 45\,nm PDK Signoff (Princeton Server):} Because university 45\,nm PDKs cannot be redistributed publicly, \texttt{cadence\_decks/} ships \textbf{13 ready-to-run \texttt{.scs} decks} (\texttt{wire\_2d\_m6\_1000/2000/5000um.scs}, \texttt{interposer\_25d\_4000um.scs}, \texttt{bond\_3d\_2/4/10/40um.scs}, \texttt{low\_swing\_sa\_2d\_5000um.scs}, \texttt{low\_swing\_sa\_3d\_4um.scs}, \texttt{hiraki95\_cs\_2d\_5000um.scs}, \texttt{domino\_coupling\_2d\_m8\_3000um.scs}, and \texttt{domino\_coupling\_3d\_4um.scs}). On the Cadence server:
+\begin{enumerate}[label=(\alph*)]
+\item Swap the \texttt{TODO(Cadence)} model include with the 45\,nm PDK \texttt{models.scs} to verify \texttt{ngspice}-to-Spectre parity across \texttt{FF/TT/SS};
+\item Lay out three cells (\texttt{inv\_driver}, \texttt{tspc\_io}/\texttt{tg\_ff\_io}, \texttt{strongarm\_sa}) plus a $3\times 3$ \texttt{M8} pad-grid proxy over \texttt{M7} in Virtuoso (DRC/LVS/Quantus PEX) to replace bottom-up $A_{\text{I/O}}$ estimates with extracted $p^*$ and lateral fringing capacitance.
+\end{enumerate}
+\item \textbf{Della \texttt{Qwen4-35B-A3B} Real-Weight Job:} Once Duo/SSH ControlMaster is authenticated (\texttt{ssh -MNf della-tridao}), submit \texttt{scripts/della\_qwen4\_ct\_slurm.sh} ($0$ GPUs, $4$ CPUs, $16\,\text{GB}$ RAM) to run \texttt{scripts/della\_qwen4\_ct\_job.py}, which uses \texttt{safetensors} \texttt{mmap} to sample attention, Gated DeltaNet, router, and expert slices from \texttt{/scratch/gpfs/GOENKA/as0714/models/Qwen4-35B-A3B} without copying the $70\,\text{GB}$ checkpoint.
 \end{enumerate}
 
 \end{document}
