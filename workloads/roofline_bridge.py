@@ -29,6 +29,7 @@ from silicon.analytical import (
 )
 from silicon.tech_45nm import METAL_LAYERS_45NM, Tech45nm
 from workloads.models import (
+    _expected_unique_experts,
     ArchKind,
     ModelSummary,
     OperatorWorkload,
@@ -361,7 +362,8 @@ def _evaluate_model_core(
                     dn_fit = min(1.0, eff_sram_bytes / max(total_deltanet_bytes, 1.0))
                     ext_state_bytes = op.state_bytes * (1.0 - dn_fit)
             elif op.category == "ngram_lookup":
-                ngram_fp = max(op.state_footprint_bytes, 20.5e9)
+                # The op's own resident table size; 20.5 GB (Qwen4 Engram) only when none was given
+                ngram_fp = op.state_footprint_bytes if op.state_footprint_bytes > 0.0 else 20.5e9
                 ng_fit = min(1.0, rem_sram_bytes / ngram_fp)
                 ext_state_bytes = op.state_bytes * (1.0 - ng_fit)
             elif op.category == "optimizer_update":
@@ -764,17 +766,29 @@ def _scale_custom_model_for_batch(base: ModelSummary, batch_size: int, seq_len: 
     if batch_size == base_b and seq_len == base.seq_len:
         return base
     ratio = float(batch_size) / float(base_b)
+    # MoE expert weights: the number of DISTINCT experts loaded grows with batch (coupon collector)
+    moe_ratio = 1.0
+    if base.num_experts > 0 and base.top_k > 0:
+        moe_ratio = _expected_unique_experts(base.num_experts, base.top_k, batch_size) / _expected_unique_experts(
+            base.num_experts, base.top_k, base_b
+        )
+
+    def _w(op: OperatorWorkload, v: Optional[float]) -> Optional[float]:
+        if v is None:
+            return None
+        return v * moe_ratio if op.category == "moe_ffn" else v
+
     scaled_ops = [
         OperatorWorkload(
             name=op.name,
             category=op.category,
             macs=op.macs * ratio,
-            weight_bytes=op.weight_bytes,
+            weight_bytes=_w(op, op.weight_bytes),
             state_bytes=op.state_bytes * ratio,
             act_bytes=op.act_bytes * ratio,
             precision=op.precision,
             is_loop_revisit=op.is_loop_revisit,
-            raw_weight_bytes=op.raw_weight_bytes,
+            raw_weight_bytes=_w(op, op.raw_weight_bytes),
             state_footprint_bytes=op.state_footprint_bytes * ratio,
         )
         for op in base.operators
@@ -792,6 +806,7 @@ def _scale_custom_model_for_batch(base: ModelSummary, batch_size: int, seq_len: 
         tokens_per_step=int(round(base.tokens_per_step * ratio)) if base.tokens_per_step > 0 else 0,
         is_training=base.is_training,
         optimizer=base.optimizer,
+        num_experts=base.num_experts,
     )
 
 

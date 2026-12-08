@@ -80,6 +80,7 @@ class ModelSummary:
     tokens_per_step: int = 0  # 0 => inference uses evaluator batch_size; >0 => explicit training tokens
     is_training: bool = False
     optimizer: Optional[str] = None
+    num_experts: int = 0  # routed experts per MoE layer (0 = dense); lets batch rescaling recount unique experts
 
     @property
     def total_macs(self) -> float:
@@ -320,6 +321,7 @@ def build_inkling_2_mini(
         operators=ops,
         d_model=d,
         top_k=top_k,
+        num_experts=n_experts,
         batch_size=batch_size,
         seq_len=seq_len,
     )
@@ -489,6 +491,7 @@ def build_qwen4_35b_a3b(
         operators=ops,
         d_model=d,
         top_k=top_k,
+        num_experts=n_experts,
         batch_size=batch_size,
         seq_len=seq_len,
     )
@@ -538,6 +541,7 @@ def build_training_step_workload(
         d_ff = 6912
         n_q, n_kv, head_dim = 20, 4, 128
         top_k = 0
+        n_experts = 0
         q_dim = n_q * head_dim
         kv_dim = n_kv * head_dim
         qkv_params = d * (q_dim + 2 * kv_dim + q_dim)
@@ -910,6 +914,7 @@ def build_training_step_workload(
         operators=ops,
         d_model=d,
         top_k=top_k,
+        num_experts=n_experts,
         batch_size=batch_size,
         seq_len=seq_len,
         tokens_per_step=tokens,
@@ -1012,6 +1017,7 @@ def from_cuda_graph_json(
         operators=ops,
         d_model=int(meta.get("d_model", 2048)),
         top_k=int(meta.get("top_k", 1)),
+        num_experts=int(meta.get("num_experts", 0)),
         batch_size=int(meta.get("batch_size", 1)),
         seq_len=int(meta.get("seq_len", 4096)),
         tokens_per_step=int(meta.get("tokens_per_step", 0)),
@@ -1245,6 +1251,7 @@ def from_hf_config(
         operators=ops,
         d_model=d,
         top_k=top_k,
+        num_experts=n_experts,
         batch_size=batch_size,
         seq_len=seq_len,
     )
