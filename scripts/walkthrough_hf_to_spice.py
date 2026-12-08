@@ -23,7 +23,7 @@ from workloads.models import _bytes_per_param, _expected_unique_experts, from_hf
 from workloads.roofline_bridge import _cached_bus_activity, evaluate_model_on_tile
 from workloads.weight_stats import (
     _load_checkpoint_2d_slice, build_1d_ct_matrix, compute_ct_transition_energy,
-    evaluate_real_checkpoint_ct, quantize_tensor_to_bits,
+    evaluate_real_checkpoint_ct, measure_checkpoint_bus_activity, quantize_tensor_to_bits,
 )
 
 REPO, B, S, PREC, TIER = "Qwen/Qwen3-30B-A3B", 8, 4096, "nvfp4", "dram_3d_stacked"
@@ -136,8 +136,11 @@ for pack, code in [("word_contiguous", "raw"), ("word_contiguous", "bus_invert")
           f"  coupling x{r['coupling_multiplier']:.3f}  vs raw {r['reduction_vs_word_contiguous_raw_pct']:+6.2f}%"
           f"  real={r['used_real_checkpoint']}")
 syn = _cached_bus_activity(PREC, False)
-print(f"  What STEP 6 actually uses today: synthetic Gaussian stats alpha={syn.alpha_01:.3f}, "
-      f"M_2D={syn.miller_2d_bond_grid:.3f}  (real-weight path above is NOT yet wired into the roofline)")
+real_stats = measure_checkpoint_bus_activity(REPO.split("/")[1], PREC, proj_kinds=("q_proj",))
+print(f"  Roofline default: synthetic Gaussian stats alpha={syn.alpha_01:.3f}, M_1D={syn.miller_1d_bus:.3f}, "
+      f"M_2D={syn.miller_2d_bond_grid:.3f}")
+print(f"  Measured on the real tensor:            alpha={real_stats.alpha_01:.3f}, M_1D={real_stats.miller_1d_bus:.3f}, "
+      f"M_2D={real_stats.miller_2d_bond_grid:.3f}  -> passed to STEP 6 via bus_stats=")
 
 # ---------------------------------------------------------------------------------------------
 step(3, "Floorplan -> areas, wire length, lane count, bandwidth   [arch/tile.py: build_tile]")
@@ -217,15 +220,16 @@ else:
 step(6, "Roll back up: every operator through the dual roofline   [roofline_bridge.py]")
 with warnings.catch_warnings():
     warnings.simplefilter("ignore")
-    r3 = evaluate_model_on_tile(m, t3, batch_size=B, seq_len=S, memory_tier=TIER)
-    r2 = evaluate_model_on_tile(m, t2, batch_size=B, seq_len=S, memory_tier=TIER)
+    bs = {PREC: real_stats}
+    r3 = evaluate_model_on_tile(m, t3, batch_size=B, seq_len=S, memory_tier=TIER, bus_stats=bs)
+    r2 = evaluate_model_on_tile(m, t2, batch_size=B, seq_len=S, memory_tier=TIER, bus_stats=bs)
 o = ops["L0_moe_ffn"]
 sram = 16 * 1024 * 1024
 pool = sum(x.full_weight_bytes for x in m.operators) + sum(
     (x.state_footprint_bytes or x.state_bytes) for x in m.operators if x.category not in ("ngram_lookup", "optimizer_update"))
 fit = min(1.0, sram / pool)
 ext_b = o.full_weight_bytes * (1 - fit)
-st = syn
+st = real_stats
 t_math = 2 * o.macs / (t3.peak_tops_fp4 * 1e12)
 t_wire = o.total_bytes / (t3.bandwidth_tbps * 1e12)
 t_ext = ext_b / (ext.bandwidth_tbps * 1e12)
