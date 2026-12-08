@@ -7,7 +7,7 @@ directly to operator-level execution of Dense-3B, Inkling-2-Mini, and Qwen4-35B-
 from dataclasses import dataclass
 from functools import lru_cache
 import math
-from typing import Any, Dict, Iterable, List, Literal, Optional, Sequence, Tuple, Union
+from typing import Any, Dict, Mapping, Iterable, List, Literal, Optional, Sequence, Tuple, Union
 import warnings
 
 from arch.tile import (
@@ -234,6 +234,7 @@ def _evaluate_model_core(
     memory_tier: ExternalMemoryTier = "none_on_die",
     loop_working_set_mb: Optional[float] = None,
     unroll_loop_factor: float = 1.0,
+    bus_stats: Optional[Mapping[str, BusActivityStats]] = None,
 ) -> EvalResult:
     """Internal evaluator supporting tiered external memory and optional loop-unroll penalty."""
     effective_tier: ExternalMemoryTier = (
@@ -244,6 +245,9 @@ def _evaluate_model_core(
     stats_cache: Dict[str, BusActivityStats] = {}
     for prec in ("nvfp4", "mxfp8", "int8", "bf16"):
         stats_cache[prec] = _cached_bus_activity(prec, use_bus_invert)  # type: ignore[arg-type]
+    if bus_stats:
+        # Measured (e.g. real-checkpoint) statistics replace the synthetic defaults per precision
+        stats_cache.update(bus_stats)
 
     agg_bw_bytes_per_s = tile.bandwidth_tbps * 1e12 * n_tiles_scale
     agg_ops_fp8 = tile.peak_tops_fp8 * 1e12 * n_tiles_scale
@@ -458,8 +462,13 @@ def evaluate_model_on_tile(
     n_tiles_scale: int = 1,
     memory_tier: ExternalMemoryTier = "none_on_die",
     loop_working_set_mb: Optional[float] = None,
+    bus_stats: Optional[Mapping[str, BusActivityStats]] = None,
 ) -> EvalResult:
     """Evaluate a complete model forward/training step on a 45nm tile/cluster.
+
+    `bus_stats` maps a precision ("nvfp4", "mxfp8", "int8", "bf16") to measured BusActivityStats
+    (e.g. from `weight_stats.measure_checkpoint_bus_activity`); unlisted precisions keep the
+    synthetic Gaussian defaults.
 
     Note: `n_tiles_scale` scales aggregate compute, SRAM capacity & bandwidth uniformly across K
     identical tiles. When `memory_tier == "none_on_die"`, behaves identically to legacy on-die mode;
@@ -475,6 +484,7 @@ def evaluate_model_on_tile(
         memory_tier=memory_tier,
         loop_working_set_mb=loop_working_set_mb,
         unroll_loop_factor=1.0,
+        bus_stats=bus_stats,
     )
 
 

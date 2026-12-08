@@ -137,6 +137,15 @@ def measure_bus_activity(
 ) -> BusActivityStats:
     """Measure switching alpha_01 and 1D/2D Miller coupling factors on weight streams."""
     bits = _sample_quantized_bits(precision, n_words=n_words, seed=seed)
+    return bus_activity_from_bits(bits, precision, use_bus_invert)
+
+
+def bus_activity_from_bits(
+    bits: np.ndarray,
+    precision: PrecisionKind,
+    use_bus_invert: bool = False,
+) -> BusActivityStats:
+    """Switching alpha_01 and 1D/2D Miller factors of a [n_words, n_bits] stream sent word by word."""
     if use_bus_invert:
         bits = _apply_bus_invert(bits)
 
@@ -301,6 +310,24 @@ def _quantize_fp8_e4m3_positive(values: np.ndarray) -> Tuple[np.ndarray, np.ndar
     return codes[idx], vals[idx]
 
 
+def _nvfp4_two_level_scales(
+    w_blocks: np.ndarray,
+    tensor_amax: Optional[float] = None,
+) -> Tuple[np.ndarray, np.ndarray, float]:
+    """NVFP4 two-level scaling: one FP32 per-tensor scale + one FP8 E4M3 scale per 16-weight block.
+
+    s_tensor = amax(tensor) / (448 * 6) stretches the block scales into E4M3's normal range, so
+    block_scale = E4M3(amax(block) / (6 * s_tensor)) uses all 8 bits instead of clipping at the
+    E4M3 subnormal floor (2^-9) for small-magnitude LLM weights. Returns
+    (block scale codes, block scale values, s_tensor); a weight is decoded as code * scale * s_tensor.
+    """
+    blk_amax = np.max(np.abs(w_blocks), axis=1)
+    t_amax = float(np.max(blk_amax)) if tensor_amax is None else float(tensor_amax)
+    s_tensor = max(t_amax, 1e-30) / (448.0 * 6.0)
+    codes, vals = _quantize_fp8_e4m3_positive(np.maximum(blk_amax, 1e-30) / (6.0 * s_tensor))
+    return codes, vals, s_tensor
+
+
 def _sample_block_nvfp4_bits(
     n_words: int = 8192,
     seed: int = 42,
@@ -322,9 +349,8 @@ def _sample_block_nvfp4_bits(
     block_gain = rng.uniform(0.75, 1.35, size=(n_blocks, 1))
     w_blocks = (rng.normal(0.0, 1.0, size=n_weights) * scales).reshape(n_blocks, 16) * block_gain
 
-    amax = np.maximum(np.max(np.abs(w_blocks), axis=1), 1e-4)
-    scale_codes, scale_vals = _quantize_fp8_e4m3_positive(amax / 6.0)
-    w_norm = w_blocks / scale_vals[:, None]
+    scale_codes, scale_vals, s_tensor = _nvfp4_two_level_scales(w_blocks)
+    w_norm = w_blocks / (scale_vals[:, None] * s_tensor)
 
     # 4-bit E2M1 sign-magnitude codebook: bit3 = sign, bits2..0 = {0, 0.5, 1, 1.5, 2, 3, 4, 6}
     mags = np.array([0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0], dtype=np.float64)
@@ -752,11 +778,14 @@ def load_real_checkpoint_weights(
 def quantize_tensor_to_bits(
     weights: np.ndarray,
     precision: PrecisionKind,
+    tensor_amax: Optional[float] = None,
 ) -> Tuple[np.ndarray, int]:
     """Quantize any real float tensor into exact bit-arrays and logical payload bit count.
 
     Formats:
-    - `"nvfp4"`: 16-weight block-scaled E2M1 sign-magnitude + 2 shared FP8 E4M3 scale nibbles.
+    - `"nvfp4"`: 16-weight block-scaled E2M1 sign-magnitude + 2 shared FP8 E4M3 scale nibbles, with
+      NVIDIA's two-level scaling (FP32 per-tensor scale; `tensor_amax` overrides the slice amax when the
+      caller knows the whole tensor's max). The per-tensor scale is 4 bytes per tensor and never streamed.
     - `"mxfp8"`: 32-weight E8M0 block-scaled real OCP FP8 E4M3 bit patterns.
     - `"int8"`: per-row (2D+) / symmetric (1D) INT8 (`-127..127`) two's complement with sign extension.
     - `"bf16"`: exact IEEE-754 `uint16` top 16 bits of `float32` (`sign + 8b exp + 7b mant`).
@@ -775,9 +804,8 @@ def quantize_tensor_to_bits(
         pad = n_blocks * 16 - n_orig
         w_padded = np.pad(w_flat, (0, pad)) if pad > 0 else w_flat
         w_blocks = w_padded.reshape(n_blocks, 16)
-        amax = np.maximum(np.max(np.abs(w_blocks), axis=1), 1e-8)
-        scale_codes, scale_vals = _quantize_fp8_e4m3_positive(amax / 6.0)
-        w_norm = w_blocks / scale_vals[:, None]
+        scale_codes, scale_vals, s_tensor = _nvfp4_two_level_scales(w_blocks, tensor_amax)
+        w_norm = w_blocks / (scale_vals[:, None] * s_tensor)
         mags = np.array([0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0], dtype=np.float64)
         mag_codes = np.argmin(np.abs(np.abs(w_norm)[..., None] - mags[None, None, :]), axis=-1).astype(np.uint8)
         sign_bit = (w_norm < 0.0).astype(np.uint8) << 3
@@ -989,3 +1017,40 @@ def evaluate_real_checkpoint_ct(
         "packing": packing,
         "coding": coding,
     }
+
+
+def measure_checkpoint_bus_activity(
+    model_hint: str,
+    precision: PrecisionKind,
+    use_bus_invert: bool = False,
+    proj_kinds: Tuple[ProjKind, ...] = ("q_proj", "k_proj", "v_proj", "o_proj"),
+    layer_idxs: Tuple[int, ...] = (0,),
+    max_weights_per_tensor: int = 65536,
+) -> BusActivityStats:
+    """Bus statistics measured on REAL checkpoint tensors (pooled over the given layers/projections).
+
+    Each tensor slice is quantized on its own (NVFP4 two-level scaling, MXFP8 blocks, INT8 per row,
+    BF16 truncation) and the resulting word streams are concatenated. Tensors missing from the local HF
+    cache are skipped; raises FileNotFoundError if none were found (no silent synthetic fallback here).
+    Pass the result to `evaluate_model_on_tile(..., bus_stats={precision: stats})`.
+    """
+    streams = []
+    for li in layer_idxs:
+        for pk in proj_kinds:
+            key = _resolve_hf_tensor_key(li, pk)
+            found = _find_hf_safetensors(model_hint, key)
+            if found is None:
+                continue
+            try:
+                w2d = _read_safetensors_2d_slice(found[0], key, max_weights=max_weights_per_tensor)
+            except KeyError:
+                continue
+            w = w2d.reshape(-1)[:max_weights_per_tensor]
+            bits, _ = quantize_tensor_to_bits(w2d if precision == "int8" else w, precision)
+            streams.append(bits[: (bits.shape[0] if precision != "int8" else w.size)])
+    if not streams:
+        raise FileNotFoundError(
+            f"No tensors of {model_hint!r} found in the local HuggingFace cache for {proj_kinds} x layers {layer_idxs}; "
+            "fetch them first (scripts/fetch_hf_slice.py)."
+        )
+    return bus_activity_from_bits(np.concatenate(streams, axis=0), precision, use_bus_invert)
