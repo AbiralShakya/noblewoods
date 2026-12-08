@@ -2,7 +2,7 @@
 
 **Who this is for:** my project partner and the coding agents he runs. It captures everything from a long working session: what the project is, how the code works end to end, what we found wrong, what was fixed, what our professor (Prof. Naveen Verma) is likely to push on, and a prioritized task list with acceptance criteria.
 
-**Read this first, then work from the task list in section 12.** Everything here was checked against the code on branch `claude/admiring-hopper-o82f4s`. Numbers marked "pre-fix" were measured before the Qwen4 builder fixes in section 10, so they will shift a little.
+**Read this first, then work from the task list in section 12.** Everything here was checked against the code on branch `claude/admiring-hopper-o82f4s`. Numbers marked "pre-fix" were measured before the Qwen4 builder fixes; section 10 has the post-fix headline.
 
 ---
 
@@ -323,17 +323,25 @@ The kernel decides **how many bytes move** and **in what order the bits cross th
 
 ## 10. What was done this session
 
-| ID | Change | Status |
-|---|---|---|
-| G | `from_hf_config`: lowers HF `config.json` (Llama/Mistral/Qwen2/Qwen3 dense; Qwen2-MoE/Qwen3-MoE/Mixtral/OLMoE) to operators; `scripts/fetch_hf_slice.py`; `scripts/walkthrough_hf_to_spice.py` (24 asserted hand derivations); `tests/test_hf_config.py` | Committed (10eff1d) |
-| A | NVFP4 **two-level scaling**: FP32 per-tensor scale + E4M3 block scale, in both the synthetic sampler and the real-weight quantizer (`_nvfp4_two_level_scales`) | Implemented, tests green; commit in progress |
-| B | Real-checkpoint bus statistics can feed the roofline: `measure_checkpoint_bus_activity(...)`, `bus_activity_from_bits(...)`, `evaluate_model_on_tile(..., bus_stats={...})` | Implemented; commit in progress |
-| C | Qwen4 builder: DeltaNet projection = 33.55 M params (the old code used 29e6 in the parameter total); new `qwen4_lm_head` operator (248,320-token vocabulary); new `qwen4_L*_qsa_indexer` operator (the sparse indexer must score **all** S cached keys); shared `_qwen4_param_counts` | Implemented; test being updated |
-| D | Custom graphs: an op named "embed" no longer inherits the 20.5 GB Engram footprint; MoE weight bytes rescale with batch when `num_experts`/`top_k` are known | In progress |
-| E | torch.fx adapter: activation × activation matmuls (QKᵀ) no longer counted as weights; elementwise ops no longer counted as MACs | In progress |
-| F | Spectre decks regenerated from the real ngspice topology (transistors + measurements), with PDK model names as parameters; validated by running the same body in ngspice | In progress; **not yet run in Spectre** |
+| ID | Change | Commit | Test |
+|---|---|---|---|
+| G | `from_hf_config`: lowers HF `config.json` (Llama/Mistral/Qwen2/Qwen3 dense; Qwen2-MoE/Qwen3-MoE/Mixtral/OLMoE) to operators; `scripts/fetch_hf_slice.py`; `scripts/walkthrough_hf_to_spice.py` (asserted hand derivations) | 10eff1d | `tests/test_hf_config.py` |
+| A + B | NVFP4 **two-level scaling** (FP32 per-tensor + E4M3 block scales) in the synthetic sampler and real quantizer. `bus_activity_from_bits`, `measure_checkpoint_bus_activity`, and `evaluate_model_on_tile(..., bus_stats={...})` to feed real-weight statistics into the roofline | e017e66 | `tests/test_bit_stats_fixes.py` |
+| C | Qwen4: explicit parameter total (34.06 B); `qwen4_lm_head` op; `qwen4_L*_qsa_indexer` op (sparse indexer scores all S cached keys) | 042d35e | `tests/test_silicon_and_models.py` |
+| D | ngram/embed ops use their own footprint (20.5 GB only as default); `ModelSummary.num_experts`; MoE weight bytes rescale with batch in custom graphs | 297564e | `tests/test_custom_graph_fixes.py` |
+| E | torch.fx: weights only for Linear / `get_attr` / parameter operands; QKᵀ-style matmuls move activation bytes only; elementwise ops = 0 MACs | c68095b | `tests/test_cli_and_adapters.py` |
+| F | `export_spectre_scs` now emits the real ngspice transistor netlist (PDK include, corner, temperature, placeholder device names, `.meas`). All decks regenerated, plus `fo4_calibration.scs`, `zhang98_pd_2d_500um.scs`; `scripts/export_cadence_decks.py`. **Not yet run in Spectre**: set the PDK path and device names | 050da67 | `tests/test_spectre_decks.py` (same body in ngspice matches the original within 1%) |
+| Docs | README guardrails updated; walkthrough step 6 uses real-tensor statistics | 5f2a2a6 | — |
 
-**Check `git log` on the branch for what actually landed.** Anything not there is still open.
+Suite: 32 tests, all pass; the walkthrough passes all hand checks.
+
+**Headline Qwen4 numbers after the fixes** (B=8, S=4096, 3D-stacked DRAM). They drop because of the added `lm_head` and indexer traffic. The 3D-over-slab ratio is unchanged at ~2.04×.
+
+| Package | tok/J before → after | tok/s before → after |
+|---|---|---|
+| 2D slab | 84 → 77.7 | 3,011 → 2,810 |
+| 2D checkerboard | 120 → 111.2 | 9,076 → 8,472 |
+| 3D | 172 → 158.7 | 20,171 → 18,716 (1.16 W/mm²) |
 
 Findings from the fixes so far:
 - Real weights give a 2D Miller factor of **1.05**, against **1.25** from the synthetic Gaussian stand-in: synthetic data overstated 2D crosstalk. Headline tok/J moved less than 1%.
@@ -344,8 +352,8 @@ Findings from the fixes so far:
 ## 11. Known gaps and assumptions (state them openly)
 
 1. SPICE checks the equations but doesn't drive them; constants are partly hand-set. Equations are 5–13% low.
-2. No Cadence layout yet: capacitances and pitch floor are estimates.
-3. The default roofline still uses **synthetic** bit statistics unless `bus_stats` is passed (fix B makes real ones possible).
+2. No Cadence layout yet: capacitances and pitch floor are estimates. Spectre decks are now real netlists but have not been run with the PDK.
+3. The default roofline still uses **synthetic** bit statistics unless `bus_stats` is passed. Real Qwen3 weights give 2D Miller 1.05 vs synthetic 1.25; tok/J moves <1%.
 4. Bit statistics come from one tensor slice; not stratified across layers, projections, experts, KV or activations.
 5. Ideal-kernel assumptions (section 7), including ~3% real MAC utilization at small batch.
 6. Single-level tile; no vector unit; no multi-level memory hierarchy.
@@ -359,7 +367,7 @@ Findings from the fixes so far:
 
 ## 12. Prioritized task list (with acceptance criteria)
 
-**T1. Land and verify fixes A–F.** All tests green, `walkthrough_hf_to_spice.py` passes. Re-run `reproduce_all.py` (needs `pip install matplotlib`) and record which headline numbers changed in `results/CHANGES.md`.
+**T1. Regenerate results after fixes A–F (all landed).** Re-run `reproduce_all.py` (needs `pip install matplotlib`) and record which headline numbers changed in `results/CHANGES.md`.
 
 **T2. Fit the analytical constants to SPICE automatically.**
 - A script sweeps 2D length (0.25–10 mm, M4/M6/M8), 3D pitch (1.5–40 µm), supply voltage and the 3 corners in ngspice, then fits the hand-set constants (receiver fixed costs, short-circuit factor, delay multipliers) by least squares.
