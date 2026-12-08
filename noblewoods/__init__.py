@@ -8,6 +8,7 @@ from workloads.models import (
     build_qwen4_35b_a3b,
     build_training_step_workload,
     from_cuda_graph_json,
+    from_hf_config,
     from_torch_fx,
 )
 from workloads.roofline_bridge import (
@@ -24,6 +25,7 @@ __all__ = [
     "build_qwen4_35b_a3b",
     "build_training_step_workload",
     "from_cuda_graph_json",
+    "from_hf_config",
     "from_torch_fx",
     "evaluate_model_on_tile",
     "evaluate_cluster_collective_step",

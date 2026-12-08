@@ -1082,3 +1082,125 @@ def from_torch_fx(
         batch_size=batch_size,
         seq_len=seq_len,
     )
+
+
+_HF_DENSE_TYPES = {"llama", "mistral", "qwen2", "qwen3", "gemma", "gemma2", "phi3", "olmo", "olmo2"}
+_HF_MOE_TYPES = {"qwen2_moe", "qwen3_moe", "mixtral", "olmoe"}
+
+
+def from_hf_config(
+    source: Union[str, Path, Mapping[str, Any]],
+    *,
+    batch_size: int = 1,
+    seq_len: int = 4096,
+    weight_precision: PrecisionKind = "bf16",
+    include_lm_head: bool = True,
+) -> ModelSummary:
+    """Lower a HuggingFace ``config.json`` (decoder-only GQA dense or MoE) into one decode step.
+
+    Supports Llama/Mistral/Qwen2/Qwen3-style dense models and Qwen2-MoE/Qwen3-MoE/Mixtral/OLMoE
+    MoE models. Per layer it emits ``attn_proj`` (Q,K,V,O), ``attn_kv`` (KV-cache read + attention
+    MACs), and either ``dense_ffn`` or ``moe_router`` + ``moe_ffn``; then one ``lm_head``.
+    Categories are set explicitly (no name-based inference). Exotic layers (linear attention,
+    sliding-window mixes beyond ``sliding_window``, MLA) are not lowered: use a hand-written builder.
+    """
+    if isinstance(source, Mapping):
+        cfg: Mapping[str, Any] = source
+    else:
+        cfg = json.loads(Path(source).read_text(encoding="utf-8"))
+    # Multimodal / nested configs keep the LM under text_config
+    if "text_config" in cfg and "hidden_size" not in cfg:
+        cfg = cfg["text_config"]
+
+    model_type = str(cfg.get("model_type", "")).lower()
+    is_moe = model_type in _HF_MOE_TYPES or "num_experts" in cfg or "num_local_experts" in cfg
+    if model_type not in _HF_DENSE_TYPES | _HF_MOE_TYPES:
+        raise ValueError(
+            f"Unsupported HF model_type {model_type!r}; supported: "
+            f"{sorted(_HF_DENSE_TYPES | _HF_MOE_TYPES)} (write a build_* function for others)"
+        )
+
+    d = int(cfg["hidden_size"])
+    n_layers = int(cfg["num_hidden_layers"])
+    n_q = int(cfg["num_attention_heads"])
+    n_kv = int(cfg.get("num_key_value_heads", n_q))
+    head_dim = int(cfg.get("head_dim") or d // n_q)
+    vocab = int(cfg["vocab_size"])
+    bpp = _bytes_per_param(weight_precision)
+    B = batch_size
+
+    win = cfg.get("sliding_window") if cfg.get("use_sliding_window", True) else None
+    eff_s = min(seq_len, int(win)) if win else seq_len
+
+    n_experts = int(cfg.get("num_experts", cfg.get("num_local_experts", 0)) or 0)
+    top_k = int(cfg.get("num_experts_per_tok", 0) or 0)
+    d_ff_exp = int(cfg.get("moe_intermediate_size", cfg.get("intermediate_size", 0)))
+    shared_ff = int(cfg.get("shared_expert_intermediate_size", 0) or 0)
+    d_ff_dense = int(cfg.get("intermediate_size", 0))
+    sparse_step = int(cfg.get("decoder_sparse_step", 1) or 1)
+    mlp_only = set(cfg.get("mlp_only_layers", []) or [])
+
+    attn_params = d * head_dim * (n_q + 2 * n_kv) + n_q * head_dim * d  # Q,K,V + O
+    ops: List[OperatorWorkload] = []
+    moe_layers = 0
+    for l_idx in range(n_layers):
+        ops.append(OperatorWorkload(
+            name=f"L{l_idx}_attn_proj", category="attn_proj",
+            macs=B * attn_params, weight_bytes=attn_params * bpp, state_bytes=0.0,
+            act_bytes=B * (2 * d + (n_q + 2 * n_kv) * head_dim) * 2.0, precision=weight_precision,
+        ))
+        kv_bytes = B * 2 * n_kv * head_dim * eff_s * 2.0  # K and V, BF16 cache
+        ops.append(OperatorWorkload(
+            name=f"L{l_idx}_attn_kv", category="attn_kv_or_state",
+            macs=B * 2 * n_q * head_dim * eff_s,  # QK^T + PV
+            weight_bytes=0.0, state_bytes=kv_bytes, act_bytes=B * n_q * head_dim * 2.0 * 2,
+            precision="bf16", state_footprint_bytes=kv_bytes,
+        ))
+        layer_is_moe = is_moe and n_experts > 0 and l_idx not in mlp_only and (l_idx + 1) % sparse_step == 0
+        if layer_is_moe:
+            moe_layers += 1
+            one_exp = 3 * d * d_ff_exp
+            shared = 3 * d * shared_ff
+            uniq = _expected_unique_experts(n_experts, top_k, B)
+            ops.append(OperatorWorkload(
+                name=f"L{l_idx}_router", category="moe_router",
+                macs=B * d * n_experts, weight_bytes=d * n_experts * 2.0, state_bytes=0.0,
+                act_bytes=B * n_experts * 2.0, precision="bf16",
+            ))
+            ops.append(OperatorWorkload(
+                name=f"L{l_idx}_moe_ffn", category="moe_ffn",
+                macs=B * (top_k * one_exp + shared),
+                weight_bytes=(uniq * one_exp + shared) * bpp, state_bytes=0.0,
+                act_bytes=B * top_k * (d + d_ff_exp) * 2.0, precision=weight_precision,
+            ))
+        else:
+            ffn = 3 * d * d_ff_dense
+            ops.append(OperatorWorkload(
+                name=f"L{l_idx}_dense_ffn", category="dense_ffn",
+                macs=B * ffn, weight_bytes=ffn * bpp, state_bytes=0.0,
+                act_bytes=B * (d + d_ff_dense) * 2.0, precision=weight_precision,
+            ))
+    if include_lm_head:
+        ops.append(OperatorWorkload(
+            name="lm_head", category="dense_ffn",
+            macs=B * d * vocab, weight_bytes=d * vocab * bpp, state_bytes=0.0,
+            act_bytes=B * (d + vocab) * 2.0, precision=weight_precision,
+        ))
+
+    n_dense = n_layers - moe_layers
+    emb = vocab * d * (1 if cfg.get("tie_word_embeddings", False) else 2)
+    moe_total = moe_layers * (n_experts * 3 * d * d_ff_exp + 3 * d * shared_ff + d * n_experts)
+    moe_active = moe_layers * (top_k * 3 * d * d_ff_exp + 3 * d * shared_ff + d * n_experts)
+    body = n_layers * attn_params + n_dense * 3 * d * d_ff_dense
+    arch_name = (cfg.get("architectures") or [model_type])[0]
+    return ModelSummary(
+        name=str(cfg.get("_name_or_path") or arch_name),
+        physical_params_b=(body + moe_total + emb) / 1e9,
+        active_params_per_visit_b=(body + moe_active + vocab * d) / 1e9,
+        logical_passes=n_layers,
+        operators=ops,
+        d_model=d,
+        top_k=top_k,
+        batch_size=batch_size,
+        seq_len=seq_len,
+    )
