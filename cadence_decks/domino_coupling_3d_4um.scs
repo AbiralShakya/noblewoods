@@ -1,18 +1,100 @@
-// Cadence Spectre Calibration Deck: Domino Logic Coupling & Vdd Margin (3d_bond, param=4.0um, Vdd=0.75V)
+// Cadence Spectre deck: Domino receiver under coupling over 3d_bond (4.0um), Vdd=0.75V, corner TT_27C
+// Same transistor-level circuit and the same measurements as the ngspice testbench
+// (silicon/spice_gen.py); only the device models come from the PDK instead of the open BSIM4 cards.
+// STATUS: NOT YET RUN IN SPECTRE. Before running, set the PDK model path, the corner section
+// name and the NMOS/PMOS core-device names below (current values are placeholders), and check
+// that the PDK devices accept w/l/ad/as/pd/ps instance parameters.
+// Check: this SPICE body with the open 45 nm BSIM4 cards re-inserted reproduces the ngspice
+// delay and energy within 1% (tests/test_spectre_decks.py).
 simulator lang=spectre
-global 0 vdd!
-// TODO(Cadence): include your Princeton 45nm PDK models.scs and map Domino precharge/eval/keeper/hiskew-Z
-parameters vdd=0.75 keeper_ratio=0.15 r_ch=2.300 c_gnd=2.216f c_coup=2.875f c_dyn_coup=2.420f
+global 0
+include "/path/to/PRINCETON_45NM_PDK/models/spectre/models.scs" section=tt
+corner_temp options temp=27 tnom=27
+simulator lang=spice
+* 45nm Domino Logic Capacitive-Coupling & Vdd Margin (3d_bond param=4.0um, Vdd=0.75V, keeper=0.15, opp=True)
 
-Vdd (vdd! 0) vsource dc=vdd
-Vphi (phi 0) vsource type=pulse val0=0 val1=vdd delay=250p rise=12p fall=12p width=900p period=1.5n
-Vagg (a_n0 0) vsource type=pulse val0=0 val1=vdd delay=300p rise=12p fall=12p width=900p period=1.5n
-Vdyn_agg (dyn_agg 0) vsource type=pulse val0=vdd val1=0 delay=350p rise=12p fall=12p width=900p period=1.5n
 
-Rhold (w_n0 0) resistor r=350
-Cgnd1 (w_n0 0) capacitor c=1.108f
-Rw (w_n0 w_rx) resistor r=r_ch
-Cgnd2 (w_rx 0) capacitor c=1.108f
-Ccoup (w_rx a_n0) capacitor c=c_coup
-Cdyn_c (dyn dyn_agg) capacitor c=c_dyn_coup
-tran1 tran stop=1.6n
+
+.subckt inv1x in out vdd vss mult=1
+Mp out in vdd vdd PDK_PMOS_CORE l=45n w='mult*360n' ad='mult*360n*120n' as='mult*360n*120n' pd='2*(mult*360n+120n)' ps='2*(mult*360n+120n)'
+Mn out in vss vss PDK_NMOS_CORE l=45n w='mult*180n' ad='mult*180n*120n' as='mult*180n*120n' pd='2*(mult*180n+120n)' ps='2*(mult*180n+120n)'
+.ends inv1x
+
+.subckt inv_hiskew in out vdd vss mult=1
+Mp out in vdd vdd PDK_PMOS_CORE l=45n w='mult*720n' ad='mult*720n*120n' as='mult*720n*120n' pd='2*(mult*720n+120n)' ps='2*(mult*720n+120n)'
+Mn out in vss vss PDK_NMOS_CORE l=45n w='mult*120n' ad='mult*120n*120n' as='mult*120n*120n' pd='2*(mult*120n+120n)' ps='2*(mult*120n+120n)'
+.ends inv_hiskew
+
+Vdd_dom vdd_dom 0 DC 0.75
+Vdd_aux vdd_aux 0 DC 0.75
+Vdd_nz vdd_nz 0 DC 0.75
+Vss_gnd vss 0 DC 0
+
+* Separate per-lane clock drivers so Vdd_dom measures single-lane active Domino energy cleanly
+V_phi_nz phi_nz_raw 0 PULSE(0 0.75 299.2p 12p 12p 673.2p 1092.4p)
+Xphi_nz1 phi_nz_raw phi_nz_b vdd_nz vss inv1x mult=1
+Xphi_nz2 phi_nz_b phi_nz vdd_nz vss inv1x mult=2
+
+V_phi_ac phi_ac_raw 0 PULSE(0 0.75 299.2p 12p 12p 673.2p 1092.4p)
+Xphi_ac1 phi_ac_raw phi_ac_b vdd_dom vss inv1x mult=1
+Xphi_ac2 phi_ac_b phi_ac vdd_dom vss inv1x mult=2
+
+* --- INSTANCE 1: NOISE / DROOP (Victim TX holds DC 0; Aggressors toggle opposing) ---
+V_nz_txin nz_tx_in 0 DC 0.75
+Xnz_tx nz_tx_in nz_vn0 vdd_nz vss inv1x mult=2.00
+
+V_nz_agg nz_agg_raw 0 PULSE(0 0.75 359.0p 12p 12p 673.2p 1092.4p)
+Xnz_apre nz_agg_raw nz_agg_b vdd_aux vss inv1x mult=2
+Xnz_atx nz_agg_b nz_an0 vdd_aux vss inv1x mult=6.00
+V_dyn_agg nz_dyn_agg 0 PULSE(0.75 0 375.1p 12p 12p 673.2p 1092.4p)
+Cdyn_coup nz_dyn nz_dyn_agg 2.420f
+
+Cv_top_nz nz_vn0 0 1.1080f
+Rv_hb_nz nz_vn0 nz_vrx 2.3000
+Cv_bot_nz nz_vrx 0 1.1080f
+Ra_hb_nz nz_an0 nz_arx 2.3000
+Ca_top_nz nz_an0 0 1.1080f
+Cc_hb_nz nz_vrx nz_arx 2.8750f
+
+Mp_nz_pre nz_dyn phi_nz vdd_nz vdd_nz PDK_PMOS_CORE l=45n w=0.72u
+Mn_nz_eval nz_dyn nz_vrx nz_foot vss PDK_NMOS_CORE l=45n w=1.440u
+Mn_nz_foot nz_foot phi_nz vss vss PDK_NMOS_CORE l=45n w=1.440u
+Xnz_z nz_dyn nz_z_out vdd_nz vss inv_hiskew mult=1
+Mp_nz_keep nz_dyn nz_z_out vdd_nz vdd_nz PDK_PMOS_CORE l=45n w=0.216u
+Cload_nz nz_z_out 0 2f
+
+* --- INSTANCE 2: ACTIVE SWITCHING CYCLE (Victim 0->Vdd->0 during eval) ---
+V_ac_in ac_raw 0 PULSE(0 0.75 344.1p 12p 12p 633.2p 1092.4p)
+Xac_pre ac_raw ac_tx_in vdd_aux vss inv1x mult=2
+Xac_tx ac_tx_in ac_vn0 vdd_dom vss inv1x mult=2.00
+
+V_ac_agg ac_agg_raw 0 PULSE(0.75 0 344.1p 12p 12p 673.2p 1092.4p)
+Xac_apre ac_agg_raw ac_agg_b vdd_aux vss inv1x mult=2
+Xac_atx ac_agg_b ac_an0 vdd_aux vss inv1x mult=6.00
+
+Cv_top_ac ac_vn0 0 1.1080f
+Rv_hb_ac ac_vn0 ac_vrx 2.3000
+Cv_bot_ac ac_vrx 0 1.1080f
+Ra_hb_ac ac_an0 ac_arx 2.3000
+Ca_top_ac ac_an0 0 1.1080f
+Cc_hb_ac ac_vrx ac_arx 2.8750f
+
+Mp_ac_pre ac_dyn phi_ac vdd_dom vdd_dom PDK_PMOS_CORE l=45n w=0.72u
+Mn_ac_eval ac_dyn ac_vrx ac_foot vss PDK_NMOS_CORE l=45n w=1.440u
+Mn_ac_foot ac_foot phi_ac vss vss PDK_NMOS_CORE l=45n w=1.440u
+Xac_z ac_dyn ac_z_out vdd_dom vss inv_hiskew mult=1
+Mp_ac_keep ac_dyn ac_z_out vdd_dom vdd_dom PDK_PMOS_CORE l=45n w=0.216u
+Cload_ac ac_z_out 0 2f
+
+.tran 1p 1152.4p
+* Measurements (translated from the ngspice control block)
+.meas tran v_rx_glitch_max MAX v(nz_vrx) FROM=299.2p TO=972.4p
+.meas tran v_dyn_min MIN v(nz_dyn) FROM=299.2p TO=972.4p
+.meas tran v_out_glitch_max MAX v(nz_z_out) FROM=299.2p TO=972.4p
+.meas tran t_delay TRIG v(ac_tx_in) VAL=0.375 FALL=1 TARG v(ac_z_out) VAL=0.375 RISE=1
+.meas tran q_dom INTEG i(vdd_dom) FROM=5p TO=1142.4p
+.meas tran q_nz INTEG i(vdd_nz) FROM=5p TO=1142.4p
+.meas tran droop_frac param='(0.75 - v_dyn_min) / 0.75'
+.meas tran e_cycle_010_pj param='abs(q_dom) * 0.75 * 1e12'
+.meas tran e_idle_cycle_pj param='abs(q_nz) * 0.75 * 1e12'
+.end

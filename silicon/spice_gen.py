@@ -8,7 +8,8 @@ Generates transient testbenches for:
 5. Matching Cadence Spectre (.scs) netlists for Princeton server PDK calibration
 """
 
-from typing import Literal, Optional
+import re
+from typing import Dict, Literal, Optional, Tuple
 
 from silicon.analytical import (
     eval_25d_interposer_analytical,
@@ -979,176 +980,155 @@ quit
 """
 
 
+# PDK hooks for the Spectre decks. The defaults are PLACEHOLDERS: set them to the course PDK's
+# model file, corner section names and core-device names before running Spectre.
+SPECTRE_PDK_MODELS_PLACEHOLDER = "/path/to/PRINCETON_45NM_PDK/models/spectre/models.scs"
+SPECTRE_PDK_NMOS_PLACEHOLDER = "PDK_NMOS_CORE"
+SPECTRE_PDK_PMOS_PLACEHOLDER = "PDK_PMOS_CORE"
+SPECTRE_CORNER_SECTIONS: Dict[str, Tuple[str, float]] = {
+    "TT_27C": ("tt", 27.0),
+    "SS_85C": ("ss", 85.0),
+    "FF_0C": ("ff", 0.0),
+}
+
+SpectreDeckKind = Literal[
+    "fo4",
+    "2d_wire",
+    "3d_bond",
+    "25d_interposer",
+    "low_swing_sa",
+    "hiraki95_cs",
+    "zhang98_pd",
+    "domino_coupling",
+]
+
+
+def _ngspice_netlist_for(
+    kind: SpectreDeckKind,
+    param_um: float,
+    vdd: float,
+    layer_name: str,
+    sub_kind: Optional[Literal["2d_wire", "3d_bond"]],
+    corner: CornerKind,
+) -> Tuple[str, str]:
+    """(ngspice netlist, short description) from the SAME generator the ngspice flow simulates."""
+    sk: Literal["2d_wire", "3d_bond"] = sub_kind or ("3d_bond" if param_um <= 50.0 else "2d_wire")
+    if kind == "fo4":
+        return gen_fo4_calibration_cir(vdd=vdd, corner=corner), f"FO4 inverter chain, Vdd={vdd}V"
+    if kind == "2d_wire":
+        return (
+            gen_2d_repeated_wire_cir(length_um=param_um, vdd=vdd, layer_name=layer_name, corner=corner),
+            f"2D {layer_name} repeated wire, L={param_um}um, Vdd={vdd}V",
+        )
+    if kind == "3d_bond":
+        return gen_3d_bond_grid_cir(param_um, vdd=vdd, corner=corner), f"3D bond 3x3 grid, pitch={param_um}um, Vdd={vdd}V"
+    if kind == "25d_interposer":
+        return gen_25d_interposer_cir(param_um, vdd=vdd, corner=corner), f"2.5D interposer link, L={param_um}um, Vdd={vdd}V"
+    if kind == "low_swing_sa":
+        return (
+            gen_low_swing_sa_link_cir(sk, param_um, vdd=vdd, layer_name=layer_name, corner=corner),
+            f"low-swing driver + StrongARM sense amp over {sk} ({param_um}um), Vdd={vdd}V",
+        )
+    if kind == "hiraki95_cs":
+        return (
+            gen_hiraki95_charge_sharing_cir(sk, param_um, vdd=vdd, layer_name=layer_name, corner=corner),
+            f"Hiraki95 charge-sharing bus over {sk} ({param_um}um), Vdd={vdd}V",
+        )
+    if kind == "zhang98_pd":
+        return (
+            gen_zhang98_reduced_activity_cir(sk, param_um, vdd=vdd, layer_name=layer_name, corner=corner),
+            f"Zhang98 reduced-swing link over {sk} ({param_um}um), Vdd={vdd}V",
+        )
+    if kind == "domino_coupling":
+        return (
+            gen_domino_coupling_cir(sk, param_um, vdd=vdd, layer_name=layer_name, corner=corner),
+            f"Domino receiver under coupling over {sk} ({param_um}um), Vdd={vdd}V",
+        )
+    raise ValueError(f"Unsupported deck kind: {kind!r}")
+
+
+def spice_body_for_spectre(cir: str, nmos_name: str = "nmos_45", pmos_name: str = "pmos_45") -> str:
+    """Turn an ngspice netlist into a simulator-neutral SPICE body.
+
+    Removes the inline open BSIM4 model cards and temperature cards (the PDK supplies devices and
+    the corner), renames the device models, and rewrites the ngspice ``.control`` block as plain
+    ``.meas tran`` statements: ``meas`` lines keep their TRIG/TARG/INTEG/MAX/MIN form with
+    ``<src>#branch`` rewritten as ``i(<src>)``, and each ``let`` becomes a ``.meas tran <name> param='...'``.
+    """
+    head, _, rest = cir.partition(".control")
+    control = rest.partition(".endc")[0]
+
+    body: list[str] = []
+    in_model = False
+    for line in head.splitlines():
+        low = line.strip().lower()
+        if low.startswith(".model"):
+            in_model = True
+            continue
+        if in_model and low.startswith("+"):
+            continue
+        in_model = False
+        if low.startswith((".temp", ".option tnom", ".end")) and not low.startswith(".ends"):
+            continue
+        if low.startswith("*") and "bsim4" in low:
+            continue  # comment describing the removed open model cards
+        line = re.sub(r"\bnmos_45\b", nmos_name, line)
+        line = re.sub(r"\bpmos_45\b", pmos_name, line)
+        body.append(line)
+
+    body.append("* Measurements (translated from the ngspice control block)")
+    for line in control.splitlines():
+        t = line.strip()
+        if not t or t.lower() in ("run", "quit") or t.lower().startswith("print"):
+            continue
+        if t.startswith("*"):
+            body.append(t)
+        elif t.lower().startswith("meas "):
+            body.append("." + re.sub(r"(\w+)#branch", r"i(\1)", t))
+        elif t.lower().startswith("let "):
+            name, expr = t[4:].split("=", 1)
+            body.append(f".meas tran {name.strip()} param='{expr.strip()}'")
+        else:
+            raise ValueError(f"Unhandled ngspice control line: {t!r}")
+    return "\n".join(body).rstrip() + "\n"
+
+
 def export_spectre_scs(
-    kind: Literal[
-        "2d_wire",
-        "3d_bond",
-        "25d_interposer",
-        "low_swing_sa",
-        "hiraki95_cs",
-        "domino_coupling",
-    ],
+    kind: SpectreDeckKind,
     param_um: float,
     vdd: float = 1.0,
     layer_name: str = "M6",
     sub_kind: Optional[Literal["2d_wire", "3d_bond"]] = None,
+    corner: CornerKind = "TT_27C",
+    pdk_models_path: str = SPECTRE_PDK_MODELS_PLACEHOLDER,
+    pdk_nmos: str = SPECTRE_PDK_NMOS_PLACEHOLDER,
+    pdk_pmos: str = SPECTRE_PDK_PMOS_PLACEHOLDER,
 ) -> str:
-    """Emit a clean Cadence Spectre (.scs) deck matching the ngspice topology.
+    """Emit a Cadence Spectre (.scs) deck with the SAME transistor-level topology and measurements
+    as the ngspice testbench of this kind.
 
-    Supports `2d_wire`, `3d_bond`, `25d_interposer`, `low_swing_sa`, `hiraki95_cs`,
-    and `domino_coupling`. When `sub_kind` is None on receiver/domino kinds, parameters
-    `<= 50 um` map to `3d_bond` and `> 50 um` map to `2d_wire`.
-    Swap the `model nch/pch` include with the Princeton 45nm PDK path on server runs.
+    The deck includes the PDK model file at the corner's section, sets the temperature, and then
+    switches to SPICE syntax for the netlist body produced by `spice_body_for_spectre`. When
+    `sub_kind` is None on receiver/domino kinds, `param_um <= 50` means `3d_bond`, else `2d_wire`.
     """
-    if kind == "2d_wire":
-        pt = eval_2d_wire_analytical(param_um, vdd=vdd, layer_name=layer_name)
-        layer = METAL_LAYERS_45NM[layer_name]
-        seg_len = param_um / pt.n_repeaters
-        r_seg = layer.r_ohm_per_um * seg_len
-        c_seg = layer.c_total_ff_per_um * seg_len
-        return f"""// Cadence Spectre Calibration Deck: 2D {layer_name} Repeated Bus (L={param_um}um, Vdd={vdd}V)
+    cir, desc = _ngspice_netlist_for(kind, param_um, vdd, layer_name, sub_kind, corner)
+    section, temp_c = SPECTRE_CORNER_SECTIONS[corner]
+    body = spice_body_for_spectre(cir, nmos_name=pdk_nmos, pmos_name=pdk_pmos)
+    header = f"""// Cadence Spectre deck: {desc}, corner {corner}
+// Same transistor-level circuit and the same measurements as the ngspice testbench
+// (silicon/spice_gen.py); only the device models come from the PDK instead of the open BSIM4 cards.
+// STATUS: NOT YET RUN IN SPECTRE. Before running, set the PDK model path, the corner section
+// name and the NMOS/PMOS core-device names below (current values are placeholders), and check
+// that the PDK devices accept w/l/ad/as/pd/ps instance parameters.
+// Check: this SPICE body with the open 45 nm BSIM4 cards re-inserted reproduces the ngspice
+// delay and energy within 1% (tests/test_spectre_decks.py).
 simulator lang=spectre
-global 0 vdd!
-// TODO(Cadence): include your Princeton 45nm PDK models.scs here and map inv1x to PDK cells
-parameters vdd={vdd} n_rep={pt.n_repeaters} k_opt={pt.repeater_size_x:.2f} r_seg={r_seg:.3f} c_seg={c_seg:.3f}f
-
-Vdd (vdd! 0) vsource dc=vdd
-Vin (v_in 0) vsource type=pulse val0=0 val1=vdd delay=150p rise=20p fall=20p width=1.5n period=3.2n
-
-// Single representative repeater stage (multiply energy/delay by n_rep={pt.n_repeaters})
-subckt wire_stage (in out)
-  // Replace ideal_inv with 45nm PDK nmos/pmos sized to k_opt
-  Rdrv (in drv_n) resistor r={5200.0/pt.repeater_size_x:.2f}
-  Cpar (drv_n 0) capacitor c={pt.repeater_size_x*0.95:.3f}f
-  Cw1 (drv_n mid) capacitor c={0.5*c_seg:.3f}f
-  Rw (drv_n out) resistor r={r_seg:.3f}
-  Cw2 (out 0) capacitor c={0.5*c_seg + pt.repeater_size_x*0.95:.3f}f
-ends wire_stage
-
-Xstage (v_in v_out) wire_stage
-tran1 tran stop=3.5n
+global 0
+include "{pdk_models_path}" section={section}
+corner_temp options temp={temp_c:g} tnom=27
+simulator lang=spice
 """
-    if kind == "3d_bond":
-        bond = hybrid_bond_parasitics(param_um)
-        return f"""// Cadence Spectre Calibration Deck: 3D Hybrid Bond Link (pitch={param_um}um, Vdd={vdd}V)
-simulator lang=spectre
-global 0 vdd!
-// TODO(Cadence): include your Princeton 45nm PDK models.scs + PEX extracted I/O cell view here
-parameters vdd={vdd} r_hb={bond.r_bond_ohm:.3f} c_self={bond.c_self_ff:.3f}f c_coup={4*(bond.c_coup_axial_ff+bond.c_coup_diag_ff):.3f}f
-
-Vdd (vdd! 0) vsource dc=vdd
-Vin (v_in 0) vsource type=pulse val0=0 val1=vdd delay=150p rise=15p fall=15p width=1n period=2.2n
-Rbond (v_in v_bot) resistor r=r_hb
-Cself (v_bot 0) capacitor c=c_self
-Ccoup (v_bot 0) capacitor c=c_coup
-tran1 tran stop=2.5n
-"""
-    if kind == "25d_interposer":
-        tech = Tech45nm()
-        c_int = tech.interposer_c_ff_per_um * param_um
-        r_int = tech.interposer_r_ohm_per_um * param_um
-        return f"""// Cadence Spectre Calibration Deck: 2.5D Passive Silicon Interposer (L={param_um}um, Vdd={vdd}V)
-simulator lang=spectre
-global 0 vdd!
-// TODO(Cadence): include your Princeton 45nm PDK models.scs here and instantiate 3-stage TX + 4x RX cells
-parameters vdd={vdd} r_bump={tech.interposer_bump_r_ohm:.3f} c_bump={tech.interposer_bump_c_ff:.3f}f r_int={r_int:.3f} c_int={c_int:.3f}f
-
-Vdd (vdd! 0) vsource dc=vdd
-Vin (v_in 0) vsource type=pulse val0=0 val1=vdd delay=150p rise=20p fall=20p width=1.8n period=3.8n
-
-Rb1 (v_in n1) resistor r=r_bump
-Cb1 (n1 0) capacitor c=c_bump
-Ci1 (n1 0) capacitor c={0.5*c_int:.3f}f
-Rint (n1 n2) resistor r=r_int
-Ci2 (n2 0) capacitor c={0.5*c_int:.3f}f
-Rb2 (n2 v_out) resistor r=r_bump
-Cb2 (v_out 0) capacitor c=c_bump
-tran1 tran stop=4.0n
-"""
-
-    eff_sub = sub_kind if sub_kind is not None else ("3d_bond" if param_um <= 50.0 else "2d_wire")
-    if eff_sub == "2d_wire":
-        layer = METAL_LAYERS_45NM[layer_name]
-        r_wire = layer.r_ohm_per_um * param_um
-        c_gnd = layer.c_gnd_ff_per_um * param_um
-        c_coup = 2.0 * layer.c_coup_each_ff_per_um * param_um
-        c_tot = c_gnd + c_coup
-    else:
-        bond = hybrid_bond_parasitics(param_um)
-        m6 = METAL_LAYERS_45NM["M6"]
-        r_wire = bond.r_bond_ohm + m6.r_ohm_per_um * bond.stub_len_um
-        c_gnd = bond.c_self_ff + m6.c_total_ff_per_um * bond.stub_len_um
-        c_coup = 4.0 * (bond.c_coup_axial_ff + bond.c_coup_diag_ff)
-        c_tot = c_gnd + c_coup
-
-    if kind == "low_swing_sa":
-        v_sw = 0.25 * vdd
-        return f"""// Cadence Spectre Calibration Deck: Low-Swing + Clocked StrongARM SA ({eff_sub}, param={param_um}um, Vdd={vdd}V)
-simulator lang=spectre
-global 0 vdd!
-// TODO(Cadence): include your Princeton 45nm PDK models.scs and map TX/StrongARM SA subckt
-parameters vdd={vdd} v_swing={v_sw:.4f} v_ref={0.5*v_sw + 0.02:.4f} r_ch={r_wire:.3f} c_ch={c_tot:.3f}f
-
-Vdd (vdd! 0) vsource dc=vdd
-Vsw (vdd_sw 0) vsource dc=v_swing
-Vref (v_ref 0) vsource dc=v_ref
-Vtx (tx_in 0) vsource type=pulse val0=0 val1=vdd delay=150p rise=15p fall=15p width=1.2n period=3.0n
-Vclkb (clkb 0) vsource type=pulse val0=vdd val1=0 delay=500p rise=15p fall=15p width=400p period=3.0n
-
-Rsw_drv (tx_in w_n0) resistor r=180
-Cw1 (w_n0 0) capacitor c={0.5*c_tot:.3f}f
-Rw (w_n0 w_rx) resistor r=r_ch
-Cw2 (w_rx 0) capacitor c={0.5*c_tot:.3f}f
-tran1 tran stop=3.2n
-"""
-
-    if kind == "hiraki95_cs":
-        n_cs = 3
-        c_p = max(12.0, 1.15 * c_tot)
-        v_sw = vdd / (n_cs + 1.0)
-        return f"""// Cadence Spectre Calibration Deck: Hiraki95 Charge-Sharing Bus ({eff_sub}, param={param_um}um, Vdd={vdd}V, n_cs={n_cs})
-simulator lang=spectre
-global 0 vdd!
-// TODO(Cadence): include your Princeton 45nm PDK models.scs and instantiate 45nm TGs + clocked latch
-parameters vdd={vdd} n_cs={n_cs} c_pump={c_p:.3f}f v_swing_est={v_sw:.4f} r_ch={r_wire:.3f} c_ch={c_tot:.3f}f
-
-Vdd (vdd! 0) vsource dc=vdd
-Vphi_chg (phi_chg 0) vsource type=pulse val0=0 val1=vdd delay=20p rise=10p fall=10p width=400p period=2.0n
-Vphi_drv (phi_drv 0) vsource type=pulse val0=0 val1=vdd delay=445p rise=10p fall=10p width=600p period=2.0n
-
-Cp0 (cp_top0 0) capacitor c=c_pump
-Cp1 (cp_top1 0) capacitor c=c_pump
-Cp2 (cp_top2 0) capacitor c=c_pump
-Cw1 (w_n0 0) capacitor c={0.5*c_tot:.3f}f
-Rw (w_n0 w_rx) resistor r=r_ch
-Cw2 (w_rx 0) capacitor c={0.5*c_tot:.3f}f
-tran1 tran stop=4.2n
-"""
-
-    if kind == "domino_coupling":
-        lambda_c = c_coup / max(c_tot, 1e-6)
-        c_dyn_c = 2.4 * (lambda_c / 0.56)
-        return f"""// Cadence Spectre Calibration Deck: Domino Logic Coupling & Vdd Margin ({eff_sub}, param={param_um}um, Vdd={vdd}V)
-simulator lang=spectre
-global 0 vdd!
-// TODO(Cadence): include your Princeton 45nm PDK models.scs and map Domino precharge/eval/keeper/hiskew-Z
-parameters vdd={vdd} keeper_ratio=0.15 r_ch={r_wire:.3f} c_gnd={c_gnd:.3f}f c_coup={c_coup:.3f}f c_dyn_coup={c_dyn_c:.3f}f
-
-Vdd (vdd! 0) vsource dc=vdd
-Vphi (phi 0) vsource type=pulse val0=0 val1=vdd delay=250p rise=12p fall=12p width=900p period=1.5n
-Vagg (a_n0 0) vsource type=pulse val0=0 val1=vdd delay=300p rise=12p fall=12p width=900p period=1.5n
-Vdyn_agg (dyn_agg 0) vsource type=pulse val0=vdd val1=0 delay=350p rise=12p fall=12p width=900p period=1.5n
-
-Rhold (w_n0 0) resistor r=350
-Cgnd1 (w_n0 0) capacitor c={0.5*c_gnd:.3f}f
-Rw (w_n0 w_rx) resistor r=r_ch
-Cgnd2 (w_rx 0) capacitor c={0.5*c_gnd:.3f}f
-Ccoup (w_rx a_n0) capacitor c=c_coup
-Cdyn_c (dyn dyn_agg) capacitor c=c_dyn_coup
-tran1 tran stop=1.6n
-"""
-
-    raise ValueError(f"Unsupported Spectre export kind: {kind}")
+    return header + body + ".end\n"
 
 
 _SEQ_SUBCKTS_45NM = """

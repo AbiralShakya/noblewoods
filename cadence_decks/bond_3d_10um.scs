@@ -1,12 +1,45 @@
-// Cadence Spectre Calibration Deck: 3D Hybrid Bond Link (pitch=10.0um, Vdd=1.0V)
+// Cadence Spectre deck: 3D bond 3x3 grid, pitch=10.0um, Vdd=1.0V, corner TT_27C
+// Same transistor-level circuit and the same measurements as the ngspice testbench
+// (silicon/spice_gen.py); only the device models come from the PDK instead of the open BSIM4 cards.
+// STATUS: NOT YET RUN IN SPECTRE. Before running, set the PDK model path, the corner section
+// name and the NMOS/PMOS core-device names below (current values are placeholders), and check
+// that the PDK devices accept w/l/ad/as/pd/ps instance parameters.
+// Check: this SPICE body with the open 45 nm BSIM4 cards re-inserted reproduces the ngspice
+// delay and energy within 1% (tests/test_spectre_decks.py).
 simulator lang=spectre
-global 0 vdd!
-// TODO(Cadence): include your Princeton 45nm PDK models.scs + PEX extracted I/O cell view here
-parameters vdd=1.0 r_hb=0.277 c_self=2.900f c_coup=2.200f
+global 0
+include "/path/to/PRINCETON_45NM_PDK/models/spectre/models.scs" section=tt
+corner_temp options temp=27 tnom=27
+simulator lang=spice
+* 3D Bond 3x3 Grid Pitch=10.0um Vdd=1.0V mode=quiet
 
-Vdd (vdd! 0) vsource dc=vdd
-Vin (v_in 0) vsource type=pulse val0=0 val1=vdd delay=150p rise=15p fall=15p width=1n period=2.2n
-Rbond (v_in v_bot) resistor r=r_hb
-Cself (v_bot 0) capacitor c=c_self
-Ccoup (v_bot 0) capacitor c=c_coup
-tran1 tran stop=2.5n
+
+
+.subckt inv1x in out vdd vss mult=1
+Mp out in vdd vdd PDK_PMOS_CORE l=45n w='mult*360n' ad='mult*360n*120n' as='mult*360n*120n' pd='2*(mult*360n+120n)' ps='2*(mult*360n+120n)'
+Mn out in vss vss PDK_NMOS_CORE l=45n w='mult*180n' ad='mult*180n*120n' as='mult*180n*120n' pd='2*(mult*180n+120n)' ps='2*(mult*180n+120n)'
+.ends inv1x
+
+Vdd_dut vdd_dut 0 DC 1.0
+Vdd_aux vdd_aux 0 DC 1.0
+Vss_gnd vss 0 DC 0
+Vin_raw vin_raw 0 PULSE(0 1.0 150p 15p 15p 900.0p 1800.0p)
+Vagg agg_in 0 DC 0
+Xpre1 vin_raw vin_b vdd_aux vss inv1x mult=1
+Xpre2 vin_b v_in vdd_aux vss inv1x mult=1
+Xdrv_0 v_in v_drv_0 vdd_dut vss inv1x mult=1.00
+Xdrv_1 v_drv_0 v_drv_1 vdd_dut vss inv1x mult=2.92
+Rstub_v v_drv_1 v_pad_top 3.2500
+Cstub_v v_pad_top 0 0.4950f
+Rbond_v v_pad_top v_pad_bot 0.2773
+Cself_v v_pad_bot 0 3.3950f
+Cax_q v_pad_bot 0 1.7600f
+Cdiag_q v_pad_bot 0 0.4400f
+Xrx v_pad_bot v_rx_out vdd_dut vss inv1x mult=2
+Cload v_rx_out 0 2f
+.tran 1p 1880.0p
+* Measurements (translated from the ngspice control block)
+.meas tran t_delay TRIG v(v_in) VAL=0.5 RISE=1 TARG v(v_rx_out) VAL=0.5 FALL=1
+.meas tran q_tot INTEG i(vdd_dut) FROM=100p TO=1850.0p
+.meas tran e_cycle_pj param='abs(q_tot) * 1.0 * 1e12'
+.end

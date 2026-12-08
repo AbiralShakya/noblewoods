@@ -1,17 +1,87 @@
-// Cadence Spectre Calibration Deck: Low-Swing + Clocked StrongARM SA (2d_wire, param=5000.0um, Vdd=1.0V)
+// Cadence Spectre deck: low-swing driver + StrongARM sense amp over 2d_wire (5000.0um), Vdd=1.0V, corner TT_27C
+// Same transistor-level circuit and the same measurements as the ngspice testbench
+// (silicon/spice_gen.py); only the device models come from the PDK instead of the open BSIM4 cards.
+// STATUS: NOT YET RUN IN SPECTRE. Before running, set the PDK model path, the corner section
+// name and the NMOS/PMOS core-device names below (current values are placeholders), and check
+// that the PDK devices accept w/l/ad/as/pd/ps instance parameters.
+// Check: this SPICE body with the open 45 nm BSIM4 cards re-inserted reproduces the ngspice
+// delay and energy within 1% (tests/test_spectre_decks.py).
 simulator lang=spectre
-global 0 vdd!
-// TODO(Cadence): include your Princeton 45nm PDK models.scs and map TX/StrongARM SA subckt
-parameters vdd=1.0 v_swing=0.2500 v_ref=0.1450 r_ch=3250.000 c_ch=990.000f
+global 0
+include "/path/to/PRINCETON_45NM_PDK/models/spectre/models.scs" section=tt
+corner_temp options temp=27 tnom=27
+simulator lang=spice
+* Low-Swing Driver + PMOS-Input StrongARM Sense-Amp (2d_wire param=5000.0um, Vswing=0.25V, Vos=20.0mV)
 
-Vdd (vdd! 0) vsource dc=vdd
-Vsw (vdd_sw 0) vsource dc=v_swing
-Vref (v_ref 0) vsource dc=v_ref
-Vtx (tx_in 0) vsource type=pulse val0=0 val1=vdd delay=150p rise=15p fall=15p width=1.2n period=3.0n
-Vclkb (clkb 0) vsource type=pulse val0=vdd val1=0 delay=500p rise=15p fall=15p width=400p period=3.0n
 
-Rsw_drv (tx_in w_n0) resistor r=180
-Cw1 (w_n0 0) capacitor c=495.000f
-Rw (w_n0 w_rx) resistor r=r_ch
-Cw2 (w_rx 0) capacitor c=495.000f
-tran1 tran stop=3.2n
+
+.subckt inv1x in out vdd vss mult=1
+Mp out in vdd vdd PDK_PMOS_CORE l=45n w='mult*360n' ad='mult*360n*120n' as='mult*360n*120n' pd='2*(mult*360n+120n)' ps='2*(mult*360n+120n)'
+Mn out in vss vss PDK_NMOS_CORE l=45n w='mult*180n' ad='mult*180n*120n' as='mult*180n*120n' pd='2*(mult*180n+120n)' ps='2*(mult*180n+120n)'
+.ends inv1x
+
+Vdd_sa vdd_sa 0 DC 1.0
+Vdd_sw vdd_sw 0 DC 0.25
+Vss_gnd vss 0 DC 0
+
+* Transmitter control: reset wire to 0 -> drive up to v_swing at t=150p -> reset back to 0 after eval
+V_tx_up tx_up 0 PULSE(0 1.0 150p 12p 12p 1936.6p 8000p)
+V_tx_dn tx_dn 0 PULSE(1.0 0 140p 10p 10p 1966.6p 8000p)
+V_ref v_ref_node 0 DC 0.145
+
+* PMOS StrongARM clk_b: high (precharge SA to 0V) -> low at t_strobe_ps (evaluate!) -> high (re-precharge)
+V_clkb_raw clkb_raw 0 PULSE(0 1.0 1916.6p 12p 12p 210.0p 8000p)
+Xclk_buf clkb_raw clkb vdd_sa vss inv1x mult=4
+
+* Low-swing NMOS pull-up to vdd_sw (0.25V) and NMOS pull-down to GND
+Mn_wup w_n0 tx_up vdd_sw vss PDK_NMOS_CORE l=45n w=4.0u
+Mn_wdn w_n0 tx_dn vss vss PDK_NMOS_CORE l=45n w=4.0u
+
+C_sa_0a w_n0 0 82.5000f
+R_sa_0 w_n0 w_n1 541.6667
+C_sa_0b w_n1 0 82.5000f
+C_sa_1a w_n1 0 82.5000f
+R_sa_1 w_n1 w_n2 541.6667
+C_sa_1b w_n2 0 82.5000f
+C_sa_2a w_n2 0 82.5000f
+R_sa_2 w_n2 w_n3 541.6667
+C_sa_2b w_n3 0 82.5000f
+C_sa_3a w_n3 0 82.5000f
+R_sa_3 w_n3 w_n4 541.6667
+C_sa_3b w_n4 0 82.5000f
+C_sa_4a w_n4 0 82.5000f
+R_sa_4 w_n4 w_n5 541.6667
+C_sa_4b w_n5 0 82.5000f
+C_sa_5a w_n5 0 82.5000f
+R_sa_5 w_n5 w_n6 541.6667
+C_sa_5b w_n6 0 82.5000f
+
+* PMOS-Input StrongARM Clocked Sense-Amp Latch (powered by vdd_sa)
+Mp_tail tail clkb vdd_sa vdd_sa PDK_PMOS_CORE l=45n w=3.2u
+Mp_in_p d_p w_n6 tail vdd_sa PDK_PMOS_CORE l=45n w=2.0u
+Mp_in_n d_n v_ref_node tail vdd_sa PDK_PMOS_CORE l=45n w=2.0u
+
+Mp_cc_p out_p out_n d_p vdd_sa PDK_PMOS_CORE l=45n w=1.2u
+Mp_cc_n out_n out_p d_n vdd_sa PDK_PMOS_CORE l=45n w=1.2u
+
+Mn_cc_p out_p out_n vss vss PDK_NMOS_CORE l=45n w=0.8u
+Mn_cc_n out_n out_p vss vss PDK_NMOS_CORE l=45n w=0.8u
+
+* NMOS precharge-to-GND devices (active when clkb=Vdd)
+Mn_pre_dp d_p clkb vss vss PDK_NMOS_CORE l=45n w=0.8u
+Mn_pre_dn d_n clkb vss vss PDK_NMOS_CORE l=45n w=0.8u
+Mn_pre_op out_p clkb vss vss PDK_NMOS_CORE l=45n w=0.8u
+Mn_pre_on out_n clkb vss vss PDK_NMOS_CORE l=45n w=0.8u
+
+C_outp out_p 0 2f
+C_outn out_n 0 2f
+
+.tran 1p 2356.6p
+* Measurements (translated from the ngspice control block)
+* Since rx_node = v_swing > v_ref, Mp_in_n conducts MORE -> out_n rises to Vdd while out_p stays 0
+.meas tran t_delay TRIG v(tx_up) VAL=0.5 RISE=1 TARG v(out_n) VAL=0.5 RISE=1
+.meas tran q_sa INTEG i(vdd_sa) FROM=100p TO=2346.6p
+.meas tran q_sw INTEG i(vdd_sw) FROM=140p TO=2096.6p
+* Wire charge drawn from Vdd via LDO costs q_sw * Vdd; SA latch+clock costs q_sa * Vdd
+.meas tran e_cycle_pj param='(abs(q_sa) + abs(q_sw)) * 1.0 * 1e12'
+.end

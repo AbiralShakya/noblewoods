@@ -1,18 +1,184 @@
-// Cadence Spectre Calibration Deck: Domino Logic Coupling & Vdd Margin (2d_wire, param=3000.0um, Vdd=1.0V)
+// Cadence Spectre deck: Domino receiver under coupling over 2d_wire (3000.0um), Vdd=1.0V, corner TT_27C
+// Same transistor-level circuit and the same measurements as the ngspice testbench
+// (silicon/spice_gen.py); only the device models come from the PDK instead of the open BSIM4 cards.
+// STATUS: NOT YET RUN IN SPECTRE. Before running, set the PDK model path, the corner section
+// name and the NMOS/PMOS core-device names below (current values are placeholders), and check
+// that the PDK devices accept w/l/ad/as/pd/ps instance parameters.
+// Check: this SPICE body with the open 45 nm BSIM4 cards re-inserted reproduces the ngspice
+// delay and energy within 1% (tests/test_spectre_decks.py).
 simulator lang=spectre
-global 0 vdd!
-// TODO(Cadence): include your Princeton 45nm PDK models.scs and map Domino precharge/eval/keeper/hiskew-Z
-parameters vdd=1.0 keeper_ratio=0.15 r_ch=270.000 c_gnd=270.000f c_coup=360.000f c_dyn_coup=2.449f
+global 0
+include "/path/to/PRINCETON_45NM_PDK/models/spectre/models.scs" section=tt
+corner_temp options temp=27 tnom=27
+simulator lang=spice
+* 45nm Domino Logic Capacitive-Coupling & Vdd Margin (2d_wire param=3000.0um, Vdd=1.0V, keeper=0.15, opp=True)
 
-Vdd (vdd! 0) vsource dc=vdd
-Vphi (phi 0) vsource type=pulse val0=0 val1=vdd delay=250p rise=12p fall=12p width=900p period=1.5n
-Vagg (a_n0 0) vsource type=pulse val0=0 val1=vdd delay=300p rise=12p fall=12p width=900p period=1.5n
-Vdyn_agg (dyn_agg 0) vsource type=pulse val0=vdd val1=0 delay=350p rise=12p fall=12p width=900p period=1.5n
 
-Rhold (w_n0 0) resistor r=350
-Cgnd1 (w_n0 0) capacitor c=135.000f
-Rw (w_n0 w_rx) resistor r=r_ch
-Cgnd2 (w_rx 0) capacitor c=135.000f
-Ccoup (w_rx a_n0) capacitor c=c_coup
-Cdyn_c (dyn dyn_agg) capacitor c=c_dyn_coup
-tran1 tran stop=1.6n
+
+.subckt inv1x in out vdd vss mult=1
+Mp out in vdd vdd PDK_PMOS_CORE l=45n w='mult*360n' ad='mult*360n*120n' as='mult*360n*120n' pd='2*(mult*360n+120n)' ps='2*(mult*360n+120n)'
+Mn out in vss vss PDK_NMOS_CORE l=45n w='mult*180n' ad='mult*180n*120n' as='mult*180n*120n' pd='2*(mult*180n+120n)' ps='2*(mult*180n+120n)'
+.ends inv1x
+
+.subckt inv_hiskew in out vdd vss mult=1
+Mp out in vdd vdd PDK_PMOS_CORE l=45n w='mult*720n' ad='mult*720n*120n' as='mult*720n*120n' pd='2*(mult*720n+120n)' ps='2*(mult*720n+120n)'
+Mn out in vss vss PDK_NMOS_CORE l=45n w='mult*120n' ad='mult*120n*120n' as='mult*120n*120n' pd='2*(mult*120n+120n)' ps='2*(mult*120n+120n)'
+.ends inv_hiskew
+
+Vdd_dom vdd_dom 0 DC 1.0
+Vdd_aux vdd_aux 0 DC 1.0
+Vdd_nz vdd_nz 0 DC 1.0
+Vss_gnd vss 0 DC 0
+
+* Separate per-lane clock drivers so Vdd_dom measures single-lane active Domino energy cleanly
+V_phi_nz phi_nz_raw 0 PULSE(0 1.0 508.3p 12p 12p 1084.3p 1712.6p)
+Xphi_nz1 phi_nz_raw phi_nz_b vdd_nz vss inv1x mult=1
+Xphi_nz2 phi_nz_b phi_nz vdd_nz vss inv1x mult=2
+
+V_phi_ac phi_ac_raw 0 PULSE(0 1.0 508.3p 12p 12p 1084.3p 1712.6p)
+Xphi_ac1 phi_ac_raw phi_ac_b vdd_dom vss inv1x mult=1
+Xphi_ac2 phi_ac_b phi_ac vdd_dom vss inv1x mult=2
+
+* --- INSTANCE 1: NOISE / DROOP (Victim TX holds DC 0; Aggressors toggle opposing) ---
+V_nz_txin nz_tx_in 0 DC 1.0
+Xnz_tx nz_tx_in nz_vn0 vdd_nz vss inv1x mult=10.50
+
+V_nz_agg nz_agg_raw 0 PULSE(0 1.0 548.3p 12p 12p 1084.3p 1712.6p)
+Xnz_apre nz_agg_raw nz_agg_b vdd_aux vss inv1x mult=2
+Xnz_atx nz_agg_b nz_an0 vdd_aux vss inv1x mult=21.00
+V_dyn_agg nz_dyn_agg 0 PULSE(1.0 0 666.9p 12p 12p 1084.3p 1712.6p)
+Cdyn_coup nz_dyn nz_dyn_agg 2.449f
+
+Cv_nz_0a nz_vn0 0 22.5000f
+Rv_nz_0 nz_vn0 nz_vn1 45.0000
+Cv_nz_0b nz_vn1 0 22.5000f
+Ca_nz_0a nz_an0 0 22.5000f
+Ra_nz_0 nz_an0 nz_an1 45.0000
+Ca_nz_0b nz_an1 0 22.5000f
+Cc_nz_0a nz_vn0 nz_an0 30.0000f
+Cc_nz_0b nz_vn1 nz_an1 30.0000f
+Cv_nz_1a nz_vn1 0 22.5000f
+Rv_nz_1 nz_vn1 nz_vn2 45.0000
+Cv_nz_1b nz_vn2 0 22.5000f
+Ca_nz_1a nz_an1 0 22.5000f
+Ra_nz_1 nz_an1 nz_an2 45.0000
+Ca_nz_1b nz_an2 0 22.5000f
+Cc_nz_1a nz_vn1 nz_an1 30.0000f
+Cc_nz_1b nz_vn2 nz_an2 30.0000f
+Cv_nz_2a nz_vn2 0 22.5000f
+Rv_nz_2 nz_vn2 nz_vn3 45.0000
+Cv_nz_2b nz_vn3 0 22.5000f
+Ca_nz_2a nz_an2 0 22.5000f
+Ra_nz_2 nz_an2 nz_an3 45.0000
+Ca_nz_2b nz_an3 0 22.5000f
+Cc_nz_2a nz_vn2 nz_an2 30.0000f
+Cc_nz_2b nz_vn3 nz_an3 30.0000f
+Cv_nz_3a nz_vn3 0 22.5000f
+Rv_nz_3 nz_vn3 nz_vn4 45.0000
+Cv_nz_3b nz_vn4 0 22.5000f
+Ca_nz_3a nz_an3 0 22.5000f
+Ra_nz_3 nz_an3 nz_an4 45.0000
+Ca_nz_3b nz_an4 0 22.5000f
+Cc_nz_3a nz_vn3 nz_an3 30.0000f
+Cc_nz_3b nz_vn4 nz_an4 30.0000f
+Cv_nz_4a nz_vn4 0 22.5000f
+Rv_nz_4 nz_vn4 nz_vn5 45.0000
+Cv_nz_4b nz_vn5 0 22.5000f
+Ca_nz_4a nz_an4 0 22.5000f
+Ra_nz_4 nz_an4 nz_an5 45.0000
+Ca_nz_4b nz_an5 0 22.5000f
+Cc_nz_4a nz_vn4 nz_an4 30.0000f
+Cc_nz_4b nz_vn5 nz_an5 30.0000f
+Cv_nz_5a nz_vn5 0 22.5000f
+Rv_nz_5 nz_vn5 nz_vn6 45.0000
+Cv_nz_5b nz_vn6 0 22.5000f
+Ca_nz_5a nz_an5 0 22.5000f
+Ra_nz_5 nz_an5 nz_an6 45.0000
+Ca_nz_5b nz_an6 0 22.5000f
+Cc_nz_5a nz_vn5 nz_an5 30.0000f
+Cc_nz_5b nz_vn6 nz_an6 30.0000f
+
+Mp_nz_pre nz_dyn phi_nz vdd_nz vdd_nz PDK_PMOS_CORE l=45n w=0.72u
+Mn_nz_eval nz_dyn nz_vn6 nz_foot vss PDK_NMOS_CORE l=45n w=1.440u
+Mn_nz_foot nz_foot phi_nz vss vss PDK_NMOS_CORE l=45n w=1.440u
+Xnz_z nz_dyn nz_z_out vdd_nz vss inv_hiskew mult=1
+Mp_nz_keep nz_dyn nz_z_out vdd_nz vdd_nz PDK_PMOS_CORE l=45n w=0.216u
+Cload_nz nz_z_out 0 2f
+
+* --- INSTANCE 2: ACTIVE SWITCHING CYCLE (Victim 0->Vdd->0 during eval) ---
+V_ac_in ac_raw 0 PULSE(0 1.0 538.3p 12p 12p 1044.3p 1712.6p)
+Xac_pre ac_raw ac_tx_in vdd_aux vss inv1x mult=2
+Xac_tx ac_tx_in ac_vn0 vdd_dom vss inv1x mult=10.50
+
+V_ac_agg ac_agg_raw 0 PULSE(1.0 0 538.3p 12p 12p 1084.3p 1712.6p)
+Xac_apre ac_agg_raw ac_agg_b vdd_aux vss inv1x mult=2
+Xac_atx ac_agg_b ac_an0 vdd_aux vss inv1x mult=21.00
+
+Cv_ac_0a ac_vn0 0 22.5000f
+Rv_ac_0 ac_vn0 ac_vn1 45.0000
+Cv_ac_0b ac_vn1 0 22.5000f
+Ca_ac_0a ac_an0 0 22.5000f
+Ra_ac_0 ac_an0 ac_an1 45.0000
+Ca_ac_0b ac_an1 0 22.5000f
+Cc_ac_0a ac_vn0 ac_an0 30.0000f
+Cc_ac_0b ac_vn1 ac_an1 30.0000f
+Cv_ac_1a ac_vn1 0 22.5000f
+Rv_ac_1 ac_vn1 ac_vn2 45.0000
+Cv_ac_1b ac_vn2 0 22.5000f
+Ca_ac_1a ac_an1 0 22.5000f
+Ra_ac_1 ac_an1 ac_an2 45.0000
+Ca_ac_1b ac_an2 0 22.5000f
+Cc_ac_1a ac_vn1 ac_an1 30.0000f
+Cc_ac_1b ac_vn2 ac_an2 30.0000f
+Cv_ac_2a ac_vn2 0 22.5000f
+Rv_ac_2 ac_vn2 ac_vn3 45.0000
+Cv_ac_2b ac_vn3 0 22.5000f
+Ca_ac_2a ac_an2 0 22.5000f
+Ra_ac_2 ac_an2 ac_an3 45.0000
+Ca_ac_2b ac_an3 0 22.5000f
+Cc_ac_2a ac_vn2 ac_an2 30.0000f
+Cc_ac_2b ac_vn3 ac_an3 30.0000f
+Cv_ac_3a ac_vn3 0 22.5000f
+Rv_ac_3 ac_vn3 ac_vn4 45.0000
+Cv_ac_3b ac_vn4 0 22.5000f
+Ca_ac_3a ac_an3 0 22.5000f
+Ra_ac_3 ac_an3 ac_an4 45.0000
+Ca_ac_3b ac_an4 0 22.5000f
+Cc_ac_3a ac_vn3 ac_an3 30.0000f
+Cc_ac_3b ac_vn4 ac_an4 30.0000f
+Cv_ac_4a ac_vn4 0 22.5000f
+Rv_ac_4 ac_vn4 ac_vn5 45.0000
+Cv_ac_4b ac_vn5 0 22.5000f
+Ca_ac_4a ac_an4 0 22.5000f
+Ra_ac_4 ac_an4 ac_an5 45.0000
+Ca_ac_4b ac_an5 0 22.5000f
+Cc_ac_4a ac_vn4 ac_an4 30.0000f
+Cc_ac_4b ac_vn5 ac_an5 30.0000f
+Cv_ac_5a ac_vn5 0 22.5000f
+Rv_ac_5 ac_vn5 ac_vn6 45.0000
+Cv_ac_5b ac_vn6 0 22.5000f
+Ca_ac_5a ac_an5 0 22.5000f
+Ra_ac_5 ac_an5 ac_an6 45.0000
+Ca_ac_5b ac_an6 0 22.5000f
+Cc_ac_5a ac_vn5 ac_an5 30.0000f
+Cc_ac_5b ac_vn6 ac_an6 30.0000f
+
+Mp_ac_pre ac_dyn phi_ac vdd_dom vdd_dom PDK_PMOS_CORE l=45n w=0.72u
+Mn_ac_eval ac_dyn ac_vn6 ac_foot vss PDK_NMOS_CORE l=45n w=1.440u
+Mn_ac_foot ac_foot phi_ac vss vss PDK_NMOS_CORE l=45n w=1.440u
+Xac_z ac_dyn ac_z_out vdd_dom vss inv_hiskew mult=1
+Mp_ac_keep ac_dyn ac_z_out vdd_dom vdd_dom PDK_PMOS_CORE l=45n w=0.216u
+Cload_ac ac_z_out 0 2f
+
+.tran 1p 1772.6p
+* Measurements (translated from the ngspice control block)
+.meas tran v_rx_glitch_max MAX v(nz_vn6) FROM=508.3p TO=1592.6p
+.meas tran v_dyn_min MIN v(nz_dyn) FROM=508.3p TO=1592.6p
+.meas tran v_out_glitch_max MAX v(nz_z_out) FROM=508.3p TO=1592.6p
+.meas tran t_delay TRIG v(ac_tx_in) VAL=0.5 FALL=1 TARG v(ac_z_out) VAL=0.5 RISE=1
+.meas tran q_dom INTEG i(vdd_dom) FROM=5p TO=1762.6p
+.meas tran q_nz INTEG i(vdd_nz) FROM=5p TO=1762.6p
+.meas tran droop_frac param='(1.0 - v_dyn_min) / 1.0'
+.meas tran e_cycle_010_pj param='abs(q_dom) * 1.0 * 1e12'
+.meas tran e_idle_cycle_pj param='abs(q_nz) * 1.0 * 1e12'
+.end

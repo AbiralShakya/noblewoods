@@ -1,0 +1,92 @@
+// Cadence Spectre deck: Zhang98 reduced-swing link over 2d_wire (500.0um), Vdd=1.0V, corner TT_27C
+// Same transistor-level circuit and the same measurements as the ngspice testbench
+// (silicon/spice_gen.py); only the device models come from the PDK instead of the open BSIM4 cards.
+// STATUS: NOT YET RUN IN SPECTRE. Before running, set the PDK model path, the corner section
+// name and the NMOS/PMOS core-device names below (current values are placeholders), and check
+// that the PDK devices accept w/l/ad/as/pd/ps instance parameters.
+// Check: this SPICE body with the open 45 nm BSIM4 cards re-inserted reproduces the ngspice
+// delay and energy within 1% (tests/test_spectre_decks.py).
+simulator lang=spectre
+global 0
+include "/path/to/PRINCETON_45NM_PDK/models/spectre/models.scs" section=tt
+corner_temp options temp=27 tnom=27
+simulator lang=spice
+* Zhang98 Pseudo-Differential Reduced-Activity (2d_wire param=500.0um, Vdd=1.0V, Vsw=0.300V)
+
+
+
+.subckt inv1x in out vdd vss mult=1
+Mp out in vdd vdd PDK_PMOS_CORE l=45n w='mult*360n' ad='mult*360n*120n' as='mult*360n*120n' pd='2*(mult*360n+120n)' ps='2*(mult*360n+120n)'
+Mn out in vss vss PDK_NMOS_CORE l=45n w='mult*180n' ad='mult*180n*120n' as='mult*180n*120n' pd='2*(mult*180n+120n)' ps='2*(mult*180n+120n)'
+.ends inv1x
+
+Vdd_rx vdd_rx 0 DC 1.0
+Vdd_sw vdd_sw 0 DC 0.3000
+Vdd_aux vdd_aux 0 DC 1.0
+Vss_gnd vss 0 DC 0
+
+Vin_raw vin_raw 0 PULSE(0 1.0 150p 12p 12p 700.0p 1400.0p)
+Xpre_b vin_raw din_b vdd_aux vss inv1x mult=2
+Xpre_t din_b din_t vdd_aux vss inv1x mult=2
+
+* Complementary reduced-swing NMOS push-pull drivers
+Mn_p_up wp_n0 din_t vdd_sw vss PDK_NMOS_CORE l=45n w=1.46u
+Mn_p_dn wp_n0 din_b vss vss PDK_NMOS_CORE l=45n w=1.46u
+Mn_n_up wn_n0 din_b vdd_sw vss PDK_NMOS_CORE l=45n w=1.46u
+Mn_n_dn wn_n0 din_t vss vss PDK_NMOS_CORE l=45n w=1.46u
+
+C_wp_0a wp_n0 0 8.2500f
+R_wp_0 wp_n0 wp_n1 54.1667
+C_wp_0b wp_n1 0 8.2500f
+C_wn_0a wn_n0 0 8.2500f
+R_wn_0 wn_n0 wn_n1 54.1667
+C_wn_0b wn_n1 0 8.2500f
+C_wp_1a wp_n1 0 8.2500f
+R_wp_1 wp_n1 wp_n2 54.1667
+C_wp_1b wp_n2 0 8.2500f
+C_wn_1a wn_n1 0 8.2500f
+R_wn_1 wn_n1 wn_n2 54.1667
+C_wn_1b wn_n2 0 8.2500f
+C_wp_2a wp_n2 0 8.2500f
+R_wp_2 wp_n2 wp_n3 54.1667
+C_wp_2b wp_n3 0 8.2500f
+C_wn_2a wn_n2 0 8.2500f
+R_wn_2 wn_n2 wn_n3 54.1667
+C_wn_2b wn_n3 0 8.2500f
+C_wp_3a wp_n3 0 8.2500f
+R_wp_3 wp_n3 wp_n4 54.1667
+C_wp_3b wp_n4 0 8.2500f
+C_wn_3a wn_n3 0 8.2500f
+R_wn_3 wn_n3 wn_n4 54.1667
+C_wn_3b wn_n4 0 8.2500f
+C_wp_4a wp_n4 0 8.2500f
+R_wp_4 wp_n4 wp_n5 54.1667
+C_wp_4b wp_n5 0 8.2500f
+C_wn_4a wn_n4 0 8.2500f
+R_wn_4 wn_n4 wn_n5 54.1667
+C_wn_4b wn_n5 0 8.2500f
+C_wp_5a wp_n5 0 8.2500f
+R_wp_5 wp_n5 wp_n6 54.1667
+C_wp_5b wp_n6 0 8.2500f
+C_wn_5a wn_n5 0 8.2500f
+R_wn_5 wn_n5 wn_n6 54.1667
+C_wn_5b wn_n6 0 8.2500f
+
+* Unclocked pseudo-differential skewed keeper level-restoring RX
+Mn_rx_p out_b wp_n6 vss vss PDK_NMOS_CORE l=45n w=1.6u
+Mn_rx_n out_t wn_n6 vss vss PDK_NMOS_CORE l=45n w=1.6u
+Mp_keep_p out_b out_t vdd_rx vdd_rx PDK_PMOS_CORE l=90n w=180n
+Mp_keep_n out_t out_b vdd_rx vdd_rx PDK_PMOS_CORE l=90n w=180n
+
+Xrx_buf out_b v_rx_out vdd_rx vss inv1x mult=1
+Cload v_rx_out 0 2f
+
+.tran 2p 2850.0p
+* Measurements (translated from the ngspice control block)
+.meas tran t_delay TRIG v(din_t) VAL=0.5 RISE=2 TARG v(v_rx_out) VAL=0.5 RISE=2
+.meas tran q_rx INTEG i(vdd_rx) FROM=1500.0p TO=2900.0p
+.meas tran q_sw INTEG i(vdd_sw) FROM=1500.0p TO=2900.0p
+.meas tran e_rx_pj param='abs(q_rx) * 1.0 * 1e12'
+.meas tran e_sw_pj param='abs(q_sw) * 1.0 * 1e12'
+.meas tran e_cycle_pj param='e_rx_pj + e_sw_pj'
+.end

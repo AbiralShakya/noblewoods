@@ -1,0 +1,41 @@
+// Cadence Spectre deck: FO4 inverter chain, Vdd=1.0V, corner TT_27C
+// Same transistor-level circuit and the same measurements as the ngspice testbench
+// (silicon/spice_gen.py); only the device models come from the PDK instead of the open BSIM4 cards.
+// STATUS: NOT YET RUN IN SPECTRE. Before running, set the PDK model path, the corner section
+// name and the NMOS/PMOS core-device names below (current values are placeholders), and check
+// that the PDK devices accept w/l/ad/as/pd/ps instance parameters.
+// Check: this SPICE body with the open 45 nm BSIM4 cards re-inserted reproduces the ngspice
+// delay and energy within 1% (tests/test_spectre_decks.py).
+simulator lang=spectre
+global 0
+include "/path/to/PRINCETON_45NM_PDK/models/spectre/models.scs" section=tt
+corner_temp options temp=27 tnom=27
+simulator lang=spice
+* 45nm FO4 Calibration Testbench (Vdd=1.0V, corner=TT_27C)
+
+
+
+.subckt inv1x in out vdd vss mult=1
+Mp out in vdd vdd PDK_PMOS_CORE l=45n w='mult*360n' ad='mult*360n*120n' as='mult*360n*120n' pd='2*(mult*360n+120n)' ps='2*(mult*360n+120n)'
+Mn out in vss vss PDK_NMOS_CORE l=45n w='mult*180n' ad='mult*180n*120n' as='mult*180n*120n' pd='2*(mult*180n+120n)' ps='2*(mult*180n+120n)'
+.ends inv1x
+
+Vdd_src vdd 0 DC 1.0
+Vdd_dut vdd_dut 0 DC 1.0
+Vss_src vss 0 DC 0
+
+* Shaping stage -> Stage 1 (1x) -> Stage 2 (4x, measured DUT) -> Stage 3 (16x) -> Stage 4 (64x)
+Vin in 0 PULSE(0 1.0 100p 15p 15p 1000p 2000p)
+X0 in n1 vdd vss inv1x mult=1
+X1 n1 n2 vdd vss inv1x mult=1
+X2 n2 n3 vdd_dut vss inv1x mult=4
+X3 n3 n4 vdd vss inv1x mult=16
+X4 n4 n5 vdd vss inv1x mult=64
+
+.tran 1p 2200p
+* Measurements (translated from the ngspice control block)
+.meas tran tp_hl TRIG v(n2) VAL=0.5 RISE=1 TARG v(n3) VAL=0.5 FALL=1
+.meas tran tp_lh TRIG v(n2) VAL=0.5 FALL=1 TARG v(n3) VAL=0.5 RISE=1
+.meas tran q_cycle INTEG i(vdd_dut) FROM=80p TO=2080p
+.meas tran e_cycle_pj param='abs(q_cycle) * 1.0 * 1e12'
+.end

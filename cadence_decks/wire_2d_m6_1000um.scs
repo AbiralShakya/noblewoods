@@ -1,21 +1,104 @@
-// Cadence Spectre Calibration Deck: 2D M6 Repeated Bus (L=1000.0um, Vdd=1.0V)
+// Cadence Spectre deck: 2D M6 repeated wire, L=1000.0um, Vdd=1.0V, corner TT_27C
+// Same transistor-level circuit and the same measurements as the ngspice testbench
+// (silicon/spice_gen.py); only the device models come from the PDK instead of the open BSIM4 cards.
+// STATUS: NOT YET RUN IN SPECTRE. Before running, set the PDK model path, the corner section
+// name and the NMOS/PMOS core-device names below (current values are placeholders), and check
+// that the PDK devices accept w/l/ad/as/pd/ps instance parameters.
+// Check: this SPICE body with the open 45 nm BSIM4 cards re-inserted reproduces the ngspice
+// delay and energy within 1% (tests/test_spectre_decks.py).
 simulator lang=spectre
-global 0 vdd!
-// TODO(Cadence): include your Princeton 45nm PDK models.scs here and map inv1x to PDK cells
-parameters vdd=1.0 n_rep=3 k_opt=38.05 r_seg=216.667 c_seg=66.000f
+global 0
+include "/path/to/PRINCETON_45NM_PDK/models/spectre/models.scs" section=tt
+corner_temp options temp=27 tnom=27
+simulator lang=spice
+* 2D M6 Repeated Bus L=1000.0um Vdd=1.0V Nrep=3 k=38.05 mode=quiet
 
-Vdd (vdd! 0) vsource dc=vdd
-Vin (v_in 0) vsource type=pulse val0=0 val1=vdd delay=150p rise=20p fall=20p width=1.5n period=3.2n
 
-// Single representative repeater stage (multiply energy/delay by n_rep=3)
-subckt wire_stage (in out)
-  // Replace ideal_inv with 45nm PDK nmos/pmos sized to k_opt
-  Rdrv (in drv_n) resistor r=136.66
-  Cpar (drv_n 0) capacitor c=36.147f
-  Cw1 (drv_n mid) capacitor c=33.000f
-  Rw (drv_n out) resistor r=216.667
-  Cw2 (out 0) capacitor c=69.147f
-ends wire_stage
 
-Xstage (v_in v_out) wire_stage
-tran1 tran stop=3.5n
+.subckt inv1x in out vdd vss mult=1
+Mp out in vdd vdd PDK_PMOS_CORE l=45n w='mult*360n' ad='mult*360n*120n' as='mult*360n*120n' pd='2*(mult*360n+120n)' ps='2*(mult*360n+120n)'
+Mn out in vss vss PDK_NMOS_CORE l=45n w='mult*180n' ad='mult*180n*120n' as='mult*180n*120n' pd='2*(mult*180n+120n)' ps='2*(mult*180n+120n)'
+.ends inv1x
+
+Vdd_dut vdd_dut 0 DC 1.0
+Vdd_aux vdd_aux 0 DC 1.0
+Vss_gnd vss 0 DC 0
+Vin_pre vin_raw 0 PULSE(0 1.0 150p 20p 20p 1200.0p 2400.0p)
+Vagg_a agg_in 0 DC 0
+Xpre1 vin_raw vin_b vdd_aux vss inv1x mult=2
+Xpre2 vin_b v_in vdd_aux vss inv1x mult=19.02
+Ra_tie a_in 0 1
+Xvdrv_0 v_in v_s0_n0 vdd_dut vss inv1x mult=38.05
+Ra_q_0 a_s0_n0 0 1
+Cv_gndL_0_0 v_s0_n0 0 3.4167f
+Cv_gndR_0_0 v_s0_n1 0 3.4167f
+Rv_w_0_0 v_s0_n0 v_s0_n1 54.1667
+Cc_qL_0_0 v_s0_n0 0 4.8333f
+Cc_qR_0_0 v_s0_n1 0 4.8333f
+Cv_gndL_0_1 v_s0_n1 0 3.4167f
+Cv_gndR_0_1 v_s0_n2 0 3.4167f
+Rv_w_0_1 v_s0_n1 v_s0_n2 54.1667
+Cc_qL_0_1 v_s0_n1 0 4.8333f
+Cc_qR_0_1 v_s0_n2 0 4.8333f
+Cv_gndL_0_2 v_s0_n2 0 3.4167f
+Cv_gndR_0_2 v_s0_n3 0 3.4167f
+Rv_w_0_2 v_s0_n2 v_s0_n3 54.1667
+Cc_qL_0_2 v_s0_n2 0 4.8333f
+Cc_qR_0_2 v_s0_n3 0 4.8333f
+Cv_gndL_0_3 v_s0_n3 0 3.4167f
+Cv_gndR_0_3 v_s0_n4 0 3.4167f
+Rv_w_0_3 v_s0_n3 v_s0_n4 54.1667
+Cc_qL_0_3 v_s0_n3 0 4.8333f
+Cc_qR_0_3 v_s0_n4 0 4.8333f
+Xvdrv_1 v_s0_n4 v_s1_n0 vdd_dut vss inv1x mult=38.05
+Ra_q_1 a_s1_n0 0 1
+Cv_gndL_1_0 v_s1_n0 0 3.4167f
+Cv_gndR_1_0 v_s1_n1 0 3.4167f
+Rv_w_1_0 v_s1_n0 v_s1_n1 54.1667
+Cc_qL_1_0 v_s1_n0 0 4.8333f
+Cc_qR_1_0 v_s1_n1 0 4.8333f
+Cv_gndL_1_1 v_s1_n1 0 3.4167f
+Cv_gndR_1_1 v_s1_n2 0 3.4167f
+Rv_w_1_1 v_s1_n1 v_s1_n2 54.1667
+Cc_qL_1_1 v_s1_n1 0 4.8333f
+Cc_qR_1_1 v_s1_n2 0 4.8333f
+Cv_gndL_1_2 v_s1_n2 0 3.4167f
+Cv_gndR_1_2 v_s1_n3 0 3.4167f
+Rv_w_1_2 v_s1_n2 v_s1_n3 54.1667
+Cc_qL_1_2 v_s1_n2 0 4.8333f
+Cc_qR_1_2 v_s1_n3 0 4.8333f
+Cv_gndL_1_3 v_s1_n3 0 3.4167f
+Cv_gndR_1_3 v_s1_n4 0 3.4167f
+Rv_w_1_3 v_s1_n3 v_s1_n4 54.1667
+Cc_qL_1_3 v_s1_n3 0 4.8333f
+Cc_qR_1_3 v_s1_n4 0 4.8333f
+Xvdrv_2 v_s1_n4 v_s2_n0 vdd_dut vss inv1x mult=38.05
+Ra_q_2 a_s2_n0 0 1
+Cv_gndL_2_0 v_s2_n0 0 3.4167f
+Cv_gndR_2_0 v_s2_n1 0 3.4167f
+Rv_w_2_0 v_s2_n0 v_s2_n1 54.1667
+Cc_qL_2_0 v_s2_n0 0 4.8333f
+Cc_qR_2_0 v_s2_n1 0 4.8333f
+Cv_gndL_2_1 v_s2_n1 0 3.4167f
+Cv_gndR_2_1 v_s2_n2 0 3.4167f
+Rv_w_2_1 v_s2_n1 v_s2_n2 54.1667
+Cc_qL_2_1 v_s2_n1 0 4.8333f
+Cc_qR_2_1 v_s2_n2 0 4.8333f
+Cv_gndL_2_2 v_s2_n2 0 3.4167f
+Cv_gndR_2_2 v_s2_n3 0 3.4167f
+Rv_w_2_2 v_s2_n2 v_s2_n3 54.1667
+Cc_qL_2_2 v_s2_n2 0 4.8333f
+Cc_qR_2_2 v_s2_n3 0 4.8333f
+Cv_gndL_2_3 v_s2_n3 0 3.4167f
+Cv_gndR_2_3 v_s2_n4 0 3.4167f
+Rv_w_2_3 v_s2_n3 v_s2_n4 54.1667
+Cc_qL_2_3 v_s2_n3 0 4.8333f
+Cc_qR_2_3 v_s2_n4 0 4.8333f
+Xrx v_s2_n4 v_rx_out vdd_dut vss inv1x mult=38.05
+Cload v_rx_out 0 2f
+.tran 1p 2480.0p
+* Measurements (translated from the ngspice control block)
+.meas tran t_delay TRIG v(v_in) VAL=0.5 RISE=1 TARG v(v_s2_n4) VAL=0.5 FALL=1
+.meas tran q_tot INTEG i(vdd_dut) FROM=100p TO=2450.0p
+.meas tran e_cycle_pj param='abs(q_tot) * 1.0 * 1e12'
+.end
