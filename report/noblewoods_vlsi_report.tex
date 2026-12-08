@@ -223,7 +223,7 @@ Adding external memory spill (\texttt{dram\_3d\_stacked}: $1.1\,\text{pJ/b}, 12\
 % ==============================================================================
 
 \subsection{Dual-Roofline Divergence and Architectural Split}
-On 3D hybrid-bonded tiles ($16\,\text{MB}$, $B=1, S=4096$), \textbf{Inkling 2 Mini} and \textbf{Qwen4-35B-A3B} hit $B_{\text{crit}}^{\text{time}} = 1$ yet burn $50\%\text{--}84\%$ of chip energy moving bits until $B_{\text{crit}}^{\text{energy}} = 64$. Crucially, Inkling's $3\times$ looped core creates an on-die SRAM retention knee (`working_set_mb`), whereas Qwen4's fixed $32\times 128\times 128$ Gated DeltaNet state fits in $\ge 4\,\text{MB}$ SRAM to keep decode energy flat to $128\text{K}$ context while leaning on external bandwidth and \texttt{NVFP4} coding for its $256$-expert MoE and $20.5\text{B}$ Engram table.
+On 3D hybrid-bonded tiles ($16\,\text{MB}$, $B=1, S=4096$), \textbf{Inkling 2 Mini} and \textbf{Qwen4-35B-A3B} hit $B_{\text{crit}}^{\text{time}} = 1$ yet burn $50\%\text{--}84\%$ of chip energy moving bits until $B_{\text{crit}}^{\text{energy}} = 64$. Crucially, Inkling's $3\times$ looped core creates an on-die SRAM retention knee (\texttt{working\_set\_mb}), whereas Qwen4's fixed $32\times 128\times 128$ Gated DeltaNet state fits in $\ge 4\,\text{MB}$ SRAM to keep decode energy flat to $128\text{K}$ context while leaning on external bandwidth and \texttt{NVFP4} coding for its $256$-expert MoE and $20.5\text{B}$ Engram table.
 
 \subsection{64-Tile Collectives and \texttt{AdamW} vs.\ Sparse \texttt{Muon}}
 Across a 64-tile cluster ($\text{TP}=4, \text{EP}=8, \text{PP}=2, B=64$):
