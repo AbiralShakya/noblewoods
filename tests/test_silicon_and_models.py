@@ -70,10 +70,19 @@ class TestSiliconAndModels(unittest.TestCase):
         ink_nocache = build_inkling_2_mini(batch_size=1, seq_len=4096, loop_sram_cache_hit=0.0)
         self.assertGreater(ink_nocache.total_bytes, ink.total_bytes)
 
-        # Qwen4: DeltaNet recurrent state stays fixed vs seq_len; only 10 QSA layers scale (capped at 2048)
+        # Qwen4: DeltaNet state is fixed vs seq_len and QSA reads KV for only 2048 selected tokens;
+        # the ONLY seq_len-dependent traffic is the sparse indexer scanning all cached index keys
         qw_4k = build_qwen4_35b_a3b(batch_size=1, seq_len=4096)
         qw_64k = build_qwen4_35b_a3b(batch_size=1, seq_len=65536)
-        self.assertAlmostEqual(qw_4k.total_bytes, qw_64k.total_bytes, places=3)
+        indexer_growth = 10 * (65536 - 4096) * 128 * 2.0  # 10 QSA layers x 1 head x 128 x BF16
+        self.assertAlmostEqual(qw_64k.total_bytes - qw_4k.total_bytes, indexer_growth, places=0)
+        self.assertLess(indexer_growth / qw_64k.total_bytes, 0.10)
+        # Parameter count is the explicit sum of the config's tensors ("35B" in the name is approximate)
+        from workloads.models import _qwen4_param_counts
+        phys_b, _ = _qwen4_param_counts(256, 8, 3 * 2048 * 512)
+        self.assertAlmostEqual(qw_4k.physical_params_b, phys_b, places=9)
+        self.assertGreaterEqual(qw_4k.physical_params_b, 33.0)
+        self.assertLessEqual(qw_4k.physical_params_b, 36.0)
 
         # Higher batch increases arithmetic intensity for MoE (256 experts saturates gradually!)
         qw_b64 = build_qwen4_35b_a3b(batch_size=64, seq_len=4096)

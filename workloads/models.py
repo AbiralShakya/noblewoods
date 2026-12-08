@@ -117,6 +117,24 @@ def _expected_unique_experts(num_experts: int, top_k: int, batch_size: int, skew
     return float(num_experts) * (1.0 - (p_miss ** eff_b))
 
 
+# Qwen4-35B-A3B shapes shared by the inference and training builders
+_QWEN4_D = 2048
+_QWEN4_VOCAB = 248320
+# Gated DeltaNet: Q,K (16 heads x 128) + V and output gate (32 x 128 each) in; O (32 x 128 -> d) out
+_QWEN4_DN_PROJ = _QWEN4_D * (16 * 128 * 2 + 32 * 128 * 2 + 32 * 128)  # = 33,554,432
+# QSA: Q,O (16 x 256), K,V (2 x 256) + sparse indexer (4 Q heads x 128 + 1 K head x 128)
+_QWEN4_QSA_PROJ = _QWEN4_D * (16 * 256 * 2 + 2 * 256 * 2) + _QWEN4_D * (4 * 128 + 128)
+_QWEN4_ATTN_PARAMS = 30 * _QWEN4_DN_PROJ + 10 * _QWEN4_QSA_PROJ
+
+
+def _qwen4_param_counts(n_experts: int, top_k: int, one_exp_params: float) -> Tuple[float, float]:
+    """(physical, active-per-token) params in billions: attention + MoE (+1 shared expert) + embedding."""
+    emb = _QWEN4_D * _QWEN4_VOCAB
+    phys = _QWEN4_ATTN_PARAMS + 40 * (n_experts + 1) * one_exp_params + emb
+    active = _QWEN4_ATTN_PARAMS + 40 * (top_k + 1) * one_exp_params + emb
+    return phys / 1e9, active / 1e9
+
+
 def build_dense_baseline(
     batch_size: int = 1,
     seq_len: int = 4096,
@@ -339,7 +357,7 @@ def build_qwen4_35b_a3b(
         if not is_qsa:
             # Gated DeltaNet: 16 QK heads + 32 V heads, head_dim=128
             # Q,K: 2048 -> 2048 each; V,O: 2048 -> 4096 and 4096 -> 2048 + gate/beta
-            proj_params = d * (16 * 128 * 2 + 32 * 128 * 2 + 32 * 128)  # ~29.3M
+            proj_params = _QWEN4_DN_PROJ  # 33.55M
             ops.append(
                 OperatorWorkload(
                     name=f"qwen4_L{l_idx}_deltanet_proj",
@@ -377,6 +395,21 @@ def build_qwen4_35b_a3b(
                     state_bytes=0.0,
                     act_bytes=batch_size * d * 4 * 2.0,
                     precision=weight_precision,
+                )
+            )
+            # Sparse indexer: 4 query heads score ALL seq_len cached index keys (1 head x 128, BF16)
+            # to pick the top-2048 tokens; only the selected tokens' KV is then read.
+            idx_bytes = batch_size * 128 * seq_len * 2.0
+            ops.append(
+                OperatorWorkload(
+                    name=f"qwen4_L{l_idx}_qsa_indexer",
+                    category="attn_kv_or_state",
+                    macs=batch_size * 4 * 128 * seq_len,
+                    weight_bytes=0.0,
+                    state_bytes=idx_bytes,
+                    act_bytes=batch_size * 4 * 128 * 2.0,
+                    precision="bf16",
+                    state_footprint_bytes=idx_bytes,
                 )
             )
             eff_s = min(seq_len, 2048)
@@ -434,8 +467,20 @@ def build_qwen4_35b_a3b(
             )
         )
 
-    phys_b = (40 * (29e6 + (n_experts + 1) * one_exp_params) + 2048 * 248320) / 1e9
-    active_b = (40 * (29e6 + (top_k + 1) * one_exp_params)) / 1e9
+    # Output projection to the 248,320-token vocabulary (tied with the input embedding)
+    ops.append(
+        OperatorWorkload(
+            name="qwen4_lm_head",
+            category="dense_ffn",
+            macs=batch_size * d * _QWEN4_VOCAB,
+            weight_bytes=d * _QWEN4_VOCAB * bpp,
+            state_bytes=0.0,
+            act_bytes=batch_size * (d + _QWEN4_VOCAB) * 2.0,
+            precision=weight_precision,
+        )
+    )
+
+    phys_b, active_b = _qwen4_param_counts(n_experts, top_k, one_exp_params)
     return ModelSummary(
         name="Qwen4-35B-A3B",
         physical_params_b=phys_b,
@@ -808,8 +853,7 @@ def build_training_step_workload(
         )
         non_matrix_params += 2048.0 * 248320.0
         base_name = "Qwen4-35B-A3B"
-        phys_b = (40 * (29e6 + (n_experts + 1) * one_exp_params) + 2048 * 248320) / 1e9
-        active_b = (40 * (29e6 + (top_k + 1) * one_exp_params)) / 1e9
+        phys_b, active_b = _qwen4_param_counts(n_experts, top_k, one_exp_params)
         logical_passes = n_layers
     else:
         raise ValueError(f"Unknown arch for training workload: {arch}")
