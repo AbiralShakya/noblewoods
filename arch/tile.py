@@ -197,7 +197,7 @@ def build_tile(
     bond_scale: float = 1.0,
     iso_mode: IsoMode = "iso_capacity",
     footprint_budget_mm2: Optional[float] = None,
-    cap_sram_ports: bool = False,
+    cap_sram_ports: bool = True,
     layout_pattern: LayoutPattern = "single_slab",
     tech: Tech45nm = Tech45nm(),
     external_memory: ExternalMemoryTier = "none_on_die",
@@ -383,14 +383,17 @@ def build_iso_die_tile(
     tech: Tech45nm = Tech45nm(),
     external_memory: ExternalMemoryTier = "none_on_die",
     vdd_core: float = 1.0,
+    iso_scope: Literal["footprint", "silicon_area"] = "footprint",
 ) -> TileConfig:
-    """Co-design a single-chip tile at fixed silicon footprint (iso-die-size).
+    """Co-design a single-chip tile at fixed package footprint or total silicon area.
 
-    - For 2D and 2.5D: A_logic = phi * footprint_mm2, A_sram = (1 - phi) * footprint_mm2.
-    - For 3D: Logic sits on the full base die (0.98 * footprint_mm2) while SRAM stacks directly
-      on top using (1 - phi) * footprint_mm2 (zero overhang!).
+    - ``iso_scope == "footprint"``:
+      * 2D/2.5D: A_logic = phi * footprint_mm2, A_sram = (1 - phi) * footprint_mm2 (total = 1.0x).
+      * 3D: A_logic = 0.98 * footprint_mm2 stacked under A_sram = (1 - phi) * footprint_mm2 (~1.98 - phi total silicon).
+    - ``iso_scope == "silicon_area"`` (cost-fair equal wafer area):
+      * All topologies share total silicon: A_logic = phi * footprint_mm2, A_sram = (1 - phi) * footprint_mm2.
     """
-    if topology == "3d_hybrid":
+    if topology == "3d_hybrid" and iso_scope == "footprint":
         a_logic = footprint_mm2 * 0.98
         a_sram = max(2.0, (1.0 - logic_fraction_phi) * footprint_mm2)
     else:

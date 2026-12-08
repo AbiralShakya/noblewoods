@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 import math
 from typing import Any, Dict, Iterable, List, Literal, Optional, Sequence, Tuple, Union
+import warnings
 
 from arch.tile import (
     ExternalMemoryTier,
@@ -196,6 +197,7 @@ class EvalResult:
     memory_tier: str = "none_on_die"
     power_watts: float = 0.0
     power_density_w_mm2: float = 0.0
+    sram_capacity_exceeded: bool = False
 
     @property
     def e_total_move_mj(self) -> float:
@@ -277,6 +279,16 @@ def _evaluate_model_core(
     )
     persistent_pool_bytes = first_visit_weight_bytes + kv_or_ckpt_footprint
     persistent_fit_frac = min(1.0, rem_sram_bytes / max(persistent_pool_bytes, 1.0))
+    total_model_footprint_bytes = persistent_pool_bytes + total_deltanet_bytes
+    sram_exceeded = effective_tier == "none_on_die" and total_model_footprint_bytes > eff_sram_bytes
+    if sram_exceeded:
+        warnings.warn(
+            f"{model.name} working/weight footprint ({total_model_footprint_bytes / 1e9:.2f} GB) exceeds "
+            f"on-die SRAM ({eff_sram_mb:.1f} MB) with external_memory='none_on_die'; "
+            "pass an external memory_tier (e.g., 'dram_3d_stacked' or 'hbm_25d_interposer') for realistic spill.",
+            RuntimeWarning,
+            stacklevel=3,
+        )
 
     n_revisit_passes = max(
         1,
@@ -433,6 +445,7 @@ def _evaluate_model_core(
         memory_tier=effective_tier,
         power_watts=power_watts,
         power_density_w_mm2=power_density_w_mm2,
+        sram_capacity_exceeded=sram_exceeded,
     )
 
 

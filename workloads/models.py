@@ -461,6 +461,7 @@ def build_training_step_workload(
     optimizer: OptimizerKind = "adamw",
     weight_precision: PrecisionKind = "bf16",
     sparse_active_muon: bool = False,
+    adamw_bytes_per_param: float = 16.0,
 ) -> ModelSummary:
     """Build a full training-step workload (FWD + BWD + Optimizer Update Pass).
 
@@ -817,14 +818,14 @@ def build_training_step_workload(
     matrix_params = sum(float(m) * float(n) for m, n in weight_matrices)
     total_opt_params = matrix_params + non_matrix_params
     if optimizer == "adamw":
-        # Reads & writes master FP32 weight + m + v + grad (~16 B/param), ~6 elementwise FLOPs/param (3 MACs)
+        # Configurable AdamW state traffic: ~16 B/param mixed-precision (or ~28-32 B/param w/ FP32 master+m+v+grad)
         opt_macs = 3.0 * total_opt_params
-        opt_bytes = 16.0 * total_opt_params
+        opt_bytes = float(adamw_bytes_per_param) * total_opt_params
         opt_footprint_bytes = opt_bytes
     elif optimizer == "muon":
         # 2D matrices: ~6 B/param (weight+grad+momentum, zero v variance buffer) + 5 Newton-Schulz iters
-        # Small 1D/router/embedding params fall back to AdamW (~16 B/param)
-        opt_footprint_bytes = 6.0 * matrix_params + 16.0 * non_matrix_params
+        # Small 1D/router/embedding params fall back to AdamW state bytes
+        opt_footprint_bytes = 6.0 * matrix_params + float(adamw_bytes_per_param) * non_matrix_params
         if sparse_active_muon and n_routed_experts > 0:
             active_routed = _expected_unique_experts(n_routed_experts, moe_top_k, batch_size)
             active_frac = min(1.0, max(0.0, active_routed / float(n_routed_experts)))
@@ -836,7 +837,7 @@ def build_training_step_workload(
                 + active_frac * _newton_schulz_5_macs(routed_expert_matrices)
                 + 3.0 * non_matrix_params
             )
-            opt_bytes = 6.0 * active_matrix_params + 16.0 * non_matrix_params
+            opt_bytes = 6.0 * active_matrix_params + float(adamw_bytes_per_param) * non_matrix_params
         else:
             opt_macs = _newton_schulz_5_macs(weight_matrices) + 3.0 * non_matrix_params
             opt_bytes = opt_footprint_bytes

@@ -1,72 +1,57 @@
-# Interconnect-Bounded AI Systems (`noblewoods`)
+# Circuit-to-Workload: 45 nm Interconnect, Packaging & Data-Movement Modeling for LLM Inference and Training (`noblewoods`)
 
-> **Circuit-calibrated 2D, 2.5D, and 3D hybrid-bonding frontiers for inference and training — bridging 45 nm BSIM4 SPICE + layout physics + Lecture 13 $C_T$ coupling + stacked DRAM/collectives to Dual Time/Energy Rooflines.**
-
-Analytical LLM roofline frameworks (*How to Scale Your Model*, `GenZ`, `LLM-Viewer`) treat hardware bandwidth $W$ and compute $C_{\text{peak}}$ as fixed scalar constants and omit interconnect energy. Physical packaging and chiplet interconnect estimators (`IntSim`, `CACTI-3DD`, `Omelet`, `HISIM`, `LaMoSys3.5D`) characterize static wire/link tables without modeling live transceiver crossover inversions, layout pitch walls ($p^*$), SRAM-over-logic overhang cliffs, or modern LLM/training operators—looped-layer reuse (**Inkling 2 Mini**), fixed recurrent state (**Qwen4-35B-A3B** `3:1` Gated DeltaNet + `8/256` MoE + `20.5B` Engram), `NVFP4`/`MXFP8` bit-plane $C_T$ switching, and **AdamW vs. Muon** optimizer memory pressure.
-
-**`noblewoods`** bridges the full stack: deriving $W_{\text{link}}(M, p, V_{\text{DD}})$, $E_{\text{bit}}(M, p, V_{\text{DD}}, \alpha)$, receiver-crossover $L_{\text{RX}}^*$, coupled Dual Rooflines ($B_{\text{crit}}^{\text{time}}$ vs. $B_{\text{crit}}^{\text{energy}}$), and 64-tile collective + external memory spill behavior directly from 45 nm `ngspice 47` BSIM4 simulations, with matching Cadence Spectre calibration decks (`cadence_decks/`).
+> **Princeton ECE 462 (VLSI Design) Final Project** — Grounded in `ngspice` BSIM4 SPICE, Cadence Spectre/Virtuoso `.scs` decks, Lecture 13 $C_T$ bit-coupling matrices, and thermally constrained Dual Time/Energy Rooflines.
 
 ---
 
-## Repository Architecture
+## What `noblewoods` Actually Is
+
+ML roofline tools (`GenZ`, `LLM-Viewer`, *How to Scale Your Model*) assume memory bandwidth is a fixed constant and wires cost `0 J`, while VLSI wire tools typically test dummy random `0/1` traffic. **`noblewoods`** connects both in one calibrated 45 nm CMOS stack:
+
+1. **45 nm Circuit & Layout Physics (`silicon/` + `cadence_decks/`):** Simulates 2D repeated buses (`M4/M6/M8`), 2.5D passive silicon interposers (`35 µm` microbumps + RDL), and 3D Cu–Cu hybrid bonds (`1.5–40 µm`) across 4 receiver topologies (`CMOS`, `StrongARM SA`, `Hiraki95 CS`, `Zhang98 PD`), Domino coupling droop, 3 PVT corners (`FF_0C`, `TT_27C`, `SS_85C`), `1.8 GHz` sequential capture (`tg_ff`, `tspc_ff`, `pulsed_latch`, `saff_rx`), and bottom-up `CPP/M1` cell pitch floors ($p^* = \sqrt{A_{\text{I/O}}}$).
+2. **Real Quantized Weight Bit-Physics (`workloads/weight_stats.py`):** Evaluates Lecture 13's exact matrix $E_{\text{Tran}} = (V^{\text{new}})^T C_T (V^{\text{new}} - V^{\text{old}}) V_{\text{DD}}^2$ on real HuggingFace `safetensors` (`Qwen3-0.6B`, `SmolLM2-135M`, plus Della `Qwen4-35B-A3B` CPU job scripts) across `BF16`, `INT8`, `MXFP8`, `NVFP4`, `Bus-Invert`, and `V-S-G-S-V-S` shielding.
+3. **Architecture, Memory Spill & Workloads (`arch/`, `workloads/`, `noblewoods/`):** Connects wire/pad physics to a `256x256` systolic MAC + banked 6T SRAM tile (with `cap_sram_ports=True` by default, `1.15x` 3D overhang tax, and `3D-DRAM`/`2.5D-HBM`/`LPDDR` external memory spill) under steady-state thermal limits (`0.85` vs. `1.50 W/mm^2`) for **Dense-3B-GQA**, **Inkling 2 Mini** (looped MoE + `Loop-PP`), **Qwen4-35B-A3B**, and custom CUDA-graph / Torch-FX JSON graphs (`from_cuda_graph_json`, `from_torch_fx`).
+
+---
+
+## Repository Structure
 
 ```text
-chapters/
-  OUTLINE.md                 # 3-chapter monograph blueprint (silicon -> iso-roofline -> frontier inference & training)
-docs/
-  ML_SYS_POV_TRI_DAO.md      # ML Systems & Architecture POV
-  VLSI_POV_NAVEEN_VERMA.md   # VLSI Circuits & Physical Design POV
-  00..03_*.md                # Foundational spec, silicon circuits, iso-roofline & model deep dives
-baselines/
-  open_source_grounding.py   # Horowitz 2014->2026 table, GenZ fixed-BW baseline, Omelet/HISIM/LaMoSys3.5D/Loop-PP matrix & blindspots
-silicon/
-  tech_45nm.py               # Calibrated 45nm BSIM4 constants, M4/M6/M8 RC, hybrid-bond bands & CPP/M1 bottom-up cell area p*
-  analytical.py              # Elmore, Bakoglu repeaters, receiver zoo (CMOS, SA, Hiraki95, Zhang98), & sequential FFs
-  spice_gen.py               # Dual backend: ngspice (FF/TT/SS PVT, receiver zoo, Domino, TG/TSPC/Pulsed/SAFF) + Spectre .scs
-  spice_runner.py            # Automated ngspice 47 transient runner, PVT corner & sequential capture sweeps
-arch/
-  tile.py                    # 45nm 256x256 systolic MAC + banked SRAM + ExternalMemoryTier (3D-DRAM, 2.5D HBM, LPDDR) & 2D/2.5D/3D floorplans
-workloads/
-  weight_stats.py            # Lecture 13 1D/2D C_T matrices + spatial packing + real Qwen3-0.6B/SmolLM2 safetensors & NVFP4/MXFP8
-  models.py                  # Inference + training (AdamW, Dense Muon, Sparse-Active Muon) for Dense-3B, Inkling-2-Mini, Qwen4-35B-A3B
-  roofline_bridge.py         # Dual-roofline solver, external spill, 64-tile collectives (Loop-PP) & power-density SLA Pareto solver
-scripts/
-  run_day1.py                # 45nm calibration, Spectre export, dual-roofline basics (fig1..fig5, day1_summary.json)
-  run_day2_research.py       # SPICE StrongARM crossover + offset, iso-scaling, loop cliff, Horowitz/GenZ (fig6..fig8, day2_research.json)
-  run_day3_codesign.py       # 2.5D interposer SPICE, 2D Slab/Ring/Checkerboard, iso-100mm2 maps (fig9..fig10, day3_codesign.json)
-  run_day4_frontier.py       # Receiver zoo L_RX*, Domino SPICE proof, 2D C_T matrix, 3D-DRAM spill, collectives & Muon (fig11..fig14, day4_frontier.json)
-  run_day5_frontier.py       # PVT corners, seq capture FFs, real Qwen3 C_T packing, W/mm2 Pareto & sparse Muon (fig15..fig18, day5_frontier.json)
-  della_qwen4_ct_job.py      # Standalone CPU-only safetensors slice C_T packing analyzer for Qwen4-35B-A3B on Della
-  della_qwen4_ct_slurm.sh    # CPU-only Slurm submission wrapper (0 GPUs requested)
-  reproduce_all.py           # One-command full regeneration of Day 1-5 results + Spectre decks + test suite
-tests/
-  test_silicon_and_models.py # Core SPICE vs analytical, StrongARM crossover, coupling, pitch wall, ridge tests
-  test_codesign_and_25d.py   # 2.5D ngspice match, layout hierarchy, iso-100mm2 3D > 2.5D > 2D checks
-  test_frontier_circuits_and_ml.py # Hiraki95/Zhang98/Domino SPICE, C_T matrix algebra, Omelet blindspots, 3D-DRAM, Loop-PP, Muon
-  test_day5_frontier.py      # PVT SS_85C cliff, seq capture FFs, bottom-up p*, real Qwen3 C_T, W/mm2 Pareto & sparse Muon
+noblewoods/          # CLI entrypoint (`noblewoods pareto`) & top-level Python API
+silicon/             # 45nm tech constants, analytical Elmore/Bakoglu/RX/FF equations, ngspice & Spectre generators
+arch/                # 256x256 MAC + SRAM tile floorplans (2D Slab/Ring/Checkerboard, 2.5D, 3D), overhang & spill tiers
+workloads/           # Operator graphs, custom CUDA/FX adapters, Lecture 13 C_T weight stats, Dual-Roofline & Pareto solver
+cadence_decks/       # 13 Spectre .scs decks ready for Princeton 45nm course-PDK parity & Virtuoso PEX substitution
+scripts/             # Day 1-5 reproduction scripts (`reproduce_all.py`) & Della zero-GPU Qwen4 CPU Slurm scripts
+report/              # LaTeX sources + compiled PDFs (`noblewoods_vlsi_report.pdf`, `noblewoods_monograph.pdf`)
+docs/                # Technical background notes (`ML_SYSTEMS_GUIDE.md`, `VLSI_CIRCUITS_GUIDE.md`, `00..03_*.md`)
+baselines/           # Classic Horowitz 2014->2026 table & fixed-bandwidth prior-art comparisons
+tests/               # 21 unit + live ngspice integration tests
 ```
 
 ---
 
-## Quickstart (100% Reproducible Locally)
+## Quickstart
 
-**Prerequisites:** Python `>=3.10` (`numpy`, `matplotlib`) and `ngspice` (`brew install ngspice` on macOS). Optional: local `safetensors`/`torch` for real HuggingFace checkpoint weight analysis (deterministic outlier fallback when offline).
+**Prerequisites:** Python `>=3.10` (`numpy`, `matplotlib`) and `ngspice` (`ngspice 42+` on Linux or `ngspice 47` via Homebrew on macOS).
 
 ```bash
-python3 scripts/reproduce_all.py
-# Or run individual stages:
-python3 scripts/run_day1.py
-python3 scripts/run_day2_research.py
-python3 scripts/run_day3_codesign.py
-python3 scripts/run_day4_frontier.py
-python3 scripts/run_day5_frontier.py
+# 1. Install editable CLI & run full test suite (21 unit + live ngspice tests)
+python3 -m pip install -e . --no-build-isolation --no-deps --break-system-packages
 python3 -m unittest discover -s tests -v
-```
 
-This runs live `ngspice 47` 45 nm BSIM4 transient simulations (`18` figures `results/fig1..fig18.png`, `5` JSON summaries `results/day1..day5`, matching Cadence Spectre decks in `cadence_decks/`), and verifies all **19** unit and SPICE integration tests.
+# 2. Run constrained packaging/thermal/SLA Pareto sweep on built-in or custom CUDA-graph JSON
+noblewoods pareto --model qwen4_35b_a3b --memory-tier dram_3d_stacked --thermal-cap 0.85 --tpot-ms 15
+
+# 3. Regenerate all figures (fig1..fig18), JSONs (day1..day5), and Spectre decks
+python3 scripts/reproduce_all.py
+```
 
 ---
 
-## Two-Tier Validation (Open `ngspice` + Private Cadence PEX)
+## Explicit Modeling Guardrails & Known Caveats
 
-Because university/foundry 45 nm PDKs cannot be redistributed publicly, the repository ships an open 45 nm BSIM4 (`ngspice`) model calibrated to `FO4 = 13.01 ps`, alongside ready-to-run Spectre `.scs` decks in `cadence_decks/` (`2D`, `2.5D`, `3D`, `StrongARM SA`, `Hiraki95 CS`, and `Domino coupling`) for Cadence Spectre + Virtuoso DRC/LVS/PEX layout signoff (measuring physical transceiver cell area $A_{\text{I/O}} \implies p^*$).
+1. **All-on-Die vs. External Memory Spill:** Multi-GB LLMs (`Qwen4`, `Inkling`) do not fit in `16 MB` on-die SRAM. `evaluate_model_on_tile` emits a `RuntimeWarning` if `external_memory="none_on_die"` is passed for a model exceeding on-die SRAM; realistic chip comparisons must pass an external tier (`dram_3d_stacked`, `hbm_25d_interposer`, or `off_chip_lpddr_dram`), where 3D gains shift from `~10x` all-on-die down to `~1.3x–2.1x` depending on memory tier.
+2. **SRAM Port & Energy Anchor:** `cap_sram_ports=True` is enabled by default in `build_tile` (capping 3D array ports to realistic subbank I/O limits rather than unbounded `306.7 TB/s`). The internal 6T SRAM array read cost (`e_sram_bit_pj_nom = 0.065 pJ/b`) is an anchor constant from Horowitz/CACTI (sweepable up to `0.16–0.25 pJ/b` for sensitivity), leaving internal SRAM bitcell/sense-amp layout cleanly out of scope.
+3. **Iso-Footprint vs. Iso-Silicon-Area:** `build_iso_die_tile(..., iso_scope="footprint")` stacks `~0.98 A` logic under `(1 - phi) A` SRAM in 3D (`~1.98 - phi` total silicon); pass `iso_scope="silicon_area"` for strict equal-wafer-area comparison.
+4. **Open PTM vs. Foundry PDK:** Automated `ngspice` tests run against an open 45 nm BSIM4 PTM-style model; **Cadence Spectre 45 nm PDK sweeps and Virtuoso DRC/LVS/Quantus PEX extraction** are manually executed using `cadence_decks/*.scs` to replace open-model/cell-area estimates with foundry measurements.

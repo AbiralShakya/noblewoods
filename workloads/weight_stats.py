@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import struct
 from typing import Any, Dict, Literal, Optional, Tuple
+import warnings
 import numpy as np
 
 from silicon.analytical import eval_2d_wire_analytical, eval_3d_bond_analytical
@@ -711,6 +712,12 @@ def _load_checkpoint_2d_slice(
     tensor_key = _resolve_hf_tensor_key(layer_idx, proj_kind)
     found = _find_hf_safetensors(model_hint, tensor_key)
     if found is None:
+        if model_hint.strip().lower() not in ("", "synthetic", "synthetic_fallback", "fallback"):
+            warnings.warn(
+                f"Checkpoint '{model_hint}' not found in local HuggingFace cache; falling back to synthetic weights.",
+                RuntimeWarning,
+                stacklevel=3,
+            )
         return _synthetic_outlier_surrogate_2d(layer_idx, proj_kind, max_weights, col_major=col_major), "synthetic_fallback"
 
     sf_path, model_label = found
@@ -972,6 +979,7 @@ def evaluate_real_checkpoint_ct(
         "shannon_entropy_bits": float(shannon_h),
         "wire_overhead": float(metrics["wire_pitch_or_area_overhead"]),
         "source_tensor": source_tensor,
+        "used_real_checkpoint": bool(source_tensor != "synthetic_fallback"),
         "baseline_word_contiguous_raw_ff_per_bit": float(baseline_e),
         "reduction_vs_word_contiguous_raw_pct": float(reduction_pct),
         "model_hint": model_hint,
