@@ -7,7 +7,7 @@ directly to operator-level execution of Dense-3B, Inkling-2-Mini, and Qwen4-35B-
 from dataclasses import dataclass
 from functools import lru_cache
 import math
-from typing import Any, Dict, Iterable, List, Literal, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterable, List, Literal, Optional, Sequence, Tuple, Union
 
 from arch.tile import (
     ExternalMemoryTier,
@@ -735,13 +735,51 @@ def _strict_pareto_2d(points: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return frontier
 
 
+def _scale_custom_model_for_batch(base: ModelSummary, batch_size: int, seq_len: int) -> ModelSummary:
+    """Scale a custom ModelSummary's per-token compute/state/activation traffic to target batch_size."""
+    base_b = max(1, base.batch_size)
+    if batch_size == base_b and seq_len == base.seq_len:
+        return base
+    ratio = float(batch_size) / float(base_b)
+    scaled_ops = [
+        OperatorWorkload(
+            name=op.name,
+            category=op.category,
+            macs=op.macs * ratio,
+            weight_bytes=op.weight_bytes,
+            state_bytes=op.state_bytes * ratio,
+            act_bytes=op.act_bytes * ratio,
+            precision=op.precision,
+            is_loop_revisit=op.is_loop_revisit,
+            raw_weight_bytes=op.raw_weight_bytes,
+            state_footprint_bytes=op.state_footprint_bytes * ratio,
+        )
+        for op in base.operators
+    ]
+    return ModelSummary(
+        name=base.name,
+        physical_params_b=base.physical_params_b,
+        active_params_per_visit_b=base.active_params_per_visit_b,
+        logical_passes=base.logical_passes,
+        operators=scaled_ops,
+        d_model=base.d_model,
+        top_k=base.top_k,
+        batch_size=batch_size,
+        seq_len=seq_len,
+        tokens_per_step=int(round(base.tokens_per_step * ratio)) if base.tokens_per_step > 0 else 0,
+        is_training=base.is_training,
+        optimizer=base.optimizer,
+    )
+
+
 def solve_pareto_accelerators(
-    arch: ArchKind,
+    arch: Union[ArchKind, str],
     memory_tier: ExternalMemoryTier = "dram_3d_stacked",
     max_power_density_w_mm2: float = 0.85,
     max_tpot_ms: float = 15.0,
     seq_len: int = 4096,
     footprint_budget_mm2: Optional[float] = 100.0,
+    custom_model: Optional[ModelSummary] = None,
 ) -> Dict[str, Any]:
     """Sweep packaging, DVFS, bond pitch, area split, and batch size under thermal & TPOT SLA caps.
 
@@ -750,7 +788,7 @@ def solve_pareto_accelerators(
     Returns all points, thermal/SLA feasibility breakdowns, best-per-topology side-by-side winners,
     and the strict 2D Pareto frontier maximizing (tokens_per_sec, tokens_per_joule).
     """
-    if arch not in ("dense_3b", "inkling_2_mini", "qwen4_35b_a3b"):
+    if custom_model is None and arch not in ("dense_3b", "inkling_2_mini", "qwen4_35b_a3b"):
         raise ValueError(f"Unknown arch for Pareto sweep: {arch}")
 
     topologies: Tuple[TopologyKind, ...] = ("2d_planar", "25d_interposer", "3d_hybrid")
@@ -763,9 +801,11 @@ def solve_pareto_accelerators(
     model_cache: Dict[Tuple[float, int], ModelSummary] = {}
 
     def _get_model(sram_mb: float, b: int) -> ModelSummary:
-        cache_key = (inkling_loop_cache_hit(sram_mb) if arch == "inkling_2_mini" else 0.0, b)
+        cache_key = (inkling_loop_cache_hit(sram_mb) if (custom_model is None and arch == "inkling_2_mini") else 0.0, b)
         if cache_key not in model_cache:
-            if arch == "dense_3b":
+            if custom_model is not None:
+                model_cache[cache_key] = _scale_custom_model_for_batch(custom_model, b, seq_len)
+            elif arch == "dense_3b":
                 model_cache[cache_key] = build_dense_baseline(batch_size=b, seq_len=seq_len)
             elif arch == "inkling_2_mini":
                 model_cache[cache_key] = build_inkling_2_mini(

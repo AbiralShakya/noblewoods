@@ -16,7 +16,9 @@ Models implemented:
 """
 
 from dataclasses import dataclass
-from typing import Dict, List, Literal, Optional, Tuple
+import json
+from pathlib import Path
+from typing import Any, Dict, List, Literal, Mapping, Optional, Tuple, Union
 
 from workloads.weight_stats import PrecisionKind
 
@@ -868,4 +870,214 @@ def build_training_step_workload(
         tokens_per_step=tokens,
         is_training=True,
         optimizer=optimizer,
+    )
+
+
+_VALID_OP_CATEGORIES = {
+    "attn_proj",
+    "attn_kv_or_state",
+    "moe_router",
+    "moe_ffn",
+    "dense_ffn",
+    "ngram_lookup",
+    "optimizer_update",
+}
+_VALID_PRECISIONS = {"nvfp4", "mxfp8", "int8", "bf16"}
+
+
+def _infer_op_category(op_name: str, explicit_cat: Optional[str]) -> OpCategory:
+    """Resolve an OpCategory from an explicit category string or operator name."""
+    if explicit_cat in _VALID_OP_CATEGORIES:
+        return explicit_cat  # type: ignore[return-value]
+    low = op_name.lower()
+    if "router" in low:
+        return "moe_router"
+    if "moe" in low or "expert" in low:
+        return "moe_ffn"
+    if "proj" in low or "qkv" in low:
+        return "attn_proj"
+    if "kv" in low or "state" in low or "deltanet" in low or "sdpa" in low or "attention" in low:
+        return "attn_kv_or_state"
+    if "ngram" in low or "engram" in low or "embed" in low:
+        return "ngram_lookup"
+    if "opt" in low or "muon" in low or "adam" in low:
+        return "optimizer_update"
+    return "dense_ffn"
+
+
+def from_cuda_graph_json(
+    source: Union[str, Path, Mapping[str, Any], List[Mapping[str, Any]]],
+) -> ModelSummary:
+    """Load a custom CUDA-Graph / kernel operator list JSON into a ModelSummary.
+
+    Accepts a JSON file path, a dict with ``operators`` metadata, or a raw list of
+    operator dicts containing ``(op_name, macs, weight_bytes, state_bytes, act_bytes, precision)``.
+    """
+    if isinstance(source, (str, Path)):
+        raw: Any = json.loads(Path(source).read_text(encoding="utf-8"))
+    else:
+        raw = source
+
+    if isinstance(raw, list):
+        meta: Mapping[str, Any] = {}
+        raw_ops = raw
+    elif isinstance(raw, Mapping):
+        meta = raw
+        raw_ops = raw.get("operators", [])
+    else:
+        raise TypeError(f"Unsupported CUDA graph JSON payload type: {type(raw).__name__}")
+
+    if not raw_ops:
+        raise ValueError("CUDA graph JSON contains no operators")
+
+    ops: List[OperatorWorkload] = []
+    total_weight_params = 0.0
+    for idx, item in enumerate(raw_ops):
+        op_name = str(item.get("op_name", item.get("name", f"kernel_{idx}")))
+        prec_raw = str(item.get("precision", meta.get("precision", "bf16"))).lower()
+        if prec_raw not in _VALID_PRECISIONS:
+            raise ValueError(f"Unsupported precision {prec_raw!r} on operator {op_name!r}")
+        precision: PrecisionKind = prec_raw  # type: ignore[assignment]
+        w_bytes = float(item.get("weight_bytes", 0.0))
+        s_bytes = float(item.get("state_bytes", 0.0))
+        a_bytes = float(item.get("act_bytes", 0.0))
+        macs = float(item.get("macs", 0.0))
+        state_fp = float(item.get("state_footprint_bytes", s_bytes))
+        total_weight_params += w_bytes / _bytes_per_param(precision)
+        ops.append(
+            OperatorWorkload(
+                name=op_name,
+                category=_infer_op_category(op_name, item.get("category")),
+                macs=macs,
+                weight_bytes=w_bytes,
+                state_bytes=s_bytes,
+                act_bytes=a_bytes,
+                precision=precision,
+                is_loop_revisit=bool(item.get("is_loop_revisit", False)),
+                state_footprint_bytes=state_fp,
+            )
+        )
+
+    est_params_b = max(total_weight_params / 1e9, 1e-6)
+    return ModelSummary(
+        name=str(meta.get("name", "Custom-CUDA-Graph")),
+        physical_params_b=float(meta.get("physical_params_b", est_params_b)),
+        active_params_per_visit_b=float(meta.get("active_params_per_visit_b", est_params_b)),
+        logical_passes=int(meta.get("logical_passes", len(ops))),
+        operators=ops,
+        d_model=int(meta.get("d_model", 2048)),
+        top_k=int(meta.get("top_k", 1)),
+        batch_size=int(meta.get("batch_size", 1)),
+        seq_len=int(meta.get("seq_len", 4096)),
+        tokens_per_step=int(meta.get("tokens_per_step", 0)),
+        is_training=bool(meta.get("is_training", False)),
+        optimizer=meta.get("optimizer"),
+    )
+
+
+def _fx_node_shape(node: Any) -> Optional[Tuple[int, ...]]:
+    """Best-effort shape extraction from torch.fx node metadata without hard-importing torch."""
+    meta = getattr(node, "meta", None) or {}
+    for key in ("tensor_meta", "val"):
+        val = meta.get(key)
+        shape = getattr(val, "shape", None)
+        if shape is not None:
+            return tuple(int(d) for d in shape)
+    if "shape" in meta:
+        return tuple(int(d) for d in meta["shape"])
+    return None
+
+
+def from_torch_fx(
+    graph_or_module: Any,
+    *,
+    name: str = "TorchFX-Graph",
+    batch_size: int = 1,
+    seq_len: int = 4096,
+    precision: PrecisionKind = "bf16",
+    op_overrides: Optional[Mapping[str, Mapping[str, Any]]] = None,
+) -> ModelSummary:
+    """Convert a ``torch.fx.GraphModule`` / ``Graph`` (or duck-typed FX graph) into a ModelSummary."""
+    graph = getattr(graph_or_module, "graph", graph_or_module)
+    nodes = getattr(graph, "nodes", None)
+    if nodes is None:
+        raise TypeError("Expected an FX GraphModule or Graph with a `.nodes` iterable")
+
+    bpp = _bytes_per_param(precision)
+    overrides = op_overrides or {}
+    ops: List[OperatorWorkload] = []
+    total_weight_params = 0.0
+
+    for node in nodes:
+        fx_op = getattr(node, "op", "")
+        if fx_op not in ("call_function", "call_module", "call_method"):
+            continue
+        op_name = str(getattr(node, "name", "fx_op"))
+        meta = getattr(node, "meta", None) or {}
+        spec: Dict[str, Any] = dict(meta.get("noblewoods_op", {}))
+        if op_name in overrides:
+            spec.update(overrides[op_name])
+
+        target_str = str(getattr(node, "target", "")).lower()
+        out_shape = _fx_node_shape(node)
+        in_shapes = [
+            s for s in (_fx_node_shape(arg) for arg in getattr(node, "args", ())) if s is not None
+        ]
+
+        if "macs" in spec:
+            macs = float(spec["macs"])
+            w_bytes = float(spec.get("weight_bytes", 0.0))
+            s_bytes = float(spec.get("state_bytes", 0.0))
+            a_bytes = float(spec.get("act_bytes", 0.0))
+        elif out_shape and in_shapes and any(k in target_str for k in ("mm", "linear", "matmul")):
+            # Estimate GEMM MACs and weight/activation bytes from input & output tensor shapes
+            in_s = in_shapes[0]
+            k_dim = int(in_s[-1])
+            m_elems = 1
+            for d in out_shape[:-1]:
+                m_elems *= max(1, d)
+            n_dim = max(1, out_shape[-1])
+            macs = float(m_elems * k_dim * n_dim)
+            w_bytes = float(k_dim * n_dim) * bpp
+            s_bytes = 0.0
+            a_bytes = float(m_elems * (k_dim + n_dim)) * 2.0
+        elif out_shape:
+            elems = 1
+            for d in out_shape:
+                elems *= max(1, d)
+            macs = float(elems)
+            w_bytes = 0.0
+            s_bytes = float(elems) * 2.0 if ("attention" in target_str or "sdpa" in target_str) else 0.0
+            a_bytes = float(elems) * 2.0
+        else:
+            continue
+
+        op_prec_str = str(spec.get("precision", precision)).lower()
+        op_prec: PrecisionKind = op_prec_str if op_prec_str in _VALID_PRECISIONS else precision  # type: ignore[assignment]
+        total_weight_params += w_bytes / _bytes_per_param(op_prec)
+        ops.append(
+            OperatorWorkload(
+                name=op_name,
+                category=_infer_op_category(op_name, spec.get("category")),
+                macs=macs,
+                weight_bytes=w_bytes,
+                state_bytes=s_bytes,
+                act_bytes=a_bytes,
+                precision=op_prec,
+                state_footprint_bytes=float(spec.get("state_footprint_bytes", s_bytes)),
+            )
+        )
+
+    if not ops:
+        raise ValueError("No supported compute operators found in FX graph")
+
+    est_params_b = max(total_weight_params / 1e9, 1e-6)
+    return ModelSummary(
+        name=name,
+        physical_params_b=est_params_b,
+        active_params_per_visit_b=est_params_b,
+        logical_passes=len(ops),
+        operators=ops,
+        batch_size=batch_size,
+        seq_len=seq_len,
     )
