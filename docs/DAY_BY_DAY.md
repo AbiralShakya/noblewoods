@@ -1,227 +1,209 @@
-# noblewoods v0.2: 11 days, 3 h/day each, due Sat Dec 19
+# noblewoods: schedule against Design Doc & Scope v1 (Dec 8), due Sat Dec 19, 3 h/day each
 
-**The split.** Humans do only design, circuit engineering, judgment and the report. Everything
-mechanical goes to agents: setup, file moves, running sims, parsing, loading data, regenerating
-figures, CI, packaging, changelog drafts.
+**Already done:**
+- **On `main` (9480c12):** SRAM port cap enforced, spill and synthetic-data warnings, docs renamed.
+- **On `claude/admiring-hopper-o82f4s`, not merged yet:** gaps A–G, i.e.
+  - NVFP4 two-level scaling and measured bit statistics in the roofline
+  - Qwen4 builder fixes
+  - custom-graph fixes
+  - FX fixes
+  - the HF config front end
+
+**The split:**
+- **Humans:** circuit and layout engineering, design decisions, interpretation, the report.
+- **Agents:** setup, scripts, runs, parsing, refactors, CI, figures.
 
 **Roles:**
-- **A (silicon):** custom layout and circuit design on the course 45 nm PDK, plus interpreting the
-  measurements.
-- **B (system):** the tool's architecture, the modeling methods, and the system experiments.
+- **A (silicon):** Cadence layout and extraction.
+- **B (system):** tiling, calibration, experiment design, bit-to-pad assignment.
 
-The audit and target architecture are in `docs/PLAN_TWO_WEEKS.md`.
+## Two corrections to the scope doc before anything else
 
-## How agents run
+1. **The balance-point argument is backwards.** At batch 8, Qwen4 does 7.8 ops/byte, which is *above*
+   the on-chip balance point (472 TOPS / 118 TB/s = 4). That means the on-chip link is **not** what
+   limits speed. The limit is DRAM: the balance point is 39 for 3D-stacked DRAM and 197 for HBM.
+   Rewrite that sentence against the DRAM balance point.
+2. **The 3D speed result assumes 100% MAC use, but the doc itself says it's ~3% at batch 8.** At
+   8/256 utilization, the math alone takes 41 GFLOP / (472 TOPS × 8/256) = **2.78 ms**. That is slower
+   than the 3D step time in the table (0.40 ms) and about equal to 2D-slab (2.66 ms). So:
+   - At batch 8, all three packages become **compute-utilization-bound at about the same speed**.
+   - Tokens/J barely moves (energy doesn't depend on utilization, apart from leakage).
+   - Tokens/s and "limited by" do change.
 
-- Each person keeps an agent running for their whole session.
-- If department policy allows, A's agent runs on the Cadence server and handles everything except
-  GUI layout:
-  - library setup and `cds.lib`
-  - SKILL generation of regular structures
-  - DRC/LVS/PEX batch runs
-  - Spectre/OCEAN runs
-  - parsing and writing the tech file
-- **PDK confidentiality:** check whether course policy lets an agent read PDK files. If not, the
-  agent writes generic scripts and only ever sees extracted numbers.
-- **Merging:**
-  - Refactor PRs that keep `tests/golden/` bit-identical auto-merge on green CI.
-  - Only `model-change` PRs (numbers moved) get human review. The agent drafts the CHANGELOG "why";
-    you accept it or correct it.
-- **Report notes:** the agent appends each result (number, figure, one-line meaning) to
-  `notes/report_material.md` automatically.
+   Step 5 (the tiling/utilization model) therefore has to come **before** the headline comparison,
+   not after it.
 
-**Setbacks:**
+Also, "300x cheaper than a millimetre-scale wire" should say "than the 9.7 mm 2D route": 1,234 / 3.9 ≈
+316x. Per millimetre it's ≈ 32x.
+
+## Recommended answers to the open questions
+
+| Question | Recommendation |
+|---|---|
+| SRAM boundary | Stop at the array edge for compute (no in-memory compute). But **characterize SRAM read energy with a bitline-column sim** (precharge + column + StrongARM sense amp, which reuses your receiver). After 3D it's 24x the bond energy, so it decides the headline, and 0.065 pJ/bit sits at the low end of what Horowitz supports. Move "bitline and sense amp" from out of scope to in scope, column level only. |
+| 45 nm claims | Claim ratios and crossovers. These hold up across nodes: the 2D-wire vs. bond energy ratio (wire cap/µm barely scales; bond pitch shrinks), the low-swing crossover length, and the memory-bound decode regime. These don't: absolute Tok/J, and the MAC share of energy (logic scales faster than wires, which strengthens the thesis at advanced nodes). |
+| Headline comparison | **Equal silicon** leads, because it's cost-fair. Report equal footprint second, labeled "3D gets ~2x silicon". |
+| Variation | Corners are enough. If there's time, do one Monte Carlo on StrongARM offset only, since offset is the low-swing failure mechanism. |
+| Calibration chip | TPU v1 (ISCA 2017) anchors size, clock, power and throughput. Add **Eyeriss** (ISSCC/JSSC 2016-17, 65 nm) to anchor **energy ratios** across the memory hierarchy (RF : array : buffer : DRAM ≈ 1 : 2 : 6 : 200 relative to a MAC). TPU v1 publishes no per-level energy breakdown. |
+
+## Rules
+
+- **Merging:** refactors that keep `tests/golden/` bit-identical auto-merge on green CI. PRs that
+  move numbers are labeled `model-change` and need human review; the agent drafts the CHANGELOG.
+- **PDK confidentiality:** agents only see extracted numbers unless course policy allows more.
 - **Buffer days:** D6 and D11.
 - **Missed day:** do its Core next session and drop the next item on the cut list.
 
 **Cut list (drop in order):**
 1. StrongARM layout
-2. Della real-weight run
-3. PVT corners
-4. the `calibrate` fitting
-5. Qwen4 from config
-6. the TSPC layout
+2. Monte Carlo
+3. Eyeriss anchor
+4. Step 2 corner fits
+5. TSPC layout
 
 **Never cut:**
-- measured metal RC, pad capacitance and SRAM read energy
-- the capacity check
-- bandwidth = min over limits
-
-**Fallback:** if the Cadence/PDK flow isn't working by the end of D1, the agent switches A to SKY130
-(Magic, Netgen, ngspice, fully scriptable).
+- the utilization/tiling model
+- separating DRAM type from packaging
+- I/O cell + pad-array extraction
+- the equal-silicon headline
 
 ---
 
-## D1, Wed Dec 9
+## D1, Wed Dec 9: Step 1 lands, and the decisions get made
 
-**A:** decide the silicon measurement plan:
-- what gets measured vs. what stays from literature (the Cu-Cu bond contact has no PDK layer)
-- which wire layers and widths are representative of 2D global routing
-- the pad geometries
-- which I/O and capture cells are worth custom layout
+**Both (45 min):** settle the open questions (table above) and the two corrections. Update the scope
+doc.
+
+**A:** finalize the Cadence measurement plan:
+- pad geometry vs. pitch (2–10 µm)
+- landing metal, ground reference, stub routing
+- which cells get custom layout: TX/RX driver and TSPC capture are core; StrongARM is a stretch
+
+**B:** design the per-operator tiling model (Step 5). For each operator and memory level:
+- tile shape
+- re-read factor
+- MAC utilization from the array mapping (weight-stationary: ≈ min(1, B/256) for GEMV-like decode)
+- the resulting bit order on the wires (feeds α and M)
+
+**Agent:**
+> Merge `claude/admiring-hopper-o82f4s` into main (gaps A–G), resolving conflicts with 9480c12. Add golden tests snapshotting `build_tile` and `evaluate_model_on_tile` over a config grid. Then decouple the DRAM type from the package: every package takes the same `memory_tier` argument and the evaluator never infers it from topology.
+
+## D2, Thu Dec 10: Step 3 begins (pad array) / Step 5 implemented
+
+**A:** design and review the pad-array layout. The agent generates it; you own the geometry choices
+and judge whether the extraction is physical (are pad-to-pad couplings symmetric, and does pad
+self-capacitance scale with area?).
 
 **A's agent:**
-> Set up the Cadence workspace on the course PDK. Port `cadence_decks/` to the PDK models, run them in Spectre, and produce an ngspice-vs-Spectre comparison table (FO4, 2D wire, 3D bond).
-
-**B:** design the tool's architecture:
-- interfaces: TechNode, Interconnect, MemoryLevel/Hierarchy, workload IR with residency fields,
-  Report with binding limit and provenance
-- the residency/capacity semantics
-
-Write it as `docs/ARCHITECTURE.md` + ADRs.
+> SKILL generator for 3×3 → 8×8 top-metal pad arrays per A's spec at p = 2, 4, 6, 10 µm. Run DRC + Quantus, parse the full C_T matrix, fit C_self, C_side and C_diag vs. pitch, and write them to the tech constants as measured. Plot extracted vs. the current fitted formulas.
 
 **B's agent:**
-> CI, `CLAUDE.md`, golden tests, then the `noblewoods.*` package restructure and the provenance-tagged tech file per the ADRs.
+> Implement B's tiling model: per-operator utilization, re-read factor, and bytes per memory level, plus the bit order on the wires. Model change: regenerate the goldens, draft the CHANGELOG, and rerun the Qwen4 batch-8 table.
 
----
+**B:** check the new table. Does "limited by" flip to compute utilization at B = 8? At what batch does
+each package become memory-bound again?
 
-## D2, Thu Dec 10
+## D3, Fri Dec 11: I/O cell layout (A) / Step 6 experiment matrix (B)
 
-**A:** design the hybrid-bond pad-array proxy:
-- pad size vs. pitch, landing metal, ground reference, stub routing
-- how to separate pad self-capacitance from neighbor coupling in the extraction
+**A:** **custom layout** of the bond-pitch-limited TX driver + RX: the smallest DRC-clean cell that
+fits under one bond. This is the real p\*.
 
 **A's agent:**
-> SKILL-generate the wire test structures (M4/M6/M8) and the pad arrays (p = 2, 4, 10 µm) per my spec. Run DRC + PEX, fit r, c_gnd, c_coup and C_self/C_axial/C_diag, write them to the tech file as measured, and plot measured vs. the old guessed values.
+> LVS + Quantus on A's cell; a post-layout testbench (PRBS at 1.8 GHz through the extracted pad C_T); delay, energy/bit, max rate to CSV and the tech constants.
 
-**B:** design the residency planner algorithm (what lives on-die vs. spills, and how looped weights,
-KV cache and recurrent state are prioritized) and the bandwidth-limit model (bond lanes vs. SRAM ports
-vs. MAC consumption).
+**B:** design the clean experiment matrix (Step 6):
+- **held fixed:** total memory, DRAM type, thermal limit, model/batch/context
+- **varied:** package only, under equal silicon (lead) and equal footprint
+- **DRAM-type sweep** as a separate experiment
+- **batch sweep** to show where utilization stops binding
 
 **B's agent:**
-> Add the IR fields, remove all name-based logic from the evaluator, and implement the Interconnect protocol with bandwidth = min over limits.
+> Implement the experiment matrix as a reproducible sweep with versioned JSON output.
 
----
+## D4, Sat Dec 12: capture FF layout (A) / Step 4 calibration (B)
 
-## D3, Fri Dec 11
-
-**A:** **custom layout** of the 3D link TX driver + RX (pitch-limited: the goal is the smallest
-DRC-clean cell that fits under a bond). This cell area is the real minimum bond pitch (p\*) for
-full-swing I/O.
+**A:** **custom layout** of the TSPC capture flip-flop. Interpret the result: does capture energy
+still dominate the 3D link post-layout? Does the cell area raise p\* above the driver's?
 
 **A's agent:**
-> DRC/LVS/PEX of A's cells; a post-layout testbench (PRBS at 1.8 GHz through the extracted pad array) measuring delay, energy/bit and max rate. Write the results to the tech file.
+> Post-layout capture characterization; update p\* with the binding cell.
 
-**B:** review the D2 measurements as they land. Decide what the tool should do with measured vs.
-literature vs. estimated values (uncertainty ranges, what `explain` flags).
-
-**B's agent:**
-> Memory hierarchy + residency planner + `CapacityError`. Retire the `none_on_die` default. Model change: regenerate goldens and draft the CHANGELOG.
-
----
-
-## D4, Sat Dec 12
-
-**A:** **custom layout** of the TSPC capture flip-flop for the 3D boundary, then interpret the results:
-does capture energy dominate the link post-layout, as the repo claims from schematic sims?
-
-**A's agent:**
-> Post-layout capture-energy characterization, with results into the tech file.
-
-**B:** first look at the system results with the measured hardware. What changed from the old claims,
-and why? Decide whether any modeling assumption needs redesign.
+**B:** decide which published TPU v1 numbers (die area, clock, TOPS, power, buffer size, DDR3
+bandwidth) and which Eyeriss energy ratios the tile is calibrated to, and what "calibrated" means
+(which constants may move, and the tolerance).
 
 **B's agent:**
-> Load all measured data, rerun the audit and the core figures (dual roofline, iso regimes, Inkling loop cliff, SPICE/Spectre vs. analytical), and write `notes/what_changed.md` (old → new → cause) for us to review.
+> Calibrate per B's spec: scale the constants allowed to move, report the residuals, and add a regression test that the tile reproduces the anchors within tolerance.
 
----
+## D5, Sun Dec 13: MILESTONE 1 (measured silicon + honest tiling feed the headline)
 
-## D5, Sun Dec 13: MILESTONE 1 (measured silicon drives the tool)
+**Agent:**
+> Load all extracted values, rerun the Step 6 matrix, write `notes/what_changed.md` (old → new → cause), and regenerate the headline figures.
 
-**A:** design the SRAM read-energy experiment, the most influential constant in the whole model:
-- 6T sizing from the PDK
-- bitline length (64/128/256 cells per bitline)
-- precharge scheme
-- bitline swing target
+**Both (30 min):**
+- With extracted C_T, real p\*, utilization and equal silicon, what is the 3D vs. 2D gain in Tok/J
+  and Tok/s, and what limits each package?
+- Decide what the remaining days must show.
+
+**A:** design the SRAM column experiment (if adopted on D1):
+- 6T sizing
+- 64/128/256 cells per bitline
+- precharge
+- target bitline swing
 - column mux
-- the sense amp (reuse the StrongARM)
-
-Choose it, then debug the read when it fails.
-
-**A's agent:**
-> Generate parameterized SRAM column netlists from my spec, sweep them, extract read energy/bit and delay, fit E_read(bank size, organization) as a function in the tech file, and derive the port width for the bandwidth limit.
-
-**Both (30 min):** does the 2D-vs-3D story hold with measured numbers? Decide what the final
-experiments must show.
-
-**B's agent:** physics fixes from the audit:
-> SRAM energy without activity scaling, AdamW traffic, Inkling cache-hit step, sparse Muon label, real-weight fallback labeling.
-
----
+- StrongARM sense amp
 
 ## D6, Mon Dec 14: BUFFER
 
 **Core:** catch-up.
 
-**Stretch A:** finish the SRAM characterization.
+**Stretch A, agent:**
+> Generate and sweep the SRAM column netlists per A's spec; fit E_read(bank size), plus the port width.
 
-**Stretch B:**
-- **B's agent:**
-  > Fetch the official `config.json` files and diff them against the hand-coded Inkling/Qwen4 specs.
-- **B:** decide how to resolve each disagreement.
+**Stretch A, you:** debug the read, and judge the result against Horowitz and 0.065 pJ/bit.
 
----
+## D7, Tue Dec 15: Step 7, bit-to-pad assignment
 
-## D7, Tue Dec 15
-
-**A:** interpret the SRAM results against Horowitz, CACTI and the repo's 0.065 pJ/bit. Decide the
-bank organization the tile model should assume.
-
-**A's agent:**
-> Corner sweep (SS/TT/FF × temperature × VDD 0.65-1.0) of the post-layout link and the capture cell. Report which signaling fails and where.
-
-**B:** design the model-builder abstraction (blocks: GQA, sliding window, MoE + shared expert,
-DeltaNet, sparse attention, loop schedule) and how configs map onto it.
+**B (with A's extracted C_T):** formulate the assignment problem: minimize
+E = Vnewᵀ C_T (Vnew − Vold) VDD² over permutations of logical bits onto pads, given the measured bit
+correlations per traffic category. It's a quadratic assignment problem. Choose the method (greedy
+from the correlation structure, then local search or simulated annealing). Decide whether shield
+pads are allowed and what area each costs.
 
 **B's agent:**
-> Implement `from_hf_config()` from those blocks, with parameter-count tests against the model cards.
+> Implement the solver per B's formulation. Compare it against raw packing, MSB-grouped packing and Bus-Invert on real Qwen3/Qwen4 weight slices across early/mid/late layers. Report energy/bit and wire overhead.
 
----
+**A:** check the SRAM column results (if run), and decide the bank organization the tile assumes.
 
-## D8, Wed Dec 16
+## D8, Wed Dec 16: Step 2, fits and corners
 
-**A:** decide what is calibrated against post-layout data, and the acceptable tolerances. If ahead,
-**custom layout** of the StrongARM receiver for the 2D long-wire case (cut-list #1).
+**A:** decide the fit form and tolerances for the analytical-vs-post-layout fit; interpret the
+SS/TT/FF corner results (which signaling fails, and where).
 
 **A's agent:**
-> `noblewoods calibrate`: fit the analytical model to the Spectre/PEX data, write the calibrated tech file, add tolerance tests.
+> Fit the analytical constants to SPICE/post-layout sweeps at all three corners, giving error bars on every per-bit energy and delay. Corner sweeps of the post-layout link.
 
-**B:** design the final experiments that are the report's system results:
-- a 2D vs. 3D regime map across memory hierarchies
-- Inkling loop count 1-5 vs. SRAM size
-- Qwen4 state/KV residency
-- a GPU-like validation point
+**B:** decide which figures carry the report and which claims the error bars allow.
 
 **B's agent:**
-> CLI `evaluate | sweep | explain`, a tornado sensitivity over tech-file ranges, the versioned JSON schema.
-
----
+> Sensitivity (tornado) over the remaining fixed stand-ins (MAC energy, DRAM energy, SRAM read if not measured, the routing-overlap 15%).
 
 ## D9, Thu Dec 17: MILESTONE 2 (results frozen)
 
-**A:** judge the silicon results. Which repo claims survived measurement and which didn't?
+**A:** judge the silicon results: which assumptions in the scope doc's "Where it comes from today"
+table were wrong, and by how much?
 
-**A's agent:**
-> Build the silicon results tables (estimated vs. measured for every constant) and figures.
+**B:** judge the system results: headline, crossovers, and the Step 7 saving beyond Bus-Invert.
 
-**B:** judge the system results and the validation gap.
-
-**B's agent:**
-> Run the experiment grid, produce the figures with sensitivity bands and `validation/report.md`. Optionally submit the Della Qwen4 C_T job.
-
----
+**Agent:**
+> Final runs, figures and tables with error bars; `validation/report.md` (TPU v1/Eyeriss residuals).
 
 ## D10, Fri Dec 18: report
 
-**A:** write the circuits/layout/measurement sections.
-**B:** write the tool and system-results sections.
-**Both:** write the conclusions.
+**A:** write the circuits, layout and extraction sections. **B:** write the modeling, tiling,
+calibration, experiments and Step 7 sections. **Both:** write the conclusions.
 
-**Agents:**
-> LaTeX assembly from `report_material.md`, generated figures/tables, bibliography. Move unported code to `contrib/`, rename the professor-named POV docs, rewrite the README, fresh-clone install test.
-
----
+**Agent:**
+> Assemble the LaTeX from our sections plus the generated figures, tables and bibliography. Update the scope doc to v2 with the final status.
 
 ## D11, Sat Dec 19: BUFFER, then submit
-
-Finish the report and rehearse the demo. The agent tags v0.2.
