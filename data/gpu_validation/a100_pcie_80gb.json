@@ -1,0 +1,78 @@
+{
+  "schema": "noblewoods.gpu-timing-observations/1",
+  "hardware": "a100_pcie_80gb",
+  "kernel_time_unit": "s",
+  "source_archive_sha256": {
+    "a100_pcie_80gb-measurements.json.xz": "1e15cd15ee06161dab1cfa4ca30764148fcc294b688c84f91054bcdaa79a324c"
+  },
+  "streaming_read": {
+    "artifact": "a100_pcie_80gb-measurements.json.xz",
+    "source_row": "memory_stream.read.hbm.1073741824B",
+    "direction": "read",
+    "bytes_per_call": 1073741824,
+    "profiled_kernel_sum_s": 0.0007029509999999999,
+    "bytes_per_s": 1527477482783.2952
+  },
+  "decode_observations": {
+    "model_decode.llama3_1_8b.b1.ctx1024": {
+      "kernel_class": "whole_model",
+      "profiled_kernel_sum_s": null,
+      "archived_profiler_classes_s": null
+    },
+    "model_decode.llama3_1_8b.b1.ctx4096": {
+      "kernel_class": "whole_model",
+      "profiled_kernel_sum_s": 0.01656921399999997,
+      "archived_profiler_classes_s": null
+    },
+    "attention_decode.llama3_1_8b.b1.s1024.flash": {
+      "kernel_class": "flash_attention",
+      "profiled_kernel_sum_s": 1.6512e-05,
+      "archived_profiler_classes_s": null
+    },
+    "attention_decode.llama3_1_8b.b1.s4096.flash": {
+      "kernel_class": "flash_attention",
+      "profiled_kernel_sum_s": 3.0337e-05,
+      "archived_profiler_classes_s": null
+    },
+    "gemv.llama3_1_8b.q_proj.b1": {
+      "kernel_class": "linear",
+      "profiled_kernel_sum_s": 3.523299999999999e-05,
+      "archived_profiler_classes_s": null
+    },
+    "gemv.llama3_1_8b.k_proj.b1": {
+      "kernel_class": "linear",
+      "profiled_kernel_sum_s": 1.2256e-05,
+      "archived_profiler_classes_s": null
+    },
+    "gemv.llama3_1_8b.v_proj.b1": {
+      "kernel_class": "linear",
+      "profiled_kernel_sum_s": 1.2224e-05,
+      "archived_profiler_classes_s": null
+    },
+    "gemv.llama3_1_8b.o_proj.b1": {
+      "kernel_class": "linear",
+      "profiled_kernel_sum_s": 3.5456999999999996e-05,
+      "archived_profiler_classes_s": null
+    },
+    "gemv.llama3_1_8b.gate_proj.b1": {
+      "kernel_class": "linear",
+      "profiled_kernel_sum_s": 9.9136e-05,
+      "archived_profiler_classes_s": null
+    },
+    "gemv.llama3_1_8b.up_proj.b1": {
+      "kernel_class": "linear",
+      "profiled_kernel_sum_s": 0.00010153699999999999,
+      "archived_profiler_classes_s": null
+    },
+    "gemv.llama3_1_8b.down_proj.b1": {
+      "kernel_class": "linear",
+      "profiled_kernel_sum_s": 9.7313e-05,
+      "archived_profiler_classes_s": null
+    },
+    "gemv.llama3_1_8b.lm_head.b1": {
+      "kernel_class": "linear",
+      "profiled_kernel_sum_s": 0.0006321349999999999,
+      "archived_profiler_classes_s": null
+    }
+  }
+}

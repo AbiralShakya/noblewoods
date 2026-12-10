@@ -1,0 +1,35 @@
+pools:
+  prompt:
+    hardware:
+      extends: fabric_hbm
+      logic: {array_count: 12}
+      tiers:
+        - {name: hbm, instances: 1}
+    parallelism: {tp: 4}
+    replicas: 1
+  generation:
+    hardware: fabric_hbm
+    parallelism: {tp: 4}
+    replicas: 2
+stages:
+  - name: prepare
+    pool: prompt
+    workload: &prompt_workload
+      model: unsloth/Llama-3.2-3B
+      revision: d4446454d87d51aa42e1fb174f25acc5f8762331
+      phase: prefill
+      context: 512
+      batch: 1
+  - name: generate
+    pool: generation
+    workload:
+      <<: *prompt_workload
+      phase: decode
+links:
+  kv_fabric: {attachment: scaleup_board, lanes: 8, lane_gbps: 45, length_mm: 100}
+transfers:
+  - {from: prepare, to: generate, tensor: kv_cache, link: kv_fabric, overlap: true}
+schedule:
+  policy: pipeline
+  requests: {decode_tokens: 32, prefill_fraction: 1.0}
+  slo: {ttft_s: 0.2, tpot_s: 0.025}

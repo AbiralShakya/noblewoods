@@ -1,0 +1,38 @@
+# Default search budget of the Timeloop mapper (noblewoods/mappers/timeloop.py). Override any field
+# per run with evaluate(..., mapper_options={"timeloop_<field>": value}) or the CLI's mapper options;
+# the budget used is recorded in every result's notes / TimeloopMappingResult.timeloop["options"].
+#
+# Meaning (Timeloop mapper, NVlabs/timeloop@32370826, src/applications/mapper/mapper.cpp):
+#   algorithm                       search strategy: linear_pruned walks each thread's split of the
+#                                   mapspace in order, skipping mappings equivalent to ones already seen;
+#                                   it is deterministic and always terminates (hybrid / random_pruned are
+#                                   the sampling alternatives)
+#   threads                         mapper threads; each searches a fixed split of the mapspace with a
+#                                   default-seeded RNG and threads do not share their best (sync_interval 0),
+#                                   so results are reproducible for a given thread count on any machine
+#   victory_condition               stop a thread after this many consecutive valid mappings that do not
+#                                   improve its best
+#   search_timeout                  stop a thread after this many consecutive invalid mappings
+#   max_permutations_per_if_visit   loop permutations tried per index factorization (Timeloop default)
+#   filter_revisits                 never revisit an index factorization; a thread stops once its split
+#                                   is exhausted (without it, a split holding only unmappable
+#                                   factorizations is sampled forever: seen on a 4-thread lm_head GEMV)
+#   wall_timeout_s                  safety net only: on expiry the search is interrupted (best so far is
+#                                   kept), the result is flagged "not reproducible" and not cached on disk
+#   escalate_search_timeout         larger search_timeout values retried, in order, when a free search ends
+#                                   with no valid mapping (the value used is recorded in the result's notes)
+#   tensor_core_tilings             CTA tilings of a tensor-core GEMM handed to Timeloop (the best by the
+#                                   first-order screen in timeloop.tensor_core_tiles); Timeloop keeps the fastest
+algorithm: linear_pruned
+threads: 4
+victory_condition: 100
+search_timeout: 1000
+max_permutations_per_if_visit: 16
+filter_revisits: true
+wall_timeout_s: 600
+escalate_search_timeout: [10000, 100000]
+tensor_core_tilings: 6
+source: >-
+  design: bounded Timeloop search effort. Limits control search cost and are not
+  physical inputs. The mapper tries the listed budgets in order when it cannot
+  find a mapping.

@@ -1,0 +1,93 @@
+format: noblewoods.fabric/1
+name: fabric_hbm_hybrid_cache
+source: 'Design: one compute die bonded to an active SRAM and HBM I/O carrier per rank. AMD CDNA 3 provides the assembly
+  precedent. SRAM in this configuration is explicitly allocated rather than a production tagged cache. An illustrative
+  compute-hosted board network represents the workload scale-out. https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/white-papers/amd-cdna-3-white-paper.pdf'
+timing_pipeline: compact
+logic:
+  profile: banked_45nm
+  exponential_issue: hopper_cc90
+  array_count: 8
+  source: 'Design: matrix array count allocated within the active 45 nm die area; Nangate45 switch, timing and area come
+    from the logic profile.'
+dies:
+- name: logic
+  role: logic
+  node: freepdk45
+  area_mm2: 440
+  controller_length_mm: 8
+  assumptions:
+    controller_length_mm: "Controller bank-wire route across a partition of the square compute die; replace with placed PHY and bank positions."
+  source: 'Design: square 45 nm die area budget for matrix, local memory and controller routing. Outline applies per
+    physical die.'
+- name: carrier
+  role: io
+  node: freepdk45
+  area_mm2: 400
+  controller_length_mm: 5
+  assumptions:
+    controller_length_mm: "Local bank-wire route across the assumed I/O carrier quadrant; replace with routed controller locations."
+  source: 'Design: square 45 nm die area budget for matrix, local memory and controller routing. Outline applies per
+    physical die.'
+tiers:
+- name: local
+  technology: sram
+  attachment: on_die
+  host: logic
+  size: 2MiB
+  regions: 8
+  active_banks_per_region: 32
+  classes: []
+  source: 'Design: allocated SRAM capacity, parallel regions and active macro ports per region. Macro area, timing and
+    access costs derive from FreePDK45 OpenRAM.'
+- name: sram
+  technology: sram
+  attachment: on_die
+  host: carrier
+  size: 16MiB
+  regions: 8
+  active_banks_per_region: 32
+  classes:
+  - activation
+  - kv_cache
+  - recurrent_state
+  source: 'Design: allocated SRAM capacity, parallel regions and active macro ports per region. Macro area, timing and
+    access costs derive from FreePDK45 OpenRAM.'
+- name: hbm
+  technology: hbm3_mi300
+  attachment: hbm_interposer
+  host: carrier
+  instances: 2
+  source: 'Design: installed physical memory instances per rank. Device capacity, payload rate and pin count come from
+    the named memory technology.'
+system:
+  packages: 4
+  ranks_per_package: 1
+  between:
+    attachment: scaleup_board
+    host: logic
+    lanes: 8
+    lane_gbps: 45
+    links_per_rank: 2
+    topology: ring
+    source: 'Design: count and payload rate of physical full-duplex lanes per port, and ports allocated to the declared
+      topology. Port PHY ceiling is checked against the named attachment.'
+  source: 'Design: package and rank counts for the homogeneous system. Each installed rank uses the specified physical
+    die and memory topology.'
+thermal:
+  model: w_per_mm2
+  max_w_per_mm2: 0.5
+  source: 'Design: first-order allowable power-density envelope per die footprint; replace with a thermal stack and the
+    selected cooling model.'
+power_limit_w: 160
+carrier_link:
+  host: carrier
+  attachment: hybrid_sram_short
+  window_mm2: 100
+  source: 'Design: centered overlap window for the active carrier to compute payload connection.'
+  assumptions:
+    window_mm2: Per-rank window chosen as a layout envelope. Replace with a bump map and power-routing allocation from
+      a placed assembly.
+assumptions:
+  power_limit_w: Per-rank power budget for the constructed package. Replace with a measured electrical budget from the
+    selected physical package and host.

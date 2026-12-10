@@ -1,0 +1,32 @@
+pools:
+  coupled:
+    hardware: fabric_speculative
+    parallelism: {tp: 2}
+stages:
+  - name: propose
+    pool: coupled
+    workload:
+      model: JackFram/llama-68m
+      revision: 9de84537b6aa98de634ad0fbb1608e9d6a019355
+      context: 512
+      precision: {weights: int4}
+    placement:
+      - {class: weight, level: sram}
+      - {class: embedding_table, level: sram}
+      - {class: kv_cache, levels: [sram, hbm]}
+  - name: check
+    pool: coupled
+    workload:
+      model: NousResearch/Llama-2-7b-hf
+      revision: 8efe6c9b93655b934e27bd9981e3ec13e55aee9d
+      context: 512
+    placement:
+      - {class: weight, level: hbm}
+      - {class: embedding_table, level: hbm}
+      - {class: kv_cache, level: hbm}
+schedule:
+  policy: speculative
+  draft: propose
+  verifier: check
+  lookahead: 4
+  acceptance: 0.6

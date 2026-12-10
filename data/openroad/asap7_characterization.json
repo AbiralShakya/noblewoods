@@ -1,0 +1,551 @@
+{
+ "platform": "asap7",
+ "corner": "asap7sc7p5t RVT TT NLDM libraries (nom 0.70 V, 25 C; ORFS CORNER=TC)",
+ "provenance": {
+  "flow": "OpenROAD-flow-scripts",
+  "orfs_image": "openroad/orfs@sha256:f9aecc32b6c4557b4744998ac249704057c9962327a0437b569736573cb001a3",
+  "orfs_tag": "26Q4-689-g5878d7927",
+  "openroad_version": "26Q4-2853-g93e80ffb10",
+  "yosys_version": "0.68+post (git sha1 a5af9d690)",
+  "noblewoods_git_sha": "a980a01571a7a5a8416139f8b9744419cff9c173",
+  "rtl": "physical/openroad/rtl/nw_sa_pe.v, nw_sa_array.v, nw_e4m3_to_recf32.v",
+  "fp_library": "Berkeley HardFloat Release 1 (HardFloat-1.zip sha256 6b3757c9fbfa2230c6a2b84605e39372cb589dd7500e979c4f0b8ecc8a03b14b), vendored in third_party/hardfloat",
+  "parasitics": "OpenRCX on the detailed-routed layout (platform rcx_patterns.rules); arrays with stage 'grt' use the post-global-route netlist with placement-based RC instead (see each array's 'parasitics' and grt_estimate_calibration)",
+  "activity": "zero-delay gate-level simulation of the netlist with Icarus Verilog 12.0 (Verilator 5.020 gives identical VCD power on sa_int8_4x4); VCD read by OpenSTA read_vcd",
+  "host": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+  "date": "2026-12-09T09:18:23+00:00",
+  "command": "python3 physical/openroad/scripts/collect.py --platform asap7"
+ },
+ "formats": {
+  "int8": {
+   "arrays": {
+    "4x4": {
+     "design": "sa_int8_4x4",
+     "top": "nw_sa_array",
+     "target_period_ns": 0.9,
+     "core_utilization_target_pct": 50,
+     "wns_ns": -0.0460854,
+     "tns_ns": -1.44364,
+     "worst_hold_slack_ns": 0.0559178,
+     "achieved_period_ns": 0.946085,
+     "fmax_ghz": 1.0569874799832997,
+     "area_um2": {
+      "die": 2874.78,
+      "core": 2645.54,
+      "std_cells": 1549.2,
+      "sequential": 261.653,
+      "clock_tree": 31.8281,
+      "buffers_inverters_non_clock": 322.291,
+      "physical_only": 1096.34
+     },
+     "cells": {
+      "std_cells": 13598,
+      "sequential": 896,
+      "clock_tree": 99,
+      "buffers_inverters_non_clock": 4573,
+      "physical_only": 13991
+     },
+     "vectorless_power_at_target": {
+      "total": {
+       "internal_w": 0.00418199,
+       "switching_w": 0.00239977,
+       "leakage_w": 2.18234e-06,
+       "total_w": 0.00658394
+      },
+      "sequential": {
+       "internal_w": 0.00150631,
+       "switching_w": 0.000125829,
+       "leakage_w": 2.06611e-07,
+       "total_w": 0.00163234
+      },
+      "combinational": {
+       "internal_w": 0.00201511,
+       "switching_w": 0.00181984,
+       "leakage_w": 1.88377e-06,
+       "total_w": 0.00383683
+      },
+      "clock": {
+       "internal_w": 0.000660566,
+       "switching_w": 0.000454094,
+       "leakage_w": 9.19447e-08,
+       "total_w": 0.00111475
+      },
+      "macro": {
+       "internal_w": 0,
+       "switching_w": 0,
+       "leakage_w": 0,
+       "total_w": 0
+      },
+      "pad": {
+       "internal_w": 0,
+       "switching_w": 0,
+       "leakage_w": 0,
+       "total_w": 0
+      }
+     },
+     "flow_cpu_seconds_logged": 1183.0,
+     "config": "physical/openroad/flow/asap7/sa_int8_4x4/config.mk",
+     "stage": "final",
+     "parasitics": "OpenRCX SPEF of the detailed-routed layout (6_final.spef)",
+     "activity": {
+      "random": {
+       "cases": 4,
+       "period_ns": 0.948,
+       "energy_pj_per_mac": 0.36576269250000004,
+       "energy_pj_per_mac_min": 0.35953907250000006,
+       "energy_pj_per_mac_max": 0.3702384375,
+       "energy_pj_per_mac_dynamic": 0.36563263875,
+       "energy_pj_per_mac_by_group": {
+        "sequential": 0.093963538125,
+        "combinational": 0.209093990625,
+        "clock": 0.0627048675
+       },
+       "power_w_split": {
+        "internal": 0.003927182499999999,
+        "switching": 0.0022438325,
+        "leakage": 2.197305e-06
+       },
+       "leakage_w": 2.197305e-06,
+       "dynamic_energy_pj_per_cycle": 5.85012222,
+       "window_cycles": [
+        121,
+        121,
+        121,
+        121
+       ],
+       "cases_detail": [
+        {
+         "case": 0,
+         "layer": null,
+         "tile_origins_k0_n0": null,
+         "energy_pj_per_mac": 0.36426366750000005,
+         "activations_bits": {
+          "ones_fraction": 0.490966796875,
+          "toggle_rate_per_bit": 0.5061515748031497
+         },
+         "weights_bits": {
+          "ones_fraction": 0.421875,
+          "toggle_rate_per_bit": 0.4583333333333333
+         },
+         "functional_check": {
+          "outputs_checked": 512,
+          "mismatches": 0,
+          "examples": []
+         }
+        },
+        {
+         "case": 1,
+         "layer": null,
+         "tile_origins_k0_n0": null,
+         "energy_pj_per_mac": 0.35953907250000006,
+         "activations_bits": {
+          "ones_fraction": 0.497314453125,
+          "toggle_rate_per_bit": 0.49778543307086615
+         },
+         "weights_bits": {
+          "ones_fraction": 0.4375,
+          "toggle_rate_per_bit": 0.525
+         },
+         "functional_check": {
+          "outputs_checked": 512,
+          "mismatches": 0,
+          "examples": []
+         }
+        },
+        {
+         "case": 2,
+         "layer": null,
+         "tile_origins_k0_n0": null,
+         "energy_pj_per_mac": 0.3702384375,
+         "activations_bits": {
+          "ones_fraction": 0.497802734375,
+          "toggle_rate_per_bit": 0.49286417322834647
+         },
+         "weights_bits": {
+          "ones_fraction": 0.546875,
+          "toggle_rate_per_bit": 0.5833333333333334
+         },
+         "functional_check": {
+          "outputs_checked": 512,
+          "mismatches": 0,
+          "examples": []
+         }
+        },
+        {
+         "case": 3,
+         "layer": null,
+         "tile_origins_k0_n0": null,
+         "energy_pj_per_mac": 0.36900959250000004,
+         "activations_bits": {
+          "ones_fraction": 0.49560546875,
+          "toggle_rate_per_bit": 0.5066437007874016
+         },
+         "weights_bits": {
+          "ones_fraction": 0.484375,
+          "toggle_rate_per_bit": 0.525
+         },
+         "functional_check": {
+          "outputs_checked": 512,
+          "mismatches": 0,
+          "examples": []
+         }
+        }
+       ]
+      },
+      "real": {
+       "cases": 4,
+       "period_ns": 0.948,
+       "energy_pj_per_mac": 0.3284577075,
+       "energy_pj_per_mac_min": 0.30531287999999995,
+       "energy_pj_per_mac_max": 0.35722536,
+       "energy_pj_per_mac_dynamic": 0.3283273575,
+       "energy_pj_per_mac_by_group": {
+        "sequential": 0.090359064375,
+        "combinational": 0.17539333125,
+        "clock": 0.0627048675
+       },
+       "power_w_split": {
+        "internal": 0.003600285,
+        "switching": 0.001941105,
+        "leakage": 2.1981875e-06
+       },
+       "leakage_w": 2.1981875e-06,
+       "dynamic_energy_pj_per_cycle": 5.25323772,
+       "window_cycles": [
+        121,
+        121,
+        121,
+        121
+       ],
+       "cases_detail": [
+        {
+         "case": 0,
+         "layer": "model.layers.0.self_attn.q_proj",
+         "tile_origins_k0_n0": [
+          [
+           868,
+           1304
+          ]
+         ],
+         "energy_pj_per_mac": 0.33503505,
+         "activations_bits": {
+          "ones_fraction": 0.466796875,
+          "toggle_rate_per_bit": 0.4736712598425197
+         },
+         "weights_bits": {
+          "ones_fraction": 0.4375,
+          "toggle_rate_per_bit": 0.5583333333333333
+         },
+         "functional_check": {
+          "outputs_checked": 512,
+          "mismatches": 0,
+          "examples": []
+         }
+        },
+        {
+         "case": 1,
+         "layer": "model.layers.0.mlp.down_proj",
+         "tile_origins_k0_n0": [
+          [
+           1452,
+           524
+          ]
+         ],
+         "energy_pj_per_mac": 0.35722536,
+         "activations_bits": {
+          "ones_fraction": 0.4423828125,
+          "toggle_rate_per_bit": 0.5029527559055118
+         },
+         "weights_bits": {
+          "ones_fraction": 0.515625,
+          "toggle_rate_per_bit": 0.5583333333333333
+         },
+         "functional_check": {
+          "outputs_checked": 512,
+          "mismatches": 0,
+          "examples": []
+         }
+        },
+        {
+         "case": 2,
+         "layer": "model.layers.14.self_attn.q_proj",
+         "tile_origins_k0_n0": [
+          [
+           856,
+           532
+          ]
+         ],
+         "energy_pj_per_mac": 0.30531287999999995,
+         "activations_bits": {
+          "ones_fraction": 0.4052734375,
+          "toggle_rate_per_bit": 0.3929625984251969
+         },
+         "weights_bits": {
+          "ones_fraction": 0.4765625,
+          "toggle_rate_per_bit": 0.525
+         },
+         "functional_check": {
+          "outputs_checked": 512,
+          "mismatches": 0,
+          "examples": []
+         }
+        },
+        {
+         "case": 3,
+         "layer": "model.layers.14.mlp.down_proj",
+         "tile_origins_k0_n0": [
+          [
+           2492,
+           84
+          ]
+         ],
+         "energy_pj_per_mac": 0.31625754,
+         "activations_bits": {
+          "ones_fraction": 0.434326171875,
+          "toggle_rate_per_bit": 0.422490157480315
+         },
+         "weights_bits": {
+          "ones_fraction": 0.4375,
+          "toggle_rate_per_bit": 0.4583333333333333
+         },
+         "functional_check": {
+          "outputs_checked": 512,
+          "mismatches": 0,
+          "examples": []
+         }
+        }
+       ],
+       "operands": {
+        "model": "Qwen/Qwen3-0.6B",
+        "revision": "c1899de289a04d12100db370d81485cdf75e47ca",
+        "model_safetensors_sha256": "f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b",
+        "text_sha256": "29f237cd71eb99274aeb3c28a2ef38940094a48adee353d2a640bccd39891693",
+        "quantization": "W per-out-channel absmax/127, X per-token absmax/127, RNE"
+       }
+      }
+     }
+    }
+   },
+   "pe": {
+    "design": "sa_int8_pe",
+    "top": "nw_sa_pe",
+    "target_period_ns": 0.9,
+    "core_utilization_target_pct": 50,
+    "wns_ns": 0.00959,
+    "tns_ns": 0,
+    "worst_hold_slack_ns": 0.0710155,
+    "achieved_period_ns": 0.89041,
+    "fmax_ghz": 1.1230781325456811,
+    "area_um2": {
+     "die": 233.876,
+     "core": 171.461,
+     "std_cells": 105.559,
+     "sequential": 16.3442,
+     "clock_tree": 1.03518,
+     "buffers_inverters_non_clock": 25.4129,
+     "physical_only": 65.9016
+    },
+    "cells": {
+     "std_cells": 964,
+     "sequential": 56,
+     "clock_tree": 8,
+     "buffers_inverters_non_clock": 346,
+     "physical_only": 1055
+    },
+    "vectorless_power_at_target": {
+     "total": {
+      "internal_w": 0.000237347,
+      "switching_w": 0.000143802,
+      "leakage_w": 1.5127e-07,
+      "total_w": 0.0003813
+     },
+     "sequential": {
+      "internal_w": 9.22447e-05,
+      "switching_w": 6.5916e-06,
+      "leakage_w": 1.29116e-08,
+      "total_w": 9.88492e-05
+     },
+     "combinational": {
+      "internal_w": 0.000132621,
+      "switching_w": 0.000111517,
+      "leakage_w": 1.36369e-07,
+      "total_w": 0.000244275
+     },
+     "clock": {
+      "internal_w": 1.24809e-05,
+      "switching_w": 2.5693e-05,
+      "leakage_w": 1.98956e-09,
+      "total_w": 3.81759e-05
+     },
+     "macro": {
+      "internal_w": 0,
+      "switching_w": 0,
+      "leakage_w": 0,
+      "total_w": 0
+     },
+     "pad": {
+      "internal_w": 0,
+      "switching_w": 0,
+      "leakage_w": 0,
+      "total_w": 0
+     }
+    },
+    "flow_cpu_seconds_logged": 156.3,
+    "config": "physical/openroad/flow/asap7/sa_int8_pe/config.mk",
+    "stage": "final",
+    "parasitics": "OpenRCX SPEF of the detailed-routed layout (6_final.spef)"
+   },
+   "per_pe": {
+    "real": {
+     "array": [
+      4,
+      4
+     ],
+     "energy_pj_per_mac": 0.3284577075,
+     "energy_pj_per_mac_dynamic": 0.3283273575,
+     "energy_pj_per_mac_range": [
+      0.30531287999999995,
+      0.35722536
+     ],
+     "leakage_uw_per_pe": 0.13738671875,
+     "area_um2_per_pe": 165.34625,
+     "area_um2_per_pe_cells": 96.825,
+     "fmax_ghz": 1.0569874799832997,
+     "freq_ghz": 1.0548523206751055,
+     "parasitics": "OpenRCX SPEF of the detailed-routed layout (6_final.spef)"
+    },
+    "random": {
+     "array": [
+      4,
+      4
+     ],
+     "energy_pj_per_mac": 0.36576269250000004,
+     "energy_pj_per_mac_dynamic": 0.36563263875,
+     "energy_pj_per_mac_range": [
+      0.35953907250000006,
+      0.3702384375
+     ],
+     "leakage_uw_per_pe": 0.1373315625,
+     "area_um2_per_pe": 165.34625,
+     "area_um2_per_pe_cells": 96.825,
+     "fmax_ghz": 1.0569874799832997,
+     "freq_ghz": 1.0548523206751055,
+     "parasitics": "OpenRCX SPEF of the detailed-routed layout (6_final.spef)"
+    }
+   },
+   "fit": {
+    "core_area_um2": {
+     "terms": [
+      "rc"
+     ],
+     "coef": [
+      165.34625
+     ],
+     "points": [
+      {
+       "rows": 4,
+       "cols": 4,
+       "value": 2645.54,
+       "fit": 2645.54,
+       "rel_error": 0.0
+      }
+     ],
+     "dof": 0,
+     "max_rel_error": NaN,
+     "note": "exactly determined (no residual available): treat as unvalidated"
+    },
+    "std_cell_area_um2": {
+     "terms": [
+      "rc"
+     ],
+     "coef": [
+      96.825
+     ],
+     "points": [
+      {
+       "rows": 4,
+       "cols": 4,
+       "value": 1549.2,
+       "fit": 1549.2,
+       "rel_error": 0.0
+      }
+     ],
+     "dof": 0,
+     "max_rel_error": NaN,
+     "note": "exactly determined (no residual available): treat as unvalidated"
+    },
+    "fmax_ghz_min": 1.0569874799832997,
+    "range": {
+     "min": 4,
+     "max": 4,
+     "sizes": [
+      "4x4"
+     ],
+     "parasitics": {
+      "4x4": "OpenRCX"
+     }
+    },
+    "dynamic_energy_pj_per_cycle_real": {
+     "terms": [
+      "rc"
+     ],
+     "coef": [
+      0.3283273575
+     ],
+     "points": [
+      {
+       "rows": 4,
+       "cols": 4,
+       "value": 5.25323772,
+       "fit": 5.25323772,
+       "rel_error": 0.0
+      }
+     ],
+     "dof": 0,
+     "max_rel_error": NaN,
+     "note": "exactly determined (no residual available): treat as unvalidated"
+    },
+    "leakage_w": {
+     "terms": [
+      "rc"
+     ],
+     "coef": [
+      1.3738671875e-07
+     ],
+     "points": [
+      {
+       "rows": 4,
+       "cols": 4,
+       "value": 2.1981875e-06,
+       "fit": 2.1981875e-06,
+       "rel_error": 0.0
+      }
+     ],
+     "dof": 0,
+     "max_rel_error": NaN,
+     "note": "exactly determined (no residual available): treat as unvalidated"
+    },
+    "dynamic_energy_pj_per_cycle_random": {
+     "terms": [
+      "rc"
+     ],
+     "coef": [
+      0.36563263875
+     ],
+     "points": [
+      {
+       "rows": 4,
+       "cols": 4,
+       "value": 5.85012222,
+       "fit": 5.85012222,
+       "rel_error": 0.0
+      }
+     ],
+     "dof": 0,
+     "max_rel_error": NaN,
+     "note": "exactly determined (no residual available): treat as unvalidated"
+    }
+   }
+  }
+ }
+}

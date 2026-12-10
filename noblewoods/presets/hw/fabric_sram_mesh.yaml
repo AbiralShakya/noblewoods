@@ -1,0 +1,60 @@
+format: noblewoods.fabric/1
+name: fabric_sram_mesh
+source: 'Building-block illustration: compiler-managed capacity in a Groq TSP-sized outline with 45 nm SRAM. Layer-to-rank
+  placement, forwarding and pipeline traffic require a physical graph beyond this template. https://doi.org/10.1109/ISCA45697.2020.00023'
+timing_pipeline: compact
+logic:
+  profile: groq_like
+  array_count: 16
+  source: 'Design: sixteen matrix banks preserve uniform striping and provide 6.39 TB/s register intake for the 4.096 TB/s physical SRAM port within the 725 mm² allocation. Nangate45 switch timing and area come from the logic profile.'
+dies:
+- name: logic
+  role: logic
+  node: freepdk45
+  area_mm2: 725
+  source: 'Design: compiler-managed capacity in a Groq TSP-sized outline with 45 nm SRAM. Layer-to-rank placement, forwarding
+    and pipeline traffic require a physical graph beyond this template. https://doi.org/10.1109/ISCA45697.2020.00023'
+tiers:
+- name: local
+  technology: sram
+  attachment: on_die
+  host: logic
+  size: 2MiB
+  regions: 16
+  active_banks_per_region: 32
+  classes: []
+  source: 'Design: allocated SRAM capacity, parallel regions and active macro ports per region. Macro area, timing and
+    access costs derive from FreePDK45 OpenRAM.'
+- name: sram
+  technology: sram
+  attachment: on_die
+  host: logic
+  size: 22MiB
+  regions: 16
+  active_banks_per_region: 64
+  source: 'Design: allocated SRAM capacity, parallel regions and active macro ports per region. Macro area, timing and
+    access costs derive from FreePDK45 OpenRAM.'
+system:
+  packages: 256
+  ranks_per_package: 1
+  between:
+    attachment: scaleup_board
+    host: logic
+    lanes: 4
+    lane_gbps: 25
+    links_per_rank: 4
+    topology: torus2d
+    source: 'Design: count and payload rate of physical full-duplex lanes per port, and ports allocated to the declared
+      topology. Port PHY ceiling is checked against the named attachment.'
+  source: 'Design: package and rank counts for the homogeneous system. Each installed rank uses the specified physical
+    die and memory topology.'
+thermal:
+  model: w_per_mm2
+  max_w_per_mm2: 0.5
+  source: 'Design: first-order allowable power-density envelope per die footprint; replace with a thermal stack and the
+    selected cooling model.'
+power_limit_w: 120
+classification: exploratory
+assumptions:
+  power_limit_w: Per-rank power budget for the constructed package. Replace with a measured electrical budget from the
+    selected physical package and host.

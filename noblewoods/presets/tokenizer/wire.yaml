@@ -1,0 +1,13 @@
+protobuf:
+  source: "Protocol Buffers Encoding Guide, base-128 varints and wire types. https://protobuf.dev/programming-guides/encoding/"
+  wire_type_bits: 3
+  varint_payload_bits: 7
+  max_varint_bits: 64
+  wire_varint: 0
+  wire_bytes: 2
+  fixed_wire_sizes: {1: 8, 5: 4}
+
+sentencepiece:
+  source: "SentencePiece v0.2.0 ModelProto schema. Field numbers for ModelProto.pieces and ModelProto.SentencePiece.piece. https://raw.githubusercontent.com/google/sentencepiece/v0.2.0/src/sentencepiece_model.proto"
+  model_pieces_field: 1
+  piece_text_field: 1

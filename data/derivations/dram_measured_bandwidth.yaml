@@ -1,0 +1,81 @@
+# Measured HBM streaming bandwidth of real GPUs, the validation set of
+# noblewoods/derivations/dram_efficiency.py. Each record: the chip (the leave-one-out unit), the
+# memory technology, the kernel's read fraction (reads / (reads + writes) of the DRAM bytes it moves),
+# the achieved bytes/s and the peak it is a fraction of, with the quote and the document.
+#
+# Measurements kept in other repository files are read there, not copied here:
+#   - H200 HBM3E: noblewoods/backends/ramulator_data/h200_hbm3e_measured.json (Ayna artifact)
+#   - A100 80GB PCIe: CUDA-event medians for 4 GiB STREAM cases and random row gathers.
+#
+# use: false marks a measurement reported but left out of the fit, with the reason.
+
+a100_pcie:
+  chip: A100
+  technology: hbm2e
+  peak_bytes_per_s: 1.935e+12
+  peak_source: >-
+    NVIDIA A100 80GB PCIe datasheet: 'GPU Memory Bandwidth'
+    x 'A100 80GB PCIe' = '1,935GB/s'
+  source: "A100 80GB PCIe CUDA-event memory benchmark, 4 GiB HBM arrays"
+  source_sha256: a430268221cb7dd6fcf4a434bde1352f2c3c32b6143f12a9540dc80913e6b219
+  stream_cases:
+    memory_stream.copy.hbm.4294967296B: {bytes_per_s: 1651016406553.657, read_fraction: 0.5, use: true}
+    memory_stream.write.hbm.4294967296B: {bytes_per_s: 1769585193954.7798, read_fraction: 0.0, use: true}
+    memory_stream.read.hbm.4294967296B:
+      bytes_per_s: 1563106852960.5732
+      read_fraction: 1.0
+      use: false
+      why_not_used: >-
+        torch.sum is a reduction: on A100 a reduction's bandwidth depends on its launch configuration
+        (BabelStream issue #137: Dot 1555 GB/s with the default block count vs 1745 GB/s tuned, same
+        GPU), and this board ran the case at 282 W of its 300 W cap. It measures the kernel, not the DRAM; the tuned BabelStream Dot below is used instead.
+babelstream_a100_sxm4:
+  chip: A100
+  technology: hbm2e
+  peak_bytes_per_s: 2.039e+12
+  peak_source: "NVIDIA A100 80GB datasheet: 'GPU Memory Bandwidth' x 'A100 80GB SXM' = '2,039GB/s'"
+  document: >-
+    BabelStream issue #137 'CUDA dot tuning' (J. Hammond, 2022-08-05), BabelStream 4.0 CUDA, double,
+    8.6 GB arrays, 'Using CUDA device NVIDIA A100-SXM4-80GB'; https://api.github.com/repos/UoB-HPC/BabelStream/issues/137
+  units: "MBytes/sec, MB = 1e6 B, BabelStream counts read + write bytes"
+  kernels:
+    copy: {mbytes_per_s: 1748027.292, read_fraction: 0.5, use: true, quote: "Copy        1748027.292"}
+    add: {mbytes_per_s: 1772532.835, read_fraction: 0.6666666666666666, use: true, quote: "Add         1772532.835"}
+    triad: {mbytes_per_s: 1773862.890, read_fraction: 0.6666666666666666, use: true, quote: "Triad       1773862.890"}
+    dot_tuned:
+      mbytes_per_s: 1745025.034
+      read_fraction: 1.0
+      use: true
+      quote: "with `#define DOT_NUM_BLOCKS 1024` ... Dot         1745025.034"
+    dot_default:
+      mbytes_per_s: 1555399.880
+      read_fraction: 1.0
+      use: false
+      quote: "Dot         1555399.880"
+      why_not_used: "kernel-limited: the same GPU reaches 1745025 MB/s with more blocks (the issue's point)"
+
+kempner_h100_stream:
+  chip: H100
+  technology: hbm3
+  document: >-
+    Kempner Institute nvidia-hpc-benchmarks p4_nvidia_stream/README.md @4fae977 (sha256
+    69a0a035e0c5617c561ef5c3df567d3e469deab57feb4238ee355e472cd44831), STREAM-GPU on H100, ECC off;
+    https://raw.githubusercontent.com/KempnerInstitute/nvidia-hpc-benchmarks/4fae97702eaf94cc5a6bf163be189e38171bcb6e/p4_nvidia_stream/README.md
+  units: "% of the README's peak ('approximately 3.35 TB/s', computed by STREAM from cudaGetDeviceProperties), FP32 column"
+  kernels:
+    copy: {percent_of_peak: 91.44, read_fraction: 0.5, use: true, quote: "| COPY        | 3065453.4495           |  91.44 |"}
+    scale: {percent_of_peak: 91.45, read_fraction: 0.5, use: true, quote: "| SCALE       | 3065829.6062           |  91.45 |"}
+    add: {percent_of_peak: 93.06, read_fraction: 0.6666666666666666, use: true, quote: "| ADD         | 3119722.3842           |  93.06 |"}
+    triad: {percent_of_peak: 93.10, read_fraction: 0.6666666666666666, use: true, quote: "| TRIAD       | 3121150.5004           |  93.10 |"}
+
+brian_biz_h100:
+  chip: H100
+  technology: hbm3
+  document: 'B. Woods, "What is an H100 actually doing?", brian.biz/h100'
+  kernels:
+    unknown:
+      fraction_of_peak: 0.9075
+      read_fraction: null
+      use: false
+      quote: "HBM bandwidth 3.04 TB/s 91 % of the 3.35 TB/s spec figure"
+      why_not_used: "kernel and read fraction not stated (weak source); reported as a check only"

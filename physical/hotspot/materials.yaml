@@ -1,0 +1,138 @@
+# Thermal materials for HotSpot stacks. Every number is quoted from the page named in
+# `source` (fetched 2026-12-08), derived visibly (`derive:`), or listed under
+# `assumptions` with its justification. HotSpot uses one constant conductivity per
+# material: temperature dependence is not modelled (see silicon_300k / silicon_400k
+# for the size of that effect). Volumetric heat capacity (vhc) does not enter
+# steady state; it is given where a source states density and specific heat.
+
+silicon:
+  k_w_per_mk: 119.0
+  vhc_j_per_m3k: 1.6303e6
+  source: >-
+    k: KnowledgeDoor Elements Handbook, thermal conductivity of silicon
+    (https://www.knowledgedoor.com/2/elements_handbook/thermal_conductivity_part_12.html, citing Ho, Powell & Liley,
+    J. Phys. Chem. Ref. Data 3 Suppl. 1, 1974): "350 K ... 119 W/(m K)". 350 K is inside the 318-378 K range of
+    the comparisons. vhc = 2329 kg/m3 x 700 J/(kg K) from Ioffe NSM (https://www.ioffe.ru/SVA/NSM/Semicond/Si/basic.html
+    "2.329 g cm-3"; https://www.ioffe.ru/SVA/NSM/Semicond/Si/thermal.html "Specific heat 0.7 J g-1 °C-1").
+
+silicon_300k:
+  k_w_per_mk: 148.0
+  vhc_j_per_m3k: 1.6303e6
+  source: >-
+    KnowledgeDoor Elements Handbook (as for silicon): "300 K ... 148 W/(m K)".
+
+silicon_400k:
+  k_w_per_mk: 98.9
+  vhc_j_per_m3k: 1.6303e6
+  source: >-
+    KnowledgeDoor Elements Handbook (as for silicon): "400 K ... 98.9 W/(m K)".
+
+copper:
+  k_w_per_mk: 396.0
+  vhc_j_per_m3k: 3.4419e6
+  source: >-
+    k: KnowledgeDoor Elements Handbook, copper
+    (https://www.knowledgedoor.com/2/elements_handbook/thermal_conductivity_part_3.html, citing Ho, Powell & Liley 1974):
+    "350 K ... 396". vhc = 8940 kg/m3 x 385 J/(kg K) from Wieland K09 (Cu-OFE) datasheet
+    (https://www.wieland.com/en/content/download/9898/file/K09_RP_EN.pdf): density "8.94" g/cm3, specific heat "0.385" J/(g K).
+
+sio2:
+  k_w_per_mk: 1.38
+  vhc_j_per_m3k: 1.694e6
+  source: >-
+    Corning HPFS 7980 fused silica datasheet (https://www.corning.com/media/worldwide/csm/documents/HPFS_7980_Germicidal_Irradiation.pdf,
+    values at 25 C): "Thermal Conductivity 1.38 W/(m K)"; vhc = 2200 kg/m3 x 770 J/(kg K) from "Density 2.20 g/cm3",
+    "Specific Heat 0.77 J/(g K)". Bulk glass; deposited thin-film oxide may differ.
+
+# BEOL (metal + dielectric interconnect) as one effective material. Derived from imec's
+# simulated 14-layer stack; the layer thickness in the tile stacks is chosen so its
+# vertical resistance equals imec's measured value for a 28 nm 8-metal chip (see the
+# stack files' assumptions).
+beol:
+  derive:
+    kind: area_resistance
+    thickness_um: 4.47
+    r_area_k_mm2_per_w: 1.37
+    source: >-
+      Chang et al. (imec), https://imec-publications.be/server/api/core/bitstreams/cda7df40-929c-4f07-8309-c71134a6f770/content:
+      "When using SiO2 as the dielectric in the My layers, the total out-of-plane thermal resistance of this 4.47 um
+      thick BEOL stack is 1.37 K-mm2/W" (3 nm-node stack, 50% line density, 1% via density).
+  source: "derived: k = 4.47 um / 1.37 K mm2/W"
+  assumptions:
+    k_w_per_mk: >-
+      Transfers imec's 3 nm-node BEOL conductivity (50% line / 1% via density) to our 45 nm BEOL because no 45 nm BEOL
+      thermal measurement is available to us; replace with a FreePDK45/foundry BEOL thermal simulation.
+
+# Hybrid bond layer: Cu pads in a dielectric, conducting in parallel columns.
+hybrid_bond:
+  derive:
+    kind: bond_layer
+    pitch_um: 4.0
+    pad_diameter_um: 0.8
+    pad_material: copper
+    dielectric: sio2
+    source: >-
+      pitch 4 um: a declared pitch for the illustrative stack. Pad
+      diameter 0.8 um = 0.2 x pitch, the top-pad/pitch ratio of imec/WD IRPS 2022
+      (https://imec-publications.be/server/api/core/bitstreams/af5cbba5-9c2c-404d-9566-5ec321183705/content:
+      "The top and bottom pad diameter is 200 and 600 nm, respectively, with a pitch of 1 um").
+  source: "derived: parallel Cu columns in SiO2 (see derived_from)"
+  assumptions:
+    k_w_per_mk: >-
+      Scales imec's 1 um-pitch pad/pitch ratio to the tile's 4 um pitch and uses SiO2 for the bonding dielectric
+      (imec uses SiCN, whose conductivity we have no source for); the result (about 14 W/mK) is consistent with the
+      ">9 W/m-K" measured for ~2 um-pitch F2F hybrid bonds (arXiv 2610.26647 abstract). Replace with the bond
+      process's measured layer resistance.
+
+tim_grease:
+  derive:
+    kind: area_resistance
+    thickness_um: 25.0
+    r_area_k_mm2_per_w: 6.0
+    source: >-
+      Shin-Etsu X-23-7921-5 datasheet (https://www.shinetsusilicones.com/tim.aspx?ID=X-23-7921-5): "Thermal Resistance
+      (mm2-K/W) 6", "Bond Line Thickness (um) 25" (k_eff includes the contact resistance the datasheet measures;
+      the datasheet's bulk "Thermal Conductivity (W/m-K) 6.00" alone would give 4.2 mm2K/W).
+  source: "derived: k = 25 um / 6 K mm2/W"
+
+indium:
+  k_w_per_mk: 86.0
+  source: >-
+    Indium Corporation, Indium-Based Solder TIMs product data sheet 100407 R0
+    (https://www.indium.com/wp-content/uploads/2025/08/Indium-Based-Solder-Thermal-Interface-Materials-PDS-100407-A4-R0.pdf):
+    "High thermal conductivity: 86W/mK".
+
+mold_compound:
+  k_w_per_mk: 0.9
+  source: >-
+    Henkel HYSOL GR 700(FM) epoxy mold compound data sheet, Mar 2020 (https://www.krayden.com/products/3274/files/763):
+    "Thermal Conductivity, W/(m-K) 0.9".
+
+underfill:
+  k_w_per_mk: 0.5
+  source: >-
+    CoolTherm ME-525 capillary underfill (https://www.krayden.com/products/cooltherm-me-525): "0.5 W/m-K thermal
+    conductivity".
+
+# HBM stack as one effective material (vertical conduction, series): 2.5D stacks with an HBM die.
+hbm_stack:
+  derive:
+    kind: series
+    layers:
+      - {material: silicon, thickness_um: 37.0, count: 12}
+      - {material: underfill, thickness_um: 7.0, count: 11}
+      - {material: silicon, thickness_um: 199.0, count: 1}
+    source: >-
+      12 core dies of 37 um (TechInsights, 12-high HBM3: "die thickness was reduced to 37 um",
+      https://www.linkedin.com/posts/jeongdong-choe-98563631_techinsights-platform-activity-7307426012462497794-twec);
+      11 gaps of 7 um (Samsung HBM3E 12H: "industry's smallest gap between chips at seven micrometers",
+      https://news.samsung.com/global/samsung-develops-industry-first-36gb-hbm3e-12h-dram); 720 um package
+      thickness (Samsung: "The thickness of the package (720um)",
+      https://news.samsung.com/global/samsung-electronics-develops-industrys-first-12-layer-3d-tsv-chip-packaging-technology);
+      remainder 720 - 12x37 - 11x7 = 199 um taken as base-die silicon.
+  source: "derived: series stack (see derived_from)"
+  assumptions:
+    k_w_per_mk: >-
+      Gap material is the CoolTherm capillary underfill standing in for TC-NCF (no NCF conductivity found), Cu
+      micro-bumps in the gaps are ignored (a lower bound on vertical conduction), and the 199 um remainder is
+      counted as silicon. Replace with a measured HBM stack resistance.

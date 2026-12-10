@@ -1,0 +1,5671 @@
+{
+ "schema": "noblewoods.sram.openram/1",
+ "tech": "freepdk45",
+ "conditions": {
+  "process": "TT",
+  "vdd": 1.0,
+  "temp_c": 25.0,
+  "dout_load_ff": 0.2091,
+  "input_slew_ns": 0.005
+ },
+ "provenance": {
+  "tool": "OpenRAM",
+  "versions": {
+   "openram": "1.2.48",
+   "openram_path": "<local-path>",
+   "ngspice": "42",
+   "python": "3.12.3",
+   "numpy": "1.26.4",
+   "scipy": "1.13.1",
+   "openram_patches": [
+    "0001-stimuli-respect-use_conda.patch"
+   ]
+  },
+  "simulator": "ngspice",
+  "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+  "date_utc": "2026-12-09T10:27:46+00:00",
+  "pdk": "FreePDK45 transistor models (NCSU FreePDK45 v1.4, Apache-2.0) as bundled by OpenRAM in technology/freepdk45/models/tran_models"
+ },
+ "limits": {
+  "max_words_per_bank": 2048,
+  "word_bits": [
+   32,
+   64,
+   128,
+   256
+  ],
+  "words": [
+   256,
+   512,
+   1024,
+   2048
+  ],
+  "openram_bank_limit_note": "OpenRAM 1.2.48 sram_config.amend_words_per_row rejects > 512 rows unless num_words <= 4096; num_banks > 1 builds one sram_1bank and a Verilog wrapper. Larger macros are composed of banks by the backend, wiring not included."
+ },
+ "macros": [
+  {
+   "name": "freepdk45_w32_d256_b1_1rw",
+   "words": 256,
+   "word_bits": 32,
+   "spice_delay_chain_stages": null,
+   "banks": 1,
+   "ports": "1rw",
+   "capacity_bytes": 1024.0,
+   "rows": 64,
+   "cols": 128,
+   "words_per_row": 4.0,
+   "analytical": {
+    "read_energy_pj": 13.13869,
+    "write_energy_pj": 13.13869,
+    "leakage_w": 8.606e-06,
+    "clk_to_dout_ns": 0.322,
+    "min_period_ns": 1.192,
+    "area_um2": 14870.151450000001,
+    "event_frequency_mhz": 100.0
+   },
+   "spice": {
+    "read_energy_pj": 2.8262560640624996,
+    "write_energy_pj": 3.4381702828125005,
+    "read_energy_total_pj": 2.949185390625,
+    "write_energy_total_pj": 3.5610996093750003,
+    "at_speed_period_ns": 1.40625,
+    "read_energy_by_value_pj": {
+     "1": 2.8095505171875,
+     "0": 2.8429616109375
+    },
+    "write_energy_by_value_pj": {
+     "1": 3.2978680171875006,
+     "0": 3.5784725484375004
+    },
+    "read_energy_relaxed_dyn_pj": null,
+    "write_energy_relaxed_dyn_pj": null,
+    "relaxed_period_ns": 5.0,
+    "read_energy_trimmed_dyn_pj": 1.6104343683999998,
+    "write_energy_trimmed_dyn_pj": 2.1529268143999998,
+    "leakage_w": 8.741641e-05,
+    "leakage_source": "structural idle leakage (structural SRAM leakage characterization): deselected (csb = web = VDD), clk = 0, addr = din = 0, wordlines off, precharge held on (p_en_bar0 tied to gnd), bitcells Q = 0 (cell_1rw, dummy_cell_1rw); 25.0 C; average over [10.0, 12.0] ns (settling check [8.0, 10.0] ns: 9.129e-05 W)",
+    "leakage_openram_window_w": 0.0002507361,
+    "clk_to_dout_ns": 0.484,
+    "min_period_ns": 1.406,
+    "full_netlist_sim_seconds": {
+     "relaxed": 7808.9,
+     "at_speed": 1513.7
+    },
+    "status": "ok",
+    "full_netlist_status": {
+     "relaxed": "no_measurements",
+     "at_speed": "ok"
+    },
+    "energy_leakage_subtracted": {
+     "leakage_w": 8.741641e-05,
+     "basis": "spice_structural"
+    }
+   },
+   "best": {
+    "area_mm2": {
+     "value": 0.01487015145,
+     "basis": "layout",
+     "rel_err": 0.0
+    },
+    "read_energy_pj": {
+     "value": 2.8262560640624996,
+     "basis": "spice_full",
+     "rel_err": 0.0
+    },
+    "write_energy_pj": {
+     "value": 3.4381702828125005,
+     "basis": "spice_full",
+     "rel_err": 0.0
+    },
+    "leakage_w": {
+     "value": 8.741641e-05,
+     "basis": "spice_structural",
+     "rel_err": 0.0
+    },
+    "clk_to_dout_ns": {
+     "value": 0.484,
+     "basis": "spice",
+     "rel_err": 0.0
+    },
+    "min_period_ns": {
+     "value": 1.406,
+     "basis": "spice",
+     "rel_err": 0.0
+    }
+   },
+   "runs": {
+    "analytical": {
+     "name": "freepdk45_w32_d256_b1_1rw_analytical_npp",
+     "status": "ok",
+     "command": "python <local-path> -v <local-path>",
+     "date_utc": "2026-12-08T23:36:59+00:00",
+     "wall_seconds": 221.0,
+     "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+     "versions": {
+      "openram": "1.2.48",
+      "openram_path": "<local-path>",
+      "ngspice": "42",
+      "python": "3.12.3",
+      "numpy": "1.26.4",
+      "scipy": "1.13.1",
+      "openram_patches": [
+       "0001-stimuli-respect-use_conda.patch"
+      ]
+     },
+     "config_file": "word_size = 32\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w32_d256_b1_1rw_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "record_sha256": "b3a78e804d75659b3f6b2e4baa0e1b1e086c86f2e77d6ef28e882afce64e8121",
+     "gds": {
+      "file": "freepdk45_w32_d256_b1_1rw_analytical_npp.gds",
+      "bytes": 4331140,
+      "sha256": "02a678b12f479c4da32630503ac1d8f8593d3b31ac8da040e07e6d9946778cad"
+     },
+     "stage_seconds": {
+      "Submodules": 87.3,
+      "Placement": 0.1,
+      "Routing": 126.1,
+      "SRAM creation": 213.5,
+      "Characterization": 1.1,
+      "End": 217.5
+     }
+    },
+    "spice": {
+     "name": "freepdk45_w32_d256_b1_1rw_spice",
+     "status": "ok",
+     "command": "python <local-path> -v <local-path>",
+     "date_utc": "2026-12-09T01:32:03+00:00",
+     "wall_seconds": 6172.2,
+     "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+     "versions": {
+      "openram": "1.2.48",
+      "openram_path": "<local-path>",
+      "ngspice": "42",
+      "python": "3.12.3",
+      "numpy": "1.26.4",
+      "scipy": "1.13.1",
+      "openram_patches": [
+       "0001-stimuli-respect-use_conda.patch",
+       "0002-optional-skip-signal-routing.patch"
+      ]
+     },
+     "config_file": "word_size = 32\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = False\nmodel_name = \"elmore\"\nnetlist_only = True\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w32_d256_b1_1rw_spice\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "record_sha256": "43571ba441cebb2423024d1ecb5b44c5d363b47b0061718f6b5552966545cc6a",
+     "gds": null,
+     "stage_seconds": {
+      "Submodules": 28.9,
+      "SRAM creation": 28.9,
+      "Characterization": 6141.0,
+      "End": 6171.1
+     }
+    },
+    "analytical_with_perimeter_pins": {
+     "name": "freepdk45_w32_d256_b1_1rw_analytical",
+     "status": "ok",
+     "command": "python <local-path> -v <local-path>",
+     "date_utc": "2026-12-08T23:21:23+00:00",
+     "wall_seconds": 219.1,
+     "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+     "versions": {
+      "openram": "1.2.48",
+      "openram_path": "<local-path>",
+      "ngspice": "42",
+      "python": "3.12.3",
+      "numpy": "1.26.4",
+      "scipy": "1.13.1",
+      "openram_patches": [
+       "0001-stimuli-respect-use_conda.patch"
+      ]
+     },
+     "config_file": "word_size = 32\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w32_d256_b1_1rw_analytical\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "record_sha256": "df2051720cfe4523c1dedb148dccd321bfdbd3e65ce9a01d185d85353c9511c9",
+     "gds": {
+      "file": "freepdk45_w32_d256_b1_1rw_analytical.gds",
+      "bytes": 4316878,
+      "sha256": "3f661fda1ef22c3b0db7dc3c9e6d78224c36ca05b2c7019a1a2b2080a7368999"
+     },
+     "stage_seconds": {
+      "Submodules": 43.1,
+      "Placement": 0.0,
+      "Routing": 169.9,
+      "SRAM creation": 213.0,
+      "Characterization": 1.1,
+      "End": 216.8
+     }
+    }
+   },
+   "with_perimeter_pins": {
+    "area_um2": 16004.130450000002,
+    "area_ratio_vs_canonical": 1.0762587391132457,
+    "read_energy_pj": 13.13869
+   }
+  },
+  {
+   "name": "freepdk45_w32_d512_b1_1rw",
+   "words": 512,
+   "word_bits": 32,
+   "spice_delay_chain_stages": null,
+   "banks": 1,
+   "ports": "1rw",
+   "capacity_bytes": 2048.0,
+   "rows": 128,
+   "cols": 128,
+   "words_per_row": 4.0,
+   "analytical": {
+    "read_energy_pj": 24.680480000000003,
+    "write_energy_pj": 24.680480000000003,
+    "leakage_w": 1.7064e-05,
+    "clk_to_dout_ns": 0.324,
+    "min_period_ns": 1.197,
+    "area_um2": 26684.00115,
+    "event_frequency_mhz": 100.0
+   },
+   "spice": {
+    "read_energy_pj": 3.7759550546875,
+    "write_energy_pj": 4.4051831015625,
+    "read_energy_total_pj": 3.981840390625,
+    "write_energy_total_pj": 4.6110684375,
+    "at_speed_period_ns": 1.484375,
+    "read_energy_by_value_pj": {
+     "1": 3.7669018515625,
+     "0": 3.7850082578125
+    },
+    "write_energy_by_value_pj": {
+     "1": 4.2180286484375005,
+     "0": 4.5923375546875
+    },
+    "read_energy_relaxed_dyn_pj": null,
+    "write_energy_relaxed_dyn_pj": null,
+    "relaxed_period_ns": null,
+    "read_energy_trimmed_dyn_pj": 1.7825031868000003,
+    "write_energy_trimmed_dyn_pj": 2.2481215428,
+    "leakage_w": 0.0001387017,
+    "leakage_source": "structural idle leakage (structural SRAM leakage characterization): deselected (csb = web = VDD), clk = 0, addr = din = 0, wordlines off, precharge held on (p_en_bar0 tied to gnd), bitcells Q = 0 (cell_1rw, dummy_cell_1rw); 25.0 C; average over [10.0, 12.0] ns (settling check [8.0, 10.0] ns: 0.0001424 W)",
+    "leakage_openram_window_w": 0.0001588218,
+    "clk_to_dout_ns": 0.537,
+    "min_period_ns": 1.484,
+    "full_netlist_sim_seconds": {
+     "relaxed": null,
+     "at_speed": 3222.7
+    },
+    "status": "ok",
+    "full_netlist_status": {
+     "relaxed": null,
+     "at_speed": "ok"
+    },
+    "energy_leakage_subtracted": {
+     "leakage_w": 0.0001387017,
+     "basis": "spice_structural"
+    }
+   },
+   "best": {
+    "area_mm2": {
+     "value": 0.026684001149999997,
+     "basis": "layout",
+     "rel_err": 0.0
+    },
+    "read_energy_pj": {
+     "value": 3.7759550546875,
+     "basis": "spice_full",
+     "rel_err": 0.0
+    },
+    "write_energy_pj": {
+     "value": 4.4051831015625,
+     "basis": "spice_full",
+     "rel_err": 0.0
+    },
+    "leakage_w": {
+     "value": 0.0001387017,
+     "basis": "spice_structural",
+     "rel_err": 0.0
+    },
+    "clk_to_dout_ns": {
+     "value": 0.537,
+     "basis": "spice",
+     "rel_err": 0.0
+    },
+    "min_period_ns": {
+     "value": 1.484,
+     "basis": "spice",
+     "rel_err": 0.0
+    }
+   },
+   "runs": {
+    "analytical": {
+     "name": "freepdk45_w32_d512_b1_1rw_analytical_npp",
+     "status": "ok",
+     "command": "python <local-path> -v <local-path>",
+     "date_utc": "2026-12-08T23:46:31+00:00",
+     "wall_seconds": 446.8,
+     "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+     "versions": {
+      "openram": "1.2.48",
+      "openram_path": "<local-path>",
+      "ngspice": "42",
+      "python": "3.12.3",
+      "numpy": "1.26.4",
+      "scipy": "1.13.1",
+      "openram_patches": [
+       "0001-stimuli-respect-use_conda.patch"
+      ]
+     },
+     "config_file": "word_size = 32\nnum_words = 512\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w32_d512_b1_1rw_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "record_sha256": "e30ae41e9861e8d5eba53334a29acc90c1ea35d94034b25d153dad70194971fb",
+     "gds": {
+      "file": "freepdk45_w32_d512_b1_1rw_analytical_npp.gds",
+      "bytes": 7026900,
+      "sha256": "f3e351af88eafcfceb54e5e8e575d671223cf6f553d5714bf16231fc6b2f3330"
+     },
+     "stage_seconds": {
+      "Submodules": 198.5,
+      "Placement": 0.0,
+      "Routing": 239.8,
+      "SRAM creation": 438.4,
+      "Characterization": 1.9,
+      "End": 443.5
+     }
+    },
+    "spice": {
+     "name": "freepdk45_w32_d512_b1_1rw_spice",
+     "status": "ok",
+     "command": "python <local-path> -v <local-path>",
+     "date_utc": "2026-12-09T06:57:48+00:00",
+     "wall_seconds": 4431.3,
+     "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+     "versions": {
+      "openram": "1.2.48",
+      "openram_path": "<local-path>",
+      "ngspice": "42",
+      "python": "3.12.3",
+      "numpy": "1.26.4",
+      "scipy": "1.13.1",
+      "openram_patches": [
+       "0001-stimuli-respect-use_conda.patch",
+       "0002-optional-skip-signal-routing.patch",
+       "0003-optional-ngspice-klu.patch"
+      ]
+     },
+     "config_file": "word_size = 32\nnum_words = 512\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = True\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nspice_klu = True\nkeep_temp = True\nanalytical_delay = False\nmodel_name = \"elmore\"\nnetlist_only = True\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w32_d512_b1_1rw_spice\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "record_sha256": "ec45381ec7adb201d28e21a1321c95bc23f30bee44b2d5a67460fae52bee3663",
+     "gds": null,
+     "stage_seconds": {
+      "Submodules": 145.2,
+      "SRAM creation": 145.2,
+      "Characterization": 4282.6,
+      "End": 4429.9
+     }
+    },
+    "analytical_with_perimeter_pins": {
+     "name": "freepdk45_w32_d512_b1_1rw_analytical",
+     "status": "ok",
+     "command": "python <local-path> -v <local-path>",
+     "date_utc": "2026-12-08T23:32:34+00:00",
+     "wall_seconds": 676.0,
+     "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+     "versions": {
+      "openram": "1.2.48",
+      "openram_path": "<local-path>",
+      "ngspice": "42",
+      "python": "3.12.3",
+      "numpy": "1.26.4",
+      "scipy": "1.13.1",
+      "openram_patches": [
+       "0001-stimuli-respect-use_conda.patch"
+      ]
+     },
+     "config_file": "word_size = 32\nnum_words = 512\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w32_d512_b1_1rw_analytical\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "record_sha256": "abb2abf9cc8d6a67458cbce7db64d4e667f4ac85cc8f3e54ebb6e4aa31135540",
+     "gds": {
+      "file": "freepdk45_w32_d512_b1_1rw_analytical.gds",
+      "bytes": 7002250,
+      "sha256": "14ca52599d4e749dd73dd62b76f8175535a93bdc726c72cfac8d5082fb26c1d6"
+     },
+     "stage_seconds": {
+      "Submodules": 151.1,
+      "Placement": 0.0,
+      "Routing": 512.0,
+      "SRAM creation": 663.2,
+      "Characterization": 3.5,
+      "End": 672.8
+     }
+    }
+   },
+   "with_perimeter_pins": {
+    "area_um2": 28359.92615,
+    "area_ratio_vs_canonical": 1.0628063606570486,
+    "read_energy_pj": 24.680480000000003
+   }
+  },
+  {
+   "name": "freepdk45_w32_d1024_b1_1rw",
+   "words": 1024,
+   "word_bits": 32,
+   "spice_delay_chain_stages": null,
+   "banks": 1,
+   "ports": "1rw",
+   "capacity_bytes": 4096.0,
+   "rows": 128,
+   "cols": 256,
+   "words_per_row": 8.0,
+   "analytical": {
+    "read_energy_pj": 46.74575,
+    "write_energy_pj": 46.74575,
+    "leakage_w": 3.3458000000000004e-05,
+    "clk_to_dout_ns": 0.396,
+    "min_period_ns": 1.464,
+    "area_um2": 48714.871368750006,
+    "event_frequency_mhz": 100.0
+   },
+   "spice": {
+    "read_energy_pj": 6.86270364609375,
+    "write_energy_pj": 7.05804712265625,
+    "read_energy_total_pj": 7.3207714453125,
+    "write_energy_total_pj": 7.516114921875,
+    "at_speed_period_ns": 1.640625,
+    "read_energy_by_value_pj": null,
+    "write_energy_by_value_pj": null,
+    "read_energy_relaxed_dyn_pj": null,
+    "write_energy_relaxed_dyn_pj": null,
+    "relaxed_period_ns": null,
+    "read_energy_trimmed_dyn_pj": 3.413437864199999,
+    "write_energy_trimmed_dyn_pj": 3.2790850917000003,
+    "leakage_w": null,
+    "leakage_source": "none: OpenRAM's window measurement is not leakage and no structural run exists",
+    "leakage_openram_window_w": 0.0005044023000000001,
+    "clk_to_dout_ns": 0.65,
+    "min_period_ns": 1.641,
+    "full_netlist_sim_seconds": {
+     "relaxed": null,
+     "at_speed": 4997.8
+    },
+    "status": "ok",
+    "full_netlist_status": {
+     "relaxed": null,
+     "at_speed": "ok"
+    },
+    "energy_leakage_subtracted": {
+     "leakage_w": 0.0002792032300000003,
+     "basis": "structural_fit",
+     "model": "cells",
+     "rel_err": 0.1823142758884717
+    }
+   },
+   "best": {
+    "area_mm2": {
+     "value": 0.04871487136875,
+     "basis": "layout",
+     "rel_err": 0.0
+    },
+    "read_energy_pj": {
+     "value": 6.86270364609375,
+     "basis": "spice_full",
+     "rel_err": 0.012169008517499883,
+     "leakage_subtracted": "structural_fit"
+    },
+    "write_energy_pj": {
+     "value": 7.05804712265625,
+     "basis": "spice_full",
+     "rel_err": 0.01183221047849324,
+     "leakage_subtracted": "structural_fit"
+    },
+    "leakage_w": {
+     "value": 0.0002792032300000003,
+     "basis": "structural_fit",
+     "model": "cells",
+     "rel_err": 0.1823142758884717,
+     "rel_err_kind": "leave-one-out max",
+     "calibration_n": 3
+    },
+    "clk_to_dout_ns": {
+     "value": 0.65,
+     "basis": "spice",
+     "rel_err": 0.0
+    },
+    "min_period_ns": {
+     "value": 1.641,
+     "basis": "spice",
+     "rel_err": 0.0
+    }
+   },
+   "runs": {
+    "analytical": {
+     "name": "freepdk45_w32_d1024_b1_1rw_analytical_npp",
+     "status": "ok",
+     "command": "python <local-path> -v <local-path>",
+     "date_utc": "2026-12-09T00:07:22+00:00",
+     "wall_seconds": 1698.0,
+     "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+     "versions": {
+      "openram": "1.2.48",
+      "openram_path": "<local-path>",
+      "ngspice": "42",
+      "python": "3.12.3",
+      "numpy": "1.26.4",
+      "scipy": "1.13.1",
+      "openram_patches": [
+       "0001-stimuli-respect-use_conda.patch",
+       "0002-optional-skip-signal-routing.patch"
+      ]
+     },
+     "config_file": "word_size = 32\nnum_words = 1024\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w32_d1024_b1_1rw_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "record_sha256": "f3d9593dfe86bd0bb5eb26723d365a7633c24b12fdd02de9aaed8523b108ecbb",
+     "gds": {
+      "file": "freepdk45_w32_d1024_b1_1rw_analytical_npp.gds",
+      "bytes": 12779454,
+      "sha256": "c2d9e75d9b88f02749770c916c1c74db69e24e2bb4596a5c7c4b1b647314d6e7"
+     },
+     "stage_seconds": {
+      "Submodules": 747.3,
+      "Placement": 0.2,
+      "Routing": 925.7,
+      "SRAM creation": 1673.1,
+      "Characterization": 4.9,
+      "End": 1691.2
+     }
+    },
+    "spice": {
+     "name": "freepdk45_w32_d1024_b1_1rw_spice",
+     "status": "ok",
+     "command": "python <local-path> -v <local-path>",
+     "date_utc": "2026-12-09T07:29:58+00:00",
+     "wall_seconds": 4819.4,
+     "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+     "versions": {
+      "openram": "1.2.48",
+      "openram_path": "<local-path>",
+      "ngspice": "42",
+      "python": "3.12.3",
+      "numpy": "1.26.4",
+      "scipy": "1.13.1",
+      "openram_patches": [
+       "0001-stimuli-respect-use_conda.patch",
+       "0002-optional-skip-signal-routing.patch",
+       "0003-optional-ngspice-klu.patch"
+      ]
+     },
+     "config_file": "word_size = 32\nnum_words = 1024\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = True\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 2\nspice_klu = True\nkeep_temp = True\nanalytical_delay = False\nmodel_name = \"elmore\"\nnetlist_only = True\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w32_d1024_b1_1rw_spice\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "record_sha256": "f1e8960fcb3bc2d0ffbbf1b5f01fe99b3518d066932738cf87c96110ec300f3c",
+     "gds": null,
+     "stage_seconds": {
+      "Submodules": 566.0,
+      "SRAM creation": 566.0,
+      "Characterization": 4248.6,
+      "End": 4817.7
+     }
+    }
+   }
+  },
+  {
+   "name": "freepdk45_w32_d2048_b1_1rw",
+   "words": 2048,
+   "word_bits": 32,
+   "spice_delay_chain_stages": null,
+   "banks": 1,
+   "ports": "1rw",
+   "capacity_bytes": 8192.0,
+   "rows": 256,
+   "cols": 256,
+   "words_per_row": 8.0,
+   "analytical": {
+    "read_energy_pj": 91.45182,
+    "write_energy_pj": 91.45182,
+    "leakage_w": 6.6748e-05,
+    "clk_to_dout_ns": 0.398,
+    "min_period_ns": 1.474,
+    "area_um2": 89532.48211875,
+    "event_frequency_mhz": 100.0
+   },
+   "spice": null,
+   "best": {
+    "area_mm2": {
+     "value": 0.08953248211875,
+     "basis": "layout",
+     "rel_err": 0.0
+    },
+    "read_energy_pj": {
+     "value": 16.436684050071946,
+     "basis": "analytical_calibrated",
+     "scale": 0.17973052969390818,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw",
+     "rel_err": 0.27480127615546457,
+     "calibration_n": 6
+    },
+    "write_energy_pj": {
+     "value": 21.188563233146755,
+     "basis": "analytical_calibrated",
+     "scale": 0.23169099568654572,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw",
+     "rel_err": 0.671706693378207,
+     "calibration_n": 6
+    },
+    "leakage_w": {
+     "value": 0.0005349189900000008,
+     "basis": "structural_fit",
+     "model": "cells",
+     "rel_err": 0.1823142758884717,
+     "rel_err_kind": "leave-one-out max",
+     "calibration_n": 3
+    },
+    "clk_to_dout_ns": {
+     "value": 0.6357454655964345,
+     "basis": "analytical_calibrated",
+     "scale": 1.5973504160714436,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw",
+     "rel_err": 0.07897997992120076,
+     "calibration_n": 5
+    },
+    "min_period_ns": {
+     "value": 2.037973886519912,
+     "basis": "analytical_calibrated",
+     "scale": 1.3826145770148657,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw",
+     "rel_err": 0.38014114151581524,
+     "calibration_n": 6
+    }
+   },
+   "runs": {
+    "analytical": {
+     "name": "freepdk45_w32_d2048_b1_1rw_analytical_npp",
+     "status": "ok",
+     "command": "python <local-path> -v <local-path>",
+     "date_utc": "2026-12-09T00:50:58+00:00",
+     "wall_seconds": 4314.2,
+     "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+     "versions": {
+      "openram": "1.2.48",
+      "openram_path": "<local-path>",
+      "ngspice": "42",
+      "python": "3.12.3",
+      "numpy": "1.26.4",
+      "scipy": "1.13.1",
+      "openram_patches": [
+       "0001-stimuli-respect-use_conda.patch",
+       "0002-optional-skip-signal-routing.patch"
+      ]
+     },
+     "config_file": "word_size = 32\nnum_words = 2048\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w32_d2048_b1_1rw_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "record_sha256": "4622c524a16371a790972a7cf9d9bd3ed58a2415f0522cc57a7df113b9630153",
+     "gds": {
+      "file": "freepdk45_w32_d2048_b1_1rw_analytical_npp.gds",
+      "bytes": 22744604,
+      "sha256": "594a49cf5fc8415c2ed4294399259d37501f7294bbae22a1009495d09b7d41a1"
+     },
+     "stage_seconds": {
+      "Submodules": 3377.9,
+      "Placement": 0.0,
+      "Routing": 904.9,
+      "SRAM creation": 4282.9,
+      "Characterization": 8.2,
+      "End": 4303.8
+     }
+    },
+    "spice": null
+   }
+  },
+  {
+   "name": "freepdk45_w64_d256_b1_1rw",
+   "words": 256,
+   "word_bits": 64,
+   "spice_delay_chain_stages": 15,
+   "banks": 1,
+   "ports": "1rw",
+   "capacity_bytes": 2048.0,
+   "rows": 128,
+   "cols": 128,
+   "words_per_row": 2.0,
+   "analytical": {
+    "read_energy_pj": 25.26679,
+    "write_energy_pj": 25.26679,
+    "leakage_w": 1.7091e-05,
+    "clk_to_dout_ns": 0.34,
+    "min_period_ns": 1.258,
+    "area_um2": 44477.292475,
+    "event_frequency_mhz": 100.0
+   },
+   "spice": {
+    "read_energy_pj": 4.886471484374999,
+    "write_energy_pj": 7.702855468749999,
+    "read_energy_total_pj": 5.219574140624999,
+    "write_energy_total_pj": 8.035958124999999,
+    "at_speed_period_ns": 2.03125,
+    "read_energy_by_value_pj": {
+     "1": 4.9651509375,
+     "0": 4.80779203125
+    },
+    "write_energy_by_value_pj": {
+     "1": 7.74861546875,
+     "0": 7.65709546875
+    },
+    "read_energy_relaxed_dyn_pj": null,
+    "write_energy_relaxed_dyn_pj": null,
+    "relaxed_period_ns": 5.0,
+    "read_energy_trimmed_dyn_pj": null,
+    "write_energy_trimmed_dyn_pj": null,
+    "leakage_w": 0.000163989,
+    "leakage_source": "structural idle leakage (structural SRAM leakage characterization): deselected (csb = web = VDD), clk = 0, addr = din = 0, wordlines off, precharge held on (p_en_bar0 tied to gnd), bitcells Q = 0 (cell_1rw, dummy_cell_1rw); 25.0 C; average over [10.0, 12.0] ns (settling check [8.0, 10.0] ns: 0.0001703 W)",
+    "leakage_openram_window_w": 0.000749657,
+    "clk_to_dout_ns": null,
+    "min_period_ns": 2.03125,
+    "full_netlist_sim_seconds": {
+     "relaxed": 9893.0,
+     "at_speed": 5007.0
+    },
+    "status": "openram_failed",
+    "full_netlist_status": {
+     "relaxed": "no_measurements",
+     "at_speed": "ok"
+    },
+    "energy_leakage_subtracted": {
+     "leakage_w": 0.000163989,
+     "basis": "spice_structural"
+    }
+   },
+   "best": {
+    "area_mm2": {
+     "value": 0.044477292475,
+     "basis": "layout",
+     "rel_err": 0.0
+    },
+    "read_energy_pj": {
+     "value": 4.886471484374999,
+     "basis": "spice_full",
+     "rel_err": 0.0
+    },
+    "write_energy_pj": {
+     "value": 7.702855468749999,
+     "basis": "spice_full",
+     "rel_err": 0.0
+    },
+    "leakage_w": {
+     "value": 0.000163989,
+     "basis": "spice_structural",
+     "rel_err": 0.0
+    },
+    "clk_to_dout_ns": {
+     "value": 0.5430991414642908,
+     "basis": "analytical_calibrated",
+     "scale": 1.5973504160714436,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw",
+     "rel_err": 0.07897997992120076,
+     "calibration_n": 5
+    },
+    "min_period_ns": {
+     "value": 2.03125,
+     "basis": "spice",
+     "rel_err": 0.0
+    }
+   },
+   "runs": {
+    "analytical": {
+     "name": "freepdk45_w64_d256_b1_1rw_analytical_npp",
+     "status": "ok",
+     "command": "python <local-path> -v <local-path>",
+     "date_utc": "2026-12-08T23:46:39+00:00",
+     "wall_seconds": 454.7,
+     "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+     "versions": {
+      "openram": "1.2.48",
+      "openram_path": "<local-path>",
+      "ngspice": "42",
+      "python": "3.12.3",
+      "numpy": "1.26.4",
+      "scipy": "1.13.1",
+      "openram_patches": [
+       "0001-stimuli-respect-use_conda.patch"
+      ]
+     },
+     "config_file": "word_size = 64\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w64_d256_b1_1rw_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "record_sha256": "48d39a082708250ebdc67d3d61681515b7f1e49e55aa360f7402d42c0c5ec8ea",
+     "gds": {
+      "file": "freepdk45_w64_d256_b1_1rw_analytical_npp.gds",
+      "bytes": 7175072,
+      "sha256": "00e236e3812433be58b89d896c116ac6598edb1b1d27d4e338a05756d615309a"
+     },
+     "stage_seconds": {
+      "Submodules": 199.5,
+      "Placement": 0.1,
+      "Routing": 245.2,
+      "SRAM creation": 444.8,
+      "Characterization": 1.6,
+      "End": 450.8
+     }
+    },
+    "spice": {
+     "name": "freepdk45_w64_d256_b1_1rw_spice_dc15",
+     "status": "openram_failed",
+     "command": "python <local-path> -v <local-path>",
+     "date_utc": "2026-12-09T03:07:10+00:00",
+     "wall_seconds": 10003.0,
+     "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+     "versions": {
+      "openram": "1.2.48",
+      "openram_path": "<local-path>",
+      "ngspice": "42",
+      "python": "3.12.3",
+      "numpy": "1.26.4",
+      "scipy": "1.13.1",
+      "openram_patches": [
+       "0001-stimuli-respect-use_conda.patch",
+       "0002-optional-skip-signal-routing.patch"
+      ]
+     },
+     "config_file": "word_size = 64\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = True\ndelay_chain_stages = 15\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = False\nmodel_name = \"elmore\"\nnetlist_only = True\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w64_d256_b1_1rw_spice_dc15\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "record_sha256": "1aa36ab938d19e66c92a0ef7689f72a7a88ca4d1c61c2f6315aaf455befa86d1",
+     "gds": null,
+     "stage_seconds": {
+      "Submodules": 101.5,
+      "SRAM creation": 101.5
+     }
+    },
+    "analytical_with_perimeter_pins": {
+     "name": "freepdk45_w64_d256_b1_1rw_analytical",
+     "status": "ok",
+     "command": "python <local-path> -v <local-path>",
+     "date_utc": "2026-12-08T23:34:09+00:00",
+     "wall_seconds": 765.2,
+     "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+     "versions": {
+      "openram": "1.2.48",
+      "openram_path": "<local-path>",
+      "ngspice": "42",
+      "python": "3.12.3",
+      "numpy": "1.26.4",
+      "scipy": "1.13.1",
+      "openram_patches": [
+       "0001-stimuli-respect-use_conda.patch"
+      ]
+     },
+     "config_file": "word_size = 64\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w64_d256_b1_1rw_analytical\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "record_sha256": "0835cc1b04ef79b708f28cca73d2a546cf92fc562faac35f9401e198f36f01a0",
+     "gds": {
+      "file": "freepdk45_w64_d256_b1_1rw_analytical.gds",
+      "bytes": 7164034,
+      "sha256": "4179e8b356ebc1f023c5df152decbe7ef4f2daa6292026a025481596d3a38b03"
+     },
+     "stage_seconds": {
+      "Submodules": 140.3,
+      "Placement": 0.1,
+      "Routing": 607.1,
+      "SRAM creation": 747.5,
+      "Characterization": 3.9,
+      "End": 760.0
+     }
+    }
+   },
+   "with_perimeter_pins": {
+    "area_um2": 45808.109375,
+    "area_ratio_vs_canonical": 1.029921266020139,
+    "read_energy_pj": 25.26679
+   }
+  },
+  {
+   "name": "freepdk45_w64_d512_b1_1rw",
+   "words": 512,
+   "word_bits": 64,
+   "spice_delay_chain_stages": null,
+   "banks": 1,
+   "ports": "1rw",
+   "capacity_bytes": 4096.0,
+   "rows": 128,
+   "cols": 256,
+   "words_per_row": 4.0,
+   "analytical": {
+    "read_energy_pj": 47.30271,
+    "write_energy_pj": 47.30271,
+    "leakage_w": 3.3481999999999996e-05,
+    "clk_to_dout_ns": 0.412,
+    "min_period_ns": 1.524,
+    "area_um2": 47860.07325,
+    "event_frequency_mhz": 100.0
+   },
+   "spice": {
+    "read_energy_pj": 7.734787636718751,
+    "write_energy_pj": 9.16341947265625,
+    "read_energy_total_pj": 8.280106445312502,
+    "write_energy_total_pj": 9.70873828125,
+    "at_speed_period_ns": 1.953125,
+    "read_energy_by_value_pj": null,
+    "write_energy_by_value_pj": null,
+    "read_energy_relaxed_dyn_pj": null,
+    "write_energy_relaxed_dyn_pj": null,
+    "relaxed_period_ns": null,
+    "read_energy_trimmed_dyn_pj": 3.431077662600001,
+    "write_energy_trimmed_dyn_pj": 4.646908047599999,
+    "leakage_w": null,
+    "leakage_source": "none: OpenRAM's window measurement is not leakage and no structural run exists",
+    "leakage_openram_window_w": 0.0002721683,
+    "clk_to_dout_ns": 0.672,
+    "min_period_ns": 1.953,
+    "full_netlist_sim_seconds": {
+     "relaxed": null,
+     "at_speed": 5696.8
+    },
+    "status": "ok",
+    "full_netlist_status": {
+     "relaxed": null,
+     "at_speed": "ok"
+    },
+    "energy_leakage_subtracted": {
+     "leakage_w": 0.0002792032300000003,
+     "basis": "structural_fit",
+     "model": "cells",
+     "rel_err": 0.1823142758884717
+    }
+   },
+   "best": {
+    "area_mm2": {
+     "value": 0.047860073249999996,
+     "basis": "layout",
+     "rel_err": 0.0
+    },
+    "read_energy_pj": {
+     "value": 7.734787636718751,
+     "basis": "spice_full",
+     "rel_err": 0.012853540185792278,
+     "leakage_subtracted": "structural_fit"
+    },
+    "write_energy_pj": {
+     "value": 9.16341947265625,
+     "basis": "spice_full",
+     "rel_err": 0.010849596486748467,
+     "leakage_subtracted": "structural_fit"
+    },
+    "leakage_w": {
+     "value": 0.0002792032300000003,
+     "basis": "structural_fit",
+     "model": "cells",
+     "rel_err": 0.1823142758884717,
+     "rel_err_kind": "leave-one-out max",
+     "calibration_n": 3
+    },
+    "clk_to_dout_ns": {
+     "value": 0.672,
+     "basis": "spice",
+     "rel_err": 0.0
+    },
+    "min_period_ns": {
+     "value": 1.953,
+     "basis": "spice",
+     "rel_err": 0.0
+    }
+   },
+   "runs": {
+    "analytical": {
+     "name": "freepdk45_w64_d512_b1_1rw_analytical_npp",
+     "status": "ok",
+     "command": "python <local-path> -v <local-path>",
+     "date_utc": "2026-12-09T00:08:35+00:00",
+     "wall_seconds": 1770.6,
+     "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+     "versions": {
+      "openram": "1.2.48",
+      "openram_path": "<local-path>",
+      "ngspice": "42",
+      "python": "3.12.3",
+      "numpy": "1.26.4",
+      "scipy": "1.13.1",
+      "openram_patches": [
+       "0001-stimuli-respect-use_conda.patch",
+       "0002-optional-skip-signal-routing.patch"
+      ]
+     },
+     "config_file": "word_size = 64\nnum_words = 512\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w64_d512_b1_1rw_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "record_sha256": "789c7e1eee0d828e63913fc837578c0c0fbc4f82d352b5cadb8e2313906920e0",
+     "gds": {
+      "file": "freepdk45_w64_d512_b1_1rw_analytical_npp.gds",
+      "bytes": 12933854,
+      "sha256": "2e31e9e24739eb9218c6aeda165554919d3a747bfae22b6faa6d9e828cb729b6"
+     },
+     "stage_seconds": {
+      "Submodules": 818.9,
+      "Placement": 0.1,
+      "Routing": 929.6,
+      "SRAM creation": 1748.6,
+      "Characterization": 4.6,
+      "End": 1764.9
+     }
+    },
+    "spice": {
+     "name": "freepdk45_w64_d512_b1_1rw_spice",
+     "status": "ok",
+     "command": "python <local-path> -v <local-path>",
+     "date_utc": "2026-12-09T07:51:22+00:00",
+     "wall_seconds": 5530.0,
+     "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+     "versions": {
+      "openram": "1.2.48",
+      "openram_path": "<local-path>",
+      "ngspice": "42",
+      "python": "3.12.3",
+      "numpy": "1.26.4",
+      "scipy": "1.13.1",
+      "openram_patches": [
+       "0001-stimuli-respect-use_conda.patch",
+       "0002-optional-skip-signal-routing.patch",
+       "0003-optional-ngspice-klu.patch"
+      ]
+     },
+     "config_file": "word_size = 64\nnum_words = 512\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = True\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 2\nspice_klu = True\nkeep_temp = True\nanalytical_delay = False\nmodel_name = \"elmore\"\nnetlist_only = True\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w64_d512_b1_1rw_spice\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "record_sha256": "86d6ef6949aedd504332d2b0aa4e24db68c6d0d79726fe48123ad7491bd3a223",
+     "gds": null,
+     "stage_seconds": {
+      "Submodules": 505.3,
+      "SRAM creation": 505.3,
+      "Characterization": 5018.8,
+      "End": 5528.5
+     }
+    }
+   }
+  },
+  {
+   "name": "freepdk45_w64_d1024_b1_1rw",
+   "words": 1024,
+   "word_bits": 64,
+   "spice_delay_chain_stages": null,
+   "banks": 1,
+   "ports": "1rw",
+   "capacity_bytes": 8192.0,
+   "rows": 256,
+   "cols": 256,
+   "words_per_row": 4.0,
+   "analytical": {
+    "read_energy_pj": 92.01655000000001,
+    "write_energy_pj": 92.01655000000001,
+    "leakage_w": 6.6772e-05,
+    "clk_to_dout_ns": 0.415,
+    "min_period_ns": 1.534,
+    "area_um2": 89898.26175,
+    "event_frequency_mhz": 100.0
+   },
+   "spice": null,
+   "best": {
+    "area_mm2": {
+     "value": 0.08989826175,
+     "basis": "layout",
+     "rel_err": 0.0
+    },
+    "read_energy_pj": {
+     "value": 16.53818327210599,
+     "basis": "analytical_calibrated",
+     "scale": 0.17973052969390818,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw",
+     "rel_err": 0.27480127615546457,
+     "calibration_n": 6
+    },
+    "write_energy_pj": {
+     "value": 21.31940608914082,
+     "basis": "analytical_calibrated",
+     "scale": 0.23169099568654572,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw",
+     "rel_err": 0.671706693378207,
+     "calibration_n": 6
+    },
+    "leakage_w": {
+     "value": 0.0005349189900000008,
+     "basis": "structural_fit",
+     "model": "cells",
+     "rel_err": 0.1823142758884717,
+     "rel_err_kind": "leave-one-out max",
+     "calibration_n": 3
+    },
+    "clk_to_dout_ns": {
+     "value": 0.6629004226696491,
+     "basis": "analytical_calibrated",
+     "scale": 1.5973504160714436,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw",
+     "rel_err": 0.07897997992120076,
+     "calibration_n": 5
+    },
+    "min_period_ns": {
+     "value": 2.120930761140804,
+     "basis": "analytical_calibrated",
+     "scale": 1.3826145770148657,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw",
+     "rel_err": 0.38014114151581524,
+     "calibration_n": 6
+    }
+   },
+   "runs": {
+    "analytical": {
+     "name": "freepdk45_w64_d1024_b1_1rw_analytical_npp",
+     "status": "ok",
+     "command": "python <local-path> -v <local-path>",
+     "date_utc": "2026-12-09T00:50:51+00:00",
+     "wall_seconds": 4306.8,
+     "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+     "versions": {
+      "openram": "1.2.48",
+      "openram_path": "<local-path>",
+      "ngspice": "42",
+      "python": "3.12.3",
+      "numpy": "1.26.4",
+      "scipy": "1.13.1",
+      "openram_patches": [
+       "0001-stimuli-respect-use_conda.patch",
+       "0002-optional-skip-signal-routing.patch"
+      ]
+     },
+     "config_file": "word_size = 64\nnum_words = 1024\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w64_d1024_b1_1rw_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "record_sha256": "365850054bfa9bbfd92fbff0318662a01379b547edc6b9f345878ea70d366a7b",
+     "gds": {
+      "file": "freepdk45_w64_d1024_b1_1rw_analytical_npp.gds",
+      "bytes": 22921830,
+      "sha256": "f26d2afea646a4d5a50850fe4ab0b336d3ab59b0afe25af64da2eddc41753ae6"
+     },
+     "stage_seconds": {
+      "Submodules": 3363.2,
+      "Placement": 0.1,
+      "Routing": 912.1,
+      "SRAM creation": 4275.4,
+      "Characterization": 9.4,
+      "End": 4297.6
+     }
+    },
+    "spice": null
+   }
+  },
+  {
+   "name": "freepdk45_w128_d256_b1_1rw",
+   "words": 256,
+   "word_bits": 128,
+   "spice_delay_chain_stages": 25,
+   "banks": 1,
+   "ports": "1rw",
+   "capacity_bytes": 4096.0,
+   "rows": 128,
+   "cols": 256,
+   "words_per_row": 2.0,
+   "analytical": {
+    "read_energy_pj": 48.488249999999994,
+    "write_energy_pj": 48.488249999999994,
+    "leakage_w": 3.3541e-05,
+    "clk_to_dout_ns": 0.431,
+    "min_period_ns": 1.593,
+    "area_um2": 88519.364525,
+    "event_frequency_mhz": 100.0
+   },
+   "spice": {
+    "read_energy_pj": 10.7480207296875,
+    "write_energy_pj": 18.0944097140625,
+    "read_energy_total_pj": 11.664156328125001,
+    "write_energy_total_pj": 19.010545312500003,
+    "at_speed_period_ns": 3.28125,
+    "read_energy_by_value_pj": null,
+    "write_energy_by_value_pj": null,
+    "read_energy_relaxed_dyn_pj": null,
+    "write_energy_relaxed_dyn_pj": null,
+    "relaxed_period_ns": null,
+    "read_energy_trimmed_dyn_pj": 8.220525485900001,
+    "write_energy_trimmed_dyn_pj": 12.317534793400002,
+    "leakage_w": null,
+    "leakage_source": "none: OpenRAM's window measurement is not leakage and no structural run exists",
+    "leakage_openram_window_w": 0.0002012221,
+    "clk_to_dout_ns": 0.672,
+    "min_period_ns": 3.281,
+    "full_netlist_sim_seconds": {
+     "relaxed": null,
+     "at_speed": 8115.2
+    },
+    "status": "ok",
+    "full_netlist_status": {
+     "relaxed": null,
+     "at_speed": "ok"
+    },
+    "energy_leakage_subtracted": {
+     "leakage_w": 0.0002792032300000003,
+     "basis": "structural_fit",
+     "model": "cells",
+     "rel_err": 0.1823142758884717
+    }
+   },
+   "best": {
+    "area_mm2": {
+     "value": 0.08851936452499999,
+     "basis": "layout",
+     "rel_err": 0.0
+    },
+    "read_energy_pj": {
+     "value": 10.7480207296875,
+     "basis": "spice_full",
+     "rel_err": 0.015540033132187766,
+     "leakage_subtracted": "structural_fit"
+    },
+    "write_energy_pj": {
+     "value": 18.0944097140625,
+     "basis": "spice_full",
+     "rel_err": 0.009230729318292023,
+     "leakage_subtracted": "structural_fit"
+    },
+    "leakage_w": {
+     "value": 0.0002792032300000003,
+     "basis": "structural_fit",
+     "model": "cells",
+     "rel_err": 0.1823142758884717,
+     "rel_err_kind": "leave-one-out max",
+     "calibration_n": 3
+    },
+    "clk_to_dout_ns": {
+     "value": 0.672,
+     "basis": "spice",
+     "rel_err": 0.0
+    },
+    "min_period_ns": {
+     "value": 3.281,
+     "basis": "spice",
+     "rel_err": 0.0
+    }
+   },
+   "runs": {
+    "analytical": {
+     "name": "freepdk45_w128_d256_b1_1rw_analytical_npp",
+     "status": "ok",
+     "command": "python <local-path> -v <local-path>",
+     "date_utc": "2026-12-09T00:08:41+00:00",
+     "wall_seconds": 1776.4,
+     "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+     "versions": {
+      "openram": "1.2.48",
+      "openram_path": "<local-path>",
+      "ngspice": "42",
+      "python": "3.12.3",
+      "numpy": "1.26.4",
+      "scipy": "1.13.1",
+      "openram_patches": [
+       "0001-stimuli-respect-use_conda.patch",
+       "0002-optional-skip-signal-routing.patch"
+      ]
+     },
+     "config_file": "word_size = 128\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w128_d256_b1_1rw_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "record_sha256": "33fa2004cf026d2c4e5d06664246f25b4d317ba8f36085256c90cafb90eeea33",
+     "gds": {
+      "file": "freepdk45_w128_d256_b1_1rw_analytical_npp.gds",
+      "bytes": 13296490,
+      "sha256": "07000de2e5e59f82ffc24ba1daeb596233293b46bba7b7f36fffcdb5e952c216"
+     },
+     "stage_seconds": {
+      "Submodules": 804.0,
+      "Placement": 0.5,
+      "Routing": 948.5,
+      "SRAM creation": 1753.0,
+      "Characterization": 4.3,
+      "End": 1769.7
+     }
+    },
+    "spice": {
+     "name": "freepdk45_w128_d256_b1_1rw_spice_dc25",
+     "status": "ok",
+     "command": "python <local-path> -v <local-path>",
+     "date_utc": "2026-12-09T08:55:41+00:00",
+     "wall_seconds": 7663.5,
+     "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+     "versions": {
+      "openram": "1.2.48",
+      "openram_path": "<local-path>",
+      "ngspice": "42",
+      "python": "3.12.3",
+      "numpy": "1.26.4",
+      "scipy": "1.13.1",
+      "openram_patches": [
+       "0001-stimuli-respect-use_conda.patch",
+       "0002-optional-skip-signal-routing.patch",
+       "0003-optional-ngspice-klu.patch"
+      ]
+     },
+     "config_file": "word_size = 128\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = True\ndelay_chain_stages = 25\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 2\nspice_klu = True\nkeep_temp = True\nanalytical_delay = False\nmodel_name = \"elmore\"\nnetlist_only = True\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w128_d256_b1_1rw_spice_dc25\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "record_sha256": "4abdf3b3680cf4c2a08aee4e0354de03d577b36dd71ece927b65992ba7a549e5",
+     "gds": null,
+     "stage_seconds": {
+      "Submodules": 570.6,
+      "SRAM creation": 570.6,
+      "Characterization": 7086.2,
+      "End": 7661.6
+     }
+    }
+   }
+  },
+  {
+   "name": "freepdk45_w128_d512_b1_1rw",
+   "words": 512,
+   "word_bits": 128,
+   "spice_delay_chain_stages": null,
+   "banks": 1,
+   "ports": "1rw",
+   "capacity_bytes": 8192.0,
+   "rows": 256,
+   "cols": 256,
+   "words_per_row": 2.0,
+   "analytical": {
+    "read_energy_pj": 93.19431,
+    "write_energy_pj": 93.19431,
+    "leakage_w": 6.6831e-05,
+    "clk_to_dout_ns": 0.433,
+    "min_period_ns": 1.603,
+    "area_um2": 160590.490925,
+    "event_frequency_mhz": 100.0
+   },
+   "spice": null,
+   "best": {
+    "area_mm2": {
+     "value": 0.160590490925,
+     "basis": "layout",
+     "rel_err": 0.0
+    },
+    "read_energy_pj": {
+     "value": 16.749862700758285,
+     "basis": "analytical_calibrated",
+     "scale": 0.17973052969390818,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw",
+     "rel_err": 0.27480127615546457,
+     "calibration_n": 6
+    },
+    "write_energy_pj": {
+     "value": 21.592282476220603,
+     "basis": "analytical_calibrated",
+     "scale": 0.23169099568654572,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw",
+     "rel_err": 0.671706693378207,
+     "calibration_n": 6
+    },
+    "leakage_w": {
+     "value": 0.0005349189900000008,
+     "basis": "structural_fit",
+     "model": "cells",
+     "rel_err": 0.1823142758884717,
+     "rel_err_kind": "leave-one-out max",
+     "calibration_n": 3
+    },
+    "clk_to_dout_ns": {
+     "value": 0.691652730158935,
+     "basis": "analytical_calibrated",
+     "scale": 1.5973504160714436,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw",
+     "rel_err": 0.07897997992120076,
+     "calibration_n": 5
+    },
+    "min_period_ns": {
+     "value": 2.21633116695483,
+     "basis": "analytical_calibrated",
+     "scale": 1.3826145770148657,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw",
+     "rel_err": 0.38014114151581524,
+     "calibration_n": 6
+    }
+   },
+   "runs": {
+    "analytical": {
+     "name": "freepdk45_w128_d512_b1_1rw_analytical_npp",
+     "status": "ok",
+     "command": "python <local-path> -v <local-path>",
+     "date_utc": "2026-12-09T00:53:37+00:00",
+     "wall_seconds": 4278.7,
+     "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+     "versions": {
+      "openram": "1.2.48",
+      "openram_path": "<local-path>",
+      "ngspice": "42",
+      "python": "3.12.3",
+      "numpy": "1.26.4",
+      "scipy": "1.13.1",
+      "openram_patches": [
+       "0001-stimuli-respect-use_conda.patch",
+       "0002-optional-skip-signal-routing.patch"
+      ]
+     },
+     "config_file": "word_size = 128\nnum_words = 512\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w128_d512_b1_1rw_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "record_sha256": "ba1ef972adce63be7fda2771f719153f94acfc8cc181ebab640fc5fe07959643",
+     "gds": {
+      "file": "freepdk45_w128_d512_b1_1rw_analytical_npp.gds",
+      "bytes": 23261802,
+      "sha256": "bcdbc023325650cb2878a90721daca19595c8db376aff3127f0de51c5e619f01"
+     },
+     "stage_seconds": {
+      "Submodules": 3313.5,
+      "Placement": 0.3,
+      "Routing": 936.4,
+      "SRAM creation": 4250.2,
+      "Characterization": 6.5,
+      "End": 4270.5
+     }
+    },
+    "spice": null
+   }
+  },
+  {
+   "name": "freepdk45_w128_d1024_b1_1rw",
+   "words": 1024,
+   "word_bits": 128,
+   "spice_delay_chain_stages": null,
+   "banks": 1,
+   "ports": "1rw",
+   "capacity_bytes": 16384.0,
+   "rows": 256,
+   "cols": 512,
+   "words_per_row": 4.0,
+   "analytical": {
+    "read_energy_pj": 180.622,
+    "write_energy_pj": 180.622,
+    "leakage_w": 0.000132376,
+    "clk_to_dout_ns": 0.577,
+    "min_period_ns": 2.136,
+    "area_um2": 168384.38535,
+    "event_frequency_mhz": 100.0
+   },
+   "spice": null,
+   "best": {
+    "area_mm2": {
+     "value": 0.16838438535,
+     "basis": "layout_placement",
+     "rel_err": 0.0
+    },
+    "read_energy_pj": {
+     "value": 32.46328773437308,
+     "basis": "analytical_calibrated",
+     "scale": 0.17973052969390818,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw",
+     "rel_err": 0.27480127615546457,
+     "calibration_n": 6
+    },
+    "write_energy_pj": {
+     "value": 41.84849102289527,
+     "basis": "analytical_calibrated",
+     "scale": 0.23169099568654572,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw",
+     "rel_err": 0.671706693378207,
+     "calibration_n": 6
+    },
+    "leakage_w": {
+     "value": 0.001046350510000002,
+     "basis": "structural_fit",
+     "model": "cells",
+     "rel_err": 0.1823142758884717,
+     "rel_err_kind": "leave-one-out max",
+     "calibration_n": 3
+    },
+    "clk_to_dout_ns": {
+     "value": 0.9216711900732228,
+     "basis": "analytical_calibrated",
+     "scale": 1.5973504160714436,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw",
+     "rel_err": 0.07897997992120076,
+     "calibration_n": 5
+    },
+    "min_period_ns": {
+     "value": 2.9532647365037534,
+     "basis": "analytical_calibrated",
+     "scale": 1.3826145770148657,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw",
+     "rel_err": 0.38014114151581524,
+     "calibration_n": 6
+    }
+   },
+   "runs": {
+    "analytical": {
+     "name": "freepdk45_w128_d1024_b1_1rw_analytical_npp_nr",
+     "status": "ok",
+     "command": "python <local-path> -v <local-path>",
+     "date_utc": "2026-12-09T02:55:37+00:00",
+     "wall_seconds": 11115.1,
+     "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+     "versions": {
+      "openram": "1.2.48",
+      "openram_path": "<local-path>",
+      "ngspice": "42",
+      "python": "3.12.3",
+      "numpy": "1.26.4",
+      "scipy": "1.13.1",
+      "openram_patches": [
+       "0001-stimuli-respect-use_conda.patch",
+       "0002-optional-skip-signal-routing.patch"
+      ]
+     },
+     "config_file": "word_size = 128\nnum_words = 1024\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\nskip_signal_routing = True\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w128_d1024_b1_1rw_analytical_npp_nr\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "record_sha256": "89fb6e49ec26c8894307e007bd42b9f6bcb14b7716f92048a0b82373bb46f88d",
+     "gds": {
+      "file": "freepdk45_w128_d1024_b1_1rw_analytical_npp_nr.gds",
+      "bytes": 43972522,
+      "sha256": "0b8a158970be7fa0e5a8229fc84ecce67a4b22096e62ff28989747e67abe710a"
+     },
+     "stage_seconds": {
+      "Submodules": 11022.8,
+      "Placement": 0.3,
+      "Routing": 0.0,
+      "SRAM creation": 11023.1,
+      "Characterization": 14.5,
+      "End": 11100.1
+     }
+    },
+    "spice": null
+   }
+  },
+  {
+   "name": "freepdk45_w256_d256_b1_1rw",
+   "words": 256,
+   "word_bits": 256,
+   "spice_delay_chain_stages": null,
+   "banks": 1,
+   "ports": "1rw",
+   "capacity_bytes": 8192.0,
+   "rows": 256,
+   "cols": 256,
+   "words_per_row": 1.0,
+   "analytical": {
+    "read_energy_pj": 95.51216,
+    "write_energy_pj": 95.51216,
+    "leakage_w": 6.6956e-05,
+    "clk_to_dout_ns": 0.418,
+    "min_period_ns": 1.546,
+    "area_um2": 338435.67059999995,
+    "event_frequency_mhz": 100.0
+   },
+   "spice": null,
+   "best": {
+    "area_mm2": {
+     "value": 0.33843567059999996,
+     "basis": "layout",
+     "rel_err": 0.0
+    },
+    "read_energy_pj": {
+     "value": 17.16645110900931,
+     "basis": "analytical_calibrated",
+     "scale": 0.17973052969390818,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw",
+     "rel_err": 0.27480127615546457,
+     "calibration_n": 6
+    },
+    "write_energy_pj": {
+     "value": 22.129307450572664,
+     "basis": "analytical_calibrated",
+     "scale": 0.23169099568654572,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw",
+     "rel_err": 0.671706693378207,
+     "calibration_n": 6
+    },
+    "leakage_w": {
+     "value": 0.0005349189900000008,
+     "basis": "structural_fit",
+     "model": "cells",
+     "rel_err": 0.1823142758884717,
+     "rel_err_kind": "leave-one-out max",
+     "calibration_n": 3
+    },
+    "clk_to_dout_ns": {
+     "value": 0.6676924739178633,
+     "basis": "analytical_calibrated",
+     "scale": 1.5973504160714436,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw",
+     "rel_err": 0.07897997992120076,
+     "calibration_n": 5
+    },
+    "min_period_ns": {
+     "value": 2.1375221360649825,
+     "basis": "analytical_calibrated",
+     "scale": 1.3826145770148657,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw",
+     "rel_err": 0.38014114151581524,
+     "calibration_n": 6
+    }
+   },
+   "runs": {
+    "analytical": {
+     "name": "freepdk45_w256_d256_b1_1rw_analytical_npp",
+     "status": "ok",
+     "command": "python <local-path> -v <local-path>",
+     "date_utc": "2026-12-09T00:51:24+00:00",
+     "wall_seconds": 4339.8,
+     "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+     "versions": {
+      "openram": "1.2.48",
+      "openram_path": "<local-path>",
+      "ngspice": "42",
+      "python": "3.12.3",
+      "numpy": "1.26.4",
+      "scipy": "1.13.1",
+      "openram_patches": [
+       "0001-stimuli-respect-use_conda.patch",
+       "0002-optional-skip-signal-routing.patch"
+      ]
+     },
+     "config_file": "word_size = 256\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w256_d256_b1_1rw_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "record_sha256": "635a5d2803457998c0be4c96a64917a19054a4f4f3c515d0a37cc2dbcdf3d98f",
+     "gds": {
+      "file": "freepdk45_w256_d256_b1_1rw_analytical_npp.gds",
+      "bytes": 23460414,
+      "sha256": "3ec64a24293fc1873345c6bea56808489c6771255d3d0e1d82080fe4a76a1c7b"
+     },
+     "stage_seconds": {
+      "Submodules": 3388.8,
+      "Placement": 1.2,
+      "Routing": 916.4,
+      "SRAM creation": 4306.4,
+      "Characterization": 7.6,
+      "End": 4329.6
+     }
+    },
+    "spice": null
+   }
+  },
+  {
+   "name": "freepdk45_w32_d256_b1_1rw1r",
+   "words": 256,
+   "word_bits": 32,
+   "spice_delay_chain_stages": null,
+   "banks": 1,
+   "ports": "1rw1r",
+   "capacity_bytes": 1024.0,
+   "rows": 64,
+   "cols": 128,
+   "words_per_row": 4.0,
+   "analytical": {
+    "read_energy_pj": 23.176359999999995,
+    "write_energy_pj": 23.176359999999995,
+    "leakage_w": 8.982000000000001e-06,
+    "clk_to_dout_ns": 0.322,
+    "min_period_ns": 1.192,
+    "area_um2": 32529.9459375,
+    "event_frequency_mhz": 100.0
+   },
+   "spice": {
+    "read_energy_pj": 3.71246885546875,
+    "write_energy_pj": 3.9605733671875,
+    "read_energy_total_pj": 3.932946796875,
+    "write_energy_total_pj": 4.18105130859375,
+    "at_speed_period_ns": 1.4453125,
+    "read_energy_by_value_pj": {
+     "1": 3.67710061328125,
+     "0": 3.7478370976562503
+    },
+    "write_energy_by_value_pj": {
+     "1": 3.8165776054687504,
+     "0": 4.104569128906251
+    },
+    "read_energy_relaxed_dyn_pj": null,
+    "write_energy_relaxed_dyn_pj": null,
+    "relaxed_period_ns": null,
+    "read_energy_trimmed_dyn_pj": 1.7788864685,
+    "write_energy_trimmed_dyn_pj": 2.039188046,
+    "leakage_w": 0.0001525469,
+    "leakage_source": "structural idle leakage (structural SRAM leakage characterization): deselected (csb = web = VDD), clk = 0, addr = din = 0, wordlines off, precharge held on (p_en_bar0, p_en_bar1 tied to gnd), bitcells Q = 0 (cell_2rw, dummy_cell_2rw); 25.0 C; average over [10.0, 12.0] ns (settling check [8.0, 10.0] ns: 0.0001608 W)",
+    "leakage_openram_window_w": 0.0002453212,
+    "clk_to_dout_ns": 0.503,
+    "min_period_ns": 1.445,
+    "full_netlist_sim_seconds": {
+     "relaxed": null,
+     "at_speed": 2641.8
+    },
+    "status": "ok",
+    "full_netlist_status": {
+     "relaxed": null,
+     "at_speed": "ok"
+    },
+    "energy_leakage_subtracted": {
+     "leakage_w": 0.0001525469,
+     "basis": "spice_structural"
+    }
+   },
+   "best": {
+    "area_mm2": {
+     "value": 0.0325299459375,
+     "basis": "layout",
+     "rel_err": 0.0
+    },
+    "read_energy_pj": {
+     "value": 3.71246885546875,
+     "basis": "spice_full",
+     "rel_err": 0.0
+    },
+    "write_energy_pj": {
+     "value": 3.9605733671875,
+     "basis": "spice_full",
+     "rel_err": 0.0
+    },
+    "leakage_w": {
+     "value": 0.0001525469,
+     "basis": "spice_structural",
+     "rel_err": 0.0
+    },
+    "clk_to_dout_ns": {
+     "value": 0.503,
+     "basis": "spice",
+     "rel_err": 0.0
+    },
+    "min_period_ns": {
+     "value": 1.445,
+     "basis": "spice",
+     "rel_err": 0.0
+    }
+   },
+   "runs": {
+    "analytical": {
+     "name": "freepdk45_w32_d256_b1_1rw1r_analytical_npp",
+     "status": "ok",
+     "command": "python <local-path> -v <local-path>",
+     "date_utc": "2026-12-08T23:42:17+00:00",
+     "wall_seconds": 193.5,
+     "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+     "versions": {
+      "openram": "1.2.48",
+      "openram_path": "<local-path>",
+      "ngspice": "42",
+      "python": "3.12.3",
+      "numpy": "1.26.4",
+      "scipy": "1.13.1",
+      "openram_patches": [
+       "0001-stimuli-respect-use_conda.patch"
+      ]
+     },
+     "config_file": "word_size = 32\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 1\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w32_d256_b1_1rw1r_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "record_sha256": "ffefb1004c2ab4e048af04f3f9f70ace4341f40a0ddbae90e6b917283b01b6df",
+     "gds": {
+      "file": "freepdk45_w32_d256_b1_1rw1r_analytical_npp.gds",
+      "bytes": 5243736,
+      "sha256": "a041829e4695df0c7a9ec0831d8ec96b356a9098c274e263883120bd4b339300"
+     },
+     "stage_seconds": {
+      "Submodules": 56.6,
+      "Placement": 0.0,
+      "Routing": 129.5,
+      "SRAM creation": 186.1,
+      "Characterization": 1.2,
+      "End": 190.3
+     }
+    },
+    "spice": {
+     "name": "freepdk45_w32_d256_b1_1rw1r_spice",
+     "status": "ok",
+     "command": "python <local-path> -v <local-path>",
+     "date_utc": "2026-12-09T07:16:46+00:00",
+     "wall_seconds": 6361.6,
+     "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+     "versions": {
+      "openram": "1.2.48",
+      "openram_path": "<local-path>",
+      "ngspice": "42",
+      "python": "3.12.3",
+      "numpy": "1.26.4",
+      "scipy": "1.13.1",
+      "openram_patches": [
+       "0001-stimuli-respect-use_conda.patch",
+       "0002-optional-skip-signal-routing.patch",
+       "0003-optional-ngspice-klu.patch"
+      ]
+     },
+     "config_file": "word_size = 32\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 1\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = True\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nspice_klu = True\nkeep_temp = True\nanalytical_delay = False\nmodel_name = \"elmore\"\nnetlist_only = True\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w32_d256_b1_1rw1r_spice\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "record_sha256": "610a32d46c5a6b9d87ae6d98143ff2c5915d20219687c43f64d9a168d71504cb",
+     "gds": null,
+     "stage_seconds": {
+      "Submodules": 32.2,
+      "SRAM creation": 32.2,
+      "Characterization": 6327.1,
+      "End": 6360.4
+     }
+    },
+    "analytical_with_perimeter_pins": {
+     "name": "freepdk45_w32_d256_b1_1rw1r_analytical",
+     "status": "ok",
+     "command": "python <local-path> -v <local-path>",
+     "date_utc": "2026-12-08T23:21:17+00:00",
+     "wall_seconds": 213.3,
+     "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+     "versions": {
+      "openram": "1.2.48",
+      "openram_path": "<local-path>",
+      "ngspice": "42",
+      "python": "3.12.3",
+      "numpy": "1.26.4",
+      "scipy": "1.13.1",
+      "openram_patches": [
+       "0001-stimuli-respect-use_conda.patch"
+      ]
+     },
+     "config_file": "word_size = 32\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 1\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w32_d256_b1_1rw1r_analytical\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "record_sha256": "52a59126bb4956d60439a754e2b7429bef4aa5990e52952fb1569f2cc96becb9",
+     "gds": {
+      "file": "freepdk45_w32_d256_b1_1rw1r_analytical.gds",
+      "bytes": 5229836,
+      "sha256": "0c3a57f4bd7f5ee2762c52036b32a87b6e412dea92619820f9690e782e45a6c3"
+     },
+     "stage_seconds": {
+      "Submodules": 44.5,
+      "Placement": 0.0,
+      "Routing": 162.9,
+      "SRAM creation": 207.4,
+      "Characterization": 1.2,
+      "End": 210.6
+     }
+    }
+   },
+   "with_perimeter_pins": {
+    "area_um2": 34901.0751375,
+    "area_ratio_vs_canonical": 1.0728906591039429,
+    "read_energy_pj": 23.176359999999995
+   }
+  },
+  {
+   "name": "freepdk45_w32_d512_b1_1rw1r",
+   "words": 512,
+   "word_bits": 32,
+   "spice_delay_chain_stages": null,
+   "banks": 1,
+   "ports": "1rw1r",
+   "capacity_bytes": 2048.0,
+   "rows": 128,
+   "cols": 128,
+   "words_per_row": 4.0,
+   "analytical": {
+    "read_energy_pj": 43.3881,
+    "write_energy_pj": 43.3881,
+    "leakage_w": 1.7706e-05,
+    "clk_to_dout_ns": 0.324,
+    "min_period_ns": 1.197,
+    "area_um2": 55219.930825,
+    "event_frequency_mhz": 100.0
+   },
+   "spice": {
+    "read_energy_pj": 5.3441865546875,
+    "write_energy_pj": 5.2543106171875,
+    "read_energy_total_pj": 5.6943920312500005,
+    "write_energy_total_pj": 5.60451609375,
+    "at_speed_period_ns": 1.484375,
+    "read_energy_by_value_pj": {
+     "1": 5.3094447578125,
+     "0": 5.3789283515625
+    },
+    "write_energy_by_value_pj": {
+     "1": 5.0945532734375005,
+     "0": 5.4140679609375
+    },
+    "read_energy_relaxed_dyn_pj": null,
+    "write_energy_relaxed_dyn_pj": null,
+    "relaxed_period_ns": null,
+    "read_energy_trimmed_dyn_pj": 1.9840314255999998,
+    "write_energy_trimmed_dyn_pj": 2.1522895716,
+    "leakage_w": 0.0002359279,
+    "leakage_source": "structural idle leakage (structural SRAM leakage characterization): deselected (csb = web = VDD), clk = 0, addr = din = 0, wordlines off, precharge held on (p_en_bar0, p_en_bar1 tied to gnd), bitcells Q = 0 (cell_2rw, dummy_cell_2rw); 25.0 C; average over [10.0, 12.0] ns (settling check [8.0, 10.0] ns: 0.0002444 W)",
+    "leakage_openram_window_w": 0.0002395931,
+    "clk_to_dout_ns": 0.569,
+    "min_period_ns": 1.484,
+    "full_netlist_sim_seconds": {
+     "relaxed": null,
+     "at_speed": 7892.3
+    },
+    "status": "ok",
+    "full_netlist_status": {
+     "relaxed": null,
+     "at_speed": "ok"
+    },
+    "energy_leakage_subtracted": {
+     "leakage_w": 0.0002359279,
+     "basis": "spice_structural"
+    }
+   },
+   "best": {
+    "area_mm2": {
+     "value": 0.055219930825,
+     "basis": "layout",
+     "rel_err": 0.0
+    },
+    "read_energy_pj": {
+     "value": 5.3441865546875,
+     "basis": "spice_full",
+     "rel_err": 0.0
+    },
+    "write_energy_pj": {
+     "value": 5.2543106171875,
+     "basis": "spice_full",
+     "rel_err": 0.0
+    },
+    "leakage_w": {
+     "value": 0.0002359279,
+     "basis": "spice_structural",
+     "rel_err": 0.0
+    },
+    "clk_to_dout_ns": {
+     "value": 0.569,
+     "basis": "spice",
+     "rel_err": 0.0
+    },
+    "min_period_ns": {
+     "value": 1.484,
+     "basis": "spice",
+     "rel_err": 0.0
+    }
+   },
+   "runs": {
+    "analytical": {
+     "name": "freepdk45_w32_d512_b1_1rw1r_analytical_npp",
+     "status": "ok",
+     "command": "python <local-path> -v <local-path>",
+     "date_utc": "2026-12-09T00:04:18+00:00",
+     "wall_seconds": 848.8,
+     "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+     "versions": {
+      "openram": "1.2.48",
+      "openram_path": "<local-path>",
+      "ngspice": "42",
+      "python": "3.12.3",
+      "numpy": "1.26.4",
+      "scipy": "1.13.1",
+      "openram_patches": [
+       "0001-stimuli-respect-use_conda.patch",
+       "0002-optional-skip-signal-routing.patch"
+      ]
+     },
+     "config_file": "word_size = 32\nnum_words = 512\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 1\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w32_d512_b1_1rw1r_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "record_sha256": "474af46e98008a014cbd6e1a757d096fd202756e77459d4e12327ade324c5abe",
+     "gds": {
+      "file": "freepdk45_w32_d512_b1_1rw1r_analytical_npp.gds",
+      "bytes": 8090536,
+      "sha256": "8ab0f45db91a1a437b4a645b419d62ca864dd29d6e1f3a2cb7277fb2fb71ae10"
+     },
+     "stage_seconds": {
+      "Submodules": 313.0,
+      "Placement": 0.1,
+      "Routing": 515.2,
+      "SRAM creation": 828.4,
+      "Characterization": 4.3,
+      "End": 844.0
+     }
+    },
+    "spice": {
+     "name": "freepdk45_w32_d512_b1_1rw1r_spice",
+     "status": "ok",
+     "command": "python <local-path> -v <local-path>",
+     "date_utc": "2026-12-09T09:25:27+00:00",
+     "wall_seconds": 11364.2,
+     "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+     "versions": {
+      "openram": "1.2.48",
+      "openram_path": "<local-path>",
+      "ngspice": "42",
+      "python": "3.12.3",
+      "numpy": "1.26.4",
+      "scipy": "1.13.1",
+      "openram_patches": [
+       "0001-stimuli-respect-use_conda.patch",
+       "0002-optional-skip-signal-routing.patch",
+       "0003-optional-ngspice-klu.patch"
+      ]
+     },
+     "config_file": "word_size = 32\nnum_words = 512\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 1\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = True\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nspice_klu = True\nkeep_temp = True\nanalytical_delay = False\nmodel_name = \"elmore\"\nnetlist_only = True\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w32_d512_b1_1rw1r_spice\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "record_sha256": "4a2d7211f50b0f050e43bb905aad356d853a8af34d1e6020ef32761e345340bc",
+     "gds": null,
+     "stage_seconds": {
+      "Submodules": 116.5,
+      "SRAM creation": 116.5,
+      "Characterization": 11240.6,
+      "End": 11359.7
+     }
+    }
+   }
+  },
+  {
+   "name": "freepdk45_w32_d1024_b1_1rw1r",
+   "words": 1024,
+   "word_bits": 32,
+   "spice_delay_chain_stages": null,
+   "banks": 1,
+   "ports": "1rw1r",
+   "capacity_bytes": 4096.0,
+   "rows": 128,
+   "cols": 256,
+   "words_per_row": 8.0,
+   "analytical": {
+    "read_energy_pj": 81.7866,
+    "write_energy_pj": 81.7866,
+    "leakage_w": 3.4110000000000004e-05,
+    "clk_to_dout_ns": 0.396,
+    "min_period_ns": 1.464,
+    "area_um2": 102118.91279999999,
+    "event_frequency_mhz": 100.0
+   },
+   "spice": null,
+   "best": {
+    "area_mm2": {
+     "value": 0.10211891279999999,
+     "basis": "layout",
+     "rel_err": 0.0
+    },
+    "read_energy_pj": {
+     "value": 11.488053210206502,
+     "basis": "analytical_calibrated",
+     "scale": 0.1404637582465404,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.14038975376545237,
+     "calibration_n": 2
+    },
+    "write_energy_pj": {
+     "value": 11.765520013737394,
+     "basis": "analytical_calibrated",
+     "scale": 0.14385632871078383,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.18791088507770026,
+     "calibration_n": 2
+    },
+    "leakage_w": {
+     "value": 0.0005131287027790776,
+     "basis": "analytical_calibrated",
+     "scale": 15.043351004956833,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.1289786960074062,
+     "calibration_n": 2
+    },
+    "clk_to_dout_ns": {
+     "value": 0.6558958313748509,
+     "basis": "analytical_calibrated",
+     "scale": 1.6563026044819467,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.060297094718065214,
+     "calibration_n": 2
+    },
+    "min_period_ns": {
+     "value": 1.7947615126581495,
+     "basis": "analytical_calibrated",
+     "scale": 1.2259299949850748,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.011286196555161832,
+     "calibration_n": 2
+    }
+   },
+   "runs": {
+    "analytical": {
+     "name": "freepdk45_w32_d1024_b1_1rw1r_analytical_npp",
+     "status": "ok",
+     "command": "python <local-path> -v <local-path>",
+     "date_utc": "2026-12-09T00:19:45+00:00",
+     "wall_seconds": 1776.4,
+     "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+     "versions": {
+      "openram": "1.2.48",
+      "openram_path": "<local-path>",
+      "ngspice": "42",
+      "python": "3.12.3",
+      "numpy": "1.26.4",
+      "scipy": "1.13.1",
+      "openram_patches": [
+       "0001-stimuli-respect-use_conda.patch",
+       "0002-optional-skip-signal-routing.patch"
+      ]
+     },
+     "config_file": "word_size = 32\nnum_words = 1024\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 1\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w32_d1024_b1_1rw1r_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "record_sha256": "b7d5b11f879433790a43d8f766074bea0b1f22afd1688d6f59fcba079d399558",
+     "gds": {
+      "file": "freepdk45_w32_d1024_b1_1rw1r_analytical_npp.gds",
+      "bytes": 14480734,
+      "sha256": "2ef0181c57696bccc12da57f29ebf0455b21b9206b6f8ba8bc3417e8c595caba"
+     },
+     "stage_seconds": {
+      "Submodules": 1275.0,
+      "Placement": 0.1,
+      "Routing": 480.6,
+      "SRAM creation": 1755.8,
+      "Characterization": 5.0,
+      "End": 1770.6
+     }
+    },
+    "spice": null
+   }
+  },
+  {
+   "name": "freepdk45_w32_d2048_b1_1rw1r",
+   "words": 2048,
+   "word_bits": 32,
+   "spice_delay_chain_stages": null,
+   "banks": 1,
+   "ports": "1rw1r",
+   "capacity_bytes": 8192.0,
+   "rows": 256,
+   "cols": 256,
+   "words_per_row": 8.0,
+   "analytical": {
+    "read_energy_pj": 159.73080000000002,
+    "write_energy_pj": 159.73080000000002,
+    "leakage_w": 6.792199999999999e-05,
+    "clk_to_dout_ns": 0.398,
+    "min_period_ns": 1.474,
+    "area_um2": 178641.47660000002,
+    "event_frequency_mhz": 100.0
+   },
+   "spice": null,
+   "best": {
+    "area_mm2": {
+     "value": 0.17864147660000002,
+     "basis": "layout_placement",
+     "rel_err": 0.0
+    },
+    "read_energy_pj": {
+     "value": 22.436388475726496,
+     "basis": "analytical_calibrated",
+     "scale": 0.1404637582465404,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.14038975376545237,
+     "calibration_n": 2
+    },
+    "write_energy_pj": {
+     "value": 22.978286470036473,
+     "basis": "analytical_calibrated",
+     "scale": 0.14385632871078383,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.18791088507770026,
+     "calibration_n": 2
+    },
+    "leakage_w": {
+     "value": 0.0010217744869586778,
+     "basis": "analytical_calibrated",
+     "scale": 15.043351004956833,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.1289786960074062,
+     "calibration_n": 2
+    },
+    "clk_to_dout_ns": {
+     "value": 0.6592084365838148,
+     "basis": "analytical_calibrated",
+     "scale": 1.6563026044819467,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.060297094718065214,
+     "calibration_n": 2
+    },
+    "min_period_ns": {
+     "value": 1.8070208126080003,
+     "basis": "analytical_calibrated",
+     "scale": 1.2259299949850748,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.011286196555161832,
+     "calibration_n": 2
+    }
+   },
+   "runs": {
+    "analytical": {
+     "name": "freepdk45_w32_d2048_b1_1rw1r_analytical_npp_nr",
+     "status": "ok",
+     "command": "python <local-path> -v <local-path>",
+     "date_utc": "2026-12-09T02:01:52+00:00",
+     "wall_seconds": 2890.6,
+     "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+     "versions": {
+      "openram": "1.2.48",
+      "openram_path": "<local-path>",
+      "ngspice": "42",
+      "python": "3.12.3",
+      "numpy": "1.26.4",
+      "scipy": "1.13.1",
+      "openram_patches": [
+       "0001-stimuli-respect-use_conda.patch",
+       "0002-optional-skip-signal-routing.patch"
+      ]
+     },
+     "config_file": "word_size = 32\nnum_words = 2048\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 1\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\nskip_signal_routing = True\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w32_d2048_b1_1rw1r_analytical_npp_nr\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "record_sha256": "34b6c5cbb7b9a7ec16ec5204170395f0254fee634246b42541fe40bdf6e810e9",
+     "gds": {
+      "file": "freepdk45_w32_d2048_b1_1rw1r_analytical_npp_nr.gds",
+      "bytes": 24728428,
+      "sha256": "0dcb80dbf870b8e33a13d753db95846d26523f16458c57316fa00d52b1b38940"
+     },
+     "stage_seconds": {
+      "Submodules": 2839.0,
+      "Placement": 0.0,
+      "Routing": 0.0,
+      "SRAM creation": 2839.1,
+      "Characterization": 8.0,
+      "End": 2882.3
+     }
+    },
+    "spice": null
+   }
+  },
+  {
+   "name": "freepdk45_w64_d256_b1_1rw1r",
+   "words": 256,
+   "word_bits": 64,
+   "spice_delay_chain_stages": null,
+   "banks": 1,
+   "ports": "1rw1r",
+   "capacity_bytes": 2048.0,
+   "rows": 128,
+   "cols": 128,
+   "words_per_row": 2.0,
+   "analytical": {
+    "read_energy_pj": 44.40871,
+    "write_energy_pj": 44.40871,
+    "leakage_w": 1.7728e-05,
+    "clk_to_dout_ns": 0.34,
+    "min_period_ns": 1.258,
+    "area_um2": 57884.982950000005,
+    "event_frequency_mhz": 100.0
+   },
+   "spice": null,
+   "best": {
+    "area_mm2": {
+     "value": 0.057884982950000004,
+     "basis": "layout",
+     "rel_err": 0.0
+    },
+    "read_energy_pj": {
+     "value": 6.237814305480721,
+     "basis": "analytical_calibrated",
+     "scale": 0.1404637582465404,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.14038975376545237,
+     "calibration_n": 2
+    },
+    "write_energy_pj": {
+     "value": 6.388473983381873,
+     "basis": "analytical_calibrated",
+     "scale": 0.14385632871078383,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.18791088507770026,
+     "calibration_n": 2
+    },
+    "leakage_w": {
+     "value": 0.0002666885266158747,
+     "basis": "analytical_calibrated",
+     "scale": 15.043351004956833,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.1289786960074062,
+     "calibration_n": 2
+    },
+    "clk_to_dout_ns": {
+     "value": 0.5631428855238619,
+     "basis": "analytical_calibrated",
+     "scale": 1.6563026044819467,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.060297094718065214,
+     "calibration_n": 2
+    },
+    "min_period_ns": {
+     "value": 1.5422199336912241,
+     "basis": "analytical_calibrated",
+     "scale": 1.2259299949850748,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.011286196555161832,
+     "calibration_n": 2
+    }
+   },
+   "runs": {
+    "analytical": {
+     "name": "freepdk45_w64_d256_b1_1rw1r_analytical_npp",
+     "status": "ok",
+     "command": "python <local-path> -v <local-path>",
+     "date_utc": "2026-12-09T00:04:16+00:00",
+     "wall_seconds": 847.2,
+     "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+     "versions": {
+      "openram": "1.2.48",
+      "openram_path": "<local-path>",
+      "ngspice": "42",
+      "python": "3.12.3",
+      "numpy": "1.26.4",
+      "scipy": "1.13.1",
+      "openram_patches": [
+       "0001-stimuli-respect-use_conda.patch",
+       "0002-optional-skip-signal-routing.patch"
+      ]
+     },
+     "config_file": "word_size = 64\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 1\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w64_d256_b1_1rw1r_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "record_sha256": "08f81e21b1b61551c41a49112276b0fbd945521ee74a5ad765fe1f8786b7f984",
+     "gds": {
+      "file": "freepdk45_w64_d256_b1_1rw1r_analytical_npp.gds",
+      "bytes": 8287974,
+      "sha256": "3d2932947b2bb3affa19bf64e0493aa40fb278f19637c08d337fbba26f0ceb0b"
+     },
+     "stage_seconds": {
+      "Submodules": 310.3,
+      "Placement": 0.1,
+      "Routing": 520.1,
+      "SRAM creation": 830.5,
+      "Characterization": 3.3,
+      "End": 841.4
+     }
+    },
+    "spice": null
+   }
+  },
+  {
+   "name": "freepdk45_w64_d512_b1_1rw1r",
+   "words": 512,
+   "word_bits": 64,
+   "spice_delay_chain_stages": null,
+   "banks": 1,
+   "ports": "1rw1r",
+   "capacity_bytes": 4096.0,
+   "rows": 128,
+   "cols": 256,
+   "words_per_row": 4.0,
+   "analytical": {
+    "read_energy_pj": 82.7446,
+    "write_energy_pj": 82.7446,
+    "leakage_w": 3.4126e-05,
+    "clk_to_dout_ns": 0.412,
+    "min_period_ns": 1.524,
+    "area_um2": 98967.57525,
+    "event_frequency_mhz": 100.0
+   },
+   "spice": null,
+   "best": {
+    "area_mm2": {
+     "value": 0.09896757525,
+     "basis": "layout",
+     "rel_err": 0.0
+    },
+    "read_energy_pj": {
+     "value": 11.622617490606688,
+     "basis": "analytical_calibrated",
+     "scale": 0.1404637582465404,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.14038975376545237,
+     "calibration_n": 2
+    },
+    "write_energy_pj": {
+     "value": 11.903334376642324,
+     "basis": "analytical_calibrated",
+     "scale": 0.14385632871078383,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.18791088507770026,
+     "calibration_n": 2
+    },
+    "leakage_w": {
+     "value": 0.0005133693963951569,
+     "basis": "analytical_calibrated",
+     "scale": 15.043351004956833,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.1289786960074062,
+     "calibration_n": 2
+    },
+    "clk_to_dout_ns": {
+     "value": 0.682396673046562,
+     "basis": "analytical_calibrated",
+     "scale": 1.6563026044819467,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.060297094718065214,
+     "calibration_n": 2
+    },
+    "min_period_ns": {
+     "value": 1.868317312357254,
+     "basis": "analytical_calibrated",
+     "scale": 1.2259299949850748,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.011286196555161832,
+     "calibration_n": 2
+    }
+   },
+   "runs": {
+    "analytical": {
+     "name": "freepdk45_w64_d512_b1_1rw1r_analytical_npp",
+     "status": "ok",
+     "command": "python <local-path> -v <local-path>",
+     "date_utc": "2026-12-09T00:19:48+00:00",
+     "wall_seconds": 1779.0,
+     "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+     "versions": {
+      "openram": "1.2.48",
+      "openram_path": "<local-path>",
+      "ngspice": "42",
+      "python": "3.12.3",
+      "numpy": "1.26.4",
+      "scipy": "1.13.1",
+      "openram_patches": [
+       "0001-stimuli-respect-use_conda.patch",
+       "0002-optional-skip-signal-routing.patch"
+      ]
+     },
+     "config_file": "word_size = 64\nnum_words = 512\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 1\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w64_d512_b1_1rw1r_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "record_sha256": "72eb6776ef7ae3a1d889b5950fb036d7ad1e4e7ff2841615ae6d556683004149",
+     "gds": {
+      "file": "freepdk45_w64_d512_b1_1rw1r_analytical_npp.gds",
+      "bytes": 14686882,
+      "sha256": "df7a98f7ab021d4774c7dc6b4086db710fb30e26d37613a9f85a83e32e78c0e3"
+     },
+     "stage_seconds": {
+      "Submodules": 1289.3,
+      "Placement": 0.1,
+      "Routing": 471.5,
+      "SRAM creation": 1761.0,
+      "Characterization": 4.6,
+      "End": 1773.7
+     }
+    },
+    "spice": null
+   }
+  },
+  {
+   "name": "freepdk45_w64_d1024_b1_1rw1r",
+   "words": 1024,
+   "word_bits": 64,
+   "spice_delay_chain_stages": null,
+   "banks": 1,
+   "ports": "1rw1r",
+   "capacity_bytes": 8192.0,
+   "rows": 256,
+   "cols": 256,
+   "words_per_row": 4.0,
+   "analytical": {
+    "read_energy_pj": 160.6927,
+    "write_energy_pj": 160.6927,
+    "leakage_w": 6.7938e-05,
+    "clk_to_dout_ns": 0.415,
+    "min_period_ns": 1.534,
+    "area_um2": 178100.52496250003,
+    "event_frequency_mhz": 100.0
+   },
+   "spice": null,
+   "best": {
+    "area_mm2": {
+     "value": 0.17810052496250003,
+     "basis": "layout",
+     "rel_err": 0.0
+    },
+    "read_energy_pj": {
+     "value": 22.571500564783843,
+     "basis": "analytical_calibrated",
+     "scale": 0.1404637582465404,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.14038975376545237,
+     "calibration_n": 2
+    },
+    "write_energy_pj": {
+     "value": 23.11666187262337,
+     "basis": "analytical_calibrated",
+     "scale": 0.14385632871078383,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.18791088507770026,
+     "calibration_n": 2
+    },
+    "leakage_w": {
+     "value": 0.0010220151805747572,
+     "basis": "analytical_calibrated",
+     "scale": 15.043351004956833,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.1289786960074062,
+     "calibration_n": 2
+    },
+    "clk_to_dout_ns": {
+     "value": 0.6873655808600079,
+     "basis": "analytical_calibrated",
+     "scale": 1.6563026044819467,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.060297094718065214,
+     "calibration_n": 2
+    },
+    "min_period_ns": {
+     "value": 1.8805766123071048,
+     "basis": "analytical_calibrated",
+     "scale": 1.2259299949850748,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.011286196555161832,
+     "calibration_n": 2
+    }
+   },
+   "runs": {
+    "analytical": {
+     "name": "freepdk45_w64_d1024_b1_1rw1r_analytical_npp",
+     "status": "ok",
+     "command": "python <local-path> -v <local-path>",
+     "date_utc": "2026-12-09T00:56:15+00:00",
+     "wall_seconds": 4183.7,
+     "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+     "versions": {
+      "openram": "1.2.48",
+      "openram_path": "<local-path>",
+      "ngspice": "42",
+      "python": "3.12.3",
+      "numpy": "1.26.4",
+      "scipy": "1.13.1",
+      "openram_patches": [
+       "0001-stimuli-respect-use_conda.patch",
+       "0002-optional-skip-signal-routing.patch"
+      ]
+     },
+     "config_file": "word_size = 64\nnum_words = 1024\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 1\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w64_d1024_b1_1rw1r_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "record_sha256": "af7312887b6c55ca6d604b07be3beb9680713014dcf82fe12e96bbd5fdf4886e",
+     "gds": {
+      "file": "freepdk45_w64_d1024_b1_1rw1r_analytical_npp.gds",
+      "bytes": 24982424,
+      "sha256": "78dfc0d7e2fdafbe99107716c5c93a244636bd92c009756b1e7dc46c478d73e1"
+     },
+     "stage_seconds": {
+      "Submodules": 3359.0,
+      "Placement": 0.1,
+      "Routing": 790.8,
+      "SRAM creation": 4149.9,
+      "Characterization": 8.0,
+      "End": 4174.7
+     }
+    },
+    "spice": null
+   }
+  },
+  {
+   "name": "freepdk45_w128_d256_b1_1rw1r",
+   "words": 256,
+   "word_bits": 128,
+   "spice_delay_chain_stages": null,
+   "banks": 1,
+   "ports": "1rw1r",
+   "capacity_bytes": 4096.0,
+   "rows": 128,
+   "cols": 256,
+   "words_per_row": 2.0,
+   "analytical": {
+    "read_energy_pj": 84.79611000000001,
+    "write_energy_pj": 84.79611000000001,
+    "leakage_w": 3.418e-05,
+    "clk_to_dout_ns": 0.431,
+    "min_period_ns": 1.593,
+    "area_um2": 103235.69945,
+    "event_frequency_mhz": 100.0
+   },
+   "spice": null,
+   "best": {
+    "area_mm2": {
+     "value": 0.10323569945,
+     "basis": "layout",
+     "rel_err": 0.0
+    },
+    "read_energy_pj": {
+     "value": 11.910780295287049,
+     "basis": "analytical_calibrated",
+     "scale": 0.1404637582465404,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.14038975376545237,
+     "calibration_n": 2
+    },
+    "write_energy_pj": {
+     "value": 12.198457073555785,
+     "basis": "analytical_calibrated",
+     "scale": 0.14385632871078383,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.18791088507770026,
+     "calibration_n": 2
+    },
+    "leakage_w": {
+     "value": 0.0005141817373494245,
+     "basis": "analytical_calibrated",
+     "scale": 15.043351004956833,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.1289786960074062,
+     "calibration_n": 2
+    },
+    "clk_to_dout_ns": {
+     "value": 0.713866422531719,
+     "basis": "analytical_calibrated",
+     "scale": 1.6563026044819467,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.060297094718065214,
+     "calibration_n": 2
+    },
+    "min_period_ns": {
+     "value": 1.952906482011224,
+     "basis": "analytical_calibrated",
+     "scale": 1.2259299949850748,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.011286196555161832,
+     "calibration_n": 2
+    }
+   },
+   "runs": {
+    "analytical": {
+     "name": "freepdk45_w128_d256_b1_1rw1r_analytical_npp",
+     "status": "ok",
+     "command": "python <local-path> -v <local-path>",
+     "date_utc": "2026-12-09T00:19:29+00:00",
+     "wall_seconds": 1760.5,
+     "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+     "versions": {
+      "openram": "1.2.48",
+      "openram_path": "<local-path>",
+      "ngspice": "42",
+      "python": "3.12.3",
+      "numpy": "1.26.4",
+      "scipy": "1.13.1",
+      "openram_patches": [
+       "0001-stimuli-respect-use_conda.patch",
+       "0002-optional-skip-signal-routing.patch"
+      ]
+     },
+     "config_file": "word_size = 128\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 1\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w128_d256_b1_1rw1r_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "record_sha256": "885de3d0a362c700e5fa4821eb791e99256201cc96a43cab5f06e1f8d995049d",
+     "gds": {
+      "file": "freepdk45_w128_d256_b1_1rw1r_analytical_npp.gds",
+      "bytes": 15192136,
+      "sha256": "d2ba57db473797cb01c4926998a02fbc00d3a0a785f77fb1bddd90b43e74b6e5"
+     },
+     "stage_seconds": {
+      "Submodules": 1250.2,
+      "Placement": 0.3,
+      "Routing": 488.5,
+      "SRAM creation": 1739.0,
+      "Characterization": 6.0,
+      "End": 1754.9
+     }
+    },
+    "spice": null
+   }
+  },
+  {
+   "name": "freepdk45_w128_d512_b1_1rw1r",
+   "words": 512,
+   "word_bits": 128,
+   "spice_delay_chain_stages": null,
+   "banks": 1,
+   "ports": "1rw1r",
+   "capacity_bytes": 8192.0,
+   "rows": 256,
+   "cols": 256,
+   "words_per_row": 2.0,
+   "analytical": {
+    "read_energy_pj": 162.7364,
+    "write_energy_pj": 162.7364,
+    "leakage_w": 6.7992e-05,
+    "clk_to_dout_ns": 0.433,
+    "min_period_ns": 1.603,
+    "area_um2": 187334.61412500002,
+    "event_frequency_mhz": 100.0
+   },
+   "spice": null,
+   "best": {
+    "area_mm2": {
+     "value": 0.18733461412500002,
+     "basis": "layout_placement",
+     "rel_err": 0.0
+    },
+    "read_energy_pj": {
+     "value": 22.858566347512298,
+     "basis": "analytical_calibrated",
+     "scale": 0.1404637582465404,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.14038975376545237,
+     "calibration_n": 2
+    },
+    "write_energy_pj": {
+     "value": 23.4106610516096,
+     "basis": "analytical_calibrated",
+     "scale": 0.14385632871078383,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.18791088507770026,
+     "calibration_n": 2
+    },
+    "leakage_w": {
+     "value": 0.0010228275215290249,
+     "basis": "analytical_calibrated",
+     "scale": 15.043351004956833,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.1289786960074062,
+     "calibration_n": 2
+    },
+    "clk_to_dout_ns": {
+     "value": 0.7171790277406829,
+     "basis": "analytical_calibrated",
+     "scale": 1.6563026044819467,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.060297094718065214,
+     "calibration_n": 2
+    },
+    "min_period_ns": {
+     "value": 1.9651657819610748,
+     "basis": "analytical_calibrated",
+     "scale": 1.2259299949850748,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.011286196555161832,
+     "calibration_n": 2
+    }
+   },
+   "runs": {
+    "analytical": {
+     "name": "freepdk45_w128_d512_b1_1rw1r_analytical_npp_nr",
+     "status": "ok",
+     "command": "python <local-path> -v <local-path>",
+     "date_utc": "2026-12-09T02:10:45+00:00",
+     "wall_seconds": 2863.0,
+     "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+     "versions": {
+      "openram": "1.2.48",
+      "openram_path": "<local-path>",
+      "ngspice": "42",
+      "python": "3.12.3",
+      "numpy": "1.26.4",
+      "scipy": "1.13.1",
+      "openram_patches": [
+       "0001-stimuli-respect-use_conda.patch",
+       "0002-optional-skip-signal-routing.patch"
+      ]
+     },
+     "config_file": "word_size = 128\nnum_words = 512\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 1\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\nskip_signal_routing = True\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w128_d512_b1_1rw1r_analytical_npp_nr\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "record_sha256": "48bc8a7a9a582149cc5a690ebc990d09d38b4e2cc623a859a22e81a2345950ef",
+     "gds": {
+      "file": "freepdk45_w128_d512_b1_1rw1r_analytical_npp_nr.gds",
+      "bytes": 25311866,
+      "sha256": "39b9cfc5ec4c18a0dd63d5bc9b4f1f2a4c246b59c6d7e0f02241b60004a31e5d"
+     },
+     "stage_seconds": {
+      "Submodules": 2806.7,
+      "Placement": 0.3,
+      "Routing": 0.0,
+      "SRAM creation": 2807.0,
+      "Characterization": 8.6,
+      "End": 2853.4
+     }
+    },
+    "spice": null
+   }
+  },
+  {
+   "name": "freepdk45_w256_d256_b1_1rw1r",
+   "words": 256,
+   "word_bits": 256,
+   "spice_delay_chain_stages": null,
+   "banks": 1,
+   "ports": "1rw1r",
+   "capacity_bytes": 8192.0,
+   "rows": 256,
+   "cols": 256,
+   "words_per_row": 1.0,
+   "analytical": {
+    "read_energy_pj": 166.73290000000003,
+    "write_energy_pj": 166.73290000000003,
+    "leakage_w": 6.811399999999999e-05,
+    "clk_to_dout_ns": 0.418,
+    "min_period_ns": 1.546,
+    "area_um2": 369265.93355,
+    "event_frequency_mhz": 100.0
+   },
+   "spice": null,
+   "best": {
+    "area_mm2": {
+     "value": 0.36926593355,
+     "basis": "layout_placement",
+     "rel_err": 0.0
+    },
+    "read_energy_pj": {
+     "value": 23.419929757344597,
+     "basis": "analytical_calibrated",
+     "scale": 0.1404637582465404,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.14038975376545237,
+     "calibration_n": 2
+    },
+    "write_energy_pj": {
+     "value": 23.985582869302252,
+     "basis": "analytical_calibrated",
+     "scale": 0.14385632871078383,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.18791088507770026,
+     "calibration_n": 2
+    },
+    "leakage_w": {
+     "value": 0.0010246628103516295,
+     "basis": "analytical_calibrated",
+     "scale": 15.043351004956833,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.1289786960074062,
+     "calibration_n": 2
+    },
+    "clk_to_dout_ns": {
+     "value": 0.6923344886734537,
+     "basis": "analytical_calibrated",
+     "scale": 1.6563026044819467,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.060297094718065214,
+     "calibration_n": 2
+    },
+    "min_period_ns": {
+     "value": 1.8952877722469257,
+     "basis": "analytical_calibrated",
+     "scale": 1.2259299949850748,
+     "calibration_model": "constant",
+     "calibration_scope": "1rw1r",
+     "rel_err": 0.011286196555161832,
+     "calibration_n": 2
+    }
+   },
+   "runs": {
+    "analytical": {
+     "name": "freepdk45_w256_d256_b1_1rw1r_analytical_npp_nr",
+     "status": "ok",
+     "command": "python <local-path> -v <local-path>",
+     "date_utc": "2026-12-09T02:14:21+00:00",
+     "wall_seconds": 2915.9,
+     "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+     "versions": {
+      "openram": "1.2.48",
+      "openram_path": "<local-path>",
+      "ngspice": "42",
+      "python": "3.12.3",
+      "numpy": "1.26.4",
+      "scipy": "1.13.1",
+      "openram_patches": [
+       "0001-stimuli-respect-use_conda.patch",
+       "0002-optional-skip-signal-routing.patch"
+      ]
+     },
+     "config_file": "word_size = 256\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 1\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\nskip_signal_routing = True\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w256_d256_b1_1rw1r_analytical_npp_nr\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "record_sha256": "ca0add43a28f08f42522a97eb0ac53c75f4fb44fce195f2265a6c55d41fbcdd4",
+     "gds": {
+      "file": "freepdk45_w256_d256_b1_1rw1r_analytical_npp_nr.gds",
+      "bytes": 25061526,
+      "sha256": "5468568d88aba8e9c83e4f60913b78a4f922830e7be342042745263e10f02770"
+     },
+     "stage_seconds": {
+      "Submodules": 2861.8,
+      "Placement": 0.9,
+      "Routing": 0.0,
+      "SRAM creation": 2862.7,
+      "Characterization": 8.0,
+      "End": 2907.4
+     }
+    },
+    "spice": null
+   }
+  }
+ ],
+ "calibration": {
+  "read_energy_pj": {
+   "n": 8,
+   "ratio": 0.16898862090147768,
+   "model": "constant",
+   "coef": [
+    -1.7779238982698797,
+    0.0
+   ],
+   "points": [
+    {
+     "macro": "freepdk45_w32_d256_b1_1rw_spice",
+     "spice_over_analytical": 0.21510942598253704,
+     "bank_bits": 8192
+    },
+    {
+     "macro": "freepdk45_w32_d256_b1_1rw1r_spice",
+     "spice_over_analytical": 0.16018343067974222,
+     "bank_bits": 8192
+    },
+    {
+     "macro": "freepdk45_w32_d512_b1_1rw1r_spice",
+     "spice_over_analytical": 0.12317171193685596,
+     "bank_bits": 16384
+    },
+    {
+     "macro": "freepdk45_w32_d1024_b1_1rw_spice",
+     "spice_over_analytical": 0.14680914620246224,
+     "bank_bits": 32768
+    },
+    {
+     "macro": "freepdk45_w32_d512_b1_1rw_spice",
+     "spice_over_analytical": 0.1529935825675797,
+     "bank_bits": 16384
+    },
+    {
+     "macro": "freepdk45_w64_d512_b1_1rw_spice",
+     "spice_over_analytical": 0.1635167971712139,
+     "bank_bits": 32768
+    },
+    {
+     "macro": "freepdk45_w128_d256_b1_1rw_spice_dc25",
+     "spice_over_analytical": 0.22166237654869997,
+     "bank_bits": 32768
+    },
+    {
+     "macro": "freepdk45_w64_d256_b1_1rw_spice_dc15",
+     "spice_over_analytical": 0.19248238870896006,
+     "bank_bits": 16384
+    }
+   ],
+   "loo_constant": {
+    "max": 0.43538171782443014,
+    "rms": 0.22028548645477983
+   },
+   "loo_power_law": {
+    "max": 0.44110389270137995,
+    "rms": 0.2452024100115581
+   },
+   "rel_err": 0.43538171782443014,
+   "rel_err_kind": "leave-one-out max",
+   "spread": 0.3117000148662774
+  },
+  "write_energy_pj": {
+   "n": 8,
+   "ratio": 0.2056667617614895,
+   "model": "power_law_bits",
+   "coef": [
+    -2.0776618641947775,
+    0.03512663949191806
+   ],
+   "points": [
+    {
+     "macro": "freepdk45_w32_d256_b1_1rw_spice",
+     "spice_over_analytical": 0.26168288336299134,
+     "bank_bits": 8192
+    },
+    {
+     "macro": "freepdk45_w32_d256_b1_1rw1r_spice",
+     "spice_over_analytical": 0.1708884987628558,
+     "bank_bits": 8192
+    },
+    {
+     "macro": "freepdk45_w32_d512_b1_1rw1r_spice",
+     "spice_over_analytical": 0.12110026982484827,
+     "bank_bits": 16384
+    },
+    {
+     "macro": "freepdk45_w32_d1024_b1_1rw_spice",
+     "spice_over_analytical": 0.1509879961848136,
+     "bank_bits": 32768
+    },
+    {
+     "macro": "freepdk45_w32_d512_b1_1rw_spice",
+     "spice_over_analytical": 0.1784885505291023,
+     "bank_bits": 16384
+    },
+    {
+     "macro": "freepdk45_w64_d512_b1_1rw_spice",
+     "spice_over_analytical": 0.19371869968245475,
+     "bank_bits": 32768
+    },
+    {
+     "macro": "freepdk45_w128_d256_b1_1rw_spice_dc25",
+     "spice_over_analytical": 0.3731710200731621,
+     "bank_bits": 32768
+    },
+    {
+     "macro": "freepdk45_w64_d256_b1_1rw_spice_dc15",
+     "spice_over_analytical": 0.30342221892542476,
+     "bank_bits": 16384
+    }
+   ],
+   "loo_constant": {
+    "max": 0.8318033814006733,
+    "rms": 0.41734380266783466
+   },
+   "loo_power_law": {
+    "max": 0.8266611035694535,
+    "rms": 0.4651409350668166
+   },
+   "rel_err": 0.8266611035694535,
+   "rel_err_kind": "leave-one-out max",
+   "spread": 0.8144449636734508
+  },
+  "leakage_w": {
+   "n": 5,
+   "ratio": 11.23449271652684,
+   "model": "constant",
+   "coef": [
+    2.41898875255087,
+    0.0
+   ],
+   "points": [
+    {
+     "macro": "freepdk45_w32_d256_b1_1rw_spice",
+     "spice_over_analytical": 10.157612131071346,
+     "bank_bits": 8192
+    },
+    {
+     "macro": "freepdk45_w32_d256_b1_1rw1r_spice",
+     "spice_over_analytical": 16.983622801157868,
+     "bank_bits": 8192
+    },
+    {
+     "macro": "freepdk45_w32_d512_b1_1rw1r_spice",
+     "spice_over_analytical": 13.324743024963288,
+     "bank_bits": 16384
+    },
+    {
+     "macro": "freepdk45_w32_d512_b1_1rw_spice",
+     "spice_over_analytical": 8.128322784810125,
+     "bank_bits": 16384
+    },
+    {
+     "macro": "freepdk45_w64_d256_b1_1rw_spice_dc15",
+     "spice_over_analytical": 9.578237252496933,
+     "bank_bits": 16384
+    }
+   ],
+   "loo_constant": {
+    "max": 0.49861700667146236,
+    "rms": 0.32092830546279544
+   },
+   "loo_power_law": null,
+   "rel_err": 0.49861700667146236,
+   "rel_err_kind": "leave-one-out max",
+   "spread": 0.5117391794801378
+  },
+  "clk_to_dout_ns": {
+   "n": 7,
+   "ratio": 1.613976455848046,
+   "model": "constant",
+   "coef": [
+    0.4787009822866169,
+    0.0
+   ],
+   "points": [
+    {
+     "macro": "freepdk45_w32_d256_b1_1rw_spice",
+     "spice_over_analytical": 1.5031055900621118,
+     "bank_bits": 8192
+    },
+    {
+     "macro": "freepdk45_w32_d256_b1_1rw1r_spice",
+     "spice_over_analytical": 1.562111801242236,
+     "bank_bits": 8192
+    },
+    {
+     "macro": "freepdk45_w32_d512_b1_1rw1r_spice",
+     "spice_over_analytical": 1.7561728395061726,
+     "bank_bits": 16384
+    },
+    {
+     "macro": "freepdk45_w32_d1024_b1_1rw_spice",
+     "spice_over_analytical": 1.6414141414141414,
+     "bank_bits": 32768
+    },
+    {
+     "macro": "freepdk45_w32_d512_b1_1rw_spice",
+     "spice_over_analytical": 1.6574074074074074,
+     "bank_bits": 16384
+    },
+    {
+     "macro": "freepdk45_w64_d512_b1_1rw_spice",
+     "spice_over_analytical": 1.6310679611650487,
+     "bank_bits": 32768
+    },
+    {
+     "macro": "freepdk45_w128_d256_b1_1rw_spice_dc25",
+     "spice_over_analytical": 1.5591647331786544,
+     "bank_bits": 32768
+    }
+   ],
+   "loo_constant": {
+    "max": 0.09381209343576735,
+    "rms": 0.05471372214814322
+   },
+   "loo_power_law": {
+    "max": 0.09726597868651277,
+    "rms": 0.0586748081186663
+   },
+   "rel_err": 0.09381209343576735,
+   "rel_err_kind": "leave-one-out max",
+   "spread": 0.08810313381146018
+  },
+  "min_period_ns": {
+   "n": 8,
+   "ratio": 1.3416593645740615,
+   "model": "constant",
+   "coef": [
+    0.2939071796341117,
+    0.0
+   ],
+   "points": [
+    {
+     "macro": "freepdk45_w32_d256_b1_1rw_spice",
+     "spice_over_analytical": 1.179530201342282,
+     "bank_bits": 8192
+    },
+    {
+     "macro": "freepdk45_w32_d256_b1_1rw1r_spice",
+     "spice_over_analytical": 1.2122483221476512,
+     "bank_bits": 8192
+    },
+    {
+     "macro": "freepdk45_w32_d512_b1_1rw1r_spice",
+     "spice_over_analytical": 1.239766081871345,
+     "bank_bits": 16384
+    },
+    {
+     "macro": "freepdk45_w32_d1024_b1_1rw_spice",
+     "spice_over_analytical": 1.1209016393442623,
+     "bank_bits": 32768
+    },
+    {
+     "macro": "freepdk45_w32_d512_b1_1rw_spice",
+     "spice_over_analytical": 1.239766081871345,
+     "bank_bits": 16384
+    },
+    {
+     "macro": "freepdk45_w64_d512_b1_1rw_spice",
+     "spice_over_analytical": 1.281496062992126,
+     "bank_bits": 32768
+    },
+    {
+     "macro": "freepdk45_w128_d256_b1_1rw_spice_dc25",
+     "spice_over_analytical": 2.059635907093534,
+     "bank_bits": 32768
+    },
+    {
+     "macro": "freepdk45_w64_d256_b1_1rw_spice_dc15",
+     "spice_over_analytical": 1.6146661367249602,
+     "bank_bits": 16384
+    }
+   ],
+   "loo_constant": {
+    "max": 0.3872840111732253,
+    "rms": 0.1934571203214908
+   },
+   "loo_power_law": {
+    "max": 0.43146280513478175,
+    "rms": 0.23102957129124757
+   },
+   "rel_err": 0.3872840111732253,
+   "rel_err_kind": "leave-one-out max",
+   "spread": 0.535140708198619
+  }
+ },
+ "calibration_by_ports": {
+  "1rw": {
+   "read_energy_pj": {
+    "n": 6,
+    "ratio": 0.17973052969390818,
+    "model": "constant",
+    "coef": [
+     -1.7162966070578554,
+     0.0
+    ],
+    "points": [
+     {
+      "macro": "freepdk45_w32_d256_b1_1rw_spice",
+      "spice_over_analytical": 0.21510942598253704,
+      "bank_bits": 8192
+     },
+     {
+      "macro": "freepdk45_w32_d1024_b1_1rw_spice",
+      "spice_over_analytical": 0.14680914620246224,
+      "bank_bits": 32768
+     },
+     {
+      "macro": "freepdk45_w32_d512_b1_1rw_spice",
+      "spice_over_analytical": 0.1529935825675797,
+      "bank_bits": 16384
+     },
+     {
+      "macro": "freepdk45_w64_d512_b1_1rw_spice",
+      "spice_over_analytical": 0.1635167971712139,
+      "bank_bits": 32768
+     },
+     {
+      "macro": "freepdk45_w128_d256_b1_1rw_spice_dc25",
+      "spice_over_analytical": 0.22166237654869997,
+      "bank_bits": 32768
+     },
+     {
+      "macro": "freepdk45_w64_d256_b1_1rw_spice_dc15",
+      "spice_over_analytical": 0.19248238870896006,
+      "bank_bits": 16384
+     }
+    ],
+    "loo_constant": {
+     "max": 0.27480127615546457,
+     "rms": 0.19526091797504364
+    },
+    "loo_power_law": {
+     "max": 0.31326882754842333,
+     "rms": 0.21493786825173303
+    },
+    "rel_err": 0.27480127615546457,
+    "rel_err_kind": "leave-one-out max",
+    "spread": 0.23330397415622284
+   },
+   "write_energy_pj": {
+    "n": 6,
+    "ratio": 0.23169099568654572,
+    "model": "constant",
+    "coef": [
+     -1.4623507102473947,
+     0.0
+    ],
+    "points": [
+     {
+      "macro": "freepdk45_w32_d256_b1_1rw_spice",
+      "spice_over_analytical": 0.26168288336299134,
+      "bank_bits": 8192
+     },
+     {
+      "macro": "freepdk45_w32_d1024_b1_1rw_spice",
+      "spice_over_analytical": 0.1509879961848136,
+      "bank_bits": 32768
+     },
+     {
+      "macro": "freepdk45_w32_d512_b1_1rw_spice",
+      "spice_over_analytical": 0.1784885505291023,
+      "bank_bits": 16384
+     },
+     {
+      "macro": "freepdk45_w64_d512_b1_1rw_spice",
+      "spice_over_analytical": 0.19371869968245475,
+      "bank_bits": 32768
+     },
+     {
+      "macro": "freepdk45_w128_d256_b1_1rw_spice_dc25",
+      "spice_over_analytical": 0.3731710200731621,
+      "bank_bits": 32768
+     },
+     {
+      "macro": "freepdk45_w64_d256_b1_1rw_spice_dc15",
+      "spice_over_analytical": 0.30342221892542476,
+      "bank_bits": 16384
+     }
+    ],
+    "loo_constant": {
+     "max": 0.671706693378207,
+     "rms": 0.39335932193429346
+    },
+    "loo_power_law": {
+     "max": 0.7153808154079706,
+     "rms": 0.4264137885523607
+    },
+    "rel_err": 0.671706693378207,
+    "rel_err_kind": "leave-one-out max",
+    "spread": 0.6106410133349525
+   },
+   "leakage_w": {
+    "n": 3,
+    "ratio": 9.2475364623833,
+    "model": "constant",
+    "coef": [
+     2.224357187661635,
+     0.0
+    ],
+    "points": [
+     {
+      "macro": "freepdk45_w32_d256_b1_1rw_spice",
+      "spice_over_analytical": 10.157612131071346,
+      "bank_bits": 8192
+     },
+     {
+      "macro": "freepdk45_w32_d512_b1_1rw_spice",
+      "spice_over_analytical": 8.128322784810125,
+      "bank_bits": 16384
+     },
+     {
+      "macro": "freepdk45_w64_d256_b1_1rw_spice_dc15",
+      "spice_over_analytical": 9.578237252496933,
+      "bank_bits": 16384
+     }
+    ],
+    "loo_constant": {
+     "max": 0.2134940917127115,
+     "rms": 0.1477212920337925
+    },
+    "loo_power_law": null,
+    "rel_err": 0.2134940917127115,
+    "rel_err_kind": "leave-one-out max",
+    "spread": 0.12102830652529573
+   },
+   "clk_to_dout_ns": {
+    "n": 5,
+    "ratio": 1.5973504160714436,
+    "model": "constant",
+    "coef": [
+     0.4683462666233972,
+     0.0
+    ],
+    "points": [
+     {
+      "macro": "freepdk45_w32_d256_b1_1rw_spice",
+      "spice_over_analytical": 1.5031055900621118,
+      "bank_bits": 8192
+     },
+     {
+      "macro": "freepdk45_w32_d1024_b1_1rw_spice",
+      "spice_over_analytical": 1.6414141414141414,
+      "bank_bits": 32768
+     },
+     {
+      "macro": "freepdk45_w32_d512_b1_1rw_spice",
+      "spice_over_analytical": 1.6574074074074074,
+      "bank_bits": 16384
+     },
+     {
+      "macro": "freepdk45_w64_d512_b1_1rw_spice",
+      "spice_over_analytical": 1.6310679611650487,
+      "bank_bits": 32768
+     },
+     {
+      "macro": "freepdk45_w128_d256_b1_1rw_spice_dc25",
+      "spice_over_analytical": 1.5591647331786544,
+      "bank_bits": 32768
+     }
+    ],
+    "loo_constant": {
+     "max": 0.07897997992120076,
+     "rms": 0.04689626361828802
+    },
+    "loo_power_law": {
+     "max": 0.13503255330883923,
+     "rms": 0.07200437489406995
+    },
+    "rel_err": 0.07897997992120076,
+    "rel_err_kind": "leave-one-out max",
+    "spread": 0.059000720856929756
+   },
+   "min_period_ns": {
+    "n": 6,
+    "ratio": 1.3826145770148657,
+    "model": "constant",
+    "coef": [
+     0.32397632766371737,
+     0.0
+    ],
+    "points": [
+     {
+      "macro": "freepdk45_w32_d256_b1_1rw_spice",
+      "spice_over_analytical": 1.179530201342282,
+      "bank_bits": 8192
+     },
+     {
+      "macro": "freepdk45_w32_d1024_b1_1rw_spice",
+      "spice_over_analytical": 1.1209016393442623,
+      "bank_bits": 32768
+     },
+     {
+      "macro": "freepdk45_w32_d512_b1_1rw_spice",
+      "spice_over_analytical": 1.239766081871345,
+      "bank_bits": 16384
+     },
+     {
+      "macro": "freepdk45_w64_d512_b1_1rw_spice",
+      "spice_over_analytical": 1.281496062992126,
+      "bank_bits": 32768
+     },
+     {
+      "macro": "freepdk45_w128_d256_b1_1rw_spice_dc25",
+      "spice_over_analytical": 2.059635907093534,
+      "bank_bits": 32768
+     },
+     {
+      "macro": "freepdk45_w64_d256_b1_1rw_spice_dc15",
+      "spice_over_analytical": 1.6146661367249602,
+      "bank_bits": 16384
+     }
+    ],
+    "loo_constant": {
+     "max": 0.38014114151581524,
+     "rms": 0.23385277937166413
+    },
+    "loo_power_law": {
+     "max": 0.4584611642090859,
+     "rms": 0.28555810215822636
+    },
+    "rel_err": 0.38014114151581524,
+    "rel_err_kind": "leave-one-out max",
+    "spread": 0.4896674325106507
+   }
+  },
+  "1rw1r": {
+   "read_energy_pj": {
+    "n": 2,
+    "ratio": 0.1404637582465404,
+    "model": "constant",
+    "coef": [
+     -1.9628057719059533,
+     0.0
+    ],
+    "points": [
+     {
+      "macro": "freepdk45_w32_d256_b1_1rw1r_spice",
+      "spice_over_analytical": 0.16018343067974222,
+      "bank_bits": 8192
+     },
+     {
+      "macro": "freepdk45_w32_d512_b1_1rw1r_spice",
+      "spice_over_analytical": 0.12317171193685596,
+      "bank_bits": 16384
+     }
+    ],
+    "loo_constant": null,
+    "loo_power_law": null,
+    "rel_err": 0.14038975376545237,
+    "rel_err_kind": "spread of 2 points",
+    "spread": 0.14038975376545237
+   },
+   "write_energy_pj": {
+    "n": 2,
+    "ratio": 0.14385632871078383,
+    "model": "constant",
+    "coef": [
+     -1.9389401947435552,
+     0.0
+    ],
+    "points": [
+     {
+      "macro": "freepdk45_w32_d256_b1_1rw1r_spice",
+      "spice_over_analytical": 0.1708884987628558,
+      "bank_bits": 8192
+     },
+     {
+      "macro": "freepdk45_w32_d512_b1_1rw1r_spice",
+      "spice_over_analytical": 0.12110026982484827,
+      "bank_bits": 16384
+     }
+    ],
+    "loo_constant": null,
+    "loo_power_law": null,
+    "rel_err": 0.18791088507770026,
+    "rel_err_kind": "spread of 2 points",
+    "spread": 0.18791088507770026
+   },
+   "leakage_w": {
+    "n": 2,
+    "ratio": 15.043351004956833,
+    "model": "constant",
+    "coef": [
+     2.7109360998847234,
+     0.0
+    ],
+    "points": [
+     {
+      "macro": "freepdk45_w32_d256_b1_1rw1r_spice",
+      "spice_over_analytical": 16.983622801157868,
+      "bank_bits": 8192
+     },
+     {
+      "macro": "freepdk45_w32_d512_b1_1rw1r_spice",
+      "spice_over_analytical": 13.324743024963288,
+      "bank_bits": 16384
+     }
+    ],
+    "loo_constant": null,
+    "loo_power_law": null,
+    "rel_err": 0.1289786960074062,
+    "rel_err_kind": "spread of 2 points",
+    "spread": 0.1289786960074062
+   },
+   "clk_to_dout_ns": {
+    "n": 2,
+    "ratio": 1.6563026044819467,
+    "model": "constant",
+    "coef": [
+     0.5045877714446662,
+     0.0
+    ],
+    "points": [
+     {
+      "macro": "freepdk45_w32_d256_b1_1rw1r_spice",
+      "spice_over_analytical": 1.562111801242236,
+      "bank_bits": 8192
+     },
+     {
+      "macro": "freepdk45_w32_d512_b1_1rw1r_spice",
+      "spice_over_analytical": 1.7561728395061726,
+      "bank_bits": 16384
+     }
+    ],
+    "loo_constant": null,
+    "loo_power_law": null,
+    "rel_err": 0.060297094718065214,
+    "rel_err_kind": "spread of 2 points",
+    "spread": 0.060297094718065214
+   },
+   "min_period_ns": {
+    "n": 2,
+    "ratio": 1.2259299949850748,
+    "model": "constant",
+    "coef": [
+     0.2036997355452951,
+     0.0
+    ],
+    "points": [
+     {
+      "macro": "freepdk45_w32_d256_b1_1rw1r_spice",
+      "spice_over_analytical": 1.2122483221476512,
+      "bank_bits": 8192
+     },
+     {
+      "macro": "freepdk45_w32_d512_b1_1rw1r_spice",
+      "spice_over_analytical": 1.239766081871345,
+      "bank_bits": 16384
+     }
+    ],
+    "loo_constant": null,
+    "loo_power_law": null,
+    "rel_err": 0.011286196555161832,
+    "rel_err_kind": "spread of 2 points",
+    "spread": 0.011286196555161832
+   }
+  }
+ },
+ "leakage_model": {
+  "1rw": {
+   "features": "cells",
+   "fits": {
+    "cells": {
+     "coef": [
+      7.803825683593767e-09,
+      2.3487469999999752e-05
+     ],
+     "loo_max": 0.1823142758884717,
+     "loo_rms": 0.1688438689597951,
+     "n": 3,
+     "loo_folds": 2
+    }
+   },
+   "points": [
+    {
+     "macro": "freepdk45_w32_d256_b1_1rw_spice",
+     "rows": 64,
+     "cols": 128,
+     "leakage_w": 8.741641e-05
+    },
+    {
+     "macro": "freepdk45_w32_d512_b1_1rw_spice",
+     "rows": 128,
+     "cols": 128,
+     "leakage_w": 0.0001387017
+    },
+    {
+     "macro": "freepdk45_w64_d256_b1_1rw_spice_dc15",
+     "rows": 128,
+     "cols": 128,
+     "leakage_w": 0.000163989
+    }
+   ]
+  },
+  "1rw1r": {
+   "features": null,
+   "fits": {},
+   "points": [
+    {
+     "macro": "freepdk45_w32_d256_b1_1rw1r_spice",
+     "rows": 64,
+     "cols": 128,
+     "leakage_w": 0.0001525469
+    },
+    {
+     "macro": "freepdk45_w32_d512_b1_1rw1r_spice",
+     "rows": 128,
+     "cols": 128,
+     "leakage_w": 0.0002359279
+    }
+   ]
+  }
+ },
+ "calibration_1rw_default_delay_chain": {
+  "read_energy_pj": {
+   "n": 4,
+   "ratio": 0.1676532725471766,
+   "model": "constant",
+   "coef": [
+    -1.7858572861460298,
+    0.0
+   ],
+   "points": [
+    {
+     "macro": "freepdk45_w32_d256_b1_1rw_spice",
+     "spice_over_analytical": 0.21510942598253704,
+     "bank_bits": 8192
+    },
+    {
+     "macro": "freepdk45_w32_d1024_b1_1rw_spice",
+     "spice_over_analytical": 0.14680914620246224,
+     "bank_bits": 32768
+    },
+    {
+     "macro": "freepdk45_w32_d512_b1_1rw_spice",
+     "spice_over_analytical": 0.1529935825675797,
+     "bank_bits": 16384
+    },
+    {
+     "macro": "freepdk45_w64_d512_b1_1rw_spice",
+     "spice_over_analytical": 0.1635167971712139,
+     "bank_bits": 32768
+    }
+   ],
+   "loo_constant": {
+    "max": 0.28275071321788503,
+    "rms": 0.18400685273047723
+   },
+   "loo_power_law": {
+    "max": 0.2976893649452026,
+    "rms": 0.1929445424682803
+   },
+   "rel_err": 0.28275071321788503,
+   "rel_err_kind": "leave-one-out max",
+   "spread": 0.28306130094780335
+  },
+  "write_energy_pj": {
+   "n": 4,
+   "ratio": 0.19225379063551834,
+   "model": "power_law_bits",
+   "coef": [
+    1.1613801538789512,
+    -0.19721537596139338
+   ],
+   "points": [
+    {
+     "macro": "freepdk45_w32_d256_b1_1rw_spice",
+     "spice_over_analytical": 0.26168288336299134,
+     "bank_bits": 8192
+    },
+    {
+     "macro": "freepdk45_w32_d1024_b1_1rw_spice",
+     "spice_over_analytical": 0.1509879961848136,
+     "bank_bits": 32768
+    },
+    {
+     "macro": "freepdk45_w32_d512_b1_1rw_spice",
+     "spice_over_analytical": 0.1784885505291023,
+     "bank_bits": 16384
+    },
+    {
+     "macro": "freepdk45_w64_d512_b1_1rw_spice",
+     "spice_over_analytical": 0.19371869968245475,
+     "bank_bits": 32768
+    }
+   ],
+   "loo_constant": {
+    "max": 0.38009819112648824,
+    "rms": 0.25934361507338016
+   },
+   "loo_power_law": {
+    "max": 0.2881501043885095,
+    "rms": 0.23130256597594423
+   },
+   "rel_err": 0.2881501043885095,
+   "rel_err_kind": "leave-one-out max",
+   "spread": 0.36113250354110926
+  },
+  "leakage_w": {
+   "n": 2,
+   "ratio": 9.08649272955473,
+   "model": "constant",
+   "coef": [
+    2.2067889954018125,
+    0.0
+   ],
+   "points": [
+    {
+     "macro": "freepdk45_w32_d256_b1_1rw_spice",
+     "spice_over_analytical": 10.157612131071346,
+     "bank_bits": 8192
+    },
+    {
+     "macro": "freepdk45_w32_d512_b1_1rw_spice",
+     "spice_over_analytical": 8.128322784810125,
+     "bank_bits": 16384
+    }
+   ],
+   "loo_constant": null,
+   "loo_power_law": null,
+   "rel_err": 0.1178804004357692,
+   "rel_err_kind": "spread of 2 points",
+   "spread": 0.1178804004357692
+  },
+  "clk_to_dout_ns": {
+   "n": 4,
+   "ratio": 1.6070420781087484,
+   "model": "constant",
+   "coef": [
+    0.474395270674396,
+    0.0
+   ],
+   "points": [
+    {
+     "macro": "freepdk45_w32_d256_b1_1rw_spice",
+     "spice_over_analytical": 1.5031055900621118,
+     "bank_bits": 8192
+    },
+    {
+     "macro": "freepdk45_w32_d1024_b1_1rw_spice",
+     "spice_over_analytical": 1.6414141414141414,
+     "bank_bits": 32768
+    },
+    {
+     "macro": "freepdk45_w32_d512_b1_1rw_spice",
+     "spice_over_analytical": 1.6574074074074074,
+     "bank_bits": 16384
+    },
+    {
+     "macro": "freepdk45_w64_d512_b1_1rw_spice",
+     "spice_over_analytical": 1.6310679611650487,
+     "bank_bits": 32768
+    }
+   ],
+   "loo_constant": {
+    "max": 0.09324376997811812,
+    "rms": 0.05356609118004429
+   },
+   "loo_power_law": {
+    "max": 0.11692483375658047,
+    "rms": 0.06581722988176596
+   },
+   "rel_err": 0.09324376997811812,
+   "rel_err_kind": "leave-one-out max",
+   "spread": 0.06467564817528271
+  },
+  "min_period_ns": {
+   "n": 4,
+   "ratio": 1.2038805530421535,
+   "model": "constant",
+   "coef": [
+    0.18555013352839722,
+    0.0
+   ],
+   "points": [
+    {
+     "macro": "freepdk45_w32_d256_b1_1rw_spice",
+     "spice_over_analytical": 1.179530201342282,
+     "bank_bits": 8192
+    },
+    {
+     "macro": "freepdk45_w32_d1024_b1_1rw_spice",
+     "spice_over_analytical": 1.1209016393442623,
+     "bank_bits": 32768
+    },
+    {
+     "macro": "freepdk45_w32_d512_b1_1rw_spice",
+     "spice_over_analytical": 1.239766081871345,
+     "bank_bits": 16384
+    },
+    {
+     "macro": "freepdk45_w64_d512_b1_1rw_spice",
+     "spice_over_analytical": 1.281496062992126,
+     "bank_bits": 32768
+    }
+   ],
+   "loo_constant": {
+    "max": 0.09990335400184258,
+    "rms": 0.06820407027522514
+   },
+   "loo_power_law": {
+    "max": 0.14645927426038408,
+    "rms": 0.10169427101959388
+   },
+   "rel_err": 0.09990335400184258,
+   "rel_err_kind": "leave-one-out max",
+   "spread": 0.068926201597166
+  }
+ },
+ "interpolation_error": {
+  "1rw": {
+   "area_mm2": {
+    "n": 8,
+    "max_abs_rel": 0.38601825037746873,
+    "median_abs_rel": 0.21202288299866057
+   },
+   "read_energy_pj": {
+    "n": 8,
+    "max_abs_rel": 0.16634373226168275,
+    "median_abs_rel": 0.1378867147393516
+   },
+   "write_energy_pj": {
+    "n": 8,
+    "max_abs_rel": 0.39847870591591694,
+    "median_abs_rel": 0.2341445883534939
+   },
+   "leakage_w": {
+    "n": 8,
+    "max_abs_rel": 0.12635403333722728,
+    "median_abs_rel": 0.03587378590146301
+   },
+   "clk_to_dout_ns": {
+    "n": 8,
+    "max_abs_rel": 0.1676061896492711,
+    "median_abs_rel": 0.10249370439889538
+   },
+   "min_period_ns": {
+    "n": 8,
+    "max_abs_rel": 0.4044932338614535,
+    "median_abs_rel": 0.06126935331437844
+   }
+  },
+  "1rw1r": {
+   "area_mm2": {
+    "n": 6,
+    "max_abs_rel": 0.4161937460533631,
+    "median_abs_rel": 0.02754876115042404
+   },
+   "read_energy_pj": {
+    "n": 6,
+    "max_abs_rel": 0.22200510062469547,
+    "median_abs_rel": 0.04793545671073335
+   },
+   "write_energy_pj": {
+    "n": 6,
+    "max_abs_rel": 0.29917858000171327,
+    "median_abs_rel": 0.06717298729870991
+   },
+   "leakage_w": {
+    "n": 6,
+    "max_abs_rel": 0.18586580289664956,
+    "median_abs_rel": 0.04313454874616246
+   },
+   "clk_to_dout_ns": {
+    "n": 6,
+    "max_abs_rel": 0.1253177181635473,
+    "median_abs_rel": 0.06516231683795765
+   },
+   "min_period_ns": {
+    "n": 6,
+    "max_abs_rel": 0.12455414751890925,
+    "median_abs_rel": 0.08803124681409785
+   }
+  }
+ },
+ "validation": {
+  "analytical_vs_spice": [
+   {
+    "macro": "freepdk45_w32_d256_b1_1rw_spice",
+    "read_energy_pj": {
+     "analytical": 13.13869,
+     "spice": 2.8262560640624996,
+     "analytical_rel_err": 3.648796748131259
+    },
+    "write_energy_pj": {
+     "analytical": 13.13869,
+     "spice": 3.4381702828125005,
+     "analytical_rel_err": 2.8214192198916503
+    },
+    "leakage_w": {
+     "analytical": 8.606e-06,
+     "spice": 8.741641e-05,
+     "analytical_rel_err": -0.9015516651850608
+    },
+    "clk_to_dout_ns": {
+     "analytical": 0.322,
+     "spice": 0.484,
+     "analytical_rel_err": -0.3347107438016529
+    },
+    "min_period_ns": {
+     "analytical": 1.192,
+     "spice": 1.406,
+     "analytical_rel_err": -0.15220483641536275
+    },
+    "read_trimmed_over_full": 0.5698119108447446,
+    "write_trimmed_over_full": 0.6261838819218859,
+    "periods_ns": {
+     "at_speed": 1.40625,
+     "relaxed": 5.0
+    },
+    "leakage_openram_window_w": 0.0002507361,
+    "read_1_over_0": 0.9882477858225521,
+    "write_1_over_0": 0.9215853894498862
+   },
+   {
+    "macro": "freepdk45_w32_d256_b1_1rw1r_spice",
+    "read_energy_pj": {
+     "analytical": 23.176359999999995,
+     "spice": 3.71246885546875,
+     "analytical_rel_err": 5.2428429442201105
+    },
+    "write_energy_pj": {
+     "analytical": 23.176359999999995,
+     "spice": 3.9605733671875,
+     "analytical_rel_err": 4.851768885790921
+    },
+    "leakage_w": {
+     "analytical": 8.982000000000001e-06,
+     "spice": 0.0001525469,
+     "analytical_rel_err": -0.9411197474350511
+    },
+    "clk_to_dout_ns": {
+     "analytical": 0.322,
+     "spice": 0.503,
+     "analytical_rel_err": -0.3598409542743538
+    },
+    "min_period_ns": {
+     "analytical": 1.192,
+     "spice": 1.445,
+     "analytical_rel_err": -0.17508650519031144
+    },
+    "read_trimmed_over_full": 0.47916535808228117,
+    "write_trimmed_over_full": 0.5148719281138017,
+    "periods_ns": {
+     "at_speed": 1.4453125,
+     "relaxed": null
+    },
+    "leakage_openram_window_w": 0.0002453212,
+    "read_1_over_0": 0.981126051498013,
+    "write_1_over_0": 0.929836356900574
+   },
+   {
+    "macro": "freepdk45_w32_d512_b1_1rw1r_spice",
+    "read_energy_pj": {
+     "analytical": 43.3881,
+     "spice": 5.3441865546875,
+     "analytical_rel_err": 7.118747269768001
+    },
+    "write_energy_pj": {
+     "analytical": 43.3881,
+     "spice": 5.2543106171875,
+     "analytical_rel_err": 7.25761991650668
+    },
+    "leakage_w": {
+     "analytical": 1.7706e-05,
+     "spice": 0.0002359279,
+     "analytical_rel_err": -0.9249516483637585
+    },
+    "clk_to_dout_ns": {
+     "analytical": 0.324,
+     "spice": 0.569,
+     "analytical_rel_err": -0.430579964850615
+    },
+    "min_period_ns": {
+     "analytical": 1.197,
+     "spice": 1.484,
+     "analytical_rel_err": -0.19339622641509424
+    },
+    "read_trimmed_over_full": 0.37125040551957594,
+    "write_trimmed_over_full": 0.4096235887843392,
+    "periods_ns": {
+     "at_speed": 1.484375,
+     "relaxed": null
+    },
+    "leakage_openram_window_w": 0.0002395931,
+    "read_1_over_0": 0.9870822607760119,
+    "write_1_over_0": 0.9409843596708984
+   },
+   {
+    "macro": "freepdk45_w32_d1024_b1_1rw_spice",
+    "read_energy_pj": {
+     "analytical": 46.74575,
+     "spice": 6.86270364609375,
+     "analytical_rel_err": 5.811564714237322
+    },
+    "write_energy_pj": {
+     "analytical": 46.74575,
+     "spice": 7.05804712265625,
+     "analytical_rel_err": 5.623043058177762
+    },
+    "clk_to_dout_ns": {
+     "analytical": 0.396,
+     "spice": 0.65,
+     "analytical_rel_err": -0.39076923076923076
+    },
+    "min_period_ns": {
+     "analytical": 1.464,
+     "spice": 1.641,
+     "analytical_rel_err": -0.10786106032906762
+    },
+    "read_trimmed_over_full": 0.49738966451551897,
+    "write_trimmed_over_full": 0.46458815515331076,
+    "periods_ns": {
+     "at_speed": 1.640625,
+     "relaxed": null
+    },
+    "leakage_openram_window_w": 0.0005044023000000001
+   },
+   {
+    "macro": "freepdk45_w32_d512_b1_1rw_spice",
+    "read_energy_pj": {
+     "analytical": 24.680480000000003,
+     "spice": 3.7759550546875,
+     "analytical_rel_err": 5.536221867726276
+    },
+    "write_energy_pj": {
+     "analytical": 24.680480000000003,
+     "spice": 4.4051831015625,
+     "analytical_rel_err": 4.602600262233354
+    },
+    "leakage_w": {
+     "analytical": 1.7064e-05,
+     "spice": 0.0001387017,
+     "analytical_rel_err": -0.8769733896556423
+    },
+    "clk_to_dout_ns": {
+     "analytical": 0.324,
+     "spice": 0.537,
+     "analytical_rel_err": -0.3966480446927374
+    },
+    "min_period_ns": {
+     "analytical": 1.197,
+     "spice": 1.484,
+     "analytical_rel_err": -0.19339622641509424
+    },
+    "read_trimmed_over_full": 0.4720668442774993,
+    "write_trimmed_over_full": 0.5103355504116505,
+    "periods_ns": {
+     "at_speed": 1.484375,
+     "relaxed": null
+    },
+    "leakage_openram_window_w": 0.0001588218,
+    "read_1_over_0": 0.995216283554302,
+    "write_1_over_0": 0.9184927279860048
+   },
+   {
+    "macro": "freepdk45_w64_d512_b1_1rw_spice",
+    "read_energy_pj": {
+     "analytical": 47.30271,
+     "spice": 7.734787636718751,
+     "analytical_rel_err": 5.115579667041348
+    },
+    "write_energy_pj": {
+     "analytical": 47.30271,
+     "spice": 9.16341947265625,
+     "analytical_rel_err": 4.162124263889898
+    },
+    "clk_to_dout_ns": {
+     "analytical": 0.412,
+     "spice": 0.672,
+     "analytical_rel_err": -0.386904761904762
+    },
+    "min_period_ns": {
+     "analytical": 1.524,
+     "spice": 1.953,
+     "analytical_rel_err": -0.2196620583717358
+    },
+    "read_trimmed_over_full": 0.4435904156323458,
+    "write_trimmed_over_full": 0.5071150634832802,
+    "periods_ns": {
+     "at_speed": 1.953125,
+     "relaxed": null
+    },
+    "leakage_openram_window_w": 0.0002721683
+   },
+   {
+    "macro": "freepdk45_w128_d256_b1_1rw_spice_dc25",
+    "read_energy_pj": {
+     "analytical": 48.488249999999994,
+     "spice": 10.7480207296875,
+     "analytical_rel_err": 3.5113655080761825
+    },
+    "write_energy_pj": {
+     "analytical": 48.488249999999994,
+     "spice": 18.0944097140625,
+     "analytical_rel_err": 1.6797364913383275
+    },
+    "clk_to_dout_ns": {
+     "analytical": 0.431,
+     "spice": 0.672,
+     "analytical_rel_err": -0.35863095238095244
+    },
+    "min_period_ns": {
+     "analytical": 1.593,
+     "spice": 3.281,
+     "analytical_rel_err": -0.5144772935080768
+    },
+    "read_trimmed_over_full": 0.7648408662995771,
+    "write_trimmed_over_full": 0.680737033594809,
+    "periods_ns": {
+     "at_speed": 3.28125,
+     "relaxed": null
+    },
+    "leakage_openram_window_w": 0.0002012221
+   },
+   {
+    "macro": "freepdk45_w64_d256_b1_1rw_spice_dc15",
+    "read_energy_pj": {
+     "analytical": 25.38659,
+     "spice": 4.886471484374999,
+     "analytical_rel_err": 4.195280496607064
+    },
+    "write_energy_pj": {
+     "analytical": 25.38659,
+     "spice": 7.702855468749999,
+     "analytical_rel_err": 2.295737548626195
+    },
+    "leakage_w": {
+     "analytical": 1.7121e-05,
+     "spice": 0.000163989,
+     "analytical_rel_err": -0.8955966558732598
+    },
+    "min_period_ns": {
+     "analytical": 1.258,
+     "spice": 2.03125,
+     "analytical_rel_err": -0.380676923076923
+    },
+    "periods_ns": {
+     "at_speed": 2.03125,
+     "relaxed": 5.0
+    },
+    "leakage_openram_window_w": 0.000749657,
+    "read_1_over_0": 1.0327299735985227,
+    "write_1_over_0": 1.011952312776236
+   }
+  ],
+  "placement_only_check": [
+   {
+    "macro": "freepdk45_w32_d256_b1_1rw_analytical_npp",
+    "routed_area_um2": 14870.151450000001,
+    "placed_area_um2": 14862.246,
+    "placed_over_routed": 0.9994683678894204,
+    "read_energy_equal": true
+   },
+   {
+    "macro": "freepdk45_w32_d256_b1_1rw1r_analytical_npp",
+    "routed_area_um2": 32529.9459375,
+    "placed_area_um2": 32510.074687500004,
+    "placed_over_routed": 0.9993891397779088,
+    "read_energy_equal": true
+   },
+   {
+    "macro": "freepdk45_w64_d256_b1_1rw_analytical_npp",
+    "routed_area_um2": 44477.292475,
+    "placed_area_um2": 44462.858824999996,
+    "placed_over_routed": 0.9996754827194547,
+    "read_energy_equal": true
+   },
+   {
+    "macro": "freepdk45_w64_d256_b1_1rw1r_analytical_npp",
+    "routed_area_um2": 57884.982950000005,
+    "placed_area_um2": 57852.27825,
+    "placed_over_routed": 0.9994350054481617,
+    "read_energy_equal": true
+   },
+   {
+    "macro": "freepdk45_w128_d256_b1_1rw_analytical_npp",
+    "routed_area_um2": 88519.364525,
+    "placed_area_um2": 88504.342875,
+    "placed_over_routed": 0.9998303009733451,
+    "read_energy_equal": true
+   },
+   {
+    "macro": "freepdk45_w128_d256_b1_1rw1r_analytical_npp",
+    "routed_area_um2": 103235.69945,
+    "placed_area_um2": 103202.60275,
+    "placed_over_routed": 0.9996794064439305,
+    "read_energy_equal": true
+   },
+   {
+    "macro": "freepdk45_w256_d256_b1_1rw_analytical_npp",
+    "routed_area_um2": 338435.67059999995,
+    "placed_area_um2": 338406.1558,
+    "placed_over_routed": 0.9999127905165918,
+    "read_energy_equal": true
+   },
+   {
+    "macro": "freepdk45_w32_d512_b1_1rw_analytical_npp",
+    "routed_area_um2": 26684.00115,
+    "placed_area_um2": 26670.0001,
+    "placed_over_routed": 0.9994753017015217,
+    "read_energy_equal": true
+   },
+   {
+    "macro": "freepdk45_w32_d512_b1_1rw1r_analytical_npp",
+    "routed_area_um2": 55219.930825,
+    "placed_area_um2": 55186.664375,
+    "placed_over_routed": 0.9993975644390894,
+    "read_energy_equal": true
+   },
+   {
+    "macro": "freepdk45_w64_d512_b1_1rw_analytical_npp",
+    "routed_area_um2": 47860.07325,
+    "placed_area_um2": 47845.9938,
+    "placed_over_routed": 0.9997058205505357,
+    "read_energy_equal": true
+   },
+   {
+    "macro": "freepdk45_w64_d512_b1_1rw1r_analytical_npp",
+    "routed_area_um2": 98967.57525,
+    "placed_area_um2": 98933.76000000001,
+    "placed_over_routed": 0.999658319910187,
+    "read_energy_equal": true
+   },
+   {
+    "macro": "freepdk45_w128_d512_b1_1rw_analytical_npp",
+    "routed_area_um2": 160590.490925,
+    "placed_area_um2": 160563.238875,
+    "placed_over_routed": 0.9998303009733452,
+    "read_energy_equal": true
+   },
+   {
+    "macro": "freepdk45_w32_d1024_b1_1rw_analytical_npp",
+    "routed_area_um2": 48714.871368750006,
+    "placed_area_um2": 48700.15404375,
+    "placed_over_routed": 0.999697888456102,
+    "read_energy_equal": true
+   },
+   {
+    "macro": "freepdk45_w32_d1024_b1_1rw1r_analytical_npp",
+    "routed_area_um2": 102118.91279999999,
+    "placed_area_um2": 102082.9482,
+    "placed_over_routed": 0.9996478164620649,
+    "read_energy_equal": true
+   },
+   {
+    "macro": "freepdk45_w64_d1024_b1_1rw_analytical_npp",
+    "routed_area_um2": 89898.26175,
+    "placed_area_um2": 89871.8931,
+    "placed_over_routed": 0.9997066834276136,
+    "read_energy_equal": true
+   },
+   {
+    "macro": "freepdk45_w64_d1024_b1_1rw1r_analytical_npp",
+    "routed_area_um2": 178100.52496250003,
+    "placed_area_um2": 178039.91931250002,
+    "placed_over_routed": 0.9996597109974114,
+    "read_energy_equal": true
+   },
+   {
+    "macro": "freepdk45_w32_d2048_b1_1rw_analytical_npp",
+    "routed_area_um2": 89532.48211875,
+    "placed_area_um2": 89505.51479375,
+    "placed_over_routed": 0.9996987984208431,
+    "read_energy_equal": true
+   }
+  ],
+  "vs_cacti": [
+   {
+    "capacity_bytes": 8192,
+    "word_bits": 32,
+    "ports": "1rw",
+    "cacti": {
+     "read_pj_per_bit": 0.1456103125,
+     "write_pj_per_bit": 0.12685593750000002,
+     "leakage_w": 0.00432266,
+     "area_mm2": 0.0256655,
+     "access_time_ns": 0.287487,
+     "cycle_time_ns": 0.252669,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      2.0,
+      8.0
+     ]
+    },
+    "openram": {
+     "read_pj_per_bit": 0.5136463765647483,
+     "write_pj_per_bit": 0.6621426010358361,
+     "leakage_w": 0.0005349189900000008,
+     "area_mm2": 0.08953248211875,
+     "access_time_ns": 0.6357454655964345,
+     "cycle_time_ns": 2.037973886519912,
+     "basis": {
+      "area_mm2": "layout",
+      "read_energy_pj": "analytical_calibrated",
+      "write_energy_pj": "analytical_calibrated",
+      "leakage_w": "structural_fit",
+      "clk_to_dout_ns": "analytical_calibrated",
+      "min_period_ns": "analytical_calibrated"
+     }
+    }
+   },
+   {
+    "capacity_bytes": 8192,
+    "word_bits": 32,
+    "ports": "1rw1r",
+    "cacti": {
+     "read_pj_per_bit": 0.17628406249999998,
+     "write_pj_per_bit": 0.15316625,
+     "leakage_w": 0.00537559,
+     "area_mm2": 0.0522063,
+     "access_time_ns": 0.324102,
+     "cycle_time_ns": 0.289573,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      2.0,
+      8.0
+     ]
+    },
+    "openram": {
+     "read_pj_per_bit": 0.701137139866453,
+     "write_pj_per_bit": 0.7180714521886398,
+     "leakage_w": 0.0010217744869586778,
+     "area_mm2": 0.17864147660000002,
+     "access_time_ns": 0.6592084365838148,
+     "cycle_time_ns": 1.8070208126080003,
+     "basis": {
+      "area_mm2": "layout_placement",
+      "read_energy_pj": "analytical_calibrated",
+      "write_energy_pj": "analytical_calibrated",
+      "leakage_w": "analytical_calibrated",
+      "clk_to_dout_ns": "analytical_calibrated",
+      "min_period_ns": "analytical_calibrated"
+     }
+    }
+   },
+   {
+    "capacity_bytes": 8192,
+    "word_bits": 64,
+    "ports": "1rw",
+    "cacti": {
+     "read_pj_per_bit": 0.08263015625,
+     "write_pj_per_bit": 0.10159828125,
+     "leakage_w": 0.00430737,
+     "area_mm2": 0.0262912,
+     "access_time_ns": 0.287487,
+     "cycle_time_ns": 0.252669,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      2.0,
+      4.0
+     ]
+    },
+    "openram": {
+     "read_pj_per_bit": 0.2584091136266561,
+     "write_pj_per_bit": 0.3331157201428253,
+     "leakage_w": 0.0005349189900000008,
+     "area_mm2": 0.08989826175,
+     "access_time_ns": 0.6629004226696491,
+     "cycle_time_ns": 2.120930761140804,
+     "basis": {
+      "area_mm2": "layout",
+      "read_energy_pj": "analytical_calibrated",
+      "write_energy_pj": "analytical_calibrated",
+      "leakage_w": "structural_fit",
+      "clk_to_dout_ns": "analytical_calibrated",
+      "min_period_ns": "analytical_calibrated"
+     }
+    }
+   },
+   {
+    "capacity_bytes": 8192,
+    "word_bits": 64,
+    "ports": "1rw1r",
+    "cacti": {
+     "read_pj_per_bit": 0.10163546875,
+     "write_pj_per_bit": 0.1262140625,
+     "leakage_w": 0.0053712000000000005,
+     "area_mm2": 0.054013,
+     "access_time_ns": 0.324102,
+     "cycle_time_ns": 0.289573,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      2.0,
+      4.0
+     ]
+    },
+    "openram": {
+     "read_pj_per_bit": 0.35267969632474755,
+     "write_pj_per_bit": 0.3611978417597402,
+     "leakage_w": 0.0010220151805747572,
+     "area_mm2": 0.17810052496250003,
+     "access_time_ns": 0.6873655808600079,
+     "cycle_time_ns": 1.8805766123071048,
+     "basis": {
+      "area_mm2": "layout",
+      "read_energy_pj": "analytical_calibrated",
+      "write_energy_pj": "analytical_calibrated",
+      "leakage_w": "analytical_calibrated",
+      "clk_to_dout_ns": "analytical_calibrated",
+      "min_period_ns": "analytical_calibrated"
+     }
+    }
+   },
+   {
+    "capacity_bytes": 8192,
+    "word_bits": 128,
+    "ports": "1rw",
+    "cacti": {
+     "read_pj_per_bit": 0.051109609375,
+     "write_pj_per_bit": 0.0889390625,
+     "leakage_w": 0.004317560000000001,
+     "area_mm2": 0.0277179,
+     "access_time_ns": 0.287487,
+     "cycle_time_ns": 0.252669,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      2.0,
+      2.0
+     ]
+    },
+    "openram": {
+     "read_pj_per_bit": 0.1308583023496741,
+     "write_pj_per_bit": 0.16868970684547346,
+     "leakage_w": 0.0005349189900000008,
+     "area_mm2": 0.160590490925,
+     "access_time_ns": 0.691652730158935,
+     "cycle_time_ns": 2.21633116695483,
+     "basis": {
+      "area_mm2": "layout",
+      "read_energy_pj": "analytical_calibrated",
+      "write_energy_pj": "analytical_calibrated",
+      "leakage_w": "structural_fit",
+      "clk_to_dout_ns": "analytical_calibrated",
+      "min_period_ns": "analytical_calibrated"
+     }
+    }
+   },
+   {
+    "capacity_bytes": 8192,
+    "word_bits": 128,
+    "ports": "1rw1r",
+    "cacti": {
+     "read_pj_per_bit": 0.06432453125,
+     "write_pj_per_bit": 0.1127515625,
+     "leakage_w": 0.00540775,
+     "area_mm2": 0.0582851,
+     "access_time_ns": 0.324102,
+     "cycle_time_ns": 0.289573,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      2.0,
+      2.0
+     ]
+    },
+    "openram": {
+     "read_pj_per_bit": 0.17858254958993983,
+     "write_pj_per_bit": 0.1828957894657,
+     "leakage_w": 0.0010228275215290249,
+     "area_mm2": 0.18733461412500002,
+     "access_time_ns": 0.7171790277406829,
+     "cycle_time_ns": 1.9651657819610748,
+     "basis": {
+      "area_mm2": "layout_placement",
+      "read_energy_pj": "analytical_calibrated",
+      "write_energy_pj": "analytical_calibrated",
+      "leakage_w": "analytical_calibrated",
+      "clk_to_dout_ns": "analytical_calibrated",
+      "min_period_ns": "analytical_calibrated"
+     }
+    }
+   },
+   {
+    "capacity_bytes": 8192,
+    "word_bits": 256,
+    "ports": "1rw",
+    "cacti": {
+     "read_pj_per_bit": 0.03538203125,
+     "write_pj_per_bit": 0.08264218749999999,
+     "leakage_w": 0.00434558,
+     "area_mm2": 0.0307953,
+     "access_time_ns": 0.287487,
+     "cycle_time_ns": 0.252669,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      2.0,
+      1.0
+     ]
+    },
+    "openram": {
+     "read_pj_per_bit": 0.06705644964456761,
+     "write_pj_per_bit": 0.08644260722879947,
+     "leakage_w": 0.0005349189900000008,
+     "area_mm2": 0.33843567059999996,
+     "access_time_ns": 0.6676924739178633,
+     "cycle_time_ns": 2.1375221360649825,
+     "basis": {
+      "area_mm2": "layout",
+      "read_energy_pj": "analytical_calibrated",
+      "write_energy_pj": "analytical_calibrated",
+      "leakage_w": "structural_fit",
+      "clk_to_dout_ns": "analytical_calibrated",
+      "min_period_ns": "analytical_calibrated"
+     }
+    }
+   },
+   {
+    "capacity_bytes": 8192,
+    "word_bits": 256,
+    "ports": "1rw1r",
+    "cacti": {
+     "read_pj_per_bit": 0.045701562499999994,
+     "write_pj_per_bit": 0.10605234375,
+     "leakage_w": 0.0054884700000000005,
+     "area_mm2": 0.0674436,
+     "access_time_ns": 0.324102,
+     "cycle_time_ns": 0.289573,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      2.0,
+      1.0
+     ]
+    },
+    "openram": {
+     "read_pj_per_bit": 0.09148410061462733,
+     "write_pj_per_bit": 0.09369368308321192,
+     "leakage_w": 0.0010246628103516295,
+     "area_mm2": 0.36926593355,
+     "access_time_ns": 0.6923344886734537,
+     "cycle_time_ns": 1.8952877722469257,
+     "basis": {
+      "area_mm2": "layout_placement",
+      "read_energy_pj": "analytical_calibrated",
+      "write_energy_pj": "analytical_calibrated",
+      "leakage_w": "analytical_calibrated",
+      "clk_to_dout_ns": "analytical_calibrated",
+      "min_period_ns": "analytical_calibrated"
+     }
+    }
+   },
+   {
+    "capacity_bytes": 32768,
+    "word_bits": 32,
+    "ports": "1rw",
+    "cacti": {
+     "read_pj_per_bit": 0.43125312499999996,
+     "write_pj_per_bit": 0.24697593750000002,
+     "leakage_w": 0.016203600000000002,
+     "area_mm2": 0.0941971,
+     "access_time_ns": 0.407996,
+     "cycle_time_ns": 0.431177,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      2.0,
+      16.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 32768,
+    "word_bits": 32,
+    "ports": "1rw1r",
+    "cacti": {
+     "read_pj_per_bit": 0.5308968749999999,
+     "write_pj_per_bit": 0.29912468750000004,
+     "leakage_w": 0.019822399999999997,
+     "area_mm2": 0.189334,
+     "access_time_ns": 0.494662,
+     "cycle_time_ns": 0.535908,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      2.0,
+      16.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 32768,
+    "word_bits": 64,
+    "ports": "1rw",
+    "cacti": {
+     "read_pj_per_bit": 0.2332,
+     "write_pj_per_bit": 0.198278125,
+     "leakage_w": 0.0161704,
+     "area_mm2": 0.0949153,
+     "access_time_ns": 0.407996,
+     "cycle_time_ns": 0.431177,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      2.0,
+      8.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 32768,
+    "word_bits": 64,
+    "ports": "1rw1r",
+    "cacti": {
+     "read_pj_per_bit": 0.2904453125,
+     "write_pj_per_bit": 0.2469984375,
+     "leakage_w": 0.0198115,
+     "area_mm2": 0.191459,
+     "access_time_ns": 0.494662,
+     "cycle_time_ns": 0.535908,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      2.0,
+      8.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 32768,
+    "word_bits": 128,
+    "ports": "1rw",
+    "cacti": {
+     "read_pj_per_bit": 0.13418515625,
+     "write_pj_per_bit": 0.173940625,
+     "leakage_w": 0.0161709,
+     "area_mm2": 0.097594,
+     "access_time_ns": 0.407996,
+     "cycle_time_ns": 0.431177,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      2.0,
+      4.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 32768,
+    "word_bits": 128,
+    "ports": "1rw1r",
+    "cacti": {
+     "read_pj_per_bit": 0.17022734374999998,
+     "write_pj_per_bit": 0.22094296875,
+     "leakage_w": 0.019856500000000003,
+     "area_mm2": 0.199315,
+     "access_time_ns": 0.494662,
+     "cycle_time_ns": 0.535908,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      2.0,
+      4.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 32768,
+    "word_bits": 256,
+    "ports": "1rw",
+    "cacti": {
+     "read_pj_per_bit": 0.08467890625,
+     "write_pj_per_bit": 0.1617734375,
+     "leakage_w": 0.016217199999999998,
+     "area_mm2": 0.103421,
+     "access_time_ns": 0.407996,
+     "cycle_time_ns": 0.431177,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      2.0,
+      2.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 32768,
+    "word_bits": 256,
+    "ports": "1rw1r",
+    "cacti": {
+     "read_pj_per_bit": 0.110124609375,
+     "write_pj_per_bit": 0.20792187499999998,
+     "leakage_w": 0.0199919,
+     "area_mm2": 0.216548,
+     "access_time_ns": 0.494662,
+     "cycle_time_ns": 0.535908,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      2.0,
+      2.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 65536,
+    "word_bits": 32,
+    "ports": "1rw",
+    "cacti": {
+     "read_pj_per_bit": 0.501246875,
+     "write_pj_per_bit": 0.31696874999999997,
+     "leakage_w": 0.032407200000000004,
+     "area_mm2": 0.199295,
+     "access_time_ns": 0.640226,
+     "cycle_time_ns": 0.431177,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      4.0,
+      16.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 65536,
+    "word_bits": 32,
+    "ports": "1rw1r",
+    "cacti": {
+     "read_pj_per_bit": 0.722096875,
+     "write_pj_per_bit": 0.490321875,
+     "leakage_w": 0.0396447,
+     "area_mm2": 0.402722,
+     "access_time_ns": 0.749295,
+     "cycle_time_ns": 0.535908,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      4.0,
+      16.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 65536,
+    "word_bits": 64,
+    "ports": "1rw",
+    "cacti": {
+     "read_pj_per_bit": 0.45288125,
+     "write_pj_per_bit": 0.2686046875,
+     "leakage_w": 0.0293696,
+     "area_mm2": 0.183662,
+     "access_time_ns": 0.504959,
+     "cycle_time_ns": 0.795423,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      2.0,
+      16.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 65536,
+    "word_bits": 64,
+    "ports": "1rw1r",
+    "cacti": {
+     "read_pj_per_bit": 0.566253125,
+     "write_pj_per_bit": 0.3344796875,
+     "leakage_w": 0.0365684,
+     "area_mm2": 0.372125,
+     "access_time_ns": 0.654704,
+     "cycle_time_ns": 1.08178,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      2.0,
+      16.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 65536,
+    "word_bits": 128,
+    "ports": "1rw",
+    "cacti": {
+     "read_pj_per_bit": 0.259575,
+     "write_pj_per_bit": 0.22465312499999998,
+     "leakage_w": 0.029368500000000002,
+     "area_mm2": 0.187976,
+     "access_time_ns": 0.504959,
+     "cycle_time_ns": 0.795423,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      2.0,
+      8.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 65536,
+    "word_bits": 128,
+    "ports": "1rw1r",
+    "cacti": {
+     "read_pj_per_bit": 0.33110937500000004,
+     "write_pj_per_bit": 0.28766171874999996,
+     "leakage_w": 0.036648200000000006,
+     "area_mm2": 0.38487,
+     "access_time_ns": 0.654704,
+     "cycle_time_ns": 1.08178,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      2.0,
+      8.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 65536,
+    "word_bits": 256,
+    "ports": "1rw",
+    "cacti": {
+     "read_pj_per_bit": 0.162927734375,
+     "write_pj_per_bit": 0.202683203125,
+     "leakage_w": 0.0294329,
+     "area_mm2": 0.198931,
+     "access_time_ns": 0.504959,
+     "cycle_time_ns": 0.795423,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      2.0,
+      4.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 65536,
+    "word_bits": 256,
+    "ports": "1rw1r",
+    "cacti": {
+     "read_pj_per_bit": 0.213541015625,
+     "write_pj_per_bit": 0.26425703125,
+     "leakage_w": 0.0368746,
+     "area_mm2": 0.417174,
+     "access_time_ns": 0.654704,
+     "cycle_time_ns": 1.08178,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      2.0,
+      4.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 131072,
+    "word_bits": 32,
+    "ports": "1rw",
+    "cacti": {
+     "read_pj_per_bit": 0.663109375,
+     "write_pj_per_bit": 0.41801875,
+     "leakage_w": 0.0593914,
+     "area_mm2": 0.416679,
+     "access_time_ns": 0.832017,
+     "cycle_time_ns": 0.729013,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      8.0,
+      32.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 131072,
+    "word_bits": 32,
+    "ports": "1rw1r",
+    "cacti": {
+     "read_pj_per_bit": 0.9961125,
+     "write_pj_per_bit": 0.680065625,
+     "leakage_w": 0.07334890000000001,
+     "area_mm2": 0.818608,
+     "access_time_ns": 1.00016,
+     "cycle_time_ns": 0.994994,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      8.0,
+      32.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 131072,
+    "word_bits": 64,
+    "ports": "1rw",
+    "cacti": {
+     "read_pj_per_bit": 0.51495,
+     "write_pj_per_bit": 0.3306734375,
+     "leakage_w": 0.0587392,
+     "area_mm2": 0.387428,
+     "access_time_ns": 0.724469,
+     "cycle_time_ns": 0.795423,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      4.0,
+      16.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 131072,
+    "word_bits": 64,
+    "ports": "1rw1r",
+    "cacti": {
+     "read_pj_per_bit": 0.7314140625,
+     "write_pj_per_bit": 0.49964062499999995,
+     "leakage_w": 0.0731368,
+     "area_mm2": 0.788001,
+     "access_time_ns": 0.91175,
+     "cycle_time_ns": 1.08178,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      4.0,
+      16.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 131072,
+    "word_bits": 128,
+    "ports": "1rw",
+    "cacti": {
+     "read_pj_per_bit": 0.3166375,
+     "write_pj_per_bit": 0.28171484375,
+     "leakage_w": 0.0587369,
+     "area_mm2": 0.413517,
+     "access_time_ns": 0.725305,
+     "cycle_time_ns": 0.795423,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      4.0,
+      8.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 131072,
+    "word_bits": 128,
+    "ports": "1rw1r",
+    "cacti": {
+     "read_pj_per_bit": 0.48475546875,
+     "write_pj_per_bit": 0.44130859375000003,
+     "leakage_w": 0.07329640000000001,
+     "area_mm2": 0.850127,
+     "access_time_ns": 0.915271,
+     "cycle_time_ns": 1.08178,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      4.0,
+      8.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 131072,
+    "word_bits": 256,
+    "ports": "1rw",
+    "cacti": {
+     "read_pj_per_bit": 0.21989140625,
+     "write_pj_per_bit": 0.259646875,
+     "leakage_w": 0.058865900000000006,
+     "area_mm2": 0.473782,
+     "access_time_ns": 0.728442,
+     "cycle_time_ns": 0.795423,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      4.0,
+      4.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 131072,
+    "word_bits": 256,
+    "ports": "1rw1r",
+    "cacti": {
+     "read_pj_per_bit": 0.307496484375,
+     "write_pj_per_bit": 0.41048828125,
+     "leakage_w": 0.0731628,
+     "area_mm2": 0.753098,
+     "access_time_ns": 0.933439,
+     "cycle_time_ns": 1.26288,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      2.0,
+      4.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 262144,
+    "word_bits": 32,
+    "ports": "1rw",
+    "cacti": {
+     "read_pj_per_bit": 0.8233843750000001,
+     "write_pj_per_bit": 0.57604375,
+     "leakage_w": 0.11811400000000001,
+     "area_mm2": 0.82174,
+     "access_time_ns": 1.14182,
+     "cycle_time_ns": 0.729013,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      16.0,
+      32.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 262144,
+    "word_bits": 32,
+    "ports": "1rw1r",
+    "cacti": {
+     "read_pj_per_bit": 1.6331,
+     "write_pj_per_bit": 1.017925,
+     "leakage_w": 0.14593799999999998,
+     "area_mm2": 1.52643,
+     "access_time_ns": 1.26669,
+     "cycle_time_ns": 1.08178,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      8.0,
+      32.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 262144,
+    "word_bits": 64,
+    "ports": "1rw",
+    "cacti": {
+     "read_pj_per_bit": 0.63476875,
+     "write_pj_per_bit": 0.450490625,
+     "leakage_w": 0.117478,
+     "area_mm2": 0.796257,
+     "access_time_ns": 1.02839,
+     "cycle_time_ns": 0.795423,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      8.0,
+      16.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 262144,
+    "word_bits": 64,
+    "ports": "1rw1r",
+    "cacti": {
+     "read_pj_per_bit": 1.0587984375000001,
+     "write_pj_per_bit": 0.824775,
+     "leakage_w": 0.146147,
+     "area_mm2": 1.60898,
+     "access_time_ns": 1.2713,
+     "cycle_time_ns": 1.08178,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      8.0,
+      16.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 262144,
+    "word_bits": 128,
+    "ports": "1rw",
+    "cacti": {
+     "read_pj_per_bit": 0.42619921875,
+     "write_pj_per_bit": 0.3912765625,
+     "leakage_w": 0.11747400000000001,
+     "area_mm2": 0.865921,
+     "access_time_ns": 1.03253,
+     "cycle_time_ns": 0.795423,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      8.0,
+      8.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 262144,
+    "word_bits": 128,
+    "ports": "1rw1r",
+    "cacti": {
+     "read_pj_per_bit": 0.784640625,
+     "write_pj_per_bit": 0.741190625,
+     "leakage_w": 0.146593,
+     "area_mm2": 1.78414,
+     "access_time_ns": 1.28364,
+     "cycle_time_ns": 1.08178,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      8.0,
+      8.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 262144,
+    "word_bits": 256,
+    "ports": "1rw",
+    "cacti": {
+     "read_pj_per_bit": 0.33872578124999997,
+     "write_pj_per_bit": 0.4200546875,
+     "leakage_w": 0.11720699999999999,
+     "area_mm2": 0.876577,
+     "access_time_ns": 1.00703,
+     "cycle_time_ns": 0.934759,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      4.0,
+      4.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 262144,
+    "word_bits": 256,
+    "ports": "1rw1r",
+    "cacti": {
+     "read_pj_per_bit": 0.5837578124999999,
+     "write_pj_per_bit": 0.68675,
+     "leakage_w": 0.14632599999999998,
+     "area_mm2": 1.80019,
+     "access_time_ns": 1.29662,
+     "cycle_time_ns": 1.26288,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      4.0,
+      4.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 524288,
+    "word_bits": 32,
+    "ports": "1rw",
+    "cacti": {
+     "read_pj_per_bit": 0.9876718750000001,
+     "write_pj_per_bit": 0.80339375,
+     "leakage_w": 0.259258,
+     "area_mm2": 1.58919,
+     "access_time_ns": 1.54982,
+     "cycle_time_ns": 0.431177,
+     "ndwl_ndbl_nspd": [
+      8.0,
+      8.0,
+      64.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 524288,
+    "word_bits": 32,
+    "ports": "1rw1r",
+    "cacti": {
+     "read_pj_per_bit": 2.253259375,
+     "write_pj_per_bit": 1.6380812500000002,
+     "leakage_w": 0.29187599999999997,
+     "area_mm2": 3.0256,
+     "access_time_ns": 1.74047,
+     "cycle_time_ns": 1.08178,
+     "ndwl_ndbl_nspd": [
+      4.0,
+      8.0,
+      64.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 524288,
+    "word_bits": 64,
+    "ports": "1rw",
+    "cacti": {
+     "read_pj_per_bit": 0.8128515625,
+     "write_pj_per_bit": 0.6285734374999999,
+     "leakage_w": 0.234957,
+     "area_mm2": 1.57614,
+     "access_time_ns": 1.40872,
+     "cycle_time_ns": 0.795423,
+     "ndwl_ndbl_nspd": [
+      4.0,
+      8.0,
+      32.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 524288,
+    "word_bits": 64,
+    "ports": "1rw1r",
+    "cacti": {
+     "read_pj_per_bit": 1.398421875,
+     "write_pj_per_bit": 1.0823734375,
+     "leakage_w": 0.28142300000000003,
+     "area_mm2": 3.35259,
+     "access_time_ns": 1.85893,
+     "cycle_time_ns": 2.92205,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      16.0,
+      32.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 524288,
+    "word_bits": 128,
+    "ports": "1rw",
+    "cacti": {
+     "read_pj_per_bit": 0.6801843750000001,
+     "write_pj_per_bit": 0.49590703124999996,
+     "leakage_w": 0.22272999999999998,
+     "area_mm2": 1.60235,
+     "access_time_ns": 1.33071,
+     "cycle_time_ns": 2.07242,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      8.0,
+      16.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 524288,
+    "word_bits": 128,
+    "ports": "1rw1r",
+    "cacti": {
+     "read_pj_per_bit": 1.114875,
+     "write_pj_per_bit": 0.8831015624999999,
+     "leakage_w": 0.280902,
+     "area_mm2": 3.30774,
+     "access_time_ns": 1.77809,
+     "cycle_time_ns": 3.0521,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      8.0,
+      16.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 524288,
+    "word_bits": 256,
+    "ports": "1rw",
+    "cacti": {
+     "read_pj_per_bit": 0.4873359375,
+     "write_pj_per_bit": 0.4524140625,
+     "leakage_w": 0.223204,
+     "area_mm2": 1.79715,
+     "access_time_ns": 1.34556,
+     "cycle_time_ns": 2.07242,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      8.0,
+      8.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 524288,
+    "word_bits": 256,
+    "ports": "1rw1r",
+    "cacti": {
+     "read_pj_per_bit": 0.887984375,
+     "write_pj_per_bit": 0.84453515625,
+     "leakage_w": 0.28260700000000005,
+     "area_mm2": 3.79407,
+     "access_time_ns": 1.80313,
+     "cycle_time_ns": 3.0521,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      8.0,
+      8.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 1048576,
+    "word_bits": 32,
+    "ports": "1rw",
+    "cacti": {
+     "read_pj_per_bit": 1.290428125,
+     "write_pj_per_bit": 1.106153125,
+     "leakage_w": 0.518516,
+     "area_mm2": 3.19218,
+     "access_time_ns": 2.03065,
+     "cycle_time_ns": 0.431177,
+     "ndwl_ndbl_nspd": [
+      8.0,
+      16.0,
+      64.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 1048576,
+    "word_bits": 32,
+    "ports": "1rw1r",
+    "cacti": {
+     "read_pj_per_bit": 3.061403125,
+     "write_pj_per_bit": 2.4462249999999996,
+     "leakage_w": 0.5837530000000001,
+     "area_mm2": 6.07909,
+     "access_time_ns": 2.3009,
+     "cycle_time_ns": 1.08178,
+     "ndwl_ndbl_nspd": [
+      4.0,
+      16.0,
+      64.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 1048576,
+    "word_bits": 64,
+    "ports": "1rw",
+    "cacti": {
+     "read_pj_per_bit": 1.0576171875,
+     "write_pj_per_bit": 0.873340625,
+     "leakage_w": 0.469914,
+     "area_mm2": 3.16951,
+     "access_time_ns": 1.86872,
+     "cycle_time_ns": 0.795423,
+     "ndwl_ndbl_nspd": [
+      4.0,
+      16.0,
+      32.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 1048576,
+    "word_bits": 64,
+    "ports": "1rw1r",
+    "cacti": {
+     "read_pj_per_bit": 2.24025,
+     "write_pj_per_bit": 2.00171875,
+     "leakage_w": 0.584536,
+     "area_mm2": 6.37871,
+     "access_time_ns": 2.32484,
+     "cycle_time_ns": 1.08178,
+     "ndwl_ndbl_nspd": [
+      4.0,
+      16.0,
+      32.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 1048576,
+    "word_bits": 128,
+    "ports": "1rw",
+    "cacti": {
+     "read_pj_per_bit": 0.8986953125,
+     "write_pj_per_bit": 0.71441875,
+     "leakage_w": 0.445459,
+     "area_mm2": 3.24711,
+     "access_time_ns": 1.79661,
+     "cycle_time_ns": 2.07242,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      16.0,
+      16.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 1048576,
+    "word_bits": 128,
+    "ports": "1rw1r",
+    "cacti": {
+     "read_pj_per_bit": 1.7170703125,
+     "write_pj_per_bit": 1.483046875,
+     "leakage_w": 0.561616,
+     "area_mm2": 6.65274,
+     "access_time_ns": 2.3609,
+     "cycle_time_ns": 3.0521,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      16.0,
+      16.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 1048576,
+    "word_bits": 256,
+    "ports": "1rw",
+    "cacti": {
+     "read_pj_per_bit": 0.70300390625,
+     "write_pj_per_bit": 0.66808203125,
+     "leakage_w": 0.446408,
+     "area_mm2": 3.6752,
+     "access_time_ns": 1.82863,
+     "cycle_time_ns": 2.07242,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      16.0,
+      8.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 1048576,
+    "word_bits": 256,
+    "ports": "1rw1r",
+    "cacti": {
+     "read_pj_per_bit": 1.4348554687500001,
+     "write_pj_per_bit": 1.35075,
+     "leakage_w": 0.561003,
+     "area_mm2": 6.82405,
+     "access_time_ns": 2.39038,
+     "cycle_time_ns": 3.26069,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      8.0,
+      8.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 16777216,
+    "word_bits": 256,
+    "ports": "1rw",
+    "cacti": {
+     "read_pj_per_bit": 2.870453125,
+     "write_pj_per_bit": 2.8031953124999998,
+     "leakage_w": 0.460469,
+     "area_mm2": 55.4425,
+     "access_time_ns": 5.0584,
+     "cycle_time_ns": 2.21788,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      8.0,
+      8.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 16777216,
+    "word_bits": 256,
+    "ports": "1rw",
+    "cacti": {
+     "read_pj_per_bit": 2.83764453125,
+     "write_pj_per_bit": 3.002125,
+     "leakage_w": 0.250155,
+     "area_mm2": 56.236,
+     "access_time_ns": 5.1961,
+     "cycle_time_ns": 1.22857,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      4.0,
+      4.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 16777216,
+    "word_bits": 256,
+    "ports": "1rw",
+    "cacti": {
+     "read_pj_per_bit": 2.65630078125,
+     "write_pj_per_bit": 2.82078125,
+     "leakage_w": 0.134207,
+     "area_mm2": 47.7998,
+     "access_time_ns": 4.77897,
+     "cycle_time_ns": 1.22857,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      2.0,
+      4.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 16777216,
+    "word_bits": 256,
+    "ports": "1rw",
+    "cacti": {
+     "read_pj_per_bit": 2.5685976562499997,
+     "write_pj_per_bit": 2.8812812500000002,
+     "leakage_w": 0.0820916,
+     "area_mm2": 49.7234,
+     "access_time_ns": 4.85538,
+     "cycle_time_ns": 0.863418,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      2.0,
+      2.0
+     ]
+    }
+   },
+   {
+    "capacity_bytes": 16777216,
+    "word_bits": 256,
+    "ports": "1rw",
+    "cacti": {
+     "read_pj_per_bit": 2.63675390625,
+     "write_pj_per_bit": 2.7923789062499997,
+     "leakage_w": 0.0514944,
+     "area_mm2": 51.9023,
+     "access_time_ns": 4.60907,
+     "cycle_time_ns": 0.570152,
+     "ndwl_ndbl_nspd": [
+      2.0,
+      2.0,
+      2.0
+     ]
+    }
+   }
+  ],
+  "vs_horowitz": {
+   "reference": {
+    "source": "M. Horowitz, 'Computing's Energy Problem (and what we can do about it)', ISSCC 2014 plenary 1.1, slide 32 'Rough Energy Numbers (45nm)': 'Cache (64bit) 8KB 10pJ / 32KB 20pJ / 1MB 100pJ'",
+    "url": "http://www.socforhpc.org/wp-content/uploads/2015/07/horowitzComputingEnergy.pdf",
+    "sha256": "3e60929b0c5694599547e8e820a45343c8b6675037cda67818bf836cdd4eb40c",
+    "word_bits": 64,
+    "points": [
+     {
+      "capacity_bytes": 8192,
+      "energy_pj": 10.0
+     },
+     {
+      "capacity_bytes": 32768,
+      "energy_pj": 20.0
+     },
+     {
+      "capacity_bytes": 1048576,
+      "energy_pj": 100.0
+     }
+    ],
+    "caveat": "a *cache* read (tags, comparators, way select, wiring of a real cache) at 45 nm 0.9 V, not a bare SRAM macro; units of 'KB' taken as KiB"
+   },
+   "rows": [
+    {
+     "capacity_bytes": 8192,
+     "word_bits": 64,
+     "horowitz_pj": 10.0,
+     "horowitz_pj_per_bit": 0.15625,
+     "cacti_pj": 5.28833,
+     "openram_pj": 16.53818327210599,
+     "openram_basis": "analytical_calibrated"
+    },
+    {
+     "capacity_bytes": 32768,
+     "word_bits": 64,
+     "horowitz_pj": 20.0,
+     "horowitz_pj_per_bit": 0.3125,
+     "cacti_pj": 14.9248,
+     "openram_pj": null,
+     "openram_basis": "no single-bank run of this size in the table"
+    },
+    {
+     "capacity_bytes": 1048576,
+     "word_bits": 64,
+     "horowitz_pj": 100.0,
+     "horowitz_pj_per_bit": 1.5625,
+     "cacti_pj": 67.6875,
+     "openram_pj": null,
+     "openram_basis": "no single-bank run of this size in the table"
+    }
+   ]
+  },
+  "cacti_provenance": {
+   "tool": "CACTI",
+   "version": "7.0",
+   "source": "https://github.com/HewlettPackard/cacti",
+   "commit": "1ffd8dfb10303d306ecd8d215320aea07651e878",
+   "binary_sha256": "3f69be0d8a5eb8d87d95fc368f08bb38d5bd1de65619dc44a5b83badf66230fa",
+   "template": "<local-path>",
+   "template_sha256": "8a1a784920aa38488acc80abbfd43f53edd8bc9d2ad065c95088869f0c101591",
+   "command": "cd <local-path> && <local-path> -infile <work>/<name>.cfg   (driver: CACTI reference calculations --temp-k 300 --cell itrs-hp --periph itrs-hp)",
+   "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+   "date_utc": "2026-12-08T23:28:55+00:00"
+  }
+ },
+ "failed_or_unfinished_runs": [
+  {
+   "name": "freepdk45_w64_d256_b1_1rw_spice",
+   "status": "openram_failed"
+  },
+  {
+   "name": "freepdk45_w64_d256_b1_1rw_spice_dc15",
+   "status": "openram_failed"
+  },
+  {
+   "name": "freepdk45_w128_d256_b1_1rw_spice",
+   "status": "openram_failed"
+  },
+  {
+   "name": "freepdk45_w128_d256_b1_1rw_spice_dc15",
+   "status": "openram_failed"
+  },
+  {
+   "name": "freepdk45_w32_d1024_b1_1rw_spice",
+   "status": "openram_failed"
+  },
+  {
+   "name": "freepdk45_w32_d256_b1_1rw1r_spice",
+   "status": "openram_failed"
+  },
+  {
+   "name": "freepdk45_w32_d512_b1_1rw_spice",
+   "status": "openram_failed"
+  }
+ ],
+ "spice_functional_failures": [
+  {
+   "name": "freepdk45_w64_d256_b1_1rw_spice",
+   "status": "openram_failed",
+   "delay_chain_stages": null,
+   "openram_error": "file delay.py: line 918: Sense amp enable timing error. Increase the delay chain through the configuration file."
+  },
+  {
+   "name": "freepdk45_w128_d256_b1_1rw_spice",
+   "status": "openram_failed",
+   "delay_chain_stages": null,
+   "openram_error": "file delay.py: line 918: Sense amp enable timing error. Increase the delay chain through the configuration file."
+  },
+  {
+   "name": "freepdk45_w128_d256_b1_1rw_spice_dc15",
+   "status": "openram_failed",
+   "delay_chain_stages": 15,
+   "openram_error": "file delay.py: line 918: Sense amp enable timing error. Increase the delay chain through the configuration file."
+  }
+ ],
+ "spice_unfinished": [
+  {
+   "name": "freepdk45_w64_d256_b1_1rw_spice_dc15",
+   "status": "openram_failed",
+   "delay_chain_stages": 15,
+   "passed_functional_check": true,
+   "partial_results": {
+    "min_period_ns": 2.03125,
+    "leakage_w": 0.000163989,
+    "read_energy_full_tmin_dyn_pj": 4.886471484374999
+   }
+  },
+  {
+   "name": "freepdk45_w32_d1024_b1_1rw_spice",
+   "status": "openram_failed",
+   "delay_chain_stages": null,
+   "passed_functional_check": true,
+   "partial_results": {
+    "min_period_ns": 1.640625,
+    "leakage_w": 0.0005044023
+   }
+  },
+  {
+   "name": "freepdk45_w32_d256_b1_1rw1r_spice",
+   "status": "openram_failed",
+   "delay_chain_stages": null,
+   "passed_functional_check": true,
+   "partial_results": {}
+  },
+  {
+   "name": "freepdk45_w32_d512_b1_1rw_spice",
+   "status": "openram_failed",
+   "delay_chain_stages": null,
+   "passed_functional_check": true,
+   "partial_results": {
+    "min_period_ns": 1.484375,
+    "leakage_w": 0.0001588218
+   }
+  }
+ ]
+}

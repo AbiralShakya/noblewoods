@@ -1,0 +1,68 @@
+{
+  "name": "causal attention",
+  "phase": "prefill",
+  "batch": 1,
+  "seq_len": 16,
+  "tokens_per_step": 16,
+  "meta": {"precision": {"weights": "bf16", "activations": "bf16", "kv_cache": "bf16", "compute": "bf16"}},
+  "tensors": [
+    {"name": "query", "cls": "activation", "bytes": 512, "fmt": "bf16"},
+    {"name": "key", "cls": "kv_cache", "bytes": 512, "fmt": "bf16"},
+    {"name": "value", "cls": "kv_cache", "bytes": 512, "fmt": "bf16"},
+    {"name": "scores", "cls": "activation", "bytes": 1024, "fmt": "fp32", "transient": true},
+    {"name": "probabilities", "cls": "activation", "bytes": 512, "fmt": "bf16", "transient": true},
+    {"name": "output", "cls": "activation", "bytes": 512, "fmt": "bf16"}
+  ],
+  "ops": [
+    {
+      "name": "qk",
+      "kind": "matmul",
+      "phase": "prefill",
+      "compute_fmt": "bf16",
+      "flops": 4352,
+      "m": 16,
+      "n": 16,
+      "k": 16,
+      "fusion_group": "prefill.attention",
+      "accesses": [
+        {"tensor": "query", "read_bytes": 512},
+        {"tensor": "key", "read_bytes": 512},
+        {"tensor": "scores", "write_bytes": 1024}
+      ]
+    },
+    {
+      "name": "softmax",
+      "kind": "vector",
+      "phase": "prefill",
+      "compute_fmt": "fp32",
+      "flops": 408,
+      "m": 16,
+      "n": 16,
+      "fusion_group": "prefill.attention",
+      "deps": ["qk"],
+      "softmax_reduction": {"mask": "causal"},
+      "vector_ops": {"mul": 136, "compare": 136, "add": 136, "exp": 136, "reduce": 136, "div": 136, "convert": 136},
+      "accesses": [
+        {"tensor": "scores", "read_bytes": 1024},
+        {"tensor": "probabilities", "write_bytes": 512}
+      ]
+    },
+    {
+      "name": "pv",
+      "kind": "matmul",
+      "phase": "prefill",
+      "compute_fmt": "bf16",
+      "flops": 4352,
+      "m": 16,
+      "n": 16,
+      "k": 16,
+      "fusion_group": "prefill.attention",
+      "deps": ["softmax"],
+      "accesses": [
+        {"tensor": "probabilities", "read_bytes": 512},
+        {"tensor": "value", "read_bytes": 512},
+        {"tensor": "output", "write_bytes": 512}
+      ]
+    }
+  ]
+}

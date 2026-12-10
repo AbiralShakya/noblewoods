@@ -1,0 +1,5 @@
+hardware: fabric_hbm
+workload:
+  model: causal_attention.json
+placement:
+  - {class: kv_cache, level: hbm}

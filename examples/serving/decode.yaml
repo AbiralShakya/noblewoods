@@ -1,0 +1,7 @@
+hardware: fabric_hbm
+workload:
+  model: unsloth/Llama-3.2-3B
+  revision: d4446454d87d51aa42e1fb174f25acc5f8762331
+  phase: decode
+  context: 4096
+  parallelism: {tp: 4}

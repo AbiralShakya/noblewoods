@@ -1,0 +1,356 @@
+# Nominal technology data. Estimates are identified in each source and in emitted assumptions.
+memory:
+  sram:
+    backend: openram
+    technology: sram
+    attachments: [on_die, cache_bridge, hybrid_sram, hybrid_sram_short]
+    source: "Design: default SRAM layout and its aggregate bank service bound. Macro area and access latency derive from FreePDK45 OpenRAM."
+    regions: 1
+    active_banks_per_region: 16
+    ideal_access_efficiency: 1.0
+    assumptions:
+      regions: "One independent local distribution region unless more are physically allocated. Replace with the spatial bank count of the actual layout."
+      active_banks_per_region: "Specify the number of single-ported SRAM macros participating concurrently in one region. Replace this setup with the physical macro population and measured traffic."
+      ideal_access_efficiency: "Conflict-free aggregate SRAM envelope; replace with measured or simulated bank conflicts for the mapped addressing pattern."
+  hbm3_h100:
+    backend: hbm
+    technology: hbm3
+    capacity: 16GiB
+    bandwidth: 670GB/s
+    io_bits: 1024
+    service_latency_ns: 60
+    footprint_mm2: 110
+    edge_mm: 8
+    source: "NVIDIA H100 SXM product data: 80 GB and 3.35 TB/s divided by five active stacks. JEDEC HBM3 has 1024 data pins. https://www.nvidia.com/en-us/data-center/h100/"
+    assumptions:
+      service_latency_ns: "Device command service is a design latency proxy. Pin rate is specified separately; replace this with measured command and turnaround timing."
+      footprint_mm2: "Nominal stack package placement envelope for a square study outline; replace with the actual package drawing before layout."
+      edge_mm: "Continuous PHY edge reservation for placement budgeting; replace with the routed PHY beachfront for the target process and package."
+    attachments: [hbm_interposer]
+  hbm3_mi300:
+    backend: hbm
+    technology: hbm3
+    capacity: 24GiB
+    bandwidth: 665.6GB/s
+    io_bits: 1024
+    service_latency_ns: 60
+    footprint_mm2: 110
+    edge_mm: 8
+    source: "AMD CDNA 3 white paper, eight 24 GB stacks and 1024 data pins per stack at 5.2 Gb/s. Stack bandwidth is the product of data width and pin rate, divided by eight bits per byte. https://www.amd.com/en/products/accelerators/instinct/mi300/mi300x.html"
+    assumptions:
+      service_latency_ns: "Device command service is a design latency proxy. Pin rate is specified separately; replace this with measured command and turnaround timing."
+      footprint_mm2: "Nominal stack package placement envelope for a square study outline; replace with the actual package drawing before layout."
+      edge_mm: "Continuous PHY edge reservation for placement budgeting; replace with the routed PHY beachfront for the target process and package."
+    attachments: [hbm_interposer]
+  hbm3e_24gb:
+    backend: hbm
+    technology: hbm3e
+    capacity: 24GiB
+    bandwidth: 1.2TB/s
+    io_bits: 1024
+    service_latency_ns: 60
+    footprint_mm2: 110
+    edge_mm: 8
+    source: "Micron 24 GB HBM3E production stack, >1.2 TB/s, 1024 I/O. The interposer ceiling allows data rates in this HBM3E range. https://www.micron.com/products/memory/hbm/hbm3e"
+    assumptions:
+      service_latency_ns: "Device command service is a design latency proxy. Pin rate is specified separately; replace this with measured command and turnaround timing."
+      footprint_mm2: "Nominal stack package placement envelope for a square study outline; replace with the actual package drawing before layout."
+      edge_mm: "Continuous PHY edge reservation for placement budgeting; replace with the routed PHY beachfront for the target process and package."
+    attachments: [hbm_interposer]
+  hbm4_36gb:
+    backend: hbm
+    technology: hbm4
+    capacity: 36GiB
+    bandwidth: 2.048TB/s
+    io_bits: 2048
+    service_latency_ns: 60
+    footprint_mm2: 144
+    edge_mm: 10
+    source: "Micron 36 GB twelve-high HBM4 and JEDEC JESD270-4 baseline. Rated width and 8 Gb/s baseline give the modeled bandwidth. https://investors.micron.com/news/press-release/2026/Micron-in-High-Volume-Production-of-HBM4-Designed-for-NVIDIA-Vera-Rubin-PCIe-Gen6-SSD-and-SOCAMM2-03-16-2026/default.aspx https://www.jedec.org/news/pressreleases/jedec-publishes-hbm4-standard"
+    assumptions:
+      service_latency_ns: "Device command service is a design latency proxy. Pin rate is specified separately; replace this with measured command and turnaround timing."
+      footprint_mm2: "Nominal stack package placement envelope for a square study outline; replace with the actual package drawing before layout."
+      edge_mm: "Continuous PHY edge reservation for placement budgeting; replace with the routed PHY beachfront for the target process and package."
+    attachments: [hbm_interposer]
+  lpddr5_orin:
+    backend: lpddr
+    technology: lpddr5
+    capacity: 2GiB
+    bandwidth: 12.8GB/s
+    io_bits: 16
+    service_latency_ns: 80
+    source: "Jetson AGX Orin technical brief, 32 GB and 256-bit LPDDR5 at 204.8 GB/s. This catalog instance is the apportioned capacity and bandwidth for one x16 channel. https://www.nvidia.com/en-us/autonomous-machines/embedded-systems/jetson-orin/"
+    assumptions:
+      service_latency_ns: "Device command service is a design latency proxy. Pin rate is specified separately; replace this with measured command and turnaround timing."
+    attachments: [lpddr_board, lpddr_organic]
+  lpddr5x_8g:
+    backend: lpddr
+    technology: lpddr5x
+    capacity: 1GiB
+    bandwidth: 17.066GB/s
+    io_bits: 16
+    service_latency_ns: 80
+    source: "Micron Y52Q and the Ramulator LPDDR5 x16 organization. Capacity is one 8 Gbit channel. Bandwidth is calculated from 16 data pins at 8,533 MT/s."
+    assumptions:
+      service_latency_ns: "Device command service is a design latency proxy. Pin rate is specified separately; replace this with measured command and turnaround timing."
+    attachments: [lpddr_board, lpddr_organic]
+  gddr6_16gb:
+    backend: lpddr
+    technology: gddr6
+    capacity: 2GiB
+    bandwidth: 80GB/s
+    io_bits: 32
+    service_latency_ns: 80
+    source: "AMD RX 7900 XTX product data. 24 GB and 960 GB/s over twelve x32 GDDR6 devices at 20 Gb/s per pin. https://www.amd.com/en/products/graphics/desktops/radeon/7000-series/amd-radeon-rx-7900xtx.html"
+    assumptions:
+      service_latency_ns: "Device command service is a design latency proxy. Pin rate is specified separately; replace this with measured command and turnaround timing."
+    attachments: [gddr_board]
+  ddr5_6400_subchannel:
+    backend: ddr
+    technology: ddr5
+    capacity: 8GiB
+    bandwidth: 25.6GB/s
+    io_bits: 32
+    service_latency_ns: 60
+    source: "JEDEC JESD79-5C DDR5-6400B and Micron DDR5 module organization. Four x8 16 Gbit devices form a 32-bit 8 GiB subchannel; 6400 MT/s × 32/8 gives 25.6 GB/s. https://www.micron.com/products/memory/dram-components/ddr5-sdram"
+    assumptions:
+      service_latency_ns: "Budget for an initial unloaded command, including controller and device. The separate DRAM timing profile derives service under load."
+    attachments: [ddr5_board]
+  sedram_jiang:
+    backend: sedram
+    technology: sedram
+    capacity: 6GB
+    bandwidth: 1596GB/s
+    footprint_mm2: 806
+    io_bits: 49152
+    service_latency_ns: 45
+    read_burst_pj_per_bit: 0.49
+    write_burst_pj_per_bit: 0.88
+    activation_page: 2KiB
+    source: "Jiang et al., SSC-L 2022, 384-core Keccak logic over 48 Gb SeDRAM. Abstract gives 1596 GB/s and 49152 IOs on logic larger than 800 mm². Capacity uses decimal 48 Gbit because the abstract does not settle the bit convention. Directional tied-rail burst energy comes from Wang et al., Electronics 2023 §4.2: https://doi.org/10.1109/LSSC.2022.3171862 https://doi.org/10.3390/electronics12051077"
+    proxy_inputs:
+      stack footprint:
+        source: "Jiang et al., SSC-L 2022 device capacity and Niu et al., ISSCC 2022 density for a separate recommender stack. https://doi.org/10.1109/LSSC.2022.3171862 https://doi.org/10.1109/ISSCC42614.2022.9731694"
+        scope: "The square overlap proxy rounds up 48 binary Gibit divided by Niu's 64 Mb/mm², interpreting the density unit as decimal. Installed capacity separately uses 48 decimal Gbit, or 6 GB. Jiang reports the logic die area and gives no separate DRAM outline."
+      channel organization and timing:
+        source: "Wang et al., Electronics 2023 channel organization and JEDEC JESD209-5C LPDDR5 array timing. https://doi.org/10.3390/electronics12051077"
+        scope: "Related SeDRAM bank structure and LPDDR-family row, refresh and command timing stand in for undisclosed values. The installed pin rate comes from Jiang's specialized vehicle."
+      read and write burst energy:
+        source: "Wang et al., Electronics 2023 section 4.2, tied-supply burst measurements on a related 4 Gb device. https://doi.org/10.3390/electronics12051077"
+        scope: "Transfer coefficients cover the measured rails, including burst background. Their overlap with separately charged idle core power is unquantified."
+      activation and idle core energy:
+        source: "Ayna HBM3 activation current estimate and Micron Y52Q LPDDR5X core-current data in DRAMPower. https://arxiv.org/abs/2610.14244"
+        scope: "HBM3 ACT/PRE scaled to the modeled page and LPDDR5X idle core power (precharged standby plus refresh) scaled by capacity. The modeled SeDRAM page, idle core power and separate rail currents lack measurement."
+    assumptions:
+      footprint_mm2: "A square face reserves the rounded-up 48 binary Gibit divided by 64 decimal Mbit/mm², using the density reported by Niu et al. for a separate recommender stack. Jiang's exact DRAM area and outline are undisclosed."
+      service_latency_ns: "Command service at the modeled channel is unavailable from the Keccak vehicle abstract. Replace this latency with measured random access."
+      activation_page: "A modeled open page from the SeDRAM timing and activation derivation, because the Keccak vehicle's actual page size is undisclosed."
+      read_burst_pj_per_bit: "Tied-rail read burst figure in a related 4 Gbit vehicle. Includes device circuits and burst background; the source has no published separated rail measurement."
+      write_burst_pj_per_bit: "Tied-rail write burst figure in a related 4 Gbit vehicle. Includes device circuits and burst background; the source has no published separated rail measurement."
+    attachments: [hybrid_sedram]
+attachments:
+  on_die:
+    kind: wire_2d
+    geometry: local
+    reach_mm: 30
+    source: "OpenRAM local H-tree and macro access derivation."
+    assumptions:
+      reach_mm: "Compatibility ceiling for a bank-local path, separate from the H-tree length derived from macro area."
+  hbm_interposer:
+    kind: interposer_25d
+    geometry: edge
+    outline_budget_mm2: 2800
+    gbps_per_mm: 1600
+    gbps_per_lane: 9.6
+    reference_route_mm: 4
+    reach_mm: 8
+    energy: 0.8
+    host_read_share: 0.5
+    latency_ns: 2
+    propagation_mm_per_ns: 150
+    source: "TSMC CoWoS product documentation and Lin et al., JSSC 2020 LIPINCON measurement. HBM3/HBM4 pin widths come from the memory SKU. https://doi.org/10.1109/JSSC.2019.2960207 https://3dfabric.tsmc.com/english/dedicatedFoundry/technology/cowos.htm"
+    assumptions:
+      "*": "The model uses an HBM PHY energy and latency envelope, a separate host read energy share, and a maximum interposer outline for a study design. Replace them with the selected PHY and interposer floorplan and rail measurements. Propagation uses a nominal effective relative permittivity of four."
+  cache_bridge:
+    kind: interposer_25d
+    geometry: edge
+    gbps_per_mm: 1070
+    gbps_per_lane: 8
+    reference_route_mm: 0.5
+    reach_mm: 2
+    energy: 0.56
+    latency_ns: 2
+    propagation_mm_per_ns: 150
+    source: "Lin et al., JSSC 2020 LIPINCON reports 0.56 pJ/b and 1.6 Tb/s/mm² at a 0.5 mm link, with 8 Gb/s per pin. https://doi.org/10.1109/JSSC.2019.2960207"
+    assumptions:
+      gbps_per_mm: "Edge routing ceiling for this bridge design; the source reports areal density in Tb/s/mm² and has no published beachfront measurement for this design."
+      reach_mm: "Package route eligibility limit for the bridge model. Replace with signal integrity and reach analysis at the chosen lane rate."
+      latency_ns: "Budget for bridge endpoints and clock-domain crossings beyond trace propagation; the published measurement does not specify this endpoint schedule."
+      propagation_mm_per_ns: "Nominal effective relative permittivity of four yields half vacuum signal velocity. Replace with the extracted dielectric path."
+  hybrid_sram:
+    kind: hybrid_bond_3d
+    geometry: area
+    pitch_um: 9
+    gbps_per_lane: 2
+    data_fraction: 0.25
+    reference_route_mm: 0
+    reach_mm: 0.1
+    energy: 0.296
+    latency_ns: 1
+    propagation_mm_per_ns: 150
+    source: "Lin et al., VLSI 2024, 9 µm hybrid PHY 0.296 pJ/b measured with 16 Gb/s PAM4. https://doi.org/10.1109/VLSITECHNOLOGYANDCIR46783.2024.10631440"
+    assumptions:
+      gbps_per_lane: "A slower binary lane represents this interface geometry. The published PAM4 operating point is a separate energy measurement."
+      data_fraction: "One quarter of geometrical sites carry payload. Replace with the actual signal, power and ground pad map."
+      reach_mm: "Limit for a small separately declared endpoint extension. The measured bonded-interface energy includes its own short contact."
+      reference_route_mm: "No independent endpoint extension is installed in the nominal interface. The hybrid contact is included in measured PHY energy."
+      latency_ns: "Nominal endpoint switching budget, until matching transmitter and receiver delay is measured."
+      propagation_mm_per_ns: "Nominal effective relative permittivity of four yields half vacuum signal velocity. Replace with the extracted dielectric path."
+  hybrid_sram_short:
+    pad_geometry: hybrid_sram
+    kind: hybrid_bond_3d
+    geometry: area
+    gbps_per_lane: 0.5
+    reference_route_mm: 0
+    reach_mm: 0.1
+    propagation_mm_per_ns: 150
+    source: "45 nm silicon link derivation with FasterCap hybrid-bond parasitics. Lin et al. VLSI 2024 demonstrates the 9 µm pitch. https://doi.org/10.1109/VLSITECHNOLOGYANDCIR46783.2024.10631440"
+    assumptions:
+      gbps_per_lane: "Data transfer clock chosen for a short parallel 45 nm bus, bounded by the derived endpoint timing."
+      reach_mm: "Limit for a small separately declared endpoint extension. The actual bonded interface is derived with silicon link characterization."
+      reference_route_mm: "No independent endpoint extension is installed in the nominal interface. The hybrid contact is included in derived circuit energy."
+      propagation_mm_per_ns: "Nominal effective relative permittivity of four yields half vacuum signal velocity. Replace with the extracted dielectric path."
+    derive:
+      kind: hybrid_bond_3d
+      clock_ghz: 0.5
+      activity: 0.5
+      source: "design: circuit clock and activity for the short parallel interface, using its shared bond pad geometry."
+      assumptions:
+        clock_ghz: "Parallel 45 nm bond clock used to derive the finite endpoint size and delivered lane rate."
+        activity: "Half the independent random bit values change on each transfer. Replace with measured workload-specific activity."
+  hybrid_sedram:
+    kind: hybrid_bond_3d
+    geometry: area
+    pitch_um: 3
+    gbps_per_lane: 0.26
+    data_fraction: 0.25
+    reference_route_mm: 0
+    reach_mm: 0.1
+    energy: 0.4
+    latency_ns: 1
+    propagation_mm_per_ns: 150
+    source: "Jiang et al., SSC-L 2022 gives 110k bonds/mm², 49152 I/O and 1596 GB/s. Pitch is the rounded inverse square root of bond density and lane rate is the rounded per-IO data rate. https://doi.org/10.1109/LSSC.2022.3171862"
+    proxy_inputs:
+      host endpoint and pad allocation:
+        source: "Jiang et al., SSC-L 2022 bond density and device port, and the catalog interposer PHY envelope used for host-side energy. https://doi.org/10.1109/LSSC.2022.3171862"
+        scope: "The physical budget derives pitch and lane rate from the paper. Payload pad fraction, receiver energy and receiver latency are model inputs without separate measurements on the SeDRAM endpoint."
+    assumptions:
+      data_fraction: "A quarter of pitch sites carry payload; replace with the device's actual pad and power map."
+      reference_route_mm: "No separately extended contact path is supplied; derive the bonding contact separately using the stated pitch."
+      reach_mm: "Limit for a separately specified endpoint extension. Replace with matching extracted interconnect geometry."
+      energy: "Use half the catalog HBM PHY energy envelope as the SeDRAM host endpoint proxy in both directions. The SeDRAM vehicle has no separate measured host endpoint figure. Device-side burst is charged only on the memory tier."
+      latency_ns: "Host endpoint delay envelope until the SeDRAM receiver and clock crossings are measured separately."
+      propagation_mm_per_ns: "Nominal effective relative permittivity of four yields half vacuum signal velocity. Replace with the extracted dielectric path."
+  lpddr_board:
+    kind: offchip
+    geometry: edge
+    gbps_per_mm: 160
+    gbps_per_lane: 8.533
+    reference_route_mm: 30
+    reach_mm: 70
+    energy: 4.0
+    latency_ns: 5
+    propagation_mm_per_ns: 150
+    source: "Design: board LPDDR host I/O and route budget using a Micron 19.9 W DRAM-power model and 293 GB/s at 1R:1W for system-scale context."
+    assumptions:
+      "*": "Fixed board PHY and reach envelope, pending lane rate and rail-current measurements for the selected module. Propagation uses nominal effective relative permittivity of four."
+  lpddr_organic:
+    kind: offchip
+    geometry: edge
+    gbps_per_mm: 640
+    gbps_per_lane: 8.533
+    reference_route_mm: 5
+    reach_mm: 15
+    energy: 3.0
+    latency_ns: 3
+    propagation_mm_per_ns: 150
+    source: "design: short on-package LPDDR I/O envelope for the characterized LPDDR device classes."
+    assumptions:
+      "*": "Physical PHY and reach budget for short package traces. Replace with the provider's routed trace and endpoint power model. Propagation uses nominal effective relative permittivity of four."
+  gddr_board:
+    kind: offchip
+    geometry: edge
+    gbps_per_mm: 320
+    gbps_per_lane: 20
+    reference_route_mm: 25
+    reach_mm: 50
+    energy: 7.0
+    latency_ns: 5
+    propagation_mm_per_ns: 150
+    source: "Design: short board GDDR6 reach envelope. AMD RX 7900 XTX provides the device lane rate. https://www.amd.com/en/products/graphics/desktops/radeon/7000-series/amd-radeon-rx-7900xtx.html"
+    assumptions:
+      "*": "Combined routing and PHY proxy, selected to represent this link class. Replace with power-rail and eye measurements. Propagation uses nominal effective relative permittivity of four."
+  ddr5_board:
+    kind: offchip
+    geometry: edge
+    gbps_per_mm: 160
+    gbps_per_lane: 6.4
+    reference_route_mm: 30
+    reach_mm: 70
+    energy: 4.0
+    latency_ns: 5
+    propagation_mm_per_ns: 150
+    source: "Design: single 32-bit DDR5-6400 module subchannel. Rate follows JEDEC JESD79-5C. Host escape density, reach and energy use the catalog's comparable parallel board PHY envelope."
+    assumptions:
+      "*": "Board link budget for a short module route. Replace endpoint costs and routing geometry with characterization of the chosen module, board and PHY. Propagation uses a nominal effective relative permittivity of four."
+  scaleup_board:
+    kind: serdes
+    geometry: edge
+    gbps_per_mm: 320
+    gbps_per_lane: 112
+    reference_route_mm: 250
+    reach_mm: 500
+    energy: 2.77
+    latency_ns: 1000
+    propagation_mm_per_ns: 150
+    source: "Zhong et al., JSSC 112 Gb/s SerDes at 31 dB uses 2.77 pJ/b. https://doi.org/10.1109/JSSC.2024.3499376"
+    assumptions:
+      gbps_per_mm: "Modeled edge payload density for a board scale-up port. Replace with routed lane breakout pitch."
+      reference_route_mm: "Nominal board or package-to-package distance for this topology. Replace with the physical harness distance."
+      reach_mm: "Nominal maximum length for board or short cable wiring. Replace with signal-integrity measurements at selected equalization settings."
+      latency_ns: "System-level endpoint and protocol latency for the study, separate from the published PHY energy measurement and path propagation."
+      propagation_mm_per_ns: "Nominal effective relative permittivity of four yields half vacuum signal velocity. Replace with the extracted dielectric path."
+  scaleup_optical:
+    kind: offchip
+    geometry: edge
+    gbps_per_mm: 320
+    gbps_per_lane: 112
+    reference_route_mm: 1000
+    reach_mm: 100000
+    energy: 8.0
+    latency_ns: 1500
+    propagation_mm_per_ns: 200
+    source: "design: exploratory optical module, conversion energy and endpoint budget."
+    assumptions:
+      "*": "Generic optical assembly estimate. Replace module latency, power and reach with a measured module implementation. Propagation uses nominal glass refractive index near 1.5."
+layout:
+  reticle_budget_mm2: 850
+  wafer_budget_mm2: 46225
+  edge_fraction: 0.7
+  external_link_on_die_fraction: 0.5
+  interposer_device_clearance_mm: 0.5
+  bond_edge_keepout_mm: 0.1
+  default_instances: 1
+  dies_per_record: 1
+  maximum_bond_fraction: 1.0
+  parallel_wires_per_bit: 1
+  switch_minimum_peer_ports: 1
+  device_characterization_channels: 1
+  device_characterization_read_fraction: 1.0
+  source: "Design: rectangular placement envelope and first-order thermal attribution. Cerebras WSE-3 product disclosure supplies the wafer-scale area envelope. https://www.cerebras.ai/chip"
+  assumptions:
+    reticle_budget_mm2: "Rounded-up single-reticle envelope for a study die. Replace with the specific lithography dimensions and reticle marks for the die."
+    edge_fraction: "The outer edge reserves a thirty-percent gap for corner, clock and power access. Replace with a floorplan."
+    external_link_on_die_fraction: "Half the unresolved energy in lateral or off-package links is assigned to the die until transmitter and receiver rail power are separately known."
+    interposer_device_clearance_mm: "Quarter-millimeter keep-out on each side of each memory package for initial floorplanning. Replace with assembly drawing clearances."
+    bond_edge_keepout_mm: "Each side of a bonded face reserves this alignment and edge margin. Replace with the stack's assembly keep-out drawing."

@@ -1,0 +1,82 @@
+"""Physical width and wire costs for a first-order, bank-striped on-die bus."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from math import ceil, floor, isfinite, sqrt
+
+from noblewoods.presets import HW_DIR
+from noblewoods.spec import load_yaml
+from silicon.links import area_from_width, characterize_link_detailed, inverter_width_um
+from silicon.tech import load_tech
+
+
+@lru_cache
+def _controller_policy():
+    return load_yaml(HW_DIR.parent / "fabric" / "routes.yaml")["controller"]
+
+
+@lru_cache
+def _characterize(technology, length_mm, clock_ghz, layer):
+    return characterize_link_detailed("controller_lane", technology, "wire_2d", length_mm=length_mm,
+                                      clock_ghz=clock_ghz, layer=layer, include_boundary_ff=True)
+
+
+def controller_route(name, area_mm2, banks, clock_ghz, requested_bytes_per_s, route_length_mm=None):
+    """Size lanes against per-bank and aggregate track budgets, then price the same physical route."""
+    if (type(banks) is not int or banks < 1 or not all(
+            isfinite(x) and x > 0 for x in (area_mm2, clock_ghz, requested_bytes_per_s))):
+        raise ValueError(f"{name}: give positive die area, controller clock, bank count and payload rate")
+    side_mm = sqrt(area_mm2)
+    length_mm = side_mm / 2 if route_length_mm is None else route_length_mm
+    if not isfinite(length_mm) or not 0 < length_mm <= side_mm * sqrt(2):
+        raise ValueError(f"{name}: route must be longer than zero and within the {side_mm * sqrt(2):g} mm die diagonal")
+    policy = _controller_policy()
+    lane, circuit = _characterize(policy["technology"], length_mm, clock_ghz, policy["layer"])
+    tech = load_tech(policy["technology"])
+    # This bidirectionally time-shared bus uses one launch and one capture register per conductor.
+    # The wire sizing's repeater area includes the first line driver; count the receiver separately.
+    receiver_width_um = inverter_width_um(tech, tech.circuit("full_swing")["rx_mult"])
+    area_per_lane_um2 = (circuit.cell_area_um2 + area_from_width(tech, receiver_width_um)
+                         + 2 * tech.circuit("boundary_ff")["area_um2"])
+    metal_track_area_per_lane_mm2 = lane.lane_area_um2 / 1e6
+    lane_bytes_per_s = lane.lane_rate_gbps * 1e9 / (8 * lane.wires_per_bit)
+    corridor_width_um = sqrt(area_mm2 / banks) * 1e3 * policy["maximum_track_share"]
+    corridor_lanes = floor(corridor_width_um / lane.lane_pitch_um)
+    metal_plane_lanes = floor(area_mm2 * policy["maximum_track_share"] / metal_track_area_per_lane_mm2)
+    lanes_per_bank = min(ceil(requested_bytes_per_s / (banks * lane_bytes_per_s)),
+                         corridor_lanes, metal_plane_lanes // banks)
+    if lanes_per_bank < 1:
+        raise ValueError(f"{name}: the die track budget cannot route one payload lane to each of {banks} banks")
+    lanes = banks * lanes_per_bank
+    assumptions = {
+        **policy["assumptions"],
+        "routing": ("One direct shared bus, striped evenly across bank corridors, with a half-die default route. "
+                    "Traffic must be bank-balanced to use the total lane rate. A placed floorplan is needed "
+                    "to confirm pin access, crossovers and controller fanout."),
+        "area_mm2": ("Repeater, receiver and launch/capture register area are priced. Controller arbitration, "
+                     "queues and clock distribution need controller RTL area or a routed netlist."),
+    }
+    config = {
+        "derive": {"kind": "wire_2d", "layer": policy["layer"], "length_mm": length_mm,
+                   "clock_ghz": clock_ghz, "include_boundary_ff": True},
+        "lanes": lanes,
+        "shared_directions": True,
+        "source": policy["source"],
+        "assumptions": assumptions,
+    }
+    provenance = {
+        "capacity_bytes_per_s": lanes * lane_bytes_per_s,
+        "requested_bytes_per_s": requested_bytes_per_s,
+        "routing_capacity_bytes_per_s": banks * min(corridor_lanes, metal_plane_lanes // banks) * lane_bytes_per_s,
+        "area_mm2": lanes * area_per_lane_um2 / 1e6,
+        "track_area_mm2": lanes * metal_track_area_per_lane_mm2,
+        "track_budget_mm2": area_mm2 * policy["maximum_track_share"],
+        "route_length_mm": length_mm,
+        "lane_count": lanes, "lanes_per_bank": lanes_per_bank, "clock_ghz": clock_ghz,
+        "lane_rate_gbps": lane.lane_rate_gbps, "lane_pitch_um": lane.lane_pitch_um,
+        "energy_pj_per_bit": lane.energy_pj_per_bit, "idle_w": lanes * lane.leakage_w_per_lane,
+        "latency_ns": lane.latency_ns, "source": f"{policy['source']} {lane.source}",
+        "assumptions": assumptions, "sizing_notes": circuit.notes,
+    }
+    return config, provenance

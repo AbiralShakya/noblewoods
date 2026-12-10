@@ -1,0 +1,8 @@
+hardware: fabric_hbm_in_package
+workload:
+  model: ../models/Llama-3.2-1B.config.json
+  phase: decode
+  batch: 1
+  context: 4096
+  parallelism:
+    tp: 4

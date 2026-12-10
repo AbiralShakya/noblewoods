@@ -1,0 +1,29 @@
+{
+  "what": "Measured HBM3E memory power and read bandwidth of three NVIDIA H200 GPUs (nvidia-smi memory power), released with the Ayna paper's artifact",
+  "source": {
+    "repo": "https://github.com/CMU-SAFARI/HBM-Power",
+    "commit": "61aada9a54ec349efde024b77f868b1a7ebeba0e",
+    "files": {
+      "case_studies/hbm3e_validation/data/emp_runs_tuning_summary.csv": "08e60089c28a688753baa6d3e0ddb5be5e49ad93077861d962aefc83bb5fb53f",
+      "case_studies/hbm3e_validation/data/emp_quick_145512.csv": "9355b2a6abf5fe1aff92beb937711c978b45bafb51c1f9e6fd78e4ed9993b3c8",
+      "case_studies/hbm3e_validation/data/emp_quick_145735.csv": "dae5ac04ef55a3dba2ca29bf86d9422f77fa9f5c7e43e04f5012b10eab64c24e"
+    },
+    "aggregation_quote": "Empirical aggregation: sample 1 uses `mem_w_steady` (total) and `mem_idle`; samples 2-3 use `random_read_total` and `idle_baseline` (`mem_power_W`). (case_studies/hbm3e_validation/README.md)",
+    "paper": "A. Olgun et al., MICRO 2026, arXiv:2610.14244, Section 6.2 / Fig. 22"
+  },
+  "units": [
+    {"sample": "emp_runs_tuning_summary.csv row read_rand", "read_GBps": 4523.3, "read_rand_total_W": 255.22, "idle_W": 44.95},
+    {"sample": "emp_quick_145512.csv", "read_GBps": 4520.6, "read_rand_total_W": 247.75, "idle_W": 35.55},
+    {"sample": "emp_quick_145735.csv", "read_GBps": 4517.3, "read_rand_total_W": 241.71, "idle_W": 34.75}
+  ],
+  "unit1_other_kernels": {
+    "read_const_00": {"bw_sustained_GBps": 4519.9, "mem_w_steady": 226.70},
+    "copy_rand": {"bw_sustained_GBps": 3977.5, "mem_w_steady": 212.81},
+    "write_const_00": {"bw_sustained_GBps": 4327.5, "mem_w_steady": 189.30}
+  },
+  "h200_peak": {
+    "bytes_per_s": 4.8e12,
+    "pseudo_channels": 192,
+    "source": "NVIDIA H200 product page (https://www.nvidia.com/en-us/data-center/h200/): 'the first GPU to offer 141 gigabytes (GB) of HBM3e memory at 4.8 terabytes per second (TB/s)'; 192 pseudo-channels per the Ayna case study ('Both results are multiplied by 192 pseudo-channels (H200)')"
+  }
+}

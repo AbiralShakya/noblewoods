@@ -1,0 +1,34 @@
+pools:
+  attention:
+    hardware: fabric_hbm
+    parallelism: {tp: 2}
+  projection:
+    hardware:
+      extends: fabric_sram_mesh
+      system:
+        packages: 2
+        between: {topology: ring, links_per_rank: 1}
+    parallelism: {tp: 2}
+    placement:
+      - {class: weight, level: sram}
+stages:
+  - name: attend
+    pool: attention
+    partition: attention
+    workload: &transformer
+      model: JackFram/llama-68m
+      revision: 9de84537b6aa98de634ad0fbb1608e9d6a019355
+      context: 128
+      precision: {weights: int4}
+  - name: expand
+    pool: projection
+    partition: ffn
+    workload: *transformer
+links:
+  residual_fabric: {attachment: scaleup_board, lanes: 8, lane_gbps: 45, length_mm: 100}
+transfers:
+  - {from: attend, to: expand, tensor: activation, link: residual_fabric}
+  - {from: expand, to: attend, tensor: activation, link: residual_fabric}
+schedule:
+  policy: layer_pipeline
+  requests: {decode_tokens: 8}

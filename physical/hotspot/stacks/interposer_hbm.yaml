@@ -1,0 +1,79 @@
+# 2.5D example: the 45 nm logic die beside two HBM stacks on a silicon interposer.
+# Written by hand to exercise the generator's multi-die tier, bulk-distributed DRAM
+# power and derived stack material. HBM outline and internal stack are assumptions
+# (see below): use this file for the mechanics, not for HBM temperatures, until a
+# datasheet outline and a measured stack resistance replace them.
+#
+# Layout (mm): logic die 10.086855 square at x=0, y=(22.5-10.086855)/2=6.2065725;
+# HBM stacks 11 x 11 at x=10.086855+0.5=10.586855, y=0 and y=11.5; footprint
+# 21.586855 x 22.5 (bounding box of the dies).
+name: example_25d_hbm
+footprint_mm: [21.586855, 22.5]
+grid: {rows: 64, cols: 64}
+source: >-
+  design: illustrative logic die and HBM placement with a 0.5 mm die-to-die gap.
+assumptions:
+  grid: 'Numerical grid of 64 cells along each package axis.'
+materials:
+  include: ../materials.yaml        # hbm_stack lives there
+stack:
+  - layer:
+      name: interposer
+      thickness_um: 100.0
+      material: silicon
+      assumptions:
+        thickness_um: >-
+          Silicon interposer thickness not stated; it lies below the dies, so it only couples them laterally.
+          Replace with the interposer drawing.
+  - layer:
+      name: ubump
+      thickness_um: 14.5
+      material: underfill
+      assumptions:
+        thickness_um: >-
+          TechInsights micro-bump height for 8-die HBM3 ("the micro-bump height is 14.5 um") used for the
+          die-to-interposer bumps, modelled as underfill only; it lies below the dies. Replace with the bump map.
+  - tier:
+      name: dies
+      face: down
+      height_um: 720.0
+      beol_um: 7.1128
+      device_um: 2.0
+      bulk_sublayers: 3
+      fill: mold_compound
+      junction: true
+      source: "HBM height 720 um (Samsung, as in hbm_stack); logic die and HBM outline below"
+      assumptions:
+        beol_um: >-
+          As in the tile stacks: 2.18 K mm2/W x 3.263 W/mK so the BEOL matches imec's measured 28 nm Rth,M7.
+          Replace with a 45 nm BEOL extraction.
+        device_um: 'Numerical: thin power layer at the device side.'
+        bulk_sublayers: 'Numerical: three sub-layers resolve the DRAM power spread over the stack height.'
+        dies: >-
+          HBM stack outline 11 x 11 mm is not verified (JEDEC's outline needs a login) and the logic die is drawn
+          as thick as the HBM stack (720 um) so the TIM is flat; both stand in until the package drawing exists.
+      dies:
+        - name: logic
+          rect_mm: [0.0, 6.2065725, 10.086855, 10.086855]
+          materials: {beol: beol, device: silicon, bulk: silicon}
+          device_power: logic
+        - name: hbm0
+          rect_mm: [10.586855, 0.0, 11.0, 11.0]
+          materials: {beol: beol, device: silicon, bulk: hbm_stack}
+          device_power: hbm_base
+          bulk_power: hbm_dram
+        - name: hbm1
+          rect_mm: [10.586855, 11.5, 11.0, 11.0]
+          materials: {beol: beol, device: silicon, bulk: hbm_stack}
+          device_power: hbm_base
+          bulk_power: hbm_dram
+  - layer:
+      name: tim1
+      thickness_um: 25.0
+      material: tim_grease
+      source: "Shin-Etsu X-23-7921-5 'Bond Line Thickness (um) 25' (see materials.yaml tim_grease)"
+off_stack_power: [lpddr]
+meta:
+  note: >-
+    HBM DRAM power (key hbm_dram) is spread over both stacks' bulk volume at uniform density; base-die/PHY
+    power (hbm_base) over both base-die device areas; lpddr is accepted as off-package power and not placed.

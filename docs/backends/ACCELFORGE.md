@@ -1,0 +1,315 @@
+# AccelForge GEMM and attention plans
+
+The base package installs AccelForge 1.0.567 at commit
+[`67189abac43f7545203b198950a4090445b2638b`](https://github.com/Accelergy-Project/accelforge/tree/67189abac43f7545203b198950a4090445b2638b).
+The mapper checks the installed version and source commit. This is the
+upstream default branch tip of December 7, 2026, newer than the
+[1.0.566 package release](https://pypi.org/project/accelforge/1.0.566/).
+The base package requires Python 3.12 or later and pins
+[`hwcomponents` 1.0.114](https://pypi.org/project/hwcomponents/1.0.114/),
+its required component packages, and the complete Python runtime dependency set.
+The Windows-only Colorama dependency is selected by its platform marker.
+Component model discovery is disabled. Physical prices come from the
+Noble Woods design.
+
+Install from the source checkout with Git and pip 25.3 or later.
+
+```bash
+python -m pip install --build-constraint constraints-accelforge-build.txt .
+```
+
+Run `noblewoods design DESIGN.yaml --detail --json-out result.json`. AccelForge
+is the default for supported accelerator operations. The evaluator chooses
+the fastest candidate at nominal clock from the plans it searches. The
+console and JSON report the resulting schedule, the [analytical physical
+floor](PHYSICAL_FLOORS.md), and the fallback for each unsupported operation.
+Use `options.mapper: analytic` for a run with the analytical mapper alone.
+Per-unit overrides keep AccelForge on unlisted units unless the wildcard
+names another mapper. Collectives use the configured interconnect model.
+Timeloop is reserved for independent comparisons through
+`noblewoods.run.verify_mapper`. In the source tools, `noblewoods run` and
+`noblewoods sweep` also accept `--verify-mapper timeloop N`.
+
+The detailed operation report records tile sizes, native actions in bits or
+MAC operations, buffer lifetimes, physical traffic, service terms and the
+binding resource. The evaluator ranks alternative joined plans with its
+shared compute, memory, route and energy models at nominal clock. A serving
+graph reports mapping and bound information for each stage.
+
+## Mapping scope
+
+AccelForge plans dense GEMMs with explicit dimensions and distinct tensor
+operands on weight-stationary systolic arrays. An output panel covers a
+group, a row range and a column range. Independent panels execute in waves
+across the installed banks. The loop tree uses the active PE rows and columns,
+the stationary weight register, and the tensor storage widths. Partial sums
+use the declared accumulator format. The candidate set varies output panel
+sizes, accumulator placement, and whether to retain an input panel for reuse
+across column folds. Each column fold drains before the accumulator is reused.
+The search tries widths of one column fold, a whole-fold share across banks,
+and the full output. For an accumulator without cached input, it also tries
+sub-fold widths sized to the free SRAM for one row, up to one array height,
+or the full output height. For each width and placement, it tries the largest
+fitting row count and caps that count at the array height for a second choice.
+
+The evaluator uses the declared tensor homes and adds the traffic of required
+staging paths. It reserves resident tensors, staging, controller buffers and
+fused scratch before offering a bank-local workspace budget. A retained input
+and an accumulator can be live together. Their rounded capacities must fit
+in the same bank, and the selected reservation appears in the tier's scratch
+ledger. Each array slot is provisioned for the largest panel assigned to it.
+
+Candidate ranking uses the shared kernel service model at nominal clock.
+It accounts for compute timing, occupied input ports, DRAM command and data
+service, the physical links, and each bank corridor on a
+controller route. A wave takes the longest bank service, including when
+its panels have different widths. Per-unit SRAM is priced at its
+service rate per bank. The same evaluator accounts for memory and link energy,
+stationary register loads, and the final schedule and power limits.
+The report reconciles charged register writes with the native operand
+values. A broadcast writes each value into its destination register.
+The shift-chain model charges the stated array-depth shifts per value.
+An edge fold retains its issue time and writes its valid operands.
+
+Standalone contractions with preloaded operands or initial result reads, as
+well as GPU matrix units, use the analytical mapper. The detailed report
+gives the reason for each fallback. An impossible bank capacity and a
+bounded search that exhausts its candidates have distinct diagnostics. An
+irregular placed bank map and port contention between concurrently
+scheduled kernels are outside the capacity and service model.
+
+## Joined projections
+
+The model builder declares conversions of projection operands and the
+epilogue's data dependency on the result. The mapper joins the conversion,
+stationary contraction, and epilogue einsums in one AccelForge sequential
+loop tree. Supported epilogues include bias, elementwise activations,
+paired gate/up activations, and row sampling. The stored weight format can
+differ from the compute format. INT4 and INT8 storage actions keep their
+actual packed widths, and the conversion supplies the declared compute
+format to the stationary registers. Any repeated conversion is charged as
+issued vector work in the evaluator.
+
+The gate/up consumer reads both projection halves in each output panel.
+The mapper compares complete-row sampling in local SRAM with a banked
+projection for single-row decode when the hardware declares a routed
+shared tier. The banked projection puts each vocabulary slice and its
+local maximum in separate aligned buffers at that tier. A coordinator
+reads those buffers, normalizes the complete row, and performs final
+sampling. The write and read phases are ordered. Each phase uses its own
+bank service and memory transactions. With latency enabled, first-beat
+and completion costs also apply separately to each phase, and detailed
+path timings are relative to that phase. The coordinator can recompute
+exponentials when its local workspace is limited.
+
+With tensor parallelism across chips, each LM-head projection produces
+a vocabulary shard. The default sampler scans these shards in tiles. Set
+`workload.build.sampling_tile_columns` to the maximum columns **per rank**
+in one tile. The software default of 1024 corresponds to a 4 KiB fp32 slice
+per row on each sender. Every tile all-gather charges a startup, endpoint accesses and inter-rank payload.
+A strided multirow slice is packed directly into the sender's block of the
+receive tile. The in-place collective reads that block and fills the peer
+blocks. A contiguous slice can be gathered directly from the head output.
+The allocation holds one fp32 word per row and gathered lane, rounded to the
+next power of two per row for pairwise reduction. Short final gathers carry
+only the remaining columns. Padded token IDs are excluded. Receives, widening,
+reductions, tree descent and predicate writes reuse the same tile.
+
+`sampling_policy: categorical` uses a positive `sampling_temperature`
+(default 1). One pass finds each row's global maximum. Two more passes
+recompute transformed scores and shifted exponentials. Each pass that sums
+weights combines neighbors in a balanced binary tree. Tile sums feed a
+compensated nondecreasing fp32 row sum. A zero-mass tile preserves both
+accumulator words. The second pass forms a threshold from the total and one
+supplied uniform in [0, 1) per row. The third pass replays the same sums.
+A threshold in a tile's half-open prefix interval descends the tile's binary
+tree. Each pair stores its split and its total in the same two slots. A
+positive-infinity split prevents selection of an empty right subtree. At each
+descent level the two slots become child thresholds. The final reduction
+returns the winning global int32 token ID. Tile order, followed by rank and
+lane order, defines the inverse CDF. All ranks use the same row uniforms.
+Uniform generation is external. FP32 rounding and exponential underflow apply.
+
+`sampling_policy: greedy` uses one pass and breaks ties with the lowest
+global token ID. Both policies apply a configured logit softcap before the
+maximum or equality test. For a cap `c` the predicated small-argument path
+returns the input for `abs(x/c) <= 2^-12`. The other path uses
+`z = expm1(-2 * abs(x/c))` and `c * copysign(z/(2+z), x)`.
+The model charges both paths and the selection. With temperature above one,
+the categorical kernel halves both scores before subtraction and restores
+the scale after division to handle opposite-sign fp32 extremes.
+
+`sampling_implementation: materialized` selects a complete all-gather and
+a full fp32 mass tree for unit-temperature categorical sampling. A single
+rank reads its local head output directly. The model charges every level and the final int32 selection mask.
+Serial, fully defined scratch values can occupy the same physical storage
+slot. Overlapping inputs and outputs occupy distinct slots. Training retains
+the vocabulary-parallel loss. The default streaming implementation also
+applies to single-rank decode and prefill. A single rank loads each tile
+from local logits without a collective. Select `sampling_implementation:
+row_epilogue` to use the single-rank, unit-temperature projection epilogue
+described above.
+
+Stages on a shared pool compile their permanent tensor homes before mapping
+each call. A prompt and its decode stage can share checkpoint weights and
+the growing cache for that request. Independent request classes can share
+identical immutable weights while keeping their own KV and recurrent state.
+Co-resident proposal and verifier stages retain their model allocations
+across reachable round outcomes. The draft also keeps a local score shard
+and candidate ID for each proposal through verification. Acceptance and
+correction kernels are outside the modeled step.
+
+Each active stage accounts for peer allocations, its own activations, staging
+and mapping workspace. Eligible buffers can use a later placement tier, whose
+accesses and routes are priced. Placement follows the specified pins, tier
+preferences and reuse order. A capacity failure describes the chosen placement.
+The planner does not enumerate all possible tensor packings.
+
+The bank ledger reserves the live rows, shared exchange buffers, matrix
+partial sums, and conversion tiles. A complete-row tile can use a larger
+workspace slot when fewer arrays can be active in a wave. An epilogue with an untyped
+dependency or an external consumer of a required intermediate uses
+the analytical fusion path.
+
+## Joined attention
+
+A supported typed attention group has QK, stable row softmax and PV,
+with a leading operand conversion when the stored formats require it.
+The declared key domain can be unmasked, causal or sliding. Several query
+heads can share one KV head. The search tries every equal-size cohort
+whose size divides the number of query heads per KV head. A wider cohort
+shares K and V reads. Narrower cohorts can use more arrays and charge any
+additional reads.
+
+A pipelined array can keep issuing output-column folds when it reserves
+an accumulator stripe for each in-flight column tile. AccelForge supplies
+the action counts for those folds. The schedule uses the array's declared
+fold pipeline and actual reserved stripes. When the bank provides fewer
+stripes, a batch of folds drains before its workspace is reused.
+
+A common query block and key-tile partition governs both contractions
+and the vector reductions. Wholly masked key tiles are skipped.
+The search compares full-row and online softmax for each supported head
+cohort. An online plan holds the query and carries the running row
+maximum, denominator, and weighted value sum in bank-local SRAM. It
+can fit even when the complete score row, exponentials, and
+probabilities exceed the bank's available workspace.
+
+Each key tile calculates a new row maximum and rescales the previous
+denominator and weighted value sum with one additional exponential per
+continuing query head. The new probabilities multiply the tile's values
+before the next tile reads that state. The final normalization divides
+each output element by the completed denominator. The shared evaluator
+charges the rescale arithmetic, probability and output conversions, and
+state traffic. It also reserves the concurrently live buffers. Row masks
+limit each tile's active query interval. The bank keeps a query block
+throughout its key sequence. The reported key steps include the
+intervals, state slots, and output release. Each row alternates two
+local slots for its maximum, denominator, and weighted value sum. The
+incoming native roles read the slot written by that row's preceding
+step, and the outgoing roles write the other slot. Changing the slot
+binding carries the state across tiles without a memory copy.
+[FlashAttention-2, Algorithm 1](https://arxiv.org/abs/2307.08691)
+
+The two algorithms agree in exact arithmetic. Their intermediate casts
+and rounding can differ with the declared operand and reduction
+formats. AccelForge evaluates the work and storage of these schedules.
+The full numeric lowering is a property of the target implementation.
+
+For a single query position per head, the search also considers split-KV
+attention when the hardware provides a shared tier reachable by the
+participating banks. Each producer bank handles a disjoint key interval
+and publishes its row maximum, denominator, and unnormalized weighted
+value sum. A coordinator reduces the maxima in a separate phase. It then scans the
+shard records in key order, rescales each partial denominator and output
+to the common maximum, and normalizes the result. The coordinator stages
+one head cohort's record at a time. The shared evaluator charges the partial-state
+mailbox, route service, conversions, exponentials, and rescaled sums.
+The search prices this schedule alongside full-row and bank-local online
+attention. [Flash-Decoding](https://crfm.stanford.edu/2023/10/12/flashdecoding.html)
+
+Set `options: {mapper_options: {attention_split: disabled}}` in a design, or
+run `noblewoods design CONFIG --mapper-option attention_split=disabled`, to
+remove split-KV schedules from this search while keeping full-row and
+bank-local online attention. The default `auto` prices all three. The console and the JSON `mapping` section
+report the chosen setting, so a design with split-KV disabled is an ordinary
+configuration for a controlled comparison. Write `disabled` rather than `off`,
+since YAML reads an unquoted `off` as false.
+
+The visited rectangles include issued work at array edges and masked positions,
+while the declared key interval determines which positions enter the
+reduction. The report keeps backing KV traffic, local intermediates and
+issued contraction and vector work distinct.
+
+The evaluator charges both joined mapping types through the shared bank,
+DRAM, route, compute, schedule and energy ledgers. Array slots are assigned
+round-robin to the declared SRAM regions. When several active arrays share
+one region, their traffic shares its port. Each wave charges the busiest
+region. The physical floor continues to use the required workload. Sparse
+or indexed attention and arbitrary untyped fusion groups use the analytical
+path with a reason.
+
+The online physical floor caps the declared vector obligations at the
+work issued by the lowering. This can reduce the division obligation
+when the output is narrower than the key domain. The original
+contraction work still applies. The scheduled cost includes state
+updates, traffic, and any padding in the selected tiles.
+
+The projection GEMV activity report gives installed-array and occupied-bank
+utilization during native matrix service. Output-column tiling distributes
+independent columns across banks. The report also counts projections that fit
+in one bank wave. With a single input row, the stationary weight-load period
+and array fill/drain still apply on each bank.
+
+On the exploratory wafer, the reported regions are the whole cells of the
+candidate reticle grid within the process's usable wafer circle. Array
+counts, SRAM ports and capacity scale with the retained cells. Links join
+neighboring installed cells, with separate conductors for each direction.
+Installed cost prices whole processed wafers at the stated saleable yield.
+Joined workspace stays within its assigned SRAM regions. When all readers
+use the same typed KV view, allocated cache extents
+determine fixed contiguous blocks per KV head across reticles. A bank reads
+each block from its owner regardless of the selected attention schedule.
+Incompatible or untyped views share the standard striped backing layout.
+Rebased key positions wrap within the
+declared storage extent. Same-head reads of the same interval
+can multicast within a wave. Updates without a mapped bank schedule use
+the rank-wide transfer path. Split-KV query slices multicast once per
+head cohort in each wave. Each multicast bills one backing SRAM
+read, while the local copies at consuming banks retain their own
+workspace traffic. The striped activation model apportions useful bytes
+evenly across reticles. Resident
+activation requests follow the existing striped layout and route over the
+stitch links to the reticles that request them. Output-column tiles that
+share one backing input slice can receive the same stream. Other inputs
+take separate routes to their consuming regions. Row-partitioned
+projections that reuse weights on different reticles read from one
+striped backing copy. Each multicast tree
+forwards a stream and sends one copy over each shared directed edge.
+Independent directions can forward concurrently, including at the same
+router. Sources reserve contiguous flit intervals at the offsets of
+each hop, so forwarding uses a path pipeline without intermediate
+packet buffering. Competing streams wait only for reservations that
+overlap one of their directed links. The ordered memory phases still
+enforce completion of shard writes and the partial-maximum scan before
+the final reduction. Mailbox streams arrive in scan order at the
+coordinator's single record slot. Their earlier hops can overlap when
+they use different links. The schedule prices the declared link clock,
+registered forwarding and energy for traversed links. It assumes
+concurrent directional ports, which require verification against a
+physical router implementation.
+[Cerebras SDK distributed GEMV](https://cerebras-sdk-docs-120.netlify.app/csl/code-examples/tutorial-gemv-08-routes-3)
+
+Vocabulary shards on the wafer retain logits and shard maxima in
+producer-local SRAM until the coordinator reads them. The region housing
+each shard must have room for its local weights, other residents, and
+mailbox slice. Ordered stitch transfers carry the maxima and logits to
+the coordinator for whole-row normalization within the rank. Each logit
+scan reads the producer slices in vocabulary order. Local SRAM service
+charges the occupied reticles, and the full kernel charges stitch
+service alongside projection and vector work. Detailed wave timestamps
+cover local bank and memory paths, with stitch service reported per
+dependency phase. The wafer configuration is exploratory.
+Compiling exact reticle placement, including the KV cache layout across
+head cohorts, and characterizing router arbitration remain prerequisites
+for comparing its throughput with a physical system.

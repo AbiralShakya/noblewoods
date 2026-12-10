@@ -1,0 +1,117 @@
+controller:
+  source: "Design: physically striped open-row channels and a bounded direction drain. Row access and bus constraints follow the DRAM timing standards in the device records."
+  activates_per_tFAW: 4
+  reference_refresh_rate_multiplier: 1.0
+  scattered_row_reuse_fraction: 0.0
+  refresh_sensitivity_fraction: 0.10
+  read_mix_step: 0.10
+  assumptions:
+    scattered_row_reuse_fraction: "Independent scattered transactions are charged cold rows because the mapper exposes byte counts, not a repeated-address trace. Replace with the measured or simulated row-hit ratio of the declared access pattern."
+    refresh_sensitivity_fraction: "Engineering sensitivity perturbation rather than a vendor temperature bin; replace with the temperature range or refresh duration that the design must tolerate."
+    read_mix_step: "Sensitivity changes the read share at fixed total transferred bytes; it is not a controller workload measurement."
+  policy: "Stream bursts are striped across banks and bank groups to amortize activation over a page. Scattered rows have random bank-group adjacency and one activation per channel chunk. R/W direction drains one open page by default."
+
+devices:
+  ddr5:
+    archive: ddr5
+    refresh_mode: all_bank
+    source: "JEDEC JESD79-5C 6400B resolved timing and 32-bit DDR5 subchannel organization from the repository Ramulator DDR5 archive."
+  lpddr5:
+    archive: lpddr5
+    refresh_mode: per_bank
+    source: "JEDEC JESD209-5C 6400 LPDDR5 timing and x16 bank-group organization from the repository Ramulator LPDDR5 archive."
+  lpddr5x:
+    archive: lpddr5
+    refresh_mode: per_bank
+    source: "JEDEC JESD209-5C LPDDR5 array timing and x16 organization from the repository Ramulator LPDDR5 archive; LPDDR5X pin rate is independently specified."
+    caveat: "LPDDR5 core-cycle minima are used as an LPDDR5X proxy; pin-rate-dependent burst cadence follows the configured rate."
+  hbm2:
+    archive: hbm2
+    refresh_mode: per_bank
+    source: "JEDEC JESD235D HBM1/HBM2 pseudochannel organization and repository Ramulator HBM2 resolved timing. https://www.jedec.org/sites/default/files/docs/JESD235D.pdf"
+    caveat: "The public specification defines the protocol; the archive marks several HBM core timing values as simulator estimates, so they are explicit proxies."
+  hbm2e:
+    archive: hbm2
+    refresh_mode: per_bank
+    source: "JEDEC JESD235D HBM pseudochannel organization and Samsung Flashbolt HBM2E interface rate. Core timing uses the repository Ramulator HBM2 resolved table. https://www.jedec.org/sites/default/files/docs/JESD235D.pdf https://news.samsung.com/global/samsung-begins-mass-production-of-industrys-first-16gb-high-bandwidth-memory-2e"
+    caveat: "HBM2 minimum command timings are transport proxies for the HBM2E generation; none are fitted to an accelerator."
+  hbm3:
+    archive: hbm3
+    refresh_mode: per_bank
+    source: "JEDEC JESD238B.01 HBM3 channel and pseudochannel protocol. Published HBM3 width uses the repository Ramulator HBM3 resolved timing table. https://www.jedec.org/standards-documents/docs/jesd238b01"
+    caveat: "The archive labels several HBM3 array timing values as simulator estimates. Configured DQ width and pin rate are independent."
+  hbm3e:
+    archive: hbm3
+    refresh_mode: per_bank
+    source: "JEDEC JESD238B.01 HBM3 channel protocol and Micron HBM3E device interface. Array timing uses the repository Ramulator HBM3 resolved table. https://www.jedec.org/standards-documents/docs/jesd238b01 https://www.micron.com/products/memory/hbm/hbm3e"
+    caveat: "HBM3 command timing proxies are used without GPU benchmark calibration."
+  hbm4:
+    archive: hbm3
+    channels_per_instance: 32
+    refresh_mode: per_bank
+    source: "JEDEC JESD270-4 HBM4 organization of 32 channels and 2048 data wires. Core timing uses the repository Ramulator HBM3 table because an HBM4 part's register-bin data is unavailable. https://www.jedec.org/news/pressreleases/jedec-publishes-hbm4-standard"
+    caveat: "HBM3 array timing proxy. Device pin rate and HBM4 channel count are independently specified."
+  gddr6:
+    source: "Samsung K4Z80325BC C-die Revision 1.3, January 2020, Tables 1, 27, 91 and 92 and note 37. Micron MT61K512M32 product brief confirms two x16 channels and 16n prefetch for the 16 Gb class. https://xonstorage.z8.web.core.windows.net/pdf/samsung_k4z80325bchc14_apr22_xonlink.pdf https://www.mouser.com/datasheet/2/671/Micron_08232024_gddr6_sgram_16gb_brief_1578719-3484493.pdf"
+    caveat: "Samsung 8 Gb command timings serve as a disclosed proxy for an unmatched GDDR6 density or speed grade. At 16 Gb, the page size follows the corresponding device organization; the refresh duration remains the C-die timing proxy."
+    channels_per_instance: 2
+    pseudochannels_per_channel: 1
+    bits_per_pseudochannel: 16
+    banks_per_pseudochannel: 16
+    bank_groups: 4
+    pin_transfers_per_clock: 8
+    prefetch_beats: 16
+    page_bytes: 2KiB
+    dense_page_bytes: 4KiB
+    dense_page_from: 16Gib
+    refresh_mode: all_bank
+    refresh_mode_per_bank_targets: 16
+    timing_ns:
+      tRCD_read: 15
+      tRCD_write: 9
+      tRP: 15
+      tRAS: 30
+      tRC: 45
+      tRRD_S: 4
+      tRRD_L: 4
+      tFAW: 16
+      tWR: 15
+      tWTR_S: 4
+      tWTR_L: 4
+      tRFC_all: 120
+      tRFC_bank: 60
+      tREFI: 1900
+      tRREFD: 8
+    timing_cycles:
+      tRRD_S: 2
+      tRRD_L: 2
+      tFAW: 8
+      tRTP: 4
+      tCL: 24
+      tCWL: 7
+      tCCD_S: 2
+      tCCD_L: 4
+      tWTR_S: 2
+      tWTR_L: 4
+      tRTW: 25
+    assumptions:
+      tCWL: "Valid programmable write latency from Table 27 as illustrated in the timing figures; replace with the card register value, which is undisclosed."
+      tRTW: "Table 92 note 37 uses CL + BL/4 - WL + bus guard + three cycles. Replace the one-cycle board guard with measured read-to-write PHY turnaround or the quoted controller requirement."
+      refresh_mode: "Model all-bank refresh as the conservative standard mode when the accelerator's programmed mode is undisclosed. The profile also supports per-bank refresh."
+  sedram:
+    source: "Wang et al., Electronics 2023, 128 Mbit independently controlled single-bank channels, each with 128-bit read/write dataline. Jiang et al., SSC-L 2022, 49152 I/Os and 1596 GB/s. Timing proxy uses the JEDEC JESD209-5C LPDDR5 array measurements encoded by the repository Ramulator resolved table. https://doi.org/10.3390/electronics12051077 https://doi.org/10.1109/LSSC.2022.3171862"
+    caveat: "The SeDRAM array timing and row layout are not publicly specified for the Jiang stack. An LPDDR-family row cycle and a 2 KiB page yield a transparent array proxy; the single-bank/channel organization and rated DQ rate remain independent."
+    bits_per_pseudochannel: 128
+    pseudochannels_per_channel: 1
+    banks_per_pseudochannel: 1
+    bank_groups: 1
+    pin_transfers_per_clock: 1
+    prefetch_beats: 1
+    page_bytes: 2KiB
+    bank_capacity: 128Mib
+    refresh_window_ns: 32000000
+    refresh_mode: array_rows
+    timing_proxy: lpddr5
+    assumptions:
+      page_bytes: "Open page width proxy taken from the LPDDR array organization because the bonded device page layout is undisclosed."
+      refresh_window_ns: "LPDDR-family refresh retention window used to bound single-array refresh because the SeDRAM vehicle retention specification is undisclosed."

@@ -1,0 +1,126 @@
+# Values stack_from_hardware (noblewoods/backends/hotspot.py) uses where a HardwareSpec states
+# nothing. Each record's `source` covers its value, or the value is listed under `assumptions`
+# with why it is used and how it will be replaced; `why` (when present) is the text recorded in a
+# generated stack. stack_from_hardware(assume={key: value}) overrides any of them per call.
+top_die_um:
+  value: 150.0
+  assumptions:
+    value: 'No die thickness in the spec; 150 um is HotSpot 7.0''s default chip thickness (examples/*/example.config
+      ''-t_chip 0.00015''), used for every die that faces the TIM. Replace with the package drawing .'
+tsv_die_um:
+  value: 50.0
+  assumptions:
+    value: A die below another die needs TSVs and is thinned; TechInsights measured 37-55 um TSV DRAM dies in HBM3,
+      and 50 um lies in that range. Replace with the stack drawing.
+beol_um:
+  value: 7.1128
+  assumptions:
+    value: 'Chosen so the BEOL layer''s vertical resistance equals imec''s measured ''Rth, M7 = 2.18 mm2-K/W'' of
+      a 28 nm 8-metal chip with the beol material''s conductivity; replace with a 45 nm BEOL thermal extraction.
+      Derived: 2.18 K mm2/W x (4.47 um / 1.37 K mm2/W) = 7.1128 um (physical/hotspot/materials.yaml beol).'
+  why: Chosen so the BEOL layer's vertical resistance equals imec's measured 'Rth, M7 = 2.18 mm2-K/W' of a 28 nm
+    8-metal chip with the beol material's conductivity; replace with a 45 nm BEOL thermal extraction.
+device_um:
+  value: 2.0
+  assumptions:
+    value: 'Numerical: power is injected into a thin silicon layer at the device surface.'
+bulk_sublayers:
+  value: 1
+  assumptions:
+    value: 'Numerical: represent bulk silicon as one layer through its thickness.'
+bond_um:
+  value: 1.0
+  assumptions:
+    value: 'Hybrid bond layer between stacked dies: imec/WD report a 98 nm SiCN cap but not the Cu pad depth; 1
+      um bounds pad plus cap. Replace with the bond process cross-section.'
+interposer_um:
+  value: 100.0
+  assumptions:
+    value: Silicon interposer thickness not in the spec; it lies below the dies (no path to ambient with HotSpot's
+      secondary path off), so it only couples dies laterally.
+ubump_um:
+  value: 14.5
+  assumptions:
+    value: Micro-bump height measured by TechInsights for 8-die HBM3, used for die-to-interposer bumps and modelled
+      as underfill only (Cu bumps ignored, a lower bound on conduction).
+gap_mm:
+  value: 0.5
+  assumptions:
+    value: 'Assumed die-to-die gap. Replace with a dimension from the interposer floorplan.'
+fill_3d:
+  value: silicon
+  assumptions:
+    value: 'The ring around a smaller die in a 3D stack is filled to give the next layer a flat surface; modelled
+      as structural silicon.'
+fill_25d:
+  value: mold_compound
+  assumptions:
+    value: Space between dies on the interposer is mold compound (Henkel GR 700, 0.9 W/mK).
+tim:
+  value: tim_grease
+  assumptions:
+    value: TIM1 is the Shin-Etsu X-23-7921-5 grease (25 um bond line, datasheet resistance).
+tim_um:
+  value: 25.0
+  source: Shin-Etsu X-23-7921-5 datasheet 'Bond Line Thickness (um) 25'.
+hbm_outline_mm:
+  value:
+  - 11.0
+  - 11.0
+  assumptions:
+    value: HBM stack outline not in the spec and not verified (JEDEC's outline needs a login); 11 x 11 mm stands
+      in until the stack's datasheet outline is used.
+hbm_height_um:
+  value: 720.0
+  source: 'Samsung: ''The thickness of the package (720um)'' for 8- and 12-high HBM (physical/hotspot/materials.yaml
+    hbm_stack).'
+hbm_material:
+  value: hbm_stack
+  assumptions:
+    value: Series stack of 12 x 37 um DRAM dies and 11 x 7 um gaps (materials.yaml hbm_stack, itself with listed
+      assumptions).
+stacked_die_without_area:
+  value: compute_footprint
+  assumptions:
+    value: A stacked_3d level with no area_mm2 is drawn with the compute die's footprint (wafer-on-wafer bonding).
+order_3d:
+  value: dram_below_sram_above
+  assumptions:
+    value: 'Dies of a 3D column from substrate to heat sink: stacked levels that are not SRAM, then the compute
+      die, then SRAM levels (the compute die is bonded to both); the spec does not state the order. Pass order=[...].'
+faces:
+  value: bottom_up_others_down
+  assumptions:
+    value: In a stack of several dies the bottom die faces up (device side toward the bond above) and the others
+      face down, so a two-die stack is face-to-face; a single die faces down (flip chip). Not in the spec.
+layout:
+  value: slab
+  assumptions:
+    value: 'On-die blocks with area_mm2 are drawn as a row: the first as a square, the rest as rectangles of the
+      same height; dies are squares; 2.5D dies sit in a row, vertically
+      centred. Positions are not in the spec.'
+no_area_units:
+  value: spread_over_compute_blocks
+  assumptions:
+    value: Compute units and on-die levels without area_mm2 dissipate uniformly over the compute units' blocks (if
+      area is left on the die, over that remainder instead).
+hbm_power:
+  value: stack_volume
+  assumptions:
+    value: An HBM level's power is spread uniformly through its stack volume (the base-die / core split is not in
+      the spec).
+flat_top:
+  value: silicon_spacer
+  assumptions:
+    value: Columns shorter than the tallest die get silicon on top so the TIM is flat (a thicker die or a spacer,
+      as packages with HBM do); not in the spec.
+grid:
+  value: 32_short_side
+  short_side_cells: 32
+  assumptions:
+    value: >-
+      Numerical resolution of the short side. The long-side resolution scales
+      with the package aspect ratio.
+    short_side_cells: >-
+      Mesh resolution for the thermal solver. Increase the resolution to check
+      sensitivity at the same geometry and power.

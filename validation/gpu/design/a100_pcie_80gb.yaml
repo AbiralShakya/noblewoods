@@ -1,0 +1,107 @@
+format: noblewoods.timing/1
+name: NVIDIA A100 80GB PCIe
+tech: TSMC N7
+meta:
+  residency:
+    allowed_classes: {smem: []}
+  timing:
+    sources:
+      datasheet: https://www.nvidia.com/content/dam/en-zz/Solutions/Data-Center/a100/pdf/nvidia-a100-datasheet-nvidia-us-2188504-web.pdf
+      architecture: https://www.nvidia.com/content/dam/en-zz/Solutions/Data-Center/nvidia-ampere-architecture-whitepaper.pdf
+      arithmetic: https://docs.nvidia.com/cuda/archive/12.9.2/cuda-c-programming-guide/index.html#arithmetic-instructions
+      comparisons: https://docs.nvidia.com/cuda/cuda-c-best-practices-guide/index.html#arithmetic-instructions
+      shared_memory: https://docs.nvidia.com/cuda/ampere-tuning-guide/index.html#unified-shared-memory-l1-texture-cache
+    limitations:
+      - The published HBM2e rate includes the data interface on the silicon interposer.
+      - Global traffic traverses the 40 MiB L2 and SM operand paths. The whitepaper gives a 5120 B/cycle L2 read ceiling and leaves its shared read/write rate and SM operand intake bound undisclosed.
+      - Global transfers use a bank-striped DRAM timing model. Cache hits, the card's address mapping, register-path contention and CUDA launch overhead are unresolved.
+      - Fused transient traffic uses the aggregate bank-conflict-free SM scratch rate. Register-resident portions and CUDA thread-block occupancy are unresolved.
+    memory_paths:
+      smem:
+        attachment: on-die distributed SM scratch
+      hbm:
+        attachment: silicon interposer
+        data_io_bits: 5120
+        device_io_bits: 1024
+        lane_rate_gbps: 3.0234375
+    board_power_rating_w: 300
+compute:
+  - name: tensor_core
+    kind: tensor_core
+    count: 432
+    freq_ghz: 1.41
+    shape: [8, 4, 8]
+    macs_per_pe_per_cycle: {bf16: 32, fp16: 32}
+    executes: [matmul]
+    source: >-
+      NVIDIA Ampere architecture whitepaper pp. 19, 21, 24 and Table 4 describe GA100 in the original A100.
+      108 SMs × 4 Tensor Cores × 256 dense FMA/cycle × 1.41 GHz × 2 operations/FMA
+      gives 311.87 TFLOP/s, rounded to 312 in the A100 PCIe datasheet.
+  - name: cuda_cores
+    kind: vector
+    count: 108
+    freq_ghz: 1.41
+    flops_per_cycle: 128
+    vector_rates: {fma: 64, add: 64, mul: 64, compare: 64, convert: 16, reduce: 64, rotate: 64}
+    executes: [vector, gather]
+    concurrent_with: [sfu]
+    source: CUDA C++ Programming Guide 12.9, native arithmetic throughput table, compute capability 8.0.
+    assumptions:
+      vector_rates.reduce: One FP32 arithmetic instruction per reduction primitive. Shuffle and synchronization costs are outside this bound.
+      vector_rates.rotate: Rotary arithmetic is priced at its FP32 arithmetic issuance rate.
+  - name: sfu
+    kind: vector
+    count: 108
+    freq_ghz: 1.41
+    vector_rates: {exp: 16, rsqrt: 16, div: 16}
+    executes: [vector]
+    concurrent_with: [cuda_cores]
+    source: CUDA C++ Programming Guide 12.9, native arithmetic throughput table, compute capability 8.0.
+    assumptions:
+      vector_rates.exp: One base-two exponent instruction per exponent primitive. Extra range and base conversion instructions are outside this bound.
+      vector_rates.div: Reciprocal issuance bounds division. Multiplication and refinement are outside this bound.
+memory:
+  - name: smem
+    capacity: 17712KiB
+    bandwidth: 19.49184TB/s
+    energy_pj_per_bit: null
+    technology: sram
+    location: on_die
+    stream_efficiency: 1.0
+    access_granularity_bytes: 4
+    source: >-
+      Ampere Tuning Guide gives 164 KiB shared memory per SM, multiplied by 108 SMs.
+      CUDA C++ Programming Guide gives 32 banks per SM, each serving a 32-bit word per cycle.
+      At 1.41 GHz boost this yields 108 × 32 × 4 × 1.41e9 = 19.49184 TB/s.
+    assumptions:
+      stream_efficiency: Aggregate bank-conflict-free peak. A given kernel can occupy fewer banks and SMs.
+  - name: hbm
+    capacity: 80GiB
+    bandwidth: 1935GB/s
+    energy_pj_per_bit: null
+    technology: hbm2e
+    location: package_25d
+    staged_through: []
+    access_granularity_bytes: 32
+    source: >-
+      A100 PCIe datasheet p. 1 gives 80 GB, 1935 GB/s HBM2e and 300 W board TDP.
+      The architecture whitepaper describes five active stacks with a total 5120-bit memory interface.
+      The implied per-pin data rate is 1935 GB/s × 8 / 5120 = 3.0234375 Gb/s.
+    assumptions:
+      capacity_bytes: The installed DRAM capacity uses the binary device convention.
+      data_io_bits: The PCIe variant uses the 5120-bit GA100 interface of the original A100. The PCIe datasheet gives aggregate bandwidth and memory technology.
+      device_io_bits: The HBM2E stack has eight 128-bit channels per JESD235D.
+      access_granularity_bytes: CUDA programming guide documents 32-byte global memory sectors. This is an optimistic minimum for a device transfer.
+package:
+  kind: "2.5d"
+  area_mm2: 826
+  source: The GA100 logic die is 826 mm² (Ampere architecture whitepaper p. 14). This is the die area within the multichip HBM module.
+system:
+  chips: 1
+  source: One accelerator executes the workload independently and retains its data in device memory.
+fusion:
+  patterns: [attn, attention]
+  overlap: {attn: true, attention: true}
+  source: Fused CUDA SDPA uses in-kernel K/V tiling. See FlashAttention-2, https://arxiv.org/abs/2307.08691.
+  assumptions:
+    overlap: Use perfect overlap of global transfers and compute as the attainable-service ceiling. Partial overlap and tile-dependent K/V rereads are unpriced.

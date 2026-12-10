@@ -1,0 +1,3 @@
+# `45nm` is the default 45 nm technology: FreePDK45 VTL devices (the NanGate45 cells' transistors) at 1.1 V
+# with NanGate45 metal. The compatibility card is `45nm_legacy`; PTM 45 nm HP is `45nm_ptm`.
+alias: 45nm_freepdk45_vtl

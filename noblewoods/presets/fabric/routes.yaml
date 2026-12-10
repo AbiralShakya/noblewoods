@@ -1,0 +1,7 @@
+controller:
+  source: "design: one striped controller-to-bank bus on a 45 nm upper metal layer. Pitch, sizing, delay and power use the silicon link derivation and Nangate45 endpoint cell data."
+  technology: "45nm"
+  layer: M8
+  maximum_track_share: 0.5
+  assumptions:
+    maximum_track_share: "The floorplan reserves half of one upper metal plane and half of each bank corridor for a shared payload bus. Replace this design allocation with routed track and blockage counts."

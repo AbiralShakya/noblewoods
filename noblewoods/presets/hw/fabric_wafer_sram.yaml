@@ -1,0 +1,73 @@
+format: noblewoods.fabric/1
+name: fabric_wafer_sram
+source: 'Exploratory 45 nm wafer-scale SRAM design in a Cerebras WSE-3-sized envelope. Each wafer is a tensor rank with
+  a candidate reticle grid clipped to the usable wafer circle and an explicit stitch mesh. The locality schedule and region routes are design inputs;
+  manufacturing yield, thermal gradients and router arbitration require separate characterization. https://www.cerebras.ai/chip'
+timing_pipeline: compact
+logic:
+  profile: wafer_like
+  array_count: 1984
+  source: 'Design: 31 matrix banks per candidate reticle. Installed arrays and SRAM include whole reticles within the wafer edge exclusion. Nangate45 switch, timing and area come from the logic profile.'
+dies:
+- name: wafer
+  role: logic
+  node: freepdk45
+  area_mm2: 46225
+  source: 'Design: candidate reticle grid sized to the active silicon area reported for Cerebras WSE-3. The 45 nm wafer price scenario supplies the usable circle; the compiled active area counts only whole reticles inside it. https://www.cerebras.ai/chip'
+tiers:
+- name: local
+  technology: sram
+  attachment: on_die
+  host: wafer
+  size: 32MiB
+  regions: 256
+  active_banks_per_region: 16
+  classes: []
+  source: 'Design: candidate-grid SRAM capacity, parallel regions and active macro ports per region. Macro area, timing and
+    access costs derive from FreePDK45 OpenRAM.'
+- name: sram
+  technology: sram
+  attachment: on_die
+  host: wafer
+  size: 3GiB
+  regions: 6144
+  active_banks_per_region: 2
+  source: 'Design: candidate-grid SRAM capacity, parallel regions and active macro ports per region. Macro area, timing and
+    access costs derive from FreePDK45 OpenRAM.'
+system:
+  packages: 4
+  ranks_per_package: 1
+  between:
+    attachment: scaleup_board
+    host: wafer
+    lanes: 16
+    lane_gbps: 50
+    links_per_rank: 2
+    topology: ring
+    source: 'Design: count and payload rate of physical full-duplex lanes per port, and ports allocated to the declared
+      topology. Port PHY ceiling is checked against the named attachment.'
+  wafer_stitch:
+    rows: 8
+    columns: 8
+    lanes_per_direction: 256
+    length_mm: 20.0
+    source: 'Design: four SRAM-word-equivalents per direction are allocated at each neighboring reticle boundary.
+      Region count keeps each region below the selected reticle area. Pitch, wire delay, driver energy and lane
+      clock come from the 45 nm physical bank-delivery model.'
+    assumptions:
+      rows: "The candidate grid has equal reticle-sized regions. Only whole regions inside the usable wafer circle are installed. Replace the candidate rows with foundry field boundaries."
+      columns: "Only neighboring installed regions share physical stitch links. Replace the candidate columns with the manufactured region map."
+      lanes_per_direction: "The study provisions four 64-bit data groups per direction. Replace with etched bus widths and the synthesized scheduler."
+      length_mm: "Corner ports sit in adjacent region boundary corridors. Electrical route length is independently specified within one region diagonal until the wafer is placed and extracted."
+  source: 'Design: package and rank counts for the homogeneous system. Each installed rank uses the specified physical
+    die and memory topology.'
+thermal:
+  model: w_per_mm2
+  max_w_per_mm2: 0.5
+  source: 'Design: first-order allowable power-density envelope per die footprint; replace with a thermal stack and the
+    selected cooling model.'
+power_limit_w: 4000
+classification: exploratory
+assumptions:
+  power_limit_w: Per-rank power budget for the constructed package. Replace with a measured electrical budget from the
+    selected physical package and host.

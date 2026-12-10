@@ -1,0 +1,88 @@
+{
+  "schema": "noblewoods.gpu-timing-observations/1",
+  "hardware": "rtx3070",
+  "kernel_time_unit": "s",
+  "source_archive_sha256": {
+    "rtx3070-measurements.json.gz": "a78951b77c1b611aec1aa5a17ce4a48f032569cff05c375b5cfd4034a3da4dd6",
+    "rtx3070-bench-measurements.json.gz": "084ea473af7500b2b83e6fb2f72b861d2a095a0ccf111c838d5ddba0cf8323e2"
+  },
+  "streaming_read": {
+    "artifact": "rtx3070-bench-measurements.json.gz",
+    "source_row": "memory_stream.read.hbm.1073741824B",
+    "direction": "read",
+    "bytes_per_call": 1073741824,
+    "profiled_kernel_sum_s": 0.002528786,
+    "bytes_per_s": 424607627533.52795
+  },
+  "decode_observations": {
+    "model_decode.llama3_2_1b.b1.ctx1024": {
+      "kernel_class": "whole_model",
+      "profiled_kernel_sum_s": null,
+      "archived_profiler_classes_s": null
+    },
+    "model_decode.llama3_2_1b.b1.ctx4096": {
+      "kernel_class": "whole_model",
+      "profiled_kernel_sum_s": 0.008004006000000018,
+      "archived_profiler_classes_s": {
+        "gather": 8.133399999999999e-05,
+        "copy": 0.00021809699999999994,
+        "elementwise": 0.000585806,
+        "reduce": 9.864799999999995e-05,
+        "gemm": 0.004943721,
+        "gemv": 0.0014669749999999997,
+        "attention": 0.000576661,
+        "activation": 3.276399999999999e-05
+      }
+    },
+    "attention_decode.llama3_2_1b.b1.s1024.flash": {
+      "kernel_class": "flash_attention",
+      "profiled_kernel_sum_s": 1.6658999999999998e-05,
+      "archived_profiler_classes_s": null
+    },
+    "attention_decode.llama3_2_1b.b1.s4096.flash": {
+      "kernel_class": "flash_attention",
+      "profiled_kernel_sum_s": 3.8782e-05,
+      "archived_profiler_classes_s": null
+    },
+    "gemv.llama3_2_1b.q_proj.b1": {
+      "kernel_class": "linear",
+      "profiled_kernel_sum_s": 2.8831e-05,
+      "archived_profiler_classes_s": null
+    },
+    "gemv.llama3_2_1b.k_proj.b1": {
+      "kernel_class": "linear",
+      "profiled_kernel_sum_s": 8.741e-06,
+      "archived_profiler_classes_s": null
+    },
+    "gemv.llama3_2_1b.v_proj.b1": {
+      "kernel_class": "linear",
+      "profiled_kernel_sum_s": 8.106e-06,
+      "archived_profiler_classes_s": null
+    },
+    "gemv.llama3_2_1b.o_proj.b1": {
+      "kernel_class": "linear",
+      "profiled_kernel_sum_s": 2.8733999999999996e-05,
+      "archived_profiler_classes_s": null
+    },
+    "gemv.llama3_2_1b.gate_proj.b1": {
+      "kernel_class": "linear",
+      "profiled_kernel_sum_s": 9.253199999999999e-05,
+      "archived_profiler_classes_s": null
+    },
+    "gemv.llama3_2_1b.up_proj.b1": {
+      "kernel_class": "linear",
+      "profiled_kernel_sum_s": 9.218099999999999e-05,
+      "archived_profiler_classes_s": null
+    },
+    "gemv.llama3_2_1b.down_proj.b1": {
+      "kernel_class": "linear",
+      "profiled_kernel_sum_s": 9.081599999999999e-05,
+      "archived_profiler_classes_s": null
+    },
+    "gemv.llama3_2_1b.lm_head.b1": {
+      "kernel_class": "linear",
+      "profiled_kernel_sum_s": 0.001252718,
+      "archived_profiler_classes_s": null
+    }
+  }
+}

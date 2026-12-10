@@ -1,0 +1,55 @@
+# Published memory device parameters and source citations.
+
+hbm3e_h200_stack:
+  capacity: 24GiB
+  source: >-
+    Micron press release, 2024-02-26, "Micron Commences Volume Production of Industry-Leading HBM3E
+    Solution to Accelerate the Growth of AI",
+    https://investors.micron.com/news/press-release/2024/Micron-Commences-Volume-Production-of-Industry-Leading-HBM3E-Solution-to-Accelerate-the-Growth-of-AI-02-26-2024/default.aspx :
+    "Micron's 24GB 8H HBM3E will be part of NVIDIA H200 Tensor Core GPUs"
+  assumptions:
+    capacity: >-
+      Micron writes 24GB for the 8-high stack; DRAM dies are binary-sized (8 dies x 24 Gbit =
+      192 x 2^30 bits), so the GB is read as GiB, 7.4% more bytes than 24e9. Replace with the stack
+      density from a Micron HBM3E data sheet or the JEDEC density table once read.
+
+# Hybrid-bonded 3D DRAM (SeDRAM) data points for sedram_level(); Gb is binary (2^30 bits).
+# gbytes_per_s_per_gbit is the published density; where a paper gives a total bandwidth and
+# capacity instead (gbytes_per_s, demonstrated_gbit), ramulator.py divides them.
+sedram_papers:
+  bai_iedm2020:
+    citation: >-
+      F. Bai et al., 'A Stacked Embedded DRAM Array for LPDDR4/4X using Hybrid Bonding 3D Integration
+      with 34GB/s/1Gb 0.88pJ/b Logic-to-Memory Interface', IEDM 2020, pp. 6.6.1-6.6.4,
+      doi:10.1109/IEDM13553.2020.9372039
+    quote: "34GB/s/1Gb 0.88pJ/b Logic-to-Memory Interface (title)"
+    gbytes_per_s_per_gbit: 34.0
+    interface_pj_per_bit: 0.88
+    pj_scope: "logic-to-memory interface only (per the title): belongs to the 3D link, not to this level"
+    demonstrated_gbit: null
+    source: "https://doi.org/10.1109/IEDM13553.2020.9372039 title: 'with 34GB/s/1Gb 0.88pJ/b Logic-to-Memory Interface'"
+  jiang_sscl2022:
+    citation: >-
+      X. Jiang et al., 'A 1596-GB/s 48-Gb Stacked Embedded DRAM 384-Core SoC With Hybrid Bonding
+      Integration', IEEE Solid-State Circuits Letters 5, 110-113 (2022), doi:10.1109/LSSC.2022.3171862
+    quote: >-
+      48-Gb stacked embedded DRAM (SeDRAM) [...] 49152 wide-IO [...] The proposed SoC consumes 1596-GB/s
+      bandwidth with 55-W power consumption (abstract)
+    gbytes_per_s: 1596.0
+    demonstrated_gbit: 48
+    interface_pj_per_bit: null
+    pj_scope: "abstract gives 55 W for the whole SoC (384 cores + memory), not memory energy per bit"
+    source: "https://doi.org/10.1109/LSSC.2022.3171862 title: 'A 1596-GB/s 48-Gb Stacked Embedded DRAM 384-Core SoC'"
+  wang_vlsi2023:
+    citation: >-
+      S. Wang et al., 'A 135 GBps/Gbit 0.66 pJ/bit Stacked Embedded DRAM with Multilayer Arrays by
+      Fine Pitch Hybrid Bonding and Mini-TSV', Symp. VLSI Technology and Circuits 2023,
+      doi:10.23919/VLSITechnologyandCir57934.2023.10185427
+    quote: >-
+      LPDD4/4X product by the SeDRAM, with 2048 I/O of 541 Mbps per Gbit, achieving a bandwidth of
+      135 GBps and power efficiency of 0.66 pJ/bit (abstract)
+    gbytes_per_s_per_gbit: 135.0
+    interface_pj_per_bit: 0.66
+    pj_scope: "abstract does not say whether 0.66 pJ/bit covers the array access or only the interface"
+    demonstrated_gbit: null
+    source: "https://doi.org/10.23919/VLSITechnologyandCir57934.2023.10185427 title: 'A 135 GBps/Gbit 0.66 pJ/bit Stacked Embedded DRAM'"

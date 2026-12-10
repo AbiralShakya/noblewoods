@@ -1,0 +1,106 @@
+# Coolers for HotSpot stacks: HotSpot models a square spreader (lid) and a square heat
+# sink base, then one convection resistance from the sink to ambient, divided over the
+# sink area. HotSpot has no second TIM (lid to sink/cold plate): it is omitted for
+# both coolers, so absolute temperatures are low by P x R_TIM2 (same omission for
+# every tile in a comparison).
+
+air_hotspot_ref:
+  name: air_hotspot_ref
+  spreader: {side_mm: 30.0, thickness_mm: 1.0, material: copper}
+  sink: {side_mm: 60.0, thickness_mm: 6.9, material: copper}
+  r_convec_k_per_w: 0.1
+  ambient_c: 45.0
+  source: >-
+    HotSpot 7.0 reference package, examples/example3/example.config: "-r_convec 0.1" (convection resistance in K/W),
+    "-s_sink 0.06", "-t_sink 0.0069", "-s_spreader 0.03", "-t_spreader 0.001", "-material_sink copper",
+    "-material_spreader copper", "-ambient 318.15"; temperature.c default_thermal_config:
+    "config.ambient = 45 + 273.15". (HotSpot's materials file gives copper 400 W/mK; we use our sourced copper.)
+  assumptions:
+    r_convec_k_per_w: >-
+      HotSpot's reference air-cooled sink, used because no heat sink datasheet for our 45 nm tile exists; it stands
+      for an air-cooled heat sink with a 60 mm base. Replace with the chosen sink's datasheet resistance at its
+      airflow. Results scale: the table reports the junction rise per watt, and the sensitivity file varies it.
+
+liquid_ats_aic1019:
+  name: liquid_ats_aic1019
+  spreader: {side_mm: 30.0, thickness_mm: 1.0, material: copper}
+  sink: {side_mm: 73.68, thickness_mm: 2.0, material: copper}
+  r_convec_k_per_w: 0.011
+  ambient_c: 45.0
+  source: >-
+    ATS-AIC-1019 copper cold plate (https://www.qats.com/Products/Liquid-Cooling/AI-Chip-Coolers/ATS-AIC-1019):
+    thermal resistance "0.011" C/W at "1.0" LPM; "Cooling area: 75.4 x 72 mm" (sink side 73.68 mm = sqrt(75.4 x 72),
+    the square of equal area). Spreader as in air_hotspot_ref.
+  assumptions:
+    sink.thickness_mm: >-
+      The datasheet does not state the cold plate base thickness; 2 mm of copper adds 0.0009 K/W of conduction
+      (2 mm / (396 W/mK x 73.68^2 mm^2)) on top of the datasheet's total, an 8% double count we accept until the
+      base drawing is available.
+    ambient_c: >-
+      Coolant inlet set equal to the air case's 45 C so the two coolers differ only in resistance; the datasheet's
+      0.011 C/W is plate-to-inlet, so results are junction rise over inlet. Replace with the facility's inlet
+      temperature.
+
+# Bound for the cold plate: the same datasheet resistance referred to the lid footprint
+# instead of the plate's whole cooling area (heat removed only over the 30 mm lid,
+# 6x the plate-area heat transfer coefficient). The datasheet does not give the heater
+# size its 0.011 C/W was measured with, so the two liquid entries bracket it.
+liquid_ats_aic1019_lid:
+  name: liquid_ats_aic1019_lid
+  spreader: {side_mm: 30.0, thickness_mm: 1.0, material: copper}
+  sink: {side_mm: 30.1, thickness_mm: 2.0, material: copper}
+  r_convec_k_per_w: 0.011
+  ambient_c: 45.0
+  source: >-
+    ATS-AIC-1019 copper cold plate (https://www.qats.com/Products/Liquid-Cooling/AI-Chip-Coolers/ATS-AIC-1019):
+    thermal resistance "0.011" C/W at "1.0" LPM.
+  assumptions:
+    sink.side_mm: >-
+      Upper bound on the cold plate's performance: its datasheet resistance applied over the 30 mm lid only (the
+      sink must be at least the spreader's size in HotSpot, hence 30.1 mm). The datasheet does not state the heater
+      area; the plate-area entry (liquid_ats_aic1019) is the other bound. Replace with a measurement at our die size.
+    sink.thickness_mm: >-
+      The datasheet does not state the cold plate base thickness; 2 mm of copper as in liquid_ats_aic1019.
+    ambient_c: >-
+      Coolant inlet set equal to the air case's 45 C so the coolers differ only in resistance (results are rise over
+      inlet). Replace with the facility's inlet temperature.
+
+# HotSpot's reference air sink with a 40 mm lid, for packages wider than the 30 mm lid
+# (tiles with an HBM stack beside the compute die: 26-36 mm interposers).
+air_hotspot_ref_lid40:
+  name: air_hotspot_ref_lid40
+  spreader: {side_mm: 40.0, thickness_mm: 1.0, material: copper}
+  sink: {side_mm: 60.0, thickness_mm: 6.9, material: copper}
+  r_convec_k_per_w: 0.1
+  ambient_c: 45.0
+  source: >-
+    As air_hotspot_ref (HotSpot 7.0 examples/example3/example.config: "-r_convec 0.1", "-s_sink 0.06",
+    "-t_sink 0.0069", "-t_spreader 0.001", "-ambient 318.15").
+  assumptions:
+    spreader.side_mm: >-
+      The 30 mm lid of HotSpot's reference package does not cover an interposer with an HBM stack beside a
+      205 mm2 die (up to 36 mm long); the lid is enlarged to 40 mm so it covers the package. Replace with the
+      package drawing's lid.
+    r_convec_k_per_w: >-
+      HotSpot's reference air-cooled sink, as in air_hotspot_ref; replace with the chosen sink's datasheet
+      resistance at its airflow.
+
+# HotSpot's reference air sink with a 50 mm lid, for the 2D tile once its die holds the array, the accumulator and
+# the SRAM (390 mm2, 44.5 mm long with the HBM stack beside it).
+air_hotspot_ref_lid50:
+  name: air_hotspot_ref_lid50
+  spreader: {side_mm: 50.0, thickness_mm: 1.0, material: copper}
+  sink: {side_mm: 60.0, thickness_mm: 6.9, material: copper}
+  r_convec_k_per_w: 0.1
+  ambient_c: 45.0
+  source: >-
+    As air_hotspot_ref (HotSpot 7.0 examples/example3/example.config: "-r_convec 0.1", "-s_sink 0.06",
+    "-t_sink 0.0069", "-t_spreader 0.001", "-ambient 318.15").
+  assumptions:
+    spreader.side_mm: >-
+      The 40 mm lid of air_hotspot_ref_lid40 does not cover a 390 mm2 die with an HBM stack beside it (44.5 mm
+      long); the lid is enlarged to 50 mm, still inside the 60 mm reference sink, so it covers the package. Replace
+      with the package drawing's lid.
+    r_convec_k_per_w: >-
+      HotSpot's reference air-cooled sink, as in air_hotspot_ref; replace with the chosen sink's datasheet
+      resistance at its airflow.

@@ -1,0 +1,39 @@
+Noble Woods authors license their code under MIT.
+
+Model architecture dimensions in examples/models are factual parameters that
+identify Llama 3.2 1B and Llama 3.1 8B. Sources for these named models are
+https://huggingface.co/meta-llama/Llama-3.2-1B and
+https://huggingface.co/meta-llama/Meta-Llama-3.1-8B. The examples distribute
+dimension tables and use model metadata by reference.
+
+Silicon and memory technology inputs are numerical parameters with sources
+in docs/PHYSICS.md and the technology catalogs. The source tools and model
+cards used by those sources are independently licensed.
+
+A100 and RTX 3070 hardware profiles cite NVIDIA documents. Their associated
+measurement tables are observations recorded for this project.
+
+Silicon and SRAM tables use numerical results for the FreePDK45 and
+Nangate45 reference technology. Interconnect tables use FasterCap field
+simulation results. The compute table cites OpenROAD and Berkeley
+HardFloat. Their source code, libraries and device models are separate
+upstream projects.
+
+H200 memory power observations cite Ayna/HBM-Power
+(https://github.com/CMU-SAFARI/HBM-Power). Its upstream BSD 3-Clause
+license acknowledges the SAFARI Research Group at ETH Zurich (2026) and
+TU Kaiserslautern and Fraunhofer IESE (2022), with attribution to
+DRAMPower. Upstream source and license:
+https://raw.githubusercontent.com/CMU-SAFARI/HBM-Power/61aada9a54ec349efde024b77f868b1a7ebeba0e/LICENSE
+
+The public placement regression uses factual SmolLM2-135M dimensions
+from https://huggingface.co/HuggingFaceTB/SmolLM2-135M.
+
+Python dependencies are installed from their own distributions. NumPy
+(https://pypi.org/project/numpy/) provides array arithmetic and distributes
+licenses including BSD-3-Clause, 0BSD, MIT, Zlib and CC0-1.0. PyYAML
+(https://pypi.org/project/PyYAML/, MIT) parses configuration files.
+Setuptools (https://pypi.org/project/setuptools/, MIT) builds the package.
+Noble Woods pins NumPy by Python minor version for interpreter compatibility.
+
+The AccelForge mapper uses AccelForge and the hwcomponents family (MIT) and Joblib (BSD 3-Clause) from their own distributions. Sources and version pins are recorded in pyproject.toml and docs/backends/ACCELFORGE.md.

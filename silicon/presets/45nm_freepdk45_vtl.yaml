@@ -1,0 +1,95 @@
+# 45 nm technology matching the NanGate45 standard cells: FreePDK45 VTL device models at 1.1 V,
+# NanGate45 metal stack. Default 45 nm tech (`45nm` is an alias of this preset).
+#
+# Why these cards: every NanGate45 cell transistor (OpenROAD-flow-scripts platforms/nangate45/cdl/
+# NangateOpenCellLibrary.cdl) is NMOS_VTL / PMOS_VTL with L = 50 nm, and the library's nominal corner is
+# 1.10 V, 25 C. FreePDK45 manual v1.4 sec. VI: the models were generated with the 45 nm Nano-CMOS PTM and
+# tuned to Fujitsu's bulk-Si poly-gate technology (Miyashita et al., IEDM 2007). Using them keeps the link
+# energies consistent with cell energies from the OpenROAD/NanGate flow.
+#
+# Every number is (a) measured on the card by silicon.calibrate (calibration file), (b) quoted from the source
+# named next to it, or (c) a declared assumption inherited from 45nm_legacy (packaging parasitics).
+# This layer does NOT derive SRAM-array or MAC energies.
+base: 45nm_ptm                   # NanGate45 metal, circuits, packaging (overridden below where they differ)
+name: 45nm_freepdk45_vtl
+label: "45 nm, FreePDK45 VTL cards (NanGate45 devices) + NanGate45 metal, 1.1 V"
+source: "FreePDK45 v1.4 VTL BSIM4 cards; NanGate45 OCL (OpenROAD-flow-scripts platforms/nangate45); units measured by silicon.calibrate"
+node_nm: 45
+vdd_nom: 1.1
+
+card:
+  path: ../cards/freepdk45/NMOS_VTL_nom.inc
+  extra_paths: [../cards/freepdk45/PMOS_VTL_nom.inc]
+  nmos: NMOS_VTL
+  pmos: PMOS_VTL
+  geometry: none
+  label: "FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm)"
+  source: >-
+    NCSU FreePDK45 v1.4, ncsu_basekit models hspice/tran_models/models_nom/{NMOS,PMOS}_VTL.inc ('Customized PTM 45');
+    files fetched unmodified from the source-pinned mirror github.com/SJTU-YONGFU-RESEARCH-GRP/spice_model_collections
+    freepdk45/hspice (snapshot platform_274a47719724, tree sha256 274a4771...); eda.ncsu.edu needs a click-through.
+    geometry none: the NanGate45 CDL and LPE netlists (mflowgen/freepdk-45nm stdcells-lpe.spi) give W and L only.
+  sha256: e5a86b413e3c58c0d4f1fc6e3e0388e49d0ad040ba72f4593d2364a177786ad6
+  extra_sha256: [97fc614d8e96884ed31ea9c25509919edecd80fec06270ec17b661e6dfdbb8eb]
+
+# Supply points the device fit covers (characterize_link refuses Vdd outside them): nominal down to the 0.65 V
+# low-voltage operating point of the tile studies.
+calibration:
+  vdd_points: [1.1, 0.99, 0.88, 0.77, 0.65]
+  source: "design: nominal 1.1 V (NanGate45 Liberty corner) down to the 0.65 V operating point used by the tile presets"
+
+unit_inverter:
+  wn_um: 0.415
+  wp_um: 0.63
+  l_um: 0.05
+  diff_ext_um: 0.0
+  source: >-
+    NanGate45 INV_X1 in NangateOpenCellLibrary.cdl (OpenROAD-flow-scripts platforms/nangate45/cdl):
+    NMOS_VTL W=0.415u L=0.05u, PMOS_VTL W=0.63u L=0.05u; no diffusion geometry in the netlist.
+
+timing:
+  delay_guard:
+    full_swing: 0.20
+    strongarm: 0.35
+    source: >-
+      design: timing margins for full-swing and StrongARM links, informed by ngspice 42 comparisons with the analytical model.
+
+corners:
+  TT: {temp_c: 25, spectre_section: tt, source: "NanGate45 Liberty corner NangateOpenCellLibrary_typical_typical: 1.10 V, 25 C"}
+  SS:
+    temp_c: 25
+    card_paths: [../cards/freepdk45/NMOS_VTL_ss.inc, ../cards/freepdk45/PMOS_VTL_ss.inc]
+    spectre_section: ss
+    source: "FreePDK45 v1.4 hspice/tran_models/models_ss/{NMOS,PMOS}_VTL.inc (process corner models; same mirror as the card)"
+  FF:
+    temp_c: 25
+    card_paths: [../cards/freepdk45/NMOS_VTL_ff.inc, ../cards/freepdk45/PMOS_VTL_ff.inc]
+    spectre_section: ff
+    source: "FreePDK45 v1.4 hspice/tran_models/models_ff/{NMOS,PMOS}_VTL.inc (process corner models; same mirror as the card)"
+
+circuits:
+  area:
+    reference:
+      inv_areas_um2: {1: 0.532, 2: 0.798, 4: 1.33, 8: 2.394, 16: 4.522, 32: 8.778}
+      inv_x1_width_um: 1.045
+    source: >-
+      area = a + b * (total transistor width), fitted by silicon.calibrate to the NanGate45 INV_X1..X32 LEF areas
+      (NangateOpenCellLibrary.macro.lef SIZE 0.38..6.27 BY 1.4); INV_X1 width 0.415 + 0.63 um from
+      NangateOpenCellLibrary.cdl; Xn width = n * X1.
+  boundary_ff:
+    cell: DFF_X1
+    cell_netlist: ../cards/freepdk45/nangate45_cells.sp
+    ports: [D, CK, Q, QN, VDD, VSS]
+    pin_d: D
+    pin_clk: CK
+    pin_q: Q
+    pin_vdd: VDD
+    pin_vss: VSS
+    master_node: z3
+    master_edge: fall
+    area_um2: 4.522
+    source: >-
+      design: the boundary flop is NanGate45 DFF_X1, transistor netlist verbatim from NangateOpenCellLibrary.cdl
+      (OpenROAD-flow-scripts platforms/nangate45/cdl) in silicon/cards/freepdk45/nangate45_cells.sp; z3 is its
+      master-latch storage node (setup measurement); area: NangateOpenCellLibrary.macro.lef SIZE 3.23 BY 1.4.
+      c_clk/c_data/leak_units and t_cq/t_setup: measured on it by silicon.calibrate (calibration file).

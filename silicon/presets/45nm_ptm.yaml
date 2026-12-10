@@ -1,0 +1,238 @@
+# 45 nm technology with a traceable card: PTM 45 nm HP + NanGate45/FreePDK45 routing data.
+#
+# Every number is (a) measured on the card by silicon.calibrate (ngspice; fit residuals recorded),
+# (b) quoted from the source named next to it, or (c) a declared assumption (packaging parasitics and
+# corners, inherited from `45nm_legacy`, with the justification and replacement plan next to them).
+# This layer does NOT derive SRAM-array or MAC energies.
+base: 45nm_legacy                # circuit definitions, packaging and interposer blocks (overridden below)
+name: 45nm_ptm
+label: "45 nm, PTM 45 nm HP card + NanGate45 metal"
+source: "PTM 45 nm HP BSIM4 card; NanGate45 / FreePDK45 LEF and OpenROAD RC; units measured by silicon.calibrate"
+node_nm: 45
+vdd_nom: 1.0
+
+card:
+  path: ../cards/ptm45hp.pm
+  nmos: nmos
+  pmos: pmos
+  label: "PTM 45 nm HP (MG/HK/strained Si) BSIM4"
+  source: >-
+    Predictive Technology Model, Arizona State Univ. (ptm.asu.edu), '45nm HP Metal Gate / High-K / Strained-Si',
+    nominal Vdd 1.0 V (card header). ptm.asu.edu did not resolve from this sandbox; fetched unmodified from the VTR
+    mirror vtr_flow/tech/PTM_45nm/45nm.pm (github.com/verilog-to-routing/vtr-verilog-to-routing), whose readme
+    credits ptm.asu.edu.
+  sha256: 9ab66a7bc4a547b2f869ceaec03f0a73d90db95cf0a9bb6c581b5a31b2edc2b9
+
+# units: MEASURED -- generated into <this name>.calibration.yaml by `python -m silicon.calibrate <name>`
+
+# NanGate45 routing layers (FreePDK45 geometry). Geometry and R: OpenROAD-flow-scripts platforms/nangate45
+# lef/NangateOpenCellLibrary.tech.lef (WIDTH, PITCH, THICKNESS, RPERSQ); R = RPERSQ / WIDTH.
+# C of metal4-metal8: FasterCap field solution of the NanGate45/FreePDK45 stack (noblewoods.backends.fastercap
+# .wire_capacitance_per_mm, data/fastercap/beol_nangate45.json, validated against FreePDK45's Cadence capacitance
+# table), read at load time at each layer's own width and spacing (pitch - width) in the environment its `fastercap`
+# block names: c_coup_each = to one adjacent line (Miller-scaled by the link model), c_gnd = the rest.
+# metal1-metal3 (not in the extraction): c_gnd = CPERSQDIST*WIDTH + 2*EDGECAPACITANCE, c_coup_each = (setRC C - c_gnd)/2
+# from the LEF and OpenROAD setRC.tcl. metal5 is not listed (no role uses it).
+metal:
+  M1:
+    pitch_um: 0.14
+    width_um: 0.07
+    thickness_um: 0.13
+    r_ohm_per_um: 5.4286
+    c_gnd_ff_per_um: 0.06013
+    c_coup_each_ff_per_um: 0.00703
+    tcr_per_k: 0.00393
+    source: "NanGate45 metal1: RPERSQ 0.38, CPERSQDIST 7.7161e-05, EDGECAP 2.7365e-05; setRC C 0.0741819. tcr: Cu 0.00393/K (CRC Handbook)"
+  M2:
+    pitch_um: 0.19
+    width_um: 0.07
+    thickness_um: 0.14
+    r_ohm_per_um: 3.5714
+    c_gnd_ff_per_um: 0.05318
+    c_coup_each_ff_per_um: 0.01509
+    tcr_per_k: 0.00393
+    source: "NanGate45 metal2: RPERSQ 0.25, CPERSQDIST 4.0896e-05, EDGECAP 2.5157e-05; setRC C 0.0833611"
+  M3:
+    pitch_um: 0.14
+    width_um: 0.07
+    thickness_um: 0.14
+    r_ohm_per_um: 3.5714
+    c_gnd_ff_per_um: 0.05226
+    c_coup_each_ff_per_um: 0.02586
+    tcr_per_k: 0.00393
+    source: "NanGate45 metal3: RPERSQ 0.25, CPERSQDIST 2.7745e-05, EDGECAP 2.5157e-05; setRC C 0.103981"
+  M4:
+    pitch_um: 0.28
+    width_um: 0.14
+    thickness_um: 0.28
+    r_ohm_per_um: 1.5
+    tcr_per_k: 0.00393
+    fastercap: {layer: metal4, environment: between}
+    source: >-
+      NanGate45 metal4: LEF WIDTH 0.14, PITCH 0.28, THICKNESS 0.28, RPERSQ 0.21 (R = RPERSQ / WIDTH). C: FasterCap
+      field solution, data/fastercap/beol_nangate45.json (eps_r 2.5 of the FreePDK45 stack), at this width and spacing
+      0.14 um. Environment 'between' (the layers under and over it filled, the Cadence capTbl BASIC
+      configuration) is a design input: a bus in a routed die has routing and fill above and below it. tcr: Cu
+      0.00393/K (CRC Handbook)
+  M6:
+    pitch_um: 0.28
+    width_um: 0.14
+    thickness_um: 0.28
+    r_ohm_per_um: 1.5
+    tcr_per_k: 0.00393
+    fastercap: {layer: metal6, environment: between}
+    source: >-
+      NanGate45 metal6: LEF WIDTH 0.14, PITCH 0.28, THICKNESS 0.28, RPERSQ 0.21 (R = RPERSQ / WIDTH). C: FasterCap
+      field solution, data/fastercap/beol_nangate45.json (eps_r 2.5 of the FreePDK45 stack), at this width and spacing
+      0.14 um. Environment 'between' (the layers under and over it filled, the Cadence capTbl BASIC
+      configuration) is a design input: a bus in a routed die has routing and fill above and below it. tcr: Cu
+      0.00393/K (CRC Handbook)
+  M7:
+    pitch_um: 0.8
+    width_um: 0.4
+    thickness_um: 0.8
+    r_ohm_per_um: 0.1875
+    tcr_per_k: 0.00393
+    fastercap: {layer: metal7, environment: between}
+    source: >-
+      NanGate45 metal7: LEF WIDTH 0.4, PITCH 0.8, THICKNESS 0.8, RPERSQ 0.075 (R = RPERSQ / WIDTH). C: FasterCap
+      field solution, data/fastercap/beol_nangate45.json (eps_r 2.5 of the FreePDK45 stack), at this width and spacing
+      0.4 um. Environment 'between' (the layers under and over it filled, the Cadence capTbl BASIC
+      configuration) is a design input: a bus in a routed die has routing and fill above and below it. tcr: Cu
+      0.00393/K (CRC Handbook)
+  M8:
+    pitch_um: 0.8
+    width_um: 0.4
+    thickness_um: 0.8
+    r_ohm_per_um: 0.1875
+    tcr_per_k: 0.00393
+    fastercap: {layer: metal8, environment: between}
+    source: >-
+      NanGate45 metal8: LEF WIDTH 0.4, PITCH 0.8, THICKNESS 0.8, RPERSQ 0.075 (R = RPERSQ / WIDTH). C: FasterCap
+      field solution, data/fastercap/beol_nangate45.json (eps_r 2.5 of the FreePDK45 stack), at this width and spacing
+      0.4 um. Environment 'between' (the layers under and over it filled, the Cadence capTbl BASIC
+      configuration) is a design input: a bus in a routed die has routing and fill above and below it. tcr: Cu
+      0.00393/K (CRC Handbook)
+
+roles: {local: M3, semi_global: M6, global: M8, bond_landing: M6}
+
+# Packaging parasitics: field-solved capacitance (FasterCap, noblewoods.backends.fastercap) for the bonds, microbumps
+# and RDL; resistances derived from published geometry and resistivity. Inherited by 45nm_freepdk45_vtl and 22nm_ptm.
+vertical:
+  hybrid_bond:
+    # The full link (bond pads + bonding vias + landing lines on both wafers), solved in vacuum and scaled by the
+    # bonding-interface dielectric: `table_eps_r` 4.9 = SiCN (default) or 3.9 = SiO2 (both quoted below).
+    table_pitch_um: [1, 2, 4, 6, 10, 20]
+    table_c_self_ff: [0.0139633, 0.0253125, 0.0469129, 0.0697703, 0.114357, 0.224]
+    table_c_axial_ff: [0.0491875, 0.0522304, 0.0610456, 0.0673362, 0.0794626, 0.110863]
+    table_c_diag_ff: [0.00925946, 0.010579, 0.0130272, 0.0156844, 0.0209353, 0.033589]
+    table_eps_r: 4.9
+    dielectric: SiCN
+    pitch_min_um: 1.0
+    pitch_max_um: 20.0
+    r_ref_ohm: 0.013203
+    r_ref_pitch_um: 4.0
+    r_exponent: 2
+    pitch_floor_um: 1.0
+    stub_len_over_pitch: 0.0
+    landing_layer: M6
+    source: >-
+      C: FasterCap 6.0.7 (commit b42179a8) field solution, data/fastercap/hybrid_bond.json family 'pitch_scaled_stack'
+      read with noblewoods.backends.fastercap.bond_capacitance(p,
+      0.569444 p, dielectric='vacuum', pad_thickness_um=0.72, family='pitch_scaled_stack') at the tabulated pitches
+      at exact grid points. Geometry: the
+      CEA-Leti 1.44 um-pitch hybrid-bonding stack of Ayoub (2023, HAL tel-04437757) Fig. C.3(a) - square bond pads
+      0.82 x 0.72 um, bonding vias 0.335 x 0.6 um, landing lines - scaled laterally with the pitch, 5x5 array.
+      table_c_self = ground + far field + every neighbour beyond the 8 nearest; axial/diag = each of the 4 edge /
+      4 diagonal neighbours. The landing line is inside the field solution, so no separate landing stub is added
+      (stub_len_over_pitch 0). Dielectric: Hou et al., 'Reliability Investigation of W2W Hybrid Bonding Interface',
+      IEEE IRPS 2022, DOI 10.1109/IRPS48227.2022.9764478, Sec. III: the bonding interface is SiCN, "very close to the
+      dielectric constant (k = 4.9) of a bulk SiCN layer"; SiO2 "k = 3.9". A homogeneous SiCN fill is the upper
+      bound of the two (the stack's vias sit in BEOL oxide). R: Cu-Cu bonding specific contact resistance 68.5
+      mOhm*um2 (10 um pitch Cu-Cu bonding, IEEE ICEPT 2016, DOI 10.1109/icept.2016.7583291) over the square pad of
+      side 0.569444 p, derived: R = 0.0685 / (0.569444 x 4)^2 = 0.013203 ohm at 4 um, ~1/p^2.
+    assumptions:
+      table_c_self_ff: >-
+        Only the 1.44 um-pitch stack is published with every dimension, so the other pitches keep its layer
+        thicknesses and scale its layout with the pitch (the backend's declared pitch_scaled_stack family). Replace
+        with the target process's bonding design rules and re-run the FasterCap table when they are available.
+  microbump:
+    # read from the FasterCap microbump table at the link's pitch (noblewoods.backends.fastercap.microbump_capacitance)
+    fastercap: {structure: microbump, family: bump_only, dielectric: underfill_zheng, bump_ratio: 0.5, bump_height_um: 25.0}
+    pitch_min_um: 40.0
+    pitch_max_um: 55.0
+    r_ref_ohm: 0.001855
+    r_ref_pitch_um: 50.0
+    r_exponent: 2
+    pitch_floor_um: 40.0
+    stub_len_over_pitch: 0.0
+    landing_layer: M6
+    source: >-
+      C: FasterCap 6.0.7 field solution, data/fastercap/microbump.json family 'bump_only' (5x5 solder-capped Cu
+      pillars, each one cylinder spanning the stand-off; no pads, no die metal), read at the link's pitch with
+      microbump_capacitance(p, 0.5 p, dielectric='underfill_zheng', bump_height_um=25). Geometry: T. Zheng, PhD thesis,
+      Georgia Institute of Technology (2023), Table 6.1 "p 50 um, dia 25 um, hsolder 5 um, hCuP 10 um" (stand-off
+      2 x 10 + 5 = 25 um) and Sec. 6.3.1 "the diameter (dia) of the I/O pad or pillar is fixed as half of the pitch";
+      underfill eps_r 3.74, Zheng (2023) Table 6.2 (the underfill of that benchmark). Range 40-55 um: grid points of
+      the table bracketing the 50 um benchmark (Xilinx 45 um, Samsung HBM2 55 um product pitches). No landing stub:
+      the table holds the bump only (pads/UBM not solved), so C is a lower bound for a bump with its pads. R derived:
+      (rho_Cu x 2 x 10 um + rho_Sn x 5 um) / (pi 12.5^2 um2) with rho_Cu = 1.678e-8 ohm*m (CRC Handbook of Chemistry
+      and Physics, 293 K) and rho_Sn = 11.5e-8 ohm*m (CRC Handbook, 273 K; the solder taken as Sn) = 0.001855 ohm at
+      50 um, ~1/p^2 at fixed height; bulk resistivities without contact or intermetallic resistance.
+
+interposer:
+  rdl:
+    width_um: 2.0
+    thickness_um: 1.0
+    height_um: 2.0
+    dielectric: SiO2
+    family: microstrip
+    sheet_resistance_ohm: 0.0142
+  rdl_layers: 2
+  bump_pitch_um: 50.0
+  shoreline_depth_um: 1200.0
+  tcr_per_k: 0.00393
+  source: >-
+    RDL derived at load time from its `rdl` geometry: C per um, the line-to-line share (coupling_fraction = 1 -
+    C_ground / C_total) and trace pitch (w + s, s = w) from the FasterCap table data/fastercap/interposer_rdl.json
+    family 'microstrip' via noblewoods.backends.fastercap.rdl_capacitance_per_mm(2, thickness_um=1, height_um=2,
+    dielectric='SiO2') (151.2 fF/mm, 70.7 to ground, 36.6 to each adjacent line); R = sheet resistance / width. Sources:
+    X. Zhang et al., Appl. Phys. Rev. 2, 021308 (2015): "For 1 um thick M1 to M4 Cu lines having width = 2 um and
+    spacing = 2 um, the measured sheet-resistance and capacitance is 14.2 mOhm/sq" (so R = 0.0142 / 2 = 7.1 ohm/mm);
+    J. M. Lannon et al., IEEE ECTC 2012: "2 um oxide interlayer dielectric" (height 2 um); SiO2 eps_r 3.9 (Hou et al.,
+    IEEE IRPS 2022). Bump pitch 50 um: the Zheng (2023) microbump benchmark; the bumps at each end are this tech's
+    microbump model at the link's bump pitch. tcr: CRC Handbook copper.
+  assumptions:
+    rdl_layers: >-
+      Assumed floorplan input (2 RDL routing layers); set per design. Replace with the package
+      design's layer count.
+    shoreline_depth_um: >-
+      Assumed floorplan input (1.2 mm bump field depth); set per design. Replace with the package
+      design's die-edge bump field.
+
+corners:
+  # PTM publishes no process corners for this card, so none are defined: corner studies need a card with
+  # published corner models (45nm_freepdk45_vtl has the FreePDK45 SS/FF cards).
+  TT: {temp_c: 27, spectre_section: tt, source: "nominal: the card's tnom = 27 C (PTM 45 nm HP card header)"}
+
+timing:
+  f_clk_ghz: 1.8
+  clock_margin_ps: 0.0
+  delay_guard:
+    full_swing: 0.25
+    strongarm: 0.30
+    source: >-
+      design: timing margins for full-swing and StrongARM links, informed by ngspice 42 comparisons with the analytical model.
+  source: >-
+    design: 1.8 GHz nominal clock with zero skew margin by default. Set clock_margin_ps per link.
+    t_cq and t_setup are measured on the technology's flip-flop.
+
+circuits:
+  full_swing:
+    rx_mult: 1.0
+    rx_load: capture_flop_d_pin
+    source: >-
+      design: the far-end receiver is one unit inverter (the cell library's smallest inverter; NanGate45 INV_X1 is the
+      unit device of 45nm_freepdk45_vtl) driving the capture flop's D pin, whose capacitance (rx_load_ff) is measured on
+      the tech's flop by silicon.calibrate (calibration file). A link ends in a flop on the receiving die; one minimum
+      inverter isolates the channel from that flop with the least added load.

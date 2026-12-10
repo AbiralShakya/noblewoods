@@ -1,0 +1,96 @@
+# Cycles for unloaded paths. The selected microarchitecture is part of the design.
+controller:
+  request_cycles: {compact: 3, buffered: 4}
+  response_cycles: 1
+  command_flit_bits: 64
+  source: >-
+    LiteDRAM bankmachine.py Command buffer (lookahead FIFO and row-detection buffer),
+    multiplexer.py _Steerer (registered DFI command), and crossbar.py (one additional
+    read-valid alignment clock). The buffered case registers the FIFO output.
+    https://github.com/enjoy-digital/litedram/tree/17c5b519091b4b13e53b3df00c9be17f70139ecd/litedram/core
+clock_crossing:
+  receiving_cycles: {compact: 2, buffered: 3}
+  source: >-
+    Cummings, Simulation and Synthesis Techniques for Asynchronous FIFO Design,
+    SNUG 2002 rev. 1.3, sections 5.1 and 6.4–6.5. Two Gray synchronizer
+    registers feed the registered empty flag. Two receiving periods is the
+    earliest visibility interval when the source transition reaches the first
+    edge. Three receiving periods allow for the relative clock phase.
+    The command and write-data FIFOs are independent.
+    https://www.paradigm-works.com/hubfs/49408364/technical-library/Sunburst/CummingsSNUG2002SJ_FIFO1_rev1_3.pdf
+phy:
+  hbm_interposer:
+    controller_clock_divider: 4
+    command_cycles: 1
+    read_cycles: 2
+    write_cycles: 1
+    source: >-
+      Synopsys HBM3 PHY and controller describe the macro and its extended DFI
+      interface. SmartDV documents the optional 1:4 controller-to-PHY ratio.
+      The reference selects four parallel command phases in each controller
+      cycle at CK/4. The reference implements
+      registered CA and write launch, read capture and phase alignment at the DFI
+      clock. This is a chosen digital pipeline. The cited IP vendors do not
+      disclose their analog endpoint latency or implementation's stage count.
+      https://www.synopsys.com/designware-ip/interface-ip/hbm/hbm3-phy.html
+      https://www.synopsys.com/articles/hbm3-ip-dwtb.html
+      https://www.smart-dv.com/memory/dfi_hbm3.html
+    unknown: [analog_phy_endpoint]
+  lpddr_board: &lpddr
+    command_cycles: 2
+    read_cycles: 4
+    write_cycles: 1
+    source: >-
+      LiteDRAM LPDDR5 basephy.py calculates CA framing plus serialization and
+      DQ read deserialization plus bitslip, in CK units. S7PHY allocates one
+      serializer and two deserializer cycles. JEDEC array latency and DQ burst
+      time are accounted for by the memory tier. This uses the published digital
+      partition at the design CK and a single-phase controller interface. It does not
+      imply the example FPGA can run at the modeled clock.
+      https://github.com/enjoy-digital/litedram/tree/17c5b519091b4b13e53b3df00c9be17f70139ecd/litedram/phy/lpddr5
+      https://www.synopsys.com/blogs/chip-design/dfi-5-enhances-ddr5-lpddr5-performance.html
+    unknown: [analog_phy_endpoint]
+  lpddr_organic: *lpddr
+  hybrid_sedram:
+    source: >-
+      Jiang et al., SSC-L 2022, give a 0.1 fF hybrid load and 110,000 bonds/mm².
+      The parallel endpoint and short connection use the FreePDK45 hybrid circuit
+      model at the installed rate. The authors do not disclose a digital PHY
+      pipeline. This reference uses a parallel source-synchronous endpoint.
+      https://doi.org/10.1109/LSSC.2022.3171862
+  cache_bridge:
+    endpoint_ns: 2
+    source: >-
+      UCIe Consortium, Hot Chips 2023 protocol tutorial, on-package load/store PHY
+      latency target under 2 ns including transmit and receive. The bridge uses
+      that endpoint budget and adds separately modeled wire propagation. LIPINCON
+      provides geometry and energy, without a separate timing measurement.
+      https://hc2023.hotchips.org/assets/program/tutorials/ucie/UCIe%20overview%20and%20usage%20models.pdf
+    unknown: [bridge_endpoint_implementation]
+  scaleup_board:
+    profiles:
+      - maximum_payload_gbps: 25
+        endpoint_ns: {compact: 181.217, buffered: 228.382}
+      - maximum_payload_gbps: 50
+        endpoint_ns: {compact: 392.734, buffered: 440.922}
+    source: >-
+      Altera F-Tile Ethernet Hard IP User Guide, section 1.2.4 Table 8,
+      hardware-measured TX plus RX MAC and PHY, including the PMA. Both variants
+      use synchronous adapters. The single-lane 25GE-1 FGT configuration uses
+      no FEC. The single-lane 50GE-1 FHT configuration uses the listed RS-FEC.
+      The compact and buffered cases use lower and higher measurements of the
+      same mode from the two guide revisions. These are endpoint design
+      references, with board propagation
+      separately derived from the declared harness. Endpoint silicon need not
+      use the compute die process.
+      https://docs.altera.com/r/docs/683023/25.1.1/f-tile-ethernet-hard-ip-user-guide/round-trip-latency
+      https://docs.altera.com/r/docs/683023/25.3.1/f-tile-ethernet-hard-ip-user-guide/round-trip-latency
+router:
+  cycles: {compact: 2, buffered: 4}
+  source: >-
+    Jiang et al., ISPASS 2013, BookSim 2 section III and figure 2, distinguish
+    router processing from link traversal. A canonical router has four stages.
+    Speculative allocation and lookahead routing can reduce the pipeline to two
+    cycles. Each routed hop runs at the stated fabric controller clock. Wire
+    transit comes separately from the FreePDK45 circuit at the declared length.
+    https://icn.kaist.ac.kr/~jjk12/papers/2013ISPASS.pdf

@@ -1,0 +1,19 @@
+source: "design: command defaults for a single-sequence workload when batch or lookahead is omitted"
+batch: 1
+context:
+  source: "design: command scenarios for decode and prefill when context is omitted"
+  decode: 4096
+  prefill: 512
+lookahead: 4
+
+serving:
+  source: "design: baseline serving graph evaluates one replica, one decode token and an entirely fresh-request mix, with one set of transport messages per speculative round."
+  replicas: 1
+  decode_tokens: 1
+  prefill_fraction: 1.0
+  transfers_per_speculative_round: 1
+cost:
+  source: "design: illustrative saleable wafer yield sensitivity for exploration; replace with supplier wafer test and redundancy results."
+  exploratory_wafer_yield_fraction: [0.1, 0.35, 0.65]
+  assumptions:
+    exploratory_wafer_yield_fraction: "Scenario range for a redundancy-capable stitched wafer-scale assembly. Actual saleable yield is undisclosed and single-die yield formulas do not apply."

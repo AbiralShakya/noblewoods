@@ -1,0 +1,12 @@
+{
+  "source": "FreePDK45 OpenRAM macro characterization. SPICE measures idle leakage with wordlines off, precharge held, and cells retaining data at each listed temperature.",
+  "runs": {
+    "freepdk45_w32_d256_b1_1rw_spice": {
+      "leakage_w_by_temp_c": {
+        "25.0": 8.741641e-05,
+        "50.0": 0.0001132044
+      },
+      "source_sha256": "161febd8087431365e31bcd2d6bf1b2a34e54043e61a82eb7da74eda476ebd68"
+    }
+  }
+}

@@ -1,0 +1,7 @@
+hardware: fabric_wafer_sram
+workload:
+  model: ../models/Llama-3.1-8B.config.json
+  phase: decode
+  batch: 1
+  context: 4096
+  parallelism: {tp: 4}

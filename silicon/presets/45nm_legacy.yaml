@@ -1,0 +1,233 @@
+# Compatibility device card with declared approximations.
+# The modified PTM-like model has unknown origin. Use the FreePDK45
+# or PTM card for work requiring traceable device and corner models.
+name: 45nm_legacy
+label: "45 nm, legacy modified PTM-like card (origin unknown)"
+source: "Device units measured by silicon.calibrate on the bundled BSIM4 card"
+node_nm: 45
+vdd_nom: 1.0
+
+card:
+  path: ../cards/nw45_legacy.lib
+  nmos: nmos_45
+  pmos: pmos_45
+  label: "modified PTM-like card, origin unknown"
+  source: >-
+    Bundled BSIM4 model with PTM-like structure and unverified device origin.
+  sha256: acbff543ecd8ab369da7e6c1d06497cd508c1929cc7419e87ec31e24c5e14dd6
+
+unit_inverter:
+  wn_um: 0.18
+  wp_um: 0.36
+  l_um: 0.045
+  diff_ext_um: 0.12
+  source: >-
+    design: definition of the unit device (all analytical units are measured for it by silicon.calibrate); geometry of
+    the unit inverter circuit (l=45n, w=180n/360n, 120n diffusion).
+# Defaults for derived links (every one is recorded in each LinkModel's derived_from).
+link_defaults:
+  activity: 0.5
+  miller: 1.0
+  bond_scale: 1.0
+  source: >-
+    derived: i.i.d. uniform random bits toggle with probability 1/2; independent random neighbours give an
+    expected Miller factor of 1 on coupling capacitance; bond_scale = 1 applies the vertical-link model as written.
+
+
+# units: MEASURED -- generated into <this name>.calibration.yaml by `python -m silicon.calibrate <name>`
+
+# Illustrative routing parameters. Use the PTM card for a sourced metal stack.
+metal:
+  M4:
+    pitch_um: 0.14
+    width_um: 0.07
+    thickness_um: 0.14
+    r_ohm_per_um: 2.20
+    c_gnd_ff_per_um: 0.080
+    c_coup_each_ff_per_um: 0.055
+    tcr_per_k: 0.00393
+    source: >-
+      design: declared compatibility model inputs (pitch/width 0.14/0.07, R 2.20 ohm/um, Cg 0.080,
+      Cc 0.055 fF/um); thickness = NanGate45 metal3 THICKNESS 0.14 in NangateOpenCellLibrary.tech.lef (same
+      geometry; FreePDK45 metal4 is 0.28 um pitch); tcr: copper 0.00393/K, CRC Handbook of Chemistry and Physics.
+    assumptions:
+      "*": "No published stack gives these R/C values; these values are assumptions for this device model. Replace with 45nm_ptm (NanGate45 LEF and OpenROAD RC) or with extraction."
+  M6:
+    pitch_um: 0.28
+    width_um: 0.14
+    thickness_um: 0.28
+    r_ohm_per_um: 0.65
+    c_gnd_ff_per_um: 0.082
+    c_coup_each_ff_per_um: 0.058
+    tcr_per_k: 0.00393
+    source: "design: declared compatibility model inputs (R 0.65 ohm/um, Cg 0.082, Cc 0.058 fF/um); tcr: CRC Handbook copper"
+    assumptions:
+      "*": "No published stack gives these R/C values; these values are assumptions for this device model. Replace with 45nm_ptm (NanGate45 LEF and OpenROAD RC) or with extraction."
+  M8:
+    pitch_um: 0.80
+    width_um: 0.40
+    thickness_um: 0.80
+    r_ohm_per_um: 0.09
+    c_gnd_ff_per_um: 0.090
+    c_coup_each_ff_per_um: 0.060
+    tcr_per_k: 0.00393
+    source: "design: declared compatibility model inputs (R 0.09 ohm/um, Cg 0.090, Cc 0.060 fF/um); tcr: CRC Handbook copper"
+    assumptions:
+      "*": "No published stack gives these R/C values; these values are assumptions for this device model. Replace with 45nm_ptm (NanGate45 LEF and OpenROAD RC) or with extraction."
+
+roles: {local: M4, semi_global: M6, global: M8, bond_landing: M6}
+
+vertical:
+  hybrid_bond:
+    r_ref_ohm: 1.0
+    r_ref_pitch_um: 4.0
+    r_exponent: 1.4
+    c_self_a_ff: 1.1
+    c_self_b_ff_per_um: 0.18
+    c_axial_a_ff: 0.35
+    c_axial_b_ff_um: 0.9
+    c_diag_over_axial: 0.25
+    pitch_floor_um: 0.8
+    pitch_min_um: 0.5
+    pitch_max_um: 25.0
+    stub_len_over_pitch: 0.5
+    landing_layer: M6
+    source: >-
+      design: declared bond geometry approximation (R = 1.0*(4/p)^1.4 ohm, C_self = 1.1 + 0.18p
+      fF, C_axial = 0.35 + 0.9/p fF, C_diag = 0.25 C_axial, stub = p/2). Not a measurement: at 10 um it is ~17x the
+      bond-only C of T. Zheng and M. S. Bakir, 'Benchmarking Frequency-Dependent Parasitics of Fine-Pitch Off-Chip
+      I/Os', IEEE TCPMT 12(12):2002-2012, 2022, DOI 10.1109/TCPMT.2022.3223966 ("0.17 fF at 10-um pitch"), and the
+      0.9/p term makes total C rise below ~4 um.
+    assumptions:
+      "*": "No published parasitics exist for this pad + via + landing stack; these parasitics are assumptions for this device model. FasterCap does not apply to this entry because its pad stack geometry is unspecified. Use the field-solved geometry of 45nm_ptm or 45nm_freepdk45_vtl when applicable. Replace with extraction from a packaging PDK or a measured test vehicle, and sweep bond_scale meanwhile."
+  microbump:
+    r_ref_ohm: 0.25
+    c_self_a_ff: 55.0
+    c_axial_a_ff: 2.0
+    c_diag_ff: 0.5
+    pitch_min_um: 20.0
+    pitch_max_um: 200.0
+    stub_len_over_pitch: 0.5
+    landing_layer: M6
+    source: "design: declared compatibility model inputs (55 fF incl. ESD, 0.25 ohm, 2.0 / 0.5 fF coupling)"
+    assumptions:
+      "*": "No published parasitics exist for this pad + via + landing stack; these parasitics are assumptions for this device model. FasterCap does not apply to this entry because its pad stack geometry is unspecified. Use the field-solved geometry of 45nm_ptm or 45nm_freepdk45_vtl when applicable. Replace with extraction from a packaging PDK or a measured test vehicle, and sweep bond_scale meanwhile."
+
+interposer:
+  r_ohm_per_um: 0.035
+  c_ff_per_um: 0.180
+  coupling_fraction: 0.35
+  trace_pitch_um: 4.0
+  rdl_layers: 2
+  bump_pitch_um: 35.0
+  bump_c_ff: 55.0
+  bump_r_ohm: 0.25
+  shoreline_depth_um: 1200.0
+  tcr_per_k: 0.00393
+  source: >-
+    design: declared redistribution-layer approximation (35 ohm/mm, 180 fF/mm RDL, 35 um
+    bumps of 55 fF / 0.25 ohm, the (0.65 + 0.35*miller) coupling split, 2 RDL layers, 1200 um shoreline); tcr: CRC Handbook copper.
+  assumptions:
+    "*": "No published interposer RDL and bump parasitics were found for this stack; these parasitics are assumed. FasterCap does not apply to this entry because its trace geometry is unspecified. Use the field-solved RDL in 45nm_ptm or 45nm_freepdk45_vtl when applicable. Replace with a CoWoS-class or UCIe-reference extraction when available."
+
+corners:
+  TT: {temp_c: 27, spectre_section: tt, source: "design: nominal corner at the card's tnom = 27 C (nw45_legacy.lib)"}
+  SS_85C:
+    temp_c: 85
+    dvth_n_v: 0.045
+    dvth_p_v: 0.045
+    mulu0_n: 0.84
+    mulu0_p: 0.84
+    spectre_section: ss
+    source: >-
+      design: declared BSIM4 corner perturbation (|dVth| 45 mV, u0 x0.84), applied as BSIM4
+      instance delvto and mulu0.
+    assumptions:
+      "*": >-
+        This card (origin unknown) has no published corner models, so no source can exist for these deltas; they are
+        illustrative SPICE perturbations for field and mobility sensitivity. The analytical model covers TT only. For corner studies use 45nm_freepdk45_vtl, whose SS/FF corners are the FreePDK45 corner cards.
+  FF_0C:
+    temp_c: 0
+    dvth_n_v: -0.040
+    dvth_p_v: -0.040
+    mulu0_n: 1.14
+    mulu0_p: 1.14
+    spectre_section: ff
+    source: "design: declared BSIM4 corner perturbation (|dVth| -40 mV, u0 x1.14) as instance delvto/mulu0"
+    assumptions:
+      "*": >-
+        This card (origin unknown) has no published corner models, so no source can exist for these deltas; they are
+        illustrative SPICE perturbations for field and mobility sensitivity. The analytical model covers TT only. For corner studies use 45nm_freepdk45_vtl, whose SS/FF corners are the FreePDK45 corner cards.
+
+timing:
+  f_clk_ghz: 1.8
+  clock_margin_ps: 0.0
+  delay_guard:
+    full_swing: 0.10
+    strongarm: 0.90
+    source: >-
+      design: timing margins for full-swing and StrongARM links, informed by ngspice 42 comparisons with the analytical model.
+  source: >-
+    design: 1.8 GHz nominal clock with zero skew margin by default. Set clock_margin_ps per link.
+    t_cq and t_setup are measured in the calibration.
+
+circuits:
+  area:
+    reference:
+      inv_areas_um2: {1: 0.532, 2: 0.798, 4: 1.33, 8: 2.394, 16: 4.522, 32: 8.778}
+      inv_x1_cin_ff: 1.7002
+    source: >-
+      area = a + b * (total transistor width), fitted by silicon.calibrate to the NanGate45 Open Cell Library:
+      INV_X1/X2/X4/X8/X16/X32 LEF SIZE 0.38/0.57/0.95/1.71/3.23/6.27 BY 1.4 um (OpenROAD-flow-scripts
+      platforms/nangate45/lef/NangateOpenCellLibrary.macro.lef); INV_X1 input capacitance 1.7002 fF (NanGate
+      databook, corner NangateOpenCellLibrary_typical_typical). X1 width = 1.7002 fF / (measured unit-inverter gate cap per um); Xn width = n * X1.
+  slew:
+    max_transition_ps: 198.535
+    low_fraction: 0.30
+    high_fraction: 0.70
+    source: >-
+      NanGate45 Liberty NangateOpenCellLibrary_typical.lib (OpenROAD-flow-scripts platforms/nangate45/lib):
+      default_max_transition 0.198535 ns with slew thresholds 30 % / 70 %; applied as a sizing rule to every
+      driven node (same FreePDK45 geometry as this preset's routing data).
+  crowbar:
+    voltage_exponent: 3
+    source: >-
+      Veendrick, 'Short-circuit dissipation of static CMOS circuitry and its impact on the design of buffer
+      circuits', IEEE JSSC 19(4), 1984: short-circuit energy per transition ~ (Vdd - Vtn - |Vtp|)^3 * input time.
+      The per-ps coefficient is measured on each card by silicon.calibrate (units.crowbar_fj_per_ps).
+  full_swing:
+    rx_mult: 2.0
+    rx_load_ff: 2.0
+    source: "design: receiver = 2x unit inverter into 2 fF, as defined by silicon/spice_gen.py"
+  strongarm:
+    v_swing_frac: 0.25
+    v_swing_min_v: 0.18
+    v_offset_mv: 20.0
+    devices: {w_tail_um: 3.2, w_in_um: 2.0, w_ccp_um: 1.2, w_ccn_um: 0.8, w_pre_um: 0.8, clk_buf_mult: 4.0, out_load_ff: 2.0}
+    device_counts: {w_tail_um: 1, w_in_um: 2, w_ccp_um: 2, w_ccn_um: 2, w_pre_um: 4}
+    source: >-
+      design: circuit definition in silicon/spice_gen.py (Vswing = max(0.18 V, 0.25 Vdd),
+      20 mV worst-case offset on v_ref, device widths and counts, 4x strobe buffer, 2 fF output loads).
+      t_resolve_ps / e_clk_pj / r_drive_factor: measured (calibration file).
+  hiraki95_cs:
+    n_cs: 3
+    phases: {chg: 0.3, drv: 0.5, rst: 0.2}
+    sizing: {c_p_min_ff: 12.0, c_p_over_cwire: 1.15, sw_ref_ff: 50.0, sw_exp: 0.55, sw_max: 10.0}
+    source: >-
+      design: circuit definition in silicon/spice_gen.py: 3 pump caps of max(12 fF, 1.15 C_wire),
+      switch multiplier clamp(1, 10, (C_p/50 fF)^0.55). This is the repo's switched-cap circuit, not the Hiraki et al.
+      JSSC 1995 DDL bus. phases: share of the bit period for charge / drive / reset (bench operating choice of this
+      circuit approximation). SPICE-only in silicon.links.
+  zhang98_pd:
+    v_swing_frac: 0.30
+    sizing: {drv_w_min_um: 0.8, drv_w_max_um: 6.0, drv_w_um_per_ff: 0.0066667}
+    devices: {w_rx_um: 1.6, w_keep_um: 0.18, l_keep_um: 0.09}
+    source: >-
+      design: circuit definition in silicon/spice_gen.py: dual rail, Vswing = 0.30 Vdd,
+      driver W = clamp(0.8, 6.0, 0.8 + C_wire/150 fF) um, 1.6 um RX NMOS, 180n/90n keepers. SPICE-only in silicon.links.
+  domino:
+    devices: {w_eval_um: 1.44, w_pre_um: 0.72, hiskew_wp_um: 0.72, hiskew_wn_um: 0.12}
+    source: "design: Domino gate in silicon/spice_gen.py (1.44 um eval/foot, 0.72 um precharge, 720n/120n skewed inverter)"
+  boundary_ff:
+    area_um2: 4.522
+    source: "c_clk/c_data/leak_units: measured by silicon.calibrate (calibration file). area: NanGate45 DFF_X1, NangateOpenCellLibrary.macro.lef SIZE 3.23 BY 1.4 = 4.522 um2"

@@ -1,0 +1,126 @@
+exponential_issue:
+  ampere_cc86:
+    exp_results_per_cycle: 16
+    fp32_results_per_cycle: 128
+    kind: native instruction peak
+    source: "NVIDIA CUDA C++ Programming Guide 12.8.1, Table 4, compute capability 8.6.
+      https://docs.nvidia.com/cuda/archive/12.8.1/cuda-c-programming-guide/index.html#arithmetic-instructions-throughput-native-arithmetic-instructions"
+    scope: "Native FP32 base-2 exponential issue relative to FP32 arithmetic issue. The guide lists the same 16 SFUs
+      and 128 FP32 cores per SM for CC 8.7. The native issue ratio uses the published CC 8.6 instruction row."
+  ampere_cc80:
+    exp_results_per_cycle: 16
+    fp32_results_per_cycle: 64
+    kind: native instruction peak
+    source: "NVIDIA CUDA C++ Programming Guide 12.8.1, Table 4, compute capability 8.0.
+      https://docs.nvidia.com/cuda/archive/12.8.1/cuda-c-programming-guide/index.html#arithmetic-instructions-throughput-native-arithmetic-instructions"
+    scope: "Native FP32 base-2 exponential issue relative to FP32 arithmetic issue on GA100."
+  hopper_cc90:
+    exp_results_per_cycle: 16
+    fp32_results_per_cycle: 128
+    kind: native instruction peak
+    source: "NVIDIA CUDA C++ Programming Guide 12.8.1, Table 4, compute capability 9.0.
+      https://docs.nvidia.com/cuda/archive/12.8.1/cuda-c-programming-guide/index.html#arithmetic-instructions-throughput-native-arithmetic-instructions"
+    scope: "Native FP32 base-2 exponential issue relative to FP32 arithmetic issue. An HBM3 compute precedent."
+  neuron_scalar:
+    exp_results_per_cycle: 128
+    fp32_results_per_cycle: 128
+    kind: long-stream activation timing ceiling
+    source: "AWS Neuron 2.34.0 Trainium/Inferentia2 Architecture Guide, Scalar Engine and Performance Consideration.
+      https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium_inferentia2_arch.html#scalar-engine"
+    scope: "Approximate long-stream FP32 activation issue across 128 lanes. AWS applies the one-input N-cycle cost
+      model to ScalarE and names softmax's exponential. This is an activation-pipeline timing ceiling."
+reference_vector:
+  name: vpu
+  kind: vector
+  count: 1
+  freq_ghz: 1.0
+  executes:
+  - vector
+  - gather
+  flops_per_cycle: 512
+  vector_rates:
+    fma: 256
+    add: 256
+    mul: 256
+    compare: 256
+    reduce: 256
+    convert: 256
+    rotate: 128
+    rsqrt: 32
+    div: 32
+  energy_pj_per_flop: 2.3
+  energy_pj_per_vector_op:
+    fma: 4.6
+    mul: 3.7
+    add: 0.9
+    compare: 0.9
+    reduce: 0.9
+    convert: 0.9
+    rotate: 8.3
+    exp: 35.9
+    rsqrt: 31.4
+    div: 22.1
+  source: 'Design: 256 fp32 lanes (one per array column) at 1.0 GHz, 512 flops/cycle with FMA, reciprocal square
+    root and divide issue on 32 lanes. Exponential issue comes from the selected hardware precedent.
+    energies from Horowitz ISSCC 2014 Fig. 1.1.9 (45 nm): fp32 mult 3.7 pJ, fp32 add
+    0.9 pJ, fma = 3.7 + 0.9 = 4.6 pJ (2.3 pJ/flop). rotate (RoPE) derived from x*cos - y*sin per output element
+    = 1 mult + 1 FMA = 8.3 pJ, two issue slots per element = 128/cycle.'
+  assumptions:
+    energy_pj_per_vector_op.compare: priced as one 32-bit FP add (Horowitz ISSCC 2014, 0.9 pJ) because no 45 nm
+      energy is published for a same-width comparator, reduction step or format converter; replace with OpenROAD
+      characterization of the corresponding circuit on the target VPU lane.
+    energy_pj_per_vector_op.reduce: priced as one 32-bit FP add (Horowitz ISSCC 2014, 0.9 pJ) because no 45 nm
+      energy is published for a same-width comparator, reduction step or format converter; replace with OpenROAD
+      characterization of the corresponding circuit on the target VPU lane.
+    energy_pj_per_vector_op.convert: priced as one 32-bit FP add (Horowitz ISSCC 2014, 0.9 pJ) because no 45 nm
+      energy is published for a same-width comparator, reduction step or format converter; replace with OpenROAD
+      characterization of the corresponding circuit on the target VPU lane.
+    energy_pj_per_vector_op.exp: 'derived from software recipes on this datapath, a design choice rather than a
+      measurement: exp = range reduction 2 FMA + degree-5 Horner polynomial 5 FMA + 2^n scaling 1 mult = 35.9 pJ;
+      rsqrt = 2 Newton steps of 3 mult + 1 FMA = 31.4 pJ; div = reciprocal by 2 Newton steps of 2 FMA + 1 mult
+      = 22.1 pJ (seed tables not counted); replace with characterized energy for the corresponding hardware unit.'
+    energy_pj_per_vector_op.rsqrt: 'derived from software recipes on this datapath, a design choice rather than
+      a measurement: exp = range reduction 2 FMA + degree-5 Horner polynomial 5 FMA + 2^n scaling 1 mult = 35.9
+      pJ; rsqrt = 2 Newton steps of 3 mult + 1 FMA = 31.4 pJ; div = reciprocal by 2 Newton steps of 2 FMA + 1 mult
+      = 22.1 pJ (seed tables not counted); replace with characterized energy for the corresponding hardware unit.'
+    energy_pj_per_vector_op.div: 'derived from software recipes on this datapath, a design choice rather than a
+      measurement: exp = range reduction 2 FMA + degree-5 Horner polynomial 5 FMA + 2^n scaling 1 mult = 35.9 pJ;
+      rsqrt = 2 Newton steps of 3 mult + 1 FMA = 31.4 pJ; div = reciprocal by 2 Newton steps of 2 FMA + 1 mult
+      = 22.1 pJ (seed tables not counted); replace with characterized energy for the corresponding hardware unit.'
+matrix_emulation:
+  source: Henry, Tang and Heinecke, ARITH 2019, arXiv:1904.06376; JAX matmul precision documentation; arithmetic
+    energy anchors from Horowitz ISSCC 2014 Fig. 1.1.9.
+  emulates:
+    fp32:
+      via: bf16
+      passes: 3
+      vector_ops_per_mac:
+        convert: 2
+        add: 1
+  energy_pj_per_vector_op:
+    convert: 0.9
+    add: 0.9
+  assumptions:
+    emulates: 'vector_ops_per_mac charges the split once per emulated MAC: exact when one operand element enters
+      one MAC (the attention-score and indexer products this field exists for, at decode batch 1, where every cached
+      key is read once per step), an over-count for reuse-heavy GEMMs, whose operands are split once per element;
+      the 3-pass split approaches fp32 accuracy, it is not bit-exact fp32; replace with the compiler''s actual
+      fp32 lowering for this array if one is chosen.'
+    energy_pj_per_vector_op: the split's convert and subtract priced as one 32-bit FP add each (Horowitz ISSCC
+      2014, 0.9 pJ), as the VPU's compare/convert; no 45 nm converter energy is published; replace with OpenROAD
+      synthesis of the VPU lane.
+fusion:
+  patterns:
+  - attention
+  - gemm_epilogue
+  - norm
+  overlap:
+    attention: true
+    gemm_epilogue: true
+    norm: true
+    softmax: true
+    activation: true
+    elementwise: true
+  source: 'design: the compiler fuses FlashAttention-style attention (Dao et al. NeurIPS 2022), GEMM epilogues
+    and norms, and every kernel (fused or a single vector op) double-buffers its DMA so loads of the next tile
+    overlap compute on the current one.'

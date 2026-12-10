@@ -1,0 +1,2521 @@
+# Numeric literal exceptions used by the published source.
+entries:
+- file: noblewoods/mappers/native_plan_cache.py
+  name: _MAX_PLANS
+  value: 128
+  class: D
+  justification: Bounds retained successful planner templates in one model or serving graph evaluation.
+- file: noblewoods/mappers/accelforge.py
+  scope: _Gemm.build
+  name: boundary_by_member
+  value: 0
+  class: D
+  justification: A standalone GEMM is the first and only logical member of its native panel.
+- file: noblewoods/mappers/attention.py
+  scope: build_attention
+  name: ledgers
+  value: 1
+  class: D
+  justification: The per-panel ledger records one native occurrence before head cohort repetitions.
+- file: noblewoods/mappers/projections.py
+  scope: _build_projection
+  name: ledgers
+  value: 1
+  class: D
+  justification: The per-panel ledger records one native occurrence before bank wave repetitions.
+- file: noblewoods/fabric.py
+  scope: _level
+  name: device_links
+  value: 0
+  class: D
+  justification: The local SRAM controller and macro have no external attachment link between them.
+- file: noblewoods/fabric_path_timing.py
+  scope: controller_pipeline
+  name: request_cycles
+  value: 0
+  class: D
+  justification: The synchronous SRAM macro interface has no separate DRAM command scheduler.
+- file: noblewoods/fabric_path_timing.py
+  scope: controller_pipeline
+  name: response_cycles
+  value: 0
+  class: D
+  justification: The SRAM access already covers macro output; the separate clock crossing retains its own cycles.
+- file: noblewoods/fabric_path_timing.py
+  scope: controller_pipeline
+  name: get('controller_clock_divider')
+  value: 1
+  class: D
+  justification: A same-clock controller uses the device command clock unless a divided interface is declared.
+- file: noblewoods/serving.py
+  scope: _transfers
+  name: added_kernel_s
+  value: 0.0
+  class: D
+  justification: The diagnostic records missing link stages; the known link cost is already in transport service.
+- file: noblewoods/spec.py
+  scope: LinkModel
+  name: transfer_stripes
+  value: 1
+  class: D
+  justification: One physical lane group when the link has no independently addressed bank stripes.
+- file: noblewoods/memory_completion.py
+  name: _NOMINAL_CLOCK
+  value: 1.0
+  class: D
+  justification: Nominal and fixed-delay resources use the identity clock scale.
+- file: noblewoods/routed_pipeline.py
+  scope: _physical_stage_paths
+  name: rounds
+  role: assign
+  value: 1
+  class: D
+  justification: a point-to-point send is one message per declared pipeline edge
+- file: noblewoods/cost.py
+  scope: '*'
+  name: count
+  role: field
+  value: 1
+  class: D
+  justification: a single line item denotes one physical unit unless its installed count is supplied
+- file: noblewoods/latency.py
+  scope: RequestClass
+  name: weight
+  value: 1
+  class: D
+  justification: unweighted request classes have equal relative probability
+- file: noblewoods/latency.py
+  scope: StepTiming
+  name: completion_delay_s
+  value: 0
+  class: D
+  justification: a stage finishes when it releases its resource unless a separate propagation interval is supplied
+- file: noblewoods/latency.py
+  scope: Resource
+  name: replicas
+  value: 1
+  class: D
+  justification: one execution replica when no parallel replica count is given
+- file: noblewoods/latency.py
+  scope: Resource
+  name: max_batch_size
+  value: 1
+  class: D
+  justification: requests run singly until a feasible larger batch has been supplied
+- file: noblewoods/latency.py
+  scope: Resource
+  name: batch_wait_s
+  value: 0
+  class: D
+  justification: eligible work starts immediately without an explicit batching wait
+- file: noblewoods/latency.py
+  scope: Resource
+  name: idle_watts_per_replica
+  value: 0
+  class: D
+  justification: an absent idle profile contributes zero to the active-service energy boundary
+- file: noblewoods/latency.py
+  scope: _Request
+  name: generated
+  value: 0
+  class: D
+  justification: a request has emitted zero output tokens on arrival
+- file: noblewoods/latency.py
+  scope: '*_serving'
+  role: default
+  name: seed
+  value: 0
+  class: D
+  justification: stable default pseudo-random seed for replay of an otherwise identical experiment
+- file: noblewoods/latency.py
+  scope: '*_serving'
+  role: default
+  name: warmup_s
+  value: 0
+  class: D
+  justification: the interval starts at time zero unless the caller supplies an excluded warmup period
+- file: noblewoods/backends/astrasim.py
+  scope: <module>
+  name: ASTRA_BYTES_PER_GB
+  value: 30
+  class: P
+  justification: 'ASTRA-sim''s ''GB/s'' is GiB/s: astra-network-analytical (common/NetworkFunction.cpp at e8c5119)
+    converts bw_GBps * (1 << 30) / 1e9 into bytes per tick (unit definition)'
+- file: noblewoods/backends/astrasim.py
+  scope: <module>
+  name: active-chunks-per-dimension
+  value: 1
+  class: D
+  justification: 'ASTRA-sim system knob: one chunk in flight per dimension, because congestion_unaware does not
+    share link bandwidth between concurrent chunks (more would double-count links)'
+- file: noblewoods/backends/astrasim.py
+  scope: <module>
+  name: boost-mode
+  value: 0
+  class: D
+  justification: 'ASTRA-sim system knob: boost mode off (flag 0)'
+- file: noblewoods/backends/astrasim.py
+  scope: <module>
+  name: endpoint-delay
+  value: 1
+  class: D
+  justification: 'ASTRA-sim system knob: endpoint delay of 1 tick (1 ps), the smallest it accepts; 0 aborts the
+    simulator (EventQueue.cpp:33 assertion at ASTRA-sim 4ce9ecf)'
+- file: noblewoods/backends/astrasim.py
+  scope: <module>
+  name: fully_connected
+  value: 1
+  class: D
+  justification: 'topology dimensionality (definition): ring, switch, fully_connected 1; torus2d, mesh2d 2; torus3d
+    3'
+- file: noblewoods/backends/astrasim.py
+  scope: <module>
+  name: mesh2d
+  value: 2
+  class: D
+  justification: 'topology dimensionality (definition): ring, switch, fully_connected 1; torus2d, mesh2d 2; torus3d
+    3'
+- file: noblewoods/backends/astrasim.py
+  scope: <module>
+  name: preferred-dataset-splits
+  value: 1
+  class: D
+  justification: 'ASTRA-sim system knob: the whole message as one chunk, as the alpha-beta closed forms assume (splitting
+    multiplies the latency term by the split count)'
+- file: noblewoods/backends/astrasim.py
+  scope: <module>
+  name: ring
+  value: 1
+  class: D
+  justification: 'topology dimensionality (definition): ring, switch, fully_connected 1; torus2d, mesh2d 2; torus3d
+    3'
+- file: noblewoods/backends/astrasim.py
+  scope: <module>
+  name: switch
+  value: 1
+  class: D
+  justification: 'topology dimensionality (definition): ring, switch, fully_connected 1; torus2d, mesh2d 2; torus3d
+    3'
+- file: noblewoods/backends/astrasim.py
+  scope: <module>
+  name: torus2d
+  value: 2
+  class: D
+  justification: 'topology dimensionality (definition): ring, switch, fully_connected 1; torus2d, mesh2d 2; torus3d
+    3'
+- file: noblewoods/backends/astrasim.py
+  scope: <module>
+  name: torus3d
+  value: 3
+  class: D
+  justification: 'topology dimensionality (definition): ring, switch, fully_connected 1; torus2d, mesh2d 2; torus3d
+    3'
+- file: noblewoods/backends/astrasim.py
+  scope: alpha_beta_time
+  name: link_load
+  value: 4
+  class: D
+  justification: busiest link of an all-to-all on a k-chip axis carries n floor(k^2/4) / (directions x k) (bisection
+    count; alpha_beta_time docstring)
+- file: noblewoods/backends/astrasim.py
+  scope: alpha_beta_time
+  name: ring_directions
+  value: 1
+  class: D
+  justification: 'one ring direction per axis: the sequential-axis algorithm ASTRA-sim runs (alpha_beta_time docstring);
+    realistic_alpha_beta_time passes 2, and any value but 1 or 2 raises'
+- file: noblewoods/backends/astrasim.py
+  scope: cached_time
+  name: None
+  value: 1.0e-12
+  class: D
+  justification: float slack of the cached-size range check (relative 1e-12)
+- file: noblewoods/backends/astrasim.py
+  scope: hops
+  name: None
+  value: 1
+  class: D
+  justification: 'link traversals per message: a switched path is two (chip to switch, switch to chip), a direct
+    link one'
+- file: noblewoods/backends/astrasim.py
+  scope: hops
+  name: None
+  value: 2
+  class: D
+  justification: 'link traversals per message: a switched path is two (chip to switch, switch to chip), a direct
+    link one'
+- file: noblewoods/backends/astrasim.py
+  scope: hops
+  name: total
+  value: 3
+  class: D
+  justification: 'hop sums for all-to-all: on a k-ring the distances from one chip to all others sum to floor(k^2/4);
+    on a k-line the mean over sources is (k^2 - 1) / 3'
+- file: noblewoods/backends/astrasim.py
+  scope: hops
+  name: total
+  value: 4
+  class: D
+  justification: 'hop sums for all-to-all: on a k-ring the distances from one chip to all others sum to floor(k^2/4);
+    on a k-line the mean over sources is (k^2 - 1) / 3'
+- file: noblewoods/backends/astrasim.py
+  scope: modelled_links_per_chip
+  name: mesh2d
+  value: 4
+  class: D
+  justification: 'links per chip of each topology (definition; modelled_links_per_chip docstring): a switch port
+    1, two ring neighbours, two per torus or mesh axis'
+- file: noblewoods/backends/astrasim.py
+  scope: modelled_links_per_chip
+  name: ring
+  value: 2
+  class: D
+  justification: 'links per chip of each topology (definition; modelled_links_per_chip docstring): a switch port
+    1, two ring neighbours, two per torus or mesh axis'
+- file: noblewoods/backends/astrasim.py
+  scope: modelled_links_per_chip
+  name: switch
+  value: 1
+  class: D
+  justification: 'links per chip of each topology (definition; modelled_links_per_chip docstring): a switch port
+    1, two ring neighbours, two per torus or mesh axis'
+- file: noblewoods/backends/astrasim.py
+  scope: modelled_links_per_chip
+  name: torus2d
+  value: 4
+  class: D
+  justification: 'links per chip of each topology (definition; modelled_links_per_chip docstring): a switch port
+    1, two ring neighbours, two per torus or mesh axis'
+- file: noblewoods/backends/astrasim.py
+  scope: modelled_links_per_chip
+  name: torus3d
+  value: 6
+  class: D
+  justification: 'links per chip of each topology (definition; modelled_links_per_chip docstring): a switch port
+    1, two ring neighbours, two per torus or mesh axis'
+- file: noblewoods/backends/astrasim.py
+  scope: realistic_alpha_beta_time
+  name: ring_directions
+  value: 2
+  class: D
+  justification: 'bidirectional rings: full-duplex links carry both directions on every axis at once (realistic_alpha_beta_time
+    docstring)'
+- file: noblewoods/backends/astrasim.py
+  scope: run_astrasim
+  name: finished
+  value: 3
+  class: D
+  justification: 'capture group 3 of the ''sys[i] finished'' line pattern (_FINISHED): the rank''s exposed communication
+    cycles (structural)'
+- file: noblewoods/backends/builtin.py
+  scope: <module>
+  name: mesh2d
+  value: 2
+  class: D
+  justification: topology dimensionality (definition)
+- file: noblewoods/backends/builtin.py
+  scope: <module>
+  name: torus2d
+  value: 2
+  class: D
+  justification: topology dimensionality (definition)
+- file: noblewoods/backends/builtin.py
+  scope: <module>
+  name: torus3d
+  value: 3
+  class: D
+  justification: topology dimensionality (definition)
+- file: noblewoods/backends/fastercap.py
+  scope: <module>
+  name: _RINGS
+  value: 1
+  class: D
+  justification: 'neighbour rings by squared distance in pitches on a square grid: 1 edge, 2 diagonal, 4 / 5 / 8
+    the second ring''s axial, knight and diagonal links (geometry)'
+- file: noblewoods/backends/fastercap.py
+  scope: <module>
+  name: _RINGS
+  value: 2
+  class: D
+  justification: 'neighbour rings by squared distance in pitches on a square grid: 1 edge, 2 diagonal, 4 / 5 / 8
+    the second ring''s axial, knight and diagonal links (geometry)'
+- file: noblewoods/backends/fastercap.py
+  scope: <module>
+  name: _RINGS
+  value: 4
+  class: D
+  justification: 'neighbour rings by squared distance in pitches on a square grid: 1 edge, 2 diagonal, 4 / 5 / 8
+    the second ring''s axial, knight and diagonal links (geometry)'
+- file: noblewoods/backends/fastercap.py
+  scope: <module>
+  name: _RINGS
+  value: 5
+  class: D
+  justification: 'neighbour rings by squared distance in pitches on a square grid: 1 edge, 2 diagonal, 4 / 5 / 8
+    the second ring''s axial, knight and diagonal links (geometry)'
+- file: noblewoods/backends/fastercap.py
+  scope: <module>
+  name: _RINGS
+  value: 8
+  class: D
+  justification: 'neighbour rings by squared distance in pitches on a square grid: 1 edge, 2 diagonal, 4 / 5 / 8
+    the second ring''s axial, knight and diagonal links (geometry)'
+- file: noblewoods/backends/fastercap.py
+  scope: Geometry2D
+  name: dim
+  value: 2
+  class: D
+  justification: 'geometry definitions: 3D panels are triangles (3 vertices) or quadrilaterals (4); a rectangle
+    or square frame has 4 sides; dim is 3 for panel geometries and 2 for cross-sections; capture group 3 is the
+    row''s values'
+- file: noblewoods/backends/fastercap.py
+  scope: Geometry2D.add_rect
+  name: a,b
+  value: 4
+  class: D
+  justification: 'geometry definitions: 3D panels are triangles (3 vertices) or quadrilaterals (4); a rectangle
+    or square frame has 4 sides; dim is 3 for panel geometries and 2 for cross-sections; capture group 3 is the
+    row''s values'
+- file: noblewoods/backends/fastercap.py
+  scope: Geometry2D.add_rect
+  name: normals
+  value: -1
+  class: D
+  justification: outward unit normals of an axis-aligned rectangle's four sides (geometry)
+- file: noblewoods/backends/fastercap.py
+  scope: Geometry2D.add_rect
+  name: normals
+  value: 1
+  class: D
+  justification: outward unit normals of an axis-aligned rectangle's four sides (geometry)
+- file: noblewoods/backends/fastercap.py
+  scope: Geometry3D
+  name: dim
+  value: 3
+  class: D
+  justification: 'geometry definitions: 3D panels are triangles (3 vertices) or quadrilaterals (4); a rectangle
+    or square frame has 4 sides; dim is 3 for panel geometries and 2 for cross-sections; capture group 3 is the
+    row''s values'
+- file: noblewoods/backends/fastercap.py
+  scope: Geometry3D.add
+  name: None
+  value: 3
+  class: D
+  justification: 'geometry definitions: 3D panels are triangles (3 vertices) or quadrilaterals (4); a rectangle
+    or square frame has 4 sides; dim is 3 for panel geometries and 2 for cross-sections; capture group 3 is the
+    row''s values'
+- file: noblewoods/backends/fastercap.py
+  scope: Geometry3D.add
+  name: None
+  value: 4
+  class: D
+  justification: 'geometry definitions: 3D panels are triangles (3 vertices) or quadrilaterals (4); a rectangle
+    or square frame has 4 sides; dim is 3 for panel geometries and 2 for cross-sections; capture group 3 is the
+    row''s values'
+- file: noblewoods/backends/fastercap.py
+  scope: Geometry3D.to_fastercap
+  name: tag
+  value: 4
+  class: D
+  justification: 'geometry definitions: 3D panels are triangles (3 vertices) or quadrilaterals (4); a rectangle
+    or square frame has 4 sides; dim is 3 for panel geometries and 2 for cross-sections; capture group 3 is the
+    row''s values'
+- file: noblewoods/backends/fastercap.py
+  scope: _angles
+  name: None
+  value: 8
+  class: D
+  justification: polygon side counts must be multiples of 8 so square corners fall on a ray (geometry)
+- file: noblewoods/backends/fastercap.py
+  scope: _bracket
+  name: None
+  value: 1
+  class: D
+  justification: 'interpolation weights: an exact grid hit has weight 1; a product of weights starts at 1'
+- file: noblewoods/backends/fastercap.py
+  scope: _bracket
+  name: tol
+  value: 1.0e-06
+  class: D
+  justification: float slack of geometry and grid comparisons (relative 1e-9 / 1e-6 / 1e-12, far below any dimension
+    in um)
+- file: noblewoods/backends/fastercap.py
+  scope: _cmp_footprints
+  name: None
+  value: -1
+  class: D
+  justification: 'footprint comparison result codes: +1 contains, -1 contained (definition in the docstring)'
+- file: noblewoods/backends/fastercap.py
+  scope: _cmp_footprints
+  name: None
+  value: 1
+  class: D
+  justification: 'footprint comparison result codes: +1 contains, -1 contained (definition in the docstring)'
+- file: noblewoods/backends/fastercap.py
+  scope: _cmp_footprints
+  name: tol
+  value: 1.0e-09
+  class: D
+  justification: float slack of geometry and grid comparisons (relative 1e-9 / 1e-6 / 1e-12, far below any dimension
+    in um)
+- file: noblewoods/backends/fastercap.py
+  scope: _footprint_at
+  name: None
+  value: 1.0e-12
+  class: D
+  justification: float slack of geometry and grid comparisons (relative 1e-9 / 1e-6 / 1e-12, far below any dimension
+    in um)
+- file: noblewoods/backends/fastercap.py
+  scope: _frame
+  name: i0,i1
+  value: 4
+  class: D
+  justification: 'geometry definitions: 3D panels are triangles (3 vertices) or quadrilaterals (4); a rectangle
+    or square frame has 4 sides; dim is 3 for panel geometries and 2 for cross-sections; capture group 3 is the
+    row''s values'
+- file: noblewoods/backends/fastercap.py
+  scope: _frame
+  name: o0,o1
+  value: 4
+  class: D
+  justification: 'geometry definitions: 3D panels are triangles (3 vertices) or quadrilaterals (4); a rectangle
+    or square frame has 4 sides; dim is 3 for panel geometries and 2 for cross-sections; capture group 3 is the
+    row''s values'
+- file: noblewoods/backends/fastercap.py
+  scope: _graded_axis
+  name: growth
+  value: 1.25
+  class: D
+  justification: Geometric growth factor for initial mesh panels before solver refinement.
+- file: noblewoods/backends/fastercap.py
+  scope: _interp
+  name: w
+  value: 1
+  class: D
+  justification: 'interpolation weights: an exact grid hit has weight 1; a product of weights starts at 1'
+- file: noblewoods/backends/fastercap.py
+  scope: build_vertical_array
+  name: eps
+  value: -1.0e-06
+  class: D
+  justification: probe offset 1e-6 x pitch above / below a joint to read the dielectric on that side (geometry probe,
+    far below any feature size)
+- file: noblewoods/backends/fastercap.py
+  scope: build_vertical_array
+  name: eps
+  value: 1.0e-06
+  class: D
+  justification: probe offset 1e-6 x pitch above / below a joint to read the dielectric on that side (geometry probe,
+    far below any feature size)
+- file: noblewoods/backends/fastercap.py
+  scope: hybrid_bond_geometry
+  name: n
+  value: 5
+  class: D
+  justification: The five-by-five array includes the center link and its two nearest rings.
+- file: noblewoods/backends/fastercap.py
+  scope: hybrid_bond_geometry
+  name: nsides
+  value: 8
+  class: D
+  justification: Represent circular pads as equal-area octagons in the field mesh.
+- file: noblewoods/backends/fastercap.py
+  scope: microbump_geometry
+  name: n
+  value: 5
+  class: D
+  justification: The five-by-five array includes the center link and its two nearest rings.
+- file: noblewoods/backends/fastercap.py
+  scope: microbump_geometry
+  name: nsides
+  value: 8
+  class: D
+  justification: Represent circular pads as equal-area octagons in the field mesh.
+- file: noblewoods/backends/fastercap.py
+  scope: parse_fastcap2_output
+  name: attofarads
+  value: 1.0e-18
+  class: P
+  justification: 'FastCap2 capacitance units to farads: SI prefixes m 1e-3, u 1e-6, n 1e-9, p 1e-12, f 1e-15, a
+    1e-18 and 1 for farads (unit definitions)'
+- file: noblewoods/backends/fastercap.py
+  scope: parse_fastcap2_output
+  name: farads
+  value: 1
+  class: P
+  justification: 'FastCap2 capacitance units to farads: SI prefixes m 1e-3, u 1e-6, n 1e-9, p 1e-12, f 1e-15, a
+    1e-18 and 1 for farads (unit definitions)'
+- file: noblewoods/backends/fastercap.py
+  scope: parse_fastcap2_output
+  name: femptofarads
+  value: 1.0e-15
+  class: P
+  justification: 'FastCap2 capacitance units to farads: SI prefixes m 1e-3, u 1e-6, n 1e-9, p 1e-12, f 1e-15, a
+    1e-18 and 1 for farads (unit definitions)'
+- file: noblewoods/backends/fastercap.py
+  scope: parse_fastcap2_output
+  name: femtofarads
+  value: 1.0e-15
+  class: P
+  justification: 'FastCap2 capacitance units to farads: SI prefixes m 1e-3, u 1e-6, n 1e-9, p 1e-12, f 1e-15, a
+    1e-18 and 1 for farads (unit definitions)'
+- file: noblewoods/backends/fastercap.py
+  scope: parse_fastcap2_output
+  name: microfarads
+  value: 1.0e-06
+  class: P
+  justification: 'FastCap2 capacitance units to farads: SI prefixes m 1e-3, u 1e-6, n 1e-9, p 1e-12, f 1e-15, a
+    1e-18 and 1 for farads (unit definitions)'
+- file: noblewoods/backends/fastercap.py
+  scope: parse_fastcap2_output
+  name: millifarads
+  value: 0.001
+  class: P
+  justification: 'FastCap2 capacitance units to farads: SI prefixes m 1e-3, u 1e-6, n 1e-9, p 1e-12, f 1e-15, a
+    1e-18 and 1 for farads (unit definitions)'
+- file: noblewoods/backends/fastercap.py
+  scope: parse_fastcap2_output
+  name: nanofarads
+  value: 1.0e-09
+  class: P
+  justification: 'FastCap2 capacitance units to farads: SI prefixes m 1e-3, u 1e-6, n 1e-9, p 1e-12, f 1e-15, a
+    1e-18 and 1 for farads (unit definitions)'
+- file: noblewoods/backends/fastercap.py
+  scope: parse_fastcap2_output
+  name: picofarads
+  value: 1.0e-12
+  class: P
+  justification: 'FastCap2 capacitance units to farads: SI prefixes m 1e-3, u 1e-6, n 1e-9, p 1e-12, f 1e-15, a
+    1e-18 and 1 for farads (unit definitions)'
+- file: noblewoods/backends/fastercap.py
+  scope: parse_fastcap2_output
+  name: vals
+  value: 3
+  class: D
+  justification: 'geometry definitions: 3D panels are triangles (3 vertices) or quadrilaterals (4); a rectangle
+    or square frame has 4 sides; dim is 3 for panel geometries and 2 for cross-sections; capture group 3 is the
+    row''s values'
+- file: noblewoods/backends/fastercap.py
+  scope: run
+  name: None
+  value: 3
+  class: D
+  justification: 'geometry definitions: 3D panels are triangles (3 vertices) or quadrilaterals (4); a rectangle
+    or square frame has 4 sides; dim is 3 for panel geometries and 2 for cross-sections; capture group 3 is the
+    row''s values'
+- file: noblewoods/backends/fastercap.py
+  scope: run
+  name: accuracy
+  value: 0.001
+  class: D
+  justification: Relative residual stopping tolerance passed to FasterCap and recorded for each solve.
+- file: noblewoods/backends/fastercap.py
+  scope: run
+  name: timeout_s
+  value: 7200
+  class: D
+  justification: wall-clock limit of one solver run (2 h); a run that hits it raises, so no value depends on it
+- file: noblewoods/backends/fastercap.py
+  scope: run
+  name: want
+  value: 3
+  class: D
+  justification: 'geometry definitions: 3D panels are triangles (3 vertices) or quadrilaterals (4); a rectangle
+    or square frame has 4 sides; dim is 3 for panel geometries and 2 for cross-sections; capture group 3 is the
+    row''s values'
+- file: noblewoods/backends/fastercap.py
+  scope: run_fastcap2_on_refined_mesh
+  name: order
+  value: 2
+  class: D
+  justification: multipole expansion order of the FastCap2 cross-check, recorded in its result (expansion_order);
+    the cross-check validates FasterCap on the same mesh and no table value depends on it
+- file: noblewoods/backends/fastercap.py
+  scope: run_fastcap2_on_refined_mesh
+  name: timeout_s
+  value: 7200
+  class: D
+  justification: wall-clock limit of one solver run (2 h); a run that hits it raises, so no value depends on it
+- file: noblewoods/backends/fastercap.py
+  scope: run_hybrid_bond
+  name: accuracy
+  value: 0.001
+  class: D
+  justification: Relative residual stopping tolerance passed to FasterCap and recorded for each solve.
+- file: noblewoods/backends/fastercap.py
+  scope: run_hybrid_bond
+  name: get('n')
+  value: 5
+  class: D
+  justification: The five-by-five array includes the center link and its two nearest rings.
+- file: noblewoods/backends/fastercap.py
+  scope: run_microbump
+  name: accuracy
+  value: 0.001
+  class: D
+  justification: Relative residual stopping tolerance passed to FasterCap and recorded for each solve.
+- file: noblewoods/backends/fastercap.py
+  scope: run_microbump
+  name: get('n')
+  value: 5
+  class: D
+  justification: The five-by-five array includes the center link and its two nearest rings.
+- file: noblewoods/backends/fastercap.py
+  scope: run_rdl
+  name: accuracy
+  value: 0.001
+  class: D
+  justification: Relative residual stopping tolerance passed to FasterCap and recorded for each solve.
+- file: noblewoods/backends/fastercap.py
+  scope: summarize_lines
+  name: key
+  value: 1
+  class: D
+  justification: 'neighbour labels of a line array: 1 line apart = adjacent, 2 = second (definition)'
+- file: noblewoods/backends/fastercap.py
+  scope: summarize_lines
+  name: key
+  value: 2
+  class: D
+  justification: 'neighbour labels of a line array: 1 line apart = adjacent, 2 = second (definition)'
+- file: noblewoods/backends/hotspot.py
+  scope: <module>
+  name: _GEOM_TOL_M
+  value: 1.0e-09
+  class: D
+  justification: 'numerical tolerance of geometry comparisons: floorplans are written with 9 significant digits
+    in metres'
+- file: noblewoods/backends/hotspot.py
+  scope: <module>
+  name: _PRINT_K
+  value: 0.01
+  class: D
+  justification: 'HotSpot prints temperatures with 0.01 K resolution: tolerance of the check that no cell is below
+    ambient (maximum principle)'
+- file: noblewoods/backends/hotspot.py
+  scope: <module>
+  name: _VHC_PLACEHOLDER
+  value: 1
+  class: D
+  justification: Specific heat multiplies the time derivative, which vanishes in a steady-state solve.
+- file: noblewoods/backends/hotspot.py
+  scope: _derive_material
+  name: f
+  value: 4
+  class: P
+  justification: 'area of a circle of diameter d is pi d^2 / 4: pad area fraction f = pi d^2 / (4 p^2) on a square
+    pitch p (geometry)'
+- file: noblewoods/backends/hotspot.py
+  scope: _rect_mm
+  name: None
+  value: 4
+  class: D
+  justification: a rectangle is given as 4 numbers [x, y, w, h] (input format)
+- file: noblewoods/backends/hotspot.py
+  scope: data_provenance
+  name: noblewoods_dirty_files
+  value: 3
+  class: D
+  justification: 'git status --porcelain v1 lines are ''XY <path>'': the path starts at column 3 (git-status(1))'
+- file: noblewoods/backends/hotspot.py
+  scope: justification_problem
+  name: None
+  value: 25
+  class: D
+  justification: Minimum description length for input validation. This threshold is not used by the thermal solver.
+- file: noblewoods/backends/hotspot.py
+  scope: max_power_scale_report
+  name: None
+  value: 0.01
+  class: D
+  justification: 'HotSpot writes temperatures with 0.01 K resolution: the confirmation run may exceed the limit
+    by tol_c plus that rounding'
+- file: noblewoods/backends/hotspot.py
+  scope: max_power_scale_report
+  name: None
+  value: 1000000000000
+  class: D
+  justification: 'numerical guard: if 1e12 x the given power still keeps every limited layer below its limit, the
+    scaled blocks heat no limited layer and the search raises instead of looping'
+- file: noblewoods/backends/hotspot.py
+  scope: max_power_scale_report
+  name: hi
+  value: 1
+  class: D
+  justification: 'numerical method: the bracket search starts at the caller''s power map (scale 1) and doubles'
+- file: noblewoods/backends/hotspot.py
+  scope: max_power_scale_report
+  name: scale
+  value: 0
+  class: D
+  justification: 'result when the fixed power alone exceeds the limit: no scaled power fits, scale 0 by definition
+    (the result also says feasible_at_zero False)'
+- file: noblewoods/backends/hotspot.py
+  scope: max_power_scale_report
+  name: tol_c
+  value: 0.01
+  class: D
+  justification: 'numerical method: the bisection stops when the limiting cell is within 0.01 degC of its limit,
+    the resolution HotSpot prints temperatures at; returned in the result as tol_c'
+- file: noblewoods/backends/openroad.py
+  scope: _fit_eval
+  name: '1'
+  value: 1
+  class: D
+  justification: intercept term of the array-size fit (the '1' basis function is 1)
+- file: noblewoods/backends/openroad.py
+  scope: array_estimate
+  name: None
+  value: 1.0e-09
+  class: D
+  justification: float slack of the routed-fmax comparison (relative 1e-9)
+- file: noblewoods/backends/openroad.py
+  scope: emit_yaml
+  name: None
+  value: 34
+  class: P
+  justification: ASCII code points of the double (34) and single (39) quote characters, swapped when writing YAML
+    strings (definition)
+- file: noblewoods/backends/openroad.py
+  scope: emit_yaml
+  name: None
+  value: 39
+  class: P
+  justification: ASCII code points of the double (34) and single (39) quote characters, swapped when writing YAML
+    strings (definition)
+- file: noblewoods/backends/ramulator.py
+  scope: _assumptions
+  name: IDD2N
+  value: 4
+  class: D
+  justification: 'numbers inside the DDR5 energy assumption text: Micron DDR5 core data sheet currents IDD0 53 mA,
+    IDD3N 92 mA, IDD0 - IDD2N = 53 - 49 = 4 mA (physical/ramulator/devices/micron_ddr5_16gb_x8_dieD_6400.json) and
+    the bound rho <= 0.063 derived from them in that file''s notes; prose for the reader, read by no computation'
+- file: noblewoods/backends/ramulator.py
+  scope: _assumptions
+  name: None
+  value: 0.063
+  class: D
+  justification: 'numbers inside the DDR5 energy assumption text: Micron DDR5 core data sheet currents IDD0 53 mA,
+    IDD3N 92 mA, IDD0 - IDD2N = 53 - 49 = 4 mA (physical/ramulator/devices/micron_ddr5_16gb_x8_dieD_6400.json) and
+    the bound rho <= 0.063 derived from them in that file''s notes; prose for the reader, read by no computation'
+- file: noblewoods/backends/ramulator.py
+  scope: _assumptions
+  name: None
+  value: 53
+  class: D
+  justification: 'numbers inside the DDR5 energy assumption text: Micron DDR5 core data sheet currents IDD0 53 mA,
+    IDD3N 92 mA, IDD0 - IDD2N = 53 - 49 = 4 mA (physical/ramulator/devices/micron_ddr5_16gb_x8_dieD_6400.json) and
+    the bound rho <= 0.063 derived from them in that file''s notes; prose for the reader, read by no computation'
+- file: noblewoods/backends/ramulator.py
+  scope: _assumptions
+  name: None
+  value: 92
+  class: D
+  justification: 'numbers inside the DDR5 energy assumption text: Micron DDR5 core data sheet currents IDD0 53 mA,
+    IDD3N 92 mA, IDD0 - IDD2N = 53 - 49 = 4 mA (physical/ramulator/devices/micron_ddr5_16gb_x8_dieD_6400.json) and
+    the bound rho <= 0.063 derived from them in that file''s notes; prose for the reader, read by no computation'
+- file: noblewoods/backends/ramulator.py
+  scope: _interp
+  name: abs_tol
+  value: 1.0e-09
+  class: D
+  justification: 'float tolerance for ''x is a simulated grid point'': the axes are log2 of power-of-two row sizes
+    and read fractions with two decimals'
+- file: noblewoods/backends/ramulator.py
+  scope: access_efficiency
+  name: pop('read_fraction')
+  value: 1
+  class: D
+  justification: stream_read and gather are read-only patterns, so their read fraction is 1 by definition; _validate_args
+    rejects any other value for them and rejects 1 for stream_rw (0 < rf < 1), and mixed has no simulated point
+    at 1, so the default never stands in for a read/write mix
+- file: noblewoods/backends/ramulator.py
+  scope: access_profile
+  name: read_fraction
+  value: 1
+  class: D
+  justification: stream_read and gather are read-only patterns, so their read fraction is 1 by definition; _validate_args
+    rejects any other value for them and rejects 1 for stream_rw (0 < rf < 1), and mixed has no simulated point
+    at 1, so the default never stands in for a read/write mix
+- file: noblewoods/backends/ramulator.py
+  scope: access_profile
+  name: requests
+  value: 200000
+  class: D
+  justification: 'simulation length of a run=True point: the request count of the cached tables (sweep_args.requests
+    200000, the --requests default of physical/ramulator/sweep.py), so a fresh point is simulated like the cached
+    grid'
+- file: noblewoods/backends/ramulator.py
+  scope: channel_chunk_bytes
+  name: min_simulated
+  value: 64
+  class: D
+  justification: 'smallest gather row of the simulated grid (physical/ramulator/patterns.py DEFAULT_ROW_BYTES starts
+    at 64 B, as does every cached table): a smaller per-channel chunk is looked up at 64 B and labelled an upper
+    bound'
+- file: noblewoods/evaluate.py
+  scope: <module>
+  name: _BISECT_ITERS
+  value: 80
+  class: D
+  justification: 'numerical method: bisection iterations'
+- file: noblewoods/evaluate.py
+  scope: <module>
+  name: _REL_TOL
+  value: 1.0e-09
+  class: D
+  justification: 'numerical method: float slack and bisection depth for the throttle factor (resolution 2**-80)'
+- file: noblewoods/evaluate.py
+  scope: Report.format
+  name: top
+  value: 10
+  class: D
+  justification: 'non-model plumbing: rows shown in text output'
+- file: noblewoods/evaluate.py
+  scope: _Kernel
+  name: launch_s
+  value: 0
+  class: D
+  justification: identity / accumulator initialisation
+- file: noblewoods/evaluate.py
+  scope: _Kernel
+  name: net_s
+  value: 0
+  class: D
+  justification: identity / accumulator initialisation
+- file: noblewoods/evaluate.py
+  scope: _Kernel
+  name: useful_s
+  value: 0
+  class: D
+  justification: identity / accumulator initialisation
+- file: noblewoods/evaluate.py
+  scope: _collective_group
+  name: g
+  value: 2
+  class: D
+  justification: p2p group of 2; group-size inference is warned in Report.warnings
+- file: noblewoods/evaluate.py
+  scope: _collective_group
+  name: get('dp')
+  value: 1
+  class: D
+  justification: p2p group of 2; group-size inference is warned in Report.warnings
+- file: noblewoods/evaluate.py
+  scope: _collective_group
+  name: get('ep')
+  value: 1
+  class: D
+  justification: p2p group of 2; group-size inference is warned in Report.warnings
+- file: noblewoods/evaluate.py
+  scope: _collective_group
+  name: get('tp')
+  value: 1
+  class: D
+  justification: p2p group of 2; group-size inference is warned in Report.warnings
+- file: noblewoods/evaluate.py
+  scope: _schedule
+  name: default
+  value: 0
+  class: D
+  justification: identity / accumulator initialisation
+- file: noblewoods/evaluate.py
+  scope: evaluate
+  name: default
+  value: 0
+  class: D
+  justification: identity / accumulator initialisation
+- file: noblewoods/evaluate.py
+  scope: evaluate
+  name: f
+  value: 1
+  class: D
+  justification: identity / accumulator initialisation
+- file: noblewoods/evaluate.py
+  scope: evaluate
+  name: hits
+  value: 0
+  class: D
+  justification: identity / accumulator initialisation
+- file: noblewoods/evaluate.py
+  scope: evaluate
+  name: misses
+  value: 0
+  class: D
+  justification: identity / accumulator initialisation
+- file: noblewoods/evaluate.py
+  scope: evaluate.on_die_share
+  name: None
+  value: 1
+  class: D
+  justification: identity / accumulator initialisation
+- file: noblewoods/evaluate.py
+  scope: format_report
+  name: top
+  value: 10
+  class: D
+  justification: 'non-model plumbing: rows shown in text output'
+- file: noblewoods/evaluate.py
+  scope: sensitivity
+  name: rel
+  value: 0.1
+  class: D
+  justification: central-difference step of the sensitivity analysis (recorded in _base.rel)
+- file: noblewoods/ir.py
+  scope: <module>
+  name: bf16
+  value: 16
+  class: P
+  justification: 'number-format definitions: element bits + block-scale bits (OCP MX v1.0: E8M0 per 32; NVFP4: E4M3
+    per 16). Definitional, not a measurement.'
+- file: noblewoods/ir.py
+  scope: <module>
+  name: fp16
+  value: 16
+  class: P
+  justification: 'number-format definitions: element bits + block-scale bits (OCP MX v1.0: E8M0 per 32; NVFP4: E4M3
+    per 16). Definitional, not a measurement.'
+- file: noblewoods/ir.py
+  scope: <module>
+  name: fp32
+  value: 32
+  class: P
+  justification: 'number-format definitions: element bits + block-scale bits (OCP MX v1.0: E8M0 per 32; NVFP4: E4M3
+    per 16). Definitional, not a measurement.'
+- file: noblewoods/ir.py
+  scope: <module>
+  name: fp8_e4m3
+  value: 8
+  class: P
+  justification: 'number-format definitions: element bits + block-scale bits (OCP MX v1.0: E8M0 per 32; NVFP4: E4M3
+    per 16). Definitional, not a measurement.'
+- file: noblewoods/ir.py
+  scope: <module>
+  name: fp8_e5m2
+  value: 8
+  class: P
+  justification: 'number-format definitions: element bits + block-scale bits (OCP MX v1.0: E8M0 per 32; NVFP4: E4M3
+    per 16). Definitional, not a measurement.'
+- file: noblewoods/ir.py
+  scope: <module>
+  name: int32
+  value: 32.0
+  class: P
+  justification: storage bits of a 32-bit integer (definition)
+- file: noblewoods/ir.py
+  scope: <module>
+  name: int4
+  value: 4
+  class: P
+  justification: 'number-format definitions: element bits + block-scale bits (OCP MX v1.0: E8M0 per 32; NVFP4: E4M3
+    per 16). Definitional, not a measurement.'
+- file: noblewoods/ir.py
+  scope: <module>
+  name: int8
+  value: 8
+  class: P
+  justification: 'number-format definitions: element bits + block-scale bits (OCP MX v1.0: E8M0 per 32; NVFP4: E4M3
+    per 16). Definitional, not a measurement.'
+- file: noblewoods/ir.py
+  scope: <module>
+  name: mxfp4
+  value: 4
+  class: P
+  justification: 'number-format definitions: element bits + block-scale bits (OCP MX v1.0: E8M0 per 32; NVFP4: E4M3
+    per 16). Definitional, not a measurement.'
+- file: noblewoods/ir.py
+  scope: <module>
+  name: mxfp4
+  value: 32
+  class: P
+  justification: 'number-format definitions: element bits + block-scale bits (OCP MX v1.0: E8M0 per 32; NVFP4: E4M3
+    per 16). Definitional, not a measurement.'
+- file: noblewoods/ir.py
+  scope: <module>
+  name: mxfp8
+  value: 8
+  class: P
+  justification: 'number-format definitions: element bits + block-scale bits (OCP MX v1.0: E8M0 per 32; NVFP4: E4M3
+    per 16). Definitional, not a measurement.'
+- file: noblewoods/ir.py
+  scope: <module>
+  name: mxfp8
+  value: 32
+  class: P
+  justification: 'number-format definitions: element bits + block-scale bits (OCP MX v1.0: E8M0 per 32; NVFP4: E4M3
+    per 16). Definitional, not a measurement.'
+- file: noblewoods/ir.py
+  scope: <module>
+  name: nvfp4
+  value: 4
+  class: P
+  justification: 'number-format definitions: element bits + block-scale bits (OCP MX v1.0: E8M0 per 32; NVFP4: E4M3
+    per 16). Definitional, not a measurement.'
+- file: noblewoods/ir.py
+  scope: <module>
+  name: nvfp4
+  value: 16
+  class: P
+  justification: 'number-format definitions: element bits + block-scale bits (OCP MX v1.0: E8M0 per 32; NVFP4: E4M3
+    per 16). Definitional, not a measurement.'
+- file: noblewoods/ir.py
+  scope: Access
+  name: read_bytes
+  value: 0
+  class: D
+  justification: neutral defaults (no parallelism, one GEMM, zero bytes)
+- file: noblewoods/ir.py
+  scope: Access
+  name: write_bytes
+  value: 0
+  class: D
+  justification: neutral defaults (no parallelism, one GEMM, zero bytes)
+- file: noblewoods/ir.py
+  scope: Op
+  name: collective_bytes
+  value: 0
+  class: D
+  justification: neutral defaults (no parallelism, one GEMM, zero bytes)
+- file: noblewoods/ir.py
+  scope: Op
+  name: count
+  value: 1
+  class: D
+  justification: neutral defaults (no parallelism, one GEMM, zero bytes)
+- file: noblewoods/ir.py
+  scope: Op
+  name: gather_row_bytes
+  value: 0
+  class: D
+  justification: neutral defaults (no parallelism, one GEMM, zero bytes)
+- file: noblewoods/ir.py
+  scope: Op
+  name: gather_rows
+  value: 0
+  class: D
+  justification: neutral defaults (no parallelism, one GEMM, zero bytes)
+- file: noblewoods/ir.py
+  scope: Op
+  name: k
+  value: 0
+  class: D
+  justification: neutral defaults (no parallelism, one GEMM, zero bytes)
+- file: noblewoods/ir.py
+  scope: Op
+  name: m
+  value: 0
+  class: D
+  justification: neutral defaults (no parallelism, one GEMM, zero bytes)
+- file: noblewoods/ir.py
+  scope: Op
+  name: n
+  value: 0
+  class: D
+  justification: neutral defaults (no parallelism, one GEMM, zero bytes)
+- file: noblewoods/ir.py
+  scope: Parallelism
+  name: dp
+  value: 1
+  class: D
+  justification: neutral defaults (no parallelism, one GEMM, zero bytes)
+- file: noblewoods/ir.py
+  scope: Parallelism
+  name: ep
+  value: 1
+  class: D
+  justification: neutral defaults (no parallelism, one GEMM, zero bytes)
+- file: noblewoods/ir.py
+  scope: Parallelism
+  name: microbatches
+  value: 1
+  class: D
+  justification: neutral defaults (no parallelism, one GEMM, zero bytes)
+- file: noblewoods/ir.py
+  scope: Parallelism
+  name: pp
+  value: 1
+  class: D
+  justification: neutral defaults (no parallelism, one GEMM, zero bytes)
+- file: noblewoods/ir.py
+  scope: Parallelism
+  name: tp
+  value: 1
+  class: D
+  justification: neutral defaults (no parallelism, one GEMM, zero bytes)
+- file: noblewoods/mappers/accelforge.py
+  scope: _memory
+  name: bits_per_action
+  value: 1
+  class: D
+  justification: native memory actions count bits so operands of different widths share one unit
+- file: noblewoods/mappers/accelforge.py
+  scope: _native_tile
+  name: tile_shape
+  value: 1
+  class: D
+  justification: each spatial PE holds one operand coordinate per assigned rank; physical fanout comes from the
+    array shape
+- file: noblewoods/mappers/base.py
+  scope: LevelTraffic
+  name: read_bytes
+  value: 0
+  class: D
+  justification: identity / accumulator
+- file: noblewoods/mappers/base.py
+  scope: LevelTraffic
+  name: write_bytes
+  value: 0
+  class: D
+  justification: identity / accumulator
+- file: noblewoods/mappers/base.py
+  scope: MappingResult
+  name: stall_cycles
+  value: 0
+  class: D
+  justification: identity / accumulator
+- file: noblewoods/mappers/base.py
+  scope: _matrix_rate_per_cycle
+  name: pes
+  value: 1
+  class: D
+  justification: identity / accumulator
+- file: noblewoods/mappers/base.py
+  scope: _scope_multiplier
+  name: None
+  value: 1
+  class: D
+  justification: identity / accumulator
+- file: noblewoods/mappers/base.py
+  scope: _shape_note
+  name: None
+  value: 0.01
+  class: D
+  justification: shape-vs-flops mismatch tolerance (1%) for a note only
+- file: noblewoods/mappers/builtin.py
+  scope: AnalyticMapper._systolic
+  name: rounds,s
+  value: 1
+  class: D
+  justification: tile-count arithmetic (identity / rounding)
+- file: noblewoods/mappers/builtin.py
+  scope: AnalyticMapper._tensor_core
+  name: None
+  value: 3
+  class: D
+  justification: tile-count arithmetic (identity / rounding)
+- file: noblewoods/mappers/timeloop.py
+  scope: TimeloopMapper._result
+  name: None
+  value: 1.0e-09
+  class: D
+  justification: float tie-break slack when picking the bounding level
+- file: noblewoods/mappers/timeloop.py
+  scope: TimeloopMapper._result
+  name: None
+  value: 0.01
+  class: D
+  justification: Timeloop YAML structure (instances/depth/block_size 1, zero vector energy because Noble Woods prices),
+    parsing tolerances and counters
+- file: noblewoods/mappers/timeloop.py
+  scope: TimeloopMapper._result
+  name: get
+  value: 1
+  class: D
+  justification: Timeloop YAML structure (instances/depth/block_size 1, zero vector energy because Noble Woods prices),
+    parsing tolerances and counters
+- file: noblewoods/mappers/timeloop.py
+  scope: TimeloopMapper._result
+  name: get('Cycles')
+  value: 0
+  class: D
+  justification: Timeloop YAML structure (instances/depth/block_size 1, zero vector energy because Noble Woods prices),
+    parsing tolerances and counters
+- file: noblewoods/mappers/timeloop.py
+  scope: TimeloopMapper._result
+  name: get('stats:Cycles')
+  value: 0
+  class: D
+  justification: Timeloop YAML structure (instances/depth/block_size 1, zero vector energy because Noble Woods prices),
+    parsing tolerances and counters
+- file: noblewoods/mappers/timeloop.py
+  scope: TimeloopMapper._result
+  name: instances
+  value: 0
+  class: D
+  justification: Timeloop YAML structure (instances/depth/block_size 1, zero vector energy because Noble Woods prices),
+    parsing tolerances and counters
+- file: noblewoods/mappers/timeloop.py
+  scope: TimeloopMapper._result
+  name: mesh_x
+  value: 0
+  class: D
+  justification: Timeloop YAML structure (instances/depth/block_size 1, zero vector energy because Noble Woods prices),
+    parsing tolerances and counters
+- file: noblewoods/mappers/timeloop.py
+  scope: TimeloopMapper._result
+  name: timeloop_utilization
+  value: 100
+  class: P
+  justification: Timeloop reports utilization in percent (/100)
+- file: noblewoods/mappers/timeloop.py
+  scope: _Cache.__init__
+  name: disk_hits
+  value: 0
+  class: D
+  justification: Timeloop YAML structure (instances/depth/block_size 1, zero vector energy because Noble Woods prices),
+    parsing tolerances and counters
+- file: noblewoods/mappers/timeloop.py
+  scope: _Cache.__init__
+  name: memory_hits
+  value: 0
+  class: D
+  justification: Timeloop YAML structure (instances/depth/block_size 1, zero vector energy because Noble Woods prices),
+    parsing tolerances and counters
+- file: noblewoods/mappers/timeloop.py
+  scope: _Cache.__init__
+  name: runs
+  value: 0
+  class: D
+  justification: Timeloop YAML structure (instances/depth/block_size 1, zero vector energy because Noble Woods prices),
+    parsing tolerances and counters
+- file: noblewoods/mappers/timeloop.py
+  scope: _ds_counts
+  name: get('Utilized instances (max)')
+  value: 1
+  class: D
+  justification: Timeloop YAML structure (instances/depth/block_size 1, zero vector energy because Noble Woods prices),
+    parsing tolerances and counters
+- file: noblewoods/mappers/timeloop.py
+  scope: _spatial_plan
+  name: total
+  value: 1
+  class: D
+  justification: Timeloop YAML structure (instances/depth/block_size 1, zero vector energy because Noble Woods prices),
+    parsing tolerances and counters
+- file: noblewoods/mappers/timeloop.py
+  scope: _split_extent
+  name: inner
+  value: 1
+  class: D
+  justification: Timeloop YAML structure (instances/depth/block_size 1, zero vector energy because Noble Woods prices),
+    parsing tolerances and counters
+- file: noblewoods/mappers/timeloop.py
+  scope: build_timeloop_inputs
+  name: None
+  value: 0
+  class: D
+  justification: 'Timeloop spatial-constraint split index: 4 = the number of problem dimensions (G, M, N, K) so
+    all fan out along mesh X; 0 puts them along Y (Timeloop mapspace syntax)'
+- file: noblewoods/mappers/timeloop.py
+  scope: build_timeloop_inputs
+  name: None
+  value: 3
+  class: D
+  justification: Timeloop YAML structure (instances/depth/block_size 1, zero vector energy because Noble Woods prices),
+    parsing tolerances and counters
+- file: noblewoods/mappers/timeloop.py
+  scope: build_timeloop_inputs
+  name: block_size
+  value: 1
+  class: D
+  justification: Timeloop YAML structure (instances/depth/block_size 1, zero vector energy because Noble Woods prices),
+    parsing tolerances and counters
+- file: noblewoods/mappers/timeloop.py
+  scope: build_timeloop_inputs
+  name: depth
+  value: 1
+  class: D
+  justification: Timeloop YAML structure (instances/depth/block_size 1, zero vector energy because Noble Woods prices),
+    parsing tolerances and counters
+- file: noblewoods/mappers/timeloop.py
+  scope: build_timeloop_inputs
+  name: fan
+  value: 1
+  class: D
+  justification: Timeloop YAML structure (instances/depth/block_size 1, zero vector energy because Noble Woods prices),
+    parsing tolerances and counters
+- file: noblewoods/mappers/timeloop.py
+  scope: build_timeloop_inputs
+  name: instances
+  value: 1
+  class: D
+  justification: Timeloop YAML structure (instances/depth/block_size 1, zero vector energy because Noble Woods prices),
+    parsing tolerances and counters
+- file: noblewoods/mappers/timeloop.py
+  scope: build_timeloop_inputs
+  name: mesh_x
+  value: 1
+  class: D
+  justification: Timeloop YAML structure (instances/depth/block_size 1, zero vector energy because Noble Woods prices),
+    parsing tolerances and counters
+- file: noblewoods/mappers/timeloop.py
+  scope: build_timeloop_inputs
+  name: sm,sn,sk
+  value: 1
+  class: D
+  justification: Timeloop YAML structure (instances/depth/block_size 1, zero vector energy because Noble Woods prices),
+    parsing tolerances and counters
+- file: noblewoods/mappers/timeloop.py
+  scope: build_timeloop_inputs
+  name: split
+  value: 4
+  class: D
+  justification: 'Timeloop spatial-constraint split index: 4 = the number of problem dimensions (G, M, N, K) so
+    all fan out along mesh X; 0 puts them along Y (Timeloop mapspace syntax)'
+- file: noblewoods/mappers/timeloop.py
+  scope: build_timeloop_inputs
+  name: vector_access_energy
+  value: 0
+  class: D
+  justification: 'Timeloop spatial-constraint split index: 4 = the number of problem dimensions (G, M, N, K) so
+    all fan out along mesh X; 0 puts them along Y (Timeloop mapspace syntax)'
+- file: noblewoods/mappers/timeloop.py
+  scope: parse_stats
+  name: None
+  value: 4
+  class: D
+  justification: indentation widths of timeloop-mapper.stats.txt sections (parser)
+- file: noblewoods/mappers/timeloop.py
+  scope: parse_stats
+  name: None
+  value: 8
+  class: D
+  justification: indentation widths of timeloop-mapper.stats.txt sections (parser)
+- file: noblewoods/mappers/timeloop.py
+  scope: parse_stats
+  name: indent,k,v
+  value: 3
+  class: D
+  justification: indentation widths of timeloop-mapper.stats.txt sections (parser)
+- file: noblewoods/run.py
+  scope: sweep
+  name: get('n')
+  value: 1
+  class: D
+  justification: sensitivity step / neutral defaults
+- file: noblewoods/run.py
+  scope: workload_from_dict
+  name: get('read_bytes')
+  value: 0
+  class: D
+  justification: sensitivity step / neutral defaults
+- file: noblewoods/run.py
+  scope: workload_from_dict
+  name: get('write_bytes')
+  value: 0
+  class: D
+  justification: sensitivity step / neutral defaults
+- file: noblewoods/spec.py
+  scope: <module>
+  name: ''
+  value: 1
+  class: P
+  justification: byte prefixes
+- file: noblewoods/spec.py
+  scope: <module>
+  name: K
+  value: 1000.0
+  class: P
+  justification: SI prefix kilo = 1e3 (unit definition; upper-case K accepted as in datasheets)
+- file: noblewoods/spec.py
+  scope: <module>
+  name: k
+  value: 1000.0
+  class: P
+  justification: SI prefix kilo = 1e3 (unit definition, lower-case k)
+- file: noblewoods/spec.py
+  scope: ComputeUnit
+  name: area_mm2
+  value: 0
+  class: D
+  justification: sentinel rejected by validate() or warned by the evaluator (freq 0, capacity 0, area 0, leakage
+    0 -> 'static power is not modelled', energy 0 -> 'no energy given')
+- file: noblewoods/spec.py
+  scope: ComputeUnit
+  name: count
+  value: 1
+  class: D
+  justification: neutral defaults (count 1, one chip, identity multipliers)
+- file: noblewoods/spec.py
+  scope: ComputeUnit
+  name: energy_pj_per_flop
+  value: 0
+  class: D
+  justification: sentinel rejected by validate() or warned by the evaluator (freq 0, capacity 0, area 0, leakage
+    0 -> 'static power is not modelled', energy 0 -> 'no energy given')
+- file: noblewoods/spec.py
+  scope: ComputeUnit
+  name: flops_per_cycle
+  value: 0
+  class: D
+  justification: sentinel rejected by validate() or warned by the evaluator (freq 0, capacity 0, area 0, leakage
+    0 -> 'static power is not modelled', energy 0 -> 'no energy given')
+- file: noblewoods/spec.py
+  scope: ComputeUnit
+  name: freq_ghz
+  value: 0
+  class: D
+  justification: sentinel rejected by validate() or warned by the evaluator (freq 0, capacity 0, area 0, leakage
+    0 -> 'static power is not modelled', energy 0 -> 'no energy given')
+- file: noblewoods/spec.py
+  scope: ComputeUnit
+  name: leakage_w
+  value: 0
+  class: D
+  justification: sentinel rejected by validate() or warned by the evaluator (freq 0, capacity 0, area 0, leakage
+    0 -> 'static power is not modelled', energy 0 -> 'no energy given')
+- file: noblewoods/spec.py
+  scope: ComputeUnit.peak_macs_per_s
+  name: pes
+  value: 1
+  class: D
+  justification: neutral defaults (count 1, one chip, identity multipliers)
+- file: noblewoods/spec.py
+  scope: LinkModel
+  name: lane_area_um2
+  value: 0
+  class: D
+  justification: sentinel rejected by validate() or warned by the evaluator (freq 0, capacity 0, area 0, leakage
+    0 -> 'static power is not modelled', energy 0 -> 'no energy given')
+- file: noblewoods/spec.py
+  scope: LinkModel
+  name: lane_pitch_um
+  value: 0
+  class: D
+  justification: sentinel rejected by validate() or warned by the evaluator (freq 0, capacity 0, area 0, leakage
+    0 -> 'static power is not modelled', energy 0 -> 'no energy given')
+- file: noblewoods/spec.py
+  scope: LinkModel
+  name: lanes
+  value: 0
+  class: D
+  justification: sentinel rejected by validate() or warned by the evaluator (freq 0, capacity 0, area 0, leakage
+    0 -> 'static power is not modelled', energy 0 -> 'no energy given')
+- file: noblewoods/spec.py
+  scope: MemoryLevel
+  name: area_mm2
+  value: 0
+  class: D
+  justification: sentinel rejected by validate() or warned by the evaluator (freq 0, capacity 0, area 0, leakage
+    0 -> 'static power is not modelled', energy 0 -> 'no energy given')
+- file: noblewoods/spec.py
+  scope: MemoryLevel
+  name: leakage_w
+  value: 0
+  class: D
+  justification: sentinel rejected by validate() or warned by the evaluator (freq 0, capacity 0, area 0, leakage
+    0 -> 'static power is not modelled', energy 0 -> 'no energy given')
+- file: noblewoods/spec.py
+  scope: PackageSpec
+  name: area_mm2
+  value: 0
+  class: D
+  justification: sentinel rejected by validate() or warned by the evaluator (freq 0, capacity 0, area 0, leakage
+    0 -> 'static power is not modelled', energy 0 -> 'no energy given')
+- file: noblewoods/spec.py
+  scope: SystemSpec
+  name: chips
+  value: 1
+  class: D
+  justification: neutral defaults (count 1, one chip, identity multipliers)
+- file: noblewoods/spec.py
+  scope: parse_bytes
+  name: None
+  value: 8
+  class: P
+  justification: '8 bits per byte: parse_bytes divides a size written in bits (''64Gb'') by 8 to get bytes (unit
+    conversion; ''B'' = bytes, ''b'' = bits)'
+- file: silicon/links.py
+  scope: <module>
+  name: SIZE_GRID_POINTS
+  value: 48
+  class: D
+  justification: 'numerical method: sizing grid resolution and float slack'
+- file: silicon/links.py
+  scope: LinkDesign
+  name: cell_area_um2
+  value: 0
+  class: D
+  justification: identity scale factors / empty fields / one wire per bit for single-ended receivers (structural)
+- file: silicon/links.py
+  scope: LinkDesign
+  name: n_repeaters
+  value: 1
+  class: D
+  justification: identity scale factors / empty fields / one wire per bit for single-ended receivers (structural)
+- file: silicon/links.py
+  scope: LinkDesign
+  name: repeater_size
+  value: 0
+  class: D
+  justification: identity scale factors / empty fields / one wire per bit for single-ended receivers (structural)
+- file: silicon/links.py
+  scope: _choose
+  name: None
+  value: 1.0e-09
+  class: D
+  justification: numerical slack
+- file: silicon/links.py
+  scope: _device_r_scale
+  name: None
+  value: 1
+  class: D
+  justification: identity scale factors / empty fields / one wire per bit for single-ended receivers (structural)
+- file: silicon/links.py
+  scope: _full_swing
+  name: e_clk
+  value: 0
+  class: D
+  justification: identity scale factors / empty fields / one wire per bit for single-ended receivers (structural)
+- file: silicon/links.py
+  scope: _full_swing
+  name: wires
+  value: 1
+  class: D
+  justification: identity scale factors / empty fields / one wire per bit for single-ended receivers (structural)
+- file: silicon/links.py
+  scope: _strongarm
+  name: e_rx
+  value: 0
+  class: D
+  justification: identity scale factors / empty fields / one wire per bit for single-ended receivers (structural)
+- file: silicon/links.py
+  scope: _strongarm
+  name: n_rep
+  value: 1
+  class: D
+  justification: identity scale factors / empty fields / one wire per bit for single-ended receivers (structural)
+- file: silicon/links.py
+  scope: _strongarm
+  name: rep_area
+  value: 0
+  class: D
+  justification: identity scale factors / empty fields / one wire per bit for single-ended receivers (structural)
+- file: silicon/links.py
+  scope: _strongarm
+  name: wires
+  value: 1
+  class: D
+  justification: identity scale factors / empty fields / one wire per bit for single-ended receivers (structural)
+- file: silicon/links.py
+  scope: bond_channel
+  name: c_coup
+  value: 4
+  class: D
+  justification: 4 axial + 4 diagonal neighbours of a bond on a square grid (geometry)
+- file: silicon/links.py
+  scope: characterize_link_detailed
+  name: get('lanes')
+  value: 0
+  class: D
+  justification: identity scale factors / empty fields / one wire per bit for single-ended receivers (structural)
+- file: silicon/links.py
+  scope: full_swing_design
+  name: r_scale
+  value: 1
+  class: D
+  justification: identity scale factors / empty fields / one wire per bit for single-ended receivers (structural)
+- file: silicon/links.py
+  scope: resolve_params
+  name: max_activity
+  value: 1
+  class: D
+  justification: identity scale factors / empty fields / one wire per bit for single-ended receivers (structural)
+- file: silicon/links.py
+  scope: size_full_swing
+  name: n_grid
+  value: 1
+  class: D
+  justification: identity scale factors / empty fields / one wire per bit for single-ended receivers (structural)
+- file: silicon/links.py
+  scope: size_full_swing
+  name: r_scale
+  value: 1
+  class: D
+  justification: identity scale factors / empty fields / one wire per bit for single-ended receivers (structural)
+- file: silicon/links.py
+  scope: strongarm_point
+  name: r_scale
+  value: 1
+  class: D
+  justification: identity scale factors / empty fields / one wire per bit for single-ended receivers (structural)
+- file: silicon/tech.py
+  scope: BondModel
+  name: c_axial_a_ff
+  value: 0
+  class: D
+  justification: identity corner / bond-model defaults (no shift, no pitch dependence), tolerances
+- file: silicon/tech.py
+  scope: BondModel
+  name: c_axial_b_ff_um
+  value: 0
+  class: D
+  justification: identity corner / bond-model defaults (no shift, no pitch dependence), tolerances
+- file: silicon/tech.py
+  scope: BondModel
+  name: c_self_a_ff
+  value: 0
+  class: D
+  justification: identity corner / bond-model defaults (no shift, no pitch dependence), tolerances
+- file: silicon/tech.py
+  scope: BondModel
+  name: c_self_b_ff_per_um
+  value: 0
+  class: D
+  justification: identity corner / bond-model defaults (no shift, no pitch dependence), tolerances
+- file: silicon/tech.py
+  scope: BondModel
+  name: r_exponent
+  value: 0
+  class: D
+  justification: identity corner / bond-model defaults (no shift, no pitch dependence), tolerances
+- file: silicon/tech.py
+  scope: BondModel
+  name: r_ref_pitch_um
+  value: 1
+  class: D
+  justification: identity corner / bond-model defaults (no shift, no pitch dependence), tolerances
+- file: silicon/tech.py
+  scope: BondModel.parasitics
+  name: scale
+  value: 1
+  class: D
+  justification: identity corner / bond-model defaults (no shift, no pitch dependence), tolerances
+- file: silicon/tech.py
+  scope: BondParasitics.c_total_quiet_ff
+  name: None
+  value: 4
+  class: D
+  justification: 4 axial + 4 diagonal neighbours (square bond grid)
+- file: silicon/tech.py
+  scope: Corner
+  name: dvth_n_v
+  value: 0
+  class: D
+  justification: identity corner / bond-model defaults (no shift, no pitch dependence), tolerances
+- file: silicon/tech.py
+  scope: Corner
+  name: dvth_p_v
+  value: 0
+  class: D
+  justification: identity corner / bond-model defaults (no shift, no pitch dependence), tolerances
+- file: silicon/tech.py
+  scope: Corner
+  name: mulu0_n
+  value: 1
+  class: D
+  justification: identity corner / bond-model defaults (no shift, no pitch dependence), tolerances
+- file: silicon/tech.py
+  scope: Corner
+  name: mulu0_p
+  value: 1
+  class: D
+  justification: identity corner / bond-model defaults (no shift, no pitch dependence), tolerances
+- file: silicon/tech.py
+  scope: Corner
+  name: wire_c_scale
+  value: 1
+  class: D
+  justification: identity corner / bond-model defaults (no shift, no pitch dependence), tolerances
+- file: silicon/tech.py
+  scope: DeviceUnits.r_unit_ohm
+  name: None
+  value: 4
+  class: D
+  justification: 'FO4 definition: fanout of 4 (r_unit = FO4 / (ln2 (gamma + 4) C_in))'
+- file: silicon/tech.py
+  scope: TechSpec.check_vdd
+  name: tol
+  value: 1.0e-09
+  class: D
+  justification: identity corner / bond-model defaults (no shift, no pitch dependence), tolerances
+- file: silicon/tech.py
+  scope: TimingSpec
+  name: fo4_ps
+  value: 0
+  class: D
+  justification: identity corner / bond-model defaults (no shift, no pitch dependence), tolerances
+- file: workloads/builders.py
+  scope: <module>
+  name: _BWD_VECTOR_FACTOR
+  value: 2
+  class: D
+  justification: 'backward of an elementwise / norm op = 2 x its forward element-ops: derivation stated (local derivative
+    once + chain rule once, e.g. d silu); not exact for ops with reductions (softmax, norm backward) - part of weak
+    model 7 (vector-op recipes)'
+- file: workloads/builders.py
+  scope: <module>
+  name: _VOCAB_PARALLEL_CE_VALUES
+  value: 3
+  class: D
+  justification: Megatron vocab-parallel cross entropy all-reduces three values per token (max logit, sum of exp,
+    target logit), as the comment states
+- file: workloads/builders.py
+  scope: <module>
+  name: mxfp4
+  value: 32
+  class: P
+  justification: 'block-scale group sizes (format definitions: NVFP4 16, OCP MX v1.0 32)'
+- file: workloads/builders.py
+  scope: <module>
+  name: mxfp8
+  value: 32
+  class: P
+  justification: 'block-scale group sizes (format definitions: NVFP4 16, OCP MX v1.0 32)'
+- file: workloads/builders.py
+  scope: <module>
+  name: nvfp4
+  value: 16
+  class: P
+  justification: 'block-scale group sizes (format definitions: NVFP4 16, OCP MX v1.0 32)'
+- file: workloads/builders.py
+  scope: _Builder.collective
+  name: flops
+  value: 0
+  class: D
+  justification: structural counts (matrices per projection, identity counts, empty flops for collectives, schedule
+    indices)
+- file: workloads/builders.py
+  scope: _Builder.matmul
+  name: count
+  value: 1
+  class: D
+  justification: structural counts (matrices per projection, identity counts, empty flops for collectives, schedule
+    indices)
+- file: workloads/builders.py
+  scope: _Builder.vector
+  name: count
+  value: 1
+  class: D
+  justification: structural counts (matrices per projection, identity counts, empty flops for collectives, schedule
+    indices)
+- file: workloads/builders.py
+  scope: _Builder.weight
+  name: layer
+  value: -1
+  class: D
+  justification: structural counts (matrices per projection, identity counts, empty flops for collectives, schedule
+    indices)
+- file: workloads/builders.py
+  scope: _act
+  name: mul
+  value: 4
+  class: D
+  justification: 'vector-op recipe with its derivation in a comment (RMSNorm: square, reduce, rsqrt, 2 scales; l2clip;
+    GELU-tanh 4 mul + fma + tanh + add; softcap): visible derivation, but the recipes are unvalidated (see weak
+    models)'
+- file: workloads/builders.py
+  scope: _attention
+  name: matrices
+  value: 1
+  class: D
+  justification: structural counts (matrices per projection, identity counts, empty flops for collectives, schedule
+    indices)
+- file: workloads/builders.py
+  scope: _attn_res_plan
+  name: msg
+  value: 0
+  class: D
+  justification: structural counts (matrices per projection, identity counts, empty flops for collectives, schedule
+    indices)
+- file: workloads/builders.py
+  scope: _backward
+  name: flops
+  value: 0
+  class: D
+  justification: structural counts (matrices per projection, identity counts, empty flops for collectives, schedule
+    indices)
+- file: workloads/builders.py
+  scope: _dense_mlp
+  name: matrices
+  value: 1
+  class: D
+  justification: structural counts (matrices per projection, identity counts, empty flops for collectives, schedule
+    indices)
+- file: workloads/builders.py
+  scope: _forward
+  name: get('attn')
+  value: 0
+  class: D
+  justification: structural counts (matrices per projection, identity counts, empty flops for collectives, schedule
+    indices)
+- file: workloads/builders.py
+  scope: _forward
+  name: get('final')
+  value: 0
+  class: D
+  justification: structural counts (matrices per projection, identity counts, empty flops for collectives, schedule
+    indices)
+- file: workloads/builders.py
+  scope: _forward
+  name: get('mlp')
+  value: 0
+  class: D
+  justification: structural counts (matrices per projection, identity counts, empty flops for collectives, schedule
+    indices)
+- file: workloads/builders.py
+  scope: _forward
+  name: get('msg')
+  value: 0
+  class: D
+  justification: structural counts (matrices per projection, identity counts, empty flops for collectives, schedule
+    indices)
+- file: workloads/builders.py
+  scope: _forward
+  name: matrices
+  value: 1
+  class: D
+  justification: structural counts (matrices per projection, identity counts, empty flops for collectives, schedule
+    indices)
+- file: workloads/builders.py
+  scope: _gated_deltanet
+  name: matrices
+  value: 1
+  class: D
+  justification: structural counts (matrices per projection, identity counts, empty flops for collectives, schedule
+    indices)
+- file: workloads/builders.py
+  scope: _gated_deltanet
+  name: matrices
+  value: 2
+  class: D
+  justification: structural counts (matrices per projection, identity counts, empty flops for collectives, schedule
+    indices)
+- file: workloads/builders.py
+  scope: _gated_deltanet
+  name: rw
+  value: 0
+  class: D
+  justification: structural counts (matrices per projection, identity counts, empty flops for collectives, schedule
+    indices)
+- file: workloads/builders.py
+  scope: _hc_pre
+  name: matrices
+  value: 1
+  class: D
+  justification: structural counts (matrices per projection, identity counts, empty flops for collectives, schedule
+    indices)
+- file: workloads/builders.py
+  scope: _heads_per_chip
+  name: None
+  value: 1
+  class: D
+  justification: structural counts (matrices per projection, identity counts, empty flops for collectives, schedule
+    indices)
+- file: workloads/builders.py
+  scope: _l2clip
+  name: mul
+  value: 3
+  class: D
+  justification: 'vector-op recipe with its derivation in a comment (RMSNorm: square, reduce, rsqrt, 2 scales; l2clip;
+    GELU-tanh 4 mul + fma + tanh + add; softcap): visible derivation, but the recipes are unvalidated (see weak
+    models)'
+- file: workloads/builders.py
+  scope: _message_gate
+  name: matrices
+  value: 1
+  class: D
+  justification: structural counts (matrices per projection, identity counts, empty flops for collectives, schedule
+    indices)
+- file: workloads/builders.py
+  scope: _message_gate
+  name: matrices
+  value: 2
+  class: D
+  justification: structural counts (matrices per projection, identity counts, empty flops for collectives, schedule
+    indices)
+- file: workloads/builders.py
+  scope: _moe
+  name: matrices
+  value: 1
+  class: D
+  justification: structural counts (matrices per projection, identity counts, empty flops for collectives, schedule
+    indices)
+- file: workloads/builders.py
+  scope: _moe
+  name: mul
+  value: 4
+  class: D
+  justification: softcap recipe (same as _act softcap)
+- file: workloads/builders.py
+  scope: _optimizer
+  name: None
+  value: 3
+  class: D
+  justification: structural counts (matrices per projection, identity counts, empty flops for collectives, schedule
+    indices)
+- file: workloads/builders.py
+  scope: _optimizer
+  name: adamw
+  value: 0
+  class: D
+  justification: structural counts (matrices per projection, identity counts, empty flops for collectives, schedule
+    indices)
+- file: workloads/builders.py
+  scope: _optimizer
+  name: dense
+  value: 0
+  class: D
+  justification: structural counts (matrices per projection, identity counts, empty flops for collectives, schedule
+    indices)
+- file: workloads/builders.py
+  scope: _optimizer
+  name: expert
+  value: 0
+  class: D
+  justification: structural counts (matrices per projection, identity counts, empty flops for collectives, schedule
+    indices)
+- file: workloads/builders.py
+  scope: _optimizer
+  name: flops
+  value: 0
+  class: D
+  justification: structural counts (matrices per projection, identity counts, empty flops for collectives, schedule
+    indices)
+- file: workloads/builders.py
+  scope: _optimizer
+  name: muon
+  value: 0
+  class: D
+  justification: structural counts (matrices per projection, identity counts, empty flops for collectives, schedule
+    indices)
+- file: workloads/builders.py
+  scope: _ple
+  name: matrices
+  value: 1
+  class: D
+  justification: structural counts (matrices per projection, identity counts, empty flops for collectives, schedule
+    indices)
+- file: workloads/builders.py
+  scope: _rms
+  name: mul
+  value: 3
+  class: D
+  justification: 'vector-op recipe with its derivation in a comment (RMSNorm: square, reduce, rsqrt, 2 scales; l2clip;
+    GELU-tanh 4 mul + fma + tanh + add; softcap): visible derivation, but the recipes are unvalidated (see weak
+    models)'
+- file: workloads/builders.py
+  scope: _strip_prefix
+  name: i
+  value: 1
+  class: D
+  justification: structural counts (matrices per projection, identity counts, empty flops for collectives, schedule
+    indices)
+- file: workloads/builders.py
+  scope: _strip_prefix
+  name: i
+  value: 2
+  class: D
+  justification: structural counts (matrices per projection, identity counts, empty flops for collectives, schedule
+    indices)
+- file: workloads/hf.py
+  scope: AttentionSpec
+  name: kv_short_conv
+  value: 0
+  class: D
+  justification: 'parameter-count structure (q/k/v/o, gated MLP matrices, vision blocks: checkpoint-total verification
+    only), quantization block 32, HTTP 404'
+- file: workloads/hf.py
+  scope: AttentionSpec
+  name: rel_bias_dim
+  value: 0
+  class: D
+  justification: 'parameter-count structure (q/k/v/o, gated MLP matrices, vision blocks: checkpoint-total verification
+    only), quantization block 32, HTTP 404'
+- file: workloads/hf.py
+  scope: AttentionSpec
+  name: rel_extent
+  value: 0
+  class: D
+  justification: 'parameter-count structure (q/k/v/o, gated MLP matrices, vision blocks: checkpoint-total verification
+    only), quantization block 32, HTTP 404'
+- file: workloads/hf.py
+  scope: AttentionSpec
+  name: rotary_dim
+  value: 0
+  class: D
+  justification: 'parameter-count structure (q/k/v/o, gated MLP matrices, vision blocks: checkpoint-total verification
+    only), quantization block 32, HTTP 404'
+- file: workloads/hf.py
+  scope: LayerSpec
+  name: attn_res_queries
+  value: 0
+  class: D
+  justification: 'parameter-count structure (q/k/v/o, gated MLP matrices, vision blocks: checkpoint-total verification
+    only), quantization block 32, HTTP 404'
+- file: workloads/hf.py
+  scope: LayerSpec
+  name: residual_conv_kernel
+  value: 0
+  class: D
+  justification: 'parameter-count structure (q/k/v/o, gated MLP matrices, vision blocks: checkpoint-total verification
+    only), quantization block 32, HTTP 404'
+- file: workloads/hf.py
+  scope: LayerSpec
+  name: residual_convs
+  value: 0
+  class: D
+  justification: 'parameter-count structure (q/k/v/o, gated MLP matrices, vision blocks: checkpoint-total verification
+    only), quantization block 32, HTTP 404'
+- file: workloads/hf.py
+  scope: MLPSpec
+  name: n_experts
+  value: 0
+  class: D
+  justification: 'parameter-count structure (q/k/v/o, gated MLP matrices, vision blocks: checkpoint-total verification
+    only), quantization block 32, HTTP 404'
+- file: workloads/hf.py
+  scope: MLPSpec
+  name: n_shared_experts
+  value: 0
+  class: D
+  justification: 'parameter-count structure (q/k/v/o, gated MLP matrices, vision blocks: checkpoint-total verification
+    only), quantization block 32, HTTP 404'
+- file: workloads/hf.py
+  scope: MLPSpec
+  name: shared_intermediate
+  value: 0
+  class: D
+  justification: 'parameter-count structure (q/k/v/o, gated MLP matrices, vision blocks: checkpoint-total verification
+    only), quantization block 32, HTTP 404'
+- file: workloads/hf.py
+  scope: MLPSpec
+  name: top_k
+  value: 0
+  class: D
+  justification: 'parameter-count structure (q/k/v/o, gated MLP matrices, vision blocks: checkpoint-total verification
+    only), quantization block 32, HTTP 404'
+- file: workloads/hf.py
+  scope: ModelConfig
+  name: mtp_layers
+  value: 0
+  class: D
+  justification: 'parameter-count structure (q/k/v/o, gated MLP matrices, vision blocks: checkpoint-total verification
+    only), quantization block 32, HTTP 404'
+- file: workloads/hf.py
+  scope: ModelConfig
+  name: mtp_params
+  value: 0
+  class: D
+  justification: 'parameter-count structure (q/k/v/o, gated MLP matrices, vision blocks: checkpoint-total verification
+    only), quantization block 32, HTTP 404'
+- file: workloads/hf.py
+  scope: ModelConfig
+  name: vision_params
+  value: 0
+  class: D
+  justification: 'parameter-count structure (q/k/v/o, gated MLP matrices, vision blocks: checkpoint-total verification
+    only), quantization block 32, HTTP 404'
+- file: workloads/hf.py
+  scope: _apply_hf_quant_config
+  name: None
+  value: 32
+  class: D
+  justification: 'parameter-count structure (q/k/v/o, gated MLP matrices, vision blocks: checkpoint-total verification
+    only), quantization block 32, HTTP 404'
+- file: workloads/hf.py
+  scope: _hub_fetch
+  name: None
+  value: 404
+  class: D
+  justification: 'parameter-count structure (q/k/v/o, gated MLP matrices, vision blocks: checkpoint-total verification
+    only), quantization block 32, HTTP 404'
+- file: workloads/hf.py
+  scope: _parse_dense_or_moe
+  name: get('shared_expert_intermediate_size')
+  value: 0
+  class: D
+  justification: 'parameter-count structure (q/k/v/o, gated MLP matrices, vision blocks: checkpoint-total verification
+    only), quantization block 32, HTTP 404'
+- file: workloads/hf.py
+  scope: _parse_inkling2_loop
+  name: get('d_rel')
+  value: 0
+  class: D
+  justification: 'parameter-count structure (q/k/v/o, gated MLP matrices, vision blocks: checkpoint-total verification
+    only), quantization block 32, HTTP 404'
+- file: workloads/hf.py
+  scope: _parse_inkling2_loop
+  name: get('n_shared_experts')
+  value: 0
+  class: D
+  justification: 'parameter-count structure (q/k/v/o, gated MLP matrices, vision blocks: checkpoint-total verification
+    only), quantization block 32, HTTP 404'
+- file: workloads/hf.py
+  scope: _parse_inkling2_loop
+  name: get('rel_extent')
+  value: 0
+  class: D
+  justification: 'parameter-count structure (q/k/v/o, gated MLP matrices, vision blocks: checkpoint-total verification
+    only), quantization block 32, HTTP 404'
+- file: workloads/hf.py
+  scope: _parse_inkling2_loop
+  name: residual_convs
+  value: 2
+  class: D
+  justification: 'parameter-count structure (q/k/v/o, gated MLP matrices, vision blocks: checkpoint-total verification
+    only), quantization block 32, HTTP 404'
+- file: workloads/hf.py
+  scope: _parse_qwen4_moe
+  name: get('num_hidden_layers')
+  value: 0
+  class: D
+  justification: 'parameter-count structure (q/k/v/o, gated MLP matrices, vision blocks: checkpoint-total verification
+    only), quantization block 32, HTTP 404'
+- file: workloads/hf.py
+  scope: _parse_qwen4_moe
+  name: vocab_size
+  value: 0
+  class: D
+  justification: 'parameter-count structure (q/k/v/o, gated MLP matrices, vision blocks: checkpoint-total verification
+    only), quantization block 32, HTTP 404'
+- file: workloads/hf.py
+  scope: _vision_params
+  name: block
+  value: 3
+  class: D
+  justification: vision-tower parameter count (checkpoint-total verification only; HF config-class defaults for
+    absent keys)
+- file: workloads/hf.py
+  scope: _vision_params
+  name: block
+  value: 4
+  class: D
+  justification: vision-tower parameter count (checkpoint-total verification only; HF config-class defaults for
+    absent keys)
+- file: workloads/hf.py
+  scope: _vision_params
+  name: emb
+  value: 3
+  class: D
+  justification: vision-tower parameter count (checkpoint-total verification only; HF config-class defaults for
+    absent keys)
+- file: workloads/hf.py
+  scope: _vision_params
+  name: get('in_channels')
+  value: 3
+  class: D
+  justification: vision-tower parameter count (checkpoint-total verification only; HF config-class defaults for
+    absent keys)
+- file: workloads/hf.py
+  scope: _vision_params
+  name: get('mlp_ratio')
+  value: 4
+  class: D
+  justification: vision-tower parameter count (checkpoint-total verification only; HF config-class defaults for
+    absent keys)
+- file: workloads/hf.py
+  scope: _vision_params
+  name: get('num_position_embeddings')
+  value: 0
+  class: D
+  justification: vision-tower parameter count (checkpoint-total verification only; HF config-class defaults for
+    absent keys)
+- file: workloads/hf.py
+  scope: _vision_params
+  name: get('spatial_merge_size')
+  value: 1
+  class: D
+  justification: vision-tower parameter count (checkpoint-total verification only; HF config-class defaults for
+    absent keys)
+- file: workloads/hf.py
+  scope: _vision_params
+  name: get('temporal_patch_size')
+  value: 1
+  class: D
+  justification: vision-tower parameter count (checkpoint-total verification only; HF config-class defaults for
+    absent keys)
+- file: workloads/hf.py
+  scope: mlp_params
+  name: n_mats
+  value: 3
+  class: D
+  justification: 'parameter-count structure (q/k/v/o, gated MLP matrices, vision blocks: checkpoint-total verification
+    only), quantization block 32, HTTP 404'
+- file: noblewoods/backends/openram.py
+  scope: macro
+  name: need
+  value: 1
+  class: D
+  justification: loop counter start (number of banks tried begins at one bank)
+- file: noblewoods/backends/openram.py
+  scope: sram_level_breakdown
+  name: banks
+  value: 1
+  class: D
+  justification: loop counter start (banks per macro begins at one)
+- file: noblewoods/backends/openram.py
+  scope: macro
+  name: '*source*'
+  value: 100
+  class: P
+  justification: fraction-to-percent conversion in a provenance string
+- file: noblewoods/backends/openram.py
+  scope: sram_level_breakdown
+  name: err
+  value: 100
+  class: P
+  justification: fraction-to-percent conversion in a provenance string
+- file: noblewoods/backends/openram.py
+  scope: sram_level_breakdown
+  name: 1rw
+  value: 1
+  class: P
+  justification: port-configuration definition (OpenRAM 1rw = one read/write port)
+- file: noblewoods/backends/openram.py
+  scope: sram_level_breakdown
+  name: 1rw1r
+  value: 2
+  class: P
+  justification: port-configuration definition (OpenRAM 1rw1r = one read/write plus one read port)
+- file: noblewoods/backends/openram.py
+  scope: sram_level_breakdown
+  name: None
+  value: 1.0e-09
+  class: D
+  justification: relative floating-point tolerance when comparing a requested clock with the characterized maximum
+    (numerical method, not a model value)
+- file: noblewoods/backends/openram.py
+  scope: htree_distribution
+  name: edge
+  value: 1.5
+  class: D
+  justification: geometry stated in the docstring - an edge port adds S/2 to the ~S root-to-leaf H-tree length of
+    a square of side S
+- file: noblewoods/backends/openram.py
+  scope: htree_distribution
+  name: distribution_area_mm2
+  value: 0.0
+  class: D
+  justification: modelling choice returned with an explicit note in the result (H-tree routed over the macros on
+    upper metal; callers give the area when the floorplan reserves channels)
+- file: workloads/hf.py
+  scope: <module>
+  name: _MISTRAL_SLIDING_WINDOW
+  value: 4096
+  class: D
+  justification: reference config-class default, transformers 5.27.0 MistralConfig.sliding_window, applied when
+    a Mistral config.json omits the key, as transformers does when it loads that config
+- file: workloads/hf.py
+  scope: <module>
+  name: _QWEN_SLIDING_WINDOW
+  value: 4096
+  class: D
+  justification: reference config-class default, transformers 5.27.0 Qwen2/Qwen3/Qwen2Moe/Qwen3MoeConfig.sliding_window,
+    used only when use_sliding_window is true and the config.json omits sliding_window
+- file: workloads/hf.py
+  scope: <module>
+  name: _QWEN_MAX_WINDOW_LAYERS
+  value: 28
+  class: D
+  justification: reference config-class default, transformers 5.27.0 Qwen2/Qwen3/Qwen2MoeConfig.max_window_layers,
+    which decides the sliding layers when use_sliding_window is true and the config.json omits it
+- file: workloads/hf.py
+  scope: <module>
+  name: _HUB_REPO_NAME_MAX_LENGTH
+  role: assign
+  value: 96
+  class: D
+  justification: structural length bound on the repository name in the Hugging Face Hub validator's REPO_ID_REGEX
+    https://raw.githubusercontent.com/huggingface/huggingface_hub/v2.6.0/src/huggingface_hub/utils/_validators.py
+- file: noblewoods/mappers/builtin.py
+  scope: AnalyticMapper._systolic
+  name: reduction_folds
+  value: 1
+  class: D
+  justification: an output-stationary tile streams the entire K reduction while retaining one partial sum; its output
+    tile is indivisible across arrays
+- file: workloads/builders.py
+  scope: BuildOptions
+  name: decode_tokens
+  value: 1
+  class: D
+  justification: a single autoregressive output position is one query per sequence per ordinary decode forward;
+    batched verification explicitly supplies its query count
+- file: noblewoods/dram_timing.py
+  scope: _archive_organization
+  name: get('pseudochannel')
+  value: 1
+  class: D
+  justification: An archived physical channel without pseudochannel subdivision contains one DQ interface.
+- file: noblewoods/dram_timing.py
+  scope: _archive_organization
+  name: get('rank')
+  value: 1
+  class: D
+  justification: A channel without a separate rank or stacked identifier axis contributes one independently addressed
+    array rank.
+- file: noblewoods/dram_timing.py
+  scope: _archive_organization
+  name: get('stack_channels')
+  value: 1
+  class: D
+  justification: An archive entry without stack-wide channel replication describes one electrical channel instance.
+- file: noblewoods/dram_timing.py
+  scope: _organization
+  name: get('channels_per_instance')
+  value: 1
+  class: D
+  justification: Base channel geometry for a device with no declared replication; explicit aggregate pins determine
+    any additional channels.
+- file: noblewoods/dram_timing.py
+  scope: derive_dram_timing
+  name: instances
+  value: 1
+  class: D
+  justification: Identity for describing a single memory component when the caller has not expanded the device count.
+- file: noblewoods/dram_timing.py
+  scope: _pattern_constraints
+  name: get('tRREFD')
+  value: 0
+  class: D
+  justification: A single-bank array has no separately constrained refresh-to-other-bank command because no other
+    bank exists.
+- file: noblewoods/dram_timing.py
+  scope: dram_bandwidth
+  name: read_fraction
+  value: 1
+  class: D
+  justification: A pure read reference has a normalized read fraction of one; actual mixed service is derived from
+    passed read/write traffic.
+- file: noblewoods/dram_timing.py
+  scope: dram_bandwidth
+  name: refresh_scale
+  value: 1
+  class: D
+  justification: Identity multiplier for nominal service at the sourced refresh timing; perturbed cases supply an
+    explicit scale.
+- file: noblewoods/ir.py
+  scope: SoftmaxReduction
+  name: query_offset
+  role: field
+  value: 0
+  class: D
+  justification: queries and keys share the zero-based origin unless the workload declares a cached prefix
+- file: noblewoods/mappers/accelforge.py
+  scope: _memory
+  name: bits_per_action
+  role: kwarg
+  value: 1
+  class: D
+  justification: each native storage action counts one bit at the declared tensor width
+- file: noblewoods/mappers/accelforge.py
+  scope: _native_tile
+  name: tile_shape
+  role: kwarg
+  value: 1
+  class: D
+  justification: each spatial array coordinate receives one rank index in the stationary fold
+- file: noblewoods/mappers/attention.py
+  scope: bind_attention
+  name: get('mul')
+  role: default
+  value: 0
+  class: D
+  justification: absent score scaling issues zero additional multiplication operations
+- file: noblewoods/mappers/attention.py
+  scope: bind_attention
+  name: get('convert')
+  role: default
+  value: 0
+  class: D
+  justification: absent format conversion issues zero additional conversion operations
+- file: noblewoods/mappers/attention.py
+  scope: build_attention
+  name: lo,hi
+  role: assign
+  value: 1
+  class: D
+  justification: one query is the smallest legal block for a row reduction
+- file: noblewoods/ir.py
+  scope: SoftmaxReduction
+  name: query_heads_per_kv
+  value: 1
+  class: D
+  justification: one query head per KV head is the independent-head default for existing operation tables
+- file: noblewoods/ir.py
+  scope: SoftmaxReduction
+  name: key_offset
+  value: 0
+  class: D
+  justification: the stored key domain starts at the sequence origin unless the workload declares a rebased window
+- file: noblewoods/mappers/attention.py
+  scope: _joined_tile.matrix
+  name: tile_shape
+  value: 1
+  class: D
+  justification: each spatial PE receives one coordinate per rank, with fanout taken from the declared array
+- file: noblewoods/mappers/projections.py
+  scope: _joined_tile
+  name: tile_shape
+  value: 1
+  class: D
+  justification: each spatial PE receives one coordinate per rank, with fanout taken from the declared array
+- file: noblewoods/mappers/base.py
+  scope: QueryBlock
+  name: key_start
+  value: 0
+  class: D
+  justification: a block with no expired keys starts at the origin of its local key domain
+- file: noblewoods/mappers/base.py
+  scope: AttentionSchedule
+  name: query_heads_per_kv
+  value: 1
+  class: D
+  justification: the independent-head schedule reports one query head per KV head
+- file: noblewoods/mappers/base.py
+  scope: AttentionSchedule
+  name: key_offset
+  value: 0
+  class: D
+  justification: the reported key domain defaults to the sequence origin
+- file: noblewoods/evaluate.py
+  scope: evaluate.apply_bank_service
+  name: get
+  role: default
+  value: 1
+  class: D
+  justification: a shared memory tier without separate SRAM geometry supplies one aggregate service region
+- file: noblewoods/mappers/projections.py
+  scope: _build_projection
+  name: regions
+  value: 1
+  class: D
+  justification: a shared tier without separate SRAM-region geometry has one allocation region
+- file: noblewoods/mappers/projections.py
+  scope: _finish_sample
+  name: m
+  value: 1
+  class: D
+  justification: the sampling coordinator reduces shards of a single vocabulary row
+- file: noblewoods/mappers/online_attention.py
+  scope: _vector_classes
+  name: operations_per_element
+  value: 1
+  class: D
+  justification: each scalar element in a typed stage incurs one operation in each named arithmetic class
+- file: noblewoods/mappers/online_attention.py
+  scope: build_online_attention
+  name: lo
+  value: 1
+  class: D
+  justification: one query is the smallest nonempty panel and has passed the lifetime capacity check
+- file: workloads/builders.py
+  scope: BuildOptions
+  name: sampling_tile_columns
+  value: 1024
+  class: D
+  justification: the default software tile stores one 4 KiB row of FP32 scores per rank and is user-configurable
+- file: workloads/builders.py
+  scope: BuildOptions
+  name: sampling_temperature
+  value: 1.0
+  class: D
+  justification: unit temperature leaves categorical logit scores unscaled by default
+- file: noblewoods/evaluate.py
+  scope: evaluate.apply_bank_service
+  name: sources
+  value: 0
+  class: D
+  justification: the single coordinator begins in the first wave of each ordered memory phase

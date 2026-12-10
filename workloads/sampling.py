@@ -1,0 +1,244 @@
+"""Bounded vocabulary sampling on the per-rank score shards of a model head."""
+
+import math
+import struct
+
+from noblewoods.ir import Access, FORMAT_BITS
+
+
+def _positive_fp32(value, name):
+    if type(value) in (int, float):
+        try:
+            rounded = struct.unpack("f", struct.pack("f", value))[0]
+            if math.isfinite(rounded) and rounded > 0:
+                return rounded
+        except (OverflowError, struct.error):
+            pass
+    raise ValueError(f"{name} must be positive and finite in fp32")
+
+
+def validate_sampling(options, tp):
+    if type(options.sampling_tile_columns) is not int or options.sampling_tile_columns <= 0:
+        raise ValueError("sampling_tile_columns must be a positive integer per rank")
+    if options.sampling_policy not in ("categorical", "greedy"):
+        raise ValueError("sampling_policy must be categorical or greedy")
+    if options.sampling_implementation not in ("streaming", "materialized", "row_epilogue"):
+        raise ValueError("sampling_implementation must be streaming, materialized or row_epilogue")
+    _positive_fp32(options.sampling_temperature, "sampling_temperature")
+    if options.sampling_implementation == "materialized" and (
+            options.sampling_policy != "categorical" or options.sampling_temperature != 1):
+        raise ValueError("materialized sampling requires categorical selection and unit temperature")
+    if options.sampling_implementation == "row_epilogue" and (
+            tp != 1 or options.sampling_temperature != 1 or options.sampling_policy != "categorical"):
+        raise ValueError("row_epilogue requires one TP rank, categorical selection and unit temperature")
+    if options.sampling_policy == "greedy" and options.sampling_temperature != 1:
+        raise ValueError("greedy sampling uses unscaled logits; omit sampling_temperature")
+
+
+def stream_logits(b, local, rows, vocab):
+    """All participants execute the same draw with one supplied uniform per row.
+
+    Each pass reads the local head output in slices. Each gather deposits contiguous
+    rank-major blocks in a reusable tile. Row-wise operations index those blocks
+    directly. Widening packed scores in reverse address order needs no second tile.
+    """
+    if not 1 <= vocab <= 1 << 31:
+        raise ValueError("sampling requires valid token IDs representable as int32")
+    opt, tp = b.c.opt, b.c.tp
+    if local.fmt not in ("fp32", "bf16", "fp16", "fp8_e4m3", "fp8_e5m2", "int8"):
+        raise ValueError("streaming sampling needs byte-aligned scores exactly convertible to fp32; "
+                         "choose fp32, bf16, fp16, fp8_e4m3, fp8_e5m2 or int8 for workload.build.score_fmt")
+    shard = math.ceil(vocab / tp)
+    columns = min(shard, opt.sampling_tile_columns)
+    word = FORMAT_BITS["fp32"] / 8
+    element = FORMAT_BITS[local.fmt] / 8
+    row_bytes = rows * word
+    alloc = 1 << (columns * tp - 1).bit_length()
+    tile = b.act("sample_tile", rows * alloc, fmt="fp32", scratch=True)
+    greedy = opt.sampling_policy == "greedy"
+    temp = _positive_fp32(opt.sampling_temperature, "sampling_temperature")
+    transform = () if local.fmt == "fp32" else ("convert",)
+    score_dependency = transform
+    if b.cfg.logit_softcap:
+        _positive_fp32(b.cfg.logit_softcap, "logit softcap")
+        # Same small-argument predicate and expm1 form as the materialized sampler.
+        cap_path = ("div", "compare", "mul", "exp", "add", "div", "compare", "mul", "compare")
+        score_dependency += cap_path
+        transform += cap_path + ("compare",)
+
+    def state(name, fmt="fp32", *, external=False):
+        return b.act("sample_" + name, rows, fmt=fmt, scratch=not external)
+
+    maximum = state("max")
+    block_max = state("block_max") if greedy else maximum
+    chosen = b.act("sampled_token", rows, fmt="int32")
+    total, error = state("sum"), state("compensation")
+    threshold = state("threshold")
+    uniform = state("uniform", external=True)
+    prefix, prefix_error = state("prefix"), state("prefix_compensation")
+    # An fp32 predicate and an int32 ID: valid vocabulary IDs need all 31 positive bits.
+    greater, equal = state("greater", "int32"), state("equal", "int32")
+    tile_id = state("tile_id", "int32")
+
+    for phase in (("greedy",) if greedy else ("max", "sum", "select")):
+        for offset in range(0, shard, columns):
+            count = min(columns, shard - offset)
+            lanes = tp * count
+            valid = sum(min(count, max(0, vocab - rank * shard - offset)) for rank in range(tp))
+            width = 1 << (lanes - 1).bit_length()
+            depth = width.bit_length() - 1
+            points = rows * valid
+            size = rows * width * word
+            received = rows * lanes * element
+            label = f"sample.{phase}.{offset}"
+
+            def vector(name, counts, chain=(), *, length=valid, fmt="fp32", **accesses):
+                if not counts:
+                    # A copy or constant initialization uses the indexed memory
+                    # path; there is no vector arithmetic to price.
+                    inputs = accesses.get("ins", ())
+                    b.gather(f"{label}.{name}", rows, sum(size for _, size in inputs) / rows,
+                             src=inputs, outs=accesses.get("outs", ()))
+                    return
+                b.vector(f"{label}.{name}", counts, shape=(rows, length), cfmt=fmt,
+                         dependency=tuple(chain), **accesses)
+
+            payload = rows * count * element
+            if tp > 1:
+                # A partial shard-column slice of a row-major multirow head
+                # is strided. Pack its row segments directly into the sending
+                # rank's block of the receive tile (in-place all-gather).
+                if rows > 1 and count < shard:
+                    b.gather(f"{label}.pack", rows, count * element, src=[(local, payload)],
+                             outs=[(tile, payload)])
+                    endpoints = (Access(tile, read_bytes=payload, write_bytes=received - payload),)
+                else:
+                    endpoints = (Access(local, read_bytes=payload), Access(tile, write_bytes=received))
+                b.collective(f"{label}.allgather", "all_gather", received, tp, "tp", accesses=endpoints)
+            else:
+                b.gather(f"{label}.load", rows, count * element, src=[(local, received)], outs=[(tile, received)])
+
+            def counts(steps, n):
+                return {op: steps.count(op) * n for op in dict.fromkeys(steps)}
+
+            # Compare only valid scores. A full FP32 tile is a physical backing
+            # allocation; a last partial tile carries only its actual gathered payload.
+            if phase in ("greedy", "max"):
+                if transform:
+                    vector("scores", counts(transform, points), score_dependency,
+                           rw=[(tile, points * element, points * word)])
+                previous = bool(offset and not greedy)
+                comps = max(0, valid - 1) + previous
+                # A one-element copy has no arithmetic.
+                vector("maximum", {"compare": rows * comps} if comps else {},
+                       ("compare",) * ((valid - 1).bit_length() + previous),
+                       ins=[(tile, points * word), *([(maximum, row_bytes)] if previous else [])],
+                       outs=[(block_max, row_bytes)])
+                if not greedy:
+                    continue
+                # FP equality emits a predicate in each tile slot, then int32
+                # compare/select maps a valid lane to its global token ID or INT_MAX.
+                vector("equal", {"compare": points}, ("compare",), ins=[(block_max, row_bytes)],
+                       rw=[(tile, points * word, points * word)])
+                vector("min_id", {"compare": rows * (2 * valid - 1), "add": points}, ("add", "compare") +
+                       ("compare",) * (valid - 1).bit_length(), fmt="int32", ins=[(tile, points * word)],
+                       outs=[(tile_id, row_bytes)])
+                if offset:
+                    # FP comparisons produce word predicates for the int32
+                    # selections: greater ? new : equal ? min(old,new) : old.
+                    vector("order", {"compare": 2 * rows}, ("compare",), length=1,
+                           ins=[(block_max, row_bytes), (maximum, row_bytes)],
+                           outs=[(greater, row_bytes), (equal, row_bytes)])
+                    vector("keep_max", {"compare": rows}, ("compare",), length=1,
+                           ins=[(block_max, row_bytes)], rw=[(maximum, row_bytes, row_bytes)])
+                    vector("keep_id", {"compare": 3 * rows}, ("compare",) * 3, length=1, fmt="int32",
+                           ins=[(greater, row_bytes), (equal, row_bytes), (tile_id, row_bytes)], rw=[(chosen, row_bytes, row_bytes)])
+                else:
+                    vector("start_max", {}, length=1, ins=[(block_max, row_bytes)], outs=[(maximum, row_bytes)])
+                    vector("start_id", {}, length=1, fmt="int32", ins=[(tile_id, row_bytes)], outs=[(chosen, row_bytes)])
+                continue
+
+            # Shift before applying temperature. When T > 1, subtract half-
+            # scores first so opposite-sign finite extremes do not overflow.
+            # The actual maximum is retained unscaled across all passes.
+            if temp > 1:
+                shift = ("mul", "mul", "add", "div", "mul")
+            else:
+                shift = ("add",) if temp == 1 else ("add", "div")
+            weight = transform + shift + ("exp",)
+            shift_path = shift[1:] if temp > 1 else shift  # the two half-score multiplies are parallel
+            vector("weights", counts(weight, points), score_dependency + shift_path + ("exp",), ins=[(maximum, row_bytes)],
+                   rw=[(tile, points * element, size)])
+            # Each sibling pair stores its sum in the right slot. During the
+            # selection pass preserve the left mass in its slot, replacing it
+            # by +infinity if the right mass is zero. The same width slots now
+            # contain every split for the descent plus the root sum.
+            for layer in range(depth):
+                pairs = width >> (layer + 1)
+                n = rows * pairs
+                select = phase == "select"
+                vector(f"reduce.{layer}", {"add": n, **({"compare": 2 * n} if select else {})},
+                       ("compare", "compare") if select else ("add",), length=pairs,
+                       rw=[(tile, 2 * n * word, (2 if select else 1) * n * word)])
+            acc, carry = (total, error) if phase == "sum" else (prefix, prefix_error)
+            # Compensated nonnegative prefix. With tile mass w > 0, use
+            # y = w - carry, s = max(old, old + y), carry = (s-old)-y.
+            # For w == 0 retain both old values. This preserves monotonicity
+            # and prevents an empty tile from acquiring a rounding interval.
+            # Total and selection replay exactly the same recurrence.
+            if not offset:
+                previous_inputs = []
+                accumulation = ()
+            else:
+                previous_inputs = [(acc, row_bytes), (carry, row_bytes)]
+                accumulation = ("add", "add", "compare", "add", "add", "compare")
+            # The zero-mass predicate runs in parallel with the arithmetic,
+            # then predicates both the sum and carry writes.
+            acc_counts = counts(accumulation, rows)
+            if offset:
+                acc_counts["compare"] += 2 * rows
+            if phase == "select":
+                # prefix_before <= t < prefix_after. Empty subtrees are never
+                # selected. Clamp a rounded residual at zero; the sentinels
+                # also cover rounding a residual up to the whole tile mass.
+                selection = ("compare", "compare", "compare", "add", "compare", "compare")
+                selection_counts = counts(selection, rows)
+                for kind, amount in acc_counts.items():
+                    selection_counts[kind] = selection_counts.get(kind, 0) + amount
+                vector("root", selection_counts,
+                       accumulation + ("compare", "compare", "compare"), length=1,
+                       ins=[(threshold, row_bytes), *previous_inputs], rw=[(tile, row_bytes, row_bytes)],
+                       outs=[(acc, row_bytes), (carry, row_bytes)])
+            else:
+                vector("accumulate", acc_counts, accumulation, length=1,
+                       ins=[(tile, row_bytes), *previous_inputs], outs=[(acc, row_bytes), (carry, row_bytes)])
+                continue
+            # Replace (split, threshold) with two child thresholds. A
+            # negative threshold marks an inactive node. All splits read both
+            # old values before either destination in the pair is overwritten.
+            for layer in reversed(range(depth)):
+                pairs = width >> (layer + 1)
+                n = rows * pairs
+                vector(f"descend.{layer}", {"compare": 3 * n, "add": n}, ("compare", "add", "compare"),
+                       length=pairs, rw=[(tile, 2 * n * word, 2 * n * word)])
+            vector("active", {"compare": points}, ("compare",), rw=[(tile, points * word, points * word)])
+            # Select global ID = rank*shard + offset + lane (base supplied by
+            # the static layout), or -1. Max combines disjoint active lanes.
+            extra = int(offset > 0)
+            vector("id", {"add": points, "compare": rows * (2 * valid - 1 + extra)},
+                   ("add", "compare") + ("compare",) * ((valid - 1).bit_length() + extra),
+                   fmt="int32", ins=[(tile, points * word), *([(chosen, row_bytes)] if extra else [])],
+                   outs=[(chosen, row_bytes)])
+        if phase == "sum":
+            b.vector("sample.draw", {"mul": rows}, shape=(rows, 1), dependency=("mul",), cfmt="fp32",
+                     ins=[(total, row_bytes), (uniform, row_bytes)], outs=[(threshold, row_bytes)])
+    b.sampling = {"implementation": "streaming", "policy": opt.sampling_policy, "vocabulary": vocab,
+                  "temperature": temp, "rows_per_rank": rows, "tile_columns_per_shard": columns,
+                  "tile_bytes_per_rank": int(tile.bytes), "passes": 1 if greedy else 3,
+                  "tiles_per_pass": math.ceil(shard / columns)}
+    b.assumptions.append(
+        f"Streaming {opt.sampling_policy} visits {columns} score columns per rank per tile in rank-block order. "
+        + ("Greedy ties select the lowest global token ID." if greedy else
+           f"Temperature {temp:g}. Three score passes use one shared supplied uniform in [0,1) per row. "
+           "Balanced fp32 tile sums feed a compensated row sum. Uniform generation is outside the step.")
+    )

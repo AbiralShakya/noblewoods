@@ -1,0 +1,8601 @@
+{
+ "schema": "noblewoods.fastercap.table/1",
+ "structure": "interposer_rdl",
+ "families": {
+  "microstrip": {
+   "description": "2D cross-section: 5 parallel RDL lines over one ground plane (the interposer's lower metal), in a homogeneous dielectric; per-unit-length matrix. Solved in vacuum, exact eps_r scaling.",
+   "builder": "rdl_geometry_2d",
+   "fixed": {
+    "eps_r": 1.0,
+    "n_lines": 5,
+    "plane_thickness_um": 0.5
+   },
+   "sweep": {
+    "width_um": [
+     0.4,
+     0.5,
+     1.0,
+     2.0,
+     3.0
+    ],
+    "thickness_um": [
+     1.0,
+     2.0,
+     3.0
+    ],
+    "height_um": [
+     1.0,
+     2.0,
+     5.0
+    ]
+   },
+   "nominal": {},
+   "scale_with_pitch": {},
+   "plane_margin_heights": 10,
+   "source": {
+    "width/space 0.5": "review table (Polymers 2023, Table 1): \"TSMC CoWoS ... SiO2 4 >2 0.5/0.5\"",
+    "width/space 2, thickness 1": "X. Zhang et al., Appl. Phys. Rev. 2, 021308 (2015): \"For 1 um thick M1 to M4 Cu lines having width = 2 um and spacing = 2 um, the measured sheet-resistance and capacitance is 14.2 mOhm/sq and 34.1 fF/mm\"",
+    "thickness 2, height 2": "J. M. Lannon et al., ECTC 2012: \"4 metal routing layers (2 um Cu with 2 um oxide interlayer dielectric)\"",
+    "width/space 2, thickness 3 (polyimide)": "Liang et al., TCPMT 2020: \"2-/2um line/spacing Cu RDLs, 3um in thickness ... embedded in polyimide\"",
+    "width/space 3, thickness 3": "Weerasekera et al., EPTC 2016: \"thick (t=3um; w/s=3um/3um) as well as thin (t=1um; w/s=2um/2um) front side die-to-die Cu interconnects\""
+   },
+   "assumptions": {
+    "width 0.4, 1.0; height 1, 5": "sweep points bracketing the sourced values",
+    "plane_margin_heights": "numerical truncation of the finite ground plane (half the line span + 10 x height); the plane-width ladder in field-mesh resolution comparison measures its effect"
+   },
+   "provenance": {
+    "tool": {
+     "tool": "FasterCap",
+     "version": "6.0.7",
+     "build": {
+      "fastercap_commit": "b42179a8fdd25ab42fe45527282b4a738d7e7f87",
+      "linalgebra_commit": "627132d70bfd7eadd727f930286938a5a01d9914",
+      "geometry_commit": "de03ffebfd5013b96102bd60f71c8fe8b73870e2",
+      "fastcap2_commit": "ec3479ebdbfe0e6dbc6eda33ca170d525a7423ee",
+      "patches": "patches/fastcap2-01-static-forward-decls.patch patches/fastercap-01-wx32.patch ",
+      "cxx": "c++ (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+      "cmake": "cmake version 3.28.3",
+      "wx": "3.2.4",
+      "os": "Ubuntu 24.04.5 LTS",
+      "built": "2026-12-08T23:05:28Z"
+     }
+    },
+    "generated_utc": "2026-12-09T01:24:14Z",
+    "settings": {
+     "accuracy": 0.003,
+     "jobs": 1,
+     "refine_below_panels": 2000,
+     "refine_accuracy": 0.001
+    },
+    "platform": {
+     "system": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+     "machine": "x86_64",
+     "python": "3.12.3",
+     "cpus": 4
+    }
+   },
+   "wall_time_s": 798.8,
+   "points": [
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 0.4,
+      "thickness_um": 1.0,
+      "height_um": 1.0,
+      "space_um": 0.4,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 12.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       49.5207,
+       -29.8397,
+       -1.39905,
+       -0.568118,
+       -0.593795
+      ],
+      [
+       -29.8397,
+       69.1457,
+       -29.0417,
+       -1.09638,
+       -0.568162
+      ],
+      [
+       -1.39905,
+       -29.0417,
+       69.1998,
+       -29.0421,
+       -1.39996
+      ],
+      [
+       -0.568118,
+       -1.09638,
+       -29.0421,
+       69.1497,
+       -29.8399
+      ],
+      [
+       -0.593795,
+       -0.568162,
+       -1.39996,
+       -29.8399,
+       49.5196
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 69.19980000000001,
+      "c_ground_fF_per_mm": 8.316935000000008,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 8.316935000000008,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.3995075,
+       "adjacent": 29.041925
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 2.799015,
+       "adjacent": 58.08385
+      }
+     },
+     "max_rel_asymmetry": 6.074130423151596e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 1532,
+      "input_panels": 81,
+      "iterations": 12,
+      "final_weighted_frobenius_change": 0.000866387,
+      "wall_time_s": 19.327,
+      "total_memory_kB": 296012
+     },
+     "input_sha256": "5d5628d87dcab8de1b3b1e592b58007cbfb13a94ca3eaa92f4e754a8d379e8a1",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 766,
+      "c_total_fF_per_mm": 69.1164
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 0.4,
+      "thickness_um": 1.0,
+      "height_um": 2.0,
+      "space_um": 0.4,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 22.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       46.4522,
+       -30.9116,
+       -1.84259,
+       -0.758358,
+       -0.716176
+      ],
+      [
+       -30.9116,
+       68.15,
+       -29.7808,
+       -1.41008,
+       -0.758301
+      ],
+      [
+       -1.84259,
+       -29.7808,
+       68.2214,
+       -29.7809,
+       -1.84256
+      ],
+      [
+       -0.758358,
+       -1.41008,
+       -29.7809,
+       68.1501,
+       -30.9118
+      ],
+      [
+       -0.716176,
+       -0.758301,
+       -1.84256,
+       -30.9118,
+       46.4522
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 68.2214,
+      "c_ground_fF_per_mm": 4.974604999999999,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 4.974604999999999,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.8425725,
+       "adjacent": 29.780825
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 3.685145,
+       "adjacent": 59.56165
+      }
+     },
+     "max_rel_asymmetry": 1.4717534849596639e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 2896,
+      "input_panels": 107,
+      "iterations": 13,
+      "final_weighted_frobenius_change": 0.00067727,
+      "wall_time_s": 22.668,
+      "total_memory_kB": 329406
+     },
+     "input_sha256": "00bd4d62a07aaf97ed4f4026ff77712654a474489aba672ca404ce65933a2aca",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 720,
+      "c_total_fF_per_mm": 68.0128
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 0.4,
+      "thickness_um": 1.0,
+      "height_um": 5.0,
+      "space_um": 0.4,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 52.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       44.4784,
+       -31.6328,
+       -2.33442,
+       -1.11488,
+       -1.16826
+      ],
+      [
+       -31.6328,
+       67.7677,
+       -30.1187,
+       -1.67514,
+       -1.11478
+      ],
+      [
+       -2.33442,
+       -30.1187,
+       67.8755,
+       -30.1187,
+       -2.33461
+      ],
+      [
+       -1.11488,
+       -1.67514,
+       -30.1187,
+       67.7675,
+       -31.6328
+      ],
+      [
+       -1.16826,
+       -1.11478,
+       -2.33461,
+       -31.6328,
+       44.4782
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 67.8755,
+      "c_ground_fF_per_mm": 2.9690700000000017,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 2.9690700000000017,
+      "c_neighbors_fF_per_mm": {
+       "second": 2.3345149999999997,
+       "adjacent": 30.1187
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 4.669029999999999,
+       "adjacent": 60.2374
+      }
+     },
+     "max_rel_asymmetry": 1.7707603202143316e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 4856,
+      "input_panels": 177,
+      "iterations": 14,
+      "final_weighted_frobenius_change": 0.000537775,
+      "wall_time_s": 41.928,
+      "total_memory_kB": 478012
+     },
+     "input_sha256": "0143eae2b1ab4a070b6e921b187f1428fd7cbc82130ca68ce1443907bb128535",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 1672,
+      "c_total_fF_per_mm": 67.83330000000001
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 0.4,
+      "thickness_um": 2.0,
+      "height_um": 1.0,
+      "space_um": 0.4,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 12.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       74.2923,
+       -52.1146,
+       -1.47487,
+       -0.657003,
+       -0.777104
+      ],
+      [
+       -52.1146,
+       113.425,
+       -51.1577,
+       -1.07458,
+       -0.657332
+      ],
+      [
+       -1.47487,
+       -51.1577,
+       113.454,
+       -51.1578,
+       -1.47432
+      ],
+      [
+       -0.657003,
+       -1.07458,
+       -51.1578,
+       113.427,
+       -52.115
+      ],
+      [
+       -0.777104,
+       -0.657332,
+       -1.47432,
+       -52.115,
+       74.2921
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 113.45400000000001,
+      "c_ground_fF_per_mm": 8.189405000000004,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 8.189405000000004,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.4745974999999998,
+       "adjacent": 51.157700000000006
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 2.9491949999999996,
+       "adjacent": 102.31540000000001
+      }
+     },
+     "max_rel_asymmetry": 1.05796782014657e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 1454,
+      "input_panels": 81,
+      "iterations": 10,
+      "final_weighted_frobenius_change": 0.000665723,
+      "wall_time_s": 20.157,
+      "total_memory_kB": 279568
+     },
+     "input_sha256": "018b392815f680ee93df7dc3d9044bfe40b684981c5f3bb568ff842e77f852f9",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 724,
+      "c_total_fF_per_mm": 113.30699999999999
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 0.4,
+      "thickness_um": 2.0,
+      "height_um": 2.0,
+      "space_um": 0.4,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 22.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       70.7665,
+       -53.179,
+       -1.8994,
+       -0.848286,
+       -0.866218
+      ],
+      [
+       -53.179,
+       112.398,
+       -51.9119,
+       -1.35866,
+       -0.848287
+      ],
+      [
+       -1.8994,
+       -51.9119,
+       112.465,
+       -51.9111,
+       -1.90002
+      ],
+      [
+       -0.848286,
+       -1.35866,
+       -51.9111,
+       112.398,
+       -53.1793
+      ],
+      [
+       -0.866218,
+       -0.848287,
+       -1.90002,
+       -53.1793,
+       70.764
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 112.46499999999999,
+      "c_ground_fF_per_mm": 4.842489999999993,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 4.842489999999993,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.8997050000000002,
+       "adjacent": 51.91155
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 3.7994100000000004,
+       "adjacent": 103.8231
+      }
+     },
+     "max_rel_asymmetry": 2.2229137953990994e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 1094,
+      "input_panels": 107,
+      "iterations": 11,
+      "final_weighted_frobenius_change": 0.000548987,
+      "wall_time_s": 17.291,
+      "total_memory_kB": 279354
+     },
+     "input_sha256": "76b16670fc36e3d86bad39eca35dbbc5ea6bcd8a1961bef85fe1834c5760ac0e",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 546,
+      "c_total_fF_per_mm": 112.193
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 0.4,
+      "thickness_um": 2.0,
+      "height_um": 5.0,
+      "space_um": 0.4,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 52.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       68.3493,
+       -53.9321,
+       -2.43116,
+       -1.17473,
+       -1.37033
+      ],
+      [
+       -53.9321,
+       112.057,
+       -52.2289,
+       -1.66239,
+       -1.1747
+      ],
+      [
+       -2.43116,
+       -52.2289,
+       112.15,
+       -52.2289,
+       -2.43117
+      ],
+      [
+       -1.17473,
+       -1.66239,
+       -52.2289,
+       112.056,
+       -53.9322
+      ],
+      [
+       -1.37033,
+       -1.1747,
+       -2.43117,
+       -53.9322,
+       68.3495
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 112.14999999999999,
+      "c_ground_fF_per_mm": 2.829774999999996,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 2.829774999999996,
+      "c_neighbors_fF_per_mm": {
+       "second": 2.4311625,
+       "adjacent": 52.22895
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 4.862325,
+       "adjacent": 104.4579
+      }
+     },
+     "max_rel_asymmetry": 1.8635755684351714e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 2638,
+      "input_panels": 177,
+      "iterations": 13,
+      "final_weighted_frobenius_change": 0.000730942,
+      "wall_time_s": 28.101,
+      "total_memory_kB": 329286
+     },
+     "input_sha256": "f81effa8fa6702af6fb45df4f42071eebde94ff39a6567bb0116d70e7089f9d0",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 1316,
+      "c_total_fF_per_mm": 112.075
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 0.4,
+      "thickness_um": 3.0,
+      "height_um": 1.0,
+      "space_um": 0.4,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 12.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       98.2975,
+       -74.4044,
+       -1.52918,
+       -0.722005,
+       -0.9505
+      ],
+      [
+       -74.4044,
+       157.775,
+       -73.3707,
+       -1.06002,
+       -0.721559
+      ],
+      [
+       -1.52918,
+       -73.3707,
+       157.831,
+       -73.3713,
+       -1.52976
+      ],
+      [
+       -0.722005,
+       -1.06002,
+       -73.3713,
+       157.776,
+       -74.4042
+      ],
+      [
+       -0.9505,
+       -0.721559,
+       -1.52976,
+       -74.4042,
+       98.2977
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 157.831,
+      "c_ground_fF_per_mm": 8.030059999999999,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 8.030059999999999,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.5294700000000003,
+       "adjacent": 73.371
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 3.0589400000000007,
+       "adjacent": 146.742
+      }
+     },
+     "max_rel_asymmetry": 2.4203103319373753e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 2374,
+      "input_panels": 81,
+      "iterations": 12,
+      "final_weighted_frobenius_change": 0.00084356,
+      "wall_time_s": 22.781,
+      "total_memory_kB": 312736
+     },
+     "input_sha256": "51eca27ab3abd66e4abee563c4592b4c49e8fc682eeb04675ff8042ec26d8ff8",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 1188,
+      "c_total_fF_per_mm": 157.862
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 0.4,
+      "thickness_um": 3.0,
+      "height_um": 2.0,
+      "space_um": 0.4,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 22.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       94.5396,
+       -75.4787,
+       -1.97485,
+       -0.869951,
+       -1.03317
+      ],
+      [
+       -75.4787,
+       156.793,
+       -74.1038,
+       -1.3905,
+       -0.870418
+      ],
+      [
+       -1.97485,
+       -74.1038,
+       156.856,
+       -74.1031,
+       -1.97516
+      ],
+      [
+       -0.869951,
+       -1.3905,
+       -74.1031,
+       156.792,
+       -75.4789
+      ],
+      [
+       -1.03317,
+       -0.870418,
+       -1.97516,
+       -75.4789,
+       94.5409
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 156.856,
+      "c_ground_fF_per_mm": 4.699090000000004,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 4.699090000000004,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.975005,
+       "adjacent": 74.10345
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 3.95001,
+       "adjacent": 148.2069
+      }
+     },
+     "max_rel_asymmetry": 2.919135420586411e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 2826,
+      "input_panels": 107,
+      "iterations": 10,
+      "final_weighted_frobenius_change": 0.000868379,
+      "wall_time_s": 21.38,
+      "total_memory_kB": 329434
+     },
+     "input_sha256": "e05d3cb85913272498f590185d83ce656afb86a6915e935b86582c3cbeea048c",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 706,
+      "c_total_fF_per_mm": 157.09799999999998
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 0.4,
+      "thickness_um": 3.0,
+      "height_um": 5.0,
+      "space_um": 0.4,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 52.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       91.7272,
+       -76.1449,
+       -2.50217,
+       -1.20726,
+       -1.52361
+      ],
+      [
+       -76.1449,
+       156.284,
+       -74.3216,
+       -1.66931,
+       -1.20721
+      ],
+      [
+       -2.50217,
+       -74.3216,
+       156.369,
+       -74.3224,
+       -2.50134
+      ],
+      [
+       -1.20726,
+       -1.66931,
+       -74.3224,
+       156.284,
+       -76.1445
+      ],
+      [
+       -1.52361,
+       -1.20721,
+       -2.50134,
+       -76.1445,
+       91.7247
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 156.369,
+      "c_ground_fF_per_mm": 2.7213850000000197,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 2.7213850000000197,
+      "c_neighbors_fF_per_mm": {
+       "second": 2.5017575,
+       "adjacent": 74.32204999999999
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 5.003515,
+       "adjacent": 148.64409999999998
+      }
+     },
+     "max_rel_asymmetry": 4.159094980934748e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.003",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 2642,
+      "input_panels": 177,
+      "iterations": 13,
+      "final_weighted_frobenius_change": 0.00244177,
+      "wall_time_s": 28.535,
+      "total_memory_kB": 329122
+     },
+     "input_sha256": "f3e314380d8e3a47ec4a6998502b240c477c8e30f434facba8b6e1a164c59988"
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 0.5,
+      "thickness_um": 1.0,
+      "height_um": 1.0,
+      "space_um": 0.5,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 12.5
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       45.8406,
+       -24.9123,
+       -1.25494,
+       -0.547283,
+       -0.519326
+      ],
+      [
+       -24.9123,
+       60.9861,
+       -24.2402,
+       -0.984799,
+       -0.547319
+      ],
+      [
+       -1.25494,
+       -24.2402,
+       61.0247,
+       -24.2405,
+       -1.25499
+      ],
+      [
+       -0.547283,
+       -0.984799,
+       -24.2405,
+       60.9857,
+       -24.9126
+      ],
+      [
+       -0.519326,
+       -0.547319,
+       -1.25499,
+       -24.9126,
+       45.8414
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 61.024699999999996,
+      "c_ground_fF_per_mm": 10.034064999999996,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 10.034064999999996,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.2549675,
+       "adjacent": 24.24035
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 2.509935,
+       "adjacent": 48.4807
+      }
+     },
+     "max_rel_asymmetry": 2.2956201207830323e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 3380,
+      "input_panels": 77,
+      "iterations": 14,
+      "final_weighted_frobenius_change": 0.000701617,
+      "wall_time_s": 25.966,
+      "total_memory_kB": 378797
+     },
+     "input_sha256": "2d3b9c98755810df26aefad399e8626e8467e032ba776cd1dca276a1b3a5b568",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 844,
+      "c_total_fF_per_mm": 60.898399999999995
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 0.5,
+      "thickness_um": 1.0,
+      "height_um": 2.0,
+      "space_um": 0.5,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 22.5
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       42.2,
+       -26.1648,
+       -1.66572,
+       -0.667219,
+       -0.622625
+      ],
+      [
+       -26.1648,
+       59.5023,
+       -25.2031,
+       -1.30876,
+       -0.667157
+      ],
+      [
+       -1.66572,
+       -25.2031,
+       59.5883,
+       -25.2075,
+       -1.6661
+      ],
+      [
+       -0.667219,
+       -1.30876,
+       -25.2075,
+       59.5151,
+       -26.1678
+      ],
+      [
+       -0.622625,
+       -0.667157,
+       -1.6661,
+       -26.1678,
+       42.2001
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 59.5883,
+      "c_ground_fF_per_mm": 5.845884999999998,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 5.845884999999998,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.6659074999999999,
+       "adjacent": 25.2053
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 3.3318149999999997,
+       "adjacent": 50.4106
+      }
+     },
+     "max_rel_asymmetry": 0.0001997036330957584,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.003",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 3482,
+      "input_panels": 97,
+      "iterations": 13,
+      "final_weighted_frobenius_change": 0.00283066,
+      "wall_time_s": 27.055,
+      "total_memory_kB": 362249
+     },
+     "input_sha256": "2340805d38c8dc48f10296ee2b1d19057fe0815aa037a029aa62a261b75bd091"
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 0.5,
+      "thickness_um": 1.0,
+      "height_um": 5.0,
+      "space_um": 0.5,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 52.5
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       39.8462,
+       -26.955,
+       -2.21987,
+       -1.03058,
+       -0.969331
+      ],
+      [
+       -26.955,
+       58.8126,
+       -25.5669,
+       -1.63281,
+       -1.03038
+      ],
+      [
+       -2.21987,
+       -25.5669,
+       58.9161,
+       -25.5668,
+       -2.22005
+      ],
+      [
+       -1.03058,
+       -1.63281,
+       -25.5668,
+       58.8125,
+       -26.9547
+      ],
+      [
+       -0.969331,
+       -1.03038,
+       -2.22005,
+       -26.9547,
+       39.8462
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 58.9161,
+      "c_ground_fF_per_mm": 3.3424250000000013,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 3.3424250000000013,
+      "c_neighbors_fF_per_mm": {
+       "second": 2.2199625,
+       "adjacent": 25.566875
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 4.439925,
+       "adjacent": 51.13375
+      }
+     },
+     "max_rel_asymmetry": 1.1745160140739975e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 1598,
+      "input_panels": 153,
+      "iterations": 11,
+      "final_weighted_frobenius_change": 0.000825571,
+      "wall_time_s": 25.219,
+      "total_memory_kB": 296092
+     },
+     "input_sha256": "405ee2e2fefb6022406b8ba366a0724547bb2a25bcb9e13eac370b0977381624",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 448,
+      "c_total_fF_per_mm": 57.988499999999995
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 0.5,
+      "thickness_um": 2.0,
+      "height_um": 1.0,
+      "space_um": 0.5,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 12.5
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       66.1392,
+       -42.7927,
+       -1.3738,
+       -0.614799,
+       -0.689438
+      ],
+      [
+       -42.7927,
+       96.4702,
+       -41.9601,
+       -1.0195,
+       -0.614584
+      ],
+      [
+       -1.3738,
+       -41.9601,
+       96.5291,
+       -41.9603,
+       -1.37377
+      ],
+      [
+       -0.614799,
+       -1.0195,
+       -41.9603,
+       96.4698,
+       -42.7929
+      ],
+      [
+       -0.689438,
+       -0.614584,
+       -1.37377,
+       -42.7929,
+       66.1389
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 96.5291,
+      "c_ground_fF_per_mm": 9.861139999999999,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 9.861139999999999,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.37378,
+       "adjacent": 41.9602
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 2.74756,
+       "adjacent": 83.9204
+      }
+     },
+     "max_rel_asymmetry": 1.3475719862597541e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 2972,
+      "input_panels": 77,
+      "iterations": 12,
+      "final_weighted_frobenius_change": 0.000688516,
+      "wall_time_s": 22.53,
+      "total_memory_kB": 329354
+     },
+     "input_sha256": "cedfd125275c1bd8b8c9fe62a6a198a38c8f4246937d7ced2f5d44d5688d85f4",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 910,
+      "c_total_fF_per_mm": 96.3735
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 0.5,
+      "thickness_um": 2.0,
+      "height_um": 2.0,
+      "space_um": 0.5,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 22.5
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       62.0061,
+       -44.0127,
+       -1.74643,
+       -0.720316,
+       -0.764116
+      ],
+      [
+       -44.0127,
+       94.9019,
+       -42.8886,
+       -1.31099,
+       -0.720319
+      ],
+      [
+       -1.74643,
+       -42.8886,
+       94.9591,
+       -42.8884,
+       -1.74641
+      ],
+      [
+       -0.720316,
+       -1.31099,
+       -42.8884,
+       94.901,
+       -44.0123
+      ],
+      [
+       -0.764116,
+       -0.720319,
+       -1.74641,
+       -44.0123,
+       62.0057
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 94.95909999999999,
+      "c_ground_fF_per_mm": 5.689254999999998,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 5.689254999999998,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.7464225,
+       "adjacent": 42.88849999999999
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 3.492845,
+       "adjacent": 85.77699999999999
+      }
+     },
+     "max_rel_asymmetry": 1.6744050859791175e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 2530,
+      "input_panels": 97,
+      "iterations": 11,
+      "final_weighted_frobenius_change": 0.000827151,
+      "wall_time_s": 21.575,
+      "total_memory_kB": 329186
+     },
+     "input_sha256": "ed01205d60787e8d7fdec3233821687f83f320075ba53f458f8cdf961560a028",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 1264,
+      "c_total_fF_per_mm": 94.8519
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 0.5,
+      "thickness_um": 2.0,
+      "height_um": 5.0,
+      "space_um": 0.5,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 52.5
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       59.1194,
+       -44.7289,
+       -2.32156,
+       -1.11753,
+       -1.08093
+      ],
+      [
+       -44.7289,
+       94.0611,
+       -43.1455,
+       -1.61468,
+       -1.11898
+      ],
+      [
+       -2.32156,
+       -43.1455,
+       94.1395,
+       -43.1459,
+       -2.32305
+      ],
+      [
+       -1.11753,
+       -1.61468,
+       -43.1459,
+       94.0645,
+       -44.7268
+      ],
+      [
+       -1.08093,
+       -1.11898,
+       -2.32305,
+       -44.7268,
+       59.1158
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 94.13950000000001,
+      "c_ground_fF_per_mm": 3.2035000000000164,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 3.2035000000000164,
+      "c_neighbors_fF_per_mm": {
+       "second": 2.3223000000000003,
+       "adjacent": 43.1457
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 4.6446000000000005,
+       "adjacent": 86.2914
+      }
+     },
+     "max_rel_asymmetry": 5.666498645114769e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 878,
+      "input_panels": 153,
+      "iterations": 10,
+      "final_weighted_frobenius_change": 0.000926096,
+      "wall_time_s": 19.763,
+      "total_memory_kB": 279233
+     },
+     "input_sha256": "e47d813c9ea8e03a037737994676299c85cd0d77518cf406d83845bf9d2cc6ba",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 878,
+      "c_total_fF_per_mm": 94.1404
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 0.5,
+      "thickness_um": 3.0,
+      "height_um": 1.0,
+      "space_um": 0.5,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 12.5
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       85.6264,
+       -60.5958,
+       -1.44125,
+       -0.676351,
+       -0.826438
+      ],
+      [
+       -60.5958,
+       131.877,
+       -59.6639,
+       -1.02706,
+       -0.6753
+      ],
+      [
+       -1.44125,
+       -59.6639,
+       131.938,
+       -59.6637,
+       -1.44198
+      ],
+      [
+       -0.676351,
+       -1.02706,
+       -59.6637,
+       131.869,
+       -60.5928
+      ],
+      [
+       -0.826438,
+       -0.6753,
+       -1.44198,
+       -60.5928,
+       85.6265
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 131.938,
+      "c_ground_fF_per_mm": 9.727264999999981,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 9.727264999999981,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.4416175,
+       "adjacent": 59.66375000000001
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 2.883235,
+       "adjacent": 119.32750000000001
+      }
+     },
+     "max_rel_asymmetry": 3.562279252375328e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 1478,
+      "input_panels": 77,
+      "iterations": 10,
+      "final_weighted_frobenius_change": 0.000493769,
+      "wall_time_s": 18.072,
+      "total_memory_kB": 295967
+     },
+     "input_sha256": "a7ee8880eba7207bf2d5bc5135435808d7992eaca86e9392805c6e139991c45b",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 374,
+      "c_total_fF_per_mm": 131.821
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 0.5,
+      "thickness_um": 3.0,
+      "height_um": 2.0,
+      "space_um": 0.5,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 22.5
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       81.3238,
+       -61.8238,
+       -1.8388,
+       -0.763772,
+       -0.889456
+      ],
+      [
+       -61.8238,
+       130.394,
+       -60.6001,
+       -1.3517,
+       -0.763761
+      ],
+      [
+       -1.8388,
+       -60.6001,
+       130.475,
+       -60.6004,
+       -1.83902
+      ],
+      [
+       -0.763772,
+       -1.3517,
+       -60.6004,
+       130.396,
+       -61.8246
+      ],
+      [
+       -0.889456,
+       -0.763761,
+       -1.83902,
+       -61.8246,
+       81.322
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 130.475,
+      "c_ground_fF_per_mm": 5.596585000000007,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 5.596585000000007,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.8389075,
+       "adjacent": 60.60029999999999
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 3.677815,
+       "adjacent": 121.20059999999998
+      }
+     },
+     "max_rel_asymmetry": 1.5198502775325502e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 1826,
+      "input_panels": 97,
+      "iterations": 11,
+      "final_weighted_frobenius_change": 0.000398048,
+      "wall_time_s": 16.744,
+      "total_memory_kB": 296095
+     },
+     "input_sha256": "abaa41105d930a23388af7843a7d5ffd1f2e1fb16f7c5d55d826ba24256942f6",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 458,
+      "c_total_fF_per_mm": 130.33100000000002
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 0.5,
+      "thickness_um": 3.0,
+      "height_um": 5.0,
+      "space_um": 0.5,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 52.5
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       78.2197,
+       -62.7287,
+       -2.36045,
+       -1.10881,
+       -1.28971
+      ],
+      [
+       -62.7287,
+       129.855,
+       -61.0538,
+       -1.62234,
+       -1.10876
+      ],
+      [
+       -2.36045,
+       -61.0538,
+       129.934,
+       -61.0535,
+       -2.36078
+      ],
+      [
+       -1.10881,
+       -1.62234,
+       -61.0535,
+       129.854,
+       -62.727
+      ],
+      [
+       -1.28971,
+       -1.10876,
+       -2.36078,
+       -62.727,
+       78.2168
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 129.934,
+      "c_ground_fF_per_mm": 3.105469999999988,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 3.105469999999988,
+      "c_neighbors_fF_per_mm": {
+       "second": 2.360615,
+       "adjacent": 61.053650000000005
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 4.72123,
+       "adjacent": 122.10730000000001
+      }
+     },
+     "max_rel_asymmetry": 2.237288048918452e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.003",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 4146,
+      "input_panels": 153,
+      "iterations": 14,
+      "final_weighted_frobenius_change": 0.00105657,
+      "wall_time_s": 36.995,
+      "total_memory_kB": 395400
+     },
+     "input_sha256": "373644be45d7bb99c97efbf23d811cb93f814e67339ded6286b63c66137e35c9"
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 1.0,
+      "thickness_um": 1.0,
+      "height_um": 1.0,
+      "space_um": 1.0,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 15.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       41.5717,
+       -14.1993,
+       -1.02033,
+       -0.471725,
+       -0.379558
+      ],
+      [
+       -14.1993,
+       47.7,
+       -13.809,
+       -0.856023,
+       -0.471744
+      ],
+      [
+       -1.02033,
+       -13.809,
+       47.7291,
+       -13.8093,
+       -1.0203
+      ],
+      [
+       -0.471725,
+       -0.856023,
+       -13.8093,
+       47.7002,
+       -14.1993
+      ],
+      [
+       -0.379558,
+       -0.471744,
+       -1.0203,
+       -14.1993,
+       41.5718
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 47.729099999999995,
+      "c_ground_fF_per_mm": 18.070114999999994,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 18.070114999999994,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.0203175,
+       "adjacent": 13.809175
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 2.040635,
+       "adjacent": 27.61835
+      }
+     },
+     "max_rel_asymmetry": 6.285473641872815e-06,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 2266,
+      "input_panels": 63,
+      "iterations": 13,
+      "final_weighted_frobenius_change": 0.000863579,
+      "wall_time_s": 20.929,
+      "total_memory_kB": 312748
+     },
+     "input_sha256": "7df483a75592dd270be2a53a18751ac1979fe74410808c924e246399ab346359",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 1132,
+      "c_total_fF_per_mm": 47.6825
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 1.0,
+      "thickness_um": 1.0,
+      "height_um": 2.0,
+      "space_um": 1.0,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 25.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       35.1202,
+       -15.9286,
+       -1.1837,
+       -0.499852,
+       -0.423231
+      ],
+      [
+       -15.9286,
+       43.2766,
+       -15.39,
+       -0.977468,
+       -0.499753
+      ],
+      [
+       -1.1837,
+       -15.39,
+       43.3148,
+       -15.39,
+       -1.18369
+      ],
+      [
+       -0.499852,
+       -0.977468,
+       -15.39,
+       43.2765,
+       -15.9285
+      ],
+      [
+       -0.423231,
+       -0.499753,
+       -1.18369,
+       -15.9285,
+       35.1202
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 43.314800000000005,
+      "c_ground_fF_per_mm": 10.167415000000007,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 10.167415000000007,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.1836925,
+       "adjacent": 15.389999999999999
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 2.367385,
+       "adjacent": 30.779999999999998
+      }
+     },
+     "max_rel_asymmetry": 4.438898709461319e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 5416,
+      "input_panels": 77,
+      "iterations": 15,
+      "final_weighted_frobenius_change": 0.00058217,
+      "wall_time_s": 41.981,
+      "total_memory_kB": 543609
+     },
+     "input_sha256": "b727190e3982bab18a77e1f4d92d84ce166c11a10731cf1cd372525b0e54689a",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 1356,
+      "c_total_fF_per_mm": 43.2575
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 1.0,
+      "thickness_um": 1.0,
+      "height_um": 5.0,
+      "space_um": 1.0,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 55.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       31.2076,
+       -17.4616,
+       -1.758,
+       -0.695362,
+       -0.600055
+      ],
+      [
+       -17.4616,
+       41.5929,
+       -16.5329,
+       -1.42553,
+       -0.693854
+      ],
+      [
+       -1.758,
+       -16.5329,
+       41.6959,
+       -16.5318,
+       -1.75764
+      ],
+      [
+       -0.695362,
+       -1.42553,
+       -16.5318,
+       41.5878,
+       -17.4603
+      ],
+      [
+       -0.600055,
+       -0.693854,
+       -1.75764,
+       -17.4603,
+       31.2113
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 41.6959,
+      "c_ground_fF_per_mm": 5.115609999999998,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 5.115609999999998,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.75782,
+       "adjacent": 16.532325
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 3.51564,
+       "adjacent": 33.06465
+      }
+     },
+     "max_rel_asymmetry": 0.00014665964623768329,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.003",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 3472,
+      "input_panels": 107,
+      "iterations": 14,
+      "final_weighted_frobenius_change": 0.0023209,
+      "wall_time_s": 33.521,
+      "total_memory_kB": 378683
+     },
+     "input_sha256": "e63afc5c166c2ee09a3b20ee40edf9d0c91c477264bd1cc4990bd2635f270ff9"
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 1.0,
+      "thickness_um": 2.0,
+      "height_um": 1.0,
+      "space_um": 1.0,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 15.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       52.7397,
+       -23.2186,
+       -1.11049,
+       -0.528786,
+       -0.496641
+      ],
+      [
+       -23.2186,
+       65.4611,
+       -22.6735,
+       -0.872505,
+       -0.527983
+      ],
+      [
+       -1.11049,
+       -22.6735,
+       65.4995,
+       -22.6741,
+       -1.11057
+      ],
+      [
+       -0.528786,
+       -0.872505,
+       -22.6741,
+       65.4673,
+       -23.2197
+      ],
+      [
+       -0.496641,
+       -0.527983,
+       -1.11057,
+       -23.2197,
+       52.7401
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 65.4995,
+      "c_ground_fF_per_mm": 17.93079,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 17.93079,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.11053,
+       "adjacent": 22.673825
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 2.22106,
+       "adjacent": 45.34765
+      }
+     },
+     "max_rel_asymmetry": 4.1165589538594384e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 4266,
+      "input_panels": 63,
+      "iterations": 15,
+      "final_weighted_frobenius_change": 0.000475667,
+      "wall_time_s": 26.144,
+      "total_memory_kB": 395592
+     },
+     "input_sha256": "489cfca44384933e92ef010c74c0e8f5129b25bdaa7dd3b113a70756c60b3cd4",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 1066,
+      "c_total_fF_per_mm": 65.55409999999999
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 1.0,
+      "thickness_um": 2.0,
+      "height_um": 2.0,
+      "space_um": 1.0,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 25.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       45.8652,
+       -24.9178,
+       -1.26255,
+       -0.544577,
+       -0.519893
+      ],
+      [
+       -24.9178,
+       61.0246,
+       -24.247,
+       -0.993407,
+       -0.544551
+      ],
+      [
+       -1.26255,
+       -24.247,
+       61.07,
+       -24.2469,
+       -1.2625
+      ],
+      [
+       -0.544577,
+       -0.993407,
+       -24.2469,
+       61.0243,
+       -24.918
+      ],
+      [
+       -0.519893,
+       -0.544551,
+       -1.2625,
+       -24.918,
+       45.865
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 61.07,
+      "c_ground_fF_per_mm": 10.051089999999999,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 10.051089999999999,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.26253,
+       "adjacent": 24.246925
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 2.52506,
+       "adjacent": 48.49385
+      }
+     },
+     "max_rel_asymmetry": 4.4244669746280725e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 4744,
+      "input_panels": 77,
+      "iterations": 14,
+      "final_weighted_frobenius_change": 0.000474694,
+      "wall_time_s": 21.005,
+      "total_memory_kB": 428648
+     },
+     "input_sha256": "85fe0898d6f48c336de6b941cba988321f434b12207b4a7d83937b6fcbda942a",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 1508,
+      "c_total_fF_per_mm": 60.991800000000005
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 1.0,
+      "thickness_um": 2.0,
+      "height_um": 5.0,
+      "space_um": 1.0,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 55.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       41.4295,
+       -26.4268,
+       -1.82165,
+       -0.744632,
+       -0.681107
+      ],
+      [
+       -26.4268,
+       59.2545,
+       -25.3429,
+       -1.41447,
+       -0.744295
+      ],
+      [
+       -1.82165,
+       -25.3429,
+       59.3267,
+       -25.3421,
+       -1.82147
+      ],
+      [
+       -0.744632,
+       -1.41447,
+       -25.3421,
+       59.2546,
+       -26.4272
+      ],
+      [
+       -0.681107,
+       -0.744295,
+       -1.82147,
+       -26.4272,
+       41.4297
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 59.326699999999995,
+      "c_ground_fF_per_mm": 4.998679999999993,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 4.998679999999993,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.8215599999999998,
+       "adjacent": 25.34245
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 3.6431199999999997,
+       "adjacent": 50.6849
+      }
+     },
+     "max_rel_asymmetry": 7.425583836529593e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.003",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 2602,
+      "input_panels": 107,
+      "iterations": 13,
+      "final_weighted_frobenius_change": 0.00261745,
+      "wall_time_s": 25.945,
+      "total_memory_kB": 329122
+     },
+     "input_sha256": "ee2503fb235f186dcfa79abec787b2487c987b67da635302cfbfb945b2ce66f9"
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 1.0,
+      "thickness_um": 3.0,
+      "height_um": 1.0,
+      "space_um": 1.0,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 15.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       63.2323,
+       -32.183,
+       -1.1669,
+       -0.570102,
+       -0.594689
+      ],
+      [
+       -32.183,
+       83.1778,
+       -31.5322,
+       -0.876418,
+       -0.570173
+      ],
+      [
+       -1.1669,
+       -31.5322,
+       83.2127,
+       -31.5312,
+       -1.16803
+      ],
+      [
+       -0.570102,
+       -0.876418,
+       -31.5312,
+       83.1771,
+       -32.1831
+      ],
+      [
+       -0.594689,
+       -0.570173,
+       -1.16803,
+       -32.1831,
+       63.2306
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 83.2127,
+      "c_ground_fF_per_mm": 17.81437,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 17.81437,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.167465,
+       "adjacent": 31.5317
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 2.33493,
+       "adjacent": 63.0634
+      }
+     },
+     "max_rel_asymmetry": 7.878304066710135e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 1610,
+      "input_panels": 63,
+      "iterations": 11,
+      "final_weighted_frobenius_change": 0.000927714,
+      "wall_time_s": 17.424,
+      "total_memory_kB": 296048
+     },
+     "input_sha256": "23ea6f92bb894975262307818a005e431a6f09f5e1c48699502d57678579b90c",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 530,
+      "c_total_fF_per_mm": 83.2035
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 1.0,
+      "thickness_um": 3.0,
+      "height_um": 2.0,
+      "space_um": 1.0,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 25.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       56.1023,
+       -33.8596,
+       -1.31378,
+       -0.583024,
+       -0.608208
+      ],
+      [
+       -33.8596,
+       78.7008,
+       -33.0962,
+       -0.996746,
+       -0.583063
+      ],
+      [
+       -1.31378,
+       -33.0962,
+       78.7489,
+       -33.0963,
+       -1.31394
+      ],
+      [
+       -0.583024,
+       -0.996746,
+       -33.0963,
+       78.7006,
+       -33.8601
+      ],
+      [
+       -0.608208,
+       -0.583063,
+       -1.31394,
+       -33.8601,
+       56.1026
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 78.74889999999999,
+      "c_ground_fF_per_mm": 9.928674999999997,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 9.928674999999997,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.3138625,
+       "adjacent": 33.09625
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 2.627725,
+       "adjacent": 66.1925
+      }
+     },
+     "max_rel_asymmetry": 2.922468189572797e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 2226,
+      "input_panels": 77,
+      "iterations": 13,
+      "final_weighted_frobenius_change": 0.000494568,
+      "wall_time_s": 26.589,
+      "total_memory_kB": 312743
+     },
+     "input_sha256": "3b7ec04cd11038df562429f92ce13facf9113523877cf47e719075e3dae3ac5e",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 560,
+      "c_total_fF_per_mm": 78.5653
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 1.0,
+      "thickness_um": 3.0,
+      "height_um": 5.0,
+      "space_um": 1.0,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 55.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       51.3867,
+       -35.3769,
+       -1.86896,
+       -0.767228,
+       -0.74972
+      ],
+      [
+       -35.3769,
+       76.9914,
+       -34.1982,
+       -1.41806,
+       -0.76726
+      ],
+      [
+       -1.86896,
+       -34.1982,
+       77.0606,
+       -34.1984,
+       -1.86899
+      ],
+      [
+       -0.767228,
+       -1.41806,
+       -34.1984,
+       76.992,
+       -35.3769
+      ],
+      [
+       -0.74972,
+       -0.76726,
+       -1.86899,
+       -35.3769,
+       51.3866
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 77.0606,
+      "c_ground_fF_per_mm": 4.9260549999999945,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 4.9260549999999945,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.8689725000000001,
+       "adjacent": 34.1983
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 3.7379450000000003,
+       "adjacent": 68.3966
+      }
+     },
+     "max_rel_asymmetry": 1.8816360111394935e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 2904,
+      "input_panels": 107,
+      "iterations": 14,
+      "final_weighted_frobenius_change": 0.000607511,
+      "wall_time_s": 25.178,
+      "total_memory_kB": 345840
+     },
+     "input_sha256": "7e5dae3e71ec9be9d7753fcc28edb7a2a0421b55ac46ddff93c38088527892d8",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 1450,
+      "c_total_fF_per_mm": 76.9766
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 2.0,
+      "thickness_um": 1.0,
+      "height_um": 1.0,
+      "space_um": 2.0,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 20.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       47.4338,
+       -7.97304,
+       -0.884639,
+       -0.406879,
+       -0.296272
+      ],
+      [
+       -7.97304,
+       49.463,
+       -7.77164,
+       -0.800711,
+       -0.406795
+      ],
+      [
+       -0.884639,
+       -7.77164,
+       49.485,
+       -7.77136,
+       -0.884617
+      ],
+      [
+       -0.406879,
+       -0.800711,
+       -7.77136,
+       49.463,
+       -7.97328
+      ],
+      [
+       -0.296272,
+       -0.406795,
+       -0.884617,
+       -7.97328,
+       47.4342
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 49.485,
+      "c_ground_fF_per_mm": 32.172739,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 32.172739,
+      "c_neighbors_fF_per_mm": {
+       "second": 0.884628,
+       "adjacent": 7.771502499999999
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 1.769256,
+       "adjacent": 15.543004999999997
+      }
+     },
+     "max_rel_asymmetry": 1.6982390878034625e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 4960,
+      "input_panels": 83,
+      "iterations": 15,
+      "final_weighted_frobenius_change": 0.00074614,
+      "wall_time_s": 25.471,
+      "total_memory_kB": 396229
+     },
+     "input_sha256": "1bb43f599806f618c2de609bf722f56c1c7d96b4f9110a744202a3a0d5061ddc",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 372,
+      "c_total_fF_per_mm": 49.2715
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 2.0,
+      "thickness_um": 1.0,
+      "height_um": 2.0,
+      "space_um": 2.0,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 30.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       35.4447,
+       -9.66466,
+       -0.938393,
+       -0.424059,
+       -0.312459
+      ],
+      [
+       -9.66466,
+       38.7395,
+       -9.38367,
+       -0.823333,
+       -0.424018
+      ],
+      [
+       -0.938393,
+       -9.38367,
+       38.7651,
+       -9.38382,
+       -0.938379
+      ],
+      [
+       -0.424059,
+       -0.823333,
+       -9.38382,
+       38.7399,
+       -9.66475
+      ],
+      [
+       -0.312459,
+       -0.424018,
+       -0.938379,
+       -9.66475,
+       35.4448
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 38.765100000000004,
+      "c_ground_fF_per_mm": 18.120848000000002,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 18.120848000000002,
+      "c_neighbors_fF_per_mm": {
+       "second": 0.9383860000000002,
+       "adjacent": 9.38374
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 1.8767720000000003,
+       "adjacent": 18.76748
+      }
+     },
+     "max_rel_asymmetry": 1.7799515543643085e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 2086,
+      "input_panels": 97,
+      "iterations": 12,
+      "final_weighted_frobenius_change": 0.000960567,
+      "wall_time_s": 15.851,
+      "total_memory_kB": 312694
+     },
+     "input_sha256": "030cd00efdea187bed9e6497b4a99f595dcaa446ca968c8cca030be39f97b398",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 1042,
+      "c_total_fF_per_mm": 38.7096
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 2.0,
+      "thickness_um": 1.0,
+      "height_um": 5.0,
+      "space_um": 2.0,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 60.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       28.1803,
+       -11.8639,
+       -1.23718,
+       -0.493092,
+       -0.384606
+      ],
+      [
+       -11.8639,
+       33.6828,
+       -11.3527,
+       -1.05502,
+       -0.493466
+      ],
+      [
+       -1.23718,
+       -11.3527,
+       33.7331,
+       -11.3527,
+       -1.23742
+      ],
+      [
+       -0.493092,
+       -1.05502,
+       -11.3527,
+       33.6828,
+       -11.8632
+      ],
+      [
+       -0.384606,
+       -0.493466,
+       -1.23742,
+       -11.8632,
+       28.1787
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 33.7331,
+      "c_ground_fF_per_mm": 8.553189999999999,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 8.553189999999999,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.237305,
+       "adjacent": 11.35265
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 2.47461,
+       "adjacent": 22.7053
+      }
+     },
+     "max_rel_asymmetry": 0.0006204947332169907,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.003",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 11622,
+      "input_panels": 127,
+      "iterations": 17,
+      "final_weighted_frobenius_change": 0.0013723,
+      "wall_time_s": 72.261,
+      "total_memory_kB": 1365925
+     },
+     "input_sha256": "58635d79dc61a65afe66fbe8da22a71cdb6a77e0bb4c44f04bd34a0a4ba0bdae"
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 2.0,
+      "thickness_um": 2.0,
+      "height_um": 1.0,
+      "space_um": 2.0,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 20.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       53.9678,
+       -12.5056,
+       -1.00999,
+       -0.472286,
+       -0.387046
+      ],
+      [
+       -12.5056,
+       58.5006,
+       -12.1689,
+       -0.86763,
+       -0.472279
+      ],
+      [
+       -1.00999,
+       -12.1689,
+       58.5272,
+       -12.1689,
+       -1.00998
+      ],
+      [
+       -0.472286,
+       -0.86763,
+       -12.1689,
+       58.5009,
+       -12.5056
+      ],
+      [
+       -0.387046,
+       -0.472279,
+       -1.00998,
+       -12.5056,
+       53.9679
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 58.5272,
+      "c_ground_fF_per_mm": 32.169475,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 32.169475,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.0099875,
+       "adjacent": 12.168875
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 2.019975,
+       "adjacent": 24.33775
+      }
+     },
+     "max_rel_asymmetry": 2.1186730272418668e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 3220,
+      "input_panels": 83,
+      "iterations": 13,
+      "final_weighted_frobenius_change": 0.000832431,
+      "wall_time_s": 22.703,
+      "total_memory_kB": 329609
+     },
+     "input_sha256": "19928717d7df4450a2fde5778e7e1a4e54d9e8fd00404fff3529c16874d3c717",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 998,
+      "c_total_fF_per_mm": 58.449400000000004
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 2.0,
+      "thickness_um": 2.0,
+      "height_um": 2.0,
+      "space_um": 2.0,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 30.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       41.5979,
+       -14.2105,
+       -1.02512,
+       -0.470377,
+       -0.383208
+      ],
+      [
+       -14.2105,
+       47.7413,
+       -13.8173,
+       -0.8612,
+       -0.470334
+      ],
+      [
+       -1.02512,
+       -13.8173,
+       47.7715,
+       -13.8175,
+       -1.02509
+      ],
+      [
+       -0.470377,
+       -0.8612,
+       -13.8175,
+       47.7414,
+       -14.2105
+      ],
+      [
+       -0.383208,
+       -0.470334,
+       -1.02509,
+       -14.2105,
+       41.5979
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 47.7715,
+      "c_ground_fF_per_mm": 18.086440000000003,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 18.086440000000003,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.025105,
+       "adjacent": 13.817425
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 2.05021,
+       "adjacent": 27.63485
+      }
+     },
+     "max_rel_asymmetry": 1.6379913450379874e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 3954,
+      "input_panels": 63,
+      "iterations": 14,
+      "final_weighted_frobenius_change": 0.000762622,
+      "wall_time_s": 30.166,
+      "total_memory_kB": 362847
+     },
+     "input_sha256": "40234ecd13c23fa0910291ecb799d05d08632d7daa2e3309ccc2ac2f99f73769",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 1126,
+      "c_total_fF_per_mm": 47.6807
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 2.0,
+      "thickness_um": 2.0,
+      "height_um": 5.0,
+      "space_um": 2.0,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 60.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       33.8319,
+       -16.4062,
+       -1.31505,
+       -0.527843,
+       -0.451125
+      ],
+      [
+       -16.4062,
+       42.6359,
+       -15.7797,
+       -1.08828,
+       -0.527986
+      ],
+      [
+       -1.31505,
+       -15.7797,
+       42.6813,
+       -15.7798,
+       -1.31544
+      ],
+      [
+       -0.527843,
+       -1.08828,
+       -15.7798,
+       42.6369,
+       -16.4063
+      ],
+      [
+       -0.451125,
+       -0.527986,
+       -1.31544,
+       -16.4063,
+       33.8328
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 42.6813,
+      "c_ground_fF_per_mm": 8.49126,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 8.49126,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.315245,
+       "adjacent": 15.779775
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 2.63049,
+       "adjacent": 31.55955
+      }
+     },
+     "max_rel_asymmetry": 0.00019232618521011413,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.003",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 4330,
+      "input_panels": 81,
+      "iterations": 15,
+      "final_weighted_frobenius_change": 0.00159088,
+      "wall_time_s": 35.978,
+      "total_memory_kB": 411840
+     },
+     "input_sha256": "92105db07332d3b5a0641cf001590467d8d7b85d4cf05ce78078762277f2dd85"
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 2.0,
+      "thickness_um": 3.0,
+      "height_um": 1.0,
+      "space_um": 2.0,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 20.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       59.8669,
+       -17.0465,
+       -1.08818,
+       -0.516202,
+       -0.486121
+      ],
+      [
+       -17.0465,
+       67.4145,
+       -16.6038,
+       -0.896823,
+       -0.51679
+      ],
+      [
+       -1.08818,
+       -16.6038,
+       67.4429,
+       -16.6022,
+       -1.08893
+      ],
+      [
+       -0.516202,
+       -0.896823,
+       -16.6022,
+       67.4145,
+       -17.0474
+      ],
+      [
+       -0.486121,
+       -0.51679,
+       -1.08893,
+       -17.0474,
+       59.8683
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 67.4429,
+      "c_ground_fF_per_mm": 32.05968,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 32.05968,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.08856,
+       "adjacent": 16.603049999999996
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 2.17712,
+       "adjacent": 33.20609999999999
+      }
+     },
+     "max_rel_asymmetry": 1.7800324855947117e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 838,
+      "input_panels": 83,
+      "iterations": 10,
+      "final_weighted_frobenius_change": 0.000878058,
+      "wall_time_s": 12.514,
+      "total_memory_kB": 279180
+     },
+     "input_sha256": "1e6d297c6aec042cb93ffa656382553ad10dc4e90de769ca802b6a5c61848b50",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 676,
+      "c_total_fF_per_mm": 67.4373
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 2.0,
+      "thickness_um": 3.0,
+      "height_um": 2.0,
+      "space_um": 2.0,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 30.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       47.292,
+       -18.7328,
+       -1.09305,
+       -0.505865,
+       -0.444159
+      ],
+      [
+       -18.7328,
+       56.6349,
+       -18.2503,
+       -0.888705,
+       -0.507228
+      ],
+      [
+       -1.09305,
+       -18.2503,
+       56.6662,
+       -18.2497,
+       -1.09364
+      ],
+      [
+       -0.505865,
+       -0.888705,
+       -18.2497,
+       56.6337,
+       -18.7327
+      ],
+      [
+       -0.444159,
+       -0.507228,
+       -1.09364,
+       -18.7327,
+       47.2923
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 56.6662,
+      "c_ground_fF_per_mm": 17.979455000000005,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 17.979455000000005,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.0933475,
+       "adjacent": 18.250025
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 2.186695,
+       "adjacent": 36.50005
+      }
+     },
+     "max_rel_asymmetry": 6.886213271326404e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 1970,
+      "input_panels": 63,
+      "iterations": 12,
+      "final_weighted_frobenius_change": 0.000996505,
+      "wall_time_s": 20.634,
+      "total_memory_kB": 296365
+     },
+     "input_sha256": "8f3d603530ea9bb2f5ddf9fd56e9e7717406a425660da318da7231b6b5f4d475",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 642,
+      "c_total_fF_per_mm": 56.5824
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 2.0,
+      "thickness_um": 3.0,
+      "height_um": 5.0,
+      "space_um": 2.0,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 60.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       39.1538,
+       -20.8522,
+       -1.35687,
+       -0.550045,
+       -0.495829
+      ],
+      [
+       -20.8522,
+       51.4079,
+       -20.1579,
+       -1.0967,
+       -0.550206
+      ],
+      [
+       -1.35687,
+       -20.1579,
+       51.466,
+       -20.1581,
+       -1.35708
+      ],
+      [
+       -0.550045,
+       -1.0967,
+       -20.1581,
+       51.411,
+       -20.8517
+      ],
+      [
+       -0.495829,
+       -0.550206,
+       -1.35708,
+       -20.8517,
+       39.1559
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 51.466,
+      "c_ground_fF_per_mm": 8.436000000000003,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 8.436000000000003,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.356975,
+       "adjacent": 20.158025
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 2.71395,
+       "adjacent": 40.31605
+      }
+     },
+     "max_rel_asymmetry": 2.6305103445456397e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 1022,
+      "input_panels": 81,
+      "iterations": 11,
+      "final_weighted_frobenius_change": 0.000928849,
+      "wall_time_s": 19.357,
+      "total_memory_kB": 279317
+     },
+     "input_sha256": "976b2bdefbc4f20c8f81956e63ac7a9e26a0051a1555ed2f978e95f7699e12db",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 510,
+      "c_total_fF_per_mm": 51.2978
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 3.0,
+      "thickness_um": 1.0,
+      "height_um": 1.0,
+      "space_um": 3.0,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 25.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       56.1127,
+       -5.65775,
+       -0.77357,
+       -0.369385,
+       -0.265944
+      ],
+      [
+       -5.65775,
+       57.0907,
+       -5.53249,
+       -0.723251,
+       -0.369246
+      ],
+      [
+       -0.77357,
+       -5.53249,
+       57.1116,
+       -5.5324,
+       -0.774361
+      ],
+      [
+       -0.369385,
+       -0.723251,
+       -5.5324,
+       57.0902,
+       -5.65831
+      ],
+      [
+       -0.265944,
+       -0.369246,
+       -0.774361,
+       -5.65831,
+       56.1131
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 57.1116,
+      "c_ground_fF_per_mm": 44.498779000000006,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 44.498779000000006,
+      "c_neighbors_fF_per_mm": {
+       "second": 0.7739655,
+       "adjacent": 5.532445
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 1.547931,
+       "adjacent": 11.06489
+      }
+     },
+     "max_rel_asymmetry": 2.5048081807384178e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 760,
+      "input_panels": 103,
+      "iterations": 9,
+      "final_weighted_frobenius_change": 0.000907657,
+      "wall_time_s": 14.49,
+      "total_memory_kB": 279151
+     },
+     "input_sha256": "76a342da914897471b88f4aa3b863442e10075cb1eacb70280a76e2dec13ccb8",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 376,
+      "c_total_fF_per_mm": 56.8774
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 3.0,
+      "thickness_um": 1.0,
+      "height_um": 2.0,
+      "space_um": 3.0,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 35.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       39.1141,
+       -7.12843,
+       -0.843961,
+       -0.379832,
+       -0.271075
+      ],
+      [
+       -7.12843,
+       40.8682,
+       -6.94907,
+       -0.770898,
+       -0.379985
+      ],
+      [
+       -0.843961,
+       -6.94907,
+       40.888,
+       -6.94959,
+       -0.844407
+      ],
+      [
+       -0.379832,
+       -0.770898,
+       -6.94959,
+       40.8661,
+       -7.12816
+      ],
+      [
+       -0.271075,
+       -0.379985,
+       -0.844407,
+       -7.12816,
+       39.1133
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 40.888000000000005,
+      "c_ground_fF_per_mm": 25.300977000000003,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 25.300977000000003,
+      "c_neighbors_fF_per_mm": {
+       "second": 0.844184,
+       "adjacent": 6.949327500000001
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 1.688368,
+       "adjacent": 13.898655000000002
+      }
+     },
+     "max_rel_asymmetry": 5.040593909201027e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 1806,
+      "input_panels": 117,
+      "iterations": 12,
+      "final_weighted_frobenius_change": 0.000738699,
+      "wall_time_s": 19.176,
+      "total_memory_kB": 296284
+     },
+     "input_sha256": "3cc33184a3de289032d8183862fff444a7b7985366216486d9d445af3a725655",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 896,
+      "c_total_fF_per_mm": 40.844
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 3.0,
+      "thickness_um": 1.0,
+      "height_um": 5.0,
+      "space_um": 3.0,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 65.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       28.503,
+       -9.4481,
+       -1.01597,
+       -0.433289,
+       -0.317502
+      ],
+      [
+       -9.4481,
+       32.0756,
+       -9.11425,
+       -0.888099,
+       -0.433512
+      ],
+      [
+       -1.01597,
+       -9.11425,
+       32.11,
+       -9.11408,
+       -1.01612
+      ],
+      [
+       -0.433289,
+       -0.888099,
+       -9.11408,
+       32.0754,
+       -9.44818
+      ],
+      [
+       -0.317502,
+       -0.433512,
+       -1.01612,
+       -9.44818,
+       28.5031
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 32.11,
+      "c_ground_fF_per_mm": 11.849585,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 11.849585,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.0160425000000002,
+       "adjacent": 9.114165
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 2.0320850000000004,
+       "adjacent": 18.22833
+      }
+     },
+     "max_rel_asymmetry": 0.0006896207709286656,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.003",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 12894,
+      "input_panels": 147,
+      "iterations": 16,
+      "final_weighted_frobenius_change": 0.0011799,
+      "wall_time_s": 71.672,
+      "total_memory_kB": 1301036
+     },
+     "input_sha256": "cbb39a34a0861d0e021efe2734aae716190efb42870be2418200b1d95bf0c158"
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 3.0,
+      "thickness_um": 2.0,
+      "height_um": 1.0,
+      "space_um": 3.0,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 25.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       61.2272,
+       -8.6528,
+       -0.917283,
+       -0.4435,
+       -0.339506
+      ],
+      [
+       -8.6528,
+       63.4822,
+       -8.4282,
+       -0.818883,
+       -0.442551
+      ],
+      [
+       -0.917283,
+       -8.4282,
+       63.5103,
+       -8.43004,
+       -0.917513
+      ],
+      [
+       -0.4435,
+       -0.818883,
+       -8.43004,
+       63.4835,
+       -8.65089
+      ],
+      [
+       -0.339506,
+       -0.442551,
+       -0.917513,
+       -8.65089,
+       61.2302
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 63.5103,
+      "c_ground_fF_per_mm": 44.817258,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 44.817258,
+      "c_neighbors_fF_per_mm": {
+       "second": 0.9173985,
+       "adjacent": 8.4291225
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 1.834797,
+       "adjacent": 16.858245
+      }
+     },
+     "max_rel_asymmetry": 4.079800263061581e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 1614,
+      "input_panels": 103,
+      "iterations": 11,
+      "final_weighted_frobenius_change": 0.000999152,
+      "wall_time_s": 18.016,
+      "total_memory_kB": 279744
+     },
+     "input_sha256": "b99c5b70acdbd5f412c31949b4ac202626607532c60c1a363a159e515f20d291",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 396,
+      "c_total_fF_per_mm": 63.2356
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 3.0,
+      "thickness_um": 2.0,
+      "height_um": 2.0,
+      "space_um": 3.0,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 35.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       43.75,
+       -10.175,
+       -0.951951,
+       -0.448666,
+       -0.324629
+      ],
+      [
+       -10.175,
+       47.0728,
+       -9.89723,
+       -0.833786,
+       -0.447644
+      ],
+      [
+       -0.951951,
+       -9.89723,
+       47.0987,
+       -9.89729,
+       -0.951026
+      ],
+      [
+       -0.448666,
+       -0.833786,
+       -9.89729,
+       47.0732,
+       -10.1742
+      ],
+      [
+       -0.324629,
+       -0.447644,
+       -0.951026,
+       -10.1742,
+       43.7495
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 47.098699999999994,
+      "c_ground_fF_per_mm": 25.401207499999995,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 25.401207499999995,
+      "c_neighbors_fF_per_mm": {
+       "second": 0.95148875,
+       "adjacent": 9.8972575
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 1.9029775,
+       "adjacent": 19.794515
+      }
+     },
+     "max_rel_asymmetry": 4.428996978685096e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 1336,
+      "input_panels": 73,
+      "iterations": 10,
+      "final_weighted_frobenius_change": 0.000625024,
+      "wall_time_s": 13.772,
+      "total_memory_kB": 279527
+     },
+     "input_sha256": "cb859d2038675328fff7a84040d680defbdc2aa3d42ad2a03ce8935e501cda51",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 1336,
+      "c_total_fF_per_mm": 47.0739
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 3.0,
+      "thickness_um": 2.0,
+      "height_um": 5.0,
+      "space_um": 3.0,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 65.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       32.5839,
+       -12.4888,
+       -1.08008,
+       -0.468133,
+       -0.372894
+      ],
+      [
+       -12.4888,
+       38.1045,
+       -12.0698,
+       -0.91606,
+       -0.467217
+      ],
+      [
+       -1.08008,
+       -12.0698,
+       38.1418,
+       -12.0739,
+       -1.08105
+      ],
+      [
+       -0.468133,
+       -0.91606,
+       -12.0739,
+       38.108,
+       -12.4914
+      ],
+      [
+       -0.372894,
+       -0.467217,
+       -1.08105,
+       -12.4914,
+       32.5801
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 38.1418,
+      "c_ground_fF_per_mm": 11.836970000000003,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 11.836970000000003,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.080565,
+       "adjacent": 12.071850000000001
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 2.16113,
+       "adjacent": 24.143700000000003
+      }
+     },
+     "max_rel_asymmetry": 0.0003568804450509255,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.003",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 14306,
+      "input_panels": 91,
+      "iterations": 18,
+      "final_weighted_frobenius_change": 0.0015863,
+      "wall_time_s": 77.08,
+      "total_memory_kB": 1563787
+     },
+     "input_sha256": "bf89a19d576076461f7c61e3ca87f57b2afdd96baf7efc758abc75a67cfec154"
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 3.0,
+      "thickness_um": 3.0,
+      "height_um": 1.0,
+      "space_um": 3.0,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 25.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       65.5381,
+       -11.7044,
+       -0.999739,
+       -0.491401,
+       -0.410529
+      ],
+      [
+       -11.7044,
+       69.4528,
+       -11.3885,
+       -0.856624,
+       -0.491188
+      ],
+      [
+       -0.999739,
+       -11.3885,
+       69.4762,
+       -11.3898,
+       -0.998397
+      ],
+      [
+       -0.491401,
+       -0.856624,
+       -11.3898,
+       69.4504,
+       -11.704
+      ],
+      [
+       -0.410529,
+       -0.491188,
+       -0.998397,
+       -11.704,
+       65.5331
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 69.4762,
+      "c_ground_fF_per_mm": 44.69971400000001,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 44.69971400000001,
+      "c_neighbors_fF_per_mm": {
+       "second": 0.999068,
+       "adjacent": 11.389174999999998
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 1.998136,
+       "adjacent": 22.778349999999996
+      }
+     },
+     "max_rel_asymmetry": 5.4723775911750884e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 864,
+      "input_panels": 103,
+      "iterations": 10,
+      "final_weighted_frobenius_change": 0.000974819,
+      "wall_time_s": 13.07,
+      "total_memory_kB": 279210
+     },
+     "input_sha256": "a5a1d047f16b4eadf48ce20278958668783d0184ba627ad19460ec56be513309",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 426,
+      "c_total_fF_per_mm": 69.29860000000001
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 3.0,
+      "thickness_um": 3.0,
+      "height_um": 2.0,
+      "space_um": 3.0,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 35.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       47.8823,
+       -13.1767,
+       -1.00544,
+       -0.46703,
+       -0.37838
+      ],
+      [
+       -13.1767,
+       52.9959,
+       -12.8259,
+       -0.857415,
+       -0.467132
+      ],
+      [
+       -1.00544,
+       -12.8259,
+       53.0258,
+       -12.8266,
+       -1.0056
+      ],
+      [
+       -0.46703,
+       -0.857415,
+       -12.8266,
+       52.9963,
+       -13.1769
+      ],
+      [
+       -0.37838,
+       -0.467132,
+       -1.0056,
+       -13.1769,
+       47.882
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 53.025800000000004,
+      "c_ground_fF_per_mm": 25.362315000000002,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 25.362315000000002,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.0055175,
+       "adjacent": 12.826225
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 2.011035,
+       "adjacent": 25.65245
+      }
+     },
+     "max_rel_asymmetry": 7.5434976935732624e-06,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 3162,
+      "input_panels": 73,
+      "iterations": 14,
+      "final_weighted_frobenius_change": 0.000662778,
+      "wall_time_s": 22.071,
+      "total_memory_kB": 345886
+     },
+     "input_sha256": "deeaae9b81ba07aca9d20e16b4abd7a2dc9737096327f0fe7fb8cf404c464d93",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 1126,
+      "c_total_fF_per_mm": 52.9512
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 3.0,
+      "thickness_um": 3.0,
+      "height_um": 5.0,
+      "space_um": 3.0,
+      "top_ground_gap_um": null,
+      "plane_halfwidth_um": 65.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       36.4129,
+       -15.4977,
+       -1.11623,
+       -0.486707,
+       -0.409452
+      ],
+      [
+       -15.4977,
+       44.0287,
+       -15.0099,
+       -0.923074,
+       -0.486651
+      ],
+      [
+       -1.11623,
+       -15.0099,
+       44.0622,
+       -15.0101,
+       -1.11621
+      ],
+      [
+       -0.486707,
+       -0.923074,
+       -15.0101,
+       44.0278,
+       -15.4973
+      ],
+      [
+       -0.409452,
+       -0.486651,
+       -1.11621,
+       -15.4973,
+       36.4127
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 44.0622,
+      "c_ground_fF_per_mm": 11.809709999999997,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 11.809709999999997,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.11622,
+       "adjacent": 15.010024999999999
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 2.23244,
+       "adjacent": 30.020049999999998
+      }
+     },
+     "max_rel_asymmetry": 1.3627474806220113e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 2922,
+      "input_panels": 73,
+      "iterations": 14,
+      "final_weighted_frobenius_change": 0.000597977,
+      "wall_time_s": 27.379,
+      "total_memory_kB": 345896
+     },
+     "input_sha256": "272bee7a61087dfcc6b4e3002f444a663073a044998e5c089adecc41f6b8c138",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 1460,
+      "c_total_fF_per_mm": 44.015100000000004
+     }
+    }
+   ],
+   "failed_points": []
+  },
+  "stripline": {
+   "description": "As microstrip with a second ground plane the same height above the line tops.",
+   "builder": "rdl_geometry_2d",
+   "fixed": {
+    "eps_r": 1.0,
+    "n_lines": 5,
+    "plane_thickness_um": 0.5
+   },
+   "sweep": {
+    "width_um": [
+     0.4,
+     0.5,
+     1.0,
+     2.0,
+     3.0
+    ],
+    "thickness_um": [
+     1.0,
+     2.0,
+     3.0
+    ],
+    "height_um": [
+     1.0,
+     2.0,
+     5.0
+    ]
+   },
+   "nominal": {},
+   "scale_with_pitch": {},
+   "plane_margin_heights": 10,
+   "source": {
+    "see": "microstrip"
+   },
+   "assumptions": {
+    "top_ground_gap_um": "equal to height_um (symmetric stripline): sweep construction, not a process value"
+   },
+   "provenance": {
+    "tool": {
+     "tool": "FasterCap",
+     "version": "6.0.7",
+     "build": {
+      "fastercap_commit": "b42179a8fdd25ab42fe45527282b4a738d7e7f87",
+      "linalgebra_commit": "627132d70bfd7eadd727f930286938a5a01d9914",
+      "geometry_commit": "de03ffebfd5013b96102bd60f71c8fe8b73870e2",
+      "fastcap2_commit": "ec3479ebdbfe0e6dbc6eda33ca170d525a7423ee",
+      "patches": "patches/fastcap2-01-static-forward-decls.patch patches/fastercap-01-wx32.patch ",
+      "cxx": "c++ (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+      "cmake": "cmake version 3.28.3",
+      "wx": "3.2.4",
+      "os": "Ubuntu 24.04.5 LTS",
+      "built": "2026-12-08T23:05:28Z"
+     }
+    },
+    "generated_utc": "2026-12-09T01:47:38Z",
+    "settings": {
+     "accuracy": 0.003,
+     "jobs": 1,
+     "refine_below_panels": 2000,
+     "refine_accuracy": 0.001
+    },
+    "platform": {
+     "system": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+     "machine": "x86_64",
+     "python": "3.12.3",
+     "cpus": 4
+    }
+   },
+   "wall_time_s": 1404.5,
+   "points": [
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 0.4,
+      "thickness_um": 1.0,
+      "height_um": 1.0,
+      "space_um": 0.4,
+      "top_ground_gap_um": 1.0,
+      "plane_halfwidth_um": 12.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       53.6442,
+       -28.1984,
+       -0.450999,
+       -0.0362584,
+       -0.00485958
+      ],
+      [
+       -28.1984,
+       70.5776,
+       -27.9588,
+       -0.432041,
+       -0.036226
+      ],
+      [
+       -0.450999,
+       -27.9588,
+       70.5783,
+       -27.9584,
+       -0.450873
+      ],
+      [
+       -0.0362584,
+       -0.432041,
+       -27.9584,
+       70.5752,
+       -28.1986
+      ],
+      [
+       -0.00485958,
+       -0.036226,
+       -0.450873,
+       -28.1986,
+       53.646
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 70.5783,
+      "c_ground_fF_per_mm": 13.759178499999999,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 13.759178499999999,
+      "c_neighbors_fF_per_mm": {
+       "second": 0.45093575,
+       "adjacent": 27.958624999999998
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 0.9018715,
+       "adjacent": 55.917249999999996
+      }
+     },
+     "max_rel_asymmetry": 2.267085321755388e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 3752,
+      "input_panels": 142,
+      "iterations": 13,
+      "final_weighted_frobenius_change": 0.000808237,
+      "wall_time_s": 24.401,
+      "total_memory_kB": 379292
+     },
+     "input_sha256": "2d2f2d76a63c5730ebe1875ae00f18460a9900a888b4435daad9edd0079db1f0",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 932,
+      "c_total_fF_per_mm": 70.38850000000001
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 0.4,
+      "thickness_um": 1.0,
+      "height_um": 2.0,
+      "space_um": 0.4,
+      "top_ground_gap_um": 2.0,
+      "plane_halfwidth_um": 22.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       48.4123,
+       -30.1494,
+       -1.25567,
+       -0.314603,
+       -0.109072
+      ],
+      [
+       -30.1494,
+       68.6079,
+       -29.4177,
+       -1.07753,
+       -0.314492
+      ],
+      [
+       -1.25567,
+       -29.4177,
+       68.6503,
+       -29.418,
+       -1.25565
+      ],
+      [
+       -0.314603,
+       -1.07753,
+       -29.418,
+       68.6088,
+       -30.1497
+      ],
+      [
+       -0.109072,
+       -0.314492,
+       -1.25565,
+       -30.1497,
+       48.4131
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 68.6503,
+      "c_ground_fF_per_mm": 7.303280000000006,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 7.303280000000006,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.25566,
+       "adjacent": 29.417849999999998
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 2.51132,
+       "adjacent": 58.835699999999996
+      }
+     },
+     "max_rel_asymmetry": 4.824454005899842e-06,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 6592,
+      "input_panels": 194,
+      "iterations": 14,
+      "final_weighted_frobenius_change": 0.000636851,
+      "wall_time_s": 46.108,
+      "total_memory_kB": 643244
+     },
+     "input_sha256": "a566457761db79cd647fd865809b5afe6ff312ad9c5cd030c03623b9a8b57339",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 1172,
+      "c_total_fF_per_mm": 68.4464
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 0.4,
+      "thickness_um": 1.0,
+      "height_um": 5.0,
+      "space_um": 0.4,
+      "top_ground_gap_um": 5.0,
+      "plane_halfwidth_um": 52.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       45.215,
+       -31.2794,
+       -2.12339,
+       -0.819182,
+       -0.711228
+      ],
+      [
+       -31.2794,
+       67.7919,
+       -29.944,
+       -1.63911,
+       -0.820245
+      ],
+      [
+       -2.12339,
+       -29.944,
+       67.9149,
+       -29.9433,
+       -2.12279
+      ],
+      [
+       -0.819182,
+       -1.63911,
+       -29.9433,
+       67.7885,
+       -31.2773
+      ],
+      [
+       -0.711228,
+       -0.820245,
+       -2.12279,
+       -31.2773,
+       45.2076
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 67.9149,
+      "c_ground_fF_per_mm": 3.7814100000000104,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 3.7814100000000104,
+      "c_neighbors_fF_per_mm": {
+       "second": 2.123095,
+       "adjacent": 29.943649999999998
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 4.24619,
+       "adjacent": 59.887299999999996
+      }
+     },
+     "max_rel_asymmetry": 0.000147760698883114,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.003",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 3112,
+      "input_panels": 334,
+      "iterations": 12,
+      "final_weighted_frobenius_change": 0.00265123,
+      "wall_time_s": 42.251,
+      "total_memory_kB": 362292
+     },
+     "input_sha256": "63f2f95dedc046c509eabcfc2cb25ff195c44cb872303b02f77257b7e6f52957"
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 0.4,
+      "thickness_um": 2.0,
+      "height_um": 1.0,
+      "space_um": 0.4,
+      "top_ground_gap_um": 1.0,
+      "plane_halfwidth_um": 12.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       79.5814,
+       -50.3333,
+       -0.448772,
+       -0.0399601,
+       -0.00647412
+      ],
+      [
+       -50.3333,
+       114.879,
+       -50.0758,
+       -0.426217,
+       -0.0399048
+      ],
+      [
+       -0.448772,
+       -50.0758,
+       114.873,
+       -50.0759,
+       -0.448288
+      ],
+      [
+       -0.0399601,
+       -0.426217,
+       -50.0759,
+       114.881,
+       -50.3332
+      ],
+      [
+       -0.00647412,
+       -0.0399048,
+       -0.448288,
+       -50.3332,
+       79.5834
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 114.873,
+      "c_ground_fF_per_mm": 13.824190500000006,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 13.824190500000006,
+      "c_neighbors_fF_per_mm": {
+       "second": 0.44852975000000006,
+       "adjacent": 50.075874999999996
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 0.8970595000000001,
+       "adjacent": 100.15174999999999
+      }
+     },
+     "max_rel_asymmetry": 2.5243512852432697e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 4384,
+      "input_panels": 142,
+      "iterations": 13,
+      "final_weighted_frobenius_change": 0.000895294,
+      "wall_time_s": 22.71,
+      "total_memory_kB": 412279
+     },
+     "input_sha256": "e91b03cfbd76968fe8dc472dd273129adf53dffa13e95a243f82649b572886f5",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 1092,
+      "c_total_fF_per_mm": 114.737
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 0.4,
+      "thickness_um": 2.0,
+      "height_um": 2.0,
+      "space_um": 0.4,
+      "top_ground_gap_um": 2.0,
+      "plane_halfwidth_um": 22.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       73.3413,
+       -52.3192,
+       -1.2682,
+       -0.355276,
+       -0.102589
+      ],
+      [
+       -52.3192,
+       112.827,
+       -51.5271,
+       -1.04459,
+       -0.356555
+      ],
+      [
+       -1.2682,
+       -51.5271,
+       112.864,
+       -51.5237,
+       -1.26795
+      ],
+      [
+       -0.355276,
+       -1.04459,
+       -51.5237,
+       112.822,
+       -52.3191
+      ],
+      [
+       -0.102589,
+       -0.356555,
+       -1.26795,
+       -52.3191,
+       73.3433
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 112.86399999999999,
+      "c_ground_fF_per_mm": 7.277044999999988,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 7.277044999999988,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.2680775,
+       "adjacent": 51.525400000000005
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 2.536155,
+       "adjacent": 103.05080000000001
+      }
+     },
+     "max_rel_asymmetry": 5.6705415367207406e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 1784,
+      "input_panels": 194,
+      "iterations": 10,
+      "final_weighted_frobenius_change": 0.000630567,
+      "wall_time_s": 9.29,
+      "total_memory_kB": 296269
+     },
+     "input_sha256": "806db33928f944304ab4bbfefc4750e1708023ec00039e3404500b8b11f7be23",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 892,
+      "c_total_fF_per_mm": 112.60600000000001
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 0.4,
+      "thickness_um": 2.0,
+      "height_um": 5.0,
+      "space_um": 0.4,
+      "top_ground_gap_um": 5.0,
+      "plane_halfwidth_um": 52.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       69.3887,
+       -53.5898,
+       -2.15918,
+       -0.865343,
+       -0.796449
+      ],
+      [
+       -53.5898,
+       112.165,
+       -52.1346,
+       -1.60183,
+       -0.864766
+      ],
+      [
+       -2.15918,
+       -52.1346,
+       112.286,
+       -52.1339,
+       -2.1594
+      ],
+      [
+       -0.865343,
+       -1.60183,
+       -52.1339,
+       112.163,
+       -53.59
+      ],
+      [
+       -0.796449,
+       -0.864766,
+       -2.1594,
+       -53.59,
+       69.3914
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 112.286,
+      "c_ground_fF_per_mm": 3.698919999999999,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 3.698919999999999,
+      "c_neighbors_fF_per_mm": {
+       "second": 2.1592899999999995,
+       "adjacent": 52.13425
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 4.318579999999999,
+       "adjacent": 104.2685
+      }
+     },
+     "max_rel_asymmetry": 2.4253725966042834e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 3252,
+      "input_panels": 334,
+      "iterations": 11,
+      "final_weighted_frobenius_change": 0.00089503,
+      "wall_time_s": 26.461,
+      "total_memory_kB": 362599
+     },
+     "input_sha256": "5efcdb5cb715de2a04c3f17939b0b2547f320bf0c85ef91088cafc7c0a95cff4",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 1624,
+      "c_total_fF_per_mm": 112.12299999999999
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 0.4,
+      "thickness_um": 3.0,
+      "height_um": 1.0,
+      "space_um": 0.4,
+      "top_ground_gap_um": 1.0,
+      "plane_halfwidth_um": 12.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       104.502,
+       -72.4947,
+       -0.437238,
+       -0.0541131,
+       -0.0111905
+      ],
+      [
+       -72.4947,
+       159.23,
+       -72.2545,
+       -0.409284,
+       -0.0540373
+      ],
+      [
+       -0.437238,
+       -72.2545,
+       159.242,
+       -72.2553,
+       -0.437787
+      ],
+      [
+       -0.0541131,
+       -0.409284,
+       -72.2553,
+       159.232,
+       -72.4938
+      ],
+      [
+       -0.0111905,
+       -0.0540373,
+       -0.437787,
+       -72.4938,
+       104.499
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 159.242,
+      "c_ground_fF_per_mm": 13.857175500000006,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 13.857175500000006,
+      "c_neighbors_fF_per_mm": {
+       "second": 0.43751225000000005,
+       "adjacent": 72.25489999999999
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 0.8750245000000001,
+       "adjacent": 144.50979999999998
+      }
+     },
+     "max_rel_asymmetry": 1.758330088796144e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 3312,
+      "input_panels": 142,
+      "iterations": 12,
+      "final_weighted_frobenius_change": 0.000936713,
+      "wall_time_s": 30.79,
+      "total_memory_kB": 346096
+     },
+     "input_sha256": "21cf8660fe9672c2d3c279c69039e7f85ebcb20801b0e78624d17d268a4a3b44",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 1648,
+      "c_total_fF_per_mm": 159.319
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 0.4,
+      "thickness_um": 3.0,
+      "height_um": 2.0,
+      "space_um": 0.4,
+      "top_ground_gap_um": 2.0,
+      "plane_halfwidth_um": 22.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       97.7102,
+       -74.5841,
+       -1.23546,
+       -0.336117,
+       -0.117868
+      ],
+      [
+       -74.5841,
+       157.31,
+       -73.7829,
+       -1.02384,
+       -0.346341
+      ],
+      [
+       -1.23546,
+       -73.7829,
+       157.344,
+       -73.7655,
+       -1.23817
+      ],
+      [
+       -0.336117,
+       -1.02384,
+       -73.7655,
+       157.257,
+       -74.5739
+      ],
+      [
+       -0.117868,
+       -0.346341,
+       -1.23817,
+       -74.5739,
+       97.7086
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 157.344,
+      "c_ground_fF_per_mm": 7.322019999999995,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 7.322019999999995,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.236815,
+       "adjacent": 73.774175
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 2.47363,
+       "adjacent": 147.54835
+      }
+     },
+     "max_rel_asymmetry": 0.00020401159243438707,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.003",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 2108,
+      "input_panels": 194,
+      "iterations": 9,
+      "final_weighted_frobenius_change": 0.0029367,
+      "wall_time_s": 24.323,
+      "total_memory_kB": 296206
+     },
+     "input_sha256": "152c17b6eb0bd8084283ad999dd6c356a65a1a1820912c21e0058f4547cf62ed"
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 0.4,
+      "thickness_um": 3.0,
+      "height_um": 5.0,
+      "space_um": 0.4,
+      "top_ground_gap_um": 5.0,
+      "plane_halfwidth_um": 52.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       92.9191,
+       -75.6944,
+       -2.19105,
+       -0.917019,
+       -0.787816
+      ],
+      [
+       -75.6944,
+       156.213,
+       -74.1364,
+       -1.56081,
+       -0.91414
+      ],
+      [
+       -2.19105,
+       -74.1364,
+       156.312,
+       -74.1473,
+       -2.19251
+      ],
+      [
+       -0.917019,
+       -1.56081,
+       -74.1473,
+       156.243,
+       -75.7045
+      ],
+      [
+       -0.787816,
+       -0.91414,
+       -2.19251,
+       -75.7045,
+       92.9204
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 156.31199999999998,
+      "c_ground_fF_per_mm": 3.6447949999999745,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 3.6447949999999745,
+      "c_neighbors_fF_per_mm": {
+       "second": 2.1917775,
+       "adjacent": 74.14182500000001
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 4.383555,
+       "adjacent": 148.28365000000002
+      }
+     },
+     "max_rel_asymmetry": 0.000138886222102767,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.003",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 2320,
+      "input_panels": 334,
+      "iterations": 11,
+      "final_weighted_frobenius_change": 0.00275486,
+      "wall_time_s": 39.503,
+      "total_memory_kB": 312743
+     },
+     "input_sha256": "194bc96b5d4dc04c0b01b29f642a75a2881092ec7356b16c701ab8771a28b24f"
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 0.5,
+      "thickness_um": 1.0,
+      "height_um": 1.0,
+      "space_um": 0.5,
+      "top_ground_gap_um": 1.0,
+      "plane_halfwidth_um": 12.5
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       50.7539,
+       -22.8864,
+       -0.264863,
+       -0.0162856,
+       0.00114405
+      ],
+      [
+       -22.8864,
+       63.0657,
+       -22.7632,
+       -0.257359,
+       -0.016428
+      ],
+      [
+       -0.264863,
+       -22.7632,
+       63.0687,
+       -22.7635,
+       -0.264887
+      ],
+      [
+       -0.0162856,
+       -0.257359,
+       -22.7635,
+       63.0646,
+       -22.886
+      ],
+      [
+       0.00114405,
+       -0.016428,
+       -0.264887,
+       -22.886,
+       50.7543
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 63.06869999999999,
+      "c_ground_fF_per_mm": 17.012200499999995,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 17.012200499999995,
+      "c_neighbors_fF_per_mm": {
+       "second": 0.26487475,
+       "adjacent": 22.763374999999996
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 0.5297495,
+       "adjacent": 45.52674999999999
+      }
+     },
+     "max_rel_asymmetry": 2.0613423778707164e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 5728,
+      "input_panels": 134,
+      "iterations": 14,
+      "final_weighted_frobenius_change": 0.000985818,
+      "wall_time_s": 40.874,
+      "total_memory_kB": 527970
+     },
+     "input_sha256": "587957a5f3926a4a5606b9a781c695fb3eb7e79e8822c320e4f912e56fc7df5c",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 1432,
+      "c_total_fF_per_mm": 62.960699999999996
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 0.5,
+      "thickness_um": 1.0,
+      "height_um": 2.0,
+      "space_um": 0.5,
+      "top_ground_gap_um": 2.0,
+      "plane_halfwidth_um": 22.5
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       44.4667,
+       -25.1703,
+       -0.989951,
+       -0.187774,
+       -0.0457706
+      ],
+      [
+       -25.1703,
+       60.0886,
+       -24.6305,
+       -0.889507,
+       -0.188268
+      ],
+      [
+       -0.989951,
+       -24.6305,
+       60.1105,
+       -24.6297,
+       -0.990219
+      ],
+      [
+       -0.187774,
+       -0.889507,
+       -24.6297,
+       60.0893,
+       -25.1702
+      ],
+      [
+       -0.0457706,
+       -0.188268,
+       -0.990219,
+       -25.1702,
+       44.467
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 60.1105,
+      "c_ground_fF_per_mm": 8.870178999999998,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 8.870178999999998,
+      "c_neighbors_fF_per_mm": {
+       "second": 0.9900855,
+       "adjacent": 24.630075
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 1.980171,
+       "adjacent": 49.26015
+      }
+     },
+     "max_rel_asymmetry": 1.3779491523448661e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.003",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 3940,
+      "input_panels": 174,
+      "iterations": 12,
+      "final_weighted_frobenius_change": 0.00121453,
+      "wall_time_s": 37.556,
+      "total_memory_kB": 411867
+     },
+     "input_sha256": "4d22b388c3c103d25ab0a1f6f5814e7a1351b31c0125fa33a81e4f8ae5e4b67a"
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 0.5,
+      "thickness_um": 1.0,
+      "height_um": 5.0,
+      "space_um": 0.5,
+      "top_ground_gap_um": 5.0,
+      "plane_halfwidth_um": 52.5
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       40.7852,
+       -26.6537,
+       -1.91938,
+       -0.737038,
+       -0.491046
+      ],
+      [
+       -26.6537,
+       59.0855,
+       -25.4794,
+       -1.49513,
+       -0.737022
+      ],
+      [
+       -1.91938,
+       -25.4794,
+       59.1684,
+       -25.4783,
+       -1.91956
+      ],
+      [
+       -0.737038,
+       -1.49513,
+       -25.4783,
+       59.0857,
+       -26.6561
+      ],
+      [
+       -0.491046,
+       -0.737022,
+       -1.91956,
+       -26.6561,
+       40.7876
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 59.1684,
+      "c_ground_fF_per_mm": 4.371699999999998,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 4.371699999999998,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.9194749999999998,
+       "adjacent": 25.478875000000002
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 3.8389499999999996,
+       "adjacent": 50.957750000000004
+      }
+     },
+     "max_rel_asymmetry": 1.8633113985622803e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.003",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 6128,
+      "input_panels": 286,
+      "iterations": 14,
+      "final_weighted_frobenius_change": 0.0020541,
+      "wall_time_s": 57.089,
+      "total_memory_kB": 642569
+     },
+     "input_sha256": "d59232b6b23c354ee009b131c76cf29acd898742292ade828b02baa3e77e5e19"
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 0.5,
+      "thickness_um": 2.0,
+      "height_um": 1.0,
+      "space_um": 0.5,
+      "top_ground_gap_um": 1.0,
+      "plane_halfwidth_um": 12.5
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       72.2483,
+       -40.6129,
+       -0.275323,
+       -0.0132563,
+       -0.00069828
+      ],
+      [
+       -40.6129,
+       98.5266,
+       -40.4735,
+       -0.269054,
+       -0.0132539
+      ],
+      [
+       -0.275323,
+       -40.4735,
+       98.5336,
+       -40.4735,
+       -0.27535
+      ],
+      [
+       -0.0132563,
+       -0.269054,
+       -40.4735,
+       98.527,
+       -40.6133
+      ],
+      [
+       -0.00069828,
+       -0.0132539,
+       -0.27535,
+       -40.6133,
+       72.2488
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 98.5336,
+      "c_ground_fF_per_mm": 17.035827000000015,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 17.035827000000015,
+      "c_neighbors_fF_per_mm": {
+       "second": 0.2753365,
+       "adjacent": 40.473549999999996
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 0.550673,
+       "adjacent": 80.94709999999999
+      }
+     },
+     "max_rel_asymmetry": 7.104175631428849e-06,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 8800,
+      "input_panels": 134,
+      "iterations": 15,
+      "final_weighted_frobenius_change": 0.000974217,
+      "wall_time_s": 54.045,
+      "total_memory_kB": 774802
+     },
+     "input_sha256": "b1c585aa4dc884839b066b0e9d68aaaecbd5c310b11d5498c47848df2c447d2f",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 1424,
+      "c_total_fF_per_mm": 98.472
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 0.5,
+      "thickness_um": 2.0,
+      "height_um": 2.0,
+      "space_um": 0.5,
+      "top_ground_gap_um": 2.0,
+      "plane_halfwidth_um": 22.5
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       64.9181,
+       -42.8988,
+       -1.00505,
+       -0.190452,
+       -0.0526731
+      ],
+      [
+       -42.8988,
+       95.4351,
+       -42.2993,
+       -0.89184,
+       -0.190667
+      ],
+      [
+       -1.00505,
+       -42.2993,
+       95.4556,
+       -42.2976,
+       -1.00307
+      ],
+      [
+       -0.190452,
+       -0.89184,
+       -42.2976,
+       95.4389,
+       -42.8994
+      ],
+      [
+       -0.0526731,
+       -0.190667,
+       -1.00307,
+       -42.8994,
+       64.9164
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 95.4556,
+      "c_ground_fF_per_mm": 8.850585000000006,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 8.850585000000006,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.0040575,
+       "adjacent": 42.29845
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 2.008115,
+       "adjacent": 84.5969
+      }
+     },
+     "max_rel_asymmetry": 3.771386906582857e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.003",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 2132,
+      "input_panels": 174,
+      "iterations": 10,
+      "final_weighted_frobenius_change": 0.00208344,
+      "wall_time_s": 24.861,
+      "total_memory_kB": 312654
+     },
+     "input_sha256": "3049e185ad67665b20d26be340e0ca7bd5d5173118750e711cb214bacec198ef"
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 0.5,
+      "thickness_um": 2.0,
+      "height_um": 5.0,
+      "space_um": 0.5,
+      "top_ground_gap_um": 5.0,
+      "plane_halfwidth_um": 52.5
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       60.3912,
+       -44.4555,
+       -1.97304,
+       -0.760525,
+       -0.535729
+      ],
+      [
+       -44.4555,
+       94.4475,
+       -43.1404,
+       -1.48885,
+       -0.760436
+      ],
+      [
+       -1.97304,
+       -43.1404,
+       94.5156,
+       -43.1418,
+       -1.97306
+      ],
+      [
+       -0.760525,
+       -1.48885,
+       -43.1418,
+       94.451,
+       -44.4596
+      ],
+      [
+       -0.535729,
+       -0.760436,
+       -1.97306,
+       -44.4596,
+       60.3963
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 94.51559999999999,
+      "c_ground_fF_per_mm": 4.287294999999996,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 4.287294999999996,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.9730525,
+       "adjacent": 43.141099999999994
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 3.946105,
+       "adjacent": 86.28219999999999
+      }
+     },
+     "max_rel_asymmetry": 2.858731041055814e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.003",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 3216,
+      "input_panels": 286,
+      "iterations": 12,
+      "final_weighted_frobenius_change": 0.00299022,
+      "wall_time_s": 30.208,
+      "total_memory_kB": 362324
+     },
+     "input_sha256": "fd82ecd66ddecb07e8b1446e29cae03d17f089020c4cbbc2a0a5266cc41fd579"
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 0.5,
+      "thickness_um": 3.0,
+      "height_um": 1.0,
+      "space_um": 0.5,
+      "top_ground_gap_um": 1.0,
+      "plane_halfwidth_um": 12.5
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       92.6879,
+       -58.3187,
+       -0.265187,
+       -0.00944836,
+       -0.00136834
+      ],
+      [
+       -58.3187,
+       133.94,
+       -58.177,
+       -0.26107,
+       -0.00923753
+      ],
+      [
+       -0.265187,
+       -58.177,
+       133.944,
+       -58.1782,
+       -0.265052
+      ],
+      [
+       -0.00944836,
+       -0.26107,
+       -58.1782,
+       133.941,
+       -58.319
+      ],
+      [
+       -0.00136834,
+       -0.00923753,
+       -0.265052,
+       -58.319,
+       92.6828
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 133.944,
+      "c_ground_fF_per_mm": 17.058560499999984,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 17.058560499999984,
+      "c_neighbors_fF_per_mm": {
+       "second": 0.26511975,
+       "adjacent": 58.1776
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 0.5302395,
+       "adjacent": 116.3552
+      }
+     },
+     "max_rel_asymmetry": 3.583587170761653e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 6956,
+      "input_panels": 134,
+      "iterations": 14,
+      "final_weighted_frobenius_change": 0.000437885,
+      "wall_time_s": 35.151,
+      "total_memory_kB": 577500
+     },
+     "input_sha256": "ad194cb76006c958d69e412f46274e1342467c6703177b021b4eef81b426def6",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 552,
+      "c_total_fF_per_mm": 133.95
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 0.5,
+      "thickness_um": 3.0,
+      "height_um": 2.0,
+      "space_um": 0.5,
+      "top_ground_gap_um": 2.0,
+      "plane_halfwidth_um": 22.5
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       84.8428,
+       -60.6923,
+       -1.0529,
+       -0.201778,
+       -0.0618364
+      ],
+      [
+       -60.6923,
+       131.028,
+       -60.0546,
+       -0.928598,
+       -0.201646
+      ],
+      [
+       -1.0529,
+       -60.0546,
+       131.078,
+       -60.0545,
+       -1.0525
+      ],
+      [
+       -0.201778,
+       -0.928598,
+       -60.0545,
+       131.026,
+       -60.6924
+      ],
+      [
+       -0.0618364,
+       -0.201646,
+       -1.0525,
+       -60.6924,
+       84.8427
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 131.078,
+      "c_ground_fF_per_mm": 8.863400000000016,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 8.863400000000016,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.0527000000000002,
+       "adjacent": 60.05459999999999
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 2.1054000000000004,
+       "adjacent": 120.10919999999999
+      }
+     },
+     "max_rel_asymmetry": 1.0837378270293435e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 2884,
+      "input_panels": 174,
+      "iterations": 11,
+      "final_weighted_frobenius_change": 0.000445398,
+      "wall_time_s": 20.581,
+      "total_memory_kB": 345942
+     },
+     "input_sha256": "8d8e5d5bd259a119bb1387cb696aad5dda0b71379732767e30efe33d878dfe8f",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 724,
+      "c_total_fF_per_mm": 130.92499999999998
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 0.5,
+      "thickness_um": 3.0,
+      "height_um": 5.0,
+      "space_um": 0.5,
+      "top_ground_gap_um": 5.0,
+      "plane_halfwidth_um": 52.5
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       79.633,
+       -62.2593,
+       -2.00706,
+       -0.793593,
+       -0.552451
+      ],
+      [
+       -62.2593,
+       129.953,
+       -60.8718,
+       -1.47999,
+       -0.793718
+      ],
+      [
+       -2.00706,
+       -60.8718,
+       130.017,
+       -60.8718,
+       -2.00806
+      ],
+      [
+       -0.793593,
+       -1.47999,
+       -60.8718,
+       129.953,
+       -62.2591
+      ],
+      [
+       -0.552451,
+       -0.793718,
+       -2.00806,
+       -62.2591,
+       79.6345
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 130.017,
+      "c_ground_fF_per_mm": 4.258274999999996,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 4.258274999999996,
+      "c_neighbors_fF_per_mm": {
+       "second": 2.0075624999999997,
+       "adjacent": 60.8718
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 4.015124999999999,
+       "adjacent": 121.7436
+      }
+     },
+     "max_rel_asymmetry": 1.261373512694479e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 3540,
+      "input_panels": 286,
+      "iterations": 12,
+      "final_weighted_frobenius_change": 0.000953479,
+      "wall_time_s": 37.144,
+      "total_memory_kB": 379106
+     },
+     "input_sha256": "c88e400aa121c03b3514544a6ba14bbcced4c250c9b9c4f41b58d9c2f4d97fd6",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 1268,
+      "c_total_fF_per_mm": 130.016
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 1.0,
+      "thickness_um": 1.0,
+      "height_um": 1.0,
+      "space_um": 1.0,
+      "top_ground_gap_um": 1.0,
+      "plane_halfwidth_um": 15.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       50.7843,
+       -10.7881,
+       -0.0177041,
+       -0.000258523,
+       1.99571e-05
+      ],
+      [
+       -10.7881,
+       54.1782,
+       -10.783,
+       -0.017771,
+       -0.000244052
+      ],
+      [
+       -0.0177041,
+       -10.783,
+       54.1757,
+       -10.783,
+       -0.0177042
+      ],
+      [
+       -0.000258523,
+       -0.017771,
+       -10.783,
+       54.1786,
+       -10.788
+      ],
+      [
+       1.99571e-05,
+       -0.000244052,
+       -0.0177042,
+       -10.788,
+       50.7841
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 54.1757,
+      "c_ground_fF_per_mm": 32.574341749999995,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 32.574341749999995,
+      "c_neighbors_fF_per_mm": {
+       "second": 0.017704125,
+       "adjacent": 10.782975
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 0.03540825,
+       "adjacent": 21.56595
+      }
+     },
+     "max_rel_asymmetry": 1.6611847569703963e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 12764,
+      "input_panels": 106,
+      "iterations": 16,
+      "final_weighted_frobenius_change": 0.000835675,
+      "wall_time_s": 116.284,
+      "total_memory_kB": 1269001
+     },
+     "input_sha256": "53317884fcca9e6c91fd79cab01c2611d3bd5d9125f391af2a8425675b6d2edb",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 1944,
+      "c_total_fF_per_mm": 54.1198
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 1.0,
+      "thickness_um": 1.0,
+      "height_um": 2.0,
+      "space_um": 1.0,
+      "top_ground_gap_um": 2.0,
+      "plane_halfwidth_um": 25.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       39.2041,
+       -14.0141,
+       -0.260177,
+       -0.0154965,
+       0.000691907
+      ],
+      [
+       -14.0141,
+       45.3196,
+       -13.91,
+       -0.254146,
+       -0.0154044
+      ],
+      [
+       -0.260177,
+       -13.91,
+       45.3247,
+       -13.9107,
+       -0.260058
+      ],
+      [
+       -0.0154965,
+       -0.254146,
+       -13.9107,
+       45.3192,
+       -14.0142
+      ],
+      [
+       0.000691907,
+       -0.0154044,
+       -0.260058,
+       -14.0142,
+       39.2043
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 45.3247,
+      "c_ground_fF_per_mm": 16.983864999999998,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 16.983864999999998,
+      "c_neighbors_fF_per_mm": {
+       "second": 0.2601175,
+       "adjacent": 13.9103
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 0.520235,
+       "adjacent": 27.8206
+      }
+     },
+     "max_rel_asymmetry": 4.63323529995911e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.003",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 5264,
+      "input_panels": 134,
+      "iterations": 14,
+      "final_weighted_frobenius_change": 0.00269535,
+      "wall_time_s": 43.49,
+      "total_memory_kB": 494709
+     },
+     "input_sha256": "0fc402a0aefcaa4d72d65aad6ea92eb0e1e2e199807f126dff40ae52042e3236"
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 1.0,
+      "thickness_um": 1.0,
+      "height_um": 5.0,
+      "space_um": 1.0,
+      "top_ground_gap_um": 5.0,
+      "plane_halfwidth_um": 55.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       32.6382,
+       -16.7255,
+       -1.23198,
+       -0.301102,
+       -0.0988092
+      ],
+      [
+       -16.7255,
+       41.9536,
+       -16.1002,
+       -1.08404,
+       -0.301108
+      ],
+      [
+       -1.23198,
+       -16.1002,
+       41.9984,
+       -16.0998,
+       -1.23189
+      ],
+      [
+       -0.301102,
+       -1.08404,
+       -16.0998,
+       41.9534,
+       -16.7252
+      ],
+      [
+       -0.0988092,
+       -0.301108,
+       -1.23189,
+       -16.7252,
+       32.6371
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 41.9984,
+      "c_ground_fF_per_mm": 7.334479999999996,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 7.334479999999996,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.231935,
+       "adjacent": 16.100025000000002
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 2.46387,
+       "adjacent": 32.200050000000005
+      }
+     },
+     "max_rel_asymmetry": 2.9763038591946837e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.003",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 4652,
+      "input_panels": 194,
+      "iterations": 13,
+      "final_weighted_frobenius_change": 0.00222288,
+      "wall_time_s": 183.665,
+      "total_memory_kB": 461623
+     },
+     "input_sha256": "a829644fe3f653d436d7484f504ae0545e2e754a0ad2d0d7b9a4f0b444bab7f2"
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 1.0,
+      "thickness_um": 2.0,
+      "height_um": 1.0,
+      "space_um": 1.0,
+      "top_ground_gap_um": 1.0,
+      "plane_halfwidth_um": 15.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       63.3833,
+       -19.6163,
+       -0.0175561,
+       -0.000647149,
+       0.000778602
+      ],
+      [
+       -19.6163,
+       71.9492,
+       -19.6127,
+       -0.0176019,
+       -0.000685395
+      ],
+      [
+       -0.0175561,
+       -19.6127,
+       71.9482,
+       -19.6121,
+       -0.0175901
+      ],
+      [
+       -0.000647149,
+       -0.0176019,
+       -19.6121,
+       71.9472,
+       -19.6153
+      ],
+      [
+       0.000778602,
+       -0.000685395,
+       -0.0175901,
+       -19.6153,
+       63.3822
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 71.9482,
+      "c_ground_fF_per_mm": 32.688303749999996,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 32.688303749999996,
+      "c_neighbors_fF_per_mm": {
+       "second": 0.017573125,
+       "adjacent": 19.612375
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 0.03514625,
+       "adjacent": 39.22475
+      }
+     },
+     "max_rel_asymmetry": 3.752752018148295e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 8420,
+      "input_panels": 106,
+      "iterations": 15,
+      "final_weighted_frobenius_change": 0.000578274,
+      "wall_time_s": 75.532,
+      "total_memory_kB": 840667
+     },
+     "input_sha256": "54da6812fafc8fbeb966d02aeadee03c48dccbba3383198c5189d47fddddc339",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 1660,
+      "c_total_fF_per_mm": 72.037
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 1.0,
+      "thickness_um": 2.0,
+      "height_um": 2.0,
+      "space_um": 1.0,
+      "top_ground_gap_um": 2.0,
+      "plane_halfwidth_um": 25.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       50.7576,
+       -22.8909,
+       -0.264455,
+       -0.0165337,
+       0.00477047
+      ],
+      [
+       -22.8909,
+       63.0736,
+       -22.7652,
+       -0.257135,
+       -0.016796
+      ],
+      [
+       -0.264455,
+       -22.7652,
+       63.0706,
+       -22.7654,
+       -0.264408
+      ],
+      [
+       -0.0165337,
+       -0.257135,
+       -22.7654,
+       63.0716,
+       -22.8905
+      ],
+      [
+       0.00477047,
+       -0.016796,
+       -0.264408,
+       -22.8905,
+       50.7581
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 63.070600000000006,
+      "c_ground_fF_per_mm": 17.011187500000005,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 17.011187500000005,
+      "c_neighbors_fF_per_mm": {
+       "second": 0.26443125,
+       "adjacent": 22.765275000000003
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 0.5288625,
+       "adjacent": 45.530550000000005
+      }
+     },
+     "max_rel_asymmetry": 4.756348139316427e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 5072,
+      "input_panels": 134,
+      "iterations": 14,
+      "final_weighted_frobenius_change": 0.000844451,
+      "wall_time_s": 44.726,
+      "total_memory_kB": 494876
+     },
+     "input_sha256": "f44943e62b63674d8aa68f61782dd01c6c006c8c73fca7fb552cf1037b8ada02",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 1272,
+      "c_total_fF_per_mm": 62.97860000000001
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 1.0,
+      "thickness_um": 2.0,
+      "height_um": 5.0,
+      "space_um": 1.0,
+      "top_ground_gap_um": 5.0,
+      "plane_halfwidth_um": 55.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       43.2342,
+       -25.6669,
+       -1.25577,
+       -0.306633,
+       -0.102721
+      ],
+      [
+       -25.6669,
+       59.6887,
+       -24.9537,
+       -1.08622,
+       -0.306583
+      ],
+      [
+       -1.25577,
+       -24.9537,
+       59.7252,
+       -24.9538,
+       -1.25555
+      ],
+      [
+       -0.306633,
+       -1.08622,
+       -24.9538,
+       59.6901,
+       -25.6684
+      ],
+      [
+       -0.102721,
+       -0.306583,
+       -1.25555,
+       -25.6684,
+       43.2357
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 59.72520000000001,
+      "c_ground_fF_per_mm": 7.306430000000008,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 7.306430000000008,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.25566,
+       "adjacent": 24.953725
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 2.51132,
+       "adjacent": 49.90745
+      }
+     },
+     "max_rel_asymmetry": 2.680511508607807e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.003",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 4728,
+      "input_panels": 194,
+      "iterations": 13,
+      "final_weighted_frobenius_change": 0.00192568,
+      "wall_time_s": 44.298,
+      "total_memory_kB": 461519
+     },
+     "input_sha256": "a5dacd9ec3aa4b42379ac8b2e3c6a699ac148a3ccde062ac6be7f766b2c4ea2f"
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 1.0,
+      "thickness_um": 3.0,
+      "height_um": 1.0,
+      "space_um": 1.0,
+      "top_ground_gap_um": 1.0,
+      "plane_halfwidth_um": 15.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       74.9591,
+       -28.507,
+       -0.0416466,
+       0.0186797,
+       0.0290494
+      ],
+      [
+       -28.507,
+       89.7176,
+       -28.4982,
+       -0.0559624,
+       0.0188773
+      ],
+      [
+       -0.0416466,
+       -28.4982,
+       89.7398,
+       -28.4931,
+       -0.0427785
+      ],
+      [
+       0.0186797,
+       -0.0559624,
+       -28.4931,
+       89.7184,
+       -28.5029
+      ],
+      [
+       0.0290494,
+       0.0188773,
+       -0.0427785,
+       -28.5029,
+       74.9585
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 89.7398,
+      "c_ground_fF_per_mm": 32.6640749,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 32.6640749,
+      "c_neighbors_fF_per_mm": {
+       "second": 0.04221255,
+       "adjacent": 28.495649999999998
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 0.0844251,
+       "adjacent": 56.991299999999995
+      }
+     },
+     "max_rel_asymmetry": 6.498778399971464e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 1208,
+      "input_panels": 106,
+      "iterations": 9,
+      "final_weighted_frobenius_change": 0.000868523,
+      "wall_time_s": 17.886,
+      "total_memory_kB": 279454
+     },
+     "input_sha256": "e8fd8d3f6f9cb40f482b7012978a81630f208e2d8335bc72734a2c472c73a00f",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 604,
+      "c_total_fF_per_mm": 89.7062
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 1.0,
+      "thickness_um": 3.0,
+      "height_um": 2.0,
+      "space_um": 1.0,
+      "top_ground_gap_um": 2.0,
+      "plane_halfwidth_um": 25.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       61.6658,
+       -31.7474,
+       -0.270971,
+       -0.0139506,
+       -0.000905898
+      ],
+      [
+       -31.7474,
+       80.7836,
+       -31.6134,
+       -0.265327,
+       -0.0139783
+      ],
+      [
+       -0.270971,
+       -31.6134,
+       80.7891,
+       -31.6139,
+       -0.271551
+      ],
+      [
+       -0.0139506,
+       -0.265327,
+       -31.6139,
+       80.7847,
+       -31.748
+      ],
+      [
+       -0.000905898,
+       -0.0139783,
+       -0.271551,
+       -31.748,
+       61.6675
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 80.78909999999999,
+      "c_ground_fF_per_mm": 17.019228499999997,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 17.019228499999997,
+      "c_neighbors_fF_per_mm": {
+       "second": 0.27126075,
+       "adjacent": 31.613674999999997
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 0.5425215,
+       "adjacent": 63.227349999999994
+      }
+     },
+     "max_rel_asymmetry": 2.026263443954712e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 3616,
+      "input_panels": 134,
+      "iterations": 13,
+      "final_weighted_frobenius_change": 0.000920735,
+      "wall_time_s": 27.595,
+      "total_memory_kB": 379265
+     },
+     "input_sha256": "d11ac05584ddbd7a1f147dae3cd5f051f7e924258af0e38344efb028b168ce01",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 1808,
+      "c_total_fF_per_mm": 80.76
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 1.0,
+      "thickness_um": 3.0,
+      "height_um": 5.0,
+      "space_um": 1.0,
+      "top_ground_gap_um": 5.0,
+      "plane_halfwidth_um": 55.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       53.4351,
+       -34.5376,
+       -1.28524,
+       -0.302878,
+       -0.105677
+      ],
+      [
+       -34.5376,
+       77.3522,
+       -33.7698,
+       -1.10458,
+       -0.302897
+      ],
+      [
+       -1.28524,
+       -33.7698,
+       77.3944,
+       -33.7704,
+       -1.28739
+      ],
+      [
+       -0.302878,
+       -1.10458,
+       -33.7704,
+       77.3516,
+       -34.5401
+      ],
+      [
+       -0.105677,
+       -0.302897,
+       -1.28739,
+       -34.5401,
+       53.4409
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 77.3944,
+      "c_ground_fF_per_mm": 7.281670000000002,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 7.281670000000002,
+      "c_neighbors_fF_per_mm": {
+       "second": 1.2863149999999999,
+       "adjacent": 33.77005
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 2.5726299999999998,
+       "adjacent": 67.5401
+      }
+     },
+     "max_rel_asymmetry": 4.615253347674602e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.003",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 2464,
+      "input_panels": 194,
+      "iterations": 11,
+      "final_weighted_frobenius_change": 0.00235077,
+      "wall_time_s": 29.87,
+      "total_memory_kB": 312844
+     },
+     "input_sha256": "94be548b7e334f7c99d6d64b5038e53bace0ed6501312a56bcd09b4bef9341c1"
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 2.0,
+      "thickness_um": 1.0,
+      "height_um": 1.0,
+      "space_um": 2.0,
+      "top_ground_gap_um": 1.0,
+      "plane_halfwidth_um": 20.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       65.5344,
+       -3.4644,
+       -0.000434607,
+       0.000223103,
+       -0.000170685
+      ],
+      [
+       -3.4644,
+       65.9182,
+       -3.46578,
+       -0.000557315,
+       0.000233969
+      ],
+      [
+       -0.000434607,
+       -3.46578,
+       65.919,
+       -3.46505,
+       -0.00044578
+      ],
+      [
+       0.000223103,
+       -0.000557315,
+       -3.46505,
+       65.918,
+       -3.46452
+      ],
+      [
+       -0.000170685,
+       0.000233969,
+       -0.00044578,
+       -3.46452,
+       65.5341
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 65.919,
+      "c_ground_fF_per_mm": 58.987289612999994,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 58.987289612999994,
+      "c_neighbors_fF_per_mm": {
+       "second": 0.0004401935,
+       "adjacent": 3.465415
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 0.000880387,
+       "adjacent": 6.93083
+      }
+     },
+     "max_rel_asymmetry": 1.9114599609818472e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 17056,
+      "input_panels": 146,
+      "iterations": 16,
+      "final_weighted_frobenius_change": 0.000627138,
+      "wall_time_s": 136.735,
+      "total_memory_kB": 1617252
+     },
+     "input_sha256": "c7905fda2165cd38cce807e70b6aef9a7fdec375f31b5bec1b7d1b752fb420d4",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 624,
+      "c_total_fF_per_mm": 65.6371
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 2.0,
+      "thickness_um": 1.0,
+      "height_um": 2.0,
+      "space_um": 2.0,
+      "top_ground_gap_um": 2.0,
+      "plane_halfwidth_um": 30.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       43.595,
+       -6.47129,
+       -0.0190659,
+       -0.00117705,
+       9.54509e-05
+      ],
+      [
+       -6.47129,
+       45.0635,
+       -6.46728,
+       -0.0191234,
+       -0.00116794
+      ],
+      [
+       -0.0190659,
+       -6.46728,
+       45.0628,
+       -6.46682,
+       -0.0190829
+      ],
+      [
+       -0.00117705,
+       -0.0191234,
+       -6.46682,
+       45.0639,
+       -6.47121
+      ],
+      [
+       9.54509e-05,
+       -0.00116794,
+       -0.0190829,
+       -6.47121,
+       43.5946
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 45.062799999999996,
+      "c_ground_fF_per_mm": 32.090546149999994,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 32.090546149999994,
+      "c_neighbors_fF_per_mm": {
+       "second": 0.019074425,
+       "adjacent": 6.467052499999999
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 0.03814885,
+       "adjacent": 12.934104999999999
+      }
+     },
+     "max_rel_asymmetry": 1.619936312094141e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 6384,
+      "input_panels": 174,
+      "iterations": 14,
+      "final_weighted_frobenius_change": 0.000757246,
+      "wall_time_s": 76.338,
+      "total_memory_kB": 512493
+     },
+     "input_sha256": "004325eca717f96f3ce71b7e9a576f205e9d6eb657f5895c4afe61d4fbd556fe",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 1856,
+      "c_total_fF_per_mm": 44.9666
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 2.0,
+      "thickness_um": 1.0,
+      "height_um": 5.0,
+      "space_um": 2.0,
+      "top_ground_gap_um": 5.0,
+      "plane_halfwidth_um": 60.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       30.9539,
+       -10.4387,
+       -0.467767,
+       -0.0393989,
+       -0.00366287
+      ],
+      [
+       -10.4387,
+       35.1193,
+       -10.2613,
+       -0.455112,
+       -0.0395822
+      ],
+      [
+       -0.467767,
+       -10.2613,
+       35.1244,
+       -10.2611,
+       -0.468076
+      ],
+      [
+       -0.0393989,
+       -0.455112,
+       -10.2611,
+       35.1212,
+       -10.4388
+      ],
+      [
+       -0.00366287,
+       -0.0395822,
+       -0.468076,
+       -10.4388,
+       30.9527
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 35.124399999999994,
+      "c_ground_fF_per_mm": 13.666156499999994,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 13.666156499999994,
+      "c_neighbors_fF_per_mm": {
+       "second": 0.46792175,
+       "adjacent": 10.261199999999999
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 0.9358435,
+       "adjacent": 20.522399999999998
+      }
+     },
+     "max_rel_asymmetry": 0.00020686474359704198,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.003",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 3552,
+      "input_panels": 234,
+      "iterations": 12,
+      "final_weighted_frobenius_change": 0.00239647,
+      "wall_time_s": 62.891,
+      "total_memory_kB": 379029
+     },
+     "input_sha256": "0da525a9a112612108b58f0b0101d69d0c7e1e5e00ac958331b7f445335055f1"
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 2.0,
+      "thickness_um": 2.0,
+      "height_um": 1.0,
+      "space_um": 2.0,
+      "top_ground_gap_um": 1.0,
+      "plane_halfwidth_um": 20.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       74.0914,
+       -7.52472,
+       -0.00641052,
+       0.000289459,
+       -0.000664866
+      ],
+      [
+       -7.52472,
+       75.6,
+       -7.52278,
+       -0.0065454,
+       0.000315192
+      ],
+      [
+       -0.00641052,
+       -7.52278,
+       75.5958,
+       -7.52225,
+       -0.00636977
+      ],
+      [
+       0.000289459,
+       -0.0065454,
+       -7.52225,
+       75.5998,
+       -7.52465
+      ],
+      [
+       -0.000664866,
+       0.000315192,
+       -0.00636977,
+       -7.52465,
+       74.0907
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 75.5958,
+      "c_ground_fF_per_mm": 60.53798472,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 60.53798472,
+      "c_neighbors_fF_per_mm": {
+       "second": 0.006390140000000001,
+       "adjacent": 7.522517499999999
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 0.012780280000000002,
+       "adjacent": 15.045034999999999
+      }
+     },
+     "max_rel_asymmetry": 1.3888888888892635e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 10304,
+      "input_panels": 146,
+      "iterations": 15,
+      "final_weighted_frobenius_change": 0.000891164,
+      "wall_time_s": 94.633,
+      "total_memory_kB": 875267
+     },
+     "input_sha256": "6b50e253b8561ec1f523524b98188574282dc98ccc0ae30623340a36d04bbb6c",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 1676,
+      "c_total_fF_per_mm": 75.5359
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 2.0,
+      "thickness_um": 2.0,
+      "height_um": 2.0,
+      "space_um": 2.0,
+      "top_ground_gap_um": 2.0,
+      "plane_halfwidth_um": 30.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       50.8084,
+       -10.8021,
+       -0.0309424,
+       -0.000957078,
+       0.000569327
+      ],
+      [
+       -10.8021,
+       54.2519,
+       -10.7995,
+       -0.0341001,
+       -0.00109558
+      ],
+      [
+       -0.0309424,
+       -10.7995,
+       54.2464,
+       -10.7996,
+       -0.0327972
+      ],
+      [
+       -0.000957078,
+       -0.0341001,
+       -10.7996,
+       54.2535,
+       -10.8052
+      ],
+      [
+       0.000569327,
+       -0.00109558,
+       -0.0327972,
+       -10.8052,
+       50.8247
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 54.2464,
+      "c_ground_fF_per_mm": 32.5835604,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 32.5835604,
+      "c_neighbors_fF_per_mm": {
+       "second": 0.031869800000000004,
+       "adjacent": 10.79955
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 0.06373960000000001,
+       "adjacent": 21.5991
+      }
+     },
+     "max_rel_asymmetry": 0.0001658928074408391,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.003",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 3308,
+      "input_panels": 106,
+      "iterations": 12,
+      "final_weighted_frobenius_change": 0.00243961,
+      "wall_time_s": 45.516,
+      "total_memory_kB": 329632
+     },
+     "input_sha256": "7457027c0f6d3b85ccf63418be1a5b3e56292a294acbf560b08c9ad55107f34f"
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 2.0,
+      "thickness_um": 2.0,
+      "height_um": 5.0,
+      "space_um": 2.0,
+      "top_ground_gap_um": 5.0,
+      "plane_halfwidth_um": 60.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       36.9435,
+       -14.8529,
+       -0.449284,
+       -0.0376508,
+       -0.00384384
+      ],
+      [
+       -14.8529,
+       43.9436,
+       -14.6571,
+       -0.432362,
+       -0.0378906
+      ],
+      [
+       -0.449284,
+       -14.6571,
+       43.9472,
+       -14.6573,
+       -0.449885
+      ],
+      [
+       -0.0376508,
+       -0.432362,
+       -14.6573,
+       43.9418,
+       -14.8527
+      ],
+      [
+       -0.00384384,
+       -0.0378906,
+       -0.449885,
+       -14.8527,
+       36.9441
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 43.9472,
+      "c_ground_fF_per_mm": 13.733531000000003,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 13.733531000000003,
+      "c_neighbors_fF_per_mm": {
+       "second": 0.4495845,
+       "adjacent": 14.65725
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 0.899169,
+       "adjacent": 29.3145
+      }
+     },
+     "max_rel_asymmetry": 5.2339817402299704e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.003",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 3228,
+      "input_panels": 142,
+      "iterations": 13,
+      "final_weighted_frobenius_change": 0.00131297,
+      "wall_time_s": 247.709,
+      "total_memory_kB": 362432
+     },
+     "input_sha256": "9c4417470e27c3b1c924b21a47b55de74785f3781e553279005cc064e8339772"
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 2.0,
+      "thickness_um": 3.0,
+      "height_um": 1.0,
+      "space_um": 2.0,
+      "top_ground_gap_um": 1.0,
+      "plane_halfwidth_um": 20.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       81.3592,
+       -11.9126,
+       -0.0355137,
+       0.0243059,
+       -0.0288202
+      ],
+      [
+       -11.9126,
+       84.7243,
+       -11.9044,
+       -0.0380185,
+       0.0211773
+      ],
+      [
+       -0.0355137,
+       -11.9044,
+       84.7121,
+       -11.903,
+       -0.0357321
+      ],
+      [
+       0.0243059,
+       -0.0380185,
+       -11.903,
+       84.7329,
+       -11.9118
+      ],
+      [
+       -0.0288202,
+       0.0211773,
+       -0.0357321,
+       -11.9118,
+       81.3574
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 84.71209999999999,
+      "c_ground_fF_per_mm": 60.83340414999999,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 60.83340414999999,
+      "c_neighbors_fF_per_mm": {
+       "second": 0.035622925,
+       "adjacent": 11.903725
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 0.07124585,
+       "adjacent": 23.80745
+      }
+     },
+     "max_rel_asymmetry": 8.281792348007354e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 1356,
+      "input_panels": 146,
+      "iterations": 9,
+      "final_weighted_frobenius_change": 0.000865143,
+      "wall_time_s": 23.071,
+      "total_memory_kB": 279583
+     },
+     "input_sha256": "5484a0fda9e44cec87eb75d58b34b500789948e72b0333325fb536d11592abf0",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 676,
+      "c_total_fF_per_mm": 84.66019999999999
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 2.0,
+      "thickness_um": 3.0,
+      "height_um": 2.0,
+      "space_um": 2.0,
+      "top_ground_gap_um": 2.0,
+      "plane_halfwidth_um": 30.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       57.2808,
+       -15.1972,
+       -0.0223882,
+       0.00225802,
+       0.00288468
+      ],
+      [
+       -15.1972,
+       63.1047,
+       -15.1965,
+       -0.0230055,
+       0.00222909
+      ],
+      [
+       -0.0223882,
+       -15.1965,
+       63.1093,
+       -15.1964,
+       -0.0222735
+      ],
+      [
+       0.00225802,
+       -0.0230055,
+       -15.1964,
+       63.1045,
+       -15.1973
+      ],
+      [
+       0.00288468,
+       0.00222909,
+       -0.0222735,
+       -15.1973,
+       57.2803
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 63.1093,
+      "c_ground_fF_per_mm": 32.67168825,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 32.67168825,
+      "c_neighbors_fF_per_mm": {
+       "second": 0.022330875,
+       "adjacent": 15.196475
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 0.04466175,
+       "adjacent": 30.39295
+      }
+     },
+     "max_rel_asymmetry": 8.240273703860438e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 4180,
+      "input_panels": 106,
+      "iterations": 13,
+      "final_weighted_frobenius_change": 0.000870507,
+      "wall_time_s": 38.645,
+      "total_memory_kB": 395810
+     },
+     "input_sha256": "fb7d405d960736714cac97c0e3d8828efa54fad7e507b48f03144c7b56f31cf3",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 820,
+      "c_total_fF_per_mm": 63.248
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 2.0,
+      "thickness_um": 3.0,
+      "height_um": 5.0,
+      "space_um": 2.0,
+      "top_ground_gap_um": 5.0,
+      "plane_halfwidth_um": 60.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       42.7171,
+       -19.3252,
+       -0.45517,
+       -0.0360322,
+       -0.00515521
+      ],
+      [
+       -19.3252,
+       52.8842,
+       -19.1136,
+       -0.438352,
+       -0.0356451
+      ],
+      [
+       -0.45517,
+       -19.1136,
+       52.894,
+       -19.1131,
+       -0.455261
+      ],
+      [
+       -0.0360322,
+       -0.438352,
+       -19.1131,
+       52.8828,
+       -19.3249
+      ],
+      [
+       -0.00515521,
+       -0.0356451,
+       -0.455261,
+       -19.3249,
+       42.7173
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 52.894,
+      "c_ground_fF_per_mm": 13.756868999999998,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 13.756868999999998,
+      "c_neighbors_fF_per_mm": {
+       "second": 0.4552155,
+       "adjacent": 19.11335
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 0.910431,
+       "adjacent": 38.2267
+      }
+     },
+     "max_rel_asymmetry": 3.592089840060188e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 10832,
+      "input_panels": 142,
+      "iterations": 16,
+      "final_weighted_frobenius_change": 0.000556513,
+      "wall_time_s": 98.67,
+      "total_memory_kB": 1072307
+     },
+     "input_sha256": "f05b907bdea361f6c09de21325c5f998c6bf21a145409f0c07674efa3c822313",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 1692,
+      "c_total_fF_per_mm": 52.7419
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 3.0,
+      "thickness_um": 1.0,
+      "height_um": 1.0,
+      "space_um": 3.0,
+      "top_ground_gap_um": 1.0,
+      "plane_halfwidth_um": 25.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       82.8438,
+       -1.30098,
+       -0.00550454,
+       0.0136956,
+       -0.0154336
+      ],
+      [
+       -1.30098,
+       82.9334,
+       -1.29572,
+       -0.00518271,
+       0.0147678
+      ],
+      [
+       -0.00550454,
+       -1.29572,
+       82.9665,
+       -1.2971,
+       -0.00475424
+      ],
+      [
+       0.0136956,
+       -0.00518271,
+       -1.2971,
+       82.9332,
+       -1.30068
+      ],
+      [
+       -0.0154336,
+       0.0147678,
+       -0.00475424,
+       -1.30068,
+       82.8428
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 82.9665,
+      "c_ground_fF_per_mm": 80.363421215,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 80.363421215,
+      "c_neighbors_fF_per_mm": {
+       "second": 0.0051293925,
+       "adjacent": 1.2964099999999998
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 0.010258785,
+       "adjacent": 2.5928199999999997
+      }
+     },
+     "max_rel_asymmetry": 4.064965980245039e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 972,
+      "input_panels": 186,
+      "iterations": 7,
+      "final_weighted_frobenius_change": 0.000585,
+      "wall_time_s": 31.28,
+      "total_memory_kB": 284335
+     },
+     "input_sha256": "d6186292eb2e0e1491b8b81b37c6b67b1af4443ed37342b7527bcfb76bcc5586",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 972,
+      "c_total_fF_per_mm": 82.9614
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 3.0,
+      "thickness_um": 1.0,
+      "height_um": 2.0,
+      "space_um": 3.0,
+      "top_ground_gap_um": 2.0,
+      "plane_halfwidth_um": 35.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       51.4393,
+       -3.33821,
+       -0.00135052,
+       0.000992047,
+       -0.000295062
+      ],
+      [
+       -3.33821,
+       51.8443,
+       -3.3391,
+       -0.00140642,
+       0.000845618
+      ],
+      [
+       -0.00135052,
+       -3.3391,
+       51.8438,
+       -3.34078,
+       -0.00112521
+      ],
+      [
+       0.000992047,
+       -0.00140642,
+       -3.34078,
+       51.8444,
+       -3.33974
+      ],
+      [
+       -0.000295062,
+       0.000845618,
+       -0.00112521,
+       -3.33974,
+       51.4388
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 51.8438,
+      "c_ground_fF_per_mm": 45.161439275,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 45.161439275,
+      "c_neighbors_fF_per_mm": {
+       "second": 0.0012378625,
+       "adjacent": 3.3399425
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 0.002475725,
+       "adjacent": 6.679885
+      }
+     },
+     "max_rel_asymmetry": 4.339909421268092e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 6472,
+      "input_panels": 214,
+      "iterations": 14,
+      "final_weighted_frobenius_change": 0.000776576,
+      "wall_time_s": 88.502,
+      "total_memory_kB": 512758
+     },
+     "input_sha256": "cc52e3bd51e8677e4ae3abb1a6e5774849a0be3339567e3f413de9021d07eb89",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 1076,
+      "c_total_fF_per_mm": 51.7498
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 3.0,
+      "thickness_um": 1.0,
+      "height_um": 5.0,
+      "space_um": 3.0,
+      "top_ground_gap_um": 5.0,
+      "plane_halfwidth_um": 65.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       32.651,
+       -7.37602,
+       -0.139486,
+       -0.00402992,
+       -0.000111919
+      ],
+      [
+       -7.37602,
+       34.8011,
+       -7.33939,
+       -0.138165,
+       -0.00403795
+      ],
+      [
+       -0.139486,
+       -7.33939,
+       34.8091,
+       -7.33898,
+       -0.139492
+      ],
+      [
+       -0.00402992,
+       -0.138165,
+       -7.33898,
+       34.7907,
+       -7.37369
+      ],
+      [
+       -0.000111919,
+       -0.00403795,
+       -0.139492,
+       -7.37369,
+       32.6509
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 34.8091,
+      "c_ground_fF_per_mm": 19.851757,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 19.851757,
+      "c_neighbors_fF_per_mm": {
+       "second": 0.13948899999999997,
+       "adjacent": 7.339182500000001
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 0.27897799999999995,
+       "adjacent": 14.678365000000001
+      }
+     },
+     "max_rel_asymmetry": 0.00018558365484888602,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.003",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 22328,
+      "input_panels": 274,
+      "iterations": 16,
+      "final_weighted_frobenius_change": 0.00177289,
+      "wall_time_s": 269.597,
+      "total_memory_kB": 3372492
+     },
+     "input_sha256": "3ae52008f9c403d2a817282422e1c09b0fbd9283f5627371bebc6949f079000b"
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 3.0,
+      "thickness_um": 2.0,
+      "height_um": 1.0,
+      "space_um": 3.0,
+      "top_ground_gap_um": 1.0,
+      "plane_halfwidth_um": 25.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       90.6248,
+       -3.39277,
+       -0.00290569,
+       0.00697381,
+       -0.00797248
+      ],
+      [
+       -3.39277,
+       90.9676,
+       -3.38884,
+       -0.00220277,
+       0.00760916
+      ],
+      [
+       -0.00290569,
+       -3.38884,
+       90.9674,
+       -3.38793,
+       -0.00273598
+      ],
+      [
+       0.00697381,
+       -0.00220277,
+       -3.38793,
+       90.967,
+       -3.38924
+      ],
+      [
+       -0.00797248,
+       0.00760916,
+       -0.00273598,
+       -3.38924,
+       90.6242
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 90.9674,
+      "c_ground_fF_per_mm": 84.18499833,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 84.18499833,
+      "c_neighbors_fF_per_mm": {
+       "second": 0.002820835,
+       "adjacent": 3.38838
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 0.00564167,
+       "adjacent": 6.77676
+      }
+     },
+     "max_rel_asymmetry": 3.0713572744581595e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 2024,
+      "input_panels": 186,
+      "iterations": 10,
+      "final_weighted_frobenius_change": 0.000834617,
+      "wall_time_s": 39.09,
+      "total_memory_kB": 302842
+     },
+     "input_sha256": "17507e7674c6d8e3889d7cf0d99b6e9758177939675d933a967fdcfc6253a73f",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 672,
+      "c_total_fF_per_mm": 90.5417
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 3.0,
+      "thickness_um": 2.0,
+      "height_um": 2.0,
+      "space_um": 3.0,
+      "top_ground_gap_um": 2.0,
+      "plane_halfwidth_um": 35.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       57.3776,
+       -5.97286,
+       2.08617e-05,
+       5.5295e-05,
+       -0.000105604
+      ],
+      [
+       -5.97286,
+       58.4865,
+       -5.97399,
+       -9.06929e-05,
+       5.95046e-05
+      ],
+      [
+       2.08617e-05,
+       -5.97399,
+       58.4872,
+       -5.97326,
+       0.000221187
+      ],
+      [
+       5.5295e-05,
+       -9.06929e-05,
+       -5.97326,
+       58.4847,
+       -5.97226
+      ],
+      [
+       -0.000105604,
+       5.95046e-05,
+       0.000221187,
+       -5.97226,
+       57.3753
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 58.487199999999994,
+      "c_ground_fF_per_mm": 46.540192048749994,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 46.540192048749994,
+      "c_neighbors_fF_per_mm": {
+       "second": -0.000121024375,
+       "adjacent": 5.973625
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": -0.00024204875,
+       "adjacent": 11.94725
+      }
+     },
+     "max_rel_asymmetry": 1.2310385862199205e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 4932,
+      "input_panels": 126,
+      "iterations": 14,
+      "final_weighted_frobenius_change": 0.000942679,
+      "wall_time_s": 14.001,
+      "total_memory_kB": 494865
+     },
+     "input_sha256": "010959027b253725f24e675910d93339790a8fef8fdabf4fdbea8633e8c90925",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 1228,
+      "c_total_fF_per_mm": 58.3966
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 3.0,
+      "thickness_um": 2.0,
+      "height_um": 5.0,
+      "space_um": 3.0,
+      "top_ground_gap_um": 5.0,
+      "plane_halfwidth_um": 65.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       37.2264,
+       -10.276,
+       -0.1616,
+       -0.00710179,
+       -0.00266928
+      ],
+      [
+       -10.276,
+       40.8828,
+       -10.2219,
+       -0.161118,
+       -0.00713398
+      ],
+      [
+       -0.1616,
+       -10.2219,
+       40.8762,
+       -10.2225,
+       -0.161175
+      ],
+      [
+       -0.00710179,
+       -0.161118,
+       -10.2225,
+       40.8839,
+       -10.2759
+      ],
+      [
+       -0.00266928,
+       -0.00713398,
+       -0.161175,
+       -10.2759,
+       37.227
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 40.876200000000004,
+      "c_ground_fF_per_mm": 20.109025500000005,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 20.109025500000005,
+      "c_neighbors_fF_per_mm": {
+       "second": 0.16138724999999998,
+       "adjacent": 10.2222
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 0.32277449999999996,
+       "adjacent": 20.4444
+      }
+     },
+     "max_rel_asymmetry": 6.848661698123564e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.003",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 2784,
+      "input_panels": 162,
+      "iterations": 12,
+      "final_weighted_frobenius_change": 0.00214211,
+      "wall_time_s": 249.64,
+      "total_memory_kB": 329498
+     },
+     "input_sha256": "548f584eaa45bd55e59070691e80eb9b80f6e2d0e3ad634b54699a58f0a321ec"
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 3.0,
+      "thickness_um": 3.0,
+      "height_um": 1.0,
+      "space_um": 3.0,
+      "top_ground_gap_um": 1.0,
+      "plane_halfwidth_um": 25.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       96.6005,
+       -5.95205,
+       -0.000555959,
+       0.000225242,
+       -0.000416412
+      ],
+      [
+       -5.95205,
+       97.4958,
+       -5.95298,
+       -0.000700378,
+       0.000232772
+      ],
+      [
+       -0.000555959,
+       -5.95298,
+       97.493,
+       -5.95349,
+       -0.000647937
+      ],
+      [
+       0.000225242,
+       -0.000700378,
+       -5.95349,
+       97.496,
+       -5.95207
+      ],
+      [
+       -0.000416412,
+       0.000232772,
+       -0.000647937,
+       -5.95207,
+       96.6036
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 97.49300000000001,
+      "c_ground_fF_per_mm": 85.58532610350001,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 85.58532610350001,
+      "c_neighbors_fF_per_mm": {
+       "second": 0.00060194825,
+       "adjacent": 5.953234999999999
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 0.0012038965,
+       "adjacent": 11.906469999999999
+      }
+     },
+     "max_rel_asymmetry": 2.4821582057888634e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 17064,
+      "input_panels": 186,
+      "iterations": 15,
+      "final_weighted_frobenius_change": 0.000307039,
+      "wall_time_s": 104.19,
+      "total_memory_kB": 1584623
+     },
+     "input_sha256": "6e15752ffafa6b0878f78c3c37553dffabcf4992c54ad7ae7ba13ec6f7701539",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 1404,
+      "c_total_fF_per_mm": 97.4773
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 3.0,
+      "thickness_um": 3.0,
+      "height_um": 2.0,
+      "space_um": 3.0,
+      "top_ground_gap_um": 2.0,
+      "plane_halfwidth_um": 35.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       62.5133,
+       -8.81924,
+       -0.00599623,
+       0.000293203,
+       -4.33483e-05
+      ],
+      [
+       -8.81924,
+       64.6724,
+       -8.81982,
+       -0.00579941,
+       0.000260641
+      ],
+      [
+       -0.00599623,
+       -8.81982,
+       64.6781,
+       -8.8195,
+       -0.0058538
+      ],
+      [
+       0.000293203,
+       -0.00579941,
+       -8.8195,
+       64.6726,
+       -8.81875
+      ],
+      [
+       -4.33483e-05,
+       0.000260641,
+       -0.0058538,
+       -8.81875,
+       62.5107
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 64.6781,
+      "c_ground_fF_per_mm": 47.026929965,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 47.026929965,
+      "c_neighbors_fF_per_mm": {
+       "second": 0.005925017499999999,
+       "adjacent": 8.81966
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 0.011850034999999998,
+       "adjacent": 17.63932
+      }
+     },
+     "max_rel_asymmetry": 2.350307086176142e-05,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.001",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 5044,
+      "input_panels": 126,
+      "iterations": 14,
+      "final_weighted_frobenius_change": 0.000399432,
+      "wall_time_s": 28.034,
+      "total_memory_kB": 462130
+     },
+     "input_sha256": "5e83e3ad801368f0f01bf75780bcca1a5a9d54c877e5c253559657154b5fd589",
+     "refined_from": {
+      "accuracy": 0.003,
+      "panels": 1932,
+      "c_total_fF_per_mm": 64.6221
+     }
+    },
+    {
+     "params": {
+      "eps_r": 1.0,
+      "n_lines": 5,
+      "plane_thickness_um": 0.5,
+      "width_um": 3.0,
+      "thickness_um": 3.0,
+      "height_um": 5.0,
+      "space_um": 3.0,
+      "top_ground_gap_um": 5.0,
+      "plane_halfwidth_um": 65.0
+     },
+     "names": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "unit": "fF/mm",
+     "matrix": [
+      [
+       41.4513,
+       -13.2151,
+       -0.154307,
+       -0.00681561,
+       -0.000742227
+      ],
+      [
+       -13.2151,
+       46.814,
+       -13.1551,
+       -0.151399,
+       -0.00671466
+      ],
+      [
+       -0.154307,
+       -13.1551,
+       46.8128,
+       -13.1559,
+       -0.154401
+      ],
+      [
+       -0.00681561,
+       -0.151399,
+       -13.1559,
+       46.8189,
+       -13.2167
+      ],
+      [
+       -0.000742227,
+       -0.00671466,
+       -0.154401,
+       -13.2167,
+       41.4509
+      ]
+     ],
+     "summary": {
+      "centre": "l2",
+      "c_total_fF_per_mm": 46.812799999999996,
+      "c_ground_fF_per_mm": 20.193091499999998,
+      "c_ground_planes_fF_per_mm": 0.0,
+      "c_far_field_fF_per_mm": 20.193091499999998,
+      "c_neighbors_fF_per_mm": {
+       "second": 0.15435425,
+       "adjacent": 13.1555
+      },
+      "c_neighbors_sum_fF_per_mm": {
+       "second": 0.3087085,
+       "adjacent": 26.311
+      }
+     },
+     "max_rel_asymmetry": 0.00014737638005162643,
+     "solver": {
+      "args": [
+       "-b",
+       "<input>",
+       "-a0.003",
+       "-ap",
+       "-f0"
+      ],
+      "panels_after_refinement": 2592,
+      "input_panels": 126,
+      "iterations": 12,
+      "final_weighted_frobenius_change": 0.00217046,
+      "wall_time_s": 123.668,
+      "total_memory_kB": 329403
+     },
+     "input_sha256": "df4e7617e5403a09c51bf0e7563dfb9f3a208633596905783180dd4f2dc28d79"
+    }
+   ],
+   "failed_points": []
+  }
+ },
+ "materials": {
+  "vacuum": {
+   "eps_r": 1.0,
+   "source": "relative permittivity of vacuum, 1 by definition"
+  },
+  "SiO2": {
+   "eps_r": 3.9,
+   "source": "L. Hou, E. Chery, K. Croes, D. Tierno, S. A. Chew, Y. Chen, P. Rakbin, E. Beyne, \"Reliability Investigation of W2W Hybrid Bonding Interface: Breakdown Voltage and Leakage Mechanism\", IEEE IRPS 2022, DOI 10.1109/IRPS48227.2022.9764478, Sec. III: \"bulk SiO2 layer (k = 3.9 for SiO2)\""
+  },
+  "SiCN": {
+   "eps_r": 4.9,
+   "source": "Hou et al., IRPS 2022 (as above), Sec. III: \"very close to the dielectric constant (k = 4.9) of a bulk SiCN layer\""
+  },
+  "underfill_fp4531": {
+   "eps_r": 3.29,
+   "source": "Henkel LOCTITE ECCOBOND FP4531 Technical Data Sheet (March 2019): \"Dielectric Constant / Dissipation Factor @ 25ºC: @ 100KHz 3.34/0.0088 @ 1MHz 3.29/0.0071 @ 2MHz 3.3/0.0073\" (1 MHz value)"
+  },
+  "underfill_zheng": {
+   "eps_r": 3.74,
+   "source": "T. Zheng, PhD thesis, Georgia Institute of Technology (2023), Table 6.2: \"Underfill 3.74 @ 1 kHz\" (capillary flow underfill used for the published microbump benchmark)"
+  },
+  "polyimide_pi2610": {
+   "eps_r": 2.9,
+   "source": "HD MicroSystems PI-2600 series Low Stress Polyimide technical information (06 February 2018): \"Dielectric Constant (@1kHz, 50% RH) 2.9\""
+  }
+ }
+}

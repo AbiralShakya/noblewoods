@@ -1,0 +1,32 @@
+geometry:
+  source: "Design: independently banked 45 nm weight-stationary datapath. Clock anchors and vector area proxy use the routed Nangate45 OpenROAD characterization."
+  int8_clock_ghz: 0.65
+  mixed_clock_ghz: 0.39
+  load_cycles: 4
+  columns_per_vector_lane: 4
+  vector_proxy_rows: 8
+  vector_proxy_columns: 8
+  assumptions:
+    load_cycles: "The physical port transfers one fourth of its local rows per cycle. Replace the broadcast-plus-double-buffer budget with synthesized local controller data."
+    columns_per_vector_lane: "One lane serves each group of four matrix columns. Replace with published counters or a placed vector tile."
+    mixed_clock_ghz: "Below the slowest routed bfloat16 characterization slice; replace with routed clocks of the full bank and vector path."
+    int8_clock_ghz: "Below the routed INT8 characterization slice fmax; replace with routed clocks of the full bank."
+    vector_proxy_rows: "Vector lane area and leakage use the same placed bfloat16 matrix slice per PE. Replace with routed vector lane characterization."
+    vector_proxy_columns: "Vector lane area and leakage use the same placed bfloat16 matrix slice per PE. Replace with routed vector lane characterization."
+profiles:
+  banked_45nm:
+    rows: 64
+    default_banks: 16
+    organization: "Independent weight-buffered engines fed by local banks; Raptor slices provide architecture precedent."
+    source: "Design: chosen 45 nm bank size and count. Raptor gives architectural context for independent tile engines. https://prashantnair.bitbucket.io/assets/pdf/nair2026raptor.pdf"
+  groq_like:
+    rows: 64
+    default_banks: 16
+    organization: "Independent weight-stationary planes with software-scheduled local SRAM streams; Groq TSP provides the locality precedent."
+    source: "Design: bank-local compute geometry with Groq tensor streaming as architectural precedent. https://doi.org/10.1109/ISCA45697.2020.00023"
+  wafer_like:
+    requires_region_routing: true
+    rows: 16
+    default_banks: 256
+    organization: "Replicated local compute and SRAM with distributed operand placement; Cerebras WSE provides the locality precedent."
+    source: "Design: bank-local 45 nm geometry inspired by wafer-scale local memory. https://www.cerebras.ai/chip"

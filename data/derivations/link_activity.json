@@ -1,0 +1,62 @@
+{
+  "quantity": "probability of a lane switching bits between consecutive transfers",
+  "scope": "Derived statistics from sampled tensor data and the measured packing orders",
+  "source_sha256": "f6f79be9ee2e19f4660b1d951b95195aa0a43a571251355a2e031b97fe55083e",
+  "evaluator": {
+    "by_class_fmt": {
+      "weight": {
+        "int8": {
+          "value": 0.4995
+        },
+        "fp8_e4m3": {
+          "value": 0.4208
+        },
+        "bf16": {
+          "value": 0.3558
+        },
+        "mxfp8": {
+          "value": 0.4093
+        },
+        "nvfp4": {
+          "value": 0.4705
+        }
+      },
+      "embedding_table": {
+        "int8": {
+          "value": 0.4993
+        },
+        "fp8_e4m3": {
+          "value": 0.412
+        },
+        "bf16": {
+          "value": 0.3466
+        }
+      },
+      "kv_cache": {
+        "bf16": {
+          "value": 0.3753
+        },
+        "fp8_e4m3": {
+          "value": 0.3979
+        },
+        "int8": {
+          "value": 0.4528
+        }
+      },
+      "activation": {
+        "bf16": {
+          "value": 0.3917
+        },
+        "int8": {
+          "value": 0.4948
+        },
+        "fp8_e4m3": {
+          "value": 0.4558
+        },
+        "fp32": {
+          "value": 0.4485
+        }
+      }
+    }
+  }
+}
