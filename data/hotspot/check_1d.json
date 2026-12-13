@@ -1,0 +1,233 @@
+{
+  "provenance": {
+    "generated_by": "noblewoods.backends.hotspot",
+    "noblewoods_commit": "d70d1426b3491b39290ba8f0d47866456d45730d",
+    "noblewoods_dirty_files": [],
+    "command": "validation/thermal/check_1d.py",
+    "date_utc": "2026-12-09T00:39:57+00:00",
+    "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "hotspot": {
+      "tool": "HotSpot",
+      "version": "7.0",
+      "repo": "https://github.com/uvahotspot/HotSpot.git",
+      "tag": "v7.0",
+      "commit": "9f92256f7a45db6057c809e94fcd224ddad9157a",
+      "make_flags": "SUPERLU=1",
+      "patches": [
+        {
+          "name": "0001-detailed3d-package-vertical-links.patch",
+          "sha256": "efce3d321e7da58a85d1b717bcffe46a9700e7d1215024c65c529312b69ce986"
+        },
+        {
+          "name": "0002-superlu-symmetric-ordering.patch",
+          "sha256": "b5f25cac84e74fe7b519919a45f98c36fcb8e813b3b9102687301a26aaff7f21"
+        }
+      ],
+      "packages": {
+        "libsuperlu-dev": "6.0.1+dfsg1-1build1",
+        "libblas-dev": "3.12.0-3build1.1",
+        "gcc": "4:13.2.0-7ubuntu1"
+      },
+      "compiler": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+      "binary_sha256": "f72b0a9d0990b606faf58afb82ba739bac18c16f9b424aab9f9c2f1fbb88aec8"
+    }
+  },
+  "what": "1D column, uniform power over the footprint, spreader/sink 1-2 um larger than the die",
+  "inputs": {
+    "layers": [
+      [
+        "dev0",
+        2.0,
+        100.0,
+        true
+      ],
+      [
+        "bulk0",
+        100.0,
+        100.0,
+        false
+      ],
+      [
+        "beol",
+        10.0,
+        1.4,
+        false
+      ],
+      [
+        "bond",
+        1.0,
+        20.0,
+        false
+      ],
+      [
+        "dev1",
+        2.0,
+        100.0,
+        true
+      ],
+      [
+        "bulk1",
+        50.0,
+        100.0,
+        false
+      ],
+      [
+        "tim",
+        20.0,
+        4.0,
+        false
+      ]
+    ],
+    "cooling": {
+      "name": "1d",
+      "spreader": {
+        "side_mm": 10.001,
+        "thickness_mm": 1.0,
+        "material": "cu"
+      },
+      "sink": {
+        "side_mm": 10.002,
+        "thickness_mm": 6.9,
+        "material": "cu"
+      },
+      "r_convec_k_per_w": 0.1,
+      "ambient_c": 45.0,
+      "source": "test input"
+    },
+    "k_cu": 400.0,
+    "power_w": 100.0,
+    "side_mm": 10.0
+  },
+  "upstream_excess_expected_c": 13.625,
+  "max_abs_error_patched_c": 0.011,
+  "hotspot_output_resolution_c": 0.01,
+  "rows": [
+    {
+      "power_in": "dev0",
+      "layer": "dev0",
+      "hand_c": 88.4829,
+      "hotspot_patched_c": 88.478,
+      "error_c": -0.005,
+      "hotspot_upstream_c": 102.09,
+      "upstream_error_c": 13.607
+    },
+    {
+      "power_in": "dev0",
+      "layer": "bulk0",
+      "hand_c": 87.9629,
+      "hotspot_patched_c": 87.957,
+      "error_c": -0.005,
+      "hotspot_upstream_c": 101.57,
+      "upstream_error_c": 13.607
+    },
+    {
+      "power_in": "dev0",
+      "layer": "beol",
+      "hand_c": 83.8914,
+      "hotspot_patched_c": 83.88,
+      "error_c": -0.011,
+      "hotspot_upstream_c": 97.49,
+      "upstream_error_c": 13.599
+    },
+    {
+      "power_in": "dev0",
+      "layer": "bond",
+      "hand_c": 80.295,
+      "hotspot_patched_c": 80.29,
+      "error_c": -0.005,
+      "hotspot_upstream_c": 93.9,
+      "upstream_error_c": 13.605
+    },
+    {
+      "power_in": "dev0",
+      "layer": "dev1",
+      "hand_c": 80.26,
+      "hotspot_patched_c": 80.25,
+      "error_c": -0.01,
+      "hotspot_upstream_c": 93.86,
+      "upstream_error_c": 13.6
+    },
+    {
+      "power_in": "dev0",
+      "layer": "bulk1",
+      "hand_c": 80.0,
+      "hotspot_patched_c": 79.99,
+      "error_c": -0.01,
+      "hotspot_upstream_c": 93.6,
+      "upstream_error_c": 13.6
+    },
+    {
+      "power_in": "dev0",
+      "layer": "tim",
+      "hand_c": 77.25,
+      "hotspot_patched_c": 77.24,
+      "error_c": -0.01,
+      "hotspot_upstream_c": 90.85,
+      "upstream_error_c": 13.6
+    },
+    {
+      "power_in": "dev1",
+      "layer": "dev0",
+      "hand_c": 80.26,
+      "hotspot_patched_c": 80.25,
+      "error_c": -0.01,
+      "hotspot_upstream_c": 93.86,
+      "upstream_error_c": 13.6
+    },
+    {
+      "power_in": "dev1",
+      "layer": "bulk0",
+      "hand_c": 80.26,
+      "hotspot_patched_c": 80.25,
+      "error_c": -0.01,
+      "hotspot_upstream_c": 93.86,
+      "upstream_error_c": 13.6
+    },
+    {
+      "power_in": "dev1",
+      "layer": "beol",
+      "hand_c": 80.26,
+      "hotspot_patched_c": 80.25,
+      "error_c": -0.01,
+      "hotspot_upstream_c": 93.86,
+      "upstream_error_c": 13.6
+    },
+    {
+      "power_in": "dev1",
+      "layer": "bond",
+      "hand_c": 80.26,
+      "hotspot_patched_c": 80.25,
+      "error_c": -0.01,
+      "hotspot_upstream_c": 93.86,
+      "upstream_error_c": 13.6
+    },
+    {
+      "power_in": "dev1",
+      "layer": "dev1",
+      "hand_c": 80.26,
+      "hotspot_patched_c": 80.25,
+      "error_c": -0.01,
+      "hotspot_upstream_c": 93.86,
+      "upstream_error_c": 13.6
+    },
+    {
+      "power_in": "dev1",
+      "layer": "bulk1",
+      "hand_c": 80.0,
+      "hotspot_patched_c": 79.99,
+      "error_c": -0.01,
+      "hotspot_upstream_c": 93.6,
+      "upstream_error_c": 13.6
+    },
+    {
+      "power_in": "dev1",
+      "layer": "tim",
+      "hand_c": 77.25,
+      "hotspot_patched_c": 77.24,
+      "error_c": -0.01,
+      "hotspot_upstream_c": 90.85,
+      "upstream_error_c": 13.6
+    }
+  ]
+}

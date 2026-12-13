@@ -1,0 +1,411 @@
+{
+ "schema": "noblewoods.fastercap.validation_published/1",
+ "provenance": {
+  "tool": {
+   "tool": "FasterCap",
+   "binary": "third_party/fastercap/_install/bin/FasterCap",
+   "version": "6.0.7",
+   "build": {
+    "fastercap_commit": "b42179a8fdd25ab42fe45527282b4a738d7e7f87",
+    "linalgebra_commit": "627132d70bfd7eadd727f930286938a5a01d9914",
+    "geometry_commit": "de03ffebfd5013b96102bd60f71c8fe8b73870e2",
+    "fastcap2_commit": "ec3479ebdbfe0e6dbc6eda33ca170d525a7423ee",
+    "patches": "patches/fastcap2-01-static-forward-decls.patch patches/fastercap-01-wx32.patch ",
+    "cxx": "c++ (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+    "cmake": "cmake version 3.28.3",
+    "wx": "3.2.4",
+    "os": "Ubuntu 24.04.5 LTS",
+    "built": "2026-12-08T23:05:28Z"
+   }
+  },
+  "generated_utc": "2026-12-09T00:58:08Z",
+  "command": "validation/fastercap/published.py",
+  "settings": {
+   "accuracy": 0.001,
+   "nsides": 16
+  },
+  "noblewoods_git_sha": "30cca9f7cb74f3a01773bd487431c24b3f19dcb5",
+  "noblewoods_git_dirty": true,
+  "platform": {
+   "system": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+   "machine": "x86_64",
+   "python": "3.12.3",
+   "cpus": 4
+  }
+ },
+ "cases": [
+  {
+   "benchmark": "zheng_hb_gs_p2",
+   "pitch_um": 2.0,
+   "diameter_um": 1.0,
+   "height_um": 2.0,
+   "eps_r": 3.9,
+   "published_fF": 0.17,
+   "published_quote": "Zheng (2023) Sec. 6.3.3: 'The capacitance maintains a relatively constant of around 0.17 fF' (2-10 um pitch)",
+   "fastercap_3d_mutual_fF": 0.14671900000000002,
+   "fastercap_3d_two_terminal_fF": 0.273484,
+   "fastercap_3d_self_with_ground_fF": 0.40024899999999997,
+   "fastercap_2d_times_height_fF": 0.1647248,
+   "zheng_eq_6_9_fF": 0.16474844132752187,
+   "ratio_3d_two_terminal_to_published": 1.6087294117647057,
+   "ratio_2d_x_h_to_published": 0.9689694117647059,
+   "solver": {
+    "args": [
+     "-b",
+     "<input>",
+     "-a0.001",
+     "-ap",
+     "-f0"
+    ],
+    "panels_after_refinement": 44368,
+    "wall_time_s": 25.23
+   }
+  },
+  {
+   "benchmark": "zheng_hb_gs_p4",
+   "pitch_um": 4.0,
+   "diameter_um": 2.0,
+   "height_um": 2.0,
+   "eps_r": 3.9,
+   "published_fF": 0.17,
+   "published_quote": "Zheng (2023) Sec. 6.3.3: 'The capacitance maintains a relatively constant of around 0.17 fF' (2-10 um pitch)",
+   "fastercap_3d_mutual_fF": 0.170171,
+   "fastercap_3d_two_terminal_fF": 0.3710745,
+   "fastercap_3d_self_with_ground_fF": 0.571978,
+   "fastercap_2d_times_height_fF": 0.1647248,
+   "zheng_eq_6_9_fF": 0.16474844132752187,
+   "ratio_3d_two_terminal_to_published": 2.182791176470588,
+   "ratio_2d_x_h_to_published": 0.9689694117647059,
+   "solver": {
+    "args": [
+     "-b",
+     "<input>",
+     "-a0.001",
+     "-ap",
+     "-f0"
+    ],
+    "panels_after_refinement": 3840,
+    "wall_time_s": 4.805
+   }
+  },
+  {
+   "benchmark": "zheng_hb_gs_p6",
+   "pitch_um": 6.0,
+   "diameter_um": 3.0,
+   "height_um": 2.0,
+   "eps_r": 3.9,
+   "published_fF": 0.17,
+   "published_quote": "Zheng (2023) Sec. 6.3.3: 'The capacitance maintains a relatively constant of around 0.17 fF' (2-10 um pitch)",
+   "fastercap_3d_mutual_fF": 0.19550850000000003,
+   "fastercap_3d_two_terminal_fF": 0.46595425,
+   "fastercap_3d_self_with_ground_fF": 0.7363999999999999,
+   "fastercap_2d_times_height_fF": 0.1647594,
+   "zheng_eq_6_9_fF": 0.16474844132752187,
+   "ratio_3d_two_terminal_to_published": 2.7409073529411763,
+   "ratio_2d_x_h_to_published": 0.9691729411764706,
+   "solver": {
+    "args": [
+     "-b",
+     "<input>",
+     "-a0.001",
+     "-ap",
+     "-f0"
+    ],
+    "panels_after_refinement": 9624,
+    "wall_time_s": 6.941
+   }
+  },
+  {
+   "benchmark": "zheng_hb_gs_p8",
+   "pitch_um": 8.0,
+   "diameter_um": 4.0,
+   "height_um": 2.0,
+   "eps_r": 3.9,
+   "published_fF": 0.17,
+   "published_quote": "Zheng (2023) Sec. 6.3.3: 'The capacitance maintains a relatively constant of around 0.17 fF' (2-10 um pitch)",
+   "fastercap_3d_mutual_fF": 0.22092,
+   "fastercap_3d_two_terminal_fF": 0.558332,
+   "fastercap_3d_self_with_ground_fF": 0.895744,
+   "fastercap_2d_times_height_fF": 0.1647248,
+   "zheng_eq_6_9_fF": 0.16474844132752187,
+   "ratio_3d_two_terminal_to_published": 3.284305882352941,
+   "ratio_2d_x_h_to_published": 0.9689694117647059,
+   "solver": {
+    "args": [
+     "-b",
+     "<input>",
+     "-a0.001",
+     "-ap",
+     "-f0"
+    ],
+    "panels_after_refinement": 6896,
+    "wall_time_s": 4.599
+   }
+  },
+  {
+   "benchmark": "zheng_hb_gs_p10",
+   "pitch_um": 10.0,
+   "diameter_um": 5.0,
+   "height_um": 2.0,
+   "eps_r": 3.9,
+   "published_fF": 0.17,
+   "published_quote": "Zheng (2023) Sec. 6.3.3: 'The capacitance maintains a relatively constant of around 0.17 fF' (2-10 um pitch)",
+   "fastercap_3d_mutual_fF": 0.2453765,
+   "fastercap_3d_two_terminal_fF": 0.64780825,
+   "fastercap_3d_self_with_ground_fF": 1.05024,
+   "fastercap_2d_times_height_fF": 0.1647248,
+   "zheng_eq_6_9_fF": 0.16474844132752187,
+   "ratio_3d_two_terminal_to_published": 3.810636764705882,
+   "ratio_2d_x_h_to_published": 0.9689694117647059,
+   "solver": {
+    "args": [
+     "-b",
+     "<input>",
+     "-a0.001",
+     "-ap",
+     "-f0"
+    ],
+    "panels_after_refinement": 2332,
+    "wall_time_s": 2.877
+   }
+  },
+  {
+   "benchmark": "zheng_ubump_gs_noUF",
+   "pitch_um": 50.0,
+   "diameter_um": 25.0,
+   "height_um": 25.0,
+   "eps_r": 1.0,
+   "published_fF": 0.5,
+   "published_quote": "Zheng (2023) Table 6.3: 'C w/o UF (fF) 0.5' (50 um pitch G-S microbumps)",
+   "fastercap_3d_mutual_fF": 0.545466,
+   "fastercap_3d_two_terminal_fF": 1.189378,
+   "fastercap_3d_self_with_ground_fF": 1.83329,
+   "fastercap_2d_times_height_fF": 0.527965,
+   "zheng_eq_6_9_fF": 0.5280398760497496,
+   "ratio_3d_two_terminal_to_published": 2.378756,
+   "ratio_2d_x_h_to_published": 1.05593,
+   "solver": {
+    "args": [
+     "-b",
+     "<input>",
+     "-a0.001",
+     "-ap",
+     "-f0"
+    ],
+    "panels_after_refinement": 3840,
+    "wall_time_s": 4.689
+   }
+  },
+  {
+   "benchmark": "zheng_ubump_gs_UF",
+   "pitch_um": 50.0,
+   "diameter_um": 25.0,
+   "height_um": 25.0,
+   "eps_r": 3.74,
+   "published_fF": 1.6,
+   "published_quote": "Zheng (2023) Table 6.3: 'C w/ UF (fF) 1.6'",
+   "fastercap_3d_mutual_fF": 2.04004,
+   "fastercap_3d_two_terminal_fF": 4.448275,
+   "fastercap_3d_self_with_ground_fF": 6.85651,
+   "fastercap_2d_times_height_fF": 1.9745850000000003,
+   "zheng_eq_6_9_fF": 1.9748691364260635,
+   "ratio_3d_two_terminal_to_published": 2.7801718749999997,
+   "ratio_2d_x_h_to_published": 1.234115625,
+   "solver": {
+    "args": [
+     "-b",
+     "<input>",
+     "-a0.001",
+     "-ap",
+     "-f0"
+    ],
+    "panels_after_refinement": 3840,
+    "wall_time_s": 4.299
+   }
+  },
+  {
+   "benchmark": "zheng_hb_p2_S2G",
+   "pitch_um": 2.0,
+   "diameter_um": 1.0,
+   "height_um": 2.0,
+   "eps_r": 3.9,
+   "published_range_fF": [
+    0.5,
+    0.7
+   ],
+   "published_quote": "Zheng (2023) Sec. 6.4.2: 'the capacitance for 2 um pitch and 10 um pitch is around 0.5-0.7 fF'",
+   "fastercap_3d_signal_to_all_grounds_fF": 0.27129200000000003,
+   "fastercap_3d_signal_total_fF": 0.450189,
+   "solver": {
+    "args": [
+     "-b",
+     "<input>",
+     "-a0.001",
+     "-ap",
+     "-f0"
+    ],
+    "panels_after_refinement": 66464,
+    "wall_time_s": 44.766
+   }
+  },
+  {
+   "benchmark": "zheng_hb_p2_S4G",
+   "pitch_um": 2.0,
+   "diameter_um": 1.0,
+   "height_um": 2.0,
+   "eps_r": 3.9,
+   "published_range_fF": [
+    0.5,
+    0.7
+   ],
+   "published_quote": "Zheng (2023) Sec. 6.4.2: 'the capacitance for 2 um pitch and 10 um pitch is around 0.5-0.7 fF'",
+   "fastercap_3d_signal_to_all_grounds_fF": 0.41979249999999996,
+   "fastercap_3d_signal_total_fF": 0.5125379999999999,
+   "solver": {
+    "args": [
+     "-b",
+     "<input>",
+     "-a0.001",
+     "-ap",
+     "-f0"
+    ],
+    "panels_after_refinement": 110656,
+    "wall_time_s": 96.049
+   }
+  },
+  {
+   "benchmark": "zheng_hb_p2_S6G",
+   "pitch_um": 2.0,
+   "diameter_um": 1.0,
+   "height_um": 2.0,
+   "eps_r": 3.9,
+   "published_range_fF": [
+    0.5,
+    0.7
+   ],
+   "published_quote": "Zheng (2023) Sec. 6.4.2: 'the capacitance for 2 um pitch and 10 um pitch is around 0.5-0.7 fF'",
+   "fastercap_3d_signal_to_all_grounds_fF": 0.4800639,
+   "fastercap_3d_signal_total_fF": 0.541034,
+   "solver": {
+    "args": [
+     "-b",
+     "<input>",
+     "-a0.001",
+     "-ap",
+     "-f0"
+    ],
+    "panels_after_refinement": 154336,
+    "wall_time_s": 168.892
+   }
+  },
+  {
+   "benchmark": "zheng_hb_p10_S2G",
+   "pitch_um": 10.0,
+   "diameter_um": 5.0,
+   "height_um": 2.0,
+   "eps_r": 3.9,
+   "published_range_fF": [
+    0.5,
+    0.7
+   ],
+   "published_quote": "Zheng (2023) Sec. 6.4.2: 'the capacitance for 2 um pitch and 10 um pitch is around 0.5-0.7 fF'",
+   "fastercap_3d_signal_to_all_grounds_fF": 0.459091,
+   "fastercap_3d_signal_total_fF": 1.10439,
+   "solver": {
+    "args": [
+     "-b",
+     "<input>",
+     "-a0.001",
+     "-ap",
+     "-f0"
+    ],
+    "panels_after_refinement": 3274,
+    "wall_time_s": 5.123
+   }
+  },
+  {
+   "benchmark": "zheng_hb_p10_S4G",
+   "pitch_um": 10.0,
+   "diameter_um": 5.0,
+   "height_um": 2.0,
+   "eps_r": 3.9,
+   "published_range_fF": [
+    0.5,
+    0.7
+   ],
+   "published_quote": "Zheng (2023) Sec. 6.4.2: 'the capacitance for 2 um pitch and 10 um pitch is around 0.5-0.7 fF'",
+   "fastercap_3d_signal_to_all_grounds_fF": 0.7526225,
+   "fastercap_3d_signal_total_fF": 1.18086,
+   "solver": {
+    "args": [
+     "-b",
+     "<input>",
+     "-a0.001",
+     "-ap",
+     "-f0"
+    ],
+    "panels_after_refinement": 5396,
+    "wall_time_s": 8.601
+   }
+  },
+  {
+   "benchmark": "zheng_hb_p10_S6G",
+   "pitch_um": 10.0,
+   "diameter_um": 5.0,
+   "height_um": 2.0,
+   "eps_r": 3.9,
+   "published_range_fF": [
+    0.5,
+    0.7
+   ],
+   "published_quote": "Zheng (2023) Sec. 6.4.2: 'the capacitance for 2 um pitch and 10 um pitch is around 0.5-0.7 fF'",
+   "fastercap_3d_signal_to_all_grounds_fF": 0.9056535,
+   "fastercap_3d_signal_total_fF": 1.22326,
+   "solver": {
+    "args": [
+     "-b",
+     "<input>",
+     "-a0.001",
+     "-ap",
+     "-f0"
+    ],
+    "panels_after_refinement": 7168,
+    "wall_time_s": 11.502
+   }
+  }
+ ],
+ "listed_not_benchmarked": [
+  {
+   "source": "Zhu, Jo, Lim, IEEE TCPMT 12(12) 2022, Table III (HFSS; reference conductors and dielectric not stated)",
+   "type": "u-bump",
+   "pitch_um": 25,
+   "diameter_um": 12.5,
+   "height_um": 12.5,
+   "C_fF": 34
+  },
+  {
+   "source": "same",
+   "type": "u-bump",
+   "pitch_um": 10,
+   "diameter_um": 5,
+   "height_um": 5,
+   "C_fF": 3
+  },
+  {
+   "source": "same",
+   "type": "h-bond",
+   "pitch_um": 5,
+   "diameter_um": 2.5,
+   "height_um": 0.17,
+   "C_fF": 0.1
+  },
+  {
+   "source": "same",
+   "type": "h-bond",
+   "pitch_um": 1,
+   "diameter_um": 0.5,
+   "height_um": 0.17,
+   "C_fF": 0.07
+  }
+ ]
+}

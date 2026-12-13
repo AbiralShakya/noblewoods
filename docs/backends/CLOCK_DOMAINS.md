@@ -1,0 +1,33 @@
+# Clock domains
+
+Independent clock domains are the default for hardware with a matching characterized cell library. Each clocked group operates at its qualified ceiling unless a lower operating point is declared. Set `hardware.clock_domains: {mode: shared}` to reproduce the shared-clock timing and handoff model. Existing source-synchronous device protocols retain their physical clock requirements. Published rate contracts and other hardware without matching cell characterization retain their existing model scope. Requesting independent domains explicitly on that hardware returns a characterization error.
+
+```yaml
+clock_domains:
+  domains:
+    arithmetic:
+      members: ["compute:matrix", "compute:vector"]
+      clock_ghz: 0.25
+    local_store:
+      members: ["memory:scratch", "controller:scratch"]
+```
+
+Use the resource names declared by the hardware. The prefixes are `compute:` for execution units, `memory:` for SRAM interfaces, `controller:` for controller pipelines, `device:` for timed devices, `link:` for clocked wire service, `router:` for link router pipelines, and `port:` for fixed placed-bus endpoints. A synchronous group runs at the lowest member ceiling when `clock_ghz` is omitted. Equal frequencies in distinct domains still need a handoff. An integrated zero-cycle SRAM controller uses the SRAM port clock. A fixed DRAM command clock comes from its device timing record. A connection with propagation and a data rate but no independent digital clock contract carries the adjacent domain through that connection. Fabric wire sizing uses the silicon process card's independent timing target and the link's guarded electrical rate. The reticle router's default cadence follows its characterized link, bounded by the process timing target. The default router pipeline does not establish routed router logic closure. An implicit placed-bus clock is capped by the characterized route across its active planes. An explicit bus clock must close on those planes.
+
+Use the hardware's shared `asserted` interface to supply a sourced operating value such as `units.matrix.clock_ghz`, `links.bus.transfer_clock_ghz`, or `memory.scratch.controller_pipeline.clock_ghz`. An asserted operating frequency applies to its whole synchronous group. It must agree with an explicit domain frequency and respect each member's physical ceiling. Assertion receipts retain the derived value. To change the clocks, routes, or port widths of compiled hardware, amend the source declaration and recompile so the bridge inventory reflects the changes.
+
+## Physical service
+
+A source register holds a word stable while a request toggle crosses two receiving flops. The next receiving edge captures the word and returns an acknowledgement toggle. After two source-side synchronization edges, the next source edge can launch another word. The conservative service interval is three periods of each clock per word group. The modeled inventory uses the smaller of the endpoint port widths. Commands, write payloads and read payloads share that inventory. The scheduler reserves the channel when its owner uses it, and serializes its service with ordinary kernel service.
+
+The word ledger follows mapped memory routes through controllers, routers and staged buffers. A staged fetch delivers first to the buffer write port. Its consumer reads a separate leg at its own port. An explicit direct controller synchronization contract owns that edge and retains its receiving cycles. A fused intermediate uses the scratch route when its mapper emits SRAM visits. A direct fused stream pays at its receiving port. A vector instruction routed to a separate service unit pays for its input operands and result.
+
+Collectives round payloads at each dependent message boundary. Each traversed reticle wire pays once at launch and once at capture. Each reticle installs a compute-side bridge and each directed edge installs a bridge at both ends. Distinct directed links can advance concurrently. Area and idle power follow the installed bridge's physical host. Serving adapters pay at the bank-side boundary and also at the external digital boundary when the wire states a transfer clock. Inspection reports the declared external clock and the effective adapter rate. Routed expert exchanges pay each participating rank's endpoint crossing. An existing placed bus reuses its register latency and wire capacity. Sustained unequal-clock control service remains unknown for that bus.
+
+The [Nangate45 word-handoff characterization](../../data/openroad/nangate45_clock_handoff.json) uses cell-mapped RTL and gate-level switching activity at the typical corner. Incremental energy comes from the active full-toggle run and its clocked idle control. Widths between 8 and 64 bits interpolate the cell data. Wider datapaths extrapolate and carry a scope flag. The mapped-path clock limit uses the largest applied setup constraint minus the smallest observed setup slack across both netlists. A declared bridge operating point must fit that limit and have a representable period. Derived protocol rates beyond the cell evidence are labeled as unqualified estimates in both outputs. The fixed-plan sensitivity varies pre-layout service, active and idle power, and width-extrapolated costs. Its arms show the result's dependence on those inputs. Routed skew, clock distribution and metastability reliability require physical qualification. The [clock tree inside each domain](CLOCK_TREE.md) reports a buffered H-tree per tile with its Elmore insertion delay, skew and C·V²·f power, and splits the charged crossing energy by domain. Both are labelled. The tree is counted in energy, power and the thermal map only with `options.clock_distribution: charged`.
+
+## Compiler interface
+
+Supply one compute record per physical clock group. Keep each record's `freq_ghz` and `rate_ceiling_ghz` independent. Use its nominal frequency to express any derived physical operand-port rate and give the clock's characterization source. Matrix units declare the formats supported by that mesh. Vector banks declare their issue widths in the existing per-cycle fields. The evaluator picks the unit through the normal format and operation assignment. No tier, model, or compiler-specific unit name is required by the clock interface.
+
+The [clocked SRAM attention example](../../examples/design/clock_domains.yaml) uses a synchronous SRAM interface and controller, a declared lower matrix operating point, and a vector bank at its ceiling. Run it with `noblewoods design examples/design/clock_domains.yaml`. Console and JSON report the installed and modeled effective clocks, each domain's binding resources and the handoff service.

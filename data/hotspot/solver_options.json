@@ -1,0 +1,78 @@
+{
+  "provenance": {
+    "generated_by": "noblewoods.backends.hotspot",
+    "noblewoods_commit": "d70d1426b3491b39290ba8f0d47866456d45730d",
+    "noblewoods_dirty_files": [
+      "data/hotspot/check_1d.json",
+      "data/hotspot/check_spreading.json",
+      "data/hotspot/examples.json"
+    ],
+    "command": "validation/thermal/check_solver_options.py",
+    "date_utc": "2026-12-09T00:45:04+00:00",
+    "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "hotspot": {
+      "tool": "HotSpot",
+      "version": "7.0",
+      "repo": "https://github.com/uvahotspot/HotSpot.git",
+      "tag": "v7.0",
+      "commit": "9f92256f7a45db6057c809e94fcd224ddad9157a",
+      "make_flags": "SUPERLU=1",
+      "patches": [
+        {
+          "name": "0001-detailed3d-package-vertical-links.patch",
+          "sha256": "efce3d321e7da58a85d1b717bcffe46a9700e7d1215024c65c529312b69ce986"
+        },
+        {
+          "name": "0002-superlu-symmetric-ordering.patch",
+          "sha256": "b5f25cac84e74fe7b519919a45f98c36fcb8e813b3b9102687301a26aaff7f21"
+        }
+      ],
+      "packages": {
+        "libsuperlu-dev": "6.0.1+dfsg1-1build1",
+        "libblas-dev": "3.12.0-3build1.1",
+        "gcc": "4:13.2.0-7ubuntu1"
+      },
+      "compiler": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+      "binary_sha256": "f72b0a9d0990b606faf58afb82ba739bac18c16f9b424aab9f9c2f1fbb88aec8"
+    }
+  },
+  "rows": [
+    {
+      "stack": "tile45_25d",
+      "cells": 73728,
+      "max_abs_diff_k": 0.0,
+      "seconds_patched_options": 7.0,
+      "seconds_upstream_options": 19.0
+    },
+    {
+      "stack": "tile45_2d",
+      "cells": 57344,
+      "max_abs_diff_k": 0.0,
+      "seconds_patched_options": 2.5,
+      "seconds_upstream_options": 8.2
+    },
+    {
+      "stack": "tile45_3d_logic_on_dram",
+      "cells": 49152,
+      "max_abs_diff_k": 0.0,
+      "seconds_patched_options": 4.4,
+      "seconds_upstream_options": 15.2
+    },
+    {
+      "stack": "tile45_3d_logic_on_top",
+      "cells": 49152,
+      "max_abs_diff_k": 0.0,
+      "seconds_patched_options": 4.2,
+      "seconds_upstream_options": 17.3
+    },
+    {
+      "stack": "tile45_3d_sram_on_top",
+      "cells": 49152,
+      "max_abs_diff_k": 0.0,
+      "seconds_patched_options": 5.5,
+      "seconds_upstream_options": 16.1
+    }
+  ],
+  "max_abs_diff_k": 0.0
+}

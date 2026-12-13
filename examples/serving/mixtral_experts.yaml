@@ -1,0 +1,27 @@
+hardware:
+  extends: fabric_hbm
+  clock_domains: {mode: shared}
+  name: hbm3_interposer_expert_study
+  source: "Study of a 45 nm logic die with two JEDEC HBM3 stacks on a silicon interposer per rank."
+  logic:
+    exponential_issue: scheduled_polynomial
+  tiers:
+    - {name: hbm, technology: hbm3_jedec}
+  system:
+    packages: 2
+    between: {links_per_rank: 1}
+workload:
+  model: ../models/Mixtral-8x7B-v0.1.config.json
+  phase: decode
+  batch: 2
+  context: 512
+  precision: {weights: bf16, activations: bf16, compute: bf16, kv_cache: bf16}
+  parallelism: {dp: 2, ep: 2}
+  build:
+    expert_routing:
+      law: measured_subsets
+      file: mixtral_routing.json
+options:
+  thermal_policy: ignore
+  include_latency: false
+  assumption_sensitivity: true

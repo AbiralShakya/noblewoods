@@ -1,0 +1,50 @@
+hardware: fabric_hbm
+workload:
+  model: causal_attention.json
+options:
+  control:
+    style: host_launched
+    host:
+      protocol:
+        descriptor_bytes: 64
+        argument_bytes: 32
+        doorbell_writes: 1
+        doorbell_bytes: 4
+        completion_bytes: 4
+        pre_recorded: false
+        submission_fence_instructions: 1
+        source:
+          classification: declaration
+          basis: "Declared aligned descriptor and argument rings with a publication fence and completion word."
+      host_cpu:
+        clock_ghz: 1
+        issue_width: 1
+        word_bytes: 8
+        cache_line_bytes: 64
+        cache_latency_cycles: 3
+        dram_latency_ns: 60
+        buffer_residency: cache
+        source:
+          classification: default_assumption
+          basis: "Declared single-issue core. Cache access has address, tag and data stages. DRAM budget is 60 host clocks."
+          sensitivity_fraction: 0.5
+      pcie:
+        generation: 4
+        lanes: 4
+        length_mm: 100
+        propagation_mm_per_ns: 150
+        endpoint_delay_ns: 4
+        max_payload_bytes: 128
+        max_read_request_bytes: 128
+        outstanding_reads: 2
+        source:
+          classification: declaration
+          basis: "Declared 100 mm route at half the speed of light. One 1 GHz cycle each for encode, transmit, receive and decode."
+    sequencer:
+      clock_ghz: 1
+      issue_cycles: 2
+      initiation_cycles: 1
+      queue_entries: 4
+      source:
+        classification: declaration
+        basis: "Declared command decoder and issue registers, accepting one command per cycle."

@@ -5,27 +5,109 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Mapping
 from copy import deepcopy
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from functools import lru_cache
 import math
 
+from noblewoods.clock_domains import clock_mode, configure_profile_clocks, routing_clock
 from noblewoods.evaluate import BITS_PER_BYTE, HZ_PER_GHZ, NS
 
-from noblewoods.backends import ramulator
 from noblewoods.backends.hotspot import _ZERO_C_K
-from noblewoods.dram_timing import derive_dram_timing, dram_bandwidth
-from noblewoods.fabric_path_timing import apply_phy_timing, controller_pipeline, router_pipeline, timing_profiles
+from noblewoods.default_assumptions import default_scope, use_default
+from noblewoods.dram_energy import core_budget
+from noblewoods.dram_timing import derive_dram_timing, dram_bandwidth, qualify_device_record
+from noblewoods.expert_network_inputs import exchange_inputs
+from noblewoods.expert_study import study_budget, study_memory
+from noblewoods.link_endpoint import (LIGHT_MM_PER_NS, characterization, hbm_geometry, hbm_phy_area,
+                                      hbm_placement_minimum_mm, lumped_endpoint, parallel_circuits,
+                                      parallel_payload_capacity, parallel_signals, propagation_velocity, routed_lane,
+                                      serial_channel, serial_circuits)
+from noblewoods.memory_organization import population_fields
+from noblewoods.fabric_path_timing import (
+    apply_phy_timing, controller_pipeline, controller_power, device_phase_timing, router_pipeline,
+    timed_controller_pipeline,
+    timing_profiles,
+)
 from noblewoods.presets import HW_DIR
 from noblewoods.presets import tile_derivations as td
-from noblewoods.spec import hardware_from_dict, load_yaml, parse_bandwidth, parse_bytes
+from noblewoods.process_nodes import on_die_node, process_node, registered_wire_process
+from noblewoods.spec import _hardware_from_rates, load_yaml, parse_bandwidth, parse_bytes
 
 
 FORMAT = "noblewoods.fabric/1"
+SIGNALS_PER_DUPLEX_LANE = 4
+
+_SYSTEM_FIELDS = ["within", "between", "wafer_stitch", "source", "assumptions", "network_levels", "collective_policy",
+                  "network_attachments", "network_endpoint", "rank_order", "network_trace"]
 
 
 @lru_cache
 def catalog():
-    return load_yaml(HW_DIR.parent / "fabric" / "catalog.yaml")
+    data = load_yaml(HW_DIR.parent / "fabric" / "catalog.yaml")
+    for medium in data["attachments"].values():
+        if "propagation" in medium:
+            medium["propagation_mm_per_ns"] = LIGHT_MM_PER_NS / medium["propagation"]["effective_index"]
+    return data
+
+
+def layout_default(field, unit, *, bounds=None):
+    layout = catalog()["layout"]
+    basis = layout["assumptions"].get(field, layout["source"])
+    return use_default(f"fabric.layout.{field}", layout[field], unit, basis,
+                       relative_sensitivity=True, bounds=bounds)
+
+
+def wafer_budget_mm2(die):
+    from noblewoods.cost import default_cost_catalog
+
+    node = process_node(die["node"], f"hardware.dies.{die['name']}.node")
+    scenario = node.require("cost_scenario_nm", "hardware.system.wafer_stitch")
+    radius = default_cost_catalog().wafers[scenario].usable_diameter_mm / 2
+    return math.pi * radius**2
+
+
+def interposer_budget():
+    medium = catalog()["attachments"]["hbm_interposer"]
+    return use_default("attachments.hbm_interposer.outline_budget_mm2", medium["outline_budget_mm2"], "mm²",
+                       medium["source"], relative_sensitivity=True, conditional=True)
+
+
+def _catalog_default(key, record, field, unit, *, bounds=None, sensitivity=None):
+    basis = record.get("assumptions", {}).get(field, record["source"])
+    return use_default(f"{key}.{field}", record[field], unit, basis, sensitivity=sensitivity,
+                       relative_sensitivity=sensitivity is None, bounds=bounds, conditional=True)
+
+
+def attachment_default(medium, field, unit, *, bounds=None, sensitivity=None):
+    if medium.get("declared"):
+        return medium[field]
+    return _catalog_default(medium["catalog_key"], medium, field, unit, bounds=bounds, sensitivity=sensitivity)
+
+
+def attachment_length(medium, declaration, label, *, field="length_mm"):
+    channel = serial_channel(medium)
+    reach = channel["reach_mm"] if channel else (
+        attachment_default(medium, "reach_mm", "mm") if "reach_mm" in medium else None)
+    if field in declaration:
+        length = declaration[field]
+        if type(length) not in (int, float) or not math.isfinite(length):
+            raise ValueError(f"{label}.{field} must be a finite length in mm")
+        return length, reach
+    if "reference_route_mm" not in medium:
+        return reach, reach
+    nominal = medium["reference_route_mm"]
+    sensitivity = (nominal, reach) if not nominal and reach is not None else None
+    length = attachment_default(medium, "reference_route_mm", "mm", sensitivity=sensitivity)
+    return length, reach
+
+
+def _bond_geometry(medium):
+    parent = medium.get("pad_geometry")
+    if parent:
+        medium = _sku(parent, "attachments")
+    pitch = attachment_default(medium, "pitch_um", "µm") / 1000
+    fraction = attachment_default(medium, "data_fraction", "fraction", bounds=(0, 1))
+    return pitch, fraction
 
 
 def _keys(item, required, optional=()):
@@ -51,7 +133,10 @@ def _proxy_inputs(records):
 def _positive(value, label):
     if isinstance(value, bool):
         raise ValueError(f"{label} must be positive")
-    n = float(value)
+    try:
+        n = float(value)
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError(f"{label} must be a positive finite number") from None
     if not math.isfinite(n) or n <= 0:
         raise ValueError(f"{label} must be positive")
     return n
@@ -78,16 +163,65 @@ def _named(items, label):
 
 
 def _sku(name, section):
+    if section == "attachments":
+        from noblewoods.design_attachments import active
+
+        declared = active()
+        if declared and name in declared:
+            return declared[name]
     try:
-        record = catalog()[section][name]
+        if section == "memory" and (replacement := catalog().get("retired_memory", {}).get(name)):
+            raise ValueError(f"memory {name!r} described a specific product's stack and is retired; select "
+                             f"{replacement!r}, whose device population follows the selected standard mode")
+        record = catalog()[section].get(name)
+        if record is None:
+            record = study_memory(name) if section == "memory" else None
+        if record is None:
+            raise KeyError(name)
+        if "organization" in record:
+            population = record["organization"]
+            if population["source"].startswith("Design:"):
+                population = dict(population)
+                for field, unit in (("component_density_gib", "Gib"), ("components_per_instance", "devices"),
+                                    ("channels_per_instance", "channels"), ("dq_bits_per_channel", "bits"),
+                                    ("pin_rate_gbps", "Gb/s/pin")):
+                    stable = field in {"component_density_gib", "pin_rate_gbps"}
+                    population[field] = use_default(
+                        f"memory.{name}.organization.{field}", population[field], unit, population["source"],
+                        relative_sensitivity=stable, conditional=True,
+                        limitation=None if stable else "Changing bank, die or lane topology requires a separate physical plan.")
+            fields = population_fields(population, bits_per_byte=BITS_PER_BYTE, hz_per_ghz=HZ_PER_GHZ)
+            record = {**record, **fields, "organization": population, "catalog_name": name}
+        if section == "attachments":
+            record = {**record, "catalog_key": f"attachments.{name}"}
         geometry = record.get("pad_geometry")
         if geometry:
-            pads = catalog()["attachments"][geometry]
-            return {**record, "pitch_um": pads["pitch_um"], "data_fraction": pads["data_fraction"],
-                    "derive": {**record["derive"], "pitch_um": pads["pitch_um"]}}
-        return record
+            pads = _pdn_data_fraction(geometry, catalog()["attachments"][geometry])
+            record = {**record, "pitch_um": pads["pitch_um"], "data_fraction": pads["data_fraction"],
+                      **({"data_fraction_source": pads["data_fraction_source"]} if "data_fraction_source" in pads else {})}
+            if "derive" in record:
+                record["derive"] = {**record["derive"], "pitch_um": pads["pitch_um"]}
+            return record
+        return _pdn_data_fraction(name, record) if section == "attachments" else record
     except KeyError:
         raise ValueError(f"unknown {section} {name!r}; available: {', '.join(catalog()[section])}") from None
+
+
+def _pdn_data_fraction(name, record):
+    """Opt-in: ``data_fraction: pdn`` takes the payload share of pad sites left after the static power/ground pads
+    the derivation (noblewoods.derivations.pdn, data/derivations/pdn.json) places for the reference compute tile at
+    this attachment's pitch. Labelled an upper bound: clock, repair and dynamic-droop pads are not deducted."""
+    if record.get("data_fraction") != "pdn":
+        return record
+    from noblewoods.spec import load_yaml
+    from noblewoods._resources import resource_path
+
+    derived = load_yaml(resource_path("data", "derivations", "pdn.json"))["bandwidth_density"].get(name)
+    if derived is None or derived["pitch_um"] != record.get("pitch_um"):
+        raise ValueError(f"attachment {name}: data_fraction: pdn needs the PDN derivation at its pitch; run "
+                         f"python -m noblewoods.derivations.pdn")
+    return {**record, "data_fraction": derived["pdn_data_fraction_max"],
+            "data_fraction_source": f"noblewoods.derivations.pdn: {derived['label']}"}
 
 
 def _port_rate(lanes, lane_rate):
@@ -98,53 +232,177 @@ def _port_count(bandwidth, lane_rate):
     return math.ceil(bandwidth / _port_rate(1, lane_rate) - math.ulp(bandwidth / _port_rate(1, lane_rate)))
 
 
-def _link(medium, bandwidth, length, physical_lanes=None):
+def _link(medium, bandwidth, length, physical_lanes=None, *, ports=1, nodes=(td.SILICON_TECH,), technology=None):
     """A sized parallel port plus PHY and propagation costs at the stated route length."""
     if "derive" in medium:
+        from noblewoods.package_wires import characterize_design_link
         from silicon.links import characterize_link
 
+        if technology is None:
+            raise ValueError("link attachment: circuit derivation requires a characterized endpoint technology")
         lanes = physical_lanes or _port_count(bandwidth, medium["gbps_per_lane"])
-        derived = asdict(characterize_link("fabric_port", td.SILICON_TECH, lanes=lanes,
-                                            source=medium["source"], **{key: value for key, value in medium["derive"].items()
-                                                                        if key not in {"source", "assumptions"}}))
+        params = {key: value for key, value in medium["derive"].items() if key not in {"source", "assumptions"}}
+        lateral = medium["derive"]["kind"] == "interposer_25d"
+        if lateral:
+            # The derived interposer channel is the route itself: its RDL delay replaces flight time.
+            params["length_mm"] = length
+        characterize = characterize_link if medium.get("declared") else characterize_design_link
+        derived = asdict(characterize("fabric_port", technology, lanes=lanes, source=medium["source"], **params))
         derived.pop("name")
-        derived["latency_ns"] += length / medium["propagation_mm_per_ns"]
-        derived["assumptions"]["latency_ns"] = ("Vertical interface delay from silicon.links plus propagation in "
-                                                  "the separately declared endpoint extension.")
+        needed = bandwidth * BITS_PER_BYTE / (lanes * HZ_PER_GHZ)
+        payload_rate = derived["lane_rate_gbps"] / derived["wires_per_bit"]
+        if medium.get("declared") and needed > payload_rate + math.ulp(payload_rate):
+            raise ValueError(f"attachment needs {needed:g} Gb/s on each of {lanes} physical lanes; the derived "
+                             f"{medium['derive']['kind']} lane closes at {payload_rate:g} Gb/s"
+                             + (f" over {length:g} mm" if lateral else ""))
+        if medium.get("declared"):
+            ceiling = medium["gbps_per_lane"]
+            if needed > ceiling + math.ulp(ceiling):
+                raise ValueError(f"attachment needs {needed:g} Gb/s on each of {lanes} physical lanes; "
+                                 f"the declared port provides {ceiling:g} Gb/s per physical lane")
+            derived["lane_rate_gbps"] = min(needed, ceiling, payload_rate) * derived["wires_per_bit"]
+            for key in ("request_latency_ns", "write_latency_ns"):
+                if derived.get(key) is None:
+                    derived.pop(key, None)  # Unset directions follow the derived read latency.
+        if lateral:
+            derived["assumptions"]["latency_ns"] = ("Driver, interposer RDL and microbump delay from silicon.links "
+                                                      "over the declared route length.")
+        else:
+            derived["latency_ns"] += length / propagation_velocity(medium)
+            derived["assumptions"]["latency_ns"] = ("Vertical interface delay from silicon.links plus propagation in "
+                                                      "the separately declared endpoint extension.")
         return derived
-    lanes = physical_lanes or _port_count(bandwidth, medium["gbps_per_lane"])
+    lanes = physical_lanes or ports * _port_count(bandwidth / ports, medium["gbps_per_lane"])
     lane_rate = bandwidth * BITS_PER_BYTE / (lanes * HZ_PER_GHZ)
     if lane_rate > medium["gbps_per_lane"] + math.ulp(medium["gbps_per_lane"]):
         raise ValueError(f"attachment needs {lane_rate:g} Gb/s on each of {lanes} physical lanes, "
                          f"only {medium['gbps_per_lane']:g} Gb/s per lane available")
-    # Fixed PHY characterization includes its own internal delay. Propagation time prices
-    # the represented path separately. The energy is not rescaled away from its cited scope.
-    ns = medium["latency_ns"] + length / medium["propagation_mm_per_ns"]
+    budget = medium.get("endpoint_budget")
+    routing = medium.get("route_circuit")
+    lumped = "lumped_endpoint" in medium
+    if (not routing and lumped and budget and lane_rate <= 1 / characterization()["period_ns"]
+            and length <= medium["reference_route_mm"]):
+        budget = None
+    characterized = {}
+    if budget:
+        key = medium["catalog_key"] + ".endpoint_budget"
+
+        def endpoint(field, unit):
+            nominal = budget[field]
+            return use_default(f"{key}.{field}", nominal, unit, budget["source"],
+                               sensitivity=(nominal / 2, 2 * nominal), conditional=True)
+
+        latency = endpoint("latency_ns", "ns")
+        energy = endpoint("energy", "pJ/payload bit") if "energy" in budget else medium.get("energy")
+    elif routing:
+        latency = energy = float()
+    elif lumped:
+        characterized = lumped_endpoint(medium, lane_rate)
+        latency = characterized.pop("latency_ns")
+        energy = characterized.pop("energy_pj_per_bit")
+    else:
+        latency = medium["latency_ns"]
+        energy = medium["energy"]
+    if routing:
+        technology = technology or td.SILICON_TECH
+        pitch = routing["bump_pitch_um"]
+        microbump = None
+        if routing.get("design_microbump") and not registered_wire_process(technology):
+            from noblewoods.package_wires import design_microbump
+
+            microbump = design_microbump(technology, pitch)
+        model, detail = routed_lane(technology, medium["kind"], length, lane_rate, pitch,
+                                    routing.get("mux_ratio", int(True)), td.DATA_ACTIVITY, microbump=microbump)
+        energy = model.energy_pj_per_bit
+        latency += model.latency_ns
+        characterized.update(lane_pitch_um=model.lane_pitch_um,
+                             route_circuit={"source": f"{routing['source']} {model.source}",
+                                            "cell_area_um2_per_lane": detail.cell_area_um2,
+                                            "modeled_rate_gbps": model.lane_rate_gbps,
+                                            "installed_lane_gbps": lane_rate,
+                                            "bump_pitch_um": routing["bump_pitch_um"]})
+        for field in ("fixed_pj_per_bit", "switching_pj_per_toggle", "leakage_w_per_lane",
+                      "coupling_pj_per_toggle", "miller", "coupling_topology", "wires_per_bit"):
+            if getattr(model, field) is not None:
+                characterized[field] = getattr(model, field)
+        if model.lane_rate_gbps + math.ulp(lane_rate) < lane_rate:
+            characterized["timing_unknown"] = ("analytical_lane_rate_below_declared_dq_rate",)
+    circuits = parallel_circuits(medium, lanes, td.DATA_ACTIVITY, ports=ports)
+    if circuits:
+        if lumped and budget:
+            circuits["lane_rate_status"] = "independent endpoint budget outside the characterized rate or reference route"
+            characterized["timing_unknown"] = ("phy_and_protocol_endpoint", "parallel_lane_and_channel")
+        increment = sum(circuits["energy_increment_pj_per_payload_bit"].values())
+        energy += increment
+        if "fixed_pj_per_bit" in characterized:
+            characterized["fixed_pj_per_bit"] += increment
+        latency += sum(circuits["latency_increment_ns"].values())
+        characterized["link_circuits"] = circuits
+    elif circuits := serial_circuits(medium, lane_rate, nodes):
+        characterized.update(link_circuits=circuits,
+                             timing_unknown=("phy_and_protocol_endpoint", "serdes_lane_rate",
+                                             "serdes_channel_and_protocol"))
+    if routing:
+        characterized.setdefault("link_circuits", {})["routed_lane"] = characterized.pop("route_circuit")
+    ns = latency + length / propagation_velocity(medium)
+    scope = budget["source"] if budget else characterized.pop("scope", None)
     return {
-        "kind": medium["kind"], "activity": td.DATA_ACTIVITY, "energy_pj_per_bit": medium["energy"],
+        "kind": medium["kind"], "activity": td.DATA_ACTIVITY, "energy_pj_per_bit": energy,
         "lanes": lanes, "lane_rate_gbps": lane_rate,
         "wires_per_bit": catalog()["layout"]["parallel_wires_per_bit"],
         "latency_ns": ns, "read_host_share": medium.get("host_read_share"),
         "source": medium["source"],
+        **({"timing_unknown": ("phy_and_protocol_endpoint",)} if budget else {}),
+        **characterized,
         "assumptions": {
-            "latency_ns": "Fixed endpoint latency plus route propagation at the catalog velocity. Interface scheduling and queuing are separate.",
-            "energy_pj_per_bit": "Fixed endpoint or connection proxy at its cited operating point; route-length-dependent energy is modeled on the 45 nm controller wires.",
-            "leakage_w_per_lane": "The selected external source does not isolate endpoint idle. No independent PHY idle is charged.",
+            "latency_ns": (scope or
+                           "Fixed endpoint latency plus route propagation at the catalog velocity. Interface scheduling and queuing are separate."),
+            "energy_pj_per_bit": ((routing and characterized["link_circuits"]["routed_lane"]["source"]) or scope or
+                                  "Fixed endpoint or connection proxy at its cited operating point; route-length-dependent energy is modeled on the 45 nm controller wires."),
+            "leakage_w_per_lane": ("Circuit-model leakage per active or idle installed wire."
+                                   if "leakage_w_per_lane" in characterized else
+                                   "The selected external source does not isolate endpoint idle. No independent PHY idle is charged."),
         },
     }
 
 
-def _port_geometry(used, medium, host, bandwidth, count, owner, *, edge_floor=None, overlap=None, outside_area=None):
-    """Assign each endpoint a continuous edge segment or a dedicated overlap window."""
+def attachment_shoreline_mm(medium, bandwidth, lanes):
+    """Size the installed edge contacts independently from payload rate where their layout is declared."""
+    if medium.get("declared"):
+        return lanes * medium["gbps_per_lane"] / medium["gbps_per_mm"]
+    if budget := medium.get("edge_signals"):
+        key = medium["catalog_key"] + ".edge_signals"
+        pitch = use_default(f"{key}.signal_pitch_um", budget["signal_pitch_um"], "µm/site", budget["source"],
+                            relative_sensitivity=True, conditional=True)
+        support = use_default(f"{key}.power_return_sites_per_lane", budget["power_return_sites_per_lane"],
+                              "sites/lane", budget["source"], relative_sensitivity=True, conditional=True)
+        return lanes * (SIGNALS_PER_DUPLEX_LANE + math.ceil(support)) * pitch / 1000
+    density = attachment_default(medium, "gbps_per_mm", "Gb/s/mm")
+    signals = parallel_signals(medium, lanes)
+    if "modules" in signals:
+        return signals["signal_lanes"] * medium["gbps_per_lane"] / density
     gbps = bandwidth * BITS_PER_BYTE / HZ_PER_GHZ
+    return gbps / density
+
+
+def _reserve_edge_ports(used, host, edge, count, owner, *, outside_area=None):
+    """Record one contiguous reservation per installed port."""
+    used[host]["edge_ports"].extend({"owner": owner, "mm": edge, "outside_area_mm2": outside_area or float()}
+                                   for _ in range(count))
+    return {"edge_mm_per_host": edge * count}
+
+
+def _port_geometry(used, medium, host, bandwidth, count, owner, *, lanes=None, edge_floor=None, overlap=None,
+                   outside_area=None):
+    """Assign each endpoint a continuous edge segment or a dedicated overlap window."""
     if medium["geometry"] == "edge":
-        edge = max(edge_floor or float(), gbps / medium["gbps_per_mm"])
-        used[host]["edge_ports"].extend({"owner": owner, "mm": edge, "outside_area_mm2": outside_area or float()}
-                                      for _ in range(count))
-        return {"edge_mm_per_host": edge * count}
+        payload = lanes or _port_count(bandwidth, medium["gbps_per_lane"])
+        edge = max(edge_floor or float(), attachment_shoreline_mm(medium, bandwidth, payload))
+        return _reserve_edge_ports(used, host, edge, count, owner, outside_area=outside_area)
     if medium["geometry"] == "area":
-        pitch_mm = medium["pitch_um"] / 1000
-        bond_area = gbps / medium["gbps_per_lane"] * pitch_mm**2 / medium["data_fraction"]
+        pitch_mm, fraction = _bond_geometry(medium)
+        payload = lanes or _port_count(bandwidth, medium["gbps_per_lane"])
+        bond_area = parallel_signals(medium, payload)["signal_lanes"] * pitch_mm**2 / fraction
         stack_area = max(overlap or float(), bond_area)
         used[host]["bond_windows"].extend({"owner": owner, "area_mm2": stack_area, "pad_area_mm2": bond_area}
                                          for _ in range(count))
@@ -196,15 +454,18 @@ def _outline_area(dies, edge_sides, ranks):
     return ranks * (logic_side + rail["east"] + rail["west"]) * (logic_side + rail["north"] + rail["south"])
 
 
-def _sram(tier, sku, node, timing):
-    if node != "freepdk45":
-        raise ValueError("SRAM uses characterized FreePDK45 macros; modern-node transfer is not calibrated")
+def _sram(tier, sku, node, timing, *, track_trees=None):
+    storage = process_node(node, f"hardware.tiers.{tier['name']}.node")
     capacity = parse_bytes(tier.get("size") or sku.get("capacity"))
     banks = _count(tier.get("regions", sku["regions"]), "SRAM regions")
     words_per_region = _count(tier.get("active_banks_per_region", sku["active_banks_per_region"]), "active SRAM banks per region")
     derivation = td.sram(True, capacity_bytes=capacity,
                          port_bits_per_cycle=banks * words_per_region * td.SRAM_WORD_BITS,
-                         distribution_regions=banks)
+                         distribution_regions=banks, process=storage)
+    if track_trees is not None:
+        tree = derivation["htree"]
+        track_trees[tier["name"]] = {"layer": tree["layer"], "length_mm": tree["length_mm"],
+                                    "lanes": words_per_region * (td.SRAM_WORD_BITS + tree["addr_bits"])}
     m = dict(derivation["fields"])
     write_increment = derivation["macro_pj_per_bit"]["write"] - derivation["macro_pj_per_bit"]["read"]
     efficiency = sku["ideal_access_efficiency"]
@@ -233,67 +494,32 @@ def _sram(tier, sku, node, timing):
     return m
 
 
-def _dram(tier, sku):
-    source = sku["source"]
-    backend = sku["backend"]
-    capacity = parse_bytes(sku["capacity"])
-    bandwidth = parse_bandwidth(sku["bandwidth"])
-    service = sku["service_latency_ns"]
-    if backend == "hbm":
-        from noblewoods.derivations.dram_efficiency import hbm_idle
+def _dram(sku):
+    values = {"capacity_bytes": parse_bytes(sku["capacity"]), "bandwidth_bytes_per_s": parse_bandwidth(sku["bandwidth"]),
+              "channel_interleave_bytes": td.HBM_CHANNEL_INTERLEAVE_BYTES, "technology": sku["technology"],
+              "source": sku["source"]}
+    if sku.get("study_memory"):
+        from noblewoods.fabric_dram_timing import selected_profile
 
-        characterization = ramulator.load_table("hbm3")
-        read = next(row for row in characterization["results"] if row["pattern"]["kind"] == "stream_read")
-        m = {"energy_pj_per_bit": read["pj_per_bit_incremental"], "io_included": read["io_included"],
-             "drives_link": True, "leakage_w": hbm_idle()["measured_w_per_stack"],
-             "source": ("bib:olgun2026understanding. Ayna activity energy from the archived HBM3 read-current "
-                        "calculation, including device-side read I/O. https://arxiv.org/abs/2610.14244"),
-             "assumptions": {
-                 "energy_pj_per_bit": "Use Ayna's H200 current model for this HBM stack; replace with rail measurements for the specified device and access mix.",
-                 "leakage_w": "H200 measured idle memory power apportioned across its active stacks. Rail and refresh scope varies by device; replace with matched standby measurements.",
-             }}
-    elif backend in {"lpddr", "ddr"}:
-        model = catalog()["layout"]
-        energy_technology = "ddr5" if backend == "ddr" else "lpddr5x"
-        m = ramulator.emit_memory_level(energy_technology, channels=model["device_characterization_channels"],
-                                       name=tier["name"], link="unused", staged_through=[], location="off_package",
-                                       stream_read_fraction=model["device_characterization_read_fraction"],
-                                       random_row_bytes=td.HBM_ROW_BYTES,
-                                       channel_interleave_bytes=td.HBM_CHANNEL_INTERLEAVE_BYTES)
-        m["leakage_w"] *= capacity / m["capacity_bytes"]
-        m["source"] = (f"Row and column energy for this design use the {energy_technology.upper()} archived DRAMPower current model. "
-                       "Board PHY energy is separate.")
-        if sku["technology"] == "gddr6":
-            m["assumptions"]["energy_pj_per_bit"] = ("LPDDR5X core energy proxy only, from Micron Y52Q. "
-                                                     "Replace with matched GDDR6 current data and a device rail model.")
-            m["assumptions"]["leakage_w"] = ("LPDDR5X standby per capacity used as a proxy. "
-                                            "Replace with the GDDR6 component's idle rail measurements.")
-    elif backend == "sedram":
-        m = td.dram3d()
-        m.pop("derivation", None)
-        m["leakage_w"] *= capacity / m["capacity_bytes"]
-        page_bytes = parse_bytes(sku["activation_page"])
-        m.update(activation_energy_pj_per_page=m["energy_pj_per_bit"] * page_bytes * BITS_PER_BYTE,
-                 activation_page_bytes=page_bytes,
-                 channel_interleave_bytes=td.HBM_CHANNEL_INTERLEAVE_BYTES,
-                 energy_pj_per_bit=sku["read_burst_pj_per_bit"],
-                 write_energy_pj_per_bit=sku["write_burst_pj_per_bit"])
-        m["assumptions"] = {
-            "energy_pj_per_bit": "Related 4 Gb demonstrator read-burst power at its test rails. Separate activation and host receiver proxies apply.",
-            "write_energy_pj_per_bit": "Related 4 Gb demonstrator write-burst power at its test rails. Burst-dependent background cannot be isolated.",
-            "activation_energy_pj_per_page": "HBM3 ACT/PRE per-bit estimate scaled to the SeDRAM proxy's modeled open-page size.",
-            "leakage_w": ("Capacity-scaled LPDDR5X idle core power (precharged standby plus refresh). "
-                          "Overlap with direct-stack burst background remains unquantified."),
-        }
-        m["source"] = "Wang et al. read and write burst measurements; HBM3 activation and LPDDR5X idle core power proxies."
-    else:
-        raise ValueError(f"unsupported memory backend {backend!r}")
-    m["latency_ns"] = service
-    m.setdefault("channel_interleave_bytes", td.HBM_CHANNEL_INTERLEAVE_BYTES)
-    m["assumptions"]["latency_ns"] = "Catalog command-service latency proxy where exact device-level timing is unavailable."
-    m.update(capacity_bytes=capacity, bandwidth_bytes_per_s=bandwidth,
-             technology=sku["technology"], source=f"{source} Energy model: {m['source']}")
-    return m
+        dynamic = study_budget("hbm_array_energy_pj_per_bit")
+        idle = study_budget("hbm_idle_w_per_stack")
+        profile = selected_profile(sku["technology"], sku["organization"])
+        burst_bytes = profile["prefetch_beats"] * profile["bits_per_pseudochannel"] / BITS_PER_BYTE
+        values.update(energy_pj_per_bit=dynamic["value"],
+                      write_energy_pj_per_bit=dynamic["value"], io_included=False, leakage_w=idle["value"],
+                      access_granularity_bytes=burst_bytes, stream_efficiency=1.0,
+                      random_access_efficiency=1.0, assumptions={
+                          "energy_pj_per_bit": dynamic["basis"], "write_energy_pj_per_bit": dynamic["basis"],
+                          "leakage_w": idle["basis"],
+                          "stream_efficiency": "Fully striped, continuously issuing interface ceiling.",
+                          "random_access_efficiency": "Ideal prefetch service under the same interface ceiling.",
+                      })
+        return values
+    values["assumptions"] = {}
+    if "service_latency_ns" in sku:
+        values["latency_ns"] = _catalog_default(f"memory.{sku['catalog_name']}", sku, "service_latency_ns", "ns")
+        values["assumptions"]["latency_ns"] = sku["assumptions"]["service_latency_ns"]
+    return values
 
 
 def _reticle_inventory(amount, grid, label):
@@ -303,44 +529,105 @@ def _reticle_inventory(amount, grid, label):
     return per_region * grid["regions"]
 
 
-def _level(tier, dies, used, timing=None, host_clock_ghz=None, wafer_grid=None):
+def _tier_fields(tier):
     _keys(tier, ["name", "technology", "attachment", "host"],
           ["instances", "size", "regions", "active_banks_per_region", "classes", "auto_classes", "holds", "staged_through",
            "staging_buffer_bytes", "length_mm", "channel_interleave_bytes", "dram_timing_overrides", "source", "assumptions",
-           "controller_pipeline", "request_path", "initial_row_state", "write_latency_ns"])
+           "controller_pipeline", "request_path", "initial_row_state", "write_latency_ns", "node", "rates"])
+    if "controller_pipeline" in tier and not isinstance(tier["controller_pipeline"], dict):
+        raise ValueError(f"tiers.{tier['name']}.controller_pipeline: give a controller mapping")
+    if "request_path" in tier and (not isinstance(tier["request_path"], (list, tuple)) or
+                                   any(not isinstance(link, str) or not link for link in tier["request_path"])):
+        raise ValueError(f"tiers.{tier['name']}.request_path: list declared link names in route order")
+
+
+def _level(tier, dies, used, timing=None, host_clock_ghz=None, wafer_grid=None, placement=None, *, shared_clock=True,
+           assertions=None):
+    if tier.get("kind") == "cache":
+        return _cache_level(tier, dies, used, timing, host_clock_ghz, placement, wafer_grid, shared_clock=shared_clock)
+    _tier_fields(tier)
     sku = _sku(tier["technology"], "memory")
     medium = _sku(tier["attachment"], "attachments")
-    if tier["attachment"] not in sku["attachments"]:
-        raise ValueError(f"{tier['technology']} cannot use {tier['attachment']}; choose {sku['attachments']}")
+    from noblewoods.design_attachments import carries
+
+    if not carries(tier["attachment"], tier["technology"], sku["attachments"]):
+        raise ValueError(f"hardware.tiers.{tier['name']}.attachment: {tier['technology']} cannot use "
+                         f"{tier['attachment']} ({medium['kind']}); choose {sku['attachments']} "
+                         f"or a supported declaration")
     host = tier["host"]
     if host not in dies:
         raise ValueError(f"{tier['name']}: host {host!r} is not a declared die")
     die = dies[host]
+    rated = "rates" in tier
+    host_process = process_node(die["node"], f"hardware.dies.{host}.node")
+    storage = _tier_process(tier, sku, medium, die)
     if wafer_grid is not None:
         if sku["backend"] != "openram" or tier["attachment"] != "on_die" or tier.get("staged_through"):
             raise ValueError("wafer-stitch mesh currently requires all tiers to be local SRAM without intermediary stages")
-        size = parse_bytes(tier.get("size") or sku.get("capacity"))
-        regions = _count(tier.get("regions", sku["regions"]), "SRAM regions")
-        tier = {**tier, "size": _reticle_inventory(size, wafer_grid, f"wafer tier {tier['name']!r} bytes"),
-                "regions": _reticle_inventory(regions, wafer_grid, f"wafer tier {tier['name']!r} bank groups")}
+        field = f"hardware.tiers.{tier['name']}"
+        regions = _count(tier.get("regions") if rated else tier.get("regions", sku["regions"]), f"{field}.regions")
+        active_regions = _reticle_inventory(regions, wafer_grid, f"{field}.regions")
+        if not rated:
+            size = parse_bytes(tier.get("size") or sku.get("capacity"))
+            tier = {**tier, "size": _reticle_inventory(size, wafer_grid, f"{field}.size"), "regions": active_regions}
+
     instances = _count(tier.get("instances", catalog()["layout"]["default_instances"]), "memory instances")
     if sku["backend"] != "openram" and set(tier) & {"size", "regions", "active_banks_per_region"}:
         raise ValueError(f"{tier['technology']} fixes device capacity and per-device bandwidth; set instances instead")
-    length = float(tier.get("length_mm", medium.get("reference_route_mm", medium["reach_mm"])))
-    if not math.isfinite(length) or not 0 <= length <= medium["reach_mm"]:
-        raise ValueError(f"{tier['name']}: {length:g} mm exceeds {tier['attachment']} reach")
+    if placement:
+        tier = placement.attachment(tier, medium)
+    length, reach = attachment_length(medium, tier, f"hardware.tiers.{tier['name']}")
+    length = float(length)
+    if not math.isfinite(length) or length < 0 or (reach is not None and length > reach):
+        path = f"tiers.{tier['name']}.length_mm" if placement else tier["name"]
+        raise ValueError(f"{path}: {length:g} mm exceeds {tier['attachment']} reach")
     local = medium["geometry"] == "local"
-    m = _sram(tier, sku, die["node"], timing) if sku["backend"] == "openram" else _dram(tier, sku)
-    if sku.get("source") and sku["backend"] == "openram":
+    if sku.get("requires_rates") and not rated:
+        raise ValueError(f"hardware.tiers.{tier['name']}.rates: declare the installed device rates and geometry")
+    if rated:
+        from noblewoods.mixed_hardware import installed_dram, rate_memory
+
+        conflict = sorted(tier.keys() & {"size", "regions", "active_banks_per_region", "dram_timing_overrides"})
+        if wafer_grid:
+            conflict = [key for key in conflict if key != "regions"]
+        if conflict:
+            raise ValueError(f"hardware.tiers.{tier['name']}.rates: incompatible with {conflict}")
+        record, m = rate_memory(tier, sku, external=not local)
+        if wafer_grid:
+            m["capacity_bytes"] = _reticle_inventory(m["capacity_bytes"], wafer_grid,
+                                                     f"hardware.tiers.{tier['name']}.rates.capacity")
+            for key in ("bandwidth_bytes_per_s", "area_mm2", "leakage_w", "read_ceiling_bytes_per_s",
+                        "write_ceiling_bytes_per_s", "shared_ceiling_bytes_per_s"):
+                if m.get(key) is not None:
+                    m[key] = m[key] / regions * active_regions
+    else:
+        m = (_sram(tier, sku, storage.name, timing, track_trees=placement.track_trees if placement else None)
+             if sku["backend"] == "openram" else _dram(sku))
+    if not rated and sku.get("source") and sku["backend"] == "openram":
         m["source"] = f"{sku['source']} {m['source']}"
     bandwidth = m["bandwidth_bytes_per_s"]
-    area = m.get("area_mm2", sku.get("footprint_mm2", float()))
+    area = m.get("area_mm2", float())
+    key = f"memory.{sku.get('catalog_name', tier['technology'])}"
+    geometry = hbm_geometry(sku)
+    if geometry:
+        area = (placement.device_footprint_mm2(tier["name"]) if placement else
+                geometry["stack_max_width_mm"] * geometry["stack_max_length_mm"])
+        if "route_circuit" in medium and (pitch := geometry.get("minimum_pitch_um")):
+            medium = {**medium, "route_circuit": {**medium["route_circuit"], "bump_pitch_um": pitch,
+                                                "source": geometry["source"]}}
+    elif "footprint_mm2" in sku:
+        area = _catalog_default(key, sku, "footprint_mm2", "mm²")
     if medium["kind"] == "interposer_25d" and area:
-        gap = catalog()["layout"]["interposer_device_clearance_mm"]
+        gap = layout_default("interposer_device_clearance_mm", "mm")
         if length < gap:
             raise ValueError(f"{tier['name']}: interposer route {length:g} mm crosses a {gap:g} mm die clearance")
+    edge = _catalog_default(key, sku, "edge_mm", "mm") if "edge_mm" in sku else float()
+    physical_lanes = (record["data_io_bits"] if rated else sku.get("io_bits")) if not local else None
+    if medium.get("declared") and physical_lanes is None:
+        physical_lanes = _port_count(bandwidth, medium["gbps_per_lane"])
+    reserved_lanes = physical_lanes if medium.get("declared") else sku.get("io_bits")
     reservations = _port_geometry(used, medium, host, bandwidth, instances, tier["name"],
-                                  edge_floor=sku.get("edge_mm", float()), overlap=area,
+                                  lanes=reserved_lanes, edge_floor=edge, overlap=area,
                                   outside_area=area if medium["kind"] == "interposer_25d" else 0)
     if local:
         used[host]["on_die_mm2"] += area * instances
@@ -354,17 +641,49 @@ def _level(tier, dies, used, timing=None, host_clock_ghz=None, wafer_grid=None):
              "stacked_3d" if medium["geometry"] == "area" else
              "package_25d" if medium["kind"] == "interposer_25d" else "off_package"))
     for key in ("capacity_bytes", "bandwidth_bytes_per_s", "leakage_w"):
-        m[key] *= instances
+        if m.get(key) is not None:
+            m[key] *= instances
+    dram_energy = None
     # The configured SRAM banks have single shared ports, and DRAM reads and writes share DQ.
-    m["shared_ceiling_bytes_per_s"] = m["bandwidth_bytes_per_s"]
-    if sku["backend"] == "openram":
+    if rated:
+        for key in ("read_ceiling_bytes_per_s", "write_ceiling_bytes_per_s", "shared_ceiling_bytes_per_s"):
+            if m.get(key) is not None:
+                m[key] *= instances
+    if m.get("shared_ceiling_bytes_per_s") is None:
+        m["shared_ceiling_bytes_per_s"] = m["bandwidth_bytes_per_s"]
+    if rated and not local:
+        m["dram_timing"] = installed_dram(tier, record, m, instances)
+        m.setdefault("access_granularity_bytes", m["dram_timing"]["organization"]["burst_bytes"])
+        if medium.get("declared") and m.get("latency_ns") is None:
+            waits = m["dram_timing"]["timings_ns"]
+            m["latency_ns"] = waits["tRCD_read"] + waits["tCL"]
+            m["assumptions"]["latency_ns"] = "First data from a precharged bank: DRAM tRCD(read) plus tCL."
+    elif sku["backend"] == "openram":
+        if local:
+            m["addressable_regions"] = _count(tier.get("regions", sku["regions"]), "SRAM regions") * instances
         if {"dram_timing_overrides", "channel_interleave_bytes"} & tier.keys():
             raise ValueError(f"{tier['name']}: DRAM timings and channel striping apply only to a DRAM technology")
+    elif sku.get("study_memory"):
+        if "dram_timing_overrides" in tier:
+            raise ValueError(f"hardware.tiers.{tier['name']}.dram_timing_overrides: select a timed device profile")
     else:
+        qualify_device_record(tier.get("dram_timing_overrides"), f"hardware.tiers.{tier['name']}.dram_timing_overrides")
         m["dram_timing"] = derive_dram_timing(
             sku["technology"], m["bandwidth_bytes_per_s"], instances=instances, io_bits=sku["io_bits"],
             instance_capacity_bytes=parse_bytes(sku["capacity"]), overrides=tier.get("dram_timing_overrides"),
+            device_population=sku.get("organization"),
+            override_path=f"hardware.tiers.{tier['name']}.dram_timing_overrides",
         )
+        if assertions:
+            compiled = {"name": tier["name"], "dram_timing": m["dram_timing"]}
+            resolved, = assertions.overlay({"memory": [compiled]}, only={"memory"})["memory"]
+            m["dram_timing"] = resolved["dram_timing"]
+        population = sku.get("organization", {})
+        parallel_devices = population["components_per_instance"] if population.get("layout") == "parallel_rank" else 1
+        energy, dram_energy = core_budget(sku["backend"], m["dram_timing"], core_parallelism=parallel_devices)
+        m.update(energy)
+        m["leakage_w"] *= instances
+        m["source"] += f" {m['dram_timing']['source']} {dram_energy['source']}"
         m.setdefault("initial_row_state", "precharged")
         m["assumptions"]["initial_row_state"] = (
             "The reference first transaction starts with a precharged bank. Select another row state when specified.")
@@ -387,35 +706,66 @@ def _level(tier, dies, used, timing=None, host_clock_ghz=None, wafer_grid=None):
             m["assumptions"].pop(key, None)
     m["area_mm2"] = area * instances
     link = None
+    phase = None
+    study_device = None
     if not local:
         m["link"] = f"{tier['name']}_attachment"
-        physical_lanes = sku.get("io_bits")
-        link = _link(medium, bandwidth * instances, length, physical_lanes * instances if physical_lanes else None)
-        if timing:
-            dram = m.get("dram_timing")
-            apply_phy_timing(link, tier["attachment"], medium, length, corner=timing,
-                             command_clock_ghz=1 / dram["clock_ns"] if dram else None)
+        link = _link(medium, bandwidth * instances, length, physical_lanes * instances if physical_lanes else None,
+                     ports=instances, nodes=(die["node"],), technology=host_process.wiring_technology)
+        route = link.get("link_circuits", {}).get("routed_lane")
+        if sku["backend"] == "hbm" and route and "analytical_lane_rate_below_declared_dq_rate" in link.get(
+                "timing_unknown", ()):
+            raise ValueError(f"hardware.tiers.{tier['name']}.length_mm: {length:g} mm supports "
+                             f"{route['modeled_rate_gbps']:g} Gb/s per lane, below the installed "
+                             f"{route['installed_lane_gbps']:g} Gb/s. Shorten the route or select a slower interface")
+        if sku.get("study_memory"):
+            study_device = derive_dram_timing(
+                sku["technology"], m["bandwidth_bytes_per_s"], instances=instances, io_bits=sku["io_bits"],
+                instance_capacity_bytes=parse_bytes(sku["capacity"]),
+            )
+        dram = m.get("dram_timing") or study_device
+        if dram and "latency_ns" not in m:
+            times = dram["timings_ns"]
+            m["latency_ns"] = times["tRCD_read"] + times["tCL"]
+            m["assumptions"]["latency_ns"] = ("Precharged bank to first data at the device pins. "
+                "The completion path adds the LiteDRAM controller pipeline, DFI phase alignment and routed PHY.")
+        if timing or dram:
+            phase = device_phase_timing(link, dram) if dram else None
+            if phase is None:
+                apply_phy_timing(link, medium, length, corner=timing or "compact")
     else:
         m.pop("link", None)
-        if timing and die["role"] == "logic":
+        if timing and die["role"] == "logic" and not rated:
             m.setdefault("request_path", [])
             m.setdefault("controller_pipeline", controller_pipeline(
-                timing, tier["attachment"], td.SRAM_CLOCK_GHZ, host_clock_ghz=host_clock_ghz,
-                device_links=0, dram=False,
+                timing, td.SRAM_CLOCK_GHZ, host_clock_ghz=host_clock_ghz,
+                device_links=0, dram=False, shared_clock=shared_clock,
             ))
     if tier.get("source"):
-        m["source"] += f" Configuration: {tier['source']}"
+        m["source"] = f"{m.get('source', '')} Configuration: {tier['source']}".strip()
     detail = {"delivery": "bank-local SRAM H-tree" if local else "controller to bank-local ports",
-              "technology": tier["technology"], "attachment": tier["attachment"], "host": host,
-              "instances": instances, "route_mm": length, "max_reach_mm": medium["reach_mm"],
+              "technology": sku.get("catalog_name", tier["technology"]), "attachment": tier["attachment"], "host": host,
+              "instances": instances, "route_mm": length, "max_reach_mm": reach,
               "area_mm2": area * instances, "latency_ns": m.get("latency_ns"),
-              "source": m["source"], "assumptions": {
+              "source": m.get("source", ""), "assumptions": {
                   **sku.get("assumptions", {}), **m["assumptions"], **tier.get("assumptions", {}),
               },
-              "bank_regions": tier.get("regions", sku["regions"]) if sku["backend"] == "openram" else None,
+              "bank_regions": tier.get("regions", sku["regions"]) if not rated and sku["backend"] == "openram" else None,
               "bank_stripe_bytes": (tier.get("regions", sku["regions"]) * td.SRAM_WORD_BITS / BITS_PER_BYTE
-                                    if sku["backend"] == "openram" else None),
+                                    if not rated and sku["backend"] == "openram" else None),
               **reservations}
+    if dram_energy is not None:
+        detail["dram_energy"] = dram_energy
+    if "organization" in sku:
+        detail["device_organization"] = sku["organization"]
+    if rated:
+        detail["authored_rates"] = record
+        if wafer_grid:
+            detail.update(bank_regions=active_regions,
+                          bank_stripe_bytes=active_regions * td.SRAM_WORD_BITS / BITS_PER_BYTE)
+    if study_device:
+        detail["study_memory"] = True
+        detail["controller_device"] = study_device
     proxies = {**_proxy_inputs(sku.get("proxy_inputs", {})), **_proxy_inputs(medium.get("proxy_inputs", {}))}
     if proxies:
         detail["proxy_inputs"] = proxies
@@ -423,7 +773,92 @@ def _level(tier, dies, used, timing=None, host_clock_ghz=None, wafer_grid=None):
         detail["phy"] = {"lanes": link["lanes"], "lane_rate_gbps": link.get("lane_rate_gbps", medium.get("gbps_per_lane")),
                          "scope": "per rank; " + ("published device data lanes" if physical_lanes
                                                    else "parallel lanes sized to allocated payload bandwidth")}
+        if geometry and route:
+            lane = route
+            organization = sku["organization"]
+            phy = hbm_phy_area(geometry, organization["channels_per_instance"], organization["dq_bits_per_channel"],
+                               lane["cell_area_um2_per_lane"])
+            width, length_mm = hbm_placement_minimum_mm(geometry)
+            field = "stack_bump_map_mm2_per_stack" if "columns" in geometry else "minimum_stack_package_mm2"
+            detail["phy"].update(phy, **{field: width * length_mm},
+                                 route_basis="floorplan" if placement else "design route length")
+            landing = phy["interface_area_mm2_per_stack"]
+            for port in used[host]["edge_ports"]:
+                if port["owner"] == tier["name"]:
+                    port["minimum_landing_mm2"] = landing
+            used[host]["phy_landing_mm2"] += landing * instances
+    if "node" in tier:
+        detail["node"] = storage.name
+    if phase:
+        detail["memory_interface"] = phase
     return m, link, detail
+
+
+def _tier_process(tier, sku, medium, die):
+    field = f"hardware.tiers.{tier['name']}.node"
+    if sku["backend"] != "openram":
+        if "node" in tier:
+            raise ValueError(f"{field}: this memory device uses the process of its declared memory technology")
+        return None
+    host_node = process_node(die["node"], f"hardware.dies.{die['name']}.node")
+    value = tier.get("node", host_node.name)
+    if medium["geometry"] == "local":
+        return on_die_node(value, host_node, field)
+    return process_node(value, field)
+
+
+def _cache_level(tier, dies, used, timing, host_clock_ghz, placement, wafer_grid, *, shared_clock):
+    from noblewoods.cache_tier import characterize, geometry
+
+    _keys(tier, ["name", "kind", "host", "size", "cache", "arrays"], ["source", "scope", "wafer_reticle"])
+    name = tier["name"]
+    path = f"tiers.{name}"
+    host = tier["host"]
+    if host not in dies or dies[host]["role"] != "logic":
+        raise ValueError(f"{path}.host: cache must be on the consuming logic die")
+    if type(tier["size"]) not in (str, int, float):
+        raise ValueError(f"{path}.size: expected a byte count")
+    try:
+        size = parse_bytes(tier["size"])
+    except ValueError as exc:
+        raise ValueError(f"{path}.size: {exc}") from exc
+    config = geometry(tier["cache"], size, f"{path}.cache")
+    memory = characterize(config, size, tier["arrays"], dies[host]["node"], f"{path}.arrays")
+    memory.update(name=name, kind="cache", location="on_die", cache=tier["cache"], staged_through=[],
+                  io_included=False, scope=tier.get("scope", "per_chip"))
+    if timing:
+        memory["request_path"] = []
+        pipeline = controller_pipeline(
+            timing, tier["arrays"]["clock_ghz"], host_clock_ghz=host_clock_ghz,
+            device_links=len(memory["request_path"]), dram=False, shared_clock=shared_clock)
+        # The shared SRAM helper supplies the ordinary SRAM preset clock.
+        # The tagged arrays receive requests in their own declared clock domain.
+        pipeline["clock_ghz"] = tier["arrays"]["clock_ghz"]
+        pipeline["source"] = "Cache requests enter the declared array clock domain before tag and data service."
+        memory["controller_pipeline"] = pipeline
+    if tier.get("source"):
+        memory["source"] += f" Configuration: {tier['source']}"
+    area = memory["area_mm2"]
+    used[host]["on_die_mm2"] += area
+    used[host]["on_die_tiers"].append(name)
+    detail = {"delivery": "serial tag and data arrays on the consuming die",
+              "technology": "sram", "attachment": "on_die", "host": host, "instances": 1,
+              "area_mm2": area, "latency_ns": memory["latency_ns"], "source": memory["source"],
+              "cache": memory["cache_array"], "bank_regions": 1 if placement else None,
+              "bank_stripe_bytes": config.line_bytes if placement else None}
+    if placement:
+        detail["delivery"] = "placed cache island reached through the consuming array-side hub"
+    if wafer_grid is not None:
+        reticles = [(region["row"], region["column"]) for region in wafer_grid["reticles"]]
+        reticle = tier.get("wafer_reticle", reticles[0])
+        if (not isinstance(reticle, (tuple, list)) or len(reticle) != len(reticles[0])
+                or any(type(coordinate) is not int for coordinate in reticle) or tuple(reticle) not in reticles):
+            raise ValueError(f"{path}.wafer_reticle: expected the row and column of an installed reticle")
+        detail["wafer_reticle"] = tuple(reticle)
+        detail["delivery"] = "fixed tagged island on the reticle mesh"
+    elif "wafer_reticle" in tier:
+        raise ValueError(f"{path}.wafer_reticle: requires system.wafer_stitch")
+    return memory, None, detail
 
 
 def _minimum_ports(topology, group):
@@ -440,41 +875,75 @@ def _minimum_ports(topology, group):
     raise ValueError(f"unknown logic network topology {topology!r}")
 
 
-def _network_link(network, dies, used, group, timing=None):
-    _keys(network, ["attachment", "host", "lanes", "lane_gbps", "links_per_rank", "topology"], ["reach_mm", "length_mm", "source", "assumptions"])
+def with_network_energy(link, declaration, path):
+    """A timing-only installation can leave the link price explicitly unknown."""
+    enabled = declaration.get("price_energy", True)
+    if type(enabled) is not bool:
+        raise ValueError(f"{path}.price_energy: expected a Boolean")
+    if enabled:
+        return
+    link.update(energy_pj_per_bit=None, fixed_pj_per_bit=None, switching_pj_per_toggle=None)
+    link["assumptions"]["energy_pj_per_bit"] = "The declaration does not use the attachment's energy estimate."
+
+
+def _network_fields(network, field):
+    if not isinstance(network, Mapping):
+        raise ValueError(f"{field}: expected a mapping")
+    if "endpoint_profile" in network:
+        raise ValueError(f"{field}.endpoint_profile: unrecognized field")
+    try:
+        _keys(network, ["attachment", "host", "lanes", "lane_gbps", "links_per_rank", "topology"],
+              ["reach_mm", "length_mm", "source", "assumptions", "endpoint_energy_split", "switch_forwarding", "price_energy", "transfer_clock_ghz"])
+    except ValueError as exc:
+        raise ValueError(f"{field}: {exc}") from None
+    for name in ("host", "attachment", "topology"):
+        if not isinstance(network[name], str) or not network[name]:
+            raise ValueError(f"{field}.{name}: expected a nonempty name")
+    exchange_inputs(network["topology"], network.get("endpoint_energy_split"), network.get("switch_forwarding"), field)
+
+
+def _network_link(network, dies, used, group, path):
+    topology = network["topology"]
+    try:
+        required = _minimum_ports(topology, group)
+    except ValueError as exc:
+        raise ValueError(f"{path}.topology: {exc}") from None
     medium = _sku(network["attachment"], "attachments")
     host = network["host"]
-    if host not in dies:
-        raise ValueError(f"logic link host {host!r} is not a declared die")
+    if not isinstance(host, str) or host not in dies:
+        raise ValueError(f"{path}.host: {host!r} is not a declared die")
     if dies[host]["role"] != "logic":
-        raise ValueError(f"logic link host {host!r} must be a logic die")
-    lanes = _count(network["lanes"], "network lanes")
+        raise ValueError(f"{path}.host: {host!r} must be a logic die")
+    lanes = _count(network["lanes"], f"{path}.lanes")
     # Network widths are lane counts and rates (equivalent full-duplex pairs for SerDes).
     # Nominal operating limits are checked separately from routing density.
-    rate = _positive(network["lane_gbps"], "network lane rate")
+    rate = _positive(network["lane_gbps"], f"{path}.lane_gbps")
     if rate > medium["gbps_per_lane"]:
-        raise ValueError(f"{rate:g} Gb/s/lane is unsupported by logic link {network['attachment']}")
+        raise ValueError(f"{path}.lane_gbps: {rate:g} Gb/s/lane is unsupported by logic link {network['attachment']}")
     if "reach_mm" in network and "length_mm" in network:
-        raise ValueError("state only length_mm for the network route length")
-    length = float(network.get("length_mm", network.get("reach_mm", medium["reference_route_mm"])))
-    if not 0 <= length <= medium["reach_mm"]:
-        raise ValueError(f"logic link length {length:g} mm exceeds {network['attachment']} reach")
-    ports = _count(network["links_per_rank"], "links per rank")
-    required = _minimum_ports(network["topology"], group)
+        raise ValueError(f"{path}.length_mm: specify one network route length")
+    length_key = "reach_mm" if "reach_mm" in network else "length_mm"
+    length, reach = attachment_length(medium, network, path, field=length_key)
+    if length < 0 or (reach is not None and length > reach):
+        raise ValueError(f"{path}.{length_key}: {length:g} mm exceeds {network['attachment']} reach")
+    ports = _count(network["links_per_rank"], f"{path}.links_per_rank")
     if ports < required:
-        raise ValueError(f"{network['topology']} over {group} peers requires {required} ports per rank, got {ports}")
+        raise ValueError(f"{path}.links_per_rank: {topology} over {group} peers requires {required} ports per rank, got {ports}")
     bw = _port_rate(lanes, rate)
-    _port_geometry(used, medium, host, bw, ports, network["attachment"])
-    link = _link(medium, bw, length, lanes)
-    if timing:
-        apply_phy_timing(link, network["attachment"], medium, length, corner=timing, lane_gbps=rate)
+    _port_geometry(used, medium, host, bw, ports, network["attachment"], lanes=lanes)
+    host_process = process_node(dies[host]["node"], f"{path}.host")
+    link = _link(medium, bw, length, lanes, nodes=(dies[host]["node"],), technology=host_process.wiring_technology)
+    if "transfer_clock_ghz" in network:
+        link["transfer_clock_ghz"] = _positive(network["transfer_clock_ghz"], f"{path}.transfer_clock_ghz")
+    with_network_energy(link, network, path)
     if network.get("source"):
         link["source"] += f" Configuration: {network['source']}"
-    return link, {"topology": network["topology"], "links_per_chip": ports}
+    return link, {"topology": network["topology"], "links_per_chip": ports,
+                  **{key: network[key] for key in ("endpoint_energy_split", "switch_forwarding") if key in network}}
 
 
 def _assemble_network(system, dies, used, timing=None):
-    _keys(system, ["packages", "ranks_per_package"], ["within", "between", "wafer_stitch", "source", "assumptions"])
+    _keys(system, ["packages", "ranks_per_package"], _SYSTEM_FIELDS)
     packages = _count(system["packages"], "packages")
     ranks = _count(system["ranks_per_package"], "ranks per package")
     system = {key: val for key, val in system.items() if val is not None}
@@ -482,16 +951,22 @@ def _assemble_network(system, dies, used, timing=None):
             {"between"} if packages > 1 else set()):
         raise ValueError("provide system.within for multi-rank packages and system.between for multi-package systems; "
                          "use null to remove an inherited link for a single rank or package")
-    if "within" in system and system["within"]["attachment"] != "cache_bridge":
-        raise ValueError("use the interposer/bridge attachment for an intra-package collective")
-    if "between" in system and system["between"]["attachment"] not in {"scaleup_board", "scaleup_optical"}:
-        raise ValueError("use a board or optical attachment for an inter-package collective")
+    attachments = catalog()["attachments"]
+    for name in ("within", "between"):
+        if name in system:
+            network = system[name]
+            if not isinstance(network, Mapping):
+                raise ValueError(f"hardware.system.{name}: expected a mapping")
+            attachment = network.get("attachment")
+            allowed = {key for key, medium in attachments.items() if medium.get("network_scope") == name}
+            if not isinstance(attachment, str) or attachment not in allowed:
+                raise ValueError(f"hardware.system.{name}.attachment: use {' or '.join(sorted(allowed))}")
     names = set(system) & {"within", "between"}
     links = {}
     interconnects = {}
     for name in sorted(names):
         links[f"fabric_{name}"], interconnects[name] = _network_link(
-            system[name], dies, used, ranks if name == "within" else packages, timing)
+            system[name], dies, used, ranks if name == "within" else packages, f"hardware.system.{name}")
         interconnects[name]["link"] = f"fabric_{name}"
     # For a single network dimension the existing alpha-beta path prices the full topology.
     # Hierarchy has two physical link rates, selected per collective by the hierarchy backend.
@@ -508,20 +983,15 @@ def _validate_dies(data):
         if _count(die.get("count", limits["dies_per_record"]), "physical die count") != limits["dies_per_record"]:
             raise ValueError(f"{die['name']}: one connected physical die per die record; use package ranks to scale out")
         die["count"] = limits["dies_per_record"]
+        process_node(die["node"], f"hardware.dies.{die['name']}.node")
+        if not isinstance(die["role"], str) or die["role"] not in {"logic", "io"}:
+            raise ValueError(f"hardware.dies.{die['name']}.role: unsupported die role {die['role']!r}")
         die["area_mm2"] = _positive(die["area_mm2"], "physical die area")
-        is_wafer = data["logic"]["profile"] == "wafer_like" and die["role"] == "logic"
-        outline_limit = limits["wafer_budget_mm2"] if is_wafer else limits["reticle_budget_mm2"]
-        if die["area_mm2"] > outline_limit:
-            raise ValueError(f"{die['name']} requests {die['area_mm2']:g} mm², above the {outline_limit:g} mm² "
-                             "outline limit for this die class")
-        if die["node"] != "freepdk45":
-            raise ValueError(f"{die['name']}: choose freepdk45 for a characterized 45 nm logic/SRAM carrier")
-        if die["role"] not in {"logic", "io"}:
-            raise ValueError(f"{die['name']}: unsupported die role {die['role']!r}")
     compute = [die for die in dies.values() if die["role"] == "logic"]
     carrier = [die for die in dies.values() if die["role"] == "io"]
     if len(compute) != 1:
-        raise ValueError("a rank requires exactly one compute die; disconnected logic dies cannot pool area or throughput")
+        raise ValueError("hardware.dies: a rank requires exactly one compute die; disconnected logic dies need "
+                         "an explicit delivery route with its own clock crossing and port budget")
     decl = data.get("carrier_link")
     if (decl is None and carrier) or len(carrier) > 1 or (decl is not None and len(carrier) != 1):
         raise ValueError("a separate I/O carrier needs an explicit route; declare one carrier die and its carrier_link")
@@ -532,9 +1002,51 @@ def _validate_dies(data):
     return dies, compute[0], carrier[0] if carrier else None
 
 
-def _add_delivery(data, die, carrier, levels, topology, links, used, profile, timing=None):
+def _check_processes(data, dies, compute, carrier):
+    """Stop before characterization if the selected physical components cannot compose."""
+    from noblewoods.backends import openram
+
+    compute_process = process_node(compute["node"], f"hardware.dies.{compute['name']}.node")
+    for tier in _named(data["tiers"], "memory level").values():
+        field = f"hardware.tiers.{tier['name']}"
+        if not isinstance(tier.get("host"), str) or tier["host"] not in dies:
+            raise ValueError(f"{field}.host: give a declared die name")
+        if tier.get("kind") == "cache":
+            continue  # Tagged array qualification is checked by the cache compiler.
+        _tier_fields(tier)
+        die = dies[tier["host"]]
+        if not isinstance(tier["technology"], str) or not isinstance(tier["attachment"], str):
+            raise ValueError(f"{field}: technology and attachment must be names")
+        sku = _sku(tier["technology"], "memory")
+        medium = _sku(tier["attachment"], "attachments")
+        storage = _tier_process(tier, sku, medium, die)
+        if storage:
+            tech = storage.require("openram_technology", f"{field}.node")
+            if not openram.available(tech):
+                raise ValueError(f"{field}.node: {storage.name} has no qualified OpenRAM {tech} macro table")
+            if storage.name != die["node"]:
+                raise ValueError(f"{field}.attachment: no characterized {storage.name} to {die['node']} "
+                                 f"endpoint pair for {tier['attachment']}")
+    if carrier and compute_process.name != carrier["node"]:
+        raise ValueError(f"hardware.carrier_link.attachment: no characterized {compute_process.name} to "
+                         f"{carrier['node']} endpoint pair for {data['carrier_link']['attachment']}")
+    for die in dies.values():
+        process_node(die["node"], f"hardware.dies.{die['name']}.node").require(
+            "wiring_technology", f"hardware.dies.{die['name']}.node")
+    return compute_process
+
+
+def _controller_crossing_asserted(assertions, tier):
+    prefix = f"memory.{tier}.controller_pipeline.clock_crossing."
+    return assertions is not None and any(path.startswith(prefix) for path in assertions.entries)
+
+
+def _add_delivery(data, die, carrier, levels, topology, links, used, profile, timing=None, placed=None,
+                  assertions=None):
     from noblewoods.fabric_routes import controller_route
 
+    process = process_node(die["node"], f"hardware.dies.{die['name']}.node")
+    shared_clock = clock_mode(data) == "shared" or process.wiring_technology != td.SILICON_TECH
     for mem in levels:
         stages = mem.get("staged_through", ())
         for stage in stages:
@@ -543,154 +1055,459 @@ def _add_delivery(data, die, carrier, levels, topology, links, used, profile, ti
                 raise ValueError(f"{mem['name']}: staging buffer {stage!r} must be in compute-local SRAM; "
                                  "carrier staging requires directional link routing")
     peak = max(profile["ingress"]["peak_bytes_per_s"].values())
-    clock = profile["compute"][0]["freq_ghz"]
-    nonlocal_levels = [mem for mem in levels if mem.get("link") or topology[mem["name"]]["host"] != die["name"]]
+    clock = routing_clock(profile)
+    nonlocal_levels = [mem for mem in levels if topology[mem["name"]]["attachment"] != "on_die"
+                       or topology[mem["name"]]["host"] != die["name"]]
     if not nonlocal_levels:
-        return {}, {}
+        return placed[0] if placed else {}, {}
 
-    def route(host):
+    def route(host, tier=None):
+        if placed is not None:
+            routes, tier_routes = placed
+            name = tier_routes[tier] if tier is not None else f"{host['name']}_controller_to_bank"
+            detail = routes[name]
+            return detail["link"], detail
         name = f"{host['name']}_controller_to_bank"
+        node = process_node(host["node"], f"hardware.dies.{host['name']}.node")
         link, detail = controller_route(name, host["area_mm2"], profile["array_count"], clock, peak,
-                                        route_length_mm=host.get("controller_length_mm"))
+                                        route_length_mm=host.get("controller_length_mm"),
+                                        technology=node.wiring_technology)
         if timing:
             link.update(transfer_clock_ghz=clock, transfer_stripes=profile["array_count"])
         links[name] = link
         used[host["name"]]["controller_route_mm2"] = detail["area_mm2"]
         return name, {**detail, "link": name}
 
-    compute_name, compute_route = route(die)
-    delivery = {die["name"]: compute_route}
+    if placed is None or carrier:
+        compute_name, compute_route = route(die)
+    else:
+        compute_name, compute_route = None, None
+    delivery = {die["name"]: compute_route} if placed is None else placed[0]
     carrier_path = []
     carrier_detail = {}
     if carrier:
-        carrier_name, carrier_route = route(carrier)
-        delivery[carrier["name"]] = carrier_route
+        if placed is None:
+            carrier_name, carrier_route = route(carrier)
+            delivery[carrier["name"]] = carrier_route
+        else:
+            carrier_name, carrier_route = None, {"capacity_bytes_per_s": peak}
         decl = data["carrier_link"]
         medium = _sku(decl["attachment"], "attachments")
         if medium["kind"] != "hybrid_bond_3d":
             raise ValueError("carrier_link needs a hybrid-bond attachment")
         window = _positive(decl["window_mm2"], "carrier bond window area")
-        length = float(decl.get("length_mm", medium.get("reference_route_mm", medium["reach_mm"])))
-        if not 0 <= length <= medium["reach_mm"]:
+        length, reach = attachment_length(medium, decl, "hardware.carrier_link")
+        length = float(length)
+        if length < 0 or (reach is not None and length > reach):
             raise ValueError(f"carrier link length {length:g} mm exceeds {decl['attachment']} reach")
-        pitch_mm = medium["pitch_um"] / 1000
-        fitted = math.floor(window * medium["data_fraction"] / pitch_mm**2)
+        pitch_mm, fraction = _bond_geometry(medium)
+        fitted = parallel_payload_capacity(medium, math.floor(window * fraction / pitch_mm**2))
         path_peak = min(peak, compute_route["capacity_bytes_per_s"], carrier_route["capacity_bytes_per_s"])
         lanes = min(_port_count(path_peak, medium["gbps_per_lane"]), fitted)
         if lanes < 1:
             raise ValueError(f"carrier bond window of {window:g} mm² cannot fit one payload lane")
         rate = _port_rate(lanes, medium["gbps_per_lane"])
+        if medium.get("declared"):
+            rate = min(rate, path_peak)
         name = "carrier_bond"
-        links[name] = _link(medium, rate, length, lanes)
+        host_process = process_node(die["node"], f"hardware.dies.{die['name']}.node")
+        links[name] = _link(medium, rate, length, lanes, technology=host_process.wiring_technology)
         if timing:
             bond = links[name]
-            apply_phy_timing(bond, decl["attachment"], medium, length, corner=timing)
+            apply_phy_timing(bond, medium, length, corner=timing)
             missing = tuple(stage for stage in bond.get("timing_unknown", ()) if stage != "phy_clock_handoff")
             bond["timing_unknown"] = (*missing, "carrier_link_clock_handoff")
         for host in (die, carrier):
-            _port_geometry(used, medium, host["name"], rate, 1, name, overlap=window)
-        carrier_path = [carrier_name, name]
+            _port_geometry(used, medium, host["name"], rate, 1, name, lanes=lanes, overlap=window)
+        carrier_path = [link for link in (carrier_name, name) if link is not None]
         carrier_detail = {"source": decl.get("source", medium["source"]), "window_mm2": window,
+                          **({"attachment": decl["attachment"]} if medium.get("declared") else {}),
                           "from": carrier["name"], "to": die["name"],
                           "active_lanes": lanes, "capacity_bytes_per_s": rate, "route_mm": length,
-                          "pitch_um": medium["pitch_um"], "used_pad_area_mm2": lanes * pitch_mm**2 / medium["data_fraction"]}
+                          "pitch_um": pitch_mm * 1000,
+                          "used_pad_area_mm2": parallel_signals(medium, lanes)["signal_lanes"] * pitch_mm**2 / fraction}
 
     for mem in nonlocal_levels:
         detail = topology[mem["name"]]
+        dram = mem.get("dram_timing")
+        controller_device = dram or detail.get("controller_device")
+        controller_fifo = shared_clock or _controller_crossing_asserted(assertions, mem["name"])
         port = [mem["link"]] if mem.get("link") else []
         carrier_attached = detail["host"] != die["name"]
-        mem["link"] = port + (carrier_path if carrier_attached else []) + [compute_name]
-        if timing:
+        carrier_local = bool(placed is not None and carrier_attached and detail["attachment"] == "on_die")
+        upstream = ["carrier_bond"] if carrier_local else carrier_path if carrier_attached else []
+        bank_name, bank_route = compute_name, compute_route
+        on_carrier = carrier_name if carrier_attached else None
+        if placed is not None:
+            if carrier_attached and not carrier_local:
+                on_carrier, carrier_route = route(carrier, mem["name"])
+                upstream = ([on_carrier] if on_carrier else []) + upstream
+            elif not carrier_attached:
+                bank_name, bank_route = route(die, mem["name"])
+        mem["link"] = port + upstream + ([bank_name] if bank_name else [])
+        if controller_device or (timing and detail["bank_regions"] is not None):
             mem.setdefault("request_path", list(reversed(mem["link"])))
-            dram = mem.get("dram_timing")
-            mem.setdefault("controller_pipeline", controller_pipeline(
-                timing, detail["attachment"], 1 / dram["clock_ns"] if dram else clock,
-                host_clock_ghz=clock, device_links=len(port), dram=bool(dram),
-            ))
+            if "controller_pipeline" not in mem:
+                if controller_device:
+                    pipe, _, estimate = timed_controller_pipeline(
+                        controller_device, timing or "compact", host_clock_ghz=clock,
+                        device_links=len(port), interface=detail.get("memory_interface"), installed=True,
+                        shared_clock=controller_fifo,
+                    )
+                    if dram is None:
+                        pipe["controller_burst_bytes"] = controller_device["organization"]["burst_bytes"]
+                        # The idealized study specifies its installed device rate. Size the digital
+                        # word path to carry that interface and reserve the replicated circuit cost.
+                        total_bursts = controller_device["instances"] * controller_device["organization"]["pseudochannels_per_instance"]
+                        words = math.ceil(mem["bandwidth_bytes_per_s"] /
+                                          (total_bursts * pipe["controller_burst_bytes"] * pipe["clock_ghz"] * HZ_PER_GHZ))
+                        if words > 1:
+                            for field in ("burst_port_bits", "area_mm2", "standby_w"):
+                                pipe[field] *= words
+                            pipe["activity_pj_per_burst"] = {
+                                direction: value * words for direction, value in pipe["activity_pj_per_burst"].items()}
+                            for field in ("slices_per_instance", "leakage_w_per_instance"):
+                                estimate[field] *= words
+                            estimate["default_basis"] += " The ideal device declaration reserves parallel word ports."
+                    if estimate:
+                        detail["controller_characterization"] = estimate
+                        if basis := estimate.get("default_basis"):
+                            for field in ("area_mm2", "standby_w", "activity_pj_per_burst", "burst_port_bits"):
+                                if field in pipe:
+                                    mem["assumptions"][f"controller_pipeline.{field}"] = f"Default assumption. {basis}"
+                        if basis := controller_device.get("array_default_basis"):
+                            for field in ("organization.bank_groups", "organization.banks_per_pseudochannel", "timings_ns"):
+                                mem["assumptions"][f"dram_timing.{field}"] = f"Default assumption. {basis}"
+                else:
+                    pipe = controller_pipeline(
+                        timing or "compact", clock,
+                        host_clock_ghz=clock, device_links=len(port), dram=False, shared_clock=shared_clock,
+                    )
+                mem["controller_pipeline"] = pipe
             detail["request_path"] = mem["request_path"]
             detail["controller_pipeline"] = mem["controller_pipeline"]
+            controller_area = (mem["controller_pipeline"] or {}).get("area_mm2")
+            if type(controller_area) in (int, float) and 0 < controller_area < math.inf:
+                used[detail["host"]]["controller_core_mm2"] = (
+                    used[detail["host"]].get("controller_core_mm2", float()) + controller_area)
         if carrier_attached:
             detail["bond_area_mm2_per_host"] = carrier_detail["used_pad_area_mm2"]
             detail["pad_area_mm2_per_stack"] = carrier_detail["used_pad_area_mm2"]
-        detail["delivery"] = ("carrier wire → hybrid bond → compute wire → bank"
-                              if carrier_attached else "controller wire → bank")
+        detail["delivery"] = ("SRAM root → hybrid bond → compute wire → bank" if carrier_local else
+                              "carrier wire → hybrid bond → compute wire → bank" if carrier_attached else
+                              "controller wire → bank")
         detail["controller_path_bytes_per_s"] = min(
-            [compute_route["capacity_bytes_per_s"]] +
-            ([delivery[carrier["name"]]["capacity_bytes_per_s"], carrier_detail["capacity_bytes_per_s"]]
+            [bank_route["capacity_bytes_per_s"]] +
+            ([detail.get("controller_path_bytes_per_s", peak), carrier_detail["capacity_bytes_per_s"]]
+             if carrier_local else [carrier_route["capacity_bytes_per_s"], carrier_detail["capacity_bytes_per_s"]]
              if carrier_attached else []))
+        pipeline, requested = mem.get("controller_pipeline"), mem.get("request_path")
+        if (controller_device and isinstance(pipeline, dict)
+                and type(pipeline.get("request_bytes")) is int and pipeline["request_bytes"] > 0
+                and isinstance(requested, (list, tuple))):
+            command_bytes = pipeline["request_bytes"]
+            paths = [(bank_name, bank_route)]
+            if carrier_attached:
+                paths.append(("carrier_bond", carrier_detail))
+                if not carrier_local:
+                    paths.append((on_carrier, carrier_route))
+            if any(name in requested for name, _ in paths):
+                detail["controller_command_bytes_per_burst"] = command_bytes
+                detail["controller_path_bytes_per_s"] = min(
+                    min(route["capacity_bytes_per_s"],
+                        (route.get("routing_capacity_bytes_per_s") or route["capacity_bytes_per_s"]) /
+                        (1 + requested.count(name) * command_bytes / mem["access_granularity_bytes"]))
+                    if name in requested else route["capacity_bytes_per_s"]
+                    for name, route in paths
+                )
+    if placed is not None:
+        delivery = {row["host"] if sum(other["host"] == row["host"] for other in delivery.values()) == 1
+                    else name: row for name, row in delivery.items()}
     return delivery, carrier_detail
 
 
 def _bandwidth_report(hw, topology, profile, classes):
+    from noblewoods.mixed_hardware import rate_stream_ceiling
+
     peak = profile["ingress"]["peak_bytes_per_s"]
+    clocks = hw.meta.get("_clock_domains", {})
+    matrix_name = profile["compute"][0]["name"]
+    if (matrix_clock := clocks.get(f"compute:{matrix_name}")) is not None:
+        previous = profile["compute"][0]["freq_ghz"]
+        factor = matrix_clock.ghz / previous
+        peak = {fmt: rate * factor for fmt, rate in peak.items()}
+        profile["ingress"]["peak_bytes_per_s"] = peak
+        ingress = profile["ingress"]
+        if "per_array_bytes_per_s" in ingress:
+            ingress["per_array_bytes_per_s"] = {
+                fmt: rate * factor for fmt, rate in ingress["per_array_bytes_per_s"].items()}
+        hw.meta["fabric"]["logic"]["peak_macs_per_s"] = {
+            fmt: rate * factor for fmt, rate in profile["peak_macs_per_s"].items()}
+    exp = profile.get("exponential_issue")
+    if exp and (vector_clock := clocks.get(f"compute:{exp['unit']}")) is not None:
+        exp["operations_per_s_per_rank"] *= vector_clock.ghz / exp["clock_ghz"]
+        exp["clock_ghz"] = vector_clock.ghz
     port = _preferred_weight_port(peak)
     memory = {level.name: level for level in hw.memory}
     for name, detail in topology.items():
         level = memory[name]
+        if (pipe := detail.get("controller_pipeline")) and (clock := clocks.get(f"controller:{name}")):
+            if pipe["clock_ghz"] != clock.ghz:
+                detail["controller_pipeline"] = level.controller_pipeline
         attachment_name = f"{name}_attachment"
         attachment = hw.links.get(attachment_name)
+        gap_rates = [topology[stage]["sram_gap_port_bytes_per_s"] /
+                     (1 + topology[stage]["sram_gap_bytes_per_read_byte"])
+                     for stage in level.staged_through or () if topology[stage].get("sram_gap")]
         # Traffic to a reserved staging tier writes and reads at the shared SRAM port.
         stages = [memory[stage].bandwidth_bytes_per_s / 2 for stage in (level.staged_through or ())]
         device = dram_bandwidth(level) if level.dram_timing else None
         if device is not None:
             detail["dram_timing"] = device
             detail["controller_stripe_bytes"] = level.channel_interleave_bytes
-        device_stream = (level.bandwidth_bytes_per_s * level.stream_efficiency if device is None
-                         else device["effective_bytes_per_s"])
+        if controller := detail.get("controller_characterization"):
+            host = next(die for die in hw.meta["fabric"]["dies"] if die["name"] == detail["host"])
+            controller_power(hw, level, controller, device, host_area_mm2=host["area_mm2"],
+                             declared_device=detail.get("controller_device"))
+        if hw.meta.get("rate_inputs"):
+            device_stream = rate_stream_ceiling(level, device)
+            stages = [rate_stream_ceiling(memory[stage], None, staged=True) for stage in level.staged_through or ()]
+        else:
+            device_stream = (level.bandwidth_bytes_per_s * level.stream_efficiency if device is None
+                             else device["effective_bytes_per_s"])
+        tagged_hit_rate = None
+        if level.kind == "cache" and level.cache_array:
+            line = level.access_granularity_bytes
+            tagged_hit_rate = line / (level.cache_array["lookup_service_s"] + line / device_stream)
+            arrays = level.cache["banks"] * level.cache["slices"]
+            device_stream = (tagged_hit_rate / arrays
+                             if level.cache.get("port_schedule", "single_bank_bound") == "single_bank_bound"
+                             else tagged_hit_rate)
         rates = {"device stream": device_stream,
                  "external attachment": attachment.bandwidth_bytes_per_s if attachment else None,
                  "bank delivery": detail.get("controller_path_bytes_per_s"),
-                 "staging read and write": min(stages) if stages else None,
-                 "weight register intake": port if name not in classes or "weight" in classes[name] else None}
+                 "staging read and write": min(stages + gap_rates) if stages else None,
+                 "weight register intake": port if (level.kind == "cache" or name not in classes
+                                                   or "weight" in classes[name]) else None}
+        if tagged_hit_rate is not None:
+            rates["serial tag and data hit"] = rates.pop("device stream")
+        if clocks:
+            from noblewoods.clock_domains import handoffs
+            from noblewoods.mappers.base import LevelTraffic
+
+            granule = level.access_granularity_bytes
+            if granule:
+                bridges = hw.meta["_clock_bridges"]
+                work = handoffs(hw, {name: {"port": LevelTraffic(read_bytes=granule)}}, (matrix_name,))
+                service = sum(words * bridges[pair].seconds() / bridges[pair].parallel_words
+                              for pair, words in work.items())
+                if service:
+                    rates["clock handoff"] = granule / service
+            path = (level.link,) if isinstance(level.link, str) else (level.link or ())
+            ports = [hw.links[link].bandwidth_bytes_per_s for link in path if hw.links[link].bandwidth_bytes_per_s]
+            if ports and rates["bank delivery"] is not None:
+                rates["bank delivery"] = min(*ports, rates["bank delivery"])
         active_rates = {key: value for key, value in rates.items() if value is not None}
         binding = min(active_rates, key=lambda key: (active_rates[key], key != "weight register intake"))
         scope = "weight delivery ceiling, all eligible banks occupied" if rates["weight register intake"] is not None else "tier delivery ceiling; weight placement is ineligible"
+        if clocks and rates["weight register intake"] is not None:
+            other = {key: value for key, value in active_rates.items() if key != "weight register intake"}
+            hw.meta["fabric"].setdefault("bandwidth_paths", {})[name] = {
+                "supplied_bytes_per_s": level.bandwidth_bytes_per_s,
+                "logic_intake_bytes_per_s": rates["weight register intake"],
+                "effective_bytes_per_s": active_rates[binding],
+                "binding": "logic_intake" if binding == "weight register intake" else binding,
+                "other_limits_bytes_per_s": other,
+            }
         detail["bandwidth"] = {"device_peak_bytes_per_s": level.bandwidth_bytes_per_s,
-            "device_stream_bytes_per_s": rates["device stream"], "attachment_bytes_per_s": rates["external attachment"],
+            "device_stream_bytes_per_s": device_stream, "attachment_bytes_per_s": rates["external attachment"],
             "controller_path_bytes_per_s": rates["bank delivery"], "staging_bytes_per_s": rates["staging read and write"],
             "weight_port_bytes_per_s": rates["weight register intake"], "effective_weight_bytes_per_s": active_rates[binding],
             "binding": binding, "scope": scope, "weight_ports_by_format_bytes_per_s": peak,
+            **({"clock_handoff_bytes_per_s": rates["clock handoff"]} if "clock handoff" in rates else {}),
             "supply_exceeds_weight_ports": (rates["weight register intake"] is not None
-                                           and rates["device stream"] > rates["weight register intake"])}
+                                           and device_stream > rates["weight register intake"])}
+        if tagged_hit_rate is not None:
+            detail["bandwidth"].update(installed_data_bytes_per_s=level.bandwidth_bytes_per_s,
+                                       installed_tag_and_data_hit_bytes_per_s=tagged_hit_rate)
+            detail["bandwidth"]["scope"] = "Hit delivery through the tagged tier for eligible backing weights."
+
+
+def _register_read_window(hw, level, detail, amount, count, granule, round_trip_s):
+    """Install a bounded register window, with separately priced command and data state."""
+    from noblewoods.fabric_routes import _characterize, _controller_policy
+    from noblewoods.mappers.base import link_path
+    from noblewoods.process_wires import endpoint_area, routing_stack
+
+    die = next(d for d in hw.meta["fabric"]["dies"] if d["name"] == detail["host"])
+    technology = process_node(die["node"], f"hardware.dies.{die['name']}.node").wiring_technology
+    layer = _controller_policy(technology)["layer"]
+    pitch_mm = routing_stack(technology).layer(layer).pitch_um / 1000
+    clock = min(unit.freq_ghz for unit in hw.compute)
+    lane, circuit = _characterize(technology, pitch_mm, clock, layer)
+    command = (level.controller_pipeline or {}).get(
+        "request_bytes", timing_profiles()["controller"]["command_flit_bits"] // BITS_PER_BYTE)
+    overhead = (granule + command) / granule
+    payload_bits = int(amount * BITS_PER_BYTE)
+    installed_bits = int(count * (granule + command) * BITS_PER_BYTE)
+    area = installed_bits * (circuit.cell_area_um2 + endpoint_area(technology)) / 1e6
+    budget = die["placement_budget"]
+    if area + budget["die_used_mm2"] > die["area_mm2"]:
+        raise ValueError(f"hardware.tiers.{level.name}: too little die area for {amount:g} B of "
+                         "controller register storage; provide a qualified memory buffer")
+    budget["die_used_mm2"] += area
+    budget["controller_route_mm2"] += area
+    name = f"{level.name}_controller_window"
+    hw.links[name] = replace(
+        lane, name=name, lanes=payload_bits, leakage_w_per_lane=lane.leakage_w_per_lane * overhead,
+        lane_rate_gbps=min(lane.lane_rate_gbps, BITS_PER_BYTE * amount / round_trip_s / HZ_PER_GHZ / payload_bits),
+        switching_pj_per_toggle=lane.switching_pj_per_toggle * overhead,
+        energy_pj_per_bit=lane.switching_pj_per_toggle * lane.activity * overhead,
+        fixed_pj_per_bit=float(),
+        source=f"Register window using priced launch/capture storage and clock. {lane.source}")
+    idle = lane.fixed_pj_per_bit * lane.lane_rate_gbps * installed_bits / 1000
+    hw.meta.setdefault("controller_clock_power_w", {})[name] = idle
+    links = link_path(level)
+    hw.memory[hw.memory.index(level)] = replace(level, link=(*links[:-1], name, links[-1]))
+    unbuffered_rate = detail["controller_path_bytes_per_s"]
+    detail["controller_path_bytes_per_s"] = min(unbuffered_rate,
+                                                hw.links[name].bandwidth_bytes_per_s)
+    return {"buffer_link": name, "installed_bits": installed_bits, "area_mm2": area,
+            "clock_power_w": idle, "clock_ghz": clock,
+            "service_bytes_per_s": hw.links[name].bandwidth_bytes_per_s,
+            "unbuffered_controller_path_bytes_per_s": unbuffered_rate}
+
+
+
+def _price_registered_delivery_clocks(hw):
+    """Charge powered delivery clocks once per installed lane, including idle time."""
+    for name, lane in hw.links.items():
+        if not lane.lanes or not lane.fixed_pj_per_bit or "clock_slots_per_span" not in (lane.derived_from or {}):
+            continue
+        clock_w = lane.fixed_pj_per_bit * lane.lane_rate_gbps * lane.lanes / 1000
+        hw.meta.setdefault("controller_clock_power_w", {})[name] = clock_w
+        hw.links[name] = replace(
+            lane, fixed_pj_per_bit=float(),
+            energy_pj_per_bit=lane.activity * lane.switching_pj_per_toggle,
+            assumptions={**lane.assumptions,
+                         "clock": "Installed delivery clocks are charged as powered idle."})
+
+
+
+def read_window_paths(hw, level, access, *, initial_state=True):
+    """Probe installed read-window routes at each reached bank and source."""
+    from noblewoods.floorplan_traffic import bank_branch, bank_specific
+    from noblewoods.mappers.base import link_path
+    from noblewoods.memory_completion import memory_paths
+
+    if not bank_specific(hw):
+        yield from memory_paths(hw, access, initial_state=initial_state)
+        return
+    groups = hw.meta["floorplan_branches"]
+    for slot in range(hw.meta["fabric"]["logic"]["array_count"]):
+        channels = {source["pseudochannel_slots"][0] for name in link_path(level) if name in groups
+                    for source in bank_branch(groups[name], slot).get("sources", ())}
+        for channel in sorted(channels) or (None,):
+            yield from memory_paths(hw, access, initial_state=initial_state, bank_slot=slot, probe_channel=channel)
+
+
+def read_window_requirement(hw, level):
+    """Minimum installed read window at the pin supply and nominal path delay."""
+    from noblewoods.mappers.base import LevelTraffic, link_path
+    from noblewoods.memory_completion import completion, memory_paths
+
+    granule = level.access_granularity_bytes
+    link_delays = [hw.links[name].latency_ns for name in link_path(level)]
+    if not granule or level.latency_ns is None or any(delay is None for delay in link_delays):
+        raise ValueError(f"tier {level.name} needs a stated transfer granule and device/route delay for read-window sizing")
+    nominal_s = (level.latency_ns + 2 * sum(link_delays)) * NS
+    fabric = hw.meta.get("fabric", {})
+    placed = fabric.get("floorplan", {}).get("bank_specific_completion")
+    if placed:
+        from noblewoods.floorplan_traffic import physical_link
+
+        slots = range(fabric["logic"]["array_count"])
+        nominal_s = max((level.latency_ns + 2 * sum(link.latency_ns for link in (
+            physical_link(hw, name, slot) for name in link_path(level)) if link is not None)) * NS for slot in slots)
+    access = {level.name: {"read window": LevelTraffic(read_bytes=granule)}}
+    if level.dram_timing is None and level.controller_pipeline is None:
+        known_s = None
+        missing = {f"memory.{level.name}.{field}" for field in ("controller_pipeline", "device_array_timing")}
+    elif placed:
+        known_s = float()
+        missing = set()
+        for path in read_window_paths(hw, level, access):
+            known_s = max(known_s, completion((path,))[0])
+            missing.update(path.missing)
+    else:
+        paths = memory_paths(hw, access)
+        known_s, _ = completion(paths)
+        missing = {field for path in paths for field in path.missing}
+    # Keep the catalog provisioning envelope when the request side is
+    # incomplete. A stated controller or request path can raise it.
+    round_trip_s = nominal_s if known_s is None else max(nominal_s, known_s)
+    count = math.ceil(level.bandwidth_bytes_per_s * round_trip_s / granule)
+    amount = count * granule
+    return amount, granule, count, round_trip_s, known_s, missing
 
 
 def _provision_read_windows(hw, topology):
     """Reserve enough bytes to cover each installed DRAM port's nominal read round trip."""
-    from noblewoods.mappers.base import LevelTraffic, link_path
-    from noblewoods.memory_completion import completion, memory_paths
-
     reservations = defaultdict(float)
-    for level in hw.memory:
+    from noblewoods.mappers.base import link_path
+
+    for index, level in enumerate(hw.memory):
         if level.technology == "sram" or not level.link:
             continue
         detail = topology[level.name]
         host = detail["host"]
+        previous = detail.get("read_window", {})
+        if link := previous.get("buffer_link"):
+            # Measure the span before its own window. The previous circuit's
+            # area, clocks and lane service are replaced by the new reservation.
+            die = next(item for item in hw.meta["fabric"]["dies"] if item["name"] == host)
+            budget = die["placement_budget"]
+            budget["die_used_mm2"] -= previous["area_mm2"]
+            budget["controller_route_mm2"] -= previous["area_mm2"]
+            detail["controller_path_bytes_per_s"] = previous["unbuffered_controller_path_bytes_per_s"]
+            level = replace(level, link=tuple(hop for hop in link_path(level) if hop != link))
+            hw.memory[index] = level
+            hw.links.pop(link)
+            hw.meta["controller_clock_power_w"].pop(link)
         queue = next((candidate for candidate in hw.memory if candidate.technology == "sram"
+                      and candidate.kind != "cache"
                       and topology[candidate.name]["host"] == host and
                       topology[candidate.name]["attachment"] == "on_die"), None)
-        if queue is None:
-            raise ValueError(f"tier {level.name} needs SRAM on host {host!r} to reserve its controller read window")
-        granule = level.access_granularity_bytes
-        link_delays = [hw.links[name].latency_ns for name in link_path(level)]
-        if not granule or level.latency_ns is None or any(delay is None for delay in link_delays):
-            raise ValueError(f"tier {level.name} needs a stated transfer granule and device/route delay for read-window sizing")
-        nominal_s = (level.latency_ns + 2 * sum(link_delays)) * NS
-        paths = memory_paths(hw, {level.name: {"read window": LevelTraffic(read_bytes=granule)}})
-        known_s, _ = completion(paths)
-        # Keep the catalog provisioning envelope when the request side is
-        # incomplete. A stated controller or request path can raise it.
-        round_trip_s = max(nominal_s, known_s)
-        count = math.ceil(level.bandwidth_bytes_per_s * round_trip_s / granule)
+        amount, granule, count, round_trip_s, known_s, missing = read_window_requirement(hw, level)
+        asserted = hw.meta.get("asserted_read_windows", {}).get(level.name, {})
+        if "round_trip_s" in asserted:
+            round_trip_s = asserted["round_trip_s"]
+            count = math.ceil(level.bandwidth_bytes_per_s * round_trip_s / granule)
+        if "slots" in asserted:
+            count = asserted["slots"]
         amount = count * granule
-        reservations[queue.name] += amount
+        if known_s is None:
+            scope = "Rate × round-trip budget, rounded up to prefetch granularity."
+        else:
+            scope = ("Capacity reservation at installed pin rate, using the larger of the declared path bound "
+                     "and the catalog device plus round-trip link envelope. No runtime throttle.")
+        if queue is not None:
+            reservations[queue.name] += amount
+            backing = {"buffer_tier": queue.name}
+        else:
+            clock = min(unit.freq_ghz for unit in hw.compute)
+            round_trip_s += 2 * NS / clock
+            demand = min(level.bandwidth_bytes_per_s, detail["controller_path_bytes_per_s"])
+            count = asserted.get("slots", math.ceil(demand * round_trip_s / granule))
+            amount = count * granule
+            backing = _register_read_window(hw, level, detail, amount, count, granule, round_trip_s)
+            scope = "Register window sized to the installed consumer path, including command state and clock power."
         detail["read_window"] = {
-            "buffer_tier": queue.name, "reserved_bytes": amount,
+            **backing, "reserved_bytes": amount,
             "transaction_bytes": granule, "minimum_outstanding_transactions": count,
             "nominal_round_trip_s": round_trip_s,
             "known_read_completion_s": known_s,
-            "missing": sorted({field for path in paths for field in path.missing}),
-            "scope": ("Capacity reservation at installed pin rate, using the larger of the declared path bound "
-                      "and the catalog device plus round-trip link envelope. No runtime throttle."),
+            "missing": sorted(missing), "scope": scope,
         }
     for name, amount in reservations.items():
         buffer = next(m for m in hw.memory if m.name == name)
@@ -733,15 +1550,57 @@ def _thermal_settings(thermal):
     return thermal
 
 
-def compile_fabric(data):
+def compile_fabric(data, *, serving=False, assertions=None):
     """Validate physical devices and routes before emitting an evaluator specification."""
+    if "asserted" in data:
+        from noblewoods.spec import hardware_from_dict
+
+        return hardware_from_dict(data, serving=serving)
+    if "attachments" not in data:
+        return _compile_fabric(data, serving=serving, assertions=assertions)
+    from noblewoods.design_attachments import compile_attachments, declared, report
+
+    if not isinstance(data.get("dies"), list):
+        raise ValueError("hardware.dies: declare the dies before attachments that derive their links on them")
+    _, logic, _ = _validate_dies(deepcopy(data))
+    node = process_node(logic["node"], f"hardware.dies.{logic['name']}.node")
+    records = compile_attachments(data["attachments"], node.require("wiring_technology", "hardware.dies.node"))
+    with declared(records):
+        hw = _compile_fabric({key: value for key, value in data.items() if key != "attachments"},
+                             serving=serving, assertions=assertions)
+    hw.meta["fabric"]["attachments"] = report(records)
+    return hw
+
+
+def _compile_fabric(data, *, serving=False, assertions=None):
     _keys(data, ["format", "name", "logic", "dies", "tiers", "system", "source"],
-          ["power_limit_w", "thermal", "cooling", "carrier_link", "classification", "assumptions", "proxy_inputs",
-           "timing_pipeline"])
+          ["power_limit_w", "power_limit_scope", "thermal", "cooling", "carrier_link", "classification", "assumptions",
+           "proxy_inputs", "timing_pipeline", "floorplan", "fusion_patterns", "_catalog_floorplan_lengths", "clock_domains"])
     if data["format"] != FORMAT:
         raise ValueError(f"unsupported fabric format {data['format']!r}")
+    from noblewoods.design import _validate_fabric_sections
     from noblewoods.logic import logic_profile
 
+    _validate_fabric_sections(data)
+    _keys(data["system"], ["packages", "ranks_per_package"], _SYSTEM_FIELDS)
+    layered = "network_levels" in data["system"]
+    for field in ("collective_policy", "network_attachments", "network_endpoint", "rank_order", "network_trace"):
+        if field in data["system"] and not layered:
+            raise ValueError(f"hardware.system.{field}: declare system.network_levels with this field")
+    if layered:
+        from noblewoods.network_levels import attachment_profiles, endpoint_profile, rank_order, validate_levels
+
+        normalized_network = validate_levels(data["system"]), attachment_profiles(data["system"])
+        endpoint = endpoint_profile(data["system"], assertions)
+        placement_order = rank_order(data["system"])
+        for field in ("floorplan", "system.wafer_stitch"):
+            value = data["system"].get("wafer_stitch") if field.startswith("system.") else data.get(field)
+            if value is not None:
+                raise ValueError(f"hardware.{field}: named package networks require unplaced, non-wafer endpoints")
+    for name in ("within", "between"):
+        if data["system"].get(name) is not None:
+            _network_fields(data["system"][name], f"hardware.system.{name}")
+    authored = data
     data = deepcopy(data)
     timing = data.get("timing_pipeline")
     if timing is not None and (not isinstance(timing, str) or timing not in timing_profiles()["router"]["cycles"]):
@@ -751,29 +1610,73 @@ def compile_fabric(data):
         raise ValueError("power_limit_w must be a finite positive number")
     thermal = _thermal_settings(data.get("thermal", {}))
     proxies = _proxy_inputs(data.get("proxy_inputs", {}))
-    _keys(data["logic"], ["profile"], ["array_count", "compute_area_budget_mm2", "formats", "source", "assumptions",
-                                        "unlisted_fast_state_bytes", "exponential_issue"])
+    _keys(data["logic"], [], ["profile", "compute", "array_count", "compute_area_budget_mm2", "formats", "source",
+                              "assumptions", "unlisted_fast_state_bytes", "exponential_issue"])
     logic_options = {
         key: data["logic"][key] for key in ("array_count", "compute_area_budget_mm2", "formats", "exponential_issue")
         if key in data["logic"]}
-    profile = logic_profile(data["logic"]["profile"], **logic_options)
     dies, compute, carrier = _validate_dies(data)
+    process = _check_processes(data, dies, compute, carrier)
+    rated = "compute" in data["logic"]
+    if rated:
+        from noblewoods.mixed_hardware import rate_logic
+
+        if assertions:
+            adjusted = assertions.overlay({"compute": data["logic"]["compute"]}, only={"compute"}, evidence=True)
+            data["logic"]["compute"] = adjusted["compute"]
+        profile = rate_logic(data["logic"], compute, independent_clocks=clock_mode(data) == "independent")
+    else:
+        if "profile" not in data["logic"]:
+            raise ValueError("hardware.logic.profile: choose a profile or provide logic.compute rate units")
+        profile = logic_profile(data["logic"]["profile"], process=process, **logic_options)
+    configure_profile_clocks(profile, data, technology=process.wiring_technology)
     layout = catalog()["layout"]
     stitch = data["system"].get("wafer_stitch")
-    wafer_grid = None
-    if profile.get("requires_region_routing") and not stitch:
+    requires_stitch = profile.get("requires_region_routing")
+    if "floorplan" in data and (stitch or requires_stitch):
+        raise ValueError("hardware.floorplan: omit the floorplan for system.wafer_stitch; use its reticle mesh")
+    if requires_stitch and not stitch:
         raise ValueError("wafer-scale hardware requires explicit system.wafer_stitch routing")
+    for die in dies.values():
+        uses_wafer = stitch is not None and die["role"] == "logic"
+        outline_limit = wafer_budget_mm2(die) if uses_wafer else layout_default("reticle_budget_mm2", "mm²")
+        if die["area_mm2"] > outline_limit:
+            raise ValueError(f"{die['name']} requests {die['area_mm2']:g} mm², above the {outline_limit:g} mm² "
+                             "outline limit for this die class")
+    wafer_grid = None
+    placement = None
+    if "floorplan" in data:
+        from noblewoods.floorplan import Floorplan
+        from noblewoods import floorplan_fabric, floorplan_network
+
+        placement = Floorplan(data, dies, compute, carrier, profile, serving=serving)
+        # Report the physical assumption for the selected vector estimate.
+        # The scalar compatibility view retains its catalog wording.
+        for unit in profile["compute"]:
+            for key, value in unit["assumptions"].items():
+                if isinstance(value, str) and "; replace with " in value:
+                    unit["assumptions"][key] = value.split("; replace with ", 1)[0] + "."
+        floorplan_network.network_lengths(placement)
+        if carrier:
+            data["carrier_link"]["length_mm"] = placement.carrier_length()
     if stitch is not None:
-        if not profile.get("requires_region_routing") or carrier or data["system"]["ranks_per_package"] != 1:
+        if not requires_stitch or carrier or data["system"]["ranks_per_package"] != 1:
             raise ValueError("system.wafer_stitch requires one banked wafer die per package and no carrier")
         from noblewoods.wafer import stitch_grid
 
-        wafer_grid = stitch_grid(stitch, compute, layout["reticle_budget_mm2"])
+        wafer_grid = stitch_grid(stitch, compute, layout_default("reticle_budget_mm2", "mm²"))
         arrays = _reticle_inventory(profile["array_count"], wafer_grid, "wafer array count")
         if arrays != profile["array_count"]:
             logic_options.pop("compute_area_budget_mm2", None)
-            profile = logic_profile(data["logic"]["profile"], **{**logic_options, "array_count": arrays})
+            profile = logic_profile(data["logic"]["profile"], process=process,
+                                    **{**logic_options, "array_count": arrays})
+            configure_profile_clocks(profile, data, technology=process.wiring_technology)
         compute["area_mm2"] = wafer_grid["active_area_mm2"]
+    if assertions and not rated:
+        from noblewoods.asserted import update_compute_profile
+
+        update_compute_profile(assertions, profile)
+        configure_profile_clocks(profile, data, technology=process.wiring_technology)
     if "unlisted_fast_state_bytes" in data["logic"]:
         capacity = data["logic"]["unlisted_fast_state_bytes"]
         if type(capacity) not in (int, float, str) or not 0 <= parse_bytes(capacity) < math.inf:
@@ -784,15 +1687,26 @@ def compile_fabric(data):
         profile["sources"].append(data["logic"]["source"])
     profile["assumptions"].update(data["logic"].get("assumptions", {}))
     used = defaultdict(lambda: {"edge_ports": [], "bond_windows": [], "on_die_tiers": [],
-                                "on_die_mm2": float(), "controller_route_mm2": float()})
+                                "on_die_mm2": float(), "controller_route_mm2": float(), "phy_landing_mm2": float()})
     levels, links, topology, classes, auto_classes = [], {}, {}, {}, {}
     for tier in _named(data["tiers"], "memory level").values():
-        mem, link, detail = _level(tier, dies, used, timing, profile["compute"][0]["freq_ghz"], wafer_grid)
+        controller_fifo = (clock_mode(data) == "shared" or process.wiring_technology != td.SILICON_TECH
+                           or _controller_crossing_asserted(assertions, tier["name"]))
+        with default_scope(f"memory.{tier['name']}"):
+            mem, link, detail = _level(tier, dies, used, timing, profile["compute"][0]["freq_ghz"], wafer_grid, placement,
+                                       shared_clock=controller_fifo, assertions=assertions)
         levels.append(mem)
         topology[tier["name"]] = detail
+        if placement:
+            placement.check_tier(tier, detail)
+            if detail["bank_regions"]:
+                detail["bank_regions"] *= detail["instances"]
+                detail["bank_stripe_bytes"] *= detail["instances"]
         if link:
             links[mem["link"]] = link
-        if "classes" in tier:
+        if mem.get("kind") == "cache":
+            classes[tier["name"]] = []
+        elif "classes" in tier:
             classes[tier["name"]] = tier["classes"]
         if "auto_classes" in tier:
             preferred = tier["auto_classes"]
@@ -806,9 +1720,41 @@ def compile_fabric(data):
     if carrier and not any(detail["host"] == carrier["name"] for detail in topology.values()):
         raise ValueError("a separate I/O carrier must serve at least one configured tier over its carrier_link")
 
-    net_links, system, fabric = _assemble_network(data["system"], dies, used, timing)
+    if layered:
+        from noblewoods.network_collectives import BACKEND, register
+        from noblewoods.network_levels import compile_levels, normalized_system
+
+        net_links, levels_network, network_records = compile_levels(
+            data["system"], dies, used, normalized=normalized_network)
+        register()
+        system = normalized_system(data["system"], levels_network, endpoint, placement_order)
+        fabric = {}
+    else:
+        net_links, system, fabric = _assemble_network(data["system"], dies, used, timing)
     links.update(net_links)
-    delivery, carrier_detail = _add_delivery(data, compute, carrier, levels, topology, links, used, profile, timing)
+    placed, branch_links = None, {}
+    if placement:
+        for host in dies:
+            used[host]  # Install the resource ledger for every placed die.
+        placed_routes, tier_routes, branch_links = floorplan_fabric.placed_delivery(
+            placement, levels, topology, links, used, profile, timing)
+        placed = placed_routes, tier_routes
+        system["interconnect"] = dict(system["interconnect"])
+        floorplan_network.apply_network_wires(placement, links, fabric)
+        if fabric:
+            primary = fabric.get("between", fabric.get("within"))
+            system["interconnect"]["links_per_chip"] = primary["active_links_per_chip"]
+    delivery, carrier_detail = _add_delivery(data, compute, carrier, levels, topology, links, used, profile, timing,
+                                             placed, assertions)
+    if placement and carrier:
+        # One shared bond carries requests and payload between all banks and
+        # the carrier. Keep its physical aggregate rate when billing visits.
+        bond = links["carrier_bond"]
+        bond["shared_directions"] = True
+        branch_links["carrier_bond"] = [{"family": "carrier bond", "length_mm": carrier_detail["route_mm"],
+                                         "latency_ns": bond["latency_ns"], "lane_count": bond["lanes"],
+                                         "bandwidth_bytes_per_s": carrier_detail["capacity_bytes_per_s"],
+                                         "link_model": bond}]
     wafer_stitch = {}
     physical_nodes = []
     if wafer_grid is not None:
@@ -816,50 +1762,78 @@ def compile_fabric(data):
 
         link, wafer_stitch, physical_nodes = compile_stitch(stitch, compute, profile, topology, levels, wafer_grid)
         if timing:
-            router = router_pipeline(timing, profile["compute"][0]["freq_ghz"])
+            nominal = routing_clock(profile)
+            if clock_mode(data) == "independent":
+                nominal = min(nominal, wafer_stitch["lane_rate_gbps"])
+            router = router_pipeline(timing, nominal)
             link["router_pipeline"] = router
             wafer_stitch["router_pipeline"] = router
         links["wafer_stitch"] = link
         used[compute["name"]]["controller_route_mm2"] += wafer_stitch["endpoint_area_mm2_total"]
     interposer = any(link.get("kind") == "interposer_25d" for link in links.values()) or "within" in fabric
     ranks = data["system"]["ranks_per_package"]
-    limit = _sku("hbm_interposer", "attachments")["outline_budget_mm2"]
-    if interposer:
+    # Named designs derive the installed outline from the packed ranks and
+    # device rails. An assembly capacity requires a separate process limit.
+    catalog_interposer = "within" in fabric or any(
+        medium["kind"] == "interposer_25d" and not medium.get("declared")
+        for medium in (_sku(tier["attachment"], "attachments") for tier in topology.values())
+    )
+    declared_interposer = any(
+        medium["kind"] == "interposer_25d" and medium.get("declared")
+        for medium in (_sku(tier["attachment"], "attachments") for tier in topology.values())
+    )
+    limit = (interposer_budget()
+             if interposer and not layered and (catalog_interposer or not declared_interposer) else None)
+    if limit is not None and not placement:
         device_bound = (max(d["area_mm2"] for d in dies.values()) + sum(
             port["outside_area_mm2"] for resources in used.values() for port in resources["edge_ports"]))
         if device_bound * ranks > limit:
             raise ValueError(f"interposer needs at least {device_bound * ranks:.1f} mm² before gaps; "
                              f"the reference interposer budget is {limit:g} mm²")
 
+    layout_source = (layout["source"] if wafer_grid else
+                     "Rectangular study outline with separate shoreline and bonded-area budgets.")
     edge_sides = {}
     for die in dies.values():
         resources = used[die["name"]]
-        edge_fraction = float(die.get("edge_fraction", layout["edge_fraction"]))
+        edge_fraction = (float(die["edge_fraction"]) if "edge_fraction" in die else
+                         layout_default("edge_fraction", "fraction", bounds=(0, 1)))
         bond_fraction = float(die.get("bond_fraction", layout["maximum_bond_fraction"]))
         if not 0 < edge_fraction <= 1 or not 0 < bond_fraction <= 1:
             raise ValueError("edge_fraction and bond_fraction must be in (0, 1]")
         width = wafer_grid["outer_straight_edge_mm"] if wafer_grid else math.sqrt(die["area_mm2"])
-        edges = _layout_edges(die["name"], width, edge_fraction, resources["edge_ports"],
-                              layout["interposer_device_clearance_mm"])
+        if placement:
+            edges, bond, edge_available = floorplan_fabric.budget(placement, die, resources)
+        else:
+            clearance = (layout_default("interposer_device_clearance_mm", "mm") if resources["edge_ports"] else float())
+            edges = _layout_edges(die["name"], width, edge_fraction, resources["edge_ports"], clearance)
+            keepout = layout_default("bond_edge_keepout_mm", "mm")
+            bond = _layout_bonds(die["name"], die["area_mm2"], bond_fraction, resources["bond_windows"],
+                                 keepout)
+            edge_available = sum(width * edge_fraction for _ in edges)
         edge_sides[die["name"]] = edges
-        bond = _layout_bonds(die["name"], die["area_mm2"], bond_fraction, resources["bond_windows"],
-                             layout["bond_edge_keepout_mm"])
         if resources["on_die_mm2"] > die["area_mm2"]:
             raise ValueError(f"{die['name']}: SRAM consumes more area than the die: {resources['on_die_mm2']:.1f} mm² "
                              f"for {', '.join(resources['on_die_tiers'])}, {die['area_mm2']:.1f} mm² available")
         logic_area = profile["logic_area_estimate_mm2"] if die["role"] == "logic" else float()
-        used_area = resources["on_die_mm2"] + resources["controller_route_mm2"] + logic_area
+        controller_area = resources.get("controller_core_mm2", float()) + resources["controller_route_mm2"]
+        used_area = resources["on_die_mm2"] + resources["phy_landing_mm2"] + controller_area + logic_area
+        if placement:
+            block_area = sum(block.rect.area for block in placement.blocks[die["name"]].values())
+            used_area = max(block_area, resources["on_die_mm2"] + resources["phy_landing_mm2"] + logic_area) + controller_area
         if used_area > die["area_mm2"]:
-            raise ValueError(f"{die['name']} needs {used_area:.1f} mm² for compute, SRAM and controller routing, "
+            raise ValueError(f"{die['name']} needs {used_area:.1f} mm² for compute, SRAM, controllers and routing, "
                              f"only {die['area_mm2']:.1f} mm² available")
         edge_total = sum(port["mm"] for ports in edges.values() for port in ports)
         die["placement_budget"] = dict(resources, edge_used_mm=edge_total,
-                                        edge_available_mm=sum(width * edge_fraction for _ in edges),
+                                        edge_available_mm=edge_available,
                                         sides=edges, bond_available_mm2=bond, die_used_mm2=used_area,
-                                        source=layout["source"])
-    if interposer:
+                                        source=layout_source)
+    if placement:
+        outline = placement.package.area if placement.package and interposer else None
+    elif interposer:
         outline = _outline_area(dies, edge_sides, ranks)
-        if outline > limit:
+        if limit is not None and outline > limit:
             raise ValueError(f"interposer placement envelope needs {outline:.1f} mm², only {limit:g} mm² available")
     else:
         outline = None
@@ -868,6 +1842,8 @@ def compile_fabric(data):
     package_kind = ("3d" if carrier or any(m["location"] == "stacked_3d" for m in levels) else
                     "2.5d" if interposer else "2d")
     meta = {
+        "declared_initial_rows": [tier["name"] for tier in data["tiers"] if "initial_row_state" in tier],
+        "declared_controller_pipelines": [tier["name"] for tier in data["tiers"] if "controller_pipeline" in tier],
         "fabric": {"logic": {k: v for k, v in profile.items() if k != "compute"}, "dies": list(dies.values()),
                    "memory": topology, "networks": fabric, "ranks_per_package": ranks,
                    "packages": data["system"]["packages"], "interposer_outline_mm2": outline,
@@ -876,46 +1852,134 @@ def compile_fabric(data):
                    "timing_pipeline": timing,
                    "classification": data.get("classification", "reference"), "source": data["source"]},
         "residency": {"allowed_classes": classes, "auto_classes": auto_classes, "bank_stripe_bytes": {
-            name: detail["bank_stripe_bytes"] for name, detail in topology.items() if detail["bank_stripe_bytes"]},
+            name: detail["bank_stripe_bytes"] for name, detail in topology.items()
+            if detail["bank_stripe_bytes"] and "cache" not in detail},
             "bank_regions": {name: detail["bank_regions"] for name, detail in topology.items()
-                             if detail["bank_regions"]}},
-        "thermal_attribution": {"link_die_fraction": layout["external_link_on_die_fraction"], "source": layout["source"],
+                             if detail["bank_regions"] and "cache" not in detail}},
+        "thermal_attribution": {"link_die_fraction": layout_default("external_link_on_die_fraction", "fraction",
+                                                                    bounds=(0, 1)), "source": layout_source,
                                 "assumptions": {"link_die_fraction": layout["assumptions"]["external_link_on_die_fraction"]}},
     }
+    if any(level.get("scope") == "per_package" for level in levels):
+        meta["chips_per_package"] = ranks
+    if placement:
+        meta["fabric"]["floorplan"] = placement.record()
+        meta["fabric"]["floorplan"]["bank_specific_completion"] = any(
+            rows[0]["family"] == "SRAM gap" or any(row.get("sources") for row in rows) or any(
+                row["lane_count"] != rows[0]["lane_count"] or
+                abs(row["length_mm"] - rows[0]["length_mm"]) > 1e-9 for row in rows[1:])
+            for rows in branch_links.values())
+        meta["floorplan_branches"] = branch_links
+        if placement.serving_overrides:
+            meta["floorplan_serving_overrides"] = placement.serving_overrides
     if proxies:
         meta["fabric"]["proxy_inputs"] = proxies
-    if len(fabric) > 1:
+    if circuit_details := {name: link.pop("link_circuits") for name, link in links.items() if "link_circuits" in link}:
+        meta["fabric"]["link_circuits"] = circuit_details
+    if layered:
+        meta["backends"] = {"collective": BACKEND}
+        meta["fabric"]["network_levels"] = network_records
+        meta["fabric"]["network_endpoint"] = endpoint.record()
+        meta["fabric"]["network_rank_order"] = placement_order
+    elif len(fabric) > 1:
         from noblewoods.fabric_collectives import register
 
         register()
         meta["backends"] = {"collective": "fabric_hierarchy"}
         within_link = links["fabric_within"]
         system["collective_hierarchy"] = {
-            "ranks_per_package": ranks, "within": {**fabric["within"], "link_bandwidth_bytes_per_s": (
-                _port_rate(within_link["lanes"], within_link["lane_rate_gbps"])),
+            "ranks_per_package": ranks, "within": {**{key: value for key, value in fabric["within"].items()
+                                                       if key in {"topology", "links_per_chip", "link",
+                                                                  "endpoint_energy_split", "switch_forwarding"}},
+                                                "link_bandwidth_bytes_per_s": (
+                _port_rate(within_link["lanes"], within_link["lane_rate_gbps"]) / (within_link["wires_per_bit"] if placement else 1)),
                 "latency_us": within_link["latency_ns"] / 1000,
                 "energy_pj_per_bit": within_link["energy_pj_per_bit"]},
         }
+        if placement:
+            system["collective_hierarchy"]["placed_networks"] = fabric
+            system["collective_hierarchy"]["within"]["links_per_chip"] = fabric["within"]["active_links_per_chip"]
     cooling = data.get("cooling", {})
+    if profile.get("powered_idle_w"):
+        meta["compute_powered_idle_w"] = profile["powered_idle_w"]
     _keys(cooling, [], ["cooler", "thermal_stack"])
+    fusion = load_yaml(HW_DIR.parent / "fabric" / "execution.yaml")["fusion"]
+    if "fusion_patterns" in data:
+        patterns = data["fusion_patterns"]
+        if (not isinstance(patterns, list) or not patterns
+                or any(type(pattern) is not str or pattern not in (*fusion["patterns"], "none")
+                       for pattern in patterns) or len(set(patterns)) != len(patterns)
+                or ("none" in patterns and patterns != ["none"])):
+            raise ValueError("hardware.fusion_patterns must select distinct supported patterns or [none]")
+        fusion["patterns"] = patterns
     raw = {
-        "name": data["name"], "tech": td.SILICON_TECH, "compute": profile["compute"],
+        "name": data["name"], "tech": process.wiring_technology, "compute": profile["compute"],
         "memory": levels, "links": links, "system": system,
         "package": {"kind": package_kind, "area_mm2": footprint, "power_limit_w": power_limit,
+                    **({"power_limit_scope": data["power_limit_scope"]} if "power_limit_scope" in data else {}),
                     **cooling, "source": data["source"], "assumptions": data.get("assumptions", {})},
         "thermal": thermal,
-        "fusion": load_yaml(HW_DIR.parent / "fabric" / "execution.yaml")["fusion"],
+        "fusion": fusion,
         "meta": meta,
     }
-    hw = hardware_from_dict(raw)
+    if assertions:
+        raw = assertions.overlay(raw)
+        meta = raw["meta"]
+    if (rated or any("rates" in tier for tier in data["tiers"])
+            or any(links[key]["energy_pj_per_bit"] is None for key in ("fabric_between", "fabric_within")
+                   if key in links)):
+        meta["rate_inputs"] = {"compute": raw["compute"], "memory": raw["memory"]}
+        meta["authored_rate_evidence"] = {
+            "compute": profile["compute"] if rated else [],
+            "memory": [row["authored_rates"] for row in topology.values() if "authored_rates" in row],
+        }
+    if rated:
+        meta["fabric_rate_inputs"] = authored
+    if "rate_inputs" in meta:
+        from noblewoods.rate_hardware import _strip_evidence
+
+        raw = {**raw, "compute": _strip_evidence(raw["compute"]), "memory": _strip_evidence(raw["memory"])}
+    hw = _hardware_from_rates(raw, assertions=assertions)
+    if layered:
+        from noblewoods.network_levels import explain_levels
+
+        explain_levels(hw, network_records)
+    hw.meta["expert_network_input_types"] = {
+        f"hardware.system.{name}.{key}": type(data["system"][name][key]).__name__
+        for name in fabric for key in ("lane_gbps", "reach_mm", "length_mm")
+        if key in data["system"][name] and type(data["system"][name][key]) not in (int, float)
+    }
+    hw.meta["expert_wire_propagation_ns"] = {
+        f"fabric_{name}": attachment_length(medium, network, f"hardware.system.{name}", field=(
+            "reach_mm" if "reach_mm" in network else "length_mm"))[0] / propagation_velocity(medium)
+        for name in fabric for network in (data["system"][name],)
+        for medium in (_sku(network["attachment"], "attachments"),)
+    }
+    from noblewoods.clock_domains import apply_clock_domains
+
+    hw = apply_clock_domains(hw, authored, assertions=assertions)
     _bandwidth_report(hw, topology, profile, classes)
+    if placement:
+        floorplan_fabric.finish_records(placement, links, topology)
+        meta["fabric"]["floorplan"]["route_families"] = floorplan_fabric.route_families(meta["fabric"])
     _provision_read_windows(hw, topology)
+    _price_registered_delivery_clocks(hw)
+    if hw.meta.get("controller_clock_power_w"):
+        _bandwidth_report(hw, topology, profile, classes)
+    for row in topology.values():
+        row.pop("authored_rates", None)
     return hw
 
 
 def explain_fabric(data):
-    hardware = compile_fabric(data)
+    return describe_fabric(compile_fabric(data))
+
+
+def describe_fabric(hardware):
+    from noblewoods.clock_domains import report_domains
+
     return {"fabric": hardware.meta["fabric"], "memory": [asdict(level) for level in hardware.memory],
+            **({"clock_domains": report_domains(hardware)} if "_clock_domains" in hardware.meta else {}),
             "links": {name: asdict(link) for name, link in hardware.links.items()}}
 
 
@@ -924,8 +1988,14 @@ def override_fabric(data, overrides):
     """Change existing design inputs, then let the physical compiler revalidate."""
     from noblewoods.evaluate import _coerce
 
-    result = deepcopy(data)
+    from noblewoods.rate_evidence import _blocks, override_rate_hardware
+
+    blocks = tuple(path + "." for path, _ in _blocks(data))
+    rates = {path: value for path, value in overrides.items() if path.startswith(blocks)}
+    result = override_rate_hardware(data, rates) if rates else deepcopy(data)
     for path, value in overrides.items():
+        if path in rates:
+            continue
         components = path.split(".")
         parent = result
         for component in components[:-1]:

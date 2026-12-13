@@ -14,7 +14,7 @@ from noblewoods.mappers.builtin import AnalyticMapper, CalibratedMapper, IdealMa
 
 import importlib as _importlib
 
-for _opt in ("timeloop", "accelforge"):
+for _opt in ("timeloop", "scalesim", "accelforge"):
     try:
         _importlib.import_module(f"noblewoods.mappers.{_opt}")
     except ImportError as _e:  # module absent, or its own optional dependency missing

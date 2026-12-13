@@ -1,0 +1,11 @@
+hardware:
+  extends: fabric_hbm
+  clock_domains: {mode: shared}
+workload:
+  model: ../../tests/fixtures/hf_configs/qwen4_35b_a3b
+  phase: prefill
+  batch: 1
+  context: 4096
+  build: {gdn_chunk_size: 64}
+  parallelism:
+    tp: 4

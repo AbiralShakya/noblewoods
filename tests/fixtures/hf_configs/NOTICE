@@ -1,0 +1,15 @@
+The config.json and hf_quant_config.json files in these directories are unmodified copies of files
+published on the Hugging Face Hub at the commits named in each directory's _source.json:
+
+  smollm2_135m/       HuggingFaceTB/SmolLM2-135M         Apache License 2.0
+  qwen3_0p6b/         Qwen/Qwen3-0.6B                    Apache License 2.0
+  qwen3_8b/           Qwen/Qwen3-8B                      Apache License 2.0
+  qwen4_35b_a3b/      Qwen/Qwen4-35B-A3B                 Apache License 2.0
+  qwen4_35b_a3b_fp8/  Qwen/Qwen4-35B-A3B-FP8             Apache License 2.0
+  inkling_2_mini/     thinkingmachines/Inkling-2-Mini    Apache License 2.0
+
+They are redistributed under the Apache License, Version 2.0
+(https://www.apache.org/licenses/LICENSE-2.0); copyright remains with their authors (Hugging Face,
+the Qwen team at Alibaba Cloud, Thinking Machines Lab). checkpoint_totals.json and
+tensor_patterns.json are derived from the same repositories' safetensors headers (tensor names,
+dtypes and shapes only; no weights).

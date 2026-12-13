@@ -1,0 +1,117 @@
+# Recorded timing tables for identified product devices. A memory tier selects
+# one explicitly with dram_timing_overrides.device_record, named by the tier's
+# technology, and states the source of that selection. Product profiles use
+# these records for the devices they model. The shipped hypothetical catalog
+# does not select them: its device populations use the selected standard modes
+# and stated budgets in dram_timing.yaml and fabric_timing.yaml.
+hbm2e:
+  eligible_products:
+    NVIDIA A100 80GB PCIe:
+      pcie_product_brief: https://www.nvidia.com/content/dam/en-zz/Solutions/Data-Center/a100/pdf/PB-10577-001_v02.pdf#page=7
+    NVIDIA A100 SXM 80GB:
+      datasheet: https://www.nvidia.com/content/dam/en-zz/Solutions/Data-Center/a100/pdf/nvidia-a100-datasheet-us-nvidia-1758950-r4-web.pdf
+  timing_reference: "JEDEC JESD235C §3.2.1.2 and §10 Table 68. https://www.jedec.org/document_search?search_api_views_fulltext=JESD235C"
+  field_classification:
+    tRCD_read: &simulator_estimate "simulator estimate, not in the standard"
+    tRCD_write: *simulator_estimate
+    tRP: *simulator_estimate
+    tRAS: *simulator_estimate
+    tRC: *simulator_estimate
+    tFAW: *simulator_estimate
+    tRRD_S: *simulator_estimate
+    tRRD_L: *simulator_estimate
+    tRTP: *simulator_estimate
+    tWR: *simulator_estimate
+    tWTR_S: *simulator_estimate
+    tWTR_L: *simulator_estimate
+    tRTW: *simulator_estimate
+  classification: recorded simulator table
+  basis: "Ramulator 2.1 HBM2_2400Mbps resolved timing preset, re-timed by the repository archive. The simulator labels its core timings as estimates. This is neither a JEDEC value nor a device datasheet value."
+  archive: hbm2
+  refresh_mode: per_bank
+  source: "JEDEC JESD235D HBM pseudochannel organization and Samsung Flashbolt HBM2E interface rate. Core timing uses the repository Ramulator HBM2 resolved table. https://www.jedec.org/sites/default/files/docs/JESD235D.pdf https://news.samsung.com/global/samsung-begins-mass-production-of-industrys-first-16gb-high-bandwidth-memory-2e"
+  caveat: "HBM2 minimum command timings are transport proxies for the HBM2E generation; none are fitted to an accelerator."
+hbm3e:
+  eligible_products:
+    NVIDIA H200 SXM 141GB:
+      datasheet: https://dam-cdn.nvd.orangelogic.com/AssetLink/5o2qgy5d2835ve2pm11i62kv8mphqta8.pdf
+  timing_reference: "JEDEC JESD238A §3.1 and §10 Table 93. https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
+  field_classification:
+    tRCD_read: *simulator_estimate
+    tRCD_write: *simulator_estimate
+    tRP: *simulator_estimate
+    tRAS: *simulator_estimate
+    tRC: *simulator_estimate
+    tFAW: *simulator_estimate
+    tRRD_S: *simulator_estimate
+    tRRD_L: *simulator_estimate
+    tRTP: *simulator_estimate
+    tWR: *simulator_estimate
+    tWTR_S: *simulator_estimate
+    tWTR_L: *simulator_estimate
+    tRTW: *simulator_estimate
+  classification: recorded simulator table
+  basis: "Ramulator 2.1 HBM3_6400Mbps resolved timing preset from the repository archive. The simulator labels its array timings as estimates. This is neither a JEDEC value nor a device datasheet value."
+  archive: hbm3
+  refresh_mode: per_bank
+  source: "JEDEC JESD238B.01 HBM3 channel protocol and Micron HBM3E device interface. Array timing uses the repository Ramulator HBM3 resolved table. https://www.jedec.org/standards-documents/docs/jesd238b01 https://www.micron.com/products/memory/hbm/hbm3e"
+  caveat: "HBM3 command timing proxies are used without GPU benchmark calibration."
+gddr6:
+  eligible_products:
+    NVIDIA GeForce RTX 3070:
+      specifications: https://www.nvidia.com/en-us/geforce/graphics-cards/30-series/rtx-3070-3070ti/
+  identified_part:
+    name: K4Z80325BC
+    devices: 8
+    data_pins: 32
+    capacity: 8Gib
+    pin_rate_gbps: 14
+  provenance: "device datasheet of the card's identified memory part"
+  classification: device datasheet
+  basis: "Samsung K4Z80325BC C-die 8 Gb datasheet timing. That 14 Gb/s part is the memory component of the RTX 3070 Founders Edition (TechPowerUp board analysis, https://www.techpowerup.com/review/nvidia-geforce-rtx-3070-founders-edition/5.html). This is a product datasheet value for that card, not a JEDEC value."
+  source: "Samsung K4Z80325BC C-die Revision 1.3, January 2020, Tables 1, 27, 91 and 92 and note 37. Micron MT61K512M32 product brief confirms two x16 channels and 16n prefetch for the 16 Gb class. https://xonstorage.z8.web.core.windows.net/pdf/samsung_k4z80325bchc14_apr22_xonlink.pdf https://www.mouser.com/datasheet/2/671/Micron_08232024_gddr6_sgram_16gb_brief_1578719-3484493.pdf"
+  caveat: "Samsung 8 Gb command timings serve as a disclosed proxy for an unmatched GDDR6 density or speed grade. At 16 Gb, the page size follows the corresponding device organization; the refresh duration remains the C-die timing proxy."
+  channels_per_instance: 2
+  pseudochannels_per_channel: 1
+  bits_per_pseudochannel: 16
+  banks_per_pseudochannel: 16
+  bank_groups: 4
+  pin_transfers_per_clock: 8
+  prefetch_beats: 16
+  page_bytes: 2KiB
+  dense_page_bytes: 4KiB
+  dense_page_from: 16Gib
+  refresh_mode: all_bank
+  refresh_mode_per_bank_targets: 16
+  timing_ns:
+    tRCD_read: 15
+    tRCD_write: 9
+    tRP: 15
+    tRAS: 30
+    tRC: 45
+    tRRD_S: 4
+    tRRD_L: 4
+    tFAW: 16
+    tWR: 15
+    tWTR_S: 4
+    tWTR_L: 4
+    tRFC_all: 120
+    tRFC_bank: 60
+    tREFI: 1900
+    tRREFD: 8
+  timing_cycles:
+    tRRD_S: 2
+    tRRD_L: 2
+    tFAW: 8
+    tRTP: 4
+    tCL: 24
+    tCWL: 7
+    tCCD_S: 2
+    tCCD_L: 4
+    tWTR_S: 2
+    tWTR_L: 4
+    tRTW: 25
+  assumptions:
+    tCWL: "Valid programmable write latency from Table 27 as illustrated in the timing figures; replace with the card register value, which is undisclosed."
+    tRTW: "Table 92 note 37 uses CL + BL/4 - WL + bus guard + three cycles. Replace the one-cycle board guard with measured read-to-write PHY turnaround or the quoted controller requirement."
+    refresh_mode: "Model all-bank refresh as the conservative standard mode when the accelerator's programmed mode is undisclosed. The profile also supports per-bank refresh."

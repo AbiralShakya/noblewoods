@@ -1,0 +1,380 @@
+# NVIDIA B200 (HGX B200 / DGX B200 SXM GPU, configurable up to 1,000 W): Noble Woods HardwareSpec
+# preset (real hardware, every number sourced)
+#
+# Conventions: docs/backends/PRESETS.md. Q[...] = verbatim quote from meta.sources (checked by
+# validation/presets_real/verify_quotes.py); DERIVED = arithmetic shown; REQUIRED-UNKNOWN = not
+# public, supply it yourself (the evaluator must raise on null, never substitute a value).
+#
+# Variant described: the Blackwell GPU on the 8-GPU HGX B200 baseboard (also in DGX B200):
+# "Configurable up to 1,000 W", 180 GB HBM3E at 7.7 TB/s, 148 SMs (S8 HGX B200 column, S1 Table 3,
+# S6). The same Blackwell GPU in GB200 NVL72 / NVL4 is a different configuration (up to 1,200 W,
+# 186 GB, 8 TB/s, 10 PFLOPS dense FP4: S8), and the "Blackwell" column of S5 (up to 1,200 W, 192 GB,
+# 8 TB/s, 10 PFLOPS dense NVFP4, 5 PFLOPS dense FP8) is that GB200-class part. No value below is
+# taken from a GB200 column.
+#
+# Clock: NVIDIA publishes no B200 boost/engine clock (none of S1-S15; third-party spec sites list
+# "1965 MHz boost": unverified, not used). NVIDIA does publish the SM count (148, S6) and the dense
+# per-SM per-clock Tensor Core MAC rates (S11, Hot Chips 2024 talk by NVIDIA engineers), so ONE SM
+# clock is back-solved from the dense FP16/BF16 Tensor Core peak (those two peaks are circular).
+# The FP8 and FP4 peaks then reproduce exactly (a real check of S11's per-SM rates against the
+# datasheet), but NVIDIA's FP32 (75 TFLOPS) and FP64 (37 TFLOPS) peaks are NOT reproduced at that
+# clock (-6.25 % and -4.98 %): with the per-SM CUDA-core rates of S13 they imply 1.9795 GHz and
+# 1.9531 GHz. NVIDIA evidently quotes Tensor Core and CUDA-core peaks at different clocks. Nothing
+# was tuned: those two peaks carry a mismatch_note.
+name: nvidia_b200
+tech: ""
+
+compute:
+  - name: sm_tensor
+    kind: tensor_core
+    # Q[S6]: "For example, an NVIDIA HGX B200 system with 8 Blackwell GPUs that normally have 148 SMs will result in 16 MLOPart devices with 70 SMs each when MLOPart is enabled."
+    # Q[S7]: "On an NVIDIA Blackwell GPU with 148 SMs:"   (corroboration; S7 does not name the product)
+    #   Each SM's Tensor Cores form one instance (PRESETS.md); the rates below are per SM (S11).
+    count: 148
+    # Not published by NVIDIA (see header); back-solved from the dense FP16/BF16 peak of HGX B200:
+    # Q[S8 p.8]: "FP16/BF16 Tensor Core ... 5 PFLOPS 5 PFLOPS 4.5 PFLOPS"   (GB200 NVL72, GB200 NVL4, HGX B200 columns; per GPU)
+    # Q[S8 p.8]: "2. Specifications in sparse. Dense is one-half of the sparse spec shown."
+    # Q[S11 p.15]: "Blackwell Format Speedup per Dense Sparse Dense Sparse clock per SM FP16 2048 4096 4096 8192 2x"
+    #   (columns: Hopper SM dense, sparse; Blackwell SM dense, sparse MACs/clock; per-SM-clock speedup)
+    # DERIVED (circular): f = (4.5e15 / 2) FLOP/s / (2 FLOP/MAC x 148 SMs x 4096 MAC/clk/SM)
+    #   = 2.25e15 / 1,212,416 = 1.8557987e9 Hz. This is the clock NVIDIA's Tensor Core peaks imply,
+    #   not a published clock. S11 only says:
+    # Q[S11 p.15]: "Blackwell also increases operating frequency ... and SM count"
+    freq_ghz: 1.8557987
+    # Q[S12 §9.7.18.2.1]: "Table 48 Various combinations of .kind and shapes ... kind::f16 ... No .ws ... 1 ... Dense ... .f32 ... .f16, .bf16 ... 64xNxK ... 128xNxK ... N = {8, 16, 24, ... 256} steps of 8 ... K = 16"
+    #   tcgen05.mma, .kind::f16, CTA group 1 (one SM), dense: M = 128, N up to 256, K = 16
+    #   (same table: K = 8 for .kind::tf32, K = 32 for .kind::f8f6f4; M = 128 for every kind).
+    shape: [128, 256, 16]
+    # Q[S11 p.15]: "Blackwell Format Speedup per Dense Sparse Dense Sparse clock per SM FP16 2048 4096 4096 8192 2x"
+    # Q[S11 p.15]: "BF16 2048 4096 4096 8192 2x"
+    # Q[S11 p.15]: "FP8 4096 8192 8192 16384 2x (+µ-scale)"
+    # Q[S11 p.15]: "FP6 New! - 8192 16384 (+µ-scale) 2x of Hopper FP8"
+    # Q[S11 p.15]: "FP4 New! - 16384 32786 (+µ-scale) 4x of Hopper FP8"
+    #   (Blackwell SM dense | sparse MACs/clock; "32786" is printed so; 2 x 16384 = 32768)
+    # Q[S11 p.15]: "New micro-scaled formats for FP4, FP6, and FP8"
+    # Q[S1 p.8]: "supports new number formats such as FP4, including community-defined microscaling (OCP) formats."
+    # Q[S12 §9.7.18.2.1]: ".kind::f8f6f4 ... No .ws ... 1 ... Dense ... .f32 .f16 ... .e4m3 , .e5m2 , .e2m3 , .e3m2 , .e2m1"
+    # Q[S12 §9.7.18.2.1]: ".kind::mxf8f6f4 ... No .ws ... 1 ... Dense ... .e4m3 , .e5m2 , .e2m3 , .e3m2 , .e2m1 ... X (Scale) .ue8m0"
+    # INT8 and TF32 are not in S11's table. INT8: S1 Table 3 prints the same per-GPU peak as FP8:
+    # Q[S1 p.25]: "FP8/FP6 Tensor Core 4.5/9 petaFLOPS 4.5/9 petaFLOPS ... Dense/Sparse"
+    # Q[S1 p.25]: "INT8 Tensor Core 0.15/ 0.30 petaOPS 4.5/9 petaOPS ... Dense/Sparse"   (HGX B300, HGX B200 columns)
+    # TF32: S3 prints half the FP16/BF16 peak (8 GPUs, sparse):
+    # Q[S3 p.1]: "FP16/BF16 Tensor Core* 36 PFLOPS"
+    # Q[S3 p.1]: "TF32 Tensor Core* 18 PFLOPS"
+    # FP64: S8 prints one figure for FP64 and FP64 Tensor Core; S13 gives the FP64 rate per SM:
+    # Q[S8 p.8]: "FP64/FP64 Tensor Core 40 TFLOPS 40 TFLOPS 37 TFLOPS"
+    # Q[S13 Table 5]: "64-bit floating-point add, multiply, multiply-add: add.f64"   (column 10.0: 64)
+    # DERIVED (dense MACs per clock per SM, then / m = 128 for macs_per_pe_per_cycle):
+    #   fp16 = bf16 = 4096                                  -> 32
+    #   fp8_e4m3 = fp8_e5m2 = mxfp8 = fp6 = 8192 (FP8/FP6)  -> 64
+    #   nvfp4 = mxfp4 = 16384 (FP4)                         -> 128
+    #   int8 = FP8 rate, from equal INT8/FP8 peaks = 8192   -> 64   (peak-derived: circular)
+    #   tf32 = 4096 x 18/36 = 2048                          -> 16   (peak-derived: circular)
+    #   fp64 = 64 (FP64 Tensor Core peak = FP64 peak)       -> 0.5  (informational)
+    # 2:4 structured sparsity doubles the Tensor Core rates (S11 sparse columns); not modelled.
+    macs_per_pe_per_cycle: {fp16: 32, bf16: 32, fp8_e4m3: 64, fp8_e5m2: 64, mxfp8: 64, fp6: 64, nvfp4: 128, mxfp4: 128, int8: 64, tf32: 16, fp64: 0.5}
+    executes: [matmul]
+    launch_overhead_us: null   # REQUIRED-UNKNOWN: NVIDIA publishes no B200 kernel-launch overhead
+    source: "S11 p.15 (per-SM dense MACs/clock), S6 (148 SMs), S12 §9.7.18.2.1 (tcgen05.mma shape and kinds), S8 p.8 / S1 p.25-26 / S3 (per-GPU peaks used for the clock, INT8, TF32, FP64)"
+    assumptions:
+      freq_ghz: "NVIDIA publishes no B200 clock; 1.8557987 GHz is back-solved from the dense FP16/BF16 peak (2.25 PFLOPS) with 148 SMs x 4096 MAC/clk (S6, S11), so every sm_tensor peak equals NVIDIA's figure by construction for fp16/bf16 and by S11's ratios for fp8/fp4. It scales every sm_tensor rate and the smem bandwidth. Replace with NVIDIA's published B200 (HGX, 1,000 W) Tensor Core clock when one exists, or with a measured sustained clock under GEMM load."
+      macs_per_pe_per_cycle: "S11 gives one dense rate per element width (FP8, FP6, FP4 '+µ-scale'), so fp8_e5m2, mxfp8, mxfp4 and nvfp4 take the rate of their width; int8 (8192/SM) and tf32 (2048/SM) are inferred from datasheet peak ratios (INT8 = FP8, TF32 = FP16/2), and fp64 (64/SM) from the equal FP64 and FP64 Tensor Core peaks plus S13's FP64 FMA rate. Affects matmuls in those formats. Replace with per-format Tensor Core rates if NVIDIA publishes them (e.g. a CUDA guide Tensor Core throughput table)."
+
+  - name: sm_fp32
+    kind: vector
+    # Q[S6]: "an NVIDIA HGX B200 system with 8 Blackwell GPUs that normally have 148 SMs"
+    count: 148
+    # DERIVED: the back-solved SM clock of sm_tensor, one clock for the whole SM:
+    #   2.25e15 / (2 x 148 x 4096) = 1.8557987 GHz. NVIDIA's FP32 peak (75 TFLOPS, S8/S1) would
+    #   instead imply 75e12 / (148 x 256) = 1.9795 GHz: see the fp32 peak's mismatch_note.
+    freq_ghz: 1.8557987
+    # Q[S13 Table 5]: "Throughput of Native Arithmetic Instructions. (Number of Results per Clock Cycle per Multiprocessor)"
+    #   Table 5, column "10.0" (cells span columns; read with validation/presets_real/html_table.py):
+    # Q[S13 Table 5]: "32-bit floating-point add, multiply, multiply-add: add.f32"   (10.0: 128)
+    # DERIVED: flops_per_cycle = 128 FMA x 2 = 256 FP32 FLOPs per SM per clock
+    flops_per_cycle: 256
+    # Q[S13 Table 5]: "32-bit floating-point add, multiply, multiply-add: add.f32"   (10.0: 128 -> fma, add, mul)
+    # Q[S13 Table 5]: "32-bit floating-point minimum, maximum: max.f32"   (10.0: 128 -> compare)
+    # Q[S13 Table 5]: "Type conversion between 16-bit and 32-bit floating-point types: cvt.f32.f16"   (10.0: 64, with note 10:)
+    # Q[S13 Table 5 note 10]: "32 for __nv_bfloat16->float, 16 for float->__half, 16 for float->__nv_bfloat16 (SM > 7.5)"
+    # Q[S13 §12.1]: "All throughputs are for one multiprocessor. They must be multiplied by the number of multiprocessors in the device to get throughput for the whole device."
+    #   convert = 16 is the FP32 -> FP16/BF16 direction (FP16 -> FP32 is 64, BF16 -> FP32 is 32).
+    # 16-bit formats: one f16x2 / bf16x2 instruction result holds two element-ops:
+    # Q[S13 §12.1.1 Table 5]: "16-bit floating-point add, multiply, multiply-add (2-way SIMD): add.f16x2"   (10.0: 64)
+    # Q[S13 §12.1.1 Table 5]: "16-bit floating-point minimum, maximum (2-way SIMD): max.f16x2"   (10.0: 128)
+    # Q[S13 §12.1.1]: "Vector intrinsics (for example, __hadd2, __hsub2, __hmul2, __hfma2) can then be used to do two operations in a single instruction."
+    # DERIVED: fma/add/mul at fp16 and bf16 = 64 x 2 = 128; compare at fp16 and bf16 = 128 x 2 = 256 element-ops/clk/SM
+    # reduce and rotate have no single instruction; they are built from the rows above:
+    # Q[S13 §12.1.1 Table 5]: "warp shuffle 7: shfl.sync.idx.b32"   (10.0: 32, for the cross-lane tree)
+    # DERIVED: reduce = 128 (one FP32 add per input element, add.f32 row); rotate = 128 / 2 = 64
+    #   (x*cos - y*sin per output element = one FMUL + one FFMA on the add.f32 pipe)
+    vector_rates: {fma: 128, add: 128, mul: 128, compare: 128, convert: 16, reduce: 128, rotate: 64, "fma:fp16": 128, "fma:bf16": 128, "add:fp16": 128, "add:bf16": 128, "mul:fp16": 128, "mul:bf16": 128, "compare:fp16": 256, "compare:bf16": 256}
+    executes: [vector, gather]
+    energy_pj_per_flop: null   # REQUIRED-UNKNOWN: NVIDIA publishes no energy per operation
+    launch_overhead_us: null   # REQUIRED-UNKNOWN: NVIDIA publishes no B200 kernel-launch overhead
+    source: "S13 §12.1.1 Table 5 (CUDA C++ Best Practices Guide 13.5, compute capability 10.0); S6 (SM count)"
+    assumptions:
+      freq_ghz: "One clock per SM: this unit runs at the Tensor-Core-implied 1.8557987 GHz, so its FP32 peak is 70.3 TFLOPS against NVIDIA's 75 TFLOPS (-6.25 %); NVIDIA's FP32 figure implies 1.9795 GHz. Affects every vector op (and gathers) by up to 6.7 %. Replace with NVIDIA's published B200 clock, or with a measured SM clock under the workload."
+      vector_rates: "compare uses S13's min/max rows and convert the FP32 -> FP16/BF16 rate of note 10 (FP16 -> FP32 converts run at 64 and BF16 -> FP32 at 32, so upcasts are over-costed 2-4x); FP8/FP4 conversion rates are not in S13. The 16-bit keys count each half of an f16x2/bf16x2 result as one element-op, and the 10.0 value of the 16-bit rows is applied to bf16 because S13 footnotes bf16 only where it differs (7.5, 8.0). reduce = one element-op per input element of a reduction (a row of n elements = n): one FP32 add per element at 128/clk; the cross-lane tree (5 warp shuffles at 32/clk plus 5 adds per 32-lane partial, about 6 clocks) is not included, which under-costs a row of 4096 elements per warp by about 16 %. rotate = one element-op per output element of a RoPE rotation (x*cos - y*sin) with cos and sin already in registers: two FP32-pipe instructions per output. Affects activation, softmax, norm, RoPE and cast ops. Replace with measured per-class element throughputs on a B200 (one microbenchmark per op)."
+
+  - name: sm_sfu
+    kind: vector
+    # Q[S6]: "an NVIDIA HGX B200 system with 8 Blackwell GPUs that normally have 148 SMs"
+    count: 148
+    # DERIVED: the back-solved SM clock of sm_tensor: 2.25e15 / (2 x 148 x 4096) = 1.8557987 GHz.
+    #   No SFU peak is published for HGX B200. S5 prints 5 TeraExponentials/s for the GB200-class
+    #   "Blackwell" (not this part); 148 x 16 x 2.111 GHz (the clock its 80 TFLOPS FP32 peak implies)
+    #   = 5.0e12, consistent with SFU peaks quoted at the CUDA-core clock there if GB200 also has
+    #   148 SMs (its SM count is not published). Not used for any value.
+    # Q[S5]: "(SFU EX2) 4.5 TeraExponentials/s 5 TeraExponentials/s 10.7 TeraExponentials/s"   (Hopper, Blackwell, Blackwell Ultra)
+    freq_ghz: 1.8557987
+    # Q[S13 Table 5]: "32-bit approximate floating-point reciprocal, reciprocal square root, base-2 logarithm, base 2 exponential, sine, cosine: lg2.approx.f32"   (10.0: 16, per SM per clock)
+    # Q[S13 §12.1.1 Table 5 note 5]: "for reciprocal: approximate using __fdividef(1.F, x)"
+    # Q[S13 §12.1.1]: "__fdividef(x, y) (see the CUDA Programming Guide) provides faster single-precision floating-point division than the division operator."
+    # DERIVED: exp = rsqrt = 16; div = 16 (approximate reciprocal on this unit, then one FMUL on sm_fp32 at 128/clk)
+    #   S5 names the unit (in its Blackwell Ultra SM list) and compares it with Blackwell's:
+    # Q[S5]: "Special Function Units (SFUs) for transcendental math and special operations used in AI kernels."
+    # Q[S5]: "In Blackwell Ultra, SFU throughput has been doubled for key instructions used in attention, delivering up to 2x faster attention-layer compute compared to Blackwell GPUs."
+    vector_rates: {exp: 16, rsqrt: 16, div: 16}
+    executes: [vector]
+    energy_pj_per_flop: null   # REQUIRED-UNKNOWN: NVIDIA publishes no energy per operation
+    launch_overhead_us: null   # REQUIRED-UNKNOWN: NVIDIA publishes no B200 kernel-launch overhead
+    source: "S13 §12.1.1 Table 5 (compute capability 10.0); S5 (SFUs); S6 (SM count)"
+    assumptions:
+      freq_ghz: "One clock per SM: the SFU runs at the Tensor-Core-implied 1.8557987 GHz (4.39e12 exp/s per GPU); if NVIDIA quotes SFU throughput at its CUDA-core clock, as its GB200 figures suggest, HGX B200 would reach 4.69e12/s at 1.9795 GHz (+6.7 %). Affects softmax/exp-bound attention time. Replace with an NVIDIA-published B200 SFU throughput or clock."
+      vector_rates: "div: S13 lists no division instruction; the fast path (__fdividef) is a reduced-precision reciprocal on this unit (16/clk, note 5) followed by one multiply on the FP32 pipe (128/clk), so the reciprocal bounds it at 16 and the multiply is not charged; IEEE division (the default / operator) takes more instructions and is slower. exp counts one SFU base-2 exponential per element; exp(x) also needs one FMUL by log2(e) on the FP32 pipe, not charged. Affects softmax normalisation, divides and exp-bound attention. Replace with measured per-element division and exp throughputs on a B200."
+
+memory:
+  - name: smem
+    # Q[S9 §1.4.1.1]: "For devices of compute capability 10.0 shared memory capacity per SM is 228 KB."
+    # Q[S10 §5.1]: "Note that the KB and K units used in the following tables correspond to 1024 bytes (i.e., a KiB) and 1024 respectively."
+    # Q[S9 §1.4.2.3]: "The NVIDIA B200 GPU with compute capability 10.0 has the same the maximum capacity of the combined L1 cache, texture cache, and shared memory of 256 KB as the previous NVIDIA Hopper architecture."
+    #   Per SM (scope per_unit: capacity and bandwidth are per instance; the evaluator multiplies by
+    #   the 148 SMs of the compute units, 148 x 228 KiB = 33744 KiB). 228 KiB is the programmable
+    #   shared memory of the 256 KiB unified L1/texture/shared array; the rest is hardware-managed L1.
+    capacity: 228KiB
+    # Q[S14 §2.3.4.2]: "Shared memory has 32 banks that are organized such that successive 32-bit words map to successive banks. Each bank has a bandwidth of 32 bits per clock cycle."
+    # DERIVED: per SM 32 banks x 4 B = 128 B/clk x 1.8557987e9 clk/s (the back-solved SM clock of
+    #   sm_tensor) = 2.3754223e11 B/s (x 148 SMs = 3.515625e13 B/s per GPU)
+    bandwidth: 237.54223GB/s
+    energy_pj_per_bit: null          # REQUIRED-UNKNOWN: NVIDIA does not publish shared-memory access energy
+    latency_ns: null                 # REQUIRED-UNKNOWN: not published
+    #   on-chip SRAM array (the SM's combined L1/texture/shared memory, S9 §1.4.2.3 above)
+    technology: sram
+    scope: per_unit
+    location: on_die
+    # Q[S14 §2.3.4.2]: "Shared memory has 32 banks that are organized such that successive 32-bit words map to successive banks."
+    # DERIVED: one bank word = 32 bits = 4 bytes
+    access_granularity_bytes: 4
+    random_access_efficiency: null   # REQUIRED-UNKNOWN: not published (bank conflicts serialize, S14)
+    stream_efficiency: 1.0
+    source: "S9 §1.4.1.1 and §1.4.2.3, S10 Table 34 (capacity per SM, KiB); S14 §2.3.4.2 (banks); clock back-solved (sm_tensor)"
+    assumptions:
+      bandwidth: "bytes/clk from S14 (thread accesses through 32 banks) times the Tensor-Core-implied clock 1.8557987 GHz, which NVIDIA does not publish (at the FP32-implied 1.9795 GHz it is 253.4 GB/s per SM, +6.7 %). The Tensor Core operand path from shared memory (tcgen05.mma descriptors) has no published bandwidth and is not represented. Affects every kernel whose tiles stream through shared memory. Replace with an NVIDIA-published B200 shared-memory bandwidth or a measured one."
+      access_granularity_bytes: "S14 gives the 32-bit bank word; this level also backs the L1 cache, whose global-memory granule is a 32-byte transaction (S14 §2.3.4.1). Affects only gathers from shared memory. Replace with a measured gather granule if the workload gathers from shared memory."
+      stream_efficiency: "No measured streaming bandwidth for B200 shared memory is published; 1.0 uses the bank peak above, an upper bound on achieved bandwidth, so shared-memory time is a lower bound. Replace with a measured shared-memory copy bandwidth per SM divided by 237.5 GB/s."
+
+  - name: hbm
+    # Q[S8 p.8]: "GPU Memory | Bandwidth 186 GB HBM3E | 8 TB/s 186 GB HBM3E | 8 TB/s 180 GB HBM3E | 7.7 TB/s"
+    #   (GB200 NVL72, GB200 NVL4, HGX B200 columns)
+    # Q[S9 §1.4.2.1]: "The NVIDIA B200 GPU has support for HBM3 and HBM3e memory, with capacity up to 180 GB."
+    # Q[S4]: "GPU ... 8 x NVIDIA B200 GPUs that provide 1,440 GB total GPU memory"   (= 8 x 180 GB, DGX B200)
+    # Q[S1 p.26]: "GPU memory | 270 GB HBM3e | 7.7 TB/s Up to 192 GB HBM3e | 7.7 TB/s ... Bandwidth"   (HGX B300, HGX B200)
+    #   S1 Table 3 says "Up to 192 GB" per HGX B200 GPU; S8, S9 and S4 say 180 GB, which is used,
+    #   read as GiB (binary DRAM part, project convention of contract d7c04fa; see assumptions).
+    capacity: 180GiB
+    # Q[S8 p.8]: "GPU Memory | Bandwidth 186 GB HBM3E | 8 TB/s 186 GB HBM3E | 8 TB/s 180 GB HBM3E | 7.7 TB/s"
+    # Q[S1 p.26]: "GPU memory | 270 GB HBM3e | 7.7 TB/s Up to 192 GB HBM3e | 7.7 TB/s ... Bandwidth"
+    #   Conflicting totals: S8 "Total Memory Bandwidth" for HGX B200 is 62 TB/s (7.75 TB/s per GPU)
+    #   and S2 (DGX B200) prints 64 TB/s (8 TB/s per GPU); the per-GPU 7.7 TB/s is used.
+    # Q[S8 p.8]: "Total Memory Bandwidth 576 TB/s 32 TB/s 62 TB/s"
+    # Q[S2 p.3]: "GPU Memory 1,440 GB total, 64 TB/s HBM3e bandwidth"
+    bandwidth: 7.7TB/s
+    energy_pj_per_bit: null          # REQUIRED-UNKNOWN: not published
+    latency_ns: null                 # REQUIRED-UNKNOWN: not published
+    # Q[S8 p.8]: "180 GB HBM3E | 7.7 TB/s"   (HGX B200 column)
+    technology: hbm3e
+    # Q[S14 §2.3.3.6]: "GPU devices have a multi-level cache structure which includes L2 and L1 caches."
+    # Q[S14 §2.3.3.6]: "The L2 cache is located on the device and is shared among all the SMs."
+    #   HBM data reaches the SMs through that L2, which is not a level of this file (no B200 L2
+    #   bandwidth is published, see meta.omitted), so no nearer level can be named here.
+    staged_through: []
+    scope: per_chip
+    # Q[S11 p.9]: "NVIDIA Blackwell GPU ... Two reticle-limited GPUs merged into one: ... 208B transistors in TSMC 4NP ... 8 TB/s Memory Bandwidth | 8-site HBM3e"
+    # Q[S5]: "it offers 3.6x more on-package memory than H100 and 50% more than Blackwell"
+    location: package_25d
+    # Q[S14 §2.3.4.1]: "Global memory is accessed via 32-byte memory transactions."
+    access_granularity_bytes: 32
+    random_access_efficiency: null   # REQUIRED-UNKNOWN: not published
+    # From this repo's memory backend for the matching standard (contract option for HBM levels without a
+    # published measurement on the part): noblewoods.backends.ramulator.access_profile("hbm3e", "stream_rw",
+    # read_fraction=0.5) (a copy: one read, one write per element) returns 0.828646, which for HBM3/HBM3E is the
+    # measured H200 HBM3E copy fraction (3977.5 GB/s of 4.8 TB/s, Ayna artifact) carried to this HBM3E part
+    # (Ramulator supplies only the read-fraction trend; at a copy it is the measurement itself). Its source
+    # string is in `source` below.
+    # Corroboration on this part (IEEE IPDPS 2026 artifact, gpu-benches cuda-stream on a B200):
+    # Q[S18]: "This repository is for the IPDPS 2026 paper "Microbenchmarking NVIDIA's Blackwell Architecture"."
+    # Q[S17]: "block smBlocks   threads    occ%   |                init       read       scale     triad       3pt        5pt"
+    # Q[S17]: "1024    303104       2  100.0%     |  GB/s:        5613       2609       4148       6347       4057       3888"
+    #   triad 6347e9 / 7.7e12 = 0.824, within 0.5% of 0.828646. Every kernel in that table is still rising at its
+    #   largest launch (triad 6195, 6269, 6347 GB/s over the last three rows), so its figures are lower bounds; the
+    #   copy-like scale kernel (4148 GB/s) and the artifact's own STREAM case study are lower still:
+    # Q[S19]: "array_size_gb,gpu,bandwidth_tbs,theoretical_peak_tbs,efficiency_pct"
+    # Q[S19]: "16,NVIDIA B200,4.140,8.00,51.8"
+    #   (that study divides by an 8.00 TB/s peak, i.e. a B200 configured above this HGX part's 7.7 TB/s).
+    stream_efficiency: 0.828646
+    source: "S8 p.8 (HGX B200 column), S1 p.26, S9 §1.4.2.1, S4 (capacity, bandwidth, HBM3E); S11 p.9, S5 (on-package HBM3e); S14 §2.3.4.1 (transaction size), §2.3.3.6 (L2); stream_efficiency: noblewoods.backends.ramulator.access_profile('hbm3e', 'stream_rw', read_fraction=0.5): Ramulator 2.1 @7bead6cb7c (HBM3 org=HBM3_16Gb_8hi timing=HBM3_6400Mbps; FR-FCFS/open row/MOP4CLXOR; refresh HBM34PerBankRefresh; 128-entry read/write buffers; 1 channel(s), 200000 requests); timing: tool preset; Ramulator labels nCL/nRCD/nRP/nRAS/nWR/nRTP/nRRD/nFAW/nWTR 'Ramulator Guesstimate'; energy: Ayna with the per-pseudo-channel HBM3E currents and data-pattern coefficients of Ayna's H200 validation (devices/ayna_hbm3e_6400_h200_validated.json), passed as ayna_power() overrides [HBM device: core (VDD) + DRAM-side read I/O (VDDQ share of reads), Ayna]; anchored to measured H200 HBM3E: read 0.942, copy 0.829 of peak (3 GPUs, Ayna artifact); Ramulator gives the ratio to its own streaming run at this read fraction; noblewoods/backends/ramulator_data/hbm3.json; corroborated by S17-S19 (IPDPS 2026 B200 artifact, triad 6347 GB/s)"
+    assumptions:
+      capacity: "binary part (HBM3E DRAM stacks); NVIDIA writes 180 GB (S8, S9, S4); read as GiB per the project convention (contract d7c04fa): 180 GiB = 193,273,528,320 B, 7.4 % more than the decimal reading 180e9 B. S1 Table 3 says up to 192 GB for the same part. Affects which models and batches fit. Replace with the byte count the driver/runtime reports for an HGX B200 GPU (nvidia-smi --query-gpu=memory.total)."
+      bandwidth: "NVIDIA prints 7.7 TB/s per GPU (S8, S1) but 62 TB/s per 8 GPUs (S8, 7.75 TB/s each) and 64 TB/s per DGX B200 (S2, 8 TB/s each); 7.7 TB/s read as 7.7e12 B/s. Up to 3.9 % sensitivity on memory-bound time. Replace with NVIDIA's single per-GPU figure for HGX B200 or a measured streaming bandwidth."
+      access_granularity_bytes: "S14 states the 32-byte transaction size of global-memory accesses from the SMs (through L2); the HBM burst itself is not published. Affects gather cost from HBM. Replace with an NVIDIA-published DRAM access granule if it differs."
+      staged_through: "Every global-memory access passes through the on-device L2 (S14), but this file has no L2 level because NVIDIA publishes no B200 L2 bandwidth (S9 gives an L2 capacity only for GB200), so [] charges HBM traffic without L2 staging and without L2 hits; Tensor Core operands are also copied into shared memory by the kernels, which the mapper counts as shared-memory traffic. Replace with [l2] once an L2 level with a published B200 bandwidth is added."
+
+links: {}
+
+package:
+  # Q[S1 p.8]: "two GPU dies. Each of the two GPU dies are the largest die possible within the limits of reticle size"
+  # Q[S1 p.8]: "The two dies are connected and unified with a single 10 terabyte-per-second (TB/s) chip-to-chip NVIDIA High-Bandwidth Interface (NV-HBI), providing one fully coherent chip."
+  # Q[S8 p.9]: "All NVIDIA Blackwell products feature two reticle-limited dies connected by a 10 TB/s chip-to-chip interconnect in a unified single GPU."
+  # Q[S5]: "it offers 3.6x more on-package memory than H100 and 50% more than Blackwell"
+  kind: 2.5d
+  # Q[S11 p.10]: "Volta Ampere Hopper Blackwell >21 billion transistors >54 billion transistors >80 billion transistors >208 billion transistors 815mm^2 826 mm^2 814 mm^2 >1600 mm^2 TSMC 12nm FFN TSMC N7 TSMC 4N TSMC 4NP"
+  area_mm2: null   # REQUIRED-UNKNOWN: NVIDIA gives only a lower bound for both dies together (">1600 mm^2", S11), no exact area
+  static_power_w: null   # REQUIRED-UNKNOWN: NVIDIA publishes no idle or static power for the B200 (only the 1,000 W TDP)
+  layout: "two reticle-limited GPU dies joined by NV-HBI (10 TB/s), 8 HBM3e sites on the package (S1 p.8, S8 p.9, S11 p.9); interposer or bridge technology not stated by NVIDIA"
+  source: "S1 p.7-8, S8 p.9, S11 p.9-10, S5"
+  assumptions:
+    kind: "NVIDIA states two dies joined by NV-HBI plus on-package HBM3e but names no interposer or bridge; 2.5d is the class for dies and HBM side by side on one package. Affects only which area power density is charged against. Replace if NVIDIA documents the packaging technology."
+
+thermal:
+  max_w_per_mm2: null   # REQUIRED-UNKNOWN: NVIDIA publishes a per-GPU TDP (meta.tdp_w), not a W/mm2 limit
+  source: ""
+
+system:
+  # Q[S3 p.1]: "Form Factor 8x NVIDIA Blackwell SXM6"
+  # Q[S8 p.8]: "GB200 NVL72 GB200 NVL4 HGX B200 ... NVIDIA Blackwell GPUs | Grace CPUs 72 | 36 4 | 2 8 | 0"
+  # Q[S2 p.3]: "GPU 8x NVIDIA Blackwell GPUs"   (DGX B200)
+  chips: 8
+  source: "S3 (HGX B200: 8x Blackwell SXM), S8 p.8 (HGX B200: 8 GPUs), S2 p.3 (DGX B200)"
+  interconnect:
+    # Q[S4]: "NVSwitch ... 2 x 5th generation NVLink switches that provide 14.4 TB/s aggregate bandwidth"
+    # Q[S8 p.6]: "1,800 GB/s NVLink between GPUs ... via NVIDIA NVSwitch"
+    # Q[S3 p.1]: "NVSwitch Fifth generation"   (HGX B200)
+    topology: switch
+    # Q[S1 p.10]: "NVIDIA Blackwell architecture doubles the effective bandwidth per link to 50 GB/sec in each direction."
+    link_bandwidth: 50GB/s
+    # Q[S1 p.10]: "Blackwell and Blackwell Ultra GPUs include 18 fifth-generation NVLink links to provide 1.8 TB/sec total bandwidth, 900 GB/sec in each direction."
+    # Q[S3 p.1]: "Total NVLink Bandwidth 14.4 TB/s"   (HGX B200: 14.4 / 8 = 1.8 TB/s per GPU, both directions together)
+    # DERIVED (check): 18 links x 50 GB/s = 900 GB/s per direction per GPU (= 1.8 TB/s bidirectional / 2),
+    #   the per-chip figure this file gave before the per-link contract
+    links_per_chip: 18
+    energy_pj_per_bit: null   # REQUIRED-UNKNOWN: not published
+    latency_us: null          # REQUIRED-UNKNOWN: NVIDIA publishes no per-hop NVLink / NVLink Switch latency for HGX B200
+    source: "S1 p.10 (NVLink 5: 18 links, 900 GB/s per direction); S3, S4, S8 p.6 (HGX/DGX B200 NVLink Switch fabric)"
+
+fusion:
+  # Q[S15]: "FlashAttention-4 is written in CuTeDSL and optimized for Hopper and Blackwell GPUs (e.g. H100, B200)."
+  patterns: [attn]
+  # Q[S16 p.2]: "Redesigned pipeline for maximum overlap: We develop new software pipelines for both forward and backward passes that exploit Blackwell’s fully asynchronous MMA operations and larger tile sizes to maximize overlap between tensor cores, softmax computation, and memory operations."
+  overlap: {attn: true}
+  source: "S15 (FlashAttention README at commit d4b5841): FlashAttention-4 fused attention kernels target B200; S16 (FlashAttention-4 paper, MLSys 2026): its kernels overlap tensor cores, softmax and memory operations"
+
+meta:
+  vendor: NVIDIA
+  chip: "B200 (HGX B200 / DGX B200 SXM GPU, configurable up to 1,000 W, 180 GB HBM3E, 7.7 TB/s)"
+  # Q[S1 p.7]: "Built with 208 billion transistors, more than 2.5x the amount of transistors in NVIDIA Hopper GPUs, and using TSMC’s 4NP process tailored for NVIDIA"
+  process: "TSMC 4NP"
+  # Q[S8 p.8]: "Max Thermal Design Power (TDP) Configurable up to 1,200 W Configurable up to 1,200 W Configurable up to 1,000 W"
+  # Q[S1 p.25]: "Each GPU is configurable up to 1000 Watts per GPU."
+  tdp_w: 1000
+  tdp_note: "maximum configurable TDP per GPU on the HGX B200 baseboard (S8, S1); NVIDIA does not say in S1-S15 whether it includes the on-package HBM3e. GB200 configurations go up to 1,200 W (S8); not this file."
+  datasheet_peaks:   # dense, per GPU, HGX B200; S1 Table 3 prints dense/sparse pairs, S8 and S3 print sparse (dense is half per S8)
+    # Q[S1 p.25]: "Per GPU Specs Below ... FP4 Tensor Core 14/18 petaFLOPS 9/18 petaFLOPS ... Dense/Sparse"   (HGX B300, HGX B200)
+    # Q[S8 p.8]: "Total NVFP4 Tensor Core2 1,440 | 720 PFLOPS 80 | 40 PFLOPS 144 | 72 PFLOPS"   (HGX B200: 72 PFLOPS dense / 8 GPUs = 9)
+    - {fmt: nvfp4, value: 9000, unit: TFLOPS, units: [sm_tensor], source: S1}
+    # Q[S1 p.25]: "FP8/FP6 Tensor Core 4.5/9 petaFLOPS 4.5/9 petaFLOPS ... Dense/Sparse"
+    - {fmt: fp8_e4m3, value: 4500, unit: TFLOPS, units: [sm_tensor], source: S1}
+    # Q[S1 p.25]: "FP8/FP6 Tensor Core 4.5/9 petaFLOPS 4.5/9 petaFLOPS ... Dense/Sparse"
+    - {fmt: fp8_e5m2, value: 4500, unit: TFLOPS, units: [sm_tensor], source: S1}
+    # Q[S1 p.25]: "INT8 Tensor Core 0.15/ 0.30 petaOPS 4.5/9 petaOPS ... Dense/Sparse"
+    - {fmt: int8, value: 4500, unit: TOPS, units: [sm_tensor], source: S1, circular: true}
+    # Q[S8 p.8]: "FP16/BF16 Tensor Core ... 5 PFLOPS 5 PFLOPS 4.5 PFLOPS"   (sparse; dense 2.25 PFLOPS. S1 Table 3 prints the dense value rounded:)
+    # Q[S1 p.26]: "FP16/BF16 Tensor 2.2/4.5 petaFLOPS 2.2/4.5 petaFLOPS ... Core ... Dense/Sparse"
+    - {fmt: fp16, value: 2250, unit: TFLOPS, units: [sm_tensor], source: S8, circular: true}
+    # Q[S8 p.8]: "FP16/BF16 Tensor Core ... 5 PFLOPS 5 PFLOPS 4.5 PFLOPS"
+    - {fmt: bf16, value: 2250, unit: TFLOPS, units: [sm_tensor], source: S8, circular: true}
+    # Q[S3 p.1]: "TF32 Tensor Core* 18 PFLOPS"   (8 GPUs, sparse: 18 / 8 / 2 = 1.125 PFLOPS dense per GPU)
+    # Q[S8 p.8]: "Dense is one-half of the sparse spec shown."
+    # Q[S1 p.26]: "TF32 Tensor Core 1.1/2.2 petaFLOPS 1.1/2.2 petaFLOPS ... Dense/Sparse"   (same figure rounded)
+    - {fmt: tf32, value: 1125, unit: TFLOPS, units: [sm_tensor], source: S3, circular: true}
+    # Q[S8 p.8]: "FP64/FP64 Tensor Core 40 TFLOPS 40 TFLOPS 37 TFLOPS"
+    # Q[S3 p.1]: "FP64/FP64 Tensor Core 296 TFLOPS"   (HGX B200 per 8 GPUs: 296 / 8 = 37)
+    - {fmt: fp64, value: 37, unit: TFLOPS, units: [sm_tensor], source: S8,
+       mismatch_note: "148 SMs x 64 FP64 FMA/clk (S13) x 2 at the Tensor-Core-implied 1.8557987 GHz = 35.16 TFLOPS (-4.98 %). NVIDIA's 37 TFLOPS implies 1.9531 GHz (or 1.9795 GHz if it is 37.5 = FP32/2 rounded down; S10 lists FP32:FP64 = 2:1 for compute capability 10.0): NVIDIA quotes FP64 at a higher clock than its Tensor Core peaks. Not tuned."}
+    # Q[S8 p.8]: "FP32 80 TFLOPS 80 TFLOPS 75 TFLOPS"
+    # Q[S1 p.26]: "FP32 75 teraFLOPS 75 teraFLOPS"
+    # Q[S3 p.1]: "FP32 600 PFLOPS"   (unit error in S3; S1 and S8 give 75 TFLOPS per GPU, hence 600 TFLOPS for 8)
+    - {fmt: fp32, value: 75, unit: TFLOPS, units: [sm_fp32], source: S8,
+       mismatch_note: "148 SMs x 128 FP32 FMA/clk (S13) x 2 at the Tensor-Core-implied 1.8557987 GHz = 70.31 TFLOPS (-6.25 %). NVIDIA's 75 TFLOPS implies 1.9795 GHz: NVIDIA quotes CUDA-core and Tensor Core peaks at different clocks and publishes neither clock. Not tuned (one SM clock is modelled)."}
+  sources:
+    S17: {title: "IPDPS 2026 artifact (UD-CRPL/IPDPS_26_B200_Microbenchmark @ 91411b5), results/b200/gpu-benches/cuda-stream.txt: cuda-stream on an NVIDIA B200", kind: measurement, url: "https://raw.githubusercontent.com/UD-CRPL/IPDPS_26_B200_Microbenchmark/91411b53aebaa4733477f22bde576b5182c669fc/results/b200/gpu-benches/cuda-stream.txt", retrieved: "2026-12-09", sha256: "d1b8ae665cee2b21496cb613745d70afc0ff5dde2a2b1b0c09b2d4c2f6da46cd"}
+    S18: {title: "IPDPS 2026 artifact README (A. Jarmusch, S. Chandrasekaran, Microbenchmarking NVIDIA's Blackwell Architecture, IEEE IPDPS 2026)", kind: paper_artifact, url: "https://raw.githubusercontent.com/UD-CRPL/IPDPS_26_B200_Microbenchmark/91411b53aebaa4733477f22bde576b5182c669fc/README.md", retrieved: "2026-12-09", sha256: "f4fd1fe4b230fe25ffd233406cc16c293c18a22ddf2ef98a353c414af603eec7"}
+    S19: {title: "IPDPS 2026 artifact, results/blackwell/stream_results.csv: STREAM case study on an NVIDIA B200", kind: measurement, url: "https://raw.githubusercontent.com/UD-CRPL/IPDPS_26_B200_Microbenchmark/91411b53aebaa4733477f22bde576b5182c669fc/results/blackwell/stream_results.csv", retrieved: "2026-12-09", sha256: "5be6935d41c61ab859967a0e6d1695d7436a967b1574f3365a631d97b7800c37"}
+    S1: {title: "NVIDIA Blackwell Architecture Technical Brief, V2.1 (Built for the Age of AI Reasoning; Table 3: HGX B300 and HGX B200)", kind: whitepaper,
+         url: "https://dam-cdn.nvd.orangelogic.com/AssetLink/gl2l4l4812s5fw0p614s6i8bv6mi3vx5.pdf",
+         retrieved: "2026-12-08", sha256: "df58a797c6bc4236b1877b634fe31ff8da4c82fff289605adfb5aaca424aec69"}
+    S2: {title: "NVIDIA DGX B200 Datasheet (Oct26)", kind: datasheet,
+         url: "https://dam-cdn.nvd.orangelogic.com/AssetLink/h226p7256j0xwmhmx4qqc1t3dv4jqg2m.pdf",
+         retrieved: "2026-12-08", sha256: "afd98603136183306f914a46e452a72ad61addaf6aa57b7f7362ff47bfad8769"}
+    S3: {title: "NVIDIA HGX B200 Product Carbon Footprint Summary, p.1 (baseboard specifications)", kind: datasheet,
+         url: "https://images.nvidia.com/aem-dam/Solutions/documents/HGX-B200-PCF-Summary.pdf",
+         retrieved: "2026-12-12", sha256: "e689cb9a859cb52267fd2896837830d81ce606dad036e2b5f4324f2b60842084"}
+    S4: {title: "NVIDIA DGX B200 User Guide: Introduction to NVIDIA DGX B200 Systems", kind: user_guide,
+         url: "https://docs.nvidia.com/dgx/dgxb200-user-guide/introduction-to-dgxb200.html",
+         retrieved: "2026-12-08", sha256: "f8b37516dc1291d8703c5fca1e16ecdec6639dc0c3a221ca9b44dda93be45367"}
+    S5: {title: "Inside NVIDIA Blackwell Ultra: The Chip Powering the AI Factory Era (NVIDIA Technical Blog, 2025-08-22)", kind: vendor_blog,
+         url: "https://developer.nvidia.com/blog/inside-nvidia-blackwell-ultra-the-chip-powering-the-ai-factory-era/",
+         retrieved: "2026-12-08", sha256: "f0970f8b9a9d78e7a8a6adfa2cbd8c887b05ad2e270262340f224fe006030a67"}
+    S6: {title: "Boost GPU Memory Performance with No Code Changes Using NVIDIA CUDA MPS (NVIDIA Technical Blog, 2025-12-16; publisher JSON)", kind: vendor_blog,
+         url: "https://developer.nvidia.com/blog/wp-json/wp/v2/posts/110639?_fields=id,date_gmt,modified_gmt,link,title.rendered,content.rendered",
+         retrieved: "2026-12-12", sha256: "4269534c63901bafbb47561ec5842a47749571c80e9ba37c95a11b39440b88ff"}
+    S7: {title: "Control How Your GPU Shares Work with Green Contexts (NVIDIA Technical Blog, 2026-10-06; publisher JSON)", kind: vendor_blog,
+         url: "https://developer.nvidia.com/blog/wp-json/wp/v2/posts/123334?_fields=id,date_gmt,modified_gmt,link,title.rendered,content.rendered",
+         retrieved: "2026-12-12", sha256: "2e91cbba56d97c12e29814ebfcbda695b7c4e32b50e49a79c3880c53a21411b4"}
+    S8: {title: "NVIDIA Blackwell Datasheet (GB200 NVL72, GB200 NVL4, HGX B200 technical specifications; linked from the HGX page)", kind: datasheet,
+         url: "https://dam-cdn.nvd.orangelogic.com/AssetLink/y441155802qub41q118b2852i557jem5.pdf",
+         retrieved: "2026-12-08", sha256: "ad8ed65e64974278670d8e6904c0e3020391027925e339bf28e75fdfe2d307d7"}
+    S9: {title: "NVIDIA Blackwell Tuning Guide (CUDA 13.5)", kind: programming_guide,
+         url: "https://docs.nvidia.com/cuda/blackwell-tuning-guide/index.html",
+         retrieved: "2026-12-08", sha256: "818f0c5550d5ab8e7f73513554c39194055113adb8544da38a496b2295dc1a41"}
+    S10: {title: "CUDA Programming Guide v13.5, §5.1 Compute Capabilities", kind: programming_guide,
+          url: "https://docs.nvidia.com/cuda/cuda-programming-guide/05-appendices/compute-capabilities.html",
+          retrieved: "2026-12-08", sha256: "2c116eb13a1c4d851c0c6a40bde6c226bcc8b2f04dc78cf20ede3597110d0bc3"}
+    S11: {title: "NVIDIA Blackwell Platform: Advancing Generative AI and Accelerated Computing (A. Tirumala, R. Wong, NVIDIA; Hot Chips 2024)", kind: conference_talk,
+          url: "https://www.hc2024.hotchips.org/assets/program/conference/day1/64_HC2024.NVIDIA.TirumalaWong.pdf",
+          retrieved: "2026-12-08", sha256: "fb50b2953769348cdb18175dc7d4b2b5e3b8fc4c27bd4449ea3a0f5a1dd1911f"}
+    S12: {title: "Parallel Thread Execution ISA (PTX ISA 9.5), §9.7.18 tcgen05", kind: isa_manual,
+          url: "https://docs.nvidia.com/cuda/parallel-thread-execution/index.html",
+          retrieved: "2026-12-08", sha256: "02c041303e0cf1b458672f5f85a4b0b3b126f1ac4833d18d32d1dbe5eff53844"}
+    S13: {title: "CUDA C++ Best Practices Guide (CUDA 13.5), §12.1.1 Throughput of Native Arithmetic Instructions", kind: programming_guide,
+          url: "https://docs.nvidia.com/cuda/cuda-c-best-practices-guide/index.html",
+          retrieved: "2026-12-08", sha256: "e113ab1879b872e9697f713cdce86da2678c09cd8b7b015570aee082c675c32c"}
+    S14: {title: "CUDA Programming Guide v13.5, §2.3 Writing SIMT Kernels (memory access patterns)", kind: programming_guide,
+          url: "https://docs.nvidia.com/cuda/cuda-programming-guide/02-basics/writing-cuda-kernels.html",
+          retrieved: "2026-12-08", sha256: "8ccdde3e39fa2512e98c1f256e56d0547a2aa058153b8bf187fdc62e2130ce33"}
+    S15: {title: "FlashAttention README (Dao-AILab/flash-attention @ d4b584161c398b2c7076829bb8753505b274f9f9)", kind: software_docs,
+          url: "https://raw.githubusercontent.com/Dao-AILab/flash-attention/d4b584161c398b2c7076829bb8753505b274f9f9/README.md",
+          retrieved: "2026-12-08", sha256: "195fa6bf1c72617ec5ec34a52c4488294e3cd2cc318478520a92fc6fcb123bcf"}
+    S16: {title: "FlashAttention-4: Algorithm and Kernel Pipelining Co-Design for Asymmetric Hardware Scaling (Zadouri, Hoehnerbach, Shah, Thakkar, Dao; MLSys 2026)", kind: paper,
+          url: "https://proceedings.mlsys.org/paper_files/paper/2026/file/ae8b0b5838ba510daff1198474e7b984-Paper-Conference.pdf",
+          retrieved: "2026-12-08", sha256: "3aae64f2f4879545ae31ccb856614d5638d61d321a9fce7a8dc2122a8cf5bc27"}
+  omitted:
+    - {what: "published B200 boost / engine clock", why: "NVIDIA publishes none for any B200 configuration (S1-S15); every freq_ghz is back-solved from the dense FP16/BF16 peak (circular). Third-party spec sites list 1965 MHz boost: unverified, not used."}
+    - {what: "L2 cache level", why: "S9 states 'The NVIDIA GB200 GPU increases the L2 cache capacity to 126 MB' (GB200, not B200 by name); no L2 bandwidth is published"}
+    - {what: "Tensor Memory (TMEM) level", why: "capacity is published (S12 §9.7.18.1: 512 columns x 128 rows x 32 bits per CTA on sm_100a/sm_100f = 256 KiB per SM, 37888 KiB per GPU) but no bandwidth"}
+    - {what: "register file level", why: "capacity is published (S9: 64K 32-bit registers per SM = 256 KiB/SM, 37888 KiB per GPU) but no bandwidth"}
+    - {what: "int4 Tensor Core rate", why: "INT4 is not a Tensor Core input type for compute capability 10.0 (S10 Table 36)"}
+    - {what: "FP64 vector (non-tensor) unit", why: "S13 gives 64 FP64 FMA/clk/SM for 10.0 and S8 one 37 TFLOPS figure for FP64 and FP64 Tensor Core; modelled only as the informational fp64 key of sm_tensor (no IR format uses fp64)"}
+    - {what: "per-unit and per-level energies, leakage, NVLink energy and latency", why: "not published by NVIDIA"}
+    - {what: "exact die area", why: "S11 gives only '>1600 mm^2' for the two dies"}
+    - {what: "unit concurrency (concurrent_with)", why: "no NVIDIA source states that Tensor Cores, FP32 pipes and SFUs issue concurrently; left serialized"}

@@ -1,0 +1,311 @@
+# Physical organization is separate from device-specific command budgets.
+hbm3: &hbm3_timing
+  device_command_minima: true
+  pseudochannels_per_channel: 2
+  bits_per_pseudochannel: 32
+  prefetch_beats: 8
+  page_bytes: 1KiB
+  pin_transfers_per_clock: 4
+  tREFI_ns: 3900
+  refresh_mode: all_bank
+  organization:
+    8:
+      banks_per_pseudochannel: 32
+      bank_groups: 8
+      source: "JEDEC JESD238A Tables 4 and 5, 16 Gib dice, eight-die stack, density code 0101, one SID address bit."
+    12:
+      banks_per_pseudochannel: 48
+      bank_groups: 12
+      source: "JEDEC JESD238A Tables 4 and 5, 16 Gib dice, twelve-die stack, density code 0110, three valid SID values."
+  source: "JEDEC JESD238A section 2 and Table 4 give HBM3 pseudochannels, width, burst length, page and base refresh period. Table 92 gives tCK 0.714 ns at 5.6 Gb/s, four data UIs per CK. The design schedules all-bank refresh. https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
+  programmed_cycles:
+    # Logical controller names tCL and tCWL represent device RL and WL.
+    tCL: 28
+    tCWL: 10
+    tRTP: 12
+    source: "Design: select permitted JESD238A MR2, MR1, and MR5 encodings from Tables 13, 12 and 16 for a conditional controller schedule. Device support for these settings requires a matching timing record. https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
+  programmed_limits:
+    tCL: [4, 63]
+    tCWL: [4, 16]
+    tRTP: [2, 15]
+    source: "JEDEC JESD238A Tables 13, 12 and 16, inclusive read latency, write latency and read-to-auto-precharge mode-register encodings. https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
+  command_budget_cycles:
+    tCCD_S: 3
+    tCCD_L: 4
+    source: "Design: conservative conditional column issue schedule. One extra command cycle beyond the BL8 burst accommodates bank groups and the separate stack identifier; same bank group uses an additional idle command cycle."
+  array_budget_ns:
+    tRCD_read: 20
+    tRCD_write: 20
+    tRAS: 35
+    tRP: 20
+    tWR: 20
+    tRRD_S: 5
+    tRRD_L: 10
+    tFAW: 30
+    tWTR_S: 5
+    tWTR_L: 10
+    source: "Design: independently allocated array command budgets for conditional analysis. The scheduler rounds the budgets up to whole CK periods. Device-specific row, turnaround and recovery constraints require matching numeric evidence."
+  refresh_example_ns:
+    8: 350
+    12: 410
+    source: "Design: schedule REFab at the JESD238A Table 93 minimum tRFCab for 16 Gib dies in eight- and twelve-die stacks, the same durations as the Table 84 measurement loop. https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
+  refresh_minimum_component_density_gib: 16  # Population of the JESD238A Table 93 limits.
+
+hbm3e:
+  <<: *hbm3_timing
+  source: "JEDEC JESD238A sections 2 and 10 and Tables 4 and 93 supply HBM3 organization and command relationships. The interface operates at a declared design rate. Array delays are device defined. https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
+  array_budget_ns:
+    tWR: 20
+    tRRD_S: 5
+    tRRD_L: 10
+    tWTR_S: 5
+    tWTR_L: 10
+    source: "Design: select the conditional HBM3 recovery and bus timing budgets for the same command interface. Qualify against the declared device."
+
+lpddr5:
+  pseudochannels_per_channel: 1
+  bits_per_pseudochannel: 16
+  prefetch_beats: 16
+  page_bytes: 2KiB
+  pin_transfers_per_clock: 8
+  refresh_mode: all_bank
+  organization: &lpddr_x16
+    1:
+      banks_per_pseudochannel: 16
+      bank_groups: 4
+      source: "JEDEC JESD209-5C Tables 4 through 6, single x16 bank-group channel with four banks per group."
+  source: "JEDEC JESD209-5C Tables 6, 12, 15 and 17, LPDDR5-6400 x16 BG mode, BL16 and WCK:CK 4:1. DVFSC, link ECC, read DBI and data copy disabled. https://xjbcode.fun/Notes/006-ai/assets/JESD209-5C.pdf"
+  minimum_ns:
+    tRCD_read: 18
+    tRCD_write: 18
+    tRAS: 42
+    tRP: 18
+    tRTP: 7.5
+    tWR: 34
+    tRRD_S: 5
+    tRRD_L: 5
+    tFAW: 20
+    tWTR_S: 6.25
+    tWTR_L: 12
+    tRFC_all: 280
+    source: "JEDEC JESD209-5C Table 381 x16 BG without DVFSC or write link ECC, and Table 240 REFab for 16 Gib density at 1x. Table 340 gives read-to-precharge as BL/n plus read-burst-end constraint."
+  minimum_cycles: &lpddr_bg_cycles
+    tRCD_read: 2
+    tRCD_write: 2
+    tRAS: 3
+    tRP: 2
+    tRTP: 2
+    tWR: 3
+    tRRD_S: 2
+    tRRD_L: 2
+    tWTR_S: 4
+    tWTR_L: 4
+    tCCD_S: 2
+    tCCD_L: 4
+    source: "JEDEC JESD209-5C Tables 339–342 and 381/396, x16 BG mode, BL16 and WCK:CK 4:1. Table 339 gives 2 tCK (BL/8) between bank groups and 4 tCK (2*BL/8) within a bank group."
+  interface:
+    tCL: 17
+    tCWL: 9
+    tREFI_ns: 3906
+    write_precharge_guard_cycles: 1
+    source: "JEDEC JESD209-5C Table 225 read set 0 and Table 229 write set A at LPDDR5-6400, MR2 1011. Table 340 write-to-precharge adds one CK after the burst, and Table 240 specifies base REFab interval."
+
+lpddr5x:
+  pseudochannels_per_channel: 1
+  bits_per_pseudochannel: 16
+  prefetch_beats: 16
+  page_bytes: 2KiB
+  pin_transfers_per_clock: 8
+  refresh_mode: all_bank
+  organization: *lpddr_x16
+  source: "JEDEC JESD209-5C Tables 5, 6, 13, 15 and 17, LPDDR5X-8533 x16 BG mode, BL16 and WCK:CK 4:1. DVFSC, enhanced DVFSC, link ECC, read DBI and data copy disabled. https://xjbcode.fun/Notes/006-ai/assets/JESD209-5C.pdf"
+  minimum_ns:
+    tRCD_read: 18
+    tRCD_write: 8
+    tRAS: 42
+    tRP: 18
+    tRTP: 7.5
+    tWR: 34
+    tRRD_S: 3.75
+    tRRD_L: 3.75
+    tFAW: 15
+    tWTR_S: 6.25
+    tWTR_L: 12
+    tRFC_all: 210
+    source: "JEDEC JESD209-5C Table 396 x16 BG without DVFSC, enhanced DVFSC or write link ECC, and Table 240 REFab for 8 Gib density at 1x. Table 340 gives read-to-precharge as BL/n plus read-burst-end constraint."
+  minimum_cycles: *lpddr_bg_cycles
+  interface:
+    tCL: 23
+    tCWL: 12
+    tREFI_ns: 3906
+    write_precharge_guard_cycles: 1
+    source: "JEDEC JESD209-5C Table 225 read set 0 and Table 229 write set A at LPDDR5X-8533, MR2 1101. Table 340 write-to-precharge adds one CK after the burst, and Table 240 specifies base REFab interval."
+
+sedram:
+  pseudochannels_per_channel: 1
+  bits_per_pseudochannel: 128
+  prefetch_beats: 1
+  page_bytes: 2KiB
+  pin_transfers_per_clock: 1
+  refresh_mode: all_bank
+  organization:
+    1:
+      banks_per_pseudochannel: 1
+      bank_groups: 1
+      source: "Design: each wide channel serves a single independent array bank."
+  source: "Design: hypothetical single-bank bonded DRAM channels with one parallel data transfer per CK and a declared row page."
+  programmed_cycles:
+    tCL: 8
+    tCWL: 4
+    tRTP: 8
+    source: "Design: conditional cycle budgets for the self-clocked bonded array and local data staging."
+  command_budget_cycles:
+    tCCD_S: 1
+    tCCD_L: 1
+    source: "Design: budget one single-bank channel column transfer per command clock."
+  array_budget_ns:
+    tRCD_read: 20
+    tRCD_write: 20
+    tRAS: 40
+    tRP: 20
+    tWR: 20
+    tRRD_S: 10
+    tRRD_L: 10
+    tFAW: 40
+    tWTR_S: 10
+    tWTR_L: 10
+    source: "Design: independent row and column command timing budgets for the hypothetical single-bank bonded array."
+  refresh_example_ns:
+    1: 60
+    source: "Design: one addressed row refresh occupies the single bank for one nominal activation and precharge interval."
+  retention_budget_ns:
+    value: 32000000
+    source: "Design: every modeled bank row refreshes within a 32 ms nominal retention scenario. The cell's retention requires qualification."
+
+ddr5:
+  pseudochannels_per_channel: 1
+  bits_per_pseudochannel: 32
+  prefetch_beats: 16
+  page_bytes: 4KiB
+  pin_transfers_per_clock: 2
+  refresh_mode: all_bank
+  organization:
+    4:
+      banks_per_pseudochannel: 32
+      bank_groups: 8
+      source: "JEDEC JESD79-5 Table 5, 16 Gib x8 organization. Four equal devices share a logical bank address, and four 1 KiB pages form the subchannel page."
+  source: "JEDEC JESD79-5 Tables 5 and 475, DDR5-6400B x8 BL16 with four devices on a single-rank 32-bit subchannel. https://www.jedec.org/document_search?search_api_views_fulltext=JESD79-5"
+  minimum_ns:
+    tRCD_read: 16.224
+    tRCD_write: 16.224
+    tRP: 16.224
+    tRAS: 32
+    tRFC_all: 295
+    source: "JEDEC JESD79-5 Table 475 DDR5-6400B, default (non-optional) tRCD and tRP, and Table 282 normal 16 Gib REFab."
+  minimum_cycles:
+    tRCD_read: 52
+    tRCD_write: 52
+    tRP: 52
+    source: "JEDEC JESD79-5 Table 475 DDR5-6400B, CL-nRCD-nRP 52-52-52."
+  interface:
+    tCL: 52
+    tCWL: 50
+    tREFI_ns: 3900
+    source: "JEDEC JESD79-5 Table 475 DDR5-6400B, CWL = CL - 2. Table 281 normal REFab interval for case temperature at or below 85 °C."
+  command_budget_cycles:
+    tCCD_S: 8
+    tCCD_L: 16
+    source: "Design: reserve BL16 duration for different bank groups and an additional burst interval for same-group issue as a conditional schedule."
+  array_budget_ns:
+    tRTP: 10
+    tWR: 30
+    tRRD_S: 5
+    tRRD_L: 10
+    tFAW: 30
+    tWTR_S: 5
+    tWTR_L: 10
+    source: "Design: independent standby access, recovery and bus turnaround timing budgets for the selected DDR5 subchannel. These bounds require matching command and host channel qualification."
+
+gddr6:
+  pseudochannels_per_channel: 1
+  bits_per_pseudochannel: 16
+  prefetch_beats: 16
+  page_bytes: 4KiB
+  pin_transfers_per_clock: 8
+  refresh_mode: all_bank
+  tREFI_ns: 1900
+  organization:
+    1:
+      banks_per_pseudochannel: 16
+      bank_groups: 4
+      source: "JEDEC JESD250D Table 19 and section 4.3, 16 Gib device with two x16 channels and 16 banks per channel."
+  source: "JEDEC JESD250D Figure 1 DDR WCK at 14 Gb/s, Table 19 x16 channel addressing, BL16, and 1.9 us normal refresh interval from JESD250D Table 73. https://www.jedec.org/document_search?search_api_views_fulltext=JESD250D"
+  programmed_cycles:
+    tCL: 20
+    tCWL: 6
+    tRTP: 6
+    source: "Design: the conditional command schedule allocates 20 CK to first read data and 6 CK to first write data or read-to-precharge. JESD250D section 6.1 defines the range of optional latency encodings; the DQS and WCK alignment and the device-specific values require closure."
+  programmed_limits:
+    tCL: [9, 54]
+    tCWL: [5, 12]
+    tCCD_S: [2, 2]
+    tCCD_L: [3, 4]
+    source: "JEDEC JESD250D MR0 read latency range 9 to 54 tCK and write latency encodings 5 to 12 tCK, MR3 bank-group tCCDL of 3 or 4 tCK, and the Figure 9 BL16 bank-group example with tCCDS of 2 tCK."
+  command_budget_cycles:
+    tCCD_S: 2
+    tCCD_L: 4
+    source: "Design: select the timing shown in JESD250D Figure 9 for BL16 with bank groups enabled. Different groups issue at the illustrated two CK data interval. The same-group programmed setting is four CK, with three CK as the other permitted setting."
+  array_budget_ns:
+    tRCD_read: 20
+    tRCD_write: 15
+    tRAS: 40
+    tRP: 20
+    tWR: 25
+    tRRD_S: 5
+    tRRD_L: 10
+    tFAW: 30
+    tWTR_S: 5
+    tWTR_L: 10
+    source: "Design: conditional row and bus timing budgets for device-defined fields left open in JESD250D Table 73. Each field has x0.5/x1.5 sensitivity."
+  refresh_example_ns:
+    1: 150
+    source: "Design: conditional refresh recovery budget for device-defined tRFCab in JESD250D Table 73. Sensitivity uses x0.5/x1.5."
+
+hbm4:
+  pseudochannels_per_channel: 2
+  bits_per_pseudochannel: 32
+  prefetch_beats: 8
+  page_bytes: 1KiB
+  pin_transfers_per_clock: 4
+  tREFI_ns: 4000
+  refresh_mode: all_bank
+  organization:
+    12:
+      banks_per_pseudochannel: 48
+      bank_groups: 12
+      source: "Design: conditional 48 bank slots spread over 12 groups per pseudochannel for the selected twelve-die stack."
+  source: "Design: a conditional array and command model behind the JESD270-4 raw interface. The selected burst, page, bank geometry and refresh require qualification for the stack."
+  programmed_cycles:
+    tCL: 32
+    tCWL: 12
+    tRTP: 16
+    source: "Design: independent command-to-data and precharge cycle budgets for the conditional 32-channel stack scenario."
+  command_budget_cycles:
+    tCCD_S: 3
+    tCCD_L: 5
+    source: "Design: reserve different column issue intervals between and within bank groups."
+  array_budget_ns:
+    tRCD_read: 25
+    tRCD_write: 20
+    tRAS: 40
+    tRP: 20
+    tWR: 25
+    tRRD_S: 5
+    tRRD_L: 10
+    tFAW: 35
+    tWTR_S: 5
+    tWTR_L: 10
+    source: "Design: conditional array timing and turnaround budgets. The design package must qualify density-specific delays and refresh management."
+  refresh_example_ns:
+    12: 450
+    source: "Design: nominal 450 ns budget for all-bank refresh at the selected density pending a matching device timing specification."

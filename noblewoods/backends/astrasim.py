@@ -70,6 +70,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 
+from noblewoods.marginal_trace import preserve
+
 OPS = ("all_reduce", "all_gather", "reduce_scatter", "all_to_all")      # what ASTRA-sim runs here
 IR_COLLECTIVES = OPS + ("p2p",)                                          # what ir.Op.collective allows
 TOPOLOGIES = ("ring", "switch", "fully_connected", "torus2d", "torus3d", "mesh2d")
@@ -242,7 +244,7 @@ def alpha_beta_time(op: Any, bytes: float, npus: int, topology: str,
     _check_link(link_bandwidth_bytes_per_s, link_latency_s)
     if ring_directions not in (1, 2):
         raise ValueError("ring_directions must be 1 or 2")
-    n, p, B, a = float(bytes), int(npus), float(link_bandwidth_bytes_per_s), float(link_latency_s)
+    n, p, B, a = float(bytes), int(npus), preserve(link_bandwidth_bytes_per_s), float(link_latency_s)
     if n <= 0:
         raise ValueError("bytes must be > 0")
 
@@ -1023,7 +1025,7 @@ def link_params(spec: Any, npus: int, chips: Optional[int] = None) -> Tuple[floa
     if links % model:
         raise ValueError(f"{links} links per chip do not split evenly over the {model} links per chip "
                          f"that the {topo} model has")
-    return float(bw) * links / model, float(lat_us) * 1e-6
+    return preserve(bw) * links / model, float(lat_us) * 1e-6
 
 
 def interconnect_args(spec: Any, npus: int, chips: Optional[int] = None) -> Dict[str, Any]:

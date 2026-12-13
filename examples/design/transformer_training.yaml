@@ -1,0 +1,62 @@
+pools:
+  accelerator:
+    hardware:
+      format: noblewoods.fabric/1
+      name: dense_training_sram
+      classification: reference
+      source: "Design: single 45 nm training die with OpenRAM banks and a materialized forward and backward schedule."
+      timing_pipeline: compact
+      fusion_patterns: [none]
+      logic:
+        profile: banked_45nm
+        array_count: 8
+        formats: [bf16]
+        exponential_issue: scheduled_polynomial
+        source: "Design: eight routed-derived Nangate45 BF16 banks and the shared eight-instruction exponential schedule."
+        assumptions:
+          vector_issue: "One issue slot per simple operation. Divide and reciprocal square root share an eight-slot provision per result and rotate uses two slots. Vector lane area and idle power use a routed BF16 lane as a planning budget."
+      dies:
+        - {name: logic, role: logic, node: freepdk45, area_mm2: 840, source: "Design: 45 nm allocation for logic, SRAM and distribution."}
+      tiers:
+        - name: local
+          technology: sram
+          attachment: on_die
+          host: logic
+          size: 2MiB
+          regions: 8
+          active_banks_per_region: 32
+          classes: []
+          source: "Design: eight mapper workspace regions using characterized OpenRAM."
+        - name: sram
+          technology: sram
+          attachment: on_die
+          host: logic
+          size: 54MiB
+          regions: 16
+          active_banks_per_region: 64
+          source: "Design: sixteen shared operand and state regions using characterized OpenRAM and derived H-tree distribution."
+      system: {packages: 1, ranks_per_package: 1}
+      thermal:
+        model: w_per_mm2
+        max_w_per_mm2: 0.5
+        source: "Design: screened at an assumed 0.5 W/mm² first-order die power-density envelope."
+      power_limit_w: 160
+      assumptions:
+        power_limit_w: "Design: electrical supply budget for the constructed rank."
+stages:
+  - name: transformer_update
+    pool: accelerator
+    workload:
+      model: models/dense_training.json
+      capacity_vocabulary_probes: [3072, 4096]
+      phase: train
+      optimizer: adamw
+      batch: 2
+      context: 16
+      parallelism: {microbatches: 2}
+      precision: {weights: bf16, activations: bf16, compute: bf16, optimizer: fp32}
+      build: {attention_impl: dense_masked}
+schedule:
+  policy: training
+  require_memory_completion: true
+  order: [transformer_update]

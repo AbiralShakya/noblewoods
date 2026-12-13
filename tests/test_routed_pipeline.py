@@ -1,12 +1,14 @@
 """Physical paths and ordered rank-stage accounting for the SRAM mesh."""
 
 import json
+from math import ceil
 
 import pytest
 
 from noblewoods.design import evaluate_config
-from noblewoods.ir import Op
+from noblewoods.ir import Op, Workload
 from noblewoods.routed_pipeline import MeshPlacement, RoutedMeshCollective, _routed_round
+from noblewoods.run import load_hw
 from noblewoods.spec import Interconnect
 
 
@@ -17,7 +19,7 @@ def test_tp3_routed_ring_forwards_through_an_active_rank():
     assert [len(path) for path in routes] == [1, 1, 2]
     assert routes[-1] == (((2, 0), (1, 0)), ((1, 0), (0, 0)))
     ic = Interconnect(link_bandwidth_bytes_per_s=1e9, latency_us=0.1, energy_pj_per_bit=2)
-    hop_seconds, wire_bytes = _routed_round(routes, 100, ic)
+    hop_seconds, wire_bytes, _, _ = _routed_round(routes, 100, ic)
     assert hop_seconds == pytest.approx(400e-9)
     assert wire_bytes == 400
     collective = RoutedMeshCollective(placement=layout, stage=0)
@@ -39,7 +41,117 @@ def test_paired_pipeline_ranks_use_physical_column_links():
     assert charge.wire_bytes * 3 == 300
 
 
-def test_mesh_design_checks_all_stages_and_prices_route_length(tmp_path):
+def _tiny_dense_model(tmp_path):
+    model = tmp_path / "model.json"
+    model.write_text(json.dumps({
+        "model_type": "llama", "hidden_size": 32, "intermediate_size": 64,
+        "num_hidden_layers": 3, "num_attention_heads": 4, "num_key_value_heads": 2,
+        "vocab_size": 32, "max_position_embeddings": 64, "tie_word_embeddings": True,
+    }))
+    return model
+
+
+@pytest.mark.parametrize("tp", [1, 2])
+def test_design_moves_only_the_pinned_operation_across_mesh_stages(tmp_path, tp):
+    model = _tiny_dense_model(tmp_path)
+    config = {"hardware": "fabric_sram_mesh", "workload": {"model": str(model), "context": 4,
+              "parallelism": {"tp": tp, "pp": 3}}}
+    baseline = evaluate_config(config, detail=True)
+    config["options"] = {"mapper_options": {"constraints": [{"op": "L0.q_proj", "rank": 16}]}}
+    placed = evaluate_config(config, detail=True)
+    old = baseline["constraints"]["stage_constraints"]
+    new = placed["constraints"]["stage_constraints"]
+    assert [row["rank_ids"] for row in new] == [row["rank_ids"] for row in old]
+    assert [row["ranks"] for row in new] == [row["ranks"] for row in old]
+    assert [row["placement"] for row in new] == [row["placement"] for row in old]
+    decision = new[0]["constraints"]["mapping"]["decisions"]["L0.q_proj"]
+    move = decision["rank_execution"]
+    assert move["executed_shards"] == [{"source": source, "destination": 16} for source in range(tp)]
+    # Each shard moves its INT8 projection weights, input and result. The second
+    # shard also traverses the horizontal mesh hop in each direction.
+    shard_bytes = 32 * (32 // tp) + 32 + 32 // tp
+    assert move["wire_bytes"] == shard_bytes * sum(range(1, tp + 1))
+    assert sum(row["read"] for row in move["endpoint_bytes_by_tier"].values()) == tp * shard_bytes
+    old_paths = baseline["constraints"]["path_costs"]
+    paths = placed["constraints"]["path_costs"]
+    assert {key: row["wire_bytes"] for key, row in paths.items() if row.get("kind") != "rank_move"} == {
+        key: row["wire_bytes"] for key, row in old_paths.items()}
+    assert placed["results"]["tokens_per_step_system"] == baseline["results"]["tokens_per_step_system"]
+    assert placed["results"]["tokens_per_s"] < baseline["results"]["tokens_per_s"]
+
+
+def test_rank_relocation_cli_prints_the_executed_path(tmp_path, capsys):
+    from noblewoods.cli import main
+
+    model = _tiny_dense_model(tmp_path)
+    cfg, output = tmp_path / "mesh.json", tmp_path / "result.json"
+    cfg.write_text(json.dumps({
+        "hardware": "fabric_sram_mesh",
+        "workload": {"model": model.name, "context": 4, "parallelism": {"tp": 1, "pp": 3}},
+        "options": {"mapper_options": {"constraints": [{"op": "L0.q_proj", "rank": 16}]}},
+    }))
+    assert main(["design", str(cfg), "--detail", "--json-out", str(output)]) == 0
+    console = capsys.readouterr().out
+    assert "Rank move between mesh_rank_0_0 to mesh_rank_0_1 | 1056 B on wire" in console
+    assert "Rank move between mesh_rank_0_1 to mesh_rank_0_0 | 32 B on wire" in console
+    assert "1,088 B on wire" in console
+    rank_order = [line.split(" ranks (", 1)[1].split(")", 1)[0] for line in console.splitlines()
+                  if "layer applications" in line]
+    assert rank_order == ["mesh_rank_0_0", "mesh_rank_0_1", "mesh_rank_0_2"]
+    constraints = json.loads(output.read_text())["constraints"]
+    assert [stage["rank_ids"] for stage in constraints["stage_constraints"]] == [[0], [16], [32]]
+    assert sum(row["wire_bytes"] for row in constraints["path_costs"].values() if row["kind"] == "rank_move") == 1088
+
+
+def test_ordinary_rank_relocation_runs_through_sequencer_dispatch(tmp_path):
+    model = _tiny_dense_model(tmp_path)
+    config = {"hardware": "fabric_hbm", "workload": {"model": str(model), "context": 4,
+              "parallelism": {"tp": 2}}, "options": {"control": {
+        "style": "on_chip_sequencer", "sequencer": {
+            "clock_ghz": 1, "issue_cycles": 5, "initiation_cycles": 2, "queue_entries": 2,
+            "source": {"classification": "characterization", "basis": "Declared sequencer cycle counts"},
+        },
+    }}}
+    baseline = evaluate_config(config, detail=True)
+    config["options"]["mapper_options"] = {"constraints": [{"op": "L0.q_proj", "rank": 1}]}
+    placed = evaluate_config(config, detail=True)
+    move = placed["constraints"]["mapping"]["decisions"]["L0.q_proj"]["rank_execution"]
+    assert move["executed_shards"] == [{"source": 0, "destination": 1}, {"source": 1, "destination": 1}]
+    assert move["wire_bytes"] == 32 * 16 + 32 + 16
+    dispatch = placed["fixed_operation_time"]["launch_dispatch"]
+    assert dispatch["style"] == "on_chip_sequencer"
+    assert dispatch["status"] == "charged"
+    assert dispatch["first_ready_s"] == pytest.approx(5e-9, abs=1e-15)
+    original = baseline["fixed_operation_time"]["launch_dispatch"]
+    assert dispatch["controlled_elapsed_s"] > original["controlled_elapsed_s"]
+
+
+def test_named_pipeline_pin_retains_physical_rank_order(tmp_path):
+    from pathlib import Path
+
+    import yaml
+
+    model = _tiny_dense_model(tmp_path)
+    hardware = yaml.safe_load(Path("examples/systems/package_network_hardware.yaml").read_text())
+    hardware["system"]["rank_order"] = [1, 0, 3, 2, 5, 4, 7, 6]
+    config = {"hardware": hardware, "workload": {"model": str(model), "context": 4,
+              "parallelism": {"tp": 1, "pp": 3}},
+              "options": {"mapper_options": {"constraints": [{"op": "L0.q_proj", "rank": 3}]}}}
+    result = evaluate_config(config)
+    stages = result["constraints"]["stage_constraints"]
+    assert [stage["rank_ids"] for stage in stages] == [(1,), (0,), (3,)]
+    move = stages[0]["constraints"]["mapping"]["decisions"]["L0.q_proj"]["rank_execution"]
+    assert move["executed_shards"] == [{"source": 1, "destination": 3}]
+    assert move["wire_bytes"] == 32 * 32 + 32 + 32
+    assert any(key.startswith("rank_move:fabric_chassis:") for key in move["directed_paths"])
+    assert stages[0]["constraints"]["collective_schedules"]["pp.send"]["kind"] == "p2p"
+    assert set(stages[0]["constraints"]["collective_path_per_rank"]) == {"fabric_board"}
+
+
+def test_mesh_design_checks_all_stages_and_prices_route_length(tmp_path, monkeypatch):
+    import noblewoods.routed_pipeline
+
+    monkeypatch.setattr(noblewoods.routed_pipeline, "uses_layer_schedule", lambda *args: False)
     model = tmp_path / "model.json"
     model.write_text(json.dumps({
         "model_type": "llama", "hidden_size": 96, "intermediate_size": 192,
@@ -54,6 +166,28 @@ def test_mesh_design_checks_all_stages_and_prices_route_length(tmp_path):
     baseline = evaluate_config(conf, detail=True)
     longer = evaluate_config({**conf, "hardware": {"extends": "fabric_sram_mesh",
                             "system": {"between": {"length_mm": 400}}}})
+    slowed = evaluate_config({**conf, "hardware": {"extends": "fabric_sram_mesh",
+                            "logic": {"array_count": 2},
+                            "system": {"between": {"transfer_clock_ghz": 0.0001}}}}, detail=True)
+    stage0 = slowed["constraints"]["stage_constraints"][0]["constraints"]
+    clocks = stage0["clock_domains"]
+    assert any("link:fabric_between" in domain["binding_resources"] for domain in clocks["domains"].values())
+    reduction = next(op for op in slowed["reports"][0]["ops"] if "mesh_tensor_collective" in op["collective_by_link"])
+    cdc = {key: value for key, value in reduction["terms_s"].items() if key.startswith("clock crossing ")}
+    assert cdc and max(cdc.values()) > reduction["terms_s"]["link:fabric_between"]
+    assert stage0["critical_path_seconds"]["interconnect"] > 0
+    wire = reduction["collective_by_link"]["mesh_tensor_collective"]["wire_bytes"]
+    ranks, rounds, hops = 3, 4, 4
+    chunk = wire * ranks / (rounds * hops)
+    for crossing in clocks["crossings"]:
+        endpoints = crossing["endpoints"]
+        component = "clock crossing " + " ↔ ".join(endpoints)
+        if component not in cdc:
+            continue
+        events = 2 * (ranks if any(port.startswith("compute:") for port in endpoints) else hops)
+        words = rounds * events * ceil(chunk / crossing["word_bytes"]) / ranks
+        assert reduction["energy_by_component"][component] == pytest.approx(
+            words * crossing["energy_pj_per_word"] * 1e-12)
     sc = baseline["constraints"]
     stages = sc["stage_constraints"]
     assert len(stages) == 4

@@ -1,4 +1,4 @@
-# AccelForge GEMM and attention plans
+# AccelForge operation mapping and physical placement
 
 The base package installs AccelForge 1.0.567 at commit
 [`67189abac43f7545203b198950a4090445b2638b`](https://github.com/Accelergy-Project/accelforge/tree/67189abac43f7545203b198950a4090445b2638b).
@@ -195,6 +195,14 @@ maximum, denominator, and weighted value sum in bank-local SRAM. It
 can fit even when the complete score row, exponentials, and
 probabilities exceed the bank's available workspace.
 
+The mapper keeps a process-local LRU cache of up to 1,024 native action
+ledgers for reuse across layers. The entry budget comes from a paired
+4,096-token Qwen3-8B causal prefill profile with cache capacity as the only
+changed setting. By the start of the second attention layer, both runs had
+requested 232 distinct tile signatures. The 128-entry run incurred 24
+repeat compilations, and the 1,024-entry run compiled each signature
+once. A cache miss recomputes the ledger for the same tile signature.
+
 Each key tile calculates a new row maximum and rescales the previous
 denominator and weighted value sum with one additional exponential per
 continuing query head. The new probabilities multiply the tile's values
@@ -313,3 +321,235 @@ dependency phase. The wafer configuration is exploratory.
 Compiling exact reticle placement, including the KV cache layout across
 head cohorts, and characterizing router arbitration remain prerequisites
 for comparing its throughput with a physical system.
+
+## Operation mapping constraints
+
+The causal-attention regression uses 128 queries and keys with head width
+16. Four query blocks issue 327,680 MACs for 264,192 useful MACs because
+of masked positions within active tiles. Its joined path moves 28,672 B
+through DRAM. Materializing scores and probabilities moves 147,456 B
+through DRAM in the same workload. The data-volume comparison uses the
+same useful attention domain and explicit external operand placement.
+
+Imported operation tables can declare `ordered_spans` for explicit resident
+addresses. The detailed report exposes a complete tier's ordered physical
+request tape and its resolved device record. Run
+`python -m tools.replay_mapping_hbm RESULT.json TIER OP --drain-reads 4096`
+with the pinned Ramulator installation to validate issued column commands.
+The replay reports command timing and refresh for those input requests.
+The design evaluator retains its analytical service bound.
+
+The design command defaults to `options.mapper_options.coverage: contractions`.
+Set `coverage: all` to include standalone vector panels and expanded joins.
+Pointwise panels require indexed operands and a
+whole-number instruction count per index. RMS panels traverse whole rows,
+retain inverse RMS in an SRAM workspace and reread the input for normalization.
+The evaluator prices vector instructions at their assigned unit's rates. A
+copy panel uses the memory path even when it has zero arithmetic. Imported op
+tables can declare `vector_schedule` and `vector_accesses`. Each access record
+gives its zero-based `index` in `accesses`, `direction` and `projection` in
+`m`, `n`, `mn` or `scalar`. `values_per_index` accounts for multiple values
+accessed at one point, such as the gate and up operands of a gated activation.
+The table's bytes must agree with the declared index and storage format.
+`row_copy` concatenates two complete source rows into one destination row.
+It issues conversions for source elements whose format differs from the
+destination. An explicit `offset_bytes` gives the first byte of a view in
+its backing tensor. `group_indices` and `group_stride_bytes` describe groups
+with a common shape, such as the sequences in a batched cache. A stride of
+zero permits repeated reads of shared coefficients. `wrap_bytes` wraps the
+logical offset inside each group, as in a sliding KV cache. Write groups
+cannot overlap. The mapper projects addressed views onto the declared
+channel interleave before counting column bursts and bank row visits.
+
+`row_reduce` takes an `mn` input and writes one same-format result per row.
+`reduce` selects a sum and `compare` selects a maximum. The first column
+initializes the accumulator. Later columns update it in order. The candidate
+reserves one accumulator per live row and prices the updates in workspace.
+`tree_reduce` prices the ordered levels of a pairwise maximum. An unpaired
+element carries forward, and an optional row operand supplies a prior
+maximum. The plan reserves a full row in SRAM and charges each node's input
+and output transfers. The streaming sampler declares maxima this way where
+its score tile presents contiguous rows.
+
+`rotary` takes packed input heads and cosine/sine coefficients in that
+operand order. Both reads and the head write use projection `m`.
+`n` is the even width of the rotated prefix. Pairs join corresponding
+positions in its two halves. The coefficient record has one pair per rotated
+pair. The output preserves the original head width and the unrotated tail.
+Each panel owns whole head rows. The ordinary dense attention builder can
+also declare a model coefficient table. Only the slice at the call's
+absolute positions is resident. A token's query and key heads reuse that
+token's coefficient row. The slice is a precomputed model input. Where storage uses
+a different format from the vector computation, the plan charges the
+casts on the rotated prefix.
+
+For standalone masked softmax, `softmax_reduction.queries_per_head`
+identifies the query axis in consecutive head groups. The candidate uses
+the declared causal or sliding interval to count max, sum and normalization
+work, and the full key extent to price the dense score and probability buffers.
+
+| Operation or placement | Selected path and eligibility |
+| --- | --- |
+| Dense contractions | Distinct rectangular operands with integral fanout. The unit declares its stationary modes. Weight stationary holds B, input stationary holds A, and output stationary retains Z through the complete reduction. |
+| Typed vector operations | Pointwise arithmetic, copies and format conversion, RMS, ordered row sums or maxima, pairwise maxima, imported rotary, and typed softmax. Whole-row schedules require their retained state and supported vector rates. |
+| Projected, grouped or split kernels | Typed attention and projection groups use the joined mapper where the unit and operand formats satisfy the group contract. Hardware may also declare `norm_projection` or `pointwise_chain` to consider private tensor dependency edges. A pointwise join pays the write and read of its intermediate in local SRAM. |
+| Gather and collective | Typed transfers with data-dependent source addresses or an explicit inter-rank schedule. |
+| Stack, unsupported operands or missing resources | The operation coverage ledger records the declared stack or the declined path. A hard mapping constraint returns a refusal when its selected execution cannot be realized. |
+| Residency and operation constraints | An explicit home, the first matching placement rule and automatic tier eligibility bind tensor residency. Operation constraints narrow units, array slots, time/order tiles and scope. These controls apply after the caller establishes its serving pool or physical rank group. |
+| Physical memory and bank order | The tier's address regions and channel list bind slice addresses. The mapper's panel order controls waves and fringe occupancy. Placed floorplan and wafer routes charge the occupied endpoints where the selected plan supplies bank-local transfers. |
+
+The matrix decision records the spatial axes, streamed axis, stationary
+operand, register bypass roles and the reduction workspace. Per-dimension
+sources distinguish a hard pin from a selected value. Rejected candidates
+are recorded independently of the selected path. A design with an invalid
+or infeasible mapping constraint exits with status 2, prints the field on
+stderr, and writes `kind: design_error` with `results.feasible: false` when
+`--json` is supplied.
+
+```yaml
+options:
+  mapper_options:
+    coverage: all
+    constraints:
+      - op: 'block.*.projection'
+        layers: [0, 1]
+        phase: decode
+        unit: matrix
+        array: array/3
+        dataflow: weight_stationary
+        tile: {m: 1, n: 8, k: 4}
+        loop_order: [m, n, k]
+```
+
+Operation, layer, expert and phase selectors are conjunctive. A rule applies
+to every matching operation. Conflicting constraints and unmatched rules fail.
+`optional: true` permits a rule whose selector has no matching operation.
+An array slot indexes the declared systolic unit. A unit pin requires that
+unit to implement every instruction class. A pool assignment uses the
+selected serving pool's declared stage, and rank assignments require an
+executable rank-local program. Tensor home preferences use `placement`.
+
+A dense rank pin selects an execution rank among the ranks reserved by the
+schedule. Each logical shard's complete operands reach the selected rank
+before its compute, and its outputs return to their original owners. The
+shards execute serially at the destination. Pipeline stages retain their
+declared ranks, parameters and handoff routes. The operation receipt lists
+each executed shard, mailbox bytes, endpoint traffic and directed wire
+traffic. Dispatch submits the ordered move and compute as one operation
+command. Relocation requires stable rank-local storage and whole-operand
+accesses.
+
+Routed workloads can pin logical expert IDs to an installed EP lane.
+`rank` names the first physical shard of the lane in the first replica group.
+The assignment applies to all of that expert's TP shards and other replicas
+of the same group. Rank changes rebalance unpinned experts within the existing
+installed slots. The existing expert scheduler uses the assigned IDs for
+dispatch and return. Use an `op` selector ending in `.gate_up`, `.act` or
+`.down` to constrain a compute operation inside a logical expert. Expert
+weight tiers use the existing `placement` rules.
+
+The bounded panel search enumerates legal tile shapes and outer orders.
+`tile` gives extents in elements and `loop_order` lists loop ranks from outermost
+to innermost. A partial order constrains the relative order of the listed ranks.
+A fully specified panel fixes all three sizes for a contraction, or `m` and `n`
+for a vector operation. Panel fringes use their exact extents. Independent
+output panels own the whole contraction reduction, so `k` must follow `m` and
+`n`. An output-stationary panel keeps its whole reduction in the PE accumulator.
+Manual inner `k` tiles, including a tail, share that accumulator. The mapper
+checks that AccelForge emits one output write at the array boundary and charges
+one fill and drain for the whole panel.
+
+A matrix rule can select a named compute-local `workspace` for a reduction
+that materializes partial sums. It can also constrain
+`register_bypass_operands` to the roles that bypass the PE register, using
+`A`, `B` and `Z`. An implementation must provide the corresponding register
+mode and enough space on the named tier.
+Weight- and input-stationary panels that fold the reduction need a reachable
+accumulator workspace. The evaluator rejects any required loop plan that has
+no feasible candidate.
+
+`ComputeUnit.dataflows` can list the implemented stationary modes. A fixed
+unit uses `dataflow`. Output-stationary service uses the declared
+`output_drain_rows_per_cycle`. A reconfigurable array declares
+`dataflow_setup_cycles` and `dataflow_setup_energy_pj` for setting the mode at
+each dispatch. The row and column axes follow the stationary operand.
+The evaluator selects among the admitted modes using mapped compute and
+memory service. AccelForge evaluates the candidate loop tree to count actions.
+Noble Woods owns the capacity check, path and register charges and kernel
+schedule. The mapping summary includes supplied constraints and the selected
+panel dimensions.
+
+When hardware declares a `norm_projection` fusion pattern and overlap rule,
+the design evaluator can discover an adjacent RMS producer and projection.
+The normalized value must have one consumer and no external lifetime. The
+joined candidate keeps complete rows in checked local SRAM on a colocated
+vector bank and systolic array. It reserves the normalized rows through the
+last matrix fold. The search compares materialized and joined schedules at the
+same step boundary.
+
+### Final-schedule search
+
+`options.mapper_options.schedule_search: final` reprices alternate panel
+selections through the complete workload call. The primary objective is
+feasibility followed by elapsed step seconds, including applicable physical
+dispatch, power and thermal constraints. A known total energy wins over an
+unavailable total at equal time, then lower joules wins. Exact ties retain
+the first priced schedule.
+
+The nominal schedule supplies a shortlist order for each operation. Among
+locally priced candidates it considers the local winner, the lowest-energy
+candidate when available, and the best candidate in each mode before the
+remaining panels. The final search tries combinations by summed shortlist
+position, breaking equal distances by compiled operation order and candidate order.
+`schedule_trials` sets the number of alternate evaluations, with a default
+of four, in addition to the nominal schedule. The result is the best
+schedule evaluated within this budget and the mapper's candidate set.
+
+The detailed output includes each trial's feasibility, step time, energy
+and physical floor. The JSON also gives resident, staging and workspace
+bytes by tier. The arithmetic part of the floor sums useful operations at
+declared hard issue ceilings, including a separate obligation for operations
+assigned to a specific array. The stage's disclosed boundary floor can also
+bind. Trial windows start from the same incoming cache state. The selected
+schedule advances that state for the following call.
+
+## Addressed SRAM and HBM placement
+
+An addressable SRAM level has equal independently serviced regions. The
+fabric description derives their count from on-die SRAM `regions` and
+`instances`. A placement rule with one binding `level` can assign a complete
+resident tensor to those regions by byte interval.
+
+```yaml
+placement:
+  - tensor: source
+    level: sram
+    slices:
+      - {start_bytes: 0, stop_bytes: 128, stripe_bytes: 64, regions: [1, 2]}
+      - {start_bytes: 128, stop_bytes: 160, stripe_bytes: 64, regions: [3]}
+```
+
+Intervals are half-open and start at offset zero. They cover the tensor once,
+with no gaps or overlaps. Each interval starts its stripe order at the first
+listed region. Byte offsets and stripe sizes align to the tier's access
+granule. The evaluator checks each region's resident and reserved capacity and
+constrains elapsed service by the busiest port. Shared paths still pay the
+full payload. This placement supports full-range, typed standalone pointwise
+and copy accesses on shared SRAM with uniform paths. Co-traffic with an
+unresolved bank assignment can contend with the busiest region.
+
+Stages taking turns in one serving pool share an address map per rank.
+A slice rule on a shared tensor applies to all of its consumers. Compatible
+declarations reserve that tensor once, and conflicting declarations fail.
+Independent request state and distinct checkpoints reserve separate storage,
+even when a stage call addresses only one of them. Live peer bytes leave
+less room in the affected regions for staging and workspace.
+
+On a timed HBM tier, use `channels` or `pseudochannels` in place of
+`regions`. IDs are zero-based across the declared devices. A channel expands
+to its sibling pseudochannels in ascending order before striping. The
+addressed demand follows its assigned pseudochannel through capacity,
+burst counts, device service and placed source routes. Siblings share
+physical channel command service and each pseudochannel retains its own
+data and bank service. The supported transfers cover the full resident tensor
+through a typed standalone pointwise or copy operation.

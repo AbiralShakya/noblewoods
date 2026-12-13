@@ -1,14 +1,20 @@
 # Memory path completion
 
-`noblewoods design` includes causal memory timing by default. It reports a first and last beat bound for each active memory tier and traffic direction in detailed JSON. A path with unstated stages is marked **incomplete**. The design can still price the known bound. The missing components are listed in the console and JSON, and the detailed path represents each unknown with null. An incomplete estimate does not establish end-to-end latency.
+`noblewoods design` includes causal memory timing by default. It reports a first and last beat bound for each active memory tier and traffic direction in detailed JSON. A path with unstated stages is marked **incomplete**. The design can still price the known bound. The missing components are listed in the console and JSON, and the detailed path represents each unknown with null. A joint expert routing result with an incomplete active path withholds the physical service upper bound, certified feasibility and dependent SLO quantities.
 
-Use `options.include_latency: false` to run a bandwidth-and-compute comparison with the same other inputs. Hardware design results exclude host launch overhead, measured kernel launch floors and a software stack's fixed device time per kernel. Keep those terms in separate software-stack validation, which excludes host launch alone with `exclude_terms: [launch]`.
+Use `options.include_latency: false` to omit memory access latency from a bandwidth-and-compute comparison. With a joint expert routing law, collective paths also omit propagation and switch forwarding latency and retain serialization. Calls without a joint law retain collective and pipeline-transfer propagation. Hardware design results exclude host launch overhead, measured kernel launch floors and a software stack's fixed device time per kernel. Keep those terms in separate software-stack validation, which excludes host launch alone with `exclude_terms: [launch]`.
 
 ## Timing a physical tier
 
 The DRAM timing record supplies the command clocks and burst geometry. A precharged read starts with activation-to-read delay and read latency. A write uses activation-to-write delay and write latency. A known row hit omits activation. A known conflict includes precharge. Device service for the burst train uses the declared pseudochannel count and directional column-command spacing. Finite channel and shared-port occupancy are still priced by the standard memory model.
 
-The fabric references assume the initial transaction begins in a precharged bank. A DRAM tier can explicitly declare `initial_row_state: precharged`, `hit`, or `conflict`. When state is absent the documented path considers the minimum known column-command delay and reports the missing state. The choice describes a starting condition. It does not overwrite the DRAM service model's subsequent row and bank accounting.
+Fabric references start from the precharged command path and add representative
+entry state where a matching standard supplies timing. A DRAM tier can
+explicitly declare `initial_row_state: precharged`, `hit`, or `conflict`.
+An open first bank uses its declared hit or conflict command sequence without a target-bank entry refresh wait. An absent state on a rate-level device retains the known column-command
+delay and reports the missing state. Subsequent row and bank accounting
+belongs to the sustained service model.
+[Conditional estimate ranges](ESTIMATE_RANGES.md)
 
 Local SRAM uses its characterized read access time, including the distribution already in that characterization. A separately characterized write acceptance time belongs in `write_latency_ns`. A read measurement alone leaves write acceptance incomplete.
 
@@ -28,16 +34,38 @@ The evaluator schedules dependent kernels using the resulting durations. Two ker
 
 ## Reference pipelines
 
-The reference YAMLs select `timing_pipeline: compact`. Set `timing_pipeline: buffered` on the same fabric to exercise a registered command lookahead buffer, a longer clock-crossing allowance, a four-cycle wafer router and the other published board endpoints. These are sourced implementation choices. The two estimates do not form a statistical interval.
+`timing_pipeline: compact` selects the compact route and queue policy. The buffered policy selects the deeper path through the registered lookahead. It can also change clock crossings, router timing and independent transport endpoints. Compare isolated controller records to attribute a difference to the controller. Both scenarios describe physical design points.
+Both scenarios derive board propagation from route length and report any unresolved board endpoint.
 
-- A DRAM controller uses the command-queue, DFI steering and return-alignment stages in the timing catalog. The HBM implementation uses four command phases per controller clock at one quarter of the device CK. The LPDDR5 implementation uses one phase at device CK. Each request and the independent write data and return paths cross the stated clocks through a dual-clock FIFO. DRAM writes join the command's earliest device write slot with payload readiness. Command latency, array timing and the arriving payload can overlap.
-- The bond, interposer and board paths show their endpoint bounds and physical lengths separately. The parallel direct-bonded DRAM uses the characterized hybrid connection and the device clock for command launch. Its DQ burst is already priced by the memory tier. The carrier bond uses a registered parallel transfer and lists the unspecified clock handoff. The HBM and LPDDR5 digital PHY stages exclude their unresolved analog endpoints. The interposer bridge uses a stated UCIe endpoint budget and identifies the unmatched implementation. The scale-up board uses Altera's measured combined transmit and receive MAC+PHY boundary for comparable one-lane implementations. Trace transit and user payload transfer remain separate.
+For an active LPDDR5/LPDDR5X attachment, the memory-interface report gives the controller period, device CK, command framing, DQ timing, and width of a full controller word. Device-mode settings and DQ geometry come from the selected timing record. LPDDR5-6400 in the reference uses an 800 MHz command clock and WCK:CK of 4:1. The controller accepts one logical command per 400 MHz cycle. Each logical command occupies two device CK positions. The last command edge is the origin of the device RL/WL and row-command waits. Read first-pin data arrives after RL. One burst collects across the DQ pins, after which return transit and controller phase alignment govern the first available word. The controller's data path and the bank-delivery route then advance that word independently.
+
+- The bond, interposer and board paths show their endpoint bounds and physical lengths separately. The parallel direct-bonded DRAM uses the characterized hybrid connection and the device clock for command launch. Its DQ burst is already priced by the memory tier. The carrier bond uses a registered parallel transfer and lists the unspecified clock handoff. The HBM and LPDDR5 digital PHY stages exclude their unresolved analog endpoints. The interposer bridge uses a stated UCIe endpoint budget and identifies the unmatched implementation. The scale-up board derives trace propagation and payload service and names the unresolved transmit and receive MAC and PHY boundary.
 - The bank-striped controller buses are direct registered wires. One addressed first word occupies one stripe and cannot finish ahead of its capture cycle. The aggregate rate still prices the full stream. Local SRAM has an address and return H-tree, and its design contract completes the write in one characterized macro cycle after local delivery. Each wafer hop uses the BookSim router pipeline, a wire capture edge set by the characterized route delay, and whole flit cycles after the first flit. Wire length changes energy within the same capture edge.
 - The physical path report still identifies unavailable hardware stages. The selected native plan supplies kernel-boundary roles and bank-wave order. Other mappers can report an incomplete boundary when they supply aggregate traffic without a schedule.
 
-The direct Python evaluator, the design configuration API, and the CLI use the same enabled default. Their timing-off setting is a bandwidth and compute counterfactual. Installed design link timings still price transfers and collectives.
+| Interface parameter | Ownership and unit | Modeled interval |
+| --- | --- | --- |
+| `tctrl_delay` | PHY, DFI command clock | Command-interface change to the first corresponding pin change. Round to the reporting clock. |
+| `tphy_wrlat` | PHY, DFI PHY clock on a ratio interface | WR on the interface to the selected write-enable phase. Align using WL and the outbound command and data paths. |
+| `tphy_wrdata` | PHY, DFI PHY clock | Write enable to data at the interface. The selected contract presents both together. |
+| `trddata_en` | System, DFI PHY clock | RD on the interface to read enable. The modeled phase enables capture by the first data arrival. |
+| `tphy_rdlat` | PHY, DFI PHY clock | Deadline from read enable to full valid data. The report derives the deadline from the read pin time, full-burst collection, transit and receiving edge. |
 
-[Reference timing catalog](../../noblewoods/presets/fabric/path_timing.yaml)
+DFI parameter values describe offsets and deadlines within the same sequence of events. The completion engine charges each physical stage once. PHY assumptions cover active data with WCK synchronized. Initialization, WCK restart and electrical signoff require separate evidence. [DFI 5.1, Tables 9, 12, 15, 36 and §§ 4.3–4.4](https://www.ddr-phy.org/) · [JEDEC JESD209-5C, LPDDR5 data rates and clocking](https://xjbcode.fun/Notes/006-ai/assets/JESD209-5C.pdf)
+
+The write path reserves a whole column phase. Its command and data travel independently, allowing activation to overlap write data motion. If the payload misses the first legal DQ slot, issuance moves to the next legal phase that can accept the data. Completion means delivery of the last burst on DQ. Write recovery and read/write turnaround still consume the appropriate device resources.
+
+A host-side shared link carries one request packet per addressed burst and the payload in its actual direction. Both visits consume time and energy. The device CA cadence is priced by the DRAM command-service model. The first device attachment carries complete DQ bursts. Its rate can limit the burst train, while the arrival calculation counts serialization once.
+
+The design reports the controller qualification separately from overall memory completion. A known controller can price its unloaded pipeline and a separate recurrent issue ceiling. Device occupancy and controller issue compete in the service calculation. Gate-level controller area and energy cover the scheduler and its digital port boundary where a matching characterization exists. PHY and wire costs retain their own ledger entries. An unresolved controller, PHY, carrier handoff, device timing or mapper event remains visible.
+
+The same controller timing contract applies to any timed DRAM tier. Use `timing_pipeline` to select a physical design point where a fabric declares a routed controller. For a tier with an abstract device route, the model reports the digital timing and identifies the unresolved endpoint and route. Local SRAM retains its characterized OpenRAM and address/data H-tree timing. Placed wire capture, FIFO crossings and independent wafer hops remain distinct stages.
+
+HBM logic is reported as **DDR-class controller logic per HBM pseudo-channel**. A routed LiteDRAM bank-machine and command-multiplexer slice supplies the pipeline, cell footprint and logic power estimate. A physical HBM channel has independent row and column arbiters, while the characterized slice uses a DDR-class command multiplexer. Ramulator supplies device scheduling evidence for a matching HBM organization, pin rate, timing and refresh policy, with independent row and column command buses, bank-aware refresh and FR-FCFS arbitration. The trace-derived service envelope competes with the analytical device constraints. An unmatched device retains the analytical bound and discloses the scheduler evidence gap. The per-stack logic area, standby and sustained-read power exclude the device array and PHY ledger. For a physical assembly, the die-area fraction uses the die that owns the controller.
+
+HBM and GDDR use an internal phase contract at their JEDEC device edges. The DFI Group first added official HBM support in DFI 6.0. The active internal phase model applies the timing relationships above and leaves analog PHY behavior and full initialization and training unresolved. [DFI Group](https://ddr-phy.org/)
+
+Run `noblewoods design examples/design/lpddr_controller.yaml --detail` to see the controller ledger and timed LPDDR path at its all-bank refresh mode. The evaluation API and the command use the same pricing. Setting `options.include_latency: false` retains installed rates and energy while omitting causal latency. [Example configuration](../../examples/design/lpddr_controller.yaml)
 
 ## Mapped kernel boundaries
 

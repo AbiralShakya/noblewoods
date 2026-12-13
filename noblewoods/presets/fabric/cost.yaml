@@ -8,83 +8,50 @@ wafers:
   45:
     diameter_mm: 300
     edge_exclusion_mm: 3
-    reticle_area_mm2: 858
-    wafer_cost_usd: [1200, 2000, 5000]
-    defect_density_per_cm2: [0.15, 0.25, 0.5]
-    clustering: 10
-    wafer_survival_fraction: [0.90, 0.95, 0.99]
+    reticle_area_mm2: 850
+    wafer_cost_usd: [1000, 3000, 6000]
+    defect_density_per_cm2: [0.1, 0.3, 0.6]
+    clustering: 5
+    wafer_survival_fraction: [0.8, 0.9, 0.99]
     critical_area_fraction: 1
-    source: >-
-      MSOE CMOS Cost pp. 8–9, 11, 13–14, plus the
-      CATCH standard-reticle example.
-      https://faculty-web.msoe.edu/johnsontimoj/EE4980/files4980/cmos_cost.pdf
-      https://arxiv.org/abs/2503.15753
+    source: "Design: explicit manufacturing scenarios for a 300 mm wafer and planar 45 nm reticle. Component scenarios share the same extraction and assembly boundaries. The wafer diameter and selected 3 mm edge exclusion follow SEMI M1-0707 Table 1 and section 6.1.5.1. https://store-us.semi.org/products/m00100-semi-m1-specification-for-polished-single-crystal-silicon-wafers"
     basis: >-
-      Educational 45 nm reference: USD 2,000 per 300 mm started wafer,
-      0.25 defects/cm², clustering 10, and 95% wafer survival.
-      The economic sensitivity bounds are selected cases.
+      Wafer budget per started wafer with low, central and high spending cases.
+      The defect, clustering and wafer-survival axes are independent design assumptions.
+      The estimated cost charges the full die footprint at the scoped assembly boundary.
     assumptions:
-      edge_exclusion_mm: Replace the radial edge exclusion with the usable diameter specified by the foundry.
+      edge_exclusion_mm: Replace the radial edge exclusion with the usable diameter declared by the fabrication process.
       critical_area_fraction: Charge the full die footprint until a layout-specific critical area is available.
-      "defect_density_per_cm2[2]": Sweep a higher defect density to represent a less mature production case.
-      "wafer_survival_fraction[0]": Sweep higher whole-wafer loss in the absence of supplier yield records.
-      "wafer_survival_fraction[2]": Sweep lower whole-wafer loss in the absence of supplier yield records.
   7:
     <<: &modern_process
       diameter_mm: 300
       edge_exclusion_mm: 3
-      reticle_area_mm2: 858
-      clustering: 10
-      wafer_survival_fraction: [0.90, 0.95, 0.99]
-      source: &catch_source CATCH Section V and Table I. https://arxiv.org/abs/2503.15753
-      assumptions: &modern_assumptions
-        edge_exclusion_mm: Replace the radial edge exclusion with the usable diameter specified by the foundry.
-        clustering: Replace the mature 45 nm teaching value with process-specific clustering when available.
-        wafer_survival_fraction: Sweep whole-wafer loss in the absence of process-specific supplier yield records.
-        "wafer_cost_usd[0]": Sweep a lower wafer price to test sensitivity to volume and contract terms.
-        "wafer_cost_usd[2]": Sweep a higher wafer price to test sensitivity to volume and contract terms.
-        "defect_density_per_cm2[0]": Sweep lower killer defect density to represent more mature process scenarios.
-        "defect_density_per_cm2[2]": Sweep higher killer defect density to represent less mature process scenarios.
+      reticle_area_mm2: 850
+      clustering: 5
+      wafer_survival_fraction: [0.8, 0.9, 0.99]
+      defect_density_per_cm2: [0.1, 0.4, 1]
+      critical_area_fraction: 1
       basis: >-
-        CATCH Table I scenarios for mature processes. Central wafer price is the table's
-        silicon USD/mm² times the gross area of a 300 mm wafer, rounded to the nearest USD 100.
-        The table supplies nominal defect density and critical area fraction.
-        All price, defect-density and wafer-survival bounds, nominal wafer survival,
-        clustering and 3 mm edge exclusion are assumptions.
-        https://arxiv.org/abs/2503.15753
-    source: *catch_source
-    assumptions: *modern_assumptions
-    defect_density_per_cm2: &catch_density [0.2, 0.5, 1.0]
-    critical_area_fraction: 0.64
-    wafer_cost_usd: [7000, 9200, 12000]
+        Round wafer spending, with separate defect and wafer-survival axes.
+        The full die footprint is exposed to the assumed defect density.
+    source: &wafer_source "Design: round spending, defect and yield scenarios for an illustrative 300 mm manufacturing process."
+    wafer_cost_usd: [6000, 10000, 15000]
   5:
     <<: *modern_process
-    source: *catch_source
-    assumptions: *modern_assumptions
-    defect_density_per_cm2: *catch_density
-    critical_area_fraction: 0.67
-    wafer_cost_usd: [14000, 17700, 22000]
+    source: *wafer_source
+    wafer_cost_usd: [10000, 15000, 25000]
   3:
     <<: *modern_process
-    source: *catch_source
-    assumptions: *modern_assumptions
-    defect_density_per_cm2: *catch_density
-    critical_area_fraction: 0.70
-    wafer_cost_usd: [16500, 20500, 26500]
+    source: *wafer_source
+    wafer_cost_usd: [15000, 20000, 30000]
   12:
     <<: *modern_process
-    source: *catch_source
-    assumptions: *modern_assumptions
-    defect_density_per_cm2: *catch_density
-    critical_area_fraction: 0.60
-    wafer_cost_usd: [2800, 4000, 6000]
+    source: *wafer_source
+    wafer_cost_usd: [3000, 5000, 8000]
   40:
     <<: *modern_process
-    source: *catch_source
-    assumptions: *modern_assumptions
-    defect_density_per_cm2: *catch_density
-    critical_area_fraction: 0.50
-    wafer_cost_usd: [1500, 2400, 4200]
+    source: *wafer_source
+    wafer_cost_usd: [1000, 3000, 6000]
 
 memory_per_gb:
   ddr:
@@ -104,10 +71,8 @@ memory_per_gb:
     usd: [8, 16, 32]
     assumptions: *memory_price
     basis: >-
-      Assumed USD/GB for tested, fully formed HBM stacks. Includes memory stacking and its yield;
-      excludes attaching the stack to the host package. TrendForce documents a premium and
-      market variability. The range is a scenario rather than a contract price.
-      https://www.trendforce.com/research/download/RP250509XF
+      Round purchase budget in USD/GB for tested, fully formed HBM stacks.
+      Includes memory stacking and its yield. Host package attach is priced separately.
   stacked_dram:
     usd: [3, 8, 20]
     assumptions: *memory_price
@@ -126,10 +91,8 @@ package_per_unit:
     usd: [70, 180, 450]
     assumptions: *package_price
     basis: >-
-      Assumed USD per successful silicon interposer package assembly, including interposer, organic
-      carrier and attaching purchased logic and memory components. Representative of a
-      CoWoS-class assembly. The price range is an assumption.
-      https://3dfabric.tsmc.com/english/dedicatedFoundry/technology/cowos.htm
+      Round budget per successful silicon interposer package assembly, including the
+      interposer, organic carrier and attach of purchased logic and memory components.
   hybrid_bonding:
     usd: [45, 120, 320]
     assumptions: *package_price

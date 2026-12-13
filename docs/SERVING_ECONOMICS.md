@@ -31,10 +31,14 @@ profiles. A constant profile should declare its evaluated batch and context
 and how it is applied to other batch shapes.
 
 A disaggregated path represents endpoint copies as calls on their pools and
-the wire as a shared resource. A wire call can use
-`StepTiming(payload_bytes / effective_bytes_per_s, wire_energy_j, propagation_s)`
-when the link is reusable after serialization. If end-to-end DMA holds source
-and destination during serialization, declare those in the wire stage's
+the wire as a shared resource. The analytical schedule and the simulator charge
+payload serialization as channel occupancy. Fixed PHY latency and propagation
+delay completion. The PHY timing references describe completion latency. A
+separate channel hold would require a characterized initiation interval. The
+link model permits multiple transfers in flight, subject
+to the channel and the pools' available KV slots. When `overlap: false`, both
+pools also occupy an execution slot for the channel's service interval. To
+express the same holds in a custom plan, list the endpoints in the wire stage's
 `additional_resources`. Put any interval that occupies hardware in
 `seconds`. The optional `completion_delay_s` delays the consumer while all
 held resources are available for other calls. Put KV handoff on `first_token`
@@ -106,7 +110,9 @@ measurement boundary.
 Energy sums the overlapping portions of the profiled stage calls, using each
 call's average power during service. If supplied, `idle_watts_per_replica` is
 charged only while a replica is unoccupied. A callback accounts for energy
-on all resources it holds during service. If no idle profiles are supplied,
+on all resources it holds during service. `standby_watts_per_replica`
+applies throughout the measurement window, including occupied intervals.
+If no idle or standby power is supplied,
 tokens per joule uses the stage-service energy boundary. With zero measured
 energy, tokens per joule is undefined.
 
@@ -143,16 +149,11 @@ $Y_d=(1+D_0 A_c/\alpha)^{-\alpha}$, with critical area $A_c$ in cm²,
 defect density $D_0$ in defects/cm² and clustering parameter $\alpha$.
 Estimated good dies per started wafer are gross sites times $Y_d$ times
 the fraction of wafers surviving fabrication. Wafer price divided by that
-expected count gives USD per good die. The 45 nm central case uses the MSOE
-teaching example for a 300 mm wafer, USD 2,000 per started wafer, 0.25
-defects/cm², clustering 10 and 95% wafer survival. These are modeled inputs
-for a reference process. The edge exclusion and critical-area fraction are
-explicit proxy assumptions. Additional node prices use the nominal
-wafer-area rates in CATCH Table I as scenario inputs. Each field and range is
-declared in [the cost catalog](../noblewoods/presets/fabric/cost.yaml).
-
-See [MSOE CMOS Cost, pp. 8–11 and 13–14](https://faculty-web.msoe.edu/johnsontimoj/EE4980/files4980/cmos_cost.pdf)
-and [CATCH, §III-A.2, Eq. 31 and Table I](https://arxiv.org/abs/2503.15753).
+expected count gives USD per good die. The 45 nm central scenario allocates USD
+3,000 per started 300 mm wafer, 0.3 defects/cm², clustering of five and 90% wafer
+survival. The model charges the full die area and leaves a 3 mm radial edge
+exclusion. Additional node prices are independent spending scenarios. Each
+field and range is declared in [the cost catalog](../noblewoods/presets/fabric/cost.yaml).
 
 Memory line items use installed decimal GB (one GB is one billion bytes) per
 purchased component and its unit count. DDR, LPDDR, GDDR, HBM and specialized
@@ -179,3 +180,200 @@ and package assemblies. It excludes unitemized host or board costs, facility
 power and cooling, operating expense, design and masks, profit, and
 package-level losses of known-good components. Where fixed costs or assembly
 losses are in scope, add price inputs for those components or operations.
+
+## Request populations and scheduled batches
+
+`schedule.requests.mix` takes a list of request classes with positive integer
+`prompt_tokens` and `output_tokens` and an optional positive `weight` per
+arrival. A class may have a `name` and a `route` listing the named stages in
+causal order. The route is the graph's prefill followed by decode, or decode
+alone for a cached prefix. YAML and JSON files with a single top-level `mix`
+key are resolved relative to the declaring configuration. Leave out the
+stages' scalar `workload.context` and the schedule's scalar `decode_tokens`
+and `prefill_fraction` when declaring a mix.
+
+Request-only analysis forms homogeneous static batches at the common
+`workload.batch` width. An explicit `schedule.requests.batches` list (or
+relative file with a single `batches` key) gives each cohort's `width`,
+`counts` by class name and optional `weight` per batch, with the default
+weight of one. Omit `workload.batch` for explicit cohorts. Class weights
+come from size-weighting the cohorts. If stated, all class weights must
+agree with that population.
+
+Each cohort uses its maximum prompt length at its stated width. Decode
+keeps that width until the longest output completes. The growing context
+uses the largest live position among active requests at each call. The
+final policy repeats the maximum legal context reached by any member.
+This prices padded prompt tokens, inactive decode slots and padded KV
+copies as physical work. Inactive positions use dummy addresses and
+conservative mapped service, with no output or live request KV. The completed
+output count uses each class's requested length. A routed single-pool
+decode uses the same physical pipeline evaluation for each cohort.
+Each analytical pool compiles a common checkpoint and state residence across
+the cohort shapes it serves. Each replica reserves the largest reachable
+extent of each resident object at its fixed home. Simulation compiles its
+own admitted width. Unoccupied installed ranks use the hardware static
+power at its declared temperature or reference temperature. Installed
+serving adapters draw standby throughout the measurement window, including
+on a route that carries no requests. A pool with no reachable calls has
+zero busy time and reserves no request slots.
+The analytical rate divides mean output per batch by
+the largest mean resource demand after replica normalization on a
+pipeline, or by mean end-to-end serial service on a sequential schedule.
+Energy efficiency divides the same output count by mean batch energy.
+The class busy-time ledger allocates shared prompt time per cohort slot.
+Decode time is shared equally across the mapped slots of each call.
+An active slot contributes to its request class and an inactive slot
+contributes to padding. The fractions use the full resource busy time,
+including padding. The KV wire, source and destination copies, and any
+endpoint holds are allocated by the bytes each class transfers. This also
+allocates fixed service on a coalesced endpoint copy among its participants.
+A class that ends at terminal prefill contributes no handoff or decode time.
+Chunked cohorts using separate pools require each continuing class to be
+evenly distributed across data-parallel groups so that the coalesced
+endpoint demand has the modeled per-rank load.
+
+The console labels stage and transfer demand per batch, per request for a
+single-request scalar batch, or per speculative round. The JSON includes
+`*_per_batch` demand and `*_per_arrival` demand
+normalized by mean requests per batch. Legacy `*_per_request` demand
+fields retain their values and use the basis declared by
+`schedule.legacy_per_request_basis`. Arrival response latency gives each
+request its full wait through the padded calls it uses.
+Infeasible graphs report the physical refusal and omit service latency.
+The draft's resident tensors keep their homes across speculative branches,
+including when the draft and verifier use separate pools.
+With `--detail`, each cohort includes a labeled per-kernel profile for its
+peak decode context and its prefill call, using the terminal chunk when
+chunking is enabled. Clock limits identify the evaluated context and
+effective clocks for each affected stage profile.
+
+Isolated SLO attainment is weighted per request. Isolated SLO goodput and
+its installed-cost denominator use the output-token share of qualifying
+requests. A one-token output needs only a TTFT test. The simulator draws
+independent arrivals from the same class population and chooses its own
+batches. Static simulation retains batch positions until the cohort
+finishes. A completed request releases its live KV slot immediately.
+Continuous simulation schedules eligible requests at each call.
+Width and inactive-position counts use call starts in the measurement
+window. Compare the analytical pipeline rate with a
+simulation only at matched resource, admission, route, batch and context
+policies. A sequential analytical rate describes serial service. The
+simulator can overlap independent requests across pools.
+With one KV slot on each pool and a saturated one-class width-one
+handoff, the next prefill and the current decode can run together after
+the destination write. The next handoff waits for both. The resulting
+cycle is the full handoff time plus the larger of prefill and decode
+service time. The resource-only pipeline interval can be shorter than
+this cycle. The simulation reports the slot limits and the held resources.
+
+Raw simulated throughput counts every emission during the measurement
+window. Attainment and percentiles use requests that arrived during that
+window. TTFT includes arrivals that emit at least once and TPOT includes
+completed requests with multiple outputs. A request still incomplete when
+measurement closes is censored and contributes zero qualifying output.
+Busy seconds are measured on the occupied replicas and links within the
+same window. Utilization divides by available resource-seconds.
+
+## Cached calls, long contexts and interleaving
+
+A single inference call may use `workload.call` with `cached_prefix`,
+`query_tokens` and `emit_logits` in place of `workload.context`. New queries
+occupy the zero-based interval from the prefix length through prefix plus
+query length, with the endpoint excluded. Full causal attention processes
+`P × Q + Q × (Q + 1) / 2` pairs per head and sequence. The call reads valid
+old KV, appends the new positions and reserves the resulting cache. A
+nonterminal prompt chunk skips the head and sampling. Cached prompt
+chunks require attention without recurrent, convolution or indexed
+state. A sliding-window chunk whose cache would wrap requires an
+explicit ring address model. An explicit multi-query invocation reports
+supplied query throughput and call duration, including head work when
+requested. `workload.build.prefill_logits: all` scores every query when
+logits are enabled. The report gives the number of scored positions per
+sequence. The queries arrive together, so the invocation has no per-output
+TTFT, TPOT or SLO. A call with logits disabled also reports query service.
+A serving graph can run all-position scoring as a single complete
+prefill stage. Chunked autoregressive graphs use the `last` sampling policy.
+
+A placement rule such as
+`{class: kv_cache, levels: [sram, hbm], kv_pages: {page_tokens: 16, near_bytes: 262144}}`
+assigns the first aligned range of absolute positions to the first tier
+and the rest to the second. The byte budget applies per sequence slot,
+per rank and per layer cache. Both ranges allocate whole pages and bill
+the accessed positions. Padding, tile rereads and any staging legs are
+priced as physical work. The console and JSON give allocated, read and
+written bytes on each tier per rank. Routed calls give a ledger for each
+physical pipeline stage and identify its ranks. Compressed single-query
+attention detail gives the first tile, repeat count and state-slot period
+for each contiguous run of equal-width key tiles. Each repetition advances
+the key interval by its width and alternates the two online state slots,
+including across the tier boundary. Static pages use packed full-causal attention
+with a native online reduction. Sliding windows, indexed KV, wafer KV
+and split-page handoffs need their own address or transfer model.
+Dynamic paging and page migration are outside the model.
+
+`schedule.requests.context_policy: growing` evaluates successive live
+decode contexts. The default `final` repeats the batch's peak-context
+service. Growing trajectories of up to 24 calls evaluate each context
+exactly. Every growing trajectory reserves the peak resident extent at
+fixed tensor homes. Routed pipelines do this independently on the fixed
+ranks of each physical stage. If a common layout cannot accommodate a
+profile, the model refuses the growing-context policy. Long trajectories
+split at every declared page, tier, allocation and live-cohort transition.
+The estimator checks the interior of each interpolated piece and subdivides
+for observed changes such as attention tile counts or clock limits. It
+uses at most 48 contexts per cohort, including endpoints and checks.
+When the declared boundaries require more profiles, the design must opt
+in to exact service. A suspected transition whose step is unknown can
+leave an unresolved interval and unverified intermediate feasibility.
+The prefix check uses the compiled trajectory's reservations and homes.
+`schedule.requests.validate_context_sum: true` maps every decode call
+for validation and reports exact seconds and joules, signed estimate
+errors for the entire request or padded cohort, and decode sums split at
+declared and exhaustively observed physical transitions. The request
+sum includes any prompt work and causal handoff. The analytical rate
+uses the checked estimate when all known boundaries fit the estimate
+budget, and exact service when they exceed it. Exact validation has one
+profile per call and its runtime scales with the full output length.
+The profile count distinguishes contexts used by the estimator from all
+evaluated contexts. Without exhaustive validation, feasibility between
+profiles is unverified. The isolated SLO screen remains unverified for
+interpolated latencies.
+
+`schedule.requests.prompt_chunk_tokens` splits prefill into sequential
+chunks. The terminal chunk's sampling emits the first output. Subsequent
+outputs come from decode calls, starting at the next absolute position.
+TTFT ends at the terminal chunk. TPOT averages the remaining intervals
+and includes the causal handoff when pools are separate. The stage and
+transfer latency contributions use the same averaging population. The receiver
+reserves a slot before the source read and the source releases its slot
+after the destination write. Without chunking, serving retains the
+prefill, handoff, first-decode milestone.
+A request that finishes at the terminal chunk uses no decoder slot or
+handoff. The padded decode width of a continuing cohort still determines
+its mapped work.
+
+`schedule.simulation.priority` accepts `decode_first`, `prompt_first` and
+`fifo`. Chunked simulation defaults to decode-first among ready calls.
+Prompt batches require equal prompt length and chunk progress. Calls
+interleave on a shared replica. Combined prompt and decode query groups
+inside one invocation require joint port, workspace and compute pricing.
+
+## Serving power limits
+
+`power_limit_w` is a per-rank electrical budget. The default
+`power_limit_scope: step` checks the average over each modeled call.
+`power_limit_scope: kernel` applies to each inference kernel. The clock
+solver reserves installed adapter standby and the wire power of channels
+that may overlap the call. Each endpoint memory copy, adapter visit and
+occupied wire interval is checked at its own service duration. A board
+can be charged up to the full wire power while the catalog supplies only
+combined path energy. Endpoint copy checks conservatively allow the
+charged copy energy on one rank. The schedule refuses a transfer that
+exceeds the cap or needs a per-kernel copy breakdown the model lacks.
+An inference call that fits at a reduced clock reports its effective
+clock and limiting term. Analytical energy accounts for adapter standby
+through each transfer's completion. Idle spare replicas and adapter
+standby outside transfers are excluded from analytical energy.
+The independent-call `mixed` analytical policy has its own weighted
+stage contract.

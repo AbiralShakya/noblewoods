@@ -1,0 +1,388 @@
+{
+ "tech": "45nm",
+ "links": [
+  {
+   "config": "interposer_25d",
+   "label": "1. 2.5D interposer, HBM beside",
+   "role": "memory tier hbm (hbm4_36gb)",
+   "kind": "interposer_25d",
+   "technology": "45nm",
+   "geom": {
+    "clock_ghz": 8,
+    "length_mm": 4.0
+   },
+   "esd": {
+    "model": "cdm",
+    "target_v": 30
+   },
+   "uses": [
+    "1. 2.5D interposer, HBM beside: memory tier hbm (hbm4_36gb)",
+    "2. 3D hybrid-bonded SRAM on logic: memory tier hbm (hbm4_36gb)",
+    "4. Four chiplets, UCIe-class links: memory tier hbm (hbm4_36gb)"
+   ],
+   "vdd": 1.1,
+   "activity": 0.5,
+   "c_channel_ff": 671.157,
+   "c_esd_ff_per_pad": 24.9108,
+   "c_rdl_ff": 604.736,
+   "esd_share_of_channel": 0.0742326,
+   "hand_capacitance_ff": {
+    "RDL": 604.736,
+    "two microbumps": 16.5995,
+    "two ESD cells": 49.8217
+   },
+   "hand_c_channel_ff": 671.157,
+   "hand_switching_capacitance_ff": 671.157,
+   "hand_wire_pj_per_bit": 0.203025,
+   "model_wire_pj_per_bit": 0.203025,
+   "driver_pj_per_bit": 0.0425354,
+   "receiver_pj_per_bit": 0.00394039,
+   "clocked_pj_per_bit": 0.0,
+   "leakage_uw_per_lane": 4.09462,
+   "energy_pj_per_bit": 0.249501,
+   "energy_pj_per_bit_without_esd": 0.228513,
+   "delay_ps": 63.9082,
+   "delay_ps_without_esd": 65.2038,
+   "max_lane_rate_gbps": 8.18013,
+   "lane_rate_gbps": 8.0,
+   "driver_taper": [
+    3.09491,
+    9.57844
+   ],
+   "driver_size": 29.6444,
+   "channel": "interposer RDL 4000 um + 2 microbumps + ESD 24.9 fF per pad",
+   "bit_time_ps": 125.0,
+   "closing_length_mm": 6.34375,
+   "regime": {
+    "rdl_r_ohm_per_mm": 7.1,
+    "rdl_c_ff_per_mm": 151.184,
+    "distributed_rc_ps": 6.52631,
+    "share_of_bit_time": 0.0522104,
+    "length_mm_at_limit": 5.53581,
+    "limit": "distributed RC delay 10% of the bit time"
+   },
+   "spice": {
+    "delay_error_rel": 0.028631,
+    "energy_error_rel": 0.00718149,
+    "window_spread_rel": {
+     "delay": 0.0,
+     "energy": 2.35345e-05
+    },
+    "no_esd": {
+     "driver_size": 24.7867,
+     "analytical_e_toggle_pj": 0.457026,
+     "spice_e_toggle_pj": 0.452848,
+     "analytical_delay_ps": 65.2038,
+     "spice_delay_ps": 62.9695,
+     "energy_error_rel": 0.00922575,
+     "delay_error_rel": 0.0354824
+    },
+    "esd_energy_increment": {
+     "analytical_pj": 0.0419754,
+     "spice_pj": 0.0425952,
+     "error_rel": -0.0145519
+    },
+    "analytical": {
+     "delay_ps": 63.9082,
+     "e_toggle_pj": 0.499001
+    },
+    "spice": [
+     {
+      "bench_clock_ghz": 8,
+      "delay_ps": 62.1293,
+      "e_toggle_pj": 0.495443,
+      "phase_ps": 250.0
+     },
+     {
+      "bench_clock_ghz": 6.4,
+      "delay_ps": 62.1293,
+      "e_toggle_pj": 0.495432,
+      "phase_ps": 312.5
+     }
+    ]
+   },
+   "spice_at_closing_length": {
+    "delay_error_rel": -0.0331872,
+    "energy_error_rel": -0.0316166
+   }
+  },
+  {
+   "config": "hybrid_bond_3d",
+   "label": "2. 3D hybrid-bonded SRAM on logic",
+   "role": "bonded die sram_die to logic",
+   "kind": "hybrid_bond_3d",
+   "technology": "45nm",
+   "geom": {
+    "clock_ghz": 0.5,
+    "pitch_um": 9.0,
+    "activity": 0.5
+   },
+   "esd": {
+    "model": "cdm",
+    "target_v": 5
+   },
+   "uses": [
+    "2. 3D hybrid-bonded SRAM on logic: bonded die sram_die to logic"
+   ],
+   "vdd": 1.1,
+   "activity": 0.5,
+   "c_channel_ff": 10.7165,
+   "c_esd_ff_per_pad": 4.15181,
+   "c_rdl_ff": 0.0,
+   "esd_share_of_channel": 0.774847,
+   "hand_capacitance_ff": {
+    "bond": 2.41284,
+    "landing stub": 0.0,
+    "two ESD cells": 8.30361
+   },
+   "hand_c_channel_ff": 10.7165,
+   "hand_switching_capacitance_ff": 10.7165,
+   "hand_wire_pj_per_bit": 0.00324173,
+   "model_wire_pj_per_bit": 0.00324173,
+   "driver_pj_per_bit": 0.00106006,
+   "receiver_pj_per_bit": 0.00211134,
+   "clocked_pj_per_bit": 0.0,
+   "leakage_uw_per_lane": 0.194215,
+   "energy_pj_per_bit": 0.00641312,
+   "energy_pj_per_bit_without_esd": 0.00305343,
+   "delay_ps": 23.2078,
+   "delay_ps_without_esd": 13.931,
+   "max_lane_rate_gbps": 13.6227,
+   "lane_rate_gbps": 0.5,
+   "driver_taper": [],
+   "driver_size": 1.05463,
+   "channel": "hybrid_bond p=9.0 um (+0.0 um M6 stub) + ESD 4.15 fF per pad",
+   "bit_time_ps": 2000.0,
+   "spice": {
+    "delay_error_rel": -0.0311829,
+    "energy_error_rel": 0.0825767,
+    "window_spread_rel": {
+     "delay": 0.000369446,
+     "energy": 0.000115149
+    },
+    "no_esd": {
+     "driver_size": 1.0,
+     "analytical_e_toggle_pj": 0.00610686,
+     "spice_e_toggle_pj": 0.00592482,
+     "analytical_delay_ps": 13.931,
+     "spice_delay_ps": 14.8228,
+     "energy_error_rel": 0.0307239,
+     "delay_error_rel": -0.060166
+    },
+    "esd_energy_increment": {
+     "analytical_pj": 0.00671939,
+     "spice_pj": 0.00592306,
+     "error_rel": 0.134445
+    },
+    "analytical": {
+     "delay_ps": 23.2078,
+     "e_toggle_pj": 0.0128262
+    },
+    "spice": [
+     {
+      "bench_clock_ghz": 0.5,
+      "delay_ps": 23.9548,
+      "e_toggle_pj": 0.0118479,
+      "phase_ps": 2000.0
+     },
+     {
+      "bench_clock_ghz": 0.4,
+      "delay_ps": 23.9637,
+      "e_toggle_pj": 0.0118465,
+      "phase_ps": 2500.0
+     }
+    ]
+   }
+  },
+  {
+   "config": "microbump_3d",
+   "label": "3. 3D microbump-stacked DRAM",
+   "role": "memory tier hbm (hbm4_36gb)",
+   "kind": "microbump_3d",
+   "technology": "45nm",
+   "geom": {
+    "clock_ghz": 8,
+    "pitch_um": 50.0
+   },
+   "esd": {
+    "model": "cdm",
+    "target_v": 30
+   },
+   "uses": [
+    "3. 3D microbump-stacked DRAM: memory tier hbm (hbm4_36gb)"
+   ],
+   "vdd": 1.1,
+   "activity": 0.5,
+   "c_channel_ff": 58.1214,
+   "c_esd_ff_per_pad": 24.9108,
+   "c_rdl_ff": 0.0,
+   "esd_share_of_channel": 0.8572,
+   "hand_capacitance_ff": {
+    "bond": 8.29973,
+    "landing stub": 0.0,
+    "two ESD cells": 49.8217
+   },
+   "hand_c_channel_ff": 58.1214,
+   "hand_switching_capacitance_ff": 58.1214,
+   "hand_wire_pj_per_bit": 0.0175817,
+   "model_wire_pj_per_bit": 0.0175817,
+   "driver_pj_per_bit": 0.00268041,
+   "receiver_pj_per_bit": 0.00328853,
+   "clocked_pj_per_bit": 0.0,
+   "leakage_uw_per_lane": 0.346595,
+   "energy_pj_per_bit": 0.0235507,
+   "energy_pj_per_bit_without_esd": 0.00543488,
+   "delay_ps": 39.3143,
+   "delay_ps_without_esd": 20.5162,
+   "max_lane_rate_gbps": 10.7834,
+   "lane_rate_gbps": 8.0,
+   "driver_taper": [],
+   "driver_size": 2.66669,
+   "channel": "microbump p=50.0 um (+0.0 um M6 stub) + ESD 24.9 fF per pad",
+   "bit_time_ps": 125.0,
+   "spice": {
+    "delay_error_rel": 0.0139632,
+    "energy_error_rel": 0.050712,
+    "window_spread_rel": {
+     "delay": 0.0,
+     "energy": 5.19367e-05
+    },
+    "no_esd": {
+     "driver_size": 1.04892,
+     "analytical_e_toggle_pj": 0.0108698,
+     "spice_e_toggle_pj": 0.0100757,
+     "analytical_delay_ps": 20.5162,
+     "spice_delay_ps": 21.315,
+     "energy_error_rel": 0.0788129,
+     "delay_error_rel": -0.0374764
+    },
+    "esd_energy_increment": {
+     "analytical_pj": 0.0362316,
+     "spice_pj": 0.0347523,
+     "error_rel": 0.0425648
+    },
+    "analytical": {
+     "delay_ps": 39.3143,
+     "e_toggle_pj": 0.0471013
+    },
+    "spice": [
+     {
+      "bench_clock_ghz": 8,
+      "delay_ps": 38.7729,
+      "e_toggle_pj": 0.044828,
+      "phase_ps": 125.0
+     },
+     {
+      "bench_clock_ghz": 6.4,
+      "delay_ps": 38.7729,
+      "e_toggle_pj": 0.0448257,
+      "phase_ps": 156.25
+     }
+    ]
+   }
+  },
+  {
+   "config": "chiplets_4x",
+   "label": "4. Four chiplets, UCIe-class links",
+   "role": "network level d2d access",
+   "kind": "interposer_25d",
+   "technology": "45nm",
+   "geom": {
+    "clock_ghz": 8.0,
+    "length_mm": 2
+   },
+   "esd": {
+    "model": "cdm",
+    "target_v": 30
+   },
+   "uses": [
+    "4. Four chiplets, UCIe-class links: network level d2d access"
+   ],
+   "vdd": 1.1,
+   "activity": 0.5,
+   "c_channel_ff": 368.789,
+   "c_esd_ff_per_pad": 24.9108,
+   "c_rdl_ff": 302.368,
+   "esd_share_of_channel": 0.135095,
+   "hand_capacitance_ff": {
+    "RDL": 302.368,
+    "two microbumps": 16.5995,
+    "two ESD cells": 49.8217
+   },
+   "hand_c_channel_ff": 368.789,
+   "hand_switching_capacitance_ff": 368.789,
+   "hand_wire_pj_per_bit": 0.111559,
+   "model_wire_pj_per_bit": 0.111559,
+   "driver_pj_per_bit": 0.0149514,
+   "receiver_pj_per_bit": 0.00456666,
+   "clocked_pj_per_bit": 0.0,
+   "leakage_uw_per_lane": 1.50058,
+   "energy_pj_per_bit": 0.131077,
+   "energy_pj_per_bit_without_esd": 0.11389,
+   "delay_ps": 63.3989,
+   "delay_ps_without_esd": 63.4613,
+   "max_lane_rate_gbps": 8.22123,
+   "lane_rate_gbps": 8.0,
+   "driver_taper": [
+    3.38908
+   ],
+   "driver_size": 11.4858,
+   "channel": "interposer RDL 2000 um + 2 microbumps + ESD 24.9 fF per pad",
+   "bit_time_ps": 125.0,
+   "closing_length_mm": 6.34375,
+   "regime": {
+    "rdl_r_ohm_per_mm": 7.1,
+    "rdl_c_ff_per_mm": 151.184,
+    "distributed_rc_ps": 1.63158,
+    "share_of_bit_time": 0.0130526,
+    "length_mm_at_limit": 5.53581,
+    "limit": "distributed RC delay 10% of the bit time"
+   },
+   "spice": {
+    "delay_error_rel": 0.0363952,
+    "energy_error_rel": 0.0154431,
+    "window_spread_rel": {
+     "delay": 0.0,
+     "energy": 1.19183e-05
+    },
+    "no_esd": {
+     "driver_size": 9.55487,
+     "analytical_e_toggle_pj": 0.22778,
+     "spice_e_toggle_pj": 0.22359,
+     "analytical_delay_ps": 63.4613,
+     "spice_delay_ps": 61.0234,
+     "energy_error_rel": 0.0187403,
+     "delay_error_rel": 0.0399497
+    },
+    "esd_energy_increment": {
+     "analytical_pj": 0.0343738,
+     "spice_pj": 0.034577,
+     "error_rel": -0.00587784
+    },
+    "analytical": {
+     "delay_ps": 63.3989,
+     "e_toggle_pj": 0.262153
+    },
+    "spice": [
+     {
+      "bench_clock_ghz": 8.0,
+      "delay_ps": 61.1725,
+      "e_toggle_pj": 0.258167,
+      "phase_ps": 250.0
+     },
+     {
+      "bench_clock_ghz": 6.4,
+      "delay_ps": 61.1725,
+      "e_toggle_pj": 0.258163,
+      "phase_ps": 312.5
+     }
+    ]
+   },
+   "spice_at_closing_length": {
+    "delay_error_rel": -0.0331872,
+    "energy_error_rel": -0.0316166
+   }
+  }
+ ],
+ "simulator": "ngspice-47"
+}

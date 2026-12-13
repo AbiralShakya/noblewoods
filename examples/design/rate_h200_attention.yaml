@@ -1,0 +1,3 @@
+hardware: ../../validation/gpu/design/h200_sxm.yaml
+workload:
+  model: causal_attention.json

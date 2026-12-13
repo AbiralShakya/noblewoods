@@ -6,7 +6,7 @@ source: 'Design: one compute die bonded to an active SRAM and HBM I/O carrier pe
 timing_pipeline: compact
 logic:
   profile: banked_45nm
-  exponential_issue: hopper_cc90
+  exponential_issue: software_fp32
   array_count: 8
   source: 'Design: matrix array count allocated within the active 45 nm die area; Nangate45 switch, timing and area come
     from the logic profile.'
@@ -54,7 +54,7 @@ tiers:
   source: 'Design: allocated SRAM capacity, parallel regions and active macro ports per region. Macro area, timing and
     access costs derive from FreePDK45 OpenRAM.'
 - name: hbm
-  technology: hbm3_mi300
+  technology: hbm3_12high
   attachment: hbm_interposer
   host: carrier
   instances: 2

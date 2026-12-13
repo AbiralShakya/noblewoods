@@ -1,0 +1,103 @@
+# Design choices in mm. The 840 mm² 45 nm outline matches the reference.
+dies:
+  logic:
+    width_mm: 32.30769230769231
+    height_mm: 26
+    blocks:
+      array/0:
+        x_mm: 10
+        y_mm: 1
+        width_mm: 4.6
+        height_mm: 6
+        array: {columns: 1, rows: 4, pitch_mm: [0, 6.25]}
+        pins: {bus: [0, 0.7], network: [2.3, 2.9]}
+        source: 'Design: arrays and vector banks in two columns between the HBM shores.'
+      array/4:
+        x_mm: 17.70769230769231
+        y_mm: 1
+        width_mm: 4.6
+        height_mm: 6
+        array: {columns: 1, rows: 4, pitch_mm: [0, 6.25]}
+        pins: {bus: [4.6, 0.7], network: [2.3, 2.9]}
+        source: 'Design: arrays and vector banks in two columns between the HBM shores.'
+      sram/local/0/0:
+        x_mm: 5.4
+        y_mm: 1
+        width_mm: 4.6
+        height_mm: 0.7
+        array: {columns: 1, rows: 4, pitch_mm: [0, 6.25]}
+        pins: {bus: [4.6, 0.7]}
+        source: 'Design: each local SRAM root sits at the shared array edge.'
+      sram/local/0/4:
+        x_mm: 22.30769230769231
+        y_mm: 1
+        width_mm: 4.6
+        height_mm: 0.7
+        array: {columns: 1, rows: 4, pitch_mm: [0, 6.25]}
+        pins: {bus: [0, 0.7]}
+        source: 'Design: each local SRAM root sits at the shared array edge.'
+      sram/sram/0/0:
+        x_mm: 5.4
+        y_mm: 1.7
+        width_mm: 4.6
+        height_mm: 5.34
+        array: {columns: 1, rows: 4, pitch_mm: [0, 6.25]}
+        pins: {bus: [4.6, 0]}
+        source: 'Design: each main SRAM root sits at the shared array edge.'
+      sram/sram/0/4:
+        x_mm: 22.30769230769231
+        y_mm: 1.7
+        width_mm: 4.6
+        height_mm: 5.34
+        array: {columns: 1, rows: 4, pitch_mm: [0, 6.25]}
+        pins: {bus: [0, 0]}
+        source: 'Design: each main SRAM root sits at the shared array edge.'
+      phy/hbm/0:
+        x_mm: 0
+        y_mm: 7.075
+        width_mm: 1.35
+        height_mm: 8
+        side: west
+        source: 'Design: Study PHY depth and assigned shoreline. The compiler checks the catalog interface requirements.'
+      phy/hbm/1:
+        x_mm: 30.95769230769231
+        y_mm: 7.075
+        width_mm: 1.35
+        height_mm: 8
+        side: east
+        source: 'Design: Study PHY depth and assigned shoreline. The compiler checks the catalog interface requirements.'
+      collective/between/0:
+        x_mm: 15.55384615384615
+        y_mm: 0
+        width_mm: 1.2
+        height_mm: 1
+        side: south
+        source: 'Design: 1 mm connector depth and 1.2 mm beachfront on the south board edge.'
+      collective/between/1:
+        x_mm: 15.55384615384615
+        y_mm: 25
+        width_mm: 1.2
+        height_mm: 1
+        side: north
+        source: 'Design: 1 mm connector depth and 1.2 mm beachfront on the north board edge.'
+package:
+  width_mm: 62.30769230769231
+  height_mm: 26
+  ranks:
+    - dies:
+        logic: {x_mm: 15, y_mm: 0}
+      devices:
+        hbm/0:
+          x_mm: 0.025
+          y_mm: 5.5875
+          width_mm: 10.975
+          height_mm: 10.975
+          side: east
+          source: 'JEDEC JESD238A section 11.3, Table 96, HBM3 device outline. https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A'
+        hbm/1:
+          x_mm: 51.30769230769231
+          y_mm: 5.5875
+          width_mm: 10.975
+          height_mm: 10.975
+          side: west
+          source: 'JEDEC JESD238A section 11.3, Table 96, HBM3 device outline. https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A'

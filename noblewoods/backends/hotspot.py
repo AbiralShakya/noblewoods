@@ -29,14 +29,14 @@ Model constraints:
 * Every result carries ``source``: tool, version, commit, patches, binary hash,
   exact input-file hashes, the command line, platform and date.
 
-HotSpot conventions relied on:
+HotSpot conventions relied on (verified in validation/thermal/):
 
 * The model is linear (no temperature-dependent conductivity, leakage loop off),
   so temperatures superpose: T = T_amb + sum_b P_b * dT_b.
 * With ``-detailed_3D on`` grid nodes of layers 1..n sit at layer mid-planes and
   layer 0's node at its far face; upstream HotSpot counts the heat sink and
   convection resistance 1.5 times in that mode. ``patches/0001`` fixes it; the 1D
-  layer resistances can be checked with a one-dimensional conduction model.
+  hand check in validation/thermal/check_1d.py shows exact agreement after it.
 * Volumetric heat capacity does not enter steady state. Materials may omit it;
   the generator then writes a placeholder (1.0 J/m^3K) that only a transient run
   would see, and this module never runs transients.
@@ -78,6 +78,7 @@ _GEOM_TOL_M = 1e-9
 # HotSpot's package periphery model divides by (spreader side - die side) and by
 # (sink side - spreader side); equal sides give zero resistances and a singular matrix
 # (HotSpot does not check its solve). Numerical guard: require at least 1 um margins
+# (validation/thermal/check_1d.py runs at 1 and 2 um and matches hand calculation).
 _PACKAGE_MIN_MARGIN_M = 1e-6
 # Steady state with non-negative power: no cell can be below ambient (maximum
 # principle); allow HotSpot's 0.01 K print.
@@ -125,6 +126,7 @@ class Region:
     material: Optional[str] = None
     power: Optional[Union[str, Tuple[str, ...]]] = None    # one key, or several sharing the region
     power_fraction: Optional[float] = None
+    die: str = ""                            # physical owner, independent of the power key
 
     @property
     def area_m2(self) -> float:
@@ -298,7 +300,8 @@ class Stack:
             bad = [t for t in targets if t not in self.power_keys()]
             if bad:
                 errs.append(f"power alias {alias!r}: targets {bad} are not power keys of the stack")
-            if not targets or abs(sum(targets.values()) - 1.0) > 1e-9 or any(v < 0 for v in targets.values()):
+            if not math.isclose(sum(targets.values()), 1.0, rel_tol=0.0, abs_tol=1e-9) or any(
+                    v < 0 for v in targets.values()):
                 errs.append(f"power alias {alias!r}: fractions must be >= 0 and sum to 1")
         if errs:
             raise StackError(f"stack {self.name!r} is invalid: " + "; ".join(errs))
@@ -576,18 +579,18 @@ def _expand_tier(t: Mapping[str, Any]) -> List[Layer]:
                         raise StackError(f"{bwhere}: block lies outside its die")
                     covered.append(Region(name=str(_req(b, "name", bwhere)), x_m=bx, y_m=by, w_m=bw, h_m=bh,
                                           material=mat, power=_power_field(b.get("power")),
-                                          power_fraction=b.get("power_fraction")))
+                                          power_fraction=b.get("power_fraction"), die=dname))
                 regs.extend(covered)
                 # idle silicon of the die (or the whole die carrying device_power)
                 rest = _complement((x, y, w, h), covered)
                 dev_pow = _power_field(dd.get("device_power"))
                 for k, (rx, ry, rw, rh) in enumerate(rest):
                     regs.append(Region(name=f"{dname}_dev{k}" if covered else f"{dname}_dev",
-                                       x_m=rx, y_m=ry, w_m=rw, h_m=rh, material=mat, power=dev_pow))
+                                       x_m=rx, y_m=ry, w_m=rw, h_m=rh, material=mat, power=dev_pow, die=dname))
             else:
                 pw = _power_field(dd.get("bulk_power")) if part == "bulk" else None
                 regs.append(Region(name=f"{dname}_{layer_name.rsplit('_', 1)[-1]}", x_m=x, y_m=y, w_m=w, h_m=h,
-                                   material=mat, power=pw))
+                                   material=mat, power=pw, die=dname))
         return regs
 
     beol = ("beol", t_beol)
@@ -675,11 +678,11 @@ def stack_from_dict(d: Mapping[str, Any]) -> Stack:
             collect(f"layer:{ld.get('name')}", ld, ("thickness_um", "regions"))
             regs = []
             for r in ld.get("regions") or []:
-                _check_keys(r, ("name", "rect_mm", "material", "power", "power_fraction"), lwhere)
+                _check_keys(r, ("name", "rect_mm", "material", "power", "power_fraction", "die"), lwhere)
                 x, y, w, h = _rect_mm(_req(r, "rect_mm", lwhere), lwhere)
                 regs.append(Region(name=str(_req(r, "name", lwhere)), x_m=x, y_m=y, w_m=w, h_m=h,
                                    material=r.get("material"), power=_power_field(r.get("power")),
-                                   power_fraction=r.get("power_fraction")))
+                                   power_fraction=r.get("power_fraction"), die=str(r.get("die", ""))))
             layers.append(Layer(name=str(_req(ld, "name", lwhere)),
                                 thickness_m=float(_req(ld, "thickness_um", lwhere)) * _UM,
                                 material=str(_req(ld, "material", lwhere)), regions=tuple(regs),
@@ -1285,7 +1288,7 @@ def max_power_scale(stack: Stack, power_by_block: Mapping[str, float],
 # Every geometric value the spec does not state, with the reason it is used, lives in
 # physical/hotspot/generator.yaml (sourced, or a declared assumption). Pass
 # ``assume={key: value}`` to stack_from_hardware to change one; the generated stack then
-# records "caller override" for it. The geometry model draws
+# records "caller override" for it. The values match physical/hotspot/make_tiles.py, which drew
 # the hand-written tile stacks (tests check the two agree).
 GENERATOR_FILE = resource_path("physical", "hotspot", "generator.yaml")
 _GEN_CACHE: Dict[str, Tuple[Any, str]] = {}
@@ -1471,6 +1474,10 @@ def stack_dict_from_hardware(hw: Any, cooler: Union[str, Mapping[str, Any]], *,
 
     si = {"beol": "beol", "device": "silicon", "bulk": "silicon"}
     compute_label = hw.compute[0].name if len(hw.compute) == 1 else "compute"
+    network = hw.meta.get("package_network", hw.meta.get("fabric", {}))
+    hosts = {row["host"] for row in network.get("network_levels", {}).values()}
+    logic_host = next(iter(hosts)) if len(hosts) == 1 else None
+    logic_regions = [(name, r, "silicon", ks) for name, r, ks in device_blocks]
     col_compute: List[Seg] = []
     for i, n in enumerate(seq):
         top = i == len(seq) - 1
@@ -1478,8 +1485,7 @@ def stack_dict_from_hardware(hw: Any, cooler: Union[str, Mapping[str, Any]], *,
         height = t_top if top else t_tsv
         if n == "__compute__":
             rect = (0.0, 0.0, w_die, h_die)
-            dev_regions = [(name, r, "silicon", ks) for name, r, ks in device_blocks]
-            segs = die_segments(f"{compute_label}_die", height, face, rect, si, dev_regions)
+            segs = die_segments(f"{compute_label}_die", height, face, rect, si, logic_regions)
         else:
             lvl, _k, k_tiers = tier_of[n]
             m = next(mm for mm in stacked if mm.name == lvl)
@@ -1564,6 +1570,8 @@ def stack_dict_from_hardware(hw: Any, cooler: Union[str, Mapping[str, Any]], *,
                        "material": mat}
                 if ks:
                     reg["power"] = list(ks) if len(ks) > 1 else ks[0]
+                    if logic_host and regs is logic_regions:
+                        reg["die"] = logic_host
                 regions.append(reg)
                 if part == "device" and ks:
                     junction = True

@@ -1,0 +1,58 @@
+lpddr5: &lpddr5
+  controller_ratio: 2
+  command_issue_cycles: 1
+  column_issue_cycles: 2
+  command_edges_per_ck: 2
+  command_frame_ck: 2
+  source: "JEDEC JESD209-5C LPDDR5 command truth table and clocking, and DDR PHY Interface 5.1 Tables 9, 12 and 15. https://xjbcode.fun/Notes/006-ai/assets/JESD209-5C.pdf"
+  scope: "WCK stays synchronized during active requests. One burst fills a controller word. The PHY adapters serialize a logical command over two device CK periods."
+lpddr5x: *lpddr5
+ddr5:
+  controller_ratio: 4
+  command_edges_per_ck: 1
+  command_frame_ck: 2
+  source: "JEDEC JESD79-5 Table 241 and section 4.33 and DDR PHY Interface 5.1 Tables 9, 12 and 15. https://www.jedec.org/document_search?search_api_views_fulltext=JESD79-5"
+  scope: "Trained 1N command addressing. The x32 subchannel returns BL16 on DQS. The controller aligns each complete burst to its receiving edge."
+gddr6:
+  controller_ratio: 4
+  command_edges_per_ck: 2
+  command_frame_ck: 1
+  source: "JEDEC JESD250D sections 2.1 and 2.4. https://www.jedec.org/document_search?search_api_views_fulltext=JESD250D"
+  scope: "Internal phase contract with one logical read or write command frame and continuous DDR WCK. The phase timing relationships describe the modeled digital boundary."
+hbm2: &hbm2
+  controller_ratio: 4
+  command_edges_per_ck: 1
+  command_frame_ck: 1
+  activate_frame_ck: 2
+  source: "JEDEC JESD235D sections 2.2–2.3. https://www.jedec.org/sites/default/files/docs/JESD235D.pdf"
+  scope: "Pseudochannels have independently timed DQ and share channel commands. The model uses an internal command and data phase interface."
+  standard_reference:
+    command_edges_per_ck: 2
+    source: "JESD235D §6.3 and Tables 30–31 https://www.jedec.org/sites/default/files/docs/JESD235D.pdf"
+hbm2e: *hbm2
+hbm3:
+  controller_ratio: 4
+  command_edges_per_ck: 2
+  command_frame_ck: 1
+  activate_frame_ck: 1.5
+  source: "JEDEC JESD238A sections 3.1.2–3.1.3 and the command diagrams. https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
+  scope: "Two pseudochannels have independent DQ and share physical row and column command buses. The fixed four-CK gear keeps the routed DDR-class circuit within timing over the modeled bins. Ramulator prices the separate device command edges."
+  standard_reference: &hbm3_command_phase
+    activate_edge_span_ck: 1
+    command_edge: rising
+    source: "JESD238A §6.3.2.2 https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
+hbm3e:
+  standard_reference: *hbm3_command_phase
+  controller_ratio: 4
+  command_edges_per_ck: 2
+  command_frame_ck: 1
+  activate_frame_ck: 1.5
+  source: "JEDEC JESD238A sections 3.1.2–3.1.3 for the reference HBM3-class protocol. https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
+  scope: "Two pseudochannels share the physical row and column command buses. The slower controller ratio is a conditional internal phase contract."
+hbm4:
+  controller_ratio: 4
+  command_edges_per_ck: 2
+  command_frame_ck: 1
+  activate_frame_ck: 1.5
+  source: "Design: a conditional internal phase allocation at the JESD270-4 interface rate. Official HBM support enters DFI 6.0. https://ddr-phy.org/"
+  scope: "HBM4 internal phase budget. Protocol, maintenance and enabled feature coverage depend on the matched 6.0 interface."

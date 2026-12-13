@@ -1,0 +1,9 @@
+hardware: fabric_sram_mesh
+workload:
+  model: JackFram/llama-68m
+  revision: 9de84537b6aa98de634ad0fbb1608e9d6a019355
+  phase: decode
+  batch: 1
+  context: 128
+  precision: {weights: int8}
+  parallelism: {tp: 4, pp: 2}

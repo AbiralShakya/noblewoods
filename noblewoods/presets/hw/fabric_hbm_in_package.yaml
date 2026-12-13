@@ -1,11 +1,10 @@
 format: noblewoods.fabric/1
 name: fabric_hbm_in_package
-source: 'Design: two ranks on each silicon interposer with lateral HBM3, independently attached memory and a direct intra-package
-  scale-up port. HBM3 stack organization from AMD CDNA 3. https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/white-papers/amd-cdna-3-white-paper.pdf'
+source: 'Design: two ranks on each silicon interposer, with two twelve-die JEDEC HBM3 stacks per rank and a direct intra-package link.'
 timing_pipeline: compact
 logic:
   profile: banked_45nm
-  exponential_issue: hopper_cc90
+  exponential_issue: software_fp32
   array_count: 8
   source: 'Design: matrix array count allocated within the active 45 nm die area; Nangate45 switch, timing and area come
     from the logic profile.'
@@ -41,7 +40,7 @@ tiers:
   source: 'Design: allocated SRAM capacity, parallel regions and active macro ports per region. Macro area, timing and
     access costs derive from FreePDK45 OpenRAM.'
 - name: hbm
-  technology: hbm3_mi300
+  technology: hbm3_12high
   attachment: hbm_interposer
   host: logic
   instances: 2
@@ -51,7 +50,7 @@ system:
   packages: 2
   ranks_per_package: 2
   within:
-    attachment: cache_bridge
+    attachment: package_serdes
     host: logic
     lanes: 160
     lane_gbps: 8

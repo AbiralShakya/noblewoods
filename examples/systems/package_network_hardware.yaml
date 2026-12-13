@@ -1,0 +1,75 @@
+format: noblewoods.fabric/1
+name: sram_package_network
+classification: exploratory
+source: "Exploratory SRAM accelerator packages with two direct network levels and an oversubscribed two-leaf, one-spine fabric. Al-Fares et al. Section 3 motivates the separation of edge and aggregation roles. https://cseweb.ucsd.edu/~vahdat/papers/sigcomm08.pdf"
+logic:
+  profile: banked_45nm
+  array_count: 1
+  exponential_issue: scheduled_polynomial
+dies:
+  - {name: compute, role: logic, node: freepdk45, area_mm2: 100}
+tiers:
+  - {name: local, technology: sram, attachment: on_die, host: compute, size: 2MiB}
+system:
+  packages: 8
+  ranks_per_package: 1
+  network_attachments:
+    copper:
+      operating_mode: Conditional full-duplex copper with fixed payload framing
+      reach_mm: 100
+      line_gbps_per_lane: 1
+      line_gbps_per_mm: 4
+      flight_mm_per_ns: 150
+      data_bits: 8
+      line_bits: 10
+      endpoint_latency_ns: 20
+      endpoint_pj_per_line_bit: 5
+      endpoint_idle_w_per_lane: 0.001
+      source: "Conditional short-copper design budget. The escape assigns one 1-Gb/s duplex lane per 0.25 mm. Flight uses a nominal effective relative permittivity of four. Endpoint timing allocates 20 bit periods and standby allocates 1 mW per directional lane across both ends. A 1 V swing and 10 pF effective switched load set a 5 pJ line-bit energy ceiling using C V² and at most one rising transition every two line bits. The 8/10 payload ratio is a framing allocation. Channel closure needs a PHY implementation."
+  network_endpoint:
+    buffer_bytes: 4096
+    buffer_tier: local
+    io_gbps: 16
+    io_pj_per_bit: 1
+    add_gops: 1
+    add_pj: 1
+    reduction_format: bf16
+    source: "Conditional endpoint allocation. A 16-bit transfer or one addition per nanosecond, with 4 KiB of workspace. Dynamic energy is a design budget for buffer movement and addition."
+  network_levels:
+    - name: board
+      group_size: 2
+      topology: ring
+      attachment: copper
+      host: compute
+      lanes: 8
+      lane_gbps: 1
+      links_per_rank: 1
+      length_mm: 25
+    - name: chassis
+      group_size: 2
+      topology: ring
+      attachment: copper
+      host: compute
+      lanes: 4
+      lane_gbps: 1
+      links_per_rank: 1
+      length_mm: 50
+    - name: cabinet
+      group_size: 2
+      topology: fat_tree
+      attachment: copper
+      host: compute
+      lanes: 4
+      lane_gbps: 1
+      links_per_rank: 1
+      length_mm: 75
+      switch:
+        radix: 5
+        forwarding_gbps: 16
+        latency_ns: 10
+        energy_pj_per_bit: 2
+        idle_w: 0.1
+        buffer_bytes: 16384
+        source: "Conditional switch design allocation. Five full-duplex ports, 16 Gb/s aggregate forwarding, 10 ns switching startup and 16 KiB of packet storage. Dynamic energy covers on-switch forwarding and buffering, with a separate switch-core idle budget."
+      fat_tree: {leaf_group_size: 1, uplinks_per_leaf: 1, length_mm: 100}
+  collective_policy: {all_reduce: auto}

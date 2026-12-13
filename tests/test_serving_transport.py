@@ -6,10 +6,21 @@ from types import SimpleNamespace
 
 import pytest
 
-from noblewoods.evaluate import ResidencyRecord
+from noblewoods.evaluate import ResidencyRecord, with_staging
+from noblewoods.mappers.base import LevelTraffic
 from noblewoods.run import load_hw
 from noblewoods.serving_transport import BufferCopy, compile_transport_routes, price_resident_copy
 from noblewoods.spec import HardwareSpec, LinkModel, MemoryLevel
+
+
+def test_wire_power_replaces_the_reserve_for_its_shared_channel():
+    from noblewoods.serving_transport import TransportPower
+
+    power = TransportPower(limit_w=10, scope="step", adapter_idle_w=1,
+                           concurrent_wire_w={"road": 3, "other": 2})
+    assert power.reserve_w == 6
+    assert power.check(4, 1, 3, "road", wire="road") is None
+    assert power.check(4, 1, 4, "road", wire="road") is not None
 
 
 def test_adapter_has_its_own_finite_45nm_track_and_cell_envelopes():
@@ -25,10 +36,19 @@ def test_adapter_has_its_own_finite_45nm_track_and_cell_envelopes():
     assert a.corridor_width_mm + b.corridor_width_mm <= a.corridor_budget_mm
     assert a.area_mm2 + b.area_mm2 <= a.available_cell_area_mm2
     assert a.idle_w > 0 and b.idle_w > 0
-    sent, longer = a.cost(4096, 4), b.cost(4096, 4)
+    from math import ceil
+
+    messages = (1024,) * 4
+    sent, longer = (route.cost(sum(messages), len(messages), message_sizes=messages) for route in (a, b))
+    assert a.handoffs and b.handoffs
     assert sent.wire_bytes == longer.wire_bytes == 4096
-    assert sent.seconds == pytest.approx(4096 / a.bandwidth_bytes_per_s + 4 * a.latency_s)
-    assert sent.energy_j == pytest.approx(4096 * 8 * a.energy_pj_per_bit * 1e-12)
+    seconds, energy = 4096 / a.bandwidth_bytes_per_s + 4 * a.latency_s, 4096 * 8 * a.energy_pj_per_bit * 1e-12
+    for crossing in a.handoffs:
+        words = sum(ceil(size / crossing.word_bytes) for size in messages)
+        seconds += ceil(words / crossing.parallel_words) * crossing.seconds()
+        energy += words * crossing.send_pj * 1e-12
+    assert sent.seconds == pytest.approx(seconds)
+    assert sent.energy_j == pytest.approx(energy)
     assert longer.seconds > sent.seconds and longer.energy_j > sent.energy_j
 
 
@@ -112,6 +132,20 @@ def test_resident_copy_charges_both_legs_of_existing_staging_path():
     assert result.energy_j == pytest.approx(128 * 8 * (4 + 3 + 2 + 2 * 1) * 1e-12)
     assert result.seconds == pytest.approx(2 * 64 / 5000, abs=1e-12)
     assert "memory.bulk.staged_through.sram.route" in result.memory_completion["missing"]
+
+
+def test_staging_keeps_a_resident_tensor_with_a_colliding_label():
+    hw = _hardware()
+    far = MemoryLevel("bulk", capacity_bytes=4096, bandwidth_bytes_per_s=20000, energy_pj_per_bit=4,
+                      staged_through=("sram",), staging_buffer_bytes={"sram": 64})
+    hw = replace(hw, memory=[*hw.memory, far])
+    traffic = {"bulk": {"key": LevelTraffic(read_bytes=64)},
+               "sram": {"key@bulk": LevelTraffic(write_bytes=8)}}
+    result = with_staging(hw, traffic)["sram"]
+    assert result["key@bulk"] == LevelTraffic(write_bytes=8)
+    copy, = [entry for entry in result.values() if entry.staged]
+    assert copy.staging_source == ("key", "bulk")
+    assert (copy.read_bytes, copy.write_bytes) == (64, 64)
 
 
 def test_timed_transfer_keeps_controller_latency_across_copies():

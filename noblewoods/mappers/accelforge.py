@@ -40,14 +40,16 @@ def accelforge_available():
     )
 
 
-def _local_sram(level):
+def _local_sram(hw, level):
     # Workspace must be co-located with the compute bank. Routed memory
     # remains available as a tensor home or through its declared staging path.
-    return (level.technology == "sram" and level.location == "on_die"
-            and not link_path(level) and not level.staged_through)
+    gap = hw.meta.get("fabric", {}).get("memory", {}).get(level.name, {}).get("sram_gap")
+    path = link_path(level)
+    return (level.kind != "cache" and level.technology == "sram" and level.location == "on_die"
+            and (not path or path == (gap,)) and not level.staged_through)
 
 
-def _bound_operands(op):
+def _bound_operands(op, *, seed_output=False):
     """Recognize an explicit, dense contraction with distinct tensor operands."""
     if not all(type(n) is int and n > 0 for n in (op.m, op.n, op.k, op.count)):
         return None
@@ -55,10 +57,13 @@ def _bound_operands(op):
         return None
     binding = bind_operands(op)
     if (any(len(values) != 1 for values in binding.roles.values()) or binding.passthrough
-            or binding.z_initial_reads or binding.moved_elsewhere):
+            or binding.moved_elsewhere):
         return None
     operands = {role: values[0][0] for role, values in binding.roles.items()}
     if len(set(operands.values())) != len(_PROJECTIONS):
+        return None
+    if binding.z_initial_reads and (not seed_output or
+                                   binding.z_initial_reads != dict(binding.roles["Z"])):
         return None
     for role, projection in _PROJECTIONS.items():
         bits = binding.bits[role]
@@ -206,6 +211,70 @@ def _tile_sizes(extent, tile):
     return sizes
 
 
+def _cache_stream(op, hardware, operands, tile_rows, tile_cols, rows, cols, cached_input, seed_output=False):
+    """Ordered native panels over row-major operand allocations."""
+    if not any(level.kind == "cache" for level in hardware.memory):
+        return ()
+    from noblewoods.cache_stream import Repeat, scan_bits as scan
+    from noblewoods.ir import FORMAT_BITS
+
+    tensors = {access.tensor.name: access.tensor for access in op.accesses}
+    a, b, z = (operands[role] for role in ("A", "B", "Z"))
+    widths = tuple(FORMAT_BITS[tensors[name].fmt] for name in (a, b, z))
+    if not all(width.is_integer() for width in widths):
+        # Block-scaled formats need independent scale-plane layout and traffic.
+        return ()
+    a_width, b_width, z_width = map(int, widths)
+    row_stride = op.k * a_width
+    b_stride = op.n * b_width
+    z_stride = op.n * z_width
+    a_extent = op.m * row_stride
+    b_extent = op.k * b_stride
+    z_extent = op.m * z_stride
+    if any(tensors[name].bytes * 8 < extent * op.count for name, extent in
+           ((a, a_extent), (b, b_extent), (z, z_extent))):
+        # The mapper cannot invent instance sharing from a smaller allocation.
+        return ()
+
+    def runs(size, tile):
+        whole, tail = divmod(size, tile)
+        return ([(0, tile, whole)] if whole else []) + ([(whole * tile, tail, 1)] if tail else [])
+
+    # Issue order is instance, row panel, column panel, column fold,
+    # reduction fold, then the row inside the current operand panel.
+    panels = []
+    for row_start, panel_rows, row_panels in runs(op.m, tile_rows):
+        column_panels = []
+        for col_start, panel_cols, col_panels in runs(op.n, tile_cols):
+            column_folds = []
+            for fold_start, fold_width, folds in runs(panel_cols, cols):
+                reductions = []
+                for k_start, k_width, k_folds in runs(op.k, rows):
+                    b_row = scan(
+                        b, (col_start + fold_start) * b_width + k_start * b_stride,
+                        (b_extent, 0, tile_cols * b_width, cols * b_width, rows * b_stride, b_stride),
+                        fold_width * b_width)
+                    reduction = (Repeat(k_width, (b_row,)),)
+                    if not cached_input:
+                        a_row = scan(a, row_start * row_stride + k_start * a_width,
+                                     (a_extent, tile_rows * row_stride, 0, 0, rows * a_width, row_stride),
+                                     k_width * a_width)
+                        reduction += (Repeat(panel_rows, (a_row,)),)
+                    reductions.append(Repeat(k_folds, reduction))
+                z_row = scan(z, row_start * z_stride + (col_start + fold_start) * z_width,
+                             (z_extent, tile_rows * z_stride, tile_cols * z_width, cols * z_width, z_stride),
+                             fold_width * z_width, write=True)
+                seed = (Repeat(panel_rows, (replace(z_row, write=False),)),) if seed_output else ()
+                column_folds.append(Repeat(folds, (*seed, *reductions, Repeat(panel_rows, (z_row,)))))
+            input_panel = ()
+            if cached_input:
+                input_panel = (scan(a, row_start * row_stride, (a_extent, tile_rows * row_stride),
+                                    panel_rows * row_stride),)
+            column_panels.append(Repeat(col_panels, (*input_panel, *column_folds)))
+        panels.append(Repeat(row_panels, tuple(column_panels)))
+    return (Repeat(op.count, tuple(panels)),)
+
+
 def _largest_fitting_extent(limit, fits):
     low, high = 0, limit
     while low < high:
@@ -239,7 +308,7 @@ class _Gemm:
         if cache_input:
             input_bits = tile_rows * self.op.k * int(self.binding.bits["A"])
             live.append(BufferLifetime(level.name, "A", reserve(input_bits), "output panel"))
-        if self.op.k > self.rows:
+        if self.op.k > self.rows or self.binding.z_initial_reads:
             accum_bits = tile_rows * min(tile_cols, self.columns) * self.psum
             live.append(BufferLifetime(level.name, "Z", reserve(accum_bits), "column fold through final reduction"))
         return tuple(live)
@@ -269,10 +338,14 @@ class _Gemm:
             component_levels["Workspace"] = level.name
 
         actions = defaultdict(float)
+        seed_actions = defaultdict(float)
+        seed_output = bool(self.binding.z_initial_reads)
+        z_home = next(component for component, (_, roles) in home_components.items() if "Z" in roles)
         panel_demands = []
+        edges_by_panel = {}
         panel_count, loads = 0, 0
         input_bytes = 0.0
-        fill = sum(unit.shape) - 2
+        fill = unit.array_edge_cycles(sum(unit.shape) - 2)
         load = math.ceil(self.rows / (unit.weight_load_rows_per_cycle or 1))
         for m, m_repeats in _tile_sizes(op.m, tile_rows):
             for n, n_repeats in _tile_sizes(op.n, tile_cols):
@@ -291,6 +364,9 @@ class _Gemm:
                 else:
                     # Drain each output fold before reclaiming its workspace.
                     cycles = column_folds * (reduction_folds * max(m, load) + fill)
+
+                edges = column_folds if unit.fold_pipelining == "pipelined" else panel_folds
+                edges_by_panel[m, n] = edges * fill, edges
 
                 # The closest native read of each operand delivers it to the
                 # array. The stationary register's own reads are internal MAC use.
@@ -316,11 +392,24 @@ class _Gemm:
                                     traffic.read_bytes += float(count) / 8
                                 elif verb == "write":
                                     traffic.write_bytes += float(count) / 8
+                if seed_output:
+                    size = m * n * widths["Z"]
+                    seed_actions[z_home, "read"] += size * panels
+                    for ledger in (panel_traffic, boundary):
+                        output = ledger.setdefault(component_levels[z_home], {}).setdefault("Z", LevelTraffic())
+                        output.read_bytes += size / 8
+                    accumulator = panel_traffic.setdefault(level.name, {}).setdefault("Z", LevelTraffic())
+                    accumulator.read_bytes += size / 8
+                    accumulator.write_bytes += size / 8
+                    for verb in ("read", "write"):
+                        seed_actions["Workspace", verb] += size * panels
                 resident_reads = {role: item.read_bytes for tensors in boundary.values()
                                   for role, item in tensors.items() if item.read_bytes}
                 panel_demands.append(Panel(m, n, panels, cycles, ingress, panel_traffic, resident_reads,
-                                           boundary_by_member={0: boundary}, entry_roles=("A", "B"),
-                                           issued_macs=m * n * op.k, arithmetic_entry_roles=("A", "B"),
+                                           boundary_by_member={0: boundary},
+                                           entry_roles=("A", "B", "Z") if seed_output else ("A", "B"),
+                                           issued_macs=m * n * op.k,
+                                           arithmetic_entry_roles=("A", "B", "Z") if seed_output else ("A", "B"),
                                            array_input_roles=("A", "B")))
 
         panel_demands.sort(key=lambda panel: (panel.array_cycles, panel.ingress_bytes), reverse=True)
@@ -338,6 +427,12 @@ class _Gemm:
                 traffic.read_bytes += count / 8
             elif verb == "write":
                 traffic.write_bytes += count / 8
+        for (component, verb), count in seed_actions.items():
+            output = accesses.setdefault(component_levels[component], {}).setdefault(self.operands["Z"], LevelTraffic())
+            if verb == "read":
+                output.read_bytes += count / 8
+            else:
+                output.write_bytes += count / 8
         tile = {"m": tile_rows, "n": tile_cols, "k": min(self.rows, op.k)}
         grid = {"g": op.count, "m": math.ceil(op.m / tile_rows), "n": math.ceil(op.n / tile_cols)}
         native_actions = tuple(
@@ -346,7 +441,9 @@ class _Gemm:
                          None if role == "None" else role, verb, count,
                          "bits" if component != "Mac" else "operations")
             for (component, role, verb), count in sorted(actions.items())
-        )
+        ) + tuple(NativeAction(component_levels[component], "resident" if component == z_home else "workspace",
+                               "Z", verb, count, "bits", "initial accumulators")
+                  for (component, verb), count in seed_actions.items())
         local_weights = any(a.tensor.name == self.operands["B"] and a.tensor.cls in {"weight", "embedding_table"}
                             for a in op.accesses)
         plan = TilePlan(
@@ -359,21 +456,33 @@ class _Gemm:
             shared_input_roles=("A",) if op.count == 1 and tile_rows == op.m else (),
             bank_local_input_roles=("B",) if local_weights else (),
         )
+        edge = tuple(wave_peak_sum(((edges_by_panel[panel.rows, panel.columns][i], panel.repetitions)
+                                   for panel in panel_demands), unit.count) for i in range(2))
         return MappingResult(cycles, ideal / cycles, cycles - ideal, accesses, plan=plan,
-                             model=f"AccelForge {ACCELFORGE_VERSION} native weight-stationary tiles")
+                             pipeline_edges=(*edge, unit.array_edge_basis),
+                             model=f"AccelForge {ACCELFORGE_VERSION} native weight-stationary tiles",
+                             cache_stream=_cache_stream(
+                                 op, self.hw, self.operands, tile_rows, tile_cols, self.rows, self.columns, cache_input, seed_output))
 
 
 class AccelForgeMapper:
     name = "accelforge"
 
-    def __init__(self, attention_split="auto", **options):
+    def __init__(self, attention_split="auto", coverage="contractions", ffm_template_limit=None, **options):
         if attention_split not in ATTENTION_SPLIT_CHOICES:
             raise EvaluationError(f"mapper option attention_split must be one of "
                                   f"{', '.join(ATTENTION_SPLIT_CHOICES)}, not {attention_split!r}")
         # ``disabled`` removes split-KV schedules from the attention search; ``auto``
         # prices them beside full-row and bank-local online attention.
         self.attention_split = attention_split
+        self.coverage = coverage
+        self.ffm_template_limit = ffm_template_limit
         self.fallback = make_mapper("analytic", **options)
+
+    def vector_candidates(self, op, routes, hw, homes, budgets, constraint=None, addressed=(), allocation_names=None):
+        from noblewoods.mappers.vector import vector_candidates
+
+        return vector_candidates(op, routes, hw, homes, budgets, constraint, addressed, allocation_names)
 
     def map(self, op, unit, hw, home_levels):
         # The evaluator supplies capacity and prices native candidates.
@@ -382,13 +491,20 @@ class AccelForgeMapper:
     def group_kind(self, ops, units):
         from noblewoods.mappers.attention import bind_attention
         from noblewoods.mappers.projections import bind_projection
+        from noblewoods.mappers.norm_projection import bind_norm_projection, colocated
+        from noblewoods.mappers.systolic import modes
+
+        if self.coverage == "all" and bind_norm_projection(ops) is not None:
+            if colocated(ops, units):
+                return "norm_projection", None
+            return None, "RMS-to-projection fusion needs one colocated vector bank and systolic array"
 
         matrix = [unit for op, unit in zip(ops, units) if op.kind == "matmul"]
         if not matrix:
             return None, "the group has no matrix contraction"
         first = matrix[0]
         if (any(unit != first for unit in matrix) or first.kind != "systolic"
-                or first.dataflow not in ("weight_stationary", "native")
+                or modes(first) != ("weight_stationary",)
                 or not first.fold_pipelining or len(first.shape) != 2):
             return None, "joined contractions require one weight-stationary systolic unit"
         formats = {op.compute_fmt for op in ops if op.kind == "matmul"}
@@ -421,6 +537,10 @@ class AccelForgeMapper:
     def internal_group_values(self, ops, kind):
         if kind == "attention":
             return {a.tensor.name for op in ops if op.softmax_reduction is not None for a in op.accesses}
+        if kind == "norm_projection":
+            from noblewoods.mappers.norm_projection import bind_norm_projection
+
+            return {bind_norm_projection(ops).name}
         from noblewoods.mappers.projections import bind_projection
 
         binding = bind_projection(ops)
@@ -445,8 +565,11 @@ class AccelForgeMapper:
     def group_candidates(self, ops, units, hw, homes, local, budgets, kind):
         from noblewoods.mappers.attention import attention_candidates
         from noblewoods.mappers.projections import projection_candidates
+        from noblewoods.mappers.norm_projection import candidates as norm_projection_candidates
 
         try:
+            if kind == "norm_projection":
+                return norm_projection_candidates(self, ops, units, hw, homes, local, budgets)
             if kind == "attention":
                 matrix = next(unit for op, unit in zip(ops, units) if op.kind == "matmul")
                 return attention_candidates(ops, matrix, hw, homes, local, budgets[local.name], budgets=budgets,
@@ -455,12 +578,21 @@ class AccelForgeMapper:
         except _NativeMappingRejected as exc:
             return (), f"the native evaluator declined the joined schedule ({exc})"
 
-    def plan_candidates(self, op, unit, hw, homes, budgets):
+    def plan_candidates(self, op, unit, hw, homes, budgets, constraint=None):
         if op.kind != "matmul":
             return (), None
+        if unit.direct_rate:
+            return (), "the matrix unit has no clocked per-array fold schedule"
+        if (constraint is not None and constraint.native) or unit.dataflows or unit.dataflow in (
+            "input_stationary", "output_stationary"
+        ) or self.ffm_template_limit is not None:
+            from noblewoods.mappers.systolic import systolic_candidates
+
+            return systolic_candidates(op, unit, hw, homes, budgets, constraint,
+                                       ffm_template_limit=self.ffm_template_limit)
         if unit.kind != "systolic" or unit.dataflow not in ("weight_stationary", "native"):
             return (), "requires a weight-stationary systolic unit"
-        operands = _bound_operands(op)
+        operands = _bound_operands(op, seed_output=self.coverage == "all")
         if operands is None:
             return (), "requires a dense GEMM with two input reads and one distinct result write"
         binding, names = operands
@@ -471,19 +603,21 @@ class AccelForgeMapper:
         if columns < 1 or not float(columns).is_integer():
             return (), "requires integral active array columns at the compute format"
         columns = int(columns)
-        needs_acc = op.k > rows
+        needs_acc = op.k > rows or bool(binding.z_initial_reads)
         psum = 0
         if needs_acc:
             width = partial_sum_bits(unit, op.compute_fmt, binding.bits["Z"], None)
             if not float(width).is_integer():
                 return (), "requires a whole-bit accumulator format"
             psum = max(int(width), int(binding.bits["Z"]))
+            if binding.z_initial_reads and width != binding.bits["Z"]:
+                return (), "initial accumulator format disagrees with the stored result"
 
         output_index = hw.memory.index(homes[names["Z"]])
         input_index = hw.memory.index(homes[names["A"]])
         places = [(None, False)] if not needs_acc else []
         for index, level in enumerate(hw.memory):
-            if level.name not in budgets or not _local_sram(level):
+            if level.name not in budgets or not _local_sram(hw, level):
                 continue
             can_accumulate = index <= output_index and may_hold(level, "Z")
             can_reuse_input = op.n > columns and index < input_index and may_hold(level, "A")

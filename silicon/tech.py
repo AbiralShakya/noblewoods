@@ -82,6 +82,7 @@ class DeviceCard:
     instance_prefix: str = "M"     # "M" for built-in MOS models, "N" for OSDI devices
     geometry: str = "bsim4"        # "bsim4": emit AD/AS/PD/PS from the unit inverter; "none": omit
     instance_params: Dict[str, float] = field(default_factory=dict)
+    comparison_only: bool = False
 
     @property
     def files(self) -> tuple:

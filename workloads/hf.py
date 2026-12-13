@@ -627,6 +627,67 @@ def _layer_windows(t: "_KeyTracker", model_type: str, n_layers: int) -> List[Opt
     return out
 
 
+def _validate_expert_count(t: _KeyTracker, key: str, value, *, allow_zero=False) -> int:
+    minimum = int(not allow_zero)
+    if type(value) is not int or value < minimum:
+        raise ValueError(f"workload.model.{t.section}{key}: expected an integer at least {minimum} (got {value!r})")
+    return value
+
+
+def _expert_count(t: _KeyTracker, key: str, *, allow_zero=False) -> int:
+    return _validate_expert_count(t, key, t.get(key), allow_zero=allow_zero)
+
+
+def _expert_top_k(t: _KeyTracker, experts: int) -> int:
+    value = t.get("num_experts_per_tok")
+    if type(value) is not int or not 1 <= value <= experts:
+        raise ValueError(f"workload.model.{t.section}num_experts_per_tok: expected an integer "
+                         f"from 1 to {experts} (got {value!r})")
+    return value
+
+
+ROUTED_GEOMETRY = {
+    **dict.fromkeys(("hidden_size", "num_hidden_layers", "num_attention_heads", "num_key_value_heads",
+                     "head_dim", "vocab_size", "unpadded_vocab_size", "intermediate_size",
+                     "moe_intermediate_size", "decoder_sparse_step", "num_local_experts",
+                     "full_attention_interval", "indexer_n_heads", "indexer_kv_heads", "indexer_head_dim",
+                     "indexer_compress_ratio", "indexer_budget", "linear_num_key_heads",
+                     "linear_num_value_heads", "linear_key_head_dim", "linear_value_head_dim",
+                     "linear_conv_kernel_dim", "hc_count", "hc_lowrank", "ngram_size", "heads_per_ngram",
+                     "ple_embed_dim", "ngram_vocab_size_base", "make_ngram_vocab_size_divisible_by",
+                     "ple_conv_kernel_size"), 1),
+    **dict.fromkeys(("shared_expert_intermediate_size", "num_experts",
+                     "max_window_layers", "mtp_num_hidden_layers"), 0),
+}
+
+
+def _validate_routed_geometry(text, prefix):
+    for key, value in text.items():
+        path = f"workload.model.{prefix}{key}"
+        if key in ROUTED_GEOMETRY:
+            minimum = ROUTED_GEOMETRY[key]
+            if type(value) is not int or value < minimum:
+                raise ValueError(f"{path}: expected an integer at least {minimum} (got {value!r})")
+        elif key in ("max_position_embeddings", "sliding_window") and value is not None:
+            if type(value) is not int or value < 1:
+                raise ValueError(f"{path}: expected a positive integer or null")
+        elif key in ("mlp_only_layers", "ple_layer_ids") and value is not None:
+            minimum = int(key == "ple_layer_ids")
+            if (not isinstance(value, list) or any(type(i) is not int or i < minimum for i in value)
+                    or len(set(value)) != len(value)):
+                raise ValueError(f"{path}: expected distinct integer layer IDs at least {minimum}")
+        elif key == "layer_types" and value is not None:
+            if not isinstance(value, list) or any(not isinstance(item, str) for item in value):
+                raise ValueError(f"{path}: expected a list of attention type names")
+        elif key in ("attention_bias", "qkv_bias", "mlp_bias", "use_sliding_window", "norm_topk_prob",
+                     "tie_word_embeddings", "mtp_use_dedicated_embeddings"):
+            if type(value) is not bool:
+                raise ValueError(f"{path}: expected a boolean")
+        elif key == "partial_rotary_factor":
+            if type(value) not in (int, float) or not 0 < value <= 1:
+                raise ValueError(f"{path}: expected a number in (0, 1]")
+
+
 def _parse_dense_or_moe(t: _KeyTracker, model_type: str) -> Dict[str, Any]:
     d = int(t.req("hidden_size"))
     n_layers = int(t.req("num_hidden_layers"))
@@ -659,8 +720,8 @@ def _parse_dense_or_moe(t: _KeyTracker, model_type: str) -> Dict[str, Any]:
     # MLP / MoE
     mlp_specs: List[MLPSpec] = []
     if model_type in ("qwen2_moe", "qwen3_moe"):
-        n_exp = int(t.req("num_experts"))
-        top_k = int(t.req("num_experts_per_tok"))
+        n_exp = _expert_count(t, "num_experts", allow_zero=True)
+        top_k = _expert_top_k(t, n_exp) if n_exp else _expert_count(t, "num_experts_per_tok", allow_zero=True)
         moe_ff = int(t.req("moe_intermediate_size"))
         dense_ff = int(t.get("intermediate_size") or 0)
         # decoder_sparse_step: MoE every `step` layers; absent = every layer is MoE
@@ -676,8 +737,8 @@ def _parse_dense_or_moe(t: _KeyTracker, model_type: str) -> Dict[str, Any]:
                                          n_shared_experts=1 if sh_ff else 0, shared_intermediate=sh_ff,
                                          shared_gate=bool(sh_ff), activation=act, router_score="softmax"))
     elif model_type == "mixtral":
-        n_exp = int(t.req("num_local_experts"))
-        top_k = int(t.req("num_experts_per_tok"))
+        n_exp = _expert_count(t, "num_local_experts")
+        top_k = _expert_top_k(t, n_exp)
         ff = int(t.req("intermediate_size"))
         mlp_specs = [MLPSpec("moe", ff, gated=True, n_experts=n_exp, top_k=top_k, activation=act,
                              router_score="softmax") for _ in range(n_layers)]
@@ -756,8 +817,9 @@ def _qwen4_layer_specs(t: _KeyTracker, layer_types: Sequence[str], state_fmt: st
     )
     if bool(t.get("attention_bias", False)):
         raise NotImplementedError("qwen4_moe attention_bias=True")
-    mlp = MLPSpec("moe", int(t.req("moe_intermediate_size")), gated=True, n_experts=int(t.req("num_experts")),
-                  top_k=int(t.req("num_experts_per_tok")),
+    n_exp = _expert_count(t, "num_experts")
+    mlp = MLPSpec("moe", int(t.req("moe_intermediate_size")), gated=True, n_experts=n_exp,
+                  top_k=_expert_top_k(t, n_exp),
                   n_shared_experts=1 if t.get("shared_expert_intermediate_size") else 0,
                   shared_intermediate=int(t.get("shared_expert_intermediate_size") or 0), shared_gate=True,
                   activation=str(t.get("hidden_act", "silu")), router_score="softmax")
@@ -867,13 +929,13 @@ def _parse_qwen3_next(t: _KeyTracker) -> Dict[str, Any]:
     attn = AttentionSpec(kind="full", n_heads=n_heads, n_kv_heads=n_kv, head_dim=head_dim, qk_norm=True,
                          output_gate="fused_q", rotary_dim=rot)
     act = str(t.get("hidden_act", "silu"))
-    n_exp = int(t.get("num_experts") or 0)
+    n_exp = _expert_count(t, "num_experts", allow_zero=True) if t.has("num_experts") else 0
     step = int(t.get("decoder_sparse_step")) if t.has("decoder_sparse_step") else None
     mlp_only = set(t.get("mlp_only_layers") or [])
     t.get("norm_topk_prob")
     sh_ff = int(t.get("shared_expert_intermediate_size") or 0)
     moe = MLPSpec("moe", int(t.req("moe_intermediate_size")) if n_exp else 0, gated=True, n_experts=n_exp,
-                  top_k=int(t.req("num_experts_per_tok")) if n_exp else 0, n_shared_experts=1 if sh_ff else 0,
+                  top_k=_expert_top_k(t, n_exp) if n_exp else 0, n_shared_experts=1 if sh_ff else 0,
                   shared_intermediate=sh_ff, shared_gate=bool(sh_ff), activation=act, router_score="softmax")
     layers = []
     for i, lt in enumerate(layer_types):
@@ -928,16 +990,16 @@ def _parse_inkling2_loop(t: _KeyTracker) -> Dict[str, Any]:
     rel_extent = int(t.get("rel_extent", 0))
     if t.get("q_bias") or t.get("o_bias"):
         raise NotImplementedError("inkling2_loop q_bias/o_bias")
-    if int(t.get("n_shared_experts", 0) or 0):
+    if _validate_expert_count(t, "n_shared_experts", t.get("n_shared_experts", 0), allow_zero=True):
         raise NotImplementedError("inkling2_loop n_shared_experts > 0")
     score = str(t.get("scoring_func", "sigmoid"))      # Inkling2LoopTextConfig default
     if score not in ("sigmoid", "softmax"):
         raise NotImplementedError(f"inkling2_loop scoring_func={score!r}")
     softcap = t.get("mlp_gate_softcap") is not None or t.get("mlp_up_softcap") is not None
+    n_exp = _expert_count(t, "n_routed_experts" if t.has("n_routed_experts") else "num_local_experts")
     mlp = MLPSpec("moe", int(t.get("intermediate_size") if t.has("intermediate_size") else t.req("moe_intermediate_size")),
-                  gated=True,
-                  n_experts=int(t.get("n_routed_experts") if t.has("n_routed_experts") else t.req("num_local_experts")),
-                  top_k=int(t.req("num_experts_per_tok")), router_bias=bool(t.get("use_gate_bias", True)),
+                  gated=True, n_experts=n_exp,
+                  top_k=_expert_top_k(t, n_exp), router_bias=bool(t.get("use_gate_bias", True)),
                   activation=str(t.get("hidden_act", "silu")), router_score=score, act_softcap=softcap)
     lc = dict(t.req("loop_config"))
     if lc.get("is_varloop"):
@@ -1175,11 +1237,18 @@ def config_from_dict(
     name: Optional[str] = None,
     provenance: Optional[Mapping[str, Any]] = None,
     strict: bool = False,
+    routed: bool = False,
 ) -> ModelConfig:
     """Parse an in-memory ``config.json`` dict (and optional ``hf_quant_config.json``)."""
+    if routed and "model_type" in config and not isinstance(config["model_type"], str):
+        raise ValueError("workload.model.model_type: expected a model type name")
     top_type = str(config.get("model_type", ""))
     is_wrapper = "text_config" in config
+    if routed and is_wrapper and not isinstance(config["text_config"], Mapping):
+        raise ValueError("workload.model.text_config: expected a mapping")
     text = dict(config["text_config"]) if is_wrapper else dict(config)
+    if routed and is_wrapper and "model_type" in text and not isinstance(text["model_type"], str):
+        raise ValueError("workload.model.text_config.model_type: expected a model type name")
     text_type = str(text.get("model_type", top_type))
     family = _TEXT_MODEL_TYPES.get(text_type) or _TEXT_MODEL_TYPES.get(top_type)
     if family is None:
@@ -1192,6 +1261,8 @@ def config_from_dict(
 
     unknown: List[str] = []
     prefix = "text_config." if is_wrapper else ""
+    if routed:
+        _validate_routed_geometry(text, prefix)
     if family in ("llama", "mistral", "qwen2", "qwen3", "qwen2_moe", "qwen3_moe", "mixtral"):
         t = _KeyTracker(text, prefix, _DENSE_OR_MOE_KNOWN)
         fields = _parse_dense_or_moe(t, family)
@@ -1289,6 +1360,9 @@ def config_from_dict(
     prov["defaults_applied"] = dict(t.defaults)
     prov["notes"] = notes
     prov["config_sha256"] = hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()
+    if routed and unknown:
+        raise UnknownConfigFieldError("unknown model fields: " + ", ".join(
+            f"workload.model.{key}" for key in sorted(set(unknown))))
     _report_unknown(sorted(set(unknown)), strict, family)
 
     if name is None:
@@ -1303,7 +1377,15 @@ _SOURCE_SIDECAR = "_source.json"   # written next to fixture copies: {"repo_id":
 
 
 def _read_json(p: Path) -> Dict[str, Any]:
-    return json.loads(p.read_text(encoding="utf-8"))
+    from noblewoods.config_json import load_json
+
+    try:
+        result = load_json(p.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        raise ValueError(f"workload.model: {p.name}: {exc}") from None
+    if not isinstance(result, dict):
+        raise ValueError(f"workload.model: {p.name}: expected a JSON object")
+    return result
 
 
 class _HubRedirect(urllib.request.HTTPRedirectHandler):
@@ -1487,8 +1569,53 @@ def is_hub_repo_id(source: str) -> bool:
             and "--" not in source and ".." not in source and not name.endswith(".git"))
 
 
+def _validate_training_attention(config):
+    """Validate declared head and rotary geometry before adapting model fields."""
+    text = config.get("text_config", config)
+    if not isinstance(text, dict):
+        raise ValueError("workload.model.text_config must be a mapping")
+    dtype_sources = [(config, "")]
+    if text is not config:
+        dtype_sources.append((text, "text_config."))
+    for cfg, prefix in dtype_sources:
+        for key in ("dtype", "torch_dtype"):
+            if key in cfg:
+                try:
+                    _fmt_from_dtype(cfg[key])
+                except ValueError as exc:
+                    raise ValueError(f"workload.model.{prefix}{key}: {exc}") from exc
+    fields = {}
+    for key in ("hidden_size", "num_attention_heads", "num_key_value_heads", "head_dim"):
+        if key in text:
+            value = text[key]
+            if type(value) is not int or value <= 0:
+                raise ValueError(f"workload.model.{key} must be a positive integer")
+            fields[key] = value
+    query = fields.get("num_attention_heads")
+    if query is None:
+        return
+    kv = fields.get("num_key_value_heads", query)
+    if query % kv:
+        raise ValueError("workload.model.num_key_value_heads must divide num_attention_heads")
+    width = fields.get("hidden_size")
+    head = fields.get("head_dim")
+    if head is None and width is not None:
+        head, remainder = divmod(width, query)
+        if remainder:
+            raise ValueError("workload.model.hidden_size must divide evenly across num_attention_heads or specify head_dim")
+    rotary_dims = head
+    if "partial_rotary_factor" in text:
+        rotary = text["partial_rotary_factor"]
+        if type(rotary) not in (int, float) or not 0 < rotary <= 1:
+            raise ValueError("workload.model.partial_rotary_factor must be a number in (0, 1]")
+        if head is not None:
+            rotary_dims = int(head * rotary)
+    if rotary_dims is not None and (rotary_dims <= 0 or rotary_dims % 2):
+        raise ValueError("workload.model.head_dim and partial_rotary_factor must give complete rotary pairs")
+
+
 def load_config(source: str, revision: Optional[str] = None, *, strict: bool = False,
-                base_dir: Optional[Path] = None) -> ModelConfig:
+                base_dir: Optional[Path] = None, routed: bool = False, training: bool = False) -> ModelConfig:
     """Load a :class:`ModelConfig` from an HF repo id, a local directory, or a ``config.json`` path.
 
     ``hf_quant_config.json`` next to the config (or in the repo) is read when present.
@@ -1519,25 +1646,41 @@ def load_config(source: str, revision: Optional[str] = None, *, strict: bool = F
             raise FileNotFoundError(f"{src}@{rev} has no config.json")
         qp = _hub_fetch(src, "hf_quant_config.json", rev)
         quant = _read_json(qp) if qp is not None else None
+        if qp is not None:
+            prov["quant_config_file_sha256"] = hashlib.sha256(qp.read_bytes()).hexdigest()
         prov.update(repo_id=src, revision=sha or revision or "main", revision_resolved=sha is not None)
         if why:
             prov["revision_unresolved_reason"] = why
             warnings.warn(f"{src}: revision {revision or 'main'!r} not resolved to a commit ({why}); provenance "
                           "records the symbolic name", UnknownConfigFieldWarning)
+        prov["config_file_sha256"] = hashlib.sha256(fetched.read_bytes()).hexdigest()
         cfg = _read_json(fetched)
-        return config_from_dict(cfg, quant_config=quant, provenance=prov, strict=strict, name=src)
+        if training:
+            _validate_training_attention(cfg)
+        return config_from_dict(cfg, quant_config=quant, provenance=prov, strict=strict, name=src, routed=routed)
 
     cfg = _read_json(cfg_path)
+    if training:
+        _validate_training_attention(cfg)
+    prov["config_file_sha256"] = hashlib.sha256(cfg_path.read_bytes()).hexdigest()
     qp = d / "hf_quant_config.json"
     if qp.is_file():
         quant = _read_json(qp)
+        prov["quant_config_file_sha256"] = hashlib.sha256(qp.read_bytes()).hexdigest()
     side = d / _SOURCE_SIDECAR
     if side.is_file():
         s = _read_json(side)
         prov.update(repo_id=s.get("repo_id"), revision=s.get("revision"), sidecar=str(side))
+        hashes = s.get("files_sha256") or {}
+        for filename, key in ((cfg_path.name, "config_file_sha256"), (qp.name, "quant_config_file_sha256")):
+            if filename not in hashes:
+                continue
+            if prov.get(key) != hashes[filename]:
+                raise ValueError(f"{filename}: sha256 {prov.get(key, 'missing')} differs from {hashes[filename]} "
+                                 f"recorded in {side.name} for {s.get('repo_id')}@{s.get('revision')}")
         if revision is not None and s.get("revision") not in (None, revision):
             raise ValueError(f"{d}: local copy is revision {s.get('revision')}, requested {revision}")
     elif revision is not None:
         prov["revision"] = revision
-    return config_from_dict(cfg, quant_config=quant, provenance=prov, strict=strict,
+    return config_from_dict(cfg, quant_config=quant, provenance=prov, strict=strict, routed=routed,
                             name=prov.get("repo_id") or d.name)

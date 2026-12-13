@@ -1,0 +1,55 @@
+hbm:
+  hbm3:
+    microbumps_per_channel: 120
+    global_microbumps: 52
+    horizontal_pitch_um: 96
+    vertical_pitch_um: 110
+    columns: 148
+    rows: 161
+    bump_diameter_um: 28
+    stack_max_width_mm: 10.975
+    stack_max_length_mm: 10.975
+    source: "JEDEC JESD238A Tables 1 and 2, sections 11.1–11.2 (Table 95 and the bump matrix extent), and Table 96 device dimensions. https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
+  hbm4:
+    horizontal_pitch_um: 70
+    vertical_pitch_um: 110
+    minimum_pitch_um: 65
+    stack_min_width_mm: 12.75
+    stack_min_length_mm: 10.95
+    stack_max_width_mm: 12.8
+    stack_max_length_mm: 11
+    source: "JEDEC JESD270-4A Tables 110 and 111, staggered bump pitch and 24 Gb/die device dimensions. https://www.huwin.co.kr/doc/2_synopsys_trend_huwin_public.pdf#page=35"
+parallel:
+  organization:
+    payload_lanes: 64
+    forwarded_clock_lanes: 2
+    valid_lanes: 1
+    track_lanes: 1
+    data_repair_lanes: 4
+    clock_track_repair_lanes: 1
+    valid_repair_lanes: 1
+    sideband_lanes: 2
+    sideband_repair_lanes: 2
+    esd_target_cdm_v: 30
+    source: "UCIe 1.1 sections 4.3.5-4.3.6, 5.2.1, 5.3 and 5.7 advanced x64 organization and Table 5-1 ESD target. https://www.uciexpress.org/1-1-spec-download"
+  circuit_budget:
+    clock_pj_per_lane_ui: 0.05
+    valid_pj_per_lane_ui: 0.05
+    repair_pj_per_payload_bit: 0.01
+    deskew_pj_per_payload_bit: 0.01
+    deskew_latency_ns: 0.25
+    protection_load_ff_per_signal: 10
+    source: "Design: round active budgets for the forwarded-clock buffers, data-valid lane, repair mux and receiver phase alignment. The combined deskew and repair staging delay reserves 0.25 ns. The two pads together add 10 fF of protection loading per signal at the nominal logic swing; ESD qualification and deskew range remain unverified."
+serial:
+  cei_112g_lr_pam4:
+    reach_mm: 1000
+    connector_limit: 2
+    min_symbol_rate_gbaud: 36
+    max_symbol_rate_gbaud: 58
+    bits_per_symbol: 2
+    raw_ber_limit: 0.0001
+    post_fec_ber_target: 0.000000000000001
+    min_channel_operating_margin_db: 3
+    insertion_loss_nyquist_reference_db: 28
+    insertion_loss_reference_ghz: 29
+    source: "OIF-CEI-05.2 CEI-112G-LR-PAM4 sections 27.1, 27.2.2, 27.2.4.2 Table 27-1 and 27.2.4.3 Figure 27-2. https://www.oiforum.com/wp-content/uploads/OIF-CEI-05.2.pdf#page=621"

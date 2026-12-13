@@ -1,5 +1,13 @@
-# Published memory device parameters and source citations.
+# Published memory-technology figures read by noblewoods/backends/ramulator.py.
+#
+# Literature constants live in YAML with their sources,
+# not in Python, so tests/test_assumptions_guard.py checks them like every preset: each record's
+# source must name its document (`bib:<key>` resolves in docs/references.bib) and every number
+# the source does not fully cover is listed in the record's `assumptions:`. Moved here unchanged
+# from the module constants HBM3E_H200_STACK, SEDRAM_PAPERS and OLD_3D_TIER.
 
+# Capacity of the H200-class HBM3E stack (MemoryLevel.technology "hbm3e"). Its interface
+# (16 channels x 64 bits) is the JESD238 organization of the cached hbm3 table, read there.
 hbm3e_h200_stack:
   capacity: 24GiB
   source: >-
@@ -27,7 +35,7 @@ sedram_papers:
     interface_pj_per_bit: 0.88
     pj_scope: "logic-to-memory interface only (per the title): belongs to the 3D link, not to this level"
     demonstrated_gbit: null
-    source: "https://doi.org/10.1109/IEDM13553.2020.9372039 title: 'with 34GB/s/1Gb 0.88pJ/b Logic-to-Memory Interface'"
+    source: "bib:bai2020stacked title: 'with 34GB/s/1Gb 0.88pJ/b Logic-to-Memory Interface'"
   jiang_sscl2022:
     citation: >-
       X. Jiang et al., 'A 1596-GB/s 48-Gb Stacked Embedded DRAM 384-Core SoC With Hybrid Bonding
@@ -39,7 +47,7 @@ sedram_papers:
     demonstrated_gbit: 48
     interface_pj_per_bit: null
     pj_scope: "abstract gives 55 W for the whole SoC (384 cores + memory), not memory energy per bit"
-    source: "https://doi.org/10.1109/LSSC.2022.3171862 title: 'A 1596-GB/s 48-Gb Stacked Embedded DRAM 384-Core SoC'"
+    source: "bib:jiang2022stacked title: 'A 1596-GB/s 48-Gb Stacked Embedded DRAM 384-Core SoC'"
   wang_vlsi2023:
     citation: >-
       S. Wang et al., 'A 135 GBps/Gbit 0.66 pJ/bit Stacked Embedded DRAM with Multilayer Arrays by
@@ -52,4 +60,13 @@ sedram_papers:
     interface_pj_per_bit: 0.66
     pj_scope: "abstract does not say whether 0.66 pJ/bit covers the array access or only the interface"
     demonstrated_gbit: null
-    source: "https://doi.org/10.23919/VLSITechnologyandCir57934.2023.10185427 title: 'A 135 GBps/Gbit 0.66 pJ/bit Stacked Embedded DRAM'"
+    source: "bib:wang2023stacked title: 'A 135 GBps/Gbit 0.66 pJ/bit Stacked Embedded DRAM'"
+
+# Reference 3D-DRAM tier for the command-energy comparison.
+old_3d_tier:
+  bandwidth: 12TB/s
+  capacity: 8GB
+  pj_per_bit: 1.1
+  source: >-
+    arch/tile.py get_external_memory_spec('dram_3d_stacked'): bandwidth_tbps=12.0, capacity_gb=8.0;
+    the 1.10 pJ/bit reference includes a 0.004 pJ/bit analytical bond contribution.

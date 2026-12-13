@@ -11,107 +11,173 @@ controller:
     read_mix_step: "Sensitivity changes the read share at fixed total transferred bytes; it is not a controller workload measurement."
   policy: "Stream bursts are striped across banks and bank groups to amortize activation over a page. Scattered rows have random bank-group adjacency and one activation per channel chunk. R/W direction drains one open page by default."
 
+# A pin declaration identifies an interface. Density and a selected operating
+# mode are needed to apply an exact array timing table.
+device_defined_sensitivity:
+  low_multiplier: 0.8
+  high_multiplier: 1.2
+  source: "Design: sweep twenty percent below and above the unqualified HBM array timings."
+command_budget_cycles:
+  tCCD_S: 4
+  tCCD_L: 8
+  source: "Design: reserve four command clocks between different bank groups and eight in a single group. The DQ burst interval also constrains issue."
+array_budget_ns:
+  tRCD_read: 20
+  tRCD_write: 20
+  tRAS: 40
+  tRP: 20
+  tRTP: 10
+  tWR: 30
+  tCL: 20
+  tCWL: 15
+  tFAW: 40
+  tRRD_S: 5
+  tRRD_L: 10
+  tWTR_S: 5
+  tWTR_L: 10
+  tRFC_all: 400
+  tRFC_bank: 100
+  tRREFD: 10
+  source: "Design: independent exposed-row, command-to-data, turnaround, and refresh recovery budgets in nanoseconds. Use a matching device timing record to qualify the operating mode."
+
 devices:
   ddr5:
-    archive: ddr5
+    channels_per_instance: 1
+    pseudochannels_per_channel: 1
+    bits_per_pseudochannel: 32
+    banks_per_pseudochannel: 32
+    bank_groups: 8
+    prefetch_beats: 16
+    page_bytes: 4KiB
+    pin_transfers_per_clock: 2
+    tREFI_ns: 3900
     refresh_mode: all_bank
-    source: "JEDEC JESD79-5C 6400B resolved timing and 32-bit DDR5 subchannel organization from the repository Ramulator DDR5 archive."
-  lpddr5:
-    archive: lpddr5
-    refresh_mode: per_bank
-    source: "JEDEC JESD209-5C 6400 LPDDR5 timing and x16 bank-group organization from the repository Ramulator LPDDR5 archive."
+    source: "JEDEC JESD79-5 Tables 5 and 281, x8 BL16 devices in a 32-bit rank subchannel with normal refresh at or below 85 °C. https://www.jedec.org/document_search?search_api_views_fulltext=JESD79-5"
+    standard_minima: ddr5
+    command_budget_cycles:
+      tCCD_S: 8
+      tCCD_L: 16
+      source: "Design: reserve the BL16 burst duration between different bank groups and an additional burst interval within a group, as in the selected DDR5 subchannel."
+  lpddr5: &lpddr_bg
+    channels_per_instance: 1
+    pseudochannels_per_channel: 1
+    bits_per_pseudochannel: 16
+    banks_per_pseudochannel: 16
+    bank_groups: 4
+    prefetch_beats: 16
+    page_bytes: 2KiB
+    pin_transfers_per_clock: 8
+    tREFI_ns: 3906
+    refresh_mode: all_bank
+    source: "JEDEC JESD209-5C Tables 6, 15, 17 and 240, x16 bank-group mode, BL16, WCK:CK 4:1, and normal all-bank refresh. https://xjbcode.fun/Notes/006-ai/assets/JESD209-5C.pdf"
+    standard_minima: lpddr5
   lpddr5x:
-    archive: lpddr5
+    <<: *lpddr_bg
+    standard_minima: lpddr5x
+  hbm2: &hbm2_pc
+    channels_per_instance: 8
+    pseudochannels_per_channel: 2
+    bits_per_pseudochannel: 64
+    banks_per_pseudochannel: 32
+    bank_groups: 8
+    prefetch_beats: 4
+    page_bytes: 1KiB
+    pin_transfers_per_clock: 2
+    tREFI_ns: 3900
     refresh_mode: per_bank
-    source: "JEDEC JESD209-5C LPDDR5 array timing and x16 organization from the repository Ramulator LPDDR5 archive; LPDDR5X pin rate is independently specified."
-    caveat: "LPDDR5 core-cycle minima are used as an LPDDR5X proxy; pin-rate-dependent burst cadence follows the configured rate."
-  hbm2:
-    archive: hbm2
-    refresh_mode: per_bank
-    source: "JEDEC JESD235D HBM1/HBM2 pseudochannel organization and repository Ramulator HBM2 resolved timing. https://www.jedec.org/sites/default/files/docs/JESD235D.pdf"
-    caveat: "The public specification defines the protocol; the archive marks several HBM core timing values as simulator estimates, so they are explicit proxies."
+    source: "JEDEC JESD235D section 3.1.2.2 and Tables 4–6, eight-channel DDR interface, BL4 with two x64 pseudochannels, 1 KiB pages and the two-SID organization. Default bank geometry represents this selected interface scenario. https://www.jedec.org/document_search?search_api_views_fulltext=JESD235D"
+    minimum_cycles:
+      tCCD_S: 2
+      tCCD_L: 4
+      source: "JEDEC JESD235C Table 68, BL4 minimum column spacing for different and same bank groups. The same-group constraint also has an absolute time minimum. https://www.jedec.org/document_search?search_api_views_fulltext=JESD235C"
+    minimum_ns:
+      tCCD_L: 2.8
+      tRREFD: 8
+      source: "JEDEC JESD235C Table 68, BL4 absolute same-group column spacing and the single-bank refresh command interval across banks. https://www.jedec.org/document_search?search_api_views_fulltext=JESD235C"
+    array_budget_ns:
+      tRFC_bank: 200
+      source: "Design: use the larger single-bank refresh recovery in JESD235C Table 68 when the population and die density are unknown. The specific applicable minimum depends on die density, and qualification requires that declaration."
+    budget_minimum_ns:
+      tRFC_bank: 160
+      source: "JEDEC JESD235C Table 68, lower single-bank refresh recovery limit across the listed die-density groups. https://www.jedec.org/document_search?search_api_views_fulltext=JESD235C"
   hbm2e:
-    archive: hbm2
-    refresh_mode: per_bank
-    source: "JEDEC JESD235D HBM pseudochannel organization and Samsung Flashbolt HBM2E interface rate. Core timing uses the repository Ramulator HBM2 resolved table. https://www.jedec.org/sites/default/files/docs/JESD235D.pdf https://news.samsung.com/global/samsung-begins-mass-production-of-industrys-first-16gb-high-bandwidth-memory-2e"
-    caveat: "HBM2 minimum command timings are transport proxies for the HBM2E generation; none are fitted to an accelerator."
-  hbm3:
-    archive: hbm3
-    refresh_mode: per_bank
-    source: "JEDEC JESD238B.01 HBM3 channel and pseudochannel protocol. Published HBM3 width uses the repository Ramulator HBM3 resolved timing table. https://www.jedec.org/standards-documents/docs/jesd238b01"
-    caveat: "The archive labels several HBM3 array timing values as simulator estimates. Configured DQ width and pin rate are independent."
+    <<: *hbm2_pc
+    device_defined_array_archive: hbm2
+  hbm3: &hbm3_pc
+    channels_per_instance: 16
+    pseudochannels_per_channel: 2
+    bits_per_pseudochannel: 32
+    banks_per_pseudochannel: 32
+    bank_groups: 8
+    prefetch_beats: 8
+    page_bytes: 1KiB
+    pin_transfers_per_clock: 4
+    tREFI_ns: 3900
+    refresh_mode: all_bank
+    minimum_cycles:
+      tCCD_S: 2
+      tCCD_L: 4
+      tRREFD: 3
+      source: "JEDEC JESD238A Table 93, BL8 column spacing and refresh-to-ACT spacing. https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
+    minimum_ns:
+      tCCD_L: 2.5
+      tRREFD: 8
+      source: "JEDEC JESD238A Table 93, absolute same-group column and refresh-command spacing. https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
+    source: "JEDEC JESD238A Tables 4, 5 and 92, BL8 and four UIs per CK, using the eight-high 16 Gib die organization as the reference address geometry. https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
+    array_budget_ns:
+      tRFC_all: 410
+      source: "Design: schedule all-bank refresh at the larger JESD238A Table 93 tRFCab minimum for 16 Gib dies, the twelve-die stack, when the stack height is undeclared."
+    budget_minimum_ns:
+      tRFC_all: 350
+      source: "JEDEC JESD238A Table 93, tRFCab minimum for the 16 Gib die eight-high stack. https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
   hbm3e:
-    archive: hbm3
-    refresh_mode: per_bank
-    source: "JEDEC JESD238B.01 HBM3 channel protocol and Micron HBM3E device interface. Array timing uses the repository Ramulator HBM3 resolved table. https://www.jedec.org/standards-documents/docs/jesd238b01 https://www.micron.com/products/memory/hbm/hbm3e"
-    caveat: "HBM3 command timing proxies are used without GPU benchmark calibration."
+    <<: *hbm3_pc
+    device_defined_array_archive: hbm3
   hbm4:
-    archive: hbm3
     channels_per_instance: 32
-    refresh_mode: per_bank
-    source: "JEDEC JESD270-4 HBM4 organization of 32 channels and 2048 data wires. Core timing uses the repository Ramulator HBM3 table because an HBM4 part's register-bin data is unavailable. https://www.jedec.org/news/pressreleases/jedec-publishes-hbm4-standard"
-    caveat: "HBM3 array timing proxy. Device pin rate and HBM4 channel count are independently specified."
+    pseudochannels_per_channel: 2
+    bits_per_pseudochannel: 32
+    refresh_mode: all_bank
+    source: "JEDEC JESD270-4 defines a 2048-bit interface with 32 channels and two pseudochannels per channel. Internal organization here is a separate design scenario."
+    organization_budget:
+      banks_per_pseudochannel: 32
+      bank_groups: 8
+      prefetch_beats: 8
+      page_size_bytes: 1024
+      pin_transfers_per_clock: 4
+      source: "Design: independent 32-bank, eight-group and 1 KiB row scenario per pseudochannel. The transfer and clock organization requires qualification for the selected stack."
+    refresh_interval_budget:
+      tREFI: 4000
+      source: "Design: issue nominal refresh commands every four microseconds in the reference address scenario. Verify with the selected stack and temperature."
   gddr6:
-    source: "Samsung K4Z80325BC C-die Revision 1.3, January 2020, Tables 1, 27, 91 and 92 and note 37. Micron MT61K512M32 product brief confirms two x16 channels and 16n prefetch for the 16 Gb class. https://xonstorage.z8.web.core.windows.net/pdf/samsung_k4z80325bchc14_apr22_xonlink.pdf https://www.mouser.com/datasheet/2/671/Micron_08232024_gddr6_sgram_16gb_brief_1578719-3484493.pdf"
-    caveat: "Samsung 8 Gb command timings serve as a disclosed proxy for an unmatched GDDR6 density or speed grade. At 16 Gb, the page size follows the corresponding device organization; the refresh duration remains the C-die timing proxy."
     channels_per_instance: 2
     pseudochannels_per_channel: 1
     bits_per_pseudochannel: 16
     banks_per_pseudochannel: 16
     bank_groups: 4
-    pin_transfers_per_clock: 8
     prefetch_beats: 16
     page_bytes: 2KiB
     dense_page_bytes: 4KiB
     dense_page_from: 16Gib
+    pin_transfers_per_clock: 8
+    programmable_clock_mode: gddr6
+    tREFI_ns: 1900
     refresh_mode: all_bank
-    refresh_mode_per_bank_targets: 16
-    timing_ns:
-      tRCD_read: 15
-      tRCD_write: 9
-      tRP: 15
-      tRAS: 30
-      tRC: 45
-      tRRD_S: 4
-      tRRD_L: 4
-      tFAW: 16
-      tWR: 15
-      tWTR_S: 4
-      tWTR_L: 4
-      tRFC_all: 120
-      tRFC_bank: 60
-      tREFI: 1900
-      tRREFD: 8
-    timing_cycles:
-      tRRD_S: 2
-      tRRD_L: 2
-      tFAW: 8
-      tRTP: 4
-      tCL: 24
-      tCWL: 7
-      tCCD_S: 2
-      tCCD_L: 4
-      tWTR_S: 2
-      tWTR_L: 4
-      tRTW: 25
-    assumptions:
-      tCWL: "Valid programmable write latency from Table 27 as illustrated in the timing figures; replace with the card register value, which is undisclosed."
-      tRTW: "Table 92 note 37 uses CL + BL/4 - WL + bus guard + three cycles. Replace the one-cycle board guard with measured read-to-write PHY turnaround or the quoted controller requirement."
-      refresh_mode: "Model all-bank refresh as the conservative standard mode when the accelerator's programmed mode is undisclosed. The profile also supports per-bank refresh."
+    source: "JEDEC JESD250D Figure 1, Table 19 and section 4.3, two x16 channels, BL16, density-specific page addressing and normal refresh. https://www.jedec.org/document_search?search_api_views_fulltext=JESD250D"
   sedram:
-    source: "Wang et al., Electronics 2023, 128 Mbit independently controlled single-bank channels, each with 128-bit read/write dataline. Jiang et al., SSC-L 2022, 49152 I/Os and 1596 GB/s. Timing proxy uses the JEDEC JESD209-5C LPDDR5 array measurements encoded by the repository Ramulator resolved table. https://doi.org/10.3390/electronics12051077 https://doi.org/10.1109/LSSC.2022.3171862"
-    caveat: "The SeDRAM array timing and row layout are not publicly specified for the Jiang stack. An LPDDR-family row cycle and a 2 KiB page yield a transparent array proxy; the single-bank/channel organization and rated DQ rate remain independent."
-    bits_per_pseudochannel: 128
-    pseudochannels_per_channel: 1
-    banks_per_pseudochannel: 1
-    bank_groups: 1
-    pin_transfers_per_clock: 1
-    prefetch_beats: 1
-    page_bytes: 2KiB
-    bank_capacity: 128Mib
-    refresh_window_ns: 32000000
     refresh_mode: array_rows
-    timing_proxy: lpddr5
-    assumptions:
-      page_bytes: "Open page width proxy taken from the LPDDR array organization because the bonded device page layout is undisclosed."
-      refresh_window_ns: "LPDDR-family refresh retention window used to bound single-array refresh because the SeDRAM vehicle retention specification is undisclosed."
+    source: "Design: bonded single-rank array interface with independently budgeted organization and retention."
+    organization_budget:
+      channels_per_instance: 1
+      pseudochannels_per_channel: 1
+      bits_per_pseudochannel: 128
+      banks_per_pseudochannel: 1
+      bank_groups: 1
+      prefetch_beats: 1
+      page_size_bytes: 2048
+      pin_transfers_per_clock: 1
+      source: "Design: one clocked 128-bit transfer per CK, one bank and a 2 KiB page per bonded channel. The address mapping and retention are provisional."
+    retention_budget:
+      retention_ns: 40000000
+      bank_capacity_mib: 64
+      source: "Design: reserve a 40 ms refresh interval per row and provision 64 MiB per bank when the instance capacity is absent. A stated capacity sets the installed row count."

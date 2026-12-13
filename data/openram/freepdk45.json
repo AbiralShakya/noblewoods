@@ -12,7 +12,7 @@
   "tool": "OpenRAM",
   "versions": {
    "openram": "1.2.48",
-   "openram_path": "<local-path>",
+   "openram_path": "<work>/tools/venv/lib/python3.12/site-packages/openram",
    "ngspice": "42",
    "python": "3.12.3",
    "numpy": "1.26.4",
@@ -22,9 +22,373 @@
    ]
   },
   "simulator": "ngspice",
+  "install": "third_party/openram/install.sh",
+  "sweep_commands": [
+   "python physical/openram/sweep.py --plan analytical --no-perimeter-pins --out <runs>",
+   "python physical/openram/sweep.py --plan spice --out <spice runs>"
+  ],
+  "run_dirs": {
+   "analytical": [
+    "<work>/runs/openram",
+    "<work>/runs_helper/openram"
+   ],
+   "spice": [
+    "<work>/runs/openram_spice",
+    "<work>/runs_helper/openram_spice",
+    "<work>/runs/openram_spice2",
+    "<work>/runs_helper2/openram_spice"
+   ]
+  },
+  "build_command": "build_table.py --tech freepdk45 --analytical-runs <work>/runs/openram --analytical-runs <work>/runs_helper/openram --spice-runs <work>/runs/openram_spice --spice-runs <work>/runs_helper/openram_spice --spice-runs <work>/runs/openram_spice2 --spice-runs <work>/runs_helper2/openram_spice --cacti data/cacti/cacti7_45nm.json --out data/openram/freepdk45.json --archive data/openram/runs",
+  "noblewoods_git": "7cbf592c93dd1b8e0f98fb715533e84778d21c64",
   "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
   "date_utc": "2026-12-09T10:27:46+00:00",
-  "pdk": "FreePDK45 transistor models (NCSU FreePDK45 v1.4, Apache-2.0) as bundled by OpenRAM in technology/freepdk45/models/tran_models"
+  "pdk": "FreePDK45 transistor models (NCSU FreePDK45 v1.4, Apache-2.0) as bundled by OpenRAM in technology/freepdk45/models/tran_models; see docs/backends/OPENRAM.md",
+  "cacti_table": "data/cacti/cacti7_45nm.json",
+  "archive": {
+   "dir": "data/openram/runs",
+   "runs": {
+    "freepdk45_w32_d256_b1_1rw_analytical_npp": [
+     "record.json",
+     "freepdk45_w32_d256_b1_1rw_analytical_npp_config.py",
+     "freepdk45_w32_d256_b1_1rw_analytical_npp_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w128_d256_b1_1rw1r_analytical_npp": [
+     "record.json",
+     "freepdk45_w128_d256_b1_1rw1r_analytical_npp_config.py",
+     "freepdk45_w128_d256_b1_1rw1r_analytical_npp_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w128_d256_b1_1rw_analytical_npp": [
+     "record.json",
+     "freepdk45_w128_d256_b1_1rw_analytical_npp_config.py",
+     "freepdk45_w128_d256_b1_1rw_analytical_npp_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w128_d512_b1_1rw_analytical_npp": [
+     "record.json",
+     "freepdk45_w128_d512_b1_1rw_analytical_npp_config.py",
+     "freepdk45_w128_d512_b1_1rw_analytical_npp_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w256_d256_b1_1rw_analytical_npp": [
+     "record.json",
+     "freepdk45_w256_d256_b1_1rw_analytical_npp_config.py",
+     "freepdk45_w256_d256_b1_1rw_analytical_npp_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w32_d1024_b1_1rw1r_analytical_npp": [
+     "record.json",
+     "freepdk45_w32_d1024_b1_1rw1r_analytical_npp_config.py",
+     "freepdk45_w32_d1024_b1_1rw1r_analytical_npp_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w32_d1024_b1_1rw_analytical_npp": [
+     "record.json",
+     "freepdk45_w32_d1024_b1_1rw_analytical_npp_config.py",
+     "freepdk45_w32_d1024_b1_1rw_analytical_npp_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w32_d2048_b1_1rw_analytical_npp": [
+     "record.json",
+     "freepdk45_w32_d2048_b1_1rw_analytical_npp_config.py",
+     "freepdk45_w32_d2048_b1_1rw_analytical_npp_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w32_d256_b1_1rw1r_analytical_npp": [
+     "record.json",
+     "freepdk45_w32_d256_b1_1rw1r_analytical_npp_config.py",
+     "freepdk45_w32_d256_b1_1rw1r_analytical_npp_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w32_d512_b1_1rw1r_analytical_npp": [
+     "record.json",
+     "freepdk45_w32_d512_b1_1rw1r_analytical_npp_config.py",
+     "freepdk45_w32_d512_b1_1rw1r_analytical_npp_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w32_d512_b1_1rw_analytical_npp": [
+     "record.json",
+     "freepdk45_w32_d512_b1_1rw_analytical_npp_config.py",
+     "freepdk45_w32_d512_b1_1rw_analytical_npp_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w64_d1024_b1_1rw1r_analytical_npp": [
+     "record.json",
+     "freepdk45_w64_d1024_b1_1rw1r_analytical_npp_config.py",
+     "freepdk45_w64_d1024_b1_1rw1r_analytical_npp_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w64_d1024_b1_1rw_analytical_npp": [
+     "record.json",
+     "freepdk45_w64_d1024_b1_1rw_analytical_npp_config.py",
+     "freepdk45_w64_d1024_b1_1rw_analytical_npp_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w64_d256_b1_1rw1r_analytical_npp": [
+     "record.json",
+     "freepdk45_w64_d256_b1_1rw1r_analytical_npp_config.py",
+     "freepdk45_w64_d256_b1_1rw1r_analytical_npp_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w64_d256_b1_1rw_analytical_npp": [
+     "record.json",
+     "freepdk45_w64_d256_b1_1rw_analytical_npp_config.py",
+     "freepdk45_w64_d256_b1_1rw_analytical_npp_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w64_d512_b1_1rw1r_analytical_npp": [
+     "record.json",
+     "freepdk45_w64_d512_b1_1rw1r_analytical_npp_config.py",
+     "freepdk45_w64_d512_b1_1rw1r_analytical_npp_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w64_d512_b1_1rw_analytical_npp": [
+     "record.json",
+     "freepdk45_w64_d512_b1_1rw_analytical_npp_config.py",
+     "freepdk45_w64_d512_b1_1rw_analytical_npp_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w32_d256_b1_1rw_analytical_npp_nr": [
+     "record.json",
+     "freepdk45_w32_d256_b1_1rw_analytical_npp_nr_config.py",
+     "freepdk45_w32_d256_b1_1rw_analytical_npp_nr_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w32_d512_b1_1rw_analytical_npp_nr": [
+     "record.json",
+     "freepdk45_w32_d512_b1_1rw_analytical_npp_nr_config.py",
+     "freepdk45_w32_d512_b1_1rw_analytical_npp_nr_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w128_d1024_b1_1rw_analytical_npp_nr": [
+     "record.json",
+     "freepdk45_w128_d1024_b1_1rw_analytical_npp_nr_config.py",
+     "freepdk45_w128_d1024_b1_1rw_analytical_npp_nr_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w128_d256_b1_1rw1r_analytical_npp_nr": [
+     "record.json",
+     "freepdk45_w128_d256_b1_1rw1r_analytical_npp_nr_config.py",
+     "freepdk45_w128_d256_b1_1rw1r_analytical_npp_nr_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w128_d256_b1_1rw_analytical_npp_nr": [
+     "record.json",
+     "freepdk45_w128_d256_b1_1rw_analytical_npp_nr_config.py",
+     "freepdk45_w128_d256_b1_1rw_analytical_npp_nr_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w128_d512_b1_1rw1r_analytical_npp_nr": [
+     "record.json",
+     "freepdk45_w128_d512_b1_1rw1r_analytical_npp_nr_config.py",
+     "freepdk45_w128_d512_b1_1rw1r_analytical_npp_nr_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w128_d512_b1_1rw_analytical_npp_nr": [
+     "record.json",
+     "freepdk45_w128_d512_b1_1rw_analytical_npp_nr_config.py",
+     "freepdk45_w128_d512_b1_1rw_analytical_npp_nr_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w256_d256_b1_1rw1r_analytical_npp_nr": [
+     "record.json",
+     "freepdk45_w256_d256_b1_1rw1r_analytical_npp_nr_config.py",
+     "freepdk45_w256_d256_b1_1rw1r_analytical_npp_nr_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w256_d256_b1_1rw_analytical_npp_nr": [
+     "record.json",
+     "freepdk45_w256_d256_b1_1rw_analytical_npp_nr_config.py",
+     "freepdk45_w256_d256_b1_1rw_analytical_npp_nr_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w32_d1024_b1_1rw1r_analytical_npp_nr": [
+     "record.json",
+     "freepdk45_w32_d1024_b1_1rw1r_analytical_npp_nr_config.py",
+     "freepdk45_w32_d1024_b1_1rw1r_analytical_npp_nr_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w32_d1024_b1_1rw_analytical_npp_nr": [
+     "record.json",
+     "freepdk45_w32_d1024_b1_1rw_analytical_npp_nr_config.py",
+     "freepdk45_w32_d1024_b1_1rw_analytical_npp_nr_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w32_d2048_b1_1rw1r_analytical_npp_nr": [
+     "record.json",
+     "freepdk45_w32_d2048_b1_1rw1r_analytical_npp_nr_config.py",
+     "freepdk45_w32_d2048_b1_1rw1r_analytical_npp_nr_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w32_d2048_b1_1rw_analytical_npp_nr": [
+     "record.json",
+     "freepdk45_w32_d2048_b1_1rw_analytical_npp_nr_config.py",
+     "freepdk45_w32_d2048_b1_1rw_analytical_npp_nr_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w32_d256_b1_1rw1r_analytical_npp_nr": [
+     "record.json",
+     "freepdk45_w32_d256_b1_1rw1r_analytical_npp_nr_config.py",
+     "freepdk45_w32_d256_b1_1rw1r_analytical_npp_nr_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w32_d512_b1_1rw1r_analytical_npp_nr": [
+     "record.json",
+     "freepdk45_w32_d512_b1_1rw1r_analytical_npp_nr_config.py",
+     "freepdk45_w32_d512_b1_1rw1r_analytical_npp_nr_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w64_d1024_b1_1rw1r_analytical_npp_nr": [
+     "record.json",
+     "freepdk45_w64_d1024_b1_1rw1r_analytical_npp_nr_config.py",
+     "freepdk45_w64_d1024_b1_1rw1r_analytical_npp_nr_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w64_d1024_b1_1rw_analytical_npp_nr": [
+     "record.json",
+     "freepdk45_w64_d1024_b1_1rw_analytical_npp_nr_config.py",
+     "freepdk45_w64_d1024_b1_1rw_analytical_npp_nr_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w64_d256_b1_1rw1r_analytical_npp_nr": [
+     "record.json",
+     "freepdk45_w64_d256_b1_1rw1r_analytical_npp_nr_config.py",
+     "freepdk45_w64_d256_b1_1rw1r_analytical_npp_nr_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w64_d256_b1_1rw_analytical_npp_nr": [
+     "record.json",
+     "freepdk45_w64_d256_b1_1rw_analytical_npp_nr_config.py",
+     "freepdk45_w64_d256_b1_1rw_analytical_npp_nr_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w64_d512_b1_1rw1r_analytical_npp_nr": [
+     "record.json",
+     "freepdk45_w64_d512_b1_1rw1r_analytical_npp_nr_config.py",
+     "freepdk45_w64_d512_b1_1rw1r_analytical_npp_nr_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w64_d512_b1_1rw_analytical_npp_nr": [
+     "record.json",
+     "freepdk45_w64_d512_b1_1rw_analytical_npp_nr_config.py",
+     "freepdk45_w64_d512_b1_1rw_analytical_npp_nr_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w32_d256_b1_1rw1r_analytical": [
+     "record.json",
+     "freepdk45_w32_d256_b1_1rw1r_analytical_config.py",
+     "freepdk45_w32_d256_b1_1rw1r_analytical_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w32_d256_b1_1rw_analytical": [
+     "record.json",
+     "freepdk45_w32_d256_b1_1rw_analytical_config.py",
+     "freepdk45_w32_d256_b1_1rw_analytical_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w32_d512_b1_1rw_analytical": [
+     "record.json",
+     "freepdk45_w32_d512_b1_1rw_analytical_config.py",
+     "freepdk45_w32_d512_b1_1rw_analytical_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w64_d256_b1_1rw_analytical": [
+     "record.json",
+     "freepdk45_w64_d256_b1_1rw_analytical_config.py",
+     "freepdk45_w64_d256_b1_1rw_analytical_TT_1p0V_25C.lib",
+     "datasheet.info"
+    ],
+    "freepdk45_w32_d256_b1_1rw_spice": [
+     "record.json",
+     "freepdk45_w32_d256_b1_1rw_spice_config.py",
+     "freepdk45_w32_d256_b1_1rw_spice_TT_1p0V_25C.lib",
+     "datasheet.info",
+     "full_energy_full_timing.lis",
+     "full_energy_tmin_full_timing.lis",
+     "freepdk45_w32_d256_b1_1rw_spice.log"
+    ],
+    "freepdk45_w64_d256_b1_1rw_spice": [
+     "record.json",
+     "freepdk45_w64_d256_b1_1rw_spice_config.py",
+     "freepdk45_w64_d256_b1_1rw_spice_TT_1p0V_25C.lib",
+     "full_energy_full_timing.lis",
+     "freepdk45_w64_d256_b1_1rw_spice.log"
+    ],
+    "freepdk45_w64_d256_b1_1rw_spice_dc15": [
+     "record.json",
+     "freepdk45_w64_d256_b1_1rw_spice_dc15_config.py",
+     "freepdk45_w64_d256_b1_1rw_spice_dc15_TT_1p0V_25C.lib",
+     "full_energy_full_timing.lis",
+     "full_energy_tmin_full_timing.lis",
+     "leakage_klu_result.json",
+     "freepdk45_w64_d256_b1_1rw_spice_dc15.log"
+    ],
+    "freepdk45_w128_d256_b1_1rw_spice": [
+     "record.json",
+     "freepdk45_w128_d256_b1_1rw_spice_config.py",
+     "freepdk45_w128_d256_b1_1rw_spice_TT_1p0V_25C.lib",
+     "full_energy_full_timing.lis",
+     "freepdk45_w128_d256_b1_1rw_spice.log"
+    ],
+    "freepdk45_w128_d256_b1_1rw_spice_dc15": [
+     "record.json",
+     "freepdk45_w128_d256_b1_1rw_spice_dc15_config.py",
+     "freepdk45_w128_d256_b1_1rw_spice_dc15_TT_1p0V_25C.lib",
+     "full_energy_full_timing.lis",
+     "freepdk45_w128_d256_b1_1rw_spice_dc15.log"
+    ],
+    "freepdk45_w32_d1024_b1_1rw_spice": [
+     "record.json",
+     "freepdk45_w32_d1024_b1_1rw_spice_config.py",
+     "freepdk45_w32_d1024_b1_1rw_spice_TT_1p0V_25C.lib",
+     "datasheet.info",
+     "full_energy_tmin_full_timing.lis",
+     "freepdk45_w32_d1024_b1_1rw_spice.log"
+    ],
+    "freepdk45_w32_d256_b1_1rw1r_spice": [
+     "record.json",
+     "freepdk45_w32_d256_b1_1rw1r_spice_config.py",
+     "freepdk45_w32_d256_b1_1rw1r_spice_TT_1p0V_25C.lib",
+     "datasheet.info",
+     "full_energy_tmin_full_timing.lis",
+     "freepdk45_w32_d256_b1_1rw1r_spice.log"
+    ],
+    "freepdk45_w32_d512_b1_1rw_spice": [
+     "record.json",
+     "freepdk45_w32_d512_b1_1rw_spice_config.py",
+     "freepdk45_w32_d512_b1_1rw_spice_TT_1p0V_25C.lib",
+     "datasheet.info",
+     "full_energy_tmin_full_timing.lis",
+     "freepdk45_w32_d512_b1_1rw_spice.log"
+    ],
+    "freepdk45_w32_d512_b1_1rw1r_spice": [
+     "record.json",
+     "freepdk45_w32_d512_b1_1rw1r_spice_config.py",
+     "freepdk45_w32_d512_b1_1rw1r_spice_TT_1p0V_25C.lib",
+     "datasheet.info",
+     "full_energy_tmin_full_timing.lis",
+     "freepdk45_w32_d512_b1_1rw1r_spice.log"
+    ],
+    "freepdk45_w128_d256_b1_1rw_spice_dc25": [
+     "record.json",
+     "freepdk45_w128_d256_b1_1rw_spice_dc25_config.py",
+     "freepdk45_w128_d256_b1_1rw_spice_dc25_TT_1p0V_25C.lib",
+     "datasheet.info",
+     "full_energy_tmin_full_timing.lis",
+     "freepdk45_w128_d256_b1_1rw_spice_dc25.log"
+    ],
+    "freepdk45_w64_d512_b1_1rw_spice": [
+     "record.json",
+     "freepdk45_w64_d512_b1_1rw_spice_config.py",
+     "freepdk45_w64_d512_b1_1rw_spice_TT_1p0V_25C.lib",
+     "datasheet.info",
+     "full_energy_tmin_full_timing.lis",
+     "freepdk45_w64_d512_b1_1rw_spice.log"
+    ]
+   }
+  }
  },
  "limits": {
   "max_words_per_bank": 2048,
@@ -83,7 +447,7 @@
     "read_energy_trimmed_dyn_pj": 1.6104343683999998,
     "write_energy_trimmed_dyn_pj": 2.1529268143999998,
     "leakage_w": 8.741641e-05,
-    "leakage_source": "structural idle leakage (structural SRAM leakage characterization): deselected (csb = web = VDD), clk = 0, addr = din = 0, wordlines off, precharge held on (p_en_bar0 tied to gnd), bitcells Q = 0 (cell_1rw, dummy_cell_1rw); 25.0 C; average over [10.0, 12.0] ns (settling check [8.0, 10.0] ns: 9.129e-05 W)",
+    "leakage_source": "structural idle leakage (physical/openram/leakage.py): deselected (csb = web = VDD), clk = 0, addr = din = 0, wordlines off, precharge held on (p_en_bar0 tied to gnd), bitcells Q = 0 (cell_1rw, dummy_cell_1rw); 25.0 C; average over [10.0, 12.0] ns (settling check [8.0, 10.0] ns: 9.129e-05 W)",
     "leakage_openram_window_w": 0.0002507361,
     "clk_to_dout_ns": 0.484,
     "min_period_ns": 1.406,
@@ -137,13 +501,13 @@
     "analytical": {
      "name": "freepdk45_w32_d256_b1_1rw_analytical_npp",
      "status": "ok",
-     "command": "python <local-path> -v <local-path>",
+     "command": "<work>/tools/venv/bin/python <work>/tools/venv/lib/python3.12/site-packages/openram/sram_compiler.py -v <work>/runs/openram/freepdk45_w32_d256_b1_1rw_analytical_npp/freepdk45_w32_d256_b1_1rw_analytical_npp_config.py",
      "date_utc": "2026-12-08T23:36:59+00:00",
      "wall_seconds": 221.0,
      "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
      "versions": {
       "openram": "1.2.48",
-      "openram_path": "<local-path>",
+      "openram_path": "<work>/tools/venv/lib/python3.12/site-packages/openram",
       "ngspice": "42",
       "python": "3.12.3",
       "numpy": "1.26.4",
@@ -152,7 +516,7 @@
        "0001-stimuli-respect-use_conda.patch"
       ]
      },
-     "config_file": "word_size = 32\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w32_d256_b1_1rw_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "config_file": "word_size = 32\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<work>/runs/openram/freepdk45_w32_d256_b1_1rw_analytical_npp/out/\"\noutput_name = \"freepdk45_w32_d256_b1_1rw_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
      "record_sha256": "b3a78e804d75659b3f6b2e4baa0e1b1e086c86f2e77d6ef28e882afce64e8121",
      "gds": {
       "file": "freepdk45_w32_d256_b1_1rw_analytical_npp.gds",
@@ -171,13 +535,13 @@
     "spice": {
      "name": "freepdk45_w32_d256_b1_1rw_spice",
      "status": "ok",
-     "command": "python <local-path> -v <local-path>",
+     "command": "<work>/tools/venv/bin/python <work>/tools/venv/lib/python3.12/site-packages/openram/sram_compiler.py -v <work>/runs/openram_spice/freepdk45_w32_d256_b1_1rw_spice/freepdk45_w32_d256_b1_1rw_spice_config.py",
      "date_utc": "2026-12-09T01:32:03+00:00",
      "wall_seconds": 6172.2,
      "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
      "versions": {
       "openram": "1.2.48",
-      "openram_path": "<local-path>",
+      "openram_path": "<work>/tools/venv/lib/python3.12/site-packages/openram",
       "ngspice": "42",
       "python": "3.12.3",
       "numpy": "1.26.4",
@@ -187,7 +551,7 @@
        "0002-optional-skip-signal-routing.patch"
       ]
      },
-     "config_file": "word_size = 32\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = False\nmodel_name = \"elmore\"\nnetlist_only = True\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w32_d256_b1_1rw_spice\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "config_file": "word_size = 32\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = False\nmodel_name = \"elmore\"\nnetlist_only = True\noutput_path = \"<work>/runs/openram_spice/freepdk45_w32_d256_b1_1rw_spice/out/\"\noutput_name = \"freepdk45_w32_d256_b1_1rw_spice\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
      "record_sha256": "43571ba441cebb2423024d1ecb5b44c5d363b47b0061718f6b5552966545cc6a",
      "gds": null,
      "stage_seconds": {
@@ -200,13 +564,13 @@
     "analytical_with_perimeter_pins": {
      "name": "freepdk45_w32_d256_b1_1rw_analytical",
      "status": "ok",
-     "command": "python <local-path> -v <local-path>",
+     "command": "<work>/tools/venv/bin/python <work>/tools/venv/lib/python3.12/site-packages/openram/sram_compiler.py -v <work>/runs/openram/freepdk45_w32_d256_b1_1rw_analytical/freepdk45_w32_d256_b1_1rw_analytical_config.py",
      "date_utc": "2026-12-08T23:21:23+00:00",
      "wall_seconds": 219.1,
      "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
      "versions": {
       "openram": "1.2.48",
-      "openram_path": "<local-path>",
+      "openram_path": "<work>/tools/venv/lib/python3.12/site-packages/openram",
       "ngspice": "42",
       "python": "3.12.3",
       "numpy": "1.26.4",
@@ -215,7 +579,7 @@
        "0001-stimuli-respect-use_conda.patch"
       ]
      },
-     "config_file": "word_size = 32\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w32_d256_b1_1rw_analytical\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "config_file": "word_size = 32\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<work>/runs/openram/freepdk45_w32_d256_b1_1rw_analytical/out/\"\noutput_name = \"freepdk45_w32_d256_b1_1rw_analytical\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
      "record_sha256": "df2051720cfe4523c1dedb148dccd321bfdbd3e65ce9a01d185d85353c9511c9",
      "gds": {
       "file": "freepdk45_w32_d256_b1_1rw_analytical.gds",
@@ -278,7 +642,7 @@
     "read_energy_trimmed_dyn_pj": 1.7825031868000003,
     "write_energy_trimmed_dyn_pj": 2.2481215428,
     "leakage_w": 0.0001387017,
-    "leakage_source": "structural idle leakage (structural SRAM leakage characterization): deselected (csb = web = VDD), clk = 0, addr = din = 0, wordlines off, precharge held on (p_en_bar0 tied to gnd), bitcells Q = 0 (cell_1rw, dummy_cell_1rw); 25.0 C; average over [10.0, 12.0] ns (settling check [8.0, 10.0] ns: 0.0001424 W)",
+    "leakage_source": "structural idle leakage (physical/openram/leakage.py): deselected (csb = web = VDD), clk = 0, addr = din = 0, wordlines off, precharge held on (p_en_bar0 tied to gnd), bitcells Q = 0 (cell_1rw, dummy_cell_1rw); 25.0 C; average over [10.0, 12.0] ns (settling check [8.0, 10.0] ns: 0.0001424 W)",
     "leakage_openram_window_w": 0.0001588218,
     "clk_to_dout_ns": 0.537,
     "min_period_ns": 1.484,
@@ -332,13 +696,13 @@
     "analytical": {
      "name": "freepdk45_w32_d512_b1_1rw_analytical_npp",
      "status": "ok",
-     "command": "python <local-path> -v <local-path>",
+     "command": "<work>/tools/openram/venv/bin/python <work>/tools/openram/venv/lib/python3.12/site-packages/openram/sram_compiler.py -v <work>/runs/openram/freepdk45_w32_d512_b1_1rw_analytical_npp/freepdk45_w32_d512_b1_1rw_analytical_npp_config.py",
      "date_utc": "2026-12-08T23:46:31+00:00",
      "wall_seconds": 446.8,
      "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
      "versions": {
       "openram": "1.2.48",
-      "openram_path": "<local-path>",
+      "openram_path": "<work>/tools/openram/venv/lib/python3.12/site-packages/openram",
       "ngspice": "42",
       "python": "3.12.3",
       "numpy": "1.26.4",
@@ -347,7 +711,7 @@
        "0001-stimuli-respect-use_conda.patch"
       ]
      },
-     "config_file": "word_size = 32\nnum_words = 512\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w32_d512_b1_1rw_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "config_file": "word_size = 32\nnum_words = 512\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<work>/runs/openram/freepdk45_w32_d512_b1_1rw_analytical_npp/out/\"\noutput_name = \"freepdk45_w32_d512_b1_1rw_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
      "record_sha256": "e30ae41e9861e8d5eba53334a29acc90c1ea35d94034b25d153dad70194971fb",
      "gds": {
       "file": "freepdk45_w32_d512_b1_1rw_analytical_npp.gds",
@@ -366,13 +730,13 @@
     "spice": {
      "name": "freepdk45_w32_d512_b1_1rw_spice",
      "status": "ok",
-     "command": "python <local-path> -v <local-path>",
+     "command": "<work>/tools/openram/venv/bin/python <work>/tools/openram/venv/lib/python3.12/site-packages/openram/sram_compiler.py -v <work>/runs/openram_spice/freepdk45_w32_d512_b1_1rw_spice/freepdk45_w32_d512_b1_1rw_spice_config.py",
      "date_utc": "2026-12-09T06:57:48+00:00",
      "wall_seconds": 4431.3,
      "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
      "versions": {
       "openram": "1.2.48",
-      "openram_path": "<local-path>",
+      "openram_path": "<work>/tools/openram/venv/lib/python3.12/site-packages/openram",
       "ngspice": "42",
       "python": "3.12.3",
       "numpy": "1.26.4",
@@ -383,7 +747,7 @@
        "0003-optional-ngspice-klu.patch"
       ]
      },
-     "config_file": "word_size = 32\nnum_words = 512\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = True\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nspice_klu = True\nkeep_temp = True\nanalytical_delay = False\nmodel_name = \"elmore\"\nnetlist_only = True\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w32_d512_b1_1rw_spice\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "config_file": "word_size = 32\nnum_words = 512\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = True\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nspice_klu = True\nkeep_temp = True\nanalytical_delay = False\nmodel_name = \"elmore\"\nnetlist_only = True\noutput_path = \"<work>/runs/openram_spice/freepdk45_w32_d512_b1_1rw_spice/out/\"\noutput_name = \"freepdk45_w32_d512_b1_1rw_spice\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
      "record_sha256": "ec45381ec7adb201d28e21a1321c95bc23f30bee44b2d5a67460fae52bee3663",
      "gds": null,
      "stage_seconds": {
@@ -396,13 +760,13 @@
     "analytical_with_perimeter_pins": {
      "name": "freepdk45_w32_d512_b1_1rw_analytical",
      "status": "ok",
-     "command": "python <local-path> -v <local-path>",
+     "command": "<work>/tools/venv/bin/python <work>/tools/venv/lib/python3.12/site-packages/openram/sram_compiler.py -v <work>/runs/openram/freepdk45_w32_d512_b1_1rw_analytical/freepdk45_w32_d512_b1_1rw_analytical_config.py",
      "date_utc": "2026-12-08T23:32:34+00:00",
      "wall_seconds": 676.0,
      "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
      "versions": {
       "openram": "1.2.48",
-      "openram_path": "<local-path>",
+      "openram_path": "<work>/tools/venv/lib/python3.12/site-packages/openram",
       "ngspice": "42",
       "python": "3.12.3",
       "numpy": "1.26.4",
@@ -411,7 +775,7 @@
        "0001-stimuli-respect-use_conda.patch"
       ]
      },
-     "config_file": "word_size = 32\nnum_words = 512\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w32_d512_b1_1rw_analytical\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "config_file": "word_size = 32\nnum_words = 512\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<work>/runs/openram/freepdk45_w32_d512_b1_1rw_analytical/out/\"\noutput_name = \"freepdk45_w32_d512_b1_1rw_analytical\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
      "record_sha256": "abb2abf9cc8d6a67458cbce7db64d4e667f4ac85cc8f3e54ebb6e4aa31135540",
      "gds": {
       "file": "freepdk45_w32_d512_b1_1rw_analytical.gds",
@@ -529,13 +893,13 @@
     "analytical": {
      "name": "freepdk45_w32_d1024_b1_1rw_analytical_npp",
      "status": "ok",
-     "command": "python <local-path> -v <local-path>",
+     "command": "<work>/tools/openram/venv/bin/python <work>/tools/openram/venv/lib/python3.12/site-packages/openram/sram_compiler.py -v <work>/runs/openram/freepdk45_w32_d1024_b1_1rw_analytical_npp/freepdk45_w32_d1024_b1_1rw_analytical_npp_config.py",
      "date_utc": "2026-12-09T00:07:22+00:00",
      "wall_seconds": 1698.0,
      "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
      "versions": {
       "openram": "1.2.48",
-      "openram_path": "<local-path>",
+      "openram_path": "<work>/tools/openram/venv/lib/python3.12/site-packages/openram",
       "ngspice": "42",
       "python": "3.12.3",
       "numpy": "1.26.4",
@@ -545,7 +909,7 @@
        "0002-optional-skip-signal-routing.patch"
       ]
      },
-     "config_file": "word_size = 32\nnum_words = 1024\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w32_d1024_b1_1rw_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "config_file": "word_size = 32\nnum_words = 1024\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<work>/runs/openram/freepdk45_w32_d1024_b1_1rw_analytical_npp/out/\"\noutput_name = \"freepdk45_w32_d1024_b1_1rw_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
      "record_sha256": "f3d9593dfe86bd0bb5eb26723d365a7633c24b12fdd02de9aaed8523b108ecbb",
      "gds": {
       "file": "freepdk45_w32_d1024_b1_1rw_analytical_npp.gds",
@@ -564,13 +928,13 @@
     "spice": {
      "name": "freepdk45_w32_d1024_b1_1rw_spice",
      "status": "ok",
-     "command": "python <local-path> -v <local-path>",
+     "command": "<work>/tools/openram/venv/bin/python <work>/tools/openram/venv/lib/python3.12/site-packages/openram/sram_compiler.py -v <work>/runs/openram_spice/freepdk45_w32_d1024_b1_1rw_spice/freepdk45_w32_d1024_b1_1rw_spice_config.py",
      "date_utc": "2026-12-09T07:29:58+00:00",
      "wall_seconds": 4819.4,
      "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
      "versions": {
       "openram": "1.2.48",
-      "openram_path": "<local-path>",
+      "openram_path": "<work>/tools/openram/venv/lib/python3.12/site-packages/openram",
       "ngspice": "42",
       "python": "3.12.3",
       "numpy": "1.26.4",
@@ -581,7 +945,7 @@
        "0003-optional-ngspice-klu.patch"
       ]
      },
-     "config_file": "word_size = 32\nnum_words = 1024\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = True\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 2\nspice_klu = True\nkeep_temp = True\nanalytical_delay = False\nmodel_name = \"elmore\"\nnetlist_only = True\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w32_d1024_b1_1rw_spice\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "config_file": "word_size = 32\nnum_words = 1024\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = True\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 2\nspice_klu = True\nkeep_temp = True\nanalytical_delay = False\nmodel_name = \"elmore\"\nnetlist_only = True\noutput_path = \"<work>/runs/openram_spice/freepdk45_w32_d1024_b1_1rw_spice/out/\"\noutput_name = \"freepdk45_w32_d1024_b1_1rw_spice\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
      "record_sha256": "f1e8960fcb3bc2d0ffbbf1b5f01fe99b3518d066932738cf87c96110ec300f3c",
      "gds": null,
      "stage_seconds": {
@@ -669,13 +1033,13 @@
     "analytical": {
      "name": "freepdk45_w32_d2048_b1_1rw_analytical_npp",
      "status": "ok",
-     "command": "python <local-path> -v <local-path>",
+     "command": "<work>/tools/openram/venv/bin/python <work>/tools/openram/venv/lib/python3.12/site-packages/openram/sram_compiler.py -v <work>/runs/openram/freepdk45_w32_d2048_b1_1rw_analytical_npp/freepdk45_w32_d2048_b1_1rw_analytical_npp_config.py",
      "date_utc": "2026-12-09T00:50:58+00:00",
      "wall_seconds": 4314.2,
      "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
      "versions": {
       "openram": "1.2.48",
-      "openram_path": "<local-path>",
+      "openram_path": "<work>/tools/openram/venv/lib/python3.12/site-packages/openram",
       "ngspice": "42",
       "python": "3.12.3",
       "numpy": "1.26.4",
@@ -685,7 +1049,7 @@
        "0002-optional-skip-signal-routing.patch"
       ]
      },
-     "config_file": "word_size = 32\nnum_words = 2048\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w32_d2048_b1_1rw_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "config_file": "word_size = 32\nnum_words = 2048\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<work>/runs/openram/freepdk45_w32_d2048_b1_1rw_analytical_npp/out/\"\noutput_name = \"freepdk45_w32_d2048_b1_1rw_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
      "record_sha256": "4622c524a16371a790972a7cf9d9bd3ed58a2415f0522cc57a7df113b9630153",
      "gds": {
       "file": "freepdk45_w32_d2048_b1_1rw_analytical_npp.gds",
@@ -744,7 +1108,7 @@
     "read_energy_trimmed_dyn_pj": null,
     "write_energy_trimmed_dyn_pj": null,
     "leakage_w": 0.000163989,
-    "leakage_source": "structural idle leakage (structural SRAM leakage characterization): deselected (csb = web = VDD), clk = 0, addr = din = 0, wordlines off, precharge held on (p_en_bar0 tied to gnd), bitcells Q = 0 (cell_1rw, dummy_cell_1rw); 25.0 C; average over [10.0, 12.0] ns (settling check [8.0, 10.0] ns: 0.0001703 W)",
+    "leakage_source": "structural idle leakage (physical/openram/leakage.py): deselected (csb = web = VDD), clk = 0, addr = din = 0, wordlines off, precharge held on (p_en_bar0 tied to gnd), bitcells Q = 0 (cell_1rw, dummy_cell_1rw); 25.0 C; average over [10.0, 12.0] ns (settling check [8.0, 10.0] ns: 0.0001703 W)",
     "leakage_openram_window_w": 0.000749657,
     "clk_to_dout_ns": null,
     "min_period_ns": 2.03125,
@@ -802,13 +1166,13 @@
     "analytical": {
      "name": "freepdk45_w64_d256_b1_1rw_analytical_npp",
      "status": "ok",
-     "command": "python <local-path> -v <local-path>",
+     "command": "<work>/tools/openram/venv/bin/python <work>/tools/openram/venv/lib/python3.12/site-packages/openram/sram_compiler.py -v <work>/runs/openram/freepdk45_w64_d256_b1_1rw_analytical_npp/freepdk45_w64_d256_b1_1rw_analytical_npp_config.py",
      "date_utc": "2026-12-08T23:46:39+00:00",
      "wall_seconds": 454.7,
      "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
      "versions": {
       "openram": "1.2.48",
-      "openram_path": "<local-path>",
+      "openram_path": "<work>/tools/openram/venv/lib/python3.12/site-packages/openram",
       "ngspice": "42",
       "python": "3.12.3",
       "numpy": "1.26.4",
@@ -817,7 +1181,7 @@
        "0001-stimuli-respect-use_conda.patch"
       ]
      },
-     "config_file": "word_size = 64\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w64_d256_b1_1rw_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "config_file": "word_size = 64\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<work>/runs/openram/freepdk45_w64_d256_b1_1rw_analytical_npp/out/\"\noutput_name = \"freepdk45_w64_d256_b1_1rw_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
      "record_sha256": "48d39a082708250ebdc67d3d61681515b7f1e49e55aa360f7402d42c0c5ec8ea",
      "gds": {
       "file": "freepdk45_w64_d256_b1_1rw_analytical_npp.gds",
@@ -836,13 +1200,13 @@
     "spice": {
      "name": "freepdk45_w64_d256_b1_1rw_spice_dc15",
      "status": "openram_failed",
-     "command": "python <local-path> -v <local-path>",
+     "command": "<work>/tools/venv/bin/python <work>/tools/venv/lib/python3.12/site-packages/openram/sram_compiler.py -v <work>/runs/openram_spice/freepdk45_w64_d256_b1_1rw_spice_dc15/freepdk45_w64_d256_b1_1rw_spice_dc15_config.py",
      "date_utc": "2026-12-09T03:07:10+00:00",
      "wall_seconds": 10003.0,
      "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
      "versions": {
       "openram": "1.2.48",
-      "openram_path": "<local-path>",
+      "openram_path": "<work>/tools/venv/lib/python3.12/site-packages/openram",
       "ngspice": "42",
       "python": "3.12.3",
       "numpy": "1.26.4",
@@ -852,7 +1216,7 @@
        "0002-optional-skip-signal-routing.patch"
       ]
      },
-     "config_file": "word_size = 64\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = True\ndelay_chain_stages = 15\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = False\nmodel_name = \"elmore\"\nnetlist_only = True\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w64_d256_b1_1rw_spice_dc15\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "config_file": "word_size = 64\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = True\ndelay_chain_stages = 15\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = False\nmodel_name = \"elmore\"\nnetlist_only = True\noutput_path = \"<work>/runs/openram_spice/freepdk45_w64_d256_b1_1rw_spice_dc15/out/\"\noutput_name = \"freepdk45_w64_d256_b1_1rw_spice_dc15\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
      "record_sha256": "1aa36ab938d19e66c92a0ef7689f72a7a88ca4d1c61c2f6315aaf455befa86d1",
      "gds": null,
      "stage_seconds": {
@@ -863,13 +1227,13 @@
     "analytical_with_perimeter_pins": {
      "name": "freepdk45_w64_d256_b1_1rw_analytical",
      "status": "ok",
-     "command": "python <local-path> -v <local-path>",
+     "command": "<work>/tools/venv/bin/python <work>/tools/venv/lib/python3.12/site-packages/openram/sram_compiler.py -v <work>/runs/openram/freepdk45_w64_d256_b1_1rw_analytical/freepdk45_w64_d256_b1_1rw_analytical_config.py",
      "date_utc": "2026-12-08T23:34:09+00:00",
      "wall_seconds": 765.2,
      "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
      "versions": {
       "openram": "1.2.48",
-      "openram_path": "<local-path>",
+      "openram_path": "<work>/tools/venv/lib/python3.12/site-packages/openram",
       "ngspice": "42",
       "python": "3.12.3",
       "numpy": "1.26.4",
@@ -878,7 +1242,7 @@
        "0001-stimuli-respect-use_conda.patch"
       ]
      },
-     "config_file": "word_size = 64\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w64_d256_b1_1rw_analytical\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "config_file": "word_size = 64\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<work>/runs/openram/freepdk45_w64_d256_b1_1rw_analytical/out/\"\noutput_name = \"freepdk45_w64_d256_b1_1rw_analytical\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
      "record_sha256": "0835cc1b04ef79b708f28cca73d2a546cf92fc562faac35f9401e198f36f01a0",
      "gds": {
       "file": "freepdk45_w64_d256_b1_1rw_analytical.gds",
@@ -996,13 +1360,13 @@
     "analytical": {
      "name": "freepdk45_w64_d512_b1_1rw_analytical_npp",
      "status": "ok",
-     "command": "python <local-path> -v <local-path>",
+     "command": "<work>/tools/openram/venv/bin/python <work>/tools/openram/venv/lib/python3.12/site-packages/openram/sram_compiler.py -v <work>/runs/openram/freepdk45_w64_d512_b1_1rw_analytical_npp/freepdk45_w64_d512_b1_1rw_analytical_npp_config.py",
      "date_utc": "2026-12-09T00:08:35+00:00",
      "wall_seconds": 1770.6,
      "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
      "versions": {
       "openram": "1.2.48",
-      "openram_path": "<local-path>",
+      "openram_path": "<work>/tools/openram/venv/lib/python3.12/site-packages/openram",
       "ngspice": "42",
       "python": "3.12.3",
       "numpy": "1.26.4",
@@ -1012,7 +1376,7 @@
        "0002-optional-skip-signal-routing.patch"
       ]
      },
-     "config_file": "word_size = 64\nnum_words = 512\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w64_d512_b1_1rw_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "config_file": "word_size = 64\nnum_words = 512\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<work>/runs/openram/freepdk45_w64_d512_b1_1rw_analytical_npp/out/\"\noutput_name = \"freepdk45_w64_d512_b1_1rw_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
      "record_sha256": "789c7e1eee0d828e63913fc837578c0c0fbc4f82d352b5cadb8e2313906920e0",
      "gds": {
       "file": "freepdk45_w64_d512_b1_1rw_analytical_npp.gds",
@@ -1031,13 +1395,13 @@
     "spice": {
      "name": "freepdk45_w64_d512_b1_1rw_spice",
      "status": "ok",
-     "command": "python <local-path> -v <local-path>",
+     "command": "<work>/tools/openram/venv/bin/python <work>/tools/openram/venv/lib/python3.12/site-packages/openram/sram_compiler.py -v <work>/runs/openram_spice/freepdk45_w64_d512_b1_1rw_spice/freepdk45_w64_d512_b1_1rw_spice_config.py",
      "date_utc": "2026-12-09T07:51:22+00:00",
      "wall_seconds": 5530.0,
      "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
      "versions": {
       "openram": "1.2.48",
-      "openram_path": "<local-path>",
+      "openram_path": "<work>/tools/openram/venv/lib/python3.12/site-packages/openram",
       "ngspice": "42",
       "python": "3.12.3",
       "numpy": "1.26.4",
@@ -1048,7 +1412,7 @@
        "0003-optional-ngspice-klu.patch"
       ]
      },
-     "config_file": "word_size = 64\nnum_words = 512\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = True\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 2\nspice_klu = True\nkeep_temp = True\nanalytical_delay = False\nmodel_name = \"elmore\"\nnetlist_only = True\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w64_d512_b1_1rw_spice\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "config_file": "word_size = 64\nnum_words = 512\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = True\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 2\nspice_klu = True\nkeep_temp = True\nanalytical_delay = False\nmodel_name = \"elmore\"\nnetlist_only = True\noutput_path = \"<work>/runs/openram_spice/freepdk45_w64_d512_b1_1rw_spice/out/\"\noutput_name = \"freepdk45_w64_d512_b1_1rw_spice\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
      "record_sha256": "86d6ef6949aedd504332d2b0aa4e24db68c6d0d79726fe48123ad7491bd3a223",
      "gds": null,
      "stage_seconds": {
@@ -1136,13 +1500,13 @@
     "analytical": {
      "name": "freepdk45_w64_d1024_b1_1rw_analytical_npp",
      "status": "ok",
-     "command": "python <local-path> -v <local-path>",
+     "command": "<work>/tools/openram/venv/bin/python <work>/tools/openram/venv/lib/python3.12/site-packages/openram/sram_compiler.py -v <work>/runs/openram/freepdk45_w64_d1024_b1_1rw_analytical_npp/freepdk45_w64_d1024_b1_1rw_analytical_npp_config.py",
      "date_utc": "2026-12-09T00:50:51+00:00",
      "wall_seconds": 4306.8,
      "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
      "versions": {
       "openram": "1.2.48",
-      "openram_path": "<local-path>",
+      "openram_path": "<work>/tools/openram/venv/lib/python3.12/site-packages/openram",
       "ngspice": "42",
       "python": "3.12.3",
       "numpy": "1.26.4",
@@ -1152,7 +1516,7 @@
        "0002-optional-skip-signal-routing.patch"
       ]
      },
-     "config_file": "word_size = 64\nnum_words = 1024\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w64_d1024_b1_1rw_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "config_file": "word_size = 64\nnum_words = 1024\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<work>/runs/openram/freepdk45_w64_d1024_b1_1rw_analytical_npp/out/\"\noutput_name = \"freepdk45_w64_d1024_b1_1rw_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
      "record_sha256": "365850054bfa9bbfd92fbff0318662a01379b547edc6b9f345878ea70d366a7b",
      "gds": {
       "file": "freepdk45_w64_d1024_b1_1rw_analytical_npp.gds",
@@ -1266,13 +1630,13 @@
     "analytical": {
      "name": "freepdk45_w128_d256_b1_1rw_analytical_npp",
      "status": "ok",
-     "command": "python <local-path> -v <local-path>",
+     "command": "<work>/tools/openram/venv/bin/python <work>/tools/openram/venv/lib/python3.12/site-packages/openram/sram_compiler.py -v <work>/runs/openram/freepdk45_w128_d256_b1_1rw_analytical_npp/freepdk45_w128_d256_b1_1rw_analytical_npp_config.py",
      "date_utc": "2026-12-09T00:08:41+00:00",
      "wall_seconds": 1776.4,
      "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
      "versions": {
       "openram": "1.2.48",
-      "openram_path": "<local-path>",
+      "openram_path": "<work>/tools/openram/venv/lib/python3.12/site-packages/openram",
       "ngspice": "42",
       "python": "3.12.3",
       "numpy": "1.26.4",
@@ -1282,7 +1646,7 @@
        "0002-optional-skip-signal-routing.patch"
       ]
      },
-     "config_file": "word_size = 128\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w128_d256_b1_1rw_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "config_file": "word_size = 128\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<work>/runs/openram/freepdk45_w128_d256_b1_1rw_analytical_npp/out/\"\noutput_name = \"freepdk45_w128_d256_b1_1rw_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
      "record_sha256": "33fa2004cf026d2c4e5d06664246f25b4d317ba8f36085256c90cafb90eeea33",
      "gds": {
       "file": "freepdk45_w128_d256_b1_1rw_analytical_npp.gds",
@@ -1301,13 +1665,13 @@
     "spice": {
      "name": "freepdk45_w128_d256_b1_1rw_spice_dc25",
      "status": "ok",
-     "command": "python <local-path> -v <local-path>",
+     "command": "<work>/tools/openram/venv/bin/python <work>/tools/openram/venv/lib/python3.12/site-packages/openram/sram_compiler.py -v <work>/runs/openram_spice/freepdk45_w128_d256_b1_1rw_spice_dc25/freepdk45_w128_d256_b1_1rw_spice_dc25_config.py",
      "date_utc": "2026-12-09T08:55:41+00:00",
      "wall_seconds": 7663.5,
      "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
      "versions": {
       "openram": "1.2.48",
-      "openram_path": "<local-path>",
+      "openram_path": "<work>/tools/openram/venv/lib/python3.12/site-packages/openram",
       "ngspice": "42",
       "python": "3.12.3",
       "numpy": "1.26.4",
@@ -1318,7 +1682,7 @@
        "0003-optional-ngspice-klu.patch"
       ]
      },
-     "config_file": "word_size = 128\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = True\ndelay_chain_stages = 25\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 2\nspice_klu = True\nkeep_temp = True\nanalytical_delay = False\nmodel_name = \"elmore\"\nnetlist_only = True\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w128_d256_b1_1rw_spice_dc25\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "config_file": "word_size = 128\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = True\ndelay_chain_stages = 25\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 2\nspice_klu = True\nkeep_temp = True\nanalytical_delay = False\nmodel_name = \"elmore\"\nnetlist_only = True\noutput_path = \"<work>/runs/openram_spice/freepdk45_w128_d256_b1_1rw_spice_dc25/out/\"\noutput_name = \"freepdk45_w128_d256_b1_1rw_spice_dc25\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
      "record_sha256": "4abdf3b3680cf4c2a08aee4e0354de03d577b36dd71ece927b65992ba7a549e5",
      "gds": null,
      "stage_seconds": {
@@ -1406,13 +1770,13 @@
     "analytical": {
      "name": "freepdk45_w128_d512_b1_1rw_analytical_npp",
      "status": "ok",
-     "command": "python <local-path> -v <local-path>",
+     "command": "<work>/tools/openram/venv/bin/python <work>/tools/openram/venv/lib/python3.12/site-packages/openram/sram_compiler.py -v <work>/runs/openram/freepdk45_w128_d512_b1_1rw_analytical_npp/freepdk45_w128_d512_b1_1rw_analytical_npp_config.py",
      "date_utc": "2026-12-09T00:53:37+00:00",
      "wall_seconds": 4278.7,
      "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
      "versions": {
       "openram": "1.2.48",
-      "openram_path": "<local-path>",
+      "openram_path": "<work>/tools/openram/venv/lib/python3.12/site-packages/openram",
       "ngspice": "42",
       "python": "3.12.3",
       "numpy": "1.26.4",
@@ -1422,7 +1786,7 @@
        "0002-optional-skip-signal-routing.patch"
       ]
      },
-     "config_file": "word_size = 128\nnum_words = 512\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w128_d512_b1_1rw_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "config_file": "word_size = 128\nnum_words = 512\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<work>/runs/openram/freepdk45_w128_d512_b1_1rw_analytical_npp/out/\"\noutput_name = \"freepdk45_w128_d512_b1_1rw_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
      "record_sha256": "ba1ef972adce63be7fda2771f719153f94acfc8cc181ebab640fc5fe07959643",
      "gds": {
       "file": "freepdk45_w128_d512_b1_1rw_analytical_npp.gds",
@@ -1517,13 +1881,13 @@
     "analytical": {
      "name": "freepdk45_w128_d1024_b1_1rw_analytical_npp_nr",
      "status": "ok",
-     "command": "python <local-path> -v <local-path>",
+     "command": "<work>/tools/openram/venv/bin/python <work>/tools/openram/venv/lib/python3.12/site-packages/openram/sram_compiler.py -v <work>/runs/openram/freepdk45_w128_d1024_b1_1rw_analytical_npp_nr/freepdk45_w128_d1024_b1_1rw_analytical_npp_nr_config.py",
      "date_utc": "2026-12-09T02:55:37+00:00",
      "wall_seconds": 11115.1,
      "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
      "versions": {
       "openram": "1.2.48",
-      "openram_path": "<local-path>",
+      "openram_path": "<work>/tools/openram/venv/lib/python3.12/site-packages/openram",
       "ngspice": "42",
       "python": "3.12.3",
       "numpy": "1.26.4",
@@ -1533,7 +1897,7 @@
        "0002-optional-skip-signal-routing.patch"
       ]
      },
-     "config_file": "word_size = 128\nnum_words = 1024\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\nskip_signal_routing = True\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w128_d1024_b1_1rw_analytical_npp_nr\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "config_file": "word_size = 128\nnum_words = 1024\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\nskip_signal_routing = True\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<work>/runs/openram/freepdk45_w128_d1024_b1_1rw_analytical_npp_nr/out/\"\noutput_name = \"freepdk45_w128_d1024_b1_1rw_analytical_npp_nr\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
      "record_sha256": "89fb6e49ec26c8894307e007bd42b9f6bcb14b7716f92048a0b82373bb46f88d",
      "gds": {
       "file": "freepdk45_w128_d1024_b1_1rw_analytical_npp_nr.gds",
@@ -1628,13 +1992,13 @@
     "analytical": {
      "name": "freepdk45_w256_d256_b1_1rw_analytical_npp",
      "status": "ok",
-     "command": "python <local-path> -v <local-path>",
+     "command": "<work>/tools/openram/venv/bin/python <work>/tools/openram/venv/lib/python3.12/site-packages/openram/sram_compiler.py -v <work>/runs/openram/freepdk45_w256_d256_b1_1rw_analytical_npp/freepdk45_w256_d256_b1_1rw_analytical_npp_config.py",
      "date_utc": "2026-12-09T00:51:24+00:00",
      "wall_seconds": 4339.8,
      "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
      "versions": {
       "openram": "1.2.48",
-      "openram_path": "<local-path>",
+      "openram_path": "<work>/tools/openram/venv/lib/python3.12/site-packages/openram",
       "ngspice": "42",
       "python": "3.12.3",
       "numpy": "1.26.4",
@@ -1644,7 +2008,7 @@
        "0002-optional-skip-signal-routing.patch"
       ]
      },
-     "config_file": "word_size = 256\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w256_d256_b1_1rw_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "config_file": "word_size = 256\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 0\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<work>/runs/openram/freepdk45_w256_d256_b1_1rw_analytical_npp/out/\"\noutput_name = \"freepdk45_w256_d256_b1_1rw_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
      "record_sha256": "635a5d2803457998c0be4c96a64917a19054a4f4f3c515d0a37cc2dbcdf3d98f",
      "gds": {
       "file": "freepdk45_w256_d256_b1_1rw_analytical_npp.gds",
@@ -1703,7 +2067,7 @@
     "read_energy_trimmed_dyn_pj": 1.7788864685,
     "write_energy_trimmed_dyn_pj": 2.039188046,
     "leakage_w": 0.0001525469,
-    "leakage_source": "structural idle leakage (structural SRAM leakage characterization): deselected (csb = web = VDD), clk = 0, addr = din = 0, wordlines off, precharge held on (p_en_bar0, p_en_bar1 tied to gnd), bitcells Q = 0 (cell_2rw, dummy_cell_2rw); 25.0 C; average over [10.0, 12.0] ns (settling check [8.0, 10.0] ns: 0.0001608 W)",
+    "leakage_source": "structural idle leakage (physical/openram/leakage.py): deselected (csb = web = VDD), clk = 0, addr = din = 0, wordlines off, precharge held on (p_en_bar0, p_en_bar1 tied to gnd), bitcells Q = 0 (cell_2rw, dummy_cell_2rw); 25.0 C; average over [10.0, 12.0] ns (settling check [8.0, 10.0] ns: 0.0001608 W)",
     "leakage_openram_window_w": 0.0002453212,
     "clk_to_dout_ns": 0.503,
     "min_period_ns": 1.445,
@@ -1757,13 +2121,13 @@
     "analytical": {
      "name": "freepdk45_w32_d256_b1_1rw1r_analytical_npp",
      "status": "ok",
-     "command": "python <local-path> -v <local-path>",
+     "command": "<work>/tools/openram/venv/bin/python <work>/tools/openram/venv/lib/python3.12/site-packages/openram/sram_compiler.py -v <work>/runs/openram/freepdk45_w32_d256_b1_1rw1r_analytical_npp/freepdk45_w32_d256_b1_1rw1r_analytical_npp_config.py",
      "date_utc": "2026-12-08T23:42:17+00:00",
      "wall_seconds": 193.5,
      "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
      "versions": {
       "openram": "1.2.48",
-      "openram_path": "<local-path>",
+      "openram_path": "<work>/tools/openram/venv/lib/python3.12/site-packages/openram",
       "ngspice": "42",
       "python": "3.12.3",
       "numpy": "1.26.4",
@@ -1772,7 +2136,7 @@
        "0001-stimuli-respect-use_conda.patch"
       ]
      },
-     "config_file": "word_size = 32\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 1\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w32_d256_b1_1rw1r_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "config_file": "word_size = 32\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 1\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<work>/runs/openram/freepdk45_w32_d256_b1_1rw1r_analytical_npp/out/\"\noutput_name = \"freepdk45_w32_d256_b1_1rw1r_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
      "record_sha256": "ffefb1004c2ab4e048af04f3f9f70ace4341f40a0ddbae90e6b917283b01b6df",
      "gds": {
       "file": "freepdk45_w32_d256_b1_1rw1r_analytical_npp.gds",
@@ -1791,13 +2155,13 @@
     "spice": {
      "name": "freepdk45_w32_d256_b1_1rw1r_spice",
      "status": "ok",
-     "command": "python <local-path> -v <local-path>",
+     "command": "<work>/tools/venv/bin/python <work>/tools/venv/lib/python3.12/site-packages/openram/sram_compiler.py -v <work>/runs/openram_spice2/freepdk45_w32_d256_b1_1rw1r_spice/freepdk45_w32_d256_b1_1rw1r_spice_config.py",
      "date_utc": "2026-12-09T07:16:46+00:00",
      "wall_seconds": 6361.6,
      "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
      "versions": {
       "openram": "1.2.48",
-      "openram_path": "<local-path>",
+      "openram_path": "<work>/tools/venv/lib/python3.12/site-packages/openram",
       "ngspice": "42",
       "python": "3.12.3",
       "numpy": "1.26.4",
@@ -1808,7 +2172,7 @@
        "0003-optional-ngspice-klu.patch"
       ]
      },
-     "config_file": "word_size = 32\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 1\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = True\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nspice_klu = True\nkeep_temp = True\nanalytical_delay = False\nmodel_name = \"elmore\"\nnetlist_only = True\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w32_d256_b1_1rw1r_spice\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "config_file": "word_size = 32\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 1\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = True\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nspice_klu = True\nkeep_temp = True\nanalytical_delay = False\nmodel_name = \"elmore\"\nnetlist_only = True\noutput_path = \"<work>/runs/openram_spice2/freepdk45_w32_d256_b1_1rw1r_spice/out/\"\noutput_name = \"freepdk45_w32_d256_b1_1rw1r_spice\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
      "record_sha256": "610a32d46c5a6b9d87ae6d98143ff2c5915d20219687c43f64d9a168d71504cb",
      "gds": null,
      "stage_seconds": {
@@ -1821,13 +2185,13 @@
     "analytical_with_perimeter_pins": {
      "name": "freepdk45_w32_d256_b1_1rw1r_analytical",
      "status": "ok",
-     "command": "python <local-path> -v <local-path>",
+     "command": "<work>/tools/venv/bin/python <work>/tools/venv/lib/python3.12/site-packages/openram/sram_compiler.py -v <work>/runs/openram/freepdk45_w32_d256_b1_1rw1r_analytical/freepdk45_w32_d256_b1_1rw1r_analytical_config.py",
      "date_utc": "2026-12-08T23:21:17+00:00",
      "wall_seconds": 213.3,
      "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
      "versions": {
       "openram": "1.2.48",
-      "openram_path": "<local-path>",
+      "openram_path": "<work>/tools/venv/lib/python3.12/site-packages/openram",
       "ngspice": "42",
       "python": "3.12.3",
       "numpy": "1.26.4",
@@ -1836,7 +2200,7 @@
        "0001-stimuli-respect-use_conda.patch"
       ]
      },
-     "config_file": "word_size = 32\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 1\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w32_d256_b1_1rw1r_analytical\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "config_file": "word_size = 32\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 1\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<work>/runs/openram/freepdk45_w32_d256_b1_1rw1r_analytical/out/\"\noutput_name = \"freepdk45_w32_d256_b1_1rw1r_analytical\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
      "record_sha256": "52a59126bb4956d60439a754e2b7429bef4aa5990e52952fb1569f2cc96becb9",
      "gds": {
       "file": "freepdk45_w32_d256_b1_1rw1r_analytical.gds",
@@ -1899,7 +2263,7 @@
     "read_energy_trimmed_dyn_pj": 1.9840314255999998,
     "write_energy_trimmed_dyn_pj": 2.1522895716,
     "leakage_w": 0.0002359279,
-    "leakage_source": "structural idle leakage (structural SRAM leakage characterization): deselected (csb = web = VDD), clk = 0, addr = din = 0, wordlines off, precharge held on (p_en_bar0, p_en_bar1 tied to gnd), bitcells Q = 0 (cell_2rw, dummy_cell_2rw); 25.0 C; average over [10.0, 12.0] ns (settling check [8.0, 10.0] ns: 0.0002444 W)",
+    "leakage_source": "structural idle leakage (physical/openram/leakage.py): deselected (csb = web = VDD), clk = 0, addr = din = 0, wordlines off, precharge held on (p_en_bar0, p_en_bar1 tied to gnd), bitcells Q = 0 (cell_2rw, dummy_cell_2rw); 25.0 C; average over [10.0, 12.0] ns (settling check [8.0, 10.0] ns: 0.0002444 W)",
     "leakage_openram_window_w": 0.0002395931,
     "clk_to_dout_ns": 0.569,
     "min_period_ns": 1.484,
@@ -1953,13 +2317,13 @@
     "analytical": {
      "name": "freepdk45_w32_d512_b1_1rw1r_analytical_npp",
      "status": "ok",
-     "command": "python <local-path> -v <local-path>",
+     "command": "<work>/tools/openram/venv/bin/python <work>/tools/openram/venv/lib/python3.12/site-packages/openram/sram_compiler.py -v <work>/runs/openram/freepdk45_w32_d512_b1_1rw1r_analytical_npp/freepdk45_w32_d512_b1_1rw1r_analytical_npp_config.py",
      "date_utc": "2026-12-09T00:04:18+00:00",
      "wall_seconds": 848.8,
      "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
      "versions": {
       "openram": "1.2.48",
-      "openram_path": "<local-path>",
+      "openram_path": "<work>/tools/openram/venv/lib/python3.12/site-packages/openram",
       "ngspice": "42",
       "python": "3.12.3",
       "numpy": "1.26.4",
@@ -1969,7 +2333,7 @@
        "0002-optional-skip-signal-routing.patch"
       ]
      },
-     "config_file": "word_size = 32\nnum_words = 512\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 1\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w32_d512_b1_1rw1r_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "config_file": "word_size = 32\nnum_words = 512\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 1\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<work>/runs/openram/freepdk45_w32_d512_b1_1rw1r_analytical_npp/out/\"\noutput_name = \"freepdk45_w32_d512_b1_1rw1r_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
      "record_sha256": "474af46e98008a014cbd6e1a757d096fd202756e77459d4e12327ade324c5abe",
      "gds": {
       "file": "freepdk45_w32_d512_b1_1rw1r_analytical_npp.gds",
@@ -1988,13 +2352,13 @@
     "spice": {
      "name": "freepdk45_w32_d512_b1_1rw1r_spice",
      "status": "ok",
-     "command": "python <local-path> -v <local-path>",
+     "command": "<work>/tools/venv/bin/python <work>/tools/venv/lib/python3.12/site-packages/openram/sram_compiler.py -v <work>/runs/openram_spice2/freepdk45_w32_d512_b1_1rw1r_spice/freepdk45_w32_d512_b1_1rw1r_spice_config.py",
      "date_utc": "2026-12-09T09:25:27+00:00",
      "wall_seconds": 11364.2,
      "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
      "versions": {
       "openram": "1.2.48",
-      "openram_path": "<local-path>",
+      "openram_path": "<work>/tools/venv/lib/python3.12/site-packages/openram",
       "ngspice": "42",
       "python": "3.12.3",
       "numpy": "1.26.4",
@@ -2005,7 +2369,7 @@
        "0003-optional-ngspice-klu.patch"
       ]
      },
-     "config_file": "word_size = 32\nnum_words = 512\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 1\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = True\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nspice_klu = True\nkeep_temp = True\nanalytical_delay = False\nmodel_name = \"elmore\"\nnetlist_only = True\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w32_d512_b1_1rw1r_spice\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "config_file": "word_size = 32\nnum_words = 512\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 1\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = True\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nspice_klu = True\nkeep_temp = True\nanalytical_delay = False\nmodel_name = \"elmore\"\nnetlist_only = True\noutput_path = \"<work>/runs/openram_spice2/freepdk45_w32_d512_b1_1rw1r_spice/out/\"\noutput_name = \"freepdk45_w32_d512_b1_1rw1r_spice\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
      "record_sha256": "4a2d7211f50b0f050e43bb905aad356d853a8af34d1e6020ef32761e345340bc",
      "gds": null,
      "stage_seconds": {
@@ -2094,13 +2458,13 @@
     "analytical": {
      "name": "freepdk45_w32_d1024_b1_1rw1r_analytical_npp",
      "status": "ok",
-     "command": "python <local-path> -v <local-path>",
+     "command": "<work>/tools/openram/venv/bin/python <work>/tools/openram/venv/lib/python3.12/site-packages/openram/sram_compiler.py -v <work>/runs/openram/freepdk45_w32_d1024_b1_1rw1r_analytical_npp/freepdk45_w32_d1024_b1_1rw1r_analytical_npp_config.py",
      "date_utc": "2026-12-09T00:19:45+00:00",
      "wall_seconds": 1776.4,
      "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
      "versions": {
       "openram": "1.2.48",
-      "openram_path": "<local-path>",
+      "openram_path": "<work>/tools/openram/venv/lib/python3.12/site-packages/openram",
       "ngspice": "42",
       "python": "3.12.3",
       "numpy": "1.26.4",
@@ -2110,7 +2474,7 @@
        "0002-optional-skip-signal-routing.patch"
       ]
      },
-     "config_file": "word_size = 32\nnum_words = 1024\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 1\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w32_d1024_b1_1rw1r_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "config_file": "word_size = 32\nnum_words = 1024\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 1\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<work>/runs/openram/freepdk45_w32_d1024_b1_1rw1r_analytical_npp/out/\"\noutput_name = \"freepdk45_w32_d1024_b1_1rw1r_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
      "record_sha256": "b7d5b11f879433790a43d8f766074bea0b1f22afd1688d6f59fcba079d399558",
      "gds": {
       "file": "freepdk45_w32_d1024_b1_1rw1r_analytical_npp.gds",
@@ -2206,13 +2570,13 @@
     "analytical": {
      "name": "freepdk45_w32_d2048_b1_1rw1r_analytical_npp_nr",
      "status": "ok",
-     "command": "python <local-path> -v <local-path>",
+     "command": "<work>/tools/openram/venv/bin/python <work>/tools/openram/venv/lib/python3.12/site-packages/openram/sram_compiler.py -v <work>/runs/openram/freepdk45_w32_d2048_b1_1rw1r_analytical_npp_nr/freepdk45_w32_d2048_b1_1rw1r_analytical_npp_nr_config.py",
      "date_utc": "2026-12-09T02:01:52+00:00",
      "wall_seconds": 2890.6,
      "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
      "versions": {
       "openram": "1.2.48",
-      "openram_path": "<local-path>",
+      "openram_path": "<work>/tools/openram/venv/lib/python3.12/site-packages/openram",
       "ngspice": "42",
       "python": "3.12.3",
       "numpy": "1.26.4",
@@ -2222,7 +2586,7 @@
        "0002-optional-skip-signal-routing.patch"
       ]
      },
-     "config_file": "word_size = 32\nnum_words = 2048\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 1\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\nskip_signal_routing = True\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w32_d2048_b1_1rw1r_analytical_npp_nr\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "config_file": "word_size = 32\nnum_words = 2048\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 1\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\nskip_signal_routing = True\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<work>/runs/openram/freepdk45_w32_d2048_b1_1rw1r_analytical_npp_nr/out/\"\noutput_name = \"freepdk45_w32_d2048_b1_1rw1r_analytical_npp_nr\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
      "record_sha256": "34b6c5cbb7b9a7ec16ec5204170395f0254fee634246b42541fe40bdf6e810e9",
      "gds": {
       "file": "freepdk45_w32_d2048_b1_1rw1r_analytical_npp_nr.gds",
@@ -2318,13 +2682,13 @@
     "analytical": {
      "name": "freepdk45_w64_d256_b1_1rw1r_analytical_npp",
      "status": "ok",
-     "command": "python <local-path> -v <local-path>",
+     "command": "<work>/tools/openram/venv/bin/python <work>/tools/openram/venv/lib/python3.12/site-packages/openram/sram_compiler.py -v <work>/runs/openram/freepdk45_w64_d256_b1_1rw1r_analytical_npp/freepdk45_w64_d256_b1_1rw1r_analytical_npp_config.py",
      "date_utc": "2026-12-09T00:04:16+00:00",
      "wall_seconds": 847.2,
      "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
      "versions": {
       "openram": "1.2.48",
-      "openram_path": "<local-path>",
+      "openram_path": "<work>/tools/openram/venv/lib/python3.12/site-packages/openram",
       "ngspice": "42",
       "python": "3.12.3",
       "numpy": "1.26.4",
@@ -2334,7 +2698,7 @@
        "0002-optional-skip-signal-routing.patch"
       ]
      },
-     "config_file": "word_size = 64\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 1\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w64_d256_b1_1rw1r_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "config_file": "word_size = 64\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 1\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<work>/runs/openram/freepdk45_w64_d256_b1_1rw1r_analytical_npp/out/\"\noutput_name = \"freepdk45_w64_d256_b1_1rw1r_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
      "record_sha256": "08f81e21b1b61551c41a49112276b0fbd945521ee74a5ad765fe1f8786b7f984",
      "gds": {
       "file": "freepdk45_w64_d256_b1_1rw1r_analytical_npp.gds",
@@ -2430,13 +2794,13 @@
     "analytical": {
      "name": "freepdk45_w64_d512_b1_1rw1r_analytical_npp",
      "status": "ok",
-     "command": "python <local-path> -v <local-path>",
+     "command": "<work>/tools/openram/venv/bin/python <work>/tools/openram/venv/lib/python3.12/site-packages/openram/sram_compiler.py -v <work>/runs/openram/freepdk45_w64_d512_b1_1rw1r_analytical_npp/freepdk45_w64_d512_b1_1rw1r_analytical_npp_config.py",
      "date_utc": "2026-12-09T00:19:48+00:00",
      "wall_seconds": 1779.0,
      "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
      "versions": {
       "openram": "1.2.48",
-      "openram_path": "<local-path>",
+      "openram_path": "<work>/tools/openram/venv/lib/python3.12/site-packages/openram",
       "ngspice": "42",
       "python": "3.12.3",
       "numpy": "1.26.4",
@@ -2446,7 +2810,7 @@
        "0002-optional-skip-signal-routing.patch"
       ]
      },
-     "config_file": "word_size = 64\nnum_words = 512\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 1\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w64_d512_b1_1rw1r_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "config_file": "word_size = 64\nnum_words = 512\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 1\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<work>/runs/openram/freepdk45_w64_d512_b1_1rw1r_analytical_npp/out/\"\noutput_name = \"freepdk45_w64_d512_b1_1rw1r_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
      "record_sha256": "72eb6776ef7ae3a1d889b5950fb036d7ad1e4e7ff2841615ae6d556683004149",
      "gds": {
       "file": "freepdk45_w64_d512_b1_1rw1r_analytical_npp.gds",
@@ -2542,13 +2906,13 @@
     "analytical": {
      "name": "freepdk45_w64_d1024_b1_1rw1r_analytical_npp",
      "status": "ok",
-     "command": "python <local-path> -v <local-path>",
+     "command": "<work>/tools/openram/venv/bin/python <work>/tools/openram/venv/lib/python3.12/site-packages/openram/sram_compiler.py -v <work>/runs/openram/freepdk45_w64_d1024_b1_1rw1r_analytical_npp/freepdk45_w64_d1024_b1_1rw1r_analytical_npp_config.py",
      "date_utc": "2026-12-09T00:56:15+00:00",
      "wall_seconds": 4183.7,
      "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
      "versions": {
       "openram": "1.2.48",
-      "openram_path": "<local-path>",
+      "openram_path": "<work>/tools/openram/venv/lib/python3.12/site-packages/openram",
       "ngspice": "42",
       "python": "3.12.3",
       "numpy": "1.26.4",
@@ -2558,7 +2922,7 @@
        "0002-optional-skip-signal-routing.patch"
       ]
      },
-     "config_file": "word_size = 64\nnum_words = 1024\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 1\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w64_d1024_b1_1rw1r_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "config_file": "word_size = 64\nnum_words = 1024\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 1\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<work>/runs/openram/freepdk45_w64_d1024_b1_1rw1r_analytical_npp/out/\"\noutput_name = \"freepdk45_w64_d1024_b1_1rw1r_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
      "record_sha256": "af7312887b6c55ca6d604b07be3beb9680713014dcf82fe12e96bbd5fdf4886e",
      "gds": {
       "file": "freepdk45_w64_d1024_b1_1rw1r_analytical_npp.gds",
@@ -2654,13 +3018,13 @@
     "analytical": {
      "name": "freepdk45_w128_d256_b1_1rw1r_analytical_npp",
      "status": "ok",
-     "command": "python <local-path> -v <local-path>",
+     "command": "<work>/tools/openram/venv/bin/python <work>/tools/openram/venv/lib/python3.12/site-packages/openram/sram_compiler.py -v <work>/runs/openram/freepdk45_w128_d256_b1_1rw1r_analytical_npp/freepdk45_w128_d256_b1_1rw1r_analytical_npp_config.py",
      "date_utc": "2026-12-09T00:19:29+00:00",
      "wall_seconds": 1760.5,
      "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
      "versions": {
       "openram": "1.2.48",
-      "openram_path": "<local-path>",
+      "openram_path": "<work>/tools/openram/venv/lib/python3.12/site-packages/openram",
       "ngspice": "42",
       "python": "3.12.3",
       "numpy": "1.26.4",
@@ -2670,7 +3034,7 @@
        "0002-optional-skip-signal-routing.patch"
       ]
      },
-     "config_file": "word_size = 128\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 1\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w128_d256_b1_1rw1r_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "config_file": "word_size = 128\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 1\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<work>/runs/openram/freepdk45_w128_d256_b1_1rw1r_analytical_npp/out/\"\noutput_name = \"freepdk45_w128_d256_b1_1rw1r_analytical_npp\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
      "record_sha256": "885de3d0a362c700e5fa4821eb791e99256201cc96a43cab5f06e1f8d995049d",
      "gds": {
       "file": "freepdk45_w128_d256_b1_1rw1r_analytical_npp.gds",
@@ -2766,13 +3130,13 @@
     "analytical": {
      "name": "freepdk45_w128_d512_b1_1rw1r_analytical_npp_nr",
      "status": "ok",
-     "command": "python <local-path> -v <local-path>",
+     "command": "<work>/tools/openram/venv/bin/python <work>/tools/openram/venv/lib/python3.12/site-packages/openram/sram_compiler.py -v <work>/runs/openram/freepdk45_w128_d512_b1_1rw1r_analytical_npp_nr/freepdk45_w128_d512_b1_1rw1r_analytical_npp_nr_config.py",
      "date_utc": "2026-12-09T02:10:45+00:00",
      "wall_seconds": 2863.0,
      "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
      "versions": {
       "openram": "1.2.48",
-      "openram_path": "<local-path>",
+      "openram_path": "<work>/tools/openram/venv/lib/python3.12/site-packages/openram",
       "ngspice": "42",
       "python": "3.12.3",
       "numpy": "1.26.4",
@@ -2782,7 +3146,7 @@
        "0002-optional-skip-signal-routing.patch"
       ]
      },
-     "config_file": "word_size = 128\nnum_words = 512\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 1\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\nskip_signal_routing = True\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w128_d512_b1_1rw1r_analytical_npp_nr\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "config_file": "word_size = 128\nnum_words = 512\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 1\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\nskip_signal_routing = True\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<work>/runs/openram/freepdk45_w128_d512_b1_1rw1r_analytical_npp_nr/out/\"\noutput_name = \"freepdk45_w128_d512_b1_1rw1r_analytical_npp_nr\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
      "record_sha256": "48bc8a7a9a582149cc5a690ebc990d09d38b4e2cc623a859a22e81a2345950ef",
      "gds": {
       "file": "freepdk45_w128_d512_b1_1rw1r_analytical_npp_nr.gds",
@@ -2878,13 +3242,13 @@
     "analytical": {
      "name": "freepdk45_w256_d256_b1_1rw1r_analytical_npp_nr",
      "status": "ok",
-     "command": "python <local-path> -v <local-path>",
+     "command": "<work>/tools/openram/venv/bin/python <work>/tools/openram/venv/lib/python3.12/site-packages/openram/sram_compiler.py -v <work>/runs/openram/freepdk45_w256_d256_b1_1rw1r_analytical_npp_nr/freepdk45_w256_d256_b1_1rw1r_analytical_npp_nr_config.py",
      "date_utc": "2026-12-09T02:14:21+00:00",
      "wall_seconds": 2915.9,
      "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
      "versions": {
       "openram": "1.2.48",
-      "openram_path": "<local-path>",
+      "openram_path": "<work>/tools/openram/venv/lib/python3.12/site-packages/openram",
       "ngspice": "42",
       "python": "3.12.3",
       "numpy": "1.26.4",
@@ -2894,7 +3258,7 @@
        "0002-optional-skip-signal-routing.patch"
       ]
      },
-     "config_file": "word_size = 256\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 1\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\nskip_signal_routing = True\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<local-path>\"\noutput_name = \"freepdk45_w256_d256_b1_1rw1r_analytical_npp_nr\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
+     "config_file": "word_size = 256\nnum_words = 256\nnum_banks = 1\ntech_name = \"freepdk45\"\nnum_rw_ports = 1\nnum_r_ports = 1\nnum_w_ports = 0\nnominal_corner_only = True\nprocess_corners = [\"TT\"]\nsupply_voltages = [1.0]\ntemperatures = [25.0]\nroute_supplies = False\nperimeter_pins = False\nskip_signal_routing = True\ncheck_lvsdrc = False\nuse_conda = False\nspice_name = \"ngspice\"\nnum_sim_threads = 1\nkeep_temp = True\nanalytical_delay = True\nmodel_name = \"elmore\"\nnetlist_only = False\noutput_path = \"<work>/runs/openram/freepdk45_w256_d256_b1_1rw1r_analytical_npp_nr/out/\"\noutput_name = \"freepdk45_w256_d256_b1_1rw1r_analytical_npp_nr\"\nuse_specified_load_slew = [[0.2091, 0.005]]\n",
      "record_sha256": "ca0add43a28f08f42522a97eb0ac53c75f4fb44fce195f2265a6c55d41fbcdd4",
      "gds": {
       "file": "freepdk45_w256_d256_b1_1rw1r_analytical_npp_nr.gds",
@@ -5571,9 +5935,9 @@
    "source": "https://github.com/HewlettPackard/cacti",
    "commit": "1ffd8dfb10303d306ecd8d215320aea07651e878",
    "binary_sha256": "3f69be0d8a5eb8d87d95fc368f08bb38d5bd1de65619dc44a5b83badf66230fa",
-   "template": "<local-path>",
+   "template": "<work>/tools/cacti-src/cache.cfg",
    "template_sha256": "8a1a784920aa38488acc80abbfd43f53edd8bc9d2ad065c95088869f0c101591",
-   "command": "cd <local-path> && <local-path> -infile <work>/<name>.cfg   (driver: CACTI reference calculations --temp-k 300 --cell itrs-hp --periph itrs-hp)",
+   "command": "cd <work>/tools/cacti-src && <work>/tools/cacti-src/cacti -infile <work>/<name>.cfg   (driver: validation/sram/cacti_run.py --temp-k 300 --cell itrs-hp --periph itrs-hp)",
    "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
    "date_utc": "2026-12-08T23:28:55+00:00"
   }

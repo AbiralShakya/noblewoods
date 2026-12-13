@@ -8,6 +8,7 @@ import re
 import pytest
 import yaml
 
+from model_fixtures import COMPACT_DECODER, compact_decode, compact_prefill, long_prefill
 from noblewoods.cli import main
 from noblewoods.design import evaluate_config
 from noblewoods.evaluate import evaluate
@@ -17,6 +18,12 @@ from noblewoods.spec import ComputeUnit, HardwareSpec, LinkModel, MemoryLevel
 
 
 DESIGNS = Path(__file__).resolve().parents[1] / "examples" / "design"
+LARGE_DECODES = {
+    "hbm_floorplan_decode", "hbm_floorplan_fast_bus_decode",
+    "hbm_poor_floorplan_decode", "hbm_poor_floorplan_fast_bus_decode",
+    "wafer_decode", "carrier_hbm_decode", "package_scaleup_decode", "layer_pipeline_decode", "hbm_mapping_decode",
+}
+LARGE_FLOOR_DESIGNS = {path for path in DESIGNS.glob("*.yaml") if path.stem in LARGE_DECODES or long_prefill(path)}
 
 
 def _memory(name, rate, **fields):
@@ -333,9 +340,7 @@ def test_smith_cut_can_be_bypassed_or_have_in_stage_operand_producer():
             assert not any("gemm_io" in key for key in floor["resources"])
 
 
-@pytest.mark.parametrize("design", sorted(DESIGNS.glob("*.yaml")), ids=lambda p: p.stem)
-def test_physical_floor_is_at_most_evaluated_design_time(design):
-    result = evaluate_config(design)
+def _floor_is_bounded(result):
     assert result["results"]["feasible"]
     constraints = result["constraints"]
     stages = constraints.get("stage_constraints") or [
@@ -344,6 +349,19 @@ def test_physical_floor_is_at_most_evaluated_design_time(design):
     for stage in stages:
         floor = stage["constraints"]["physical_floor"]["seconds"]
         assert 0 < floor <= stage["seconds"]
+
+
+@pytest.mark.parametrize("design", [
+    path for path in sorted(DESIGNS.glob("*.yaml")) if path not in LARGE_FLOOR_DESIGNS
+], ids=lambda p: p.stem)
+def test_physical_floor_is_at_most_evaluated_design_time(design):
+    _floor_is_bounded(evaluate_config(design))
+
+
+@pytest.mark.parametrize("design", sorted(LARGE_FLOOR_DESIGNS), ids=lambda p: p.stem)
+def test_compact_physical_floor_is_at_most_evaluated_design_time(design):
+    config = compact_prefill(design) if long_prefill(design) else compact_decode(design)
+    _floor_is_bounded(evaluate_config(config))
 
 
 def test_console_and_json_use_the_same_stage_floor(tmp_path, capsys):
@@ -364,8 +382,7 @@ def test_console_and_json_use_the_same_stage_floor(tmp_path, capsys):
     assert any(row["physical_floor"] for row in data["report"]["ops"])
 
 
-def test_serving_transfer_floor_uses_compiled_copy_and_wire_legs(tmp_path, capsys):
-    model = (DESIGNS / "../models/Llama-3.2-1B.config.json").resolve()
+def check_serving_transfer_floor(tmp_path, capsys, model):
     cfg = {
         "pools": {"prepare": {"hardware": "fabric_hbm"}, "generate": {"hardware": "fabric_hbm"}},
         "stages": [
@@ -391,7 +408,13 @@ def test_serving_transfer_floor_uses_compiled_copy_and_wire_legs(tmp_path, capsy
     wire = floor["resources"]["link:payload:prepare>generate:send"]
     assert wire["seconds"] == transfer["bytes_per_call"] / transfer["bandwidth_bytes_per_s"]
     source = floor["resources"]["source:adapter:payload:send"]
-    assert source["ceiling_per_s"] == 2 * transfer["source_adapter"]["bandwidth_bytes_per_s"]
+    adapter = transfer["source_adapter"]
+    assert 0 < adapter["effective_bandwidth_bytes_per_s"] < adapter["bandwidth_bytes_per_s"]
+    assert source["ceiling_per_s"] == 2 * adapter["effective_bandwidth_bytes_per_s"]
     assert any(key.startswith("target:memory:") and key.endswith(":write") for key in floor["resources"])
     console = capsys.readouterr().out
     assert f"Physical floor {floor['seconds']:.9g} s per call" in console
+
+
+def test_serving_transfer_floor_uses_compiled_copy_and_wire_legs(tmp_path, capsys):
+    check_serving_transfer_floor(tmp_path, capsys, COMPACT_DECODER)

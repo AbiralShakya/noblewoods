@@ -1,0 +1,19 @@
+hardware: fabric_hbm_in_package
+workload:
+  model: ../models/Llama-3.2-1B.config.json
+  phase: decode
+  batch: 4
+  context: 128
+  parallelism:
+    pp: 2
+    tp: 2
+    microbatches: 2
+  pipeline:
+    schedule: forward
+    stages:
+    - name: input_layers
+      layers: 8
+      ranks: [0, 1]
+    - name: output_layers
+      layers: 8
+      ranks: [2, 3]

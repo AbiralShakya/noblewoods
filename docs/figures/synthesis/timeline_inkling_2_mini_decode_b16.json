@@ -1,0 +1,112 @@
+{
+ "commit": "cc01cea8f1bf1c353f4c90feb9cb95ac31a83f45",
+ "config": "inkling_2_mini__hybrid_bond_3d__decode__b16__4096",
+ "input": {
+  "build_example_sha256": "00287322265707cca574d0e3e1592309fee4f303b43dfe2b1bff228b5f06f8d5",
+  "configuration_sha256": "295f5229cb96604e0a2bb2e9db0fa4bb233bcf6d2759f9c76c999d2981cff3b8",
+  "model_files_sha256": {
+   "_source.json": "8ebb08308a8ee5ec280ba5616f6744c48041f9c920b21eca4fa73e318d63b370",
+   "config.json": "a7a349601f0984c4abf999c480ef775d8567d21f5f84b4e8a3e035b44f288dc2",
+   "hf_quant_config.json": "7c656207d3ce37879c7be209a036b0dde43bf01f78159bff06880b868ed57143"
+  }
+ },
+ "kernel_timelines": [
+  {
+   "checks": {
+    "kernels": 9830,
+    "last_kernel_end_within_step": true,
+    "rebuilt": 9830,
+    "unresolved": 0,
+    "unresolved_examples": []
+   },
+   "critical_seconds_by_role": {
+    "causal_completion": 0.00027745807984553303,
+    "overlapped_core": 0.12669855110024197
+   },
+   "label": null,
+   "lanes": {
+    "compute:mxu": {
+     "busy_fraction": 0.12168807503034113,
+     "busy_s": 0.015451466132160478,
+     "intervals": 1354
+    },
+    "compute:vpu": {
+     "busy_fraction": 0.6956379882095941,
+     "busy_s": 0.08832933557692306,
+     "intervals": 8496
+    },
+    "kernel:mxu": {
+     "busy_fraction": 0.40463561855967484,
+     "busy_s": 0.051379016016826005,
+     "intervals": 905
+    },
+    "kernel:vpu": {
+     "busy_fraction": 0.8951632722945704,
+     "busy_s": 0.11366425988055773,
+     "intervals": 9189
+    },
+    "link:carrier_bond": {
+     "busy_fraction": 0.0025394225188547616,
+     "busy_s": 0.0003224457370662379,
+     "intervals": 1304
+    },
+    "link:hbm_attachment": {
+     "busy_fraction": 0.036756065295399876,
+     "busy_s": 0.0046671384843728035,
+     "intervals": 1703
+    },
+    "link:logic_controller_to_bank": {
+     "busy_fraction": 0.21741197117526564,
+     "busy_s": 0.02760610444781271,
+     "intervals": 2336
+    },
+    "link:sram_die_controller_to_bank": {
+     "busy_fraction": 0.0028334846989277124,
+     "busy_s": 0.0003597845791426991,
+     "intervals": 1304
+    },
+    "memory:hbm": {
+     "busy_fraction": 0.08822907983203222,
+     "busy_s": 0.011202976450703308,
+     "intervals": 1703
+    },
+    "memory:local": {
+     "busy_fraction": 0.09124650652366467,
+     "busy_s": 0.01158611725000029,
+     "intervals": 905
+    },
+    "memory:sram": {
+     "busy_fraction": 0.0020845414161452546,
+     "busy_s": 0.00026468674999274454,
+     "intervals": 9321
+    },
+    "memory:stacked": {
+     "busy_fraction": 0.0021896567453537075,
+     "busy_s": 0.0002780338749992856,
+     "intervals": 1304
+    },
+    "memory_completion": {
+     "busy_fraction": 0.0021851220686720553,
+     "busy_s": 0.0002774580798513274,
+     "intervals": 9822
+    },
+    "vector_dependency": {
+     "busy_fraction": 0.0005180667727251129,
+     "busy_s": 6.578205128944525e-05,
+     "intervals": 7445
+    }
+   },
+   "last_kernel_end_s": 0.1269760091800933,
+   "overlap": {
+    "hidden_by_overlap_s": 0.03411793561883093,
+    "kernels_overlapping_in_time": 0,
+    "overlapped_service_s": 0.16081648671907095
+   },
+   "phase": "decode",
+   "schedule_model": "list schedule in dependency order; units overlap only if concurrent_with; no memory-bandwidth contention between concurrent kernels",
+   "step_time_s": 0.1269760091800933,
+   "workload": "thinkingmachines/Inkling-2-Mini:decode"
+  }
+ ],
+ "schema": "noblewoods.timeline/1"
+}

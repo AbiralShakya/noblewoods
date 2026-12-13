@@ -1,0 +1,120 @@
+[
+{
+"pattern": "model.embed_tokens.weight",
+"dtype": "BF16",
+"shape": [
+49152,
+576
+],
+"count": 1,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.layers.N.input_layernorm.weight",
+"dtype": "BF16",
+"shape": [
+576
+],
+"count": 30,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.layers.N.mlp.down_proj.weight",
+"dtype": "BF16",
+"shape": [
+576,
+1536
+],
+"count": 30,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.layers.N.mlp.gate_proj.weight",
+"dtype": "BF16",
+"shape": [
+1536,
+576
+],
+"count": 30,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.layers.N.mlp.up_proj.weight",
+"dtype": "BF16",
+"shape": [
+1536,
+576
+],
+"count": 30,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.layers.N.post_attention_layernorm.weight",
+"dtype": "BF16",
+"shape": [
+576
+],
+"count": 30,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.layers.N.self_attn.k_proj.weight",
+"dtype": "BF16",
+"shape": [
+192,
+576
+],
+"count": 30,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.layers.N.self_attn.o_proj.weight",
+"dtype": "BF16",
+"shape": [
+576,
+576
+],
+"count": 30,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.layers.N.self_attn.q_proj.weight",
+"dtype": "BF16",
+"shape": [
+576,
+576
+],
+"count": 30,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.layers.N.self_attn.v_proj.weight",
+"dtype": "BF16",
+"shape": [
+192,
+576
+],
+"count": 30,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.norm.weight",
+"dtype": "BF16",
+"shape": [
+576
+],
+"count": 1,
+"kind": "param",
+"group": "text"
+}
+]

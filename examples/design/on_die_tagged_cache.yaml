@@ -1,0 +1,61 @@
+hardware:
+  format: noblewoods.fabric/1
+  name: on-die tagged SRAM
+  classification: exploratory
+  source: Independent on-die SRAM arrays and one weight-stationary engine within the stated die budget.
+  timing_pipeline: compact
+  logic:
+    profile: banked_45nm
+    array_count: 1
+  dies:
+    - name: compute
+      role: logic
+      node: freepdk45
+      area_mm2: 100
+      source: Explicit on-die placement budget for the reference hierarchy.
+  tiers:
+    - name: scratch
+      technology: sram
+      attachment: on_die
+      host: compute
+      size: 128KiB
+      regions: 1
+      active_banks_per_region: 8
+      classes: []
+    - name: tagged
+      kind: cache
+      host: compute
+      size: 2KiB
+      cache:
+        line_bytes: 64
+        ways: 32
+        banks: 1
+        slices: 1
+        replacement: lru
+        write_policy: write_back
+        write_allocate: true
+        inclusivity: non_inclusive
+        next_tier: backing
+      arrays:
+        clock_ghz: 0.2
+        address_bits: 20
+        data_word_bits: 64
+        tag_word_bits: 64
+        control:
+          area_mm2: 1
+          leakage_w: 0.01
+          energy_pj_per_request: 100
+          latency_ns: 5
+          source: Explicit exploratory control budgets for routing, tag comparison, way selection and LRU update.
+    - name: backing
+      technology: sram
+      attachment: on_die
+      host: compute
+      size: 256KiB
+      regions: 1
+      active_banks_per_region: 8
+  system:
+    packages: 1
+    ranks_per_package: 1
+workload:
+  model: on_die_tagged_cache.json

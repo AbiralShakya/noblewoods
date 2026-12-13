@@ -1,0 +1,3 @@
+hardware: ../systems/two_rank_wire.yaml
+workload:
+  model: network_pair_reduce.json

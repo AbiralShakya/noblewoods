@@ -310,7 +310,7 @@ def _build_projection(ops, units, hw, homes, local, budgets, shard_width=None, e
         required.add("Z")
     if binding.epilogue:
         required.add("A")
-    if not _local_sram(local) or not all(may_hold(local, r) for r in required):
+    if not _local_sram(hw, local) or not all(may_hold(local, r) for r in required):
         return None, f"projection needs local SRAM supporting operand roles {sorted(required)}"
     budget = budgets[local.name]
     if shard_width is not None:
@@ -383,6 +383,7 @@ def _build_projection(ops, units, hw, homes, local, budgets, shard_width=None, e
     traffic = [{} for _ in ops]
     native = defaultdict(float)
     panels, lane_work = [], []
+    edge_demands = []
     loads = values = macs = 0.0
     used_names = set(homes)
     generated = []
@@ -450,7 +451,7 @@ def _build_projection(ops, units, hw, homes, local, budgets, shard_width=None, e
                         slot.write_bytes += count * factor / 8
             cf, kf = math.ceil(n / cols) * len(halves), math.ceil(mat.k / rows)
             folds = cf * kf
-            fill = sum(unit.shape) - 2
+            fill = unit.array_edge_cycles(sum(unit.shape) - 2)
             load = math.ceil(rows / (unit.weight_load_rows_per_cycle or 1))
             if unit.fold_pipelining == "none":
                 cycles = folds * (m + load + fill)
@@ -458,6 +459,7 @@ def _build_projection(ops, units, hw, homes, local, budgets, shard_width=None, e
                 cycles = folds * max(m + fill, load)
             else:
                 cycles = cf * (kf * max(m, load) + fill)
+            edge_demands.append((cf if unit.fold_pipelining == "pipelined" else folds, reps))
             loads += folds * reps
             post_array = len(ops) - 1 if binding.epilogue == "shard_max" else None
             panels.append(Panel(m, n, reps, cycles, ingress, part, dict(resident_reads), boundary,
@@ -493,6 +495,8 @@ def _build_projection(ops, units, hw, homes, local, budgets, shard_width=None, e
         return wave_peak_sum(pairs, unit.count)
     total = sum(p.repetitions for p in panels)
     array_cycles = waves((p.array_cycles, p.repetitions) for p in panels)
+    edge_count = waves(edge_demands)
+    edges = (unit.array_edge_cycles(sum(unit.shape) - 2) * edge_count, edge_count, unit.array_edge_basis)
     actions = tuple(NativeAction(component, storage, None if role == "None" else role, verb, amount,
                                  "operations" if verb == "compute" else "bits", ops[idx].name)
                     for (idx, component, storage, role, verb), amount in sorted(native.items()))
@@ -513,6 +517,7 @@ def _build_projection(ops, units, hw, homes, local, budgets, shard_width=None, e
     members = []
     for idx, op in enumerate(ops):
         member = MappingResult(array_cycles if idx == binding.matrix else 0.0, 0.0,
+                               pipeline_edges=edges if idx == binding.matrix else None,
                                accesses=traffic[idx], model="AccelForge joined projection schedule")
         if idx == binding.matrix:
             member.issued_macs = macs
@@ -528,7 +533,87 @@ def _build_projection(ops, units, hw, homes, local, budgets, shard_width=None, e
                 for cls in ("add", "exp"):
                     member.issued_vector_ops[cls] += issued
         members.append(member)
-    return GroupMapping(plan, tuple(members), tuple(generated)), None
+    stream = ()
+    if any(level.kind == "cache" for level in hw.memory) and not stitch:
+        stream = _projection_cache_stream(mat, binding, panels, role_names, rows, cols, width, tile_m, tile_n)
+    return GroupMapping(plan, tuple(members), tuple(generated), cache_stream=stream), None
+
+
+def _projection_cache_stream(mat, binding, panels, role_names, rows, cols, width, tile_m, tile_n):
+    """Ordered resident requests of a joined projection in its native panel order.
+
+    Operands are row-major: A is m by k, B is k by n and the written result is
+    m by its output width, one instance after another. A packed gate/up
+    weight holds the gate columns before the up columns of every row. Each
+    panel streams the weight rows of every column fold and reduction fold,
+    reads its input rows once per panel or once per fold as the schedule
+    issues them, and writes its output rows after the epilogue. A schedule
+    whose per-panel resident volumes differ from this order emits no stream
+    and keeps the ordinary backing route.
+    """
+    from noblewoods.cache_stream import Repeat, scan_bits as scan
+
+    if binding.bias or binding.epilogue not in (None, "pointwise", "gated_pair"):
+        return ()
+    out = "Y" if binding.epilogue else "Z"
+    names = binding.names
+    aw, bw, ow = (binding.widths[role] for role in ("A", "B", out))
+    a_row, b_row, o_row = mat.k * aw, mat.n * bw, width * ow
+    a_inst, b_inst, o_inst = mat.m * a_row, mat.k * b_row, mat.m * o_row
+    halves = 2 if binding.epilogue == "gated_pair" else 1
+
+    def runs(size, tile):
+        whole, tail = divmod(size, tile)
+        return ([(0, tile, whole)] if whole else []) + ([(whole * tile, tail, 1)] if tail else [])
+
+    by_shape = {(panel.rows, panel.columns): panel for panel in panels}
+    row_panels = []
+    for row_start, m, rm in runs(mat.m, tile_m):
+        column_panels = []
+        for col_start, n, rn in runs(width, tile_n):
+            panel = by_shape.get((m, n))
+            if panel is None:
+                return ()
+            resident = defaultdict(lambda: [0.0, 0.0])
+            for level in panel.operand_traffic_by_level.values():
+                for role, traffic in level.items():
+                    tensor = role_names.get(role)
+                    if tensor in (names["A"], names["B"], names[out]):
+                        resident[tensor][0] += traffic.read_bytes
+                        resident[tensor][1] += traffic.write_bytes
+            folds = runs(n, cols)
+            fold_count = halves * sum(count for _, _, count in folds)
+            a_once = m * a_row / 8
+            a_reads = resident[names["A"]][0]
+            if a_reads not in (a_once, a_once * fold_count) or a_once == 0:
+                return ()
+            per_fold = a_reads != a_once
+            expected = {names["B"]: [n * mat.k * bw * halves / 8, float()], names[out]: [float(), m * n * ow / 8]}
+            if names["A"] not in expected:
+                expected[names["A"]] = [a_reads, 0.0]
+            if any(tuple(resident[tensor]) != tuple(value) for tensor, value in expected.items()):
+                return ()
+            body = []
+            if not per_fold:
+                body.append(Repeat(m, (scan(names["A"], row_start * a_row, (a_inst, tile_m * a_row, 0, a_row),
+                                            a_row),)))
+            for half in range(halves):
+                for fold_start, fold_width, fold_runs in folds:
+                    reductions = []
+                    if per_fold:
+                        reductions.append(Repeat(m, (scan(names["A"], row_start * a_row,
+                                                          (a_inst, tile_m * a_row, 0, 0, a_row), a_row),)))
+                    for k_start, k_width, k_runs in runs(mat.k, rows):
+                        start = (half * width + col_start + fold_start) * bw + k_start * b_row
+                        weights = scan(names["B"], start, (b_inst, 0, tile_n * bw, cols * bw, rows * b_row, b_row),
+                                       fold_width * bw)
+                        reductions.append(Repeat(k_runs, (Repeat(k_width, (weights,)),)))
+                    body.append(Repeat(fold_runs, tuple(reductions)))
+            body.append(Repeat(m, (scan(names[out], row_start * o_row + col_start * ow,
+                                        (o_inst, tile_m * o_row, tile_n * ow, o_row), n * ow, write=True),)))
+            column_panels.append(Repeat(rn, tuple(body)))
+        row_panels.append(Repeat(rm, tuple(column_panels)))
+    return (Repeat(mat.count, tuple(row_panels)),)
 
 
 @lru_cache

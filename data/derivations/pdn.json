@@ -1,0 +1,2184 @@
+{
+ "schema": 1,
+ "tech": "45nm_freepdk45_vtl",
+ "vdd": 1.1,
+ "grid": {
+  "name": "nangate45_orfs_m1_m4_m7",
+  "source": "OpenROAD-flow-scripts 26Q4-689-g5878d7927 (the version that routed the repository's NanGate45 blocks, docs/backends/OPENROAD.md), flow/designs/nangate45/gcd/grid_strategy-M1-M4-M7.tcl (sha256 fb7ffd96a90284f7ca84ef75ef18ae7ec7073c211ff0c1c883d570aa2ab97c23), the PDN_TCL of every block in physical/openroad/flow/nangate45: add_pdn_stripe metal1 -width 0.17 -followpins, metal4 -width 0.48 -pitch 28.0, metal7 -width 1.40 -pitch 15.0; add_pdn_connect metal1-metal4 and metal4-metal7. Layer directions from flow/platforms/nangate45/lef/NangateOpenCellLibrary.tech.lef (sha256 834a79295054cd4209178d1bade67c353863c47bb4b3c22ee38b862b7cec37f2): metal1 and metal7 HORIZONTAL, metal4 VERTICAL. Followpin rails sit on every cell row boundary (SITE FreePDK45_38x28_10R_NP_162NW_34O SIZE 0.19 BY 1.4) and alternate VDD/VSS, so one net has a rail every 2.8 um. pdngen places one stripe of each net per pitch. The platform default (flow/platforms/nangate45/grid_strategy-M1-M4-M7.tcl, sha256 7a4db980e37d5cd4329f14b734ad612825d14a0365a3d2ada8d8b8fe62e4f3cf) doubles the metal4 and metal7 pitches (56 and 30 um); the derivation reports it as a sensitivity.",
+  "sheet_ohm_sq_tt": [
+   0.7121401176913335,
+   12.250000000000004
+  ]
+ },
+ "ir_budget_frac": 0.025,
+ "budget_source": "design: static supply collapse budget (VDD drop + VSS rise)",
+ "reference_tile": {
+  "config": "examples/design/hbm_decode.yaml",
+  "arrays": 8,
+  "shape": [
+   64,
+   64
+  ],
+  "clock_ghz": 0.39,
+  "array_area_mm2": 26.529027532673254,
+  "array_leakage_w": 0.3067785447128711,
+  "local_sram_w_per_array": 0.22550205970486703,
+  "local_sram_area_mm2_per_array": 3.063044688,
+  "formats": {
+   "int8": {
+    "energy_pj_per_mac": 1.7927004083539597,
+    "macs_per_cycle": 4096.0,
+    "mac_w": 2.8637313403209492,
+    "array_w_per_mm2": 0.11951097269317573,
+    "tile_w_per_mm2": 0.11554284922703464
+   },
+   "bf16": {
+    "energy_pj_per_mac": 6.127925621679687,
+    "macs_per_cycle": 2048.0,
+    "mac_w": 4.894496752547999,
+    "array_w_per_mm2": 0.19605977983380501,
+    "tile_w_per_mm2": 0.18416816877489453
+   }
+  },
+  "design_format": "bf16",
+  "design_w_per_mm2": 0.19605977983380501,
+  "scope": "Peak over the array footprint: every PE active each cycle (MAC energy as characterized, operands as in that characterization). The array is the densest block, so its density bounds the tile average from above."
+ },
+ "options": [
+  {
+   "option": "microbump",
+   "kind": "microbump",
+   "pitch_um": 50.0,
+   "source": "tech vertical.microbump reference pitch",
+   "feasible": true,
+   "pad_um": 25.0,
+   "pad_shape": "disk",
+   "sites_per_pad_cell": 3,
+   "pad_spacing_um": 150.0,
+   "pg_site_fraction": 0.2222222222222222,
+   "signal_site_fraction_max": 0.7777777777777778,
+   "static_collapse_v": 0.016408442916344534,
+   "budget_v": 0.027500000000000004,
+   "grid_drop_v": 0.0081967823262988,
+   "bond_drop_v": 7.4391318734667604e-06,
+   "r_bond_ohm": 0.001855,
+   "sheet_ohm_sq": [
+    0.7121401176913335,
+    12.250000000000004
+   ],
+   "current_per_pad_a": 0.0040103136784187384,
+   "loss_w_per_mm2": {
+    "die_grid": 0.0021923770327305398,
+    "bond": 2.651844649575517e-06
+   },
+   "loss_fraction": 0.011195712242667959,
+   "lattice": {
+    "nodes": [
+     54,
+     224
+    ],
+    "pad_nodes": 27
+   },
+   "scope": "static IR only (no first-droop L di/dt, no electromigration limit, no clock or repair lanes): the P/G share is a lower bound and the signal share an upper bound",
+   "sites_per_mm2": 400.0,
+   "pg_sites_per_mm2": 88.88888888888889,
+   "signal_sites_per_mm2_max": 311.1111111111111,
+   "loss_by_die": {
+    "this_die_w_per_mm2": 0.0021937029550553274,
+    "other_side_w_per_mm2": 1.3259223247877586e-06,
+    "other_side": "the package or interposer",
+    "rule": "grid I^2R on the die that carries it; bond I^2R split half to each side"
+   }
+  },
+  {
+   "option": "interposer",
+   "kind": "microbump",
+   "pitch_um": 50.0,
+   "shoreline_depth_um": 1200.0,
+   "source": "tech interposer bump_pitch_um: the die's microbumps onto the interposer",
+   "feasible": true,
+   "pad_um": 25.0,
+   "pad_shape": "disk",
+   "sites_per_pad_cell": 3,
+   "pad_spacing_um": 150.0,
+   "pg_site_fraction": 0.2222222222222222,
+   "signal_site_fraction_max": 0.7777777777777778,
+   "static_collapse_v": 0.016408442916344534,
+   "budget_v": 0.027500000000000004,
+   "grid_drop_v": 0.0081967823262988,
+   "bond_drop_v": 7.4391318734667604e-06,
+   "r_bond_ohm": 0.001855,
+   "sheet_ohm_sq": [
+    0.7121401176913335,
+    12.250000000000004
+   ],
+   "current_per_pad_a": 0.0040103136784187384,
+   "loss_w_per_mm2": {
+    "die_grid": 0.0021923770327305398,
+    "bond": 2.651844649575517e-06
+   },
+   "loss_fraction": 0.011195712242667959,
+   "lattice": {
+    "nodes": [
+     54,
+     224
+    ],
+    "pad_nodes": 27
+   },
+   "scope": "static IR only (no first-droop L di/dt, no electromigration limit, no clock or repair lanes): the P/G share is a lower bound and the signal share an upper bound",
+   "sites_per_mm2": 400.0,
+   "pg_sites_per_mm2": 88.88888888888889,
+   "signal_sites_per_mm2_max": 311.1111111111111,
+   "loss_by_die": {
+    "this_die_w_per_mm2": 0.0021937029550553274,
+    "other_side_w_per_mm2": 1.3259223247877586e-06,
+    "other_side": "the package or interposer",
+    "rule": "grid I^2R on the die that carries it; bond I^2R split half to each side"
+   },
+   "signal_bumps_lost_per_mm_shoreline": 106.66666666666666
+  },
+  {
+   "option": "attachment hybrid_sram",
+   "kind": "hybrid_bond",
+   "pitch_um": 9.0,
+   "attachment": "hybrid_sram",
+   "source": "fabric catalog attachment hybrid_sram",
+   "feasible": true,
+   "pad_um": 5.124995999999999,
+   "pad_shape": "square",
+   "sites_per_pad_cell": 19,
+   "pad_spacing_um": 171.0,
+   "pg_site_fraction": 0.00554016620498615,
+   "signal_site_fraction_max": 0.9944598337950139,
+   "static_collapse_v": 0.026696486952670104,
+   "budget_v": 0.027500000000000004,
+   "grid_drop_v": 0.01333465109239897,
+   "bond_drop_v": 1.3592383936081562e-05,
+   "r_bond_ohm": 0.0026079999999999996,
+   "sheet_ohm_sq": [
+    0.7121401176913335,
+    12.250000000000004
+   ],
+   "current_per_pad_a": 0.005211803656472992,
+   "loss_w_per_mm2": {
+    "die_grid": 0.0038052780668201007,
+    "bond": 4.84530873077218e-06
+   },
+   "loss_fraction": 0.019433477783054837,
+   "lattice": {
+    "nodes": [
+     300,
+     1245
+    ],
+    "pad_nodes": 99
+   },
+   "scope": "static IR only (no first-droop L di/dt, no electromigration limit, no clock or repair lanes): the P/G share is a lower bound and the signal share an upper bound",
+   "sites_per_mm2": 12345.67901234568,
+   "pg_sites_per_mm2": 68.39711364180432,
+   "signal_sites_per_mm2_max": 12277.281898703875,
+   "loss_by_die": {
+    "this_die_w_per_mm2": 0.003807700721185487,
+    "other_side_w_per_mm2": 2.42265436538609e-06,
+    "other_side": "the bonded die",
+    "rule": "grid I^2R on the die that carries it; bond I^2R split half to each side"
+   }
+  },
+  {
+   "option": "attachment hybrid_sedram",
+   "kind": "hybrid_bond",
+   "pitch_um": 3.0,
+   "attachment": "hybrid_sedram",
+   "source": "fabric catalog attachment hybrid_sedram",
+   "feasible": true,
+   "pad_um": 1.708332,
+   "pad_shape": "square",
+   "sites_per_pad_cell": 55,
+   "pad_spacing_um": 165.0,
+   "pg_site_fraction": 0.0006611570247933885,
+   "signal_site_fraction_max": 0.9993388429752066,
+   "static_collapse_v": 0.02686710785732168,
+   "budget_v": 0.027500000000000004,
+   "grid_drop_v": 0.013319656528642428,
+   "bond_drop_v": 0.00011389740001841199,
+   "r_bond_ohm": 0.023471999999999996,
+   "sheet_ohm_sq": [
+    0.7121401176913335,
+    12.250000000000004
+   ],
+   "current_per_pad_a": 0.004852479550886674,
+   "loss_w_per_mm2": {
+    "die_grid": 0.0038652893363842642,
+    "bond": 4.060127122045941e-05
+   },
+   "loss_fraction": 0.01992193713017351,
+   "lattice": {
+    "nodes": [
+     711,
+     2949
+    ],
+    "pad_nodes": 175
+   },
+   "scope": "static IR only (no first-droop L di/dt, no electromigration limit, no clock or repair lanes): the P/G share is a lower bound and the signal share an upper bound",
+   "sites_per_mm2": 111111.11111111111,
+   "pg_sites_per_mm2": 73.46189164370983,
+   "signal_sites_per_mm2_max": 111037.6492194674,
+   "loss_by_die": {
+    "this_die_w_per_mm2": 0.003885589971994494,
+    "other_side_w_per_mm2": 2.0300635610229704e-05,
+    "other_side": "the bonded die",
+    "rule": "grid I^2R on the die that carries it; bond I^2R split half to each side"
+   }
+  }
+ ],
+ "bandwidth_density": {
+  "hybrid_sram": {
+   "pitch_um": 9,
+   "gbps_per_lane": 2,
+   "declared_data_fraction": 0.25,
+   "declared_gbps_per_mm2": 6172.83950617284,
+   "pdn_data_fraction_max": 0.9944598337950139,
+   "pdn_gbps_per_mm2_max": 24554.56379740775,
+   "label": "upper bound: static P/G pads only (no first-droop L di/dt, electromigration, clock or repair lanes); for the reference compute tile's peak power density"
+  },
+  "hybrid_sedram": {
+   "pitch_um": 3,
+   "gbps_per_lane": 0.26,
+   "declared_data_fraction": 0.25,
+   "declared_gbps_per_mm2": 7222.222222222223,
+   "pdn_data_fraction_max": 0.9993388429752066,
+   "pdn_gbps_per_mm2_max": 28869.788797061523,
+   "label": "upper bound: static P/G pads only (no first-droop L di/dt, electromigration, clock or repair lanes); for the reference compute tile's peak power density"
+  }
+ },
+ "maps": {
+  "microbump": [
+   {
+    "temp_c": 25.0,
+    "cell_um": 150.0,
+    "points_um": [
+     0.0,
+     18.75,
+     37.5,
+     56.25,
+     75.0,
+     93.75,
+     112.5,
+     131.25,
+     150.0
+    ],
+    "one_net_drop_mv": [
+     [
+      0.0,
+      1.4008,
+      2.5857,
+      3.165,
+      3.3284,
+      3.2103,
+      2.7031,
+      1.6874,
+      0.0
+     ],
+     [
+      4.6734,
+      4.6959,
+      4.7397,
+      4.7894,
+      4.8092,
+      4.7946,
+      4.7476,
+      4.7022,
+      4.6738
+     ],
+     [
+      6.6589,
+      6.6598,
+      6.6614,
+      6.6634,
+      6.6642,
+      6.6636,
+      6.6617,
+      6.66,
+      6.659
+     ],
+     [
+      7.8129,
+      7.8129,
+      7.813,
+      7.813,
+      7.8131,
+      7.8131,
+      7.813,
+      7.8129,
+      7.8129
+     ],
+     [
+      8.1968,
+      8.1968,
+      8.1968,
+      8.1968,
+      8.1968,
+      8.1968,
+      8.1968,
+      8.1968,
+      8.1968
+     ],
+     [
+      7.8398,
+      7.8398,
+      7.8399,
+      7.84,
+      7.84,
+      7.84,
+      7.8399,
+      7.8398,
+      7.8398
+     ],
+     [
+      6.7136,
+      6.7143,
+      6.7158,
+      6.7175,
+      6.7182,
+      6.7177,
+      6.7161,
+      6.7145,
+      6.7136
+     ],
+     [
+      4.7628,
+      4.7828,
+      4.8217,
+      4.866,
+      4.8837,
+      4.8706,
+      4.8287,
+      4.7884,
+      4.7632
+     ],
+     [
+      0.0,
+      1.4351,
+      2.5931,
+      3.1685,
+      3.3312,
+      3.2136,
+      2.7094,
+      1.7113,
+      0.0
+     ]
+    ],
+    "max_one_net_mv": 8.1967823262988,
+    "bond_drop_mv": 0.007439131873466761,
+    "supply_collapse_mv": 16.408442916344534,
+    "cell_centre_one_net_mv": 8.1967823262988
+   },
+   {
+    "temp_c": 50.0,
+    "cell_um": 150.0,
+    "points_um": [
+     0.0,
+     18.75,
+     37.5,
+     56.25,
+     75.0,
+     93.75,
+     112.5,
+     131.25,
+     150.0
+    ],
+    "one_net_drop_mv": [
+     [
+      0.0,
+      1.5384,
+      2.8398,
+      3.4759,
+      3.6554,
+      3.5257,
+      2.9687,
+      1.8532,
+      0.0
+     ],
+     [
+      5.1325,
+      5.1573,
+      5.2054,
+      5.2599,
+      5.2817,
+      5.2656,
+      5.2141,
+      5.1642,
+      5.1331
+     ],
+     [
+      7.3132,
+      7.3141,
+      7.3159,
+      7.3181,
+      7.3189,
+      7.3183,
+      7.3162,
+      7.3144,
+      7.3132
+     ],
+     [
+      8.5805,
+      8.5805,
+      8.5806,
+      8.5807,
+      8.5807,
+      8.5807,
+      8.5806,
+      8.5805,
+      8.5805
+     ],
+     [
+      9.0021,
+      9.0021,
+      9.0021,
+      9.0021,
+      9.0021,
+      9.0021,
+      9.0021,
+      9.0021,
+      9.0021
+     ],
+     [
+      8.6101,
+      8.6101,
+      8.6102,
+      8.6102,
+      8.6103,
+      8.6102,
+      8.6102,
+      8.6101,
+      8.6101
+     ],
+     [
+      7.3732,
+      7.374,
+      7.3756,
+      7.3775,
+      7.3783,
+      7.3777,
+      7.3759,
+      7.3742,
+      7.3732
+     ],
+     [
+      5.2308,
+      5.2527,
+      5.2954,
+      5.3441,
+      5.3636,
+      5.3492,
+      5.3031,
+      5.2588,
+      5.2312
+     ],
+     [
+      0.0,
+      1.5761,
+      2.8479,
+      3.4798,
+      3.6585,
+      3.5293,
+      2.9757,
+      1.8795,
+      0.0
+     ]
+    ],
+    "max_one_net_mv": 9.00211618985765,
+    "bond_drop_mv": 0.00817002658003487,
+    "supply_collapse_mv": 18.02057243287537,
+    "cell_centre_one_net_mv": 9.00211618985765
+   },
+   {
+    "temp_c": 100.0,
+    "cell_um": 150.0,
+    "points_um": [
+     0.0,
+     18.75,
+     37.5,
+     56.25,
+     75.0,
+     93.75,
+     112.5,
+     131.25,
+     150.0
+    ],
+    "one_net_drop_mv": [
+     [
+      0.0,
+      1.8137,
+      3.3479,
+      4.0979,
+      4.3095,
+      4.1565,
+      3.4998,
+      2.1848,
+      0.0
+     ],
+     [
+      6.0508,
+      6.08,
+      6.1367,
+      6.201,
+      6.2267,
+      6.2078,
+      6.147,
+      6.0882,
+      6.0515
+     ],
+     [
+      8.6217,
+      8.6227,
+      8.6249,
+      8.6274,
+      8.6285,
+      8.6277,
+      8.6253,
+      8.623,
+      8.6217
+     ],
+     [
+      10.1157,
+      10.1158,
+      10.1158,
+      10.1159,
+      10.116,
+      10.116,
+      10.1159,
+      10.1158,
+      10.1157
+     ],
+     [
+      10.6128,
+      10.6128,
+      10.6128,
+      10.6128,
+      10.6128,
+      10.6128,
+      10.6128,
+      10.6128,
+      10.6128
+     ],
+     [
+      10.1506,
+      10.1506,
+      10.1507,
+      10.1508,
+      10.1508,
+      10.1508,
+      10.1507,
+      10.1506,
+      10.1506
+     ],
+     [
+      8.6924,
+      8.6933,
+      8.6953,
+      8.6975,
+      8.6984,
+      8.6978,
+      8.6956,
+      8.6936,
+      8.6924
+     ],
+     [
+      6.1667,
+      6.1925,
+      6.2428,
+      6.3002,
+      6.3232,
+      6.3063,
+      6.252,
+      6.1997,
+      6.1672
+     ],
+     [
+      0.0,
+      1.858,
+      3.3574,
+      4.1024,
+      4.3131,
+      4.1608,
+      3.5081,
+      2.2157,
+      0.0
+     ]
+    ],
+    "max_one_net_mv": 10.612783916975367,
+    "bond_drop_mv": 0.009631815993171089,
+    "supply_collapse_mv": 21.24483146593708,
+    "cell_centre_one_net_mv": 10.612783916975367
+   }
+  ],
+  "interposer": [
+   {
+    "temp_c": 25.0,
+    "cell_um": 150.0,
+    "points_um": [
+     0.0,
+     18.75,
+     37.5,
+     56.25,
+     75.0,
+     93.75,
+     112.5,
+     131.25,
+     150.0
+    ],
+    "one_net_drop_mv": [
+     [
+      0.0,
+      1.4008,
+      2.5857,
+      3.165,
+      3.3284,
+      3.2103,
+      2.7031,
+      1.6874,
+      0.0
+     ],
+     [
+      4.6734,
+      4.6959,
+      4.7397,
+      4.7894,
+      4.8092,
+      4.7946,
+      4.7476,
+      4.7022,
+      4.6738
+     ],
+     [
+      6.6589,
+      6.6598,
+      6.6614,
+      6.6634,
+      6.6642,
+      6.6636,
+      6.6617,
+      6.66,
+      6.659
+     ],
+     [
+      7.8129,
+      7.8129,
+      7.813,
+      7.813,
+      7.8131,
+      7.8131,
+      7.813,
+      7.8129,
+      7.8129
+     ],
+     [
+      8.1968,
+      8.1968,
+      8.1968,
+      8.1968,
+      8.1968,
+      8.1968,
+      8.1968,
+      8.1968,
+      8.1968
+     ],
+     [
+      7.8398,
+      7.8398,
+      7.8399,
+      7.84,
+      7.84,
+      7.84,
+      7.8399,
+      7.8398,
+      7.8398
+     ],
+     [
+      6.7136,
+      6.7143,
+      6.7158,
+      6.7175,
+      6.7182,
+      6.7177,
+      6.7161,
+      6.7145,
+      6.7136
+     ],
+     [
+      4.7628,
+      4.7828,
+      4.8217,
+      4.866,
+      4.8837,
+      4.8706,
+      4.8287,
+      4.7884,
+      4.7632
+     ],
+     [
+      0.0,
+      1.4351,
+      2.5931,
+      3.1685,
+      3.3312,
+      3.2136,
+      2.7094,
+      1.7113,
+      0.0
+     ]
+    ],
+    "max_one_net_mv": 8.1967823262988,
+    "bond_drop_mv": 0.007439131873466761,
+    "supply_collapse_mv": 16.408442916344534,
+    "cell_centre_one_net_mv": 8.1967823262988
+   },
+   {
+    "temp_c": 50.0,
+    "cell_um": 150.0,
+    "points_um": [
+     0.0,
+     18.75,
+     37.5,
+     56.25,
+     75.0,
+     93.75,
+     112.5,
+     131.25,
+     150.0
+    ],
+    "one_net_drop_mv": [
+     [
+      0.0,
+      1.5384,
+      2.8398,
+      3.4759,
+      3.6554,
+      3.5257,
+      2.9687,
+      1.8532,
+      0.0
+     ],
+     [
+      5.1325,
+      5.1573,
+      5.2054,
+      5.2599,
+      5.2817,
+      5.2656,
+      5.2141,
+      5.1642,
+      5.1331
+     ],
+     [
+      7.3132,
+      7.3141,
+      7.3159,
+      7.3181,
+      7.3189,
+      7.3183,
+      7.3162,
+      7.3144,
+      7.3132
+     ],
+     [
+      8.5805,
+      8.5805,
+      8.5806,
+      8.5807,
+      8.5807,
+      8.5807,
+      8.5806,
+      8.5805,
+      8.5805
+     ],
+     [
+      9.0021,
+      9.0021,
+      9.0021,
+      9.0021,
+      9.0021,
+      9.0021,
+      9.0021,
+      9.0021,
+      9.0021
+     ],
+     [
+      8.6101,
+      8.6101,
+      8.6102,
+      8.6102,
+      8.6103,
+      8.6102,
+      8.6102,
+      8.6101,
+      8.6101
+     ],
+     [
+      7.3732,
+      7.374,
+      7.3756,
+      7.3775,
+      7.3783,
+      7.3777,
+      7.3759,
+      7.3742,
+      7.3732
+     ],
+     [
+      5.2308,
+      5.2527,
+      5.2954,
+      5.3441,
+      5.3636,
+      5.3492,
+      5.3031,
+      5.2588,
+      5.2312
+     ],
+     [
+      0.0,
+      1.5761,
+      2.8479,
+      3.4798,
+      3.6585,
+      3.5293,
+      2.9757,
+      1.8795,
+      0.0
+     ]
+    ],
+    "max_one_net_mv": 9.00211618985765,
+    "bond_drop_mv": 0.00817002658003487,
+    "supply_collapse_mv": 18.02057243287537,
+    "cell_centre_one_net_mv": 9.00211618985765
+   },
+   {
+    "temp_c": 100.0,
+    "cell_um": 150.0,
+    "points_um": [
+     0.0,
+     18.75,
+     37.5,
+     56.25,
+     75.0,
+     93.75,
+     112.5,
+     131.25,
+     150.0
+    ],
+    "one_net_drop_mv": [
+     [
+      0.0,
+      1.8137,
+      3.3479,
+      4.0979,
+      4.3095,
+      4.1565,
+      3.4998,
+      2.1848,
+      0.0
+     ],
+     [
+      6.0508,
+      6.08,
+      6.1367,
+      6.201,
+      6.2267,
+      6.2078,
+      6.147,
+      6.0882,
+      6.0515
+     ],
+     [
+      8.6217,
+      8.6227,
+      8.6249,
+      8.6274,
+      8.6285,
+      8.6277,
+      8.6253,
+      8.623,
+      8.6217
+     ],
+     [
+      10.1157,
+      10.1158,
+      10.1158,
+      10.1159,
+      10.116,
+      10.116,
+      10.1159,
+      10.1158,
+      10.1157
+     ],
+     [
+      10.6128,
+      10.6128,
+      10.6128,
+      10.6128,
+      10.6128,
+      10.6128,
+      10.6128,
+      10.6128,
+      10.6128
+     ],
+     [
+      10.1506,
+      10.1506,
+      10.1507,
+      10.1508,
+      10.1508,
+      10.1508,
+      10.1507,
+      10.1506,
+      10.1506
+     ],
+     [
+      8.6924,
+      8.6933,
+      8.6953,
+      8.6975,
+      8.6984,
+      8.6978,
+      8.6956,
+      8.6936,
+      8.6924
+     ],
+     [
+      6.1667,
+      6.1925,
+      6.2428,
+      6.3002,
+      6.3232,
+      6.3063,
+      6.252,
+      6.1997,
+      6.1672
+     ],
+     [
+      0.0,
+      1.858,
+      3.3574,
+      4.1024,
+      4.3131,
+      4.1608,
+      3.5081,
+      2.2157,
+      0.0
+     ]
+    ],
+    "max_one_net_mv": 10.612783916975367,
+    "bond_drop_mv": 0.009631815993171089,
+    "supply_collapse_mv": 21.24483146593708,
+    "cell_centre_one_net_mv": 10.612783916975367
+   }
+  ],
+  "attachment hybrid_sram": [
+   {
+    "temp_c": 25.0,
+    "cell_um": 171.0,
+    "points_um": [
+     0.0,
+     21.375,
+     42.75,
+     64.125,
+     85.5,
+     106.875,
+     128.25,
+     149.625,
+     171.0
+    ],
+    "one_net_drop_mv": [
+     [
+      0.0,
+      4.6733,
+      6.2047,
+      6.8538,
+      7.053,
+      6.8644,
+      6.2301,
+      4.7349,
+      0.0
+     ],
+     [
+      8.7573,
+      8.7858,
+      8.8546,
+      8.9183,
+      8.9447,
+      8.9196,
+      8.8565,
+      8.7873,
+      8.7573
+     ],
+     [
+      11.3326,
+      11.3337,
+      11.3363,
+      11.3389,
+      11.3399,
+      11.3389,
+      11.3364,
+      11.3337,
+      11.3326
+     ],
+     [
+      12.8301,
+      12.8301,
+      12.8302,
+      12.8303,
+      12.8304,
+      12.8303,
+      12.8302,
+      12.8301,
+      12.8301
+     ],
+     [
+      13.3346,
+      13.3346,
+      13.3346,
+      13.3346,
+      13.3347,
+      13.3346,
+      13.3346,
+      13.3346,
+      13.3346
+     ],
+     [
+      12.8365,
+      12.8366,
+      12.8367,
+      12.8368,
+      12.8368,
+      12.8368,
+      12.8367,
+      12.8366,
+      12.8365
+     ],
+     [
+      11.3455,
+      11.3465,
+      11.3491,
+      11.3516,
+      11.3527,
+      11.3517,
+      11.3492,
+      11.3466,
+      11.3455
+     ],
+     [
+      8.7785,
+      8.8064,
+      8.8737,
+      8.9362,
+      8.962,
+      8.9375,
+      8.8756,
+      8.8079,
+      8.7785
+     ],
+     [
+      0.0,
+      4.6742,
+      6.2049,
+      6.854,
+      7.0531,
+      6.8646,
+      6.2303,
+      4.7358,
+      0.0
+     ]
+    ],
+    "max_one_net_mv": 13.33465109239897,
+    "bond_drop_mv": 0.013592383936081563,
+    "supply_collapse_mv": 26.696486952670103,
+    "cell_centre_one_net_mv": 13.33465109239897
+   },
+   {
+    "temp_c": 50.0,
+    "cell_um": 171.0,
+    "points_um": [
+     0.0,
+     21.375,
+     42.75,
+     64.125,
+     85.5,
+     106.875,
+     128.25,
+     149.625,
+     171.0
+    ],
+    "one_net_drop_mv": [
+     [
+      0.0,
+      5.1324,
+      6.8143,
+      7.5272,
+      7.746,
+      7.5389,
+      6.8422,
+      5.2002,
+      0.0
+     ],
+     [
+      9.6177,
+      9.6491,
+      9.7245,
+      9.7946,
+      9.8235,
+      9.796,
+      9.7267,
+      9.6507,
+      9.6177
+     ],
+     [
+      12.4461,
+      12.4472,
+      12.4501,
+      12.4529,
+      12.4541,
+      12.453,
+      12.4502,
+      12.4473,
+      12.4461
+     ],
+     [
+      14.0906,
+      14.0907,
+      14.0908,
+      14.0909,
+      14.091,
+      14.0909,
+      14.0908,
+      14.0907,
+      14.0906
+     ],
+     [
+      14.6448,
+      14.6448,
+      14.6448,
+      14.6448,
+      14.6448,
+      14.6448,
+      14.6448,
+      14.6448,
+      14.6448
+     ],
+     [
+      14.0977,
+      14.0978,
+      14.0979,
+      14.098,
+      14.098,
+      14.098,
+      14.0979,
+      14.0978,
+      14.0977
+     ],
+     [
+      12.4602,
+      12.4613,
+      12.4642,
+      12.4669,
+      12.4681,
+      12.467,
+      12.4642,
+      12.4614,
+      12.4602
+     ],
+     [
+      9.641,
+      9.6717,
+      9.7455,
+      9.8141,
+      9.8426,
+      9.8156,
+      9.7476,
+      9.6732,
+      9.641
+     ],
+     [
+      0.0,
+      5.1334,
+      6.8146,
+      7.5274,
+      7.7461,
+      7.539,
+      6.8424,
+      5.2011,
+      0.0
+     ]
+    ],
+    "max_one_net_mv": 14.644780562227163,
+    "bond_drop_mv": 0.014927835657801576,
+    "supply_collapse_mv": 29.31941679576993,
+    "cell_centre_one_net_mv": 14.644780562227163
+   },
+   {
+    "temp_c": 100.0,
+    "cell_um": 171.0,
+    "points_um": [
+     0.0,
+     21.375,
+     42.75,
+     64.125,
+     85.5,
+     106.875,
+     128.25,
+     149.625,
+     171.0
+    ],
+    "one_net_drop_mv": [
+     [
+      0.0,
+      6.0507,
+      8.0335,
+      8.874,
+      9.1319,
+      8.8877,
+      8.0664,
+      6.1306,
+      0.0
+     ],
+     [
+      11.3385,
+      11.3755,
+      11.4645,
+      11.547,
+      11.5812,
+      11.5487,
+      11.467,
+      11.3774,
+      11.3385
+     ],
+     [
+      14.6729,
+      14.6743,
+      14.6777,
+      14.681,
+      14.6824,
+      14.681,
+      14.6778,
+      14.6744,
+      14.6729
+     ],
+     [
+      16.6118,
+      16.6118,
+      16.6119,
+      16.6121,
+      16.6121,
+      16.6121,
+      16.612,
+      16.6118,
+      16.6118
+     ],
+     [
+      17.265,
+      17.265,
+      17.265,
+      17.265,
+      17.265,
+      17.265,
+      17.265,
+      17.265,
+      17.265
+     ],
+     [
+      16.6201,
+      16.6201,
+      16.6203,
+      16.6204,
+      16.6204,
+      16.6204,
+      16.6203,
+      16.6201,
+      16.6201
+     ],
+     [
+      14.6896,
+      14.6909,
+      14.6943,
+      14.6975,
+      14.6989,
+      14.6976,
+      14.6944,
+      14.691,
+      14.6896
+     ],
+     [
+      11.3659,
+      11.4021,
+      11.4892,
+      11.5701,
+      11.6036,
+      11.5718,
+      11.4917,
+      11.404,
+      11.3659
+     ],
+     [
+      0.0,
+      6.0519,
+      8.0339,
+      8.8742,
+      9.132,
+      8.8879,
+      8.0667,
+      6.1317,
+      0.0
+     ]
+    ],
+    "max_one_net_mv": 17.26503950188357,
+    "bond_drop_mv": 0.017598739101241604,
+    "supply_collapse_mv": 34.56527648196963,
+    "cell_centre_one_net_mv": 17.265039501883567
+   }
+  ],
+  "attachment hybrid_sedram": [
+   {
+    "temp_c": 25.0,
+    "cell_um": 165.0,
+    "points_um": [
+     0.0,
+     20.625,
+     41.25,
+     61.875,
+     82.5,
+     103.125,
+     123.75,
+     144.375,
+     165.0
+    ],
+    "one_net_drop_mv": [
+     [
+      0.0,
+      5.2948,
+      6.686,
+      7.2893,
+      7.4722,
+      7.2935,
+      6.696,
+      5.3187,
+      0.0
+     ],
+     [
+      9.045,
+      9.0728,
+      9.1373,
+      9.1976,
+      9.2222,
+      9.1981,
+      9.1381,
+      9.0734,
+      9.045
+     ],
+     [
+      11.4574,
+      11.4584,
+      11.4608,
+      11.4632,
+      11.4642,
+      11.4632,
+      11.4608,
+      11.4584,
+      11.4574
+     ],
+     [
+      12.8554,
+      12.8555,
+      12.8556,
+      12.8557,
+      12.8557,
+      12.8557,
+      12.8556,
+      12.8555,
+      12.8554
+     ],
+     [
+      13.3196,
+      13.3196,
+      13.3196,
+      13.3197,
+      13.3197,
+      13.3197,
+      13.3196,
+      13.3196,
+      13.3196
+     ],
+     [
+      12.858,
+      12.858,
+      12.8581,
+      12.8582,
+      12.8582,
+      12.8582,
+      12.8581,
+      12.858,
+      12.858
+     ],
+     [
+      11.4625,
+      11.4635,
+      11.4658,
+      11.4682,
+      11.4692,
+      11.4682,
+      11.4659,
+      11.4635,
+      11.4625
+     ],
+     [
+      9.0534,
+      9.0809,
+      9.1448,
+      9.2046,
+      9.229,
+      9.2051,
+      9.1456,
+      9.0815,
+      9.0534
+     ],
+     [
+      0.0,
+      5.2949,
+      6.686,
+      7.2893,
+      7.4722,
+      7.2935,
+      6.696,
+      5.3188,
+      0.0
+     ]
+    ],
+    "max_one_net_mv": 13.319656528642428,
+    "bond_drop_mv": 0.11389740001841199,
+    "supply_collapse_mv": 26.86710785732168,
+    "cell_centre_one_net_mv": 13.319656528642428
+   },
+   {
+    "temp_c": 50.0,
+    "cell_um": 165.0,
+    "points_um": [
+     0.0,
+     20.625,
+     41.25,
+     61.875,
+     82.5,
+     103.125,
+     123.75,
+     144.375,
+     165.0
+    ],
+    "one_net_drop_mv": [
+     [
+      0.0,
+      5.815,
+      7.3429,
+      8.0055,
+      8.2064,
+      8.0101,
+      7.3539,
+      5.8412,
+      0.0
+     ],
+     [
+      9.9337,
+      9.9642,
+      10.035,
+      10.1013,
+      10.1283,
+      10.1018,
+      10.0359,
+      9.9649,
+      9.9337
+     ],
+     [
+      12.5831,
+      12.5842,
+      12.5868,
+      12.5894,
+      12.5905,
+      12.5895,
+      12.5869,
+      12.5842,
+      12.5831
+     ],
+     [
+      14.1185,
+      14.1185,
+      14.1186,
+      14.1187,
+      14.1188,
+      14.1187,
+      14.1186,
+      14.1185,
+      14.1185
+     ],
+     [
+      14.6283,
+      14.6283,
+      14.6283,
+      14.6283,
+      14.6283,
+      14.6283,
+      14.6283,
+      14.6283,
+      14.6283
+     ],
+     [
+      14.1212,
+      14.1213,
+      14.1214,
+      14.1215,
+      14.1215,
+      14.1215,
+      14.1214,
+      14.1213,
+      14.1212
+     ],
+     [
+      12.5887,
+      12.5897,
+      12.5924,
+      12.595,
+      12.596,
+      12.595,
+      12.5924,
+      12.5898,
+      12.5887
+     ],
+     [
+      9.9429,
+      9.9731,
+      10.0433,
+      10.109,
+      10.1358,
+      10.1095,
+      10.0441,
+      9.9738,
+      9.9429
+     ],
+     [
+      0.0,
+      5.8152,
+      7.343,
+      8.0055,
+      8.2064,
+      8.0101,
+      7.3539,
+      5.8414,
+      0.0
+     ]
+    ],
+    "max_one_net_mv": 14.628312782581544,
+    "bond_drop_mv": 0.12508781957022097,
+    "supply_collapse_mv": 29.506801204303528,
+    "cell_centre_one_net_mv": 14.628312782581544
+   },
+   {
+    "temp_c": 100.0,
+    "cell_um": 165.0,
+    "points_um": [
+     0.0,
+     20.625,
+     41.25,
+     61.875,
+     82.5,
+     103.125,
+     123.75,
+     144.375,
+     165.0
+    ],
+    "one_net_drop_mv": [
+     [
+      0.0,
+      6.8554,
+      8.6567,
+      9.4379,
+      9.6747,
+      9.4433,
+      8.6696,
+      6.8863,
+      0.0
+     ],
+     [
+      11.711,
+      11.747,
+      11.8305,
+      11.9086,
+      11.9405,
+      11.9093,
+      11.8315,
+      11.7478,
+      11.711
+     ],
+     [
+      14.8345,
+      14.8358,
+      14.8389,
+      14.842,
+      14.8433,
+      14.842,
+      14.8389,
+      14.8358,
+      14.8345
+     ],
+     [
+      16.6446,
+      16.6446,
+      16.6447,
+      16.6449,
+      16.6449,
+      16.6449,
+      16.6447,
+      16.6446,
+      16.6446
+     ],
+     [
+      17.2456,
+      17.2456,
+      17.2456,
+      17.2456,
+      17.2456,
+      17.2456,
+      17.2456,
+      17.2456,
+      17.2456
+     ],
+     [
+      16.6478,
+      16.6479,
+      16.648,
+      16.6481,
+      16.6482,
+      16.6481,
+      16.648,
+      16.6479,
+      16.6478
+     ],
+     [
+      14.841,
+      14.8423,
+      14.8454,
+      14.8485,
+      14.8497,
+      14.8485,
+      14.8454,
+      14.8423,
+      14.841
+     ],
+     [
+      11.7219,
+      11.7575,
+      11.8402,
+      11.9177,
+      11.9493,
+      11.9184,
+      11.8412,
+      11.7583,
+      11.7219
+     ],
+     [
+      0.0,
+      6.8556,
+      8.6568,
+      9.4379,
+      9.6747,
+      9.4433,
+      8.6697,
+      6.8865,
+      0.0
+     ]
+    ],
+    "max_one_net_mv": 17.24562529045977,
+    "bond_drop_mv": 0.14746865867383893,
+    "supply_collapse_mv": 34.78618789826722,
+    "cell_centre_one_net_mv": 17.24562529045977
+   }
+  ]
+ },
+ "sensitivity": {
+  "budget": {
+   "0.01": [
+    {
+     "option": "microbump",
+     "pitch_um": 50.0,
+     "feasible": true,
+     "pad_spacing_um": 100.0,
+     "pg_site_fraction": 0.5,
+     "static_collapse_v": 0.006635292777762274
+    },
+    {
+     "option": "interposer",
+     "pitch_um": 50.0,
+     "feasible": true,
+     "pad_spacing_um": 100.0,
+     "pg_site_fraction": 0.5,
+     "static_collapse_v": 0.006635292777762274
+    },
+    {
+     "option": "attachment hybrid_sram",
+     "pitch_um": 9.0,
+     "feasible": true,
+     "pad_spacing_um": 108.0,
+     "pg_site_fraction": 0.013888888888888888,
+     "static_collapse_v": 0.009754047481798438
+    },
+    {
+     "option": "attachment hybrid_sedram",
+     "pitch_um": 3.0,
+     "feasible": true,
+     "pad_spacing_um": 108.0,
+     "pg_site_fraction": 0.0015432098765432098,
+     "static_collapse_v": 0.010609914802417467
+    }
+   ],
+   "0.05": [
+    {
+     "option": "microbump",
+     "pitch_um": 50.0,
+     "feasible": true,
+     "pad_spacing_um": 250.0,
+     "pg_site_fraction": 0.08,
+     "static_collapse_v": 0.050851788235392326
+    },
+    {
+     "option": "interposer",
+     "pitch_um": 50.0,
+     "feasible": true,
+     "pad_spacing_um": 250.0,
+     "pg_site_fraction": 0.08,
+     "static_collapse_v": 0.050851788235392326
+    },
+    {
+     "option": "attachment hybrid_sram",
+     "pitch_um": 9.0,
+     "feasible": true,
+     "pad_spacing_um": 234.0,
+     "pg_site_fraction": 0.0029585798816568047,
+     "static_collapse_v": 0.05287518684981537
+    },
+    {
+     "option": "attachment hybrid_sedram",
+     "pitch_um": 3.0,
+     "feasible": true,
+     "pad_spacing_um": 228.0,
+     "pg_site_fraction": 0.00034626038781163435,
+     "static_collapse_v": 0.05401975967206606
+    }
+   ]
+  },
+  "temperature_c": {
+   "50.0": [
+    {
+     "option": "microbump",
+     "pitch_um": 50.0,
+     "feasible": true,
+     "pad_spacing_um": 150.0,
+     "pg_site_fraction": 0.2222222222222222,
+     "static_collapse_v": 0.01802057243287537
+    },
+    {
+     "option": "interposer",
+     "pitch_um": 50.0,
+     "feasible": true,
+     "pad_spacing_um": 150.0,
+     "pg_site_fraction": 0.2222222222222222,
+     "static_collapse_v": 0.01802057243287537
+    },
+    {
+     "option": "attachment hybrid_sram",
+     "pitch_um": 9.0,
+     "feasible": true,
+     "pad_spacing_um": 162.0,
+     "pg_site_fraction": 0.006172839506172839,
+     "static_collapse_v": 0.02605276557588163
+    },
+    {
+     "option": "attachment hybrid_sedram",
+     "pitch_um": 3.0,
+     "feasible": true,
+     "pad_spacing_um": 159.0,
+     "pg_site_fraction": 0.000711997152011392,
+     "static_collapse_v": 0.02739986928359954
+    }
+   ],
+   "100.0": [
+    {
+     "option": "microbump",
+     "pitch_um": 50.0,
+     "feasible": true,
+     "pad_spacing_um": 150.0,
+     "pg_site_fraction": 0.2222222222222222,
+     "static_collapse_v": 0.02124483146593708
+    },
+    {
+     "option": "interposer",
+     "pitch_um": 50.0,
+     "feasible": true,
+     "pad_spacing_um": 150.0,
+     "pg_site_fraction": 0.2222222222222222,
+     "static_collapse_v": 0.02124483146593708
+    },
+    {
+     "option": "attachment hybrid_sram",
+     "pitch_um": 9.0,
+     "feasible": true,
+     "pad_spacing_um": 153.0,
+     "pg_site_fraction": 0.006920415224913495,
+     "static_collapse_v": 0.027111519671290267
+    },
+    {
+     "option": "attachment hybrid_sedram",
+     "pitch_um": 3.0,
+     "feasible": true,
+     "pad_spacing_um": 147.0,
+     "pg_site_fraction": 0.0008329862557267805,
+     "static_collapse_v": 0.026732889963494013
+    }
+   ]
+  },
+  "power_density_scale": {
+   "2.0": [
+    {
+     "option": "microbump",
+     "pitch_um": 50.0,
+     "feasible": true,
+     "pad_spacing_um": 100.0,
+     "pg_site_fraction": 0.5,
+     "static_collapse_v": 0.013270585555524548
+    },
+    {
+     "option": "interposer",
+     "pitch_um": 50.0,
+     "feasible": true,
+     "pad_spacing_um": 100.0,
+     "pg_site_fraction": 0.5,
+     "static_collapse_v": 0.013270585555524548
+    },
+    {
+     "option": "attachment hybrid_sram",
+     "pitch_um": 9.0,
+     "feasible": true,
+     "pad_spacing_um": 126.0,
+     "pg_site_fraction": 0.01020408163265306,
+     "static_collapse_v": 0.02736530294347523
+    },
+    {
+     "option": "attachment hybrid_sedram",
+     "pitch_um": 3.0,
+     "feasible": true,
+     "pad_spacing_um": 120.0,
+     "pg_site_fraction": 0.00125,
+     "static_collapse_v": 0.026705934022489594
+    }
+   ],
+   "4.0": [
+    {
+     "option": "microbump",
+     "pitch_um": 50.0,
+     "feasible": true,
+     "pad_spacing_um": 100.0,
+     "pg_site_fraction": 0.5,
+     "static_collapse_v": 0.026541171111049096
+    },
+    {
+     "option": "interposer",
+     "pitch_um": 50.0,
+     "feasible": true,
+     "pad_spacing_um": 100.0,
+     "pg_site_fraction": 0.5,
+     "static_collapse_v": 0.026541171111049096
+    },
+    {
+     "option": "attachment hybrid_sram",
+     "pitch_um": 9.0,
+     "feasible": true,
+     "pad_spacing_um": 90.0,
+     "pg_site_fraction": 0.02,
+     "static_collapse_v": 0.026099920817493343
+    },
+    {
+     "option": "attachment hybrid_sedram",
+     "pitch_um": 3.0,
+     "feasible": true,
+     "pad_spacing_um": 87.0,
+     "pg_site_fraction": 0.0023781212841854932,
+     "static_collapse_v": 0.026439041828163843
+    }
+   ]
+  },
+  "grid_pitch_scale": {
+   "2.0": [
+    {
+     "option": "microbump",
+     "pitch_um": 50.0,
+     "feasible": true,
+     "pad_spacing_um": 100.0,
+     "pg_site_fraction": 0.5,
+     "static_collapse_v": 0.013145440347352131
+    },
+    {
+     "option": "interposer",
+     "pitch_um": 50.0,
+     "feasible": true,
+     "pad_spacing_um": 100.0,
+     "pg_site_fraction": 0.5,
+     "static_collapse_v": 0.013145440347352131
+    },
+    {
+     "option": "attachment hybrid_sram",
+     "pitch_um": 9.0,
+     "feasible": true,
+     "pad_spacing_um": 126.0,
+     "pg_site_fraction": 0.01020408163265306,
+     "static_collapse_v": 0.026826197845361856
+    },
+    {
+     "option": "attachment hybrid_sedram",
+     "pitch_um": 3.0,
+     "feasible": true,
+     "pad_spacing_um": 123.0,
+     "pg_site_fraction": 0.001189767995240928,
+     "static_collapse_v": 0.027227451831194887
+    }
+   ]
+  },
+  "format": {
+   "int8": [
+    {
+     "option": "microbump",
+     "pitch_um": 50.0,
+     "feasible": true,
+     "pad_spacing_um": 200.0,
+     "pg_site_fraction": 0.125,
+     "static_collapse_v": 0.01893786698784409
+    },
+    {
+     "option": "interposer",
+     "pitch_um": 50.0,
+     "feasible": true,
+     "pad_spacing_um": 200.0,
+     "pg_site_fraction": 0.125,
+     "static_collapse_v": 0.01893786698784409
+    },
+    {
+     "option": "attachment hybrid_sram",
+     "pitch_um": 9.0,
+     "feasible": true,
+     "pad_spacing_um": 216.0,
+     "pg_site_fraction": 0.003472222222222222,
+     "static_collapse_v": 0.02707936997488188
+    },
+    {
+     "option": "attachment hybrid_sedram",
+     "pitch_um": 3.0,
+     "feasible": true,
+     "pad_spacing_um": 207.0,
+     "pg_site_fraction": 0.0004200798151648813,
+     "static_collapse_v": 0.027142066808060958
+    }
+   ],
+   "bf16": [
+    {
+     "option": "microbump",
+     "pitch_um": 50.0,
+     "feasible": true,
+     "pad_spacing_um": 150.0,
+     "pg_site_fraction": 0.2222222222222222,
+     "static_collapse_v": 0.016408442916344534
+    },
+    {
+     "option": "interposer",
+     "pitch_um": 50.0,
+     "feasible": true,
+     "pad_spacing_um": 150.0,
+     "pg_site_fraction": 0.2222222222222222,
+     "static_collapse_v": 0.016408442916344534
+    },
+    {
+     "option": "attachment hybrid_sram",
+     "pitch_um": 9.0,
+     "feasible": true,
+     "pad_spacing_um": 171.0,
+     "pg_site_fraction": 0.00554016620498615,
+     "static_collapse_v": 0.026696486952670104
+    },
+    {
+     "option": "attachment hybrid_sedram",
+     "pitch_um": 3.0,
+     "feasible": true,
+     "pad_spacing_um": 165.0,
+     "pg_site_fraction": 0.0006611570247933885,
+     "static_collapse_v": 0.02686710785732168
+    }
+   ]
+  }
+ },
+ "scope": "Static IR only. Not included: first-droop L di/dt and decap resonance, electromigration limits per pad, package-side resistance beyond the bond, clock and repair lanes. The P/G share is therefore a lower bound and the signal share an upper bound.",
+ "spice_check": {
+  "stimulus": "DC operating point; uniform sink J on every load node; pad at 0 V",
+  "j_a_per_um2": 1.7823616348527726e-07,
+  "sheet_ohm_sq": [
+   0.7121401176913335,
+   12.250000000000004
+  ],
+  "lattice": [
+   {
+    "cell_um": [
+     84.0,
+     60.0
+    ],
+    "pad": [
+     "disk",
+     25.0
+    ],
+    "nodes": [
+     17,
+     52
+    ],
+    "fft_max_v": 0.0005398873029634582,
+    "spice_max_v": 0.0005398873029644557,
+    "rel_diff": 1.8476331575811855e-12
+   },
+   {
+    "cell_um": [
+     60.0,
+     90.0
+    ],
+    "pad": [
+     "square",
+     5.1
+    ],
+    "nodes": [
+     16,
+     75
+    ],
+    "fft_max_v": 0.002417340812537504,
+    "spice_max_v": 0.002417340812538925,
+    "rel_diff": 5.879741138414829e-13
+   }
+  ],
+  "mesh": [
+   {
+    "case": "420x420 microbump pad on a crossing",
+    "cell_um": [
+     420.0,
+     420.0
+    ],
+    "pad": [
+     "disk",
+     25.0
+    ],
+    "rail_segment_um": 2.8,
+    "pad_at_um": [
+     2.0,
+     2.0
+    ],
+    "mesh_max_v": 0.07673973768585957,
+    "mesh_mean_v": 0.06065011715276627,
+    "lattice_max_v": 0.07932099135322092,
+    "lattice_mean_v": 0.06327346958252861,
+    "max_rel_diff": 0.03363646717073654,
+    "mean_rel_diff": 0.04325387242294365,
+    "resistors": 30480
+   },
+   {
+    "case": "420x420 microbump, rails split at 1.4 um",
+    "cell_um": [
+     420.0,
+     420.0
+    ],
+    "pad": [
+     "disk",
+     25.0
+    ],
+    "rail_segment_um": 1.4,
+    "pad_at_um": [
+     2.0,
+     2.0
+    ],
+    "mesh_max_v": 0.07673989394794034,
+    "mesh_mean_v": 0.060653205036206984,
+    "lattice_max_v": 0.07932099135322092,
+    "lattice_mean_v": 0.06327346958252861,
+    "max_rel_diff": 0.033634362422126474,
+    "mean_rel_diff": 0.04320075987340588,
+    "resistors": 52980
+   },
+   {
+    "case": "420x420 microbump pad between stripes",
+    "cell_um": [
+     420.0,
+     420.0
+    ],
+    "pad": [
+     "disk",
+     25.0
+    ],
+    "rail_segment_um": 2.8,
+    "pad_at_um": [
+     16.0,
+     9.5
+    ],
+    "mesh_max_v": 0.06233258077834619,
+    "mesh_mean_v": 0.046304383292240986,
+    "lattice_max_v": 0.07932099135322092,
+    "lattice_mean_v": 0.06327346958252861,
+    "max_rel_diff": 0.2725446365727304,
+    "mean_rel_diff": 0.36646824952166157,
+    "resistors": 30482
+   },
+   {
+    "case": "840x420 microbump pad on a crossing",
+    "cell_um": [
+     840.0,
+     420.0
+    ],
+    "pad": [
+     "disk",
+     25.0
+    ],
+    "rail_segment_um": 2.8,
+    "pad_at_um": [
+     2.0,
+     2.0
+    ],
+    "mesh_max_v": 0.1251341190577955,
+    "mesh_mean_v": 0.10895010356693957,
+    "lattice_max_v": 0.13104332969138352,
+    "lattice_mean_v": 0.11490852527613749,
+    "max_rel_diff": 0.04722301701631615,
+    "mean_rel_diff": 0.05468945429259753,
+    "resistors": 60960
+   },
+   {
+    "case": "420x420 hybrid-bond pad (5.1 um) on a crossing",
+    "cell_um": [
+     420.0,
+     420.0
+    ],
+    "pad": [
+     "square",
+     5.125
+    ],
+    "rail_segment_um": 2.8,
+    "pad_at_um": [
+     2.0,
+     2.0
+    ],
+    "mesh_max_v": 0.08137759447498696,
+    "mesh_mean_v": 0.06528797052550281,
+    "lattice_max_v": 0.09488536736322889,
+    "lattice_mean_v": 0.0788376279337515,
+    "max_rel_diff": 0.16598884466158315,
+    "mean_rel_diff": 0.20753681419697245,
+    "resistors": 30480
+   }
+  ],
+  "ngspice": "42"
+ }
+}

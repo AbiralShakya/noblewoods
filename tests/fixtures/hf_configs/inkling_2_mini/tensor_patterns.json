@@ -1,0 +1,1171 @@
+[
+{
+"pattern": "fuse_weight",
+"dtype": "BF16",
+"shape": [
+4,
+4
+],
+"count": 1,
+"kind": "param",
+"group": "mtp_file"
+},
+{
+"pattern": "layers.N.dflare_norm.weight",
+"dtype": "BF16",
+"shape": [
+2304
+],
+"count": 3,
+"kind": "param",
+"group": "mtp_file"
+},
+{
+"pattern": "layers.N.input_layernorm.weight",
+"dtype": "BF16",
+"shape": [
+2304
+],
+"count": 3,
+"kind": "param",
+"group": "mtp_file"
+},
+{
+"pattern": "layers.N.mlp.down_proj.weight",
+"dtype": "BF16",
+"shape": [
+2304,
+9216
+],
+"count": 3,
+"kind": "param",
+"group": "mtp_file"
+},
+{
+"pattern": "layers.N.mlp.gate_proj.weight",
+"dtype": "BF16",
+"shape": [
+9216,
+2304
+],
+"count": 3,
+"kind": "param",
+"group": "mtp_file"
+},
+{
+"pattern": "layers.N.mlp.up_proj.weight",
+"dtype": "BF16",
+"shape": [
+9216,
+2304
+],
+"count": 3,
+"kind": "param",
+"group": "mtp_file"
+},
+{
+"pattern": "layers.N.post_attention_layernorm.weight",
+"dtype": "BF16",
+"shape": [
+2304
+],
+"count": 3,
+"kind": "param",
+"group": "mtp_file"
+},
+{
+"pattern": "layers.N.self_attn.k_norm.weight",
+"dtype": "BF16",
+"shape": [
+128
+],
+"count": 3,
+"kind": "param",
+"group": "mtp_file"
+},
+{
+"pattern": "layers.N.self_attn.k_norm_ctx.weight",
+"dtype": "BF16",
+"shape": [
+128
+],
+"count": 3,
+"kind": "param",
+"group": "mtp_file"
+},
+{
+"pattern": "layers.N.self_attn.k_proj.weight",
+"dtype": "BF16",
+"shape": [
+1024,
+2304
+],
+"count": 3,
+"kind": "param",
+"group": "mtp_file"
+},
+{
+"pattern": "layers.N.self_attn.k_proj_ctx.weight",
+"dtype": "BF16",
+"shape": [
+1024,
+2304
+],
+"count": 3,
+"kind": "param",
+"group": "mtp_file"
+},
+{
+"pattern": "layers.N.self_attn.o_proj.weight",
+"dtype": "BF16",
+"shape": [
+2304,
+3072
+],
+"count": 3,
+"kind": "param",
+"group": "mtp_file"
+},
+{
+"pattern": "layers.N.self_attn.q_norm.weight",
+"dtype": "BF16",
+"shape": [
+128
+],
+"count": 3,
+"kind": "param",
+"group": "mtp_file"
+},
+{
+"pattern": "layers.N.self_attn.q_proj.weight",
+"dtype": "BF16",
+"shape": [
+3072,
+2304
+],
+"count": 3,
+"kind": "param",
+"group": "mtp_file"
+},
+{
+"pattern": "layers.N.self_attn.v_proj.weight",
+"dtype": "BF16",
+"shape": [
+1024,
+2304
+],
+"count": 3,
+"kind": "param",
+"group": "mtp_file"
+},
+{
+"pattern": "layers.N.self_attn.v_proj_ctx.weight",
+"dtype": "BF16",
+"shape": [
+1024,
+2304
+],
+"count": 3,
+"kind": "param",
+"group": "mtp_file"
+},
+{
+"pattern": "markov_head.dflare_norm.weight",
+"dtype": "BF16",
+"shape": [
+2304
+],
+"count": 1,
+"kind": "param",
+"group": "mtp_file"
+},
+{
+"pattern": "markov_head.hidden_out.bias",
+"dtype": "BF16",
+"shape": [
+2304
+],
+"count": 1,
+"kind": "param",
+"group": "mtp_file"
+},
+{
+"pattern": "markov_head.hidden_out.weight",
+"dtype": "BF16",
+"shape": [
+2304,
+256
+],
+"count": 1,
+"kind": "param",
+"group": "mtp_file"
+},
+{
+"pattern": "markov_head.markov_w1.weight",
+"dtype": "BF16",
+"shape": [
+201024,
+256
+],
+"count": 1,
+"kind": "param",
+"group": "mtp_file"
+},
+{
+"pattern": "markov_head.rnn_proj.bias",
+"dtype": "BF16",
+"shape": [
+768
+],
+"count": 1,
+"kind": "param",
+"group": "mtp_file"
+},
+{
+"pattern": "markov_head.rnn_proj.weight",
+"dtype": "BF16",
+"shape": [
+768,
+5120
+],
+"count": 1,
+"kind": "param",
+"group": "mtp_file"
+},
+{
+"pattern": "mask_embed",
+"dtype": "BF16",
+"shape": [
+2304
+],
+"count": 1,
+"kind": "param",
+"group": "mtp_file"
+},
+{
+"pattern": "model.llm.attn_res.attn_queries.N",
+"dtype": "F32",
+"shape": [
+2304
+],
+"count": 19,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.attn_res.attn_queries.N",
+"dtype": "F32",
+"shape": [
+3,
+2304
+],
+"count": 4,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.attn_res.mlp_queries.N",
+"dtype": "F32",
+"shape": [
+2304
+],
+"count": 24,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.attn_res.output_query",
+"dtype": "F32",
+"shape": [
+2304
+],
+"count": 1,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.embed.weight",
+"dtype": "BF16",
+"shape": [
+201024,
+2304
+],
+"count": 1,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.embed_norm.weight",
+"dtype": "BF16",
+"shape": [
+2304
+],
+"count": 1,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.attn.attn_sink_proj.weight",
+"dtype": "BF16",
+"shape": [
+24,
+2304
+],
+"count": 24,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.attn.gate_attn.weight",
+"dtype": "BF16",
+"shape": [
+3072,
+2304
+],
+"count": 24,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.attn.k_sconv.static_w",
+"dtype": "BF16",
+"shape": [
+4,
+1024
+],
+"count": 4,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.attn.k_sconv.weight",
+"dtype": "BF16",
+"shape": [
+1024,
+1,
+4
+],
+"count": 20,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.attn.k_sconv.weight_proj",
+"dtype": "BF16",
+"shape": [
+32,
+2304
+],
+"count": 4,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.attn.q_l2_clip.scale",
+"dtype": "BF16",
+"shape": [
+24,
+128
+],
+"count": 24,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.attn.rel_l2_clip.scale",
+"dtype": "BF16",
+"shape": [
+24,
+16
+],
+"count": 24,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.attn.rel_logits_proj.proj",
+"dtype": "BF16",
+"shape": [
+16,
+1024
+],
+"count": 24,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.attn.v_sconv.static_w",
+"dtype": "BF16",
+"shape": [
+4,
+1024
+],
+"count": 4,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.attn.v_sconv.weight",
+"dtype": "BF16",
+"shape": [
+1024,
+1,
+4
+],
+"count": 20,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.attn.v_sconv.weight_proj",
+"dtype": "BF16",
+"shape": [
+32,
+2304
+],
+"count": 4,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.attn.wk_dv.weight",
+"dtype": "BF16",
+"shape": [
+1024,
+2304
+],
+"count": 24,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.attn.wo_ud.weight",
+"dtype": "BF16",
+"shape": [
+2304,
+3072
+],
+"count": 24,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.attn.wq_du.weight",
+"dtype": "BF16",
+"shape": [
+3072,
+2304
+],
+"count": 24,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.attn.wr_du.weight",
+"dtype": "BF16",
+"shape": [
+384,
+2304
+],
+"count": 24,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.attn.wv_dv.weight",
+"dtype": "BF16",
+"shape": [
+1024,
+2304
+],
+"count": 24,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.attn_norm.weight",
+"dtype": "BF16",
+"shape": [
+2304
+],
+"count": 20,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.attn_sconv.weight",
+"dtype": "BF16",
+"shape": [
+2304,
+1,
+4
+],
+"count": 24,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.controllers.attn.down_weight",
+"dtype": "BF16",
+"shape": [
+64,
+4608
+],
+"count": 12,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.controllers.attn.forget_weight",
+"dtype": "BF16",
+"shape": [
+2304,
+64
+],
+"count": 12,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.controllers.attn.gain_weight",
+"dtype": "BF16",
+"shape": [
+2304,
+64
+],
+"count": 12,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.controllers.k.down_weight",
+"dtype": "BF16",
+"shape": [
+64,
+4608
+],
+"count": 12,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.controllers.k.forget_weight",
+"dtype": "BF16",
+"shape": [
+2304,
+64
+],
+"count": 12,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.controllers.k.gain_weight",
+"dtype": "BF16",
+"shape": [
+2304,
+64
+],
+"count": 12,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.controllers.mlp.down_weight",
+"dtype": "BF16",
+"shape": [
+64,
+4608
+],
+"count": 12,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.controllers.mlp.forget_weight",
+"dtype": "BF16",
+"shape": [
+2304,
+64
+],
+"count": 12,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.controllers.mlp.gain_weight",
+"dtype": "BF16",
+"shape": [
+2304,
+64
+],
+"count": 12,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.controllers.v.down_weight",
+"dtype": "BF16",
+"shape": [
+64,
+4608
+],
+"count": 12,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.controllers.v.forget_weight",
+"dtype": "BF16",
+"shape": [
+2304,
+64
+],
+"count": 12,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.controllers.v.gain_weight",
+"dtype": "BF16",
+"shape": [
+2304,
+64
+],
+"count": 12,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.k_input_norm.weight",
+"dtype": "BF16",
+"shape": [
+2304
+],
+"count": 4,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.mlp.experts.w13_weight",
+"dtype": "F8_E4M3",
+"shape": [
+128,
+2304,
+2304
+],
+"count": 4,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.mlp.experts.w13_weight",
+"dtype": "U8",
+"shape": [
+128,
+2304,
+1152
+],
+"count": 20,
+"kind": "packed_fp4_x2",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.mlp.experts.w13_weight_amax",
+"dtype": "F32",
+"shape": [
+128
+],
+"count": 20,
+"kind": "scale",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.mlp.experts.w13_weight_outer_scale_denominator",
+"dtype": "F32",
+"shape": [
+1
+],
+"count": 20,
+"kind": "scale",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.mlp.experts.w13_weight_scale",
+"dtype": "F8_E4M3",
+"shape": [
+128,
+2304,
+144
+],
+"count": 20,
+"kind": "scale",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.mlp.experts.w13_weight_scale",
+"dtype": "U8",
+"shape": [
+128,
+2304,
+72
+],
+"count": 4,
+"kind": "scale",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.mlp.experts.w2_weight",
+"dtype": "F8_E4M3",
+"shape": [
+128,
+2304,
+1152
+],
+"count": 4,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.mlp.experts.w2_weight",
+"dtype": "U8",
+"shape": [
+128,
+2304,
+576
+],
+"count": 20,
+"kind": "packed_fp4_x2",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.mlp.experts.w2_weight_amax",
+"dtype": "F32",
+"shape": [
+128
+],
+"count": 20,
+"kind": "scale",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.mlp.experts.w2_weight_outer_scale_denominator",
+"dtype": "F32",
+"shape": [
+1
+],
+"count": 20,
+"kind": "scale",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.mlp.experts.w2_weight_scale",
+"dtype": "F8_E4M3",
+"shape": [
+128,
+2304,
+72
+],
+"count": 20,
+"kind": "scale",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.mlp.experts.w2_weight_scale",
+"dtype": "U8",
+"shape": [
+128,
+2304,
+36
+],
+"count": 4,
+"kind": "scale",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.mlp.gate.bias",
+"dtype": "F32",
+"shape": [
+128
+],
+"count": 24,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.mlp.gate.weight",
+"dtype": "BF16",
+"shape": [
+128,
+2304
+],
+"count": 24,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.mlp_norm.weight",
+"dtype": "BF16",
+"shape": [
+2304
+],
+"count": 24,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.mlp_sconv.weight",
+"dtype": "BF16",
+"shape": [
+2304,
+1,
+4
+],
+"count": 24,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.q_input_norm.weight",
+"dtype": "BF16",
+"shape": [
+2304
+],
+"count": 4,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.layers.N.v_input_norm.weight",
+"dtype": "BF16",
+"shape": [
+2304
+],
+"count": 4,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.middle_cycle_cross_pass_kv_queries",
+"dtype": "F32",
+"shape": [
+24,
+2304
+],
+"count": 1,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.middle_cycle_cross_pass_queries",
+"dtype": "F32",
+"shape": [
+24,
+2304
+],
+"count": 1,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.norm.weight",
+"dtype": "BF16",
+"shape": [
+2304
+],
+"count": 1,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.llm.unembed.weight",
+"dtype": "BF16",
+"shape": [
+201024,
+2304
+],
+"count": 1,
+"kind": "param",
+"group": "text"
+},
+{
+"pattern": "model.visual.backbone.embeddings.class_embedding",
+"dtype": "BF16",
+"shape": [
+1024
+],
+"count": 1,
+"kind": "param",
+"group": "vision"
+},
+{
+"pattern": "model.visual.backbone.embeddings.cls_position_embedding",
+"dtype": "BF16",
+"shape": [
+1024
+],
+"count": 1,
+"kind": "param",
+"group": "vision"
+},
+{
+"pattern": "model.visual.backbone.embeddings.patch_embedding.weight",
+"dtype": "BF16",
+"shape": [
+1024,
+1200
+],
+"count": 1,
+"kind": "param",
+"group": "vision"
+},
+{
+"pattern": "model.visual.backbone.embeddings.position_embedding",
+"dtype": "BF16",
+"shape": [
+1024,
+1024
+],
+"count": 1,
+"kind": "param",
+"group": "vision"
+},
+{
+"pattern": "model.visual.backbone.layers.N.ln_1.bias",
+"dtype": "BF16",
+"shape": [
+1024
+],
+"count": 23,
+"kind": "param",
+"group": "vision"
+},
+{
+"pattern": "model.visual.backbone.layers.N.ln_1.weight",
+"dtype": "BF16",
+"shape": [
+1024
+],
+"count": 23,
+"kind": "param",
+"group": "vision"
+},
+{
+"pattern": "model.visual.backbone.layers.N.ln_2.bias",
+"dtype": "BF16",
+"shape": [
+1024
+],
+"count": 23,
+"kind": "param",
+"group": "vision"
+},
+{
+"pattern": "model.visual.backbone.layers.N.ln_2.weight",
+"dtype": "BF16",
+"shape": [
+1024
+],
+"count": 23,
+"kind": "param",
+"group": "vision"
+},
+{
+"pattern": "model.visual.backbone.layers.N.ls_1.gamma",
+"dtype": "BF16",
+"shape": [
+1024
+],
+"count": 23,
+"kind": "param",
+"group": "vision"
+},
+{
+"pattern": "model.visual.backbone.layers.N.ls_2.gamma",
+"dtype": "BF16",
+"shape": [
+1024
+],
+"count": 23,
+"kind": "param",
+"group": "vision"
+},
+{
+"pattern": "model.visual.backbone.layers.N.mlp.c_fc.bias",
+"dtype": "BF16",
+"shape": [
+4096
+],
+"count": 23,
+"kind": "param",
+"group": "vision"
+},
+{
+"pattern": "model.visual.backbone.layers.N.mlp.c_fc.weight",
+"dtype": "BF16",
+"shape": [
+4096,
+1024
+],
+"count": 23,
+"kind": "param",
+"group": "vision"
+},
+{
+"pattern": "model.visual.backbone.layers.N.mlp.c_proj.bias",
+"dtype": "BF16",
+"shape": [
+1024
+],
+"count": 23,
+"kind": "param",
+"group": "vision"
+},
+{
+"pattern": "model.visual.backbone.layers.N.mlp.c_proj.weight",
+"dtype": "BF16",
+"shape": [
+1024,
+4096
+],
+"count": 23,
+"kind": "param",
+"group": "vision"
+},
+{
+"pattern": "model.visual.backbone.layers.N.self_attn.k_proj.bias",
+"dtype": "BF16",
+"shape": [
+1024
+],
+"count": 23,
+"kind": "param",
+"group": "vision"
+},
+{
+"pattern": "model.visual.backbone.layers.N.self_attn.k_proj.weight",
+"dtype": "BF16",
+"shape": [
+1024,
+1024
+],
+"count": 23,
+"kind": "param",
+"group": "vision"
+},
+{
+"pattern": "model.visual.backbone.layers.N.self_attn.out_proj.bias",
+"dtype": "BF16",
+"shape": [
+1024
+],
+"count": 23,
+"kind": "param",
+"group": "vision"
+},
+{
+"pattern": "model.visual.backbone.layers.N.self_attn.out_proj.weight",
+"dtype": "BF16",
+"shape": [
+1024,
+1024
+],
+"count": 23,
+"kind": "param",
+"group": "vision"
+},
+{
+"pattern": "model.visual.backbone.layers.N.self_attn.q_proj.bias",
+"dtype": "BF16",
+"shape": [
+1024
+],
+"count": 23,
+"kind": "param",
+"group": "vision"
+},
+{
+"pattern": "model.visual.backbone.layers.N.self_attn.q_proj.weight",
+"dtype": "BF16",
+"shape": [
+1024,
+1024
+],
+"count": 23,
+"kind": "param",
+"group": "vision"
+},
+{
+"pattern": "model.visual.backbone.layers.N.self_attn.v_proj.bias",
+"dtype": "BF16",
+"shape": [
+1024
+],
+"count": 23,
+"kind": "param",
+"group": "vision"
+},
+{
+"pattern": "model.visual.backbone.layers.N.self_attn.v_proj.weight",
+"dtype": "BF16",
+"shape": [
+1024,
+1024
+],
+"count": 23,
+"kind": "param",
+"group": "vision"
+},
+{
+"pattern": "model.visual.backbone.ln_pre.bias",
+"dtype": "BF16",
+"shape": [
+1024
+],
+"count": 1,
+"kind": "param",
+"group": "vision"
+},
+{
+"pattern": "model.visual.backbone.ln_pre.weight",
+"dtype": "BF16",
+"shape": [
+1024
+],
+"count": 1,
+"kind": "param",
+"group": "vision"
+},
+{
+"pattern": "model.visual.proj_in.weight",
+"dtype": "BF16",
+"shape": [
+4096,
+4096
+],
+"count": 1,
+"kind": "param",
+"group": "vision"
+},
+{
+"pattern": "model.visual.proj_out.weight",
+"dtype": "BF16",
+"shape": [
+2304,
+4096
+],
+"count": 1,
+"kind": "param",
+"group": "vision"
+},
+{
+"pattern": "norm.weight",
+"dtype": "BF16",
+"shape": [
+2304
+],
+"count": 1,
+"kind": "param",
+"group": "mtp_file"
+}
+]

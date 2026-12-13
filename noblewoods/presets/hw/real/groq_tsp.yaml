@@ -1,0 +1,260 @@
+# Groq TSP (GroqChip 1, the first-generation LPU / Tensor Streaming Processor): Noble Woods
+# HardwareSpec preset (real hardware, every number sourced)
+#
+# Conventions: docs/backends/PRESETS.md. Q[...] = verbatim quote from meta.sources (checked by
+# validation/presets_real/verify_quotes.py); DERIVED = arithmetic shown; REQUIRED-UNKNOWN = not
+# public, supply it yourself (the evaluator must raise on null, never substitute a value).
+#
+# Sources: S1 = ISCA 2020 paper and S2 = ISCA 2022 paper (both by Groq engineers), S3/S4 = Groq
+# product briefs, S5 = Groq's Hot Chips 34 talk, S6 = Groq's ASAP 2022 paper. groq.com no longer
+# serves its wp-content PDFs (HTTP 404, Dec 2026) and the groq.humain.ai mirror was unreachable from
+# here, so S1-S4 were fetched as the Internet Archive's byte-for-byte captures (id_ URLs) of the
+# groq.com files; the original groq.com URL is in each source's title.
+#
+# Clock: S1 alone computes its SRAM and stream bandwidths at a 1 GHz clock "for the sake of
+# exposition" (S6 repeats the "20 TiB/sec" and "55 TiB/sec" figures without naming a clock, and its own
+# measurements ran at "a 900 MHz clock", S6 p.6). The product peaks (S3, S5) are at the 900 MHz
+# nominal clock, which is used here; bandwidths are re-derived from S1's per-cycle numbers at 900 MHz.
+name: groq_tsp
+tech: ""
+
+compute:
+  - name: mxm
+    kind: systolic
+    # Q[S1 p.8]: "The matrix execution module (MXM) provides four (4) independent 320×320 (Figure 7) planes of multiply-accumulate (MACC) units."
+    # Q[S5 p.14 slide 14]: "Each MXM plane stores 102,400 ... 409,600 MACCs (multiply-accumulators) on-chip"
+    count: 4
+    # Q[S1 p.1]: "for its 25×29 mm 14nm chip operating at a nominal clock frequency of 900 MHz."
+    # Q[S3 p.2]: "Up to 750 TOPs, 188 TFLOPs ... (INT8, FP16 @900 MHz)"
+    freq_ghz: 0.9
+    # Q[S1 p.8]: "The matrix execution module (MXM) provides four (4) independent 320×320 (Figure 7) planes of multiply-accumulate (MACC) units."
+    # Q[S5 p.14 slide 14]: "The matrix unit (MXM) has 320 lanes x 320 features"
+    shape: [320, 320]
+    # Q[S2 p.9]: "the compiler decomposes a matrix multiply into [1× K]×[K × 320] sub-operations, where K=[160,320] i.e. the vector lengths of the hardware for FP16 and int8 respectively. Additionally, a TSP can run two FP16 or four int8 sub-operations each cycle."
+    # Q[S1 p.9]: "The MXM supports numerics for both 8-bit integer, and 16-bit floating point by using two 320×320 byte-planes in tandem for 16-bit floating point results."
+    # DERIVED (dense MACs per cycle, chip; then / (4 planes x 320 x 320 PEs) for macs_per_pe_per_cycle):
+    #   int8 = 4 sub-ops x [1x320]x[320x320] = 4 x 102,400 = 409,600 MAC/cycle -> 1
+    #   fp16 = 2 sub-ops x [1x160]x[160x320] = 2 x  51,200 = 102,400 MAC/cycle -> 0.25
+    #   (S1's "two byte-planes in tandem" alone would suggest 1/2 of the int8 rate; S2's sub-operation
+    #   rate, which S3's 750 TOPs : 188 TFLOPs ratio also implies, is used.)
+    # No FP32/bf16 MXM rate is published (S3 lists "TruePoint™ technology MXM: FP32" without a rate);
+    # no structured sparsity on this chip.
+    macs_per_pe_per_cycle: {int8: 1, fp16: 0.25}
+    # Q[S1 p.8]: "With weights installed, every cycle the MXM can generate a new int32 dot-product of input activations with installed weights."
+    dataflow: weight_stationary
+    # A weight buffer lets the next fold's weights load while the array computes, and S6 reports no
+    # idle cycles between folds (passes), i.e. folds follow back to back ("pipelined", not only
+    # "double_buffered", which would keep a fill/drain per fold):
+    # Q[S1 p.5 Table I]: "Load weights (LW) from streams to weight buffer ... Install weights (IW) from streams or LW buffer into the 320×320 array"
+    # Q[S6 p.5]: "we hide the delay of installing weights by loading the weights of pass i while executing pass i−1, so there are no idle MXM cycles between passes; that is, each MXM plane is continuously producing data."
+    fold_pipelining: pipelined
+    executes: [matmul]
+    # REQUIRED-UNKNOWN: Groq publishes no per-kernel launch cost; the TSP runs one statically scheduled program (S1 p.8: a chip-wide barrier synchronization takes "35 clock cycles", a barrier, not a launch)
+    launch_overhead_us: null
+    # Q[S1 p.3]: "144 independent instruction queues (ICUs) on-chip, each can issue one or more instructions per cycle"
+    # Q[S1 p.9]: "From the perspective of both performance and power, when possible we want to chain the results from one functional slice (eg. MXM) to the input of another functional slice (eg. VXM)"
+    # Q[S6 p.3 Fig. 2]: "GEMM and GELU overlapping execution time. Grey and blue are performed on MXM and VXM, respectively."
+    concurrent_with: [vxm]
+    source: "S1 p.1, p.8-9 (planes, clock, weight-stationary); S2 p.9 (fp16 vs int8 sub-operations per cycle); S5 slide 14"
+    assumptions:
+      macs_per_pe_per_cycle: "fp16 = 0.25 follows S2's 'two FP16 or four int8 sub-operations each cycle' with K=160 vs 320; S1's 'two 320x320 byte-planes in tandem' read alone would give 0.5 (2x faster fp16 matmul). S2 is used because S3's 750 TOPs : 188 TFLOPs ratio (3.99) matches it. Replace when Groq publishes an fp16 MAC-per-cycle figure for the MXM."
+
+  - name: vxm
+    kind: vector
+    # Q[S1 p.8]: "Each superlane implements a 4x4 mesh of vector ALUs capable of doing ×16-SIMD computations — 16 vector ALUs per lane."
+    # Q[S1 p.12]: "for a total of 5,120 vector ALUs on-chip, capable of 32-bit ﬁxed and ﬂoating point operations."
+    count: 5120
+    # same core clock as the MXM:
+    # Q[S1 p.1]: "for its 25×29 mm 14nm chip operating at a nominal clock frequency of 900 MHz."
+    freq_ghz: 0.9
+    # Q[S5 p.14 slide 14]: "The vector unit (VXM) has 16 PEs per lane 5,120 total each capable of up to one 32-bit computations per cycle, or four INT8 operations per cycle"
+    # Q[S1 p.5 Table I]: "z = x op y point-wise operations with 2 operands x and y producing 1 result, z (e.g. add, mul, sub)"
+    # flops_per_cycle = 1 FP32 op per ALU per cycle (no fused multiply-add is listed in S1 Table I).
+    # INT8 is "four INT8 operations per cycle" per ALU (not representable per format here).
+    # exp/rsqrt/tanh are VXM instructions (S1 Table I) but their throughput is not published.
+    flops_per_cycle: 1
+    # Element-ops per ALU per cycle (an FMA is one element-op). Quoted: add, mul, convert, int8 add/mul:
+    # Q[S5 p.14 slide 14]: "each capable of up to one 32-bit computations per cycle, or four INT8 operations per cycle"
+    # Q[S1 p.5 Table I]: "z = x op y point-wise operations with 2 operands x and y producing 1 result, z (e.g. add, mul, sub)"
+    # Q[S1 p.5 Table I]: "Converting fixed point to floating point, and vice versa"
+    # Instructions behind the other classes (rates in assumptions.vector_rates):
+    # Q[S1 p.5 Table I]: "Rectified linear unit activation function max(0,x)"
+    # Q[S1 p.5 Table I]: "Hyperbolic tangent - activation function ... exponentiation ... Reciprocal square root"
+    # Q[S1 p.8]: "The TSP supports chaining together two or more vector ALUs within each lane, allowing multiple ALU operations to be performed without committing the intermediate results to main memory"
+    # Q[S6 p.4]: "a third ALU to accumulate the incoming vectors"
+    # Q[S6 p.3]: "We map GELU onto the VXM by building a pipelined chain of 13 ALUs. This pipelined chain produces a new result vector every clock cycle."
+    # DERIVED: div and rotate = 1/3 (three ALU operations per element, see assumptions), fma = 1/2.
+    vector_rates:
+      add: 1
+      mul: 1
+      convert: 1
+      "add:int8": 4
+      "mul:int8": 4
+      compare: 1
+      exp: 1
+      rsqrt: 1
+      reduce: 1
+      fma: 0.5
+      div: 0.333333
+      rotate: 0.333333
+    executes: [vector]
+    concurrent_with: [mxm]
+    # REQUIRED-UNKNOWN: Groq publishes no per-kernel launch cost (one statically scheduled program per chip)
+    launch_overhead_us: null
+    energy_pj_per_flop: null   # REQUIRED-UNKNOWN: Groq publishes no energy per operation
+    source: "S1 p.8, p.12, Table I; S5 slide 14 (one 32-bit op per ALU per cycle)"
+    assumptions:
+      flops_per_cycle: "S5 says each ALU is capable of 'up to one 32-bit computations per cycle'; the upper bound is used and counted as 1 FLOP because S1 Table I lists no fused multiply-add. This sets the time of every VXM-bound op (softmax, norms, requantization). Replace when Groq publishes per-instruction VXM throughput."
+      vector_rates: "add, mul and convert use S5's 'up to one 32-bit computations per cycle' per ALU, an upper bound, and add:int8/mul:int8 its 'four INT8 operations per cycle'. The rest are read from the instruction list: compare = 1 (a two-operand max/compare taken as one binary operation; S1 Table I lists ReLU max(0,x)); exp = rsqrt = 1 (single Exp and RSqrt instructions in S1 Table I at the same upper bound, although S6 needs a 13-ALU chain for GELU, so transcendental instructions may occupy more than one ALU); reduce = 1 (one accumulate per input element, as S6's accumulating ALU does; reductions across the 320 lanes of a vector also need SXM shifts or transposes, not modelled); fma = 0.5 (no fused multiply-add instruction; a multiply then an add on two chained ALUs); div = 1/3 (no divide instruction; RSqrt then two multiplies, y x rsqrt(x)^2, valid for a positive divisor such as a softmax or norm denominator); rotate = 1/3 (x*cos - y*sin = two multiplies and a subtract per output element). Replace with Groq's per-instruction VXM throughput when published."
+
+memory:
+  - name: mem_sram
+    # Q[S1 p.3]: "220 MiBytes of globally shared SRAM that delivers 32 bytes per lane of stream bandwidth"
+    # Q[S1 p.5]: "Each MEM slice comprises 20 tiles, arranged in a vertical stack, yielding a 2.5 Mibyte per-slice capacity, or ... 220 MiBytes for all 88 slices on-chip."
+    # Q[S2 p.1]: "Each TSP contributes 220 MiBytes to the global memory capacity"
+    # DERIVED check: 88 slices x 2.5 MiB = 220 MiB. S3 says "230 MB SRAM per chip": 220 x 2^20 B =
+    #   230.7e6 B, i.e. the same capacity in decimal MB; the paper's binary figure is used.
+    # Q[S3 p.2]: "230 MB SRAM per chip"
+    capacity: 220MiB
+    # The level's bandwidth is the STREAM bandwidth, the only path between MEM and the functional units:
+    # Q[S1 p.6]: "For the sake of exposition, assume a 1 GHz operating frequency of the core clock."
+    # Q[S1 p.6]: "The stream registers provide a combined capacity of 20 TiB/s of read (operand) and write (result) bandwidth, as shown in Eq. 1."
+    # Q[S1 p.6 Eq. 1]: "B = 2 directions × 32 × 320 lanes = 20 TiB/s"   (units: directions, bytes/lane, lanes; per cycle)
+    # Q[S1 p.6]: "Each MEM hemisphere exports 20 TiB/s of stream bandwidth from its 27.5 TiB/s of SRAM bandwidth"
+    # Q[S1 p.6]: "the SRAM bandwidth, M, must exceed the stream bandwidth B"
+    # DERIVED: 2 hemispheres x (2 x 32 B x 320 lanes = 20,480 B/cycle) = 40,960 B/cycle (operands + results);
+    #   x 0.9e9 cycle/s (nominal clock) = 36.864e12 B/s.
+    # Not used as the level's bandwidth (see assumptions.bandwidth):
+    # SRAM array bandwidth, one read AND one write per slice per cycle:
+    # Q[S1 p.6 Eq. 2]: "M = 2 hem × 44 ×2 × 320 = 55 TiB/s"   (units: hem, slices/hem, banks/slice, bytes/cycle)
+    # Q[S1 p.8]: "Each MEM slice contains pseudo-dual-port SRAMs that are capable of servicing a pair of read and write requests simultaneously assuming they are not targeting the same bank."
+    # Q[S6 p.2]: "Each read or write operation produces or consumes a 320-byte vector per cycle. The onchip SRAM bandwidth is 55 TiB/sec."
+    #   2 x 44 x 2 x 320 B = 56,320 B/cycle x 0.9e9 = 50.688e12 B/s read+write; read-only 88 x 320 B x
+    #   0.9e9 = 25.344e12 B/s. (S1's "55 TiB/s" is 56,320 B/cycle / 1024 at its 1 GHz, i.e. 56.32e12 B/s.)
+    # Conflicting vendor figure, not reproducible from S1's per-cycle numbers:
+    # Q[S3 p.2]: "Up to 80 TB/s on-die memory bandwidth"
+    # Q[S5 p.16 slide 16]: "80 TB/s of BW"
+    bandwidth: 36.864TB/s
+    energy_pj_per_bit: null          # REQUIRED-UNKNOWN: Groq does not publish SRAM access energy
+    scope: per_chip
+    location: on_die
+    # Q[S1 p.4]: "Each slice provides 13-bits of physical addressing of 16-byte memory words, each byte maps to a lane, for a total of 220 MiBytes of on-chip SRAM."
+    #   (16 B = one memory word per tile/superlane; a full-length Read moves a 320-byte vector.)
+    access_granularity_bytes: 16
+    random_access_efficiency: null   # REQUIRED-UNKNOWN: not published
+    stream_efficiency: 1.0
+    # Q[S1 p.3]: "220 MiBytes of globally shared SRAM"
+    technology: sram
+    source: "S1 p.3-8 (capacity, Eq. 1 stream bandwidth per cycle, word size); S6 p.2; S3 p.2"
+    assumptions:
+      bandwidth: "Stream bandwidth, 2 hemispheres x 20,480 B/cycle (S1 Eq. 1) scaled from S1's expository 1 GHz to the 900 MHz nominal clock (S1 p.1): operands and results reach the functional units only through the stream registers (S1 p.6: 'the SRAM bandwidth, M, must exceed the stream bandwidth B'), so this bounds all MEM traffic. S1's SRAM figure M (50.7 TB/s at 900 MHz) is not used because it counts a simultaneous read AND write per slice (S1 p.8, S6 p.2) and also serves instruction fetch. Read-only traffic is further limited to one 320-byte read per slice per cycle, 88 x 320 B x 0.9 GHz = 25.3 TB/s, so read-dominated phases such as decode weight reads can run up to 1.45x slower than this figure. S3/S5's 'Up to 80 TB/s' is not reproducible from S1's per-cycle numbers (2.2x this figure). Replace when Groq publishes a measured SRAM streaming bandwidth or states how its 80 TB/s is counted."
+      access_granularity_bytes: "16 B is the addressable SRAM word per superlane (S1 p.4); a full-length Read moves a 320-byte vector (20 tiles x 16 B), and whether a Gather pays 16 B or 320 B per index is not stated. Affects only gather-heavy ops. Replace when Groq documents Gather granularity."
+      stream_efficiency: "No measured streaming bandwidth for the TSP's on-chip SRAM (MEM) is published; 1.0 uses the stream-register peak above, an upper bound on achieved bandwidth, so memory time on this level is a lower bound. Replace with a measured MEM streaming (read and write) bandwidth divided by the peak."
+
+links: {}
+
+package:
+  # single monolithic die, no external DRAM:
+  # Q[S3 p.1]: "230 MB of on-die memory ... delivers large globally sharable ... SRAM for high-bandwidth, ... low-latency access to model ... parameters without the need ... for external memory."   (3-column layout; fragments interleave with the other columns)
+  kind: 2d
+  # Q[S1 p.1]: "for its 25×29 mm 14nm chip operating at a nominal clock frequency of 900 MHz."
+  # DERIVED: 25 mm x 29 mm = 725 mm^2
+  area_mm2: 725
+  # REQUIRED-UNKNOWN: Groq publishes Max/TDP/Average power (S3 p.2 "Max: 300W; TDP: 215W; Average: 185W"), no idle or static figure
+  static_power_w: null
+  layout: "one 25 x 29 mm die (S1 p.1): East/West hemispheres of MXM, SXM and 44 MEM slices each around a central VXM, 20 superlanes (S1 p.4-5); one chip per PCIe card (S4)"
+  source: "S1 p.1, p.4-5; S3 p.1; S4 p.1"
+
+thermal:
+  max_w_per_mm2: null   # REQUIRED-UNKNOWN: Groq publishes chip/card power (meta.tdp_w), not a W/mm2 limit
+  source: ""
+
+system:
+  # Q[S2 p.3]: "The basic building block of the system packaging is a 4U chassis enclosure which houses eight TSPs"
+  # Q[S2 p.3]: "The pin-bandwidth from each TSP is partitioned into 7 ... links and 4 ... links. The 7 local links are used to provide full connectivity between the group of 8 TSPs"
+  # Q[S2 p.10]: "each TSP within the node has direct access to the other 7 TSPs within that node."
+  # (larger systems, S2 p.4: 33 fully connected nodes (264 TSPs, 3 hops), and a Dragonfly of up to
+  #  "10,440 TSPs"; the 8 TSPs of one node are the fully connected scale-up domain used here)
+  chips: 8
+  interconnect:
+    # Q[S2 p.10]: "each TSP within the node has direct access to the other 7 TSPs within that node."
+    # Q[S2 p.12]: "A three-stage, hierarchical all-reduce uses the 8-way fully connected TSPs within each node as the first stage"
+    topology: fully_connected
+    # Q[S2 p.4]: "Each C2C link consist of four (4) lanes"
+    # Q[S2 p.4]: "The C2C links use low-swing differential signaling operating up to 30 Gbps"
+    # Q[S2 p.4 fn. 2]: "in general we operate all the links at the same data rate of 25 Gbps for both electrical cables within racks and active-optical transceivers between racks, with a combined bandwidth of 100 Gbps across the four lanes in a link."
+    # Q[S1 p.5]: "16 ×4 ×30Gb/s ×2 directions = 3.84 Tb/s of off-chip pin bandwidth"   (lane rates are per direction)
+    # DERIVED: one link, one direction = 4 lanes x 25 Gb/s = 100 Gb/s (S2's "combined bandwidth of 100
+    #   Gbps across the four lanes") = 12.5e9 B/s; 120 Gb/s at the 30 Gb/s maximum lane rate.
+    link_bandwidth: 100Gb/s
+    # Q[S2 p.3]: "The pin-bandwidth from each TSP is partitioned into 7 ... links and 4 ... links. The 7 local links are used to provide full connectivity between the group of 8 TSPs"
+    # DERIVED: chip bandwidth inside the node = 7 links x 12.5 GB/s = 87.5 GB/s per direction (the
+    #   per-chip figure this file used before the per-link contract). The 4 global links join this node to
+    #   other nodes (S2 p.3-4) and are not part of the 8-chip domain. The chip has 16 C2C links in all
+    #   (S1 p.4; S5 slide 16 "480 GB/s bandwidth" both directions at 30 Gb/s); a GroqCard exposes
+    #   "Up to 11 RealScale™ chip-to-chip connectors" (S4).
+    links_per_chip: 7
+    energy_pj_per_bit: null   # REQUIRED-UNKNOWN: not published
+    # Q[S2 p.12]: "The worst-case latency in a 256-TSP Dragonfly uses only three (3) hops and thus an all-reduce across all TSPs has a pipelined network latency of 722 ns per hop ×3 hops = 2,166 ns"
+    # 722 ns = 0.722 us per hop (unit conversion); see assumptions.latency_us
+    latency_us: 0.722
+    source: "S2 p.3-4, p.10 (node of 8 fully connected TSPs, link lanes and rates); S1 p.4-5"
+    assumptions:
+      link_bandwidth: "uses the 25 Gbps lane rate S2 says the links are 'in general' operated at (the 30 Gbps maximum would give 120 Gb/s per link, 1.2x) and treats the line rate as payload, since no encoding or protocol overhead is stated. Affects collective time inside the node. Replace when Groq publishes per-link payload bandwidth."
+      links_per_chip: "counts the 7 local links that fully connect the 8 TSPs of a node (S2 p.3). S2 partitions each TSP's pin bandwidth into these 7 plus 4 global links that join the node to other nodes (11 in all, as a GroqCard exposes 'Up to 11' connectors, S4), out of the 16 C2C links on the die (S1 p.4); the global and unused links are excluded from the 8-chip domain. Replace with the links the target system cables between its chips."
+      latency_us: "722 ns is S2's per-hop pipelined latency for an all-reduce in the 3-hop, 256-TSP Dragonfly (2,166 ns for 3 hops); it is applied to the 1-hop C2C link inside a node, whose cables are at most 0.75 m (S2 p.4), while the 3-hop figure spans inter-node cables, so the in-node hop may be shorter. Sets the fixed cost of every in-node transfer. Replace when Groq publishes a single-hop in-node C2C latency."
+  source: "S2 p.3 (4U node of eight TSPs, 7 local links fully connecting them), p.10"
+
+# fusion: omitted (REQUIRED-UNKNOWN, see meta.omitted)
+
+meta:
+  vendor: Groq
+  chip: "GroqChip 1 (Tensor Streaming Processor, LPU), on GroqCard"
+  # Q[S3 p.2]: "Process Node ... 14nm"
+  process: "14nm (foundry not named in S1-S6)"
+  # Q[S3 p.2]: "Max: 300W; TDP: 215W; Average: 185W"
+  # Q[S4 p.2]: "Max: 375W; TDP: 275 ; Typical: 240W"
+  tdp_w: 215
+  tdp_note: "GroqChip processor TDP (S3; max 300 W, average 185 W). The GroqCard PCIe board is TDP 275 W, max 375 W (S4). There is no external DRAM."
+  datasheet_peaks:   # dense (the TSP has no sparsity mode)
+    # Q[S3 p.2]: "Up to 750 TOPs, 188 TFLOPs ... (INT8, FP16 @900 MHz)"
+    # Q[S5 p.14 slide 14]: "Peak of ~750 Tops (Int8Acc32) peak (900 MHz)"
+    # Not reproduced within 1% (inputs NOT tuned): the sourced MXM gives 737.28 TOPS int8 and
+    # 184.32 TFLOPS fp16 at 900 MHz (-1.7%, -2.0%). S1 p.12 gives "820 TeraOps/sec" at 1 GHz, which the
+    # same inputs reproduce (819.2), so S3's figures look like rounded-up marketing values. Adding the
+    # VXM would land within 1% (fp16: 184.32 + 5,120 x 1 x 0.9 GHz = 188.93, +0.5%; int8: 737.28 +
+    # 5,120 x 4 INT8 ops x 0.9 GHz = 755.71, +0.8%), but no Groq source says the peaks include VXM ops,
+    # so the units list is not widened to make them match.
+    - {fmt: int8, value: 750, unit: TOPS, units: [mxm], source: S3,
+       mismatch_note: "4 x 320x320 int8 MACs x 2 x 0.9 GHz = 737.28 TOPS (-1.7%); S3/S5 say 'Up to'/'~750'; at S1's 1 GHz the same inputs give 819.2 vs S1's 820 TeraOps/sec. Rounded marketing value, inputs not tuned."}
+    - {fmt: fp16, value: 188, unit: TFLOPS, units: [mxm], source: S3,
+       mismatch_note: "S2: two fp16 [1x160]x[160x320] sub-operations per cycle = 102,400 MAC/cycle x 2 x 0.9 GHz = 184.32 TFLOPS (-2.0%). Rounded marketing value, inputs not tuned."}
+    # Also at S1's 1 GHz: "yields a peak performance of 820 TeraOps/sec" (S1 p.12); not an entry
+    # because the units are clocked at the 900 MHz nominal clock.
+  sources:
+    S1: {title: "Abts et al., Think Fast: A Tensor Streaming Processor (TSP) for Accelerating Deep Learning Workloads, ISCA 2020 (Groq-hosted PDF https://groq.com/wp-content/uploads/2020/06/ISCA-TSP.pdf, Internet Archive capture 20250612160018)", kind: paper,
+         url: "https://web.archive.org/web/20250612160018id_/https://groq.com/wp-content/uploads/2020/06/ISCA-TSP.pdf",
+         retrieved: "2026-12-08", sha256: "d3832d40090b5de6b7e51dff0ec0436f3603649992c6c6a6aaea72b6f84eb783"}
+    S2: {title: "Abts et al., A Software-defined Tensor Streaming Multiprocessor for Large-scale Machine Learning, ISCA 2022 (Groq-hosted PDF https://groq.com/wp-content/uploads/2023/05/GroqISCAPaper2022_ASoftwareDefinedTensorStreamingMultiprocessorForLargeScaleMachineLearning-1.pdf, Internet Archive capture 20250330215004)", kind: paper,
+         url: "https://web.archive.org/web/20250330215004id_/https://groq.com/wp-content/uploads/2023/05/GroqISCAPaper2022_ASoftwareDefinedTensorStreamingMultiprocessorForLargeScaleMachineLearning-1.pdf",
+         retrieved: "2026-12-08", sha256: "a0226e75b351ccf550802bd6b11ea8bf59b3dc01fff9bc99521ba2a90af15c7e"}
+    S3: {title: "GroqChip Processor Product Brief v1.7 (https://groq.com/wp-content/uploads/2024/08/GroqChip%E2%84%A2-Processor-Product-Brief-v1.7.pdf, Internet Archive capture 20250409191047)", kind: datasheet,
+         url: "https://web.archive.org/web/20250409191047id_/https://groq.com/wp-content/uploads/2024/08/GroqChip%E2%84%A2-Processor-Product-Brief-v1.7.pdf",
+         retrieved: "2026-12-08", sha256: "bc6aa1f5e667d75aba689a3b336b0a6fc68f6b3a002274550b94c7b9671f5377"}
+    S4: {title: "GroqCard Accelerator Product Brief v1.7 (https://groq.com/wp-content/uploads/2024/08/GroqCard%E2%84%A2-Accelerator-Product-Brief-v1.7.pdf, Internet Archive capture 20250407185518)", kind: datasheet,
+         url: "https://web.archive.org/web/20250407185518id_/https://groq.com/wp-content/uploads/2024/08/GroqCard%E2%84%A2-Accelerator-Product-Brief-v1.7.pdf",
+         retrieved: "2026-12-08", sha256: "2ce6b7da261c6e8b34e1dc509bb477796d4db0de92356b8a50c815153947dd47"}
+    S5: {title: "Abts, The Groq Software-defined Scale-out Tensor Streaming Multiprocessor, Hot Chips 34 (2022) slides", kind: talk,
+         url: "https://hc34.hotchips.org/assets/program/conference/day2/Machine%20Learning/HotChips34%20-%20Groq%20-%20Abts%20-%20final.pdf",
+         retrieved: "2026-12-08", sha256: "d88a9e3620a06bb7b16bcc0dba01e6b8e30e70ca5b7822bca3cf68d95b4ba6b9"}
+    S6: {title: "Ahmed et al. (Groq), Answer Fast: Accelerating BERT on the Tensor Streaming Processor, ASAP 2022 (arXiv:2206.11062v1)", kind: paper,
+         url: "https://arxiv.org/pdf/2206.11062",
+         retrieved: "2026-12-08", sha256: "af6ab33a0f08bb91bf3eb9baa35d234c0bb991b12b283ab16baee1b4f2f98b50"}
+  omitted:
+    - {what: "fusion.patterns", why: "no Groq source documents a FlashAttention-style fused attention kernel; S6 p.5 computes softmax in passes ('we store intermediate values from one pass that can be reused in another pass'), and all memory is the on-chip SRAM, so 'attn' would not change traffic in this one-level preset. REQUIRED-UNKNOWN"}
+    - {what: "stream register file level", why: "S6 p.2: '45 streaming register files (SRFs)', 64 streams of 320-byte vectors 'at 20 TiB/sec' (S6 names no clock; S1 p.6 derives the same 20 TiB/s at its expository 1 GHz); its capacity in bytes is not stated. Its bandwidth is used as the mem_sram bandwidth"}
+    - {what: "SXM (switch execution module)", why: "data movement only (shift, permute, transpose; S1 p.9); no arithmetic rate to model"}
+    - {what: "MXM fp32/bf16 rates", why: "not published (S3 lists 'TruePoint technology MXM: FP32' without a throughput)"}
+    - {what: "VXM exp/rsqrt/tanh/convert throughput", why: "instructions exist (S1 Table I) but only 'up to one 32-bit computations per cycle' is stated (S5); those classes fall back to flops_per_cycle"}
+    - {what: "gather on a compute unit", why: "Gather/Scatter are MEM-slice instructions (S1 Table I); no throughput published, so no unit executes 'gather'"}
+    - {what: "per-unit and per-level energies, leakage, link energy", why: "not published by Groq"}

@@ -1,0 +1,46 @@
+{
+ "macro": "freepdk45_w32_d1024_b1_1rw",
+ "netlist": "sram_w32_d1024.sp",
+ "netlist_sha256": "08ea7ff21c24b6f54317d911ab478ea32377c30e9be71ea512f6d6759db94869",
+ "top": "sram_w32_d1024",
+ "cell": {
+  "width_um": 0.705,
+  "height_um": 1.345,
+  "pin_layers": {
+   "bl": "m2",
+   "br": "m2",
+   "wl": "m1"
+  },
+  "source": "OpenRAM 1.2.48 freepdk45 gds_lib/cell_1rw.gds: boundary layer 239 (the pitch OpenRAM tiles the array at); pin labels' layers",
+  "sha256": "7bd6076b0c13eb0e92894a90d4530a9f9bd4eb52966003dbe468f74e86146bb4"
+ },
+ "counts": {
+  "rows": 128,
+  "cols": 256,
+  "cells_per_bitline": 131,
+  "cells_per_wordline": 259,
+  "extra_row_subckts": [
+   "sram_w32_d1024_dummy_array",
+   "sram_w32_d1024_dummy_array_0",
+   "sram_w32_d1024_dummy_array_1"
+  ],
+  "extra_col_subckts": [
+   "sram_w32_d1024_replica_column",
+   "sram_w32_d1024_dummy_array_3",
+   "sram_w32_d1024_dummy_array_2"
+  ],
+  "column_spanning_control_nets": [
+   "p_en_bar0",
+   "s_en0",
+   "sel0_0",
+   "sel0_1",
+   "sel0_2",
+   "sel0_3",
+   "sel0_4",
+   "sel0_5",
+   "sel0_6",
+   "sel0_7",
+   "w_en0"
+  ]
+ }
+}

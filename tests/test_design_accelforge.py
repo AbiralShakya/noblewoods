@@ -357,7 +357,8 @@ def test_controller_lanes_charge_the_largest_bank_in_each_wave(tmp_path, monkeyp
     # sends a 64 × 1 panel in a separate wave.
     assert row["tile_plans"][op.name]["tile"]["n"] == 32
     bank_bytes = 64 * 32 * 2 + (64 * 2 if cols == 257 else 0)
-    assert row["terms_s"]["link:logic_controller_to_bank"] == pytest.approx(bank_bytes / rate_per_bank)
+    # A 64-bit request crosses the same wire as each 32-byte device burst.
+    assert row["terms_s"]["link:logic_controller_to_bank"] == pytest.approx((bank_bytes + bank_bytes / 4) / rate_per_bank)
 
 
 def test_serial_traffic_sharing_a_staging_tier_charges_each_stream_once():
@@ -394,7 +395,7 @@ def test_derived_dram_and_route_service_match_same_traffic(tmp_path, monkeypatch
             assert native_op["energy_by_component"][component] == energy
 
     config["hardware"] = {"extends": "fabric_hbm", "tiers": [
-        {"name": "hbm", "dram_timing_overrides": {"timings_ns": {"tRFC_bank": 560}}}]}
+        {"name": "hbm", "dram_timing_overrides": {"timings_ns": {"tRFC_all": 560}}}]}
     slower = evaluate_config(config, detail=True)
     assert slower["report"]["ops"][0]["terms_s"]["memory:hbm"] > native_op["terms_s"]["memory:hbm"]
 
@@ -460,10 +461,17 @@ def test_fused_attention_dram_traffic_and_service_use_the_common_ledger(monkeypa
     materialized = {a.tensor.name: "dram" for op in ops for a in op.accesses}
     unfused = _evaluate(unfused_hw, ops, mapper="analytic", pin=materialized)
     floor = 4 * 128 * 16 * 2
-    assert floor <= fused.bytes_by_level["dram"] < sum(row.bytes_by_level["dram"] for row in unfused.ops)
+    materialized_bytes = sum(row.bytes_by_level["dram"] for row in unfused.ops)
+    assert materialized_bytes == floor + 4 * 128 * 128 * 2
+    assert floor <= fused.bytes_by_level["dram"] < materialized_bytes
     assert fused.bytes_by_level["dram"] == (2 * 128 + 2 * (32 + 64 + 96 + 128)) * 16 * 2
     plan, = fused.tile_plans.values()
     assert plan.attention_schedule.compulsory_bytes_by_level == {"dram": floor}
+    issued = sum(action.count for action in plan.native_actions if action.component == "Mac")
+    useful = sum(op.flops / 2 for op in ops if op.kind == "matmul")
+    assert issued == 2 * 32 * (32 + 64 + 96 + 128) * 16
+    assert useful == 2 * (128 * 129 // 2) * 16
+    assert issued > useful
     assert fused.terms_s["memory:dram"] == pytest.approx(fused.bytes_by_level["dram"] / 100e9)
     assert fused.energy_by_component["link:phy"] == pytest.approx(fused.bytes_by_level["dram"] * 8e-12)
 

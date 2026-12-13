@@ -1,0 +1,14 @@
+name: streamed addition across an SRAM service switch
+hardware:
+  - ref: fabric_hbm
+    patch:
+      clock_domains: {mode: shared}
+models: [../design/marginal_switch.json]
+sweep:
+  tiers.sram.active_banks_per_region: [8, 9, 10]
+options:
+  marginal: true
+  include_latency: false
+  exclude_terms: [launch, min_kernel, kernel_fixed]
+  floor_boundary: {}
+  reserve_shared_ports: true

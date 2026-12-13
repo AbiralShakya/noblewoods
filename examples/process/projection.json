@@ -1,0 +1,23 @@
+{
+  "name": "bf16_projection",
+  "phase": "decode",
+  "batch": 1,
+  "seq_len": 1,
+  "tokens_per_step": 1,
+  "tensors": [
+    {"name": "x", "cls": "activation", "bytes": 8, "fmt": "bf16"},
+    {"name": "w", "cls": "weight", "bytes": 32, "fmt": "bf16"},
+    {"name": "y", "cls": "activation", "bytes": 8, "fmt": "bf16"}
+  ],
+  "ops": [
+    {
+      "name": "projection", "kind": "matmul", "phase": "decode", "flops": 32,
+      "compute_fmt": "bf16", "m": 1, "n": 4, "k": 4,
+      "accesses": [
+        {"tensor": "x", "read_bytes": 8},
+        {"tensor": "w", "read_bytes": 32},
+        {"tensor": "y", "write_bytes": 8}
+      ]
+    }
+  ]
+}

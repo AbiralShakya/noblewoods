@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from copy import deepcopy
-from dataclasses import asdict
+from copy import copy, deepcopy
+from dataclasses import asdict, fields, replace
 from functools import lru_cache
-import json
 from math import isfinite
 from numbers import Integral, Real
 from pathlib import Path
@@ -15,24 +14,34 @@ import warnings
 
 import yaml
 
+from noblewoods.config_json import load_json
+from noblewoods.default_assumptions import collect_defaults, disclose_defaults, use_default
 from noblewoods.evaluate import DEFAULT_INCLUDE_LATENCY
-from noblewoods.fabric import FORMAT, _keys, catalog, explain_fabric
-from noblewoods.ir import FORMAT_BITS, Parallelism
-from noblewoods.mappers.base import ATTENTION_SPLIT_CHOICES
+from noblewoods.fabric import _keys, catalog
+from noblewoods.fixed_plan import product_pricing
+from noblewoods.ir import FORMAT_BITS, CallShape, Parallelism
+from noblewoods.mappers.base import ATTENTION_SPLIT_CHOICES, CapacityError
 from noblewoods.mappers.native_plan_cache import native_plan_scope
 from noblewoods.presets import HW_DIR
 from noblewoods.run import (ModelSource, _INFERENCE_FORMATS, _merge, _resolve_runtime_files, check_primary_mapper,
-                             load_hw, make_scenario, run_point)
-from noblewoods.timing_hardware import FORMAT as TIMING_FORMAT, explain_timing_hardware, timing_results
+                             make_scenario, run_point)
+from noblewoods.hardware_provenance import described_hardware
+from noblewoods.rate_schema import FORMAT as RATE_FORMAT
 
 
 PRECISION = {"weights": "int8", "activations": "int8", "kv_cache": "bf16", "compute": "int8"}
 _PARALLELISM = ("tp", "dp", "pp", "ep", "microbatches")
+_TRAINING_PHASES = ("train", "train_fwd", "train_bwd", "optimizer")
 
 
 def system_paths() -> dict[str, Path]:
     """Installed fabric configurations available by name, including exploratory examples."""
     return {path.stem: path for path in sorted(HW_DIR.glob("fabric_*.yaml"))}
+
+
+def _rate_paths():
+    return {path.stem: path for path in sorted((*HW_DIR.glob("*.yaml"), *HW_DIR.glob("real/*.yaml")))
+            if not path.stem.startswith("fabric_")}
 
 
 def _catalog_systems() -> dict:
@@ -90,22 +99,10 @@ def _check_finite_numbers(value: Any, path: str, active: frozenset[int] = frozen
             _check_finite_numbers(item, f"{path}[{index}]", active)
 
 
-def _json_mapping(text: str) -> Any:
-    def unique_keys(pairs):
-        mapping = {}
-        for key, value in pairs:
-            if key in mapping:
-                raise ValueError(f"duplicate key {key!r}")
-            mapping[key] = value
-        return mapping
-
-    return json.loads(text, object_pairs_hook=unique_keys)
-
-
-def _read_mapping(path: Path) -> dict:
+def _read_mapping(path: Path, *, check_finite=True) -> dict:
     try:
         source = path.read_text(encoding="utf-8")
-        data = _json_mapping(source) if path.suffix.lower() == ".json" else yaml.load(source, Loader=_DesignLoader)
+        data = load_json(source) if path.suffix.lower() == ".json" else yaml.load(source, Loader=_DesignLoader)
     except yaml.YAMLError as exc:
         mark = getattr(exc, "problem_mark", None)
         location = f"{path}:{mark.line + 1}:{mark.column + 1}" if mark is not None else str(path)
@@ -115,7 +112,8 @@ def _read_mapping(path: Path) -> dict:
         raise ValueError(f"{path}: {exc}") from exc
     if not isinstance(data, dict):
         raise ValueError(f"{path}: expected a mapping at the top level")
-    _check_finite_numbers(data, str(path))
+    if check_finite or "format" in data:
+        _check_finite_numbers(data, str(path))
     return data
 
 
@@ -125,91 +123,211 @@ def _design_defaults() -> dict:
 
 
 def reference_catalog() -> dict:
-    from noblewoods.logic import exponential_issue_profiles, logic_profiles
+    from noblewoods.expert_study import study_catalog, study_memory
+    from noblewoods.logic import exponential_issue_profiles, logic_profiles, logic_profile_inputs
+    from noblewoods.hardware_provenance import catalog_evidence, preset_evidence
+    from noblewoods.process_nodes import process_catalog
 
     tech = catalog()
+    issue = exponential_issue_profiles()
+    presets = {name: _read_mapping(path) for name, path in _rate_paths().items()}
+    evidence = catalog_evidence(("memory", tech["memory"]), ("attachments", tech["attachments"]),
+                                ("exponential_issue", issue), ("logic", logic_profile_inputs()))
+    for name, preset in presets.items():
+        evidence["fields"].update({f"rate_presets.{name}.{path}": entry
+                                   for path, entry in preset_evidence(preset).items()})
     return {
         **_catalog_systems(),
-        "memory": tech["memory"],
+        "rate_presets": {name: {"name": preset["name"], "scope": "Check available fields before evaluation."}
+                         for name, preset in presets.items()},
+        "memory": {**tech["memory"], **{name: study_memory(name) for name in study_catalog()["memory"]}},
         "attachments": tech["attachments"],
         "dram_timing": _read_mapping(HW_DIR.parent / "memory" / "dram_timing.yaml"),
         "logic": logic_profiles(),
-        "exponential_issue": exponential_issue_profiles(),
+        "process_nodes": process_catalog(),
+        "exponential_issue": issue,
+        "input_evidence": evidence,
         "workload_defaults": _design_defaults(),
     }
 
 
-def _hardware(hardware: Any, root: Path, active: frozenset[Path] = frozenset()) -> dict:
+def _floorplan_scalars(raw):
+    scalars = {}
+    for section, key in (("dies", "controller_length_mm"), ("tiers", "length_mm")):
+        for item in raw.get(section, ()) or ():
+            if isinstance(item, dict) and key in item and "name" in item:
+                scalars[f"{section}.{item['name']}.{key}"] = item[key]
+    for name, row in (("carrier_link", raw.get("carrier_link")), *((f"system.{name}", row)
+                        for name, row in (raw.get("system") or {}).items())):
+        if isinstance(row, dict):
+            for key in ("length_mm", "reach_mm"):
+                if key in row:
+                    scalars[f"{name}.{key}"] = row[key]
+    return scalars
+
+
+def _validate_fabric_sections(raw):
+    """Check containers before inheritance and provenance walk them."""
+    for name in ("logic", "system", "carrier_link"):
+        if name in raw and (name != "carrier_link" or raw[name] is not None) and not isinstance(raw[name], Mapping):
+            raise ValueError(f"hardware.{name}: expected a mapping")
+    for name in ("dies", "tiers"):
+        if name in raw:
+            if not isinstance(raw[name], list):
+                raise ValueError(f"hardware.{name}: expected a list of named mappings")
+            for index, item in enumerate(raw[name]):
+                if not isinstance(item, Mapping):
+                    raise ValueError(f"hardware.{name}[{index}]: expected a named mapping")
+    system = raw.get("system") or {}
+    for name in ("within", "between", "wafer_stitch"):
+        if name in system and system[name] is not None and not isinstance(system[name], Mapping):
+            raise ValueError(f"hardware.system.{name}: expected a mapping")
+
+
+def _hardware(hardware: Any, root: Path, active: frozenset[Path] = frozenset(), *, catalog_reference=False) -> dict:
     if isinstance(hardware, str):
-        path = system_paths().get(hardware, root / hardware)
+        path = system_paths().get(hardware) or _rate_paths().get(hardware) or root / hardware
         if not path.is_file():
             raise ValueError(f"unknown hardware reference {hardware!r}; see noblewoods design --list")
         path = path.resolve()
         if path in active:
             raise ValueError(f"cyclic hardware extends involving {path}")
         raw = _read_mapping(path)
-        return _hardware(raw, path.parent, active | {path})
+        return _hardware(raw, path.parent, active | {path}, catalog_reference=hardware in system_paths())
     if not isinstance(hardware, dict):
         raise ValueError("hardware must be a reference name or a system mapping")
     raw = dict(hardware)
+    from noblewoods.rate_evidence import merge_rate_patch, resolve_documents
+
+    from noblewoods.spec import resolve_technology_path
+
+    raw = resolve_technology_path(raw, root)
+    if "_catalog_floorplan_lengths" in raw:
+        raise ValueError("hardware._catalog_floorplan_lengths: provenance comes from the declared catalog reference")
+    declared_floorplan = raw.pop("floorplan", ...)
+    if isinstance(declared_floorplan, str):
+        declared_floorplan = _read_mapping(root / declared_floorplan)
+    elif isinstance(declared_floorplan, dict) and "file" in declared_floorplan:
+        from noblewoods.floorplan import FIELD, mapping
+
+        mapping(declared_floorplan, FIELD, ("file",), ("bus",))
+        file = declared_floorplan["file"]
+        if not isinstance(file, str) or not file:
+            raise ValueError(f"{FIELD}.file: give a placement file path")
+        plan = _read_mapping(root / file)
+        if "bus" in declared_floorplan:
+            plan["bus"] = declared_floorplan["bus"]
+        declared_floorplan = plan
+    if raw.get("format") in (RATE_FORMAT, "noblewoods.fabric/1"):
+        raw = resolve_documents(raw, root)
+    if raw.get("format") == "noblewoods.fabric/1" or "extends" in raw:
+        _validate_fabric_sections(raw)
+    scalars = {}
     if "extends" in raw:
         base = _hardware(raw.pop("extends"), root, active)
-        raw = _merge(base, raw)
-    if raw.get("format") not in (FORMAT, TIMING_FORMAT):
-        raise ValueError(f"use a listed hardware reference or set hardware.format: {FORMAT} or {TIMING_FORMAT}")
+        scalars = base.pop("_catalog_floorplan_lengths", {})
+        if scalars:
+            scalars = {key: value for key, value in scalars.items() if key not in _floorplan_scalars(raw)}
+        if base.get("format") in (RATE_FORMAT, "noblewoods.fabric/1"):
+            raw = merge_rate_patch(base, resolve_documents(raw, root), _merge)
+        else:
+            raw = _merge(base, raw)
+    if declared_floorplan is not ...:
+        raw["floorplan"] = declared_floorplan
+    if catalog_reference:
+        scalars.update(_floorplan_scalars(raw))
+    if scalars:
+        raw["_catalog_floorplan_lengths"] = scalars
+    if "floorplan" in raw and raw.get("format") != "noblewoods.fabric/1":
+        raise ValueError("hardware.floorplan requires noblewoods.fabric/1 hardware")
     return raw
 
 
-def _read_design(config: str | Path | Mapping[str, Any]) -> tuple[dict, Path]:
+def _read_design(config: str | Path | Mapping[str, Any], *, config_dir: Path | None = None) -> tuple[dict, Path]:
     if isinstance(config, Mapping):
         _check_finite_numbers(config, "configuration")
-        return dict(config), Path.cwd()
+        return dict(config), Path.cwd() if config_dir is None else Path(config_dir).resolve()
     path = Path(config).resolve()
     return _read_mapping(path), path.parent
 
 
 def _hardware_config(data, root):
-    if data.get("format") in (FORMAT, TIMING_FORMAT) or "extends" in data:
+    if "format" in data or "extends" in data or "compute" in data:
         hardware = {key: val for key, val in data.items() if key not in {"workload", "placement", "options", "cost", "slo"}}
     else:
-        _keys(data, ["hardware"], ["workload", "placement", "options", "cost", "slo"])
+        _keys(data, ["hardware"], ["workload", "placement", "options", "cost", "slo", "asserted"])
         hardware = data["hardware"]
-    return _hardware(hardware, root)
+    resolved = _hardware(hardware, root)
+    if "hardware" in data and "asserted" in data:
+        from noblewoods.asserted import declarations
+
+        resolved["asserted"] = {**declarations(resolved.get("asserted", {})), **declarations(data["asserted"])}
+    return resolved
 
 
-def inspect_config(config: str | Path | Mapping[str, Any]) -> dict:
-    data, root = _read_design(config)
+def inspect_config(config: str | Path | Mapping[str, Any], *, config_dir: Path | None = None) -> dict:
+    from noblewoods.dispatch import resolve_control
+
+    data, root = _read_design(config, config_dir=config_dir)
+    options = _mapping(data.get("options", {}), "options")
+    if "control" in options:
+        _mapping(options["control"], "options.control")
     if "pools" not in data:
-        from noblewoods.design_cost import cost_proxy
+        from noblewoods.design_cost import cost_proxy, missing_cost_inputs
 
         raw = _hardware_config(data, root)
-        if raw.get("format") == TIMING_FORMAT:
-            return {**explain_timing_hardware(load_hw(raw)), "cost_proxy": None}
-        return {**explain_fabric(raw), "cost_proxy": cost_proxy(load_hw(raw), None, options=data.get("cost"))}
+        hw = _load_design_hardware(raw)
+        if "control" in options:
+            resolve_control(options["control"], hw, options.get("launch_mode", "eager"))
+        return {**_inspect_hardware(hw), "cost_proxy": cost_proxy(hw, None, options=data.get("cost")),
+                "cost_missing": missing_cost_inputs(hw)}
     from types import SimpleNamespace
-    from noblewoods.serving import _compile_transfers, _named_rows, _parse_pools
+    from noblewoods.serving import _compile_transfers, _named_rows, _parse_pools, _placements, _resolve_pool_controls
 
-    pools = _parse_pools(data["pools"], root)
+    pools = _parse_pools(data["pools"], root, assertions=data.get("asserted", {}))
+    _resolve_pool_controls(pools, options)
     stages = {}
     if data.get("stages"):
         for name, row in _named_rows(data["stages"], "stages").items():
             if row.get("pool") not in pools:
                 raise ValueError(f"stages.{name} names an unknown pool")
-            stages[name] = SimpleNamespace(pool=row["pool"])
-    _, paths = _compile_transfers(data.get("transfers", []), data.get("links", {}), stages, pools)
-    inspection = {}
-    for name, pool in pools.items():
-        hw = pool.hardware
-        if "timing" in hw.meta:
-            inspection[name] = explain_timing_hardware(hw)
-        else:
-            inspection[name] = {"fabric": hw.meta["fabric"],
-                                "memory": [asdict(level) for level in hw.memory],
-                                "links": {label: asdict(link) for label, link in hw.links.items()}}
+            placement = _placements(row.get("placement", ()), f"stages.{name}")
+            stages[name] = SimpleNamespace(pool=row["pool"], placement=placement)
+    _, paths = _compile_transfers(data.get("transfers", []), data.get("links", {}), stages, pools,
+                                 asserted=data.get("asserted"))
+    inspection = {name: _inspect_hardware(pool.hardware) for name, pool in pools.items()}
     return {"kind": "serving_graph", "pools": inspection, "links": {
         name: {**{key: val for key, val in row.items() if key not in {"pools", "endpoints"}},
-               "pools": sorted(row["pools"]), "endpoints": {key: asdict(val) for key, val in row["endpoints"].items()}}
+               "pools": sorted(row["pools"]), "endpoints": {key: val.to_dict() for key, val in row["endpoints"].items()}}
         for name, row in paths.items()}}
+
+
+def _inspect_hardware(hw):
+    from noblewoods.clock_domains import report_domains
+
+    clocks = report_domains(hw)
+    fabric = described_hardware(hw)
+    if fabric:
+        fabric = {**fabric, "memory": dict(fabric.get("memory", {}))}
+        for level in hw.memory:
+            if not level.dram_timing or level.name not in fabric["memory"]:
+                continue
+            row = fabric["memory"][level.name]
+            if row.get("dram_timing"):
+                provenance = {key: level.dram_timing[key] for key in (
+                    "device_record", "timing_record_provenance") if key in level.dram_timing}
+                fabric["memory"][level.name] = {**row, "dram_timing": {**row["dram_timing"], **provenance}}
+    return {"fabric": fabric, "compute": [asdict(unit) for unit in hw.compute],
+            **({"clock_domains": clocks} if clocks else {}),
+            "memory": [asdict(level) for level in hw.memory],
+            "links": {name: asdict(link) for name, link in hw.links.items()}}
+
+
+def _load_design_hardware(raw, *, serving=False, pool=None):
+    from noblewoods.range_defaults import nominal_hardware
+    from noblewoods.spec import hardware_from_dict
+
+    return nominal_hardware(hardware_from_dict(raw, serving=serving, pool=pool))
 
 
 def _mapping(value, field):
@@ -240,21 +358,26 @@ def _source(cfg, root):
     if "decode_tokens" in build:
         raise ValueError("workload.build.decode_tokens is reserved for multi-token verification. "
                          "Use schedule.requests.decode_tokens for ordinary generation.")
-    routing = build.get("expert_probs")
-    if isinstance(routing, str):
-        file = root / routing
-        _read_mapping(file)
-        build["expert_probs"] = str(file)
     revision = cfg.get("revision")
     if revision is not None and (not isinstance(revision, str) or not revision):
         raise ValueError("workload.revision must be a commit or revision string")
-    return ModelSource(cfg["model"], revision=revision, build=build, base_dir=root)
+    try:
+        return ModelSource(cfg["model"], revision=revision, build=build, base_dir=root)
+    except FileNotFoundError as exc:
+        raise ValueError(f"workload.model: {exc}") from exc
 
 
 def _runtime_options(value, root):
     options = {"mapper": "accelforge", "floor_boundary": {}, "include_latency": DEFAULT_INCLUDE_LATENCY,
                **_mapping(value, "options")}
+    from noblewoods.range_inputs import range_exclusion_names
+
+    if "control" in options and not isinstance(options["control"], dict):
+        raise ValueError("options.control: expected a mapping")
+
+    range_names, catalog_names = range_exclusion_names(options.pop("estimate_range", True), root)
     options["reserve_shared_ports"] = True
+    options["_physical_timing"] = True
     if options["mapper"] is None:
         options["mapper"] = "accelforge"
     if options["floor_boundary"] is None:
@@ -270,39 +393,110 @@ def _runtime_options(value, root):
     excluded = options.get("exclude_terms", [])
     if not isinstance(excluded, (list, tuple)) or any(not isinstance(term, str) for term in excluded):
         raise ValueError("options.exclude_terms must list cost terms")
-    options["exclude_terms"] = list(dict.fromkeys((*excluded, "launch", "min_kernel", "kernel_fixed")))
-    if "mapper_options" in options:
-        _mapping(options["mapper_options"], "options.mapper_options")
-        split = options["mapper_options"].get("attention_split", "auto")
-        if type(split) is not str or split not in ATTENTION_SPLIT_CHOICES:
-            hint = " (YAML reads an unquoted off or no as false)" if type(split) is bool else ""
-            raise ValueError(f"options.mapper_options.attention_split must be one of "
-                             f"{', '.join(ATTENTION_SPLIT_CHOICES)}, not {split!r}{hint}")
+    options["_dispatch_enabled"] = "launch" not in excluded
+    options["exclude_terms"] = list(dict.fromkeys(
+        term for term in excluded if term not in range_names
+        and not any(term.startswith(f"{name}.") for name in catalog_names)))
+    options["_default_exclude_terms"] = ("launch", "min_kernel", "kernel_fixed")
+    options["mapper_options"] = {"coverage": "contractions",
+                                 **_mapping(options.get("mapper_options", {}), "options.mapper_options")}
+    from noblewoods.mapping_control import MappingControlError, parse_mapping_rules
+    from noblewoods.mappers.timeloop import TimeloopOptions
+    from noblewoods.mappers.input_evidence import input_policy
+    from noblewoods.mappers.schedule_search import options_of
+
+    known = {"coverage", "constraints", "attention_split", "reuse_traffic", "fallback",
+             "timeloop_search_budget_file", "input_policy", "schedule_search", "schedule_trials",
+             "coverage_receipt", "ffm_template_limit"}
+    input_policy(options["mapper_options"])
+    options_of(options["mapper_options"])
+    known.update(f"timeloop_{field.name}" for field in fields(TimeloopOptions))
+    for key in options["mapper_options"]:
+        if key not in known:
+            raise MappingControlError(f"options.mapper_options.{key} is an unknown field")
+    if "coverage_receipt" in options["mapper_options"] and type(options["mapper_options"]["coverage_receipt"]) is not bool:
+        raise MappingControlError("options.mapper_options.coverage_receipt must be a boolean")
+    if "reuse_traffic" in options["mapper_options"] and type(options["mapper_options"]["reuse_traffic"]) is not bool:
+        raise MappingControlError("options.mapper_options.reuse_traffic must be a boolean")
+    if "fallback" in options["mapper_options"] and not isinstance(options["mapper_options"]["fallback"], str):
+        raise MappingControlError("options.mapper_options.fallback must name a mapper")
+    coverage = options["mapper_options"]["coverage"]
+    if coverage not in ("contractions", "all"):
+        raise MappingControlError("options.mapper_options.coverage must be contractions or all")
+    if "constraints" in options["mapper_options"]:
+        parse_mapping_rules(options["mapper_options"]["constraints"])
+    split = options["mapper_options"].get("attention_split", "auto")
+    if type(split) is not str or split not in ATTENTION_SPLIT_CHOICES:
+        hint = " (YAML reads an unquoted off or no as false)" if type(split) is bool else ""
+        raise MappingControlError(f"options.mapper_options.attention_split must be one of "
+                                  f"{', '.join(ATTENTION_SPLIT_CHOICES)}, not {split!r}{hint}")
     _resolve_runtime_files(options, root)
     return options
 
 
-def _scenario(cfg, *, defaults=None, speculative=False):
+def _scenario(cfg, *, defaults=None, speculative=False, allow_training=False, fixed=False):
     base = {**(defaults or {}), **cfg}
     phase = base.get("phase", "decode")
-    if phase not in ("decode", "prefill"):
+    training = allow_training and phase in _TRAINING_PHASES
+    if not training and phase not in ("decode", "prefill"):
+        if allow_training:
+            raise ValueError("workload.phase must be decode, prefill, train, train_fwd, train_bwd, or optimizer")
         raise ValueError("workload.phase must be decode or prefill")
+    optimizer = base.get("optimizer")
+    if training and not fixed and optimizer not in ("adamw", "muon"):
+        raise ValueError("workload.optimizer must be adamw or muon for training")
+    if "optimizer" in base and (not training or fixed):
+        raise ValueError("workload.optimizer requires a training model configuration")
     defaults = _design_defaults()
-    batch = _positive_integer(base.get("batch", defaults["batch"]), "workload.batch")
-    context = _positive_integer(base.get("context", defaults["context"][phase]), "workload.context",
-                                zero_allowed=speculative)
+    shape_limit = "A different workload changes the operation table and requires a separate mapped plan."
+    batch_value = base["batch"] if "batch" in base else use_default(
+        "workload.batch", defaults["batch"], "sequences", defaults["source"], limitation=shape_limit)
+    batch = _positive_integer(batch_value, "workload.batch")
+    if training and "context" not in base:
+        raise ValueError("workload.context is required for training (tokens per sequence)")
+    call = None
+    if "call" in base:
+        if training:
+            raise ValueError("workload.call requires an inference workload")
+        if "context" in base:
+            raise ValueError("workload.call conflicts with workload.context")
+        shape = _mapping(base["call"], "workload.call")
+        if shape.keys() != {"cached_prefix", "query_tokens", "emit_logits"}:
+            raise ValueError("workload.call needs cached_prefix, query_tokens and emit_logits")
+        call = CallShape(**shape)
+        context = call.position_stop
+    else:
+        context_value = base["context"] if "context" in base else use_default(
+            f"workload.context.{phase}", defaults["context"][phase], "tokens", defaults["context"]["source"],
+            limitation=shape_limit)
+        context = _positive_integer(context_value, "workload.context", zero_allowed=speculative)
     parallelism = _mapping(base.get("parallelism", {}), "workload.parallelism")
     if set(parallelism) - set(_PARALLELISM):
         raise ValueError(f"workload.parallelism fields are {', '.join(_PARALLELISM)}")
     for key, value in parallelism.items():
         _positive_integer(value, f"workload.parallelism.{key}")
+    mesh = {**asdict(Parallelism()), **parallelism}
+    if (mesh["tp"] * mesh["dp"]) % mesh["ep"]:
+        raise ValueError("workload.parallelism.ep must divide workload.parallelism.tp × dp")
     precision = _mapping(base.get("precision", {}), "workload.precision")
-    if set(precision) - set(_INFERENCE_FORMATS):
-        raise ValueError(f"workload.precision fields are {', '.join(_INFERENCE_FORMATS)}")
+    formats = (*_INFERENCE_FORMATS, "optimizer") if training else _INFERENCE_FORMATS
+    if set(precision) - set(formats):
+        raise ValueError(f"workload.precision fields are {', '.join(formats)}")
     for role, fmt in precision.items():
         if fmt is not None and (not isinstance(fmt, str) or fmt not in FORMAT_BITS):
             raise ValueError(f"unknown workload.precision.{role} format {fmt!r}; choose from {', '.join(FORMAT_BITS)}")
-    return make_scenario(phase, batch, context, {**PRECISION, **precision}, parallelism)
+    if training and phase != "train" and parallelism.get("pp", Parallelism.pp) != Parallelism.pp:
+        raise ValueError("workload.parallelism.pp must be 1 for training; a pipeline training schedule is required")
+    if training and parallelism.get("pp", Parallelism.pp) == Parallelism.pp:
+        dp = parallelism.get("dp", Parallelism.dp)
+        microbatches = parallelism.get("microbatches", Parallelism.microbatches)
+        if batch % dp:
+            raise ValueError("workload.batch must be divisible by workload.parallelism.dp")
+        if (batch // dp) % microbatches:
+            raise ValueError("workload.parallelism.microbatches must divide the sequences per data-parallel rank")
+    result = make_scenario(phase, batch, context, precision if training else {**PRECISION, **precision},
+                         parallelism, optimizer)
+    return replace(result, call=call) if call is not None else result
 
 
 def _fixed_shape(table):
@@ -317,16 +511,21 @@ def _fixed_shape(table):
             "parallelism": mesh}
 
 
-def _scenario_for_source(src, cfg, *, defaults=None, speculative=False):
+def _scenario_for_source(src, cfg, *, defaults=None, speculative=False, allow_training=False):
     if not src.is_fixed:
-        return _scenario(cfg, defaults=defaults, speculative=speculative)
+        return _scenario(cfg, defaults=defaults, speculative=speculative, allow_training=allow_training)
     table = src.fixed
+    if "call" in cfg:
+        raise ValueError("workload.call needs a model configuration")
+    if allow_training and (table.phase in _TRAINING_PHASES or cfg.get("phase") in _TRAINING_PHASES):
+        raise ValueError("workload.model: training requires a generated model graph; operation tables use inference phases")
     effective = _fixed_shape(table)
     stated = {**(defaults or {}), **cfg}
     precision = _mapping(stated.get("precision", {}), "workload.precision")
     parallelism = _mapping(stated.get("parallelism", {}), "workload.parallelism")
     # Validate the stated shape and formats before substituting the table's own values.
-    _scenario({**effective, **stated, "parallelism": {**effective["parallelism"], **parallelism}})
+    _scenario({**effective, **stated, "parallelism": {**effective["parallelism"], **parallelism}},
+              allow_training=allow_training, fixed=True)
     for key in ("phase", "batch", "context"):
         if key in stated and stated[key] != effective[key]:
             raise ValueError(f"workload.{key}={stated[key]!r} disagrees with the operation table's {effective[key]!r}")
@@ -348,7 +547,23 @@ def _scenario_for_source(src, cfg, *, defaults=None, speculative=False):
                          effective["parallelism"])
 
 
-def _workload(src, scenario):
+def _source_and_scenario(key, cfg, root, **options):
+    from noblewoods.fixed_plan import product_input, product_replays_diagnostics
+
+    def resolve():
+        source = _source(cfg, root)
+        return source, _scenario_for_source(source, cfg, **options)
+
+    source, scenario = product_input(key, resolve)
+    if not source.is_fixed and product_replays_diagnostics():
+        # Full reports reproduce model metadata diagnostics. The built workload
+        # and validated scenario are still the captured ones.
+        source = copy(source)
+        source.cfg = None
+    return source, scenario
+
+
+def _workload(src, scenario, *, training_local_group=None):
     if src.is_fixed:
         fixed = _fixed_shape(src.fixed)
         for key, value in (("phase", scenario.phase), ("batch", scenario.batch),
@@ -359,10 +574,12 @@ def _workload(src, scenario):
     else:
         context_limit = src.model_config().max_position_embeddings
         if context_limit and scenario.seq_len > context_limit:
-            raise ValueError(f"workload.context requests {scenario.seq_len} tokens, "
+            field = "workload.call" if scenario.call is not None else "workload.context"
+            raise ValueError(f"{field} requests {scenario.seq_len} tokens, "
                              f"but {src.ref!r} supports {context_limit}")
     try:
-        return src.workload(scenario)
+        return (src.workload(scenario, training_local_group=training_local_group) if training_local_group is not None
+                else src.workload(scenario))
     except ValueError as exc:
         if "BuildOptions." in str(exc):
             problem = str(exc).split(". Pass ", 1)[0]
@@ -370,27 +587,103 @@ def _workload(src, scenario):
         raise
 
 
+def _model_source(src):
+    """Where the model config came from: Hub repository and commit, and the hash of the config.json read."""
+    prov = src.model_config().provenance
+    out = {key: prov[key] for key in ("repo_id", "revision", "config_file_sha256") if prov.get(key) is not None}
+    out["copy"] = ("local copy with _source.json" if prov.get("sidecar") else
+                   "Hugging Face Hub" if prov.get("repo_id") else "local file without a recorded repository")
+    return out
+
+
+def _loop_summary(src, report):
+    """Shared-weight loop (layers run several passes with the same weights): stored once, read every pass."""
+    import re
+
+    loop = src.model_config().loop
+    if loop is None or report is None:
+        return None
+    meta = report.provenance.get("workload_meta", {}).get("weights", {})
+    out = {"layers": [loop.start, loop.end], "passes": loop.passes, "weights_shared_across_passes": True}
+    for kind, expert in (("dense", False), ("experts", True)):
+        core = [r for r in report.residency if r.cls == "weight" and bool(meta.get(r.tensor, {}).get("expert")) == expert
+                and (m := re.match(r"L(\d+)\.", r.tensor)) and loop.start <= int(m.group(1)) < loop.end]
+        if not core:
+            continue
+        homes, reads = {}, {}
+        for r in core:
+            homes[r.level] = homes.get(r.level, 0.0) + r.bytes
+            reads[r.level] = reads.get(r.level, 0.0) + r.traffic_bytes
+        out[kind] = {"bytes_per_rank": sum(homes.values()), "read_bytes_per_step": sum(reads.values()),
+                     "bytes_by_level": homes, "read_bytes_by_level": reads}
+    return out
+
+
 def _summary(src, scenario, ranks, report=None):
-    if report is None or src.is_fixed:
-        detail = {}
-    else:
-        details = report.provenance.get("workload_meta", {})
-        detail = {name: entry["value"] for name, entry in details.get("precision", {}).items()
-                  if entry["value"] is not None}
+    details = report.provenance.get("workload_meta", {}) if report is not None and not src.is_fixed else {}
+    loop = None if src.is_fixed else _loop_summary(src, report)
+    detail = {name: entry["value"] for name, entry in details.get("precision", {}).items()
+              if entry["value"] is not None}
     return {
         "model": src.ref,
         "revision": (src.model_config().provenance.get("revision") if not src.is_fixed else None),
+        **({"model_source": _model_source(src)} if not src.is_fixed else {}),
+        **({"loop": loop} if loop is not None else {}),
         "phase": report.phase if report is not None else scenario.phase,
         "batch": report.batch_system if report is not None else scenario.batch,
         "context": report.seq_len if report is not None else scenario.seq_len,
         "precision": detail or {key: value for key, value in asdict(scenario.precision).items() if value is not None},
         "parallelism": asdict(scenario.parallelism),
+        **({"optimizer": scenario.optimizer} if scenario.optimizer is not None else {}),
         "active_ranks": report.chips if report is not None else scenario.parallelism.chips,
-        **({"sampling": details["sampling"]} if report is not None and not src.is_fixed and "sampling" in details else {}),
+        **({"sampling": details["sampling"]} if "sampling" in details else {}),
+        **({"call": details["call"]} if "call" in details else {}),
+        **({"scored_positions_per_sequence": details["scored_positions_per_sequence"]}
+           if "scored_positions_per_sequence" in details else {}),
         "installed_ranks": ranks,
-        "expert_routing": ("supplied routing probabilities; uniform in unspecified layers"
-                           if src.build.get("expert_probs") is not None else "uniform where applicable"),
+        "expert_routing": (details.get("build_options", {}).get("expert_routing") or
+                           ("supplied routing probabilities (inclusion marginals); uniform in unspecified layers"
+                            if details.get("build_options", {}).get("expert_probs") else "uniform where applicable")),
+        **({"expert_routing_layers": details["expert_routing_layers"]}
+           if "expert_routing_layers" in details else {}),
     }
+
+
+def _capacity_disclosure(source, scenario, hw, report, options, vocabularies, local_group):
+    """Describe the resolved model and check any declared vocabulary alternatives."""
+    model = source.model_config()
+    dimensions = {"vocab_size": model.vocab_size, "score_vocab_size": model.score_vocab_size,
+                  "hidden_size": model.hidden_size, "num_layers": model.num_layers,
+                  "tie_word_embeddings": model.tie_word_embeddings,
+                  "intermediate_sizes": sorted({layer.mlp.intermediate for layer in model.layers})}
+    for label, attr in (("attention_heads", "n_heads"), ("kv_heads", "n_kv_heads"), ("head_sizes", "head_dim")):
+        dimensions[label] = sorted({getattr(layer.mixer, attr) for layer in model.layers
+                                    if hasattr(layer.mixer, attr)})
+    on_die = {level.name: {"resident_bytes": level.used_bytes,
+                           "reserved_bytes": level.reserved_staging_bytes + level.reserved_scratch_bytes,
+                           "available_bytes": level.capacity_bytes}
+              for level in report.levels if level.location == "on_die"}
+    scope = {"on_die_per_rank": on_die, "vocabulary_probes": []}
+    for vocab in vocabularies:
+        if vocab <= model.vocab_size:
+            continue
+        probe = copy(source)
+        probe.cfg = replace(model, vocab_size=vocab)
+        ir = probe._build_workload(scenario, local_group)
+        try:
+            trial, _ = run_point(hw, ir, {**options, "assumption_sensitivity": False, "provenance": False})
+        except CapacityError as error:
+            scope["vocabulary_probes"].append({
+                "vocab_size": vocab, "status": "refused for capacity", "tensor": error.tensor,
+                "required_resident_bytes": error.required_resident_bytes,
+                "eligible_tiers": {tier: on_die[tier]["available_bytes"] for tier in error.eligible_tiers if tier in on_die},
+                "reason": str(error),
+            })
+        else:
+            scope["vocabulary_probes"].append({
+                "vocab_size": vocab, "status": "fits" if trial.feasible else "infeasible",
+            })
+    return dimensions, scope
 
 
 def _mapping_constraints(report):
@@ -401,6 +694,11 @@ def _mapping_constraints(report):
     by_bank = defaultdict(int)
     binding = defaultdict(int)
     fallback_messages = []
+    decisions = report.provenance.get("mapping_decisions", {})
+    coverage = report.provenance.get("operation_coverage", {})
+    by_mode = defaultdict(int)
+    for row in coverage.values():
+        by_mode[row["mode"]] += 1
     for kernel in report.ops:
         for op, reason in kernel.mapping_fallbacks.items():
             fallback[reason] += 1
@@ -421,7 +719,8 @@ def _mapping_constraints(report):
         if kernel.kind == "fused":
             vectors += len(kernel.ops) - len(kernel.native_gemms)
         binding[kernel.bound_by] += 1
-    if not native and not attention and not fallback_messages:
+    inputs = report.provenance.get("mapping_inputs")
+    if not any((native, attention, fallback_messages, decisions, coverage, inputs)):
         return None
     return {
         "native_gemms": native,
@@ -431,6 +730,11 @@ def _mapping_constraints(report):
         "attention_split": (report.options.get("mapper_options") or {}).get("attention_split", "auto"),
         "native_projection_groups": projections,
         "native_fused_vector_ops": vectors,
+        **({"decisions": decisions} if decisions else {}),
+        **({"input_evidence": inputs} if inputs else {}),
+        **({"schedule_search": report.provenance["mapping_search"]}
+           if "mapping_search" in report.provenance else {}),
+        **({"operation_coverage": coverage, "coverage_by_mode": dict(sorted(by_mode.items()))} if coverage else {}),
         "analytic_gemms_by_reason": dict(sorted(fallback.items())),
         "fallback_messages": fallback_messages,
         "gemms_by_active_banks": dict(sorted(by_bank.items())),
@@ -441,11 +745,13 @@ def _mapping_constraints(report):
     }
 
 
-def _constraints(report):
+def _constraints(report, *, include_expert_routing=False):
     residency = defaultdict(lambda: defaultdict(float))
     transient = defaultdict(lambda: defaultdict(float))
     roles = defaultdict(lambda: defaultdict(lambda: defaultdict(float)))
     expert_shards = defaultdict(set)
+    kv_pages = defaultdict(lambda: {"allocated_bytes": 0.0, "read_bytes": 0.0, "write_bytes": 0.0})
+    page_names = set()
     stages = report.provenance.get("workload_meta", {}).get("pipeline_stages", [])
     model_roles = {call["stage"] for call in stages}
     for tensor in report.residency:
@@ -453,17 +759,39 @@ def _constraints(report):
             transient[tensor.level][tensor.cls] += tensor.bytes
             continue
         residency[tensor.level][tensor.cls] += tensor.charged_bytes
+        if tensor.kv_page_range is not None:
+            kv_pages[tensor.level]["allocated_bytes"] += tensor.charged_bytes
+            page_names.add(tensor.tensor)
         role = tensor.tensor.partition(".")[0]
         if role in model_roles:
             roles[role][tensor.level][tensor.cls] += tensor.charged_bytes
-        name, separator, expert = tensor.tensor.rpartition("#expert=")
-        if separator:
-            expert_shards[tensor.level].add((name.split(".moe.", 1)[0], expert))
+        if tensor.expert_shard is not None:
+            expert_shards[tensor.level].add(tensor.expert_shard)
+    from noblewoods.hardware_coverage import nullable_sum
+
+    if report.expert_routing:
+        expert_shards.clear()
+        for layer in report.expert_routing["layers"].values():
+            for rank in layer["rank_layout"]:
+                for expert, banks in rank["expert_tiers"].items():
+                    for tier in set(banks.values()):
+                        expert_shards[tier].add((layer["physical_layer"], expert))
     paths = defaultdict(lambda: defaultdict(float))
+    network_schedules = {}
     for op in report.ops:
+        for tier, traffic in op.mapped_traffic.items() if page_names else ():
+            for name, entry in traffic.items():
+                tensor = entry.staging_source[0] if entry.staging_source else name
+                if tensor in page_names:
+                    kv_pages[tier]["read_bytes"] += entry.read_bytes
+                    kv_pages[tier]["write_bytes"] += entry.write_bytes
+        schedule = op.models.get("collective", {}).get("schedule")
+        if schedule is not None:
+            network_schedules[op.name] = schedule
         for name, parts in op.collective_by_link.items():
             for key, value in parts.items():
-                paths[name][key] += value
+                if not key.startswith("range_"):
+                    paths[name][key] = nullable_sum(paths[name][key], value)
     capacities = {}
     mapping = _mapping_constraints(report)
     for level in report.levels:
@@ -481,30 +809,46 @@ def _constraints(report):
             capacities[level.name].update(pool_reserved=peer,
                                           pool_required=capacities[level.name]["required"] + peer)
     return {
+        **({"default_assumptions": report.default_assumptions} if report.default_assumptions else {}),
+        **({"asserted": report.asserted} if report.asserted else {}),
         "feasible": report.feasible,
+        **report.expert_status(),
         "warnings": report.warnings,
         "infeasibility_reasons": report.infeasibility_reasons,
         "critical_path_seconds": dict(sorted(report.time_by_component.items(), key=lambda kv: -kv[1])),
         "capacity_bytes": capacities,
+        **({"addressed_sram": report.provenance["addressed_sram"]} if "addressed_sram" in report.provenance else {}),
+        **({"addressed_dram": report.provenance["addressed_dram"]} if "addressed_dram" in report.provenance else {}),
         "resident_bytes_by_class": {name: dict(classes) for name, classes in residency.items()},
         "transient_tensor_bytes_by_class": {name: dict(classes) for name, classes in transient.items()},
         "resident_bytes_by_role": {role: {tier: dict(classes) for tier, classes in levels.items()}
                                    for role, levels in roles.items()},
         "expert_layer_assignments_by_tier": {name: len(values) for name, values in expert_shards.items()},
         "bytes_moved_by_tier": {level.name: level.bytes_moved for level in report.levels},
+        **({"kv_pages_by_tier": dict(kv_pages)} if kv_pages else {}),
         "dram_timing": report.dram_timing,
-        "energy_j_per_rank": report.energy_by_component,
+        "energy_j_per_rank": None if report.metric_coverage.get("step_energy") else report.energy_by_component,
+        **({"metric_coverage": report.metric_coverage} if report.metric_coverage else {}),
         "collective_path_per_rank": {name: dict(parts) for name, parts in paths.items()},
+        **({"collective_schedules": network_schedules} if network_schedules else {}),
         "path_costs": report.path_costs,
         "memory_completion": report.memory_completion,
+        **({"hardware_cache": report.hardware_cache} if report.hardware_cache else {}),
         "thermal": report.thermal_detail,
+        **report.unchecked_constraints(),
         "clock_limited_by": report.clock_limited_by,
+        **({"clock_domains": report.clock_domains} if report.clock_domains else {}),
+        **({"bandwidth_paths": report.clock_bandwidth_paths} if report.clock_bandwidth_paths else {}),
         **({"physical_floor": report.physical_floor} if report.physical_floor is not None else {}),
+        **({"expert_routing": report.expert_routing} if include_expert_routing and report.expert_routing else {}),
+        **({"expert_routing_layers": report.provenance["workload_meta"]["expert_routing_layers"]}
+           if include_expert_routing and "expert_routing_layers" in report.provenance.get("workload_meta", {}) else {}),
         **({"mapping": mapping} if mapping else {}),
     }
 
 
-_WORKLOAD_KEYS = ("model", "revision", "build", "phase", "context", "batch", "precision", "parallelism")
+_WORKLOAD_KEYS = ("model", "revision", "build", "phase", "context", "batch", "precision", "parallelism", "call", "optimizer",
+                  "pipeline", "capacity_vocabulary_probes")
 
 
 def _host_process_warning(record) -> bool:
@@ -517,40 +861,123 @@ def _host_process_warning(record) -> bool:
 
 
 def evaluate_config(config: str | Path | Mapping[str, Any], *, detail: bool = False,
-                    mapper_options: Mapping[str, Any] | None = None) -> dict:
+                    mapper_options: Mapping[str, Any] | None = None, marginal: bool = False,
+                    config_dir: Path | None = None) -> dict:
     """Load one YAML or mapping and evaluate a single model call or serving graph.
 
     ``mapper_options`` overrides entries of ``options.mapper_options`` before the
     usual input validation, so a command-line setting is checked and reported
-    exactly as the same YAML entry would be.
+    exactly as the same YAML entry would be. For an in-memory mapping,
+    ``config_dir`` is the directory that declares its file references.
     """
     with native_plan_scope(), warnings.catch_warnings(record=True) as records:
         warnings.simplefilter("always")
-        data, root = _read_design(config)
+        data, root = _read_design(config, config_dir=config_dir)
+        options = _mapping(data.get("options", {}), "options")
+        excluded = options.get("exclude_terms", [])
+        if not isinstance(excluded, (list, tuple)) or any(not isinstance(term, str) for term in excluded):
+            raise ValueError("options.exclude_terms must list cost terms")
         if mapper_options:
-            options = data.get("options", {})
-            _mapping(options, "options")
             declared = _mapping(options.get("mapper_options", {}), "options.mapper_options")
             data = {**data, "options": {**options, "mapper_options": {**declared, **mapper_options}}}
-        if "pools" in data:
-            from noblewoods.serving import evaluate_serving_config
+        from noblewoods.estimate_range import capture_estimate, estimate_range
+        from noblewoods.asserted import serving_link_declarations, serving_sensitivities
+        from noblewoods.fixed_plan import product_active
+        from noblewoods.marginal import marginal_options
 
-            result = evaluate_serving_config(data, root, detail=detail)
+        if marginal:
+            options = _mapping(data.get("options", {}), "options")
+            stated = options.get("marginal", True)
+            data = {**data, "options": {**options, "marginal": True if stated is False else stated}}
+        options = data.get("options", {})
+        settings = marginal_options(options["marginal"]) if "marginal" in options else None
+        plain = {**data, "options": {k: v for k, v in options.items() if k != "marginal"}} if "marginal" in options else data
+        link_assertions = "pools" in plain and bool(serving_link_declarations(plain.get("asserted", {})))
+        captured = None
+        if product_active():
+            result = _evaluate_design(plain, root, detail)
         else:
-            result = _evaluate_config(data, root, detail)
+            with collect_defaults() as assumptions:
+                result, captured = capture_estimate(_evaluate_design, plain, root, detail,
+                                                    retain_links=link_assertions, retain_defaults=True)
+            plan = captured[0]
+            if settings is not None:
+                from noblewoods.marginal import analyze
+                from noblewoods.marginal_steps import product_purchases
+
+                result["marginal_value"] = analyze(
+                    plan, result, settings, purchases=lambda opts: product_purchases(plan, result, opts))
+            disclose_defaults(result, plan, assumptions)
+            if link_assertions and captured is not None:
+                result["results"]["asserted"] = serving_sensitivities(captured[0], result)
     # The options this run used: the configuration's entries with any
     # command-line overrides applied, as written (defaults come from the code).
     result["options"] = deepcopy(data.get("options", {}))
     result["option_overrides"] = {"mapper_options": dict(mapper_options)} if mapper_options else {}
     result["diagnostics"] = list(dict.fromkeys(str(record.message) for record in records
                                                if not _host_process_warning(record)))
+    if captured is not None and (options.get("estimate_range") is not False or any(
+            entry.term.target["kind"] == "controller_scenarios" for entry in captured[1])):
+        with native_plan_scope():
+            estimate = estimate_range(result, *captured)
+        result["estimate_range"] = estimate
+        if result["kind"] == "training" and (bounds := estimate.get("controller_elapsed_s")) is not None:
+            result["results"]["step_time_range_s"] = bounds
     return result
 
 
-def _single_call_latency(summary, phase, slo):
+def _evaluate_design(data, root, detail):
+    from noblewoods.fixed_plan import product_repricing
+
+    detail = detail and not product_repricing()
+    if "pools" in data and isinstance(data.get("schedule"), dict) and data["schedule"].get("policy") == "training":
+        from noblewoods.training_design import evaluate_training_stage
+
+        return evaluate_training_stage(data, root, detail)
+    if "pools" in data:
+        from noblewoods.serving import evaluate_serving_config
+
+        return evaluate_serving_config(data, root, detail=detail)
+    return _evaluate_config(data, root, detail)
+
+
+def _screen_service(estimate, lower, margin, threshold):
+    if estimate + (margin or 0.0) <= threshold:
+        return True
+    return False if lower is None or lower > threshold else None
+
+
+def _scores_prefill_positions(source, scenario):
+    return (scenario.call is None and scenario.phase == "prefill" and scenario.seq_len > 1
+            and source.build.get("prefill_logits") == "all")
+
+
+def _single_call_latency(summary, phase, slo, call=None, *, all_prefill_scores=False):
+    if phase == "train":
+        if slo is not None:
+            raise ValueError("slo: TTFT and TPOT require an inference workload")
+        return {}
+    pipeline = summary.get("pipeline", {})
     step = summary["step_time_s"]
+    if all_prefill_scores or (call is not None and (call.query_tokens > 1 or not call.emit_logits)):
+        if slo is not None:
+            if all_prefill_scores:
+                raise ValueError("slo TTFT and TPOT require autoregressive output; workload.build.prefill_logits: all "
+                                 "scores supplied prompt positions together")
+            if call.query_tokens > 1:
+                raise ValueError("slo TTFT and TPOT require autoregressive output; workload.call.query_tokens "
+                                 "describes queries supplied together")
+            raise ValueError("slo requires workload.call.emit_logits: true")
+        return {"call_seconds": step if summary["feasible"] else None,
+                "ttft_s": None, "tpot_s": None, "slo_tokens_per_s": None, "slo": None,
+                "scope": ("One invocation scoring supplied queries." if all_prefill_scores or call.emit_logits else
+                          "One model call with head and sampling omitted.")}
+    ttft = pipeline.get("completion_latency_s", step)
     tpot = step if phase == "decode" else None
-    eligible = summary["feasible"]
+    eligible = bool(summary["feasible"])
+    unverified = summary["feasible"] is None or (
+        eligible and summary.get("precision_status") == "unverified")
+    margin = summary.get("slo_service_margin_s")
     if slo is not None:
         _mapping(slo, "slo")
         _keys(slo, [], ["ttft_s", "tpot_s"])
@@ -559,24 +986,51 @@ def _single_call_latency(summary, phase, slo):
                 raise ValueError(f"slo.{key} must be positive seconds")
         if "tpot_s" in slo and tpot is None:
             raise ValueError("TPOT needs a decode stage; combine prompt and generation in a serving graph")
-        eligible &= step <= slo.get("ttft_s", float("inf"))
-        if tpot is not None:
-            eligible &= tpot <= slo.get("tpot_s", float("inf"))
+        threshold = min(slo.get("ttft_s", float("inf")), slo.get("tpot_s", float("inf")))
+        if eligible and not unverified:
+            if "first_microbatch_s" in pipeline:
+                eligible = ttft <= slo.get("ttft_s", float("inf")) and step <= slo.get("tpot_s", float("inf"))
+                if eligible and pipeline["completion_status"] != "complete":
+                    eligible = None
+            else:
+                eligible = _screen_service(step, summary.get("step_time_lower_bound_s"), margin, threshold)
+            unverified = eligible is None
     rate = summary.get("tokens_per_s")
-    return {
-        "ttft_s": step if summary["feasible"] else None,
+    if "feasibility_status" in summary:
+        status = {"feasibility_status": summary["feasibility_status"],
+                  "precision_status": summary["precision_status"], "slo_service_margin_s": margin,
+                  "slo_eligible": None if unverified else eligible}
+    else:
+        status = {}
+    latency = {
+        "ttft_s": ttft if summary["feasible"] else None,
         "tpot_s": tpot if summary["feasible"] else None,
-        "slo_tokens_per_s": (rate if eligible else float()) if slo is not None else None,
+        "slo_tokens_per_s": (rate if eligible else float()) if slo is not None and not unverified else None,
         "slo": slo,
+        **status,
         "scope": "One isolated model call, including any routed stages. Decode starts with cached context.",
     }
+    if "first_microbatch_s" in pipeline:
+        latency.update(slo_eligible=None if unverified else eligible,
+                       timing_status=pipeline["completion_status"],
+                       counterfactual_service=({"ttft_s": ttft, "tpot_s": tpot} if summary["feasible"] is False else None),
+                       first_microbatch_s=pipeline["first_microbatch_s"] if summary["feasible"] else None,
+                       ttft_basis="last microbatch in the finite batch",
+                       scope="One finite batch. Decode starts with cached context and the next batch waits for sampling.")
+    return latency
 
 
-def _comparison_scope(hw, phase, options):
+def _comparison_scope(hw, phase, options, token_kind=None, *, joint=False):
     return {
-        "denominator": "prompt tokens processed per system step" if phase == "prefill"
+        "denominator": "training tokens processed per optimizer step" if token_kind == "training" else
+                       "supplied query positions per system step" if token_kind == "query" else
+                       "prompt tokens processed per system step" if phase == "prefill"
                        else "output tokens committed per system step",
-        "energy_boundary": "Model-priced dynamic and idle energy of the active ranks for the full evaluated step.",
+        "energy_boundary": ("Active-rank computation and memory, routed network dynamic energy and installed network "
+                            "idle for the evaluated step." if hw.system.collective_hierarchy.get("levels") else
+                            "Model-priced dynamic and idle energy of the active ranks plus external switch charges "
+                            "for the full evaluated step." if joint else
+                            "Model-priced dynamic and idle energy of the active ranks for the full evaluated step."),
         "power_thermal_policy": {
             "thermal": options.get("thermal_policy", hw.thermal.policy),
             "thermal_model": hw.thermal.model, "power_limit_w_per_rank": hw.package.power_limit_w,
@@ -584,8 +1038,11 @@ def _comparison_scope(hw, phase, options):
     }
 
 
-def _evaluate_config(data, root, detail):
-    hw = load_hw(_hardware_config(data, root))
+def _evaluate_config(data, root, detail, *, require_memory_completion=False, attention_execution=None):
+    from noblewoods.fixed_plan import product_decision, product_hardware, product_pricing, product_replays_diagnostics, product_repricing
+
+    declaration = product_decision(("hardware declaration", None), lambda: _hardware_config(data, root))
+    hw = product_hardware(None, lambda: _load_design_hardware(declaration))
     cfg = data.get("workload")
     if not isinstance(cfg, dict):
         raise ValueError("add workload with a model or stages. Use --inspect to check the hardware alone.")
@@ -599,41 +1056,157 @@ def _evaluate_config(data, root, detail):
     if "model" not in cfg:
         raise ValueError("workload.model is required; provide a model ID or a model config path")
     _keys(cfg, ["model"], set(_WORKLOAD_KEYS) - {"model"})
-    source = _source(cfg, root)
-    scenario = _scenario_for_source(source, cfg)
+    source, scenario = _source_and_scenario("single call source", cfg, root, allow_training=True)
+    training = scenario.phase in _TRAINING_PHASES
+    probe_field = "workload.capacity_vocabulary_probes"
+    vocabularies = cfg.get("capacity_vocabulary_probes", [])
+    if not isinstance(vocabularies, list):
+        raise ValueError(f"{probe_field} must list positive vocabulary sizes")
+    vocabularies = tuple(_positive_integer(value, probe_field) for value in vocabularies)
+    if len(set(vocabularies)) != len(vocabularies):
+        raise ValueError(f"{probe_field} must list distinct vocabulary sizes")
+    if vocabularies and source.is_fixed:
+        raise ValueError(f"{probe_field} requires a generated model")
+    if training and "slo" in data:
+        raise ValueError("slo requires an inference workload; training reports step duration")
+    token_kind = "prompt" if scenario.phase == "prefill" else "output"
+    all_prefill_scores = _scores_prefill_positions(source, scenario)
+    if all_prefill_scores or (scenario.call is not None and (scenario.call.query_tokens > 1 or not scenario.call.emit_logits)):
+        token_kind = "query"
+    from noblewoods.layer_pipeline import pipeline_spec
     from noblewoods.routed_pipeline import applies, evaluate_routed_pipeline
 
-    if applies(hw, scenario):
-        result = evaluate_routed_pipeline(hw, source, scenario, options, placement, detail=detail)
+    if "pipeline" in cfg and cfg["pipeline"] is None:
+        raise ValueError("workload.pipeline must be a mapping")
+    if training:
+        token_kind = "training"
+    pipeline = pipeline_spec(cfg["pipeline"], scenario) if "pipeline" in cfg else None
+    if pipeline is not None or (applies(hw, scenario) and source.build.get("expert_routing") is None):
+        if training and scenario.parallelism.pp == Parallelism.pp:
+            raise ValueError("workload.parallelism requires a routed training schedule on this topology")
+        if vocabularies:
+            raise ValueError(f"{probe_field} requires a single-call workload without routed stages")
+        result = evaluate_routed_pipeline(hw, source, scenario, options, placement, detail=detail, pipeline=pipeline)
         from noblewoods.design_cost import cost_proxy
 
-        result["latency"] = _single_call_latency(result["results"], scenario.phase, data.get("slo"))
-        result["comparison_scope"] = _comparison_scope(hw, scenario.phase, options)
-        result["results"]["token_kind"] = "prompt" if scenario.phase == "prefill" else "output"
+        result["latency"] = _single_call_latency(result["results"], scenario.phase, data.get("slo"), scenario.call,
+                                                 all_prefill_scores=all_prefill_scores)
+        result["comparison_scope"] = _comparison_scope(hw, scenario.phase, options, token_kind)
+        result["results"]["token_kind"] = token_kind
+        result["hardware"] = {**described_hardware(hw), **result["hardware"]}
         result["cost_proxy"] = cost_proxy(hw, result["results"]["tokens_per_s"]
                                           if result["results"]["feasible"] else None, options=data.get("cost"),
                                           token_kind=result["results"]["token_kind"])
         return result
-    report, _ = run_point(hw, _workload(source, scenario),
-                          options if placement is None else {**options, "placement": placement})
-    workload = _summary(source, scenario, hw.system.chips, report)
-    summary = {**report.summary(), "metrics_scope": "estimated" if report.feasible else "nominal counterfactual",
-               "token_kind": "prompt" if report.phase == "prefill" else "output"}
-    from noblewoods.design_cost import cost_proxy
+    local_group = None
+    if training:
+        from noblewoods.training_design import validate_training_workload, training_local_ring
 
-    latency = _single_call_latency(summary, report.phase, data.get("slo"))
-    constraints = _constraints(report)
+        validate_training_workload(source, scenario)
+        local_group = training_local_ring(hw, scenario)
+    ir = product_decision("single call workload",
+                          lambda: _workload(source, scenario, training_local_group=local_group), immutable=True)
+    if attention_execution == "materialized_operators":
+        # The worksheet prices device operators. An inference launch assertion is a separate scope.
+        excluded = dict.fromkeys((*options["exclude_terms"], "launch", "min_kernel", "kernel_fixed"))
+        options = {**options, "exclude_terms": list(excluded), "_dispatch_enabled": False}
+        ir = replace(ir, ops=[replace(op, fusion_group=None, fusion_kind=None)
+                              if op.fusion_kind in {"attn", "attention"} else op for op in ir.ops])
+    run_options = options if placement is None else {**options, "placement": placement}
+    report, _ = run_point(hw, ir, run_options,
+                          cache_sensitivity=not (product_repricing() or product_replays_diagnostics()))
+    if product_pricing():
+        results = {"step_time_s": report.step_time_s, "tokens_per_step_system": report.tokens_per_step,
+                   "tokens_per_s": report.tokens_per_s, "feasible": report.feasible}
+        if training:
+            return {"kind": "training", "results": results, "workload": {"phase": report.phase},
+                    "constraints": {"physical_floor": report.physical_floor}, "latency": None, "schedule": {}}
+        return {"kind": "inference", "results": results, "workload": {"phase": report.phase},
+                "constraints": {"physical_floor": report.physical_floor},
+                "latency": _single_call_latency(results, report.phase, None, scenario.call,
+                                                all_prefill_scores=all_prefill_scores)}
+    workload = _summary(source, scenario, hw.system.chips, report)
+    if training:
+        token_kind = "training"
+    if report.expert_routing is not None:
+        scope = {None: "unverified", True: "estimated", False: "infeasible modeled schedule"}[report.feasible]
+        if report.feasible is True and report.tokens_per_s is None:
+            scope = "conditional routing estimate"
+    else:
+        scope = "estimated" if report.feasible else "nominal counterfactual"
+    if hw.system.collective_hierarchy.get("levels"):
+        scope = ("conditional package-network estimate" if report.feasible else
+                 "unverified package-network estimate" if report.feasible is None else "nominal counterfactual")
+    summary = {**report.summary(), "metrics_scope": scope,
+               "token_kind": token_kind}
+    from noblewoods.design_cost import cost_proxy, missing_cost_inputs
+
+    latency = None if training else _single_call_latency(summary, report.phase, data.get("slo"), scenario.call,
+                                   all_prefill_scores=all_prefill_scores)
+    constraints = _constraints(report, include_expert_routing=True)
+    if hw.meta.get("fabric", {}).get("attachments"):
+        directional = defaultdict(lambda: defaultdict(float))
+        for op in report.ops:
+            for link, amounts in op.bytes_by_link.items():
+                for direction, amount in amounts.items():
+                    directional[link][direction] += amount
+        constraints["link_bytes_per_rank"] = {link: dict(counts) for link, counts in directional.items()}
     details = report.to_dict() if detail else None
-    if "timing" in hw.meta:
-        timing_results(summary)
-        constraints["energy_j_per_rank"] = None
-        if detail:
-            timing_results(details)
+    if detail:
+        addressed = {tier for op in report.ops for tier in op.addressed_request_order}
+        if addressed:
+            details["addressed_controller_devices"] = {level.name: level.dram_timing for level in hw.memory
+                                                       if level.name in addressed}
+    if report.expert_routing is None and report.feasible and (
+            report.metric_coverage.get("step_energy") or report.unchecked_constraints()):
+        summary["metrics_scope"] = "nominal timing at stated service ceilings"
+    if report.feasible is None or summary.get("precision_status") == "unverified":
         cost = None
     else:
         cost = cost_proxy(hw, report.tokens_per_s if report.feasible else None, options=data.get("cost"),
-                                     token_kind=summary["token_kind"])
-    return {"hardware": hw.meta["fabric"], "kind": "inference", "results": summary, "workload": workload,
+                          token_kind=summary["token_kind"])
+    scope = _comparison_scope(hw, report.phase, options, token_kind, joint=report.expert_routing is not None)
+    schedule = {}
+    if training:
+        from noblewoods.training_design import training_schedule
+
+        training_report = training_schedule(report, scenario, ir, attention_execution=attention_execution)
+        fabric = described_hardware(hw)
+        proxies = bool(fabric.get("proxy_inputs") or any(tier.get("proxy_inputs") for tier in fabric["memory"].values()))
+        timing_status = (report.memory_completion or {}).get("status", "unavailable")
+        if require_memory_completion and timing_status != "complete":
+            missing = ", ".join((report.memory_completion or {}).get("missing", ()))
+            reason = f" ({missing})" if missing else ""
+            raise ValueError(f"schedule.require_memory_completion: memory completion is {timing_status}{reason}")
+        unresolved = [f"memory.{name}.device_command_phase" for name, tier in fabric["memory"].items()
+                      if tier.get("memory_interface", {}).get("qualification") == "unresolved"]
+        for name, tier in fabric["memory"].items():
+            if tier.get("controller_scenarios"):
+                unresolved.append(f"memory.{name}.controller_scenarios")
+            if tier.get("dq_geometry", {}).get("qualification") == "unresolved":
+                unresolved.append(f"memory.{name}.dq_geometry")
+            if tier.get("timed_route") and tier.get("dram_timing", {}).get("simulator_scheduler", {}).get(
+                    "qualification") == "unresolved":
+                unresolved.append(f"memory.{name}.dram_scheduler")
+        training_report["hardware_evidence"] = {
+            "status": "exploratory" if proxies or unresolved or timing_status != "complete" else summary["metrics_scope"],
+            "proxy_inputs": proxies, "memory_completion": timing_status,
+            **({"unqualified": unresolved} if unresolved else {}),
+        }
+        if report.feasible and training_report["hardware_evidence"]["status"] == "exploratory":
+            summary["metrics_scope"] = "exploratory device estimate"
+        schedule = {"schedule": training_report}
+        scope["denominator"] = ("training tokens corresponding to each parameter update" if report.phase == "optimizer"
+                                else "training tokens processed across active ranks per evaluated phase or step")
+    if training or vocabularies:
+        dimensions, capacity_scope = product_decision(
+            "workload capacity disclosure",
+            lambda: _capacity_disclosure(source, scenario, hw, report, run_options, vocabularies, local_group))
+        workload.update(dimensions)
+        constraints["capacity_scope"] = capacity_scope
+    return {"hardware": described_hardware(hw, report), "kind": "training" if training else "inference", "results": summary, "workload": workload,
             "constraints": constraints, "latency": latency,
-            "comparison_scope": _comparison_scope(hw, report.phase, options), "cost_proxy": cost,
-            **({"report": details} if detail else {})}
+            "fixed_operation_time": report.fixed_operation_time,
+            **({"software_control": report.software_control} if report.software_control else {}),
+            "comparison_scope": scope, "cost_proxy": cost, "cost_missing": missing_cost_inputs(hw),
+            **schedule, **({"report": details} if detail else {})}

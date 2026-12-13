@@ -1,0 +1,1605 @@
+{
+ "schema": "noblewoods.timeline/1",
+ "config": "examples/design/package_scaleup_decode.yaml",
+ "hardware": "banked_45nm",
+ "kernel_timelines": [
+  {
+   "label": null,
+   "workload": "models:decode",
+   "phase": "decode",
+   "step_time_s": 0.027432843353882855,
+   "last_kernel_end_s": 0.027432843353882855,
+   "schedule_model": "list schedule in dependency order; units overlap only if concurrent_with; no memory-bandwidth contention between concurrent kernels",
+   "lanes": {
+    "clock crossing compute:mxu \u2194 controller:local": {
+     "busy_s": 0.0005287991287692105,
+     "intervals": 113,
+     "busy_fraction": 0.019276132697865753
+    },
+    "clock crossing compute:mxu \u2194 controller:sram": {
+     "busy_s": 0.00011101231261537517,
+     "intervals": 8,
+     "busy_fraction": 0.00404669363592099
+    },
+    "clock crossing compute:mxu \u2194 link:logic_controller_to_bank": {
+     "busy_s": 0.0035179542307691566,
+     "intervals": 201,
+     "busy_fraction": 0.12823877515675836
+    },
+    "clock crossing compute:vpu \u2194 controller:local": {
+     "busy_s": 0.009442984841846152,
+     "intervals": 32,
+     "busy_fraction": 0.3442218774055584
+    },
+    "clock crossing compute:vpu \u2194 controller:sram": {
+     "busy_s": 8.672836923074152e-07,
+     "intervals": 8,
+     "busy_fraction": 3.161479403062532e-05
+    },
+    "clock crossing compute:vpu \u2194 link:logic_controller_to_bank": {
+     "busy_s": 0.0007825974358975608,
+     "intervals": 1504,
+     "busy_fraction": 0.028527755063595756
+    },
+    "clock crossing controller:hbm \u2194 device:hbm": {
+     "busy_s": 0.007699615384615236,
+     "intervals": 1681,
+     "busy_fraction": 0.2806714304197501
+    },
+    "clock crossing controller:hbm \u2194 link:logic_controller_to_bank": {
+     "busy_s": 0.004238241666667055,
+     "intervals": 1681,
+     "busy_fraction": 0.1544951652292788
+    },
+    "compute:mxu": {
+     "busy_s": 0.00024927692307693736,
+     "intervals": 226,
+     "busy_fraction": 0.009086805908569978
+    },
+    "compute:vpu": {
+     "busy_s": 0.00025464469150617843,
+     "intervals": 1503,
+     "busy_fraction": 0.009282475324240713
+    },
+    "kernel:interconnect": {
+     "busy_s": 0.00010429986641027211,
+     "intervals": 129,
+     "busy_fraction": 0.0038020071439481126
+    },
+    "kernel:mxu": {
+     "busy_s": 0.026008299493123554,
+     "intervals": 113,
+     "busy_fraction": 0.9480715927845055
+    },
+    "kernel:vpu": {
+     "busy_s": 0.01879820357210507,
+     "intervals": 1504,
+     "busy_fraction": 0.6852444469429876
+    },
+    "link:fabric_between": {
+     "busy_s": 9.571333333498968e-06,
+     "intervals": 129,
+     "busy_fraction": 0.00034890052081109696
+    },
+    "link:fabric_within": {
+     "busy_s": 5.5565399999276874e-06,
+     "intervals": 129,
+     "busy_fraction": 0.00020255064078661072
+    },
+    "link:hbm_attachment": {
+     "busy_s": 0.00025641954326959546,
+     "intervals": 1681,
+     "busy_fraction": 0.00934717338490185
+    },
+    "link:logic_controller_to_bank": {
+     "busy_s": 0.00014411274491401747,
+     "intervals": 1681,
+     "busy_fraction": 0.005253292305685101
+    },
+    "memory:hbm": {
+     "busy_s": 0.000602176550154476,
+     "intervals": 1681,
+     "busy_fraction": 0.021950934592758636
+    },
+    "memory:local": {
+     "busy_s": 8.02311929999863e-05,
+     "intervals": 113,
+     "busy_fraction": 0.002924640073396925
+    },
+    "memory:sram": {
+     "busy_s": 8.001441000014494e-06,
+     "intervals": 16,
+     "busy_fraction": 0.0002916737757291924
+    },
+    "memory_completion": {
+     "busy_s": 3.951914100199957e-05,
+     "intervals": 1585,
+     "busy_fraction": 0.001440577649651691
+    },
+    "serial_unattributed": {
+     "busy_s": 5.448205128203599e-05,
+     "intervals": 32,
+     "busy_fraction": 0.0019860154698227656
+    },
+    "vector_dependency": {
+     "busy_s": 9.792307693299446e-06,
+     "intervals": 1373,
+     "busy_fraction": 0.00035695562311857253
+    }
+   },
+   "critical_seconds_by_role": {
+    "overlapped_core": 0.00044048926999480724,
+    "added": 0.026322072284872048,
+    "causal_completion": 3.9519141001025755e-05,
+    "serial_core": 0.0005762806067331947,
+    "residual": 5.4482051282052604e-05
+   },
+   "overlap": {
+    "overlapped_service_s": 0.0009314489060686048,
+    "hidden_by_overlap_s": 0.0004909596360737998,
+    "kernels_overlapping_in_time": 0
+   },
+   "checks": {
+    "kernels": 1714,
+    "rebuilt": 1714,
+    "unresolved": 0,
+    "unresolved_examples": [],
+    "last_kernel_end_within_step": true
+   },
+   "operations_scope": "kernels of layer 0",
+   "operations": [
+    {
+     "index": 2,
+     "name": "L0.input_norm",
+     "kind": "vector",
+     "layer": 0,
+     "units": [
+      "vpu"
+     ],
+     "start_s": 4.5495290136290134e-07,
+     "end_s": 1.571840679140679e-06,
+     "time_s": 1.1168877777777777e-06,
+     "bound_by": "clock crossing compute:vpu \u2194 link:logic_controller_to_bank",
+     "overlap": true,
+     "terms_s": {
+      "compute:vpu": 1.642628205128205e-07,
+      "memory:hbm": 7.384615384615384e-08,
+      "link:hbm_attachment": 6.153846153846154e-09,
+      "link:logic_controller_to_bank": 3.2050078247261346e-09,
+      "memory_completion": 6.00608547008547e-08,
+      "clock crossing controller:hbm \u2194 device:hbm": 1.8461538461538458e-07,
+      "clock crossing controller:hbm \u2194 link:logic_controller_to_bank": 1.0897435897435895e-07,
+      "clock crossing compute:vpu \u2194 link:logic_controller_to_bank": 5.989743589743589e-07
+     },
+     "composition": "rebuilt",
+     "core_s": 1.642628205128205e-07,
+     "units_concurrent": true,
+     "segments": [
+      {
+       "term": "compute:vpu",
+       "lane": "compute:vpu",
+       "start_s": 4.5495290136290134e-07,
+       "end_s": 6.192157218757218e-07,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory:hbm",
+       "lane": "memory:hbm",
+       "start_s": 4.5495290136290134e-07,
+       "end_s": 5.287990552090551e-07,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:hbm_attachment",
+       "lane": "link:hbm_attachment",
+       "start_s": 4.5495290136290134e-07,
+       "end_s": 4.6110674751674747e-07,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:logic_controller_to_bank",
+       "lane": "link:logic_controller_to_bank",
+       "start_s": 4.5495290136290134e-07,
+       "end_s": 4.581579091876275e-07,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory_completion",
+       "lane": "memory_completion",
+       "start_s": 6.192157218757218e-07,
+       "end_s": 6.792765765765765e-07,
+       "role": "causal_completion"
+      },
+      {
+       "term": "clock crossing controller:hbm \u2194 device:hbm",
+       "lane": "clock crossing controller:hbm \u2194 device:hbm",
+       "start_s": 6.792765765765765e-07,
+       "end_s": 8.638919611919611e-07,
+       "role": "added"
+      },
+      {
+       "term": "clock crossing controller:hbm \u2194 link:logic_controller_to_bank",
+       "lane": "clock crossing controller:hbm \u2194 link:logic_controller_to_bank",
+       "start_s": 8.638919611919611e-07,
+       "end_s": 9.7286632016632e-07,
+       "role": "added"
+      },
+      {
+       "term": "clock crossing compute:vpu \u2194 link:logic_controller_to_bank",
+       "lane": "clock crossing compute:vpu \u2194 link:logic_controller_to_bank",
+       "start_s": 9.7286632016632e-07,
+       "end_s": 1.571840679140679e-06,
+       "role": "added"
+      }
+     ],
+     "hidden_by_overlap_s": 8.320500782472613e-08
+    },
+    {
+     "index": 3,
+     "name": "L0.q_proj",
+     "kind": "matmul",
+     "layer": 0,
+     "units": [
+      "mxu"
+     ],
+     "start_s": 1.571840679140679e-06,
+     "end_s": 5.307075767059366e-05,
+     "time_s": 5.1498916991452986e-05,
+     "bound_by": "clock crossing controller:hbm \u2194 device:hbm",
+     "overlap": true,
+     "terms_s": {
+      "compute:mxu": 6.512820512820513e-07,
+      "logic_ingress:mxu": 3.3333333333333335e-07,
+      "memory:hbm": 1.6246153846153845e-06,
+      "memory:local": 1.24992e-07,
+      "link:hbm_attachment": 8.003846153846154e-07,
+      "link:logic_controller_to_bank": 4.168513302034429e-07,
+      "memory_completion": 3.132478632478646e-08,
+      "clock crossing compute:mxu \u2194 controller:local": 1.3009255384615385e-06,
+      "clock crossing controller:hbm \u2194 device:hbm": 2.4011538461538457e-05,
+      "clock crossing controller:hbm \u2194 link:logic_controller_to_bank": 1.319679487179487e-05,
+      "clock crossing compute:mxu \u2194 link:logic_controller_to_bank": 1.1333717948717948e-05
+     },
+     "composition": "rebuilt",
+     "core_s": 1.6246153846153845e-06,
+     "units_concurrent": true,
+     "segments": [
+      {
+       "term": "compute:mxu",
+       "lane": "compute:mxu",
+       "start_s": 1.571840679140679e-06,
+       "end_s": 2.2231227304227304e-06,
+       "role": "overlapped"
+      },
+      {
+       "term": "logic_ingress:mxu",
+       "lane": "compute:mxu",
+       "start_s": 1.571840679140679e-06,
+       "end_s": 1.9051740124740125e-06,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory:hbm",
+       "lane": "memory:hbm",
+       "start_s": 1.571840679140679e-06,
+       "end_s": 3.1964560637560635e-06,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory:local",
+       "lane": "memory:local",
+       "start_s": 1.571840679140679e-06,
+       "end_s": 1.6968326791406791e-06,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:hbm_attachment",
+       "lane": "link:hbm_attachment",
+       "start_s": 1.571840679140679e-06,
+       "end_s": 2.3722252945252947e-06,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:logic_controller_to_bank",
+       "lane": "link:logic_controller_to_bank",
+       "start_s": 1.571840679140679e-06,
+       "end_s": 1.9886920093441218e-06,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory_completion",
+       "lane": "memory_completion",
+       "start_s": 3.1964560637560635e-06,
+       "end_s": 3.2277808500808497e-06,
+       "role": "causal_completion"
+      },
+      {
+       "term": "clock crossing compute:mxu \u2194 controller:local",
+       "lane": "clock crossing compute:mxu \u2194 controller:local",
+       "start_s": 3.2277808500808497e-06,
+       "end_s": 4.5287063885423885e-06,
+       "role": "added"
+      },
+      {
+       "term": "clock crossing controller:hbm \u2194 device:hbm",
+       "lane": "clock crossing controller:hbm \u2194 device:hbm",
+       "start_s": 4.5287063885423885e-06,
+       "end_s": 2.8540244850080848e-05,
+       "role": "added"
+      },
+      {
+       "term": "clock crossing controller:hbm \u2194 link:logic_controller_to_bank",
+       "lane": "clock crossing controller:hbm \u2194 link:logic_controller_to_bank",
+       "start_s": 2.8540244850080848e-05,
+       "end_s": 4.1737039721875715e-05,
+       "role": "added"
+      },
+      {
+       "term": "clock crossing compute:mxu \u2194 link:logic_controller_to_bank",
+       "lane": "clock crossing compute:mxu \u2194 link:logic_controller_to_bank",
+       "start_s": 4.1737039721875715e-05,
+       "end_s": 5.307075767059366e-05,
+       "role": "added"
+      }
+     ],
+     "hidden_by_overlap_s": 2.3268433302034435e-06
+    },
+    {
+     "index": 4,
+     "name": "L0.k_proj",
+     "kind": "matmul",
+     "layer": 0,
+     "units": [
+      "mxu"
+     ],
+     "start_s": 5.307075767059366e-05,
+     "end_s": 6.625656273042272e-05,
+     "time_s": 1.3185805059829056e-05,
+     "bound_by": "clock crossing controller:hbm \u2194 device:hbm",
+     "overlap": true,
+     "terms_s": {
+      "compute:mxu": 6.512820512820513e-07,
+      "logic_ingress:mxu": 3.3333333333333335e-07,
+      "memory:hbm": 4.307692307692308e-07,
+      "memory:local": 3.1248e-08,
+      "link:hbm_attachment": 2.0009615384615385e-07,
+      "link:logic_controller_to_bank": 4.168513302034429e-07,
+      "memory_completion": 6.00608547008547e-08,
+      "clock crossing compute:mxu \u2194 controller:local": 3.2523138461538463e-07,
+      "clock crossing controller:hbm \u2194 device:hbm": 6.01153846153846e-06,
+      "clock crossing controller:hbm \u2194 link:logic_controller_to_bank": 3.301923076923076e-06,
+      "clock crossing compute:mxu \u2194 link:logic_controller_to_bank": 2.8357692307692304e-06
+     },
+     "composition": "rebuilt",
+     "core_s": 6.512820512820513e-07,
+     "units_concurrent": true,
+     "segments": [
+      {
+       "term": "compute:mxu",
+       "lane": "compute:mxu",
+       "start_s": 5.307075767059366e-05,
+       "end_s": 5.3722039721875716e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "logic_ingress:mxu",
+       "lane": "compute:mxu",
+       "start_s": 5.307075767059366e-05,
+       "end_s": 5.3404091003926995e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory:hbm",
+       "lane": "memory:hbm",
+       "start_s": 5.307075767059366e-05,
+       "end_s": 5.3501526901362895e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory:local",
+       "lane": "memory:local",
+       "start_s": 5.307075767059366e-05,
+       "end_s": 5.310200567059366e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:hbm_attachment",
+       "lane": "link:hbm_attachment",
+       "start_s": 5.307075767059366e-05,
+       "end_s": 5.327085382443982e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:logic_controller_to_bank",
+       "lane": "link:logic_controller_to_bank",
+       "start_s": 5.307075767059366e-05,
+       "end_s": 5.34876090007971e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory_completion",
+       "lane": "memory_completion",
+       "start_s": 5.3722039721875716e-05,
+       "end_s": 5.378210057657657e-05,
+       "role": "causal_completion"
+      },
+      {
+       "term": "clock crossing compute:mxu \u2194 controller:local",
+       "lane": "clock crossing compute:mxu \u2194 controller:local",
+       "start_s": 5.378210057657657e-05,
+       "end_s": 5.4107331961191956e-05,
+       "role": "added"
+      },
+      {
+       "term": "clock crossing controller:hbm \u2194 device:hbm",
+       "lane": "clock crossing controller:hbm \u2194 device:hbm",
+       "start_s": 5.4107331961191956e-05,
+       "end_s": 6.0118870422730416e-05,
+       "role": "added"
+      },
+      {
+       "term": "clock crossing controller:hbm \u2194 link:logic_controller_to_bank",
+       "lane": "clock crossing controller:hbm \u2194 link:logic_controller_to_bank",
+       "start_s": 6.0118870422730416e-05,
+       "end_s": 6.342079349965349e-05,
+       "role": "added"
+      },
+      {
+       "term": "clock crossing compute:mxu \u2194 link:logic_controller_to_bank",
+       "lane": "clock crossing compute:mxu \u2194 link:logic_controller_to_bank",
+       "start_s": 6.342079349965349e-05,
+       "end_s": 6.625656273042272e-05,
+       "role": "added"
+      }
+     ],
+     "hidden_by_overlap_s": 1.4122980481521611e-06
+    },
+    {
+     "index": 5,
+     "name": "L0.v_proj",
+     "kind": "matmul",
+     "layer": 0,
+     "units": [
+      "mxu"
+     ],
+     "start_s": 6.625656273042272e-05,
+     "end_s": 7.944236779025178e-05,
+     "time_s": 1.3185805059829056e-05,
+     "bound_by": "clock crossing controller:hbm \u2194 device:hbm",
+     "overlap": true,
+     "terms_s": {
+      "compute:mxu": 6.512820512820513e-07,
+      "logic_ingress:mxu": 3.3333333333333335e-07,
+      "memory:hbm": 4.307692307692308e-07,
+      "memory:local": 3.1248e-08,
+      "link:hbm_attachment": 2.0009615384615385e-07,
+      "link:logic_controller_to_bank": 4.168513302034429e-07,
+      "memory_completion": 6.00608547008547e-08,
+      "clock crossing compute:mxu \u2194 controller:local": 3.2523138461538463e-07,
+      "clock crossing controller:hbm \u2194 device:hbm": 6.01153846153846e-06,
+      "clock crossing controller:hbm \u2194 link:logic_controller_to_bank": 3.301923076923076e-06,
+      "clock crossing compute:mxu \u2194 link:logic_controller_to_bank": 2.8357692307692304e-06
+     },
+     "composition": "rebuilt",
+     "core_s": 6.512820512820513e-07,
+     "units_concurrent": true,
+     "segments": [
+      {
+       "term": "compute:mxu",
+       "lane": "compute:mxu",
+       "start_s": 6.625656273042272e-05,
+       "end_s": 6.690784478170477e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "logic_ingress:mxu",
+       "lane": "compute:mxu",
+       "start_s": 6.625656273042272e-05,
+       "end_s": 6.658989606375605e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory:hbm",
+       "lane": "memory:hbm",
+       "start_s": 6.625656273042272e-05,
+       "end_s": 6.668733196119195e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory:local",
+       "lane": "memory:local",
+       "start_s": 6.625656273042272e-05,
+       "end_s": 6.628781073042272e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:hbm_attachment",
+       "lane": "link:hbm_attachment",
+       "start_s": 6.625656273042272e-05,
+       "end_s": 6.645665888426887e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:logic_controller_to_bank",
+       "lane": "link:logic_controller_to_bank",
+       "start_s": 6.625656273042272e-05,
+       "end_s": 6.667341406062616e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory_completion",
+       "lane": "memory_completion",
+       "start_s": 6.690784478170477e-05,
+       "end_s": 6.696790563640563e-05,
+       "role": "causal_completion"
+      },
+      {
+       "term": "clock crossing compute:mxu \u2194 controller:local",
+       "lane": "clock crossing compute:mxu \u2194 controller:local",
+       "start_s": 6.696790563640563e-05,
+       "end_s": 6.729313702102102e-05,
+       "role": "added"
+      },
+      {
+       "term": "clock crossing controller:hbm \u2194 device:hbm",
+       "lane": "clock crossing controller:hbm \u2194 device:hbm",
+       "start_s": 6.729313702102102e-05,
+       "end_s": 7.330467548255947e-05,
+       "role": "added"
+      },
+      {
+       "term": "clock crossing controller:hbm \u2194 link:logic_controller_to_bank",
+       "lane": "clock crossing controller:hbm \u2194 link:logic_controller_to_bank",
+       "start_s": 7.330467548255947e-05,
+       "end_s": 7.660659855948256e-05,
+       "role": "added"
+      },
+      {
+       "term": "clock crossing compute:mxu \u2194 link:logic_controller_to_bank",
+       "lane": "clock crossing compute:mxu \u2194 link:logic_controller_to_bank",
+       "start_s": 7.660659855948256e-05,
+       "end_s": 7.944236779025178e-05,
+       "role": "added"
+      }
+     ],
+     "hidden_by_overlap_s": 1.4122980481521611e-06
+    },
+    {
+     "index": 6,
+     "name": "L0.rope",
+     "kind": "vector",
+     "layer": 0,
+     "units": [
+      "vpu"
+     ],
+     "start_s": 7.944236779025178e-05,
+     "end_s": 7.968627479879878e-05,
+     "time_s": 2.4390700854700855e-07,
+     "bound_by": "clock crossing compute:vpu \u2194 link:logic_controller_to_bank",
+     "overlap": true,
+     "terms_s": {
+      "compute:vpu": 2.564102564102564e-08,
+      "memory:hbm": 8.047297297297296e-08,
+      "link:hbm_attachment": 9.615384615384616e-10,
+      "link:logic_controller_to_bank": 5.007824726134586e-10,
+      "memory_completion": 1.3434035574035599e-08,
+      "clock crossing controller:hbm \u2194 device:hbm": 3.461538461538461e-08,
+      "clock crossing controller:hbm \u2194 link:logic_controller_to_bank": 2.179487179487179e-08,
+      "clock crossing compute:vpu \u2194 link:logic_controller_to_bank": 9.358974358974358e-08
+     },
+     "composition": "rebuilt",
+     "core_s": 8.047297297297296e-08,
+     "units_concurrent": true,
+     "segments": [
+      {
+       "term": "compute:vpu",
+       "lane": "compute:vpu",
+       "start_s": 7.944236779025178e-05,
+       "end_s": 7.94680088158928e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory:hbm",
+       "lane": "memory:hbm",
+       "start_s": 7.944236779025178e-05,
+       "end_s": 7.952284076322475e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:hbm_attachment",
+       "lane": "link:hbm_attachment",
+       "start_s": 7.944236779025178e-05,
+       "end_s": 7.944332932871331e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:logic_controller_to_bank",
+       "lane": "link:logic_controller_to_bank",
+       "start_s": 7.944236779025178e-05,
+       "end_s": 7.94428685727244e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory_completion",
+       "lane": "memory_completion",
+       "start_s": 7.952284076322475e-05,
+       "end_s": 7.953627479879878e-05,
+       "role": "causal_completion"
+      },
+      {
+       "term": "clock crossing controller:hbm \u2194 device:hbm",
+       "lane": "clock crossing controller:hbm \u2194 device:hbm",
+       "start_s": 7.953627479879878e-05,
+       "end_s": 7.957089018341416e-05,
+       "role": "added"
+      },
+      {
+       "term": "clock crossing controller:hbm \u2194 link:logic_controller_to_bank",
+       "lane": "clock crossing controller:hbm \u2194 link:logic_controller_to_bank",
+       "start_s": 7.957089018341416e-05,
+       "end_s": 7.959268505520905e-05,
+       "role": "added"
+      },
+      {
+       "term": "clock crossing compute:vpu \u2194 link:logic_controller_to_bank",
+       "lane": "clock crossing compute:vpu \u2194 link:logic_controller_to_bank",
+       "start_s": 7.959268505520905e-05,
+       "end_s": 7.968627479879878e-05,
+       "role": "added"
+      }
+     ],
+     "hidden_by_overlap_s": 2.7103346575177563e-08
+    },
+    {
+     "index": 7,
+     "name": "L0.kv_append",
+     "kind": "vector",
+     "layer": 0,
+     "units": [
+      "vpu"
+     ],
+     "start_s": 7.968627479879878e-05,
+     "end_s": 7.99165326548133e-05,
+     "time_s": 2.3025785601451727e-07,
+     "bound_by": "clock crossing compute:vpu \u2194 controller:sram",
+     "overlap": true,
+     "terms_s": {
+      "compute:vpu": 5.128205128205128e-09,
+      "memory:hbm": 4.83445945945946e-08,
+      "memory:sram": 2.44125e-10,
+      "link:hbm_attachment": 1.923076923076923e-10,
+      "link:logic_controller_to_bank": 1.001564945226917e-10,
+      "memory_completion": 3.234895372761498e-08,
+      "clock crossing compute:vpu \u2194 controller:sram": 1.0841046153846154e-07,
+      "clock crossing controller:hbm \u2194 device:hbm": 1.1538461538461536e-08,
+      "clock crossing controller:hbm \u2194 link:logic_controller_to_bank": 1.0897435897435896e-08,
+      "clock crossing compute:vpu \u2194 link:logic_controller_to_bank": 1.8717948717948715e-08
+     },
+     "composition": "rebuilt",
+     "core_s": 4.83445945945946e-08,
+     "units_concurrent": true,
+     "segments": [
+      {
+       "term": "compute:vpu",
+       "lane": "compute:vpu",
+       "start_s": 7.968627479879878e-05,
+       "end_s": 7.969140300392699e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory:hbm",
+       "lane": "memory:hbm",
+       "start_s": 7.968627479879878e-05,
+       "end_s": 7.973461939339338e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory:sram",
+       "lane": "memory:sram",
+       "start_s": 7.968627479879878e-05,
+       "end_s": 7.968651892379878e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:hbm_attachment",
+       "lane": "link:hbm_attachment",
+       "start_s": 7.968627479879878e-05,
+       "end_s": 7.96864671064911e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:logic_controller_to_bank",
+       "lane": "link:logic_controller_to_bank",
+       "start_s": 7.968627479879878e-05,
+       "end_s": 7.96863749552933e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory_completion",
+       "lane": "memory_completion",
+       "start_s": 7.973461939339338e-05,
+       "end_s": 7.976696834712099e-05,
+       "role": "causal_completion"
+      },
+      {
+       "term": "clock crossing compute:vpu \u2194 controller:sram",
+       "lane": "clock crossing compute:vpu \u2194 controller:sram",
+       "start_s": 7.976696834712099e-05,
+       "end_s": 7.987537880865945e-05,
+       "role": "added"
+      },
+      {
+       "term": "clock crossing controller:hbm \u2194 device:hbm",
+       "lane": "clock crossing controller:hbm \u2194 device:hbm",
+       "start_s": 7.987537880865945e-05,
+       "end_s": 7.988691727019792e-05,
+       "role": "added"
+      },
+      {
+       "term": "clock crossing controller:hbm \u2194 link:logic_controller_to_bank",
+       "lane": "clock crossing controller:hbm \u2194 link:logic_controller_to_bank",
+       "start_s": 7.988691727019792e-05,
+       "end_s": 7.989781470609535e-05,
+       "role": "added"
+      },
+      {
+       "term": "clock crossing compute:vpu \u2194 link:logic_controller_to_bank",
+       "lane": "clock crossing compute:vpu \u2194 link:logic_controller_to_bank",
+       "start_s": 7.989781470609535e-05,
+       "end_s": 7.99165326548133e-05,
+       "role": "added"
+      }
+     ],
+     "hidden_by_overlap_s": 5.6647943150355135e-09
+    },
+    {
+     "index": 8,
+     "name": "L0.attention",
+     "kind": "fused",
+     "layer": 0,
+     "units": [
+      "mxu",
+      "vpu"
+     ],
+     "start_s": 7.99165326548133e-05,
+     "end_s": 0.0007073488187571615,
+     "time_s": 0.0006274322861023481,
+     "bound_by": "clock crossing compute:vpu \u2194 controller:local",
+     "overlap": false,
+     "terms_s": {
+      "compute:vpu": 9.697435897435897e-06,
+      "compute:mxu": 1.6256410256410259e-06,
+      "logic_ingress:mxu": 7.384615384615384e-07,
+      "memory:hbm": 2.5175415800415804e-07,
+      "memory:local": 2.5452472500000003e-06,
+      "memory:sram": 9.99936e-07,
+      "link:hbm_attachment": 1.5192307692307692e-08,
+      "link:logic_controller_to_bank": 3.38528951486698e-08,
+      "memory_completion": 6.191371998503893e-08,
+      "clock crossing compute:vpu \u2194 controller:local": 0.0005884519852307692,
+      "clock crossing controller:hbm \u2194 device:hbm": 4.6153846153846146e-07,
+      "clock crossing controller:hbm \u2194 link:logic_controller_to_bank": 2.5064102564102557e-07,
+      "clock crossing compute:vpu \u2194 link:logic_controller_to_bank": 1.4787179487179485e-06,
+      "clock crossing compute:mxu \u2194 controller:local": 6.992474769230769e-06,
+      "clock crossing compute:mxu \u2194 controller:sram": 1.3876539076923077e-05
+     },
+     "composition": "rebuilt_serial",
+     "core_s": 1.5120014331081082e-05,
+     "units_concurrent": false,
+     "segments": [
+      {
+       "term": "compute:vpu",
+       "lane": "compute:vpu",
+       "start_s": 7.99165326548133e-05,
+       "end_s": 8.96139685522492e-05,
+       "role": "serial"
+      },
+      {
+       "term": "compute:mxu",
+       "lane": "compute:mxu",
+       "start_s": 8.96139685522492e-05,
+       "end_s": 9.123960957789021e-05,
+       "role": "serial"
+      },
+      {
+       "term": "logic_ingress:mxu",
+       "lane": "compute:mxu",
+       "start_s": 8.96139685522492e-05,
+       "end_s": 9.035243009071073e-05,
+       "role": "serial"
+      },
+      {
+       "term": "memory:hbm",
+       "lane": "memory:hbm",
+       "start_s": 9.123960957789021e-05,
+       "end_s": 9.149136373589437e-05,
+       "role": "serial"
+      },
+      {
+       "term": "memory:local",
+       "lane": "memory:local",
+       "start_s": 9.149136373589437e-05,
+       "end_s": 9.403661098589437e-05,
+       "role": "serial"
+      },
+      {
+       "term": "memory:sram",
+       "lane": "memory:sram",
+       "start_s": 9.403661098589437e-05,
+       "end_s": 9.503654698589438e-05,
+       "role": "serial"
+      },
+      {
+       "term": "link:hbm_attachment",
+       "lane": "link:hbm_attachment",
+       "start_s": 9.123960957789021e-05,
+       "end_s": 9.125480188558253e-05,
+       "role": "serial_link"
+      },
+      {
+       "term": "link:logic_controller_to_bank",
+       "lane": "link:logic_controller_to_bank",
+       "start_s": 9.123960957789021e-05,
+       "end_s": 9.127346247303889e-05,
+       "role": "serial_link"
+      },
+      {
+       "term": "memory_completion",
+       "lane": "memory_completion",
+       "start_s": 9.503654698589438e-05,
+       "end_s": 9.509846070587941e-05,
+       "role": "causal_completion"
+      },
+      {
+       "term": "serial_unattributed",
+       "lane": "serial_unattributed",
+       "start_s": 9.509846070587941e-05,
+       "end_s": 9.583692224434092e-05,
+       "role": "residual"
+      },
+      {
+       "term": "clock crossing compute:vpu \u2194 controller:local",
+       "lane": "clock crossing compute:vpu \u2194 controller:local",
+       "start_s": 9.583692224434092e-05,
+       "end_s": 0.0006842889074751102,
+       "role": "added"
+      },
+      {
+       "term": "clock crossing controller:hbm \u2194 device:hbm",
+       "lane": "clock crossing controller:hbm \u2194 device:hbm",
+       "start_s": 0.0006842889074751102,
+       "end_s": 0.0006847504459366485,
+       "role": "added"
+      },
+      {
+       "term": "clock crossing controller:hbm \u2194 link:logic_controller_to_bank",
+       "lane": "clock crossing controller:hbm \u2194 link:logic_controller_to_bank",
+       "start_s": 0.0006847504459366485,
+       "end_s": 0.0006850010869622896,
+       "role": "added"
+      },
+      {
+       "term": "clock crossing compute:vpu \u2194 link:logic_controller_to_bank",
+       "lane": "clock crossing compute:vpu \u2194 link:logic_controller_to_bank",
+       "start_s": 0.0006850010869622896,
+       "end_s": 0.0006864798049110075,
+       "role": "added"
+      },
+      {
+       "term": "clock crossing compute:mxu \u2194 controller:local",
+       "lane": "clock crossing compute:mxu \u2194 controller:local",
+       "start_s": 0.0006864798049110075,
+       "end_s": 0.0006934722796802383,
+       "role": "added"
+      },
+      {
+       "term": "clock crossing compute:mxu \u2194 controller:sram",
+       "lane": "clock crossing compute:mxu \u2194 controller:sram",
+       "start_s": 0.0006934722796802383,
+       "end_s": 0.0007073488187571615,
+       "role": "added"
+      }
+     ],
+     "hidden_by_overlap_s": 0.0
+    },
+    {
+     "index": 9,
+     "name": "L0.o_proj",
+     "kind": "matmul",
+     "layer": 0,
+     "units": [
+      "mxu"
+     ],
+     "start_s": 0.0007073488187571615,
+     "end_s": 0.0007586309081759649,
+     "time_s": 5.1282089418803404e-05,
+     "bound_by": "clock crossing controller:hbm \u2194 device:hbm",
+     "overlap": true,
+     "terms_s": {
+      "compute:mxu": 1.6205128205128205e-06,
+      "logic_ingress:mxu": 3.3333333333333335e-07,
+      "memory:local": 1.44522e-07,
+      "memory:hbm": 1.6246153846153847e-06,
+      "link:hbm_attachment": 7.923076923076923e-07,
+      "link:logic_controller_to_bank": 4.1264475743348983e-07,
+      "memory_completion": 5.5958290598290576e-08,
+      "clock crossing compute:mxu \u2194 controller:local": 1.544849076923077e-06,
+      "clock crossing controller:hbm \u2194 device:hbm": 2.3769230769230763e-05,
+      "clock crossing controller:hbm \u2194 link:logic_controller_to_bank": 1.3066025641025639e-05,
+      "clock crossing compute:mxu \u2194 link:logic_controller_to_bank": 1.1221410256410254e-05
+     },
+     "composition": "rebuilt",
+     "core_s": 1.6246153846153847e-06,
+     "units_concurrent": true,
+     "segments": [
+      {
+       "term": "compute:mxu",
+       "lane": "compute:mxu",
+       "start_s": 0.0007073488187571615,
+       "end_s": 0.0007089693315776743,
+       "role": "overlapped"
+      },
+      {
+       "term": "logic_ingress:mxu",
+       "lane": "compute:mxu",
+       "start_s": 0.0007073488187571615,
+       "end_s": 0.0007076821520904948,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory:local",
+       "lane": "memory:local",
+       "start_s": 0.0007073488187571615,
+       "end_s": 0.0007074933407571614,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory:hbm",
+       "lane": "memory:hbm",
+       "start_s": 0.0007073488187571615,
+       "end_s": 0.0007089734341417769,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:hbm_attachment",
+       "lane": "link:hbm_attachment",
+       "start_s": 0.0007073488187571615,
+       "end_s": 0.0007081411264494692,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:logic_controller_to_bank",
+       "lane": "link:logic_controller_to_bank",
+       "start_s": 0.0007073488187571615,
+       "end_s": 0.000707761463514595,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory_completion",
+       "lane": "memory_completion",
+       "start_s": 0.0007089734341417769,
+       "end_s": 0.0007090293924323751,
+       "role": "causal_completion"
+      },
+      {
+       "term": "clock crossing compute:mxu \u2194 controller:local",
+       "lane": "clock crossing compute:mxu \u2194 controller:local",
+       "start_s": 0.0007090293924323751,
+       "end_s": 0.0007105742415092982,
+       "role": "added"
+      },
+      {
+       "term": "clock crossing controller:hbm \u2194 device:hbm",
+       "lane": "clock crossing controller:hbm \u2194 device:hbm",
+       "start_s": 0.0007105742415092982,
+       "end_s": 0.0007343434722785289,
+       "role": "added"
+      },
+      {
+       "term": "clock crossing controller:hbm \u2194 link:logic_controller_to_bank",
+       "lane": "clock crossing controller:hbm \u2194 link:logic_controller_to_bank",
+       "start_s": 0.0007343434722785289,
+       "end_s": 0.0007474094979195546,
+       "role": "added"
+      },
+      {
+       "term": "clock crossing compute:mxu \u2194 link:logic_controller_to_bank",
+       "lane": "clock crossing compute:mxu \u2194 link:logic_controller_to_bank",
+       "start_s": 0.0007474094979195546,
+       "end_s": 0.0007586309081759649,
+       "role": "added"
+      }
+     ],
+     "hidden_by_overlap_s": 3.303320603587336e-06
+    },
+    {
+     "index": 10,
+     "name": "L0.attn.tp_allreduce",
+     "kind": "collective",
+     "layer": 0,
+     "units": [
+      "interconnect"
+     ],
+     "start_s": 0.0007586309081759649,
+     "end_s": 0.0007586738037315204,
+     "time_s": 4.289555555555556e-08,
+     "bound_by": "link:fabric_between",
+     "overlap": true,
+     "terms_s": {
+      "link:fabric_within": 1.6806666666666667e-08,
+      "link:fabric_between": 2.608888888888889e-08
+     },
+     "composition": "rebuilt",
+     "core_s": 4.289555555555556e-08,
+     "units_concurrent": true,
+     "segments": [
+      {
+       "term": "link:fabric_between",
+       "lane": "link:fabric_between",
+       "start_s": 0.0007586309081759649,
+       "end_s": 0.0007586569970648538,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:fabric_within",
+       "lane": "link:fabric_within",
+       "start_s": 0.0007586569970648538,
+       "end_s": 0.0007586738037315204,
+       "role": "overlapped"
+      }
+     ],
+     "hidden_by_overlap_s": 0.0
+    },
+    {
+     "index": 11,
+     "name": "L0.attn_residual_add",
+     "kind": "vector",
+     "layer": 0,
+     "units": [
+      "vpu"
+     ],
+     "start_s": 0.0007586738037315204,
+     "end_s": 0.0007594439927913495,
+     "time_s": 7.701890598290597e-07,
+     "bound_by": "clock crossing compute:vpu \u2194 link:logic_controller_to_bank",
+     "overlap": true,
+     "terms_s": {
+      "compute:vpu": 4.1025641025641025e-08,
+      "memory:hbm": 7.384615384615384e-08,
+      "link:hbm_attachment": 4.615384615384615e-09,
+      "link:logic_controller_to_bank": 2.403755868544601e-09,
+      "memory_completion": 3.2368547008547014e-08,
+      "clock crossing controller:hbm \u2194 device:hbm": 1.3846153846153844e-07,
+      "clock crossing controller:hbm \u2194 link:logic_controller_to_bank": 7.628205128205127e-08,
+      "clock crossing compute:vpu \u2194 link:logic_controller_to_bank": 4.4923076923076914e-07
+     },
+     "composition": "rebuilt",
+     "core_s": 7.384615384615384e-08,
+     "units_concurrent": true,
+     "segments": [
+      {
+       "term": "compute:vpu",
+       "lane": "compute:vpu",
+       "start_s": 0.0007586738037315204,
+       "end_s": 0.0007587148293725461,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory:hbm",
+       "lane": "memory:hbm",
+       "start_s": 0.0007586738037315204,
+       "end_s": 0.0007587476498853666,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:hbm_attachment",
+       "lane": "link:hbm_attachment",
+       "start_s": 0.0007586738037315204,
+       "end_s": 0.0007586784191161358,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:logic_controller_to_bank",
+       "lane": "link:logic_controller_to_bank",
+       "start_s": 0.0007586738037315204,
+       "end_s": 0.0007586762074873889,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory_completion",
+       "lane": "memory_completion",
+       "start_s": 0.0007587476498853666,
+       "end_s": 0.0007587800184323751,
+       "role": "causal_completion"
+      },
+      {
+       "term": "clock crossing controller:hbm \u2194 device:hbm",
+       "lane": "clock crossing controller:hbm \u2194 device:hbm",
+       "start_s": 0.0007587800184323751,
+       "end_s": 0.0007589184799708366,
+       "role": "added"
+      },
+      {
+       "term": "clock crossing controller:hbm \u2194 link:logic_controller_to_bank",
+       "lane": "clock crossing controller:hbm \u2194 link:logic_controller_to_bank",
+       "start_s": 0.0007589184799708366,
+       "end_s": 0.0007589947620221187,
+       "role": "added"
+      },
+      {
+       "term": "clock crossing compute:vpu \u2194 link:logic_controller_to_bank",
+       "lane": "clock crossing compute:vpu \u2194 link:logic_controller_to_bank",
+       "start_s": 0.0007589947620221187,
+       "end_s": 0.0007594439927913495,
+       "role": "added"
+      }
+     ],
+     "hidden_by_overlap_s": 4.8044781509570234e-08
+    },
+    {
+     "index": 12,
+     "name": "L0.post_attn_norm",
+     "kind": "vector",
+     "layer": 0,
+     "units": [
+      "vpu"
+     ],
+     "start_s": 0.0007594439927913495,
+     "end_s": 0.0007605608805691272,
+     "time_s": 1.1168877777777777e-06,
+     "bound_by": "clock crossing compute:vpu \u2194 link:logic_controller_to_bank",
+     "overlap": true,
+     "terms_s": {
+      "compute:vpu": 1.642628205128205e-07,
+      "memory:hbm": 7.384615384615384e-08,
+      "link:hbm_attachment": 6.153846153846154e-09,
+      "link:logic_controller_to_bank": 3.2050078247261346e-09,
+      "memory_completion": 6.00608547008547e-08,
+      "clock crossing controller:hbm \u2194 device:hbm": 1.8461538461538458e-07,
+      "clock crossing controller:hbm \u2194 link:logic_controller_to_bank": 1.0897435897435895e-07,
+      "clock crossing compute:vpu \u2194 link:logic_controller_to_bank": 5.989743589743589e-07
+     },
+     "composition": "rebuilt",
+     "core_s": 1.642628205128205e-07,
+     "units_concurrent": true,
+     "segments": [
+      {
+       "term": "compute:vpu",
+       "lane": "compute:vpu",
+       "start_s": 0.0007594439927913495,
+       "end_s": 0.0007596082556118623,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory:hbm",
+       "lane": "memory:hbm",
+       "start_s": 0.0007594439927913495,
+       "end_s": 0.0007595178389451957,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:hbm_attachment",
+       "lane": "link:hbm_attachment",
+       "start_s": 0.0007594439927913495,
+       "end_s": 0.0007594501466375033,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:logic_controller_to_bank",
+       "lane": "link:logic_controller_to_bank",
+       "start_s": 0.0007594439927913495,
+       "end_s": 0.0007594471977991742,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory_completion",
+       "lane": "memory_completion",
+       "start_s": 0.0007596082556118623,
+       "end_s": 0.0007596683164665632,
+       "role": "causal_completion"
+      },
+      {
+       "term": "clock crossing controller:hbm \u2194 device:hbm",
+       "lane": "clock crossing controller:hbm \u2194 device:hbm",
+       "start_s": 0.0007596683164665632,
+       "end_s": 0.0007598529318511786,
+       "role": "added"
+      },
+      {
+       "term": "clock crossing controller:hbm \u2194 link:logic_controller_to_bank",
+       "lane": "clock crossing controller:hbm \u2194 link:logic_controller_to_bank",
+       "start_s": 0.0007598529318511786,
+       "end_s": 0.0007599619062101529,
+       "role": "added"
+      },
+      {
+       "term": "clock crossing compute:vpu \u2194 link:logic_controller_to_bank",
+       "lane": "clock crossing compute:vpu \u2194 link:logic_controller_to_bank",
+       "start_s": 0.0007599619062101529,
+       "end_s": 0.0007605608805691272,
+       "role": "added"
+      }
+     ],
+     "hidden_by_overlap_s": 8.320500782472613e-08
+    },
+    {
+     "index": 13,
+     "name": "L0.mlp.gate_up.gemm_epilogue",
+     "kind": "fused",
+     "layer": 0,
+     "units": [
+      "mxu",
+      "vpu"
+     ],
+     "start_s": 0.0007605608805691272,
+     "end_s": 0.0011835918508543801,
+     "time_s": 0.0004230309702852528,
+     "bound_by": "clock crossing controller:hbm \u2194 device:hbm",
+     "overlap": false,
+     "terms_s": {
+      "compute:mxu": 5.21025641025641e-06,
+      "compute:vpu": 7.794871794871795e-07,
+      "logic_ingress:mxu": 2.666666666666667e-06,
+      "memory:hbm": 1.2824615384615385e-05,
+      "memory:local": 1.007748e-06,
+      "link:hbm_attachment": 6.4015384615384615e-06,
+      "link:logic_controller_to_bank": 3.3340093896713615e-06,
+      "memory_completion": 3.286592627846271e-08,
+      "clock crossing compute:mxu \u2194 controller:local": 1.0434506923076924e-05,
+      "clock crossing controller:hbm \u2194 device:hbm": 0.0001920461538461538,
+      "clock crossing controller:hbm \u2194 link:logic_controller_to_bank": 0.00010553076923076921,
+      "clock crossing compute:mxu \u2194 link:logic_controller_to_bank": 9.061358974358973e-05,
+      "clock crossing compute:vpu \u2194 controller:local": 1.7345673846153846e-06,
+      "clock crossing compute:vpu \u2194 link:logic_controller_to_bank": 1.4974358974358972e-07
+     },
+     "composition": "rebuilt_serial",
+     "core_s": 1.9822106974358975e-05,
+     "units_concurrent": false,
+     "segments": [
+      {
+       "term": "compute:mxu",
+       "lane": "compute:mxu",
+       "start_s": 0.0007605608805691272,
+       "end_s": 0.0007657711369793836,
+       "role": "serial"
+      },
+      {
+       "term": "logic_ingress:mxu",
+       "lane": "compute:mxu",
+       "start_s": 0.0007605608805691272,
+       "end_s": 0.0007632275472357939,
+       "role": "serial"
+      },
+      {
+       "term": "compute:vpu",
+       "lane": "compute:vpu",
+       "start_s": 0.0007657711369793836,
+       "end_s": 0.0007665506241588708,
+       "role": "serial"
+      },
+      {
+       "term": "memory:hbm",
+       "lane": "memory:hbm",
+       "start_s": 0.0007665506241588708,
+       "end_s": 0.0007793752395434862,
+       "role": "serial"
+      },
+      {
+       "term": "memory:local",
+       "lane": "memory:local",
+       "start_s": 0.0007793752395434862,
+       "end_s": 0.0007803829875434863,
+       "role": "serial"
+      },
+      {
+       "term": "link:hbm_attachment",
+       "lane": "link:hbm_attachment",
+       "start_s": 0.0007665506241588708,
+       "end_s": 0.0007729521626204093,
+       "role": "serial_link"
+      },
+      {
+       "term": "link:logic_controller_to_bank",
+       "lane": "link:logic_controller_to_bank",
+       "start_s": 0.0007665506241588708,
+       "end_s": 0.0007698846335485422,
+       "role": "serial_link"
+      },
+      {
+       "term": "memory_completion",
+       "lane": "memory_completion",
+       "start_s": 0.0007803829875434863,
+       "end_s": 0.0007804158534697647,
+       "role": "causal_completion"
+      },
+      {
+       "term": "serial_unattributed",
+       "lane": "serial_unattributed",
+       "start_s": 0.0007804158534697647,
+       "end_s": 0.0007830825201364314,
+       "role": "residual"
+      },
+      {
+       "term": "clock crossing compute:mxu \u2194 controller:local",
+       "lane": "clock crossing compute:mxu \u2194 controller:local",
+       "start_s": 0.0007830825201364314,
+       "end_s": 0.0007935170270595084,
+       "role": "added"
+      },
+      {
+       "term": "clock crossing controller:hbm \u2194 device:hbm",
+       "lane": "clock crossing controller:hbm \u2194 device:hbm",
+       "start_s": 0.0007935170270595084,
+       "end_s": 0.000985563180905662,
+       "role": "added"
+      },
+      {
+       "term": "clock crossing controller:hbm \u2194 link:logic_controller_to_bank",
+       "lane": "clock crossing controller:hbm \u2194 link:logic_controller_to_bank",
+       "start_s": 0.000985563180905662,
+       "end_s": 0.0010910939501364313,
+       "role": "added"
+      },
+      {
+       "term": "clock crossing compute:mxu \u2194 link:logic_controller_to_bank",
+       "lane": "clock crossing compute:mxu \u2194 link:logic_controller_to_bank",
+       "start_s": 0.0010910939501364313,
+       "end_s": 0.001181707539880021,
+       "role": "added"
+      },
+      {
+       "term": "clock crossing compute:vpu \u2194 controller:local",
+       "lane": "clock crossing compute:vpu \u2194 controller:local",
+       "start_s": 0.001181707539880021,
+       "end_s": 0.0011834421072646365,
+       "role": "added"
+      },
+      {
+       "term": "clock crossing compute:vpu \u2194 link:logic_controller_to_bank",
+       "lane": "clock crossing compute:vpu \u2194 link:logic_controller_to_bank",
+       "start_s": 0.0011834421072646365,
+       "end_s": 0.0011835918508543801,
+       "role": "added"
+      }
+     ],
+     "hidden_by_overlap_s": 0.0
+    },
+    {
+     "index": 14,
+     "name": "L0.mlp.down",
+     "kind": "matmul",
+     "layer": 0,
+     "units": [
+      "mxu"
+     ],
+     "start_s": 0.0011835918508543801,
+     "end_s": 0.0013880794950253202,
+     "time_s": 0.00020448764417094014,
+     "bound_by": "clock crossing controller:hbm \u2194 device:hbm",
+     "overlap": true,
+     "terms_s": {
+      "compute:mxu": 2.605128205128205e-06,
+      "logic_ingress:mxu": 1.3333333333333334e-06,
+      "memory:local": 5.78088e-07,
+      "memory:hbm": 6.350769230769231e-06,
+      "link:hbm_attachment": 3.1646153846153847e-06,
+      "link:logic_controller_to_bank": 1.6481752738654148e-06,
+      "memory_completion": 3.13247863247854e-08,
+      "clock crossing compute:mxu \u2194 controller:local": 6.179396307692308e-06,
+      "clock crossing controller:hbm \u2194 device:hbm": 9.493846153846152e-05,
+      "clock crossing controller:hbm \u2194 link:logic_controller_to_bank": 5.217692307692307e-05,
+      "clock crossing compute:mxu \u2194 link:logic_controller_to_bank": 4.4810769230769224e-05
+     },
+     "composition": "rebuilt",
+     "core_s": 6.350769230769231e-06,
+     "units_concurrent": true,
+     "segments": [
+      {
+       "term": "compute:mxu",
+       "lane": "compute:mxu",
+       "start_s": 0.0011835918508543801,
+       "end_s": 0.0011861969790595084,
+       "role": "overlapped"
+      },
+      {
+       "term": "logic_ingress:mxu",
+       "lane": "compute:mxu",
+       "start_s": 0.0011835918508543801,
+       "end_s": 0.0011849251841877136,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory:local",
+       "lane": "memory:local",
+       "start_s": 0.0011835918508543801,
+       "end_s": 0.0011841699388543802,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory:hbm",
+       "lane": "memory:hbm",
+       "start_s": 0.0011835918508543801,
+       "end_s": 0.0011899426200851493,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:hbm_attachment",
+       "lane": "link:hbm_attachment",
+       "start_s": 0.0011835918508543801,
+       "end_s": 0.0011867564662389955,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:logic_controller_to_bank",
+       "lane": "link:logic_controller_to_bank",
+       "start_s": 0.0011835918508543801,
+       "end_s": 0.0011852400261282456,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory_completion",
+       "lane": "memory_completion",
+       "start_s": 0.0011899426200851493,
+       "end_s": 0.0011899739448714742,
+       "role": "causal_completion"
+      },
+      {
+       "term": "clock crossing compute:mxu \u2194 controller:local",
+       "lane": "clock crossing compute:mxu \u2194 controller:local",
+       "start_s": 0.0011899739448714742,
+       "end_s": 0.0011961533411791664,
+       "role": "added"
+      },
+      {
+       "term": "clock crossing controller:hbm \u2194 device:hbm",
+       "lane": "clock crossing controller:hbm \u2194 device:hbm",
+       "start_s": 0.0011961533411791664,
+       "end_s": 0.001291091802717628,
+       "role": "added"
+      },
+      {
+       "term": "clock crossing controller:hbm \u2194 link:logic_controller_to_bank",
+       "lane": "clock crossing controller:hbm \u2194 link:logic_controller_to_bank",
+       "start_s": 0.001291091802717628,
+       "end_s": 0.001343268725794551,
+       "role": "added"
+      },
+      {
+       "term": "clock crossing compute:mxu \u2194 link:logic_controller_to_bank",
+       "lane": "clock crossing compute:mxu \u2194 link:logic_controller_to_bank",
+       "start_s": 0.001343268725794551,
+       "end_s": 0.0013880794950253202,
+       "role": "added"
+      }
+     ],
+     "hidden_by_overlap_s": 9.32934019694234e-06
+    },
+    {
+     "index": 15,
+     "name": "L0.mlp.tp_allreduce",
+     "kind": "collective",
+     "layer": 0,
+     "units": [
+      "interconnect"
+     ],
+     "start_s": 0.0013880794950253202,
+     "end_s": 0.0013881223905808757,
+     "time_s": 4.289555555555556e-08,
+     "bound_by": "link:fabric_between",
+     "overlap": true,
+     "terms_s": {
+      "link:fabric_within": 1.6806666666666667e-08,
+      "link:fabric_between": 2.608888888888889e-08
+     },
+     "composition": "rebuilt",
+     "core_s": 4.289555555555556e-08,
+     "units_concurrent": true,
+     "segments": [
+      {
+       "term": "link:fabric_between",
+       "lane": "link:fabric_between",
+       "start_s": 0.0013880794950253202,
+       "end_s": 0.001388105583914209,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:fabric_within",
+       "lane": "link:fabric_within",
+       "start_s": 0.001388105583914209,
+       "end_s": 0.0013881223905808757,
+       "role": "overlapped"
+      }
+     ],
+     "hidden_by_overlap_s": 0.0
+    },
+    {
+     "index": 16,
+     "name": "L0.mlp_residual_add",
+     "kind": "vector",
+     "layer": 0,
+     "units": [
+      "vpu"
+     ],
+     "start_s": 0.0013881223905808757,
+     "end_s": 0.0013888925796407047,
+     "time_s": 7.701890598290597e-07,
+     "bound_by": "clock crossing compute:vpu \u2194 link:logic_controller_to_bank",
+     "overlap": true,
+     "terms_s": {
+      "compute:vpu": 4.1025641025641025e-08,
+      "memory:hbm": 7.384615384615384e-08,
+      "link:hbm_attachment": 4.615384615384615e-09,
+      "link:logic_controller_to_bank": 2.403755868544601e-09,
+      "memory_completion": 3.2368547008547014e-08,
+      "clock crossing controller:hbm \u2194 device:hbm": 1.3846153846153844e-07,
+      "clock crossing controller:hbm \u2194 link:logic_controller_to_bank": 7.628205128205127e-08,
+      "clock crossing compute:vpu \u2194 link:logic_controller_to_bank": 4.4923076923076914e-07
+     },
+     "composition": "rebuilt",
+     "core_s": 7.384615384615384e-08,
+     "units_concurrent": true,
+     "segments": [
+      {
+       "term": "compute:vpu",
+       "lane": "compute:vpu",
+       "start_s": 0.0013881223905808757,
+       "end_s": 0.0013881634162219013,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory:hbm",
+       "lane": "memory:hbm",
+       "start_s": 0.0013881223905808757,
+       "end_s": 0.0013881962367347218,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:hbm_attachment",
+       "lane": "link:hbm_attachment",
+       "start_s": 0.0013881223905808757,
+       "end_s": 0.001388127005965491,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:logic_controller_to_bank",
+       "lane": "link:logic_controller_to_bank",
+       "start_s": 0.0013881223905808757,
+       "end_s": 0.0013881247943367443,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory_completion",
+       "lane": "memory_completion",
+       "start_s": 0.0013881962367347218,
+       "end_s": 0.0013882286052817304,
+       "role": "causal_completion"
+      },
+      {
+       "term": "clock crossing controller:hbm \u2194 device:hbm",
+       "lane": "clock crossing controller:hbm \u2194 device:hbm",
+       "start_s": 0.0013882286052817304,
+       "end_s": 0.001388367066820192,
+       "role": "added"
+      },
+      {
+       "term": "clock crossing controller:hbm \u2194 link:logic_controller_to_bank",
+       "lane": "clock crossing controller:hbm \u2194 link:logic_controller_to_bank",
+       "start_s": 0.001388367066820192,
+       "end_s": 0.0013884433488714739,
+       "role": "added"
+      },
+      {
+       "term": "clock crossing compute:vpu \u2194 link:logic_controller_to_bank",
+       "lane": "clock crossing compute:vpu \u2194 link:logic_controller_to_bank",
+       "start_s": 0.0013884433488714739,
+       "end_s": 0.0013888925796407047,
+       "role": "added"
+      }
+     ],
+     "hidden_by_overlap_s": 4.8044781509570234e-08
+    }
+   ]
+  }
+ ],
+ "pipeline": null
+}

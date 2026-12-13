@@ -1,0 +1,1336 @@
+{
+ "what": "DRAM bandwidth efficiencies vs access pattern, HBM idle power, SeDRAM stand-ins (derived + validated)",
+ "code": [
+  "noblewoods/derivations/dram_efficiency.py",
+  "noblewoods/backends/ramulator.py"
+ ],
+ "recommended_variant": {
+  "hbm": "measured",
+  "ddr5/lpddr5/lpddr5x": "raw (no measurements)",
+  "sedram": "closed-form one-bank channel"
+ },
+ "preset_values": {
+  "tile_45nm_{2d,25d,3d_hb4um}.yaml memory.hbm (hbm3, 1 stack)": {
+   "stream_efficiency": 0.898787,
+   "stream_read_fraction": 1.0,
+   "stream_efficiency_at_rf_0.5": 0.866121,
+   "random_access_efficiency": 0.774363,
+   "random_row_bytes": 2048,
+   "channel_interleave_bytes": 2048,
+   "random_access_efficiency_by_row": {
+    "64": 0.281609,
+    "128": 0.281478,
+    "256": 0.549516,
+    "512": 0.753777,
+    "1024": 0.753446,
+    "2048": 0.774363,
+    "4096": 0.809805
+   },
+   "leakage_w": 6.402778,
+   "leakage_w_ayna": 5.260775,
+   "energy_pj_per_bit_current_table": 4.476634
+  },
+  "google_tpu_v5e.yaml memory.hbm (hbm2e, 16 channels)": {
+   "stream_efficiency": 0.898787,
+   "random_access_efficiency": 0.823946,
+   "leakage_w_ayna": 1.495677,
+   "energy_pj_per_bit_current_table": 5.038699
+  },
+  "tile_45nm_3d_hb4um.yaml memory.dram3d (sedram, 64 Gbit)": {
+   "stream_efficiency": 0.906628,
+   "random_access_efficiency": 0.906628,
+   "random_access_efficiency_by_row": {
+    "32": 0.12085,
+    "64": 0.2417,
+    "128": 0.415146,
+    "256": 0.583988,
+    "512": 0.733058,
+    "1024": 0.840306,
+    "2048": 0.906628
+   },
+   "stream_efficiency_at_rf_0.5": 0.880296,
+   "energy_pj_per_bit": 0.209122,
+   "sedram_if.energy_pj_per_bit": 0.88,
+   "energy_total_bracket": [
+    0.526537,
+    1.258834
+   ],
+   "leakage_w": 0.308764,
+   "leakage_w_bracket": [
+    0.053404,
+    0.552935
+   ]
+  }
+ },
+ "curves": {
+  "hbm2": {
+   "stream_raw": {
+    "0.5": 0.779268,
+    "0.75": 0.858212,
+    "0.9": 0.938554,
+    "1.0": 0.999895
+   },
+   "gather_raw": {
+    "64": 0.328806,
+    "128": 0.328809,
+    "256": 0.654211,
+    "512": 0.990068,
+    "1024": 0.98278,
+    "2048": 0.973138,
+    "4096": 0.986121,
+    "8192": 0.999895,
+    "16384": 0.999895
+   },
+   "stream_anchored": {
+    "0.5": 0.868973,
+    "0.75": 0.898343,
+    "0.9": 0.928348,
+    "1.0": 0.947886
+   },
+   "stream_measured": {
+    "0.0": 0.908038,
+    "0.5": 0.866121,
+    "0.6666666666666666": 0.90022,
+    "0.75": 0.899862,
+    "0.9": 0.899217,
+    "1.0": 0.898787
+   },
+   "gather_over_stream_ratio": {
+    "64": 0.328841,
+    "128": 0.328843,
+    "256": 0.65428,
+    "512": 0.990172,
+    "1024": 0.982883,
+    "2048": 0.97324,
+    "4096": 0.986225,
+    "8192": 1.0,
+    "16384": 1.0
+   },
+   "gather_measured_x_ratio": {
+    "64": 0.295558,
+    "128": 0.29556,
+    "256": 0.588058,
+    "512": 0.889954,
+    "1024": 0.883403,
+    "2048": 0.874736,
+    "4096": 0.886406,
+    "8192": 0.898787,
+    "16384": 0.898787
+   }
+  },
+  "hbm2e": {
+   "stream_raw": {
+    "0.5": 0.706466,
+    "0.75": 0.789725,
+    "0.9": 0.903495,
+    "1.0": 0.99985
+   },
+   "gather_raw": {
+    "64": 0.246213,
+    "128": 0.247382,
+    "256": 0.493921,
+    "512": 0.9142,
+    "1024": 0.910129,
+    "2048": 0.916593,
+    "4096": 0.939405,
+    "8192": 0.999325,
+    "16384": 0.99985
+   },
+   "stream_anchored": {
+    "0.5": 0.78779,
+    "0.75": 0.826654,
+    "0.9": 0.89367,
+    "1.0": 0.947844
+   },
+   "stream_measured": {
+    "0.0": 0.908038,
+    "0.5": 0.866121,
+    "0.6666666666666666": 0.90022,
+    "0.75": 0.899862,
+    "0.9": 0.899217,
+    "1.0": 0.898787
+   },
+   "gather_over_stream_ratio": {
+    "64": 0.24625,
+    "128": 0.247419,
+    "256": 0.493995,
+    "512": 0.914337,
+    "1024": 0.910266,
+    "2048": 0.916731,
+    "4096": 0.939546,
+    "8192": 0.999475,
+    "16384": 1.0
+   },
+   "gather_measured_x_ratio": {
+    "64": 0.221326,
+    "128": 0.222377,
+    "256": 0.443996,
+    "512": 0.821794,
+    "1024": 0.818135,
+    "2048": 0.823946,
+    "4096": 0.844451,
+    "8192": 0.898315,
+    "16384": 0.898787
+   }
+  },
+  "hbm3": {
+   "stream_raw": {
+    "0.5": 0.743104,
+    "0.75": 0.828482,
+    "0.9": 0.917356,
+    "1.0": 0.993422
+   },
+   "gather_raw": {
+    "64": 0.31126,
+    "128": 0.311116,
+    "256": 0.607375,
+    "512": 0.833143,
+    "1024": 0.832777,
+    "2048": 0.855897,
+    "4096": 0.895071,
+    "8192": 0.979156,
+    "16384": 0.990129
+   },
+   "stream_anchored": {
+    "0.5": 0.828646,
+    "0.75": 0.867223,
+    "0.9": 0.90738,
+    "1.0": 0.94175
+   },
+   "stream_measured": {
+    "0.0": 0.908038,
+    "0.5": 0.866121,
+    "0.6666666666666666": 0.90022,
+    "0.75": 0.899862,
+    "0.9": 0.899217,
+    "1.0": 0.898787
+   },
+   "gather_over_stream_ratio": {
+    "64": 0.313321,
+    "128": 0.313176,
+    "256": 0.611397,
+    "512": 0.83866,
+    "1024": 0.838292,
+    "2048": 0.861565,
+    "4096": 0.900998,
+    "8192": 0.98564,
+    "16384": 0.996685
+   },
+   "gather_measured_x_ratio": {
+    "64": 0.281609,
+    "128": 0.281478,
+    "256": 0.549516,
+    "512": 0.753777,
+    "1024": 0.753446,
+    "2048": 0.774363,
+    "4096": 0.809805,
+    "8192": 0.88588,
+    "16384": 0.895808
+   }
+  },
+  "hbm3e": {
+   "stream_raw": {
+    "0.5": 0.743104,
+    "0.75": 0.828482,
+    "0.9": 0.917356,
+    "1.0": 0.993422
+   },
+   "gather_raw": {
+    "64": 0.31126,
+    "128": 0.311116,
+    "256": 0.607375,
+    "512": 0.833143,
+    "1024": 0.832777,
+    "2048": 0.855897,
+    "4096": 0.895071,
+    "8192": 0.979156,
+    "16384": 0.990129
+   },
+   "stream_anchored": {
+    "0.5": 0.828646,
+    "0.75": 0.867223,
+    "0.9": 0.90738,
+    "1.0": 0.94175
+   },
+   "stream_measured": {
+    "0.0": 0.908038,
+    "0.5": 0.866121,
+    "0.6666666666666666": 0.90022,
+    "0.75": 0.899862,
+    "0.9": 0.899217,
+    "1.0": 0.898787
+   },
+   "gather_over_stream_ratio": {
+    "64": 0.313321,
+    "128": 0.313176,
+    "256": 0.611397,
+    "512": 0.83866,
+    "1024": 0.838292,
+    "2048": 0.861565,
+    "4096": 0.900998,
+    "8192": 0.98564,
+    "16384": 0.996685
+   },
+   "gather_measured_x_ratio": {
+    "64": 0.281609,
+    "128": 0.281478,
+    "256": 0.549516,
+    "512": 0.753777,
+    "1024": 0.753446,
+    "2048": 0.774363,
+    "4096": 0.809805,
+    "8192": 0.88588,
+    "16384": 0.895808
+   }
+  },
+  "ddr5": {
+   "stream_raw": {
+    "0.5": 0.806294,
+    "0.75": 0.858986,
+    "0.9": 0.891358,
+    "1.0": 0.915143
+   },
+   "gather_raw": {
+    "64": 0.905635,
+    "128": 0.906104,
+    "256": 0.907358,
+    "512": 0.908497,
+    "1024": 0.90929,
+    "2048": 0.909265,
+    "4096": 0.910301,
+    "8192": 0.911971,
+    "16384": 0.911599
+   }
+  },
+  "lpddr5": {
+   "stream_raw": {
+    "0.5": 0.821834,
+    "0.75": 0.889572,
+    "0.9": 0.935455,
+    "1.0": 0.969271
+   },
+   "gather_raw": {
+    "64": 0.461482,
+    "128": 0.461814,
+    "256": 0.739361,
+    "512": 0.908116,
+    "1024": 0.912985,
+    "2048": 0.930545,
+    "4096": 0.96315,
+    "8192": 0.966312,
+    "16384": 0.966312
+   }
+  },
+  "lpddr5x": {
+   "stream_raw": {
+    "0.5": 0.777632,
+    "0.75": 0.860124,
+    "0.9": 0.920887,
+    "1.0": 0.965469
+   },
+   "gather_raw": {
+    "64": 0.321532,
+    "128": 0.320918,
+    "256": 0.561252,
+    "512": 0.87892,
+    "1024": 0.885248,
+    "2048": 0.904176,
+    "4096": 0.936872,
+    "8192": 0.963898,
+    "16384": 0.963898
+   }
+  }
+ },
+ "validation": {
+  "stream": {
+   "rows": [
+    {
+     "chip": "H200",
+     "technology": "hbm3e",
+     "read_fraction": 1.0,
+     "evaluated_at_rf": 1.0,
+     "measured": 0.94175,
+     "use": true,
+     "source": "noblewoods/backends/ramulator_data/h200_hbm3e_measured.json units[].read_GBps (mean of 3 GPUs) / 4.8 TB/s",
+     "raw": 0.993422,
+     "anchored": 0.94175,
+     "anchored_in_sample": true,
+     "measured_loo": 0.855824,
+     "measured_loo_extrapolated": false,
+     "err_raw": 0.054868,
+     "err_anchored": 0.0,
+     "err_measured_loo": -0.091241
+    },
+    {
+     "chip": "H200",
+     "technology": "hbm3e",
+     "read_fraction": 0.5,
+     "evaluated_at_rf": 0.5,
+     "measured": 0.828646,
+     "use": true,
+     "source": "noblewoods/backends/ramulator_data/h200_hbm3e_measured.json unit1_other_kernels.copy_rand / 4.8 TB/s",
+     "raw": 0.743104,
+     "anchored": 0.828646,
+     "anchored_in_sample": true,
+     "measured_loo": 0.884859,
+     "measured_loo_extrapolated": false,
+     "err_raw": -0.103231,
+     "err_anchored": -0.0,
+     "err_measured_loo": 0.067837
+    },
+    {
+     "chip": "H200",
+     "technology": "hbm3e",
+     "read_fraction": 0.0,
+     "evaluated_at_rf": 0.0,
+     "measured": 0.901563,
+     "use": true,
+     "source": "noblewoods/backends/ramulator_data/h200_hbm3e_measured.json unit1_other_kernels.write_const_00 / 4.8 TB/s",
+     "raw": null,
+     "anchored": null,
+     "anchored_in_sample": true,
+     "measured_loo": 0.914514,
+     "measured_loo_extrapolated": false,
+     "err_raw": null,
+     "err_anchored": null,
+     "err_measured_loo": 0.014366
+    },
+    {
+     "chip": "A100",
+     "technology": "hbm2e",
+     "read_fraction": 0.5,
+     "evaluated_at_rf": 0.5,
+     "measured": 0.853238,
+     "use": true,
+     "source": "A100 80GB PCIe CUDA-event memory benchmark, 4 GiB HBM arrays memory_stream.copy.hbm.4294967296B (CUDA-event median) / 1935 GB/s",
+     "raw": 0.706466,
+     "anchored": 0.78779,
+     "anchored_in_sample": false,
+     "measured_loo": 0.871548,
+     "measured_loo_extrapolated": false,
+     "err_raw": -0.172019,
+     "err_anchored": -0.076706,
+     "err_measured_loo": 0.021459
+    },
+    {
+     "chip": "A100",
+     "technology": "hbm2e",
+     "read_fraction": 0.0,
+     "evaluated_at_rf": 0.0,
+     "measured": 0.914514,
+     "use": true,
+     "source": "A100 80GB PCIe CUDA-event memory benchmark, 4 GiB HBM arrays memory_stream.write.hbm.4294967296B (CUDA-event median) / 1935 GB/s",
+     "raw": null,
+     "anchored": null,
+     "anchored_in_sample": false,
+     "measured_loo": 0.901563,
+     "measured_loo_extrapolated": false,
+     "err_raw": null,
+     "err_anchored": null,
+     "err_measured_loo": -0.014163
+    },
+    {
+     "chip": "A100",
+     "technology": "hbm2e",
+     "read_fraction": 1.0,
+     "evaluated_at_rf": 1.0,
+     "measured": 0.807807,
+     "use": false,
+     "source": "A100 80GB PCIe CUDA-event memory benchmark, 4 GiB HBM arrays memory_stream.read.hbm.4294967296B (CUDA-event median) / 1935 GB/s",
+     "raw": 0.99985,
+     "anchored": 0.947844,
+     "anchored_in_sample": false,
+     "measured_loo": 0.94175,
+     "measured_loo_extrapolated": false,
+     "err_raw": 0.237733,
+     "err_anchored": 0.173354,
+     "err_measured_loo": 0.16581
+    },
+    {
+     "chip": "A100",
+     "technology": "hbm2e",
+     "read_fraction": 0.5,
+     "evaluated_at_rf": 0.5,
+     "measured": 0.857296,
+     "use": true,
+     "source": "BabelStream #137 A100-SXM4 copy: Copy        1748027.292",
+     "raw": 0.706466,
+     "anchored": 0.78779,
+     "anchored_in_sample": false,
+     "measured_loo": 0.871548,
+     "measured_loo_extrapolated": false,
+     "err_raw": -0.175938,
+     "err_anchored": -0.081077,
+     "err_measured_loo": 0.016624
+    },
+    {
+     "chip": "A100",
+     "technology": "hbm2e",
+     "read_fraction": 0.666667,
+     "evaluated_at_rf": 0.666667,
+     "measured": 0.869315,
+     "use": true,
+     "source": "BabelStream #137 A100-SXM4 add: Add         1772532.835",
+     "raw": 0.761972,
+     "anchored": 0.813729,
+     "anchored_in_sample": false,
+     "measured_loo": 0.9308,
+     "measured_loo_extrapolated": false,
+     "err_raw": -0.12348,
+     "err_anchored": -0.063942,
+     "err_measured_loo": 0.070728
+    },
+    {
+     "chip": "A100",
+     "technology": "hbm2e",
+     "read_fraction": 0.666667,
+     "evaluated_at_rf": 0.666667,
+     "measured": 0.869967,
+     "use": true,
+     "source": "BabelStream #137 A100-SXM4 triad: Triad       1773862.890",
+     "raw": 0.761972,
+     "anchored": 0.813729,
+     "anchored_in_sample": false,
+     "measured_loo": 0.9308,
+     "measured_loo_extrapolated": false,
+     "err_raw": -0.124137,
+     "err_anchored": -0.064644,
+     "err_measured_loo": 0.069926
+    },
+    {
+     "chip": "A100",
+     "technology": "hbm2e",
+     "read_fraction": 1.0,
+     "evaluated_at_rf": 1.0,
+     "measured": 0.855824,
+     "use": true,
+     "source": "BabelStream #137 A100-SXM4 dot_tuned: with `#define DOT_NUM_BLOCKS 1024` ... Dot         1745025.034",
+     "raw": 0.99985,
+     "anchored": 0.947844,
+     "anchored_in_sample": false,
+     "measured_loo": 0.94175,
+     "measured_loo_extrapolated": false,
+     "err_raw": 0.168289,
+     "err_anchored": 0.107522,
+     "err_measured_loo": 0.100402
+    },
+    {
+     "chip": "A100",
+     "technology": "hbm2e",
+     "read_fraction": 1.0,
+     "evaluated_at_rf": 1.0,
+     "measured": 0.762825,
+     "use": false,
+     "source": "BabelStream #137 A100-SXM4 dot_default: Dot         1555399.880",
+     "raw": 0.99985,
+     "anchored": 0.947844,
+     "anchored_in_sample": false,
+     "measured_loo": 0.94175,
+     "measured_loo_extrapolated": false,
+     "err_raw": 0.31072,
+     "err_anchored": 0.242544,
+     "err_measured_loo": 0.234556
+    },
+    {
+     "chip": "H100",
+     "technology": "hbm3",
+     "read_fraction": 0.5,
+     "evaluated_at_rf": 0.5,
+     "measured": 0.9144,
+     "use": true,
+     "source": "Kempner STREAM H100 copy: | COPY        | 3065453.4495           |  91.44 |",
+     "raw": 0.743104,
+     "anchored": 0.828646,
+     "anchored_in_sample": false,
+     "measured_loo": 0.841957,
+     "measured_loo_extrapolated": false,
+     "err_raw": -0.187331,
+     "err_anchored": -0.093782,
+     "err_measured_loo": -0.079225
+    },
+    {
+     "chip": "H100",
+     "technology": "hbm3",
+     "read_fraction": 0.5,
+     "evaluated_at_rf": 0.5,
+     "measured": 0.9145,
+     "use": true,
+     "source": "Kempner STREAM H100 scale: | SCALE       | 3065829.6062           |  91.45 |",
+     "raw": 0.743104,
+     "anchored": 0.828646,
+     "anchored_in_sample": false,
+     "measured_loo": 0.841957,
+     "measured_loo_extrapolated": false,
+     "err_raw": -0.18742,
+     "err_anchored": -0.093881,
+     "err_measured_loo": -0.079326
+    },
+    {
+     "chip": "H100",
+     "technology": "hbm3",
+     "read_fraction": 0.666667,
+     "evaluated_at_rf": 0.666667,
+     "measured": 0.9306,
+     "use": true,
+     "source": "Kempner STREAM H100 add: | ADD         | 3119722.3842           |  93.06 |",
+     "raw": 0.800023,
+     "anchored": 0.854364,
+     "anchored_in_sample": false,
+     "measured_loo": 0.869641,
+     "measured_loo_extrapolated": false,
+     "err_raw": -0.140315,
+     "err_anchored": -0.081921,
+     "err_measured_loo": -0.065505
+    },
+    {
+     "chip": "H100",
+     "technology": "hbm3",
+     "read_fraction": 0.666667,
+     "evaluated_at_rf": 0.666667,
+     "measured": 0.931,
+     "use": true,
+     "source": "Kempner STREAM H100 triad: | TRIAD       | 3121150.5004           |  93.10 |",
+     "raw": 0.800023,
+     "anchored": 0.854364,
+     "anchored_in_sample": false,
+     "measured_loo": 0.869641,
+     "measured_loo_extrapolated": false,
+     "err_raw": -0.140685,
+     "err_anchored": -0.082316,
+     "err_measured_loo": -0.065907
+    },
+    {
+     "chip": "H100",
+     "technology": "hbm3",
+     "read_fraction": null,
+     "evaluated_at_rf": 1.0,
+     "measured": 0.9075,
+     "use": false,
+     "source": "brian.biz/h100: HBM bandwidth 3.04 TB/s 91 % of the 3.35 TB/s spec figure",
+     "raw": 0.993422,
+     "anchored": 0.94175,
+     "anchored_in_sample": false,
+     "measured_loo": 0.898787,
+     "measured_loo_extrapolated": false,
+     "err_raw": 0.09468,
+     "err_anchored": 0.037741,
+     "err_measured_loo": -0.009601
+    },
+    {
+     "chip": "H100",
+     "technology": "hbm3",
+     "read_fraction": null,
+     "evaluated_at_rf": 0.5,
+     "measured": 0.9075,
+     "use": false,
+     "source": "brian.biz/h100: HBM bandwidth 3.04 TB/s 91 % of the 3.35 TB/s spec figure",
+     "raw": 0.743104,
+     "anchored": 0.828646,
+     "anchored_in_sample": false,
+     "measured_loo": 0.841957,
+     "measured_loo_extrapolated": false,
+     "err_raw": -0.181152,
+     "err_anchored": -0.086892,
+     "err_measured_loo": -0.072224
+    }
+   ],
+   "summary": {
+    "raw": {
+     "n": 11,
+     "mean_abs": 0.143428,
+     "max_abs": 0.18742
+    },
+    "anchored_held_out": {
+     "n": 9,
+     "mean_abs": 0.082866,
+     "max_abs": 0.107522
+    },
+    "measured_loo": {
+     "n": 13,
+     "mean_abs": 0.058208,
+     "max_abs": 0.100402
+    },
+    "measured_loo_incl_extrapolated": {
+     "n": 13,
+     "mean_abs": 0.058208,
+     "max_abs": 0.100402
+    }
+   }
+  },
+  "gather_a100_pcie": {
+   "measured_copy_fraction": 0.853238,
+   "loo_copy_fraction": 0.871548,
+   "rows": [
+    {
+     "case": "memory_gather.row16B",
+     "row_bytes": 16,
+     "fraction_of_peak": 0.022315,
+     "rows_per_s": 1349338071.952354,
+     "vs_measured_copy": 0.026153,
+     "issue_bound": true,
+     "ratio_pred": {
+      "256": 0.24625,
+      "512": 0.24625,
+      "1024": 0.24625,
+      "2048": 0.24625,
+      "4096": 0.24625
+     },
+     "err_measured_copy_x_ratio": {
+      "256": 8.415775,
+      "512": 8.415775,
+      "1024": 8.415775,
+      "2048": 8.415775,
+      "4096": 8.415775
+     },
+     "err_loo_copy_x_ratio": {
+      "256": 8.617826,
+      "512": 8.617826,
+      "1024": 8.617826,
+      "2048": 8.617826,
+      "4096": 8.617826
+     },
+     "err_raw_gather": {
+      "256": 10.033683,
+      "512": 10.033683,
+      "1024": 10.033683,
+      "2048": 10.033683,
+      "4096": 10.033683
+     }
+    },
+    {
+     "case": "memory_gather.row32B",
+     "row_bytes": 32,
+     "fraction_of_peak": 0.044603,
+     "rows_per_s": 1348553669.592974,
+     "vs_measured_copy": 0.052275,
+     "issue_bound": true,
+     "ratio_pred": {
+      "256": 0.24625,
+      "512": 0.24625,
+      "1024": 0.24625,
+      "2048": 0.24625,
+      "4096": 0.24625
+     },
+     "err_measured_copy_x_ratio": {
+      "256": 3.710626,
+      "512": 3.710626,
+      "1024": 3.710626,
+      "2048": 3.710626,
+      "4096": 3.710626
+     },
+     "err_loo_copy_x_ratio": {
+      "256": 3.81171,
+      "512": 3.81171,
+      "1024": 3.81171,
+      "2048": 3.81171,
+      "4096": 3.81171
+     },
+     "err_raw_gather": {
+      "256": 4.52005,
+      "512": 4.52005,
+      "1024": 4.52005,
+      "2048": 4.52005,
+      "4096": 4.52005
+     }
+    },
+    {
+     "case": "memory_gather.row64B",
+     "row_bytes": 64,
+     "fraction_of_peak": 0.089116,
+     "rows_per_s": 1347188432.038884,
+     "vs_measured_copy": 0.104445,
+     "issue_bound": true,
+     "ratio_pred": {
+      "256": 0.24625,
+      "512": 0.24625,
+      "1024": 0.24625,
+      "2048": 0.24625,
+      "4096": 0.24625
+     },
+     "err_measured_copy_x_ratio": {
+      "256": 1.3577,
+      "512": 1.3577,
+      "1024": 1.3577,
+      "2048": 1.3577,
+      "4096": 1.3577
+     },
+     "err_loo_copy_x_ratio": {
+      "256": 1.408293,
+      "512": 1.408293,
+      "1024": 1.408293,
+      "2048": 1.408293,
+      "4096": 1.408293
+     },
+     "err_raw_gather": {
+      "256": 1.762822,
+      "512": 1.762822,
+      "1024": 1.762822,
+      "2048": 1.762822,
+      "4096": 1.762822
+     }
+    },
+    {
+     "case": "memory_gather.row128B",
+     "row_bytes": 128,
+     "fraction_of_peak": 0.177847,
+     "rows_per_s": 1344273091.510087,
+     "vs_measured_copy": 0.208438,
+     "issue_bound": true,
+     "ratio_pred": {
+      "256": 0.247419,
+      "512": 0.247419,
+      "1024": 0.247419,
+      "2048": 0.247419,
+      "4096": 0.247419
+     },
+     "err_measured_copy_x_ratio": {
+      "256": 0.187017,
+      "512": 0.187017,
+      "1024": 0.187017,
+      "2048": 0.187017,
+      "4096": 0.187017
+     },
+     "err_loo_copy_x_ratio": {
+      "256": 0.212489,
+      "512": 0.212489,
+      "1024": 0.212489,
+      "2048": 0.212489,
+      "4096": 0.212489
+     },
+     "err_raw_gather": {
+      "256": 0.390981,
+      "512": 0.390981,
+      "1024": 0.390981,
+      "2048": 0.390981,
+      "4096": 0.390981
+     }
+    },
+    {
+     "case": "memory_gather.row256B",
+     "row_bytes": 256,
+     "fraction_of_peak": 0.354139,
+     "rows_per_s": 1338398025.139432,
+     "vs_measured_copy": 0.415053,
+     "issue_bound": true,
+     "ratio_pred": {
+      "256": 0.493995,
+      "512": 0.493995,
+      "1024": 0.493995,
+      "2048": 0.493995,
+      "4096": 0.493995
+     },
+     "err_measured_copy_x_ratio": {
+      "256": 0.190196,
+      "512": 0.190196,
+      "1024": 0.190196,
+      "2048": 0.190196,
+      "4096": 0.190196
+     },
+     "err_loo_copy_x_ratio": {
+      "256": 0.215736,
+      "512": 0.215736,
+      "1024": 0.215736,
+      "2048": 0.215736,
+      "4096": 0.215736
+     },
+     "err_raw_gather": {
+      "256": 0.394707,
+      "512": 0.394707,
+      "1024": 0.394707,
+      "2048": 0.394707,
+      "4096": 0.394707
+     }
+    },
+    {
+     "case": "memory_gather.row512B",
+     "row_bytes": 512,
+     "fraction_of_peak": 0.696529,
+     "rows_per_s": 1316195394.922227,
+     "vs_measured_copy": 0.816336,
+     "issue_bound": true,
+     "ratio_pred": {
+      "256": 0.493995,
+      "512": 0.914337,
+      "1024": 0.914337,
+      "2048": 0.914337,
+      "4096": 0.914337
+     },
+     "err_measured_copy_x_ratio": {
+      "256": -0.394863,
+      "512": 0.12005,
+      "1024": 0.12005,
+      "2048": 0.12005,
+      "4096": 0.12005
+     },
+     "err_loo_copy_x_ratio": {
+      "256": -0.381878,
+      "512": 0.144085,
+      "1024": 0.144085,
+      "2048": 0.144085,
+      "4096": 0.144085
+     },
+     "err_raw_gather": {
+      "256": -0.290883,
+      "512": 0.312508,
+      "1024": 0.312508,
+      "2048": 0.312508,
+      "4096": 0.312508
+     }
+    },
+    {
+     "case": "memory_gather.row1024B",
+     "row_bytes": 1024,
+     "fraction_of_peak": 0.775597,
+     "rows_per_s": 732802567.13187,
+     "vs_measured_copy": 0.909003,
+     "issue_bound": false,
+     "ratio_pred": {
+      "256": 0.493995,
+      "512": 0.914337,
+      "1024": 0.910266,
+      "2048": 0.910266,
+      "4096": 0.910266
+     },
+     "err_measured_copy_x_ratio": {
+      "256": -0.456553,
+      "512": 0.005868,
+      "1024": 0.001389,
+      "2048": 0.001389,
+      "4096": 0.001389
+     },
+     "err_loo_copy_x_ratio": {
+      "256": -0.444892,
+      "512": 0.027453,
+      "1024": 0.022877,
+      "2048": 0.022877,
+      "4096": 0.022877
+     },
+     "err_raw_gather": {
+      "256": -0.363173,
+      "512": 0.178705,
+      "1024": 0.173457,
+      "2048": 0.173457,
+      "4096": 0.173457
+     }
+    },
+    {
+     "case": "memory_gather.row4096B",
+     "row_bytes": 4096,
+     "fraction_of_peak": 0.778242,
+     "rows_per_s": 183825504.173271,
+     "vs_measured_copy": 0.912104,
+     "issue_bound": false,
+     "ratio_pred": {
+      "256": 0.493995,
+      "512": 0.914337,
+      "1024": 0.910266,
+      "2048": 0.916731,
+      "4096": 0.939546
+     },
+     "err_measured_copy_x_ratio": {
+      "256": -0.458401,
+      "512": 0.002449,
+      "1024": -0.002015,
+      "2048": 0.005073,
+      "4096": 0.030086
+     },
+     "err_loo_copy_x_ratio": {
+      "256": -0.446779,
+      "512": 0.02396,
+      "1024": 0.0194,
+      "2048": 0.02664,
+      "4096": 0.052191
+     },
+     "err_raw_gather": {
+      "256": -0.365338,
+      "512": 0.174699,
+      "1024": 0.169468,
+      "2048": 0.177774,
+      "4096": 0.207085
+     }
+    },
+    {
+     "case": "memory_gather.row16384B",
+     "row_bytes": 16384,
+     "fraction_of_peak": 0.773728,
+     "rows_per_s": 45689808.574235,
+     "vs_measured_copy": 0.906813,
+     "issue_bound": false,
+     "ratio_pred": {
+      "256": 0.493995,
+      "512": 0.914337,
+      "1024": 0.910266,
+      "2048": 0.916731,
+      "4096": 0.939546
+     },
+     "err_measured_copy_x_ratio": {
+      "256": -0.455241,
+      "512": 0.008297,
+      "1024": 0.003807,
+      "2048": 0.010937,
+      "4096": 0.036096
+     },
+     "err_loo_copy_x_ratio": {
+      "256": -0.443551,
+      "512": 0.029934,
+      "1024": 0.025348,
+      "2048": 0.03263,
+      "4096": 0.05833
+     },
+     "err_raw_gather": {
+      "256": -0.361635,
+      "512": 0.181552,
+      "1024": 0.176291,
+      "2048": 0.184645,
+      "4096": 0.214128
+     }
+    },
+    {
+     "case": "memory_gather.row65536B",
+     "row_bytes": 65536,
+     "fraction_of_peak": 0.783906,
+     "rows_per_s": 11572713.656727,
+     "vs_measured_copy": 0.918742,
+     "issue_bound": false,
+     "ratio_pred": {
+      "256": 0.493995,
+      "512": 0.914337,
+      "1024": 0.910266,
+      "2048": 0.916731,
+      "4096": 0.939546
+     },
+     "err_measured_copy_x_ratio": {
+      "256": -0.462314,
+      "512": -0.004795,
+      "1024": -0.009226,
+      "2048": -0.002189,
+      "4096": 0.022643
+     },
+     "err_loo_copy_x_ratio": {
+      "256": -0.450776,
+      "512": 0.016561,
+      "1024": 0.012034,
+      "2048": 0.019222,
+      "4096": 0.044588
+     },
+     "err_raw_gather": {
+      "256": -0.369924,
+      "512": 0.166211,
+      "1024": 0.161018,
+      "2048": 0.169264,
+      "4096": 0.198364
+     }
+    }
+   ],
+   "block_issue_rate_rows_per_s": 1349338071.952354,
+   "dram_bound_cases": [
+    "memory_gather.row1024B",
+    "memory_gather.row4096B",
+    "memory_gather.row16384B",
+    "memory_gather.row65536B"
+   ],
+   "summary_measured_copy_x_ratio": {
+    "256": {
+     "n": 4,
+     "mean_abs": 0.458127,
+     "max_abs": 0.462314
+    },
+    "512": {
+     "n": 4,
+     "mean_abs": 0.005352,
+     "max_abs": 0.008297
+    },
+    "1024": {
+     "n": 4,
+     "mean_abs": 0.004109,
+     "max_abs": 0.009226
+    },
+    "2048": {
+     "n": 4,
+     "mean_abs": 0.004897,
+     "max_abs": 0.010937
+    },
+    "4096": {
+     "n": 4,
+     "mean_abs": 0.022554,
+     "max_abs": 0.036096
+    }
+   },
+   "summary_loo_copy_x_ratio": {
+    "256": {
+     "n": 4,
+     "mean_abs": 0.446499,
+     "max_abs": 0.450776
+    },
+    "512": {
+     "n": 4,
+     "mean_abs": 0.024477,
+     "max_abs": 0.029934
+    },
+    "1024": {
+     "n": 4,
+     "mean_abs": 0.019915,
+     "max_abs": 0.025348
+    },
+    "2048": {
+     "n": 4,
+     "mean_abs": 0.025343,
+     "max_abs": 0.03263
+    },
+    "4096": {
+     "n": 4,
+     "mean_abs": 0.044496,
+     "max_abs": 0.05833
+    }
+   },
+   "summary_raw_gather": {
+    "256": {
+     "n": 4,
+     "mean_abs": 0.365018,
+     "max_abs": 0.369924
+    },
+    "512": {
+     "n": 4,
+     "mean_abs": 0.175292,
+     "max_abs": 0.181552
+    },
+    "1024": {
+     "n": 4,
+     "mean_abs": 0.170058,
+     "max_abs": 0.176291
+    },
+    "2048": {
+     "n": 4,
+     "mean_abs": 0.176285,
+     "max_abs": 0.184645
+    },
+    "4096": {
+     "n": 4,
+     "mean_abs": 0.198258,
+     "max_abs": 0.214128
+    }
+   },
+   "a100_dram_read_bytes_per_row_ncu": {
+    "16": 63.82318,
+    "32": 63.978807,
+    "64": 64.019339,
+    "128": 127.733604,
+    "256": 255.408661,
+    "512": 510.795013,
+    "1024": 1021.73175,
+    "4096": 4084.11731,
+    "16384": 16255.061523,
+    "65536": 64199.275391
+   },
+   "note": "rows <= 512 B run at a constant 1.35e+09 rows/s (one 32-thread block per row): issue-bound, no DRAM information. Nsight Compute: the A100 reads 64 B from DRAM per random row of 16-64 B (a 64 B random-read granule, not the 32 B sector)"
+  }
+ },
+ "hbm_idle": {
+  "measured_w_per_stack": 6.402778,
+  "measured_range_w_per_stack": [
+   5.791667,
+   7.491667
+  ],
+  "h200_stacks": 6,
+  "measured_units_w": [
+   44.95,
+   35.55,
+   34.75
+  ],
+  "ayna_w_per_stack": 5.260775,
+  "ayna_w_per_channel": 0.328798,
+  "ayna_err_vs_measured": -0.17836,
+  "ayna_standby_w_per_channel": 0.3102,
+  "ayna_refresh_share": 0.056565,
+  "ayna_2x_refresh_w_per_stack": 5.558351,
+  "preset_w_per_stack": 2.78,
+  "preset_err_vs_measured": -0.565813,
+  "gap_w_per_stack": 1.142002,
+  "hbm2e_ayna_w_per_channel": 0.09348,
+  "hbm2e_ayna_w_per_stack": 0.747838,
+  "missing_in_model": [
+   "VDDQ standby (DRAM-side PHY receivers, clock/strobe while not powered down): Ayna's idle closed form is VDD only",
+   "VPP (word-line pump) standby: not in Ayna's current set",
+   "GPU-side memory controller/PHY if nvidia-smi's memory rail includes it (scope undocumented)",
+   "refresh at temperature explains at most the refresh share: doubling refresh adds 5.7% (H200 idles cool, so 1x refresh applies)"
+  ]
+ },
+ "energy_decomposition": {
+  "hbm3": {
+   "standard": "hbm3",
+   "page_bits": 8192,
+   "activates": 8839,
+   "reads": 199872,
+   "bits_per_activate": 5788.803258,
+   "pj_per_activate": 1713.129203,
+   "pj_per_page_bit": 0.209122,
+   "act_pj_per_bit_in_run": 0.295938,
+   "column_read_pj_per_bit": 4.167636,
+   "incremental_pj_per_bit": 4.476634,
+   "energy_scope": "HBM device: core (VDD) + DRAM-side read I/O (VDDQ share of reads), Ayna"
+  },
+  "hbm2e": {
+   "standard": "hbm2e",
+   "page_bits": 8192,
+   "activates": 8302,
+   "reads": 199872,
+   "bits_per_activate": 6163.241629,
+   "pj_per_activate": 1271.720036,
+   "pj_per_page_bit": 0.155239,
+   "act_pj_per_bit_in_run": 0.206339,
+   "column_read_pj_per_bit": 4.818683,
+   "incremental_pj_per_bit": 5.038699,
+   "energy_scope": "HBM device: core (VDD) + DRAM-side read I/O (VDDQ share of reads), Ayna"
+  },
+  "lpddr5x": {
+   "standard": "lpddr5x",
+   "page_bits": 16384,
+   "activates": 32380,
+   "reads": 199869,
+   "bits_per_activate": 1580.187276,
+   "pj_per_activate": 598.629275,
+   "pj_per_page_bit": 0.036537,
+   "act_pj_per_bit_in_run": 0.378834,
+   "column_read_pj_per_bit": 2.842404,
+   "incremental_pj_per_bit": 3.295936,
+   "energy_scope": "DRAM core only (DRAMPower core energy); DRAM I/O (VDDQ) excluded"
+  },
+  "ddr5": {
+   "standard": "ddr5",
+   "page_bits": 32768,
+   "activates": 22079,
+   "reads": 199872,
+   "bits_per_activate": 4634.922958,
+   "pj_per_activate": 1346.264387,
+   "pj_per_page_bit": 0.041085,
+   "act_pj_per_bit_in_run": 0.290461,
+   "column_read_pj_per_bit": 3.2019,
+   "incremental_pj_per_bit": 4.474157,
+   "energy_scope": "DRAM core only (DRAMPower core energy); DRAM I/O (VDDQ) excluded"
+  }
+ },
+ "sedram": {
+  "organization": {
+   "channel_bits": 134217728,
+   "channels_per_gbit": 8,
+   "datapath_bits": 128,
+   "clock_ns": 3.76,
+   "idd4_worst_case_pj_per_bit": 0.88,
+   "idd4_low_pj_per_bit": 0.49,
+   "page_bits_assumed": 16384,
+   "source": "bib:wang2023true, Electronics 12(5) 1077 (2023): organization Section 2.1 and 2.2.3 (p. 8); IDD4 Section 4.2 (p. 15); https://www.mdpi.com/2079-9292/12/5/1077/pdf sha256 d4b9dacead5c10e3f153e1356448063b2d4295a8298d8f8691ac7715b3c37dfe"
+  },
+  "timing_ns": {
+   "tRCD": 18.75,
+   "tRP": 18.75,
+   "tRAS": 42.5,
+   "tRC": 61.25,
+   "tRTP": 7.5,
+   "tWR": 35.0,
+   "tREFI": 3905.0,
+   "tREFW": 31989760.0
+  },
+  "refresh_busy": 0.015685,
+  "stream_read": 0.906628,
+  "stream_write": 0.85545,
+  "energy": {
+   "page_bits": 16384,
+   "activate_pj_per_page_bit": {
+    "hbm3_ayna": 0.209122,
+    "lpddr5x_drampower": 0.036537
+   },
+   "idd4_pj_per_bit": {
+    "worst_case_0.88": 0.88,
+    "low_0.49": 0.49
+   },
+   "stream_total_pj_per_bit": {
+    "worst_case_0.88+hbm3_ayna": 1.089122,
+    "worst_case_0.88+lpddr5x_drampower": 0.916537,
+    "low_0.49+hbm3_ayna": 0.699122,
+    "low_0.49+lpddr5x_drampower": 0.526537
+   },
+   "gather_256B_total_pj_per_bit": {
+    "worst_case_0.88+hbm3_ayna": 2.552978,
+    "worst_case_0.88+lpddr5x_drampower": 1.172299,
+    "low_0.49+hbm3_ayna": 2.162978,
+    "low_0.49+lpddr5x_drampower": 0.782299
+   },
+   "partial_page_total_pj_per_bit": 1.258834,
+   "low": 0.526537,
+   "high": 1.258834,
+   "central": 1.089122,
+   "wang_vlsi2023_pj_per_bit": 0.66,
+   "old_total_pj_per_bit": 3.923,
+   "recommended_split": {
+    "sedram_if.energy_pj_per_bit": 0.88,
+    "dram3d.energy_pj_per_bit": 0.209122
+   },
+   "lpddr5x_column_read_pj_per_bit": 2.842404,
+   "lpddr5x_act_pre_pj_per_bit_in_run": 0.378834,
+   "lpddr5x_bits_per_activate_in_run": 1580.187276,
+   "hbm3_column_read_pj_per_bit": 4.167636
+  },
+  "idle": {
+   "gbit": 64.0,
+   "refresh_w_per_gbit": {
+    "lpddr5x_drampower": 0.000834,
+    "hbm3_ayna": 0.002325
+   },
+   "standby_w_per_gbit_lpddr5x": 0.00399,
+   "floor_w": 0.053404,
+   "lpddr5x_per_gbit_w": 0.308764,
+   "high_w_2x_refresh": 0.552935,
+   "preset_w": 0.154,
+   "preset_note": "0.154 W = 4 x 0.0386 W counts 4 LPDDR5X channels of 16 Gb for 64 Gb, but the table's channel is 8 Gb (LPDDR5_8Gb_x16): ramulator.sedram_level gives 2x that"
+  },
+  "sensitivity_page_bits": {
+   "8192": {
+    "stream": 0.826916,
+    "gather_64B": 0.237848,
+    "gather_2048B": 0.826916
+   },
+   "16384": {
+    "stream": 0.906628,
+    "gather_64B": 0.2417,
+    "gather_2048B": 0.906628
+   },
+   "32768": {
+    "stream": 0.951396,
+    "gather_64B": 0.243625,
+    "gather_2048B": 0.913851
+   }
+  },
+  "hot_2x_refresh": {
+   "stream": 0.892181
+  }
+ },
+ "provenance": {
+  "tables": {
+   "noblewoods/backends/ramulator_data/ddr5.json": "a52b5284e6d73e92c0642971ac0dffd39c99c2eff601d0553f78efe34def8df6",
+   "noblewoods/backends/ramulator_data/h200_hbm3e_measured.json": "07da1661d321bd7ddf61d26c05360a5c6f93936bedf9b29cd0a251376948651b",
+   "noblewoods/backends/ramulator_data/hbm2.json": "1ecf85d61876ee8d967393e005bdf674aa26f86bb0b86952b74af3505323df91",
+   "noblewoods/backends/ramulator_data/hbm2e.json": "6a303f27352ef76761e198cf119ac5fc4d7c1c3fedd6b64ae05cfeebb6ff3d14",
+   "noblewoods/backends/ramulator_data/hbm3.json": "c4252ca515b04ecb01adb6bacc152f6a11dea2a286f592237b9c0324c548191a",
+   "noblewoods/backends/ramulator_data/lpddr5.json": "93eec1276ef3b831f1dc63021a243980489cee70e336cc071553ac883f909d33",
+   "noblewoods/backends/ramulator_data/lpddr5x.json": "5520ac9b0c9a6231351122f2613261df0eb39319ca7d1448408a2b037ae70805",
+   "noblewoods/backends/ramulator_data/sensitivity/ddr5_allbank.json": "60cd00c5cb0ed2dbca5bee8e688cbbdf9591fb5748ca8cad8129d7314671468d",
+   "noblewoods/backends/ramulator_data/sensitivity/ddr5_buf32.json": "c941c6bb9afb5782de1331038957e0ba10324dd37afe0811922690fdfcdffbc9",
+   "noblewoods/backends/ramulator_data/sensitivity/ddr5_rho0p063.json": "74eb44f5f69ad07209f7ce85dc9172f60bf379ed7e616d9695d690162462868f",
+   "noblewoods/backends/ramulator_data/sensitivity/ddr5_robaracoch.json": "0ec33d750f929d14be7be00d4c3c1eba7a384dce27fa94b7cadcbdd226381c1a",
+   "noblewoods/backends/ramulator_data/sensitivity/ddr5_tooldefault.json": "ee47ca35a92f9e6685b1f7b603815925f24625888fc8424858a8d69be9c0efa0",
+   "noblewoods/backends/ramulator_data/sensitivity/hbm3_allbank.json": "b74fc068c21d6943f0b74997c59fdfafa28732663d5a3f16326e41a499de9b79",
+   "noblewoods/backends/ramulator_data/sensitivity/hbm3_buf32.json": "cef99410f300e0728271965d74c91ed953ff144138dcfdfd3238bfc2b066815e",
+   "noblewoods/backends/ramulator_data/sensitivity/hbm3_ch4.json": "cde55a1b6c67b240856f74ebcc29fd2743c350a727098416e02b8004f226745d",
+   "noblewoods/backends/ramulator_data/sensitivity/hbm3_robaracoch.json": "94d96eaacc99f1ff6f1562bec686f7058b350a5059d863b61f8d00fb21bad956",
+   "noblewoods/backends/ramulator_data/sensitivity/hbm3_tooldefault.json": "015d13b1e305ea58159ff128e764c2aa78253263e3354a604ea82c49e86f7c4c",
+   "noblewoods/backends/ramulator_data/sensitivity/lpddr5x_allbank.json": "4916fd6e7a2f12a5343430d40e1c60f4fb2aad8a0ecfe459de5c4a536517d9a3",
+   "noblewoods/backends/ramulator_data/sensitivity/lpddr5x_buf32.json": "0cb9ba0510fd0daf3d870de3424619e070f5753616b105e7fe70afc1495ffa58",
+   "noblewoods/backends/ramulator_data/sensitivity/lpddr5x_robaracoch.json": "9579add5c7079a2a256e5b3a41971cd5ae08f8cb29015d33c62a33985a65892b",
+   "noblewoods/backends/ramulator_data/sensitivity/lpddr5x_tooldefault.json": "962b2c4ad0af1ba369b50ca7260fdf550c8460b98ccf988bccabadbb8b1922f4"
+  },
+  "inputs": {
+   "data/derivations/dram_measured_bandwidth.yaml": "279fde75a67db802ddae1e229488bb84e88a02f255a9475a2a645c9cdcccb2b6",
+   "noblewoods/presets/memory/ramulator_published.yaml": "10366bbb9c02cf486e78438efb4e9e8db846a3fd1c93c1dd4f53d2f083100f87"
+  }
+ }
+}

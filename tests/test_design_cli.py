@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from model_fixtures import integration_mapper
 from noblewoods.cli import main
 from noblewoods.design import references
 from noblewoods.ir import Precision, Scenario
@@ -14,6 +15,41 @@ from noblewoods.presets import HW_DIR
 from noblewoods.run import ModelSource
 from noblewoods.tokenizer import verify_tokenizers
 from workloads.hf import config_from_dict
+
+
+def test_run_discloses_and_reprices_package_assumptions(tmp_path, capsys):
+    from test_evaluate_helpers import TOY, gemm, wl_of
+
+    from noblewoods.default_assumptions import replaying_defaults
+    from noblewoods.run import run, save_workload
+
+    compute = [{**unit, "leakage_w": 0.1} for unit in TOY["compute"]]
+    compute[0]["weight_load_pj_per_pe"] = {"bf16": 0.02}
+    memory = [{**tier, "link": "wire", "io_included": False, "leakage_w": 0.1} for tier in TOY["memory"]]
+    raw = {**TOY, "tech": "45nm", "compute": compute, "memory": memory,
+           "clock_domains": {"mode": "shared"},
+           "links": {"wire": {"lanes": 8, "derive": {"kind": "hybrid_bond_3d", "pitch_um": 4}}}}
+    design = tmp_path / "hardware.yaml"
+    design.write_text(yaml.safe_dump(raw))
+    model = tmp_path / "ops.json"
+    save_workload(wl_of([gemm("projection", 8, 32, 32)]), model)
+    result = tmp_path / "run.json"
+    assert main(["run", "--hw", str(design), "--model", str(model), "--sensitivity", "--json-out", str(result)]) == 0
+    field = "fabric.package_wires.hybrid_bond.ground_ff"
+    assert f"Default assumption {field}" in capsys.readouterr().out
+    scenario, = json.loads(result.read_text())["results"]
+    assert scenario["evidence_status"] == "conditional"
+    row = scenario["default_assumptions"][field]
+    assert row["kind"] == "default assumption"
+    lower, upper = row["sensitivity"]
+    assert lower["change_percent"]["tokens_per_j"] > 0 > upper["change_percent"]["tokens_per_j"]
+
+    with replaying_defaults():
+        modeled, = run(design, str(model), [], options={"link_activity": "derived"})["results"]
+    activity = modeled["default_assumptions"]["workload.link_activity.weight.bf16"]
+    assert activity["conditional"]
+    lower, upper = activity["sensitivity"]
+    assert lower["change_percent"]["tokens_per_j"] > 0 > upper["change_percent"]["tokens_per_j"]
 
 
 def _model(path, *, eos=2, limit=128):
@@ -139,10 +175,11 @@ def test_prefill_only_rejects_partial_requests_and_reports_prompt_denominator(tm
         assert not rejected.exists()
 
 
-def test_fresh_and_cached_slo_uses_conditional_service_times(tmp_path, capsys):
+def test_fresh_and_cached_slo_uses_conditional_service_times(tmp_path, capsys, integration_mapper):
     _model(tmp_path / "model.json")
     path, out = tmp_path / "design.yaml", tmp_path / "result.json"
     cfg = {
+        "options": {"mapper": integration_mapper},
         "pools": {"front": {"hardware": "fabric_edge"}, "back": {"hardware": "fabric_hbm"}},
         "stages": [
             {"name": name, "pool": pool, "workload": {"model": "model.json", "phase": phase, "context": 32}}
@@ -208,17 +245,38 @@ def test_normal_design_outputs_physical_paths_and_model_context(tmp_path, capsys
     _model(tmp_path / "model.json")
     cfg = _config(tmp_path, {"model": "model.json", "context": 8, "parallelism": {"tp": 2}})
     out = tmp_path / "result.json"
-    assert _command(cfg, "--json-out", str(out)) == 0
+    assert _command(cfg, "--sensitivity", "--json-out", str(out)) == 0
     result = json.loads(out.read_text())
     console = capsys.readouterr().out
     assert "batch 1 | context 8 | 2/4 ranks" in console
     assert "tokens/s" in console
     assert "inter-package link per rank" in console
-    assert "mxu" not in console and "vpu" not in console
+    assert "unverified at the declared process nodes" in console
+    assert result["hardware"]["link_circuits"]["fabric_between"]["reference_requirements"]["reach_mm"] == 1000
+    assert "Clock domain @compute:mxu" in console and "Clock domain @compute:vpu" in console
+    domains = result["constraints"]["clock_domains"]["domains"]
+    assert any(row["binding_resources"] for row in domains.values())
+    assert "compute.vpu.pipeline_depth_cycles" in console
+    assert "compute.vpu.pipeline_depth_cycles" in result["fixed_operation_time"]["pipeline_fill_drain"]["missing"]
     issue = result["hardware"]["logic"]["exponential_issue"]
     assert f"Exponential issue per rank  {issue['operations_per_s_per_rank'] / 1e9:,.2f} Gexp/s" in console
     constraints = result["constraints"]
     assert constraints["collective_path_per_rank"]["fabric_between"]["energy_j"] > 0
+    key = "attachments.scaleup_board.endpoint_budget.latency_ns"
+    assumption = result["default_assumptions"][key]
+    assert assumption["kind"] == "default assumption" and assumption["basis"] in console
+    assert result["results"]["evidence_status"] == "conditional"
+    low, high = assumption["sensitivity"]
+    assert (low["value"], high["value"]) == (500, 2000)
+    assert low["change_percent"]["tokens_per_s"] > 0
+    assert high["change_percent"]["tokens_per_s"] < 0
+    energy = result["default_assumptions"]["attachments.scaleup_board.endpoint_budget.energy"]
+    assert energy["basis"] in console
+    assert [arm["value"] for arm in energy["sensitivity"]] == [1.5, 6]
+    assert energy["sensitivity"][0]["change_percent"]["tokens_per_j"] > 0
+    cheaper, dearer = result["default_assumptions"]["cost.wafers.45.wafer_cost_usd"]["sensitivity"]
+    assert cheaper["change_percent"]["installed_usd"] < 0 < dearer["change_percent"]["installed_usd"]
+    assert cheaper["change_percent"]["tokens_per_s"] == dearer["change_percent"]["tokens_per_s"] == 0
     for name, cap in constraints["capacity_bytes"].items():
         assert cap["used"] == sum(constraints["resident_bytes_by_class"].get(name, {}).values())
         assert cap["required"] == cap["used"] + cap["reserved_scratch"] + cap["reserved_staging"]
@@ -335,7 +393,7 @@ def test_catalog_groups_match_installed_systems_and_console(mode, tmp_path, caps
         assert catalog[group[config.get("classification", "reference")]][config_path.stem] == config
     assert set(ref_rows + example_rows) == {p.stem for p in HW_DIR.glob("fabric_*.yaml")}
     if mode == "--catalog":
-        assert "hbm3e_24gb" in output and "banked_45nm" in output
+        assert "hbm4_36gb" in output and "banked_45nm" in output
 
 
 @pytest.mark.parametrize("name,classification", [("fabric_hbm", "reference"), ("fabric_speculative", "exploratory")])
@@ -422,28 +480,28 @@ def test_inspect_graph_lists_each_pool_and_its_capacity(tmp_path, capsys):
     assert "Pin peak" in console and "Intake" in console and "Binding limit" in console
 
 
-def test_direct_dram_proxies_agree_between_console_and_json(tmp_path, capsys):
+def test_direct_dram_assumptions_agree_between_console_and_json(tmp_path, capsys):
     _model(tmp_path / "model.json")
     config = _config(tmp_path, {"model": "model.json", "context": 8}, "fabric_direct_dram")
     json_path = tmp_path / "report.json"
     inspected = _command(config, "--inspect", "--json-out", str(json_path))
     assert inspected == 0
-    inspection = json.loads(json_path.read_text())["fabric"]
+    inspection = json.loads(json_path.read_text())
     inspection_console = capsys.readouterr().out
     assert _command(config, "--json-out", str(json_path)) == 0
-    evaluated = json.loads(json_path.read_text())["hardware"]
+    evaluated = json.loads(json_path.read_text())
     evaluation_console = capsys.readouterr().out
-    assert inspection["classification"] == evaluated["classification"] == "exploratory"
+    assert inspection["fabric"]["classification"] == evaluated["hardware"]["classification"] == "exploratory"
     assert "Design classification  exploratory" in inspection_console
     assert "Design classification  exploratory" in evaluation_console
-    for entry in (inspection, evaluated):
-        assert "45 nm host intake" in entry["proxy_inputs"]
-        proxies = entry["memory"]["dram"]["proxy_inputs"]
-        assert {"stack footprint", "host endpoint and pad allocation", "read and write burst energy"} <= proxies.keys()
-        for proxy in (*entry["proxy_inputs"].values(), *proxies.values()):
-            for console in (inspection_console, evaluation_console):
-                assert proxy["source"] in console
-                assert proxy["scope"] in console
+    for result, console in ((inspection, inspection_console), (evaluated, evaluation_console)):
+        assert "forwarded clock" in console and "receiver deskew" in console
+        assumptions = result["default_assumptions"]
+        for key in ("memory.bonded_dram.organization.component_density_gib",
+                    "attachments.hybrid_sedram.lumped_endpoint.load_ff",
+                    "memory.energy_budgets.core.read_pj_per_dq_bit"):
+            assert assumptions[key]["basis"] in console
+            assert f"Default assumption {key}" in console
 
 
 def test_serving_graph_cli_exposes_stages_transfer_and_binding(tmp_path, capsys):
@@ -499,6 +557,28 @@ def test_rejects_nonfinite_nested_config_with_or_without_output(tmp_path, capsys
         captured = capsys.readouterr()
         assert not captured.out and not out.exists()
         assert "options.mapper_options.values[0]: number must be finite" in captured.err
+
+
+def test_speculation_preserves_unpriced_energy(tmp_path):
+    from noblewoods.design import evaluate_config
+
+    model = _model(tmp_path / "model.json")
+    profile = Path(__file__).resolve().parents[1] / "validation/gpu/design/a100_pcie_80gb.yaml"
+    workload = {"model": str(model), "batch": 1, "context": 8,
+                "precision": dict.fromkeys(("weights", "activations", "kv_cache", "compute"), "bf16")}
+    result = evaluate_config({
+        "pools": {"paired": {"hardware": str(profile)}},
+        "stages": [{"name": name, "pool": "paired", "workload": workload} for name in ("propose", "check")],
+        "schedule": {"policy": "speculative", "draft": "propose", "verifier": "check",
+                     "lookahead": 2, "acceptance": 0.5, "assume_compatible_tokenizers": True},
+    }, detail=True)
+    assert result["results"]["tokens_per_s"] > 0
+    assert result["results"]["energy_j_per_request"] is None
+    constraints = result["stages"][0]["constraints"]
+    assert constraints["energy_j_per_rank"] is None
+    assert set(constraints["branches"]) == {"with_catchup", "without_catchup"}
+    assert all(branch["energy_j_per_rank"] is None for branch in constraints["branches"].values())
+    assert result["detail"]["draft_round"]["system_energy_j"] is None
 
 
 def test_speculative_cli_reports_committed_tokens_and_tiny_rates(capsys):
@@ -558,7 +638,7 @@ def test_worker_pool_process_warnings_stay_out_of_design_diagnostics(monkeypatch
     def evaluate(data, root, detail):
         warnings.warn_explicit("resource_tracker: process died unexpectedly", UserWarning, str(tracker), 1)
         warnings.warn("declared input outside its characterized range", UserWarning)
-        return {"kind": "inference"}
+        return {"kind": "inference", "results": {"feasible": True}}
 
     monkeypatch.setattr(design, "_evaluate_config", evaluate)
     result = design.evaluate_config({"hardware": "fabric_hbm"})

@@ -1,0 +1,74 @@
+{
+ "vdd": 1.0,
+ "temp_c": 25.0,
+ "access": {
+  "model": "NMOS_VTG",
+  "w_nm": 135.0,
+  "l_nm": 50.0
+ },
+ "pull_down": {
+  "model": "NMOS_VTG",
+  "w_nm": 205.0,
+  "l_nm": 50.0
+ },
+ "sweep": [
+  {
+   "v_bl": 1.0,
+   "i_ua": 88.57082,
+   "v_q": 0.140749
+  },
+  {
+   "v_bl": 0.95,
+   "i_ua": 87.78416,
+   "v_q": 0.1391957
+  },
+  {
+   "v_bl": 0.9,
+   "i_ua": 86.98292,
+   "v_q": 0.1376297
+  },
+  {
+   "v_bl": 0.85,
+   "i_ua": 86.17419000000001,
+   "v_q": 0.1360533
+  },
+  {
+   "v_bl": 0.8,
+   "i_ua": 85.35117,
+   "v_q": 0.1344572
+  },
+  {
+   "v_bl": 0.75,
+   "i_ua": 84.50863,
+   "v_q": 0.1328317
+  },
+  {
+   "v_bl": 0.7,
+   "i_ua": 83.63834,
+   "v_q": 0.1311617
+  },
+  {
+   "v_bl": 0.65,
+   "i_ua": 82.72653,
+   "v_q": 0.1294215
+  },
+  {
+   "v_bl": 0.6,
+   "i_ua": 81.74852,
+   "v_q": 0.1275657
+  },
+  {
+   "v_bl": 0.55,
+   "i_ua": 80.65666,
+   "v_q": 0.1255066
+  },
+  {
+   "v_bl": 0.5,
+   "i_ua": 79.35122,
+   "v_q": 0.1230623
+  }
+ ],
+ "i_mean_ua": 84.353214,
+ "ngspice_version": "ngspice-42",
+ "netlist": "* bitcell read current\n.TEMP 25\n.include \"<openram freepdk45 models_nom>/NMOS_VTG.inc\"\n.include \"<openram freepdk45 models_nom>/PMOS_VTG.inc\"\nVbl bl 0 1.0\nVwl wl 0 1.0\nVqb qb 0 1.0\nMacc bl wl q 0 NMOS_VTG W=135.00n L=50n\nMpd q qb 0 0 NMOS_VTG W=205.00n L=50n\n.dc Vbl 1.0 0.5 -0.05\n.control\nrun\nprint -i(vbl) v(q)\n.endc\n.end\n"
+}

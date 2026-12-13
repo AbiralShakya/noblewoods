@@ -1,0 +1,51 @@
+{
+  "name": "two-rank collective transport",
+  "phase": "decode",
+  "batch": 1,
+  "seq_len": 1,
+  "tokens_per_step": 1,
+  "meta": {
+    "parallelism": {
+      "tp": 2
+    },
+    "precision": {
+      "weights": "bf16",
+      "activations": "bf16",
+      "kv_cache": "bf16",
+      "compute": "bf16"
+    },
+    "collectives": {
+      "reduce": {
+        "axis": "tp",
+        "group_size": 2,
+        "payload_bytes": 1024
+      }
+    }
+  },
+  "tensors": [
+    {
+      "name": "buffer",
+      "cls": "activation",
+      "bytes": 1024,
+      "fmt": "bf16"
+    }
+  ],
+  "ops": [
+    {
+      "name": "reduce",
+      "kind": "collective",
+      "phase": "decode",
+      "compute_fmt": "bf16",
+      "flops": 0,
+      "collective": "all_reduce",
+      "collective_bytes": 1024,
+      "accesses": [
+        {
+          "tensor": "buffer",
+          "read_bytes": 1024,
+          "write_bytes": 1024
+        }
+      ]
+    }
+  ]
+}

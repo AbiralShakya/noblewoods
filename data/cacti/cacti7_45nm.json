@@ -1,0 +1,5263 @@
+{
+ "schema": "noblewoods.sram.cacti/1",
+ "provenance": {
+  "tool": "CACTI",
+  "version": "7.0",
+  "source": "https://github.com/HewlettPackard/cacti",
+  "commit": "1ffd8dfb10303d306ecd8d215320aea07651e878",
+  "binary_sha256": "3f69be0d8a5eb8d87d95fc368f08bb38d5bd1de65619dc44a5b83badf66230fa",
+  "template": "<work>/tools/cacti-src/cache.cfg",
+  "template_sha256": "8a1a784920aa38488acc80abbfd43f53edd8bc9d2ad065c95088869f0c101591",
+  "command": "cd <work>/tools/cacti-src && <work>/tools/cacti-src/cacti -infile <work>/<name>.cfg   (driver: validation/sram/cacti_run.py --temp-k 300 --cell itrs-hp --periph itrs-hp)",
+  "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+  "date_utc": "2026-12-08T23:28:55+00:00"
+ },
+ "results": [
+  {
+   "name": "cacti_8KB_w32_1rw_b1",
+   "inputs": {
+    "capacity_bytes": 8192,
+    "word_bits": 32,
+    "ports": "1rw",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 0.287487,
+    "cycle_time_ns": 0.252669,
+    "read_energy_nj": 0.00465953,
+    "write_energy_nj": 0.00405939,
+    "leakage_mw": 4.32266,
+    "gate_leakage_mw": 0.283765,
+    "area_mm2": 0.0256655,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 8.0,
+    "ndcm": 16.0,
+    "area_efficiency_pct": 75.4932,
+    "height_mm": 0.187335,
+    "width_mm": 0.137003,
+    "read_energy_components_nj": {
+     "decoder": 0.000103326,
+     "wordline": 0.000203952,
+     "bitline_mux": 1.07363e-05,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00123661,
+     "bitlines": 0.00242635,
+     "sense_amp": 5.99127e-05,
+     "subarray_output_driver": 0.000532359,
+     "htree": 0.0
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.1456103125,
+    "write_pj_per_bit": 0.12685593750000002
+   }
+  },
+  {
+   "name": "cacti_8KB_w32_1rw1r_b1",
+   "inputs": {
+    "capacity_bytes": 8192,
+    "word_bits": 32,
+    "ports": "1rw1r",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 0.324102,
+    "cycle_time_ns": 0.289573,
+    "read_energy_nj": 0.00564109,
+    "write_energy_nj": 0.00490132,
+    "leakage_mw": 5.37559,
+    "gate_leakage_mw": 0.370876,
+    "area_mm2": 0.0522063,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 8.0,
+    "ndcm": 16.0,
+    "area_efficiency_pct": 74.7359,
+    "height_mm": 0.256339,
+    "width_mm": 0.203661,
+    "read_energy_components_nj": {
+     "decoder": 0.000120259,
+     "wordline": 0.000244018,
+     "bitline_mux": 1.07363e-05,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00126718,
+     "bitlines": 0.00306468,
+     "sense_amp": 5.99127e-05,
+     "subarray_output_driver": 0.000769938,
+     "htree": 0.0
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.17628406249999998,
+    "write_pj_per_bit": 0.15316625
+   }
+  },
+  {
+   "name": "cacti_8KB_w64_1rw_b1",
+   "inputs": {
+    "capacity_bytes": 8192,
+    "word_bits": 64,
+    "ports": "1rw",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 0.287487,
+    "cycle_time_ns": 0.252669,
+    "read_energy_nj": 0.00528833,
+    "write_energy_nj": 0.00650229,
+    "leakage_mw": 4.30737,
+    "gate_leakage_mw": 0.293015,
+    "area_mm2": 0.0262912,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 4.0,
+    "ndcm": 8.0,
+    "area_efficiency_pct": 73.6966,
+    "height_mm": 0.191539,
+    "width_mm": 0.137263,
+    "read_energy_components_nj": {
+     "decoder": 0.000103326,
+     "wordline": 0.000203952,
+     "bitline_mux": 0.000121437,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00123661,
+     "bitlines": 0.00243846,
+     "sense_amp": 0.000119825,
+     "subarray_output_driver": 0.00106472,
+     "htree": 0.0
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.08263015625,
+    "write_pj_per_bit": 0.10159828125
+   }
+  },
+  {
+   "name": "cacti_8KB_w64_1rw1r_b1",
+   "inputs": {
+    "capacity_bytes": 8192,
+    "word_bits": 64,
+    "ports": "1rw1r",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 0.324102,
+    "cycle_time_ns": 0.289573,
+    "read_energy_nj": 0.00650467,
+    "write_energy_nj": 0.0080777,
+    "leakage_mw": 5.3712,
+    "gate_leakage_mw": 0.381777,
+    "area_mm2": 0.054013,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 4.0,
+    "ndcm": 8.0,
+    "area_efficiency_pct": 72.2361,
+    "height_mm": 0.264746,
+    "width_mm": 0.204018,
+    "read_energy_components_nj": {
+     "decoder": 0.000120259,
+     "wordline": 0.000244018,
+     "bitline_mux": 0.000136725,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00126718,
+     "bitlines": 0.00307679,
+     "sense_amp": 0.000119825,
+     "subarray_output_driver": 0.00153988,
+     "htree": 0.0
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.10163546875,
+    "write_pj_per_bit": 0.1262140625
+   }
+  },
+  {
+   "name": "cacti_8KB_w128_1rw_b1",
+   "inputs": {
+    "capacity_bytes": 8192,
+    "word_bits": 128,
+    "ports": "1rw",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 0.287487,
+    "cycle_time_ns": 0.252669,
+    "read_energy_nj": 0.00654203,
+    "write_energy_nj": 0.0113842,
+    "leakage_mw": 4.31756,
+    "gate_leakage_mw": 0.287954,
+    "area_mm2": 0.0277179,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 2.0,
+    "ndcm": 4.0,
+    "area_efficiency_pct": 69.9032,
+    "height_mm": 0.202286,
+    "width_mm": 0.137023,
+    "read_energy_components_nj": {
+     "decoder": 0.000103326,
+     "wordline": 0.000203952,
+     "bitline_mux": 0.000166384,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00123661,
+     "bitlines": 0.00246268,
+     "sense_amp": 0.000239651,
+     "subarray_output_driver": 0.00212943,
+     "htree": 0.0
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.051109609375,
+    "write_pj_per_bit": 0.0889390625
+   }
+  },
+  {
+   "name": "cacti_8KB_w128_1rw1r_b1",
+   "inputs": {
+    "capacity_bytes": 8192,
+    "word_bits": 128,
+    "ports": "1rw1r",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 0.324102,
+    "cycle_time_ns": 0.289573,
+    "read_energy_nj": 0.00823354,
+    "write_energy_nj": 0.0144322,
+    "leakage_mw": 5.40775,
+    "gate_leakage_mw": 0.38051,
+    "area_mm2": 0.0582851,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 2.0,
+    "ndcm": 4.0,
+    "area_efficiency_pct": 66.9414,
+    "height_mm": 0.28624,
+    "width_mm": 0.203623,
+    "read_energy_components_nj": {
+     "decoder": 0.000120259,
+     "wordline": 0.000244018,
+     "bitline_mux": 0.000181672,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00126718,
+     "bitlines": 0.00310101,
+     "sense_amp": 0.000239651,
+     "subarray_output_driver": 0.00307975,
+     "htree": 0.0
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.06432453125,
+    "write_pj_per_bit": 0.1127515625
+   }
+  },
+  {
+   "name": "cacti_8KB_w256_1rw_b1",
+   "inputs": {
+    "capacity_bytes": 8192,
+    "word_bits": 256,
+    "ports": "1rw",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 0.287487,
+    "cycle_time_ns": 0.252669,
+    "read_energy_nj": 0.0090578,
+    "write_energy_nj": 0.0211564,
+    "leakage_mw": 4.34558,
+    "gate_leakage_mw": 0.29086,
+    "area_mm2": 0.0307953,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 1.0,
+    "ndcm": 2.0,
+    "area_efficiency_pct": 62.9179,
+    "height_mm": 0.22504,
+    "width_mm": 0.136843,
+    "read_energy_components_nj": {
+     "decoder": 0.000103326,
+     "wordline": 0.000203952,
+     "bitline_mux": 0.000264626,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00123661,
+     "bitlines": 0.00251112,
+     "sense_amp": 0.000479302,
+     "subarray_output_driver": 0.00425887,
+     "htree": 0.0
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.03538203125,
+    "write_pj_per_bit": 0.08264218749999999
+   }
+  },
+  {
+   "name": "cacti_8KB_w256_1rw1r_b1",
+   "inputs": {
+    "capacity_bytes": 8192,
+    "word_bits": 256,
+    "ports": "1rw1r",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 0.324102,
+    "cycle_time_ns": 0.289573,
+    "read_energy_nj": 0.0116996,
+    "write_energy_nj": 0.0271494,
+    "leakage_mw": 5.48847,
+    "gate_leakage_mw": 0.391001,
+    "area_mm2": 0.0674436,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 1.0,
+    "ndcm": 2.0,
+    "area_efficiency_pct": 57.8511,
+    "height_mm": 0.331748,
+    "width_mm": 0.203298,
+    "read_energy_components_nj": {
+     "decoder": 0.000120259,
+     "wordline": 0.000244018,
+     "bitline_mux": 0.000279914,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00126718,
+     "bitlines": 0.00314944,
+     "sense_amp": 0.000479302,
+     "subarray_output_driver": 0.0061595,
+     "htree": 0.0
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.045701562499999994,
+    "write_pj_per_bit": 0.10605234375
+   }
+  },
+  {
+   "name": "cacti_32KB_w32_1rw_b1",
+   "inputs": {
+    "capacity_bytes": 32768,
+    "word_bits": 32,
+    "ports": "1rw",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 0.407996,
+    "cycle_time_ns": 0.431177,
+    "read_energy_nj": 0.0138001,
+    "write_energy_nj": 0.00790323,
+    "leakage_mw": 16.2036,
+    "gate_leakage_mw": 1.00474,
+    "area_mm2": 0.0941971,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 16.0,
+    "ndcm": 32.0,
+    "area_efficiency_pct": 82.2774,
+    "height_mm": 0.358767,
+    "width_mm": 0.262557,
+    "read_energy_components_nj": {
+     "decoder": 0.000303573,
+     "wordline": 0.000363014,
+     "bitline_mux": 1.28662e-05,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00234111,
+     "bitlines": 0.00957085,
+     "sense_amp": 5.99127e-05,
+     "subarray_output_driver": 0.00102979,
+     "htree": 0.0
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.43125312499999996,
+    "write_pj_per_bit": 0.24697593750000002
+   }
+  },
+  {
+   "name": "cacti_32KB_w32_1rw1r_b1",
+   "inputs": {
+    "capacity_bytes": 32768,
+    "word_bits": 32,
+    "ports": "1rw1r",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 0.494662,
+    "cycle_time_ns": 0.535908,
+    "read_energy_nj": 0.0169887,
+    "write_energy_nj": 0.00957199,
+    "leakage_mw": 19.8224,
+    "gate_leakage_mw": 1.28926,
+    "area_mm2": 0.189334,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 16.0,
+    "ndcm": 32.0,
+    "area_efficiency_pct": 82.4297,
+    "height_mm": 0.488611,
+    "width_mm": 0.387494,
+    "read_energy_components_nj": {
+     "decoder": 0.000364725,
+     "wordline": 0.000428795,
+     "bitline_mux": 1.28662e-05,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00240226,
+     "bitlines": 0.012065,
+     "sense_amp": 5.99127e-05,
+     "subarray_output_driver": 0.00150495,
+     "htree": 0.0
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.5308968749999999,
+    "write_pj_per_bit": 0.29912468750000004
+   }
+  },
+  {
+   "name": "cacti_32KB_w64_1rw_b1",
+   "inputs": {
+    "capacity_bytes": 32768,
+    "word_bits": 64,
+    "ports": "1rw",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 0.407996,
+    "cycle_time_ns": 0.431177,
+    "read_energy_nj": 0.0149248,
+    "write_energy_nj": 0.0126898,
+    "leakage_mw": 16.1704,
+    "gate_leakage_mw": 1.00186,
+    "area_mm2": 0.0949153,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 8.0,
+    "ndcm": 16.0,
+    "area_efficiency_pct": 81.6548,
+    "height_mm": 0.361531,
+    "width_mm": 0.262537,
+    "read_energy_components_nj": {
+     "decoder": 0.000303573,
+     "wordline": 0.000363014,
+     "bitline_mux": 1.07363e-05,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00234111,
+     "bitlines": 0.00958296,
+     "sense_amp": 0.000119825,
+     "subarray_output_driver": 0.00205958,
+     "htree": 0.0
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.2332,
+    "write_pj_per_bit": 0.198278125
+   }
+  },
+  {
+   "name": "cacti_32KB_w64_1rw1r_b1",
+   "inputs": {
+    "capacity_bytes": 32768,
+    "word_bits": 64,
+    "ports": "1rw1r",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 0.494662,
+    "cycle_time_ns": 0.535908,
+    "read_energy_nj": 0.0185885,
+    "write_energy_nj": 0.0158079,
+    "leakage_mw": 19.8115,
+    "gate_leakage_mw": 1.28944,
+    "area_mm2": 0.191459,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 8.0,
+    "ndcm": 16.0,
+    "area_efficiency_pct": 81.5149,
+    "height_mm": 0.494138,
+    "width_mm": 0.38746,
+    "read_energy_components_nj": {
+     "decoder": 0.000364725,
+     "wordline": 0.000428795,
+     "bitline_mux": 1.07363e-05,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00240226,
+     "bitlines": 0.0120771,
+     "sense_amp": 0.000119825,
+     "subarray_output_driver": 0.00300989,
+     "htree": 0.0
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.2904453125,
+    "write_pj_per_bit": 0.2469984375
+   }
+  },
+  {
+   "name": "cacti_32KB_w128_1rw_b1",
+   "inputs": {
+    "capacity_bytes": 32768,
+    "word_bits": 128,
+    "ports": "1rw",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 0.407996,
+    "cycle_time_ns": 0.431177,
+    "read_energy_nj": 0.0171757,
+    "write_energy_nj": 0.0222644,
+    "leakage_mw": 16.1709,
+    "gate_leakage_mw": 1.01339,
+    "area_mm2": 0.097594,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 4.0,
+    "ndcm": 8.0,
+    "area_efficiency_pct": 79.4136,
+    "height_mm": 0.371558,
+    "width_mm": 0.262662,
+    "read_energy_components_nj": {
+     "decoder": 0.000303573,
+     "wordline": 0.000363014,
+     "bitline_mux": 0.000201967,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00234111,
+     "bitlines": 0.00960718,
+     "sense_amp": 0.000239651,
+     "subarray_output_driver": 0.00411916,
+     "htree": 0.0
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.13418515625,
+    "write_pj_per_bit": 0.173940625
+   }
+  },
+  {
+   "name": "cacti_32KB_w128_1rw1r_b1",
+   "inputs": {
+    "capacity_bytes": 32768,
+    "word_bits": 128,
+    "ports": "1rw1r",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 0.494662,
+    "cycle_time_ns": 0.535908,
+    "read_energy_nj": 0.0217891,
+    "write_energy_nj": 0.0282807,
+    "leakage_mw": 19.8565,
+    "gate_leakage_mw": 1.30709,
+    "area_mm2": 0.199315,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 4.0,
+    "ndcm": 8.0,
+    "area_efficiency_pct": 78.3021,
+    "height_mm": 0.514192,
+    "width_mm": 0.387627,
+    "read_energy_components_nj": {
+     "decoder": 0.000364725,
+     "wordline": 0.000428795,
+     "bitline_mux": 0.000232543,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00240226,
+     "bitlines": 0.0121013,
+     "sense_amp": 0.000239651,
+     "subarray_output_driver": 0.00601979,
+     "htree": 0.0
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.17022734374999998,
+    "write_pj_per_bit": 0.22094296875
+   }
+  },
+  {
+   "name": "cacti_32KB_w256_1rw_b1",
+   "inputs": {
+    "capacity_bytes": 32768,
+    "word_bits": 256,
+    "ports": "1rw",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 0.407996,
+    "cycle_time_ns": 0.431177,
+    "read_energy_nj": 0.0216778,
+    "write_energy_nj": 0.041414,
+    "leakage_mw": 16.2172,
+    "gate_leakage_mw": 1.01337,
+    "area_mm2": 0.103421,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 2.0,
+    "ndcm": 4.0,
+    "area_efficiency_pct": 74.9391,
+    "height_mm": 0.393952,
+    "width_mm": 0.262522,
+    "read_energy_components_nj": {
+     "decoder": 0.000303573,
+     "wordline": 0.000363014,
+     "bitline_mux": 0.000296866,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00234111,
+     "bitlines": 0.00965562,
+     "sense_amp": 0.000479302,
+     "subarray_output_driver": 0.00823832,
+     "htree": 0.0
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.08467890625,
+    "write_pj_per_bit": 0.1617734375
+   }
+  },
+  {
+   "name": "cacti_32KB_w256_1rw1r_b1",
+   "inputs": {
+    "capacity_bytes": 32768,
+    "word_bits": 256,
+    "ports": "1rw1r",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 0.494662,
+    "cycle_time_ns": 0.535908,
+    "read_energy_nj": 0.0281919,
+    "write_energy_nj": 0.053228,
+    "leakage_mw": 19.9919,
+    "gate_leakage_mw": 1.31932,
+    "area_mm2": 0.216548,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 2.0,
+    "ndcm": 4.0,
+    "area_efficiency_pct": 72.0707,
+    "height_mm": 0.55898,
+    "width_mm": 0.387398,
+    "read_energy_components_nj": {
+     "decoder": 0.000364725,
+     "wordline": 0.000428795,
+     "bitline_mux": 0.000327442,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00240226,
+     "bitlines": 0.0121498,
+     "sense_amp": 0.000479302,
+     "subarray_output_driver": 0.0120396,
+     "htree": 0.0
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.110124609375,
+    "write_pj_per_bit": 0.20792187499999998
+   }
+  },
+  {
+   "name": "cacti_64KB_w32_1rw_b1",
+   "inputs": {
+    "capacity_bytes": 65536,
+    "word_bits": 32,
+    "ports": "1rw",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 0.640226,
+    "cycle_time_ns": 0.431177,
+    "read_energy_nj": 0.0160399,
+    "write_energy_nj": 0.010143,
+    "leakage_mw": 32.4072,
+    "gate_leakage_mw": 2.00948,
+    "area_mm2": 0.199295,
+    "ndwl": 2.0,
+    "ndbl": 4.0,
+    "nspd": 16.0,
+    "ndcm": 32.0,
+    "area_efficiency_pct": 77.777,
+    "height_mm": 0.720055,
+    "width_mm": 0.276777,
+    "read_energy_components_nj": {
+     "decoder": 0.000303573,
+     "wordline": 0.000363014,
+     "bitline_mux": 1.28662e-05,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00234111,
+     "bitlines": 0.00957085,
+     "sense_amp": 5.99127e-05,
+     "subarray_output_driver": 0.00102979,
+     "htree": 0.00223977
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.501246875,
+    "write_pj_per_bit": 0.31696874999999997
+   }
+  },
+  {
+   "name": "cacti_64KB_w32_1rw1r_b1",
+   "inputs": {
+    "capacity_bytes": 65536,
+    "word_bits": 32,
+    "ports": "1rw1r",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 0.749295,
+    "cycle_time_ns": 0.535908,
+    "read_energy_nj": 0.0231071,
+    "write_energy_nj": 0.0156903,
+    "leakage_mw": 39.6447,
+    "gate_leakage_mw": 2.57851,
+    "area_mm2": 0.402722,
+    "ndwl": 2.0,
+    "ndbl": 4.0,
+    "nspd": 16.0,
+    "ndcm": 32.0,
+    "area_efficiency_pct": 77.5063,
+    "height_mm": 0.982262,
+    "width_mm": 0.409994,
+    "read_energy_components_nj": {
+     "decoder": 0.000364725,
+     "wordline": 0.000428795,
+     "bitline_mux": 1.28662e-05,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00240226,
+     "bitlines": 0.012065,
+     "sense_amp": 5.99127e-05,
+     "subarray_output_driver": 0.00150495,
+     "htree": 0.00611835
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.722096875,
+    "write_pj_per_bit": 0.490321875
+   }
+  },
+  {
+   "name": "cacti_64KB_w64_1rw_b1",
+   "inputs": {
+    "capacity_bytes": 65536,
+    "word_bits": 64,
+    "ports": "1rw",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 0.504959,
+    "cycle_time_ns": 0.795423,
+    "read_energy_nj": 0.0289844,
+    "write_energy_nj": 0.0171907,
+    "leakage_mw": 29.3696,
+    "gate_leakage_mw": 1.714,
+    "area_mm2": 0.183662,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 16.0,
+    "ndcm": 32.0,
+    "area_efficiency_pct": 84.3971,
+    "height_mm": 0.364591,
+    "width_mm": 0.503749,
+    "read_energy_components_nj": {
+     "decoder": 0.000303573,
+     "wordline": 0.000601918,
+     "bitline_mux": 1.28662e-05,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00455012,
+     "bitlines": 0.0191417,
+     "sense_amp": 0.000119825,
+     "subarray_output_driver": 0.0040493,
+     "htree": 0.0
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.45288125,
+    "write_pj_per_bit": 0.2686046875
+   }
+  },
+  {
+   "name": "cacti_64KB_w64_1rw1r_b1",
+   "inputs": {
+    "capacity_bytes": 65536,
+    "word_bits": 64,
+    "ports": "1rw1r",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 0.654704,
+    "cycle_time_ns": 1.08178,
+    "read_energy_nj": 0.0362402,
+    "write_energy_nj": 0.0214067,
+    "leakage_mw": 36.5684,
+    "gate_leakage_mw": 2.27957,
+    "area_mm2": 0.372125,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 16.0,
+    "ndcm": 32.0,
+    "area_efficiency_pct": 83.879,
+    "height_mm": 0.500258,
+    "width_mm": 0.743867,
+    "read_energy_components_nj": {
+     "decoder": 0.000364725,
+     "wordline": 0.000723472,
+     "bitline_mux": 1.28662e-05,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00467242,
+     "bitlines": 0.02413,
+     "sense_amp": 0.000119825,
+     "subarray_output_driver": 0.00594993,
+     "htree": 0.0
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.566253125,
+    "write_pj_per_bit": 0.3344796875
+   }
+  },
+  {
+   "name": "cacti_64KB_w128_1rw_b1",
+   "inputs": {
+    "capacity_bytes": 65536,
+    "word_bits": 128,
+    "ports": "1rw",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 0.504959,
+    "cycle_time_ns": 0.795423,
+    "read_energy_nj": 0.0332256,
+    "write_energy_nj": 0.0287556,
+    "leakage_mw": 29.3685,
+    "gate_leakage_mw": 1.71543,
+    "area_mm2": 0.187976,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 8.0,
+    "ndcm": 16.0,
+    "area_efficiency_pct": 82.4604,
+    "height_mm": 0.373178,
+    "width_mm": 0.503717,
+    "read_energy_components_nj": {
+     "decoder": 0.000303573,
+     "wordline": 0.000601918,
+     "bitline_mux": 1.07363e-05,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00455012,
+     "bitlines": 0.0191659,
+     "sense_amp": 0.000239651,
+     "subarray_output_driver": 0.0080986,
+     "htree": 0.0
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.259575,
+    "write_pj_per_bit": 0.22465312499999998
+   }
+  },
+  {
+   "name": "cacti_64KB_w128_1rw1r_b1",
+   "inputs": {
+    "capacity_bytes": 65536,
+    "word_bits": 128,
+    "ports": "1rw1r",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 0.654704,
+    "cycle_time_ns": 1.08178,
+    "read_energy_nj": 0.042382,
+    "write_energy_nj": 0.0368207,
+    "leakage_mw": 36.6482,
+    "gate_leakage_mw": 2.29179,
+    "area_mm2": 0.38487,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 8.0,
+    "ndcm": 16.0,
+    "area_efficiency_pct": 81.1013,
+    "height_mm": 0.517432,
+    "width_mm": 0.743809,
+    "read_energy_components_nj": {
+     "decoder": 0.000364725,
+     "wordline": 0.000723472,
+     "bitline_mux": 1.07363e-05,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00467242,
+     "bitlines": 0.0241542,
+     "sense_amp": 0.000239651,
+     "subarray_output_driver": 0.0118999,
+     "htree": 0.0
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.33110937500000004,
+    "write_pj_per_bit": 0.28766171874999996
+   }
+  },
+  {
+   "name": "cacti_64KB_w256_1rw_b1",
+   "inputs": {
+    "capacity_bytes": 65536,
+    "word_bits": 256,
+    "ports": "1rw",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 0.504959,
+    "cycle_time_ns": 0.795423,
+    "read_energy_nj": 0.0417095,
+    "write_energy_nj": 0.0518869,
+    "leakage_mw": 29.4329,
+    "gate_leakage_mw": 1.73557,
+    "area_mm2": 0.198931,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 4.0,
+    "ndcm": 8.0,
+    "area_efficiency_pct": 77.9192,
+    "height_mm": 0.394852,
+    "width_mm": 0.503812,
+    "read_energy_components_nj": {
+     "decoder": 0.000303573,
+     "wordline": 0.000601918,
+     "bitline_mux": 0.000363025,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00455012,
+     "bitlines": 0.0192144,
+     "sense_amp": 0.000479302,
+     "subarray_output_driver": 0.0161972,
+     "htree": 0.0
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.162927734375,
+    "write_pj_per_bit": 0.202683203125
+   }
+  },
+  {
+   "name": "cacti_64KB_w256_1rw1r_b1",
+   "inputs": {
+    "capacity_bytes": 65536,
+    "word_bits": 256,
+    "ports": "1rw1r",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 0.654704,
+    "cycle_time_ns": 1.08178,
+    "read_energy_nj": 0.0546665,
+    "write_energy_nj": 0.0676498,
+    "leakage_mw": 36.8746,
+    "gate_leakage_mw": 2.33352,
+    "area_mm2": 0.417174,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 4.0,
+    "ndcm": 8.0,
+    "area_efficiency_pct": 74.8212,
+    "height_mm": 0.56078,
+    "width_mm": 0.743918,
+    "read_energy_components_nj": {
+     "decoder": 0.000364725,
+     "wordline": 0.000723472,
+     "bitline_mux": 0.000424177,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00467242,
+     "bitlines": 0.0242026,
+     "sense_amp": 0.000479302,
+     "subarray_output_driver": 0.0237997,
+     "htree": 0.0
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.213541015625,
+    "write_pj_per_bit": 0.26425703125
+   }
+  },
+  {
+   "name": "cacti_128KB_w32_1rw_b1",
+   "inputs": {
+    "capacity_bytes": 131072,
+    "word_bits": 32,
+    "ports": "1rw",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 0.832017,
+    "cycle_time_ns": 0.729013,
+    "read_energy_nj": 0.0212195,
+    "write_energy_nj": 0.0133766,
+    "leakage_mw": 59.3914,
+    "gate_leakage_mw": 3.53605,
+    "area_mm2": 0.416679,
+    "ndwl": 2.0,
+    "ndbl": 8.0,
+    "nspd": 32.0,
+    "ndcm": 64.0,
+    "area_efficiency_pct": 74.4005,
+    "height_mm": 0.790742,
+    "width_mm": 0.526947,
+    "read_energy_components_nj": {
+     "decoder": 0.000103326,
+     "wordline": 0.000601918,
+     "bitline_mux": 2.37895e-05,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00455012,
+     "bitlines": 0.00966907,
+     "sense_amp": 5.99127e-05,
+     "subarray_output_driver": 0.00202465,
+     "htree": 0.00400655
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.663109375,
+    "write_pj_per_bit": 0.41801875
+   }
+  },
+  {
+   "name": "cacti_128KB_w32_1rw1r_b1",
+   "inputs": {
+    "capacity_bytes": 131072,
+    "word_bits": 32,
+    "ports": "1rw1r",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 1.00016,
+    "cycle_time_ns": 0.994994,
+    "read_energy_nj": 0.0318756,
+    "write_energy_nj": 0.0217621,
+    "leakage_mw": 73.3489,
+    "gate_leakage_mw": 4.63131,
+    "area_mm2": 0.818608,
+    "ndwl": 2.0,
+    "ndbl": 8.0,
+    "nspd": 32.0,
+    "ndcm": 16.0,
+    "area_efficiency_pct": 76.2599,
+    "height_mm": 1.04732,
+    "width_mm": 0.781625,
+    "read_energy_components_nj": {
+     "decoder": 0.000120259,
+     "wordline": 0.000723472,
+     "bitline_mux": 1.07363e-05,
+     "senseamp_mux": 0.000231846,
+     "precharge": 0.00467242,
+     "bitlines": 0.0122587,
+     "sense_amp": 0.000239651,
+     "subarray_output_driver": 0.00299291,
+     "htree": 0.0103087
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.9961125,
+    "write_pj_per_bit": 0.680065625
+   }
+  },
+  {
+   "name": "cacti_128KB_w64_1rw_b1",
+   "inputs": {
+    "capacity_bytes": 131072,
+    "word_bits": 64,
+    "ports": "1rw",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 0.724469,
+    "cycle_time_ns": 0.795423,
+    "read_energy_nj": 0.0329568,
+    "write_energy_nj": 0.0211631,
+    "leakage_mw": 58.7392,
+    "gate_leakage_mw": 3.42799,
+    "area_mm2": 0.387428,
+    "ndwl": 2.0,
+    "ndbl": 4.0,
+    "nspd": 16.0,
+    "ndcm": 32.0,
+    "area_efficiency_pct": 80.0178,
+    "height_mm": 0.731702,
+    "width_mm": 0.529489,
+    "read_energy_components_nj": {
+     "decoder": 0.000303573,
+     "wordline": 0.000601918,
+     "bitline_mux": 1.28662e-05,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00455012,
+     "bitlines": 0.0191417,
+     "sense_amp": 0.000119825,
+     "subarray_output_driver": 0.0040493,
+     "htree": 0.00397241
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.51495,
+    "write_pj_per_bit": 0.3306734375
+   }
+  },
+  {
+   "name": "cacti_128KB_w64_1rw1r_b1",
+   "inputs": {
+    "capacity_bytes": 131072,
+    "word_bits": 64,
+    "ports": "1rw1r",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 0.91175,
+    "cycle_time_ns": 1.08178,
+    "read_energy_nj": 0.0468105,
+    "write_energy_nj": 0.031977,
+    "leakage_mw": 73.1368,
+    "gate_leakage_mw": 4.55913,
+    "area_mm2": 0.788001,
+    "ndwl": 2.0,
+    "ndbl": 4.0,
+    "nspd": 16.0,
+    "ndcm": 32.0,
+    "area_efficiency_pct": 79.222,
+    "height_mm": 1.00556,
+    "width_mm": 0.783647,
+    "read_energy_components_nj": {
+     "decoder": 0.000364725,
+     "wordline": 0.000723472,
+     "bitline_mux": 1.28662e-05,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00467242,
+     "bitlines": 0.02413,
+     "sense_amp": 0.000119825,
+     "subarray_output_driver": 0.00594993,
+     "htree": 0.0105704
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.7314140625,
+    "write_pj_per_bit": 0.49964062499999995
+   }
+  },
+  {
+   "name": "cacti_128KB_w128_1rw_b1",
+   "inputs": {
+    "capacity_bytes": 131072,
+    "word_bits": 128,
+    "ports": "1rw",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 0.725305,
+    "cycle_time_ns": 0.795423,
+    "read_energy_nj": 0.0405296,
+    "write_energy_nj": 0.0360595,
+    "leakage_mw": 58.7369,
+    "gate_leakage_mw": 3.43086,
+    "area_mm2": 0.413517,
+    "ndwl": 2.0,
+    "ndbl": 4.0,
+    "nspd": 8.0,
+    "ndcm": 16.0,
+    "area_efficiency_pct": 74.9694,
+    "height_mm": 0.748696,
+    "width_mm": 0.552317,
+    "read_energy_components_nj": {
+     "decoder": 0.000303573,
+     "wordline": 0.000601918,
+     "bitline_mux": 1.07363e-05,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00455012,
+     "bitlines": 0.0191659,
+     "sense_amp": 0.000239651,
+     "subarray_output_driver": 0.0080986,
+     "htree": 0.00730395
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.3166375,
+    "write_pj_per_bit": 0.28171484375
+   }
+  },
+  {
+   "name": "cacti_128KB_w128_1rw1r_b1",
+   "inputs": {
+    "capacity_bytes": 131072,
+    "word_bits": 128,
+    "ports": "1rw1r",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 0.915271,
+    "cycle_time_ns": 1.08178,
+    "read_energy_nj": 0.0620487,
+    "write_energy_nj": 0.0564875,
+    "leakage_mw": 73.2964,
+    "gate_leakage_mw": 4.58358,
+    "area_mm2": 0.850127,
+    "ndwl": 2.0,
+    "ndbl": 4.0,
+    "nspd": 8.0,
+    "ndcm": 16.0,
+    "area_efficiency_pct": 73.4325,
+    "height_mm": 1.03954,
+    "width_mm": 0.817789,
+    "read_energy_components_nj": {
+     "decoder": 0.000364725,
+     "wordline": 0.000723472,
+     "bitline_mux": 1.07363e-05,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00467242,
+     "bitlines": 0.0241542,
+     "sense_amp": 0.000239651,
+     "subarray_output_driver": 0.0118999,
+     "htree": 0.0196668
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.48475546875,
+    "write_pj_per_bit": 0.44130859375000003
+   }
+  },
+  {
+   "name": "cacti_128KB_w256_1rw_b1",
+   "inputs": {
+    "capacity_bytes": 131072,
+    "word_bits": 256,
+    "ports": "1rw",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 0.728442,
+    "cycle_time_ns": 0.795423,
+    "read_energy_nj": 0.0562922,
+    "write_energy_nj": 0.0664696,
+    "leakage_mw": 58.8659,
+    "gate_leakage_mw": 3.47114,
+    "area_mm2": 0.473782,
+    "ndwl": 2.0,
+    "ndbl": 4.0,
+    "nspd": 4.0,
+    "ndcm": 8.0,
+    "area_efficiency_pct": 65.4334,
+    "height_mm": 0.791864,
+    "width_mm": 0.598312,
+    "read_energy_components_nj": {
+     "decoder": 0.000303573,
+     "wordline": 0.000601918,
+     "bitline_mux": 0.000363025,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00455012,
+     "bitlines": 0.0192144,
+     "sense_amp": 0.000479302,
+     "subarray_output_driver": 0.0161972,
+     "htree": 0.0145827
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.21989140625,
+    "write_pj_per_bit": 0.259646875
+   }
+  },
+  {
+   "name": "cacti_128KB_w256_1rw1r_b1",
+   "inputs": {
+    "capacity_bytes": 131072,
+    "word_bits": 256,
+    "ports": "1rw1r",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 0.933439,
+    "cycle_time_ns": 1.26288,
+    "read_energy_nj": 0.0787191,
+    "write_energy_nj": 0.105085,
+    "leakage_mw": 73.1628,
+    "gate_leakage_mw": 4.57834,
+    "area_mm2": 0.753098,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 4.0,
+    "ndcm": 8.0,
+    "area_efficiency_pct": 82.8936,
+    "height_mm": 1.01272,
+    "width_mm": 0.743636,
+    "read_energy_components_nj": {
+     "decoder": 0.000626449,
+     "wordline": 0.000723472,
+     "bitline_mux": 0.000424177,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00467242,
+     "bitlines": 0.0479936,
+     "sense_amp": 0.000479302,
+     "subarray_output_driver": 0.0237997,
+     "htree": 0.0
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.307496484375,
+    "write_pj_per_bit": 0.41048828125
+   }
+  },
+  {
+   "name": "cacti_256KB_w32_1rw_b1",
+   "inputs": {
+    "capacity_bytes": 262144,
+    "word_bits": 32,
+    "ports": "1rw",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 1.14182,
+    "cycle_time_ns": 0.729013,
+    "read_energy_nj": 0.0263483,
+    "write_energy_nj": 0.0184334,
+    "leakage_mw": 118.114,
+    "gate_leakage_mw": 7.01629,
+    "area_mm2": 0.82174,
+    "ndwl": 2.0,
+    "ndbl": 16.0,
+    "nspd": 32.0,
+    "ndcm": 32.0,
+    "area_efficiency_pct": 75.4525,
+    "height_mm": 1.54116,
+    "width_mm": 0.533194,
+    "read_energy_components_nj": {
+     "decoder": 0.000103326,
+     "wordline": 0.000601918,
+     "bitline_mux": 1.28662e-05,
+     "senseamp_mux": 0.00016903,
+     "precharge": 0.00455012,
+     "bitlines": 0.00968118,
+     "sense_amp": 0.000119825,
+     "subarray_output_driver": 0.00203063,
+     "htree": 0.00887425
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.8233843750000001,
+    "write_pj_per_bit": 0.57604375
+   }
+  },
+  {
+   "name": "cacti_256KB_w32_1rw1r_b1",
+   "inputs": {
+    "capacity_bytes": 262144,
+    "word_bits": 32,
+    "ports": "1rw1r",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 1.26669,
+    "cycle_time_ns": 1.08178,
+    "read_energy_nj": 0.0522592,
+    "write_energy_nj": 0.0325736,
+    "leakage_mw": 145.938,
+    "gate_leakage_mw": 9.08418,
+    "area_mm2": 1.52643,
+    "ndwl": 2.0,
+    "ndbl": 8.0,
+    "nspd": 32.0,
+    "ndcm": 16.0,
+    "area_efficiency_pct": 81.7945,
+    "height_mm": 1.95264,
+    "width_mm": 0.781727,
+    "read_energy_components_nj": {
+     "decoder": 0.000364725,
+     "wordline": 0.000723472,
+     "bitline_mux": 1.07363e-05,
+     "senseamp_mux": 0.000231846,
+     "precharge": 0.00467242,
+     "bitlines": 0.0241542,
+     "sense_amp": 0.000239651,
+     "subarray_output_driver": 0.00299291,
+     "htree": 0.0185524
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 1.6331,
+    "write_pj_per_bit": 1.017925
+   }
+  },
+  {
+   "name": "cacti_256KB_w64_1rw_b1",
+   "inputs": {
+    "capacity_bytes": 262144,
+    "word_bits": 64,
+    "ports": "1rw",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 1.02839,
+    "cycle_time_ns": 0.795423,
+    "read_energy_nj": 0.0406252,
+    "write_energy_nj": 0.0288314,
+    "leakage_mw": 117.478,
+    "gate_leakage_mw": 6.85598,
+    "area_mm2": 0.796257,
+    "ndwl": 2.0,
+    "ndbl": 8.0,
+    "nspd": 16.0,
+    "ndcm": 32.0,
+    "area_efficiency_pct": 77.8672,
+    "height_mm": 1.46376,
+    "width_mm": 0.543979,
+    "read_energy_components_nj": {
+     "decoder": 0.000303573,
+     "wordline": 0.000601918,
+     "bitline_mux": 1.28662e-05,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00455012,
+     "bitlines": 0.0191417,
+     "sense_amp": 0.000119825,
+     "subarray_output_driver": 0.0040493,
+     "htree": 0.0116407
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.63476875,
+    "write_pj_per_bit": 0.450490625
+   }
+  },
+  {
+   "name": "cacti_256KB_w64_1rw1r_b1",
+   "inputs": {
+    "capacity_bytes": 262144,
+    "word_bits": 64,
+    "ports": "1rw1r",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 1.2713,
+    "cycle_time_ns": 1.08178,
+    "read_energy_nj": 0.0677631,
+    "write_energy_nj": 0.0527856,
+    "leakage_mw": 146.147,
+    "gate_leakage_mw": 9.10864,
+    "area_mm2": 1.60898,
+    "ndwl": 2.0,
+    "ndbl": 8.0,
+    "nspd": 16.0,
+    "ndcm": 16.0,
+    "area_efficiency_pct": 77.5982,
+    "height_mm": 1.99419,
+    "width_mm": 0.806833,
+    "read_energy_components_nj": {
+     "decoder": 0.000364725,
+     "wordline": 0.000723472,
+     "bitline_mux": 1.07363e-05,
+     "senseamp_mux": 0.00024267,
+     "precharge": 0.00467242,
+     "bitlines": 0.0241542,
+     "sense_amp": 0.000239651,
+     "subarray_output_driver": 0.00596189,
+     "htree": 0.0310765
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 1.0587984375000001,
+    "write_pj_per_bit": 0.824775
+   }
+  },
+  {
+   "name": "cacti_256KB_w128_1rw_b1",
+   "inputs": {
+    "capacity_bytes": 262144,
+    "word_bits": 128,
+    "ports": "1rw",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 1.03253,
+    "cycle_time_ns": 0.795423,
+    "read_energy_nj": 0.0545535,
+    "write_energy_nj": 0.0500834,
+    "leakage_mw": 117.474,
+    "gate_leakage_mw": 6.86171,
+    "area_mm2": 0.865921,
+    "ndwl": 2.0,
+    "ndbl": 8.0,
+    "nspd": 8.0,
+    "ndcm": 16.0,
+    "area_efficiency_pct": 71.6028,
+    "height_mm": 1.49775,
+    "width_mm": 0.578147,
+    "read_energy_components_nj": {
+     "decoder": 0.000303573,
+     "wordline": 0.000601918,
+     "bitline_mux": 1.07363e-05,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00455012,
+     "bitlines": 0.0191659,
+     "sense_amp": 0.000239651,
+     "subarray_output_driver": 0.0080986,
+     "htree": 0.0213279
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.42619921875,
+    "write_pj_per_bit": 0.3912765625
+   }
+  },
+  {
+   "name": "cacti_256KB_w128_1rw1r_b1",
+   "inputs": {
+    "capacity_bytes": 262144,
+    "word_bits": 128,
+    "ports": "1rw1r",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 1.28364,
+    "cycle_time_ns": 1.08178,
+    "read_energy_nj": 0.100434,
+    "write_energy_nj": 0.0948724,
+    "leakage_mw": 146.593,
+    "gate_leakage_mw": 9.16716,
+    "area_mm2": 1.78414,
+    "ndwl": 2.0,
+    "ndbl": 8.0,
+    "nspd": 8.0,
+    "ndcm": 16.0,
+    "area_efficiency_pct": 69.9799,
+    "height_mm": 2.07981,
+    "width_mm": 0.857839,
+    "read_energy_components_nj": {
+     "decoder": 0.000364725,
+     "wordline": 0.000723472,
+     "bitline_mux": 1.07363e-05,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00467242,
+     "bitlines": 0.0241542,
+     "sense_amp": 0.000239651,
+     "subarray_output_driver": 0.0118999,
+     "htree": 0.0580516
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.784640625,
+    "write_pj_per_bit": 0.741190625
+   }
+  },
+  {
+   "name": "cacti_256KB_w256_1rw_b1",
+   "inputs": {
+    "capacity_bytes": 262144,
+    "word_bits": 256,
+    "ports": "1rw",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 1.00703,
+    "cycle_time_ns": 0.934759,
+    "read_energy_nj": 0.0867138,
+    "write_energy_nj": 0.107534,
+    "leakage_mw": 117.207,
+    "gate_leakage_mw": 6.85123,
+    "area_mm2": 0.876577,
+    "ndwl": 2.0,
+    "ndbl": 4.0,
+    "nspd": 4.0,
+    "ndcm": 8.0,
+    "area_efficiency_pct": 70.7323,
+    "height_mm": 1.46517,
+    "width_mm": 0.598276,
+    "read_energy_components_nj": {
+     "decoder": 0.000504145,
+     "wordline": 0.000601918,
+     "bitline_mux": 0.000363025,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00455012,
+     "bitlines": 0.0381354,
+     "sense_amp": 0.000479302,
+     "subarray_output_driver": 0.0161972,
+     "htree": 0.0258827
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.33872578124999997,
+    "write_pj_per_bit": 0.4200546875
+   }
+  },
+  {
+   "name": "cacti_256KB_w256_1rw1r_b1",
+   "inputs": {
+    "capacity_bytes": 262144,
+    "word_bits": 256,
+    "ports": "1rw1r",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 1.29662,
+    "cycle_time_ns": 1.26288,
+    "read_energy_nj": 0.149442,
+    "write_energy_nj": 0.175808,
+    "leakage_mw": 146.326,
+    "gate_leakage_mw": 9.15667,
+    "area_mm2": 1.80019,
+    "ndwl": 2.0,
+    "ndbl": 4.0,
+    "nspd": 4.0,
+    "ndcm": 8.0,
+    "area_efficiency_pct": 69.3561,
+    "height_mm": 2.03013,
+    "width_mm": 0.886736,
+    "read_energy_components_nj": {
+     "decoder": 0.000626449,
+     "wordline": 0.000723472,
+     "bitline_mux": 0.000424177,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00467242,
+     "bitlines": 0.0479936,
+     "sense_amp": 0.000479302,
+     "subarray_output_driver": 0.0237997,
+     "htree": 0.0707233
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.5837578124999999,
+    "write_pj_per_bit": 0.68675
+   }
+  },
+  {
+   "name": "cacti_512KB_w32_1rw_b1",
+   "inputs": {
+    "capacity_bytes": 524288,
+    "word_bits": 32,
+    "ports": "1rw",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 1.54982,
+    "cycle_time_ns": 0.431177,
+    "read_energy_nj": 0.0316055,
+    "write_energy_nj": 0.0257086,
+    "leakage_mw": 259.258,
+    "gate_leakage_mw": 16.0759,
+    "area_mm2": 1.58919,
+    "ndwl": 8.0,
+    "ndbl": 8.0,
+    "nspd": 64.0,
+    "ndcm": 32.0,
+    "area_efficiency_pct": 78.0303,
+    "height_mm": 1.46765,
+    "width_mm": 1.08281,
+    "read_energy_components_nj": {
+     "decoder": 0.000303573,
+     "wordline": 0.000363014,
+     "bitline_mux": 1.28662e-05,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00234111,
+     "bitlines": 0.00957085,
+     "sense_amp": 5.99127e-05,
+     "subarray_output_driver": 0.00102979,
+     "htree": 0.0178053
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.9876718750000001,
+    "write_pj_per_bit": 0.80339375
+   }
+  },
+  {
+   "name": "cacti_512KB_w32_1rw1r_b1",
+   "inputs": {
+    "capacity_bytes": 524288,
+    "word_bits": 32,
+    "ports": "1rw1r",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 1.74047,
+    "cycle_time_ns": 1.08178,
+    "read_energy_nj": 0.0721043,
+    "write_energy_nj": 0.0524186,
+    "leakage_mw": 291.876,
+    "gate_leakage_mw": 18.1684,
+    "area_mm2": 3.0256,
+    "ndwl": 4.0,
+    "ndbl": 8.0,
+    "nspd": 64.0,
+    "ndcm": 16.0,
+    "area_efficiency_pct": 82.5318,
+    "height_mm": 1.97082,
+    "width_mm": 1.53519,
+    "read_energy_components_nj": {
+     "decoder": 0.000364725,
+     "wordline": 0.000723472,
+     "bitline_mux": 1.07363e-05,
+     "senseamp_mux": 0.000231846,
+     "precharge": 0.00467242,
+     "bitlines": 0.0241542,
+     "sense_amp": 0.000239651,
+     "subarray_output_driver": 0.00299291,
+     "htree": 0.0383975
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 2.253259375,
+    "write_pj_per_bit": 1.6380812500000002
+   }
+  },
+  {
+   "name": "cacti_512KB_w64_1rw_b1",
+   "inputs": {
+    "capacity_bytes": 524288,
+    "word_bits": 64,
+    "ports": "1rw",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 1.40872,
+    "cycle_time_ns": 0.795423,
+    "read_energy_nj": 0.0520225,
+    "write_energy_nj": 0.0402287,
+    "leakage_mw": 234.957,
+    "gate_leakage_mw": 13.712,
+    "area_mm2": 1.57614,
+    "ndwl": 4.0,
+    "ndbl": 8.0,
+    "nspd": 32.0,
+    "ndcm": 32.0,
+    "area_efficiency_pct": 78.6764,
+    "height_mm": 1.48734,
+    "width_mm": 1.0597,
+    "read_energy_components_nj": {
+     "decoder": 0.000303573,
+     "wordline": 0.000601918,
+     "bitline_mux": 1.28662e-05,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00455012,
+     "bitlines": 0.0191417,
+     "sense_amp": 0.000119825,
+     "subarray_output_driver": 0.0040493,
+     "htree": 0.023038
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.8128515625,
+    "write_pj_per_bit": 0.6285734374999999
+   }
+  },
+  {
+   "name": "cacti_512KB_w64_1rw1r_b1",
+   "inputs": {
+    "capacity_bytes": 524288,
+    "word_bits": 64,
+    "ports": "1rw1r",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 1.85893,
+    "cycle_time_ns": 2.92205,
+    "read_energy_nj": 0.089499,
+    "write_energy_nj": 0.0692719,
+    "leakage_mw": 281.423,
+    "gate_leakage_mw": 17.2697,
+    "area_mm2": 3.35259,
+    "ndwl": 2.0,
+    "ndbl": 16.0,
+    "nspd": 32.0,
+    "ndcm": 16.0,
+    "area_efficiency_pct": 74.4822,
+    "height_mm": 2.18349,
+    "width_mm": 1.53543,
+    "read_energy_components_nj": {
+     "decoder": 0.000120259,
+     "wordline": 0.00131282,
+     "bitline_mux": 1.07363e-05,
+     "senseamp_mux": 0.000427791,
+     "precharge": 0.00921274,
+     "bitlines": 0.0245174,
+     "sense_amp": 0.000479302,
+     "subarray_output_driver": 0.0118659,
+     "htree": 0.0409518
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 1.398421875,
+    "write_pj_per_bit": 1.0823734375
+   }
+  },
+  {
+   "name": "cacti_512KB_w128_1rw_b1",
+   "inputs": {
+    "capacity_bytes": 524288,
+    "word_bits": 128,
+    "ports": "1rw",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 1.33071,
+    "cycle_time_ns": 2.07242,
+    "read_energy_nj": 0.0870636,
+    "write_energy_nj": 0.0634761,
+    "leakage_mw": 222.73,
+    "gate_leakage_mw": 12.5262,
+    "area_mm2": 1.60235,
+    "ndwl": 2.0,
+    "ndbl": 8.0,
+    "nspd": 16.0,
+    "ndcm": 32.0,
+    "area_efficiency_pct": 77.389,
+    "height_mm": 1.51035,
+    "width_mm": 1.06091,
+    "read_energy_components_nj": {
+     "decoder": 0.000303573,
+     "wordline": 0.00107238,
+     "bitline_mux": 1.28662e-05,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00896814,
+     "bitlines": 0.0382834,
+     "sense_amp": 0.000239651,
+     "subarray_output_driver": 0.0160575,
+     "htree": 0.0217488
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.6801843750000001,
+    "write_pj_per_bit": 0.49590703124999996
+   }
+  },
+  {
+   "name": "cacti_512KB_w128_1rw1r_b1",
+   "inputs": {
+    "capacity_bytes": 524288,
+    "word_bits": 128,
+    "ports": "1rw1r",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 1.77809,
+    "cycle_time_ns": 3.0521,
+    "read_energy_nj": 0.142704,
+    "write_energy_nj": 0.113037,
+    "leakage_mw": 280.902,
+    "gate_leakage_mw": 17.1254,
+    "area_mm2": 3.30774,
+    "ndwl": 2.0,
+    "ndbl": 8.0,
+    "nspd": 16.0,
+    "ndcm": 32.0,
+    "area_efficiency_pct": 75.4921,
+    "height_mm": 2.10501,
+    "width_mm": 1.57137,
+    "read_energy_components_nj": {
+     "decoder": 0.000364725,
+     "wordline": 0.00131282,
+     "bitline_mux": 1.28662e-05,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00921274,
+     "bitlines": 0.0482599,
+     "sense_amp": 0.000239651,
+     "subarray_output_driver": 0.02366,
+     "htree": 0.0591405
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 1.114875,
+    "write_pj_per_bit": 0.8831015624999999
+   }
+  },
+  {
+   "name": "cacti_512KB_w256_1rw_b1",
+   "inputs": {
+    "capacity_bytes": 524288,
+    "word_bits": 256,
+    "ports": "1rw",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 1.34556,
+    "cycle_time_ns": 2.07242,
+    "read_energy_nj": 0.124758,
+    "write_energy_nj": 0.115818,
+    "leakage_mw": 223.204,
+    "gate_leakage_mw": 12.595,
+    "area_mm2": 1.79715,
+    "ndwl": 2.0,
+    "ndbl": 8.0,
+    "nspd": 8.0,
+    "ndcm": 16.0,
+    "area_efficiency_pct": 69.0008,
+    "height_mm": 1.59093,
+    "width_mm": 1.12962,
+    "read_energy_components_nj": {
+     "decoder": 0.000303573,
+     "wordline": 0.00107238,
+     "bitline_mux": 1.07363e-05,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00896814,
+     "bitlines": 0.0383318,
+     "sense_amp": 0.000479302,
+     "subarray_output_driver": 0.032115,
+     "htree": 0.0430002
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.4873359375,
+    "write_pj_per_bit": 0.4524140625
+   }
+  },
+  {
+   "name": "cacti_512KB_w256_1rw1r_b1",
+   "inputs": {
+    "capacity_bytes": 524288,
+    "word_bits": 256,
+    "ports": "1rw1r",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 1.80313,
+    "cycle_time_ns": 3.0521,
+    "read_energy_nj": 0.227324,
+    "write_energy_nj": 0.216201,
+    "leakage_mw": 282.607,
+    "gate_leakage_mw": 17.3552,
+    "area_mm2": 3.79407,
+    "ndwl": 2.0,
+    "ndbl": 8.0,
+    "nspd": 8.0,
+    "ndcm": 16.0,
+    "area_efficiency_pct": 65.8153,
+    "height_mm": 2.26616,
+    "width_mm": 1.67423,
+    "read_energy_components_nj": {
+     "decoder": 0.000364725,
+     "wordline": 0.00131282,
+     "bitline_mux": 1.07363e-05,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00921274,
+     "bitlines": 0.0483084,
+     "sense_amp": 0.000479302,
+     "subarray_output_driver": 0.04732,
+     "htree": 0.119715
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.887984375,
+    "write_pj_per_bit": 0.84453515625
+   }
+  },
+  {
+   "name": "cacti_1024KB_w32_1rw_b1",
+   "inputs": {
+    "capacity_bytes": 1048576,
+    "word_bits": 32,
+    "ports": "1rw",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 2.03065,
+    "cycle_time_ns": 0.431177,
+    "read_energy_nj": 0.0412937,
+    "write_energy_nj": 0.0353969,
+    "leakage_mw": 518.516,
+    "gate_leakage_mw": 32.1517,
+    "area_mm2": 3.19218,
+    "ndwl": 8.0,
+    "ndbl": 16.0,
+    "nspd": 64.0,
+    "ndcm": 32.0,
+    "area_efficiency_pct": 77.6928,
+    "height_mm": 2.9065,
+    "width_mm": 1.09829,
+    "read_energy_components_nj": {
+     "decoder": 0.000303573,
+     "wordline": 0.000363014,
+     "bitline_mux": 1.28662e-05,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00234111,
+     "bitlines": 0.00957085,
+     "sense_amp": 5.99127e-05,
+     "subarray_output_driver": 0.00102979,
+     "htree": 0.0274936
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 1.290428125,
+    "write_pj_per_bit": 1.106153125
+   }
+  },
+  {
+   "name": "cacti_1024KB_w32_1rw1r_b1",
+   "inputs": {
+    "capacity_bytes": 1048576,
+    "word_bits": 32,
+    "ports": "1rw1r",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 2.3009,
+    "cycle_time_ns": 1.08178,
+    "read_energy_nj": 0.0979649,
+    "write_energy_nj": 0.0782792,
+    "leakage_mw": 583.753,
+    "gate_leakage_mw": 36.3367,
+    "area_mm2": 6.07909,
+    "ndwl": 4.0,
+    "ndbl": 16.0,
+    "nspd": 64.0,
+    "ndcm": 16.0,
+    "area_efficiency_pct": 82.1531,
+    "height_mm": 3.91915,
+    "width_mm": 1.55112,
+    "read_energy_components_nj": {
+     "decoder": 0.000364725,
+     "wordline": 0.000723472,
+     "bitline_mux": 1.07363e-05,
+     "senseamp_mux": 0.000231846,
+     "precharge": 0.00467242,
+     "bitlines": 0.0241542,
+     "sense_amp": 0.000239651,
+     "subarray_output_driver": 0.00299291,
+     "htree": 0.064258
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 3.061403125,
+    "write_pj_per_bit": 2.4462249999999996
+   }
+  },
+  {
+   "name": "cacti_1024KB_w64_1rw_b1",
+   "inputs": {
+    "capacity_bytes": 1048576,
+    "word_bits": 64,
+    "ports": "1rw",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 1.86872,
+    "cycle_time_ns": 0.795423,
+    "read_energy_nj": 0.0676875,
+    "write_energy_nj": 0.0558938,
+    "leakage_mw": 469.914,
+    "gate_leakage_mw": 27.4239,
+    "area_mm2": 3.16951,
+    "ndwl": 4.0,
+    "ndbl": 16.0,
+    "nspd": 32.0,
+    "ndcm": 32.0,
+    "area_efficiency_pct": 78.2484,
+    "height_mm": 2.94913,
+    "width_mm": 1.07473,
+    "read_energy_components_nj": {
+     "decoder": 0.000303573,
+     "wordline": 0.000601918,
+     "bitline_mux": 1.28662e-05,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00455012,
+     "bitlines": 0.0191417,
+     "sense_amp": 0.000119825,
+     "subarray_output_driver": 0.0040493,
+     "htree": 0.0387031
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 1.0576171875,
+    "write_pj_per_bit": 0.873340625
+   }
+  },
+  {
+   "name": "cacti_1024KB_w64_1rw1r_b1",
+   "inputs": {
+    "capacity_bytes": 1048576,
+    "word_bits": 64,
+    "ports": "1rw1r",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 2.32484,
+    "cycle_time_ns": 1.08178,
+    "read_energy_nj": 0.143376,
+    "write_energy_nj": 0.12811,
+    "leakage_mw": 584.536,
+    "gate_leakage_mw": 36.5958,
+    "area_mm2": 6.37871,
+    "ndwl": 4.0,
+    "ndbl": 16.0,
+    "nspd": 32.0,
+    "ndcm": 8.0,
+    "area_efficiency_pct": 78.2942,
+    "height_mm": 4.0026,
+    "width_mm": 1.59364,
+    "read_energy_components_nj": {
+     "decoder": 0.000364725,
+     "wordline": 0.000723472,
+     "bitline_mux": 0.000424177,
+     "senseamp_mux": 0.000244335,
+     "precharge": 0.00467242,
+     "bitlines": 0.0242026,
+     "sense_amp": 0.000479302,
+     "subarray_output_driver": 0.00598581,
+     "htree": 0.106279
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 2.24025,
+    "write_pj_per_bit": 2.00171875
+   }
+  },
+  {
+   "name": "cacti_1024KB_w128_1rw_b1",
+   "inputs": {
+    "capacity_bytes": 1048576,
+    "word_bits": 128,
+    "ports": "1rw",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 1.79661,
+    "cycle_time_ns": 2.07242,
+    "read_energy_nj": 0.115033,
+    "write_energy_nj": 0.0914456,
+    "leakage_mw": 445.459,
+    "gate_leakage_mw": 25.0523,
+    "area_mm2": 3.24711,
+    "ndwl": 2.0,
+    "ndbl": 16.0,
+    "nspd": 16.0,
+    "ndcm": 32.0,
+    "area_efficiency_pct": 76.3785,
+    "height_mm": 3.01854,
+    "width_mm": 1.07572,
+    "read_energy_components_nj": {
+     "decoder": 0.000303573,
+     "wordline": 0.00107238,
+     "bitline_mux": 1.28662e-05,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00896814,
+     "bitlines": 0.0382834,
+     "sense_amp": 0.000239651,
+     "subarray_output_driver": 0.0160575,
+     "htree": 0.0497182
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.8986953125,
+    "write_pj_per_bit": 0.71441875
+   }
+  },
+  {
+   "name": "cacti_1024KB_w128_1rw1r_b1",
+   "inputs": {
+    "capacity_bytes": 1048576,
+    "word_bits": 128,
+    "ports": "1rw1r",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 2.3609,
+    "cycle_time_ns": 3.0521,
+    "read_energy_nj": 0.219785,
+    "write_energy_nj": 0.18983,
+    "leakage_mw": 561.616,
+    "gate_leakage_mw": 34.2315,
+    "area_mm2": 6.65274,
+    "ndwl": 2.0,
+    "ndbl": 16.0,
+    "nspd": 16.0,
+    "ndcm": 16.0,
+    "area_efficiency_pct": 75.0691,
+    "height_mm": 4.17042,
+    "width_mm": 1.59522,
+    "read_energy_components_nj": {
+     "decoder": 0.000364725,
+     "wordline": 0.00131282,
+     "bitline_mux": 1.07363e-05,
+     "senseamp_mux": 0.000451103,
+     "precharge": 0.00921274,
+     "bitlines": 0.0483084,
+     "sense_amp": 0.000479302,
+     "subarray_output_driver": 0.0236839,
+     "htree": 0.135361
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 1.7170703125,
+    "write_pj_per_bit": 1.483046875
+   }
+  },
+  {
+   "name": "cacti_1024KB_w256_1rw_b1",
+   "inputs": {
+    "capacity_bytes": 1048576,
+    "word_bits": 256,
+    "ports": "1rw",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 1.82863,
+    "cycle_time_ns": 2.07242,
+    "read_energy_nj": 0.179969,
+    "write_energy_nj": 0.171029,
+    "leakage_mw": 446.408,
+    "gate_leakage_mw": 25.19,
+    "area_mm2": 3.6752,
+    "ndwl": 2.0,
+    "ndbl": 16.0,
+    "nspd": 8.0,
+    "ndcm": 16.0,
+    "area_efficiency_pct": 67.4819,
+    "height_mm": 3.17988,
+    "width_mm": 1.15577,
+    "read_energy_components_nj": {
+     "decoder": 0.000303573,
+     "wordline": 0.00107238,
+     "bitline_mux": 1.07363e-05,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00896814,
+     "bitlines": 0.0383318,
+     "sense_amp": 0.000479302,
+     "subarray_output_driver": 0.032115,
+     "htree": 0.0982112
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 0.70300390625,
+    "write_pj_per_bit": 0.66808203125
+   }
+  },
+  {
+   "name": "cacti_1024KB_w256_1rw1r_b1",
+   "inputs": {
+    "capacity_bytes": 1048576,
+    "word_bits": 256,
+    "ports": "1rw1r",
+    "banks": 1,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 2.39038,
+    "cycle_time_ns": 3.26069,
+    "read_energy_nj": 0.367323,
+    "write_energy_nj": 0.345792,
+    "leakage_mw": 561.003,
+    "gate_leakage_mw": 34.1607,
+    "area_mm2": 6.82405,
+    "ndwl": 2.0,
+    "ndbl": 8.0,
+    "nspd": 8.0,
+    "ndcm": 16.0,
+    "area_efficiency_pct": 73.1846,
+    "height_mm": 4.07466,
+    "width_mm": 1.67476,
+    "read_energy_components_nj": {
+     "decoder": 0.000626449,
+     "wordline": 0.00131282,
+     "bitline_mux": 1.07363e-05,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00921274,
+     "bitlines": 0.0958903,
+     "sense_amp": 0.000479302,
+     "subarray_output_driver": 0.04732,
+     "htree": 0.211871
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 1.4348554687500001,
+    "write_pj_per_bit": 1.35075
+   }
+  },
+  {
+   "name": "cacti_16384KB_w256_1rw_b16",
+   "inputs": {
+    "capacity_bytes": 16777216,
+    "word_bits": 256,
+    "ports": "1rw",
+    "banks": 16,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 5.0584,
+    "cycle_time_ns": 2.21788,
+    "read_energy_nj": 0.734836,
+    "write_energy_nj": 0.717618,
+    "leakage_mw": 460.469,
+    "gate_leakage_mw": 26.9894,
+    "area_mm2": 55.4425,
+    "ndwl": 2.0,
+    "ndbl": 8.0,
+    "nspd": 8.0,
+    "ndcm": 16.0,
+    "area_efficiency_pct": 71.5723,
+    "height_mm": 11.8927,
+    "width_mm": 4.66188,
+    "read_energy_components_nj": {
+     "decoder": 0.000504145,
+     "wordline": 0.00107238,
+     "bitline_mux": 1.07363e-05,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00896814,
+     "bitlines": 0.0761739,
+     "sense_amp": 0.000479302,
+     "subarray_output_driver": 0.032115,
+     "htree": 0.615035
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 2.870453125,
+    "write_pj_per_bit": 2.8031953124999998
+   }
+  },
+  {
+   "name": "cacti_16384KB_w256_1rw_b32",
+   "inputs": {
+    "capacity_bytes": 16777216,
+    "word_bits": 256,
+    "ports": "1rw",
+    "banks": 32,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 5.1961,
+    "cycle_time_ns": 1.22857,
+    "read_energy_nj": 0.726437,
+    "write_energy_nj": 0.768544,
+    "leakage_mw": 250.155,
+    "gate_leakage_mw": 15.6964,
+    "area_mm2": 56.236,
+    "ndwl": 2.0,
+    "ndbl": 4.0,
+    "nspd": 4.0,
+    "ndcm": 8.0,
+    "area_efficiency_pct": 70.5624,
+    "height_mm": 11.411,
+    "width_mm": 4.92823,
+    "read_energy_components_nj": {
+     "decoder": 0.000889033,
+     "wordline": 0.000601918,
+     "bitline_mux": 0.000363025,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00455012,
+     "bitlines": 0.0759775,
+     "sense_amp": 0.000479302,
+     "subarray_output_driver": 0.0161972,
+     "htree": 0.627379
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 2.83764453125,
+    "write_pj_per_bit": 3.002125
+   }
+  },
+  {
+   "name": "cacti_16384KB_w256_1rw_b64",
+   "inputs": {
+    "capacity_bytes": 16777216,
+    "word_bits": 256,
+    "ports": "1rw",
+    "banks": 64,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 4.77897,
+    "cycle_time_ns": 1.22857,
+    "read_energy_nj": 0.680013,
+    "write_energy_nj": 0.72212,
+    "leakage_mw": 134.207,
+    "gate_leakage_mw": 9.01878,
+    "area_mm2": 47.7998,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 4.0,
+    "ndcm": 8.0,
+    "area_efficiency_pct": 83.0159,
+    "height_mm": 11.4006,
+    "width_mm": 4.19275,
+    "read_energy_components_nj": {
+     "decoder": 0.000889033,
+     "wordline": 0.000601918,
+     "bitline_mux": 0.000363025,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00455012,
+     "bitlines": 0.0759775,
+     "sense_amp": 0.000479302,
+     "subarray_output_driver": 0.0161972,
+     "htree": 0.580955
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 2.65630078125,
+    "write_pj_per_bit": 2.82078125
+   }
+  },
+  {
+   "name": "cacti_16384KB_w256_1rw_b128",
+   "inputs": {
+    "capacity_bytes": 16777216,
+    "word_bits": 256,
+    "ports": "1rw",
+    "banks": 128,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 4.85538,
+    "cycle_time_ns": 0.863418,
+    "read_energy_nj": 0.657561,
+    "write_energy_nj": 0.737608,
+    "leakage_mw": 82.0916,
+    "gate_leakage_mw": 6.2461,
+    "area_mm2": 49.7234,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 2.0,
+    "ndcm": 4.0,
+    "area_efficiency_pct": 79.8044,
+    "height_mm": 11.4049,
+    "width_mm": 4.35983,
+    "read_energy_components_nj": {
+     "decoder": 0.000889033,
+     "wordline": 0.000363014,
+     "bitline_mux": 0.000296866,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00234111,
+     "bitlines": 0.0380372,
+     "sense_amp": 0.000479302,
+     "subarray_output_driver": 0.00823832,
+     "htree": 0.606916
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 2.5685976562499997,
+    "write_pj_per_bit": 2.8812812500000002
+   }
+  },
+  {
+   "name": "cacti_16384KB_w256_1rw_b256",
+   "inputs": {
+    "capacity_bytes": 16777216,
+    "word_bits": 256,
+    "ports": "1rw",
+    "banks": 256,
+    "tech_um": 0.045,
+    "temp_k": 300,
+    "cell": "itrs-hp",
+    "periph": "itrs-hp"
+   },
+   "returncode": 0,
+   "results": {
+    "access_time_ns": 4.60907,
+    "cycle_time_ns": 0.570152,
+    "read_energy_nj": 0.675009,
+    "write_energy_nj": 0.714849,
+    "leakage_mw": 51.4944,
+    "gate_leakage_mw": 4.46541,
+    "area_mm2": 51.9023,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 2.0,
+    "ndcm": 4.0,
+    "area_efficiency_pct": 76.4541,
+    "height_mm": 11.8651,
+    "width_mm": 4.37437,
+    "read_energy_components_nj": {
+     "decoder": 0.000504145,
+     "wordline": 0.000363014,
+     "bitline_mux": 0.000296866,
+     "senseamp_mux": 0.0,
+     "precharge": 0.00234111,
+     "bitlines": 0.0191161,
+     "sense_amp": 0.000479302,
+     "subarray_output_driver": 0.00823832,
+     "htree": 0.643671
+    },
+    "htree_wire_type": "Global wires with 30% delay penalty",
+    "wire_table": {
+     "Delay Optimal": {
+      "repeater_size": 40.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.161764,
+      "dynamic_nj_per_mm": 0.000438441,
+      "leakage_mw_per_mm": 0.0124673,
+      "wire_width_um": 0.045
+     },
+     "5% Overhead": {
+      "repeater_size": 22.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.168307,
+      "dynamic_nj_per_mm": 0.000327414,
+      "leakage_mw_per_mm": 0.00689544,
+      "wire_width_um": 0.045
+     },
+     "10% Overhead": {
+      "repeater_size": 18.276,
+      "repeater_spacing_mm": 0.104103,
+      "delay_ns_per_mm": 0.177393,
+      "dynamic_nj_per_mm": 0.000303489,
+      "leakage_mw_per_mm": 0.00565726,
+      "wire_width_um": 0.045
+     },
+     "20% Overhead": {
+      "repeater_size": 19.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.192757,
+      "dynamic_nj_per_mm": 0.000263723,
+      "leakage_mw_per_mm": 0.00304337,
+      "wire_width_um": 0.045
+     },
+     "30% Overhead": {
+      "repeater_size": 15.276,
+      "repeater_spacing_mm": 0.204103,
+      "delay_ns_per_mm": 0.207189,
+      "dynamic_nj_per_mm": 0.000249489,
+      "leakage_mw_per_mm": 0.00241184,
+      "wire_width_um": 0.045
+     }
+    },
+    "read_pj_per_bit": 2.63675390625,
+    "write_pj_per_bit": 2.7923789062499997
+   }
+  }
+ ]
+}

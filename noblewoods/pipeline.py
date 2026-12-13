@@ -36,6 +36,7 @@ def compose_pipeline(stages: Sequence[Tuple[str, Workload]]) -> Workload:
     tensors: Dict[str, Tensor] = {}
     metadata: Dict[str, Any] = {"weights": {}, "expert_banks": {}, "collectives": {}, "pipeline_stages": []}
     ops = []
+    origins = {}
     previous_stage_sinks: Tuple[str, ...] = ()
     for index, (label, workload) in enumerate(stages):
         if not re.fullmatch(r"[A-Za-z][\w-]*", label):
@@ -79,6 +80,7 @@ def compose_pipeline(stages: Sequence[Tuple[str, Workload]]) -> Workload:
                 deps = (call_names[op_index - 1],) if op_index else previous_stage_sinks
             depended_on.update(deps)
             acc = tuple(replace(a, tensor=tensors[tensor_map[a.tensor.name]]) for a in op.accesses)
+            origins[call_names[op_index]] = workload.operation_origins.get(op.name, op.name)
             ops.append(replace(op, name=call_names[op_index], accesses=acc, deps=deps,
                                fusion_group=f"{prefix}.{op.fusion_group}" if op.fusion_group else None))
         previous_stage_sinks = tuple(name for name in call_names if name not in depended_on)
@@ -101,7 +103,7 @@ def compose_pipeline(stages: Sequence[Tuple[str, Workload]]) -> Workload:
     metadata.update({"parallelism": dict(mesh), "chips": chips, "scenario": {"phase": last.phase,
                      "batch": last.batch * mesh.get("dp", Parallelism.dp), "seq_len": last.seq_len}})
     return Workload("pipeline:" + "+".join(names), last.phase, last.batch, last.seq_len, last.tokens_per_step,
-                    ops, metadata)
+                    ops, metadata, operation_origins=origins)
 
 
 def evaluate_pipeline(
@@ -115,7 +117,11 @@ def evaluate_pipeline(
         raise EvaluationError("pipeline stages run in order; comm_overlap cannot cross a model stage boundary")
     if placement is not None:
         opts["placement"] = placement
-    report, _ = run_point(hw, compose_pipeline(stages), opts)
+    from noblewoods.fixed_plan import product_decision
+
+    shape = tuple((label, id(workload)) for label, workload in stages)
+    workload = product_decision(("composed pipeline", shape), lambda: compose_pipeline(stages), immutable=True)
+    report, _ = run_point(hw, workload, opts)
     return report
 
 

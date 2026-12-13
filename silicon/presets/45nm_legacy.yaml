@@ -8,6 +8,7 @@ node_nm: 45
 vdd_nom: 1.0
 
 card:
+  comparison_only: true
   path: ../cards/nw45_legacy.lib
   nmos: nmos_45
   pmos: pmos_45
@@ -97,7 +98,7 @@ vertical:
       fF, C_axial = 0.35 + 0.9/p fF, C_diag = 0.25 C_axial, stub = p/2). Not a measurement: at 10 um it is ~17x the
       bond-only C of T. Zheng and M. S. Bakir, 'Benchmarking Frequency-Dependent Parasitics of Fine-Pitch Off-Chip
       I/Os', IEEE TCPMT 12(12):2002-2012, 2022, DOI 10.1109/TCPMT.2022.3223966 ("0.17 fF at 10-um pitch"), and the
-      0.9/p term makes total C rise below ~4 um.
+      0.9/p term makes total C rise below approximately 4 um.
     assumptions:
       "*": "No published parasitics exist for this pad + via + landing stack; these parasitics are assumptions for this device model. FasterCap does not apply to this entry because its pad stack geometry is unspecified. Use the field-solved geometry of 45nm_ptm or 45nm_freepdk45_vtl when applicable. Replace with extraction from a packaging PDK or a measured test vehicle, and sweep bond_scale meanwhile."
   microbump:

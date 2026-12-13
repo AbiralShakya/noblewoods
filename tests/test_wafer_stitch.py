@@ -6,8 +6,12 @@ from types import SimpleNamespace
 import pytest
 
 from noblewoods.cli import main
-from noblewoods.run import load_hw
+from noblewoods.marginal_cache import pricing_cache
+from noblewoods.marginal_kernels import _same_packets
+from noblewoods.marginal_resources import hardware_resources
+from noblewoods.marginal_trace import Trace
 from noblewoods.mappers.base import LevelTraffic
+from noblewoods.run import load_hw
 from noblewoods.wafer import WaferTraffic, _routed_edges, _tree_depths
 
 
@@ -61,7 +65,8 @@ def test_public_wafer_inspection_checks_geometry_and_installed_duplex(tmp_path):
 
 def test_physical_stitch_path_sensitivity_and_energy_reconciliation():
     def point(length):
-        h = load_hw("fabric_wafer_sram", {"system.wafer_stitch.length_mm": length})
+        h = load_hw("fabric_wafer_sram", {"system.wafer_stitch.length_mm": length},
+                    patch={"clock_domains": {"mode": "shared"}})
         route = WaferTraffic(h)
         payload = 8192
         transfer = route.multicast(payload)
@@ -133,6 +138,24 @@ def test_shared_direction_waits_for_link_service_without_repaying_hops():
     assert (sender, predecessor, edge, requested) == (1, 0, ((1, 0), (1, 1)), 0)
     assert ready == pytest.approx(2 * router.period_s)
     assert transfer.seconds == pytest.approx(2 * router.latency_s + 3 * router.period_s)
+
+
+def test_fixed_stitch_packet_reservations_hold_until_a_flit_changes():
+    hw = load_hw("fabric_wafer_sram")
+    router = WaferTraffic(hw, retain_packets=True)
+    left, right = router.nodes[:2]
+    payload = 1.5 * router.bandwidth * router.period_s
+    transfer = router._schedule(((left, (right,), payload),))
+    plan = SimpleNamespace(hardware=hw, kernels=(SimpleNamespace(wafer_transfers=(transfer,)),))
+    rate = next(r for r in hardware_resources(None, hw) if r.kind == "wafer_stitch")
+    with pricing_cache() as cache:
+        with Trace(1.0, -1) as trace:
+            changed = WaferTraffic(rate.apply(1 / trace.variable(1.0, 1.0)))
+            assert _same_packets(plan, changed, cache)
+            assert trace.distance == pytest.approx(1 / 3)
+        changed = WaferTraffic(rate.apply(2.0))
+        assert not _same_packets(plan, changed, cache)
+        assert transfer.reprice(changed).seconds < transfer.seconds
 
 
 def test_collective_returns_data_after_the_gateway_gather():

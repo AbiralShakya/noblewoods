@@ -1,0 +1,36 @@
+hardware:
+  extends: ../systems/two_rank_wire.yaml
+  system:
+    interconnect: null
+    packages: 2
+    ranks_per_package: 1
+    network_host:
+      name: compute
+      available_edge_mm_per_side: 7
+      source: "Reserved edge allocation on the 100 mm² die."
+    network_attachments:
+      pair:
+        reach_mm: 20
+        line_gbps_per_lane: 1
+        line_gbps_per_mm: 4
+        flight_mm_per_ns: 150
+        data_bits: 1
+        line_bits: 1
+        endpoint_latency_ns: 20
+        endpoint_pj_per_line_bit: 1
+        endpoint_idle_w_per_lane: 0
+        source: "Conditional 1-Gb/s duplex-lane design. The legacy boundary omits independent PHY standby."
+    network_endpoint:
+      buffer_tier: local
+      buffer_bytes: 1024
+      io_gbps: 16
+      io_pj_per_bit: 1
+      add_gops: 1
+      add_pj: 1
+      reduction_format: bf16
+      source: "Explicit buffer and arithmetic allocation for the two-rank scenario."
+    network_levels:
+      - {name: pair, topology: ring, group_size: 2, attachment: pair, host: compute,
+         lanes: 8, lane_gbps: 1, links_per_rank: 1, length_mm: 0}
+workload:
+  model: network_pair_reduce.json

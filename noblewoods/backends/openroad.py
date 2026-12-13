@@ -1,7 +1,7 @@
 """OpenROAD backend: MAC-array energy/area from our own RTL placed and routed with OpenROAD.
 
 Numbers come from data/openroad/<platform>_characterization.json, which
-The characterized table uses routed designs (OpenROAD-flow-scripts,
+physical/openroad/scripts/collect.py builds from routed designs (OpenROAD-flow-scripts,
 OpenRCX parasitics) and gate-level switching activity on real Qwen3-0.6B operands or uniform
 random operands. Nothing here is typed in: if a platform/format/activity was not run, the
 functions raise when required characterization is unavailable.
@@ -59,7 +59,11 @@ def _load(platform: str, data_dir: Optional[str] = None) -> Dict[str, Any]:
         raise CharacterizationMissing(
             f"no OpenROAD characterization for platform {platform!r} ({path} missing); "
             "supply a routed characterization table")
-    return json.loads(path.read_text())
+    table = json.loads(path.read_text())
+    identity = table.get("platform") if isinstance(table, dict) else None
+    if identity != platform:
+        raise ValueError(f"OpenROAD table {path.name}: expected {platform!r}, got {identity!r}")
+    return table
 
 
 # PE micro-architectures. "single_cycle": multiply and accumulate in one cycle (INT8 MAC; for FP a

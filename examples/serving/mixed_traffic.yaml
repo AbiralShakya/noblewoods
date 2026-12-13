@@ -1,0 +1,33 @@
+pools:
+  inference:
+    hardware:
+      extends: fabric_hbm
+      clock_domains: {mode: shared}
+    parallelism: {tp: 4}
+stages:
+  - name: prepare
+    pool: inference
+    workload: &model
+      model: ../models/Llama-3.2-1B.config.json
+      phase: prefill
+  - name: generate
+    pool: inference
+    workload:
+      <<: *model
+      phase: decode
+schedule:
+  policy: pipeline
+  requests:
+    context_policy: growing
+    prompt_chunk_tokens: 4
+    mix:
+      - {name: short, prompt_tokens: 8, output_tokens: 2, weight: 3}
+      - {name: long, prompt_tokens: 12, output_tokens: 3, weight: 1}
+  slo: {ttft_s: 0.2, tpot_s: 0.1, attainment: 0.8}
+  simulation:
+    arrival_rates_rps: [100, 1000]
+    arrival_process: regular
+    duration_s: 0.25
+    warmup_s: 0.05
+    max_batch_size: 2
+    priority: decode_first

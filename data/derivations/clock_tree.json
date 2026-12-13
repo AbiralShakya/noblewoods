@@ -1,0 +1,281 @@
+{
+ "routed_comparison": [
+  {
+   "block": "bf16:2x2",
+   "clock_ghz": 0.21045143938261965,
+   "core_side_um": 238.60427489883747,
+   "flops": 324,
+   "model_w": {
+    "local": 0.0004905679963605105,
+    "semi_global": 0.0005734315910958532
+   },
+   "ratio": {
+    "local": 1.212128990107904,
+    "semi_global": 1.416874032891838
+   },
+   "routed_clock_buffers": 98,
+   "routed_clock_w": 0.000404716
+  },
+  {
+   "block": "bf16ma:4x4",
+   "clock_ghz": 0.39946312156461716,
+   "core_side_um": 391.18921253020255,
+   "flops": 2084,
+   "model_w": {
+    "local": 0.005277273515250929,
+    "semi_global": 0.005862955258380801
+   },
+   "ratio": {
+    "local": 1.249443264259045,
+    "semi_global": 1.3881088283686815
+   },
+   "routed_clock_buffers": 648,
+   "routed_clock_w": 0.0042237
+  },
+  {
+   "block": "bf16ma:8x8",
+   "clock_ghz": 0.3985540459213972,
+   "core_side_um": 763.3046573944116,
+   "flops": 7816,
+   "model_w": {
+    "local": 0.02092776613954137,
+    "semi_global": 0.02387548335037732
+   },
+   "ratio": {
+    "local": 1.3012902454087076,
+    "semi_global": 1.4845795476260464
+   },
+   "routed_clock_buffers": 2490,
+   "routed_clock_w": 0.01608232
+  },
+  {
+   "block": "e4m3ma:4x4",
+   "clock_ghz": 0.39779146180406383,
+   "core_side_um": 391.0,
+   "flops": 1700,
+   "model_w": {
+    "local": 0.004559881511981756,
+    "semi_global": 0.0052225157761775
+   },
+   "ratio": {
+    "local": 1.302454880471454,
+    "semi_global": 1.491725419432075
+   },
+   "routed_clock_buffers": 532,
+   "routed_clock_w": 0.00350099
+  },
+  {
+   "block": "e4m3ma:8x8",
+   "clock_ghz": 0.39624361057177954,
+   "core_side_um": 760.9546635641311,
+   "flops": 6280,
+   "model_w": {
+    "local": 0.01675069140992708,
+    "semi_global": 0.019110460218073458
+   },
+   "ratio": {
+    "local": 1.2675782316936781,
+    "semi_global": 1.4461494619691873
+   },
+   "routed_clock_buffers": 2059,
+   "routed_clock_w": 0.01321472
+  },
+  {
+   "block": "int8:16x16",
+   "clock_ghz": 0.6623086755813414,
+   "core_side_um": 739.4349193810095,
+   "flops": 14336,
+   "model_w": {
+    "local": 0.059257631564684686,
+    "semi_global": 0.06532029419869653
+   },
+   "ratio": {
+    "local": 1.2970547311707161,
+    "semi_global": 1.4297567147853194
+   },
+   "routed_clock_buffers": 4293,
+   "routed_clock_w": 0.0456863
+  },
+  {
+   "block": "int8:4x4",
+   "clock_ghz": 0.6684491978609626,
+   "core_side_um": 185.21447027702777,
+   "flops": 896,
+   "model_w": {
+    "local": 0.003712745357820231,
+    "semi_global": 0.004087385553567328
+   },
+   "ratio": {
+    "local": 1.2990529726036832,
+    "semi_global": 1.4301358810819051
+   },
+   "routed_clock_buffers": 281,
+   "routed_clock_w": 0.00285804
+  },
+  {
+   "block": "int8:8x8",
+   "clock_ghz": 0.670317663540752,
+   "core_side_um": 371.31926963194354,
+   "flops": 3584,
+   "model_w": {
+    "local": 0.014961291970381844,
+    "semi_global": 0.016500449352338974
+   },
+   "ratio": {
+    "local": 1.3338764639618632,
+    "semi_global": 1.4711002953121297
+   },
+   "routed_clock_buffers": 1073,
+   "routed_clock_w": 0.011216400000000001
+  }
+ ],
+ "spice": {
+  "domain_skew": {
+   "model_ps": 71.29573970478063,
+   "spice_ps": 76.96795
+  },
+  "layer": "M6",
+  "sensitivity": "each bench choice varied alone: source edge 10 and 40 ps, 16 pi sections per segment, second and fourth cycle, 40 % and 60 % strobe, 0.25 GHz clock",
+  "simulator": "ngspice-47",
+  "stimulus": "Pulse clock at 0.5 GHz with the stated edge through a logical-effort pre-driver on a separate rail; tree and root-gate charge measured over one period after two settling periods.",
+  "strobe": "50 % Vdd crossings of root input and first and last leaf, third rising and falling edges",
+  "technology": "45nm_freepdk45_vtl",
+  "tiles": {
+   "tile_a": {
+    "bench_sensitivity": {
+     "clock_0p25ghz": {
+      "energy_pj_per_cycle": 0.009074394752278003,
+      "insertion_delay_ps": 0.007651151182379801
+     },
+     "edge_10ps": {
+      "energy_pj_per_cycle": 0.00013904137817721818,
+      "insertion_delay_ps": 0.000397766269420341
+     },
+     "edge_40ps": {
+      "energy_pj_per_cycle": 0.001036418888685331,
+      "insertion_delay_ps": 0.003349815935608902
+     },
+     "ladder_16pi": {
+      "energy_pj_per_cycle": 1.4535978070551181e-05,
+      "insertion_delay_ps": -0.0004601609783492222
+     },
+     "strobe_40pct": {
+      "energy_pj_per_cycle": 0.0,
+      "insertion_delay_ps": 0.0003080738753351575
+     },
+     "strobe_60pct": {
+      "energy_pj_per_cycle": 0.0,
+      "insertion_delay_ps": 0.00032757222187540513
+     },
+     "window_cycle_2": {
+      "energy_pj_per_cycle": -0.0005828452413033647,
+      "insertion_delay_ps": -0.0008735259250017835
+     },
+     "window_cycle_4": {
+      "energy_pj_per_cycle": 0.001157600736017006,
+      "insertion_delay_ps": 0.0011231047607160871
+     }
+    },
+    "error": {
+     "energy_pj_per_cycle": -0.08911641660917591,
+     "insertion_delay_ps": -0.07664665302522655
+    },
+    "leaves": 64,
+    "model": {
+     "energy_pj_per_cycle": 5.486866186413424,
+     "insertion_delay_ps": 118.38867273571756,
+     "leakage_w": 5.5375179922787915e-05
+    },
+    "plan": {
+     "cycle": 3,
+     "edge_ps": 20.0,
+     "inversions": 8,
+     "n_pi": 4,
+     "period_ps": 2000.0,
+     "threshold": 0.5,
+     "window_ps": [
+      4500.0,
+      6500.0
+     ]
+    },
+    "side_um": 1500.0,
+    "spice": {
+     "energy_pj_per_cycle": 6.023674470000001,
+     "fall_ps": 128.312,
+     "insertion_delay_ps": 128.216,
+     "leaf_spread_ps": 0.19200000000000728,
+     "leakage_w": 4.721629e-05,
+     "rise_ps": 128.12
+    }
+   },
+   "tile_b": {
+    "bench_sensitivity": {
+     "clock_0p25ghz": {
+      "energy_pj_per_cycle": 0.008489076471612345,
+      "insertion_delay_ps": 0.008573009119371422
+     },
+     "edge_10ps": {
+      "energy_pj_per_cycle": -0.0020465523135840824,
+      "insertion_delay_ps": 0.0009346697093841616
+     },
+     "edge_40ps": {
+      "energy_pj_per_cycle": 0.005919317984913963,
+      "insertion_delay_ps": 0.008659841691537551
+     },
+     "ladder_16pi": {
+      "energy_pj_per_cycle": 0.00015324280832951231,
+      "insertion_delay_ps": -0.000401966513847718
+     },
+     "strobe_40pct": {
+      "energy_pj_per_cycle": 0.0,
+      "insertion_delay_ps": 0.0009385722968970889
+     },
+     "strobe_60pct": {
+      "energy_pj_per_cycle": 0.0,
+      "insertion_delay_ps": 0.001001989343984766
+     },
+     "window_cycle_2": {
+      "energy_pj_per_cycle": -0.0007396152117412624,
+      "insertion_delay_ps": -0.0012683409417529878
+     },
+     "window_cycle_4": {
+      "energy_pj_per_cycle": 0.001250025191009252,
+      "insertion_delay_ps": 0.0016673805149660659
+     }
+    },
+    "error": {
+     "energy_pj_per_cycle": 0.021509207972333355,
+     "insertion_delay_ps": -0.08107853799438347
+    },
+    "leaves": 16,
+    "model": {
+     "energy_pj_per_cycle": 0.9378327899128651,
+     "insertion_delay_ps": 47.09293303093693,
+     "leakage_w": 9.175688974475253e-06
+    },
+    "plan": {
+     "cycle": 3,
+     "edge_ps": 20.0,
+     "inversions": 4,
+     "n_pi": 4,
+     "period_ps": 2000.0,
+     "threshold": 0.5,
+     "window_ps": [
+      4500.0,
+      6500.0
+     ]
+    },
+    "side_um": 600.0,
+    "spice": {
+     "energy_pj_per_cycle": 0.9180854979999998,
+     "fall_ps": 51.3949,
+     "insertion_delay_ps": 51.24805,
+     "leaf_spread_ps": 0.2937000000000012,
+     "leakage_w": 7.712826000000001e-06,
+     "rise_ps": 51.1012
+    }
+   }
+  },
+  "window": "one clock period starting a quarter period before the third rising edge"
+ }
+}

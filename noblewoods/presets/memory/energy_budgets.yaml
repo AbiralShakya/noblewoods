@@ -1,0 +1,20 @@
+core:
+  read_pj_per_dq_bit: 0.5
+  write_pj_per_dq_bit: 0.5
+  activation_precharge_pj_per_page: 500
+  refresh_pj_per_bank: 1000
+  source: "Design: conditional core energy targets per physical DQ bit, opened and closed page, and bank refresh. These are independent budget terms at the array boundary. DQ I/O, host logic and channel energy are separate."
+
+standby:
+  hbm:
+    watts_per_instance: 1
+    source: "Design: 1 W per installed stack for average background excluding periodic refresh, from an independently allocated stack power budget."
+  lpddr:
+    watts_per_instance: 0.1
+    source: "Design: 100 mW per installed parallel board/package device for average background excluding periodic refresh."
+  ddr:
+    watts_per_instance: 0.5
+    source: "Design: 500 mW per populated rank subchannel for average background excluding periodic refresh."
+  sedram:
+    watts_per_instance: 1
+    source: "Design: 1 W per installed bonded memory stack for average background excluding periodic refresh."

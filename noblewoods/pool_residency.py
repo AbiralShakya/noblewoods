@@ -4,10 +4,12 @@ from collections import defaultdict
 from dataclasses import dataclass, field, replace
 from itertools import chain
 
+from noblewoods import physical_placement
 from noblewoods.evaluate import (_allocation_extent, _buffer_reservations, _pinned_level, _residency_class_limits,
                                  _stack_fusion, classify_transients, fused_groups, local_level, plan_residency)
-from noblewoods.ir import Access, Tensor
+from noblewoods.ir import Access, Op, Tensor
 from noblewoods.mappers.base import level_capacity
+from noblewoods.mappers.vector import bind_rotary_tables
 from noblewoods.placement import prepare_placement
 from noblewoods.stacks import load_stack
 
@@ -23,6 +25,10 @@ class PoolResidence:
     programs: dict = field(default_factory=dict)
     planning_options: dict = field(default_factory=dict)
     _occupancy: dict | None = field(default=None, repr=False)
+    region_layouts: dict = field(default_factory=dict)
+    region_explicit: frozenset = frozenset()
+    region_ends: dict = field(default_factory=dict)
+    region_usage: dict = field(default_factory=dict)
 
     def options(self, stage, workload, rules, options):
         """Keep peer data and the largest reachable cache extent resident throughout a round."""
@@ -39,7 +45,7 @@ class PoolResidence:
 
         # Only the placement and wafer layout are needed. Energy-only and
         # boundary options do not change where an object is stored.
-        skipped = {"allow_mixed_terms", "link_activity", "floor_boundary", "_mapping_observer",
+        skipped = {"allow_mixed_terms", "link_activity", "link_miller", "floor_boundary", "_mapping_observer",
                    "_pool_reserved_regions"}
         kwargs = {key: value for key, value in options.items() if key not in skipped}
         if rules:
@@ -85,6 +91,9 @@ class PoolResidence:
 
     def _tier_options(self, stage, workload, rules, options):
         banks = self.partition_banks.get(stage, ())
+        workload = bind_rotary_tables(workload, self.hardware, options.get("mapper"),
+                                      options.get("mapper_options"), options.get("stack"),
+                                      resident_inputs=self.homes[stage])
         prepared, _, _ = prepare_placement(workload, rules, partition_banks=banks)
         tensors = prepared.tensors()
         pins = dict(options.get("pin") or {})
@@ -103,8 +112,27 @@ class PoolResidence:
                     raise ValueError(f"stage {stage}: {name!r} needs {extent:g} B beyond its compiled "
                                      f"shared extent of {record.bytes:g} B")
                 other[record.level] -= extent
+        addresses = self._address_options(stage, tensors)
         return {**options, "pin": pins, "_pool_reserved_bytes": other,
+                **({"_pool_address_layout": addresses} if addresses is not None else {}),
                 **({"_pool_partition_banks": banks} if banks else {})}
+
+    def _address_options(self, stage, tensors):
+        if not self.region_usage:
+            return None
+        peers = {tier: list(sizes) for tier, sizes in self.region_usage.items()}
+        explicit, defaults = {}, {}
+        levels = {level.name: level for level in self.hardware.memory}
+        for name, record in self.homes[stage].items():
+            shared = self.region_layouts.get(record.tensor)
+            if name not in tensors or shared is None:
+                continue
+            target = explicit if record.tensor in self.region_explicit else defaults
+            target[name] = shared
+            extent = tensors[name].bytes
+            for region, amount in physical_placement.resident_regions(levels[record.level], extent, shared).items():
+                peers[record.level][region] -= amount
+        return physical_placement.SharedAddresses(explicit, defaults, self.region_ends, peers)
 
 
 @dataclass
@@ -114,6 +142,7 @@ class _PoolTensor:
     restricted: bool
     users: set
     traffic: float = field(default_factory=float)
+    address: physical_placement.Placement | None = None
 
 
 def plan_pool_residence(hw, stages, options, *, owners=None, variants=()):
@@ -148,9 +177,15 @@ def plan_pool_residence(hw, stages, options, *, owners=None, variants=()):
     # A shared checkpoint bank is one physical allocation. When any consumer
     # partitions it, every stage must address the same expert shards.
     partitions = {label: tuple(sorted(split_by_model[owners.get(label, (label, label))[0]])) for label in stages}
+    addressed_tiers = set()
     for label, (workload, rules) in programs:
+        workload = bind_rotary_tables(workload, hw, options.get("mapper"), options.get("mapper_options"), stack)
         prepared, preferences, aliases = prepare_placement(workload, rules, partition_banks=partitions[label])
         tensors = prepared.tensors()
+        if physical_placement.has_slices(rules) and (stripe or stack is not None or partitions[label]):
+            raise ValueError("placement.slices requires stable rank-local physical residence")
+        addresses = physical_placement.declared_regions(hw, prepared, rules)
+        addressed_tiers.update(layout.tier for layout in addresses.values())
         retained = prepared.retained_activations()
         persistent = {n for n, t in tensors.items() if t.cls != "activation" or n in retained}
         groups = fused_groups(hw, prepared)
@@ -164,7 +199,7 @@ def plan_pool_residence(hw, stages, options, *, owners=None, variants=()):
         legacy_accesses = {ij: value for ij, value in transient.items() if prepared.ops[ij[0]].fusion_group in legacy}
         staging, scratch = _buffer_reservations(hw, prepared, legacy, legacy_accesses, local_level(hw))
         static = {m.name: staging.get(m.name, 0) + scratch.get(m.name, 0) for m in hw.memory}
-        available = {m.name: level_capacity(hw, m) - static[m.name] for m in hw.memory}
+        available = {m.name: level_capacity(hw, m) - static[m.name] for m in hw.memory if m.kind != "cache"}
         forced = {}
         traffic = defaultdict(float)
         for op in prepared.ops:
@@ -176,9 +211,12 @@ def plan_pool_residence(hw, stages, options, *, owners=None, variants=()):
             # A peer may explicitly place a shared object in any physically
             # eligible tier. Automatic placement defaults govern an object only
             # when none of its consumers declares a binding policy.
-            available_levels = tuple(m.name for m in hw.memory if name in persistent or
-                                     m.name not in automatic or tensor.cls in automatic[m.name])
+            available_levels = tuple(m.name for m in hw.memory if m.kind != "cache" and (
+                name in persistent or m.name not in automatic or tensor.cls in automatic[m.name]))
             legal = (fixed,) if fixed else levels or available_levels
+            for tier in legal:
+                if any(m.name == tier and m.kind == "cache" for m in hw.memory):
+                    raise ValueError(f"placement.level: {tier!r} is hardware-managed and cannot hold allocated tensors")
             legal = tuple(t for t in legal if t not in limits or tensor.cls in limits[t])
             if name in persistent:
                 immutable = tensor.cls in ("weight", "embedding_table")
@@ -201,6 +239,12 @@ def plan_pool_residence(hw, stages, options, *, owners=None, variants=()):
                     entry.restricted |= bool(fixed or levels)
                     if tensor.bytes > entry.tensor.bytes:
                         entry.tensor = replace(entry.tensor, bytes=tensor.bytes)
+                if address := addresses.get(name):
+                    if entry.address is not None and (address.tier, address.addresses) != (
+                        entry.address.tier, entry.address.addresses
+                    ):
+                        raise ValueError(f"{address.field}: shared tensor {name!r} has conflicting physical slices")
+                    entry.address = address
                 if not entry.levels:
                     raise ValueError(f"shared tensor {name!r} has no common eligible tier; "
                                      "use compatible placement across its stages")
@@ -220,7 +264,9 @@ def plan_pool_residence(hw, stages, options, *, owners=None, variants=()):
 
     persistent_accesses = [Access(entry.tensor, read_bytes=entry.traffic) for entry in physical.values()]
     preferences = {entry.tensor.name: entry.levels for entry in physical.values() if entry.restricted}
-    catalog = replace(workload, ops=[replace(workload.ops[0], accesses=tuple(persistent_accesses))], meta={})
+    inventory = Op("pool residence", "gather", workload.phase, float(), workload.ops[0].compute_fmt,
+                   tuple(persistent_accesses))
+    catalog = replace(workload, ops=[inventory], meta={})
     _, records, used = plan_residency(hw, catalog, priority=options.get("priority"), preferred=preferences,
                                       allowed_classes=options.get("allowed_classes"), reserved_bytes=reserved)
     by_name = {record.tensor: record for record in records}
@@ -231,4 +277,34 @@ def plan_pool_residence(hw, stages, options, *, owners=None, variants=()):
     calls = defaultdict(list)
     for label, program in programs:
         calls[label].append(program)
-    return PoolResidence(homes, used, stripe, partitions, installed, dict(calls), dict(options))
+    result = PoolResidence(homes, used, stripe, partitions, installed, dict(calls), dict(options))
+    if addressed_tiers:
+        _compile_addresses(hw, physical, by_name, addressed_tiers, result)
+    return result
+
+
+def _compile_addresses(hw, physical, by_name, addressed_tiers, result):
+    levels = {level.name: level for level in hw.memory if level.name in addressed_tiers}
+    layouts, explicit = {}, set()
+    for entry in physical.values():
+        record = by_name[entry.tensor.name]
+        level = levels.get(record.level)
+        if level is None or not record.bytes:
+            continue
+        if entry.address is not None:
+            if record.bytes != entry.address.extent:
+                raise ValueError(f"{entry.address.field}: shared tensor {entry.tensor.name!r} needs one "
+                                 f"slice extent covering its {record.bytes:g} B reservation")
+            layouts[record.tensor] = entry.address
+            explicit.add(record.tensor)
+        else:
+            layouts[record.tensor] = physical_placement.default_layout(level, record.bytes)
+    granules = {name: level.access_granularity_bytes or 1 for name, level in levels.items()}
+    ends = physical_placement.bind_addresses(layouts, layouts, granules=granules)
+    usage = {tier: [0] * physical_placement.region_count(level) for tier, level in levels.items()}
+    for (tier, region), end in ends.items():
+        usage[tier][region] = end
+    result.region_layouts = layouts
+    result.region_explicit = frozenset(explicit)
+    result.region_ends = ends
+    result.region_usage = usage

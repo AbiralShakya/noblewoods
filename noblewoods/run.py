@@ -20,8 +20,8 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from noblewoods.evaluate import (EvaluationError, Report, apply_overrides, evaluate, git_info, hardware_sources,
                                  sensitivity, tool_versions)
-from noblewoods.ir import Access, FORMAT_BITS, Op, Parallelism, Precision, Scenario, Tensor, Workload
-from noblewoods.ir import SoftmaxReduction
+from noblewoods.ir import Access, FORMAT_BITS, Op, Parallelism, Precision, Scenario, Tensor, Workload, ordered_spans
+from noblewoods.ir import RotaryTable, SoftmaxReduction
 from noblewoods.presets import HW_DIR, resolve_hardware_path
 from noblewoods.spec import HardwareSpec, hardware_from_dict, load_yaml
 
@@ -121,20 +121,40 @@ def compose_patches(*patches: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
 
 
 def load_hw(ref: Union[str, Path, Mapping[str, Any]], overrides: Optional[Mapping[str, Any]] = None,
-            patch: Union[None, Mapping[str, Any], Sequence[Mapping[str, Any]]] = None) -> HardwareSpec:
+            patch: Union[None, Mapping[str, Any], Sequence[Mapping[str, Any]]] = None,
+            *, retain_declaration: bool = False) -> HardwareSpec:
     """Load a preset/YAML (or an already-parsed dict), apply ``patch`` (a dict, or a list of
     dicts applied in order) then ``overrides``."""
+    return _compile_hardware(_hardware_definition(ref, patch), overrides, retain_declaration=retain_declaration)
+
+
+def _hardware_definition(ref, patch=None):
+    from noblewoods.design import _hardware, _read_mapping
+
     if isinstance(ref, Mapping):
-        d = dict(ref)
+        d = _hardware(dict(ref), Path.cwd())
     else:
-        d = load_yaml(resolve_hardware_path(ref))
+        path = resolve_hardware_path(ref).resolve()
+        d = _hardware(_read_mapping(path, check_finite=False), path.parent, frozenset({path}))
     for p in ([patch] if isinstance(patch, Mapping) else list(patch or [])):
-        d = _merge(d, dict(p))
+        if d.get("format") in ("noblewoods.rates/1", "noblewoods.fabric/1"):
+            from noblewoods.rate_evidence import merge_rate_patch, resolve_documents
+
+            d = merge_rate_patch(d, resolve_documents(dict(p), Path.cwd()), _merge)
+        else:
+            d = _merge(d, dict(p))
+    return d
+
+
+def _compile_hardware(d, overrides, *, retain_declaration=False):
     if d.get("format") == "noblewoods.fabric/1" and overrides:
         from noblewoods.fabric import override_fabric
 
-        return hardware_from_dict(override_fabric(d, overrides))
+        d = override_fabric(d, overrides)
+        overrides = None
     hw = hardware_from_dict(d)
+    if retain_declaration and d.get("format") == "noblewoods.fabric/1":
+        hw = dataclasses.replace(hw, meta={**hw.meta, "fabric_declaration": d})
     if overrides:
         hw = apply_overrides(hw, overrides)
     return hw
@@ -145,7 +165,10 @@ def load_hw(ref: Union[str, Path, Mapping[str, Any]], overrides: Optional[Mappin
 # ======================================================================================
 
 def workload_to_dict(wl: Workload) -> Dict[str, Any]:
-    tensors = [dataclasses.asdict(t) for t in wl.tensors().values()]
+    tensors = [{key: value for key, value in dataclasses.asdict(tensor).items()
+                if key != "rotary_position_range" or value is not None} for tensor in wl.tensors().values()]
+    if wl.expert_program:
+        raise ValueError("workload.build.expert_routing: use the model and routing config to reproduce dynamic calls")
     ops = []
     for op in wl.ops:
         d = {f.name: getattr(op, f.name) for f in dataclasses.fields(op) if f.name != "accesses"}
@@ -154,6 +177,8 @@ def workload_to_dict(wl: Workload) -> Dict[str, Any]:
                          for a in op.accesses]
         if op.softmax_reduction is not None:
             d["softmax_reduction"] = dataclasses.asdict(op.softmax_reduction)
+            if op.softmax_reduction.queries_per_head is None:
+                d["softmax_reduction"].pop("queries_per_head")
         else:
             del d["softmax_reduction"]
         for k in ("deps", "stack_roles", "stack_group_roles"):
@@ -162,6 +187,20 @@ def workload_to_dict(wl: Workload) -> Dict[str, Any]:
             d["vector_dependency"] = list(op.vector_dependency)
         else:
             del d["vector_dependency"]
+        if op.vector_schedule is None:
+            del d["vector_schedule"], d["vector_accesses"]
+        else:
+            d["vector_accesses"] = [{key: value for key, value in dataclasses.asdict(access).items()
+                                     if key not in ("value_stride_bytes", "packed_fmt", "group_offsets_bytes") or value is not None}
+                                    for access in op.vector_accesses]
+        if op.rotary_table is None:
+            del d["rotary_table"]
+        else:
+            d["rotary_table"] = dataclasses.asdict(op.rotary_table)
+        if op.ordered_spans:
+            d["ordered_spans"] = [dataclasses.asdict(span) for span in op.ordered_spans]
+        else:
+            del d["ordered_spans"]
         ops.append(d)
     return {"format": WORKLOAD_FORMAT, "name": wl.name, "phase": wl.phase, "batch": wl.batch,
             "seq_len": wl.seq_len, "tokens_per_step": wl.tokens_per_step, "meta": dict(wl.meta),
@@ -194,6 +233,8 @@ def workload_from_dict(d: Mapping[str, Any]) -> Workload:
                                None if ob is None else float(ob)))
         if "deps" in o:
             o["deps"] = tuple(o["deps"])
+        if "ordered_spans" in o:
+            o["ordered_spans"] = ordered_spans(o["ordered_spans"])
         if "vector_dependency" in o:
             chain = o["vector_dependency"]
             if not isinstance(chain, list) or not all(isinstance(cls, str) for cls in chain):
@@ -204,7 +245,48 @@ def workload_from_dict(d: Mapping[str, Any]) -> Workload:
             if not isinstance(reduction, dict) or set(reduction) - {f.name for f in dataclasses.fields(SoftmaxReduction)}:
                 raise ValueError(f"op {o['name']!r}: invalid softmax_reduction fields")
             o["softmax_reduction"] = SoftmaxReduction(**reduction)
-        ops.append(Op(accesses=tuple(accs), **o))
+        if "rotary_table" in o:
+            table = o["rotary_table"]
+            if (not isinstance(table, dict) or set(table) != {f.name for f in dataclasses.fields(RotaryTable)}
+                or not isinstance(table["heads"], (tuple, list))):
+                raise ValueError(f"op {o['name']!r}.rotary_table has invalid fields")
+            o["rotary_table"] = RotaryTable(**{**table, "heads": tuple(table["heads"])})
+        if "vector_accesses" in o:
+            from noblewoods.ir import VectorAccess
+
+            field = f"op {o.get('name')!r}.vector_accesses"
+            accesses = o["vector_accesses"]
+            if not isinstance(accesses, list) or any(not isinstance(a, dict)
+                or not {"index", "direction", "projection"} <= set(a)
+                or set(a) - {field.name for field in dataclasses.fields(VectorAccess)} for a in accesses):
+                raise ValueError(f"{field} needs a list of records containing index, direction and projection")
+            o["vector_accesses"] = tuple(VectorAccess(**access) for access in accesses)
+        op = Op(accesses=tuple(accs), **o)
+        if op.vector_schedule is not None:
+            bindings = {(access.index, access.direction): access for access in op.vector_accesses}
+            path = f"op {op.name!r}.vector_accesses"
+            if any(type(size) is not int or size <= 0 for size in (op.m, op.n, op.count)):
+                raise ValueError(f"{path} needs positive integer m, n and count extents")
+            for index, access in enumerate(op.accesses):
+                for direction, size in (("read", access.read_bytes), ("write", access.write_bytes)):
+                    if not size:
+                        continue
+                    binding = bindings.pop((index, direction), None)
+                    if binding is None:
+                        raise ValueError(f"{path} is missing the {direction} projection for access {index}")
+                    projection = () if binding.projection == "scalar" else binding.projection
+                    points = math.prod(getattr(op, axis) for axis in projection) * op.count
+                    packed = binding.values_per_index * FORMAT_BITS[access.tensor.fmt] / 8
+                    expected = points * packed
+                    if size != expected:
+                        raise ValueError(f"{path} {direction} {index} projects {expected:g} B but declares {size:g} B")
+                    end = max(start + length for start, length in binding.byte_ranges(points, packed))
+                    if end > access.tensor.bytes:
+                        raise ValueError(f"{path} {direction} {index} of {access.tensor.name!r} ends at {end:g} B "
+                                         f"beyond its {access.tensor.bytes:g} B extent")
+            if bindings:
+                raise ValueError(f"{path} names an absent directional access")
+        ops.append(op)
     wl = Workload(name=d["name"], phase=d["phase"], batch=int(d["batch"]), seq_len=int(d["seq_len"]),
                   tokens_per_step=int(d["tokens_per_step"]), ops=ops, meta=dict(d.get("meta", {})))
     wl.fusion_group_kinds()
@@ -262,7 +344,7 @@ BUILD_FLAGS = {"gdn_chunk_size": "--gdn-chunk-size N", "muon_ns_iterations": "--
                "attention_impl": "--attention-impl skip_masked|dense_masked"}
 
 
-def build_options(stated: Optional[Mapping[str, Any]] = None) -> Any:
+def build_options(stated: Optional[Mapping[str, Any]] = None, *, base_dir: Optional[Path] = None) -> Any:
     """``workloads.builders.BuildOptions`` from a ``build:`` mapping (CLI flags or experiment YAML).
     Unknown keys raise; ``expert_probs`` may be a JSON/YAML file path ({layer: [P(expert)]})."""
     from workloads.builders import BuildOptions
@@ -272,8 +354,32 @@ def build_options(stated: Optional[Mapping[str, Any]] = None) -> Any:
     unknown = sorted(set(stated) - set(names))
     if unknown:
         raise ValueError(f"unknown build option(s) {unknown}; workloads.builders.BuildOptions has {names}")
+    from workloads.expert_routing import FIELD, PROBS, layer_map
+
+    def read_routing(path, field):
+        from noblewoods.design import _read_mapping
+
+        if not isinstance(path, (str, Path)) or not str(path):
+            raise ValueError(f"{field}: expected a file path")
+        try:
+            return _read_mapping((base_dir or Path.cwd()) / path)
+        except (OSError, ValueError) as exc:
+            raise ValueError(f"{field}: {exc}") from None
+
     if isinstance(stated.get("expert_probs"), (str, Path)):
-        stated["expert_probs"] = {int(k): list(v) for k, v in load_yaml(stated["expert_probs"]).items()}
+        contents = read_routing(stated["expert_probs"], PROBS)
+        stated["expert_probs"] = layer_map(contents, PROBS, legacy=True)
+    for key, field in (("expert_probs", PROBS), ("expert_routing", FIELD)):
+        if key in stated and stated[key] is None:
+            raise ValueError(f"{field}: omit the field or provide routing data")
+    routing = stated.get("expert_routing")
+    if isinstance(routing, Mapping) and "file" in routing:
+        if {"layers", "default"} & routing.keys():
+            raise ValueError(f"{FIELD}.file: choose a file or inline layers/default")
+        contents = read_routing(routing["file"], f"{FIELD}.file")
+        if unknown := sorted(set(contents) - {"layers", "default"}, key=str):
+            raise ValueError(f"{FIELD}.file.{unknown[0]}: expected layers and/or default")
+        stated["expert_routing"] = {**{k: v for k, v in routing.items() if k != "file"}, **contents}
     return BuildOptions(**stated)
 
 
@@ -282,7 +388,8 @@ def build_hint(message: str) -> str:
     fields = list(dict.fromkeys(re.findall(r"BuildOptions\.(\w+)", message)))
     if not fields:
         return message
-    how = [f"workload.build.{field}" for field in fields]
+    how = [f"{BUILD_FLAGS.get(f, f'--build {f}=VALUE')} on noblewoods run / calibrate / sweep, or "
+           f"build: {{{f}: VALUE}} in the experiment YAML" for f in fields]
     return f"{message}. Pass {'; '.join(how)}"
 
 
@@ -297,6 +404,9 @@ def _fixed_precision(table):
     roles = {"weight": "weights", "embedding_table": "weights", "activation": "activations",
              "kv_cache": "kv_cache", "recurrent_state": "state"}
     formats = {role: set() for role in _INFERENCE_FORMATS}
+    if table.phase in ("train", "train_fwd", "train_bwd", "optimizer"):
+        roles.update(dict.fromkeys(("master_weight", "gradient", "optimizer_state"), "optimizer"))
+        formats["optimizer"] = set()
     for tensor in table.tensors().values():
         if tensor.cls in roles:
             formats[roles[tensor.cls]].add(tensor.fmt)
@@ -351,6 +461,10 @@ def _resolve_runtime_files(options: Dict[str, Any], root: Path) -> None:
     if isinstance(link_activity, str):
         options["link_activity"] = _declared_ref(
             link_activity, root, "link activity", named="derived" if link_activity == "derived" else None)
+    link_miller = options.get("link_miller")
+    if isinstance(link_miller, str):
+        options["link_miller"] = _declared_ref(
+            link_miller, root, "link Miller factor", named="derived" if link_miller == "derived" else None)
 
 
 class ModelSource:
@@ -373,6 +487,9 @@ class ModelSource:
             self.ref = _declared_ref(self.ref, base_dir, "model", named=self.ref if is_hub_repo_id(self.ref) else None)
         path = self.local_path
         if is_op_table(path):
+            for key in ("expert_probs", "expert_routing"):
+                if key in self.build:
+                    raise ValueError(f"workload.build.{key}: use a model configuration to build expert routing")
             self.fixed = workload_from_dict(json.loads(path.read_text()))
             self.fixed_precision = _fixed_precision(self.fixed)
             self.fixed.meta.setdefault("source", {"op_table": str(path.resolve())})
@@ -386,7 +503,7 @@ class ModelSource:
     def is_fixed(self) -> bool:
         return self.fixed is not None
 
-    def model_config(self):
+    def model_config(self, *, training=False):
         """Resolve and cache the model config, including its pinned revision."""
         if self.fixed is not None:
             raise ValueError("an operation table has no model config")
@@ -394,13 +511,20 @@ class ModelSource:
             from workloads.hf import HubCacheMiss, load_config
 
             try:
-                self.cfg = load_config(self.ref, revision=self.revision, base_dir=self.base_dir)
+                self.cfg = load_config(self.ref, revision=self.revision, base_dir=self.base_dir,
+                                       routed=self.build.get("expert_routing") is not None, training=training)
             except HubCacheMiss as e:
                 raise HubCacheMiss(f"workload.model {self.ref!r} (workload.revision "
                                    f"{self.revision or 'main'!r}) cannot be read offline: {e}") from None
         return self.cfg
 
-    def workload(self, scenario: Optional[Scenario]) -> Workload:
+    def workload(self, scenario: Optional[Scenario], *, training_local_group=None) -> Workload:
+        from noblewoods.fixed_plan import product_decision
+
+        key = ("model workload", self.local_path, self.revision, repr(self.build), scenario, training_local_group)
+        return product_decision(key, lambda: self._build_workload(scenario, training_local_group), immutable=True)
+
+    def _build_workload(self, scenario, training_local_group):
         if self.fixed is not None:
             return self.fixed
         try:
@@ -411,9 +535,9 @@ class ModelSource:
                 f"({e}); pass an op-table JSON instead") from e
         cfg = self.model_config()
         if self._options is None:
-            self._options = build_options(self.build)
+            self._options = build_options(self.build, base_dir=self.base_dir)
         try:
-            wl = build_workload(cfg, scenario, self._options)
+            wl = build_workload(cfg, scenario, self._options, _training_local_group=training_local_group)
         except ValueError as e:
             if "BuildOptions." in str(e):
                 raise EvaluationError(build_hint(str(e))) from e
@@ -545,6 +669,7 @@ def verify_mapper(hw: HardwareSpec, wl: Workload, mapper: str, n: int, reference
     from noblewoods.mappers import is_available
 
     opts = dict(options or {})
+    opts.pop("marginal", None)
     if reference is None and isinstance(opts.get("mapper"), str):
         reference = opts["mapper"]
     ref_name = reference or "configured"
@@ -601,22 +726,83 @@ def _finish_mapper_check(out: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def run_point(hw: HardwareSpec, wl: Workload, options: Optional[Mapping[str, Any]] = None,
-              sens: Union[None, bool, Mapping[str, Any]] = None) -> Tuple[Report, Optional[Dict[str, Any]]]:
+              sens: Union[None, bool, Mapping[str, Any]] = None, *,
+              cache_sensitivity=False) -> Tuple[Report, Optional[Dict[str, Any]]]:
     opts = dict(options or {})
     opts.pop("allow_mixed_terms", None)          # a sweep / Pareto setting, not an evaluate() option
     la = opts.get("link_activity")
     if isinstance(la, str):
-        # "derived" (or a JSON path): each tensor's measured bit-toggle activity by class and format
-        # (noblewoods/derivations/link_activity.py); unmeasured ones stay at the link's activity
+        from noblewoods.default_assumptions import use_default
         from noblewoods.derivations import link_activity as _la
 
-        opts["link_activity"] = _la.activity_map(wl, _la.table_from_json(_la.JSON_PATH if la == "derived" else Path(la)))
-    rep = evaluate(hw, wl, **opts)
+        table = _la.table_from_json(_la.JSON_PATH if la == "derived" else Path(la))
+        activity = _la.activity_map(wl, table)
+        if la == "derived":
+            basis = ("Software bit-transition probes provide a nominal value for this tensor class and format. "
+                     "A matching payload, packing and line-code trace is needed to qualify transfer to this workload.")
+            activity = {tensor.name: use_default(f"workload.link_activity.{tensor.cls}.{tensor.fmt}",
+                                                 activity[tensor.name], "fraction", basis,
+                                                 relative_sensitivity=True, bounds=(0, 1), conditional=True)
+                        for tensor in wl.tensors().values() if tensor.name in activity}
+        opts["link_activity"] = activity
+    lm = opts.get("link_miller")
+    if isinstance(lm, str):
+        # opt-in: each tensor's measured energy Miller factor by class, format and lane arrangement
+        # (noblewoods/derivations/link_coupling.py); unmeasured ones stay at the link's own factor
+        from noblewoods.derivations import link_coupling as _lc
+
+        opts["link_miller"] = _lc.miller_map(wl, _lc.table_from_json(_lc.JSON_PATH if lm == "derived" else Path(lm)))
+    from noblewoods.mappers.input_evidence import check as check_mapping_inputs, input_policy
+
+    from noblewoods.mappers.program_search import price_program
+    from noblewoods.mappers.schedule_search import options_of
+
+    mapper_opts = opts.get("mapper_options") or {}
+    mapping_input_policy = input_policy(mapper_opts)
+    schedule_search, _ = options_of(mapper_opts)
+
+    def evaluate_selected(evaluator):
+        report = price_program(evaluator, hw, wl, opts, schedule_search)
+        if mapping_input_policy:
+            check_mapping_inputs(hw, wl, report, mapping_input_policy)
+        return report
+
+    settings = None
+    if "marginal" in opts:
+        from noblewoods.marginal import analyze, marginal_options
+
+        settings = marginal_options(opts.pop("marginal"))
+    if settings is not None or (cache_sensitivity and any(level.kind == "cache" for level in hw.memory)):
+        from noblewoods.fixed_plan import capture_plan
+
+        captures = {}
+
+        def capture(hardware, workload, **options):
+            report, plan = capture_plan(hardware, workload, **options)
+            captures[id(report)] = plan
+            return report
+
+        rep = evaluate_selected(capture)
+        plan = captures[id(rep)]
+        if settings is not None:
+            from noblewoods.marginal_steps import sweep_purchases
+
+            rep.marginal_value = analyze(plan, rep, settings,
+                                         purchases=lambda config: sweep_purchases(plan, rep, config))
+        if cache_sensitivity and rep.hardware_cache:
+            from noblewoods.cache_traffic import add_cache_sensitivity
+
+            add_cache_sensitivity(plan, rep)
+    else:
+        rep = evaluate_selected(evaluate)
     s = None
     if sens:
         opts.pop("_mapping_observer", None)
         sp = dict(sens) if isinstance(sens, Mapping) else {}
-        s = sensitivity(hw, wl, params=sp.get("params"), **({"rel": float(sp["rel"])} if "rel" in sp else {}), **opts)
+        from noblewoods.fixed_plan import isolated_diagnostic
+
+        s = isolated_diagnostic(sensitivity, hw, wl, params=sp.get("params"),
+                                **({"rel": float(sp["rel"])} if "rel" in sp else {}), **opts)
     return rep, s
 
 
@@ -642,9 +828,25 @@ def _run_verified_point(hw, wl, options, sens, verify):
     observer = _mapping_observer(_selected_mapper_ops(wl, count), observations)
     opts = dict(options or {}, _mapping_observer=observer)
     report, sensitivity_result = run_point(hw, wl, opts, sens)
-    check = verify_mapper(hw, wl, mapper, count, reference=None, options=options,
-                          _primary=(report, observations))
+    from noblewoods.fixed_plan import isolated_diagnostic
+
+    check = isolated_diagnostic(verify_mapper, hw, wl, mapper, count, reference=None, options=options,
+                                _primary=(report, observations))
     return report, sensitivity_result, check
+
+
+def _priced_run_point(declaration, overrides, wl, options, sens, verify):
+    from noblewoods.design_cost import cost_proxy, missing_cost_inputs
+    from noblewoods.fixed_plan import product_hardware, product_repricing
+
+    hw = product_hardware(None, lambda: _compile_hardware(declaration, overrides))
+    pricing = product_repricing()
+    report, sensitivity_result, mapper_check = _run_verified_point(
+        hw, wl, options, None if pricing else sens, None if pricing else verify)
+    installed_cost = cost_proxy(hw, report.tokens_per_s if report.feasible else None,
+                                token_kind="prompt" if report.phase == "prefill" else "output")
+    return {"results": report.summary(), "report_obj": report, "sensitivity": sensitivity_result,
+            "mapper_check": mapper_check, "cost_proxy": installed_cost, "cost_missing": missing_cost_inputs(hw)}
 
 
 def run(hw_ref: Union[str, Path], model: str, scenarios: Sequence[Scenario],
@@ -653,8 +855,14 @@ def run(hw_ref: Union[str, Path], model: str, scenarios: Sequence[Scenario],
         verify: Optional[Tuple[str, int]] = None, build: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """`noblewoods run`: one hardware, one model, several scenarios. Returns the JSON-able result.
     ``build``: workloads.builders.BuildOptions fields for an HF/config model."""
+    from noblewoods.default_assumptions import price_defaults
+    from noblewoods.marginal import marginal_options
+
     check_primary_mapper((options or {}).get("mapper"))
-    hw = load_hw(hw_ref, overrides=overrides)
+    declaration = _hardware_definition(hw_ref)
+    hw = _compile_hardware(declaration, overrides)
+    point_options = dict(options or {})
+    marginal = marginal_options(point_options.pop("marginal", False))
     src = ModelSource(model, revision, build)
     if src.is_fixed and build:
         raise ValueError(f"--model {model!r} is an op-table JSON (a fixed workload): build options {sorted(build)} "
@@ -664,16 +872,40 @@ def run(hw_ref: Union[str, Path], model: str, scenarios: Sequence[Scenario],
     for sc in ([None] if src.is_fixed else scenarios):
         try:
             wl = src.workload(sc)
-            rep, s, check = _run_verified_point(hw, wl, options, sens, verify)
+            priced, plan = price_defaults(_priced_run_point, declaration, overrides, wl, point_options, sens,
+                                          verify, with_plan=True)
+            rep = priced["report_obj"]
+            if marginal is not None:
+                if plan.evaluations:
+                    from noblewoods.marginal import analyze
+                    from noblewoods.marginal_steps import sweep_purchases
+
+                    evaluation = plan.evaluations[0]
+                    rep.marginal_value = analyze(evaluation, rep, marginal,
+                                                 purchases=lambda config: sweep_purchases(evaluation, rep, config))
+                else:
+                    expert, _ = run_point(hw, wl, {**point_options, "marginal": marginal})
+                    rep.marginal_value = expert.marginal_value
         except (EvaluationError, ValueError) as e:      # e.g. the model does not fit: record, keep going
             reports.append(None)
             results.append({"scenario": scenario_dict(sc) if sc else None, "error": f"{type(e).__name__}: {e}"})
             continue
         reports.append(rep)
-        res = {"scenario": scenario_dict(sc) if sc else None, "report": rep.to_dict(), "sensitivity": s}
-        if check is not None:
-            res["mapper_check"] = check
+        res = {"scenario": scenario_dict(sc) if sc else None, "report": rep.to_dict(),
+               "sensitivity": priced["sensitivity"], "cost_proxy": priced["cost_proxy"],
+               "cost_missing": priced["cost_missing"]}
+        if priced["mapper_check"] is not None:
+            res["mapper_check"] = priced["mapper_check"]
+        if priced.get("default_assumptions"):
+            res["default_assumptions"] = priced["default_assumptions"]
+        if "evidence_status" in priced["results"]:
+            res["evidence_status"] = priced["results"]["evidence_status"]
         results.append(res)
+    from noblewoods.hardware_provenance import described_hardware
+
+    for item, report in zip(results, reports):
+        if report is not None:
+            item["hardware_description"] = described_hardware(hw, report)
     out = {"kind": "noblewoods.run/1", "hardware": hw.name, "hardware_ref": str(hw_ref), "model": model,
            "overrides": dict(overrides or {}), "options": dict(options or {}), "build": _stated_build(build or {}),
            "provenance": provenance_block({hw.name: hw}), "results": results}
@@ -770,7 +1002,8 @@ def sweep(experiment: Union[str, Path, Mapping[str, Any]], output_dir: Optional[
         ref = str(h["ref"])
         hardware_ref = _declared_ref(ref, base_dir, "hardware", named=presets.get(ref))
         hardware_refs[h["label"]] = hardware_ref
-        hws[h["label"]] = load_hw(hardware_ref, overrides=h.get("overrides"), patch=h.get("patch"))
+        hws[h["label"]] = load_hw(hardware_ref, overrides=h.get("overrides"), patch=h.get("patch"),
+                                  retain_declaration=bool(options.get("marginal")))
     records: List[Dict[str, Any]] = []
     for h in hw_items:
         base = hws[h["label"]]
@@ -779,7 +1012,8 @@ def sweep(experiment: Union[str, Path, Mapping[str, Any]], output_dir: Optional[
                 if combo and "fabric" in base.meta:
                     # Sweep the declared inputs. Recompile capacity, ports and geometry together.
                     hw = load_hw(hardware_refs[h["label"]], patch=h.get("patch"),
-                                 overrides={**(h.get("overrides") or {}), **combo})
+                                 overrides={**(h.get("overrides") or {}), **combo},
+                                 retain_declaration=bool(options.get("marginal")))
                 else:
                     hw = apply_overrides(base, combo) if combo else base
                 hw_err = None
@@ -797,12 +1031,18 @@ def sweep(experiment: Union[str, Path, Mapping[str, Any]], output_dir: Optional[
                         rep, s, check = _run_verified_point(hw, wl, dict(options, provenance=False),
                                                             sens, verification)
                         rec["summary"] = rep.summary()
+                        if "rate_inputs" in hw.meta:
+                            from noblewoods.hardware_provenance import evidence_for
+
+                            rec["input_evidence"] = evidence_for(hw, rep)
                         if "fabric" in hw.meta:
                             rec["fabric"] = hw.meta["fabric"]
                         if store == "full":
                             rec["report"] = rep.to_dict()
                         if s is not None:
                             rec["sensitivity"] = s
+                        if hasattr(rep, "marginal_value"):
+                            rec["marginal_value"] = rep.marginal_value
                         rec["workload_meta"] = dict(wl.meta)
                         if check is not None:
                             rec["mapper_check"] = check
@@ -880,12 +1120,17 @@ def pareto_front(records: Iterable[Mapping[str, Any]], objectives: Sequence[str]
             raise ValueError(f"objective {o!r} has no known direction; use one of {MAXIMIZE + MINIMIZE}")
     sign = {o: (1.0 if o in MAXIMIZE else -1.0) for o in objectives}
     constraints = dict(constraints or {})
-    kept, n_err, n_infeasible, n_constraint = [], 0, 0, 0
+    kept, n_err, n_infeasible, n_unverified, n_constraint = [], 0, 0, 0, 0
     for r in records:
         if "error" in r:
             n_err += 1
             continue
-        if require_feasible and not (r.get("summary") or {}).get("feasible", True):
+        summary = r.get("summary") or {}
+        if summary.get("feasible") is not False and "unverified" in (
+                summary.get("feasibility_status"), summary.get("precision_status")):
+            n_unverified += 1
+            continue
+        if require_feasible and not summary.get("feasible", True):
             n_infeasible += 1
             continue
         ok = True
@@ -908,8 +1153,9 @@ def pareto_front(records: Iterable[Mapping[str, Any]], objectives: Sequence[str]
             front.append(kept[i])
     return {"objectives": {o: ("max" if sign[o] > 0 else "min") for o in objectives},
             "constraints": {k: list(v) for k, v in constraints.items()},
-            "n_total": n_err + n_infeasible + n_constraint + len(kept), "n_errors": n_err,
+            "n_total": n_err + n_infeasible + n_unverified + n_constraint + len(kept), "n_errors": n_err,
             "n_infeasible": n_infeasible, "n_constraint_violations": n_constraint, "n_candidates": len(kept),
+            **({"n_unverified": n_unverified} if n_unverified else {}),
             "mixed_terms": mixed_list, "front": front}
 
 

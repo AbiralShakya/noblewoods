@@ -1,0 +1,344 @@
+{
+ "platform": "nangate45",
+ "corner": "NangateOpenCellLibrary_typical.lib (TypTyp, 1.10 V, 25 C)",
+ "lane_definition": {
+  "tx": "launch DFF_X1 -> INV_X4 -> INV_X16 -> link pin (non-inverting fanout-4 taper)",
+  "rx": "link pin -> BUF_X2 receiver -> capture DFF_X1",
+  "rtl": "physical/openroad/rtl/nw_link_lane_nangate45.v",
+  "bank": "16 x 8 lanes; link pins on a metal10 grid at the bond pitch (define_pin_shape_pattern, 0.8 um square pins); core = exactly the bond grid; data-side pins and clock on the die edge, 10.0 um outside the core",
+  "not_included": "bond pad / bump metal and its keep-out, ESD, level shifting, the link wire itself"
+ },
+ "replaces": "hand-set io_area_* constants (2.25 / 12.25 / 25 / 30 / 64 um^2) that had no cell-level source",
+ "provenance": {
+  "flow": "OpenROAD-flow-scripts",
+  "orfs_image": "openroad/orfs@sha256:f9aecc32b6c4557b4744998ac249704057c9962327a0437b569736573cb001a3",
+  "configs": "physical/openroad/flow/<platform>/link_*/",
+  "command": "python3 physical/openroad/scripts/collect_links.py --platform nangate45",
+  "host": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+  "date": "2026-12-09T00:11:41+00:00",
+  "openroad_version": "26Q4-2853-g93e80ffb10"
+ },
+ "sides": {
+  "tx": {
+   "lane_cells": [
+    "DFF_X1",
+    "INV_X4",
+    "INV_X16"
+   ],
+   "lane_cell_area_um2": 10.374,
+   "lane_cell_area_source": "sum of liberty `area` of the lane's cells",
+   "sweep": [
+    {
+     "design": "link_tx_16x8_p6",
+     "bond_pitch_um": 6.0,
+     "lanes": 128,
+     "core_um": [
+      96.0,
+      48.0
+     ],
+     "config": "physical/openroad/flow/nangate45/link_tx_16x8_p6/config.mk",
+     "status": "routed",
+     "drc_violations": 0,
+     "std_cell_area_um2_per_lane": 12.250546875,
+     "clock_tree_area_um2_per_lane": 0.280546875,
+     "core_utilization": 0.3544373896670743,
+     "wns_ns": 0.551451,
+     "cell_counts": {
+      "CLKBUF_X3": 17,
+      "INV_X1": 3,
+      "INV_X2": 8,
+      "INV_X4": 132,
+      "INV_X16": 128,
+      "DFF_X1": 128,
+      "BUF_X1": 256
+     }
+    },
+    {
+     "design": "link_tx_16x8_p5",
+     "bond_pitch_um": 5.0,
+     "lanes": 128,
+     "core_um": [
+      80.0,
+      40.0
+     ],
+     "config": "physical/openroad/flow/nangate45/link_tx_16x8_p5/config.mk",
+     "status": "routed",
+     "drc_violations": 0,
+     "std_cell_area_um2_per_lane": 12.263046875,
+     "clock_tree_area_um2_per_lane": 0.293015625,
+     "core_utilization": 0.5203716964368593,
+     "wns_ns": 0.554026,
+     "cell_counts": {
+      "CLKBUF_X3": 17,
+      "INV_X1": 1,
+      "INV_X2": 8,
+      "INV_X4": 134,
+      "INV_X16": 128,
+      "DFF_X1": 128,
+      "BUF_X1": 256
+     }
+    },
+    {
+     "design": "link_tx_16x8_p4p5",
+     "bond_pitch_um": 4.5,
+     "lanes": 128,
+     "core_um": [
+      72.0,
+      36.0
+     ],
+     "config": "physical/openroad/flow/nangate45/link_tx_16x8_p4p5/config.mk",
+     "status": "routed",
+     "drc_violations": 0,
+     "std_cell_area_um2_per_lane": 12.231875,
+     "clock_tree_area_um2_per_lane": 0.26184375,
+     "core_utilization": 0.6488117191223091,
+     "wns_ns": 0.556078,
+     "cell_counts": {
+      "CLKBUF_X3": 17,
+      "INV_X2": 11,
+      "CLKBUF_X1": 2,
+      "INV_X1": 1,
+      "INV_X4": 128,
+      "INV_X16": 128,
+      "DFF_X1": 128,
+      "BUF_X1": 256
+     }
+    },
+    {
+     "design": "link_tx_16x8_p4",
+     "bond_pitch_um": 4.0,
+     "lanes": 128,
+     "core_um": [
+      64.0,
+      32.0
+     ],
+     "config": "physical/openroad/flow/nangate45/link_tx_16x8_p4/config.mk",
+     "status": "routed",
+     "drc_violations": 0,
+     "std_cell_area_um2_per_lane": 12.229765625,
+     "clock_tree_area_um2_per_lane": 0.259765625,
+     "core_utilization": 0.7961317621689799,
+     "wns_ns": 0.557371,
+     "cell_counts": {
+      "CLKBUF_X3": 17,
+      "INV_X1": 5,
+      "INV_X2": 9,
+      "CLKBUF_X1": 1,
+      "INV_X4": 128,
+      "INV_X16": 128,
+      "DFF_X1": 128,
+      "BUF_X1": 256
+     }
+    },
+    {
+     "design": "link_tx_16x8_p3p75",
+     "bond_pitch_um": 3.75,
+     "lanes": 128,
+     "core_um": [
+      60.0,
+      30.0
+     ],
+     "config": "physical/openroad/flow/nangate45/link_tx_16x8_p3p75/config.mk",
+     "status": "failed",
+     "failure": "3_1_place_gp_skip_io: [ERROR GPL-0307] RePlAce divergence detected: Current overflow is low and increasing relative to minimum,and the HPWL has significantly worsened. Consider re-running with a smaller max_phi_cof value.",
+     "retry": {
+      "design": "link_tx_16x8_p3p75_retry",
+      "bond_pitch_um": 3.75,
+      "lanes": 128,
+      "core_um": [
+       60.0,
+       30.0
+      ],
+      "config": "physical/openroad/flow/nangate45/link_tx_16x8_p3p75_retry/config.mk",
+      "global_placement": "PLACE_DENSITY 0.95 fixed instead of lower bound + 0.10 (retry after RePlAce divergence GPL-0307; see LINK_RETRY in make_configs.py)",
+      "status": "failed",
+      "failure": "3_1_place_gp_skip_io: [ERROR GPL-0307] RePlAce divergence detected: Current overflow is low and increasing relative to minimum,and the HPWL has significantly worsened. Consider re-running with a smaller max_phi_cof value."
+     },
+     "failure_kind": "inconclusive: global-placement divergence (GPL-0307), not a capacity limit (cells 12.24 um^2/lane < footprint 14.06 um^2)"
+    },
+    {
+     "design": "link_tx_16x8_p3p5",
+     "bond_pitch_um": 3.5,
+     "lanes": 128,
+     "core_um": [
+      56.0,
+      28.0
+     ],
+     "config": "physical/openroad/flow/nangate45/link_tx_16x8_p3p5/config.mk",
+     "status": "failed",
+     "failure": "3_3_place_gp: [ERROR FLW-0024] Place density exceeds 1.0 (current PLACE_DENSITY_LB_ADDON =  0.10). Please check if the value of  PLACE_DENSITY_LB_ADDON is between 0 and 0.99.",
+     "failure_kind": "capacity: cells 12.24 um^2/lane vs footprint 12.25 um^2 (utilization >= 100% before taps)"
+    }
+   ],
+   "std_cell_area_um2_per_lane_routed_mean": 12.24380859375,
+   "area_bound_pitch_um": 3.499115401605097,
+   "min_lane_pitch_um": 4.0,
+   "lane_footprint_um2_at_min_pitch": 16.0,
+   "utilization_at_min_pitch": 0.7961317621689799,
+   "capacity_limited_at_or_below_um": 3.5,
+   "inconclusive_pitches_um": [
+    3.75
+   ],
+   "note": "min_lane_pitch_um = smallest swept bond pitch that placed and routed DRC-clean (4.0 um); pitches <= 3.5 um cannot hold the lane's cells; 3.75 um did not place because RePlAce diverged (heuristic failure), so the true minimum lies between the capacity limit and 4.0 um"
+  },
+  "rx": {
+   "lane_cells": [
+    "BUF_X2",
+    "DFF_X1"
+   ],
+   "lane_cell_area_um2": 5.586,
+   "lane_cell_area_source": "sum of liberty `area` of the lane's cells",
+   "sweep": [
+    {
+     "design": "link_rx_16x8_p6",
+     "bond_pitch_um": 6.0,
+     "lanes": 128,
+     "core_um": [
+      96.0,
+      48.0
+     ],
+     "config": "physical/openroad/flow/nangate45/link_rx_16x8_p6/config.mk",
+     "status": "routed",
+     "drc_violations": 0,
+     "std_cell_area_um2_per_lane": 6.402703125,
+     "clock_tree_area_um2_per_lane": 0.284703125,
+     "core_utilization": 0.1852453939888475,
+     "wns_ns": 0.583183,
+     "cell_counts": {
+      "CLKBUF_X3": 17,
+      "INV_X4": 4,
+      "INV_X2": 8,
+      "CLKBUF_X1": 2,
+      "INV_X1": 1,
+      "DFF_X1": 128,
+      "BUF_X1": 256
+     }
+    },
+    {
+     "design": "link_rx_16x8_p4",
+     "bond_pitch_um": 4.0,
+     "lanes": 128,
+     "core_um": [
+      64.0,
+      32.0
+     ],
+     "config": "physical/openroad/flow/nangate45/link_rx_16x8_p4/config.mk",
+     "status": "routed",
+     "drc_violations": 0,
+     "std_cell_area_um2_per_lane": 6.384,
+     "clock_tree_area_um2_per_lane": 0.266,
+     "core_utilization": 0.415584838297894,
+     "wns_ns": 0.589144,
+     "cell_counts": {
+      "CLKBUF_X3": 17,
+      "INV_X2": 11,
+      "CLKBUF_X1": 2,
+      "INV_X1": 2,
+      "DFF_X1": 128,
+      "BUF_X1": 256
+     }
+    },
+    {
+     "design": "link_rx_16x8_p3p5",
+     "bond_pitch_um": 3.5,
+     "lanes": 128,
+     "core_um": [
+      56.0,
+      28.0
+     ],
+     "config": "physical/openroad/flow/nangate45/link_rx_16x8_p3p5/config.mk",
+     "status": "routed",
+     "drc_violations": 0,
+     "std_cell_area_um2_per_lane": 6.340359375,
+     "clock_tree_area_um2_per_lane": 0.222359375,
+     "core_utilization": 0.5461854254717743,
+     "wns_ns": 0.591641,
+     "cell_counts": {
+      "CLKBUF_X3": 17,
+      "CLKBUF_X1": 3,
+      "INV_X1": 5,
+      "INV_X2": 1,
+      "DFF_X1": 128,
+      "BUF_X1": 256
+     }
+    },
+    {
+     "design": "link_rx_16x8_p3",
+     "bond_pitch_um": 3.0,
+     "lanes": 128,
+     "core_um": [
+      48.0,
+      24.0
+     ],
+     "config": "physical/openroad/flow/nangate45/link_rx_16x8_p3/config.mk",
+     "status": "routed on retry (PLACE_DENSITY 0.95 fixed instead of lower bound + 0.10 (retry after RePlAce divergence GPL-0307; see LINK_RETRY in make_configs.py))",
+     "failure": "3_1_place_gp_skip_io: [ERROR GPL-0307] RePlAce divergence detected: Current overflow is low and increasing relative to minimum,and the HPWL has significantly worsened. Consider re-running with a smaller max_phi_cof value.",
+     "retry": {
+      "design": "link_rx_16x8_p3_retry",
+      "bond_pitch_um": 3.0,
+      "lanes": 128,
+      "core_um": [
+       48.0,
+       24.0
+      ],
+      "config": "physical/openroad/flow/nangate45/link_rx_16x8_p3_retry/config.mk",
+      "global_placement": "PLACE_DENSITY 0.95 fixed instead of lower bound + 0.10 (retry after RePlAce divergence GPL-0307; see LINK_RETRY in make_configs.py)",
+      "status": "routed",
+      "drc_violations": 0,
+      "std_cell_area_um2_per_lane": 6.37153125,
+      "clock_tree_area_um2_per_lane": 0.25353125,
+      "core_utilization": 0.7604180846798632,
+      "wns_ns": 0.590964,
+      "cell_counts": {
+       "CLKBUF_X3": 17,
+       "INV_X1": 8,
+       "INV_X2": 4,
+       "CLKBUF_X1": 3,
+       "DFF_X1": 128,
+       "BUF_X1": 256
+      }
+     },
+     "drc_violations": 0,
+     "std_cell_area_um2_per_lane": 6.37153125,
+     "clock_tree_area_um2_per_lane": 0.25353125,
+     "core_utilization": 0.7604180846798632,
+     "wns_ns": 0.590964
+    },
+    {
+     "design": "link_rx_16x8_p2p5",
+     "bond_pitch_um": 2.5,
+     "lanes": 128,
+     "core_um": [
+      40.0,
+      20.0
+     ],
+     "config": "physical/openroad/flow/nangate45/link_rx_16x8_p2p5/config.mk",
+     "status": "failed",
+     "failure": "3_3_place_gp: [ERROR FLW-0024] Place density exceeds 1.0 (current PLACE_DENSITY_LB_ADDON =  0.10). Please check if the value of  PLACE_DENSITY_LB_ADDON is between 0 and 0.99.",
+     "failure_kind": "capacity: cells 6.37 um^2/lane vs footprint 6.25 um^2 (utilization >= 102% before taps)"
+    },
+    {
+     "design": "link_rx_16x8_p2",
+     "bond_pitch_um": 2.0,
+     "lanes": 128,
+     "core_um": [
+      32.0,
+      16.0
+     ],
+     "config": "physical/openroad/flow/nangate45/link_rx_16x8_p2/config.mk",
+     "status": "failed",
+     "failure": "3_1_place_gp_skip_io: [ERROR FLW-0024] Place density exceeds 1.0 (current PLACE_DENSITY_LB_ADDON =  0.10). Please check if the value of  PLACE_DENSITY_LB_ADDON is between 0 and 0.99.",
+     "failure_kind": "capacity: cells 6.37 um^2/lane vs footprint 4.00 um^2 (utilization >= 159% before taps)"
+    }
+   ],
+   "std_cell_area_um2_per_lane_routed_mean": 6.3746484375,
+   "area_bound_pitch_um": 2.5248066138815464,
+   "min_lane_pitch_um": 3.0,
+   "lane_footprint_um2_at_min_pitch": 9.0,
+   "utilization_at_min_pitch": 0.7604180846798632,
+   "capacity_limited_at_or_below_um": 2.5,
+   "inconclusive_pitches_um": [],
+   "note": "min_lane_pitch_um = smallest swept bond pitch that placed and routed DRC-clean (3.0 um); pitches <= 2.5 um cannot hold the lane's cells; no inconclusive points"
+  }
+ }
+}

@@ -1,0 +1,1366 @@
+{
+ "kind": "noblewoods.derivations.link_coupling/1",
+ "constant": "silicon/presets/*.yaml link_defaults.miller = 1.0 (quiet or uncorrelated neighbours)",
+ "derivation": "docs/derivations/link_coupling.md",
+ "definition": {
+  "miller_energy": "E[(d_i-d_j)^2] / E[d_i^2+d_j^2] over coupled lane pairs, capacitance-weighted (= (P_one + 4 P_opp) / (P_one + 2 P_same + 2 P_opp)); 1 for independent random bits",
+  "miller_delay": "per victim transition sum_j C_ij (1 - d_i d_j) / sum_j C_ij; worst = max over every victim transition measured; beat_p99.9 = that percentile of the per-beat worst lane (what a synchronous link closes timing on)"
+ },
+ "links": {
+  "hbm_phy": {
+   "lanes": 1024,
+   "topology": "line"
+  },
+  "sram_bus_25d": {
+   "lanes": 4096,
+   "topology": "line"
+  },
+  "sram_bus_2d": {
+   "lanes": 8192,
+   "topology": "line"
+  },
+  "sram_bus_3d": {
+   "lanes": 32768,
+   "topology": "grid"
+  }
+ },
+ "setup": {
+  "checkpoint": "model.safetensors",
+  "layer_every": 9,
+  "block_every": 9,
+  "max_beats": 256,
+  "grid_cols": 64,
+  "grid_coupling_ff": [
+   0.29912344,
+   0.06383328
+  ],
+  "grid_source": "45nm_freepdk45_vtl hybrid_bond_3d at 4.0 um pitch",
+  "percentile": 99.9
+ },
+ "delay": {
+  "weight": {
+   "bf16": {
+    "line": {
+     "miller_delay_mean": 1.0368,
+     "miller_delay_beat_p99.9": 2.0,
+     "miller_delay_victim_p99.9": 2.0,
+     "miller_delay_worst": 2.0
+    },
+    "grid": {
+     "miller_delay_mean": 1.0158,
+     "miller_delay_beat_p99.9": 2.0,
+     "miller_delay_victim_p99.9": 1.8681,
+     "miller_delay_worst": 2.0
+    }
+   },
+   "fp8_e4m3": {
+    "line": {
+     "miller_delay_mean": 1.088,
+     "miller_delay_beat_p99.9": 2.0,
+     "miller_delay_victim_p99.9": 2.0,
+     "miller_delay_worst": 2.0
+    },
+    "grid": {
+     "miller_delay_mean": 1.0356,
+     "miller_delay_beat_p99.9": 2.0,
+     "miller_delay_victim_p99.9": 1.8681,
+     "miller_delay_worst": 2.0
+    }
+   },
+   "int8": {
+    "line": {
+     "miller_delay_mean": 0.8114,
+     "miller_delay_beat_p99.9": 2.0,
+     "miller_delay_victim_p99.9": 2.0,
+     "miller_delay_worst": 2.0
+    },
+    "grid": {
+     "miller_delay_mean": 0.9276,
+     "miller_delay_beat_p99.9": 2.0,
+     "miller_delay_victim_p99.9": 1.8681,
+     "miller_delay_worst": 2.0
+    }
+   },
+   "mxfp8": {
+    "line": {
+     "miller_delay_mean": 1.0737,
+     "miller_delay_beat_p99.9": 2.0,
+     "miller_delay_victim_p99.9": 2.0,
+     "miller_delay_worst": 2.0
+    },
+    "grid": {
+     "miller_delay_mean": 1.0281,
+     "miller_delay_beat_p99.9": 2.0,
+     "miller_delay_victim_p99.9": 1.8681,
+     "miller_delay_worst": 2.0
+    }
+   },
+   "nvfp4": {
+    "line": {
+     "miller_delay_mean": 1.0397,
+     "miller_delay_beat_p99.9": 2.0,
+     "miller_delay_victim_p99.9": 2.0,
+     "miller_delay_worst": 2.0
+    },
+    "grid": {
+     "miller_delay_mean": 1.0247,
+     "miller_delay_beat_p99.9": 2.0,
+     "miller_delay_victim_p99.9": 1.8681,
+     "miller_delay_worst": 2.0
+    }
+   }
+  }
+ },
+ "evaluator": {
+  "by_class_fmt_topology": {
+   "weight": {
+    "bf16": {
+     "line": 1.0368,
+     "grid": 1.016
+    },
+    "fp8_e4m3": {
+     "line": 1.0881,
+     "grid": 1.0359
+    },
+    "int8": {
+     "line": 0.8115,
+     "grid": 0.9282
+    },
+    "mxfp8": {
+     "line": 1.0737,
+     "grid": 1.0283
+    },
+    "nvfp4": {
+     "line": 1.0397,
+     "grid": 1.0247
+    }
+   }
+  },
+  "packing": "word_contiguous (the link_activity packing, so the pair is consistent with the evaluator's measured activity)"
+ },
+ "detail": {
+  "weight": {
+   "bf16": {
+    "line/word_contiguous": {
+     "real": {
+      "activity": 0.3595,
+      "miller_energy": 1.0368,
+      "miller_delay_mean": 1.0368,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 2.0,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       1.0151,
+       1.0582
+      ],
+      "joint": {
+       "quiet": 0.45936,
+       "one": 0.36231,
+       "same": 0.08257,
+       "opposite": 0.09576
+      }
+     },
+     "random_control": {
+      "activity": 0.4997,
+      "miller_energy": 1.0007,
+      "miller_delay_mean": 1.0007,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 2.0,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       0.9994,
+       1.0025
+      ],
+      "joint": {
+       "quiet": 0.25034,
+       "one": 0.49994,
+       "same": 0.12467,
+       "opposite": 0.12504
+      }
+     },
+     "miller_energy_real_minus_random": 0.0361
+    },
+    "line/bit_plane_msb_grouped": {
+     "real": {
+      "activity": 0.3595,
+      "miller_energy": 0.9934,
+      "miller_delay_mean": 0.9934,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 2.0,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       0.9061,
+       1.0072
+      ],
+      "joint": {
+       "quiet": 0.45522,
+       "one": 0.37058,
+       "same": 0.08828,
+       "opposite": 0.08591
+      }
+     },
+     "random_control": {
+      "activity": 0.4997,
+      "miller_energy": 1.0008,
+      "miller_delay_mean": 1.0007,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 2.0,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       1.0002,
+       1.0017
+      ],
+      "joint": {
+       "quiet": 0.25018,
+       "one": 0.50028,
+       "same": 0.12458,
+       "opposite": 0.12496
+      }
+     },
+     "miller_energy_real_minus_random": -0.0074
+    },
+    "line/bus_invert": {
+     "real": {
+      "activity": 0.3293,
+      "miller_energy": 1.0208,
+      "miller_delay_mean": 1.0208,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 2.0,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       1.0025,
+       1.0341
+      ],
+      "joint": {
+       "quiet": 0.48687,
+       "one": 0.36761,
+       "same": 0.06935,
+       "opposite": 0.07617
+      }
+     },
+     "random_control": {
+      "activity": 0.4064,
+      "miller_energy": 1.0007,
+      "miller_delay_mean": 1.0007,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 2.0,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       1.0004,
+       1.0009
+      ],
+      "joint": {
+       "quiet": 0.34388,
+       "one": 0.4996,
+       "same": 0.07811,
+       "opposite": 0.0784
+      }
+     },
+     "miller_energy_real_minus_random": 0.0201
+    },
+    "grid/word_contiguous": {
+     "real": {
+      "activity": 0.3567,
+      "miller_energy": 1.016,
+      "miller_delay_mean": 1.0158,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 1.8681,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       1.0095,
+       1.0223
+      ],
+      "joint": {
+       "quiet": 0.45984,
+       "one": 0.36959,
+       "same": 0.08244,
+       "opposite": 0.08813
+      }
+     },
+     "random_control": {
+      "activity": 0.5002,
+      "miller_energy": 0.9997,
+      "miller_delay_mean": 0.9997,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 1.8681,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       0.9997,
+       0.9997
+      ],
+      "joint": {
+       "quiet": 0.24978,
+       "one": 0.49995,
+       "same": 0.12521,
+       "opposite": 0.12505
+      }
+     },
+     "miller_energy_real_minus_random": 0.0163
+    },
+    "grid/bit_plane_msb_grouped": {
+     "real": {
+      "activity": 0.3567,
+      "miller_energy": 0.9978,
+      "miller_delay_mean": 0.9978,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 1.8681,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       0.9845,
+       0.9994
+      ],
+      "joint": {
+       "quiet": 0.45826,
+       "one": 0.37043,
+       "same": 0.08604,
+       "opposite": 0.08527
+      }
+     },
+     "random_control": {
+      "activity": 0.5002,
+      "miller_energy": 1.0001,
+      "miller_delay_mean": 1.0001,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 1.8681,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       1.0001,
+       1.0001
+      ],
+      "joint": {
+       "quiet": 0.2498,
+       "one": 0.49994,
+       "same": 0.1251,
+       "opposite": 0.12516
+      }
+     },
+     "miller_energy_real_minus_random": -0.0023
+    },
+    "grid/bus_invert": {
+     "real": {
+      "activity": 0.3278,
+      "miller_energy": 1.0098,
+      "miller_delay_mean": 1.0097,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 1.8241,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       1.0052,
+       1.0139
+      ],
+      "joint": {
+       "quiet": 0.47915,
+       "one": 0.38518,
+       "same": 0.06623,
+       "opposite": 0.06944
+      }
+     },
+     "random_control": {
+      "activity": 0.4063,
+      "miller_energy": 0.9998,
+      "miller_delay_mean": 0.9998,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 1.8241,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       0.9998,
+       0.9998
+      ],
+      "joint": {
+       "quiet": 0.34931,
+       "one": 0.48931,
+       "same": 0.08074,
+       "opposite": 0.08065
+      }
+     },
+     "miller_energy_real_minus_random": 0.01
+    }
+   },
+   "fp8_e4m3": {
+    "line/word_contiguous": {
+     "real": {
+      "activity": 0.4214,
+      "miller_energy": 1.0881,
+      "miller_delay_mean": 1.088,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 2.0,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       1.0805,
+       1.0938
+      ],
+      "joint": {
+       "quiet": 0.34428,
+       "one": 0.46869,
+       "same": 0.07495,
+       "opposite": 0.11207
+      }
+     },
+     "random_control": {
+      "activity": 0.4996,
+      "miller_energy": 1.0,
+      "miller_delay_mean": 1.0,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 2.0,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       0.9992,
+       1.0004
+      ],
+      "joint": {
+       "quiet": 0.25058,
+       "one": 0.49971,
+       "same": 0.12486,
+       "opposite": 0.12485
+      }
+     },
+     "miller_energy_real_minus_random": 0.0881
+    },
+    "line/bit_plane_msb_grouped": {
+     "real": {
+      "activity": 0.4214,
+      "miller_energy": 0.9929,
+      "miller_delay_mean": 0.9929,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 2.0,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       0.8878,
+       1.0014
+      ],
+      "joint": {
+       "quiet": 0.35913,
+       "one": 0.43899,
+       "same": 0.10243,
+       "opposite": 0.09945
+      }
+     },
+     "random_control": {
+      "activity": 0.4996,
+      "miller_energy": 0.9993,
+      "miller_delay_mean": 0.9993,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 2.0,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       0.999,
+       0.9998
+      ],
+      "joint": {
+       "quiet": 0.25055,
+       "one": 0.49975,
+       "same": 0.12502,
+       "opposite": 0.12469
+      }
+     },
+     "miller_energy_real_minus_random": -0.0064
+    },
+    "line/bus_invert": {
+     "real": {
+      "activity": 0.3443,
+      "miller_energy": 1.0293,
+      "miller_delay_mean": 1.0293,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 2.0,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       1.0197,
+       1.0503
+      ],
+      "joint": {
+       "quiet": 0.42237,
+       "one": 0.46661,
+       "same": 0.05045,
+       "opposite": 0.06056
+      }
+     },
+     "random_control": {
+      "activity": 0.3742,
+      "miller_energy": 1.0003,
+      "miller_delay_mean": 1.0003,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 2.0,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       0.9998,
+       1.0007
+      ],
+      "joint": {
+       "quiet": 0.37647,
+       "one": 0.49876,
+       "same": 0.06232,
+       "opposite": 0.06244
+      }
+     },
+     "miller_energy_real_minus_random": 0.029
+    },
+    "grid/word_contiguous": {
+     "real": {
+      "activity": 0.4182,
+      "miller_energy": 1.0359,
+      "miller_delay_mean": 1.0356,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 1.8681,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       1.0315,
+       1.0379
+      ],
+      "joint": {
+       "quiet": 0.3541,
+       "one": 0.45685,
+       "same": 0.08702,
+       "opposite": 0.10203
+      }
+     },
+     "random_control": {
+      "activity": 0.5001,
+      "miller_energy": 1.0001,
+      "miller_delay_mean": 1.0001,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 1.8681,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       1.0001,
+       1.0001
+      ],
+      "joint": {
+       "quiet": 0.24997,
+       "one": 0.49986,
+       "same": 0.12507,
+       "opposite": 0.1251
+      }
+     },
+     "miller_energy_real_minus_random": 0.0358
+    },
+    "grid/bit_plane_msb_grouped": {
+     "real": {
+      "activity": 0.4182,
+      "miller_energy": 0.9981,
+      "miller_delay_mean": 0.9981,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 1.8681,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       0.988,
+       0.9994
+      ],
+      "joint": {
+       "quiet": 0.36304,
+       "one": 0.43765,
+       "same": 0.10006,
+       "opposite": 0.09925
+      }
+     },
+     "random_control": {
+      "activity": 0.5001,
+      "miller_energy": 1.0,
+      "miller_delay_mean": 1.0,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 1.8681,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       1.0,
+       1.0
+      ],
+      "joint": {
+       "quiet": 0.24989,
+       "one": 0.50002,
+       "same": 0.12504,
+       "opposite": 0.12505
+      }
+     },
+     "miller_energy_real_minus_random": -0.0019
+    },
+    "grid/bus_invert": {
+     "real": {
+      "activity": 0.3433,
+      "miller_energy": 1.0113,
+      "miller_delay_mean": 1.0113,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 1.706,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       1.0088,
+       1.0161
+      ],
+      "joint": {
+       "quiet": 0.42911,
+       "one": 0.45505,
+       "same": 0.05598,
+       "opposite": 0.05986
+      }
+     },
+     "random_control": {
+      "activity": 0.3741,
+      "miller_energy": 0.9998,
+      "miller_delay_mean": 0.9998,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 1.7802,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       0.9998,
+       0.9998
+      ],
+      "joint": {
+       "quiet": 0.38621,
+       "one": 0.48006,
+       "same": 0.0669,
+       "opposite": 0.06683
+      }
+     },
+     "miller_energy_real_minus_random": 0.0115
+    }
+   },
+   "int8": {
+    "line/word_contiguous": {
+     "real": {
+      "activity": 0.4994,
+      "miller_energy": 0.8115,
+      "miller_delay_mean": 0.8114,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 2.0,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       0.6887,
+       0.8667
+      ],
+      "joint": {
+       "quiet": 0.28585,
+       "one": 0.42955,
+       "same": 0.18935,
+       "opposite": 0.09525
+      }
+     },
+     "random_control": {
+      "activity": 0.4996,
+      "miller_energy": 1.0,
+      "miller_delay_mean": 1.0,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 2.0,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       0.9992,
+       1.0004
+      ],
+      "joint": {
+       "quiet": 0.25058,
+       "one": 0.49971,
+       "same": 0.12486,
+       "opposite": 0.12485
+      }
+     },
+     "miller_energy_real_minus_random": -0.1885
+    },
+    "line/bit_plane_msb_grouped": {
+     "real": {
+      "activity": 0.4994,
+      "miller_energy": 0.996,
+      "miller_delay_mean": 0.996,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 2.0,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       0.8959,
+       1.0063
+      ],
+      "joint": {
+       "quiet": 0.25125,
+       "one": 0.49875,
+       "same": 0.12599,
+       "opposite": 0.12401
+      }
+     },
+     "random_control": {
+      "activity": 0.4996,
+      "miller_energy": 0.9993,
+      "miller_delay_mean": 0.9993,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 2.0,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       0.999,
+       0.9998
+      ],
+      "joint": {
+       "quiet": 0.25055,
+       "one": 0.49975,
+       "same": 0.12502,
+       "opposite": 0.12469
+      }
+     },
+     "miller_energy_real_minus_random": -0.0033
+    },
+    "line/bus_invert": {
+     "real": {
+      "activity": 0.3493,
+      "miller_energy": 0.9401,
+      "miller_delay_mean": 0.9402,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 2.0,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       0.9277,
+       0.9476
+      ],
+      "joint": {
+       "quiet": 0.43019,
+       "one": 0.44111,
+       "same": 0.0748,
+       "opposite": 0.0539
+      }
+     },
+     "random_control": {
+      "activity": 0.3742,
+      "miller_energy": 1.0003,
+      "miller_delay_mean": 1.0003,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 2.0,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       0.9998,
+       1.0007
+      ],
+      "joint": {
+       "quiet": 0.37647,
+       "one": 0.49876,
+       "same": 0.06232,
+       "opposite": 0.06244
+      }
+     },
+     "miller_energy_real_minus_random": -0.0602
+    },
+    "grid/word_contiguous": {
+     "real": {
+      "activity": 0.4999,
+      "miller_energy": 0.9282,
+      "miller_delay_mean": 0.9276,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 1.8681,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       0.8899,
+       0.9423
+      ],
+      "joint": {
+       "quiet": 0.26338,
+       "one": 0.47337,
+       "same": 0.14958,
+       "opposite": 0.11367
+      }
+     },
+     "random_control": {
+      "activity": 0.5001,
+      "miller_energy": 1.0001,
+      "miller_delay_mean": 1.0001,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 1.8681,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       1.0001,
+       1.0001
+      ],
+      "joint": {
+       "quiet": 0.24997,
+       "one": 0.49986,
+       "same": 0.12507,
+       "opposite": 0.1251
+      }
+     },
+     "miller_energy_real_minus_random": -0.0719
+    },
+    "grid/bit_plane_msb_grouped": {
+     "real": {
+      "activity": 0.4999,
+      "miller_energy": 0.9995,
+      "miller_delay_mean": 0.9995,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 1.8755,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       0.9891,
+       1.0013
+      ],
+      "joint": {
+       "quiet": 0.25016,
+       "one": 0.49981,
+       "same": 0.12514,
+       "opposite": 0.12488
+      }
+     },
+     "random_control": {
+      "activity": 0.5001,
+      "miller_energy": 1.0,
+      "miller_delay_mean": 1.0,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 1.8681,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       1.0,
+       1.0
+      ],
+      "joint": {
+       "quiet": 0.24989,
+       "one": 0.50002,
+       "same": 0.12504,
+       "opposite": 0.12505
+      }
+     },
+     "miller_energy_real_minus_random": -0.0005
+    },
+    "grid/bus_invert": {
+     "real": {
+      "activity": 0.3512,
+      "miller_energy": 0.9758,
+      "miller_delay_mean": 0.976,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 1.7802,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       0.9745,
+       0.9763
+      ],
+      "joint": {
+       "quiet": 0.42729,
+       "one": 0.44431,
+       "same": 0.06844,
+       "opposite": 0.05995
+      }
+     },
+     "random_control": {
+      "activity": 0.3741,
+      "miller_energy": 0.9998,
+      "miller_delay_mean": 0.9998,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 1.7802,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       0.9998,
+       0.9998
+      ],
+      "joint": {
+       "quiet": 0.38621,
+       "one": 0.48006,
+       "same": 0.0669,
+       "opposite": 0.06683
+      }
+     },
+     "miller_energy_real_minus_random": -0.024
+    }
+   },
+   "mxfp8": {
+    "line/word_contiguous": {
+     "real": {
+      "activity": 0.4084,
+      "miller_energy": 1.0737,
+      "miller_delay_mean": 1.0737,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 2.0,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       1.066,
+       1.0798
+      ],
+      "joint": {
+       "quiet": 0.35749,
+       "one": 0.46839,
+       "same": 0.07202,
+       "opposite": 0.1021
+      }
+     },
+     "random_control": {
+      "activity": 0.4996,
+      "miller_energy": 1.0,
+      "miller_delay_mean": 1.0,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 2.0,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       0.9992,
+       1.0004
+      ],
+      "joint": {
+       "quiet": 0.25058,
+       "one": 0.49971,
+       "same": 0.12486,
+       "opposite": 0.12485
+      }
+     },
+     "miller_energy_real_minus_random": 0.0737
+    },
+    "line/bit_plane_msb_grouped": {
+     "real": {
+      "activity": 0.4084,
+      "miller_energy": 0.9981,
+      "miller_delay_mean": 0.9981,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 2.0,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       0.99,
+       1.0091
+      ],
+      "joint": {
+       "quiet": 0.37746,
+       "one": 0.42845,
+       "same": 0.09743,
+       "opposite": 0.09666
+      }
+     },
+     "random_control": {
+      "activity": 0.4996,
+      "miller_energy": 0.9993,
+      "miller_delay_mean": 0.9993,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 2.0,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       0.999,
+       0.9998
+      ],
+      "joint": {
+       "quiet": 0.25055,
+       "one": 0.49975,
+       "same": 0.12502,
+       "opposite": 0.12469
+      }
+     },
+     "miller_energy_real_minus_random": -0.0012
+    },
+    "grid/word_contiguous": {
+     "real": {
+      "activity": 0.4084,
+      "miller_energy": 1.0283,
+      "miller_delay_mean": 1.0281,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 1.8681,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       1.0272,
+       1.0301
+      ],
+      "joint": {
+       "quiet": 0.3664,
+       "one": 0.45213,
+       "same": 0.08497,
+       "opposite": 0.09651
+      }
+     },
+     "random_control": {
+      "activity": 0.5001,
+      "miller_energy": 1.0001,
+      "miller_delay_mean": 1.0001,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 1.8681,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       1.0001,
+       1.0001
+      ],
+      "joint": {
+       "quiet": 0.24997,
+       "one": 0.49986,
+       "same": 0.12507,
+       "opposite": 0.1251
+      }
+     },
+     "miller_energy_real_minus_random": 0.0282
+    },
+    "grid/bit_plane_msb_grouped": {
+     "real": {
+      "activity": 0.4084,
+      "miller_energy": 0.9975,
+      "miller_delay_mean": 0.9975,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 1.8681,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       0.9953,
+       0.9987
+      ],
+      "joint": {
+       "quiet": 0.37721,
+       "one": 0.42905,
+       "same": 0.09739,
+       "opposite": 0.09636
+      }
+     },
+     "random_control": {
+      "activity": 0.5001,
+      "miller_energy": 1.0,
+      "miller_delay_mean": 1.0,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 1.8681,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       1.0,
+       1.0
+      ],
+      "joint": {
+       "quiet": 0.24989,
+       "one": 0.50002,
+       "same": 0.12504,
+       "opposite": 0.12505
+      }
+     },
+     "miller_energy_real_minus_random": -0.0025
+    }
+   },
+   "nvfp4": {
+    "line/word_contiguous": {
+     "real": {
+      "activity": 0.4974,
+      "miller_energy": 1.0397,
+      "miller_delay_mean": 1.0397,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 2.0,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       1.0205,
+       1.0639
+      ],
+      "joint": {
+       "quiet": 0.25334,
+       "one": 0.49862,
+       "same": 0.11415,
+       "opposite": 0.13389
+      }
+     },
+     "random_control": {
+      "activity": 0.4995,
+      "miller_energy": 0.9992,
+      "miller_delay_mean": 0.9992,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 2.0,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       0.9978,
+       1.001
+      ],
+      "joint": {
+       "quiet": 0.25096,
+       "one": 0.49922,
+       "same": 0.1251,
+       "opposite": 0.12472
+      }
+     },
+     "miller_energy_real_minus_random": 0.0405
+    },
+    "line/bit_plane_msb_grouped": {
+     "real": {
+      "activity": 0.4974,
+      "miller_energy": 0.9997,
+      "miller_delay_mean": 0.9997,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 2.0,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       0.9882,
+       1.0075
+      ],
+      "joint": {
+       "quiet": 0.25268,
+       "one": 0.49993,
+       "same": 0.12377,
+       "opposite": 0.12362
+      }
+     },
+     "random_control": {
+      "activity": 0.4995,
+      "miller_energy": 1.0025,
+      "miller_delay_mean": 1.0025,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 2.0,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       1.0019,
+       1.0028
+      ],
+      "joint": {
+       "quiet": 0.2503,
+       "one": 0.50046,
+       "same": 0.124,
+       "opposite": 0.12523
+      }
+     },
+     "miller_energy_real_minus_random": -0.0028
+    },
+    "grid/word_contiguous": {
+     "real": {
+      "activity": 0.4972,
+      "miller_energy": 1.0247,
+      "miller_delay_mean": 1.0247,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 1.8681,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       1.0167,
+       1.0327
+      ],
+      "joint": {
+       "quiet": 0.25315,
+       "one": 0.49927,
+       "same": 0.11764,
+       "opposite": 0.12993
+      }
+     },
+     "random_control": {
+      "activity": 0.4997,
+      "miller_energy": 1.0,
+      "miller_delay_mean": 1.0,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 1.8681,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       1.0,
+       1.0
+      ],
+      "joint": {
+       "quiet": 0.25032,
+       "one": 0.49997,
+       "same": 0.12486,
+       "opposite": 0.12485
+      }
+     },
+     "miller_energy_real_minus_random": 0.0247
+    },
+    "grid/bit_plane_msb_grouped": {
+     "real": {
+      "activity": 0.4972,
+      "miller_energy": 0.9994,
+      "miller_delay_mean": 0.9994,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 1.8681,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       0.9942,
+       1.0013
+      ],
+      "joint": {
+       "quiet": 0.25284,
+       "one": 0.49995,
+       "same": 0.12376,
+       "opposite": 0.12345
+      }
+     },
+     "random_control": {
+      "activity": 0.4997,
+      "miller_energy": 1.0001,
+      "miller_delay_mean": 1.0001,
+      "miller_delay_beat_p99.9": 2.0,
+      "miller_delay_victim_p99.9": 1.8681,
+      "miller_delay_worst": 2.0,
+      "miller_energy_range": [
+       1.0001,
+       1.0001
+      ],
+      "joint": {
+       "quiet": 0.25027,
+       "one": 0.50007,
+       "same": 0.1248,
+       "opposite": 0.12486
+      }
+     },
+     "miller_energy_real_minus_random": -0.0007
+    }
+   }
+  }
+ },
+ "spice_check": {
+  "simulator": "ngspice-47 : Circuit level simulation program",
+  "stimulus": {
+   "real": "Qwen3-0.6B model.layers.0.self_attn.q_proj.weight int8 ws_tile, hbm_phy (1024 lanes) word_contiguous lanes [5, 6, 7], first 200 beats",
+   "random_control": "i.i.d. uniform bits, numpy default_rng(3)"
+  },
+  "bits": {
+   "real": [
+    "01111110101111111100100101111000000000101001100011001010100101100001101011001111011000000100100100100101000111001010111010010010100110000011100010100110101010111011000100011010100001000011010011001101",
+    "01111101011110011110101001111101101100100101100111110011000111011001111111010110001000111111101000000101100101110110111101010100110100010111100001111001001010111001111000111011110111000111010111001000",
+    "01111100011110001111100001111101101100100001100011001011000001011001111111001111001000011111111100000100110101110010111100011100110100010111100001101100101010111001111000111011110011000111010011001100"
+   ],
+   "random_control": [
+    "10101000011010000100101001110111100110011101001111101100111100010010101010000001010110000011011010001111100001000100100000010011110111100100110000010111110001100011011100000110101111010100000111100011",
+    "00100101001011101010011100011110110111010010111111000000101110101001111000010011111100111101011011001100111101100110111010100010101010001000011111000000011101111110111010100000110110010010011100101110",
+    "01000101111110101001011101010000100001000110111100001001101011111011000111000111011010011000000000001011010111001010100110010101111001010101010000100110100101011010001110100100111011011111100111100101"
+   ]
+  },
+  "real": {
+   "base": {
+    "miller_energy_spice": 0.5893180294906166,
+    "miller_energy_derived": 0.587467362924282,
+    "e_coupling_spice_pj": 7.737510000000001,
+    "e_coupling_derived_pj": 7.831832765625003,
+    "e_quiet_model_spice_pj": 13.129600000000002,
+    "setup": {
+     "tech": "45nm_freepdk45_vtl",
+     "layer": "M6",
+     "length_um": 1000.0,
+     "drive_x_unit": 8.0,
+     "wires": 3,
+     "beats": 200,
+     "t_bit_ps": 1000.0,
+     "t_edge_ps": 30.0,
+     "t_tail_ps": 1000.0,
+     "vdd": 1.1,
+     "segments": 10,
+     "window": "supply charge integrated from t=0 to the end of the last bit + tail (no strobe)"
+    }
+   },
+   "t_bit_2000ps": {
+    "miller_energy_spice": 0.5897824521444959,
+    "miller_energy_derived": 0.587467362924282,
+    "e_coupling_spice_pj": 7.747629999999999,
+    "e_coupling_derived_pj": 7.831832765625003,
+    "e_quiet_model_spice_pj": 13.136420000000003,
+    "setup": {
+     "tech": "45nm_freepdk45_vtl",
+     "layer": "M6",
+     "length_um": 1000.0,
+     "drive_x_unit": 8.0,
+     "wires": 3,
+     "beats": 200,
+     "t_bit_ps": 2000.0,
+     "t_edge_ps": 30.0,
+     "t_tail_ps": 1000.0,
+     "vdd": 1.1,
+     "segments": 10,
+     "window": "supply charge integrated from t=0 to the end of the last bit + tail (no strobe)"
+    }
+   },
+   "t_edge_60ps": {
+    "miller_energy_spice": 0.5913406956342244,
+    "miller_energy_derived": 0.587467362924282,
+    "e_coupling_spice_pj": 7.562940000000002,
+    "e_coupling_derived_pj": 7.831832765625003,
+    "e_quiet_model_spice_pj": 12.789480000000003,
+    "setup": {
+     "tech": "45nm_freepdk45_vtl",
+     "layer": "M6",
+     "length_um": 1000.0,
+     "drive_x_unit": 8.0,
+     "wires": 3,
+     "beats": 200,
+     "t_bit_ps": 1000.0,
+     "t_edge_ps": 60.0,
+     "t_tail_ps": 1000.0,
+     "vdd": 1.1,
+     "segments": 10,
+     "window": "supply charge integrated from t=0 to the end of the last bit + tail (no strobe)"
+    }
+   },
+   "tail_3000ps": {
+    "miller_energy_spice": 0.5893180294906166,
+    "miller_energy_derived": 0.587467362924282,
+    "e_coupling_spice_pj": 7.737510000000001,
+    "e_coupling_derived_pj": 7.831832765625003,
+    "e_quiet_model_spice_pj": 13.129600000000002,
+    "setup": {
+     "tech": "45nm_freepdk45_vtl",
+     "layer": "M6",
+     "length_um": 1000.0,
+     "drive_x_unit": 8.0,
+     "wires": 3,
+     "beats": 200,
+     "t_bit_ps": 1000.0,
+     "t_edge_ps": 30.0,
+     "t_tail_ps": 3000.0,
+     "vdd": 1.1,
+     "segments": 10,
+     "window": "supply charge integrated from t=0 to the end of the last bit + tail (no strobe)"
+    }
+   }
+  },
+  "random_control": {
+   "base": {
+    "miller_energy_spice": 0.9270567062439775,
+    "miller_energy_derived": 0.9255583126550868,
+    "e_coupling_spice_pj": 12.805869999999999,
+    "e_coupling_derived_pj": 12.983438318125003,
+    "e_quiet_model_spice_pj": 13.813470000000004,
+    "setup": {
+     "tech": "45nm_freepdk45_vtl",
+     "layer": "M6",
+     "length_um": 1000.0,
+     "drive_x_unit": 8.0,
+     "wires": 3,
+     "beats": 200,
+     "t_bit_ps": 1000.0,
+     "t_edge_ps": 30.0,
+     "t_tail_ps": 1000.0,
+     "vdd": 1.1,
+     "segments": 10,
+     "window": "supply charge integrated from t=0 to the end of the last bit + tail (no strobe)"
+    }
+   },
+   "t_bit_2000ps": {
+    "miller_energy_spice": 0.9277442154779245,
+    "miller_energy_derived": 0.9255583126550868,
+    "e_coupling_spice_pj": 12.82149,
+    "e_coupling_derived_pj": 12.983438318125003,
+    "e_quiet_model_spice_pj": 13.820070000000001,
+    "setup": {
+     "tech": "45nm_freepdk45_vtl",
+     "layer": "M6",
+     "length_um": 1000.0,
+     "drive_x_unit": 8.0,
+     "wires": 3,
+     "beats": 200,
+     "t_bit_ps": 2000.0,
+     "t_edge_ps": 30.0,
+     "t_tail_ps": 1000.0,
+     "vdd": 1.1,
+     "segments": 10,
+     "window": "supply charge integrated from t=0 to the end of the last bit + tail (no strobe)"
+    }
+   },
+   "t_edge_60ps": {
+    "miller_energy_spice": 0.9304460869280834,
+    "miller_energy_derived": 0.9255583126550868,
+    "e_coupling_spice_pj": 12.518110000000004,
+    "e_coupling_derived_pj": 12.983438318125003,
+    "e_quiet_model_spice_pj": 13.453880000000002,
+    "setup": {
+     "tech": "45nm_freepdk45_vtl",
+     "layer": "M6",
+     "length_um": 1000.0,
+     "drive_x_unit": 8.0,
+     "wires": 3,
+     "beats": 200,
+     "t_bit_ps": 1000.0,
+     "t_edge_ps": 60.0,
+     "t_tail_ps": 1000.0,
+     "vdd": 1.1,
+     "segments": 10,
+     "window": "supply charge integrated from t=0 to the end of the last bit + tail (no strobe)"
+    }
+   },
+   "tail_3000ps": {
+    "miller_energy_spice": 0.9270567062439777,
+    "miller_energy_derived": 0.9255583126550868,
+    "e_coupling_spice_pj": 12.805869999999999,
+    "e_coupling_derived_pj": 12.983438318125003,
+    "e_quiet_model_spice_pj": 13.81347,
+    "setup": {
+     "tech": "45nm_freepdk45_vtl",
+     "layer": "M6",
+     "length_um": 1000.0,
+     "drive_x_unit": 8.0,
+     "wires": 3,
+     "beats": 200,
+     "t_bit_ps": 1000.0,
+     "t_edge_ps": 30.0,
+     "t_tail_ps": 3000.0,
+     "vdd": 1.1,
+     "segments": 10,
+     "window": "supply charge integrated from t=0 to the end of the last bit + tail (no strobe)"
+    }
+   }
+  }
+ },
+ "provenance": {
+  "code": "noblewoods/derivations/link_coupling.py",
+  "streams": "noblewoods/derivations/link_activity.py",
+  "raw": "data/derivations/link_coupling_raw.json",
+  "date": "2026-12-11"
+ }
+}

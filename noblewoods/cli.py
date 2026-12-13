@@ -1,17 +1,39 @@
-"""Command-line interface for technology-backed design evaluation."""
+"""noblewoods command line.
+
+  noblewoods design examples/design/hbm_decode.yaml
+  noblewoods sweep experiment.yaml
+  noblewoods design system.yaml
+  noblewoods pareto experiment.yaml|results.json [--objectives tokens_per_s,tokens_per_j] [--max power_density_w_mm2=0.86]
+  noblewoods calibrate --hw nvidia_h100_sxm --model op_table.json --trace trace.json --map mapping.yaml
+
+``--hw`` takes a preset name or a YAML path. ``--model`` takes an HF repo id, a config.json
+path/directory, or an op-table JSON. Every number printed traces back to a ``source:``
+in the hardware YAML; the JSON output carries those strings, the git SHA and the options.
+
+``noblewoods pareto`` computes the Pareto front of a sweep.
+"""
 
 from __future__ import annotations
+
 import argparse
 import json
+import math
 import os
 import sys
+from collections import defaultdict
 from pathlib import Path
-from typing import Any, Dict, Optional, Sequence
-from noblewoods.evaluate import EvaluationError, HZ_PER_GHZ
+from typing import Any, Dict, List, Optional, Sequence
+
+from noblewoods.evaluate import EvaluationError, HZ_PER_GHZ, format_report
 
 
+_VERIFY_ARGS = ("MAPPER", "N")     # --verify-mapper MAPPER N
 _DRAM_LOSS_TERMS = ("refresh", "DQ turnaround", "column cadence", "command bus",
                     "activation spacing", "bank row cycle")
+
+
+def _csv_ints(s: str) -> List[int]:
+    return [int(x) for x in str(s).split(",") if x.strip()]
 
 
 def _kv(items: Optional[Sequence[str]], what: str) -> Dict[str, str]:
@@ -25,11 +47,159 @@ def _kv(items: Optional[Sequence[str]], what: str) -> Dict[str, str]:
     return out
 
 
+def _eval_options(a: argparse.Namespace) -> Dict[str, Any]:
+    opts: Dict[str, Any] = {}
+    if a.mapper:
+        opts["mapper"] = a.mapper
+    if a.no_overlap:
+        opts["overlap"] = False
+    if a.comm_overlap:
+        opts["comm_overlap"] = True
+    if a.thermal_policy:
+        opts["thermal_policy"] = a.thermal_policy
+    if a.pin:
+        opts["pin"] = _kv(a.pin, "pin")
+    if a.fmt_fallback:
+        opts["fmt_fallback"] = _kv(a.fmt_fallback, "fmt-fallback")
+    if a.backend:
+        opts["backends"] = _kv(a.backend, "backend")
+    if a.mapper_option:
+        from noblewoods.evaluate import _coerce
+
+        opts["mapper_options"] = {k: _coerce(v) for k, v in _kv(a.mapper_option, "mapper-option").items()}
+    if a.launch_mode:
+        opts["launch_mode"] = a.launch_mode
+    if a.include_latency is not None:
+        opts["include_latency"] = a.include_latency
+    if getattr(a, "sensitivity", False):
+        opts["assumption_sensitivity"] = True
+    if a.exclude_terms:
+        opts["exclude_terms"] = [t for t in a.exclude_terms.split(",") if t]
+    if getattr(a, "stack", None):
+        opts["stack"] = a.stack
+    return opts
+
+
+def _add_eval_flags(p: argparse.ArgumentParser) -> None:
+    g = p.add_argument_group("evaluator options (apply identically to every design)")
+    g.add_argument("--mapper", default=None,
+                   help="primary mapper (such as accelforge, analytic or ideal). The default uses the "
+                        "hardware's declared mapper or the analytical baseline. Use Timeloop with --verify-mapper.")
+    g.add_argument("--mapper-option", action="append", metavar="K=V",
+                   help="mapper options, e.g. fill_drain=per_gemm, double_buffered=false (analytic)")
+    g.add_argument("--no-overlap", action="store_true", help="sum compute and memory time per kernel")
+    g.add_argument("--launch-mode", choices=("eager", "graph"), default=None,
+                   help="kernel launches: eager = system.launch_overhead_us per kernel; graph = CUDA-graph style, "
+                        "one launch per step")
+    g.add_argument("--include-latency", action=argparse.BooleanOptionalAction, default=None,
+                   help="use causal memory completion bounds and report missing path timings (enabled by default)")
+    g.add_argument("--exclude-terms", default=None, metavar="T[,T]",
+                   help="leave out cost terms the hardware or stack states (static_power, launch, kernel_fixed, "
+                        "staging) so designs are compared on a common basis")
+    g.add_argument("--comm-overlap", action="store_true", help="let collectives overlap compute")
+    g.add_argument("--thermal-policy", choices=("throttle", "reject", "ignore"), default=None)
+    g.add_argument("--pin", action="append", metavar="TENSOR_OR_cls:CLASS=LEVEL", help="force residency")
+    g.add_argument("--fmt-fallback", action="append", metavar="FMT=FMT", help="run one compute format as another")
+    g.add_argument("--stack", default=None, metavar="NAME_OR_YAML",
+                   help="software-stack profile (noblewoods/presets/stacks/<name>.yaml or a path): kernels and bytes "
+                        "per IR op the stack does not fuse, e.g. pytorch_2_14_eager_a100; default: one kernel and the "
+                        "compulsory bytes per op (stated in the report's excludes)")
+    g.add_argument("--backend", action="append", metavar="SLOT=NAME",
+                   help="cost backend per slot: collective=alpha_beta|astrasim, vector=roofline|llmcompass, "
+                        "memory=fields|ramulator, thermal=w_per_mm2|hotspot")
+
+
+def _add_build_flags(p: argparse.ArgumentParser) -> None:
+    g = p.add_argument_group("workload build options (workloads.builders.BuildOptions; HF/config models only, "
+                             "no defaults for the required ones)")
+    g.add_argument("--gdn-chunk-size", type=int, default=None, metavar="N",
+                   help="chunk length of the chunked gated-delta-rule kernel; required for prefill/training of Gated "
+                        "DeltaNet models such as Qwen3-Next/Qwen4 (the HF reference and flash-linear-attention use 64)")
+    g.add_argument("--muon-ns-iterations", type=int, default=None, metavar="N",
+                   help="Newton-Schulz iterations of the Muon optimizer; required with --optimizer muon (the Muon "
+                        "reference implementation uses 5)")
+    g.add_argument("--attention-impl", choices=("skip_masked", "dense_masked"), default=None,
+                   help="skip_masked (builder default): masked tiles skipped, as FlashAttention; dense_masked: the "
+                        "full masked score matrix, as the HF eager reference")
+    g.add_argument("--build", action="append", metavar="KEY=VALUE",
+                   help="any other BuildOptions field (score_fmt, prefill_logits, pp_stage, low_precision_vector_fmt, "
+                        "expert_probs=routing.json for measured routing); values parsed as YAML")
+
+
+def _build_options(a: argparse.Namespace) -> Dict[str, Any]:
+    """BuildOptions fields stated on the command line (nothing stated = builder defaults)."""
+    import yaml
+
+    out: Dict[str, Any] = {k: yaml.safe_load(v) for k, v in _kv(getattr(a, "build", None), "build").items()}
+    for flag in ("gdn_chunk_size", "muon_ns_iterations", "attention_impl"):
+        v = getattr(a, flag, None)
+        if v is not None:
+            out[flag] = v
+    return out
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        prog="noblewoods", description="Technology-backed language-model inference modeling",
-    )
+    parser = argparse.ArgumentParser(prog="noblewoods",
+                                     description="Configurable hardware x LLM workload evaluator with provenance")
     sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("run", help="evaluate one model on one hardware for one or more scenarios")
+    p.add_argument("--hw", required=True, help="hardware preset name or YAML path")
+    p.add_argument("--model", required=True, help="HF repo id, config.json path, or op-table JSON")
+    p.add_argument("--revision", default=None, help="HF revision for --model")
+    p.add_argument("--phase", default=None, choices=("prefill", "decode", "train", "train_fwd", "train_bwd", "optimizer"),
+                   help="required for an HF/config model")
+    p.add_argument("--batch", default=None, help="comma list, e.g. 1,8,64 (required for an HF/config model)")
+    p.add_argument("--seq", default=None, help="comma list of context/prompt lengths (required for an HF/config model)")
+    p.add_argument("--verify-mapper", nargs=len(_VERIFY_ARGS), metavar=_VERIFY_ARGS, default=None,
+                   help="spot-check the mapper used against MAPPER (e.g. timeloop) on the N largest matmul shapes")
+    for k in ("tp", "pp", "ep", "dp"):
+        p.add_argument(f"--{k}", type=int, default=None)
+    p.add_argument("--precision", action="append", metavar="K=V[,K=V]",
+                   help="weights=, activations=, kv_cache=, compute=, state=, optimizer= (e.g. weights=fp8_e4m3)")
+    p.add_argument("--optimizer", default=None, help="optimizer of a training step (adamw, muon, ...)")
+    p.add_argument("--set", action="append", dest="overrides", metavar="PATH=VALUE",
+                   help="override a hardware field, e.g. memory.hbm.bandwidth=2TB/s or system.chips=8")
+    p.add_argument("--sensitivity", action="store_true", help="elasticity of tokens/J and tokens/s to every sourced constant")
+    p.add_argument("--top", type=int, default=10, help="ops to print per scenario (0 = all)")
+    p.add_argument("--json-out", default=None, help="JSON path (default results/run_<hw>_<model>.json)")
+    p.add_argument("--no-json", action="store_true")
+    _add_eval_flags(p)
+    _add_build_flags(p)
+
+    s = sub.add_parser("sweep", help="run an experiment YAML -> results/<name>.json")
+    s.add_argument("experiment", help="experiment YAML. Relative input paths start at its directory. "
+                                      "Prefix an ambiguous model file path with ./")
+    s.add_argument("--output-dir", default=None)
+    s.add_argument("--quiet", action="store_true", help="print only the final point count and output path")
+    s.add_argument("--verify-mapper", nargs=len(_VERIFY_ARGS), metavar=_VERIFY_ARGS, default=None,
+                   help="compare the N largest matmul shapes against MAPPER (such as timeloop) "
+                        "and show each point's mapper check")
+    _add_build_flags(s)
+
+    q = sub.add_parser("pareto", help="Pareto front of a sweep (runs the sweep if given an experiment YAML)")
+    q.add_argument("source", help="experiment YAML or sweep results JSON")
+    q.add_argument("--objectives", default="tokens_per_s,tokens_per_j", help="metrics to maximize")
+    q.add_argument("--min", action="append", default=[], metavar="METRIC=V")
+    q.add_argument("--max", action="append", default=[], metavar="METRIC=V")
+    q.add_argument("--include-infeasible", action="store_true")
+    q.add_argument("--allow-mixed-terms", action="store_true",
+                   help="rank records whose cost terms differ (flagged in the output)")
+    q.add_argument("--json-out", default=None)
+
+    c = sub.add_parser("calibrate", help="fit per-op-class efficiency from a torch.profiler Chrome trace")
+    c.add_argument("--hw", required=True)
+    c.add_argument("--model", required=True, help="op-table JSON (or HF id with --phase/--batch/--seq)")
+    c.add_argument("--trace", required=True, help="torch.profiler export_chrome_trace JSON")
+    c.add_argument("--map", required=True, help="YAML/JSON {op-name regex: kernel-name regex}")
+    c.add_argument("--steps", type=int, default=None, help="model steps in the trace (default: ProfilerStep count or 1)")
+    c.add_argument("--phase", default=None, help="required for an HF/config model")
+    c.add_argument("--batch", type=int, default=None, help="required for an HF/config model")
+    c.add_argument("--seq", type=int, default=None, help="required for an HF/config model")
+    c.add_argument("--out", default=None, help="write a calibrated hardware YAML here")
+    c.add_argument("--json-out", default=None)
+    _add_build_flags(c)
+
     d = sub.add_parser("design", help="validate and run a technology-backed system and workload")
     d.add_argument("config", nargs="?", help="system and workload or serving graph YAML. Relative input paths start "
                                             "at its directory. Prefix an ambiguous model file path with ./")
@@ -38,13 +208,25 @@ def build_parser() -> argparse.ArgumentParser:
     mode.add_argument("--catalog", action="store_true", help="list memory, attachment and compute options")
     mode.add_argument("--show", metavar="SYSTEM", help="print a copyable reference or exploratory configuration")
     mode.add_argument("--inspect", action="store_true", help="validate hardware and show derived quantities")
+    mode.add_argument("--quick-look", action="store_true", help="estimate a process-node lane from a roadmap")
+    mode.add_argument("--memory-table", action="store_true",
+                      help="tabulate each memory tier's capacity, bandwidth, energy, latency, die and sources")
     d.add_argument("--json-out", help="write rates, constraints and provenance as JSON")
     d.add_argument("--detail", action="store_true", help="include per-kernel records in the JSON")
+    d.add_argument("--sensitivity", action="store_true", help="replay disclosed defaults on the fixed plan")
+    d.add_argument("--marginal", action="store_true", help="price fixed-plan resource changes and switch points")
+    d.add_argument("--write-floorplan", metavar="FILE", help="write a validated editable floorplan YAML")
+    d.add_argument("--phy-depths", metavar="YAML", help="PHY block dimensions and sources for placement generation")
+    d.add_argument("--floorplan-from", metavar="DEF", help="import a rectangular placement from DEF")
+    d.add_argument("--lef", metavar="LEF", help="macro LEF for --floorplan-from")
+    d.add_argument("--blocks", metavar="YAML", help="DEF instance, die and pin mapping for --floorplan-from")
+    d.add_argument("--floorplan-svg", metavar="FILE", help="draw the accepted placement and path lengths")
     d.add_argument("--offline", action="store_true",
                    help="read Hugging Face models only from the local cache (same as HF_HUB_OFFLINE=1)")
     d.add_argument("--mapper-option", action="append", metavar="K=V",
                    help="set options.mapper_options.K for this run, overriding the YAML, "
                         "e.g. attention_split=disabled")
+
     return parser
 
 
@@ -62,24 +244,218 @@ def _write_design_json(path: Path, result: dict) -> None:
     path.write_text(payload, encoding="utf-8")
 
 
-def _public_label(key, tiers):
+def _cmd_run(a: argparse.Namespace) -> int:
+    from noblewoods.run import ModelSource, make_scenario, run, safe_name
+
+    precision = _kv(a.precision, "precision")
+    parallelism = {k: getattr(a, k) for k in ("tp", "pp", "ep", "dp") if getattr(a, k)}
+    overrides = _kv(a.overrides, "set")
+    build = _build_options(a)
+    scenario_flags = ([x for x in (a.phase, a.batch, a.seq, a.optimizer) if x is not None] + list(parallelism)
+                      + list(precision) + list(build))
+    if ModelSource(a.model).is_fixed and scenario_flags:
+        raise SystemExit("--model is an op-table JSON (a fixed workload): --phase/--batch/--seq/--tp/--precision/"
+                         "--optimizer and build options do not apply; rebuild the table for another scenario")
+    scenarios = []
+    if not ModelSource(a.model).is_fixed:
+        missing = [f"--{n}" for n, v in (("phase", a.phase), ("batch", a.batch), ("seq", a.seq)) if v is None]
+        if missing:
+            raise SystemExit(f"--model {a.model} needs a scenario: give {', '.join(missing)} (there is no default)")
+        scenarios = [make_scenario(a.phase, b, s, precision, parallelism, a.optimizer)
+                     for b in _csv_ints(a.batch) for s in _csv_ints(a.seq)]
+    out = run(a.hw, a.model, scenarios, overrides=overrides, options=_eval_options(a),
+              sens=True if a.sensitivity else None, revision=a.revision,
+              verify=(a.verify_mapper[0], int(a.verify_mapper[1])) if a.verify_mapper else None, build=build)
+    reports = out.pop("_reports")
+    for rep, res in zip(reports, out["results"]):
+        if rep is None:
+            sc = res.get("scenario") or {}
+            print(f"{out['hardware']} | {a.model} | {sc.get('phase')} B={sc.get('batch')} S={sc.get('seq_len')}: "
+                  f"ERROR {res['error']}\n")
+            continue
+        print(format_report(rep, top=a.top))
+        _print_default_assumptions(rep.default_assumptions)
+        _print_scenario_defaults(res)
+        _print_asserted(rep.asserted)
+        _print_cost(res.get("cost_proxy"))
+        _print_cost_missing(res)
+        if res.get("mapper_check"):
+            _print_mapper_check(res["mapper_check"])
+        if res.get("sensitivity"):
+            sens = {k: v for k, v in res["sensitivity"].items() if not k.startswith("_")}
+            def weight(v):
+                return max(abs(v.get("tokens_per_j") or 0), abs(v.get("tokens_per_s") or 0))
+            ranked = sorted(sens.items(), key=lambda kv: -weight(kv[1]))[: (a.top or len(sens))]
+            w = max(len(k) for k, _ in ranked) if ranked else len("parameter")
+            print(f"  {'sensitivity d log(metric) / d log(param)':<{w}}  tokens/J  tokens/s")
+            for k, v in ranked:
+                if "error" in v:
+                    print(f"  {k:<{w}}  error: {v['error']}")
+                else:
+                    energy = v["tokens_per_j"]
+                    text = "—" if energy is None else f"{energy:+.3f}"
+                    print(f"  {k:<{w}}  {text:>8}  {v['tokens_per_s']:+8.3f}")
+        print()
+    if not a.no_json:
+        path = Path(a.json_out or f"results/run_{safe_name(out['hardware'])}_{safe_name(a.model)}.json")
+        _write_json(path, out)
+        print(f"wrote {path}")
+    return 0 if any(r is not None for r in reports) else 2
+
+
+def _print_mapper_check(mc: Dict[str, Any], *, point: Optional[int] = None) -> None:
+    ref, m = mc["reference"], mc["mapper"]
+    label = f"point {point} " if point is not None else ""
+    print(f"  {label}mapper check {ref} vs {m}: {mc.get('status')}"
+          + (f"; geomean {m}/{ref} compute cycles {mc['geomean_cycle_ratio']:.3g}"
+             if "geomean_cycle_ratio" in mc else ""))
+    for role, name in (("reference", ref), ("candidate", m)):
+        arm = mc["arms"][role]
+        if arm["feasible"] is not None:
+            status = "feasible" if arm["feasible"] else "INFEASIBLE (rejected model)"
+            print(f"    {role} {name}: {status}")
+            for reason in arm["infeasibility_reasons"]:
+                print(f"      {reason}")
+    for row in mc.get("shapes", []):
+        if "error" in row:
+            print(f"    {row['op']}: error {row['error']}")
+        elif row.get("status") in ("fallback", "infeasible"):
+            reasons = [
+                f"{name} used {row[name + '_used_mapper']} ({row[name + '_fallback_reason']})"
+                for name in (ref, m) if name + "_fallback_reason" in row
+            ]
+            if row["status"] == "infeasible":
+                reasons.insert(0, "comparison skipped for infeasible arm")
+            print(f"    {row['op']}: {'; '.join(reasons)}")
+        elif row.get("status") == "same mapper":
+            print(f"    {row['op']}: both sides used {row[m + '_used_mapper']}")
+        elif row.get("cycle_ratio") is not None:
+            ref_used = row.get(ref + "_used_mapper", ref)
+            mapper_used = row.get(m + "_used_mapper", m)
+            print(f"    {row['op']} {row['unit']} {row['shape']} {row['fmt']}: "
+                  f"{ref_used} {row[ref + '_compute_cycles']:.4g} compute cycles, "
+                  f"{mapper_used} {row[m + '_compute_cycles']:.4g} compute cycles "
+                  f"(x{row['cycle_ratio']:.3g})")
+        elif row.get("status"):
+            print(f"    {row['op']}: {row['status']}")
+
+
+def _print_records(records: List[Dict[str, Any]], *, show_mapper_checks: bool = False) -> None:
+    print(f"{'hardware':<22} {'model':<24} {'phase':<7} {'B':>5} {'S':>6} {'tok/s':>12} {'tok/J':>10} "
+          f"{'W/mm2':>7} {'thr':>6}  overrides / error")
+    for point, r in enumerate(records, 1):
+        sc = r.get("scenario") or {}
+        s = r.get("summary") or {}
+        ov = ",".join(f"{k}={v}" for k, v in r.get("overrides", {}).items())
+        if "error" in r:
+            print(f"{r['hardware'][:22]:<22} {str(r['model'])[:24]:<24} {sc.get('phase', ''):<7} "
+                  f"{sc.get('batch', ''):>5} {sc.get('seq_len', ''):>6} {'-':>12} {'-':>10} {'-':>7} {'-':>6}  "
+                  f"{ov} ERROR {r['error'][:90]}")
+            continue
+        rate = s.get("tokens_per_s")
+        efficiency = s.get("tokens_per_j")
+        density = s.get("power_density_w_mm2")
+        density_text = f"{density:>7.3f}" if density is not None else f"{'-':>7}"
+        status = (" INFEASIBLE" if s.get("feasible") is False else
+                  " UNVERIFIED" if "unverified" in (s.get("feasibility_status"), s.get("precision_status")) else "")
+        print(f"{r['hardware'][:22]:<22} {str(r['model'])[:24]:<24} {s.get('phase', ''):<7} {s.get('batch', ''):>5} "
+              f"{s.get('seq_len', ''):>6} {format(rate, ',.1f') if rate is not None else '-':>12} "
+              f"{format(efficiency, ',.2f') if efficiency is not None else '-':>10} "
+              f"{density_text} {s['throttle_factor']:>6.3f}  {ov}{status}")
+        if show_mapper_checks and (check := r.get("mapper_check")):
+            _print_mapper_check(check, point=point if len(records) > 1 else None)
+
+
+def _cmd_sweep(a: argparse.Namespace) -> int:
+    from noblewoods.run import sweep
+
+    out, path = sweep(a.experiment, output_dir=a.output_dir,
+                      verify=(a.verify_mapper[0], int(a.verify_mapper[1])) if a.verify_mapper else None,
+                      build=_build_options(a) or None)
+    if not a.quiet:
+        _print_records(out["records"], show_mapper_checks=True)
+    n_err = sum(1 for r in out["records"] if "error" in r)
+    print(f"{len(out['records'])} points ({n_err} errors) -> {path}")
+    return 0
+
+
+def _bounds(a: argparse.Namespace) -> Dict[str, List[Optional[float]]]:
+    c: Dict[str, List[Optional[float]]] = {}
+    for idx, items in ((0, a.min), (1, a.max)):
+        for k, v in _kv(items, "min/max").items():
+            c.setdefault(k, [None, None])[idx] = float(v)
+    return c
+
+
+def _cmd_pareto(a: argparse.Namespace) -> int:
+    from noblewoods.run import pareto_front, sweep
+
+    src = Path(a.source)
+    if src.suffix in (".yaml", ".yml"):
+        data, path = sweep(src)
+        print(f"sweep: {len(data['records'])} points -> {path}")
+    else:
+        data = json.loads(src.read_text())
+    res = pareto_front(data["records"], objectives=[x for x in a.objectives.split(",") if x],
+                       constraints={k: tuple(v) for k, v in _bounds(a).items()},
+                       require_feasible=not a.include_infeasible, allow_mixed_terms=a.allow_mixed_terms)
+    if res.get("mixed_terms"):
+        print(f"WARNING: these records include different cost terms: {res['mixed_terms']}")
+    print(f"Pareto ({', '.join(f'{k} {v}' for k, v in res['objectives'].items())}): {len(res['front'])} of "
+          f"{res['n_candidates']} candidates "
+          f"(total {res['n_total']}, errors {res['n_errors']}, thermally infeasible {res['n_infeasible']}, "
+          f"constraint violations {res['n_constraint_violations']})")
+    if res.get("n_unverified"):
+        print(f"  Unverified routing points excluded  {res['n_unverified']}")
+    _print_records(res["front"])
+    if a.json_out:
+        _write_json(Path(a.json_out), {"source": str(src), **res,
+                                       "provenance": data.get("provenance")})
+    return 0
+
+
+def _cmd_calibrate(a: argparse.Namespace) -> int:
+    from noblewoods import calibrate as cal
+    from noblewoods.run import ModelSource, load_hw, make_scenario
+
+    hw = load_hw(a.hw)
+    build = _build_options(a)
+    src = ModelSource(a.model, build=build)
+    if src.is_fixed and build:
+        raise SystemExit("--model is an op-table JSON (a fixed workload): build options do not apply")
+    if not src.is_fixed and None in (a.phase, a.batch, a.seq):
+        raise SystemExit("calibrate with an HF/config model needs --phase, --batch and --seq")
+    wl = src.workload(None if src.is_fixed else make_scenario(a.phase, a.batch, a.seq))
+    res = cal.calibrate(hw, wl, cal.load_trace(a.trace), cal.load_mapping(a.map), steps=a.steps)
+    print(cal.format_calibration(res))
+    if a.out:
+        cal.write_calibrated_yaml(a.hw, res, a.out)
+        print(f"wrote {a.out}")
+    if a.json_out:
+        _write_json(Path(a.json_out), res.to_dict())
+    return 0
+
+
+def _public_label(key, tiers, roles=None):
     kind, _, name = key.partition(":")
     label = {
         "on_die": "on-die wire", "interposer_25d": "silicon interposer", "board_serdes": "board SerDes",
         "fabric_within": "intra-package link", "fabric_between": "inter-package link",
-        "within": "intra-package link", "between": "inter-package link", "mxu": "matrix compute",
-        "vpu": "vector compute", "static": "idle power",
+        "within": "intra-package link", "between": "inter-package link", "static": "idle power",
+        "static:clock_tree": "clock tree",
     }
     if kind == "memory":
         return f"{_friendly_name(tiers.get(name, {}).get('technology', name))} ({name})"
     if kind == "link":
         return label.get(name, _friendly_name(name))
+    roles = roles or {}
     if kind == "logic_ingress":
-        return f"{label.get(name, _friendly_name(name))} operand intake"
+        return f"{roles.get(name, _friendly_name(name))} operand intake"
     if kind == "compute":
         unit, _, op = name.partition(":")
         operation = "exponential" if op == "exp" else _friendly_name(op)
-        return label.get(unit, _friendly_name(unit)) + (f" ({operation})" if operation else "")
+        role = roles.get(unit)
+        return (role or _friendly_name(unit)) + (f" ({operation})" if operation else "")
     return label.get(key, _friendly_name(key))
 
 
@@ -110,6 +486,26 @@ def _print_reference_classes(result):
 
 
 def _print_catalog(result):
+    print("Process nodes")
+    for name, node in result["process_nodes"].items():
+        print(f"  {name} ({node['technology']}, {node['openroad_platform']}): fabric {node['fabric_profile']}")
+        for gap in node["unavailable"]:
+            print(f"    Unavailable: {gap}")
+        for component, evidence in node["components"].items():
+            print(f"    {component.replace('_', ' ')}: {evidence['status']}. {evidence['scope']}")
+            route = evidence.get("route")
+            if route:
+                period = route.get("period_ns")
+                if period is None:
+                    period = 1 / evidence["operating_point"]["clock_ghz"]
+                print(f"      {period:g} ns, setup {route['setup_slack_ns']:g} ns, "
+                      f"hold {route['hold_slack_ns']:g} ns")
+            if route and isinstance(evidence.get("activity"), list):
+                for window in evidence["activity"]:
+                    if "bits_checked" in window:
+                        print(f"      {window['pattern']} {window['dynamic_pj_per_useful_bit']:.6g} pJ/useful bit")
+                    elif "incremental_energy_pj_per_mac" in window:
+                        print(f"      {window['operand_source']} {window['incremental_energy_pj_per_mac']:.6g} pJ/useful MAC")
     print("Memory technology and supported attachments")
     for name, device in result["memory"].items():
         print(f"  {name:<27} {', '.join(device['attachments'])}")
@@ -123,13 +519,17 @@ def _print_catalog(result):
     print("Logic profile")
     for name, logic in result["logic"].items():
         print(f"  {name:<27} {logic['description']}")
+    print("Rate hardware presets")
+    for name, preset in result.get("rate_presets", {}).items():
+        print(f"  {name:<27} {preset['scope']}")
     print("Exponential issue profiles (results per FP32 lane per cycle)")
     for name, issue in result["exponential_issue"].items():
-        rate = issue["exp_results_per_cycle"] / issue["fp32_results_per_cycle"]
+        rate = issue["results_per_lane_per_cycle"]
         print(f"  {name:<27} {rate:g} ({issue['kind']})")
     print("Editable fields include logic.array_count, logic.formats, logic.exponential_issue, "
           "tiers[].instances, tiers[].size and system.packages.")
     print("Use --show SYSTEM for copyable hardware. In an extends overlay, null removes an inherited field.")
+    _print_input_evidence(result, full=True)
 
 
 def _print_inspection(result):
@@ -137,10 +537,28 @@ def _print_inspection(result):
         for name, inspection in result["pools"].items():
             print(f"Pool {name}")
             _print_inspection(inspection)
+        for name, link in result["links"].items():
+            price = link["energy_pj_per_bit"]
+            energy = f"{price:g} pJ/bit" if price is not None else "energy unavailable"
+            print(f"  {name}  {_bandwidth(link['effective_bandwidth_bytes_per_s'])} GB/s, {energy}")
+            for pool, path in link["endpoints"].items():
+                effective = path.get("effective_bandwidth_bytes_per_s")
+                external = path.get("external_clock_ghz")
+                bounds = (f", {_bandwidth(effective)} GB/s effective" if effective is not None else "")
+                if external is not None:
+                    bounds += f", external clock {external:g} GHz"
+                print(f"    {pool} on {path['host']}  {_bandwidth(path['bandwidth_bytes_per_s'])} GB/s at "
+                      f"{path['clock_ghz']:g} GHz{bounds}, {path['energy_pj_per_bit']:g} pJ/bit")
+                _print_adapter_clock_model(path, pool)
+            if link.get("length_source"):
+                print(f"  Serving link {name}  {link['length_mm']:.1f} mm ({link['length_source']})")
+            if circuits := link.get("link_circuits"):
+                _print_link_circuits({name: circuits})
         return
     fabric = result["fabric"]
-    if fabric.get("classification") == "timing_validation":
-        _print_timing_limits(fabric)
+    _print_rate_limits(fabric)
+    _print_input_evidence(fabric, full=True)
+    _print_asserted(fabric.get("asserted", {}))
 
     print("Weight-delivery ceilings per rank (GB/s)")
     print(f"  {'Tier':<14} {'Pin peak':>10} {'Stream':>10} {'Attach':>10} {'Controller':>11} "
@@ -161,14 +579,77 @@ def _print_inspection(result):
                   f"({phy.get('scope', 'rank')})")
         if band.get("supply_exceeds_weight_ports"):
             print(f"    Warning: {name} can supply weight data faster than the logic can accept it.")
+        if tier.get("port_ceilings_bytes_per_s"):
+            print("    Port ceilings: " + ", ".join(
+                f"{direction} {_bandwidth(rate)} GB/s" for direction, rate in tier["port_ceilings_bytes_per_s"].items()))
         if tier.get("dram_timing"):
             _print_dram_timing(name, tier["dram_timing"])
+    _print_memory_controllers(fabric)
     ports = fabric.get("logic", {}).get("ingress", {}).get("peak_bytes_per_s", {})
     if ports:
         print("  Peak array weight ports  " + ", ".join(f"{fmt} {_bandwidth(rate)} GB/s" for fmt, rate in ports.items()))
     _print_exponential_issue(fabric)
     print("  DRAM stream rates use a pure-read, bank-striped pattern. Workload mixes are priced during evaluation.")
     _print_proxy_inputs(fabric)
+    _print_link_circuits(fabric.get("link_circuits", {}))
+    _print_cost(result.get("cost_proxy"))
+    _print_cost_missing(result)
+
+    _print_floorplan(fabric, inspect=True)
+    if domains := result.get("clock_domains"):
+        from noblewoods.clock_domains import format_domains
+
+        for line in format_domains(domains):
+            print(line)
+
+
+def _print_floorplan(fabric, *, file=None, inspect=False):
+    _print_package_network(fabric, file=file)
+    plan = fabric.get("floorplan")
+    if not plan:
+        return
+    print("  Floorplan placement-distance estimate", file=file)
+    bus = plan["bus"]
+    print(f"    Controller bus {', '.join(bus['layers'])} | {bus['track_share']:.0%} track share | "
+          f"{bus['clock_ghz']:g} GHz", file=file)
+    for field, row in plan.get("default_assumptions", {}).items():
+        value = ", ".join(row["value"]) if isinstance(row["value"], list) else f"{row['value']:g}"
+        print(f"    {field} = {value} ({row['classification']}). {row['basis']} {row['sensitivity']}", file=file)
+    if plan["package"]:
+        package = plan["package"]
+        print(f"    Package {package['width_mm']:.1f} × {package['height_mm']:.1f} mm", file=file)
+    for host, die in plan["dies"].items():
+        print(f"    {host} die {die['width_mm']:.1f} × {die['height_mm']:.1f} mm", file=file)
+    print("    Route components per template (length min/mean/max, nominal component cost mean)", file=file)
+    for family, row in plan["route_families"].items():
+        label = {"collective package": "collective package trace",
+                 "collective external": "collective external trace", "controller": "controller (balanced)"}.get(family, family)
+        lengths = "/".join(f"{length:.1f}" for length in row["length_mm"])
+        print(f"    {label:<20} {row['count']:>3}  {lengths} mm | {row['energy_pj_per_bit']:.3g} pJ/bit | "
+              f"{row['latency_ns']:.3g} ns | {_bandwidth(row['installed_bytes_per_s'])} installed / "
+              f"{_bandwidth(row['effective_bytes_per_s'])} effective GB/s | {', '.join(row['binding'])}", file=file)
+    for name, network in fabric["networks"].items():
+        bandwidth = network["delivery_bandwidth"]
+        scope = "per hop" if network["equivalent_edges"] else "slowest active hop"
+        print(f"    Collective {name} end-to-end, {scope}  "
+              f"{_bandwidth(bandwidth['installed_external_bytes_per_s'])} installed / "
+              f"{_bandwidth(bandwidth['effective_bytes_per_s'])} effective GB/s ({bandwidth['binding']})", file=file)
+        if inspect and network["directed_edges"]:
+            print(f"      {network['hop_scope']}", file=file)
+            for edge in network["directed_edges"]:
+                print(f"      Rank {edge['from_rank']} port {edge['from_port']} → "
+                      f"rank {edge['to_rank']} port {edge['to_port']}  "
+                      f"{edge['energy_pj_per_bit']:.3g} pJ/bit | {edge['latency_ns']:.3g} ns", file=file)
+    if inspect:
+        for route in plan["routes"]:
+            length, energy, latency = (route[k] for k in ("length_mm", "energy_pj_per_bit", "latency_ns"))
+            rate = _bandwidth(route.get("effective_bytes_per_s"))
+            print(f"    {route['host']} {route['family']} {route['from']} → {route['to']}  "
+                  f"{length:.1f} mm | {energy:.3g} pJ/bit | {latency:.3g} ns | {rate} GB/s "
+                  f"({route['length_source']}, {route['binding']})", file=file)
+        for row in plan["track_limits"]:
+            print(f"    {row['host']} {row['layer']} {row['limit']}  "
+                  f"{row['used']:.1f} / {row['capacity']:.1f} {row['unit']}", file=file)
 
 
 def _print_proxy_inputs(fabric):
@@ -183,6 +664,39 @@ def _print_proxy_inputs(fabric):
         print(f"    Scope   {proxy['scope']}")
 
 
+def _print_link_circuits(links, *, file=None):
+    for name, circuit in links.items():
+        if "reference_channel" in circuit:
+            reference = circuit["reference_requirements"]
+            nodes = ", ".join(circuit["process_nodes"])
+            print(f"  PHY {name} | {circuit['payload_lane_gbps']:g} Gb/s payload per lane at {nodes} | "
+                  f"{circuit['lane_rate_status']}", file=file)
+            print(f"    CEI-112G-LR-PAM4 reference: {reference['reach_mm']:g} mm, raw BER ≤ {reference['raw_ber_limit']:g}, "
+                  f"COM ≥ {reference['min_channel_operating_margin_db']:g} dB | {circuit['channel_status']}", file=file)
+            print(f"    Informative insertion loss ceiling {reference['insertion_loss_nyquist_reference_db']:g} dB "
+                  f"at {reference['insertion_loss_reference_ghz']:g} GHz", file=file)
+            print(f"    Candidate line rate {circuit['candidate_minimum_line_gbaud']:g}–"
+                  f"{reference['max_symbol_rate_gbaud']:g} GBd | payload leaves at most "
+                  f"{circuit['max_overhead_fraction_at_max_line_rate']:.1%} of raw bits for idle and protocol overhead",
+                  file=file)
+            continue
+        if lane := circuit.get("routed_lane"):
+            print(f"  PHY {name} | analytical {lane['modeled_rate_gbps']:g} Gb/s per lane at "
+                  f"{lane['bump_pitch_um']:g} µm bump pitch | {lane['installed_lane_gbps']:g} Gb/s declared", file=file)
+        if "per_port_per_direction" not in circuit:
+            continue
+        lanes = circuit["per_port_per_direction"]
+        print(f"  PHY {name} | {lanes['payload_lanes']} payload / {lanes['signal_lanes']} signal lanes "
+              f"per port and direction | {circuit['status']}", file=file)
+        if status := circuit.get("lane_rate_status"):
+            print(f"    Data lane | {status}", file=file)
+        terms = [f"{_friendly_name(term)} +{value:.4g} pJ/payload bit"
+                 for term, value in circuit["energy_increment_pj_per_payload_bit"].items()]
+        terms.extend(f"{_friendly_name(term)} +{value:.4g} ns"
+                     for term, value in circuit["latency_increment_ns"].items())
+        print("    " + " | ".join(terms), file=file)
+
+
 def _print_dram_timing(name, timing):
     rated = timing["rated_per_instance_bytes_per_s"] / 1e9
     effective = timing["effective_per_instance_bytes_per_s"]
@@ -191,6 +705,12 @@ def _print_dram_timing(name, timing):
         return
     print(f"    {name} DRAM ({timing['instances']} instances)  pin peak {rated:,.2f} GB/s per instance | "
           f"deliverable {effective / 1e9:,.2f} GB/s per instance")
+    if record := timing.get("device_record"):
+        print(f"      Device timing  recorded table {record['name']} ({record['classification']}). {record['basis']}")
+        for field, basis in record.get("field_classification", {}).items():
+            print(f"      {field} {basis}  ({timing['timings_ns'][field]:g} ns)")
+    if provenance := timing.get("timing_record_provenance"):
+        print(f"      Timing source  {provenance}")
     if timing.get("charged_service_s") is not None:
         terms = timing["loss_seconds"]
         print(f"      Charged device service {timing['charged_service_s'] * 1e3:,.3f} ms/rank | {timing['binding']}")
@@ -201,15 +721,20 @@ def _print_dram_timing(name, timing):
         loss_terms = dict.fromkeys((*_DRAM_LOSS_TERMS, *terms))
         print("      Extra service (µs/rank)  " + ", ".join(
             f"{term} {terms.get(term, float()) * 1e6:,.3f}" for term in loss_terms))
+        if addressed := timing.get("addressed_commands"):
+            actions = ", ".join(f"{name} {count:,}" for name, count in addressed["counts"].items())
+            print(f"      Addressed commands  {actions} | {addressed['scope']}")
     else:
         org = timing["organization"]
         print(f"      {org['channels_per_instance']} channels / {org['pseudochannels_per_instance']} pseudochannels"
               f" | {timing['refresh_mode'].replace('_', ' ')} refresh "
               f"({timing['refresh_blocked_fraction']:.1%} busy) | {timing['binding']}")
         terms = timing["ns_per_burst"]
+        labels = ("DQ burst", "DQ turnaround", "column cadence", "command bus", "activation spacing", "bank row cycle",
+                  "refresh", "controller command issue", "controller column issue", "controller burst port",
+                  "simulated HBM envelope", "simulated HBM scheduler", "total")
         print("      Timing constraints (ns/burst)  " + ", ".join(
-            f"{term} {terms[term]:.3f}" for term in ("DQ burst", "DQ turnaround", "column cadence",
-                                                   "command bus", "activation spacing", "bank row cycle", "refresh")))
+            f"{term} {terms[term]:.3f}" for term in labels if term in terms))
 
 
 def _print_infeasibility(reasons):
@@ -223,36 +748,144 @@ def _print_cost(cost, *, title="Installed cost proxy"):
         return
     interval = cost["total_usd"]
     kind = cost.get("token_kind")
-    density = cost.get("prompt_tokens_per_s_per_usd") if kind == "prompt" else cost.get("output_tokens_per_s_per_usd")
+    density = cost.get(f"{kind or 'output'}_tokens_per_s_per_usd")
     text = (f"  {title}  {interval['central']:,.2f} USD "
             f"(range {interval['low']:,.2f}–{interval['high']:,.2f} USD)")
     if density is not None:
-        noun = "prompt tokens/s" if kind == "prompt" else "tokens/s"
+        noun = f"{kind} tokens/s" if kind in {"prompt", "query", "training"} else "tokens/s"
         text += f" | {density['central']:,.4g} {noun} per USD"
+    if "switch_capital_cost_usd" in cost:
+        text += f" | {cost['scope']}"
     print(text)
+    for line in cost["lines"]:
+        if scope := line["details"].get("scope"):
+            print(f"    {line['name']}: {scope}")
+    if cost.get("inventory_boundary"):
+        print(f"    {cost['inventory_boundary']}")
 
 
-def _print_timing_limits(hardware):
-    print("  Nominal timing at stated service ceilings | energy, thermal and cost unavailable")
-    for limitation in hardware["limitations"]:
+def _print_rate_limits(hardware, metrics=None):
+    coverage = (metrics or {}).get("metric_coverage", {})
+    if coverage.get("step_energy"):
+        print("  Nominal timing at stated service ceilings | energy unavailable")
+        print("    Missing energy inputs: " + ", ".join(coverage["step_energy"]))
+    for limitation in hardware.get("limitations", ()):
         print(f"    {limitation}")
 
 
+def _print_cost_missing(result):
+    if result.get("cost_missing"):
+        print("  Installed cost unavailable. Supply " + ", ".join(result["cost_missing"]))
+
+
+def _print_input_evidence(hardware, *, full=False):
+    evidence = hardware.get("input_evidence", {})
+    fields = evidence.get("fields", {})
+    groups = {}
+    for path, record in fields.items():
+        kind = record["kind"]
+        if full:
+            explanation = record.get("source") or record.get("reason") or record.get("basis") or ""
+            if record.get("scope"):
+                explanation += " | scope " + record["scope"]
+            if record.get("inputs"):
+                explanation += " | inputs " + ", ".join(record["inputs"])
+            print(f"    {path} = {record['value']} [{kind.replace('_', ' ')}] {explanation}")
+        if kind in {"published", "asserted"}:
+            group = ".".join(path.split(".")[:2])
+            if any(path.startswith(prefix + ".") for prefix in evidence.get("material_non_characterized", ())):
+                if group.startswith("compute."):
+                    group = _public_label("compute:" + group.split(".", 1)[1], {}, hardware.get("compute_labels"))
+                groups.setdefault(kind, set()).add(group)
+    for kind, paths in groups.items():
+        print(f"  {kind.capitalize()} hardware inputs: " + ", ".join(sorted(paths)))
+
+
+def _print_default_assumptions(rows, *, file=None):
+    for row in rows:
+        impact = row["sensitivity"]
+        if trials := impact.get("trials"):
+            print(f"  {row['path']} = {row['value']} [default assumption] {row['basis']}")
+            for label, case in trials.items():
+                effect = case.get("error")
+                if effect is None:
+                    effect = f"step change {case['step_time_change_s'] * 1e6:+.6g} µs"
+                    if case["tokens_per_s_change_fraction"] is not None:
+                        effect += f" | tokens/s {case['tokens_per_s_change_fraction']:+.5%}"
+                    kernel = case["largest_kernel_change"]
+                    if kernel["time_change_s"] is not None:
+                        effect += f" | largest kernel change {kernel['time_change_s'] * 1e6:+.6g} µs ({kernel['name']})"
+                print(f"    {label} | {effect}")
+            continue
+        changes = impact.get("tokens_per_s_change_fraction", {})
+        text = ", ".join(f"{label} {changes[side]:+.1%}" for label, side in (
+            ("−50%", "lower"), ("+50%", "upper")) if changes.get(side) is not None)
+        effect = f"tokens/s change at {text}" if text else impact.get("error", impact.get("note", "unavailable"))
+        efficiency = impact.get("tokens_per_j_change_fraction", {})
+        if efficiency:
+            labels = (("−50%", "lower"), ("+50%", "upper"))
+            effect += " | tokens/J change at " + ", ".join(
+                f"{label} {efficiency[side]:+.1%}" for label, side in labels if efficiency.get(side) is not None)
+        print(f"  {row['path']} = {row['value']} [default assumption] {row['basis']} | {effect}", file=file)
+
+
+def _print_asserted(rows):
+    for path, row in rows.items():
+        print(f"  {path} = {row['value']} [{row['classification']}] "
+              f"{row['source']} | scope {row['scope']}")
+        if "derived_value" in row:
+            print(f"    Derived value {row['derived_value']}")
+        if "effect_fraction" in row:
+            changes = ", ".join(f"{key} {value:+.1%}" for key, value in row["effect_fraction"].items()
+                                if value is not None)
+            if changes:
+                print(f"    Sensitivity relative to derivation  {changes}")
+        if row.get("sensitivity"):
+            outcome = row["sensitivity"]
+            if explanation := outcome.get("error") or outcome.get("note"):
+                print(f"    Sensitivity note  {explanation}")
+            elif "tokens_per_s" in outcome:
+                efficiency = outcome["tokens_per_j"]
+                energy = f"{efficiency:+.3f}" if efficiency is not None else "unavailable"
+                print(f"    Sensitivity d log(metric) / d log(value)  "
+                      f"tokens/s {outcome['tokens_per_s']:+.3f}, tokens/J {energy}")
+
+
 def _print_service_latency(result):
-    latency = result.get("latency", {})
+    latency = result.get("latency") or {}
+    if latency.get("call_seconds") is not None:
+        print(f"  Call duration {latency['call_seconds'] * 1e3:.3f} ms")
     if latency.get("ttft_s") is not None:
         print(f"  TTFT {latency['ttft_s'] * 1e3:.3f} ms", end="")
         if latency.get("tpot_s") is not None:
             print(f" | TPOT {latency['tpot_s'] * 1e3:.3f} ms", end="")
         basis = latency.get("ttft_basis")
-        print(f" ({basis})" if basis else "")
+        if basis:
+            print(f" ({basis})", end="")
+        basis = (" | conditional service with incomplete timing" if latency.get("timing_status") == "incomplete"
+                 else " | conditional routing estimate" if latency.get("precision_status") == "unverified" else "")
+        print(basis)
     if latency.get("slo") is not None:
+        if latency.get("slo_status"):
+            print(f"  SLO status  {latency['slo_status']}")
+            return
         unit = "prompt tokens/s" if latency.get("slo_token_kind") == "prompt" else "tokens/s"
-        line = f"  SLO-constrained throughput {_format_quantity(latency['slo_tokens_per_s'])} {unit}"
+        rate = latency["slo_tokens_per_s"]
+        line = ("  SLO-constrained throughput unverified" if rate is None else
+                f"  SLO-constrained throughput {_format_quantity(rate)} {unit}")
         attainment = latency.get("slo_attainment")
         if attainment is not None:
-            line += f" | {attainment:.1%} of requests meet latency targets"
+            scope = ("of isolated requests pass the service screen" if "precision_status" in latency
+                     else "of requests meet latency targets")
+            line += f" | {attainment:.1%} {scope}"
+        if latency.get("slo_output_fraction") is not None:
+            line += f" | {latency['slo_output_fraction']:.1%} of output tokens qualify"
         print(line)
+        ttft_margin = latency.get("ttft_slo_service_margin_s", latency.get("slo_service_margin_s"))
+        if ttft_margin:
+            tpot_margin = latency.get("tpot_slo_service_margin_s", latency.get("slo_service_margin_s"))
+            print(f"  SLO screen adds {ttft_margin * 1e3:.6g} ms to TTFT"
+                  + (f" and {tpot_margin * 1e3:.6g} ms to TPOT" if tpot_margin and latency.get("tpot_s") else ""))
 
 
 def _print_weight_delivery(tiers):
@@ -293,72 +926,383 @@ def _format_speculative_summary(metrics, schedule):
             f"across {schedule['sequences_per_round']} sequences | full-batch catch-up probability {catchup}%")
 
 
+def _print_scenario_defaults(result, *, file=None):
+    assumptions = result.get("default_assumptions")
+    if not assumptions:
+        return
+    if any(record["conditional"] for record in assumptions.values()):
+        print("  Conditional estimate based on uncharacterized design budgets.", file=file)
+
+    def amount(value):
+        return "/".join(amount(item) for item in value) if isinstance(value, (list, tuple)) else f"{value:g}"
+
+    labels = {"tokens_per_s": "tokens/s", "tokens_per_j": "tokens/J", "ttft_s": "TTFT", "tpot_s": "TPOT",
+              "slo_tokens_per_s": "SLO tokens/s", "installed_usd": "installed cost"}
+    for field, assumption in assumptions.items():
+        print(f"  Default assumption {field} = {amount(assumption['value'])} "
+              f"{assumption['unit']}. {assumption['basis']}", file=file)
+        if limitation := assumption.get("replay_limitation"):
+            print(f"    Fixed-plan replay unavailable. {limitation}", file=file)
+        if values := assumption.get("sensitivity_values"):
+            lower, upper = map(amount, values)
+            print(f"    Sensitivity inputs {lower} and {upper} {assumption['unit']} (--sensitivity to price them)", file=file)
+        for trial in assumption["sensitivity"]:
+            prefix = f"    Fixed-plan replay at {amount(trial['value'])} {assumption['unit']}"
+            if trial["status"] == "unavailable":
+                print(f"{prefix} unavailable ({trial['reason']})", file=file)
+                continue
+            changes = ", ".join(f"{change:+.3g}% {labels[key]}" for key, change in trial["change_percent"].items())
+            status = changes or "no comparable nominal metric"
+            if not trial["feasible"]:
+                status += ", infeasible"
+            print(f"{prefix} {status}", file=file)
+            for tier, service in trial.get("dram_service", {}).items():
+                print(f"      {tier} charged DRAM {service['charged_service_s'] * 1e6:.6g} µs | "
+                      f"{service['binding']}", file=file)
+
+
+def _print_range(result, *, file=None):
+    from noblewoods.fixed_operation_time import print_fixed_operation
+
+    if estimate := result.get("estimate_range"):
+        from noblewoods.range_output import print_estimate_range
+
+        print_estimate_range(estimate, file=file or sys.stdout)
+    print_fixed_operation(result.get("fixed_operation_time"), file=file)
+    if software := result.get("software_control"):
+        print(f"  Software/control  {software['step_time_s'] * 1e3:.4g} ms | "
+              f"host busy {software['host_busy_s'] * 1e6:.4g} µs | {software['launch_mode']}", file=file)
+
+def _print_unchecked_constraints(result, prefix="  ", *, file=None):
+    from noblewoods.hardware_coverage import active_constraints
+
+    decisions = active_constraints(result)
+    for label, row in decisions.items():
+        if label == "board_power_constraint":
+            limit = f"{row['limit_w_per_rank']:g} W/rank"
+        elif label == "thermal_constraint":
+            density = row.get("limit_w_per_mm2")
+            limit = f"{density:g} W/mm²" if density is not None else row["model"]
+        else:
+            print(f"{prefix}{label}", file=file)
+            _print_unchecked_constraints({"unchecked_constraints": row}, prefix + "  ", file=file)
+            continue
+        missing = ", ".join(row["missing"])
+        reason = f"Missing: {missing}" if missing else row.get("reason", "")
+        heading = "Clock limits" if label == "board_power_constraint" else "Thermal limit"
+        print(f"{prefix}{heading}      {row['field']} ({limit}) unchecked. {reason}", file=file)
+    return bool(decisions)
+
+
+def _print_unbounded_thermal_scale(constraints, prefix="  ", *, file=None):
+    reason = constraints.get("thermal", {}).get("allowed_power_scale_reason")
+    if reason and "thermal_constraint" not in constraints:
+        print(f"{prefix}Thermal power scale unbounded at nominal service: {reason}", file=file)
+
+
+def _print_adapter_clock_model(adapter, label, *, visits=()):
+    priced = {tuple(visit["endpoints"]): visit for visit in visits}
+    for handoff in adapter.get("handoffs", ()):
+        port = " ↔ ".join(handoff["endpoints"])
+        width = " · extrapolated width" if handoff["width_extrapolated"] else ""
+        print(f"    {label} clock crossing {port} · {handoff['source_ghz']:g} ↔ "
+              f"{handoff['destination_ghz']:g} GHz · {handoff['word_bytes']} B/word{width}")
+        print(f"      [default assumption] {handoff['scope']} {handoff['source']} "
+              f"{handoff['service_cycles_each_side']} cycles per side, "
+              f"mapped cell-clock limit {handoff['cell_clock_limit_ghz']:g} GHz.")
+        for endpoint, clock in handoff["unqualified_endpoint_clocks"].items():
+            print(f"      {endpoint} at {clock:g} GHz is an unqualified protocol cadence.")
+        if visit := priced.get(tuple(handoff["endpoints"])):
+            print(f"      {visit['words']} words/call · {visit['seconds_per_call'] * 1e6:g} µs/call · "
+                  f"{visit['dynamic_j_per_call'] * 1e9:g} nJ/call")
+
+
+def _print_adapter_clock_sensitivity(model):
+    print(f"    Adapter clock sensitivity. {model['scope']}")
+    for row in model["default_assumptions"]:
+        print(f"      {row['path']} [default assumption] {row['basis']}")
+        for arm in row["sensitivity"].values():
+            energy = arm["energy_j_per_call_change_fraction"]
+            energy_text = f", energy {energy:+.2%}" if energy is not None else ""
+            print(f"        {arm['input_change_fraction']:+.0%} · transfer time "
+                  f"{arm['seconds_per_call_change_fraction']:+.2%}{energy_text} · "
+                  f"installed standby {arm['installed_standby_w_change']:+g} W")
+
+
 def _print_serving_result(result):
     metrics = result["results"]
-    if not metrics["feasible"]:
+    transport_circuits = {row["link"]: row["link_circuits"] for row in result["transfers"] if "link_circuits" in row}
+    if metrics["feasible"] is False:
         _print_infeasibility(metrics["infeasibility_reasons"])
+        _print_range(result, file=sys.stderr)
+        _print_scenario_defaults(result, file=sys.stderr)
         for stage in result["stages"]:
-            _print_mapper_constraints(stage["constraints"], file=sys.stderr)
+            _print_kv_pages(stage["constraints"], file=sys.stderr)
+            if "layer_pipeline" in stage:
+                pipeline = stage["layer_pipeline"]
+                _print_layer_pipeline(pipeline, stage["constraints"], pipeline["tokens_per_step_system"],
+                                      file=sys.stderr)
+            if stage["calls_per_request"]:
+                _print_unchecked_constraints(stage["constraints"], file=sys.stderr)
+                _print_unbounded_thermal_scale(stage["constraints"], file=sys.stderr)
+            _print_mapper_constraints(stage["constraints"], show_search="detail" in result, file=sys.stderr)
             _print_floor_constraints(stage["constraints"], file=sys.stderr)
+            _print_cache_constraints(stage["constraints"], file=sys.stderr)
             _print_memory_completion(stage["constraints"], file=sys.stderr)
+            _print_collective_schedules(stage["constraints"], file=sys.stderr)
+        for pool in result.get("hardware", {}).get("pools", {}).values():
+            _print_memory_controllers(pool["fabric"], file=sys.stderr)
+            _print_floorplan(pool["fabric"], file=sys.stderr)
+            _print_link_circuits(pool["fabric"].get("link_circuits", {}), file=sys.stderr)
+        _print_link_circuits(transport_circuits, file=sys.stderr)
         return
+    _print_scenario_defaults(result)
     schedule = result["schedule"]
     print(f"Serving graph | {_friendly_name(schedule['policy'])}")
-    token_kind = "prompt tokens" if metrics.get("token_kind") == "prompt" else "output tokens"
+    _print_asserted(metrics.get("asserted", {}))
+    token_kind = f"{metrics['token_kind']} tokens"
     rate = metrics["tokens_per_s"]
     efficiency = metrics["tokens_per_j"]
-    throughput = f"{_format_quantity(rate)} tokens/s ({token_kind})" if rate is not None else "throughput unavailable"
-    energy = f"{_format_quantity(efficiency)} tokens/J" if efficiency is not None else "energy unavailable"
+    unverified = metrics["feasible"] is None or metrics.get("precision_status") == "unverified"
+    if unverified:
+        throughput, energy = "Throughput unverified", "energy efficiency unverified"
+    else:
+        throughput = f"{_format_quantity(rate)} tokens/s ({token_kind})" if rate is not None else "throughput unavailable"
+        energy = f"{_format_quantity(efficiency)} tokens/J" if efficiency is not None else "energy unavailable"
     print(f"  {throughput} | {energy}")
+    if metrics.get("metrics_scope") == "conditional package-network estimate":
+        print("  Conditional package-network estimate. Scheduled stage energy includes installed network standby.")
+    _print_range(result)
     for name, pool in result.get("hardware", {}).get("pools", {}).items():
         print(f"  Pool {name} (replicas: {pool['replicas']})")
         fabric = pool["fabric"]
-        if fabric.get("classification") == "timing_validation":
-            _print_timing_limits(fabric)
+        _print_rate_limits(fabric)
+        _print_input_evidence(fabric)
         _print_weight_delivery(fabric["memory"])
+        _print_memory_controllers(fabric)
         _print_exponential_issue(fabric)
         _print_proxy_inputs(fabric)
+        _print_link_circuits(fabric.get("link_circuits", {}))
+        _print_floorplan(fabric)
+    _print_link_circuits(transport_circuits)
     if schedule["policy"] == "speculative":
         print(_format_speculative_summary(metrics, schedule))
-    print(f"  Request latency estimate  {schedule['expected_request_latency_s'] * 1e3:.3f} ms")
+        print(f"  Round latency estimate  {schedule['expected_request_latency_s'] * 1e3:.3f} ms")
+    elif metrics["token_kind"] != "query":
+        label = ("Request latency" if "request_distribution" not in schedule
+                 and schedule["mean_requests_per_batch"] == 1 else "Arrival response")
+        if unverified and "precision_status" in metrics:
+            label = f"Conditional {label.lower()}"
+        print(f"  {label} estimate  {schedule['expected_response_latency_s_per_arrival'] * 1e3:.3f} ms")
     print(f"  Binding resource          {result['binding']}")
+    for pool, idle in result.get("placed_adapter_idle", {}).items():
+        print(f"  Pool {pool} placed adapter idle  {idle['watts_per_rank']:.6g} W/rank | "
+              f"{idle['energy_j_per_request'] * 1e6:.6g} µJ/request")
     _print_service_latency(result)
+    def context_lines(trajectory):
+        profile_kind = "estimator" if trajectory["method"] == "piecewise linear estimate" else "exact"
+        print(f"  Growing decode  {trajectory['method']} | {trajectory['decode_calls']} calls, "
+              f"{trajectory['profile_count']} {profile_kind} contexts, "
+              f"{trajectory['evaluated_contexts']} total evaluated contexts")
+        if trajectory.get("exact_reason"):
+            print(f"    {trajectory['exact_reason']}")
+        if trajectory.get("feasibility_status"):
+            print(f"    Feasibility {trajectory['feasibility_status']}")
+        if trajectory.get("estimator_transition_coverage"):
+            print("    Estimator transition coverage is partial.")
+        for check in trajectory.get("validation", ()):
+            energy = check.get("signed_energy_error_j")
+            energy_text = f", {energy * 1e3:+.4g} mJ" if energy is not None else ""
+            print(f"    {check['scope'].capitalize()} [{check['step_start']}, {check['step_stop']}) | "
+                  f"sum error {check['signed_seconds_error'] * 1e3:+.4g} ms{energy_text}")
+        if verification := trajectory.get("exact_sum_validation"):
+            basis = "cohort" if "cohort" in verification else "request"
+            full_sum = verification[basis]
+            label = f"cohort sum (width {full_sum['width']})" if basis == "cohort" else "request sum"
+            unit = "J/cohort" if basis == "cohort" else "J"
+            joules = full_sum["exact_energy_j"]
+            energy_text = (f" | {joules:.6g} {unit} exact, {full_sum['signed_energy_error_j']:+.4g} {unit} error"
+                           if joules is not None else "")
+            print(f"    Full {label} across {verification['profile_count']} decode calls | "
+                  f"{full_sum['exact_seconds'] * 1e3:.6g} ms exact, "
+                  f"{full_sum['signed_seconds_error'] * 1e3:+.4g} ms error{energy_text}")
+            for segment in verification["segments"]:
+                energy = segment["exact_energy_j"]
+                energy_text = (f" | {energy:.6g} J exact, {segment['signed_energy_error_j']:+.4g} J error"
+                               if energy is not None else "")
+                print(f"      Decode steps [{segment['step_start']}, {segment['step_stop']}) | "
+                      f"{segment['exact_seconds'] * 1e3:.6g} ms exact, "
+                      f"{segment['signed_seconds_error'] * 1e3:+.4g} ms error{energy_text}")
+    if trajectory := schedule.get("decode_trajectory"):
+        context_lines(trajectory)
+    distribution = schedule.get("request_distribution")
+    if distribution:
+        print(f"  Analytical batches  {distribution['cohort_source']}, {distribution['pricing']}")
+        print(f"    {distribution['mean_requests_per_batch']:.4g} requests/batch | "
+              f"{distribution['mean_output_tokens_per_arrival']:.4g} output tokens/request")
+        if metrics["energy_j_per_arrival"] is not None:
+            print(f"    {metrics['energy_j_per_batch'] * 1e3:.3f} mJ/batch | "
+                  f"{metrics['energy_j_per_arrival'] * 1e3:.3f} mJ/arrival")
+        for batch in distribution["cohorts"]:
+            counts = ", ".join(f"{count} × {name}" for name, count in batch["counts"].items())
+            print(f"    {batch['weight_per_batch']:.2%} of batches | width {batch['width']} | "
+                  f"{counts} | {batch['output_tokens']} output tokens")
+            if trajectory := batch.get("decode_trajectory"):
+                context_lines(trajectory)
+        for resource, classes in distribution["busy_fraction_by_class"].items():
+            shares = [f"{name} {share:.1%}" for name, share in classes.items()]
+            if padding := distribution["padding_busy_fraction"].get(resource):
+                shares.append(f"inactive padding {padding:.1%}")
+            shares = ", ".join(shares)
+            print(f"    {resource} busy-time shares  {shares}")
+        _print_cost(result.get("isolated_slo_cost_proxy"), title="Installed cost at isolated SLO goodput")
     tokenizer = schedule.get("tokenizer", {})
     if tokenizer.get("status") == "asserted":
         print("  Conditional estimate: tokenizer compatibility was asserted and could not be verified.")
-    _print_cost(result.get("cost_proxy"))
+    if unverified:
+        print("  Installed cost and throughput per USD unverified")
+    else:
+        _print_cost(result.get("cost_proxy"))
+    _print_cost_missing(result)
     simulation = result.get("simulation")
-    if simulation:
+    if simulation and "admission" in simulation:
         print(f"  Simulated SLO search  {len(simulation['candidates'])} offered loads")
+        print(f"    {simulation['call_execution']}, {simulation['priority']} priority | "
+              f"first output at {simulation['first_output_milestone']}")
+        print(f"    {simulation['analytical_comparison']}")
+        slots = simulation["admission"]["slots_per_replica"]
+        print("    KV slots per replica  " + ", ".join(f"{name} {count}" for name, count in slots.items()))
+        if handoff := simulation["admission"].get("handoff"):
+            endpoints = ", ".join(handoff["wire_holds"]) or "channel only"
+            print(f"    {handoff['source']} → {handoff['destination']} over {handoff['link']} | wire holds {endpoints}")
+            print(f"      Reserve destination at {handoff['destination_reserved_at']} | "
+                  f"release source when {handoff['source_released_at_completion_of']} completes")
+        print(f"    {simulation['cohort_source']} | width counts use call starts in the measurement window")
+        for candidate in simulation["candidates"]:
+            print(f"    {candidate['arrival_rate_rps']:g} requests/s | {candidate['arrivals']} arrivals | "
+                  f"{candidate['censored_requests']} censored | {candidate['emitted_output_tokens']} emissions "
+                  f"in {candidate['measurement_s']:g} s")
+            for name, seconds in candidate["resource_busy_seconds"].items():
+                print(f"      {name}  {seconds:.6g} occupied replica-seconds | "
+                      f"{candidate['resource_utilization'][name]:.2%} utilization")
+            for name, counts in candidate["batch_width_counts_by_stage"].items():
+                widths = ", ".join(f"{width} → {count}" for width, count in counts.items())
+                print(f"      {name} ({candidate['batch_calls_by_stage'][name]} calls)  {widths}")
+                padding = candidate["inactive_positions_by_stage"][name]
+                if padding:
+                    print(f"        {padding} inactive positions")
+    if simulation:
         best = simulation["best"]
-        if best:
+        if "unverified" in (simulation.get("feasibility_status"), simulation.get("precision_status")):
+            print("  Simulated SLO goodput unverified")
+            for reason in (*simulation["unverified_reasons"], *simulation["precision_reasons"]):
+                print(f"    {reason}")
+            print("  Installed cost and SLO throughput per USD unverified")
+        elif best:
             print(f"  Best SLO goodput  {_format_quantity(best['slo_output_tokens_per_s'])} tokens/s | "
                   f"{best['slo_attainment']:.1%} of arrivals meet latency targets")
             _print_cost(result.get("slo_cost_proxy"), title="Installed cost at selected SLO load")
         else:
             print("  No offered load met the requested SLO attainment.")
+        if simulation.get("routing_service_scope"):
+            print(f"  Simulated routing service  {simulation['routing_service_scope']}")
+        for pool, tiers in simulation.get("expert_pool_peak_bytes_per_rank", {}).items():
+            usage = ", ".join(f"{tier} {value / 2**20:.3f}" for tier, value in tiers.items())
+            print(f"  Simulated peak in {pool} (MiB/rank)  {usage}")
+    unit, basis = "batch", "batch"
+    if schedule["policy"] == "speculative":
+        unit, basis = "round", "request"
+    elif metrics["token_kind"] == "query":
+        unit = "call"
+    elif distribution is None and schedule["mean_requests_per_batch"] == 1:
+        unit = "request"
     for stage in result["stages"]:
-        energy = stage["energy_j_per_request"]
-        energy_text = f", {energy * 1e3:.3f} mJ/request" if energy is not None else ""
+        energy = stage[f"energy_j_per_{basis}"]
+        energy_text = f", {energy * 1e3:.3f} mJ/{unit}" if energy is not None else ""
+        conditional = (" (conditional estimate)" if stage.get("precision_status") == "unverified"
+                       or stage["feasible"] is None else "")
         print(f"  {stage['name']} on {stage['pool']} ({stage['active_ranks']}/"
               f"{stage['installed_ranks_per_replica']} ranks per replica, {stage['replicas']} replicas)  "
-              f"{stage['service_seconds_per_request'] * 1e3:.3f} ms/request{energy_text}")
+              f"{stage[f'service_seconds_per_{basis}'] * 1e3:.3f} ms/{unit}{energy_text}{conditional}")
+        _print_representative_cohort(stage)
+        _print_stage_clock_limits(stage)
+        missing = stage["constraints"].get("metric_coverage", {}).get("step_energy")
+        if missing:
+            print("    Missing energy inputs: " + ", ".join(missing))
+        if stage["calls_per_request"]:
+            _print_unchecked_constraints(stage["constraints"], "    ")
+            _print_unbounded_thermal_scale(stage["constraints"], "    ")
+        _print_default_assumptions(stage["constraints"].get("default_assumptions", ()))
+        _print_asserted(stage["constraints"].get("asserted", {}))
         _print_sampling(stage)
+        if "layer_pipeline" in stage:
+            pipeline = stage["layer_pipeline"]
+            _print_layer_pipeline(pipeline, stage["constraints"],
+                                  pipeline["tokens_per_step_system"])
+        _print_expert_routing(stage["constraints"].get("expert_routing"),
+                              stage["constraints"].get("expert_routing_layers"))
         times = stage["constraints"]["critical_path_seconds"]
         if times:
             limit, seconds = next(iter(times.items()))
             if limit.startswith("compute:") and limit.endswith(":exp"):
                 print(f"    Largest schedule component  {_public_label(limit, {})} "
                       f"({seconds * 1e3:.3f} ms attributed kernel time)")
-        _print_mapper_constraints(stage["constraints"])
-        _print_floor_constraints(stage["constraints"], mapped_seconds=stage.get("seconds_per_call"))
+        _print_mapper_constraints(stage["constraints"], show_search="detail" in result)
+        _print_kv_pages(stage["constraints"])
+        roles = result["hardware"]["pools"][stage["pool"]]["fabric"].get("compute_labels")
+        _print_floor_constraints(stage["constraints"], mapped_seconds=stage.get("seconds_per_call"), roles=roles)
         _print_dram_constraints(stage["constraints"])
+        if stage["constraints"].get("hardware_cache"):
+            from noblewoods.cache_traffic import cache_lines
+
+            state = stage.get("cache_call_state")
+            if state:
+                first = state["first_call"]
+                print(f"    Cache call state: first call {first['seconds']:g} s, then {state['repeated_calls']} "
+                      f"repeated calls at {stage['seconds_per_call']:g} s each. {state['basis']}")
+                print("    First call cache counts per rank")
+                for line in cache_lines(first["hardware_cache"]):
+                    print("  " + line)
+                print("    Repeated call cache counts per rank, per call")
+            else:
+                print("    Stage cache counts per rank, per call")
+            _print_cache_constraints(stage["constraints"])
         _print_memory_completion(stage["constraints"])
+        _print_attention_tiles(result.get("detail", {}).get(stage["name"], {}).get("ops", ()))
+        _print_collective_schedules(stage["constraints"])
+    if result.get("hardware_cache"):
+        print(f"  Pool cache totals. {result['hardware_cache_scope']}")
+        for pool, tiers in result["hardware_cache"].items():
+            for tier, classes in tiers.items():
+                for name, row in classes.items():
+                    print(f"    {pool}/{tier} {name}   read hits {row['read_hits']:g}/{row['read_requests']:g}, "
+                          f"write hits {row['write_hits']:g}/{row['write_requests']:g}")
     for transfer in result["transfers"]:
+        energy = transfer[f"energy_j_per_{basis}"]
+        energy_text = f"{energy * 1e3:.3f} mJ/{unit}" if energy is not None else "energy unavailable"
         print(f"  {transfer['from']} → {transfer['to']} over {transfer['link']} "
               f"({_friendly_name(transfer['tensor'])}, {transfer['bytes_per_call'] / 2**20:.3f} MiB/call)  "
-              f"{transfer['seconds_per_request'] * 1e3:.3f} ms/request, "
-              f"{transfer['energy_j_per_request'] * 1e3:.3f} mJ/request")
+              f"{transfer[f'seconds_per_{basis}'] * 1e3:.3f} ms/{unit}, "
+              f"{energy_text}")
+        _print_representative_cohort(transfer)
+        for side, paths in transfer.get("missing_energy", {}).items():
+            print(f"    Missing {side} energy inputs: " + ", ".join(paths))
+        if transfer.get("length_source"):
+            print(f"    External path  {transfer['length_mm']:.1f} mm ({transfer['length_source']})")
+        if transfer.get("hardware_cache_boundary"):
+            print(f"    {transfer['hardware_cache_boundary']}")
+        model = transfer.get("adapter_clock_handoff", {})
+        for side in ("source", "target"):
+            adapter = transfer.get(f"{side}_adapter", {})
+            _print_adapter_clock_model(adapter, side.title(), visits=model.get("visits", {}).get(side, ()))
+            if adapter.get("handoffs"):
+                print(f"    {side.title()} adapter clock and wire limit "
+                      f"{adapter['effective_bandwidth_bytes_per_s']:g} B/s")
+        if model:
+            _print_adapter_clock_sensitivity(model)
+        for phase in transfer.get("power_pacing", ()):
+            print(f"    {phase['phase']} adds {phase['added_s_per_call'] * 1e6:.3f} µs/call "
+                  f"under the {phase['cap_w_per_rank']:g} W/rank limit")
         _print_floor_constraints(transfer)
         _print_memory_completion(transfer)
     for name, memory in schedule.get("shared_pool_capacity", {}).items():
@@ -366,8 +1310,55 @@ def _print_serving_result(result):
         for tier, sizes in memory.items():
             reticle = (f" | busiest reticle {sizes['busiest_reticle_bytes'] / 2**20:.2f} / "
                        f"{sizes['reticle_capacity_bytes'] / 2**20:.2f}" if "busiest_reticle_bytes" in sizes else "")
-            print(f"    {tier}  {sizes['persistent_bytes'] / 2**20:.2f} resident + "
+            label = f"{tier} (rank {sizes['rank']})" if "rank" in sizes else tier
+            print(f"    {label}  {sizes['persistent_bytes'] / 2**20:.2f} resident + "
                   f"{sizes['workspace_bytes'] / 2**20:.2f} workspace / {sizes['capacity_bytes'] / 2**20:.2f}{reticle}")
+
+
+def _print_representative_cohort(row):
+    if counts := row.get("representative_cohort"):
+        print("    Call profile for " + ", ".join(f"{count} × {name}" for name, count in counts.items()))
+
+
+def _print_stage_clock_limits(stage):
+    profiles = stage.get("clock_profiles_by_cohort", stage.get("clock_profiles", ()))
+    for profile in profiles:
+        cohort = ", ".join(f"{count} × {name}" for name, count in profile.get("counts", {}).items())
+        scope = f" [{cohort}]" if cohort else ""
+        if "pipeline_stage" in profile:
+            scope += f" [pipeline stage {profile['pipeline_stage']}]"
+        limits = ", ".join(profile["limited_by"])
+        clocks = ", ".join(f"{name} {ghz:.4g} GHz" for name, ghz in profile["effective_clock_ghz"].items())
+        print(f"    Clock limits at context {profile['context']}{scope}  {limits} | {clocks} "
+              f"(thermal policy {profile['thermal_policy']})")
+
+
+def _print_model_source(workload):
+    source = workload.get("model_source")
+    if not source:
+        return
+    repo = source.get("repo_id")
+    where = repo or "local configuration"
+    if revision := source.get("revision"):
+        where += f" @ {revision}" if repo else f", revision {revision}"
+    config_label = "config.json" if repo else "config"
+    digest = f", {config_label} sha256 {source['config_file_sha256']}" if source.get("config_file_sha256") else ""
+    print(f"  Model source      {where}{digest} ({source['copy']})")
+
+
+def _print_loop(workload):
+    loop = workload.get("loop")
+    if not loop:
+        return
+    parts = []
+    for kind in ("dense", "experts"):
+        if kind in loop:
+            part = loop[kind]
+            homes = ", ".join(f"{level} {value / 1e6:.1f}" for level, value in part["read_bytes_by_level"].items())
+            parts.append(f"{kind} {part['bytes_per_rank'] / 1e6:.1f} MB/rank stored once, "
+                         f"{part['read_bytes_per_step'] / 1e6:.1f} MB read per step ({homes})")
+    print(f"  Loop              layers {loop['layers'][0]}-{loop['layers'][1] - 1} x {loop['passes']} passes, shared "
+          f"weights: " + "; ".join(parts))
 
 
 def _print_sampling(workload):
@@ -381,31 +1372,410 @@ def _print_sampling(workload):
     print(f"    Token selection  {detail}")
 
 
+def _print_package_network(fabric, *, file=None):
+    levels = fabric.get("network_levels", {})
+    if not levels:
+        return
+    from silicon.esd import protection_label
+
+    statuses = sorted({row.get("channel_status", "conditional envelope") for row in levels.values()})
+    endpoint = fabric.get("network_endpoint") or {}
+    derived = endpoint.get("derived") or ()
+    endpoint_text = (f"endpoint derived ({', '.join(derived)})" if derived else "declared endpoint budgets")
+    if statuses == ["conditional envelope"] and not derived:
+        print("  Package network | conditional channel and endpoint budgets", file=file)
+    else:
+        print(f"  Package network | {', '.join(statuses)} | {endpoint_text}", file=file)
+    for name, row in levels.items():
+        print(f"    {name} {row['topology']}, {row['children']} child groups, {row['stripes']} ranks/child, "
+              f"{row['ports']} ports/rank, {row['length_mm']:g}/{row['max_reach_mm']:g} mm route/reach | "
+              f"{_bandwidth(row['link_payload_bytes_per_s'])} GB/s payload per direction/port", file=file)
+        if row.get("operating_mode"):
+            print(f"      Channel mode {row['operating_mode']}", file=file)
+        if channel := row.get("derived_channel"):
+            esd = channel.get("esd")
+            escape = row.get("edge_escape")
+            print(f"      Derived {channel['kind']} channel, ESD {protection_label(esd)}"
+                  f" | {row['line_gbps_per_mm']:,.1f} Gb/s per mm of edge"
+                  f"{' (' + escape['binding'] + ' binds)' if escape else ''}"
+                  f" | {row['coupling_scope']} coupling, PHY clock handoff unpriced", file=file)
+        if row.get("switch"):
+            switch = row["switch"]
+            print(f"      {row['switches_per_group']} switches/group, radix {switch['radix']}, "
+                  f"{switch['forwarding_gbps']:g} Gb/s aggregate forwarding per switch", file=file)
+        if row.get("uplink"):
+            up = row["uplink_channel"]
+            print(f"      {row['uplinks']} uplinks/leaf, {up['attachment']} {up['length_mm']:g}/{up['max_reach_mm']:g} mm | "
+                  f"{_bandwidth(row['uplink_payload_bytes_per_s'])} GB/s payload per direction/uplink", file=file)
+            print(f"      Spine radix {row['spine']['radix']}, "
+                  f"{row['spine']['forwarding_gbps']:g} Gb/s aggregate forwarding per spine", file=file)
+
+
+def _print_collective_schedules(constraints, *, file=None):
+    schedules = constraints.get("collective_schedules", {})
+    if not schedules:
+        return
+    counts = {}
+    for row in schedules.values():
+        key = row["kind"], row["selected_policy"]
+        counts[key] = counts.get(key, 0) + 1
+    scope = constraints.get("accounting_scope", {})
+    branches = constraints.get("branches", {})
+    branch = (" (catch-up branch when executed)" if "with_catchup" in branches else
+              " (branch without catch-up)" if branches else "")
+    print(f"  Collective schedules{branch}  " + ", ".join(f"{kind} {policy} ×{count}"
+                                                 for (kind, policy), count in counts.items()), file=file)
+    if branch:
+        print(f"    {scope['costs']}", file=file)
+    for name, path in constraints["collective_path_per_rank"].items():
+        print(f"    {name} per active rank  {path['wire_bytes']:g} hop B, "
+              f"{path['seconds'] * 1e6:.3f} µs, {path['energy_j'] * 1e9:.3f} nJ", file=file)
+    for operation, row in schedules.items():
+        if "trace" not in row:
+            continue
+        alternatives = ", ".join(f"{name} {seconds * 1e6:.6g} µs"
+                                 for name, seconds in row["nominal_candidate_seconds"].items())
+        print(f"    {operation} nominal alternatives {alternatives}", file=file)
+        for link, demand in row["links"].items():
+            binding = demand["binding_resource"]
+            print(f"      {link} {demand['encoded_line_bits']:g} system line bits | binding "
+                  f"{binding['role']} {binding['physical_resource']} at "
+                  f"{_bandwidth(binding['payload_ceiling_bytes_per_s'])} GB/s payload", file=file)
+
+def _print_layer_pipeline(pipeline, constraints, tokens, *, file=None):
+    if not pipeline or "schedule" not in pipeline:
+        return
+    print(f"  Pipeline {pipeline['schedule']} | {pipeline['pp']} stages | {pipeline['microbatches']} microbatches | "
+          f"{pipeline['batch_per_microbatch']} sequences per system microbatch | {tokens:g} tokens per step", file=file)
+    step_label = "Nominal counterfactual step" if constraints["feasible"] is False else "Step"
+    print(f"    {step_label} {pipeline['step_time_s'] * 1e3:.6g} ms | bubble factor {pipeline['bubble_factor']:.6g} | "
+          f"stage idle {pipeline['stage_idle_fraction']:.2%} | fabric busy {pipeline['fabric_busy_s'] * 1e3:.6g} ms",
+          file=file)
+    if "first_microbatch_s" in pipeline:
+        print(f"    First microbatch completes at {pipeline['first_microbatch_s'] * 1e3:.6g} ms", file=file)
+    if pipeline.get("cooldown_s"):
+        print(f"    Power and thermal cooldown {pipeline['cooldown_s'] * 1e3:.6g} ms per step", file=file)
+    paced = pipeline.get("transport_power_pacing", ())
+    if paced:
+        print(f"    Board power paces {len(paced)} mapped transport operations", file=file)
+    show_ranks = any(path.get("kind") == "rank_move" for path in constraints["path_costs"].values())
+    for stage in constraints["stage_constraints"]:
+        caps = stage["constraints"]["capacity_bytes"]
+        memory = ", ".join(f"{tier} {cap['required']:g}/{cap['total']:g} B" for tier, cap in caps.items())
+        rank_names = f" ({', '.join(stage['ranks'])})" if show_ranks else ""
+        print(f"    {stage['name']} | {stage['layers']} layer applications | {len(stage['ranks'])} ranks{rank_names} | "
+              f"{memory} per rank | {stage['saved_microbatches']} saved microbatches", file=file)
+    for transfer in pipeline["transfers"]:
+        print(f"    {transfer['kind']} {transfer['source']} to {transfer['destination']} | "
+              f"{transfer['bytes_per_rank_per_microbatch']:g} B per rank per microbatch | "
+              f"{transfer['logical_bytes_per_step']:g} B logical per step", file=file)
+    for path in constraints["path_costs"].values():
+        if path["wire_bytes"]:
+            rate = path["effective_bytes_per_s"]
+            installed = path.get("installed_bytes_per_s", rate)
+            intake = path.get("endpoint_bytes_per_s")
+            intake_text = "unstated" if intake is None else f"{intake / 1e9:.6g}"
+            joules = path["energy_j"]
+            energy = "energy unavailable" if joules is None else f"{joules:.6g} J"
+            label = f"Rank move {path['level']}" if path.get("kind") == "rank_move" else path["level"]
+            print(f"    {label} {path['from']} to {path['to']} | {path['wire_bytes']:g} B on wire | "
+                  f"{path['seconds'] * 1e6:.6g} µs occupied | {energy} | "
+                  f"installed {installed / 1e9:.6g}, intake {intake_text}, "
+                  f"effective {rate / 1e9:.6g} GB/s | {path.get('binding', 'directed stitch')}", file=file)
+    for row in constraints.get("forwarding", {}).values():
+        joules = row["energy_j"]
+        energy = "energy unavailable" if joules is None else f"{joules:.6g} J"
+        print(f"    {row['binding']} {row['owner']} | {row['forwarded_bytes_per_step']:g} B forwarded | "
+              f"{row['service_seconds'] * 1e6:.6g} µs | {energy} | "
+              f"installed {row['installed_supply_bytes_per_s'] / 1e9:.6g}, "
+              f"intake {row['consuming_intake_bytes_per_s'] / 1e9:.6g}, "
+              f"effective {row['effective_bytes_per_s'] / 1e9:.6g} GB/s | "
+              f"{row['buffer_bytes']:g}/{row['capacity_bytes']:g} B",
+              file=file)
+    for relay in constraints.get("relay_ranks", ()):
+        print(f"    Forwarding-only rank {relay['rank']} | {relay['idle_w']:.6g} W idle | "
+              f"{relay['idle_energy_j_per_step']:.6g} J idle per step", file=file)
+    for key, row in constraints["physical_floor"]["resources"].items():
+        if key.startswith("collective port:"):
+            print(f"    {key} | {row['required_work']:g} B | "
+                  f"{row['ceiling_per_s'] / 1e9:.6g} GB/s branch ceiling | "
+                  f"{row['seconds'] * 1e6:.6g} µs minimum service", file=file)
+    for name, receipt in constraints.get("asserted", {}).items():
+        print(f"    {name} {receipt['classification']} | {receipt['value']} | "
+              f"{receipt['scope']} | {receipt['source']}", file=file)
+    if constraints.get("clock_limited_by"):
+        print(f"    Clock limits {', '.join(constraints['clock_limited_by'])}", file=file)
+    if constraints.get("rank_power"):
+        rank, power = max(constraints["rank_power"].items(), key=lambda pair: pair[1]["board_power_upper_w"])
+        print(f"    Rank {rank} has the highest board power bound at {power['board_power_upper_w']:.6g} W", file=file)
+
+
+def _print_expert_routing(joint, marginal=None):
+    if joint:
+        print(f"  Expert schedule   {joint['scope']}")
+        print(f"  Expert capacity   {joint['capacity_scope']}")
+        print(f"  Expert feasibility {joint['feasibility_status']} | {joint['feasibility_scope']}")
+        print(f"  Expert precision   {joint['precision_status']}")
+        for reason in joint["unverified_reasons"]:
+            print(f"    {reason}")
+        for reason in joint["precision_reasons"]:
+            print(f"    {reason}")
+        for name, link in joint["links"].items():
+            split = link["endpoint_energy_split"]
+            if split is not None:
+                print(f"  Expert {name} link energy  {split['tx_fraction']:.1%} transmitter | {split['source']}")
+        energy = joint["system_energy_j"]
+        energy_text = "energy unavailable" if energy is None else f"{energy * 1e3:.3f} mJ/call"
+        conditional = (" (conditional estimate)" if joint["precision_status"] == "unverified"
+                       or joint["feasibility_status"] == "unverified" else "")
+        print(f"  System energy     {energy_text}{conditional}")
+        if missing := joint.get("missing_evidence", {}).get("energy"):
+            print("    Missing energy: " + ", ".join(missing))
+        if switch := joint["external_switch_energy_j"]:
+            print(f"  Switch energy     {switch * 1e3:.6g} mJ/call included in system energy")
+        print(f"  Routing time standard error  {joint['expected_step_standard_error_s'] * 1e3:.6g} ms")
+        if any(r['estimate']['method'] != 'exact' for r in joint['layers'].values()):
+            print(f"  Sample diagnostics  {joint['sample_diagnostics_scope']}")
+            mean = joint["mean_step_time_interval_s"]
+            if mean is not None:
+                print(f"  Routing mean service interval  [{mean[0] * 1e3:.6g}, {mean[1] * 1e3:.6g}] ms/call")
+            mean_energy = joint["mean_system_energy_interval_j"]
+            if mean_energy is not None:
+                print(f"  Mean system energy interval  [{mean_energy[0] * 1e3:.6g}, {mean_energy[1] * 1e3:.6g}] mJ/call")
+        if joint["slo_service_margin_s"] or joint["precision_status"] == "unverified":
+            upper = joint["step_time_upper_bound_s"]
+            if upper is not None:
+                print(f"  Routing service upper bound  {upper * 1e3:.6g} ms/call")
+        for assumption in joint.get("default_assumptions", ()):
+            print(f"  {assumption['status'].capitalize()}  {assumption['name']} = {assumption['value']} | "
+                  f"{assumption['basis']}")
+            effect = assumption.get("effect", {})
+            for point in effect.get("points", ()):
+                changes = point.get("change_percent", {})
+                terms = ", ".join(f"{metric} {change:+.4g}%" if change is not None else f"{metric} unavailable"
+                                  for metric, change in changes.items())
+                print(f"    {point['factor']:g}×  {terms or point.get('unavailable', '')}")
+            if "wire_bytes_per_extra_id_byte" in effect:
+                total = sum(effect["wire_bytes_per_extra_id_byte"].values())
+                print(f"    One extra ID byte adds {total:g} dispatch B across layer applications per microbatch")
+        for rank in joint["ranks"]:
+            capacity = ", ".join(f"{tier} {usage['required_bytes'] / 2**20:.3f}/{usage['capacity_bytes'] / 2**20:.3f}"
+                                 for tier, usage in rank["capacity_by_tier"].items())
+            print(f"    Rank {rank['rank']} capacity (MiB)  {capacity}")
+        for name, layer in joint["layers"].items():
+            estimate = layer["estimate"]
+            ranks = layer["rank_layout"]
+            traffic = []
+            for phase, network in layer["network"].items():
+                wire = sum(network["expected_wire_bytes_by_fabric"].values())
+                payload = network["expected_payload_bytes"]
+                detail = f" ({payload:.0f} B payload)" if not math.isclose(wire, payload) else ""
+                traffic.append(f"{phase} {wire:.0f} B wire{detail}")
+            count_kind = "outcomes" if estimate["method"] == "exact" else "draws"
+            print(f"    {name} ({layer['law']}, {estimate['method']}, {estimate['outcomes']} {count_kind}"
+                  f"{'' if estimate['converged'] else ', precision target unmet'})  "
+                  f"peak {layer['expected_peak_assignments']:.3f} rows  "
+                  f"{', '.join(traffic)}  "
+                  f"{layer['expected_seconds'] * 1e3:.4f} ms/microbatch")
+            placement = layer["placement_estimate"]
+            if placement["groups"]:
+                print(f"      Placement from {placement['groups']} sampled groups"
+                      f" | distinct expert standard error {layer['placement_distinct_standard_error']:.6g}"
+                      f" | {placement['scope']}")
+            for phase, exchange in layer["network"].items():
+                delivery = exchange.get("endpoint_delivery")
+                if delivery and exchange["expected_payload_bytes"]:
+                    print(f"      {phase} endpoint storage  {sum(delivery['expected_storage_read_bytes_by_rank']):.0f} B read, "
+                          f"{sum(delivery['expected_storage_write_bytes_by_rank']):.0f} B written | "
+                          f"{delivery['expected_on_die_service_s'] * 1e9:.6g} ns on-die delivery")
+                for switch, buffer in exchange["switch_forwarding"].items():
+                    print(f"      {phase} {switch}  {buffer['expected_bytes']:.0f} B forwarded | "
+                          f"buffer bound {buffer['buffer_required_bytes_bound']:.0f}/{buffer['buffer_capacity_bytes']:.0f} B")
+            for rank in ranks:
+                i = rank["rank"]
+                dispatch = layer["network"]["dispatch"]
+                returned = layer["network"]["return"]
+                resident = ", ".join(f"{tier} {amount / 2**20:.3f} MiB"
+                                     for tier, amount in rank["expert_resident_bytes_by_tier"].items())
+                traffic = ", ".join(f"{tier} {amount:.0f} B"
+                                    for tier, amount in rank["expected_bytes_by_tier"].items())
+                print(f"      Rank {i}  {rank['expected_assignments']:.3f} rows, "
+                      f"{rank['expected_distinct_experts']:.3f} distinct experts  {resident}")
+                print(f"        Dispatch {dispatch['expected_injected_bytes_by_rank'][i]:.0f} B out / "
+                      f"{dispatch['expected_ejected_bytes_by_rank'][i]:.0f} B in, "
+                      f"return {returned['expected_injected_bytes_by_rank'][i]:.0f} B out / "
+                      f"{returned['expected_ejected_bytes_by_rank'][i]:.0f} B in  |  tier traffic {traffic}")
+                coverage = defaultdict(float)
+                for row in rank.get("operation_coverage", {}).values():
+                    for variant in row["variants"]:
+                        coverage[variant["mode"]] += variant["expected_instances_per_microbatch"]
+                if coverage:
+                    counts = ", ".join(f"{value:.4g} {mode}" for mode, value in sorted(coverage.items()))
+                    print(f"        Expected operation instances per microbatch  {counts}")
+                for operation, decision in rank.get("expert_mapping", {}).items():
+                    target = decision.get("array") or ", ".join(decision["units"])
+                    print(f"        {operation} {decision['decision']} on {target} ({decision['outcome']})")
+    elif marginal:
+        for name, layer in marginal.items():
+            lo, hi = layer["expected_peak_assignments_bounds"]
+            means = ", ".join(f"{value:.3f}" for value in layer["expected_assignments_by_ep_rank"])
+            print(f"    {name}  mean rows by rank [{means}], expected peak in [{lo:.3f}, {hi:.3f}]  "
+                  f"({layer['mapping']})")
+            if "peak_bounds_basis" in layer:
+                print(f"      Peak bounds use {layer['peak_bounds_basis']}")
+
+def _print_workload_capacity(workload, scope, *, file=None):
+    def sizes(key):
+        return "/".join(f"{size:,}" for size in workload[key])
+
+    embeddings = "tied" if workload["tie_word_embeddings"] else "untied"
+    print(f"  Workload dimensions  vocabulary {workload['vocab_size']:,} | "
+          f"hidden {workload['hidden_size']:,} | {workload['num_layers']:,} layers | {embeddings} embeddings",
+          file=file)
+    if workload["score_vocab_size"] != workload["vocab_size"]:
+        print(f"    Scored vocabulary {workload['score_vocab_size']:,}", file=file)
+    for key, label in (("intermediate_sizes", "FFN width"), ("attention_heads", "query heads"),
+                       ("kv_heads", "KV heads"), ("head_sizes", "head width")):
+        if workload[key]:
+            print(f"    {label} {sizes(key)}", file=file)
+    for tier, cap in scope["on_die_per_rank"].items():
+        print(f"  On-die residency per rank  {tier} {cap['resident_bytes'] / 1e6:.2f} MB required "
+              f"+ {cap['reserved_bytes'] / 1e6:.2f} MB reserved / {cap['available_bytes'] / 1e6:.2f} MB available",
+              file=file)
+    for probe in scope["vocabulary_probes"]:
+        print(f"  Larger vocabulary {probe['vocab_size']:,} {probe['status']} with the other dimensions fixed",
+              file=file)
+        if probe.get("tensor"):
+            print(f"    First refused tensor {probe['tensor']}", file=file)
+        if (required := probe.get("required_resident_bytes")) is not None:
+            available = ", ".join(f"{value / 1e6:.2f} MB available in {tier}"
+                                  for tier, value in probe["eligible_tiers"].items())
+            tail = f" / {available}" if available else ""
+            print(f"    {required / 1e6:.2f} MB resident required per rank{tail}", file=file)
+        elif probe.get("reason"):
+            print(f"    {probe['reason']}", file=file)
+
+
+def _print_declared_attachments(hardware, file=None):
+    """One line per design-declared attachment, from the same record the JSON carries."""
+    attachments = hardware.get("attachments")
+    if not attachments:
+        return
+    from silicon.esd import protection_label
+
+    for name, row in attachments.items():
+        derive = row["derive"]
+        esd = derive.get("esd")
+        protection = f"ESD {protection_label(esd)}"
+        shape = (f"{row['pitch_um']:g} µm pitch, {row['data_fraction']:.1%} payload sites" if row["geometry"] == "area"
+                 else f"{row['gbps_per_mm']:,.1f} Gb/s per mm of edge")
+        escape = row.get("edge_escape")
+        binding = f" ({escape['binding']} binds)" if escape else ""
+        print(f"  Declared attachment {name}  {row['kind']} from {row['extends']} | derived link at "
+              f"{derive['clock_ghz']:g} GHz, {protection} | {row['gbps_per_lane']:g} Gb/s per lane | {shape}{binding}",
+              file=file)
+
+
 def _print_design_result(result):
     metrics = result["results"]
     constraints = result["constraints"]
-    if not metrics["feasible"]:
+    _print_default_assumptions(metrics.get("default_assumptions", ()),
+                               file=sys.stderr if metrics["feasible"] is False else None)
+    _print_asserted(metrics.get("asserted", {}))
+    if metrics["feasible"] is False:
         _print_infeasibility(constraints["infeasibility_reasons"] or constraints["warnings"])
-        _print_mapper_constraints(constraints, file=sys.stderr)
+        _print_range(result, file=sys.stderr)
+        _print_scenario_defaults(result, file=sys.stderr)
+        _print_kv_pages(constraints, file=sys.stderr)
+        if "capacity_scope" in constraints:
+            _print_workload_capacity(result["workload"], constraints["capacity_scope"], file=sys.stderr)
+        _print_layer_pipeline(metrics.get("pipeline"), constraints, metrics["tokens_per_step_system"], file=sys.stderr)
+        _print_mapper_constraints(constraints, show_search="report" in result, file=sys.stderr)
+        _print_unchecked_constraints(constraints, file=sys.stderr)
+        _print_unbounded_thermal_scale(constraints, file=sys.stderr)
         _print_floor_constraints(constraints, file=sys.stderr)
+        _print_cache_constraints(constraints, file=sys.stderr)
         _print_memory_completion(constraints, file=sys.stderr)
+        _print_memory_controllers(result["hardware"], file=sys.stderr)
+        _print_floorplan(result["hardware"], file=sys.stderr)
+        _print_link_circuits(result["hardware"].get("link_circuits", {}), file=sys.stderr)
+
+        _print_collective_schedules(constraints, file=sys.stderr)
         return
+    _print_scenario_defaults(result)
     workload = result["workload"]
     formats = ", ".join(f"{_friendly_name(name)} {fmt}" for name, fmt in workload["precision"].items())
     print(f"{workload['model']} | {workload['phase']} | batch {workload['batch']} | context {workload['context']} "
           f"| {workload['active_ranks']}/{workload['installed_ranks']} ranks")
+    if call := workload.get("call"):
+        scored = call["scored_positions_per_sequence"]
+        print(f"  Cached prefix {call['cached_prefix']} tokens | {call['query_tokens']} queries at positions "
+              f"[{call['position_start']}, {call['position_stop']}) | {scored} scored positions/sequence")
+    elif "scored_positions_per_sequence" in workload:
+        print(f"  Scored positions/sequence  {workload['scored_positions_per_sequence']}")
+    _print_model_source(workload)
     print(f"  Precision         {formats}")
+    _print_loop(workload)
+    if "capacity_scope" in constraints:
+        _print_workload_capacity(workload, constraints["capacity_scope"])
     _print_sampling(workload)
+    _print_kv_pages(constraints)
+    _print_expert_routing(metrics.get("expert_routing"), workload.get("expert_routing_layers"))
     _print_proxy_inputs(result["hardware"])
-    token_kind = "prompt tokens" if workload["phase"] == "prefill" else "output tokens"
-    rate = f"{_format_quantity(metrics['tokens_per_s'])} tokens/s ({token_kind})"
-    if metrics["tokens_per_j"] is None:
-        print(f"{rate} | energy unavailable")
-        _print_timing_limits(result["hardware"])
+    _print_link_circuits(result["hardware"].get("link_circuits", {}))
+    token_kind = f"{metrics['token_kind']} tokens"
+    if result["kind"] == "training" and "schedule" in result:
+        optimizer = workload.get("optimizer")
+        basis = f" | optimizer {optimizer}" if optimizer else ""
+        schedule = result["schedule"]
+        optimizer_only = workload["phase"] == "optimizer"
+        count_label = "associated training tokens per update" if optimizer_only else "tokens processed across active ranks"
+        unit = "ms/update" if optimizer_only else "ms"
+        if bounds := metrics.get("step_time_range_s"):
+            elapsed = f"{bounds['low'] * 1e3:.3f}–{bounds['high'] * 1e3:.3f} {unit} ({bounds['scope']})"
+        else:
+            elapsed = f"{metrics['step_time_s'] * 1e3:.3f} {unit}"
+        print(f"  Training         {elapsed} | {metrics['tokens_per_step_system']:,} {count_label}{basis}")
+        if optimizer_only:
+            token_kind = "associated training tokens"
+        print(f"  Timing boundary  {schedule['time_boundary']}")
+        print(f"  Hardware evidence  {schedule['hardware_evidence']['status']}")
+        if unresolved := schedule["hardware_evidence"].get("unqualified"):
+            print(f"  Unqualified hardware  {', '.join(unresolved)}")
+        if attention := schedule.get("attention_execution"):
+            print(f"  Attention workload  {attention['launch_boundary']}. {attention['measurement_scope']}")
+        for role, formats in schedule["parameter_storage_formats"].items():
+            if formats:
+                print(f"  {role.capitalize()} parameter storage  {', '.join(formats)}")
+        if "pool" in schedule:
+            print(f"  Stage and pool   {schedule['order'][0]} in {schedule['pool']}")
+        print(f"  Schedule         {schedule['microbatches']} microbatches | "
+              f"{schedule['data_parallel_ranks']} data-parallel ranks")
+        if schedule["loss_tokens_per_system_step"] is not None:
+            print(f"  Loss tokens      {schedule['loss_tokens_per_system_step']:,} per system step")
+        for phase, service in schedule["phase_service"].items():
+            print(f"  {_friendly_name(phase):16} {service['kernel_seconds'] * 1e3:.3f} ms of kernel service "
+                  f"across {service['kernels']} scheduled kernels per rank")
+    unverified = metrics["feasible"] is None or metrics.get("precision_status") == "unverified"
+    if unverified:
+        print("Throughput unverified | energy efficiency unverified")
     else:
-        print(f"{rate} | {_format_quantity(metrics['tokens_per_j'])} tokens/J")
-    _print_cost(result.get("cost_proxy"))
+        rate = f"{_format_quantity(metrics['tokens_per_s'])} tokens/s ({token_kind})"
+        efficiency = metrics["tokens_per_j"]
+        print(f"{rate} | energy unavailable" if efficiency is None else
+              f"{rate} | {_format_quantity(efficiency)} tokens/J")
+    _print_floorplan(result["hardware"])
+    _print_declared_attachments(result["hardware"])
+    if unverified:
+        print("  Installed cost and throughput per USD unverified")
+    else:
+        _print_cost(result.get("cost_proxy"))
     _print_service_latency(result)
+    _print_range(result)
+    _print_cost_missing(result)
+    _print_rate_limits(result["hardware"], metrics)
+    _print_input_evidence(result["hardware"])
+    _print_layer_pipeline(metrics.get("pipeline"), constraints, metrics["tokens_per_step_system"])
     tiers = result["hardware"]["memory"]
     print("  Capacity per active rank (MiB)")
     for level, cap in constraints["capacity_bytes"].items():
@@ -425,43 +1795,220 @@ def _print_design_result(result):
         print("  Routed layer-expert placements  " + ", ".join(f"{name} {count}" for name, count in sorted(counts.items())))
         print(f"  Routing inputs     {workload['expert_routing']}")
     times = constraints["critical_path_seconds"]
+    roles = result["hardware"].get("compute_labels")
     schedule_label = "Schedule limits"
-    energy_label = "Energy per rank"
+    energy_label = "Mean physical rank energy" if metrics.get("expert_routing") else "Energy per rank"
     print(f"  {schedule_label}   " + ", ".join(
-        f"{_public_label(label, tiers)} ({time * 1e3:.3f} ms)" for label, time in list(times.items())[:4]))
+        f"{_public_label(label, tiers, roles)} ({time * 1e3:.3f} ms)" for label, time in list(times.items())[:4]))
+    if "marginal_value" in result:
+        print("  Schedule limits credit each kernel's full time to its largest timing term. "
+              "Marginal gain measures how one rate changes the scheduled step time.")
     energy = constraints["energy_j_per_rank"]
     if energy is not None:
         print(f"  {energy_label}  " + ", ".join(
-            f"{_public_label(label, tiers)} ({value * 1e3:.3f} mJ)"
+            f"{_public_label(label, tiers, roles)} ({value * 1e3:.3f} mJ)"
             for label, value in sorted(energy.items(), key=lambda x: -x[1]) if value))
-    for name, path in constraints["collective_path_per_rank"].items():
-        print(f"  {_public_label(name, tiers)} per rank  {path['seconds'] * 1e3:.3f} ms, "
-              f"{path['energy_j'] * 1e3:.4f} mJ")
+    if constraints.get("collective_schedules"):
+        _print_collective_schedules(constraints)
+    else:
+        for name, path in constraints["collective_path_per_rank"].items():
+            joules = path["energy_j"]
+            energy_text = f"{joules * 1e3:.4f} mJ" if joules is not None else "energy unavailable"
+            print(f"  {_public_label(name, tiers)} per rank  {path['seconds'] * 1e3:.3f} ms, {energy_text}")
     _print_weight_delivery(tiers)
     _print_exponential_issue(result["hardware"])
-    _print_mapper_constraints(constraints)
-    _print_floor_constraints(constraints, mapped_seconds=metrics["step_time_s"])
+    _print_mapper_constraints(constraints, show_search="report" in result)
+    _print_floor_constraints(constraints, mapped_seconds=metrics["step_time_s"], roles=roles)
     _print_dram_constraints(constraints)
+    _print_memory_controllers(result["hardware"])
+    _print_cache_constraints(constraints)
     _print_memory_completion(constraints)
+    _print_attention_tiles(result.get("report", {}).get("ops", ()))
     limits = constraints["clock_limited_by"]
-    print("  Clock limits      " + (", ".join(limits) if limits else "none in the evaluated model"))
+    if not _print_unchecked_constraints(constraints):
+        print("  Clock limits      " + (", ".join(limits) if limits else "none in the evaluated model"))
+    _print_unbounded_thermal_scale(constraints)
+
+
+def _print_memory_controllers(fabric, *, file=None):
+    for name, tier in fabric.get("memory", {}).items():
+        if port := tier.get("port_timing"):
+            read = "unavailable" if port["read_ns"] is None else f"{port['read_ns']:.6g} ns"
+            write = "unavailable" if port["write_ns"] is None else f"{port['write_ns']:.6g} ns"
+            print(f"  {name} port timing | read {read} | write {write} | "
+                  f"granule {port['access_granularity_bytes']} B", file=file)
+        pipe = tier.get("controller_pipeline")
+        if not pipe or "qualification" not in pipe:
+            continue
+        print(f"  {name} memory controller ({pipe['qualification']}) at {pipe['clock_ghz']:g} GHz. "
+              f"{pipe['request_cycles']} request cycles, {pipe['response_cycles']} response cycles.", file=file)
+        if crossing := pipe.get("clock_crossing"):
+            print(f"    FIFO crossing {crossing['receiving_cycles']:g} receiving cycles. {crossing['source']}",
+                  file=file)
+        if phase := tier.get("memory_interface"):
+            if phase["qualification"] == "unresolved":
+                print(f"    Device command phase unresolved at {phase['controller_ratio']:g} CK per controller cycle. "
+                      f"{phase['scope']}", file=file)
+            else:
+                signals = phase["signals"]
+                print(f"    {phase['controller_ratio']} device CK per controller cycle, "
+                      f"{signals['dfi_beat_bits']} data bits per interface beat. {phase['scope']}", file=file)
+        if geometry := tier.get("dq_geometry"):
+            candidates = ", ".join(f"{row['active_dq_bits']:,} DQ at {row['lane_rate_gbps']:g} Gb/s"
+                                   for row in geometry["alternatives"])
+            print(f"    Active DQ geometry unresolved. Selected {geometry['selected_bits']:,} DQ. "
+                  f"Alternatives: {candidates}. {geometry['basis']}", file=file)
+        if scenarios := tier.get("controller_scenarios"):
+            print(f"    Controller scenarios ({scenarios['qualification']}). {scenarios['basis']}", file=file)
+            for endpoint in ("fast", "slow"):
+                case = scenarios[endpoint]
+                print(f"      {endpoint} | {case['gear_ck']} CK per controller cycle | "
+                      f"{case['bursts_per_cycle']} bursts/cycle | {case['outstanding_bursts_per_pseudochannel']} "
+                      f"read slots per pseudochannel | {case['descriptor_bytes']} B descriptor | "
+                      f"{case['read_service_ns_per_burst']:.6g} ns read cadence | "
+                      f"{case['write_service_ns_per_burst']:.6g} ns write cadence", file=file)
+        if route := tier.get("timed_route"):
+            bandwidth = tier["bandwidth"]
+            link = bandwidth["serial_link_ceiling_bytes_per_s"]
+            controller = bandwidth["controller_service_ceiling_bytes_per_s"]
+            print(f"    Serial link ceiling {_bandwidth(link)} GB/s", file=file)
+            if controller is not None:
+                print(f"    Controller burst port ceiling {_bandwidth(controller)} GB/s | "
+                      f"modeled device stream {_bandwidth(bandwidth['device_stream_bytes_per_s'])} GB/s", file=file)
+            if credit := bandwidth.get("controller_read_service_ceiling_bytes_per_s"):
+                print(f"    Controller read credit ceiling {_bandwidth(credit)} GB/s", file=file)
+            print(f"    Request route {' → '.join(route['request'])} | data route {' → '.join(route['data'])}.", file=file)
+            for hop, timing in route["links"].items():
+                data_ns = timing["latency_ns"]
+                delays = (timing["request_latency_ns"], data_ns, timing["write_latency_ns"])
+                transit = []
+                for direction, delay in zip(("command", "read", "write"), delays):
+                    delay = data_ns if delay is None else delay
+                    transit.append(f"{direction} unavailable" if delay is None else f"{direction} {delay:g} ns")
+                print(f"    {hop} | {_bandwidth(timing['bandwidth_bytes_per_s'])} GB/s | " + " | ".join(transit), file=file)
+        if scheduler := tier.get("dram_timing", {}).get("simulator_scheduler"):
+            if "reason" in scheduler:
+                print(f"    {scheduler['reason']}", file=file)
+            else:
+                print(f"    HBM scheduler ({scheduler['qualification']}) {scheduler['scheduler']}, "
+                      f"{scheduler['scope']}, {scheduler['refresh_manager']}.", file=file)
+        if "area_mm2" in pipe:
+            print(f"    Controller area {pipe['area_mm2']:g} mm² on {tier['host']}.", file=file)
+        if "standby_w" in pipe:
+            print(f"    Controller standby {pipe['standby_w']:g} W.", file=file)
+        if "activity_pj_per_burst" in pipe:
+            energy = ", ".join(f"{kind} {value:g} pJ" for kind, value in pipe["activity_pj_per_burst"].items())
+            print(f"    Active controller energy per burst {energy}.", file=file)
+        if model := tier.get("controller_characterization"):
+            print(f"    {model['label']} | {model['slices_per_instance']} slices per memory instance | "
+                  f"{model['area_mm2_per_instance']:g} mm² | {model['leakage_w_per_instance']:g} W leakage", file=file)
+            if reference := model.get("logic_stage_reference"):
+                print(f"    LiteDRAM logic budget {reference['request_cycles']} request and "
+                      f"{reference['response_cycles']} response cycles. {reference['source']}", file=file)
+                print(f"    Aggregate first request to CA {reference['aggregate_first_request_to_ca_cycles']} cycles. "
+                      f"{reference['scope']}", file=file)
+            print(f"    {model['characterized_banks_per_slice']} banks per characterized slice, "
+                  f"{model['configured_banks_per_slice']} banks per configured slice. "
+                  f"Routed minimum period {model['routed_min_period_ns']:g} ns.", file=file)
+            print(f"    {model['standby_w_per_instance']:g} W standby | "
+                  f"{model['sustained_read_w_per_instance']:g} W at the sustained read ceiling per memory instance.",
+                  file=file)
+            if "host_area_fraction_per_instance" in model:
+                print(f"    {model['host_area_fraction_per_instance']:.3%} of the owning die per memory instance.", file=file)
+            elif not model["installed"]:
+                print("    Standalone controller circuit estimate per memory instance.", file=file)
+            for row in model.get("default_assumptions", ()):
+                print(f"    {row['status'].capitalize()} {row['name']}. {row['basis']}", file=file)
+                for point in row["sensitivity"]:
+                    if "unavailable" in point:
+                        print(f"      Sensitivity {point['parameter']} ×{point['factor']:g}. {point['unavailable']}", file=file)
+                        continue
+                    extra = (f" | {point['area_mm2_per_instance']:g} mm² | "
+                             f"{point['read_activity_pj_per_burst']:g} pJ/read burst | "
+                             f"{point['standby_w_per_instance']:g} W standby | {point['request_latency_ns']:g} ns request"
+                             if "area_mm2_per_instance" in point else
+                             f" | {point['bank_groups']} bank groups per SID" if "bank_groups" in point else
+                             f" | {point['clock_ghz']:g} GHz")
+                    if "known_precharged_first_read_ns" in point:
+                        extra += (f" | {point['known_precharged_first_read_ns']:.3f} ns known precharged first read"
+                                  f" | {point['known_precharged_read_completion_ns']:.3f} ns completion")
+                    print(f"      Sensitivity {point.get('parameter', 'isolated controller budget and port')} "
+                          f"×{point['factor']:g} per memory instance. "
+                          f"{_bandwidth(point['effective_read_bytes_per_s_per_instance'])} GB/s "
+                          f"({point['binding']}){extra}.", file=file)
 
 
 def _print_memory_completion(constraints, *, file=None):
+    if domains := constraints.get("clock_domains"):
+        from noblewoods.clock_domains import format_domains
+
+        for line in format_domains(domains):
+            print(line, file=file)
+    for stage in constraints.get("stage_constraints", ()):
+        if domains := stage["constraints"].get("clock_domains"):
+            from noblewoods.clock_domains import format_domains
+
+            print(f"  Pipeline stage {stage['stage']} clocks", file=file)
+            for line in format_domains(domains):
+                print(line, file=file)
     item = constraints.get("memory_completion")
     if not item:
         return
     print(f"  Memory completion {item['status']}", file=file)
-    if item["status"] != "disabled":
+    if item["status"] != "disabled" and item["added_kernel_s"] is not None:
         print(f"    Added modeled service {item['added_kernel_s'] * 1e6:.3f} µs (summed across scheduled components)",
               file=file)
     if item["missing"]:
         print("    Missing: " + ", ".join(item["missing"]), file=file)
     if item.get("mapped_boundary_kernels"):
         print(f"    Native wave boundaries for {item['mapped_boundary_kernels']} kernels", file=file)
+    if item.get("analytical_query_tile_kernels"):
+        print(f"    Analytical query-row dependencies for {item['analytical_query_tile_kernels']} kernels", file=file)
 
 
-def _print_mapper_constraints(constraints, *, file=None):
+def _print_attention_tiles(ops):
+    for op in ops:
+        tile = (op.get("memory_completion") or {}).get("analytical_query_tile")
+        if not tile:
+            continue
+        print(f"    {op['name']} query tile | completion {tile['completion_not_before_s'] * 1e9:.3f} ns")
+        print(f"      {tile['scope']}")
+        print(f"      Kernel terminal release {tile['terminal_output_release_not_before_s'] * 1e9:.3f} ns | "
+              f"final output tail {tile['terminal_output_tail_s'] * 1e9:.3f} ns")
+        for phase in tile["phases"]:
+            print(f"      {phase['operation']} | request {phase['request_not_before_s'] * 1e9:.3f} ns | "
+                  f"operand readiness {phase['operands_ready_not_before_s'] * 1e9:.3f} ns | "
+                  f"output release {phase['output_release_not_before_s'] * 1e9:.3f} ns | "
+                  f"commit {phase['output_committed_not_before_s'] * 1e9:.3f} ns")
+            for direction, paths in (("input", phase["input_paths"]), ("output", phase["output_paths"])):
+                for path in paths:
+                    tensor = path["tensor"] + " via " if "tensor" in path else ""
+                    print(f"        {direction} {tensor}{path['tier']} | "
+                          f"first beat {path['first_beat_not_before_s'] * 1e9:.3f} ns | "
+                          f"last beat {path['last_beat_not_before_s'] * 1e9:.3f} ns")
+
+
+def _print_kv_pages(constraints, *, file=None):
+    def print_tiers(ledger, scope):
+        if pages := ledger.get("kv_pages_by_tier"):
+            print(f"  Static KV pages per call (B/rank){scope}", file=file)
+            for tier, usage in pages.items():
+                print(f"    {tier}  {usage['allocated_bytes']:,.0f} allocated | "
+                      f"{usage['read_bytes']:,.0f} read | {usage['write_bytes']:,.0f} written", file=file)
+
+    print_tiers(constraints, "")
+    for stage in constraints.get("stage_constraints", ()):
+        print_tiers(stage["constraints"], f" | pipeline stage {stage['stage']}, ranks {json.dumps(stage['ranks'])}")
+
+
+def _print_mapper_constraints(constraints, *, show_search=False, file=None):
+    addressed = constraints.get("addressed_sram", {})
+    for name, row in addressed.get("allocations", {}).items():
+        slots = ", ".join(f"{region} {size:g} B" for region, size in row["bytes_by_region"].items())
+        print(f"  SRAM placement {name} on {row['tier']} ({slots})", file=file)
+    for name, row in constraints.get("addressed_dram", {}).get("allocations", {}).items():
+        slots = ", ".join(f"PC {region} {size:g} B" for region, size in row["bytes_by_region"].items() if size)
+        print(f"  DRAM placement {name} on {row['tier']} ({slots})", file=file)
     mapping = constraints.get("mapping")
     if mapping:
         analytic = sum(mapping["analytic_gemms_by_reason"].values())
@@ -476,6 +2023,34 @@ def _print_mapper_constraints(constraints, *, file=None):
             print("    Split-KV softmax    not searched (mapper option attention_split: disabled)", file=file)
         if mapping.get("native_projection_groups"):
             print(f"  Projection mapping {mapping['native_projection_groups']:,} AccelForge fused", file=file)
+        coverage = mapping.get("coverage_by_mode", {})
+        if coverage:
+            scopes = " | ".join(f"{count:,} {mode}" for mode, count in coverage.items())
+            print(f"  Operation mapping {scopes}", file=file)
+        if search := mapping.get("schedule_search"):
+            print(f"  Mapping schedule {len(search['evaluated']) - 1} of {search['trial_budget']} alternate trials", file=file)
+            if show_search:
+                for row in search["evaluated"]:
+                    plans = ", ".join(row["overrides"]) or "nominal"
+                    if row["step_seconds"] is None:
+                        print(f"    {plans}: {row['reason']}", file=file)
+                    else:
+                        energy = row["step_energy_j"]
+                        joules = "energy unavailable" if energy is None else f"{energy:.9g} J"
+                        floor = row["physical_floor"]["seconds"]
+                        print(f"    {plans}: feasible {row['feasible']}, {row['step_seconds']:.9g} s, "
+                              f"{joules}, floor {floor:.9g} s", file=file)
+        for name, decision in mapping.get("decisions", {}).items():
+            if decision["decision"] == "searched" and not show_search:
+                continue
+            unit = ", ".join(decision.get("units", ()))
+            detail = ", ".join(f"{field} {decision[field]}" for field in
+                               ("rank", "pool", "array", "dataflow", "tile", "loop_order", "fusion") if field in decision)
+            suffix = f" ({detail})" if detail else ""
+            print(f"    {name} {decision['decision']} on {unit}{suffix}", file=file)
+            if move := decision.get("rank_execution"):
+                shards = ", ".join(f"{shard['source']} to {shard['destination']}" for shard in move["executed_shards"])
+                print(f"      Executed shards {shards} | {move['wire_bytes']:,g} B on wire", file=file)
         gemv = mapping.get("projection_gemv_activity")
         if gemv:
             print(f"  Projection GEMV array utilization  {gemv['installed_utilization']:.2%} installed, "
@@ -486,8 +2061,11 @@ def _print_mapper_constraints(constraints, *, file=None):
             print(f"    {message}", file=file)
     for stage in constraints.get("stage_constraints", []):
         if stage["constraints"].get("mapping"):
-            print(f"  Pipeline stage {stage['stage']}", file=file)
-            _print_mapper_constraints(stage["constraints"], file=file)
+            decisions = stage["constraints"]["mapping"].get("decisions", {})
+            ranks = f" | ranks {', '.join(map(str, stage['rank_ids']))}" if any(
+                "rank_execution" in row for row in decisions.values()) else ""
+            print(f"  Pipeline stage {stage['stage']}{ranks}", file=file)
+            _print_mapper_constraints(stage["constraints"], show_search=show_search, file=file)
 
 
 def _print_dram_constraints(constraints):
@@ -499,14 +2077,26 @@ def _print_dram_constraints(constraints):
             _print_dram_constraints(stage["constraints"])
 
 
-def _print_floor_constraints(constraints, *, file=None, mapped_seconds=None):
+def _print_cache_constraints(constraints, *, file=None):
+    if constraints.get("hardware_cache"):
+        from noblewoods.cache_traffic import cache_lines
+
+        for line in cache_lines(constraints["hardware_cache"]):
+            print(line, file=file)
+    for stage in constraints.get("stage_constraints", []):
+        if stage["constraints"].get("hardware_cache"):
+            print(f"  Pipeline stage {stage['stage']}", file=file)
+            _print_cache_constraints(stage["constraints"], file=file)
+
+
+def _print_floor_constraints(constraints, *, file=None, mapped_seconds=None, roles=None):
     def rate(value):
         return "unstated" if value is None else f"{value / 1e9:.9g} GB/s"
 
     def label(resource):
         if resource.startswith("intake:"):
-            return _public_label(resource.replace("intake:", "compute:", 1), {}) + " intake"
-        return _public_label(resource, {})
+            return _public_label(resource.replace("intake:", "compute:", 1), {}, roles) + " intake"
+        return _public_label(resource, {}, roles)
 
     def show(floor, context=""):
         for branch, result in floor.get("branches", {}).items():
@@ -528,11 +2118,17 @@ def _print_floor_constraints(constraints, *, file=None, mapped_seconds=None):
         calls = f", {floor['calls_in_branch']} calls" if "calls_in_branch" in floor else ""
         print(f"    Physical floor{context} {seconds:.9g} s per {time_unit}{bind}{calls}", file=file)
         for path in floor.get("weight_delivery", ()):
+            placed = "rate_scope" in path
+            def format_rate(value):
+                return f"{_bandwidth(value)} GB/s" if placed and value is not None else rate(value)
+            scope = "optimistic floor ceiling" if placed else "effective ceiling"
+            limiting = path.get("limiting_resource")
+            effective = (f"{format_rate(path['effective_bytes_per_s'])} ({label(limiting)})" if limiting
+                         else "unavailable")
             print(f"      {path['home']} {path['format']} weight delivery  "
-                  f"installed {rate(path['installed_supply_bytes_per_s'])}, "
-                  f"logic intake {rate(path['logic_intake_bytes_per_s'])}, "
-                  f"effective ceiling {rate(path['effective_bytes_per_s'])} "
-                  f"({label(path['limiting_resource'])})", file=file)
+                  f"installed {format_rate(path['installed_supply_bytes_per_s'])}, "
+                  f"logic intake {format_rate(path['logic_intake_bytes_per_s'])}, "
+                  f"{scope} {effective}", file=file)
 
     if "physical_floor" in constraints:
         show(constraints["physical_floor"])
@@ -542,9 +2138,80 @@ def _print_floor_constraints(constraints, *, file=None, mapped_seconds=None):
                 show(stage["constraints"]["physical_floor"], f" (pipeline stage {stage['stage']})")
 
 
-def _cmd_design(a: argparse.Namespace) -> int:
-    from noblewoods.design import evaluate_config, inspect_config, reference_catalog, system_paths
+def _floorplan_command(args):
+    from noblewoods.design import _hardware_config, _read_design, _read_mapping
+    from noblewoods.fabric import FORMAT, compile_fabric
+    from noblewoods.floorplan_def import import_floorplan
+    from noblewoods.floorplan_export import derived_floorplan_reference, generate_floorplan, write_svg, write_yaml
 
+    if not args.config or not args.write_floorplan or args.list or args.catalog or args.show or args.mapper_option:
+        raise ValueError("floorplan export needs a design CONFIG and --write-floorplan FILE")
+    data, root = _read_design(args.config)
+    if "pools" in data:
+        raise ValueError("--write-floorplan and --floorplan-from require a standalone design CONFIG with hardware; "
+                         "use noblewoods design GRAPH --inspect for validated pool placements")
+    raw = _hardware_config(data, root)
+    if raw["format"] != FORMAT:
+        raise ValueError("floorplan export requires noblewoods.fabric/1 hardware")
+    if args.floorplan_from:
+        if not args.lef or not args.blocks or args.phy_depths:
+            raise ValueError("--floorplan-from needs --lef and --blocks")
+        plan = import_floorplan(args.floorplan_from, args.lef, args.blocks)
+        fabric = compile_fabric({**raw, "floorplan": plan}).meta["fabric"]
+        derived = derived_floorplan_reference(raw)
+    else:
+        if args.lef or args.blocks:
+            raise ValueError("--lef and --blocks require --floorplan-from")
+        depths = _read_mapping(Path(args.phy_depths)) if args.phy_depths else {}
+        plan, fabric, derived = generate_floorplan(raw, depths)
+    write_yaml(args.write_floorplan, plan)
+    if args.floorplan_svg:
+        write_svg(args.floorplan_svg, [("", fabric)])
+    print("  Derived controller distances")
+    if "unavailable" in derived:
+        print(f"    Unavailable ({derived['unavailable']})")
+    for host, route in derived["controller_routes"].items():
+        print(f"    {host} {route['route_length_mm']:.1f} mm")
+    for name, tier in derived["memory"].items():
+        if tier.get("phy"):
+            print(f"    {name} attachment {tier['route_mm']:.1f} mm")
+    _print_floorplan(fabric)
+    if args.json_out:
+        _write_design_json(Path(args.json_out), {"fabric": fabric, "derived": {
+            "controller_routes": derived["controller_routes"], "memory": derived["memory"],
+            **({"unavailable": derived["unavailable"]} if "unavailable" in derived else {})}})
+    return 0
+
+
+def _floorplan_svg_result(path, result):
+    from noblewoods.floorplan_export import write_svg
+
+    if result.get("kind") == "serving_graph":
+        pools = result.get("pools", result.get("hardware", {}).get("pools", {}))
+        fabrics = [(f"{name} · ", row["fabric"]) for name, row in pools.items()]
+    else:
+        fabrics = [("", result.get("fabric") or result["hardware"])]
+    if not any(fabric.get("floorplan") for _, fabric in fabrics):
+        raise ValueError("--floorplan-svg needs a supplied hardware.floorplan")
+    write_svg(path, fabrics)
+
+
+def _cmd_design(a: argparse.Namespace) -> int:
+    from noblewoods.design import _rate_paths, evaluate_config, inspect_config, reference_catalog, system_paths
+    from noblewoods.process_nodes import ProcessCapabilityError
+
+    if a.quick_look:
+        incompatible = [
+            "--" + name.replace("_", "-")
+            for name in ("write_floorplan", "floorplan_from", "lef", "blocks", "phy_depths", "floorplan_svg",
+                         "list", "catalog", "show", "inspect", "mapper_option", "marginal", "detail",
+                         "memory_table")
+            if getattr(a, name)
+        ]
+        if incompatible:
+            raise ValueError(f"--quick-look cannot be used with {', '.join(incompatible)}")
+    if a.write_floorplan or a.floorplan_from or a.lef or a.blocks or a.phy_depths:
+        return _floorplan_command(a)
     if a.offline:
         # Worker processes inherit the same switch.
         os.environ["HF_HUB_OFFLINE"] = "1"
@@ -557,43 +2224,115 @@ def _cmd_design(a: argparse.Namespace) -> int:
             _print_catalog(catalog)
         return 0
     if a.show:
-        path = system_paths().get(a.show)
+        path = system_paths().get(a.show) or _rate_paths().get(a.show)
         if path is None:
             raise ValueError(f"unknown system {a.show!r}. See noblewoods design --list.")
         print(path.read_text(), end="")
         return 0
     if not a.config:
         raise ValueError("give a YAML config, or use --list, --show or --catalog")
+    if a.memory_table:
+        incompatible = ["--" + name.replace("_", "-") for name in ("marginal", "mapper_option", "detail", "floorplan_svg")
+                        if getattr(a, name)]
+        if incompatible:
+            raise ValueError(f"--memory-table cannot be used with {', '.join(incompatible)}")
+        from noblewoods.derivations.memory_table import config_tables, format_table
+
+        tables = config_tables(a.config, label=a.config)
+        if a.json_out:
+            _write_design_json(Path(a.json_out), {"kind": "memory_tables", "tables": tables})
+        for table in tables:
+            print("\n".join(format_table(table)))
+        return 0
+    if a.quick_look:
+        from noblewoods.design import _read_mapping
+        from noblewoods.process_quicklook import print_quick_look, quick_look
+
+        data = _read_mapping(Path(a.config))
+        if set(data) != {"process_quick_look"}:
+            raise ValueError("expected a process_quick_look mapping")
+        result = quick_look(data["process_quick_look"])
+        if a.json_out:
+            _write_design_json(Path(a.json_out), result)
+        print_quick_look(result)
+        return 0 if result["lane"]["within_lane_budget"] else 2
     overrides = None
     if a.mapper_option:
         from noblewoods.evaluate import _coerce
 
         overrides = {k: _coerce(v) for k, v in _kv(a.mapper_option, "mapper-option").items()}
+    if a.inspect and a.marginal:
+        raise ValueError("--marginal requires a workload evaluation")
     if a.inspect and overrides:
         raise ValueError("--mapper-option applies to an evaluation, not --inspect")
-    result = (inspect_config(a.config) if a.inspect else
-              evaluate_config(a.config, detail=a.detail, mapper_options=overrides))
+    try:
+        if a.inspect:
+            from noblewoods.default_assumptions import inspect_defaults
+
+            result = inspect_defaults(lambda: inspect_config(a.config))
+        else:
+            result = evaluate_config(a.config, detail=a.detail, mapper_options=overrides, marginal=a.marginal)
+    except ProcessCapabilityError as error:
+        if a.json_out:
+            _write_design_json(Path(a.json_out), {"status": "unavailable", "field": error.field,
+                                                 "reason": error.reason})
+        raise
+    if a.floorplan_svg:
+        _floorplan_svg_result(a.floorplan_svg, result)
     if a.json_out:
         _write_design_json(Path(a.json_out), result)
     if a.inspect:
         _print_inspection(result)
+        _print_scenario_defaults(result)
     elif result["kind"] == "serving_graph":
         _print_serving_result(result)
     else:
         _print_design_result(result)
+    if "marginal_value" in result:
+        from noblewoods.marginal_console import format_marginal
+
+        print(format_marginal(result["marginal_value"]))
     for group, values in ({} if a.inspect else result["option_overrides"]).items():
         settings = ", ".join(f"{key}={value}" for key, value in values.items())
         print(f"  Command-line options  {group}: {settings} (not in the configuration file)")
-    return 0 if a.inspect or result["results"]["feasible"] else 2
+    return 0 if a.inspect or result["results"]["feasible"] is not False else 2
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
     try:
-        return _cmd_design(args)
-    except (EvaluationError, FileNotFoundError, KeyError, ValueError, TypeError) as error:
-        print(f"noblewoods design: error: {error}", file=sys.stderr)
+        if args.command in ("design", "run"):
+            from noblewoods.default_assumptions import replaying_defaults
+
+            with replaying_defaults(bool(args.sensitivity)):
+                return _cmd_design(args) if args.command == "design" else _cmd_run(args)
+        if args.command == "sweep":
+            return _cmd_sweep(args)
+        if args.command == "pareto":
+            return _cmd_pareto(args)
+        if args.command == "calibrate":
+            return _cmd_calibrate(args)
+    except (EvaluationError, OSError, KeyError, ValueError, TypeError) as e:
+        from noblewoods.mapping_control import MappingControlError
+        from noblewoods.network_collectives import CollectiveFeasibilityError
+
+        print(f"noblewoods {args.command}: error: {e}", file=sys.stderr)
+        if args.command == "design" and args.json_out and isinstance(e, (MappingControlError, CollectiveFeasibilityError)):
+            schedule = ({"schedule": e.schedule}
+                        if isinstance(e, CollectiveFeasibilityError) else {})
+            try:
+                _write_design_json(Path(args.json_out), {
+                    "kind": "design_error",
+                    **schedule,
+                    "results": {"feasible": False},
+                    "error": {"message": str(e)},
+                })
+            except OSError as output_error:
+                print(f"noblewoods design: error writing JSON: {output_error}", file=sys.stderr)
         return 2
+    parser.error(f"unknown command {args.command!r}")
+    return 2
 
 
 if __name__ == "__main__":

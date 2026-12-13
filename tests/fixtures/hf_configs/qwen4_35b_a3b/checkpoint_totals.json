@@ -1,0 +1,40 @@
+{
+ "repo_id": "Qwen/Qwen4-35B-A3B",
+ "revision": "c93e56b88723044caa5fb44d752795e41f7a0cc8",
+ "retrieved": "2026-12-08",
+ "method": "safetensors JSON headers fetched with HTTP range requests; params = numel, U8 packed FP4 counted as 2 params/byte, *_scale/*_amax/*_outer_scale_denominator are block/tensor scales (bytes, not params), I64 tensors are integer buffers (bytes, not params)",
+ "index_total_size_bytes": 113646523896.0,
+ "hub_api_safetensors_total": 56823261843,
+ "groups": {
+  "text": {
+   "params": 55518065792,
+   "bytes": 111036131864,
+   "scale_bytes": 0,
+   "int_buffer_bytes": 280,
+   "tensors": 1102
+  },
+  "vision": {
+   "params": 446571248,
+   "bytes": 893142496,
+   "scale_bytes": 0,
+   "int_buffer_bytes": 0,
+   "tensors": 333
+  },
+  "mtp": {
+   "params": 858624768,
+   "bytes": 1717249536,
+   "scale_bytes": 0,
+   "int_buffer_bytes": 0,
+   "tensors": 31
+  }
+ },
+ "all_in_index": {
+  "params": 56823261808,
+  "bytes": 113646523896,
+  "scale_bytes": 0,
+  "int_buffer_bytes": 280,
+  "tensors": 1466
+ },
+ "tied_duplicates": [],
+ "unique_params": 56823261808
+}

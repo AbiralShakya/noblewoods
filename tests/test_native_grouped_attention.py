@@ -1,6 +1,7 @@
 """Grouped heads, cache views and local mask coordinates in joined attention."""
 from dataclasses import replace
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -192,6 +193,45 @@ def test_attention_candidates_trade_kv_reloads_for_active_banks(tmp_path):
             if candidate.plan.attention_schedule.algorithm == "full_row"] == [2, 1]
     invalid, reason = build_attention(*args, WorkspaceBudget(65536, 8, 8), head_tile=3)
     assert invalid is None and "divisor" in reason
+
+
+@pytest.mark.skipif(not accelforge_available() or not os.environ.get("NOBLEWOODS_HAYSTACK"),
+                    reason="requires pinned AccelForge and HayStack")
+def test_native_gqa_cache_preserves_packed_kv_sharing(tmp_path):
+    from collections import Counter
+
+    from noblewoods.cache_stream import count_affine
+    from noblewoods.mappers.attention import attention_candidates
+    from noblewoods.spec import MemoryLevel
+
+    ops = _group(tmp_path, "decode")
+    hw = _hardware(count=8, shape=(16, 16))
+    local, dram = hw.memory
+    line = 32
+    capacity = 32768
+    cache = MemoryLevel("tagged", capacity, 32e9, 2, kind="cache", access_granularity_bytes=line,
+                        cache=dict(line_bytes=line, ways=capacity // line, banks=1, slices=1, replacement="lru",
+                                   write_policy="write_back", write_allocate=True, inclusivity="non_inclusive",
+                                   next_tier=dram.name))
+    hw = replace(hw, memory=[local, cache, dram])
+    homes = {a.tensor.name: local if a.tensor.transient else dram for op in ops for a in op.accesses}
+    candidates, _ = attention_candidates(ops, hw.compute[0], hw, homes, local, WorkspaceBudget(65536, 8, 8))
+    plan = next(candidate for candidate in candidates if candidate.plan.attention_schedule.algorithm == "full_row"
+                and candidate.plan.tile["head"] == 1)
+    tensors = {a.tensor.name: int(a.tensor.bytes) for op in ops for a in op.accesses if not a.tensor.transient}
+    program = plan.cache_stream
+    counts = count_affine(program, tensors, capacity=capacity, line_bytes=line)
+    totals = Counter()
+    for row in counts:
+        totals[row.tensor, row.write] += row.useful_bytes
+    for tensor in tensors:
+        assert totals[tensor, False] == sum(member.accesses.get(dram.name, {}).get(tensor).read_bytes
+                                           for member in plan.members if tensor in member.accesses.get(dram.name, {}))
+    kv = plan.plan.operands["K"]
+    assert kv == plan.plan.operands["V"]
+    reads = [row for row in counts if row.tensor == kv]
+    assert sum(row.compulsory for row in reads) == tensors[kv] // line
+    assert sum(row.requests for row in reads) == 4 * tensors[kv] // line
 
 
 @pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")

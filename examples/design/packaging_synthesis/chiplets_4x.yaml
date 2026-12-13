@@ -1,0 +1,97 @@
+# Packaging comparison, configuration 4 of 4: four chiplets joined by UCIe-class die-to-die links.
+# The configuration-1 die split into four quarter dies on one silicon interposer, each with one HBM4
+# stack, joined in a ring by short parallel die-to-die links; tensor parallelism of four with the
+# package-network collectives (docs/PACKAGE_NETWORKS.md).
+# Run: noblewoods design examples/design/packaging_synthesis/chiplets_4x.yaml --offline
+hardware:
+  format: noblewoods.fabric/1
+  name: packaging_chiplets_4x
+  classification: exploratory
+  source: "Packaging study: the 840 mm² logic die of the other configurations split into four 210 mm² chiplets on one silicon interposer, each with a quarter of the matrix arrays, a quarter of the SRAM and one of the four HBM4 stacks."
+  timing_pipeline: compact
+  clock_domains: {mode: shared}
+  logic:
+    profile: banked_45nm
+    exponential_issue: scheduled_polynomial
+    array_count: 2
+    source: "Design: a quarter of the fabric_hbm reference compute die (two of its eight matrix arrays and their vector banks)."
+  dies:
+  - name: logic
+    role: logic
+    node: freepdk45
+    area_mm2: 210
+    source: "Design: a quarter of the fabric_hbm reference die outline."
+  attachments:
+    hbm_rdl:
+      extends: hbm_interposer
+      gbps_per_mm: pdn
+      derive:
+        clock_ghz: 8
+        esd: {model: cdm, target_v: 30}
+      source: "HBM4 DQ lanes over interposer RDL at the JEDEC JESD270-4 8 Gb/s baseline (one bit per lane per transfer clock). ESD: the JEDEC JEP196 chip-on-wafer minimum of 30 V CDM (docs/ESD.md). Shoreline density from the technology's interposer bump field and the derived static power and ground pads."
+  tiers:
+  - {name: local, technology: sram, attachment: on_die, host: logic, size: 512KiB, regions: 2, active_banks_per_region: 32, classes: [],
+     source: "Design: a quarter of the fabric_hbm reference local SRAM, same macros."}
+  - {name: sram, technology: sram, attachment: on_die, host: logic, size: 4MiB, regions: 2, active_banks_per_region: 64,
+     auto_classes: [activation, kv_cache, recurrent_state], source: "Design: a quarter of the fabric_hbm reference shared SRAM, same macros."}
+  - {name: hbm, technology: hbm4_36gb, attachment: hbm_rdl, host: logic, instances: 1,
+     source: "Design: one of the study's four HBM4 stacks per chiplet."}
+  system:
+    packages: 1
+    ranks_per_package: 4
+    source: "Design: four chiplet ranks in one package."
+    network_attachments:
+      ucie_class:
+        operating_mode: "Single-ended parallel die-to-die lanes on interposer RDL, UCIe advanced-package class"
+        derive:
+          kind: interposer_25d
+          esd: {model: cdm, target_v: 30}
+        reach_mm: 2
+        line_gbps_per_mm: pdn
+        data_bits: 1
+        line_bits: 1
+        source: "UCIe advanced-package class: single-ended NRZ data lanes at a defined UCIe rate (8 Gb/s) over at most 2 mm on a 25-55 µm bump pitch (UCIe Hot Chips 2023 tutorial, Electrical, Form-Factor and Compliance, 'Data Rate, BER, and Channel Reach' and 'PHY Architecture'). https://www.hc2023.hotchips.org/assets/program/tutorials/ucie/Electrical%20Form%20Factor%20and%20Compliance.pdf Driver, RDL, bumps and receiver derived by silicon.links; the forwarded clock, valid, track, redundancy and sideband lanes and the link-layer framing are not modeled (raw transfer, data_bits = line_bits). ESD: JEDEC JEP196 chip-on-wafer minimum 30 V CDM."
+    network_endpoint:
+      buffer_bytes: 1048576
+      buffer_tier: sram
+      reduction_format: int8
+      source: "Design: 1 MiB of the chiplet's shared SRAM reserved as collective workspace. Transport uses the SRAM port rate and access energy. Int8 partial-sum reductions use the scoped trial add budget. Overflow, scale compatibility and checkpoint equivalence require separate validation."
+    network_levels:
+    - name: d2d
+      scope: package
+      group_size: 4
+      topology: ring
+      attachment: ucie_class
+      host: logic
+      lanes: 256
+      lane_gbps: 8
+      links_per_rank: 2
+      length_mm: 2
+      source: "Design: four x64-equivalent data modules per ring port at the UCIe advanced-package reach limit."
+    collective_policy: {all_reduce: auto}
+  thermal:
+    model: w_per_mm2
+    max_w_per_mm2: 0.5
+    source: "Design: the reference first-order power-density envelope, as in fabric_hbm."
+  power_limit_w: 40
+  assumptions:
+    power_limit_w: "A quarter of the 160 W fabric_hbm reference package budget per chiplet rank."
+workload:
+  model: ../../../tests/fixtures/hf_configs/qwen4_35b_a3b/config.json
+  phase: decode
+  batch: 1
+  context: 4096
+  parallelism: {tp: 4}
+  build: {gdn_chunk_size: 64}
+options:
+  link_miller: derived
+
+asserted:
+  network_endpoint.add_gops:
+    value: 12.48
+    source: "Trial allocation of one add per cycle on 16 lanes in each of two banks at the declared 0.39 GHz logic clock. The pipeline and int8 datapath require characterization."
+    scope: network_endpoint
+  network_endpoint.add_pj:
+    value: 10
+    source: "Trial reduction budget equal to the declared arithmetic-result budget in expert_study.yaml. Intended for sensitivity analysis of the abstract collective, pending typed int8 characterization."
+    scope: network_endpoint

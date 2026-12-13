@@ -1,0 +1,2651 @@
+{
+ "geometry": {
+  "layers": 2,
+  "kv_heads": 2,
+  "head_dim": 16,
+  "kv_bytes": 2,
+  "index_kv_heads": 1,
+  "index_head_dim": 16,
+  "index_bytes": 2,
+  "compress_ratio": 4,
+  "budget_tokens": 16
+ },
+ "cases": [
+  {
+   "context": 64,
+   "selection": "uniform",
+   "capacity_bytes": 2048,
+   "line_bytes": 64,
+   "program": [
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 2016,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 2016,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "tensor": "sparse0.index_k",
+     "constant": 480,
+     "coefficients": [],
+     "bytes": 32,
+     "write": true
+    },
+    {
+     "tensor": "sparse0.index_k",
+     "constant": 0,
+     "coefficients": [],
+     "bytes": 512,
+     "write": false
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 640,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 640,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 896,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 896,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 1408,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 1408,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 1664,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 1664,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 2016,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 2016,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "tensor": "sparse1.index_k",
+     "constant": 480,
+     "coefficients": [],
+     "bytes": 32,
+     "write": true
+    },
+    {
+     "tensor": "sparse1.index_k",
+     "constant": 0,
+     "coefficients": [],
+     "bytes": 512,
+     "write": false
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 128,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 256,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 128,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 256,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 1408,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 1408,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 1920,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 1920,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    }
+   ],
+   "warmup": [
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 1952,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 1952,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "tensor": "sparse0.index_k",
+     "constant": 0,
+     "coefficients": [],
+     "bytes": 480,
+     "write": false
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 640,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 640,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 1152,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 256,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 1152,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 256,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 1536,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 1536,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 1920,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 64,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 1920,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 64,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 1952,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 1952,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "tensor": "sparse1.index_k",
+     "constant": 0,
+     "coefficients": [],
+     "bytes": 480,
+     "write": false
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 128,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 128,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 1408,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 384,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 1408,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 384,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 1920,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 64,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 1920,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 64,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 1984,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 1984,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "tensor": "sparse0.index_k",
+     "constant": 0,
+     "coefficients": [],
+     "bytes": 480,
+     "write": false
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 0,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 0,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 384,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 384,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 896,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 256,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 896,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 256,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 1920,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 96,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 1920,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 96,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 1984,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 1984,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "tensor": "sparse1.index_k",
+     "constant": 0,
+     "coefficients": [],
+     "bytes": 480,
+     "write": false
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 0,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 0,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 512,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 512,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 896,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 896,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 1536,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 1536,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 1920,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 96,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 1920,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 96,
+       "write": false
+      }
+     ]
+    }
+   ],
+   "extents": {
+    "sparse0.k": 4096,
+    "sparse0.v": 4096,
+    "sparse0.index_k": 512,
+    "sparse1.k": 4096,
+    "sparse1.v": 4096,
+    "sparse1.index_k": 512
+   },
+   "replay_misses": {
+    "kv": 72,
+    "index": 16
+   }
+  },
+  {
+   "context": 64,
+   "selection": "recent window",
+   "capacity_bytes": 2048,
+   "line_bytes": 64,
+   "program": [
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 2016,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 2016,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "tensor": "sparse0.index_k",
+     "constant": 480,
+     "coefficients": [],
+     "bytes": 32,
+     "write": true
+    },
+    {
+     "tensor": "sparse0.index_k",
+     "constant": 0,
+     "coefficients": [],
+     "bytes": 512,
+     "write": false
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 1536,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 512,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 1536,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 512,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 2016,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 2016,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "tensor": "sparse1.index_k",
+     "constant": 480,
+     "coefficients": [],
+     "bytes": 32,
+     "write": true
+    },
+    {
+     "tensor": "sparse1.index_k",
+     "constant": 0,
+     "coefficients": [],
+     "bytes": 512,
+     "write": false
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 1536,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 512,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 1536,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 512,
+       "write": false
+      }
+     ]
+    }
+   ],
+   "warmup": [
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 1952,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 1952,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "tensor": "sparse0.index_k",
+     "constant": 0,
+     "coefficients": [],
+     "bytes": 480,
+     "write": false
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 1408,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 576,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 1408,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 576,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 1952,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 1952,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "tensor": "sparse1.index_k",
+     "constant": 0,
+     "coefficients": [],
+     "bytes": 480,
+     "write": false
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 1408,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 576,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 1408,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 576,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 1984,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 1984,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "tensor": "sparse0.index_k",
+     "constant": 0,
+     "coefficients": [],
+     "bytes": 480,
+     "write": false
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 1408,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 608,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 1408,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 608,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 1984,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 1984,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "tensor": "sparse1.index_k",
+     "constant": 0,
+     "coefficients": [],
+     "bytes": 480,
+     "write": false
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 1408,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 608,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 1408,
+       "coefficients": [
+        2048
+       ],
+       "bytes": 608,
+       "write": false
+      }
+     ]
+    }
+   ],
+   "extents": {
+    "sparse0.k": 4096,
+    "sparse0.v": 4096,
+    "sparse0.index_k": 512,
+    "sparse1.k": 4096,
+    "sparse1.v": 4096,
+    "sparse1.index_k": 512
+   },
+   "replay_misses": {
+    "kv": 68,
+    "index": 16
+   }
+  },
+  {
+   "context": 128,
+   "selection": "uniform",
+   "capacity_bytes": 4096,
+   "line_bytes": 64,
+   "program": [
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 4064,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 4064,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "tensor": "sparse0.index_k",
+     "constant": 992,
+     "coefficients": [],
+     "bytes": 32,
+     "write": true
+    },
+    {
+     "tensor": "sparse0.index_k",
+     "constant": 0,
+     "coefficients": [],
+     "bytes": 1024,
+     "write": false
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 256,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 256,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 1792,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 1792,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 2304,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 2304,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 2688,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 2688,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 4064,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 4064,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "tensor": "sparse1.index_k",
+     "constant": 992,
+     "coefficients": [],
+     "bytes": 32,
+     "write": true
+    },
+    {
+     "tensor": "sparse1.index_k",
+     "constant": 0,
+     "coefficients": [],
+     "bytes": 1024,
+     "write": false
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 0,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 0,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 896,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 896,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 1920,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 1920,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 2688,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 2688,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    }
+   ],
+   "warmup": [
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 4000,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 4000,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "tensor": "sparse0.index_k",
+     "constant": 0,
+     "coefficients": [],
+     "bytes": 992,
+     "write": false
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 640,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 640,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 1152,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 1152,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 3328,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 256,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 3328,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 256,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 3968,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 64,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 3968,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 64,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 4000,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 4000,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "tensor": "sparse1.index_k",
+     "constant": 0,
+     "coefficients": [],
+     "bytes": 992,
+     "write": false
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 768,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 256,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 768,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 256,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 1792,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 1792,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 2688,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 2688,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 3968,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 64,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 3968,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 64,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 4032,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 4032,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "tensor": "sparse0.index_k",
+     "constant": 0,
+     "coefficients": [],
+     "bytes": 992,
+     "write": false
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 1408,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 1408,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 1920,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 256,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 1920,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 256,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 3712,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 3712,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 3968,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 96,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 3968,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 96,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 4032,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 4032,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "tensor": "sparse1.index_k",
+     "constant": 0,
+     "coefficients": [],
+     "bytes": 992,
+     "write": false
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 128,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 256,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 128,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 256,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 512,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 512,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 3712,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 3712,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 128,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 3968,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 96,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 3968,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 96,
+       "write": false
+      }
+     ]
+    }
+   ],
+   "extents": {
+    "sparse0.k": 8192,
+    "sparse0.v": 8192,
+    "sparse0.index_k": 1024,
+    "sparse1.k": 8192,
+    "sparse1.v": 8192,
+    "sparse1.index_k": 1024
+   },
+   "replay_misses": {
+    "kv": 64,
+    "index": 32
+   }
+  },
+  {
+   "context": 128,
+   "selection": "recent window",
+   "capacity_bytes": 1024,
+   "line_bytes": 64,
+   "program": [
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 4064,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 4064,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "tensor": "sparse0.index_k",
+     "constant": 992,
+     "coefficients": [],
+     "bytes": 32,
+     "write": true
+    },
+    {
+     "tensor": "sparse0.index_k",
+     "constant": 0,
+     "coefficients": [],
+     "bytes": 1024,
+     "write": false
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 3584,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 512,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 3584,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 512,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 4064,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 4064,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "tensor": "sparse1.index_k",
+     "constant": 992,
+     "coefficients": [],
+     "bytes": 32,
+     "write": true
+    },
+    {
+     "tensor": "sparse1.index_k",
+     "constant": 0,
+     "coefficients": [],
+     "bytes": 1024,
+     "write": false
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 3584,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 512,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 3584,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 512,
+       "write": false
+      }
+     ]
+    }
+   ],
+   "warmup": [
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 4000,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 4000,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "tensor": "sparse0.index_k",
+     "constant": 0,
+     "coefficients": [],
+     "bytes": 992,
+     "write": false
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 3456,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 576,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 3456,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 576,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 4000,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 4000,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "tensor": "sparse1.index_k",
+     "constant": 0,
+     "coefficients": [],
+     "bytes": 992,
+     "write": false
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 3456,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 576,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 3456,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 576,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 4032,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 4032,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "tensor": "sparse0.index_k",
+     "constant": 0,
+     "coefficients": [],
+     "bytes": 992,
+     "write": false
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.k",
+       "constant": 3456,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 608,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse0.v",
+       "constant": 3456,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 608,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 4032,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 4032,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 32,
+       "write": true
+      }
+     ]
+    },
+    {
+     "tensor": "sparse1.index_k",
+     "constant": 0,
+     "coefficients": [],
+     "bytes": 992,
+     "write": false
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.k",
+       "constant": 3456,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 608,
+       "write": false
+      }
+     ]
+    },
+    {
+     "repeat": 2,
+     "body": [
+      {
+       "tensor": "sparse1.v",
+       "constant": 3456,
+       "coefficients": [
+        4096
+       ],
+       "bytes": 608,
+       "write": false
+      }
+     ]
+    }
+   ],
+   "extents": {
+    "sparse0.k": 8192,
+    "sparse0.v": 8192,
+    "sparse0.index_k": 1024,
+    "sparse1.k": 8192,
+    "sparse1.v": 8192,
+    "sparse1.index_k": 1024
+   },
+   "replay_misses": {
+    "kv": 72,
+    "index": 32
+   }
+  }
+ ]
+}

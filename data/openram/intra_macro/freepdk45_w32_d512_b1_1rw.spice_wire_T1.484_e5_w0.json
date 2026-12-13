@@ -1,0 +1,417 @@
+{
+  "variant": "wire",
+  "period_ns": 1.484,
+  "edge_ps": 5.0,
+  "window_shift": 0.0,
+  "vdd": 1.0,
+  "temp_c": 25.0,
+  "dout_load_ff": 0.2091,
+  "wall_s": 3668.4,
+  "returncode": 0,
+  "ngspice_version": "ngspice-47",
+  "segments": {
+    "bl_r_ohm": 4.803533,
+    "bl_c_ff": 0.11211919999999999,
+    "wl_r_ohm": 3.827163,
+    "wl_c_ff": 0.05230395,
+    "ctrl_c_ff": 9.603072899999999,
+    "layers": {
+      "bl": "M2",
+      "wl": "M1",
+      "ctrl": "M3"
+    },
+    "tech": "45nm_freepdk45_vtl"
+  },
+  "stimulus": {
+    "t_rise_ns": [
+      1.484,
+      2.968,
+      4.452,
+      5.936,
+      7.42,
+      8.904,
+      10.388,
+      11.872,
+      13.356,
+      14.84,
+      16.323999999999998,
+      17.808,
+      19.292
+    ],
+    "meas": {
+      "q0": {
+        "cycle": 0,
+        "op": "idle",
+        "addr": null,
+        "data": null,
+        "from_ns": 1.484,
+        "to_ns": 2.968
+      },
+      "q1": {
+        "cycle": 1,
+        "op": "idle",
+        "addr": null,
+        "data": null,
+        "from_ns": 2.968,
+        "to_ns": 4.452
+      },
+      "q2": {
+        "cycle": 2,
+        "op": "w",
+        "addr": "a1",
+        "data": "P",
+        "from_ns": 4.452,
+        "to_ns": 5.936
+      },
+      "q3": {
+        "cycle": 3,
+        "op": "w",
+        "addr": "a2",
+        "data": "nP",
+        "from_ns": 5.936,
+        "to_ns": 7.42
+      },
+      "q4": {
+        "cycle": 4,
+        "op": "r",
+        "addr": "a1",
+        "data": null,
+        "from_ns": 7.42,
+        "to_ns": 8.904
+      },
+      "q5": {
+        "cycle": 5,
+        "op": "r",
+        "addr": "a2",
+        "data": null,
+        "from_ns": 8.904,
+        "to_ns": 10.388
+      },
+      "q6": {
+        "cycle": 6,
+        "op": "r",
+        "addr": "a1",
+        "data": null,
+        "from_ns": 10.388,
+        "to_ns": 11.872
+      },
+      "q7": {
+        "cycle": 7,
+        "op": "r",
+        "addr": "a2",
+        "data": null,
+        "from_ns": 11.872,
+        "to_ns": 13.356
+      },
+      "q8": {
+        "cycle": 8,
+        "op": "w",
+        "addr": "a1",
+        "data": "nP",
+        "from_ns": 13.356,
+        "to_ns": 14.84
+      },
+      "q9": {
+        "cycle": 9,
+        "op": "w",
+        "addr": "a2",
+        "data": "P",
+        "from_ns": 14.84,
+        "to_ns": 16.323999999999998
+      },
+      "q10": {
+        "cycle": 10,
+        "op": "r",
+        "addr": "a1",
+        "data": null,
+        "from_ns": 16.323999999999998,
+        "to_ns": 17.808
+      },
+      "q11": {
+        "cycle": 11,
+        "op": "r",
+        "addr": "a2",
+        "data": null,
+        "from_ns": 17.808,
+        "to_ns": 19.292
+      },
+      "q12": {
+        "cycle": 12,
+        "op": "idle",
+        "addr": null,
+        "data": null,
+        "from_ns": 19.292,
+        "to_ns": 20.776000000000003
+      }
+    },
+    "expected_dout0": {
+      "4": 0,
+      "5": 1,
+      "6": 0,
+      "7": 1,
+      "10": 1,
+      "11": 0
+    },
+    "end_ns": 20.776
+  },
+  "cycles": [
+    {
+      "cycle": 0,
+      "op": "idle",
+      "addr": null,
+      "data": null,
+      "from_ns": 1.484,
+      "to_ns": 2.968,
+      "energy_pj": 0.719833,
+      "energy_pj_window_plus_quarter": 0.68429
+    },
+    {
+      "cycle": 1,
+      "op": "idle",
+      "addr": null,
+      "data": null,
+      "from_ns": 2.968,
+      "to_ns": 4.452,
+      "energy_pj": 0.698679,
+      "energy_pj_window_plus_quarter": 4.33016
+    },
+    {
+      "cycle": 2,
+      "op": "w",
+      "addr": "a1",
+      "data": "P",
+      "from_ns": 4.452,
+      "to_ns": 5.936,
+      "energy_pj": 8.8672,
+      "energy_pj_window_plus_quarter": 9.052200000000001
+    },
+    {
+      "cycle": 3,
+      "op": "w",
+      "addr": "a2",
+      "data": "nP",
+      "from_ns": 5.936,
+      "to_ns": 7.42,
+      "energy_pj": 6.78149,
+      "energy_pj_window_plus_quarter": 6.67291
+    },
+    {
+      "cycle": 4,
+      "op": "r",
+      "addr": "a1",
+      "data": null,
+      "from_ns": 7.42,
+      "to_ns": 8.904,
+      "energy_pj": 6.1811,
+      "energy_pj_window_plus_quarter": 6.062539999999999,
+      "clk_to_dout_ns": 1.39225,
+      "dout0": 0.0732767,
+      "expected": 0,
+      "bl_min": 0.854752,
+      "br_min": 0.00104537,
+      "correct": true
+    },
+    {
+      "cycle": 5,
+      "op": "r",
+      "addr": "a2",
+      "data": null,
+      "from_ns": 8.904,
+      "to_ns": 10.388,
+      "energy_pj": 5.96345,
+      "energy_pj_window_plus_quarter": 6.01921,
+      "clk_to_dout_ns": 0.551007,
+      "dout0": 0.999995,
+      "expected": 1,
+      "bl_min": 0.864046,
+      "br_min": 0.0112398,
+      "correct": true
+    },
+    {
+      "cycle": 6,
+      "op": "r",
+      "addr": "a1",
+      "data": null,
+      "from_ns": 10.388,
+      "to_ns": 11.872,
+      "energy_pj": 6.061999999999999,
+      "energy_pj_window_plus_quarter": 6.00727,
+      "clk_to_dout_ns": 1.39203,
+      "dout0": 0.0703651,
+      "expected": 0,
+      "bl_min": 0.855013,
+      "br_min": 0.0229427,
+      "correct": true
+    },
+    {
+      "cycle": 7,
+      "op": "r",
+      "addr": "a2",
+      "data": null,
+      "from_ns": 11.872,
+      "to_ns": 13.356,
+      "energy_pj": 5.96948,
+      "energy_pj_window_plus_quarter": 6.0263599999999995,
+      "clk_to_dout_ns": 0.551012,
+      "dout0": 0.999995,
+      "expected": 1,
+      "bl_min": 0.864128,
+      "br_min": 0.0112506,
+      "correct": true
+    },
+    {
+      "cycle": 8,
+      "op": "w",
+      "addr": "a1",
+      "data": "nP",
+      "from_ns": 13.356,
+      "to_ns": 14.84,
+      "energy_pj": 6.842709999999999,
+      "energy_pj_window_plus_quarter": 7.1666
+    },
+    {
+      "cycle": 9,
+      "op": "w",
+      "addr": "a2",
+      "data": "P",
+      "from_ns": 14.84,
+      "to_ns": 16.323999999999998,
+      "energy_pj": 7.30075,
+      "energy_pj_window_plus_quarter": 7.19571
+    },
+    {
+      "cycle": 10,
+      "op": "r",
+      "addr": "a1",
+      "data": null,
+      "from_ns": 16.323999999999998,
+      "to_ns": 17.808,
+      "energy_pj": 6.39904,
+      "energy_pj_window_plus_quarter": 6.12251,
+      "clk_to_dout_ns": 0.449508,
+      "dout0": 0.999992,
+      "expected": 1,
+      "bl_min": 0.0526373,
+      "br_min": 0.0628932,
+      "correct": true
+    },
+    {
+      "cycle": 11,
+      "op": "r",
+      "addr": "a2",
+      "data": null,
+      "from_ns": 17.808,
+      "to_ns": 19.292,
+      "energy_pj": 5.94058,
+      "energy_pj_window_plus_quarter": 2.70417,
+      "clk_to_dout_ns": 1.38087,
+      "dout0": 0.0101037,
+      "expected": 0,
+      "bl_min": 0.138118,
+      "br_min": 0.0103102,
+      "correct": true
+    },
+    {
+      "cycle": 12,
+      "op": "idle",
+      "addr": null,
+      "data": null,
+      "from_ns": 19.292,
+      "to_ns": 20.776000000000003,
+      "energy_pj": 0.969644,
+      "energy_pj_window_plus_quarter": 0.337944
+    }
+  ],
+  "raw": {
+    "q0": -7.19833E-13,
+    "qs0": -6.8429E-13,
+    "q1": -6.98679E-13,
+    "qs1": -4.33016E-12,
+    "q2": -8.8672E-12,
+    "qs2": -9.0522E-12,
+    "q3": -6.78149E-12,
+    "qs3": -6.67291E-12,
+    "q4": -6.1811E-12,
+    "qs4": -6.06254E-12,
+    "d4": 1.39225E-9,
+    "v4": 0.0732767,
+    "bl_0_0_min4": 0.854752,
+    "br_0_0_min4": 0.00104537,
+    "q5": -5.96345E-12,
+    "qs5": -6.01921E-12,
+    "d5": 5.51007E-10,
+    "v5": 0.999995,
+    "bl_0_0_min5": 0.864046,
+    "br_0_0_min5": 0.0112398,
+    "q6": -6.062E-12,
+    "qs6": -6.00727E-12,
+    "d6": 1.39203E-9,
+    "v6": 0.0703651,
+    "bl_0_0_min6": 0.855013,
+    "br_0_0_min6": 0.0229427,
+    "q7": -5.96948E-12,
+    "qs7": -6.02636E-12,
+    "d7": 5.51012E-10,
+    "v7": 0.999995,
+    "bl_0_0_min7": 0.864128,
+    "br_0_0_min7": 0.0112506,
+    "q8": -6.84271E-12,
+    "qs8": -7.1666E-12,
+    "q9": -7.30075E-12,
+    "qs9": -7.19571E-12,
+    "q10": -6.39904E-12,
+    "qs10": -6.12251E-12,
+    "d10": 4.49508E-10,
+    "v10": 0.999992,
+    "bl_0_0_min10": 0.0526373,
+    "br_0_0_min10": 0.0628932,
+    "q11": -5.94058E-12,
+    "qs11": -2.70417E-12,
+    "d11": 1.38087E-9,
+    "v11": 0.0101037,
+    "bl_0_0_min11": 0.138118,
+    "br_0_0_min11": 0.0103102,
+    "q12": -9.69644E-13,
+    "qs12": -3.37944E-13
+  },
+  "macro": "freepdk45_w32_d512_b1_1rw",
+  "netlist": "sram_w32_d512.sp",
+  "netlist_sha256": "27ba8edddd9ce06a2fb5ffb6215ec2e3557e2d445a8a9465e8106554828538ce",
+  "top": "sram_w32_d512",
+  "cell": {
+    "width_um": 0.705,
+    "height_um": 1.345,
+    "pin_layers": {
+      "bl": "m2",
+      "br": "m2",
+      "wl": "m1"
+    },
+    "source": "OpenRAM 1.2.48 freepdk45 gds_lib/cell_1rw.gds: boundary layer 239 (the pitch OpenRAM tiles the array at); pin labels' layers",
+    "sha256": "7bd6076b0c13eb0e92894a90d4530a9f9bd4eb52966003dbe468f74e86146bb4"
+  },
+  "counts": {
+    "rows": 128,
+    "cols": 128,
+    "cells_per_bitline": 131,
+    "cells_per_wordline": 131,
+    "extra_row_subckts": [
+      "sram_w32_d512_dummy_array_0",
+      "sram_w32_d512_dummy_array",
+      "sram_w32_d512_dummy_array_1"
+    ],
+    "extra_col_subckts": [
+      "sram_w32_d512_dummy_array_2",
+      "sram_w32_d512_replica_column",
+      "sram_w32_d512_dummy_array_3"
+    ],
+    "column_spanning_control_nets": [
+      "p_en_bar0",
+      "s_en0",
+      "sel0_0",
+      "sel0_1",
+      "sel0_2",
+      "sel0_3",
+      "w_en0"
+    ]
+  }
+}

@@ -1,0 +1,3441 @@
+{
+ "schema": "noblewoods.derivations.memory_depth/1",
+ "provenance": {
+  "input_sha256": {
+   "data/openram/freepdk45.json": "0bc2f20ffebbbbc23eb5377ae2b9eeadea4cab3b2f1efec019a020709f7c3226",
+   "data/cacti/cacti7_45nm.json": "f6887e5a4bda55bc043b4efc70cba42ab601e4314b7a759b1b7de286d7d481b6",
+   "data/derivations/link_activity.json": "f6f79be9ee2e19f4660b1d951b95195aa0a43a571251355a2e031b97fe55083e",
+   "data/derivations/link_coupling.json": "ff0e2b05e880a7570bf25a8cd316b5f50b83642273289388b909891a0c6e91ac",
+   "silicon/presets/45nm_ptm.yaml": "144e44dd408525db8d49b288f2b04fb44e4b6068148e7598e17b04dba02a12e5",
+   "silicon/presets/45nm_freepdk45_vtl.yaml": "51b4781a3bcebfd322299f88c2fd2b01e30e30dce2a399d42e616e6c180a458e",
+   "silicon/presets/45nm_freepdk45_vtl.calibration.yaml": "cac2e43e24acece706d3ed39bb1ade1e6462f2810abb617a58099a4db758d6e3",
+   "silicon/links.py": "a72ef04489432b97702c2fb30d084df0aeb488ce7d7d155904ddf60b2c553bc6",
+   "silicon/tech.py": "5c168fb7f81687358cd59510c3c331801af77fc848c414b5b1ca07c4738c14f6",
+   "silicon/spice_gen.py": "1a8eba02f68bd8660df32c2022d96b6537ebf9cf6da7486f00f428b4f68118cc",
+   "silicon/spice_runner.py": "37c227adaf603cd14563ee23644f6c1c2d232e5a7ce278e8add4eba17a5f255e",
+   "silicon/netlist.py": "5b0a682cbfbea2219a26dd02eb6c9cc70ae22891d2b21c6a803ab7535af8b6f3",
+   "examples/design/on_die_tagged_cache.yaml": "de0f4665830363584f66f305ae90eb6d611cf5cda6e985d3edd923c997b4a2c2",
+   "examples/design/on_die_tagged_cache.json": "e6a64920e668e5246d69decd696b7d03d1945b36f5562c648e5ff17cd30eebfc",
+   "noblewoods/backends/openram.py": "471f74f68d23c691d598fbd8325291ac6421d0f8c4d9ca55ce2cf7251507bc33",
+   "noblewoods/presets/tile_derivations.py": "11a242448002863f22a12f17d0fd7c5eca491458742daf6d273e63af6b764d79",
+   "noblewoods/design.py": "e82af9a8d56f0a64b4f71be026f80535a6506ad6c5ed6e2238c9cff904dde05f",
+   "noblewoods/cache_tier.py": "105838647f759d8a101ebe5930f6bff5f648e1020b36d8d2d850cdbc8ba04d6c",
+   "noblewoods/derivations/memory_figures.py": "5fe14976acad8ab55522867f9a3baf2a59bdc5e02f9e8e1b88a0d7db2561cfee",
+   "noblewoods/derivations/figure_style.py": "0cd2b4dc66d1e39fcf9219a66ead6615690ebf67c616778e1c010e542176bbb1",
+   "physical/openram/intra_macro_wires.py": "bc78819e8d52369e0112b3be6cbdd8a3f99388ea7dee73df1914815622eb9c4a",
+   "noblewoods/derivations/memory_spice_receipts.py": "2f3369e0a23c6b498b4dd91a070ae16c47d1eced185ea76f3da17ff6c2255a4e",
+   "noblewoods/derivations/memory_depth.py": "f62b7a520262f609d3fe8cea19290365a43e27ef9720613d8235f03477a27d02",
+   "silicon/presets/45nm.yaml": "a0126ce2040901bc0b46033f6690407872d0cf87295df5dd35d7dbd50966c5b4",
+   "silicon/cards/freepdk45/NMOS_VTL_nom.inc": "e5a86b413e3c58c0d4f1fc6e3e0388e49d0ad040ba72f4593d2364a177786ad6",
+   "silicon/cards/freepdk45/PMOS_VTL_nom.inc": "97fc614d8e96884ed31ea9c25509919edecd80fec06270ec17b661e6dfdbb8eb",
+   "data/openram/intra_macro/cell_read_current.json": "6dfa881662cab79c2e51bd4ee0f22bcf5265188f8326ffd29297e41d237e2d2f",
+   "data/openram/intra_macro/freepdk45_w128_d256_b1_1rw.geometry.json": "19240c054161518e4ecf666f058e5fcd5750a5683fbb47905a96d89e45a0cf0d",
+   "data/openram/intra_macro/freepdk45_w128_d512_b1_1rw.geometry.json": "cfee10d76afdcf53009bd2bb5905e885f4a700ad058bcf393cabb8f1b9dd2c73",
+   "data/openram/intra_macro/freepdk45_w32_d1024_b1_1rw.geometry.json": "d3ded08617a8ac693405e28d6e8894373f5e3af5c00a3ef5ed40cf01075189e2",
+   "data/openram/intra_macro/freepdk45_w32_d2048_b1_1rw.geometry.json": "f3148774d3250505acd158a758416469405be51480cf7b2aba7239819985e88d",
+   "data/openram/intra_macro/freepdk45_w32_d256_b1_1rw.geometry.json": "8764ff1b6d817aea49b69360ad5e1d222fa64ba92c4a66ad1756d967fb89d01f",
+   "data/openram/intra_macro/freepdk45_w32_d256_b1_1rw.spice_base_T1.406_e20_w0.json": "01a42429ec621e9126470f6283b81e362ae2ac867422d2865b0ac4959e34f61e",
+   "data/openram/intra_macro/freepdk45_w32_d256_b1_1rw.spice_base_T1.406_e5_w0.json": "0dbe5afe6e10971d50bd6ee0c3d5e65dabc956242c35f301878966a849b5c620",
+   "data/openram/intra_macro/freepdk45_w32_d256_b1_1rw.spice_base_T2.109_e5_w0.json": "86cd47dc7ade5a2f147e3aa04da6b7d7b85b1335832ac7b466ac6150c5533001",
+   "data/openram/intra_macro/freepdk45_w32_d256_b1_1rw.spice_wire_bl_T1.406_e5_w0.json": "d58be7a106e7ce23f9d9c4786e25b2ca0a1aac170bbca3a4f509e3bc0f9dae3a",
+   "data/openram/intra_macro/freepdk45_w32_d512_b1_1rw.geometry.json": "fb928e293e1015c0ea5ff63880afce264767712dba8c74607863f25086bfa77e",
+   "data/openram/intra_macro/freepdk45_w32_d512_b1_1rw.spice_base_T1.484_e5_w0.json": "9d1e1e112a6276392234afa99ba1629aad4a8d3a5813997b6c60b8bca657beb9",
+   "data/openram/intra_macro/freepdk45_w32_d512_b1_1rw.spice_wire_T1.484_e5_w0.json": "13fa851c6599f9d2ac5a03e7877ed51adf1d34768289d965cfa6fa3c7503cd2f",
+   "data/openram/intra_macro/freepdk45_w64_d1024_b1_1rw.geometry.json": "f79234e419d97d2c4a8cfe9696826f81c988dfaee3aee075654909f1ed19e3a0",
+   "data/openram/intra_macro/freepdk45_w64_d256_b1_1rw.geometry.json": "a1a8668aa231ee23eb4ce180dceb1b826fb37a87ae33c2da92d3159b796dc9af",
+   "data/openram/intra_macro/freepdk45_w64_d512_b1_1rw.geometry.json": "b3c94b01f297e00930b32aed79dee312ffb84116b746c1a8bda93d61ed01a86c",
+   "data/derivations/memory_htree_spice.json": "563312641b65c2c8a2e54b51243ff1771357a1aa9d7a941f33d780523cc025c7"
+  },
+  "openram_table": "data/openram/freepdk45.json",
+  "geometry": [
+   "freepdk45_w128_d256_b1_1rw.geometry.json",
+   "freepdk45_w128_d512_b1_1rw.geometry.json",
+   "freepdk45_w32_d1024_b1_1rw.geometry.json",
+   "freepdk45_w32_d2048_b1_1rw.geometry.json",
+   "freepdk45_w32_d256_b1_1rw.geometry.json",
+   "freepdk45_w32_d512_b1_1rw.geometry.json",
+   "freepdk45_w64_d1024_b1_1rw.geometry.json",
+   "freepdk45_w64_d256_b1_1rw.geometry.json",
+   "freepdk45_w64_d512_b1_1rw.geometry.json"
+  ],
+  "spice": [
+   "freepdk45_w32_d256_b1_1rw.spice_base_T1.406_e20_w0.json",
+   "freepdk45_w32_d256_b1_1rw.spice_base_T1.406_e5_w0.json",
+   "freepdk45_w32_d256_b1_1rw.spice_base_T2.109_e5_w0.json",
+   "freepdk45_w32_d256_b1_1rw.spice_wire_bl_T1.406_e5_w0.json",
+   "freepdk45_w32_d512_b1_1rw.spice_base_T1.484_e5_w0.json",
+   "freepdk45_w32_d512_b1_1rw.spice_wire_T1.484_e5_w0.json"
+  ],
+  "silicon_tech": "45nm_freepdk45_vtl",
+  "cell": {
+   "width_um": 0.705,
+   "height_um": 1.345,
+   "pin_layers": {
+    "bl": "m2",
+    "br": "m2",
+    "wl": "m1"
+   },
+   "source": "OpenRAM 1.2.48 freepdk45 gds_lib/cell_1rw.gds: boundary layer 239 (the pitch OpenRAM tiles the array at); pin labels' layers",
+   "sha256": "7bd6076b0c13eb0e92894a90d4530a9f9bd4eb52966003dbe468f74e86146bb4"
+  },
+  "cell_read_current": {
+   "vdd": 1.0,
+   "temp_c": 25.0,
+   "access": {
+    "model": "NMOS_VTG",
+    "w_nm": 135.0,
+    "l_nm": 50.0
+   },
+   "pull_down": {
+    "model": "NMOS_VTG",
+    "w_nm": 205.0,
+    "l_nm": 50.0
+   },
+   "sweep": [
+    {
+     "v_bl": 1.0,
+     "i_ua": 88.57082,
+     "v_q": 0.140749
+    },
+    {
+     "v_bl": 0.95,
+     "i_ua": 87.78416,
+     "v_q": 0.1391957
+    },
+    {
+     "v_bl": 0.9,
+     "i_ua": 86.98292,
+     "v_q": 0.1376297
+    },
+    {
+     "v_bl": 0.85,
+     "i_ua": 86.17419000000001,
+     "v_q": 0.1360533
+    },
+    {
+     "v_bl": 0.8,
+     "i_ua": 85.35117,
+     "v_q": 0.1344572
+    },
+    {
+     "v_bl": 0.75,
+     "i_ua": 84.50863,
+     "v_q": 0.1328317
+    },
+    {
+     "v_bl": 0.7,
+     "i_ua": 83.63834,
+     "v_q": 0.1311617
+    },
+    {
+     "v_bl": 0.65,
+     "i_ua": 82.72653,
+     "v_q": 0.1294215
+    },
+    {
+     "v_bl": 0.6,
+     "i_ua": 81.74852,
+     "v_q": 0.1275657
+    },
+    {
+     "v_bl": 0.55,
+     "i_ua": 80.65666,
+     "v_q": 0.1255066
+    },
+    {
+     "v_bl": 0.5,
+     "i_ua": 79.35122,
+     "v_q": 0.1230623
+    }
+   ],
+   "i_mean_ua": 84.353214,
+   "ngspice_version": "ngspice-42",
+   "netlist": "* bitcell read current\n.TEMP 25\n.include \"<openram freepdk45 models_nom>/NMOS_VTG.inc\"\n.include \"<openram freepdk45 models_nom>/PMOS_VTG.inc\"\nVbl bl 0 1.0\nVwl wl 0 1.0\nVqb qb 0 1.0\nMacc bl wl q 0 NMOS_VTG W=135.00n L=50n\nMpd q qb 0 0 NMOS_VTG W=205.00n L=50n\n.dc Vbl 1.0 0.5 -0.05\n.control\nrun\nprint -i(vbl) v(q)\n.endc\n.end\n"
+  }
+ },
+ "intra_macro": {
+  "freepdk45_w32_d256_b1_1rw": {
+   "macro": "freepdk45_w32_d256_b1_1rw",
+   "cell": {
+    "width_um": 0.705,
+    "height_um": 1.345,
+    "pin_layers": {
+     "bl": "m2",
+     "br": "m2",
+     "wl": "m1"
+    },
+    "source": "OpenRAM 1.2.48 freepdk45 gds_lib/cell_1rw.gds: boundary layer 239 (the pitch OpenRAM tiles the array at); pin labels' layers",
+    "sha256": "7bd6076b0c13eb0e92894a90d4530a9f9bd4eb52966003dbe468f74e86146bb4"
+   },
+   "counts": {
+    "rows": 64,
+    "cols": 128,
+    "cells_per_bitline": 67,
+    "cells_per_wordline": 131,
+    "extra_row_subckts": [
+     "sram_w32_d256_dummy_array_0",
+     "sram_w32_d256_dummy_array_1",
+     "sram_w32_d256_dummy_array"
+    ],
+    "extra_col_subckts": [
+     "sram_w32_d256_replica_column",
+     "sram_w32_d256_dummy_array_3",
+     "sram_w32_d256_dummy_array_2"
+    ],
+    "column_spanning_control_nets": [
+     "p_en_bar0",
+     "s_en0",
+     "sel0_0",
+     "sel0_1",
+     "sel0_2",
+     "sel0_3",
+     "w_en0"
+    ]
+   },
+   "netlist_sha256": "5fb95e0ab526e4cd232e6113ac1744e96660f2f4aa485557dc576002e93da817",
+   "vdd": 1.0,
+   "rows": 64,
+   "cols": 128,
+   "word_bits": 32,
+   "words": 256,
+   "cells_per_bitline": 67,
+   "cells_per_wordline": 131,
+   "bitline_um": 90.115,
+   "wordline_um": 92.35499999999999,
+   "c_bitline_ff": 7.5119864,
+   "c_wordline_ff": 6.85181745,
+   "c_ctrl_ff": 9.603072899999999,
+   "r_bitline_ohm": 321.836711,
+   "r_wordline_ohm": 501.358353,
+   "e_bitlines_pj": 0.9690462456,
+   "e_wordline_pj": 0.0068518174500000004,
+   "e_ctrl_pj": 0.028809218699999996,
+   "e_added_pj": 1.00470728175,
+   "read_pj_table": 2.8262560640624996,
+   "read_basis": "spice_full",
+   "write_pj_table": 3.4381702828125005,
+   "read_pj_with_wires": 3.8309633458124996,
+   "write_pj_with_wires": 4.442877564562501,
+   "read_pj_per_bit_with_wires": 0.11971760455664061,
+   "added_over_read": 0.3554905355269967,
+   "bitline_share_of_added": 0.9645060439017764,
+   "e_added_without_column_select_pj": 0.9951042088500001,
+   "t_wordline_wire_ps": 1.3013434875621284,
+   "t_bitline_wire_ps": 0.9158582853356596,
+   "t_sense_added_ps": 44.5698665064685,
+   "array_area_um2": 8322.570824999999,
+   "macro_area_um2": 14870.151450000001,
+   "array_efficiency": 0.522379292915675,
+   "array_share_of_macro": 0.5596829899805761,
+   "segments": {
+    "bl_r_ohm": 4.803533,
+    "bl_c_ff": 0.11211919999999999,
+    "wl_r_ohm": 3.827163,
+    "wl_c_ff": 0.05230395,
+    "ctrl_c_ff": 9.603072899999999,
+    "layers": {
+     "bl": "M2",
+     "wl": "M1",
+     "ctrl": "M3"
+    },
+    "tech": "45nm_freepdk45_vtl"
+   }
+  },
+  "freepdk45_w32_d512_b1_1rw": {
+   "macro": "freepdk45_w32_d512_b1_1rw",
+   "cell": {
+    "width_um": 0.705,
+    "height_um": 1.345,
+    "pin_layers": {
+     "bl": "m2",
+     "br": "m2",
+     "wl": "m1"
+    },
+    "source": "OpenRAM 1.2.48 freepdk45 gds_lib/cell_1rw.gds: boundary layer 239 (the pitch OpenRAM tiles the array at); pin labels' layers",
+    "sha256": "7bd6076b0c13eb0e92894a90d4530a9f9bd4eb52966003dbe468f74e86146bb4"
+   },
+   "counts": {
+    "rows": 128,
+    "cols": 128,
+    "cells_per_bitline": 131,
+    "cells_per_wordline": 131,
+    "extra_row_subckts": [
+     "sram_w32_d512_dummy_array_0",
+     "sram_w32_d512_dummy_array",
+     "sram_w32_d512_dummy_array_1"
+    ],
+    "extra_col_subckts": [
+     "sram_w32_d512_dummy_array_2",
+     "sram_w32_d512_replica_column",
+     "sram_w32_d512_dummy_array_3"
+    ],
+    "column_spanning_control_nets": [
+     "p_en_bar0",
+     "s_en0",
+     "sel0_0",
+     "sel0_1",
+     "sel0_2",
+     "sel0_3",
+     "w_en0"
+    ]
+   },
+   "netlist_sha256": "27ba8edddd9ce06a2fb5ffb6215ec2e3557e2d445a8a9465e8106554828538ce",
+   "vdd": 1.0,
+   "rows": 128,
+   "cols": 128,
+   "word_bits": 32,
+   "words": 512,
+   "cells_per_bitline": 131,
+   "cells_per_wordline": 131,
+   "bitline_um": 176.195,
+   "wordline_um": 92.35499999999999,
+   "c_bitline_ff": 14.687615199999998,
+   "c_wordline_ff": 6.85181745,
+   "c_ctrl_ff": 9.603072899999999,
+   "r_bitline_ohm": 629.262823,
+   "r_wordline_ohm": 501.358353,
+   "e_bitlines_pj": 1.8947023607999998,
+   "e_wordline_pj": 0.0068518174500000004,
+   "e_ctrl_pj": 0.028809218699999996,
+   "e_added_pj": 1.9303633969499998,
+   "read_pj_table": 3.7759550546875,
+   "read_basis": "spice_full",
+   "write_pj_table": 4.4051831015625,
+   "read_pj_with_wires": 5.7063184516375,
+   "write_pj_with_wires": 6.3355464985125,
+   "read_pj_per_bit_with_wires": 0.17832245161367188,
+   "added_over_read": 0.5112252050123403,
+   "bitline_share_of_added": 0.9815262575915266,
+   "e_added_without_column_select_pj": 1.9207603240499997,
+   "t_wordline_wire_ps": 1.3013434875621284,
+   "t_bitline_wire_ps": 3.5012350266529864,
+   "t_sense_added_ps": 87.14406734846825,
+   "array_area_um2": 16272.489224999998,
+   "macro_area_um2": 26684.001149999996,
+   "array_efficiency": 0.5822109777566098,
+   "array_share_of_macro": 0.6098219353809314,
+   "segments": {
+    "bl_r_ohm": 4.803533,
+    "bl_c_ff": 0.11211919999999999,
+    "wl_r_ohm": 3.827163,
+    "wl_c_ff": 0.05230395,
+    "ctrl_c_ff": 9.603072899999999,
+    "layers": {
+     "bl": "M2",
+     "wl": "M1",
+     "ctrl": "M3"
+    },
+    "tech": "45nm_freepdk45_vtl"
+   }
+  },
+  "freepdk45_w32_d1024_b1_1rw": {
+   "macro": "freepdk45_w32_d1024_b1_1rw",
+   "cell": {
+    "width_um": 0.705,
+    "height_um": 1.345,
+    "pin_layers": {
+     "bl": "m2",
+     "br": "m2",
+     "wl": "m1"
+    },
+    "source": "OpenRAM 1.2.48 freepdk45 gds_lib/cell_1rw.gds: boundary layer 239 (the pitch OpenRAM tiles the array at); pin labels' layers",
+    "sha256": "7bd6076b0c13eb0e92894a90d4530a9f9bd4eb52966003dbe468f74e86146bb4"
+   },
+   "counts": {
+    "rows": 128,
+    "cols": 256,
+    "cells_per_bitline": 131,
+    "cells_per_wordline": 259,
+    "extra_row_subckts": [
+     "sram_w32_d1024_dummy_array",
+     "sram_w32_d1024_dummy_array_0",
+     "sram_w32_d1024_dummy_array_1"
+    ],
+    "extra_col_subckts": [
+     "sram_w32_d1024_replica_column",
+     "sram_w32_d1024_dummy_array_3",
+     "sram_w32_d1024_dummy_array_2"
+    ],
+    "column_spanning_control_nets": [
+     "p_en_bar0",
+     "s_en0",
+     "sel0_0",
+     "sel0_1",
+     "sel0_2",
+     "sel0_3",
+     "sel0_4",
+     "sel0_5",
+     "sel0_6",
+     "sel0_7",
+     "w_en0"
+    ]
+   },
+   "netlist_sha256": "08ea7ff21c24b6f54317d911ab478ea32377c30e9be71ea512f6d6759db94869",
+   "vdd": 1.0,
+   "rows": 128,
+   "cols": 256,
+   "word_bits": 32,
+   "words": 1024,
+   "cells_per_bitline": 131,
+   "cells_per_wordline": 259,
+   "bitline_um": 176.195,
+   "wordline_um": 182.595,
+   "c_bitline_ff": 14.687615199999998,
+   "c_wordline_ff": 13.54672305,
+   "c_ctrl_ff": 18.986228099999998,
+   "r_bitline_ohm": 629.262823,
+   "r_wordline_ohm": 991.235217,
+   "e_bitlines_pj": 3.7747171063999994,
+   "e_wordline_pj": 0.01354672305,
+   "e_ctrl_pj": 0.05695868429999999,
+   "e_added_pj": 3.8452225137499996,
+   "read_pj_table": 6.86270364609375,
+   "read_basis": "spice_full",
+   "write_pj_table": 7.05804712265625,
+   "read_pj_with_wires": 10.70792615984375,
+   "write_pj_with_wires": 10.90326963640625,
+   "read_pj_per_bit_with_wires": 0.33462269249511717,
+   "added_over_read": 0.5603072363380721,
+   "bitline_share_of_added": 0.981664154129473,
+   "e_added_without_column_select_pj": 3.8262362856499994,
+   "t_wordline_wire_ps": 5.086849396256344,
+   "t_bitline_wire_ps": 3.5012350266529864,
+   "t_sense_added_ps": 87.14406734846825,
+   "array_area_um2": 32172.326024999995,
+   "macro_area_um2": 48714.871368750006,
+   "array_efficiency": 0.6378224128891355,
+   "array_share_of_macro": 0.6604210402501062,
+   "segments": {
+    "bl_r_ohm": 4.803533,
+    "bl_c_ff": 0.11211919999999999,
+    "wl_r_ohm": 3.827163,
+    "wl_c_ff": 0.05230395,
+    "ctrl_c_ff": 18.986228099999998,
+    "layers": {
+     "bl": "M2",
+     "wl": "M1",
+     "ctrl": "M3"
+    },
+    "tech": "45nm_freepdk45_vtl"
+   }
+  },
+  "freepdk45_w32_d2048_b1_1rw": {
+   "macro": "freepdk45_w32_d2048_b1_1rw",
+   "cell": {
+    "width_um": 0.705,
+    "height_um": 1.345,
+    "pin_layers": {
+     "bl": "m2",
+     "br": "m2",
+     "wl": "m1"
+    },
+    "source": "OpenRAM 1.2.48 freepdk45 gds_lib/cell_1rw.gds: boundary layer 239 (the pitch OpenRAM tiles the array at); pin labels' layers",
+    "sha256": "7bd6076b0c13eb0e92894a90d4530a9f9bd4eb52966003dbe468f74e86146bb4"
+   },
+   "counts": {
+    "rows": 256,
+    "cols": 256,
+    "cells_per_bitline": 259,
+    "cells_per_wordline": 259,
+    "extra_row_subckts": [
+     "sram_w32_d2048_dummy_array_1",
+     "sram_w32_d2048_dummy_array",
+     "sram_w32_d2048_dummy_array_0"
+    ],
+    "extra_col_subckts": [
+     "sram_w32_d2048_dummy_array_3",
+     "sram_w32_d2048_replica_column",
+     "sram_w32_d2048_dummy_array_2"
+    ],
+    "column_spanning_control_nets": [
+     "p_en_bar0",
+     "s_en0",
+     "sel0_0",
+     "sel0_1",
+     "sel0_2",
+     "sel0_3",
+     "sel0_4",
+     "sel0_5",
+     "sel0_6",
+     "sel0_7",
+     "w_en0"
+    ]
+   },
+   "netlist_sha256": "efeca2961aeafe02dbd5cd0400186a44620771672d5ee16c10274148e72c0ad1",
+   "vdd": 1.0,
+   "rows": 256,
+   "cols": 256,
+   "word_bits": 32,
+   "words": 2048,
+   "cells_per_bitline": 259,
+   "cells_per_wordline": 259,
+   "bitline_um": 348.355,
+   "wordline_um": 182.595,
+   "c_bitline_ff": 29.038872799999996,
+   "c_wordline_ff": 13.54672305,
+   "c_ctrl_ff": 18.986228099999998,
+   "r_bitline_ohm": 1244.115047,
+   "r_wordline_ohm": 991.235217,
+   "e_bitlines_pj": 7.462990309599999,
+   "e_wordline_pj": 0.01354672305,
+   "e_ctrl_pj": 0.05695868429999999,
+   "e_added_pj": 7.533495716949999,
+   "read_pj_table": 16.436684050071946,
+   "read_basis": "analytical_calibrated",
+   "write_pj_table": 21.188563233146755,
+   "read_pj_with_wires": 23.970179767021946,
+   "write_pj_with_wires": 28.722058950096756,
+   "read_pj_per_bit_with_wires": 0.7490681177194358,
+   "added_over_read": 0.45833427800889215,
+   "bitline_share_of_added": 0.99064107686537,
+   "e_added_without_column_select_pj": 7.514509488849999,
+   "t_wordline_wire_ps": 5.086849396256344,
+   "t_bitline_wire_ps": 13.686052492448514,
+   "t_sense_added_ps": 172.29246903246778,
+   "array_area_um2": 63607.881225000005,
+   "macro_area_um2": 89532.48211875,
+   "array_efficiency": 0.6940818810046813,
+   "array_share_of_macro": 0.7104447427318578,
+   "segments": {
+    "bl_r_ohm": 4.803533,
+    "bl_c_ff": 0.11211919999999999,
+    "wl_r_ohm": 3.827163,
+    "wl_c_ff": 0.05230395,
+    "ctrl_c_ff": 18.986228099999998,
+    "layers": {
+     "bl": "M2",
+     "wl": "M1",
+     "ctrl": "M3"
+    },
+    "tech": "45nm_freepdk45_vtl"
+   }
+  },
+  "freepdk45_w64_d256_b1_1rw": {
+   "macro": "freepdk45_w64_d256_b1_1rw",
+   "cell": {
+    "width_um": 0.705,
+    "height_um": 1.345,
+    "pin_layers": {
+     "bl": "m2",
+     "br": "m2",
+     "wl": "m1"
+    },
+    "source": "OpenRAM 1.2.48 freepdk45 gds_lib/cell_1rw.gds: boundary layer 239 (the pitch OpenRAM tiles the array at); pin labels' layers",
+    "sha256": "7bd6076b0c13eb0e92894a90d4530a9f9bd4eb52966003dbe468f74e86146bb4"
+   },
+   "counts": {
+    "rows": 128,
+    "cols": 128,
+    "cells_per_bitline": 131,
+    "cells_per_wordline": 131,
+    "extra_row_subckts": [
+     "sram_w64_d256_dummy_array_0",
+     "sram_w64_d256_dummy_array",
+     "sram_w64_d256_dummy_array_1"
+    ],
+    "extra_col_subckts": [
+     "sram_w64_d256_dummy_array_2",
+     "sram_w64_d256_dummy_array_3",
+     "sram_w64_d256_replica_column"
+    ],
+    "column_spanning_control_nets": [
+     "p_en_bar0",
+     "s_en0",
+     "sel0_0",
+     "sel0_1",
+     "w_en0"
+    ]
+   },
+   "netlist_sha256": "2e98650cd467c10cda639fccb5af471f6bf43daca9797fbc001ed793a2b33c91",
+   "vdd": 1.0,
+   "rows": 128,
+   "cols": 128,
+   "word_bits": 64,
+   "words": 256,
+   "cells_per_bitline": 131,
+   "cells_per_wordline": 131,
+   "bitline_um": 176.195,
+   "wordline_um": 92.35499999999999,
+   "c_bitline_ff": 14.687615199999998,
+   "c_wordline_ff": 6.85181745,
+   "c_ctrl_ff": 9.603072899999999,
+   "r_bitline_ohm": 629.262823,
+   "r_wordline_ohm": 501.358353,
+   "e_bitlines_pj": 1.8947023607999998,
+   "e_wordline_pj": 0.0068518174500000004,
+   "e_ctrl_pj": 0.028809218699999996,
+   "e_added_pj": 1.9303633969499998,
+   "read_pj_table": 4.886471484374999,
+   "read_basis": "spice_full",
+   "write_pj_table": 7.702855468749999,
+   "read_pj_with_wires": 6.816834881324999,
+   "write_pj_with_wires": 9.633218865699998,
+   "read_pj_per_bit_with_wires": 0.1065130450207031,
+   "added_over_read": 0.3950423947264478,
+   "bitline_share_of_added": 0.9815262575915266,
+   "e_added_without_column_select_pj": 1.9207603240499997,
+   "t_wordline_wire_ps": 1.3013434875621284,
+   "t_bitline_wire_ps": 3.5012350266529864,
+   "t_sense_added_ps": 87.14406734846825,
+   "array_area_um2": 16272.489224999998,
+   "macro_area_um2": 44477.292475,
+   "array_efficiency": 0.34929550643696183,
+   "array_share_of_macro": 0.36586060705350965,
+   "segments": {
+    "bl_r_ohm": 4.803533,
+    "bl_c_ff": 0.11211919999999999,
+    "wl_r_ohm": 3.827163,
+    "wl_c_ff": 0.05230395,
+    "ctrl_c_ff": 9.603072899999999,
+    "layers": {
+     "bl": "M2",
+     "wl": "M1",
+     "ctrl": "M3"
+    },
+    "tech": "45nm_freepdk45_vtl"
+   }
+  },
+  "freepdk45_w64_d512_b1_1rw": {
+   "macro": "freepdk45_w64_d512_b1_1rw",
+   "cell": {
+    "width_um": 0.705,
+    "height_um": 1.345,
+    "pin_layers": {
+     "bl": "m2",
+     "br": "m2",
+     "wl": "m1"
+    },
+    "source": "OpenRAM 1.2.48 freepdk45 gds_lib/cell_1rw.gds: boundary layer 239 (the pitch OpenRAM tiles the array at); pin labels' layers",
+    "sha256": "7bd6076b0c13eb0e92894a90d4530a9f9bd4eb52966003dbe468f74e86146bb4"
+   },
+   "counts": {
+    "rows": 128,
+    "cols": 256,
+    "cells_per_bitline": 131,
+    "cells_per_wordline": 259,
+    "extra_row_subckts": [
+     "sram_w64_d512_dummy_array",
+     "sram_w64_d512_dummy_array_0",
+     "sram_w64_d512_dummy_array_1"
+    ],
+    "extra_col_subckts": [
+     "sram_w64_d512_dummy_array_3",
+     "sram_w64_d512_dummy_array_2",
+     "sram_w64_d512_replica_column"
+    ],
+    "column_spanning_control_nets": [
+     "p_en_bar0",
+     "s_en0",
+     "sel0_0",
+     "sel0_1",
+     "sel0_2",
+     "sel0_3",
+     "w_en0"
+    ]
+   },
+   "netlist_sha256": "e6b212663ec394a2321cf5908780a6b96347daa129f68a4854c51c7f58d2f767",
+   "vdd": 1.0,
+   "rows": 128,
+   "cols": 256,
+   "word_bits": 64,
+   "words": 512,
+   "cells_per_bitline": 131,
+   "cells_per_wordline": 259,
+   "bitline_um": 176.195,
+   "wordline_um": 182.595,
+   "c_bitline_ff": 14.687615199999998,
+   "c_wordline_ff": 13.54672305,
+   "c_ctrl_ff": 18.986228099999998,
+   "r_bitline_ohm": 629.262823,
+   "r_wordline_ohm": 991.235217,
+   "e_bitlines_pj": 3.7747171063999994,
+   "e_wordline_pj": 0.01354672305,
+   "e_ctrl_pj": 0.05695868429999999,
+   "e_added_pj": 3.8452225137499996,
+   "read_pj_table": 7.734787636718751,
+   "read_basis": "spice_full",
+   "write_pj_table": 9.16341947265625,
+   "read_pj_with_wires": 11.580010150468752,
+   "write_pj_with_wires": 13.00864198640625,
+   "read_pj_per_bit_with_wires": 0.18093765860107425,
+   "added_over_read": 0.4971335600082769,
+   "bitline_share_of_added": 0.981664154129473,
+   "e_added_without_column_select_pj": 3.8262362856499994,
+   "t_wordline_wire_ps": 5.086849396256344,
+   "t_bitline_wire_ps": 3.5012350266529864,
+   "t_sense_added_ps": 87.14406734846825,
+   "array_area_um2": 32172.326024999995,
+   "macro_area_um2": 47860.073249999994,
+   "array_efficiency": 0.6492141505445773,
+   "array_share_of_macro": 0.672216397516692,
+   "segments": {
+    "bl_r_ohm": 4.803533,
+    "bl_c_ff": 0.11211919999999999,
+    "wl_r_ohm": 3.827163,
+    "wl_c_ff": 0.05230395,
+    "ctrl_c_ff": 18.986228099999998,
+    "layers": {
+     "bl": "M2",
+     "wl": "M1",
+     "ctrl": "M3"
+    },
+    "tech": "45nm_freepdk45_vtl"
+   }
+  },
+  "freepdk45_w64_d1024_b1_1rw": {
+   "macro": "freepdk45_w64_d1024_b1_1rw",
+   "cell": {
+    "width_um": 0.705,
+    "height_um": 1.345,
+    "pin_layers": {
+     "bl": "m2",
+     "br": "m2",
+     "wl": "m1"
+    },
+    "source": "OpenRAM 1.2.48 freepdk45 gds_lib/cell_1rw.gds: boundary layer 239 (the pitch OpenRAM tiles the array at); pin labels' layers",
+    "sha256": "7bd6076b0c13eb0e92894a90d4530a9f9bd4eb52966003dbe468f74e86146bb4"
+   },
+   "counts": {
+    "rows": 256,
+    "cols": 256,
+    "cells_per_bitline": 259,
+    "cells_per_wordline": 259,
+    "extra_row_subckts": [
+     "sram_w64_d1024_dummy_array",
+     "sram_w64_d1024_dummy_array_1",
+     "sram_w64_d1024_dummy_array_0"
+    ],
+    "extra_col_subckts": [
+     "sram_w64_d1024_replica_column",
+     "sram_w64_d1024_dummy_array_2",
+     "sram_w64_d1024_dummy_array_3"
+    ],
+    "column_spanning_control_nets": [
+     "p_en_bar0",
+     "s_en0",
+     "sel0_0",
+     "sel0_1",
+     "sel0_2",
+     "sel0_3",
+     "w_en0"
+    ]
+   },
+   "netlist_sha256": "d7ec52528a66519a193d3f45b15ffedb510d063083860bb13fe68c4e3ba3bd4a",
+   "vdd": 1.0,
+   "rows": 256,
+   "cols": 256,
+   "word_bits": 64,
+   "words": 1024,
+   "cells_per_bitline": 259,
+   "cells_per_wordline": 259,
+   "bitline_um": 348.355,
+   "wordline_um": 182.595,
+   "c_bitline_ff": 29.038872799999996,
+   "c_wordline_ff": 13.54672305,
+   "c_ctrl_ff": 18.986228099999998,
+   "r_bitline_ohm": 1244.115047,
+   "r_wordline_ohm": 991.235217,
+   "e_bitlines_pj": 7.462990309599999,
+   "e_wordline_pj": 0.01354672305,
+   "e_ctrl_pj": 0.05695868429999999,
+   "e_added_pj": 7.533495716949999,
+   "read_pj_table": 16.53818327210599,
+   "read_basis": "analytical_calibrated",
+   "write_pj_table": 21.31940608914082,
+   "read_pj_with_wires": 24.07167898905599,
+   "write_pj_with_wires": 28.85290180609082,
+   "read_pj_per_bit_with_wires": 0.37611998420399984,
+   "added_over_read": 0.4555213588457637,
+   "bitline_share_of_added": 0.99064107686537,
+   "e_added_without_column_select_pj": 7.514509488849999,
+   "t_wordline_wire_ps": 5.086849396256344,
+   "t_bitline_wire_ps": 13.686052492448514,
+   "t_sense_added_ps": 172.29246903246778,
+   "array_area_um2": 63607.881225000005,
+   "macro_area_um2": 89898.26175,
+   "array_efficiency": 0.6912577884188066,
+   "array_share_of_macro": 0.7075540726459041,
+   "segments": {
+    "bl_r_ohm": 4.803533,
+    "bl_c_ff": 0.11211919999999999,
+    "wl_r_ohm": 3.827163,
+    "wl_c_ff": 0.05230395,
+    "ctrl_c_ff": 18.986228099999998,
+    "layers": {
+     "bl": "M2",
+     "wl": "M1",
+     "ctrl": "M3"
+    },
+    "tech": "45nm_freepdk45_vtl"
+   }
+  },
+  "freepdk45_w128_d256_b1_1rw": {
+   "macro": "freepdk45_w128_d256_b1_1rw",
+   "cell": {
+    "width_um": 0.705,
+    "height_um": 1.345,
+    "pin_layers": {
+     "bl": "m2",
+     "br": "m2",
+     "wl": "m1"
+    },
+    "source": "OpenRAM 1.2.48 freepdk45 gds_lib/cell_1rw.gds: boundary layer 239 (the pitch OpenRAM tiles the array at); pin labels' layers",
+    "sha256": "7bd6076b0c13eb0e92894a90d4530a9f9bd4eb52966003dbe468f74e86146bb4"
+   },
+   "counts": {
+    "rows": 128,
+    "cols": 256,
+    "cells_per_bitline": 131,
+    "cells_per_wordline": 259,
+    "extra_row_subckts": [
+     "sram_w128_d256_dummy_array_1",
+     "sram_w128_d256_dummy_array",
+     "sram_w128_d256_dummy_array_0"
+    ],
+    "extra_col_subckts": [
+     "sram_w128_d256_replica_column",
+     "sram_w128_d256_dummy_array_2",
+     "sram_w128_d256_dummy_array_3"
+    ],
+    "column_spanning_control_nets": [
+     "p_en_bar0",
+     "s_en0",
+     "sel0_0",
+     "sel0_1",
+     "w_en0"
+    ]
+   },
+   "netlist_sha256": "36890174764bbe9ee7016f97b0a409e10b2d5f841b042cd86c225c1a08c9e5aa",
+   "vdd": 1.0,
+   "rows": 128,
+   "cols": 256,
+   "word_bits": 128,
+   "words": 256,
+   "cells_per_bitline": 131,
+   "cells_per_wordline": 259,
+   "bitline_um": 176.195,
+   "wordline_um": 182.595,
+   "c_bitline_ff": 14.687615199999998,
+   "c_wordline_ff": 13.54672305,
+   "c_ctrl_ff": 18.986228099999998,
+   "r_bitline_ohm": 629.262823,
+   "r_wordline_ohm": 991.235217,
+   "e_bitlines_pj": 3.7747171063999994,
+   "e_wordline_pj": 0.01354672305,
+   "e_ctrl_pj": 0.05695868429999999,
+   "e_added_pj": 3.8452225137499996,
+   "read_pj_table": 10.7480207296875,
+   "read_basis": "spice_full",
+   "write_pj_table": 18.0944097140625,
+   "read_pj_with_wires": 14.593243243437499,
+   "write_pj_with_wires": 21.9396322278125,
+   "read_pj_per_bit_with_wires": 0.11400971283935546,
+   "added_over_read": 0.35776098785602173,
+   "bitline_share_of_added": 0.981664154129473,
+   "e_added_without_column_select_pj": 3.8262362856499994,
+   "t_wordline_wire_ps": 5.086849396256344,
+   "t_bitline_wire_ps": 3.5012350266529864,
+   "t_sense_added_ps": 87.14406734846825,
+   "array_area_um2": 32172.326024999995,
+   "macro_area_um2": 88519.364525,
+   "array_efficiency": 0.35101287686294536,
+   "array_share_of_macro": 0.36344958188119114,
+   "segments": {
+    "bl_r_ohm": 4.803533,
+    "bl_c_ff": 0.11211919999999999,
+    "wl_r_ohm": 3.827163,
+    "wl_c_ff": 0.05230395,
+    "ctrl_c_ff": 18.986228099999998,
+    "layers": {
+     "bl": "M2",
+     "wl": "M1",
+     "ctrl": "M3"
+    },
+    "tech": "45nm_freepdk45_vtl"
+   }
+  },
+  "freepdk45_w128_d512_b1_1rw": {
+   "macro": "freepdk45_w128_d512_b1_1rw",
+   "cell": {
+    "width_um": 0.705,
+    "height_um": 1.345,
+    "pin_layers": {
+     "bl": "m2",
+     "br": "m2",
+     "wl": "m1"
+    },
+    "source": "OpenRAM 1.2.48 freepdk45 gds_lib/cell_1rw.gds: boundary layer 239 (the pitch OpenRAM tiles the array at); pin labels' layers",
+    "sha256": "7bd6076b0c13eb0e92894a90d4530a9f9bd4eb52966003dbe468f74e86146bb4"
+   },
+   "counts": {
+    "rows": 256,
+    "cols": 256,
+    "cells_per_bitline": 259,
+    "cells_per_wordline": 259,
+    "extra_row_subckts": [
+     "sram_w128_d512_dummy_array",
+     "sram_w128_d512_dummy_array_0",
+     "sram_w128_d512_dummy_array_1"
+    ],
+    "extra_col_subckts": [
+     "sram_w128_d512_dummy_array_3",
+     "sram_w128_d512_replica_column",
+     "sram_w128_d512_dummy_array_2"
+    ],
+    "column_spanning_control_nets": [
+     "p_en_bar0",
+     "s_en0",
+     "sel0_0",
+     "sel0_1",
+     "w_en0"
+    ]
+   },
+   "netlist_sha256": "44576d4c35d921fd3b4d9d6328d60f23f0725ea80055da4dbe7987fb1a1dbe1a",
+   "vdd": 1.0,
+   "rows": 256,
+   "cols": 256,
+   "word_bits": 128,
+   "words": 512,
+   "cells_per_bitline": 259,
+   "cells_per_wordline": 259,
+   "bitline_um": 348.355,
+   "wordline_um": 182.595,
+   "c_bitline_ff": 29.038872799999996,
+   "c_wordline_ff": 13.54672305,
+   "c_ctrl_ff": 18.986228099999998,
+   "r_bitline_ohm": 1244.115047,
+   "r_wordline_ohm": 991.235217,
+   "e_bitlines_pj": 7.462990309599999,
+   "e_wordline_pj": 0.01354672305,
+   "e_ctrl_pj": 0.05695868429999999,
+   "e_added_pj": 7.533495716949999,
+   "read_pj_table": 16.749862700758285,
+   "read_basis": "analytical_calibrated",
+   "write_pj_table": 21.592282476220603,
+   "read_pj_with_wires": 24.283358417708286,
+   "write_pj_with_wires": 29.125778193170603,
+   "read_pj_per_bit_with_wires": 0.18971373763834598,
+   "added_over_read": 0.4497646250323562,
+   "bitline_share_of_added": 0.99064107686537,
+   "e_added_without_column_select_pj": 7.514509488849999,
+   "t_wordline_wire_ps": 5.086849396256344,
+   "t_bitline_wire_ps": 13.686052492448514,
+   "t_sense_added_ps": 172.29246903246778,
+   "array_area_um2": 63607.881225000005,
+   "macro_area_um2": 160590.490925,
+   "array_efficiency": 0.3869648398361417,
+   "array_share_of_macro": 0.39608746980359233,
+   "segments": {
+    "bl_r_ohm": 4.803533,
+    "bl_c_ff": 0.11211919999999999,
+    "wl_r_ohm": 3.827163,
+    "wl_c_ff": 0.05230395,
+    "ctrl_c_ff": 18.986228099999998,
+    "layers": {
+     "bl": "M2",
+     "wl": "M1",
+     "ctrl": "M3"
+    },
+    "tech": "45nm_freepdk45_vtl"
+   }
+  }
+ },
+ "spice_check": [
+  {
+   "macro": "freepdk45_w32_d512_b1_1rw",
+   "period_ns": 1.484,
+   "edge_ps": 5.0,
+   "ngspice": "ngspice-47",
+   "primary_window": {
+    "offset_cycles": 0.0,
+    "base": {
+     "read_pj": 4.120716666666667,
+     "write_pj": 4.99381,
+     "read_spread_pj": 0.13121000000000027,
+     "write_spread_pj": 0.7757500000000004,
+     "clk_to_dout_ns": 0.5338499999999999,
+     "bl_min_v": 0.00136214,
+     "all_reads_correct": true
+    },
+    "wire": {
+     "read_pj": 6.085941666666667,
+     "write_pj": 7.4480375,
+     "read_spread_pj": 0.45846000000000053,
+     "write_spread_pj": 2.0857100000000006,
+     "clk_to_dout_ns": 0.6463833333333334,
+     "bl_min_v": 0.0526373,
+     "all_reads_correct": true
+    },
+    "d_read_pj": 1.9652250000000002,
+    "d_write_pj": 2.4542275
+   },
+   "shifted_quarter": {
+    "offset_cycles": 0.25,
+    "base": {
+     "read_pj": 3.721526666666667,
+     "write_pj": 4.935095,
+     "read_spread_pj": 2.27137,
+     "write_spread_pj": 0.6163299999999996,
+     "clk_to_dout_ns": 0.5338499999999999,
+     "bl_min_v": 0.00136214,
+     "all_reads_correct": true
+    },
+    "wire": {
+     "read_pj": 5.490343333333333,
+     "write_pj": 7.521855,
+     "read_spread_pj": 3.41834,
+     "write_spread_pj": 2.379290000000001,
+     "clk_to_dout_ns": 0.6463833333333334,
+     "bl_min_v": 0.0526373,
+     "all_reads_correct": true
+    },
+    "d_read_pj": 1.7688166666666656,
+    "d_write_pj": 2.586760000000001
+   },
+   "predicted_added_pj": 1.9303633969499998,
+   "read_ratio_measured_over_predicted": 1.0180596063441123,
+   "write_ratio_measured_over_predicted": 1.2713810797892835,
+   "predicted_dt_sense_ps": 87.14406734846825,
+   "measured_dt_dout_ps": 112.53333333333349
+  }
+ ],
+ "spice_receipts": [
+  {
+   "receipt": "freepdk45_w32_d256_b1_1rw.spice_base_T1.406_e20_w0.json",
+   "variant": "base",
+   "basis": "legacy archive",
+   "status": "unpaired",
+   "detail": "no matching base or wired arm"
+  },
+  {
+   "receipt": "freepdk45_w32_d256_b1_1rw.spice_base_T1.406_e5_w0.json",
+   "variant": "base",
+   "basis": "legacy archive",
+   "status": "paired"
+  },
+  {
+   "receipt": "freepdk45_w32_d256_b1_1rw.spice_base_T2.109_e5_w0.json",
+   "variant": "base",
+   "basis": "legacy archive",
+   "status": "unpaired",
+   "detail": "no matching base or wired arm"
+  },
+  {
+   "receipt": "freepdk45_w32_d256_b1_1rw.spice_wire_bl_T1.406_e5_w0.json",
+   "variant": "wire_bl",
+   "basis": "legacy archive",
+   "status": "paired"
+  },
+  {
+   "receipt": "freepdk45_w32_d512_b1_1rw.spice_base_T1.484_e5_w0.json",
+   "variant": "base",
+   "basis": "legacy archive",
+   "status": "paired"
+  },
+  {
+   "receipt": "freepdk45_w32_d512_b1_1rw.spice_wire_T1.484_e5_w0.json",
+   "variant": "wire",
+   "basis": "legacy archive",
+   "status": "paired"
+  }
+ ],
+ "regimes": {
+  "r_per_cell_ohm": 4.803533,
+  "i_cell_ua": 84.2720316304938,
+  "rows": {
+   "full_swing_trip": {
+    "dv": 0.5,
+    "ratio_per_row": 0.00030669884651364184,
+    "rows_for_10pct": 326.05274241079366,
+    "effective_i_ua": 84.2720316304938,
+    "rows_for_equal": 3260.5274241079364,
+    "ratio_at_max_rows": 0.07943500124703323
+   },
+   "low_swing_100mV": {
+    "dv": 0.1,
+    "ratio_per_row": 0.0015972725907328056,
+    "rows_for_10pct": 62.60672134499062,
+    "effective_i_ua": 87.7769237275358,
+    "rows_for_equal": 626.0672134499061,
+    "ratio_at_max_rows": 0.41369360099979663
+   }
+  },
+  "low_swing_bitline_energy_fraction": 0.1
+ },
+ "bitlines_only": [
+  {
+   "macro": "freepdk45_w32_d256_b1_1rw",
+   "period_ns": 1.406,
+   "edge_ps": 5.0,
+   "ngspice": "ngspice-42",
+   "d_read_pj": 1.017161666666667,
+   "d_write_pj": 1.2641474999999995,
+   "offset_cycles": 0.0,
+   "predicted_bitline_pj": 0.9690462456,
+   "dt_dout_ps": 62.98233333333331,
+   "predicted_dt_ps": 44.5698665064685,
+   "all_reads_correct": true
+  }
+ ],
+ "htree": {
+  "pool": {
+   "capacity_bytes": 16777216,
+   "macro_kb": 4,
+   "word_bits": 64,
+   "port_bits_per_cycle": 65536,
+   "clock_ghz": 0.5,
+   "n_macros": 4096,
+   "active_macros": 1024,
+   "area_mm2": 196.034860032,
+   "service_verified": false,
+   "target_bytes_per_second": 4096000000000.0,
+   "unqualified_path": [
+    "address routing and decode",
+    "wired bank read and output load",
+    "mux and steering",
+    "repeated wires and competing routes",
+    "capture and consumer intake"
+   ],
+   "macro_read_pj_per_bit": 0.12085605682373049,
+   "activity": 0.5,
+   "layer": "M6",
+   "layer_pitch_um": 0.28,
+   "vdd": 1.0
+  },
+  "regions": [
+   {
+    "hand_wire_only_pj_per_bit": 0.5493204688140653,
+    "model_over_hand_wire": 1.2758082217461866,
+    "regions": 1,
+    "macros_per_region": 4096,
+    "region_area_mm2": 196.034860032,
+    "side_mm": 14.001244945789642,
+    "root_to_leaf_exact_mm": 13.78247549351168,
+    "model_length_mm": 14.001244945789642,
+    "model_over_exact": 1.0158730158730158,
+    "tree_total_mm": 1323.117647377121,
+    "levels": 12,
+    "distribution_pj_per_bit": 0.9307866170523219,
+    "latency_ns": 1.6188727060289534,
+    "data_wire_pj_per_bit": 0.7008275704864542,
+    "address_steered_pj_per_bit": 0.22995904656586777,
+    "address_broadcast_pj_per_bit": 0.011116184379893021,
+    "broadcast_address_bits": 11,
+    "addr_bits_steered": 21,
+    "bits_per_region": 65536,
+    "wire_area_mm2_per_region": 346.55881489818523,
+    "layer_pair_fraction": 0.8839213975555528,
+    "levels_and_widths": [
+     {
+      "level": 1,
+      "axis": "x",
+      "arm_mm": 3.5003112364474105,
+      "arms": 2,
+      "balanced_tracks": 43520,
+      "any_selection_tracks": 87040
+     },
+     {
+      "level": 2,
+      "axis": "y",
+      "arm_mm": 3.5003112364474105,
+      "arms": 4,
+      "balanced_tracks": 21760,
+      "any_selection_tracks": 87040
+     },
+     {
+      "level": 3,
+      "axis": "x",
+      "arm_mm": 1.7501556182237052,
+      "arms": 8,
+      "balanced_tracks": 10880,
+      "any_selection_tracks": 43520
+     },
+     {
+      "level": 4,
+      "axis": "y",
+      "arm_mm": 1.7501556182237052,
+      "arms": 16,
+      "balanced_tracks": 5440,
+      "any_selection_tracks": 21760
+     },
+     {
+      "level": 5,
+      "axis": "x",
+      "arm_mm": 0.8750778091118526,
+      "arms": 32,
+      "balanced_tracks": 2720,
+      "any_selection_tracks": 10880
+     },
+     {
+      "level": 6,
+      "axis": "y",
+      "arm_mm": 0.8750778091118526,
+      "arms": 64,
+      "balanced_tracks": 1360,
+      "any_selection_tracks": 5440
+     },
+     {
+      "level": 7,
+      "axis": "x",
+      "arm_mm": 0.4375389045559263,
+      "arms": 128,
+      "balanced_tracks": 680,
+      "any_selection_tracks": 2720
+     },
+     {
+      "level": 8,
+      "axis": "y",
+      "arm_mm": 0.4375389045559263,
+      "arms": 256,
+      "balanced_tracks": 340,
+      "any_selection_tracks": 1360
+     },
+     {
+      "level": 9,
+      "axis": "x",
+      "arm_mm": 0.21876945227796316,
+      "arms": 512,
+      "balanced_tracks": 170,
+      "any_selection_tracks": 680
+     },
+     {
+      "level": 10,
+      "axis": "y",
+      "arm_mm": 0.21876945227796316,
+      "arms": 1024,
+      "balanced_tracks": 85,
+      "any_selection_tracks": 340
+     },
+     {
+      "level": 11,
+      "axis": "x",
+      "arm_mm": 0.10938472613898158,
+      "arms": 2048,
+      "balanced_tracks": 85,
+      "any_selection_tracks": 170
+     },
+     {
+      "level": 12,
+      "axis": "y",
+      "arm_mm": 0.10938472613898158,
+      "arms": 4096,
+      "balanced_tracks": 85,
+      "any_selection_tracks": 85
+     }
+    ],
+    "directional_layer_fraction": {
+     "x": 0.8703226068239289,
+     "y": 0.8975201882871767
+    },
+    "root_cut_tracks": 43520,
+    "root_cut_any_selection_tracks": 87040,
+    "root_cut_capacity_tracks": 50004,
+    "energy_pj_per_bit_total": 1.0516426738760525
+   },
+   {
+    "hand_wire_only_pj_per_bit": 0.27466023440703263,
+    "model_over_hand_wire": 1.1461439985761603,
+    "regions": 4,
+    "macros_per_region": 1024,
+    "region_area_mm2": 49.008715008,
+    "side_mm": 7.000622472894821,
+    "root_to_leaf_exact_mm": 6.7818530206168575,
+    "model_length_mm": 7.000622472894821,
+    "model_over_exact": 1.032258064516129,
+    "tree_total_mm": 325.52894498960916,
+    "levels": 10,
+    "distribution_pj_per_bit": 0.40825648254673086,
+    "latency_ns": 1.608759592503827,
+    "data_wire_pj_per_bit": 0.31480017931314186,
+    "address_steered_pj_per_bit": 0.09345630323358899,
+    "address_broadcast_pj_per_bit": 0.009827898664469729,
+    "broadcast_address_bits": 11,
+    "addr_bits_steered": 19,
+    "bits_per_region": 16384,
+    "wire_area_mm2_per_region": 42.95133909529997,
+    "layer_pair_fraction": 0.43820103310491565,
+    "levels_and_widths": [
+     {
+      "level": 1,
+      "axis": "x",
+      "arm_mm": 1.7501556182237052,
+      "arms": 2,
+      "balanced_tracks": 10624,
+      "any_selection_tracks": 21248
+     },
+     {
+      "level": 2,
+      "axis": "y",
+      "arm_mm": 1.7501556182237052,
+      "arms": 4,
+      "balanced_tracks": 5312,
+      "any_selection_tracks": 21248
+     },
+     {
+      "level": 3,
+      "axis": "x",
+      "arm_mm": 0.8750778091118526,
+      "arms": 8,
+      "balanced_tracks": 2656,
+      "any_selection_tracks": 10624
+     },
+     {
+      "level": 4,
+      "axis": "y",
+      "arm_mm": 0.8750778091118526,
+      "arms": 16,
+      "balanced_tracks": 1328,
+      "any_selection_tracks": 5312
+     },
+     {
+      "level": 5,
+      "axis": "x",
+      "arm_mm": 0.4375389045559263,
+      "arms": 32,
+      "balanced_tracks": 664,
+      "any_selection_tracks": 2656
+     },
+     {
+      "level": 6,
+      "axis": "y",
+      "arm_mm": 0.4375389045559263,
+      "arms": 64,
+      "balanced_tracks": 332,
+      "any_selection_tracks": 1328
+     },
+     {
+      "level": 7,
+      "axis": "x",
+      "arm_mm": 0.21876945227796316,
+      "arms": 128,
+      "balanced_tracks": 166,
+      "any_selection_tracks": 664
+     },
+     {
+      "level": 8,
+      "axis": "y",
+      "arm_mm": 0.21876945227796316,
+      "arms": 256,
+      "balanced_tracks": 83,
+      "any_selection_tracks": 332
+     },
+     {
+      "level": 9,
+      "axis": "x",
+      "arm_mm": 0.10938472613898158,
+      "arms": 512,
+      "balanced_tracks": 83,
+      "any_selection_tracks": 166
+     },
+     {
+      "level": 10,
+      "axis": "y",
+      "arm_mm": 0.10938472613898158,
+      "arms": 1024,
+      "balanced_tracks": 83,
+      "any_selection_tracks": 83
+     }
+    ],
+    "directional_layer_fraction": {
+     "x": 0.42492221391991825,
+     "y": 0.4514798522899131
+    },
+    "root_cut_tracks": 10624,
+    "root_cut_any_selection_tracks": 21248,
+    "root_cut_capacity_tracks": 25002,
+    "energy_pj_per_bit_total": 0.5291125393704613
+   },
+   {
+    "hand_wire_only_pj_per_bit": 0.13733011720351632,
+    "model_over_hand_wire": 1.150994730691506,
+    "regions": 16,
+    "macros_per_region": 256,
+    "region_area_mm2": 12.252178752,
+    "side_mm": 3.5003112364474105,
+    "root_to_leaf_exact_mm": 3.2815417841694474,
+    "model_length_mm": 3.5003112364474105,
+    "model_over_exact": 1.0666666666666667,
+    "tree_total_mm": 78.75700282006673,
+    "levels": 8,
+    "distribution_pj_per_bit": 0.20005258660290673,
+    "latency_ns": 0.8829107686871049,
+    "data_wire_pj_per_bit": 0.1580662412664942,
+    "address_steered_pj_per_bit": 0.041986345336412524,
+    "address_broadcast_pj_per_bit": 0.009551121756215164,
+    "broadcast_address_bits": 11,
+    "addr_bits_steered": 17,
+    "bits_per_region": 4096,
+    "wire_area_mm2_per_region": 5.398320001298655,
+    "layer_pair_fraction": 0.22030040985230703,
+    "levels_and_widths": [
+     {
+      "level": 1,
+      "axis": "x",
+      "arm_mm": 0.8750778091118526,
+      "arms": 2,
+      "balanced_tracks": 2592,
+      "any_selection_tracks": 5184
+     },
+     {
+      "level": 2,
+      "axis": "y",
+      "arm_mm": 0.8750778091118526,
+      "arms": 4,
+      "balanced_tracks": 1296,
+      "any_selection_tracks": 5184
+     },
+     {
+      "level": 3,
+      "axis": "x",
+      "arm_mm": 0.4375389045559263,
+      "arms": 8,
+      "balanced_tracks": 648,
+      "any_selection_tracks": 2592
+     },
+     {
+      "level": 4,
+      "axis": "y",
+      "arm_mm": 0.4375389045559263,
+      "arms": 16,
+      "balanced_tracks": 324,
+      "any_selection_tracks": 1296
+     },
+     {
+      "level": 5,
+      "axis": "x",
+      "arm_mm": 0.21876945227796316,
+      "arms": 32,
+      "balanced_tracks": 162,
+      "any_selection_tracks": 648
+     },
+     {
+      "level": 6,
+      "axis": "y",
+      "arm_mm": 0.21876945227796316,
+      "arms": 64,
+      "balanced_tracks": 81,
+      "any_selection_tracks": 324
+     },
+     {
+      "level": 7,
+      "axis": "x",
+      "arm_mm": 0.10938472613898158,
+      "arms": 128,
+      "balanced_tracks": 81,
+      "any_selection_tracks": 162
+     },
+     {
+      "level": 8,
+      "axis": "y",
+      "arm_mm": 0.10938472613898158,
+      "arms": 256,
+      "balanced_tracks": 81,
+      "any_selection_tracks": 81
+     }
+    ],
+    "directional_layer_fraction": {
+     "x": 0.20734156221393601,
+     "y": 0.23325925749067802
+    },
+    "root_cut_tracks": 2592,
+    "root_cut_any_selection_tracks": 5184,
+    "root_cut_capacity_tracks": 12501,
+    "energy_pj_per_bit_total": 0.3209086434266372
+   },
+   {
+    "hand_wire_only_pj_per_bit": 0.06866505860175816,
+    "model_over_hand_wire": 1.172282171229337,
+    "regions": 64,
+    "macros_per_region": 64,
+    "region_area_mm2": 3.063044688,
+    "side_mm": 1.7501556182237052,
+    "root_to_leaf_exact_mm": 1.5313861659457422,
+    "model_length_mm": 1.7501556182237052,
+    "model_over_exact": 1.1428571428571428,
+    "tree_total_mm": 18.376633991348903,
+    "levels": 6,
+    "distribution_pj_per_bit": 0.09936079835680373,
+    "latency_ns": 0.43838442996325433,
+    "data_wire_pj_per_bit": 0.08049482398525871,
+    "address_steered_pj_per_bit": 0.01886597437154501,
+    "address_broadcast_pj_per_bit": 0.009079250166306035,
+    "broadcast_address_bits": 11,
+    "addr_bits_steered": 15,
+    "bits_per_region": 1024,
+    "wire_area_mm2_per_region": 0.6968419609519505,
+    "layer_pair_fraction": 0.11374988482570099,
+    "levels_and_widths": [
+     {
+      "level": 1,
+      "axis": "x",
+      "arm_mm": 0.4375389045559263,
+      "arms": 2,
+      "balanced_tracks": 632,
+      "any_selection_tracks": 1264
+     },
+     {
+      "level": 2,
+      "axis": "y",
+      "arm_mm": 0.4375389045559263,
+      "arms": 4,
+      "balanced_tracks": 316,
+      "any_selection_tracks": 1264
+     },
+     {
+      "level": 3,
+      "axis": "x",
+      "arm_mm": 0.21876945227796316,
+      "arms": 8,
+      "balanced_tracks": 158,
+      "any_selection_tracks": 632
+     },
+     {
+      "level": 4,
+      "axis": "y",
+      "arm_mm": 0.21876945227796316,
+      "arms": 16,
+      "balanced_tracks": 79,
+      "any_selection_tracks": 316
+     },
+     {
+      "level": 5,
+      "axis": "x",
+      "arm_mm": 0.10938472613898158,
+      "arms": 32,
+      "balanced_tracks": 79,
+      "any_selection_tracks": 158
+     },
+     {
+      "level": 6,
+      "axis": "y",
+      "arm_mm": 0.10938472613898158,
+      "arms": 64,
+      "balanced_tracks": 79,
+      "any_selection_tracks": 79
+     }
+    ],
+    "directional_layer_fraction": {
+     "x": 0.10111100873395644,
+     "y": 0.12638876091744555
+    },
+    "root_cut_tracks": 632,
+    "root_cut_any_selection_tracks": 1264,
+    "root_cut_capacity_tracks": 6250,
+    "energy_pj_per_bit_total": 0.22021685518053422
+   },
+   {
+    "hand_wire_only_pj_per_bit": 0.03433252930087908,
+    "model_over_hand_wire": 1.2118874401672433,
+    "regions": 256,
+    "macros_per_region": 16,
+    "region_area_mm2": 0.765761172,
+    "side_mm": 0.8750778091118526,
+    "root_to_leaf_exact_mm": 0.6563083568338894,
+    "model_length_mm": 0.8750778091118526,
+    "model_over_exact": 1.3333333333333335,
+    "tree_total_mm": 3.9378501410033366,
+    "levels": 4,
+    "distribution_pj_per_bit": 0.05005861563696891,
+    "latency_ns": 0.2019657005973741,
+    "data_wire_pj_per_bit": 0.04160716104890922,
+    "address_steered_pj_per_bit": 0.008451454588059685,
+    "address_broadcast_pj_per_bit": 0.00804513465594143,
+    "broadcast_address_bits": 11,
+    "addr_bits_steered": 13,
+    "bits_per_region": 256,
+    "wire_area_mm2_per_region": 0.09433338782225772,
+    "layer_pair_fraction": 0.06159452272559056,
+    "levels_and_widths": [
+     {
+      "level": 1,
+      "axis": "x",
+      "arm_mm": 0.21876945227796316,
+      "arms": 2,
+      "balanced_tracks": 154,
+      "any_selection_tracks": 308
+     },
+     {
+      "level": 2,
+      "axis": "y",
+      "arm_mm": 0.21876945227796316,
+      "arms": 4,
+      "balanced_tracks": 77,
+      "any_selection_tracks": 308
+     },
+     {
+      "level": 3,
+      "axis": "x",
+      "arm_mm": 0.10938472613898158,
+      "arms": 8,
+      "balanced_tracks": 77,
+      "any_selection_tracks": 154
+     },
+     {
+      "level": 4,
+      "axis": "y",
+      "arm_mm": 0.10938472613898158,
+      "arms": 16,
+      "balanced_tracks": 77,
+      "any_selection_tracks": 77
+     }
+    ],
+    "directional_layer_fraction": {
+     "x": 0.04927561818047245,
+     "y": 0.07391342727070867
+    },
+    "root_cut_tracks": 154,
+    "root_cut_any_selection_tracks": 308,
+    "root_cut_capacity_tracks": 3125,
+    "energy_pj_per_bit_total": 0.1709146724606994
+   },
+   {
+    "hand_wire_only_pj_per_bit": 0.01716626465043954,
+    "model_over_hand_wire": 1.2627386888474765,
+    "regions": 1024,
+    "macros_per_region": 4,
+    "region_area_mm2": 0.191440293,
+    "side_mm": 0.4375389045559263,
+    "root_to_leaf_exact_mm": 0.21876945227796316,
+    "model_length_mm": 0.4375389045559263,
+    "model_over_exact": 2.0,
+    "tree_total_mm": 0.6563083568338894,
+    "levels": 2,
+    "distribution_pj_per_bit": 0.025402156074732198,
+    "latency_ns": 0.08066543314691552,
+    "data_wire_pj_per_bit": 0.02167650651710481,
+    "address_steered_pj_per_bit": 0.003725649557627389,
+    "address_broadcast_pj_per_bit": 0.005588474336441084,
+    "broadcast_address_bits": 11,
+    "addr_bits_steered": 11,
+    "bits_per_region": 64,
+    "wire_area_mm2_per_region": 0.013782475493511682,
+    "layer_pair_fraction": 0.035996798995475005,
+    "levels_and_widths": [
+     {
+      "level": 1,
+      "axis": "x",
+      "arm_mm": 0.10938472613898158,
+      "arms": 2,
+      "balanced_tracks": 75,
+      "any_selection_tracks": 75
+     },
+     {
+      "level": 2,
+      "axis": "y",
+      "arm_mm": 0.10938472613898158,
+      "arms": 4,
+      "balanced_tracks": 75,
+      "any_selection_tracks": 75
+     }
+    ],
+    "directional_layer_fraction": {
+     "x": 0.023997865996983336,
+     "y": 0.04799573199396667
+    },
+    "root_cut_tracks": 75,
+    "root_cut_any_selection_tracks": 75,
+    "root_cut_capacity_tracks": 1562,
+    "energy_pj_per_bit_total": 0.1462582128984627
+   }
+  ]
+ },
+ "htree_real_data": {
+  "packing": "word_contiguous (the link_activity packing, so the pair is consistent with the evaluator's measured activity)",
+  "regions": [
+   {
+    "regions": 1,
+    "length_mm": 14.001244945789642,
+    "address_overhead": 1.328125,
+    "evaluator_distribution_pj_per_bit": 0.9307866170523219,
+    "address_pj_per_bit": 0.22995904656586777,
+    "rows": [
+     {
+      "class": "random-bit control",
+      "format": "-",
+      "activity": 0.5,
+      "miller_energy": 1.0,
+      "data_pj_per_bit": 0.7008275704864542,
+      "distribution_pj_per_bit": 0.9307866170523219,
+      "latency_ns": 1.6188727060289534,
+      "real_minus_control_pj_per_bit": 0.0,
+      "over_control": 1.0
+     },
+     {
+      "class": "weight",
+      "format": "int8",
+      "activity": 0.4994,
+      "activity_basis": "link_coupling.json: line/word_contiguous real streams",
+      "miller_energy": 0.8115,
+      "miller_measured": true,
+      "data_pj_per_bit": 0.6241546562667094,
+      "activity_only_delta_pj_per_bit": -0.000840993084583741,
+      "miller_only_delta_pj_per_bit": -0.0759230287696846,
+      "interaction_delta_pj_per_bit": 9.11076345235795e-05,
+      "distribution_pj_per_bit": 0.8541137028325771,
+      "latency_ns": 1.6188727060289534,
+      "real_minus_control_pj_per_bit": -0.07667291421974476,
+      "over_control": 0.9176256804566467
+     },
+     {
+      "class": "weight",
+      "format": "fp8_e4m3",
+      "activity": 0.4214,
+      "activity_basis": "link_coupling.json: line/word_contiguous real streams",
+      "miller_energy": 1.0881,
+      "miller_measured": true,
+      "data_pj_per_bit": 0.6205637709089472,
+      "activity_only_delta_pj_per_bit": -0.11017009408047063,
+      "miller_only_delta_pj_per_bit": 0.03548445005097722,
+      "interaction_delta_pj_per_bit": -0.0055781555480135525,
+      "distribution_pj_per_bit": 0.850522817474815,
+      "latency_ns": 1.6188727060289534,
+      "real_minus_control_pj_per_bit": -0.08026379957750696,
+      "over_control": 0.91376777651607
+     },
+     {
+      "class": "weight",
+      "format": "bf16",
+      "activity": 0.3595,
+      "activity_basis": "link_coupling.json: line/word_contiguous real streams",
+      "miller_energy": 1.0368,
+      "miller_measured": true,
+      "data_pj_per_bit": 0.5145521192159559,
+      "activity_only_delta_pj_per_bit": -0.19693254730669363,
+      "miller_only_delta_pj_per_bit": 0.014822108534346845,
+      "interaction_delta_pj_per_bit": -0.004165012498151488,
+      "distribution_pj_per_bit": 0.7445111657818236,
+      "latency_ns": 1.6188727060289534,
+      "real_minus_control_pj_per_bit": -0.18627545127049827,
+      "over_control": 0.7998730881408588
+     },
+     {
+      "class": "kv_cache",
+      "format": "bf16",
+      "activity": 0.3753,
+      "activity_basis": "Qwen3-0.6B + SmolLM2-135M",
+      "miller_energy": 1.0,
+      "miller_measured": false,
+      "data_pj_per_bit": 0.5260411744071325,
+      "activity_only_delta_pj_per_bit": -0.17478639607932167,
+      "miller_only_delta_pj_per_bit": 0.0,
+      "interaction_delta_pj_per_bit": 0.0,
+      "distribution_pj_per_bit": 0.7560002209730002,
+      "latency_ns": 1.6188727060289534,
+      "real_minus_control_pj_per_bit": -0.17478639607932167,
+      "over_control": 0.8122164705882353
+     },
+     {
+      "class": "activation",
+      "format": "bf16",
+      "activity": 0.3917,
+      "activity_basis": "Qwen3-0.6B + SmolLM2-135M",
+      "miller_energy": 1.0,
+      "miller_measured": false,
+      "data_pj_per_bit": 0.5490283187190882,
+      "activity_only_delta_pj_per_bit": -0.15179925176736597,
+      "miller_only_delta_pj_per_bit": 0.0,
+      "interaction_delta_pj_per_bit": 0.0,
+      "distribution_pj_per_bit": 0.7789873652849559,
+      "latency_ns": 1.6188727060289534,
+      "real_minus_control_pj_per_bit": -0.15179925176736597,
+      "over_control": 0.8369129411764706
+     }
+    ],
+    "worst_case_timing": {
+     "miller_delay": 2.0,
+     "data_pj_per_bit": 1.008676550613025,
+     "distribution_pj_per_bit": 1.339648543782924,
+     "latency_ns": 1.6244897355477015,
+     "over_control": 1.4392649391816716
+    }
+   },
+   {
+    "regions": 16,
+    "length_mm": 3.5003112364474105,
+    "address_overhead": 1.265625,
+    "evaluator_distribution_pj_per_bit": 0.20005258660290673,
+    "address_pj_per_bit": 0.041986345336412524,
+    "rows": [
+     {
+      "class": "random-bit control",
+      "format": "-",
+      "activity": 0.5,
+      "miller_energy": 1.0,
+      "data_pj_per_bit": 0.1580662412664942,
+      "distribution_pj_per_bit": 0.20005258660290673,
+      "latency_ns": 0.8829107686871049,
+      "real_minus_control_pj_per_bit": 0.0,
+      "over_control": 1.0
+     },
+     {
+      "class": "weight",
+      "format": "int8",
+      "activity": 0.4994,
+      "activity_basis": "link_coupling.json: line/word_contiguous real streams",
+      "miller_energy": 0.8115,
+      "miller_measured": true,
+      "data_pj_per_bit": 0.13891858149318417,
+      "activity_only_delta_pj_per_bit": -0.00018967948951978397,
+      "miller_only_delta_pj_per_bit": -0.01898075719242115,
+      "interaction_delta_pj_per_bit": 2.2776908630894876e-05,
+      "distribution_pj_per_bit": 0.1809049268295967,
+      "latency_ns": 0.8829107686871049,
+      "real_minus_control_pj_per_bit": -0.01914765977331004,
+      "over_control": 0.9042868672759674
+     },
+     {
+      "class": "weight",
+      "format": "fp8_e4m3",
+      "activity": 0.4214,
+      "activity_basis": "link_coupling.json: line/word_contiguous real streams",
+      "miller_energy": 1.0881,
+      "miller_measured": true,
+      "data_pj_per_bit": 0.1406948017651422,
+      "activity_only_delta_pj_per_bit": -0.024848013127092894,
+      "miller_only_delta_pj_per_bit": 0.008871112512744306,
+      "interaction_delta_pj_per_bit": -0.0013945388870034159,
+      "distribution_pj_per_bit": 0.18268114710155473,
+      "latency_ns": 0.8829107686871049,
+      "real_minus_control_pj_per_bit": -0.017371439501352004,
+      "over_control": 0.9131656341148273
+     },
+     {
+      "class": "weight",
+      "format": "bf16",
+      "activity": 0.3595,
+      "activity_basis": "link_coupling.json: line/word_contiguous real streams",
+      "miller_energy": 1.0368,
+      "miller_measured": true,
+      "data_pj_per_bit": 0.11631390147965819,
+      "activity_only_delta_pj_per_bit": -0.04441661379588488,
+      "miller_only_delta_pj_per_bit": 0.0037055271335867113,
+      "interaction_delta_pj_per_bit": -0.0010412531245378442,
+      "distribution_pj_per_bit": 0.15830024681607072,
+      "latency_ns": 0.8829107686871049,
+      "real_minus_control_pj_per_bit": -0.04175233978683601,
+      "over_control": 0.7912931769799504
+     },
+     {
+      "class": "kv_cache",
+      "format": "bf16",
+      "activity": 0.3753,
+      "activity_basis": "Qwen3-0.6B + SmolLM2-135M",
+      "miller_energy": 1.0,
+      "miller_measured": false,
+      "data_pj_per_bit": 0.11864452069463056,
+      "activity_only_delta_pj_per_bit": -0.03942172057186365,
+      "miller_only_delta_pj_per_bit": 0.0,
+      "interaction_delta_pj_per_bit": 0.0,
+      "distribution_pj_per_bit": 0.1606308660310431,
+      "latency_ns": 0.8829107686871049,
+      "real_minus_control_pj_per_bit": -0.03942172057186363,
+      "over_control": 0.8029432098765433
+     },
+     {
+      "class": "activation",
+      "format": "bf16",
+      "activity": 0.3917,
+      "activity_basis": "Qwen3-0.6B + SmolLM2-135M",
+      "miller_energy": 1.0,
+      "miller_measured": false,
+      "data_pj_per_bit": 0.12382909340817157,
+      "activity_only_delta_pj_per_bit": -0.034237147858322645,
+      "miller_only_delta_pj_per_bit": 0.0,
+      "interaction_delta_pj_per_bit": 0.0,
+      "distribution_pj_per_bit": 0.1658154387445841,
+      "latency_ns": 0.8829107686871049,
+      "real_minus_control_pj_per_bit": -0.03423714785832263,
+      "over_control": 0.8288592592592593
+     }
+    ],
+    "worst_case_timing": {
+     "miller_delay": 2.0,
+     "data_pj_per_bit": 0.16796769469075729,
+     "distribution_pj_per_bit": 0.21258411359298968,
+     "latency_ns": 1.4519053501643724,
+     "over_control": 1.0626411645201936
+    }
+   }
+  ]
+ },
+ "htree_spice": {
+  "layer": "M6",
+  "clock_ghz": 0.5,
+  "activity": 0.5,
+  "vdd": 1.0,
+  "ngspice_version": "ngspice-42",
+  "rows": [
+   {
+    "regions": 16,
+    "length_mm": 3.5003112364474105,
+    "analytical_pj_per_bit": 0.1580662412664942,
+    "spice_pj_per_bit": 0.15652432610000003,
+    "analytical_latency_ns": 0.8829107686871049,
+    "spice_latency_ns": 0.9784669000000001,
+    "energy_ratio": 1.0098509618594946,
+    "latency_ratio": 0.9023409669628117,
+    "spice_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl@spice [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; SPICE-calibrated: ngspice-42 on FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm) (TT); device fit rms 5.3%; analytical (re-fitted) vs SPICE on this link: delay -9.8%, energy +1.1%"
+   },
+   {
+    "regions": 1,
+    "length_mm": 14.001244945789642,
+    "analytical_pj_per_bit": 0.7008275704864542,
+    "spice_pj_per_bit": 0.6952932185000001,
+    "analytical_latency_ns": 1.6188727060289534,
+    "spice_latency_ns": 1.8126019999999998,
+    "energy_ratio": 1.0079597381927492,
+    "latency_ratio": 0.8931208870060573,
+    "spice_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl@spice [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; SPICE-calibrated: ngspice-42 on FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm) (TT); device fit rms 5.3%; analytical (re-fitted) vs SPICE on this link: delay -10.7%, energy +1.0%"
+   }
+  ]
+ },
+ "bank_tiling": {
+  "shapes": [
+   {
+    "macro": "freepdk45_w32_d256_b1_1rw",
+    "words": 256,
+    "word_bits": 32,
+    "rows": 64,
+    "cols": 128,
+    "macro_kb": 1.0,
+    "n_macros": 16384,
+    "area_mm2": 243.63256135679998,
+    "macro_pj_per_bit": 0.0883205020019531,
+    "htree_mm": 15.608733496244978,
+    "htree_pj_per_bit": 1.3730797529580823,
+    "total_pj_per_bit": 1.4614002549600353,
+    "intra_wire_pj_per_bit": 0.0313971025546875,
+    "total_with_wires_pj_per_bit": 1.4927973575147229,
+    "array_efficiency": 0.522379292915675,
+    "basis": "table:spice_full"
+   },
+   {
+    "macro": "freepdk45_w32_d512_b1_1rw",
+    "words": 512,
+    "word_bits": 32,
+    "rows": 128,
+    "cols": 128,
+    "macro_kb": 2.0,
+    "n_macros": 8192,
+    "area_mm2": 218.5953374208,
+    "macro_pj_per_bit": 0.11799859545898438,
+    "htree_mm": 14.784969983763917,
+    "htree_pj_per_bit": 1.2741300985216428,
+    "total_pj_per_bit": 1.3921286939806272,
+    "intra_wire_pj_per_bit": 0.060323856154687494,
+    "total_with_wires_pj_per_bit": 1.4524525501353147,
+    "array_efficiency": 0.5822109777566098,
+    "basis": "table:spice_full"
+   },
+   {
+    "macro": "freepdk45_w32_d1024_b1_1rw",
+    "words": 1024,
+    "word_bits": 32,
+    "rows": 128,
+    "cols": 256,
+    "macro_kb": 4.0,
+    "n_macros": 4096,
+    "area_mm2": 199.5361131264,
+    "macro_pj_per_bit": 0.21445948894042968,
+    "htree_mm": 14.125725224794655,
+    "htree_pj_per_bit": 1.1979178445120195,
+    "total_pj_per_bit": 1.4123773334524492,
+    "intra_wire_pj_per_bit": 0.12016320355468749,
+    "total_with_wires_pj_per_bit": 1.5325405370071368,
+    "array_efficiency": 0.6378224128891355,
+    "basis": "table:spice_full"
+   },
+   {
+    "macro": "freepdk45_w32_d2048_b1_1rw",
+    "words": 2048,
+    "word_bits": 32,
+    "rows": 256,
+    "cols": 256,
+    "macro_kb": 8.0,
+    "excluded": "0.5 GHz exceeds the macro's characterized maximum 0.491 GHz (min period 2.038 ns); use smaller macros or a lower clock"
+   },
+   {
+    "macro": "freepdk45_w64_d256_b1_1rw",
+    "words": 256,
+    "word_bits": 64,
+    "rows": 128,
+    "cols": 128,
+    "macro_kb": 2.0,
+    "excluded": "0.5 GHz exceeds the macro's characterized maximum 0.492 GHz (min period 2.031 ns); use smaller macros or a lower clock"
+   },
+   {
+    "macro": "freepdk45_w64_d512_b1_1rw",
+    "words": 512,
+    "word_bits": 64,
+    "rows": 128,
+    "cols": 256,
+    "macro_kb": 4.0,
+    "n_macros": 4096,
+    "area_mm2": 196.034860032,
+    "macro_pj_per_bit": 0.12085605682373049,
+    "htree_mm": 14.001244945789642,
+    "htree_pj_per_bit": 0.9307866170523219,
+    "total_pj_per_bit": 1.0516426738760525,
+    "intra_wire_pj_per_bit": 0.06008160177734374,
+    "total_with_wires_pj_per_bit": 1.1117242756533963,
+    "array_efficiency": 0.6492141505445773,
+    "basis": "table:spice_full"
+   },
+   {
+    "macro": "freepdk45_w64_d1024_b1_1rw",
+    "words": 1024,
+    "word_bits": 64,
+    "rows": 256,
+    "cols": 256,
+    "macro_kb": 8.0,
+    "excluded": "0.5 GHz exceeds the macro's characterized maximum 0.471 GHz (min period 2.121 ns); use smaller macros or a lower clock"
+   },
+   {
+    "macro": "freepdk45_w128_d256_b1_1rw",
+    "words": 256,
+    "word_bits": 128,
+    "rows": 128,
+    "cols": 256,
+    "macro_kb": 4.0,
+    "excluded": "0.5 GHz exceeds the macro's characterized maximum 0.305 GHz (min period 3.281 ns); use smaller macros or a lower clock"
+   },
+   {
+    "macro": "freepdk45_w128_d512_b1_1rw",
+    "words": 512,
+    "word_bits": 128,
+    "rows": 256,
+    "cols": 256,
+    "macro_kb": 8.0,
+    "excluded": "0.5 GHz exceeds the macro's characterized maximum 0.451 GHz (min period 2.216 ns); use smaller macros or a lower clock"
+   },
+   {
+    "macro": "freepdk45_w128_d1024_b1_1rw",
+    "words": 1024,
+    "word_bits": 128,
+    "rows": 256,
+    "cols": 512,
+    "macro_kb": 16.0,
+    "excluded": "0.5 GHz exceeds the macro's characterized maximum 0.339 GHz (min period 2.953 ns); use smaller macros or a lower clock"
+   },
+   {
+    "macro": "freepdk45_w256_d256_b1_1rw",
+    "words": 256,
+    "word_bits": 256,
+    "rows": 256,
+    "cols": 256,
+    "macro_kb": 8.0,
+    "excluded": "0.5 GHz exceeds the macro's characterized maximum 0.468 GHz (min period 2.138 ns); use smaller macros or a lower clock"
+   }
+  ],
+  "best_without_wires": "freepdk45_w64_d512_b1_1rw",
+  "best_with_wires": "freepdk45_w64_d512_b1_1rw",
+  "cacti": [
+   {
+    "name": "cacti_8KB_w32_1rw_b1",
+    "capacity_bytes": 8192,
+    "word_bits": 32,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 8.0,
+    "area_efficiency_pct": 75.4932,
+    "bitline_precharge_share": 0.7861222054584903,
+    "htree_share": 0.0,
+    "read_pj": 4.65953
+   },
+   {
+    "name": "cacti_8KB_w32_1rw1r_b1",
+    "capacity_bytes": 8192,
+    "word_bits": 32,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 8.0,
+    "area_efficiency_pct": 74.7359,
+    "bitline_precharge_share": 0.7679118751872422,
+    "htree_share": 0.0,
+    "read_pj": 5.641089999999999
+   },
+   {
+    "name": "cacti_8KB_w64_1rw_b1",
+    "capacity_bytes": 8192,
+    "word_bits": 64,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 4.0,
+    "area_efficiency_pct": 73.6966,
+    "bitline_precharge_share": 0.6949396123161754,
+    "htree_share": 0.0,
+    "read_pj": 5.28833
+   },
+   {
+    "name": "cacti_8KB_w64_1rw1r_b1",
+    "capacity_bytes": 8192,
+    "word_bits": 64,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 4.0,
+    "area_efficiency_pct": 72.2361,
+    "bitline_precharge_share": 0.6678232715879514,
+    "htree_share": 0.0,
+    "read_pj": 6.50467
+   },
+   {
+    "name": "cacti_8KB_w128_1rw_b1",
+    "capacity_bytes": 8192,
+    "word_bits": 128,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 2.0,
+    "area_efficiency_pct": 69.9032,
+    "bitline_precharge_share": 0.5654651537825415,
+    "htree_share": 0.0,
+    "read_pj": 6.54203
+   },
+   {
+    "name": "cacti_8KB_w128_1rw1r_b1",
+    "capacity_bytes": 8192,
+    "word_bits": 128,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 2.0,
+    "area_efficiency_pct": 66.9414,
+    "bitline_precharge_share": 0.530536075612677,
+    "htree_share": 0.0,
+    "read_pj": 8.23354
+   },
+   {
+    "name": "cacti_8KB_w256_1rw_b1",
+    "capacity_bytes": 8192,
+    "word_bits": 256,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 1.0,
+    "area_efficiency_pct": 62.9179,
+    "bitline_precharge_share": 0.41375720373600655,
+    "htree_share": 0.0,
+    "read_pj": 9.0578
+   },
+   {
+    "name": "cacti_8KB_w256_1rw1r_b1",
+    "capacity_bytes": 8192,
+    "word_bits": 256,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 1.0,
+    "area_efficiency_pct": 57.8511,
+    "bitline_precharge_share": 0.3775017949331601,
+    "htree_share": 0.0,
+    "read_pj": 11.699599999999998
+   },
+   {
+    "name": "cacti_32KB_w32_1rw_b1",
+    "capacity_bytes": 32768,
+    "word_bits": 32,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 16.0,
+    "area_efficiency_pct": 82.2774,
+    "bitline_precharge_share": 0.8631792523242586,
+    "htree_share": 0.0,
+    "read_pj": 13.800099999999999
+   },
+   {
+    "name": "cacti_32KB_w32_1rw1r_b1",
+    "capacity_bytes": 32768,
+    "word_bits": 32,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 16.0,
+    "area_efficiency_pct": 82.4297,
+    "bitline_precharge_share": 0.8515813452471349,
+    "htree_share": 0.0,
+    "read_pj": 16.988699999999998
+   },
+   {
+    "name": "cacti_32KB_w64_1rw_b1",
+    "capacity_bytes": 32768,
+    "word_bits": 64,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 8.0,
+    "area_efficiency_pct": 81.6548,
+    "bitline_precharge_share": 0.7989433694253859,
+    "htree_share": 0.0,
+    "read_pj": 14.9248
+   },
+   {
+    "name": "cacti_32KB_w64_1rw1r_b1",
+    "capacity_bytes": 32768,
+    "word_bits": 64,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 8.0,
+    "area_efficiency_pct": 81.5149,
+    "bitline_precharge_share": 0.7789418188665035,
+    "htree_share": 0.0,
+    "read_pj": 18.5885
+   },
+   {
+    "name": "cacti_32KB_w128_1rw_b1",
+    "capacity_bytes": 32768,
+    "word_bits": 128,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 4.0,
+    "area_efficiency_pct": 79.4136,
+    "bitline_precharge_share": 0.6956508322804894,
+    "htree_share": 0.0,
+    "read_pj": 17.1757
+   },
+   {
+    "name": "cacti_32KB_w128_1rw1r_b1",
+    "capacity_bytes": 32768,
+    "word_bits": 128,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 4.0,
+    "area_efficiency_pct": 78.3021,
+    "bitline_precharge_share": 0.6656337342983419,
+    "htree_share": 0.0,
+    "read_pj": 21.789099999999998
+   },
+   {
+    "name": "cacti_32KB_w256_1rw_b1",
+    "capacity_bytes": 32768,
+    "word_bits": 256,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 2.0,
+    "area_efficiency_pct": 74.9391,
+    "bitline_precharge_share": 0.5534108627259224,
+    "htree_share": 0.0,
+    "read_pj": 21.6778
+   },
+   {
+    "name": "cacti_32KB_w256_1rw1r_b1",
+    "capacity_bytes": 32768,
+    "word_bits": 256,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 2.0,
+    "area_efficiency_pct": 72.0707,
+    "bitline_precharge_share": 0.5161787605659782,
+    "htree_share": 0.0,
+    "read_pj": 28.1919
+   },
+   {
+    "name": "cacti_64KB_w32_1rw_b1",
+    "capacity_bytes": 65536,
+    "word_bits": 32,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 4.0,
+    "nspd": 16.0,
+    "area_efficiency_pct": 77.777,
+    "bitline_precharge_share": 0.7426455277152602,
+    "htree_share": 0.13963740422321835,
+    "read_pj": 16.0399
+   },
+   {
+    "name": "cacti_64KB_w32_1rw1r_b1",
+    "capacity_bytes": 65536,
+    "word_bits": 32,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 4.0,
+    "nspd": 16.0,
+    "area_efficiency_pct": 77.5063,
+    "bitline_precharge_share": 0.6260958752937409,
+    "htree_share": 0.2647822530737306,
+    "read_pj": 23.1071
+   },
+   {
+    "name": "cacti_64KB_w64_1rw_b1",
+    "capacity_bytes": 65536,
+    "word_bits": 64,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 16.0,
+    "area_efficiency_pct": 84.3971,
+    "bitline_precharge_share": 0.8173990146423594,
+    "htree_share": 0.0,
+    "read_pj": 28.9844
+   },
+   {
+    "name": "cacti_64KB_w64_1rw1r_b1",
+    "capacity_bytes": 65536,
+    "word_bits": 64,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 16.0,
+    "area_efficiency_pct": 83.879,
+    "bitline_precharge_share": 0.7947643776800348,
+    "htree_share": 0.0,
+    "read_pj": 36.2402
+   },
+   {
+    "name": "cacti_64KB_w128_1rw_b1",
+    "capacity_bytes": 65536,
+    "word_bits": 128,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 8.0,
+    "area_efficiency_pct": 82.4604,
+    "bitline_precharge_share": 0.7137875613984398,
+    "htree_share": 0.0,
+    "read_pj": 33.2256
+   },
+   {
+    "name": "cacti_64KB_w128_1rw1r_b1",
+    "capacity_bytes": 65536,
+    "word_bits": 128,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 8.0,
+    "area_efficiency_pct": 81.1013,
+    "bitline_precharge_share": 0.6801618611674767,
+    "htree_share": 0.0,
+    "read_pj": 42.382000000000005
+   },
+   {
+    "name": "cacti_64KB_w256_1rw_b1",
+    "capacity_bytes": 65536,
+    "word_bits": 256,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 4.0,
+    "area_efficiency_pct": 77.9192,
+    "bitline_precharge_share": 0.5697627638787327,
+    "htree_share": 0.0,
+    "read_pj": 41.7095
+   },
+   {
+    "name": "cacti_64KB_w256_1rw1r_b1",
+    "capacity_bytes": 65536,
+    "word_bits": 256,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 4.0,
+    "area_efficiency_pct": 74.8212,
+    "bitline_precharge_share": 0.5282031957414505,
+    "htree_share": 0.0,
+    "read_pj": 54.6665
+   },
+   {
+    "name": "cacti_128KB_w32_1rw_b1",
+    "capacity_bytes": 131072,
+    "word_bits": 32,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 8.0,
+    "nspd": 32.0,
+    "area_efficiency_pct": 74.4005,
+    "bitline_precharge_share": 0.6701001437357148,
+    "htree_share": 0.18881453380145624,
+    "read_pj": 21.2195
+   },
+   {
+    "name": "cacti_128KB_w32_1rw1r_b1",
+    "capacity_bytes": 131072,
+    "word_bits": 32,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 8.0,
+    "nspd": 32.0,
+    "area_efficiency_pct": 76.2599,
+    "bitline_precharge_share": 0.5311623938059206,
+    "htree_share": 0.3234041084716837,
+    "read_pj": 31.8756
+   },
+   {
+    "name": "cacti_128KB_w64_1rw_b1",
+    "capacity_bytes": 131072,
+    "word_bits": 64,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 4.0,
+    "nspd": 16.0,
+    "area_efficiency_pct": 80.0178,
+    "bitline_precharge_share": 0.7188750121371007,
+    "htree_share": 0.12053385037382269,
+    "read_pj": 32.9568
+   },
+   {
+    "name": "cacti_128KB_w64_1rw1r_b1",
+    "capacity_bytes": 131072,
+    "word_bits": 64,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 4.0,
+    "nspd": 16.0,
+    "area_efficiency_pct": 79.222,
+    "bitline_precharge_share": 0.6152982770959506,
+    "htree_share": 0.22581258478332855,
+    "read_pj": 46.8105
+   },
+   {
+    "name": "cacti_128KB_w128_1rw_b1",
+    "capacity_bytes": 131072,
+    "word_bits": 128,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 4.0,
+    "nspd": 8.0,
+    "area_efficiency_pct": 74.9694,
+    "bitline_precharge_share": 0.5851530733093838,
+    "htree_share": 0.18021273340965616,
+    "read_pj": 40.5296
+   },
+   {
+    "name": "cacti_128KB_w128_1rw1r_b1",
+    "capacity_bytes": 131072,
+    "word_bits": 128,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 4.0,
+    "nspd": 8.0,
+    "area_efficiency_pct": 73.4325,
+    "bitline_precharge_share": 0.4645805633317056,
+    "htree_share": 0.3169574866193813,
+    "read_pj": 62.0487
+   },
+   {
+    "name": "cacti_128KB_w256_1rw_b1",
+    "capacity_bytes": 131072,
+    "word_bits": 256,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 4.0,
+    "nspd": 4.0,
+    "area_efficiency_pct": 65.4334,
+    "bitline_precharge_share": 0.4221636390121544,
+    "htree_share": 0.2590536521933767,
+    "read_pj": 56.2922
+   },
+   {
+    "name": "cacti_128KB_w256_1rw1r_b1",
+    "capacity_bytes": 131072,
+    "word_bits": 256,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 4.0,
+    "area_efficiency_pct": 82.8936,
+    "bitline_precharge_share": 0.6690373746651066,
+    "htree_share": 0.0,
+    "read_pj": 78.7191
+   },
+   {
+    "name": "cacti_256KB_w32_1rw_b1",
+    "capacity_bytes": 262144,
+    "word_bits": 32,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 16.0,
+    "nspd": 32.0,
+    "area_efficiency_pct": 75.4525,
+    "bitline_precharge_share": 0.5401221331167475,
+    "htree_share": 0.33680541059575,
+    "read_pj": 26.348300000000002
+   },
+   {
+    "name": "cacti_256KB_w32_1rw1r_b1",
+    "capacity_bytes": 262144,
+    "word_bits": 32,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 8.0,
+    "nspd": 32.0,
+    "area_efficiency_pct": 81.7945,
+    "bitline_precharge_share": 0.5516085206049844,
+    "htree_share": 0.35500734798848815,
+    "read_pj": 52.2592
+   },
+   {
+    "name": "cacti_256KB_w64_1rw_b1",
+    "capacity_bytes": 262144,
+    "word_bits": 64,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 8.0,
+    "nspd": 16.0,
+    "area_efficiency_pct": 77.8672,
+    "bitline_precharge_share": 0.5831803904965391,
+    "htree_share": 0.2865388970392761,
+    "read_pj": 40.6252
+   },
+   {
+    "name": "cacti_256KB_w64_1rw1r_b1",
+    "capacity_bytes": 262144,
+    "word_bits": 64,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 8.0,
+    "nspd": 16.0,
+    "area_efficiency_pct": 77.5982,
+    "bitline_precharge_share": 0.42540291102384625,
+    "htree_share": 0.45860505201208324,
+    "read_pj": 67.76310000000001
+   },
+   {
+    "name": "cacti_256KB_w128_1rw_b1",
+    "capacity_bytes": 262144,
+    "word_bits": 128,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 8.0,
+    "nspd": 8.0,
+    "area_efficiency_pct": 71.6028,
+    "bitline_precharge_share": 0.4347295773873354,
+    "htree_share": 0.39095383430943936,
+    "read_pj": 54.5535
+   },
+   {
+    "name": "cacti_256KB_w128_1rw1r_b1",
+    "capacity_bytes": 262144,
+    "word_bits": 128,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 8.0,
+    "nspd": 8.0,
+    "area_efficiency_pct": 69.9799,
+    "bitline_precharge_share": 0.2870205308959118,
+    "htree_share": 0.5780074476770816,
+    "read_pj": 100.434
+   },
+   {
+    "name": "cacti_256KB_w256_1rw_b1",
+    "capacity_bytes": 262144,
+    "word_bits": 256,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 4.0,
+    "nspd": 4.0,
+    "area_efficiency_pct": 70.7323,
+    "bitline_precharge_share": 0.492257518411141,
+    "htree_share": 0.298484208972505,
+    "read_pj": 86.71379999999999
+   },
+   {
+    "name": "cacti_256KB_w256_1rw1r_b1",
+    "capacity_bytes": 262144,
+    "word_bits": 256,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 4.0,
+    "nspd": 4.0,
+    "area_efficiency_pct": 69.3561,
+    "bitline_precharge_share": 0.35241779419440317,
+    "htree_share": 0.47324915351775276,
+    "read_pj": 149.44199999999998
+   },
+   {
+    "name": "cacti_512KB_w32_1rw_b1",
+    "capacity_bytes": 524288,
+    "word_bits": 32,
+    "banks": 1,
+    "ndwl": 8.0,
+    "ndbl": 8.0,
+    "nspd": 64.0,
+    "area_efficiency_pct": 78.0303,
+    "bitline_precharge_share": 0.3768951606524181,
+    "htree_share": 0.5633608074543988,
+    "read_pj": 31.605500000000003
+   },
+   {
+    "name": "cacti_512KB_w32_1rw1r_b1",
+    "capacity_bytes": 524288,
+    "word_bits": 32,
+    "banks": 1,
+    "ndwl": 4.0,
+    "ndbl": 8.0,
+    "nspd": 64.0,
+    "area_efficiency_pct": 82.5318,
+    "bitline_precharge_share": 0.39979058114425914,
+    "htree_share": 0.5325271863120508,
+    "read_pj": 72.1043
+   },
+   {
+    "name": "cacti_512KB_w64_1rw_b1",
+    "capacity_bytes": 524288,
+    "word_bits": 64,
+    "banks": 1,
+    "ndwl": 4.0,
+    "ndbl": 8.0,
+    "nspd": 32.0,
+    "area_efficiency_pct": 78.6764,
+    "bitline_precharge_share": 0.4554148685664857,
+    "htree_share": 0.4428468451150944,
+    "read_pj": 52.0225
+   },
+   {
+    "name": "cacti_512KB_w64_1rw1r_b1",
+    "capacity_bytes": 524288,
+    "word_bits": 64,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 16.0,
+    "nspd": 32.0,
+    "area_efficiency_pct": 74.4822,
+    "bitline_precharge_share": 0.3768772835450676,
+    "htree_share": 0.4575671236550129,
+    "read_pj": 89.499
+   },
+   {
+    "name": "cacti_512KB_w128_1rw_b1",
+    "capacity_bytes": 524288,
+    "word_bits": 128,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 8.0,
+    "nspd": 16.0,
+    "area_efficiency_pct": 77.389,
+    "bitline_precharge_share": 0.542724399174856,
+    "htree_share": 0.24980359185698728,
+    "read_pj": 87.06360000000001
+   },
+   {
+    "name": "cacti_512KB_w128_1rw1r_b1",
+    "capacity_bytes": 524288,
+    "word_bits": 128,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 8.0,
+    "nspd": 16.0,
+    "area_efficiency_pct": 75.4921,
+    "bitline_precharge_share": 0.4027402175131742,
+    "htree_share": 0.41442776656575847,
+    "read_pj": 142.704
+   },
+   {
+    "name": "cacti_512KB_w256_1rw_b1",
+    "capacity_bytes": 524288,
+    "word_bits": 256,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 8.0,
+    "nspd": 8.0,
+    "area_efficiency_pct": 69.0008,
+    "bitline_precharge_share": 0.3791335224995592,
+    "htree_share": 0.34466887894964654,
+    "read_pj": 124.758
+   },
+   {
+    "name": "cacti_512KB_w256_1rw1r_b1",
+    "capacity_bytes": 524288,
+    "word_bits": 256,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 8.0,
+    "nspd": 8.0,
+    "area_efficiency_pct": 65.8153,
+    "bitline_precharge_share": 0.2530359310939452,
+    "htree_share": 0.5266271929052806,
+    "read_pj": 227.324
+   },
+   {
+    "name": "cacti_1024KB_w32_1rw_b1",
+    "capacity_bytes": 1048576,
+    "word_bits": 32,
+    "banks": 1,
+    "ndwl": 8.0,
+    "ndbl": 16.0,
+    "nspd": 64.0,
+    "area_efficiency_pct": 77.6928,
+    "bitline_precharge_share": 0.28846918537210275,
+    "htree_share": 0.6658061641364179,
+    "read_pj": 41.2937
+   },
+   {
+    "name": "cacti_1024KB_w32_1rw1r_b1",
+    "capacity_bytes": 1048576,
+    "word_bits": 32,
+    "banks": 1,
+    "ndwl": 4.0,
+    "ndbl": 16.0,
+    "nspd": 64.0,
+    "area_efficiency_pct": 82.1531,
+    "bitline_precharge_share": 0.29425457485282996,
+    "htree_share": 0.6559288071543992,
+    "read_pj": 97.9649
+   },
+   {
+    "name": "cacti_1024KB_w64_1rw_b1",
+    "capacity_bytes": 1048576,
+    "word_bits": 64,
+    "banks": 1,
+    "ndwl": 4.0,
+    "ndbl": 16.0,
+    "nspd": 32.0,
+    "area_efficiency_pct": 78.2484,
+    "bitline_precharge_share": 0.35001765466297324,
+    "htree_share": 0.5717909510618652,
+    "read_pj": 67.6875
+   },
+   {
+    "name": "cacti_1024KB_w64_1rw1r_b1",
+    "capacity_bytes": 1048576,
+    "word_bits": 64,
+    "banks": 1,
+    "ndwl": 4.0,
+    "ndbl": 16.0,
+    "nspd": 32.0,
+    "area_efficiency_pct": 78.2942,
+    "bitline_precharge_share": 0.20139367816091955,
+    "htree_share": 0.741260740988729,
+    "read_pj": 143.376
+   },
+   {
+    "name": "cacti_1024KB_w128_1rw_b1",
+    "capacity_bytes": 1048576,
+    "word_bits": 128,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 16.0,
+    "nspd": 16.0,
+    "area_efficiency_pct": 76.3785,
+    "bitline_precharge_share": 0.41076508480175256,
+    "htree_share": 0.4322081489659489,
+    "read_pj": 115.033
+   },
+   {
+    "name": "cacti_1024KB_w128_1rw1r_b1",
+    "capacity_bytes": 1048576,
+    "word_bits": 128,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 16.0,
+    "nspd": 16.0,
+    "area_efficiency_pct": 75.0691,
+    "bitline_precharge_share": 0.26171549468799055,
+    "htree_share": 0.6158791546283868,
+    "read_pj": 219.785
+   },
+   {
+    "name": "cacti_1024KB_w256_1rw_b1",
+    "capacity_bytes": 1048576,
+    "word_bits": 256,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 16.0,
+    "nspd": 8.0,
+    "area_efficiency_pct": 67.4819,
+    "bitline_precharge_share": 0.2628227083553279,
+    "htree_share": 0.545711761470031,
+    "read_pj": 179.969
+   },
+   {
+    "name": "cacti_1024KB_w256_1rw1r_b1",
+    "capacity_bytes": 1048576,
+    "word_bits": 256,
+    "banks": 1,
+    "ndwl": 2.0,
+    "ndbl": 8.0,
+    "nspd": 8.0,
+    "area_efficiency_pct": 73.1846,
+    "bitline_precharge_share": 0.28613247741088904,
+    "htree_share": 0.5767975324169736,
+    "read_pj": 367.32300000000004
+   },
+   {
+    "name": "cacti_16384KB_w256_1rw_b16",
+    "capacity_bytes": 16777216,
+    "word_bits": 256,
+    "banks": 16,
+    "ndwl": 2.0,
+    "ndbl": 8.0,
+    "nspd": 8.0,
+    "area_efficiency_pct": 71.5723,
+    "bitline_precharge_share": 0.11586536315586063,
+    "htree_share": 0.8369690652063861,
+    "read_pj": 734.836
+   },
+   {
+    "name": "cacti_16384KB_w256_1rw_b32",
+    "capacity_bytes": 16777216,
+    "word_bits": 256,
+    "banks": 32,
+    "ndwl": 2.0,
+    "ndbl": 4.0,
+    "nspd": 4.0,
+    "area_efficiency_pct": 70.5624,
+    "bitline_precharge_share": 0.11085286129423474,
+    "htree_share": 0.8636385536529665,
+    "read_pj": 726.437
+   },
+   {
+    "name": "cacti_16384KB_w256_1rw_b64",
+    "capacity_bytes": 16777216,
+    "word_bits": 256,
+    "banks": 64,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 4.0,
+    "area_efficiency_pct": 83.0159,
+    "bitline_precharge_share": 0.11842070666296087,
+    "htree_share": 0.8543292554701161,
+    "read_pj": 680.013
+   },
+   {
+    "name": "cacti_16384KB_w256_1rw_b128",
+    "capacity_bytes": 16777216,
+    "word_bits": 256,
+    "banks": 128,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 2.0,
+    "area_efficiency_pct": 79.8044,
+    "bitline_precharge_share": 0.0614061813276639,
+    "htree_share": 0.9229805295630368,
+    "read_pj": 657.5609999999999
+   },
+   {
+    "name": "cacti_16384KB_w256_1rw_b256",
+    "capacity_bytes": 16777216,
+    "word_bits": 256,
+    "banks": 256,
+    "ndwl": 2.0,
+    "ndbl": 2.0,
+    "nspd": 2.0,
+    "area_efficiency_pct": 76.4541,
+    "bitline_precharge_share": 0.03178803541878701,
+    "htree_share": 0.953573952347302,
+    "read_pj": 675.009
+   }
+  ]
+ },
+ "tags": {
+  "example": {
+   "capacity_bytes": 2048,
+   "line_bytes": 64,
+   "ways": 32,
+   "banks": 1,
+   "slices": 1,
+   "replacement": "lru",
+   "write_policy": "write_back",
+   "write_allocate": true,
+   "inclusivity": "non_inclusive",
+   "next_tier": "backing",
+   "indexing": "modulo",
+   "allocation_gap_lines": 0,
+   "port_schedule": "single_bank_bound",
+   "history_retention": "full",
+   "address_bits": 20,
+   "tag_word_bits": 64,
+   "data_word_bits": 64,
+   "geometry": {
+    "capacity_bytes": 2048,
+    "line_bytes": 64,
+    "ways": 32,
+    "sets": 1,
+    "tag_bits": 14,
+    "rank_bits": 5,
+    "state_bits_per_set": 672,
+    "state_words": 11,
+    "overhead_vs_data": 0.041015625
+   },
+   "tag_macro": {
+    "read_energy_pj": 4.886471484374999,
+    "write_energy_pj": 7.702855468750001,
+    "area_mm2": 0.044477292475000006,
+    "clk_to_dout_ns": 0.5430991414642908,
+    "basis": {
+     "read_energy_pj": "table:spice_full",
+     "write_energy_pj": "table:spice_full",
+     "leakage_w": "table:spice_structural",
+     "area_mm2": "table:layout",
+     "clk_to_dout_ns": "table:analytical_calibrated",
+     "min_period_ns": "table:spice"
+    }
+   },
+   "data_macro_read_pj": 4.886471484374999,
+   "data_words_per_line": 8,
+   "state_read_write_pj": 138.482596484375,
+   "control_budget_pj": 100,
+   "control_source": "Explicit exploratory control budgets for routing, tag comparison, way selection and LRU update.",
+   "lookup_pj_as_charged": 238.482596484375,
+   "derived_logic": {
+    "c0_ff": 1.7591386363636363,
+    "gamma": 0.8861541019823962,
+    "switched_c_ff": {
+     "tag_compare": 14083.04106536077,
+     "hit_encode": 922.4653384962869,
+     "lru_update": 10086.739926996295
+    },
+    "energy_pj": {
+     "tag_compare": 4.260119922271635,
+     "hit_encode": 0.27904576489512684,
+     "lru_update": 3.0512388279163796
+    },
+    "energy_pj_total": 7.590404515083141,
+    "gates": 2614,
+    "activity": 0.5,
+    "vdd": 1.1,
+    "total_c_ff": 25092.24633085335
+   },
+   "counted_gate_sensitivity": [
+    {
+     "activity": 0.0,
+     "gate_size_multiple": 1,
+     "pj_per_lookup": 0.0
+    },
+    {
+     "activity": 0.0,
+     "gate_size_multiple": 2,
+     "pj_per_lookup": 0.0
+    },
+    {
+     "activity": 0.5,
+     "gate_size_multiple": 1,
+     "pj_per_lookup": 7.590404515083141
+    },
+    {
+     "activity": 0.5,
+     "gate_size_multiple": 2,
+     "pj_per_lookup": 15.180809030166282
+    },
+    {
+     "activity": 1.0,
+     "gate_size_multiple": 1,
+     "pj_per_lookup": 15.180809030166282
+    },
+    {
+     "activity": 1.0,
+     "gate_size_multiple": 2,
+     "pj_per_lookup": 30.361618060332564
+    }
+   ],
+   "state_and_partial_logic_pj": 146.07300099945815,
+   "line_read_pj": 39.09177187499999
+  },
+  "sweep": [
+   {
+    "capacity_bytes": 2048,
+    "line_bytes": 32,
+    "ways": 1,
+    "sets": 64,
+    "tag_bits": 9,
+    "rank_bits": 0,
+    "state_bits_per_set": 11,
+    "state_words": 1,
+    "overhead_vs_data": 0.04296875
+   },
+   {
+    "capacity_bytes": 65536,
+    "line_bytes": 32,
+    "ways": 1,
+    "sets": 2048,
+    "tag_bits": 24,
+    "rank_bits": 0,
+    "state_bits_per_set": 26,
+    "state_words": 1,
+    "overhead_vs_data": 0.1015625
+   },
+   {
+    "capacity_bytes": 2097152,
+    "line_bytes": 32,
+    "ways": 1,
+    "sets": 65536,
+    "tag_bits": 19,
+    "rank_bits": 0,
+    "state_bits_per_set": 21,
+    "state_words": 1,
+    "overhead_vs_data": 0.08203125
+   },
+   {
+    "capacity_bytes": 2048,
+    "line_bytes": 32,
+    "ways": 4,
+    "sets": 16,
+    "tag_bits": 11,
+    "rank_bits": 2,
+    "state_bits_per_set": 60,
+    "state_words": 1,
+    "overhead_vs_data": 0.05859375
+   },
+   {
+    "capacity_bytes": 65536,
+    "line_bytes": 32,
+    "ways": 4,
+    "sets": 512,
+    "tag_bits": 26,
+    "rank_bits": 2,
+    "state_bits_per_set": 120,
+    "state_words": 2,
+    "overhead_vs_data": 0.1171875
+   },
+   {
+    "capacity_bytes": 2097152,
+    "line_bytes": 32,
+    "ways": 4,
+    "sets": 16384,
+    "tag_bits": 21,
+    "rank_bits": 2,
+    "state_bits_per_set": 100,
+    "state_words": 2,
+    "overhead_vs_data": 0.09765625
+   },
+   {
+    "capacity_bytes": 2048,
+    "line_bytes": 32,
+    "ways": 8,
+    "sets": 8,
+    "tag_bits": 12,
+    "rank_bits": 3,
+    "state_bits_per_set": 136,
+    "state_words": 3,
+    "overhead_vs_data": 0.06640625
+   },
+   {
+    "capacity_bytes": 65536,
+    "line_bytes": 32,
+    "ways": 8,
+    "sets": 256,
+    "tag_bits": 27,
+    "rank_bits": 3,
+    "state_bits_per_set": 256,
+    "state_words": 4,
+    "overhead_vs_data": 0.125
+   },
+   {
+    "capacity_bytes": 2097152,
+    "line_bytes": 32,
+    "ways": 8,
+    "sets": 8192,
+    "tag_bits": 22,
+    "rank_bits": 3,
+    "state_bits_per_set": 216,
+    "state_words": 4,
+    "overhead_vs_data": 0.10546875
+   },
+   {
+    "capacity_bytes": 2048,
+    "line_bytes": 32,
+    "ways": 32,
+    "sets": 2,
+    "tag_bits": 14,
+    "rank_bits": 5,
+    "state_bits_per_set": 672,
+    "state_words": 11,
+    "overhead_vs_data": 0.08203125
+   },
+   {
+    "capacity_bytes": 65536,
+    "line_bytes": 32,
+    "ways": 32,
+    "sets": 64,
+    "tag_bits": 29,
+    "rank_bits": 5,
+    "state_bits_per_set": 1152,
+    "state_words": 18,
+    "overhead_vs_data": 0.140625
+   },
+   {
+    "capacity_bytes": 2097152,
+    "line_bytes": 32,
+    "ways": 32,
+    "sets": 2048,
+    "tag_bits": 24,
+    "rank_bits": 5,
+    "state_bits_per_set": 992,
+    "state_words": 16,
+    "overhead_vs_data": 0.12109375
+   },
+   {
+    "capacity_bytes": 2048,
+    "line_bytes": 64,
+    "ways": 1,
+    "sets": 32,
+    "tag_bits": 9,
+    "rank_bits": 0,
+    "state_bits_per_set": 11,
+    "state_words": 1,
+    "overhead_vs_data": 0.021484375
+   },
+   {
+    "capacity_bytes": 65536,
+    "line_bytes": 64,
+    "ways": 1,
+    "sets": 1024,
+    "tag_bits": 24,
+    "rank_bits": 0,
+    "state_bits_per_set": 26,
+    "state_words": 1,
+    "overhead_vs_data": 0.05078125
+   },
+   {
+    "capacity_bytes": 2097152,
+    "line_bytes": 64,
+    "ways": 1,
+    "sets": 32768,
+    "tag_bits": 19,
+    "rank_bits": 0,
+    "state_bits_per_set": 21,
+    "state_words": 1,
+    "overhead_vs_data": 0.041015625
+   },
+   {
+    "capacity_bytes": 2048,
+    "line_bytes": 64,
+    "ways": 4,
+    "sets": 8,
+    "tag_bits": 11,
+    "rank_bits": 2,
+    "state_bits_per_set": 60,
+    "state_words": 1,
+    "overhead_vs_data": 0.029296875
+   },
+   {
+    "capacity_bytes": 65536,
+    "line_bytes": 64,
+    "ways": 4,
+    "sets": 256,
+    "tag_bits": 26,
+    "rank_bits": 2,
+    "state_bits_per_set": 120,
+    "state_words": 2,
+    "overhead_vs_data": 0.05859375
+   },
+   {
+    "capacity_bytes": 2097152,
+    "line_bytes": 64,
+    "ways": 4,
+    "sets": 8192,
+    "tag_bits": 21,
+    "rank_bits": 2,
+    "state_bits_per_set": 100,
+    "state_words": 2,
+    "overhead_vs_data": 0.048828125
+   },
+   {
+    "capacity_bytes": 2048,
+    "line_bytes": 64,
+    "ways": 8,
+    "sets": 4,
+    "tag_bits": 12,
+    "rank_bits": 3,
+    "state_bits_per_set": 136,
+    "state_words": 3,
+    "overhead_vs_data": 0.033203125
+   },
+   {
+    "capacity_bytes": 65536,
+    "line_bytes": 64,
+    "ways": 8,
+    "sets": 128,
+    "tag_bits": 27,
+    "rank_bits": 3,
+    "state_bits_per_set": 256,
+    "state_words": 4,
+    "overhead_vs_data": 0.0625
+   },
+   {
+    "capacity_bytes": 2097152,
+    "line_bytes": 64,
+    "ways": 8,
+    "sets": 4096,
+    "tag_bits": 22,
+    "rank_bits": 3,
+    "state_bits_per_set": 216,
+    "state_words": 4,
+    "overhead_vs_data": 0.052734375
+   },
+   {
+    "capacity_bytes": 2048,
+    "line_bytes": 64,
+    "ways": 32,
+    "sets": 1,
+    "tag_bits": 14,
+    "rank_bits": 5,
+    "state_bits_per_set": 672,
+    "state_words": 11,
+    "overhead_vs_data": 0.041015625
+   },
+   {
+    "capacity_bytes": 65536,
+    "line_bytes": 64,
+    "ways": 32,
+    "sets": 32,
+    "tag_bits": 29,
+    "rank_bits": 5,
+    "state_bits_per_set": 1152,
+    "state_words": 18,
+    "overhead_vs_data": 0.0703125
+   },
+   {
+    "capacity_bytes": 2097152,
+    "line_bytes": 64,
+    "ways": 32,
+    "sets": 1024,
+    "tag_bits": 24,
+    "rank_bits": 5,
+    "state_bits_per_set": 992,
+    "state_words": 16,
+    "overhead_vs_data": 0.060546875
+   },
+   {
+    "capacity_bytes": 2048,
+    "line_bytes": 128,
+    "ways": 1,
+    "sets": 16,
+    "tag_bits": 9,
+    "rank_bits": 0,
+    "state_bits_per_set": 11,
+    "state_words": 1,
+    "overhead_vs_data": 0.0107421875
+   },
+   {
+    "capacity_bytes": 65536,
+    "line_bytes": 128,
+    "ways": 1,
+    "sets": 512,
+    "tag_bits": 24,
+    "rank_bits": 0,
+    "state_bits_per_set": 26,
+    "state_words": 1,
+    "overhead_vs_data": 0.025390625
+   },
+   {
+    "capacity_bytes": 2097152,
+    "line_bytes": 128,
+    "ways": 1,
+    "sets": 16384,
+    "tag_bits": 19,
+    "rank_bits": 0,
+    "state_bits_per_set": 21,
+    "state_words": 1,
+    "overhead_vs_data": 0.0205078125
+   },
+   {
+    "capacity_bytes": 2048,
+    "line_bytes": 128,
+    "ways": 4,
+    "sets": 4,
+    "tag_bits": 11,
+    "rank_bits": 2,
+    "state_bits_per_set": 60,
+    "state_words": 1,
+    "overhead_vs_data": 0.0146484375
+   },
+   {
+    "capacity_bytes": 65536,
+    "line_bytes": 128,
+    "ways": 4,
+    "sets": 128,
+    "tag_bits": 26,
+    "rank_bits": 2,
+    "state_bits_per_set": 120,
+    "state_words": 2,
+    "overhead_vs_data": 0.029296875
+   },
+   {
+    "capacity_bytes": 2097152,
+    "line_bytes": 128,
+    "ways": 4,
+    "sets": 4096,
+    "tag_bits": 21,
+    "rank_bits": 2,
+    "state_bits_per_set": 100,
+    "state_words": 2,
+    "overhead_vs_data": 0.0244140625
+   },
+   {
+    "capacity_bytes": 2048,
+    "line_bytes": 128,
+    "ways": 8,
+    "sets": 2,
+    "tag_bits": 12,
+    "rank_bits": 3,
+    "state_bits_per_set": 136,
+    "state_words": 3,
+    "overhead_vs_data": 0.0166015625
+   },
+   {
+    "capacity_bytes": 65536,
+    "line_bytes": 128,
+    "ways": 8,
+    "sets": 64,
+    "tag_bits": 27,
+    "rank_bits": 3,
+    "state_bits_per_set": 256,
+    "state_words": 4,
+    "overhead_vs_data": 0.03125
+   },
+   {
+    "capacity_bytes": 2097152,
+    "line_bytes": 128,
+    "ways": 8,
+    "sets": 2048,
+    "tag_bits": 22,
+    "rank_bits": 3,
+    "state_bits_per_set": 216,
+    "state_words": 4,
+    "overhead_vs_data": 0.0263671875
+   },
+   {
+    "capacity_bytes": 65536,
+    "line_bytes": 128,
+    "ways": 32,
+    "sets": 16,
+    "tag_bits": 29,
+    "rank_bits": 5,
+    "state_bits_per_set": 1152,
+    "state_words": 18,
+    "overhead_vs_data": 0.03515625
+   },
+   {
+    "capacity_bytes": 2097152,
+    "line_bytes": 128,
+    "ways": 32,
+    "sets": 512,
+    "tag_bits": 24,
+    "rank_bits": 5,
+    "state_bits_per_set": 992,
+    "state_words": 16,
+    "overhead_vs_data": 0.0302734375
+   },
+   {
+    "capacity_bytes": 2048,
+    "line_bytes": 256,
+    "ways": 1,
+    "sets": 8,
+    "tag_bits": 9,
+    "rank_bits": 0,
+    "state_bits_per_set": 11,
+    "state_words": 1,
+    "overhead_vs_data": 0.00537109375
+   },
+   {
+    "capacity_bytes": 65536,
+    "line_bytes": 256,
+    "ways": 1,
+    "sets": 256,
+    "tag_bits": 24,
+    "rank_bits": 0,
+    "state_bits_per_set": 26,
+    "state_words": 1,
+    "overhead_vs_data": 0.0126953125
+   },
+   {
+    "capacity_bytes": 2097152,
+    "line_bytes": 256,
+    "ways": 1,
+    "sets": 8192,
+    "tag_bits": 19,
+    "rank_bits": 0,
+    "state_bits_per_set": 21,
+    "state_words": 1,
+    "overhead_vs_data": 0.01025390625
+   },
+   {
+    "capacity_bytes": 2048,
+    "line_bytes": 256,
+    "ways": 4,
+    "sets": 2,
+    "tag_bits": 11,
+    "rank_bits": 2,
+    "state_bits_per_set": 60,
+    "state_words": 1,
+    "overhead_vs_data": 0.00732421875
+   },
+   {
+    "capacity_bytes": 65536,
+    "line_bytes": 256,
+    "ways": 4,
+    "sets": 64,
+    "tag_bits": 26,
+    "rank_bits": 2,
+    "state_bits_per_set": 120,
+    "state_words": 2,
+    "overhead_vs_data": 0.0146484375
+   },
+   {
+    "capacity_bytes": 2097152,
+    "line_bytes": 256,
+    "ways": 4,
+    "sets": 2048,
+    "tag_bits": 21,
+    "rank_bits": 2,
+    "state_bits_per_set": 100,
+    "state_words": 2,
+    "overhead_vs_data": 0.01220703125
+   },
+   {
+    "capacity_bytes": 2048,
+    "line_bytes": 256,
+    "ways": 8,
+    "sets": 1,
+    "tag_bits": 12,
+    "rank_bits": 3,
+    "state_bits_per_set": 136,
+    "state_words": 3,
+    "overhead_vs_data": 0.00830078125
+   },
+   {
+    "capacity_bytes": 65536,
+    "line_bytes": 256,
+    "ways": 8,
+    "sets": 32,
+    "tag_bits": 27,
+    "rank_bits": 3,
+    "state_bits_per_set": 256,
+    "state_words": 4,
+    "overhead_vs_data": 0.015625
+   },
+   {
+    "capacity_bytes": 2097152,
+    "line_bytes": 256,
+    "ways": 8,
+    "sets": 1024,
+    "tag_bits": 22,
+    "rank_bits": 3,
+    "state_bits_per_set": 216,
+    "state_words": 4,
+    "overhead_vs_data": 0.01318359375
+   },
+   {
+    "capacity_bytes": 65536,
+    "line_bytes": 256,
+    "ways": 32,
+    "sets": 8,
+    "tag_bits": 29,
+    "rank_bits": 5,
+    "state_bits_per_set": 1152,
+    "state_words": 18,
+    "overhead_vs_data": 0.017578125
+   },
+   {
+    "capacity_bytes": 2097152,
+    "line_bytes": 256,
+    "ways": 32,
+    "sets": 256,
+    "tag_bits": 24,
+    "rank_bits": 5,
+    "state_bits_per_set": 992,
+    "state_words": 16,
+    "overhead_vs_data": 0.01513671875
+   }
+  ]
+ }
+}

@@ -8,6 +8,7 @@ import re
 from typing import Any, Dict, Mapping, Optional, Sequence, Tuple
 
 from noblewoods.ir import Access, Tensor, Workload
+from noblewoods.kv_extent import PagePolicy, split_kv
 from noblewoods.mappers import EvaluationError
 
 
@@ -43,12 +44,13 @@ class PlacementRule:
     expert_ids: Optional[frozenset[int]] = None
     expert_rank: Optional[Tuple[str, int]] = None
     optional: bool = False
+    pages: Optional[PagePolicy] = None
 
     @classmethod
     def from_dict(cls, raw: Mapping[str, Any]) -> PlacementRule:
         if not isinstance(raw, Mapping):
             raise EvaluationError("each placement rule must be a mapping")
-        valid = {"level", "levels", "tensor", "class", "layers", "experts", "optional"}
+        valid = {"level", "levels", "tensor", "class", "layers", "experts", "optional", "slices", "kv_pages"}
         unknown = set(raw) - valid
         if unknown:
             raise EvaluationError(f"unknown placement rule fields: {', '.join(sorted(unknown))}")
@@ -68,9 +70,16 @@ class PlacementRule:
         optional = raw.get("optional", False)
         if not isinstance(optional, bool):
             raise EvaluationError("placement optional must be a boolean")
+        if "slices" in raw:
+            from noblewoods.physical_placement import parse_slices
+
+            parse_slices(raw["slices"], "placement.slices")
+        pages = PagePolicy.from_dict(raw["kv_pages"]) if "kv_pages" in raw else None
+        if pages is not None and (len(levels) != 2 or tensor_class != "kv_cache" or selector is not None):
+            raise EvaluationError("placement.kv_pages needs class kv_cache and two ordered levels")
         return cls(tuple(levels), pattern, tensor_class, _indices(raw.get("layers"), "placement layers"),
                    None if rank else _indices(selector, "placement experts"),
-                   (rank[1], int(rank[2])) if rank else None, optional)
+                   (rank[1], int(rank[2])) if rank else None, optional, pages)
 
     @property
     def selects_experts(self) -> bool:
@@ -100,6 +109,7 @@ def _layer(tensor: str, weight_meta: Mapping[str, Any]) -> Optional[int]:
 
 def prepare_placement(
     workload: Workload, rules: Sequence[Mapping[str, Any]], *, partition_banks: Sequence[str] = (),
+    matched_rules: Optional[set[int]] = None,
 ) -> Tuple[Workload, Dict[str, Tuple[str, ...]], Dict[str, str]]:
     """Return an IR with explicitly selected expert shards, candidate levels, and shard-to-bank aliases.
 
@@ -119,6 +129,7 @@ def prepare_placement(
     preferences = {}
     aliases = {}
     partitions = {}
+    pages = {}
     for name, tensor in workload.tensors().items():
         logical = replace(tensor, name=logical_names[name]) if name in logical_names else tensor
         layer = _layer(logical.name, weights)
@@ -127,15 +138,17 @@ def prepare_placement(
         if name in banks and (name in partition_banks or any(rule.selects_experts for _, rule in applies)):
             expert_data = {int(i): entry for i, entry in banks[name]["experts"].items()}
             total_fetches = sum(entry["expected_reads"] for entry in expert_data.values())
+            layer_data = {int(i): entry for i, entry in banks[name].get("layer_experts", {}).items()} or expert_data
             selected = {}
             for idx, rule in applies:
-                for exp in rule.experts(expert_data):
+                for exp in rule.experts(layer_data).intersection(expert_data):
                     if exp not in selected:
                         selected[exp] = rule.levels
                         matches.add(idx)
             pieces = []
             for eid, entry in sorted(expert_data.items()):
-                shard = replace(tensor, name=f"{name}#expert={eid}", bytes=tensor.bytes / len(expert_data))
+                shard = replace(tensor, name=f"{name}#expert={eid}", bytes=tensor.bytes / len(expert_data),
+                                expert_shard=(name.split(".moe.", 1)[0], eid))
                 aliases[shard.name] = name
                 frac = entry["expected_reads"] / total_fetches if total_fetches else 1.0 / len(expert_data)
                 pieces.append((shard, frac))
@@ -145,15 +158,22 @@ def prepare_placement(
         else:
             for idx, rule in applies:
                 if not rule.selects_experts:
-                    preferences[name] = rule.levels
+                    if rule.pages is None:
+                        preferences[name] = rule.levels
+                    else:
+                        pages[name] = rule
                     matches.add(idx)
                     break
 
-    if len(matches) < len(policy):
+    if matched_rules is not None:
+        matched_rules.update(matches)
+    elif len(matches) < len(policy):
         unmatched = [str(i + 1) for i, rule in enumerate(policy) if i not in matches and not rule.optional]
         if unmatched:
             raise EvaluationError(f"placement rule(s) {', '.join(unmatched)} selected no tensor after earlier rules")
 
+    workload, page_homes = split_kv(workload, pages)
+    preferences.update(page_homes)
     if not partitions:
         return workload, preferences, aliases
 

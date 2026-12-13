@@ -3,5 +3,12 @@ controller:
   technology: "45nm"
   layer: M8
   maximum_track_share: 0.5
+  placement:
+    handoff_cycles: 2
+    maximum_wire_perimeters: 2
+    source: "Design: rate-matched handoff with two registered stages per boundary, and a wire-sizing envelope of two die perimeters."
+    assumptions:
+      handoff_cycles: "Budget two registered stages per boundary for a rate-matched handoff. Replace with implementation timing when the interface is characterized."
+      maximum_wire_perimeters: "Two perimeters cover boundary-to-boundary routing with detours. Replace this sizing envelope with an extracted wire model for longer routes."
   assumptions:
     maximum_track_share: "The floorplan reserves half of one upper metal plane and half of each bank corridor for a shared payload bus. Replace this design allocation with routed track and blockage counts."

@@ -1,0 +1,27 @@
+format: noblewoods.rates/1
+name: SRAM-backed attention unit
+limitations: [Nominal service for the declared operation table. Launch and on-die path latency are unspecified.]
+compute:
+  - name: products
+    kind: matrix
+    macs_per_s: {bf16: 64GMAC/s}
+    hard_rate_ceiling: true
+    operand_ingress_bytes_per_s: 32GB/s
+    assertion: Prototype contract budgets sixty-four MACs per nanosecond and one 32-byte operand word per nanosecond.
+  - name: elements
+    kind: vector
+    vector_ops_per_s: {mul: 16Gop/s, compare: 16Gop/s, add: 16Gop/s, exp: 16Gop/s, reduce: 16Gop/s, div: 16Gop/s, convert: 16Gop/s}
+    assertion: Prototype contract budgets sixteen shared issue slots per nanosecond for these element operations.
+memory:
+  - name: store
+    technology: sram
+    attachment: shared on-die SRAM port
+    path_complete: true
+    capacity: 64KiB
+    bandwidth: 32GB/s
+    shared_ceiling_bytes_per_s: 32GB/s
+    stream_efficiency: 1
+    assertion: Traffic is serialized on one 32-byte per nanosecond port with conflict-free access to the allocated store.
+fusion: {patterns: [none]}
+workload:
+  model: causal_attention.json

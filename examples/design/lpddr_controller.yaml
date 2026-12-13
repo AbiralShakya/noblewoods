@@ -1,0 +1,14 @@
+hardware:
+  extends: fabric_edge
+  timing_pipeline: compact
+  tiers:
+  - name: lpddr
+    dram_timing_overrides:
+      refresh_mode: all_bank
+workload:
+  model: ../models/Llama-3.2-1B.config.json
+  phase: prefill
+  batch: 1
+  context: 512
+  parallelism:
+    tp: 4

@@ -1,0 +1,3 @@
+hardware: ../systems/package_network_hardware.yaml
+workload:
+  model: package_network_reduce.json

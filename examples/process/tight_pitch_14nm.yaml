@@ -1,0 +1,4 @@
+process_quick_look:
+  node_nm: 14
+  length_mm: 0.010
+  lane_gbps: 4

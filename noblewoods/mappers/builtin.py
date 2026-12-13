@@ -23,6 +23,12 @@ class IdealMapper:
 
     def map(self, op, unit, hw, home_levels):
         cyc, by_class = ideal_cycles(op, unit)
+        if unit.direct_rate and unit.kind in MATRIX_KINDS:
+            notes = []
+            elapsed = max(cyc, operand_ingress_cycles(op, unit, notes))
+            return MappingResult(cycles=elapsed, utilization=cyc / elapsed if elapsed else 0.0,
+                                 accesses=declared_traffic(op, home_levels), cycles_by_class=by_class,
+                                 notes=notes, validation=UNVALIDATED, model="Direct MAC rate and operand intake")
         return MappingResult(cycles=cyc, utilization=cyc / cyc if cyc else 0.0,
                              accesses=declared_traffic(op, home_levels), cycles_by_class=by_class,
                              validation=UNVALIDATED, model="ideal: peak rate (upper bound)")
@@ -85,16 +91,20 @@ class AnalyticMapper:
             notes.append("matmul has no GEMM shape (m,n,k); analytic mapper used the peak rate")
             cycles = max(ideal, operand_ingress_cycles(op, unit, notes))
             return MappingResult(cycles=cycles, utilization=ideal / cycles if cycles else 0.0, accesses=acc, notes=notes,
-                                 validation=UNVALIDATED, model="analytic without shape: peak rate")
+                                 validation=UNVALIDATED, model="analytic without shape: peak rate", array_cycles=ideal)
         load_pj = float()
+        edges = None
+
+        missing_energy = []
         frac = computed_fraction(op)            # masked GEMM (causal attention): only that share is computed
         if unit.kind == "systolic":
-            cycles, extra, tile_loads = self._systolic(op, unit, hw, home_levels, notes)
+            cycles, extra, tile_loads, edges = self._systolic(op, unit, hw, home_levels, notes)
             if frac is not None:
                 cycles, tile_loads = cycles * frac, tile_loads * frac
+                edges = (edges[0] * frac, edges[1] * frac, edges[2])
                 extra = {l: {t: LevelTraffic(read_bytes=tr.read_bytes * frac, write_bytes=tr.write_bytes * frac,
                                              random=tr.random) for t, tr in per.items()} for l, per in extra.items()}
-            load_pj = weight_load_pj(unit, op.compute_fmt, tile_loads, notes)
+            load_pj = weight_load_pj(unit, op.compute_fmt, tile_loads, notes, missing_energy)
             if load_pj:
                 notes.append(f"stationary tile loads = {load_pj:.4g} pJ")
             if self.reuse_traffic:
@@ -107,16 +117,27 @@ class AnalyticMapper:
                      f"fill/drain (R-1)+(C-1)" + (", operand re-reads and partial sums per dataflow"
                                                   if self.reuse_traffic else ", compulsory traffic only"))
         else:
-            cycles = self._tensor_core(op, unit) * (frac or 1.0)
+            if unit.gemm_tiling:
+                timing = self._cta_tiled(op, unit)
+                frequency = unit.freq_ghz * 1e9
+                cycles = timing["compute_s"] * unit.freq_ghz * 1e9 * (frac or 1.0)
+                edges = (timing["edge_s"] * frequency * (frac or 1.0),
+                         timing["waves"] * (frac or 1.0),
+                         "asserted (user)" if unit.cta_issue_cycles is not None or unit.cta_drain_cycles is not None
+                         else "priced proxy")
+            else:
+                cycles = self._tensor_core(op, unit) * (frac or 1.0)
             model = ("analytic tensor-core: MMA-tile and wave quantization, back-to-back issue; "
                      "compulsory traffic only (no thread-block tile in the spec)")
         ingress_cycles = operand_ingress_cycles(op, unit, notes)
         if ingress_cycles > cycles:
             notes.append("matrix input port takes longer than the array cycle model")
+        array_cycles = cycles
         cycles = max(cycles, ideal, ingress_cycles)
         return MappingResult(cycles=cycles, stall_cycles=cycles - ideal,
                              utilization=ideal / cycles if cycles else 0.0, accesses=acc, notes=notes,
-                             validation=UNVALIDATED, model=model, extra_energy_pj=load_pj)
+                             validation=UNVALIDATED, model=model, extra_energy_pj=load_pj, array_cycles=array_cycles,
+                             pipeline_edges=edges, missing_energy=tuple(missing_energy))
 
     def _systolic(self, op: Op, unit: ComputeUnit, hw, home_levels, notes: List[str]):
         if len(unit.shape) < 2:
@@ -172,7 +193,7 @@ class AnalyticMapper:
             rounds, s = math.ceil(total / U), stream
         else:
             rounds, s = 1, math.ceil(stream / (U // total))
-        fill = (R - 1) + (C - 1)
+        fill = unit.array_edge_cycles((R - 1) + (C - 1))
         mode = unit.fold_pipelining
         if mode == "none":
             cycles = rounds * (s + fill + load)
@@ -182,8 +203,9 @@ class AnalyticMapper:
             cycles = rounds * max(s, load) + fill
         else:
             raise EvaluationError(f"unknown fold_pipelining {mode!r} on {unit.name!r}")
+        edges = 1 if mode == "pipelined" else rounds
         return cycles, self._reuse(op, df, R, n_tile, hw, home_levels, notes, unit), (
-            total if df in ("weight_stationary", "input_stationary") else 0)
+            total if df in ("weight_stationary", "input_stationary") else 0), (fill * edges, edges, unit.array_edge_basis)
 
     @staticmethod
     def _reuse(op: Op, df: str, R: int, c_eff: int, hw, home_levels, notes: List[str], unit: ComputeUnit):
@@ -211,7 +233,7 @@ class AnalyticMapper:
 
         def level_for(role: str, per_unit_first: bool) -> str:
             """Nearest level that may hold ``role`` (MemoryLevel.holds; empty = any)."""
-            ok = [m for m in hw.memory if not m.holds or role in m.holds]
+            ok = [m for m in hw.memory if m.kind != "cache" and (not m.holds or role in m.holds)]
             if not ok:
                 raise EvaluationError(f"no memory level of {hw.name!r} may hold {role!r} operands (MemoryLevel.holds)")
             pref = [m for m in ok if (m.scope == "per_unit") == per_unit_first]
@@ -255,8 +277,6 @@ class AnalyticMapper:
 
     @staticmethod
     def _tensor_core(op: Op, unit: ComputeUnit) -> float:
-        if unit.gemm_tiling:
-            return AnalyticMapper._cta_tiled(op, unit)
         if len(unit.shape) < 3:
             raise EvaluationError(f"tensor_core unit {unit.name!r} needs shape [m, n, k]")
         m, n, k = (int(x) for x in unit.shape[:3])
@@ -272,7 +292,6 @@ class AnalyticMapper:
         cuBLAS-like tile choice (tile and wave quantization, occupancy, per-CTA prologue and
         epilogue, latency hiding when stall_cycles is stated); memory and fixed time are the
         evaluator's own terms (its memory model, the stack's kernel_us)."""
-        from noblewoods.backends.builtin import HZ_PER_GHZ
         from noblewoods.derivations import gemm_tiling as gt
         from noblewoods.ir import FORMAT_BITS
         from noblewoods.mappers.base import _matrix_rate_per_cycle
@@ -284,12 +303,13 @@ class AnalyticMapper:
                          boost_ghz=unit.freq_ghz, smem_per_sm=int(g["smem_per_sm_bytes"]),
                          smem_reserved_per_cta=int(g["smem_reserved_per_cta_bytes"]), regs_per_sm=int(g["regs_per_sm"]),
                          max_threads_per_sm=int(g["max_threads_per_sm"]), max_ctas_per_sm=int(g["max_ctas_per_sm"]),
-                         l2_bytes_per_clk=float(g["l2_bytes_per_clk"]), mem_latency_cycles=float(g["mem_latency_cycles"]))
+                         l2_bytes_per_clk=float(g["l2_bytes_per_clk"]), mem_latency_cycles=float(g["mem_latency_cycles"]),
+                         cta_issue_cycles=unit.cta_issue_cycles, cta_drain_cycles=unit.cta_drain_cycles)
         eb = FORMAT_BITS[op.compute_fmt] / 8.0
         p = gt.Params(fixed_us=float(), aux_kernel_us=float(), elem_bytes=eb, out_bytes=eb,   # eta: the default, 1
                       stall_cycles=float(g.get("stall_cycles", float())))
         r = gt.cublas_like_tile(int(op.m), int(op.n), int(op.k), unit.freq_ghz, gpu=gpu, p=p, batch=max(op.count, 1))
-        return r["compute_s"] * unit.freq_ghz * HZ_PER_GHZ       # cycles at the unit clock
+        return r
 
 
 class CalibratedMapper:
@@ -339,3 +359,5 @@ class CalibratedMapper:
 register_mapper("ideal", IdealMapper)
 register_mapper("analytic", AnalyticMapper)
 register_mapper("calibrated", CalibratedMapper)
+
+

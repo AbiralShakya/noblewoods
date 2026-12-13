@@ -1,0 +1,590 @@
+{
+ "what": "ngspice leakage of OpenRAM 1.2.48's FreePDK45 cell and full macro netlists in the idle state (transient-settled, precharge held on), and OpenRAM's own idle state and leakage measurement",
+ "conditions": {
+  "process": "TT (models_nom)",
+  "vdd": 1.0,
+  "devices": "FreePDK45 NMOS_VTG/PMOS_VTG BSIM4"
+ },
+ "tools": {
+  "openram": "1.2.48",
+  "ngspice": "42",
+  "models_sha256": {
+   "NMOS_VTG.inc": "62b301162a0889e52fd0ce590b9e5b6393a507c96b7a4825e4721143bd9a8197",
+   "PMOS_VTG.inc": "c72fa9eff863aa40260e68c3226324e24ee9bbb4825c9ccfd63ee2c76aae44b1"
+  }
+ },
+ "date_utc": "2026-12-09T08:35:58+00:00",
+ "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+ "cell": {
+  "temps_c": [
+   25,
+   35,
+   45,
+   55,
+   65,
+   75,
+   85,
+   95,
+   105,
+   115,
+   125
+  ],
+  "column_rows": 256,
+  "bitlines_vdd_w": [
+   5.27497194e-09,
+   6.27921575e-09,
+   7.46156116e-09,
+   8.83902784e-09,
+   1.04284629e-08,
+   1.22464258e-08,
+   1.43090972e-08,
+   1.66322114e-08,
+   1.92310556e-08,
+   2.2120546e-08,
+   2.53154698e-08
+  ],
+  "vdd_supply_only_w": [
+   3.91321505e-09,
+   4.60754363e-09,
+   5.42295374e-09,
+   6.3707378e-09,
+   7.46204844e-09,
+   8.70782993e-09,
+   1.01187665e-08,
+   1.17052469e-08,
+   1.34773883e-08,
+   1.54451317e-08,
+   1.76184961e-08
+  ],
+  "one_seconds": 0.0,
+  "column_floating_w_per_cell": [
+   4.04222057e-09,
+   4.77856897e-09,
+   5.64638507e-09,
+   6.65856424e-09,
+   7.82796889e-09,
+   9.16743777e-09,
+   1.06894873e-08,
+   1.24064928e-08,
+   1.43305063e-08,
+   1.64734815e-08,
+   1.88474525e-08
+  ],
+  "column_bitline_v": [
+   0.0635443676,
+   0.0639248973,
+   0.0643162764,
+   0.0647185969,
+   0.0651317276,
+   0.065555491,
+   0.0659897273,
+   0.0664343241,
+   0.06688925,
+   0.067354617,
+   0.0678308042
+  ],
+  "col_seconds": 29.5,
+  "boundary_area_um2": 0.9482249999999999,
+  "netlist_sha256": "77c530da6a8f570b4b20a9628d733b3bf7b1f99b51e89212b8a26340f81d6ff0"
+ },
+ "macros": [
+  {
+   "temps_c": [
+    25
+   ],
+   "counts": {
+    "cell_1rw": 8192,
+    "replica_cell_1rw": 65,
+    "dummy_cell_1rw": 520,
+    "mos": 1819,
+    "sense_amp": 32,
+    "write_driver": 32,
+    "dff": 42
+   },
+   "netlist_sha256": "49d73ff17dcb5dccad7554b6ce68e35c1bd6ab545b3d6f8b31625f7b055c9e92",
+   "state": "deselected (csb = web = VDD, clk = 0), precharge held on, bitcells Q = 0",
+   "window_ns": [
+    10.0,
+    12.0
+   ],
+   "settle_window_ns": [
+    8.0,
+    10.0
+   ],
+   "seconds": [
+    null
+   ],
+   "total_w": [
+    null
+   ],
+   "total_settle_w": [
+    null
+   ],
+   "control_w": [
+    null
+   ],
+   "row_addr_dff_w": [
+    null
+   ],
+   "col_addr_dff_w": [
+    null
+   ],
+   "data_dff_w": [
+    null
+   ],
+   "array_w": [
+    null
+   ],
+   "port_data_w": [
+    null
+   ],
+   "port_address_w": [
+    null
+   ],
+   "col_decoder_w": [
+    null
+   ],
+   "probe": [
+    {
+     "failed": "ngspice did not finish with a step or a ramped VDD"
+    }
+   ],
+   "macro": "w32_d256",
+   "word_bits": 32,
+   "words": 256,
+   "delay_chain_stages": null,
+   "rows": 64,
+   "cols": 128,
+   "words_per_row": 4,
+   "openram_reported_leakage_w": 0.0002507361,
+   "openram_analytical_leakage_w": 8.606e-06
+  },
+  {
+   "temps_c": [
+    25
+   ],
+   "counts": {
+    "cell_1rw": 16384,
+    "replica_cell_1rw": 129,
+    "dummy_cell_1rw": 648,
+    "mos": 2757,
+    "sense_amp": 32,
+    "write_driver": 32,
+    "dff": 43
+   },
+   "netlist_sha256": "f0b2cb62d8695501ef509d40eac34e784b85a53fd3672519162aacc595a6f56f",
+   "state": "deselected (csb = web = VDD, clk = 0), precharge held on, bitcells Q = 0",
+   "window_ns": [
+    10.0,
+    12.0
+   ],
+   "settle_window_ns": [
+    8.0,
+    10.0
+   ],
+   "seconds": [
+    null
+   ],
+   "total_w": [
+    null
+   ],
+   "total_settle_w": [
+    null
+   ],
+   "control_w": [
+    null
+   ],
+   "row_addr_dff_w": [
+    null
+   ],
+   "col_addr_dff_w": [
+    null
+   ],
+   "data_dff_w": [
+    null
+   ],
+   "array_w": [
+    null
+   ],
+   "port_data_w": [
+    null
+   ],
+   "port_address_w": [
+    null
+   ],
+   "col_decoder_w": [
+    null
+   ],
+   "probe": [
+    {
+     "failed": "ngspice did not finish with a step or a ramped VDD"
+    }
+   ],
+   "macro": "w32_d512",
+   "word_bits": 32,
+   "words": 512,
+   "delay_chain_stages": null,
+   "rows": 128,
+   "cols": 128,
+   "words_per_row": 4,
+   "openram_reported_leakage_w": 0.0001588218,
+   "openram_analytical_leakage_w": 1.7064e-05
+  },
+  {
+   "temps_c": [
+    25
+   ],
+   "counts": {
+    "cell_1rw": 16384,
+    "replica_cell_1rw": 129,
+    "dummy_cell_1rw": 648,
+    "mos": 2801,
+    "sense_amp": 64,
+    "write_driver": 64,
+    "dff": 74
+   },
+   "netlist_sha256": "6e3e6a7bfb1bbdf8320cc3edce20ef7d4ebe9cfc3ba0a93d91cf09cc76d9f163",
+   "state": "deselected (csb = web = VDD, clk = 0), precharge held on, bitcells Q = 0",
+   "window_ns": [
+    10.0,
+    12.0
+   ],
+   "settle_window_ns": [
+    8.0,
+    10.0
+   ],
+   "seconds": [
+    null
+   ],
+   "total_w": [
+    null
+   ],
+   "total_settle_w": [
+    null
+   ],
+   "control_w": [
+    null
+   ],
+   "row_addr_dff_w": [
+    null
+   ],
+   "col_addr_dff_w": [
+    null
+   ],
+   "data_dff_w": [
+    null
+   ],
+   "array_w": [
+    null
+   ],
+   "port_data_w": [
+    null
+   ],
+   "port_address_w": [
+    null
+   ],
+   "col_decoder_w": [
+    null
+   ],
+   "probe": [
+    {
+     "failed": "ngspice did not finish with a step or a ramped VDD"
+    }
+   ],
+   "macro": "w64_d256",
+   "word_bits": 64,
+   "words": 256,
+   "delay_chain_stages": 15,
+   "rows": 128,
+   "cols": 128,
+   "words_per_row": 2,
+   "openram_reported_leakage_w": 0.000749657,
+   "openram_analytical_leakage_w": 1.7091e-05
+  },
+  {
+   "temps_c": [
+    25
+   ],
+   "counts": {
+    "cell_1rw": 32768,
+    "replica_cell_1rw": 129,
+    "dummy_cell_1rw": 1032,
+    "mos": 3439,
+    "sense_amp": 32,
+    "write_driver": 32,
+    "dff": 44
+   },
+   "netlist_sha256": "cf8a6c5d02179541c839dff1c4d2428fb68a326e2b4d11bdf970648825695ea2",
+   "state": "deselected (csb = web = VDD, clk = 0), precharge held on, bitcells Q = 0",
+   "window_ns": [
+    10.0,
+    12.0
+   ],
+   "settle_window_ns": [
+    8.0,
+    10.0
+   ],
+   "seconds": [
+    null
+   ],
+   "total_w": [
+    null
+   ],
+   "total_settle_w": [
+    null
+   ],
+   "control_w": [
+    null
+   ],
+   "row_addr_dff_w": [
+    null
+   ],
+   "col_addr_dff_w": [
+    null
+   ],
+   "data_dff_w": [
+    null
+   ],
+   "array_w": [
+    null
+   ],
+   "port_data_w": [
+    null
+   ],
+   "port_address_w": [
+    null
+   ],
+   "col_decoder_w": [
+    null
+   ],
+   "probe": [
+    {
+     "failed": "ngspice did not finish with a step or a ramped VDD"
+    }
+   ],
+   "macro": "w32_d1024",
+   "word_bits": 32,
+   "words": 1024,
+   "delay_chain_stages": null,
+   "rows": 128,
+   "cols": 256,
+   "words_per_row": 8,
+   "openram_reported_leakage_w": 0.0005044023,
+   "openram_analytical_leakage_w": 3.3458000000000004e-05
+  },
+  {
+   "temps_c": [
+    25
+   ],
+   "counts": {
+    "cell_1rw": 65536,
+    "replica_cell_1rw": 257,
+    "dummy_cell_1rw": 1288,
+    "mos": 5235,
+    "sense_amp": 64,
+    "write_driver": 64,
+    "dff": 76
+   },
+   "netlist_sha256": "9ab5a2b236db1bdbfc9ecf408bae275010e1205d6719dbc84e4a2bec00476a85",
+   "state": "deselected (csb = web = VDD, clk = 0), precharge held on, bitcells Q = 0",
+   "window_ns": [
+    10.0,
+    12.0
+   ],
+   "settle_window_ns": [
+    8.0,
+    10.0
+   ],
+   "seconds": [
+    null
+   ],
+   "total_w": [
+    null
+   ],
+   "total_settle_w": [
+    null
+   ],
+   "control_w": [
+    null
+   ],
+   "row_addr_dff_w": [
+    null
+   ],
+   "col_addr_dff_w": [
+    null
+   ],
+   "data_dff_w": [
+    null
+   ],
+   "array_w": [
+    null
+   ],
+   "port_data_w": [
+    null
+   ],
+   "port_address_w": [
+    null
+   ],
+   "col_decoder_w": [
+    null
+   ],
+   "probe": [
+    {
+     "failed": "ngspice did not finish with a step or a ramped VDD"
+    }
+   ],
+   "macro": "w64_d1024",
+   "word_bits": 64,
+   "words": 1024,
+   "delay_chain_stages": null,
+   "rows": 256,
+   "cols": 256,
+   "words_per_row": 4,
+   "openram_reported_leakage_w": null,
+   "openram_analytical_leakage_w": 6.6772e-05
+  }
+ ],
+ "temperature_probe": {
+  "macro": "w8_d16",
+  "word_bits": 8,
+  "words": 16,
+  "rows": 16,
+  "cols": 8,
+  "temps_c": [
+   25,
+   65,
+   105
+  ],
+  "counts": {
+   "cell_1rw": 128,
+   "replica_cell_1rw": 17,
+   "dummy_cell_1rw": 64,
+   "mos": 431,
+   "sense_amp": 8,
+   "write_driver": 8,
+   "dff": 14
+  },
+  "netlist_sha256": "6b49aa64373a2815d435a858a2333b751ce12caccd80e26ad5dbcbed47835f88",
+  "state": "deselected (csb = web = VDD, clk = 0), precharge held on, bitcells Q = 0",
+  "window_ns": [
+   10.0,
+   12.0
+  ],
+  "settle_window_ns": [
+   8.0,
+   10.0
+  ],
+  "seconds": [
+   null,
+   null,
+   null
+  ],
+  "total_w": [
+   2.676172e-06,
+   4.818988e-06,
+   8.433205e-06
+  ],
+  "total_settle_w": [
+   2.69452e-06,
+   4.837397e-06,
+   8.457487e-06
+  ],
+  "control_w": [
+   5.150947e-07,
+   9.536601e-07,
+   1.673544e-06
+  ],
+  "row_addr_dff_w": [
+   1.890926e-07,
+   3.06642e-07,
+   5.058347e-07
+  ],
+  "data_dff_w": [
+   3.798761e-07,
+   6.147662e-07,
+   1.012603e-06
+  ],
+  "array_w": [
+   8.32033e-07,
+   1.577453e-06,
+   2.839088e-06
+  ],
+  "port_data_w": [
+   4.485922e-07,
+   8.186353e-07,
+   1.456218e-06
+  ],
+  "port_address_w": [
+   3.114833e-07,
+   5.47832e-07,
+   9.459164e-07
+  ],
+  "probe": [
+   {
+    "wl_en0": 2.202648e-05,
+    "p_en_bar0": 0.9999978,
+    "s_en0": 2.883318e-05,
+    "w_en0": 1.159023e-05,
+    "bl_0_0": 0.9999686,
+    "start": "step"
+   },
+   {
+    "wl_en0": 4.342717e-05,
+    "p_en_bar0": 0.9999944,
+    "s_en0": 5.321879e-05,
+    "w_en0": 2.838945e-05,
+    "bl_0_0": 0.9999126,
+    "start": "step"
+   },
+   {
+    "wl_en0": 8.705943e-05,
+    "p_en_bar0": 0.9999866,
+    "s_en0": 9.959726e-05,
+    "w_en0": 6.44391e-05,
+    "bl_0_0": 0.9997793,
+    "start": "ramp_1ns"
+   }
+  ]
+ },
+ "floating_idle": [
+  {
+   "macro": "w32_d256",
+   "period_ns": 1.406,
+   "openram_window_w": 0.0002524914,
+   "floating_windows": [
+    {
+     "from_ns": 3.0,
+     "to_ns": 5.0,
+     "avg_power_w": 0.0002018296
+    },
+    {
+     "from_ns": 8.0,
+     "to_ns": 10.0,
+     "avg_power_w": 0.0001922704
+    },
+    {
+     "from_ns": 18.0,
+     "to_ns": 20.0,
+     "avg_power_w": 0.0001746657
+    },
+    {
+     "from_ns": 48.0,
+     "to_ns": 50.0,
+     "avg_power_w": 0.0001322824
+    },
+    {
+     "from_ns": 98.0,
+     "to_ns": 100.0,
+     "avg_power_w": 9.046479e-05
+    }
+   ],
+   "floating_probe_end": {
+    "wl_en0": 2.06591e-05,
+    "p_en_bar0": 0.9999956,
+    "s_en0": 1.692267e-05,
+    "w_en0": 1.280243e-05,
+    "bl_0_0": 0.04413459
+   }
+  }
+ ]
+}

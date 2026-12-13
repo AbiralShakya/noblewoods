@@ -1,0 +1,450 @@
+{
+ "schema": "noblewoods.fastercap.validation_analytic/1",
+ "runs": [
+  {
+   "tool": {
+    "tool": "FasterCap",
+    "binary": "third_party/fastercap/_install/bin/FasterCap",
+    "version": "6.0.7",
+    "build": {
+     "fastercap_commit": "b42179a8fdd25ab42fe45527282b4a738d7e7f87",
+     "linalgebra_commit": "627132d70bfd7eadd727f930286938a5a01d9914",
+     "geometry_commit": "de03ffebfd5013b96102bd60f71c8fe8b73870e2",
+     "fastcap2_commit": "ec3479ebdbfe0e6dbc6eda33ca170d525a7423ee",
+     "patches": "patches/fastcap2-01-static-forward-decls.patch patches/fastercap-01-wx32.patch ",
+     "cxx": "c++ (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+     "cmake": "cmake version 3.28.3",
+     "wx": "3.2.4",
+     "os": "Ubuntu 24.04.5 LTS",
+     "built": "2026-12-08T23:05:28Z"
+    }
+   },
+   "generated_utc": "2026-12-09T00:00:41Z",
+   "command": "validation/fastercap/analytic.py --cases cube,disk,coated_coax --accuracy 0.001",
+   "settings": {
+    "accuracy": 0.001,
+    "cases": "cube,disk,coated_coax"
+   },
+   "noblewoods_git_sha": "fe1ba199ff0a02d774e3e582597391a4cc340312",
+   "noblewoods_git_dirty": false,
+   "platform": {
+    "system": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+    "machine": "x86_64",
+    "python": "3.12.3",
+    "cpus": 4
+   }
+  },
+  {
+   "tool": {
+    "tool": "FasterCap",
+    "binary": "third_party/fastercap/_install/bin/FasterCap",
+    "version": "6.0.7",
+    "build": {
+     "fastercap_commit": "b42179a8fdd25ab42fe45527282b4a738d7e7f87",
+     "linalgebra_commit": "627132d70bfd7eadd727f930286938a5a01d9914",
+     "geometry_commit": "de03ffebfd5013b96102bd60f71c8fe8b73870e2",
+     "fastcap2_commit": "ec3479ebdbfe0e6dbc6eda33ca170d525a7423ee",
+     "patches": "patches/fastcap2-01-static-forward-decls.patch patches/fastercap-01-wx32.patch ",
+     "cxx": "c++ (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+     "cmake": "cmake version 3.28.3",
+     "wx": "3.2.4",
+     "os": "Ubuntu 24.04.5 LTS",
+     "built": "2026-12-08T23:05:28Z"
+    }
+   },
+   "generated_utc": "2026-12-09T00:00:42Z",
+   "command": "validation/fastercap/analytic.py --cases wires_2d --accuracy 0.001",
+   "settings": {
+    "accuracy": 0.001,
+    "cases": "wires_2d"
+   },
+   "noblewoods_git_sha": "fe1ba199ff0a02d774e3e582597391a4cc340312",
+   "noblewoods_git_dirty": false,
+   "platform": {
+    "system": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+    "machine": "x86_64",
+    "python": "3.12.3",
+    "cpus": 4
+   }
+  },
+  {
+   "tool": {
+    "tool": "FasterCap",
+    "binary": "third_party/fastercap/_install/bin/FasterCap",
+    "version": "6.0.7",
+    "build": {
+     "fastercap_commit": "b42179a8fdd25ab42fe45527282b4a738d7e7f87",
+     "linalgebra_commit": "627132d70bfd7eadd727f930286938a5a01d9914",
+     "geometry_commit": "de03ffebfd5013b96102bd60f71c8fe8b73870e2",
+     "fastcap2_commit": "ec3479ebdbfe0e6dbc6eda33ca170d525a7423ee",
+     "patches": "patches/fastcap2-01-static-forward-decls.patch patches/fastercap-01-wx32.patch ",
+     "cxx": "c++ (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+     "cmake": "cmake version 3.28.3",
+     "wx": "3.2.4",
+     "os": "Ubuntu 24.04.5 LTS",
+     "built": "2026-12-08T23:05:28Z"
+    }
+   },
+   "generated_utc": "2026-12-09T00:00:56Z",
+   "command": "validation/fastercap/analytic.py --cases wire_wall --accuracy 0.001",
+   "settings": {
+    "accuracy": 0.001,
+    "cases": "wire_wall"
+   },
+   "noblewoods_git_sha": "fe1ba199ff0a02d774e3e582597391a4cc340312",
+   "noblewoods_git_dirty": false,
+   "platform": {
+    "system": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+    "machine": "x86_64",
+    "python": "3.12.3",
+    "cpus": 4
+   }
+  },
+  {
+   "tool": {
+    "tool": "FasterCap",
+    "binary": "third_party/fastercap/_install/bin/FasterCap",
+    "version": "6.0.7",
+    "build": {
+     "fastercap_commit": "b42179a8fdd25ab42fe45527282b4a738d7e7f87",
+     "linalgebra_commit": "627132d70bfd7eadd727f930286938a5a01d9914",
+     "geometry_commit": "de03ffebfd5013b96102bd60f71c8fe8b73870e2",
+     "fastcap2_commit": "ec3479ebdbfe0e6dbc6eda33ca170d525a7423ee",
+     "patches": "patches/fastcap2-01-static-forward-decls.patch patches/fastercap-01-wx32.patch ",
+     "cxx": "c++ (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+     "cmake": "cmake version 3.28.3",
+     "wx": "3.2.4",
+     "os": "Ubuntu 24.04.5 LTS",
+     "built": "2026-12-08T23:05:28Z"
+    }
+   },
+   "generated_utc": "2026-12-09T00:05:13Z",
+   "command": "validation/fastercap/analytic.py --cases plates --accuracy 0.001",
+   "settings": {
+    "accuracy": 0.001,
+    "cases": "plates"
+   },
+   "noblewoods_git_sha": "fe1ba199ff0a02d774e3e582597391a4cc340312",
+   "noblewoods_git_dirty": false,
+   "platform": {
+    "system": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+    "machine": "x86_64",
+    "python": "3.12.3",
+    "cpus": 4
+   }
+  }
+ ],
+ "cases": [
+  {
+   "case": "cube",
+   "geometry": "unit cube, side 1 um",
+   "quantity": "C (fF)",
+   "fastercap": 0.0735221,
+   "reference": 0.07351036358631992,
+   "reference_source": "Hwang & Mascagni, J. Appl. Phys. 95, 3798 (2004): 0.6606782(1) x 4 pi eps0 a",
+   "rel_error": 0.00015965658592209664,
+   "solver": {
+    "args": [
+     "-b",
+     "<input>",
+     "-a0.001",
+     "-ap"
+    ],
+    "panels_after_refinement": 5760,
+    "iterations": 10,
+    "final_weighted_frobenius_change": 0.000787833,
+    "wall_time_s": 1.644
+   }
+  },
+  {
+   "case": "disk",
+   "geometry": "zero-thickness disk R = 1 um (64-gon, equal area)",
+   "quantity": "C (fF)",
+   "fastercap": 0.0710686,
+   "reference": 0.0708335025024,
+   "reference_source": "C = 8 eps0 a (Wikipedia 'Capacitance', simple systems: circular disc)",
+   "rel_error": 0.003319015568826744,
+   "solver": {
+    "args": [
+     "-b",
+     "<input>",
+     "-a0.001",
+     "-ap"
+    ],
+    "panels_after_refinement": 8896,
+    "iterations": 7,
+    "final_weighted_frobenius_change": 0.000613527,
+    "wall_time_s": 2.547
+   }
+  },
+  {
+   "case": "coated_coax_2d",
+   "geometry": "coax a = 1, coating eps 2 to b = 1.5, eps 1 to c = 2",
+   "quantity": "C' (fF/mm)",
+   "fastercap": 113.784,
+   "reference": 113.4397299052181,
+   "reference_source": "series coaxial shells, C' = 2 pi eps0 eps / ln(r2/r1) each (exact)",
+   "rel_error": 0.003034828230546349,
+   "solver": {
+    "args": [
+     "-b",
+     "<input>",
+     "-a0.001",
+     "-ap"
+    ],
+    "panels_after_refinement": 3584,
+    "iterations": 5,
+    "final_weighted_frobenius_change": 5.47713e-05,
+    "wall_time_s": 2.458
+   }
+  },
+  {
+   "case": "parallel_wires_2d",
+   "geometry": "two wires a = 1, s/2a = 1.5",
+   "quantity": "C' two-terminal (fF/mm)",
+   "fastercap": 28.9024,
+   "reference": 28.902294101720596,
+   "reference_source": "C' = pi eps0 / arcosh(s/2a) (Wikipedia 'Capacitance': pair of parallel wires)",
+   "rel_error": 3.6640094738249473e-06,
+   "solver": {
+    "args": [
+     "-b",
+     "<input>",
+     "-a0.001",
+     "-ap"
+    ],
+    "panels_after_refinement": 276,
+    "iterations": 3,
+    "final_weighted_frobenius_change": 0.00071096,
+    "wall_time_s": 0.461
+   }
+  },
+  {
+   "case": "parallel_wires_2d",
+   "geometry": "two wires a = 1, s/2a = 2.0",
+   "quantity": "C' two-terminal (fF/mm)",
+   "fastercap": 21.1186,
+   "reference": 21.121595041989984,
+   "reference_source": "C' = pi eps0 / arcosh(s/2a) (Wikipedia 'Capacitance': pair of parallel wires)",
+   "rel_error": -0.00014179999114782849,
+   "solver": {
+    "args": [
+     "-b",
+     "<input>",
+     "-a0.001",
+     "-ap"
+    ],
+    "panels_after_refinement": 1024,
+    "iterations": 3,
+    "final_weighted_frobenius_change": 0.000304626,
+    "wall_time_s": 0.57
+   }
+  },
+  {
+   "case": "parallel_wires_2d",
+   "geometry": "two wires a = 1, s/2a = 4.0",
+   "quantity": "C' two-terminal (fF/mm)",
+   "fastercap": 13.4803,
+   "reference": 13.480542637089098,
+   "reference_source": "C' = pi eps0 / arcosh(s/2a) (Wikipedia 'Capacitance': pair of parallel wires)",
+   "rel_error": -1.799905950594649e-05,
+   "solver": {
+    "args": [
+     "-b",
+     "<input>",
+     "-a0.001",
+     "-ap"
+    ],
+    "panels_after_refinement": 1024,
+    "iterations": 3,
+    "final_weighted_frobenius_change": 1.98689e-05,
+    "wall_time_s": 0.418
+   }
+  },
+  {
+   "case": "wire_over_plane_2d",
+   "geometry": "wire a = 1 at centre height h/a = 2.0, plane half-width 25.0 (thickness 0.1)",
+   "quantity": "C' wire total (fF/mm)",
+   "fastercap": 42.1921,
+   "reference": 42.24319008397997,
+   "reference_source": "C' = 2 pi eps0 / arcosh(h/a) (Wikipedia 'Capacitance': wire parallel to wall)",
+   "rel_error": -0.0012094276942247184,
+   "solver": {
+    "args": [
+     "-b",
+     "<input>",
+     "-a0.001",
+     "-ap"
+    ],
+    "panels_after_refinement": 564,
+    "iterations": 9,
+    "final_weighted_frobenius_change": 0.000508782,
+    "wall_time_s": 2.303
+   }
+  },
+  {
+   "case": "wire_over_plane_2d",
+   "geometry": "wire a = 1 at centre height h/a = 2.0, plane half-width 100.0 (thickness 0.1)",
+   "quantity": "C' wire total (fF/mm)",
+   "fastercap": 42.2952,
+   "reference": 42.24319008397997,
+   "reference_source": "C' = 2 pi eps0 / arcosh(h/a) (Wikipedia 'Capacitance': wire parallel to wall)",
+   "rel_error": 0.0012312023764453617,
+   "solver": {
+    "args": [
+     "-b",
+     "<input>",
+     "-a0.001",
+     "-ap"
+    ],
+    "panels_after_refinement": 1406,
+    "iterations": 11,
+    "final_weighted_frobenius_change": 0.000652558,
+    "wall_time_s": 4.582
+   }
+  },
+  {
+   "case": "wire_over_plane_2d",
+   "geometry": "wire a = 1 at centre height h/a = 5.0, plane half-width 25.0 (thickness 0.1)",
+   "quantity": "C' wire total (fF/mm)",
+   "fastercap": 24.2045,
+   "reference": 24.26790011282771,
+   "reference_source": "C' = 2 pi eps0 / arcosh(h/a) (Wikipedia 'Capacitance': wire parallel to wall)",
+   "rel_error": -0.0026125092213561407,
+   "solver": {
+    "args": [
+     "-b",
+     "<input>",
+     "-a0.001",
+     "-ap"
+    ],
+    "panels_after_refinement": 240,
+    "iterations": 4,
+    "final_weighted_frobenius_change": 0.000747087,
+    "wall_time_s": 1.303
+   }
+  },
+  {
+   "case": "wire_over_plane_2d",
+   "geometry": "wire a = 1 at centre height h/a = 5.0, plane half-width 100.0 (thickness 0.1)",
+   "quantity": "C' wire total (fF/mm)",
+   "fastercap": 24.2614,
+   "reference": 24.26790011282771,
+   "reference_source": "C' = 2 pi eps0 / arcosh(h/a) (Wikipedia 'Capacitance': wire parallel to wall)",
+   "rel_error": -0.00026784817794256455,
+   "solver": {
+    "args": [
+     "-b",
+     "<input>",
+     "-a0.001",
+     "-ap"
+    ],
+    "panels_after_refinement": 1554,
+    "iterations": 11,
+    "final_weighted_frobenius_change": 2.87855e-05,
+    "wall_time_s": 4.792
+   }
+  },
+  {
+   "case": "parallel_disks",
+   "geometry": "two disks R = 1 um, d/R = 0.05",
+   "quantity": "C two-terminal (fF)",
+   "fastercap": 0.61075675,
+   "reference": 0.6103061070884979,
+   "reference_source": "Reichert & Ristivojevic, Phys. Rev. Research 2, 013289 (2020), Eq. (36)",
+   "rel_error": 0.000738388337045981,
+   "parallel_plate_only_fF": 0.5563250277239351,
+   "kirchhoff_fF": 0.6086802907766464,
+   "fringing_fraction_of_reference": 0.0884491876086293,
+   "solver": {
+    "args": [
+     "-b",
+     "<input>",
+     "-a0.001",
+     "-ap",
+     "-f0"
+    ],
+    "panels_after_refinement": 62536,
+    "iterations": 12,
+    "final_weighted_frobenius_change": 0.000671932,
+    "wall_time_s": 62.282
+   }
+  },
+  {
+   "case": "parallel_disks",
+   "geometry": "two disks R = 1 um, d/R = 0.1",
+   "quantity": "C two-terminal (fF)",
+   "fastercap": 0.327145,
+   "reference": 0.32700571462222605,
+   "reference_source": "Reichert & Ristivojevic, Phys. Rev. Research 2, 013289 (2020), Eq. (36)",
+   "rel_error": 0.0004259417237857388,
+   "parallel_plate_only_fF": 0.27816251386196755,
+   "kirchhoff_fF": 0.32438052159608827,
+   "fringing_fraction_of_reference": 0.14936497613408595,
+   "solver": {
+    "args": [
+     "-b",
+     "<input>",
+     "-a0.001",
+     "-ap",
+     "-f0"
+    ],
+    "panels_after_refinement": 119938,
+    "iterations": 12,
+    "final_weighted_frobenius_change": 0.000723201,
+    "wall_time_s": 78.759
+   }
+  },
+  {
+   "case": "parallel_disks",
+   "geometry": "two disks R = 1 um, d/R = 0.2",
+   "quantity": "C two-terminal (fF)",
+   "fastercap": 0.1831715,
+   "reference": 0.18330867777798873,
+   "reference_source": "Reichert & Ristivojevic, Phys. Rev. Research 2, 013289 (2020), Eq. (36)",
+   "rel_error": -0.0007483430661961998,
+   "parallel_plate_only_fF": 0.13908125693098378,
+   "kirchhoff_fF": 0.17916200934651394,
+   "fringing_fraction_of_reference": 0.2412729248997708,
+   "solver": {
+    "args": [
+     "-b",
+     "<input>",
+     "-a0.001",
+     "-ap",
+     "-f0"
+    ],
+    "panels_after_refinement": 63424,
+    "iterations": 11,
+    "final_weighted_frobenius_change": 0.000739843,
+    "wall_time_s": 32.048
+   }
+  },
+  {
+   "case": "parallel_disks",
+   "geometry": "two disks R = 1 um, d/R = 0.5",
+   "quantity": "C two-terminal (fF)",
+   "fastercap": 0.094757375,
+   "reference": 0.09490151628968288,
+   "reference_source": "Reichert & Ristivojevic, Phys. Rev. Research 2, 013289 (2020), Eq. (36)",
+   "rel_error": -0.0015188512820267785,
+   "parallel_plate_only_fF": 0.05563250277239352,
+   "kirchhoff_fF": 0.08760024495678195,
+   "fringing_fraction_of_reference": 0.4137869978538842,
+   "solver": {
+    "args": [
+     "-b",
+     "<input>",
+     "-a0.001",
+     "-ap",
+     "-f0"
+    ],
+    "panels_after_refinement": 17792,
+    "iterations": 7,
+    "final_weighted_frobenius_change": 0.000288509,
+    "wall_time_s": 9.025
+   }
+  }
+ ],
+ "max_abs_rel_error": 0.003319015568826744
+}

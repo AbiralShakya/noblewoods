@@ -1,0 +1,156 @@
+{
+  "provenance": {
+    "generated_by": "noblewoods.backends.hotspot",
+    "noblewoods_commit": "d70d1426b3491b39290ba8f0d47866456d45730d",
+    "noblewoods_dirty_files": [
+      "data/hotspot/check_1d.json"
+    ],
+    "command": "validation/thermal/check_spreading.py",
+    "date_utc": "2026-12-09T00:43:13+00:00",
+    "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "hotspot": {
+      "tool": "HotSpot",
+      "version": "7.0",
+      "repo": "https://github.com/uvahotspot/HotSpot.git",
+      "tag": "v7.0",
+      "commit": "9f92256f7a45db6057c809e94fcd224ddad9157a",
+      "make_flags": "SUPERLU=1",
+      "patches": [
+        {
+          "name": "0001-detailed3d-package-vertical-links.patch",
+          "sha256": "efce3d321e7da58a85d1b717bcffe46a9700e7d1215024c65c529312b69ce986"
+        },
+        {
+          "name": "0002-superlu-symmetric-ordering.patch",
+          "sha256": "b5f25cac84e74fe7b519919a45f98c36fcb8e813b3b9102687301a26aaff7f21"
+        }
+      ],
+      "packages": {
+        "libsuperlu-dev": "6.0.1+dfsg1-1build1",
+        "libblas-dev": "3.12.0-3build1.1",
+        "gcc": "4:13.2.0-7ubuntu1"
+      },
+      "compiler": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+      "binary_sha256": "f72b0a9d0990b606faf58afb82ba739bac18c16f9b424aab9f9c2f1fbb88aec8"
+    }
+  },
+  "what": "uniform-flux source on a silicon flux channel with uniform h below; HotSpot vs exact series",
+  "inputs": {
+    "a_mm": 10.0,
+    "b_mm": 10.0,
+    "t_um": 500.0,
+    "k": 119.0,
+    "q_w": 10.0,
+    "r_convec_k_per_w": 0.5,
+    "pkg_layers_um": 0.1,
+    "k_pkg": 1.0,
+    "device_um": 2.0,
+    "series_terms": 400
+  },
+  "rows": [
+    {
+      "source": "centred_2mm",
+      "rect_mm": [
+        4.0,
+        4.0,
+        2.0,
+        2.0
+      ],
+      "grid": 50,
+      "bulk_sublayers": 4,
+      "exact_mean_c": 29.2313,
+      "hotspot_mean_c": 29.641,
+      "mean_error_pct": 1.4,
+      "exact_at_hotspot_cell_c": 34.8598,
+      "hotspot_max_c": 35.07,
+      "max_error_pct": 0.6
+    },
+    {
+      "source": "centred_2mm",
+      "rect_mm": [
+        4.0,
+        4.0,
+        2.0,
+        2.0
+      ],
+      "grid": 100,
+      "bulk_sublayers": 4,
+      "exact_mean_c": 29.2313,
+      "hotspot_mean_c": 29.457,
+      "mean_error_pct": 0.77,
+      "exact_at_hotspot_cell_c": 34.984,
+      "hotspot_max_c": 35.11,
+      "max_error_pct": 0.36
+    },
+    {
+      "source": "centred_2mm",
+      "rect_mm": [
+        4.0,
+        4.0,
+        2.0,
+        2.0
+      ],
+      "grid": 100,
+      "bulk_sublayers": 16,
+      "exact_mean_c": 29.2313,
+      "hotspot_mean_c": 29.345,
+      "mean_error_pct": 0.39,
+      "exact_at_hotspot_cell_c": 34.984,
+      "hotspot_max_c": 35.05,
+      "max_error_pct": 0.19
+    },
+    {
+      "source": "corner_2mm",
+      "rect_mm": [
+        1.0,
+        1.0,
+        2.0,
+        2.0
+      ],
+      "grid": 50,
+      "bulk_sublayers": 4,
+      "exact_mean_c": 34.7298,
+      "hotspot_mean_c": 35.158,
+      "mean_error_pct": 1.23,
+      "exact_at_hotspot_cell_c": 40.4785,
+      "hotspot_max_c": 40.71,
+      "max_error_pct": 0.57
+    },
+    {
+      "source": "corner_2mm",
+      "rect_mm": [
+        1.0,
+        1.0,
+        2.0,
+        2.0
+      ],
+      "grid": 100,
+      "bulk_sublayers": 4,
+      "exact_mean_c": 34.7298,
+      "hotspot_mean_c": 34.979,
+      "mean_error_pct": 0.72,
+      "exact_at_hotspot_cell_c": 40.4804,
+      "hotspot_max_c": 40.64,
+      "max_error_pct": 0.39
+    },
+    {
+      "source": "corner_2mm",
+      "rect_mm": [
+        1.0,
+        1.0,
+        2.0,
+        2.0
+      ],
+      "grid": 100,
+      "bulk_sublayers": 16,
+      "exact_mean_c": 34.7298,
+      "hotspot_mean_c": 34.87,
+      "mean_error_pct": 0.4,
+      "exact_at_hotspot_cell_c": 40.4804,
+      "hotspot_max_c": 40.57,
+      "max_error_pct": 0.22
+    }
+  ],
+  "max_abs_error_pct_finest": 0.4
+}

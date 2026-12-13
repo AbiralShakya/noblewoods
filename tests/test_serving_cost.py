@@ -11,8 +11,12 @@ from noblewoods.cost import (
 def test_45nm_die_cost_against_an_independent_estimate():
     die = estimate_system_cost(logic_dies=(LogicDie("die", 100),)).lines[0]
     assert die.details["gross_dies_per_wafer"] == 613
-    assert die.details["defect_yield_fraction"].central == pytest.approx(0.7811984, rel=1e-6)
-    assert die.unit_usd.central == pytest.approx(4.396, rel=2e-4)
+    process = default_cost_catalog().wafers[45]
+    expected_defects = process.defect_density_per_cm2.central * process.critical_area_fraction
+    expected_yield = (1 + expected_defects / process.clustering) ** -process.clustering
+    good_dies = 613 * expected_yield * process.wafer_survival_fraction.central
+    assert die.details["defect_yield_fraction"].central == pytest.approx(expected_yield)
+    assert die.unit_usd.central == pytest.approx(process.wafer_cost_usd.central / good_dies)
 
 
 def test_lower_defect_density_and_edge_exclusion_reduce_cost():

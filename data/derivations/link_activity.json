@@ -1,62 +1,692 @@
 {
-  "quantity": "probability of a lane switching bits between consecutive transfers",
-  "scope": "Derived statistics from sampled tensor data and the measured packing orders",
-  "source_sha256": "f6f79be9ee2e19f4660b1d951b95195aa0a43a571251355a2e031b97fe55083e",
-  "evaluator": {
-    "by_class_fmt": {
-      "weight": {
-        "int8": {
-          "value": 0.4995
-        },
-        "fp8_e4m3": {
-          "value": 0.4208
-        },
-        "bf16": {
-          "value": 0.3558
-        },
-        "mxfp8": {
-          "value": 0.4093
-        },
-        "nvfp4": {
-          "value": 0.4705
-        }
-      },
-      "embedding_table": {
-        "int8": {
-          "value": 0.4993
-        },
-        "fp8_e4m3": {
-          "value": 0.412
-        },
-        "bf16": {
-          "value": 0.3466
-        }
-      },
-      "kv_cache": {
-        "bf16": {
-          "value": 0.3753
-        },
-        "fp8_e4m3": {
-          "value": 0.3979
-        },
-        "int8": {
-          "value": 0.4528
-        }
-      },
-      "activation": {
-        "bf16": {
-          "value": 0.3917
-        },
-        "int8": {
-          "value": 0.4948
-        },
-        "fp8_e4m3": {
-          "value": 0.4558
-        },
-        "fp32": {
-          "value": 0.4485
-        }
-      }
+ "kind": "noblewoods.derivations.link_activity/1",
+ "constant": "link bit-toggle activity: presets derive.activity / activity 0.5 (tile_45nm_{2d,25d,3d_hb4um} sram_bus, die_xing, hbm_phy, sedram_if; nvidia_h100_sxm / google_tpu_v5e hbm_phy) and silicon/presets/45nm_legacy.yaml link_defaults.activity",
+ "definition": "probability that a link lane carries a different bit in consecutive beats; words packed contiguously (lanes/word_bits words per beat); the evaluator's link_activity unit",
+ "links": {
+  "hbm_phy": 1024,
+  "sram_bus_25d": 4096,
+  "sram_bus_2d": 8192,
+  "sram_bus_3d": 32768
+ },
+ "orders": {
+  "weight": "ws_tile (256x256 tiles, one array row = one k, 256 output channels); sensitivity ws_tile_nmajor, row_major (checkpoint), col_major",
+  "kv_cache": "head_major [kv_head, token, head_dim], K then V per layer; sensitivity token_major",
+  "activation": "decode b1: per token, per layer, in execution order: attn input, q, k, v outputs, o_proj input and output, MLP input, down_proj input and output; sensitivity batched (each tensor [tokens, d] row-major)"
+ },
+ "value_rule": "weights, embedding_table, kv_cache: mean of the two models of the mean over hbm_phy (1024 lanes) and the 8192-lane die_xing / 2D sram_bus that carry them; activations: mean over models x texts of the 2D (8192) and 3D (32768) sram_bus",
+ "evaluator": {
+  "by_class_fmt": {
+   "weight": {
+    "int8": {
+     "value": 0.4995,
+     "basis": "mean of the per-model means of HuggingFaceTB/SmolLM2-135M, Qwen/Qwen3-0.6B, Qwen/Qwen4-35B-A3B, thinkingmachines/Inkling-2-Mini",
+     "per_model": {
+      "Qwen/Qwen3-0.6B": 0.4995,
+      "HuggingFaceTB/SmolLM2-135M": 0.4998,
+      "Qwen/Qwen4-35B-A3B": 0.4995,
+      "thinkingmachines/Inkling-2-Mini": 0.4993
+     }
+    },
+    "fp8_e4m3": {
+     "value": 0.4208,
+     "basis": "mean of the per-model means of HuggingFaceTB/SmolLM2-135M, Qwen/Qwen3-0.6B, Qwen/Qwen4-35B-A3B, thinkingmachines/Inkling-2-Mini",
+     "per_model": {
+      "Qwen/Qwen3-0.6B": 0.4194,
+      "HuggingFaceTB/SmolLM2-135M": 0.4162,
+      "Qwen/Qwen4-35B-A3B": 0.4277,
+      "thinkingmachines/Inkling-2-Mini": 0.4199
+     }
+    },
+    "bf16": {
+     "value": 0.3558,
+     "basis": "mean of the per-model means of HuggingFaceTB/SmolLM2-135M, Qwen/Qwen3-0.6B, Qwen/Qwen4-35B-A3B, thinkingmachines/Inkling-2-Mini",
+     "per_model": {
+      "Qwen/Qwen3-0.6B": 0.3578,
+      "HuggingFaceTB/SmolLM2-135M": 0.3449,
+      "Qwen/Qwen4-35B-A3B": 0.3588,
+      "thinkingmachines/Inkling-2-Mini": 0.3618
+     }
+    },
+    "mxfp8": {
+     "value": 0.4093,
+     "basis": "Qwen3-0.6B + SmolLM2-135M"
+    },
+    "nvfp4": {
+     "value": 0.4705,
+     "basis": "Inkling-2-Mini stored NVFP4 expert bytes and E4M3 block scales (byte-weighted 8:1), ws_tile order"
     }
+   },
+   "embedding_table": {
+    "int8": {
+     "value": 0.4993,
+     "basis": "Qwen3-0.6B + SmolLM2-135M"
+    },
+    "fp8_e4m3": {
+     "value": 0.412,
+     "basis": "Qwen3-0.6B + SmolLM2-135M"
+    },
+    "bf16": {
+     "value": 0.3466,
+     "basis": "Qwen3-0.6B + SmolLM2-135M"
+    }
+   },
+   "kv_cache": {
+    "bf16": {
+     "value": 0.3753,
+     "basis": "Qwen3-0.6B + SmolLM2-135M"
+    },
+    "fp8_e4m3": {
+     "value": 0.3979,
+     "basis": "Qwen3-0.6B + SmolLM2-135M"
+    },
+    "int8": {
+     "value": 0.4528,
+     "basis": "Qwen3-0.6B + SmolLM2-135M"
+    }
+   },
+   "activation": {
+    "bf16": {
+     "value": 0.3917,
+     "basis": "Qwen3-0.6B + SmolLM2-135M"
+    },
+    "int8": {
+     "value": 0.4948,
+     "basis": "Qwen3-0.6B + SmolLM2-135M"
+    },
+    "fp8_e4m3": {
+     "value": 0.4558,
+     "basis": "Qwen3-0.6B + SmolLM2-135M"
+    },
+    "fp32": {
+     "value": 0.4485,
+     "basis": "Qwen3-0.6B + SmolLM2-135M"
+    }
+   }
   }
+ },
+ "detail": {
+  "weight": {
+   "int8": {
+    "value": 0.4996,
+    "per_model": {
+     "Qwen/Qwen3-0.6B": 0.4994601428507571,
+     "HuggingFaceTB/SmolLM2-135M": 0.49982179727835824
+    },
+    "per_role": {
+     "attn_q": [
+      0.4934,
+      0.498,
+      0.5009
+     ],
+     "attn_k": [
+      0.4993,
+      0.5,
+      0.5008
+     ],
+     "attn_v": [
+      0.499,
+      0.4999,
+      0.501
+     ],
+     "attn_o": [
+      0.4993,
+      0.5,
+      0.5003
+     ],
+     "mlp_gate": [
+      0.4993,
+      0.4998,
+      0.5003
+     ],
+     "mlp_up": [
+      0.4996,
+      0.4999,
+      0.5002
+     ],
+     "mlp_down": [
+      0.4995,
+      0.5,
+      0.5003
+     ],
+     "lm_head": [
+      0.4988,
+      0.4993,
+      0.4997
+     ]
+    },
+    "range_all_tensors_links": [
+     0.4867,
+     0.5017
+    ],
+    "order_sensitivity_2d": {
+     "ws_tile": 0.4999439228769913,
+     "ws_tile_nmajor": 0.4995695267683153,
+     "row_major": 0.49976631452209647,
+     "col_major": 0.49990437248344777
+    },
+    "bus_invert": {
+     "hbm_phy": 0.3960258931850294,
+     "sram_bus_2d": 0.39558294306323905
+    }
+   },
+   "fp8_e4m3": {
+    "value": 0.4178,
+    "per_model": {
+     "Qwen/Qwen3-0.6B": 0.4193505881972985,
+     "HuggingFaceTB/SmolLM2-135M": 0.4162322786570592
+    },
+    "per_role": {
+     "attn_q": [
+      0.4102,
+      0.4153,
+      0.4325
+     ],
+     "attn_k": [
+      0.4132,
+      0.4168,
+      0.4324
+     ],
+     "attn_v": [
+      0.4146,
+      0.4185,
+      0.43
+     ],
+     "attn_o": [
+      0.4138,
+      0.419,
+      0.4288
+     ],
+     "mlp_gate": [
+      0.4118,
+      0.4155,
+      0.4222
+     ],
+     "mlp_up": [
+      0.4121,
+      0.4157,
+      0.4241
+     ],
+     "mlp_down": [
+      0.4155,
+      0.4234,
+      0.4363
+     ],
+     "lm_head": [
+      0.4102,
+      0.4152,
+      0.4201
+     ]
+    },
+    "range_all_tensors_links": [
+     0.4054,
+     0.4395
+    ],
+    "order_sensitivity_2d": {
+     "ws_tile": 0.4174729407472838,
+     "ws_tile_nmajor": 0.4175364985650744,
+     "row_major": 0.4184747966040359,
+     "col_major": 0.4181478875570445
+    },
+    "bus_invert": {
+     "hbm_phy": 0.38717516732752427,
+     "sram_bus_2d": 0.386913568598706
+    }
+   },
+   "bf16": {
+    "value": 0.3513,
+    "per_model": {
+     "Qwen/Qwen3-0.6B": 0.35776091556061257,
+     "HuggingFaceTB/SmolLM2-135M": 0.34487050612864006
+    },
+    "per_role": {
+     "attn_q": [
+      0.3413,
+      0.3498,
+      0.3591
+     ],
+     "attn_k": [
+      0.3405,
+      0.3515,
+      0.362
+     ],
+     "attn_v": [
+      0.3397,
+      0.3502,
+      0.3579
+     ],
+     "attn_o": [
+      0.3403,
+      0.3521,
+      0.3643
+     ],
+     "mlp_gate": [
+      0.3439,
+      0.3503,
+      0.3605
+     ],
+     "mlp_up": [
+      0.3435,
+      0.3507,
+      0.3609
+     ],
+     "mlp_down": [
+      0.3441,
+      0.3533,
+      0.3656
+     ],
+     "lm_head": [
+      0.3429,
+      0.3467,
+      0.3506
+     ]
+    },
+    "range_all_tensors_links": [
+     0.3393,
+     0.3666
+    ],
+    "order_sensitivity_2d": {
+     "ws_tile": 0.3508011231593623,
+     "ws_tile_nmajor": 0.35039893734704375,
+     "row_major": 0.35139635259556495,
+     "col_major": 0.3512910422553804
+    },
+    "bus_invert": {
+     "hbm_phy": 0.346583835363876,
+     "sram_bus_2d": 0.3464223591432428
+    }
+   },
+   "mxfp8": {
+    "value": 0.4093,
+    "per_model": {
+     "Qwen/Qwen3-0.6B": 0.40836195313344414,
+     "HuggingFaceTB/SmolLM2-135M": 0.41014166546876585
+    },
+    "order": "row_major with in-band block scales"
+   },
+   "nvfp4": {
+    "value": 0.4974,
+    "per_model": {
+     "Qwen/Qwen3-0.6B": 0.49730717596620505,
+     "HuggingFaceTB/SmolLM2-135M": 0.49743171621126253
+    },
+    "order": "row_major with in-band block scales"
+   }
+  },
+  "embedding_table": {
+   "int8": {
+    "value": 0.4993,
+    "per_model": {
+     "Qwen/Qwen3-0.6B": 0.49830023312087335,
+     "HuggingFaceTB/SmolLM2-135M": 0.5003814233472644
+    }
+   },
+   "fp8_e4m3": {
+    "value": 0.412,
+    "per_model": {
+     "Qwen/Qwen3-0.6B": 0.40238743964413515,
+     "HuggingFaceTB/SmolLM2-135M": 0.4216593734320888
+    }
+   },
+   "bf16": {
+    "value": 0.3466,
+    "per_model": {
+     "Qwen/Qwen3-0.6B": 0.3482696430233436,
+     "HuggingFaceTB/SmolLM2-135M": 0.3450293076810469
+    }
+   }
+  },
+  "kv_cache": {
+   "bf16": {
+    "value": 0.3753,
+    "per_model_text": {
+     "Qwen/Qwen3-0.6B|code": 0.39347516480608113,
+     "Qwen/Qwen3-0.6B|prose": 0.39359141828743094,
+     "HuggingFaceTB/SmolLM2-135M|code": 0.35789335200529404,
+     "HuggingFaceTB/SmolLM2-135M|prose": 0.3563523700564162
+    },
+    "token_major": 0.4007431216828847,
+    "per_layer_range_2d": [
+     0.3451,
+     0.4281
+    ],
+    "bus_invert_2d": 0.3190930433306074
+   },
+   "fp8_e4m3": {
+    "value": 0.3979,
+    "per_model_text": {
+     "Qwen/Qwen3-0.6B|code": 0.40240933077937,
+     "Qwen/Qwen3-0.6B|prose": 0.4005013319577321,
+     "HuggingFaceTB/SmolLM2-135M|code": 0.39287380763567936,
+     "HuggingFaceTB/SmolLM2-135M|prose": 0.3959286790665805
+    },
+    "token_major": 0.4168708483404159,
+    "per_layer_range_2d": [
+     0.3902,
+     0.4315
+    ],
+    "bus_invert_2d": 0.3715991316962997
+   },
+   "int8": {
+    "value": 0.4528,
+    "per_model_text": {
+     "Qwen/Qwen3-0.6B|code": 0.44318495075120323,
+     "Qwen/Qwen3-0.6B|prose": 0.4400117738457089,
+     "HuggingFaceTB/SmolLM2-135M|code": 0.46232873907312105,
+     "HuggingFaceTB/SmolLM2-135M|prose": 0.46553668340470067
+    },
+    "token_major": 0.4800693114413222,
+    "per_layer_range_2d": [
+     0.3978,
+     0.4798
+    ],
+    "bus_invert_2d": 0.349513977764795
+   }
+  },
+  "activation": {
+   "bf16": {
+    "value": 0.3917,
+    "per_model_text": {
+     "Qwen/Qwen3-0.6B|code": 0.3910487721404395,
+     "Qwen/Qwen3-0.6B|prose": 0.3911804596377099,
+     "HuggingFaceTB/SmolLM2-135M|code": 0.3922296521365667,
+     "HuggingFaceTB/SmolLM2-135M|prose": 0.39226135847457866
+    },
+    "per_link_decode": {
+     "hbm_phy": 0.3743426173935634,
+     "sram_bus_25d": 0.38126054867925496,
+     "sram_bus_2d": 0.38707731430582704,
+     "sram_bus_3d": 0.39628280688882034
+    },
+    "batched_order": {
+     "hbm_phy": 0.3777690046545682,
+     "sram_bus_25d": 0.38092126418970423,
+     "sram_bus_2d": 0.3794190411668887,
+     "sram_bus_3d": 0.3706207930761802
+    },
+    "per_layer_range_2d": [
+     0.3462,
+     0.4444
+    ],
+    "per_tensor_2d": {
+     "attn_in": 0.376734730838729,
+     "q": 0.3946227300734747,
+     "k": 0.41912369496047996,
+     "v": 0.3785973038369222,
+     "o_in": 0.35390529553556405,
+     "o_out": 0.3816247069202401,
+     "mlp_in": 0.3558854071837624,
+     "down_in": 0.3583135946982595,
+     "down_out": 0.3998620964848902
+    }
+   },
+   "int8": {
+    "value": 0.4948,
+    "per_model_text": {
+     "Qwen/Qwen3-0.6B|code": 0.49184221415699236,
+     "Qwen/Qwen3-0.6B|prose": 0.4920177198091267,
+     "HuggingFaceTB/SmolLM2-135M|code": 0.4976726244335715,
+     "HuggingFaceTB/SmolLM2-135M|prose": 0.49750436928912534
+    },
+    "per_link_decode": {
+     "hbm_phy": 0.48234359035245844,
+     "sram_bus_25d": 0.49325364699593605,
+     "sram_bus_2d": 0.49112178026859377,
+     "sram_bus_3d": 0.49839668357581424
+    },
+    "batched_order": {
+     "hbm_phy": 0.48774419783502065,
+     "sram_bus_25d": 0.49176895709662216,
+     "sram_bus_2d": 0.4759158015285261,
+     "sram_bus_3d": 0.4711178439478992
+    },
+    "per_layer_range_2d": [
+     0.4374,
+     0.5015
+    ],
+    "per_tensor_2d": {
+     "attn_in": 0.48474503290085563,
+     "q": 0.49407746436938305,
+     "k": 0.47317504127894056,
+     "v": 0.49380139012947155,
+     "o_in": 0.48877958820516093,
+     "o_out": 0.47523965502542165,
+     "mlp_in": 0.4820814835944144,
+     "down_in": 0.4738752195468424,
+     "down_out": 0.49036479854799997
+    }
+   },
+   "fp8_e4m3": {
+    "value": 0.4558,
+    "per_model_text": {
+     "Qwen/Qwen3-0.6B|code": 0.4556747634220386,
+     "Qwen/Qwen3-0.6B|prose": 0.455630453449526,
+     "HuggingFaceTB/SmolLM2-135M|code": 0.45543584424635336,
+     "HuggingFaceTB/SmolLM2-135M|prose": 0.4564166028811703
+    },
+    "per_link_decode": {
+     "hbm_phy": 0.44077193664888703,
+     "sram_bus_25d": 0.45153060861499844,
+     "sram_bus_2d": 0.4533268748311881,
+     "sram_bus_3d": 0.45825195716835604
+    },
+    "batched_order": {
+     "hbm_phy": 0.4345515980797665,
+     "sram_bus_25d": 0.43741932154717766,
+     "sram_bus_2d": 0.429829018680637,
+     "sram_bus_3d": 0.4273323891161794
+    },
+    "per_layer_range_2d": [
+     0.4435,
+     0.4833
+    ],
+    "per_tensor_2d": {
+     "attn_in": 0.43078188318784544,
+     "q": 0.43656393548188066,
+     "k": 0.41615575359079476,
+     "v": 0.41927466894813087,
+     "o_in": 0.4479693609236956,
+     "o_out": 0.42725606490154655,
+     "mlp_in": 0.4311285774075255,
+     "down_in": 0.4661211973917943,
+     "down_out": 0.4288317677331349
+    }
+   },
+   "fp32": {
+    "value": 0.4485,
+    "basis": "fp32 logits (the IR's fp32 activations are attention scores and logits)"
+   }
+  }
+ },
+ "validation": {
+  "headline_model_weights": {
+   "Qwen/Qwen4-35B-A3B": {
+    "bf16": {
+     "ws_tile": {
+      "mean": 0.3588,
+      "min": 0.3528,
+      "max": 0.3693,
+      "n": 29
+     },
+     "row_major": {
+      "mean": 0.3591,
+      "min": 0.3527,
+      "max": 0.3712,
+      "n": 29
+     }
+    },
+    "int8": {
+     "ws_tile": {
+      "mean": 0.4995,
+      "min": 0.4934,
+      "max": 0.5002,
+      "n": 29
+     },
+     "row_major": {
+      "mean": 0.4997,
+      "min": 0.4934,
+      "max": 0.5025,
+      "n": 29
+     }
+    },
+    "fp8_e4m3": {
+     "ws_tile": {
+      "mean": 0.4277,
+      "min": 0.4118,
+      "max": 0.4555,
+      "n": 29
+     },
+     "row_major": {
+      "mean": 0.4271,
+      "min": 0.4117,
+      "max": 0.4555,
+      "n": 29
+     }
+    }
+   },
+   "thinkingmachines/Inkling-2-Mini": {
+    "bf16": {
+     "ws_tile": {
+      "mean": 0.3618,
+      "min": 0.3599,
+      "max": 0.3648,
+      "n": 12
+     },
+     "row_major": {
+      "mean": 0.362,
+      "min": 0.36,
+      "max": 0.3649,
+      "n": 12
+     }
+    },
+    "int8": {
+     "ws_tile": {
+      "mean": 0.4993,
+      "min": 0.4943,
+      "max": 0.5003,
+      "n": 12
+     },
+     "row_major": {
+      "mean": 0.5006,
+      "min": 0.4996,
+      "max": 0.5032,
+      "n": 12
+     }
+    },
+    "fp8_e4m3": {
+     "ws_tile": {
+      "mean": 0.4199,
+      "min": 0.4148,
+      "max": 0.4241,
+      "n": 12
+     },
+     "row_major": {
+      "mean": 0.4204,
+      "min": 0.4155,
+      "max": 0.4237,
+      "n": 12
+     }
+    },
+    "nvfp4_stored": {
+     "ws_tile": {
+      "mean": 0.498,
+      "min": 0.4977,
+      "max": 0.4984,
+      "n": 12
+     },
+     "row_major": {
+      "mean": 0.4986,
+      "min": 0.4983,
+      "max": 0.4988,
+      "n": 12
+     }
+    },
+    "e4m3_block_scale": {
+     "ws_tile": {
+      "mean": 0.2504,
+      "min": 0.2316,
+      "max": 0.3079,
+      "n": 12
+     },
+     "row_major": {
+      "mean": 0.2504,
+      "min": 0.2315,
+      "max": 0.3084,
+      "n": 12
+     }
+    }
+   }
+  }
+ },
+ "check": {
+  "slice_file": "data/derivations/link_activity_check_slice.npy",
+  "slice_sha256": "f95874e62d1652baad782c64dec2f9b9eb56f0465985ffe54bd481379f6fe1ad",
+  "slice_source": "Qwen/Qwen3-0.6B model.layers.0.self_attn.q_proj.weight[0:256, 0:256] (bf16 bits as uint16)",
+  "toggle_ws_tile": {
+   "int8": {
+    "hbm_phy": 0.494473,
+    "sram_bus_25d": 0.501597,
+    "sram_bus_2d": 0.499227,
+    "sram_bus_3d": 0.499451
+   },
+   "fp8_e4m3": {
+    "hbm_phy": 0.407448,
+    "sram_bus_25d": 0.413563,
+    "sram_bus_2d": 0.412377,
+    "sram_bus_3d": 0.41134
+   },
+   "bf16": {
+    "hbm_phy": 0.353371,
+    "sram_bus_25d": 0.353125,
+    "sram_bus_2d": 0.353445,
+    "sram_bus_3d": 0.352642
+   }
+  }
+ },
+ "provenance": {
+  "code": "noblewoods/derivations/link_activity.py (python -m noblewoods.derivations.link_activity)",
+  "models": {
+   "Qwen/Qwen3-0.6B": {
+    "checkpoint": "https://huggingface.co/Qwen/Qwen3-0.6B/resolve/c1899de289a04d12100db370d81485cdf75e47ca/model.safetensors",
+    "checkpoint_sha256": "f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b",
+    "config_revision": "c1899de289a04d12100db370d81485cdf75e47ca",
+    "tokenizer": "https://huggingface.co/Qwen/Qwen3-0.6B/resolve/c1899de289a04d12100db370d81485cdf75e47ca/tokenizer.json",
+    "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+   },
+   "HuggingFaceTB/SmolLM2-135M": {
+    "checkpoint": "https://huggingface.co/HuggingFaceTB/SmolLM2-135M/resolve/93efa2f097d58c2a74874c7e644dbc9b0cee75a2/model.safetensors",
+    "checkpoint_sha256": "80521b40281d6ce74e35c9282c22539e75aa0ac8578892b2a59955ef78d55da1",
+    "config_revision": "93efa2f097d58c2a74874c7e644dbc9b0cee75a2",
+    "tokenizer": "https://huggingface.co/HuggingFaceTB/SmolLM2-135M/resolve/93efa2f097d58c2a74874c7e644dbc9b0cee75a2/tokenizer.json",
+    "tokenizer_sha256": "9ca9acddb6525a194ec8ac7a87f24fbba7232a9a15ffa1af0c1224fcd888e47c"
+   },
+   "tokens_per_text": 512
+  },
+  "headline_models": {
+   "Qwen/Qwen4-35B-A3B": {
+    "revision": "c93e56b88723044caa5fb44d752795e41f7a0cc8",
+    "read": "HTTP range requests of the safetensors shards at that revision"
+   },
+   "thinkingmachines/Inkling-2-Mini": {
+    "revision": "fcd43a4241eb71e9f56f5f4d4bb125438cc613d9",
+    "read": "HTTP range requests of the safetensors shards at that revision"
+   }
+  },
+  "text": {
+   "prose": {
+    "source": "Jane Austen, Pride and Prejudice, Project Gutenberg eBook #1342 (https://www.gutenberg.org/cache/epub/1342/pg1342.txt), 4000 characters from 'It is a truth universally acknowledged'",
+    "file_sha256": "3f6bb9d6f78e0293b56acd4714dd68cb7d6d1d293402031ce9d5a216bcaf9d75",
+    "text_sha256": "bce1acef947a5e51fd5a6f6baa74d2dac400f4090d211d7d82798bb7565ebbc8"
+   },
+   "code": {
+    "source": "Python source: noblewoods/evaluate.py lines 1339-1420 at the time of the derivation (memory and link energy loop), stored here verbatim",
+    "text_sha256": "218354b157ad8eae8957431c824c56fc4efae1a2023a0bf58bb8fdc157ad3b88"
+   }
+  },
+  "text_file": "data/derivations/link_activity_text.json",
+  "raw": [
+   "data/derivations/link_activity_raw.json",
+   "data/derivations/link_activity_headline_raw.json"
+  ],
+  "date": "2026-12-09"
+ }
 }

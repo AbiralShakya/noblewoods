@@ -1,0 +1,224 @@
+{
+ "tech": "45nm",
+ "links": [
+  {
+   "config": "interposer_25d",
+   "label": "1. 2.5D interposer, HBM beside",
+   "role": "memory tier hbm (hbm4_declared)",
+   "kind": "interposer_25d",
+   "technology": "45nm",
+   "geom": {
+    "clock_ghz": 8,
+    "length_mm": 4.0,
+    "rdl_resistivity_ohm_m": 1.678e-08
+   },
+   "esd": {
+    "model": "cdm",
+    "target_v": 30,
+    "cdm_die": "small"
+   },
+   "uses": [
+    "1. 2.5D interposer, HBM beside: memory tier hbm (hbm4_declared)",
+    "2. 3D hybrid-bonded SRAM on logic: memory tier hbm (hbm4_declared)",
+    "4. Four chiplets, UCIe-class links: memory tier hbm (hbm4_declared)"
+   ],
+   "vdd": 1.1,
+   "activity": 0.5,
+   "c_channel_ff": 671.157,
+   "c_esd_ff_per_pad": 24.9108,
+   "c_rdl_ff": 604.736,
+   "esd_share_of_channel": 0.0742326,
+   "hand_capacitance_ff": {
+    "RDL": 604.736,
+    "two microbumps": 16.5995,
+    "two ESD cells": 49.8217
+   },
+   "hand_c_channel_ff": 671.157,
+   "hand_switching_capacitance_ff": 671.157,
+   "hand_wire_pj_per_bit": 0.203025,
+   "model_wire_pj_per_bit": 0.203025,
+   "driver_pj_per_bit": 0.0425354,
+   "receiver_pj_per_bit": 0.00405417,
+   "clocked_pj_per_bit": 0.0,
+   "leakage_uw_per_lane": 4.09462,
+   "energy_pj_per_bit": 0.249614,
+   "energy_pj_per_bit_without_esd": 0.232954,
+   "delay_ps": 65.1147,
+   "delay_ps_without_esd": 63.2797,
+   "max_lane_rate_gbps": 8.08438,
+   "lane_rate_gbps": 8.0,
+   "driver_taper": [
+    3.09491,
+    9.57844
+   ],
+   "driver_size": 29.6444,
+   "channel": "interposer RDL 4000 um + 2 microbumps + ESD 24.9 fF per pad",
+   "bit_time_ps": 125.0,
+   "closing_length_mm": 5.90625,
+   "regime": {
+    "rdl_r_ohm_per_mm": 8.39,
+    "rdl_c_ff_per_mm": 151.184,
+    "distributed_rc_ps": 7.71207,
+    "share_of_bit_time": 0.0616966,
+    "length_mm_at_limit": 5.09248,
+    "limit": "distributed RC delay 10% of the bit time"
+   }
+  },
+  {
+   "config": "hybrid_bond_3d",
+   "label": "2. 3D hybrid-bonded SRAM on logic",
+   "role": "bonded die sram_die to logic",
+   "kind": "hybrid_bond_3d",
+   "technology": "45nm",
+   "geom": {
+    "clock_ghz": 0.5,
+    "pitch_um": 9.0
+   },
+   "esd": {
+    "model": "cdm",
+    "target_v": 5,
+    "cdm_die": "small"
+   },
+   "uses": [
+    "2. 3D hybrid-bonded SRAM on logic: bonded die sram_die to logic"
+   ],
+   "vdd": 1.1,
+   "activity": 0.5,
+   "c_channel_ff": 10.7165,
+   "c_esd_ff_per_pad": 4.15181,
+   "c_rdl_ff": 0.0,
+   "esd_share_of_channel": 0.774847,
+   "hand_capacitance_ff": {
+    "bond": 2.41284,
+    "landing stub": 0.0,
+    "two ESD cells": 8.30361
+   },
+   "hand_c_channel_ff": 10.7165,
+   "hand_switching_capacitance_ff": 10.7165,
+   "hand_wire_pj_per_bit": 0.00324173,
+   "model_wire_pj_per_bit": 0.00324173,
+   "driver_pj_per_bit": 0.00106006,
+   "receiver_pj_per_bit": 0.00211134,
+   "clocked_pj_per_bit": 0.0,
+   "leakage_uw_per_lane": 0.194215,
+   "energy_pj_per_bit": 0.00641312,
+   "energy_pj_per_bit_without_esd": 0.00305343,
+   "delay_ps": 23.2078,
+   "delay_ps_without_esd": 13.931,
+   "max_lane_rate_gbps": 13.6227,
+   "lane_rate_gbps": 0.5,
+   "driver_taper": [],
+   "driver_size": 1.05463,
+   "channel": "hybrid_bond p=9.0 um (+0.0 um M6 stub) + ESD 4.15 fF per pad",
+   "bit_time_ps": 2000.0
+  },
+  {
+   "config": "microbump_3d",
+   "label": "3. 3D microbump-stacked DRAM",
+   "role": "memory tier hbm (hbm4_declared)",
+   "kind": "microbump_3d",
+   "technology": "45nm",
+   "geom": {
+    "clock_ghz": 8,
+    "pitch_um": 50.0
+   },
+   "esd": {
+    "model": "cdm",
+    "target_v": 30,
+    "cdm_die": "small"
+   },
+   "uses": [
+    "3. 3D microbump-stacked DRAM: memory tier hbm (hbm4_declared)"
+   ],
+   "vdd": 1.1,
+   "activity": 0.5,
+   "c_channel_ff": 58.1214,
+   "c_esd_ff_per_pad": 24.9108,
+   "c_rdl_ff": 0.0,
+   "esd_share_of_channel": 0.8572,
+   "hand_capacitance_ff": {
+    "bond": 8.29973,
+    "landing stub": 0.0,
+    "two ESD cells": 49.8217
+   },
+   "hand_c_channel_ff": 58.1214,
+   "hand_switching_capacitance_ff": 58.1214,
+   "hand_wire_pj_per_bit": 0.0175817,
+   "model_wire_pj_per_bit": 0.0175817,
+   "driver_pj_per_bit": 0.00268041,
+   "receiver_pj_per_bit": 0.00328853,
+   "clocked_pj_per_bit": 0.0,
+   "leakage_uw_per_lane": 0.346595,
+   "energy_pj_per_bit": 0.0235507,
+   "energy_pj_per_bit_without_esd": 0.00543488,
+   "delay_ps": 39.3143,
+   "delay_ps_without_esd": 20.5162,
+   "max_lane_rate_gbps": 10.7834,
+   "lane_rate_gbps": 8.0,
+   "driver_taper": [],
+   "driver_size": 2.66669,
+   "channel": "microbump p=50.0 um (+0.0 um M6 stub) + ESD 24.9 fF per pad",
+   "bit_time_ps": 125.0
+  },
+  {
+   "config": "chiplets_4x",
+   "label": "4. Four chiplets, UCIe-class links",
+   "role": "network level d2d access",
+   "kind": "interposer_25d",
+   "technology": "45nm",
+   "geom": {
+    "clock_ghz": 8.0,
+    "length_mm": 2,
+    "rdl_resistivity_ohm_m": 1.678e-08
+   },
+   "esd": {
+    "model": "cdm",
+    "target_v": 30,
+    "cdm_die": "small"
+   },
+   "uses": [
+    "4. Four chiplets, UCIe-class links: network level d2d access"
+   ],
+   "vdd": 1.1,
+   "activity": 0.5,
+   "c_channel_ff": 368.789,
+   "c_esd_ff_per_pad": 24.9108,
+   "c_rdl_ff": 302.368,
+   "esd_share_of_channel": 0.135095,
+   "hand_capacitance_ff": {
+    "RDL": 302.368,
+    "two microbumps": 16.5995,
+    "two ESD cells": 49.8217
+   },
+   "hand_c_channel_ff": 368.789,
+   "hand_switching_capacitance_ff": 368.789,
+   "hand_wire_pj_per_bit": 0.111559,
+   "model_wire_pj_per_bit": 0.111559,
+   "driver_pj_per_bit": 0.0149514,
+   "receiver_pj_per_bit": 0.00459815,
+   "clocked_pj_per_bit": 0.0,
+   "leakage_uw_per_lane": 1.50058,
+   "energy_pj_per_bit": 0.131108,
+   "energy_pj_per_bit_without_esd": 0.113917,
+   "delay_ps": 63.7318,
+   "delay_ps_without_esd": 63.7496,
+   "max_lane_rate_gbps": 8.19431,
+   "lane_rate_gbps": 8.0,
+   "driver_taper": [
+    3.38908
+   ],
+   "driver_size": 11.4858,
+   "channel": "interposer RDL 2000 um + 2 microbumps + ESD 24.9 fF per pad",
+   "bit_time_ps": 125.0,
+   "closing_length_mm": 5.90625,
+   "regime": {
+    "rdl_r_ohm_per_mm": 8.39,
+    "rdl_c_ff_per_mm": 151.184,
+    "distributed_rc_ps": 1.92802,
+    "share_of_bit_time": 0.0154241,
+    "length_mm_at_limit": 5.09248,
+    "limit": "distributed RC delay 10% of the bit time"
+   }
+  }
+ ]
+}

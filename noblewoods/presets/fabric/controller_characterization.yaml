@@ -1,0 +1,1282 @@
+{
+  "lpddr5_active_2ck": {
+    "compact": {
+      "interface": "lpddr5_active_2ck",
+      "clock_ns": 2.5,
+      "geometry": {
+        "banks": 16,
+        "bank_groups": 4,
+        "dq_bits": 16,
+        "data_bits": 256,
+        "address_bits": 26,
+        "pin_transfers_per_clock": 8
+      },
+      "timing_ns": {
+        "tRCD_read": 18.75,
+        "tRCD_write": 18.75,
+        "tRAS": 42.5,
+        "tRP": 18.75,
+        "tRC": 61.25,
+        "tRTP": 7.5,
+        "tWR": 35.0,
+        "tCL": 21.25,
+        "tCWL": 11.25,
+        "tFAW": 20.0,
+        "tRRD_S": 5.0,
+        "tRRD_L": 5.0,
+        "tCCD_S": 2.5,
+        "tCCD_L": 5.0,
+        "tCCD_write_S": 2.5,
+        "tCCD_write_L": 5.0,
+        "tWTR_S": 6.25,
+        "tWTR_L": 12.5,
+        "tRFC_all": 210.0,
+        "tREFI": 3905.0,
+        "tRTW": 13.75
+      },
+      "read_latency_cycles": 11,
+      "write_latency_cycles": 6,
+      "openroad_version": "26Q4-2853-g93e80ffb10",
+      "area_mm2": 0.113188,
+      "std_cells_mm2": 0.0400359,
+      "min_period_ns": 1.26767,
+      "setup_slack_ns": 1.23233,
+      "hold_slack_ns": 1.21795e-06,
+      "leakage_w": 0.000732215,
+      "idle_dynamic_w": 0.009891190000000001,
+      "request_cycles": 3,
+      "response_cycles": 0,
+      "column_issue_cycles": 2,
+      "activity_pj_per_burst": {
+        "read": 6.2089749999999855,
+        "write": 6.686333593749987,
+        "gather": 314.06046078124984
+      },
+      "evidence": {
+        "read-1": {
+          "elapsed_ps": 6802500,
+          "completed_bursts": 160,
+          "first_request_to_ca_cycles": 33,
+          "max_outstanding": 1,
+          "command_counts": {
+            "011": 4,
+            "101": 160,
+            "010": 3,
+            "001": 1
+          },
+          "activity": {
+            "annotated_pins": 67506,
+            "missing_drivers": 0
+          },
+          "event_sha256": "7b6f2f824e32a8441e942fb732aca93d8e0f94ff9f77256f10b4222c0069c954",
+          "warm_request_to_column_cycles": [
+            3
+          ],
+          "column_to_native_read_cycles": [
+            10.0
+          ],
+          "native_to_consumer_cycles": [
+            0,
+            1,
+            3,
+            4,
+            5
+          ],
+          "maximum_refresh_gap_ns": 3937.5,
+          "consumer_queue_high_water_words": 1,
+          "incremental_pj_per_burst": 26.782717968749957,
+          "read_cycles_min_median_max": [
+            13,
+            51,
+            110
+          ]
+        },
+        "read-4": {
+          "elapsed_ps": 2005000,
+          "completed_bursts": 160,
+          "first_request_to_ca_cycles": 33,
+          "max_outstanding": 4,
+          "command_counts": {
+            "011": 3,
+            "101": 160,
+            "010": 2
+          },
+          "activity": {
+            "annotated_pins": 67506,
+            "missing_drivers": 0
+          },
+          "event_sha256": "4e8b709385a9c69ec014666a92967922b71e943af1f498ce4b802165ee0afa04",
+          "warm_request_to_column_cycles": [
+            3,
+            4,
+            5,
+            6,
+            8,
+            9,
+            10,
+            14,
+            42,
+            43,
+            44
+          ],
+          "column_to_native_read_cycles": [
+            10.0
+          ],
+          "native_to_consumer_cycles": [
+            0,
+            2,
+            3,
+            4,
+            5,
+            9,
+            10,
+            11,
+            12
+          ],
+          "maximum_refresh_gap_ns": 2005.0,
+          "consumer_queue_high_water_words": 4,
+          "incremental_pj_per_burst": 9.858209062499995,
+          "read_cycles_min_median_max": [
+            13,
+            24,
+            54
+          ]
+        },
+        "read-32": {
+          "elapsed_ps": 1010000,
+          "completed_bursts": 160,
+          "first_request_to_ca_cycles": 33,
+          "max_outstanding": 15,
+          "command_counts": {
+            "011": 3,
+            "101": 160,
+            "010": 2
+          },
+          "activity": {
+            "annotated_pins": 67506,
+            "missing_drivers": 0
+          },
+          "event_sha256": "ec77eff4e4da52fd6be7d56744dd0abdafc17da9ce261b65a4f3baaaf1ff65ce",
+          "warm_request_to_column_cycles": [
+            18,
+            35,
+            42,
+            43,
+            44,
+            45,
+            46,
+            47,
+            48,
+            49
+          ],
+          "column_to_native_read_cycles": [
+            10.0
+          ],
+          "native_to_consumer_cycles": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "maximum_refresh_gap_ns": 1010.0,
+          "consumer_queue_high_water_words": 7,
+          "incremental_pj_per_burst": 6.2089749999999855,
+          "read_cycles_min_median_max": [
+            28,
+            54,
+            59
+          ]
+        },
+        "write-32": {
+          "elapsed_ps": 1112500,
+          "completed_bursts": 160,
+          "first_request_to_ca_cycles": 33,
+          "max_outstanding": 12,
+          "command_counts": {
+            "011": 3,
+            "100": 160,
+            "010": 2
+          },
+          "activity": {
+            "annotated_pins": 67506,
+            "missing_drivers": 0
+          },
+          "event_sha256": "2284127086a62c0c1f9981a648cb4964c2490b0d2dc6e5d24bf80b9fecf89516",
+          "warm_request_to_column_cycles": [],
+          "column_to_native_read_cycles": [],
+          "native_to_consumer_cycles": [],
+          "maximum_refresh_gap_ns": 1112.5,
+          "consumer_queue_high_water_words": 0,
+          "incremental_pj_per_burst": 6.686333593749987,
+          "write_cycles_min_median_max": [
+            23,
+            60,
+            64
+          ]
+        },
+        "gather-4": {
+          "elapsed_ps": 8322500,
+          "completed_bursts": 160,
+          "first_request_to_ca_cycles": 33,
+          "max_outstanding": 2,
+          "command_counts": {
+            "011": 162,
+            "101": 160,
+            "010": 125,
+            "001": 2
+          },
+          "activity": {
+            "annotated_pins": 67506,
+            "missing_drivers": 0
+          },
+          "event_sha256": "8419eee167258716dedbbf8534e0436e9cce154914b9008d8a70e312af6d82ad",
+          "warm_request_to_column_cycles": [],
+          "column_to_native_read_cycles": [
+            10.0
+          ],
+          "native_to_consumer_cycles": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "maximum_refresh_gap_ns": 3997.5,
+          "consumer_queue_high_water_words": 1,
+          "incremental_pj_per_burst": 314.06046078124984,
+          "read_cycles_min_median_max": [
+            23,
+            51,
+            144
+          ]
+        },
+        "mixed-32": {
+          "elapsed_ps": 1155000,
+          "completed_bursts": 160,
+          "first_request_to_ca_cycles": 33,
+          "max_outstanding": 15,
+          "command_counts": {
+            "011": 3,
+            "101": 128,
+            "100": 32,
+            "010": 2
+          },
+          "activity": {
+            "annotated_pins": 67506,
+            "missing_drivers": 0
+          },
+          "event_sha256": "977bc68d660ad1725a63ec40e8f595efedac50bb7b71d31297a5efe9a2fc6306",
+          "warm_request_to_column_cycles": [
+            18,
+            42,
+            43,
+            44,
+            45,
+            46,
+            47,
+            48,
+            49,
+            55
+          ],
+          "column_to_native_read_cycles": [
+            10.0
+          ],
+          "native_to_consumer_cycles": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11
+          ],
+          "maximum_refresh_gap_ns": 1155.0,
+          "consumer_queue_high_water_words": 6,
+          "incremental_pj_per_burst": 6.674384062499996,
+          "read_cycles_min_median_max": [
+            28,
+            55,
+            65
+          ],
+          "write_cycles_min_median_max": [
+            23,
+            32,
+            32
+          ]
+        },
+        "maintenance-32": {
+          "elapsed_ps": 4702500,
+          "completed_bursts": 640,
+          "first_request_to_ca_cycles": 33,
+          "max_outstanding": 15,
+          "command_counts": {
+            "011": 11,
+            "101": 480,
+            "100": 160,
+            "010": 10,
+            "001": 1
+          },
+          "activity": {
+            "annotated_pins": 67506,
+            "missing_drivers": 0
+          },
+          "event_sha256": "c44b5ed68fcf1e0e40e541df205fff33e7629ef35104b46a77154bbbf5df8f45",
+          "warm_request_to_column_cycles": [
+            18,
+            42,
+            43,
+            44,
+            45,
+            46,
+            47,
+            48,
+            49,
+            55,
+            188
+          ],
+          "column_to_native_read_cycles": [
+            10.0
+          ],
+          "native_to_consumer_cycles": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "maximum_refresh_gap_ns": 3982.5,
+          "consumer_queue_high_water_words": 7,
+          "incremental_pj_per_burst": 6.442792382812489,
+          "read_cycles_min_median_max": [
+            28,
+            56,
+            198
+          ],
+          "write_cycles_min_median_max": [
+            23,
+            32,
+            156
+          ]
+        },
+        "idle-1": {
+          "elapsed_ps": 15620000,
+          "completed_bursts": 0,
+          "first_request_to_ca_cycles": null,
+          "max_outstanding": 0,
+          "command_counts": {
+            "010": 3,
+            "001": 3
+          },
+          "activity": {
+            "annotated_pins": 67506,
+            "missing_drivers": 0
+          },
+          "event_sha256": "9ad4b97082a11342776c8e6bd4f9eff43503199b61f34cfeb0a203200ed5ec8c",
+          "warm_request_to_column_cycles": [],
+          "column_to_native_read_cycles": [],
+          "native_to_consumer_cycles": [],
+          "maximum_refresh_gap_ns": 3937.5,
+          "consumer_queue_high_water_words": 0
+        },
+        "dependency-8": {
+          "elapsed_ps": 6647500,
+          "completed_bursts": 160,
+          "first_request_to_ca_cycles": 33,
+          "max_outstanding": 4,
+          "command_counts": {
+            "011": 41,
+            "100": 80,
+            "101": 80,
+            "010": 34,
+            "001": 1
+          },
+          "activity": {
+            "annotated_pins": 67506,
+            "missing_drivers": 0
+          },
+          "event_sha256": "eaa61b3ff9e2da1291b93949ae13184b25a535a804e18b296c9aadbed55da411",
+          "warm_request_to_column_cycles": [
+            4,
+            6,
+            8
+          ],
+          "column_to_native_read_cycles": [
+            10.0
+          ],
+          "native_to_consumer_cycles": [
+            0,
+            6,
+            9,
+            10,
+            11,
+            12
+          ],
+          "maximum_refresh_gap_ns": 3942.5,
+          "consumer_queue_high_water_words": 3,
+          "incremental_pj_per_burst": 91.68813656249992,
+          "read_cycles_min_median_max": [
+            14,
+            16,
+            18
+          ],
+          "write_cycles_min_median_max": [
+            9,
+            26,
+            150
+          ]
+        },
+        "phased-8": {
+          "elapsed_ps": 1690000,
+          "completed_bursts": 160,
+          "first_request_to_ca_cycles": 33,
+          "max_outstanding": 8,
+          "command_counts": {
+            "011": 10,
+            "101": 128,
+            "010": 8,
+            "100": 32
+          },
+          "activity": {
+            "annotated_pins": 67506,
+            "missing_drivers": 0
+          },
+          "event_sha256": "e980fcfc2d733927944efff101ce41b44c204b4de88efa2d0b84b499d4a88e0c",
+          "warm_request_to_column_cycles": [
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            42,
+            43,
+            44,
+            45,
+            46,
+            47,
+            48
+          ],
+          "column_to_native_read_cycles": [
+            10.0
+          ],
+          "native_to_consumer_cycles": [
+            0,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "maximum_refresh_gap_ns": 1690.0,
+          "consumer_queue_high_water_words": 7,
+          "incremental_pj_per_burst": 10.033952499999996,
+          "read_cycles_min_median_max": [
+            13,
+            27,
+            58
+          ],
+          "write_cycles_min_median_max": [
+            8,
+            14,
+            37
+          ]
+        }
+      },
+      "source": "LiteDRAM native LPDDR5 on the pinned Nangate45 route. Warm request-to-column issue comes from recorded address-matched row hits. DFI data and the native read are observed on the same controller edge because the crossbar data projection is combinational. The downstream credit-controlled consumer holds tagged returns independently of the native controller. https://github.com/enjoy-digital/litedram/blob/17c5b519091b4b13e53b3df00c9be17f70139ecd/litedram/core/crossbar.py"
+    },
+    "buffered": {
+      "interface": "lpddr5_active_2ck",
+      "clock_ns": 2.5,
+      "geometry": {
+        "banks": 16,
+        "bank_groups": 4,
+        "dq_bits": 16,
+        "data_bits": 256,
+        "address_bits": 26,
+        "pin_transfers_per_clock": 8
+      },
+      "timing_ns": {
+        "tRCD_read": 18.75,
+        "tRCD_write": 18.75,
+        "tRAS": 42.5,
+        "tRP": 18.75,
+        "tRC": 61.25,
+        "tRTP": 7.5,
+        "tWR": 35.0,
+        "tCL": 21.25,
+        "tCWL": 11.25,
+        "tFAW": 20.0,
+        "tRRD_S": 5.0,
+        "tRRD_L": 5.0,
+        "tCCD_S": 2.5,
+        "tCCD_L": 5.0,
+        "tCCD_write_S": 2.5,
+        "tCCD_write_L": 5.0,
+        "tWTR_S": 6.25,
+        "tWTR_L": 12.5,
+        "tRFC_all": 210.0,
+        "tREFI": 3905.0,
+        "tRTW": 13.75
+      },
+      "read_latency_cycles": 11,
+      "write_latency_cycles": 6,
+      "openroad_version": "26Q4-2853-g93e80ffb10",
+      "area_mm2": 0.118832,
+      "std_cells_mm2": 0.0423294,
+      "min_period_ns": 1.42619,
+      "setup_slack_ns": 1.07381,
+      "hold_slack_ns": 1.40969e-06,
+      "leakage_w": 0.000762492,
+      "idle_dynamic_w": 0.010497099999999999,
+      "request_cycles": 4,
+      "response_cycles": 0,
+      "column_issue_cycles": 2,
+      "activity_pj_per_burst": {
+        "read": 6.734995625000005,
+        "write": 7.243696093750006,
+        "gather": 248.07378750000007
+      },
+      "evidence": {
+        "read-1": {
+          "elapsed_ps": 6802500,
+          "completed_bursts": 160,
+          "first_request_to_ca_cycles": 33,
+          "max_outstanding": 1,
+          "command_counts": {
+            "011": 4,
+            "101": 160,
+            "010": 3,
+            "001": 1
+          },
+          "activity": {
+            "annotated_pins": 70712,
+            "missing_drivers": 0
+          },
+          "event_sha256": "8e97e40131ccd8cfa48087861eebb4c03851508958848079b5e30f7dc0f0451d",
+          "warm_request_to_column_cycles": [
+            4
+          ],
+          "column_to_native_read_cycles": [
+            10.0
+          ],
+          "native_to_consumer_cycles": [
+            0,
+            2
+          ],
+          "maximum_refresh_gap_ns": 3937.5,
+          "consumer_queue_high_water_words": 1,
+          "incremental_pj_per_burst": 29.005860000000023,
+          "read_cycles_min_median_max": [
+            14,
+            51,
+            110
+          ]
+        },
+        "read-4": {
+          "elapsed_ps": 2010000,
+          "completed_bursts": 160,
+          "first_request_to_ca_cycles": 33,
+          "max_outstanding": 4,
+          "command_counts": {
+            "011": 3,
+            "101": 160,
+            "010": 2
+          },
+          "activity": {
+            "annotated_pins": 70712,
+            "missing_drivers": 0
+          },
+          "event_sha256": "78eb5b67b266923472c31fd70aa01dea87b0ad0a68920254ae96fd77d72039e9",
+          "warm_request_to_column_cycles": [
+            4,
+            5,
+            6,
+            7,
+            14,
+            22,
+            23,
+            24,
+            42,
+            43,
+            44
+          ],
+          "column_to_native_read_cycles": [
+            10.0
+          ],
+          "native_to_consumer_cycles": [
+            0,
+            1,
+            2,
+            3,
+            8,
+            9,
+            10,
+            11
+          ],
+          "maximum_refresh_gap_ns": 2010.0,
+          "consumer_queue_high_water_words": 4,
+          "incremental_pj_per_burst": 10.57599187500002,
+          "read_cycles_min_median_max": [
+            14,
+            32,
+            54
+          ]
+        },
+        "read-32": {
+          "elapsed_ps": 1010000,
+          "completed_bursts": 160,
+          "first_request_to_ca_cycles": 33,
+          "max_outstanding": 16,
+          "command_counts": {
+            "011": 3,
+            "101": 160,
+            "010": 2
+          },
+          "activity": {
+            "annotated_pins": 70712,
+            "missing_drivers": 0
+          },
+          "event_sha256": "ab499e90309c79a7e557da3014281b6ef0170b309cda45ec8ad84e4f7e04e615",
+          "warm_request_to_column_cycles": [
+            20,
+            37,
+            42,
+            43,
+            44,
+            45,
+            46,
+            47,
+            48,
+            49,
+            50
+          ],
+          "column_to_native_read_cycles": [
+            10.0
+          ],
+          "native_to_consumer_cycles": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "maximum_refresh_gap_ns": 1010.0,
+          "consumer_queue_high_water_words": 7,
+          "incremental_pj_per_burst": 6.734995625000005,
+          "read_cycles_min_median_max": [
+            30,
+            55,
+            60
+          ]
+        },
+        "write-32": {
+          "elapsed_ps": 1112500,
+          "completed_bursts": 160,
+          "first_request_to_ca_cycles": 33,
+          "max_outstanding": 13,
+          "command_counts": {
+            "011": 3,
+            "100": 160,
+            "010": 2
+          },
+          "activity": {
+            "annotated_pins": 70712,
+            "missing_drivers": 0
+          },
+          "event_sha256": "f611a13e5a6500ebce03b2f4d52e589f8cbf334230a0fc1dba58974bffe03714",
+          "warm_request_to_column_cycles": [],
+          "column_to_native_read_cycles": [],
+          "native_to_consumer_cycles": [],
+          "maximum_refresh_gap_ns": 1112.5,
+          "consumer_queue_high_water_words": 0,
+          "incremental_pj_per_burst": 7.243696093750006,
+          "write_cycles_min_median_max": [
+            25,
+            60,
+            65
+          ]
+        },
+        "gather-4": {
+          "elapsed_ps": 5300000,
+          "completed_bursts": 160,
+          "first_request_to_ca_cycles": 33,
+          "max_outstanding": 4,
+          "command_counts": {
+            "011": 162,
+            "101": 160,
+            "010": 131,
+            "001": 1
+          },
+          "activity": {
+            "annotated_pins": 70712,
+            "missing_drivers": 0
+          },
+          "event_sha256": "e30b66898316eb9ce7b16df14d9dfc27098d5ee5ef7fcff4f1dfa0ac27fce917",
+          "warm_request_to_column_cycles": [],
+          "column_to_native_read_cycles": [
+            10.0
+          ],
+          "native_to_consumer_cycles": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "maximum_refresh_gap_ns": 3972.5,
+          "consumer_queue_high_water_words": 2,
+          "incremental_pj_per_burst": 248.07378750000007,
+          "read_cycles_min_median_max": [
+            24,
+            35,
+            151
+          ]
+        },
+        "mixed-32": {
+          "elapsed_ps": 1155000,
+          "completed_bursts": 160,
+          "first_request_to_ca_cycles": 33,
+          "max_outstanding": 16,
+          "command_counts": {
+            "011": 3,
+            "101": 128,
+            "100": 32,
+            "010": 2
+          },
+          "activity": {
+            "annotated_pins": 70712,
+            "missing_drivers": 0
+          },
+          "event_sha256": "5442b5153d845fc869482a18c9beaa229a473ab8d473794ab2c2049e320d8d43",
+          "warm_request_to_column_cycles": [
+            20,
+            42,
+            43,
+            44,
+            45,
+            46,
+            47,
+            48,
+            49,
+            50,
+            57
+          ],
+          "column_to_native_read_cycles": [
+            10.0
+          ],
+          "native_to_consumer_cycles": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11
+          ],
+          "maximum_refresh_gap_ns": 1155.0,
+          "consumer_queue_high_water_words": 6,
+          "incremental_pj_per_burst": 7.241994375000019,
+          "read_cycles_min_median_max": [
+            30,
+            56,
+            67
+          ],
+          "write_cycles_min_median_max": [
+            25,
+            34,
+            34
+          ]
+        },
+        "maintenance-32": {
+          "elapsed_ps": 4702500,
+          "completed_bursts": 640,
+          "first_request_to_ca_cycles": 33,
+          "max_outstanding": 16,
+          "command_counts": {
+            "011": 11,
+            "101": 480,
+            "100": 160,
+            "010": 10,
+            "001": 1
+          },
+          "activity": {
+            "annotated_pins": 70712,
+            "missing_drivers": 0
+          },
+          "event_sha256": "3b545341c6ef977983ed5e12570e68a4f65994f4708ba835107d4e936e30f19a",
+          "warm_request_to_column_cycles": [
+            20,
+            42,
+            43,
+            44,
+            45,
+            46,
+            47,
+            48,
+            49,
+            50,
+            57,
+            190
+          ],
+          "column_to_native_read_cycles": [
+            10.0
+          ],
+          "native_to_consumer_cycles": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "maximum_refresh_gap_ns": 3982.5,
+          "consumer_queue_high_water_words": 7,
+          "incremental_pj_per_burst": 7.000552968750003,
+          "read_cycles_min_median_max": [
+            30,
+            56,
+            200
+          ],
+          "write_cycles_min_median_max": [
+            25,
+            34,
+            158
+          ]
+        },
+        "idle-1": {
+          "elapsed_ps": 15620000,
+          "completed_bursts": 0,
+          "first_request_to_ca_cycles": null,
+          "max_outstanding": 0,
+          "command_counts": {
+            "010": 3,
+            "001": 3
+          },
+          "activity": {
+            "annotated_pins": 70712,
+            "missing_drivers": 0
+          },
+          "event_sha256": "9ad4b97082a11342776c8e6bd4f9eff43503199b61f34cfeb0a203200ed5ec8c",
+          "warm_request_to_column_cycles": [],
+          "column_to_native_read_cycles": [],
+          "native_to_consumer_cycles": [],
+          "maximum_refresh_gap_ns": 3937.5,
+          "consumer_queue_high_water_words": 0
+        },
+        "dependency-8": {
+          "elapsed_ps": 5062500,
+          "completed_bursts": 160,
+          "first_request_to_ca_cycles": 33,
+          "max_outstanding": 4,
+          "command_counts": {
+            "011": 40,
+            "100": 80,
+            "101": 80,
+            "010": 33,
+            "001": 1
+          },
+          "activity": {
+            "annotated_pins": 70712,
+            "missing_drivers": 0
+          },
+          "event_sha256": "34264cedf506fede8c73c3567400a44182f5ab70ea970db466913fac859ce467",
+          "warm_request_to_column_cycles": [
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "column_to_native_read_cycles": [
+            10.0
+          ],
+          "native_to_consumer_cycles": [
+            0,
+            1,
+            5,
+            6,
+            7,
+            8,
+            10,
+            11,
+            12
+          ],
+          "maximum_refresh_gap_ns": 3937.5,
+          "consumer_queue_high_water_words": 4,
+          "incremental_pj_per_burst": 78.71428125000007,
+          "read_cycles_min_median_max": [
+            15,
+            17,
+            19
+          ],
+          "write_cycles_min_median_max": [
+            10,
+            37,
+            124
+          ]
+        },
+        "phased-8": {
+          "elapsed_ps": 1692500,
+          "completed_bursts": 160,
+          "first_request_to_ca_cycles": 33,
+          "max_outstanding": 8,
+          "command_counts": {
+            "011": 10,
+            "101": 128,
+            "010": 8,
+            "100": 32
+          },
+          "activity": {
+            "annotated_pins": 70712,
+            "missing_drivers": 0
+          },
+          "event_sha256": "0b4835d3eb02f06bcbb77beaa57447e80d411e292a12b07dfe0f346ed9ff3dea",
+          "warm_request_to_column_cycles": [
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            42,
+            43,
+            44,
+            45,
+            46,
+            47,
+            48
+          ],
+          "column_to_native_read_cycles": [
+            10.0
+          ],
+          "native_to_consumer_cycles": [
+            0,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "maximum_refresh_gap_ns": 1692.5,
+          "consumer_queue_high_water_words": 7,
+          "incremental_pj_per_burst": 10.90710468750002,
+          "read_cycles_min_median_max": [
+            14,
+            28,
+            58
+          ],
+          "write_cycles_min_median_max": [
+            9,
+            16,
+            37
+          ]
+        }
+      },
+      "source": "LiteDRAM native LPDDR5 on the pinned Nangate45 route. Warm request-to-column issue comes from recorded address-matched row hits. DFI data and the native read are observed on the same controller edge because the crossbar data projection is combinational. The downstream credit-controlled consumer holds tagged returns independently of the native controller. https://github.com/enjoy-digital/litedram/blob/17c5b519091b4b13e53b3df00c9be17f70139ecd/litedram/core/crossbar.py"
+    }
+  },
+  "hbm_ddr_logic": {
+    "compact": {
+      "clock_ns": 1.53846153846,
+      "openroad_version": "26Q4-2853-g93e80ffb10",
+      "area_mm2": 0.215361,
+      "std_cells_mm2": 0.0767333,
+      "min_period_ns": 1.43011,
+      "setup_slack_ns": 0.108391,
+      "hold_slack_ns": 3.75159e-08,
+      "leakage_w": 0.00142857,
+      "idle_dynamic_w": 0.029580000000000002,
+      "geometry": {
+        "banks": 32,
+        "data_bits": 256,
+        "address_bits": 25
+      },
+      "request_cycles": 3,
+      "response_cycles": 1,
+      "activity_pj_per_burst": {
+        "read": 7.692572304999972,
+        "write": 8.463787024999975,
+        "gather": 415.7889162775001
+      },
+      "evidence": {
+        "read-1": {
+          "elapsed_ps": 3418974,
+          "completed_bursts": 160,
+          "first_request_to_ca_cycles": 33,
+          "activity": {
+            "annotated_pins": 135998,
+            "missing_drivers": 0
+          },
+          "event_sha256": "520f0b815e48a013488c7ba8da8d699404de04e35da6a73d6237a4eccb63b84a",
+          "incremental_pj_per_burst": 23.28534979874998
+        },
+        "read-32": {
+          "elapsed_ps": 735164,
+          "completed_bursts": 160,
+          "first_request_to_ca_cycles": 33,
+          "activity": {
+            "annotated_pins": 135998,
+            "missing_drivers": 0
+          },
+          "event_sha256": "8be5fa27292bf26b47152638e7bf97f1fc3b00c3365fc1098c12279b403b3e4b",
+          "incremental_pj_per_burst": 7.692572304999972
+        },
+        "write-32": {
+          "elapsed_ps": 847438,
+          "completed_bursts": 160,
+          "first_request_to_ca_cycles": 33,
+          "activity": {
+            "annotated_pins": 135998,
+            "missing_drivers": 0
+          },
+          "event_sha256": "9aabffa6843ca5def8a5a371c40b6f732807fa82d812d293a1001ca7842238e4",
+          "incremental_pj_per_burst": 8.463787024999975
+        },
+        "gather-4": {
+          "elapsed_ps": 6776428,
+          "completed_bursts": 160,
+          "first_request_to_ca_cycles": 33,
+          "activity": {
+            "annotated_pins": 135998,
+            "missing_drivers": 0
+          },
+          "event_sha256": "c00d54d401aee90bf013ba893895db5727d217cc7e310449429ef22fe5819b6d",
+          "incremental_pj_per_burst": 415.7889162775001
+        },
+        "mixed-32": {
+          "elapsed_ps": 818216,
+          "completed_bursts": 160,
+          "first_request_to_ca_cycles": 33,
+          "activity": {
+            "annotated_pins": 135998,
+            "missing_drivers": 0
+          },
+          "event_sha256": "78bd22341634998d767e516dc6845d871bd88742d4e9e32e4d1ce12bea8aaa46",
+          "incremental_pj_per_burst": 8.122327954999985
+        },
+        "idle-1": {
+          "elapsed_ps": 15601472,
+          "completed_bursts": 0,
+          "activity": {
+            "annotated_pins": 135998,
+            "missing_drivers": 0
+          },
+          "event_sha256": "e7569bf2f04c6e4466173de65b2f2180ab83611efdb09a8f2713c9473a29cd70"
+        },
+        "phased-8": {
+          "elapsed_ps": 1025846,
+          "completed_bursts": 160,
+          "read_cycles": [],
+          "write_cycles": [],
+          "first_request_to_ca_cycles": 33,
+          "max_outstanding": null,
+          "command_counts": null,
+          "activity": {
+            "annotated_pins": 135998,
+            "missing_drivers": 0
+          },
+          "event_sha256": "a153e3d72f28e46eb297f60ec2721229be5c63352fdd254acd3cea7901e11637",
+          "incremental_pj_per_burst": 13.963046367500004
+        }
+      },
+      "source": "Nangate45 detailed route of one 32-bank LiteDRAM scheduler and 256-bit burst path. Matched source and routed event traces and extracted switching activity. Physical HBM row/column bus coordination and dedicated refresh arbitration are priced by the HBM device model."
+    },
+    "buffered": {
+      "clock_ns": 1.53846153846,
+      "openroad_version": "26Q4-2853-g93e80ffb10",
+      "area_mm2": 0.227276,
+      "std_cells_mm2": 0.08141860000000001,
+      "min_period_ns": 1.47441,
+      "setup_slack_ns": 0.0640917,
+      "hold_slack_ns": 7.10427e-08,
+      "leakage_w": 0.00150797,
+      "idle_dynamic_w": 0.0317529,
+      "geometry": {
+        "banks": 32,
+        "data_bits": 256,
+        "address_bits": 25
+      },
+      "request_cycles": 4,
+      "response_cycles": 1,
+      "activity_pj_per_burst": {
+        "read": 7.822144959999998,
+        "write": 8.625329893749988,
+        "gather": 428.3841711824998
+      },
+      "evidence": {
+        "read-1": {
+          "elapsed_ps": 3663516,
+          "completed_bursts": 160,
+          "first_request_to_ca_cycles": 33,
+          "activity": {
+            "annotated_pins": 141796,
+            "missing_drivers": 0
+          },
+          "event_sha256": "718bbc8cce01763286a86044da2656b8639c7b5fa39b11a0f37bbbd666de2aac",
+          "incremental_pj_per_burst": 26.004094507499918
+        },
+        "read-32": {
+          "elapsed_ps": 735164,
+          "completed_bursts": 160,
+          "first_request_to_ca_cycles": 33,
+          "activity": {
+            "annotated_pins": 141796,
+            "missing_drivers": 0
+          },
+          "event_sha256": "03ef76b9131f24186fbed5eec1e8c34f2d07405b3c5bf71a12a292bff58525cf",
+          "incremental_pj_per_burst": 7.822144959999998
+        },
+        "write-32": {
+          "elapsed_ps": 847438,
+          "completed_bursts": 160,
+          "first_request_to_ca_cycles": 33,
+          "activity": {
+            "annotated_pins": 141796,
+            "missing_drivers": 0
+          },
+          "event_sha256": "c2e7902f0d936c333720e1c4f283a45eb71c10a97041147ed484c629433d49f5",
+          "incremental_pj_per_burst": 8.625329893749988
+        },
+        "gather-4": {
+          "elapsed_ps": 4438668,
+          "completed_bursts": 160,
+          "first_request_to_ca_cycles": 33,
+          "activity": {
+            "annotated_pins": 141796,
+            "missing_drivers": 0
+          },
+          "event_sha256": "a65a3a820b91387024955634f77b95c7c19d411727d4eb0e6f3f7044c5e0b807",
+          "incremental_pj_per_burst": 428.3841711824998
+        },
+        "mixed-32": {
+          "elapsed_ps": 818216,
+          "completed_bursts": 160,
+          "first_request_to_ca_cycles": 33,
+          "activity": {
+            "annotated_pins": 141796,
+            "missing_drivers": 0
+          },
+          "event_sha256": "1f30a92dde3c153584ede2f153de323b7ea44d63bcecadc323a62805fe88f988",
+          "incremental_pj_per_burst": 8.288528079999994
+        },
+        "idle-1": {
+          "elapsed_ps": 15601472,
+          "completed_bursts": 0,
+          "activity": {
+            "annotated_pins": 141796,
+            "missing_drivers": 0
+          },
+          "event_sha256": "e7569bf2f04c6e4466173de65b2f2180ab83611efdb09a8f2713c9473a29cd70"
+        },
+        "phased-8": {
+          "elapsed_ps": 1027384,
+          "completed_bursts": 160,
+          "read_cycles": [],
+          "write_cycles": [],
+          "first_request_to_ca_cycles": 33,
+          "max_outstanding": null,
+          "command_counts": null,
+          "activity": {
+            "annotated_pins": 141796,
+            "missing_drivers": 0
+          },
+          "event_sha256": "d495aac217ae9d24ab6603b24727273b079a9a9711b2382cc47c3270bba3f8d3",
+          "incremental_pj_per_burst": 14.796255945000013
+        }
+      },
+      "source": "Nangate45 detailed route of one 32-bank LiteDRAM scheduler and 256-bit burst path. Matched source and routed event traces and extracted switching activity. Physical HBM row/column bus coordination and dedicated refresh arbitration are priced by the HBM device model."
+    }
+  }
+}

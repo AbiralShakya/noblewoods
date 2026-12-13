@@ -1030,7 +1030,8 @@ def load_table(structure: str, path: Optional[Path] = None) -> Dict[str, Any]:
     key = str(p.resolve())
     if key not in _TABLE_CACHE:
         if not p.is_file():
-            raise FileNotFoundError(f"{p} missing. Supply a capacitance table for {structure!r}.")
+            raise FileNotFoundError(f"{p} missing; generate it with "
+                                    f"python physical/fastercap/geom/sweep.py --structure {structure}")
         _TABLE_CACHE[key] = json.loads(p.read_text())
     return _TABLE_CACHE[key]
 
@@ -1077,7 +1078,7 @@ def _interp(points: List[Dict[str, Any]], axes: List[Tuple[str, Any]], query: Di
 
     ``axes``: [(param name, transform)], the transform applied to the axis before interpolating
     (math.log for pitch/width/height: capacitance between grid points then follows a power law).
-    Leave-one-out checks of this rule are in validation/fastercap/summarize.py.
+    Leave-one-out checks of this rule are in validation/fastercap/report.py.
     Returns (values, interpolated?, corner points used).
     """
     grids = {}
@@ -1172,7 +1173,7 @@ def bond_capacitance(pitch_um: float, pad_diameter_um: Optional[float] = None, *
     tabulated neighbour), c_neighbors_fF (per neighbour, by ring: edge, diagonal, ring2_*),
     matrix (fF, conductor order in ``names``), source, interpolated, and the geometry sources.
     Between grid points every quantity is interpolated in log space (power law in pitch); the
-    leave-one-out error of that rule is in validation/fastercap/summarize.py.
+    leave-one-out error of that rule is in validation/fastercap/report.py.
     Raises OutsideTable outside the grid (use :func:`run_hybrid_bond` for exact geometries).
     """
     tab = table or load_table("hybrid_bond")

@@ -17,7 +17,7 @@ a100_pcie:
     NVIDIA A100 80GB PCIe datasheet: 'GPU Memory Bandwidth'
     x 'A100 80GB PCIe' = '1,935GB/s'
   source: "A100 80GB PCIe CUDA-event memory benchmark, 4 GiB HBM arrays"
-  source_sha256: a430268221cb7dd6fcf4a434bde1352f2c3c32b6143f12a9540dc80913e6b219
+  source_sha256: 6fb863d0acb0db3eda6b9b1fe7577260c37eed41db14d5b80e1d6369e79b3dd1
   stream_cases:
     memory_stream.copy.hbm.4294967296B: {bytes_per_s: 1651016406553.657, read_fraction: 0.5, use: true}
     memory_stream.write.hbm.4294967296B: {bytes_per_s: 1769585193954.7798, read_fraction: 0.0, use: true}
@@ -29,6 +29,18 @@ a100_pcie:
         torch.sum is a reduction: on A100 a reduction's bandwidth depends on its launch configuration
         (BabelStream issue #137: Dot 1555 GB/s with the default block count vs 1745 GB/s tuned, same
         GPU), and this board ran the case at 282 W of its 300 W cap. It measures the kernel, not the DRAM; the tuned BabelStream Dot below is used instead.
+  gather_cases:
+    memory_gather.row16B: {row_bytes: 16, rows: 16777216, bytes: 536870912.0, median_s: 0.012433663845062257, index_bytes: 134217728, dram_bytes_read: 1204993000.0}
+    memory_gather.row32B: {row_bytes: 32, rows: 8388608, bytes: 536870912.0, median_s: 0.0062204480171203615, index_bytes: 67108864, dram_bytes_read: 603802000.0}
+    memory_gather.row64B: {row_bytes: 64, rows: 4194304, bytes: 536870912.0, median_s: 0.0031133759021759033, index_bytes: 33554432, dram_bytes_read: 302071000.0}
+    memory_gather.row128B: {row_bytes: 128, rows: 2097152, bytes: 536870912.0, median_s: 0.0015600639581680297, index_bytes: 16777216, dram_bytes_read: 284654000.0}
+    memory_gather.row256B: {row_bytes: 256, rows: 1048576, bytes: 536870912.0, median_s: 0.000783456027507782, index_bytes: 8388608, dram_bytes_read: 276204000.0}
+    memory_gather.row512B: {row_bytes: 512, rows: 524288, bytes: 536870912.0, median_s: 0.0003983359932899475, index_bytes: 4194304, dram_bytes_read: 271998000.0}
+    memory_gather.row1024B: {row_bytes: 1024, rows: 262144, bytes: 536870912.0, median_s: 0.0003577280044555664, index_bytes: 2097152, dram_bytes_read: 269938000.0}
+    memory_gather.row4096B: {row_bytes: 4096, rows: 65536, bytes: 536870912.0, median_s: 0.0003565120100975037, index_bytes: 524288, dram_bytes_read: 268181000.0}
+    memory_gather.row16384B: {row_bytes: 16384, rows: 16384, bytes: 536870912.0, median_s: 0.0003585920035839081, index_bytes: 131072, dram_bytes_read: 266454000.00000003}
+    memory_gather.row65536B: {row_bytes: 65536, rows: 4096, bytes: 536870912.0, median_s: 0.00035393600165843967, index_bytes: 32768, dram_bytes_read: 262992999.99999997}
+
 babelstream_a100_sxm4:
   chip: A100
   technology: hbm2e
@@ -71,7 +83,7 @@ kempner_h100_stream:
 brian_biz_h100:
   chip: H100
   technology: hbm3
-  document: 'B. Woods, "What is an H100 actually doing?", brian.biz/h100'
+  document: 'B. Woods, "What is an H100 actually doing?", brian.biz/h100 (docs/ASSUMPTIONS.md row 18)'
   kernels:
     unknown:
       fraction_of_peak: 0.9075

@@ -1,0 +1,1106 @@
+{
+  "schema": "noblewoods.process.evidence/1",
+  "node": "asap7",
+  "openroad_platform": "asap7",
+  "components": {
+    "inverter": {
+      "status": "characterized reference circuit",
+      "scope": "Xyce BSIM-CMG 107, ASAP7 INVx1 7.5-track RVT CDL at 0.70 V and 25 \u00b0C, 5 ps input edges.",
+      "voltage_v": 0.7,
+      "temperature_c": 25,
+      "fanout": [
+        {
+          "loads": 1,
+          "delay_ps": 2.7724385,
+          "cycle_energy_fj": 0.221605176,
+          "idle_w": 5.11536305e-11
+        },
+        {
+          "loads": 2,
+          "delay_ps": 3.739396,
+          "cycle_energy_fj": 0.393078077,
+          "idle_w": 5.1933406e-11
+        },
+        {
+          "loads": 4,
+          "delay_ps": 5.693043,
+          "cycle_energy_fj": 0.724921807,
+          "idle_w": 5.34934855e-11
+        }
+      ],
+      "source": "https://github.com/The-OpenROAD-Project/asap7_pdk_r1p7/tree/58d72c9d291e186a77468586ab0c43d8a21eda6a",
+      "provenance": {
+        "simulator": "XyceNF Release 7.10.0",
+        "model_sha256": "684708eec0f7d5960be1df6a045de811c8dd2d6b0e1ed7d0f805a3f697f262fc",
+        "cdl_sha256": "444a08c16f5a44b4ec6f64e5ad4112d0dd8ca5a3fe5da7a7644e63f538bf681e"
+      }
+    },
+    "parallel_lane": {
+      "status": "characterized reference circuit",
+      "scope": "16 registered on-die lanes, detailed-route parasitics, ASAP7 RVT at 0.70 V and 25 \u00b0C.",
+      "operating_point": {
+        "voltage_v": 0.7,
+        "temperature_c": 25,
+        "clock_ghz": 2,
+        "lanes": 16
+      },
+      "route": {
+        "core_um2": 35.6044,
+        "standard_cell_um2": 16.6941,
+        "setup_slack_ns": 0.282438,
+        "hold_slack_ns": 0.0496338,
+        "detailed_route_violations": 0
+      },
+      "activity": [
+        {
+          "pattern": "held",
+          "bits_checked": 2048,
+          "transitions": 0,
+          "capture_transitions": 0,
+          "window_ps": [
+            1500,
+            66000
+          ],
+          "period_ps": 500.0,
+          "clock_slots": 129,
+          "fill_slots": 1,
+          "vcd_annotated_pins": 267,
+          "unannotated_pins": 2,
+          "vcd_sha256": "09582949664b1f96f500ee67c334fd8aecd61535c9205ab47aa87d8ad799ab94",
+          "internal_w": 8.53668e-05,
+          "wire_switching_w": 1.99343e-05,
+          "leakage_w": 2.57081e-08,
+          "dynamic_pj_per_useful_bit": 0.0033163676513671874,
+          "dynamic_pj_per_clock_bit": 0.003290659375
+        },
+        {
+          "pattern": "alternating",
+          "bits_checked": 2048,
+          "transitions": 2032,
+          "capture_transitions": 2032,
+          "window_ps": [
+            1500,
+            66000
+          ],
+          "period_ps": 500.0,
+          "clock_slots": 129,
+          "fill_slots": 1,
+          "vcd_annotated_pins": 267,
+          "unannotated_pins": 2,
+          "vcd_sha256": "5180bd00be1dd080bfba97d0e617ca6ed563a473e0ad888938b9b34ab3ff6f3b",
+          "internal_w": 0.00023035,
+          "wire_switching_w": 9.8227e-05,
+          "leakage_w": 2.60403e-08,
+          "dynamic_pj_per_useful_bit": 0.010348250244140624,
+          "dynamic_pj_per_clock_bit": 0.01026803125,
+          "incremental_pj_per_transition": 0.007087251747047244
+        },
+        {
+          "pattern": "pseudorandom",
+          "bits_checked": 2048,
+          "transitions": 1019,
+          "capture_transitions": 1019,
+          "window_ps": [
+            1500,
+            66000
+          ],
+          "period_ps": 500.0,
+          "clock_slots": 129,
+          "fill_slots": 1,
+          "vcd_annotated_pins": 267,
+          "unannotated_pins": 2,
+          "vcd_sha256": "599aa67cdcb09c89728ed0392d6bbee7a6e34a6999b715deef61fefb89ec02d6",
+          "internal_w": 0.000154307,
+          "wire_switching_w": 5.91867e-05,
+          "leakage_w": 2.60406e-08,
+          "dynamic_pj_per_useful_bit": 0.006723800610351563,
+          "dynamic_pj_per_clock_bit": 0.006671678125,
+          "incremental_pj_per_transition": 0.006848304906771345
+        }
+      ],
+      "provenance": {
+        "openroad": "26Q4-2853-g93e80ffb10",
+        "yosys": "0.68+post a5af9d690",
+        "liberty": "ASAP7 7.5-track RVT TT 0.70 V, 25 \u00b0C, ORFS TC",
+        "rtl": "physical/openroad/rtl/nw_link_lane_asap7.v",
+        "stimulus": "physical/openroad/sim/tb_parallel_link.v",
+        "rtl_sha256": "4e297d0af3dd29003de5c8ef17252796c616d0b5292ceeec9414bb9efa3f4eea",
+        "stimulus_sha256": "3340b47154d21d8a0743802917c5ef1d7c649b34efb0c13f19c74659527047f1",
+        "constraint_sha256": "01089f17c27e73ad31db3d48f1ff3bbea16226bc6dab2ab1887ce0323cd2c087",
+        "netlist_sha256": "8113d5109e9ddcd85486340c441b5ce879d42f4ebc0f8c9fc39c48b991bd42ba",
+        "spef_sha256": "2f20560c55cd0e145cdd9cf0e6e62b09b8d2b32b19852f359a790cd306fa0896",
+        "replay_manifest": "asap7_replay.json"
+      },
+      "default_toggle_probability": 0.5
+    },
+    "sram": {
+      "status": "partial characterization",
+      "scope": "ASU 6T122 macro views cover nominal area and timing arcs. Full cycle and idle power are unavailable.",
+      "source": "https://github.com/The-OpenROAD-Project/asap7_sram_0p0/tree/c578d6cf358145705c6dda52320cec1668ce1f0c",
+      "macro": "srambank_128x4x64_6t122",
+      "ports": "1rw",
+      "word_bits": 64,
+      "words": 512,
+      "area_um2": 1244.16,
+      "nominal_voltage_v": 0.7,
+      "nominal_temperature_c": 25,
+      "clk_to_data_ns_range": [
+        0.1343236,
+        0.579756
+      ],
+      "max_min_pulse_width_ns": 0.0328713,
+      "min_period_ns": null,
+      "leakage_w": null,
+      "abstract_sha256": {
+        "lef": "df6d37845bac76a43368b38081ec4fe32712f6a278c9296b4865d9e57a11ea05",
+        "lib": "931027c21451d0928d3e229627e39968bf49f20e5385a5f836ab179518a53aa1",
+        "verilog": "aaba220afc2516f2dc09c149ffbaaf6686ae55aa6e3f227238e7ce5bccc3990b",
+        "gds": "ce46131dc16844ab94ba69ad04e9eac896105d9ef46d2f427c1bde97dc581f94"
+      },
+      "bitcell_hold": [
+        {
+          "temperature_c": 25,
+          "leakage_w_per_bit": 3.6994769e-11
+        },
+        {
+          "temperature_c": 50,
+          "leakage_w_per_bit": 5.3789386e-11
+        },
+        {
+          "temperature_c": 75,
+          "leakage_w_per_bit": 1.06916649e-10
+        },
+        {
+          "temperature_c": 100,
+          "leakage_w_per_bit": 2.52753732e-10
+        }
+      ]
+    },
+    "upper_metal_wires": {
+      "status": "characterized reference geometry",
+      "scope": "ASAP7 M6 and M7 at one and two track pitches and M8 at two track pitches. Nominal three-line stripline between adjacent filled layers.",
+      "source": "https://pages.hmc.edu/harris/research/asap7.pdf",
+      "solver": "FasterCap 6.0.7",
+      "resistance_scope": "Nominal sheet resistance divided by conductor width. Vias priced separately.",
+      "points": [
+        {
+          "geometry": {
+            "layer": "M6",
+            "width_um": 0.032,
+            "spacing_um": 0.032,
+            "thickness_um": 0.064,
+            "ground_planes_um": [
+              0,
+              0.176
+            ],
+            "dielectric_interfaces_um": [
+              0.0048000000000000004,
+              0.112,
+              0.1184
+            ],
+            "relative_permittivities": [
+              42,
+              2.9,
+              42,
+              2.9
+            ],
+            "r_ohm_per_um": 15.625,
+            "adjacent_via_ohm": [
+              11.8,
+              8.2
+            ],
+            "plane_halfwidth_um": 1.1360000000000001
+          },
+          "c_total_ff_per_mm": 304.162,
+          "c_ground_ff_per_mm": 62.39499999999998,
+          "c_adjacent_ff_per_mm_per_neighbor": 120.8835,
+          "max_relative_convergence_difference": 0.0013622886449231439,
+          "solver_input_sha256": "c309c7a120e40b6223eacaeb7abce6ec315809222adac42259983927b905f372"
+        },
+        {
+          "geometry": {
+            "layer": "M6",
+            "width_um": 0.032,
+            "spacing_um": 0.096,
+            "thickness_um": 0.064,
+            "ground_planes_um": [
+              0,
+              0.176
+            ],
+            "dielectric_interfaces_um": [
+              0.0048000000000000004,
+              0.112,
+              0.1184
+            ],
+            "relative_permittivities": [
+              42,
+              2.9,
+              42,
+              2.9
+            ],
+            "r_ohm_per_um": 15.625,
+            "adjacent_via_ohm": [
+              11.8,
+              8.2
+            ],
+            "plane_halfwidth_um": 1.2000000000000002
+          },
+          "c_total_ff_per_mm": 179.613,
+          "c_ground_ff_per_mm": 110.28790000000001,
+          "c_adjacent_ff_per_mm_per_neighbor": 34.662549999999996,
+          "max_relative_convergence_difference": 0.005166931277138961,
+          "solver_input_sha256": "f0c232f70c8458a976350532b344f2a363f32f53abdcb4d2c5d527f93104cd87"
+        },
+        {
+          "geometry": {
+            "layer": "M7",
+            "width_um": 0.032,
+            "spacing_um": 0.032,
+            "thickness_um": 0.064,
+            "ground_planes_um": [
+              0,
+              0.192
+            ],
+            "dielectric_interfaces_um": [
+              0.0064,
+              0.128,
+              0.1344
+            ],
+            "relative_permittivities": [
+              42,
+              2.9,
+              42,
+              2.9
+            ],
+            "r_ohm_per_um": 15.625,
+            "adjacent_via_ohm": [
+              8.2,
+              8.2
+            ],
+            "plane_halfwidth_um": 1.2320000000000002
+          },
+          "c_total_ff_per_mm": 296.437,
+          "c_ground_ff_per_mm": 56.19250000000001,
+          "c_adjacent_ff_per_mm_per_neighbor": 120.12225000000001,
+          "max_relative_convergence_difference": 0.018046198768338018,
+          "solver_input_sha256": "0f8e4c17c7b892d268a1196fc0f204eb257dec2dfbf4f7125ae3283773ad1944"
+        },
+        {
+          "geometry": {
+            "layer": "M7",
+            "width_um": 0.032,
+            "spacing_um": 0.096,
+            "thickness_um": 0.064,
+            "ground_planes_um": [
+              0,
+              0.192
+            ],
+            "dielectric_interfaces_um": [
+              0.0064,
+              0.128,
+              0.1344
+            ],
+            "relative_permittivities": [
+              42,
+              2.9,
+              42,
+              2.9
+            ],
+            "r_ohm_per_um": 15.625,
+            "adjacent_via_ohm": [
+              8.2,
+              8.2
+            ],
+            "plane_halfwidth_um": 1.2960000000000003
+          },
+          "c_total_ff_per_mm": 173.127,
+          "c_ground_ff_per_mm": 101.6558,
+          "c_adjacent_ff_per_mm_per_neighbor": 35.735600000000005,
+          "max_relative_convergence_difference": 0.016546522677505757,
+          "solver_input_sha256": "bed1d32d53b0a9ff158dff7057919f6415f2241fcf3cb6da59645322392ad115"
+        },
+        {
+          "geometry": {
+            "layer": "M8",
+            "width_um": 0.04,
+            "spacing_um": 0.12,
+            "thickness_um": 0.08,
+            "ground_planes_um": [
+              0,
+              0.22400000000000003
+            ],
+            "dielectric_interfaces_um": [
+              0.0064,
+              0.14400000000000002,
+              0.15200000000000002
+            ],
+            "relative_permittivities": [
+              42,
+              2.9,
+              42,
+              2.9
+            ],
+            "r_ohm_per_um": 9.0,
+            "adjacent_via_ohm": [
+              8.2,
+              6.3
+            ],
+            "plane_halfwidth_um": 1.5240000000000002
+          },
+          "c_total_ff_per_mm": 177.12199999999999,
+          "c_ground_ff_per_mm": 108.14409999999998,
+          "c_adjacent_ff_per_mm_per_neighbor": 34.48895,
+          "max_relative_convergence_difference": 0.02533565098386603,
+          "solver_input_sha256": "213f7b93eddedf104c51a672d0728836717299e2545e5ce08b69d8659798a230"
+        }
+      ],
+      "loaded_line_check": {
+        "node": "asap7",
+        "layer": "M7",
+        "driver_ohm": 4102.060759235625,
+        "receiver_ff": 0.3423922654047621,
+        "opposite_switch_ff_per_mm": 536.6815,
+        "points": [
+          {
+            "length_um": 1,
+            "voltage_median_ps": 2.514246,
+            "first_moment_ps": 3.625572722358715,
+            "bound_ps": 7.25114544471743,
+            "mesh_variation": 1.5113875094156456e-05,
+            "passed": true
+          },
+          {
+            "length_um": 10,
+            "voltage_median_ps": 16.63964,
+            "first_moment_ps": 23.941919419256937,
+            "bound_ps": 47.883838838513874,
+            "mesh_variation": 0.00026683269589981764,
+            "passed": true
+          },
+          {
+            "length_um": 100,
+            "voltage_median_ps": 187.1415,
+            "first_moment_ps": 264.46345017730164,
+            "bound_ps": 528.9269003546033,
+            "mesh_variation": 0.002435055826740767,
+            "passed": true
+          }
+        ],
+        "pitch_um": 0.064,
+        "adjacent_via_ohm": [
+          8.2,
+          8.2
+        ],
+        "environment_comparison": {
+          "scope": "Same M7 pitch, length, terminal loads, vias and opposite-switch convention. FasterCap uses 32 nm wires with filled adjacent planes. OpenRCX uses unshielded minimum-width 33 nm LEF wires.",
+          "points": [
+            {
+              "length_um": 10,
+              "bare_r_ohm_per_um": 12.5495,
+              "bare_ground_ff_per_mm": 20.508599999999998,
+              "bare_mutual_total_ff_per_mm": 247.01,
+              "bare_median_ps": 15.924529999999999,
+              "stripline_median_ps": 16.63964,
+              "environment_residual_ps": 0.715110000000001,
+              "stripline_budget_contains_both": true
+            },
+            {
+              "length_um": 100,
+              "bare_r_ohm_per_um": 12.513499999999999,
+              "bare_ground_ff_per_mm": 20.449800000000003,
+              "bare_mutual_total_ff_per_mm": 246.30200000000002,
+              "bare_median_ps": 172.6397,
+              "stripline_median_ps": 187.1415,
+              "environment_residual_ps": 14.501800000000003,
+              "stripline_budget_contains_both": true
+            }
+          ]
+        }
+      },
+      "rejected_points": [
+        {
+          "geometry": {
+            "layer": "M8",
+            "width_um": 0.04,
+            "spacing_um": 0.04,
+            "thickness_um": 0.08,
+            "ground_planes_um": [
+              0,
+              0.22400000000000003
+            ],
+            "dielectric_interfaces_um": [
+              0.0064,
+              0.14400000000000002,
+              0.15200000000000002
+            ],
+            "relative_permittivities": [
+              42,
+              2.9,
+              42,
+              2.9
+            ],
+            "r_ohm_per_um": 9.0,
+            "adjacent_via_ohm": [
+              8.2,
+              6.3
+            ],
+            "plane_halfwidth_um": 1.4440000000000004
+          },
+          "tolerance": 0.05,
+          "relative_changes": {
+            "c_total_fF_per_mm": 0.0639799216840558,
+            "c_ground_fF_per_mm": 0.01818026921111006,
+            "adjacent": 0.0749192163374276
+          },
+          "trial_c_total_ff_per_mm": 304.408,
+          "trial_c_ground_ff_per_mm": 58.690000000000026,
+          "trial_c_mutual_ff_per_mm": 122.859,
+          "solver_input_sha256": "74ba9d20a41bdd7cbc02aaf63796426da202d5dfc64bb86f4e653f2f91ae74c8",
+          "scope": "Excluded from runtime geometry selection.",
+          "wider_plane_trial": {
+            "plane_halfwidth_um": 2.1160000000000005,
+            "c_total_ff_per_mm": 311.17,
+            "c_ground_ff_per_mm": 63.029000000000025,
+            "c_mutual_ff_per_mm": 124.0705,
+            "solver_input_sha256": "1ceaa73a6d23abd6646a1f9e165b6bb39c9ca016e8a686be928697a91aa5d52a"
+          },
+          "further_trial": {
+            "plane_margins": 12,
+            "status": "solver terminated with signal 11 under the 6 GiB process cap"
+          }
+        }
+      ],
+      "provenance": {
+        "replay_manifest": "asap7_replay.json"
+      }
+    },
+    "gemmini_int8_4x4": {
+      "status": "characterized reference circuit",
+      "scope": "4\u00d74 Gemmini INT8 weight-stationary mesh, routed ASAP7 RVT 0.70 V at 25 \u00b0C.",
+      "route": {
+        "period_ns": 1.7,
+        "setup_slack_ns": 0.0510729,
+        "hold_slack_ns": 0.0381491,
+        "standard_cell_um2": 1388.05,
+        "clock_tree_um2": 39.92,
+        "core_um2": 3372.94,
+        "detailed_route_violations": 0
+      },
+      "activity": [
+        {
+          "operand_source": "real",
+          "stimulus_sha256": "687cbe4240364bc91cda49fa8895a18e826e6acbca8d063450eb50cfa3b27d02",
+          "checked_output_elements": 512,
+          "mismatches": 0,
+          "vcd_annotated_pins": 40666,
+          "useful_macs_per_cycle": 16,
+          "active_dynamic_pj_per_cycle": 5.155080000000001,
+          "idle_dynamic_pj_per_cycle": 2.5623437,
+          "incremental_energy_pj_per_mac": 0.16204601875000005,
+          "incremental_weight_load_pj_per_word": 0.032389568749999986,
+          "active_leakage_w": 1.8045e-06
+        },
+        {
+          "operand_source": "real",
+          "stimulus_sha256": "721139b3270e85345e833da3a5b61ab1c09a24e868c5d69d09ba227c591273fc",
+          "checked_output_elements": 512,
+          "mismatches": 0,
+          "vcd_annotated_pins": 40666,
+          "useful_macs_per_cycle": 16,
+          "active_dynamic_pj_per_cycle": 5.2972,
+          "idle_dynamic_pj_per_cycle": 2.5622757,
+          "incremental_energy_pj_per_mac": 0.17093276875000002,
+          "incremental_weight_load_pj_per_word": 0.025334462500000016,
+          "active_leakage_w": 1.80788e-06
+        },
+        {
+          "operand_source": "random",
+          "stimulus_sha256": "bc85c5effde9aef2ff4fea8dfd9c0c9167d969cbcbbeb33091913e278c785c57",
+          "checked_output_elements": 512,
+          "mismatches": 0,
+          "vcd_annotated_pins": 40666,
+          "useful_macs_per_cycle": 16,
+          "active_dynamic_pj_per_cycle": 5.316903,
+          "idle_dynamic_pj_per_cycle": 2.5623607,
+          "incremental_energy_pj_per_mac": 0.17215889374999999,
+          "incremental_weight_load_pj_per_word": 0.03698275625,
+          "active_leakage_w": 1.80654e-06
+        },
+        {
+          "operand_source": "random",
+          "stimulus_sha256": "52b18d00734e3e5d4e74336ddcf1e69c73de99e1a5caffba323717329fd7050c",
+          "checked_output_elements": 512,
+          "mismatches": 0,
+          "vcd_annotated_pins": 40666,
+          "useful_macs_per_cycle": 16,
+          "active_dynamic_pj_per_cycle": 5.282682,
+          "idle_dynamic_pj_per_cycle": 2.5622927,
+          "incremental_energy_pj_per_mac": 0.17002433125000002,
+          "incremental_weight_load_pj_per_word": 0.030075868750000012,
+          "active_leakage_w": 1.80311e-06
+        }
+      ],
+      "provenance": {
+        "openroad": "26Q4-2853-g93e80ffb10",
+        "rtl_sha256": "53aba92868860cadf0e2f3f12376f57a93ddc8aff0ad464fa41165f9097b16ac",
+        "netlist_sha256": "468d5d6527b39d12dcec039d69bffdce1d3647b31857f7c09770dabba71acd7e",
+        "spef_sha256": "78ec496dc5b56b3330ff58b4833ab30d73814beceec1e685209c759c1334b9b8",
+        "sdc_sha256": "be4c045af3f8e6b6098e0eb807e7d9b91d9ae0ff5294a99d97fa797bc4fa8d61",
+        "replay_manifest": "asap7_replay.json"
+      }
+    },
+    "sram_read_column": {
+      "status": "partial characterization with estimated parasitics",
+      "source": "https://github.com/shao-chien-lu/OpenFinRAM/tree/751afff49d7f6ea6071c366732fbbe80c5f4c2e6",
+      "scope": "Single 256-position column with two explicit cells, precharge, column select, sense amplifier and output stage. Ideal clock, select and wordline drivers.",
+      "cycle_ns": 4,
+      "read_dynamic_pj_per_access": 0.0086,
+      "standby_w": 1.917e-09,
+      "bitline_wire_ff_per_position_range": [
+        0.02588,
+        0.04527
+      ],
+      "provenance": {
+        "replay_manifest": "asap7_replay.json"
+      }
+    },
+    "sram_write_column": {
+      "status": "default assumption with SPICE sensitivity",
+      "scope": "Column-level probe. Estimated write driver and bitline metal. Ideal wordline and controls.",
+      "voltage_v": 0.7,
+      "temperature_c": 25,
+      "cycle_ns": 3,
+      "cells": 128,
+      "model_sha256": "57641a44abf1b2f03c287c6c3680ccd1a7a3be532a6bdf8680fc4861e7a19c24",
+      "points": [
+        {
+          "bitline_ff_per_cell": 0.02588,
+          "write_driver_fins": 3,
+          "dynamic_pj_per_accessed_bit": 0.0032235959014,
+          "checked_state_v": {
+            "before": 0.6999998,
+            "after": 2.15696e-08,
+            "after_b": 0.6999998,
+            "high_neighbor": 0.6999998,
+            "low_neighbor": 2.15696e-08
+          },
+          "write_and_neighbor_checks_pass": true
+        },
+        {
+          "bitline_ff_per_cell": 0.02588,
+          "write_driver_fins": 6,
+          "dynamic_pj_per_accessed_bit": 0.0032367406323,
+          "checked_state_v": {
+            "before": 0.6999998,
+            "after": 2.15696e-08,
+            "after_b": 0.6999998,
+            "high_neighbor": 0.6999998,
+            "low_neighbor": 2.15696e-08
+          },
+          "write_and_neighbor_checks_pass": true
+        },
+        {
+          "bitline_ff_per_cell": 0.035574999999999996,
+          "write_driver_fins": 3,
+          "dynamic_pj_per_accessed_bit": 0.0038329865098,
+          "checked_state_v": {
+            "before": 0.6999998,
+            "after": 2.15696e-08,
+            "after_b": 0.6999998,
+            "high_neighbor": 0.6999998,
+            "low_neighbor": 2.15696e-08
+          },
+          "write_and_neighbor_checks_pass": true
+        },
+        {
+          "bitline_ff_per_cell": 0.035574999999999996,
+          "write_driver_fins": 6,
+          "dynamic_pj_per_accessed_bit": 0.0038458071428000003,
+          "checked_state_v": {
+            "before": 0.6999998,
+            "after": 2.15696e-08,
+            "after_b": 0.6999998,
+            "high_neighbor": 0.6999998,
+            "low_neighbor": 2.15696e-08
+          },
+          "write_and_neighbor_checks_pass": true
+        },
+        {
+          "bitline_ff_per_cell": 0.04527,
+          "write_driver_fins": 3,
+          "dynamic_pj_per_accessed_bit": 0.004444704616099999,
+          "checked_state_v": {
+            "before": 0.6999998,
+            "after": 2.15696e-08,
+            "after_b": 0.6999998,
+            "high_neighbor": 0.6999998,
+            "low_neighbor": 2.15696e-08
+          },
+          "write_and_neighbor_checks_pass": true
+        },
+        {
+          "bitline_ff_per_cell": 0.04527,
+          "write_driver_fins": 6,
+          "dynamic_pj_per_accessed_bit": 0.0044551753533,
+          "checked_state_v": {
+            "before": 0.6999998,
+            "after": 2.15696e-08,
+            "after_b": 0.6999998,
+            "high_neighbor": 0.6999998,
+            "low_neighbor": 2.15696e-08
+          },
+          "write_and_neighbor_checks_pass": true
+        }
+      ],
+      "provenance": {
+        "replay_manifest": "asap7_replay.json"
+      },
+      "upstream_read_script_sha256": "c125d5cdf87f84037d14fba770a2dc660715a346ff46ba8a7c2777c44a6802de",
+      "parasitics_sha256": "0aaa5464d8474df51f0f327de6d177b5d03f958d36ddd987bcfc138df5315204"
+    },
+    "fpnew_vector_bank": {
+      "status": "characterized reference circuit",
+      "scope": "One FPnew native FP32/BF16 lane, one divider and three pipeline registers, routed ASAP7 RVT 0.70 V at 25 \u00b0C.",
+      "route": {
+        "period_ns": 4.5,
+        "setup_slack_ns": 2.25541,
+        "hold_slack_ns": 0.0545075,
+        "standard_cell_um2": 3497.86,
+        "clock_tree_um2": 60.4341,
+        "core_um2": 8742.43,
+        "detailed_route_violations": 0
+      },
+      "gate_results_checked": 21078,
+      "idle_dynamic_pj_per_cycle": 3.9679245,
+      "idle_leakage_w": 4.27246e-06,
+      "idle_vcd_annotated_pins": 111508,
+      "activity": {
+        "real": {
+          "fma": [
+            128,
+            4.531499999999999,
+            4.28944e-06
+          ],
+          "add": [
+            128,
+            3.9541184999999994,
+            4.28917e-06
+          ],
+          "mul": [
+            128,
+            4.110381,
+            4.28604e-06
+          ],
+          "max": [
+            128,
+            1.8454769999999994,
+            4.29577e-06
+          ],
+          "int_to_float": [
+            128,
+            1.3367565000000003,
+            4.28249e-06
+          ],
+          "float_to_int": [
+            128,
+            1.6482510000000006,
+            4.29006e-06
+          ],
+          "bf16_to_float": [
+            128,
+            0.7787700000000002,
+            4.29136e-06
+          ],
+          "float_to_bf16": [
+            128,
+            1.2998340000000002,
+            4.28643e-06
+          ],
+          "compare": [
+            128,
+            1.5306434999999996,
+            4.28974e-06
+          ],
+          "int_add": [
+            128,
+            0.34966799999999987,
+            4.28293e-06
+          ],
+          "int_mul": [
+            128,
+            0.5851394999999999,
+            4.28815e-06
+          ],
+          "int_max": [
+            128,
+            1.2679784999999995,
+            4.29791e-06
+          ],
+          "select": [
+            128,
+            1.3612905000000004,
+            4.28958e-06
+          ],
+          "int4_to_float": [
+            128,
+            0.7274789999999993,
+            4.28494e-06
+          ],
+          "int8_to_float": [
+            128,
+            1.196748,
+            4.28433e-06
+          ],
+          "float_to_int8": [
+            128,
+            1.413936,
+            4.28604e-06
+          ],
+          "predicate": [
+            128,
+            -4.500000000184912e-06,
+            4.27836e-06
+          ],
+          "int_compare": [
+            128,
+            0.9930284999999999,
+            4.29737e-06
+          ],
+          "int_min": [
+            128,
+            1.1599064999999995,
+            4.28476e-06
+          ],
+          "int_shift_left": [
+            128,
+            0.9202905000000006,
+            4.28571e-06
+          ],
+          "float_to_int_nearest_away": [
+            128,
+            1.6497314999999992,
+            4.29104e-06
+          ],
+          "sub": [
+            128,
+            2.5840529999999995,
+            4.29373e-06
+          ],
+          "int_and": [
+            128,
+            1.1219444999999992,
+            4.29026e-06
+          ],
+          "int_sub": [
+            128,
+            1.11321,
+            4.29104e-06
+          ],
+          "fmsub": [
+            128,
+            4.516168499999999,
+            4.29039e-06
+          ],
+          "bf16_fma": [
+            128,
+            1.733094,
+            4.29587e-06
+          ],
+          "bf16_add": [
+            128,
+            1.6220745000000005,
+            4.2932e-06
+          ],
+          "bf16_mul": [
+            128,
+            1.4722604999999995,
+            4.29342e-06
+          ],
+          "div": [
+            11,
+            18.14719418181818,
+            4.34883e-06
+          ],
+          "sqrt": [
+            11,
+            20.057890909090915,
+            4.34974e-06
+          ]
+        },
+        "random": {
+          "fma": [
+            128,
+            4.928246999999999,
+            4.28675e-06
+          ],
+          "add": [
+            128,
+            4.349695499999999,
+            4.28647e-06
+          ],
+          "mul": [
+            128,
+            4.6405080000000005,
+            4.28575e-06
+          ],
+          "max": [
+            128,
+            2.0708775000000004,
+            4.29645e-06
+          ],
+          "int_to_float": [
+            128,
+            2.3414040000000003,
+            4.30026e-06
+          ],
+          "float_to_int": [
+            128,
+            2.3444235,
+            4.29944e-06
+          ],
+          "bf16_to_float": [
+            128,
+            2.0467079999999993,
+            4.30146e-06
+          ],
+          "float_to_bf16": [
+            128,
+            2.2217985000000007,
+            4.29639e-06
+          ],
+          "compare": [
+            128,
+            1.922832,
+            4.29306e-06
+          ],
+          "int_add": [
+            128,
+            1.8828764999999996,
+            4.29739e-06
+          ],
+          "int_mul": [
+            128,
+            1.9030995000000002,
+            4.29726e-06
+          ],
+          "int_max": [
+            128,
+            1.8726929999999995,
+            4.29817e-06
+          ],
+          "select": [
+            128,
+            1.9291545000000005,
+            4.29671e-06
+          ],
+          "int4_to_float": [
+            128,
+            1.935648,
+            4.29827e-06
+          ],
+          "int8_to_float": [
+            128,
+            1.9521134999999998,
+            4.30024e-06
+          ],
+          "float_to_int8": [
+            128,
+            2.1779685,
+            4.29664e-06
+          ],
+          "predicate": [
+            128,
+            1.6853715,
+            4.29658e-06
+          ],
+          "int_compare": [
+            128,
+            1.6564994999999993,
+            4.29599e-06
+          ],
+          "int_min": [
+            128,
+            1.871126999999999,
+            4.2978e-06
+          ],
+          "int_shift_left": [
+            128,
+            1.8298845000000008,
+            4.29768e-06
+          ],
+          "float_to_int_nearest_away": [
+            128,
+            2.3444279999999993,
+            4.29954e-06
+          ],
+          "sub": [
+            128,
+            4.3526925,
+            4.28617e-06
+          ],
+          "int_and": [
+            128,
+            1.8391814999999991,
+            4.29786e-06
+          ],
+          "int_sub": [
+            128,
+            1.8978074999999994,
+            4.29725e-06
+          ],
+          "fmsub": [
+            128,
+            4.9351815000000006,
+            4.2865e-06
+          ],
+          "bf16_fma": [
+            128,
+            2.4671339999999993,
+            4.29607e-06
+          ],
+          "bf16_add": [
+            128,
+            2.364331499999999,
+            4.29683e-06
+          ],
+          "bf16_mul": [
+            128,
+            2.3771205000000006,
+            4.29517e-06
+          ],
+          "div": [
+            12,
+            16.127135999999993,
+            4.34193e-06
+          ],
+          "sqrt": [
+            14,
+            13.995359999999993,
+            4.34546e-06
+          ]
+        }
+      },
+      "activity_columns": [
+        "retired_in_window",
+        "incremental_pj_per_retired_op",
+        "leakage_w"
+      ],
+      "provenance": {
+        "openroad": "26Q4-2853-g93e80ffb10",
+        "netlist_sha256": "a3da79fc0aa3a5a5f7618d824d74380aa543a0176f381c1f32df0d13917b3cad",
+        "sdc_sha256": "f179cf0edcfc486c7e4ce856387d7293f284d614a6d7c9a8bff1c96c08edc5ca",
+        "spef_sha256": "31cd612f5254d4dca13b868de4a638b23d00a1c59ecf21e032d9d4bb2108478d",
+        "replay_manifest": "asap7_replay.json"
+      },
+      "issue_cycles": {
+        "sqrt": 12,
+        "int_add": 1,
+        "div": 12,
+        "predicate": 1,
+        "bf16_mul": 1,
+        "bf16_add": 1,
+        "select": 1,
+        "fma": 1,
+        "float_to_int_nearest_away": 1,
+        "float_to_int": 1,
+        "int4_to_float": 1,
+        "float_to_bf16": 1,
+        "int_max": 1,
+        "bf16_to_float": 1,
+        "int_compare": 1,
+        "int_min": 1,
+        "compare": 1,
+        "float_to_int8": 1,
+        "int_and": 1,
+        "mul": 1,
+        "fmsub": 1,
+        "max": 1,
+        "int_sub": 1,
+        "bf16_fma": 1,
+        "int8_to_float": 1,
+        "sub": 1,
+        "int_shift_left": 1,
+        "int_mul": 1,
+        "add": 1,
+        "int_to_float": 1
+      }
+    },
+    "gemmini_bf16_4x4": {
+      "status": "characterized reference circuit",
+      "scope": "4\u00d74 Gemmini BF16 weight-stationary mesh with FP32 accumulation, routed ASAP7 RVT 0.70 V at 25 \u00b0C.",
+      "route": {
+        "period_ns": 4.5,
+        "setup_slack_ns": 0.0549758,
+        "hold_slack_ns": 0.0370545,
+        "standard_cell_um2": 9220.92,
+        "clock_tree_um2": 74.5184,
+        "core_um2": 23701.8,
+        "detailed_route_violations": 0
+      },
+      "activity": [
+        {
+          "operand_source": "real",
+          "stimulus_sha256": "55a66b617569df60c4c7e4c2d26d0ec9b059190c443ce21997f57c03c42efc7e",
+          "checked_output_elements": 512,
+          "mismatches": 0,
+          "vcd_annotated_pins": 324460,
+          "useful_macs_per_cycle": 16,
+          "active_dynamic_pj_per_cycle": 26.62218,
+          "idle_dynamic_pj_per_cycle": 4.5050669999999995,
+          "incremental_energy_pj_per_mac": 1.3823195625,
+          "incremental_weight_load_pj_per_word": 0.049488750000000026,
+          "active_leakage_w": 1.15372e-05
+        },
+        {
+          "operand_source": "real",
+          "stimulus_sha256": "17501dc1c733b87894e1e2974bd9b9112f3984805d9e47f529f449fa6cf1e339",
+          "checked_output_elements": 512,
+          "mismatches": 0,
+          "vcd_annotated_pins": 324460,
+          "useful_macs_per_cycle": 16,
+          "active_dynamic_pj_per_cycle": 26.760285,
+          "idle_dynamic_pj_per_cycle": 4.505076,
+          "incremental_energy_pj_per_mac": 1.3909505625,
+          "incremental_weight_load_pj_per_word": 0.04518675,
+          "active_leakage_w": 1.15418e-05
+        },
+        {
+          "operand_source": "random",
+          "stimulus_sha256": "94874a4420519aeb1801a6c648520f8b120c1cb549e14032716a5f46946c6a47",
+          "checked_output_elements": 512,
+          "mismatches": 0,
+          "vcd_annotated_pins": 324460,
+          "useful_macs_per_cycle": 16,
+          "active_dynamic_pj_per_cycle": 25.638840000000002,
+          "idle_dynamic_pj_per_cycle": 4.504662000000001,
+          "incremental_energy_pj_per_mac": 1.3208861250000001,
+          "incremental_weight_load_pj_per_word": 0.038164781249999946,
+          "active_leakage_w": 1.15392e-05
+        },
+        {
+          "operand_source": "random",
+          "stimulus_sha256": "78ba72f0e27705a3dc81eed7b116d67dfa882568a6525e38ef6380d206a67a48",
+          "checked_output_elements": 512,
+          "mismatches": 0,
+          "vcd_annotated_pins": 324460,
+          "useful_macs_per_cycle": 16,
+          "active_dynamic_pj_per_cycle": 25.840665,
+          "idle_dynamic_pj_per_cycle": 4.505724000000001,
+          "incremental_energy_pj_per_mac": 1.3334338125,
+          "incremental_weight_load_pj_per_word": 0.04300031249999997,
+          "active_leakage_w": 1.15336e-05
+        }
+      ],
+      "provenance": {
+        "openroad": "26Q4-2853-g93e80ffb10",
+        "rtl_sha256": "d90212dfaba5c6dd20527fdab791877a77c21a562fbdd0bfaedce21a9d96dce7",
+        "netlist_sha256": "a0305ae2b43fadedaa165d3aa6081f19f127844236da97842f1299e70bb339e3",
+        "spef_sha256": "3111f5cab6b926de8147598d8f13041e95c9265f18f0c5a4a4c9a7738c6a851d",
+        "sdc_sha256": "8e45876ac04fc3ea811ee0c512a2fa9707b1f444e30590c00b93092e41b3e9aa",
+        "gate_activity_parasitics": "Independent OpenRCX extraction of the same final routed layout.",
+        "replay_manifest": "asap7_replay.json"
+      }
+    }
+  },
+  "replay_manifest": "asap7_replay.json"
+}

@@ -1,32 +1,37 @@
-format: noblewoods.timing/1
+format: noblewoods.rates/1
 name: NVIDIA GeForce RTX 3070
 tech: Samsung 8N
+sources:
+  architecture: https://www.nvidia.com/content/PDF/nvidia-ampere-ga-102-gpu-architecture-whitepaper-v2.pdf
+  specifications: https://www.nvidia.com/en-us/geforce/graphics-cards/30-series/rtx-3070-3070ti/
+  arithmetic: https://docs.nvidia.com/cuda/archive/12.9.2/cuda-c-programming-guide/index.html#arithmetic-instructions
+  comparisons: https://docs.nvidia.com/cuda/cuda-c-best-practices-guide/index.html#arithmetic-instructions
+  instructions: https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#warp-level-matrix-instructions-mma
+  shared_memory: https://docs.nvidia.com/cuda/ampere-tuning-guide/index.html#unified-shared-memory-l1-texture-cache
+limitations:
+  - The published GDDR6 rate includes the data interface from board-mounted memory devices to the GPU package.
+  - Global traffic stages through the 4 MiB L2 and reaches the SM operand paths. L2 service is an asserted single-port scenario and SM operand intake is unresolved.
+  - Global transfers use a bank-striped DRAM timing model. L2 hit/miss, the card's address mapping, L2 and SM first-access timing and register-path contention are unresolved.
+  - Host submission represents one asynchronous CUDA driver call on the cited software stack. PCIe dispatch, device work distribution and application wrapper times are outside that term.
+  - Fused transient traffic uses the aggregate bank-conflict-free SM scratch rate. Register-resident portions and CUDA thread-block occupancy are unresolved.
+  - The published Founders Edition boost clock is the compute reference. A board can sustain another clock.
+asserted:
+  dispatch.host_submit_time:
+    value: 2.618us
+    source: Independent empty-PTX-kernel microbenchmark in validation/gpu/bench/host_submit.c, GeForce RTX 3070, CUDA 13.3 driver API and WSL 2. The median host interval covers cuLaunchKernel calls on one nonblocking stream.
+    scope: design
+  memory.l2.bandwidth:
+    value: 896GB/s
+    source: Single shared L2 port scenario provisioned for one fill and one drain byte per byte at the 448 GB/s GDDR6 interface ceiling. The shared rate and separate L2 direction ceilings are undisclosed.
+    scope: memory.l2
+  compute.cuda_cores.vector_rates.compare:
+    value: 64
+    source: Model a comparison as one FP32 min/max issue at 64 results per SM per cycle, following CUDA Best Practices Guide Table 5. Predicate generation is outside this approximation.
+    scope: compute.cuda_cores
 meta:
   residency:
-    allowed_classes: {smem: []}
-  timing:
-    sources:
-      architecture: https://www.nvidia.com/content/PDF/nvidia-ampere-ga-102-gpu-architecture-whitepaper-v2.pdf
-      specifications: https://www.nvidia.com/en-us/geforce/graphics-cards/30-series/rtx-3070-3070ti/
-      arithmetic: https://docs.nvidia.com/cuda/archive/12.9.2/cuda-c-programming-guide/index.html#arithmetic-instructions
-      comparisons: https://docs.nvidia.com/cuda/cuda-c-best-practices-guide/index.html#arithmetic-instructions
-      instructions: https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#warp-level-matrix-instructions-mma
-      shared_memory: https://docs.nvidia.com/cuda/ampere-tuning-guide/index.html#unified-shared-memory-l1-texture-cache
-    limitations:
-      - The published GDDR6 rate includes the data interface from board-mounted memory devices to the GPU package.
-      - Global traffic traverses the 4 MiB L2 and SM operand paths. The shared L2 and controller-to-SM operand intake rates are undisclosed.
-      - Global transfers use a bank-striped DRAM timing model. Cache hits, the card's address mapping, register-path contention and CUDA launch overhead are unresolved.
-      - Fused transient traffic uses the aggregate bank-conflict-free SM scratch rate. Register-resident portions and CUDA thread-block occupancy are unresolved.
-      - The published Founders Edition boost clock is the compute reference. A board can sustain another clock.
-    memory_paths:
-      smem:
-        attachment: on-die distributed SM scratch
-      dram:
-        attachment: graphics card PCB
-        data_io_bits: 256
-        device_io_bits: 32
-        lane_rate_gbps: 14
-    board_power_rating_w: 220
+    allowed_classes: {smem: [], l2: []}
+    scratch: tiled_sram
 compute:
   - name: tensor_core
     kind: tensor_core
@@ -35,23 +40,30 @@ compute:
     shape: [16, 8, 16]
     macs_per_pe_per_cycle: {bf16: 4, fp16: 4}
     executes: [matmul]
-    source: >-
-      Ampere GA102 architecture whitepaper Appendix A, Table 10, GA104 RTX 3070.
-      46 SMs × 4 Tensor Cores × 64 dense FMA/cycle × 1.725 GHz × 2 operations/FMA
-      gives 40.6272 TFLOP/s with FP32 accumulation. Shape uses the PTX warp-wide
-      m16n8k16 instruction. The simulator divides the per-unit 64 MAC/cycle by the first tile extent.
+    source: {document: NVIDIA Ampere GA102 GPU Architecture, location: "Appendix A, Table 10"}
     assumptions:
-      shape: A partition issues a warp MMA tile at the per-core peak rate. This models instruction rounding without a threadblock scheduler.
+      freq_ghz: Use the published 1.725 GHz boost as the nominal operating clock.
+      shape: Use the PTX warp-level dense m16n8k16 BF16 and FP16 form as the rounding tile, priced using per-core throughput from Table 10.
+    evidence:
+      macs_per_pe_per_cycle:
+        kind: derived
+        source: {document: NVIDIA Ampere GA102 GPU Architecture, location: "Appendix A, Table 10"}
+        inputs: ["Published dense MACs per unit and cycle", "First extent of the modeled tile"]
   - name: cuda_cores
     kind: vector
     count: 46
     freq_ghz: 1.725
     flops_per_cycle: 256
-    vector_rates: {fma: 128, add: 128, mul: 128, compare: 64, convert: 16, reduce: 128, rotate: 128}
+    vector_rates: {fma: 128, add: 128, mul: 128, convert: 16, reduce: 128, rotate: 128}
     executes: [vector, gather]
     concurrent_with: [sfu]
-    source: CUDA C++ Programming Guide 12.9, native arithmetic throughput table, compute capability 8.6.
+    source: {document: CUDA C++ Programming Guide 12.9.2, location: "Table 7, compute capability 8.6"}
+    evidence:
+      count:
+        kind: published
+        source: {document: NVIDIA Ampere GA102 GPU Architecture, location: "Appendix A, Table 10"}
     assumptions:
+      freq_ghz: Use the published 1.725 GHz boost as the nominal operating clock.
       vector_rates.reduce: One FP32 arithmetic instruction per reduction primitive. Shuffle and synchronization costs are outside this bound.
       vector_rates.rotate: Rotary arithmetic is priced at its FP32 arithmetic issuance rate.
   - name: sfu
@@ -61,12 +73,18 @@ compute:
     vector_rates: {exp: 16, rsqrt: 16, div: 16}
     executes: [vector]
     concurrent_with: [cuda_cores]
-    source: CUDA C++ Programming Guide 12.9, native arithmetic throughput table, compute capability 8.6.
+    source: {document: CUDA C++ Programming Guide 12.9.2, location: "Table 7, compute capability 8.6"}
+    evidence:
+      count:
+        kind: published
+        source: {document: NVIDIA Ampere GA102 GPU Architecture, location: "Appendix A, Table 10"}
     assumptions:
+      freq_ghz: Use the published 1.725 GHz boost as the nominal operating clock.
       vector_rates.exp: One base-two exponent instruction per exponent primitive. Extra range and base conversion instructions are outside this bound.
       vector_rates.div: Reciprocal issuance bounds division. Multiplication and refinement are outside this bound.
 memory:
   - name: smem
+    attachment: on-die distributed SM scratch
     capacity: 4600KiB
     bandwidth: 10.1568TB/s
     energy_pj_per_bit: null
@@ -74,38 +92,67 @@ memory:
     location: on_die
     stream_efficiency: 1.0
     access_granularity_bytes: 4
-    source: >-
-      Ampere Tuning Guide gives 100 KiB shared memory per SM, multiplied by 46 SMs.
-      CUDA C++ Programming Guide gives 32 banks per SM, each serving a 32-bit word per cycle.
-      At 1.725 GHz boost this yields 46 × 32 × 4 × 1.725e9 = 10.1568 TB/s.
+    source: {document: CUDA C++ Programming Guide 12.9.2, location: "Shared Memory, 32 banks and 32-bit words"}
+    evidence:
+      capacity:
+        kind: derived
+        source: https://docs.nvidia.com/cuda/ampere-tuning-guide/index.html#unified-shared-memory-l1-texture-cache
+        inputs: ["46 active SMs", "100 KiB shared memory per SM"]
+      bandwidth:
+        kind: derived
+        source: {document: CUDA C++ Programming Guide 12.9.2, location: "Shared Memory, bank bandwidth"}
+        inputs: ["46 active SMs", "32 banks per SM", "4 bytes per bank per cycle", "1.725 GHz nominal clock"]
     assumptions:
       stream_efficiency: Aggregate bank-conflict-free peak. A given kernel can occupy fewer banks and SMs.
+  - name: l2
+    attachment: shared on-die L2 array port
+    capacity: 4MiB
+    energy_pj_per_bit: null
+    technology: sram
+    location: on_die
+    staged_through: []
+    stream_efficiency: 1
+    source: {document: NVIDIA Ampere GA102 GPU Architecture, location: "Appendix A, Table 10, L2 Cache Size"}
+    assumptions:
+      stream_efficiency: The asserted shared port budget is available to staged payload. Bank conflicts and address-placement efficiency are unresolved.
   - name: dram
+    attachment: graphics card PCB
+    data_io_bits: 256
+    device_io_bits: 32
+    lane_rate_gbps: 14
     capacity: 8GiB
     bandwidth: 448GB/s
     energy_pj_per_bit: null
     technology: gddr6
+    dram_timing_overrides:
+      device_record: gddr6
     location: off_package
-    staged_through: []
+    staged_through: [l2]
+    staging_buffer_bytes: {l2: 4MiB}
     access_granularity_bytes: 32
-    source: >-
-      Ampere GA102 architecture whitepaper Appendix A, Table 10 gives 8192 MB GDDR6,
-      a 256-bit interface at 14 Gb/s per pin (448 GB/s), a 220 W graphics power rating
-      and a 4096 KB L2. GDDR6 devices are on the graphics card outside the GPU package.
+    source: {document: NVIDIA Ampere GA102 GPU Architecture, location: "Appendix A, Table 10"}
+    evidence:
+      bandwidth:
+        kind: derived
+        source: {document: NVIDIA Ampere GA102 GPU Architecture, location: "Appendix A, Table 10"}
+        inputs: ["memory.dram.data_io_bits", "memory.dram.lane_rate_gbps", "8 bits per byte"]
     assumptions:
+      dram_timing_overrides.device_record: "Select the recorded gddr6 table: Samsung K4Z80325BC C-die datasheet timing. That part is the card's memory component (TechPowerUp RTX 3070 Founders Edition board analysis). It is a product datasheet value, not a JEDEC value."
       capacity_bytes: The installed DRAM capacity uses the binary device convention.
-      device_io_bits: Each GDDR6 component has two independently addressed x16 channels, as specified in the Samsung K4Z80325BC device data sheet.
-      access_granularity_bytes: CUDA programming guide documents 32-byte global memory sectors. This is an optimistic minimum for a device transfer.
+      device_io_bits: Model the component as two x16 channels using Samsung K4Z80325BC rev. 1.3 sections 1.2 and 1.3. The specific card component is an assumption.
+      access_granularity_bytes: Use the 32-byte CUDA global transaction granule as the minimum logical device request.
+      staging_buffer_bytes.l2: Use the installed L2 storage as the staging budget. Global tensors reside in GDDR6; no L2 hit or persistent residency is credited.
 package:
+  board_power_rating_w: 220
   kind: "2d"
   area_mm2: 392.5
-  source: The GA104 logic die is 392.5 mm² (Ampere GA102 architecture whitepaper Appendix A, Table 10).
+  source: {document: NVIDIA Ampere GA102 GPU Architecture, location: "Appendix A, Table 10"}
 system:
   chips: 1
-  source: One accelerator executes the workload independently and retains its data in device memory.
+  assertion: One accelerator executes the workload independently and retains its data in device memory.
 fusion:
   patterns: [attn, attention]
   overlap: {attn: true, attention: true}
-  source: Fused CUDA SDPA uses in-kernel K/V tiling. See FlashAttention-2, https://arxiv.org/abs/2307.08691.
+  source: https://arxiv.org/abs/2307.08691
   assumptions:
     overlap: Use perfect overlap of global transfers and compute as the attainable-service ceiling. Partial overlap and tile-dependent K/V rereads are unpriced.

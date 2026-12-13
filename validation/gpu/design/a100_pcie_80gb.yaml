@@ -1,30 +1,38 @@
-format: noblewoods.timing/1
+format: noblewoods.rates/1
 name: NVIDIA A100 80GB PCIe
 tech: TSMC N7
+sources:
+  pcie_product_brief: https://www.nvidia.com/content/dam/en-zz/Solutions/Data-Center/a100/pdf/PB-10577-001_v02.pdf#page=7
+  datasheet: https://www.nvidia.com/content/dam/en-zz/Solutions/Data-Center/a100/pdf/nvidia-a100-datasheet-nvidia-us-2188504-web.pdf
+  architecture: https://www.nvidia.com/content/dam/en-zz/Solutions/Data-Center/nvidia-ampere-architecture-whitepaper.pdf
+  arithmetic: https://docs.nvidia.com/cuda/archive/12.9.2/cuda-c-programming-guide/index.html#arithmetic-instructions
+  comparisons: https://docs.nvidia.com/cuda/cuda-c-best-practices-guide/index.html#arithmetic-instructions
+  shared_memory: https://docs.nvidia.com/cuda/ampere-tuning-guide/index.html#unified-shared-memory-l1-texture-cache
+  hbm_protocol: https://www.jedec.org/document_search?search_api_views_fulltext=JESD235D
+limitations:
+  - The published HBM2e rate includes the data interface on the silicon interposer.
+  - Global traffic stages through the 40 MiB L2 and reaches the SM operand paths. The whitepaper gives an L2 read ceiling. Mixed L2 service is an asserted single-port scenario and SM operand intake is unresolved.
+  - Global transfers use a bank-striped DRAM timing model with a precharged initial bank. The HBM2 array table is a command-timing proxy for HBM2e.
+  - The controller uses a routed DDR-class logic proxy. The PHY endpoint, L2 and SM port delays and on-die route are default timing assumptions. The address map, native endpoint pipeline, cache hits and register-path contention are undisclosed.
+  - Host submission represents one asynchronous CUDA driver call on the cited software stack. PCIe dispatch, device work distribution and application wrapper times are outside that term.
+  - Fused transient traffic uses the aggregate bank-conflict-free SM scratch rate. Register-resident portions and CUDA thread-block occupancy are unresolved.
+asserted:
+  dispatch.host_submit_time:
+    value: 3.76us
+    source: Independent A100 PCIe 40 GB submission microbenchmark, CUDA calls per launch, OpenACC async(1) row, driver 580.178.04 and NVHPC 26.3. The median cuLaunchKernel API duration is the asserted PCIe 80 GB host scenario. See https://forums.developer.nvidia.com/t/nvfortran-26-3-issues-extra-custreamsynchronize-and-cueventrecord-with-openmp-nowait-that-increases-kernel-launch-latency-on-a100/388011
+    scope: design
+  memory.l2.bandwidth:
+    value: 3870GB/s
+    source: Single shared L2 port scenario provisioned for one fill and one drain byte per byte at the 1935 GB/s HBM interface ceiling. This is an asserted budget for the undisclosed mixed read/write rate.
+    scope: memory.l2
+  compute.cuda_cores.vector_rates.compare:
+    value: 64
+    source: Model a comparison as one FP32 min/max issue at 64 results per SM per cycle, following CUDA Best Practices Guide Table 5. Predicate generation is outside this approximation.
+    scope: compute.cuda_cores
 meta:
   residency:
-    allowed_classes: {smem: []}
-  timing:
-    sources:
-      datasheet: https://www.nvidia.com/content/dam/en-zz/Solutions/Data-Center/a100/pdf/nvidia-a100-datasheet-nvidia-us-2188504-web.pdf
-      architecture: https://www.nvidia.com/content/dam/en-zz/Solutions/Data-Center/nvidia-ampere-architecture-whitepaper.pdf
-      arithmetic: https://docs.nvidia.com/cuda/archive/12.9.2/cuda-c-programming-guide/index.html#arithmetic-instructions
-      comparisons: https://docs.nvidia.com/cuda/cuda-c-best-practices-guide/index.html#arithmetic-instructions
-      shared_memory: https://docs.nvidia.com/cuda/ampere-tuning-guide/index.html#unified-shared-memory-l1-texture-cache
-    limitations:
-      - The published HBM2e rate includes the data interface on the silicon interposer.
-      - Global traffic traverses the 40 MiB L2 and SM operand paths. The whitepaper gives a 5120 B/cycle L2 read ceiling and leaves its shared read/write rate and SM operand intake bound undisclosed.
-      - Global transfers use a bank-striped DRAM timing model. Cache hits, the card's address mapping, register-path contention and CUDA launch overhead are unresolved.
-      - Fused transient traffic uses the aggregate bank-conflict-free SM scratch rate. Register-resident portions and CUDA thread-block occupancy are unresolved.
-    memory_paths:
-      smem:
-        attachment: on-die distributed SM scratch
-      hbm:
-        attachment: silicon interposer
-        data_io_bits: 5120
-        device_io_bits: 1024
-        lane_rate_gbps: 3.0234375
-    board_power_rating_w: 300
+    allowed_classes: {smem: [], l2: []}
+    scratch: tiled_sram
 compute:
   - name: tensor_core
     kind: tensor_core
@@ -33,20 +41,32 @@ compute:
     shape: [8, 4, 8]
     macs_per_pe_per_cycle: {bf16: 32, fp16: 32}
     executes: [matmul]
-    source: >-
-      NVIDIA Ampere architecture whitepaper pp. 19, 21, 24 and Table 4 describe GA100 in the original A100.
-      108 SMs × 4 Tensor Cores × 256 dense FMA/cycle × 1.41 GHz × 2 operations/FMA
-      gives 311.87 TFLOP/s, rounded to 312 in the A100 PCIe datasheet.
+    source: {document: NVIDIA A100 Tensor Core GPU Architecture, location: "pp. 19, 21 and 24, Tables 1 and 4"}
+    assumptions:
+      freq_ghz: Use the published 1.41 GHz boost as the nominal operating clock.
+      shape: Use the per-core, per-clock product described on p. 24 of the A100 whitepaper as the rounding tile. The warp instruction has its own geometry.
+    evidence:
+      freq_ghz: {kind: published, source: {document: NVIDIA A100 80GB PCIe Product Brief PB-10577-001, location: Table 1}}
+      macs_per_pe_per_cycle:
+        kind: derived
+        source: {document: NVIDIA A100 Tensor Core GPU Architecture, location: "pp. 19, 21 and 24, Tables 1 and 4"}
+        inputs: ["Published dense MACs per unit and cycle", "First extent of the modeled tile"]
   - name: cuda_cores
     kind: vector
     count: 108
     freq_ghz: 1.41
     flops_per_cycle: 128
-    vector_rates: {fma: 64, add: 64, mul: 64, compare: 64, convert: 16, reduce: 64, rotate: 64}
+    vector_rates: {fma: 64, add: 64, mul: 64, convert: 16, reduce: 64, rotate: 64}
     executes: [vector, gather]
     concurrent_with: [sfu]
-    source: CUDA C++ Programming Guide 12.9, native arithmetic throughput table, compute capability 8.0.
+    source: {document: CUDA C++ Programming Guide 12.9.2, location: "Table 7, compute capability 8.0"}
+    evidence:
+      freq_ghz: {kind: published, source: {document: NVIDIA A100 80GB PCIe Product Brief PB-10577-001, location: Table 1}}
+      count:
+        kind: published
+        source: {document: NVIDIA A100 Tensor Core GPU Architecture, location: "pp. 19, 21 and 24, Tables 1 and 4"}
     assumptions:
+      freq_ghz: Use the published 1.41 GHz boost as the nominal operating clock.
       vector_rates.reduce: One FP32 arithmetic instruction per reduction primitive. Shuffle and synchronization costs are outside this bound.
       vector_rates.rotate: Rotary arithmetic is priced at its FP32 arithmetic issuance rate.
   - name: sfu
@@ -56,12 +76,19 @@ compute:
     vector_rates: {exp: 16, rsqrt: 16, div: 16}
     executes: [vector]
     concurrent_with: [cuda_cores]
-    source: CUDA C++ Programming Guide 12.9, native arithmetic throughput table, compute capability 8.0.
+    source: {document: CUDA C++ Programming Guide 12.9.2, location: "Table 7, compute capability 8.0"}
+    evidence:
+      freq_ghz: {kind: published, source: {document: NVIDIA A100 80GB PCIe Product Brief PB-10577-001, location: Table 1}}
+      count:
+        kind: published
+        source: {document: NVIDIA A100 Tensor Core GPU Architecture, location: "pp. 19, 21 and 24, Tables 1 and 4"}
     assumptions:
+      freq_ghz: Use the published 1.41 GHz boost as the nominal operating clock.
       vector_rates.exp: One base-two exponent instruction per exponent primitive. Extra range and base conversion instructions are outside this bound.
       vector_rates.div: Reciprocal issuance bounds division. Multiplication and refinement are outside this bound.
 memory:
   - name: smem
+    attachment: on-die distributed SM scratch
     capacity: 17712KiB
     bandwidth: 19.49184TB/s
     energy_pj_per_bit: null
@@ -69,39 +96,157 @@ memory:
     location: on_die
     stream_efficiency: 1.0
     access_granularity_bytes: 4
-    source: >-
-      Ampere Tuning Guide gives 164 KiB shared memory per SM, multiplied by 108 SMs.
-      CUDA C++ Programming Guide gives 32 banks per SM, each serving a 32-bit word per cycle.
-      At 1.41 GHz boost this yields 108 × 32 × 4 × 1.41e9 = 19.49184 TB/s.
+    latency_ns: 0.7092198581560284
+    write_latency_ns: 0.7092198581560284
+    source: {document: CUDA C++ Programming Guide 12.9.2, location: "Shared Memory, 32 banks and 32-bit words"}
+    evidence:
+      latency_ns: {kind: default_assumption, source_class: design_budget, basis: "One nominal 1.41 GHz cycle budgets first-word shared-SRAM read service in the bank-local path."}
+      write_latency_ns: {kind: default_assumption, source_class: design_budget, basis: "One nominal 1.41 GHz cycle budgets first-word shared-SRAM write service."}
+      capacity:
+        kind: derived
+        source: https://docs.nvidia.com/cuda/ampere-tuning-guide/index.html#unified-shared-memory-l1-texture-cache
+        inputs: ["108 active SMs", "164 KiB shared memory per SM"]
+      bandwidth:
+        kind: derived
+        source: {document: CUDA C++ Programming Guide 12.9.2, location: "Shared Memory, bank bandwidth"}
+        inputs: ["108 active SMs", "32 banks per SM", "4 bytes per bank per cycle", "1.41 GHz nominal clock"]
     assumptions:
       stream_efficiency: Aggregate bank-conflict-free peak. A given kernel can occupy fewer banks and SMs.
+  - name: l2
+    attachment: shared on-die L2 array port
+    capacity: 40MiB
+    read_ceiling_bytes_per_s: 7219.2GB/s
+    energy_pj_per_bit: null
+    technology: sram
+    location: on_die
+    staged_through: []
+    link: sm_distribution
+    io_included: false
+    stream_efficiency: 1
+    access_granularity_bytes: 32
+    latency_ns: 0.7092198581560284
+    write_latency_ns: 0.7092198581560284
+    source: {document: NVIDIA A100 Tensor Core GPU Architecture, location: "p. 35, A100 L2 Cache, read bandwidth and slice capacity"}
+    evidence:
+      latency_ns: {kind: default_assumption, source_class: design_budget, basis: "One nominal 1.41 GHz cycle budgets L2 read port service at the array boundary. The route to the SM is separate."}
+      write_latency_ns: {kind: default_assumption, source_class: design_budget, basis: "One nominal 1.41 GHz cycle budgets L2 write port service at the array boundary."}
+      read_ceiling_bytes_per_s:
+        kind: derived
+        source: {document: NVIDIA A100 Tensor Core GPU Architecture, location: "p. 35, A100 L2 Cache"}
+        inputs: ["5120 bytes/clock published L2 read ceiling", "1.41 GHz nominal clock"]
+      access_granularity_bytes:
+        kind: published
+        source: {document: NVIDIA CUDA C++ Best Practices Guide, location: "10.2.1, global coalescing sector"}
+    assumptions:
+      stream_efficiency: The asserted shared port budget is available to staged payload. Bank conflicts and address-placement efficiency are unresolved.
   - name: hbm
+    attachment: silicon interposer
+    data_io_bits: 5120
+    device_io_bits: 1024
+    lane_rate_gbps: 3.0234375
     capacity: 80GiB
     bandwidth: 1935GB/s
     energy_pj_per_bit: null
     technology: hbm2e
+    dram_timing_overrides:
+      device_record: hbm2e
+      source: {document: "JEDEC JESD235D and Samsung Flashbolt https://news.samsung.com/global/samsung-to-advance-high-performance-computing-systems-with-launch-of-industrys-first-3rd-generation-16gb-hbm2e", location: "HBM pseudochannels and 16 GB HBM2E geometry. Core timing uses the repository Ramulator HBM2 resolved table."}
     location: package_25d
-    staged_through: []
+    link: [hbm_attachment, sm_distribution]
+    io_included: false
+    request_path: [sm_distribution, hbm_attachment]
+    controller_scenarios:
+      fast: {gear_ck: 3, bursts_per_cycle: 2, outstanding_bursts_per_pseudochannel: 32, request_cycles: 2, response_cycles: 0, crossing_cycles: 2, descriptor_bytes: 4}
+      slow: {gear_ck: 6, bursts_per_cycle: 1, outstanding_bursts_per_pseudochannel: 8, request_cycles: 4, response_cycles: 2, crossing_cycles: 3, descriptor_bytes: 12}
+      basis: "Conditional stress endpoints, with unknown native controller behavior. The JEDEC DQ interface limits one burst per two CK. Three and six CK clear the 1.43011 ns routed LiteDRAM critical period at the device CK. One 256-bit LiteDRAM port delivers one burst and two parallel ports deliver up to two. The 32-bank slice motivates one held burst per bank or one per four banks. The LiteDRAM topology gives a three-request and one-response reference; the endpoints allow one fewer or one more stage. Cummings SNUG FIFO §§5.1 and 6.4–6.5 gives a 2–3 receiving-edge model. The 4–12 B host descriptor budgets bracket the shared catalog's 8 B command word, allowing half a word or an additional half-word of tags. These endpoints illustrate sensitivity of the hardware path and do not bound unobserved native implementations."
+    initial_row_state: precharged
+    staged_through: [l2]
+    staging_buffer_bytes: {l2: 40MiB}
     access_granularity_bytes: 32
-    source: >-
-      A100 PCIe datasheet p. 1 gives 80 GB, 1935 GB/s HBM2e and 300 W board TDP.
-      The architecture whitepaper describes five active stacks with a total 5120-bit memory interface.
-      The implied per-pin data rate is 1935 GB/s × 8 / 5120 = 3.0234375 Gb/s.
+    source: {document: NVIDIA A100 PCIe 80GB datasheet, location: "p. 1, Specifications"}
+    evidence:
+      initial_row_state:
+        kind: default_assumption
+        source_class: design_budget
+        basis: "Start with a precharged bank. A row hit removes the first activation; a row conflict adds precharge under the declared array timing table."
+        alternatives:
+          open row hit: {memory.hbm.initial_row_state: hit}
+          open row conflict: {memory.hbm.initial_row_state: conflict}
+      controller_scenarios.fast.descriptor_bytes:
+        kind: default_assumption
+        source_class: design_budget
+        basis: "4 B fast endpoint. The 12 B trial isolates the slow endpoint descriptor width at the same fast gear and read window."
+        alternatives:
+          wider request descriptor: {memory.hbm.controller_scenarios.fast.descriptor_bytes: 12}
+      controller_scenarios.fast.gear_ck:
+        kind: default_assumption
+        source_class: design_budget
+        basis: "Three device CK meet the characterized route's minimum period. Six CK isolate a slower controller clock at the same fast port, descriptor and credit window."
+        alternatives:
+          slower controller clock: {memory.hbm.controller_scenarios.fast.gear_ck: 6}
+      data_io_bits: {kind: published, source: {document: NVIDIA A100 80GB PCIe Product Brief PB-10577-001, location: Table 2}}
+      lane_rate_gbps:
+        kind: derived
+        source: {document: NVIDIA A100 PCIe 80GB datasheet, location: "p. 1, Specifications"}
+        inputs: ["memory.hbm.bandwidth", "memory.hbm.data_io_bits", "8 bits per byte"]
     assumptions:
+      dram_timing_overrides.device_record: "Select the recorded hbm2e table: the Ramulator 2.1 HBM2_2400Mbps resolved timing preset re-timed by the repository archive, whose core timings the simulator labels as estimates. It is neither a JEDEC value nor a device datasheet value."
       capacity_bytes: The installed DRAM capacity uses the binary device convention.
-      data_io_bits: The PCIe variant uses the 5120-bit GA100 interface of the original A100. The PCIe datasheet gives aggregate bandwidth and memory technology.
-      device_io_bits: The HBM2E stack has eight 128-bit channels per JESD235D.
-      access_granularity_bytes: CUDA programming guide documents 32-byte global memory sectors. This is an optimistic minimum for a device transfer.
+      device_io_bits: Model eight 128-bit channels per stack using the maximum configuration in JEDEC JESD235D sections 1 and 2. The card layout is inferred.
+      access_granularity_bytes: Use the 32-byte CUDA global transaction granule as the minimum logical device request.
+      initial_row_state: Default assumption. Start the first request to each modeled stream with a closed, precharged bank, so the first access includes activation.
+      staging_buffer_bytes.l2: Use the installed L2 storage as the staging budget. Global tensors reside in HBM; no L2 hit or persistent residency is credited.
+links:
+  hbm_attachment:
+    kind: interposer_25d
+    lanes: 5120
+    lane_rate_gbps: 3.0234375
+    wires_per_bit: 1
+    shared_directions: true
+    latency_ns: 0.6881653746770026
+    source: {document: JEDEC JESD235D, location: "3.1, Table 1 and Figure 2, single-ended DQ and separate command bus"}
+    evidence:
+      latency_ns: {kind: default_assumption, source_class: design_budget, basis: "Budget one DQ unit interval each at launch and capture plus one 4 mm interposer traverse at 150 mm/ns. The length and half-vacuum velocity are nominal geometry and dielectric assumptions. The shared phase model prices digital alignment separately."}
+    assumptions:
+      lanes: Use the 5120 data pins listed in the A100 80GB PCIe Product Brief, Table 2.
+      lane_rate_gbps: Divide 1935 GB/s by 5120 DQ lanes and multiply by eight.
+  sm_distribution:
+    kind: noc
+    lanes: 21958
+    lane_rate_gbps: 1.41
+    wires_per_bit: 1
+    shared_directions: true
+    latency_ns: 0.2709653524386877
+    source: {document: NVIDIA A100 Tensor Core GPU Architecture, location: "pp. 14 and 35, die area, nominal clock and L2 organization"}
+    evidence:
+      lanes:
+        kind: default_assumption
+        source_class: design_budget
+        basis: "Nominal width delivers two payload visits at the rated pin bandwidth. The half-width counterfactual isolates sharing of payload and descriptors at the same wire clock."
+        alternatives:
+          half distribution width: {links.sm_distribution.lanes: 10979}
+      latency_ns:
+        kind: default_assumption
+        source_class: design_budget
+        basis: Square-die diagonal divided by nominal 150 mm/ns propagation speed.
+    assumptions:
+      "*": Default assumption. One aggregate bidirectional route carries the payload and host-side request descriptors. A single-ended bit per nominal cycle provisions ceil(2 x 1935 GB/s x 8 / 1.41 GHz) lanes. Use the 826 mm² square die diagonal at 150 mm/ns for one traversal. This budget represents distribution without disclosing the fabric topology.
 package:
+  board_power_rating_w: 300
   kind: "2.5d"
   area_mm2: 826
-  source: The GA100 logic die is 826 mm² (Ampere architecture whitepaper p. 14). This is the die area within the multichip HBM module.
+  source: {document: NVIDIA A100 Tensor Core GPU Architecture, location: "p. 14, Key Features Summary"}
+  evidence:
+    board_power_rating_w:
+      kind: published
+      source: {document: NVIDIA A100 PCIe 80GB datasheet, location: "p. 1, Specifications"}
 system:
   chips: 1
-  source: One accelerator executes the workload independently and retains its data in device memory.
+  assertion: One accelerator executes the workload independently and retains its data in device memory.
 fusion:
+  analytical_attention: true
   patterns: [attn, attention]
   overlap: {attn: true, attention: true}
-  source: Fused CUDA SDPA uses in-kernel K/V tiling. See FlashAttention-2, https://arxiv.org/abs/2307.08691.
+  source: https://arxiv.org/abs/2307.08691
   assumptions:
     overlap: Use perfect overlap of global transfers and compute as the attainable-service ceiling. Partial overlap and tile-dependent K/V rereads are unpriced.

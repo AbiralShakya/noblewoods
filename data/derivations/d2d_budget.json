@@ -1,0 +1,3389 @@
+{
+ "kind": "noblewoods.derivations.d2d_budget/1",
+ "derivation": "docs/sections/INTERCONNECT.md",
+ "tech": "45nm_freepdk45_vtl",
+ "vdd": 1.1,
+ "clock_ghz": 1.8,
+ "activity": 0.5,
+ "miller_link": 1.0,
+ "sizing": "meet_clock",
+ "coupling": {
+  "miller_energy": {
+   "int8": {
+    "line": {
+     "real": 0.8115,
+     "random_control": 1.0,
+     "real_minus_random": -0.1885
+    },
+    "grid": {
+     "real": 0.9282,
+     "random_control": 1.0001,
+     "real_minus_random": -0.0719
+    }
+   },
+   "bf16": {
+    "line": {
+     "real": 1.0368,
+     "random_control": 1.0007,
+     "real_minus_random": 0.0361
+    },
+    "grid": {
+     "real": 1.016,
+     "random_control": 0.9997,
+     "real_minus_random": 0.0163
+    }
+   }
+  },
+  "miller_delay_worst": {
+   "line": 2.0,
+   "grid": 2.0
+  },
+  "grid_source": "45nm_freepdk45_vtl hybrid_bond_3d at 4.0 um pitch",
+  "packing": "word_contiguous"
+ },
+ "pdn": {
+  "w_per_mm2": 0.19606,
+  "ir_budget_frac": 0.025
+ },
+ "catalog_data_fraction": {
+  "hybrid_sram": {
+   "pitch_um": 9,
+   "declared": 0.25,
+   "pdn_max": 0.99446
+  },
+  "hybrid_sedram": {
+   "pitch_um": 3,
+   "declared": 0.25,
+   "pdn_max": 0.999339
+  }
+ },
+ "arms": [
+  {
+   "label": "hybrid_bond_3d 1 um",
+   "kind": "hybrid_bond_3d",
+   "pitch_um": 1.0,
+   "scenario": "none",
+   "flow": "WoW, assessed (no ESD)",
+   "esd_target": "none",
+   "esd_basis": "wafer-on-wafer bonding with an assessed process: JEP196 Sec. 4.3(1), no added ESD protection",
+   "coupling_topology": "grid",
+   "miller_delay": 2.0,
+   "steps": {
+    "a_bare": {
+     "pj_per_bit": 0.00269077,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.00538155,
+     "coupling_pj_per_toggle": 0.000693064,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 12.497,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 16.5142,
+     "max_rate_gbps": 16.5764,
+     "lane_area_um2": 1.0,
+     "cell_area_um2": 0.532,
+     "esd_area_um2_per_pad": 0.0,
+     "c_esd_ff_per_pad": 0.0,
+     "driver_size": 1.0,
+     "density_tbps_per_mm2": 1800.0
+    },
+    "b_esd": {
+     "pj_per_bit": 0.00269077,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.00538155,
+     "coupling_pj_per_toggle": 0.000693064,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 12.497,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 16.5142,
+     "max_rate_gbps": 16.5764,
+     "lane_area_um2": 1.0,
+     "cell_area_um2": 0.532,
+     "esd_area_um2_per_pad": 0.0,
+     "c_esd_ff_per_pad": 0.0,
+     "driver_size": 1.0,
+     "density_tbps_per_mm2": 1800.0
+    },
+    "c_timing": {
+     "pj_per_bit": 0.00269077,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.00538155,
+     "coupling_pj_per_toggle": 0.000693064,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 13.8678,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 16.0774,
+     "max_rate_gbps": 16.263,
+     "lane_area_um2": 1.0,
+     "cell_area_um2": 0.532,
+     "esd_area_um2_per_pad": 0.0,
+     "c_esd_ff_per_pad": 0.0,
+     "driver_size": 1.0,
+     "density_tbps_per_mm2": 1800.0
+    },
+    "d_data": {
+     "int8": {
+      "m_e": 0.9282,
+      "m_e_random_control": 1.0001,
+      "m_e_real_minus_random": -0.0719,
+      "pj_per_bit": 0.00266589,
+      "pj_per_bit_random_control": 0.00269081,
+      "pj_per_bit_real_minus_random": -2.49157e-05
+     },
+     "bf16": {
+      "m_e": 1.016,
+      "m_e_random_control": 0.9997,
+      "m_e_real_minus_random": 0.0163,
+      "pj_per_bit": 0.00269632,
+      "pj_per_bit_random_control": 0.00269067,
+      "pj_per_bit_real_minus_random": 5.64847e-06
+     }
+    },
+    "e_pdn": {
+     "pad_kind": "hybrid_bond",
+     "pad_pitch_um": 1.0,
+     "pg_site_fraction": 8.88889e-05,
+     "pad_spacing_um": 150.0,
+     "static_collapse_v": 0.0271388,
+     "budget_v": 0.0275,
+     "source": "silicon.links.power_pad_budget re-derived at this pitch with pdn.json's tile load, budget and grid (pdn.json does not list this pitch)",
+     "pad_site_tbps_per_mm2": 1799.84,
+     "io_cell_tbps_per_mm2": 3383.46,
+     "payload_tbps_per_mm2": 1799.84,
+     "binding": "P/G pads",
+     "payload_tbps_per_mm2_without_esd_area": 1799.84,
+     "ir": {
+      "vdd_v": 1.07286,
+      "delay_ps": 14.0702,
+      "lane_rate_gbps": 1.8,
+      "max_rate_gbps": 16.0291,
+      "pj_per_bit_at_local_vdd": 0.00255964,
+      "cell_area_um2": 0.532,
+      "lane_area_um2": 1.0,
+      "pad_site_tbps_per_mm2": 1799.84,
+      "io_cell_tbps_per_mm2": 3383.46,
+      "payload_tbps_per_mm2": 1799.84,
+      "binding": "P/G pads",
+      "max_rate_vs_nominal": -0.0143837,
+      "delay_vs_nominal": 0.0145931
+     }
+    }
+   },
+   "die_split": {
+    "esd_sizing_miller_link": {
+     "tx_die": 0.707774,
+     "rx_die": 0.292226,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 3.75442e-05
+    },
+    "worst_miller_sizing_and_energy": {
+     "tx_die": 0.741106,
+     "rx_die": 0.258894,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 5.09506e-05
+    }
+   },
+   "dominant": {
+    "energy_terms_rel": {
+     "ESD": 0.0,
+     "timing at worst Miller": -1.61173e-16,
+     "int8 data": -0.00924678,
+     "bf16 data": 0.00206056
+    },
+    "energy": "int8 data",
+    "density": "P/G pads"
+   }
+  },
+  {
+   "label": "hybrid_bond_3d 1 um",
+   "kind": "hybrid_bond_3d",
+   "pitch_um": 1.0,
+   "scenario": "cdm_5v",
+   "flow": "CoW, CDM 5 V",
+   "esd_target": "cdm 5 V",
+   "esd_basis": "JEP196 Sec. 4.3(2): 5 V CDM for D2D at <= 10 um bond pitch from 2024",
+   "coupling_topology": "grid",
+   "miller_delay": 2.0,
+   "steps": {
+    "a_bare": {
+     "pj_per_bit": 0.00269077,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.00538155,
+     "coupling_pj_per_toggle": 0.000693064,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 12.497,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 16.5142,
+     "max_rate_gbps": 16.5764,
+     "lane_area_um2": 1.0,
+     "cell_area_um2": 0.532,
+     "esd_area_um2_per_pad": 0.0,
+     "c_esd_ff_per_pad": 0.0,
+     "driver_size": 1.0,
+     "density_tbps_per_mm2": 1800.0
+    },
+    "b_esd": {
+     "pj_per_bit": 0.00592775,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.0118555,
+     "coupling_pj_per_toggle": 0.000693064,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 21.8755,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 13.926,
+     "max_rate_gbps": 15.0259,
+     "lane_area_um2": 2.09623,
+     "cell_area_um2": 2.09623,
+     "esd_area_um2_per_pad": 1.5504,
+     "c_esd_ff_per_pad": 4.15181,
+     "driver_size": 1.05198,
+     "density_tbps_per_mm2": 858.686
+    },
+    "c_timing": {
+     "pj_per_bit": 0.00603687,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.0120737,
+     "coupling_pj_per_toggle": 0.000693064,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 22.5421,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 13.7725,
+     "max_rate_gbps": 14.8838,
+     "lane_area_um2": 2.1122,
+     "cell_area_um2": 2.1122,
+     "esd_area_um2_per_pad": 1.5504,
+     "c_esd_ff_per_pad": 4.15181,
+     "driver_size": 1.11202,
+     "density_tbps_per_mm2": 852.193
+    },
+    "d_data": {
+     "int8": {
+      "m_e": 0.9282,
+      "m_e_random_control": 1.0001,
+      "m_e_real_minus_random": -0.0719,
+      "pj_per_bit": 0.00601199,
+      "pj_per_bit_random_control": 0.00603691,
+      "pj_per_bit_real_minus_random": -2.49157e-05
+     },
+     "bf16": {
+      "m_e": 1.016,
+      "m_e_random_control": 0.9997,
+      "m_e_real_minus_random": 0.0163,
+      "pj_per_bit": 0.00604242,
+      "pj_per_bit_random_control": 0.00603677,
+      "pj_per_bit_real_minus_random": 5.64847e-06
+     }
+    },
+    "e_pdn": {
+     "pad_kind": "hybrid_bond",
+     "pad_pitch_um": 1.0,
+     "pg_site_fraction": 8.88889e-05,
+     "pad_spacing_um": 150.0,
+     "static_collapse_v": 0.0271388,
+     "budget_v": 0.0275,
+     "source": "silicon.links.power_pad_budget re-derived at this pitch with pdn.json's tile load, budget and grid (pdn.json does not list this pitch)",
+     "pad_site_tbps_per_mm2": 1799.84,
+     "io_cell_tbps_per_mm2": 852.193,
+     "payload_tbps_per_mm2": 852.193,
+     "binding": "I/O cell area",
+     "payload_tbps_per_mm2_without_esd_area": 1799.84,
+     "ir": {
+      "vdd_v": 1.07286,
+      "delay_ps": 23.5123,
+      "lane_rate_gbps": 1.8,
+      "max_rate_gbps": 14.6671,
+      "pj_per_bit_at_local_vdd": 0.00562705,
+      "cell_area_um2": 2.09692,
+      "lane_area_um2": 2.09692,
+      "pad_site_tbps_per_mm2": 1799.84,
+      "io_cell_tbps_per_mm2": 858.404,
+      "payload_tbps_per_mm2": 858.404,
+      "binding": "I/O cell area",
+      "max_rate_vs_nominal": -0.0145573,
+      "delay_vs_nominal": 0.0430395
+     }
+    }
+   },
+   "die_split": {
+    "esd_sizing_miller_link": {
+     "tx_die": 0.753826,
+     "rx_die": 0.246174,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 3.61256e-05
+    },
+    "worst_miller_sizing_and_energy": {
+     "tx_die": 0.763752,
+     "rx_die": 0.236248,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 4.35986e-05
+    }
+   },
+   "dominant": {
+    "energy_terms_rel": {
+     "ESD": 1.20299,
+     "timing at worst Miller": 0.0405551,
+     "int8 data": -0.00924678,
+     "bf16 data": 0.00206056
+    },
+    "energy": "ESD",
+    "density": "I/O cell area"
+   }
+  },
+  {
+   "label": "hybrid_bond_3d 1 um",
+   "kind": "hybrid_bond_3d",
+   "pitch_um": 1.0,
+   "scenario": "cdm_30v",
+   "flow": "CoW, CDM 30 V",
+   "esd_target": "cdm 30 V",
+   "esd_basis": "JEP196 Sec. 4.3(2): 30 V CDM minimum for chip-on-wafer and electrically tested D2D",
+   "coupling_topology": "grid",
+   "miller_delay": 2.0,
+   "steps": {
+    "a_bare": {
+     "pj_per_bit": 0.00269077,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.00538155,
+     "coupling_pj_per_toggle": 0.000693064,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 12.497,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 16.5142,
+     "max_rate_gbps": 16.5764,
+     "lane_area_um2": 1.0,
+     "cell_area_um2": 0.532,
+     "esd_area_um2_per_pad": 0.0,
+     "c_esd_ff_per_pad": 0.0,
+     "driver_size": 1.0,
+     "density_tbps_per_mm2": 1800.0
+    },
+    "b_esd": {
+     "pj_per_bit": 0.0210892,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.0421785,
+     "coupling_pj_per_toggle": 0.000693064,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 38.4558,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 10.9046,
+     "max_rate_gbps": 12.5704,
+     "lane_area_um2": 10.1995,
+     "cell_area_um2": 10.1995,
+     "esd_area_um2_per_pad": 9.3024,
+     "c_esd_ff_per_pad": 24.9108,
+     "driver_size": 2.37266,
+     "density_tbps_per_mm2": 176.479
+    },
+    "c_timing": {
+     "pj_per_bit": 0.0211427,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.0422853,
+     "coupling_pj_per_toggle": 0.000693064,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 38.9291,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 10.8374,
+     "max_rate_gbps": 12.5436,
+     "lane_area_um2": 10.2025,
+     "cell_area_um2": 10.2025,
+     "esd_area_um2_per_pad": 9.3024,
+     "c_esd_ff_per_pad": 24.9108,
+     "driver_size": 2.38389,
+     "density_tbps_per_mm2": 176.427
+    },
+    "d_data": {
+     "int8": {
+      "m_e": 0.9282,
+      "m_e_random_control": 1.0001,
+      "m_e_real_minus_random": -0.0719,
+      "pj_per_bit": 0.0211178,
+      "pj_per_bit_random_control": 0.0211427,
+      "pj_per_bit_real_minus_random": -2.49157e-05
+     },
+     "bf16": {
+      "m_e": 1.016,
+      "m_e_random_control": 0.9997,
+      "m_e_real_minus_random": 0.0163,
+      "pj_per_bit": 0.0211482,
+      "pj_per_bit_random_control": 0.0211425,
+      "pj_per_bit_real_minus_random": 5.64847e-06
+     }
+    },
+    "e_pdn": {
+     "pad_kind": "hybrid_bond",
+     "pad_pitch_um": 1.0,
+     "pg_site_fraction": 8.88889e-05,
+     "pad_spacing_um": 150.0,
+     "static_collapse_v": 0.0271388,
+     "budget_v": 0.0275,
+     "source": "silicon.links.power_pad_budget re-derived at this pitch with pdn.json's tile load, budget and grid (pdn.json does not list this pitch)",
+     "pad_site_tbps_per_mm2": 1799.84,
+     "io_cell_tbps_per_mm2": 176.427,
+     "payload_tbps_per_mm2": 176.427,
+     "binding": "I/O cell area",
+     "payload_tbps_per_mm2_without_esd_area": 1799.84,
+     "ir": {
+      "vdd_v": 1.07286,
+      "delay_ps": 41.6273,
+      "lane_rate_gbps": 1.8,
+      "max_rate_gbps": 12.3602,
+      "pj_per_bit_at_local_vdd": 0.0198142,
+      "cell_area_um2": 10.15,
+      "lane_area_um2": 10.15,
+      "pad_site_tbps_per_mm2": 1799.84,
+      "io_cell_tbps_per_mm2": 177.339,
+      "payload_tbps_per_mm2": 177.339,
+      "binding": "I/O cell area",
+      "max_rate_vs_nominal": -0.0146215,
+      "delay_vs_nominal": 0.0693089
+     }
+    }
+   },
+   "die_split": {
+    "esd_sizing_miller_link": {
+     "tx_die": 0.870323,
+     "rx_die": 0.129677,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 8.01959e-05
+    },
+    "worst_miller_sizing_and_energy": {
+     "tx_die": 0.870773,
+     "rx_die": 0.129227,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 8.39777e-05
+    }
+   },
+   "dominant": {
+    "energy_terms_rel": {
+     "ESD": 6.8376,
+     "timing at worst Miller": 0.0198547,
+     "int8 data": -0.00924678,
+     "bf16 data": 0.00206056
+    },
+    "energy": "ESD",
+    "density": "I/O cell area"
+   }
+  },
+  {
+   "label": "hybrid_bond_3d 2 um",
+   "kind": "hybrid_bond_3d",
+   "pitch_um": 2.0,
+   "scenario": "none",
+   "flow": "WoW, assessed (no ESD)",
+   "esd_target": "none",
+   "esd_basis": "wafer-on-wafer bonding with an assessed process: JEP196 Sec. 4.3(1), no added ESD protection",
+   "coupling_topology": "grid",
+   "miller_delay": 2.0,
+   "steps": {
+    "a_bare": {
+     "pj_per_bit": 0.00273346,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.00546692,
+     "coupling_pj_per_toggle": 0.000744794,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 12.6655,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 16.4592,
+     "max_rate_gbps": 16.5343,
+     "lane_area_um2": 4.0,
+     "cell_area_um2": 0.532,
+     "esd_area_um2_per_pad": 0.0,
+     "c_esd_ff_per_pad": 0.0,
+     "driver_size": 1.0,
+     "density_tbps_per_mm2": 450.0
+    },
+    "b_esd": {
+     "pj_per_bit": 0.00273346,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.00546692,
+     "coupling_pj_per_toggle": 0.000744794,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 12.6655,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 16.4592,
+     "max_rate_gbps": 16.5343,
+     "lane_area_um2": 4.0,
+     "cell_area_um2": 0.532,
+     "esd_area_um2_per_pad": 0.0,
+     "c_esd_ff_per_pad": 0.0,
+     "driver_size": 1.0,
+     "density_tbps_per_mm2": 450.0
+    },
+    "c_timing": {
+     "pj_per_bit": 0.0027456,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.00549121,
+     "coupling_pj_per_toggle": 0.000744794,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 14.1385,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 15.9939,
+     "max_rate_gbps": 16.2078,
+     "lane_area_um2": 4.0,
+     "cell_area_um2": 0.532,
+     "esd_area_um2_per_pad": 0.0,
+     "c_esd_ff_per_pad": 0.0,
+     "driver_size": 1.0,
+     "density_tbps_per_mm2": 450.0
+    },
+    "d_data": {
+     "int8": {
+      "m_e": 0.9282,
+      "m_e_random_control": 1.0001,
+      "m_e_real_minus_random": -0.0719,
+      "pj_per_bit": 0.00271886,
+      "pj_per_bit_random_control": 0.00274564,
+      "pj_per_bit_real_minus_random": -2.67753e-05
+     },
+     "bf16": {
+      "m_e": 1.016,
+      "m_e_random_control": 0.9997,
+      "m_e_real_minus_random": 0.0163,
+      "pj_per_bit": 0.00275156,
+      "pj_per_bit_random_control": 0.00274549,
+      "pj_per_bit_real_minus_random": 6.07007e-06
+     }
+    },
+    "e_pdn": {
+     "pad_kind": "hybrid_bond",
+     "pad_pitch_um": 2.0,
+     "pg_site_fraction": 0.000304832,
+     "pad_spacing_um": 162.0,
+     "static_collapse_v": 0.027191,
+     "budget_v": 0.0275,
+     "source": "silicon.links.power_pad_budget re-derived at this pitch with pdn.json's tile load, budget and grid (pdn.json does not list this pitch)",
+     "pad_site_tbps_per_mm2": 449.863,
+     "io_cell_tbps_per_mm2": 3383.46,
+     "payload_tbps_per_mm2": 449.863,
+     "binding": "P/G pads",
+     "payload_tbps_per_mm2_without_esd_area": 449.863,
+     "ir": {
+      "vdd_v": 1.07281,
+      "delay_ps": 14.3452,
+      "lane_rate_gbps": 1.8,
+      "max_rate_gbps": 15.9742,
+      "pj_per_bit_at_local_vdd": 0.00260951,
+      "cell_area_um2": 0.532,
+      "lane_area_um2": 4.0,
+      "pad_site_tbps_per_mm2": 449.863,
+      "io_cell_tbps_per_mm2": 3383.46,
+      "payload_tbps_per_mm2": 449.863,
+      "binding": "P/G pads",
+      "max_rate_vs_nominal": -0.0144121,
+      "delay_vs_nominal": 0.0146227
+     }
+    }
+   },
+   "die_split": {
+    "esd_sizing_miller_link": {
+     "tx_die": 0.712351,
+     "rx_die": 0.287649,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 9.83163e-06
+    },
+    "worst_miller_sizing_and_energy": {
+     "tx_die": 0.74393,
+     "rx_die": 0.25607,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 1.32814e-05
+    }
+   },
+   "dominant": {
+    "energy_terms_rel": {
+     "ESD": 0.0,
+     "timing at worst Miller": 0.00444166,
+     "int8 data": -0.00978177,
+     "bf16 data": 0.00217978
+    },
+    "energy": "int8 data",
+    "density": "P/G pads"
+   }
+  },
+  {
+   "label": "hybrid_bond_3d 2 um",
+   "kind": "hybrid_bond_3d",
+   "pitch_um": 2.0,
+   "scenario": "cdm_5v",
+   "flow": "CoW, CDM 5 V",
+   "esd_target": "cdm 5 V",
+   "esd_basis": "JEP196 Sec. 4.3(2): 5 V CDM for D2D at <= 10 um bond pitch from 2024",
+   "coupling_topology": "grid",
+   "miller_delay": 2.0,
+   "steps": {
+    "a_bare": {
+     "pj_per_bit": 0.00273346,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.00546692,
+     "coupling_pj_per_toggle": 0.000744794,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 12.6655,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 16.4592,
+     "max_rate_gbps": 16.5343,
+     "lane_area_um2": 4.0,
+     "cell_area_um2": 0.532,
+     "esd_area_um2_per_pad": 0.0,
+     "c_esd_ff_per_pad": 0.0,
+     "driver_size": 1.0,
+     "density_tbps_per_mm2": 450.0
+    },
+    "b_esd": {
+     "pj_per_bit": 0.0059848,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.0119696,
+     "coupling_pj_per_toggle": 0.000744794,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 22.0318,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 13.8897,
+     "max_rate_gbps": 15.0081,
+     "lane_area_um2": 4.0,
+     "cell_area_um2": 2.09631,
+     "esd_area_um2_per_pad": 1.5504,
+     "c_esd_ff_per_pad": 4.15181,
+     "driver_size": 1.0523,
+     "density_tbps_per_mm2": 450.0
+    },
+    "c_timing": {
+     "pj_per_bit": 0.00610144,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.0122029,
+     "coupling_pj_per_toggle": 0.000744794,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 22.7749,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 13.7197,
+     "max_rate_gbps": 14.857,
+     "lane_area_um2": 4.0,
+     "cell_area_um2": 2.11246,
+     "esd_area_um2_per_pad": 1.5504,
+     "c_esd_ff_per_pad": 4.15181,
+     "driver_size": 1.11301,
+     "density_tbps_per_mm2": 450.0
+    },
+    "d_data": {
+     "int8": {
+      "m_e": 0.9282,
+      "m_e_random_control": 1.0001,
+      "m_e_real_minus_random": -0.0719,
+      "pj_per_bit": 0.0060747,
+      "pj_per_bit_random_control": 0.00610148,
+      "pj_per_bit_real_minus_random": -2.67753e-05
+     },
+     "bf16": {
+      "m_e": 1.016,
+      "m_e_random_control": 0.9997,
+      "m_e_real_minus_random": 0.0163,
+      "pj_per_bit": 0.0061074,
+      "pj_per_bit_random_control": 0.00610133,
+      "pj_per_bit_real_minus_random": 6.07007e-06
+     }
+    },
+    "e_pdn": {
+     "pad_kind": "hybrid_bond",
+     "pad_pitch_um": 2.0,
+     "pg_site_fraction": 0.000304832,
+     "pad_spacing_um": 162.0,
+     "static_collapse_v": 0.027191,
+     "budget_v": 0.0275,
+     "source": "silicon.links.power_pad_budget re-derived at this pitch with pdn.json's tile load, budget and grid (pdn.json does not list this pitch)",
+     "pad_site_tbps_per_mm2": 449.863,
+     "io_cell_tbps_per_mm2": 852.087,
+     "payload_tbps_per_mm2": 449.863,
+     "binding": "P/G pads",
+     "payload_tbps_per_mm2_without_esd_area": 449.863,
+     "ir": {
+      "vdd_v": 1.07281,
+      "delay_ps": 23.7675,
+      "lane_rate_gbps": 1.8,
+      "max_rate_gbps": 14.6403,
+      "pj_per_bit_at_local_vdd": 0.00568512,
+      "cell_area_um2": 2.09704,
+      "lane_area_um2": 4.0,
+      "pad_site_tbps_per_mm2": 449.863,
+      "io_cell_tbps_per_mm2": 858.353,
+      "payload_tbps_per_mm2": 449.863,
+      "binding": "P/G pads",
+      "max_rate_vs_nominal": -0.0145843,
+      "delay_vs_nominal": 0.0435803
+     }
+    }
+   },
+   "die_split": {
+    "esd_sizing_miller_link": {
+     "tx_die": 0.753841,
+     "rx_die": 0.246159,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 9.20543e-06
+    },
+    "worst_miller_sizing_and_energy": {
+     "tx_die": 0.763843,
+     "rx_die": 0.236157,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 1.11749e-05
+    }
+   },
+   "dominant": {
+    "energy_terms_rel": {
+     "ESD": 1.18946,
+     "timing at worst Miller": 0.0426701,
+     "int8 data": -0.00978177,
+     "bf16 data": 0.00217978
+    },
+    "energy": "ESD",
+    "density": "P/G pads"
+   }
+  },
+  {
+   "label": "hybrid_bond_3d 2 um",
+   "kind": "hybrid_bond_3d",
+   "pitch_um": 2.0,
+   "scenario": "cdm_30v",
+   "flow": "CoW, CDM 30 V",
+   "esd_target": "cdm 30 V",
+   "esd_basis": "JEP196 Sec. 4.3(2): 30 V CDM minimum for chip-on-wafer and electrically tested D2D",
+   "coupling_topology": "grid",
+   "miller_delay": 2.0,
+   "steps": {
+    "a_bare": {
+     "pj_per_bit": 0.00273346,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.00546692,
+     "coupling_pj_per_toggle": 0.000744794,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 12.6655,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 16.4592,
+     "max_rate_gbps": 16.5343,
+     "lane_area_um2": 4.0,
+     "cell_area_um2": 0.532,
+     "esd_area_um2_per_pad": 0.0,
+     "c_esd_ff_per_pad": 0.0,
+     "driver_size": 1.0,
+     "density_tbps_per_mm2": 450.0
+    },
+    "b_esd": {
+     "pj_per_bit": 0.0211382,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.0422765,
+     "coupling_pj_per_toggle": 0.000744794,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 38.5112,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 10.8967,
+     "max_rate_gbps": 12.5676,
+     "lane_area_um2": 10.1999,
+     "cell_area_um2": 10.1999,
+     "esd_area_um2_per_pad": 9.3024,
+     "c_esd_ff_per_pad": 24.9108,
+     "driver_size": 2.37405,
+     "density_tbps_per_mm2": 176.472
+    },
+    "c_timing": {
+     "pj_per_bit": 0.0211956,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.0423911,
+     "coupling_pj_per_toggle": 0.000744794,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 39.0193,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 10.8248,
+     "max_rate_gbps": 12.539,
+     "lane_area_um2": 10.2031,
+     "cell_area_um2": 10.2031,
+     "esd_area_um2_per_pad": 9.3024,
+     "c_esd_ff_per_pad": 24.9108,
+     "driver_size": 2.38609,
+     "density_tbps_per_mm2": 176.417
+    },
+    "d_data": {
+     "int8": {
+      "m_e": 0.9282,
+      "m_e_random_control": 1.0001,
+      "m_e_real_minus_random": -0.0719,
+      "pj_per_bit": 0.0211688,
+      "pj_per_bit_random_control": 0.0211956,
+      "pj_per_bit_real_minus_random": -2.67753e-05
+     },
+     "bf16": {
+      "m_e": 1.016,
+      "m_e_random_control": 0.9997,
+      "m_e_real_minus_random": 0.0163,
+      "pj_per_bit": 0.0212015,
+      "pj_per_bit_random_control": 0.0211955,
+      "pj_per_bit_real_minus_random": 6.07007e-06
+     }
+    },
+    "e_pdn": {
+     "pad_kind": "hybrid_bond",
+     "pad_pitch_um": 2.0,
+     "pg_site_fraction": 0.000304832,
+     "pad_spacing_um": 162.0,
+     "static_collapse_v": 0.027191,
+     "budget_v": 0.0275,
+     "source": "silicon.links.power_pad_budget re-derived at this pitch with pdn.json's tile load, budget and grid (pdn.json does not list this pitch)",
+     "pad_site_tbps_per_mm2": 449.863,
+     "io_cell_tbps_per_mm2": 176.417,
+     "payload_tbps_per_mm2": 176.417,
+     "binding": "I/O cell area",
+     "payload_tbps_per_mm2_without_esd_area": 449.863,
+     "ir": {
+      "vdd_v": 1.07281,
+      "delay_ps": 41.7301,
+      "lane_rate_gbps": 1.8,
+      "max_rate_gbps": 12.3553,
+      "pj_per_bit_at_local_vdd": 0.0198611,
+      "cell_area_um2": 10.1505,
+      "lane_area_um2": 10.1505,
+      "pad_site_tbps_per_mm2": 449.863,
+      "io_cell_tbps_per_mm2": 177.331,
+      "payload_tbps_per_mm2": 177.331,
+      "binding": "I/O cell area",
+      "max_rate_vs_nominal": -0.0146501,
+      "delay_vs_nominal": 0.0694751
+     }
+    }
+   },
+   "die_split": {
+    "esd_sizing_miller_link": {
+     "tx_die": 0.870421,
+     "rx_die": 0.129579,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 2.01676e-05
+    },
+    "worst_miller_sizing_and_energy": {
+     "tx_die": 0.870905,
+     "rx_die": 0.129095,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 2.11822e-05
+    }
+   },
+   "dominant": {
+    "energy_terms_rel": {
+     "ESD": 6.73313,
+     "timing at worst Miller": 0.0209758,
+     "int8 data": -0.00978177,
+     "bf16 data": 0.00217978
+    },
+    "energy": "ESD",
+    "density": "I/O cell area"
+   }
+  },
+  {
+   "label": "hybrid_bond_3d 3 um",
+   "kind": "hybrid_bond_3d",
+   "pitch_um": 3.0,
+   "scenario": "none",
+   "flow": "WoW, assessed (no ESD)",
+   "esd_target": "none",
+   "esd_basis": "wafer-on-wafer bonding with an assessed process: JEP196 Sec. 4.3(1), no added ESD protection",
+   "coupling_topology": "grid",
+   "miller_delay": 2.0,
+   "steps": {
+    "a_bare": {
+     "pj_per_bit": 0.00279125,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.00558251,
+     "coupling_pj_per_toggle": 0.000822922,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 12.894,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 16.3852,
+     "max_rate_gbps": 16.4789,
+     "lane_area_um2": 9.0,
+     "cell_area_um2": 0.532,
+     "esd_area_um2_per_pad": 0.0,
+     "c_esd_ff_per_pad": 0.0,
+     "driver_size": 1.0,
+     "density_tbps_per_mm2": 200.0
+    },
+    "b_esd": {
+     "pj_per_bit": 0.00279125,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.00558251,
+     "coupling_pj_per_toggle": 0.000822922,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 12.894,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 16.3852,
+     "max_rate_gbps": 16.4789,
+     "lane_area_um2": 9.0,
+     "cell_area_um2": 0.532,
+     "esd_area_um2_per_pad": 0.0,
+     "c_esd_ff_per_pad": 0.0,
+     "driver_size": 1.0,
+     "density_tbps_per_mm2": 200.0
+    },
+    "c_timing": {
+     "pj_per_bit": 0.00283453,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.00566905,
+     "coupling_pj_per_toggle": 0.000822922,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 14.5215,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 15.8772,
+     "max_rate_gbps": 16.1327,
+     "lane_area_um2": 9.0,
+     "cell_area_um2": 0.532,
+     "esd_area_um2_per_pad": 0.0,
+     "c_esd_ff_per_pad": 0.0,
+     "driver_size": 1.0,
+     "density_tbps_per_mm2": 200.0
+    },
+    "d_data": {
+     "int8": {
+      "m_e": 0.9282,
+      "m_e_random_control": 1.0001,
+      "m_e_real_minus_random": -0.0719,
+      "pj_per_bit": 0.00280498,
+      "pj_per_bit_random_control": 0.00283457,
+      "pj_per_bit_real_minus_random": -2.95841e-05
+     },
+     "bf16": {
+      "m_e": 1.016,
+      "m_e_random_control": 0.9997,
+      "m_e_real_minus_random": 0.0163,
+      "pj_per_bit": 0.00284111,
+      "pj_per_bit_random_control": 0.0028344,
+      "pj_per_bit_real_minus_random": 6.70682e-06
+     }
+    },
+    "e_pdn": {
+     "pad_kind": "hybrid_bond",
+     "pad_pitch_um": 3.0,
+     "pg_site_fraction": 0.000661157,
+     "pad_spacing_um": 165.0,
+     "static_collapse_v": 0.0268671,
+     "budget_v": 0.0275,
+     "source": "re-derived and checked against pdn.json option 'attachment hybrid_sedram'",
+     "pdn_json_pg_site_fraction": 0.000661157,
+     "pad_site_tbps_per_mm2": 199.868,
+     "io_cell_tbps_per_mm2": 3383.46,
+     "payload_tbps_per_mm2": 199.868,
+     "binding": "P/G pads",
+     "payload_tbps_per_mm2_without_esd_area": 199.868,
+     "ir": {
+      "vdd_v": 1.07313,
+      "delay_ps": 14.7312,
+      "lane_rate_gbps": 1.8,
+      "max_rate_gbps": 15.9031,
+      "pj_per_bit_at_local_vdd": 0.00269059,
+      "cell_area_um2": 0.532,
+      "lane_area_um2": 9.0,
+      "pad_site_tbps_per_mm2": 199.868,
+      "io_cell_tbps_per_mm2": 3383.46,
+      "payload_tbps_per_mm2": 199.868,
+      "binding": "P/G pads",
+      "max_rate_vs_nominal": -0.0142364,
+      "delay_vs_nominal": 0.0144419
+     }
+    }
+   },
+   "die_split": {
+    "esd_sizing_miller_link": {
+     "tx_die": 0.71831,
+     "rx_die": 0.28169,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 4.63099e-06
+    },
+    "worst_miller_sizing_and_energy": {
+     "tx_die": 0.74444,
+     "rx_die": 0.25556,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 6.20033e-06
+    }
+   },
+   "dominant": {
+    "energy_terms_rel": {
+     "ESD": 0.0,
+     "timing at worst Miller": 0.0155026,
+     "int8 data": -0.0105841,
+     "bf16 data": 0.00235857
+    },
+    "energy": "timing at worst Miller",
+    "density": "P/G pads"
+   }
+  },
+  {
+   "label": "hybrid_bond_3d 3 um",
+   "kind": "hybrid_bond_3d",
+   "pitch_um": 3.0,
+   "scenario": "cdm_5v",
+   "flow": "CoW, CDM 5 V",
+   "esd_target": "cdm 5 V",
+   "esd_basis": "JEP196 Sec. 4.3(2): 5 V CDM for D2D at <= 10 um bond pitch from 2024",
+   "coupling_topology": "grid",
+   "miller_delay": 2.0,
+   "steps": {
+    "a_bare": {
+     "pj_per_bit": 0.00279125,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.00558251,
+     "coupling_pj_per_toggle": 0.000822922,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 12.894,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 16.3852,
+     "max_rate_gbps": 16.4789,
+     "lane_area_um2": 9.0,
+     "cell_area_um2": 0.532,
+     "esd_area_um2_per_pad": 0.0,
+     "c_esd_ff_per_pad": 0.0,
+     "driver_size": 1.0,
+     "density_tbps_per_mm2": 200.0
+    },
+    "b_esd": {
+     "pj_per_bit": 0.00605835,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.0121167,
+     "coupling_pj_per_toggle": 0.000822922,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 21.7002,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 13.9669,
+     "max_rate_gbps": 14.984,
+     "lane_area_um2": 9.0,
+     "cell_area_um2": 2.1112,
+     "esd_area_um2_per_pad": 1.5504,
+     "c_esd_ff_per_pad": 4.15181,
+     "driver_size": 1.10827,
+     "density_tbps_per_mm2": 200.0
+    },
+    "c_timing": {
+     "pj_per_bit": 0.00618612,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.0123722,
+     "coupling_pj_per_toggle": 0.000822922,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 22.5012,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 13.7819,
+     "max_rate_gbps": 14.8194,
+     "lane_area_um2": 9.0,
+     "cell_area_um2": 2.12932,
+     "esd_area_um2_per_pad": 1.5504,
+     "c_esd_ff_per_pad": 4.15181,
+     "driver_size": 1.1764,
+     "density_tbps_per_mm2": 200.0
+    },
+    "d_data": {
+     "int8": {
+      "m_e": 0.9282,
+      "m_e_random_control": 1.0001,
+      "m_e_real_minus_random": -0.0719,
+      "pj_per_bit": 0.00615658,
+      "pj_per_bit_random_control": 0.00618616,
+      "pj_per_bit_real_minus_random": -2.95841e-05
+     },
+     "bf16": {
+      "m_e": 1.016,
+      "m_e_random_control": 0.9997,
+      "m_e_real_minus_random": 0.0163,
+      "pj_per_bit": 0.00619271,
+      "pj_per_bit_random_control": 0.006186,
+      "pj_per_bit_real_minus_random": 6.70682e-06
+     }
+    },
+    "e_pdn": {
+     "pad_kind": "hybrid_bond",
+     "pad_pitch_um": 3.0,
+     "pg_site_fraction": 0.000661157,
+     "pad_spacing_um": 165.0,
+     "static_collapse_v": 0.0268671,
+     "budget_v": 0.0275,
+     "source": "re-derived and checked against pdn.json option 'attachment hybrid_sedram'",
+     "pdn_json_pg_site_fraction": 0.000661157,
+     "pad_site_tbps_per_mm2": 199.868,
+     "io_cell_tbps_per_mm2": 845.34,
+     "payload_tbps_per_mm2": 199.868,
+     "binding": "P/G pads",
+     "payload_tbps_per_mm2_without_esd_area": 199.868,
+     "ir": {
+      "vdd_v": 1.07313,
+      "delay_ps": 24.1233,
+      "lane_rate_gbps": 1.8,
+      "max_rate_gbps": 14.6059,
+      "pj_per_bit_at_local_vdd": 0.00577094,
+      "cell_area_um2": 2.09721,
+      "lane_area_um2": 9.0,
+      "pad_site_tbps_per_mm2": 199.868,
+      "io_cell_tbps_per_mm2": 858.282,
+      "payload_tbps_per_mm2": 199.868,
+      "binding": "P/G pads",
+      "max_rate_vs_nominal": -0.014404,
+      "delay_vs_nominal": 0.0720899
+     }
+    }
+   },
+   "die_split": {
+    "esd_sizing_miller_link": {
+     "tx_die": 0.763515,
+     "rx_die": 0.236485,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 4.38984e-06
+    },
+    "worst_miller_sizing_and_energy": {
+     "tx_die": 0.773856,
+     "rx_die": 0.226144,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 5.38956e-06
+    }
+   },
+   "dominant": {
+    "energy_terms_rel": {
+     "ESD": 1.17048,
+     "timing at worst Miller": 0.0457744,
+     "int8 data": -0.0105841,
+     "bf16 data": 0.00235857
+    },
+    "energy": "ESD",
+    "density": "P/G pads"
+   }
+  },
+  {
+   "label": "hybrid_bond_3d 3 um",
+   "kind": "hybrid_bond_3d",
+   "pitch_um": 3.0,
+   "scenario": "cdm_30v",
+   "flow": "CoW, CDM 30 V",
+   "esd_target": "cdm 30 V",
+   "esd_basis": "JEP196 Sec. 4.3(2): 30 V CDM minimum for chip-on-wafer and electrically tested D2D",
+   "coupling_topology": "grid",
+   "miller_delay": 2.0,
+   "steps": {
+    "a_bare": {
+     "pj_per_bit": 0.00279125,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.00558251,
+     "coupling_pj_per_toggle": 0.000822922,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 12.894,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 16.3852,
+     "max_rate_gbps": 16.4789,
+     "lane_area_um2": 9.0,
+     "cell_area_um2": 0.532,
+     "esd_area_um2_per_pad": 0.0,
+     "c_esd_ff_per_pad": 0.0,
+     "driver_size": 1.0,
+     "density_tbps_per_mm2": 200.0
+    },
+    "b_esd": {
+     "pj_per_bit": 0.0212049,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.0424098,
+     "coupling_pj_per_toggle": 0.000822922,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 38.5896,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 10.8855,
+     "max_rate_gbps": 12.5633,
+     "lane_area_um2": 10.2004,
+     "cell_area_um2": 10.2004,
+     "esd_area_um2_per_pad": 9.3024,
+     "c_esd_ff_per_pad": 24.9108,
+     "driver_size": 2.37593,
+     "density_tbps_per_mm2": 176.464
+    },
+    "c_timing": {
+     "pj_per_bit": 0.0212681,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.0425363,
+     "coupling_pj_per_toggle": 0.000822922,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 39.1503,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 10.8064,
+     "max_rate_gbps": 12.5317,
+     "lane_area_um2": 10.2039,
+     "cell_area_um2": 10.2039,
+     "esd_area_um2_per_pad": 9.3024,
+     "c_esd_ff_per_pad": 24.9108,
+     "driver_size": 2.38918,
+     "density_tbps_per_mm2": 176.403
+    },
+    "d_data": {
+     "int8": {
+      "m_e": 0.9282,
+      "m_e_random_control": 1.0001,
+      "m_e_real_minus_random": -0.0719,
+      "pj_per_bit": 0.0212386,
+      "pj_per_bit_random_control": 0.0212682,
+      "pj_per_bit_real_minus_random": -2.95841e-05
+     },
+     "bf16": {
+      "m_e": 1.016,
+      "m_e_random_control": 0.9997,
+      "m_e_real_minus_random": 0.0163,
+      "pj_per_bit": 0.0212747,
+      "pj_per_bit_random_control": 0.021268,
+      "pj_per_bit_real_minus_random": 6.70682e-06
+     }
+    },
+    "e_pdn": {
+     "pad_kind": "hybrid_bond",
+     "pad_pitch_um": 3.0,
+     "pg_site_fraction": 0.000661157,
+     "pad_spacing_um": 165.0,
+     "static_collapse_v": 0.0268671,
+     "budget_v": 0.0275,
+     "source": "re-derived and checked against pdn.json option 'attachment hybrid_sedram'",
+     "pdn_json_pg_site_fraction": 0.000661157,
+     "pad_site_tbps_per_mm2": 199.868,
+     "io_cell_tbps_per_mm2": 176.403,
+     "payload_tbps_per_mm2": 176.403,
+     "binding": "I/O cell area",
+     "payload_tbps_per_mm2_without_esd_area": 199.868,
+     "ir": {
+      "vdd_v": 1.07313,
+      "delay_ps": 41.8692,
+      "lane_rate_gbps": 1.8,
+      "max_rate_gbps": 12.3504,
+      "pj_per_bit_at_local_vdd": 0.0199446,
+      "cell_area_um2": 10.1512,
+      "lane_area_um2": 10.1512,
+      "pad_site_tbps_per_mm2": 199.868,
+      "io_cell_tbps_per_mm2": 177.319,
+      "payload_tbps_per_mm2": 177.319,
+      "binding": "I/O cell area",
+      "max_rate_vs_nominal": -0.0144706,
+      "delay_vs_nominal": 0.0694455
+     }
+    }
+   },
+   "die_split": {
+    "esd_sizing_miller_link": {
+     "tx_die": 0.870505,
+     "rx_die": 0.129495,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 9.03378e-06
+    },
+    "worst_miller_sizing_and_energy": {
+     "tx_die": 0.871037,
+     "rx_die": 0.128963,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 9.53096e-06
+    }
+   },
+   "dominant": {
+    "energy_terms_rel": {
+     "ESD": 6.5969,
+     "timing at worst Miller": 0.0226609,
+     "int8 data": -0.0105841,
+     "bf16 data": 0.00235857
+    },
+    "energy": "ESD",
+    "density": "I/O cell area"
+   }
+  },
+  {
+   "label": "hybrid_bond_3d 4 um",
+   "kind": "hybrid_bond_3d",
+   "pitch_um": 4.0,
+   "scenario": "none",
+   "flow": "WoW, assessed (no ESD)",
+   "esd_target": "none",
+   "esd_basis": "wafer-on-wafer bonding with an assessed process: JEP196 Sec. 4.3(1), no added ESD protection",
+   "coupling_topology": "grid",
+   "miller_delay": 2.0,
+   "steps": {
+    "a_bare": {
+     "pj_per_bit": 0.00283226,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.00566452,
+     "coupling_pj_per_toggle": 0.000878355,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 13.0562,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 16.3332,
+     "max_rate_gbps": 16.4409,
+     "lane_area_um2": 16.0,
+     "cell_area_um2": 0.532,
+     "esd_area_um2_per_pad": 0.0,
+     "c_esd_ff_per_pad": 0.0,
+     "driver_size": 1.0,
+     "density_tbps_per_mm2": 112.5
+    },
+    "b_esd": {
+     "pj_per_bit": 0.00283226,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.00566452,
+     "coupling_pj_per_toggle": 0.000878355,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 13.0562,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 16.3332,
+     "max_rate_gbps": 16.4409,
+     "lane_area_um2": 16.0,
+     "cell_area_um2": 0.532,
+     "esd_area_um2_per_pad": 0.0,
+     "c_esd_ff_per_pad": 0.0,
+     "driver_size": 1.0,
+     "density_tbps_per_mm2": 112.5
+    },
+    "c_timing": {
+     "pj_per_bit": 0.00289783,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.00579565,
+     "coupling_pj_per_toggle": 0.000878355,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 14.7933,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 15.7954,
+     "max_rate_gbps": 16.0814,
+     "lane_area_um2": 16.0,
+     "cell_area_um2": 0.532,
+     "esd_area_um2_per_pad": 0.0,
+     "c_esd_ff_per_pad": 0.0,
+     "driver_size": 1.0,
+     "density_tbps_per_mm2": 112.5
+    },
+    "d_data": {
+     "int8": {
+      "m_e": 0.9282,
+      "m_e_random_control": 1.0001,
+      "m_e_real_minus_random": -0.0719,
+      "pj_per_bit": 0.00286629,
+      "pj_per_bit_random_control": 0.00289787,
+      "pj_per_bit_real_minus_random": -3.15769e-05
+     },
+     "bf16": {
+      "m_e": 1.016,
+      "m_e_random_control": 0.9997,
+      "m_e_real_minus_random": 0.0163,
+      "pj_per_bit": 0.00290485,
+      "pj_per_bit_random_control": 0.0028977,
+      "pj_per_bit_real_minus_random": 7.1586e-06
+     }
+    },
+    "e_pdn": {
+     "pad_kind": "hybrid_bond",
+     "pad_pitch_um": 4.0,
+     "pg_site_fraction": 0.00113379,
+     "pad_spacing_um": 168.0,
+     "static_collapse_v": 0.0273453,
+     "budget_v": 0.0275,
+     "source": "silicon.links.power_pad_budget re-derived at this pitch with pdn.json's tile load, budget and grid (pdn.json does not list this pitch)",
+     "pad_site_tbps_per_mm2": 112.372,
+     "io_cell_tbps_per_mm2": 3383.46,
+     "payload_tbps_per_mm2": 112.372,
+     "binding": "P/G pads",
+     "payload_tbps_per_mm2_without_esd_area": 112.372,
+     "ir": {
+      "vdd_v": 1.07265,
+      "delay_ps": 15.0109,
+      "lane_rate_gbps": 1.8,
+      "max_rate_gbps": 15.8483,
+      "pj_per_bit_at_local_vdd": 0.00274452,
+      "cell_area_um2": 0.532,
+      "lane_area_um2": 16.0,
+      "pad_site_tbps_per_mm2": 112.372,
+      "io_cell_tbps_per_mm2": 3383.46,
+      "payload_tbps_per_mm2": 112.372,
+      "binding": "P/G pads",
+      "max_rate_vs_nominal": -0.014496,
+      "delay_vs_nominal": 0.0147092
+     }
+    }
+   },
+   "die_split": {
+    "esd_sizing_miller_link": {
+     "tx_die": 0.722389,
+     "rx_die": 0.277611,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 2.70668e-06
+    },
+    "worst_miller_sizing_and_energy": {
+     "tx_die": 0.74473,
+     "rx_die": 0.25527,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 3.59962e-06
+    }
+   },
+   "dominant": {
+    "energy_terms_rel": {
+     "ESD": 0.0,
+     "timing at worst Miller": 0.0231502,
+     "int8 data": -0.0111335,
+     "bf16 data": 0.002481
+    },
+    "energy": "timing at worst Miller",
+    "density": "P/G pads"
+   }
+  },
+  {
+   "label": "hybrid_bond_3d 4 um",
+   "kind": "hybrid_bond_3d",
+   "pitch_um": 4.0,
+   "scenario": "cdm_5v",
+   "flow": "CoW, CDM 5 V",
+   "esd_target": "cdm 5 V",
+   "esd_basis": "JEP196 Sec. 4.3(2): 5 V CDM for D2D at <= 10 um bond pitch from 2024",
+   "coupling_topology": "grid",
+   "miller_delay": 2.0,
+   "steps": {
+    "a_bare": {
+     "pj_per_bit": 0.00283226,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.00566452,
+     "coupling_pj_per_toggle": 0.000878355,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 13.0562,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 16.3332,
+     "max_rate_gbps": 16.4409,
+     "lane_area_um2": 16.0,
+     "cell_area_um2": 0.532,
+     "esd_area_um2_per_pad": 0.0,
+     "c_esd_ff_per_pad": 0.0,
+     "driver_size": 1.0,
+     "density_tbps_per_mm2": 112.5
+    },
+    "b_esd": {
+     "pj_per_bit": 0.00611251,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.012225,
+     "coupling_pj_per_toggle": 0.000878355,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 21.8405,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 13.9341,
+     "max_rate_gbps": 14.967,
+     "lane_area_um2": 16.0,
+     "cell_area_um2": 2.11137,
+     "esd_area_um2_per_pad": 1.5504,
+     "c_esd_ff_per_pad": 4.15181,
+     "driver_size": 1.10891,
+     "density_tbps_per_mm2": 112.5
+    },
+    "c_timing": {
+     "pj_per_bit": 0.00624797,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.0124959,
+     "coupling_pj_per_toggle": 0.000878355,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 22.7182,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 13.7326,
+     "max_rate_gbps": 14.7931,
+     "lane_area_um2": 16.0,
+     "cell_area_um2": 2.12972,
+     "esd_area_um2_per_pad": 1.5504,
+     "c_esd_ff_per_pad": 4.15181,
+     "driver_size": 1.1779,
+     "density_tbps_per_mm2": 112.5
+    },
+    "d_data": {
+     "int8": {
+      "m_e": 0.9282,
+      "m_e_random_control": 1.0001,
+      "m_e_real_minus_random": -0.0719,
+      "pj_per_bit": 0.00621644,
+      "pj_per_bit_random_control": 0.00624801,
+      "pj_per_bit_real_minus_random": -3.15769e-05
+     },
+     "bf16": {
+      "m_e": 1.016,
+      "m_e_random_control": 0.9997,
+      "m_e_real_minus_random": 0.0163,
+      "pj_per_bit": 0.006255,
+      "pj_per_bit_random_control": 0.00624784,
+      "pj_per_bit_real_minus_random": 7.1586e-06
+     }
+    },
+    "e_pdn": {
+     "pad_kind": "hybrid_bond",
+     "pad_pitch_um": 4.0,
+     "pg_site_fraction": 0.00113379,
+     "pad_spacing_um": 168.0,
+     "static_collapse_v": 0.0273453,
+     "budget_v": 0.0275,
+     "source": "silicon.links.power_pad_budget re-derived at this pitch with pdn.json's tile load, budget and grid (pdn.json does not list this pitch)",
+     "pad_site_tbps_per_mm2": 112.372,
+     "io_cell_tbps_per_mm2": 845.181,
+     "payload_tbps_per_mm2": 112.372,
+     "binding": "P/G pads",
+     "payload_tbps_per_mm2_without_esd_area": 112.372,
+     "ir": {
+      "vdd_v": 1.07265,
+      "delay_ps": 24.3858,
+      "lane_rate_gbps": 1.8,
+      "max_rate_gbps": 14.5762,
+      "pj_per_bit_at_local_vdd": 0.00582089,
+      "cell_area_um2": 2.09733,
+      "lane_area_um2": 16.0,
+      "pad_site_tbps_per_mm2": 112.372,
+      "io_cell_tbps_per_mm2": 858.233,
+      "payload_tbps_per_mm2": 112.372,
+      "binding": "P/G pads",
+      "max_rate_vs_nominal": -0.0146649,
+      "delay_vs_nominal": 0.0734036
+     }
+    }
+   },
+   "die_split": {
+    "esd_sizing_miller_link": {
+     "tx_die": 0.763566,
+     "rx_die": 0.236434,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 2.51294e-06
+    },
+    "worst_miller_sizing_and_energy": {
+     "tx_die": 0.773996,
+     "rx_die": 0.226004,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 3.10306e-06
+    }
+   },
+   "dominant": {
+    "energy_terms_rel": {
+     "ESD": 1.15817,
+     "timing at worst Miller": 0.0478269,
+     "int8 data": -0.0111335,
+     "bf16 data": 0.002481
+    },
+    "energy": "ESD",
+    "density": "P/G pads"
+   }
+  },
+  {
+   "label": "hybrid_bond_3d 4 um",
+   "kind": "hybrid_bond_3d",
+   "pitch_um": 4.0,
+   "scenario": "cdm_30v",
+   "flow": "CoW, CDM 30 V",
+   "esd_target": "cdm 30 V",
+   "esd_basis": "JEP196 Sec. 4.3(2): 30 V CDM minimum for chip-on-wafer and electrically tested D2D",
+   "coupling_topology": "grid",
+   "miller_delay": 2.0,
+   "steps": {
+    "a_bare": {
+     "pj_per_bit": 0.00283226,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.00566452,
+     "coupling_pj_per_toggle": 0.000878355,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 13.0562,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 16.3332,
+     "max_rate_gbps": 16.4409,
+     "lane_area_um2": 16.0,
+     "cell_area_um2": 0.532,
+     "esd_area_um2_per_pad": 0.0,
+     "c_esd_ff_per_pad": 0.0,
+     "driver_size": 1.0,
+     "density_tbps_per_mm2": 112.5
+    },
+    "b_esd": {
+     "pj_per_bit": 0.0212522,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.0425044,
+     "coupling_pj_per_toggle": 0.000878355,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 38.6455,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 10.8776,
+     "max_rate_gbps": 12.5601,
+     "lane_area_um2": 16.0,
+     "cell_area_um2": 10.2008,
+     "esd_area_um2_per_pad": 9.3024,
+     "c_esd_ff_per_pad": 24.9108,
+     "driver_size": 2.37727,
+     "density_tbps_per_mm2": 112.5
+    },
+    "c_timing": {
+     "pj_per_bit": 0.0213196,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.0426393,
+     "coupling_pj_per_toggle": 0.000878355,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 39.2435,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 10.7933,
+     "max_rate_gbps": 12.5266,
+     "lane_area_um2": 16.0,
+     "cell_area_um2": 10.2045,
+     "esd_area_um2_per_pad": 9.3024,
+     "c_esd_ff_per_pad": 24.9108,
+     "driver_size": 2.39137,
+     "density_tbps_per_mm2": 112.5
+    },
+    "d_data": {
+     "int8": {
+      "m_e": 0.9282,
+      "m_e_random_control": 1.0001,
+      "m_e_real_minus_random": -0.0719,
+      "pj_per_bit": 0.0212881,
+      "pj_per_bit_random_control": 0.0213197,
+      "pj_per_bit_real_minus_random": -3.15769e-05
+     },
+     "bf16": {
+      "m_e": 1.016,
+      "m_e_random_control": 0.9997,
+      "m_e_real_minus_random": 0.0163,
+      "pj_per_bit": 0.0213267,
+      "pj_per_bit_random_control": 0.0213195,
+      "pj_per_bit_real_minus_random": 7.1586e-06
+     }
+    },
+    "e_pdn": {
+     "pad_kind": "hybrid_bond",
+     "pad_pitch_um": 4.0,
+     "pg_site_fraction": 0.00113379,
+     "pad_spacing_um": 168.0,
+     "static_collapse_v": 0.0273453,
+     "budget_v": 0.0275,
+     "source": "silicon.links.power_pad_budget re-derived at this pitch with pdn.json's tile load, budget and grid (pdn.json does not list this pitch)",
+     "pad_site_tbps_per_mm2": 112.372,
+     "io_cell_tbps_per_mm2": 176.393,
+     "payload_tbps_per_mm2": 112.372,
+     "binding": "P/G pads",
+     "payload_tbps_per_mm2_without_esd_area": 112.372,
+     "ir": {
+      "vdd_v": 1.07265,
+      "delay_ps": 41.9858,
+      "lane_rate_gbps": 1.8,
+      "max_rate_gbps": 12.342,
+      "pj_per_bit_at_local_vdd": 0.0199693,
+      "cell_area_um2": 10.1517,
+      "lane_area_um2": 16.0,
+      "pad_site_tbps_per_mm2": 112.372,
+      "io_cell_tbps_per_mm2": 177.311,
+      "payload_tbps_per_mm2": 112.372,
+      "binding": "P/G pads",
+      "max_rate_vs_nominal": -0.0147336,
+      "delay_vs_nominal": 0.0698813
+     }
+    }
+   },
+   "die_split": {
+    "esd_sizing_miller_link": {
+     "tx_die": 0.870561,
+     "rx_die": 0.129439,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 5.10955e-06
+    },
+    "worst_miller_sizing_and_energy": {
+     "tx_die": 0.871127,
+     "rx_die": 0.128873,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 5.40759e-06
+    }
+   },
+   "dominant": {
+    "energy_terms_rel": {
+     "ESD": 6.50362,
+     "timing at worst Miller": 0.0238114,
+     "int8 data": -0.0111335,
+     "bf16 data": 0.002481
+    },
+    "energy": "ESD",
+    "density": "P/G pads"
+   }
+  },
+  {
+   "label": "hybrid_bond_3d 9 um",
+   "kind": "hybrid_bond_3d",
+   "pitch_um": 9.0,
+   "scenario": "none",
+   "flow": "WoW, assessed (no ESD)",
+   "esd_target": "none",
+   "esd_basis": "wafer-on-wafer bonding with an assessed process: JEP196 Sec. 4.3(1), no added ESD protection",
+   "coupling_topology": "grid",
+   "miller_delay": 2.0,
+   "steps": {
+    "a_bare": {
+     "pj_per_bit": 0.00305343,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.00610686,
+     "coupling_pj_per_toggle": 0.00114802,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 13.931,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 16.0578,
+     "max_rate_gbps": 16.25,
+     "lane_area_um2": 81.0,
+     "cell_area_um2": 0.532,
+     "esd_area_um2_per_pad": 0.0,
+     "c_esd_ff_per_pad": 0.0,
+     "driver_size": 1.0,
+     "density_tbps_per_mm2": 22.2222
+    },
+    "b_esd": {
+     "pj_per_bit": 0.00305343,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.00610686,
+     "coupling_pj_per_toggle": 0.00114802,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 13.931,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 16.0578,
+     "max_rate_gbps": 16.25,
+     "lane_area_um2": 81.0,
+     "cell_area_um2": 0.532,
+     "esd_area_um2_per_pad": 0.0,
+     "c_esd_ff_per_pad": 0.0,
+     "driver_size": 1.0,
+     "density_tbps_per_mm2": 22.2222
+    },
+    "c_timing": {
+     "pj_per_bit": 0.00323683,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.00647366,
+     "coupling_pj_per_toggle": 0.00114802,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 16.2014,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 15.3848,
+     "max_rate_gbps": 15.8371,
+     "lane_area_um2": 81.0,
+     "cell_area_um2": 0.532,
+     "esd_area_um2_per_pad": 0.0,
+     "c_esd_ff_per_pad": 0.0,
+     "driver_size": 1.0,
+     "density_tbps_per_mm2": 22.2222
+    },
+    "d_data": {
+     "int8": {
+      "m_e": 0.9282,
+      "m_e_random_control": 1.0001,
+      "m_e_real_minus_random": -0.0719,
+      "pj_per_bit": 0.00319562,
+      "pj_per_bit_random_control": 0.00323689,
+      "pj_per_bit_real_minus_random": -4.12712e-05
+     },
+     "bf16": {
+      "m_e": 1.016,
+      "m_e_random_control": 0.9997,
+      "m_e_real_minus_random": 0.0163,
+      "pj_per_bit": 0.00324602,
+      "pj_per_bit_random_control": 0.00323666,
+      "pj_per_bit_real_minus_random": 9.35634e-06
+     }
+    },
+    "e_pdn": {
+     "pad_kind": "hybrid_bond",
+     "pad_pitch_um": 9.0,
+     "pg_site_fraction": 0.00554017,
+     "pad_spacing_um": 171.0,
+     "static_collapse_v": 0.0266965,
+     "budget_v": 0.0275,
+     "source": "re-derived and checked against pdn.json option 'attachment hybrid_sram'",
+     "pdn_json_pg_site_fraction": 0.00554017,
+     "pad_site_tbps_per_mm2": 22.0991,
+     "io_cell_tbps_per_mm2": 3383.46,
+     "payload_tbps_per_mm2": 22.0991,
+     "binding": "P/G pads",
+     "payload_tbps_per_mm2_without_esd_area": 22.0991,
+     "ir": {
+      "vdd_v": 1.0733,
+      "delay_ps": 16.4338,
+      "lane_rate_gbps": 1.8,
+      "max_rate_gbps": 15.6131,
+      "pj_per_bit_at_local_vdd": 0.00305146,
+      "cell_area_um2": 0.532,
+      "lane_area_um2": 81.0,
+      "pad_site_tbps_per_mm2": 22.0991,
+      "io_cell_tbps_per_mm2": 3383.46,
+      "payload_tbps_per_mm2": 22.0991,
+      "binding": "P/G pads",
+      "max_rate_vs_nominal": -0.0141438,
+      "delay_vs_nominal": 0.0143467
+     }
+    }
+   },
+   "die_split": {
+    "esd_sizing_miller_link": {
+     "tx_die": 0.742498,
+     "rx_die": 0.257502,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 6.36062e-07
+    },
+    "worst_miller_sizing_and_energy": {
+     "tx_die": 0.74555,
+     "rx_die": 0.25445,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 8.1036e-07
+    }
+   },
+   "dominant": {
+    "energy_terms_rel": {
+     "ESD": 0.0,
+     "timing at worst Miller": 0.0600646,
+     "int8 data": -0.0134976,
+     "bf16 data": 0.00300781
+    },
+    "energy": "timing at worst Miller",
+    "density": "P/G pads"
+   }
+  },
+  {
+   "label": "hybrid_bond_3d 9 um",
+   "kind": "hybrid_bond_3d",
+   "pitch_um": 9.0,
+   "scenario": "cdm_5v",
+   "flow": "CoW, CDM 5 V",
+   "esd_target": "cdm 5 V",
+   "esd_basis": "JEP196 Sec. 4.3(2): 5 V CDM for D2D at <= 10 um bond pitch from 2024",
+   "coupling_topology": "grid",
+   "miller_delay": 2.0,
+   "steps": {
+    "a_bare": {
+     "pj_per_bit": 0.00305343,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.00610686,
+     "coupling_pj_per_toggle": 0.00114802,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 13.931,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 16.0578,
+     "max_rate_gbps": 16.25,
+     "lane_area_um2": 81.0,
+     "cell_area_um2": 0.532,
+     "esd_area_um2_per_pad": 0.0,
+     "c_esd_ff_per_pad": 0.0,
+     "driver_size": 1.0,
+     "density_tbps_per_mm2": 22.2222
+    },
+    "b_esd": {
+     "pj_per_bit": 0.00640458,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.0128092,
+     "coupling_pj_per_toggle": 0.00114802,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 22.5959,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 13.7603,
+     "max_rate_gbps": 14.8777,
+     "lane_area_um2": 81.0,
+     "cell_area_um2": 2.11226,
+     "esd_area_um2_per_pad": 1.5504,
+     "c_esd_ff_per_pad": 4.15181,
+     "driver_size": 1.11225,
+     "density_tbps_per_mm2": 22.2222
+    },
+    "c_timing": {
+     "pj_per_bit": 0.00657674,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.0131535,
+     "coupling_pj_per_toggle": 0.00114802,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 23.8381,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 13.4837,
+     "max_rate_gbps": 14.662,
+     "lane_area_um2": 81.0,
+     "cell_area_um2": 2.13169,
+     "esd_area_um2_per_pad": 1.5504,
+     "c_esd_ff_per_pad": 4.15181,
+     "driver_size": 1.18529,
+     "density_tbps_per_mm2": 22.2222
+    },
+    "d_data": {
+     "int8": {
+      "m_e": 0.9282,
+      "m_e_random_control": 1.0001,
+      "m_e_real_minus_random": -0.0719,
+      "pj_per_bit": 0.00653553,
+      "pj_per_bit_random_control": 0.0065768,
+      "pj_per_bit_real_minus_random": -4.12712e-05
+     },
+     "bf16": {
+      "m_e": 1.016,
+      "m_e_random_control": 0.9997,
+      "m_e_real_minus_random": 0.0163,
+      "pj_per_bit": 0.00658593,
+      "pj_per_bit_random_control": 0.00657657,
+      "pj_per_bit_real_minus_random": 9.35634e-06
+     }
+    },
+    "e_pdn": {
+     "pad_kind": "hybrid_bond",
+     "pad_pitch_um": 9.0,
+     "pg_site_fraction": 0.00554017,
+     "pad_spacing_um": 171.0,
+     "static_collapse_v": 0.0266965,
+     "budget_v": 0.0275,
+     "source": "re-derived and checked against pdn.json option 'attachment hybrid_sram'",
+     "pdn_json_pg_site_fraction": 0.00554017,
+     "pad_site_tbps_per_mm2": 22.0991,
+     "io_cell_tbps_per_mm2": 844.402,
+     "payload_tbps_per_mm2": 22.0991,
+     "binding": "P/G pads",
+     "payload_tbps_per_mm2_without_esd_area": 22.0991,
+     "ir": {
+      "vdd_v": 1.0733,
+      "delay_ps": 24.9211,
+      "lane_rate_gbps": 1.8,
+      "max_rate_gbps": 14.4524,
+      "pj_per_bit_at_local_vdd": 0.00613171,
+      "cell_area_um2": 2.11434,
+      "lane_area_um2": 81.0,
+      "pad_site_tbps_per_mm2": 22.0991,
+      "io_cell_tbps_per_mm2": 851.329,
+      "payload_tbps_per_mm2": 22.0991,
+      "binding": "P/G pads",
+      "max_rate_vs_nominal": -0.0142997,
+      "delay_vs_nominal": 0.0454286
+     }
+    }
+   },
+   "die_split": {
+    "esd_sizing_miller_link": {
+     "tx_die": 0.763802,
+     "rx_die": 0.236198,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 5.41501e-07
+    },
+    "worst_miller_sizing_and_energy": {
+     "tx_die": 0.77464,
+     "rx_die": 0.22536,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 6.8271e-07
+    }
+   },
+   "dominant": {
+    "energy_terms_rel": {
+     "ESD": 1.09751,
+     "timing at worst Miller": 0.0563816,
+     "int8 data": -0.0134976,
+     "bf16 data": 0.00300781
+    },
+    "energy": "ESD",
+    "density": "P/G pads"
+   }
+  },
+  {
+   "label": "hybrid_bond_3d 9 um",
+   "kind": "hybrid_bond_3d",
+   "pitch_um": 9.0,
+   "scenario": "cdm_30v",
+   "flow": "CoW, CDM 30 V",
+   "esd_target": "cdm 30 V",
+   "esd_basis": "JEP196 Sec. 4.3(2): 30 V CDM minimum for chip-on-wafer and electrically tested D2D",
+   "coupling_topology": "grid",
+   "miller_delay": 2.0,
+   "steps": {
+    "a_bare": {
+     "pj_per_bit": 0.00305343,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.00610686,
+     "coupling_pj_per_toggle": 0.00114802,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 13.931,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 16.0578,
+     "max_rate_gbps": 16.25,
+     "lane_area_um2": 81.0,
+     "cell_area_um2": 0.532,
+     "esd_area_um2_per_pad": 0.0,
+     "c_esd_ff_per_pad": 0.0,
+     "driver_size": 1.0,
+     "density_tbps_per_mm2": 22.2222
+    },
+    "b_esd": {
+     "pj_per_bit": 0.0215074,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.0430148,
+     "coupling_pj_per_toggle": 0.00114802,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 38.9469,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 10.8349,
+     "max_rate_gbps": 12.5432,
+     "lane_area_um2": 81.0,
+     "cell_area_um2": 10.2027,
+     "esd_area_um2_per_pad": 9.3024,
+     "c_esd_ff_per_pad": 24.9108,
+     "driver_size": 2.38441,
+     "density_tbps_per_mm2": 22.2222
+    },
+    "c_timing": {
+     "pj_per_bit": 0.021595,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.0431901,
+     "coupling_pj_per_toggle": 0.00114802,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 39.7252,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 10.7264,
+     "max_rate_gbps": 12.4999,
+     "lane_area_um2": 81.0,
+     "cell_area_um2": 10.2075,
+     "esd_area_um2_per_pad": 9.3024,
+     "c_esd_ff_per_pad": 24.9108,
+     "driver_size": 2.40258,
+     "density_tbps_per_mm2": 22.2222
+    },
+    "d_data": {
+     "int8": {
+      "m_e": 0.9282,
+      "m_e_random_control": 1.0001,
+      "m_e_real_minus_random": -0.0719,
+      "pj_per_bit": 0.0215538,
+      "pj_per_bit_random_control": 0.0215951,
+      "pj_per_bit_real_minus_random": -4.12712e-05
+     },
+     "bf16": {
+      "m_e": 1.016,
+      "m_e_random_control": 0.9997,
+      "m_e_real_minus_random": 0.0163,
+      "pj_per_bit": 0.0216042,
+      "pj_per_bit_random_control": 0.0215949,
+      "pj_per_bit_real_minus_random": 9.35634e-06
+     }
+    },
+    "e_pdn": {
+     "pad_kind": "hybrid_bond",
+     "pad_pitch_um": 9.0,
+     "pg_site_fraction": 0.00554017,
+     "pad_spacing_um": 171.0,
+     "static_collapse_v": 0.0266965,
+     "budget_v": 0.0275,
+     "source": "re-derived and checked against pdn.json option 'attachment hybrid_sram'",
+     "pdn_json_pg_site_fraction": 0.00554017,
+     "pad_site_tbps_per_mm2": 22.0991,
+     "io_cell_tbps_per_mm2": 176.341,
+     "payload_tbps_per_mm2": 22.0991,
+     "binding": "P/G pads",
+     "payload_tbps_per_mm2_without_esd_area": 22.0991,
+     "ir": {
+      "vdd_v": 1.0733,
+      "delay_ps": 42.5103,
+      "lane_rate_gbps": 1.8,
+      "max_rate_gbps": 12.3203,
+      "pj_per_bit_at_local_vdd": 0.0202585,
+      "cell_area_um2": 10.1541,
+      "lane_area_um2": 81.0,
+      "pad_site_tbps_per_mm2": 22.0991,
+      "io_cell_tbps_per_mm2": 177.268,
+      "payload_tbps_per_mm2": 22.0991,
+      "binding": "P/G pads",
+      "max_rate_vs_nominal": -0.0143722,
+      "delay_vs_nominal": 0.0701103
+     }
+    }
+   },
+   "die_split": {
+    "esd_sizing_miller_link": {
+     "tx_die": 0.870851,
+     "rx_die": 0.129149,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 1.03904e-06
+    },
+    "worst_miller_sizing_and_energy": {
+     "tx_die": 0.871576,
+     "rx_die": 0.128424,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 1.11536e-06
+    }
+   },
+   "dominant": {
+    "energy_terms_rel": {
+     "ESD": 6.04368,
+     "timing at worst Miller": 0.0287069,
+     "int8 data": -0.0134976,
+     "bf16 data": 0.00300781
+    },
+    "energy": "ESD",
+    "density": "P/G pads"
+   }
+  },
+  {
+   "label": "hybrid_bond_3d 10 um",
+   "kind": "hybrid_bond_3d",
+   "pitch_um": 10.0,
+   "scenario": "none",
+   "flow": "WoW, assessed (no ESD)",
+   "esd_target": "none",
+   "esd_basis": "wafer-on-wafer bonding with an assessed process: JEP196 Sec. 4.3(1), no added ESD protection",
+   "coupling_topology": "grid",
+   "miller_delay": 2.0,
+   "steps": {
+    "a_bare": {
+     "pj_per_bit": 0.00309484,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.00618967,
+     "coupling_pj_per_toggle": 0.00119052,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 14.0689,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 16.0153,
+     "max_rate_gbps": 16.2219,
+     "lane_area_um2": 100.0,
+     "cell_area_um2": 0.532,
+     "esd_area_um2_per_pad": 0.0,
+     "c_esd_ff_per_pad": 0.0,
+     "driver_size": 1.0,
+     "density_tbps_per_mm2": 18.0
+    },
+    "b_esd": {
+     "pj_per_bit": 0.00309484,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.00618967,
+     "coupling_pj_per_toggle": 0.00119052,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 14.0689,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 16.0153,
+     "max_rate_gbps": 16.2219,
+     "lane_area_um2": 100.0,
+     "cell_area_um2": 0.532,
+     "esd_area_um2_per_pad": 0.0,
+     "c_esd_ff_per_pad": 0.0,
+     "driver_size": 1.0,
+     "density_tbps_per_mm2": 18.0
+    },
+    "c_timing": {
+     "pj_per_bit": 0.0032906,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.0065812,
+     "coupling_pj_per_toggle": 0.00119052,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 16.4234,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 15.322,
+     "max_rate_gbps": 15.8015,
+     "lane_area_um2": 100.0,
+     "cell_area_um2": 0.532,
+     "esd_area_um2_per_pad": 0.0,
+     "c_esd_ff_per_pad": 0.0,
+     "driver_size": 1.0,
+     "density_tbps_per_mm2": 18.0
+    },
+    "d_data": {
+     "int8": {
+      "m_e": 0.9282,
+      "m_e_random_control": 1.0001,
+      "m_e_real_minus_random": -0.0719,
+      "pj_per_bit": 0.00324786,
+      "pj_per_bit_random_control": 0.00329066,
+      "pj_per_bit_real_minus_random": -4.27991e-05
+     },
+     "bf16": {
+      "m_e": 1.016,
+      "m_e_random_control": 0.9997,
+      "m_e_real_minus_random": 0.0163,
+      "pj_per_bit": 0.00330012,
+      "pj_per_bit_random_control": 0.00329042,
+      "pj_per_bit_real_minus_random": 9.70272e-06
+     }
+    },
+    "e_pdn": {
+     "pad_kind": "hybrid_bond",
+     "pad_pitch_um": 10.0,
+     "pg_site_fraction": 0.00692042,
+     "pad_spacing_um": 170.0,
+     "static_collapse_v": 0.0264021,
+     "budget_v": 0.0275,
+     "source": "silicon.links.power_pad_budget re-derived at this pitch with pdn.json's tile load, budget and grid (pdn.json does not list this pitch)",
+     "pad_site_tbps_per_mm2": 17.8754,
+     "io_cell_tbps_per_mm2": 3383.46,
+     "payload_tbps_per_mm2": 17.8754,
+     "binding": "P/G pads",
+     "payload_tbps_per_mm2_without_esd_area": 17.8754,
+     "ir": {
+      "vdd_v": 1.0736,
+      "delay_ps": 16.6563,
+      "lane_rate_gbps": 1.8,
+      "max_rate_gbps": 15.5806,
+      "pj_per_bit_at_local_vdd": 0.00310159,
+      "cell_area_um2": 0.532,
+      "lane_area_um2": 100.0,
+      "pad_site_tbps_per_mm2": 17.8754,
+      "io_cell_tbps_per_mm2": 3383.46,
+      "payload_tbps_per_mm2": 17.8754,
+      "binding": "P/G pads",
+      "max_rate_vs_nominal": -0.0139842,
+      "delay_vs_nominal": 0.0141825
+     }
+    }
+   },
+   "die_split": {
+    "esd_sizing_miller_link": {
+     "tx_die": 0.743835,
+     "rx_die": 0.256165,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 5.26217e-07
+    },
+    "worst_miller_sizing_and_energy": {
+     "tx_die": 0.745602,
+     "rx_die": 0.254398,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 6.67446e-07
+    }
+   },
+   "dominant": {
+    "energy_terms_rel": {
+     "ESD": 0.0,
+     "timing at worst Miller": 0.0632551,
+     "int8 data": -0.01381,
+     "bf16 data": 0.00307743
+    },
+    "energy": "timing at worst Miller",
+    "density": "P/G pads"
+   }
+  },
+  {
+   "label": "hybrid_bond_3d 10 um",
+   "kind": "hybrid_bond_3d",
+   "pitch_um": 10.0,
+   "scenario": "cdm_5v",
+   "flow": "CoW, CDM 5 V",
+   "esd_target": "cdm 5 V",
+   "esd_basis": "JEP196 Sec. 4.3(2): 5 V CDM for D2D at <= 10 um bond pitch from 2024",
+   "coupling_topology": "grid",
+   "miller_delay": 2.0,
+   "steps": {
+    "a_bare": {
+     "pj_per_bit": 0.00309484,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.00618967,
+     "coupling_pj_per_toggle": 0.00119052,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 14.0689,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 16.0153,
+     "max_rate_gbps": 16.2219,
+     "lane_area_um2": 100.0,
+     "cell_area_um2": 0.532,
+     "esd_area_um2_per_pad": 0.0,
+     "c_esd_ff_per_pad": 0.0,
+     "driver_size": 1.0,
+     "density_tbps_per_mm2": 18.0
+    },
+    "b_esd": {
+     "pj_per_bit": 0.00645064,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.0129013,
+     "coupling_pj_per_toggle": 0.00119052,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 22.7148,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 13.7333,
+     "max_rate_gbps": 14.8639,
+     "lane_area_um2": 100.0,
+     "cell_area_um2": 2.11239,
+     "esd_area_um2_per_pad": 1.5504,
+     "c_esd_ff_per_pad": 4.15181,
+     "driver_size": 1.11276,
+     "density_tbps_per_mm2": 18.0
+    },
+    "c_timing": {
+     "pj_per_bit": 0.00662457,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.0132491,
+     "coupling_pj_per_toggle": 0.00119052,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 23.3474,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 13.5917,
+     "max_rate_gbps": 14.6421,
+     "lane_area_um2": 100.0,
+     "cell_area_um2": 2.15048,
+     "esd_area_um2_per_pad": 1.5504,
+     "c_esd_ff_per_pad": 4.15181,
+     "driver_size": 1.25595,
+     "density_tbps_per_mm2": 18.0
+    },
+    "d_data": {
+     "int8": {
+      "m_e": 0.9282,
+      "m_e_random_control": 1.0001,
+      "m_e_real_minus_random": -0.0719,
+      "pj_per_bit": 0.00658183,
+      "pj_per_bit_random_control": 0.00662463,
+      "pj_per_bit_real_minus_random": -4.27991e-05
+     },
+     "bf16": {
+      "m_e": 1.016,
+      "m_e_random_control": 0.9997,
+      "m_e_real_minus_random": 0.0163,
+      "pj_per_bit": 0.00663409,
+      "pj_per_bit_random_control": 0.00662439,
+      "pj_per_bit_real_minus_random": 9.70272e-06
+     }
+    },
+    "e_pdn": {
+     "pad_kind": "hybrid_bond",
+     "pad_pitch_um": 10.0,
+     "pg_site_fraction": 0.00692042,
+     "pad_spacing_um": 170.0,
+     "static_collapse_v": 0.0264021,
+     "budget_v": 0.0275,
+     "source": "silicon.links.power_pad_budget re-derived at this pitch with pdn.json's tile load, budget and grid (pdn.json does not list this pitch)",
+     "pad_site_tbps_per_mm2": 17.8754,
+     "io_cell_tbps_per_mm2": 837.021,
+     "payload_tbps_per_mm2": 17.8754,
+     "binding": "P/G pads",
+     "payload_tbps_per_mm2_without_esd_area": 17.8754,
+     "ir": {
+      "vdd_v": 1.0736,
+      "delay_ps": 25.1095,
+      "lane_rate_gbps": 1.8,
+      "max_rate_gbps": 14.4351,
+      "pj_per_bit_at_local_vdd": 0.00618405,
+      "cell_area_um2": 2.11453,
+      "lane_area_um2": 100.0,
+      "pad_site_tbps_per_mm2": 17.8754,
+      "io_cell_tbps_per_mm2": 851.255,
+      "payload_tbps_per_mm2": 17.8754,
+      "binding": "P/G pads",
+      "max_rate_vs_nominal": -0.0141372,
+      "delay_vs_nominal": 0.0754752
+     }
+    }
+   },
+   "die_split": {
+    "esd_sizing_miller_link": {
+     "tx_die": 0.763835,
+     "rx_die": 0.236165,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 4.44208e-07
+    },
+    "worst_miller_sizing_and_energy": {
+     "tx_die": 0.784841,
+     "rx_die": 0.215159,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 5.90848e-07
+    }
+   },
+   "dominant": {
+    "energy_terms_rel": {
+     "ESD": 1.08432,
+     "timing at worst Miller": 0.0561988,
+     "int8 data": -0.01381,
+     "bf16 data": 0.00307743
+    },
+    "energy": "ESD",
+    "density": "P/G pads"
+   }
+  },
+  {
+   "label": "hybrid_bond_3d 10 um",
+   "kind": "hybrid_bond_3d",
+   "pitch_um": 10.0,
+   "scenario": "cdm_30v",
+   "flow": "CoW, CDM 30 V",
+   "esd_target": "cdm 30 V",
+   "esd_basis": "JEP196 Sec. 4.3(2): 30 V CDM minimum for chip-on-wafer and electrically tested D2D",
+   "coupling_topology": "grid",
+   "miller_delay": 2.0,
+   "steps": {
+    "a_bare": {
+     "pj_per_bit": 0.00309484,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.00618967,
+     "coupling_pj_per_toggle": 0.00119052,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 14.0689,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 16.0153,
+     "max_rate_gbps": 16.2219,
+     "lane_area_um2": 100.0,
+     "cell_area_um2": 0.532,
+     "esd_area_um2_per_pad": 0.0,
+     "c_esd_ff_per_pad": 0.0,
+     "driver_size": 1.0,
+     "density_tbps_per_mm2": 18.0
+    },
+    "b_esd": {
+     "pj_per_bit": 0.0215476,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.0430952,
+     "coupling_pj_per_toggle": 0.00119052,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 38.9943,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 10.8283,
+     "max_rate_gbps": 12.5405,
+     "lane_area_um2": 100.0,
+     "cell_area_um2": 10.2029,
+     "esd_area_um2_per_pad": 9.3024,
+     "c_esd_ff_per_pad": 24.9108,
+     "driver_size": 2.38553,
+     "density_tbps_per_mm2": 18.0
+    },
+    "c_timing": {
+     "pj_per_bit": 0.0216384,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.0432769,
+     "coupling_pj_per_toggle": 0.00119052,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 39.8009,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 10.716,
+     "max_rate_gbps": 12.4958,
+     "lane_area_um2": 100.0,
+     "cell_area_um2": 10.208,
+     "esd_area_um2_per_pad": 9.3024,
+     "c_esd_ff_per_pad": 24.9108,
+     "driver_size": 2.40433,
+     "density_tbps_per_mm2": 18.0
+    },
+    "d_data": {
+     "int8": {
+      "m_e": 0.9282,
+      "m_e_random_control": 1.0001,
+      "m_e_real_minus_random": -0.0719,
+      "pj_per_bit": 0.0215957,
+      "pj_per_bit_random_control": 0.0216385,
+      "pj_per_bit_real_minus_random": -4.27991e-05
+     },
+     "bf16": {
+      "m_e": 1.016,
+      "m_e_random_control": 0.9997,
+      "m_e_real_minus_random": 0.0163,
+      "pj_per_bit": 0.021648,
+      "pj_per_bit_random_control": 0.0216383,
+      "pj_per_bit_real_minus_random": 9.70272e-06
+     }
+    },
+    "e_pdn": {
+     "pad_kind": "hybrid_bond",
+     "pad_pitch_um": 10.0,
+     "pg_site_fraction": 0.00692042,
+     "pad_spacing_um": 170.0,
+     "static_collapse_v": 0.0264021,
+     "budget_v": 0.0275,
+     "source": "silicon.links.power_pad_budget re-derived at this pitch with pdn.json's tile load, budget and grid (pdn.json does not list this pitch)",
+     "pad_site_tbps_per_mm2": 17.8754,
+     "io_cell_tbps_per_mm2": 176.333,
+     "payload_tbps_per_mm2": 17.8754,
+     "binding": "P/G pads",
+     "payload_tbps_per_mm2_without_esd_area": 17.8754,
+     "ir": {
+      "vdd_v": 1.0736,
+      "delay_ps": 42.5879,
+      "lane_rate_gbps": 1.8,
+      "max_rate_gbps": 12.3182,
+      "pj_per_bit_at_local_vdd": 0.0203138,
+      "cell_area_um2": 10.1545,
+      "lane_area_um2": 100.0,
+      "pad_site_tbps_per_mm2": 17.8754,
+      "io_cell_tbps_per_mm2": 177.261,
+      "payload_tbps_per_mm2": 17.8754,
+      "binding": "P/G pads",
+      "max_rate_vs_nominal": -0.0142095,
+      "delay_vs_nominal": 0.0700217
+     }
+    }
+   },
+   "die_split": {
+    "esd_sizing_miller_link": {
+     "tx_die": 0.870896,
+     "rx_die": 0.129104,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 8.45407e-07
+    },
+    "worst_miller_sizing_and_energy": {
+     "tx_die": 0.871645,
+     "rx_die": 0.128355,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 9.09427e-07
+    }
+   },
+   "dominant": {
+    "energy_terms_rel": {
+     "ESD": 5.96244,
+     "timing at worst Miller": 0.0293459,
+     "int8 data": -0.01381,
+     "bf16 data": 0.00307743
+    },
+    "energy": "ESD",
+    "density": "P/G pads"
+   }
+  },
+  {
+   "label": "microbump_3d 50 um",
+   "kind": "microbump_3d",
+   "pitch_um": 50.0,
+   "scenario": "cdm_30v",
+   "flow": "CoW, CDM 30 V",
+   "esd_target": "cdm 30 V",
+   "esd_basis": "JEP196 Sec. 4.3(2): 30 V CDM minimum for chip-on-wafer and electrically tested D2D",
+   "coupling_topology": "grid",
+   "miller_delay": 2.0,
+   "steps": {
+    "a_bare": {
+     "pj_per_bit": 0.00543594,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.0108719,
+     "coupling_pj_per_toggle": 0.00377118,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 20.9745,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 14.1388,
+     "max_rate_gbps": 15.1885,
+     "lane_area_um2": 2500.0,
+     "cell_area_um2": 0.532,
+     "esd_area_um2_per_pad": 0.0,
+     "c_esd_ff_per_pad": 0.0,
+     "driver_size": 1.0,
+     "density_tbps_per_mm2": 0.72
+    },
+    "b_esd": {
+     "pj_per_bit": 0.0235571,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.0471142,
+     "coupling_pj_per_toggle": 0.00377118,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 41.3412,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 10.5078,
+     "max_rate_gbps": 12.413,
+     "lane_area_um2": 2500.0,
+     "cell_area_um2": 10.2172,
+     "esd_area_um2_per_pad": 9.3024,
+     "c_esd_ff_per_pad": 24.9108,
+     "driver_size": 2.4392,
+     "density_tbps_per_mm2": 0.72
+    },
+    "c_timing": {
+     "pj_per_bit": 0.0238121,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.0476243,
+     "coupling_pj_per_toggle": 0.00377118,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 41.5476,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 10.4806,
+     "max_rate_gbps": 12.2865,
+     "lane_area_um2": 2500.0,
+     "cell_area_um2": 10.2949,
+     "esd_area_um2_per_pad": 9.3024,
+     "c_esd_ff_per_pad": 24.9108,
+     "driver_size": 2.73104,
+     "density_tbps_per_mm2": 0.72
+    },
+    "d_data": {
+     "int8": {
+      "m_e": 0.9282,
+      "m_e_random_control": 1.0001,
+      "m_e_real_minus_random": -0.0719,
+      "pj_per_bit": 0.0236767,
+      "pj_per_bit_random_control": 0.0238123,
+      "pj_per_bit_real_minus_random": -0.000135574
+     },
+     "bf16": {
+      "m_e": 1.016,
+      "m_e_random_control": 0.9997,
+      "m_e_real_minus_random": 0.0163,
+      "pj_per_bit": 0.0238423,
+      "pj_per_bit_random_control": 0.0238116,
+      "pj_per_bit_real_minus_random": 3.07351e-05
+     }
+    },
+    "e_pdn": {
+     "pad_kind": "microbump",
+     "pad_pitch_um": 50.0,
+     "pg_site_fraction": 0.222222,
+     "pad_spacing_um": 150.0,
+     "static_collapse_v": 0.0164084,
+     "budget_v": 0.0275,
+     "source": "re-derived and checked against pdn.json option 'microbump'",
+     "pdn_json_pg_site_fraction": 0.222222,
+     "pad_site_tbps_per_mm2": 0.56,
+     "io_cell_tbps_per_mm2": 174.845,
+     "payload_tbps_per_mm2": 0.56,
+     "binding": "P/G pads",
+     "payload_tbps_per_mm2_without_esd_area": 0.56,
+     "ir": {
+      "vdd_v": 1.08359,
+      "delay_ps": 44.2279,
+      "lane_rate_gbps": 1.8,
+      "max_rate_gbps": 12.1792,
+      "pj_per_bit_at_local_vdd": 0.0228991,
+      "cell_area_um2": 10.2316,
+      "lane_area_um2": 2500.0,
+      "pad_site_tbps_per_mm2": 0.56,
+      "io_cell_tbps_per_mm2": 175.925,
+      "payload_tbps_per_mm2": 0.56,
+      "binding": "P/G pads",
+      "max_rate_vs_nominal": -0.00873832,
+      "delay_vs_nominal": 0.0645131
+     }
+    }
+   },
+   "die_split": {
+    "esd_sizing_miller_link": {
+     "tx_die": 0.873011,
+     "rx_die": 0.126989,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 9.04369e-07
+    },
+    "worst_miller_sizing_and_energy": {
+     "tx_die": 0.88508,
+     "rx_die": 0.11492,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 1.16615e-06
+    }
+   },
+   "dominant": {
+    "energy_terms_rel": {
+     "ESD": 3.33359,
+     "timing at worst Miller": 0.0469154,
+     "int8 data": -0.0249056,
+     "bf16 data": 0.00555
+    },
+    "energy": "ESD",
+    "density": "P/G pads"
+   }
+  },
+  {
+   "label": "interposer_25d 4 mm",
+   "kind": "interposer_25d",
+   "length_mm": 4.0,
+   "scenario": "cdm_30v",
+   "flow": "CoW, CDM 30 V",
+   "esd_target": "cdm 30 V",
+   "esd_basis": "JEP196 Sec. 4.3(2): 30 V CDM minimum for chip-on-wafer and electrically tested D2D",
+   "coupling_topology": "line",
+   "miller_delay": 2.0,
+   "steps": {
+    "a_bare": {
+     "pj_per_bit": 0.206987,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.413974,
+     "coupling_pj_per_toggle": 0.19484,
+     "miller": 1.0,
+     "coupling_topology": "line",
+     "activity": 0.5,
+     "delay_ps": 147.362,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 4.49656,
+     "max_rate_gbps": 9.19804,
+     "lane_area_um2": 2500.0,
+     "cell_area_um2": 1.89874,
+     "esd_area_um2_per_pad": 0.0,
+     "c_esd_ff_per_pad": 0.0,
+     "driver_size": 6.13814,
+     "density_tbps_per_mm2": 0.72
+    },
+    "b_esd": {
+     "pj_per_bit": 0.2229,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.4458,
+     "coupling_pj_per_toggle": 0.19484,
+     "miller": 1.0,
+     "coupling_topology": "line",
+     "activity": 0.5,
+     "delay_ps": 155.074,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 4.31693,
+     "max_rate_gbps": 9.09602,
+     "lane_area_um2": 2500.0,
+     "cell_area_um2": 11.2364,
+     "esd_area_um2_per_pad": 9.3024,
+     "c_esd_ff_per_pad": 24.9108,
+     "driver_size": 6.2705,
+     "density_tbps_per_mm2": 0.72
+    },
+    "c_timing": {
+     "pj_per_bit": 0.229259,
+     "fixed_pj_per_bit": 0.0,
+     "switching_pj_per_toggle": 0.458519,
+     "coupling_pj_per_toggle": 0.19484,
+     "miller": 1.0,
+     "coupling_topology": "line",
+     "activity": 0.5,
+     "delay_ps": 157.741,
+     "lane_rate_gbps": 1.8,
+     "link_rate_gbps": 4.25808,
+     "max_rate_gbps": 8.53906,
+     "lane_area_um2": 2500.0,
+     "cell_area_um2": 12.8921,
+     "esd_area_um2_per_pad": 9.3024,
+     "c_esd_ff_per_pad": 24.9108,
+     "driver_size": 9.42515,
+     "density_tbps_per_mm2": 0.72
+    },
+    "d_data": {
+     "int8": {
+      "m_e": 0.8115,
+      "m_e_random_control": 1.0,
+      "m_e_real_minus_random": -0.1885,
+      "pj_per_bit": 0.210896,
+      "pj_per_bit_random_control": 0.229259,
+      "pj_per_bit_real_minus_random": -0.0183637
+     },
+     "bf16": {
+      "m_e": 1.0368,
+      "m_e_random_control": 1.0007,
+      "m_e_real_minus_random": 0.0361,
+      "pj_per_bit": 0.232845,
+      "pj_per_bit_random_control": 0.229328,
+      "pj_per_bit_real_minus_random": 0.00351687
+     }
+    },
+    "e_pdn": {
+     "pad_kind": "microbump",
+     "pad_pitch_um": 50.0,
+     "pg_site_fraction": 0.222222,
+     "pad_spacing_um": 150.0,
+     "static_collapse_v": 0.0164084,
+     "budget_v": 0.0275,
+     "source": "re-derived and checked against pdn.json option 'interposer'",
+     "pdn_json_pg_site_fraction": 0.222222,
+     "pad_site_tbps_per_mm2": 0.56,
+     "io_cell_tbps_per_mm2": 139.62,
+     "payload_tbps_per_mm2": 0.56,
+     "binding": "P/G pads",
+     "payload_tbps_per_mm2_without_esd_area": 0.56,
+     "ir": {
+      "vdd_v": 1.08359,
+      "delay_ps": 159.035,
+      "lane_rate_gbps": 1.8,
+      "max_rate_gbps": 8.47272,
+      "pj_per_bit_at_local_vdd": 0.221193,
+      "cell_area_um2": 12.8922,
+      "lane_area_um2": 2500.0,
+      "pad_site_tbps_per_mm2": 0.56,
+      "io_cell_tbps_per_mm2": 139.619,
+      "payload_tbps_per_mm2": 0.56,
+      "binding": "P/G pads",
+      "max_rate_vs_nominal": -0.00776872,
+      "delay_vs_nominal": 0.00819825
+     }
+    }
+   },
+   "die_split": {
+    "esd_sizing_miller_link": {
+     "tx_die": 0.901166,
+     "rx_die": 0.0585027,
+     "interposer": 0.040331,
+     "route": 0.0,
+     "bond": 0.0
+    },
+    "worst_miller_sizing_and_energy": {
+     "tx_die": 0.898558,
+     "rx_die": 0.040232,
+     "interposer": 0.0612103,
+     "route": 0.0,
+     "bond": 0.0
+    }
+   },
+   "dominant": {
+    "energy_terms_rel": {
+     "ESD": 0.0768798,
+     "timing at worst Miller": 0.0307239,
+     "int8 data": -0.0887192,
+     "bf16 data": 0.0173202
+    },
+    "energy": "int8 data",
+    "density": "P/G pads"
+   }
+  },
+  {
+   "label": "serdes 4:1, 4 um",
+   "kind": "serdes",
+   "pitch_um": 4.0,
+   "mux_ratio": 4,
+   "scenario": "none",
+   "flow": "WoW, assessed (no ESD)",
+   "esd_target": "none",
+   "esd_basis": "wafer-on-wafer bonding with an assessed process: JEP196 Sec. 4.3(1), no added ESD protection",
+   "coupling_topology": "grid",
+   "miller_delay": 2.0,
+   "steps": {
+    "a_bare": {
+     "pj_per_bit": 0.116524,
+     "fixed_pj_per_bit": 0.0577617,
+     "switching_pj_per_toggle": 0.117525,
+     "coupling_pj_per_toggle": 0.000878355,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 13.0562,
+     "lane_rate_gbps": 7.2,
+     "link_rate_gbps": 16.3332,
+     "max_rate_gbps": 16.4409,
+     "lane_area_um2": 36.708,
+     "cell_area_um2": 36.708,
+     "esd_area_um2_per_pad": 0.0,
+     "c_esd_ff_per_pad": 0.0,
+     "driver_size": 1.0,
+     "density_tbps_per_mm2": 196.143
+    },
+    "b_esd": {
+     "pj_per_bit": 0.116524,
+     "fixed_pj_per_bit": 0.0577617,
+     "switching_pj_per_toggle": 0.117525,
+     "coupling_pj_per_toggle": 0.000878355,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 13.0562,
+     "lane_rate_gbps": 7.2,
+     "link_rate_gbps": 16.3332,
+     "max_rate_gbps": 16.4409,
+     "lane_area_um2": 36.708,
+     "cell_area_um2": 36.708,
+     "esd_area_um2_per_pad": 0.0,
+     "c_esd_ff_per_pad": 0.0,
+     "driver_size": 1.0,
+     "density_tbps_per_mm2": 196.143
+    },
+    "c_timing": {
+     "pj_per_bit": 0.11659,
+     "fixed_pj_per_bit": 0.0577617,
+     "switching_pj_per_toggle": 0.117656,
+     "coupling_pj_per_toggle": 0.000878355,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 14.7933,
+     "lane_rate_gbps": 7.2,
+     "link_rate_gbps": 15.7954,
+     "max_rate_gbps": 16.0814,
+     "lane_area_um2": 36.708,
+     "cell_area_um2": 36.708,
+     "esd_area_um2_per_pad": 0.0,
+     "c_esd_ff_per_pad": 0.0,
+     "driver_size": 1.0,
+     "density_tbps_per_mm2": 196.143
+    },
+    "d_data": {
+     "int8": {
+      "m_e": 0.9282,
+      "m_e_random_control": 1.0001,
+      "m_e_real_minus_random": -0.0719,
+      "pj_per_bit": 0.116558,
+      "pj_per_bit_random_control": 0.11659,
+      "pj_per_bit_real_minus_random": -3.15769e-05,
+      "applies": false,
+      "reason": "a serialized lane carries M bits of one parallel word in time; the measured m_E is for parallel word_contiguous lanes, so it is not folded into this link's total"
+     },
+     "bf16": {
+      "m_e": 1.016,
+      "m_e_random_control": 0.9997,
+      "m_e_real_minus_random": 0.0163,
+      "pj_per_bit": 0.116597,
+      "pj_per_bit_random_control": 0.11659,
+      "pj_per_bit_real_minus_random": 7.1586e-06,
+      "applies": false,
+      "reason": "a serialized lane carries M bits of one parallel word in time; the measured m_E is for parallel word_contiguous lanes, so it is not folded into this link's total"
+     }
+    },
+    "e_pdn": {
+     "pad_kind": "hybrid_bond",
+     "pad_pitch_um": 4.0,
+     "pg_site_fraction": 0.00113379,
+     "pad_spacing_um": 168.0,
+     "static_collapse_v": 0.0273453,
+     "budget_v": 0.0275,
+     "source": "silicon.links.power_pad_budget re-derived at this pitch with pdn.json's tile load, budget and grid (pdn.json does not list this pitch)",
+     "pad_site_tbps_per_mm2": 449.49,
+     "io_cell_tbps_per_mm2": 196.143,
+     "payload_tbps_per_mm2": 196.143,
+     "binding": "I/O cell area",
+     "payload_tbps_per_mm2_without_esd_area": 196.143,
+     "ir": {
+      "vdd_v": 1.07265,
+      "delay_ps": 15.0109,
+      "lane_rate_gbps": 7.2,
+      "max_rate_gbps": 15.8483,
+      "pj_per_bit_at_local_vdd": 0.110854,
+      "cell_area_um2": 36.708,
+      "lane_area_um2": 36.708,
+      "pad_site_tbps_per_mm2": 449.49,
+      "io_cell_tbps_per_mm2": 196.143,
+      "payload_tbps_per_mm2": 196.143,
+      "binding": "I/O cell area",
+      "max_rate_vs_nominal": -0.014496,
+      "delay_vs_nominal": 0.0147092
+     }
+    }
+   },
+   "die_split": {
+    "esd_sizing_miller_link": {
+     "tx_die": 0.505405,
+     "rx_die": 0.494595,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 6.57892e-08
+    },
+    "worst_miller_sizing_and_energy": {
+     "tx_die": 0.506978,
+     "rx_die": 0.493022,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 1.02641e-07
+    }
+   },
+   "dominant": {
+    "energy_terms_rel": {
+     "ESD": 0.0,
+     "timing at worst Miller": 0.000562694
+    },
+    "energy": "timing at worst Miller",
+    "density": "I/O cell area"
+   }
+  },
+  {
+   "label": "serdes 4:1, 4 um",
+   "kind": "serdes",
+   "pitch_um": 4.0,
+   "mux_ratio": 4,
+   "scenario": "cdm_5v",
+   "flow": "CoW, CDM 5 V",
+   "esd_target": "cdm 5 V",
+   "esd_basis": "JEP196 Sec. 4.3(2): 5 V CDM for D2D at <= 10 um bond pitch from 2024",
+   "coupling_topology": "grid",
+   "miller_delay": 2.0,
+   "steps": {
+    "a_bare": {
+     "pj_per_bit": 0.116524,
+     "fixed_pj_per_bit": 0.0577617,
+     "switching_pj_per_toggle": 0.117525,
+     "coupling_pj_per_toggle": 0.000878355,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 13.0562,
+     "lane_rate_gbps": 7.2,
+     "link_rate_gbps": 16.3332,
+     "max_rate_gbps": 16.4409,
+     "lane_area_um2": 36.708,
+     "cell_area_um2": 36.708,
+     "esd_area_um2_per_pad": 0.0,
+     "c_esd_ff_per_pad": 0.0,
+     "driver_size": 1.0,
+     "density_tbps_per_mm2": 196.143
+    },
+    "b_esd": {
+     "pj_per_bit": 0.119804,
+     "fixed_pj_per_bit": 0.0577617,
+     "switching_pj_per_toggle": 0.124085,
+     "coupling_pj_per_toggle": 0.000878355,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 21.8405,
+     "lane_rate_gbps": 7.2,
+     "link_rate_gbps": 13.9341,
+     "max_rate_gbps": 14.967,
+     "lane_area_um2": 38.2874,
+     "cell_area_um2": 38.2874,
+     "esd_area_um2_per_pad": 1.5504,
+     "c_esd_ff_per_pad": 4.15181,
+     "driver_size": 1.10891,
+     "density_tbps_per_mm2": 188.052
+    },
+    "c_timing": {
+     "pj_per_bit": 0.11994,
+     "fixed_pj_per_bit": 0.0577617,
+     "switching_pj_per_toggle": 0.124356,
+     "coupling_pj_per_toggle": 0.000878355,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 22.7182,
+     "lane_rate_gbps": 7.2,
+     "link_rate_gbps": 13.7326,
+     "max_rate_gbps": 14.7931,
+     "lane_area_um2": 38.3057,
+     "cell_area_um2": 38.3057,
+     "esd_area_um2_per_pad": 1.5504,
+     "c_esd_ff_per_pad": 4.15181,
+     "driver_size": 1.1779,
+     "density_tbps_per_mm2": 187.961
+    },
+    "d_data": {
+     "int8": {
+      "m_e": 0.9282,
+      "m_e_random_control": 1.0001,
+      "m_e_real_minus_random": -0.0719,
+      "pj_per_bit": 0.119908,
+      "pj_per_bit_random_control": 0.11994,
+      "pj_per_bit_real_minus_random": -3.15769e-05,
+      "applies": false,
+      "reason": "a serialized lane carries M bits of one parallel word in time; the measured m_E is for parallel word_contiguous lanes, so it is not folded into this link's total"
+     },
+     "bf16": {
+      "m_e": 1.016,
+      "m_e_random_control": 0.9997,
+      "m_e_real_minus_random": 0.0163,
+      "pj_per_bit": 0.119947,
+      "pj_per_bit_random_control": 0.11994,
+      "pj_per_bit_real_minus_random": 7.1586e-06,
+      "applies": false,
+      "reason": "a serialized lane carries M bits of one parallel word in time; the measured m_E is for parallel word_contiguous lanes, so it is not folded into this link's total"
+     }
+    },
+    "e_pdn": {
+     "pad_kind": "hybrid_bond",
+     "pad_pitch_um": 4.0,
+     "pg_site_fraction": 0.00113379,
+     "pad_spacing_um": 168.0,
+     "static_collapse_v": 0.0273453,
+     "budget_v": 0.0275,
+     "source": "silicon.links.power_pad_budget re-derived at this pitch with pdn.json's tile load, budget and grid (pdn.json does not list this pitch)",
+     "pad_site_tbps_per_mm2": 449.49,
+     "io_cell_tbps_per_mm2": 187.961,
+     "payload_tbps_per_mm2": 187.961,
+     "binding": "I/O cell area",
+     "payload_tbps_per_mm2_without_esd_area": 196.143,
+     "ir": {
+      "vdd_v": 1.07265,
+      "delay_ps": 24.3858,
+      "lane_rate_gbps": 7.2,
+      "max_rate_gbps": 14.5762,
+      "pj_per_bit_at_local_vdd": 0.11393,
+      "cell_area_um2": 38.2733,
+      "lane_area_um2": 38.2733,
+      "pad_site_tbps_per_mm2": 449.49,
+      "io_cell_tbps_per_mm2": 188.121,
+      "payload_tbps_per_mm2": 188.121,
+      "binding": "I/O cell area",
+      "max_rate_vs_nominal": -0.0146649,
+      "delay_vs_nominal": 0.0734036
+     }
+    }
+   },
+   "die_split": {
+    "esd_sizing_miller_link": {
+     "tx_die": 0.513447,
+     "rx_die": 0.486553,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 1.28212e-07
+    },
+    "worst_miller_sizing_and_energy": {
+     "tx_die": 0.515221,
+     "rx_die": 0.484779,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 1.72378e-07
+    }
+   },
+   "dominant": {
+    "energy_terms_rel": {
+     "ESD": 0.0281509,
+     "timing at worst Miller": 0.00116249
+    },
+    "energy": "ESD",
+    "density": "I/O cell area"
+   }
+  },
+  {
+   "label": "serdes 4:1, 4 um",
+   "kind": "serdes",
+   "pitch_um": 4.0,
+   "mux_ratio": 4,
+   "scenario": "cdm_30v",
+   "flow": "CoW, CDM 30 V",
+   "esd_target": "cdm 30 V",
+   "esd_basis": "JEP196 Sec. 4.3(2): 30 V CDM minimum for chip-on-wafer and electrically tested D2D",
+   "coupling_topology": "grid",
+   "miller_delay": 2.0,
+   "steps": {
+    "a_bare": {
+     "pj_per_bit": 0.116524,
+     "fixed_pj_per_bit": 0.0577617,
+     "switching_pj_per_toggle": 0.117525,
+     "coupling_pj_per_toggle": 0.000878355,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 13.0562,
+     "lane_rate_gbps": 7.2,
+     "link_rate_gbps": 16.3332,
+     "max_rate_gbps": 16.4409,
+     "lane_area_um2": 36.708,
+     "cell_area_um2": 36.708,
+     "esd_area_um2_per_pad": 0.0,
+     "c_esd_ff_per_pad": 0.0,
+     "driver_size": 1.0,
+     "density_tbps_per_mm2": 196.143
+    },
+    "b_esd": {
+     "pj_per_bit": 0.134944,
+     "fixed_pj_per_bit": 0.0577617,
+     "switching_pj_per_toggle": 0.154365,
+     "coupling_pj_per_toggle": 0.000878355,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 38.6455,
+     "lane_rate_gbps": 7.2,
+     "link_rate_gbps": 10.8776,
+     "max_rate_gbps": 12.5601,
+     "lane_area_um2": 46.3768,
+     "cell_area_um2": 46.3768,
+     "esd_area_um2_per_pad": 9.3024,
+     "c_esd_ff_per_pad": 24.9108,
+     "driver_size": 2.37727,
+     "density_tbps_per_mm2": 155.25
+    },
+    "c_timing": {
+     "pj_per_bit": 0.135011,
+     "fixed_pj_per_bit": 0.0577617,
+     "switching_pj_per_toggle": 0.1545,
+     "coupling_pj_per_toggle": 0.000878355,
+     "miller": 1.0,
+     "coupling_topology": "grid",
+     "activity": 0.5,
+     "delay_ps": 39.2435,
+     "lane_rate_gbps": 7.2,
+     "link_rate_gbps": 10.7933,
+     "max_rate_gbps": 12.5266,
+     "lane_area_um2": 46.3805,
+     "cell_area_um2": 46.3805,
+     "esd_area_um2_per_pad": 9.3024,
+     "c_esd_ff_per_pad": 24.9108,
+     "driver_size": 2.39137,
+     "density_tbps_per_mm2": 155.238
+    },
+    "d_data": {
+     "int8": {
+      "m_e": 0.9282,
+      "m_e_random_control": 1.0001,
+      "m_e_real_minus_random": -0.0719,
+      "pj_per_bit": 0.13498,
+      "pj_per_bit_random_control": 0.135011,
+      "pj_per_bit_real_minus_random": -3.15769e-05,
+      "applies": false,
+      "reason": "a serialized lane carries M bits of one parallel word in time; the measured m_E is for parallel word_contiguous lanes, so it is not folded into this link's total"
+     },
+     "bf16": {
+      "m_e": 1.016,
+      "m_e_random_control": 0.9997,
+      "m_e_real_minus_random": 0.0163,
+      "pj_per_bit": 0.135018,
+      "pj_per_bit_random_control": 0.135011,
+      "pj_per_bit_real_minus_random": 7.1586e-06,
+      "applies": false,
+      "reason": "a serialized lane carries M bits of one parallel word in time; the measured m_E is for parallel word_contiguous lanes, so it is not folded into this link's total"
+     }
+    },
+    "e_pdn": {
+     "pad_kind": "hybrid_bond",
+     "pad_pitch_um": 4.0,
+     "pg_site_fraction": 0.00113379,
+     "pad_spacing_um": 168.0,
+     "static_collapse_v": 0.0273453,
+     "budget_v": 0.0275,
+     "source": "silicon.links.power_pad_budget re-derived at this pitch with pdn.json's tile load, budget and grid (pdn.json does not list this pitch)",
+     "pad_site_tbps_per_mm2": 449.49,
+     "io_cell_tbps_per_mm2": 155.238,
+     "payload_tbps_per_mm2": 155.238,
+     "binding": "I/O cell area",
+     "payload_tbps_per_mm2_without_esd_area": 196.143,
+     "ir": {
+      "vdd_v": 1.07265,
+      "delay_ps": 41.9858,
+      "lane_rate_gbps": 7.2,
+      "max_rate_gbps": 12.342,
+      "pj_per_bit_at_local_vdd": 0.128079,
+      "cell_area_um2": 46.3277,
+      "lane_area_um2": 46.3277,
+      "pad_site_tbps_per_mm2": 449.49,
+      "io_cell_tbps_per_mm2": 155.415,
+      "payload_tbps_per_mm2": 155.415,
+      "binding": "I/O cell area",
+      "max_rate_vs_nominal": -0.0147336,
+      "delay_vs_nominal": 0.0698813
+     }
+    }
+   },
+   "die_split": {
+    "esd_sizing_miller_link": {
+     "tx_die": 0.558359,
+     "rx_die": 0.441641,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 8.04697e-07
+    },
+    "worst_miller_sizing_and_energy": {
+     "tx_die": 0.559618,
+     "rx_die": 0.440382,
+     "interposer": 0.0,
+     "route": 0.0,
+     "bond": 8.68677e-07
+    }
+   },
+   "dominant": {
+    "energy_terms_rel": {
+     "ESD": 0.158078,
+     "timing at worst Miller": 0.000578765
+    },
+    "energy": "ESD",
+    "density": "I/O cell area"
+   }
+  }
+ ],
+ "scope": "Static IR only (no first droop); no clock-forwarding or repair lanes; primary ESD diodes only (no secondary clamp); weights only (KV cache and activations stay at Miller 1); no codec; activity held at the ESD study's value in every step.",
+ "provenance": {
+  "inputs": {
+   "data/derivations/link_coupling.json": "ff0e2b05e880a7570bf25a8cd316b5f50b83642273289388b909891a0c6e91ac",
+   "data/derivations/pdn.json": "7e1935f49ab1a28dd6630455e40d806d2034afa8677404712456c9685b27b865",
+   "silicon/presets/45nm.yaml": "a0126ce2040901bc0b46033f6690407872d0cf87295df5dd35d7dbd50966c5b4",
+   "data/pdn/nangate45_orfs_grid.yaml": "7ff25fe60b3e561d4eaeb8aea81f1171af14dd2e84768f3d2281f6ca3f4bc73a",
+   "noblewoods/presets/fabric/catalog.yaml": "126b5d6cdf9e031b9d4e143f9eaeb07934829b78c1966cef452423179bf8547e",
+   "data/derivations/link_power_split.json": "11dfa327fb6df0f169aeacf5e77e50fb95e5ce55437f3161bd691e54161cfbdb",
+   "silicon/links.py": "a72ef04489432b97702c2fb30d084df0aeb488ce7d7d155904ddf60b2c553bc6",
+   "silicon/esd.py": "41c1359262c66f0ef5f3d7d4f1b8f19656f86405952eea22516fb814eb3976ac",
+   "noblewoods/derivations/d2d_budget.py": "929edd43865be018636361c26b8bf5586c8c67c6acf66977b571305e81a69db4",
+   "noblewoods/derivations/esd_links.py": "f28e15b57b273b4f215594cb10a07764db1e6855ef884e5b81eb9686215f42ef",
+   "noblewoods/derivations/link_power_split.py": "cb38c3e3199b343f132d66d0b37ad274e7063db6ac6b552826d7f2ba32ece5ef",
+   "noblewoods/derivations/figure_style.py": "0cd2b4dc66d1e39fcf9219a66ead6615690ebf67c616778e1c010e542176bbb1"
+  },
+  "device_card_sha256": {
+   "NMOS_VTL_nom.inc": "e5a86b413e3c58c0d4f1fc6e3e0388e49d0ad040ba72f4593d2364a177786ad6",
+   "PMOS_VTL_nom.inc": "97fc614d8e96884ed31ea9c25509919edecd80fec06270ec17b661e6dfdbb8eb"
+  }
+ }
+}

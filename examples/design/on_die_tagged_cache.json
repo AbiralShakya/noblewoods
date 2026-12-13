@@ -1,0 +1,32 @@
+{
+  "name": "two-column-panel GEMM",
+  "phase": "prefill",
+  "batch": 1,
+  "seq_len": 1,
+  "tokens_per_step": 1,
+  "meta": {
+    "precision": {"weights": "bf16", "activations": "bf16", "kv_cache": "bf16", "compute": "bf16"}
+  },
+  "tensors": [
+    {"name": "input", "cls": "activation", "fmt": "bf16", "bytes": 32},
+    {"name": "coefficients", "cls": "weight", "fmt": "bf16", "bytes": 2048},
+    {"name": "output", "cls": "activation", "fmt": "bf16", "bytes": 128}
+  ],
+  "ops": [
+    {
+      "name": "multiply",
+      "kind": "matmul",
+      "phase": "prefill",
+      "compute_fmt": "bf16",
+      "flops": 2048,
+      "m": 1,
+      "n": 64,
+      "k": 16,
+      "accesses": [
+        {"tensor": "input", "read_bytes": 32},
+        {"tensor": "coefficients", "read_bytes": 2048},
+        {"tensor": "output", "write_bytes": 128}
+      ]
+    }
+  ]
+}

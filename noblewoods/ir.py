@@ -24,7 +24,8 @@ Rules
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, Iterable, List, Literal, Optional, Tuple
+import math
+from typing import Dict, Iterable, List, Literal, Mapping, Optional, Tuple
 
 TensorClass = Literal[
     "weight",
@@ -39,6 +40,7 @@ TensorClass = Literal[
 
 NumberFormat = Literal[
     "fp32", "bf16", "fp16", "fp8_e4m3", "fp8_e5m2", "mxfp8", "nvfp4", "mxfp4", "int32", "int8", "int4",
+    "int64",
 ]
 
 # Storage bits per element, including block-scale overhead where the format has one.
@@ -54,6 +56,7 @@ FORMAT_BITS: Dict[str, float] = {
     "int32": 32.0,   # integer accumulators (int8 MACs accumulate in int32)
     "int8": 8.0,
     "int4": 4.0,
+    "int64": 64.0,   # token IDs and labels
 }
 
 OpKind = Literal["matmul", "vector", "gather", "collective"]
@@ -85,10 +88,31 @@ class Tensor:
     # Private inference workspace. A complete overwrite starts a new value;
     # callers retain any externally consumed output in a separate allocation.
     scratch: bool = False
+    kv_page_range: tuple[int, int] | None = None
+    expert_shard: tuple[str, int] | None = None
+    rotary_position_range: tuple[int, int] | None = None
 
     def __post_init__(self) -> None:
         if type(self.scratch) is not bool or (self.scratch and self.cls != "activation"):
             raise ValueError("tensor scratch must be a boolean and applies only to activations")
+        if self.kv_page_range is not None:
+            interval = self.kv_page_range
+            if (self.cls != "kv_cache" or not isinstance(interval, (tuple, list)) or len(interval) != 2
+                    or any(type(index) is not int for index in interval) or not 0 <= interval[0] < interval[1]):
+                raise ValueError("tensor kv_page_range must give a nonempty half-open KV interval")
+            object.__setattr__(self, "kv_page_range", tuple(interval))
+        if self.expert_shard is not None:
+            shard = self.expert_shard
+            if (not isinstance(shard, (tuple, list)) or len(shard) != 2 or not isinstance(shard[0], str)
+                    or not shard[0] or type(shard[1]) is not int or shard[1] < 0):
+                raise ValueError("tensor expert_shard must give a layer and a nonnegative expert index")
+            object.__setattr__(self, "expert_shard", tuple(shard))
+        if self.rotary_position_range is not None:
+            span = self.rotary_position_range
+            if (self.cls != "weight" or not isinstance(span, (list, tuple)) or len(span) != 2
+                or any(type(index) is not int for index in span) or not 0 <= span[0] < span[1]):
+                raise ValueError("tensor rotary_position_range must give a nonempty coefficient interval")
+            object.__setattr__(self, "rotary_position_range", tuple(span))
 
 
 @dataclass(frozen=True)
@@ -100,6 +124,34 @@ class Access:
     # traffic, counted once. None = read_bytes. Mappers use it for operand roles and re-streaming;
     # residency and traffic totals use read_bytes / write_bytes only.
     operand_bytes: Optional[float] = None
+
+
+@dataclass(frozen=True)
+class AddressSpan:
+    """Ordered accesses to a named allocation at the mapped memory boundary."""
+    tensor: str
+    offset_bytes: int
+    size_bytes: int
+    direction: Literal["read", "write"]
+    count: int = 1
+    stride_bytes: int = 0
+
+    def __post_init__(self):
+        if not isinstance(self.tensor, str) or not self.tensor or self.direction not in ("read", "write"):
+            raise ValueError("ordered_spans needs a tensor name and read or write direction")
+        for name, minimum in (("offset_bytes", 0), ("size_bytes", 1), ("count", 1), ("stride_bytes", None)):
+            value = getattr(self, name)
+            if type(value) is not int or (minimum is not None and value < minimum):
+                raise ValueError(f"ordered_spans.{name}: invalid integer byte offset, size, stride or repeat count")
+
+
+def ordered_spans(raw):
+    if not isinstance(raw, list) or any(not isinstance(row, dict) for row in raw):
+        raise ValueError("ordered_spans: expected a list of span mappings")
+    try:
+        return tuple(AddressSpan(**row) for row in raw)
+    except TypeError as error:
+        raise ValueError(f"ordered_spans: {error}") from error
 
 
 @dataclass(frozen=True)
@@ -121,6 +173,8 @@ class SoftmaxReduction:
     query_heads_per_kv: int = 1
     window: Optional[int] = None
     key_offset: int = 0
+    key_ranges: Tuple[Tuple[str, int, int], ...] = ()
+    queries_per_head: Optional[int] = None
 
     def key_interval(self, query: int, keys: int) -> Tuple[int, int]:
         """Half-open range of local key indices visible to the query."""
@@ -146,10 +200,144 @@ class SoftmaxReduction:
             raise ValueError("softmax_reduction.query_offset applies only to a causal mask")
         if self.key_extent is not None and (type(self.key_extent) is not int or self.key_extent < 1):
             raise ValueError("softmax_reduction.key_extent must be a positive integer")
+        if self.queries_per_head is not None and (type(self.queries_per_head) is not int or self.queries_per_head < 1):
+            raise ValueError("softmax_reduction.queries_per_head must be a positive integer")
         if self.kv_layout not in ("separate", "packed"):
             raise ValueError("softmax_reduction.kv_layout must be 'separate' or 'packed'")
+        if not isinstance(self.key_ranges, (tuple, list)):
+            raise ValueError("softmax_reduction.key_ranges must be a sequence of named key ranges")
+        end = 0
+        ranges = []
+        for span in self.key_ranges:
+            if not isinstance(span, (tuple, list)) or len(span) != 3:
+                raise ValueError("softmax_reduction.key_ranges needs [name, start, stop] entries")
+            name, start, stop = span
+            if (not isinstance(name, str) or not name or type(start) is not int or type(stop) is not int
+                    or start != end or stop <= start):
+                raise ValueError("softmax_reduction.key_ranges must cover contiguous nonempty extents from zero")
+            ranges.append((name, start, stop))
+            end = stop
+        if ranges and (self.kv_layout != "packed" or self.key_extent != end):
+            raise ValueError("softmax_reduction.key_ranges must cover the whole packed key extent")
+        object.__setattr__(self, "key_ranges", tuple(ranges))
         if self.working_fmt is not None and (not isinstance(self.working_fmt, str) or self.working_fmt not in FORMAT_BITS):
             raise ValueError("softmax_reduction.working_fmt must name a number format")
+
+
+@dataclass(frozen=True)
+class VectorAccess:
+    """A directional vector operand with explicit indexing over rows and columns."""
+
+    index: int
+    direction: Literal["read", "write"]
+    projection: Literal["m", "n", "mn", "scalar"]
+    values_per_index: int = 1
+    offset_bytes: int = 0
+    group_indices: Optional[int] = None
+    group_stride_bytes: Optional[int] = None
+    wrap_bytes: Optional[int] = None
+    value_stride_bytes: Optional[int] = None
+    packed_fmt: Optional[str] = None
+    group_offsets_bytes: Optional[tuple[int, ...]] = None
+
+    def __post_init__(self):
+        if type(self.index) is not int or self.index < 0:
+            raise ValueError("vector_accesses.index must be a nonnegative access index")
+        if self.direction not in ("read", "write") or self.projection not in ("m", "n", "mn", "scalar"):
+            raise ValueError("vector_accesses needs a read or write direction and a projection of m, n, mn or scalar")
+        if self.packed_fmt is not None and (
+            self.direction != "read" or not isinstance(self.packed_fmt, str) or self.packed_fmt not in FORMAT_BITS
+        ):
+            raise ValueError("vector_accesses.packed_fmt needs a supported read view format")
+        if type(self.values_per_index) is not int or self.values_per_index < 1:
+            raise ValueError("vector_accesses.values_per_index must be a positive integer")
+        if type(self.offset_bytes) is not int or self.offset_bytes < 0:
+            raise ValueError("vector_accesses.offset_bytes must be a nonnegative integer")
+        if (self.group_indices is None) != (self.group_stride_bytes is None):
+            raise ValueError("vector_accesses needs both group_indices and group_stride_bytes for a grouped view")
+        if self.group_indices is not None and (type(self.group_indices) is not int or self.group_indices < 1
+            or type(self.group_stride_bytes) is not int or self.group_stride_bytes < 0):
+            raise ValueError("vector_accesses needs positive group_indices and nonnegative group_stride_bytes")
+        if self.group_offsets_bytes is not None:
+            offsets = self.group_offsets_bytes
+            if (self.group_indices is None or not isinstance(offsets, (tuple, list)) or not offsets
+                or any(type(value) is not int or value < 0 for value in offsets)
+                or self.wrap_bytes is not None or self.value_stride_bytes is not None):
+                raise ValueError("vector_accesses.group_offsets_bytes needs grouped nonnegative offsets without a wrap or lane stride")
+            object.__setattr__(self, "group_offsets_bytes", tuple(offsets))
+        if self.wrap_bytes is not None and (type(self.wrap_bytes) is not int or self.wrap_bytes <= self.offset_bytes):
+            raise ValueError("vector_accesses.wrap_bytes must be an integer greater than offset_bytes")
+        if self.value_stride_bytes is not None and (
+            type(self.value_stride_bytes) is not int or self.value_stride_bytes < 1
+            or self.values_per_index < 2 or self.group_indices != 1 or self.wrap_bytes is not None
+        ):
+            raise ValueError("vector_accesses.value_stride_bytes needs a fixed group per index, multiple values and no wrap")
+
+    def byte_ranges(self, points, packed_bytes):
+        """Contiguous physical ranges visited in projected index order."""
+        if self.value_stride_bytes is not None:
+            item = packed_bytes / self.values_per_index
+            if not item.is_integer() or self.value_stride_bytes < item:
+                raise ValueError("vector_accesses.value_stride_bytes overlaps or splits packed values")
+            span = (self.values_per_index - 1) * self.value_stride_bytes + item
+            if self.direction == "write" and points > 1 and self.group_stride_bytes < span:
+                raise ValueError("vector_accesses write groups overlap in their backing allocation")
+            if self.value_stride_bytes != item:
+                return tuple((self.offset_bytes + index * self.group_stride_bytes + lane * self.value_stride_bytes, item)
+                             for index in range(points) for lane in range(self.values_per_index))
+            if self.group_stride_bytes == packed_bytes:
+                return ((self.offset_bytes, points * packed_bytes),)
+        if self.group_indices is None and self.wrap_bytes is None:
+            return ((self.offset_bytes, points * packed_bytes),)
+        if not float(packed_bytes).is_integer():
+            raise ValueError("grouped and wrapped vector accesses need whole-byte packed indexes")
+        group = self.group_indices or points
+        full, tail = divmod(points, group)
+        if self.wrap_bytes is not None and (self.wrap_bytes % packed_bytes or self.offset_bytes % packed_bytes
+            or min(group, points) * packed_bytes > self.wrap_bytes):
+            raise ValueError("vector_accesses.wrap_bytes must cover a whole group of packed indexes")
+        ranges = []
+        for index in range(full + bool(tail)):
+            length = (tail if index == full else group) * packed_bytes
+            if self.group_offsets_bytes is None:
+                base = index * (self.group_stride_bytes or 0)
+            else:
+                row, block = divmod(index, len(self.group_offsets_bytes))
+                base = row * self.group_stride_bytes + self.group_offsets_bytes[block]
+            first = min(length, self.wrap_bytes - self.offset_bytes) if self.wrap_bytes is not None else length
+            ranges.append((base + self.offset_bytes, first))
+            if first < length:
+                ranges.append((base, length - first))
+        if self.direction == "write":
+            ordered = sorted(ranges)
+            if any(start + size > end for (start, size), (end, _) in zip(ordered, ordered[1:])):
+                raise ValueError("vector_accesses write groups overlap in their backing allocation")
+        return tuple(ranges)
+
+
+@dataclass(frozen=True)
+class RankExchange:
+    """Directed payload bytes for a collective, including local copies on the diagonal."""
+
+    bytes_by_pair: Mapping[Tuple[int, int], float]
+
+
+@dataclass(frozen=True)
+class RotaryTable:
+    """A model input containing one cosine/sine pair per rotated pair and position."""
+
+    heads: Tuple[int, ...]
+    positions: int
+    first_position: int
+    queries_per_sequence: int
+
+    def __post_init__(self):
+        if (not self.heads or any(type(count) is not int or count < 1 for count in self.heads)
+            or type(self.positions) is not int or self.positions < 1
+            or type(self.first_position) is not int or self.first_position < 0
+            or type(self.queries_per_sequence) is not int or self.queries_per_sequence < 1
+            or self.first_position + self.queries_per_sequence > self.positions):
+            raise ValueError("rotary_table needs positive head counts and a query interval within its positions")
 
 
 @dataclass(frozen=True)
@@ -206,8 +394,59 @@ class Op:
     stack_roles: Optional[Tuple[str, ...]] = None
     # Group qualifiers affect profile lookup but cannot select an individual member.
     stack_group_roles: Optional[Tuple[str, ...]] = None
+    ordered_spans: Tuple[AddressSpan, ...] = ()
+
+    vector_accesses: Tuple[VectorAccess, ...] = ()
+    vector_schedule: Optional[Literal[
+        "pointwise", "copy", "row_copy", "rms", "softmax", "row_reduce", "tree_reduce", "rotary", "packed_pointwise"
+    ]] = None
+    rotary_table: Optional[RotaryTable] = None
 
     def __post_init__(self) -> None:
+        if self.rotary_table is not None and (self.kind != "vector" or not isinstance(self.rotary_table, RotaryTable)):
+            raise ValueError(f"op {self.name!r}.rotary_table needs a typed vector table")
+        if not isinstance(self.vector_ops, Mapping):
+            raise ValueError(f"op {self.name!r}.vector_ops must map instruction classes to counts")
+        for cls, count in self.vector_ops.items():
+            try:
+                valid = type(count) in (int, float) and count >= 0 and math.isfinite(count)
+            except OverflowError:
+                valid = False
+            if not isinstance(cls, str) or not cls or not valid:
+                raise ValueError(f"op {self.name!r}.vector_ops[{cls!r}] needs a finite nonnegative count")
+        if self.vector_schedule is not None or self.vector_accesses:
+            field_name = f"op {self.name!r}.vector_schedule"
+            if self.kind != "vector" or self.vector_schedule not in (
+                "pointwise", "copy", "row_copy", "rms", "softmax", "row_reduce", "tree_reduce", "rotary", "packed_pointwise"
+            ):
+                raise ValueError(f"{field_name} must name a supported vector operation schedule")
+            if not isinstance(self.vector_accesses, tuple) or not all(isinstance(a, VectorAccess)
+                                                                      for a in self.vector_accesses):
+                raise ValueError(f"op {self.name!r}.vector_accesses must contain typed access records")
+            roles = tuple((a.index, a.direction) for a in self.vector_accesses)
+            if len(set(roles)) != len(roles):
+                raise ValueError(f"op {self.name!r}.vector_accesses must index each directional access at most once")
+            if any(a.packed_fmt is not None for a in self.vector_accesses) and self.vector_schedule != "packed_pointwise":
+                raise ValueError(f"op {self.name!r}.vector_accesses.packed_fmt needs packed_pointwise")
+            if any(a.index >= len(self.accesses) for a in self.vector_accesses):
+                raise ValueError(f"op {self.name!r}.vector_accesses refers to an absent operand")
+        if self.ordered_spans:
+            tensors = {access.tensor.name: access.tensor for access in self.accesses}
+            amounts: dict[tuple[str, str], int] = {}
+            for span in self.ordered_spans:
+                if not isinstance(span, AddressSpan) or span.tensor not in tensors:
+                    raise ValueError(f"op {self.name!r}: ordered_spans must name a bound tensor")
+                last = span.offset_bytes + (span.count - 1) * span.stride_bytes
+                if min(last, span.offset_bytes) < 0 or max(last, span.offset_bytes) + span.size_bytes > tensors[span.tensor].bytes:
+                    raise ValueError(f"op {self.name!r}: ordered_spans for {span.tensor!r} exceeds its allocation")
+                key = span.tensor, span.direction
+                amounts[key] = amounts.get(key, 0) + span.size_bytes * span.count
+            for tensor in {name for name, _ in amounts}:
+                access = [item for item in self.accesses if item.tensor.name == tensor]
+                for direction in ("read", "write"):
+                    declared = sum(getattr(item, f"{direction}_bytes") for item in access)
+                    if amounts.get((tensor, direction), 0) != declared:
+                        raise ValueError(f"op {self.name!r}: ordered_spans {direction} total differs for {tensor!r}")
         for field_name in ("fusion_group", "fusion_kind", "stack_kind"):
             value = getattr(self, field_name)
             if value is not None and (not isinstance(value, str) or not value.strip()):
@@ -259,6 +498,9 @@ class Workload:
     tokens_per_step: int
     ops: List[Op] = field(default_factory=list)
     meta: Dict[str, object] = field(default_factory=dict)   # config provenance (HF repo, revision, ...)
+
+    expert_program: tuple = field(default=(), repr=False, compare=False)
+    operation_origins: Mapping[str, str] = field(default_factory=dict, repr=False, compare=False)
 
     def fusion_group_kinds(self) -> Dict[str, str]:
         kinds = {}
@@ -356,6 +598,32 @@ class Precision:
 
 
 @dataclass(frozen=True)
+class CallShape:
+    """Contiguous causal query positions following a cached prefix."""
+
+    cached_prefix: int
+    query_tokens: int
+    emit_logits: bool
+
+    def __post_init__(self):
+        if type(self.cached_prefix) is not int or self.cached_prefix < 0:
+            raise ValueError("workload.call.cached_prefix must be a non-negative integer")
+        if type(self.query_tokens) is not int or self.query_tokens < 1:
+            raise ValueError("workload.call.query_tokens must be a positive integer")
+        if type(self.emit_logits) is not bool:
+            raise ValueError("workload.call.emit_logits must be a boolean")
+
+    @property
+    def position_stop(self) -> int:
+        return self.cached_prefix + self.query_tokens
+
+    def to_dict(self):
+        return {"cached_prefix": self.cached_prefix, "query_tokens": self.query_tokens,
+                "emit_logits": self.emit_logits, "position_start": self.cached_prefix,
+                "position_stop": self.position_stop}
+
+
+@dataclass(frozen=True)
 class Scenario:
     """What to run: the workload builders turn (model, Scenario) into a Workload."""
     phase: Phase                 # required: no default scenario
@@ -364,3 +632,4 @@ class Scenario:
     precision: Precision = Precision()
     parallelism: Parallelism = Parallelism()
     optimizer: Optional[str] = None   # "adamw" | "muon" | ... for training steps
+    call: Optional[CallShape] = None

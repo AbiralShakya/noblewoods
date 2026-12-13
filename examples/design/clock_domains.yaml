@@ -1,0 +1,33 @@
+hardware:
+  format: noblewoods.fabric/1
+  name: clocked_sram_attention
+  source: "Design study of a local SRAM interface feeding matrix and vector engines."
+  timing_pipeline: compact
+  logic:
+    profile: banked_45nm
+    array_count: 1
+    formats: [bf16]
+    exponential_issue: scheduled_polynomial
+  dies:
+    - {name: compute_die, role: logic, node: freepdk45, area_mm2: 150}
+  tiers:
+    - name: local
+      technology: sram
+      attachment: on_die
+      host: compute_die
+      size: 2MiB
+      regions: 1
+      active_banks_per_region: 32
+      classes: [weight, embedding_table, kv_cache, activation, recurrent_state]
+  system: {packages: 1, ranks_per_package: 1}
+  clock_domains:
+    domains:
+      array:
+        members: ["compute:mxu"]
+        clock_ghz: 0.25
+      storage:
+        members: ["memory:local", "controller:local"]
+workload:
+  model: causal_attention.json
+options:
+  clock_distribution: charged

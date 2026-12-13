@@ -46,6 +46,20 @@ def bind_attention(ops):
     mask = sm.softmax_reduction
     if not isinstance(mask, SoftmaxReduction):
         return None
+    if mask.key_ranges:
+        page_names = {name for name, _, _ in mask.key_ranges}
+
+        def logical_cache(op):
+            reads = tuple(a for a in op.accesses if a.tensor.name in page_names and a.read_bytes)
+            if not reads:
+                return op
+            tensor = replace(reads[0].tensor, bytes=sum(a.tensor.bytes for a in reads))
+            first = next(i for i, a in enumerate(op.accesses) if a.tensor.name in page_names)
+            other = [a for a in op.accesses if a.tensor.name not in page_names]
+            other.insert(first, Access(tensor, read_bytes=sum(a.read_bytes for a in reads)))
+            return replace(op, accesses=tuple(other))
+
+        qk, pv = logical_cache(qk), logical_cache(pv)
     if len(sm.accesses) == 1:
         access, = sm.accesses
         if access.operand_bytes is not None:
@@ -151,16 +165,23 @@ def attention_backing_bytes(qk, sm, pv, homes, widths, operands, actions, *, hol
                            "V": (stop - start) * pv.n, "O": qk.m * pv.n}.items():
         if role == "O" and not write_output:
             continue
-        tier = homes[operands[role]].name
-        floor = qk.count * elements * widths[role] / 8
+        if role in ("K", "V") and mask.key_ranges:
+            locations = defaultdict(float)
+            for name, lo, hi in mask.key_ranges:
+                positions = max(0, min(hi, stop) - max(lo, start))
+                locations[homes[name].name] += positions * (qk.k if role == "K" else pv.n)
+        else:
+            locations = {homes[operands[role]].name: elements}
         verb = "write" if role == "O" else "read"
-        billed = sum(a.count / 8 for a in actions if
-                     (a.component, a.storage, a.operand, a.action) == (tier, "resident", role, verb))
-        if billed < floor:
-            raise EvaluationError(f"{sm.name}: native {role} traffic at {tier} is below its {floor:g} B minimum")
-        if hold_query and role in ("Q", "O") and billed != floor:
-            raise EvaluationError(f"{sm.name}: online {role} {verb} traffic is {billed:g} B for a {floor:g} B boundary")
-        compulsory[tier] += floor
+        for tier, extent in locations.items():
+            floor = qk.count * extent * widths[role] / 8
+            billed = sum(a.count / 8 for a in actions if
+                         (a.component, a.storage, a.operand, a.action) == (tier, "resident", role, verb))
+            if billed < floor:
+                raise EvaluationError(f"{sm.name}: native {role} traffic at {tier} is below its {floor:g} B minimum")
+            if hold_query and role in ("Q", "O") and billed != floor:
+                raise EvaluationError(f"{sm.name}: online {role} {verb} traffic is {billed:g} B for a {floor:g} B boundary")
+            compulsory[tier] += floor
     return dict(compulsory)
 
 
@@ -174,7 +195,9 @@ class OnlineTilePass:
     export_partial: bool = False
 
 
-@lru_cache
+# A long causal prefill can use several hundred signatures across its whole-row
+# and online candidates. Retain their action ledgers across repeated layers.
+@lru_cache(maxsize=1024)
 def _joined_tile(m, keys, depth, value_width, rows, columns, home_roles, widths, convert, psums, capacity, masked,
                  online=None):
     """One bank's folded systolic and vector branches share one native mapping."""
@@ -299,6 +322,65 @@ def _head_tiles(group):
     return tuple(size for size in range(group, 0, -1) if group % size == 0)
 
 
+def _attention_cache_stream(ops, plan):
+    """Bind query, shared KV and materialized output panels to their addresses."""
+    from itertools import groupby
+
+    from noblewoods.cache_stream import Repeat, scan_bits
+
+    qk, sm, pv = ops[-3:]
+    schedule = plan.attention_schedule
+    if schedule.algorithm == "split_kv" or sm.softmax_reduction.key_offset or any(op.ordered_spans for op in ops):
+        return ()
+    tensors = {a.tensor.name: a.tensor for op in ops for a in op.accesses}
+    q, k, v, o = (plan.operands[role] for role in ("Q", "K", "V", "O"))
+    q_row, k_row, v_row, o_row = (elements * int(FORMAT_BITS[tensors[name].fmt]) for name, elements in
+                                 ((q, qk.k), (k, qk.k), (v, pv.n), (o, pv.n)))
+    if k == v:
+        slots, remainder = divmod(tensors[k].bytes * 8, qk.count * (k_row + v_row))
+        if remainder or slots < schedule.keys:
+            return ()
+        k_slots = v_slots = int(slots)
+        value_base = qk.count * k_slots * k_row
+    else:
+        k_slots, k_remainder = divmod(tensors[k].bytes * 8, qk.count * k_row)
+        v_slots, v_remainder = divmod(tensors[v].bytes * 8, qk.count * v_row)
+        if k_remainder or v_remainder or min(k_slots, v_slots) < schedule.keys:
+            return ()
+        k_slots, v_slots, value_base = int(k_slots), int(v_slots), 0
+    query_heads = sm.softmax_reduction.query_heads_per_kv
+    cohort = plan.tile["head"]
+    blocks = []
+    for block in schedule.blocks:
+        queries = block.query_stop - block.query_start
+
+        def head_span(name, row, *, write=False):
+            query_stride = row * query_heads
+            group_stride = query_stride * schedule.queries
+            start = block.query_start * query_stride
+            if cohort == query_heads:
+                return scan_bits(name, start, (group_stride, 0), queries * query_stride, write=write)
+            return Repeat(queries, (scan_bits(name, start, (group_stride, cohort * row, query_stride),
+                                             cohort * row, write=write),))
+
+        key_tiles = [(tile.key_start, tile.key_stop) for tile in block.online_tiles]
+        if not key_tiles:
+            key_tiles = [(block.key_start, block.key_stop)]
+        kv = []
+        for width, tiles in groupby(key_tiles, key=lambda pair: pair[1] - pair[0]):
+            tiles = tuple(tiles)
+            first = tiles[0][0]
+            if any(start != first + index * width for index, (start, _) in enumerate(tiles)):
+                return ()
+            kv.append(Repeat(len(tiles), (
+                scan_bits(k, first * k_row, (k_slots * k_row, 0, width * k_row), width * k_row),
+                scan_bits(v, value_base + first * v_row, (v_slots * v_row, 0, width * v_row), width * v_row),
+            )))
+        blocks.append(Repeat(qk.count, (Repeat(query_heads // cohort, (head_span(q, q_row), *kv,
+                                                                     head_span(o, o_row, write=True))),)))
+    return tuple(blocks)
+
+
 def attention_candidates(ops, unit, hw, homes, local, budget, *, budgets=None, split_kv=True):
     """Compare the supported schedules for this group's reduction."""
     from noblewoods.mappers.online_attention import build_online_attention
@@ -321,6 +403,8 @@ def attention_candidates(ops, unit, hw, homes, local, budget, *, budgets=None, s
         if result is None:
             refusals.append(reason)
             return False
+        if any(level.kind == "cache" for level in hw.memory) and not hw.meta.get("fabric", {}).get("wafer_stitch"):
+            result = replace(result, cache_stream=_attention_cache_stream(ops, result.plan))
         candidates.append(result)
         return True
 
@@ -338,10 +422,12 @@ def attention_candidates(ops, unit, hw, homes, local, budget, *, budgets=None, s
         widths.append(width)
         width *= 2
     for heads in _head_tiles(reduction.query_heads_per_kv):
-        whole_row = attempt(build_attention, head_tile=heads)
-        for width in reversed(widths):
+        paged = bool(reduction.key_ranges)
+        whole_row = not paged and attempt(build_attention, head_tile=heads)
+        online_widths = sorted({min(aligned, keys), *widths}) if paged else widths
+        for width in reversed(online_widths):
             if attempt(build_online_attention, heads, width):
-                if width != aligned:
+                if width != aligned and aligned < keys:
                     attempt(build_online_attention, heads, aligned)
                 break
         else:
@@ -350,7 +436,7 @@ def attention_candidates(ops, unit, hw, homes, local, budget, *, budgets=None, s
                 width = min(aligned, keys) // 2
                 while width and not attempt(build_online_attention, heads, width):
                     width //= 2
-    if budgets is not None and split_kv:
+    if budgets is not None and split_kv and not reduction.key_ranges:
         from noblewoods.mappers.split_attention import split_attention_candidates
 
         candidates.extend(split_attention_candidates(ops, unit, hw, homes, local, budgets))
@@ -368,6 +454,8 @@ def build_attention(ops, unit, hw, homes, local, budget, head_tile=None):
     operands, bits = bound
     qk, sm, pv = ops[-3:]
     mask = sm.softmax_reduction
+    if mask.key_ranges:
+        return None, "static cache ranges require an online reduction across tiers"
     group = mask.query_heads_per_kv
     queries, keys = qk.m // group, mask.key_extent or sm.n
     rows, physical_cols = unit.shape
@@ -376,7 +464,7 @@ def build_attention(ops, unit, hw, homes, local, budget, head_tile=None):
         return None, "attention needs an integral active array width at its compute precision"
     columns = int(columns)
     key_tile = math.lcm(columns, rows)
-    if not _local_sram(local) or not all(may_hold(local, role) for role in ("A", "Z")):
+    if not _local_sram(hw, local) or not all(may_hold(local, role) for role in ("A", "Z")):
         raise CapacityError(f"{sm.name}: attention scratch needs compute-local SRAM with no routed or staged path "
                             "and support for inputs, outputs and accumulators")
     if any(homes[operands[role]] != local for role in ("S", "P")):
@@ -450,7 +538,7 @@ def build_attention(ops, unit, hw, homes, local, budget, head_tile=None):
     tile = lo if lo == queries or lo < rows else lo // rows * rows
     blocks = tuple(_blocks(mask, queries, keys, tile, key_tile))
     live = list(lifetimes(tile))
-    fill = rows + physical_cols - 2
+    fill = unit.array_edge_cycles(rows + physical_cols - 2)
     load = math.ceil(rows / (unit.weight_load_rows_per_cycle or 1))
     # Consecutive output-column folds have independent partial sums. Keep a
     # rotated stripe for each still in-flight fold until its results retire.
@@ -492,6 +580,7 @@ def build_attention(ops, unit, hw, homes, local, budget, head_tile=None):
     counts, issued = defaultdict(float), defaultdict(float)
     accesses = [{} for op in ops]
     panel_list = []
+    edge_demands = {op.name: [] for op in (qk, pv)}
     demands = {op.name: [] for op in ops}
     stationary = loads = 0
     qk_slot, sm_slot, pv_slot = (ops.index(op) for op in (qk, sm, pv))
@@ -560,6 +649,7 @@ def build_attention(ops, unit, hw, homes, local, budget, head_tile=None):
         cycles = {}
         for op, cols, inner in ((qk, n, qk.k), (pv, pv.n, n)):
             col_folds, red_folds = math.ceil(cols / columns), math.ceil(inner / rows)
+            runs = col_folds * red_folds
             if unit.fold_pipelining == "none":
                 time = col_folds * red_folds * (m + load + fill)
             elif unit.fold_pipelining == "double_buffered":
@@ -569,6 +659,7 @@ def build_attention(ops, unit, hw, homes, local, budget, head_tile=None):
                 needed = min(col_folds, 1 + math.ceil(fill / period))
                 runs = 1 if red_folds == 1 or stripes[op.name] >= needed else math.ceil(col_folds / stripes[op.name])
                 time = col_folds * period + runs * fill
+            edge_demands[op.name].append((runs, 0, groups))
             cycles[op.name] = time
             loads += groups * col_folds * red_folds
         for op in ops:
@@ -609,7 +700,9 @@ def build_attention(ops, unit, hw, homes, local, budget, head_tile=None):
                                            for cls, count in op.vector_ops.items()}
             if op is sm:
                 kwargs["issued_vector_ops"]["compare"] += predicates * issued[op.name]
+        edges = _wave_totals(edge_demands[op.name], unit.count)[0] if not vector else None
         members.append(MappingResult(0 if vector else bank_time, 0, accesses=access,
+                                      pipeline_edges=(edges * fill, edges, unit.array_edge_basis) if edges is not None else None,
                                       model="AccelForge joined attention", issued_macs=None if vector else issued[op.name],
                                       compute_fmt=working if op is sm else op.compute_fmt,
                                       bank_work=bank_time / issued[op.name] if vector else None, **kwargs))

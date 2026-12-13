@@ -1,0 +1,6 @@
+{
+  "default": [
+    {"experts": [0, 1], "frequency": 0.5},
+    {"experts": [4, 5], "frequency": 0.5}
+  ]
+}

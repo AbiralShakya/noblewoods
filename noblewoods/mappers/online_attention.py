@@ -11,8 +11,8 @@ from noblewoods.mappers.attention import (
     PARTIAL_ATTENTION, OnlineTilePass, _blocks, _joined_tile, attention_backing_bytes, bind_attention,
 )
 from noblewoods.mappers.base import (
-    AttentionSchedule, BufferLifetime, CapacityError, GroupMapping, LevelTraffic,
-    MappingResult, NativeAction, OnlineKeyTile, OnlineStateBinding, Panel, QueryBlock, TilePlan, level_capacity,
+    ONLINE_STATE_SLOTS, AttentionSchedule, BufferLifetime, CapacityError, GroupMapping, LevelTraffic,
+    MappingResult, NativeAction, OnlineKeyRun, OnlineKeyTile, OnlineStateBinding, Panel, QueryBlock, TilePlan, level_capacity,
     wave_peak_sum,
 )
 from noblewoods.mappers.timeloop import may_hold, partial_sum_bits
@@ -21,14 +21,13 @@ from noblewoods.mappers.timeloop import may_hold, partial_sum_bits
 def _key_fragments(block, mask, keys, tile):
     """Issue only rows with a nonempty intersection with this key tile."""
     intervals = {q: mask.key_interval(q, keys) for q in range(block.query_start, block.query_stop)}
-    state_slots = len(("previous", "current"))
     for start in range(block.key_start, block.key_stop, tile):
         stop = min(block.key_stop, start + tile)
 
         def row_step(left, right):
             ordinal = start // tile - left // tile
-            previous = (ordinal - 1) % state_slots if ordinal else None
-            return previous, ordinal % state_slots, right <= stop
+            previous = (ordinal - 1) % ONLINE_STATE_SLOTS if ordinal else None
+            return previous, ordinal % ONLINE_STATE_SLOTS, right <= stop
 
         active = ((q, row_step(left, right)) for q, (left, right) in intervals.items()
                   if max(start, left) < min(stop, right))
@@ -36,6 +35,55 @@ def _key_fragments(block, mask, keys, tile):
             queries = [q for q, _ in rows]
             yield OnlineKeyTile(queries[0], queries[-1] + 1, start, stop, previous is not None, finishes,
                                 previous, current)
+
+
+def _paged_fragments(block, mask, keys, tile):
+    """Walk the same online state across contiguous, nonmigrating homes."""
+    intervals = {q: mask.key_interval(q, keys) for q in range(block.query_start, block.query_stop)}
+    steps = dict.fromkeys(intervals, 0)
+    for name, lower, upper in mask.key_ranges:
+        lo, hi = max(lower, block.key_start), min(upper, block.key_stop)
+        for start in range(lo, hi, tile):
+            stop = min(start + tile, hi)
+            active = []
+            for q, (left, right) in intervals.items():
+                if max(start, left) < min(stop, right):
+                    step = steps[q]
+                    active.append((q, step, right <= stop))
+                    steps[q] += 1
+            for (step, terminal), rows in groupby(active, key=lambda row: row[1:]):
+                queries = [q for q, _, _ in rows]
+                previous = (step - 1) % ONLINE_STATE_SLOTS if step else None
+                fragment = OnlineKeyTile(queries[0], queries[-1] + 1, start, stop, bool(step), terminal,
+                                         previous, step % ONLINE_STATE_SLOTS)
+                yield name, fragment
+
+
+def _decode_runs(block, mask, tile):
+    """Collapse consecutive full tiles with identical actions for a single causal query."""
+    ranges = mask.key_ranges or ((None, block.key_start, block.key_stop),)
+    ordinal = 0
+    for name, lower, upper in ranges:
+        lo, hi = max(lower, block.key_start), min(upper, block.key_stop)
+        if lo >= hi:
+            continue
+        count = math.ceil((hi - lo) / tile)
+        first = int(ordinal == 0)
+        groups = [(0, 1)] if first else []
+        middle = count - first - 1
+        if middle > 0:
+            groups.append((first, middle))
+        if not first or count > 1:
+            groups.append((count - 1, 1))
+        for index, repeats in groups:
+            start = lo + index * tile
+            stop = min(start + tile, hi)
+            step = ordinal + index
+            previous = (step - 1) % ONLINE_STATE_SLOTS if step else None
+            fragment = OnlineKeyTile(block.query_start, block.query_stop, start, stop,
+                                     bool(step), stop == block.key_stop, previous, step % ONLINE_STATE_SLOTS)
+            yield name, fragment, repeats
+        ordinal += count
 
 
 def _lifetimes(local, budget, widths, conversions, reduction_depth, value_depth,
@@ -74,8 +122,9 @@ def _lifetimes(local, budget, widths, conversions, reduction_depth, value_depth,
 def _fold_service(unit, queries, cols, inner, rows, columns):
     """Keep one partial-sum stripe and retire it before the next output fold."""
     col_folds, red_folds = math.ceil(cols / columns), math.ceil(inner / rows)
-    fill = sum(unit.shape) - 2
+    fill = unit.array_edge_cycles(sum(unit.shape) - 2)
     load = math.ceil(rows / (unit.weight_load_rows_per_cycle or 1))
+    drains = col_folds * red_folds
     if unit.fold_pipelining == "none":
         cycles = col_folds * red_folds * (queries + load + fill)
     elif unit.fold_pipelining == "double_buffered":
@@ -83,7 +132,7 @@ def _fold_service(unit, queries, cols, inner, rows, columns):
     else:
         drains = col_folds if red_folds > 1 else 1
         cycles = col_folds * red_folds * max(queries, load) + drains * fill
-    return cycles, col_folds * red_folds
+    return cycles, col_folds * red_folds, drains
 
 
 def _vector_classes(predicates, scale_scores, convert_score, convert_output):
@@ -125,7 +174,7 @@ def build_online_attention(ops, unit, hw, homes, local, budget, head_tile, key_t
     queries, keys = qk.m // group, mask.key_extent or softmax.n
     if exchange is not None and queries != 1:
         return None, "split-KV attention requires one query position per head"
-    if not _local_sram(local) or not all(may_hold(local, role) for role in ("A", "Z")):
+    if not _local_sram(hw, local) or not all(may_hold(local, role) for role in ("A", "Z")):
         raise CapacityError(f"{softmax.name}: attention scratch needs compute-local SRAM with no routed or staged "
                             "path and support for inputs, outputs and accumulators")
     if any(homes[operands[role]] != local for role in ("S", "P")):
@@ -165,8 +214,9 @@ def build_online_attention(ops, unit, hw, homes, local, budget, head_tile, key_t
         names.add(name)
         generated.append((role, ops.index(softmax)))
 
-    continued = exchange is None and any(left // key_tile != (right - 1) // key_tile
-                                         for left, right in (mask.key_interval(q, keys) for q in range(queries)))
+    continued = exchange is None and (len(mask.key_ranges) > 1 or any(
+        left // key_tile != (right - 1) // key_tile for left, right in
+        (mask.key_interval(q, keys) for q in range(queries))))
 
     def live(query_tile):
         return _lifetimes(local, budget, widths, conversions, qk.k, pv.n, query_tile * head_tile, key_tile, columns,
@@ -190,21 +240,28 @@ def build_online_attention(ops, unit, hw, homes, local, budget, head_tile, key_t
     query_tile = lo if lo == queries or lo < rows else lo // rows * rows
     reservations = live(query_tile)
 
-    home_roles = []
-    levels = {"Scratch": local.name, "Fold": local.name}
-    for i, tier in enumerate(hw.memory):
-        roles = tuple(role for role in ("Q", "K", "V", "O") if homes[operands[role]] == tier)
-        if tier == exchange:
-            roles = (*roles, *PARTIAL_ATTENTION)
-        if roles:
-            name = f"Home{i}"
-            levels[name] = tier.name
-            home_roles.append((name, int(8 * level_capacity(hw, tier)), roles))
+    def locate(cache):
+        home_roles = []
+        levels = {"Scratch": local.name, "Fold": local.name}
+        for i, tier in enumerate(hw.memory):
+            roles = tuple(role for role in ("Q", "K", "V", "O")
+                          if homes[cache if cache and role in ("K", "V") else operands[role]] == tier)
+            if tier == exchange:
+                roles = (*roles, *PARTIAL_ATTENTION)
+            if roles:
+                name = f"Home{i}"
+                levels[name] = tier.name
+                home_roles.append((name, int(8 * level_capacity(hw, tier)), roles))
+        return tuple(home_roles), levels
+
+    locations = {cache: locate(cache) for cache in (name for name, _, _ in mask.key_ranges)} if mask.key_ranges else {
+        None: locate(None)}
 
     groups = qk.count * (group // head_tile)
     accesses = {op.name: {} for op in ops}
     counts = defaultdict(float)
     durations = {op.name: [] for op in (qk, pv)}
+    edge_demands = {op.name: [] for op in (qk, pv)}
     matrix_ops = defaultdict(float)
     vector_ops = {op.name: defaultdict(float) for op in ops if op.kind == "vector"}
     vector_panels = {name: [] for name in vector_ops}
@@ -228,28 +285,45 @@ def build_online_attention(ops, unit, hw, homes, local, budget, head_tile, key_t
         query_blocks = (QueryBlock(0, queries, min(start + key_tile, right), 1, start)
                         for start in range(left, right, key_tile))
     for block in query_blocks:
-        if exchange is None:
-            fragments = tuple(_key_fragments(block, mask, keys, key_tile))
-        else:
-            fragments = (OnlineKeyTile(block.query_start, block.query_stop, block.key_start, block.key_stop,
-                                       False, True, None, 0),)
-        blocks.append(replace(block, online_tiles=fragments))
-
-        def signature(fragment):
+        def signature(cache, fragment):
             start, stop = fragment.key_start, fragment.key_stop
             limits = [mask.key_interval(q, keys) for q in range(fragment.query_start, fragment.query_stop)]
             predicates = int(any(left > start for left, _ in limits)) + int(any(right < stop for _, right in limits))
-            return (head_tile * (fragment.query_stop - fragment.query_start), stop - start, predicates,
+            return (cache, head_tile * (fragment.query_stop - fragment.query_start), stop - start, predicates,
                     OnlineTilePass(fragment.continues, fragment.finishes, cast_probability, exchange is not None))
 
+        compress = (queries == 1 and mask.mask == "causal" and not mask.key_offset and exchange is None
+                    and not hw.meta.get("fabric", {}).get("wafer_stitch") and block.key_tiles > 64)
+        if compress:
+            spans = tuple(_decode_runs(block, mask, key_tile))
+            terminal = spans[-1][1]
+            runs = ((signature(cache, fragment), repeats) for cache, fragment, repeats in spans)
+            page_tiles = sum(repeats for _, _, repeats in spans)
+            blocks.append(replace(block, key_tiles=page_tiles,
+                                  online_key_runs=tuple(OnlineKeyRun(tile, repeats, cache)
+                                                        for cache, tile, repeats in spans)))
+        else:
+            if mask.key_ranges:
+                fragments = tuple(_paged_fragments(block, mask, keys, key_tile))
+            elif exchange is None:
+                fragments = tuple((None, f) for f in _key_fragments(block, mask, keys, key_tile))
+            else:
+                fragments = ((None, OnlineKeyTile(block.query_start, block.query_stop, block.key_start, block.key_stop,
+                                                  False, True, None, 0)),)
+            terminal = fragments[-1][1]
+            key_tiles = len({(fragment.key_start, fragment.key_stop) for _, fragment in fragments})
+            blocks.append(replace(block, key_tiles=key_tiles, online_tiles=tuple(f for _, f in fragments)))
+            runs = ((sig, sum(1 for _ in run)) for sig, run in
+                    groupby(fragments, key=lambda pair: signature(*pair)))
         block_traffic, boundary = {}, {}
+        edges = dict.fromkeys((qk.name, pv.name), 0)
         resident_reads = defaultdict(float)
         cycles, ingress = defaultdict(float), defaultdict(float)
         panel_macs = float()
         block_vector = {name: defaultdict(float) for name in vector_ops}
-        for (m, n, predicates, phase), run in groupby(fragments, key=signature):
-            repeats = sum(1 for _ in run)
-            actions = _joined_tile(m, n, qk.k, pv.n, rows, columns, tuple(home_roles),
+        for (cache, m, n, predicates, phase), repeats in runs:
+            home_roles, levels = locations[cache]
+            actions = _joined_tile(m, n, qk.k, pv.n, rows, columns, home_roles,
                                    tuple(sorted(widths.items())), conversions, tuple(psums.items()),
                                    budget.bytes_per_bank, bool(predicates), phase)
             vector_classes = _vector_classes(predicates, score_scale, convert_score, convert_output)
@@ -291,22 +365,24 @@ def build_online_attention(ops, unit, hw, homes, local, budget, head_tile, key_t
                         ingress[owner] += count / 8
                 if tier is not None:
                     _add_native_traffic(block_traffic, tier, role, verb, count / 8)
-                    _add_native_traffic(accesses[owner], tier, operands[role], verb, count * groups / 8)
+                    target = cache if cache and role in ("K", "V") else operands[role]
+                    _add_native_traffic(accesses[owner], tier, target, verb, count * groups / 8)
 
             for op, cols, inner in ((qk, n, qk.k), (pv, pv.n, n)):
-                tile_cycles, loads = _fold_service(unit, m, cols, inner, rows, columns)
+                tile_cycles, loads, drains = _fold_service(unit, m, cols, inner, rows, columns)
                 cycles[op.name] += repeats * tile_cycles
+                edges[op.name] += repeats * drains
                 total_loads += repeats * groups * loads
 
         for op in (qk, pv):
             durations[op.name].append((cycles[op.name], groups))
+            edge_demands[op.name].append((edges[op.name], groups))
             ingress_panels[op.name].append((ingress[op.name], groups))
         for name, classes in block_vector.items():
             vector_panels[name].append(classes)
             for cls, amount in classes.items():
                 vector_ops[name][cls] += amount * groups
         # The last key fragment releases output after its local vector suffix.
-        terminal = fragments[-1]
         final_elements = (terminal.query_stop - terminal.query_start) * head_tile * pv.n
         suffix = {"div": final_elements} if exchange is None else {}
         if terminal.continues:
@@ -331,8 +407,9 @@ def build_online_attention(ops, unit, hw, homes, local, budget, head_tile, key_t
                                  "online" if exchange is None else "split_kv", state_bindings,
                                  cache_row_bytes={"K": qk.k * widths["K"] / 8, "V": pv.n * widths["V"] / 8})
     total_panels = len(blocks) * groups
+    key_grid = max(block.key_tiles for block in blocks) if mask.key_ranges else math.ceil(keys / key_tile)
     plan = TilePlan(tile={"query": query_tile, "key": key_tile, "head": head_tile},
-                    grid={"query": len(blocks), "key": math.ceil(keys / key_tile), "head": groups},
+                    grid={"query": len(blocks), "key": key_grid, "head": groups},
                     operands=operands, native_actions=actions, lifetimes=reservations,
                     reserved_bytes={local.name: size(reservations) * budget.bank_slots},
                     active_banks=min(unit.count, total_panels), waves=math.ceil(total_panels / unit.count),
@@ -343,9 +420,11 @@ def build_online_attention(ops, unit, hw, homes, local, budget, head_tile, key_t
     members = []
     for op in ops:
         if op.kind == "matmul":
+            edge_count = wave_peak_sum(edge_demands[op.name], unit.count)
             members.append(MappingResult(wave_peak_sum(durations[op.name], unit.count), 0,
                                          accesses=accesses[op.name], model="AccelForge online attention",
-                                         issued_macs=matrix_ops[op.name]))
+                                         issued_macs=matrix_ops[op.name],
+                                         pipeline_edges=(unit.array_edge_cycles(sum(unit.shape) - 2) * edge_count, edge_count, unit.array_edge_basis)))
         else:
             classes = vector_ops[op.name]
             busiest = {cls: wave_peak_sum(((panel.get(cls, 0), groups) for panel in vector_panels[op.name]), unit.count)

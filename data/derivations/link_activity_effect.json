@@ -1,0 +1,515 @@
+{
+ "headline": {
+  "scenario": "headline",
+  "options": {
+   "mapper": "analytic",
+   "mapper_options": {},
+   "overlap": true,
+   "comm_overlap": false,
+   "launch_mode": "eager",
+   "thermal_policy": "throttle",
+   "include_latency": false,
+   "exclude_terms": [
+    "thermal"
+   ],
+   "fmt_fallback": {
+    "nvfp4": "bf16",
+    "mxfp8": "bf16"
+   }
+  },
+  "rows": [
+   {
+    "case": "activity_0.5",
+    "hardware": "2d",
+    "model": "qwen4",
+    "tokens_per_j": 0.9730002138960455,
+    "tokens_per_s": 83.56091528633677,
+    "link_mj_per_chip": {
+     "link:hbm_phy": 4.945,
+     "link:die_xing": 5.4177,
+     "link:sram_bus": 0.7021,
+     "interconnect": 0.0124
+    }
+   },
+   {
+    "case": "activity_0.5",
+    "hardware": "2d",
+    "model": "inkling",
+    "tokens_per_j": 1.2108723219048938,
+    "tokens_per_s": 74.89190572031873,
+    "link_mj_per_chip": {
+     "link:hbm_phy": 2.6874,
+     "link:die_xing": 2.9443,
+     "link:sram_bus": 0.3327,
+     "interconnect": 0.0138
+    }
+   },
+   {
+    "case": "activity_0.5",
+    "hardware": "3d",
+    "model": "qwen4",
+    "tokens_per_j": 1.137619944154278,
+    "tokens_per_s": 86.5825539067983,
+    "link_mj_per_chip": {
+     "link:hbm_phy": 0.0805,
+     "link:die_xing": 0.0689,
+     "link:sram_bus": 0.0032,
+     "interconnect": 0.0124,
+     "link:sedram_if": 10.7018
+    }
+   },
+   {
+    "case": "activity_0.5",
+    "hardware": "3d",
+    "model": "inkling",
+    "tokens_per_j": 1.3417305943872733,
+    "tokens_per_s": 77.2027011797892,
+    "link_mj_per_chip": {
+     "link:sedram_if": 5.9122,
+     "link:sram_bus": 0.0015,
+     "interconnect": 0.0138
+    }
+   },
+   {
+    "case": "activity_0.5",
+    "hardware": "3d_sram_only",
+    "model": "qwen4",
+    "tokens_per_j": 0.9902642283404769,
+    "tokens_per_s": 83.75391854480644,
+    "link_mj_per_chip": {
+     "link:hbm_phy": 4.945,
+     "link:die_xing": 4.2292,
+     "link:sram_bus": 0.0032,
+     "interconnect": 0.0124
+    }
+   },
+   {
+    "case": "activity_0.5",
+    "hardware": "3d_sram_only",
+    "model": "inkling",
+    "tokens_per_j": 1.2257203469592295,
+    "tokens_per_s": 74.91259216576054,
+    "link_mj_per_chip": {
+     "link:hbm_phy": 2.6874,
+     "link:die_xing": 2.2983,
+     "link:sram_bus": 0.0015,
+     "interconnect": 0.0138
+    }
+   },
+   {
+    "case": "derived",
+    "hardware": "2d",
+    "model": "qwen4",
+    "tokens_per_j": 0.9857953388858219,
+    "tokens_per_s": 83.56091528633677,
+    "link_mj_per_chip": {
+     "link:hbm_phy": 4.945,
+     "link:die_xing": 3.8578,
+     "link:sram_bus": 0.5945,
+     "interconnect": 0.0124
+    }
+   },
+   {
+    "case": "derived",
+    "hardware": "2d",
+    "model": "inkling",
+    "tokens_per_j": 1.2194741925783532,
+    "tokens_per_s": 74.89190572031873,
+    "link_mj_per_chip": {
+     "link:hbm_phy": 2.6874,
+     "link:die_xing": 2.2713,
+     "link:sram_bus": 0.2775,
+     "interconnect": 0.0138
+    }
+   },
+   {
+    "case": "derived",
+    "hardware": "3d",
+    "model": "qwen4",
+    "tokens_per_j": 1.1378306501552746,
+    "tokens_per_s": 86.5825539067983,
+    "link_mj_per_chip": {
+     "link:hbm_phy": 0.0805,
+     "link:die_xing": 0.049,
+     "link:sram_bus": 0.0027,
+     "interconnect": 0.0124,
+     "link:sedram_if": 10.7018
+    }
+   },
+   {
+    "case": "derived",
+    "hardware": "3d",
+    "model": "inkling",
+    "tokens_per_j": 1.3417341683412765,
+    "tokens_per_s": 77.2027011797892,
+    "link_mj_per_chip": {
+     "link:sedram_if": 5.9122,
+     "link:sram_bus": 0.0012,
+     "interconnect": 0.0138
+    }
+   },
+   {
+    "case": "derived",
+    "hardware": "3d_sram_only",
+    "model": "qwen4",
+    "tokens_per_j": 0.9999138071061981,
+    "tokens_per_s": 83.75391854480644,
+    "link_mj_per_chip": {
+     "link:hbm_phy": 4.945,
+     "link:die_xing": 3.0115,
+     "link:sram_bus": 0.0027,
+     "interconnect": 0.0124
+    }
+   },
+   {
+    "case": "derived",
+    "hardware": "3d_sram_only",
+    "model": "inkling",
+    "tokens_per_j": 1.232070199398505,
+    "tokens_per_s": 74.91259216576054,
+    "link_mj_per_chip": {
+     "link:hbm_phy": 2.6874,
+     "link:die_xing": 1.773,
+     "link:sram_bus": 0.0012,
+     "interconnect": 0.0138
+    }
+   },
+   {
+    "case": "derived+hbm_phy_split",
+    "hardware": "2d",
+    "model": "qwen4",
+    "tokens_per_j": 0.9969900179447112,
+    "tokens_per_s": 83.56091528633677,
+    "link_mj_per_chip": {
+     "link:hbm_phy": 3.5212,
+     "link:die_xing": 3.8578,
+     "link:sram_bus": 0.5945,
+     "interconnect": 0.0124
+    }
+   },
+   {
+    "case": "derived+hbm_phy_split",
+    "hardware": "2d",
+    "model": "inkling",
+    "tokens_per_j": 1.2268260852666808,
+    "tokens_per_s": 74.89190572031873,
+    "link_mj_per_chip": {
+     "link:hbm_phy": 2.0731,
+     "link:die_xing": 2.2713,
+     "link:sram_bus": 0.2775,
+     "interconnect": 0.0138
+    }
+   },
+   {
+    "case": "derived+hbm_phy_split",
+    "hardware": "3d",
+    "model": "qwen4",
+    "tokens_per_j": 1.1380712593718851,
+    "tokens_per_s": 86.5825539067983,
+    "link_mj_per_chip": {
+     "link:hbm_phy": 0.0573,
+     "link:die_xing": 0.049,
+     "link:sram_bus": 0.0027,
+     "interconnect": 0.0124,
+     "link:sedram_if": 10.7018
+    }
+   },
+   {
+    "case": "derived+hbm_phy_split",
+    "hardware": "3d",
+    "model": "inkling",
+    "tokens_per_j": 1.3417341683412765,
+    "tokens_per_s": 77.2027011797892,
+    "link_mj_per_chip": {
+     "link:sedram_if": 5.9122,
+     "link:sram_bus": 0.0012,
+     "interconnect": 0.0138
+    }
+   },
+   {
+    "case": "derived+hbm_phy_split",
+    "hardware": "3d_sram_only",
+    "model": "qwen4",
+    "tokens_per_j": 1.0114333141927763,
+    "tokens_per_s": 83.75391854480644,
+    "link_mj_per_chip": {
+     "link:hbm_phy": 3.5212,
+     "link:die_xing": 3.0115,
+     "link:sram_bus": 0.0027,
+     "interconnect": 0.0124
+    }
+   },
+   {
+    "case": "derived+hbm_phy_split",
+    "hardware": "3d_sram_only",
+    "model": "inkling",
+    "tokens_per_j": 1.2395752198978278,
+    "tokens_per_s": 74.91259216576054,
+    "link_mj_per_chip": {
+     "link:hbm_phy": 2.0731,
+     "link:die_xing": 1.773,
+     "link:sram_bus": 0.0012,
+     "interconnect": 0.0138
+    }
+   },
+   {
+    "case": "derived+hbm_phy+sedram_if_split",
+    "hardware": "2d",
+    "model": "qwen4",
+    "tokens_per_j": 0.9969900179447112,
+    "tokens_per_s": 83.56091528633677,
+    "link_mj_per_chip": {
+     "link:hbm_phy": 3.5212,
+     "link:die_xing": 3.8578,
+     "link:sram_bus": 0.5945,
+     "interconnect": 0.0124
+    }
+   },
+   {
+    "case": "derived+hbm_phy+sedram_if_split",
+    "hardware": "2d",
+    "model": "inkling",
+    "tokens_per_j": 1.2268260852666808,
+    "tokens_per_s": 74.89190572031873,
+    "link_mj_per_chip": {
+     "link:hbm_phy": 2.0731,
+     "link:die_xing": 2.2713,
+     "link:sram_bus": 0.2775,
+     "interconnect": 0.0138
+    }
+   },
+   {
+    "case": "derived+hbm_phy+sedram_if_split",
+    "hardware": "3d",
+    "model": "qwen4",
+    "tokens_per_j": 1.1709193533965445,
+    "tokens_per_s": 86.5825539067983,
+    "link_mj_per_chip": {
+     "link:hbm_phy": 0.0573,
+     "link:die_xing": 0.049,
+     "link:sram_bus": 0.0027,
+     "interconnect": 0.0124,
+     "link:sedram_if": 7.6206
+    }
+   },
+   {
+    "case": "derived+hbm_phy+sedram_if_split",
+    "hardware": "3d",
+    "model": "inkling",
+    "tokens_per_j": 1.3614831623910946,
+    "tokens_per_s": 77.2027011797892,
+    "link_mj_per_chip": {
+     "link:sedram_if": 4.5608,
+     "link:sram_bus": 0.0012,
+     "interconnect": 0.0138
+    }
+   },
+   {
+    "case": "derived+hbm_phy+sedram_if_split",
+    "hardware": "3d_sram_only",
+    "model": "qwen4",
+    "tokens_per_j": 1.0114333141927763,
+    "tokens_per_s": 83.75391854480644,
+    "link_mj_per_chip": {
+     "link:hbm_phy": 3.5212,
+     "link:die_xing": 3.0115,
+     "link:sram_bus": 0.0027,
+     "interconnect": 0.0124
+    }
+   },
+   {
+    "case": "derived+hbm_phy+sedram_if_split",
+    "hardware": "3d_sram_only",
+    "model": "inkling",
+    "tokens_per_j": 1.2395752198978278,
+    "tokens_per_s": 74.91259216576054,
+    "link_mj_per_chip": {
+     "link:hbm_phy": 2.0731,
+     "link:die_xing": 1.773,
+     "link:sram_bus": 0.0012,
+     "interconnect": 0.0138
+    }
+   }
+  ],
+  "tokens_per_j_ratio": {
+   "activity_0.5|qwen4|3d/2d": 1.1692,
+   "activity_0.5|qwen4|3d_sram_only/2d": 1.0177,
+   "activity_0.5|inkling|3d/2d": 1.1081,
+   "activity_0.5|inkling|3d_sram_only/2d": 1.0123,
+   "derived|qwen4|3d/2d": 1.1542,
+   "derived|qwen4|3d_sram_only/2d": 1.0143,
+   "derived|inkling|3d/2d": 1.1003,
+   "derived|inkling|3d_sram_only/2d": 1.0103,
+   "derived+hbm_phy_split|qwen4|3d/2d": 1.1415,
+   "derived+hbm_phy_split|qwen4|3d_sram_only/2d": 1.0145,
+   "derived+hbm_phy_split|inkling|3d/2d": 1.0937,
+   "derived+hbm_phy_split|inkling|3d_sram_only/2d": 1.0104,
+   "derived+hbm_phy+sedram_if_split|qwen4|3d/2d": 1.1745,
+   "derived+hbm_phy+sedram_if_split|qwen4|3d_sram_only/2d": 1.0145,
+   "derived+hbm_phy+sedram_if_split|inkling|3d/2d": 1.1098,
+   "derived+hbm_phy+sedram_if_split|inkling|3d_sram_only/2d": 1.0104
+  }
+ },
+ "proxy": {
+  "scenario": "proxy",
+  "options": {
+   "mapper": "analytic",
+   "overlap": true,
+   "exclude_terms": [
+    "thermal"
+   ]
+  },
+  "rows": [
+   {
+    "case": "activity_0.5",
+    "hardware": "2d",
+    "model": "qwen3_0.6b_int8",
+    "tokens_per_j": 10.697258363932495,
+    "tokens_per_s": 147.8372206990792,
+    "link_mj_per_chip": {
+     "link:hbm_phy": 3.3659,
+     "link:die_xing": 3.6877,
+     "link:sram_bus": 0.2716
+    }
+   },
+   {
+    "case": "activity_0.5",
+    "hardware": "25d",
+    "model": "qwen3_0.6b_int8",
+    "tokens_per_j": 10.812611057391024,
+    "tokens_per_s": 147.83716633660342,
+    "link_mj_per_chip": {
+     "link:hbm_phy": 3.3659,
+     "link:die_xing": 3.0262,
+     "link:sram_bus": 0.0893
+    }
+   },
+   {
+    "case": "activity_0.5",
+    "hardware": "3d",
+    "model": "qwen3_0.6b_int8",
+    "tokens_per_j": 12.201146564281505,
+    "tokens_per_s": 147.84654541061312,
+    "link_mj_per_chip": {
+     "link:sedram_if": 7.4051,
+     "link:sram_bus": 0.0012
+    }
+   },
+   {
+    "case": "derived",
+    "hardware": "2d",
+    "model": "qwen3_0.6b_int8",
+    "tokens_per_j": 10.748392429191213,
+    "tokens_per_s": 147.8372206990792,
+    "link_mj_per_chip": {
+     "link:hbm_phy": 3.3659,
+     "link:die_xing": 3.2871,
+     "link:sram_bus": 0.2275
+    }
+   },
+   {
+    "case": "derived",
+    "hardware": "25d",
+    "model": "qwen3_0.6b_int8",
+    "tokens_per_j": 10.853825093970382,
+    "tokens_per_s": 147.83716633660342,
+    "link_mj_per_chip": {
+     "link:hbm_phy": 3.3659,
+     "link:die_xing": 2.6895,
+     "link:sram_bus": 0.0748
+    }
+   },
+   {
+    "case": "derived",
+    "hardware": "3d",
+    "model": "qwen3_0.6b_int8",
+    "tokens_per_j": 12.201176088096979,
+    "tokens_per_s": 147.84654541061312,
+    "link_mj_per_chip": {
+     "link:sedram_if": 7.4051,
+     "link:sram_bus": 0.001
+    }
+   },
+   {
+    "case": "derived+hbm_phy_split",
+    "hardware": "2d",
+    "model": "qwen3_0.6b_int8",
+    "tokens_per_j": 10.790803953047808,
+    "tokens_per_s": 147.8372206990792,
+    "link_mj_per_chip": {
+     "link:hbm_phy": 3.0003,
+     "link:die_xing": 3.2871,
+     "link:sram_bus": 0.2275
+    }
+   },
+   {
+    "case": "derived+hbm_phy_split",
+    "hardware": "25d",
+    "model": "qwen3_0.6b_int8",
+    "tokens_per_j": 10.897074415189193,
+    "tokens_per_s": 147.83716633660342,
+    "link_mj_per_chip": {
+     "link:hbm_phy": 3.0003,
+     "link:die_xing": 2.6895,
+     "link:sram_bus": 0.0748
+    }
+   },
+   {
+    "case": "derived+hbm_phy_split",
+    "hardware": "3d",
+    "model": "qwen3_0.6b_int8",
+    "tokens_per_j": 12.201176088096979,
+    "tokens_per_s": 147.84654541061312,
+    "link_mj_per_chip": {
+     "link:sedram_if": 7.4051,
+     "link:sram_bus": 0.001
+    }
+   },
+   {
+    "case": "derived+hbm_phy+sedram_if_split",
+    "hardware": "2d",
+    "model": "qwen3_0.6b_int8",
+    "tokens_per_j": 10.790803953047808,
+    "tokens_per_s": 147.8372206990792,
+    "link_mj_per_chip": {
+     "link:hbm_phy": 3.0003,
+     "link:die_xing": 3.2871,
+     "link:sram_bus": 0.2275
+    }
+   },
+   {
+    "case": "derived+hbm_phy+sedram_if_split",
+    "hardware": "25d",
+    "model": "qwen3_0.6b_int8",
+    "tokens_per_j": 10.897074415189193,
+    "tokens_per_s": 147.83716633660342,
+    "link_mj_per_chip": {
+     "link:hbm_phy": 3.0003,
+     "link:die_xing": 2.6895,
+     "link:sram_bus": 0.0748
+    }
+   },
+   {
+    "case": "derived+hbm_phy+sedram_if_split",
+    "hardware": "3d",
+    "model": "qwen3_0.6b_int8",
+    "tokens_per_j": 12.322123475755369,
+    "tokens_per_s": 147.84654541061312,
+    "link_mj_per_chip": {
+     "link:sedram_if": 6.6006,
+     "link:sram_bus": 0.001
+    }
+   }
+  ],
+  "tokens_per_j_ratio": {
+   "activity_0.5|qwen3_0.6b_int8|25d/2d": 1.0108,
+   "activity_0.5|qwen3_0.6b_int8|3d/2d": 1.1406,
+   "derived|qwen3_0.6b_int8|25d/2d": 1.0098,
+   "derived|qwen3_0.6b_int8|3d/2d": 1.1352,
+   "derived+hbm_phy_split|qwen3_0.6b_int8|25d/2d": 1.0098,
+   "derived+hbm_phy_split|qwen3_0.6b_int8|3d/2d": 1.1307,
+   "derived+hbm_phy+sedram_if_split|qwen3_0.6b_int8|25d/2d": 1.0098,
+   "derived+hbm_phy+sedram_if_split|qwen3_0.6b_int8|3d/2d": 1.1419
+  }
+ }
+}

@@ -1,0 +1,17 @@
+diff --git a/src/main.cpp b/src/main.cpp
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -204,6 +204,13 @@
+       auto Compulsory = Iter->second.CompulsoryMisses;
+       auto Capacity = Iter->second.CapacityMisses;
+       auto Total = Iter->second.Total;
++      // Machine-readable absolute counts for consumers of the cache ledger.
++      // Source line and direction bind the result to the emitted access.
++      std::cout << "CACHE_COUNTS " << AccessInfo.Line << " "
++                << (AccessInfo.ReadOrWrite == Read ? "rd" : "wr") << " "
++                << Total << " " << Compulsory;
++      for (auto Misses : Capacity) std::cout << " " << Misses;
++      std::cout << std::endl;
+       // print the access info
+       std::string Name = AccessInfo.Access;
+       if (Name.length() > RefWidth)

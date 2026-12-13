@@ -7,8 +7,14 @@ from dataclasses import asdict, dataclass, field, replace
 from math import floor, inf, sqrt
 from typing import Mapping
 
+from noblewoods.dram_timing import (
+    configured_pseudochannels, controller_burst_bytes, controller_command_ns, controller_data_port_ns, controller_issue_ns, controller_port_ns, host_request_links,
+)
+from noblewoods.fixed_plan import UNCHANGED_RATE, array_service_multiplier
+from noblewoods.marginal_trace import labelled, maximum, tracing
 from noblewoods.ir import FORMAT_BITS
-from noblewoods.mappers.base import MATRIX_KINDS, class_value, level_bandwidth, level_capacity, link_path, macs_of
+from noblewoods.mappers.base import (MATRIX_KINDS, _scope_multiplier, issue_rate, level_capacity, link_path,
+                                     macs_of, operand_bytes)
 from noblewoods.spec import parse_bytes
 
 _BITS_PER_BYTE = 8
@@ -62,7 +68,8 @@ def boundary_resources(hw):
     return ({f"memory:{level.name}" for level in hw.memory}
             | {f"link:{name}" for name in hw.links}
             | {f"intake:{unit.name}" for unit in hw.compute
-               if unit.kind in MATRIX_KINDS and unit.operand_ingress_bytes_per_s and unit.rate_ceiling_ghz})
+               if unit.kind in MATRIX_KINDS and unit.operand_ingress_bytes_per_s
+               and (unit.rate_ceiling_ghz or unit.hard_rate_ceiling)})
 
 
 def boundary_credit(raw):
@@ -135,17 +142,36 @@ def _resource_rows(name, port, gross, net):
 
 def _memory_port(hw, level):
     # A package-wide store may contribute its entire port and capacity to a single rank.
-    multiplier = (level_bandwidth(hw, level) / level.bandwidth_bytes_per_s if level.scope == "per_unit" else 1)
+    multiplier = (_scope_multiplier(hw, level) if level.scope == "per_unit" else 1)
     shared = level.shared_ceiling_bytes_per_s
     if shared is None and level.dram_timing:
         shared = level.bandwidth_bytes_per_s  # The data pins carry reads and writes at the rated transfer frequency.
+    read = level.read_ceiling_bytes_per_s
+    issue = max(controller_issue_ns(level), controller_command_ns(level), controller_data_port_ns(level))
+    if issue and level.dram_timing:
+        record = level.dram_timing
+        org = record["organization"]
+        data_rate = configured_pseudochannels(record) * org["burst_bytes"] * _HZ_PER_GHZ
+        shared = min(shared, data_rate / issue)
+        if (credit := controller_port_ns(level)) > issue:
+            credit_rate = data_rate / credit
+            read = min(credit_rate, read) if read is not None else credit_rate
     return Port(*(rate * multiplier if rate is not None else None for rate in
-                  (level.read_ceiling_bytes_per_s, level.write_ceiling_bytes_per_s, shared)))
+                  (read, level.write_ceiling_bytes_per_s, shared)))
 
 
 def _link_port(hw, name):
     link = hw.link(name)
     rate = link.bandwidth_bytes_per_s or None
+    branches = hw.meta.get("floorplan_branches", {}).get(name)
+    if branches:
+        # The floor assumes the best possible placement of a divisible demand.
+        # Each source group can use its own lanes. A balanced-stripe rate is
+        # not an upper bound when one source can satisfy the entire access.
+        sources = [source for branch in branches for source in branch.get("sources", (branch,))]
+        rates = [source.get("bandwidth_bytes_per_s", source.get("source_supply_bytes_per_s"))
+                 for source in sources]
+        rate = sum(rates) if all(r is not None for r in rates) else None
     # A lane rate alone makes no claim about whether the two directions share a port.
     return Port(read_bytes_per_s=rate, write_bytes_per_s=rate,
                 shared_bytes_per_s=rate if link.shared_directions else None)
@@ -157,15 +183,34 @@ def _movement(hw, direct, staged, credit):
     staging_copies = defaultdict(Traffic)
     caps = {}
     levels = {level.name: level for level in hw.memory}
+    branches = hw.meta.get("floorplan_branches", {})
+    track_commands = credit == BoundaryCredit()
 
     def add(key, amount, port, copy=Traffic()):
         resources[key] = resources[key].add(amount)
         staging_copies[key] = staging_copies[key].add(copy)
         caps[key] = port
 
+    def add_commands(level, amount):
+        # A partially filled transaction still needs a whole command.
+        # Divisible command work is a lower bound on panel-by-panel rounding.
+        timed_bursts = controller_burst_bytes(level)
+        links = host_request_links(level) if timed_bursts else (
+            link for link in level.request_path or () if link in branches)
+        if not level.access_granularity_bytes:
+            return
+        for link in links:
+            gap = link in branches and branches[link][0]["family"] == "SRAM gap"
+            flit = (level.controller_pipeline or {}).get("request_bytes", level.access_granularity_bytes if gap else 0)
+            command = (amount.total if timed_bursts else amount.read_bytes) * flit / level.access_granularity_bytes
+            if command:
+                add(f"link:{link}", Traffic(write_bytes=command), _link_port(hw, link))
+
     for name, demand in direct.items():
         home = levels[name]
         add(f"memory:{name}", demand, _memory_port(hw, home))
+        if track_commands:
+            add_commands(home, demand)
         wire = {link: (demand, Traffic()) for link in link_path(home)}
         if name in staged:
             copy = staged[name]
@@ -174,8 +219,11 @@ def _movement(hw, direct, staged, credit):
             for stage in dict.fromkeys(home.staged_through or ()):
                 level = levels[stage]
                 add(f"memory:{stage}", both, _memory_port(hw, level), copy)
-                for link in link_path(level):
-                    wire.setdefault(link, (both, copy))
+                if track_commands:
+                    add_commands(level, both)
+                if not hw.capabilities.directional_serial_links:
+                    for link in link_path(level):
+                        wire.setdefault(link, (both, copy))
         for link, (amount, copy) in wire.items():
             add(f"link:{link}", amount, _link_port(hw, link), copy)
     rows = {}
@@ -194,7 +242,11 @@ def _movement(hw, direct, staged, credit):
 def summarize(resources, *, scope):
     times = {key: row["seconds"] for key, row in resources.items() if row["seconds"] is not None}
     limit = max(times, key=times.get, default=None)
-    return {"scope": scope, "seconds": times[limit] if limit else None,
+    seconds = times[limit] if limit else None
+    if times and tracing():
+        seconds = maximum(labelled(labelled(time, name), resources[name].get("operation") or name)
+                          for name, time in times.items())
+    return {"scope": scope, "seconds": seconds,
             "limiting_resource": limit if limit and times[limit] > 0 else None, "resources": resources}
 
 
@@ -217,10 +269,10 @@ def resident_copy_floor(hw, report, copies, *, writes):
     return resources
 
 
-def directed_transfer_resource(name, traffic, rate):
+def directed_transfer_resource(name, traffic, rate, *, direction="send"):
     sent = Traffic(write_bytes=traffic)
     rows = _resource_rows(name, Port(write_bytes_per_s=rate), sent, sent)
-    return {f"{name}:send": {**row, "direction": "send"} for row in rows.values()}
+    return {f"{name}:{direction}": {**row, "direction": direction} for row in rows.values()}
 
 
 def _installed_capacity(hw, level):
@@ -238,7 +290,7 @@ def _gemm_word(op, unit, effective):
             macs_of(op) != op.m * op.n * op.k or len(op.accesses) != len(("A", "B", "C")) or
             len({a.tensor.name for a in op.accesses}) != len(op.accesses) or
             unit.kind not in MATRIX_KINDS or effective.compute_fmt != op.compute_fmt or
-            op.compute_fmt not in unit.macs_per_pe_per_cycle):
+            op.compute_fmt not in (unit.macs_per_s or unit.macs_per_pe_per_cycle)):
         return None
     reads, writes, words = [], [], []
     for a in op.accesses:
@@ -285,11 +337,11 @@ def _gemm_io(hw, op, homes, word, staging):
     return floors
 
 
-def _arithmetic(op, effective, unit):
+def _arithmetic(op, effective, unit, array_scale):
     """Count routed useful work using the hard issue rate, without instruction-shape assumptions."""
-    if unit.rate_ceiling_ghz is None:
+    if unit.rate_ceiling_ghz is None and not unit.hard_rate_ceiling:
         return {}
-    clock = unit.rate_ceiling_ghz * _HZ_PER_GHZ
+    clock = 1 if unit.direct_rate else unit.rate_ceiling_ghz * _HZ_PER_GHZ
     matrix = op.kind == "matmul" and unit.kind in MATRIX_KINDS
     emulation = (unit.emulates.get(op.compute_fmt)
                  if matrix and op.compute_fmt != effective.compute_fmt else None)
@@ -297,13 +349,13 @@ def _arithmetic(op, effective, unit):
     route = ("declared emulation" if emulation else
              "format substitution" if op.compute_fmt != effective.compute_fmt else "native")
     if matrix:
-        rate = replace(unit, freq_ghz=unit.rate_ceiling_ghz).peak_macs_per_s(effective.compute_fmt)
-        work = [("mac", macs_of(effective), rate, "MAC")]
+        rate = (unit if unit.direct_rate else replace(unit, freq_ghz=unit.rate_ceiling_ghz)).peak_macs_per_s(
+            effective.compute_fmt)
+        work = [("mac", macs_of(effective), rate * array_scale, "MAC")]
     else:
         kinds = ({"fma": macs_of(effective)} if op.kind == "matmul" else
                  effective.vector_ops or {"flop": effective.flops})
-        work = [(kind, count, (unit.flops_per_cycle if kind == "flop" else
-                              class_value(unit.vector_rates, kind, effective.compute_fmt) or 0) * unit.count * clock,
+        work = [(kind, count, (issue_rate(unit, kind, effective.compute_fmt) or 0) * unit.count * clock,
                  "FLOP" if kind == "flop" else "element-op") for kind, count in kinds.items()]
     return {
         f"compute:{unit.name}:{kind}": {
@@ -317,6 +369,35 @@ def _arithmetic(op, effective, unit):
         }
         for kind, count, rate, work_unit in work if count > 0 and rate > 0
     }
+
+
+class MappingArithmeticFloor:
+    """Accumulate useful work on installed issue resources and hard array targets."""
+
+    def __init__(self):
+        self.resources = {}
+
+    def record(self, hw, op, routes, array_slot):
+        for unit, effective in routes:
+            scale = array_service_multiplier(hw, unit.name)
+            for key, row in _arithmetic(op, effective, unit, scale).items():
+                self._charge(key, row, row["ceiling_per_s"])
+                if array_slot is not None and row["work_unit"] == "MAC" and unit.kind in MATRIX_KINDS:
+                    slot = f"compute:{unit.name}:array/{array_slot}:{row['direction']}"
+                    self._charge(slot, row, row["ceiling_per_s"] / unit.count)
+
+    def _charge(self, key, obligation, rate):
+        row = self.resources.setdefault(key, {"required_work": float(), "ceiling_per_s": rate,
+                                               "seconds": float(), "work_unit": obligation["work_unit"]})
+        work = obligation["required_work"]
+        row["required_work"] += work
+        row["seconds"] += work / rate
+        if row["ceiling_per_s"] != rate:
+            row["ceiling_per_s"] = None
+
+    @property
+    def seconds(self):
+        return max((row["seconds"] for row in self.resources.values()), default=float())
 
 
 def _operand_word_time(hw, home, direction, word, staging):
@@ -334,6 +415,17 @@ def _operand_word_time(hw, home, direction, word, staging):
     return max((word / rate for rate in rates if rate), default=float())
 
 
+def ordered_extents(op):
+    """Lower bounds on distinct bytes, without expanding affine progressions."""
+    unique = {}
+    for span in op.ordered_spans:
+        key = span.tensor, span.direction
+        count = span.size_bytes + (span.count - 1) * min(abs(span.stride_bytes), span.size_bytes)
+        # Spans can overlap. Each progression alone supplies a valid bound on the union.
+        unique[key] = max(unique.get(key, 0), count)
+    return unique
+
+
 class Boundaries:
     """Anonymous byte extents can overlap across operations. Retain their maximum per tensor."""
 
@@ -344,6 +436,7 @@ class Boundaries:
         self.produced = set()
 
     def record(self, op, homes, internal, conditional, staging):
+        extents = ordered_extents(op)
         for j, a in enumerate(op.accesses):
             tensor = a.tensor
             if j in internal or tensor.name in conditional:
@@ -352,6 +445,8 @@ class Boundaries:
             if op.kind == "gather" and op.gather_rows and op.gather_row_bytes:
                 read = min(read, op.gather_row_bytes)
             write = min(tensor.bytes, a.write_bytes)
+            read = min(read, extents.get((tensor.name, "read"), read))
+            write = min(write, extents.get((tensor.name, "write"), write))
             if read or write:
                 key = homes[tensor.name].name, tensor.name
                 amount = Traffic(read, write)
@@ -383,11 +478,15 @@ def merge_resource_max(resources, candidates):
 class StageFloor:
     """Accumulate floors from the evaluator's chosen homes and execution routes."""
 
-    def __init__(self, hw, wl, credit, *, ranks, staging, expert_aliases):
+    def __init__(self, hw, wl, credit, *, ranks, staging, expert_aliases, warm_tensors=()):
         credit.validate_hardware(hw)
         self.hw = hw
         self.credit = credit
         self.boundaries = Boundaries()
+        self.warm_tensors = frozenset(warm_tensors)
+        self.cache_backings = {level.cache["next_tier"] for level in hw.memory if level.kind == "cache"}
+        self.possibly_warm = set(self.warm_tensors)
+        self.boundaries.produced.update(self.warm_tensors)
         self.members = {}
         self.limits = {}
         self.write_credits = {name for name, amount in credit.by_resource.items() if amount.write_bytes}
@@ -398,29 +497,57 @@ class StageFloor:
         self.cut_available = (ranks == 1 and not hw.meta.get("fabric", {}).get("wafer_stitch"))
         self.staging = staging
         self.paths = {}
+        self.rings = {}
 
-    def record(self, op, homes, internal, routes, *, staging):
-        member = Boundaries()
-        member.record(op, homes, internal, self.conditional, staging)
+    def record(self, op, homes, internal, routes, *, staging, member_summary=True):
+        causal_candidate = (op.kind == "matmul" and len(routes) == 1 and not internal
+                            and not self.credit.compute_side.total
+                            and not any(a.tensor.name in self.conditional or
+                                        (a.read_bytes and a.tensor.name in self.boundaries.produced)
+                                        for a in op.accesses))
+        movement = {}
+        if member_summary or causal_candidate:
+            member = Boundaries()
+            member.produced.update(self.possibly_warm)
+            member.record(op, homes, internal, self.conditional, staging)
+            movement = member.resources(self.hw, self.credit)
         self.boundaries.record(op, homes, internal, self.conditional, staging)
-        movement = member.resources(self.hw, self.credit)
         resources = {}
         for unit, effective in routes:
             if not any(a.tensor.name in self.conditional for a in op.accesses):
-                merge_resource_max(resources, _arithmetic(op, effective, unit))
+                merge_resource_max(resources, _arithmetic(
+                    op, effective, unit, array_service_multiplier(self.hw, unit.name)))
             self._weight_paths(op, homes, unit, effective, internal, staging, resources)
         capacity = self._capacity(op, homes, internal, routes, staging)
         resources.update(capacity)
-        resources.update(self._causal_gemm(op, homes, internal, routes, staging, movement))
+        if causal_candidate:
+            resources.update(self._causal_gemm(op, homes, internal, routes, staging, movement))
         merge_resource_max(self.limits, {key: {**row, "operation": op.name} for key, row in resources.items()})
-        self.members[op.name] = self._summary({**movement, **resources}, _MEMBER_SCOPE)
+        if member_summary:
+            self.members[op.name] = self._summary({**movement, **resources}, _MEMBER_SCOPE)
+        self.possibly_warm.update(a.tensor.name for a in op.accesses
+                                  if (a.read_bytes or a.write_bytes) and homes[a.tensor.name].name in self.cache_backings)
+
+    def record_collective(self, operation, paths):
+        """Use the routed wave ledger's serialization and causal route lower bounds."""
+        bounds = {f"collective:{name}:{kind}": {
+            "resource": name, "direction": kind, "required_work": seconds, "charged_work": seconds,
+            "boundary_credit": float(), "work_unit": "s", "ceiling_per_s": None, "seconds": seconds,
+        } for name, path in paths.items() for kind, seconds in (
+            ("busiest-resource", path["busiest_resource_seconds_per_collective"]),
+            ("causal-route", path["max_level_route_seconds_per_wave"]),
+        ) if seconds}
+        if operation in self.members:
+            member = self.members[operation]["resources"]
+            self.members[operation] = self._summary({**member, **bounds}, _MEMBER_SCOPE)
+        merge_resource_max(self.limits, {name: {**row, "operation": operation} for name, row in bounds.items()})
 
     def _causal_gemm(self, op, homes, internal, routes, staging, movement):
         # Even a partial credit could already cover the first input or last
         # output word. General movement rows still apply with their credits.
         if (len(routes) != 1 or internal or self.credit.compute_side.total or
                 any(row["boundary_credit"] for row in movement.values()) or
-                any(a.tensor.name in self.conditional or
+                any(a.tensor.name in self.conditional or a.tensor.name in self.possibly_warm or
                     (a.read_bytes and a.tensor.name in self.boundaries.produced) for a in op.accesses)):
             return {}
         unit, effective = routes[0]
@@ -428,7 +555,7 @@ class StageFloor:
             return {}
         if not _gemm_word(op, unit, effective):
             return {}
-        arithmetic = _arithmetic(op, effective, unit).get(f"compute:{unit.name}:mac")
+        arithmetic = _arithmetic(op, effective, unit, array_service_multiplier(self.hw, unit.name)).get(f"compute:{unit.name}:mac")
         if not arithmetic:
             return {}
         reads, writes = [], []
@@ -449,8 +576,9 @@ class StageFloor:
                 "scope": "Independent classical product with cold inputs and a materialized output."}}
 
     def _capacity(self, op, homes, internal, routes, staging):
-        if (not self.cut_available or len(routes) != 1 or internal or self.credit.compute_side.write_bytes or
-                any(a.tensor.name in self.conditional or self.writers[a.tensor.name] != bool(a.write_bytes)
+        if (not self.cut_available or op.ordered_spans or len(routes) != 1 or internal or self.credit.compute_side.write_bytes or
+                any(a.tensor.name in self.conditional or a.tensor.name in self.possibly_warm
+                    or self.writers[a.tensor.name] != bool(a.write_bytes)
                     for a in op.accesses)):
             return {}
         unit, effective = routes[0]
@@ -469,18 +597,23 @@ class StageFloor:
 
     def _weight_paths(self, op, homes, unit, effective, internal, staging, resources):
         if (op.kind != "matmul" or unit.kind not in MATRIX_KINDS or
-                not unit.operand_ingress_bytes_per_s or unit.rate_ceiling_ghz is None):
+                not unit.operand_ingress_bytes_per_s or not (unit.rate_ceiling_ghz or unit.hard_rate_ceiling)):
             return
         ports = self.hw.meta.get("fabric", {}).get("logic", {}).get("ingress", {})
-        rate = (ports.get("peak_bytes_per_s", {}).get(effective.compute_fmt) or unit.operand_ingress_bytes_per_s)
-        rate *= unit.rate_ceiling_ghz / unit.freq_ghz
+        rated = ports.get("peak_bytes_per_s", {}).get(effective.compute_fmt)
+        scales = self.hw.meta.get("operand_intake_rate_multipliers", {})
+        rate = rated * scales.get(unit.name, UNCHANGED_RATE) if rated else unit.operand_ingress_bytes_per_s
+        if not unit.direct_rate:
+            rate *= unit.rate_ceiling_ghz / unit.freq_ghz
         tier_bytes = defaultdict(dict)
         for i, a in enumerate(op.accesses):
             if (i not in internal and a.read_bytes and a.tensor.cls == "weight" and
                     a.tensor.fmt == effective.compute_fmt and a.tensor.name not in self.conditional):
                 entry = tier_bytes[homes[a.tensor.name].name]
                 entry[a.tensor.name] = max(entry.get(a.tensor.name, 0.0), min(a.read_bytes, a.tensor.bytes))
-        total = sum(sum(values.values()) for values in tier_bytes.values())
+        total = (sum(operand_bytes(a) for i, a in enumerate(op.accesses)
+                     if i not in internal and a.tensor.name not in self.conditional)
+                 if unit.direct_rate else sum(sum(values.values()) for values in tier_bytes.values()))
         if not total:
             return
         key = f"intake:{unit.name}"
@@ -488,6 +621,13 @@ class StageFloor:
         paid = self.credit.compute_side.add(self.credit.by_resource.get(key, Traffic()))
         resources.update(_resource_rows(key, Port(read_bytes_per_s=rate), demand, demand.after_credit(paid)))
         for name, values in tier_bytes.items():
+            values = {tensor: size for tensor, size in values.items() if tensor not in self.possibly_warm}
+            if not values:
+                continue
+            label = (name, unit.name, effective.compute_fmt, staging)
+            input_bytes = sum(values.values())
+            if label in self.paths and input_bytes <= self.paths[label]["input_bytes"]:
+                continue
             home = next(level for level in self.hw.memory if level.name == name)
             supply = _memory_port(self.hw, home).direction("read")
             rates = {f"memory:{name}": supply, key: rate}
@@ -500,22 +640,50 @@ class StageFloor:
                     for link in link_path(tier):
                         rates.setdefault(f"link:{link}", _link_port(self.hw, link).copy_rate)
             known = {resource: ceiling for resource, ceiling in rates.items() if ceiling is not None}
-            binding = min(known, key=known.get)
-            label = (name, unit.name, effective.compute_fmt, staging)
-            candidate = {"home": name, "unit": unit.name, "format": effective.compute_fmt, "staging": staging,
-                         "installed_supply_bytes_per_s": supply, "logic_intake_bytes_per_s": rate,
-                         "effective_bytes_per_s": known[binding], "limiting_resource": binding,
-                         "route_bytes_per_s": rates, "input_bytes": sum(values.values())}
-            if label not in self.paths or candidate["input_bytes"] > self.paths[label]["input_bytes"]:
-                self.paths[label] = candidate
+            tier = self.hw.meta.get("rate_description", {}).get("memory", {}).get(name, {})
+            complete = (not tier or tier.get("path_complete")) and len(known) == len(rates)
+            binding = min(known, key=known.get) if complete else None
+            self.paths[label] = {
+                "home": name, "unit": unit.name, "format": effective.compute_fmt, "staging": staging,
+                "installed_supply_bytes_per_s": supply, "logic_intake_bytes_per_s": rate,
+                "effective_bytes_per_s": known.get(binding), "limiting_resource": binding,
+                "route_bytes_per_s": rates, "input_bytes": input_bytes,
+            }
+            if self.hw.meta.get("floorplan_branches"):
+                self.paths[label]["rate_scope"] = "optimistic floor ceiling with freely divisible branch traffic"
 
-    def result(self):
+    def record_ring_round(self, name, sequence, round_cost):
+        """Charge the declared serialization for every dependent transport round."""
+        path = round_cost.path.name
+        demand = round_cost.injection_bytes
+        seconds = round_cost.serialization_s
+        resources = self.members[name]["resources"]
+        resources.update(directed_transfer_resource(f"link:{path}", demand, demand / seconds))
+        self.members[name] = self._summary(resources, _MEMBER_SCOPE)
+        row = self.rings.setdefault(sequence, {"resource": "gradient ring", "direction": "serial",
+                                               "required_work": float(), "charged_work": float(),
+                                               "boundary_credit": float(), "work_unit": "B",
+                                               "seconds": float(), "paths": []})
+        row["required_work"] += demand
+        row["charged_work"] += demand
+        row["seconds"] += seconds
+        row["ceiling_per_s"] = row["charged_work"] / row["seconds"]
+        if path not in row["paths"]:
+            row["paths"].append(path)
+
+    def result(self, cache=None):
         resources = self.boundaries.resources(self.hw, self.credit)
         resources.update(self.limits)
+        resources.update({f"transport:{name}": row for name, row in self.rings.items()})
+        if cache is not None:
+            resources.update(cache.port_floor())
         result = self._summary(resources, _COLD_SCOPE)
         result["boundary_credits"] = asdict(self.credit)
         result["boundary_policy"] = {"inputs": "Declared cold input extents at their assigned homes.",
                                      "outputs": "Declared materialized writes at their assigned homes."}
+        if self.warm_tensors:
+            result["boundary_policy"]["inputs"] = (
+                "Cold input extents except objects possibly served by the preceding call's retained cache state.")
         result["arithmetic_scope"] = "Largest single-operation obligation per unit and operation class."
         result["weight_delivery"] = [self.paths[key] for key in sorted(self.paths)]
         if not any(row["direction"] == "aggregate" for row in self.limits.values()):

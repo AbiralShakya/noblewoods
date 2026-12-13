@@ -1,0 +1,882 @@
+{
+  "profiles": [
+    {
+      "technology": "hbm3",
+      "pin_rate_gbps": 5.234375,
+      "banks_per_pseudochannel": 32,
+      "device_timing_ns": {
+        "tRCD_read": 19.375,
+        "tRCD_write": 9.375,
+        "tRAS": 28.125,
+        "tRP": 16.25,
+        "tRC": 44.375,
+        "tRTP": 5.625,
+        "tWR": 20.625,
+        "tCL": 12.5,
+        "tCWL": 6.25,
+        "tFAW": 15.0,
+        "tRRD_S": 2.5,
+        "tRRD_L": 3.125,
+        "tCCD_S": 1.528358208955224,
+        "tCCD_L": 3.056716417910448,
+        "tCCD_write_S": 1.528358208955224,
+        "tCCD_write_L": 3.056716417910448,
+        "tWTR_S": 4.375,
+        "tWTR_L": 6.25,
+        "tRFC_all": 350.0,
+        "tREFI": 3900.0,
+        "tRTW": 10.625,
+        "tRFC_bank": 200.0,
+        "tREFI_bank_command": 121.875,
+        "tRREFD": 8.125
+      },
+      "resolved_device": {
+        "organization": {
+          "die_density": 16384,
+          "channel_density": 8192,
+          "stack_height": 8,
+          "dq": 32,
+          "channel_width": 64,
+          "pseudochannel": 2,
+          "sid": 2,
+          "bankgroup": 4,
+          "bank": 4,
+          "row": 16384,
+          "column": 256
+        },
+        "timings": {
+          "rate": 5234,
+          "nBL": 2,
+          "nCCDS": 2,
+          "nCL": 17,
+          "nRCDRD": 26,
+          "nRCDWR": 13,
+          "nRP": 22,
+          "nRAS": 37,
+          "nWR": 27,
+          "nRTP": 8,
+          "nCWL": 9,
+          "nRRDS": 4,
+          "nRRDL": 5,
+          "nFAW": 20,
+          "nWTRS": 6,
+          "nWTRL": 9,
+          "nPPD": 2,
+          "tCK_ps": 764,
+          "nRC": 59,
+          "nCCDL": 4,
+          "nCCDR": 3,
+          "nRTW": 14,
+          "nRFC": 459,
+          "nRFCpb": 262,
+          "nRFMab": 560,
+          "nRFMpb": 320,
+          "nRREFD": 11,
+          "nREFI": 5104,
+          "nREFIpb": 160
+        }
+      },
+      "refresh_mode": "per_bank",
+      "refresh_manager": "HBM34PerBankRefresh",
+      "read_buffer_size": 128,
+      "write_buffer_size": 128,
+      "scheduler": "FR-FCFS",
+      "commands": "independent physical row/column buses",
+      "source": "Ramulator 2.1 simulated command throughput at the declared catalog geometry and device timings. https://github.com/CMU-SAFARI/ramulator2/tree/7bead6cb7c4b03e095c6d4769ae3181a8e0bf6da",
+      "results": [
+        {
+          "pattern": {
+            "kind": "stream_read"
+          },
+          "served_bursts": 16254,
+          "controller_cycles": 16375.5,
+          "bandwidth_fraction": 0.9925803792250618,
+          "row_hits": 15510,
+          "row_misses": 309,
+          "row_conflicts": 437
+        },
+        {
+          "pattern": {
+            "kind": "stream_rw",
+            "read_fraction": 0.0
+          },
+          "served_bursts": 16256,
+          "controller_cycles": 16272.5,
+          "bandwidth_fraction": 0.9989860193578123,
+          "row_hits": 15547,
+          "row_misses": 269,
+          "row_conflicts": 440
+        },
+        {
+          "pattern": {
+            "kind": "stream_rw",
+            "read_fraction": 0.5
+          },
+          "served_bursts": 16230,
+          "controller_cycles": 20532.5,
+          "bandwidth_fraction": 0.7904541580421284,
+          "row_hits": 10521,
+          "row_misses": 873,
+          "row_conflicts": 4843
+        },
+        {
+          "pattern": {
+            "kind": "stream_rw",
+            "read_fraction": 0.75
+          },
+          "served_bursts": 16205,
+          "controller_cycles": 18973.5,
+          "bandwidth_fraction": 0.854085961999631,
+          "row_hits": 12705,
+          "row_misses": 349,
+          "row_conflicts": 3177
+        },
+        {
+          "pattern": {
+            "kind": "stream_rw",
+            "read_fraction": 0.9
+          },
+          "served_bursts": 16178,
+          "controller_cycles": 17353.5,
+          "bandwidth_fraction": 0.9322615034431094,
+          "row_hits": 14283,
+          "row_misses": 327,
+          "row_conflicts": 1568
+        },
+        {
+          "pattern": {
+            "kind": "gather",
+            "row_bytes": 32
+          },
+          "served_bursts": 16245,
+          "controller_cycles": 44344.5,
+          "bandwidth_fraction": 0.36633629875181817,
+          "row_hits": 1,
+          "row_misses": 267,
+          "row_conflicts": 16028
+        },
+        {
+          "pattern": {
+            "kind": "gather",
+            "row_bytes": 64
+          },
+          "served_bursts": 16245,
+          "controller_cycles": 44082.5,
+          "bandwidth_fraction": 0.36851358248738164,
+          "row_hits": 0,
+          "row_misses": 258,
+          "row_conflicts": 16045
+        },
+        {
+          "pattern": {
+            "kind": "gather",
+            "row_bytes": 128
+          },
+          "served_bursts": 16244,
+          "controller_cycles": 44026.5,
+          "bandwidth_fraction": 0.368959603874939,
+          "row_hits": 4,
+          "row_misses": 274,
+          "row_conflicts": 16019
+        },
+        {
+          "pattern": {
+            "kind": "gather",
+            "row_bytes": 256
+          },
+          "served_bursts": 16244,
+          "controller_cycles": 24123.5,
+          "bandwidth_fraction": 0.6733682923290567,
+          "row_hits": 7317,
+          "row_misses": 999,
+          "row_conflicts": 7964
+        },
+        {
+          "pattern": {
+            "kind": "gather",
+            "row_bytes": 512
+          },
+          "served_bursts": 16251,
+          "controller_cycles": 18517.5,
+          "bandwidth_fraction": 0.8776022681247468,
+          "row_hits": 10852,
+          "row_misses": 1513,
+          "row_conflicts": 3901
+        },
+        {
+          "pattern": {
+            "kind": "gather",
+            "row_bytes": 1024
+          },
+          "served_bursts": 16241,
+          "controller_cycles": 18422.5,
+          "bandwidth_fraction": 0.8815850183199891,
+          "row_hits": 10814,
+          "row_misses": 1558,
+          "row_conflicts": 3893
+        }
+      ],
+      "bank_groups": 4,
+      "burst_bytes": 32,
+      "refresh_rate_multiplier": 1.0
+    },
+    {
+      "technology": "hbm3",
+      "pin_rate_gbps": 5.2,
+      "banks_per_pseudochannel": 32,
+      "device_timing_ns": {
+        "tRCD_read": 19.375,
+        "tRCD_write": 9.375,
+        "tRAS": 28.125,
+        "tRP": 16.25,
+        "tRC": 44.375,
+        "tRTP": 5.625,
+        "tWR": 20.625,
+        "tCL": 12.5,
+        "tCWL": 6.25,
+        "tFAW": 15.0,
+        "tRRD_S": 2.5,
+        "tRRD_L": 3.125,
+        "tCCD_S": 1.5384615384615383,
+        "tCCD_L": 3.0769230769230766,
+        "tCCD_write_S": 1.5384615384615383,
+        "tCCD_write_L": 3.0769230769230766,
+        "tWTR_S": 4.375,
+        "tWTR_L": 6.25,
+        "tRFC_all": 350.0,
+        "tREFI": 3900.0,
+        "tRTW": 10.625,
+        "tRFC_bank": 200.0,
+        "tREFI_bank_command": 121.875,
+        "tRREFD": 8.125
+      },
+      "resolved_device": {
+        "organization": {
+          "die_density": 16384,
+          "channel_density": 8192,
+          "stack_height": 8,
+          "dq": 32,
+          "channel_width": 64,
+          "pseudochannel": 2,
+          "sid": 2,
+          "bankgroup": 4,
+          "bank": 4,
+          "row": 32768,
+          "column": 256
+        },
+        "timings": {
+          "rate": 5200,
+          "nBL": 2,
+          "nCCDS": 2,
+          "nCL": 17,
+          "nRCDRD": 26,
+          "nRCDWR": 13,
+          "nRP": 22,
+          "nRAS": 37,
+          "nWR": 27,
+          "nRTP": 8,
+          "nCWL": 9,
+          "nRRDS": 4,
+          "nRRDL": 5,
+          "nFAW": 20,
+          "nWTRS": 6,
+          "nWTRL": 9,
+          "nPPD": 2,
+          "tCK_ps": 769,
+          "nRC": 59,
+          "nCCDL": 4,
+          "nCCDR": 3,
+          "nRTW": 14,
+          "nRFC": 455,
+          "nRFCpb": 260,
+          "nRFMab": 560,
+          "nRFMpb": 320,
+          "nRREFD": 11,
+          "nREFI": 5070,
+          "nREFIpb": 159
+        }
+      },
+      "refresh_mode": "per_bank",
+      "refresh_manager": "HBM34PerBankRefresh",
+      "read_buffer_size": 128,
+      "write_buffer_size": 128,
+      "scheduler": "FR-FCFS",
+      "commands": "independent physical row/column buses",
+      "source": "Ramulator 2.1 simulated command throughput at the declared catalog geometry and device timings. https://github.com/CMU-SAFARI/ramulator2/tree/7bead6cb7c4b03e095c6d4769ae3181a8e0bf6da",
+      "results": [
+        {
+          "pattern": {
+            "kind": "stream_read"
+          },
+          "served_bursts": 16255,
+          "controller_cycles": 16386.5,
+          "bandwidth_fraction": 0.9919751014554664,
+          "row_hits": 15490,
+          "row_misses": 327,
+          "row_conflicts": 439
+        },
+        {
+          "pattern": {
+            "kind": "stream_rw",
+            "read_fraction": 0.0
+          },
+          "served_bursts": 16256,
+          "controller_cycles": 16272.5,
+          "bandwidth_fraction": 0.9989860193578123,
+          "row_hits": 15548,
+          "row_misses": 270,
+          "row_conflicts": 438
+        },
+        {
+          "pattern": {
+            "kind": "stream_rw",
+            "read_fraction": 0.5
+          },
+          "served_bursts": 16230,
+          "controller_cycles": 20546.5,
+          "bandwidth_fraction": 0.7899155573942034,
+          "row_hits": 10606,
+          "row_misses": 843,
+          "row_conflicts": 4795
+        },
+        {
+          "pattern": {
+            "kind": "stream_rw",
+            "read_fraction": 0.75
+          },
+          "served_bursts": 16204,
+          "controller_cycles": 18962.5,
+          "bandwidth_fraction": 0.8545286750164799,
+          "row_hits": 12701,
+          "row_misses": 357,
+          "row_conflicts": 3174
+        },
+        {
+          "pattern": {
+            "kind": "stream_rw",
+            "read_fraction": 0.9
+          },
+          "served_bursts": 16176,
+          "controller_cycles": 17348.5,
+          "bandwidth_fraction": 0.9324149061878548,
+          "row_hits": 14302,
+          "row_misses": 341,
+          "row_conflicts": 1539
+        },
+        {
+          "pattern": {
+            "kind": "gather",
+            "row_bytes": 32
+          },
+          "served_bursts": 16245,
+          "controller_cycles": 44468.5,
+          "bandwidth_fraction": 0.36531477337890866,
+          "row_hits": 1,
+          "row_misses": 297,
+          "row_conflicts": 15998
+        },
+        {
+          "pattern": {
+            "kind": "gather",
+            "row_bytes": 64
+          },
+          "served_bursts": 16244,
+          "controller_cycles": 44072.5,
+          "bandwidth_fraction": 0.36857450791309776,
+          "row_hits": 2,
+          "row_misses": 260,
+          "row_conflicts": 16033
+        },
+        {
+          "pattern": {
+            "kind": "gather",
+            "row_bytes": 128
+          },
+          "served_bursts": 16245,
+          "controller_cycles": 44032.5,
+          "bandwidth_fraction": 0.36893203883495146,
+          "row_hits": 4,
+          "row_misses": 238,
+          "row_conflicts": 16055
+        },
+        {
+          "pattern": {
+            "kind": "gather",
+            "row_bytes": 256
+          },
+          "served_bursts": 16247,
+          "controller_cycles": 24131.5,
+          "bandwidth_fraction": 0.6732693781986201,
+          "row_hits": 7304,
+          "row_misses": 1006,
+          "row_conflicts": 7966
+        },
+        {
+          "pattern": {
+            "kind": "gather",
+            "row_bytes": 512
+          },
+          "served_bursts": 16245,
+          "controller_cycles": 18471.5,
+          "bandwidth_fraction": 0.8794629564464175,
+          "row_hits": 10747,
+          "row_misses": 1637,
+          "row_conflicts": 3881
+        },
+        {
+          "pattern": {
+            "kind": "gather",
+            "row_bytes": 1024
+          },
+          "served_bursts": 16247,
+          "controller_cycles": 18147.5,
+          "bandwidth_fraction": 0.895274831243973,
+          "row_hits": 10791,
+          "row_misses": 1580,
+          "row_conflicts": 3894
+        }
+      ],
+      "bank_groups": 4,
+      "burst_bytes": 32,
+      "refresh_rate_multiplier": 1.0
+    },
+    {
+      "technology": "hbm3e",
+      "pin_rate_gbps": 9.375,
+      "banks_per_pseudochannel": 32,
+      "device_timing_ns": {
+        "tRCD_read": 19.375,
+        "tRCD_write": 9.375,
+        "tRAS": 28.125,
+        "tRP": 16.25,
+        "tRC": 44.375,
+        "tRTP": 5.625,
+        "tWR": 20.625,
+        "tCL": 12.5,
+        "tCWL": 6.25,
+        "tFAW": 15.0,
+        "tRRD_S": 2.5,
+        "tRRD_L": 3.125,
+        "tCCD_S": 0.8533333333333334,
+        "tCCD_L": 1.7066666666666668,
+        "tCCD_write_S": 0.8533333333333334,
+        "tCCD_write_L": 1.7066666666666668,
+        "tWTR_S": 4.375,
+        "tWTR_L": 6.25,
+        "tRFC_all": 350.0,
+        "tREFI": 3900.0,
+        "tRTW": 10.625,
+        "tRFC_bank": 200.0,
+        "tREFI_bank_command": 121.875,
+        "tRREFD": 8.125
+      },
+      "resolved_device": {
+        "organization": {
+          "die_density": 16384,
+          "channel_density": 8192,
+          "stack_height": 8,
+          "dq": 32,
+          "channel_width": 64,
+          "pseudochannel": 2,
+          "sid": 2,
+          "bankgroup": 4,
+          "bank": 4,
+          "row": 32768,
+          "column": 256
+        },
+        "timings": {
+          "rate": 9375,
+          "nBL": 2,
+          "nCCDS": 2,
+          "nCL": 30,
+          "nRCDRD": 46,
+          "nRCDWR": 22,
+          "nRP": 39,
+          "nRAS": 66,
+          "nWR": 49,
+          "nRTP": 14,
+          "nCWL": 15,
+          "nRRDS": 6,
+          "nRRDL": 8,
+          "nFAW": 36,
+          "nWTRS": 11,
+          "nWTRL": 15,
+          "nPPD": 2,
+          "tCK_ps": 427,
+          "nRC": 105,
+          "nCCDL": 4,
+          "nCCDR": 3,
+          "nRTW": 25,
+          "nRFC": 821,
+          "nRFCpb": 469,
+          "nRFMab": 560,
+          "nRFMpb": 320,
+          "nRREFD": 20,
+          "nREFI": 9141,
+          "nREFIpb": 286
+        }
+      },
+      "refresh_mode": "per_bank",
+      "refresh_manager": "HBM34PerBankRefresh",
+      "read_buffer_size": 128,
+      "write_buffer_size": 128,
+      "scheduler": "FR-FCFS",
+      "commands": "independent physical row/column buses",
+      "source": "Ramulator 2.1 simulated command throughput at the declared catalog geometry and device timings. https://github.com/CMU-SAFARI/ramulator2/tree/7bead6cb7c4b03e095c6d4769ae3181a8e0bf6da",
+      "results": [
+        {
+          "pattern": {
+            "kind": "stream_read"
+          },
+          "served_bursts": 16255,
+          "controller_cycles": 16596.5,
+          "bandwidth_fraction": 0.9794233723977948,
+          "row_hits": 15618,
+          "row_misses": 197,
+          "row_conflicts": 441
+        },
+        {
+          "pattern": {
+            "kind": "stream_rw",
+            "read_fraction": 0.0
+          },
+          "served_bursts": 16256,
+          "controller_cycles": 16313.5,
+          "bandwidth_fraction": 0.9964753118582769,
+          "row_hits": 15643,
+          "row_misses": 174,
+          "row_conflicts": 439
+        },
+        {
+          "pattern": {
+            "kind": "stream_rw",
+            "read_fraction": 0.5
+          },
+          "served_bursts": 16218,
+          "controller_cycles": 26413.5,
+          "bandwidth_fraction": 0.6140042023965018,
+          "row_hits": 11463,
+          "row_misses": 1256,
+          "row_conflicts": 3520
+        },
+        {
+          "pattern": {
+            "kind": "stream_rw",
+            "read_fraction": 0.75
+          },
+          "served_bursts": 16208,
+          "controller_cycles": 22611.5,
+          "bandwidth_fraction": 0.71680339650178,
+          "row_hits": 13035,
+          "row_misses": 311,
+          "row_conflicts": 2885
+        },
+        {
+          "pattern": {
+            "kind": "stream_rw",
+            "read_fraction": 0.9
+          },
+          "served_bursts": 16177,
+          "controller_cycles": 19036.5,
+          "bandwidth_fraction": 0.8497885640742784,
+          "row_hits": 14408,
+          "row_misses": 236,
+          "row_conflicts": 1535
+        },
+        {
+          "pattern": {
+            "kind": "gather",
+            "row_bytes": 32
+          },
+          "served_bursts": 16246,
+          "controller_cycles": 80478.5,
+          "bandwidth_fraction": 0.2018675795398771,
+          "row_hits": 2,
+          "row_misses": 338,
+          "row_conflicts": 15941
+        },
+        {
+          "pattern": {
+            "kind": "gather",
+            "row_bytes": 64
+          },
+          "served_bursts": 16245,
+          "controller_cycles": 80833.5,
+          "bandwidth_fraction": 0.20096865779658185,
+          "row_hits": 4,
+          "row_misses": 401,
+          "row_conflicts": 15875
+        },
+        {
+          "pattern": {
+            "kind": "gather",
+            "row_bytes": 128
+          },
+          "served_bursts": 16245,
+          "controller_cycles": 79579.5,
+          "bandwidth_fraction": 0.2041354871543551,
+          "row_hits": 4,
+          "row_misses": 323,
+          "row_conflicts": 15942
+        },
+        {
+          "pattern": {
+            "kind": "gather",
+            "row_bytes": 256
+          },
+          "served_bursts": 16246,
+          "controller_cycles": 41065.5,
+          "bandwidth_fraction": 0.39561188832474947,
+          "row_hits": 8069,
+          "row_misses": 258,
+          "row_conflicts": 7941
+        },
+        {
+          "pattern": {
+            "kind": "gather",
+            "row_bytes": 512
+          },
+          "served_bursts": 16248,
+          "controller_cycles": 23385.5,
+          "bandwidth_fraction": 0.6947895063180176,
+          "row_hits": 11791,
+          "row_misses": 550,
+          "row_conflicts": 3924
+        },
+        {
+          "pattern": {
+            "kind": "gather",
+            "row_bytes": 1024
+          },
+          "served_bursts": 16246,
+          "controller_cycles": 23451.5,
+          "bandwidth_fraction": 0.6927488646781655,
+          "row_hits": 11824,
+          "row_misses": 539,
+          "row_conflicts": 3901
+        }
+      ],
+      "bank_groups": 4,
+      "burst_bytes": 32,
+      "refresh_rate_multiplier": 1.0
+    },
+    {
+      "technology": "hbm2e",
+      "pin_rate_gbps": 3.0234375,
+      "banks_per_pseudochannel": 32,
+      "device_timing_ns": {
+        "tRCD_read": 14.161,
+        "tRCD_write": 11.661999999999999,
+        "tRAS": 33.32,
+        "tRP": 14.161,
+        "tRC": 47.480999999999995,
+        "tRTP": 4.997999999999999,
+        "tWR": 15.827,
+        "tCL": 14.161,
+        "tCWL": 4.997999999999999,
+        "tFAW": 15.827,
+        "tRRD_S": 4.165,
+        "tRRD_L": 4.165,
+        "tCCD_S": 1.322997416020672,
+        "tCCD_L": 2.645994832041344,
+        "tCCD_write_S": 1.322997416020672,
+        "tCCD_write_L": 2.645994832041344,
+        "tWTR_S": 6.664,
+        "tWTR_L": 8.33,
+        "tRFC_all": 450.65299999999996,
+        "tREFI": 3899.2729999999997,
+        "tRTW": 14.994,
+        "tRFC_bank": 200.753,
+        "tREFI_bank_command": 121.618,
+        "tRREFD": 8.33
+      },
+      "burst_bytes": 32,
+      "bank_groups": 4,
+      "refresh_rate_multiplier": 1.0,
+      "resolved_device": {
+        "organization": {
+          "pseudochannel_density": 8192,
+          "channel_density": 16384,
+          "die_density": 16384,
+          "stack_height": 8,
+          "dq": 64,
+          "channel_width": 128,
+          "pseudochannel": 2,
+          "sid": 2,
+          "bankgroup": 4,
+          "bank": 4,
+          "row": 32768,
+          "column": 128
+        },
+        "timings": {
+          "rate": 3023,
+          "nBL": 2,
+          "nCL": 22,
+          "nRCDRD": 22,
+          "nRCDWR": 18,
+          "nRP": 22,
+          "nRAS": 51,
+          "nWR": 24,
+          "nRTPL": 8,
+          "nCWL": 8,
+          "nWTRS": 11,
+          "nWTRL": 13,
+          "tCK_ps": 661,
+          "nRC": 73,
+          "nCCDS": 2,
+          "nCCDL": 4,
+          "nCCDR": 2,
+          "nRTW": 23,
+          "nRRDS": 7,
+          "nRRDL": 7,
+          "nFAW": 24,
+          "nRFC": 682,
+          "nRFCpb": 304,
+          "nRREFD": 13,
+          "nREFI": 5895,
+          "nREFIpb": 184
+        }
+      },
+      "refresh_mode": "per_bank",
+      "refresh_manager": "HBMPerBankRefresh",
+      "read_buffer_size": 128,
+      "write_buffer_size": 128,
+      "scheduler": "FR-FCFS",
+      "commands": "independent physical row/column buses",
+      "source": "Ramulator 2.1 simulated command throughput at the declared catalog geometry and device timings. https://github.com/CMU-SAFARI/ramulator2/tree/7bead6cb7c4b03e095c6d4769ae3181a8e0bf6da",
+      "results": [
+        {
+          "pattern": {
+            "kind": "stream_read"
+          },
+          "served_bursts": 16256,
+          "controller_cycles": 16283.0,
+          "bandwidth_fraction": 0.9983418289013081,
+          "row_hits": 15575,
+          "row_misses": 240,
+          "row_conflicts": 441
+        },
+        {
+          "pattern": {
+            "kind": "stream_rw",
+            "read_fraction": 0.0
+          },
+          "served_bursts": 16256,
+          "controller_cycles": 16279.0,
+          "bandwidth_fraction": 0.9985871368020148,
+          "row_hits": 15582,
+          "row_misses": 236,
+          "row_conflicts": 438
+        },
+        {
+          "pattern": {
+            "kind": "stream_rw",
+            "read_fraction": 0.5
+          },
+          "served_bursts": 16182,
+          "controller_cycles": 22482.0,
+          "bandwidth_fraction": 0.7197758206565252,
+          "row_hits": 10982,
+          "row_misses": 1036,
+          "row_conflicts": 4191
+        },
+        {
+          "pattern": {
+            "kind": "stream_rw",
+            "read_fraction": 0.75
+          },
+          "served_bursts": 16212,
+          "controller_cycles": 20310.0,
+          "bandwidth_fraction": 0.7982274741506648,
+          "row_hits": 12804,
+          "row_misses": 298,
+          "row_conflicts": 3132
+        },
+        {
+          "pattern": {
+            "kind": "stream_rw",
+            "read_fraction": 0.9
+          },
+          "served_bursts": 16178,
+          "controller_cycles": 17793.0,
+          "bandwidth_fraction": 0.9092339684145451,
+          "row_hits": 14349,
+          "row_misses": 261,
+          "row_conflicts": 1570
+        },
+        {
+          "pattern": {
+            "kind": "gather",
+            "row_bytes": 32
+          },
+          "served_bursts": 16249,
+          "controller_cycles": 64763.0,
+          "bandwidth_fraction": 0.25089943331840714,
+          "row_hits": 1,
+          "row_misses": 487,
+          "row_conflicts": 15794
+        },
+        {
+          "pattern": {
+            "kind": "gather",
+            "row_bytes": 64
+          },
+          "served_bursts": 16249,
+          "controller_cycles": 64574.0,
+          "bandwidth_fraction": 0.2516337844953077,
+          "row_hits": 0,
+          "row_misses": 505,
+          "row_conflicts": 15765
+        },
+        {
+          "pattern": {
+            "kind": "gather",
+            "row_bytes": 128
+          },
+          "served_bursts": 16249,
+          "controller_cycles": 63735.0,
+          "bandwidth_fraction": 0.254946261865537,
+          "row_hits": 3,
+          "row_misses": 444,
+          "row_conflicts": 15839
+        },
+        {
+          "pattern": {
+            "kind": "gather",
+            "row_bytes": 256
+          },
+          "served_bursts": 16250,
+          "controller_cycles": 32145.0,
+          "bandwidth_fraction": 0.5055218540986156,
+          "row_hits": 8089,
+          "row_misses": 313,
+          "row_conflicts": 7873
+        },
+        {
+          "pattern": {
+            "kind": "gather",
+            "row_bytes": 512
+          },
+          "served_bursts": 16252,
+          "controller_cycles": 17353.0,
+          "bandwidth_fraction": 0.9365527574482798,
+          "row_hits": 11865,
+          "row_misses": 501,
+          "row_conflicts": 3896
+        },
+        {
+          "pattern": {
+            "kind": "gather",
+            "row_bytes": 1024
+          },
+          "served_bursts": 16250,
+          "controller_cycles": 17504.0,
+          "bandwidth_fraction": 0.9283592321755028,
+          "row_hits": 11863,
+          "row_misses": 512,
+          "row_conflicts": 3896
+        }
+      ]
+    }
+  ]
+}

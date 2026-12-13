@@ -1,0 +1,10 @@
+hardware:
+  extends: fabric_hbm
+  clock_domains: {mode: shared}
+  tiers:
+    - name: sram
+      active_banks_per_region: 8
+workload:
+  model: marginal_switch.json
+options:
+  include_latency: false

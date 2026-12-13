@@ -1,0 +1,27 @@
+pools:
+  inference:
+    hardware:
+      extends: fabric_hbm
+      clock_domains: {mode: shared}
+    parallelism: {tp: 4}
+stages:
+  - name: prepare
+    pool: inference
+    workload: &model
+      model: ../models/Llama-3.2-1B.config.json
+      phase: prefill
+  - name: generate
+    pool: inference
+    workload:
+      <<: *model
+      phase: decode
+schedule:
+  policy: pipeline
+  requests:
+    mix:
+      - {name: short, prompt_tokens: 64, output_tokens: 2}
+      - {name: long, prompt_tokens: 128, output_tokens: 4}
+    batches:
+      - {width: 1, counts: {short: 1}}
+      - {width: 3, counts: {short: 1, long: 2}}
+  slo: {ttft_s: 0.02, tpot_s: 0.02}

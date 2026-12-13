@@ -1,0 +1,81 @@
+# Deliberately poor placement: both HBM stacks share one edge, with SRAM behind the arrays.
+dies:
+  logic:
+    width_mm: 32.30769230769231
+    height_mm: 26
+    blocks:
+      array/0:
+        x_mm: 5.5
+        y_mm: 1
+        width_mm: 4.6
+        height_mm: 6
+        array: {columns: 4, rows: 2, pitch_mm: [7, 12]}
+        pins: {bus: [2.3, 6], network: [2.3, 3]}
+        source: 'Design: array and vector bank rectangle above the Nangate45 characterized bank area.'
+      sram/local/0/0:
+        x_mm: 5.5
+        y_mm: 7
+        width_mm: 4.6
+        height_mm: 0.7
+        array: {columns: 4, rows: 2, pitch_mm: [7, 12]}
+        pins: {bus: [2.3, 0]}
+        source: 'Design: local SRAM rectangle above the OpenRAM bank area, with a root at the array edge.'
+      sram/sram/0/0:
+        x_mm: 5.5
+        y_mm: 7.7
+        width_mm: 4.8
+        height_mm: 5.14
+        array: {columns: 4, rows: 2, pitch_mm: [7, 12]}
+        pins: {bus: [2.3, 0]}
+        source: 'Design: SRAM rectangle above the OpenRAM bank area, with a root facing the array.'
+      phy/hbm/0:
+        x_mm: 0
+        y_mm: 3
+        width_mm: 1.35
+        height_mm: 8
+        side: west
+        source: 'Design: Study PHY depth and assigned shoreline. The compiler checks the catalog interface requirements.'
+      phy/hbm/1:
+        x_mm: 0
+        y_mm: 11
+        width_mm: 1.35
+        height_mm: 8
+        side: west
+        source: 'Design: Study PHY depth and assigned shoreline. The compiler checks the catalog interface requirements.'
+      collective/between/0:
+        x_mm: 31.30769230769231
+        y_mm: 1.4
+        width_mm: 1
+        height_mm: 1.2
+        side: east
+        source: 'Design: 1 mm connector depth and 1.2 mm beachfront reserved for the board port.'
+      collective/between/1:
+        x_mm: 31.30769230769231
+        y_mm: 5.4
+        width_mm: 1
+        height_mm: 1.2
+        side: east
+        source: 'Design: 1 mm connector depth and 1.2 mm beachfront reserved for the board port.'
+package:
+  width_mm: 62.30769230769231
+  height_mm: 26
+  ranks:
+    - dies:
+        logic: {x_mm: 17, y_mm: 0}
+      devices:
+        hbm/0:
+          x_mm: 2.025
+          y_mm: 1
+          width_mm: 10.975
+          height_mm: 10.975
+          side: east
+          pins: {external: [10.975, 6]}
+          source: 'JEDEC JESD238A section 11.3, Table 96, HBM3 device outline. https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A'
+        hbm/1:
+          x_mm: 2.025
+          y_mm: 12.475
+          width_mm: 10.975
+          height_mm: 10.975
+          side: east
+          pins: {external: [10.975, 2.525]}
+          source: 'JEDEC JESD238A section 11.3, Table 96, HBM3 device outline. https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A'

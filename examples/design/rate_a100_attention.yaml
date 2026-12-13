@@ -1,0 +1,3 @@
+hardware: ../../validation/gpu/design/a100_pcie_80gb.yaml
+workload:
+  model: causal_attention.json

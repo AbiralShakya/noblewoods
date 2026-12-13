@@ -1,0 +1,40 @@
+{
+ "repo_id": "thinkingmachines/Inkling-2-Mini",
+ "revision": "fcd43a4241eb71e9f56f5f4d4bb125438cc613d9",
+ "retrieved": "2026-12-08",
+ "method": "safetensors JSON headers fetched with HTTP range requests; params = numel, U8 packed FP4 counted as 2 params/byte, *_scale/*_amax/*_outer_scale_denominator are block/tensor scales (bytes, not params), I64 tensors are integer buffers (bytes, not params)",
+ "index_total_size_bytes": 19525870752,
+ "hub_api_safetensors_total": 26388646440,
+ "groups": {
+  "text": {
+   "params": 26070385152,
+   "bytes": 18889358496,
+   "scale_bytes": 1401442464,
+   "int_buffer_bytes": 0,
+   "tensors": 822
+  },
+  "vision": {
+   "params": 318256128,
+   "bytes": 636512256,
+   "scale_bytes": 0,
+   "int_buffer_bytes": 0,
+   "tensors": 422
+  },
+  "mtp_file": {
+   "params": 317897872,
+   "bytes": 635795744,
+   "scale_bytes": 0,
+   "int_buffer_bytes": 0,
+   "tensors": 54
+  }
+ },
+ "all_in_index": {
+  "params": 26388641280,
+  "bytes": 19525870752,
+  "scale_bytes": 1401442464,
+  "int_buffer_bytes": 0,
+  "tensors": 1244
+ },
+ "tied_duplicates": [],
+ "unique_params": 26388641280
+}

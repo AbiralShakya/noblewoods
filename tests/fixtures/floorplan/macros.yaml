@@ -1,0 +1,5 @@
+die: logic
+components:
+  U1:
+    block: array/0
+    pins: {bus: I1}

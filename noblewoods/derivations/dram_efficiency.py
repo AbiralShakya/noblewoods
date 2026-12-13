@@ -1,4 +1,37 @@
-"""Derive memory bandwidth fractions, standby power and energy from device observations."""
+"""DRAM bandwidth efficiencies, HBM idle power and the SeDRAM (3D DRAM) stand-ins, derived and validated.
+
+The constants
+-------------
+The DRAM levels of the presets carry one scalar each for ``stream_efficiency`` (0.907, one H100
+blog measurement reused for every HBM), ``random_access_efficiency`` (0.539, one Ramulator gather
+point at 2048 B rows), ``leakage_w`` (2.78 W per HBM3 stack, an earlier Ayna table) and, for the 3D
+tile's SeDRAM die, LPDDR5X stand-ins for everything but the bandwidth (stream 0.887, random 0.847,
+3.043 pJ/bit, 0.154 W).
+
+What this module does
+---------------------
+1. Bandwidth fraction vs access pattern from the cached Ramulator 2.1 tables
+   (``noblewoods/backends/ramulator_data``), in three variants:
+
+   * ``raw``: Ramulator's simulated fraction (its controller: FR-FCFS, 128-entry queues, MOP4CLXOR);
+   * ``anchored``: the backend's H200 anchor (HBM3/HBM3E: a 2-point fit to measured H200 STREAM read
+     and copy, Ramulator only gives the read-fraction trend between them);
+   * ``measured``: the cross-GPU mean of measured HBM streaming fractions at each read fraction
+     (A100, H100, H200; :data:`MEASURED_YAML`), piecewise linear in read fraction, with random
+     access = that stream fraction x Ramulator's gather/stream ratio for the row's per-channel chunk.
+
+   Every variant is validated on held-out GPUs (:func:`validate_stream`: leave-one-chip-out for
+   ``measured``, H200 in-sample for ``anchored``) and the Ramulator gather/stream ratio on the
+   A100 ``memory_gather`` cases (:func:`validate_gather`).
+2. HBM idle power: Ayna's closed form vs H200 measured idle memory power (:func:`hbm_idle`).
+3. SeDRAM: bandwidth fractions of its organization (one bank per 128 Mb channel, 128-bit data path at
+   266 MHz, Wang et al. Electronics 2023) from LPDDR5 core timings in closed form
+   (:func:`sedram_efficiency`); array energy from the measured SeDRAM IDD4 energy plus an activation
+   term decomposed out of the Ramulator/DRAMPower/Ayna tables (:func:`sedram_energy`); idle power
+   bracket (:func:`sedram_idle`).
+
+``python -m noblewoods.derivations.dram_efficiency`` writes ``data/derivations/dram_efficiency.json``.
+"""
 
 from __future__ import annotations
 
@@ -19,10 +52,21 @@ from noblewoods.backends import ramulator as ram
 REPO = Path(__file__).resolve().parents[2]
 TABLE_DIR = REPO / "noblewoods" / "backends" / "ramulator_data"
 MEASURED_YAML = resource_path("data", "derivations", "dram_measured_bandwidth.yaml")
+JSON_PATH = REPO / "data" / "derivations" / "dram_efficiency.json"
 
 HBM_TECHS = ("hbm2", "hbm2e", "hbm3", "hbm3e")
 VARIANTS = ("raw", "anchored", "measured")
 RECOMMENDED = "measured"           # for HBM (the only technologies with measurements); raw for the rest
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _rel(path: Path) -> str:
+    if path.is_relative_to(RESOURCE_ROOT):
+        return str(path.relative_to(RESOURCE_ROOT))
+    return str(path.relative_to(REPO))
 
 
 # --------------------------------------------------------------------------------------
@@ -171,6 +215,91 @@ def random_access_efficiency(technology: str, row_bytes: float, channel_interlea
 # Validation
 # --------------------------------------------------------------------------------------
 
+def _err(pred: Optional[float], meas: float) -> Optional[float]:
+    return None if pred is None else pred / meas - 1
+
+
+def _summ(errs: Sequence[Optional[float]]) -> Dict[str, Any]:
+    e = [abs(x) for x in errs if x is not None]
+    return {"n": len(e), "mean_abs": sum(e) / len(e) if e else None, "max_abs": max(e) if e else None}
+
+
+def validate_stream() -> Dict[str, Any]:
+    """Every measured point vs raw / anchored / measured (leave-one-chip-out). Ramulator runs the
+    technology of the measured chip (H200 HBM3E -> hbm3 table)."""
+    rows = []
+    for p in measured_points():
+        rf = p["read_fraction"]
+        tech = "hbm3" if p["technology"] == "hbm3e" else p["technology"]
+        rfs = [1.0, 0.5] if rf is None else [rf]          # unknown kernel: report both ends
+        for r in rfs:
+            loo = measured_stream(r, exclude_chip=p["chip"])
+            row = {"chip": p["chip"], "technology": p["technology"], "read_fraction": rf, "evaluated_at_rf": r,
+                   "measured": p["fraction"], "use": p["use"], "source": p["source"],
+                   "raw": raw_stream(tech, r), "anchored": anchored_stream(tech, r),
+                   "anchored_in_sample": p["chip"] == "H200",
+                   "measured_loo": loo["fraction"], "measured_loo_extrapolated": loo["extrapolated"]}
+            for v in ("raw", "anchored", "measured_loo"):
+                row[f"err_{v}"] = _err(row[v], p["fraction"])
+            rows.append(row)
+    used = [r for r in rows if r["use"]]
+    summary = {
+        "raw": _summ([r["err_raw"] for r in used]),
+        "anchored_held_out": _summ([r["err_anchored"] for r in used if not r["anchored_in_sample"]]),
+        "measured_loo": _summ([r["err_measured_loo"] for r in used if not r["measured_loo_extrapolated"]]),
+        "measured_loo_incl_extrapolated": _summ([r["err_measured_loo"] for r in used]),
+    }
+    return {"rows": rows, "summary": summary}
+
+
+def validate_gather(interleaves: Sequence[int] = (256, 512, 1024, 2048, 4096)) -> Dict[str, Any]:
+    """A100 PCIe memory_gather (torch.index_select, random rows of a 4 GiB table, then a sequential
+    write of the gathered rows) vs measured copy x Ramulator hbm2e gather/stream ratio.
+
+    The kernel launches one 32-thread block per row; below ~1 KB rows its rate is constant in rows/s,
+    i.e. bound by block issue, not by DRAM (``row_rate``), so only rows >= 1 KB test the DRAM model.
+    A100's channel interleave is not published: the ratio is evaluated at several per-channel chunks."""
+    rec = _measured_yaml()["a100_pcie"]
+    copy = rec["stream_cases"]["memory_stream.copy.hbm.4294967296B"]["bytes_per_s"] / rec["peak_bytes_per_s"]
+    loo_copy = measured_stream(0.5, exclude_chip="A100")["fraction"]
+    rows = []
+    for cid, case in rec["gather_cases"].items():
+        seconds = case["median_s"]
+        frac = case["bytes"] / seconds / rec["peak_bytes_per_s"]  # gathered read + output write
+        rows.append({"case": cid, "row_bytes": case["row_bytes"], "fraction_of_peak": frac,
+                     "rows_per_s": case["rows"] / seconds, "vs_measured_copy": frac / copy})
+    issue_rate = max(r["rows_per_s"] for r in rows if r["row_bytes"] <= 256)   # plateau of the small rows
+    for r in rows:
+        r["issue_bound"] = r["rows_per_s"] >= 0.9 * issue_rate
+        r["ratio_pred"] = {}
+        r["err_measured_copy_x_ratio"] = {}
+        r["err_loo_copy_x_ratio"] = {}
+        for il in interleaves:
+            ratio = gather_ratio("hbm2e", min(r["row_bytes"], il))
+            r["ratio_pred"][il] = ratio
+            r["err_measured_copy_x_ratio"][il] = copy * ratio / r["fraction_of_peak"] - 1
+            r["err_loo_copy_x_ratio"][il] = loo_copy * ratio / r["fraction_of_peak"] - 1
+        r["err_raw_gather"] = {il: raw_gather("hbm2e", min(r["row_bytes"], il)) / r["fraction_of_peak"] - 1
+                               for il in interleaves}
+    dram = [r for r in rows if not r["issue_bound"] and r["row_bytes"] >= 1024]
+    summ = {il: _summ([r["err_measured_copy_x_ratio"][il] for r in dram]) for il in interleaves}
+    summ_loo = {il: _summ([r["err_loo_copy_x_ratio"][il] for r in dram]) for il in interleaves}
+    summ_raw = {il: _summ([r["err_raw_gather"][il] for r in dram]) for il in interleaves}
+    # Nsight Compute DRAM bytes: bytes the A100 reads from DRAM per gathered row (minus the index).
+    dram_bytes_per_row = {}
+    for case in rec["gather_cases"].values():
+        if "dram_bytes_read" in case:
+            dram_bytes_per_row[case["row_bytes"]] = (case["dram_bytes_read"] - case["index_bytes"]) / case["rows"]
+    return {"measured_copy_fraction": copy, "loo_copy_fraction": loo_copy, "rows": rows,
+            "block_issue_rate_rows_per_s": issue_rate,
+            "dram_bound_cases": [r["case"] for r in dram],
+            "summary_measured_copy_x_ratio": summ, "summary_loo_copy_x_ratio": summ_loo,
+            "summary_raw_gather": summ_raw,
+            "a100_dram_read_bytes_per_row_ncu": dram_bytes_per_row,
+            "note": (f"rows <= 512 B run at a constant {issue_rate:.3g} rows/s (one 32-thread block per row): "
+                     "issue-bound, no DRAM information. Nsight Compute: the A100 reads 64 B from DRAM per random "
+                     "row of 16-64 B (a 64 B random-read granule, not the 32 B sector)")}
+
 
 # --------------------------------------------------------------------------------------
 # HBM idle power
@@ -195,6 +324,7 @@ def hbm_idle() -> Dict[str, Any]:
         "ayna_w_per_stack": model, "ayna_w_per_channel": per_ch, "ayna_err_vs_measured": model / meas - 1,
         "ayna_standby_w_per_channel": standby, "ayna_refresh_share": refresh_share,
         "ayna_2x_refresh_w_per_stack": (per_ch + (per_ch - standby)) * ch_per_stack,
+        "preset_w_per_stack": 2.78, "preset_err_vs_measured": 2.78 / meas - 1,
         "gap_w_per_stack": meas - model,
         "hbm2e_ayna_w_per_channel": e2["idle"]["idle_w_per_channel"],
         "hbm2e_ayna_w_per_stack": e2["idle"]["idle_w_per_channel"] * e2["definition"]["stack_channels"],
@@ -356,6 +486,7 @@ def sedram_energy(page_bits: Optional[int] = None) -> Dict[str, Any]:
         "partial_page_total_pj_per_bit": partial_page,
         "low": min(stream.values()), "high": max(list(stream.values()) + [partial_page]), "central": link + lvl,
         "wang_vlsi2023_pj_per_bit": 0.66,
+        "old_total_pj_per_bit": 3.043 + 0.88,
         "recommended_split": {"sedram_if.energy_pj_per_bit": link, "dram3d.energy_pj_per_bit": lvl},
         "lpddr5x_column_read_pj_per_bit": lp["column_read_pj_per_bit"],
         "lpddr5x_act_pre_pj_per_bit_in_run": lp["act_pj_per_bit_in_run"],
@@ -393,7 +524,106 @@ def sedram_idle(gbit: float = 64.0) -> Dict[str, Any]:
 # Preset values
 # --------------------------------------------------------------------------------------
 
+def preset_values() -> Dict[str, Any]:
+    idle = hbm_idle()
+    se, se_e, se_i = sedram_efficiency(), sedram_energy(), sedram_idle()
+    s1 = measured_stream(1.0)["fraction"]
+    s05 = measured_stream(0.5)["fraction"]
+    out = {
+        "tile_45nm_{2d,25d,3d_hb4um}.yaml memory.hbm (hbm3, 1 stack)": {
+            "stream_efficiency": s1, "stream_read_fraction": 1.0,
+            "stream_efficiency_at_rf_0.5": s05,
+            "random_access_efficiency": random_access_efficiency("hbm3", 2048, 2048),
+            "random_row_bytes": 2048, "channel_interleave_bytes": 2048,
+            "random_access_efficiency_by_row": {rb: random_access_efficiency("hbm3", rb, rb) for rb in
+                                                (64, 128, 256, 512, 1024, 2048, 4096)},
+            "leakage_w": idle["measured_w_per_stack"],
+            "leakage_w_ayna": idle["ayna_w_per_stack"],
+            "energy_pj_per_bit_current_table": energy_decomposition("hbm3")["incremental_pj_per_bit"],
+        },
+        "google_tpu_v5e.yaml memory.hbm (hbm2e, 16 channels)": {
+            "stream_efficiency": s1, "random_access_efficiency": random_access_efficiency("hbm2e", 2048, 2048),
+            "leakage_w_ayna": 16 * ram.load_table("hbm2e")["idle"]["idle_w_per_channel"],
+            "energy_pj_per_bit_current_table": energy_decomposition("hbm2e")["incremental_pj_per_bit"],
+        },
+        "tile_45nm_3d_hb4um.yaml memory.dram3d (sedram, 64 Gbit)": {
+            "stream_efficiency": se["stream"](1.0), "random_access_efficiency": se["gather"](2048),
+            "random_access_efficiency_by_row": {rb: se["gather"](rb) for rb in (32, 64, 128, 256, 512, 1024, 2048)},
+            "stream_efficiency_at_rf_0.5": se["stream"](0.5),
+            "energy_pj_per_bit": se_e["recommended_split"]["dram3d.energy_pj_per_bit"],
+            "sedram_if.energy_pj_per_bit": se_e["recommended_split"]["sedram_if.energy_pj_per_bit"],
+            "energy_total_bracket": [se_e["low"], se_e["high"]],
+            "leakage_w": se_i["lpddr5x_per_gbit_w"],
+            "leakage_w_bracket": [se_i["floor_w"], se_i["high_w_2x_refresh"]],
+        },
+    }
+    return out
+
 
 # --------------------------------------------------------------------------------------
 # Output
 # --------------------------------------------------------------------------------------
+
+def _jsonable(x: Any) -> Any:
+    if isinstance(x, dict):
+        return {str(k): _jsonable(v) for k, v in x.items() if not callable(v)}
+    if isinstance(x, (list, tuple)):
+        return [_jsonable(v) for v in x]
+    if isinstance(x, float):
+        return round(x, 6)
+    return x
+
+
+def curves() -> Dict[str, Any]:
+    out: Dict[str, Any] = {}
+    for tech in ("hbm2", "hbm2e", "hbm3", "hbm3e", "ddr5", "lpddr5", "lpddr5x"):
+        rfs = (0.5, 0.75, 0.9, 1.0)
+        rows = (64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384)
+        c = {"stream_raw": {rf: raw_stream(tech, rf) for rf in rfs},
+             "gather_raw": {rb: raw_gather(tech, rb) for rb in rows}}
+        if tech in HBM_TECHS:
+            c["stream_anchored"] = {rf: anchored_stream(tech, rf) for rf in rfs}
+            c["stream_measured"] = {rf: measured_stream(rf)["fraction"] for rf in (0.0, 0.5, 2 / 3, 0.75, 0.9, 1.0)}
+            c["gather_over_stream_ratio"] = {rb: gather_ratio(tech, rb) for rb in rows}
+            c["gather_measured_x_ratio"] = {rb: random_access_efficiency(tech, rb, rb) for rb in rows}
+        out[tech] = c
+    return out
+
+
+def build() -> Dict[str, Any]:
+    tables = sorted(TABLE_DIR.glob("*.json")) + sorted((TABLE_DIR / "sensitivity").glob("*.json"))
+    inputs = [MEASURED_YAML,
+              REPO / "noblewoods" / "presets" / "memory" / "ramulator_published.yaml"]
+    se = sedram_efficiency()
+    return _jsonable({
+        "what": "DRAM bandwidth efficiencies vs access pattern, HBM idle power, SeDRAM stand-ins (derived + validated)",
+        "code": ["noblewoods/derivations/dram_efficiency.py", "noblewoods/backends/ramulator.py"],
+        "recommended_variant": {"hbm": RECOMMENDED, "ddr5/lpddr5/lpddr5x": "raw (no measurements)",
+                                "sedram": "closed-form one-bank channel"},
+        "preset_values": preset_values(),
+        "curves": curves(),
+        "validation": {"stream": validate_stream(), "gather_a100_pcie": validate_gather()},
+        "hbm_idle": hbm_idle(),
+        "energy_decomposition": {s: energy_decomposition(s) for s in ("hbm3", "hbm2e", "lpddr5x", "ddr5")},
+        "sedram": {"organization": SEDRAM, "timing_ns": se["timing_ns"], "refresh_busy": se["refresh_busy"],
+                   "stream_read": se["stream_read"], "stream_write": se["stream_write"],
+                   "energy": sedram_energy(), "idle": sedram_idle(),
+                   "sensitivity_page_bits": {pb: {"stream": sedram_efficiency(pb)["stream"](1.0),
+                                                  "gather_64B": sedram_efficiency(pb)["gather"](64),
+                                                  "gather_2048B": sedram_efficiency(pb)["gather"](2048)}
+                                             for pb in (8192, 16384, 32768)},
+                   "hot_2x_refresh": {"stream": sedram_efficiency(refresh_multiplier=2)["stream"](1.0)}},
+        "provenance": {"tables": {_rel(p): _sha256(p) for p in tables},
+                       "inputs": {_rel(p): _sha256(p) for p in inputs}},
+    })
+
+
+def main() -> None:
+    res = build()
+    JSON_PATH.write_text(json.dumps(res, indent=1) + "\n")
+    print(json.dumps({"preset_values": res["preset_values"], "stream_summary": res["validation"]["stream"]["summary"]},
+                     indent=1))
+
+
+if __name__ == "__main__":
+    main()

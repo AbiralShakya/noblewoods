@@ -1,0 +1,61 @@
+{
+  "source": "physical/openroad/rtl/nw_link_lane_nangate45.v and Nangate45 CDL",
+  "scope": "Single lane, lumped C, ideal clocks and strobes, no package extraction or simultaneous switching.",
+  "corner": "FreePDK45 VTL TT at 1.1 V and 25 \u00b0C",
+  "supply_v": 1.1,
+  "period_ns": 1,
+  "toggle_fraction": 0.5,
+  "ngspice": "ngspice-41",
+  "cdl_sha256": "457f0e3836b369f56d2cb04aab2a16d0e40b56d32bf2c62f19475b0abca2f6b3",
+  "cards_sha256": {
+    "NMOS_VTL_nom.inc": "e5a86b413e3c58c0d4f1fc6e3e0388e49d0ad040ba72f4593d2364a177786ad6",
+    "PMOS_VTL_nom.inc": "97fc614d8e96884ed31ea9c25509919edecd80fec06270ec17b661e6dfdbb8eb"
+  },
+  "records": [
+    {
+      "load_ff": 1,
+      "launch_to_wire_ns": 0.05360088,
+      "strobe_to_capture_ns": 0.03257662,
+      "tx_pj_per_transfer": 0.038847875000000004,
+      "rx_pj_per_transfer": 0.014026320000000002,
+      "wire_high_v": 1.099972,
+      "wire_low_v": 4.739271e-05,
+      "deck_sha256": "e8aad3fc169793e80c8b9071c81c7783714f0f229b41e2a73bc0890b86f03ef5"
+    },
+    {
+      "load_ff": 5,
+      "launch_to_wire_ns": 0.05397127,
+      "strobe_to_capture_ns": 0.03257667,
+      "tx_pj_per_transfer": 0.039472400000000005,
+      "rx_pj_per_transfer": 0.014030197500000003,
+      "wire_high_v": 1.099972,
+      "wire_low_v": 4.750199e-05,
+      "deck_sha256": "0b2e261bd0c923b41b11c011a94547974824a5b17b5d183116328abdcab09c84"
+    },
+    {
+      "load_ff": 20,
+      "launch_to_wire_ns": 0.05524793,
+      "strobe_to_capture_ns": 0.03257683,
+      "tx_pj_per_transfer": 0.042467975000000005,
+      "rx_pj_per_transfer": 0.0140536275,
+      "wire_high_v": 1.099971,
+      "wire_low_v": 4.78357e-05,
+      "deck_sha256": "a92c4b4a71acca0a703aaeb20cb55fc1d5b67406a197acb61b914421f73ba800"
+    },
+    {
+      "load_ff": 50,
+      "launch_to_wire_ns": 0.0575139,
+      "strobe_to_capture_ns": 0.03257713,
+      "tx_pj_per_transfer": 0.050188050000000005,
+      "rx_pj_per_transfer": 0.014128702500000001,
+      "wire_high_v": 1.099971,
+      "wire_low_v": 4.840119e-05,
+      "deck_sha256": "88b03b06e15b21e0a1a4986fd52dd4dba29a368a62179920a8cefa949310add7"
+    }
+  ],
+  "input_sha256": {
+    "silicon/cards/freepdk45/NMOS_VTL_nom.inc": "e5a86b413e3c58c0d4f1fc6e3e0388e49d0ad040ba72f4593d2364a177786ad6",
+    "silicon/cards/freepdk45/PMOS_VTL_nom.inc": "97fc614d8e96884ed31ea9c25509919edecd80fec06270ec17b661e6dfdbb8eb",
+    "physical/openroad/rtl/nw_link_lane_nangate45.v": "c94b2467130c3c8e93509508c32726c210bb27e61829678833d41150dd747f7c"
+  }
+}

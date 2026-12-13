@@ -1,0 +1,21 @@
+pools:
+  generation:
+    hardware:
+      extends: fabric_hbm
+      clock_domains: {mode: shared}
+    parallelism: {tp: 4}
+    placement:
+      - class: kv_cache
+        levels: [sram, hbm]
+        kv_pages: {page_tokens: 16, near_bytes: 262144}
+stages:
+  - name: generate
+    pool: generation
+    workload:
+      model: ../models/Llama-3-8B-Gradient-1048k.config.json
+      phase: decode
+      context: 1048575
+      precision: {weights: bf16, activations: bf16, compute: bf16, kv_cache: bf16}
+schedule:
+  policy: pipeline
+  requests: {decode_tokens: 2, context_policy: growing}

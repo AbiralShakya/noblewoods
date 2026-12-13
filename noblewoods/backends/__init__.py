@@ -40,6 +40,9 @@ Slots and protocols
                 off-die levels 0, off-stack links at ``link_die_fraction``); ``"stack"`` = the
                 whole power per unit / level / link name (``"interconnect"``,
                 ``"package_static"``), placed by the backend. Optional
+                ``die_power_source(name)`` opts a stack backend into typed physical die
+                keys in addition to strings. Other backends receive only string keys.
+                Optional
                 ``unchecked_reason(hw) -> None | str`` (why no check applies) and
                 ``details(hw, power_by_unit) -> dict`` (reported at the final operating point).
                 Chosen by ``thermal.model`` in the spec (after an explicit option):
@@ -47,11 +50,11 @@ Slots and protocols
                 ``package.area_mm2``; the default when ``model`` is not stated) or ``hotspot``
                 (HotSpot 7.0 junction temperatures of ``package.thermal_stack`` under
                 ``package.cooler`` against ``thermal.tj_max_c``; needs the pinned HotSpot,
-                ``the configured HotSpot installation``).
+                ``third_party/hotspot/install.sh``).
 
 Register with ``register_backend(slot, name, factory, available=None, hint=None)``;
 ``factory(**options)`` returns the backend. Optional backends are picked up from
-``noblewoods/backends/<name>.py`` (``astrasim``, ``ramulator``, ``hotspot``)
+``noblewoods/backends/<name>.py`` (``astrasim``, ``llmcompass``, ``ramulator``, ``hotspot``)
 when present.
 """
 
@@ -79,6 +82,7 @@ class VectorCost:
     bound: str = ""                   # dominant element-op class ("exp", "fma", ...)
     accesses: Optional[Dict[str, Dict[str, LevelTraffic]]] = None   # None = declared traffic at home levels
     notes: List[str] = field(default_factory=list)
+    missing_energy: Tuple[str, ...] = ()
 
 
 class CollectiveBackend(Protocol):
@@ -115,6 +119,31 @@ class ThermalBackend(Protocol):
     model: str
 
     def limit(self, hw: HardwareSpec, power_by_unit: Mapping[str, float]) -> float:
+        ...
+
+
+@dataclass(frozen=True)
+class DiePowerSource:
+    """A physical die identifier independent of component names."""
+
+    name: str
+
+
+StackPower = Mapping[str | DiePowerSource, float]
+
+
+class DieAwareThermalBackend(Protocol):
+    """Stack backend that can receive power at physical dies as well as components."""
+
+    power_scope: str
+
+    def die_power_source(self, name: str) -> DiePowerSource:
+        ...
+
+    def limit(self, hw: HardwareSpec, power_by_unit: StackPower) -> float:
+        ...
+
+    def details(self, hw: HardwareSpec, power_by_unit: StackPower) -> Dict[str, Any]:
         ...
 
 
@@ -216,7 +245,7 @@ def describe(backend: Any) -> Dict[str, str]:
 
 from noblewoods.backends import builtin  # noqa: E402,F401  (registers the defaults)
 
-for _opt in ("astrasim", "ramulator", "hotspot"):
+for _opt in ("astrasim", "llmcompass", "hotspot"):
     try:
         _importlib.import_module(f"noblewoods.backends.{_opt}")
     except ImportError as _e:
@@ -224,5 +253,6 @@ for _opt in ("astrasim", "ramulator", "hotspot"):
             _warnings.warn(f"noblewoods.backends.{_opt} failed to import: {_e}", RuntimeWarning)
 
 __all__ = ["SLOTS", "DEFAULTS", "PATTERNS", "VectorCost", "CollectiveBackend", "VectorBackend", "MemoryBackend",
-           "ThermalBackend", "register_backend", "available_backends", "make_backend", "resolve_backends",
+           "ThermalBackend", "DieAwareThermalBackend", "DiePowerSource", "StackPower",
+           "register_backend", "available_backends", "make_backend", "resolve_backends",
            "is_available", "describe"]

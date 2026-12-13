@@ -1,11 +1,10 @@
 format: noblewoods.fabric/1
 name: fabric_edge
-source: 'Design: a 45 nm logic die and the 32 GB Jetson AGX Orin memory organization, with sixteen x16 LPDDR5 channels
-  at 204.8 GB/s aggregate. The multi-rank board wiring is a model input separate from the Orin product interface. https://www.nvidia.com/en-us/autonomous-machines/embedded-systems/jetson-orin/'
+source: 'Design: a 45 nm logic die with sixteen independently installed x16 LPDDR5-6400 channels per rank and a board interconnect.'
 timing_pipeline: compact
 logic:
   profile: banked_45nm
-  exponential_issue: ampere_cc86
+  exponential_issue: software_fp32
   array_count: 8
   source: 'Design: matrix array count allocated within the active 45 nm die area; Nangate45 switch, timing and area come
     from the logic profile.'
@@ -41,7 +40,7 @@ tiers:
   source: 'Design: allocated SRAM capacity, parallel regions and active macro ports per region. Macro area, timing and
     access costs derive from FreePDK45 OpenRAM.'
 - name: lpddr
-  technology: lpddr5_orin
+  technology: lpddr5_6400_x16
   attachment: lpddr_board
   host: logic
   instances: 16

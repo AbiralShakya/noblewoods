@@ -1,0 +1,28 @@
+name: two_rank_wire
+tech: 45nm
+compute:
+  - {name: scalar, kind: vector, freq_ghz: 1, flops_per_cycle: 1, executes: [vector]}
+memory:
+  - name: local
+    technology: sram
+    location: on_die
+    capacity: 2MiB
+    bandwidth: 64GB/s
+    shared_ceiling_bytes_per_s: 64000000000
+    energy_pj_per_bit: 1
+    stream_efficiency: 1
+    source: "SRAM service and energy allocations for the fixed transport comparison."
+package: {area_mm2: 100}
+system:
+  chips: 2
+  interconnect:
+    topology: ring
+    link_bandwidth: 1GB/s
+    links_per_chip: 1
+    latency_us: 0.02
+    energy_pj_per_bit: 1
+    source: "One directional transport scenario with an 8-Gb/s aggregate port and a 20-ns startup budget."
+meta:
+  thermal_attribution:
+    link_die_fraction: 1
+    source: "Conservative power attribution to the compute die."

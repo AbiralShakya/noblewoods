@@ -7,22 +7,28 @@ from math import ceil, floor, isfinite, sqrt
 
 from noblewoods.presets import HW_DIR
 from noblewoods.spec import load_yaml
-from silicon.links import area_from_width, characterize_link_detailed, inverter_width_um
-from silicon.tech import load_tech
+from silicon.links import characterize_link_detailed
+from noblewoods.process_wires import endpoint_area, routing_stack
 
 
 @lru_cache
-def _controller_policy():
-    return load_yaml(HW_DIR.parent / "fabric" / "routes.yaml")["controller"]
+def _controller_policy(technology=None):
+    policy = load_yaml(HW_DIR.parent / "fabric" / "routes.yaml")["controller"]
+    if technology is None or technology == policy["technology"]:
+        return policy
+    tech = routing_stack(technology)
+    return {**policy, "technology": technology, "layer": tech.roles["global"],
+            "source": f"Design: one striped controller-to-bank bus on the {tech.name} global routing layer."}
 
 
 @lru_cache
-def _characterize(technology, length_mm, clock_ghz, layer):
+def _characterize(technology, length_mm, clock_ghz, layer, *, placed=False):
     return characterize_link_detailed("controller_lane", technology, "wire_2d", length_mm=length_mm,
-                                      clock_ghz=clock_ghz, layer=layer, include_boundary_ff=True)
+                                      clock_ghz=clock_ghz, layer=layer, include_boundary_ff=True, compact_sizing=placed)
 
 
-def controller_route(name, area_mm2, banks, clock_ghz, requested_bytes_per_s, route_length_mm=None):
+def controller_route(name, area_mm2, banks, clock_ghz, requested_bytes_per_s, route_length_mm=None,
+                     *, technology=None):
     """Size lanes against per-bank and aggregate track budgets, then price the same physical route."""
     if (type(banks) is not int or banks < 1 or not all(
             isfinite(x) and x > 0 for x in (area_mm2, clock_ghz, requested_bytes_per_s))):
@@ -31,14 +37,9 @@ def controller_route(name, area_mm2, banks, clock_ghz, requested_bytes_per_s, ro
     length_mm = side_mm / 2 if route_length_mm is None else route_length_mm
     if not isfinite(length_mm) or not 0 < length_mm <= side_mm * sqrt(2):
         raise ValueError(f"{name}: route must be longer than zero and within the {side_mm * sqrt(2):g} mm die diagonal")
-    policy = _controller_policy()
+    policy = _controller_policy(technology)
     lane, circuit = _characterize(policy["technology"], length_mm, clock_ghz, policy["layer"])
-    tech = load_tech(policy["technology"])
-    # This bidirectionally time-shared bus uses one launch and one capture register per conductor.
-    # The wire sizing's repeater area includes the first line driver; count the receiver separately.
-    receiver_width_um = inverter_width_um(tech, tech.circuit("full_swing")["rx_mult"])
-    area_per_lane_um2 = (circuit.cell_area_um2 + area_from_width(tech, receiver_width_um)
-                         + 2 * tech.circuit("boundary_ff")["area_um2"])
+    area_per_lane_um2 = endpoint_area(policy["technology"], repeater_area_um2=circuit.cell_area_um2)
     metal_track_area_per_lane_mm2 = lane.lane_area_um2 / 1e6
     lane_bytes_per_s = lane.lane_rate_gbps * 1e9 / (8 * lane.wires_per_bit)
     corridor_width_um = sqrt(area_mm2 / banks) * 1e3 * policy["maximum_track_share"]

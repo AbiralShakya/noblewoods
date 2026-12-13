@@ -1,0 +1,26 @@
+hybrid_bond:
+  conductor_height_um: 1
+  pad_to_pitch: 0.5
+  contact_ohm: 0.05
+  ground_ff: 2
+  adjacent_ff: 0.2
+  diagonal_ff: 0.05
+  source: "Design: square copper pad half a pitch wide and one micrometer high, with a separate contact resistance and lumped ground and neighbor capacitance budgets. The capacitances reserve loading from the pads and mounting geometry. A matching package extraction is needed for electrical closure."
+microbump:
+  conductor_height_um: 20
+  pad_to_pitch: 0.5
+  contact_ohm: 0.05
+  ground_ff: 25
+  adjacent_ff: 2
+  diagonal_ff: 0.5
+  source: "Design: cylindrical copper pillar half a pitch wide and 20 µm high, plus a contact and joint resistance budget. Ground and neighbor capacitance are separate lumped allowances for the bump and pads. Actual material stack and parasitics need qualification."
+interposer:
+  width_um: 4
+  thickness_um: 2
+  return_gap_um: 2
+  neighbor_gap_um: 4
+  dielectric_relative: 4
+  routing_layers: 2
+  shoreline_depth_um: 1000
+  bump_pitch_um: 50
+  source: "Design: rectangular copper RDL with a homogeneous dielectric, one return plane, two immediate neighbors and separately budgeted end bumps. The nominal geometry determines plate and sidewall capacitance, bulk resistance, and edge density. Fringing, return discontinuities and channel loss require extraction."

@@ -1,0 +1,53 @@
+Third-party files in this directory and their licences
+========================================================
+
+1. FreePDK45 device models (NCSU FreePDK45 v1.4)
+   NMOS_VTL_nom.inc, PMOS_VTL_nom.inc, NMOS_VTL_ss.inc, PMOS_VTL_ss.inc, NMOS_VTL_ff.inc, PMOS_VTL_ff.inc
+
+   Unmodified copies of ncsu_basekit models/hspice/tran_models/models_{nom,ss,ff}/{NMOS,PMOS}_VTL.inc of
+   FreePDK45 v1.4 (NC State University; "Customized PTM 45" in the file headers), fetched from the
+   source-pinned mirror github.com/SJTU-YONGFU-RESEARCH-GRP/spice_model_collections (freepdk45/hspice,
+   snapshot platform_274a47719724). The sha256 of each file is recorded in silicon/presets/45nm_freepdk45_vtl.yaml.
+   FreePDK is distributed under the Apache License, Version 2.0 (https://eda.ncsu.edu/freepdk/: "It is
+   distributed under the Apache Open Source License, Version 2.0"). The licence text shipped with the kit
+   (APACHE-LICENSE-2.0.txt of the FreePDK45 v1.4 import at gitlab.com/Chips4Makers/freepdk45, commit a6f3c522)
+   is LICENSE-FreePDK45-Apache-2.0.txt. The SVRF technology files of the kit (separate click-through licence)
+   are not included.
+
+2. NanGate Open Cell Library cells (INV_X1, DFF_X1)
+   nangate45_cells.sp
+
+   The INV_X1 and DFF_X1 transistor netlists, verbatim from
+   OpenROAD-flow-scripts flow/platforms/nangate45/cdl/NangateOpenCellLibrary.cdl (Nangate Open Cell Library
+   "Version: PDKv1.3_v2010_12.Apache.CCL", flow/platforms/nangate45/README.md). OpenROAD-flow-scripts
+   distributes the library under the Apache License, Version 2.0 (flow/platforms/nangate45/LICENSE), whose text
+   is LICENSE-NanGate45-Apache-2.0.txt. The notice in the header of NangateOpenCellLibrary.cdl reads:
+
+   * ******************************************************************************
+   * *                                                                            *
+   * *                   Copyright (C) 2004-2010, Nangate Inc.                    *
+   * *                           All rights reserved.                             *
+   * *                                                                            *
+   * * Nangate and the Nangate logo are trademarks of Nangate Inc.                *
+   * *                                                                            *
+   * * All trademarks, logos, software marks, and trade names (collectively the   *
+   * * "Marks") in this program are proprietary to Nangate or other respective    *
+   * * owners that have granted Nangate the right and license to use such Marks.  *
+   * * You are not permitted to use the Marks without the prior written consent   *
+   * * of Nangate or such third party that may own the Marks.                     *
+   * *                                                                            *
+   * * This file has been provided pursuant to a License Agreement containing     *
+   * * restrictions on its use. This file contains valuable trade secrets and     *
+   * * proprietary information of Nangate Inc., and is protected by U.S. and      *
+   * * international laws and/or treaties.                                        *
+   * *                                                                            *
+   * * The copyright notice(s) in this file does not indicate actual or intended  *
+   * * publication of this file.                                                  *
+   * *                                                                            *
+   * *     NGLibraryCreator, v2010.08-HR32-SP3-2010-08-05 - build 1009061800      *
+   * *                                                                            *
+   * ******************************************************************************
+
+Not in this repository: the PTM 45 nm HP and 22 nm HP cards (Predictive Technology Model, ptm.asu.edu)
+grant no redistribution right. `python -m silicon.fetch_cards` downloads them into silicon/cards/ from the
+VTR mirror and checks their sha256 (see silicon/fetch_cards.py); they are git-ignored.

@@ -1,0 +1,1119 @@
+{
+ "schema": "noblewoods.timeline/1",
+ "config": "examples/design/hbm_decode.yaml",
+ "hardware": "banked_45nm",
+ "kernel_timelines": [
+  {
+   "label": null,
+   "workload": "models:decode",
+   "phase": "decode",
+   "step_time_s": 0.0011556658596401908,
+   "last_kernel_end_s": 0.0011556658596401908,
+   "schedule_model": "list schedule in dependency order; units overlap only if concurrent_with; no memory-bandwidth contention between concurrent kernels",
+   "lanes": {
+    "compute:mxu": {
+     "busy_s": 0.0002492769230769224,
+     "intervals": 226,
+     "busy_fraction": 0.21569982447567776
+    },
+    "compute:vpu": {
+     "busy_s": 0.0002546446915064006,
+     "intervals": 1503,
+     "busy_fraction": 0.22034456532763078
+    },
+    "interconnect": {
+     "busy_s": 1.4492000000001316e-05,
+     "intervals": 129,
+     "busy_fraction": 0.012539956838833423
+    },
+    "kernel:interconnect": {
+     "busy_s": 1.4680849230770389e-05,
+     "intervals": 129,
+     "busy_fraction": 0.012703368459237151
+    },
+    "kernel:mxu": {
+     "busy_s": 0.0009146247613595121,
+     "intervals": 113,
+     "busy_fraction": 0.7914266513369831
+    },
+    "kernel:vpu": {
+     "busy_s": 0.0008614707970253489,
+     "intervals": 1504,
+     "busy_fraction": 0.7454324187560255
+    },
+    "link:hbm_attachment": {
+     "busy_s": 0.0002564195432692316,
+     "intervals": 1681,
+     "busy_fraction": 0.22188034813892157
+    },
+    "link:logic_controller_to_bank": {
+     "busy_s": 0.00026073673779106096,
+     "intervals": 1681,
+     "busy_fraction": 0.22561602526896457
+    },
+    "memory:hbm": {
+     "busy_s": 0.0006021765501559429,
+     "intervals": 1681,
+     "busy_fraction": 0.521064583791916
+    },
+    "memory:local": {
+     "busy_s": 8.216199999999984e-05,
+     "intervals": 113,
+     "busy_fraction": 0.07109494436876457
+    },
+    "memory:sram": {
+     "busy_s": 8.193999999999664e-06,
+     "intervals": 16,
+     "busy_fraction": 0.007090284732085807
+    },
+    "memory_completion": {
+     "busy_s": 8.018980486145002e-05,
+     "intervals": 1553,
+     "busy_fraction": 0.06938839993630737
+    },
+    "serial_unattributed": {
+     "busy_s": 5.44820512820513e-05,
+     "intervals": 32,
+     "busy_fraction": 0.047143428896492576
+    },
+    "vector_dependency": {
+     "busy_s": 9.792307692274441e-06,
+     "intervals": 1373,
+     "busy_fraction": 0.008473303602931744
+    }
+   },
+   "critical_seconds_by_role": {
+    "overlapped_core": 0.00044315280876349583,
+    "causal_completion": 8.018980486144041e-05,
+    "serial_core": 0.0005778411947331947,
+    "residual": 5.448205128205128e-05
+   },
+   "overlap": {
+    "overlapped_service_s": 0.0009990806059635173,
+    "hidden_by_overlap_s": 0.0005559277972000478,
+    "kernels_overlapping_in_time": 0
+   },
+   "checks": {
+    "kernels": 1714,
+    "rebuilt": 1714,
+    "unresolved": 0,
+    "unresolved_examples": [],
+    "last_kernel_end_within_step": true
+   },
+   "operations_scope": "kernels of layer 0",
+   "operations": [
+    {
+     "index": 2,
+     "name": "L0.input_norm",
+     "kind": "vector",
+     "layer": 0,
+     "units": [
+      "vpu"
+     ],
+     "start_s": 1.7529324324324323e-07,
+     "end_s": 4.269673458073458e-07,
+     "time_s": 2.516741025641026e-07,
+     "bound_by": "compute:vpu:mul",
+     "overlap": true,
+     "terms_s": {
+      "compute:vpu": 1.642628205128205e-07,
+      "memory:hbm": 7.384615384615384e-08,
+      "link:hbm_attachment": 6.153846153846154e-09,
+      "link:logic_controller_to_bank": 5.798677176769049e-09,
+      "memory_completion": 8.741128205128208e-08
+     },
+     "composition": "rebuilt",
+     "core_s": 1.642628205128205e-07,
+     "units_concurrent": true,
+     "segments": [
+      {
+       "term": "compute:vpu",
+       "lane": "compute:vpu",
+       "start_s": 1.7529324324324323e-07,
+       "end_s": 3.3955606375606374e-07,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory:hbm",
+       "lane": "memory:hbm",
+       "start_s": 1.7529324324324323e-07,
+       "end_s": 2.491393970893971e-07,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:hbm_attachment",
+       "lane": "link:hbm_attachment",
+       "start_s": 1.7529324324324323e-07,
+       "end_s": 1.814470893970894e-07,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:logic_controller_to_bank",
+       "lane": "link:logic_controller_to_bank",
+       "start_s": 1.7529324324324323e-07,
+       "end_s": 1.810919204200123e-07,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory_completion",
+       "lane": "memory_completion",
+       "start_s": 3.3955606375606374e-07,
+       "end_s": 4.269673458073458e-07,
+       "role": "causal_completion"
+      }
+     ],
+     "hidden_by_overlap_s": 8.579867717676906e-08
+    },
+    {
+     "index": 3,
+     "name": "L0.q_proj",
+     "kind": "matmul",
+     "layer": 0,
+     "units": [
+      "mxu"
+     ],
+     "start_s": 4.269673458073458e-07,
+     "end_s": 2.1005570893970894e-06,
+     "time_s": 1.6735897435897436e-06,
+     "bound_by": "memory:hbm",
+     "overlap": true,
+     "terms_s": {
+      "compute:mxu": 6.512820512820513e-07,
+      "logic_ingress:mxu": 3.3333333333333335e-07,
+      "memory:hbm": 1.6246153846153845e-06,
+      "memory:local": 1.28e-07,
+      "link:hbm_attachment": 8.003846153846154e-07,
+      "link:logic_controller_to_bank": 7.541904503035245e-07,
+      "memory_completion": 4.897435897435918e-08
+     },
+     "composition": "rebuilt",
+     "core_s": 1.6246153846153845e-06,
+     "units_concurrent": true,
+     "segments": [
+      {
+       "term": "compute:mxu",
+       "lane": "compute:mxu",
+       "start_s": 4.269673458073458e-07,
+       "end_s": 1.0782493970893972e-06,
+       "role": "overlapped"
+      },
+      {
+       "term": "logic_ingress:mxu",
+       "lane": "compute:mxu",
+       "start_s": 4.269673458073458e-07,
+       "end_s": 7.603006791406792e-07,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory:hbm",
+       "lane": "memory:hbm",
+       "start_s": 4.269673458073458e-07,
+       "end_s": 2.0515827304227302e-06,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory:local",
+       "lane": "memory:local",
+       "start_s": 4.269673458073458e-07,
+       "end_s": 5.549673458073459e-07,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:hbm_attachment",
+       "lane": "link:hbm_attachment",
+       "start_s": 4.269673458073458e-07,
+       "end_s": 1.2273519611919612e-06,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:logic_controller_to_bank",
+       "lane": "link:logic_controller_to_bank",
+       "start_s": 4.269673458073458e-07,
+       "end_s": 1.1811577961108703e-06,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory_completion",
+       "lane": "memory_completion",
+       "start_s": 2.0515827304227302e-06,
+       "end_s": 2.1005570893970894e-06,
+       "role": "causal_completion"
+      }
+     ],
+     "hidden_by_overlap_s": 2.6671904503035245e-06
+    },
+    {
+     "index": 4,
+     "name": "L0.k_proj",
+     "kind": "matmul",
+     "layer": 0,
+     "units": [
+      "mxu"
+     ],
+     "start_s": 2.1005570893970894e-06,
+     "end_s": 2.8547475397006137e-06,
+     "time_s": 7.541904503035245e-07,
+     "bound_by": "link:logic_controller_to_bank",
+     "overlap": true,
+     "terms_s": {
+      "compute:mxu": 6.512820512820513e-07,
+      "logic_ingress:mxu": 3.3333333333333335e-07,
+      "memory:hbm": 4.307692307692308e-07,
+      "memory:local": 3.2e-08,
+      "link:hbm_attachment": 2.0009615384615385e-07,
+      "link:logic_controller_to_bank": 7.541904503035245e-07
+     },
+     "composition": "rebuilt",
+     "core_s": 7.541904503035245e-07,
+     "units_concurrent": true,
+     "segments": [
+      {
+       "term": "compute:mxu",
+       "lane": "compute:mxu",
+       "start_s": 2.1005570893970894e-06,
+       "end_s": 2.7518391406791406e-06,
+       "role": "overlapped"
+      },
+      {
+       "term": "logic_ingress:mxu",
+       "lane": "compute:mxu",
+       "start_s": 2.1005570893970894e-06,
+       "end_s": 2.4338904227304226e-06,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory:hbm",
+       "lane": "memory:hbm",
+       "start_s": 2.1005570893970894e-06,
+       "end_s": 2.5313263201663204e-06,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory:local",
+       "lane": "memory:local",
+       "start_s": 2.1005570893970894e-06,
+       "end_s": 2.1325570893970893e-06,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:hbm_attachment",
+       "lane": "link:hbm_attachment",
+       "start_s": 2.1005570893970894e-06,
+       "end_s": 2.300653243243243e-06,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:logic_controller_to_bank",
+       "lane": "link:logic_controller_to_bank",
+       "start_s": 2.1005570893970894e-06,
+       "end_s": 2.8547475397006137e-06,
+       "role": "overlapped"
+      }
+     ],
+     "hidden_by_overlap_s": 1.6474807692307692e-06
+    },
+    {
+     "index": 5,
+     "name": "L0.v_proj",
+     "kind": "matmul",
+     "layer": 0,
+     "units": [
+      "mxu"
+     ],
+     "start_s": 2.8547475397006137e-06,
+     "end_s": 3.608937990004138e-06,
+     "time_s": 7.541904503035245e-07,
+     "bound_by": "link:logic_controller_to_bank",
+     "overlap": true,
+     "terms_s": {
+      "compute:mxu": 6.512820512820513e-07,
+      "logic_ingress:mxu": 3.3333333333333335e-07,
+      "memory:hbm": 4.307692307692308e-07,
+      "memory:local": 3.2e-08,
+      "link:hbm_attachment": 2.0009615384615385e-07,
+      "link:logic_controller_to_bank": 7.541904503035245e-07
+     },
+     "composition": "rebuilt",
+     "core_s": 7.541904503035245e-07,
+     "units_concurrent": true,
+     "segments": [
+      {
+       "term": "compute:mxu",
+       "lane": "compute:mxu",
+       "start_s": 2.8547475397006137e-06,
+       "end_s": 3.506029590982665e-06,
+       "role": "overlapped"
+      },
+      {
+       "term": "logic_ingress:mxu",
+       "lane": "compute:mxu",
+       "start_s": 2.8547475397006137e-06,
+       "end_s": 3.188080873033947e-06,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory:hbm",
+       "lane": "memory:hbm",
+       "start_s": 2.8547475397006137e-06,
+       "end_s": 3.2855167704698447e-06,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory:local",
+       "lane": "memory:local",
+       "start_s": 2.8547475397006137e-06,
+       "end_s": 2.8867475397006136e-06,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:hbm_attachment",
+       "lane": "link:hbm_attachment",
+       "start_s": 2.8547475397006137e-06,
+       "end_s": 3.0548436935467673e-06,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:logic_controller_to_bank",
+       "lane": "link:logic_controller_to_bank",
+       "start_s": 2.8547475397006137e-06,
+       "end_s": 3.608937990004138e-06,
+       "role": "overlapped"
+      }
+     ],
+     "hidden_by_overlap_s": 1.6474807692307692e-06
+    },
+    {
+     "index": 6,
+     "name": "L0.rope",
+     "kind": "vector",
+     "layer": 0,
+     "units": [
+      "vpu"
+     ],
+     "start_s": 3.608937990004138e-06,
+     "end_s": 3.730195425901574e-06,
+     "time_s": 1.212574358974359e-07,
+     "bound_by": "memory:hbm",
+     "overlap": true,
+     "terms_s": {
+      "compute:vpu": 2.564102564102564e-08,
+      "memory:hbm": 8.047297297297296e-08,
+      "link:hbm_attachment": 9.615384615384616e-10,
+      "link:logic_controller_to_bank": 9.06043308870164e-10,
+      "memory_completion": 4.0784462924462954e-08
+     },
+     "composition": "rebuilt",
+     "core_s": 8.047297297297296e-08,
+     "units_concurrent": true,
+     "segments": [
+      {
+       "term": "compute:vpu",
+       "lane": "compute:vpu",
+       "start_s": 3.608937990004138e-06,
+       "end_s": 3.6345790156451635e-06,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory:hbm",
+       "lane": "memory:hbm",
+       "start_s": 3.608937990004138e-06,
+       "end_s": 3.689410962977111e-06,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:hbm_attachment",
+       "lane": "link:hbm_attachment",
+       "start_s": 3.608937990004138e-06,
+       "end_s": 3.6098995284656766e-06,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:logic_controller_to_bank",
+       "lane": "link:logic_controller_to_bank",
+       "start_s": 3.608937990004138e-06,
+       "end_s": 3.609844033313008e-06,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory_completion",
+       "lane": "memory_completion",
+       "start_s": 3.689410962977111e-06,
+       "end_s": 3.730195425901574e-06,
+       "role": "causal_completion"
+      }
+     ],
+     "hidden_by_overlap_s": 2.7508607411434265e-08
+    },
+    {
+     "index": 7,
+     "name": "L0.kv_append",
+     "kind": "vector",
+     "layer": 0,
+     "units": [
+      "vpu"
+     ],
+     "start_s": 3.730195425901574e-06,
+     "end_s": 3.833585546873356e-06,
+     "time_s": 1.0339012097178225e-07,
+     "bound_by": "memory_completion",
+     "overlap": true,
+     "terms_s": {
+      "compute:vpu": 5.128205128205128e-09,
+      "memory:hbm": 4.83445945945946e-08,
+      "memory:sram": 2.5e-10,
+      "link:hbm_attachment": 1.923076923076923e-10,
+      "link:logic_controller_to_bank": 1.812086617740328e-10,
+      "memory_completion": 5.504552637718765e-08
+     },
+     "composition": "rebuilt",
+     "core_s": 4.83445945945946e-08,
+     "units_concurrent": true,
+     "segments": [
+      {
+       "term": "compute:vpu",
+       "lane": "compute:vpu",
+       "start_s": 3.730195425901574e-06,
+       "end_s": 3.735323631029779e-06,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory:hbm",
+       "lane": "memory:hbm",
+       "start_s": 3.730195425901574e-06,
+       "end_s": 3.7785400204961684e-06,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory:sram",
+       "lane": "memory:sram",
+       "start_s": 3.730195425901574e-06,
+       "end_s": 3.730445425901574e-06,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:hbm_attachment",
+       "lane": "link:hbm_attachment",
+       "start_s": 3.730195425901574e-06,
+       "end_s": 3.7303877335938817e-06,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:logic_controller_to_bank",
+       "lane": "link:logic_controller_to_bank",
+       "start_s": 3.730195425901574e-06,
+       "end_s": 3.730376634563348e-06,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory_completion",
+       "lane": "memory_completion",
+       "start_s": 3.7785400204961684e-06,
+       "end_s": 3.833585546873356e-06,
+       "role": "causal_completion"
+      }
+     ],
+     "hidden_by_overlap_s": 5.751721482286853e-09
+    },
+    {
+     "index": 8,
+     "name": "L0.attention",
+     "kind": "fused",
+     "layer": 0,
+     "units": [
+      "mxu",
+      "vpu"
+     ],
+     "start_s": 3.833585546873356e-06,
+     "end_s": 1.991072980169703e-05,
+     "time_s": 1.6077144254823675e-05,
+     "bound_by": "compute:vpu:exp",
+     "overlap": false,
+     "terms_s": {
+      "compute:vpu": 9.697435897435897e-06,
+      "compute:mxu": 1.6256410256410259e-06,
+      "logic_ingress:mxu": 7.384615384615384e-07,
+      "memory:hbm": 2.5175415800415804e-07,
+      "memory:local": 2.6065e-06,
+      "memory:sram": 1.024e-06,
+      "link:hbm_attachment": 1.5192307692307692e-08,
+      "link:logic_controller_to_bank": 6.124852767962308e-08,
+      "memory_completion": 1.3335163528105423e-07
+     },
+     "composition": "rebuilt_serial",
+     "core_s": 1.5205331081081082e-05,
+     "units_concurrent": false,
+     "segments": [
+      {
+       "term": "compute:vpu",
+       "lane": "compute:vpu",
+       "start_s": 3.833585546873356e-06,
+       "end_s": 1.3531021444309253e-05,
+       "role": "serial"
+      },
+      {
+       "term": "compute:mxu",
+       "lane": "compute:mxu",
+       "start_s": 1.3531021444309253e-05,
+       "end_s": 1.515666246995028e-05,
+       "role": "serial"
+      },
+      {
+       "term": "logic_ingress:mxu",
+       "lane": "compute:mxu",
+       "start_s": 1.3531021444309253e-05,
+       "end_s": 1.426948298277079e-05,
+       "role": "serial"
+      },
+      {
+       "term": "memory:hbm",
+       "lane": "memory:hbm",
+       "start_s": 1.515666246995028e-05,
+       "end_s": 1.540841662795444e-05,
+       "role": "serial"
+      },
+      {
+       "term": "memory:local",
+       "lane": "memory:local",
+       "start_s": 1.540841662795444e-05,
+       "end_s": 1.8014916627954438e-05,
+       "role": "serial"
+      },
+      {
+       "term": "memory:sram",
+       "lane": "memory:sram",
+       "start_s": 1.8014916627954438e-05,
+       "end_s": 1.9038916627954437e-05,
+       "role": "serial"
+      },
+      {
+       "term": "link:hbm_attachment",
+       "lane": "link:hbm_attachment",
+       "start_s": 1.515666246995028e-05,
+       "end_s": 1.5171854777642589e-05,
+       "role": "serial_link"
+      },
+      {
+       "term": "link:logic_controller_to_bank",
+       "lane": "link:logic_controller_to_bank",
+       "start_s": 1.515666246995028e-05,
+       "end_s": 1.5217910997629902e-05,
+       "role": "serial_link"
+      },
+      {
+       "term": "memory_completion",
+       "lane": "memory_completion",
+       "start_s": 1.9038916627954437e-05,
+       "end_s": 1.9172268263235494e-05,
+       "role": "causal_completion"
+      },
+      {
+       "term": "serial_unattributed",
+       "lane": "serial_unattributed",
+       "start_s": 1.9172268263235494e-05,
+       "end_s": 1.991072980169703e-05,
+       "role": "residual"
+      }
+     ],
+     "hidden_by_overlap_s": 0.0
+    },
+    {
+     "index": 9,
+     "name": "L0.o_proj",
+     "kind": "matmul",
+     "layer": 0,
+     "units": [
+      "mxu"
+     ],
+     "start_s": 1.991072980169703e-05,
+     "end_s": 2.1618653904261134e-05,
+     "time_s": 1.7079241025641027e-06,
+     "bound_by": "memory:hbm",
+     "overlap": true,
+     "terms_s": {
+      "compute:mxu": 1.6205128205128205e-06,
+      "logic_ingress:mxu": 3.3333333333333335e-07,
+      "memory:local": 1.48e-07,
+      "memory:hbm": 1.6246153846153847e-06,
+      "link:hbm_attachment": 7.923076923076923e-07,
+      "link:logic_controller_to_bank": 7.465796865090151e-07,
+      "memory_completion": 8.330871794871806e-08
+     },
+     "composition": "rebuilt",
+     "core_s": 1.6246153846153847e-06,
+     "units_concurrent": true,
+     "segments": [
+      {
+       "term": "compute:mxu",
+       "lane": "compute:mxu",
+       "start_s": 1.991072980169703e-05,
+       "end_s": 2.1531242622209854e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "logic_ingress:mxu",
+       "lane": "compute:mxu",
+       "start_s": 1.991072980169703e-05,
+       "end_s": 2.0244063135030364e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory:local",
+       "lane": "memory:local",
+       "start_s": 1.991072980169703e-05,
+       "end_s": 2.005872980169703e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory:hbm",
+       "lane": "memory:hbm",
+       "start_s": 1.991072980169703e-05,
+       "end_s": 2.1535345186312415e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:hbm_attachment",
+       "lane": "link:hbm_attachment",
+       "start_s": 1.991072980169703e-05,
+       "end_s": 2.0703037494004725e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:logic_controller_to_bank",
+       "lane": "link:logic_controller_to_bank",
+       "start_s": 1.991072980169703e-05,
+       "end_s": 2.0657309488206048e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory_completion",
+       "lane": "memory_completion",
+       "start_s": 2.1535345186312415e-05,
+       "end_s": 2.1618653904261134e-05,
+       "role": "causal_completion"
+      }
+     ],
+     "hidden_by_overlap_s": 3.640733532662861e-06
+    },
+    {
+     "index": 10,
+     "name": "L0.attn.tp_allreduce",
+     "kind": "collective",
+     "layer": 0,
+     "units": [
+      "interconnect"
+     ],
+     "start_s": 2.1618653904261134e-05,
+     "end_s": 2.1659453904261136e-05,
+     "time_s": 4.08e-08,
+     "bound_by": "interconnect",
+     "overlap": true,
+     "terms_s": {
+      "interconnect": 4.08e-08
+     },
+     "composition": "rebuilt",
+     "core_s": 4.08e-08,
+     "units_concurrent": true,
+     "segments": [
+      {
+       "term": "interconnect",
+       "lane": "interconnect",
+       "start_s": 2.1618653904261134e-05,
+       "end_s": 2.1659453904261136e-05,
+       "role": "overlapped"
+      }
+     ],
+     "hidden_by_overlap_s": 0.0
+    },
+    {
+     "index": 11,
+     "name": "L0.attn_residual_add",
+     "kind": "vector",
+     "layer": 0,
+     "units": [
+      "vpu"
+     ],
+     "start_s": 2.1659453904261136e-05,
+     "end_s": 2.1793019032466263e-05,
+     "time_s": 1.335651282051282e-07,
+     "bound_by": "memory:hbm",
+     "overlap": true,
+     "terms_s": {
+      "compute:vpu": 4.1025641025641025e-08,
+      "memory:hbm": 7.384615384615384e-08,
+      "link:hbm_attachment": 4.615384615384615e-09,
+      "link:logic_controller_to_bank": 4.349007882576787e-09,
+      "memory_completion": 5.971897435897435e-08
+     },
+     "composition": "rebuilt",
+     "core_s": 7.384615384615384e-08,
+     "units_concurrent": true,
+     "segments": [
+      {
+       "term": "compute:vpu",
+       "lane": "compute:vpu",
+       "start_s": 2.1659453904261136e-05,
+       "end_s": 2.1700479545286776e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory:hbm",
+       "lane": "memory:hbm",
+       "start_s": 2.1659453904261136e-05,
+       "end_s": 2.173330005810729e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:hbm_attachment",
+       "lane": "link:hbm_attachment",
+       "start_s": 2.1659453904261136e-05,
+       "end_s": 2.166406928887652e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:logic_controller_to_bank",
+       "lane": "link:logic_controller_to_bank",
+       "start_s": 2.1659453904261136e-05,
+       "end_s": 2.1663802912143712e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory_completion",
+       "lane": "memory_completion",
+       "start_s": 2.173330005810729e-05,
+       "end_s": 2.1793019032466263e-05,
+       "role": "causal_completion"
+      }
+     ],
+     "hidden_by_overlap_s": 4.9990033523602416e-08
+    },
+    {
+     "index": 12,
+     "name": "L0.post_attn_norm",
+     "kind": "vector",
+     "layer": 0,
+     "units": [
+      "vpu"
+     ],
+     "start_s": 2.1793019032466263e-05,
+     "end_s": 2.2044693135030364e-05,
+     "time_s": 2.516741025641026e-07,
+     "bound_by": "compute:vpu:mul",
+     "overlap": true,
+     "terms_s": {
+      "compute:vpu": 1.642628205128205e-07,
+      "memory:hbm": 7.384615384615384e-08,
+      "link:hbm_attachment": 6.153846153846154e-09,
+      "link:logic_controller_to_bank": 5.798677176769049e-09,
+      "memory_completion": 8.741128205128208e-08
+     },
+     "composition": "rebuilt",
+     "core_s": 1.642628205128205e-07,
+     "units_concurrent": true,
+     "segments": [
+      {
+       "term": "compute:vpu",
+       "lane": "compute:vpu",
+       "start_s": 2.1793019032466263e-05,
+       "end_s": 2.1957281852979083e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory:hbm",
+       "lane": "memory:hbm",
+       "start_s": 2.1793019032466263e-05,
+       "end_s": 2.1866865186312418e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:hbm_attachment",
+       "lane": "link:hbm_attachment",
+       "start_s": 2.1793019032466263e-05,
+       "end_s": 2.179917287862011e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:logic_controller_to_bank",
+       "lane": "link:logic_controller_to_bank",
+       "start_s": 2.1793019032466263e-05,
+       "end_s": 2.1798817709643033e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory_completion",
+       "lane": "memory_completion",
+       "start_s": 2.1957281852979083e-05,
+       "end_s": 2.2044693135030364e-05,
+       "role": "causal_completion"
+      }
+     ],
+     "hidden_by_overlap_s": 8.579867717676906e-08
+    },
+    {
+     "index": 13,
+     "name": "L0.mlp.gate_up.gemm_epilogue",
+     "kind": "fused",
+     "layer": 0,
+     "units": [
+      "mxu",
+      "vpu"
+     ],
+     "start_s": 2.2044693135030364e-05,
+     "end_s": 4.461323409139029e-05,
+     "time_s": 2.2568540956359925e-05,
+     "bound_by": "memory:hbm",
+     "overlap": false,
+     "terms_s": {
+      "compute:mxu": 5.21025641025641e-06,
+      "compute:vpu": 7.794871794871795e-07,
+      "logic_ingress:mxu": 2.666666666666667e-06,
+      "memory:hbm": 1.2824615384615385e-05,
+      "memory:local": 1.032e-06,
+      "link:hbm_attachment": 6.4015384615384615e-06,
+      "link:logic_controller_to_bank": 6.032073933134004e-06,
+      "memory_completion": 5.551531533428654e-08
+     },
+     "composition": "rebuilt_serial",
+     "core_s": 1.9846358974358972e-05,
+     "units_concurrent": false,
+     "segments": [
+      {
+       "term": "compute:mxu",
+       "lane": "compute:mxu",
+       "start_s": 2.2044693135030364e-05,
+       "end_s": 2.7254949545286773e-05,
+       "role": "serial"
+      },
+      {
+       "term": "logic_ingress:mxu",
+       "lane": "compute:mxu",
+       "start_s": 2.2044693135030364e-05,
+       "end_s": 2.471135980169703e-05,
+       "role": "serial"
+      },
+      {
+       "term": "compute:vpu",
+       "lane": "compute:vpu",
+       "start_s": 2.7254949545286773e-05,
+       "end_s": 2.8034436724773955e-05,
+       "role": "serial"
+      },
+      {
+       "term": "memory:hbm",
+       "lane": "memory:hbm",
+       "start_s": 2.8034436724773955e-05,
+       "end_s": 4.085905210938934e-05,
+       "role": "serial"
+      },
+      {
+       "term": "memory:local",
+       "lane": "memory:local",
+       "start_s": 4.085905210938934e-05,
+       "end_s": 4.1891052109389336e-05,
+       "role": "serial"
+      },
+      {
+       "term": "link:hbm_attachment",
+       "lane": "link:hbm_attachment",
+       "start_s": 2.8034436724773955e-05,
+       "end_s": 3.443597518631242e-05,
+       "role": "serial_link"
+      },
+      {
+       "term": "link:logic_controller_to_bank",
+       "lane": "link:logic_controller_to_bank",
+       "start_s": 2.8034436724773955e-05,
+       "end_s": 3.4066510657907957e-05,
+       "role": "serial_link"
+      },
+      {
+       "term": "memory_completion",
+       "lane": "memory_completion",
+       "start_s": 4.1891052109389336e-05,
+       "end_s": 4.194656742472362e-05,
+       "role": "causal_completion"
+      },
+      {
+       "term": "serial_unattributed",
+       "lane": "serial_unattributed",
+       "start_s": 4.194656742472362e-05,
+       "end_s": 4.461323409139029e-05,
+       "role": "residual"
+      }
+     ],
+     "hidden_by_overlap_s": 0.0
+    },
+    {
+     "index": 14,
+     "name": "L0.mlp.down",
+     "kind": "matmul",
+     "layer": 0,
+     "units": [
+      "mxu"
+     ],
+     "start_s": 4.461323409139029e-05,
+     "end_s": 5.101297768113388e-05,
+     "time_s": 6.399743589743589e-06,
+     "bound_by": "memory:hbm",
+     "overlap": true,
+     "terms_s": {
+      "compute:mxu": 2.605128205128205e-06,
+      "logic_ingress:mxu": 1.3333333333333334e-06,
+      "memory:local": 5.92e-07,
+      "memory:hbm": 6.350769230769231e-06,
+      "link:hbm_attachment": 3.1646153846153847e-06,
+      "link:logic_controller_to_bank": 2.9819697381534838e-06,
+      "memory_completion": 4.897435897435833e-08
+     },
+     "composition": "rebuilt",
+     "core_s": 6.350769230769231e-06,
+     "units_concurrent": true,
+     "segments": [
+      {
+       "term": "compute:mxu",
+       "lane": "compute:mxu",
+       "start_s": 4.461323409139029e-05,
+       "end_s": 4.72183622965185e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "logic_ingress:mxu",
+       "lane": "compute:mxu",
+       "start_s": 4.461323409139029e-05,
+       "end_s": 4.5946567424723626e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory:local",
+       "lane": "memory:local",
+       "start_s": 4.461323409139029e-05,
+       "end_s": 4.5205234091390286e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory:hbm",
+       "lane": "memory:hbm",
+       "start_s": 4.461323409139029e-05,
+       "end_s": 5.096400332215952e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:hbm_attachment",
+       "lane": "link:hbm_attachment",
+       "start_s": 4.461323409139029e-05,
+       "end_s": 4.777784947600567e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:logic_controller_to_bank",
+       "lane": "link:logic_controller_to_bank",
+       "start_s": 4.461323409139029e-05,
+       "end_s": 4.759520382954377e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory_completion",
+       "lane": "memory_completion",
+       "start_s": 5.096400332215952e-05,
+       "end_s": 5.101297768113388e-05,
+       "role": "causal_completion"
+      }
+     ],
+     "hidden_by_overlap_s": 1.0677046661230406e-05
+    },
+    {
+     "index": 15,
+     "name": "L0.mlp.tp_allreduce",
+     "kind": "collective",
+     "layer": 0,
+     "units": [
+      "interconnect"
+     ],
+     "start_s": 5.101297768113388e-05,
+     "end_s": 5.105377768113388e-05,
+     "time_s": 4.08e-08,
+     "bound_by": "interconnect",
+     "overlap": true,
+     "terms_s": {
+      "interconnect": 4.08e-08
+     },
+     "composition": "rebuilt",
+     "core_s": 4.08e-08,
+     "units_concurrent": true,
+     "segments": [
+      {
+       "term": "interconnect",
+       "lane": "interconnect",
+       "start_s": 5.101297768113388e-05,
+       "end_s": 5.105377768113388e-05,
+       "role": "overlapped"
+      }
+     ],
+     "hidden_by_overlap_s": 0.0
+    },
+    {
+     "index": 16,
+     "name": "L0.mlp_residual_add",
+     "kind": "vector",
+     "layer": 0,
+     "units": [
+      "vpu"
+     ],
+     "start_s": 5.105377768113388e-05,
+     "end_s": 5.118734280933901e-05,
+     "time_s": 1.335651282051282e-07,
+     "bound_by": "memory:hbm",
+     "overlap": true,
+     "terms_s": {
+      "compute:vpu": 4.1025641025641025e-08,
+      "memory:hbm": 7.384615384615384e-08,
+      "link:hbm_attachment": 4.615384615384615e-09,
+      "link:logic_controller_to_bank": 4.349007882576787e-09,
+      "memory_completion": 5.971897435897435e-08
+     },
+     "composition": "rebuilt",
+     "core_s": 7.384615384615384e-08,
+     "units_concurrent": true,
+     "segments": [
+      {
+       "term": "compute:vpu",
+       "lane": "compute:vpu",
+       "start_s": 5.105377768113388e-05,
+       "end_s": 5.109480332215952e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory:hbm",
+       "lane": "memory:hbm",
+       "start_s": 5.105377768113388e-05,
+       "end_s": 5.112762383498003e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:hbm_attachment",
+       "lane": "link:hbm_attachment",
+       "start_s": 5.105377768113388e-05,
+       "end_s": 5.1058393065749265e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "link:logic_controller_to_bank",
+       "lane": "link:logic_controller_to_bank",
+       "start_s": 5.105377768113388e-05,
+       "end_s": 5.105812668901646e-05,
+       "role": "overlapped"
+      },
+      {
+       "term": "memory_completion",
+       "lane": "memory_completion",
+       "start_s": 5.112762383498003e-05,
+       "end_s": 5.118734280933901e-05,
+       "role": "causal_completion"
+      }
+     ],
+     "hidden_by_overlap_s": 4.9990033523602416e-08
+    }
+   ]
+  }
+ ],
+ "pipeline": null
+}

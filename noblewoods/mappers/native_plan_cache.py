@@ -26,7 +26,12 @@ def _key(ops, units, homes, local, budgets, kind):
              access.read_bytes, access.write_bytes, access.operand_bytes, homes[access.tensor.name].name)
             for access in op.accesses
         )
-        members.append((tuple(getattr(op, name) for name in _OPERATION_FIELDS), tuple(op.vector_ops.items()), operands))
+        reduction = op.softmax_reduction
+        if reduction is not None and reduction.key_ranges:
+            reduction = replace(reduction, key_ranges=tuple(
+                (str(aliases[name]), lo, hi) for name, lo, hi in reduction.key_ranges))
+        members.append((tuple(reduction if name == "softmax_reduction" else getattr(op, name)
+                              for name in _OPERATION_FIELDS), tuple(op.vector_ops.items()), operands))
     problem = kind, tuple(members), tuple(unit.name for unit in units), local.name, tuple(budgets.items())
     return problem, tuple(aliases)
 
@@ -65,7 +70,12 @@ def _rebind(groups, old_ops, old_tensors, op_names, tensors, homes, kind):
             level: {names[name]: traffic for name, traffic in by_tensor.items()}
             for level, by_tensor in member.accesses.items()
         }) for member in group.members)
-        rebound.append(replace(group, plan=plan, members=members))
+        stream = group.cache_stream
+        if stream:
+            from noblewoods.cache_stream import rename_program
+
+            stream = rename_program(stream, names)
+        rebound.append(replace(group, plan=plan, members=members, cache_stream=stream))
     return tuple(rebound)
 
 

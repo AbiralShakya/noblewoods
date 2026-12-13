@@ -1,0 +1,69 @@
+{
+  "what": "third_party/hotspot/install.sh run in a fresh ubuntu:24.04 container (apt, clone, patch, build), compared with the host install",
+  "command": "docker run --rm -v <repo>/third_party/hotspot:/src:ro ubuntu:24.04 bash -c 'cp -r /src /tmp/hs && rm -rf /tmp/hs/install && /tmp/hs/install.sh /tmp/prefix'",
+  "image": "ubuntu@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391",
+  "date_utc": "2026-12-08T23:49:22+00:00",
+  "wall_seconds_total": 36.1,
+  "container_manifest": {
+    "tool": "HotSpot",
+    "version": "7.0",
+    "repo": "https://github.com/uvahotspot/HotSpot.git",
+    "tag": "v7.0",
+    "commit": "9f92256f7a45db6057c809e94fcd224ddad9157a",
+    "make_flags": "SUPERLU=1",
+    "patches": [
+      {
+        "name": "0001-detailed3d-package-vertical-links.patch",
+        "sha256": "efce3d321e7da58a85d1b717bcffe46a9700e7d1215024c65c529312b69ce986"
+      },
+      {
+        "name": "0002-superlu-symmetric-ordering.patch",
+        "sha256": "b5f25cac84e74fe7b519919a45f98c36fcb8e813b3b9102687301a26aaff7f21"
+      }
+    ],
+    "binaries": {
+      "hotspot": {
+        "path": "bin/hotspot",
+        "sha256": "f72b0a9d0990b606faf58afb82ba739bac18c16f9b424aab9f9c2f1fbb88aec8",
+        "patched": true
+      },
+      "hotspot-upstream": {
+        "path": "bin/hotspot-upstream",
+        "sha256": "e4358b46794ebc00f07102d13b3ca687507834a1784eba135d26d1d493d334b4",
+        "patched": false
+      }
+    },
+    "packages": {
+      "libsuperlu-dev": "6.0.1+dfsg1-1build1",
+      "libblas-dev": "3.12.0-3build1.1",
+      "gcc": "4:13.2.0-7ubuntu1"
+    },
+    "pinned": true,
+    "compiler": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+    "platform": "Linux 6.8.0-147-generic #147-Ubuntu SMP PREEMPT_DYNAMIC Thu Sep 24 11:33:16 UTC 2026 x86_64 GNU/Linux",
+    "os_release": "Ubuntu 24.04.5 LTS",
+    "built_utc": "2026-12-08T23:48:13+00:00",
+    "build_seconds": 12,
+    "command": "third_party/hotspot/install.sh /tmp/prefix"
+  },
+  "host_manifest_binaries": {
+    "hotspot": {
+      "path": "bin/hotspot",
+      "sha256": "f72b0a9d0990b606faf58afb82ba739bac18c16f9b424aab9f9c2f1fbb88aec8",
+      "patched": true
+    },
+    "hotspot-upstream": {
+      "path": "bin/hotspot-upstream",
+      "sha256": "e4358b46794ebc00f07102d13b3ca687507834a1784eba135d26d1d493d334b4",
+      "patched": false
+    }
+  },
+  "binaries_identical": {
+    "hotspot": true,
+    "hotspot-upstream": true
+  },
+  "example3_steady_md5": {
+    "container": "74ee30017e0add76d8027b1db4b0d2f1",
+    "host": "74ee30017e0add76d8027b1db4b0d2f1"
+  }
+}

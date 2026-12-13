@@ -87,11 +87,13 @@ from __future__ import annotations
 import math
 import struct
 import warnings
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Dict, Iterable, List, Literal, Mapping, Optional, Sequence, Tuple
 
-from noblewoods.ir import FORMAT_BITS, Access, Op, Scenario, SoftmaxReduction, Tensor, Workload
+from noblewoods.ir import FORMAT_BITS, Access, Op, RotaryTable, Scenario, SoftmaxReduction, Tensor, VectorAccess, Workload
+from workloads.expert_routing import Law, PROBS, FIELD as ROUTING_FIELD, inclusion, layer_map, peak_bounds, routing_options
 from workloads.hf import _QKV, AttentionSpec, LayerSpec, LinearAttentionSpec, MLPSpec, ModelConfig
+from workloads.training import OPERAND_CAST_FORMATS, gradient_bucket, materialize_matrix_inputs, muon_polynomial
 
 __all__ = [
     "BuildOptions",
@@ -169,6 +171,7 @@ class BuildOptions:
     sampling_implementation: str = "streaming"
     sampling_policy: str = "categorical"
     sampling_temperature: float = 1.0
+    expert_routing: Optional[Mapping[str, Any]] = None
 
 
 def _dim(x: float) -> int:
@@ -203,7 +206,7 @@ def expected_unique_experts(n_experts: int, top_k: int, n_tokens: float,
 def _check_probs(q: Sequence[float], n_experts: int, top_k: int) -> None:
     if len(q) != n_experts:
         raise ValueError(f"expert_probs has {len(q)} entries for {n_experts} experts")
-    if any(x < 0.0 or x > 1.0 for x in q):
+    if any(not math.isfinite(x) or x < 0.0 or x > 1.0 for x in q):
         raise ValueError("expert_probs entries are probabilities in [0, 1]")
     if abs(sum(q) - top_k) > 1e-6 * max(1, top_k):
         raise ValueError(f"expert_probs must sum to top_k={top_k} (got {sum(q)})")
@@ -215,12 +218,12 @@ def _check_probs(q: Sequence[float], n_experts: int, top_k: int) -> None:
 
 
 # Optimizer element operations per parameter, as the sequence of primitive steps (class names):
-# AdamW: m = b1 m + (1-b1) g; v = b2 v + (1-b2) g^2; bias corrections; p -= lr (m^ / (sqrt(v^) + eps) + wd p);
-# cast the fp32 master to the weight format.
-_ADAMW_STEPS = ("fma", "mul", "fma", "mul", "mul", "rsqrt", "div", "fma", "fma", "convert")
-# Muon: momentum M = mu M + G and the Nesterov input G + mu M; update p -= lr (scale O + wd p); cast.
-_MUON_MOMENTUM_STEPS = ("fma", "fma")
-_MUON_UPDATE_STEPS = ("mul", "fma", "fma", "convert")
+# AdamW uses a precomputed step size, variance correction and decoupled decay multiplier.
+# sqrt(v^) is represented by reciprocal of rsqrt(v^) on the vector instruction model.
+_ADAMW_STEPS = ("add", "fma", "mul", "mul", "fma", "mul", "rsqrt", "div", "add", "div", "mul", "fma")
+# Muon uses m = lerp(m, g, 1-mu) and x = lerp(g, m, mu).
+_MUON_MOMENTUM_STEPS = ("add", "fma", "add", "fma")
+_MUON_UPDATE_STEPS = ("mul", "fma")
 
 
 def _steps(steps: Sequence[str], n: float) -> Dict[str, float]:
@@ -346,9 +349,17 @@ class _Ctx:
     compute: str
     weight_mode: str                 # "checkpoint" or a format name
     training: bool
+    serial_training: bool
+    layer_pipeline: bool
+    expert_identifier_bytes: int
     opt: BuildOptions = field(default_factory=BuildOptions)
     state: Optional[str] = None      # explicit Scenario override of recurrent-state formats
     optimizer_fmt: Optional[str] = None
+    expert_laws: Dict[int, Law] = field(default_factory=dict)
+
+    @property
+    def dense_training_accounting(self) -> bool:
+        return self.training and not self.layer_pipeline
 
     @property
     def vector_fmt(self) -> str:
@@ -372,10 +383,20 @@ class _Builder:
         self.t: Dict[str, Tensor] = {}
         self.w: Dict[str, _WInfo] = {}
         self.collectives: Dict[str, Dict[str, Any]] = {}
+        self.gradient_sync_ops: Tuple[str, ...] = ()
         self.recompute: set = set()        # matmuls re-run in backward (flash-style score GEMMs)
+        self.attention_replay: Dict[str, Tuple[Op, Op]] = {}
+        self.attention_gradients: Dict[str, Tuple[Tensor, float, int]] = {}
+        self.linear_vectors: set[str] = set()
+        self.rotary_factors: Dict[str, Tensor] = {}
+        self.rms_backward: Dict[str, Tensor] = {}
+        self.gated_silu: set[str] = set()
+        self.projection_biases: set[str] = set()
         self.weight_operand: Dict[str, float] = {}   # GEMM -> weight-operand bytes moved by a gather (experts)
         self.moe_shapes: Dict[str, Dict[str, Any]] = {}
         self.expert_banks: Dict[str, Dict[str, Any]] = {}
+        self.expert_sites = []
+        self.expert_bounds = {}
         self.prefix = ""
         self.layer: Optional[int] = None
         self.serving_region: Optional[str] = None
@@ -384,7 +405,10 @@ class _Builder:
         self.unique_experts: Dict[str, float] = {}
         self.assumptions: List[str] = []
         self.sampling: Dict[str, Any] = {}
+        self.kv_growth: Dict[str, Any] = {}
         self.stage_send_width = 0          # activation vectors per token crossing a PP boundary
+        self.stage_input: Optional[Tensor] = None
+        self.stage_output: Optional[Tensor] = None
 
     # ---- tensors ------------------------------------------------------------------------
     def tensor(self, name: str, cls: str, nbytes: float, fmt: str, shared: bool = True,
@@ -534,7 +558,9 @@ class _Builder:
                cfmt: Optional[str] = None,
                dependency: Tuple[str, ...] = (),
                softmax_reduction: Optional[SoftmaxReduction] = None,
-               projection_epilogue: Optional[Literal["gated_pair", "pointwise", "row_sample"]] = None) -> Op:
+               projection_epilogue: Optional[Literal["gated_pair", "pointwise", "row_sample"]] = None,
+               vector_schedule: Optional[str] = None,
+               vector_accesses: Tuple[VectorAccess, ...] = (), rotary_table: Optional[RotaryTable] = None) -> Op:
         """Vector op; ``shape = (rows, row length)``: the reduced dimension for softmax / norms, the elements per
         row for elementwise ops (IR convention: m = rows, n = row length, count = instances)."""
         accesses = [Access(t, read_bytes=b) for t, b in ins]
@@ -544,7 +570,8 @@ class _Builder:
                           accesses=tuple(accesses), fusion_group=fusion, compute_fmt=cfmt or self.c.vector_fmt,
                           vector_dependency=dependency,
                           m=_dim(shape[0]), n=_dim(shape[1]), count=max(1, int(count)),
-                          softmax_reduction=softmax_reduction, projection_epilogue=projection_epilogue)
+                          softmax_reduction=softmax_reduction, projection_epilogue=projection_epilogue,
+                          vector_schedule=vector_schedule, vector_accesses=vector_accesses, rotary_table=rotary_table)
 
     def gather(self, nm: str, rows: float, row_bytes: float, *, src: Sequence[Tuple[Tensor, float]],
                outs: Iterable[Tuple[Tensor, float]] = (), fusion: Optional[str] = None,
@@ -556,16 +583,25 @@ class _Builder:
                           fusion_group=fusion, compute_fmt=self.c.vector_fmt)
 
     def collective(self, nm: str, pattern: str, payload: float, group: int, axis: str,
-                   phase: Optional[str] = None, *, accesses: Sequence[Access] = ()) -> Optional[Op]:
+                   phase: Optional[str] = None, *, accesses: Sequence[Access] = (),
+                   operand: Optional[Tensor] = None) -> Optional[Op]:
         """``payload`` is the per-participant buffer in nccl-tests' convention (all_reduce: the buffer;
         all_gather: the gathered output; reduce_scatter: the input; all_to_all: the send buffer; p2p: the
         message); the evaluator applies the algorithm."""
         if group <= 1 or payload <= 0:
             return None
-        op = self._emit(kind="collective", name=self.name(nm), flops=0.0, collective=pattern,  # type: ignore[arg-type]
-                        collective_bytes=float(payload), phase=phase or self.c.phase, accesses=tuple(accesses))
-        self.collectives[op.name] = {"axis": axis, "group_size": group, "payload_bytes": float(payload)}
-        return op
+
+        def wire(name, operation, buffers=()):
+            op = self._emit(kind="collective", name=self.name(name), flops=float(), collective=operation,
+                            collective_bytes=float(payload), phase=phase or self.c.phase, accesses=buffers)
+            self.collectives[op.name] = {"axis": axis, "group_size": group, "payload_bytes": float(payload)}
+            return op
+
+        if self.c.opt.expert_routing is not None:
+            from workloads.routed_expert_ops import pair_collective
+
+            return pair_collective(self, nm, pattern, payload, operand, accesses, wire)
+        return wire(nm, pattern, tuple(accesses))
 
 
 # --------------------------------------------------------------------------------------
@@ -637,7 +673,32 @@ def _div(n: int, tp: int, what: str) -> int:
 def _norm(b: _Builder, key: str, rows: float, width: float, x: Tensor, out: Tensor,
           weight: Optional[Tensor]) -> None:
     ins = [(x, x.bytes)] + ([(weight, weight.bytes * b.c.mb)] if weight is not None else [])
-    b.vector(f"{key}", _rms(rows, width), shape=(rows, width), ins=ins, outs=[(out, out.bytes)], fusion=b.name(f"{key}.norm"))
+    if b.c.dense_training_accounting and x != out and weight is not None:
+        inverse = b.act(f"{key}_inverse_rms", rows, fmt="fp32")
+        elements = rows * width
+        work = _v(mul=3 * elements + rows, reduce=elements - rows, add=rows, rsqrt=rows)
+        op = b.vector(key, work, shape=(rows, width), ins=ins, outs=[(out, out.bytes), (inverse, inverse.bytes)],
+                      fusion=b.name(f"{key}.norm"))
+        b.rms_backward[op.name] = inverse
+        return
+    typed = {}
+    typed_rows = weight is not None and rows % b.c.mb == 0
+    instances = b.c.mb if typed_rows else 1
+    if typed_rows:
+        scale = (VectorAccess(1, "read", "n", group_indices=int(width), group_stride_bytes=0)
+                 if instances > 1 else VectorAccess(1, "read", "n"))
+        typed = {"count": instances, "vector_schedule": "rms", "vector_accesses": (
+            VectorAccess(0, "read", "mn"), scale, VectorAccess(2, "write", "mn"),
+        )}
+    b.vector(f"{key}", _rms(rows, width), shape=(rows / instances, width), ins=ins, outs=[(out, out.bytes)],
+             fusion=b.name(f"{key}.norm"), **typed)
+
+
+def _projection_bias(b: _Builder, key: str, rows: int, width: int, full_width: int, output: Tensor) -> None:
+    bias = b.weight(key, "vector", width, full_width, is_matrix=False, tp_sharded=width != full_width)
+    op = b.vector(key, _v(add=rows * width), shape=(rows, width), ins=[(bias, bias.bytes * b.c.mb)],
+                  rw=[(output, output.bytes, output.bytes)])
+    b.projection_biases.add(op.name)
 
 
 def _attention(b: _Builder, ls: LayerSpec, a: AttentionSpec, x: Tensor, xk: Tensor, xv: Tensor,
@@ -655,24 +716,31 @@ def _attention(b: _Builder, ls: LayerSpec, a: AttentionSpec, x: Tensor, xk: Tens
     ep = b.name
 
     # ---- projections
-    wq = b.weight("attn.q_proj", "attn", d * h * hd * qmul + (h * hd if a.q_bias else 0),
-                  d * full_q * qmul + (full_q if a.q_bias else 0), matrices=[(full_q * qmul, d, 1)], tp_sharded=shard_q)
+    packed_q_bias = a.q_bias and not c.dense_training_accounting
+    wq = b.weight("attn.q_proj", "attn", d * h * hd * qmul + (h * hd if packed_q_bias else 0),
+                  d * full_q * qmul + (full_q if packed_q_bias else 0), matrices=[(full_q * qmul, d, 1)], tp_sharded=shard_q)
     q = b.act("attn_q", tok * h * hd * qmul)
     b.matmul("q_proj", tok, h * hd * qmul, d, w=wq, component="attn", ins=[(x, x.bytes)], outs=[(q, q.bytes)],
              fusion=ep("q_proj.gemm_epilogue"))
-    if a.q_bias:
+    if packed_q_bias:
         b.vector("q_proj.bias", _v(add=tok * h * hd), shape=(tok, h * hd), fusion=ep("q_proj.gemm_epilogue"),
                  projection_epilogue="pointwise")
+    elif a.q_bias:
+        _projection_bias(b, "q_proj.bias", tok, h * hd, full_q, q)
     kvp = []
     for nm, xin, bias in (("k_proj", xk, a.k_bias), ("v_proj", xv, a.v_bias)):
-        wk = b.weight(f"attn.{nm}", "attn", d * kv * hd + (kv * hd if bias else 0), d * full_kv + (full_kv if bias else 0),
+        packed_bias = bias and not c.dense_training_accounting
+        wk = b.weight(f"attn.{nm}", "attn", d * kv * hd + (kv * hd if packed_bias else 0),
+                      d * full_kv + (full_kv if packed_bias else 0),
                       matrices=[(full_kv, d, 1)], tp_sharded=a.n_kv_heads % tp == 0 and tp > 1)
         o = b.act(f"attn_{nm[0]}", tok * kv * hd)
         b.matmul(nm, tok, kv * hd, d, w=wk, component="attn", ins=[(xin, xin.bytes)], outs=[(o, o.bytes)],
                  fusion=ep(f"{nm}.gemm_epilogue"))
-        if bias:
+        if packed_bias:
             b.vector(f"{nm}.bias", _v(add=tok * kv * hd), shape=(tok, kv * hd), fusion=ep(f"{nm}.gemm_epilogue"),
                      projection_epilogue="pointwise")
+        elif bias:
+            _projection_bias(b, f"{nm}.bias", tok, kv * hd, full_kv, o)
         kvp.append(o)
     k_new, v_new = kvp
 
@@ -706,8 +774,22 @@ def _attention(b: _Builder, ls: LayerSpec, a: AttentionSpec, x: Tensor, xk: Tens
                  ins=[(q, q.bytes), (k_new, k_new.bytes), (v_new, v_new.bytes), (wsc, wsc.bytes)],
                  outs=[(q, q.bytes), (k_new, k_new.bytes), (v_new, v_new.bytes)], fusion=ep("qk_clip.norm"))
     if a.rotary_dim:
-        b.vector("rope", _v(rotate=tok * (h + kv) * a.rotary_dim), shape=(tok * (h + kv), a.rotary_dim), ins=[(q, q.bytes), (k_new, k_new.bytes)],
-                 outs=[(q, q.bytes), (k_new, k_new.bytes)], fusion=ep("rope"))
+        table = (RotaryTable((h, kv), cfg.max_position_embeddings, S - T, T)
+                 if not c.training and qmul == 1 and cfg.max_position_embeddings and S <= cfg.max_position_embeddings
+                 and a.rotary_dim % 2 == 0 and S >= T else None)
+        elements = tok * (h + kv) * a.rotary_dim
+        rope_inputs = [(q, q.bytes), (k_new, k_new.bytes)]
+        factors = None
+        if c.dense_training_accounting:
+            factors = b.tensor(f"rotary_factors.{S}x{a.rotary_dim}", "activation", S * a.rotary_dim * _fb(c.act), c.act)
+            rope_inputs.append((factors, factors.bytes))
+        work = _v(mul=2 * elements, add=elements) if c.dense_training_accounting else _v(rotate=elements)
+        rope = b.vector("rope", work, shape=(tok * (h + kv), a.rotary_dim),
+                        ins=rope_inputs, outs=[(q, q.bytes), (k_new, k_new.bytes)],
+                        fusion=ep("rope"), rotary_table=table)
+        b.linear_vectors.add(rope.name)
+        if factors is not None:
+            b.rotary_factors[rope.name] = factors
 
     # ---- KV cache (or saved K/V in training)
     if a.kind == "sliding" and a.window and not c.training:
@@ -716,13 +798,38 @@ def _attention(b: _Builder, ls: LayerSpec, a: AttentionSpec, x: Tensor, xk: Tens
         resident_tokens = S                    # full cache; training keeps every K/V for the backward pass
     kv_cls = "activation" if c.training else "kv_cache"
     kv_bytes_tok = 2 * kv * hd * _fb(c.kv)
-    cache = b.tensor(f"{b.prefix}.kv", kv_cls, B * resident_tokens * kv_bytes_tok, c.kv, shared=False)
-    # each sequence stores its newest min(T, slots) tokens: a prefill longer than the window keeps only the last W
-    # (the reference's sliding cache layer slices the last W - 1 before storing); older ones are never written
-    stored = B * min(T, resident_tokens)
-    b.vector("kv_append", shape=(stored, 2 * kv * hd), vops=_v(convert=2 * stored * kv * hd) if c.kv != c.act else {},
-             ins=[(k_new, k_new.bytes * stored / tok), (v_new, v_new.bytes * stored / tok)],
-             outs=[(cache, stored * kv_bytes_tok)], fusion=ep("kv_append"))
+    plain_training = c.dense_training_accounting and a.kind in ("full", "sliding") and not a.sinks and not a.rel_bias_dim
+    cache = None
+    if not plain_training or c.kv != c.act:
+        cache = b.tensor(f"{b.prefix}.kv", kv_cls, B * resident_tokens * kv_bytes_tok, c.kv, shared=False)
+        if not c.training:
+            b.kv_growth[cache.name] = {"bytes_per_group": B * kv_bytes_tok, "positions_per_group": 1,
+                                       "window": a.window if a.kind == "sliding" else None}
+        # each sequence stores its newest min(T, slots) tokens: a prefill longer than the window keeps only the last W
+        # (the reference's sliding cache layer slices the last W - 1 before storing); older ones are never written
+        copied = min(T, resident_tokens)
+        stored = B * copied
+        kv_views = {}
+        start = (S - copied) % resident_tokens if resident_tokens else 0
+        offset = start * kv_bytes_tok
+        input_row = kv * hd * _fb(c.act)
+        if copied and float(input_row).is_integer() and float(kv_bytes_tok).is_integer():
+            compact = copied == T
+            source = ({} if compact else {"group_indices": copied, "group_stride_bytes": int(T * input_row),
+                                          "offset_bytes": int((T - copied) * input_row)})
+            row_extent = int(resident_tokens * kv_bytes_tok)
+            destination = {"offset_bytes": int(offset)}
+            if B > 1 and (copied != resident_tokens or start):
+                destination.update(group_indices=copied, group_stride_bytes=row_extent)
+            if start + copied > resident_tokens:
+                destination.update(wrap_bytes=row_extent)
+            kv_views = {"vector_schedule": "row_copy", "vector_accesses": (
+                VectorAccess(0, "read", "m", kv * hd, **source), VectorAccess(1, "read", "m", kv * hd, **source),
+                VectorAccess(2, "write", "m", 2 * kv * hd, **destination),
+            )}
+        b.vector("kv_append", shape=(stored, 2 * kv * hd), vops=_v(convert=2 * stored * kv * hd) if c.kv != c.act else {},
+                 ins=[(k_new, k_new.bytes * stored / tok), (v_new, v_new.bytes * stored / tok)],
+                 outs=[(cache, stored * kv_bytes_tok)], fusion=ep("kv_append"), **kv_views)
 
     # ---- which keys each query sees
     def keys_decode() -> float:
@@ -767,8 +874,8 @@ def _attention(b: _Builder, ls: LayerSpec, a: AttentionSpec, x: Tensor, xk: Tens
 
     # ---- where K and V are read from: the cache (decode: the keys the query sees; prefill: all S), or, for a
     # windowed prefill longer than the window, the fresh projections (the W-slot cache never holds all S tokens)
-    k_src: Tensor = cache
-    v_src: Tensor = cache
+    k_src = cache if cache is not None else k_new
+    v_src = cache if cache is not None else v_new
     if c.phase == "decode":
         k_bytes = v_bytes = B * n_keys * kv_bytes_tok / 2.0
     elif resident_tokens < S:
@@ -791,12 +898,15 @@ def _attention(b: _Builder, ls: LayerSpec, a: AttentionSpec, x: Tensor, xk: Tens
         b.matmul("indexer_proj", tok, ix_out_chip, d, w=wix, component="attn",
                  ins=[(x, x.bytes)], outs=[(iq, iq.bytes * ix_out_chip / ix_out)],
                  fusion=ep("indexer_proj.gemm_epilogue"))
-        b.collective("indexer_proj.tp_allgather", "all_gather", iq.bytes, tp, "tp")
+        b.collective("indexer_proj.tp_allgather", "all_gather", iq.bytes, tp, "tp", operand=iq)
         wixn = b.weight("attn.indexer_norms", "vector", 2 * ix.head_dim, 2 * ix.head_dim, is_matrix=False)
         groups_total = math.ceil(S / ix.compress_ratio)
         ik_fmt = c.kv
         icache = b.tensor(f"{b.prefix}.index_k", kv_cls, B * groups_total * ix.n_kv_heads * ix.head_dim * _fb(ik_fmt),
                           ik_fmt, shared=False)
+        if not c.training:
+            b.kv_growth[icache.name] = {"bytes_per_group": B * ix.n_kv_heads * ix.head_dim * _fb(ik_fmt),
+                                        "positions_per_group": ix.compress_ratio, "window": None}
         # keys of the unfinished group wait (uncompressed) until the group completes: r - 1 slots per sequence
         tail = b.tensor(f"{b.prefix}.index_tail", "recurrent_state" if not c.training else "activation",
                         B * (ix.compress_ratio - 1) * ix.n_kv_heads * ix.head_dim * _fb(ik_fmt), ik_fmt, shared=False)
@@ -873,31 +983,45 @@ def _attention(b: _Builder, ls: LayerSpec, a: AttentionSpec, x: Tensor, xk: Tens
     rows = B * h * T
     widen = (tok * h * hd if q.fmt != af else 0.0) + sum(nb / _fb(t.fmt) for t, nb in ((k_src, k_bytes), (v_src, v_bytes))
                                                           if t.fmt != af)
-    if widen:
+    if widen and not (c.serial_training and af in OPERAND_CAST_FORMATS
+                      and all(t.fmt in OPERAND_CAST_FORMATS for t in (q, k_src, v_src))):
         b.vector("attn_operand_convert", _v(convert=widen), shape=(widen / hd, hd), fusion=ep("attention"))
     scores = b.act("attn_scores", rows * n_keys, fmt=c.opt.score_fmt, transient=True)
-    probs = scores if scores.fmt == af else b.act("attn_probs", rows * n_keys, fmt=af, transient=True)
-    mean_keys = _dim(key_sum / max(T, 1))       # keys per query; causal / windowed prefill: the mean over queries
-    b.matmul("qk", g * T, mean_keys, hd, B * kv, flops=2.0 * B * h * hd * key_sum, ins=[(q, q.bytes / qmul), (k_src, k_bytes)],
-             outs=[(scores, scores.bytes)], fusion=ep("attention"), token_dim=False, recompute=True, cfmt=af)
+    save_probs = plain_training and dense
+    probs = (scores if scores.fmt == af and not save_probs
+             else b.act("attn_probs", rows * n_keys, fmt=af, transient=not save_probs))
+    mean_keys = (max(1, math.ceil(key_sum / T)) if plain_training else _dim(key_sum / max(T, 1)))
+    qk = b.matmul("qk", g * T, mean_keys, hd, B * kv, flops=2.0 * B * h * hd * key_sum,
+                  ins=[(q, q.bytes / qmul), (k_src, k_bytes)], outs=[(scores, scores.bytes)],
+                  fusion=ep("attention"), token_dim=False, recompute=not plain_training, cfmt=af)
     width_sum = key_sum + (T * 1.0 if a.sinks else 0.0)
-    cast = _v(convert=B * h * key_sum) if probs is not scores else {}
+    cast = _v(convert=B * h * key_sum) if probs.fmt != scores.fmt else {}
     reduction = None
     if (a.kind in ("full", "sliding") and not c.training and not dense and S >= T
             and not a.sinks and not a.rel_bias_dim and (k_src is cache or T == S)):
         packed = k_src is cache and v_src is cache
         reduction = SoftmaxReduction(mask="sliding" if a.kind == "sliding" else "causal",
                                      query_offset=S - T, key_extent=int(n_keys), query_heads_per_kv=g,
+                                     queries_per_head=T,
                                      key_offset=S - int(n_keys), window=a.window if a.kind == "sliding" else None,
                                      kv_layout="packed" if packed else "separate", working_fmt=scores.fmt)
-    b.vector("softmax", shape=(rows, width_sum / max(T, 1)),
-             vops=_vadd(_softmax(B * h, width_sum), _v(mul=B * h * key_sum), extra_vops, cast),
-             ins=[(scores, scores.bytes)], outs=[(probs, probs.bytes)], fusion=ep("attention"),
-             softmax_reduction=reduction)
+    if plain_training:
+        elements = B * h * key_sum
+        softmax_work = _v(compare=elements - rows + (elements if dense else 0), add=elements,
+                          exp=elements, reduce=elements - rows, div=elements, mul=elements)
+    else:
+        softmax_work = _vadd(_softmax(B * h, width_sum), _v(mul=B * h * key_sum), extra_vops)
+    softmax = b.vector("softmax", shape=(rows, width_sum / max(T, 1)), vops=_vadd(softmax_work, cast),
+                       ins=[(scores, scores.bytes)], outs=[(probs, probs.bytes)], fusion=ep("attention"),
+                       softmax_reduction=reduction)
     ao = b.act("attn_out", tok * h * hd)
-    b.matmul("pv", g * T, hd, mean_keys, B * kv, flops=2.0 * B * h * hd * key_sum,
-             ins=[(probs, probs.bytes), (v_src, v_bytes)], outs=[(ao, ao.bytes)], fusion=ep("attention"),
-             token_dim=False, cfmt=af)
+    pv = b.matmul("pv", g * T, hd, mean_keys, B * kv, flops=2.0 * B * h * hd * key_sum,
+                  ins=[(probs, probs.bytes), (v_src, v_bytes)], outs=[(ao, ao.bytes)], fusion=ep("attention"),
+                  token_dim=False, cfmt=af)
+    if plain_training:
+        b.attention_gradients[softmax.name] = (probs, B * h * key_sum, rows)
+        if not save_probs:
+            b.attention_replay[pv.name] = (qk, softmax)
 
     # ---- output gate and o_proj
     if a.output_gate == "fused_q":
@@ -909,15 +1033,20 @@ def _attention(b: _Builder, ls: LayerSpec, a: AttentionSpec, x: Tensor, xk: Tens
         b.matmul("gate_proj", tok, h * hd, d, w=wg, component="attn", ins=[(x, x.bytes)], outs=[(gt, gt.bytes)],
                  fusion=ep("gate_proj.gemm_epilogue"))
         b.vector("out_gate", shape=(tok, h * hd), vops=_vadd(_sigmoid(tok * h * hd), _v(mul=tok * h * hd)),
-                 ins=[(ao, ao.bytes), (gt, gt.bytes)], outs=[(ao, ao.bytes)], fusion=ep("gate_proj.gemm_epilogue"))
-    wo = b.weight("attn.o_proj", "attn", h * hd * d + (d if a.o_bias else 0), full_q * d + (d if a.o_bias else 0),
+                 ins=[(ao, ao.bytes), (gt, gt.bytes)], outs=[(ao, ao.bytes)], fusion=ep("gate_proj.gemm_epilogue"),
+                 vector_schedule="pointwise", vector_accesses=(VectorAccess(0, "read", "mn"),
+                     VectorAccess(1, "read", "mn"), VectorAccess(2, "write", "mn")))
+    packed_o_bias = a.o_bias and not c.dense_training_accounting
+    wo = b.weight("attn.o_proj", "attn", h * hd * d + (d if packed_o_bias else 0), full_q * d + (d if packed_o_bias else 0),
                   matrices=[(d, full_q, 1)], tp_sharded=shard_q)
     b.matmul("o_proj", tok, d, h * hd, w=wo, component="attn", ins=[(ao, ao.bytes)], outs=[(out, out.bytes)],
              fusion=ep("o_proj.gemm_epilogue"))
-    if a.o_bias:
+    if packed_o_bias:
         b.vector("o_proj.bias", _v(add=tok * d), shape=(tok, d), fusion=ep("o_proj.gemm_epilogue"))
+    elif a.o_bias:
+        _projection_bias(b, "o_proj.bias", tok, d, d, out)
     if shard_q:
-        b.collective("attn.tp_allreduce", "all_reduce", out.bytes, tp, "tp")
+        b.collective("attn.tp_allreduce", "all_reduce", out.bytes, tp, "tp", operand=out)
 
 
 def _gated_deltanet(b: _Builder, ls: LayerSpec, gsp: LinearAttentionSpec, x: Tensor, out: Tensor) -> None:
@@ -1017,7 +1146,7 @@ def _gated_deltanet(b: _Builder, ls: LayerSpec, gsp: LinearAttentionSpec, x: Ten
     b.matmul("out_proj", tok, d, hv * dv, w=wout, component="linear_attn", ins=[(core, core.bytes)],
              outs=[(out, out.bytes)], fusion=ep("out_proj.gemm_epilogue"))
     if sh:
-        b.collective("gdn.tp_allreduce", "all_reduce", out.bytes, tp, "tp")
+        b.collective("gdn.tp_allreduce", "all_reduce", out.bytes, tp, "tp", operand=out)
 
 
 def _dense_mlp(b: _Builder, m: MLPSpec, x: Tensor, out: Tensor, key: str = "mlp", component: str = "mlp",
@@ -1028,24 +1157,35 @@ def _dense_mlp(b: _Builder, m: MLPSpec, x: Tensor, out: Tensor, key: str = "mlp"
     f = _div(f_full, c.tp, f"{key}.intermediate_size")
     ep = b.name
     up_cols = 2 * f if m.gated else f
-    wup = b.weight(f"{key}.gate_up", component, d * up_cols + (up_cols if m.bias else 0),
-                   d * (2 if m.gated else 1) * f_full + ((2 if m.gated else 1) * f_full if m.bias else 0),
+    full_up_cols = 2 * f_full if m.gated else f_full
+    packed_bias = m.bias and not c.dense_training_accounting
+    wup = b.weight(f"{key}.gate_up", component, d * up_cols + (up_cols if packed_bias else 0),
+                   d * full_up_cols + (full_up_cols if packed_bias else 0),
                    matrices=[(f_full, d, 2 if m.gated else 1)], tp_sharded=c.tp > 1)
-    hmid = b.act(f"{key}_up", tok * up_cols, transient=True)
+    hmid = b.act(f"{key}_up", tok * up_cols, transient=not c.dense_training_accounting)
     b.matmul(f"{key}.gate_up", tok, up_cols, d, w=wup, component=component, ins=[(x, x.bytes)],
              outs=[(hmid, hmid.bytes)], fusion=ep(f"{key}.gate_up.gemm_epilogue"))
-    act = b.act(f"{key}_act", tok * f, transient=True)
+    if m.bias and c.dense_training_accounting:
+        _projection_bias(b, f"{key}.gate_up.bias", tok, up_cols, full_up_cols, hmid)
+    act = b.act(f"{key}_act", tok * f, transient=not c.dense_training_accounting)
     vops = _vadd(_act(m.activation, tok * f), _v(mul=tok * f)) if m.gated else _act(m.activation, tok * f)
-    if m.bias:
+    if packed_bias:
         vops = _vadd(vops, _v(add=tok * up_cols))
-    b.vector(f"{key}.act", shape=(tok, f), vops=vops, ins=[(hmid, hmid.bytes)], outs=[(act, act.bytes)],
-             fusion=ep(f"{key}.gate_up.gemm_epilogue"), projection_epilogue="gated_pair" if m.gated else "pointwise")
-    wdn = b.weight(f"{key}.down", component, f * d + (d if m.bias else 0), f_full * d + (d if m.bias else 0),
+    gate = b.vector(f"{key}.act", shape=(tok, f), vops=vops, ins=[(hmid, hmid.bytes)], outs=[(act, act.bytes)],
+             fusion=ep(f"{key}.gate_up.gemm_epilogue"), projection_epilogue="gated_pair" if m.gated else "pointwise",
+             vector_schedule="pointwise", vector_accesses=(
+                 VectorAccess(0, "read", "mn", 2 if m.gated else 1), VectorAccess(1, "write", "mn"),
+             ))
+    if c.training and m.gated and m.activation == "silu":
+        b.gated_silu.add(gate.name)
+    wdn = b.weight(f"{key}.down", component, f * d + (d if packed_bias else 0), f_full * d + (d if packed_bias else 0),
                    matrices=[(d, f_full, 1)], tp_sharded=c.tp > 1)
     b.matmul(f"{key}.down", tok, d, f, w=wdn, component=component, ins=[(act, act.bytes)], outs=[(out, out.bytes)],
              fusion=ep(f"{key}.down.gemm_epilogue"))
+    if m.bias and c.dense_training_accounting:
+        _projection_bias(b, f"{key}.down.bias", tok, d, d, out)
     if allreduce and c.tp > 1:
-        b.collective(f"{key}.tp_allreduce", "all_reduce", out.bytes, c.tp, "tp")
+        b.collective(f"{key}.tp_allreduce", "all_reduce", out.bytes, c.tp, "tp", operand=out)
 
 
 def _moe(b: _Builder, ls: LayerSpec, m: MLPSpec, x: Tensor, out: Tensor) -> None:
@@ -1053,34 +1193,63 @@ def _moe(b: _Builder, ls: LayerSpec, m: MLPSpec, x: Tensor, out: Tensor) -> None
     tp, ep_deg, tok = c.tp, c.ep, c.tok
     E, k = m.n_experts, m.top_k
     if E % ep_deg:
-        raise ValueError(f"num_experts={E} is not divisible by ep={ep_deg}")
+        raise ValueError(f"workload.parallelism.ep: {ep_deg} must divide the {E} experts in physical layer {ls.index}")
     e_chip = E // ep_deg
     etp, span = _ep_layout(tp, ep_deg)                 # expert-TP inside an EP rank; dp replicas per EP group
-    f = _div(m.intermediate, etp, "moe_intermediate_size (expert TP)")
+    f = _div(m.intermediate, etp, "workload.model.moe_intermediate_size (expert TP)")
     nm = b.name
-    # router (replicated)
+    # The joint path routes only the tokens owned by this physical rank.
+    router_tokens = tok // tp if c.opt.expert_routing is not None else tok
+    # router weights are replicated
     wr = b.weight("moe.router", "router", E * d + (E if m.router_bias else 0), E * d + (E if m.router_bias else 0),
                   matrices=[(E, d, 1)])
-    logits = b.act("router_logits", tok * E, fmt=c.opt.score_fmt, transient=True)
-    b.matmul("router", tok, E, d, w=wr, component="router", ins=[(x, x.bytes)], outs=[(logits, logits.bytes)],
-             fusion=nm("router.gemm_epilogue"))
-    score = _sigmoid(tok * E) if m.router_score == "sigmoid" else _softmax(tok, E)
-    b.vector("router_topk", shape=(tok, E), vops=_vadd(score, _v(compare=tok * E, add=tok * k, div=tok * k, mul=tok * k)),
-             ins=[(logits, logits.bytes)], fusion=nm("router.gemm_epilogue"))
+    logits = b.act("router_logits", router_tokens * E, fmt=c.opt.score_fmt, transient=True)
+    router_input_bytes = x.bytes if c.opt.expert_routing is None else router_tokens * d * _fb(c.act)
+    b.matmul("router", router_tokens, E, d, w=wr, component="router", ins=[(x, router_input_bytes)],
+             outs=[(logits, logits.bytes)], fusion=nm("router.gemm_epilogue"))
+    score = _sigmoid(router_tokens * E) if m.router_score == "sigmoid" else _softmax(router_tokens, E)
+    routed_outputs = ()
+    if c.opt.expert_routing is not None:
+        from workloads.routed_expert_ops import build_site, router_outputs
+        routed_outputs = router_outputs(b, m)
+    b.vector("router_topk", shape=(router_tokens, E), vops=_vadd(
+        score, _v(compare=router_tokens * E, add=router_tokens * k, div=router_tokens * k, mul=router_tokens * k)),
+        ins=[(logits, logits.bytes)], outs=routed_outputs, fusion=nm("router.gemm_epilogue"))
+    if c.opt.expert_routing is not None:
+        build_site(b, ls, m, x, out, routed_outputs, etp, span)
+        if tp > 1:
+            b.collective("moe.tp_allgather", "all_gather", out.bytes, tp, "tp", operand=out)
+        _moe_shared(b, m, x, out)
+        return
     # The EP group holds the tokens of `span` dp replicas; they are routed to this chip's experts
     # [r*E/ep, (r+1)*E/ep) of the most loaded rank r. Uniform routing: q_e = k/E; measured routing:
     # BuildOptions.expert_probs[layer].
     group_tokens = tok * span
     probs = None
     if c.opt.expert_probs is not None and ls.index in c.opt.expert_probs:
-        probs = [float(v) for v in c.opt.expert_probs[ls.index]]
-        _check_probs(probs, E, k)
+        probs = c.opt.expert_probs[ls.index]
     rank = 0
     if probs is None:
         q_chip = [k / float(E)] * e_chip
     else:
         ranks = [probs[r * e_chip:(r + 1) * e_chip] for r in range(ep_deg)]
         rank, q_chip = max(enumerate(ranks), key=lambda item: sum(item[1]))
+    full = probs if probs is not None else [k / E] * E
+    means = [group_tokens / c.mb * sum(full[i:i + e_chip]) for i in range(0, E, e_chip)]
+    rounded_mass = probs is not None and math.fsum(probs) != k
+    b.expert_bounds[b.prefix] = {
+        "physical_layer": ls.index, "law": "inclusion_marginals",
+        "mapping": "representative rank at rounded expected load",
+        "token_assumption": "independent tokens for occupancy; joint subsets unspecified",
+        "expected_assignments_by_ep_rank": means,
+        "expected_distinct_experts_by_ep_rank": [
+            sum(1 - (1 - p) ** (group_tokens / c.mb) for p in full[i:i + e_chip])
+            for i in range(0, E, e_chip)],
+        "expected_peak_assignments_bounds": peak_bounds(group_tokens // c.mb, k, ep_deg, e_chip,
+                                                        mean_by_rank=() if rounded_mass else means),
+        **({"peak_bounds_basis": "top-k and rank geometry; supplied marginals have rounded mass"}
+           if rounded_mass else {}),
+    }
     assign = group_tokens * sum(q_chip)                # (token, expert) pairs landing on this chip's experts
     # Each microbatch routes its own tokens and fetches the experts they touch: unique experts per microbatch
     # come from tokens / microbatches, and the fetch repeats once per microbatch.
@@ -1140,6 +1309,22 @@ def _moe(b: _Builder, ls: LayerSpec, m: MLPSpec, x: Tensor, out: Tensor) -> None
     b.collective("moe.ep_combine", "all_to_all", a2a, ep_deg, "ep")
     b.vector("moe_combine", _v(mul=assign * d, add=assign * d), shape=(assign, d), ins=[(eo, eo.bytes)], outs=[(out, out.bytes)],
              fusion=nm("moe_combine"))
+    _moe_shared(b, m, x, out)
+    if tp > 1:
+        if etp == 1 and not m.n_shared_experts:
+            # whole experts per device (ep >= tp): the combine returns each member its own complete slice of the
+            # tokens (tok / tp of its replica), so one all-gather over tp restores the replicated layout -- what the
+            # reference's all-to-all EP does (Shard(0) -> Replicate after its combine)
+            b.collective("moe.tp_allgather", "all_gather", out.bytes, tp, "tp")
+        else:
+            # expert TP (partial sums over tp / ep devices) or a TP-sharded shared expert (partial sums over tp):
+            # the summed output is reduced over tp
+            b.collective("moe.tp_allreduce", "all_reduce", out.bytes, tp, "tp")
+
+
+def _moe_shared(b: _Builder, m: MLPSpec, x: Tensor, out: Tensor) -> None:
+    c, d, tok = b.c, b.cfg.hidden_size, b.c.tok
+    nm = b.name
     if m.n_shared_experts:
         sh_out = b.act("moe_shared_out", tok * d)
         for s in range(m.n_shared_experts):
@@ -1155,17 +1340,10 @@ def _moe(b: _Builder, ls: LayerSpec, m: MLPSpec, x: Tensor, out: Tensor) -> None
                      ins=[(sg, sg.bytes), (sh_out, sh_out.bytes)], rw=[(out, out.bytes, out.bytes)],
                      fusion=nm("shared_gate.gemm_epilogue"))
         else:
-            b.vector("shared_add", _v(add=tok * d), shape=(tok, d), ins=[(sh_out, sh_out.bytes)], rw=[(out, out.bytes, out.bytes)])
-    if tp > 1:
-        if etp == 1 and not m.n_shared_experts:
-            # whole experts per device (ep >= tp): the combine returns each member its own complete slice of the
-            # tokens (tok / tp of its replica), so one all-gather over tp restores the replicated layout -- what the
-            # reference's all-to-all EP does (Shard(0) -> Replicate after its combine)
-            b.collective("moe.tp_allgather", "all_gather", out.bytes, tp, "tp")
-        else:
-            # expert TP (partial sums over tp / ep devices) or a TP-sharded shared expert (partial sums over tp):
-            # the summed output is reduced over tp
-            b.collective("moe.tp_allreduce", "all_reduce", out.bytes, tp, "tp")
+            b.vector("shared_add", _v(add=tok * d), shape=(tok, d), ins=[(sh_out, sh_out.bytes)],
+                     rw=[(out, out.bytes, out.bytes)], vector_schedule="pointwise",
+                     vector_accesses=(VectorAccess(0, "read", "mn"), VectorAccess(1, "read", "mn"),
+                                      VectorAccess(1, "write", "mn")))
 
 
 def _hc_pre(b: _Builder, key: str, hyper: Tensor, mixed: Tensor, with_inject: bool, layer: Optional[int]) -> None:
@@ -1231,7 +1409,7 @@ def _ple(b: _Builder, ls: LayerSpec, hyper: Tensor) -> None:
     emb = b.act("ple_embed", tok * ng.embed_dim)
     b.gather("ple.gather", rows, row_b, src=[(tbl, rows * row_b)], outs=[(emb, emb.bytes)], fusion=grp,
              vops=_v(convert=rows * ng.row_dim) if tbl.fmt in _QUANTIZED else None)
-    b.collective("ple.tp_allreduce", "all_reduce", emb.bytes, tp, "tp")
+    b.collective("ple.tp_allreduce", "all_reduce", emb.bytes, tp, "tp", operand=emb)
     wk = b.weight("ple.key_proj", "ple_proj", ng.embed_dim * ng.key_out, ng.embed_dim * ng.key_out,
                   matrices=[(ng.key_out, ng.embed_dim, 1)])
     key = b.act("ple_key", tok * ng.key_out, transient=True)
@@ -1451,7 +1629,7 @@ def _sample_gathered_logits(b: _Builder, local: Tensor, rows: int, vocab: int) -
 
 
 def _forward(b: _Builder, schedule: Sequence[Tuple[int, int]], first: bool, last: bool, logits_tokens: int,
-             plan: Optional[List[Dict[str, int]]], sched_offset: int) -> None:
+             plan: Optional[List[Dict[str, int]]], sched_offset: int, *, materialize_pipeline=False) -> None:
     c, cfg, d = b.c, b.cfg, b.cfg.hidden_size
     v_out = cfg.score_vocab_size
     tok, tp = c.tok, c.tp
@@ -1468,6 +1646,29 @@ def _forward(b: _Builder, schedule: Sequence[Tuple[int, int]], first: bool, last
         return hy, bs
 
     hyper, block_states = stream_tensors()
+    saved_residuals = c.dense_training_accounting and cfg.hyper_connections is None and cfg.attn_residual is None
+
+    def residual_add(key: str, value: Tensor, update: Tensor) -> Tensor:
+        if not saved_residuals:
+            b.vector(key, _v(add=tok * d), shape=(tok, d), ins=[(update, update.bytes)],
+                     rw=[(value, value.bytes, value.bytes)], fusion=b.name(key),
+                     vector_schedule="pointwise", vector_accesses=(
+                         VectorAccess(0, "read", "mn"), VectorAccess(1, "read", "mn"), VectorAccess(1, "write", "mn"),
+                     ))
+            return value
+        out = b.act(key, tok * d)
+        op = b.vector(key, _v(add=tok * d), shape=(tok, d), ins=[(value, value.bytes), (update, update.bytes)],
+                      outs=[(out, out.bytes)], fusion=b.name(key),
+                      vector_schedule="pointwise", vector_accesses=(
+                          VectorAccess(0, "read", "mn"), VectorAccess(1, "read", "mn"), VectorAccess(2, "write", "mn"),
+                      ))
+        b.linear_vectors.add(op.name)
+        return out
+
+    if materialize_pipeline and not first:
+        b.stage_input = hyper
+        b._emit(name="pp.receive", kind="vector", flops=float(), compute_fmt=hyper.fmt,
+                accesses=(Access(hyper, write_bytes=hyper.bytes),))
     if first:
         b.prefix, b.layer = "", None
         b.serving_region, b.serving_application = "embedding", None
@@ -1476,9 +1677,12 @@ def _forward(b: _Builder, schedule: Sequence[Tuple[int, int]], first: bool, last
                        matrices=[(cfg.vocab_size, d, 1)], tp_sharded=tp > 1, layer=None)
         rb = d * _fb(emb.fmt)
         rows = tok / tp if tp > 1 else tok
-        b.gather("embed", rows, rb, src=[(emb, rows * rb)], outs=[(hyper, hyper.bytes)],
+        token_ids = (b.tensor("input_ids", "activation", tok * _INT64_BYTES, "int64", shared=False)
+                     if c.dense_training_accounting else None)
+        src = [(emb, rows * rb)] + ([(token_ids, token_ids.bytes)] if token_ids is not None else [])
+        b.gather("embed", rows, rb, src=src, outs=[(hyper, hyper.bytes)],
                  vops=_v(convert=rows * d) if emb.fmt in _QUANTIZED else None)
-        b.collective("embed.tp_allreduce", "all_reduce", tok * d * _fb(c.act), tp, "tp")
+        b.collective("embed.tp_allreduce", "all_reduce", tok * d * _fb(c.act), tp, "tp", operand=hyper)
         if cfg.embedding_norm:
             wn = b.weight("embed_norm", "vector", d, d, is_matrix=False, layer=None)
             _norm(b, "embed_norm", tok, d, hyper, hyper, wn)
@@ -1499,8 +1703,12 @@ def _forward(b: _Builder, schedule: Sequence[Tuple[int, int]], first: bool, last
         xk = b.act("block_in_k", tok * d) if (sep or gated_qkv) else x
         xv = b.act("block_in_v", tok * d) if (sep or gated_qkv) else x
         mo = b.act("block_out", tok * d)
-        if c.training:
+        if c.training and not saved_residuals:
+            previous = hyper
             hyper, block_states = stream_tensors()
+            if materialize_pipeline:
+                b.vector("residual_save", {}, shape=(tok, n_streams * d),
+                         ins=[(previous, previous.bytes)], outs=[(hyper, hyper.bytes)])
         if ls.ngram is not None:
             _ple(b, ls, hyper)
 
@@ -1539,6 +1747,8 @@ def _forward(b: _Builder, schedule: Sequence[Tuple[int, int]], first: bool, last
                          outs=[(t, t.bytes) for t in (x, xk, xv)], fusion=b.name("input_norm.norm"))
             else:
                 _norm(b, "input_norm", tok, d, src, x, wn)
+        elif saved_residuals:
+            x = xk = xv = hyper
 
         # ---- mixer
         if isinstance(a, LinearAttentionSpec):
@@ -1550,8 +1760,7 @@ def _forward(b: _Builder, schedule: Sequence[Tuple[int, int]], first: bool, last
         if cfg.hyper_connections is not None and ls.hyper_connection:
             _hc_post(b, "attn_hc", hyper, mo)
         else:
-            b.vector("attn_residual_add", _v(add=tok * d), shape=(tok, d), ins=[(mo, mo.bytes)], rw=[(hyper, hyper.bytes, hyper.bytes)],
-                     fusion=b.name("attn_residual_add"))
+            hyper = residual_add("attn_residual_add", hyper, mo)
 
         # ---- MLP input
         b.serving_region = "ffn"
@@ -1563,6 +1772,9 @@ def _forward(b: _Builder, schedule: Sequence[Tuple[int, int]], first: bool, last
             if p > 0 and pl["msg"]:
                 _message_gate(b, "loop.mlp_gate", x, b.act("loop_messages", tok * cfg.loop.n_message_gates * d))  # type: ignore[union-attr]
         n_norms_mlp = 1 if ls.n_hidden_norms else 0
+        if saved_residuals:
+            x = b.act("mlp_in", tok * d) if n_norms_mlp else hyper
+            mo = b.act("mlp_out", tok * d)
         if n_norms_mlp:
             wn = b.weight("post_attn_norm", "vector", d, d, is_matrix=False)
             src = hyper if (cfg.attn_residual is None and cfg.hyper_connections is None) else x
@@ -1577,8 +1789,7 @@ def _forward(b: _Builder, schedule: Sequence[Tuple[int, int]], first: bool, last
         if cfg.hyper_connections is not None and ls.hyper_connection:
             _hc_post(b, "mlp_hc", hyper, mo)
         else:
-            b.vector("mlp_residual_add", _v(add=tok * d), shape=(tok, d), ins=[(mo, mo.bytes)], rw=[(hyper, hyper.bytes, hyper.bytes)],
-                     fusion=b.name("mlp_residual_add"))
+            hyper = residual_add("mlp_residual_add", hyper, mo)
         if block_states is not None and ls.index % cfg.attn_residual.block_size == 0:  # type: ignore[union-attr]
             b.vector("block_state_push", {}, shape=(tok, d), ins=[(hyper, tok * d * _fb(c.act))],
                      outs=[(block_states, tok * d * _fb(c.act))])
@@ -1586,6 +1797,17 @@ def _forward(b: _Builder, schedule: Sequence[Tuple[int, int]], first: bool, last
     # ---- head
     b.prefix, b.layer = "", None
     b.serving_region, b.serving_application = "head", None
+    if last and not logits_tokens:
+        resident = []
+        if cfg.final_norm:
+            resident.append(b.weight("final_norm", "vector", d, d, is_matrix=False, layer=None))
+        if not cfg.tie_word_embeddings:
+            v_rows = math.ceil(v_out / tp)
+            resident.append(b.weight("lm_head", "lm_head", v_rows * d, v_out * d,
+                                     matrices=[(v_out, d, 1)], tp_sharded=tp > 1, layer=None,
+                                     stored_numel_full=cfg.vocab_size * d))
+        b.ops[-1] = replace(b.ops[-1], accesses=(*b.ops[-1].accesses, *(Access(t) for t in resident)))
+        return
     if last:
         xf = b.act("final_hidden", tok * d)
         if cfg.hyper_connections is not None:
@@ -1598,6 +1820,8 @@ def _forward(b: _Builder, schedule: Sequence[Tuple[int, int]], first: bool, last
             wn = b.weight("final_norm", "vector", d, d, is_matrix=False, layer=None)
             src = hyper if (cfg.attn_residual is None and cfg.hyper_connections is None) else xf
             _norm(b, "final_norm", tok, d, src, xf, wn)
+        elif saved_residuals:
+            xf = hyper
         v_chip = math.ceil(cfg.vocab_size / tp)
         v_rows = math.ceil(v_out / tp)
         if cfg.tie_word_embeddings:
@@ -1610,14 +1834,26 @@ def _forward(b: _Builder, schedule: Sequence[Tuple[int, int]], first: bool, last
             head_reads = head.bytes
         lt = logits_tokens
         single_epilogue = c.opt.sampling_implementation == "row_epilogue"
-        logits = b.act("logits", lt * v_rows, fmt=c.opt.score_fmt, transient=c.training or single_epilogue,
+        logits = b.act("logits", lt * v_rows, fmt=c.opt.score_fmt, transient=(c.training and c.layer_pipeline) or (not c.training and single_epilogue),
                        scratch=not c.training and not single_epilogue)
         b.matmul("lm_head", lt, v_rows, d, w=head, w_reads=head_reads, component="lm_head",
                  ins=[(xf, xf.bytes * lt / max(tok, 1))], outs=[(logits, logits.bytes)], fusion="lm_head.gemm_epilogue")
         cap = _vadd(_tanh(lt * v_rows), _v(mul=2 * lt * v_rows)) if cfg.logit_softcap else {}
-        if c.training:
-            b.vector("cross_entropy", shape=(lt, v_rows), vops=_vadd(cap, _softmax(lt, v_rows), _v(add=lt, exp=lt)), ins=[(logits, logits.bytes)],
+        if c.dense_training_accounting and tp == 1:
+            targets = b.tensor("labels", "activation", lt * _INT64_BYTES, "int64", shared=False)
+            logsumexp = b.act("logsumexp", lt, fmt=c.opt.score_fmt)
+            loss = b.act("mean_loss", 1, fmt=c.opt.score_fmt)
+            # Compare the row maximum, sum shifted exponentials, form logsumexp, subtract the label logit,
+            # and average the losses. The vector issue model charges log at its transcendental (exp) rate.
+            terms = _v(compare=lt * (v_rows - 1), add=lt * (v_rows + 2), exp=lt * (v_rows + 1),
+                       reduce=lt * v_rows - 1, mul=1)
+            b.vector("cross_entropy", shape=(lt, v_rows), vops=_vadd(cap, terms),
+                     ins=[(logits, logits.bytes), (targets, targets.bytes)],
+                     outs=[(logsumexp, logsumexp.bytes), (loss, loss.bytes)],
                      fusion="lm_head.gemm_epilogue")
+        elif c.training:
+            b.vector("cross_entropy", shape=(lt, v_rows), vops=_vadd(cap, _softmax(lt, v_rows), _v(add=lt, exp=lt)),
+                     ins=[(logits, logits.bytes)], fusion="lm_head.gemm_epilogue")
             b.collective("ce.tp_allreduce", "all_reduce", _VOCAB_PARALLEL_CE_VALUES * lt * _fb(c.opt.score_fmt), tp, "tp")
         elif single_epilogue:
             b.sampling = {"implementation": "row epilogue", "policy": "categorical", "rows_per_rank": lt}
@@ -1634,6 +1870,10 @@ def _forward(b: _Builder, schedule: Sequence[Tuple[int, int]], first: bool, last
     else:
         width = n_streams + (int(plan[sched_offset + len(schedule) - 1]["mlp"]) if plan is not None else 0)
         b.stage_send_width = width
+        if materialize_pipeline:
+            b.stage_output = hyper
+            b._emit(name="pp.send.read", kind="vector", flops=float(), compute_fmt=hyper.fmt,
+                    accesses=(Access(hyper, read_bytes=hyper.bytes),))
         b.collective("pp.send", "p2p", tok * width * d * _fb(c.act), 2, "pp")
 
 
@@ -1650,7 +1890,8 @@ def _strip_prefix(name: str) -> str:
     return ".".join(parts[i:])
 
 
-def _backward(b: _Builder, fwd: List[Op]) -> List[Op]:
+def _pipeline_backward(b: _Builder, fwd: List[Op]) -> List[Op]:
+    """Keep the scheduled pipeline’s existing per-wave gradient and buffer model."""
     c = b.c
     gfmt = c.optimizer_fmt or ""
     out: List[Op] = []
@@ -1658,7 +1899,7 @@ def _backward(b: _Builder, fwd: List[Op]) -> List[Op]:
 
     def gtensor(t: Tensor) -> Tensor:
         """Gradient of an activation: a reused buffer of the same size."""
-        key = f"gbuf.{_strip_prefix(t.name)}"
+        key = f"gbuf.{t.name if t.name.rpartition('.')[-1] == 'residual' else _strip_prefix(t.name)}"
         prev = b.t.get(key)
         if prev is not None and (prev.bytes != t.bytes or prev.fmt != t.fmt):
             key = f"{key}#{int(t.bytes)}"
@@ -1674,7 +1915,13 @@ def _backward(b: _Builder, fwd: List[Op]) -> List[Op]:
         return g
 
     mb = c.mb
+    if b.stage_output is not None:
+        grad = gtensor(b.stage_output)
+        out.append(Op("pp.gradient.receive", "vector", "train_bwd", 0.0, grad.fmt,
+                      accesses=(Access(grad, write_bytes=grad.bytes),)))
     for op in reversed(fwd):
+        if op.name in {"pp.send", "pp.send.read", "pp.receive"}:
+            continue
         base = dict(phase="train_bwd", layer=op.layer, compute_fmt=op.compute_fmt)
         grp = f"{op.fusion_group}.bwd" if op.fusion_group else None
         reads = [a for a in op.accesses if a.read_bytes > 0]
@@ -1767,48 +2014,276 @@ def _backward(b: _Builder, fwd: List[Op]) -> List[Op]:
                      collective_bytes=op.collective_bytes, **base)
             out.append(nop)
             b.collectives[nop.name] = dict(info)
+    if b.stage_input is not None:
+        grad = gtensor(b.stage_input)
+        out.append(Op("pp.gradient.send.read", "vector", "train_bwd", 0.0, grad.fmt,
+                      accesses=(Access(grad, read_bytes=grad.bytes),)))
+        name = "pp.gradient.send"
+        out.append(Op(name, "collective", "train_bwd", 0.0, grad.fmt, collective="p2p",
+                      collective_bytes=grad.bytes))
+        b.collectives[name] = {"axis": "pp", "group_size": len(("send", "receive")), "payload_bytes": grad.bytes}
+    return out
+
+
+def _backward(b: _Builder, fwd: List[Op]) -> List[Op]:
+    c = b.c
+    gfmt = c.optimizer_fmt or ""
+    out: List[Op] = []
+    grad_t: Dict[str, Tensor] = {}
+    written_weights: set[str] = set()
+    written_activations: set[str] = set()
+
+    def gtensor(t: Tensor) -> Tensor:
+        """Gradient of an activation. Distinct live forward values have distinct gradients."""
+        return b.tensor(f"grad.{t.name}", "activation", t.bytes, t.fmt, shared=False,
+                        transient=t.transient)
+
+    def wgrad(t: Tensor) -> Tensor:
+        if t.name in grad_t:
+            return grad_t[t.name]
+        info = b.w.get(t.name)
+        numel = info.numel if info is not None else t.bytes / _fb(t.fmt)
+        g = b.tensor(f"{t.name}.grad", "gradient", numel * _fb(gfmt), gfmt)
+        grad_t[t.name] = g
+        return g
+
+    def contribute_gradient(op: Op) -> None:
+        # Multiple consumer edges contribute to one activation gradient. If one was already
+        # produced, write this contribution separately and add it to the existing result.
+        accesses = []
+        adds = []
+        for a in op.accesses:
+            t = a.tensor
+            if a.write_bytes and t.name.startswith("grad."):
+                if t.name in written_activations:
+                    partial = b.tensor(f"partial.{op.name}.{t.name}", "activation", t.bytes, t.fmt, shared=False)
+                    accesses.append(Access(partial, write_bytes=a.write_bytes))
+                    count = a.write_bytes / _fb(t.fmt)
+                    adds.append(Op(f"{op.name}.accumulate.{t.name}", "vector", "train_bwd", count, t.fmt,
+                                   (Access(partial, read_bytes=a.write_bytes), Access(t, a.write_bytes, a.write_bytes)),
+                                   m=1, n=_dim(count), vector_ops=_v(add=count), layer=op.layer))
+                    continue
+                written_activations.add(t.name)
+            accesses.append(a)
+        out.append(replace(op, accesses=tuple(accesses)) if adds else op)
+        out.extend(adds)
+
+    mb = c.mb
+    for op in reversed(fwd):
+        base = dict(phase="train_bwd", layer=op.layer, compute_fmt=op.compute_fmt)
+        grp = f"{op.fusion_group}.bwd" if op.fusion_group else None
+        reads = [a for a in op.accesses if a.read_bytes > 0]
+        writes = [a for a in op.accesses if a.write_bytes > 0]
+        for replay in b.attention_replay.get(op.name, ()):
+            out.append(replace(replay, name=f"{replay.name}.recompute", phase="train_bwd", fusion_group=grp,
+                               fusion_kind=None))
+        for a in writes:
+            written_activations.discard(f"grad.{a.tensor.name}")
+        if op.kind == "matmul":
+            wacc = [a for a in op.accesses if a.tensor.cls in ("weight", "embedding_table")]
+            aacc = [a for a in reads if a not in wacc]
+            dY = [(gtensor(a.tensor), a.write_bytes) for a in writes]
+            if wacc:
+                wa = wacc[0]
+                gw = wgrad(wa.tensor)
+                gathered = b.weight_operand.get(op.name)            # expert slices moved by a gather (step total)
+                w_bytes = wa.read_bytes if gathered is None else gathered
+                # gradient bytes written over the step: the whole tensor once per microbatch, or the touched expert
+                # slices; every microbatch after the first also reads the accumulated gradient back
+                gw_step = gw.bytes * mb if gathered is None else gw.bytes * gathered / max(wa.tensor.bytes, 1e-30)
+                acc_rw = gw_step if gw.name in written_weights else gw_step * (mb - 1) / mb
+                written_weights.add(gw.name)
+                dX = [(gtensor(a.tensor), a.read_bytes) for a in aacc]
+                contribute_gradient(Op(name=f"{op.name}.bwd_dx", kind="matmul", flops=op.flops,
+                                       m=op.m, n=op.k, k=op.n, count=op.count,
+                                       accesses=tuple([Access(t, read_bytes=rb) for t, rb in dY] +
+                                                      [Access(wa.tensor, read_bytes=w_bytes)] +
+                                                      [Access(t, write_bytes=wb) for t, wb in dX]),
+                                       fusion_group=grp, **base))
+                out.append(Op(name=f"{op.name}.bwd_dw", kind="matmul", flops=op.flops, m=op.k, n=op.n,
+                              k=op.m, count=op.count,
+                              accesses=tuple([Access(a.tensor, read_bytes=a.read_bytes) for a in aacc] +
+                                             [Access(t, read_bytes=rb) for t, rb in dY] +
+                                             [Access(gw, read_bytes=acc_rw, write_bytes=gw_step)]),
+                              fusion_group=grp, **base))
+                if op.name == "lm_head" and c.tp > 1:
+                    # the vocab-parallel LM head's input gradient is a partial sum over the vocab shards
+                    pay = sum(wb for _, wb in dX)
+                    nop = Op(name="lm_head.tp_allreduce.bwd", kind="collective", flops=0.0, collective="all_reduce",
+                             collective_bytes=pay, **base)
+                    out.append(nop)
+                    b.collectives[nop.name] = {"axis": "tp", "group_size": c.tp, "payload_bytes": pay}
+            else:
+                if op.name in b.recompute:
+                    out.append(Op(name=f"{op.name}.recompute", kind="matmul", flops=op.flops, m=op.m, n=op.n,
+                                  k=op.k, count=op.count, accesses=op.accesses, fusion_group=grp, **base))
+                for i, a in enumerate(aacc[:2] or [None]):  # type: ignore[list-item]
+                    acc = [Access(t, read_bytes=rb) for t, rb in dY]
+                    acc += [Access(x.tensor, read_bytes=x.read_bytes) for x in aacc if x is not a]
+                    if a is not None:
+                        acc.append(Access(gtensor(a.tensor), write_bytes=a.read_bytes))
+                    contribute_gradient(Op(name=f"{op.name}.bwd_d{i}", kind="matmul", flops=op.flops,
+                                           m=op.m if i == 0 else op.k, n=op.k if i == 0 else op.n,
+                                           k=op.n if i == 0 else op.m, count=op.count, accesses=tuple(acc),
+                                           fusion_group=grp, **base))
+        elif op.kind == "vector":
+            if op.name in b.projection_biases:
+                bias, signal = reads
+                g = wgrad(bias.tensor)
+                # Bias broadcasts over token rows. Its input gradient aliases the unchanged output gradient.
+                read = g.bytes * (mb if g.name in written_weights else mb - 1)
+                written_weights.add(g.name)
+                written_activations.add(gtensor(signal.tensor).name)
+                work = (op.m - 1) * op.n
+                out.append(Op(name=f"{op.name}.bwd", kind="vector", flops=work, vector_ops=_v(reduce=work),
+                              accesses=(Access(gtensor(signal.tensor), read_bytes=signal.read_bytes),
+                                        Access(g, read, g.bytes * mb)), m=op.m, n=op.n, **base))
+                continue
+            if op.name in b.attention_gradients:
+                probs, elements, rows = b.attention_gradients[op.name]
+                scores = reads[0].tensor
+                # dS = scale * P * (dP - sum(P * dP)). Each row reduction has width-1 additions.
+                vops = _v(mul=3 * elements, add=elements, reduce=elements - rows)
+                acc = (Access(probs, read_bytes=probs.bytes), Access(gtensor(probs), read_bytes=probs.bytes),
+                       Access(gtensor(scores), write_bytes=scores.bytes))
+                contribute_gradient(Op(name=f"{op.name}.bwd", kind="vector", flops=_vflops(vops), vector_ops=vops,
+                                       accesses=acc, fusion_group=grp, m=op.m, n=op.n, count=op.count, **base))
+                continue
+            if op.name == "cross_entropy" and c.tp == 1 and not b.cfg.logit_softcap:
+                logits = reads[0].tensor
+                elements = logits.bytes / _fb(logits.fmt)
+                # Each token derivative uses the reciprocal of the system-wide token count.
+                # Summing the gradients over microbatches and ranks gives the global mean.
+                vops = _v(add=elements + op.m, exp=elements, mul=elements)
+                acc = tuple(reads + [Access(writes[0].tensor, read_bytes=writes[0].write_bytes)]
+                            + [Access(gtensor(logits), write_bytes=logits.bytes)])
+                contribute_gradient(Op(name=f"{op.name}.bwd", kind="vector", flops=_vflops(vops), vector_ops=vops,
+                                       accesses=acc, fusion_group=grp, m=op.m, n=op.n, count=op.count, **base))
+                continue
+            if op.name in b.rms_backward:
+                inverse = b.rms_backward[op.name]
+                x, gamma = reads
+                y = writes[0].tensor
+                gs = wgrad(gamma.tensor)
+                grad_read = gs.bytes * (mb if gs.name in written_weights else mb - 1)
+                written_weights.add(gs.name)
+                elements = op.m * op.n
+                # q = dy * gamma; dx = r*q - x*(r^3/width)*sum(q*x); dgamma = sum(dy*x*r).
+                norms = _v(mul=5 * elements + 4 * op.m, fma=elements,
+                           reduce=2 * elements - op.m - op.n)
+                acc = (x, gamma, Access(inverse, read_bytes=inverse.bytes), Access(gtensor(y), read_bytes=y.bytes),
+                       Access(gtensor(x.tensor), write_bytes=x.read_bytes), Access(gs, grad_read, gs.bytes * mb))
+                contribute_gradient(Op(name=f"{op.name}.bwd", kind="vector", flops=_vflops(norms), vector_ops=norms,
+                                       accesses=acc, fusion_group=grp, m=op.m, n=op.n, count=op.count, **base))
+                continue
+            acc = [Access(gtensor(a.tensor), read_bytes=a.write_bytes) for a in writes if a.tensor.cls == "activation"]
+            linear = op.name in b.linear_vectors
+            factors = b.rotary_factors.get(op.name)
+            if not linear:
+                acc += [Access(a.tensor, read_bytes=a.read_bytes) for a in reads if a.tensor.cls == "activation"]
+            if factors is not None:
+                acc.append(Access(factors, read_bytes=factors.bytes))
+            acc += [Access(gtensor(a.tensor), write_bytes=a.read_bytes) for a in reads
+                    if a.tensor.cls == "activation" and a.tensor.fmt != "int64" and a.tensor != factors]
+            for a in reads:   # 1-D parameters read by the op get gradients
+                if a.tensor.cls == "weight" and a.tensor.name in b.w and not b.w[a.tensor.name].is_matrix:
+                    g = wgrad(a.tensor)
+                    acc.append(Access(g, read_bytes=g.bytes * (mb if g.name in written_weights else mb - 1),
+                                      write_bytes=g.bytes * mb))
+                    written_weights.add(g.name)
+            vops = ((op.vector_ops if factors is not None else {}) if linear
+                    else _vscale(op.vector_ops, _BWD_VECTOR_FACTOR))
+            if op.name in b.gated_silu:
+                elements = op.m * op.n
+                # dgate = dy * up * sigmoid(g) * (1 + g * (1 - sigmoid(g))).
+                # dup = dy * (g * sigmoid(g)). Recompute sigmoid, then share it between the branches.
+                vops = _v(exp=elements, add=2 * elements, div=elements, fma=elements, mul=5 * elements)
+            contribute_gradient(Op(name=f"{op.name}.bwd", kind="vector", flops=_vflops(vops), vector_ops=vops,
+                                   accesses=tuple(acc), fusion_group=grp, m=op.m, n=op.n, count=op.count, **base))
+        elif op.kind == "gather":
+            tables = [a for a in reads if a.tensor.cls == "embedding_table"]
+            if not tables:
+                if op.name.endswith("experts.select"):
+                    continue
+                # permutes / sparse KV selects: scatter the gradient back
+                acc = [Access(gtensor(a.tensor), read_bytes=a.write_bytes) for a in writes]
+                acc += [Access(gtensor(a.tensor), read_bytes=a.read_bytes, write_bytes=a.read_bytes) for a in reads
+                        if a.tensor.cls == "activation"]
+                out.append(Op(name=f"{op.name}.bwd_scatter", kind="gather", flops=op.gather_rows,
+                              vector_ops=_v(add=op.gather_rows), gather_rows=op.gather_rows,
+                              gather_row_bytes=op.gather_row_bytes, accesses=tuple(acc), fusion_group=grp, **base))
+                continue
+            tb = tables[0].tensor
+            g = wgrad(tb)
+            row_g = op.gather_row_bytes / _fb(tb.fmt) * _fb(gfmt)
+            if g.name not in written_weights:
+                out.append(Op(f"{op.name}.grad_zero", "vector", "train_bwd", 0, gfmt,
+                              (Access(g, write_bytes=g.bytes),), m=1, n=_dim(g.bytes / _fb(gfmt)), layer=op.layer))
+            written_weights.add(g.name)
+            acc = [Access(gtensor(a.tensor), read_bytes=a.write_bytes) for a in writes]
+            acc += [a for a in reads if a.tensor.fmt == "int64"]
+            acc.append(Access(g, read_bytes=op.gather_rows * row_g, write_bytes=op.gather_rows * row_g))
+            out.append(Op(name=f"{op.name}.bwd_scatter_add", kind="gather", flops=op.gather_rows * row_g / _fb(gfmt),
+                          vector_ops=_v(add=op.gather_rows * row_g / _fb(gfmt)), gather_rows=op.gather_rows,
+                          gather_row_bytes=row_g, accesses=tuple(acc), fusion_group=grp, **base))
+        elif op.kind == "collective":
+            info = b.collectives.get(op.name, {})
+            pat = {"all_gather": "reduce_scatter", "reduce_scatter": "all_gather"}.get(op.collective or "", op.collective)
+            # Megatron conventions: the vocab-parallel lookups' forward all-reduce (embedding, n-gram table) has an
+            # identity backward; the cross-entropy statistics need no backward communication. The row-parallel
+            # outputs' forward all-reduces map one-to-one onto the backward all-reduce at the column-parallel inputs.
+            if op.name.endswith(("ce.tp_allreduce", "embed.tp_allreduce", "ple.tp_allreduce")):
+                continue
+            nop = Op(name=f"{op.name}.bwd", kind="collective", flops=0.0, collective=pat,  # type: ignore[arg-type]
+                     collective_bytes=op.collective_bytes, **base)
+            out.append(nop)
+            b.collectives[nop.name] = dict(info)
     return out
 
 
 # ---- optimizer -----------------------------------------------------------------------
 
 
-def _optimizer(b: _Builder, optimizer: str, par_dp: int, par_ep: int) -> List[Op]:
+def _optimizer(b: _Builder, optimizer: str, par_dp: int, par_ep: int, local_group, *, pipeline=False) -> List[Op]:
     c = b.c
     ofmt = c.optimizer_fmt or ""
     ob = _fb(ofmt)
     ops: List[Op] = []
     groups = {"adamw": 0.0, "muon": 0.0}
-    grad_bytes = {"dense": 0.0, "expert": 0.0}
+    gradients: Dict[str, List[Tensor]] = {"dense": [], "expert": []}
     base = dict(phase="optimizer", compute_fmt=ofmt)
     for name, info in b.w.items():
         wt = b.t[name]
         g = b.t.get(f"{name}.grad")
         if g is None:
             g = b.tensor(f"{name}.grad", "gradient", info.numel * ob, ofmt)
-        grad_bytes["expert" if info.expert else "dense"] += g.bytes
+        gradients["expert" if info.expert else "dense"].append(g)
         n = info.numel
         cols = info.matrices[0][1] if info.matrices else n          # row length of the parameter
         shp = dict(m=_dim(n / max(cols, 1)), n=_dim(cols))
-        master = b.tensor(f"{name}.master", "master_weight", n * ob, ofmt)
+        master = wt if wt.fmt == ofmt else b.tensor(f"{name}.master", "master_weight", n * ob, ofmt)
+        refresh = (Access(wt, write_bytes=wt.bytes),) if master is not wt else ()
+        master_write = _v(convert=n) if refresh else {}
         mom = b.tensor(f"{name}.exp_avg", "optimizer_state", n * ob, ofmt)
         use_muon = optimizer == "muon" and info.is_matrix and info.component not in ("embed_tokens", "lm_head",
                                                                                      "ngram_table")
         if not use_muon:
             var = b.tensor(f"{name}.exp_avg_sq", "optimizer_state", n * ob, ofmt)
-            vops = _steps(_ADAMW_STEPS, n)
+            vops = _vadd(_steps(_ADAMW_STEPS, n), master_write)
+            accesses = (Access(master, master.bytes, master.bytes), Access(mom, mom.bytes, mom.bytes),
+                        Access(var, var.bytes, var.bytes), Access(g, read_bytes=g.bytes)) + refresh
+            bindings = tuple(VectorAccess(i, verb, "mn") for i, access in enumerate(accesses)
+                             for verb in ("read", "write") if getattr(access, f"{verb}_bytes"))
             ops.append(Op(name=f"opt.{name}.adamw", kind="vector", flops=_vflops(vops), vector_ops=vops, **shp,
-                          accesses=(Access(master, master.bytes, master.bytes), Access(mom, mom.bytes, mom.bytes),
-                                    Access(var, var.bytes, var.bytes), Access(g, read_bytes=g.bytes),
-                                    Access(wt, write_bytes=wt.bytes)), layer=info.layer, **base))
+                          accesses=accesses, vector_schedule="pointwise", vector_accesses=bindings,
+                          layer=info.layer, **base))
             groups["adamw"] += info.numel_full
             continue
         groups["muon"] += info.numel_full
-        if c.opt.muon_ns_iterations is None:
-            raise ValueError("optimizer='muon' needs BuildOptions.muon_ns_iterations (Newton-Schulz steps; the Muon "
-                             "reference and Moonlight use 5)")
-        ns_iters = int(c.opt.muon_ns_iterations)
+        ns_iters = c.opt.muon_ns_iterations
         vops = _steps(_MUON_MOMENTUM_STEPS, n)
+        if ofmt != c.compute:
+            vops["convert"] = n
         ws = b.tensor(f"opt.ns_work#{int(n)}{c.compute}", "activation", n * _fb(c.compute), c.compute, shared=True,
                       transient=True)
         ops.append(Op(name=f"opt.{name}.muon_momentum", kind="vector", flops=_vflops(vops), vector_ops=vops, **shp,
@@ -1816,6 +2291,8 @@ def _optimizer(b: _Builder, optimizer: str, par_dp: int, par_ep: int) -> List[Op
                                 Access(ws, write_bytes=ws.bytes)), layer=info.layer, fusion_group=f"opt.{name}.muon",
                       **base))
         shard = info.shard if info.tp_sharded else 1
+        if shard == 1:
+            ops.extend(muon_polynomial(name, info.matrices, ws, ns_iters, info.layer, b.tensor))
         if shard > 1:
             pay = ws.bytes
             ops.append(Op(name=f"opt.{name}.muon_gather", kind="collective", flops=0.0, collective="all_to_all",
@@ -1825,7 +2302,7 @@ def _optimizer(b: _Builder, optimizer: str, par_dp: int, par_ep: int) -> List[Op
         # Newton-Schulz (5 iterations of X <- aX + (bA + cA^2) X, A = X X^T) on each *full* matrix
         # (m <= n after transposing). Sharded matrices are gathered to an owner; owners round-robin
         # over the TP group, so this chip orthogonalizes count/shard matrices.
-        for (rows, cols, cnt) in info.matrices:
+        for (rows, cols, cnt) in info.matrices if shard > 1 else ():
             mm_, nn_ = min(rows, cols), max(rows, cols)
             per = cnt * ns_iters / shard
             cnt_i = max(1, int(round(per)))
@@ -1843,28 +2320,73 @@ def _optimizer(b: _Builder, optimizer: str, par_dp: int, par_ep: int) -> List[Op
                           collective_bytes=ws.bytes, phase="optimizer", compute_fmt=c.compute, layer=info.layer))
             b.collectives[f"opt.{name}.muon_scatter"] = {"axis": "tp", "group_size": shard, "payload_bytes": ws.bytes,
                                                           "pattern_note": "orthogonalized update back to shards"}
-        vops = _steps(_MUON_UPDATE_STEPS, n)
+        vops = _vadd(_steps(_MUON_UPDATE_STEPS, n), master_write)
+        if ofmt != c.compute:
+            vops = _vadd(vops, _v(convert=n))
         ops.append(Op(name=f"opt.{name}.muon_update", kind="vector", flops=_vflops(vops), vector_ops=vops, **shp,
-                      accesses=(Access(master, master.bytes, master.bytes), Access(ws, read_bytes=ws.bytes),
-                                Access(wt, write_bytes=wt.bytes)), layer=info.layer, fusion_group=f"opt.{name}.muon",
+                          accesses=(Access(master, master.bytes, master.bytes), Access(ws, read_bytes=ws.bytes)) + refresh,
+                          layer=info.layer, fusion_group=f"opt.{name}.muon",
                       **base))
     # data-parallel gradient synchronisation (once per step, after the last microbatch)
     # dense parameters are replicated over dp; experts over the dp replicas outside their EP group
-    for kind, group, axis in (("dense", par_dp, "dp"), ("expert", par_dp // _ep_replica_span(c.tp, par_ep), "dp")):
-        if group > 1 and grad_bytes[kind] > 0:
+    sync = []
+    for kind, group in (("dense", par_dp), ("expert", par_dp // _ep_replica_span(c.tp, par_ep))):
+        if group > 1 and gradients[kind]:
             nm = f"grad_sync.{kind}"
-            ops.insert(0, Op(name=nm, kind="collective", flops=0.0, collective="all_reduce",
-                             collective_bytes=grad_bytes[kind], phase="train_bwd", compute_fmt=ofmt))
-            b.collectives[nm] = {"axis": axis, "group_size": group, "payload_bytes": grad_bytes[kind]}
+            if pipeline:
+                buffers = gradients[kind]
+                amount = sum(gradient.bytes for gradient in buffers)
+                sync.append(Op(name=nm, kind="collective", flops=0.0, collective="all_reduce",
+                               collective_bytes=amount, phase="train_bwd", compute_fmt=ofmt,
+                               accesses=tuple(Access(g, read_bytes=g.bytes, write_bytes=g.bytes) for g in buffers)))
+                b.collectives[nm] = {"axis": "dp", "group_size": group, "payload_bytes": amount}
+                continue
+            bucket_ops, transfers = gradient_bucket(nm, gradients[kind], group, b.tensor, local_group=local_group)
+            sync.extend(bucket_ops)
+            b.collectives.update(transfers)
+    b.gradient_sync_ops = tuple(op.name for op in sync)
     b.assumptions.append(f"optimizer param groups (unsharded params): {groups}")
-    return ops
+    return sync + ops
 
 
 # ---- public --------------------------------------------------------------------------
 
 
+def supports_serial_training(cfg: ModelConfig) -> bool:
+    """Structural scope of the explicit dense training schedule."""
+    return (not (cfg.loop or cfg.hyper_connections or cfg.attn_residual or cfg.embedding_norm or cfg.logit_softcap)
+            and all(isinstance(layer.mixer, AttentionSpec) and layer.mixer.kind in ("full", "sliding")
+                    and not (layer.mixer.sinks or layer.mixer.rel_bias_dim or layer.mixer.kv_short_conv
+                             or layer.mixer.separate_qkv_inputs or layer.mixer.output_gate or layer.mixer.qk_norm
+                             or layer.mixer.q_clip_scale or layer.residual_convs or layer.ngram)
+                    and layer.mlp.kind == "dense" and layer.mlp.gated and layer.mlp.activation == "silu"
+                    for layer in cfg.layers))
+
+
+def _repeat_training_ops(ops: List[Op], microbatches: int) -> List[Op]:
+    """Reuse activations across serial forward/backward pairs and sum parameter gradients."""
+    repeated = list(ops)
+    for mb in range(1, microbatches):
+        for op in ops:
+            if op.kind == "vector" and op.name.endswith(".grad_zero"):
+                continue
+            acc = tuple(replace(a, read_bytes=a.write_bytes)
+                        if a.tensor.cls == "gradient" and a.write_bytes and not a.read_bytes else a for a in op.accesses)
+            extra_adds = sum(a.write_bytes / _fb(a.tensor.fmt) for a in acc if a.read_bytes and a.tensor.cls == "gradient")
+            # GEMM accumulation is in its MAC count. A vector reduction needs one
+            # extra addition per output entry to incorporate the preceding microbatch.
+            extra_adds = extra_adds if op.kind == "vector" else 0
+            prefix = f"mb{mb + 1}."
+            repeated.append(replace(op, name=f"{prefix}{op.name}", accesses=acc,
+                                    fusion_group=f"{prefix}{op.fusion_group}" if op.fusion_group else None,
+                                    flops=op.flops + extra_adds,
+                                    vector_ops=_vadd(op.vector_ops, _v(add=extra_adds)) if extra_adds else op.vector_ops))
+    return repeated
+
+
 def build_workload(cfg: ModelConfig, scenario: Scenario, options: Optional[BuildOptions] = None, *,
-                   pp_stage: Optional[int] = None) -> Workload:
+                   pp_stage: Optional[int] = None, layer_counts: Optional[Sequence[int]] = None, _expert_identifier_bytes: Optional[int] = None,
+                   _training_local_group: Optional[int] = None) -> Workload:
     """Per-chip :class:`Workload` for ``scenario`` (see module docstring for conventions).
 
     ``options`` holds implementation choices that are not in the config or the Scenario
@@ -1878,7 +2400,7 @@ def build_workload(cfg: ModelConfig, scenario: Scenario, options: Optional[Build
     if opt.attention_impl not in ("skip_masked", "dense_masked"):
         raise ValueError(f"attention_impl must be 'skip_masked' or 'dense_masked', got {opt.attention_impl!r}")
     if opt.prefill_logits not in ("last", "all"):
-        raise ValueError(f"prefill_logits must be 'last' or 'all', got {opt.prefill_logits!r}")
+        raise ValueError(f"BuildOptions.prefill_logits must be 'last' or 'all', got {opt.prefill_logits!r}")
     par = scenario.parallelism
     prec = scenario.precision
     phase_req = scenario.phase
@@ -1887,10 +2409,55 @@ def build_workload(cfg: ModelConfig, scenario: Scenario, options: Optional[Build
     training = phase_req in ("train", "train_fwd", "train_bwd", "optimizer")
     if training and scenario.optimizer not in ("adamw", "muon"):
         raise ValueError(f"training needs scenario.optimizer in ('adamw', 'muon'), got {scenario.optimizer!r}")
+    iterations = opt.muon_ns_iterations
+    if training and scenario.optimizer == "muon" and (type(iterations) is not int or iterations < 1):
+        raise ValueError("optimizer='muon' needs BuildOptions.muon_ns_iterations as a positive integer")
     replicas = par.dp
     if scenario.batch % replicas:
         raise ValueError(f"batch={scenario.batch} must be divisible by dp={replicas} (sequences per TP group)")
-    _ep_layout(par.tp, par.ep)
+    moe_layers = {layer.index: layer.mlp for layer in cfg.layers if layer.mlp.kind == "moe"}
+    for layer, spec in moe_layers.items():
+        if type(spec.n_experts) is not int or spec.n_experts < 1:
+            raise ValueError(f"workload.model.num_local_experts: physical layer {layer} needs a positive integer")
+        if type(spec.top_k) is not int or not 1 <= spec.top_k <= spec.n_experts:
+            raise ValueError(f"workload.model.num_experts_per_tok: physical layer {layer} needs an integer "
+                             f"from 1 to {spec.n_experts} (got {spec.top_k})")
+    laws = routing_options(opt.expert_routing)
+    try:
+        _, span = _ep_layout(par.tp, par.ep)
+    except NotImplementedError as exc:
+        raise ValueError(f"workload.parallelism.ep: {exc}") from None
+    marginals = layer_map(opt.expert_probs, PROBS, legacy=True) if opt.expert_probs is not None else None
+    if laws is not None and marginals is not None:
+        raise ValueError(f"{ROUTING_FIELD}: choose a joint law or {PROBS}")
+    for field, layers in ((PROBS, marginals), (f"{ROUTING_FIELD}.layers", laws.layers if laws else None)):
+        if layers is not None and set(layers) - moe_layers.keys():
+            raise ValueError(f"{field}: layer IDs {sorted(set(layers) - moe_layers.keys())} are not physical MoE layers")
+    if marginals is not None:
+        for layer, values in marginals.items():
+            spec = moe_layers[layer]
+            marginals[layer] = inclusion(values, spec.n_experts, spec.top_k, f"{PROBS}.{layer}")
+    expert_laws = {}
+    identifier_bytes = 0
+    if laws is not None:
+        from noblewoods.expert_study import study_budget
+
+        identifier_bytes = (study_budget("identifier_bytes")["value"] if _expert_identifier_bytes is None
+                            else _expert_identifier_bytes)
+        if type(identifier_bytes) is not int or identifier_bytes < 1:
+            raise ValueError("expert_study.identifier_bytes: expected a positive whole-byte width")
+        if not moe_layers:
+            raise ValueError(f"{ROUTING_FIELD}: requires a model with MoE layers")
+        if training or par.pp != 1 or par.dp % span:
+            raise ValueError(f"{ROUTING_FIELD}: requires inference, pp=1 and dp divisible by the EP replica span {span}")
+        if par.tp > 2:
+            raise ValueError(f"{ROUTING_FIELD}: workload.parallelism.tp must be 1 or 2 for priced tensor collectives")
+        if par.tp > 1 and any(spec.n_shared_experts for spec in moe_layers.values()):
+            raise ValueError(f"{ROUTING_FIELD}: use tp=1 for a routed model with shared experts")
+        if any(spec.bias for spec in moe_layers.values()):
+            raise ValueError(f"{ROUTING_FIELD}: routed expert projection bias is unsupported")
+        expert_laws = {layer: laws.for_layer(layer, spec.n_experts, spec.top_k) for layer, spec in moe_layers.items()}
+    opt = replace(opt, expert_probs=marginals or None, expert_routing=laws)
     B = scenario.batch // replicas
     mb = max(1, par.microbatches)
     if B % mb:
@@ -1952,37 +2519,72 @@ def build_workload(cfg: ModelConfig, scenario: Scenario, options: Optional[Build
         _fb(opt_fmt)
     warn: List[str] = []
     if cfg.max_position_embeddings and S > int(cfg.max_position_embeddings):
+        if laws is not None:
+            raise ValueError(f"workload.context: {S} exceeds the configured model limit {cfg.max_position_embeddings}")
         warn.append(f"seq_len={S} exceeds max_position_embeddings={cfg.max_position_embeddings}")
     phase_op = {"prefill": "prefill", "decode": "decode"}.get(phase_req, "train_fwd")
     if type(opt.decode_tokens) is not int or opt.decode_tokens < 1:
         raise ValueError("BuildOptions.decode_tokens must be a positive integer")
-    if opt.decode_tokens > 1:
+    if laws is not None and opt.decode_tokens != 1:
+        raise ValueError(f"workload.build.decode_tokens: {ROUTING_FIELD} requires one output per decode call")
+    call = scenario.call
+    if call is not None:
+        if training or call.position_stop != S or opt.decode_tokens != 1:
+            raise ValueError("workload.call requires an inference phase and a context equal to cached_prefix + query_tokens")
+        if cfg.max_position_embeddings and S > cfg.max_position_embeddings:
+            raise ValueError(f"workload.call reaches position {S}, beyond the model limit {cfg.max_position_embeddings}")
+        for layer in cfg.layers:
+            mixer = layer.mixer
+            if (phase_req == "prefill" and call.cached_prefix) or call.query_tokens > 1 and phase_req == "decode":
+                if (not isinstance(mixer, AttentionSpec) or mixer.indexer is not None
+                        or mixer.kv_short_conv or layer.residual_convs or layer.ngram):
+                    raise ValueError("workload.call cached chunks need attention without recurrent, convolution or index state")
+                if mixer.kind == "sliding" and S > mixer.window:
+                    raise ValueError("workload.call cached chunks crossing a sliding window need a ring-address layout")
+    elif opt.decode_tokens > 1:
         if phase_req != "decode" or opt.decode_tokens > S:
             raise ValueError("BuildOptions.decode_tokens requires decode and cannot exceed seq_len")
         if any(not isinstance(layer.mixer, AttentionSpec) or layer.mixer.kind != "full"
                or layer.mixer.kv_short_conv or layer.residual_convs or layer.ngram for layer in cfg.layers):
             raise ValueError("BuildOptions.decode_tokens > 1 requires full attention without recurrent state")
-    T = opt.decode_tokens if phase_req == "decode" else S
-    ctx = _Ctx(cfg=cfg, sc=scenario, phase=phase_op, B=B, T=T, S=S, mb=mb, tp=par.tp, ep=par.ep,
+    T = call.query_tokens if call is not None else opt.decode_tokens if phase_req == "decode" else S
+    if laws and (B // mb * T) % par.tp:
+        raise ValueError(f"{ROUTING_FIELD}: tokens per dense replica and microbatch must be divisible by tp "
+                         "for equal token-owner slices")
+    serial = training and par.tp == par.ep == par.pp == 1 and supports_serial_training(cfg) and kv_fmt == act
+    step_batch, shape_count = (B // mb, 1) if serial else (B, mb)
+    ctx = _Ctx(cfg=cfg, sc=scenario, phase=phase_op, B=step_batch, T=T, S=S, mb=shape_count, tp=par.tp, ep=par.ep,
                act=act, kv=kv_fmt, compute=compute, weight_mode=weight_mode,  # type: ignore[arg-type]
-               training=training, opt=opt, state=state_fmt, optimizer_fmt=opt_fmt)
+               training=training, serial_training=serial, layer_pipeline=layer_counts is not None, opt=opt, state=state_fmt, optimizer_fmt=opt_fmt,
+               expert_laws=expert_laws,
+               expert_identifier_bytes=identifier_bytes)
 
     sched = list(cfg.schedule)
     pp = max(1, par.pp)
     if pp > len(sched):
         raise ValueError(f"pp={pp} > number of layer applications {len(sched)}")
     bounds = [round(i * len(sched) / pp) for i in range(pp + 1)]
+    if layer_counts is not None:
+        from itertools import accumulate
+
+        if len(layer_counts) != pp or min(layer_counts) <= 0 or sum(layer_counts) != len(sched):
+            raise ValueError(f"workload.pipeline.layers must give {pp} positive counts summing to {len(sched)}")
+        bounds = [0, *accumulate(layer_counts)]
     plan = _attn_res_plan(cfg) if cfg.attn_residual is not None else None
-    logits_tokens = B * T if (training or phase_req == "decode" or opt.prefill_logits == "all") else B
+    logits_tokens = step_batch * T if (training or phase_req == "decode" or opt.prefill_logits == "all") else B
+    if call is not None and not call.emit_logits:
+        logits_tokens = 0
 
     def build_stage(s: int) -> _Builder:
         b = _Builder(ctx)
         lo, hi = bounds[s], bounds[s + 1]
         _forward(b, sched[lo:hi], first=(s == 0), last=(s == pp - 1), logits_tokens=logits_tokens, plan=plan,
-                 sched_offset=lo)
+                 sched_offset=lo, materialize_pipeline=layer_counts is not None)
         return b
 
-    stages = [build_stage(s) for s in range(pp)]
+    if layer_counts is not None and pp_stage is None:
+        raise ValueError("workload.pipeline.layers requires a stage index in the workload builder")
+    stages = [build_stage(s) if layer_counts is None or s == pp_stage else None for s in range(pp)]
     if pp_stage is None:
         chosen = max(range(pp), key=lambda s: sum(o.flops for o in stages[s].ops))
     else:
@@ -1993,9 +2595,13 @@ def build_workload(cfg: ModelConfig, scenario: Scenario, options: Optional[Build
     fwd = list(b.ops)
     ops = fwd
     if training:
-        bwd = _backward(b, fwd)
-        opt_ops = _optimizer(b, scenario.optimizer or "adamw", par.dp, par.ep)
-        ops = fwd + bwd + opt_ops
+        bwd = _pipeline_backward(b, fwd) if layer_counts is not None else _backward(b, fwd)
+        opt_ops = _optimizer(b, scenario.optimizer or "adamw", par.dp, par.ep, _training_local_group, pipeline=layer_counts is not None)
+        if serial:
+            fwd = materialize_matrix_inputs(fwd, b.tensor)
+            bwd = materialize_matrix_inputs(bwd, b.tensor)
+        per_batch_ops = fwd + bwd
+        ops = (_repeat_training_ops(per_batch_ops, mb) if serial and mb > 1 else per_batch_ops) + opt_ops
         if phase_req != "train":
             keep = {"train_fwd": "train_fwd", "train_bwd": "train_bwd", "optimizer": "optimizer"}[phase_req]
             ops = [o for o in ops if o.phase == keep]
@@ -2009,28 +2615,49 @@ def build_workload(cfg: ModelConfig, scenario: Scenario, options: Optional[Build
     assumptions = [
         "attention K/V (and indexer keys) are read once per op: the algorithmic minimum; tiling re-reads are the "
         "evaluator's",
-        "MoE routing is uniform and independent per token (expected unique experts = E(1-(1-k/E)^N), N = tokens)",
+        ("MoE routing follows the declared per-layer joint law." if laws else
+         "MoE uses supplied inclusion marginals, with uniform marginals on omitted layers. "
+         "Occupancy assumes independent tokens." if opt.expert_probs is not None else
+         "MoE routing is uniform and independent per token (expected unique experts = E(1-(1-k/E)^N), N = tokens)"),
         "loop passes keep separate KV caches (reference implementation: cache_offset per pass)",
         "causal-conv states hold kernel columns (transformers cache layout); recurrent state in the config's "
         "mamba_ssm_dtype",
         "Gated DeltaNet decode: the recurrent update (decay, rank-1 update, readout) is vector work; prefill and "
         "training use the chunked form (intra-chunk GEMMs and the UT-transform triangular solve as matmuls)",
-        "prefill computes logits for the last token of each sequence; training for every token",
+        ("prefill computes logits for the last token of each sequence; training for every token"
+         if opt.prefill_logits == "last" else "prefill computes logits for every query position"),
+    ] + ([
+        ("training: serial forward/backward microbatches, gradient synchronization and one update"
+         if serial else "training: aggregated per-rank workload when a serial microbatch schedule is unavailable"),
+        "training: dense attention saves probabilities or replays scores and softmax; no layer checkpointing",
+        "training: precision.optimizer sets accumulated gradients, moments, and the master weight format; "
+        "the compute weight aliases the master when their formats match",
+        "Muon applies to 2-D hidden matrices (each expert matrix separately; gate and up separately); embeddings, "
+        "LM head, n-gram tables and 1-D parameters use AdamW",
+        f"training: vector operations without an explicit derivative use {_BWD_VECTOR_FACTOR}x the forward element operations",
+    ] if training else [
         "training: no activation recomputation except attention scores / GDN chunk products (flash-style)",
         "training: gradients accumulate in precision.optimizer; AdamW and Muon both keep fp32 master weights",
         "Muon applies to 2-D hidden matrices (each expert matrix separately; gate and up separately); embeddings, "
         "LM head, n-gram tables and 1-D parameters use AdamW",
         f"training: the backward of every vector op is charged {_BWD_VECTOR_FACTOR}x its forward element operations "
         "(the local derivative plus applying it to the incoming gradient); not derived op by op",
-        "MoE expert GEMMs: expected assignments spread over the expected touched experts as integer row counts "
-        "(meta['moe_gemms']); with fractional expectations the FLOPs are those of the rounded assignment count",
-        "causal attention ops carry n (or k) = the mean keys per query, so 2*m*n*k*count matches their FLOPs; the "
-        "UT-transform triangular solve keeps its C x C shape with the triangle's FLOPs",
-        f"build options: {', '.join(f'{k}={v!r}' for k, v in vars(opt).items() if k != 'expert_probs')}"
-        + (", expert_probs=measured" if opt.expert_probs is not None else ", expert_probs=uniform routing"),
+    ]) + [
+        ("MoE expert GEMMs operate on realized integer rows in each routing outcome. "
+         "Detailed evaluation reports outcome-weighted rows and FLOPs by rank." if laws else
+         "MoE expert GEMMs: expected assignments spread over the expected touched experts as integer row counts "
+         "(meta['moe_gemms']); with fractional expectations the FLOPs are those of the rounded assignment count"),
+        ("causal training attention counts visible pairs and maps using a rounded-up mean extent; "
+         "issued work and reserved storage follow the selected mapping" if training else
+         "causal attention ops carry n (or k) = the mean keys per query, so 2*m*n*k*count matches their FLOPs; the "
+         "UT-transform triangular solve keeps its C x C shape with the triangle's FLOPs"),
+        f"build options: {', '.join(f'{k}={v!r}' for k, v in vars(opt).items() if k not in ('expert_probs', 'expert_routing'))}"
+        + (f", expert_routing={laws.law}" if laws else
+           ", expert_probs=measured" if opt.expert_probs is not None else ", expert_probs=uniform routing"),
     ] + b.assumptions
     stage_meta = [{"stage": s, "layer_applications": bounds[s + 1] - bounds[s],
-                   "flops": sum(o.flops for o in st.ops)} for s, st in enumerate(stages)]
+                   **({"flops": sum(o.flops for o in st.ops)} if st is not None else {})}
+                  for s, st in enumerate(stages)]
     meta: Dict[str, Any] = {
         "model": cfg.name,
         "model_type": cfg.model_type,
@@ -2044,26 +2671,37 @@ def build_workload(cfg: ModelConfig, scenario: Scenario, options: Optional[Build
         "replicas": replicas,
         "tokens_per_step_system": scenario.batch * T,
         "tokens_per_step_replica": B * T,
-        "moe_gemms": dict(b.moe_shapes),
+        **({} if laws else {"moe_gemms": dict(b.moe_shapes)}),
         "pp_stages": stage_meta,
         "collectives": dict(b.collectives),
+        **({"gradient_sync_ops": b.gradient_sync_ops} if b.gradient_sync_ops else {}),
         "serving_ops": dict(b.serving_ops),
         "unique_experts": dict(b.unique_experts),
         "weights": weights_meta,
         **({"sampling": b.sampling} if b.sampling else {}),
-        "build_options": {k: (v if k != "expert_probs" or v is None else "measured") for k, v in vars(opt).items()},
+        **({"kv_growth": b.kv_growth} if b.kv_growth else {}),
+        **({"call": {**call.to_dict(), "scored_positions_per_sequence": logits_tokens // B if chosen == pp - 1 else 0}}
+           if call is not None else {}),
+        **({"scored_positions_per_sequence": logits_tokens // B if chosen == pp - 1 else 0}
+           if call is None and phase_req == "prefill" and opt.prefill_logits == "all" else {}),
+        "build_options": {k: (v if k != "expert_probs" or v is None else "measured")
+                          for k, v in vars(opt).items() if k != "expert_routing"},
         "assumptions": assumptions,
         "warnings": warn,
         "not_modelled": [f"MTP drafter ({cfg.mtp_params} params, {cfg.mtp_layers} layers) - counted, not executed"]
         if cfg.mtp_params else [],
     }
+    if b.expert_bounds:
+        meta["expert_routing_layers"] = b.expert_bounds
+    if laws:
+        meta["build_options"]["expert_routing"] = laws.law
     if b.expert_banks:
         meta["expert_banks"] = dict(b.expert_banks)
     # a full training step is phase "train" (its ops carry train_fwd / train_bwd / optimizer); the phase-filtered
     # variants report their phase. tokens_per_step is system-wide (all dp replicas); the ops are this chip's share.
     wl_phase = {"train": "train", "train_bwd": "train_bwd", "optimizer": "optimizer"}.get(phase_req, phase_op)
     return Workload(name=f"{cfg.name}:{phase_req}", phase=wl_phase,  # type: ignore[arg-type]
-                    batch=B, seq_len=S, tokens_per_step=scenario.batch * T, ops=ops, meta=meta)
+                    batch=B, seq_len=S, tokens_per_step=scenario.batch * T, ops=ops, meta=meta, expert_program=tuple(b.expert_sites))
 
 
 # --------------------------------------------------------------------------------------

@@ -51,19 +51,40 @@ def test_each_protocol_preserves_installed_io_width_and_rate(kind, rated, pins, 
         timing["ns_per_burst"]["total"] - timing["ns_per_burst"]["DQ burst"])
 
 
-def test_gddr6_vendor_all_bank_refresh_and_width_are_charged():
+def test_declared_device_population_does_not_take_an_alternate_timing_mode():
+    with pytest.raises(ValueError, match=r"hbm2e\.organization has no checked device timing mode"):
+        derive_dram_timing("hbm2e", 409.6e9, io_bits=1024, device_population={"components_per_instance": 8})
+
+
+def test_unqualified_hbm4_reports_its_organization_and_refresh_budgets():
+    from noblewoods.default_assumptions import inspect_defaults
+
+    timing = inspect_defaults(lambda: derive_dram_timing("hbm4", 2048e9, io_bits=2048))
+    budgets = timing["default_assumptions"]
+    prefix = "memory.dram_timing.devices.hbm4"
+    assert timing["organization"]["banks_per_pseudochannel"] == 32
+    assert timing["timings_ns"]["tREFI"] == 4000
+    assert budgets[f"{prefix}.organization.banks_per_pseudochannel"]["value"] == 32
+    assert budgets[f"{prefix}.refresh_interval_budget.tREFI"]["conditional"]
+    assert all(record["basis"].startswith("Design:") for record in budgets.values())
+
+
+def test_gddr6_reference_refresh_budget_and_width_are_charged():
     tier = _tier("gddr6", 56e9, 32, capacity=2**30)
     result = dram_bandwidth(tier)
-    # One Samsung x32 package is two x16 channels. BL16 at 14 Gb/s gives
-    # 32 bytes per x16 channel in 16/14 ns. All-bank refresh blocks 120 ns/1.9 us.
+    # Two x16 channels transfer 32 bytes per channel in 16/14 ns.
+    # The conditional refresh interval rounds up to the next command clock.
     assert result["ns_per_burst"]["DQ burst"] == pytest.approx(16 / 14)
     assert result["organization"]["page_bytes"] == 2048
     assert result["organization"]["burst_bytes"] == 32
-    assert result["refresh_blocked_fraction"] == pytest.approx(120 / 1900)
-    assert result["effective_bytes_per_s"] == pytest.approx(56e9 * (1 - 120 / 1900))
+    assert result["refresh_blocked_fraction"] == pytest.approx(400 / 1900)
+    assert result["timings_ns"]["tCWL"] == pytest.approx(6 * 8 / 14)
+    assert result["effective_bytes_per_s"] == pytest.approx(56e9 * (1 - 400 / 1900))
     high_density = _tier("gddr6", 80e9, 32, capacity=2 * 2**30)
     assert high_density.dram_timing["organization"]["page_bytes"] == 4096
-    assert "proxy" in " ".join(high_density.dram_timing["assumptions"])
+    assert high_density.dram_timing["device_array_timing_budget"]
+    matching_mode = _tier("gddr6", 56e9, 32, capacity=2 * 2**30)
+    assert matching_mode.dram_timing["timings_ns"]["tRFC_all"] == pytest.approx(263 * 8 / 14)
 
 
 def test_hbm_per_bank_refresh_uses_per_bank_interval_not_command_interval():
@@ -71,10 +92,77 @@ def test_hbm_per_bank_refresh_uses_per_bank_interval_not_command_interval():
     base = dram_bandwidth(tier)
     changed = dram_bandwidth(tier, refresh_scale=2)
     t = base["timings_ns"]
+    assert t["tCCD_S"] == pytest.approx(2 * tier.dram_timing["clock_ns"])
+    assert t["tCCD_L"] >= 2.8
+    assert t["tRFC_bank"] >= 200
     assert t["tREFI_bank_command"] * 32 == pytest.approx(t["tREFI"], rel=0.01)
     assert base["refresh_blocked_fraction"] == pytest.approx(t["tRFC_bank"] / t["tREFI"])
     assert changed["refresh_blocked_fraction"] == pytest.approx(2 * base["refresh_blocked_fraction"])
     assert changed["effective_bytes_per_s"] < base["effective_bytes_per_s"]
+
+
+@pytest.mark.parametrize("technology,rate,pins", [("gddr6", 56e9, 32), ("hbm3e", 1152e9, 1024)])
+def test_timing_overrides_reconcile_row_and_turnaround_constraints(technology, rate, pins):
+    original = _tier(technology, rate, pins)
+    clock = original.dram_timing["clock_ns"]
+    new_cwl = 10 * clock
+    column = 3 * clock if technology == "gddr6" else 20
+    changed = _tier(technology, rate, pins, overrides={"timings_ns": {
+        "tRP": 100, "tCWL": new_cwl, "tCCD_L": column}})
+    times = changed.dram_timing["timings_ns"]
+    assert times["tRC"] == pytest.approx(times["tRAS"] + 100)
+    assert times["tRTW"] == pytest.approx(max(0, times["tCL"] - new_cwl + changed.dram_timing["burst_ns"] + clock))
+    assert times["tCCD_write_L"] == column
+    metric = lambda level: dram_bandwidth(level, "random", row_bytes=32, read_fraction=.5)["ns_per_burst"]
+    assert metric(changed)["bank row cycle"] > metric(original)["bank row cycle"]
+    with pytest.raises(ValueError, match=r"timings_ns\.tRC: must cover"):
+        _tier(technology, rate, pins, overrides={"timings_ns": {"tRP": 100, "tRC": 60}})
+
+
+@pytest.mark.parametrize("height,minimum", [(8, 350), (12, 410)])
+def test_selected_hbm3_refresh_diagnostic_keeps_the_population_floor(height, minimum):
+    population = {"component_density_gib": 16, "components_per_instance": height, "channels_per_instance": 16}
+    level = _tier("hbm3", 716.8e9, 1024)
+    timing = derive_dram_timing("hbm3", 716.8e9, io_bits=1024, device_population=population)
+    level = dataclasses.replace(level, dram_timing=timing)
+    normal = dram_bandwidth(level)
+    shorter = dram_bandwidth(level, refresh_scale=.5)
+    longer = dram_bandwidth(level, refresh_scale=2)
+    assert normal["timings_ns"]["tRFC_all"] >= minimum
+    assert shorter["refresh_blocked_fraction"] == normal["refresh_blocked_fraction"]
+    assert longer["refresh_blocked_fraction"] == 2 * normal["refresh_blocked_fraction"]
+    with pytest.raises(ValueError, match=r"timings_ns\.tRFC_all"):
+        derive_dram_timing("hbm3", 716.8e9, io_bits=1024, device_population=population,
+                           overrides={"timings_ns": {"tRFC_all": minimum / 2}})
+
+
+def test_selected_hbm3e_faw_budget_changes_busy_channel_service():
+    from noblewoods.default_assumptions import collect_defaults
+
+    rate = 1200e9
+    population = {"component_density_gib": 16, "components_per_instance": 12, "channels_per_instance": 16}
+
+    def service():
+        # Use a separate device-defined tRRD budget so the four-ACT window is binding.
+        timing = derive_dram_timing("hbm3e", rate, io_bits=1024, device_population=population,
+                                   overrides={"timings_ns": {"tRRD_S": 2}})
+        tier = MemoryLevel("dram", 24 * 2**30, rate, 1.0, technology="hbm3e", dram_timing=timing)
+        return dram_bandwidth(tier, stream_allocations=(DirectionBytes(32, 0),) * 128)
+
+    key = "memory.dram_timing.devices.hbm3e.device_defined.tFAW"
+    with collect_defaults() as nominal:
+        service()
+    budget = nominal.values[key]
+    assert budget["basis"] == "default assumption: device-defined in JEDEC, no standard value"
+    low, high = budget["trial_values"]
+    assert (low, high) == pytest.approx((budget["value"] * .8, budget["value"] * 1.2))
+    arms = []
+    for value in (low, high):
+        with collect_defaults() as trial:
+            trial.override = (key, value)
+            arms.append(service())
+    assert arms[0]["ns_per_burst"]["activation spacing"] < arms[1]["ns_per_burst"]["activation spacing"]
+    assert arms[0]["effective_bytes_per_s"] > arms[1]["effective_bytes_per_s"]
 
 
 def test_tFAW_tRRD_and_rw_turnaround_change_the_service_ceiling():
@@ -144,7 +232,7 @@ def test_finite_gather_charges_second_chunk_on_a_single_bank_channel():
     tier = hw.memory[-1]
     table = Tensor("table", "embedding_table", 2**20, "int8")
     row_bytes = 256
-    channels = 384
+    channels = tier.dram_timing["organization"]["pseudochannels_per_instance"] * tier.dram_timing["instances"]
 
     def evaluate_gather(rows):
         op = Op("lookup", "gather", "decode", 0, "int8", (Access(table, rows * row_bytes),),
@@ -153,7 +241,7 @@ def test_finite_gather_charges_second_chunk_on_a_single_bank_channel():
 
     filled, spill, doubled = (evaluate_gather(rows) for rows in (channels, channels + 1, 2 * channels))
     first, tail, second = (result.dram_timing[tier.name] for result in (filled, spill, doubled))
-    assert tail["wire_read_bytes"] == 98560
+    assert tail["wire_read_bytes"] == (channels + 1) * row_bytes
     raw_dq_seconds = 2 * row_bytes / (tier.bandwidth_bytes_per_s / channels)
     assert tail["charged_service_s"] >= raw_dq_seconds
     assert tail["charged_service_s"] == pytest.approx(2 * first["charged_service_s"])
@@ -240,7 +328,7 @@ def test_timed_dram_uses_physical_wire_only_on_the_device_link():
 def test_infeasible_refresh_sensitivity_preserves_valid_baseline():
     original = _tier("lpddr5", 12.8e9, 16)
     interval = original.dram_timing["timings_ns"]["tREFI"]
-    tier = _tier("lpddr5", 12.8e9, 16, overrides={"timings_ns": {"tRFC_bank": 0.95 * interval}})
+    tier = _tier("lpddr5", 12.8e9, 16, overrides={"timings_ns": {"tRFC_all": 0.95 * interval}})
     table = Tensor("embedding", "embedding_table", 4096, "int8")
     gather = Op("fetch", "gather", "decode", 0, "int8", (Access(table, 256),),
                 gather_rows=1, gather_row_bytes=256)
@@ -253,7 +341,7 @@ def test_infeasible_refresh_sensitivity_preserves_valid_baseline():
     assert sensitivity["longer_tRFC_service_s"] is None
     assert "refresh occupies" in sensitivity["infeasibility_reasons"]["longer_tRFC_service_s"]
     assert sensitivity["shorter_tRFC_service_s"] < timing["charged_service_s"]
-    invalid = _tier("lpddr5", 12.8e9, 16, overrides={"timings_ns": {"tRFC_bank": interval}})
+    invalid = _tier("lpddr5", 12.8e9, 16, overrides={"timings_ns": {"tRFC_all": interval}})
     with pytest.raises(DRAMTimingError, match="refresh occupies"):
         dram_bandwidth(invalid)
 
@@ -286,3 +374,86 @@ def test_stream_opens_rows_at_channel_local_page_boundaries():
     assert stream_activation_count(level, 257, 512) == 2
     assert stream_activation_count(level, 32 * 512, 512) == 32
     assert stream_activation_count(level, 32 * 512 + 1, 512) == 33
+
+
+SOURCE = {"document": "Recorded HBM2E device table", "location": "repository HBM2 resolved timing"}
+
+
+def test_selected_device_record_reproduces_the_recorded_product_timing():
+    from noblewoods.backends.ramulator import load_table
+    from noblewoods.dram_timing import device_records
+
+    name, sources = next(iter(device_records()["hbm2e"]["eligible_products"].items()))
+    recorded = derive_dram_timing("hbm2e", 1935e9, instances=5, io_bits=1024,
+                                  product_identity={"name": name, "sources": sources},
+                                  overrides={"device_record": "hbm2e", "source": SOURCE})
+    table = load_table("hbm2")["resolved_timing"]
+    assert recorded["timings_ns"]["tRCD_read"] == pytest.approx(table["nRCDRD"] * table["tCK_ps"] / 1000)
+    assert recorded["source"] == "Recorded HBM2E device table, repository HBM2 resolved timing"
+    assert "device_record" not in recorded.get("controller_inputs", {})
+    assert "device_array_timing_budget" not in recorded
+    assert recorded["device_record"]["classification"] == "recorded simulator table"
+    assert "neither a JEDEC value nor a device datasheet value" in recorded["device_record"]["basis"]
+    standard = derive_dram_timing("hbm2e", 1935e9, instances=5, io_bits=1024)
+    assert standard["device_array_timing_budget"]
+    part = device_records()["gddr6"]
+    name, sources = next(iter(part["eligible_products"].items()))
+    product = {"name": name, "sources": sources}
+    gddr = derive_dram_timing("gddr6", 448e9, instances=8, io_bits=32, instance_capacity_bytes=2**30,
+                              product_identity=product, overrides={"device_record": "gddr6"})
+    assert gddr["timings_ns"]["tRCD_read"] == 15
+    assert gddr["timing_record_provenance"] == "device datasheet of the card's identified memory part"
+    for identity, capacity in (({"sources": product["sources"]}, 2**30), (product, 2**31)):
+        with pytest.raises(ValueError, match=r"dram_timing_overrides\.device_record"):
+            derive_dram_timing("gddr6", 448e9, instances=8, io_bits=32, instance_capacity_bytes=capacity,
+                               product_identity=identity, overrides={"device_record": "gddr6"})
+
+
+@pytest.mark.parametrize("overrides,message", [
+    ({"device_record": "hbm3e"}, "technology 'hbm2e'"),
+    ({"device_record": "lpddr5"}, "select the recorded table for technology 'hbm2e'"),
+])
+def test_device_record_must_name_the_tier_technology(overrides, message):
+    with pytest.raises(ValueError, match=message):
+        derive_dram_timing("hbm2e", 1935e9, instances=5, io_bits=1024, overrides=overrides)
+
+
+def test_hbm2e_record_matches_product_citation_and_applies_standard_commands():
+    from noblewoods.dram_timing import device_records
+
+    record = device_records()["hbm2e"]
+    pcie, sxm = record["eligible_products"].items()
+    options = {"device_record": "hbm2e", "command_minima": "standard"}
+    for name, sources in (pcie, sxm):
+        timing = derive_dram_timing("hbm2e", 2039e9, instances=5, io_bits=1024, overrides=options,
+                                    product_identity={"name": name, "sources": sources})
+        assert timing["device_record"]["field_classification"] == record["field_classification"]
+    for product in (None, {"name": sxm[0], "sources": pcie[1]},
+                    {"name": "Hypothetical", "sources": sxm[1]}):
+        with pytest.raises(ValueError, match=r"dram_timing_overrides\.device_record:.*matching product citation"):
+            derive_dram_timing("hbm2e", 2039e9, instances=5, io_bits=1024, overrides=options,
+                               product_identity=product)
+    clock = timing["clock_ns"]
+    assert timing["timings_ns"]["tCCD_L"] == pytest.approx(5 * clock)
+    assert timing["timings_ns"]["tCCD_write_L"] == pytest.approx(5 * clock)
+    assert timing["timings_ns"]["tRREFD"] >= 13 * clock
+
+
+def test_device_record_does_not_replace_a_declared_population():
+    population = {"component_density_gib": 16, "components_per_instance": 8, "channels_per_instance": 16,
+                  "dq_bits_per_channel": 64, "pin_rate_gbps": 5.6}
+    with pytest.raises(ValueError, match="replaces the declared device population"):
+        derive_dram_timing("hbm3", 716.8e9, io_bits=1024, device_population=population,
+                           overrides={"device_record": "hbm3e"})
+
+
+@pytest.mark.parametrize("kind,rated,pins,expected", [
+    ("lpddr5", 12.8e9, 16, {"tRAS": 42, "tWR": 34 + 1.25, "tCL": 17 * 1.25, "tCWL": 9 * 1.25, "tCCD_L": 4 * 1.25}),
+    ("lpddr5x", 17.066e9, 16, {"tRAS": 42, "tCL": 23 * 8 / 8.533, "tCCD_L": 4 * 8 / 8.533}),
+    ("ddr5", 25.6e9, 32, {"tCL": 52 * 0.3125, "tCWL": 50 * 0.3125, "tCCD_S": 8 * 0.3125, "tCCD_L": 16 * 0.3125}),
+    ("hbm3", 819.2e9, 1024, {"tRFC_all": 410}),
+])
+def test_undeclared_population_keeps_the_standard_minima(kind, rated, pins, expected):
+    timings = derive_dram_timing(kind, rated, io_bits=pins)["timings_ns"]
+    for field, minimum in expected.items():
+        assert timings[field] >= minimum - 1e-9, field

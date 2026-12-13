@@ -5,7 +5,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from noblewoods.backends.ramulator import load_table
 from noblewoods.dram_timing import DirectionBytes, derive_dram_timing, dram_bandwidth, dram_traffic_service
 from noblewoods.evaluate import evaluate
 from noblewoods.ir import Access, Op, Tensor
@@ -17,7 +16,7 @@ from noblewoods.spec import LinkModel
 from test_evaluate_helpers import toy_hw, wl_of
 
 
-def _ddr5_hw(*, receiver_share=None):
+def _ddr5_hw(*, receiver_share=None, timing_overrides=None, production=False):
     hw = toy_hw()
     granularity = 64
     rate = 25.6e9
@@ -25,7 +24,12 @@ def _ddr5_hw(*, receiver_share=None):
                    energy_pj_per_bit=1, technology="ddr5", latency_ns=0,
                    access_granularity_bytes=granularity, link=("phy", "internal"),
                    drives_link=receiver_share is not None,
-                   dram_timing=derive_dram_timing("ddr5", rate, io_bits=32))
+                   dram_timing=derive_dram_timing(
+                       "ddr5", rate, io_bits=32, overrides=None if production else {
+                           "timings_ns": {"tRC": 60, "tRFC_all": 400, "tCWL": 15, **(timing_overrides or {})},
+                           "source": {"document": "Synthetic transport fixture",
+                                      "location": "Independent row, refresh and write constraints"},
+                       }))
     # Each route is 1 GB/s so its duration directly exposes charged bytes.
     phy = LinkModel("phy", "offchip", 1, activity=0.5, lane_rate_gbps=1, lanes=8,
                     wires_per_bit=1, latency_ns=0, read_host_share=receiver_share)
@@ -91,20 +95,24 @@ def test_gather_uses_one_physical_burst_and_only_useful_internal_bytes():
     assert report.energy_by_component["link:internal"] == pytest.approx(128e-12, abs=1e-18)
 
 
-def test_resident_copies_keep_independent_bursts_at_the_busiest_rank():
-    hw = _ddr5_hw()
+@pytest.mark.parametrize("activation_spacing_ns", [None, 70])
+def test_resident_copies_keep_independent_bursts_at_the_busiest_rank(activation_spacing_ns):
+    hw = _ddr5_hw(timing_overrides={"tRRD_S": activation_spacing_ns} if activation_spacing_ns else None)
     payload = Tensor("buffer", "activation", 64, "bf16")
     op = Op("produce", "vector", "decode", 6.0, "bf16", (Access(payload, write_bytes=12),), vector_ops={"add": 6})
-    report = evaluate(hw, wl_of([op]), pin={payload.name: "dram"})
+    report = evaluate(hw, wl_of([op]), pin={payload.name: "dram"}, include_latency=False)
     leg = price_resident_copy(hw, report, [BufferCopy(payload.name, 12, 2, 2)], writes=False, label="handoff")
-    assert leg.seconds == pytest.approx(128e-9)
+    # Each cold copy pays its own ACT or row cycle, derated for all-bank refresh.
+    ns = activation_spacing_ns or 60
+    assert leg.seconds == pytest.approx(2 * max(64, ns / (1 - 400 / 3900)) * 1e-9)
     assert leg.energy_j == pytest.approx(2 * (512 + 512 + 96) * 1e-12, abs=1e-18)
     assert leg.wire_bytes == 24
 
 
 @pytest.mark.parametrize("controller_rate_gb_s", [1, 0.5])
-def test_kv_endpoint_charges_physical_dq_and_useful_controller_bytes(controller_rate_gb_s):
-    hw = _ddr5_hw()
+@pytest.mark.parametrize("production,cwl_ns", [(False, 15), (True, 50 * 0.3125)])
+def test_kv_endpoint_charges_physical_dq_and_useful_controller_bytes(controller_rate_gb_s, production, cwl_ns):
+    hw = _ddr5_hw(production=production)
     hw = replace(hw, links={**hw.links, "phy": replace(hw.links["phy"], lane_rate_gbps=0.5),
                             "internal": replace(hw.links["internal"], lane_rate_gbps=controller_rate_gb_s)})
     cache = Tensor("cache", "kv_cache", 64, "bf16")
@@ -114,12 +122,9 @@ def test_kv_endpoint_charges_physical_dq_and_useful_controller_bytes(controller_
     completions = []
     seconds, energy_j = _kv_endpoint(hw, stage, report, {cache.name: 12}, writes=True, completions=completions)
 
-    # The archived DDR5-6400B profile resolves nCWL=50 and tCK=312 ps.
-    # With no row state or request stages specified, the modeled lower bound
-    # starts at the write command. Its CWL can overlap the 12 useful bytes on
-    # the controller wire. The DQ leg serializes one complete 64-byte burst.
-    ticks = load_table("ddr5")["resolved_timing"]
-    cwl_s = ticks["nCWL"] * ticks["tCK_ps"] * 1e-12
+    # DDR5-6400B uses 50 CK for CWL. The synthetic fixture uses 48 CK.
+    # The DQ leg serializes one complete 64-byte burst.
+    cwl_s = cwl_ns * 1e-9
     controller_s = 12 / (controller_rate_gb_s * 1e9)
     dq_s = 64 / 0.5e9
     start_s = max(cwl_s, controller_s)

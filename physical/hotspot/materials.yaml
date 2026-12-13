@@ -72,7 +72,7 @@ hybrid_bond:
     pad_material: copper
     dielectric: sio2
     source: >-
-      pitch 4 um: a declared pitch for the illustrative stack. Pad
+      pitch 4 um: the 3D link default of the 45 nm tile model (arch/tile.py build_tile(bond_pitch_um=4.0)). Pad
       diameter 0.8 um = 0.2 x pitch, the top-pad/pitch ratio of imec/WD IRPS 2022
       (https://imec-publications.be/server/api/core/bitstreams/af5cbba5-9c2c-404d-9566-5ec321183705/content:
       "The top and bottom pad diameter is 200 and 600 nm, respectively, with a pitch of 1 um").

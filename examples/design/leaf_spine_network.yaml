@@ -1,0 +1,26 @@
+hardware:
+  extends: ../systems/package_network_hardware.yaml
+  name: leaf_spine_compute_fabric
+  source: "Architecture class: one plane of a two-tier leaf/spine compute fabric as shown in the Compute Fabric section, Figure 6, of the NVIDIA DGX B300 SuperPOD Reference Architecture. This scaled example retains host–leaf–spine connectivity and uses conditional 45 nm compute and copper channel budgets. https://docs.nvidia.com/dgx-superpod/reference-architecture/scalable-infrastructure-b300/latest/network-fabrics.html#compute-fabric"
+  system:
+    network_levels:
+      - {name: board, _delete: true}
+      - {name: chassis, _delete: true}
+      - name: cabinet
+        group_size: 8
+        switch:
+          radix: 6
+        fat_tree:
+          leaf_group_size: 4
+          uplinks_per_leaf: 2
+          lanes: 8
+          spine:
+            radix: 2
+            forwarding_gbps: 16
+            latency_ns: 10
+            energy_pj_per_bit: 2
+            idle_w: 0.1
+            buffer_bytes: 16384
+            source: "Conditional spine budget with one port per leaf, separate switching service and installed workspace."
+workload:
+  model: package_network_reduce.json

@@ -1,0 +1,105 @@
+# 22 nm technology: PTM 22 nm HP card + COFFE's 22 nm metal data + Intel 22 nm pitches (for reference).
+#
+# Every number is (a) measured on the card by silicon.calibrate (ngspice; fit residuals recorded),
+# (b) quoted from the source named next to it, (c) derived from sourced values with the rule stated,
+# or (d) packaging data inherited from `45nm_legacy` and declared there under `assumptions:` (node-independent).
+# This layer does NOT derive SRAM-array or MAC energies.
+base: 45nm_ptm
+name: 22nm_ptm
+label: "22 nm, PTM 22 nm HP card + COFFE 22 nm metal"
+source: "PTM 22 nm HP BSIM4 card; COFFE bulk_example.txt metal R/C; units measured by silicon.calibrate"
+node_nm: 22
+vdd_nom: 0.8
+
+card:
+  path: ../cards/ptm22hp.pm
+  nmos: nmos
+  pmos: pmos
+  label: "PTM 22 nm HP (MG/HK/strained Si) BSIM4"
+  source: >-
+    Predictive Technology Model (ptm.asu.edu): card header '* PTM High Performance 22nm Metal Gate / High-K /
+    Strained-Si, nominal Vdd = 0.8V'. Fetched unmodified from the VTR mirror vtr_flow/tech/PTM_22nm/22nm.pm. Its
+    nmos/pmos models are identical to COFFE's spice_models/ptm_22nm_bulk_hp.l (github.com/vaughnbetz/COFFE).
+    (VTR's readme names .../modelcard/LP/22nm_LP.pm, but the card header and parameters are the HP card.)
+  sha256: c67592fc5ffac38c4b41bf84ce87531578461e7f57633b640ba97a3e7fe2b2e0
+
+unit_inverter:
+  wn_um: 0.088
+  wp_um: 0.176
+  l_um: 0.022
+  diff_ext_um: 0.052
+  source: >-
+    derived: same W/L as the 45 nm unit device (Wn = 4 L, Wp = 8 L) at L = 22 nm; diffusion length 52 nm from COFFE
+    input_files/bulk_example.txt (trans_diffusion_length = 52).
+
+# units: MEASURED -- generated into <this name>.calibration.yaml by `python -m silicon.calibrate <name>`
+
+# COFFE bulk_example.txt (for this PTM 22 nm HP card): "metal=R,C" in ohm/nm and fF/nm:
+#   local layer   metal=0.054825,0.000175  -> 54.825 ohm/um, 0.175 fF/um
+#   routing layer metal=0.007862,0.000215  ->  7.862 ohm/um, 0.215 fF/um
+# COFFE gives total C only, so it is all treated as ground capacitance (Miller factor has no effect on these
+# layers), and no pitch/width/thickness: lane density per mm of edge is not derivable from this source.
+# For reference, Intel 22 nm (Auth et al., VLSI 2012, Table I) pitches: M1 90, M2/M3 80, M4 112, M5 160, M6 240,
+# M7 320, M8 360 nm -- not assigned to COFFE's layers because COFFE does not say which they correspond to.
+metal:
+  local:
+    r_ohm_per_um: 54.825
+    c_gnd_ff_per_um: 0.175
+    c_coup_each_ff_per_um: 0.0
+    tcr_per_k: 0.00393
+    source: "COFFE input_files/bulk_example.txt 'metal=0.054825,0.000175' (ohm/nm, fF/nm). tcr: Cu 0.00393/K (CRC Handbook)"
+  routing:
+    r_ohm_per_um: 7.862
+    c_gnd_ff_per_um: 0.215
+    c_coup_each_ff_per_um: 0.0
+    tcr_per_k: 0.00393
+    source: "COFFE input_files/bulk_example.txt 'metal=0.007862,0.000215' (general routing layer)"
+
+roles: {local: local, semi_global: routing, global: routing, bond_landing: routing}
+
+vertical:
+  hybrid_bond: {landing_layer: routing}
+  microbump: {landing_layer: routing}
+
+corners:
+  TT: {temp_c: 27, spectre_section: tt, source: "nominal: the card's tnom = 27 C (PTM 22 nm HP card header)"}
+
+timing:
+  f_clk_ghz: null
+  cycle_fo4: 26
+  clock_margin_ps: 0.0
+  delay_guard:
+    full_swing: 0.40
+    strongarm: 0.15
+    source: >-
+      measured: largest (SPICE / analytical delay - 1) over this tech's rows of results/silicon_validation.json
+      (python -m silicon.validation, ngspice-42, commit c4457f612f + working tree, with these guards applied): full
+      swing +36.1 %, strongarm +8.6 %; guard = at least that + 2 points, in 5 % steps (tests/test_silicon_spice.py
+      checks guard >= excess and that every meet_clock design the guarded model passes meets the clock in SPICE)
+  source: >-
+    design: clock = 26 FO4, the pipelined-MAC critical path of arch/tile.py at commit 9480c12, and an ideal clock
+    (pass clock_margin_ps per link). t_cq, t_setup: measured on the tech's flop (calibration file).
+
+# Circuits: the 45 nm definitions with every device width scaled by L22/L45 = 22/45 (same W/L), and loads
+# scaled the same way. Areas: derived from the 45nm_ptm NanGate fit with standard-cell area ~ CPP x M1 pitch
+# (Intel 22 nm CPP 90 nm, M1 90 nm vs NanGate45 site 0.19 um, M1 0.14 um: 0.4737 x 0.6429 = 0.3045) and
+# transistor width ~ cell height (0.6429), i.e. a x 0.3045 and b x 0.4737.
+circuits:
+  area:
+    reference: null
+    derive_from: 45nm_ptm
+    a_scale: 0.3045
+    b_scale: 0.4737
+    source: "derived by silicon.calibrate from the 45nm_ptm NanGate fit: a x 0.3045, b x 0.4737 (see the comment above)"
+  slew:
+    max_transition_ps: null
+    source: "design: no standard-cell library is published for this PTM 22 nm card, so no max-transition rule is applied"
+  strongarm:
+    devices: {w_tail_um: 1.5644, w_in_um: 0.9778, w_ccp_um: 0.5867, w_ccn_um: 0.3911, w_pre_um: 0.3911, clk_buf_mult: 4.0, out_load_ff: 0.978}
+    source: "derived: the 45 nm StrongARM device widths and loads x 22/45 (same W/L); t_resolve_ps / e_clk_pj / r_drive_factor measured (calibration file)"
+  domino:
+    devices: {w_eval_um: 0.704, w_pre_um: 0.352, hiskew_wp_um: 0.352, hiskew_wn_um: 0.0587}
+    source: "derived: the 45 nm Domino gate widths of silicon/spice_gen.py at commit 9480c12 x 22/45"
+  boundary_ff:
+    area_um2: 1.377
+    source: "c_clk/c_data/leak_units measured by silicon.calibrate. area derived: NanGate45 DFF_X1 4.522 um2 x 0.3045 (see above)"

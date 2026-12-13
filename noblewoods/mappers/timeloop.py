@@ -286,7 +286,7 @@ HOLDS_ROLE = {"A": "input", "B": "weight", "Z": "psum"}
 
 def may_hold(level: MemoryLevel, d: str) -> bool:
     """Whether ``level`` may keep dataspace ``d`` (MemoryLevel.holds; empty = anything)."""
-    return not level.holds or HOLDS_ROLE[d] in level.holds
+    return level.kind != "cache" and (not level.holds or HOLDS_ROLE[d] in level.holds)
 
 
 @dataclass
@@ -1352,7 +1352,7 @@ class TimeloopMapper:
                 return tl
             R = spec.array[0]
             C = int(unit.shape[1])
-            fill = (R - 1) + (C - 1)            # pipeline fill + drain, as the analytic mapper
+            fill = unit.array_edge_cycles((R - 1) + (C - 1))            # pipeline fill + drain, as the analytic mapper
             rows_pc = unit.weight_load_rows_per_cycle
             # stationary load (WS/IS: ceil(R / rows per cycle)) or output drain (OS: R) per fold
             load = math.ceil(R / rows_pc) if (rows_pc and spec.stationary != "Z") else R
@@ -1376,7 +1376,8 @@ class TimeloopMapper:
         compute_cycles = min(max(post(tl_compute) * share, ideal, ingress_cycles), cycles)
         # stationary tile loads (WS/IS): one per fold per array, at weight_load_pj_per_pe per PE per shift
         active_arrays = spec.active_array_count or max(int(unit.count), 1)
-        load_pj = (weight_load_pj(unit, op.compute_fmt, folds * active_arrays * share, notes)
+        missing_energy = []
+        load_pj = (weight_load_pj(unit, op.compute_fmt, folds * active_arrays * share, notes, missing_energy)
                    if unit.kind == "systolic" and spec.stationary in ("A", "B") else float())
 
         # which Timeloop level set the cycle count
@@ -1463,9 +1464,15 @@ class TimeloopMapper:
                      + (f"; search stopped by the {self.opts.wall_timeout_s:g} s wall-clock limit (not reproducible)"
                         if meta.get("timed_out") else ""))
         tl_util = stats["summary"].get("Utilization")
+        edges = None
+        if unit.kind == "systolic" and spec.pe_level:
+            count = (1 if spec.pipelining == "pipelined" else folds) * share
+            edges = (count * unit.array_edge_cycles((spec.array[0] - 1) + (unit.shape[1] - 1)), count, unit.array_edge_basis)
         return TimeloopMappingResult(
+            pipeline_edges=edges,
             cycles=cycles, stall_cycles=max(0.0, cycles - ideal), utilization=util, accesses=acc, notes=notes,
             includes_memory_time=True, extra_energy_pj=load_pj, compute_cycles=compute_cycles,
+            missing_energy=tuple(missing_energy),
             # Timeloop counted every staging level (MemoryLevel.staged_through is a forced keep there)
             includes_staging=True,
             validation=UNVALIDATED,

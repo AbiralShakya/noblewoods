@@ -1,0 +1,988 @@
+{
+ "generated_by": "validation/sram/report.py",
+ "table": "data/openram/freepdk45.json",
+ "cacti": "data/cacti/cacti7_45nm.json",
+ "answer": {
+  "wire_model": "default = silicon layer `characterize_link(kind=\"wire_2d\", tech=\"45nm\", layer=\"M6\", activity=0.5, vdd=1.0)` with repeaters sized for the macro clock; comparison = CACTI 7 45 nm 'Global wires with 30% delay penalty' repeated wire, 0.249 pJ/bit/mm (CACTI wire table), charged the way CACTI's H-tree charges it (C*V^2 per bit per access, i.e. 4x the random-data a/2*C*V^2)",
+  "macros": [
+   {
+    "capacity_kib": 8,
+    "word_bits": 64,
+    "options": [
+     {
+      "capacity_kib": 8,
+      "word_bits": 64,
+      "banks": 4,
+      "bank_words": 256,
+      "macro_read_pj_per_bit": 0.07635111694335936,
+      "macro_write_pj_per_bit": 0.12035711669921877,
+      "basis": "table:spice_full",
+      "error": {
+       "model_rel": 0.0
+      },
+      "area_mm2": 0.17790916990000002,
+      "leakage_w": 0.0006559560000000004,
+      "wiring_length_mm": 0.42179280446683776,
+      "wiring_pj_per_bit": 0.024237682378991144,
+      "wiring_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+      "wiring_cacti_pj_per_bit": 0.12167526889888108,
+      "total_read_pj_per_bit": 0.1005887993223505,
+      "total_read_cacti_wire_pj_per_bit": 0.19802638584224044
+     },
+     {
+      "capacity_kib": 8,
+      "word_bits": 64,
+      "banks": 2,
+      "bank_words": 512,
+      "macro_read_pj_per_bit": 0.12085605682373049,
+      "macro_write_pj_per_bit": 0.1431784292602539,
+      "basis": "table:spice_full",
+      "error": {
+       "model_rel": 0.012853540185792278
+      },
+      "area_mm2": 0.0957201465,
+      "leakage_w": 0.0005584064600000009,
+      "wiring_length_mm": 0.3093867264444291,
+      "wiring_pj_per_bit": 0.018385416050775618,
+      "wiring_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+      "wiring_cacti_pj_per_bit": 0.08924930139919013,
+      "total_read_pj_per_bit": 0.1392414728745061,
+      "total_read_cacti_wire_pj_per_bit": 0.21010535822292062
+     },
+     {
+      "capacity_kib": 8,
+      "word_bits": 64,
+      "banks": 1,
+      "bank_words": 1024,
+      "macro_read_pj_per_bit": 0.25840911362665614,
+      "macro_write_pj_per_bit": 0.3331157201428253,
+      "basis": "table:analytical_calibrated",
+      "error": {
+       "model_rel": 0.27480127615546457,
+       "calibration_scope": "1rw"
+      },
+      "area_mm2": 0.08989826174999999,
+      "leakage_w": 0.0005349189900000007,
+      "wiring_length_mm": 0.0,
+      "wiring_pj_per_bit": 0.0,
+      "wiring_cacti_pj_per_bit": 0.0,
+      "total_read_pj_per_bit": 0.25840911362665614,
+      "total_read_cacti_wire_pj_per_bit": 0.25840911362665614
+     }
+    ],
+    "cacti_read_pj_per_bit": 0.08263015625,
+    "cacti_area_mm2": 0.0262912,
+    "best": {
+     "capacity_kib": 8,
+     "word_bits": 64,
+     "banks": 4,
+     "bank_words": 256,
+     "macro_read_pj_per_bit": 0.07635111694335936,
+     "macro_write_pj_per_bit": 0.12035711669921877,
+     "basis": "table:spice_full",
+     "error": {
+      "model_rel": 0.0
+     },
+     "area_mm2": 0.17790916990000002,
+     "leakage_w": 0.0006559560000000004,
+     "wiring_length_mm": 0.42179280446683776,
+     "wiring_pj_per_bit": 0.024237682378991144,
+     "wiring_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+     "wiring_cacti_pj_per_bit": 0.12167526889888108,
+     "total_read_pj_per_bit": 0.1005887993223505,
+     "total_read_cacti_wire_pj_per_bit": 0.19802638584224044
+    }
+   },
+   {
+    "capacity_kib": 8,
+    "word_bits": 256,
+    "options": [
+     {
+      "capacity_kib": 8,
+      "word_bits": 256,
+      "banks": 1,
+      "bank_words": 256,
+      "macro_read_pj_per_bit": 0.06705644964456761,
+      "macro_write_pj_per_bit": 0.08644260722879946,
+      "basis": "table:analytical_calibrated",
+      "error": {
+       "model_rel": 0.27480127615546457,
+       "calibration_scope": "1rw"
+      },
+      "area_mm2": 0.3384356706,
+      "leakage_w": 0.0005349189900000007,
+      "wiring_length_mm": 0.0,
+      "wiring_pj_per_bit": 0.0,
+      "wiring_cacti_pj_per_bit": 0.0,
+      "total_read_pj_per_bit": 0.06705644964456761,
+      "total_read_cacti_wire_pj_per_bit": 0.06705644964456761
+     }
+    ],
+    "cacti_read_pj_per_bit": 0.03538203125,
+    "cacti_area_mm2": 0.0307953,
+    "best": {
+     "capacity_kib": 8,
+     "word_bits": 256,
+     "banks": 1,
+     "bank_words": 256,
+     "macro_read_pj_per_bit": 0.06705644964456761,
+     "macro_write_pj_per_bit": 0.08644260722879946,
+     "basis": "table:analytical_calibrated",
+     "error": {
+      "model_rel": 0.27480127615546457,
+      "calibration_scope": "1rw"
+     },
+     "area_mm2": 0.3384356706,
+     "leakage_w": 0.0005349189900000007,
+     "wiring_length_mm": 0.0,
+     "wiring_pj_per_bit": 0.0,
+     "wiring_cacti_pj_per_bit": 0.0,
+     "total_read_pj_per_bit": 0.06705644964456761,
+     "total_read_cacti_wire_pj_per_bit": 0.06705644964456761
+    }
+   },
+   {
+    "capacity_kib": 32,
+    "word_bits": 64,
+    "options": [
+     {
+      "capacity_kib": 32,
+      "word_bits": 64,
+      "banks": 16,
+      "bank_words": 256,
+      "macro_read_pj_per_bit": 0.07635111694335936,
+      "macro_write_pj_per_bit": 0.12035711669921877,
+      "basis": "table:spice_full",
+      "error": {
+       "model_rel": 0.0
+      },
+      "area_mm2": 0.7116366796000001,
+      "leakage_w": 0.0026238240000000016,
+      "wiring_length_mm": 0.8435856089336755,
+      "wiring_pj_per_bit": 0.04771014983267842,
+      "wiring_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+      "wiring_cacti_pj_per_bit": 0.24992757935986384,
+      "total_read_pj_per_bit": 0.12406126677603778,
+      "total_read_cacti_wire_pj_per_bit": 0.3262786963032232
+     },
+     {
+      "capacity_kib": 32,
+      "word_bits": 64,
+      "banks": 8,
+      "bank_words": 512,
+      "macro_read_pj_per_bit": 0.12085605682373049,
+      "macro_write_pj_per_bit": 0.1431784292602539,
+      "basis": "table:spice_full",
+      "error": {
+       "model_rel": 0.012853540185792278
+      },
+      "area_mm2": 0.382880586,
+      "leakage_w": 0.0022336258400000035,
+      "wiring_length_mm": 0.6187734528888582,
+      "wiring_pj_per_bit": 0.03546823696422953,
+      "wiring_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+      "wiring_cacti_pj_per_bit": 0.18332288936049865,
+      "total_read_pj_per_bit": 0.15632429378796003,
+      "total_read_cacti_wire_pj_per_bit": 0.30417894618422914
+     },
+     {
+      "capacity_kib": 32,
+      "word_bits": 64,
+      "banks": 4,
+      "bank_words": 1024,
+      "macro_read_pj_per_bit": 0.25840911362665614,
+      "macro_write_pj_per_bit": 0.3331157201428253,
+      "basis": "table:analytical_calibrated",
+      "error": {
+       "model_rel": 0.27480127615546457,
+       "calibration_scope": "1rw"
+      },
+      "area_mm2": 0.35959304699999994,
+      "leakage_w": 0.002139675960000003,
+      "wiring_length_mm": 0.5996607766062408,
+      "wiring_pj_per_bit": 0.034432104463805395,
+      "wiring_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+      "wiring_cacti_pj_per_bit": 0.17766041139997335,
+      "total_read_pj_per_bit": 0.29284121809046154,
+      "total_read_cacti_wire_pj_per_bit": 0.4360695250266295
+     }
+    ],
+    "cacti_read_pj_per_bit": 0.2332,
+    "cacti_area_mm2": 0.0949153,
+    "best": {
+     "capacity_kib": 32,
+     "word_bits": 64,
+     "banks": 16,
+     "bank_words": 256,
+     "macro_read_pj_per_bit": 0.07635111694335936,
+     "macro_write_pj_per_bit": 0.12035711669921877,
+     "basis": "table:spice_full",
+     "error": {
+      "model_rel": 0.0
+     },
+     "area_mm2": 0.7116366796000001,
+     "leakage_w": 0.0026238240000000016,
+     "wiring_length_mm": 0.8435856089336755,
+     "wiring_pj_per_bit": 0.04771014983267842,
+     "wiring_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+     "wiring_cacti_pj_per_bit": 0.24992757935986384,
+     "total_read_pj_per_bit": 0.12406126677603778,
+     "total_read_cacti_wire_pj_per_bit": 0.3262786963032232
+    }
+   },
+   {
+    "capacity_kib": 32,
+    "word_bits": 256,
+    "options": [
+     {
+      "capacity_kib": 32,
+      "word_bits": 256,
+      "banks": 4,
+      "bank_words": 256,
+      "macro_read_pj_per_bit": 0.06705644964456761,
+      "macro_write_pj_per_bit": 0.08644260722879946,
+      "basis": "table:analytical_calibrated",
+      "error": {
+       "model_rel": 0.27480127615546457,
+       "calibration_scope": "1rw"
+      },
+      "area_mm2": 1.3537426824,
+      "leakage_w": 0.002139675960000003,
+      "wiring_length_mm": 1.1635044831886123,
+      "wiring_pj_per_bit": 0.05652370504282327,
+      "wiring_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+      "wiring_cacti_pj_per_bit": 0.30162069383461254,
+      "total_read_pj_per_bit": 0.12358015468739089,
+      "total_read_cacti_wire_pj_per_bit": 0.3686771434791801
+     }
+    ],
+    "cacti_read_pj_per_bit": 0.08467890625,
+    "cacti_area_mm2": 0.103421,
+    "best": {
+     "capacity_kib": 32,
+     "word_bits": 256,
+     "banks": 4,
+     "bank_words": 256,
+     "macro_read_pj_per_bit": 0.06705644964456761,
+     "macro_write_pj_per_bit": 0.08644260722879946,
+     "basis": "table:analytical_calibrated",
+     "error": {
+      "model_rel": 0.27480127615546457,
+      "calibration_scope": "1rw"
+     },
+     "area_mm2": 1.3537426824,
+     "leakage_w": 0.002139675960000003,
+     "wiring_length_mm": 1.1635044831886123,
+     "wiring_pj_per_bit": 0.05652370504282327,
+     "wiring_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+     "wiring_cacti_pj_per_bit": 0.30162069383461254,
+     "total_read_pj_per_bit": 0.12358015468739089,
+     "total_read_cacti_wire_pj_per_bit": 0.3686771434791801
+    }
+   },
+   {
+    "capacity_kib": 64,
+    "word_bits": 64,
+    "options": [
+     {
+      "capacity_kib": 64,
+      "word_bits": 64,
+      "banks": 32,
+      "bank_words": 256,
+      "macro_read_pj_per_bit": 0.07635111694335936,
+      "macro_write_pj_per_bit": 0.12035711669921877,
+      "basis": "table:spice_full",
+      "error": {
+       "model_rel": 0.0
+      },
+      "area_mm2": 1.4232733592000002,
+      "leakage_w": 0.005247648000000003,
+      "wiring_length_mm": 1.1930102091767698,
+      "wiring_pj_per_bit": 0.06703833414782041,
+      "wiring_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+      "wiring_cacti_pj_per_bit": 0.3581016430305053,
+      "total_read_pj_per_bit": 0.1433894510911798,
+      "total_read_cacti_wire_pj_per_bit": 0.4344527599738647
+     },
+     {
+      "capacity_kib": 64,
+      "word_bits": 64,
+      "banks": 16,
+      "bank_words": 512,
+      "macro_read_pj_per_bit": 0.12085605682373049,
+      "macro_write_pj_per_bit": 0.1431784292602539,
+      "basis": "table:spice_full",
+      "error": {
+       "model_rel": 0.012853540185792278
+      },
+      "area_mm2": 0.765761172,
+      "leakage_w": 0.004467251680000007,
+      "wiring_length_mm": 0.8750778091118526,
+      "wiring_pj_per_bit": 0.05005921143401573,
+      "wiring_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+      "wiring_cacti_pj_per_bit": 0.26266900216950057,
+      "total_read_pj_per_bit": 0.17091526825774622,
+      "total_read_cacti_wire_pj_per_bit": 0.3835250589932311
+     },
+     {
+      "capacity_kib": 64,
+      "word_bits": 64,
+      "banks": 8,
+      "bank_words": 1024,
+      "macro_read_pj_per_bit": 0.25840911362665614,
+      "macro_write_pj_per_bit": 0.3331157201428253,
+      "basis": "table:analytical_calibrated",
+      "error": {
+       "model_rel": 0.27480127615546457,
+       "calibration_scope": "1rw"
+      },
+      "area_mm2": 0.7191860939999999,
+      "leakage_w": 0.004279351920000006,
+      "wiring_length_mm": 0.8480484030997286,
+      "wiring_pj_per_bit": 0.04858166605738659,
+      "wiring_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+      "wiring_cacti_pj_per_bit": 0.25455568123676575,
+      "total_read_pj_per_bit": 0.30699077968404276,
+      "total_read_cacti_wire_pj_per_bit": 0.512964794863422
+     }
+    ],
+    "cacti_read_pj_per_bit": 0.45288125,
+    "cacti_area_mm2": 0.183662,
+    "best": {
+     "capacity_kib": 64,
+     "word_bits": 64,
+     "banks": 32,
+     "bank_words": 256,
+     "macro_read_pj_per_bit": 0.07635111694335936,
+     "macro_write_pj_per_bit": 0.12035711669921877,
+     "basis": "table:spice_full",
+     "error": {
+      "model_rel": 0.0
+     },
+     "area_mm2": 1.4232733592000002,
+     "leakage_w": 0.005247648000000003,
+     "wiring_length_mm": 1.1930102091767698,
+     "wiring_pj_per_bit": 0.06703833414782041,
+     "wiring_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+     "wiring_cacti_pj_per_bit": 0.3581016430305053,
+     "total_read_pj_per_bit": 0.1433894510911798,
+     "total_read_cacti_wire_pj_per_bit": 0.4344527599738647
+    }
+   },
+   {
+    "capacity_kib": 64,
+    "word_bits": 256,
+    "options": [
+     {
+      "capacity_kib": 64,
+      "word_bits": 256,
+      "banks": 8,
+      "bank_words": 256,
+      "macro_read_pj_per_bit": 0.06705644964456761,
+      "macro_write_pj_per_bit": 0.08644260722879946,
+      "basis": "table:analytical_calibrated",
+      "error": {
+       "model_rel": 0.27480127615546457,
+       "calibration_scope": "1rw"
+      },
+      "area_mm2": 2.7074853648,
+      "leakage_w": 0.004279351920000006,
+      "wiring_length_mm": 1.6454438200072345,
+      "wiring_pj_per_bit": 0.07908996007880827,
+      "wiring_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+      "wiring_cacti_pj_per_bit": 0.42815967018364287,
+      "total_read_pj_per_bit": 0.1461464097233759,
+      "total_read_cacti_wire_pj_per_bit": 0.49521611982821045
+     }
+    ],
+    "cacti_read_pj_per_bit": 0.162927734375,
+    "cacti_area_mm2": 0.198931,
+    "best": {
+     "capacity_kib": 64,
+     "word_bits": 256,
+     "banks": 8,
+     "bank_words": 256,
+     "macro_read_pj_per_bit": 0.06705644964456761,
+     "macro_write_pj_per_bit": 0.08644260722879946,
+     "basis": "table:analytical_calibrated",
+     "error": {
+      "model_rel": 0.27480127615546457,
+      "calibration_scope": "1rw"
+     },
+     "area_mm2": 2.7074853648,
+     "leakage_w": 0.004279351920000006,
+     "wiring_length_mm": 1.6454438200072345,
+     "wiring_pj_per_bit": 0.07908996007880827,
+     "wiring_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+     "wiring_cacti_pj_per_bit": 0.42815967018364287,
+     "total_read_pj_per_bit": 0.1461464097233759,
+     "total_read_cacti_wire_pj_per_bit": 0.49521611982821045
+    }
+   },
+   {
+    "capacity_kib": 256,
+    "word_bits": 64,
+    "options": [
+     {
+      "capacity_kib": 256,
+      "word_bits": 64,
+      "banks": 128,
+      "bank_words": 256,
+      "macro_read_pj_per_bit": 0.07635111694335936,
+      "macro_write_pj_per_bit": 0.12035711669921877,
+      "basis": "table:spice_full",
+      "error": {
+       "model_rel": 0.0
+      },
+      "area_mm2": 5.693093436800001,
+      "leakage_w": 0.020990592000000013,
+      "wiring_length_mm": 2.3860204183535396,
+      "wiring_pj_per_bit": 0.13419798827630966,
+      "wiring_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+      "wiring_cacti_pj_per_bit": 0.734805968815842,
+      "total_read_pj_per_bit": 0.21054910521966902,
+      "total_read_cacti_wire_pj_per_bit": 0.8111570857592014
+     },
+     {
+      "capacity_kib": 256,
+      "word_bits": 64,
+      "banks": 64,
+      "bank_words": 512,
+      "macro_read_pj_per_bit": 0.12085605682373049,
+      "macro_write_pj_per_bit": 0.1431784292602539,
+      "basis": "table:spice_full",
+      "error": {
+       "model_rel": 0.012853540185792278
+      },
+      "area_mm2": 3.063044688,
+      "leakage_w": 0.017869006720000028,
+      "wiring_length_mm": 1.7501556182237052,
+      "wiring_pj_per_bit": 0.09936185445364576,
+      "wiring_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+      "wiring_cacti_pj_per_bit": 0.5389831473088453,
+      "total_read_pj_per_bit": 0.22021791127737625,
+      "total_read_cacti_wire_pj_per_bit": 0.6598392041325758
+     },
+     {
+      "capacity_kib": 256,
+      "word_bits": 64,
+      "banks": 32,
+      "bank_words": 1024,
+      "macro_read_pj_per_bit": 0.25840911362665614,
+      "macro_write_pj_per_bit": 0.3331157201428253,
+      "basis": "table:analytical_calibrated",
+      "error": {
+       "model_rel": 0.27480127615546457,
+       "calibration_scope": "1rw"
+      },
+      "area_mm2": 2.8767443759999995,
+      "leakage_w": 0.017117407680000023,
+      "wiring_length_mm": 1.6960968061994572,
+      "wiring_pj_per_bit": 0.09638783981627015,
+      "wiring_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+      "wiring_cacti_pj_per_bit": 0.5223350342260908,
+      "total_read_pj_per_bit": 0.3547969534429263,
+      "total_read_cacti_wire_pj_per_bit": 0.780744147852747
+     }
+    ],
+    "cacti_read_pj_per_bit": 0.63476875,
+    "cacti_area_mm2": 0.796257,
+    "best": {
+     "capacity_kib": 256,
+     "word_bits": 64,
+     "banks": 128,
+     "bank_words": 256,
+     "macro_read_pj_per_bit": 0.07635111694335936,
+     "macro_write_pj_per_bit": 0.12035711669921877,
+     "basis": "table:spice_full",
+     "error": {
+      "model_rel": 0.0
+     },
+     "area_mm2": 5.693093436800001,
+     "leakage_w": 0.020990592000000013,
+     "wiring_length_mm": 2.3860204183535396,
+     "wiring_pj_per_bit": 0.13419798827630966,
+     "wiring_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+     "wiring_cacti_pj_per_bit": 0.734805968815842,
+     "total_read_pj_per_bit": 0.21054910521966902,
+     "total_read_cacti_wire_pj_per_bit": 0.8111570857592014
+    }
+   },
+   {
+    "capacity_kib": 256,
+    "word_bits": 256,
+    "options": [
+     {
+      "capacity_kib": 256,
+      "word_bits": 256,
+      "banks": 32,
+      "bank_words": 256,
+      "macro_read_pj_per_bit": 0.06705644964456761,
+      "macro_write_pj_per_bit": 0.08644260722879946,
+      "basis": "table:analytical_calibrated",
+      "error": {
+       "model_rel": 0.27480127615546457,
+       "calibration_scope": "1rw"
+      },
+      "area_mm2": 10.8299414592,
+      "leakage_w": 0.017117407680000023,
+      "wiring_length_mm": 3.290887640014469,
+      "wiring_pj_per_bit": 0.1564511976123471,
+      "wiring_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+      "wiring_cacti_pj_per_bit": 0.8627337174486887,
+      "total_read_pj_per_bit": 0.22350764725691472,
+      "total_read_cacti_wire_pj_per_bit": 0.9297901670932562
+     }
+    ],
+    "cacti_read_pj_per_bit": 0.33872578124999997,
+    "cacti_area_mm2": 0.876577,
+    "best": {
+     "capacity_kib": 256,
+     "word_bits": 256,
+     "banks": 32,
+     "bank_words": 256,
+     "macro_read_pj_per_bit": 0.06705644964456761,
+     "macro_write_pj_per_bit": 0.08644260722879946,
+     "basis": "table:analytical_calibrated",
+     "error": {
+      "model_rel": 0.27480127615546457,
+      "calibration_scope": "1rw"
+     },
+     "area_mm2": 10.8299414592,
+     "leakage_w": 0.017117407680000023,
+     "wiring_length_mm": 3.290887640014469,
+     "wiring_pj_per_bit": 0.1564511976123471,
+     "wiring_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+     "wiring_cacti_pj_per_bit": 0.8627337174486887,
+     "total_read_pj_per_bit": 0.22350764725691472,
+     "total_read_cacti_wire_pj_per_bit": 0.9297901670932562
+    }
+   },
+   {
+    "capacity_kib": 1024,
+    "word_bits": 64,
+    "options": [
+     {
+      "capacity_kib": 1024,
+      "word_bits": 64,
+      "banks": 512,
+      "bank_words": 256,
+      "macro_read_pj_per_bit": 0.07635111694335936,
+      "macro_write_pj_per_bit": 0.12035711669921877,
+      "basis": "table:spice_full",
+      "error": {
+       "model_rel": 0.0
+      },
+      "area_mm2": 22.772373747200003,
+      "leakage_w": 0.08396236800000005,
+      "wiring_length_mm": 4.772040836707079,
+      "wiring_pj_per_bit": 0.2712904439033435,
+      "wiring_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+      "wiring_cacti_pj_per_bit": 1.5068173031413468,
+      "total_read_pj_per_bit": 0.34764156084670284,
+      "total_read_cacti_wire_pj_per_bit": 1.583168420084706
+     },
+     {
+      "capacity_kib": 1024,
+      "word_bits": 64,
+      "banks": 256,
+      "bank_words": 512,
+      "macro_read_pj_per_bit": 0.12085605682373049,
+      "macro_write_pj_per_bit": 0.1431784292602539,
+      "basis": "table:spice_full",
+      "error": {
+       "model_rel": 0.012853540185792278
+      },
+      "area_mm2": 12.252178752,
+      "leakage_w": 0.07147602688000011,
+      "wiring_length_mm": 3.5003112364474105,
+      "wiring_pj_per_bit": 0.20005449804846143,
+      "wiring_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+      "wiring_cacti_pj_per_bit": 1.105256580557379,
+      "total_read_pj_per_bit": 0.3209105548721919,
+      "total_read_cacti_wire_pj_per_bit": 1.2261126373811095
+     },
+     {
+      "capacity_kib": 1024,
+      "word_bits": 64,
+      "banks": 128,
+      "bank_words": 1024,
+      "macro_read_pj_per_bit": 0.25840911362665614,
+      "macro_write_pj_per_bit": 0.3331157201428253,
+      "basis": "table:analytical_calibrated",
+      "error": {
+       "model_rel": 0.27480127615546457,
+       "calibration_scope": "1rw"
+      },
+      "area_mm2": 11.506977503999998,
+      "leakage_w": 0.06846963072000009,
+      "wiring_length_mm": 3.3921936123989145,
+      "wiring_pj_per_bit": 0.19398891924028888,
+      "wiring_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+      "wiring_cacti_pj_per_bit": 1.0711174119573001,
+      "total_read_pj_per_bit": 0.452398032866945,
+      "total_read_cacti_wire_pj_per_bit": 1.3295265255839563
+     }
+    ],
+    "cacti_read_pj_per_bit": 1.0576171875,
+    "cacti_area_mm2": 3.16951,
+    "best": {
+     "capacity_kib": 1024,
+     "word_bits": 64,
+     "banks": 256,
+     "bank_words": 512,
+     "macro_read_pj_per_bit": 0.12085605682373049,
+     "macro_write_pj_per_bit": 0.1431784292602539,
+     "basis": "table:spice_full",
+     "error": {
+      "model_rel": 0.012853540185792278
+     },
+     "area_mm2": 12.252178752,
+     "leakage_w": 0.07147602688000011,
+     "wiring_length_mm": 3.5003112364474105,
+     "wiring_pj_per_bit": 0.20005449804846143,
+     "wiring_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+     "wiring_cacti_pj_per_bit": 1.105256580557379,
+     "total_read_pj_per_bit": 0.3209105548721919,
+     "total_read_cacti_wire_pj_per_bit": 1.2261126373811095
+    }
+   },
+   {
+    "capacity_kib": 1024,
+    "word_bits": 256,
+    "options": [
+     {
+      "capacity_kib": 1024,
+      "word_bits": 256,
+      "banks": 128,
+      "bank_words": 256,
+      "macro_read_pj_per_bit": 0.06705644964456761,
+      "macro_write_pj_per_bit": 0.08644260722879946,
+      "basis": "table:analytical_calibrated",
+      "error": {
+       "model_rel": 0.27480127615546457,
+       "calibration_scope": "1rw"
+      },
+      "area_mm2": 43.3197658368,
+      "leakage_w": 0.06846963072000009,
+      "wiring_length_mm": 6.581775280028938,
+      "wiring_pj_per_bit": 0.311755749509703,
+      "wiring_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+      "wiring_cacti_pj_per_bit": 1.7382961890601831,
+      "total_read_pj_per_bit": 0.37881219915427056,
+      "total_read_cacti_wire_pj_per_bit": 1.8053526387047507
+     }
+    ],
+    "cacti_read_pj_per_bit": 0.70300390625,
+    "cacti_area_mm2": 3.6752,
+    "best": {
+     "capacity_kib": 1024,
+     "word_bits": 256,
+     "banks": 128,
+     "bank_words": 256,
+     "macro_read_pj_per_bit": 0.06705644964456761,
+     "macro_write_pj_per_bit": 0.08644260722879946,
+     "basis": "table:analytical_calibrated",
+     "error": {
+      "model_rel": 0.27480127615546457,
+      "calibration_scope": "1rw"
+     },
+     "area_mm2": 43.3197658368,
+     "leakage_w": 0.06846963072000009,
+     "wiring_length_mm": 6.581775280028938,
+     "wiring_pj_per_bit": 0.311755749509703,
+     "wiring_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+     "wiring_cacti_pj_per_bit": 1.7382961890601831,
+     "total_read_pj_per_bit": 0.37881219915427056,
+     "total_read_cacti_wire_pj_per_bit": 1.8053526387047507
+    }
+   }
+  ],
+  "level_16mb": [
+   {
+    "capacity_mib": 16,
+    "word_bits": 32,
+    "bank_words": 256,
+    "macros_per_bank_access": 8,
+    "macro_kb": 1.0,
+    "n_macros": 16384,
+    "area_mm2": 243.63256135679998,
+    "leakage_w": 1.4322304614399992,
+    "macro_read_pj_per_bit": 0.0883205020019531,
+    "macro_write_pj_per_bit": 0.10744282133789064,
+    "basis": "table:spice_full",
+    "htree_length_mm": 15.608733496244978,
+    "distribution_pj_per_bit": 0.981117493898786,
+    "distribution_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+    "distribution_cacti_pj_per_bit": 4.183230510126103,
+    "total_read_pj_per_bit": 1.0694379959007392,
+    "total_read_cacti_wire_pj_per_bit": 4.271551012128056,
+    "distribution_share": 0.9174140975535802,
+    "macro_max_freq_ghz": 0.7112375533428166
+   },
+   {
+    "capacity_mib": 16,
+    "word_bits": 32,
+    "bank_words": 512,
+    "macros_per_bank_access": 8,
+    "macro_kb": 2.0,
+    "n_macros": 8192,
+    "area_mm2": 218.5953374208,
+    "leakage_w": 1.1362443263999997,
+    "macro_read_pj_per_bit": 0.11799859545898438,
+    "macro_write_pj_per_bit": 0.13766197192382812,
+    "basis": "table:spice_full",
+    "htree_length_mm": 14.784969983763917,
+    "distribution_pj_per_bit": 1.0369198971574785,
+    "distribution_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+    "distribution_cacti_pj_per_bit": 3.9624571424875032,
+    "total_read_pj_per_bit": 1.1549184926164628,
+    "total_read_cacti_wire_pj_per_bit": 4.080455737946488,
+    "distribution_share": 0.8978295038019012,
+    "macro_max_freq_ghz": 0.6738544474393531
+   },
+   {
+    "capacity_mib": 16,
+    "word_bits": 32,
+    "bank_words": 1024,
+    "macros_per_bank_access": 8,
+    "macro_kb": 4.0,
+    "n_macros": 4096,
+    "area_mm2": 199.5361131264,
+    "leakage_w": 1.1436164300800018,
+    "macro_read_pj_per_bit": 0.21445948894042968,
+    "macro_write_pj_per_bit": 0.2205639725830078,
+    "basis": "table:spice_full",
+    "htree_length_mm": 14.125725224794655,
+    "distribution_pj_per_bit": 0.8385441545385637,
+    "distribution_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+    "distribution_cacti_pj_per_bit": 3.7857757487008525,
+    "total_read_pj_per_bit": 1.0530036434789933,
+    "total_read_cacti_wire_pj_per_bit": 4.000235237641283,
+    "distribution_share": 0.7963354730360835,
+    "macro_max_freq_ghz": 0.6093845216331505
+   },
+   {
+    "capacity_mib": 16,
+    "word_bits": 32,
+    "bank_words": 2048,
+    "macros_per_bank_access": 8,
+    "macro_kb": 8.0,
+    "n_macros": 2048,
+    "area_mm2": 183.36252337919998,
+    "leakage_w": 1.0955140915200015,
+    "macro_read_pj_per_bit": 0.5136463765647484,
+    "macro_write_pj_per_bit": 0.6621426010358361,
+    "basis": "table:analytical_calibrated",
+    "htree_length_mm": 13.541141878704321,
+    "distribution_pj_per_bit": 0.7168244915553813,
+    "distribution_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+    "distribution_cacti_pj_per_bit": 3.629104043743817,
+    "total_read_pj_per_bit": 1.2304708681201297,
+    "total_read_cacti_wire_pj_per_bit": 4.142750420308565,
+    "distribution_share": 0.582561123653842,
+    "macro_max_freq_ghz": 0.49068342171332796
+   },
+   {
+    "capacity_mib": 16,
+    "word_bits": 64,
+    "bank_words": 256,
+    "macros_per_bank_access": 4,
+    "macro_kb": 2.0,
+    "n_macros": 8192,
+    "area_mm2": 364.35797995520005,
+    "leakage_w": 1.3433978880000008,
+    "macro_read_pj_per_bit": 0.07635111694335936,
+    "macro_write_pj_per_bit": 0.12035711669921877,
+    "basis": "table:spice_full",
+    "htree_length_mm": 19.088163346828317,
+    "distribution_pj_per_bit": 1.2106167037168354,
+    "distribution_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+    "distribution_cacti_pj_per_bit": 5.115737757578647,
+    "total_read_pj_per_bit": 1.2869678206601947,
+    "total_read_cacti_wire_pj_per_bit": 5.192088874522007,
+    "distribution_share": 0.9406736394510685,
+    "macro_max_freq_ghz": 0.49230769230769234
+   },
+   {
+    "capacity_mib": 16,
+    "word_bits": 64,
+    "bank_words": 512,
+    "macros_per_bank_access": 4,
+    "macro_kb": 4.0,
+    "n_macros": 4096,
+    "area_mm2": 196.034860032,
+    "leakage_w": 1.1436164300800018,
+    "macro_read_pj_per_bit": 0.12085605682373049,
+    "macro_write_pj_per_bit": 0.1431784292602539,
+    "basis": "table:spice_full",
+    "htree_length_mm": 14.001244945789642,
+    "distribution_pj_per_bit": 0.7587085985331541,
+    "distribution_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+    "distribution_cacti_pj_per_bit": 3.7524143167071515,
+    "total_read_pj_per_bit": 0.8795646553568846,
+    "total_read_cacti_wire_pj_per_bit": 3.873270373530882,
+    "distribution_share": 0.8625955964832478,
+    "macro_max_freq_ghz": 0.5120327700972862,
+    "best": true
+   },
+   {
+    "capacity_mib": 16,
+    "word_bits": 64,
+    "bank_words": 1024,
+    "macros_per_bank_access": 4,
+    "macro_kb": 8.0,
+    "n_macros": 2048,
+    "area_mm2": 184.11164006399997,
+    "leakage_w": 1.0955140915200015,
+    "macro_read_pj_per_bit": 0.25840911362665614,
+    "macro_write_pj_per_bit": 0.3331157201428253,
+    "basis": "table:analytical_calibrated",
+    "htree_length_mm": 13.568774449595658,
+    "distribution_pj_per_bit": 0.7101381225347756,
+    "distribution_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+    "distribution_cacti_pj_per_bit": 3.636509731953797,
+    "total_read_pj_per_bit": 0.9685472361614318,
+    "total_read_cacti_wire_pj_per_bit": 3.894918845580453,
+    "distribution_share": 0.7331992658914717,
+    "macro_max_freq_ghz": 0.4714911105641756
+   },
+   {
+    "capacity_mib": 16,
+    "word_bits": 128,
+    "bank_words": 256,
+    "macros_per_bank_access": 2,
+    "macro_kb": 4.0,
+    "n_macros": 4096,
+    "area_mm2": 362.57531709439996,
+    "leakage_w": 1.1436164300800018,
+    "macro_read_pj_per_bit": 0.0839689119506836,
+    "macro_write_pj_per_bit": 0.1413625758911133,
+    "basis": "table:spice_full",
+    "htree_length_mm": 19.0414105857313,
+    "distribution_pj_per_bit": 0.9723443697353433,
+    "distribution_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+    "distribution_cacti_pj_per_bit": 5.103207748228386,
+    "total_read_pj_per_bit": 1.056313281686027,
+    "total_read_cacti_wire_pj_per_bit": 5.18717666017907,
+    "distribution_share": 0.9205075677769977,
+    "macro_max_freq_ghz": 0.30478512648582745
+   },
+   {
+    "capacity_mib": 16,
+    "word_bits": 128,
+    "bank_words": 512,
+    "macros_per_bank_access": 2,
+    "macro_kb": 8.0,
+    "n_macros": 2048,
+    "area_mm2": 328.8893254144,
+    "leakage_w": 1.0955140915200015,
+    "macro_read_pj_per_bit": 0.1308583023496741,
+    "macro_write_pj_per_bit": 0.16868970684547346,
+    "basis": "table:analytical_calibrated",
+    "htree_length_mm": 18.135306046890964,
+    "distribution_pj_per_bit": 1.0402838410860906,
+    "distribution_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+    "distribution_cacti_pj_per_bit": 4.860366511099666,
+    "total_read_pj_per_bit": 1.1711421434357647,
+    "total_read_cacti_wire_pj_per_bit": 4.99122481344934,
+    "distribution_share": 0.888264372447757,
+    "macro_max_freq_ghz": 0.4511961095480009
+   },
+   {
+    "capacity_mib": 16,
+    "word_bits": 128,
+    "bank_words": 1024,
+    "macros_per_bank_access": 2,
+    "macro_kb": 16.0,
+    "n_macros": 1024,
+    "area_mm2": 172.4256105984,
+    "leakage_w": 1.0714629222400018,
+    "macro_read_pj_per_bit": 0.25361943542478965,
+    "macro_write_pj_per_bit": 0.3269413361163693,
+    "basis": "table:analytical_calibrated",
+    "htree_length_mm": 13.131093275062819,
+    "distribution_pj_per_bit": 0.6455546626907485,
+    "distribution_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+    "distribution_cacti_pj_per_bit": 3.5192086553831663,
+    "total_read_pj_per_bit": 0.8991740981155381,
+    "total_read_cacti_wire_pj_per_bit": 3.772828090807956,
+    "distribution_share": 0.7179417912990181,
+    "macro_max_freq_ghz": 0.33860831629468413
+   },
+   {
+    "capacity_mib": 16,
+    "word_bits": 256,
+    "bank_words": 256,
+    "macros_per_bank_access": 1,
+    "macro_kb": 8.0,
+    "n_macros": 2048,
+    "area_mm2": 693.1162533888,
+    "leakage_w": 1.0955140915200015,
+    "macro_read_pj_per_bit": 0.06705644964456761,
+    "macro_write_pj_per_bit": 0.08644260722879946,
+    "basis": "table:analytical_calibrated",
+    "htree_length_mm": 26.327101120115753,
+    "distribution_pj_per_bit": 1.651152407588559,
+    "distribution_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; analytical, not SPICE-calibrated",
+    "distribution_cacti_pj_per_bit": 7.055814789543178,
+    "total_read_pj_per_bit": 1.7182088572331267,
+    "total_read_cacti_wire_pj_per_bit": 7.122871239187746,
+    "distribution_share": 0.9609730508824461,
+    "macro_max_freq_ghz": 0.4678314124226684
+   }
+  ],
+  "cacti_16mb": [
+   {
+    "banks": 16,
+    "read_pj_per_bit": 2.870453125,
+    "htree_pj_per_bit": 2.40248046875,
+    "read_pj_per_bit_htree_at_random_data": 1.0685927734375,
+    "area_mm2": 55.4425,
+    "leakage_w_total": 7.367504,
+    "access_time_ns": 5.0584,
+    "cycle_time_ns": 2.21788
+   },
+   {
+    "banks": 32,
+    "read_pj_per_bit": 2.83764453125,
+    "htree_pj_per_bit": 2.45069921875,
+    "read_pj_per_bit_htree_at_random_data": 0.9996201171875,
+    "area_mm2": 56.236,
+    "leakage_w_total": 8.00496,
+    "access_time_ns": 5.1961,
+    "cycle_time_ns": 1.22857
+   },
+   {
+    "banks": 64,
+    "read_pj_per_bit": 2.65630078125,
+    "htree_pj_per_bit": 2.26935546875,
+    "read_pj_per_bit_htree_at_random_data": 0.9542841796875,
+    "area_mm2": 47.7998,
+    "leakage_w_total": 8.589248,
+    "access_time_ns": 4.77897,
+    "cycle_time_ns": 1.22857
+   },
+   {
+    "banks": 128,
+    "read_pj_per_bit": 2.5685976562499997,
+    "htree_pj_per_bit": 2.370765625,
+    "read_pj_per_bit_htree_at_random_data": 0.7905234374999995,
+    "area_mm2": 49.7234,
+    "leakage_w_total": 10.5077248,
+    "access_time_ns": 4.85538,
+    "cycle_time_ns": 0.863418
+   },
+   {
+    "banks": 256,
+    "read_pj_per_bit": 2.63675390625,
+    "htree_pj_per_bit": 2.51433984375,
+    "read_pj_per_bit_htree_at_random_data": 0.7509990234374999,
+    "area_mm2": 51.9023,
+    "leakage_w_total": 13.1825664,
+    "access_time_ns": 4.60907,
+    "cycle_time_ns": 0.570152
+   }
+  ]
+ }
+}

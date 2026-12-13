@@ -42,7 +42,7 @@ tiers:
   source: 'Design: allocated SRAM capacity, parallel regions and active macro ports per region. Macro area, timing and
     access costs derive from FreePDK45 OpenRAM.'
 - name: hbm
-  technology: hbm3_mi300
+  technology: hbm3_12high
   attachment: hbm_interposer
   host: logic
   instances: 2

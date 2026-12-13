@@ -1,0 +1,270 @@
+format: noblewoods.rates/1
+name: NVIDIA H200 SXM 141GB
+tech: TSMC 4N
+sources:
+  datasheet: https://dam-cdn.nvd.orangelogic.com/AssetLink/5o2qgy5d2835ve2pm11i62kv8mphqta8.pdf
+  architecture: https://developer-blogs.nvidia.com/wp-content/uploads/2024/08/CUDA-Programming-and-Optimization.pdf
+  gh100: https://developer.nvidia.com/blog/nvidia-hopper-architecture-in-depth/
+  device_id: https://docs.nvidia.com/datacenter/tesla/mig-user-guide/supported-gpus.html
+  clock: https://developer.nvidia.com/blog/measure-gpu-compute-efficiency-at-scale-with-nvidia-tensor-flop-utilization/
+  arithmetic: https://docs.nvidia.com/cuda/archive/12.9.2/cuda-c-programming-guide/index.html#arithmetic-instructions
+  comparison: https://docs.nvidia.com/cuda/cuda-c-best-practices-guide/index.html#throughput-of-native-arithmetic-instructions
+  mma: https://docs.nvidia.com/cuda/archive/11.4.0/parallel-thread-execution/index.html#warp-level-matrix-instructions-mma
+  hbm_protocol: https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A
+  hbm_device: https://www.micron.com/products/memory/hbm/hbm3e
+limitations:
+  - This declaration describes the full SXM GPU. The clock is NVIDIA's nominal peak-performance reference, and dense Tensor Core rates exclude structured sparsity.
+  - The global path stages every HBM transfer through L2. The mixed L2 and on-die distribution rates are provisioned scenarios. Cache hits, register-path contention and the card's address map are unresolved.
+  - The HBM3 array timing table, routed DDR-class controller logic, and PHY, L2 and SM port delays are conditional models. Native timing and energy are undisclosed.
+  - Shared-memory rates assume conflict-free banks and the maximum carveout. Launch, driver, and thermal throttle costs have no declaration.
+asserted:
+  memory.l2.bandwidth:
+    value: 9600GB/s
+    source: Single shared L2 port scenario provisioned for one fill and one drain byte per byte at the published 4800 GB/s HBM ceiling. The H200 mixed L2 port rate is undisclosed.
+    scope: memory.l2
+meta:
+  residency:
+    allowed_classes: {smem: [], l2: []}
+    scratch: tiled_sram
+compute:
+  - name: tensor_core
+    kind: tensor_core
+    count: 132
+    freq_ghz: 1.83
+    shape: [16, 8, 16]
+    macs_per_pe_per_cycle: {bf16: 128, fp16: 128}
+    executes: [matmul]
+    source: {document: NVIDIA Introduction to CUDA Performance Optimization, location: "pp. 4–5, H200 SXM and Hopper SM"}
+    evidence:
+      shape:
+        kind: published
+        source: {document: NVIDIA PTX ISA 7.4, location: "Warp-level matrix instructions, dense mma.m16n8k16"}
+      macs_per_pe_per_cycle:
+        kind: derived
+        source: {document: NVIDIA H200 Tensor Core GPU datasheet, location: "Specifications, SXM, BF16 and FP16 with sparsity"}
+        inputs: ["132 active SMs", "1.83 GHz reference clock", "1979 TFLOP/s with sparsity", "one-half dense throughput", "two FLOPs per MAC", "16 modeled rows", "round to integral issue width"]
+    assumptions:
+      freq_ghz: Use the H200 1830 MHz reference clock in NVIDIA's Tensor Flop Utilization Table 2.
+      shape: One warp-level MMA rounding tile per modeled SM issue unit. The unit aggregates the four Tensor Cores in the SM.
+  - name: cuda_cores
+    kind: vector
+    count: 132
+    freq_ghz: 1.83
+    flops_per_cycle: 256
+    vector_rates: {fma: 128, add: 128, mul: 128, compare: 64, convert: 16, reduce: 128, rotate: 128}
+    executes: [vector, gather]
+    concurrent_with: [sfu]
+    source: {document: CUDA C++ Programming Guide 12.9.2, location: "Table 7, compute capability 9.0"}
+    evidence:
+      concurrent_with:
+        kind: default_assumption
+        source_class: design_budget
+        basis: "NVIDIA Hopper SM diagram, CUDA Performance Optimization slide 5, identifies separate vector and special-function datapaths. Shared issue contention is unpublished. Serialize both directions for the workload trial."
+        alternatives:
+          serialized vector and SFU: {compute.cuda_cores.concurrent_with: [], compute.sfu.concurrent_with: []}
+      vector_rates.convert:
+        kind: default_assumption
+        source_class: design_budget
+        basis: "CUDA Best Practices Table 5 note 10 gives 16 FP32-to-BF16 and 32 BF16-to-FP32 results per SM cycle. The uniform 16 budget can be compared with the reverse-direction ceiling."
+        alternatives:
+          reverse conversion ceiling: {compute.cuda_cores.vector_rates.convert: 32}
+      vector_rates.reduce:
+        kind: default_assumption
+        source_class: design_budget
+        basis: "One 128-result FP32 issue budget from CUDA Programming Guide Table 7 for each reduction primitive. The half-rate trial budgets an additional issue slot for exchange."
+        alternatives:
+          extra reduction issue: {compute.cuda_cores.vector_rates.reduce: 64}
+      vector_rates.rotate:
+        kind: default_assumption
+        source_class: design_budget
+        basis: "Price rotary at the 128-result FP32 arithmetic budget of CUDA Programming Guide Table 7. The half-rate trial budgets a second issue slot per rotary primitive."
+        alternatives:
+          extra rotary issue: {compute.cuda_cores.vector_rates.rotate: 64}
+    assumptions:
+      count: Use one vector unit per active SM, NVIDIA Introduction to CUDA Performance Optimization p. 4.
+      freq_ghz: Use the H200 1830 MHz reference clock in NVIDIA's Tensor Flop Utilization Table 2.
+      flops_per_cycle: Count two FLOPs per FP32 FMA at 128 results per SM cycle.
+      vector_rates.compare: Use one FP32 min or max per comparison at 64 results per SM cycle, CUDA Best Practices Guide Table 5, compute capability 9.0. Predicate generation is outside the rate ceiling.
+      vector_rates.convert: Uniform conversion budget uses the 16 results per SM cycle specified for FP32 to BF16 in CUDA Best Practices Guide Table 5 note 10.
+      vector_rates.reduce: Use one FP32 arithmetic issue per reduction primitive. Shuffle and synchronization are outside the rate ceiling.
+      vector_rates.rotate: Price rotary arithmetic at FP32 issue.
+  - name: sfu
+    kind: vector
+    count: 132
+    freq_ghz: 1.83
+    vector_rates: {exp: 16, rsqrt: 16, div: 16}
+    executes: [vector]
+    concurrent_with: [cuda_cores]
+    source: {document: CUDA C++ Programming Guide 12.9.2, location: "Table 7, compute capability 9.0"}
+    assumptions:
+      count: Use one SFU group per active SM, NVIDIA Introduction to CUDA Performance Optimization pp. 4–5.
+      freq_ghz: Use the H200 1830 MHz reference clock in NVIDIA's Tensor Flop Utilization Table 2.
+      vector_rates.exp: Bound the exponent by one base-two instruction. Base and range conversions are outside the ceiling.
+      vector_rates.div: Bound division by reciprocal issuance. Multiplication and refinement are outside the ceiling.
+memory:
+  - name: smem
+    attachment: on-die distributed SM scratch
+    capacity: 30096KiB
+    bandwidth: 30.91968TB/s
+    technology: sram
+    location: on_die
+    stream_efficiency: 1
+    access_granularity_bytes: 4
+    latency_ns: 0.5464480874316939
+    write_latency_ns: 0.5464480874316939
+    source: {document: NVIDIA Introduction to CUDA Performance Optimization, location: "pp. 4 and 44, H200 SXM"}
+    evidence:
+      latency_ns: {kind: default_assumption, source_class: design_budget, basis: "One nominal 1.83 GHz cycle budgets first-word shared-SRAM read service in the bank-local path."}
+      write_latency_ns: {kind: default_assumption, source_class: design_budget, basis: "One nominal 1.83 GHz cycle budgets first-word shared-SRAM write service."}
+      capacity:
+        kind: derived
+        source: {document: NVIDIA Introduction to CUDA Performance Optimization, location: "pp. 4 and 44, H200 SXM"}
+        inputs: ["132 SMs", "228 KiB shared-memory carveout per SM"]
+      bandwidth:
+        kind: derived
+        source: {document: CUDA C++ Programming Guide 12.9.2, location: "Shared Memory, bank bandwidth"}
+        inputs: ["132 SMs", "32 banks per SM", "4 bytes per bank per cycle", "1.83 GHz nominal clock"]
+      access_granularity_bytes:
+        kind: published
+        source: {document: CUDA C++ Programming Guide 12.9.2, location: "Shared Memory, 32-bit bank word"}
+    assumptions:
+      stream_efficiency: Aggregate bank-conflict-free peak at the maximum shared-memory carveout.
+  - name: l2
+    attachment: shared on-die L2 array port
+    capacity: 50MiB
+    technology: sram
+    location: on_die
+    link: sm_distribution
+    staged_through: []
+    io_included: false
+    stream_efficiency: 1
+    access_granularity_bytes: 32
+    latency_ns: 0.5464480874316939
+    write_latency_ns: 0.5464480874316939
+    source: {document: NVIDIA Introduction to CUDA Performance Optimization, location: "pp. 44 and 46, H200 SXM hierarchy and sector size"}
+    evidence:
+      latency_ns: {kind: default_assumption, source_class: design_budget, basis: "One nominal 1.83 GHz cycle budgets L2 read port service at the array boundary. The route to the SM is separate."}
+      write_latency_ns: {kind: default_assumption, source_class: design_budget, basis: "One nominal 1.83 GHz cycle budgets L2 write port service at the array boundary."}
+    assumptions:
+      stream_efficiency: The asserted mixed-port budget is available for staged payload. Contention within the L2 slices is unresolved.
+  - name: hbm
+    attachment: silicon interposer
+    data_io_bits: 6144
+    device_io_bits: 1024
+    dq_geometry:
+      selected_bits: 6144
+      alternatives_bits: [6016, 6144]
+      basis: "SXM rated 141 GB and 4800 GB/s (NVIDIA H200 datasheet p. 4). Six Micron 24 GiB 1024-DQ packages fit GH100 (Micron HBM3E FAQ and NVIDIA GH100 die). JESD238A Table 4 gives 64 DQ per channel; 94 of 96 channels leave exactly 141 GiB, implying 6.383 Gb/s per active pin. With all 96 active the rate is 6.25 Gb/s and allocation excludes 3 GiB. SXM active width is unpublished in these sources."
+    dram_timing_overrides:
+      device_record: hbm3e
+      timings_ns: {tRFC_bank: 240, tRFC_all: 410}
+    device_capacity: 24GiB
+    lane_rate_gbps: 6.25
+    capacity: 141GiB
+    bandwidth: 4800GB/s
+    technology: hbm3e
+    location: package_25d
+    link: [hbm_attachment, sm_distribution]
+    io_included: false
+    request_path: [sm_distribution, hbm_attachment]
+    controller_scenarios:
+      fast: {gear_ck: 3, bursts_per_cycle: 2, outstanding_bursts_per_pseudochannel: 32, request_cycles: 2, response_cycles: 0, crossing_cycles: 2, descriptor_bytes: 4}
+      slow: {gear_ck: 6, bursts_per_cycle: 1, outstanding_bursts_per_pseudochannel: 8, request_cycles: 4, response_cycles: 2, crossing_cycles: 3, descriptor_bytes: 12}
+      basis: "Conditional stress endpoints, with unknown native controller behavior. The JEDEC DQ interface limits one burst per two CK. Three and six CK clear the 1.43011 ns routed LiteDRAM critical period at the device CK. One 256-bit LiteDRAM port delivers one burst and two parallel ports deliver up to two. The 32-bank slice motivates one held burst per bank or one per four banks. The LiteDRAM topology gives a three-request and one-response reference; the endpoints allow one fewer or one more stage. Cummings SNUG FIFO §§5.1 and 6.4–6.5 gives a 2–3 receiving-edge model. The 4–12 B host descriptor budgets bracket the shared catalog's 8 B command word, allowing half a word or an additional half-word of tags. These endpoints illustrate sensitivity of the hardware path and do not bound unobserved native implementations."
+    initial_row_state: precharged
+    staged_through: [l2]
+    staging_buffer_bytes: {l2: 50MiB}
+    access_granularity_bytes: 32
+    source: {document: NVIDIA H200 Tensor Core GPU datasheet, location: "Specifications, SXM"}
+    evidence:
+      initial_row_state:
+        kind: default_assumption
+        source_class: design_budget
+        basis: "Start with a precharged bank. A row hit removes the first activation; a row conflict adds precharge under the declared array timing table."
+        alternatives:
+          open row hit: {memory.hbm.initial_row_state: hit}
+          open row conflict: {memory.hbm.initial_row_state: conflict}
+      controller_scenarios.fast.descriptor_bytes:
+        kind: default_assumption
+        source_class: design_budget
+        basis: "4 B fast endpoint. The 12 B trial isolates the slow endpoint descriptor width at the same fast gear and read window."
+        alternatives:
+          wider request descriptor: {memory.hbm.controller_scenarios.fast.descriptor_bytes: 12}
+      controller_scenarios.fast.gear_ck:
+        kind: default_assumption
+        source_class: design_budget
+        basis: "Three device CK meet the characterized route's minimum period. Six CK isolate a slower controller clock at the same fast port, descriptor and credit window."
+        alternatives:
+          slower controller clock: {memory.hbm.controller_scenarios.fast.gear_ck: 6}
+      device_capacity:
+        kind: published
+        source: {document: Micron HBM3E, location: "FAQ, H200 GPU uses 24 GB 8-high HBM3e"}
+      device_io_bits:
+        kind: published
+        source: {document: Micron HBM3E, location: "FAQ, 1024 I/O pins"}
+      lane_rate_gbps:
+        kind: derived
+        source: {document: NVIDIA H200 Tensor Core GPU datasheet, location: "Specifications, SXM"}
+        inputs: ["4800 GB/s", "6144 DQ wires", "8 bits per byte"]
+    assumptions:
+      capacity_bytes: Interpret the device's 141 GB user capacity as binary DRAM capacity. Use 24 GiB per physical stack for the array geometry.
+      data_io_bits: Physical width of six 1024-DQ packages. The active interface is a conditional geometry.
+      dram_timing_overrides.device_record: "Select the recorded hbm3e table: the Ramulator 2.1 HBM3_6400Mbps resolved timing preset, whose array timings the simulator labels as estimates, with the stated refresh durations. It is neither a JEDEC value nor a device datasheet value."
+      dram_timing_overrides: "JESD238A Table 93, https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A. The 8-high 24 GiB stack gives 24 Gb per die and 12 Gb per channel. HBM3 reference tRFCpb is 240 ns and tRFCab is 410 ns. Native HBM3e refresh and scheduler timing remain unresolved."
+      access_granularity_bytes: Use the 32-byte demand sector. The DRAM service separately rounds to a physical device burst. NVIDIA Introduction to CUDA Performance Optimization p. 46.
+      initial_row_state: Default assumption. Start the first request to each modeled stream with a closed, precharged bank, so the first access includes activation.
+      staging_buffer_bytes.l2: Reserve the installed L2 capacity as staging. Global tensors retain their HBM homes. The staged route carries full sectors per tensor and direction. The partial-store budget assumes byte enables without read for ownership.
+links:
+  hbm_attachment:
+    kind: interposer_25d
+    lanes: 6144
+    lane_rate_gbps: 6.25
+    wires_per_bit: 1
+    shared_directions: true
+    latency_ns: 0.3466666666666667
+    source: {document: JEDEC JESD238A, location: "3.1, channel and pseudochannel functions, single-ended DQ and separate CA"}
+    evidence:
+      latency_ns: {kind: default_assumption, source_class: design_budget, basis: "Budget one DQ unit interval each at launch and capture plus one 4 mm interposer traversal at 150 mm/ns. The length and half-vacuum velocity are nominal geometry and dielectric assumptions. The shared phase model prices digital alignment separately."}
+    assumptions:
+      lanes: The attachment tracks the selected conditional DQ geometry.
+      lane_rate_gbps: Divide the SXM rated peak of 4800 GB/s by the selected DQ width and multiply by eight.
+  sm_distribution:
+    kind: noc
+    lanes: 41968
+    lane_rate_gbps: 1.83
+    wires_per_bit: 1
+    shared_directions: true
+    latency_ns: 0.26898988002442686
+    source: {document: NVIDIA Hopper Architecture In-Depth, location: "GH100 GPU full-chip block diagram and die description"}
+    evidence:
+      lanes:
+        kind: default_assumption
+        source_class: design_budget
+        basis: "Nominal width delivers two payload visits at the rated pin bandwidth. The half-width counterfactual isolates sharing of payload and descriptors at the same wire clock."
+        alternatives:
+          half distribution width: {links.sm_distribution.lanes: 20984}
+      latency_ns:
+        kind: default_assumption
+        source_class: design_budget
+        basis: Square-die diagonal divided by nominal 150 mm/ns propagation speed.
+    assumptions:
+      "*": Default assumption. One aggregate bidirectional route carries the payload and host-side request descriptors. A single-ended bit per nominal cycle provisions ceil(2 x 4800 GB/s x 8 / 1.83 GHz) lanes. Use the 814 mm² square die diagonal at 150 mm/ns for one traversal. This budget represents distribution without disclosing the fabric topology.
+package:
+  board_power_rating_w: 700
+  kind: "2.5d"
+  area_mm2: 814
+  source: {document: NVIDIA Hopper Architecture In-Depth, location: "GH100 GPU die description"}
+  evidence:
+    board_power_rating_w:
+      kind: published
+      source: {document: NVIDIA H200 Tensor Core GPU datasheet, location: "Specifications, SXM maximum TDP"}
+system:
+  chips: 1
+  assertion: One full accelerator executes the workload with all persistent tensors in device memory.
+fusion:
+  analytical_attention: true
+  patterns: [attn, attention]
+  overlap: {attn: true, attention: true}
+  source: https://arxiv.org/abs/2307.08691
+  assumptions:
+    overlap: Global transfers can overlap arithmetic subject to the operand and output dependencies.

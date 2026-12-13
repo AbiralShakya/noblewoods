@@ -1,0 +1,31 @@
+{
+ "layer": "M6",
+ "clock_ghz": 0.5,
+ "activity": 0.5,
+ "vdd": 1.0,
+ "ngspice_version": "ngspice-42",
+ "rows": [
+  {
+   "regions": 16,
+   "length_mm": 3.5003112364474105,
+   "analytical_pj_per_bit": 0.1580662412664942,
+   "spice_pj_per_bit": 0.15652432610000003,
+   "analytical_latency_ns": 0.8829107686871049,
+   "spice_latency_ns": 0.9784669000000001,
+   "energy_ratio": 1.0098509618594946,
+   "latency_ratio": 0.9023409669628117,
+   "spice_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl@spice [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; SPICE-calibrated: ngspice-42 on FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm) (TT); device fit rms 5.3%; analytical (re-fitted) vs SPICE on this link: delay -9.8%, energy +1.1%"
+  },
+  {
+   "regions": 1,
+   "length_mm": 14.001244945789642,
+   "analytical_pj_per_bit": 0.7008275704864542,
+   "spice_pj_per_bit": 0.6952932185000001,
+   "analytical_latency_ns": 1.6188727060289534,
+   "spice_latency_ns": 1.8126019999999998,
+   "energy_ratio": 1.0079597381927492,
+   "latency_ratio": 0.8931208870060573,
+   "spice_source": "silicon.links wire_2d: Elmore/alpha-power full-swing driver chain + repeaters, meet_clock sizing; tech 45nm_freepdk45_vtl@spice [FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm); FO4 10.28 ps (spice)]; SPICE-calibrated: ngspice-42 on FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm) (TT); device fit rms 5.3%; analytical (re-fitted) vs SPICE on this link: delay -10.7%, energy +1.0%"
+  }
+ ]
+}

@@ -1,0 +1,418 @@
+{
+ "variant": "wire_bl",
+ "period_ns": 1.406,
+ "edge_ps": 5.0,
+ "window_shift": 0.0,
+ "vdd": 1.0,
+ "temp_c": 25.0,
+ "dout_load_ff": 0.2091,
+ "wall_s": 3388.7,
+ "returncode": 0,
+ "ngspice_version": "ngspice-42",
+ "segments": {
+  "bl_r_ohm": 4.803533,
+  "bl_c_ff": 0.11211919999999999,
+  "wl_r_ohm": 3.827163,
+  "wl_c_ff": 0.05230395,
+  "ctrl_c_ff": 9.603072899999999,
+  "layers": {
+   "bl": "M2",
+   "wl": "M1",
+   "ctrl": "M3"
+  },
+  "tech": "45nm_freepdk45_vtl"
+ },
+ "stimulus": {
+  "t_rise_ns": [
+   1.406,
+   2.812,
+   4.218,
+   5.624,
+   7.029999999999999,
+   8.436,
+   9.841999999999999,
+   11.248,
+   12.654,
+   14.059999999999999,
+   15.466,
+   16.872,
+   18.278
+  ],
+  "meas": {
+   "q0": {
+    "cycle": 0,
+    "op": "idle",
+    "addr": null,
+    "data": null,
+    "from_ns": 1.406,
+    "to_ns": 2.812
+   },
+   "q1": {
+    "cycle": 1,
+    "op": "idle",
+    "addr": null,
+    "data": null,
+    "from_ns": 2.812,
+    "to_ns": 4.218
+   },
+   "q2": {
+    "cycle": 2,
+    "op": "w",
+    "addr": "a1",
+    "data": "P",
+    "from_ns": 4.218,
+    "to_ns": 5.624
+   },
+   "q3": {
+    "cycle": 3,
+    "op": "w",
+    "addr": "a2",
+    "data": "nP",
+    "from_ns": 5.624,
+    "to_ns": 7.029999999999999
+   },
+   "q4": {
+    "cycle": 4,
+    "op": "r",
+    "addr": "a1",
+    "data": null,
+    "from_ns": 7.029999999999999,
+    "to_ns": 8.436
+   },
+   "q5": {
+    "cycle": 5,
+    "op": "r",
+    "addr": "a2",
+    "data": null,
+    "from_ns": 8.436,
+    "to_ns": 9.842
+   },
+   "q6": {
+    "cycle": 6,
+    "op": "r",
+    "addr": "a1",
+    "data": null,
+    "from_ns": 9.841999999999999,
+    "to_ns": 11.248
+   },
+   "q7": {
+    "cycle": 7,
+    "op": "r",
+    "addr": "a2",
+    "data": null,
+    "from_ns": 11.248,
+    "to_ns": 12.654
+   },
+   "q8": {
+    "cycle": 8,
+    "op": "w",
+    "addr": "a1",
+    "data": "nP",
+    "from_ns": 12.654,
+    "to_ns": 14.06
+   },
+   "q9": {
+    "cycle": 9,
+    "op": "w",
+    "addr": "a2",
+    "data": "P",
+    "from_ns": 14.059999999999999,
+    "to_ns": 15.466
+   },
+   "q10": {
+    "cycle": 10,
+    "op": "r",
+    "addr": "a1",
+    "data": null,
+    "from_ns": 15.466,
+    "to_ns": 16.872
+   },
+   "q11": {
+    "cycle": 11,
+    "op": "r",
+    "addr": "a2",
+    "data": null,
+    "from_ns": 16.872,
+    "to_ns": 18.278
+   },
+   "q12": {
+    "cycle": 12,
+    "op": "idle",
+    "addr": null,
+    "data": null,
+    "from_ns": 18.278,
+    "to_ns": 19.683999999999997
+   }
+  },
+  "expected_dout0": {
+   "4": 0,
+   "5": 1,
+   "6": 0,
+   "7": 1,
+   "10": 1,
+   "11": 0
+  },
+  "end_ns": 19.683999999999997
+ },
+ "cycles": [
+  {
+   "cycle": 0,
+   "op": "idle",
+   "addr": null,
+   "data": null,
+   "from_ns": 1.406,
+   "to_ns": 2.812,
+   "energy_pj": 0.646451,
+   "energy_pj_window_plus_quarter": 0.616676
+  },
+  {
+   "cycle": 1,
+   "op": "idle",
+   "addr": null,
+   "data": null,
+   "from_ns": 2.812,
+   "to_ns": 4.218,
+   "energy_pj": 0.632081,
+   "energy_pj_window_plus_quarter": 3.26107
+  },
+  {
+   "cycle": 2,
+   "op": "w",
+   "addr": "a1",
+   "data": "P",
+   "from_ns": 4.218,
+   "to_ns": 5.624,
+   "energy_pj": 5.56707,
+   "energy_pj_window_plus_quarter": 5.56779
+  },
+  {
+   "cycle": 3,
+   "op": "w",
+   "addr": "a2",
+   "data": "nP",
+   "from_ns": 5.624,
+   "to_ns": 7.029999999999999,
+   "energy_pj": 4.65681,
+   "energy_pj_window_plus_quarter": 4.53873
+  },
+  {
+   "cycle": 4,
+   "op": "r",
+   "addr": "a1",
+   "data": null,
+   "from_ns": 7.029999999999999,
+   "to_ns": 8.436,
+   "energy_pj": 4.0372900000000005,
+   "energy_pj_window_plus_quarter": 3.99332,
+   "clk_to_dout_ns": 1.248306,
+   "dout0": 3.293999e-05,
+   "expected": 0,
+   "bl_min": 0.8540176,
+   "br_min": -7.865974e-05,
+   "correct": true
+  },
+  {
+   "cycle": 5,
+   "op": "r",
+   "addr": "a2",
+   "data": null,
+   "from_ns": 8.436,
+   "to_ns": 9.842,
+   "energy_pj": 4.05329,
+   "energy_pj_window_plus_quarter": 4.10421,
+   "clk_to_dout_ns": 0.4127288,
+   "dout0": 0.9999974,
+   "expected": 1,
+   "bl_min": 0.8590365,
+   "br_min": 0.0005637053,
+   "correct": true
+  },
+  {
+   "cycle": 6,
+   "op": "r",
+   "addr": "a1",
+   "data": null,
+   "from_ns": 9.841999999999999,
+   "to_ns": 11.248,
+   "energy_pj": 4.10529,
+   "energy_pj_window_plus_quarter": 4.06238,
+   "clk_to_dout_ns": 1.2507650000000001,
+   "dout0": 2.866063e-05,
+   "expected": 0,
+   "bl_min": 0.8523751,
+   "br_min": -0.00198433,
+   "correct": true
+  },
+  {
+   "cycle": 7,
+   "op": "r",
+   "addr": "a2",
+   "data": null,
+   "from_ns": 11.248,
+   "to_ns": 12.654,
+   "energy_pj": 4.06041,
+   "energy_pj_window_plus_quarter": 4.104369999999999,
+   "clk_to_dout_ns": 0.41205660000000005,
+   "dout0": 0.9999974,
+   "expected": 1,
+   "bl_min": 0.858969,
+   "br_min": 0.0005650832,
+   "correct": true
+  },
+  {
+   "cycle": 8,
+   "op": "w",
+   "addr": "a1",
+   "data": "nP",
+   "from_ns": 12.654,
+   "to_ns": 14.06,
+   "energy_pj": 4.80521,
+   "energy_pj_window_plus_quarter": 5.0276000000000005
+  },
+  {
+   "cycle": 9,
+   "op": "w",
+   "addr": "a2",
+   "data": "P",
+   "from_ns": 14.059999999999999,
+   "to_ns": 15.466,
+   "energy_pj": 5.02433,
+   "energy_pj_window_plus_quarter": 4.90916
+  },
+  {
+   "cycle": 10,
+   "op": "r",
+   "addr": "a1",
+   "data": null,
+   "from_ns": 15.466,
+   "to_ns": 16.872,
+   "energy_pj": 4.13386,
+   "energy_pj_window_plus_quarter": 3.9873899999999995,
+   "clk_to_dout_ns": 0.3441791,
+   "dout0": 0.9999974,
+   "expected": 1,
+   "bl_min": 0.006100546,
+   "br_min": 0.003619858,
+   "correct": true
+  },
+  {
+   "cycle": 11,
+   "op": "r",
+   "addr": "a2",
+   "data": null,
+   "from_ns": 16.872,
+   "to_ns": 18.278,
+   "energy_pj": 4.03221,
+   "energy_pj_window_plus_quarter": 1.85957,
+   "clk_to_dout_ns": 1.2476019999999999,
+   "dout0": 3.453952e-05,
+   "expected": 0,
+   "bl_min": 0.0377753,
+   "br_min": 0.0005534951,
+   "correct": true
+  },
+  {
+   "cycle": 12,
+   "op": "idle",
+   "addr": null,
+   "data": null,
+   "from_ns": 18.278,
+   "to_ns": 19.683999999999997,
+   "energy_pj": 0.836463,
+   "energy_pj_window_plus_quarter": 0.283962
+  }
+ ],
+ "raw": {
+  "q0": -6.46451e-13,
+  "qs0": -6.16676e-13,
+  "q1": -6.32081e-13,
+  "qs1": -3.26107e-12,
+  "q2": -5.56707e-12,
+  "qs2": -5.56779e-12,
+  "q3": -4.65681e-12,
+  "qs3": -4.53873e-12,
+  "q4": -4.03729e-12,
+  "qs4": -3.99332e-12,
+  "d4": 1.248306e-09,
+  "v4": 3.293999e-05,
+  "bl_0_0_min4": 0.8540176,
+  "br_0_0_min4": -7.865974e-05,
+  "q5": -4.05329e-12,
+  "qs5": -4.10421e-12,
+  "d5": 4.127288e-10,
+  "v5": 0.9999974,
+  "bl_0_0_min5": 0.8590365,
+  "br_0_0_min5": 0.0005637053,
+  "q6": -4.10529e-12,
+  "qs6": -4.06238e-12,
+  "d6": 1.250765e-09,
+  "v6": 2.866063e-05,
+  "bl_0_0_min6": 0.8523751,
+  "br_0_0_min6": -0.00198433,
+  "q7": -4.06041e-12,
+  "qs7": -4.10437e-12,
+  "d7": 4.120566e-10,
+  "v7": 0.9999974,
+  "bl_0_0_min7": 0.858969,
+  "br_0_0_min7": 0.0005650832,
+  "q8": -4.80521e-12,
+  "qs8": -5.0276e-12,
+  "q9": -5.02433e-12,
+  "qs9": -4.90916e-12,
+  "q10": -4.13386e-12,
+  "qs10": -3.98739e-12,
+  "d10": 3.441791e-10,
+  "v10": 0.9999974,
+  "bl_0_0_min10": 0.006100546,
+  "br_0_0_min10": 0.003619858,
+  "q11": -4.03221e-12,
+  "qs11": -1.85957e-12,
+  "d11": 1.247602e-09,
+  "v11": 3.453952e-05,
+  "bl_0_0_min11": 0.0377753,
+  "br_0_0_min11": 0.0005534951,
+  "q12": -8.36463e-13,
+  "qs12": -2.83962e-13,
+  "stack": 0.0
+ },
+ "macro": "freepdk45_w32_d256_b1_1rw",
+ "netlist": "sram_w32_d256.sp",
+ "netlist_sha256": "5fb95e0ab526e4cd232e6113ac1744e96660f2f4aa485557dc576002e93da817",
+ "top": "sram_w32_d256",
+ "cell": {
+  "width_um": 0.705,
+  "height_um": 1.345,
+  "pin_layers": {
+   "bl": "m2",
+   "br": "m2",
+   "wl": "m1"
+  },
+  "source": "OpenRAM 1.2.48 freepdk45 gds_lib/cell_1rw.gds: boundary layer 239 (the pitch OpenRAM tiles the array at); pin labels' layers",
+  "sha256": "7bd6076b0c13eb0e92894a90d4530a9f9bd4eb52966003dbe468f74e86146bb4"
+ },
+ "counts": {
+  "rows": 64,
+  "cols": 128,
+  "cells_per_bitline": 67,
+  "cells_per_wordline": 131,
+  "extra_row_subckts": [
+   "sram_w32_d256_dummy_array_0",
+   "sram_w32_d256_dummy_array_1",
+   "sram_w32_d256_dummy_array"
+  ],
+  "extra_col_subckts": [
+   "sram_w32_d256_replica_column",
+   "sram_w32_d256_dummy_array_3",
+   "sram_w32_d256_dummy_array_2"
+  ],
+  "column_spanning_control_nets": [
+   "p_en_bar0",
+   "s_en0",
+   "sel0_0",
+   "sel0_1",
+   "sel0_2",
+   "sel0_3",
+   "w_en0"
+  ]
+ }
+}

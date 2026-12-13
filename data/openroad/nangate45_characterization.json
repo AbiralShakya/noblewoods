@@ -7,10 +7,14 @@
   "orfs_tag": "26Q4-689-g5878d7927",
   "openroad_version": "26Q4-2853-g93e80ffb10",
   "yosys_version": "0.68+post (git sha1 a5af9d690)",
+  "noblewoods_git_sha": "a980a01571a7a5a8416139f8b9744419cff9c173",
+  "rtl": "physical/openroad/rtl/nw_sa_pe.v, nw_sa_array.v, nw_e4m3_to_recf32.v",
   "fp_library": "Berkeley HardFloat Release 1 (HardFloat-1.zip sha256 6b3757c9fbfa2230c6a2b84605e39372cb589dd7500e979c4f0b8ecc8a03b14b), vendored in third_party/hardfloat",
   "parasitics": "OpenRCX on the detailed-routed layout (platform rcx_patterns.rules); arrays with stage 'grt' use the post-global-route netlist with placement-based RC instead (see each array's 'parasitics' and grt_estimate_calibration)",
   "activity": "zero-delay gate-level simulation of the netlist with Icarus Verilog 12.0 (Verilator 5.020 gives identical VCD power on sa_int8_4x4); VCD read by OpenSTA read_vcd",
-  "date": "2026-12-09T09:18:23+00:00"
+  "host": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+  "date": "2026-12-09T09:18:23+00:00",
+  "command": "python3 physical/openroad/scripts/collect.py --platform nangate45"
  },
  "formats": {
   "int8": {

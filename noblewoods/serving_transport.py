@@ -3,25 +3,31 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, replace
 from math import ceil, isfinite, sqrt
 from typing import Mapping, Sequence
 
+from noblewoods.clock_domains import Bridge, adapter_handoffs, charges as clock_charges, handoff_evidence, handoffs
 from noblewoods.backends.builtin import Fields
-from noblewoods.dram_timing import is_dram_attachment, memory_access_directions
+from noblewoods.dram_timing import (
+    controller_energy_pj, host_request_bytes, host_request_links, is_dram_attachment, memory_access_directions,
+)
 from noblewoods.evaluate import (
-    BITS_PER_BYTE, DEFAULT_INCLUDE_LATENCY, HZ_PER_GHZ, NS, PJ, Report, _level_access_energy_pj, read_host_share, with_staging,
+    BITS_PER_BYTE, DEFAULT_INCLUDE_LATENCY, HZ_PER_GHZ, NS, PJ, Report, _DEFAULT_SENSITIVITY_REL, _level_access_energy_pj,
+    _link_access_energy_pj, with_staging,
 )
 from noblewoods.fabric_routes import _characterize, _controller_policy
-from noblewoods.mappers.base import LevelTraffic, level_by_name, link_path, transfer_times
+from noblewoods.mappers.base import LevelTraffic, level_by_name, link_path, serial_payload, transfer_times
+from noblewoods.marginal_trace import accurate_total as fsum
+from noblewoods.marginal_trace import maximum
 from noblewoods.memory_completion import charge_paths, endpoint_completion, memory_paths
+from noblewoods.process_nodes import process_node
 from noblewoods.spec import HardwareSpec
-from silicon.links import area_from_width, inverter_width_um
-from silicon.tech import load_tech
+from noblewoods.process_wires import endpoint_area, routing_stack
 
 
-_ADAPTER_LAYER = "M7"   # Distinct from the M8 controller route and the M6 SRAM distribution tree.
 _UM_PER_MM = 1e3
+_SERVING_DIRECTIONS = ("send", "receive")
 _ADAPTER_SOURCE = (
     "Design: one dedicated shared serving payload bus per named port on M7. "
     "Wire geometry follows the Nangate45 M7 LEF and FasterCap M7 field solution."
@@ -29,11 +35,153 @@ _ADAPTER_SOURCE = (
 
 
 @dataclass(frozen=True)
+class ClockVisit:
+    words: int
+    seconds_per_call: float
+    dynamic_j_per_call: float
+
+
+@dataclass(frozen=True)
 class TransferLeg:
     seconds: float
-    energy_j: float
+    energy_j: float | None
     wire_bytes: float
     memory_completion: dict | None = None
+    missing_energy: tuple[str, ...] = ()
+
+    peak_rank_energy_j: float | None = None
+    clock_visits: tuple[ClockVisit, ...] = ()
+
+
+def adapter_standby(hw, adapter, report):
+    """Standby already represented in a placed report is charged only once."""
+    if "serving_adapter_idle_w" in hw.meta or "static_power" in report.options.get("exclude_terms", ()):
+        return 0.0
+    return adapter.idle_w
+
+
+def adapter_handoff_model(seconds, energy, endpoints, *, occupied_s):
+    """Report priced converter visits and perturb their coefficients for one call."""
+    visits = [(bridge, visit, bool(idle)) for adapter, leg, idle in endpoints.values()
+              for bridge, visit in zip(adapter.handoffs, leg.clock_visits, strict=True)]
+    if not visits:
+        return {}
+    seconds = float(seconds)
+    energy = float(energy) if energy is not None else None
+    idle_w = sum(idle for _, _, idle in endpoints.values())
+    rows = []
+    terms = (
+        ("word_service", True, False, visits, "Three periods per side at the reported clocks."),
+        ("power", False, True, visits, "Nangate45 TT gate activity for active words and clocked idle."),
+        ("width_extrapolation", True, True, [row for row in visits if row[0].width_extrapolated],
+         "Affine cell cost and modeled word service beyond 64 bits at the installed word width."),
+    )
+    for name, service, power, selected, basis in terms:
+        if not selected:
+            continue
+        handoff_seconds = sum(visit.seconds_per_call for _, visit, _ in selected)
+        switch_j = sum(visit.dynamic_j_per_call for _, visit, _ in selected)
+        standby_w = sum(bridge.leakage_w + bridge.idle_clock_w for bridge, _, _ in selected)
+        charged_w = sum(bridge.leakage_w + bridge.idle_clock_w for bridge, _, charged in selected if charged)
+        changes = {}
+        for arm, relative in (("lower", -_DEFAULT_SENSITIVITY_REL), ("upper", _DEFAULT_SENSITIVITY_REL)):
+            extra_s = relative * handoff_seconds if service else float()
+            extra_j = extra_s * idle_w
+            if power:
+                extra_j += relative * (switch_j + charged_w * (occupied_s + extra_s))
+            changes[arm] = {"input_change_fraction": relative, "seconds_per_call_change_fraction": extra_s / seconds,
+                            "energy_j_per_call_change_fraction": extra_j / energy if energy else None,
+                            "installed_standby_w_change": relative * standby_w if power else float()}
+        rows.append({"path": f"adapter_clock_handoff.{name}", "kind": "default_assumption",
+                     "source_class": "local_characterization", "basis": basis, "sensitivity": changes})
+    return {
+        "scope": "One transfer call at fixed clocks, wire and buffer service, and power pacing. "
+                 "Population results use the representative cohort's call. Installed standby changes "
+                 "are shown separately when the pool already pays them.",
+        "visits": {side: [{"endpoints": bridge.endpoints, **asdict(visit)}
+                          for bridge, visit in zip(adapter.handoffs, leg.clock_visits, strict=True)]
+                   for side, (adapter, leg, _) in endpoints.items()},
+        "default_assumptions": rows,
+    }
+
+
+def copy_seconds(hw, report, seconds, peak_rank_energy_j, label, *, additional_idle_w=float()):
+    """Pace each serial copy visit to the residual electrical budget on its busiest rank."""
+    if (not hw.meta.get("fabric", {}).get("floorplan") or report.power_limit_w is None
+            or not report.feasible or not peak_rank_energy_j):
+        return seconds
+    standby = idle_board_watts(report)
+    if standby is None:
+        return seconds
+    available = report.power_limit_w - standby - additional_idle_w
+    if available <= 0:
+        raise ValueError(f"{label}: no power remains for copy activity under the "
+                         f"{report.power_limit_w:g} W per-rank limit")
+    return maximum(seconds, peak_rank_energy_j / available)
+
+
+def wire_occupancy(path, payload_bytes):
+    """Charge payload serialization on the shared channel."""
+    return payload_bytes / path["bandwidth_bytes_per_s"]
+
+
+def idle_board_watts(report):
+    """Return the installed rank's modeled static power at this operating point."""
+    if report.metric_coverage.get("idle_power"):
+        return None
+    return sum(j for name, j in (report.energy_by_component or {}).items()
+               if name.partition(":")[0] == "static") / report.step_time_s
+
+
+def installed_idle_board_watts(hw, options):
+    """Price an unoccupied rank at its declared temperature or static reference."""
+    from noblewoods.evaluate import _board_static_power
+    from noblewoods.hardware_coverage import coverage
+
+    wafer = None
+    if hw.meta.get("fabric", {}).get("wafer_stitch"):
+        from noblewoods.wafer import WaferTraffic
+
+        wafer = WaferTraffic(hw)
+    use_static = "static_power" not in options["exclude_terms"]
+    if coverage(hw, (), include_idle=use_static).get("idle_power"):
+        return None
+    _, _, static, _, _, _ = _board_static_power(hw, wafer, use_static, [])
+    return static
+
+
+def wire_power(path):
+    return path["bandwidth_bytes_per_s"] * BITS_PER_BYTE * path["energy_pj_per_bit"] * PJ
+
+
+@dataclass(frozen=True)
+class TransportPower:
+    """Conservative per-board electrical budget for an installed serving port."""
+
+    limit_w: float
+    scope: str
+    adapter_idle_w: float
+    concurrent_wire_w: Mapping[str, float]
+
+    @property
+    def reserve_w(self):
+        return self.adapter_idle_w + fsum(self.concurrent_wire_w.values())
+
+    def check(self, static_w, seconds, energy_j, label, *, memory_copy=False, wire=None):
+        from noblewoods.evaluate import _REL_TOL
+
+        if static_w is None or energy_j is None:
+            return None
+        if memory_copy and self.scope == "kernel":
+            return (f"{label}: serving refused because endpoint memory-copy service has no per-kernel power "
+                    f"breakdown for the {self.limit_w:g} W board limit")
+        # This transfer replaces any concurrent reserve for its own shared channel.
+        reserve = self.reserve_w - self.concurrent_wire_w.get(wire, 0.0)
+        watts = static_w + reserve + (energy_j / seconds if seconds else float())
+        if watts > self.limit_w * (1 + _REL_TOL):
+            return (f"{label}: serving refused because the {self.scope} power check requires up to "
+                    f"{watts:.6g} W against the {self.limit_w:g} W board limit")
+        return None
 
 
 @dataclass(frozen=True)
@@ -59,15 +207,51 @@ class EndpointRoute:
     clock_ghz: float
     source: str
     assumptions: Mapping[str, str]
+    handoffs: tuple[Bridge, ...] = ()
 
-    def cost(self, payload_bytes: float, messages: int) -> TransferLeg:
+    @property
+    def effective_bandwidth_bytes_per_s(self):
+        if not self.handoffs:
+            return self.bandwidth_bytes_per_s
+        seconds_per_byte = sum(bridge.seconds() / (bridge.parallel_words * bridge.word_bytes)
+                               for bridge in self.handoffs)
+        return 1 / (1 / self.bandwidth_bytes_per_s + seconds_per_byte)
+
+    def to_dict(self):
+        result = asdict(self)
+        if not self.handoffs:
+            result.pop("handoffs")
+        else:
+            result["handoffs"] = [
+                {**record, **handoff_evidence(bridge)}
+                for record, bridge in zip(result["handoffs"], self.handoffs, strict=True)
+            ]
+            result["effective_bandwidth_bytes_per_s"] = self.effective_bandwidth_bytes_per_s
+            wire = next((bridge for bridge in self.handoffs if bridge.endpoints[1].startswith("link:")), None)
+            if wire:
+                result["external_clock_ghz"] = wire.destination_ghz
+        return result
+
+    def cost(self, payload_bytes: float, messages: int, *, message_sizes=()) -> TransferLeg:
         """Charge a serial adapter visit; standby is accounted per installed lane separately."""
         if not _positive(payload_bytes) or type(messages) is not int or messages < 1:
             raise ValueError(f"{self.name}: an endpoint transfer needs positive payload bytes and message count")
+        seconds = (payload_bytes / self.bandwidth_bytes_per_s + messages * self.latency_s) if self.lane_count else float()
+        energy = payload_bytes * BITS_PER_BYTE * self.energy_pj_per_bit * PJ
+        visits = []
+        for bridge in self.handoffs:
+            if message_sizes:
+                words = sum(ceil(size / bridge.word_bytes) for size in message_sizes)
+            else:
+                words = ceil(payload_bytes / bridge.word_bytes) + messages - 1
+            visit = ClockVisit(words, ceil(words / bridge.parallel_words) * bridge.seconds(), words * bridge.send_pj * PJ)
+            visits.append(visit)
+            seconds += visit.seconds_per_call
+            energy += visit.dynamic_j_per_call
         return TransferLeg(
-            seconds=payload_bytes / self.bandwidth_bytes_per_s + messages * self.latency_s,
-            energy_j=payload_bytes * BITS_PER_BYTE * self.energy_pj_per_bit * PJ,
+            seconds=seconds, energy_j=energy,
             wire_bytes=payload_bytes,
+            clock_visits=tuple(visits),
         )
 
 
@@ -76,7 +260,7 @@ def _positive(value) -> bool:
 
 
 def _transport_host(hw: HardwareSpec, label: str) -> dict:
-    fabric = hw.meta.get("fabric") or {}
+    fabric = hw.capabilities.installation or {}
     if fabric.get("wafer_stitch"):
         raise ValueError(f"pool {label}: serving transport for a stitched wafer needs an explicit gateway-to-region route")
     dies = [die for die in fabric.get("dies", ()) if die["role"] == "logic"]
@@ -95,14 +279,16 @@ def compile_transport_routes(
     Installing multiple ports reserves their cell, track-area and corridor budgets together.
     """
     die = _transport_host(hw, label)
-    design = _controller_policy()
-    technology, layer = design["technology"], _ADAPTER_LAYER
-    tech = load_tech(technology)
-    if hw.tech != technology:
-        raise ValueError(f"pool {label}: serving transport has a geometry model for {technology}, got {hw.tech!r}")
+    field = f"pools.{label}.hardware.dies.{die['name']}.node"
+    process = process_node(die["node"], field)
+    technology = process.require("wiring_technology", field)
+    layer = process.require("serving_layer", field)
+    design = _controller_policy(technology)
+    tech = routing_stack(technology)
     occupied = {design["layer"], tech.roles["semi_global"]}
     occupied.update(link.derived_from.get("layer") for link in hw.links.values() if link.derived_from)
-    if layer in occupied:
+    floorplan = hw.meta.get("fabric", {}).get("floorplan")
+    if not floorplan and layer in occupied:
         raise ValueError(f"pool {label}: transport metal plane {layer} is already assigned to an existing link")
     if layer not in tech.metal:
         raise ValueError(f"pool {label}: transport metal plane {layer} is not characterized by {technology}")
@@ -110,13 +296,17 @@ def compile_transport_routes(
     clock = min((unit.freq_ghz for unit in matrix), default=float())
     if not _positive(clock):
         raise ValueError(f"pool {label}: serving transport needs a characterized bank-interface clock")
+    if floorplan:
+        routes = _placed_adapters(die, ports, clock, layer, floorplan, hw.meta.get("floorplan_serving_overrides", {}),
+                                 technology)
+        return _clock_adapters(hw, ports, routes)
     side = sqrt(die["area_mm2"])
     fraction = design["maximum_track_share"]
     track_budget = die["area_mm2"] * fraction
     corridor_budget = side * fraction
     available_cell_area = die["area_mm2"] - die["placement_budget"]["die_used_mm2"]
     assumptions = {
-        "metal_plane": "M7 carries these adapters separately from the existing controller and SRAM banks.",
+        "metal_plane": f"{layer} carries these adapters separately from the existing controller and SRAM banks.",
         "track_share": design["assumptions"]["maximum_track_share"],
         "routing": "The normal route extends from the port to the bank collection point at half the square-die side. "
                    "A supplied path is bounded by the die diagonal. The allocation limits total tracks and area, "
@@ -127,18 +317,19 @@ def compile_transport_routes(
                 "The half-duplex interface shares conductors, and only the active direction switches. "
                 "Controller RTL packing, direction control and clock distribution require further characterization.",
     }
-    receiver = area_from_width(tech, inverter_width_um(tech, tech.circuit("full_swing")["rx_mult"]))
-    registers = len(("launch", "capture")) * tech.circuit("boundary_ff")["area_um2"]
-    directions = len(("send", "receive"))
+    endpoints = endpoint_area(technology)
+    directions = len(_SERVING_DIRECTIONS)
     routes = {}
     for name, port in ports.items():
-        if set(port) - {"bandwidth_bytes_per_s", "route_length_mm"} or "bandwidth_bytes_per_s" not in port:
+        if set(port) - {"bandwidth_bytes_per_s", "route_length_mm", "placement", "shoreline_mm", "transfer_clock_ghz",
+                        "transfer_clock_is_protocol"} or "bandwidth_bytes_per_s" not in port:
             raise ValueError(f"pool {label}, link {name}: state the adapter's bandwidth and optional route length")
         bandwidth = port["bandwidth_bytes_per_s"]
         length = port.get("route_length_mm", side / 2)
-        if not _positive(bandwidth) or not _positive(length) or length > sqrt(2) * side:
+        maximum = sqrt(2) * side
+        if not _positive(bandwidth) or not _positive(length) or length > maximum:
             raise ValueError(f"pool {label}, link {name}: need positive bandwidth and a route within "
-                             f"the {sqrt(2) * side:g} mm die diagonal")
+                             f"the {maximum:g} mm die diagonal")
         lane, circuit = _characterize(technology, length, clock, layer)
         if not _positive(lane.lane_rate_gbps) or not _positive(lane.wires_per_bit):
             raise ValueError(f"pool {label}, link {name}: characterization produced no feasible lane rate")
@@ -149,7 +340,7 @@ def compile_transport_routes(
             requested_bytes_per_s=bandwidth, latency_s=lane.latency_ns * NS,
 
             energy_pj_per_bit=lane.energy_pj_per_bit, idle_w=directions * lanes * lane.leakage_w_per_lane,
-            area_mm2=directions * lanes * (circuit.cell_area_um2 + receiver + registers) / _UM_PER_MM**2,
+            area_mm2=directions * lanes * (circuit.cell_area_um2 + endpoints) / _UM_PER_MM**2,
             available_cell_area_mm2=available_cell_area,
             track_area_mm2=lanes * lane.lane_area_um2 / _UM_PER_MM**2, track_budget_mm2=track_budget,
             lane_count=lanes, lane_rate_gbps=lane.lane_rate_gbps, lane_pitch_um=lane.lane_pitch_um,
@@ -157,16 +348,86 @@ def compile_transport_routes(
             route_length_mm=length, clock_ghz=clock, source=f"{_ADAPTER_SOURCE} {lane.source}",
             assumptions=assumptions,
         )
-    for field, budget, budget_label, unit in (
-        ("track_area_mm2", track_budget, f"{layer} track area", "mm²"),
-        ("corridor_width_mm", corridor_budget, f"{layer} corridor width", "mm"),
-        ("area_mm2", available_cell_area, "endpoint cell area", "mm²"),
-    ):
+    limits = [("track_area_mm2", track_budget, f"{layer} track area", "mm²"),
+              ("area_mm2", available_cell_area, "endpoint cell area", "mm²")]
+    limits.insert(1, ("corridor_width_mm", corridor_budget, f"{layer} corridor width", "mm"))
+    for field, budget, budget_label, unit in limits:
         used = sum(getattr(route, field) for route in routes.values())
         if used > budget:
             raise ValueError(f"pool {label}: link adapters {', '.join(routes)} need {used:g} {unit} of "
                              f"{budget_label}, only {budget:g} {unit} available")
-    return routes
+    return _clock_adapters(hw, ports, routes)
+
+
+def _clock_adapters(hw, ports, routes):
+    result = {}
+    for name, route in routes.items():
+        handoffs = adapter_handoffs(hw, route, ports[name].get("transfer_clock_ghz"),
+                                    remote_protocol=ports[name].get("transfer_clock_is_protocol", False))
+        if handoffs:
+            area = sum(bridge.area_mm2 for bridge in handoffs)
+            idle = sum(bridge.leakage_w + bridge.idle_clock_w for bridge in handoffs)
+            route = replace(route, area_mm2=route.area_mm2 + area, idle_w=route.idle_w + idle,
+                            handoffs=handoffs)
+        result[name] = route
+    if result and sum(route.area_mm2 for route in result.values()) > min(
+            route.available_cell_area_mm2 for route in result.values()):
+        raise ValueError("hardware.clock_domains: serving adapters and clock handoffs exceed the die cell area")
+    return result
+
+
+def _placed_adapters(die, ports, clock, layer, floorplan, overrides, technology):
+    from noblewoods.floorplan import EPS, FIELD, Rect
+    from noblewoods.floorplan_routes import Wire, parallel_sources, size_wires
+
+    host = die["name"]
+    rect = floorplan["dies"][host]
+    box = Rect(0, 0, rect["width_mm"], rect["height_mm"])
+    wires = []
+    for name, port in sorted(ports.items()):
+        geometry = port["placement"]
+        share = 1 / len(geometry["paths"])
+        for path in geometry["paths"]:
+            wires.append(Wire(host, "serving endpoint", name, geometry["block"], path["to"],
+                              path["from_mm"], path["to_mm"], clock, port["bandwidth_bytes_per_s"] * share,
+                              layer, share=share))
+    terminals = {name: Rect(*(block[f"{key}_mm"] for key in ("x", "y", "width", "height")))
+                 for name, block in rect["blocks"].items()}
+    existing = [row for row in floorplan["routes"] if row["family"] != "serving endpoint"]
+    reservations = [row for row in floorplan["track_reservations"] if row["layer"] == layer and row["host"] == host]
+    records, limits, cells = size_wires({host: box}, wires, overrides, terminals={host: terminals},
+                                       cell_directions=len(_SERVING_DIRECTIONS), reservations=reservations,
+                                       existing=existing, bus=floorplan["bus"], technologies={host: technology})
+    available = die["area_mm2"] - die["placement_budget"]["die_used_mm2"]
+    if cells[host] > available + EPS:
+        raise ValueError(f"{FIELD}.dies.{host}: {layer} endpoint cell area needs {cells[host]:g} mm², "
+                         f"only {available:g} mm² available")
+    fraction = _controller_policy()["maximum_track_share"]
+    groups = defaultdict(list)
+    for row in records:
+        groups[row["link"]].append(row)
+    result = {}
+    for name, rows in groups.items():
+        port = parallel_sources(rows)
+        bandwidth = ports[name]["bandwidth_bytes_per_s"]
+        geometry = ports[name]["placement"]
+        geometry["paths"] = [{key: row[key] for key in ("to", "from_mm", "to_mm", "length_mm", "via_mm") if key in row}
+                             for row in rows]
+        geometry["length_mm"] = port["length_mm"]
+        model = port.get("link_model", {})
+        result[name] = EndpointRoute(
+            name, host, layer, port.get("bandwidth_bytes_per_s", bandwidth), bandwidth, port["latency_ns"] * NS,
+            port["energy_pj_per_bit"], port["idle_w"], port["area_mm2"], available,
+            port["track_area_mm2"], box.area * fraction, port["lane_count"], model.get("lane_rate_gbps", float()),
+            port.get("lane_pitch_um", float()), sum(row["lane_count"] * row.get("lane_pitch_um", float()) / _UM_PER_MM
+                                                for row in rows),
+            max(box.width, box.height) * fraction, port["length_mm"], clock, _ADAPTER_SOURCE,
+            {"routing": "The port uses its declared attachment or an equal stripe across bank network pins. "
+                        "The slowest stripe sets completion, with both endpoint circuit directions installed."})
+    floorplan["routes"] = [row for row in floorplan["routes"] if row["family"] != "serving endpoint"] + records
+    floorplan["track_limits"] = [row for row in floorplan["track_limits"]
+                                if (row["host"], row["layer"]) != (host, layer)] + limits
+    return result
 
 
 @dataclass(frozen=True)
@@ -177,6 +438,68 @@ class BufferCopy:
     bytes_per_copy: float
     copies: int
     max_copies_per_rank: int
+
+
+def copy_energy_terms(hw, level, accesses, backend, missing):
+    """Yield memory and serial-hop charges at the same boundaries as inference."""
+    for _, _, value in copy_energy_parts(hw, level, accesses, backend, missing):
+        yield value
+
+
+def copy_energy_parts(hw, level, accesses, backend, missing):
+    """Yield (component, resource, pJ) for each charge of ``copy_energy_terms``, in the same order."""
+    if level.owner is not None and any(traffic.bytes for traffic in accesses):
+        raise ValueError(f"hardware.memory.{level.name}.owner: the copy endpoint needs a shared delivery "
+                         f"route to the port owned by hardware.compute.{level.owner}")
+    from noblewoods.mappers.base import serial_sector_bytes
+
+    serial = {id(row) for row in serial_payload(hw, accesses)}
+    for traffic, (useful, dq) in zip(accesses, memory_access_directions(level, accesses)):
+        if not traffic.bytes:
+            continue
+        value = _level_access_energy_pj(backend, level, traffic, traffic.read_bytes / traffic.bytes, dq_bytes=dq)
+        if value is None:
+            missing.add(f"memory.{level.name}.energy_pj_per_bit")
+        yield "memory", level.name, value
+        yield "controller", level.name, controller_energy_pj(level, traffic, dq)
+        if id(traffic) not in serial:
+            continue
+        if command := host_request_bytes(level, dq.bytes):
+            for name in host_request_links(level):
+                if name in hw.meta.get("floorplan_branches", {}):
+                    continue
+                link = hw.link(name)
+                if link.bandwidth_bytes_per_s <= 0:
+                    raise ValueError(f"hardware.links.{name}: the request route needs a finite payload rate")
+                if link.energy_pj_per_bit is None:
+                    missing.add(f"links.{name}.energy_pj_per_bit")
+                    yield "request", name, None
+                else:
+                    yield "request", name, BITS_PER_BYTE * command * link.energy_pj_per_bit
+        for position, name in enumerate(link_path(level)):
+            if name in hw.meta.get("floorplan_branches", {}):
+                continue
+            link = hw.link(name)
+            if link.bandwidth_bytes_per_s <= 0:
+                raise ValueError(f"hardware.links.{name}: the copy route needs a finite payload rate")
+            payload = serial_sector_bytes(hw, level, name, useful)
+            value, absent = _link_access_energy_pj(link, level, position, payload, dq)
+            missing.update(absent)
+            yield "link", name, value
+
+def price_tensor_wires(hw, access, backend):
+    """Price tensor-only striped traffic at the same branch boundary for every serving policy."""
+    service = transfer_times(hw, access, 1.0, backend)
+    bridges = clock_charges(hw, handoffs(hw, access))
+    service.update({key: seconds for key, (seconds, _) in bridges.items()})
+    handoff_energy = sum(energy for _, energy in bridges.values())
+    if not hw.meta.get("floorplan_branches"):
+        return service, handoff_energy
+    from noblewoods.floorplan_traffic import placed_link_service
+
+    times, energies = placed_link_service(hw, access, (), energy_activity=lambda _, __, activity: activity)
+    service.update({f"link:{name}": seconds for name, seconds in times.items()})
+    return service, handoff_energy + sum(energies.values())
 
 
 def price_resident_copy(
@@ -192,8 +515,9 @@ def price_resident_copy(
     """
     by_name = {record.tensor: record for record in report.residency if not record.is_transient}
     backend = Fields()
-    byte_count, energy_pj = float(), float()
+    byte_count, energy_pj, peak_rank_pj = float(), float(), float()
     seen, path_times = set(), defaultdict(float)
+    missing_energy = set()
     resident = defaultdict(dict)
     enabled = report.options.get("include_latency", DEFAULT_INCLUDE_LATENCY)
     for copy in copies:
@@ -216,7 +540,11 @@ def price_resident_copy(
         traffic = (LevelTraffic(write_bytes=copy.bytes_per_copy) if writes else
                    LevelTraffic(read_bytes=copy.bytes_per_copy))
         staged = with_staging(hw, {record.level: {copy.tensor: traffic}})
-        for resource, seconds in transfer_times(hw, staged, 1.0, backend).items():
+        service, placed_energy_j = price_tensor_wires(hw, staged, backend)
+        copy_energy_pj = placed_energy_j / PJ
+        if placed_energy_j:
+            energy_pj += copy.copies * placed_energy_j / PJ
+        for resource, seconds in service.items():
             path_times[resource] += copy.max_copies_per_rank * seconds
         resident[record.level][copy.tensor] = (
             LevelTraffic(write_bytes=copy.max_copies_per_rank * copy.bytes_per_copy) if writes else
@@ -224,28 +552,20 @@ def price_resident_copy(
         byte_count += copy.bytes_per_copy * copy.copies
         for tier, charged in staged.items():
             level = level_by_name(hw, tier)
-            for t, (useful, dq) in zip(charged.values(), memory_access_directions(level, charged.values())):
-                fraction = t.read_bytes / t.bytes
-                value = _level_access_energy_pj(backend, level, t, fraction, dq_bytes=dq)
-                if value is None:
-                    raise ValueError(f"{label}: transfer tier {tier!r} has no incremental access energy")
-                energy_pj += copy.copies * value
-                for pos, key in enumerate(link_path(level)):
-                    link = hw.link(key)
-                    if link.energy_pj_per_bit is None or link.bandwidth_bytes_per_s <= 0:
-                        raise ValueError(f"{label}: transfer link {key!r} has no finite energy or rate")
-                    carried = dq if is_dram_attachment(level, pos) else useful
-                    read_bytes = carried.read_bytes
-                    if not pos and level.drives_link and read_bytes:
-                        share = read_host_share(link)
-                        if share is None:
-                            raise ValueError(f"{label}: transfer link {key!r} has no separate host read-energy share")
-                        read_bytes *= share
-                    bits = BITS_PER_BYTE * (carried.write_bytes + read_bytes)
-                    energy_pj += copy.copies * bits * link.energy_pj_per_bit
+            for value in copy_energy_terms(hw, level, charged.values(), backend, missing_energy):
+                if value is not None:
+                    copy_energy_pj += value
+                    energy_pj += copy.copies * value
+        peak_rank_pj += copy.max_copies_per_rank * copy_energy_pj
     # One set of paths per rank's whole transfer. Each tier and link drains at
     # the service charged for all of its copies and tensors.
     paths = (charge_paths(memory_paths(hw, with_staging(hw, dict(resident)), backend), path_times)
              if enabled and resident else ())
+    if hw.meta.get("range_memory_delays"):
+        from noblewoods.range_transport import require_copy_clock
+
+        require_copy_clock(report, paths, label)
     seconds, latency = endpoint_completion(paths, path_times, enabled=enabled)
-    return TransferLeg(seconds=seconds, energy_j=energy_pj * PJ, wire_bytes=byte_count, memory_completion=latency)
+    return TransferLeg(seconds=seconds, energy_j=None if missing_energy else energy_pj * PJ,
+                       wire_bytes=byte_count, memory_completion=latency, missing_energy=tuple(sorted(missing_energy)),
+                       peak_rank_energy_j=None if missing_energy else peak_rank_pj * PJ)

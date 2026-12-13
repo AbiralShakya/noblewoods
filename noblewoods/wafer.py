@@ -7,9 +7,12 @@ from functools import lru_cache
 from math import ceil, floor, isfinite, nextafter, sqrt, ulp
 from operator import attrgetter
 
+from noblewoods.clock_domains import routing_clock
+from noblewoods.marginal_trace import Number, ceil_beat, unsupported
 from noblewoods.fabric_routes import controller_route
 from noblewoods.mappers.base import LevelTraffic
 from noblewoods.presets import tile_derivations as td
+from noblewoods.process_nodes import process_node
 
 
 StitchPacket = tuple[tuple[int, int], tuple[tuple[int, int], ...], float]
@@ -60,7 +63,9 @@ def stitch_grid(cfg, die, reticle_area_mm2):
     _keys(cfg, ["rows", "columns", "lanes_per_direction", "length_mm", "source"], ["assumptions"])
     rows = _count(cfg["rows"], "system.wafer_stitch.rows")
     columns = _count(cfg["columns"], "system.wafer_stitch.columns")
-    diameter = default_cost_catalog().wafers[int(die["node"].removeprefix("freepdk"))].usable_diameter_mm
+    node = process_node(die["node"], f"hardware.dies.{die['name']}.node")
+    scenario = node.require("cost_scenario_nm", "hardware.system.wafer_stitch")
+    diameter = default_cost_catalog().wafers[scenario].usable_diameter_mm
     radius = diameter / 2
     area = die["area_mm2"] / (rows * columns)
     if area > reticle_area_mm2:
@@ -96,11 +101,15 @@ def compile_stitch(cfg, die, profile, topology, levels, grid):
     area = grid["area_mm2_per_region"]
     lengths = _positive(cfg["length_mm"], "system.wafer_stitch.length_mm")
     lanes = _count(cfg["lanes_per_direction"], "system.wafer_stitch.lanes_per_direction")
+    tagged_area = Counter()
     for tier in levels:
         detail = topology[tier["name"]]
         if (tier["technology"] != "sram" or tier["location"] != "on_die"
                 or detail["host"] != die["name"] or tier.get("staged_through")):
             raise ValueError("wafer-stitch mesh currently requires all tiers to be local SRAM without intermediary stages")
+        if tier.get("kind") == "cache":
+            tagged_area[detail["wafer_reticle"]] += tier["area_mm2"]
+            continue
         banks = detail["bank_stripe_bytes"] * BITS_PER_BYTE / td.SRAM_WORD_BITS
         if banks % count or tier["capacity_bytes"] % count:
             raise ValueError(f"wafer tier {tier['name']!r} needs whole SRAM bank groups and equal capacity across {count} regions")
@@ -108,11 +117,12 @@ def compile_stitch(cfg, die, profile, topology, levels, grid):
         detail["banks_per_wafer_region"] = int(banks / count)
         detail["delivery"] = "reticle-local SRAM and physical stitch mesh for shared inputs"
 
-    clock = profile["compute"][0]["freq_ghz"]
+    clock = routing_clock(profile)
     # Start with the library's characterized wire and endpoints. The established circuit
     # helper sizes its span at the compute clock. The design fixes the exact conductor allocation.
-    wire, per_route = controller_route("wafer_stitch", area, 1, clock,
-                                       clock * HZ_PER_GHZ / BITS_PER_BYTE, route_length_mm=lengths)
+    process = process_node(die["node"], f"hardware.dies.{die['name']}.node")
+    wire, per_route = controller_route("wafer_stitch", area, 1, clock, clock * HZ_PER_GHZ / BITS_PER_BYTE,
+                                       route_length_mm=lengths, technology=process.wiring_technology)
     nodes = tuple((region["row"], region["column"]) for region in grid["reticles"])
     active = set(nodes)
     edges = [(origin, target) for origin in nodes for target in _neighbors(origin) if target in active]
@@ -126,7 +136,12 @@ def compile_stitch(cfg, die, profile, topology, levels, grid):
     if per_direction_tracks * max_incident > per_route["track_budget_mm2"]:
         raise ValueError("wafer stitch tracks exceed the upper-metal budget of an interior region")
     logic_and_sram = (profile["logic_area_estimate_mm2"] + sum(tier["area_mm2"] for tier in levels)) / count
-    if logic_and_sram + per_direction_cells * max_incident > area:
+    max_region_area = logic_and_sram + per_direction_cells * max_incident
+    if tagged_area:
+        striped_area = logic_and_sram - sum(tagged_area.values()) / count
+        max_region_area = max(striped_area + tagged_area[node] + per_direction_cells * incoming_and_outgoing[node]
+                              for node in nodes)
+    if max_region_area > area:
         raise ValueError("SRAM, matrix and stitch endpoint cells exceed an interior wafer region's area")
     source = f"{cfg['source']} {per_route['source']}"
     wire.update(lanes=lanes, shared_directions=False, source=source,
@@ -135,10 +150,11 @@ def compile_stitch(cfg, die, profile, topology, levels, grid):
               "gateway": _node(nodes[0]), "shared_directions": wire["shared_directions"],
               "length_mm": lengths, "lanes_per_direction": lanes, "directed_links": len(edges),
               "capacity_bytes_per_s_per_direction": per_route["capacity_bytes_per_s"] * factor,
+              **({"lane_rate_gbps": per_route["lane_rate_gbps"]} if "routing_clock_ghz" in profile else {}),
               "track_area_mm2_per_direction": per_direction_tracks, "endpoint_area_mm2_per_direction": per_direction_cells,
               "endpoint_area_mm2_total": per_direction_cells * len(edges),
               "compute_banks_per_region": profile["array_count"] // count,
-              "max_region_used_area_mm2": logic_and_sram + per_direction_cells * max_incident,
+              "max_region_used_area_mm2": max_region_area,
               "source": source, "assumptions": wire["assumptions"],
               "locality": ("Persistent weights and KV are assigned to consuming bank groups in whole bank stripes. "
                            "Inputs shared by region-local operations are multicast on physical reticle links; "
@@ -157,18 +173,45 @@ class StitchTransfer:
 
     seconds: float
     edge_usage: dict[tuple, tuple[float, float]]
+    directed_hops: int = int()
+    recipe: tuple | None = None
+
+    def reprice(self, wafer):
+        kind, first, second = self.recipe
+        if kind == "packets":
+            return wafer._schedule(first, ordered_ejection=second)
+        if kind == "repeat":
+            return first.reprice(wafer).repeated(second)
+        return first.reprice(wafer).then(second.reprice(wafer))
+
+    def record_payloads(self, payloads, visited):
+        if id(self) in visited:
+            return
+        visited.add(id(self))
+        kind, first, second = self.recipe
+        if kind == "packets":
+            payloads.update(size for origin, consumers, size in first
+                            if size and any(consumer != origin for consumer in consumers))
+        else:
+            first.record_payloads(payloads, visited)
+            if kind == "sequence":
+                second.record_payloads(payloads, visited)
 
     def repeated(self, calls):
         return StitchTransfer(self.seconds * calls,
                               {edge: (payload * calls, seconds * calls)
-                               for edge, (payload, seconds) in self.edge_usage.items()})
+                               for edge, (payload, seconds) in self.edge_usage.items()},
+                              self.directed_hops * calls,
+                              ("repeat", self, calls) if self.recipe is not None else None)
 
     def then(self, successor):
         usage = dict(self.edge_usage)
         for edge, (payload, seconds) in successor.edge_usage.items():
             previous_payload, previous_seconds = usage.get(edge, (float(), float()))
             usage[edge] = previous_payload + payload, previous_seconds + seconds
-        return StitchTransfer(self.seconds + successor.seconds, usage)
+        recipe = ("sequence", self, successor) if self.recipe is not None else None
+        return StitchTransfer(self.seconds + successor.seconds, usage,
+                              self.directed_hops + successor.directed_hops, recipe)
 
 
 @dataclass(frozen=True, slots=True)
@@ -197,14 +240,28 @@ class CacheLayout:
     block_keys: int
     row_bytes: float
 
+    def owner(self, head, key, regions):
+        return (key // self.block_keys * self.heads + head) % regions
+
+
+@dataclass(frozen=True)
+class CacheAppend:
+    tensor: str
+    tier: str
+    spans: tuple
+    row_bytes: int
+    heads_per_sequence: int
+
 
 class WaferTraffic:
     """Per-rank mesh with pipelined streams and explicit consumer regions."""
 
     name = "wafer_stitch"
 
-    def __init__(self, hw):
+    def __init__(self, hw, *, retain_packets=False):
         from noblewoods.evaluate import BITS_PER_BYTE, NS, PJ
+
+        self.retain_packets = retain_packets
 
         meta = hw.meta["fabric"]["wafer_stitch"]
         self.nodes = [(region["row"], region["column"]) for region in meta["reticles"]]
@@ -224,7 +281,7 @@ class WaferTraffic:
         self.idle_w = self.link.leakage_w_per_lane * self.link.lanes * meta["directed_links"]
         self.totals = {}
 
-    def place_cache(self, groups, records, *, operations=()):
+    def place_cache(self, groups, records, *, operations=(), resident_copies=None):
         """Resolve one backing address layout per tensor and charge each owner."""
         from noblewoods.mappers.attention import bind_attention
 
@@ -264,11 +321,15 @@ class WaferTraffic:
             else:
                 pieces = [float()] * regions
                 for head in range(layout.heads):
-                    for index, first in enumerate(range(0, layout.keys, layout.block_keys)):
-                        owner = (index * layout.heads + head) % regions
+                    for first in range(0, layout.keys, layout.block_keys):
+                        owner = layout.owner(head, first, regions)
                         pieces[owner] += min(layout.block_keys, layout.keys - first) * layout.row_bytes
                 pieces = [ceil(amount / self.cache_granule) * self.cache_granule for amount in pieces]
+                if resident_copies and record.tensor in resident_copies:
+                    pieces = [amount * resident_copies[record.tensor] for amount in pieces]
                 logical = record.logical_bytes if record.logical_bytes is not None else record.bytes
+                if resident_copies and record.tensor in resident_copies:
+                    logical *= resident_copies[record.tensor]
                 total = sum(pieces)
                 record = replace(record, bytes=total, logical_bytes=logical if logical != total else None,
                                  region_bytes=tuple(pieces))
@@ -279,12 +340,31 @@ class WaferTraffic:
 
     @lru_cache
     def _schedule(self, messages, *, ordered_ejection=False):
-        return self._schedule_links(messages, ordered_ejection=ordered_ejection)
+        transfer = self._schedule_links(messages, ordered_ejection=ordered_ejection)
+        return replace(transfer, recipe=("packets", messages, ordered_ejection)) if self.retain_packets else transfer
+
+    def packet_duration(self, payload):
+        duration = payload / self.bandwidth / (self.period_s or 1.0)
+        return max(1, ceil_beat(duration)) if self.period_s else duration
+
+    def tagged_requests(self, endpoint, *, lookup, reads, writes, fills, drains, line, command):
+        """Serialize independent tagged visits over the longest installed path to the island."""
+        endpoint = tuple(endpoint)
+        nodes = tuple(self.nodes)
+        peer = max(nodes, key=lambda node: len(_routed_edges(node, endpoint, nodes)))
+        read_response = self._schedule(((endpoint, (peer,), line),))
+        write_request = self._schedule(((peer, (endpoint,), line),))
+        command_request = self._schedule(((peer, (endpoint,), command),))
+        command_response = self._schedule(((endpoint, (peer,), command),))
+        return (command_request.repeated(lookup).then(read_response.repeated(reads))
+                .then(write_request.repeated(writes)).then(command_response.repeated(fills + drains))
+                .then(write_request.repeated(fills)).then(read_response.repeated(drains)))
 
     def _schedule_links(self, messages, on_wait=None, *, ordered_ejection=False):
         """Reserve cut-through trees without reserving an entire router."""
         reservations = defaultdict(list)
         edge_usage = {}
+        directed_hops = 0
         elapsed = float()
         receiver_ready = float()
         previous_record = None
@@ -295,9 +375,9 @@ class WaferTraffic:
             tree, hops = _tree_depths(origin, consumers, reticles)
             if not tree or not payload:
                 continue
-            duration = payload / self.bandwidth / tick
+            directed_hops += len(tree)
+            duration = self.packet_duration(payload)
             if self.period_s:
-                duration = max(1, ceil(duration - ulp(duration)))
                 drain = duration - 1
             else:
                 drain = duration
@@ -318,6 +398,8 @@ class WaferTraffic:
                     interval = busy[index]
                     available = interval.stop - offset
                     if available <= launch:
+                        if isinstance(launch, Number) and not launch.constant:
+                            unsupported("wafer gap repair advances to the next floating-point time")
                         available = nextafter(launch, float("inf"))
                     if available > release:
                         release, blocker = available, (edge, interval)
@@ -345,7 +427,7 @@ class WaferTraffic:
                 busy[first:last] = [_LinkReservation(start, stop, owner)]
                 old_payload, old_seconds = edge_usage.get(edge, (float(), float()))
                 edge_usage[edge] = old_payload + payload, old_seconds + duration * tick
-        return StitchTransfer(elapsed * tick, edge_usage)
+        return StitchTransfer(elapsed * tick, edge_usage, directed_hops)
 
     def _striped_messages(self, streams):
         return tuple((origin, consumers, payload / len(self.nodes))
@@ -423,6 +505,92 @@ class WaferTraffic:
             if schedule.edge_usage:
                 yield schedule.repeated(calls)
 
+    def cache_append(self, op, homes):
+        from noblewoods.ir import FORMAT_BITS
+
+        if op.vector_schedule != "row_copy":
+            return None
+        outputs = [binding for binding in op.vector_accesses if binding.direction == "write"]
+        if len(outputs) != 1:
+            return None
+        output, = outputs
+        access = op.accesses[output.index]
+        level = homes[access.tensor.name]
+        layout = self.cache_layouts.get(access.tensor.name)
+        if layout is None or level.technology != "sram":
+            return None
+        if any(a.read_bytes and a.tensor.name in self.cache_layouts for a in op.accesses):
+            return None
+        width = output.values_per_index * FORMAT_BITS[access.tensor.fmt] / 8
+        if not width.is_integer() or width <= 0 or width % layout.row_bytes:
+            return None
+        heads = int(width // layout.row_bytes)
+        if layout.heads % heads or access.tensor.bytes != layout.heads * layout.keys * layout.row_bytes:
+            return None
+        spans = output.byte_ranges(op.m * op.count, width)
+        if any(start % width or size % width or start + size > access.tensor.bytes for start, size in spans):
+            return None
+        return CacheAppend(access.tensor.name, level.name, spans, int(width), heads)
+
+    def mapped_cache_append(self, panels, banks, append):
+        """Route complete cache rows from their writers to the attention owners."""
+        layout = self.cache_layouts[append.tensor]
+        regions = len(self.nodes)
+        rows = iter(index for start, size in append.spans
+                    for index in range(int(start // append.row_bytes), int((start + size) // append.row_bytes)))
+        totals = Counter()
+        pending = Counter()
+        packets = []
+        waves = Counter()
+        peak_bytes = float()
+        slot = 0
+        for panel in panels:
+            for _ in range(panel.repetitions):
+                origin = self.nodes[slot % regions]
+                for _ in range(panel.rows):
+                    sequence, key = divmod(next(rows), layout.keys)
+                    for head in range(sequence * append.heads_per_sequence, (sequence + 1) * append.heads_per_sequence):
+                        owner = layout.owner(head, key, regions)
+                        pending[owner] += layout.row_bytes
+                        packets.append((origin, (self.nodes[owner],), layout.row_bytes))
+                slot += 1
+                if slot == banks:
+                    waves[tuple(packets)] += 1
+                    peak_bytes += max(pending.values())
+                    totals.update(pending)
+                    packets.clear()
+                    pending.clear()
+                    slot = 0
+        if pending:
+            waves[tuple(packets)] += 1
+            peak_bytes += max(pending.values())
+            totals.update(pending)
+        if next(rows, None) is not None:
+            raise ValueError("cache append panels do not cover every placed output row")
+        return tuple(self._schedule(messages).repeated(count) for messages, count in waves.items()), totals, peak_bytes
+
+    def mapped_outputs(self, panels, banks, *, local=()):
+        """Return mapped panel outputs to the uniformly striped backing tier."""
+        writes = [replace(panel, resident_reads={name: traffic.write_bytes
+                           for tier in panel.operand_traffic_by_level.values() for name, traffic in tier.items()
+                           if traffic.write_bytes and name not in local}) for panel in panels]
+        roles = {name for panel in writes for name in panel.resident_reads}
+        waves = Counter()
+        for runs, repetitions in self._mapped_runs(writes, banks, roles):
+            slot = 0
+            packets = []
+            for demands, count in runs:
+                for bank in range(slot, slot + count):
+                    source = self.nodes[bank % len(self.nodes)]
+                    amount = sum(size for _, size in demands)
+                    packets.extend((source, (dest,), amount / len(self.nodes)) for dest in self.nodes if amount)
+                slot += count
+            waves[tuple(packets)] += repetitions
+        for packets, calls in waves.items():
+            transfer = self._schedule(packets)
+            if transfer.edge_usage:
+                yield transfer.repeated(calls)
+
     def split_query_delivery(self, plan, banks):
         """Multicast a single backing query slice to each cohort's KV workers."""
         waves = defaultdict(lambda: defaultdict(set))
@@ -465,7 +633,6 @@ class WaferTraffic:
                  for role in attention.cache_row_bytes if plan.operands[role] in self.cache_layouts}
         if not roles:
             return {}, {}
-        kv_heads = attention.heads // attention.query_heads_per_kv
         cohorts = attention.query_heads_per_kv // plan.tile["head"]
         n_regions = len(self.nodes)
         packets = defaultdict(lambda: defaultdict(set))
@@ -494,7 +661,7 @@ class WaferTraffic:
                             key = cursor % capacity
                             stripe = key // extent
                             size = min(stop - cursor, min(capacity, (stripe + 1) * extent) - key)
-                            owner = (stripe * kv_heads + head) % n_regions
+                            owner = layout.owner(head, key, n_regions)
                             amount = size * bytes_per_key
                             packet = block_index, index, tier, role, head, cursor, owner, amount
                             receivers = packets[wave][packet]
@@ -560,14 +727,15 @@ class WaferTraffic:
     def energy(self, schedule):
         return sum(payload for payload, _ in schedule.edge_usage.values()) * self.energy_j_per_byte
 
-    def record(self, schedule, time_scale):
+    def record(self, schedule, time_scale, *, totals=None):
+        totals = self.totals if totals is None else totals
         for edge, (payload, occupied) in schedule.edge_usage.items():
-            old_payload, old_seconds = self.totals.get(edge, (float(), float()))
-            self.totals[edge] = old_payload + payload, old_seconds + occupied * time_scale
+            old_payload, old_seconds = totals.get(edge, (float(), float()))
+            totals[edge] = old_payload + payload, old_seconds + occupied * time_scale
 
-    def path_costs(self):
+    def path_costs(self, *, totals=None):
         paths = {}
-        for (left, right), (payload, occupied) in self.totals.items():
+        for (left, right), (payload, occupied) in (self.totals if totals is None else totals).items():
             src, dst = _node(left), _node(right)
             paths[f"wafer_stitch:{src}:{dst}"] = {
                 "kind": "stitch", "from": src, "to": dst, "wire_bytes": payload, "seconds": occupied,

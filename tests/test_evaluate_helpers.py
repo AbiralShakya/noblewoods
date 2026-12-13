@@ -10,7 +10,7 @@ import copy
 from typing import Any, Dict, List, Optional
 
 from noblewoods.ir import Access, Op, Tensor, Workload
-from noblewoods.spec import HardwareSpec, hardware_from_dict
+from noblewoods.spec import HardwareSpec, _hardware_from_rates
 
 TOY: Dict[str, Any] = {
     "name": "toy",
@@ -47,7 +47,7 @@ def toy_hw(**patch: Any) -> HardwareSpec:
     d = copy.deepcopy(TOY)
     for k, v in patch.items():
         d[k] = v
-    return hardware_from_dict(d)
+    return _hardware_from_rates(d)
 
 
 def gemm(name: str, m: int, n: int, k: int, w: Optional[Tensor] = None, fmt: str = "bf16",
@@ -90,7 +90,7 @@ def attention_decode(S: int, heads: int = 32, head_dim: int = 128, batch: int = 
 def tiny_decoder(layers: int = 4, d: int = 1024, ffn: int = 3072, vocab: int = 32000, batch: int = 1,
                  seq: int = 4096, kv_heads: int = 8, heads: int = 16, head_dim: int = 64,
                  fmt: str = "bf16") -> Workload:
-    """A small dense decoder decode step, hand-built (stand-in)."""
+    """A small dense decoder decode step, hand-built (stand-in until workloads.builders lands)."""
     bpe = 2.0
     ops: List[Op] = []
     B = batch
@@ -151,3 +151,25 @@ def tiny_decoder(layers: int = 4, d: int = 1024, ffn: int = 3072, vocab: int = 3
     return Workload(f"tiny_decoder_L{layers}_d{d}", "decode", batch, seq, batch, ops,
                     meta={"builder": "tests/test_evaluate_helpers.tiny_decoder (hand-built)",
                           "layers": layers, "d_model": d})
+
+
+# The tile presets must load (their links derive through silicon.links): no skip guard, so a
+# broken loader fails the tests instead of hiding them (review B7).
+TILE_SKIP = None
+
+# The tile presets state thermal.model hotspot (HotSpot 7.0 junction temperatures). Where the
+# pinned HotSpot is not installed, tests that are not about thermal run the presets' stated
+# first-order alternative instead (thermal.max_w_per_mm2, backend w_per_mm2); the HotSpot tests
+# themselves skip.
+from noblewoods.backends import is_available  # noqa: E402
+
+HOTSPOT = is_available("thermal", "hotspot")
+NO_HOTSPOT = None if HOTSPOT else ("HotSpot 7.0 not installed (third_party/hotspot/install.sh; "
+                                   "$NOBLEWOODS_HOTSPOT)")
+TILE_THERMAL: Dict[str, Any] = {} if HOTSPOT else {"backends": {"thermal": "w_per_mm2"}}
+TILE_THERMAL_CLI: List[str] = [] if HOTSPOT else ["--backend", "thermal=w_per_mm2"]
+
+
+def tile_opts(name: str) -> Dict[str, Any]:
+    """evaluate() options for preset ``name``: TILE_THERMAL for the tile presets, else none."""
+    return dict(TILE_THERMAL) if name.startswith("tile_45nm") else {}

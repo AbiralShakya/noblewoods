@@ -1,0 +1,655 @@
+{
+  "provenance": {
+    "generated_by": "noblewoods.backends.hotspot",
+    "noblewoods_commit": "d70d1426b3491b39290ba8f0d47866456d45730d",
+    "noblewoods_dirty_files": [
+      "data/hotspot/check_1d.json",
+      "data/hotspot/check_spreading.json",
+      "data/hotspot/examples.json",
+      "data/hotspot/rule_vs_hotspot.json",
+      "data/hotspot/solver_options.json"
+    ],
+    "command": "validation/thermal/sensitivity.py all",
+    "date_utc": "2026-12-09T00:47:35+00:00",
+    "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "hotspot": {
+      "tool": "HotSpot",
+      "version": "7.0",
+      "repo": "https://github.com/uvahotspot/HotSpot.git",
+      "tag": "v7.0",
+      "commit": "9f92256f7a45db6057c809e94fcd224ddad9157a",
+      "make_flags": "SUPERLU=1",
+      "patches": [
+        {
+          "name": "0001-detailed3d-package-vertical-links.patch",
+          "sha256": "efce3d321e7da58a85d1b717bcffe46a9700e7d1215024c65c529312b69ce986"
+        },
+        {
+          "name": "0002-superlu-symmetric-ordering.patch",
+          "sha256": "b5f25cac84e74fe7b519919a45f98c36fcb8e813b3b9102687301a26aaff7f21"
+        }
+      ],
+      "packages": {
+        "libsuperlu-dev": "6.0.1+dfsg1-1build1",
+        "libblas-dev": "3.12.0-3build1.1",
+        "gcc": "4:13.2.0-7ubuntu1"
+      },
+      "compiler": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+      "binary_sha256": "f72b0a9d0990b606faf58afb82ba739bac18c16f9b424aab9f9c2f1fbb88aec8"
+    }
+  },
+  "cooler": "air_hotspot_ref",
+  "power": {
+    "logic": 100.0,
+    "other keys": 0.0
+  },
+  "metric": "hottest junction (device-layer) temperature, degC; delta vs base",
+  "tiles": {
+    "tile45_2d": {
+      "cases": {
+        "base": {
+          "tj_max_c": 71.86,
+          "junction_c": {
+            "die_device": 71.86
+          },
+          "seconds": 2.4,
+          "delta_c": 0.0
+        },
+        "silicon_k_300K_148": {
+          "tj_max_c": 71.62,
+          "junction_c": {
+            "die_device": 71.62
+          },
+          "seconds": 2.3,
+          "delta_c": -0.24
+        },
+        "silicon_k_400K_98.9": {
+          "tj_max_c": 72.11,
+          "junction_c": {
+            "die_device": 72.11
+          },
+          "seconds": 2.4,
+          "delta_c": 0.25
+        },
+        "tim_indium_86Wmk": {
+          "tj_max_c": 66.28,
+          "junction_c": {
+            "die_device": 66.28
+          },
+          "seconds": 2.4,
+          "delta_c": -5.58
+        },
+        "top_die_100um": {
+          "tj_max_c": 71.47,
+          "junction_c": {
+            "die_device": 71.47
+          },
+          "seconds": 2.5,
+          "delta_c": -0.39
+        },
+        "top_die_775um": {
+          "tj_max_c": 76.63,
+          "junction_c": {
+            "die_device": 76.63
+          },
+          "seconds": 2.4,
+          "delta_c": 4.77
+        },
+        "r_convec_x0.5": {
+          "tj_max_c": 66.57,
+          "junction_c": {
+            "die_device": 66.57
+          },
+          "seconds": 2.9,
+          "delta_c": -5.29
+        },
+        "r_convec_x2": {
+          "tj_max_c": 82.06,
+          "junction_c": {
+            "die_device": 82.06
+          },
+          "seconds": 3.1,
+          "delta_c": 10.2
+        }
+      }
+    },
+    "tile45_25d": {
+      "cases": {
+        "base": {
+          "tj_max_c": 71.71,
+          "junction_c": {
+            "dies_device": 71.71
+          },
+          "seconds": 7.8,
+          "delta_c": 0.0
+        },
+        "silicon_k_300K_148": {
+          "tj_max_c": 71.46,
+          "junction_c": {
+            "dies_device": 71.46
+          },
+          "seconds": 7.0,
+          "delta_c": -0.25
+        },
+        "silicon_k_400K_98.9": {
+          "tj_max_c": 71.97,
+          "junction_c": {
+            "dies_device": 71.97
+          },
+          "seconds": 6.8,
+          "delta_c": 0.26
+        },
+        "tim_indium_86Wmk": {
+          "tj_max_c": 66.15,
+          "junction_c": {
+            "dies_device": 66.15
+          },
+          "seconds": 6.3,
+          "delta_c": -5.56
+        },
+        "top_die_100um": {
+          "tj_max_c": 71.32,
+          "junction_c": {
+            "dies_device": 71.32
+          },
+          "seconds": 6.6,
+          "delta_c": -0.39
+        },
+        "top_die_775um": {
+          "tj_max_c": 76.53,
+          "junction_c": {
+            "dies_device": 76.53
+          },
+          "seconds": 9.0,
+          "delta_c": 4.82
+        },
+        "interposer_50um": {
+          "tj_max_c": 71.74,
+          "junction_c": {
+            "dies_device": 71.74
+          },
+          "seconds": 7.3,
+          "delta_c": 0.03
+        },
+        "interposer_200um": {
+          "tj_max_c": 71.66,
+          "junction_c": {
+            "dies_device": 71.66
+          },
+          "seconds": 6.3,
+          "delta_c": -0.05
+        },
+        "fill_silicon": {
+          "tj_max_c": 71.7,
+          "junction_c": {
+            "dies_device": 71.7
+          },
+          "seconds": 6.1,
+          "delta_c": -0.01
+        },
+        "r_convec_x0.5": {
+          "tj_max_c": 66.42,
+          "junction_c": {
+            "dies_device": 66.42
+          },
+          "seconds": 6.6,
+          "delta_c": -5.29
+        },
+        "r_convec_x2": {
+          "tj_max_c": 81.91,
+          "junction_c": {
+            "dies_device": 81.91
+          },
+          "seconds": 9.7,
+          "delta_c": 10.2
+        }
+      }
+    },
+    "tile45_3d_sram_on_top": {
+      "cases": {
+        "base": {
+          "tj_max_c": 75.52,
+          "junction_c": {
+            "logic_device": 75.52,
+            "sram_device": 71.15
+          },
+          "seconds": 4.1,
+          "delta_c": 0.0
+        },
+        "silicon_k_300K_148": {
+          "tj_max_c": 75.26,
+          "junction_c": {
+            "logic_device": 75.26,
+            "sram_device": 70.9
+          },
+          "seconds": 4.3,
+          "delta_c": -0.26
+        },
+        "silicon_k_400K_98.9": {
+          "tj_max_c": 75.77,
+          "junction_c": {
+            "logic_device": 75.77,
+            "sram_device": 71.4
+          },
+          "seconds": 5.2,
+          "delta_c": 0.25
+        },
+        "tim_indium_86Wmk": {
+          "tj_max_c": 69.94,
+          "junction_c": {
+            "logic_device": 69.94,
+            "sram_device": 65.57
+          },
+          "seconds": 5.8,
+          "delta_c": -5.58
+        },
+        "top_die_100um": {
+          "tj_max_c": 75.12,
+          "junction_c": {
+            "logic_device": 75.12,
+            "sram_device": 70.76
+          },
+          "seconds": 4.2,
+          "delta_c": -0.4
+        },
+        "top_die_775um": {
+          "tj_max_c": 80.39,
+          "junction_c": {
+            "logic_device": 80.39,
+            "sram_device": 76.02
+          },
+          "seconds": 4.0,
+          "delta_c": 4.87
+        },
+        "beol_k_x0.5": {
+          "tj_max_c": 79.79,
+          "junction_c": {
+            "logic_device": 79.79,
+            "sram_device": 71.15
+          },
+          "seconds": 5.5,
+          "delta_c": 4.27
+        },
+        "beol_k_x2": {
+          "tj_max_c": 73.38,
+          "junction_c": {
+            "logic_device": 73.38,
+            "sram_device": 71.15
+          },
+          "seconds": 5.2,
+          "delta_c": -2.14
+        },
+        "bond_k_x0.25": {
+          "tj_max_c": 75.73,
+          "junction_c": {
+            "logic_device": 75.73,
+            "sram_device": 71.15
+          },
+          "seconds": 4.0,
+          "delta_c": 0.21
+        },
+        "bond_0.5um": {
+          "tj_max_c": 75.48,
+          "junction_c": {
+            "logic_device": 75.48,
+            "sram_device": 71.15
+          },
+          "seconds": 4.0,
+          "delta_c": -0.04
+        },
+        "bond_3um": {
+          "tj_max_c": 75.66,
+          "junction_c": {
+            "logic_device": 75.66,
+            "sram_device": 71.15
+          },
+          "seconds": 3.9,
+          "delta_c": 0.14
+        },
+        "tsv_die_20um": {
+          "tj_max_c": 75.53,
+          "junction_c": {
+            "logic_device": 75.53,
+            "sram_device": 71.16
+          },
+          "seconds": 3.9,
+          "delta_c": 0.01
+        },
+        "tsv_die_100um": {
+          "tj_max_c": 75.48,
+          "junction_c": {
+            "logic_device": 75.48,
+            "sram_device": 71.13
+          },
+          "seconds": 5.0,
+          "delta_c": -0.04
+        },
+        "fill_mold": {
+          "tj_max_c": 108.46,
+          "junction_c": {
+            "logic_device": 108.46,
+            "sram_device": 105.28
+          },
+          "seconds": 4.1,
+          "delta_c": 32.94
+        },
+        "r_convec_x0.5": {
+          "tj_max_c": 70.34,
+          "junction_c": {
+            "logic_device": 70.34,
+            "sram_device": 65.97
+          },
+          "seconds": 3.9,
+          "delta_c": -5.18
+        },
+        "r_convec_x2": {
+          "tj_max_c": 85.62,
+          "junction_c": {
+            "logic_device": 85.62,
+            "sram_device": 81.25
+          },
+          "seconds": 3.9,
+          "delta_c": 10.1
+        }
+      }
+    },
+    "tile45_3d_logic_on_top": {
+      "cases": {
+        "base": {
+          "tj_max_c": 71.15,
+          "junction_c": {
+            "sram_device": 71.15,
+            "logic_device": 71.15
+          },
+          "seconds": 4.0,
+          "delta_c": 0.0
+        },
+        "silicon_k_300K_148": {
+          "tj_max_c": 70.91,
+          "junction_c": {
+            "sram_device": 70.9,
+            "logic_device": 70.91
+          },
+          "seconds": 5.4,
+          "delta_c": -0.24
+        },
+        "silicon_k_400K_98.9": {
+          "tj_max_c": 71.4,
+          "junction_c": {
+            "sram_device": 71.4,
+            "logic_device": 71.4
+          },
+          "seconds": 4.5,
+          "delta_c": 0.25
+        },
+        "tim_indium_86Wmk": {
+          "tj_max_c": 65.58,
+          "junction_c": {
+            "sram_device": 65.57,
+            "logic_device": 65.58
+          },
+          "seconds": 4.5,
+          "delta_c": -5.57
+        },
+        "top_die_100um": {
+          "tj_max_c": 70.76,
+          "junction_c": {
+            "sram_device": 70.75,
+            "logic_device": 70.76
+          },
+          "seconds": 7.1,
+          "delta_c": -0.39
+        },
+        "top_die_775um": {
+          "tj_max_c": 76.03,
+          "junction_c": {
+            "sram_device": 76.02,
+            "logic_device": 76.03
+          },
+          "seconds": 6.7,
+          "delta_c": 4.88
+        },
+        "beol_k_x0.5": {
+          "tj_max_c": 71.15,
+          "junction_c": {
+            "sram_device": 71.14,
+            "logic_device": 71.15
+          },
+          "seconds": 5.1,
+          "delta_c": 0.0
+        },
+        "beol_k_x2": {
+          "tj_max_c": 71.15,
+          "junction_c": {
+            "sram_device": 71.15,
+            "logic_device": 71.15
+          },
+          "seconds": 3.8,
+          "delta_c": 0.0
+        },
+        "bond_k_x0.25": {
+          "tj_max_c": 71.15,
+          "junction_c": {
+            "sram_device": 71.14,
+            "logic_device": 71.15
+          },
+          "seconds": 5.1,
+          "delta_c": 0.0
+        },
+        "bond_0.5um": {
+          "tj_max_c": 71.15,
+          "junction_c": {
+            "sram_device": 71.15,
+            "logic_device": 71.15
+          },
+          "seconds": 4.0,
+          "delta_c": 0.0
+        },
+        "bond_3um": {
+          "tj_max_c": 71.15,
+          "junction_c": {
+            "sram_device": 71.14,
+            "logic_device": 71.15
+          },
+          "seconds": 4.0,
+          "delta_c": 0.0
+        },
+        "tsv_die_20um": {
+          "tj_max_c": 71.16,
+          "junction_c": {
+            "sram_device": 71.16,
+            "logic_device": 71.16
+          },
+          "seconds": 4.0,
+          "delta_c": 0.01
+        },
+        "tsv_die_100um": {
+          "tj_max_c": 71.13,
+          "junction_c": {
+            "sram_device": 71.12,
+            "logic_device": 71.13
+          },
+          "seconds": 3.9,
+          "delta_c": -0.02
+        },
+        "fill_mold": {
+          "tj_max_c": 71.15,
+          "junction_c": {
+            "sram_device": 71.15,
+            "logic_device": 71.15
+          },
+          "seconds": 3.9,
+          "delta_c": 0.0
+        },
+        "r_convec_x0.5": {
+          "tj_max_c": 65.98,
+          "junction_c": {
+            "sram_device": 65.97,
+            "logic_device": 65.98
+          },
+          "seconds": 4.9,
+          "delta_c": -5.17
+        },
+        "r_convec_x2": {
+          "tj_max_c": 81.25,
+          "junction_c": {
+            "sram_device": 81.25,
+            "logic_device": 81.25
+          },
+          "seconds": 4.0,
+          "delta_c": 10.1
+        }
+      }
+    },
+    "tile45_3d_logic_on_dram": {
+      "cases": {
+        "base": {
+          "tj_max_c": 71.15,
+          "junction_c": {
+            "dram_device": 71.15,
+            "logic_device": 71.15
+          },
+          "seconds": 3.9,
+          "delta_c": 0.0
+        },
+        "silicon_k_300K_148": {
+          "tj_max_c": 70.91,
+          "junction_c": {
+            "dram_device": 70.9,
+            "logic_device": 70.91
+          },
+          "seconds": 5.7,
+          "delta_c": -0.24
+        },
+        "silicon_k_400K_98.9": {
+          "tj_max_c": 71.4,
+          "junction_c": {
+            "dram_device": 71.4,
+            "logic_device": 71.4
+          },
+          "seconds": 4.2,
+          "delta_c": 0.25
+        },
+        "tim_indium_86Wmk": {
+          "tj_max_c": 65.58,
+          "junction_c": {
+            "dram_device": 65.57,
+            "logic_device": 65.58
+          },
+          "seconds": 3.8,
+          "delta_c": -5.57
+        },
+        "top_die_100um": {
+          "tj_max_c": 70.76,
+          "junction_c": {
+            "dram_device": 70.75,
+            "logic_device": 70.76
+          },
+          "seconds": 3.8,
+          "delta_c": -0.39
+        },
+        "top_die_775um": {
+          "tj_max_c": 76.03,
+          "junction_c": {
+            "dram_device": 76.02,
+            "logic_device": 76.03
+          },
+          "seconds": 4.0,
+          "delta_c": 4.88
+        },
+        "beol_k_x0.5": {
+          "tj_max_c": 71.15,
+          "junction_c": {
+            "dram_device": 71.14,
+            "logic_device": 71.15
+          },
+          "seconds": 3.8,
+          "delta_c": 0.0
+        },
+        "beol_k_x2": {
+          "tj_max_c": 71.15,
+          "junction_c": {
+            "dram_device": 71.15,
+            "logic_device": 71.15
+          },
+          "seconds": 4.2,
+          "delta_c": 0.0
+        },
+        "bond_k_x0.25": {
+          "tj_max_c": 71.15,
+          "junction_c": {
+            "dram_device": 71.14,
+            "logic_device": 71.15
+          },
+          "seconds": 3.9,
+          "delta_c": 0.0
+        },
+        "bond_0.5um": {
+          "tj_max_c": 71.15,
+          "junction_c": {
+            "dram_device": 71.15,
+            "logic_device": 71.15
+          },
+          "seconds": 3.9,
+          "delta_c": 0.0
+        },
+        "bond_3um": {
+          "tj_max_c": 71.15,
+          "junction_c": {
+            "dram_device": 71.14,
+            "logic_device": 71.15
+          },
+          "seconds": 3.8,
+          "delta_c": 0.0
+        },
+        "tsv_die_20um": {
+          "tj_max_c": 71.16,
+          "junction_c": {
+            "dram_device": 71.16,
+            "logic_device": 71.16
+          },
+          "seconds": 3.8,
+          "delta_c": 0.01
+        },
+        "tsv_die_100um": {
+          "tj_max_c": 71.13,
+          "junction_c": {
+            "dram_device": 71.12,
+            "logic_device": 71.13
+          },
+          "seconds": 4.7,
+          "delta_c": -0.02
+        },
+        "fill_mold": {
+          "tj_max_c": 71.15,
+          "junction_c": {
+            "dram_device": 71.15,
+            "logic_device": 71.15
+          },
+          "seconds": 3.8,
+          "delta_c": 0.0
+        },
+        "r_convec_x0.5": {
+          "tj_max_c": 65.98,
+          "junction_c": {
+            "dram_device": 65.97,
+            "logic_device": 65.98
+          },
+          "seconds": 3.9,
+          "delta_c": -5.17
+        },
+        "r_convec_x2": {
+          "tj_max_c": 81.25,
+          "junction_c": {
+            "dram_device": 81.25,
+            "logic_device": 81.25
+          },
+          "seconds": 3.8,
+          "delta_c": 10.1
+        }
+      }
+    }
+  },
+  "elapsed_s": 310.8
+}

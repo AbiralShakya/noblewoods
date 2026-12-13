@@ -1,0 +1,239 @@
+# Google Cloud TPU v5e: one TensorCore per chip with 4 MXUs, a VPU and 16 GiB HBM2e;
+# pods of up to 256 chips in a 2D torus.
+#
+# Purpose: a datasheet chip to calibrate the method against measurements later. Google
+# publishes peak rates, HBM, VMEM capacity and ICI numbers, not clock, die area, power, per-op
+# energy or VPU rates. Each record's `source:` covers its numbers except those listed in its
+# `assumptions:`. Every TPU energy is a stand-in (see assumptions): tokens/J for this preset
+# depends on them. With no die area or power limit stated, reports say "thermal unchecked".
+name: google_tpu_v5e
+tech: undisclosed
+compute:
+  - name: mxu
+    kind: systolic
+    count: 4
+    shape: [128, 128]
+    freq_ghz: 1.5
+    dataflow: weight_stationary
+    fold_pipelining: pipelined
+    macs_per_pe_per_cycle: {bf16: 1, int8: 2}
+    accumulator_fmt: {bf16: fp32, int8: int32}
+    energy_pj_per_mac: {bf16: 1.176, int8: 0.545}
+    emulates: {fp32: {via: bf16, passes: 3, vector_ops_per_mac: {convert: 2, add: 1}}}
+    energy_pj_per_vector_op: {convert: 0.9, add: 0.9}
+    concurrent_with: [vpu]
+    source: >-
+      rates: Cloud TPU v5e docs (docs.cloud.google.com/tpu/docs/v5e): one TensorCore with four MXUs,
+      197 TFLOPS bf16 and 393 TOPS int8 per chip; MXUs are 128x128 before TPU v6e (jax-ml scaling-book,
+      "How to think about TPUs"). freq derived: 197e12 / (2 x 4 x 128 x 128) = 1.50 GHz; int8 rate 2x.
+      dataflow weight-stationary with double-buffered weights and back-to-back folds as published for
+      TPUv1 (Jouppi et al. ISCA 2017). accumulator_fmt: bf16 products accumulate in FP32 (Cloud TPU bfloat16
+      documentation, docs.cloud.google.com/tpu/docs/bfloat16); int8 products in 32-bit integers, as TPUv1's
+      accumulators (Jouppi et al. ISCA 2017) and XLA's int8 dot with preferred_element_type int32.
+      emulates: an fp32 matmul runs as 3 bf16 passes at JAX's Precision.HIGH (JAX matmul precision docs,
+      docs.jax.dev/en/latest/201/precision.html: "Precision.HIGH (aliases 'high', 'bfloat16_3x', 'tensorfloat32'):
+      slower, more accurate. On TPU, three bfloat16 passes"; the split of Henry, Tang and Heinecke, ARITH 2019,
+      arXiv:1904.06376: "If we have two BF16s, we need to do two additional multiplications (or three total)"); the
+      split costs 2 converts and 1 fp32 subtract per operand element on the VPU, priced at the VPU's convert/add
+      energies (0.9 pJ each, compute.vpu).
+    assumptions:
+      emulates: >-
+        JAX's default for fp32 on TPU is Precision.DEFAULT, one bf16 pass ('On TPU, computes in bfloat16'); 3 passes
+        (HIGH) is the setting that approaches fp32 accuracy, chosen because the models state these ops in fp32;
+        vector_ops_per_mac charges the split per emulated MAC, exact when each operand element enters one MAC (decode
+        attention scores), an over-count for reuse-heavy GEMMs; replace with the serving stack's precision setting.
+      energy_pj_per_vector_op: >-
+        the split's convert and subtract priced as the VPU's convert and add (the 45 nm Horowitz values of
+        compute.vpu, upper bounds for v5e's node); no TPU element-op energy is published; replace with a measured TPU
+        power trace.
+      energy_pj_per_mac: >-
+        Google does not publish per-MAC energy for TPU v5e; the values are the H800 PCIe board-level wgmma
+        measurements (Luo et al., arXiv 2501.12084v2, Table 11) used in nvidia_h100_sxm.yaml, a different
+        vendor, process and memory system, so TPU tokens/J is only as good as this stand-in; replace with a
+        fit to published TPU perf/W or a measured TPU power trace via noblewoods calibrate.
+  - name: vpu
+    kind: vector
+    count: 1
+    freq_ghz: 1.5
+    executes: [vector, gather]
+    flops_per_cycle: 8192
+    vector_rates: {fma: 4096, add: 4096, mul: 4096, compare: 4096, reduce: 4096, convert: 4096,
+                   rotate: 2048, exp: 1024, rsqrt: 1024, div: 1024}
+    energy_pj_per_flop: 2.3
+    energy_pj_per_vector_op: {fma: 4.6, add: 0.9, mul: 3.7, reduce: 0.9, compare: 0.9, convert: 0.9, rotate: 8.3,
+                              exp: 35.9, rsqrt: 31.4, div: 22.1}
+    concurrent_with: [mxu]
+    source: >-
+      one vector unit per TensorCore (Cloud TPU v5e docs); clock = the MXU clock derived above. rotate
+      derived as 1 multiply + 1 FMA per element = half the FMA rate.
+    assumptions:
+      vector_rates: >-
+        v5e VPU rates are not published; the jax-ml scaling-book describes the VPU as an (8, 128) array with
+        4 ALUs per lane issuing 4 vector instructions per cycle (written for TPU7x), giving 4096 element-ops
+        and 8192 flops per cycle; exp/rsqrt/div at a quarter of that rate because no transcendental rate is
+        published; replace with a Pallas microbenchmark per op class.
+      flops_per_cycle: >-
+        the scaling-book (8, 128) x 4 ALUs description written for TPU7x, applied to v5e because v5e VPU
+        rates are not published; replace with a Pallas microbenchmark.
+      energy_pj_per_flop: >-
+        no TPU VPU energy is published; 2.3 pJ/flop is the Horowitz ISSCC 2014 45 nm fp32 FMA, an upper
+        bound for a modern node; replace with a measured TPU power trace fitted by noblewoods calibrate.
+      energy_pj_per_vector_op: >-
+        no TPU VPU energy is published; the values are the 45 nm Horowitz-based recipes of the tile VPU
+        (fma 4.6, add/reduce/compare/convert 0.9, mul 3.7, rotate 8.3, exp 35.9, rsqrt 31.4, div 22.1 pJ),
+        upper bounds for a modern node;
+        replace with a measured TPU power trace fitted by noblewoods calibrate.
+memory:
+  - name: vmem
+    capacity: 128MiB
+    bandwidth: 18TB/s
+    energy_pj_per_bit: 1.5625
+    access_granularity_bytes: 4096
+    random_access_efficiency: 1.0
+    stream_efficiency: 1.0
+    technology: sram
+    location: on_die
+    source: >-
+      capacity: 128 MiB VMEM per TensorCore for v5e (JAX Pallas "TPU Hardware Reference",
+      docs.jax.dev/en/latest/pallas/tpu/hardware.html). granularity derived: one (8, 128) f32 vreg tile =
+      8 x 128 x 4 B = 4096 B. Only activations may live here (meta.residency): XLA stages weights and KV
+      through VMEM per op rather than keeping them resident.
+    assumptions:
+      bandwidth: >-
+        VMEM bandwidth is not published; 18 TB/s is 22x the 819 GB/s HBM rate, the ratio the jax-ml
+        scaling-book uses in a worked problem for v5e; use an independently measured VMEM copy rate.
+      stream_efficiency: >-
+        1.0 because the bandwidth above is already the worked problem's achieved figure, not a peak;
+        derive from the measured VMEM bandwidth.
+      energy_pj_per_bit: >-
+        no VMEM energy is published; 1.5625 pJ/bit is the Horowitz ISSCC 2014 45 nm 1 MB cache read, an
+        upper bound for a modern node; replace with a measured TPU power trace fitted by noblewoods calibrate.
+      random_access_efficiency: >-
+        1.0: VMEM is a scratchpad addressed in whole vreg tiles, so a gather costs whole tiles (charged
+        through access_granularity_bytes) but bank conflicts are not modelled; replace with a Pallas gather
+        microbenchmark.
+  - name: hbm
+    capacity: 16GiB
+    bandwidth: 819GB/s
+    energy_pj_per_bit: 5.039
+    leakage_w: 1.496
+    access_granularity_bytes: 32
+    random_access_efficiency: 0.8239
+    stream_efficiency: 0.8988
+    link: hbm_phy
+    io_included: true
+    drives_link: true
+    staged_through: [vmem]
+    technology: hbm2e
+    location: package_25d
+    source: >-
+      Capacity and bandwidth per chip are from Google Cloud TPU v5e, Specifications.
+      https://docs.cloud.google.com/tpu/docs/v5e Data must be copied into VMEM
+      before the MXU or VPU can use it (JAX Pallas TPU documentation: computation runs on VMEM refs), so HBM
+      traffic is staged through vmem. granularity: 32 B HBM pseudo-channel burst (JEDEC JESD235).
+      drives_link: the level's energy is core plus the DRAM-side read I/O (Ayna's VDDQ share of reads, io_included),
+      the driver that charges links.hbm_phy's channel on a read, so a read pays the link only its host-side receiver
+      share (evaluate.read_host_share); writes, driven by the host, pay the whole link.
+    assumptions:
+      energy_pj_per_bit: >-
+        Incremental HBM2E read energy of 5.039 pJ/bit includes the device-side PHY. It uses Ayna's current versus
+        data-rate relation at 3200 MT/s with the Ramulator HBM2E model. The current at this operating point is
+        extrapolated. Ramulator cannot recover the TPU's unpublished controller schedules or HBM power from
+        generic FR-FCFS scheduling.
+      leakage_w: >-
+        idle power of 16 HBM2E channels (819 / 51.2 GB/s per channel) x 0.0935 W (Ayna precharged standby + refresh
+        per channel, current hbm2e table at 3200 MT/s); the same model gives 5.26 W per HBM3 stack against the H200's
+        measured 6.40 W (-18%), and the H200 value is not transferred to HBM2E (another generation, density and
+        voltage); TPU v5e idle power is not published; replace with a measured TPU idle power.
+      stream_efficiency: >-
+        Ramulator's simulated fraction is not used: its generic FR-FCFS controller misses the measured GPUs by 14.3% on average (18.7% max);
+        measured-with-validation: 0.8988 = the mean measured HBM streaming-read fraction of peak over the GPUs
+        measured (A100 BabelStream Dot 0.856, H200 read 0.942; noblewoods.derivations.dram_efficiency,
+        data/derivations/dram_measured_bandwidth.yaml); leave-one-GPU-out error over 13 measured points mean 5.8%, max
+        10.0% (raw Ramulator 14.3% / 18.7%); v5e's achieved copy bandwidth is not published; replace with a measured
+        copy bandwidth on a TPU v5e.
+      random_access_efficiency: >-
+        The HBM streaming fraction of 0.8988 is multiplied by the Ramulator 2.1 HBM2E gather-to-stream ratio
+        of 0.9167 for 2048-byte chunks per channel. Ramulator cannot recover the TPU's unpublished address
+        interleave, so the gather estimate uses the simulated ratio.
+        Simulator model: Luo et al., Ramulator 2.0, §3. https://arxiv.org/abs/2308.11030
+links:
+  hbm_phy:
+    kind: interposer_25d
+    energy_pj_per_bit: 0.40
+    activity: 0.5
+    fixed_pj_per_bit: 0.0
+    switching_pj_per_toggle: 0.80
+    read_host_share: 0.065
+    source: >-
+      derived: O'Connor et al. MICRO 2017 Table 3 gives 0.80 pJ/bit for the whole HBM2 I/O at 50% activity. fixed +
+      activity x switching: O'Connor et al. model the HBM2 I/O energy as 'influenced by the data switching activity'
+      (Table 3 at 50% activity), so 0.40 at activity 0.5 = 0 + 0.5 x 0.80 pJ/toggle and the workload's per-tensor
+      activity applies. read_host_share 0.065 derived (noblewoods/derivations/link_power_split.py hbm_phy_proxy: a 45
+      nm interposer_25d lane sized for the HBM pin rate over a 4 mm route): on a read the HBM's own driver charges the
+      channel, which memory.hbm.drives_link already counts; the TPU-side receiver dissipates 0.0325 of the whole
+      lane's energy, i.e. 0.0325 x 0.80 / 0.40 = 0.065 of this link's stated 0.40 pJ/bit; writes pay the full link.
+    assumptions:
+      energy_pj_per_bit: >-
+        half of O'Connor's 0.80 pJ/bit, for the TPU-side end and the interposer channel (the DRAM-side driver is
+        inside the HBM level's energy, io_included); the source does not split the two ends; replace with a DCGM
+        memory-power measurement or a characterized HBM3 PHY.
+      fixed_pj_per_bit: >-
+        0 because the source does not separate the clocked share (strobes, DLL) from the switching share; replace with
+        a characterized HBM3 PHY.
+      read_host_share: >-
+        a 45 nm lane proxy, not this chip's PHY; the route length is not published: 2 / 4 / 6 mm give 0.125 / 0.065 /
+        0.042; replace with the PHY's per-end energy.
+package:
+  kind: 2.5d
+  source: "Cloud TPU v5e documentation gives no die area or chip power, so power density is not computed"
+thermal:
+  policy: throttle
+  source: "Cloud TPU v5e documentation gives no thermal or power limit"
+fusion:
+  patterns: [attention, gemm_epilogue, norm]
+  overlap: {attention: true, gemm_epilogue: true, norm: true, softmax: true, activation: true, elementwise: true}
+  source: >-
+    XLA operator fusion and Pallas flash/paged attention kernels (JAX documentation). overlap: Pallas TPU
+    pipelining double-buffers HBM to VMEM copies under compute (JAX Pallas "TPU Pipelining" documentation),
+    which XLA applies to every fused computation, a lone softmax or elementwise op included.
+system:
+  chips: 256
+  source: "Cloud TPU v5e docs: TPU Pod size 256 chips"
+  interconnect:
+    topology: torus2d
+    link_bandwidth: 45GB/s
+    links_per_chip: 4
+    dims: [16, 16]
+    energy_pj_per_bit: 1.3
+    latency_us: 1.0
+    source: >-
+      Austin et al., How to Scale Your Model (Google DeepMind 2025) Part 2: "TPU v5e | 4.5e10" one-way
+      bytes/s per ICI link; Cloud TPU v5e docs: 4 ICI ports per chip, a 16x16 2D torus pod. (The docs' 400
+      GBps bidirectional per chip over 4 ports is 50 GB/s one way per port, 11% above the book's figure.)
+    assumptions:
+      energy_pj_per_bit: >-
+        ICI energy per bit is not published; 1.3 pJ/bit is NVLink-C2C (Hot Chips 34, 2022), a lower bound
+        for an off-package link; replace with ASTRA-sim network energy or a measured TPU power trace.
+      latency_us: >-
+        per-hop ICI latency is not published; How to Scale Your Model Part 3 states 1 us per hop without a
+        measurement behind it (the same source measured a 3-hop case at 8 us); replace with a measured
+        all_reduce latency on a v5e slice or ASTRA-sim.
+meta:
+  thermal_attribution:
+    link_die_fraction: 0.993
+    source: >-
+      derived (noblewoods/derivations/link_power_split.py gpu_tpu_link_die_fraction): energy-weighted compute-die
+      share of the off-die links in the README decode scenario: hbm_phy 0.9944 (an interposer_25d lane sized for the
+      HBM pin rate; memory.hbm.drives_link, so a read is charged only the host receiver, on the die, and a write the
+      whole lane, whose driver is on the die), interconnect 0.9808 (an off-package SerDes launches at most 1.9% of its
+      energy into the channel: <= 1 Vppd into 100 ohm against the link's energy per bit).
+    assumptions:
+      link_die_fraction: >-
+        the TPU v5e's own HBM PHY and SerDes circuits are not characterized: hbm_phy's read share is its stated
+        read_host_share (a 45 nm lane proxy) and its write share the proxy's driver end; weighted by one scenario's
+        traffic (decode: reads 99.5% of HBM bytes); replace with a DCGM power-trace decomposition or the PHY's
+        datasheet split.
+  residency:
+    allowed_classes:
+      vmem: [activation]

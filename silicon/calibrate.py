@@ -24,6 +24,7 @@ import json
 import math
 import os
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any, Dict, List, Optional, Tuple
 
 from silicon.tech import ELMORE, DeviceUnits, TechSpec, load_tech
@@ -31,9 +32,35 @@ from silicon.tech import ELMORE, DeviceUnits, TechSpec, load_tech
 _MEM: Dict[str, Tuple[Dict[str, Any], Dict[str, Any]]] = {}
 
 
-def _cache_file() -> Path:
-    d = Path(os.environ.get("NOBLEWOODS_CACHE_DIR", Path.home() / ".cache" / "noblewoods"))
-    return d / "silicon_calibration.json"
+def _cache_directory() -> Path:
+    return Path(os.environ.get("NOBLEWOODS_CACHE_DIR", Path.home() / ".cache" / "noblewoods"))
+
+
+def _read_calibration(key):
+    directory = _cache_directory()
+    path = directory / "silicon_calibration" / f"{key}.json"
+    try:
+        entry = json.loads(path.read_text())
+        return entry["fit"], entry["report"]
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    try:
+        entry = json.loads((directory / "silicon_calibration.json").read_text())[key]
+        return entry["fit"], entry["report"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _store_calibration(key, fit, report):
+    directory = _cache_directory() / "silicon_calibration"
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=directory) as scratch:
+            pending = Path(scratch) / "calibration.json"
+            pending.write_text(json.dumps({"fit": fit, "report": report}, indent=1))
+            pending.replace(directory / f"{key}.json")
+    except OSError:
+        pass  # The cache is optional.
 
 
 # Fields this module writes (measured); the cache key is computed on the definitions without them, so a preset
@@ -75,8 +102,8 @@ def _definitions(t: TechSpec) -> Dict[str, Any]:
 
 
 def _key(t: TechSpec, corner: str) -> str:
-    payload = json.dumps({"defs": _definitions(t), "corner": corner, "v": 8}, sort_keys=True, default=str)
-    return hashlib.sha256(payload.encode()).hexdigest()[:24]
+    encoded = json.dumps({"defs": _definitions(t), "corner": corner, "v": 8}, sort_keys=True, default=str)
+    return hashlib.sha256(encoded.encode()).hexdigest()[:24]
 
 
 def _fit_alpha_power(vs: List[float], fo4s: List[float], vdd_nom: float) -> Tuple[float, float, float]:
@@ -286,25 +313,10 @@ def calibrate_tech(tech: Any, corner: str = "TT", use_cache: bool = True) -> Tup
     key = _key(t, corner)
     hit = _MEM.get(key)
     if hit is None and use_cache:
-        f = _cache_file()
-        if f.is_file():
-            try:
-                disk = json.loads(f.read_text())
-                if key in disk:
-                    hit = (disk[key]["fit"], disk[key]["report"])
-            except (OSError, ValueError):
-                hit = None
+        hit = _read_calibration(key)
     if hit is None or not use_cache:
         hit = _measure(t, corner)
-        _MEM[key] = hit
-        try:
-            f = _cache_file()
-            f.parent.mkdir(parents=True, exist_ok=True)
-            disk = json.loads(f.read_text()) if f.is_file() else {}
-            disk[key] = {"fit": hit[0], "report": hit[1]}
-            f.write_text(json.dumps(disk, indent=1))
-        except OSError:
-            pass                                       # cache is an optimisation only
+        _store_calibration(key, *hit)
     _MEM[key] = hit
     fit, report = hit
     units = DeviceUnits(**fit["units"], source=f"spice: silicon.calibrate on {Path(t.card.path).name} "

@@ -1,0 +1,316 @@
+# Intel Gaudi 3 AI accelerator, HL-325L OAM: Noble Woods HardwareSpec preset (real hardware, every
+# number sourced)
+#
+# Conventions: docs/backends/PRESETS.md. Q[...] = verbatim quote from meta.sources (checked by
+# validation/presets_real/verify_quotes.py); DERIVED = arithmetic shown; REQUIRED-UNKNOWN = not
+# public, supply it yourself (the evaluator must raise on null, never substitute a value).
+#
+# Sources: S1 = Intel Gaudi 3 AI Accelerator technical paper (white paper), "July 2025 - V1 Rev. 3",
+# Intel-hosted PDF; S2 = Intel's Hot Chips 2024 talk (Roman Kaplan, Intel); S3 = HL-325L product
+# brief (Intel-hosted PDF); S4-S8 = Intel Gaudi documentation (docs.habana.ai, v1.24).
+#
+# Clocks: Intel publishes no MME or TPC clock. Both are back-solved from published peaks (circular).
+# Intel's own BF16/FP8 matrix peak differs between documents: S2 (Aug 2024) says 1835 TFLOPS and S1
+# p.2 / S4 say "1.8 PFlops", while S1 Rev. 3's tables say 1678 (p.12 text: "1677"). The MME clock is
+# back-solved from S2's 1835 (1.75 GHz), which also reproduces S1's own FP16/TF32/FP32 matrix and TPC
+# vector figures and S1 p.3's "more than 2x FP8 ... more than 4x BF16 GEMM FLOPs" over Gaudi 2 (1678
+# would give only 1.94x / 3.88x); S1's 1678 is recorded as a separate peak with a mismatch_note (it
+# implies 1.600 GHz).
+name: intel_gaudi3
+tech: ""
+
+compute:
+  - name: mme
+    kind: systolic
+    # Q[S1 p.8]: "8 Matrix Multiplication Engines (MMEs)"
+    # Q[S2 p.4]: "MME Units 8"
+    # Q[S1 p.2]: "The Intel Gaudi 3 AI accelerator features two compute dies, which together contain 8 MME engines, 64 TPC engines and 24x 200 Gbps RDMA NIC ports."
+    count: 8
+    # Intel publishes no clock. DERIVED (back-solved from S2's BF16 matrix peak; circular):
+    #   1835e12 FLOP/s / (8 MME x 65,536 MAC/cycle x 2 FLOP/MAC) = 1.749992e9 Hz -> 1.75 GHz
+    # Q[S2 p.4]: "BF16 Matrix TFLOPs 1835 FP8 Matrix TFLOPs 1835"   (Gaudi 3 only)
+    # Q[S2 p.2]: "Peak Compute (BF16) 60 TFLOPs 432 TFLOPs 1835 TFLOPs"   (columns: Gaudi | Gaudi 2 | Gaudi 3)
+    # Q[S1 p.2]: "excels at training and inference with 1.8 PFlops of FP8 and BF16 compute"
+    # Conflicting Intel figure (S1 Rev. 3), which would back-solve to 1678e12 / 1,048,576 = 1.600 GHz:
+    # Q[S1 p.11 Table 5]: "FP8 1678 BF16 1678 FP16 (signed) 459 TF32 459 FP32 229"   (MME rows of Table 5; Gaudi 3 only)
+    # Q[S1 p.12]: "Each of these engines is equipped with 64K Multiply-Accumulate Units (MACs), which collectively enable a peak throughput of 1677 TFlops per MME chip."
+    # 1.75 GHz is used because S1's own FP16/TF32 (459 = 1835/4) and FP32 (229 = 1835/8) matrix
+    # figures and the TPC vector figures (TPC clock back-solved separately: 1.7517 GHz) fit it; at
+    # 1.600 GHz the FP16 rate would be 0.2736 MAC/PE/cycle, not a hardware fraction. S1's own
+    # generation-over-generation claim also fits 1835 and not 1678:
+    # Q[S1 p.3]: "With more than 2x FP8 GEMM FLOPs and more than 4x BF16 GEMM FLOPs compared to the Intel Gaudi 2 AI accelerator"
+    # Q[S1 p.3 Table 1]: "BF16 MME TFLOPS 432 1678 FP8 MME TFLOPS 865 1678"   (columns: Gaudi 2 | Gaudi 3)
+    # DERIVED: vs Gaudi 2's 865 FP8 / 432 BF16, 1835 gives 2.12x / 4.25x (claim holds), while 1678
+    #   gives only 1.94x / 3.88x (claim fails).
+    freq_ghz: 1.75
+    # Q[S2 p.6]: "Each MME is a large output stationary systolic array: ... 256x256 MAC structure w/ FP32 accumulators ... 64k MACs/cycle for BF16 and FP8"
+    # Q[S1 p.13]: "The MME contains 256 rows over 256 columns"
+    # Q[S1 p.13]: "This diagram assumes the MME and cores are organized as square 2D matrices."
+    # (S1 qualifies its Fig. 10 geometry as a diagram simplification; S2 states the 256x256 structure)
+    shape: [256, 256]
+    # Q[S2 p.6]: "64k MACs/cycle for BF16 and FP8"
+    # Q[S1 p.13]: "The Intel Gaudi 3 AI accelerator MME supports all the key AI compute datatypes: FP8 (both E4M3 and E5M2), BF16, FP16, TF32 and FP32. All datatypes are accumulated into an FP32 accumulator."
+    # Q[S1 p.11 Table 5]: "FP8 1678 BF16 1678 FP16 (signed) 459 TF32 459 FP32 229"
+    # DERIVED (per PE per cycle, 256 x 256 = 65,536 PEs):
+    #   bf16 = fp8_e4m3 = fp8_e5m2 = 65,536 MAC/cycle / 65,536 PEs = 1
+    #   fp16 = tf32 = 459e12 / (8 x 65,536 x 2 x 1.75e9) = 0.2501 -> 1/4 (back-solved with the
+    #     back-solved clock: circular); fp32 = 229e12 / (8 x 65,536 x 2 x 1.75e9) = 0.1248 -> 1/8
+    #   No INT8 MME rate is listed (S1 p.13 data types above).
+    macs_per_pe_per_cycle: {bf16: 1, fp8_e4m3: 1, fp8_e5m2: 1, fp16: 0.25, tf32: 0.25, fp32: 0.125}
+    # Q[S2 p.6]: "Each MME is a large output stationary systolic array:"
+    dataflow: output_stationary
+    executes: [matmul]
+    # Q[S2 p.6]: "Internal pipeline to maximize compute throughput: ... Input read, compute & output write all execute in parallel"
+    # Q[S2 p.6]: "Accumulated result is converted to any precision before write out"
+    fold_pipelining: pipelined
+    # Q[S1 p.7]: "Intel Gaudi architecture was designed to allow activating all engines in parallel. This means that MME, TPC and NIC can all work at the same time."
+    concurrent_with: [tpc]
+    launch_overhead_us: null   # REQUIRED-UNKNOWN: Intel publishes no per-kernel launch/dispatch cost for the MME
+    source: "S2 p.4, p.6 (256x256 output-stationary MAC array, 64k MACs/cycle BF16/FP8, 1835 TFLOPS, internal pipeline); S1 p.8, p.11-13 (8 MMEs, data types, Table 5 per-format peaks), p.7 (engines run in parallel)"
+    assumptions:
+      fold_pipelining: "pipelined because S2 states that the MME's input read, compute and output write all execute in parallel; in an output-stationary array the next tile's inputs stream in while the previous tile's accumulated result is written out, so consecutive tiles follow without a load or drain gap. Intel does not describe tile-to-tile scheduling in more detail. Replace with Intel's description of MME tile sequencing when published."
+      freq_ghz: "Intel publishes no MME clock; 1.75 GHz is back-solved from the 1835 TFLOPS BF16/FP8 peak in S2 and also fits the FP16, TF32 and FP32 matrix figures of S1 Table 5. S1 Rev. 3 instead gives 1678 TFLOPS for BF16/FP8, i.e. 1.600 GHz, which would make every MME op 9.4% slower. Replace with Intel's sustained MME clock for the HL-325L or a measured large-GEMM rate."
+      macs_per_pe_per_cycle: "bf16/fp8 = 1 follows from the quoted 64k MACs/cycle on a 256x256 array; fp16/tf32 = 1/4 and fp32 = 1/8 are back-solved from S1 Table 5 (459, 459, 229 TFLOPS) at the back-solved 1.75 GHz clock (0.2501 and 0.1248, read as the hardware fractions 1/4 and 1/8). Replace with Intel's per-format MME MACs per cycle when published."
+
+  - name: tpc
+    kind: vector
+    # Q[S1 p.8]: "64 Tensor Processor Cores (TPCs)"
+    # Q[S2 p.7]: "Total of 64 TPC units across the chip"
+    count: 64
+    # Intel publishes no clock. DERIVED (back-solved from the BF16 vector peak; circular for BF16):
+    #   28.7e12 FLOP/s / (64 TPC x 128 BF16 lanes x 2 FLOP/MAC) = 1.7517e9 Hz
+    #   (128 BF16 lanes = 256 B / 2 B; see flops_per_cycle below)
+    # Q[S2 p.4]: "BF16 Vector TFLOPs 28.7"
+    # Q[S1 p.11 Table 5]: "FP8 57.3 BF16 28.7 FP16 28.7 FP32 14.3"
+    freq_ghz: 1.7517
+    # Q[S1 p.14]: "The TPC is a general-purpose single instruction, multiple data (SIMD) VLIW processor. It is 256B wide and supports FP32, BF16, FP16 & FP8 (both E4M3 and E5M2) datatypes."
+    # Q[S2 p.7]: "VLIW with 4 separate pipeline slots: ... Vector: 256B-wide SIMD"
+    # Q[S6 MAC]: "float64 v_f32_mac_b(float64 a, float64 b, float64 accumulator, int switches=0, bool predicate=1, bool polarity=0)"
+    # Q[S6 MAC]: "bfloat128 v_bf16_mac_b(bfloat128 a, bfloat128 b, bfloat128 accumulator, int switches=0, bool predicate=1, bool polarity=0)"
+    # DERIVED: 256 B / 4 B = 64 FP32 lanes (the float64 vector type), x 2 FLOP per MAC = 128 FP32
+    #   FLOP/cycle per TPC, assuming one vector MAC issues per cycle in the single vector slot (Intel
+    #   states the slot and width, not the issue rate). Consistency only (not independent evidence:
+    #   the clock is back-solved from BF16 28.7 with the same lane ratios): 64 x 128 x 1.7517e9 =
+    #   14.35 TFLOPS vs S1 FP32 14.3; FP8: 64 x 512 x 1.7517e9 = 57.4 vs 57.3.
+    #   Vector op classes use vector_rates below, not this figure.
+    flops_per_cycle: 128
+    executes: [vector]
+    # Element-ops per cycle per TPC (an FMA is one element-op):
+    # Q[S7 Instruction Slots and Processor Pipeline]: "The TPC processor has four execution slots: ... VPU slot - performs vector arithmetic."
+    # Q[S7]: "TPC has an exposed pipeline architecture. Each instruction has a predefined latency, with four cycles being the most prevalent latency."
+    # Q[S1 p.11 Table 5]: "FP8 57.3 BF16 28.7 FP16 28.7 FP32 14.3"   (TPC rows)
+    # Q[S6 MAC]: "float64 v_f32_mac_b(float64 a, float64 b, float64 accumulator"
+    # Q[S8 Built-in Special Functions]: "Table 2: Built-in Special Functions ... Single-precision Floating Point - max ULPs ... float64 v_reciprocal_f32(float64 x) ... float64 v_exp_f32(float64 x) ... float64 v_rsqrt_f32(float64 x) ... float64 v_div_f32(float64 x, float64 y)"
+    # Q[S8 Built-in Vector Reduction Intrinsics]: "Vector Reduction Intrinsics provide an easy way to compute the summation, product, minimum, maximum, argmin and argmax of a vector."
+    # DERIVED (per TPC per cycle, from Table 5 at the 1.7517 GHz clock, 2 FLOP per MAC):
+    #   fma: FP32 14.3e12 / (64 x 2 x 1.7517e9) = 63.8 -> 64 (= 256 B / 4 B lanes, the float64 type);
+    #   BF16/FP16 28.7e12 / (64 x 2 x 1.7517e9) = 128 (= 256 B / 2 B); FP8 57.3e12 / (...) = 255.6 -> 256.
+    #   add, mul, compare: one 256-byte vector per cycle in the single VPU slot, as for MAC: 64 FP32,
+    #   128 BF16/FP16. reduce: one vector add/max per input vector plus one v_f32_reduce_add per row:
+    #   64 / 128. convert: one 256-byte FP32 vector (64 elements) per instruction = 64.
+    #   exp, rsqrt, div: library special functions (S8 Table 2, accuracy given in ULPs, no cycle
+    #   count); 64 = one float64 vector per VPU instruction, an upper bound. rotate: x*cos - y*sin =
+    #   MUL then MAC per output vector: 64/2 = 32 FP32, 128/2 = 64 BF16/FP16.
+    vector_rates: {fma: 64, "fma:bf16": 128, "fma:fp16": 128, "fma:fp8_e4m3": 256, "fma:fp8_e5m2": 256,
+                   add: 64, "add:bf16": 128, "add:fp16": 128, mul: 64, "mul:bf16": 128, "mul:fp16": 128,
+                   compare: 64, "compare:bf16": 128, reduce: 64, "reduce:bf16": 128, convert: 64,
+                   exp: 64, rsqrt: 64, div: 64, rotate: 32, "rotate:bf16": 64, "rotate:fp16": 64}
+    # Q[S1 p.7]: "Intel Gaudi architecture was designed to allow activating all engines in parallel. This means that MME, TPC and NIC can all work at the same time."
+    concurrent_with: [mme]
+    # Intel claims no gap between TPC kernels but gives no number (not used as a value):
+    # Q[S1 p.14]: "the same advanced microarchitecture allows consecutive execution, free of idle time, between kernels."
+    launch_overhead_us: null   # REQUIRED-UNKNOWN: Intel publishes no per-kernel launch/dispatch time for the TPC
+    energy_pj_per_flop: null   # REQUIRED-UNKNOWN: Intel (Habana Labs) publishes no energy per operation
+    source: "S1 p.8, p.11 (64 TPCs, Table 5 vector peaks), p.14 (256B SIMD); S2 p.4, p.7; S6 (vector MAC intrinsics); S7 (VLIW slots, latency); S8 (special functions, reductions)"
+    assumptions:
+      freq_ghz: "Intel publishes no TPC clock; 1.7517 GHz is back-solved from the 28.7 TFLOPS BF16 vector peak with 128 BF16 lanes x 2 FLOP per MAC per TPC per cycle, and every TPC op time scales inversely with it. Replace with Intel's TPC clock when published."
+      flops_per_cycle: "128 FP32 FLOP/cycle = 64 lanes (256 B / 4 B) x 2 FLOP per MAC, with one 256-byte vector MAC issued per cycle in the single VPU slot; Intel states the SIMD width and the slot but not the issue rate. Vector op classes use vector_rates instead. Replace with per-instruction TPC throughput from Intel's TPC documentation or a TPC-C kernel profile."
+      vector_rates: "fma follows Table 5 (FP32 14.3, BF16/FP16 28.7, FP8 57.3 TFLOPS) at the back-solved clock. add, mul, compare and convert are given the same one-vector-per-cycle issue in the single VPU slot as MAC, which S7 implies (one VPU slot, 4-cycle latency) but does not state as a throughput. reduce counts one element-op per input element (vector add or max per input vector, plus one intra-vector reduction intrinsic per row). exp, rsqrt and div are multi-instruction library functions (S8 Table 2 lists them with accuracy in ULPs but no cycle count), so 64 per cycle (one FP32 vector per instruction) overstates their throughput and understates their time by the unpublished instruction count. rotate is one element-op per output element of x*cos - y*sin, a MUL and a MAC per vector. Replace with per-instruction cycle counts from Intel's TPC documentation or a TPC-C kernel profile on Gaudi 3."
+
+memory:
+  # TPC-private storage (12 KB vector register file and 80 KB vector local memory per TPC, S2 p.7)
+  # is not modelled: no bandwidth is published (meta.omitted).
+  - name: sram_l2
+    # Q[S1 p.16]: "The on-die 96 MB of SRAM can be used as a uniformly accessible last-level cache (L3) or split to 4 slices of 24 MB L2 cache each, with each slice accessible to 2 MMEs and 16 TPCs. L2 provides 2x higher cache I/O throughput compared to L3."
+    # Q[S2 p.5]: "Each DCORE: 2xMME, 16xTPC, 24MB cache"
+    # Q[S3 p.1]: "128 GB of HBM2E memory and 96 MB of SRAM"
+    # Q[S1 p.16]: "The on-die 96 MB of SRAM"
+    # DERIVED: 4 slices x 24 MB = 96 MB chip total; written as 96 MiB (binary-sized SRAM, project
+    #   convention of contract d7c04fa; see assumptions.capacity).
+    capacity: 96MiB
+    # Q[S1 p.3 Table 1]: "On-die SRAM Bandwidth (read/write) 6.4/6.4 TB/s 12.8/6.4 TB/s"   (columns: Gaudi 2 | Gaudi 3)
+    # Q[S2 p.4]: "On-die SRAM Bandwidth (L2 Cache) 12.8 TB/s"   (Gaudi 3 only)
+    # Q[S1 p.17]: "The system provides a total throughput of up to 19.2 TB/s for L2 accesses and 6.4 TB/s for L3 accesses."
+    # DERIVED: L2 read 12.8 TB/s + write 6.4 TB/s = 19.2 TB/s (S1 p.16 Table 8 "On-die-SRAM BW ... 19.2 TB/s",
+    #   columns Gaudi 2 | Gaudi 3); the read bandwidth is used. In L3 mode the same SRAM gives 6.4 TB/s
+    #   (not a separate level).
+    bandwidth: 12.8TB/s
+    energy_pj_per_bit: null           # REQUIRED-UNKNOWN: Intel does not publish SRAM access energy
+    # per_chip totals: the 4 slices serve DCOREs (2 MMEs + 16 TPCs each), not single MME or TPC
+    # instances (S1 p.16; see assumptions.scope)
+    scope: per_chip
+    location: on_die
+    technology: sram
+    access_granularity_bytes: null    # REQUIRED-UNKNOWN: S2 p.8 mentions cache lines but no line size is published
+    random_access_efficiency: null    # REQUIRED-UNKNOWN: not published
+    stream_efficiency: 1.0
+    source: "S1 p.3 (Table 1), p.16-17 (SRAM, L2/L3 modes, 19.2 TB/s L2); S2 p.4-5 (12.8 TB/s L2, 24 MB per DCORE); S3"
+    assumptions:
+      capacity: "binary part (on-die SRAM arrays); Intel writes 96 MB (24 MB per DCORE slice) and is read as 96 MiB per the project convention (contract d7c04fa); the decimal reading, 96e6 B, is 4.6% smaller and would change which tiles fit in L2. Replace with the byte count Intel's documentation or driver reports."
+      bandwidth: "The read figure 12.8 TB/s is used for all L2 traffic. S1 Table 1 gives 6.4 TB/s for writes, so write-only phases can take up to 2x longer than modelled, while S1 p.17 gives up to 19.2 TB/s for L2 accesses (12.8 TB/s read and 6.4 TB/s write concurrently), so mixed read/write phases can be up to 1.5x faster than modelled. Replace with separate read and write bandwidths when the evaluator takes them."
+      scope: "per_chip with chip totals because the real partition is a group, not a unit instance: in L2 mode the SRAM is 4 slices of 24 MB, each serving one DCORE of 2 MMEs and 16 TPCs (S1 p.16: split to 4 slices of 24 MB L2 cache each, each slice accessible to 2 MMEs and 16 TPCs), so an engine reaches only its DCORE's 24 MiB (and, if bandwidth splits evenly across slices, 3.2 TB/s), which this chip-wide level does not enforce. In L3 mode the whole 96 MB is shared by all engines at 6.4 TB/s. Replace with a per-DCORE scope (4 x 24 MiB) when the schema supports groups, or with 6.4 TB/s when modelling L3 mode."
+      stream_efficiency: "No measured streaming bandwidth for the Gaudi 3 L2 SRAM is published; 1.0 uses Intel's 12.8 TB/s L2 read peak, an upper bound on achieved bandwidth, so L2 memory time is a lower bound. Replace with a measured L2 copy bandwidth on Gaudi 3 divided by 12.8 TB/s."
+
+  - name: hbm
+    # Q[S1 p.16]: "Each HBM2e device capacity is 16 GB, reaching a total 128 GB"
+    # Q[S1 p.17]: "The Intel Gaudi 3 AI accelerator memory subsystem includes 8 High Bandwidth Memory (HBM) instances, providing a total capacity of up to 128 GB and a total bandwidth of 3.7 TB/s."
+    # Q[S3 p.1]: "128 GB of HBM2E memory and 96 MB of SRAM"
+    # DERIVED: 8 devices x 16 GB = 128 GB; written as 128 GiB (binary-sized HBM2e, project convention
+    #   of contract d7c04fa; see assumptions.capacity).
+    capacity: 128GiB
+    # Q[S1 p.16]: "Intel Gaudi 3 AI accelerator integrates 8 HBM2e devices running at 3.6GHz frequency, providing 3.7 TB/s peak HBM bandwidth"
+    # Q[S3 p.2]: "capacity of 128GB and total throughput of 3.7 TB/s"
+    # Q[S2 p.4]: "HBM Bandwidth 3.67 TB/s"   (the Hot Chips figure; S1, S3 and S4 say 3.7)
+    bandwidth: 3.7TB/s
+    energy_pj_per_bit: null           # REQUIRED-UNKNOWN: Intel does not publish HBM access energy
+    scope: per_chip
+    # Q[S2 p.3]: "8 HBM2e stacks"
+    # Q[S1 p.16]: "integrates 8 HBM2e devices"
+    # (neither says how the stacks are mounted; only the compute dies are stated to sit on the bridge)
+    location: package_25d
+    # Q[S1 p.16]: "Intel Gaudi 3 AI accelerator integrates 8 HBM2e devices running at 3.6GHz frequency"
+    technology: hbm2e
+    # HBM data need not pass through the SRAM: the cache directives include no caching, and the
+    # software picks the allocation per tensor:
+    # Q[S2 p.8]: "Cache Directives: ... No-$, L2$, L3$, L2$+L3$"
+    # Q[S1 p.16]: "Using the on-die memory as L2 cache, it is fully configurable by the Intel Gaudi software stack, which dynamically decides per I/O tensor its optimal cache allocation."
+    staged_through: []
+    access_granularity_bytes: null    # REQUIRED-UNKNOWN: not published
+    random_access_efficiency: null    # REQUIRED-UNKNOWN: S3 says the HBM controller is optimized for random and linear access but gives no figure
+    stream_efficiency: 0.8988
+    source: "S1 p.16-17; S2 p.3-4, p.8; S3 p.1-2"
+    assumptions:
+      capacity: "binary part (HBM2e devices); Intel writes 128 GB (16 GB per device) and is read as 128 GiB per the project convention (contract d7c04fa); the decimal reading, 128e9 B, is 6.9% smaller and would change which models and batch sizes fit. Replace with the byte count the driver/runtime (hl-smi) reports."
+      stream_efficiency: "0.8988 = the measured-with-validation HBM stream fraction of noblewoods.derivations.dram_efficiency (docs/DERIVATIONS.md Section 2): the mean measured HBM streaming-read fraction of peak over the GPUs measured (A100-SXM4 BabelStream Dot 0.856, H200 read 0.942; data/derivations/dram_measured_bandwidth.yaml); leave-one-GPU-out error over 13 measured points on A100, H100 and H200: mean 5.8%, max 10.0% (raw Ramulator 14.3% / 18.7%, H200-anchored Ramulator 8.3% / 10.8%). It is what three generations of production HBM controllers reach, not this chip's controller, which is not documented. Ramulator's simulated fraction is not used: its generic FR-FCFS controller misses the measured GPUs by 14.3% on average (18.7% max). No measured HBM copy bandwidth for Gaudi 3 is published (Intel's hl_qual memory test publishes no HBM-to-HBM figure). Replace with a measured HBM copy bandwidth on Gaudi 3 (for example hl_qual's HBM to HBM DMA test or a TPC copy kernel) divided by 3.7 TB/s."
+      staged_through: "[] models uncached HBM access: S2 lists a no-cache directive and S1 says the software chooses the cache allocation per tensor, so whether a tensor's HBM traffic passes through the SRAM depends on that choice, which Intel does not document per op. Replace with [sram_l2] for tensors the Gaudi software allocates in L2 (for example from a profile showing L2 hits)."
+      location: "package_25d because S2 lists 8 HBM2e stacks on the OAM and S1 says the chip integrates 8 HBM2e devices; Intel states that the two compute dies are joined over an interposer bridge (S1 p.3) but not how the HBM stacks are mounted. This only affects whose area the HBM power counts against. Replace with Intel's package description when published."
+
+links: {}
+
+package:
+  # Q[S1 p.3]: "The Intel Gaudi 3 AI accelerator (Figure 1) features two identical compute dies, connected through a high-bandwidth, low-latency interconnect over an interposer bridge."
+  # Q[S2 p.3]: "2 compute dies connected over an interposer bridge"
+  # Q[S2 p.3]: "8 HBM2e stacks"   (a separate bullet; how the HBM stacks are mounted is not stated)
+  kind: 2.5d
+  area_mm2: null   # REQUIRED-UNKNOWN: Intel does not publish the Gaudi 3 die area (S1-S8)
+  static_power_w: null   # REQUIRED-UNKNOWN: Intel publishes the 900 W card TDP but no idle/static power
+  layout: "2 identical compute dies on an interposer bridge (S1 p.3); 4 DCOREs of 2 MME + 16 TPC + 24 MB L2 (S1 p.8); 8 HBM2e stacks (S2 p.3); 24 x 200 GbE NIC ports, PCIe Gen5 x16"
+  source: "S1 p.3, p.8; S2 p.3"
+
+thermal:
+  max_w_per_mm2: null   # REQUIRED-UNKNOWN: Intel publishes a card TDP (meta.tdp_w), not a W/mm2 limit
+  source: ""
+
+system:
+  # Q[S1 p.4]: "The HLB-325 supports eight Intel Gaudi 3 AI accelerator cards that are passively interconnected on its PCB in a non-blocking, all-to-all configuration, using 21 NICs from each card (3x 200 GbE ports to every other of the 7 cards)"
+  # Q[S2 p.12]: "8x Gaudi 3 OAM Cards ... Peer-to-peer (P2P) connection between each pair of Gaudi3 ... cards"
+  chips: 8
+  source: "S1 p.4 (HLB-325 baseboard: eight cards, all-to-all); S2 p.12 (HLS-3 node: 8x Gaudi 3 OAM cards, P2P between each pair)"
+  interconnect:
+    # Q[S1 p.4]: "passively interconnected on its PCB in a non-blocking, all-to-all configuration"
+    topology: fully_connected
+    # Q[S1 p.21]: "aggregated bandwidth of 4.8 Tb/s in each direction"   (all 24 ports)
+    # Q[S1 p.2]: "24x 200 Gbps RDMA NIC ports"
+    # DERIVED: 4.8 Tb/s / 24 ports = 200 Gb/s per port per direction (= 25 GB/s; lowercase b = bits)
+    link_bandwidth: 200Gb/s
+    # Q[S1 p.4]: "using 21 NICs from each card (3x 200 GbE ports to every other of the 7 cards)"
+    # Q[S1 p.6 Table 3]: "21 x 200 GbE for OAM-to-OAM connections"
+    # Q[S1 p.6 Table 3]: "3 x 200 GbE for scale-out"   (the other 3 of the 24 ports leave the node; not part of the 8-card domain)
+    # Q[S2 p.12]: "Scale-up BW: Total of 67.2Tb/s bi-directional"   (whole 8-card node)
+    # DERIVED: chip bandwidth = 21 links x 25 GB/s = 525 GB/s per direction (unchanged from the
+    #   previous per-chip figure); check: 67.2 Tb/s / 8 cards / 2 directions = 4.2 Tb/s = 525 GB/s.
+    #   Per peer: 3 links = 75 GB/s per direction.
+    links_per_chip: 21
+    energy_pj_per_bit: null   # REQUIRED-UNKNOWN: not published
+    latency_us: null          # REQUIRED-UNKNOWN: not published
+    source: "S1 p.2, p.4, p.6, p.21 (port count, all-to-all HLB-325 wiring, per-direction NIC bandwidth); S2 p.12 (67.2 Tb/s check)"
+    assumptions:
+      link_bandwidth: "200 Gb/s is the raw Ethernet line rate of one port per direction (S1); RoCE v2 framing and headers lower the payload rate by an amount Intel does not publish. Replace with a measured per-port RDMA bandwidth, or an HCCL bus bandwidth divided by 21, on an 8-card HLS-3 node."
+      links_per_chip: "21 counts each 200 GbE scale-up port as one link; in this fully connected node 3 parallel ports go to each of the 7 peers (S1 p.4), so a transfer to one peer can use at most 3 links (75 GB/s per direction), and the 3 scale-out ports are excluded. Replace with a per-peer link model if the evaluator distinguishes parallel links to one peer."
+
+fusion:
+  # Q[S5 Using Fused Scaled Dot Product Attention (FusedSDPA)]: "FusedSDPA is a fused implementation of torch.nn.functional.scaled_dot_product_attention() for Gaudi. It maintains the same functionality as the original function with reduced memory usage and implements selected Flash Attention optimization approaches."
+  # Q[S1 p.19]: "The Intel Gaudi software PyTorch Python packages expose several Intel Gaudi optimized operations, such as Flash Attention"
+  patterns: [attn]
+  # Memory traffic overlaps compute inside the MME and TPC, and the engines run in a pipeline:
+  # Q[S2 p.6]: "Internal pipeline to maximize compute throughput: ... Input read, compute & output write all execute in parallel"
+  # Q[S2 p.7]: "Latency hiding mechanism"
+  # Q[S1 p.7]: "the dependent engines are scheduled to execute in a pipelined manner with a producer-consumer relation."
+  overlap: {attn: true}
+  source: "S5 (FusedSDPA); S1 p.7, p.19; S2 p.6-7"
+  assumptions:
+    overlap: "true because Intel states that the MME reads inputs while it computes (S2 p.6), that the TPC has a latency hiding mechanism (S2 p.7), and that dependent MME and TPC work is pipelined producer to consumer (S1 p.7); Intel does not describe FusedSDPA's own schedule. Replace with false if a Gaudi 3 profile of FusedSDPA shows its HBM loads serialized with compute."
+    patterns: "attn because Intel's PyTorch stack ships FusedSDPA, a flash-attention-style fused kernel for Gaudi (S5), and S1 lists Flash Attention among its optimized operations; a model gets it only when its code calls FusedSDPA. Replace with none for a workload that runs plain torch scaled_dot_product_attention without FusedSDPA."
+
+meta:
+  vendor: Intel (Habana Labs)
+  chip: "Gaudi 3 AI accelerator, HL-325L OAM mezzanine card"
+  # Q[S1 p.2]: "the Intel Gaudi 3 AI accelerator is manufactured in TSMC 5nm process"
+  process: "TSMC 5nm"
+  # Q[S3 p.1]: "supports card level TDP of up to 900 watts"
+  # Q[S1 p.4]: "supports up to 900W Total Device Power (TDP) with passive cooling and up to 900W TDP with liquid cooling."
+  # Q[S2 p.2]: "TDP (OAM) 400 W 600W 900W (Air) / 1200W (Liquid)"   (columns: Gaudi | Gaudi 2 | Gaudi 3)
+  tdp_w: 900
+  tdp_note: "HL-325L card-level TDP (S3), so it includes the HBM. S2 (Hot Chips 2024) lists 1200 W for a liquid-cooled OAM; S1 Rev. 3 says 900 W for both passive and liquid cooling."
+  datasheet_peaks:   # dense (no sparsity figures are published for Gaudi 3)
+    # Q[S2 p.4]: "BF16 Matrix TFLOPs 1835 FP8 Matrix TFLOPs 1835"   (Gaudi 3 only)
+    - {fmt: bf16, value: 1835, unit: TFLOPS, units: [mme], source: S2, circular: true}
+    - {fmt: fp8_e4m3, value: 1835, unit: TFLOPS, units: [mme], source: S2, circular: true}
+    # Q[S1 p.3 Table 1]: "BF16 MME TFLOPS 432 1678 FP8 MME TFLOPS 865 1678"   (columns: Gaudi 2 | Gaudi 3)
+    # Q[S1 p.3]: "With more than 2x FP8 GEMM FLOPs and more than 4x BF16 GEMM FLOPs compared to the Intel Gaudi 2 AI accelerator"
+    - {fmt: bf16, value: 1678, unit: TFLOPS, units: [mme], source: S1,
+       mismatch_note: "Intel's figures conflict: S2 (Hot Chips 2024) gives 1835 BF16/FP8 matrix TFLOPS and S1 p.2 / S4 say '1.8 PFlops', but S1 Rev. 3 Tables 1 and 5 give 1678 (p.12 text: '1677'). 1678 = 8 x 65,536 MAC x 2 x 1.600 GHz, while S1's own FP16/TF32 459 (= 1835/4), FP32 229 (= 1835/8) and TPC vector figures fit 1.75 GHz, and S1 p.3's 'more than 2x FP8 ... more than 4x BF16 GEMM FLOPs' over Gaudi 2 (865 / 432, Table 1) holds for 1835 (2.12x / 4.25x) but not for 1678 (1.94x / 3.88x). The clock is back-solved from 1835; computed 1835.0 vs 1678 = +9.4%. Not tuned."}
+    - {fmt: fp8_e4m3, value: 1678, unit: TFLOPS, units: [mme], source: S1,
+       mismatch_note: "same conflict as bf16 (S1 Rev. 3: 1678; S2: 1835; S1 p.3's 'more than 2x FP8' over Gaudi 2's 865 needs more than 1730); computed 1835.0 = +9.4%. Not tuned."}
+    # Q[S1 p.11 Table 5]: "FP8 1678 BF16 1678 FP16 (signed) 459 TF32 459 FP32 229"   (MME rows of Table 5; Gaudi 3 only)
+    - {fmt: fp16, value: 459, unit: TFLOPS, units: [mme], source: S1, circular: true}
+    - {fmt: tf32, value: 459, unit: TFLOPS, units: [mme], source: S1, circular: true}
+    - {fmt: fp32, value: 229, unit: TFLOPS, units: [mme], source: S1, circular: true}
+    # Q[S1 p.11 Table 5]: "FP8 57.3 BF16 28.7 FP16 28.7 FP32 14.3"   (TPC rows of Table 5; Gaudi 3 only)
+    # BF16/FP8 vector peaks cannot be entries: a vector unit's peak is its FP32 flops_per_cycle.
+    - {fmt: fp32, value: 14.3, unit: TFLOPS, units: [tpc], source: S1, circular: true,
+       note: "the TPC clock is back-solved from the BF16 vector peak 28.7 TFLOPS, and 14.3 = 28.7 / 2 follows from the 2:1 BF16:FP32 lane-width ratio (256 B / 2 B vs 256 B / 4 B) that the derivation uses, so this entry reproduces by construction"}
+  sources:
+    S1: {title: "Intel Gaudi 3 AI Accelerator Technical Paper (white paper), July 2025 - V1 Rev. 3 (Intel document 817486)", kind: whitepaper,
+         url: "https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf",
+         retrieved: "2026-12-08", sha256: "cecab8cf5e553e81a11c06256e949570625ef3b1a5f440765ee8b3a847d5816e"}
+    S2: {title: "Kaplan (Intel), Intel Gaudi 3 AI Accelerator: Architected for Gen AI Training and Inference, Hot Chips 2024 slides", kind: talk,
+         url: "https://hc2024.hotchips.org/assets/program/conference/day1/60_HC2024.Intel.RomanKaplan.Gaudi3-0826.pdf",
+         retrieved: "2026-12-08", sha256: "820a39696525858c0a0afa5f0db2bb8719deae1fbde9a028465c5cb36c6b191b"}
+    S3: {title: "Product Brief: Intel Gaudi 3 AI Accelerator HL-325L OAM Mezzanine Card (Intel document 817487)", kind: datasheet,
+         url: "https://cdrdv2-public.intel.com/817487/gaudi-3-ai-accelerator-hl-325l-oam-mezzanine-card-product-brief.pdf",
+         retrieved: "2026-12-08", sha256: "7fe7164a6f210cecb0396455acc4355dfad3b4446e8fbc59915c319a8a2ef3cc"}
+    S4: {title: "Intel Gaudi documentation v1.24: Gaudi Architecture", kind: vendor_docs,
+         url: "https://docs.habana.ai/en/latest/Gaudi_Overview/Gaudi_Architecture.html",
+         retrieved: "2026-12-08", sha256: "fb0a5f3b01145489655ca94ead6e9ccb2bca379fc592e7d2f5cbc045a8fabcfc"}
+    S5: {title: "Intel Gaudi documentation v1.24: Optimizations of PyTorch Models (Using Fused Scaled Dot Product Attention, FusedSDPA)", kind: vendor_docs,
+         url: "https://docs.habana.ai/en/latest/PyTorch/Model_Optimization_PyTorch/Optimization_in_PyTorch_Models.html",
+         retrieved: "2026-12-08", sha256: "9a30e127b190a5ac1489eecd2e7f5e56ceec41ad63adceb2f01ba14a809d4537"}
+    S6: {title: "Intel Gaudi documentation v1.24: TPC Intrinsics Guide, Arithmetic (MAC)", kind: isa_guide,
+         url: "https://docs.habana.ai/en/latest/TPC/TPC_Intrinsics_Guide/Arithmetic.html",
+         retrieved: "2026-12-08", sha256: "2a39f1183a42ebea896c2911d39f21b3359eaa410725d843ef3e04bb7ea632b9"}
+    S7: {title: "Intel Gaudi documentation v1.24: TPC User Guide, Processor Architectural Overview (VLIW slots, pipeline, memory spaces)", kind: isa_guide,
+         url: "https://docs.habana.ai/en/latest/TPC/TPC_User_Guide/Processor_Architectural_Overview.html",
+         retrieved: "2026-12-08", sha256: "6ef633753fd87b307e751e97f2ea7510632f3021671ff3cdfd0f4c26be1a6dc0"}
+    S8: {title: "Intel Gaudi documentation v1.24: TPC User Guide, Built-in Functions (special functions, reduction intrinsics)", kind: isa_guide,
+         url: "https://docs.habana.ai/en/latest/TPC/TPC_User_Guide/Built_in_Functions.html",
+         retrieved: "2026-12-08", sha256: "6b3e632dbc40b92baa152659a1f806d9c9891c18bc79dc7c2d919dfb99c446b6"}
+  omitted:
+    - {what: "MME and TPC clocks as published values", why: "Intel publishes neither; both freq_ghz values are back-solved from published peaks (circular), see compute comments"}
+    - {what: "TPC vector register file and vector local memory levels", why: "S2 p.7: '12KB vector register file' and '80KB of vector local memory (VLM)' per TPC. S7 says the VLM 'can be either read from or written to on every cycle with no BW constraint' in aligned 128-/256-byte chunks (only 16 KB is free when special functions are used), but it is TPC-private scratch that the MME cannot read and tensors are not stored there (TPC kernels reach tensors in global memory), so it is not added as the nearest level of the shared hierarchy; no register-file bandwidth is published"}
+    - {what: "SRAM in L3 mode", why: "the same 96 MB SRAM can instead be a uniformly accessible last-level cache at 6.4 TB/s (S1 p.16-17); modelled once, in L2 mode, to avoid counting the SRAM twice"}
+    - {what: "MME internal input-reuse buffers", why: "S2 p.6: 'Internal buffers for input reuse - replacing L1$'; no size or bandwidth published"}
+    - {what: "published TPC per-class rates", why: "Intel publishes the SIMD width (S1, S2), the VPU slot and 4-cycle latency (S7), the vector peaks (S1 Table 5) and the special-function list with accuracy only (S8), not a throughput per op class; the tpc vector_rates are derived from those as explained in its assumptions.vector_rates"}
+    - {what: "die area and per-die split", why: "not published by Intel (S1-S8). REQUIRED-UNKNOWN"}
+    - {what: "scale-out network", why: "3 x 200 GbE per card (S1 p.6 Table 3) to the node's OSFP ports; system.interconnect models the 8-card scale-up domain only"}
+    - {what: "per-unit and per-level energies, leakage, link energy, latencies", why: "not published by Intel"}

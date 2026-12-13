@@ -1,1 +1,1 @@
-"""Architecture metadata parsing and inference workload construction."""
+"""Modern LLM architecture profiles, precision bit statistics, and dual-roofline bridge."""

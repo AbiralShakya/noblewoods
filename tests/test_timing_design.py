@@ -50,9 +50,13 @@ def test_gpu_design_ceiling_is_sourced_and_energy_unavailable(tmp_path, capsys, 
     assert main(["design", str(config), "--detail", "--json-out", str(path)]) == 0
     output = capsys.readouterr()
     result = json.loads(path.read_text())
-    assert "energy, thermal and cost unavailable" in output.out
+    assert "energy unavailable" in output.out
+    assert "package.area_mm2" not in result["results"]["metric_coverage"]["power_density"]
     assert "tokens/s" in output.out
     assert result["results"]["tokens_per_j"] is None
+    range_metrics = result["estimate_range"]["optimistic"]["metrics"]
+    assert range_metrics["tokens_per_j"] is None
+    assert range_metrics["energy_j"] is None
     assert result["results"]["step_time_s"] > 0
     assert result["constraints"]["energy_j_per_rank"] is None
     mapping = result["constraints"]["mapping"]
@@ -96,7 +100,7 @@ def test_gpu_design_ceiling_is_sourced_and_energy_unavailable(tmp_path, capsys, 
     assert pool_report["reference"]["fabric"]["memory"]["hbm"]["bandwidth"]["weight_port_bytes_per_s"] > 0
 
     bad = yaml.safe_load(hardware.read_text())
-    bad["meta"]["timing"]["memory_paths"][tier]["data_io_bits"] *= 2
+    next(level for level in bad["memory"] if level["name"] == tier)["data_io_bits"] *= 2
     design["hardware"] = bad
     with pytest.raises(ValueError, match="peak bandwidth disagrees with width and lane rate"):
         evaluate_config(design)

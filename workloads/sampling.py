@@ -3,7 +3,7 @@
 import math
 import struct
 
-from noblewoods.ir import Access, FORMAT_BITS
+from noblewoods.ir import Access, FORMAT_BITS, VectorAccess
 
 
 def _positive_fp32(value, name):
@@ -92,7 +92,11 @@ def stream_logits(b, local, rows, vocab):
             received = rows * lanes * element
             label = f"sample.{phase}.{offset}"
 
-            def vector(name, counts, chain=(), *, length=valid, fmt="fp32", **accesses):
+            contiguous = rows == 1 or (tp == 1 and valid == alloc)
+            indexed_tree = rows == 1 or tp == 1
+
+            def vector(name, counts, chain=(), *, length=valid, fmt="fp32", scalar_rows=False,
+                       tree_root=None, **accesses):
                 if not counts:
                     # A copy or constant initialization uses the indexed memory
                     # path; there is no vector arithmetic to price.
@@ -100,6 +104,20 @@ def stream_logits(b, local, rows, vocab):
                     b.gather(f"{label}.{name}", rows, sum(size for _, size in inputs) / rows,
                              src=inputs, outs=accesses.get("outs", ()))
                     return
+                if scalar_rows:
+                    ins, outs, rw = (len(accesses.get(role, ())) for role in ("ins", "outs", "rw"))
+                    bindings = [VectorAccess(i, "read", "mn") for i in range(ins)]
+                    bindings.extend(VectorAccess(i, "write", "mn") for i in range(ins, ins + outs))
+                    for i in range(ins + outs, ins + outs + rw):
+                        bindings.extend((VectorAccess(i, "read", "mn"), VectorAccess(i, "write", "mn")))
+                    if tree_root is not None:
+                        bindings = [
+                            VectorAccess(binding.index, binding.direction, "mn",
+                                         offset_bytes=int((width - 1) * word), group_indices=1,
+                                         group_stride_bytes=int(width * word))
+                            if binding.index == tree_root else binding for binding in bindings
+                        ]
+                    accesses.update(vector_schedule="pointwise", vector_accesses=tuple(bindings))
                 b.vector(f"{label}.{name}", counts, shape=(rows, length), cfmt=fmt,
                          dependency=tuple(chain), **accesses)
 
@@ -121,6 +139,18 @@ def stream_logits(b, local, rows, vocab):
             def counts(steps, n):
                 return {op: steps.count(op) * n for op in dict.fromkeys(steps)}
 
+            def tree_views(pairs, write_both):
+                if not indexed_tree:
+                    return {}
+                block = width // pairs
+                group = {"group_indices": 1, "group_stride_bytes": int(block * word)}
+                siblings = {**group, "values_per_index": 2, "offset_bytes": int((block // 2 - 1) * word),
+                            "value_stride_bytes": int(block // 2 * word)}
+                output = siblings if write_both else {**group, "offset_bytes": int((block - 1) * word)}
+                return {"vector_schedule": "pointwise", "vector_accesses": (
+                    VectorAccess(0, "read", "mn", **siblings), VectorAccess(0, "write", "mn", **output),
+                )}
+
             # Compare only valid scores. A full FP32 tile is a physical backing
             # allocation; a last partial tile carries only its actual gathered payload.
             if phase in ("greedy", "max"):
@@ -129,29 +159,38 @@ def stream_logits(b, local, rows, vocab):
                            rw=[(tile, points * element, points * word)])
                 previous = bool(offset and not greedy)
                 comps = max(0, valid - 1) + previous
+                tree = {}
+                if contiguous:
+                    carry = (VectorAccess(1, "read", "m"),) if previous else ()
+                    tree = {"vector_schedule": "tree_reduce", "vector_accesses": (
+                        VectorAccess(0, "read", "mn"), *carry, VectorAccess(1 + len(carry), "write", "m"),
+                    )}
                 # A one-element copy has no arithmetic.
                 vector("maximum", {"compare": rows * comps} if comps else {},
                        ("compare",) * ((valid - 1).bit_length() + previous),
                        ins=[(tile, points * word), *([(maximum, row_bytes)] if previous else [])],
-                       outs=[(block_max, row_bytes)])
+                       outs=[(block_max, row_bytes)], **tree)
                 if not greedy:
                     continue
                 # FP equality emits a predicate in each tile slot, then int32
                 # compare/select maps a valid lane to its global token ID or INT_MAX.
+                equality = {"vector_schedule": "pointwise", "vector_accesses": (
+                    VectorAccess(0, "read", "m"), VectorAccess(1, "read", "mn"), VectorAccess(1, "write", "mn"),
+                )} if contiguous else {}
                 vector("equal", {"compare": points}, ("compare",), ins=[(block_max, row_bytes)],
-                       rw=[(tile, points * word, points * word)])
+                       rw=[(tile, points * word, points * word)], **equality)
                 vector("min_id", {"compare": rows * (2 * valid - 1), "add": points}, ("add", "compare") +
                        ("compare",) * (valid - 1).bit_length(), fmt="int32", ins=[(tile, points * word)],
                        outs=[(tile_id, row_bytes)])
                 if offset:
                     # FP comparisons produce word predicates for the int32
                     # selections: greater ? new : equal ? min(old,new) : old.
-                    vector("order", {"compare": 2 * rows}, ("compare",), length=1,
+                    vector("order", {"compare": 2 * rows}, ("compare",), length=1, scalar_rows=True,
                            ins=[(block_max, row_bytes), (maximum, row_bytes)],
                            outs=[(greater, row_bytes), (equal, row_bytes)])
-                    vector("keep_max", {"compare": rows}, ("compare",), length=1,
+                    vector("keep_max", {"compare": rows}, ("compare",), length=1, scalar_rows=True,
                            ins=[(block_max, row_bytes)], rw=[(maximum, row_bytes, row_bytes)])
-                    vector("keep_id", {"compare": 3 * rows}, ("compare",) * 3, length=1, fmt="int32",
+                    vector("keep_id", {"compare": 3 * rows}, ("compare",) * 3, length=1, fmt="int32", scalar_rows=True,
                            ins=[(greater, row_bytes), (equal, row_bytes), (tile_id, row_bytes)], rw=[(chosen, row_bytes, row_bytes)])
                 else:
                     vector("start_max", {}, length=1, ins=[(block_max, row_bytes)], outs=[(maximum, row_bytes)])
@@ -167,8 +206,25 @@ def stream_logits(b, local, rows, vocab):
                 shift = ("add",) if temp == 1 else ("add", "div")
             weight = transform + shift + ("exp",)
             shift_path = shift[1:] if temp > 1 else shift  # the two half-score multiplies are parallel
+            weight_views = {}
+            if local.fmt == "fp32" and valid == width and (tp == 1 or rows == 1):
+                weight_views = {"vector_schedule": "pointwise", "vector_accesses": (
+                    VectorAccess(0, "read", "m"), VectorAccess(1, "read", "mn"), VectorAccess(1, "write", "mn"),
+                )}
+            elif valid == width and local.fmt != "fp32":
+                def rank_blocks(size):
+                    if tp == 1 or rows == 1:
+                        return {}
+                    return {"group_indices": count, "group_stride_bytes": int(count * size),
+                            "group_offsets_bytes": tuple(int(rank * rows * count * size) for rank in range(tp))}
+
+                weight_views = {"vector_schedule": "packed_pointwise", "vector_accesses": (
+                    VectorAccess(0, "read", "m"),
+                    VectorAccess(1, "read", "mn", packed_fmt=local.fmt, **rank_blocks(element)),
+                    VectorAccess(1, "write", "mn", **rank_blocks(word)),
+                )}
             vector("weights", counts(weight, points), score_dependency + shift_path + ("exp",), ins=[(maximum, row_bytes)],
-                   rw=[(tile, points * element, size)])
+                   rw=[(tile, points * element, size)], **weight_views)
             # Each sibling pair stores its sum in the right slot. During the
             # selection pass preserve the left mass in its slot, replacing it
             # by +infinity if the right mass is zero. The same width slots now
@@ -179,7 +235,7 @@ def stream_logits(b, local, rows, vocab):
                 select = phase == "select"
                 vector(f"reduce.{layer}", {"add": n, **({"compare": 2 * n} if select else {})},
                        ("compare", "compare") if select else ("add",), length=pairs,
-                       rw=[(tile, 2 * n * word, (2 if select else 1) * n * word)])
+                       rw=[(tile, 2 * n * word, (2 if select else 1) * n * word)], **tree_views(pairs, select))
             acc, carry = (total, error) if phase == "sum" else (prefix, prefix_error)
             # Compensated nonnegative prefix. With tile mass w > 0, use
             # y = w - carry, s = max(old, old + y), carry = (s-old)-y.
@@ -205,12 +261,13 @@ def stream_logits(b, local, rows, vocab):
                 selection_counts = counts(selection, rows)
                 for kind, amount in acc_counts.items():
                     selection_counts[kind] = selection_counts.get(kind, 0) + amount
-                vector("root", selection_counts,
-                       accumulation + ("compare", "compare", "compare"), length=1,
-                       ins=[(threshold, row_bytes), *previous_inputs], rw=[(tile, row_bytes, row_bytes)],
-                       outs=[(acc, row_bytes), (carry, row_bytes)])
+                root_inputs = [(threshold, row_bytes), *previous_inputs]
+                root_outputs = [(acc, row_bytes), (carry, row_bytes)]
+                vector("root", selection_counts, accumulation + ("compare", "compare", "compare"), length=1,
+                       scalar_rows=indexed_tree, tree_root=len(root_inputs) + len(root_outputs),
+                       ins=root_inputs, rw=[(tile, row_bytes, row_bytes)], outs=root_outputs)
             else:
-                vector("accumulate", acc_counts, accumulation, length=1,
+                vector("accumulate", acc_counts, accumulation, length=1, scalar_rows=indexed_tree, tree_root=0,
                        ins=[(tile, row_bytes), *previous_inputs], outs=[(acc, row_bytes), (carry, row_bytes)])
                 continue
             # Replace (split, threshold) with two child thresholds. A
@@ -220,8 +277,11 @@ def stream_logits(b, local, rows, vocab):
                 pairs = width >> (layer + 1)
                 n = rows * pairs
                 vector(f"descend.{layer}", {"compare": 3 * n, "add": n}, ("compare", "add", "compare"),
-                       length=pairs, rw=[(tile, 2 * n * word, 2 * n * word)])
-            vector("active", {"compare": points}, ("compare",), rw=[(tile, points * word, points * word)])
+                       length=pairs, rw=[(tile, 2 * n * word, 2 * n * word)], **tree_views(pairs, True))
+            active = {"vector_schedule": "pointwise", "vector_accesses": (
+                VectorAccess(0, "read", "mn"), VectorAccess(0, "write", "mn"),
+            )} if contiguous else {}
+            vector("active", {"compare": points}, ("compare",), rw=[(tile, points * word, points * word)], **active)
             # Select global ID = rank*shard + offset + lane (base supplied by
             # the static layout), or -1. Max combines disjoint active lanes.
             extra = int(offset > 0)
@@ -231,7 +291,9 @@ def stream_logits(b, local, rows, vocab):
                    outs=[(chosen, row_bytes)])
         if phase == "sum":
             b.vector("sample.draw", {"mul": rows}, shape=(rows, 1), dependency=("mul",), cfmt="fp32",
-                     ins=[(total, row_bytes), (uniform, row_bytes)], outs=[(threshold, row_bytes)])
+                     ins=[(total, row_bytes), (uniform, row_bytes)], outs=[(threshold, row_bytes)],
+                     vector_schedule="pointwise", vector_accesses=(VectorAccess(0, "read", "mn"),
+                         VectorAccess(1, "read", "mn"), VectorAccess(2, "write", "mn")))
     b.sampling = {"implementation": "streaming", "policy": opt.sampling_policy, "vocabulary": vocab,
                   "temperature": temp, "rows_per_rank": rows, "tile_columns_per_shard": columns,
                   "tile_bytes_per_rank": int(tile.bytes), "passes": 1 if greedy else 3,

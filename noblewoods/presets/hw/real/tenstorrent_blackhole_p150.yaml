@@ -1,0 +1,326 @@
+# Tenstorrent Blackhole (one Blackhole A0 ASIC as on the p150a / p150b card): Noble Woods HardwareSpec preset
+# (real hardware, every number sourced).
+# Conventions: docs/backends/PRESETS.md. Q[...] = verbatim quote from meta.sources; DERIVED = arithmetic
+# shown; REQUIRED-UNKNOWN = not public, supply it yourself.
+# Core count changed in 2026: the die has 140 Tensix cores (Hot Chips 2024, S19) and p150 cards shipped with 140
+# enabled until firmware v19.5.0; since then every p150 runs 120 (S14, S3), also reported in the card specifications
+# (S1) and a slow-dispatch p150 experiment (S2). This file is the CURRENT 120-core configuration; the HC2024
+# per-format peaks (140 cores) are listed below as documented mismatches.
+# Math fidelity: the Tensix matrix unit multiplies 5-bit x 7-bit mantissa slices; higher precision repeats the
+# instruction over up to 4 "fidelity phases" (TT-Metalium MathFidelity LoFi=1, HiFi2=2, HiFi3=3, HiFi4=4). This file
+# uses the vendor's "reasonable precision" phase count per format (S5), the basis of the p150 BLOCKFP8 figure (S1)
+# and of every per-format ratio in the HC2024 table (S19 p.16).
+name: tenstorrent_blackhole_p150
+tech: ""
+compute:
+  - name: fpu
+    kind: tensor_core
+    # One Matrix Unit (FPU) per Tensix tile:
+    # Q[S15]: "1x Matrix Unit (FPU), for performing low precision matrix multiply-accumulate operations"
+    # Q[S1]: "Tensix Cores | 120 | 120 | 120"
+    # Q[S3]: "140x Tensix tile ... current firmware for p100, p150 and p300 boards leaves 120 enabled. Tiles are always enabled or disabled a whole column (10 tiles) at a time."
+    # Q[S14]: "Beginning January 2026, all Blackhole p150 accelerator cards (p150a, p150b) will ship with **120 Tensix cores** instead of 140."
+    # (S10 still says "Blackhole supporting up to 13x10", the compute grid of the 140-core configuration.)
+    # TT-Metalium reserves one column for dispatch (see assumptions.count):
+    # Q[S22]: "2xharvested: ... compute_with_storage_grid_range: ... end: [10, 9] ... dispatch_cores: [[-1, 0], [-1, 1], [-1, 2], [-1, 3], [-1, 4], [-1, 5], [-1, 6], [-1, 7], [-1, 8], [-1, 9]]"
+    # Q[S21]: "compute_with_storage_grid_size=[11, 10],"
+    count: 120
+    # Q[S1]: "AI Clock | Up to 1.35 GHz | Up to 1.35 GHz | Up to 1.35 GHz"
+    # Q[S2 p.8]: "120 Tensix tiles ... at a clock frequency of 1350 MHz"
+    # Q[S10]: "At 1.35GHz (BH), this is 5.4 TFLOPS per matrix engine."
+    freq_ghz: 1.35
+    # Q[S10]: "### Matrix Multiplication TFLOPS on Wormhole/Blackhole (WH/BH) The matrix engine performs 8x16 x 16x16 = 8x16 in a single cycle."
+    # Q[S6]: "An aligned 8x16 matrix from ... is multiplied with an aligned 16x16 matrix from ... and the resultant 8x16 matrix added element-wise to an aligned 8x16 block of"
+    # Q[S17]: "This document is shared with the Wormhole tree; see [`MatrixUnit.md` in the Wormhole tree] ... The functionality is similar, but not identical, between Wormhole and Blackhole."
+    # [m, n, k] = [8 output rows, 16 output columns, 16 reduction]
+    shape: [8, 16, 16]
+    # Q[S4]: "|`MVMUL`, `BroadcastSrcBRow==false`|4.096 TFLOP/s|2.048 TFLOP/s|1.366 TFLOP/s|1.024 TFLOP/s|"
+    #   (per FPU at Wormhole's 1 GHz; columns 1 / 2 / 3 / 4 fidelity phases)
+    # Q[S4]: "The figures in this section are Wormhole-specific; relative ratios between instructions broadly apply to Blackhole, but absolute throughput and product-specific tile counts differ."
+    # Q[S11]: "All numbers and values apply to both Wormhole and Blackhole devices."
+    # Q[S10]: "This is 2*8\*16\*16 = 4096 multiply-adds in a single cycle."
+    # Q[S10]: "At 1GHz (WH), this is 4 TFLOPS per matrix engine."
+    # DERIVED: 1 phase = 4096 FLOP/cycle = 2048 MAC/cycle/FPU; 4096 x 1.35e9 = 5.53e12 FLOP/s (S10's "5.4 TFLOPS" is its
+    #          rounded 1 GHz figure, "4 TFLOPS", times 1.35);
+    #          P phases = 2048/P MAC/cycle; per PE (m = 8): 256/P -> 1 phase 256, 2 phases 128, 4 phases 64
+    # One MVMUL per fidelity phase; TT-Metalium's MathFidelity LoFi/HiFi2/HiFi3/HiFi4 = 1/2/3/4 phases:
+    # Q[S4]: "If multiple fidelity phases are in use, then one instruction is required per fidelity phase, so the effective IPC decreases as the number of fidelity phases increases."
+    # Q[S11]: "MATH_FIDELITY is used for higher precision, and TFLOPS are calculated by dividing by the MATH_FIDELITY value. LoFi -> 4 TFLOPS \ HiFi2 -> 2 TFLOPS \ HiFi3 -> 1.33 TFLOPS \ HiFi4 -> 1 TFLOPS"
+    # Phases per format (S5 fidelity table; columns minimal | "reasonable" | full precision). S5 sits in the Wormhole
+    # tree but also documents Blackhole (sections such as:)
+    # Q[S5]: "### Hardware bug: back-to-back `UNPACR` to `Dst` and to `SrcA` on Blackhole"
+    # Q[S5]: "|`SrcA` / `SrcB` data type|Phases for minimal precision|Phases for "reasonable" precision|Phases for full precision|"
+    # Q[S5]: "|FP8, BFP4, BFP4a, BFP2, BFP2a|Just phase 0|Just phase 0|Just phase 0|"
+    # Q[S5]: "|BFP8, BFP8a|Just phase 0|Just phase 0|Phases 0 and 1|"
+    # Q[S5]: "|BF16|Just phase 0|Phases 0 and 1|All four phases|"
+    # Q[S5]: "|TF32, FP16|Just phase 0|All four phases|Not possible for `SrcA`|"
+    # DERIVED ("reasonable" column): fp8 1 phase -> 256; bfp8/bfp4/bfp2 1 -> 256; bf16 2 -> 128; fp16/tf32 4 -> 64.
+    #          Full precision: bfp8 128, bf16 64.
+    # FP8 is e5m2, or on Blackhole e4m3:
+    # Q[S5]: "Unpackers can losslessly convert FP8 (1 sign bit, 5 bit exponent, 2 bit mantissa) to FP16."
+    # Q[S18]: "On Blackhole, FP8 can instead mean e4m3 (1 sign bit, 4 bit exponent, 3 bit mantissa)"
+    # Q[S5]: "Meanwhile, for TF32 and FP16 data types (including FP8 / BFP8a / BFP4a / BFP2a losslessly converted to FP16)"
+    # Q[S5]: "<tr><th>Phase&nbsp;0</th><td>Implicit <code>1</code> bit and most significant four mantissa bits</td><td>Implicit <code>1</code> bit and most significant six mantissa bits</td></tr>"
+    # DERIVED: e4m3's 3 mantissa bits fit inside phase 0's 4 (SrcA) and 6 (SrcB) mantissa bits -> 1 phase -> 256
+    # Q[S4]: "For integer types, the performance numbers are the same (just replace "TFLOP/s" with "TOP/s") ... so arbitrary 8-bit inputs require 4 fidelity phases."
+    # DERIVED: int8 4 phases -> 64 (the FPU's sign-magnitude integer "8", S6)
+    # Ratios cross-check against the vendor's own Blackhole table (140 cores): FP8 = BFP8 = BFP4 = BFP2 : BF16 : TF32 = INT8 = 4 : 2 : 1
+    # Q[S19 p.16]: "Matrix Block FP8 FP32 745 Matrix FP8 FP32 745 Matrix BFLOAT16 FP32 373 Matrix TF32 FP32 186 Matrix INT8 INT32 186"
+    macs_per_pe_per_cycle: {fp8_e4m3: 256, fp8_e5m2: 256, bfp8: 256, bfp4: 256, bfp2: 256, bf16: 128, fp16: 64, tf32: 64, int8: 64}
+    executes: [matmul]
+    launch_overhead_us: null   # REQUIRED-UNKNOWN: Tenstorrent publishes no per-op dispatch/launch time as a specification (tt-metal issue threads report model-specific measurements; not used)
+    source: "S1/S2 (120 Tensix cores, 1.35 GHz), S3/S14 (120 of 140 tiles enabled by firmware), S4/S11/S17 (per-FPU rate by fidelity phase, shared WH/BH documentation), S5 (phases per format), S6/S10 (8x16 x 16x16 per cycle), S18 (FP8 e4m3 on Blackhole), S19 p.16 (per-format ratios)"
+    assumptions:
+      count: "120 is every Tensix core the current p150 firmware enables (S1, S3, S14). TT-Metalium's Blackhole core descriptor for a die with two of its 14 columns disabled (S3: whole 10-tile columns) gives a compute grid of 11x10 = 110 and puts dispatch on the remaining column (S22), and the vendor's Blackhole SDPA test runs on compute_with_storage_grid_size=[11, 10] (S21), so TT-NN kernels see 110/120 = 0.917 of this unit's peak. Replace with 110 when modelling TT-NN/TT-Metalium workloads under the default dispatch configuration."
+      macs_per_pe_per_cycle: "Rates use the phase counts of S5's middle precision column (FP8/BFP8/BFP4/BFP2 1, BF16 2, FP16/TF32 4; INT8 4 for arbitrary 8-bit inputs per S4), the column the vendor's Blackhole peaks follow (S1 BLOCKFP8 664; S19 p.16). The fidelity table sits on a Wormhole-tree page; its use for Blackhole rests on that page also documenting Blackhole (its Blackhole sections), S11 saying its numbers apply to both chips, and S17 calling the shared Matrix Unit page similar, but not identical, between Wormhole and Blackhole. fp16 = 64 is checked by no Blackhole peak (S19 p.5 gives 372 TFLOPs for 16-bit without naming the format; the p.16 table lists BFLOAT16 only). The rate scales as 1/phases: BFP8 at full precision (HiFi2) is 128, BF16 at full precision (HiFi4) is 64. Replace with 256/phases for the MathFidelity the workload's matmul kernels are compiled with."
+  - name: sfpu
+    kind: vector
+    # One Vector Unit (SFPU) per Tensix tile:
+    # Q[S15]: "1x Vector Unit (SFPU), for performing 32-wide SIMD operations on 32-bit lanes, including FP32 multiply-accumulate operations"
+    # Q[S1]: "Tensix Cores | 120 | 120 | 120"
+    count: 120
+    # Q[S8]: "It also clocks at 1.35 GHz rather than 1 GHz."
+    freq_ghz: 1.35
+    # Q[S8]: "consisting of 32 lanes of 32 bits"
+    # Q[S8]: "<code>SFPMAD</code></a></td><td>1</td><td>2 cycles</td><td><code>VD = VA * ±VB ± VC</code>"
+    # DERIVED: 32 lanes x 1 SFPMAD/cycle x 2 FLOP = 64 FLOP/cycle (FP32); check vs the 140-core HC2024 figure:
+    #          140 x 64 x 1.3e9 to 1.35e9 = 11.6 to 12.1 TFLOPS, S19 p.17 "Vector FP32 FP32 12"
+    flops_per_cycle: 64
+    # Q[S8]: "<code>SFPADD</code></a></td><td>1</td><td>2 cycles</td><td><code>VD =      ±VB ± VC</code>"
+    # Q[S8]: "<code>SFPMUL</code></a></td><td>1</td><td>2 cycles</td><td><code>VD = VA * ±VB</code>"
+    # DERIVED: fma/add/mul = 32 lanes x IPC 1 = 32 element-ops/cycle each (an FMA is one element-op; one SFPU
+    #          instruction per cycle in total:)
+    # Q[S8]: "The Vector Unit (SFPU) can only accept one instruction per cycle from the outside world"
+    # compare: min and max of two vectors in one instruction (IPC up to 1), or a lanewise greater-than test (IPC 1):
+    # Q[S8]: "<code>SFPSWAP</code></a>&nbsp;(†)</td><td>≤ 1</td><td>2 cycles</td><td><code>VD = Min(VC, VD)</code> and<br/><code>VC = Max(VC, VD)</code>"
+    # Q[S8]: "<code>SFPGT</code></a>&nbsp;(†)</td><td>1</td><td>1 cycle</td><td>Set per-lane flags based on <code>VD &gt;  VC</code>"
+    # DERIVED: compare = 32 lanes x IPC 1 = 32
+    # convert: one instruction per conversion (FP32 -> BF16/TF32 rounding; sign-magnitude int -> FP32):
+    # Q[S8]: "<code>SFPSTOCHRND</code></a>&nbsp;(†)</td><td>1</td><td>1 cycle</td><td><code>VD = Fp32ToBf16(VC) &lt;&lt 16</code> or<br/><code>VD = Fp32ToTf32(VC)</code>"
+    # Q[S8]: "<code>SFPCAST</code></a>&nbsp;(†)</td><td>1</td><td>1 cycle</td><td><code>VD = SignMag32ToFp32(VC)</code>"
+    # DERIVED: convert = 32 lanes x IPC 1 = 32
+    # DERIVED: reduce = 32 (one SFPADD, 32 lanes x IPC 1, per input element; the cross-lane steps are extra);
+    #          rotate = 16 (RoPE x*cos - y*sin per output element: SFPMUL y*sin, then SFPMAD x*cos - that using
+    #          SFPMAD's sign options "VA * ±VB ± VC", 2 instructions per 32 outputs)
+    # exp, div: Blackhole's only exp/reciprocal instruction is approximate:
+    # Q[S8]: "<code>SFPARECIP</code></a></td><td>1</td><td>1 cycle</td><td><code>VD = Approximate(1.0 / VC)</code>"
+    # Q[S24]: "For all <code>2<sup>-126</sup> ≤ x &lt; 2<sup>126</sup></code>, `ApproxRecip` satisfies `0.9944 * 1/x < ApproxRecip(x) < 1/x * 1.0054`"
+    # Q[S24]: "For `2 ≤ x`, `ApproxExp` does not return a useful result"
+    # Q[S24]: "Software may wish to follow this instruction with other instructions to improve the accuracy (for example performing a few Newton-Raphson iterations), or precede it with other instructions to reduce the input range down to where the approximation works best."
+    # DERIVED: exp <= 32 (SFPARECIP's exp mode plus range reduction: at least 1 instruction per 32 elements);
+    #          div <= 16 (SFPARECIP reciprocal + SFPMUL = 2 instructions per 32 elements, +-0.6% before refinement);
+    #          rsqrt <= 32 (no square-root instruction in S8's table: a sequence of at least 1 instruction)
+    # (The matrix unit has its own element-wise and reduce path, not modelled as a vector unit here; see assumptions:)
+    # Q[S11]: "The WH matrix engine performs 8x16 elementwise addition/subtraction/multiplication in a single cycle."
+    # Q[S11]: "The Wormhole matrix engine performs 16x16 reduce max/average/sum operations in a single cycle."
+    vector_rates: {fma: 32, add: 32, mul: 32, compare: 32, convert: 32, reduce: 32, rotate: 16, exp: 32, rsqrt: 32, div: 16}
+    executes: [vector]
+    launch_overhead_us: null   # REQUIRED-UNKNOWN: Tenstorrent publishes no per-op dispatch/launch time as a specification (tt-metal issue threads report model-specific measurements; not used)
+    # concurrent_with left empty (serialized): no fetched source says the standard stack overlaps FPU and SFPU work.
+    energy_pj_per_flop: null   # REQUIRED-UNKNOWN: Tenstorrent publishes no energy per operation
+    source: "S8 (32 lanes, 1.35 GHz, SFPMAD/SFPADD/SFPMUL IPC 1), S15 (one SFPU per Tensix tile), S1 (120 Tensix cores), S19 p.17 (vector FP32 peak, 140 cores)"
+    assumptions:
+      count: "120 is every Tensix core the current p150 firmware enables (S1, S3, S14), one SFPU each (S15). TT-Metalium computes on an 11x10 = 110-core grid on this die, with the remaining column for dispatch (S22; the vendor's Blackhole SDPA test uses compute_with_storage_grid_size=[11, 10], S21), so TT-NN kernels see 110/120 = 0.917 of this unit's peak. Replace with 110 when modelling TT-NN/TT-Metalium workloads under the default dispatch configuration."
+      vector_rates: "All rates are per-instruction issue rates on 32 FP32 lanes. (1) Operands live in Dst and reach the SFPU's LReg through SFPLOAD/SFPSTORE, which take slots of the same one-instruction-per-cycle issue (S8) unless SFPLOADMACRO overlaps them: a streamed op with one input issues 3 instructions per 32 results (load, op, store), with two inputs 4, and an FMA with three streamed inputs 5, i.e. 3x to 5x below these rates. (2) exp, div and rsqrt are bounds: SFPARECIP gives e^x only for 0 <= x < 2 and 1/x only to about 0.6% (S24), so full-range exp, FP32-accurate div and rsqrt (no square-root instruction, S8) are longer sequences whose length S8/S24 do not state; 32, 16 and 32 are issue-limit upper bounds, so their time is a lower bound. (3) reduce counts one element-op per input element of a reduction (summing a row of n elements = n) at the SFPADD rate, excluding the cross-lane steps that combine the 32 lanes. (4) rotate counts one element-op per output element of a RoPE rotation (x*cos - y*sin) as SFPMUL + SFPMAD. (5) TT-Metalium also runs element-wise add/sub/mul and reductions on the matrix unit (S11: 8x16 element-wise and 16x16 reduce per cycle), up to 4x (add/mul) and 8x (reduce) these SFPU rates; this file routes every vector class to the SFPU. Replace with measured per-core throughputs of ttnn.exp, ttnn.rsqrt, ttnn.div, ttnn.sum, ttnn.add/mul and the RoPE op on a p150."
+memory:
+  - name: l1
+    # per_unit: capacity and bandwidth are PER TENSIX CORE (the evaluator multiplies by the 120 cores of fpu/sfpu).
+    # Q[S7]: "Each Tensix tile has 1464 KiB (Wormhole) or 1536 KiB (Blackhole) of scratchpad RAM."
+    # Q[S15]: "1536 KiB of RAM called L1"
+    # (Chip total 120 x 1536 KiB = 184320 KiB = 180 MiB; S1's "180 MB" is this binary figure, 180e6 B would be 4.6% less:)
+    # Q[S1]: "SRAM | 180 MB | 180 MB | 180 MB"
+    capacity: 1536KiB
+    # Q[S19 p.14]: "SRAM Local / Sharded 94 TB/s"
+    # Q[S19 p.3]: "• 140 Tensix++ Cores • 6nm • 745 TOPS (FP8)"
+    # (clock implied by the same talk, see assumptions.bandwidth:)
+    # Q[S19 p.13]: "NoC link width 64 Bytes NoC link BW 83 GB/s"
+    # DERIVED: 94e12 B/s / 140 cores = 671.43e9 B/s per core (chip with 120 enabled cores: 120 x 671.43e9 = 80.571e12 B/s)
+    bandwidth: 671.43GB/s
+    # Q[S1]: "SRAM | 180 MB | 180 MB | 180 MB"
+    technology: sram
+    energy_pj_per_bit: null   # REQUIRED-UNKNOWN: not published by Tenstorrent
+    scope: per_unit
+    location: on_die
+    access_granularity_bytes: null   # REQUIRED-UNKNOWN: Blackhole L1 bank/port width not published (S7 gives it for Wormhole only)
+    random_access_efficiency: null   # REQUIRED-UNKNOWN: not published
+    stream_efficiency: 1.0
+    source: "S7/S15 (1536 KiB per tile), S1 (120 Tensix cores, 180 MB SRAM), S19 p.14 (SRAM local bandwidth, 140 cores)"
+    assumptions:
+      bandwidth: "S19's 94 TB/s is for the 140-core die at a clock the slide does not state; its own FP8 peak implies 745e12 / (140 x 4096) = 1.30 GHz (and its 83 GB/s NoC links of 64 B imply 1.30 GHz), so at the p150's 1.35 GHz the per-core figure could be 4% higher. Dividing evenly over the 140 cores gives 671.43 GB/s per core. Replace with a measured per-core L1 read+write bandwidth at 1.35 GHz."
+      stream_efficiency: "No measured streaming bandwidth for a Tensix core's L1 is published; 1.0 uses the per-core share of S19's 94 TB/s peak, an upper bound on achieved L1 bandwidth, so L1 time is a lower bound. Replace with a measured per-core L1 copy bandwidth divided by 671.43 GB/s."
+  - name: gddr6
+    # Q[S3]: "24x DRAM tile, collectively exposing 32 GiB of GDDR6 (each 4 GiB is exposed identically on 3 tiles). Depending on the particular product, either 28 or 32 GiB will be available"
+    # Q[S1]: "Memory | 28 GB GDDR6 | 32 GB GDDR6 | 32 GB GDDR6"
+    # (S1 writes "32 GB"; S3 states binary GiB, used here.)
+    capacity: 32GiB
+    # DRAM data reaches the matrix/vector units only through a core's L1: data movement kernels move DRAM <-> SRAM,
+    # and the unpackers that feed the coprocessor read from L1:
+    # Q[S19 p.12]: "Tensix Core – Data Movement • 2 data movement kernels • Asynchronous reads & writes • Access to all SRAM & DRAM banks"
+    # Q[S15]: "2x Unpacker, for moving data from L1 into the coprocessor"
+    # Q[S23]: "RISC 2, 3, and 4 are responsible for issuing instruction streams to our tile-based matrix processing engine which implements matrix multiplication, element-wise unary and binary operations, and other operations on tensors in L1."
+    staged_through: [l1]
+    # Q[S1]: "Memory Speed | 16 GT/sec | 16 GT/sec | 16 GT/sec ... Memory Bandwidth | 448 GB/sec | 512 GB/sec | 512 GB/sec"
+    # Q[S19 p.5]: "DRAM 512 GB/s BW 32 GBs capacity"
+    bandwidth: 512GB/s
+    # Q[S1]: "Memory | 28 GB GDDR6 | 32 GB GDDR6 | 32 GB GDDR6"
+    technology: gddr6
+    energy_pj_per_bit: null   # REQUIRED-UNKNOWN: not published by Tenstorrent
+    scope: per_chip
+    location: off_package
+    access_granularity_bytes: null   # REQUIRED-UNKNOWN: no GDDR6 burst/transfer granularity published for this level
+    random_access_efficiency: null   # REQUIRED-UNKNOWN: not published
+    stream_efficiency: 1.0
+    source: "S3 (32 GiB GDDR6 on 24 DRAM tiles), S1 (32 GB GDDR6, 16 GT/s, 512 GB/s), S19 p.5 (512 GB/s), S15/S19 p.12/S23 (DRAM reaches compute through L1)"
+    assumptions:
+      staged_through: "S19/S15/S23 describe DRAM traffic as data-movement kernels moving data between DRAM and SRAM and the unpackers feeding the coprocessor from L1, on Blackhole's shared Tensix design; no Blackhole page states in one sentence that every DRAM read lands in L1 first. Replace with a Blackhole statement of the DRAM-to-compute path if one is published."
+      stream_efficiency: "No measured GDDR6 streaming bandwidth is published for Blackhole (Tenstorrent's measured 92% DRAM figures are for Wormhole and are not transferred); 1.0 uses the 512 GB/s peak, an upper bound on achieved bandwidth, so GDDR6 time is a lower bound. Replace with a measured p150 DRAM read bandwidth divided by 512 GB/s."
+links: {}
+package:
+  # Q[S12]: "Each p150 card has one Blackhole chip, so a card-to-card link is also a chip-to-chip link."
+  kind: 2d
+  area_mm2: null   # REQUIRED-UNKNOWN: Tenstorrent publishes no Blackhole die area in the sources used
+  # Q[S1]: "Idle Power | 75W | 75W | 75W"
+  static_power_w: 75
+  layout: "one Blackhole ASIC per p150 card; GDDR6 on the board, reached through 24 DRAM tiles on the die (S12, S3)"
+  source: "S12 (one Blackhole chip per p150), S3 (DRAM tiles), S1 (idle power)"
+  assumptions:
+    static_power_w: "S1's 75 W is the idle power of the whole p150 board (it also covers the GDDR6, voltage regulators and, on the p150a, the fan), measured with no workload; static/leakage power while serving runs hotter and is not published. Replace with the board power measured at zero compute load while a model is resident, or a chip-only leakage figure."
+thermal:
+  max_w_per_mm2: null   # REQUIRED-UNKNOWN: Tenstorrent publishes a total board power (meta.tdp_w), not a W/mm2 limit
+  source: ""
+system:
+  # Tenstorrent's validated p150 meshes are 2, 4 and 8 cards; its pre-built Blackhole workstations (TT-QuietBox,
+  # TT-QuietBox 2) are 4-chip systems. (The Blackhole Galaxy is 32 chips in a 4x8 mesh, S19 p.24, but not p150 cards.)
+  # Q[S12]: "This page covers Tenstorrent-validated 2-, 4-, and 8-card configurations"
+  # Q[S12]: "If you would prefer a pre-built, validated desktop workstation powered by four Blackhole processors, please see the [TT-QuietBox 2]"
+  # Q[S12]: "4 | p150a or p150b | Ring of four (2×2 mesh) | 8"
+  # Q[S13]: "4x Tenstorrent Blackhole® p150c Tensix Processor"
+  chips: 4
+  source: "S12 (validated 4-card p150a/p150b mesh), S13 (TT-QuietBox Blackhole: 4 x p150c)"
+  assumptions:
+    chips: "4 is one of the 2-, 4- and 8-card meshes S12 validates (the 8-card mesh only with passively cooled p150b cards in a rack server) and the size of Tenstorrent's pre-built Blackhole workstations, whose TT-QuietBox (S13) uses p150c rather than p150a/p150b cards; it is a choice among documented sizes, not a fixed property of the card. Replace with the number of cards actually meshed (2, 4 or 8)."
+  interconnect:
+    # Q[S12]: "The recommended four-card topology is a mesh of four cards, which TT-Metalium treats as a 2×2 mesh with the `p150_x4` mesh graph descriptor."
+    # (8-card p150b systems are a 2x4 mesh.) S12 contradicts itself on which card pairs the 4-card cables join: its
+    # description lists diagonal pairs, its cable list leaves no cable for them (a ring of 2 cables per neighbour pair):
+    # Q[S12]: "Each card connects to three neighbors at least once, forming a closed mesh: C1–C2–C3–C4–C1 + C1-C3 + C2-C4."
+    # Q[S12]: "Cables 1 through 6 join adjacent slots. Cables 7 and 8 must reach from C4 to C1"
+    # Q[S12]: "One cable between each neighboring pair (cables 1, 3, 5, and 7 above) still closes the ring and forms the 2×2 mesh."
+    topology: mesh2d
+    # Q[S12]: "The recommended four-card topology is a mesh of four cards, which TT-Metalium treats as a 2×2 mesh"
+    dims: [2, 2]
+    # One link = one QSFP-DD port (2 Ethernet tiles of 400 GbE each):
+    # Q[S1]: "Each passive port provides 800 Gbps and connects only to other Blackhole-based cards."
+    # Q[S16]: "1x 400 GbE Ethernet link"
+    # Q[S16]: "On boards with QSFP-DD ports, a pair of Ethernet tiles are connected to each QSFP-DD port, and then 800 GbE is available at the port level."
+    # Per direction: HC2024 counts 10 such links as 1 TB/s, i.e. 10 x 400 Gb/s / 8 = 500 GB/s each way, 1 TB/s both ways:
+    # Q[S19 p.3]: "• 10x400 Gbps Ethernet"
+    # Q[S19 p.23]: "1 TB/s of Blackhole Ethernet"
+    # DERIVED: one port, one direction = 2 x 400 Gb/s = 800 Gb/s = 100e9 B/s
+    link_bandwidth: 800Gb/s
+    # Q[S3]: "On p150 boards, there are four QSFP-DD ports, meaning that 8 Ethernet tiles are connected"
+    # Q[S12]: "Eight cables use all 16 ports on four cards."
+    # Q[S12]: "Each QSFP-DD cable carries two Ethernet links between the two cards it joins."
+    # DERIVED: chip = 4 ports x 800 Gb/s = 3200 Gb/s = 400 GB/s per direction (the per-chip figure this file gave before)
+    links_per_chip: 4
+    energy_pj_per_bit: null   # REQUIRED-UNKNOWN: not published by Tenstorrent
+    latency_us: null          # REQUIRED-UNKNOWN: no Blackhole chip-to-chip Ethernet latency published in the sources used
+    source: "S1 (4x QSFP-DD 800G), S3/S16 (8 x 400 GbE tiles connected on p150), S12 (4-card mesh uses all ports; 2 links per cable), S19 p.3/p.23 (per-direction reading)"
+    assumptions:
+      link_bandwidth: "800 Gb/s is the port's Ethernet line rate (S1, S16) counted as payload: packet headers and CRC are not subtracted, and no Blackhole source gives the payload efficiency. Replace with the measured unidirectional payload throughput of one QSFP-DD port between two p150 cards."
+      links_per_chip: "All 4 ports of each card are cabled in the 4-card mesh (S12: eight cables use all 16 ports). Under S12's cable list each card's 4 cables go 2 each to its 2 mesh neighbours (4 Ethernet links per pair); S12's description also names diagonal C1-C3 and C2-C4 links, which its 8 cables cannot carry in addition. Replace with the number of trained ports tt-topology reports per card in the user's mesh."
+fusion:
+  # Q[S20]: "Causal scaled dot product attention. is_causal defaults to true and is mutually exclusive with attn_mask, so pass is_causal=False when supplying a mask. The implementation is FlashAttention-2."
+  # Q[S21]: "Single-chip SDPA utilization (local_seq == total_seq, arch=blackhole)."
+  # Q[S21]: "tt_back = ttnn.transformer.scaled_dot_product_attention("
+  patterns: [attn]
+  # Memory traffic overlaps compute inside TT-Metalium's FlashAttention kernel (documented on Wormhole, S23):
+  # Q[S23]: "These RISCs operate concurrently, enabling native pipelining and data movement/compute overlap within a Tensix."
+  # Q[S23]: "Within a single Tensix, the pipeline diagram of asynchronous data movement and compute in the FlashAttention op. Q, K, and V chunks are double-buffered in L1."
+  # Q[S19 p.27]: "Optimize data movement and compute overlap directly"
+  overlap: {attn: true}
+  source: "S20 (ttnn.transformer.scaled_dot_product_attention = FlashAttention-2), S21 (Tenstorrent's Blackhole nightly SDPA test), S23 (FlashAttention kernel overlaps data movement and compute, Wormhole), S19 p.27"
+  assumptions:
+    overlap: "S23 documents the overlapped, double-buffered FlashAttention kernel on Wormhole; for Blackhole it rests on the same TT-Metalium kernel structure (S19: per-core data movement kernels with asynchronous reads and writes, and overlap of data movement and compute as a design goal) and the same op (S20, S21). Replace with a Blackhole SDPA profile showing reader, compute and writer kernels running concurrently."
+    patterns: "S20, the op's API page, states the FlashAttention-2 implementation without naming an architecture; that it runs fused on Blackhole rests on Tenstorrent's Blackhole nightly test S21, which runs the op on one Blackhole chip. Replace with a Tenstorrent document that lists Blackhole among the devices the fused SDPA op supports."
+meta:
+  vendor: Tenstorrent
+  chip: "Blackhole A0 (as on the p150a / p150b card, 120 of 140 Tensix cores enabled)"
+  # Q[S19 p.3]: "• 140 Tensix++ Cores • 6nm • 745 TOPS (FP8) • 512 GB/s GDDR6"
+  process: "6nm (foundry not named in S19)"
+  # Q[S1]: "TBP (Total Board Power) | 300W | 300W | 300W"
+  tdp_w: 300
+  tdp_note: "total board power of the p150a/p150b card (TBP, includes the GDDR6 and board); S1 also lists 75 W idle"
+  source: "S1 (Specifications table, TBP row, p150a and p150b columns, total board power)"
+  datasheet_peaks:
+    # Q[S1]: "TeraFLOPS (BLOCKFP8) | 664 | 664 | 664"
+    # (120 x 4096 FLOP/cycle x 1.35e9 = 663.6e12: BLOCKFP8 at 1 fidelity phase, LoFi)
+    - {fmt: bfp8, value: 664, unit: TFLOPS, units: [fpu], source: S1}
+    # Hot Chips 2024 per-format peaks, 140-core die (S19 p.16; FP8 "745 TOPS (FP8)" on p.3, "745 TFLOPs (8-bit)" on p.5):
+    # Q[S19 p.16]: "Matrix Block FP8 FP32 745 Matrix FP8 FP32 745 Matrix BFLOAT16 FP32 373 Matrix TF32 FP32 186 Matrix INT8 INT32 186"
+    - fmt: fp8_e5m2
+      value: 745
+      unit: TFLOPS
+      units: [fpu]
+      source: S19
+      mismatch_note: "HC2024 figure for the 140-core die (S19 p.3) at an unstated clock: 745e12 / (140 x 4096) = 1.30 GHz. This file has 120 cores (current firmware, S14) at 1.35 GHz (S1): 663.6 TFLOPS, -10.9% (= 120/140 x 1.35/1.30). S19 does not say e4m3 or e5m2; both run at 1 phase here. Not tuned."
+    - fmt: bf16
+      value: 373
+      unit: TFLOPS
+      units: [fpu]
+      source: S19
+      mismatch_note: "HC2024 figure for the 140-core die at ~1.30 GHz (see fp8 entry); 373 = 745/2 confirms BF16 at 2 fidelity phases (HiFi2), as modelled. 120 cores at 1.35 GHz give 331.8 TFLOPS, -11.05%. Not tuned."
+    - fmt: tf32
+      value: 186
+      unit: TFLOPS
+      units: [fpu]
+      source: S19
+      mismatch_note: "HC2024 figure for the 140-core die at ~1.30 GHz (see fp8 entry); 186 = 745/4 confirms TF32 at 4 fidelity phases, as modelled. 120 cores at 1.35 GHz give 165.9 TFLOPS, -10.8%. Not tuned."
+    - fmt: int8
+      value: 186
+      unit: TOPS
+      units: [fpu]
+      source: S19
+      mismatch_note: "HC2024 figure for the 140-core die at ~1.30 GHz (see fp8 entry); 186 = 745/4 confirms INT8 at 4 fidelity phases, as modelled. 120 cores at 1.35 GHz give 165.9 TOPS, -10.8%. Not tuned."
+    # Q[S19 p.17]: "Vector FP32 FP32 12"
+    - fmt: fp32
+      value: 12
+      unit: TFLOPS
+      units: [sfpu]
+      source: S19
+      mismatch_note: "HC2024 vector FP32 figure for the 140-core die (140 x 64 FLOP/cycle x 1.30-1.35 GHz = 11.6-12.1 TFLOPS); 120 cores at 1.35 GHz give 10.4 TFLOPS, -13.6%. Not tuned."
+  sources:
+    S1: {title: "Blackhole PCIe Cards: Specifications (p100a/p150a/p150b), Tenstorrent documentation", kind: datasheet, url: "https://raw.githubusercontent.com/tenstorrent/tenstorrent.github.io/dd5d2b0daa90e253388b84d742dd9ba35bba871b/core/aibs/blackhole/index.md", retrieved: "2026-12-12", sha256: "acf6fcff679ba81c19af4443d2384b2cb1a69ff63131c3ca3caaae607169fb1f"}
+    S2: {title: "N. Brown and D. Arshad, A RISC-V Simulator for the Tenstorrent Tensix Architecture, arXiv:2611.04740v1, Section IV (physical Blackhole p150)", kind: paper, url: "https://arxiv.org/pdf/2611.04740v1", retrieved: "2026-12-12", sha256: "5a96c74a3bf9e7ab611b3ff011f81e4d8b04c4d2df2d155738d0378b0719e832"}
+    S3: {title: "Tenstorrent ISA documentation: Blackhole (BlackholeA0/README.md)", kind: isa_guide, url: "https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/BlackholeA0/README.md", retrieved: "2026-12-08", sha256: "77bc751d6ef08b199b3c6e2abc5fe85edbf4fa95e3acfb7d653b7e80f6ebda16"}
+    S4: {title: "Tenstorrent ISA documentation: Matrix Unit (FPU) (WormholeB0/.../MatrixUnit.md, shared with Blackhole)", kind: isa_guide, url: "https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/WormholeB0/TensixTile/TensixCoprocessor/MatrixUnit.md", retrieved: "2026-12-08", sha256: "dee0111a682c4ed6203cdf876a49f940491a1af6c0661b0e0c31756be2a8b579"}
+    S5: {title: "Tenstorrent ISA documentation: SrcA and SrcB, data types and fidelity phases (WormholeB0/.../SrcASrcB.md)", kind: isa_guide, url: "https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/WormholeB0/TensixTile/TensixCoprocessor/SrcASrcB.md", retrieved: "2026-12-08", sha256: "d6e1cce2f713a008474c550c5ddf3deff289b3a2c6fe19e5b8f81ae761eb0c49"}
+    S6: {title: "Tenstorrent ISA documentation: MVMUL (WormholeB0/.../MVMUL.md, shared with Blackhole)", kind: isa_guide, url: "https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/WormholeB0/TensixTile/TensixCoprocessor/MVMUL.md", retrieved: "2026-12-08", sha256: "8f282bddda799c29c37decaa2105207614289262aa7d0d8afcb6cdd934832869"}
+    S7: {title: "Tenstorrent ISA documentation: L1 (WormholeB0/TensixTile/L1.md, covers Wormhole and Blackhole)", kind: isa_guide, url: "https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/WormholeB0/TensixTile/L1.md", retrieved: "2026-12-08", sha256: "8093ce8d2a7bdd73ee37b21da413cbbd92b922a88035bb6b766bdd87f7a8da19"}
+    S8: {title: "Tenstorrent ISA documentation: Vector Unit (SFPU), Blackhole (BlackholeA0/.../VectorUnit.md)", kind: isa_guide, url: "https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/BlackholeA0/TensixTile/TensixCoprocessor/VectorUnit.md", retrieved: "2026-12-08", sha256: "0d5d46fe68a01b4d8b0629b6010513dc0f679819c0406b0e32dde48826588c07"}
+    S9: {title: "Tenstorrent ISA documentation: NoC, Blackhole (BlackholeA0/NoC/README.md)", kind: isa_guide, url: "https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/BlackholeA0/NoC/README.md", retrieved: "2026-12-08", sha256: "17d22b0dbc54bfa7fab2741b6fe499378bf9759f4ffc2d4751194ce7c6868ac0"}
+    S10: {title: "TT-Metal tech report: Matrix Multiplication FLOPS (tech_reports/GEMM_FLOPS/GEMM_FLOPS.md)", kind: developer_docs, url: "https://raw.githubusercontent.com/tenstorrent/tt-metal/fead8c018d9c1df738a2b626f6e8b3d877372f28/tech_reports/GEMM_FLOPS/GEMM_FLOPS.md", retrieved: "2026-12-08", sha256: "ea27f68ffc6d1e9fde5e7472444ccfd0560fb6a2af2a0cbfc67169e02d704b4e"}
+    S11: {title: "TT-Metal tech report: Matrix Engine (tech_reports/matrix_engine/matrix_engine.md)", kind: developer_docs, url: "https://raw.githubusercontent.com/tenstorrent/tt-metal/fead8c018d9c1df738a2b626f6e8b3d877372f28/tech_reports/matrix_engine/matrix_engine.md", retrieved: "2026-12-08", sha256: "3c20489153797403769deb551c4d95e11dbaccdb04f582f033157d0645f17983"}
+    S12: {title: "Blackhole Multi-Card Topologies, Tenstorrent documentation", kind: developer_docs, url: "https://raw.githubusercontent.com/tenstorrent/tenstorrent.github.io/dd5d2b0daa90e253388b84d742dd9ba35bba871b/core/aibs/blackhole/multi-card-topologies.md", retrieved: "2026-12-12", sha256: "b2856cf31876a52d879e1164254ba3746c15c0d543bdfbd80b3534923c123d37"}
+    S13: {title: "TT-QuietBox (Blackhole) user guide and specifications, Tenstorrent documentation", kind: datasheet, url: "https://raw.githubusercontent.com/tenstorrent/tenstorrent.github.io/dd5d2b0daa90e253388b84d742dd9ba35bba871b/core/systems/quietbox/quietbox-bh/index.md", retrieved: "2026-12-12", sha256: "40150217b2f467235d6683b8b792ef00f33cefad2862e46d1322dfc19cd2bbf6"}
+    S14: {title: "TT system firmware v19.5.0 release notes (p150 Tensix core count)", kind: release_notes, url: "https://raw.githubusercontent.com/tenstorrent/tt-system-firmware/5e4659f09b6c4abc012a7e047f7426af74cf1568/doc/release/release-notes-19.5.md", retrieved: "2026-12-08", sha256: "ec23d6a653ce96a19a14f70f085e01548b9e693a9cdd2778329e62b24eb6b396"}
+    S15: {title: "Tenstorrent ISA documentation: Tensix Tile, Blackhole (BlackholeA0/TensixTile/README.md)", kind: isa_guide, url: "https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/BlackholeA0/TensixTile/README.md", retrieved: "2026-12-08", sha256: "873ed162aad6c5547f7ad78ccd99a6ccbd05ab975c23f4168eacbb50eceb16a5"}
+    S16: {title: "Tenstorrent ISA documentation: Ethernet Tile, Blackhole (BlackholeA0/EthernetTile/README.md)", kind: isa_guide, url: "https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/BlackholeA0/EthernetTile/README.md", retrieved: "2026-12-08", sha256: "874be936e5f0710c440ba29cffcbaa3ea692d7f692bd9fc76e69b8e2aa48cb5b"}
+    S17: {title: "Tenstorrent ISA documentation: Matrix Unit (FPU), Blackhole stub (BlackholeA0/.../MatrixUnit.md)", kind: isa_guide, url: "https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/BlackholeA0/TensixTile/TensixCoprocessor/MatrixUnit.md", retrieved: "2026-12-08", sha256: "4aa387ff596c5e7135ec9411422ea1a60664ac2830b73f5fef7d0f41e1126bb7"}
+    S18: {title: "Tenstorrent ISA documentation: Unpacker format conversion (WormholeB0/.../Unpackers/FormatConversion.md)", kind: isa_guide, url: "https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/WormholeB0/TensixTile/TensixCoprocessor/Unpackers/FormatConversion.md", retrieved: "2026-12-08", sha256: "abcc546b3e31ecdd55c87f38365960c2b863d3f03e3bd02e92940b7f09ab2d02"}
+    S19: {title: "Blackhole & TT-Metalium: The Standalone AI Computer and its Programming Model (J. Vasiljevic, D. Capalija, Tenstorrent; Hot Chips 2024)", kind: talk, url: "https://hc2024.hotchips.org/assets/program/conference/day1/88_HC2024.Tenstorrent.Jasmina.Davor.v7.pdf", retrieved: "2026-12-08", sha256: "e4972f7f14b8b64f89208b499a5eb2152f5dfdfcd27d8a29c885df5c3df5d93c"}
+    S20: {title: "TT-NN API: ttnn.transformer.scaled_dot_product_attention, Tenstorrent documentation", kind: developer_docs, url: "https://docs.tenstorrent.com/tt-metal/latest/ttnn/ttnn/api/ttnn.transformer.scaled_dot_product_attention.html", retrieved: "2026-12-08", sha256: "0a71665d1dfdd98176cb592a91a2d5b4a4eced9ebd70b27910db02da247cf0d2"}
+    S21: {title: "TT-Metal Blackhole nightly test: tests/nightly/blackhole/sdpa/test_scaled_dot_product_attention_sprint.py", kind: vendor_code, url: "https://raw.githubusercontent.com/tenstorrent/tt-metal/fead8c018d9c1df738a2b626f6e8b3d877372f28/tests/nightly/blackhole/sdpa/test_scaled_dot_product_attention_sprint.py", retrieved: "2026-12-08", sha256: "75ffbe5e91e953f807e8567114207a5b0ddb5d3559a06ea1d9804b8a71245264"}
+    S23: {title: "TT-Metal tech report: FlashAttention on Tenstorrent's Wormhole Architecture (C. Glagovich)", kind: developer_docs, url: "https://raw.githubusercontent.com/tenstorrent/tt-metal/fead8c018d9c1df738a2b626f6e8b3d877372f28/tech_reports/FlashAttention/FlashAttention.md", retrieved: "2026-12-08", sha256: "db533642f289491929bca00cbc06fed19423290fdc5db51d72537449264e3f5a"}
+    S24: {title: "Tenstorrent ISA documentation: SFPARECIP, Blackhole (BlackholeA0/.../SFPARECIP.md)", kind: isa_guide, url: "https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/BlackholeA0/TensixTile/TensixCoprocessor/SFPARECIP.md", retrieved: "2026-12-08", sha256: "3301004855a166e867c7896b3fabc3f69ae7f508369ea49a623cc3a23e1629df"}
+    S22: {title: "TT-Metal Blackhole core descriptor: tt_metal/core_descriptors/blackhole_140_arch.yaml", kind: vendor_code, url: "https://raw.githubusercontent.com/tenstorrent/tt-metal/fead8c018d9c1df738a2b626f6e8b3d877372f28/tt_metal/core_descriptors/blackhole_140_arch.yaml", retrieved: "2026-12-08", sha256: "a74bbec1be32402cf0033550085f3364d9b31be62d314a7bde525d0748400348"}
+  omitted:
+    - {what: "SrcA / SrcB / Dst register files", why: "capacities documented in the shared Wormhole tree (S5) but no bandwidth figure for them as a memory level"}
+    - {what: "on-chip NoC (2 NoCs, 2D torus, 512-bit flits)", why: "the schema has no on-chip network level; S9 gives 512-bit flits at 1.35 GHz, S19 p.13 gives 83 GB/s per NoC link and 333 GB/s SRAM<->NoC per core"}
+    - {what: "exact SFPU rates of exp, rsqrt and div", why: "Blackhole's SFPARECIP (IPC 1) returns only an approximation of 1/x or e^x for 0 <= x < 2 (S8, S24); full-range exp, FP32-accurate div and rsqrt are multi-instruction sequences whose length no fetched source states, so sfpu.vector_rates carries issue-limit upper bounds (see its assumptions)"}
+    - {what: "matrix-unit element-wise and reduce path as a vector unit", why: "the FPU also executes element-wise add/sub/mul (8x16 per cycle) and 16x16 reductions (S11), which TT-Metalium uses for binary and reduce ops; how the evaluator would choose between two vector units is not defined, so every vector class is routed to the SFPU (see sfpu assumptions)"}
+    - {what: "fp32 matmul rate", why: "the FPU multiplies at most 19-bit inputs (S4, shared with Blackhole per S17); FP32 inputs run as TF32 (tf32 key) or element-wise on the SFPU; no FP32 matmul rate is published"}
+    - {what: "16 SiFive x280 'Big RISC-V' CPU cores (4 clusters, 2 MiB L3 each, S3)", why: "no FLOP rate published for them; they run Linux and host code, not the Tensix tensor kernels this preset models"}
+    - {what: "Ethernet-tile L1 (512 KiB each) and baby-RISC-V local memories", why: "not on the tensor data path; no bandwidth level to model"}
+    - {what: "package.area_mm2 (die area)", why: "not published in any Tenstorrent source found"}
+    - {what: "per-format peaks of the earlier 140-core p150 configuration as printed on the vendor's spec page before firmware v19.5.0", why: "earlier versions of the vendor page were not fetched; the current page (S1) publishes only BLOCKFP8 for 120 cores, and the 140-core figures used here come from HC2024 (S19)"}

@@ -1,0 +1,28 @@
+{
+  "name": "streamed BF16 addition",
+  "phase": "decode",
+  "batch": 1,
+  "seq_len": 1,
+  "tokens_per_step": 1,
+  "meta": {"precision": {"weights": "bf16", "activations": "bf16", "kv_cache": "bf16", "compute": "bf16"}},
+  "tensors": [
+    {"name": "left", "cls": "activation", "bytes": 1048576, "fmt": "bf16"},
+    {"name": "right", "cls": "activation", "bytes": 1048576, "fmt": "bf16"},
+    {"name": "sum", "cls": "activation", "bytes": 1048576, "fmt": "bf16"}
+  ],
+  "ops": [
+    {
+      "name": "add",
+      "kind": "vector",
+      "phase": "decode",
+      "compute_fmt": "bf16",
+      "flops": 524288,
+      "vector_ops": {"add": 524288},
+      "accesses": [
+        {"tensor": "left", "read_bytes": 1048576},
+        {"tensor": "right", "read_bytes": 1048576},
+        {"tensor": "sum", "write_bytes": 1048576}
+      ]
+    }
+  ]
+}

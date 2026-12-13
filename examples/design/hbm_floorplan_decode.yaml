@@ -1,0 +1,11 @@
+# The hypothetical design obtains its memory interface from the fabric catalog.
+hardware:
+  extends: fabric_hbm
+  floorplan: ../floorplans/hbm.yaml
+workload:
+  model: ../models/Llama-3.2-1B.config.json
+  phase: decode
+  batch: 1
+  context: 4096
+  parallelism:
+    tp: 4

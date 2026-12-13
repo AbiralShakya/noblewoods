@@ -1,0 +1,1195 @@
+{
+ "preset_values": {
+  "temp_c": 50,
+  "sram": {
+   "leakage_w": 1.1564079705383727,
+   "energy_pj_per_bit": 0.27360696032336895,
+   "area_mm2": 184.11164006399997,
+   "random_access_efficiency": 0.585646484375
+  },
+  "acc": {
+   "leakage_w": 0.28805090378247783,
+   "energy_pj_per_bit": 0.08114336718749998,
+   "random_access_efficiency": null
+  },
+  "notes": {
+   "leakage_w": "structural model at 50 C, the self-consistent SRAM junction temperature of a decode step (45 C ambient + HotSpot R_th x tile power, 48-50 C; effect.thermal_operating_point); 25-105 C values in preset_leakage (105 C: sram 2.72 W, acc 0.68 W)",
+   "sram.energy_pj_per_bit": "openram backend 32 KB bank = 4 x 1024x64 single banks (analytical x 0.170 read ratio from 2 SPICE points) + intra-bank wiring 0.0297 pJ/b (docs/backends/OPENRAM.md, 32 KiB 4 x 1024 row); the bank-to-port wire stays on the sram_bus link",
+   "acc.energy_pj_per_bit": "openram backend 256x32 bank (1 KiB, SPICE energy), 8 per 8 KiB macro",
+   "acc.random_access_efficiency": "acc holds psum/output only (meta.residency): no gathers; leave 1.0",
+   "sram.area_mm2": "512 x OpenRAM 32 KB (4 x 64x1024 FreePDK45 layout, placement bbox)"
+  }
+ },
+ "what": "FreePDK45/OpenRAM-derived values for the tile presets' sram and acc levels: leakage from a structural model (cells x ngspice cell leakage + per-column/per-row/fixed periphery from block-split full-macro DC operating points), the energy calibration re-derived with DC leakage, OpenRAM area, and a bank-conflict model for random_access_efficiency",
+ "code": "noblewoods/derivations/sram_openram.py",
+ "cell": {
+  "temps_c": [
+   25,
+   35,
+   45,
+   55,
+   65,
+   75,
+   85,
+   95,
+   105,
+   115,
+   125
+  ],
+  "column_rows": 256,
+  "bitlines_vdd_w": [
+   5.27497194e-09,
+   6.27921575e-09,
+   7.46156116e-09,
+   8.83902784e-09,
+   1.04284629e-08,
+   1.22464258e-08,
+   1.43090972e-08,
+   1.66322114e-08,
+   1.92310556e-08,
+   2.2120546e-08,
+   2.53154698e-08
+  ],
+  "vdd_supply_only_w": [
+   3.91321505e-09,
+   4.60754363e-09,
+   5.42295374e-09,
+   6.3707378e-09,
+   7.46204844e-09,
+   8.70782993e-09,
+   1.01187665e-08,
+   1.17052469e-08,
+   1.34773883e-08,
+   1.54451317e-08,
+   1.76184961e-08
+  ],
+  "one_seconds": 0.0,
+  "column_floating_w_per_cell": [
+   4.04222057e-09,
+   4.77856897e-09,
+   5.64638507e-09,
+   6.65856424e-09,
+   7.82796889e-09,
+   9.16743777e-09,
+   1.06894873e-08,
+   1.24064928e-08,
+   1.43305063e-08,
+   1.64734815e-08,
+   1.88474525e-08
+  ],
+  "column_bitline_v": [
+   0.0635443676,
+   0.0639248973,
+   0.0643162764,
+   0.0647185969,
+   0.0651317276,
+   0.065555491,
+   0.0659897273,
+   0.0664343241,
+   0.06688925,
+   0.067354617,
+   0.0678308042
+  ],
+  "col_seconds": 29.5,
+  "boundary_area_um2": 0.9482249999999999,
+  "netlist_sha256": "77c530da6a8f570b4b20a9628d733b3bf7b1f99b51e89212b8a26340f81d6ff0"
+ },
+ "periphery_fit": {
+  "temps_c": [
+   25,
+   65,
+   105
+  ],
+  "per_col_w": [
+   3.1392181368749886e-08,
+   4.856315041249997e-08,
+   7.77420301874998e-08
+  ],
+  "per_bit_w": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "per_row_w": [
+   1.946770625e-08,
+   3.42395e-08,
+   5.9119775e-08
+  ],
+  "per_dff_bit_w": [
+   4.74845125e-08,
+   7.6845775e-08,
+   1.26575375e-07
+  ],
+  "fixed_w": [
+   7.041873e-07,
+   1.2603021e-06,
+   2.1793787e-06
+  ],
+  "n_macros": [
+   1,
+   1,
+   1
+  ]
+ },
+ "periphery_tscale": {
+  "temps_c": [
+   25,
+   65,
+   105
+  ],
+  "factor": [
+   1.0,
+   1.7035137076485072,
+   2.879329145027679
+  ],
+  "periphery_w": [
+   1.6608553055000002e-06,
+   2.8292897793399995e-06,
+   4.7821490868000005e-06
+  ],
+  "macro": "w8_d16"
+ },
+ "leakage_validation": {
+  "rows": [
+   {
+    "macro": "w8_d16",
+    "temp_c": 25,
+    "spice_w": 2.676172e-06,
+    "model_w": 2.6620008454499986e-06,
+    "rel_err": -0.00529530783148513,
+    "array_block_spice_w": 8.32033e-07,
+    "array_block_cell_model_w": 8.178619454499989e-07,
+    "array_block_rel_err": -0.01703184194617413,
+    "cells_share_model": 0.38141110895416164,
+    "settling_rel": -0.006809376066980399,
+    "openram_reported_w": null,
+    "calibrated_analytical_w": null
+   },
+   {
+    "macro": "w8_d16",
+    "temp_c": 65,
+    "spice_w": 4.818988e-06,
+    "model_w": 4.80110372396e-06,
+    "rel_err": -0.0037112099137827093,
+    "array_block_spice_w": 1.577453e-06,
+    "array_block_cell_model_w": 1.5595681239599998e-06,
+    "array_block_rel_err": -0.011337818648162634,
+    "cells_share_model": 0.414425168681604,
+    "settling_rel": -0.0038055590640999615
+   },
+   {
+    "macro": "w8_d16",
+    "temp_c": 105,
+    "spice_w": 8.433205e-06,
+    "model_w": 8.410890254699995e-06,
+    "rel_err": -0.002646057495341858,
+    "array_block_spice_w": 2.839088e-06,
+    "array_block_cell_model_w": 2.816774154699997e-06,
+    "array_block_rel_err": -0.007859511681217124,
+    "cells_share_model": 0.4340867378646146,
+    "settling_rel": -0.00287106560140149
+   }
+  ],
+  "max_abs_rel_err": 0.00529530783148513,
+  "max_abs_loo_rel_err": null,
+  "max_abs_array_block_rel_err": 0.01703184194617413,
+  "macros": [
+   "w8_d16"
+  ]
+ },
+ "openram_leakage_is_not_dc": {
+  "finding": "OpenRAM 1.2.48 measures 'leakage' as the average VDD power over [T, 2T] of a UIC transient started with every node at 0 V (characterizer/delay.py write_power_stimulus, stimuli.py gen_meas_power; T = the last period its min-period search tried, 1.3-2.0 ns), with the bank deselected so the precharge is off and the bitlines float: power-up settling plus the sense-amplifier crowbar of floating bitlines, not leakage. Its own logs show the trimmed netlist (fewer devices) 'leaking' more than the full one (w32_d256: 0.393 vs 0.251 mW), and the four values are not monotonic in size (8k cells 251 uW, 16k cells 159 uW).",
+  "reproduction": [
+   {
+    "macro": "w32_d256",
+    "period_ns": 1.406,
+    "openram_window_w": 0.0002524914,
+    "floating_windows": [
+     {
+      "from_ns": 3.0,
+      "to_ns": 5.0,
+      "avg_power_w": 0.0002018296
+     },
+     {
+      "from_ns": 8.0,
+      "to_ns": 10.0,
+      "avg_power_w": 0.0001922704
+     },
+     {
+      "from_ns": 18.0,
+      "to_ns": 20.0,
+      "avg_power_w": 0.0001746657
+     },
+     {
+      "from_ns": 48.0,
+      "to_ns": 50.0,
+      "avg_power_w": 0.0001322824
+     },
+     {
+      "from_ns": 98.0,
+      "to_ns": 100.0,
+      "avg_power_w": 9.046479e-05
+     }
+    ],
+    "floating_probe_end": {
+     "wl_en0": 2.06591e-05,
+     "p_en_bar0": 0.9999956,
+     "s_en0": 1.692267e-05,
+     "w_en0": 1.280243e-05,
+     "bl_0_0": 0.04413459
+    }
+   }
+  ],
+  "table_points": {
+   "freepdk45_w32_d256_b1_1rw_spice": 29.135033697420408,
+   "freepdk45_w32_d1024_b1_1rw_spice": 15.075685934604579,
+   "freepdk45_w32_d512_b1_1rw_spice": 9.307419127988746,
+   "freepdk45_w64_d256_b1_1rw_spice_dc15": 43.785818585363
+  }
+ },
+ "preset_leakage": {
+  "sram": {
+   "sub_banks": 2048,
+   "sub_bank": {
+    "words": 1024,
+    "word_bits": 64,
+    "rows": 256,
+    "cols": 256,
+    "words_per_row": 4
+   },
+   "model": {
+    "25C_precharged": {
+     "leakage_w": 0.7554248236302746,
+     "parts_w": {
+      "cells": 0.7210935292576155,
+      "column_periphery": 0.01645854398545915,
+      "row_periphery": 0.010206684774399986,
+      "data_dff": 0.0062238900224000065,
+      "fixed": 0.001442175590399999
+     },
+     "periphery_extrapolated": false
+    },
+    "25C_floating_lower_bound": {
+     "leakage_w": 0.5896591879916954,
+     "parts_w": {
+      "cells": 0.5553278936190362,
+      "column_periphery": 0.01645854398545915,
+      "row_periphery": 0.010206684774399986,
+      "data_dff": 0.0062238900224000065,
+      "fixed": 0.001442175590399999
+     },
+     "periphery_extrapolated": false
+    },
+    "45C_precharged": {
+     "leakage_w": 1.0635596533908926,
+     "parts_w": {
+      "cells": 1.0197058720092151,
+      "column_periphery": 0.020470765881587135,
+      "row_periphery": 0.013536020919758078,
+      "data_dff": 0.007917642994252978,
+      "fixed": 0.0019293515860793514
+     },
+     "periphery_extrapolated": false
+    },
+    "45C_floating_lower_bound": {
+     "leakage_w": 0.8195648226732893,
+     "parts_w": {
+      "cells": 0.7757110412916118,
+      "column_periphery": 0.020470765881587135,
+      "row_periphery": 0.013536020919758078,
+      "data_dff": 0.007917642994252978,
+      "fixed": 0.0019293515860793514
+     },
+     "periphery_extrapolated": false
+    },
+    "50C_precharged": {
+     "leakage_w": 1.1564079705383727,
+     "parts_w": {
+      "cells": 1.1097802036433642,
+      "column_periphery": 0.02161821148699254,
+      "row_periphery": 0.014525884799693918,
+      "data_dff": 0.008408710816922925,
+      "fixed": 0.0020749597913993062
+     },
+     "periphery_extrapolated": false
+    },
+    "50C_floating_lower_bound": {
+     "leakage_w": 0.8890019026862832,
+     "parts_w": {
+      "cells": 0.8423741357912745,
+      "column_periphery": 0.02161821148699254,
+      "row_periphery": 0.014525884799693918,
+      "data_dff": 0.008408710816922925,
+      "fixed": 0.0020749597913993062
+     },
+     "periphery_extrapolated": false
+    },
+    "65C_precharged": {
+     "leakage_w": 1.4809229069844891,
+     "parts_w": {
+      "cells": 1.4248570428834204,
+      "column_periphery": 0.02546107700346878,
+      "row_periphery": 0.017951358975999993,
+      "data_dff": 0.010072329420800014,
+      "fixed": 0.0025810987007999987
+     },
+     "periphery_extrapolated": false
+    },
+    "65C_floating_lower_bound": {
+     "leakage_w": 1.1314870094145333,
+     "parts_w": {
+      "cells": 1.0754211453134646,
+      "column_periphery": 0.02546107700346878,
+      "row_periphery": 0.017951358975999993,
+      "data_dff": 0.010072329420800014,
+      "fixed": 0.0025810987007999987
+     },
+     "periphery_extrapolated": false
+    },
+    "85C_precharged": {
+     "leakage_w": 2.026881483326537,
+     "parts_w": {
+      "cells": 1.954757434023116,
+      "column_periphery": 0.03221449167856762,
+      "row_periphery": 0.023588482948605258,
+      "data_dff": 0.012926904342317455,
+      "fixed": 0.0033941703339308437
+     },
+     "periphery_extrapolated": false
+    },
+    "85C_floating_lower_bound": {
+     "leakage_w": 1.5406659963294418,
+     "parts_w": {
+      "cells": 1.4685419470260206,
+      "column_periphery": 0.03221449167856762,
+      "row_periphery": 0.023588482948605258,
+      "data_dff": 0.012926904342317455,
+      "fixed": 0.0033941703339308437
+     },
+     "periphery_extrapolated": false
+    },
+    "105C_precharged": {
+     "leakage_w": 2.719630422116761,
+     "parts_w": {
+      "cells": 2.626821564869017,
+      "column_periphery": 0.04075921352294396,
+      "row_periphery": 0.030995788595199962,
+      "data_dff": 0.016590487551999985,
+      "fixed": 0.004463367577599998
+     },
+     "periphery_extrapolated": false
+    },
+    "105C_floating_lower_bound": {
+     "leakage_w": 2.0615608687376383,
+     "parts_w": {
+      "cells": 1.9687520114898942,
+      "column_periphery": 0.04075921352294396,
+      "row_periphery": 0.030995788595199962,
+      "data_dff": 0.016590487551999985,
+      "fixed": 0.004463367577599998
+     },
+     "periphery_extrapolated": false
+    }
+   },
+   "openram_backend_w": 2.8127956043968165,
+   "openram_backend_basis": "table:analytical_calibrated",
+   "preset_w": 0.0
+  },
+  "acc": {
+   "sub_banks": 512,
+   "sub_bank": {
+    "words": 2048,
+    "word_bits": 32,
+    "rows": 256,
+    "cols": 256,
+    "words_per_row": 8
+   },
+   "model": {
+    "25C_precharged": {
+     "leakage_w": 0.18807821965476865,
+     "parts_w": {
+      "cells": 0.18027338231440387,
+      "column_periphery": 0.004114635996364788,
+      "row_periphery": 0.0025516711935999964,
+      "data_dff": 0.0007779862528000008,
+      "fixed": 0.00036054389759999976
+     },
+     "periphery_extrapolated": false
+    },
+    "25C_floating_lower_bound": {
+     "leakage_w": 0.14663681074512383,
+     "parts_w": {
+      "cells": 0.13883197340475906,
+      "column_periphery": 0.004114635996364788,
+      "row_periphery": 0.0025516711935999964,
+      "data_dff": 0.0007779862528000008,
+      "fixed": 0.00036054389759999976
+     },
+     "periphery_extrapolated": false
+    },
+    "45C_precharged": {
+     "leakage_w": 0.26490020797344155,
+     "parts_w": {
+      "cells": 0.2549264680023038,
+      "column_periphery": 0.005117691470396784,
+      "row_periphery": 0.0033840052299395195,
+      "data_dff": 0.0009897053742816222,
+      "fixed": 0.00048233789651983786
+     },
+     "periphery_extrapolated": false
+    },
+    "45C_floating_lower_bound": {
+     "leakage_w": 0.20390150029404072,
+     "parts_w": {
+      "cells": 0.19392776032290296,
+      "column_periphery": 0.005117691470396784,
+      "row_periphery": 0.0033840052299395195,
+      "data_dff": 0.0009897053742816222,
+      "fixed": 0.00048233789651983786
+     },
+     "periphery_extrapolated": false
+    },
+    "50C_precharged": {
+     "leakage_w": 0.28805090378247783,
+     "parts_w": {
+      "cells": 0.27744505091084104,
+      "column_periphery": 0.005404552871748135,
+      "row_periphery": 0.0036314711999234795,
+      "data_dff": 0.0010510888521153656,
+      "fixed": 0.0005187399478498266
+     },
+     "periphery_extrapolated": false
+    },
+    "50C_floating_lower_bound": {
+     "leakage_w": 0.22119938681945545,
+     "parts_w": {
+      "cells": 0.21059353394781863,
+      "column_periphery": 0.005404552871748135,
+      "row_periphery": 0.0036314711999234795,
+      "data_dff": 0.0010510888521153656,
+      "fixed": 0.0005187399478498266
+     },
+     "periphery_extrapolated": false
+    },
+    "65C_precharged": {
+     "leakage_w": 0.3689716855685223,
+     "parts_w": {
+      "cells": 0.3562142607208551,
+      "column_periphery": 0.006365269250867195,
+      "row_periphery": 0.004487839743999998,
+      "data_dff": 0.0012590411776000018,
+      "fixed": 0.0006452746751999997
+     },
+     "periphery_extrapolated": false
+    },
+    "65C_floating_lower_bound": {
+     "leakage_w": 0.2816127111760333,
+     "parts_w": {
+      "cells": 0.26885528632836614,
+      "column_periphery": 0.006365269250867195,
+      "row_periphery": 0.004487839743999998,
+      "data_dff": 0.0012590411776000018,
+      "fixed": 0.0006452746751999997
+     },
+     "periphery_extrapolated": false
+    },
+    "85C_precharged": {
+     "leakage_w": 0.5051045077888446,
+     "parts_w": {
+      "cells": 0.488689358505779,
+      "column_periphery": 0.008053622919641904,
+      "row_periphery": 0.0058971207371513144,
+      "data_dff": 0.0016158630427896819,
+      "fixed": 0.0008485425834827109
+     },
+     "periphery_extrapolated": false
+    },
+    "85C_floating_lower_bound": {
+     "leakage_w": 0.38355063603957074,
+     "parts_w": {
+      "cells": 0.36713548675650515,
+      "column_periphery": 0.008053622919641904,
+      "row_periphery": 0.0058971207371513144,
+      "data_dff": 0.0016158630427896819,
+      "fixed": 0.0008485425834827109
+     },
+     "periphery_extrapolated": false
+    },
+    "105C_precharged": {
+     "leakage_w": 0.6778337945851902,
+     "parts_w": {
+      "cells": 0.6567053912172542,
+      "column_periphery": 0.01018980338073599,
+      "row_periphery": 0.0077489471487999905,
+      "data_dff": 0.002073810943999998,
+      "fixed": 0.0011158418943999996
+     },
+     "periphery_extrapolated": false
+    },
+    "105C_floating_lower_bound": {
+     "leakage_w": 0.5133164062404095,
+     "parts_w": {
+      "cells": 0.49218800287247355,
+      "column_periphery": 0.01018980338073599,
+      "row_periphery": 0.0077489471487999905,
+      "data_dff": 0.002073810943999998,
+      "fixed": 0.0011158418943999996
+     },
+     "periphery_extrapolated": false
+    }
+   },
+   "openram_backend_w": 0.7029461488433725,
+   "openram_backend_basis": "table:analytical_calibrated",
+   "preset_w": 0.0
+  },
+  "acc_note": "acc banking is not stated in the presets (256 columns x 4 B, read + write per cycle): taken as 512 x 8 KiB macros of 2048 x 32 b (256 x 256 cells, OpenRAM's deepest 32-bit bank), two per column (one read, one written). Leakage is dominated by the cell count, so the banking choice moves it by the periphery share only."
+ },
+ "energy": {
+  "points": [
+   {
+    "macro": "freepdk45_w32_d256_b1_1rw",
+    "period_ns": 1.40625,
+    "openram_leakage_w": 0.0002507361,
+    "dc_leakage_w": 5.307813924978e-05,
+    "dc_leakage_basis": "structural model",
+    "analytical_read_pj": 13.13869,
+    "analytical_write_pj": 13.13869,
+    "read_total_pj": 2.949185390625,
+    "read_dyn_table_pj": 2.5965877499999994,
+    "read_dyn_dc_pj": 2.8745442573049966,
+    "read_ratio_table": 0.19762912055920334,
+    "read_ratio_dc": 0.2187846929416096,
+    "write_total_pj": 3.5610996093750003,
+    "write_dyn_table_pj": 3.20850196875,
+    "write_dyn_dc_pj": 3.486458476054997,
+    "write_ratio_table": 0.24420257793965758,
+    "write_ratio_dc": 0.26535815032206383
+   },
+   {
+    "macro": "freepdk45_w64_d256_b1_1rw",
+    "period_ns": 2.03125,
+    "openram_leakage_w": 0.000749657,
+    "dc_leakage_w": 9.989463671282e-05,
+    "dc_leakage_basis": "structural model",
+    "analytical_read_pj": 25.26679,
+    "analytical_write_pj": 25.26679,
+    "read_total_pj": 5.219574140624999,
+    "read_dyn_table_pj": 3.6968333593749994,
+    "read_dyn_dc_pj": 5.016663159802084,
+    "read_ratio_table": 0.14631195175069722,
+    "read_ratio_dc": 0.19854770470653707,
+    "write_total_pj": 8.035958124999999,
+    "write_dyn_table_pj": 6.513217343749999,
+    "write_dyn_dc_pj": 7.833047144177083,
+    "write_ratio_table": 0.2577777922620958,
+    "write_ratio_dc": 0.3100135452179356
+   }
+  ],
+  "read_ratio_dc": {
+   "ratio": 0.20842072499749414,
+   "n": 2,
+   "rel_err": 0.04972618699143316,
+   "points": [
+    0.2187846929416096,
+    0.19854770470653707
+   ]
+  },
+  "write_ratio_dc": {
+   "ratio": 0.2868180972913266,
+   "n": 2,
+   "rel_err": 0.0808716330861401,
+   "points": [
+    0.26535815032206383,
+    0.3100135452179356
+   ]
+  },
+  "preset_banks": [
+   {
+    "level": "sram",
+    "bank_words": 1024,
+    "sub_banks": 4,
+    "read_pj_per_bit": 0.24390696032336895,
+    "write_pj_per_bit": 0.3598791574719853,
+    "basis": "table:analytical_calibrated",
+    "model_rel_err": {
+     "model_rel": 0.16496456715518115
+    },
+    "max_freq_ghz": 0.5110898515157498,
+    "area_mm2_per_bank": 0.35959304699999994
+   },
+   {
+    "level": "sram",
+    "bank_words": 512,
+    "sub_banks": 8,
+    "read_pj_per_bit": 0.12538462060529137,
+    "write_pj_per_bit": 0.18500214821074742,
+    "basis": "table:analytical_calibrated",
+    "model_rel_err": {
+     "model_rel": 0.16496456715518115
+    },
+    "max_freq_ghz": 0.5144434594653282,
+    "area_mm2_per_bank": 0.382880586
+   },
+   {
+    "level": "sram",
+    "bank_words": 256,
+    "sub_banks": 16,
+    "read_pj_per_bit": 0.05776302124023436,
+    "write_pj_per_bit": 0.10176902099609374,
+    "basis": "table:spice_full",
+    "model_rel_err": {
+     "model_rel": 0.0
+    },
+    "max_freq_ghz": 0.49230769230769234,
+    "area_mm2_per_bank": 0.7116366796000001
+   },
+   {
+    "level": "acc",
+    "bank_words": 2048,
+    "sub_banks": 1,
+    "read_pj_per_bit": 0.48482007708917313,
+    "write_pj_per_bit": 0.7153409670516804,
+    "basis": "table:analytical_calibrated",
+    "model_rel_err": {
+     "model_rel": 0.16496456715518115
+    },
+    "max_freq_ghz": 0.5318940517131345,
+    "area_mm2_per_bank": 0.08953248211874999
+   },
+   {
+    "level": "acc",
+    "bank_words": 1024,
+    "sub_banks": 2,
+    "read_pj_per_bit": 0.24781658930999093,
+    "write_pj_per_bit": 0.3656477258796609,
+    "basis": "table:analytical_calibrated",
+    "model_rel_err": {
+     "model_rel": 0.16496456715518115
+    },
+    "max_freq_ghz": 0.6095238095238096,
+    "area_mm2_per_bank": 0.0974297427375
+   },
+   {
+    "level": "acc",
+    "bank_words": 512,
+    "sub_banks": 4,
+    "read_pj_per_bit": 0.1308403946055726,
+    "write_pj_per_bit": 0.1930520183250553,
+    "basis": "table:analytical_calibrated",
+    "model_rel_err": {
+     "model_rel": 0.16496456715518115
+    },
+    "max_freq_ghz": 0.6736842105263158,
+    "area_mm2_per_bank": 0.1067360046
+   },
+   {
+    "level": "acc",
+    "bank_words": 256,
+    "sub_banks": 8,
+    "read_pj_per_bit": 0.08114336718749998,
+    "write_pj_per_bit": 0.1002656865234375,
+    "basis": "table:spice_full",
+    "model_rel_err": {
+     "model_rel": 0.0
+    },
+    "max_freq_ghz": 0.7112375533428166,
+    "area_mm2_per_bank": 0.11896121159999999
+   }
+  ],
+  "horowitz_pj_per_bit": {
+   "sram": 0.3125,
+   "acc": 0.15625
+  }
+ },
+ "area": {
+  "cell_area_um2": 0.9482249999999999,
+  "macros": [
+   {
+    "macro": "freepdk45_w32_d256_b1_1rw",
+    "rows": 64,
+    "cols": 128,
+    "cells": 8192,
+    "area_um2": 14870.151450000001,
+    "um2_per_bit": 1.8152040344238283,
+    "array_efficiency": 0.522379292915675
+   },
+   {
+    "macro": "freepdk45_w32_d512_b1_1rw",
+    "rows": 128,
+    "cols": 128,
+    "cells": 16384,
+    "area_um2": 26684.001149999996,
+    "um2_per_bit": 1.6286621795654295,
+    "array_efficiency": 0.5822109777566098
+   },
+   {
+    "macro": "freepdk45_w32_d1024_b1_1rw",
+    "rows": 128,
+    "cols": 256,
+    "cells": 32768,
+    "area_um2": 48714.871368750006,
+    "um2_per_bit": 1.486659892845154,
+    "array_efficiency": 0.6378224128891355
+   },
+   {
+    "macro": "freepdk45_w32_d2048_b1_1rw",
+    "rows": 256,
+    "cols": 256,
+    "cells": 65536,
+    "area_um2": 89532.48211875,
+    "um2_per_bit": 1.3661572588920594,
+    "array_efficiency": 0.6940818810046813
+   },
+   {
+    "macro": "freepdk45_w64_d256_b1_1rw",
+    "rows": 128,
+    "cols": 128,
+    "cells": 16384,
+    "area_um2": 44477.292475,
+    "um2_per_bit": 2.7146784957885743,
+    "array_efficiency": 0.34929550643696183
+   },
+   {
+    "macro": "freepdk45_w64_d512_b1_1rw",
+    "rows": 128,
+    "cols": 256,
+    "cells": 32768,
+    "area_um2": 47860.073249999994,
+    "um2_per_bit": 1.4605735244750975,
+    "array_efficiency": 0.6492141505445773
+   },
+   {
+    "macro": "freepdk45_w64_d1024_b1_1rw",
+    "rows": 256,
+    "cols": 256,
+    "cells": 65536,
+    "area_um2": 89898.26175,
+    "um2_per_bit": 1.3717386131286622,
+    "array_efficiency": 0.6912577884188066
+   },
+   {
+    "macro": "freepdk45_w128_d256_b1_1rw",
+    "rows": 128,
+    "cols": 256,
+    "cells": 32768,
+    "area_um2": 88519.364525,
+    "um2_per_bit": 2.701396622467041,
+    "array_efficiency": 0.35101287686294536
+   },
+   {
+    "macro": "freepdk45_w128_d512_b1_1rw",
+    "rows": 256,
+    "cols": 256,
+    "cells": 65536,
+    "area_um2": 160590.490925,
+    "um2_per_bit": 2.4504164264678954,
+    "array_efficiency": 0.3869648398361417
+   },
+   {
+    "macro": "freepdk45_w128_d1024_b1_1rw",
+    "rows": 256,
+    "cols": 512,
+    "cells": 131072,
+    "area_um2": 168384.38535,
+    "um2_per_bit": 1.2846709087371826,
+    "array_efficiency": 0.7381073188090596
+   },
+   {
+    "macro": "freepdk45_w256_d256_b1_1rw",
+    "rows": 256,
+    "cols": 256,
+    "cells": 65536,
+    "area_um2": 338435.67059999995,
+    "um2_per_bit": 5.164118508911132,
+    "array_efficiency": 0.1836179782403823
+   }
+  ],
+  "levels": {
+   "sram": [
+    {
+     "sub_banks": 4,
+     "bank_words": 1024,
+     "area_mm2": 184.11164006399997,
+     "array_efficiency": 0.6912577884188067,
+     "intel_cell_same_efficiency_mm2": 67.18091957303804
+    },
+    {
+     "sub_banks": 8,
+     "bank_words": 512,
+     "area_mm2": 196.034860032,
+     "array_efficiency": 0.6492141505445772,
+     "intel_cell_same_efficiency_mm2": 71.53161071588707
+    },
+    {
+     "sub_banks": 16,
+     "bank_words": 256,
+     "area_mm2": 364.35797995520005,
+     "array_efficiency": 0.3492955064369618,
+     "intel_cell_same_efficiency_mm2": 132.95142088059188
+    }
+   ],
+   "acc": [
+    {
+     "sub_banks": 1,
+     "bank_words": 2048,
+     "area_mm2": 45.840630844799996,
+     "array_efficiency": 0.6940818810046813,
+     "intel_cell_same_efficiency_mm2": 16.72689316596884
+    },
+    {
+     "sub_banks": 2,
+     "bank_words": 1024,
+     "area_mm2": 49.8840282816,
+     "array_efficiency": 0.6378224128891355,
+     "intel_cell_same_efficiency_mm2": 18.202297751518476
+    },
+    {
+     "sub_banks": 4,
+     "bank_words": 512,
+     "area_mm2": 54.6488343552,
+     "array_efficiency": 0.5822109777566097,
+     "intel_cell_same_efficiency_mm2": 19.94093879290169
+    },
+    {
+     "sub_banks": 8,
+     "bank_words": 256,
+     "area_mm2": 60.908140339199996,
+     "array_efficiency": 0.522379292915675,
+     "intel_cell_same_efficiency_mm2": 22.224911342100455
+    }
+   ]
+  },
+  "preset_sram_area_mm2": 87.6,
+  "preset_formula": "16 MiB x 8 x 0.346 um2 (Intel 45 nm, Mistry IEDM 2007) / 0.53"
+ },
+ "bank_conflict": {
+  "sram": {
+   "level": "sram",
+   "banks": 512,
+   "word_bytes": 8,
+   "words_per_cycle": 512,
+   "rows": [
+    {
+     "row_bytes": 8,
+     "row_words": 1,
+     "strecker_aligned": 0.6324801087454643,
+     "retry_window1_aligned": 0.585646484375,
+     "retry_window1_unaligned": 0.585646484375,
+     "retry_window2_aligned": 0.7644912109375,
+     "retry_window2_unaligned": 0.7644912109375,
+     "retry_window4_aligned": 0.8772158203125,
+     "retry_window4_unaligned": 0.8772158203125,
+     "retry_window8_aligned": 0.93710498046875,
+     "retry_window8_unaligned": 0.93710498046875
+    },
+    {
+     "row_bytes": 64,
+     "row_words": 8,
+     "strecker_aligned": 0.6350134757560926,
+     "retry_window1_aligned": 0.5893203125,
+     "retry_window1_unaligned": 0.58724169921875,
+     "retry_window2_aligned": 0.76615234375,
+     "retry_window2_unaligned": 0.76626611328125,
+     "retry_window4_aligned": 0.8782578125,
+     "retry_window4_unaligned": 0.878087890625,
+     "retry_window8_aligned": 0.93884375,
+     "retry_window8_unaligned": 0.93961279296875
+    },
+    {
+     "row_bytes": 256,
+     "row_words": 32,
+     "strecker_aligned": 0.6439258695482072,
+     "retry_window1_aligned": 0.6015,
+     "retry_window1_unaligned": 0.59268408203125,
+     "retry_window2_aligned": 0.77475,
+     "retry_window2_unaligned": 0.77317822265625,
+     "retry_window4_aligned": 0.882625,
+     "retry_window4_unaligned": 0.88432861328125,
+     "retry_window8_aligned": 0.9406875,
+     "retry_window8_unaligned": 0.94365625
+    },
+    {
+     "row_bytes": 1024,
+     "row_words": 128,
+     "strecker_aligned": 0.68359375,
+     "retry_window1_aligned": 0.657,
+     "retry_window1_unaligned": 0.6115810546875,
+     "retry_window2_aligned": 0.8125625,
+     "retry_window2_unaligned": 0.798818359375,
+     "retry_window4_aligned": 0.9051875,
+     "retry_window4_unaligned": 0.897359375,
+     "retry_window8_aligned": 0.952,
+     "retry_window8_unaligned": 0.9502314453125
+    },
+    {
+     "row_bytes": 2048,
+     "row_words": 256,
+     "strecker_aligned": 0.75,
+     "retry_window1_aligned": 0.754625,
+     "retry_window1_unaligned": 0.63028662109375,
+     "retry_window2_aligned": 0.877375,
+     "retry_window2_unaligned": 0.84471826171875,
+     "retry_window4_aligned": 0.93875,
+     "retry_window4_unaligned": 0.92612060546875,
+     "retry_window8_aligned": 0.965,
+     "retry_window8_unaligned": 0.96295654296875
+    },
+    {
+     "row_bytes": 4096,
+     "row_words": 512,
+     "strecker_aligned": 1.0,
+     "retry_window1_aligned": 1.0,
+     "retry_window1_unaligned": 1.0,
+     "retry_window2_aligned": 1.0,
+     "retry_window2_unaligned": 1.0,
+     "retry_window4_aligned": 1.0,
+     "retry_window4_unaligned": 1.0,
+     "retry_window8_aligned": 1.0,
+     "retry_window8_unaligned": 1.0
+    }
+   ],
+   "model": "closed system with blocked requests waiting at their bank (Bhandarkar 1975) by Monte Carlo, and Strecker's one-cycle closed form (conflicting requests discarded, an optimistic bound); window = words in flight / words the ports serve per cycle"
+  },
+  "acc": {
+   "level": "acc",
+   "banks": 512,
+   "word_bytes": 4,
+   "words_per_cycle": 512,
+   "rows": [
+    {
+     "row_bytes": 4,
+     "row_words": 1,
+     "strecker_aligned": 0.6324801087454643,
+     "retry_window1_aligned": 0.585646484375,
+     "retry_window1_unaligned": 0.585646484375
+    },
+    {
+     "row_bytes": 1024,
+     "row_words": 256,
+     "strecker_aligned": 0.75,
+     "retry_window1_aligned": 0.754625,
+     "retry_window1_unaligned": 0.63028662109375
+    }
+   ],
+   "model": "closed system with blocked requests waiting at their bank (Bhandarkar 1975) by Monte Carlo, and Strecker's one-cycle closed form (conflicting requests discarded, an optimistic bound); window = words in flight / words the ports serve per cycle"
+  }
+ },
+ "provenance": {
+  "openram_table": {
+   "path": "data/openram/freepdk45.json",
+   "sha256": "cccc280dc885140a92db2090eac8d37cc09d004a9e46e3635267d1ead3c0645e"
+  },
+  "spice_record": {
+   "path": "data/derivations/sram_openram_spice.json",
+   "sha256": "c67c357768a7b316f2b4ceb85893cafae01a20f61cab401b22f26c37fb9ca631"
+  },
+  "presets": {
+   "noblewoods/presets/hw/tile_45nm_2d.yaml": "b74155a0ac3d79877e82cca12a785fd1af00d2dac2b92ea876e925905889f6d2",
+   "noblewoods/presets/hw/tile_45nm_25d.yaml": "02fd8239d997f24bb36c478147702cd073ddedeb99181f7e09feca30d7b0e009",
+   "noblewoods/presets/hw/tile_45nm_3d_hb4um.yaml": "eb0fc3ff9eef663b6f400194659f75f34753a5069286a252a5ddaff207c24534"
+  },
+  "hotspot_rows": {
+   "path": "data/hotspot/preset_stacks.json",
+   "sha256": "cb54ba18b9d949fe0051f7f7c13ee1f6650efe893625b1f53650f9e95700ff5d"
+  },
+  "spice_tools": {
+   "openram": "1.2.48",
+   "ngspice": "42",
+   "models_sha256": {
+    "NMOS_VTG.inc": "62b301162a0889e52fd0ce590b9e5b6393a507c96b7a4825e4721143bd9a8197",
+    "PMOS_VTG.inc": "c72fa9eff863aa40260e68c3226324e24ee9bbb4825c9ccfd63ee2c76aae44b1"
+   }
+  },
+  "spice_date_utc": "2026-12-09T08:35:58+00:00",
+  "references": [
+   "W. Strecker, PhD thesis, Carnegie Mellon 1970 (memory interference, closed form)",
+   "D. P. Bhandarkar, 'Analysis of memory interference in multiprocessors', IEEE Trans. Computers C-24(9), 1975 (blocked requests resubmitted)",
+   "OpenRAM 1.2.48 (VLSIDA), FreePDK45 v1.4 BSIM4 models (NCSU, Apache-2.0)"
+  ]
+ },
+ "effect": {
+  "scenario": "Qwen/Qwen3-0.6B decode b1 ctx 4096, int8 weights, bf16 kv/activations, one tile",
+  "options": {
+   "mapper": "analytic",
+   "overlap": true,
+   "provenance": false,
+   "exclude_terms": [
+    "thermal"
+   ]
+  },
+  "rows": [
+   {
+    "hardware": "tile_45nm_2d",
+    "case": "preset_0W",
+    "sram_leakage_w": 0.0,
+    "acc_leakage_w": 0.0,
+    "tokens_per_j": 9.125506696983788,
+    "tokens_per_s": 147.83784498896668,
+    "power_w": 16.200508081138207,
+    "added_w": 0.0,
+    "added_share_of_tile": 0.0,
+    "tokens_per_j_change": 0.0
+   },
+   {
+    "hardware": "tile_45nm_2d",
+    "case": "model_25C",
+    "sram_leakage_w": 0.7554248236302746,
+    "acc_leakage_w": 0.18807821965476865,
+    "tokens_per_j": 8.623293808900872,
+    "tokens_per_s": 147.83784498896668,
+    "power_w": 17.144011124423248,
+    "added_w": 0.9435030432850411,
+    "added_share_of_tile": 0.0550339728805316,
+    "tokens_per_j_change": -0.05503397288053169
+   },
+   {
+    "hardware": "tile_45nm_2d",
+    "case": "model_85C",
+    "sram_leakage_w": 2.026881483326537,
+    "acc_leakage_w": 0.5051045077888446,
+    "tokens_per_j": 7.892053477702301,
+    "tokens_per_s": 147.83784498896668,
+    "power_w": 18.73249407225359,
+    "added_w": 2.531985991115384,
+    "added_share_of_tile": 0.13516545001157854,
+    "tokens_per_j_change": -0.13516545001157854
+   },
+   {
+    "hardware": "tile_45nm_2d",
+    "case": "model_105C",
+    "sram_leakage_w": 2.719630422116761,
+    "acc_leakage_w": 0.6778337945851902,
+    "tokens_per_j": 7.543527602866317,
+    "tokens_per_s": 147.83784498896668,
+    "power_w": 19.597972297840162,
+    "added_w": 3.3974642167019553,
+    "added_share_of_tile": 0.17335794566238777,
+    "tokens_per_j_change": -0.1733579456623877
+   },
+   {
+    "hardware": "tile_45nm_2d",
+    "case": "model_Tj_48.3C",
+    "sram_leakage_w": 1.1245423140439517,
+    "acc_leakage_w": 0.28010539280565283,
+    "tokens_per_j": 8.397417595693078,
+    "tokens_per_s": 147.83784498896668,
+    "power_w": 17.605155787987812,
+    "added_w": 1.4046477068496053,
+    "added_share_of_tile": 0.07978615604231186,
+    "tokens_per_j_change": -0.07978615604231176
+   },
+   {
+    "hardware": "tile_45nm_2d",
+    "case": "openram_backend_calibrated",
+    "sram_leakage_w": 2.8127956043968165,
+    "acc_leakage_w": 0.7029461488433725,
+    "tokens_per_j": 7.498274074980934,
+    "tokens_per_s": 147.83784498896668,
+    "power_w": 19.7162498343784,
+    "added_w": 3.5157417532401922,
+    "added_share_of_tile": 0.17831696102318306,
+    "tokens_per_j_change": -0.17831696102318306
+   },
+   {
+    "hardware": "tile_45nm_3d_hb4um",
+    "case": "preset_0W",
+    "sram_leakage_w": 0.0,
+    "acc_leakage_w": 0.0,
+    "tokens_per_j": 9.813972919143428,
+    "tokens_per_s": 147.84676203370384,
+    "power_w": 15.064924597999404,
+    "added_w": 0.0,
+    "added_share_of_tile": 0.0,
+    "tokens_per_j_change": 0.0
+   },
+   {
+    "hardware": "tile_45nm_3d_hb4um",
+    "case": "model_25C",
+    "sram_leakage_w": 0.7554248236302746,
+    "acc_leakage_w": 0.18807821965476865,
+    "tokens_per_j": 9.235558003986533,
+    "tokens_per_s": 147.84676203370384,
+    "power_w": 16.00842764128445,
+    "added_w": 0.9435030432850446,
+    "added_share_of_tile": 0.05893789598997381,
+    "tokens_per_j_change": -0.05893789598997379
+   },
+   {
+    "hardware": "tile_45nm_3d_hb4um",
+    "case": "model_85C",
+    "sram_leakage_w": 2.026881483326537,
+    "acc_leakage_w": 0.5051045077888446,
+    "tokens_per_j": 8.401859024342595,
+    "tokens_per_s": 147.84676203370384,
+    "power_w": 17.596910589114785,
+    "added_w": 2.5319859911153806,
+    "added_share_of_tile": 0.1438880977597075,
+    "tokens_per_j_change": -0.14388809775970757
+   },
+   {
+    "hardware": "tile_45nm_3d_hb4um",
+    "case": "model_105C",
+    "sram_leakage_w": 2.719630422116761,
+    "acc_leakage_w": 0.6778337945851902,
+    "tokens_per_j": 8.007997422087408,
+    "tokens_per_s": 147.84676203370384,
+    "power_w": 18.462388814701352,
+    "added_w": 3.397464216701948,
+    "added_share_of_tile": 0.18402083559179477,
+    "tokens_per_j_change": -0.18402083559179483
+   },
+   {
+    "hardware": "tile_45nm_3d_hb4um",
+    "case": "model_Tj_49.8C",
+    "sram_leakage_w": 1.1532389362082038,
+    "acc_leakage_w": 0.287260716609745,
+    "tokens_per_j": 8.957465120981816,
+    "tokens_per_s": 147.84676203370384,
+    "power_w": 16.505424250817352,
+    "added_w": 1.4404996528179481,
+    "added_share_of_tile": 0.08727431848633725,
+    "tokens_per_j_change": -0.08727431848633727
+   },
+   {
+    "hardware": "tile_45nm_3d_hb4um",
+    "case": "openram_backend_calibrated",
+    "sram_leakage_w": 2.8127956043968165,
+    "acc_leakage_w": 0.7029461488433725,
+    "tokens_per_j": 7.957021521127545,
+    "tokens_per_s": 147.84676203370384,
+    "power_w": 18.580666351239593,
+    "added_w": 3.5157417532401887,
+    "added_share_of_tile": 0.18921505218275658,
+    "tokens_per_j_change": -0.18921505218275647
+   }
+  ],
+  "thermal_operating_point": {
+   "tile_45nm_2d": {
+    "r_th_k_per_w": 0.1892,
+    "ambient_c": 45.0,
+    "p_other_w": 16.200508081138207,
+    "temp_c": 48.33089519097109,
+    "leakage_w": 1.4046477068496044,
+    "source": "data/hotspot/preset_stacks.json tile_45nm_2d full_lid40 by_area, sram Tmax 63.92 C at 100.0 W"
+   },
+   "tile_45nm_3d_hb4um": {
+    "r_th_k_per_w": 0.293,
+    "ambient_c": 45.0,
+    "p_other_w": 15.064924597999404,
+    "temp_c": 49.8360876777885,
+    "leakage_w": 1.4404996528179488,
+    "source": "data/hotspot/preset_stacks.json tile_45nm_3d_hb4um full_lid40 by_area, sram Tmax 74.3 C at 100.0 W"
+   }
+  },
+  "preset_leakage_on_disk_w": {
+   "tile_45nm_2d": {
+    "acc": 0.0,
+    "sram": 2.821
+   },
+   "tile_45nm_3d_hb4um": {
+    "acc": 0.0,
+    "sram": 2.821
+   }
+  }
+ }
+}

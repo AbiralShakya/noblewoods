@@ -1,0 +1,2290 @@
+{
+ "traffic": {
+  "experiment": "experiments/tile_decode_3d_vs_2d.yaml",
+  "options": {
+   "mapper": "analytic",
+   "mapper_options": {},
+   "overlap": true,
+   "comm_overlap": false,
+   "launch_mode": "eager",
+   "thermal_policy": "throttle",
+   "include_latency": false,
+   "exclude_terms": [
+    "thermal"
+   ],
+   "fmt_fallback": {
+    "nvfp4": "bf16",
+    "mxfp8": "bf16"
+   }
+  },
+  "rows": [
+   {
+    "hardware": "2d",
+    "preset": "tile_45nm_2d",
+    "model": "qwen4",
+    "step_s": 0.011930571384576722,
+    "levels_rw_bytes": {
+     "hbm": [
+      1538109888.0,
+      9216.0
+     ],
+     "sram": [
+      87839200.0,
+      51482368.0
+     ],
+     "acc": [
+      7893024.0,
+      7893024.0
+     ]
+    },
+    "links_rw_bytes": {
+     "sram_bus": [
+      87839200.0,
+      51482368.0
+     ],
+     "hbm_phy": [
+      1538109888.0,
+      9216.0
+     ],
+     "die_xing": [
+      1538109888.0,
+      9216.0
+     ]
+    },
+    "energy_j": {
+     "compute:vpu": 0.00010744038409999938,
+     "memory:hbm": 0.05508927382886411,
+     "link:hbm_phy": 8.676346591576827e-05,
+     "link:die_xing": 0.0071867619952785036,
+     "memory:sram": 0.001175093833139201,
+     "link:sram_bus": 0.0009579013362040709,
+     "interconnect": 1.2481690598615892e-05,
+     "compute:mxu": 0.04282043461140475,
+     "memory:acc": 1.7617229567999936e-05,
+     "static": 0.11496956376496056
+    },
+    "link_leak_w": {
+     "sram_bus": 0.0482450585251666,
+     "hbm_phy": 0.001630728980217411,
+     "die_xing": 0.019762240123474842,
+     "tile_link": 0.009528330229147694
+    }
+   },
+   {
+    "hardware": "3d",
+    "preset": "tile_45nm_3d_hb4um",
+    "model": "qwen4",
+    "step_s": 0.011578068069564754,
+    "levels_rw_bytes": {
+     "hbm": [
+      25166848.0,
+      0.0
+     ],
+     "sram": [
+      87839200.0,
+      51482368.0
+     ],
+     "dram3d": [
+      1512943040.0,
+      9216.0
+     ],
+     "acc": [
+      7893024.0,
+      7893024.0
+     ]
+    },
+    "links_rw_bytes": {
+     "sram_bus": [
+      87839200.0,
+      51482368.0
+     ],
+     "sedram_if": [
+      1512943040.0,
+      9216.0
+     ],
+     "hbm_phy": [
+      25166848.0,
+      0.0
+     ],
+     "die_xing": [
+      25166848.0,
+      0.0
+     ]
+    },
+    "energy_j": {
+     "compute:vpu": 0.00010744038409999938,
+     "memory:hbm": 0.0009013758279680001,
+     "link:hbm_phy": 1.4193859551426237e-06,
+     "link:die_xing": 8.143224434455441e-05,
+     "memory:sram": 0.00015570578439679935,
+     "link:sram_bus": 3.1567859309405966e-06,
+     "interconnect": 1.2481690598615892e-05,
+     "compute:mxu": 0.04282043461140475,
+     "memory:dram3d": 0.002530866533836802,
+     "link:sedram_if": 0.010651183882240003,
+     "memory:acc": 1.7617229567999936e-05,
+     "static": 0.11462014637961805
+    },
+    "link_leak_w": {
+     "sram_bus": 0.012389619630080001,
+     "sedram_if": 0.0,
+     "hbm_phy": 0.001630728980217411,
+     "die_xing": 0.010030754981880028,
+     "tile_link": 0.009528330229147694
+    }
+   },
+   {
+    "hardware": "25d",
+    "preset": "tile_45nm_25d",
+    "model": "qwen4",
+    "step_s": 0.011995378867887839,
+    "levels_rw_bytes": {
+     "hbm": [
+      1538109888.0,
+      9216.0
+     ],
+     "sram": [
+      87839200.0,
+      51482368.0
+     ],
+     "acc": [
+      7893024.0,
+      7893024.0
+     ]
+    },
+    "links_rw_bytes": {
+     "sram_xing": [
+      87839200.0,
+      51482368.0
+     ],
+     "sram_bus": [
+      87839200.0,
+      51482368.0
+     ],
+     "die_xing": [
+      1625949088.0,
+      51491584.0
+     ],
+     "hbm_phy": [
+      1538109888.0,
+      9216.0
+     ]
+    },
+    "energy_j": {
+     "compute:vpu": 0.00010744038409999938,
+     "memory:hbm": 0.05508927382886411,
+     "link:hbm_phy": 8.676346591576827e-05,
+     "link:die_xing": 0.005427686402198561,
+     "memory:sram": 0.001175093833139201,
+     "link:sram_xing": 0.0004533915523819208,
+     "link:sram_bus": 0.0002307034972117159,
+     "interconnect": 1.2481690598615892e-05,
+     "compute:mxu": 0.04282043461140475,
+     "memory:acc": 1.7617229567999936e-05,
+     "static": 0.11505210929117352
+    },
+    "link_leak_w": {
+     "sram_xing": 0.010030754981880028,
+     "sram_bus": 0.002763796481573001,
+     "hbm_phy": 0.001630728980217411,
+     "die_xing": 0.010030754981880028,
+     "tile_link": 0.009528330229147694
+    }
+   },
+   {
+    "hardware": "2d",
+    "preset": "tile_45nm_2d",
+    "model": "inkling",
+    "step_s": 0.013343218237111272,
+    "levels_rw_bytes": {
+     "hbm": [
+      839790624.0,
+      12288.0
+     ],
+     "sram": [
+      49013008.0,
+      16496032.0
+     ],
+     "acc": [
+      9205888.0,
+      9205888.0
+     ]
+    },
+    "links_rw_bytes": {
+     "sram_bus": [
+      49013008.0,
+      16496032.0
+     ],
+     "hbm_phy": [
+      839790624.0,
+      12288.0
+     ],
+     "die_xing": [
+      839790624.0,
+      12288.0
+     ]
+    },
+    "energy_j": {
+     "compute:vpu": 8.688043120000011e-05,
+     "memory:hbm": 0.03007838109619232,
+     "link:hbm_phy": 4.7384116802478895e-05,
+     "link:die_xing": 0.003923924770058519,
+     "memory:sram": 0.0005525294469759972,
+     "link:sram_bus": 0.0004504054745453784,
+     "interconnect": 1.2613163310648719e-05,
+     "compute:mxu": 0.046723931821670166,
+     "memory:acc": 2.0547542015999993e-05,
+     "static": 0.12858260769677085
+    },
+    "link_leak_w": {
+     "sram_bus": 0.0482450585251666,
+     "hbm_phy": 0.001630728980217411,
+     "die_xing": 0.019762240123474842,
+     "tile_link": 0.009528330229147694
+    }
+   },
+   {
+    "hardware": "3d",
+    "preset": "tile_45nm_3d_hb4um",
+    "model": "inkling",
+    "step_s": 0.01300968435445645,
+    "levels_rw_bytes": {
+     "dram3d": [
+      839790624.0,
+      12288.0
+     ],
+     "sram": [
+      49013008.0,
+      16496032.0
+     ],
+     "acc": [
+      9205888.0,
+      9205888.0
+     ]
+    },
+    "links_rw_bytes": {
+     "sram_bus": [
+      49013008.0,
+      16496032.0
+     ],
+     "sedram_if": [
+      839790624.0,
+      12288.0
+     ],
+     "hbm_phy": [
+      0.0,
+      0.0
+     ],
+     "die_xing": [
+      0.0,
+      0.0
+     ]
+    },
+    "energy_j": {
+     "compute:vpu": 8.688043120000011e-05,
+     "memory:dram3d": 0.0014048223111936037,
+     "link:sedram_if": 0.005912212500480024,
+     "memory:sram": 7.321290310399972e-05,
+     "link:sram_bus": 1.4843216222015487e-06,
+     "interconnect": 1.2613163310648719e-05,
+     "compute:mxu": 0.046723931821670166,
+     "memory:acc": 2.0547542015999993e-05,
+     "static": 0.04549180142475163,
+     "static:unused_levels": 0.08330100892158465
+    },
+    "link_leak_w": {
+     "sram_bus": 0.012389619630080001,
+     "sedram_if": 0.0,
+     "hbm_phy": 0.001630728980217411,
+     "die_xing": 0.010030754981880028,
+     "tile_link": 0.009528330229147694
+    }
+   },
+   {
+    "hardware": "25d",
+    "preset": "tile_45nm_25d",
+    "model": "inkling",
+    "step_s": 0.013353382048192653,
+    "levels_rw_bytes": {
+     "hbm": [
+      839790624.0,
+      12288.0
+     ],
+     "sram": [
+      49013008.0,
+      16496032.0
+     ],
+     "acc": [
+      9205888.0,
+      9205888.0
+     ]
+    },
+    "links_rw_bytes": {
+     "sram_xing": [
+      49013008.0,
+      16496032.0
+     ],
+     "sram_bus": [
+      49013008.0,
+      16496032.0
+     ],
+     "die_xing": [
+      888803632.0,
+      16508320.0
+     ],
+     "hbm_phy": [
+      839790624.0,
+      12288.0
+     ]
+    },
+    "energy_j": {
+     "compute:vpu": 8.688043120000011e-05,
+     "memory:hbm": 0.03007838109619232,
+     "link:hbm_phy": 4.7384116802478895e-05,
+     "link:die_xing": 0.0029293133603107537,
+     "memory:sram": 0.0005525294469759972,
+     "link:sram_xing": 0.0002131848339565716,
+     "link:sram_bus": 0.00010847684851624899,
+     "interconnect": 1.2613163310648719e-05,
+     "compute:mxu": 0.046723931821670166,
+     "memory:acc": 2.0547542015999993e-05,
+     "static": 0.1280772193805643
+    },
+    "link_leak_w": {
+     "sram_xing": 0.010030754981880028,
+     "sram_bus": 0.002763796481573001,
+     "hbm_phy": 0.001630728980217411,
+     "die_xing": 0.010030754981880028,
+     "tile_link": 0.009528330229147694
+    }
+   }
+  ]
+ },
+ "recommend": {
+  "tile_45nm_2d": {
+   "links": {
+    "sram_bus": {
+     "kind": "wire_2d",
+     "ends": {
+      "memory_end": "sram",
+      "compute_end": "mxu",
+      "route_mem_to_cpu_mm": [
+       [
+        "sram",
+        7.001
+       ],
+       [
+        "mxu",
+        6.961
+       ]
+      ]
+     },
+     "levels": [
+      "sram"
+     ],
+     "traffic_read_fraction": {
+      "pooled": 0.6681,
+      "by_model": {
+       "qwen4": 0.6305,
+       "inkling": 0.7482
+      }
+     },
+     "read": {
+      "sram": 0.5298,
+      "mxu": 0.4702
+     },
+     "write": {
+      "mxu": 0.5298,
+      "sram": 0.4702
+     },
+     "read_with_off_die": {
+      "sram": 0.5298,
+      "mxu": 0.4702
+     },
+     "write_with_off_die": {
+      "mxu": 0.5298,
+      "sram": 0.4702
+     },
+     "leakage": {
+      "read_end_layout": {
+       "sram": 0.5298,
+       "mxu": 0.4702
+      },
+      "write_end_layout": {
+       "mxu": 0.5298,
+       "sram": 0.4702
+      }
+     },
+     "recommended_power_keys": {
+      "mxu": 0.49,
+      "sram": 0.51
+     },
+     "old_power_keys": {
+      "mxu": 0.5,
+      "sram": 0.5
+     },
+     "compute_die_share": 0.49,
+     "activity": 0.5,
+     "source": "derived (silicon.links LinkDesign, by-site split)",
+     "by_where": {
+      "tx": 0.054,
+      "rx": 0.0063,
+      "route": 0.9397,
+      "off": 0.0,
+      "bond": 0.0
+     },
+     "n_repeaters": 13,
+     "repeater_size": 4.7157,
+     "r_drv_ohm": 366.092,
+     "r_channel_ohm": 2617.875,
+     "c_channel_ff": 2194.816,
+     "e_toggle_pj": 1.7189,
+     "e_fixed_pj": 0.0,
+     "p_leak_uw": 5.8893
+    },
+    "hbm_phy": {
+     "kind": "interposer_25d",
+     "ends": {
+      "memory_end": "hbm",
+      "compute_end": "mxu",
+      "route_mem_to_cpu_mm": []
+     },
+     "levels": [
+      "hbm"
+     ],
+     "traffic_read_fraction": {
+      "pooled": 1.0,
+      "by_model": {
+       "qwen4": 1.0,
+       "inkling": 1.0
+      }
+     },
+     "read": {
+      "mxu": 1.0
+     },
+     "write": {
+      "mxu": 0.9305,
+      "hbm": 0.0695
+     },
+     "read_with_off_die": {
+      "mxu": 1.0
+     },
+     "write_with_off_die": {
+      "mxu": 0.8919,
+      "__off__": 0.0772,
+      "hbm": 0.0309
+     },
+     "leakage": {
+      "read_end_layout": {
+       "hbm": 0.9406,
+       "mxu": 0.0594
+      },
+      "write_end_layout": {
+       "mxu": 0.9406,
+       "hbm": 0.0594
+      }
+     },
+     "recommended_power_keys": "mxu",
+     "old_power_keys": {
+      "mxu": 0.5,
+      "hbm": 0.5
+     },
+     "compute_die_share": 1.0,
+     "activity": 0.5,
+     "source": "derived (silicon.links LinkDesign, by-site split)",
+     "by_where": {
+      "tx": 0.8919,
+      "rx": 0.0309,
+      "route": 0.0,
+      "off": 0.0772,
+      "bond": 0.0
+     },
+     "n_repeaters": 1,
+     "repeater_size": 12.3353,
+     "r_drv_ohm": 139.954,
+     "r_channel_ohm": 28.4037,
+     "c_channel_ff": 621.335,
+     "e_toggle_pj": 0.4219,
+     "e_fixed_pj": 0.0,
+     "p_leak_uw": 1.5925,
+     "read_charged": "host receiver only (MemoryLevel.drives_link)",
+     "link_die_fraction_applies": true
+    },
+    "die_xing": {
+     "kind": "wire_2d",
+     "ends": {
+      "memory_end": "mxu",
+      "compute_end": "mxu",
+      "route_mem_to_cpu_mm": [
+       [
+        "mxu",
+        9.873
+       ]
+      ]
+     },
+     "levels": [
+      "hbm"
+     ],
+     "traffic_read_fraction": {
+      "pooled": 1.0,
+      "by_model": {
+       "qwen4": 1.0,
+       "inkling": 1.0
+      }
+     },
+     "read": {
+      "mxu": 1.0
+     },
+     "write": {
+      "mxu": 1.0
+     },
+     "read_with_off_die": {
+      "mxu": 1.0
+     },
+     "write_with_off_die": {
+      "mxu": 1.0
+     },
+     "leakage": {
+      "read_end_layout": {
+       "mxu": 1.0
+      },
+      "write_end_layout": {
+       "mxu": 1.0
+      }
+     },
+     "recommended_power_keys": "mxu",
+     "old_power_keys": {
+      "mxu": 1.0
+     },
+     "compute_die_share": 1.0,
+     "activity": 0.5,
+     "source": "derived (silicon.links LinkDesign, by-site split)",
+     "by_where": {
+      "tx": 0.0907,
+      "rx": 0.0153,
+      "route": 0.8939,
+      "off": 0.0,
+      "bond": 0.0
+     },
+     "n_repeaters": 8,
+     "repeater_size": 3.0651,
+     "r_drv_ohm": 563.23,
+     "r_channel_ohm": 1851.1875,
+     "c_channel_ff": 1552.028,
+     "e_toggle_pj": 1.1681,
+     "e_fixed_pj": 0.0,
+     "p_leak_uw": 2.4124
+    }
+   },
+   "interconnect": {
+    "link": "tile_link",
+    "by_where": {
+     "tx": 0.4568,
+     "rx": 0.0195,
+     "route": 0.0,
+     "off": 0.5238,
+     "bond": 0.0
+    },
+    "on_die": 0.4762,
+    "off_die": 0.5238,
+    "power_keys": {
+     "mxu": 0.476,
+     "off_stack": 0.524
+    },
+    "r_drv_ohm": 43.4539,
+    "r_channel_ohm": 106.9297
+   },
+   "link_die_fraction": {
+    "old": 0.5,
+    "recommended": 0.917,
+    "rule": "energy-weighted compute-die share of the links not on the compute stack (and the interconnect) in the headline run, off-die (interposer) energy excluded",
+    "weights_j": {
+     "hbm_phy": 0.0001341,
+     "interconnect": 2.509e-05
+    }
+   }
+  },
+  "tile_45nm_25d": {
+   "links": {
+    "sram_xing": {
+     "kind": "wire_2d",
+     "ends": {
+      "memory_end": "sram",
+      "compute_end": "sram",
+      "route_mem_to_cpu_mm": [
+       [
+        "sram",
+        7.001
+       ]
+      ]
+     },
+     "levels": [
+      "sram"
+     ],
+     "traffic_read_fraction": {
+      "pooled": 0.6681,
+      "by_model": {
+       "qwen4": 0.6305,
+       "inkling": 0.7482
+      }
+     },
+     "read": {
+      "sram": 1.0
+     },
+     "write": {
+      "sram": 1.0
+     },
+     "read_with_off_die": {
+      "sram": 1.0
+     },
+     "write_with_off_die": {
+      "sram": 1.0
+     },
+     "leakage": {
+      "read_end_layout": {
+       "sram": 1.0
+      },
+      "write_end_layout": {
+       "sram": 1.0
+      }
+     },
+     "recommended_power_keys": "sram",
+     "old_power_keys": {
+      "sram": 1.0
+     },
+     "compute_die_share": 0.0,
+     "activity": 0.5,
+     "source": "derived (silicon.links LinkDesign, by-site split)",
+     "by_where": {
+      "tx": 0.1286,
+      "rx": 0.0298,
+      "route": 0.8416,
+      "off": 0.0,
+      "bond": 0.0
+     },
+     "n_repeaters": 6,
+     "repeater_size": 1.9923,
+     "r_drv_ohm": 866.525,
+     "r_channel_ohm": 1312.6875,
+     "c_channel_ff": 1100.552,
+     "e_toggle_pj": 0.8136,
+     "e_fixed_pj": 0.0,
+     "p_leak_uw": 1.2245
+    },
+    "sram_bus": {
+     "kind": "interposer_25d",
+     "ends": {
+      "memory_end": "sram",
+      "compute_end": "mxu",
+      "route_mem_to_cpu_mm": []
+     },
+     "levels": [
+      "sram"
+     ],
+     "traffic_read_fraction": {
+      "pooled": 0.6681,
+      "by_model": {
+       "qwen4": 0.6305,
+       "inkling": 0.7482
+      }
+     },
+     "read": {
+      "sram": 0.92,
+      "mxu": 0.08
+     },
+     "write": {
+      "mxu": 0.92,
+      "sram": 0.08
+     },
+     "read_with_off_die": {
+      "sram": 0.8997,
+      "__off__": 0.0408,
+      "mxu": 0.0596
+     },
+     "write_with_off_die": {
+      "mxu": 0.8997,
+      "__off__": 0.0408,
+      "sram": 0.0596
+     },
+     "leakage": {
+      "read_end_layout": {
+       "sram": 0.8599,
+       "mxu": 0.1401
+      },
+      "write_end_layout": {
+       "mxu": 0.8599,
+       "sram": 0.1401
+      }
+     },
+     "recommended_power_keys": {
+      "mxu": 0.359,
+      "sram": 0.641
+     },
+     "old_power_keys": {
+      "mxu": 0.5,
+      "sram": 0.5
+     },
+     "compute_die_share": 0.3384,
+     "activity": 0.5,
+     "source": "derived (silicon.links LinkDesign, by-site split)",
+     "by_where": {
+      "tx": 0.8997,
+      "rx": 0.0596,
+      "route": 0.0,
+      "off": 0.0408,
+      "bond": 0.0
+     },
+     "n_repeaters": 1,
+     "repeater_size": 6.1384,
+     "r_drv_ohm": 281.243,
+     "r_channel_ohm": 28.4037,
+     "c_channel_ff": 621.335,
+     "e_toggle_pj": 0.414,
+     "e_fixed_pj": 0.0,
+     "p_leak_uw": 0.6748,
+     "link_die_fraction_applies": true
+    },
+    "die_xing": {
+     "kind": "wire_2d",
+     "ends": {
+      "memory_end": "mxu",
+      "compute_end": "mxu",
+      "route_mem_to_cpu_mm": [
+       [
+        "mxu",
+        6.961
+       ]
+      ]
+     },
+     "levels": [
+      "sram",
+      "hbm"
+     ],
+     "traffic_read_fraction": {
+      "pooled": 0.9737,
+      "by_model": {
+       "qwen4": 0.9693,
+       "inkling": 0.9818
+      }
+     },
+     "read": {
+      "mxu": 1.0
+     },
+     "write": {
+      "mxu": 1.0
+     },
+     "read_with_off_die": {
+      "mxu": 1.0
+     },
+     "write_with_off_die": {
+      "mxu": 1.0
+     },
+     "leakage": {
+      "read_end_layout": {
+       "mxu": 1.0
+      },
+      "write_end_layout": {
+       "mxu": 1.0
+      }
+     },
+     "recommended_power_keys": "mxu",
+     "old_power_keys": {
+      "mxu": 1.0
+     },
+     "compute_die_share": 1.0,
+     "activity": 0.5,
+     "source": "derived (silicon.links LinkDesign, by-site split)",
+     "by_where": {
+      "tx": 0.1287,
+      "rx": 0.0298,
+      "route": 0.8415,
+      "off": 0.0,
+      "bond": 0.0
+     },
+     "n_repeaters": 6,
+     "repeater_size": 1.9923,
+     "r_drv_ohm": 866.525,
+     "r_channel_ohm": 1305.1875,
+     "c_channel_ff": 1094.264,
+     "e_toggle_pj": 0.8089,
+     "e_fixed_pj": 0.0,
+     "p_leak_uw": 1.2245
+    },
+    "hbm_phy": {
+     "kind": "interposer_25d",
+     "ends": {
+      "memory_end": "hbm",
+      "compute_end": "mxu",
+      "route_mem_to_cpu_mm": []
+     },
+     "levels": [
+      "hbm"
+     ],
+     "traffic_read_fraction": {
+      "pooled": 1.0,
+      "by_model": {
+       "qwen4": 1.0,
+       "inkling": 1.0
+      }
+     },
+     "read": {
+      "mxu": 1.0
+     },
+     "write": {
+      "mxu": 0.9305,
+      "hbm": 0.0695
+     },
+     "read_with_off_die": {
+      "mxu": 1.0
+     },
+     "write_with_off_die": {
+      "mxu": 0.8919,
+      "__off__": 0.0772,
+      "hbm": 0.0309
+     },
+     "leakage": {
+      "read_end_layout": {
+       "hbm": 0.9406,
+       "mxu": 0.0594
+      },
+      "write_end_layout": {
+       "mxu": 0.9406,
+       "hbm": 0.0594
+      }
+     },
+     "recommended_power_keys": "mxu",
+     "old_power_keys": {
+      "mxu": 0.5,
+      "hbm": 0.5
+     },
+     "compute_die_share": 1.0,
+     "activity": 0.5,
+     "source": "derived (silicon.links LinkDesign, by-site split)",
+     "by_where": {
+      "tx": 0.8919,
+      "rx": 0.0309,
+      "route": 0.0,
+      "off": 0.0772,
+      "bond": 0.0
+     },
+     "n_repeaters": 1,
+     "repeater_size": 12.3353,
+     "r_drv_ohm": 139.954,
+     "r_channel_ohm": 28.4037,
+     "c_channel_ff": 621.335,
+     "e_toggle_pj": 0.4219,
+     "e_fixed_pj": 0.0,
+     "p_leak_uw": 1.5925,
+     "read_charged": "host receiver only (MemoryLevel.drives_link)",
+     "link_die_fraction_applies": true
+    }
+   },
+   "interconnect": {
+    "link": "tile_link",
+    "by_where": {
+     "tx": 0.4568,
+     "rx": 0.0195,
+     "route": 0.0,
+     "off": 0.5238,
+     "bond": 0.0
+    },
+    "on_die": 0.4762,
+    "off_die": 0.5238,
+    "power_keys": {
+     "mxu": 0.476,
+     "off_stack": 0.524
+    },
+    "r_drv_ohm": 43.4539,
+    "r_channel_ohm": 106.9297
+   },
+   "link_die_fraction": {
+    "old": 0.5,
+    "recommended": 0.523,
+    "rule": "energy-weighted compute-die share of the links not on the compute stack (and the interconnect) in the headline run, off-die (interposer) energy excluded",
+    "weights_j": {
+     "sram_bus": 0.0003392,
+     "hbm_phy": 0.0001341,
+     "interconnect": 2.509e-05
+    }
+   }
+  },
+  "tile_45nm_3d_hb4um": {
+   "links": {
+    "sram_bus": {
+     "kind": "hybrid_bond_3d",
+     "ends": {
+      "memory_end": "sram",
+      "compute_end": "mxu",
+      "route_mem_to_cpu_mm": []
+     },
+     "levels": [
+      "sram"
+     ],
+     "traffic_read_fraction": {
+      "pooled": 0.6681,
+      "by_model": {
+       "qwen4": 0.6305,
+       "inkling": 0.7482
+      }
+     },
+     "read": {
+      "sram": 0.7224,
+      "mxu": 0.2776
+     },
+     "write": {
+      "mxu": 0.7224,
+      "sram": 0.2776
+     },
+     "read_with_off_die": {
+      "sram": 0.7224,
+      "mxu": 0.2776
+     },
+     "write_with_off_die": {
+      "mxu": 0.7224,
+      "sram": 0.2776
+     },
+     "leakage": {
+      "read_end_layout": {
+       "sram": 0.5,
+       "mxu": 0.5
+      },
+      "write_end_layout": {
+       "mxu": 0.5,
+       "sram": 0.5
+      }
+     },
+     "recommended_power_keys": {
+      "mxu": 0.425,
+      "sram": 0.575
+     },
+     "old_power_keys": {
+      "mxu": 0.5,
+      "sram": 0.5
+     },
+     "compute_die_share": 0.4252,
+     "activity": 0.5,
+     "source": "derived (silicon.links LinkDesign, by-site split)",
+     "by_where": {
+      "tx": 0.7224,
+      "rx": 0.2776,
+      "route": 0.0,
+      "off": 0.0,
+      "bond": 2.707e-06
+     },
+     "n_repeaters": 1,
+     "repeater_size": 1.0,
+     "r_drv_ohm": 1726.371,
+     "r_channel_ohm": 0.0132,
+     "c_channel_ff": 1.682,
+     "e_toggle_pj": 0.0057,
+     "e_fixed_pj": 0.0,
+     "p_leak_uw": 0.1891
+    },
+    "sedram_if": {
+     "kind": "hybrid_bond_3d",
+     "ends": {
+      "memory_end": "dram3d",
+      "compute_end": "mxu",
+      "route_mem_to_cpu_mm": []
+     },
+     "levels": [
+      "dram3d"
+     ],
+     "traffic_read_fraction": {
+      "pooled": 1.0,
+      "by_model": {
+       "qwen4": 1.0,
+       "inkling": 1.0
+      }
+     },
+     "read": {
+      "dram3d": 1.0
+     },
+     "write": {
+      "dram3d": 1.0
+     },
+     "read_with_off_die": {
+      "dram3d": 1.0
+     },
+     "write_with_off_die": {
+      "dram3d": 1.0
+     },
+     "leakage": {
+      "read_end_layout": {},
+      "write_end_layout": {}
+     },
+     "recommended_power_keys": "dram3d",
+     "old_power_keys": {
+      "mxu": 0.5,
+      "dram3d": 0.5
+     },
+     "compute_die_share": 0.0,
+     "activity": 0.5,
+     "source": "typed: SeDRAM IDD4 burst energy, drawn by the DRAM die in both directions (Wang et al. 2023, Section 4.2); the structural bond-lane proxy (sedram_proxy) is kept for reference only",
+     "proxy": {
+      "pitch_um": 4.0,
+      "groups_pj_per_toggle": {
+       "tx_dev": 0.0011,
+       "ch_drv": 0.003,
+       "ch_off": 0.0,
+       "ch_bond": 1.533e-08,
+       "ch_tx_stub": 0.0,
+       "rx_dev": 0.0016
+      },
+      "proxy_pj_per_bit_at_0.5": 0.0028,
+      "read": {
+       "tx": 0.7224,
+       "rx": 0.2776,
+       "off": 0.0
+      },
+      "write": {
+       "tx": 0.7224,
+       "rx": 0.2776,
+       "off": 0.0
+      }
+     }
+    },
+    "hbm_phy": {
+     "kind": "interposer_25d",
+     "ends": {
+      "memory_end": "hbm",
+      "compute_end": "mxu",
+      "route_mem_to_cpu_mm": []
+     },
+     "levels": [
+      "hbm"
+     ],
+     "traffic_read_fraction": {
+      "pooled": 1.0,
+      "by_model": {
+       "qwen4": 1.0,
+       "inkling": null
+      }
+     },
+     "read": {
+      "mxu": 1.0
+     },
+     "write": {
+      "mxu": 0.9305,
+      "hbm": 0.0695
+     },
+     "read_with_off_die": {
+      "mxu": 1.0
+     },
+     "write_with_off_die": {
+      "mxu": 0.8919,
+      "__off__": 0.0772,
+      "hbm": 0.0309
+     },
+     "leakage": {
+      "read_end_layout": {
+       "hbm": 0.9406,
+       "mxu": 0.0594
+      },
+      "write_end_layout": {
+       "mxu": 0.9406,
+       "hbm": 0.0594
+      }
+     },
+     "recommended_power_keys": "mxu",
+     "old_power_keys": {
+      "mxu": 0.5,
+      "hbm": 0.5
+     },
+     "compute_die_share": 1.0,
+     "activity": 0.5,
+     "source": "derived (silicon.links LinkDesign, by-site split)",
+     "by_where": {
+      "tx": 0.8919,
+      "rx": 0.0309,
+      "route": 0.0,
+      "off": 0.0772,
+      "bond": 0.0
+     },
+     "n_repeaters": 1,
+     "repeater_size": 12.3353,
+     "r_drv_ohm": 139.954,
+     "r_channel_ohm": 28.4037,
+     "c_channel_ff": 621.335,
+     "e_toggle_pj": 0.4219,
+     "e_fixed_pj": 0.0,
+     "p_leak_uw": 1.5925,
+     "read_charged": "host receiver only (MemoryLevel.drives_link)",
+     "link_die_fraction_applies": true
+    },
+    "die_xing": {
+     "kind": "wire_2d",
+     "ends": {
+      "memory_end": "mxu",
+      "compute_end": "mxu",
+      "route_mem_to_cpu_mm": [
+       [
+        "mxu",
+        6.961
+       ]
+      ]
+     },
+     "levels": [
+      "hbm"
+     ],
+     "traffic_read_fraction": {
+      "pooled": 1.0,
+      "by_model": {
+       "qwen4": 1.0,
+       "inkling": null
+      }
+     },
+     "read": {
+      "mxu": 1.0
+     },
+     "write": {
+      "mxu": 1.0
+     },
+     "read_with_off_die": {
+      "mxu": 1.0
+     },
+     "write_with_off_die": {
+      "mxu": 1.0
+     },
+     "leakage": {
+      "read_end_layout": {
+       "mxu": 1.0
+      },
+      "write_end_layout": {
+       "mxu": 1.0
+      }
+     },
+     "recommended_power_keys": "mxu",
+     "old_power_keys": {
+      "mxu": 1.0
+     },
+     "compute_die_share": 1.0,
+     "activity": 0.5,
+     "source": "derived (silicon.links LinkDesign, by-site split)",
+     "by_where": {
+      "tx": 0.1287,
+      "rx": 0.0298,
+      "route": 0.8415,
+      "off": 0.0,
+      "bond": 0.0
+     },
+     "n_repeaters": 6,
+     "repeater_size": 1.9923,
+     "r_drv_ohm": 866.525,
+     "r_channel_ohm": 1305.1875,
+     "c_channel_ff": 1094.264,
+     "e_toggle_pj": 0.8089,
+     "e_fixed_pj": 0.0,
+     "p_leak_uw": 1.2245
+    }
+   },
+   "interconnect": {
+    "link": "tile_link",
+    "by_where": {
+     "tx": 0.4568,
+     "rx": 0.0195,
+     "route": 0.0,
+     "off": 0.5238,
+     "bond": 0.0
+    },
+    "on_die": 0.4762,
+    "off_die": 0.5238,
+    "power_keys": {
+     "mxu": 0.476,
+     "off_stack": 0.524
+    },
+    "r_drv_ohm": 43.4539,
+    "r_channel_ohm": 106.9297
+   },
+   "link_die_fraction": {
+    "old": 0.5,
+    "recommended": 0.504,
+    "rule": "energy-weighted compute-die share of the links not on the compute stack (and the interconnect) in the headline run, off-die (interposer) energy excluded",
+    "weights_j": {
+     "hbm_phy": 1.419e-06,
+     "interconnect": 2.509e-05
+    }
+   }
+  },
+  "typed_hbm_phy": {
+   "central_mm": 4.0,
+   "by_route_mm": {
+    "2.0": {
+     "read": {
+      "tx": 0.9185,
+      "rx": 0.0624,
+      "off": 0.0191
+     },
+     "write": {
+      "tx": 0.9803,
+      "rx": 0.0,
+      "off": 0.0197
+     },
+     "r_drv_ohm": 298.3463,
+     "r_channel_ohm": 14.2037,
+     "lane_rate_gbps": 6.4
+    },
+    "4.0": {
+     "read": {
+      "tx": 0.8865,
+      "rx": 0.0325,
+      "off": 0.0811
+     },
+     "write": {
+      "tx": 0.9204,
+      "rx": 0.0,
+      "off": 0.0796
+     },
+     "r_drv_ohm": 139.954,
+     "r_channel_ohm": 28.4037,
+     "lane_rate_gbps": 6.4
+    },
+    "6.0": {
+     "read": {
+      "tx": 0.7773,
+      "rx": 0.0209,
+      "off": 0.2018
+     },
+     "write": {
+      "tx": 0.8053,
+      "rx": 0.0,
+      "off": 0.1947
+     },
+     "r_drv_ohm": 77.123,
+     "r_channel_ohm": 42.6037,
+     "lane_rate_gbps": 6.4
+    }
+   },
+   "host_share_read": 0.0325,
+   "hbm_share_read": 0.8865,
+   "interposer_share_read": 0.0811
+  },
+  "typed_sedram_if": {
+   "pitch_um": 4.0,
+   "groups_pj_per_toggle": {
+    "tx_dev": 0.0011,
+    "ch_drv": 0.003,
+    "ch_off": 0.0,
+    "ch_bond": 1.533e-08,
+    "ch_tx_stub": 0.0,
+    "rx_dev": 0.0016
+   },
+   "proxy_pj_per_bit_at_0.5": 0.0028,
+   "read": {
+    "tx": 0.7224,
+    "rx": 0.2776,
+    "off": 0.0
+   },
+   "write": {
+    "tx": 0.7224,
+    "rx": 0.2776,
+    "off": 0.0
+   }
+  }
+ },
+ "spice": {
+  "tile_45nm_2d.sram_bus": {
+   "link": "wire_2d {'layer': 'M8', 'length_mm': 10.579, 'clock_ghz': 1.0, 'activity': 0.5}",
+   "n_repeaters": 8,
+   "k": 3.341,
+   "n_pi": 8,
+   "spice_pj_per_cycle": {
+    "stage0": 0.2151,
+    "channel0": 0.05011,
+    "stage1": 0.24857,
+    "channel1": 0.03843,
+    "stage2": 0.25371,
+    "channel2": 0.03783,
+    "stage3": 0.25402,
+    "channel3": 0.0378,
+    "stage4": 0.25404,
+    "channel4": 0.03779,
+    "stage5": 0.25404,
+    "channel5": 0.0378,
+    "stage6": 0.25404,
+    "channel6": 0.0378,
+    "stage7": 0.25143,
+    "channel7": 0.03648,
+    "stage8": 0.02116,
+    "source_into_first_gate": 0.00156
+   },
+   "analytical_pj_per_cycle": {
+    "iv": {
+     "source_into_first_gate": 0.00711,
+     "stage0": 0.21381,
+     "channel0": 0.05115,
+     "stage1": 0.26537,
+     "channel1": 0.05115,
+     "stage2": 0.26537,
+     "channel2": 0.05115,
+     "stage3": 0.26537,
+     "channel3": 0.05115,
+     "stage4": 0.26537,
+     "channel4": 0.05115,
+     "stage5": 0.26537,
+     "channel5": 0.05115,
+     "stage6": 0.26537,
+     "channel6": 0.05115,
+     "stage7": 0.26282,
+     "channel7": 0.0493,
+     "stage8": 0.03622
+    },
+    "linear": {
+     "source_into_first_gate": 0.00711,
+     "stage0": 0.2301,
+     "channel0": 0.03486,
+     "stage1": 0.28166,
+     "channel1": 0.03486,
+     "stage2": 0.28166,
+     "channel2": 0.03486,
+     "stage3": 0.28166,
+     "channel3": 0.03486,
+     "stage4": 0.28166,
+     "channel4": 0.03486,
+     "stage5": 0.28166,
+     "channel5": 0.03486,
+     "stage6": 0.28166,
+     "channel6": 0.03486,
+     "stage7": 0.2785,
+     "channel7": 0.03362,
+     "stage8": 0.03622
+    }
+   },
+   "spice_total_pj": 2.32015,
+   "analytical_total_pj": {
+    "iv": 2.51243,
+    "linear": 2.51243
+   },
+   "channel_share": {
+    "spice": 0.1354,
+    "iv": 0.1621,
+    "linear": 0.1105
+   },
+   "end_shares": {
+    "tx_driver": {
+     "spice": 0.0927,
+     "iv": 0.0851,
+     "linear": 0.0916
+    },
+    "rx": {
+     "spice": 0.0091,
+     "iv": 0.0144,
+     "linear": 0.0144
+    }
+   },
+   "max_abs_share_error": {
+    "iv": 0.0076,
+    "linear": 0.0077
+   },
+   "seconds": 15.5,
+   "share_in_first_route_fraction": {
+    "x_cut": 0.4424,
+    "spice": 0.4819,
+    "iv": 0.474,
+    "linear": 0.477
+   }
+  },
+  "tile_45nm_25d.sram_bus": {
+   "link": "interposer_25d {'length_mm': 4.0, 'clock_ghz': 1.0, 'activity': 0.5}",
+   "n_repeaters": 1,
+   "k": 6.138,
+   "n_pi": 8,
+   "spice_pj_per_cycle": {
+    "stage0": 0.73526,
+    "channel0": 0.03287,
+    "stage1": 0.02656,
+    "source_into_first_gate": 0.00281
+   },
+   "analytical_pj_per_cycle": {
+    "iv": {
+     "source_into_first_gate": 0.01306,
+     "stage0": 0.73181,
+     "channel0": 0.03374,
+     "stage1": 0.04933
+    },
+    "linear": {
+     "source_into_first_gate": 0.01306,
+     "stage0": 0.74177,
+     "channel0": 0.02379,
+     "stage1": 0.04933
+    }
+   },
+   "spice_total_pj": 0.79469,
+   "analytical_total_pj": {
+    "iv": 0.81489,
+    "linear": 0.81489
+   },
+   "channel_share": {
+    "spice": 0.0414,
+    "iv": 0.0414,
+    "linear": 0.0292
+   },
+   "end_shares": {
+    "tx_driver": {
+     "spice": 0.9252,
+     "iv": 0.8981,
+     "linear": 0.9103
+    },
+    "rx": {
+     "spice": 0.0334,
+     "iv": 0.0605,
+     "linear": 0.0605
+    }
+   },
+   "max_abs_share_error": {
+    "iv": 0.0272,
+    "linear": 0.0271
+   },
+   "seconds": 0.6
+  },
+  "tile_45nm_3d_hb4um.sram_bus": {
+   "link": "hybrid_bond_3d {'pitch_um': 4.0, 'clock_ghz': 1.0, 'activity': 0.5}",
+   "n_repeaters": 1,
+   "k": 1.0,
+   "n_pi": 8,
+   "spice_pj_per_cycle": {
+    "stage0": 0.00586,
+    "channel0": 1.354e-06,
+    "stage1": 0.00325,
+    "source_into_first_gate": 0.0004179
+   },
+   "analytical_pj_per_cycle": {
+    "iv": {
+     "source_into_first_gate": 0.00213,
+     "stage0": 0.00606,
+     "channel0": 3.066e-08,
+     "stage1": 0.00315
+    },
+    "linear": {
+     "source_into_first_gate": 0.00213,
+     "stage0": 0.00606,
+     "channel0": 2.191e-08,
+     "stage1": 0.00315
+    }
+   },
+   "spice_total_pj": 0.00912,
+   "analytical_total_pj": {
+    "iv": 0.0092,
+    "linear": 0.0092
+   },
+   "channel_share": {
+    "spice": 0.0001,
+    "iv": 0.0,
+    "linear": 0.0
+   },
+   "end_shares": {
+    "tx_driver": {
+     "spice": 0.643,
+     "iv": 0.6581,
+     "linear": 0.6581
+    },
+    "rx": {
+     "spice": 0.3568,
+     "iv": 0.3419,
+     "linear": 0.3419
+    }
+   },
+   "max_abs_share_error": {
+    "iv": 0.0151,
+    "linear": 0.0151
+   },
+   "seconds": 2.0
+  },
+  "hbm_phy proxy (interposer 4 mm, 6.4 Gb/s)": {
+   "link": "interposer_25d {'length_mm': 4.0, 'clock_ghz': 6.4}",
+   "n_repeaters": 1,
+   "k": 12.335,
+   "n_pi": 8,
+   "spice_pj_per_cycle": {
+    "stage0": 0.03387,
+    "stage1": 0.71836,
+    "channel0": 0.06358,
+    "stage2": 0.01408,
+    "source_into_first_gate": 0.00118
+   },
+   "analytical_pj_per_cycle": {
+    "iv": {
+     "source_into_first_gate": 0.00747,
+     "stage0": 0.0329,
+     "stage1": 0.71217,
+     "channel0": 0.06512,
+     "stage2": 0.02607
+    },
+    "linear": {
+     "source_into_first_gate": 0.00747,
+     "stage0": 0.0329,
+     "stage1": 0.73189,
+     "channel0": 0.0454,
+     "stage2": 0.02607
+    }
+   },
+   "spice_total_pj": 0.82989,
+   "analytical_total_pj": {
+    "iv": 0.83626,
+    "linear": 0.83626
+   },
+   "channel_share": {
+    "spice": 0.0766,
+    "iv": 0.0779,
+    "linear": 0.0543
+   },
+   "end_shares": {
+    "tx_driver": {
+     "spice": 0.8656,
+     "iv": 0.8516,
+     "linear": 0.8752
+    },
+    "rx": {
+     "spice": 0.017,
+     "iv": 0.0312,
+     "linear": 0.0312
+    }
+   },
+   "max_abs_share_error": {
+    "iv": 0.0142,
+    "linear": 0.0223
+   },
+   "seconds": 2.4
+  },
+  "tiles_x8_ici.tile_link (interposer 15.06 mm)": {
+   "link": "interposer_25d {'length_mm': 15.06}",
+   "n_repeaters": 1,
+   "k": 39.729,
+   "n_pi": 8,
+   "spice_pj_per_cycle": {
+    "stage0": 0.0322,
+    "stage1": 0.11088,
+    "stage2": 1.27391,
+    "channel0": 1.57615,
+    "stage3": 0.03263,
+    "source_into_first_gate": 0.00118
+   },
+   "analytical_pj_per_cycle": {
+    "iv": {
+     "source_into_first_gate": 0.00726,
+     "stage0": 0.03124,
+     "stage1": 0.10659,
+     "stage2": 1.25126,
+     "channel0": 1.60109,
+     "stage3": 0.05949
+    },
+    "linear": {
+     "source_into_first_gate": 0.00726,
+     "stage0": 0.03124,
+     "stage1": 0.10659,
+     "stage2": 1.70583,
+     "channel0": 1.14653,
+     "stage3": 0.05949
+    }
+   },
+   "spice_total_pj": 3.02577,
+   "analytical_total_pj": {
+    "iv": 3.04967,
+    "linear": 3.04967
+   },
+   "channel_share": {
+    "spice": 0.5209,
+    "iv": 0.525,
+    "linear": 0.376
+   },
+   "end_shares": {
+    "tx_driver": {
+     "spice": 0.421,
+     "iv": 0.4103,
+     "linear": 0.5593
+    },
+    "rx": {
+     "spice": 0.0108,
+     "iv": 0.0195,
+     "linear": 0.0195
+    }
+   },
+   "max_abs_share_error": {
+    "iv": 0.0107,
+    "linear": 0.145
+   },
+   "seconds": 2.7
+  }
+ },
+ "effect": {
+  "note": "HotSpot is not installed where this ran: stack power by key (what HotSpot would be given) and the w_per_mm2 rule's on-die power are compared, not junction temperatures",
+  "rows": [
+   {
+    "hardware": "2d",
+    "model": "qwen4",
+    "stack_power_w": {
+     "before": {
+      "acc": 0.30828,
+      "hbm": 11.02494,
+      "mxu": 5.90152,
+      "off_stack": 0.00052,
+      "sram": 1.36076,
+      "vpu": 0.00901
+     },
+     "after": {
+      "acc": 0.30828,
+      "hbm": 11.02049,
+      "mxu": 5.90466,
+      "off_stack": 0.00055,
+      "sram": 1.36205,
+      "vpu": 0.00901
+     },
+     "delta": {
+      "acc": 0.0,
+      "hbm": -0.00445,
+      "mxu": 0.00314,
+      "off_stack": 3e-05,
+      "sram": 0.00129,
+      "vpu": 0.0
+     }
+    },
+    "w_per_mm2_rule": {
+     "power_on_die_w": {
+      "before": 7.6185,
+      "after": 7.622
+     },
+     "w_per_mm2": {
+      "before": 0.01954,
+      "after": 0.01955
+     },
+     "link_die_fraction": {
+      "before": 0.5,
+      "after": 0.917
+     }
+    }
+   },
+   {
+    "hardware": "3d",
+    "model": "qwen4",
+    "stack_power_w": {
+     "before": {
+      "acc": 0.30832,
+      "dram3d": 0.98736,
+      "hbm": 6.48173,
+      "mxu": 5.80419,
+      "off_stack": 0.00054,
+      "sram": 1.21778,
+      "vpu": 0.00928
+     },
+     "after": {
+      "acc": 0.30832,
+      "dram3d": 1.44734,
+      "hbm": 6.48085,
+      "mxu": 5.34412,
+      "off_stack": 0.00056,
+      "sram": 1.21873,
+      "vpu": 0.00928
+     },
+     "delta": {
+      "acc": 0.0,
+      "dram3d": 0.45998,
+      "hbm": -0.00088,
+      "mxu": -0.46007,
+      "off_stack": 2e-05,
+      "sram": 0.00095,
+      "vpu": 0.0
+     }
+    },
+    "w_per_mm2_rule": {
+     "power_on_die_w": {
+      "before": 8.3659,
+      "after": 8.3659
+     },
+     "w_per_mm2": {
+      "before": 0.04316,
+      "after": 0.04316
+     },
+     "link_die_fraction": {
+      "before": 0.5,
+      "after": 0.504
+     }
+    }
+   },
+   {
+    "hardware": "25d",
+    "model": "qwen4",
+    "stack_power_w": {
+     "before": {
+      "acc": 0.30827,
+      "hbm": 10.99997,
+      "mxu": 5.66921,
+      "off_stack": 0.00052,
+      "sram": 1.35479,
+      "vpu": 0.00896
+     },
+     "after": {
+      "acc": 0.30827,
+      "hbm": 10.99554,
+      "mxu": 5.67051,
+      "off_stack": 0.00055,
+      "sram": 1.35789,
+      "vpu": 0.00896
+     },
+     "delta": {
+      "acc": 0.0,
+      "hbm": -0.00443,
+      "mxu": 0.0013,
+      "off_stack": 3e-05,
+      "sram": 0.0031,
+      "vpu": 0.0
+     }
+    },
+    "w_per_mm2_rule": {
+     "power_on_die_w": {
+      "before": 6.0746,
+      "after": 6.0752
+     },
+     "w_per_mm2": {
+      "before": 0.03134,
+      "after": 0.03134
+     },
+     "link_die_fraction": {
+      "before": 0.5,
+      "after": 0.523
+     }
+    }
+   },
+   {
+    "hardware": "2d",
+    "model": "inkling",
+    "stack_power_w": {
+     "before": {
+      "acc": 0.30834,
+      "hbm": 8.6598,
+      "mxu": 5.4806,
+      "off_stack": 0.00047,
+      "sram": 1.28041,
+      "vpu": 0.00651
+     },
+     "after": {
+      "acc": 0.30834,
+      "hbm": 8.65721,
+      "mxu": 5.48235,
+      "off_stack": 0.0005,
+      "sram": 1.28123,
+      "vpu": 0.00651
+     },
+     "delta": {
+      "acc": 0.0,
+      "hbm": -0.00259,
+      "mxu": 0.00175,
+      "off_stack": 3e-05,
+      "sram": 0.00082,
+      "vpu": 0.0
+     }
+    },
+    "w_per_mm2_rule": {
+     "power_on_die_w": {
+      "before": 7.1148,
+      "after": 7.1167
+     },
+     "w_per_mm2": {
+      "before": 0.01825,
+      "after": 0.01825
+     },
+     "link_die_fraction": {
+      "before": 0.5,
+      "after": 0.917
+     }
+    }
+   },
+   {
+    "hardware": "3d",
+    "model": "inkling",
+    "stack_power_w": {
+     "before": {
+      "acc": 0.30838,
+      "dram3d": 0.64401,
+      "hbm": 0.00082,
+      "mxu": 5.45728,
+      "off_stack": 0.00048,
+      "sram": 1.20988,
+      "vpu": 0.00668
+     },
+     "after": {
+      "acc": 0.30838,
+      "dram3d": 0.87123,
+      "mxu": 5.22991,
+      "off_stack": 0.00051,
+      "sram": 1.21082,
+      "vpu": 0.00668
+     },
+     "delta": {
+      "acc": 0.0,
+      "dram3d": 0.22722,
+      "hbm": -0.00082,
+      "mxu": -0.22737,
+      "off_stack": 3e-05,
+      "sram": 0.00094,
+      "vpu": 0.0
+     }
+    },
+    "w_per_mm2_rule": {
+     "power_on_die_w": {
+      "before": 7.6652,
+      "after": 7.6652
+     },
+     "w_per_mm2": {
+      "before": 0.03954,
+      "after": 0.03954
+     },
+     "link_die_fraction": {
+      "before": 0.5,
+      "after": 0.504
+     }
+    }
+   },
+   {
+    "hardware": "25d",
+    "model": "inkling",
+    "stack_power_w": {
+     "before": {
+      "acc": 0.30834,
+      "hbm": 8.65808,
+      "mxu": 5.35794,
+      "off_stack": 0.00047,
+      "sram": 1.27082,
+      "vpu": 0.00651
+     },
+     "after": {
+      "acc": 0.30834,
+      "hbm": 8.65549,
+      "mxu": 5.35897,
+      "off_stack": 0.00049,
+      "sram": 1.27235,
+      "vpu": 0.00651
+     },
+     "delta": {
+      "acc": 0.0,
+      "hbm": -0.00259,
+      "mxu": 0.00103,
+      "off_stack": 2e-05,
+      "sram": 0.00153,
+      "vpu": 0.0
+     }
+    },
+    "w_per_mm2_rule": {
+     "power_on_die_w": {
+      "before": 5.7391,
+      "after": 5.7394
+     },
+     "w_per_mm2": {
+      "before": 0.02961,
+      "after": 0.02961
+     },
+     "link_die_fraction": {
+      "before": 0.5,
+      "after": 0.523
+     }
+    }
+   }
+  ]
+ },
+ "gpu": {
+  "interconnect_on_die": 0.9808,
+  "serdes_off_die_bound": 0.0192,
+  "hbm_phy_compute_share": {
+   "read": 0.0325,
+   "write": 0.9204
+  },
+  "rows": [
+   {
+    "preset": "nvidia_h100_sxm",
+    "model": "qwen4",
+    "hbm_read_fraction": 0.9947,
+    "e_hbm_phy_j": 0.0003493827284480008,
+    "e_interconnect_j": 3.6500172799999935e-05,
+    "hbm_phy_compute_share": 0.994,
+    "link_die_fraction": 0.9927
+   },
+   {
+    "preset": "nvidia_h100_sxm",
+    "model": "inkling",
+    "hbm_read_fraction": 0.9956,
+    "e_hbm_phy_j": 0.00019031737651199954,
+    "e_interconnect_j": 3.486013440000004e-05,
+    "hbm_phy_compute_share": 0.995,
+    "link_die_fraction": 0.9928
+   },
+   {
+    "preset": "google_tpu_v5e",
+    "model": "qwen4",
+    "hbm_read_fraction": 0.9947,
+    "e_hbm_phy_j": 0.0003493827284480008,
+    "e_interconnect_j": 2.038000639999996e-05,
+    "hbm_phy_compute_share": 0.994,
+    "link_die_fraction": 0.9932
+   },
+   {
+    "preset": "google_tpu_v5e",
+    "model": "inkling",
+    "hbm_read_fraction": 0.9956,
+    "e_hbm_phy_j": 0.00019031737651199954,
+    "e_interconnect_j": 2.030545919999998e-05,
+    "hbm_phy_compute_share": 0.995,
+    "link_die_fraction": 0.9936
+   }
+  ],
+  "nvidia_h100_sxm": {
+   "link_die_fraction": 0.993,
+   "per_link": {
+    "hbm_phy": 0.9944,
+    "interconnect": 0.9808
+   }
+  },
+  "google_tpu_v5e": {
+   "link_die_fraction": 0.993,
+   "per_link": {
+    "hbm_phy": 0.9944,
+    "interconnect": 0.9808
+   }
+  }
+ },
+ "driver_iv": [
+  {
+   "tech": "45nm_freepdk45_vtl",
+   "vdd": 1.1,
+   "card": "FreePDK45 NMOS_VTL / PMOS_VTL (PTM-derived, tuned to Fujitsu bulk 45 nm)",
+   "simulator": "ngspice-42",
+   "v": [
+    0.0,
+    0.01,
+    0.02,
+    0.03,
+    0.04,
+    0.05,
+    0.06,
+    0.07,
+    0.08,
+    0.09,
+    0.1,
+    0.11,
+    0.12,
+    0.13,
+    0.14,
+    0.15,
+    0.16,
+    0.17,
+    0.18,
+    0.19,
+    0.2,
+    0.21,
+    0.22,
+    0.23,
+    0.24,
+    0.25,
+    0.26,
+    0.27,
+    0.28,
+    0.29,
+    0.3,
+    0.31,
+    0.32,
+    0.33,
+    0.34,
+    0.35,
+    0.36,
+    0.37,
+    0.38,
+    0.39,
+    0.4,
+    0.41,
+    0.42,
+    0.43,
+    0.44,
+    0.45,
+    0.46,
+    0.47,
+    0.48,
+    0.49,
+    0.5,
+    0.51,
+    0.52,
+    0.53,
+    0.54,
+    0.55,
+    0.56,
+    0.57,
+    0.58,
+    0.59,
+    0.6,
+    0.61,
+    0.62,
+    0.63,
+    0.64,
+    0.65,
+    0.66,
+    0.67,
+    0.68,
+    0.69,
+    0.7,
+    0.71,
+    0.72,
+    0.73,
+    0.74,
+    0.75,
+    0.76,
+    0.77,
+    0.78,
+    0.79,
+    0.8,
+    0.81,
+    0.82,
+    0.83,
+    0.84,
+    0.85,
+    0.86,
+    0.87,
+    0.88,
+    0.89,
+    0.9,
+    0.91,
+    0.92,
+    0.93,
+    0.94,
+    0.95,
+    0.96,
+    0.97,
+    0.98,
+    0.99,
+    1.0,
+    1.01,
+    1.02,
+    1.03,
+    1.04,
+    1.05,
+    1.06,
+    1.07,
+    1.08,
+    1.09,
+    1.1
+   ],
+   "i_pu": [
+    0.0005931651,
+    0.0005918779,
+    0.0005906007,
+    0.0005893244,
+    0.0005880506,
+    0.0005867785,
+    0.0005855071,
+    0.0005842357,
+    0.0005829635,
+    0.0005816899,
+    0.0005804142,
+    0.0005791359,
+    0.0005778546,
+    0.0005765696,
+    0.0005752805,
+    0.0005739869,
+    0.0005726883,
+    0.0005713843,
+    0.0005700745,
+    0.0005687585,
+    0.0005674359,
+    0.0005661063,
+    0.0005647691,
+    0.000563424,
+    0.0005620705,
+    0.0005607081,
+    0.0005593363,
+    0.0005579545,
+    0.0005565621,
+    0.0005551585,
+    0.0005537429,
+    0.0005523146,
+    0.0005508729,
+    0.0005494167,
+    0.0005479452,
+    0.0005464573,
+    0.0005449517,
+    0.0005434273,
+    0.0005418826,
+    0.0005403161,
+    0.0005387261,
+    0.0005371107,
+    0.0005354678,
+    0.000533795,
+    0.0005320899,
+    0.0005303495,
+    0.0005285706,
+    0.0005267497,
+    0.0005248827,
+    0.000522965,
+    0.0005209917,
+    0.0005189571,
+    0.0005168547,
+    0.0005146774,
+    0.0005124172,
+    0.0005100651,
+    0.0005076111,
+    0.0005050443,
+    0.0005023525,
+    0.0004995225,
+    0.0004965402,
+    0.0004933905,
+    0.0004900579,
+    0.0004865267,
+    0.0004827813,
+    0.0004788068,
+    0.0004745897,
+    0.000470118,
+    0.0004653818,
+    0.0004603733,
+    0.0004550871,
+    0.0004495195,
+    0.0004436689,
+    0.0004375346,
+    0.0004311172,
+    0.0004244177,
+    0.0004174371,
+    0.0004101768,
+    0.0004026375,
+    0.0003948199,
+    0.0003867242,
+    0.0003783499,
+    0.0003696964,
+    0.0003607623,
+    0.000351546,
+    0.0003420453,
+    0.0003322578,
+    0.0003221806,
+    0.0003118104,
+    0.0003011439,
+    0.0002901771,
+    0.0002789061,
+    0.0002673265,
+    0.0002554339,
+    0.0002432234,
+    0.00023069,
+    0.0002178286,
+    0.0002046337,
+    0.0001910999,
+    0.0001772212,
+    0.0001629917,
+    0.0001484052,
+    0.0001334554,
+    0.0001181356,
+    0.0001024391,
+    8.6359e-05,
+    6.988805e-05,
+    5.301888e-05,
+    3.574393e-05,
+    1.805538e-05,
+    -5.47854e-08
+   ],
+   "i_pd": [
+    -8.645496e-08,
+    1.70393e-05,
+    3.38691e-05,
+    5.04047e-05,
+    6.66475e-05,
+    8.25992e-05,
+    9.82615e-05,
+    0.000113636,
+    0.000128725,
+    0.000143528,
+    0.00015805,
+    0.000172289,
+    0.000186249,
+    0.000199931,
+    0.000213335,
+    0.000226464,
+    0.000239319,
+    0.0002519,
+    0.000264209,
+    0.000276247,
+    0.000288015,
+    0.000299512,
+    0.000310741,
+    0.000321701,
+    0.000332392,
+    0.000342814,
+    0.000352967,
+    0.000362852,
+    0.000372466,
+    0.000381808,
+    0.000390879,
+    0.000399675,
+    0.000408194,
+    0.000416435,
+    0.000424395,
+    0.00043207,
+    0.000439457,
+    0.000446552,
+    0.000453353,
+    0.000459855,
+    0.000466055,
+    0.000471953,
+    0.000477545,
+    0.000482834,
+    0.000487821,
+    0.000492511,
+    0.000496911,
+    0.00050103,
+    0.000504882,
+    0.000508479,
+    0.000511838,
+    0.000514976,
+    0.000517911,
+    0.00052066,
+    0.000523239,
+    0.000525667,
+    0.000527957,
+    0.000530125,
+    0.000532183,
+    0.000534143,
+    0.000536015,
+    0.000537809,
+    0.000539534,
+    0.000541195,
+    0.000542801,
+    0.000544357,
+    0.000545867,
+    0.000547337,
+    0.00054877,
+    0.000550169,
+    0.000551539,
+    0.000552881,
+    0.000554198,
+    0.000555493,
+    0.000556767,
+    0.000558022,
+    0.000559259,
+    0.000560481,
+    0.000561687,
+    0.00056288,
+    0.00056406,
+    0.000565229,
+    0.000566387,
+    0.000567535,
+    0.000568673,
+    0.000569803,
+    0.000570924,
+    0.000572038,
+    0.000573144,
+    0.000574244,
+    0.000575338,
+    0.000576426,
+    0.000577508,
+    0.000578585,
+    0.000579657,
+    0.000580725,
+    0.000581788,
+    0.000582847,
+    0.000583902,
+    0.000584954,
+    0.000586002,
+    0.000587047,
+    0.000588089,
+    0.000589129,
+    0.000590165,
+    0.0005912,
+    0.000592232,
+    0.000593262,
+    0.000594291,
+    0.000595319,
+    0.000596345
+   ]
+  }
+ ]
+}

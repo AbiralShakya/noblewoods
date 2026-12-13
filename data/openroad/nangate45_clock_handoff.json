@@ -1,0 +1,83 @@
+{
+  "library": "NangateOpenCellLibrary_typical.lib",
+  "library_sha256": "8d540a4d4cf6d09d27c87ad067857a9c0c2eeb023ab7a56e058cd3113db4e9b1",
+  "rtl_sha256": "969d21d985ec75af1160be7260ce798387c2b259adec3936c0ff92bdb85ed526",
+  "yosys": "Yosys 0.68+post (git sha1 a5af9d690)",
+  "openroad": "26Q4-2853-g93e80ffb10",
+  "node_nm": 45,
+  "vdd": 1.1,
+  "clock_half_periods_ps": [
+    1282,
+    1000
+  ],
+  "setup_constraints_ns": [
+    2.564102564,
+    2.0
+  ],
+  "scope": "One direction. Nangate45 cell-mapped RTL, zero-delay gate activity, no wire or clock tree parasitics.",
+  "points": [
+    {
+      "bits": 8,
+      "area_um2": 149.226,
+      "cells": {
+        "AND2_X1": 3,
+        "AND3_X1": 1,
+        "AOI22_X1": 1,
+        "DFF_X1": 23,
+        "INV_X1": 3,
+        "MUX2_X1": 16,
+        "NAND2_X1": 2,
+        "NAND3_X1": 2,
+        "OAI21_X1": 1,
+        "XNOR2_X1": 1,
+        "XOR2_X1": 1
+      },
+      "words": 1024,
+      "elapsed_ps": 11320060,
+      "idle": {
+        "dynamic_w": 7.14459602e-05,
+        "leakage_w": 2.721669716e-06,
+        "setup_slack_ns": 1.68077,
+        "vcd_annotated_pins": 227
+      },
+      "busy": {
+        "dynamic_w": 7.5492680483e-05,
+        "leakage_w": 2.779839633e-06,
+        "setup_slack_ns": 1.68077,
+        "vcd_annotated_pins": 227
+      },
+      "incremental_pj_per_word": 0.04473546524099315
+    },
+    {
+      "bits": 64,
+      "area_um2": 864.5,
+      "cells": {
+        "AND2_X1": 3,
+        "AOI22_X1": 1,
+        "DFF_X1": 135,
+        "INV_X1": 4,
+        "MUX2_X1": 128,
+        "NAND2_X1": 2,
+        "NAND3_X1": 3,
+        "OAI21_X1": 1,
+        "XNOR2_X1": 1,
+        "XOR2_X1": 1
+      },
+      "words": 1024,
+      "elapsed_ps": 11320060,
+      "idle": {
+        "dynamic_w": 0.000418116455,
+        "leakage_w": 1.539701407e-05,
+        "setup_slack_ns": 1.314335,
+        "vcd_annotated_pins": 1237
+      },
+      "busy": {
+        "dynamic_w": 0.00044901453291,
+        "leakage_w": 1.583020639e-05,
+        "setup_slack_ns": 1.314335,
+        "vcd_annotated_pins": 1237
+      },
+      "incremental_pj_per_word": 0.341570406079956
+    }
+  ]
+}

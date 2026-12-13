@@ -4,7 +4,7 @@ This backend turns "an on-chip SRAM of C bytes, banked as M macros" into the
 numbers a ``MemoryLevel`` needs (capacity, bandwidth, energy per bit, area,
 leakage, latency), from macros that OpenRAM actually compiled and characterized.
 Nothing here is a literature constant: every macro number comes from the table
-``data/openram/<tech>.json`` contains
+``data/openram/<tech>.json`` written by ``physical/openram/build_table.py`` from
 OpenRAM runs (layout + analytical model for the whole sweep, ngspice for a
 subset), and every derived number is arithmetic on those entries.
 
@@ -78,7 +78,12 @@ def load_table(tech: str) -> Dict[str, Any]:
     if not p.exists():
         raise TableMissing(f"no OpenRAM table for tech {tech!r} at {p}; supply "
                            f"the corresponding OpenRAM characterization table")
-    return json.loads(p.read_text())
+    table = json.loads(p.read_text())
+    identity = table.get("tech") if isinstance(table, dict) else None
+    if not isinstance(table, dict) or table.get("schema") != "noblewoods.sram.openram/1" or identity != tech:
+        raise ValueError(f"OpenRAM table {p.name}: expected an OpenRAM table for {tech!r}, "
+                         f"got {identity!r}")
+    return table
 
 
 def available(tech: str) -> bool:
@@ -202,7 +207,7 @@ def macro(tech: str, words: int, word_bits: int, banks: int, ports: str, *,
     sum over the banks. Raises ``LookupError`` outside the characterized table and
     ``TableMissing`` if the table was never generated.
 
-    Leakage is the table's structural idle leakage (deselected, wordlines off,
+    Leakage is the table's structural idle leakage (physical/openram/leakage.py: deselected, wordlines off,
     precharge held on) at the table's temperature (25 C). ``temp_c`` moves it to another junction temperature by
     the ratio measured on the full netlists that were simulated at both temperatures (``leakage_temperature_ratio``);
     outside the measured temperatures it raises. ``leakage`` must be "table" (the only source).
@@ -299,7 +304,7 @@ def leakage_temperature_ratio(tech: str, temp_c: float) -> Dict[str, Any]:
                     break
     if not ratios:
         raise LookupError(f"no {tech} macro has structural leakage measured at temperatures bracketing {temp_c} C; "
-                          f"supply SPICE macro leakage data at {temp_c:g} °C")
+                          f"run physical/openram/leakage.py --temp-c {temp_c:g} on a SPICE macro")
     g = math.exp(sum(math.log(x) for x in ratios) / len(ratios))
     return {"ratio": g, "macros": sorted(set(used)), "n": len(ratios),
             "spread": (max(ratios) - min(ratios)) / g if len(ratios) > 1 else None, "temp_c": temp_c,
@@ -396,7 +401,7 @@ def sram_level_breakdown(tech: str, capacity_bytes: float, macro_kb: float, word
                                  f"to {c['n']} SPICE-characterized macros ({pts}); error {err}; this "
                                  f"{words // banks}x{word_bits} bank was not SPICE-simulated and is {where}")
         if cal_parts:
-            assumptions[level_field] = ("; ".join(cal_parts) + ". Replacement: characterize the selected SRAM configuration "
+            assumptions[level_field] = ("; ".join(cal_parts) + ". Replacement: run physical/openram/sweep.py "
                                         f"--plan spice for {words // banks}x{word_bits} {ports} and rebuild the table.")
     per_bit = {"read": m["read_pj_per_bit"], "write": m["write_pj_per_bit"]}
     per_bit["max"] = max(per_bit["read"], per_bit["write"])
@@ -463,7 +468,7 @@ def htree_distribution(area_mm2: float, word_bits: int, capacity_bytes: float, *
     required; the silicon layer is imported lazily (this backend does not need it otherwise).
     Returns the three ``distribution_*`` arguments of ``sram_level`` plus the link for provenance.
     """
-    from silicon.links import characterize_link   # the silicon layer owns the wire physics
+    from noblewoods.package_wires import characterize_design_link
     from silicon.tech import load_tech
 
     if area_mm2 <= 0 or word_bits <= 0 or capacity_bytes <= 0:
@@ -471,8 +476,8 @@ def htree_distribution(area_mm2: float, word_bits: int, capacity_bytes: float, *
     side = math.sqrt(area_mm2)
     length = {"center": side, "edge": 1.5 * side}[port]
     lay = layer or load_tech(silicon_tech).roles["semi_global"]
-    link = characterize_link("sram_htree", tech=silicon_tech, kind="wire_2d", layer=lay, length_mm=length,
-                             clock_ghz=clock_ghz, activity=activity, vdd=vdd)
+    link = characterize_design_link("sram_htree", tech=silicon_tech, kind="wire_2d", layer=lay, length_mm=length,
+                                    clock_ghz=clock_ghz, activity=activity, vdd=vdd)
     addr_bits = math.ceil(math.log2(capacity_bytes * 8 / word_bits))
     factor = 1.0 + addr_bits / word_bits
     return {"distribution_pj_per_bit": link.energy_pj_per_bit * factor,

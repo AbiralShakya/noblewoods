@@ -124,6 +124,37 @@ def test_static_keeps_padded_positions_and_continuous_reuses_them():
     assert snapshots["static"] != snapshots["continuous"]
 
 
+def test_static_padding_survives_release_and_reuse_of_the_finished_kv_slot():
+    from noblewoods.latency import _Simulation
+
+    events = []
+
+    def price(stage):
+        def call(batch):
+            events.append((stage, tuple((row.prompt_tokens, row.active) for row in batch)))
+            return StepTiming(0.125, 0)
+        return call
+
+    plan = ServingPlan(
+        {"pool": Resource(max_batch_size=2, batch_wait_s=0.125, max_resident_requests_per_replica=2)},
+        {"p": Stage("p", "pool", price("p")), "d": Stage("d", "pool", price("d"))},
+        first_token=("p", "d"), token_step=("d",),
+    )
+    simulator = _Simulation(plan, BatchingPolicy("static"), duration_s=2, warmup_s=0)
+    for arrival, request in ((0, RequestClass(8, 1)), (0.0625, RequestClass(2, 4)), (0.25, RequestClass(4, 1))):
+        simulator._event(arrival, simulator._arrive, request)
+    simulator.run(iter([float("inf")]), (), (), None)
+    measured = simulator.metrics(0, None)
+    padded = [index for index, event in enumerate(events) if event == ("d", ((8, False), (2, True)))]
+    reuse = events.index(("p", ((4, True),)))
+    assert min(padded) < reuse < max(padded)
+    assert measured.peak_resident_requests_per_replica == {"pool": 2}
+    assert measured.completed_requests == 3
+    assert measured.emitted_output_tokens == 6
+    assert measured.inactive_positions_by_stage["d"] == 3
+    assert sum(width * calls for width, calls in measured.batch_width_counts_by_stage["d"].items()) == 9
+
+
 @pytest.mark.parametrize("release_on_write", [True, False])
 def test_queued_kv_backpressures_prefill_until_the_destination_write(release_on_write):
     prefilled = []
@@ -248,3 +279,106 @@ def test_mixed_output_requires_a_decode_path():
     plan = ServingPlan({"x": Resource()}, {"p": Stage("p", "x", timing(0.125))}, ("p",), ())
     with pytest.raises(ValueError, match="output lengths above one token"):
         run(plan, [RequestClass(8, 2)])
+
+
+def test_chunk_priority_tracks_emission_and_shared_replica_busy_time():
+    from random import Random
+
+    from noblewoods.latency import _Simulation
+
+    class Trace(_Simulation):
+        def __init__(self, plan):
+            super().__init__(plan, BatchingPolicy("continuous"), 9.0, 0.0)
+            self.trace = []
+
+        def _start(self, now, name, dispatch):
+            self.trace.append((now, name))
+            super()._start(now, name, dispatch)
+
+    seen = []
+
+    def prompt(batch):
+        seen.append(batch[0].prompt_progress_tokens)
+        return StepTiming(1, 2)
+
+    stages = {"load": Stage("load", "chip", prompt), "step": Stage("step", "chip", lambda _: StepTiming(1, 3))}
+    plan = ServingPlan({"chip": Resource(max_resident_requests_per_replica=2)}, stages,
+                       ("load", "step"), ("step",), prompt_chunk_tokens=1, priority=("load",))
+    demand = [RequestClass(2, 2)]
+    run = Trace(plan)
+    run.run(iter([0, 1.5, 19]), demand, [1], Random(1))
+    metrics = run.metrics(1, None)
+    assert run.trace == [(0, "load"), (1, "load"), (2, "load"), (3, "load"), (4, "step"), (5, "step")]
+    assert seen == [0, 1, 0, 1]
+    assert [(request.first_s, request.last_s) for request in run.observed] == [(2, 5), (4, 6)]
+    assert metrics.resource_busy_seconds == {"chip": 6}
+    assert metrics.resource_utilization["chip"] == 6 / 9 <= 1
+    assert metrics.output_emissions_by_stage == {"load": 2, "step": 2}
+    assert metrics.service_energy_j == 14
+    assert metrics.emitted_output_tokens == 4
+    assert metrics.batch_width_counts_by_stage == {"load": {1: 4}, "step": {1: 2}}
+
+
+def test_chunk_handoff_reserves_both_slots_until_the_destination_write():
+    from random import Random
+
+    from noblewoods.latency import _Simulation
+
+    class Trace(_Simulation):
+        def __init__(self, plan):
+            super().__init__(plan, BatchingPolicy("continuous"), 11.0, 0.0)
+            self.trace = []
+
+        def _start(self, now, name, dispatch):
+            super()._start(now, name, dispatch)
+            self.trace.append((now, name, tuple(self.resident["left"]), tuple(self.resident["right"])))
+
+    call = lambda _: StepTiming(1, 1)
+    stages = {
+        "load": Stage("load", "left", call),
+        "read": Stage("read", "left", call, reserve_resources=("right",)),
+        "wire": Stage("wire", "channel", call),
+        "write": Stage("write", "right", call, release_resources=("left",)),
+        "emit": Stage("emit", "right", call),
+    }
+    queues = {name: Resource(max_resident_requests_per_replica=1) for name in ("left", "right")}
+    plan = ServingPlan({**queues, "channel": Resource(replica_affinity=False)}, stages,
+                       tuple(stages), ("emit",), prompt_chunk_tokens=1)
+    run = Trace(plan)
+    run.run(iter([0, 1.2, 20]), [RequestClass(1, 2)], [1], Random(1))
+    assert run.trace[:6] == [
+        (0, "load", (1,), (0,)), (1, "read", (1,), (1,)), (2, "wire", (1,), (1,)),
+        (3, "write", (1,), (1,)), (4, "load", (1,), (1,)), (4, "emit", (1,), (1,)),
+    ]
+    assert [(request.first_s, request.last_s) for request in run.observed] == [(1, 5), (5, 9)]
+    raw = run.metrics(1, None)
+    assert raw.emitted_output_tokens == 4
+    assert raw.resource_busy_seconds == {"left": 4, "right": 4, "channel": 2}
+    assert max(raw.resource_utilization.values()) <= 1
+
+
+def test_matched_width_one_pipeline_approaches_shared_link_ceiling():
+    from noblewoods.serving import _finish
+    from types import SimpleNamespace
+
+    pools = {name: SimpleNamespace(replicas=1, hardware=SimpleNamespace(meta={})) for name in ("a", "b")}
+    stage_rows = [{"pool": pool, "name": pool, "phase": phase, "service_seconds_per_request": 1,
+                   "calls_per_request": 1, "energy_j_per_request": 1, "feasible": True, "infeasibility_reasons": []}
+                  for pool, phase in (("a", "prefill"), ("b", "decode"))]
+    transfer = {"link": "pipe", "source_pool": "a", "target_pool": "b", "overlap": True,
+                "link_seconds_per_request": 2, "energy_j_per_request": 1, "seconds_per_request": 2,
+                "source_copy_s_per_request": 0, "target_copy_s_per_request": 0}
+    analytical = _finish("pipeline", stage_rows, [transfer], 1, pools, {}, ())
+    serial = _finish("sequential", stage_rows, [transfer], 1, pools, {}, ())
+    plan = ServingPlan(
+        {"a": Resource(), "b": Resource(), "pipe": Resource(replica_affinity=False)},
+        {"a": Stage("a", "a", lambda _: StepTiming(1, 1)),
+         "wire": Stage("wire", "pipe", lambda _: StepTiming(2, 1)),
+         "b": Stage("b", "b", lambda _: StepTiming(1, 1))}, ("a", "wire", "b"), ("b",))
+    sampled = simulate_serving(plan, [RequestClass(1, 1)], BatchingPolicy("continuous"),
+                               duration_s=100, warmup_s=20, arrival_rate_rps=8, arrival_process="regular")
+    assert analytical["binding"] == "link pipe"
+    assert analytical["results"]["tokens_per_s"] == sampled.output_tokens_per_s == 0.5
+    assert serial["results"]["tokens_per_s"] == 0.25
+    assert sampled.resource_busy_seconds["pipe"] == 80
+    assert max(sampled.resource_utilization.values()) <= 1

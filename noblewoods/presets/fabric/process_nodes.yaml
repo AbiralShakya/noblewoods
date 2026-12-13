@@ -1,0 +1,40 @@
+freepdk45:
+  source: "North Carolina State University FreePDK45 and Nangate Open Cell Library. https://eda.ncsu.edu/freepdk/freepdk45/"
+  nominal_nm: 45
+  openroad_platform: nangate45
+  logic_library: Nangate45
+  openram_technology: freepdk45
+  wiring_technology: 45nm
+  cost_scenario_nm: 45
+  serving_layer: M7
+  routing_label: FreePDK45
+asap7:
+  source: "ASAP7 predictive FinFET PDK, ASU and Arm. https://asap.asu.edu/"
+  nominal_nm: 7
+  openroad_platform: asap7
+  logic_library: ASAP7 RVT
+  openram_technology: null
+  wiring_technology: asap7
+  cost_scenario_nm: null
+  serving_layer: M6
+  routing_label: ASAP7
+  routing_roles: {global: M7, semi_global: M8}
+  routed_compute:
+    matrix: {int8: gemmini_int8_4x4, bf16: gemmini_bf16_4x4}
+    vector: fpnew_vector_bank
+    rows: 4
+    load_rows_per_cycle: 1
+    cols: 4
+    source: "Design: replicate the characterized 4×4 matrix and one-lane FPnew bank as complete independently supplied engines."
+    vector_recipe_source: "Design: compose the routed FPnew arithmetic with serial issue on the shared lane. RoPE uses multiply and FMA, reciprocal square root uses sqrt then divide, and exponential uses the declared arithmetic polynomial recipe."
+    vector_operations:
+      fma: [fma]
+      add: [add]
+      mul: [mul]
+      compare: [compare]
+      reduce: [add]
+      convert: [float_to_bf16]
+      rotate: [mul, fma]
+      rsqrt: [sqrt, div]
+      div: [div]
+      exp: [fma, fma, fma, fma, fma, fma, fma, mul]

@@ -1,0 +1,50 @@
+automatic:
+  fifo_phase:
+    kind: crossing_phase
+    event: fifo_crossing
+    scope: A two-flop asynchronous pointer synchronizer followed by a registered flag.
+    limits: Ideal receiving edge capture with uniformly distributed relative clock phase.
+  first_row_conflict:
+    kind: first_row_conflict
+    event: first_bank_access
+    scope: The representative first bank with undeclared row residency in a matched JEDEC timing record.
+    limits: One open-bank hypothesis per pseudochannel. Later row scheduling stays in sustained service.
+  refresh_alignment:
+    kind: first_refresh
+    event: first_bank_access
+    scope: Target-bank refresh in a matched JEDEC device mode and density.
+    limits: Periodic refresh without postponement. A call-level mean budget approximates dependent visits.
+hbm3_matching:
+  source: "JEDEC JESD238A §§3.1 and 6.3.2, Tables 4, 84 and 93. https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
+  organization:
+    channels_per_instance: 16
+    pseudochannels_per_channel: 2
+    bits_per_pseudochannel: 32
+    page_bytes: 1024
+    burst_bytes: 32
+  target_interval_ns: 3900
+  # JESD238A Tables 4 and 93. Per-bank command spacing encodes stack height.
+  banks_by_stack_height: {4: 16, 8: 32, 12: 48, 16: 64}
+  per_bank_refresh_ns_by_die_gibit: {8: 200, 16: 200, 24: 240}
+  # Table 84 gives an example precharge for 8 and 16 Gibit dies.
+  idd_example_precharge_ns_by_die_gibit: {8: 15, 16: 15}
+lpddr5_matching:
+  source: "JEDEC JESD209-5C LPDDR5 x16 channel organization and §7.5.2 Table 240. https://www.jedec.org/document_search?search_api_views_fulltext=JESD209-5C"
+  organization:
+    channels_per_instance: 1
+    bits_per_pseudochannel: 16
+    banks_per_pseudochannel: 16
+    bank_groups: 4
+  # JESD209-5C Table 240, bank-group mode with enhanced DVFSC disabled.
+  target_interval_ns: 3906.25
+  bank_command_interval_ns: 488
+  refresh_ns_by_die_gibit:
+    2: {all_bank: 130, per_bank: 60}
+    3: {all_bank: 180, per_bank: 90}
+    4: {all_bank: 180, per_bank: 90}
+    6: {all_bank: 210, per_bank: 120}
+    8: {all_bank: 210, per_bank: 120}
+    12: {all_bank: 280, per_bank: 140}
+    16: {all_bank: 280, per_bank: 140}
+    24: {all_bank: 380, per_bank: 190}
+    32: {all_bank: 380, per_bank: 190}

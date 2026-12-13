@@ -1,0 +1,47 @@
+# On-die power grid of one supply net (VDD; VSS mirrors it) and the power-pad footprints used by the
+# static IR derivation (silicon.links power delivery section, noblewoods.derivations.pdn).
+name: nangate45_orfs_m1_m4_m7
+tech: 45nm
+source: >-
+  OpenROAD-flow-scripts 26Q4-689-g5878d7927 (the version that routed the repository's NanGate45 blocks,
+  docs/backends/OPENROAD.md), flow/designs/nangate45/gcd/grid_strategy-M1-M4-M7.tcl (sha256
+  fb7ffd96a90284f7ca84ef75ef18ae7ec7073c211ff0c1c883d570aa2ab97c23), the PDN_TCL of every block in
+  physical/openroad/flow/nangate45: add_pdn_stripe metal1 -width 0.17 -followpins, metal4 -width 0.48 -pitch 28.0,
+  metal7 -width 1.40 -pitch 15.0; add_pdn_connect metal1-metal4 and metal4-metal7. Layer directions from
+  flow/platforms/nangate45/lef/NangateOpenCellLibrary.tech.lef (sha256
+  834a79295054cd4209178d1bade67c353863c47bb4b3c22ee38b862b7cec37f2): metal1 and metal7 HORIZONTAL, metal4
+  VERTICAL. Followpin rails sit on every cell row boundary (SITE FreePDK45_38x28_10R_NP_162NW_34O SIZE 0.19 BY 1.4)
+  and alternate VDD/VSS, so one net has a rail every 2.8 um. pdngen places one stripe of each net per pitch. The platform default
+  (flow/platforms/nangate45/grid_strategy-M1-M4-M7.tcl, sha256 7a4db980e37d5cd4329f14b734ad612825d14a0365a3d2ada8d8b8fe62e4f3cf)
+  doubles the metal4 and metal7 pitches (56 and 30 um); the derivation reports it as a sensitivity.
+# Resistance per square is read from the tech preset (r_ohm_per_um x width_um = the LEF RPERSQ).
+stripes:
+  - {layer: M1, width_um: 0.17, pitch_um: 2.8, direction: x, followpins: true}
+  - {layer: M4, width_um: 0.48, pitch_um: 28.0, direction: y}
+  - {layer: M7, width_um: 1.40, pitch_um: 15.0, direction: x}
+  # Offsets (pdngen -offset) and the via stacks at each crossing are used only by the explicit stripe-mesh check.
+pad_layer: M7       # the top stripes; a power pad contacts the grid only where these run under it
+offsets_um: {M1: 0.0, M4: 2.0, M7: 2.0}
+via_stacks:
+  # Cut layers between each connected pair, with LEF RESISTANCE (ohm per cut), cut WIDTH and SPACING (um).
+  M1-M4: [{cut: via1, r_ohm: 5, width_um: 0.07, spacing_um: 0.08}, {cut: via2, r_ohm: 5, width_um: 0.07, spacing_um: 0.09},
+          {cut: via3, r_ohm: 5, width_um: 0.07, spacing_um: 0.09}]
+  M4-M7: [{cut: via4, r_ohm: 3, width_um: 0.14, spacing_um: 0.16}, {cut: via5, r_ohm: 3, width_um: 0.14, spacing_um: 0.16},
+          {cut: via6, r_ohm: 3, width_um: 0.14, spacing_um: 0.16}]
+via_source: >-
+  NangateOpenCellLibrary.tech.lef (sha256 above) LAYER via1..via6 RESISTANCE, WIDTH, SPACING. Each crossing holds the
+  largest square-cut array that fits the stripe overlap at width + spacing; enclosure rules are not deducted, so
+  the stack resistance is a lower bound.
+pads:
+  microbump:
+    shape: disk
+    size_over_pitch: 0.5
+    source: >-
+      Pillar (and its landing) diameter = half the pitch: the tech's microbump model (vertical.microbump fastercap
+      bump_ratio 0.5; T. Zheng, PhD thesis, Georgia Tech 2023, Sec. 6.3.1).
+  hybrid_bond:
+    shape: square
+    size_over_pitch: 0.569444
+    source: >-
+      Bond pad side 0.569444 x pitch: the tech's hybrid-bond model (CEA-Leti 1.44 um stack of Ayoub 2023, Fig. C.3(a),
+      0.82 um pad at 1.44 um pitch, scaled with the pitch).

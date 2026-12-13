@@ -28,7 +28,9 @@ def resolve_hardware_path(ref: Union[str, Path]) -> Path:
     p = Path(ref)
     if p.exists():
         return p
-    return preset_path(p.stem if p.suffix in (".yaml", ".yml") else str(ref))
+    name = p.stem if p.suffix in (".yaml", ".yml") else str(ref)
+    real = HW_DIR / "real" / f"{name}.yaml"
+    return real if real.is_file() else preset_path(name)
 
 
 def load_preset(name: str):

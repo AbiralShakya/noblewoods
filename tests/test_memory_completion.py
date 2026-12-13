@@ -2,11 +2,13 @@
 
 from dataclasses import replace
 import json
+from math import ceil, ulp
 from pathlib import Path
 
 import pytest
 import yaml
 
+from model_fixtures import COMPACT_DECODER, full_workload
 from noblewoods.cli import main
 from noblewoods.evaluate import with_staging
 from noblewoods.mappers.base import LevelTraffic, link_path, transfer_times
@@ -67,7 +69,8 @@ def test_link_and_declared_controller_latency_change_the_critical_path():
     first_hop = path[0]
     hw = replace(hw, links={**hw.links, first_hop: replace(hw.links[first_hop], timing_unknown=())})
     raw, event = _event(hw, access)
-    assert event["status"] == "complete"
+    assert event["status"] == "incomplete"
+    assert set(event["unknown_stages"]) == {"memory.hbm.device_array_timing"}
     stretched = replace(hw, links={**hw.links, first_hop: replace(
         hw.links[first_hop], latency_ns=hw.links[first_hop].latency_ns + 12,
         request_latency_ns=hw.links[first_hop].request_latency_ns + 12)})
@@ -98,13 +101,13 @@ def test_staging_orders_write_before_read_and_keeps_the_port_service():
     assert transfer_times(delayed, acc, 1.0) == transfer_times(hw, acc, 1.0)
 
 
-def test_design_defaults_to_completion_and_reports_unknown_paths(tmp_path, capsys):
+def test_design_defaults_to_completion_and_reports_unknown_paths(tmp_path, capsys, full_workload):
     from noblewoods.design import evaluate_config
 
-    checkout = Path(__file__).resolve().parents[1]
+    model = Path(__file__).resolve().parents[1] / "examples/models/Llama-3.2-1B.config.json"
     design = {
         "hardware": "fabric_hbm",
-        "workload": {"model": str(checkout / "examples/models/Llama-3.2-1B.config.json"),
+        "workload": {"model": str(model if full_workload else COMPACT_DECODER),
                      "phase": "decode", "context": 16, "batch": 1},
     }
     config = tmp_path / "design.yaml"
@@ -214,6 +217,18 @@ def test_sharded_worker_commits_all_logit_beats_before_readback():
     assert row["last_output_beat_not_before_s"] == pytest.approx(226e-9)
 
 
+def test_output_tail_uses_data_beats_independently_of_release():
+    from noblewoods.memory_completion import BeatStage, MemoryPath, path_tail, path_timing
+
+    path = MemoryPath("output", "write", (
+        BeatStage("request", 5e-9, 2e-9, 0, before_payload=True),
+        BeatStage("device", 4e-9, 1e-9, 30e-9, command_can_precede_payload=True),
+        BeatStage("response", 3e-9, 2e-9, 0),
+    ), frozenset())
+    assert path_tail(path) == pytest.approx(6e-9)
+    assert path_tail(path) == path_timing(path, release_s=1e-6)[2]
+
+
 def test_resident_vector_suffix_delays_output_without_materializing_a_shard():
     from noblewoods.mapped_timing import DependencyPhase, OperandPath, WaveBoundary, boundary_timing
     from noblewoods.memory_completion import BeatStage, MemoryPath
@@ -244,8 +259,8 @@ def test_reference_controller_phy_and_router_run_in_physical_path_order():
 
 
 def test_declared_controller_pipeline_increases_causal_latency_without_changing_service():
-    hw = load_hw("fabric_edge")
-    buffered = load_hw("fabric_edge", overrides={"timing_pipeline": "buffered"})
+    hw = load_hw("fabric_edge", patch={"clock_domains": {"mode": "shared"}})
+    buffered = load_hw("fabric_edge", overrides={"timing_pipeline": "buffered"}, patch={"clock_domains": {"mode": "shared"}})
     access = {"lpddr": {"operand": LevelTraffic(read_bytes=32)}}
     _, short = _event(hw, access)
     _, long = _event(buffered, access)
@@ -266,14 +281,25 @@ def test_first_request_uses_a_registered_bank_stripe():
     assert route.transfer_stripes > 1
 
 
-def test_board_phy_uses_matching_measured_endpoint_or_reports_gap():
+def test_board_phy_charges_conditional_endpoint_budget_and_trace():
+    from noblewoods.fabric import catalog
+
+    medium = catalog()["attachments"]["scaleup_board"]
     hw = load_hw("fabric_hbm")
     buffered = load_hw("fabric_hbm", overrides={"timing_pipeline": "buffered"})
     compact_port, buffered_port = hw.links["fabric_between"], buffered.links["fabric_between"]
-    assert buffered_port.latency_ns - compact_port.latency_ns == pytest.approx(440.922 - 392.734)
-    assert not compact_port.timing_unknown
-    unsupported = load_hw("fabric_hbm", overrides={"system.between.lane_gbps": 64})
-    assert unsupported.links["fabric_between"].timing_unknown == ("phy_and_protocol_endpoint",)
+    nominal = medium["endpoint_budget"]["latency_ns"]
+    velocity = medium["propagation_mm_per_ns"]
+    assert compact_port.latency_ns == pytest.approx(nominal + medium["reference_route_mm"] / velocity)
+    assert buffered_port.latency_ns == compact_port.latency_ns
+    assert set(compact_port.timing_unknown) == {
+        "phy_and_protocol_endpoint", "serdes_lane_rate", "serdes_channel_and_protocol",
+    }
+    length = 2 * medium["reference_route_mm"]
+    longer = load_hw("fabric_hbm", patch={"system": {"between": {"length_mm": length}}})
+    assert longer.links["fabric_between"].latency_ns == pytest.approx(nominal + length / velocity)
+    with pytest.raises(ValueError, match="reach"):
+        load_hw("fabric_hbm", patch={"system": {"between": {"length_mm": 1001}}})
 
 
 def test_unsourced_sram_and_carrier_endpoints_are_incomplete_when_used():
@@ -337,7 +363,7 @@ def test_wafer_router_pipeline_is_charged_per_forwarding_hop():
     assert short.energy(base) == long.energy(buffered)
 
 
-def test_bonded_device_array_proxy_remains_visible():
+def test_bonded_device_array_budget_remains_visible():
     hw = load_hw("fabric_direct_dram")
     _, event = _event(hw, {"dram": {"operand": LevelTraffic(read_bytes=16)}})
     assert "memory.dram.device_array_timing" in event["unknown_stages"]
@@ -347,7 +373,7 @@ def test_dram_write_joins_command_and_dq_instead_of_adding_them():
     hw = load_hw("fabric_edge")
     access = {"lpddr": {"result": LevelTraffic(write_bytes=32)}}
     base, event = _event(hw, access)
-    assert {stage["branch"] for stage in event["stages"]} == {"write command", "write data"}
+    assert {stage["branch"] for stage in event["stages"]} == {"write command eligibility", "write command", "write data"}
     assert event["last_beat_s"] == pytest.approx(base)
     name = "lpddr_attachment"
     phy = hw.links[name]
@@ -421,13 +447,28 @@ def test_declared_controller_request_cycles_raise_read_window_requirement():
     from noblewoods.design import inspect_config
 
     hardware = {"extends": "fabric_hbm", "tiers": [{
-        "name": "hbm", "request_path": [], "controller_pipeline": {
+        "name": "hbm", "controller_pipeline": {
             "clock_ghz": .5, "request_cycles": 500_000, "response_cycles": 1,
+            "request_bytes": 8, "memory_side_links": 1,
             "source": "Controller queue stage specification.",
         },
     }]}
     with pytest.raises(ValueError, match="controller read windows"):
         inspect_config({"hardware": hardware})
+
+
+@pytest.mark.parametrize("field", ["request_cycles", "response_cycles"])
+def test_hbm_controller_stage_assertion_moves_first_read_edge(field):
+    nominal = load_hw("fabric_hbm")
+    tier = next(level for level in nominal.memory if level.name == "hbm")
+    pipe = tier.controller_pipeline
+    access = {"hbm": {"operand": LevelTraffic(read_bytes=tier.access_granularity_bytes)}}
+    _, before = _event(nominal, access)
+    revised = load_hw("fabric_hbm", patch={"asserted": {f"memory.hbm.controller_pipeline.{field}": {
+        "value": pipe[field] + 1, "scope": "memory.hbm", "source": "A controller stage with one extra registered cycle."
+    }}})
+    _, after = _event(revised, access)
+    assert (after["first_beat_s"] - before["first_beat_s"]) * 1e9 == pytest.approx(1 / pipe["clock_ghz"])
 
 
 def test_last_beat_responds_to_channel_stripings_without_reserializing_dq():
@@ -447,8 +488,11 @@ def test_last_beat_responds_to_channel_stripings_without_reserializing_dq():
         return _device(tier_, hw_, "read", 192, tier_.access_granularity_bytes, set(),
                        traffic=list(access["hbm"].values())).stream_s
 
-    # Wider striping leaves five more bursts on the busiest channel.
-    assert train(wide) - train(narrow) == pytest.approx(5 * 1.53846153846e-9, abs=1e-15)
+    # Wider striping leaves five more bursts on the busiest channel. The
+    # installed port serves one complete burst on each controller clock edge.
+    assert train(wide) - train(narrow) == pytest.approx(
+        5e-9 / tier.controller_pipeline["clock_ghz"], abs=1e-15,
+    )
 
     def core(hw_):
         return next(stage for stage in memory_paths(hw_, access)[0].stages if stage.name == "hbm read data").stream_s
@@ -550,10 +594,17 @@ def test_timed_dram_stream_keeps_its_path_latency():
     out = Tensor("y", "activation", 4096, "bf16", shared_across_batch=False)
     read = Op("stream", "vector", "decode", 0.0, "bf16", (Access(weights, weights.bytes), Access(out, 0.0, out.bytes)))
     wl = Workload("stream", "decode", 1, 1, 1, [read])
-    hw = load_hw("fabric_hbm")
+    hw = load_hw("fabric_hbm", patch={"clock_domains": {"mode": "shared"}})
     tier = next(m for m in hw.memory if m.name == "hbm")
     controller, record = dict(tier.controller_pipeline), tier.dram_timing
     timings = record["timings_ns"]
+    clock = record["clock_ns"]
+    capture_ns = 1 / controller["clock_ghz"]
+    whole_cycles_ns = 4 * capture_ns
+
+    def on_device_edge(ns):
+        cycles = ns / clock
+        return ceil(cycles - ulp(cycles)) * clock * 1e-9
 
     def kernel(**fields):
         return evaluate(_tier(hw, "hbm", **fields), wl, mapper="analytic",
@@ -569,13 +620,16 @@ def test_timed_dram_stream_keeps_its_path_latency():
     later = kernel(initial_row_state="precharged",
                    controller_pipeline={**controller, "response_cycles": controller["response_cycles"] + 40})
     assert later.time_s - base.time_s == pytest.approx(40 * 1e-9 / controller["clock_ghz"], rel=1e-6)
-    activation = kernel(initial_row_state="precharged", dram_timing=with_timing(tRCD_read=timings["tRCD_read"] + 10))
-    assert activation.time_s - base.time_s == pytest.approx(10e-9, rel=1e-6)
+    activation = kernel(initial_row_state="precharged",
+                        dram_timing=with_timing(tRCD_read=timings["tRCD_read"] + whole_cycles_ns))
+    initial_activation = on_device_edge(timings["tRCD_read"]) + controller["activate_framing_ns"] * 1e-9
+    assert activation.time_s - base.time_s == pytest.approx(whole_cycles_ns * 1e-9)
     hit, conflict = kernel(initial_row_state="hit"), kernel(initial_row_state="conflict")
-    assert base.time_s - hit.time_s == pytest.approx(timings["tRCD_read"] * 1e-9, rel=1e-6)
-    assert conflict.time_s - base.time_s == pytest.approx(timings["tRP"] * 1e-9, rel=1e-6)
-    precharge = kernel(initial_row_state="conflict", dram_timing=with_timing(tRP=timings["tRP"] + 10))
-    assert precharge.time_s - conflict.time_s == pytest.approx(10e-9, rel=1e-6)
+    assert base.time_s - hit.time_s == pytest.approx(initial_activation, abs=capture_ns * 1e-9)
+    initial_precharge = on_device_edge(timings["tRP"])
+    assert conflict.time_s - base.time_s == pytest.approx(initial_precharge, abs=capture_ns * 1e-9)
+    precharge = kernel(initial_row_state="conflict", dram_timing=with_timing(tRP=timings["tRP"] + whole_cycles_ns))
+    assert precharge.time_s - conflict.time_s == pytest.approx(whole_cycles_ns * 1e-9)
 
 
 @pytest.mark.parametrize("row_state", ["hit", "precharged"])
@@ -592,6 +646,7 @@ def test_activation_paced_gather_keeps_the_last_row_activation(row_state):
     base = last()
     # Rows open throughout the gather, so the last one's activation and column
     # latency follow the activation cadence whatever the first row's state.
-    assert last(tRCD_read=timings["tRCD_read"] + 10) - base == pytest.approx(10e-9, rel=1e-6)
-    assert last(tCL=timings["tCL"] + 10) - base == pytest.approx(10e-9, rel=1e-6)
+    added_ns = 4 / tier.controller_pipeline["clock_ghz"]
+    assert last(tRCD_read=timings["tRCD_read"] + added_ns) - base == pytest.approx(added_ns * 1e-9)
+    assert last(tCL=timings["tCL"] + added_ns) - base == pytest.approx(added_ns * 1e-9)
     assert base >= transfer_times(hw, access, 1.0)["memory:hbm"]

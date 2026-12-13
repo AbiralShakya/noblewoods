@@ -7,7 +7,7 @@ same for a hybrid-bonded 3D DRAM ("sedram") scaled from published SeDRAM papers.
 
 Numbers come from cached simulation tables shipped in this package
 (``noblewoods/backends/ramulator_data/<standard>.json``, read with importlib.resources), written
-using Ramulator 2.1 (cycle-level controller + DRAM), HBM energy from
+by ``physical/ramulator/sweep.py``: Ramulator 2.1 (cycle-level controller + DRAM), HBM energy from
 its built-in Ayna model with the currents of Ayna's H200 validation, DDR5/LPDDR5X energy from
 DRAMPower 6.3.1 with vendor datasheet currents. ``run=True`` re-simulates a point with the
 installed tools instead.
@@ -98,7 +98,7 @@ def _read_json(data_dir: Optional[str], name: str) -> Dict[str, Any]:
     p = _data_root(data_dir).joinpath(name)
     if not p.is_file():
         raise FileNotFoundError(f"no cached Ramulator table {name} in {_data_root(data_dir)}; run "
-                                f"supply a compatible Ramulator characterization table")
+                                f"physical/ramulator/sweep.py --out noblewoods/backends/ramulator_data")
     return json.loads(p.read_text())
 
 
@@ -460,7 +460,7 @@ def _assumptions(technology: str, tab: Dict[str, Any], kind_stream: str, rf: flo
                           "power.")
         a["energy_pj_per_bit"] = ("Ayna's H200-validation currents (validated by Ayna's authors on total read power at "
                                   "4 reads per activate); our streaming runs activate less often, see "
-                                  "Replace this estimate with measured incremental energy for the device.")
+                                  "validation/memory/validation.json h200. Replace with a measured incremental energy.")
         if pin_note:
             a["energy_pj_per_bit"] += " " + pin_note
             a["leakage_w"] += " " + pin_note
@@ -477,7 +477,7 @@ def _assumptions(technology: str, tab: Dict[str, Any], kind_stream: str, rf: flo
             "('All banks open'), the Micron DDR5 core data sheet definitions; with IDD0 53 mA < IDD3N 92 mA any "
             "rho > 0.063 makes the activate energy negative, so rho is confined to [0, 0.063]. The activate energy rests "
             "on IDD0 - IDD2N = 4 mA (VDD) of the datasheet maxima, a difference of maxima and therefore not a bound. "
-            "Vary rho to assess background-current sensitivity. Replace with "
+            "Sensitivity across rho in [0, 0.063]: validation/memory/validation.json ddr5_rho. Replace with "
             "currents measured on the part at nominal voltage and temperature.")
         a["leakage_w"] = ("Datasheet maximum IDD2N/IPP2N and refresh currents (worst-case PVT) through DRAMPower; not "
                           "compared with a measurement. Replace with measured idle power of the DIMM.")
@@ -628,6 +628,10 @@ def _sedram_paper(p: Dict[str, Any]) -> Dict[str, Any]:
 # Published SeDRAM data points (citation, quote and source in the published-figures file).
 SEDRAM_PAPERS: Dict[str, Dict[str, Any]] = {k: _sedram_paper(p) for k, p in published()["sedram_papers"].items()}
 
+# Reference values for the optional comparison helper.
+OLD_3D_TIER = {"bandwidth_bytes_per_s": parse_bandwidth(published()["old_3d_tier"]["bandwidth"]),
+               "capacity_bytes": parse_bytes(published()["old_3d_tier"]["capacity"]),
+               "pj_per_bit": float(published()["old_3d_tier"]["pj_per_bit"])}
 
 
 def sedram_level(paper: str, capacity_bytes: float, *, name: str, link: Union[str, Sequence[str]],
@@ -704,6 +708,20 @@ def sedram_level(paper: str, capacity_bytes: float, *, name: str, link: Union[st
     }
 
 
+def compare_old_3d_tier() -> Dict[str, Any]:
+    """Bandwidth per GB implied by each SeDRAM data point (binary Gbit) vs the old 12 TB/s per 8 GB tier."""
+    old_per_gb = OLD_3D_TIER["bandwidth_bytes_per_s"] / (OLD_3D_TIER["capacity_bytes"] / 1e9)
+    gbit_per_gb = 8e9 / GBIT
+    rows = {}
+    for k, p in SEDRAM_PAPERS.items():
+        per_gb = p["gbytes_per_s_per_gbit"] * 1e9 * gbit_per_gb
+        rows[k] = {
+            "bytes_per_s_per_GB": per_gb,
+            "bytes_per_s_for_8GB": per_gb * 8,
+            "old_tier_over_paper": old_per_gb / per_gb,
+            "citation": p["citation"],
+        }
+    return {"old_bytes_per_s_per_GB": old_per_gb, "gbit_per_GB": gbit_per_gb, "papers": rows}
 
 
 # --------------------------------------------------------------------------------------

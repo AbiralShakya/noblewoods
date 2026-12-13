@@ -1,0 +1,309 @@
+# NVIDIA A100 SXM4 80GB: Noble Woods HardwareSpec preset (real hardware, every number sourced)
+#
+# Conventions: docs/backends/PRESETS.md. Q[...] = verbatim quote from meta.sources (checked by
+# validation/presets_real/verify_quotes.py); DERIVED = arithmetic shown; REQUIRED-UNKNOWN = not
+# public, supply it yourself (the evaluator must raise on null, never substitute a value).
+#
+# S1 (architecture whitepaper) describes A100 as launched (40 GB HBM2). S2 (datasheet) gives the
+# 80GB SXM part identical peak rates, so S1's 108 SMs at the 1410 MHz boost clock are used and the
+# peaks of S2 are reproduced from them (meta.datasheet_peaks, not circular for fp16/bf16).
+name: nvidia_a100_sxm4_80gb
+tech: ""
+
+compute:
+  - name: sm_tensor
+    kind: tensor_core
+    # Q[S1 p.19]: "7 GPCs, 7 or 8 TPCs/GPC, 2 SMs/TPC, up to 16 SMs/GPC, 108 SMs"
+    count: 108
+    # Q[S1 p.36 Table 4]: "GPU Boost Clock ... 1480 MHz ... 1530 MHz ... 1410 MHz"   (P100, V100, A100 columns)
+    # Q[S1 p.15 Table 1 note 1]: "Peak rates are based on GPU Boost Clock."
+    freq_ghz: 1.41
+    # Q[S1 p.39]: "A100's enhanced 16x8x16 Tensor Core (TC) instructions"
+    # Q[S1 p.32]: "would compute the result for the entire 16x8x16 matrix multiply in N cycles"
+    #   (the m16n8k16 MMA instruction tile; one Tensor Core computes an 8x4x8 tile per clock:)
+    # Q[S1 p.24]: "Each of the A100 Tensor Cores can execute 256 FP16 FMA operations per clock, allowing it to compute the results for an 8x4x8 mixed-precision matrix multiplication per clock."
+    shape: [16, 8, 16]
+    # Q[S1 p.20]: "A100 has four Tensor Cores per SM, which together deliver 1024 dense FP16/FP32 FMA operations per clock"
+    # Q[S1 p.15]: "BF16 Tensor Core instructions at the same throughput as FP16"
+    # Q[S1 p.28]: "Up to 2x more throughput compared to TF32"   (FP16/BF16 vs TF32)
+    # Q[S1 p.26]: "The A100 SM delivers 2x INT8, INT4, and Binary Tensor Core performance compared to the Turing SM, respectively, and 32x, 64x, and 256x compared to A100 FP32 FFMA."
+    # Q[S1 p.19]: "64 FP32 CUDA Cores/SM, 6912 FP32 CUDA Cores per GPU"
+    # Q[S1 p.28]: "each SM in A100 computes a total of 64 FP64 FMA operations/clock"
+    # DERIVED (dense MACs per clock per SM, then / m = 16 for macs_per_pe_per_cycle):
+    #   fp16 = bf16 = 1024           -> 64
+    #   tf32 = 1024 / 2 = 512        -> 32
+    #   int8 = 32 x 64 FFMA = 2048   -> 128
+    #   int4 = 64 x 64 FFMA = 4096   -> 256
+    #   fp64 = 64                    -> 4
+    # 2:4 structured sparsity doubles these (S1 Table 1: "312 TFLOPS | 624 TFLOPS"); not modelled.
+    macs_per_pe_per_cycle: {fp16: 64, bf16: 64, tf32: 32, int8: 128, int4: 256, fp64: 4}
+    executes: [matmul]
+    launch_overhead_us: null   # REQUIRED-UNKNOWN: NVIDIA publishes no A100 kernel-launch overhead
+    source: "S1 p.19-39 (SM count p.19, boost clock p.36, Tensor Core rates p.20-28, MMA tile p.32/39); S2 (peaks of the 80GB SXM part)"
+    assumptions:
+      count: "S1 documents A100 as launched (40 GB HBM2, 108 SMs); S2 gives the 80GB SXM part identical peak rates, which pins down SMs x clock but not each factor separately. Replace with the SM count the driver reports on an A100-SXM4-80GB (cudaDevAttrMultiProcessorCount)."
+      freq_ghz: "1410 MHz is the boost clock S1 gives for A100 as launched (40 GB); the 80GB SXM part's identical S2 peaks fix only SMs x clock. Every A100 rate and the smem/L2 bandwidths scale with it. Replace with the maximum SM clock the driver reports on an A100-SXM4-80GB (nvidia-smi -q -d CLOCK)."
+
+  - name: sm_fp32
+    kind: vector
+    # Q[S1 p.19]: "2 SMs/TPC, up to 16 SMs/GPC, 108 SMs"
+    count: 108
+    # Q[S1 p.36 Table 4]: "GPU Boost Clock ... 1480 MHz ... 1530 MHz ... 1410 MHz"   (one clock for the whole SM)
+    freq_ghz: 1.41
+    # Q[S4 §16.7.1]: "64 FP32 cores for single-precision arithmetic operations in devices of compute capability 8.0"
+    # Q[S4 Table 4]: "Throughput of Native Arithmetic Instructions. (Number of Results per Clock Cycle per Multiprocessor)"
+    #   Table 4, column "8.0" (cells span columns; read with validation/presets_real/html_table.py):
+    #   "32-bit floating-point add, multiply, multiply-add" = 64; "All other type conversions" = 16.
+    #   (S4's "compare, minimum, maximum" = 64 row is in its 32-bit integer block; the FP32 min/max
+    #   rate is S9 Table 5, column 8.0, below = 64.) Also "16-bit floating-point add, multiply,
+    #   multiply-add" = 256 with footnote "128 for __nv_bfloat16" (used for the fp16/bf16 keys below).
+    # Q[S4 Table 4]: "16-bit floating-point add, multiply, multiply-add"   (column 8.0: 256, with note 3:)
+    # Q[S4 Table 4 note 3]: "128 for __nv_bfloat16"
+    # Q[S1 p.36 Table 4]: "Peak FP16 TFLOPS1 (non-Tensor) 21.2 31.4 78"   (P100, V100, A100)
+    # Q[S1 p.36 Table 4]: "Peak BF16 TFLOPS1 (non-Tensor) NA NA 39"
+    #   (108 SMs x 256 x 2 x 1.41 GHz = 78.0 TFLOPS and x 128 = 39.0: S4's 16-bit values count elements)
+    # Q[S9 Table 5]: "16-bit floating-point minimum, maximum (2-way SIMD): max.f16x2"   (column 8.0: 64 instructions, 2 elements each)
+    # Q[S9 Table 5]: "32-bit floating-point minimum, maximum: max.f32"   (column 8.0: 64 -> compare)
+    # Q[S9 Table 5]: "Type conversion between 16-bit and 32-bit floating-point types: cvt.f32.f16"   (column 8.0: 64, with note 10:)
+    # Q[S9 Table 5 note 10]: "32 for __nv_bfloat16->float, 16 for float->__half, 16 for float->__nv_bfloat16 (SM > 7.5)"
+    # Q[S4 Table 4]: "warp shuffle"   (column 8.0: 32, for the cross-lane tree of a reduction)
+    # DERIVED: flops_per_cycle = 64 FMA x 2 = 128 FP32 FLOPs per SM per clock
+    flops_per_cycle: 128
+    # DERIVED: fma/add/mul = 64 (FP32 row); at fp16 = 256 and bf16 = 128 (16-bit row, note 3);
+    #   compare = 64 (max.f32), at fp16/bf16 = 64 x 2 = 128 (max.f16x2); convert = 16 (FP32 -> FP16/BF16, note 10);
+    #   reduce = 64 (one FP32 add per input element); rotate = 64 / 2 = 32 (x*cos - y*sin = FMUL + FFMA per output)
+    vector_rates: {fma: 64, add: 64, mul: 64, compare: 64, convert: 16, reduce: 64, rotate: 32, "fma:fp16": 256, "add:fp16": 256, "mul:fp16": 256, "fma:bf16": 128, "add:bf16": 128, "mul:bf16": 128, "compare:fp16": 128, "compare:bf16": 128}
+    executes: [vector, gather]
+    energy_pj_per_flop: null   # REQUIRED-UNKNOWN: NVIDIA publishes no energy per operation
+    launch_overhead_us: null   # REQUIRED-UNKNOWN: NVIDIA publishes no A100 kernel-launch overhead
+    source: "S4 §16.7.1 and Table 4 (CUDA C++ Programming Guide 12.6, compute capability 8.0); S9 Table 5 (FP32 min/max, conversions); S1 (SMs, clock)"
+    assumptions:
+      vector_rates: "convert uses the FP32 -> FP16/BF16 rate (16); FP16 -> FP32 runs at 64 and BF16 -> FP32 at 32 (S9 note 10), so upcasts are over-costed 2-4x, and FP8 conversions are not in S4/S9. compare:fp16/bf16 count each half of a max.f16x2 result as one element-op and apply S9's 16-bit min/max row to bf16 as well (S9 footnotes no bf16 difference in that row). reduce = one element-op per input element of a reduction (a row of n elements = n): one FP32 add per element at 64/clk; the cross-lane tree (5 warp shuffles at 32/clk plus 5 adds per 32-lane partial, about 7.5 clocks) is not included, which under-costs a row of 4096 elements per warp by about 10 %. rotate = one element-op per output element of a RoPE rotation (x*cos - y*sin) with cos and sin already in registers: two FP32-pipe instructions per output. Affects activation, softmax, norm, RoPE and cast ops. Replace with measured per-class element throughputs on an A100 (one microbenchmark per op)."
+      count: "108 SMs and the 1410 MHz clock come from S1, which documents A100 as launched (40 GB); see sm_tensor. Replace with the driver-reported SM count and maximum SM clock of an A100-SXM4-80GB."
+
+  - name: sm_sfu
+    kind: vector
+    # Q[S1 p.19]: "2 SMs/TPC, up to 16 SMs/GPC, 108 SMs"
+    count: 108
+    # Q[S1 p.36 Table 4]: "GPU Boost Clock ... 1480 MHz ... 1530 MHz ... 1410 MHz"   (one clock for the whole SM)
+    freq_ghz: 1.41
+    # Q[S4 §16.7.1]: "16 special function units for single-precision floating-point transcendental functions"
+    #   Table 4, column "8.0": "32-bit floating-point reciprocal, reciprocal square root, base-2
+    #   logarithm (__log2f), base 2 exponential (exp2f), sine (__sinf), cosine (__cosf)" = 16
+    # Q[S4 Table 4]: "32-bit floating-point reciprocal, reciprocal square root, base-2 logarithm (__log2f), base 2 exponential (exp2f), sine (__sinf), cosine (__cosf)"
+    # Q[S4 §5.4.1]: "__fdividef(x, y) (see Intrinsic Functions) provides faster single-precision floating-point division than the division operator."
+    # DERIVED: exp = rsqrt = 16; div = 16 (reciprocal on this unit, then one FMUL on sm_fp32 at 64/clk)
+    vector_rates: {exp: 16, rsqrt: 16, div: 16}
+    executes: [vector]
+    energy_pj_per_flop: null   # REQUIRED-UNKNOWN: NVIDIA publishes no energy per operation
+    launch_overhead_us: null   # REQUIRED-UNKNOWN: NVIDIA publishes no A100 kernel-launch overhead
+    source: "S4 §16.7.1 and Table 4 (compute capability 8.0), §5.4.1 (__fdividef); S1 (SMs, clock)"
+    assumptions:
+      count: "108 SMs and the 1410 MHz clock come from S1, which documents A100 as launched (40 GB); see sm_tensor. Replace with the driver-reported SM count and maximum SM clock of an A100-SXM4-80GB."
+      vector_rates: "div: S4 lists no division instruction; the fast path (__fdividef) is a reciprocal on this unit (16/clk) followed by one multiply on the FP32 pipe (64/clk), so the reciprocal bounds it at 16 and the multiply is not charged; IEEE division (the default / operator) takes more instructions and is slower. exp counts one exp2 per element; exp(x) also needs one FMUL by log2(e) on the FP32 pipe, not charged. Affects softmax normalisation, divides and exp-bound attention. Replace with measured per-element division and exp throughputs on an A100."
+
+memory:
+  - name: smem
+    # Q[S4 §16.7.3]: "The shared memory capacity can be set to 0, 8, 16, 32, 64, 100, 132 or 164 KB for devices of compute capability 8.0 and 8.7"
+    # Q[S1 p.37 Table 4]: "Shared Memory Size / SM ... Configurable up to ... Configurable up to ... 96 KB ... 164 KB"
+    # Q[S8 §5.1]: "Note that the KB and K units used in the following tables correspond to 1024 bytes (i.e., a KiB) and 1024 respectively."
+    #   Per SM (scope per_unit: capacity and bandwidth are per instance; the evaluator multiplies by
+    #   the 108 SMs of the compute units, 108 x 164 KiB = 17712 KiB). 164 KiB is the programmable
+    #   shared memory of the 192 KB unified L1/shared array (S1 p.33); the rest serves as L1.
+    capacity: 164KiB
+    # Q[S7 §2.3.4.2]: "Shared memory has 32 banks that are organized such that successive 32-bit words map to successive banks. Each bank has a bandwidth of 32 bits per clock cycle."
+    # DERIVED: per SM 32 banks x 4 B = 128 B/clk x 1.41e9 clk/s = 1.8048e11 B/s (x 108 SMs = 1.949184e13 B/s per GPU)
+    bandwidth: 180.48GB/s
+    energy_pj_per_bit: null          # REQUIRED-UNKNOWN: NVIDIA does not publish shared-memory access energy
+    #   on-chip SRAM array (the SM's unified data cache and shared memory, S4 §16.7.1)
+    technology: sram
+    scope: per_unit
+    location: on_die
+    # DERIVED: one bank word = 32 bits = 4 bytes (S7 §2.3.4.2 above)
+    access_granularity_bytes: 4
+    random_access_efficiency: null   # REQUIRED-UNKNOWN: not published (bank conflicts serialize accesses, S7)
+    stream_efficiency: 1.0
+    source: "S4 §16.7.3 and S1 Table 4 (164 KB/SM shared), S8 §5.1 (KB = KiB), S7 §2.3.4.2 (32 banks x 32 bits/clock), S1 (108 SMs, 1410 MHz)"
+    assumptions:
+      bandwidth: "S7 states the bank structure for all current GPUs without naming the clock; banks are read at the SM clock, and the 1410 MHz boost clock at which S1 quotes every peak is used. The Tensor Core operand path (ldmatrix/cp.async) has no published bandwidth and is not represented. Replace with a measured A100 shared-memory bandwidth."
+      access_granularity_bytes: "S7 gives the 32-bit bank word, not a documented transfer granule; it is the unit one thread's access occupies in a bank, so it is used as the gather granule for shared memory. Affects only gathers from shared memory. Replace with a measured gather granule if a workload gathers from shared memory."
+      stream_efficiency: "No measured streaming bandwidth for A100 shared memory is published; 1.0 uses the bank peak above, an upper bound on achieved bandwidth, so shared-memory time is a lower bound. Replace with a measured shared-memory copy bandwidth per SM divided by 180.48 GB/s."
+
+  - name: l2
+    # Q[S1 p.35]: "The A100 GPU in the A100 Tensor Core GPU includes 40 MB of L2 cache"
+    # Q[S1 p.35]: "The L2 cache is divided into two partitions"
+    # Q[S1 p.35]: "Each L2 cache partition is divided into 40 L2 cache slices. Eight 512 KB L2 slices are associated with each memory controller."
+    # DERIVED: 2 partitions x 40 slices x 512 KiB = 40960 KiB (S1 Table 4 "L2 Cache Size ... 40960 KB";
+    #   cache "KB" read as KiB)
+    capacity: 40960KiB
+    # Q[S1 p.35]: "The A100 L2 read bandwidth is 5120 Bytes/clk, compared to V100 L2 cache read bandwidth of 2048 Bytes/clk."
+    # DERIVED: 5120 B/clk x 1.41e9 clk/s = 7.2192e12 B/s (read; write bandwidth not stated).
+    #   Consistency: (5120 x 1410 MHz) / (2048 x 1530 MHz V100 boost, S1 Table 4) = 2.30, matching
+    # Q[S1 p.35]: "This structure enables A100 to deliver a 2.3x L2 bandwidth increase over V100."
+    bandwidth: 7.2192TB/s
+    energy_pj_per_bit: null          # REQUIRED-UNKNOWN: NVIDIA does not publish L2 access energy
+    #   on-chip SRAM (L2 cache slices, S1 p.35)
+    technology: sram
+    # Q[S4 §16.4.1]: "The cache behavior (e.g., whether reads are cached in both the unified L1/texture cache and L2 or in L2 only) can be partially configured on a per-access basis using modifiers to the load instruction."
+    staged_through: []
+    scope: per_chip
+    location: on_die
+    # Q[S4 §5.3.2]: "device memory is accessed via 32-, 64-, or 128-byte memory transactions"
+    access_granularity_bytes: 32
+    random_access_efficiency: null   # REQUIRED-UNKNOWN: not published
+    stream_efficiency: 1.0
+    source: "S1 p.35 (capacity, slices, read bandwidth per clock); S4 §5.3.2 (transaction size), §16.4.1 (L2-only caching)"
+    assumptions:
+      capacity: "S1 counts 80 slices of 512 KB (40960 KB, '40 MB'); SRAM slices are power-of-two sized, so KB is read as KiB (2^10 B), giving 41,943,040 B; the decimal reading is 2.4% smaller. Replace with the L2 size the CUDA driver reports (cudaDevAttrL2CacheSize) on the target GPU."
+      bandwidth: "S1 gives 5120 B/clk without naming the L2 clock; the 1410 MHz GPU boost clock is used because it reproduces S1's own '2.3x L2 bandwidth increase over V100' (5120 x 1410 / 2048 x 1530 = 2.30). It is a read bandwidth; writes are not stated. Replace with a measured L2 read/write bandwidth."
+      access_granularity_bytes: "S4's 32-byte minimum transaction is stated for device memory; L2 serves those same transactions, so it is used for L2 hits too. Replace with the L2 sector size if NVIDIA documents it for compute capability 8.0."
+      staged_through: "L2 hits reach the registers through the L1/texture path or bypass L1 (S4 16.4.1: reads can be cached in L2 only), never through shared memory unless a kernel copies them there, so no level of this file lies in between. Replace if the workload's kernels stage every L2 read through shared memory (cp.async), in which case [smem]."
+      stream_efficiency: "No measured streaming bandwidth for the A100 L2 is published; 1.0 uses the 5120 B/clk read peak, an upper bound on achieved bandwidth, so L2 time is a lower bound. Replace with a measured L2 read bandwidth divided by 7.2192 TB/s."
+
+  - name: hbm
+    # Q[S2 p.1]: "A100 ... 40GB PCIe ... 80GB PCIe ... 40GB SXM ... 80GB SXM"
+    # Q[S2 p.1]: "GPU Memory ... 40GB ... 80GB ... 40GB ... 80GB ... HBM2 ... HBM2e ... HBM2 ... HBM2e"
+    #   NVIDIA writes 80GB; read as GiB (binary DRAM part, project convention of contract d7c04fa; see assumptions).
+    capacity: 80GiB
+    # Q[S2 p.1]: "GPU Memory ... 1,555GB/s ... 1,935GB/s ... 1,555GB/s ... 2,039GB/s"
+    #   (4th column = A100 80GB SXM)
+    bandwidth: 2039GB/s
+    energy_pj_per_bit: null          # REQUIRED-UNKNOWN: not published
+    # Q[S2 p.1]: "GPU Memory ... 40GB ... 80GB ... 40GB ... 80GB ... HBM2 ... HBM2e ... HBM2 ... HBM2e"   (4th column = 80GB SXM)
+    technology: hbm2e
+    # Q[S4 §16.7.2]: "Global memory behaves the same way as for devices of compute capability 5.x"
+    # Q[S4 §16.4.2]: "Global memory accesses are always cached in L2."
+    staged_through: [l2]
+    scope: per_chip
+    # Q[S1 p.34]: "HBM2 memory is composed of memory stacks located on the same physical package as the GPU"
+    location: package_25d
+    # Q[S4 §5.3.2]: "device memory is accessed via 32-, 64-, or 128-byte memory transactions"
+    # MEASURED (Nsight Compute on an A100 80GB PCIe, data/derivations/dram_efficiency.json
+    # a100_dram_read_bytes_per_row_ncu): 63.8 / 64.0 / 64.0 B read from DRAM per random row of 16 / 32 / 64 B, so a
+    # random access moves 64 B from DRAM, not the 32 B minimum transaction
+    access_granularity_bytes: 64
+    random_access_efficiency: null   # REQUIRED-UNKNOWN: not published
+    # Measured on this part (BabelStream 4.0, CUDA, FP64, 8.6 GB arrays, 100 runs; posted in BabelStream's own
+    # issue tracker by Jeff Hammond, 2022):
+    # Q[S11]: "Version: 4.0"
+    # Q[S11]: "Using CUDA device NVIDIA A100-SXM4-80GB"
+    # Q[S11]: "Copy        1748027.292 0.00983     0.01096     0.00986"
+    # BabelStream counts a Copy as two arrays moved (read a, write c) and prints 1e-6 bytes per second:
+    # Q[S12]: "labels = {"Copy", "Mul", "Add", "Triad", "Dot"};"
+    # Q[S12]: "sizes = { 2 * sizeof(T) * ARRAY_SIZE,"
+    # Q[S12]: "((mibibytes) ? pow(2.0, -20.0) : 1.0E-6) * sizes[i] / (*minmax.first)"
+    # DERIVED: 1,748,027.292e6 B/s / 2,039e9 B/s (bandwidth above) = 0.857296 (copy bandwidth / peak)
+    stream_efficiency: 0.857296
+    source: "S2 p.1 (80GB SXM column, HBM2e); S1 p.34 (on-package stacks); S4 §5.3.2, §16.7.2 and §16.4.2 (transactions, L2 caching); S11 (measured BabelStream 4.0 Copy on an A100-SXM4-80GB) and S12 (BabelStream 4.0 byte and unit convention)"
+    assumptions:
+      location: "S1 says the HBM stacks sit on the same physical package as the GPU but names no interposer or bridge; package_25d is the class for memory beside the die in one package. Affects only which area HBM power is charged to. Replace if NVIDIA documents the packaging technology."
+      access_granularity_bytes: "64 B is the DRAM bytes per random row Nsight Compute measured on an A100 80GB PCIe (dram__bytes_read.sum minus the index bytes, memory_gather rows of 16-64 B; noblewoods.derivations.dram_efficiency validate_gather), the same GA100 die and HBM2e generation as this SXM4 part; S4's 32 B is the smallest transaction the SMs issue, not what DRAM moves per random access. Replace with the same measurement on an A100-SXM4-80GB."
+      capacity: "binary part (HBM2e DRAM stacks); NVIDIA writes 80GB (S2); read as GiB per the project convention (contract d7c04fa): 80 GiB = 85,899,345,920 B, 7.4 % more than the decimal reading 80e9 B. Affects which models and batches fit. Replace with the byte count the driver/runtime reports (nvidia-smi --query-gpu=memory.total) on an A100-SXM4-80GB."
+
+links: {}
+
+package:
+  # Q[S1 p.34]: "HBM2 memory is composed of memory stacks located on the same physical package as the GPU"
+  kind: 2.5d
+  # Q[S1 p.14]: "GA100 GPU that powers A100 includes 54.2 billion transistors with a die size of 826 mm2."
+  area_mm2: 826
+  static_power_w: null   # REQUIRED-UNKNOWN: NVIDIA publishes no idle or static power for the A100 SXM4 (only the 400 W TDP)
+  layout: "one GA100 die with HBM stacks on the same package (S1 p.34); interposer type not stated in S1/S2"
+  source: "S1 p.14 (die size), p.34 (HBM on the same package)"
+  assumptions:
+    kind: "NVIDIA states that the HBM stacks share the GPU's package but names no interposer or bridge; 2.5d is the class for a die and HBM side by side on one package. Affects only which area power density is charged against. Replace if NVIDIA documents the packaging technology."
+
+thermal:
+  max_w_per_mm2: null   # REQUIRED-UNKNOWN: NVIDIA publishes a module TDP (meta.tdp_w), not a W/mm2 limit
+  source: ""
+
+system:
+  # Q[S1 p.52]: "the new DGX A100 system (see Appendix A) includes eight A100 GPUs connected by the new NVLink-enabled NVSwitch"
+  # Q[S2 p.1]: "NVIDIA DGX™ A100 with ... 8 GPUs"
+  # Q[S2 p.1]: "Certified Systems with ... 4,8, or 16 GPUs"   (HGX A100 server boards, S2)
+  chips: 8
+  source: "S1 p.52 (DGX A100: eight A100 GPUs on NVSwitch); S2 p.1 (HGX A100 with 4, 8 or 16 GPUs)"
+  interconnect:
+    # Q[S1 p.52]: "includes eight A100 GPUs connected by the new NVLink-enabled NVSwitch"
+    topology: switch
+    # Q[S1 p.16]: "A single A100 NVLink provides 25 GB/second bandwidth in each direction"
+    link_bandwidth: 25GB/s
+    # Q[S1 p.17]: "The total number of links is increased to twelve in A100, versus 6 in V100, yielding 600 GB/sec total bandwidth versus 300 GB/sec for V100."
+    # DERIVED (check): 12 links x 25 GB/s = 300 GB/s per direction per GPU (the 600 GB/s is both
+    #   directions), the per-chip figure this file gave before the per-link contract
+    links_per_chip: 12
+    energy_pj_per_bit: null   # REQUIRED-UNKNOWN: not published
+    latency_us: null          # REQUIRED-UNKNOWN: NVIDIA publishes no per-hop NVLink / NVSwitch latency for A100
+    source: "S1 p.16-17 (NVLink), p.52 (DGX A100 NVSwitch system); S2 p.1"
+
+fusion:
+  # Q[S6]: "FlashAttention-2 with CUDA currently supports:"
+  # Q[S6]: "1. Ampere, Ada, or Hopper GPUs (e.g., A100, RTX 3090, RTX 4090, H100)."
+  # Q[S6]: "Datatype fp16 and bf16 (bf16 requires Ampere, Ada, or Hopper GPUs)."
+  patterns: [attn]
+  # Q[S1 p.17]: "As the name implies, asynchronous copy can be done in the background while the SM is performing other computations."
+  # Q[S1 p.17]: "Asynchronous barriers split apart the barrier arrive and wait operations, and can be used to overlap asynchronous copies from global memory into shared memory with computations in the SM."
+  # The FlashAttention-2 forward kernel issues the asynchronous copy of the next V tile, then computes Q K^T:
+  # Q[S10]: "// Advance gV ... cute::cp_async_fence(); ... FLASH_NAMESPACE::gemm</*A_in_regs=*/Kernel_traits::Is_Q_in_regs>("
+  overlap: {attn: true}
+  source: "S6 (FlashAttention README at commit d4b5841): fused attention kernels run on A100 (fp16/bf16); S10 (FlashAttention-2 forward kernel at the same commit) and S1 p.17 (asynchronous copy): K/V tile loads overlap compute"
+
+meta:
+  vendor: NVIDIA
+  chip: "A100 SXM4 80GB"
+  # Q[S1 p.14]: "Fabricated on TSMC’s 7nm N7 manufacturing process"
+  process: "TSMC 7nm N7"
+  # Q[S2 p.1]: "Max Thermal ... 250W ... 300W ... 400W ... 400W"   (4th column = 80GB SXM)
+  tdp_w: 400
+  tdp_note: "Max Thermal Design Power of the SXM4 module (S2). S1/S2 do not say what the 400 W covers; the HBM is on the package (S1 p.34), so it is presumably inside it. Not a die power-density limit."
+  datasheet_peaks:   # dense; S2 gives "dense | sparse" pairs, "* With sparsity"
+    # Q[S2 p.1]: "BFLOAT16 ... 312 TFLOPS | 624 TFLOPS*"
+    - {fmt: bf16, value: 312, unit: TFLOPS, units: [sm_tensor], source: S2}
+    # Q[S2 p.1]: "FP16 Tensor ... 312 TFLOPS | 624 TFLOPS*"
+    - {fmt: fp16, value: 312, unit: TFLOPS, units: [sm_tensor], source: S2}
+    # Q[S2 p.1]: "Tensor Float ... 156 TFLOPS | 312 TFLOPS*"
+    - {fmt: tf32, value: 156, unit: TFLOPS, units: [sm_tensor], source: S2}
+    # Q[S2 p.1]: "INT8 Tensor ... 624 TOPS | 1248 TOPS*"
+    - {fmt: int8, value: 624, unit: TOPS, units: [sm_tensor], source: S2}
+    # Q[S1 p.15]: "Peak INT4 Tensor Core1 ... 1,248 TOPS | 2,496 TOPS2"
+    - {fmt: int4, value: 1248, unit: TOPS, units: [sm_tensor], source: S1}
+    # Q[S2 p.1]: "FP64 Tensor ... 19.5 TFLOPS"
+    - {fmt: fp64, value: 19.5, unit: TFLOPS, units: [sm_tensor], source: S2}
+    # Q[S2 p.1]: "FP32 ... 19.5 TFLOPS"
+    - {fmt: fp32, value: 19.5, unit: TFLOPS, units: [sm_fp32], source: S2}
+  sources:
+    S1: {title: "NVIDIA A100 Tensor Core GPU Architecture (whitepaper)", kind: whitepaper,
+         url: "https://images.nvidia.com/aem-dam/en-zz/Solutions/data-center/nvidia-ampere-architecture-whitepaper.pdf",
+         retrieved: "2026-12-08", sha256: "3a800ad7668ec37037fa5870a8e3bb681b75f19668b3d11492ab9b0da0d58815"}
+    S2: {title: "NVIDIA A100 Tensor Core GPU datasheet (Jun21)", kind: datasheet,
+         url: "https://www.nvidia.com/content/dam/en-zz/Solutions/Data-Center/a100/pdf/nvidia-a100-datasheet-us-nvidia-1758950-r4-web.pdf",
+         retrieved: "2026-12-08", sha256: "c03facba5bb26d663bd3b836bfaf98c73c5c7a57733d248077d783f37ee1f37d"}
+    S4: {title: "CUDA C++ Programming Guide, release 12.6 (archived)", kind: programming_guide,
+         url: "https://docs.nvidia.com/cuda/archive/12.6.0/cuda-c-programming-guide/index.html",
+         retrieved: "2026-12-08", sha256: "b177b2349ce70a2db8ea81f066991e68aacc88515993e373ff7ba38f19a994e9"}
+    S7: {title: "CUDA Programming Guide (CUDA 13), section 2.3 Writing CUDA kernels", kind: programming_guide,
+         url: "https://docs.nvidia.com/cuda/cuda-programming-guide/02-basics/writing-cuda-kernels.html",
+         retrieved: "2026-12-08", sha256: "8ccdde3e39fa2512e98c1f256e56d0547a2aa058153b8bf187fdc62e2130ce33"}
+    S8: {title: "CUDA Programming Guide (CUDA 13), section 5.1 Compute Capabilities", kind: programming_guide,
+         url: "https://docs.nvidia.com/cuda/cuda-programming-guide/05-appendices/compute-capabilities.html",
+         retrieved: "2026-12-08", sha256: "2c116eb13a1c4d851c0c6a40bde6c226bcc8b2f04dc78cf20ede3597110d0bc3"}
+    S9: {title: "CUDA C++ Best Practices Guide (CUDA 13.5), Table 5 arithmetic instruction throughput", kind: programming_guide,
+         url: "https://docs.nvidia.com/cuda/cuda-c-best-practices-guide/index.html",
+         retrieved: "2026-12-08", sha256: "e113ab1879b872e9697f713cdce86da2678c09cd8b7b015570aee082c675c32c"}
+    S11: {title: "BabelStream issue #137 'CUDA dot tuning' (UoB-HPC/BabelStream, J. Hammond, 2022-08-05): BabelStream 4.0 CUDA output on an NVIDIA A100-SXM4-80GB", kind: measurement,
+          url: "https://api.github.com/repos/UoB-HPC/BabelStream/issues/137",
+          retrieved: "2026-12-12", sha256: "b25cb68cc731387d73af631d4b523d9e423fb63dcebfd3e136586e3b77af3af6"}
+    S12: {title: "BabelStream v4.0 source, src/main.cpp (UoB-HPC/BabelStream tag v4.0 = e21134d)", kind: source_code,
+          url: "https://raw.githubusercontent.com/UoB-HPC/BabelStream/e21134d53814147595aa2d96fcb94800b77a35dc/src/main.cpp",
+          retrieved: "2026-12-09", sha256: "ac41566e51987e2ac8f5eb8ef83d6d51741e66ece77945557dbfaef4e02db8b4"}
+    S6: {title: "FlashAttention README (Dao-AILab/flash-attention @ d4b584161c398b2c7076829bb8753505b274f9f9)", kind: software_docs,
+         url: "https://raw.githubusercontent.com/Dao-AILab/flash-attention/d4b584161c398b2c7076829bb8753505b274f9f9/README.md",
+         retrieved: "2026-12-08", sha256: "195fa6bf1c72617ec5ec34a52c4488294e3cd2cc318478520a92fc6fcb123bcf"}
+    S10: {title: "FlashAttention-2 forward kernel source, csrc/flash_attn/src/flash_fwd_kernel.h (Dao-AILab/flash-attention @ d4b584161c398b2c7076829bb8753505b274f9f9)", kind: software_source,
+          url: "https://raw.githubusercontent.com/Dao-AILab/flash-attention/d4b584161c398b2c7076829bb8753505b274f9f9/csrc/flash_attn/src/flash_fwd_kernel.h",
+          retrieved: "2026-12-08", sha256: "31d5aeb6cf52bd5173ca2c41059f2c536fa4928708ef84585e3d5de06f201d50"}
+  omitted:
+    - {what: "register file level", why: "capacity is published (S1 Table 4: 256 KB/SM, 27648 KB/GPU) but no bandwidth"}
+    - {what: "hardware-managed L1 data cache (the part of the 192 KB/SM array not configured as shared memory)", why: "capacity depends on the shared-memory carveout and no L1 bandwidth is published; the smem level covers the array as shared memory"}
+    - {what: "per-unit and per-level energies, leakage", why: "not published by NVIDIA"}
+    - {what: "FP64 vector (non-tensor) unit", why: "sourced (S1 Table 4: 32 FP64 cores/SM, 9.7 TFLOPS) but not modelled: no IR format uses fp64 vector math"}

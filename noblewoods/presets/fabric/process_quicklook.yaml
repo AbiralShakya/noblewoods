@@ -1,0 +1,25 @@
+device:
+  source: "Stillmaker and Baas (2017), Tables 2, 4 and 5 and Eqs. 5–9. https://vcl.ece.ucdavis.edu/pubs/2017.02.VLSIintegration.TechScale/"
+  # Voltage, delay polynomial, transition-energy polynomial, area relative to 7 nm.
+  nodes:
+    7: [0.70, [-28.58, 76.6, -70.26, 24.69], [0.1776, -0.09097, 0.02447], 1]
+    45: [1.1, [-501.6, 1567, -1619, 566.1], [1.018, -0.3107, 0.1539], 17]
+    16: [0.86, [24.8, -47.52, 28.87], [0.2958, -0.1241, 0.03024], 3.2]
+    14: [0.86, [-40.66, 109.2, -100.6, 35.92], [0.2363, -0.09675, 0.02239], 2.9]
+    10: [0.83, [-34.95, 93.65, -85.99, 30.4], [0.2068, -0.09311, 0.02375], 1.7]
+wire:
+  source: "IEEE 2016 IRDS More Moore, Table 6, tight-pitch Mx and Vx. https://irds.ieee.org/images/files/pdf/2016_MM.pdf#page=15"
+  # Resistance in ohm/um, capacitance in aF/um, via resistance in ohm.
+  nodes:
+    16: [40, 200, 10]
+    14: [40, 200, 10]
+    10: [130, 190, 15]
+lane:
+  anchors: [freepdk45]
+  anchor_scope: "Eligible unbuffered reference provides source resistance, receiver input load, and clock-to-Q and setup independent of route geometry."
+  sensitivity_factors: [0.5, 1.5]
+  assumptions:
+    sensitivity_factors: "Independent stress cases for uncertain RC and endpoint estimates. Replace with process-specific distributions if characterized."
+device_anchors:
+  - asap7
+  - freepdk45

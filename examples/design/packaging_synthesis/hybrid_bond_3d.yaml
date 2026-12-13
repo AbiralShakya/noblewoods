@@ -1,0 +1,78 @@
+# Packaging comparison, configuration 2 of 4: SRAM hybrid-bonded on logic.
+# Configuration 1 plus a second 45 nm die of SRAM bonded face to face on the logic die.
+# Run: noblewoods design examples/design/packaging_synthesis/hybrid_bond_3d.yaml --offline
+# Compare all four: python -m noblewoods.packaging_compare   (docs/design/PACKAGING_SYNTHESIS.md)
+hardware:
+  format: noblewoods.fabric/1
+  name: packaging_hybrid_bond_3d
+  classification: exploratory
+  source: "Packaging study: one 45 nm logic die with a 45 nm SRAM die hybrid-bonded on top and four HBM4 stacks beside it on a silicon interposer. The logic, SRAM and HBM device blocks are shared with the other three packaging configurations; only the package changes."
+  timing_pipeline: compact
+  clock_domains: {mode: shared}
+  logic:
+    profile: banked_45nm
+    exponential_issue: scheduled_polynomial
+    array_count: 8
+    source: "Design: the fabric_hbm reference compute die (eight matrix arrays and their vector banks on 840 mm² of Nangate45 logic)."
+  dies:
+  - name: logic
+    role: logic
+    node: freepdk45
+    area_mm2: 840
+    source: "Design: the fabric_hbm reference die outline."
+  - name: sram_die
+    role: io
+    node: freepdk45
+    area_mm2: 840
+    source: "Design: an SRAM die with the logic die's footprint, bonded face to face."
+  carrier_link:
+    host: sram_die
+    attachment: sram_bond
+    window_mm2: 100
+    source: "Design: the bond window of the fabric_hbm_hybrid_cache reference; the derived lane count, not the window, sets the bond bandwidth."
+  attachments:
+    hbm_rdl:
+      extends: hbm_interposer
+      gbps_per_mm: pdn
+      derive:
+        clock_ghz: 8
+        esd: {model: cdm, target_v: 30}
+      source: "HBM4 DQ lanes over interposer RDL at the JEDEC JESD270-4 8 Gb/s baseline (one bit per lane per transfer clock). ESD: the JEDEC JEP196 chip-on-wafer minimum of 30 V CDM (docs/ESD.md). Shoreline density from the technology's interposer bump field and the derived static power and ground pads."
+    sram_bond:
+      extends: hybrid_sram_short
+      pitch_um: 9
+      data_fraction: pdn
+      derive:
+        clock_ghz: 0.5
+        activity: 0.5
+        esd: {model: cdm, target_v: 5}
+      source: "Face-to-face Cu-Cu hybrid bond at 9 µm pitch with a 0.5 GHz parallel clock. ESD: JEDEC JEP196 5 V CDM for chip-on-wafer bonds at or below 10 µm pitch (docs/ESD.md). Payload share of pad sites from the derived static power and ground pads."
+  tiers:
+  - {name: local, technology: sram, attachment: on_die, host: logic, size: 2MiB, regions: 8, active_banks_per_region: 32, classes: [],
+     source: "Design: the fabric_hbm reference local SRAM."}
+  - {name: sram, technology: sram, attachment: on_die, host: logic, size: 16MiB, regions: 8, active_banks_per_region: 64,
+     auto_classes: [activation, kv_cache, recurrent_state], source: "Design: the fabric_hbm reference shared SRAM."}
+  - {name: stacked, technology: sram, attachment: on_die, host: sram_die, size: 64MiB, regions: 8, active_banks_per_region: 64,
+     auto_classes: [activation, kv_cache, recurrent_state, weight],
+     source: "Design: the largest power-of-two OpenRAM capacity that fits the bonded die (64 MiB, about 790 mm² of FreePDK45 macros), in the same macro organization as the logic die's shared SRAM."}
+  - {name: hbm, technology: hbm4_36gb, attachment: hbm_rdl, host: logic, instances: 4,
+     source: "Design: four HBM4 stacks, enough capacity for the int8 model on one rank; the same stacks as every configuration in the study."}
+  system:
+    packages: 1
+    ranks_per_package: 1
+    source: "Design: a single-rank package."
+  thermal:
+    model: w_per_mm2
+    max_w_per_mm2: 0.5
+    source: "Design: the reference first-order power-density envelope, as in fabric_hbm."
+  power_limit_w: 160
+  assumptions:
+    power_limit_w: "The fabric_hbm reference per-package budget."
+workload:
+  model: ../../../tests/fixtures/hf_configs/qwen4_35b_a3b/config.json
+  phase: decode
+  batch: 1
+  context: 4096
+  build: {gdn_chunk_size: 64}
+options:
+  link_miller: derived

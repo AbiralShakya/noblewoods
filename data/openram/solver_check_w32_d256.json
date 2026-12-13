@@ -1,0 +1,185 @@
+{
+ "run": "freepdk45_w32_d256_b1_1rw_spice",
+ "stimulus": "OpenRAM's final delay stimulus (tmp/delay_stim.sp: trimmed netlist, minimum period)",
+ "command": "ngspice -b -o out.lis stim.sp, once with OpenRAM's .spiceinit (Sparse 1.3) and once with 'option klu' added",
+ "returncodes": {
+  "sparse": 0,
+  "klu": 0
+ },
+ "seconds": 336.5,
+ "n_compared": 28,
+ "max_rel_diff_power": 3.6527305249152924e-07,
+ "max_rel_diff_all": 3.6527305249152924e-07,
+ "rows": [
+  {
+   "measure": "delay_hl0",
+   "sparse": 4.83811e-10,
+   "klu": 4.83811e-10,
+   "rel_diff": 0.0
+  },
+  {
+   "measure": "delay_lh0",
+   "sparse": -3.709006e-10,
+   "klu": -3.709006e-10,
+   "rel_diff": 0.0
+  },
+  {
+   "measure": "delay_sen0",
+   "sparse": 6.990127e-10,
+   "klu": 6.990127e-10,
+   "rel_diff": 0.0
+  },
+  {
+   "measure": "disabled_read0_power0",
+   "sparse": 0.0005475356,
+   "klu": 0.0005475358,
+   "rel_diff": 3.6527305249152924e-07
+  },
+  {
+   "measure": "disabled_read1_power0",
+   "sparse": 0.0005245837,
+   "klu": 0.0005245838,
+   "rel_diff": 1.90627348744691e-07
+  },
+  {
+   "measure": "disabled_write0_power0",
+   "sparse": 0.0005426651,
+   "klu": 0.0005426652,
+   "rel_diff": 1.8427571613814922e-07
+  },
+  {
+   "measure": "disabled_write1_power0",
+   "sparse": 0.0005870647,
+   "klu": 0.0005870648,
+   "rel_diff": 1.70338976324246e-07
+  },
+  {
+   "measure": "read0_power0",
+   "sparse": 0.001553496,
+   "klu": 0.001553496,
+   "rel_diff": 0.0
+  },
+  {
+   "measure": "read1_power0",
+   "sparse": 0.001522565,
+   "klu": 0.001522565,
+   "rel_diff": 0.0
+  },
+  {
+   "measure": "slew_hl0",
+   "sparse": 2.946861e-11,
+   "klu": 2.946861e-11,
+   "rel_diff": 0.0
+  },
+  {
+   "measure": "slew_lh0",
+   "sparse": 1.763972e-11,
+   "klu": 1.763972e-11,
+   "rel_diff": 0.0
+  },
+  {
+   "measure": "stack",
+   "sparse": 0.0,
+   "klu": 0.0,
+   "rel_diff": 0.0
+  },
+  {
+   "measure": "v_bl_read_one0",
+   "sparse": 1.026448,
+   "klu": 1.026448,
+   "rel_diff": 0.0
+  },
+  {
+   "measure": "v_bl_read_zero0",
+   "sparse": -0.01082551,
+   "klu": -0.01082551,
+   "rel_diff": 0.0
+  },
+  {
+   "measure": "v_br_read_one0",
+   "sparse": -0.01196619,
+   "klu": -0.01196619,
+   "rel_diff": 0.0
+  },
+  {
+   "measure": "v_br_read_zero0",
+   "sparse": 1.015578,
+   "klu": 1.015578,
+   "rel_diff": 0.0
+  },
+  {
+   "measure": "v_delay_hl0",
+   "sparse": 5.770822e-06,
+   "klu": 5.770822e-06,
+   "rel_diff": 0.0
+  },
+  {
+   "measure": "v_delay_lh0",
+   "sparse": 0.9999972,
+   "klu": 0.9999972,
+   "rel_diff": 0.0
+  },
+  {
+   "measure": "v_q_a11111111_b31_read_one0",
+   "sparse": 0.9999827,
+   "klu": 0.9999827,
+   "rel_diff": 0.0
+  },
+  {
+   "measure": "v_q_a11111111_b31_read_zero0",
+   "sparse": -1.631216e-06,
+   "klu": -1.631216e-06,
+   "rel_diff": 0.0
+  },
+  {
+   "measure": "v_q_a11111111_b31_write_one0",
+   "sparse": 0.9999821,
+   "klu": 0.9999821,
+   "rel_diff": 0.0
+  },
+  {
+   "measure": "v_q_a11111111_b31_write_zero0",
+   "sparse": -1.563151e-06,
+   "klu": -1.563151e-06,
+   "rel_diff": 0.0
+  },
+  {
+   "measure": "v_qbar_a11111111_b31_read_one0",
+   "sparse": -1.642327e-06,
+   "klu": -1.642327e-06,
+   "rel_diff": 0.0
+  },
+  {
+   "measure": "v_qbar_a11111111_b31_read_zero0",
+   "sparse": 0.9999827,
+   "klu": 0.9999827,
+   "rel_diff": 0.0
+  },
+  {
+   "measure": "v_qbar_a11111111_b31_write_one0",
+   "sparse": -1.420384e-06,
+   "klu": -1.420384e-06,
+   "rel_diff": 0.0
+  },
+  {
+   "measure": "v_qbar_a11111111_b31_write_zero0",
+   "sparse": 0.9999827,
+   "klu": 0.9999827,
+   "rel_diff": 0.0
+  },
+  {
+   "measure": "write0_power0",
+   "sparse": 0.00203174,
+   "klu": 0.00203174,
+   "rel_diff": 0.0
+  },
+  {
+   "measure": "write1_power0",
+   "sparse": 0.001816003,
+   "klu": 0.001816003,
+   "rel_diff": 0.0
+  }
+ ],
+ "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+ "date_utc": "2026-12-09T01:37:43+00:00"
+}

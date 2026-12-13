@@ -1,0 +1,22 @@
+{
+  "schema": "noblewoods.process.evidence/1",
+  "node": "freepdk45",
+  "openroad_platform": "nangate45",
+  "components": {
+    "logic_and_clock": {
+      "status": "characterized fabric profile",
+      "scope": "Nangate45 logic, clock and leakage profiles at their recorded operating points.",
+      "artifact": "data/openroad/nangate45_characterization.json"
+    },
+    "on_die_wires": {
+      "status": "characterized reference geometry",
+      "scope": "FreePDK45 BEOL and coupled-wire characterization.",
+      "artifact": "data/fastercap/beol_nangate45.json"
+    },
+    "sram": {
+      "status": "characterized bank profile",
+      "scope": "FreePDK45 OpenRAM 1RW macros and compatible temperature leakage data.",
+      "artifact": "data/openram/freepdk45.json"
+    }
+  }
+}

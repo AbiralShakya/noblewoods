@@ -1,0 +1,65 @@
+hardware:
+  format: noblewoods.fabric/1
+  name: Declared compute with characterized banked SRAM
+  source: One FreePDK45 die with a declared clocked matrix group, element units and OpenRAM banks.
+  classification: exploratory
+  clock_domains: {mode: shared}
+  timing_pipeline: compact
+  logic:
+    compute:
+      - name: products
+        kind: systolic
+        count: 8
+        shape: [16, 16]
+        freq_ghz: 0.5
+        macs_per_pe_per_cycle: {bf16: 1}
+        accumulator_fmt: {bf16: fp32}
+        dataflow: weight_stationary
+        weight_load_mode: broadcast
+        weight_load_rows_per_cycle: 4
+        fold_pipelining: pipelined
+        operand_ingress_bytes_per_s: 64GB/s
+        area_mm2: 100
+        assertion: Allocate eight identical banks, each taking four rows of sixteen two-byte operands per cycle at 0.5 GHz.
+      - name: elements
+        kind: vector
+        count: 8
+        freq_ghz: 0.5
+        vector_rates: {mul: 4, compare: 4, add: 4, exp: 0.015625, reduce: 4, div: 4, convert: 4}
+        area_mm2: 20
+        assertion: Budget one four-issue element unit per bank in the same clock domain.
+        evidence:
+          vector_rates.exp:
+            kind: default_assumption
+            source_class: design_budget
+            basis: Budget one exponential result per bank every 64 cycles.
+            scope: Per bank per logic clock. The arithmetic circuit and its energy are unspecified.
+  dies:
+    - name: logic
+      role: logic
+      node: freepdk45
+      area_mm2: 200
+      source: Round die outline budget for the stated compute blocks and SRAM.
+  tiers:
+    - name: local
+      technology: sram
+      attachment: on_die
+      host: logic
+      size: 256KiB
+      regions: 8
+      active_banks_per_region: 8
+      controller_pipeline:
+        clock_ghz: 0.5
+        clock_domain: logic
+        request_cycles: 0
+        response_cycles: 0
+        request_bytes: 8
+        memory_side_links: 0
+        source: The on-die SRAM port shares the logic clock and addresses one 64-bit word per bank.
+      source: Each compute bank uses eight single-ported 512-word by 64-bit SRAM macros.
+  system:
+    packages: 1
+    ranks_per_package: 1
+    source: One logic rank in one package.
+workload:
+  model: causal_attention.json

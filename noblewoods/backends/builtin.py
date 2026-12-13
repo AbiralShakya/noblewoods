@@ -10,11 +10,12 @@ import json
 import math
 from pathlib import Path
 
-from typing import Any, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Dict, Mapping, Optional, Tuple
 
 from noblewoods._resources import resource_path
 
-from noblewoods.backends import VectorCost, register_backend
+from noblewoods.backends import DiePowerSource, StackPower, VectorCost, register_backend
+from noblewoods.marginal_trace import preserve
 from noblewoods.mappers.base import UNVALIDATED, EvaluationError, class_value, vector_cycles, vector_energy_j
 from noblewoods.spec import HardwareSpec, MemoryLevel
 
@@ -102,7 +103,7 @@ def alpha_beta(kind: str, n: float, p: int, ic: Any) -> Dict[str, Any]:
     """
     if p <= 1 or n <= 0:
         return {"time_s": float(), "wire": float(), "dims": [p]}
-    topo, B, a = ic.topology, float(ic.link_bandwidth_bytes_per_s), float(ic.latency_us) * US
+    topo, B, a = ic.topology, preserve(ic.link_bandwidth_bytes_per_s), float(ic.latency_us) * US
     if B <= 0 or a < 0:
         raise EvaluationError("interconnect link_bandwidth must be > 0 and latency_us >= 0")
     if topo not in _TOPOLOGIES:
@@ -206,12 +207,12 @@ def realistic_collective(kind: str, n: float, p: int, ic: Any, chips: Optional[i
         args["link_latency_s"] = float()           # the measured floor contains the link latency
     res = a.collective_time(kind, n, p, run=live, backend="auto" if live else "alpha-beta", stack=stack, **args)
     wire = a.wire_bytes(kind, n, p, args["topology"], dims) * a.hops(kind, p, args["topology"], dims)
-    return {"time_s": float(res["time_s"]), "wire": float(wire), "source": res.get("source", "") + why}
+    return {"time_s": preserve(res["time_s"]), "wire": float(wire), "source": res.get("source", "") + why}
 
 
 class AlphaBeta:
     """Collectives in closed form as real systems run them (backends/astrasim.realistic_alpha_beta_time
-    and its all-to-all / fully-connected forms), optionally with a measured software stack."""
+    and its all-to-all / fully-connected forms)."""
     name = "alpha_beta"
     validation = UNVALIDATED
     model = ("alpha-beta as real systems run each topology (astrasim.realistic_alpha_beta_time: both "
@@ -223,11 +224,21 @@ class AlphaBeta:
         self.last_source = ""
 
     def _run(self, op, nccl_bytes, npus, interconnect, system=None, stack=None) -> Dict[str, Any]:
+        if stack is not None:
+            raise EvaluationError("collective stack: archived measurements are comparison data; "
+                                  "declare or assert the interconnect's effective bandwidth and latency")
         chips = getattr(system, "chips", None)
-        res = realistic_collective(op.collective, float(nccl_bytes), int(npus), interconnect, chips,
-                                   measured_stack(stack), live=self.live)
+        res = realistic_collective(op.collective, float(nccl_bytes), int(npus), interconnect, chips, live=self.live)
         self.last_source = res["source"]
         return res
+
+    def startup_traversals(self, op, payload, ranks, interconnect, system):
+        # Isolate the coefficient of per-link latency on the analytical path
+        # with zero and unit startup, leaving all bandwidth arguments intact.
+        times = [realistic_collective(op.collective, payload, ranks,
+                                     dataclasses.replace(interconnect, latency_us=latency),
+                                     system.chips)["time_s"] for latency in (0, 1)]
+        return round((times[1] - times[0]) / US)
 
     def collective_time(self, op, nccl_bytes, npus, interconnect, system=None, stack=None) -> float:
         return self._run(op, nccl_bytes, npus, interconnect, system, stack)["time_s"]
@@ -262,12 +273,10 @@ class Roofline:
             classes = {"fma": op.flops / 2.0}
         else:
             classes = dict(op.vector_ops) if op.vector_ops else ({"flop": op.flops} if op.flops else {})
-        notes: List[str] = []
         missing: set = set()
         energy = vector_energy_j(unit, classes, op.compute_fmt, missing)
-        notes += [f"no energy for {m}" for m in sorted(missing)]
         bound = max(by_class, key=lambda c: by_class[c]) if by_class else ""
-        return VectorCost(time_s=cyc / (unit.freq_ghz * HZ_PER_GHZ), energy_j=energy, bound=bound, notes=notes)
+        return VectorCost(time_s=cyc / unit.timing_units_per_s, energy_j=energy, bound=bound, missing_energy=tuple(sorted(missing)))
 
 
 def _fraction(level: MemoryLevel, field_name: str, v: float) -> float:
@@ -397,85 +406,171 @@ def stack_spec_digest(hw: HardwareSpec) -> str:
     rel = {"package": [hw.package.kind, hw.package.area_mm2],
            "compute": [[u.name, getattr(u, "area_mm2", None)] for u in hw.compute],
            "memory": [[m.name, m.location, getattr(m, "area_mm2", None), m.technology] for m in hw.memory]}
+    network = hw.meta.get("package_network", hw.meta.get("fabric", {}))
+    rel["network_hosts"] = sorted({row["host"] for row in network.get("network_levels", {}).values()})
     return hashlib.sha256(json.dumps(rel, sort_keys=True, default=str).encode()).hexdigest()
 
 
-def _power_rules(hw: HardwareSpec) -> Dict[str, Any]:
-    return dict((hw.meta.get("thermal_attribution") or {}).get("power_keys") or {})
-
-
-def _parts(name: str, rule: Any) -> Dict[str, float]:
-    """A power_keys rule (a stack key, 'off_stack', or {key: fraction}) as {key: fraction}."""
-    if isinstance(rule, str):
-        rule = {rule: True}                  # a bare key takes the whole of the unit's power
-    parts = {str(k): float(v) for k, v in dict(rule).items()}
+def _parts(path: str, rule: Any) -> Dict[str, float]:
+    """Read a destination key or a fractional split."""
+    try:
+        parts = {rule: float(True)} if isinstance(rule, str) else {str(k): float(v) for k, v in rule.items()}
+    except (AttributeError, TypeError, ValueError) as exc:
+        raise EvaluationError(f"{path}: give a stack power key or a mapping from keys to fractions") from exc
     if any(v < 0 for v in parts.values()) or not math.isclose(sum(parts.values()), 1.0):
-        raise EvaluationError(f"meta.thermal_attribution.power_keys.{name}: fractions must be >= 0 and sum to 1, "
-                              f"got {parts}")
+        raise EvaluationError(f"{path}: fractions must be >= 0 and sum to 1, got {parts}")
     return parts
 
 
+class _PowerPlacement:
+    """Resolve the same component and physical die sources for coverage and deposition."""
+
+    def __init__(self, hw: HardwareSpec, stack: Any) -> None:
+        self.hw, self.stack = hw, stack
+        self.keys = set(stack.power_keys())
+        self.regions = stack._power_parts_raw()
+        self.logic_keys = {u.name for u in hw.compute} | {m.name for m in hw.memory if m.location == "on_die"}
+        self.memory_elsewhere = {m.name for m in hw.memory if m.location != "on_die"}
+        self.off_pkg = {m.name for m in hw.memory if m.location == "off_package"}
+        self.components = {u.name for u in hw.compute} | {m.name for m in hw.memory} | hw.links.keys()
+        self.component_names = self.components | {"interconnect", PACKAGE_STATIC}
+        self.fabric_dies = {row["name"] for row in hw.meta.get("fabric", {}).get("dies", ())}
+        inventory = hw.meta.get("package_network", hw.meta.get("fabric", {}))
+        self.hosts = {row["host"] for row in inventory.get("network_levels", {}).values()}
+        attribution = hw.meta.get("thermal_attribution") or {}
+        self.rules = self._rules(attribution, "power_keys")
+        self.die_rules = self._rules(attribution, "die_power_keys")
+
+    @staticmethod
+    def _rules(attribution: Mapping[str, Any], field: str) -> Mapping[str, Any]:
+        rules = attribution.get(field, {})
+        if rules is None:
+            return {}
+        if not isinstance(rules, Mapping) or any(not isinstance(name, str) for name in rules):
+            raise EvaluationError(f"meta.thermal_attribution.{field}: give a mapping from source names to destinations")
+        return rules
+
+    def _on_host(self, key: str, host: str) -> bool:
+        for li, region, _ in self.regions.get(key, ()):
+            if region.die or not self.hw.package.thermal_stack:
+                if region.die != host:
+                    return False
+                continue
+            group = self.stack.layers[li].group
+            if self.memory_elsewhere.intersection(region.keys) or group in self.fabric_dies - {host}:
+                return False
+            if group != host and not any(k in self.logic_keys and (region.name == k or len(self.regions[k]) == 1)
+                                         for k in region.keys):
+                return False
+        return key in self.regions
+
+    def _destination(self, key: str) -> Dict[str, float]:
+        if key in self.keys:
+            return {key: float(True)}
+        return self.stack.power_aliases.get(key, {})
+
+    def resolve(self, source: str | DiePowerSource) -> Dict[str | None, float]:
+        """Resolve physical keys, using None for power dissipated outside the stack."""
+        is_die = isinstance(source, DiePowerSource)
+        name = source.name if is_die else source
+        path = f"meta.thermal_attribution.power_keys.{name}"
+        target = name
+        rule = self.rules.get(name)
+        if is_die:
+            path = f"meta.thermal_attribution.die_power_keys.{name}"
+            if name not in self.hosts:
+                raise EvaluationError(f"{path}: {name!r} is not a declared network logic host")
+            rule = self.die_rules.get(name)
+            if name not in self.component_names and name in self.rules and name not in self.die_rules:
+                rule = self.rules[name]
+                path = f"meta.thermal_attribution.power_keys.{name}"
+            if rule is None:
+                if not self.hw.package.thermal_stack:
+                    target = self.hw.compute[0].name
+                elif name in self.component_names:
+                    raise EvaluationError(f"{path}: network host {name!r} shares a component name; "
+                                          "give a die-specific stack key or fractional split")
+        if rule is None:
+            parts: Dict[str | None, float] = dict(self._destination(target))
+            if not parts and not is_die and (name in self.stack.off_stack_power or name in self.off_pkg):
+                parts[None] = 1.0
+        else:
+            parts = {}
+            for key, share in _parts(path, rule).items():
+                if key == OFF_STACK:
+                    parts[None] = parts.get(None, 0.0) + share
+                    continue
+                destinations = self._destination(key)
+                if not destinations:
+                    raise EvaluationError(f"{path}: {key!r} is not a stack power key, power alias or {OFF_STACK!r}")
+                for destination, fraction in destinations.items():
+                    parts[destination] = parts.get(destination, 0.0) + share * fraction
+        if is_die and (not parts or any(fraction and (key is None or not self._on_host(key, name))
+                                        for key, fraction in parts.items())):
+            labels = sorted(OFF_STACK if key is None else key for key in parts)
+            raise EvaluationError(f"{path}: power of network host {name!r} must go to stack regions on its logic die; "
+                                  f"got {labels}. Use stack region die labels with the host name "
+                                  "and a stack key or fractional split on that die")
+        return parts
+
+    def check(self) -> None:
+        unknown = sorted(self.rules.keys() - self.component_names - self.hosts)
+        if unknown:
+            raise EvaluationError(f"meta.thermal_attribution.power_keys lists {unknown}: "
+                                  "not a compute unit, memory level, link or network logic host")
+        unknown_dies = sorted(self.die_rules.keys() - self.hosts)
+        if unknown_dies:
+            raise EvaluationError(f"meta.thermal_attribution.die_power_keys lists {unknown_dies}: "
+                                  "name a declared network logic host")
+        sources = self.components | (self.rules.keys() & self.component_names)
+        if self.hw.package.static_power_w is not None:
+            sources.add(PACKAGE_STATIC)
+        if self.hw.system.chips > 1 and "interconnect" in self.stack.power_aliases:
+            sources.add("interconnect")
+        emitting_hosts = {}
+        if self.hosts:
+            from noblewoods.network_collectives import network_host_standby, network_idle
+
+            levels = self.hw.system.collective_hierarchy.get("levels", ())
+            idle, _, _ = network_idle(levels, self.hw.links)
+            emitting_hosts = network_host_standby(self.hw, idle)
+        targets = {key for name in sources for key, share in self.resolve(name).items() if key is not None and share}
+        for host in self.hosts:
+            if host in emitting_hosts or host in self.die_rules or (host in self.rules and host not in sources):
+                parts = self.resolve(DiePowerSource(host))
+                if host in emitting_hosts:
+                    targets.update(key for key, share in parts.items() if key is not None and share)
+        idle = sorted(self.keys - targets)
+        if idle:
+            raise EvaluationError(f"stack {self.stack.name!r} power keys {idle} receive no unit's power on "
+                                  f"{self.hw.name!r}: map the units that sit there in meta.thermal_attribution.power_keys")
+
+
 def check_power_keys(hw: HardwareSpec, stack: Any) -> None:
-    """Every rule names a unit, level, link, 'interconnect' or 'package_static' of ``hw`` and a key
-    of the stack (or off_stack); every stack power key receives some unit's power."""
-    keys = set(stack.power_keys())
-    rules = _power_rules(hw)
-    names = [u.name for u in hw.compute] + [m.name for m in hw.memory] + list(hw.links)
-    unknown = sorted(set(rules) - set(names) - {"interconnect", PACKAGE_STATIC})
-    if unknown:
-        raise EvaluationError(f"meta.thermal_attribution.power_keys lists {unknown}: not a compute unit, memory level "
-                              f"or link of {hw.name!r}")
-    targets = {n for n in names if n in keys and n not in rules}
-    for name, rule in rules.items():
-        bad = sorted(set(_parts(name, rule)) - keys - {OFF_STACK})
-        if bad:
-            raise EvaluationError(f"meta.thermal_attribution.power_keys.{name}: {bad} not power keys of stack "
-                                  f"{stack.name!r} ({sorted(keys)}) or {OFF_STACK!r}")
-        targets |= set(_parts(name, rule))
-    idle = sorted(keys - targets)
-    if idle:
-        raise EvaluationError(f"stack {stack.name!r} power keys {idle} receive no unit's power on {hw.name!r}: map the "
-                              f"units that sit there in meta.thermal_attribution.power_keys")
+    """Validate placement and require a potential producer for every stack power key."""
+    _PowerPlacement(hw, stack).check()
 
 
-def place_power(hw: HardwareSpec, stack: Any, power_by_name: Mapping[str, float]) -> Tuple[Dict[str, float],
-                                                                                         Dict[str, float]]:
-    """Evaluator power (W by unit / level / link name, ``interconnect``, ``package_static``) ->
-    (W per stack power key, W dissipated off the stack by name).
-
-    A name goes where ``meta.thermal_attribution.power_keys[name]`` says: a stack power key,
-    ``off_stack``, or ``{key: fraction}`` (fractions sum to 1). An unlisted name that is itself
-    a stack power key goes there; memory levels located ``off_package`` and names the stack
-    lists in ``off_stack_power`` go off the stack (as hotspot.limit does). Anything else raises:
-    no power is dropped or relocated silently."""
-    keys = set(stack.power_keys())
-    rules = _power_rules(hw)
-    off_pkg = {m.name for m in hw.memory if m.location == "off_package"}
-    on = {k: float() for k in sorted(keys)}
+def place_power(hw: HardwareSpec, stack: Any, power_by_name: StackPower) -> Tuple[Dict[str, float], Dict[str, float]]:
+    """Resolve evaluator watts to stack keys and to off-stack power by component."""
+    placement = _PowerPlacement(hw, stack)
+    on = {key: float() for key in sorted(placement.keys)}
     off: Dict[str, float] = {}
     unplaced = []
-    for name, w in power_by_name.items():
-        rule = rules.get(name)
-        if rule is None:
-            if name in keys:
-                rule = name
-            elif name in stack.off_stack_power or name in off_pkg:
-                rule = OFF_STACK
+    for source, watts in power_by_name.items():
+        parts = placement.resolve(source)
+        if not parts:
+            unplaced.append(source)
+        for key, fraction in parts.items():
+            if key is None:
+                if isinstance(source, str) and fraction:
+                    off[source] = off.get(source, float()) + watts * fraction
             else:
-                unplaced.append(name)
-                continue
-        for k, f in _parts(name, rule).items():
-            if k == OFF_STACK:
-                off[name] = off.get(name, float()) + w * f
-            elif k in keys:
-                on[k] += w * f
-            else:
-                raise EvaluationError(f"meta.thermal_attribution.power_keys.{name}: {k!r} is not a power key of stack "
-                                      f"{stack.name!r} ({sorted(keys)}) or {OFF_STACK!r}")
+                on[key] += watts * fraction
     if unplaced:
-        raise EvaluationError(f"power of {sorted(unplaced)} on {hw.name!r} has no place in stack {stack.name!r} (power "
-                              f"keys {sorted(keys)}): map each in meta.thermal_attribution.power_keys to a stack key, "
-                              f"{{key: fraction}} or {OFF_STACK!r}")
+        raise EvaluationError(f"power of {sorted(unplaced)} on {hw.name!r} has no place in stack {stack.name!r} "
+                              f"(power keys {sorted(placement.keys)}): map each in meta.thermal_attribution.power_keys "
+                              f"to a stack key, {{key: fraction}} or {OFF_STACK!r}")
     return on, off
 
 
@@ -490,7 +585,10 @@ class HotSpotThermal:
     or power key; ``thermal.ambient_c`` overrides the cooler's ambient. Power arrives per unit /
     level / link (``power_scope = "stack"``: whole power, not an on-die share); unit and level
     names are the drawn stack's power keys, and ``meta.thermal_attribution.power_keys`` places
-    the rest (links).
+    the rest (links). ``meta.thermal_attribution.die_power_keys`` maps a declared network host
+    to keys or fractions on its logic die. Generated stacks default to the primary compute
+    region. Explicit stacks accept an unambiguous host key or native alias. An explicit
+    region can declare its physical owner with ``die``.
     Temperatures come from ``hotspot.LinearResponse``: one HotSpot run per stack power key,
     kept for the process (a sweep reuses it), then exact superposition for every power map
     (the model is linear in power). The allowed power scale is LinearResponse.max_power_scale.
@@ -501,6 +599,7 @@ class HotSpotThermal:
              "thermal.tj_max_c, per-key fields superposed (solver checked against exact solutions in "
              "stack inputs carry their model assumptions)")
     power_scope = "stack"
+    die_power_source = DiePowerSource
     _responses: Dict[str, Any] = {}      # stack digest -> LinearResponse, shared by every instance
 
     def __init__(self, workdir: Optional[str] = None, **_: Any) -> None:
@@ -536,14 +635,14 @@ class HotSpotThermal:
         self._memo[memo_key] = (stack, resp)
         return stack, resp
 
-    def limit(self, hw: HardwareSpec, power_by_unit: Mapping[str, float]) -> float:
+    def limit(self, hw: HardwareSpec, power_by_unit: StackPower) -> float:
         stack, resp = self.stack(hw)
         on, _off = place_power(hw, stack, power_by_unit)
         if not any(v > 0 for v in on.values()):
             return math.inf                   # nothing dissipates on the stack: no limit binds
         return float(resp.max_power_scale(on, dict(hw.thermal.tj_max_c)))
 
-    def details(self, hw: HardwareSpec, power_by_unit: Mapping[str, float]) -> Dict[str, Any]:
+    def details(self, hw: HardwareSpec, power_by_unit: StackPower) -> Dict[str, Any]:
         """Hottest junction per limit key at this power, the limiting key and its margin."""
         hs = _hotspot_module()
         stack, resp = self.stack(hw)
@@ -572,9 +671,8 @@ register_backend("memory", "fields", Fields)
 
 
 def _ramulator_memory(**kw: Any) -> Any:
-    from noblewoods.backends.ramulator import RamulatorMemory   # its tables load on first use
-
-    return RamulatorMemory(**kw)
+    raise EvaluationError("memory backend 'ramulator': archived tables are comparison data; select 'fields' "
+                          "with a declared DRAM organization or assert device service in the memory tier")
 
 
 _ramulator_memory.name = "ramulator"   # type: ignore[attr-defined]

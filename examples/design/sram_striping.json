@@ -1,0 +1,31 @@
+{
+  "name": "SRAM stripe order",
+  "phase": "decode",
+  "batch": 1,
+  "seq_len": 1,
+  "tokens_per_step": 1,
+  "tensors": [
+    {"name": "source", "cls": "activation", "bytes": 160, "fmt": "bf16"},
+    {"name": "destination", "cls": "activation", "bytes": 160, "fmt": "bf16"}
+  ],
+  "ops": [
+    {
+      "name": "copy",
+      "kind": "vector",
+      "phase": "decode",
+      "flops": 0,
+      "compute_fmt": "bf16",
+      "m": 1,
+      "n": 80,
+      "vector_schedule": "copy",
+      "accesses": [
+        {"tensor": "source", "read_bytes": 160},
+        {"tensor": "destination", "write_bytes": 160}
+      ],
+      "vector_accesses": [
+        {"index": 0, "direction": "read", "projection": "mn"},
+        {"index": 1, "direction": "write", "projection": "mn"}
+      ]
+    }
+  ]
+}

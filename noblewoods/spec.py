@@ -32,10 +32,13 @@ Example (YAML)::
 
 from __future__ import annotations
 
+from copy import deepcopy
 import dataclasses
 import json
 import math
+from functools import cached_property
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional, Tuple, Union
@@ -84,7 +87,7 @@ class LinkModel:
     """A physical channel. Either typed in, or produced by silicon.links.characterize_link."""
     name: str
     kind: LinkKind
-    energy_pj_per_bit: float              # driver + wire/bond + receiver + boundary flops, at `activity`
+    energy_pj_per_bit: Optional[float]    # driver + wire/bond + receiver + boundary flops, at `activity`
     activity: Optional[float] = None      # bit-toggle probability the energy was characterized at (required)
     lane_rate_gbps: Optional[float] = None   # per physical lane; None = link does not limit the rate
     lanes: int = 0                        # 0 = derive from area/perimeter in the package model
@@ -98,6 +101,12 @@ class LinkModel:
     fixed_pj_per_bit: Optional[float] = None
     switching_pj_per_toggle: Optional[float] = None
     leakage_w_per_lane: Optional[float] = None   # idle/static power of one lane's circuits
+    # Coupling part of switching_pj_per_toggle, so the evaluator can rescale to a workload's own Miller factor
+    # (opt-in link_miller): switching = (that at `miller`) + (m - miller) x coupling_pj_per_toggle. Lanes sit on a
+    # "line" (wires, traces) or a "grid" (bonds). None = not split.
+    coupling_pj_per_toggle: Optional[float] = None
+    miller: Optional[float] = None
+    coupling_topology: Optional[str] = None
     # Share of this link's per-bit energy a READ from a memory level with drives_link dissipates
     # outside that level's own I/O (the host-side receiver). The level's energy already counts the
     # rest (its device-side driver charges the channel), so such reads are charged only this share;
@@ -133,10 +142,10 @@ class LinkModel:
 @dataclass(frozen=True)
 class ComputeUnit:
     name: str
-    kind: Literal["systolic", "tensor_core", "vector", "scalar"]
+    kind: Literal["systolic", "tensor_core", "matrix", "vector", "scalar"]
     count: int = 1
     freq_ghz: float = 0.0                 # required (validate() rejects 0)
-    # systolic: PE grid [rows, cols]; tensor_core: native MMA tile [m, n, k]
+    # systolic: PE grid [rows, cols]; tensor_core: mapper rounding tile [m, n, k]
     shape: Tuple[int, ...] = ()
     macs_per_pe_per_cycle: Dict[str, float] = field(default_factory=dict)   # by compute format
     flops_per_cycle: float = 0.0          # vector/scalar units, per unit instance; an FMA counts as 2 FLOPs
@@ -174,8 +183,11 @@ class ComputeUnit:
     # optionally stall_cycles (per-warp stall per k16 step). The per-SM MMA rate is this unit's
     # rate x count / sms. Empty = MMA-tile and wave quantization with back-to-back issue.
     gemm_tiling: Dict[str, float] = field(default_factory=dict)
+    pipeline_fill_drain_cycles: Optional[float] = None
+    cta_issue_cycles: Optional[float] = None
+    cta_drain_cycles: Optional[float] = None
     energy_pj_per_mac: Dict[str, float] = field(default_factory=dict)
-    energy_pj_per_flop: float = 0.0       # vector/scalar
+    energy_pj_per_flop: Optional[float] = None   # vector/scalar
     dataflow: Literal["weight_stationary", "output_stationary", "input_stationary", "native"] = "native"
     # Systolic arrays: how consecutive folds (tiles) of one GEMM follow each other. "none": each fold
     # loads its stationary operand and fills/drains the array; "double_buffered": the next fold's
@@ -236,8 +248,37 @@ class ComputeUnit:
     # Per actual stationary-register write, where the tile load energy above
     # is normalized to the full reference array width.
     stationary_write_energy_pj: Dict[str, float] = field(default_factory=dict)
+    # Modes implemented by a reconfigurable systolic array. Omit for a fixed dataflow.
+    dataflows: Tuple[str, ...] = ()
+    output_drain_rows_per_cycle: Optional[int] = None
+    # Clocked cycles to set the mode for a kernel, including any required drain.
+    dataflow_setup_cycles: Optional[int] = None
+    dataflow_setup_energy_pj: Optional[float] = None
+    # Clock-independent rates, aggregated over the entire named unit group.
+    macs_per_s: Dict[str, float] = field(default_factory=dict, kw_only=True)
+    vector_ops_per_s: Dict[str, float] = field(default_factory=dict, kw_only=True)
+    flops_per_s: Optional[float] = field(default=None, kw_only=True)
+    hard_rate_ceiling: bool = field(default=False, kw_only=True)
+
+    @property
+    def direct_rate(self):
+        return bool(self.macs_per_s or self.vector_ops_per_s or self.flops_per_s)
+
+    def array_edge_cycles(self, derived):
+        return derived if self.pipeline_fill_drain_cycles is None else self.pipeline_fill_drain_cycles
+
+    @property
+    def array_edge_basis(self):
+        return "derived" if self.pipeline_fill_drain_cycles is None else "asserted (user)"
+
+    @property
+    def timing_units_per_s(self):
+        """Clocked mappers return cycles. Direct-rate mappers return seconds."""
+        return 1 if self.direct_rate else self.freq_ghz * 1e9
 
     def peak_macs_per_s(self, fmt: str) -> float:
+        if self.kind == "matrix":
+            return self.macs_per_s[fmt]
         if self.kind in ("systolic", "tensor_core"):
             pes = 1
             for d in (self.shape[:2] if self.kind == "systolic" else self.shape[:1]):
@@ -254,7 +295,7 @@ class MemoryLevel:
     name: str
     capacity_bytes: float
     bandwidth_bytes_per_s: float
-    energy_pj_per_bit: float              # INCREMENTAL energy per bit moved (array/device access, excl. idle);
+    energy_pj_per_bit: Optional[float]    # INCREMENTAL energy per bit moved (array/device access, excl. idle);
                                           # the link's energy is added separately, idle power goes in leakage_w
     # Physical path from this level to the compute unit: one link name or a list in
     # order (e.g. [hbm_phy, die_crossing]). None = co-located with the compute unit.
@@ -347,11 +388,17 @@ class MemoryLevel:
     # bandwidth fractions for evaluating actual traffic, while leaving
     # the installed DQ rating and device energy model separately stated.
     dram_timing: Optional[Dict[str, Any]] = None
+    # Equal independently serviced SRAM regions under a shared rank-level port.
+    addressable_regions: Optional[int] = None
     # Hard port ceilings at the maximum permitted operating point, in this level's scope.
     # A shared ceiling limits concurrent read plus write traffic on the same physical port.
     read_ceiling_bytes_per_s: Optional[float] = None
     write_ceiling_bytes_per_s: Optional[float] = None
     shared_ceiling_bytes_per_s: Optional[float] = None
+    kind: Literal["storage", "cache"] = "storage"
+    cache: Optional[Dict[str, Any]] = None
+    cache_array: Optional[Dict[str, Any]] = None
+    owner: Optional[str] = field(default=None, kw_only=True)
 
 
 @dataclass(frozen=True)
@@ -362,6 +409,7 @@ class PackageSpec:
     # Package static power (idle/leakage/always-on) while the chip is serving, W. None = not
     # stated: reports then say "energy excludes static power". Do not also give per-unit leakage_w.
     static_power_w: Optional[float] = None
+    static_on_die_fraction: Optional[float] = field(default=None, kw_only=True)
     # Static power's temperature slope, W/degC, about static_power_w at static_power_ref_c degC
     # (A100 80GB PCIe: 0.62 W/degC). The die temperature is die_temp_c when stated, else the
     # thermal model's hottest junction (solved to a fixed point with the static power it causes).
@@ -370,7 +418,7 @@ class PackageSpec:
     static_power_ref_c: Optional[float] = None
     die_temp_c: Optional[float] = None
     # For thermal model hotspot: the layer-stack YAML (physical/hotspot/stacks/*.yaml or a
-    # path) and the cooler (e.g. "air_hotspot_ref", a cold plate).
+    # path) and the cooler (e.g. "air_hotspot_ref", a cold plate) — see docs/backends/HOTSPOT.md.
     thermal_stack: Optional[str] = None
     cooler: Optional[str] = None
     # Sustained board/package power limit, W: the firmware lowers the compute clock until the
@@ -388,7 +436,7 @@ class PackageSpec:
 @dataclass(frozen=True)
 class ThermalSpec:
     # "w_per_mm2": average power density against max_w_per_mm2 (first order, see
-    # a spatial thermal model for junction temperatures); "hotspot": steady-state junction
+    # docs/backends/HOTSPOT.md for where it is wrong); "hotspot": steady-state junction
     # temperatures from HotSpot 7.0 against tj_max_c. None = no thermal model stated.
     model: Optional[Literal["w_per_mm2", "hotspot"]] = None
     max_w_per_mm2: Optional[float] = None   # for model w_per_mm2
@@ -426,6 +474,8 @@ class Interconnect:
     # Fields NOT covered by `source`, each with its justification; every report lists the
     # assumptions it used (sensitivities with --sensitivity). Unlisted numbers must be sourced.
     assumptions: Dict[str, str] = field(default_factory=dict)
+    endpoint_energy_split: Optional[Dict[str, Any]] = field(default=None, kw_only=True)
+    switch_forwarding: Optional[Dict[str, Any]] = field(default=None, kw_only=True)
 
 
 @dataclass(frozen=True)
@@ -447,6 +497,8 @@ class FusionSpec:
     # Fields NOT covered by `source`, each with its justification; every report lists the
     # assumptions it used (sensitivities with --sensitivity). Unlisted numbers must be sourced.
     assumptions: Dict[str, str] = field(default_factory=dict)
+    # Price the dependency sequence of a query row in supported analytical attention groups.
+    analytical_attention: bool = False
 
 
 @dataclass(frozen=True)
@@ -458,6 +510,20 @@ class SystemSpec:
     # assumptions it used (sensitivities with --sensitivity). Unlisted numbers must be sourced.
     assumptions: Dict[str, str] = field(default_factory=dict)
     collective_hierarchy: Dict[str, Any] = field(default_factory=dict, kw_only=True)
+
+
+@dataclass(frozen=True)
+class HardwareCapabilities:
+    """Resolved contracts used by mapping, physical installation and reporting."""
+    installation: Dict[str, Any]
+    reserves_tiled_scratch: bool
+    checks_metric_coverage: bool
+    directional_serial_links: bool
+    strict_rate_evidence: bool
+
+    @property
+    def has_routed_ranks(self):
+        return bool(self.installation.get("dies"))
 
 
 @dataclass(frozen=True)
@@ -473,6 +539,18 @@ class HardwareSpec:
     tech: str = ""
     meta: Dict[str, Any] = field(default_factory=dict)
 
+    @cached_property
+    def capabilities(self) -> HardwareCapabilities:
+        installation = self.meta.get("fabric") or {}
+        coverage = self.meta.get("rate_inputs") is not None
+        return HardwareCapabilities(
+            installation=installation,
+            reserves_tiled_scratch=bool(installation) or self.meta.get("residency", {}).get("scratch") == "tiled_sram",
+            checks_metric_coverage=coverage,
+            directional_serial_links=self.meta.get("closed_serial_routes", False),
+            strict_rate_evidence=self.meta.get("strict_rate_evidence", False),
+        )
+
     def link(self, name: str) -> LinkModel:
         try:
             return self.links[name]
@@ -486,15 +564,55 @@ class HardwareSpec:
         raise KeyError(f"hardware {self.name!r} has no compute unit {name!r}")
 
     def to_dict(self) -> Dict[str, Any]:
-        return dataclasses.asdict(self)
+        data = dataclasses.asdict(self)
+        if data["meta"].pop("_shared_clock_mode", False):
+            data["clock_domains"] = {"mode": "shared"}
+        if "_clock_definition" in self.meta:
+            from noblewoods.clock_domains import strip_clock_runtime
+
+            strip_clock_runtime(data["meta"])
+        return data
 
     def validate(self) -> "HardwareSpec":
         """Reject specs that leave an essential number unstated. No silent defaults."""
+        from noblewoods.expert_network_inputs import exchange_inputs
+
+        interconnect = self.system.interconnect
+        exchange_inputs(interconnect.topology, interconnect.endpoint_energy_split, interconnect.switch_forwarding,
+                        "hardware.system.interconnect")
+        within = (self.system.collective_hierarchy or {}).get("within", {})
+        if not isinstance(within, dict):
+            raise ValueError("hardware.system.collective_hierarchy.within: expected a mapping")
+        exchange_inputs(within.get("topology"), within.get("endpoint_energy_split"), within.get("switch_forwarding"),
+                        "hardware.system.collective_hierarchy.within")
         errs = []
+
+        def positive_count(value, path):
+            if type(value) is not int or value <= 0:
+                errs.append(f"{path}: expected a positive integer")
+
+        positive_count(self.system.chips, "hardware.system.chips")
+        for name in ("residency", "thermal_attribution"):
+            if name in self.meta and not isinstance(self.meta[name], dict):
+                raise ValueError(f"hardware.meta.{name}: expected a mapping")
+        if "chips_per_package" in self.meta:
+            count = self.meta["chips_per_package"]
+            positive_count(count, "hardware.meta.chips_per_package")
+            if type(count) is int and count > 0 and type(self.system.chips) is int and self.system.chips % count:
+                errs.append("hardware.meta.chips_per_package: must divide the installed system.chips")
+        ic = self.system.interconnect
+        if ic.links_per_chip is not None:
+            positive_count(ic.links_per_chip, "hardware.system.interconnect.links_per_chip")
+        if ic.dims is not None:
+            for index, count in enumerate(ic.dims):
+                positive_count(count, f"hardware.system.interconnect.dims[{index}]")
         if not self.compute:
             errs.append("no compute units")
         for u in self.compute:
-            if u.freq_ghz <= 0:
+            positive_count(u.count, f"hardware.compute.{u.name}.count")
+            for index, count in enumerate(u.shape or ()):
+                positive_count(count, f"hardware.compute.{u.name}.shape[{index}]")
+            if u.freq_ghz <= 0 and not u.direct_rate:
                 errs.append(f"compute {u.name}: freq_ghz not given")
             ceiling = u.rate_ceiling_ghz
             if ceiling is not None and (type(ceiling) not in (int, float) or
@@ -502,7 +620,7 @@ class HardwareSpec:
                 errs.append(f"compute {u.name}: rate_ceiling_ghz must be finite and at least freq_ghz")
             if u.kind in ("systolic", "tensor_core") and (not u.shape or not u.macs_per_pe_per_cycle):
                 errs.append(f"compute {u.name}: shape and macs_per_pe_per_cycle required")
-            if u.kind in ("vector", "scalar") and not (u.flops_per_cycle or u.vector_rates):
+            if u.kind in ("vector", "scalar") and not (u.flops_per_cycle or u.vector_rates or u.direct_rate):
                 errs.append(f"compute {u.name}: flops_per_cycle or vector_rates required")
             for fmt, em in (u.emulates or {}).items():
                 if not isinstance(em, dict) or em.get("via") not in u.macs_per_pe_per_cycle:
@@ -522,10 +640,25 @@ class HardwareSpec:
                 errs.append(f"compute {u.name}: weight_load_rows_per_cycle must be an integer from 1 to the array's rows")
             if u.weight_load_mode not in (None, "shift_chain", "broadcast"):
                 errs.append(f"compute {u.name}: weight_load_mode {u.weight_load_mode!r}: give shift_chain or broadcast")
+            drain = u.output_drain_rows_per_cycle
+            if drain is not None and (u.kind != "systolic" or not u.shape or type(drain) is not int
+                                      or not 1 <= drain <= u.shape[0]):
+                errs.append(f"compute.{u.name}.output_drain_rows_per_cycle must be an integer from 1 to the array's rows")
+            setup = u.dataflow_setup_cycles
+            if setup is not None and (u.kind != "systolic" or type(setup) is not int or setup < 0):
+                errs.append(f"compute.{u.name}.dataflow_setup_cycles must be nonnegative on a systolic unit")
+            energy = u.dataflow_setup_energy_pj
+            if energy is not None and (u.kind != "systolic" or type(energy) not in (int, float)
+                                       or not 0 <= energy < math.inf):
+                errs.append(f"compute.{u.name}.dataflow_setup_energy_pj must be finite and nonnegative")
+            if len(u.dataflows) > 1 and (setup is None or energy is None):
+                errs.append(f"compute.{u.name}.dataflows needs dataflow_setup_cycles and dataflow_setup_energy_pj")
+            if "output_stationary" in u.dataflows and drain is None:
+                errs.append(f"compute.{u.name}.dataflows needs output_drain_rows_per_cycle for output-stationary service")
             if u.split_reduction is not None and (u.kind != "systolic" or type(u.split_reduction) is not bool):
                 errs.append(f"compute {u.name}: split_reduction must be a Boolean on a systolic array")
             ingress = u.operand_ingress_bytes_per_s
-            if ingress is not None and (u.kind not in ("systolic", "tensor_core") or
+            if ingress is not None and (u.kind not in ("systolic", "tensor_core", "matrix") or
                                         isinstance(ingress, bool) or not isinstance(ingress, (int, float)) or
                                         not 0 < ingress < float("inf")):
                 errs.append(f"compute {u.name}: operand_ingress_bytes_per_s must be positive and finite "
@@ -533,6 +666,15 @@ class HardwareSpec:
             if u.power_limited_freq_ghz is not None and not 0 < u.power_limited_freq_ghz <= u.freq_ghz:
                 errs.append(f"compute {u.name}: power_limited_freq_ghz must be in (0, freq_ghz]")
         for ln, lk in self.links.items():
+            if type(lk.lanes) is not int or lk.lanes != LinkModel.lanes:
+                positive_count(lk.lanes, f"hardware.links.{ln}.lanes")
+            if lk.lane_rate_gbps is not None and (type(lk.lane_rate_gbps) not in (int, float)
+                                                   or not 0 < lk.lane_rate_gbps < math.inf):
+                errs.append(f"hardware.links.{ln}.lane_rate_gbps: expected a finite positive rate")
+            width = lk.wires_per_bit
+            if width is not None and (type(width) not in (int, float)
+                                      or not math.isfinite(width) or width <= 0 or not float(width).is_integer()):
+                errs.append(f"hardware.links.{ln}.wires_per_bit: expected a positive whole wire count")
             for field_name in ("latency_ns", "request_latency_ns", "write_latency_ns"):
                 delay = getattr(lk, field_name)
                 if delay is not None and (type(delay) not in (int, float) or not math.isfinite(delay) or delay < 0):
@@ -560,11 +702,26 @@ class HardwareSpec:
         if pk.static_power_w_per_c is not None and (pk.static_power_w is None or pk.static_power_ref_c is None):
             errs.append("package.static_power_w_per_c needs static_power_w and static_power_ref_c (the temperature "
                         "static_power_w was measured at)")
+        if pk.static_power_w is not None and (not math.isfinite(pk.static_power_w) or pk.static_power_w < 0):
+            errs.append("package.static_power_w: expected finite nonnegative idle power")
+        if (pk.static_power_w is not None and pk.static_power_w_per_c is not None
+                and pk.static_power_ref_c is not None and pk.die_temp_c is not None):
+            effective = pk.static_power_w + pk.static_power_w_per_c * (pk.die_temp_c - pk.static_power_ref_c)
+            if not math.isfinite(effective) or effective < 0:
+                errs.append("package.static_power_w: effective idle power must be finite and nonnegative "
+                            "at package.die_temp_c")
         if self.package.power_limit_scope not in (None, "step", "kernel"):
             errs.append(f"package.power_limit_scope {self.package.power_limit_scope!r}: give step or kernel")
         for m in self.memory:
+            if m.owner is not None and (m.scope != "per_unit" or m.owner not in {u.name for u in self.compute}):
+                errs.append(f"memory.{m.name}.owner: name the compute unit that owns a per_unit tier")
             if m.capacity_bytes <= 0 or m.bandwidth_bytes_per_s <= 0:
                 errs.append(f"memory {m.name}: capacity and bandwidth required")
+            if m.addressable_regions is not None and (
+                type(m.addressable_regions) is not int or m.addressable_regions < 1 or m.technology != "sram"
+                or m.scope == "per_unit" or m.dram_timing
+            ):
+                errs.append(f"memory.{m.name}.addressable_regions needs a positive region count on shared SRAM")
             for field_name in ("latency_ns", "write_latency_ns"):
                 delay = getattr(m, field_name)
                 if delay is not None and (type(delay) not in (int, float) or not math.isfinite(delay) or delay < 0):
@@ -576,17 +733,31 @@ class HardwareSpec:
             if m.request_path is not None and (not isinstance(m.request_path, (list, tuple)) or any(
                     not isinstance(link, str) or link not in self.links for link in m.request_path)):
                 errs.append(f"memory {m.name}: request_path must list declared links in route order")
+            elif (m.dram_timing or (isinstance(m.controller_pipeline, dict) and
+                                   "controller_burst_bytes" in m.controller_pipeline)) and m.request_path is not None:
+                data_path = (m.link,) if isinstance(m.link, str) else tuple(m.link or ())
+                if len(set(data_path)) != len(data_path) or tuple(m.request_path) != data_path[::-1]:
+                    errs.append(f"memory.{m.name}.request_path: timed DRAM requires the connected reverse data route; "
+                                "independent CA routes require an explicit topology")
             controller = m.controller_pipeline
             if controller is not None:
                 required = {"clock_ghz", "request_cycles", "response_cycles", "source"}
                 if not isinstance(controller, dict) or not required <= controller.keys() or set(controller) - required - {
-                        "clock_domain", "request_bytes", "memory_side_links", "clock_crossing"}:
+                        "clock_domain", "request_bytes", "memory_side_links", "clock_crossing", "write_slot_cycles",
+                        "command_issue_cycles", "column_issue_cycles", "burst_port_bits", "controller_burst_bytes",
+                        "activity_pj_per_burst", "standby_w", "area_mm2",
+                        "qualification", "device_command_phase", "burst_interval_ns", "read_window_ns_per_burst",
+                        "phase_command_ns", "phase_return_ns", "phase_write_ns", "activate_framing_ns"}:
                     errs.append(f"memory {m.name}: controller_pipeline needs clock_ghz, request_cycles, "
                                 "response_cycles and source")
                 else:
                     hz = controller["clock_ghz"]
                     request_links = len(m.request_path) if isinstance(m.request_path, (list, tuple)) else 0
                     data_links = len(m.link) if isinstance(m.link, (list, tuple)) else int(isinstance(m.link, str))
+                    if ((m.dram_timing or "controller_burst_bytes" in controller) and request_links
+                            and controller.get("memory_side_links") != int(m.location != "on_die")):
+                        errs.append(f"memory.{m.name}.controller_pipeline.memory_side_links: separate the device CA hop "
+                                    "from the upstream host request route")
                     if (type(hz) not in (int, float) or not 0 < hz < float("inf") or
                             any(type(controller[k]) is not int or controller[k] < 0
                                 for k in ("request_cycles", "response_cycles")) or
@@ -596,15 +767,35 @@ class HardwareSpec:
                                                                  controller["request_bytes"] <= 0))
                             or ("memory_side_links" in controller and (
                                 type(controller["memory_side_links"]) is not int
-                                or not 0 <= controller["memory_side_links"] <= min(request_links, data_links)))):
+                                or not 0 <= controller["memory_side_links"] <= min(request_links, data_links)))
+                            or any(field in controller and (
+                                type(controller[field]) is not int or controller[field] <= 0
+                            ) for field in ("write_slot_cycles", "command_issue_cycles", "column_issue_cycles",
+                                            "burst_port_bits", "controller_burst_bytes"))):
                         errs.append(f"memory {m.name}: controller_pipeline needs a positive clock, sourced "
                                     "nonnegative whole cycles, a logic or memory clock domain and a valid route boundary")
+                    for field in ("standby_w", "area_mm2", "phase_command_ns", "phase_return_ns", "phase_write_ns",
+                                  "activate_framing_ns", "burst_interval_ns", "read_window_ns_per_burst"):
+                        if field in controller and (type(controller[field]) not in (int, float)
+                                                    or not 0 <= controller[field] < math.inf):
+                            errs.append(f"memory.{m.name}.controller_pipeline.{field}: give a finite nonnegative number")
+                    if "activity_pj_per_burst" in controller:
+                        activity = controller["activity_pj_per_burst"]
+                        if ((not m.dram_timing and "controller_burst_bytes" not in controller) or not isinstance(activity, dict)
+                                or set(activity) != {"read", "write", "gather"}
+                                or any(type(value) not in (int, float) or not 0 <= value < math.inf
+                                       for value in activity.values())):
+                            errs.append(f"memory.{m.name}.controller_pipeline.activity_pj_per_burst: "
+                                        "give finite nonnegative read, write and gather burst energies for timed DRAM")
+                    if controller.get("qualification") not in (None, "conditional", "unresolved"):
+                        errs.append(f"memory.{m.name}.controller_pipeline.qualification: give conditional or unresolved")
                     crossing = controller.get("clock_crossing")
                     if crossing is not None and (not isinstance(crossing, dict)
                             or set(crossing) != {"host_clock_ghz", "receiving_cycles", "source"}
                             or type(crossing["host_clock_ghz"]) not in (int, float)
                             or not 0 < crossing["host_clock_ghz"] < math.inf
-                            or type(crossing["receiving_cycles"]) is not int or crossing["receiving_cycles"] <= 0
+                            or type(crossing["receiving_cycles"]) not in (int, float)
+                            or not 0 < crossing["receiving_cycles"] < math.inf
                             or not isinstance(crossing["source"], str) or not crossing["source"].strip()):
                         errs.append(f"memory {m.name}: clock_crossing requires a host clock, positive receiving cycles and a source")
             for field_name in ("read_ceiling_bytes_per_s", "write_ceiling_bytes_per_s", "shared_ceiling_bytes_per_s"):
@@ -649,9 +840,9 @@ class HardwareSpec:
                 if (isinstance(value, bool) or not isinstance(value, (int, float)) or
                     not math.isfinite(value) or value < 0 or (attr == "activation_page_bytes" and value == 0)):
                     errs.append(f"memory {m.name}: invalid {attr}: {value!r}")
-            if (m.write_energy_pj_per_bit is not None or m.activation_energy_pj_per_page is not None) and \
-                    (m.energy_pj_per_bit is None or not math.isfinite(m.energy_pj_per_bit) or m.energy_pj_per_bit < 0):
-                errs.append(f"memory {m.name}: explicit access energy needs a nonnegative read energy_pj_per_bit")
+        from noblewoods.cache_tier import validate_tiers
+
+        validate_tiers(self)
         names = [m.name for m in self.memory]
         for idx, m in enumerate(self.memory):
             if idx > 0 and m.staged_through is None:
@@ -666,10 +857,10 @@ class HardwareSpec:
                 if (isinstance(size, bool) or not isinstance(size, (int, float)) or
                     not math.isfinite(size) or size <= 0 or not float(size).is_integer()):
                     errs.append(f"memory {m.name}: staging_buffer_bytes {st!r} must be a positive whole byte count")
-            if self.meta.get("fabric") and set(m.staged_through or ()) - set(m.staging_buffer_bytes):
+            if self.capabilities.installation and set(m.staged_through or ()) - set(m.staging_buffer_bytes):
                 errs.append(f"memory {m.name}: every staged_through hop needs a staging_buffer_bytes reservation")
         for l in self.links.values():
-            if l.activity is None:
+            if l.energy_pj_per_bit is not None and l.activity is None:
                 errs.append(f"link {l.name}: activity the energy was characterized at is required")
         if errs:
             raise ValueError(f"hardware {self.name!r} is incomplete: " + "; ".join(errs))
@@ -698,6 +889,9 @@ def _memory_from_dict(d: Dict[str, Any]) -> MemoryLevel:
         d["staged_through"] = tuple(d["staged_through"])
     if isinstance(d.get("request_path"), list):
         d["request_path"] = tuple(d["request_path"])
+    for alias, field_name in (("capacity", "capacity_bytes"), ("bandwidth", "bandwidth_bytes_per_s")):
+        if alias in d and field_name in d:
+            raise ValueError(f"hardware.memory.{d.get('name')}.{alias}: give one spelling for {field_name}")
     if "capacity" in d:
         d["capacity_bytes"] = parse_bytes(d.pop("capacity"))
     if "bandwidth" in d:
@@ -715,14 +909,25 @@ def _memory_from_dict(d: Dict[str, Any]) -> MemoryLevel:
 
 
 def _link_from_dict(name: str, d: Dict[str, Any], tech: str) -> LinkModel:
+    if "lanes" in d and (type(d["lanes"]) is not int or d["lanes"] <= 0):
+        raise ValueError(f"hardware.links.{name}.lanes: expected a positive integer")
     if "derive" in d:
-        from silicon.links import characterize_link  # silicon layer owns the physics
+        if not isinstance(d["derive"], dict):
+            raise ValueError(f"hardware.links.{name}.derive: expected a mapping")
+        from noblewoods.default_assumptions import default_scope
+        from noblewoods.package_wires import characterize_design_link
 
         own = {k: d[k] for k in ("read_host_share", "shared_directions", "router_pipeline",
                                  "request_latency_ns", "write_latency_ns", "timing_unknown", "transfer_clock_ghz",
                                  "transfer_stripes") if k in d}
         extra = {k: v for k, v in d.items() if k not in ("derive", "assumptions") and k not in own}
-        lm = characterize_link(name=name, tech=tech, **d["derive"], **extra)
+        derive = d["derive"]
+        if not isinstance(derive, Mapping):
+            raise ValueError(f"links.{name}.derive: expected a mapping")
+        if "tech" in derive:
+            raise ValueError(f"links.{name}.derive.tech: comes from the owning hardware's technology")
+        with default_scope(f"links.{name}"):
+            lm = characterize_design_link(name=name, tech=tech, **derive, **extra)
         if own:
             lm = dataclasses.replace(lm, **own)
         if d.get("assumptions"):   # keys like "derive.activity" justify the derive inputs
@@ -749,21 +954,64 @@ def _fusion_from_dict(d: Dict[str, Any]) -> FusionSpec:
     return _build(FusionSpec, d)
 
 
-def hardware_from_dict(d: Dict[str, Any]) -> HardwareSpec:
+def hardware_from_dict(d: Dict[str, Any], *, serving=False, pool=None) -> HardwareSpec:
+    assertions = None
+    if "asserted" in d:
+        from noblewoods.asserted import Assertions
+
+        assertions = Assertions(d, serving=serving, pool=pool)
+        d = {key: value for key, value in d.items() if key != "asserted"}
+    from noblewoods.default_assumptions import compiling_defaults
+
+    with compiling_defaults(assertions):
+        hw = _compile_hardware(d, serving=serving, pool=pool, assertions=assertions)
+    return assertions.finish(hw) if assertions else hw
+
+
+def _compile_hardware(d, *, serving, pool, assertions):
     if d.get("format") == "noblewoods.fabric/1":
         from noblewoods.fabric import compile_fabric
 
-        return compile_fabric(d)
-    if d.get("format") == "noblewoods.timing/1":
-        from noblewoods.timing_hardware import compile_timing_hardware
+        if isinstance(d.get("floorplan"), str):
+            from noblewoods.design import _read_mapping
 
-        return compile_timing_hardware(d)
+            d = {**d, "floorplan": _read_mapping(Path(d["floorplan"]))}
+        hw = compile_fabric(d, serving=serving, assertions=assertions)
+    elif d.get("format") == "noblewoods.rates/1":
+        from noblewoods.rate_hardware import compile_rate_hardware
+
+        hw = compile_rate_hardware(d, assertions=assertions)
+    elif "format" in d:
+        raise ValueError(f"hardware.format: unsupported format {d['format']!r}. Use noblewoods.rates/1 or "
+                         "noblewoods.fabric/1. Place timing sources and limitations at the top level and "
+                         "memory_paths in the named memory rows.")
+    else:
+        from noblewoods.rate_hardware import compile_bare_hardware
+
+        hw = compile_bare_hardware(assertions.overlay(d) if assertions else d, assertions=assertions)
+    if d.get("format") != "noblewoods.fabric/1":
+        from noblewoods.clock_domains import load_clock_domains
+
+        hw = load_clock_domains(hw, d, assertions=assertions, serving=serving, pool=pool)
+    return hw
+
+
+def _hardware_from_rates(d: Dict[str, Any], *, validate=True, assertions=None) -> HardwareSpec:
+    """Build the common evaluator representation from normalized rates."""
     tech = d.get("tech", "")
     sysd = dict(d.get("system", {}))
+    records = None
+    if "network_levels" in sysd:
+        from noblewoods.network_levels import compile_declared_network
+
+        d, sysd = compile_declared_network(d, sysd, assertions)
+        records = d["meta"]["package_network"]["network_levels"]
     icd = dict(sysd.pop("interconnect", {}))
     if "bandwidth" in icd:
         raise ValueError("interconnect: `bandwidth` is ambiguous; give `link_bandwidth` (one link, one "
                          "direction) and `links_per_chip`")
+    if "link_bandwidth" in icd and "link_bandwidth_bytes_per_s" in icd:
+        raise ValueError("hardware.system.interconnect.link_bandwidth: give one bandwidth spelling")
     if "link_bandwidth" in icd:
         icd["link_bandwidth_bytes_per_s"] = parse_bandwidth(icd.pop("link_bandwidth"))
     if isinstance(icd.get("dims"), list):
@@ -771,24 +1019,47 @@ def hardware_from_dict(d: Dict[str, Any]) -> HardwareSpec:
     compute = []
     for c in d["compute"]:
         c = dict(c)
+        if "dataflows" in c:
+            modes = c["dataflows"]
+            label = f"compute.{c.get('name', len(compute))}.dataflows"
+            if not isinstance(modes, (list, tuple)) or any(
+                mode not in ("weight_stationary", "input_stationary", "output_stationary") for mode in modes
+            ) or len(modes) != len(set(modes)):
+                raise ValueError(f"{label} needs distinct declared stationary modes")
+            if modes and (c.get("kind") != "systolic" or c.get("dataflow", "native") not in ("native", *modes)):
+                raise ValueError(f"{label} needs a systolic unit and must include its fixed dataflow if stated")
+            c["dataflows"] = tuple(modes)
         for key in ("shape", "executes", "concurrent_with"):
             if key in c:
                 c[key] = tuple(c[key])
         if "vf_curve" in c:
             c["vf_curve"] = tuple(tuple(float(x) for x in pt) for pt in c["vf_curve"])
         compute.append(_build(ComputeUnit, c))
-    return HardwareSpec(
+    hw = HardwareSpec(
         name=d["name"],
         compute=compute,
         memory=[_memory_from_dict(m) for m in d.get("memory", [])],
         links={k: _link_from_dict(k, v, tech) for k, v in (d.get("links") or {}).items()},
         package=_build(PackageSpec, d.get("package", {})),
         thermal=_build(ThermalSpec, d.get("thermal", {})),
-        system=_build(SystemSpec, {"chips": int(sysd.pop("chips", SystemSpec.chips)), "interconnect": _build(Interconnect, icd), **sysd}),
+        system=_build(SystemSpec, {"interconnect": _build(Interconnect, icd), **sysd}),
         fusion=_fusion_from_dict(d.get("fusion") or {}),
         tech=tech,
         meta=d.get("meta", {}),
-    ).validate()
+    )
+    if assertions:
+        hw = assertions.compiled_links(hw)
+    if validate:
+        hw = hw.validate()
+    if endpoint := hw.system.collective_hierarchy.get("endpoint"):
+        from noblewoods.network_levels import endpoint_storage
+
+        endpoint_storage(hw, endpoint)
+    if records is not None:
+        from noblewoods.network_levels import explain_levels
+
+        explain_levels(hw, records)
+    return hw
 
 
 def load_yaml(path: Union[str, Path]) -> Dict[str, Any]:
@@ -801,4 +1072,16 @@ def load_yaml(path: Union[str, Path]) -> Dict[str, Any]:
 
 
 def load_hardware(path: Union[str, Path]) -> HardwareSpec:
-    return hardware_from_dict(load_yaml(path))
+    from noblewoods.design import _hardware, _read_mapping
+
+    path = Path(path).resolve()
+    return hardware_from_dict(_hardware(_read_mapping(path, check_finite=False), path.parent, frozenset({path})))
+
+
+
+def resolve_technology_path(data: dict, root: Path) -> dict:
+    """Resolve a path at the declaration boundary before applying inheritance."""
+    technology = data.get("tech")
+    if isinstance(technology, str) and ("/" in technology or technology.endswith((".yaml", ".yml"))):
+        data = {**data, "tech": str((root / technology).resolve())}
+    return data

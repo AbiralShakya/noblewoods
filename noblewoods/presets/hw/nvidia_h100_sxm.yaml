@@ -1,0 +1,318 @@
+# NVIDIA H100 SXM5 (80 GB HBM3), 8 GPUs on an HGX board joined by NVLink 4 / NVSwitch.
+#
+# Purpose: a datasheet chip to calibrate the method against measurements later
+# (noblewoods calibrate). Each record's `source:` covers its numbers except those listed in
+# its `assumptions:`, which say why no source exists yet and how each will be replaced.
+# Energies per bit are incremental; idle power is package.static_power_w.
+#
+# Convention for tensor_core units (ComputeUnit.peak_macs_per_s): peak = count x shape[0] x
+# macs_per_pe_per_cycle x clock, i.e. macs_per_pe_per_cycle is MACs per cycle per ROW of the
+# MMA tile on one unit. Here count = 132 SMs, shape = [64, 8, 16] is the Hopper warpgroup MMA
+# (wgmma.m64nNk16, N in multiples of 8): 2048 dense BF16 FMA/clk/SM / 64 rows = 32.
+name: nvidia_h100_sxm
+tech: TSMC 4N
+compute:
+  - name: tensor_core
+    kind: tensor_core
+    count: 132
+    shape: [64, 8, 16]
+    freq_ghz: 1.83
+    macs_per_pe_per_cycle: {bf16: 32, fp16: 32, fp8_e4m3: 64, fp8_e5m2: 64, int8: 64}
+    accumulator_fmt: {bf16: fp32, fp16: fp32, fp8_e4m3: fp32, fp8_e5m2: fp32, int8: int32}
+    energy_pj_per_mac: {bf16: 1.176, fp16: 1.176, fp8_e4m3: 0.583, fp8_e5m2: 0.583, int8: 0.545}
+    launch_overhead_us: 10.9
+    source: >-
+      rates: NVIDIA H100 datasheet (H100 SXM: BF16/FP16 1,979 and FP8/INT8 3,958 TFLOPS/TOPS with
+      sparsity, i.e. half that dense) and whitepaper (132 SMs; per-SM MMA rate twice the A100's 1024 dense
+      FP16 FMA/clk, A100 whitepaper). freq derived: 989.4 TFLOPS / (132 x 2048 x 2) = 1.83 GHz. shape:
+      wgmma.m64nNk16 (PTX ISA documentation); accumulator_fmt: wgmma.mma_async accumulates .bf16 in .f32 (the
+      only choice), .s8 in .s32, and .f16 / .e4m3 / .e5m2 in .f32 or .f16, of which .f32 is cuBLAS's
+      CUBLAS_COMPUTE_32F and Transformer Engine's FP8 GEMM choice (PTX ISA, cuBLAS and TE documentation); macs_per_pe_per_cycle = 2048 (FP8/INT8 4096) FMA/clk/SM / 64
+      rows. launch_overhead_us derived: batch-1 decode on H100 SXM5 (Qwen2.5-7B, context 2048) takes 14.83
+      ms per step eager and 11.78 ms with CUDA graphs for about 281 kernels per step (J. Chen, arXiv
+      2605.30571), i.e. 3.05 ms / 281 = 10.9 us per kernel.
+    assumptions:
+      energy_pj_per_mac: >-
+        derived from whole-board power of an H800 PCIe at its 350 W limit, dense SS wgmma with random inputs
+        (Luo et al., arXiv 2501.12084v2, Table 11: FP16 1.70 TFLOPS/W -> 1.176 pJ/MAC, FP8->FP32 3.43 ->
+        0.583, INT8->INT32 3.67 TOPS/W -> 0.545; clocks 1275-1380 MHz under the cap): a different board and
+        clock, and the figures include idle power (up to 121.7 W of 350 W, about 35%) and the GEMM's own
+        memory traffic, which package.static_power_w and the per-byte energies also charge, so this
+        over-counts compute-bound energy by up to about a third; replace with a noblewoods calibrate fit to
+        DCGM energy on H100 SXM.
+      launch_overhead_us: &launch >-
+        the per-kernel saving measured for one framework (PyTorch eager with SDPA) also contains framework
+        dispatch and stream events, and that stack ran about 281 kernels per step where the builder emits
+        more, so it applies to eager PyTorch serving, not to C++ serving engines or CUDA graphs; replace
+        with an Nsight Systems trace of the serving stack being modelled.
+  - name: cuda_cores
+    kind: vector
+    count: 132
+    freq_ghz: 1.98
+    executes: [vector, gather, matmul]
+    flops_per_cycle: 256
+    vector_rates: {fma: 128, add: 128, mul: 128, rotate: 64, compare: 64, reduce: 32,
+                   exp: 16, rsqrt: 16, div: 16, convert: 16}
+    energy_pj_per_flop: 2.3
+    energy_pj_per_vector_op: {fma: 4.6, add: 0.9, mul: 3.7, reduce: 0.9, compare: 0.9, convert: 0.9, rotate: 8.3,
+                              exp: 35.9, rsqrt: 31.4, div: 22.1}
+    launch_overhead_us: 10.9
+    source: >-
+      rates per SM per clock for compute capability 9.0, CUDA C++ Programming Guide (12.4), table
+      "Throughput of Native Arithmetic Instructions": 32-bit FP add/multiply/multiply-add 128; reciprocal /
+      reciprocal square root / exp2 / log2 (SFU) 16; compare/min/max 64; warp shuffle 32 (one per reduce
+      step); all other type conversions 16. derived: div = one SFU reciprocal + one multiply, so 16/clk;
+      rotate (RoPE) = 1 multiply + 1 FMA per element, so 128 / 2 = 64/clk; flops_per_cycle = 128 FMA x 2.
+      freq derived: datasheet FP32 67 TFLOPS / (132 SMs x 256 flops/clk) = 1.98 GHz (the boost clock).
+      launch_overhead_us: the same derivation as compute.tensor_core (J. Chen, arXiv 2605.30571).
+      executes matmul: an fp32 matmul, which the tensor core has no format for, runs as SIMT FFMA here at the
+      128 FMA/clk/SM above (the tensor core stays first in compute:, so bf16/fp8/int8 matmuls stay there): PyTorch
+      does not use TF32 for fp32 matmuls unless asked (torch.backends.cuda.matmul.allow_tf32 defaults to False
+      since PyTorch 1.12, PyTorch CUDA semantics notes, 'TensorFloat-32 (TF32) on Ampere (and later) devices').
+    assumptions:
+      energy_pj_per_flop: >-
+        no per-instruction energy is published for Hopper CUDA cores; 2.3 pJ/flop is the Horowitz ISSCC
+        2014 45 nm fp32 FMA (3.7 + 0.9 pJ per 2 flops), an upper bound for a 4 nm core; replace with a
+        board-power microbenchmark of FFMA loops on H100 in the style of Luo et al..
+      energy_pj_per_vector_op: >-
+        no per-instruction energy is published for Hopper's SFU or conversion paths; the values are the 45
+        nm Horowitz-based recipes of the tile VPU (fma 4.6, add/reduce/compare/convert one fp32 add 0.9, mul
+        3.7, rotate mult + FMA 8.3, exp 35.9, rsqrt 31.4, div 22.1 pJ), upper bounds for a 4 nm core; replace
+        with FFMA, MUFU and conversion loop power measured on H100.
+      launch_overhead_us: *launch
+memory:
+  - name: rf
+    capacity: 256KiB
+    bandwidth: 2.811TB/s
+    energy_pj_per_bit: 0.15625
+    access_granularity_bytes: 4
+    stream_efficiency: 1.0
+    scope: per_unit
+    holds: [input, psum, output]
+    technology: sram
+    location: on_die
+    source: >-
+      capacity: 256 KB register file per SM (H100 whitepaper, SM table), per-SM scope (x 132 SMs). holds: the
+      warpgroup MMA accumulates in registers and may take its A operand from registers (PTX ISA
+      wgmma.mma_async: D/C in registers, A from registers or shared memory), and fused kernels keep their
+      intermediates there (FlashAttention-2/3 keep scores in registers); weights stream through shared
+      memory. It holds no resident tensor (meta.residency).
+    assumptions:
+      bandwidth: >-
+        no register-file bandwidth is published; 2.811 TB/s per SM is the lower bound set by full-rate FP32
+        FFMA, 128 FP32 lanes per SM (H100 whitepaper) x 3 source operands x 4 B = 1536 B/clk at 1.83 GHz;
+        replace with a register-bandwidth microbenchmark on H100.
+      energy_pj_per_bit: >-
+        no Hopper register-file access energy is published; 0.15625 pJ/bit is the Horowitz ISSCC 2014 45 nm
+        8 KB cache read (10 pJ per 64 b), an upper bound for one 4 nm register bank; replace with the power
+        delta of a register-bound microbenchmark on H100.
+      stream_efficiency: >-
+        1.0 because the bandwidth above is a structural operand rate rather than a measured peak; replace
+        together with the bandwidth by the H100 register microbenchmark.
+  - name: smem
+    capacity: 228KiB
+    bandwidth: 234.2GB/s
+    energy_pj_per_bit: 0.3125
+    access_granularity_bytes: 4
+    random_access_efficiency: 1.0
+    stream_efficiency: 1.0
+    scope: per_unit
+    holds: [input, weight, output]
+    staged_through: []
+    technology: sram
+    location: on_die
+    source: >-
+      capacity: up to 228 KB (binary) of shared memory per SM (H100 whitepaper), per-SM scope (x 132 SMs).
+      holds: wgmma reads its B operand (and A unless from registers) from shared memory and keeps the
+      accumulators in registers; CUTLASS 3 Hopper epilogues stage the output tile through shared memory for
+      the TMA store (PTX ISA wgmma, CUTLASS documentation), so partial sums never live here.
+      bandwidth derived: 128 B/clk/SM (measured 127.9 B/clk/SM on H800, Luo et al. arXiv 2501.12084v2,
+      Table 5) x 1.83 GHz = 234.2 GB/s per SM, a measured rate, so stream_efficiency 1.0. granularity: 32
+      banks of 4 B (CUDA C++ Programming Guide, shared memory). It holds no resident tensor
+      (meta.residency): only fused-kernel transients live here (FlashAttention keeps scores on chip).
+    assumptions:
+      energy_pj_per_bit: >-
+        no Hopper shared-memory access energy is published; 0.3125 pJ/bit is the Horowitz ISSCC 2014 45 nm
+        32 KB cache read, an upper bound for a 4 nm SRAM; replace with the power delta of a shared-memory
+        bound microbenchmark on H100.
+      random_access_efficiency: >-
+        1.0: scattered 4 B words never collide on a bank in this model (bank conflicts are not modelled);
+        replace with a measured shared-memory gather bandwidth on H100.
+  - name: l2
+    capacity: 50MiB
+    bandwidth: 7.85TB/s
+    energy_pj_per_bit: 1.5625
+    access_granularity_bytes: 32
+    random_access_efficiency: 1.0
+    stream_efficiency: 1.0
+    staged_through: []
+    technology: sram
+    location: on_die
+    source: >-
+      granularity: 32 B sectors (CUDA C++ Best Practices Guide, memory coalescing). The SMs read L2
+      directly (staged_through none). Only activations may live here (meta.residency): L2 is a
+      hardware-managed cache that weight and KV streams would thrash.
+    assumptions:
+      capacity: >-
+        the whitepaper says 50 MB and GPU caches are sized in binary units, so 50 MiB is used; replace with
+        cudaDeviceProp.l2CacheSize read on an H100.
+      bandwidth: >-
+        4472.3 B/clk measured on an H800 PCIe (Luo et al. arXiv 2501.12084v2, Table 5, the FP32 load
+        test) x its 1.755 GHz = 7.85 TB/s, applied to H100 SXM (same 50 MB GH100 L2, 132 instead of 114
+        SMs, 1.83 GHz); replace with an L2 bandwidth microbenchmark on H100 SXM.
+      stream_efficiency: >-
+        1.0 because the bandwidth above is already a measured rate rather than a peak; replace together with
+        the bandwidth by the H100 SXM L2 microbenchmark.
+      energy_pj_per_bit: >-
+        no Hopper L2 access energy is published; 1.5625 pJ/bit is the Horowitz ISSCC 2014 45 nm 1 MB cache
+        read (100 pJ per 64 b), an upper bound for a 4 nm L2; replace with the power delta of an L2-resident
+        copy kernel on H100.
+      random_access_efficiency: >-
+        1.0: sector accesses spread over 80 L2 slices (Jin et al. MICRO 2024) and slice conflicts are not
+        modelled; replace with a measured gather bandwidth on H100.
+  - name: hbm
+    capacity: 80GiB
+    bandwidth: 3.35TB/s
+    energy_pj_per_bit: 4.477
+    access_granularity_bytes: 32
+    random_access_efficiency: 0.8021
+    stream_efficiency: 0.931
+    link: hbm_phy
+    io_included: true
+    drives_link: true
+    staged_through: [l2]
+    technology: hbm3
+    location: package_25d
+    source: >-
+      bandwidth: NVIDIA H100 datasheet (H100 SXM: 3.35 TB/s). capacity derived: the whitepaper's 5120-bit
+      HBM3 interface is five 1024-bit stacks, each 8-high x 16 Gb = 16 GiB (JEDEC JESD238), so 80 GiB.
+      All HBM traffic passes through L2 (staged_through: H100 whitepaper, memory hierarchy).
+      stream_efficiency 0.931 = STREAM ADD/TRIAD 93.06 / 93.10% of peak measured on H100 (Kempner Institute
+      nvidia-hpc-benchmarks p4_nvidia_stream/README.md @4fae977; data/derivations/dram_measured_bandwidth.yaml;
+      COPY 91.44%). granularity: 32 B sectors (CUDA C++ Best
+      Practices Guide).
+      drives_link: the level's energy is core plus the DRAM-side read I/O (Ayna's VDDQ share of reads, io_included),
+      the driver that charges links.hbm_phy's channel on a read, so a read pays the link only its host-side receiver
+      share (evaluate.read_host_share); writes, driven by the host, pay the whole link.
+    assumptions:
+      energy_pj_per_bit: >-
+        Incremental HBM3 streaming-read energy of 4.477 pJ/bit uses the Ramulator and Ayna model. It includes
+        the device-side read PHY. Package idle covers background and refresh. The current table is
+        compared with H200 total power. Ramulator cannot recover the H100's unpublished queue depths, address
+        mapping or refresh scheduling.
+      stream_efficiency: >-
+        Ramulator's simulated fraction is not used: its generic FR-FCFS controller misses the measured GPUs by 14.3% on average (18.7% max);
+        the chip's own STREAM ADD/TRIAD (read fraction 2/3) stands for weight streams, which are read-only (no H100
+        read-only measurement; on A100 the measured fraction is flat at 0.856-0.870 across read fractions); replace
+        with a read-only STREAM measurement on H100.
+      random_access_efficiency: >-
+        The 0.931 streaming fraction is multiplied by the 0.8616 Ramulator 2.1 HBM3 gather-to-stream ratio for
+        2048-byte chunks per channel. Ramulator cannot recover the H100's unpublished address interleave, so
+        the gather estimate uses the simulated ratio.
+links:
+  hbm_phy:
+    kind: interposer_25d
+    energy_pj_per_bit: 0.40
+    activity: 0.5
+    fixed_pj_per_bit: 0.0
+    switching_pj_per_toggle: 0.80
+    read_host_share: 0.065
+    source: >-
+      energy derived: O'Connor et al. MICRO 2017 Table 3 gives 0.80 pJ/bit for the whole HBM2 I/O at 50% activity;
+      bandwidth is limited by memory.hbm. fixed + activity x switching: O'Connor et al. model the HBM2 I/O energy as
+      'influenced by the data switching activity' (Table 3 at 50% activity), so 0.40 at activity 0.5 = 0 + 0.5 x 0.80
+      pJ/toggle and the workload's per-tensor activity applies. read_host_share 0.065 derived
+      (noblewoods/derivations/link_power_split.py hbm_phy_proxy: a 45 nm interposer_25d lane sized for the HBM pin
+      rate over a 4 mm route): on a read the HBM's own driver charges the channel, which memory.hbm.drives_link
+      already counts; the GPU-side receiver dissipates 0.0325 of the whole lane's energy, i.e. 0.0325 x 0.80 / 0.40 =
+      0.065 of this link's stated 0.40 pJ/bit; writes pay the full link.
+    assumptions:
+      energy_pj_per_bit: >-
+        half of O'Connor's 0.80 pJ/bit, for the GPU-side end and the interposer channel (the DRAM-side driver is
+        inside the HBM level's energy, io_included); the source does not split the two ends; replace with a DCGM
+        memory-power measurement or a characterized HBM3 PHY.
+      fixed_pj_per_bit: >-
+        0 because the source does not separate the clocked share (strobes, DLL) from the switching share; replace with
+        a characterized HBM3 PHY.
+      read_host_share: >-
+        a 45 nm lane proxy, not this chip's PHY; the route length is not published: 2 / 4 / 6 mm give 0.125 / 0.065 /
+        0.042; replace with the PHY's per-end energy.
+package:
+  kind: 2.5d
+  area_mm2: 814
+  static_power_w: 121.7
+  power_limit_w: 700
+  source: >-
+    GH100 die 814 mm2 (H100 whitepaper). static_power_w: 121.7 W = power of an idle H100 80GB SXM holding a
+    CUDA context (SM clock at 1980 MHz), measured with nvidia-smi every 30 s for 20 min (Vadari, "The Model
+    Parking Tax", arXiv:2605.23918v2, Table 2; 71.8 W without a context). power_limit_w: H100 SXM "Max
+    thermal design power (TDP) up to 700W (configurable)" (NVIDIA H100 datasheet), the board power the
+    firmware holds by lowering clocks.
+  assumptions:
+    static_power_w: >-
+      board-level idle power (HBM refresh and voltage-regulator losses included) is charged to the package
+      and, for power density, to the die; the tensor-core energies already include part of it (see
+      compute.tensor_core); replace with a DCGM power-trace decomposition on H100.
+thermal:
+  max_w_per_mm2: 0.86
+  policy: throttle
+  source: "derived: H100 SXM max TDP 700 W (datasheet) / 814 mm2 (whitepaper) = 0.86 W/mm2"
+  assumptions:
+    max_w_per_mm2: >-
+      the module TDP (which includes HBM and board power) spread over the die is used as the die power
+      density limit; replace with a HotSpot junction-temperature limit for the SXM5 package or the measured power-capping point.
+fusion:
+  patterns: [attention, gemm_epilogue, norm]
+  overlap: {attention: true, gemm_epilogue: true, norm: true, activation: true, elementwise: true,
+            softmax: [[1024, true], [null, false]]}
+  source: >-
+    FlashAttention (Dao et al. NeurIPS 2022) and cuBLAS/CUTLASS epilogue fusion are standard on H100 serving
+    stacks. An unfused softmax is PyTorch's kernel: one pass for rows up to 1024 elements, a multi-pass
+    block kernel above (github.com/pytorch/pytorch aten/src/ATen/native/cuda/SoftMax.cu, persistent softmax
+    dispatch); activations and elementwise ops are single-pass vectorized kernels (same repository,
+    native/cuda/Loops.cuh). overlap: FlashAttention-3 (Shah et al., arXiv 2407.08608) overlaps TMA loads with WGMMA and
+    softmax; CUTLASS (github.com/NVIDIA/cutlass documentation) pipelines the next tile's loads under the
+    current tile's MMA and epilogue; fused norm kernels hide load latency across resident warps (CUDA C++
+    Best Practices Guide, occupancy).
+system:
+  chips: 8
+  source: "HGX H100 8-GPU baseboard (H100 datasheet / whitepaper)"
+  interconnect:
+    topology: switch
+    link_bandwidth: 25GB/s
+    links_per_chip: 18
+    energy_pj_per_bit: 1.3
+    latency_us: 0.411
+    source: >-
+      NVIDIA H100 architecture whitepaper p.47: "25 GB/sec effective bandwidth in each direction. H100
+      includes 18 fourth-generation NVLink links", all into the NVSwitch fabric on HGX H100 8-GPU.
+    assumptions:
+      energy_pj_per_bit: >-
+        1.3 pJ/bit is NVLink-C2C (J. Evans, "NVIDIA Grace", Hot Chips 34, 2022), the only NVLink-family
+        energy NVIDIA publishes; a board-level NVLink4 SerDes plus an NVSwitch hop costs more, so this is a
+        lower bound; replace with ASTRA-sim network energy or a DCGM NVLink power measurement.
+      latency_us: >-
+        411 ns per link = half of the 822 ns NVLink latency in MSCCL++ (Hwang et al., ASPLOS '26) Table 1,
+        measured with nvbandwidth on an 8x H100 NVSwitch node over a 2-link route; it is a dependent remote
+        load, so an upper bound for one-way link latency (NVIDIA publishes none); replace with nccl-tests
+        small-message latency on HGX H100 or ASTRA-sim.
+meta:
+  thermal_attribution:
+    link_die_fraction: 0.993
+    source: >-
+      derived (noblewoods/derivations/link_power_split.py gpu_tpu_link_die_fraction): energy-weighted compute-die
+      share of the off-die links in the README decode scenario: hbm_phy 0.9944 (an interposer_25d lane sized for the
+      HBM pin rate; memory.hbm.drives_link, so a read is charged only the host receiver, on the die, and a write the
+      whole lane, whose driver is on the die), interconnect 0.9808 (an off-package SerDes launches at most 1.9% of its
+      energy into the channel: <= 1 Vppd into 100 ohm against the link's energy per bit).
+    assumptions:
+      link_die_fraction: >-
+        the H100's own HBM PHY and SerDes circuits are not characterized: hbm_phy's read share is its stated
+        read_host_share (a 45 nm lane proxy) and its write share the proxy's driver end; weighted by one scenario's
+        traffic (decode: reads 99.5% of HBM bytes); replace with a DCGM power-trace decomposition or the PHY's
+        datasheet split.
+  residency:
+    allowed_classes:
+      rf: []
+      smem: []
+      l2: [activation]

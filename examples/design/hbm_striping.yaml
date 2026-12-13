@@ -1,0 +1,13 @@
+hardware: fabric_hbm
+workload:
+  model: sram_striping.json
+placement:
+  - tensor: source
+    level: hbm
+    slices:
+      - {start_bytes: 0, stop_bytes: 160, stripe_bytes: 64, pseudochannels: [1, 2, 3, 0]}
+  - tensor: destination
+    level: sram
+options:
+  mapper_options:
+    coverage: all
