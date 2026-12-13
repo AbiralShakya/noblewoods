@@ -1,0 +1,1173 @@
+{
+ "schema": 2,
+ "input": "data/chip/hbm_floorplan_inspect.json.gz",
+ "die": "logic",
+ "openroad_flow": "physical/openroad/chip/run_chip.sh",
+ "inspect_sha256": "bd5c3e9672330decb75d6e11400d4856fe6159e3fa0f2bfb1b2f7d40a85b3766",
+ "power_pin_segment_um": 30.0,
+ "bank_clock_pin_cap_ff": 1.421,
+ "clock_ghz": 0.39001560062402496,
+ "input_scope": "historical HBM fixture with provisional bank characterization",
+ "bank": {
+  "peak_power_w": 2.353922489218516,
+  "area_mm2": 26.679999999999996,
+  "j_a_per_um2": 8.020725396001488e-08,
+  "vdd_v": 1.1,
+  "power_rule": "every mesh clocked, busiest format active, leakage (make_chip.py bank_power_w)"
+ },
+ "chip": {
+  "die": "logic",
+  "stack": "nangate45_chip",
+  "floorplan": {
+   "die_mm": [
+    32.30769230769231,
+    26.0
+   ],
+   "die_area_mm2": 840.0,
+   "blocks": 28,
+   "block_area_mm2": 454.11199999999997,
+   "utilization": 0.5406095238095238,
+   "by_kind": {
+    "array": {
+     "blocks": 8,
+     "area_mm2": 213.44
+    },
+    "collective": {
+     "blocks": 2,
+     "area_mm2": 2.4
+    },
+    "phy": {
+     "blocks": 2,
+     "area_mm2": 16.0
+    },
+    "sram": {
+     "blocks": 16,
+     "area_mm2": 222.27199999999996
+    }
+   }
+  },
+  "global_wiring": {
+   "routes": 272,
+   "wires": 4160,
+   "signal_wire_mm": 79775.20000000017,
+   "clock_wire_mm": 65.25576923076925,
+   "total_wire_mm": 79840.45576923095,
+   "by_family": {
+    "controller": {
+     "routes": 256,
+     "wires": 2304,
+     "wire_mm": 49422.46153846166
+    },
+    "collective endpoint": {
+     "routes": 16,
+     "wires": 1856,
+     "wire_mm": 30352.738461538465
+    }
+   },
+   "capacity_tracks_per_um": {
+    "between_blocks": {
+     "x": 7.56875,
+     "y": 9.394971804511279
+    },
+    "over_blocks": {
+     "x": 1.31875,
+     "y": 3.8169642857142856
+    }
+   },
+   "peak_demand_over_capacity": {
+    "x": 0.17680975733666754,
+    "y": 0.03862537910646083
+   },
+   "tiles_over_capacity": {
+    "x": 0,
+    "y": 0
+   },
+   "rudy_overflow_tracks": {
+    "x": 0.0,
+    "y": 0.0
+   },
+   "tile_um": 100.0,
+   "method": "signal wires: each installed wire at the Manhattan length of its floorplan route; demand by RUDY (Spindler and Johannes, DATE 2007) against LEF track capacity less the router's layer adjustment and the power shapes, metal6-metal10 only over blocks"
+  },
+  "power_grid": {
+   "pads": {
+    "option": "microbump",
+    "site_pitch_um": 50.0,
+    "spacing_um": 150.0,
+    "pad_um": 25.0,
+    "shape": "square",
+    "source": "data/derivations/pdn.json option microbump"
+   },
+   "vdd_v": 1.1,
+   "loaded_blocks": 8,
+   "worst_block": "array/0",
+   "worst_one_net_mv": 1.9882829682760952,
+   "vdd_loss_w": 0.028482561557919603,
+   "charged": false,
+   "scope": "Static VDD estimate under the declared compute-bank loads. Loss is reported separately from step energy.",
+   "cells_across_smallest_block": 30.666666666666668,
+   "blocks": {
+    "array/0": {
+     "w_per_mm2": 0.08822797935601637,
+     "j_a_per_um2": 8.020725396001488e-08,
+     "sheet_ohm_sq": [
+      1.6071428571428577,
+      4.2
+     ],
+     "cell_um": 150.0,
+     "max_one_net_mv": 1.9882829682760952,
+     "mean_one_net_mv": 1.6637558085075876,
+     "vdd_loss_w": 0.0035603201947399504
+    },
+    "array/1": {
+     "w_per_mm2": 0.08822797935601637,
+     "j_a_per_um2": 8.020725396001488e-08,
+     "sheet_ohm_sq": [
+      1.6071428571428577,
+      4.2
+     ],
+     "cell_um": 150.0,
+     "max_one_net_mv": 1.9882829682760952,
+     "mean_one_net_mv": 1.6637558085075876,
+     "vdd_loss_w": 0.0035603201947399504
+    },
+    "array/2": {
+     "w_per_mm2": 0.08822797935601637,
+     "j_a_per_um2": 8.020725396001488e-08,
+     "sheet_ohm_sq": [
+      1.6071428571428577,
+      4.2
+     ],
+     "cell_um": 150.0,
+     "max_one_net_mv": 1.9882829682760952,
+     "mean_one_net_mv": 1.6637558085075876,
+     "vdd_loss_w": 0.0035603201947399504
+    },
+    "array/3": {
+     "w_per_mm2": 0.08822797935601637,
+     "j_a_per_um2": 8.020725396001488e-08,
+     "sheet_ohm_sq": [
+      1.6071428571428577,
+      4.2
+     ],
+     "cell_um": 150.0,
+     "max_one_net_mv": 1.9882829682760952,
+     "mean_one_net_mv": 1.6637558085075876,
+     "vdd_loss_w": 0.0035603201947399504
+    },
+    "array/4": {
+     "w_per_mm2": 0.08822797935601637,
+     "j_a_per_um2": 8.020725396001488e-08,
+     "sheet_ohm_sq": [
+      1.6071428571428577,
+      4.2
+     ],
+     "cell_um": 150.0,
+     "max_one_net_mv": 1.9882829682760952,
+     "mean_one_net_mv": 1.6637558085075876,
+     "vdd_loss_w": 0.0035603201947399504
+    },
+    "array/5": {
+     "w_per_mm2": 0.08822797935601637,
+     "j_a_per_um2": 8.020725396001488e-08,
+     "sheet_ohm_sq": [
+      1.6071428571428577,
+      4.2
+     ],
+     "cell_um": 150.0,
+     "max_one_net_mv": 1.9882829682760952,
+     "mean_one_net_mv": 1.6637558085075876,
+     "vdd_loss_w": 0.0035603201947399504
+    },
+    "array/6": {
+     "w_per_mm2": 0.08822797935601637,
+     "j_a_per_um2": 8.020725396001488e-08,
+     "sheet_ohm_sq": [
+      1.6071428571428577,
+      4.2
+     ],
+     "cell_um": 150.0,
+     "max_one_net_mv": 1.9882829682760952,
+     "mean_one_net_mv": 1.6637558085075876,
+     "vdd_loss_w": 0.0035603201947399504
+    },
+    "array/7": {
+     "w_per_mm2": 0.08822797935601637,
+     "j_a_per_um2": 8.020725396001488e-08,
+     "sheet_ohm_sq": [
+      1.6071428571428577,
+      4.2
+     ],
+     "cell_um": 150.0,
+     "max_one_net_mv": 1.9882829682760952,
+     "mean_one_net_mv": 1.6637558085075876,
+     "vdd_loss_w": 0.0035603201947399504
+    }
+   },
+   "method": "periodic pad cell (silicon.links.cell_ir_drop) of the over-block grid, the block's peak power uniform over its area; valid where a block spans many pad cells (cells_across_smallest_block)"
+  },
+  "power_scope": "compute banks at peak power (every mesh clocked, busiest format active, leakage); other blocks unloaded, as in the OpenROAD assembly"
+ },
+ "chip_clock_leakage_w": 1.6807018250000002e-06,
+ "power_grid": {
+  "sheet_ohm_sq": [
+   1.6071428571428577,
+   4.2
+  ],
+  "pads": {
+   "option": "microbump",
+   "site_pitch_um": 50.0,
+   "spacing_um": 150.0,
+   "pad_um": 25.0,
+   "shape": "square",
+   "source": "data/derivations/pdn.json option microbump"
+  },
+  "hand_one_net_mv": 1.106024377390263,
+  "homogenised_one_net_mv": 1.9882829682760952,
+  "mesh_uniform": {
+   "load": "uniform",
+   "max_mv": 1.6597657244246276,
+   "min_mv": 1.6067129936227242,
+   "phases": [
+    {
+     "pin_x0_um": 10020.0,
+     "terminal_y0_um": 0.0,
+     "max_mv": 1.6590919834913473,
+     "mean_mv": 1.2330089388915673,
+     "sources": 46,
+     "cell_um": [
+      600.0,
+      150.0
+     ]
+    },
+    {
+     "pin_x0_um": 10020.0,
+     "terminal_y0_um": 5.0,
+     "max_mv": 1.6597657244246276,
+     "mean_mv": 1.2330443989406936,
+     "sources": 46,
+     "cell_um": [
+      600.0,
+      150.0
+     ]
+    },
+    {
+     "pin_x0_um": 10020.0,
+     "terminal_y0_um": 10.0,
+     "max_mv": 1.6435959420262893,
+     "mean_mv": 1.2321933577618374,
+     "sources": 46,
+     "cell_um": [
+      600.0,
+      150.0
+     ]
+    },
+    {
+     "pin_x0_um": 10020.0,
+     "terminal_y0_um": 15.0,
+     "max_mv": 1.6105826362963414,
+     "mean_mv": 1.2304558153549925,
+     "sources": 46,
+     "cell_um": [
+      600.0,
+      150.0
+     ]
+    },
+    {
+     "pin_x0_um": 10020.0,
+     "terminal_y0_um": 20.0,
+     "max_mv": 1.6072139316299683,
+     "mean_mv": 1.230278515109364,
+     "sources": 46,
+     "cell_um": [
+      600.0,
+      150.0
+     ]
+    },
+    {
+     "pin_x0_um": 10020.0,
+     "terminal_y0_um": 25.0,
+     "max_mv": 1.6415747192265115,
+     "mean_mv": 1.232086977614491,
+     "sources": 46,
+     "cell_um": [
+      600.0,
+      150.0
+     ]
+    },
+    {
+     "pin_x0_um": 17727.692308,
+     "terminal_y0_um": 0.0,
+     "max_mv": 1.6585910454840935,
+     "mean_mv": 1.232296963668624,
+     "sources": 46,
+     "cell_um": [
+      600.0,
+      150.0
+     ]
+    },
+    {
+     "pin_x0_um": 17727.692308,
+     "terminal_y0_um": 5.0,
+     "max_mv": 1.6592647864173673,
+     "mean_mv": 1.2323324237177473,
+     "sources": 46,
+     "cell_um": [
+      600.0,
+      150.0
+     ]
+    },
+    {
+     "pin_x0_um": 17727.692308,
+     "terminal_y0_um": 10.0,
+     "max_mv": 1.6430950040190402,
+     "mean_mv": 1.2314813825388982,
+     "sources": 46,
+     "cell_um": [
+      600.0,
+      150.0
+     ]
+    },
+    {
+     "pin_x0_um": 17727.692308,
+     "terminal_y0_um": 15.0,
+     "max_mv": 1.6100816982890864,
+     "mean_mv": 1.2297438401320524,
+     "sources": 46,
+     "cell_um": [
+      600.0,
+      150.0
+     ]
+    },
+    {
+     "pin_x0_um": 17727.692308,
+     "terminal_y0_um": 20.0,
+     "max_mv": 1.6067129936227242,
+     "mean_mv": 1.2295665398864262,
+     "sources": 46,
+     "cell_um": [
+      600.0,
+      150.0
+     ]
+    },
+    {
+     "pin_x0_um": 17727.692308,
+     "terminal_y0_um": 25.0,
+     "max_mv": 1.6410737812192568,
+     "mean_mv": 1.2313750023915508,
+     "sources": 46,
+     "cell_um": [
+      600.0,
+      150.0
+     ]
+    }
+   ]
+  },
+  "mesh_star": {
+   "load": "star",
+   "max_mv": 0.880857528589412,
+   "min_mv": 0.4520662467069016,
+   "phases": [
+    {
+     "pin_x0_um": 10020.0,
+     "terminal_y0_um": 0.0,
+     "max_mv": 0.8761565340250126,
+     "mean_mv": 0.7902538327391694,
+     "sources": 46,
+     "cell_um": [
+      600.0,
+      150.0
+     ]
+    },
+    {
+     "pin_x0_um": 10020.0,
+     "terminal_y0_um": 5.0,
+     "max_mv": 0.880857528589412,
+     "mean_mv": 0.7942998472667997,
+     "sources": 46,
+     "cell_um": [
+      600.0,
+      150.0
+     ]
+    },
+    {
+     "pin_x0_um": 10020.0,
+     "terminal_y0_um": 10.0,
+     "max_mv": 0.7642229851983989,
+     "mean_mv": 0.6934426409413449,
+     "sources": 46,
+     "cell_um": [
+      600.0,
+      150.0
+     ]
+    },
+    {
+     "pin_x0_um": 10020.0,
+     "terminal_y0_um": 15.0,
+     "max_mv": 0.487272385420992,
+     "mean_mv": 0.4493592485648861,
+     "sources": 46,
+     "cell_um": [
+      600.0,
+      150.0
+     ]
+    },
+    {
+     "pin_x0_um": 10020.0,
+     "terminal_y0_um": 20.0,
+     "max_mv": 0.4540370886713172,
+     "mean_mv": 0.41957237286143445,
+     "sources": 46,
+     "cell_um": [
+      600.0,
+      150.0
+     ]
+    },
+    {
+     "pin_x0_um": 10020.0,
+     "terminal_y0_um": 25.0,
+     "max_mv": 0.7490026198760539,
+     "mean_mv": 0.680204434773233,
+     "sources": 46,
+     "cell_um": [
+      600.0,
+      150.0
+     ]
+    },
+    {
+     "pin_x0_um": 17727.692308,
+     "terminal_y0_um": 0.0,
+     "max_mv": 0.8749787119612974,
+     "mean_mv": 0.7891321388719624,
+     "sources": 46,
+     "cell_um": [
+      600.0,
+      150.0
+     ]
+    },
+    {
+     "pin_x0_um": 17727.692308,
+     "terminal_y0_um": 5.0,
+     "max_mv": 0.8796848088203246,
+     "mean_mv": 0.7931830952861196,
+     "sources": 46,
+     "cell_um": [
+      600.0,
+      150.0
+     ]
+    },
+    {
+     "pin_x0_um": 17727.692308,
+     "terminal_y0_um": 10.0,
+     "max_mv": 0.7629052228118616,
+     "mean_mv": 0.6921854272689463,
+     "sources": 46,
+     "cell_um": [
+      600.0,
+      150.0
+     ]
+    },
+    {
+     "pin_x0_um": 17727.692308,
+     "terminal_y0_um": 15.0,
+     "max_mv": 0.48539361883549326,
+     "mean_mv": 0.44755876124427996,
+     "sources": 46,
+     "cell_um": [
+      600.0,
+      150.0
+     ]
+    },
+    {
+     "pin_x0_um": 17727.692308,
+     "terminal_y0_um": 20.0,
+     "max_mv": 0.4520662467069016,
+     "mean_mv": 0.4176826591198236,
+     "sources": 46,
+     "cell_um": [
+      600.0,
+      150.0
+     ]
+    },
+    {
+     "pin_x0_um": 17727.692308,
+     "terminal_y0_um": 25.0,
+     "max_mv": 0.7476627353124186,
+     "mean_mv": 0.6789258004202713,
+     "sources": 46,
+     "cell_um": [
+      600.0,
+      150.0
+     ]
+    }
+   ]
+  },
+  "unsegmented_pins": {
+   "strips": 115,
+   "strip_um": 5798.0,
+   "i_strip_a": 0.018608082918723446,
+   "r_pin_ohm_per_um": 0.10500000000000001,
+   "one_net_mv": 1416.0518500112057,
+   "formula": "dV = r_pin I_strip L / 8 (uniform injection along the strip, collected at its centre)"
+  },
+  "cases": {
+   "pad_0.6x": {
+    "pad_um": 15.0,
+    "mesh_star": {
+     "load": "star",
+     "max_mv": 1.3630342202125862,
+     "min_mv": 0.9275358351492112,
+     "phases": [
+      {
+       "pin_x0_um": 10020.0,
+       "terminal_y0_um": 0.0,
+       "max_mv": 1.3582259065675373,
+       "mean_mv": 1.266954008139543,
+       "sources": 4,
+       "cell_um": [
+        600.0,
+        150.0
+       ]
+      },
+      {
+       "pin_x0_um": 10020.0,
+       "terminal_y0_um": 5.0,
+       "max_mv": 1.3630342202125862,
+       "mean_mv": 1.2711203498749455,
+       "sources": 4,
+       "cell_um": [
+        600.0,
+        150.0
+       ]
+      },
+      {
+       "pin_x0_um": 10020.0,
+       "terminal_y0_um": 10.0,
+       "max_mv": 1.2438510912996168,
+       "mean_mv": 1.1673585189702906,
+       "sources": 4,
+       "cell_um": [
+        600.0,
+        150.0
+       ]
+      },
+      {
+       "pin_x0_um": 10020.0,
+       "terminal_y0_um": 15.0,
+       "max_mv": 0.9640891406491854,
+       "mean_mv": 0.9192392715642089,
+       "sources": 4,
+       "cell_um": [
+        600.0,
+        150.0
+       ]
+      },
+      {
+       "pin_x0_um": 10020.0,
+       "terminal_y0_um": 20.0,
+       "max_mv": 0.9312325318180802,
+       "mean_mv": 0.8896334996064242,
+       "sources": 4,
+       "cell_um": [
+        600.0,
+        150.0
+       ]
+      },
+      {
+       "pin_x0_um": 10020.0,
+       "terminal_y0_um": 25.0,
+       "max_mv": 1.2283250214645927,
+       "mean_mv": 1.1537625331284829,
+       "sources": 4,
+       "cell_um": [
+        600.0,
+        150.0
+       ]
+      },
+      {
+       "pin_x0_um": 17727.692308,
+       "terminal_y0_um": 0.0,
+       "max_mv": 1.3563486424482096,
+       "mean_mv": 1.26514078996928,
+       "sources": 4,
+       "cell_um": [
+        600.0,
+        150.0
+       ]
+      },
+      {
+       "pin_x0_um": 17727.692308,
+       "terminal_y0_um": 5.0,
+       "max_mv": 1.3611672869974782,
+       "mean_mv": 1.269317251453835,
+       "sources": 4,
+       "cell_um": [
+        600.0,
+        150.0
+       ]
+      },
+      {
+       "pin_x0_um": 17727.692308,
+       "terminal_y0_um": 10.0,
+       "max_mv": 1.2416858300822444,
+       "mean_mv": 1.1652631922072914,
+       "sources": 4,
+       "cell_um": [
+        600.0,
+        150.0
+       ]
+      },
+      {
+       "pin_x0_um": 17727.692308,
+       "terminal_y0_um": 15.0,
+       "max_mv": 0.960637528952975,
+       "mean_mv": 0.9158837392079382,
+       "sources": 4,
+       "cell_um": [
+        600.0,
+        150.0
+       ]
+      },
+      {
+       "pin_x0_um": 17727.692308,
+       "terminal_y0_um": 20.0,
+       "max_mv": 0.9275358351492112,
+       "mean_mv": 0.8860378168475128,
+       "sources": 4,
+       "cell_um": [
+        600.0,
+        150.0
+       ]
+      },
+      {
+       "pin_x0_um": 17727.692308,
+       "terminal_y0_um": 25.0,
+       "max_mv": 1.2261133567339815,
+       "mean_mv": 1.151621751446441,
+       "sources": 4,
+       "cell_um": [
+        600.0,
+        150.0
+       ]
+      }
+     ]
+    },
+    "mesh_uniform": {
+     "load": "uniform",
+     "max_mv": 2.1919461682213113,
+     "min_mv": 2.139226061709791,
+     "phases": [
+      {
+       "pin_x0_um": 10020.0,
+       "terminal_y0_um": 0.0,
+       "max_mv": 2.1912724272880237,
+       "mean_mv": 1.7275987449740056,
+       "sources": 4,
+       "cell_um": [
+        600.0,
+        150.0
+       ]
+      },
+      {
+       "pin_x0_um": 10020.0,
+       "terminal_y0_um": 5.0,
+       "max_mv": 2.1919461682213113,
+       "mean_mv": 1.7276342050231428,
+       "sources": 4,
+       "cell_um": [
+        600.0,
+        150.0
+       ]
+      },
+      {
+       "pin_x0_um": 10020.0,
+       "terminal_y0_um": 10.0,
+       "max_mv": 2.175776385822983,
+       "mean_mv": 1.7267831638442903,
+       "sources": 4,
+       "cell_um": [
+        600.0,
+        150.0
+       ]
+      },
+      {
+       "pin_x0_um": 10020.0,
+       "terminal_y0_um": 15.0,
+       "max_mv": 2.1427630800930197,
+       "mean_mv": 1.7250456214374357,
+       "sources": 4,
+       "cell_um": [
+        600.0,
+        150.0
+       ]
+      },
+      {
+       "pin_x0_um": 10020.0,
+       "terminal_y0_um": 20.0,
+       "max_mv": 2.1393943754266416,
+       "mean_mv": 1.7248683211917974,
+       "sources": 4,
+       "cell_um": [
+        600.0,
+        150.0
+       ]
+      },
+      {
+       "pin_x0_um": 10020.0,
+       "terminal_y0_um": 25.0,
+       "max_mv": 2.1737551630232166,
+       "mean_mv": 1.7266767836969557,
+       "sources": 4,
+       "cell_um": [
+        600.0,
+        150.0
+       ]
+      },
+      {
+       "pin_x0_um": 17727.692308,
+       "terminal_y0_um": 0.0,
+       "max_mv": 2.1911041135711735,
+       "mean_mv": 1.7266485558593858,
+       "sources": 4,
+       "cell_um": [
+        600.0,
+        150.0
+       ]
+      },
+      {
+       "pin_x0_um": 17727.692308,
+       "terminal_y0_um": 5.0,
+       "max_mv": 2.1917778545044606,
+       "mean_mv": 1.7266840159085248,
+       "sources": 4,
+       "cell_um": [
+        600.0,
+        150.0
+       ]
+      },
+      {
+       "pin_x0_um": 17727.692308,
+       "terminal_y0_um": 10.0,
+       "max_mv": 2.1756080721061335,
+       "mean_mv": 1.7258329747296721,
+       "sources": 4,
+       "cell_um": [
+        600.0,
+        150.0
+       ]
+      },
+      {
+       "pin_x0_um": 17727.692308,
+       "terminal_y0_um": 15.0,
+       "max_mv": 2.1425947663761753,
+       "mean_mv": 1.724095432322821,
+       "sources": 4,
+       "cell_um": [
+        600.0,
+        150.0
+       ]
+      },
+      {
+       "pin_x0_um": 17727.692308,
+       "terminal_y0_um": 20.0,
+       "max_mv": 2.139226061709791,
+       "mean_mv": 1.7239181320771826,
+       "sources": 4,
+       "cell_um": [
+        600.0,
+        150.0
+       ]
+      },
+      {
+       "pin_x0_um": 17727.692308,
+       "terminal_y0_um": 25.0,
+       "max_mv": 2.1735868493063744,
+       "mean_mv": 1.725726594582343,
+       "sources": 4,
+       "cell_um": [
+        600.0,
+        150.0
+       ]
+      }
+     ]
+    }
+   },
+   "spacing_2x": {
+    "spacing_um": 300.0,
+    "mesh_star": {
+     "load": "star",
+     "max_mv": 3.59967485174404,
+     "min_mv": 1.6057972367720381,
+     "phases": [
+      {
+       "pin_x0_um": 10020.0,
+       "terminal_y0_um": 0.0,
+       "max_mv": 3.303204038818656,
+       "mean_mv": 3.219190030126906,
+       "sources": 24,
+       "cell_um": [
+        600.0,
+        300.0
+       ]
+      },
+      {
+       "pin_x0_um": 10020.0,
+       "terminal_y0_um": 5.0,
+       "max_mv": 3.321422051956211,
+       "mean_mv": 3.236749300685541,
+       "sources": 24,
+       "cell_um": [
+        600.0,
+        300.0
+       ]
+      },
+      {
+       "pin_x0_um": 10020.0,
+       "terminal_y0_um": 10.0,
+       "max_mv": 2.8639493907341973,
+       "mean_mv": 2.7951499882142925,
+       "sources": 24,
+       "cell_um": [
+        600.0,
+        300.0
+       ]
+      },
+      {
+       "pin_x0_um": 10020.0,
+       "terminal_y0_um": 15.0,
+       "max_mv": 1.7420690555711482,
+       "mean_mv": 1.706356624328492,
+       "sources": 24,
+       "cell_um": [
+        600.0,
+        300.0
+       ]
+      },
+      {
+       "pin_x0_um": 10020.0,
+       "terminal_y0_um": 20.0,
+       "max_mv": 1.6057972367720381,
+       "mean_mv": 1.5735509037559638,
+       "sources": 24,
+       "cell_um": [
+        600.0,
+        300.0
+       ]
+      },
+      {
+       "pin_x0_um": 10020.0,
+       "terminal_y0_um": 25.0,
+       "max_mv": 2.8034523532152837,
+       "mean_mv": 2.7366479656632503,
+       "sources": 24,
+       "cell_um": [
+        600.0,
+        300.0
+       ]
+      },
+      {
+       "pin_x0_um": 17727.692308,
+       "terminal_y0_um": 0.0,
+       "max_mv": 3.582256315690894,
+       "mean_mv": 3.494722991036593,
+       "sources": 23,
+       "cell_um": [
+        600.0,
+        300.0
+       ]
+      },
+      {
+       "pin_x0_um": 17727.692308,
+       "terminal_y0_um": 5.0,
+       "max_mv": 3.59967485174404,
+       "mean_mv": 3.5114865078468034,
+       "sources": 23,
+       "cell_um": [
+        600.0,
+        300.0
+       ]
+      },
+      {
+       "pin_x0_um": 17727.692308,
+       "terminal_y0_um": 10.0,
+       "max_mv": 3.163104697169565,
+       "mean_mv": 3.0906948540807293,
+       "sources": 23,
+       "cell_um": [
+        600.0,
+        300.0
+       ]
+      },
+      {
+       "pin_x0_um": 17727.692308,
+       "terminal_y0_um": 15.0,
+       "max_mv": 2.0920132601179766,
+       "mean_mv": 2.0525299944121373,
+       "sources": 23,
+       "cell_um": [
+        600.0,
+        300.0
+       ]
+      },
+      {
+       "pin_x0_um": 17727.692308,
+       "terminal_y0_um": 20.0,
+       "max_mv": 1.9598710027965267,
+       "mean_mv": 1.9238608056535833,
+       "sources": 23,
+       "cell_um": [
+        600.0,
+        300.0
+       ]
+      },
+      {
+       "pin_x0_um": 17727.692308,
+       "terminal_y0_um": 25.0,
+       "max_mv": 3.1054807952947003,
+       "mean_mv": 3.0350534686204744,
+       "sources": 23,
+       "cell_um": [
+        600.0,
+        300.0
+       ]
+      }
+     ]
+    },
+    "mesh_uniform": {
+     "load": "uniform",
+     "max_mv": 8.33547116311066,
+     "min_mv": 8.154268283178583,
+     "phases": [
+      {
+       "pin_x0_um": 10020.0,
+       "terminal_y0_um": 0.0,
+       "max_mv": 8.163557441236248,
+       "mean_mv": 6.771672413631186,
+       "sources": 24,
+       "cell_um": [
+        600.0,
+        300.0
+       ]
+      },
+      {
+       "pin_x0_um": 10020.0,
+       "terminal_y0_um": 5.0,
+       "max_mv": 8.162527626417255,
+       "mean_mv": 6.7717078736802145,
+       "sources": 24,
+       "cell_um": [
+        600.0,
+        300.0
+       ]
+      },
+      {
+       "pin_x0_um": 10020.0,
+       "terminal_y0_um": 10.0,
+       "max_mv": 8.167652290921211,
+       "mean_mv": 6.770856832501591,
+       "sources": 24,
+       "cell_um": [
+        600.0,
+        300.0
+       ]
+      },
+      {
+       "pin_x0_um": 10020.0,
+       "terminal_y0_um": 15.0,
+       "max_mv": 8.155933432092942,
+       "mean_mv": 6.769119290094528,
+       "sources": 24,
+       "cell_um": [
+        600.0,
+        300.0
+       ]
+      },
+      {
+       "pin_x0_um": 10020.0,
+       "terminal_y0_um": 20.0,
+       "max_mv": 8.154268283178583,
+       "mean_mv": 6.768941989848733,
+       "sources": 24,
+       "cell_um": [
+        600.0,
+        300.0
+       ]
+      },
+      {
+       "pin_x0_um": 10020.0,
+       "terminal_y0_um": 25.0,
+       "max_mv": 8.167334623873813,
+       "mean_mv": 6.770750452354459,
+       "sources": 24,
+       "cell_um": [
+        600.0,
+        300.0
+       ]
+      },
+      {
+       "pin_x0_um": 17727.692308,
+       "terminal_y0_um": 0.0,
+       "max_mv": 8.330972424612364,
+       "mean_mv": 6.957040915679409,
+       "sources": 23,
+       "cell_um": [
+        600.0,
+        300.0
+       ]
+      },
+      {
+       "pin_x0_um": 17727.692308,
+       "terminal_y0_um": 5.0,
+       "max_mv": 8.329907489027166,
+       "mean_mv": 6.9570763757285095,
+       "sources": 23,
+       "cell_um": [
+        600.0,
+        300.0
+       ]
+      },
+      {
+       "pin_x0_um": 17727.692308,
+       "terminal_y0_um": 10.0,
+       "max_mv": 8.33547116311066,
+       "mean_mv": 6.956225334549831,
+       "sources": 23,
+       "cell_um": [
+        600.0,
+        300.0
+       ]
+      },
+      {
+       "pin_x0_um": 17727.692308,
+       "terminal_y0_um": 15.0,
+       "max_mv": 8.324191313862029,
+       "mean_mv": 6.954487792142778,
+       "sources": 23,
+       "cell_um": [
+        600.0,
+        300.0
+       ]
+      },
+      {
+       "pin_x0_um": 17727.692308,
+       "terminal_y0_um": 20.0,
+       "max_mv": 8.322561285713894,
+       "mean_mv": 6.954310491896894,
+       "sources": 23,
+       "cell_um": [
+        600.0,
+        300.0
+       ]
+      },
+      {
+       "pin_x0_um": 17727.692308,
+       "terminal_y0_um": 25.0,
+       "max_mv": 8.33518861682959,
+       "mean_mv": 6.956118954402636,
+       "sources": 23,
+       "cell_um": [
+        600.0,
+        300.0
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "segment_sweep": [
+   {
+    "segment_um": 30.0,
+    "load": "star",
+    "max_mv": 0.880857528589412,
+    "min_mv": 0.4520662467069016
+   },
+   {
+    "segment_um": 60.0,
+    "load": "star",
+    "max_mv": 1.121487645329434,
+    "min_mv": 0.6863883381150441
+   },
+   {
+    "segment_um": 150.0,
+    "load": "star",
+    "max_mv": 2.0502040855158836,
+    "min_mv": 1.1146416491854672
+   },
+   {
+    "segment_um": 300.0,
+    "load": "star",
+    "max_mv": 4.340936828562299,
+    "min_mv": 3.604762990016234
+   }
+  ],
+  "stimulus": "DC operating point: pads held at 0 V on the strap nodes they cover; the bank current J x cell area sunk at the pin-segment terminals (uniform) or at one node tied to every terminal by 1 mOhm (star, PDNSim's hard-macro model); no window or strobe",
+  "discretisation": [
+   {
+    "load": "uniform",
+    "strap_node_um": 5.0,
+    "max_mv": 1.7142474858303076
+   },
+   {
+    "load": "uniform",
+    "strap_node_um": 2.5,
+    "max_mv": 1.6435959420262893
+   },
+   {
+    "load": "uniform",
+    "strap_node_um": 1.25,
+    "max_mv": 1.6435959420262993
+   },
+   {
+    "load": "star",
+    "strap_node_um": 5.0,
+    "max_mv": 0.8318331614271309
+   },
+   {
+    "load": "star",
+    "strap_node_um": 2.5,
+    "max_mv": 0.7642229851983989
+   },
+   {
+    "load": "star",
+    "strap_node_um": 1.25,
+    "max_mv": 0.7642229851972215
+   }
+  ],
+  "spice_check": [
+   {
+    "load": "uniform",
+    "pin_x0_um": 10020.0,
+    "terminal_y0_um": 10.0,
+    "nodes": 1425,
+    "solver_max_mv": 1.6435959420263773,
+    "ngspice_max_mv": 1.643595941214205,
+    "rel_diff": 4.941436149152878e-10,
+    "ngspice": "42"
+   },
+   {
+    "load": "star",
+    "pin_x0_um": 10020.0,
+    "terminal_y0_um": 10.0,
+    "nodes": 1426,
+    "solver_max_mv": 0.7642229851979758,
+    "ngspice_max_mv": 0.7642229848896867,
+    "rel_diff": 4.034019784882048e-10,
+    "ngspice": "42"
+   }
+  ]
+ },
+ "prediction": {
+  "vdd_uniform_periodic_mv": {
+   "reference": 1.9882829682760952,
+   "pad_0.6x": 2.364796199497141,
+   "spacing_2x": 10.00088177375819
+  },
+  "power_grid_note": "Worst loaded bank in the uniform periodic VDD sheet. The finite PDNSim hard-macro solve uses tied terminals, actual strap and pad placement and a perimeter ring. The explicit meshes sample idealized phases. Their extrema describe only those examples.",
+  "global_route_signal_wire_mm": 79775.20000000017,
+  "clock_tree_wire_mm": 65.25576923076925,
+  "clock_tree_dynamic_w": 0.003696722772144921,
+  "clock_repeater_area_mm2": 7.315e-05,
+  "clock_insertion_delay_ns": 3.4277353187173114,
+  "clock_skew_ns": 0.3421025442943392
+ }
+}

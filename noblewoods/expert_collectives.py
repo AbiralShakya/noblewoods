@@ -101,7 +101,7 @@ class ExpertFabric:
                 raise EvaluationError(f"{FIELD}: {name} topology {ic.topology!r} has no expert route model")
             if not ic.link_bandwidth_bytes_per_s or not ic.links_per_chip or ic.links_per_chip < degree:
                 raise EvaluationError(f"{field}: {name} needs physical link bandwidth "
-                                      f"and at least {degree} ports per rank for {ic.topology}")
+                                      f"and at least {degree} ports per chip for {ic.topology}")
 
     def check_path_evidence(self, name):
         ic = self.interconnects[name]

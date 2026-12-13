@@ -41,6 +41,76 @@ array_budget_ns:
   source: "Design: independent exposed-row, command-to-data, turnaround, and refresh recovery budgets in nanoseconds. Use a matching device timing record to qualify the operating mode."
 
 devices:
+  ddr4:
+    source: "JEDEC JESD79-4 §§2.7, 4.9 and 12, Tables 23 and 80. DDR4-1600K x16, 8 Gb, BL8. JEDEC JESD79-4, DDR4 SDRAM: https://www.jedec.org/document_search?search_api_views_fulltext=JESD79-4"
+    reference_profile: {pin_rate_gbps: 1.6, capacity_per_channel: 1GiB}
+    channels_per_instance: 1
+    bits_per_pseudochannel: 16
+    pseudochannels_per_channel: 1
+    banks_per_pseudochannel: 8
+    bank_groups: 2
+    pin_transfers_per_clock: 2
+    prefetch_beats: 8
+    page_bytes: 2KiB
+    refresh_mode: all_bank
+    supported_refresh_modes: [all_bank]
+    tREFI_ns: 7800
+    minimum_ns:
+      tRCD_read: 13.75
+      tRCD_write: 13.75
+      tRP: 13.75
+      tRAS: 35
+      tRRD_S: 6
+      tRRD_L: 7.5
+      tFAW: 35
+      tWR: 15
+      tRTP: 7.5
+      tWTR_S: 2.5
+      tWTR_L: 7.5
+      tRFC_all: 350
+      source: "JEDEC JESD79-4 Tables 80 and 101, DDR4-1600K with x16 2 KiB pages, and Table 23, 8 Gb tRFC1."
+    minimum_cycles:
+      tCL: 11
+      tCWL: 9
+      tCCD_S: 4
+      tCCD_L: 5
+      source: "JEDEC JESD79-4 Tables 80 and 101, DDR4-1600K CL/CWL and BL8 column spacing."
+  lpddr4: &lpddr4
+    source: "JEDEC JESD209-4B Tables 2–3, 17, 28, 32 and 44–45, §4.17. LPDDR4-3200 x16, 4 Gb per channel, BL16, write latency Set A, read DBI disabled and explicit precharge. JEDEC JESD209-4B, Low Power Double Data Rate 4 (LPDDR4): https://www.jedec.org/document_search?search_api_views_fulltext=JESD209-4B"
+    reference_profile: {pin_rate_gbps: 3.2, capacity_per_channel: 512MiB}
+    channels_per_instance: 1
+    bits_per_pseudochannel: 16
+    pseudochannels_per_channel: 1
+    banks_per_pseudochannel: 8
+    bank_groups: 1
+    pin_transfers_per_clock: 2
+    prefetch_beats: 16
+    page_bytes: 2KiB
+    refresh_mode: all_bank
+    tREFI_ns: 3904
+    minimum_ns:
+      tRCD_read: 18
+      tRCD_write: 18
+      tRP: 18
+      tRAS: 42
+      tRRD_S: 10
+      tRRD_L: 10
+      tFAW: 40
+      tRTP: 7.5
+      tWTR_S: 10
+      tWTR_L: 10
+      tRFC_all: 180
+      source: "JEDEC JESD209-4B Table 17, core timing with single-bank precharge, and Table 45, 4 Gb single-channel tRFCab."
+    minimum_cycles:
+      tCL: 28
+      tCWL: 14
+      tCCD_S: 8
+      tCCD_L: 8
+      # At 0.625 ns/CK, explicit PRE adds ceil(18 ns / CK) + 1 after WL and BL/2.
+      tWR: 30
+      source: "JEDEC JESD209-4B Tables 17 and 28, LPDDR4-3200 BL16 with read DBI disabled and write latency Set A. Table 32 and section 4.17.2 give explicit write-to-precharge timing."
+    enforced_cycle_minima: [tWR]
+  lpddr4x: *lpddr4
   ddr5:
     channels_per_instance: 1
     pseudochannels_per_channel: 1
@@ -52,7 +122,7 @@ devices:
     pin_transfers_per_clock: 2
     tREFI_ns: 3900
     refresh_mode: all_bank
-    source: "JEDEC JESD79-5 Tables 5 and 281, x8 BL16 devices in a 32-bit rank subchannel with normal refresh at or below 85 °C. https://www.jedec.org/document_search?search_api_views_fulltext=JESD79-5"
+    source: "JEDEC JESD79-5 Tables 5 and 281, x8 BL16 devices in a 32-bit rank subchannel with normal refresh at or below 85 °C. JEDEC JESD79-5, DDR5 SDRAM: https://www.jedec.org/document_search?search_api_views_fulltext=JESD79-5"
     standard_minima: ddr5
     command_budget_cycles:
       tCCD_S: 8
@@ -69,7 +139,7 @@ devices:
     pin_transfers_per_clock: 8
     tREFI_ns: 3906
     refresh_mode: all_bank
-    source: "JEDEC JESD209-5C Tables 6, 15, 17 and 240, x16 bank-group mode, BL16, WCK:CK 4:1, and normal all-bank refresh. https://xjbcode.fun/Notes/006-ai/assets/JESD209-5C.pdf"
+    source: "JEDEC JESD209-5C Tables 6, 15, 17 and 240, x16 bank-group mode, BL16, WCK:CK 4:1, and normal all-bank refresh. JEDEC JESD209-5C, Low Power Double Data Rate 5/5X (LPDDR5/5X): https://www.jedec.org/document_search?search_api_views_fulltext=JESD209-5C"
     standard_minima: lpddr5
   lpddr5x:
     <<: *lpddr_bg
@@ -85,21 +155,21 @@ devices:
     pin_transfers_per_clock: 2
     tREFI_ns: 3900
     refresh_mode: per_bank
-    source: "JEDEC JESD235D section 3.1.2.2 and Tables 4–6, eight-channel DDR interface, BL4 with two x64 pseudochannels, 1 KiB pages and the two-SID organization. Default bank geometry represents this selected interface scenario. https://www.jedec.org/document_search?search_api_views_fulltext=JESD235D"
+    source: "JEDEC JESD235D section 3.1.2.2 and Tables 4–6, eight-channel DDR interface, BL4 with two x64 pseudochannels, 1 KiB pages and the two-SID organization. Default bank geometry represents this selected interface scenario. JEDEC JESD235D, High Bandwidth Memory (HBM) DRAM: https://www.jedec.org/document_search?search_api_views_fulltext=JESD235D"
     minimum_cycles:
       tCCD_S: 2
       tCCD_L: 4
-      source: "JEDEC JESD235C Table 68, BL4 minimum column spacing for different and same bank groups. The same-group constraint also has an absolute time minimum. https://www.jedec.org/document_search?search_api_views_fulltext=JESD235C"
+      source: "JEDEC JESD235C Table 68, BL4 minimum column spacing for different and same bank groups. The same-group constraint also has an absolute time minimum. JEDEC JESD235C, High Bandwidth Memory (HBM) DRAM: https://www.jedec.org/document_search?search_api_views_fulltext=JESD235C"
     minimum_ns:
       tCCD_L: 2.8
       tRREFD: 8
-      source: "JEDEC JESD235C Table 68, BL4 absolute same-group column spacing and the single-bank refresh command interval across banks. https://www.jedec.org/document_search?search_api_views_fulltext=JESD235C"
+      source: "JEDEC JESD235C Table 68, BL4 absolute same-group column spacing and the single-bank refresh command interval across banks. JEDEC JESD235C, High Bandwidth Memory (HBM) DRAM: https://www.jedec.org/document_search?search_api_views_fulltext=JESD235C"
     array_budget_ns:
       tRFC_bank: 200
       source: "Design: use the larger single-bank refresh recovery in JESD235C Table 68 when the population and die density are unknown. The specific applicable minimum depends on die density, and qualification requires that declaration."
     budget_minimum_ns:
       tRFC_bank: 160
-      source: "JEDEC JESD235C Table 68, lower single-bank refresh recovery limit across the listed die-density groups. https://www.jedec.org/document_search?search_api_views_fulltext=JESD235C"
+      source: "JEDEC JESD235C Table 68, lower single-bank refresh recovery limit across the listed die-density groups. JEDEC JESD235C, High Bandwidth Memory (HBM) DRAM: https://www.jedec.org/document_search?search_api_views_fulltext=JESD235C"
   hbm2e:
     <<: *hbm2_pc
     device_defined_array_archive: hbm2
@@ -118,18 +188,18 @@ devices:
       tCCD_S: 2
       tCCD_L: 4
       tRREFD: 3
-      source: "JEDEC JESD238A Table 93, BL8 column spacing and refresh-to-ACT spacing. https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
+      source: "JEDEC JESD238A Table 93, BL8 column spacing and refresh-to-ACT spacing. JEDEC JESD238A, High Bandwidth Memory DRAM (HBM3): https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
     minimum_ns:
       tCCD_L: 2.5
       tRREFD: 8
-      source: "JEDEC JESD238A Table 93, absolute same-group column and refresh-command spacing. https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
-    source: "JEDEC JESD238A Tables 4, 5 and 92, BL8 and four UIs per CK, using the eight-high 16 Gib die organization as the reference address geometry. https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
+      source: "JEDEC JESD238A Table 93, absolute same-group column and refresh-command spacing. JEDEC JESD238A, High Bandwidth Memory DRAM (HBM3): https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
+    source: "JEDEC JESD238A Tables 4, 5 and 92, BL8 and four UIs per CK, using the eight-high 16 Gib die organization as the reference address geometry. JEDEC JESD238A, High Bandwidth Memory DRAM (HBM3): https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
     array_budget_ns:
       tRFC_all: 410
       source: "Design: schedule all-bank refresh at the larger JESD238A Table 93 tRFCab minimum for 16 Gib dies, the twelve-die stack, when the stack height is undeclared."
     budget_minimum_ns:
       tRFC_all: 350
-      source: "JEDEC JESD238A Table 93, tRFCab minimum for the 16 Gib die eight-high stack. https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
+      source: "JEDEC JESD238A Table 93, tRFCab minimum for the 16 Gib die eight-high stack. JEDEC JESD238A, High Bandwidth Memory DRAM (HBM3): https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
   hbm3e:
     <<: *hbm3_pc
     device_defined_array_archive: hbm3
@@ -163,7 +233,7 @@ devices:
     programmable_clock_mode: gddr6
     tREFI_ns: 1900
     refresh_mode: all_bank
-    source: "JEDEC JESD250D Figure 1, Table 19 and section 4.3, two x16 channels, BL16, density-specific page addressing and normal refresh. https://www.jedec.org/document_search?search_api_views_fulltext=JESD250D"
+    source: "JEDEC JESD250D Figure 1, Table 19 and section 4.3, two x16 channels, BL16, density-specific page addressing and normal refresh. JEDEC JESD250D, Graphics Double Data Rate (GDDR6) SGRAM Standard: https://www.jedec.org/document_search?search_api_views_fulltext=JESD250D"
   sedram:
     refresh_mode: array_rows
     source: "Design: bonded single-rank array interface with independently budgeted organization and retention."

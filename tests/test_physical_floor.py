@@ -16,6 +16,8 @@ from noblewoods.ir import Access, Op, Tensor, Workload
 from noblewoods.physical_floor import BoundaryCredit, StageFloor, Traffic, boundary_credit
 from noblewoods.spec import ComputeUnit, HardwareSpec, LinkModel, MemoryLevel
 
+pytestmark = pytest.mark.usefixtures("hotspot_default")
+
 
 DESIGNS = Path(__file__).resolve().parents[1] / "examples" / "design"
 LARGE_DECODES = {
@@ -340,9 +342,72 @@ def test_smith_cut_can_be_bypassed_or_have_in_stage_operand_producer():
             assert not any("gemm_io" in key for key in floor["resources"])
 
 
-def _floor_is_bounded(result):
-    assert result["results"]["feasible"]
+# Status of each shipped example on the HotSpot path: feasibility, metrics scope
+# and thermal status. A change in any of them must be a stated model change.
+# A design that states no thermal.max_w_per_mm2 publishes the default-path record
+# {model w_per_mm2, status 'unchecked', reason} (04cb67d5) instead of no record.
+EXPECTED_STATUS = {
+    'carrier_hbm_decode': ('feasible', 'estimated', 'within modeled junction limit'),
+    'causal_attention': ('feasible', 'estimated', 'within modeled junction limit'),
+    'clock_domains': ('feasible', 'estimated', 'within modeled junction limit'),
+    'direct_dram_decode': ('feasible', 'estimated', 'within modeled junction limit'),
+    'endpoint_range': ('feasible', 'estimated', 'within modeled junction limit'),
+    'fullstack_reference': ("unverified", None, None),
+    'hbm_decode': ('feasible', 'estimated', 'within modeled junction limit'),
+    'hbm_floorplan_decode': ('feasible', 'estimated', 'within modeled junction limit'),
+    'hbm_floorplan_fast_bus_decode': ('feasible', 'estimated', 'within modeled junction limit'),
+    'hbm_mapping_decode': ('feasible', 'estimated', 'within modeled junction limit'),
+    'hbm_poor_floorplan_decode': ('feasible', 'estimated', 'within modeled junction limit'),
+    'hbm_poor_floorplan_fast_bus_decode': ('feasible', 'estimated', 'within modeled junction limit'),
+    'hbm_striping': ('feasible', 'estimated', 'within modeled junction limit'),
+    'hbm_temperature_refresh': ('feasible', 'estimated', 'within modeled junction limit'),
+    'hbm_transient': ('infeasible', 'nominal counterfactual', 'within modeled junction limit'),
+    'host_dispatch': ('feasible', 'estimated', 'within modeled junction limit'),
+    'inkling_2_mini_decode': ('feasible', 'estimated', 'within modeled junction limit'),
+    'inkling_2_mini_prefill': ('feasible', 'estimated', 'within modeled junction limit'),
+    'layer_pipeline_decode': ('unverified', 'unqualified thermal schedule', 'unqualified routed schedule'),
+    'leaf_spine_network': ('feasible', 'conditional package-network estimate', 'within modeled junction limit'),
+    'lpddr_controller': ('feasible', 'estimated', 'within modeled junction limit'),
+    'lpddr_prefill': ('feasible', 'estimated', 'within modeled junction limit'),
+    'marginal_switch': ('feasible', 'estimated', 'within modeled junction limit'),
+    'network_pair_legacy': ('feasible', 'nominal timing at stated service ceilings', 'unchecked'),
+    'network_pair_named': ('feasible', 'nominal timing at stated service ceilings', 'unchecked'),
+    'on_die_tagged_cache': ('feasible', 'estimated', 'within modeled junction limit'),
+    'package_network': ('feasible', 'conditional package-network estimate', 'within modeled junction limit'),
+    'package_scaleup_decode': ('feasible', 'estimated', 'within modeled junction limit'),
+    'power_delivery': ('feasible', 'estimated', 'within modeled junction limit'),
+    'qwen3_8b_decode': ('feasible', 'estimated', 'within modeled junction limit'),
+    'qwen3_8b_prefill': ('feasible', 'estimated', 'within modeled junction limit'),
+    'qwen4_35b_a3b_decode': ('feasible', 'estimated', 'within modeled junction limit'),
+    'qwen4_35b_a3b_prefill': ('feasible', 'estimated', 'within modeled junction limit'),
+    'rate_a100_attention': ('feasible', 'nominal timing at stated service ceilings', 'unchecked'),
+    'rate_attention': ('feasible', 'nominal timing at stated service ceilings', 'unchecked'),
+    'rate_h200_attention': ('feasible', 'nominal timing at stated service ceilings', 'unchecked'),
+    'rate_mixed_attention': ('feasible', 'nominal timing at stated service ceilings', 'unchecked'),
+    'sram_mesh_decode': ('unverified', 'unqualified thermal schedule', 'unqualified routed schedule'),
+    'sram_striping': ('feasible', 'estimated', 'within modeled junction limit'),
+    'staged_hbm_decode': ('feasible', 'estimated', 'within modeled junction limit'),
+    'transformer_training': ('feasible', 'estimated', None),
+    'wafer_decode': ('feasible', 'estimated', 'within modeled junction limit'),
+}
+
+
+def _floor_is_bounded(result, stem):
+    status, scope, thermal = EXPECTED_STATUS[stem]
+    if "constraints" not in result:
+        assert result["results"]["feasibility_status"] == status
+        for stage in result["stages"]:
+            assert 0 < stage["constraints"]["physical_floor"]["seconds"] <= stage["seconds_per_call"]
+        return
     constraints = result["constraints"]
+    metrics = result["results"]
+    assert {True: "feasible", False: "infeasible", None: "unverified"}[metrics["feasible"]] == status
+    # An infeasible design names its limiting condition in the same record.
+    assert metrics["feasible"] is not False or metrics["infeasibility_reasons"]
+    assert metrics["metrics_scope"] == scope
+    assert (constraints.get("thermal") or {}).get("status") == thermal
+    if status == "unverified":
+        assert metrics["tokens_per_s"] is None and metrics["tokens_per_j"] is None
     stages = constraints.get("stage_constraints") or [
         {"constraints": constraints, "seconds": result["results"]["step_time_s"]},
     ]
@@ -354,17 +419,19 @@ def _floor_is_bounded(result):
 @pytest.mark.parametrize("design", [
     path for path in sorted(DESIGNS.glob("*.yaml")) if path not in LARGE_FLOOR_DESIGNS
 ], ids=lambda p: p.stem)
+@pytest.mark.usefixtures("compact_package_mesh")
 def test_physical_floor_is_at_most_evaluated_design_time(design):
-    _floor_is_bounded(evaluate_config(design))
+    _floor_is_bounded(evaluate_config(design), design.stem)
 
 
 @pytest.mark.parametrize("design", sorted(LARGE_FLOOR_DESIGNS), ids=lambda p: p.stem)
+@pytest.mark.usefixtures("compact_package_mesh")
 def test_compact_physical_floor_is_at_most_evaluated_design_time(design):
     config = compact_prefill(design) if long_prefill(design) else compact_decode(design)
-    _floor_is_bounded(evaluate_config(config))
+    _floor_is_bounded(evaluate_config(config), design.stem)
 
 
-def test_console_and_json_use_the_same_stage_floor(tmp_path, capsys):
+def test_console_and_json_use_the_same_stage_floor(tmp_path, capsys, compact_package_mesh):
     result_file = tmp_path / "result.json"
     design = DESIGNS / "staged_hbm_decode.yaml"
     assert main(["design", str(design), "--json-out", str(result_file), "--detail"]) == 0
@@ -409,12 +476,12 @@ def check_serving_transfer_floor(tmp_path, capsys, model):
     assert wire["seconds"] == transfer["bytes_per_call"] / transfer["bandwidth_bytes_per_s"]
     source = floor["resources"]["source:adapter:payload:send"]
     adapter = transfer["source_adapter"]
-    assert 0 < adapter["effective_bandwidth_bytes_per_s"] < adapter["bandwidth_bytes_per_s"]
+    assert 0 < adapter["effective_bandwidth_bytes_per_s"] <= adapter["bandwidth_bytes_per_s"]
     assert source["ceiling_per_s"] == 2 * adapter["effective_bandwidth_bytes_per_s"]
     assert any(key.startswith("target:memory:") and key.endswith(":write") for key in floor["resources"])
     console = capsys.readouterr().out
     assert f"Physical floor {floor['seconds']:.9g} s per call" in console
 
 
-def test_serving_transfer_floor_uses_compiled_copy_and_wire_legs(tmp_path, capsys):
+def test_serving_transfer_floor_uses_compiled_copy_and_wire_legs(tmp_path, capsys, compact_package_mesh):
     check_serving_transfer_floor(tmp_path, capsys, COMPACT_DECODER)

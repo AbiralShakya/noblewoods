@@ -2,6 +2,7 @@
 
 from math import floor
 
+from noblewoods.backends.openroad_vector import FMA_SOURCE_OPERANDS
 from noblewoods.evaluate import BITS_PER_BYTE, HZ_PER_GHZ
 from noblewoods.ir import FORMAT_BITS
 from noblewoods.process_nodes import process_evidence
@@ -63,6 +64,14 @@ def routed_logic_profile(process, name, design, formats, count, area_budget):
         "requires_region_routing": design.get("requires_region_routing", False), "die_area_mm2": None,
         "logic_area_estimate_mm2": count * bank_area, "compute_area_per_array_mm2": bank_area,
         "compute": [matrix, vector], "array_count": count, "formats": list(formats),
+        # The routed vector bank issues at its own vector_rates; an FMA reads three source operands.
+        "vector_ingress": {
+            "unit": vector["name"], "operation": "fma", "operands_per_operation": FMA_SOURCE_OPERANDS,
+            "element_bits": FORMAT_BITS["fp32"],
+            "peak_bytes_per_s": count * rates["fma"] * FMA_SOURCE_OPERANDS * FORMAT_BITS["fp32"] / BITS_PER_BYTE
+            * clock * HZ_PER_GHZ,
+            "derivation": "vector_rates.fma per bank × FMA source operands × FP32 element width × logic clock × banks",
+            "scope": vector_data["scope"]},
         "peak_macs_per_s": {f: count * largest(f, "useful_macs_per_cycle") * clock * HZ_PER_GHZ for f in formats},
         "powered_idle_w": {
             matrix["name"]: count * clock / 1000 * sum(largest(f, "idle_dynamic_pj_per_cycle") for f in formats),

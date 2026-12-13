@@ -17,6 +17,8 @@ from noblewoods.spec import load_yaml
 from silicon.links import characterize_link
 from silicon.tech import load_tech
 
+pytestmark = pytest.mark.usefixtures("hotspot_default")
+
 EXAMPLES = Path("examples/design/packaging").resolve()
 PDN = json.loads(Path("data/derivations/pdn.json").read_text())
 
@@ -166,14 +168,14 @@ def test_package_study_arms_reserve_declared_network_shoreline():
         fabric = inspect_config(config, config_dir=path.parent)["fabric"]
         level = fabric["network_levels"]["d2d"]
         ports = [port["mm"] for die in fabric["dies"] for port in die["placement_budget"]["edge_ports"]
-                 if port["owner"] == "hardware.system.network_levels.d2d.links_per_rank"]
+                 if port["owner"] == "hardware.system.network_levels.d2d.links_per_chip"]
         assert ports == [level["lanes_per_port"] * level["line_rate_gbps_per_lane"] /
                          level["line_gbps_per_mm"]] * level["ports"]
         assert fabric["network_endpoint"]["add_pj"] == config["asserted"]["network_endpoint.add_pj"]["value"]
 
     profile = config["hardware"]["system"]["network_attachments"]["ucie_class"]
     profile["line_gbps_per_mm"] = 1
-    with pytest.raises(ValueError, match=r"network_levels.d2d.links_per_rank.*contiguous edge"):
+    with pytest.raises(ValueError, match=r"network_levels.d2d.links_per_chip.*contiguous edge"):
         inspect_config(config, config_dir=path.parent)
     profile["line_gbps_per_mm"] = 0
     with pytest.raises(ValueError, match=r"network_attachments.ucie_class.line_gbps_per_mm:"):
@@ -249,8 +251,36 @@ def test_independent_clock_comparison_displays_infeasibility():
     assert "| Arm | infeasible | | | route exceeds reach |" in packaging_compare.tables(report)
 
 
-def test_comparison_point_agrees_with_the_design_command():
+def test_comparison_point_agrees_with_the_design_command(monkeypatch):
+    # The example as declared states the power-density rule, which leaves the
+    # generated package unqualified: both commands withhold the same nominal point.
+    from noblewoods import backends
+
     path = EXAMPLES / "microbump_3d.yaml"
+    with monkeypatch.context() as declared:
+        declared.setattr(backends, "DEFAULT_THERMAL_MODEL", None)
+        declared.delenv("NOBLEWOODS_DEFAULT_THERMAL_MODEL", raising=False)
+        row = packaging_compare.evaluate_point(str(path), "decode", "shared")
+        direct = evaluate_config(packaging_compare._design(path, "decode", "shared"))
+    metrics = direct["results"]
+    assert direct["constraints"]["thermal"]["model"] == row["thermal_model"] == "w_per_mm2"
+    assert metrics["feasible"] is row["feasible"] is None
+    assert metrics["metrics_scope"] == row["metrics_scope"] == "nominal counterfactual"
+    assert row["nominal_tokens_per_s"] == pytest.approx(metrics["tokens_per_s"])
+    assert row["step_time_s"] == pytest.approx(metrics["step_time_s"])
+    assert "thermal placement is unavailable" in row["error"]
+    assert f"| {row['label']} | unqualified | | | {row['error']} |" in packaging_compare.tables(
+        {"workload": "test", "clock_note": "", "rows": [row]})
+
+    # On HotSpot the placed package is qualified and both commands publish one point.
+    design = packaging_compare._design
+
+    def hotspot_design(*args, **kwargs):
+        data = design(*args, **kwargs)
+        data["hardware"]["thermal"]["model"] = "hotspot"
+        return data
+
+    monkeypatch.setattr(packaging_compare, "_design", hotspot_design)
     row = packaging_compare.evaluate_point(str(path), "decode", "shared")
     direct = evaluate_config(packaging_compare._design(path, "decode", "shared"))["results"]
     assert row["tokens_per_s"] == pytest.approx(direct["tokens_per_s"])
@@ -485,7 +515,7 @@ def test_package_link_budget_reads_derived_uplink_operating_point(monkeypatch, t
 
     config = example("chiplets_4x")
     network = config["hardware"]["system"]["network_levels"][0]
-    network.update(topology="fat_tree", links_per_rank=1)
+    network.update(topology="fat_tree", links_per_chip=1)
     network["switch"] = {"radix": 4, "forwarding_gbps": 256, "latency_ns": 1,
                          "energy_pj_per_bit": 1, "idle_w": 1, "buffer_bytes": 4096,
                          "source": "Switch declaration for route inventory test."}

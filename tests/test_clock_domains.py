@@ -1,15 +1,19 @@
 """Clock ceiling and handoff conservation at the evaluator boundary."""
 
 from copy import deepcopy
+from math import ceil
 import json
 
 import pytest
 
-from noblewoods.clock_domains import bridge_component, handoffs
+from noblewoods.clock_domains import ASYNC_FIFO, COMPONENT_PREFIX, CONTROL, HANDSHAKE, bridge_component, handoffs
 from noblewoods.evaluate import evaluate
 from noblewoods.ir import Access, Op, Tensor, Workload
 from noblewoods.mappers.base import LevelTraffic
 from noblewoods.spec import hardware_from_dict
+from noblewoods.thermal_leakage import POWER_ACCOUNTING_TOL
+
+pytestmark = pytest.mark.usefixtures("hotspot_default")
 
 
 def hardware():
@@ -60,20 +64,50 @@ def test_shared_clock_preserves_evaluator_numbers(latency):
 def test_every_word_pays_once_and_crossing_cannot_speed_up_service():
     raw = {**hardware(), "clock_domains": {"mode": "shared"}}
     baseline = evaluate(hardware_from_dict(raw), workload(), include_latency=False, provenance=False)
-    raw["clock_domains"] = {}
+    raw["clock_domains"] = {"crossing": "four_phase_handshake"}
     separate = hardware_from_dict(raw)
     report = evaluate(separate, workload(), include_latency=False, provenance=False)
     pair = ("compute:arithmetic", "controller:scratch")
+    control_key = (*pair, CONTROL)
     key = bridge_component(pair)
     bridge = separate.meta["_clock_bridges"][pair]
+    serial_control = separate.meta["_clock_bridges"][control_key]
     assert handoffs(separate, {"scratch": {"data": LevelTraffic(read_bytes=64, write_bytes=32)}},
-                    ("arithmetic",)) == {pair: 10}
-    assert report.step_time_s - baseline.step_time_s == pytest.approx(10 * (3 / 0.4 + 3 / 0.4) * 1e-9)
-    assert report.energy_by_component[key] == pytest.approx(10 * bridge.send_pj * 1e-12)
+                    ("arithmetic",)) == {pair: 6, control_key: 4}
+    # The declared handshake serializes each lane's words over six periods of each 0.4 GHz clock;
+    # control lanes are sized for the access request rate.
+    assert bridge.parallel_words == 1 and serial_control.parallel_words > 1
+    rounds = 6 + ceil(4 / serial_control.parallel_words)
+    assert report.step_time_s - baseline.step_time_s == pytest.approx(rounds * (6 / 0.4 + 6 / 0.4) * 1e-9)
+    assert report.energy_by_component[key] == pytest.approx(6 * bridge.send_pj * 1e-12)
+    assert report.energy_by_component[bridge_component(control_key)] == pytest.approx(4 * serial_control.send_pj * 1e-12)
     assert report.energy_by_component["static"] > 0
+    # The default keeps its payload and control costs separately attributable.
+    raw["clock_domains"] = {}
+    piped = hardware_from_dict(raw)
+    fifo = evaluate(piped, workload(), include_latency=False, provenance=False)
+    stream = piped.meta["_clock_bridges"][pair]
+    control = piped.meta["_clock_bridges"][control_key]
+    assert stream.style == ASYNC_FIFO
+    assert baseline.step_time_s < fifo.step_time_s < report.step_time_s
+    assert fifo.energy_by_component[key] == pytest.approx(12 * stream.send_pj * 1e-12)
+    assert fifo.energy_by_component[bridge_component(control_key)] == pytest.approx(4 * control.send_pj * 1e-12)
     raw["clock_domains"] = {"domains": {"slow": {"members": ["controller:scratch"], "clock_ghz": 0.2}}}
-    slower = evaluate(hardware_from_dict(raw), workload(), include_latency=False, provenance=False)
-    assert slower.step_time_s > report.step_time_s
+    slow = hardware_from_dict(raw)
+    slower = evaluate(slow, workload(), include_latency=False, provenance=False)
+    # A slower controller clock lengthens each handshake round; the host issues
+    # requests at its own clock, so the control lanes keep the host issue width
+    # and whole rounds set the charged time.
+    slow_control = slow.meta["_clock_bridges"][control_key]
+    assert slow_control.seconds() > control.seconds()
+    assert slow_control.parallel_words == control.parallel_words
+    for result, lanes in ((fifo, control), (slower, slow_control)):
+        assert result.ops[0].terms_s[bridge_component(control_key)] == pytest.approx(
+            ceil(4 / lanes.parallel_words) * lanes.seconds())
+    assert slower.ops[0].terms_s[bridge_component(pair)] > fifo.ops[0].terms_s[bridge_component(pair)]
+    # Halving the scratch controller clock cannot shorten the step; the scratch
+    # controller binds this workload, so it lengthens it.
+    assert slower.step_time_s > fifo.step_time_s
 
 
 @pytest.mark.parametrize("invalid", [None, [], {"domains": {"x": {"members": "compute:arithmetic"}}},
@@ -99,8 +133,10 @@ def test_two_handoffs_preserve_each_boundary_and_the_shared_clock_uses_neither()
     spec = hardware_from_dict(raw)
     access = {"scratch": {"input": LevelTraffic(read_bytes=31), "output": LevelTraffic(write_bytes=17)}}
     assert handoffs(spec, access, ("arithmetic",)) == {
-        ("compute:arithmetic", "link:fabric"): 6,
-        ("controller:scratch", "link:fabric"): 6,
+        ("compute:arithmetic", "link:fabric"): 7,
+        ("controller:scratch", "link:fabric"): 7,
+        ("compute:arithmetic", "link:fabric", CONTROL): 2,
+        ("controller:scratch", "link:fabric", CONTROL): 2,
     }
     raw["clock_domains"] = {"domains": {"together": {
         "members": ["compute:arithmetic", "controller:scratch", "link:fabric"],
@@ -153,9 +189,13 @@ def test_route_charges_each_directed_transfer_once(read, write):
     spec = hardware_from_dict(raw)
     counts = handoffs(spec, {"scratch": {"message": LevelTraffic(read_bytes=read, write_bytes=write)}},
                       ("arithmetic",))
-    expected = 2 * ceil(read / 16) + ceil(write / 16)
-    assert counts == {("compute:arithmetic", "link:port"): expected,
-                      ("controller:scratch", "link:port"): expected}
+    payload = ceil(read / 8) + ceil(write / 8)
+    request = ceil(read / 16)
+    paths = (("compute:arithmetic", "link:port"), ("controller:scratch", "link:port"))
+    expected = dict.fromkeys(paths, payload)
+    if request:
+        expected.update({(*pair, CONTROL): request for pair in paths})
+    assert counts == expected
 
 
 @pytest.mark.parametrize("frequency", [0.2, 0.3, 0.4])
@@ -206,10 +246,11 @@ def test_asserted_clock_survives_independent_default_and_labels_derived_rate():
 
 
 
-def test_vector_split_pays_for_remote_operands_and_results():
+@pytest.mark.parametrize("style", [HANDSHAKE, ASYNC_FIFO])
+def test_vector_split_pays_for_remote_operands_and_results(style):
     from math import ceil
 
-    raw = hardware()
+    raw = {**hardware(), "clock_domains": {"crossing": style}}
     raw["compute"][0]["vector_rates"] = {"add": 4}
     raw["compute"].append({**raw["compute"][0], "name": "exponential", "freq_ghz": 0.3,
                            "rate_ceiling_ghz": 0.3, "vector_rates": {"exp": 1}})
@@ -222,7 +263,12 @@ def test_vector_split_pays_for_remote_operands_and_results():
     pair = ("compute:arithmetic", "compute:exponential")
     bridge = hw.meta["_clock_bridges"][pair]
     words = 2 * ceil(8 * 4 / bridge.word_bytes)  # Eight FP32 operands and eight FP32 results.
-    assert report.ops[0].terms_s[bridge_component(pair)] == pytest.approx(words * bridge.seconds())
+    if style == ASYNC_FIFO:
+        groups = ceil((words // 2) / bridge.parallel_words)
+        seconds = 2 * (groups - 1) * bridge.seconds() + bridge.latency(reverse=False) + bridge.latency(reverse=True)
+    else:
+        seconds = words * bridge.seconds()
+    assert report.ops[0].terms_s[bridge_component(pair)] == pytest.approx(seconds)
     assert report.energy_by_component[bridge_component(pair)] == pytest.approx(words * bridge.send_pj * 1e-12)
 
 
@@ -232,18 +278,25 @@ def test_declared_fabric_preserves_distinct_compute_ceilings():
 
     example = Path(__file__).resolve().parents[1] / "examples/design/rate_mixed_attention.yaml"
     raw = load_yaml(example)["hardware"]
-    assert raw.pop("clock_domains") == {"mode": "shared"}
+    raw["clock_domains"] = {"mode": "independent"}
     raw["logic"]["compute"][1]["freq_ghz"] = 0.4
     hw = hardware_from_dict(raw)
     assert hw.unit("products").freq_ghz == 0.5
     assert hw.unit("elements").freq_ghz == 0.4
-    assert set(hw.meta["_clock_bridges"]) == {("compute:elements", "controller:local"),
-                                             ("compute:products", "controller:local")}
+    assert {key for key in hw.meta["_clock_bridges"] if len(key) == 2} == {
+        ("compute:elements", "controller:local"), ("compute:products", "controller:local")}
 
 
-def test_fused_intermediate_pays_one_crossing_at_fixed_rates():
-    raw = hardware()
+@pytest.mark.parametrize("style", [HANDSHAKE, ASYNC_FIFO])
+def test_fused_intermediate_pays_one_crossing_at_fixed_rates(style):
+    from math import ceil
+
+    raw = {**hardware(), "clock_domains": {"crossing": style}}
     raw["memory"][0].pop("controller_pipeline")
+    # Both units share scratch, so each states the issue rate that bounds its
+    # crossing: 4 FLOPs per cycle as 4 two-operand adds. The gatherer is a copy
+    # of the same datapath that executes gather ops.
+    raw["compute"][0]["vector_rates"] = {"add": 4}
     raw["compute"].append({**raw["compute"][0], "name": "gatherer", "executes": ["gather"]})
     raw["fusion"] = {"patterns": ["elementwise"], "overlap": {"elementwise": False}}
     value = Tensor("fused value", "activation", 64, "fp32", transient=True)
@@ -258,7 +311,10 @@ def test_fused_intermediate_pays_one_crossing_at_fixed_rates():
     bridge = physical.meta["_clock_bridges"][pair]
     expected_words = value.bytes / bridge.word_bytes
     assert len(separate.ops) == 1
-    assert separate.ops[0].terms_s[bridge_component(pair)] == pytest.approx(expected_words * bridge.seconds())
+    groups = ceil(expected_words / bridge.parallel_words)
+    seconds = ((groups - 1) * bridge.seconds() + bridge.latency(reverse=False)
+               if style == ASYNC_FIFO else groups * bridge.seconds())
+    assert separate.ops[0].terms_s[bridge_component(pair)] == pytest.approx(seconds)
     assert separate.energy_by_component[bridge_component(pair)] == pytest.approx(expected_words * bridge.send_pj * 1e-12)
     raw["clock_domains"] = {"domains": {"compute": {"members": ["compute:arithmetic", "compute:gatherer"]}}}
     common = evaluate(hardware_from_dict(raw), wl, include_latency=False, provenance=False)
@@ -346,30 +402,30 @@ def test_native_attention_scratch_visits_have_one_physical_route():
     assert kernel["mapped_traffic"]["local"]["probabilities"]["read_bytes"] == 512
     energy = kernel["energy_by_component"]
     assert bridge_component(("compute:mxu", "compute:vpu")) not in energy
-    bridges = {tuple(row["endpoints"]): row for row in result["constraints"]["clock_domains"]["crossings"]}
-    pair = ("compute:vpu", "controller:local")
-    bridge = bridges[pair]
-    # The vector member reads scores, writes probabilities and issues one
-    # local request per score word. The matrix member owns the reverse visits.
+    rows = result["constraints"]["clock_domains"]["crossings"]
+    from noblewoods.spec import load_yaml
+
+    tier = hardware_from_dict(load_yaml(case)["hardware"]).memory[0]
     scratch = kernel["mapped_traffic"]["local"]
-    width = bridge["word_bytes"]
-    vector_words = 2 * ceil(scratch["scores"]["read_bytes"] / width)
-    vector_words += ceil(scratch["probabilities"]["write_bytes"] / width)
-    vector_words += sum(2 * ceil(row["read_bytes"] / width) + ceil(row["write_bytes"] / width)
-                        for name, row in scratch.items() if name.startswith("softmax."))
-    assert energy[bridge_component(pair)] == pytest.approx(
-        vector_words * bridge["energy_pj_per_word"] * 1e-12)
-    pair = ("compute:mxu", "controller:local")
-    bridge = bridges[pair]
-    width = bridge["word_bytes"]
-    matrix_words = 2 * sum(ceil(scratch[name]["read_bytes"] / width)
-                           for name in ("key", "query", "value", "probabilities"))
-    matrix_words += sum(ceil(scratch[name]["write_bytes"] / width) for name in ("scores", "output"))
-    assert energy[bridge_component(pair)] == pytest.approx(matrix_words * bridge["energy_pj_per_word"] * 1e-12)
+    members = (
+        ("vpu", ["scores", *(name for name in scratch if name.startswith("softmax."))],
+         ["probabilities", *(name for name in scratch if name.startswith("softmax."))]),
+        ("mxu", ["key", "query", "value", "probabilities"], ["scores", "output"]),
+    )
+    for unit, reads, writes in members:
+        pair = (f"compute:{unit}", "controller:local")
+        payload, = [row for row in rows if tuple(row["endpoints"]) == pair and row["style"] == ASYNC_FIFO]
+        control, = [row for row in rows if tuple(row["endpoints"]) == pair and row.get("traffic") == CONTROL]
+        width = payload["word_bytes"]
+        words = sum(ceil(scratch[name]["read_bytes"] / width) for name in reads)
+        words += sum(ceil(scratch[name]["write_bytes"] / width) for name in writes)
+        requests = sum(ceil(scratch[name]["read_bytes"] / tier.access_granularity_bytes) for name in reads)
+        assert energy[bridge_component(pair)] == pytest.approx(words * payload["energy_pj_per_word"] * 1e-12)
+        assert energy[bridge_component((*pair, CONTROL))] == pytest.approx(requests * control["energy_pj_per_word"] * 1e-12)
 
 
 def test_staged_transfer_lands_at_the_buffer_before_consumption():
-    raw = hardware()
+    raw = {**hardware(), "clock_domains": {"crossing": HANDSHAKE}}
     raw["links"] = {
         "delivery": {"kind": "wire_2d", "energy_pj_per_bit": 1.0, "activity": 0.5,
                      "lanes": 128, "wires_per_bit": 1, "lane_rate_gbps": 0.4, "transfer_clock_ghz": 0.4},
@@ -378,21 +434,47 @@ def test_staged_transfer_lands_at_the_buffer_before_consumption():
     raw["memory"].insert(0, {**deepcopy(source), "name": "buffer"})
     source.update(link=["delivery"], request_path=["delivery"], io_included=False,
                   staged_through=["buffer"], staging_buffer_bytes={"buffer": 128})
-    source["controller_pipeline"]["memory_side_links"] = 0
-    hw = hardware_from_dict(raw)
-    report = evaluate(hw, workload(), pin={"data": "scratch"}, include_latency=False, provenance=False)
-    energy = report.ops[0].energy_by_component
-    bridges = hw.meta["_clock_bridges"]
-    n_words = {"controller:buffer ↔ link:delivery": 6,
-               "compute:arithmetic ↔ link:delivery": 4,
-               "compute:arithmetic ↔ controller:buffer": 12}
-    for name, expected in n_words.items():
-        pair = tuple(name.split(" ↔ "))
-        assert energy[bridge_component(pair)] == pytest.approx(expected * bridges[pair].send_pj * 1e-12)
+    source["controller_pipeline"].update(memory_side_links=0, clock_ghz=0.2)
+    raw["memory"][0]["controller_pipeline"]["clock_ghz"] = 0.3
+    core, buffer, scratch, wire = "compute:arithmetic", "controller:buffer", "controller:scratch", "link:delivery"
+    clocks = {core: 0.4, buffer: 0.3, scratch: 0.2, wire: 0.4}
+
+    def check_routes(words):
+        hw = hardware_from_dict(raw)
+        report = evaluate(hw, workload(), pin={"data": "scratch"}, include_latency=False, provenance=False)
+        op, = report.ops
+        expected_energy, expected_time = {}, {}
+        for key, count in words.items():
+            start, end = key[:2]
+            bridge = hw.meta["_clock_bridges"][key]
+            assert (bridge.source_ghz, bridge.destination_ghz) == (clocks[start], clocks[end])
+            assert bridge.word_bytes == 16
+            assert bridge.parallel_words == 1 or key[-1] == CONTROL
+            component = bridge_component(key)
+            expected_energy[component] = count * bridge.send_pj * 1e-12
+            # Two request/ack edges per side, each with two synchronizer
+            # cycles and one decision cycle on its own clock.
+            rounds = ceil(count / bridge.parallel_words)
+            expected_time[component] = rounds * 6 * (1 / clocks[start] + 1 / clocks[end]) * 1e-9
+        assert {k: v for k, v in op.energy_by_component.items() if k.startswith(COMPONENT_PREFIX)} == pytest.approx(
+            expected_energy, rel=1e-12, abs=0)
+        assert {k: v for k, v in op.terms_s.items() if k.startswith(COMPONENT_PREFIX)} == pytest.approx(
+            expected_time, rel=1e-12, abs=0)
+
+    # Four read words and two write words traverse each payload leg.
+    # Scratch receives four read requests. The buffer reads six words
+    # because it services both the fetched data and the staged writeback.
+    commands = {(core, wire, CONTROL): 4, (scratch, wire, CONTROL): 4}
+    check_routes({**commands, (scratch, wire): 6, (buffer, wire): 6,
+                  (core, buffer): 6, (core, buffer, CONTROL): 6})
+    source["staged_through"] = []
+    del source["staging_buffer_bytes"]
+    check_routes({**commands, (scratch, wire): 6, (core, wire): 6})
 
 
-def test_ring_rounds_each_dependent_message():
-    raw = hardware()
+@pytest.mark.parametrize("style", [HANDSHAKE, ASYNC_FIFO])
+def test_ring_rounds_each_dependent_message(style):
+    raw = {**hardware(), "clock_domains": {"crossing": style}}
     raw["links"] = {"ring": {"kind": "wire_2d", "lanes": 128, "wires_per_bit": 1,
                              "lane_rate_gbps": 0.4, "transfer_clock_ghz": 0.4,
                              "energy_pj_per_bit": 1, "activity": 0.5, "latency_ns": 1}}
@@ -406,7 +488,10 @@ def test_ring_rounds_each_dependent_message():
     # Six ordered four-byte messages in both directions, each rounded to one word.
     component = bridge_component(pair)
     assert report.ops[0].energy_by_component[component] == pytest.approx(12 * bridge.send_pj * 1e-12)
-    assert report.ops[0].terms_s[component] == pytest.approx(12 * bridge.seconds())
+    if style == ASYNC_FIFO:
+        assert report.ops[0].terms_s[component] >= (6 - 1e-9) * bridge.latency(reverse=False)
+    else:
+        assert report.ops[0].terms_s[component] == pytest.approx(12 * bridge.seconds())
 
 
 def test_wafer_collective_uses_each_installed_edge_and_concurrent_regions():
@@ -440,7 +525,7 @@ def test_wafer_collective_uses_each_installed_edge_and_concurrent_regions():
 def test_clock_inputs_reject_unqualified_or_nonrepresentable_periods(frequency):
     raw = hardware()
     raw["compute"][0].update(freq_ghz=frequency, rate_ceiling_ghz=frequency)
-    with pytest.raises(ValueError, match=r"hardware\.compute\.arithmetic\.freq_ghz"):
+    with pytest.raises(ValueError, match=r"^hardware\.compute\.arithmetic\.freq_ghz:"):
         hardware_from_dict(raw)
 
 
@@ -467,16 +552,69 @@ def test_unwired_compute_does_not_install_a_private_sram_connection():
     assert base.power_on_die_w == extra.power_on_die_w
 
 
+@pytest.mark.parametrize(("example", "pool", "local_ports"), [
+    ("design/sram_mesh_decode.yaml", None, 512),
+    ("design/transformer_training.yaml", "accelerator", 256),
+    ("serving/attention_ffn.yaml", "projection", 512),
+])
+def test_core_coupled_sram_example(example, pool, local_ports):
+    from pathlib import Path
+
+    from noblewoods.design import _hardware
+    from noblewoods.spec import load_yaml
+
+    path = Path(__file__).resolve().parents[1] / "examples" / example
+    design = load_yaml(path)
+    declaration = design["pools"][pool] if pool else design
+    raw = _hardware(declaration["hardware"], path.parent)
+    hw = hardware_from_dict(raw, serving=pool is not None, pool=pool)
+    clocks = hw.meta["_clock_domains"]
+    members = {"compute:mxu", "compute:vpu", "memory:local", "controller:local",
+               "memory:sram", "controller:sram"}
+    assert {member for member, clock in clocks.items() if clock.domain == "core"} == members
+    assert all(clocks[member].ghz == pytest.approx(0.390) for member in members)
+    assert not hw.meta["_clock_bridges"]
+
+    slower = deepcopy(raw)
+    slower["clock_domains"]["domains"]["core"]["clock_ghz"] = clocks["compute:mxu"].ghz / 2
+    limited = hardware_from_dict(slower, serving=pool is not None, pool=pool)
+    assert not limited.meta["_clock_bridges"]
+    for name, ports in (("local", local_ports), ("sram", 1024)):
+        tier = next(tier for tier in hw.memory if tier.name == name)
+        cap = next(tier for tier in limited.memory if tier.name == name)
+        controller = tier.controller_pipeline
+        assert tier.link is None and tier.request_path == ()
+        assert controller["request_cycles"] == controller["response_cycles"] == 0
+        assert controller["clock_ghz"] == clocks[f"memory:{name}"].ghz
+        assert not controller["memory_side_links"]
+        assert tier.bandwidth_bytes_per_s == pytest.approx(ports * 8 * 0.390e9)
+        assert cap.bandwidth_bytes_per_s == pytest.approx(tier.bandwidth_bytes_per_s / 2)
+        assert cap.latency_ns == tier.latency_ns
+        assert cap.write_latency_ns - tier.write_latency_ns == pytest.approx(1 / 0.390)
+
+    if "between" in raw["system"]:
+        # A clocked transport endpoint stays separate, even at the same nominal frequency.
+        # Use the handshake so this boundary check needs no production FIFO record.
+        raw["system"]["between"]["transfer_clock_ghz"] = clocks["compute:mxu"].ghz
+        raw["clock_domains"]["crossing"] = HANDSHAKE
+        clocked = hardware_from_dict(raw, serving=pool is not None, pool=pool)
+        assert set(clocked.meta["_clock_bridges"]) == {("compute:mxu", "link:fabric_between")}
+
+
 def test_handoff_defaults_are_reported_with_fixed_plan_sensitivity(capsys):
     from pathlib import Path
     import re
 
     from noblewoods.cli import main
+    from noblewoods.evaluate import set_path
+    from noblewoods.fixed_plan import capture_plan
 
     case = Path(__file__).resolve().parents[1] / "examples/design/clock_domains.yaml"
     assert main(["design", str(case)]) == 0
     console = capsys.readouterr().out
-    assert "Routed skew, clock distribution and metastability reliability are unqualified." in console
+    assert "Isolated Nangate45 typical-corner lane with extracted parasitics and zero-delay gate activity." in console
+    assert "absolute rail energy is unqualified." in console
+    assert "estimated installed FIFO enabled power" in console
     assert "clock_handoff.word_service" in console
     assert "clock_handoff.power" in console
     assert "tokens/J change" in console
@@ -484,12 +622,35 @@ def test_handoff_defaults_are_reported_with_fixed_plan_sensitivity(capsys):
     raw = hardware()
     raw["compute"][0]["leakage_w"] = 0.01
     raw["memory"][0]["leakage_w"] = 0.01
-    report = evaluate(hardware_from_dict(raw), workload(), provenance=False)
+    hw = hardware_from_dict(raw)
+    wl = workload()
+    options = dict(include_latency=False, overlap=False, provenance=False)
+    report, plan = capture_plan(hw, wl, **options)
     rows = {row["path"]: row["sensitivity"] for row in report.default_assumptions}
     service = rows["clock_handoff.word_service"]["tokens_per_s_change_fraction"]
     assert service["lower"] > 0 > service["upper"]
     power = rows["clock_handoff.power"]["tokens_per_j_change_fraction"]
     assert power["lower"] > 0 > power["upper"]
+
+    slower = set_path(hw, "compute.arithmetic.flops_per_cycle", 0.25)
+    replay = plan.replay(slower, view="fixed_clock", _pricing_only=True)
+    assert replay.step_time_s > report.step_time_s
+    excluded = evaluate(hw, wl, exclude_terms=("static_power",), **options)
+    for result, include_static in ((report, True), (replay, True), (excluded, False)):
+        clocks = result.clock_domains
+        fifos = [row for row in clocks["crossings"] if row["style"] == ASYNC_FIFO]
+        watts = sum(row["enabled_dynamic_w"] + row["leakage_w"] for row in fifos)
+        assert watts > 0
+        charged = sum(row["enabled_energy_j_per_rank"] for row in fifos)
+        split = clocks["crossing_energy_by_domain"]["domains"]
+        assert sum(row.get("enabled_w", 0.0) for row in split.values()) == pytest.approx(watts)
+        assert sum(row.get("enabled_j", 0.0) for row in split.values()) == pytest.approx(charged, abs=0)
+        if include_static:
+            assert charged == pytest.approx(watts * result.step_time_s, abs=0)
+            assert charged <= result.energy_by_component["static"]
+        else:
+            assert charged == sum(row["idle_j"] for row in split.values()) == 0
+            assert "static" not in result.energy_by_component
 
 
 def test_invalid_compiled_metadata_and_conflicting_assertions_name_fields():
@@ -514,27 +675,73 @@ def test_compiled_hardware_rejects_a_stale_handoff_word_size():
     assert next(iter(hardware_from_dict(raw).meta["_clock_bridges"].values())).word_bytes == 8
 
 
-def test_carrier_handoff_power_stays_in_the_package():
+def test_carrier_handoff_power_stays_in_the_package(compact_package_mesh):
     from dataclasses import replace
+    from math import fsum
 
     from noblewoods.run import load_hw
 
-    hw = load_hw("fabric_hbm_hybrid_cache")
+    hw = load_hw("fabric_hbm_hybrid_cache", overrides={
+        "system.packages": 1, "system.between": None, "tiers.hbm.instances": 1,
+    })
     wl = workload()
-    actual = evaluate(hw, wl, pin={"data": "hbm"}, include_latency=False, provenance=False)
+    options = dict(pin={"data": "hbm"}, include_latency=False, provenance=False)
+    actual = evaluate(hw, wl, **options)
     placement = hw.meta["_clock_bridges"]
     pair = ("controller:hbm", "device:hbm")
     installed = placement[pair]
     assert installed.host == "carrier" and not installed.on_logic_die
+    assert installed.style == ASYNC_FIFO
+    logic, = (die["name"] for die in hw.meta["fabric"]["dies"] if die["role"] == "logic")
     moved = dict(placement)
-    moved[pair] = replace(installed, on_logic_die=True)
+    moved[pair] = replace(installed, host=logic, on_logic_die=True)
     same_package = replace(hw, meta={**hw.meta, "_clock_bridges": moved})
-    on_logic = evaluate(same_package, wl, pin={"data": "hbm"}, include_latency=False, provenance=False)
-    assert actual.chip_energy_j == on_logic.chip_energy_j
+    on_logic = evaluate(same_package, wl, **options)
     assert actual.step_time_s == on_logic.step_time_s
-    dynamic = actual.energy_by_component[bridge_component(pair)] / actual.step_time_s
-    assert on_logic.power_on_die_w - actual.power_on_die_w == pytest.approx(
-        dynamic + installed.leakage_w + installed.idle_clock_w)
+    assert actual.ops[0].terms_s == on_logic.ops[0].terms_s
+    assert actual.ops[0].energy_by_component == on_logic.ops[0].energy_by_component
+    # Gated lanes hold leakage and gating-cell clock pins for the whole step.
+    # Each carried word adds its lane switching energy to the bridge component,
+    # which dissipates on the die that hosts the FIFO.
+    standby = installed.leakage_w + installed.idle_clock_w
+    assert standby > 0
+    # 64 B read and 32 B written move in 8 B FIFO words.
+    assert installed.word_bytes == 8
+    word_j = (64 + 32) // installed.word_bytes * installed.send_pj * 1e-12
+    enabled = standby + word_j / actual.step_time_s
+    topology = hw.meta["fabric"]["memory"]
+    fixed_heat, leakage = [], []
+    for report, host in ((actual, "carrier"), (on_logic, logic)):
+        thermal = report.thermal_detail
+        assert report.feasible and report.thermal_checked, thermal
+        assert thermal["model"] == "hotspot" and thermal["grid_evaluations"] > 0
+        assert report.ops[0].energy_by_component[bridge_component(pair)] == pytest.approx(word_j, rel=1e-12)
+        crossing, = (row for row in report.clock_domains["crossings"]
+                     if row["endpoints"] == pair and "traffic" not in row)
+        assert crossing["host"] == host
+        assert crossing["enabled_energy_j_per_rank"] == pytest.approx(standby * report.step_time_s, abs=0)
+        # The ledger sums components; the heat map multiplies power by time.
+        assert report.chip_energy_j == pytest.approx(thermal["energy_balance"]["mapped_stage_j_installed"],
+                                                     rel=POWER_ACCOUNTING_TOL, abs=POWER_ACCOUNTING_TOL)
+        assert report.system_energy_j == report.chip_energy_j
+        dies = {row["die"] for row in thermal["block_assignments"].values()}
+        heat = {die: fsum(w for block, w in thermal["power_on_stack_w"].items()
+                          if thermal["block_assignments"][block]["die"] == die) for die in dies}
+        solved = thermal["leakage_w_per_rank"]
+        for component, watts in solved.items():
+            _, kind, name = component.split(":", 2)
+            heat[topology[name]["host"] if kind == "memory" else logic] -= watts
+        fixed_heat.append(heat)
+        leakage.append(solved)
+
+    # Placement can change equilibrium leakage. Removing that solved term
+    # leaves exactly one transfer of the enabled watts between the two dice.
+    assert fixed_heat[1] == pytest.approx({
+        **fixed_heat[0], logic: fixed_heat[0][logic] + enabled, "carrier": fixed_heat[0]["carrier"] - enabled,
+    })
+    leakage_delta = {key: leakage[1][key] - value for key, value in leakage[0].items()}
+    assert on_logic.power_w - actual.power_w == pytest.approx(fsum(leakage_delta.values()))
+    assert on_logic.power_on_die_w - actual.power_on_die_w == pytest.approx(enabled + fsum(leakage_delta.values()))
 
 
 @pytest.mark.parametrize("frequency", [1000.0, 1e-320])
@@ -546,7 +753,7 @@ def test_serving_inspection_rejects_invalid_external_clocks_and_shows_effective_
     from noblewoods.serving_transport import compile_transport_routes
 
     def pool(preset):
-        return {"hardware": {"extends": preset, "system": {"packages": 1, "ranks_per_package": 1, "between": None}}}
+        return {"hardware": {"extends": preset, "system": {"packages": 1, "chips_per_package": 1, "between": None}}}
 
     case = {
         "pools": {"west": pool("fabric_hbm"), "east": pool("fabric_direct_dram")},
@@ -555,9 +762,9 @@ def test_serving_inspection_rejects_invalid_external_clocks_and_shows_effective_
         "links": {"pipe": {"attachment": "scaleup_board", "lanes": 4, "lane_gbps": 20,
                            "length_mm": 100, "transfer_clock_ghz": frequency}},
     }
-    with pytest.raises(ValueError, match=r"links\.pipe\.transfer_clock_ghz"):
+    with pytest.raises(ValueError, match=r"^links\.pipe\.transfer_clock_ghz:"):
         inspect_config(case)
-    with pytest.raises(ValueError, match=r"links\.pipe\.transfer_clock_ghz"):
+    with pytest.raises(ValueError, match=r"^links\.pipe\.transfer_clock_ghz:"):
         compile_transport_routes(load_hw("fabric_hbm"), "west",
                                  {"pipe": {"bandwidth_bytes_per_s": 10e9, "transfer_clock_ghz": frequency}})
     case["links"]["pipe"]["transfer_clock_ghz"] = 0.4
@@ -567,5 +774,61 @@ def test_serving_inspection_rejects_invalid_external_clocks_and_shows_effective_
     console = capsys.readouterr().out
     endpoint = json.loads(output.read_text())["links"]["pipe"]["endpoints"]["west"]
     assert endpoint["external_clock_ghz"] == 0.4
-    assert endpoint["effective_bandwidth_bytes_per_s"] < endpoint["bandwidth_bytes_per_s"]
-    assert "GB/s effective, external clock 0.4 GHz" in console
+    assert endpoint["requested_bytes_per_s"] == 4 * 20e9 / 8
+    local, remote = endpoint["handoffs"]
+    assert local["endpoints"] == ["compute:mxu", "adapter:pipe"]
+    assert remote["endpoints"] == ["adapter:pipe", "link:pipe"]
+    assert local["destination_ghz"] == remote["source_ghz"] == endpoint["clock_ghz"]
+    assert remote["destination_ghz"] == 0.4
+    # Each FIFO lane accepts one word per slower period at its ready
+    # fraction. The two pipelined handoffs and conductor run concurrently.
+    rates = []
+    for crossing in (local, remote):
+        assert crossing["style"] == ASYNC_FIFO
+        slow = min(crossing["source_ghz"], crossing["destination_ghz"]) * 1e9
+        rates.append(crossing["parallel_words"] * crossing["word_bytes"] * crossing["saturation_fraction"] * slow)
+    expected = min(endpoint["bandwidth_bytes_per_s"], *rates)
+    assert expected == endpoint["bandwidth_bytes_per_s"]
+    assert endpoint["effective_bandwidth_bytes_per_s"] == pytest.approx(expected)
+    assert f"{expected / 1e9:,.1f} GB/s effective, external clock 0.4 GHz" in console
+
+
+@pytest.mark.parametrize("rates, intake, result, op", [
+    # 16 adds read 32 operands per cycle, more than 4 FMAs read (12): the add sets the bound.
+    ({"add": 16, "fma": 4}, 32, 16, "add"),
+    # An exponential unit reads one operand and writes one result per op.
+    ({"exp": 1}, 1, 1, "exp"),
+])
+def test_declared_vector_unit_bound_is_its_largest_stated_operand_and_result_rate(rates, intake, result, op):
+    from dataclasses import replace
+
+    from noblewoods import clock_domains as cd
+    from noblewoods.run import load_hw
+
+    hw = load_hw("fabric_direct_dram")
+    vpu = replace(hw.unit("vpu"), vector_rates=rates)
+    bare = replace(hw, compute=[vpu if unit.name == "vpu" else unit for unit in hw.compute])
+    tier = next(level for level in hw.memory if level.name == "sram")
+    clock = vpu.count * 4 * vpu.freq_ghz * 1e9
+    rate, basis = cd._consumer_intake(bare, "compute:vpu", tier)
+    assert rate == pytest.approx(intake * clock) and basis.startswith(
+        f"upper bound: datapath operand rate; mapped traffic not used ({op} rate x ")
+    rate, basis = cd._consumer_results(bare, "compute:vpu")
+    assert rate == pytest.approx(result * clock) and f"({op} rate x 1 results per op" in basis
+
+
+def test_shared_memory_consumer_without_intake_is_refused():
+    from dataclasses import replace
+
+    from noblewoods import clock_domains as cd
+    from noblewoods.run import load_hw
+
+    hw = load_hw("fabric_direct_dram")
+    bare = replace(hw, compute=[replace(unit, vector_rates={}) if unit.name == "vpu" else unit
+                                for unit in hw.compute])
+    tier = next(level for level in hw.memory if level.name == "sram")
+    with pytest.raises(ValueError, match=r"compute\.vpu\.vector_rates: vpu shares memory sram"):
+        cd._consumer_intake(bare, "compute:vpu", tier)
+    assert cd._consumer_intake(bare, "compute:mxu", tier) == (
+        hw.unit("mxu").operand_ingress_bytes_per_s, "declared operand ingress (hardware ceiling)")
+

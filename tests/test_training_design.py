@@ -159,7 +159,9 @@ def test_explicit_gradient_rounds_price_dependent_clock_messages(tmp_path, prese
     cfg["workload"].update(phase="train_bwd", parallelism={"dp": ranks}, batch=ranks)
     steps = []
     for clock in (0.25, 0.5):
-        cfg["hardware"] = {"extends": preset, "system": {role: {"transfer_clock_ghz": clock} for role in ports}}
+        # Per-word handshake service and energy are the subject.
+        cfg["hardware"] = {"extends": preset, "system": {role: {"transfer_clock_ghz": clock} for role in ports},
+                           "clock_domains": {"crossing": "four_phase_handshake"}}
         result = evaluate_config(cfg, detail=True)
         steps.append(result["results"]["step_time_s"])
         bridges = result["constraints"]["clock_domains"]["crossings"]
@@ -202,13 +204,40 @@ def training_reference():
     return cfg
 
 
+INDEPENDENT_DOMAINS = {
+    "core": {"members": ["compute:mxu", "memory:local", "controller:local"]},
+    "sram": {"members": ["compute:vpu", "memory:sram", "controller:sram"]}}
+
+
+def test_training_reference_independent_clocks_refuse_default_fifo_lanes_by_die_area(tmp_path, capsys):
+    # The default crossing is the pipelined FIFO. Its lanes for the matrix unit's
+    # SRAM operand stream (and the result streams back) need more logic area than
+    # the die has left, so the design is refused with that reason.
+    config = training_reference()
+    config["pools"]["accelerator"]["hardware"]["clock_domains"] = {"domains": INDEPENDENT_DOMAINS}
+    path = write_design(tmp_path, config)
+    assert main(["design", str(path), "--offline"]) == 2
+    error = capsys.readouterr().err
+    assert "hardware.clock_domains: clock handoffs need" in error
+    assert "mm² on logic, which has" in error and "four_phase_handshake" in error
+    assert "Traceback" not in error
+
+
 @pytest.mark.parametrize(("clock_mode", "sram_reserved", "local_reserved"),
-                         [("independent", 32_768, 0), ("shared", 0, 81_920)])
+                         [("independent", 0, 81_920), ("shared", 0, 81_920)])
 def test_training_reference_completes_materialized_memory_paths(tmp_path, capsys, clock_mode, sram_reserved, local_reserved):
     output = tmp_path / "reference.json"
     config = training_reference()
+    hardware = config["pools"]["accelerator"]["hardware"]
     if clock_mode == "shared":
-        config["pools"]["accelerator"]["hardware"]["clock_domains"] = {"mode": "shared"}
+        hardware["clock_domains"] = {"mode": "shared"}
+    else:
+        # The SRAM and the vector unit run on their own clock, so the matrix
+        # unit reaches SRAM across an asynchronous boundary. Pipelined FIFO
+        # lanes for that stream are refused by die area (the test above), so
+        # this design declares the four-phase handshake. The staged read window
+        # is held in the matrix unit's local banks, not behind the crossing.
+        hardware["clock_domains"] = {"crossing": "four_phase_handshake", "domains": INDEPENDENT_DOMAINS}
     path = write_design(tmp_path, config)
     assert main(["design", str(path), "--offline", "--detail", "--json-out", str(output)]) == 0
     result = json.loads(output.read_text())
@@ -223,6 +252,8 @@ def test_training_reference_completes_materialized_memory_paths(tmp_path, capsys
     assert report["memory_completion"]["missing"] == []
     assert all(row["kind"] != "fused" for row in report["ops"])
     assert result["constraints"]["physical_floor"]["seconds"] <= report["step_time_s"]
+    crossings = {tuple(row["endpoints"]) for row in (result["constraints"].get("clock_domains") or {}).get("crossings", ())}
+    assert (("compute:mxu", "controller:sram") in crossings) is (clock_mode == "independent")
     model = result["workload"]
     assert (model["vocab_size"], model["hidden_size"], model["num_layers"]) == (2048, 256, 2)
     assert (model["batch"], model["context"], model["tie_word_embeddings"]) == (2, 16, False)
@@ -245,7 +276,7 @@ def test_training_reference_completes_materialized_memory_paths(tmp_path, capsys
         assert probe["required_resident_bytes"] / 1e6 == pytest.approx(required, abs=0.005)
         assert f"Larger vocabulary {vocab:,} refused for capacity" in console
         assert f"First refused tensor {tensor}" in console
-        assert f"{required:.2f} MB resident required per rank / 56.62 MB available in sram" in console
+        assert f"{required:.2f} MB resident required per chip / 56.62 MB available in sram" in console
 
 
 def test_capacity_disclosure_follows_resolved_tied_model(tmp_path, capsys):

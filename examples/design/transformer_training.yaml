@@ -6,6 +6,10 @@ pools:
       classification: reference
       source: "Design: single 45 nm training die with OpenRAM banks and a materialized forward and backward schedule."
       timing_pipeline: compact
+      clock_domains:
+        domains:
+          core:
+            members: ["compute:mxu", "compute:vpu", "memory:local", "controller:local", "memory:sram", "controller:sram"]
       fusion_patterns: [none]
       logic:
         profile: banked_45nm
@@ -35,7 +39,7 @@ pools:
           regions: 16
           active_banks_per_region: 64
           source: "Design: sixteen shared operand and state regions using characterized OpenRAM and derived H-tree distribution."
-      system: {packages: 1, ranks_per_package: 1}
+      system: {packages: 1, chips_per_package: 1}
       thermal:
         model: w_per_mm2
         max_w_per_mm2: 0.5

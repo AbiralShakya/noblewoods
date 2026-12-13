@@ -12,7 +12,7 @@ tiers:
   - {name: local, technology: sram, attachment: on_die, host: compute, size: 2MiB}
 system:
   packages: 8
-  ranks_per_package: 1
+  chips_per_package: 1
   network_attachments:
     copper:
       operating_mode: Conditional full-duplex copper with fixed payload framing
@@ -43,7 +43,7 @@ system:
       host: compute
       lanes: 8
       lane_gbps: 1
-      links_per_rank: 1
+      links_per_chip: 1
       length_mm: 25
     - name: chassis
       group_size: 2
@@ -52,7 +52,7 @@ system:
       host: compute
       lanes: 4
       lane_gbps: 1
-      links_per_rank: 1
+      links_per_chip: 1
       length_mm: 50
     - name: cabinet
       group_size: 2
@@ -61,7 +61,7 @@ system:
       host: compute
       lanes: 4
       lane_gbps: 1
-      links_per_rank: 1
+      links_per_chip: 1
       length_mm: 75
       switch:
         radix: 5

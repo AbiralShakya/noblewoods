@@ -17,6 +17,8 @@ from noblewoods.run import load_hw
 from test_evaluate_helpers import gemm, toy_hw, wl_of
 from test_serving_invariants import model
 
+pytestmark = pytest.mark.usefixtures("hotspot_default")
+
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 NS = 1e-9
@@ -274,7 +276,7 @@ def test_refresh_and_standby_replacement_keep_device_service_and_activity():
     dram = next(tier for tier in hw.memory if tier.dram_timing)
     wl = wl_of([gemm("projection", 8, 4, 4)])
     pin = {access.tensor.name: dram.name for access in wl.ops[0].accesses}
-    base, plan = capture_plan(hw, wl, mapper="analytic", include_latency=True, pin=pin)
+    base, plan = capture_plan(hw, wl, mapper="analytic", include_latency=True, pin=pin, exclude_terms=("thermal",))
     added_watts = dram.leakage_w
     rated = replace(dram, leakage_w=dram.leakage_w + added_watts)
     changed = replace(hw, memory=[rated if m is dram else m for m in hw.memory])
@@ -286,6 +288,7 @@ def test_refresh_and_standby_replacement_keep_device_service_and_activity():
         added_watts * base.step_time_s * base.chips)
 
 
+@pytest.mark.usefixtures("isolated_thermal")
 def test_console_infeasible_scenario_keeps_optimistic_metrics(capsys, tmp_path):
     import json
 
@@ -316,7 +319,7 @@ def test_board_network_names_the_uncharacterized_endpoint():
     assert all("endpoint" not in entry["id"] for entry in result["estimate_range"]["terms"].values())
 
 
-def test_serving_consumers_share_hold_and_causal_delay(model):
+def test_serving_consumers_share_hold_and_causal_delay(model, isolated_transport_timing):
     from test_serving_invariants import hardware, stage
 
     hold = {**term("serving_hold", "uplink", 25), "id": "hold"}
@@ -422,7 +425,7 @@ def test_generic_lane_does_not_imply_the_endpoint_profile():
         evaluate_config(data)
 
 
-def test_energy_only_preserves_pipeline_service_and_weights_repeated_decode(model):
+def test_energy_only_preserves_pipeline_service_and_weights_repeated_decode(model, isolated_transport_timing):
     from test_serving_invariants import hardware, link, stage
 
     event = {**term("serving_event", "uplink", 1, unit="pJ"), "id": "message",
@@ -466,7 +469,10 @@ def test_complete_console_exports_same_metrics(capsys, tmp_path):
     ("fabric_hbm_in_package", "fabric_within", {"tp": 4}),
     ("fabric_sram_mesh", "fabric_between", {"tp": 2, "pp": 2}),
 ])
-def test_hierarchy_and_mesh_reprice_their_physical_startup(model, system, target, parallelism):
+def test_hierarchy_and_mesh_reprice_their_physical_startup(model, system, target, parallelism, request):
+    if "pp" in parallelism:
+        # Startup repricing is a timing subject; the routed pipeline is jointly unqualified on HotSpot.
+        request.getfixturevalue("isolated_thermal")
     data = {"hardware": system,
             "workload": {"model": model, "phase": "decode", "context": 16, "parallelism": parallelism},
             "options": {"estimate_range": {"terms": [term("network_startup", target, 20)]}}}
@@ -478,6 +484,7 @@ def test_hierarchy_and_mesh_reprice_their_physical_startup(model, system, target
     assert estimate["realistic"]["plan_id"] == estimate["optimistic"]["plan_id"]
 
 
+@pytest.mark.usefixtures("isolated_thermal")
 def test_wafer_reprices_directed_router_hops(model):
     data = {"hardware": "fabric_wafer_sram", "workload": {"model": model, "phase": "decode", "context": 16},
             "options": {"estimate_range": {"terms": [term("wafer_router", "wafer_stitch", 2, unit="cycles")]}}}
@@ -510,7 +517,10 @@ def test_speculative_wire_counts_each_direction_once_per_expected_round(model):
     local = estimate["terms"]["test_term"]["cases"]["realistic"]
     assert local["event_count"] == pytest.approx(3)
     assert local["local_added_s"] == pytest.approx(90 * NS, abs=1e-18)
-    assert local["delta_from_optimistic"]["elapsed_s"] == pytest.approx(90 * NS, abs=1e-15)
+    assert local["delta_from_optimistic"]["elapsed_s"] is None
+    optimistic = estimate["optimistic"]["serving_throughput"]["throughput_interval_s"]
+    realistic = estimate["realistic"]["serving_throughput"]["throughput_interval_s"]
+    assert realistic - optimistic == pytest.approx(90 * NS, abs=1e-15)
     assert {wire["source_pool"] for wire in estimate["realistic"]["serving_wire"]} == {"a", "b"}
     output = StringIO()
     print_estimate_range(estimate, file=output)
@@ -831,7 +841,7 @@ def one_dram_access(tmp_path):
                  "vector_ops": {"add": 1}, "accesses": [{"tensor": "input", "read_bytes": 32}]}],
     }))
     return {"hardware": {"extends": "fabric_hbm",
-                         "system": {"packages": 1, "ranks_per_package": 1, "between": None},
+                         "system": {"packages": 1, "chips_per_package": 1, "between": None},
                          "tiers": [{"name": "hbm", "technology": "hbm3_8high"}]},
             "workload": {"model": str(model_path)}, "placement": [{"class": "kv_cache", "level": "hbm"}],
             "options": {"exclude_terms": ["registered_issue", "fifo_phase", "buffered_controller"]}}
@@ -906,7 +916,7 @@ def handoff_graph(model, terms, *, length=0):
 
 
 @pytest.mark.parametrize("propagation", [0, 150])
-def test_pipeline_completion_delay_keeps_nonbinding_wire_rate_and_goodput(model, propagation):
+def test_pipeline_completion_delay_keeps_nonbinding_wire_rate_and_goodput(model, propagation, isolated_transport_timing):
     data = handoff_graph(model, [term("serving_completion", "uplink", 350)], length=propagation)
     result = evaluate_config(data)
     estimate = result["estimate_range"]
@@ -920,7 +930,7 @@ def test_pipeline_completion_delay_keeps_nonbinding_wire_rate_and_goodput(model,
         result["transfers"][0]["link_seconds_per_request"], abs=1e-18)
 
 
-def test_serving_link_assertions_use_fixed_plan_sensitivity(model):
+def test_serving_link_assertions_use_fixed_plan_sensitivity(model, isolated_transport_timing):
     data = handoff_graph(model, [], length=150)
     data["options"]["estimate_range"] = False
     baseline = evaluate_config(data)
@@ -963,6 +973,7 @@ def test_generic_board_lanes_have_uncharacterized_endpoints(model, rate):
     assert "uncharacterized" in point[label]["omitted"]["links.uplink.phy_and_protocol_endpoint"]
 
 
+@pytest.mark.usefixtures("isolated_thermal")
 def test_board_wire_keeps_the_endpoint_budget_without_a_timing_pipeline(model):
     from noblewoods.fabric import catalog
 
@@ -978,9 +989,11 @@ def test_board_wire_keeps_the_endpoint_budget_without_a_timing_pipeline(model):
     expected_hold = row["bytes_per_call"] / row["bandwidth_bytes_per_s"] * row["calls_per_request"]
     assert row["link_seconds_per_request"] == pytest.approx(expected_hold, abs=1e-18)
     assert row["calls_per_request"] == 1
-    assert row["seconds_per_call"] == (row["source_copy_s_per_request"]
-                                       + (row["link_seconds_per_request"] + row["latency_s"])
-                                       + row["target_copy_s_per_request"])
+    # FIFO adapters stream with the wire, so the call is credited the adapter time that overlaps it.
+    assert row["adapter_stream_overlap_s_per_request"] > 0
+    assert row["seconds_per_call"] == pytest.approx(
+        row["source_copy_s_per_request"] + row["link_seconds_per_request"] + row["target_copy_s_per_request"]
+        - row["adapter_stream_overlap_s_per_request"] + row["latency_s"], rel=1e-12, abs=0)
 
 
 @pytest.mark.parametrize("rate", [25, 50, 100])
@@ -1029,7 +1042,7 @@ def test_ordinary_console_and_json_show_resolved_idle_quote_and_exclusion(capsys
 
 
 @pytest.mark.parametrize("both", [False, True])
-def test_standby_omissions_identify_only_uncharacterized_ports(model, both):
+def test_standby_omissions_identify_only_uncharacterized_ports(model, both, isolated_transport_timing):
     costs = [{**term("serving_standby", "uplink", watts, unit="W", endpoint=pool),
               "id": pool, "rails": "External endpoint rail"} for pool, watts in (("west", 3), ("east", 2))]
     result = evaluate_config(handoff_graph(model, costs if both else costs[:1]))
@@ -1049,7 +1062,7 @@ def test_device_array_budget_is_named_as_conditional():
     assert any(key.endswith(".device_array_timing") and "conditional" in reason for key, reason in costs.items())
 
 
-def test_zero_slo_simulation_renders_zero_goodput_and_keeps_trials(model, tmp_path, capsys):
+def test_zero_slo_simulation_renders_zero_goodput_and_keeps_trials(model, tmp_path, capsys, isolated_transport_timing):
     import json
 
     data = handoff_graph(model, [term("serving_completion", "uplink", 475)])
@@ -1075,7 +1088,7 @@ def test_zero_slo_simulation_renders_zero_goodput_and_keeps_trials(model, tmp_pa
 
 @pytest.mark.parametrize("kind,delay,held", [("serving_completion", 10, 0), ("serving_hold", .1, .1)])
 @pytest.mark.parametrize("overlap", [True, False])
-def test_binding_wire_fixed_time_cannot_raise_throughput(model, kind, delay, held, overlap):
+def test_binding_wire_fixed_time_cannot_raise_throughput(model, kind, delay, held, overlap, isolated_transport_timing):
     data = handoff_graph(model, [term(kind, "uplink", delay)])
     for pool in data["pools"].values():
         pool["hardware"]["clock_domains"] = {"mode": "shared"}
@@ -1093,7 +1106,7 @@ def test_binding_wire_fixed_time_cannot_raise_throughput(model, kind, delay, hel
     assert extra["metrics"]["ttft_s"] - base["metrics"]["ttft_s"] == pytest.approx(delay * NS, abs=1e-16)
 
 
-def test_uncaptured_shared_shape_keeps_the_cli_result(tmp_path, capsys):
+def test_uncaptured_shared_shape_keeps_the_cli_result(tmp_path, capsys, isolated_transport_timing):
     import json
     from test_serving_invariants import hardware
 
@@ -1409,17 +1422,49 @@ def test_capture_keeps_a_changed_low_point_when_high_is_covered(tmp_path, monkey
 
 
 def test_reference_readme_lists_numeric_named_ranges_for_every_example():
+    import importlib.util
     import re
 
+    from noblewoods.spec import load_yaml
+
     root = EXAMPLES.parent
-    readme = (root / "README.md").read_text()
+    spec = importlib.util.spec_from_file_location("readme_ranges", root / "tools" / "readme_ranges.py")
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
     number = r"\d+(?:\.\d+)?(?:e[+-]\d+)?"
-    rows = {path: (optimistic, realistic) for path, optimistic, realistic in re.findall(
-        r"^\| \[[^\n]+?\]\((examples/[^)]+\.yaml)\) \| (" + number + r") \| ([^|]+?) \|",
-        readme, re.MULTILINE)}
+    rows, headers = {}, None
+    for line in (root / "README.md").read_text().splitlines():
+        if header := tool.HEADER.match(line):
+            headers = [cell.strip() for cell in header.group(1).split("|")]
+        elif match := tool.ROW.match(line):
+            _, path, rest = match.groups()
+            assert path not in rows
+            values = [cell.strip() for cell in rest.split("|")]
+            assert len(values) == len(headers)
+            rows[path] = (tool.table_kind(headers), dict(zip(headers, values)))
+    # The full-stack reference opts into HotSpot and is reported unverified until co-resident heat loads
+    # have a joint thermal qualification, so it has no estimate row (README limitations say so).
+    unverified = {"examples/design/fullstack_reference.yaml"}
     assert rows.keys() == {str(path.relative_to(root)) for group in ("design", "serving")
-                           for path in (EXAMPLES / group).glob("*.yaml")}
-    for optimistic, realistic in rows.values():
+                           for path in (EXAMPLES / group).glob("*.yaml")} - unverified
+    assert rows["examples/design/power_delivery.yaml"][0] == "delivery"
+    for path, (kind, values) in rows.items():
+        graph = tool.op_graph(path)
+        if kind == "delivery":
+            for header in tool.DELIVERY:
+                assert re.fullmatch(number, values[header]), (path, header)
+            assert values["Workload"] == tool.workload_text(graph)
+            continue
+        # A tokens/s row runs a language model; a single op graph reports calls/s and names its graph.
+        assert (graph is None) == (kind == "model"), path
+        unit = "tokens/s" if kind == "model" else "calls/s"
+        if kind == "kernel":
+            assert values["Workload"] == tool.workload_text(graph)
+        optimistic, realistic = values[f"Optimistic {unit}"], values[f"Realistic {unit}"]
+        if load_yaml(root / path).get("options", {}).get("estimate_range") is False:
+            assert (optimistic, realistic) == ("Disabled", "Disabled")
+            continue
+        assert re.fullmatch(number, optimistic)
         if " / " in realistic:
             match = re.fullmatch(f"({number}) low / ({number}) high", realistic)
             assert match
@@ -1429,11 +1474,12 @@ def test_reference_readme_lists_numeric_named_ranges_for_every_example():
             assert re.fullmatch(number, realistic)
             assert 0 < float(realistic) <= float(optimistic)
     example = "examples/design/causal_attention.yaml"
+    per_call = tool.op_graph(example)["tokens_per_step"]
     estimate = evaluate_config(root / example)["estimate_range"]
-    optimistic, realistic = rows[example]
-    assert optimistic == f"{estimate['optimistic']['metrics']['tokens_per_s']:.6g}"
+    values = rows[example][1]
+    assert values["Optimistic calls/s"] == f"{estimate['optimistic']['metrics']['tokens_per_s'] / per_call:.6g}"
     if "realistic" in estimate:
-        assert realistic == f"{estimate['realistic']['metrics']['tokens_per_s']:.6g}"
+        assert values["Realistic calls/s"] == f"{estimate['realistic']['metrics']['tokens_per_s'] / per_call:.6g}"
     else:
-        low, high = (estimate[f"realistic_{arm}"]["metrics"]["tokens_per_s"] for arm in ("low", "high"))
-        assert realistic == f"{low:.6g} low / {high:.6g} high"
+        low, high = (estimate[f"realistic_{arm}"]["metrics"]["tokens_per_s"] / per_call for arm in ("low", "high"))
+        assert values["Realistic calls/s"] == f"{low:.6g} low / {high:.6g} high"

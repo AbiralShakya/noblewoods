@@ -61,7 +61,7 @@ Timing closure (``meet_clock``, lane rate) uses the analytical delay times (1 + 
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from silicon.tech import ELMORE, Corner, TechSpec, load_tech
@@ -549,7 +549,7 @@ def full_swing_toggle_energy(tech: TechSpec, d: "FullSwingDesign", vdd: float) -
     return e_drv_t, e_rx_t, e_wire_t
 
 
-def _full_swing(tech, ch, vdd, activity, sizing, penalty, r_scale, t_bit_of, meets_clock, *, compact=False):
+def _full_swing(tech, ch, vdd, activity, sizing, penalty, r_scale, t_bit_of, meets_clock, *, compact=False, installed=None):
     fs = tech.circuit("full_swing")
 
     def e_dyn(d: FullSwingDesign) -> float:
@@ -558,8 +558,12 @@ def _full_swing(tech, ch, vdd, activity, sizing, penalty, r_scale, t_bit_of, mee
     def e_tot(d: FullSwingDesign) -> float:
         return e_dyn(d) + tech.leak_power_uw(d.unit_sizes, vdd) * t_bit_of(d.delay_ps) * 1e-3 * 1e-3
 
-    d = size_full_swing(tech, ch, vdd, sizing, penalty, fs["rx_mult"], fs["rx_load_ff"], e_tot, meets_clock, r_scale,
-                        compact=compact)
+    if installed is None:
+        d = size_full_swing(tech, ch, vdd, sizing, penalty, fs["rx_mult"], fs["rx_load_ff"], e_tot, meets_clock, r_scale,
+                            compact=compact)
+    else:
+        d = full_swing_design(tech, ch, vdd, installed.n_repeaters, installed.repeater_size,
+                              fs["rx_mult"], fs["rx_load_ff"], r_scale, compact=compact)
     tau_max = max_tau_ps(tech)
     slew_ok = tau_max is None or d.max_tau_ps <= tau_max
     e_drv_t, e_rx_t, e_wire_t = full_swing_toggle_energy(tech, d, vdd)
@@ -853,7 +857,8 @@ def check_analytical_corner(tech: TechSpec, corner: str) -> None:
                          "and simulates it at the corner")
 
 
-def design_link(tech: TechSpec, kind: str, p: Dict[str, Any], *, compact_sizing=False, esd_scale: float = 1.0) -> LinkDesign:
+def design_link(tech: TechSpec, kind: str, p: Dict[str, Any], *, compact_sizing=False, esd_scale: float = 1.0,
+                copper_r_scale=1.0, lumped_r_scale=(), installed=None) -> LinkDesign:
     """Analytical characterization (no SPICE) at TT. `p` must come from resolve_params."""
     vdd, a, rx = float(p["vdd"]), float(p["activity"]), p["receiver"]
     if rx in SPICE_ONLY_RECEIVERS:
@@ -872,6 +877,13 @@ def design_link(tech: TechSpec, kind: str, p: Dict[str, Any], *, compact_sizing=
     m_e = float(p["miller"])
     m_d = float(p.get("miller_delay", m_e))
     ch = link_channel(tech, kind, p, esd_scale, miller=m_d)
+    if copper_r_scale != 1.0:
+        ch = replace(ch, elems=tuple(("RC", element[1] * copper_r_scale, *element[2:])
+                                     if element[0] == "RC" else element for element in ch.elems))
+    if lumped_r_scale:
+        lumped = iter(lumped_r_scale)
+        ch = replace(ch, elems=tuple(("R", element[1] * next(lumped)) if element[0] == "R" else element
+                                     for element in ch.elems))
     esd = link_esd(tech, p, esd_scale)
     if kind == "wire_2d":
         lane_pitch = tech.layer(p["layer"]).pitch_um or 0.0
@@ -899,7 +911,8 @@ def design_link(tech: TechSpec, kind: str, p: Dict[str, Any], *, compact_sizing=
 
     sizing, pen = p.get("sizing"), p.get("max_delay_penalty")
     if rx in ("full_swing", "serdes"):
-        r = _full_swing(tech, ch, vdd, a, sizing, pen, r_scale, t_bit_ps, meets_clock, compact=compact_sizing)
+        r = _full_swing(tech, ch, vdd, a, sizing, pen, r_scale, t_bit_ps, meets_clock, compact=compact_sizing,
+                        installed=installed)
     elif rx == "strongarm":
         r = _strongarm(tech, ch, vdd, a, r_scale, sizing, pen, t_bit_ps, meets_clock)
     else:  # resolve_params already rejects anything else
@@ -1081,7 +1094,6 @@ def characterize_link_detailed(name: str, tech: Any, kind: str, *, compact_sizin
              "leakage_w_per_lane": d.p_leak_uw * 1e-6 / d.wires_per_bit}
     extra.update({k: v for k, v in split.items() if k in fields_})
     if "coupling_pj_per_toggle" in fields_ and not d.spice and d.e_coupling_pj:
-        # what an opt-in measured Miller factor rescales (evaluate: link_miller; derivations.link_coupling)
         extra.update(coupling_pj_per_toggle=d.e_coupling_pj, miller=float(p["miller"]),
                      coupling_topology="line" if kind in ("wire_2d", "interposer_25d") else "grid")
     energy = d.e_per_bit_no_leak_pj if "fixed_pj_per_bit" in fields_ else d.e_total_pj
@@ -1108,6 +1120,36 @@ def characterize_link(name: str, tech: Any, kind: str, **params: Any):
           bond:     {derive: {kind: hybrid_bond_3d, pitch_um: 4.0, vdd: 0.65, include_boundary_ff: true}}
     """
     return characterize_link_detailed(name, tech, kind, **params)[0]
+
+
+def resize_link_miller(link, miller):
+    """Re-run analytical sizing at the same clock target for a changed coupling load."""
+    recipe = link.derived_from
+    if (miller is None or miller == link.miller or not link.coupling_pj_per_toggle
+            or not recipe or "tech" not in recipe or "kind" not in recipe):
+        return link, None
+    # An aggregate route can publish energy without describing a single lane to resize.
+    if any(key in recipe and recipe[key] is None for key in ("length_mm", "layer")):
+        return link, None
+    tech, kind = recipe["tech"], recipe["kind"]
+    params = {key: value for key, value in recipe.items() if key not in ("tech", "kind")}
+    if link.package_wire_budget:
+        from noblewoods.package_wires import design_link_technology
+
+        _, tech = design_link_technology(link.name, tech, kind, params)
+    tech = load_tech(tech)
+    reference = design_link(tech, kind, params)
+    design = design_link(tech, kind, {**params, "miller": miller}, copper_r_scale=link.copper_r_scale)
+    # Preserve the link's energy normalization, including any per-payload-bit conversion.
+    scale = link.coupling_pj_per_toggle / reference.e_coupling_pj
+    host_share = link.read_host_share
+    if host_share is None and design.e_per_bit_no_leak_pj:
+        host_share = (design.e_clock_pj + design.e_receiver_pj + design.e_ff_pj) / design.e_per_bit_no_leak_pj
+    resized = replace(link, miller=miller, fixed_pj_per_bit=design.e_clock_pj * scale,
+                      switching_pj_per_toggle=design.e_toggle_pj * scale,
+                      energy_pj_per_bit=design.e_per_bit_no_leak_pj * scale, read_host_share=host_share,
+                      coupling_pj_per_toggle=design.e_coupling_pj * scale)
+    return resized, design
 
 
 # --------------------------------------------------------------------------------------------------------

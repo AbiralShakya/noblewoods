@@ -73,12 +73,12 @@ workload supplies symmetric rank programs. The estimator combines them in
 operation order, then rank order, with distinct per-rank allocations.
 The rank traffic columns give the package event totals divided by the
 active rank count, and installed shared port service is apportioned across
-the rank slots. A package with a different active rank group size needs a
+the chip slots. A package with a different active rank group size needs a
 separate evaluation. A rate description using `noblewoods.rates/1`
 can declare `scope: per_package`, `meta.chips_per_package` and a named
 shared interposer or stacked endpoint link with a positive installed
 rate. The physical fabric's same-die declaration can use package scope
-for one rank per package.
+for one chip per package.
 
 A wafer mesh places one tag/data island on an installed reticle. Set
 `wafer_reticle` to its row and column, or use the mesh gateway by
@@ -134,12 +134,19 @@ and the first call is reported separately. Concurrent stages use separate
 cold call estimates. An inclusive or multilevel hardware-cache chain requires
 the ordered lower-level fills and invalidations, and is rejected.
 
-The analytical counter has a one-second subprocess limit per query and
-separate whole-call budgets for candidate trials and final mapping analysis.
-The whole-call limits include generating the counter input. A history
-sensitivity replay has its own final-analysis budget, shown in the tier report.
+The analytical counter has a one-second budget per query and separate
+whole-call budgets for candidate trials and final mapping analysis. All
+three are projected HayStack seconds, never elapsed time: a query with n
+emitted references is charged 0.015 s + 0.0015 n² s before it runs, the
+fit through the published cache examples' queries. Each distinct query is
+charged once per call, whether or not the process already holds its counts,
+so the same input gives the same symbolic and bounded windows on any host.
+A query projected over the per-query budget is refused and costs that budget.
+A history sensitivity replay has its own final-analysis budget, shown in the
+tier report. The subprocess limit is only a host hang guard: a query that
+outlives it stops the evaluation with an error and no result is published.
 Canonical set residues let equivalent address placements share
-existing symbolic query results. After a timeout or budget exhaustion,
+existing symbolic query results. After a refused query or budget exhaustion,
 affine start residues give the exact number of line requests. The billed
 endpoint assumes a fill per request and a write-back per store. Its
 backing traffic sensitivity retains proved distinct-line first touches of

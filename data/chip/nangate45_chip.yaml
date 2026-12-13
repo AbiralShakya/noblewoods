@@ -1,0 +1,43 @@
+# The chip-assembly stack the analytical whole-chip model (noblewoods.chip_model) and the OpenROAD assembly
+# (physical/openroad/chip) share: routing layers and their global-routing capacity, what a block macro blocks, the
+# chip power grid over the blocks, and the supply pads. tests/test_chip_model.py checks every entry that the
+# OpenROAD scripts also state against those scripts.
+name: nangate45_chip
+tech: 45nm
+orfs: >-
+  OpenROAD-flow-scripts 5878d7927 (OpenROAD 26Q4-2853-g93e80ffb10, the version in data/openroad records):
+  flow/platforms/nangate45/config.mk (MIN_ROUTING_LAYER metal2, MAX_ROUTING_LAYER metal10),
+  flow/platforms/nangate45/fastroute.tcl (set_global_routing_layer_adjustment metal2-metal3 0.5, metal4-metal10 0.25),
+  flow/platforms/nangate45/lef/NangateOpenCellLibrary.tech.lef (sha256
+  834a79295054cd4209178d1bade67c353863c47bb4b3c22ee38b862b7cec37f2) LAYER PITCH, WIDTH, DIRECTION, RESISTANCE RPERSQ.
+routing:
+  # LEF PITCH (um), DIRECTION, and the fastroute.tcl capacity reduction (fraction of tracks withheld).
+  layers:
+    - {layer: metal2,  pitch_um: 0.19, direction: y, adjustment: 0.5}
+    - {layer: metal3,  pitch_um: 0.14, direction: x, adjustment: 0.5}
+    - {layer: metal4,  pitch_um: 0.28, direction: y, adjustment: 0.25}
+    - {layer: metal5,  pitch_um: 0.28, direction: x, adjustment: 0.25}
+    - {layer: metal6,  pitch_um: 0.28, direction: y, adjustment: 0.25}
+    - {layer: metal7,  pitch_um: 0.80, direction: x, adjustment: 0.25}
+    - {layer: metal8,  pitch_um: 0.80, direction: y, adjustment: 0.25}
+    - {layer: metal9,  pitch_um: 1.60, direction: x, adjustment: 0.25}
+    - {layer: metal10, pitch_um: 1.60, direction: y, adjustment: 0.25}
+  # physical/openroad/chip/make_chip.py lef(): every block macro obstructs metal1-metal5 over its outline.
+  macro_obstructs: [metal1, metal2, metal3, metal4, metal5]
+power_grid:
+  # Over a block: the chip grid's metal7 straps (physical/openroad/chip/chip_pdn.tcl add_pdn_stripe metal7) and the
+  # block's metal6 power pins (make_chip.py POWER_PITCH_UM, POWER_WIDTH_UM; one VDD strip per pitch), joined by
+  # add_pdn_connect metal6-metal7 at every crossing. Per net (VDD); VSS mirrors it.
+  straps: {layer: M7, width_um: 1.40, pitch_um: 30.0, offset_um: 2.0, direction: x}
+  # The M6/M7 ring lies outside the routed core.
+  core_straps: []
+  block_pins: {layer: M6, width_um: 2.0, pitch_um: 40.0, offset_um: 20.0, direction: y}
+  # Cut via6 between metal6 and metal7: LEF RESISTANCE 3 ohm per cut, WIDTH 0.14, SPACING 0.16 (tech LEF above; the
+  # same entry as data/pdn/nangate45_orfs_grid.yaml via_stacks M4-M7).
+  via: {cut: via6, r_ohm: 3, width_um: 0.14, spacing_um: 0.16}
+  vdd_v: 1.1
+pads:
+  # The supply pads: data/derivations/pdn.json option microbump (the power-delivery derivation's pad lattice for the
+  # tech's microbump sites), read at run time; PDNSim draws each as a square of the pad size.
+  derivation_option: microbump
+  shape: square

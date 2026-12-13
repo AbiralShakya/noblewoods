@@ -1,0 +1,33 @@
+# Hypothetical HBM refresh trip points chosen to exercise active refresh
+# compensation at ordinary package temperatures.
+hardware:
+  extends: fabric_hbm
+  clock_domains: {crossing: four_phase_handshake}
+  system:
+    packages: 1
+    between: null
+  tiers:
+  - name: hbm
+    instances: 1
+    technology: hbm3_24gib_8high
+    dram_timing_overrides:
+      refresh_mode: per_bank
+      timings_ns: {tRFC_all: 410, tRFC_bank: 240}
+      source:
+        document: "https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
+        location: "JESD238A Table 93, 24 Gibit die in an eight-high HBM3 stack"
+      temperature:
+        bands:
+        - {up_to_c: 30, code: "00"}
+        - {up_to_c: 75, code: "01"}
+        - {up_to_c: 85, code: "11"}
+        nominal_refresh_w: 0.446363076923077
+        source: >-
+          Hypothetical trip points. The nominal 1x refresh share estimates
+          192 Gibit times the difference between total idle and precharged
+          standby power per 8 Gibit in the archived HBM3 Ayna model.
+          See docs/DRAM_TEMPERATURE.md.
+workload:
+  model: causal_attention.json
+placement:
+  - {class: kv_cache, level: hbm}

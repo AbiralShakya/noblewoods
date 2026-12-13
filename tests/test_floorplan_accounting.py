@@ -17,6 +17,8 @@ from noblewoods.floorplan_routes import allocate_lanes
 from test_floorplan import box, hardware
 from test_floorplan_regressions import design, local_hardware, op, tiny
 
+pytestmark = pytest.mark.usefixtures("hotspot_default")
+
 
 def compact_hbm():
     raw = hardware(two=False)
@@ -30,7 +32,7 @@ def compact_hbm():
         "sram/local/0/0": box(12, 5, 7, 6, pins={"bus": [0, 4]}),
     }}
     plan["package"].update(width_mm=36, height_mm=20)
-    plan["package"]["ranks"][0]["devices"]["hbm/0"]["y_mm"] = 4
+    plan["package"]["chips"][0]["devices"]["hbm/0"]["y_mm"] = 4
     return raw
 
 
@@ -99,14 +101,14 @@ def test_package_svg_draws_die_and_device_with_the_same_name(design, tmp_path):
         tier["host"] = name
     plan = raw["floorplan"]
     plan["dies"][name] = plan["dies"].pop("logic")
-    dies = plan["package"]["ranks"][0]["dies"]
+    dies = plan["package"]["chips"][0]["dies"]
     dies[name] = dies.pop("logic")
     svg = tmp_path / "layout.svg"
     compiled, _ = design({"hardware": raw}, args=("--inspect", "--floorplan-svg", str(svg)))
-    rank, = compiled["fabric"]["floorplan"]["package"]["ranks"]
+    rank, = compiled["fabric"]["floorplan"]["package"]["chips"]
     assert name in rank["dies"] and name in rank["devices"]
     titles = {title.text for title in ElementTree.parse(svg).iter("{http://www.w3.org/2000/svg}title")}
-    assert {f"rank 0/dies/{name}", f"rank 0/devices/{name}"} <= titles
+    assert {f"chip 0/dies/{name}", f"chip 0/devices/{name}"} <= titles
 
 
 def test_hbm_requests_share_controller_tracks_with_return_payload(design, tiny):
@@ -127,13 +129,21 @@ def test_hbm_requests_share_controller_tracks_with_return_payload(design, tiny):
     assert kernel["energy_by_component"][link] == pytest.approx(expected_bytes * 8e-12 * wire["energy_pj_per_bit"], abs=1e-18)
     assert "optimistic floor ceiling" in console and "controller (balanced)" in console
     assert "in " + "progress" not in json.dumps(result)
-    raw["tiers"][1]["controller_pipeline"] = {**controller, "request_bytes": 2 * controller["request_bytes"]}
-    wider, _ = design({"hardware": raw, "workload": workload}, args=("--detail",))
-    wider_kernel = op(wider, "L0.input_norm")
+    # The request descriptor rides one measured FIFO word, so halving it halves the command bytes.
+    assert controller["request_bytes"] % 2 == 0
+    raw["tiers"][1]["controller_pipeline"] = {**controller, "request_bytes": controller["request_bytes"] // 2}
+    narrower, _ = design({"hardware": raw, "workload": workload}, args=("--detail",))
+    narrower_kernel = op(narrower, "L0.input_norm")
     command_bytes = expected_bytes - data
-    assert wider_kernel["terms_s"][link] == pytest.approx((data + 2 * command_bytes) / wire["bandwidth_bytes_per_s"])
-    assert wider_kernel["energy_by_component"][link] - kernel["energy_by_component"][link] == pytest.approx(
-        command_bytes * 8e-12 * wire["energy_pj_per_bit"], abs=1e-18)
+    assert narrower_kernel["terms_s"][link] == pytest.approx(
+        (data + command_bytes / 2) / wire["bandwidth_bytes_per_s"])
+    assert kernel["energy_by_component"][link] - narrower_kernel["energy_by_component"][link] == pytest.approx(
+        command_bytes / 2 * 8e-12 * wire["energy_pj_per_bit"], abs=1e-18)
+    # A descriptor wider than the measured FIFO word has no qualified crossing.
+    raw["tiers"][1]["controller_pipeline"] = {**controller, "request_bytes": 2 * controller["request_bytes"]}
+    rejected, error = design({"hardware": raw, "workload": workload}, args=("--detail",), rc=2)
+    assert rejected is None and "needs a measured FIFO word that holds the whole descriptor" in error
+    raw["tiers"][1]["controller_pipeline"] = controller
     raw["tiers"][1]["request_path"] = ["logic_controller_to_bank", "logic_controller_to_bank", "hbm_attachment"]
     rejected, error = design({"hardware": raw, "workload": workload}, args=("--detail",), rc=2)
     assert rejected is None and "connected reverse data route" in error
@@ -212,7 +222,7 @@ def m6_detour():
     blocks["phy/hbm/0"].update(y_mm=0, width_mm=1, height_mm=15,
                                channel_groups=[{"channels": 16, "pin_mm": [1, 0]}])
     blocks["sram/local/0/0"] = box(5, 0, 7, 6, pins={"bus": [0, 4]})
-    plan["package"]["ranks"][0]["devices"]["hbm/0"]["y_mm"] = 2.5
+    plan["package"]["chips"][0]["devices"]["hbm/0"]["y_mm"] = 2.5
     plan["routes"] = [branch(lanes=44642, via_mm=[[2, 19.000614]])]
     return raw
 
@@ -296,6 +306,7 @@ def test_unplaced_capped_serving_preserves_scalar_copy_service(design, tiny):
                              "endpoint_length_mm": {"prepare_pool": 8, "decode_pool": 8}}},
         "transfers": [{"from": "p", "to": "d", "link": "handoff", "tensor": "kv_cache"}],
         "schedule": {"policy": "pipeline", "requests": {"decode_tokens": 3, "prefill_fraction": 1.0}},
+        "options": {"exclude_terms": ["thermal"]},
     }
     point, _ = design(graph, args=("--mapper-option", "coverage=all"))
     transfer, = point["transfers"]
@@ -319,7 +330,8 @@ def test_unplaced_capped_serving_preserves_scalar_copy_service(design, tiny):
     prompt, decode = point["stages"]
     cycle = max(hold, prompt["service_seconds_per_request"] + transfer["source_copy_s_per_request"] + hold,
                 decode["service_seconds_per_request"] + transfer["target_copy_s_per_request"] + hold)
-    assert point["results"]["tokens_per_s"] == pytest.approx(point["results"]["tokens_per_request"] / cycle)
+    assert point["results"]["tokens_per_s"] is None
+    assert point["results"]["nominal_tokens_per_s"] == pytest.approx(point["results"]["tokens_per_request"] / cycle)
     for side in ("source", "target"):
         adapter = transfer[f"{side}_adapter"]
         payload = transfer["bytes_per_call"] / adapter["bandwidth_bytes_per_s"]
@@ -338,4 +350,4 @@ def test_unplaced_capped_serving_preserves_scalar_copy_service(design, tiny):
                              slo={"ttft_s": 1, "tpot_s": 1})
     simulated, _ = design(graph)
     assert simulated["transfers"][0].get("power_pacing", []) == []
-    assert simulated["simulation"]["best"]["slo_attainment"] == 1
+    assert simulated["simulation"]["nominal_best"]["nominal_slo_attainment"] == 1

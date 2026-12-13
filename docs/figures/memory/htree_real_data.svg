@@ -242,16 +242,16 @@ z
    </g>
    <g id="patch_7">
     <path d="M 112.912 131.572466
-L 213.093529 131.572466
-L 213.093529 121.156305
+L 208.744234 131.572466
+L 208.744234 121.156305
 L 112.912 121.156305
 z
 " clip-path="url(#clip0)" style="fill: #257de0"/>
    </g>
    <g id="patch_8">
     <path d="M 112.912 148.932734
-L 216.139675 148.932734
-L 216.139675 138.516573
+L 209.3775 148.932734
+L 209.3775 138.516573
 L 112.912 138.516573
 z
 " clip-path="url(#clip0)" style="fill: #257de0"/>
@@ -452,16 +452,16 @@ z
    </g>
    <g id="patch_17">
     <path d="M 319.112 131.572466
-L 453.250919 131.572466
-L 453.250919 121.156305
+L 446.479051 131.572466
+L 446.479051 121.156305
 L 319.112 121.156305
 z
 " clip-path="url(#clip1)" style="fill: #257de0"/>
    </g>
    <g id="patch_18">
     <path d="M 319.112 148.932734
-L 457.58043 148.932734
-L 457.58043 138.516573
+L 448.186682 148.932734
+L 448.186682 138.516573
 L 319.112 138.516573
 z
 " clip-path="url(#clip1)" style="fill: #257de0"/>
@@ -489,7 +489,7 @@ L 505.512 172.021891
    </g>
   </g>
   <g id="text_23">
-   <text style="font-size: 10px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start; fill: #191919" x="7.2" y="14.798437" transform="rotate(-0 7.2 14.798437)">Sampled tensor streams cost 8-20% less on the tree than random bits; timing for the worst-case neighbour costs 44% more</text>
+   <text style="font-size: 10px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start; fill: #191919" x="7.2" y="14.798437" transform="rotate(-0 7.2 14.798437)">Sampled tensor streams cost 8-22% less on the tree than random bits; timing for the worst-case neighbour costs 44% more</text>
   </g>
  </g>
  <defs>

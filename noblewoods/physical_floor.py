@@ -197,12 +197,13 @@ def _movement(hw, direct, staged, credit):
         timed_bursts = controller_burst_bytes(level)
         links = host_request_links(level) if timed_bursts else (
             link for link in level.request_path or () if link in branches)
-        if not level.access_granularity_bytes:
+        granule = timed_bursts or level.access_granularity_bytes
+        if not granule:
             return
         for link in links:
             gap = link in branches and branches[link][0]["family"] == "SRAM gap"
             flit = (level.controller_pipeline or {}).get("request_bytes", level.access_granularity_bytes if gap else 0)
-            command = (amount.total if timed_bursts else amount.read_bytes) * flit / level.access_granularity_bytes
+            command = (amount.total if timed_bursts else amount.read_bytes) * flit / granule
             if command:
                 add(f"link:{link}", Traffic(write_bytes=command), _link_port(hw, link))
 

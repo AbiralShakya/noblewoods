@@ -59,7 +59,7 @@ hardware:
       source: Each compute bank uses eight single-ported 512-word by 64-bit SRAM macros.
   system:
     packages: 1
-    ranks_per_package: 1
+    chips_per_package: 1
     source: One logic rank in one package.
 workload:
   model: causal_attention.json

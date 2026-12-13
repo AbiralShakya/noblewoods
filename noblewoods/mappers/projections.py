@@ -140,7 +140,7 @@ def _layout(binding, m, n, k, rows, cols, psum):
     for suffix in halves:
         tensor("B" + suffix, "B", "B")
         if "A" in binding.conversions:
-            tensor("CA" + suffix, "C", elements=m * min(k, rows))
+            tensor("CA" + suffix, "C", elements=m * k)
         if "B" in binding.conversions:
             tensor("CB" + suffix, "C", elements=min(n, cols) * min(k, rows))
         if binding.epilogue == "shard_max":
@@ -188,7 +188,9 @@ def _joined_tile(m, n, k, rows, cols, psum, conversions, epilogue, bias, width_i
         components.append(_memory(component, capacity * 8))
         loops.append(_store(component, roles))
     components.append(_memory("Scratch", 8 * workspace))
-    long_lived = [r for r in scratch if r in widths and not r.startswith("C")]
+    # The activation conversion has no n rank, so it runs once ahead of the
+    # column loop and its converted copy stays in scratch for every column tile.
+    long_lived = [r for r in scratch if r in widths and (not r.startswith("C") or r.startswith("CA"))]
     if long_lived:
         loops.append(_store("Scratch", long_lived))
     components.append(_memory("Accumulator", 8 * workspace, {"Z" + s: psum for s in halves}))
@@ -226,12 +228,15 @@ def _joined_tile(m, n, k, rows, cols, psum, conversions, epilogue, bias, width_i
         inner = []
         for idx, role in enumerate(conversions):
             dest = "CA" + suffix if role == "A" else "C" + operands[role]
-            projection = "mk" if role == "A" else "kn"
-            inner.append(stage("Convert" + role + suffix, idx, [(operands[role], projection)],
-                               [(dest, projection)]))
+            converted = stage("Convert" + role + suffix, idx, [(operands[role], "mk" if role == "A" else "kn")],
+                              [(dest, "mk" if role == "A" else "kn")])
+            if role == "A":
+                branches.append(converted)
+            else:
+                inner.append(converted)
             operands[role] = dest
-        if conversions:
-            prefix.append(_store("Scratch", [operands[r] for r in conversions]))
+        if "B" in conversions:
+            prefix.append(_store("Scratch", [operands["B"]]))
         spatial = [mapping.Spatial(component="Array", name="Rows", rank_variable="k", tile_shape=1),
                    mapping.Spatial(component="Array", name="Cols", rank_variable="n", tile_shape=1),
                    _store("Register", [operands["B"]]), _loop("m", 1)]

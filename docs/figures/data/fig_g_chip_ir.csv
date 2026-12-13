@@ -1,0 +1,7 @@
+series,pin_rectangle_um,min_mv,point_mv,max_mv
+"mesh, pins tied (PDNSim macro model)",30,0.452066,,0.880858
+"mesh, pins tied (PDNSim macro model)",60,0.686388,,1.12149
+"mesh, pins tied (PDNSim macro model)",150,1.11464,,2.0502
+"mesh, pins tied (PDNSim macro model)",300,3.60476,,4.34094
+"hand formula, one rectangle per pin",5798,,1416.05,
+"mesh, uniform load",30,1.60671,,1.65977

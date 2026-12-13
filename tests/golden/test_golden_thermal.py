@@ -45,6 +45,7 @@ def thermal_hw(cap, policy: str, leakage_w: float = 0.0) -> HardwareSpec:
     """cap: W/mm^2, or None for "no limit stated"."""
     return HardwareSpec(
         name="golden_thermal",
+        meta={"validation": "algebraic density fixture"},
         compute=[ComputeUnit(name="mxu", kind="systolic", accumulator_fmt={"bf16": "fp32", "fp16": "fp32", "fp8_e4m3": "fp32", "int8": "int32"}, count=8, freq_ghz=1.0, shape=(128, 128),
                              macs_per_pe_per_cycle={"bf16": 1.0}, energy_pj_per_mac={"bf16": 1.0},
                              leakage_w=leakage_w)],
@@ -185,6 +186,7 @@ def four_level_hw(cap: float, policy: str) -> HardwareSpec:
                            energy_pj_per_bit=e, stream_efficiency=1.0, location=loc)
     return HardwareSpec(
         name="golden_four_levels",
+        meta={"validation": "algebraic heat attribution fixture"},
         compute=[ComputeUnit(name="mxu", kind="systolic", accumulator_fmt={"bf16": "fp32", "fp16": "fp32", "fp8_e4m3": "fp32", "int8": "int32"}, count=1, freq_ghz=1.0, shape=(128, 128),
                              macs_per_pe_per_cycle={"bf16": 1.0}, energy_pj_per_mac={"bf16": 1.0})],
         memory=[lvl("l0_sram", 8e12, 0.5, "on_die"), lvl("l1_3d", 4e12, 1.0, "stacked_3d"),

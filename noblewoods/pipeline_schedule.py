@@ -14,6 +14,7 @@ class Visit:
     network: bool = False
     receiver: int | None = None
     floor_s: float = field(default_factory=float)
+    dynamic_j: float = field(default_factory=float)
 
 
 def stage_order(policy, stage, stages, microbatches):
@@ -38,8 +39,8 @@ def saved_slots(order):
     return peak
 
 
-def schedule_pipeline(policy, templates, microbatches, *, trace=False):
-    """Schedule phase visits and rendezvous deposits on occupied stage and fabric resources.
+def pipeline_dependencies(policy, templates, microbatches):
+    """Build phase dependencies including rendezvous deposits and mailbox reuse.
 
     The receiver's deposition is part of the send visit. An inference stage reuses its
     input slot after its previous wave drains. Training has separately reserved mailboxes
@@ -74,6 +75,13 @@ def schedule_pipeline(policy, templates, microbatches, *, trace=False):
         for stage in range(stages):
             parents[first[stage, "update", 0]].update(backward)
 
+    return visits, parents, first, last
+
+
+def schedule_pipeline(policy, templates, microbatches, *, trace=False):
+    """Schedule the visits on the occupied stage and fabric resources."""
+    stages = len(templates)
+    visits, parents, _, last = pipeline_dependencies(policy, templates, microbatches)
     completions, causal_floor = {}, {}
     descendants, dependency_end = defaultdict(list), defaultdict(float)
     for key, before in parents.items():

@@ -110,6 +110,17 @@ entries:
   value: 100
   class: P
   justification: Converts fractional changes into percentage changes.
+- file: noblewoods/thermal_characterization.py
+  name: MAX_SERVICE_TRIALS
+  value: 6
+  class: D
+  justification: Bounds the number of schedule repricings under the shared electrothermal assessment budget of projected solver seconds (never elapsed time).
+- file: noblewoods/thermal_characterization.py
+  scope: sram_organization
+  name: banks
+  value: 1
+  class: D
+  justification: Describes the single-bank macro used by the compiled OpenRAM tier before replication.
 - file: noblewoods/mappers/schedule_search.py
   name: _DEFAULT_TRIALS
   value: 4
@@ -129,17 +140,37 @@ entries:
   name: QUERY_BUDGET_SECONDS
   value: 1.0
   class: D
-  justification: Limit an individual external symbolic query so one hard candidate cannot consume the whole interactive analysis budget.
+  justification: Limit an individual external symbolic query, in projected HayStack seconds, so one hard candidate cannot consume the whole interactive analysis budget.
+- file: noblewoods/cache_stream.py
+  name: QUERY_LAUNCH_SECONDS
+  value: 0.015
+  class: D
+  justification: Intercept of the projected HayStack query cost, least squares through the per-reference-count medians of the 57 distinct queries of the published cache examples (on_die_tagged_cache, fullstack_reference and the modulo whole decoder). Analysis budget only; no hardware quantity.
+- file: noblewoods/cache_stream.py
+  name: QUERY_SECONDS_PER_REFERENCE_PAIR
+  value: 0.0015
+  class: D
+  justification: Projected HayStack seconds per pair of emitted references, from the same fit (1 to 13 references, 0.03 to 0.49 s). It makes the analysis budget deterministic; no hardware quantity.
+- file: noblewoods/cache_stream.py
+  name: HANG_GUARD_SECONDS
+  value: 120.0
+  class: D
+  justification: Host hang guard only, over 100 times the largest query the 1 s projected per-query budget admits. Reaching it raises and publishes no result.
+- file: noblewoods/cache_stream.py
+  name: HANG_GUARD_MULTIPLE
+  value: 20
+  class: D
+  justification: Keep the hang guard well above a query's projection when an offline caller raises the per-query budget. Reaching it raises and publishes no result.
 - file: noblewoods/cache_traffic.py
   name: MAPPING_ANALYSIS_SECONDS
   value: 10.0
   class: D
-  justification: Cap symbolic work during tile search while reserving a separate budget for the selected mappings.
+  justification: Cap symbolic work during tile search, in projected HayStack seconds, while reserving a separate budget for the selected mappings.
 - file: noblewoods/cache_traffic.py
   name: SELECTED_ANALYSIS_SECONDS
   value: 20.0
   class: D
-  justification: Bound the selected mappings' external analysis within the whole-decoder acceptance budget, and disclose uncovered work at exhaustion.
+  justification: Bound the selected mappings' external analysis, in projected HayStack seconds, within the whole-decoder acceptance budget, and disclose bounded work at exhaustion.
 - file: noblewoods/cache_stream.py
   name: sets
   role: default
@@ -1943,9 +1974,21 @@ entries:
   class: D
   justification: identity / accumulator initialisation
 - file: noblewoods/evaluate.py
+  scope: _evaluate
+  name: default
+  value: 0
+  class: D
+  justification: identity / accumulator initialisation
+- file: noblewoods/evaluate.py
   scope: evaluate
   name: default
   value: 0
+  class: D
+  justification: identity / accumulator initialisation
+- file: noblewoods/evaluate.py
+  scope: _evaluate
+  name: f
+  value: 1
   class: D
   justification: identity / accumulator initialisation
 - file: noblewoods/evaluate.py
@@ -1955,9 +1998,21 @@ entries:
   class: D
   justification: identity / accumulator initialisation
 - file: noblewoods/evaluate.py
+  scope: _evaluate
+  name: hits
+  value: 0
+  class: D
+  justification: identity / accumulator initialisation
+- file: noblewoods/evaluate.py
   scope: evaluate
   name: hits
   value: 0
+  class: D
+  justification: identity / accumulator initialisation
+- file: noblewoods/evaluate.py
+  scope: _evaluate
+  name: lo,hi
+  value: 1
   class: D
   justification: identity / accumulator initialisation
 - file: noblewoods/evaluate.py
@@ -1967,9 +2022,21 @@ entries:
   class: D
   justification: identity / accumulator initialisation
 - file: noblewoods/evaluate.py
+  scope: _evaluate
+  name: misses
+  value: 0
+  class: D
+  justification: identity / accumulator initialisation
+- file: noblewoods/evaluate.py
   scope: evaluate
   name: misses
   value: 0
+  class: D
+  justification: identity / accumulator initialisation
+- file: noblewoods/evaluate.py
+  scope: _evaluate.on_die_share
+  name: None
+  value: 1
   class: D
   justification: identity / accumulator initialisation
 - file: noblewoods/evaluate.py
@@ -3581,25 +3648,31 @@ entries:
   class: D
   justification: Identity multiplier for the declared refresh timing.
 - file: noblewoods/dram_timing.py
-  scope: addressed_bandwidth
+  scope: _addressed_bandwidth
   name: refresh_scale
   value: 1
   class: D
   justification: Identity multiplier for the declared refresh timing.
 - file: noblewoods/dram_timing.py
   scope: addressed_bandwidth
+  name: refresh_scale
+  value: 1
+  class: D
+  justification: Identity multiplier for the declared refresh timing (memoizing entry point that forwards it unchanged).
+- file: noblewoods/dram_timing.py
+  scope: _addressed_bandwidth
   name: pseudochannels_per_instance
   value: 1
   class: D
   justification: Independent service is calculated for one addressed pseudochannel.
 - file: noblewoods/dram_timing.py
-  scope: addressed_bandwidth
+  scope: _addressed_bandwidth
   name: pseudochannels_per_channel
   value: 1
   class: D
   justification: Independent service counts one addressed pseudochannel before combining shared command demand.
 - file: noblewoods/dram_timing.py
-  scope: addressed_bandwidth
+  scope: _addressed_bandwidth
   name: instances
   value: 1
   class: D
@@ -3795,6 +3868,13 @@ entries:
   class: D
   justification: the reported key domain defaults to the sequence origin
 - file: noblewoods/evaluate.py
+  scope: _evaluate.apply_bank_service
+  name: get
+  role: default
+  value: 1
+  class: D
+  justification: a shared memory tier without separate SRAM geometry supplies one aggregate service region
+- file: noblewoods/evaluate.py
   scope: evaluate.apply_bank_service
   name: get
   role: default
@@ -3843,6 +3923,12 @@ entries:
   value: 1.0
   class: D
   justification: unit temperature leaves categorical logit scores unscaled by default
+- file: noblewoods/evaluate.py
+  scope: _evaluate.apply_bank_service
+  name: sources
+  value: 0
+  class: D
+  justification: the single coordinator begins in the first wave of each ordered memory phase
 - file: noblewoods/evaluate.py
   scope: evaluate.apply_bank_service
   name: sources
@@ -3975,6 +4061,12 @@ entries:
   class: D
   justification: The ungrouped cache geometry has one position per allocation row. Indexed groups declare their width.
 - file: noblewoods/evaluate.py
+  scope: _evaluate
+  name: _board_power_reserve_w
+  value: 0.0
+  class: D
+  justification: A standalone inference call has no additional serving-port reserve in its board budget.
+- file: noblewoods/evaluate.py
   scope: evaluate
   name: _board_power_reserve_w
   value: 0.0
@@ -4092,6 +4184,263 @@ entries:
   value: 1.0
   class: D
   justification: The ideal bandwidth study charges one standard prefetch per access at the rated interface ceiling.
+- file: noblewoods/thermal.py
+  scope: <module>
+  name: _FULL_SHARE
+  value: 1.0
+  class: D
+  justification: A component wholly assigned to one destination retains its full input power.
+- file: noblewoods/thermal.py
+  scope: <module>
+  name: '*_SENSITIVITY*'
+  value: 1.0
+  class: D
+  justification: A one-degree perturbation measures local sensitivity of the temperature and refresh inputs.
+- file: noblewoods/thermal.py
+  name: _RELATIVE_PERTURBATION
+  value: 0.1
+  class: D
+  justification: A dimensionless local re-evaluation step exercises the model without replacing the nominal inputs.
+- file: noblewoods/thermal.py
+  name: _MESH_SCREEN_C
+  value: 5.0
+  class: D
+  justification: Junction margins within five kelvin of the limit are solved again on a doubled mesh, so a
+    decision is never taken on a coarse estimate whose discretization error could reach the limit; margins
+    farther out are decided on the 32x32 package mesh, and a refined solve that does not fit the solver
+    budget leaves the design unqualified.
+- file: noblewoods/thermal.py
+  name: _MESH_TOLERANCE_C
+  value: 1.0
+  class: D
+  justification: A finer mesh must stabilize reported peaks to the chosen engineering precision for a near-threshold decision.
+- file: noblewoods/thermal.py
+  name: _SOLVE_BUDGET_S
+  value: 180
+  class: D
+  justification: Bounds the projected solver seconds of one package assessment, its clock search and the replays
+    that share it, with an explicit exhaustion result that does not depend on the host or its load.
+- file: noblewoods/thermal.py
+  name: _SENSITIVITY_BUDGET_S
+  value: 3000
+  class: D
+  justification: Caps the projected solver seconds of a requested matrix of independent closed-loop thermal
+    perturbations, applied in task order.
+- file: noblewoods/thermal.py
+  name: _SENSITIVITY_CASE_BUDGET_S
+  value: 1800
+  class: D
+  justification: Allows the finer-mesh sensitivity case to iterate its leakage within a separate finite budget of
+    projected solver seconds.
+- file: noblewoods/thermal.py
+  name: _SENSITIVITY_WORKERS
+  value: 2
+  class: D
+  justification: Limits how many resource-capped HotSpot replays share the host at once.
+- file: noblewoods/thermal.py
+  scope: PackageThermal.junctions
+  name: origin
+  value: 0.0
+  class: D
+  justification: The unshifted die coordinates use zero translation on both axes.
+- file: noblewoods/thermal_stack.py
+  scope: explicit_package_plates
+  name: sink_side_m
+  value: 4
+  class: D
+  justification: The numerical sink is two one-sided solver clearances wider on each side of the physical mesh.
+- file: noblewoods/thermal_wafer.py
+  scope: WaferThermal.assess
+  name: default
+  value: 0.0
+  class: D
+  justification: A zone modeled by a vertical tile column adds no separate local rise term.
+- file: noblewoods/thermal.py
+  name: _MAX_SOLVER_CELLS
+  value: 350000
+  class: D
+  justification: Caps the number of thermal cells including passive layers to bound solver resource use.
+- file: noblewoods/thermal.py
+  name: _MAX_CLOCK_TRIALS
+  value: 9
+  class: D
+  justification: Bounds the operating-point search with successive halvings and an explicit unqualified outcome.
+- file: noblewoods/thermal.py
+  scope: select_operating_point
+  name: nominal_factor
+  value: 1.0
+  class: D
+  justification: One is the unchanged clock divided by itself.
+- file: noblewoods/thermal.py
+  scope: memory_instance_shares
+  value: [1, 1.0]
+  class: D
+  justification: A single installed DRAM stack receives the entire priced access when no other address destination exists.
+- file: noblewoods/thermal.py
+  scope: PackageThermal.__init__
+  name: leakage_exponent
+  value: 1.0
+  class: D
+  justification: An exponent of one retains the characterized leakage temperature response.
+- file: noblewoods/thermal.py
+  scope: PackageThermal.place
+  name: destinations
+  value: 1.0
+  class: D
+  justification: The entire host-side receiver row dissipates at the host port.
+- file: noblewoods/thermal.py
+  scope: PackageThermal._assess_package
+  name: base_share
+  value: [0.0, 1.0]
+  class: D
+  justification: The two extreme fractions bound unknown allocation between HBM base and core heat sources.
+- file: noblewoods/thermal.py
+  scope: PackageThermal.assumptions
+  name: variants
+  value: 1.0
+  class: D
+  justification: One is the conservative full-share endpoint of the ambiguous thermal split.
+- file: noblewoods/thermal_wafer.py
+  scope: WaferThermal.assess
+  name: active_package_ranks
+  value: 1
+  class: D
+  justification: Each reticle mesh occupies one physical wafer and rank by design.
+- file: noblewoods/backends/hotspot.py
+  scope: run_hotspot
+  name: timeout_s
+  value: 180
+  class: D
+  justification: Caps the default external execution time for a standalone solver invocation.
+- file: noblewoods/backends/hotspot.py
+  scope: <module>
+  name: _GRID_CACHE_BYTES
+  value: [32, 20]
+  class: D
+  justification: Bounds memory retained by the process-local steady grid cache.
+- file: noblewoods/backends/hotspot.py
+  scope: LinearResponse.__init__
+  value: [180, 1000000]
+  class: D
+  justification: Bounds time and stored grid cells across basis responses for an archived stack.
+- file: noblewoods/thermal_leakage.py
+  scope: <module>
+  name: '*TOL*'
+  value: [0.02, 1e-4, 1e-12]
+  class: D
+  justification: Two solver print units for temperature, a relative leakage bracket budget, and a floating-point ledger reconciliation tolerance.
+- file: noblewoods/thermal_leakage.py
+  scope: <module>
+  name: MAX_ITERATIONS
+  value: 20
+  class: D
+  justification: Bounds the numerical leakage feedback loop and leaves an explicit indeterminate status on exhaustion.
+- file: noblewoods/thermal_leakage.py
+  scope: balance
+  name: solver_runs
+  value: 1
+  class: D
+  justification: A fixed power map needs one steady solution when no leakage feedback applies.
+- file: noblewoods/thermal_stack.py
+  scope: Die
+  name: stack_dice
+  value: 1
+  class: D
+  justification: A physical die record describes one silicon die unless it describes a resolved stack.
+- file: noblewoods/thermal_stack.py
+  scope: _package_dies
+  name: "get('ranks_per_package')"
+  value: 1
+  class: D
+  justification: A single physical package record denotes one rank unless it declares replication.
+- file: noblewoods/thermal_stack.py
+  scope: _package_dies
+  name: "get('instances')"
+  value: 1
+  class: D
+  justification: A single physical memory record denotes one instance unless it declares replication.
+- file: noblewoods/backends/hotspot.py
+  name: _SOLVER_ADDRESS_SPACE_BYTES
+  value: [4, 30]
+  class: D
+  justification: Four binary gibibytes are the smallest address space given to a solver subprocess; they
+    hold the 32x32 generated package solve (60,416 cells, under 0.5 GiB resident) with its libraries.
+    Finer meshes get the fill-scaled bound of _solver_address_space.
+- file: noblewoods/backends/hotspot.py
+  name: _SOLVER_MEASURED_CELLS
+  value: 241664
+  class: D
+  justification: Cell count of the 64x64 generated fabric_hbm package (57 layers plus spreader and sink)
+    whose HotSpot solve anchors the solver address-space bound.
+- file: noblewoods/backends/hotspot.py
+  name: _SOLVER_MEASURED_BYTES
+  value: [3646820, 10]
+  class: D
+  justification: Peak resident memory (ru_maxrss) of the HotSpot 7.0 SuperLU solve of that 64x64 package
+    mesh on a cluster node. On the 32x32 mesh the peak address space is 1.32 times the peak resident memory, inside
+    the SuperLU expansion step applied to the bound.
+- file: noblewoods/backends/hotspot.py
+  name: _SOLVER_FILL_EXPONENT
+  value: [4, 3]
+  class: D
+  justification: LU fill of a nested-dissection ordering of a three-dimensional grid grows as n to the
+    four-thirds; SuperLU here uses the minimum-degree ordering of A plus its transpose.
+- file: noblewoods/backends/hotspot.py
+  name: _SUPERLU_EXPAND
+  value: 1.5
+  class: D
+  justification: SuperLU grows a full L or U array by its EXPAND factor 1.5, so a mesh slightly larger
+    than the measured one may need one further expansion.
+- file: noblewoods/backends/hotspot.py
+  name: _SOLVER_MEASURED_SECONDS
+  value: 133
+  class: D
+  justification: Wall time of the same measured 64x64 HotSpot 7.0 solve on a cluster node. It is one anchor of
+    the projected solver seconds that the qualification budget charges, so the budget never reads the clock of
+    the current run and the same input exhausts it at the same solve on every host.
+- file: noblewoods/backends/hotspot.py
+  name: _SOLVER_COARSE_CELLS
+  value: 60416
+  class: D
+  justification: Solver cells of the 32x32 mesh of the same generated package, 57 layers plus spreader and sink,
+    the second anchor of the projected solver seconds.
+- file: noblewoods/backends/hotspot.py
+  name: _SOLVER_COARSE_SECONDS
+  value: 4.5
+  class: D
+  justification: Median wall time of 96 HotSpot 7.0 solves of that 32x32 mesh on idle 8-core cluster nodes
+    (range 4.47 to 4.79 s), the second anchor of the projected solver seconds.
+- file: noblewoods/backends/hotspot.py
+  name: _HANG_GUARD_FACTOR
+  value: 20
+  class: D
+  justification: A HotSpot process is stopped only after twenty times its projected seconds. The guard is a host
+    safety stop for a stalled process, not a qualification budget; when it fires the command reports an error and
+    publishes no verdict.
+- file: noblewoods/backends/hotspot.py
+  name: _HANG_GUARD_FLOOR_S
+  value: 3600
+  class: D
+  justification: The host hang guard is never shorter than one hour, more than ten times the projected seconds of
+    the largest mesh the solver cell cap admits, so a loaded host is not mistaken for a stalled solve.
+- file: noblewoods/backends/hotspot.py
+  name: _RESPONSE_BUDGET_S
+  value: 180
+  class: D
+  justification: Projected solver seconds for the per-power-key runs of one archived linear response, the same
+    bound as one package assessment, with an explicit exhaustion error.
+- file: noblewoods/backends/hotspot.py
+  scope: '*'
+  role: default
+  name: steps
+  value: 1
+  class: D
+  justification: A steady solve is one power map; a transient trace states its number of steps.
+- file: noblewoods/backends/hotspot.py
+  name: _SOLVER_OUTPUT_BYTES
+  value: [64, 20]
+  class: D
+  justification: Sixty-four binary mebibytes bound the maximum size of an individual solver output file.
 - file: noblewoods/ir.py
   scope: VectorAccess
   name: values_per_index
@@ -4359,8 +4708,701 @@ entries:
   value: 13
   class: D
   justification: At the reduced magnitude of at most one third, the thirteenth-power truncation has a remainder below 1.1e-8. The retained binary32 recipe passes its independent Decimal accuracy check.
+- file: noblewoods/dram_temperature.py
+  scope: <module>
+  name: _GIBIT_BYTES
+  value: 27
+  class: D
+  justification: One gibibit contains two to the power of thirty bits, or two to the power of twenty-seven bytes.
+- file: noblewoods/thermal_links.py
+  scope: <module>
+  name: _TEMP_TOL_C
+  value: 0.02
+  class: D
+  justification: Two temperature print increments bound convergence of the coupled link and package iteration.
+- file: noblewoods/thermal_links.py
+  scope: <module>
+  name: maxsize
+  value: 256
+  class: D
+  justification: Bounds the number of installed link designs retained by the process-local sizing cache.
+- file: noblewoods/thermal_transient.py
+  scope: <module>
+  name: _MAX_ITERATIONS
+  value: 20
+  class: D
+  justification: Bounds the number of conductivity fixed-point trials before reporting an unqualified solve.
+- file: noblewoods/thermal_transient.py
+  scope: <module>
+  name: _K_REL_TOL
+  value: 0.0001
+  class: D
+  justification: Relative conductivity convergence tolerance for the temperature-dependent material iteration.
+- file: noblewoods/thermal_transient.py
+  scope: <module>
+  name: _MAX_GRID_SAMPLES
+  value: 2000000
+  class: D
+  justification: Bounds the product of trace length and mesh cell count before allocating or parsing transient grids.
+- file: noblewoods/thermal_transient.py
+  scope: <module>
+  name: _HOTSPOT_MAX_UNITS
+  value: 8192
+  class: D
+  justification: HotSpot v7.0 flp.h sets the maximum count of power-trace block names.
+- file: noblewoods/thermal_transient.py
+  scope: <module>
+  name: _HOTSPOT_LINE_SIZE
+  value: 65536
+  class: D
+  justification: HotSpot v7.0 util.h sets the input parser line capacity in bytes.
+- file: noblewoods/thermal_transient.py
+  scope: <module>
+  name: _HOTSPOT_C_FACTOR
+  value: 0.333
+  class: D
+  justification: HotSpot v7.0 temperature.h defines the capacity multiplier applied by getcap in RCutil.c.
+- file: noblewoods/thermal_transient.py
+  scope: grid_inputs
+  name: rel_tol
+  values: [0.00000001, 0.000000000001]
+  class: D
+  justification: Bounds floating-point rectangle coverage and power conservation errors in the rasterized mesh.
+- file: noblewoods/thermal_transient.py
+  scope: scheduled_heat
+  value: -0.000000000001
+  class: D
+  justification: Allows a relative roundoff residual when subtracting placed heat from an operation ledger.
+- file: silicon/links.py
+  scope: design_link
+  name: copper_r_scale
+  value: 1.0
+  class: D
+  justification: The nominal channel uses the reference copper resistance unchanged when no temperature correction is applied.
+- file: noblewoods/clock_domains.py
+  scope: <module>
+  name: _MIN_FIFO_DEPTH
+  role: assign
+  value: 4
+  class: D
+  justification: Two synchronizer edges, one flag cycle and one phase cycle give four periods per side. The slower clock times the sum of both periods is at least one, so depth doubling can start at four.
+- file: noblewoods/clock_domains.py
+  scope: Bridge
+  name: saturation_fraction
+  role: field
+  value: 1.0
+  class: D
+  justification: The default leaves the clock rate unscaled. FIFO construction replaces it with the lowest ready fraction across the installed directions.
+- file: noblewoods/clock_domains.py
+  scope: _stream_lanes
+  name: saturation
+  role: default
+  value: 1.0
+  class: D
+  justification: One word per lane per slow-clock cycle gives width times clock before applying a supplied ready fraction.
+- file: noblewoods/clock_domains.py
+  scope: _parallelism
+  name: saturation
+  role: default
+  value: 1.0
+  class: D
+  justification: An omitted fraction leaves the per-lane word rate unchanged when calculating how many lanes meet the endpoint demand.
+- file: noblewoods/clock_domains.py
+  scope: _descriptor_window
+  name: "get('minimum_outstanding_transactions')"
+  role: default
+  value: 0
+  class: D
+  justification: A missing outstanding count fails the positive-credit check and disables the posted-read window.
+- file: noblewoods/clock_domains.py
+  scope: _descriptor_window
+  name: "get('nominal_round_trip_s')"
+  role: default
+  value: 0
+  class: D
+  justification: A missing round-trip time fails the positive-duration check and disables the posted-read window.
+- file: noblewoods/clock_domains.py
+  scope: stitch_carrier_windows
+  name: repeats
+  role: default
+  value: 1
+  class: D
+  justification: The traversal initially visits each top-level recipe once and multiplies that count by each nested repeat.
+- file: noblewoods/clock_domains.py
+  scope: stitch_fifo_times.crossing
+  name: get
+  role: default
+  line: 1566
+  value: 1.0
+  class: D
+  justification: A bridge without a service multiplier keeps its original packet time before the memory-clock and wafer-tick conversion.
+- file: noblewoods/clock_domains.py
+  scope: <module>
+  name: _STITCH_SCHEDULE_LIMIT
+  role: assign
+  line: 1538
+  value: 4096
+  class: D
+  justification: Solver budget for the wafer-stitch packet schedule memo, not a physical value; it bounds the cache's memory and never changes a result, because a schedule missing from the memo is recomputed.
+- file: noblewoods/clock_domains.py
+  scope: FIFOLeg
+  name: stripes
+  role: field
+  value: 1
+  class: D
+  justification: An unstriped visit multiplies each lane's exact word demand by one.
+- file: noblewoods/clock_domains.py
+  scope: FIFOFlow
+  name: repeats
+  role: field
+  value: 1
+  class: D
+  justification: Each flow contributes its fill and service once unless its schedule supplies a repeat count.
+- file: noblewoods/clock_domains.py
+  scope: FIFOFlow
+  name: posted_reads
+  role: field
+  value: 0
+  class: D
+  justification: The empty posted-read count leaves a flow on the serial descriptor service path.
+- file: noblewoods/clock_domains.py
+  scope: charges
+  name: get
+  role: default
+  line: 1744
+  value: 1.0
+  class: D
+  justification: A missing perturbation multiplies the sum of bridge startup and group service by unity.
+- file: noblewoods/clock_domains.py
+  scope: fifo_stream_times
+  name: logic
+  role: default
+  value: 1.0
+  class: D
+  justification: The default multiplies each logic endpoint frequency by unity, preserving its configured clock.
+- file: noblewoods/clock_domains.py
+  scope: fifo_stream_times
+  name: memory
+  role: default
+  value: 1.0
+  class: D
+  justification: The default multiplies each memory endpoint frequency by unity, preserving its configured clock.
+- file: noblewoods/clock_domains.py
+  scope: fifo_stream_times
+  name: get
+  role: default
+  line: 1776
+  value: 1.0
+  class: D
+  justification: In the absence of a component perturbation, packet fill and interval retain their computed durations.
+- file: noblewoods/clock_domains.py
+  scope: fifo_stream_times
+  name: get
+  role: default
+  line: 1793
+  value: 1.0
+  class: D
+  justification: The first group already counted in fill is subtracted at the ordinary group duration unless the component is scaled.
+- file: noblewoods/clock_domains.py
+  scope: fifo_stream_times
+  name: get
+  role: default
+  line: 1813
+  value: 1.0
+  class: D
+  justification: An omitted perturbation leaves both descriptor startup and its remaining group service at their computed durations.
+- file: noblewoods/clock_domains.py
+  scope: fifo_stream_times
+  name: default
+  role: kwarg
+  line: 1827
+  value: 0.0
+  class: D
+  justification: An empty set of returning payload fills adds zero seconds to the read-credit reuse time.
+- file: noblewoods/clock_domains.py
+  scope: fifo_stream_times
+  name: default
+  role: kwarg
+  line: 1830
+  value: 0.0
+  class: D
+  justification: An empty set of directed payload loads contributes zero occupied time to the carrier window.
+- file: noblewoods/clock_domains.py
+  scope: _bridges.payload
+  name: default
+  role: kwarg
+  line: 759
+  value: 0.0
+  class: D
+  justification: A crossing direction whose memory states neither a payload rate nor a port ceiling carries no stream in that direction, so it installs no FIFO lanes for it.
+- file: noblewoods/clock_domains.py
+  scope: memory_handoff_service
+  name: logic
+  role: default
+  value: 1.0
+  class: D
+  justification: A probe without logic clock scaling prices the handoff at the installed logic frequency.
+- file: noblewoods/clock_domains.py
+  scope: memory_handoff_service
+  name: memory
+  role: default
+  value: 1.0
+  class: D
+  justification: A probe without memory clock scaling prices the handoff at the installed memory frequency.
+- file: noblewoods/evaluate.py
+  scope: _record_clock_collective
+  name: stripes
+  role: default
+  value: 1
+  class: D
+  justification: One representative message per round gives a single stripe unless the collective supplies its own striping.
+- file: noblewoods/evaluate.py
+  scope: _kernel_terms
+  name: get
+  role: default
+  line: 1946
+  value: 1.0
+  class: D
+  justification: Multiplying occupied transfer time by unity preserves the installed rate for resources outside the stack's stream partition.
+- file: noblewoods/evaluate.py
+  scope: _kernel_terms
+  name: default
+  role: kwarg
+  line: 2174
+  value: 0.0
+  class: D
+  justification: An endpoint copy without any non-crossing resource visits contributes zero carrier service before causal completion is applied.
+- file: noblewoods/fabric_collectives.py
+  scope: _placed_serialization
+  name: default
+  role: kwarg
+  value: 0.0
+  class: D
+  justification: With no port loads, zero seconds lets the directed edge serialization alone set the maximum.
+- file: noblewoods/fabric_collectives.py
+  scope: placed_collective
+  name: latency_us
+  role: kwarg
+  value: 0.0
+  class: D
+  justification: In alpha-beta timing, setting the startup coefficient to zero isolates the occupied serialization term while the original cost retains startup.
+- file: noblewoods/power_delivery.py
+  scope: ScheduledGrid.summarize
+  name: "get('board')"
+  role: default
+  value: 0.0
+  class: D
+  justification: A phase with no board entry adds zero scheduled board watts to the peak calculation.
+- file: noblewoods/serving_transport.py
+  scope: TransferLeg
+  name: messages
+  role: field
+  value: 0
+  class: D
+  justification: A leg without adapter packetization starts with an empty message list and therefore zero adapter messages.
+- file: noblewoods/serving_transport.py
+  scope: TransferLeg
+  name: pacing_floor_s
+  role: field
+  value: 0.0
+  class: D
+  justification: The floor contributes max of zero and the floor minus service time, so zero seconds leaves every nonnegative service time unchanged.
+- file: noblewoods/thermal.py
+  scope: PackageThermal.rail_envelope
+  name: base_share
+  role: kwarg
+  value: 0.0
+  class: D
+  justification: For base fraction s, the stack receives share one minus s. At zero the entire unresolved rail term lands on the stack.
+- file: noblewoods/thermal.py
+  scope: PackageThermal.rail_envelope
+  name: base_share
+  role: kwarg
+  value: 1.0
+  class: D
+  justification: At unit base share the entire unresolved rail term lands on the base. The two endpoints bound each block's affine heat assignment.
+- file: noblewoods/thermal.py
+  scope: PackageThermal.assess
+  name: default
+  role: kwarg
+  line: 448
+  value: 0.0
+  class: D
+  justification: When no active rank appears in the scheduled groups, its peak scheduled grid-loss contribution is zero watts.
+- file: noblewoods/thermal_characterization.py
+  scope: nominal_logic_timing
+  name: None
+  role: expr
+  line: 58
+  value: 25
+  class: D
+  justification: The receipt must match the baseline Liberty nominal temperature recorded in data/openroad/nangate45_inverter_nominal.json before the timing errors can be compared at that operating point.
+- file: noblewoods/thermal_characterization.py
+  scope: nominal_logic_timing
+  name: None
+  role: expr
+  line: 69
+  value: 25
+  class: D
+  justification: The nominal Celsius row identified by the reference characterization is the row whose Liberty digest must equal the qualified timing library digest.
+- file: noblewoods/thermal_characterization.py
+  scope: nominal_logic_timing
+  name: temperature_c
+  role: dictval
+  value: 25
+  class: D
+  justification: The report labels the timing errors with the qualified reference temperature recorded in data/openroad/nangate45_inverter_nominal.json.
+- file: noblewoods/thermal_transient.py
+  scope: power_phases
+  name: events
+  role: expr
+  value: 0.0
+  class: D
+  justification: A trace begins at elapsed time zero, so an explicit boundary includes idle time before the first visit in the phase integral.
 - file: noblewoods/packaging_compare.py
   name: DECODE_BATCHES
   values: [1, 16]
   class: D
   justification: Evaluate a single decode sequence and a sixteen-sequence batch as declared workload cases. Users can select the batch sizes with the comparison command.
+- file: noblewoods/chip_assembly.py
+  scope: clock_distribution
+  name: activity
+  role: kwarg
+  value: 1.0
+  class: P
+  justification: A clock net toggles on every cycle, so its switching activity is one transition pair per cycle by definition.
+- file: noblewoods/clock_htree.py
+  scope: <module>
+  name: maxsize
+  role: kwarg
+  value: 1
+  class: D
+  justification: The module reads one Liberty clock-buffer record, so the cache holds exactly one entry.
+- file: noblewoods/clock_htree.py
+  scope: clock_cell
+  role: expr
+  value: 100
+  class: P
+  justification: The Liberty slew thresholds are recorded in percent of the supply; dividing by 100 converts them to fractions for the RC ramp ln((1-lo)/(1-hi)).
+- file: noblewoods/clock_htree.py
+  scope: Edge
+  name: pin_ff
+  role: field
+  value: 0.0
+  class: D
+  justification: A wire with no pin at its end carries no pin capacitance; sink edges set their pin load.
+- file: noblewoods/clock_htree.py
+  scope: repeater_pitch_um
+  role: expr
+  value: 5
+  class: D
+  justification: Golden-section search ratio (sqrt(5)-1)/2 for the least-delay-per-length repeater pitch.
+- file: noblewoods/clock_htree.py
+  scope: _branches
+  role: expr
+  value: 3
+  class: D
+  justification: Region boxes are (x0, y0, x1, y1); axis + 3 is the slice start after the upper coordinate being replaced by the cut.
+- file: noblewoods/clock_htree.py
+  scope: _time
+  name: pending
+  role: assign
+  value: 1
+  class: D
+  justification: The root buffer is stage level one; each buffer below adds one level.
+- file: noblewoods/clock_htree.py
+  scope: _time
+  name: buffers
+  role: dictval
+  value: 0
+  class: D
+  justification: A stage-level row starts with no buffers counted.
+- file: noblewoods/clock_htree.py
+  scope: _time
+  name: max_load_ff
+  role: dictval
+  value: 0.0
+  class: D
+  justification: A stage-level row starts with zero worst load before its buffers are added.
+- file: noblewoods/clock_htree.py
+  scope: _time
+  name: max_output_transition_ps
+  role: dictval
+  value: 0.0
+  class: D
+  justification: A stage-level row starts with zero worst output transition before its buffers are added.
+- file: noblewoods/chip_model.py
+  scope: <module>
+  name: RUDY_TILE_UM
+  value: 100.0
+  class: D
+  justification: Numerical analysis tile of the RUDY wiring-demand estimate; each net is spread over at least one tile in each direction and the tile only sets the resolution of the demand map.
+- file: noblewoods/chip_model.py
+  scope: <module>
+  name: MAX_PERIODIC_NODES
+  value: 4096
+  class: D
+  justification: Bounds the order of the dense periodic-mesh matrices so two of them occupy at most 256 MiB (4096^2 x 8 B x 2).
+- file: noblewoods/chip_model.py
+  scope: pad_cell_mesh
+  name: node_um
+  role: default
+  value: 2.5
+  class: D
+  justification: Strap node spacing of the explicit PDN mesh discretisation; noblewoods/derivations/chip_grid.py reports the peak drop against this spacing in its discretisation sweep.
+- file: noblewoods/floorplan_network.py
+  scope: wire_loads
+  name: bytes
+  role: dictval
+  value: 0.0
+  class: D
+  justification: Accumulator start; a shared wire carries no bytes before any edge load is added.
+- file: noblewoods/latency.py
+  scope: _Simulation._start
+  name: occupied_seconds
+  role: kwarg
+  value: 0.0
+  class: D
+  justification: Accumulator start of the per-transfer service ledger before any timed payload is charged.
+- file: noblewoods/latency.py
+  scope: _Simulation._start
+  name: started_payload_bytes
+  role: kwarg
+  value: 0.0
+  class: D
+  justification: Accumulator start of the per-transfer service ledger before any timed payload is charged.
+- file: noblewoods/latency.py
+  scope: _Simulation._start
+  name: service_energy_j
+  role: kwarg
+  value: 0.0
+  class: D
+  justification: Accumulator start of the per-transfer service ledger before any timed payload is charged.
+- file: noblewoods/pipeline_design.py
+  scope: _stage_billing
+  name: relay_bytes
+  role: default
+  value: 0
+  class: D
+  justification: A stage billed without a relay forwards no relayed bytes.
+- file: noblewoods/pipeline_design.py
+  scope: _power_limits
+  name: board_reserve_w
+  role: default
+  value: 0.0
+  class: D
+  justification: Without a declared board power reserve the whole board power limit is available to the ranks.
+- file: noblewoods/pipeline_design.py
+  scope: _visit_templates
+  name: "get('_board_power_reserve_w')"
+  role: default
+  value: 0.0
+  class: D
+  justification: Without a declared board power reserve the whole board power limit is available to the ranks.
+- file: noblewoods/pipeline_design.py
+  scope: evaluate_pipeline
+  name: "get('_board_power_reserve_w')"
+  role: default
+  value: 0.0
+  class: D
+  justification: Without a declared board power reserve the whole board power limit is available to the ranks.
+- file: noblewoods/serving.py
+  scope: _chunk_handoff_prefix.one_group
+  name: microbatches
+  role: kwarg
+  value: 1
+  class: D
+  justification: The handoff geometry of one data-parallel group is priced for a single microbatch.
+- file: noblewoods/serving.py
+  scope: _ordinary
+  name: microbatches
+  role: kwarg
+  value: 1
+  class: D
+  justification: The admission scenario prices one call, so its parallelism carries a single microbatch.
+- file: noblewoods/serving.py
+  scope: _ordinary
+  name: timing_weight
+  role: kwarg
+  value: 1
+  class: D
+  justification: Aggregated fixed operation time enters the row once, as a unit weight.
+- file: noblewoods/serving_serdes.py
+  scope: characterize_port
+  name: rel_tol
+  role: kwarg
+  value: 1.0e-12
+  class: D
+  justification: Allows floating-point roundoff when comparing the serial lane rate with the word clock times the mux ratio.
+- file: noblewoods/serving_shards.py
+  scope: price_shards*
+  name: default
+  role: kwarg
+  value: 0.0
+  class: D
+  justification: The maximum over an empty set of legs or wires is zero time or energy.
+- file: noblewoods/serving_shards.py
+  scope: price_shards
+  name: event_count
+  role: dictval
+  value: 0
+  class: D
+  justification: A standby range cost adds no events, time or energy of its own; only its installed power is charged.
+- file: noblewoods/serving_shards.py
+  scope: price_shards
+  name: local_added_s
+  role: dictval
+  value: 0.0
+  class: D
+  justification: A standby range cost adds no events, time or energy of its own; only its installed power is charged.
+- file: noblewoods/serving_shards.py
+  scope: price_shards
+  name: local_added_j
+  role: dictval
+  value: 0.0
+  class: D
+  justification: A standby range cost adds no events, time or energy of its own; only its installed power is charged.
+- file: noblewoods/serving_shards.py
+  scope: price_shards
+  name: source
+  role: dictval
+  value: 0
+  class: D
+  justification: Each clock-crossing endpoint enters the adapter handoff with zero additional relay hops.
+- file: noblewoods/serving_shards.py
+  scope: price_shards
+  name: target
+  role: dictval
+  value: 0
+  class: D
+  justification: Each clock-crossing endpoint enters the adapter handoff with zero additional relay hops.
+- file: noblewoods/serving_simulation.py
+  scope: simulate_graph
+  name: maxsize
+  role: kwarg
+  value: 16
+  class: D
+  justification: Bounds memory occupied by cached pipeline profiles during load simulation.
+- file: noblewoods/serving_simulation.py
+  scope: simulate_graph.pipeline_profile
+  name: microbatches
+  role: kwarg
+  value: 1
+  class: D
+  justification: The admission scenario prices one call, so its parallelism carries a single microbatch.
+- file: noblewoods/serving_transport.py
+  scope: _placed_adapters
+  name: "get('phy_leakage_w')"
+  role: default
+  value: 0.0
+  class: D
+  justification: A port without a characterized PHY adds no leakage beyond its declared idle power.
+- file: noblewoods/spec.py
+  scope: LinkModel
+  name: copper_r_scale
+  value: 1.0
+  class: D
+  justification: The nominal channel uses the reference copper resistance unchanged when no temperature correction is applied.
+- file: noblewoods/thermal.py
+  scope: PackageThermal.assess
+  name: default
+  role: kwarg
+  value: 0.0
+  class: D
+  justification: The peak grid loss over no active ranks is zero.
+- file: noblewoods/thermal_links.py
+  scope: reprice
+  name: nominal
+  role: dictval
+  value: 0.0
+  class: D
+  justification: The nominal conductor keeps its corner resistance, so its temperature coefficient is zero at the corner reference temperature.
+- file: noblewoods/backends/mesh_assembly.py
+  scope: <module>
+  name: SITE_WIDTH_UM
+  value: 0.19
+  class: P
+  justification: NanGate45 placement site width, SITE FreePDK45_38x28_10R_NP_162NW_34O SIZE 0.19 BY 1.4 in flow/platforms/nangate45/lef/NangateOpenCellLibrary.tech.lef (OpenROAD-flow-scripts, sha256 834a79295054cd4209178d1bade67c353863c47bb4b3c22ee38b862b7cec37f2).
+- file: noblewoods/backends/mesh_assembly.py
+  scope: <module>
+  name: ROW_HEIGHT_UM
+  value: 1.4
+  class: P
+  justification: NanGate45 placement row height, SITE FreePDK45_38x28_10R_NP_162NW_34O SIZE 0.19 BY 1.4 in flow/platforms/nangate45/lef/NangateOpenCellLibrary.tech.lef (OpenROAD-flow-scripts, sha256 834a79295054cd4209178d1bade67c353863c47bb4b3c22ee38b862b7cec37f2).
+- file: noblewoods/backends/mesh_assembly.py
+  scope: <module>
+  name: HALF
+  value: 0.5
+  class: P
+  justification: A full-swing node draws C V^2 from the supply per charge and discharge pair, so each transition costs one half C V^2.
+- file: noblewoods/backends/mesh_assembly.py
+  scope: compose
+  name: tech
+  role: default
+  class: D
+  justification: The routed blocks use the NanGate45 library, so wires and repeaters are priced with the matching 45 nm technology preset.
+- file: noblewoods/backends/mesh_assembly.py
+  scope: compose
+  name: default
+  role: kwarg
+  value: 0.0
+  class: D
+  justification: The boundary setup bound over no joined paths is zero.
+- file: noblewoods/backends/mesh_assembly.py
+  scope: _toggles
+  name: depth
+  role: default
+  value: 0
+  class: D
+  justification: Recursion starts at the top toggle group.
+- file: noblewoods/backends/openroad_vector.py
+  scope: <module>
+  name: FMA_SOURCE_OPERANDS
+  role: assign
+  value: 3
+  class: P
+  justification: FPnew's fpnew_top declares localparam NUM_OPERANDS = 3 source operands per lane per issue (upstream cvfpu fpnew_top.sv line 29, fetched by the physical flow into physical/openroad/upstream/cvfpu; the FMA's a x b + c); used only as the labelled datapath upper bound on memory operands per issue.
+- file: noblewoods/serving_simulation.py
+  scope: <module>
+  name: seconds
+  role: kwarg
+  value: 0.0
+  class: D
+  justification: An endpoint without a stage adds no stream and no boundary delay, so its stream record holds zero seconds (definition).
+- file: noblewoods/backends/hotspot.py
+  scope: SuperposedSteady.__init__
+  name: max_missing
+  value: 16
+  class: D
+  justification: Solver work limit, not a physical value. A superposed request may need at most this many new unit-power fields before it is solved exactly instead; either way the answer is the same linear steady state (within the 0.01 K printed grid, tests/test_backend_hotspot.py::test_superposed_steady_matches_exact_solves), and the qualification budget is charged one exact solve per request regardless.
+- file: noblewoods/backends/hotspot.py
+  scope: SuperposedSteady.__init__
+  name: max_anchors
+  value: 4
+  class: D
+  justification: Memory bound on the exact anchor solves kept per stack for superposition; a discarded anchor only means a later request is solved exactly, and the qualification budget charge does not depend on it.
+- file: noblewoods/backends/hotspot.py
+  scope: <module>
+  name: _DEFAULT_JOBS
+  value: 4
+  class: D
+  justification: Default number of concurrent HotSpot processes for independent unit-power solves (overridden by NOBLEWOODS_HOTSPOT_JOBS); bounds memory when many evaluations run side by side and changes no result, since each solve is an independent deterministic process.
+- file: noblewoods/backends/hotspot.py
+  scope: <module>
+  name: _MAX_FIELDS
+  value: 256
+  class: D
+  justification: Memory bound on unit-power fields stored per stack (one float32 value per mesh cell each); past it a request is solved exactly, which gives the same steady state.
+- file: noblewoods/dram_timing.py
+  scope: <module>
+  name: _ADDRESSED_RESULT_LIMIT
+  value: 4096
+  class: D
+  justification: Memory bound on the exact-input addressed DRAM bandwidth memo, not a physical value; an evicted entry is recomputed from the same inputs and gives the same result.
+- file: noblewoods/clock_htree.py
+  scope: <module>
+  name: CTS_CLUSTER_EFFORT
+  role: assign
+  value: 10
+  class: P
+  justification: TritonCTS sink clustering reserves leaf groups at an electrical effort of ten buffer inputs (OpenROAD 93e80ffb10 cts/src/SinkClustering.h line 117), the reference CTS the tree follows.

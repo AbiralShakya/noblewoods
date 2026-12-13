@@ -159,10 +159,21 @@ def evaluate_point(path, phase, clock, prefill_context=None, batch=None):
         return {**base, "feasible": False, "error": portable_diagnostic(error), "schedule": error.schedule}
     except EvaluationError as error:
         return {**base, "feasible": False, "error": portable_diagnostic(error)}
+    except TimeoutError:
+        raise  # A host hang guard (HotSpot, HayStack or Timeloop) stopped a tool: no row for this point.
     except (OSError, ValueError, TypeError, KeyError) as error:
         return {**base, "feasible": False, "error": portable_diagnostic(error),
                 "schedule": {"status": "invalid_input"}}
     metrics = result["results"]
+    if metrics["feasible"] is None:
+        # The design command withholds this point: report the same nominal
+        # counterfactual and its reason, not an infeasibility.
+        thermal = result["constraints"].get("thermal") or {}
+        reasons = (metrics.get("unverified_reasons") or result["constraints"].get("unverified_reasons")
+                   or [thermal.get("reason") or thermal.get("allowed_power_scale_reason") or "see design constraints"])
+        return {**base, "feasible": None, "metrics_scope": metrics.get("metrics_scope"),
+                "nominal_tokens_per_s": metrics.get("tokens_per_s"), "step_time_s": metrics.get("step_time_s"),
+                "thermal_model": thermal.get("model"), "error": "; ".join(reasons)}
     if not metrics["feasible"]:
         return {**base, "feasible": False, "error": "; ".join(result["constraints"].get("infeasibility_reasons") or ["see design constraints"])}
     ranks = result["workload"]["active_ranks"]
@@ -336,7 +347,8 @@ def tables(report):
                 "|---|---:|---:|---:|---|"]
         for row in subset:
             if not row["feasible"]:
-                out.append(f"| {row['label']} | infeasible | | | {row['error']} |")
+                verdict = "unqualified" if row["feasible"] is None else "infeasible"
+                out.append(f"| {row['label']} | {verdict} | | | {row['error']} |")
                 continue
             neck = row["bottleneck"]
             share = f"{neck['share_of_step']:.0%}" if neck["share_of_step"] is not None else "n/a"

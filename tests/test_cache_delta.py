@@ -14,7 +14,8 @@ import pytest
 from cache_reference import replay
 
 from noblewoods.cache_stream import Affine, AffineAnalysisTimeout, AffineCounterError, Demand, Scan
-from noblewoods.cache_traffic import CacheAccounting
+from noblewoods import cache_stream
+from noblewoods.cache_traffic import BUDGET_EXHAUSTED, QUERY_OVER_BUDGET, CacheAccounting
 from noblewoods.design import _read_mapping, evaluate_config, inspect_config
 from noblewoods.dram_timing import memory_access_directions
 from noblewoods.ir import Access, AddressSpan, Op, Tensor, Workload
@@ -111,12 +112,13 @@ def test_affine_budget_bounds_search_and_selected_analysis_independently(monkeyp
     calls = []
 
     def timeout(*args, **kwargs):
+        # Each refused query charges 30 projected seconds, more than either whole-call budget.
         calls.append(1)
+        cache_stream.analysis_budget.get().remaining -= 30
         raise AffineAnalysisTimeout("test query timeout")
 
     monkeypatch.setattr("noblewoods.cache_traffic.count_affine", timeout)
     monkeypatch.setattr("noblewoods.cache_traffic._engine", lambda: "haystack")
-    monkeypatch.setattr("noblewoods.cache_traffic.monotonic", lambda: len(calls) * 30)
     for record in (False, False, True, True):
         traffic, _ = ledger.apply(op, demand, record=record)
         assert traffic["tagged"]["x"].read_bytes == 24
@@ -125,7 +127,7 @@ def test_affine_budget_bounds_search_and_selected_analysis_independently(monkeyp
     assert report["candidate_analysis_timeouts"] == report["analysis_timeouts"] == 1
     assert not report["uncovered_reasons"]
     assert report["affine_windows"] == {"eligible": 2, "bounded": 2}
-    assert report["bounded_reasons"] == {"HayStack query timed out": 1, "whole-call analysis budget exhausted": 1}
+    assert report["bounded_reasons"] == {QUERY_OVER_BUDGET: 1, BUDGET_EXHAUSTED: 1}
     assert report["bounded_analysis"]["backing_bytes_lower"] == 8
     assert report["bounded_analysis"]["backing_bytes_upper"] == 48
     assert report["by_tensor_class"]["weight"]["read_hits"] == 0
@@ -288,39 +290,62 @@ def test_full_history_reuses_one_prefix_for_a_long_scan_sequence(tmp_path, monke
 def test_source_compilation_obeys_the_whole_call_analysis_budget(monkeypatch):
     import subprocess
 
-    from noblewoods import cache_stream
-
-    backing = MemoryLevel("backing", 128, 4e9, 1)
-    tensor = Tensor("x", "weight", 64, "int8")
-    ledger = ledger_for(8, tensor, backing)
-    monkeypatch.setattr(cache_stream, "_engine", lambda: "haystack")
-    monkeypatch.setattr("noblewoods.cache_traffic._engine", lambda: "haystack")
-    monkeypatch.setattr(cache_stream, "monotonic", lambda: cache_stream.analysis_deadline.get())
-    ledger.apply(None, {"backing": {"x": LevelTraffic(read_bytes=8)}}, (Scan("x", Affine(0), 8),), record=True)
-    tagged = ledger.report()["tagged"]
-    assert tagged["bounded_reasons"] == {"whole-call analysis budget exhausted": 1}
-    assert tagged["analysis_timeouts"] == 0
-    assert tagged["by_tensor_class"]["weight"]["fill_reads"] == 1
-
     launched = []
 
     def timeout(command, *, timeout, **options):
         launched.append(timeout)
         raise subprocess.TimeoutExpired(command, timeout)
 
+    backing = MemoryLevel("backing", 128, 4e9, 1)
+    tensor = Tensor("x", "weight", 64, "int8")
+    ledger = ledger_for(8, tensor, backing)
+    monkeypatch.setattr(cache_stream, "_engine", lambda: "haystack")
+    monkeypatch.setattr("noblewoods.cache_traffic._engine", lambda: "haystack")
     monkeypatch.setattr(cache_stream.subprocess, "run", timeout)
-    monkeypatch.setattr(cache_stream, "monotonic", lambda: 0.0)
+    one = cache_stream.projected_query_seconds(1)
+    # Less than one projected query remains: the window is bounded before HayStack starts.
+    ledger.analysis_seconds[True] = one / 2
+    ledger.apply(None, {"backing": {"x": LevelTraffic(read_bytes=8)}}, (Scan("x", Affine(0), 8),), record=True)
+    tagged = ledger.report()["tagged"]
+    assert tagged["bounded_reasons"] == {BUDGET_EXHAUSTED: 1}
+    assert tagged["analysis_timeouts"] == 0
+    assert tagged["by_tensor_class"]["weight"]["fill_reads"] == 1
+    assert ledger.analysis_seconds[True] == one / 2
+    assert launched == []
+
     budget = cache_stream.QUERY_BUDGET_SECONDS
-    for remaining, exception in ((budget / 2, cache_stream.AffineAnalysisBudgetExhausted),
-                                 (2 * budget, AffineAnalysisTimeout)):
-        token = cache_stream.analysis_deadline.set(remaining)
+    scan = (Scan("x", Affine(0), 8),)
+    wide = tuple(Scan("x", Affine(0), 8) for _ in range(40))
+    assert cache_stream.projected_query_seconds(40) > budget > one
+    for program, remaining, exception, message in (
+            (scan, one / 2, cache_stream.AffineAnalysisBudgetExhausted,
+             r"the next 1-reference HayStack query is projected at 0.0165 s and 0.00825 s remain"),
+            (wide, 2 * budget, AffineAnalysisTimeout,
+             r"the 40-reference HayStack query is projected at 2.415 s, over the 1 s per-query budget"),
+            (wide, None, AffineAnalysisTimeout, r"over the 1 s per-query budget")):
+        state = None if remaining is None else cache_stream.AnalysisBudget(remaining)
+        token = cache_stream.analysis_budget.set(state)
         try:
-            with pytest.raises(exception) as failure:
-                cache_stream.count_affine((Scan("x", Affine(0), 8),), {"x": 64}, capacity=64, line_bytes=8)
+            with pytest.raises(exception, match=message) as failure:
+                cache_stream.count_affine(program, {"x": 64}, capacity=64, line_bytes=8)
             assert type(failure.value) is exception
         finally:
-            cache_stream.analysis_deadline.reset(token)
-    assert launched == [budget / 2, budget]
+            cache_stream.analysis_budget.reset(token)
+        if exception is AffineAnalysisTimeout and state is not None:
+            # A refused query costs the per-query budget, as one stopped at that limit would.
+            assert state.remaining == remaining - budget
+    assert launched == []
+    # An admitted query that outlives the host hang guard is an error, never a bounded result.
+    state = cache_stream.AnalysisBudget(2 * budget)
+    token = cache_stream.analysis_budget.set(state)
+    try:
+        with pytest.raises(cache_stream.AffineHostTimeout, match="host hang guard after 120 seconds") as failure:
+            cache_stream.count_affine(scan, {"x": 64}, capacity=64, line_bytes=8)
+        assert not isinstance(failure.value, AffineAnalysisTimeout)
+    finally:
+        cache_stream.analysis_budget.reset(token)
+    assert launched == [cache_stream.HANG_GUARD_SECONDS]
+    assert state.remaining == 2 * budget - one
 
 
 def test_failed_optional_history_counter_leaves_capacity_result_available(tmp_path, monkeypatch):
@@ -467,7 +492,7 @@ def test_fixed_mapping_reprices_bank_and_control_on_the_same_bounded_windows(tmp
     assert result["affine_windows"] == {"eligible": 1, "symbolic": 1}
     assert alternatives["index modulo"] == {
         "scenario": "index modulo",
-        "reason": "the alternate index could not resolve cache window 1 (HayStack query timed out)",
+        "reason": f"the alternate index could not resolve cache window 1 ({QUERY_OVER_BUDGET})",
     }
     assert alternatives["ports balanced"]["backing_bytes"] == result["sensitivity_base"]["backing_bytes"] == 64
 
@@ -749,3 +774,59 @@ def test_physical_same_die_package_cache_is_a_public_declaration():
     inspected = inspect_config({"hardware": hardware})
     tagged = next(level for level in inspected["memory"] if level["name"] == "tagged")
     assert tagged["scope"] == "per_package"
+
+
+def check_modulo_whole_decoder(tmp_path, context, *, timeout):
+    import resource
+    import subprocess
+    import sys
+    from time import monotonic
+
+    config = _read_mapping(ROOT / "examples/design/hbm_decode.yaml")
+    tagged = deepcopy(_read_mapping(REFERENCE)["hardware"]["tiers"][1])
+    hardware = _read_mapping(ROOT / "noblewoods/presets/hw/fabric_hbm.yaml")
+    tagged.update(host="logic", size=65536)
+    tagged["cache"].update(ways=8, indexing="modulo", next_tier="hbm")
+    tagged["arrays"]["address_bits"] = 52
+    hardware["tiers"].insert(2, tagged)
+    config["hardware"] = hardware
+    config["workload"]["context"] = context
+    config["workload"]["model"] = str(ROOT / "examples/models/Llama-3.2-1B.config.json")
+    design = tmp_path / "decoder.json"
+    output = tmp_path / "results.json"
+    design.write_text(json.dumps(config))
+    start = monotonic()
+    finished = subprocess.run([sys.executable, "-m", "noblewoods.cli", "design", str(design),
+                               "--json-out", str(output)], capture_output=True, text=True, timeout=timeout)
+    elapsed = monotonic() - start
+    assert finished.returncode == 0, finished.stderr
+    constraints = json.loads(output.read_text())["constraints"]
+    cache = constraints["hardware_cache"]["tagged"]
+    assert cache["coverage"] in ("partial", "modeled")
+    windows = cache["affine_windows"]
+    assert windows["eligible"] == windows.get("symbolic", 0) + windows.get("bounded", 0)
+    if context == 4096:
+        assert windows["eligible"] >= 318
+        assert sum(row["covered_read_bytes"] + row["covered_write_bytes"]
+                   for row in cache["by_tensor_class"].values()) >= 180_000_000
+    assert not set(cache["uncovered_reasons"]) & {QUERY_OVER_BUDGET, BUDGET_EXHAUSTED}
+    if windows.get("bounded"):
+        lower, upper = (cache["bounded_analysis"][f"backing_bytes_{end}"] for end in ("lower", "upper"))
+        assert upper > lower >= 0
+    assert any(row["read_requests"] for row in cache["by_tensor_class"].values())
+    assert constraints["energy_j_per_rank"]["memory:tagged"] > 0
+    coverage = [(kind, row["read_requests"], row["write_requests"],
+                 row["covered_read_bytes"] + row["covered_write_bytes"],
+                 row["uncovered_read_bytes"] + row["uncovered_write_bytes"])
+                for kind, row in cache["by_tensor_class"].items()]
+    print(f"Context {context}, wall {elapsed:.3f} s, cumulative child peak "
+          f"{resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss} KiB, per-class covered event counts and bytes "
+          f"{coverage}, windows {windows}, bounded scope {cache.get('bounded_analysis')}, "
+          f"uncovered reasons {cache['uncovered_reasons']}, "
+          f"candidate timeouts {cache['candidate_analysis_timeouts']}.")
+
+
+@needs_engine
+@pytest.mark.parametrize("context", (1024,))
+def test_modulo_whole_decoder_returns_a_priced_result_within_180_seconds(tmp_path, context):
+    check_modulo_whole_decoder(tmp_path, context, timeout=180)

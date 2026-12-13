@@ -4,6 +4,10 @@ Run a complete system and workload with `noblewoods design examples/design/hbm_d
 
 | Example | Physical decision | Model input |
 | --- | --- | --- |
+| `power_delivery.yaml` | Place on-die grid losses in the thermal map and size decap from a package-loop inductance assertion. | Local operation table |
+| `hbm_temperature_refresh.yaml` | Price HBM refresh service and energy from solved junction temperatures and declared TEMP bands. | Local operation table |
+| `hbm_transient.yaml` | Time-resolved package temperatures and copper route pricing from the placed operation schedule. | Local operation table |
+| `fullstack_reference.yaml` | Four bonded-carrier HBM modules with layer visits, placed KV shards, tagged and staged memory, independent clocks, and steady junction checks. | Local synthetic decoder |
 | `hbm_decode.yaml` | Logic die connected to lateral HBM through a silicon interposer. | Local model configuration |
 | `direct_dram_decode.yaml` | DRAM directly bonded to a logic die with independent local SRAM. | Local model configuration |
 | `carrier_hbm_decode.yaml` | HBM and allocated SRAM on an active bonded I/O carrier. | Local model configuration |
@@ -157,6 +161,12 @@ The vector unit takes over at 299.52 GB/s. The full port sweep reaches 91,553
 tokens/s at 288 GB/s and 95,215 tokens/s at 320 GB/s, where the marginal
 throughput gain of increasing SRAM service is zero through the reported
 interval. [Marginal resource value](../../docs/backends/MARGINAL_VALUE.md)
+
+See the [bonded-carrier HBM serving reference](FULLSTACK_REFERENCE.md) for a walkthrough of the combined physical and serving ledgers.
+
+[HBM temperature-compensated refresh](hbm_temperature_refresh.yaml) exercises
+refresh bandwidth and energy at the solved package temperature. The trip
+points are hypothetical. [DRAM temperature model](../../docs/DRAM_TEMPERATURE.md).
 
 ## Packaging comparison
 

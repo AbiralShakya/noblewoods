@@ -17,8 +17,8 @@
 #   filter_revisits                 never revisit an index factorization; a thread stops once its split
 #                                   is exhausted (without it, a split holding only unmappable
 #                                   factorizations is sampled forever: seen on a 4-thread lm_head GEMV)
-#   wall_timeout_s                  safety net only: on expiry the search is interrupted (best so far is
-#                                   kept), the result is flagged "not reproducible" and not cached on disk
+#   wall_timeout_s                  host hang guard only: on expiry the search is stopped and the
+#                                   evaluation raises; no mapping found under it is used or cached
 #   escalate_search_timeout         larger search_timeout values retried, in order, when a free search ends
 #                                   with no valid mapping (the value used is recorded in the result's notes)
 #   tensor_core_tilings             CTA tilings of a tensor-core GEMM handed to Timeloop (the best by the

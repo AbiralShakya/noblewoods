@@ -94,6 +94,14 @@ def _pdn_options():
 
 def pdn_signal_fraction(kind, pitch_um, field):
     """Tightest static power-delivery upper bound on signal sites at the declared bond pitch."""
+    row = pdn_option(kind, pitch_um, field)
+    return row["signal_site_fraction_max"], (
+        f"noblewoods.derivations.pdn option {row['option']!r}: {row['pg_site_fraction']:.2%} of {pitch_um:g} µm "
+        f"sites carry static power and ground for the reference tile; signal share is an upper bound "
+        f"({row['scope']})")
+
+
+def pdn_option(kind, pitch_um, field):
     data = _pdn_options()
     want = _PDN_KIND.get(kind)
     rows = [row for row in data["options"] if row["kind"] == want and math.isclose(row["pitch_um"], pitch_um)
@@ -102,11 +110,7 @@ def pdn_signal_fraction(kind, pitch_um, field):
         have = sorted({f"{row['kind']} {row['pitch_um']:g} µm" for row in data["options"]})
         raise ValueError(f"{field}: no power-delivery derivation for a {want} pad field at {pitch_um:g} µm "
                          f"(available: {', '.join(have)}); run python -m noblewoods.derivations.pdn")
-    row = min(rows, key=lambda row: row["signal_site_fraction_max"])
-    return row["signal_site_fraction_max"], (
-        f"noblewoods.derivations.pdn option {row['option']!r}: {row['pg_site_fraction']:.2%} of {pitch_um:g} µm "
-        f"sites carry static power and ground for the reference tile; signal share is an upper bound "
-        f"({row['scope']})")
+    return min(rows, key=lambda row: row["signal_site_fraction_max"])
 
 
 def edge_signals_per_mm(technology, field, *, bump_pitch_um=None, reserve_power=True):

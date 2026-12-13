@@ -16,6 +16,8 @@ from noblewoods.run import ModelSource
 from noblewoods.tokenizer import verify_tokenizers
 from workloads.hf import config_from_dict
 
+pytestmark = pytest.mark.usefixtures("compact_package_mesh", "hotspot_default")
+
 
 def test_run_discloses_and_reprices_package_assumptions(tmp_path, capsys):
     from test_evaluate_helpers import TOY, gemm, wl_of
@@ -52,11 +54,11 @@ def test_run_discloses_and_reprices_package_assumptions(tmp_path, capsys):
     assert lower["change_percent"]["tokens_per_j"] > 0 > upper["change_percent"]["tokens_per_j"]
 
 
-def _model(path, *, eos=2, limit=128):
+def _model(path, *, eos=2, limit=128, layers=2):
     path.parent.mkdir(parents=True, exist_ok=True)
     data = {
         "architectures": ["LlamaForCausalLM"], "model_type": "llama", "hidden_size": 64,
-        "intermediate_size": 128, "num_hidden_layers": 2, "num_attention_heads": 4,
+        "intermediate_size": 128, "num_hidden_layers": layers, "num_attention_heads": 4,
         "num_key_value_heads": 2, "vocab_size": 64, "max_position_embeddings": limit,
         "rms_norm_eps": 1e-5, "bos_token_id": 1, "eos_token_id": eos, "tie_word_embeddings": False,
     }
@@ -77,6 +79,16 @@ def _config(tmp_path, workload, hardware="fabric_hbm"):
 
 def _command(path, *args):
     return main(["design", str(path), *args])
+
+
+def _small_fabric(preset):
+    # Keep the memory devices and independent clocks. One active SRAM port per
+    # region needs fewer installed FIFO lanes than the full-width presets.
+    return {"extends": preset, "tiers": [
+        {"name": name, "active_banks_per_region": 1,
+         "source": "Design: one active SRAM macro port per region for a small decoder."}
+        for name in ("local", "sram")
+    ]}
 
 
 def _tied_inkling():
@@ -139,12 +151,12 @@ def test_tied_head_scores_only_valid_rows_of_stored_table(tmp_path, unpadded, ex
 
 
 def test_prefill_only_rejects_partial_requests_and_reports_prompt_denominator(tmp_path, capsys):
-    _model(tmp_path / "model.json")
+    _model(tmp_path / "model.json", layers=1)
     path, out = tmp_path / "design.yaml", tmp_path / "full.json"
     cfg = {
         "pools": {"front": {"hardware": "fabric_edge"}},
         "stages": [{"name": "prepare", "pool": "front", "workload": {
-            "model": "model.json", "phase": "prefill", "context": 128, "batch": 1,
+            "model": "model.json", "phase": "prefill", "context": 32, "batch": 1,
         }}],
         "schedule": {"policy": "pipeline", "requests": {"prefill_fraction": 1},
                      "slo": {"ttft_s": 0.01}},
@@ -153,11 +165,29 @@ def test_prefill_only_rejects_partial_requests_and_reports_prompt_denominator(tm
     assert _command(path, "--json-out", str(out)) == 0
     data = json.loads(out.read_text())
     latency = data["latency"]
-    assert latency["ttft_s"] == data["stages"][0]["seconds_per_call"]
+    stage, = data["stages"]
+    thermal = stage["constraints"]["thermal"]
+    assert thermal["source"]["backend"] == "hotspot"
+    assert thermal["status"] == "within modeled junction limit"
+    assert thermal["board_power_w_per_rank"] < 60
+    # Each crossing carries min(MXU operand intake, SRAM port supply); the supply
+    # is the smaller term here. Eight regions of 32 (local) or 64 (sram) 64-bit
+    # ports at 0.512 GHz give 1048.6 or 2097.2 GB/s. One 8 B lane at the 0.39 GHz
+    # consumer clock carries 3.12 GB/s, so 337 and 673 lanes are installed. Idle
+    # payload words are gated, so the catalog preset stays within its 60 W board.
+    def sram_fifo_widths(stage):
+        return {bank["endpoints"][1]: (bank["word_bytes"], bank["parallel_words"])
+                for bank in stage["constraints"]["clock_domains"]["crossings"]
+                if bank["endpoints"][0] == "compute:mxu" and bank["style"] == "pipelined_async_fifo"
+                and bank["endpoints"][1] in ("controller:local", "controller:sram")}
+
+    assert sram_fifo_widths(stage) == {"controller:local": (8, 337), "controller:sram": (8, 673)}
+    assert latency["ttft_s"] == stage["seconds_per_call"]
     assert latency["service_classes"] == [
         {"name": "modeled request", "fraction": 1, "ttft_s": latency["ttft_s"], "tpot_s": None, "meets_slo": True}
     ]
-    assert data["results"]["tokens_per_request"] == 128
+    assert data["results"]["tokens_per_request"] == 32
+    assert data["results"]["tokens_per_s"] == 32 / stage["seconds_per_call"]
     assert latency["slo_tokens_per_s"] == data["results"]["tokens_per_s"]
     assert latency["slo_token_kind"] == data["results"]["token_kind"] == "prompt"
     assert not latency["first_token_includes_prefill_and_handoff"]
@@ -176,13 +206,14 @@ def test_prefill_only_rejects_partial_requests_and_reports_prompt_denominator(tm
 
 
 def test_fresh_and_cached_slo_uses_conditional_service_times(tmp_path, capsys, integration_mapper):
-    _model(tmp_path / "model.json")
+    _model(tmp_path / "model.json", layers=1)
     path, out = tmp_path / "design.yaml", tmp_path / "result.json"
     cfg = {
         "options": {"mapper": integration_mapper},
-        "pools": {"front": {"hardware": "fabric_edge"}, "back": {"hardware": "fabric_hbm"}},
+        "pools": {"front": {"hardware": _small_fabric("fabric_edge")},
+                  "back": {"hardware": _small_fabric("fabric_hbm")}},
         "stages": [
-            {"name": name, "pool": pool, "workload": {"model": "model.json", "phase": phase, "context": 32}}
+            {"name": name, "pool": pool, "workload": {"model": "model.json", "phase": phase, "context": 8}}
             for name, pool, phase in (("prompt", "front", "prefill"), ("generate", "back", "decode"))
         ],
         "links": {"wire": {"attachment": "scaleup_board", "lanes": 4, "lane_gbps": 20, "length_mm": 100}},
@@ -197,6 +228,13 @@ def test_fresh_and_cached_slo_uses_conditional_service_times(tmp_path, capsys, i
 
     full, _ = run()
     prefill, decode = full["stages"]
+    assert prefill["feasible"] is decode["feasible"] is True
+    for stage, budget in ((prefill, 60), (decode, 160)):
+        thermal = stage["constraints"]["thermal"]
+        assert thermal["source"]["backend"] == "hotspot"
+        assert thermal["board_power_w_per_rank"] < budget
+    assert full["results"]["feasible"] is None
+    assert full["thermal"]["status"] == "unqualified joint schedule"
     handoff, = full["transfers"]
     cached_ttft = decode["seconds_per_call"]
     fresh_ttft = cached_ttft + prefill["seconds_per_call"] + handoff["seconds_per_request"]
@@ -215,22 +253,21 @@ def test_fresh_and_cached_slo_uses_conditional_service_times(tmp_path, capsys, i
         assert cached["ttft_s"] == pytest.approx(cached_ttft)
         assert latency["ttft_s"] == pytest.approx(fraction * fresh_ttft + (1 - fraction) * cached_ttft)
         assert latency["ttft_s"] < cfg["schedule"]["slo"]["ttft_s"]
-        assert not fresh["meets_slo"] and cached["meets_slo"]
-        assert latency["slo_attainment"] == 1 - fraction
-        assert latency["slo_tokens_per_s"] == pytest.approx(result["results"]["tokens_per_s"] * (1 - fraction))
+        assert cached["ttft_s"] < cfg["schedule"]["slo"]["ttft_s"] < fresh["ttft_s"]
+        assert fresh["meets_slo"] is None and cached["meets_slo"] is None
+        assert latency["slo_attainment"] is None
+        assert latency["slo_tokens_per_s"] is None
         assert f"TTFT {latency['ttft_s'] * 1000:.3f} ms" in console
         assert f"({latency['ttft_basis']})" in console
-        assert f"{latency['slo_attainment']:.1%} of requests meet latency targets" in console
+        assert "SLO-constrained throughput unverified" in console
         assert latency["slo_token_kind"] == "output"
-        match = re.search(r"SLO-constrained throughput ([\d,.]+) tokens/s", console)
-        assert match and float(match[1].replace(",", "")) == pytest.approx(latency["slo_tokens_per_s"], abs=0.00501)
 
     cfg["schedule"]["requests"]["prefill_fraction"] = 0.5
     cfg["schedule"]["slo"]["attainment"] = 0.75
     result, _ = run()
-    assert result["latency"]["slo_attainment"] == 0.5
-    assert result["latency"]["slo_tokens_per_s"] == 0
-    assert not result["latency"]["slo_eligible"]
+    assert result["latency"]["slo_attainment"] is None
+    assert result["latency"]["slo_tokens_per_s"] is None
+    assert result["latency"]["slo_eligible"] is None
 
     cfg["schedule"]["requests"]["prefill_fraction"] = 0
     result, _ = run()
@@ -238,12 +275,19 @@ def test_fresh_and_cached_slo_uses_conditional_service_times(tmp_path, capsys, i
     only, = latency["service_classes"]
     assert only["name"] == "cached prefix" and only["fraction"] == 1
     assert only["ttft_s"] == pytest.approx(cached_ttft)
-    assert latency["slo_attainment"] == 1
+    assert latency["slo_attainment"] is None
 
 
-def test_normal_design_outputs_physical_paths_and_model_context(tmp_path, capsys):
-    _model(tmp_path / "model.json")
-    cfg = _config(tmp_path, {"model": "model.json", "context": 8, "parallelism": {"tp": 2}})
+def test_normal_design_outputs_physical_paths_and_model_context(tmp_path, capsys, monkeypatch, compact_package_mesh):
+    from noblewoods.thermal_stack import DEFAULTS
+
+    # These assertions concern the exposed ledgers and sensitivities. A four-cell
+    # starting mesh allows HotSpot to refine the grid in the qualification solve.
+    _, basis = DEFAULTS["grid_short_side"]
+    monkeypatch.setitem(DEFAULTS, "grid_short_side", (4, basis))
+    _model(tmp_path / "model.json", layers=1)
+    cfg = _config(tmp_path, {"model": "model.json", "context": 8, "parallelism": {"tp": 2}},
+                  _small_fabric("fabric_hbm"))
     out = tmp_path / "result.json"
     assert _command(cfg, "--sensitivity", "--json-out", str(out)) == 0
     result = json.loads(out.read_text())
@@ -259,7 +303,7 @@ def test_normal_design_outputs_physical_paths_and_model_context(tmp_path, capsys
     assert "compute.vpu.pipeline_depth_cycles" in console
     assert "compute.vpu.pipeline_depth_cycles" in result["fixed_operation_time"]["pipeline_fill_drain"]["missing"]
     issue = result["hardware"]["logic"]["exponential_issue"]
-    assert f"Exponential issue per rank  {issue['operations_per_s_per_rank'] / 1e9:,.2f} Gexp/s" in console
+    assert f"Exponential issue per chip  {issue['operations_per_s_per_rank'] / 1e9:,.2f} Gexp/s" in console
     constraints = result["constraints"]
     assert constraints["collective_path_per_rank"]["fabric_between"]["energy_j"] > 0
     key = "attachments.scaleup_board.endpoint_budget.latency_ns"
@@ -290,10 +334,13 @@ def test_infeasible_power_refuses_console_rates_but_records_reason(tmp_path, cap
     assert _command(cfg, "--json-out", str(out)) == 2
     read = capsys.readouterr()
     assert not read.out
-    assert "infeasible" in read.err and "static power" in read.err and "1 W" in read.err
+    assert "operating point unverified after clock search" in read.err
+    assert "static power" in read.err and "1 W" in read.err
+    assert "at the tested shared clock" in read.err
     result = json.loads(out.read_text())
     assert not result["results"]["feasible"]
     assert result["results"]["metrics_scope"] == "nominal counterfactual"
+    assert result["constraints"]["thermal"]["operating_point_qualification"] == "unverified search"
     assert result["constraints"]["infeasibility_reasons"]
 
 
@@ -411,7 +458,12 @@ def test_full_acceptance_uses_catchup_branch_for_console_and_json(tmp_path, caps
     _model(tmp_path / "model.json")
     _model(tmp_path / "drafter" / "model.json")
     _tokenizer(tmp_path / "tokenizer.json")
-    _tokenizer(tmp_path / "drafter" / "tokenizer.json")
+    draft_tokenizer = tmp_path / "drafter" / "tokenizer.json"
+    _tokenizer(draft_tokenizer)
+    tokenizer = draft_tokenizer.read_text()
+    mismatched = json.loads(tokenizer)
+    mismatched["model"]["vocab"]["!"] = 3
+    draft_tokenizer.write_text(json.dumps(mismatched))
     cfg = tmp_path / "design.yaml"
     cfg.write_text(yaml.safe_dump({
         "pools": {"paired": {"hardware": "fabric_speculative", "parallelism": {"tp": 2}}},
@@ -426,14 +478,24 @@ def test_full_acceptance_uses_catchup_branch_for_console_and_json(tmp_path, caps
                      "lookahead": 2, "acceptance": 1},
     }))
     out = tmp_path / "result.json"
-    assert _command(cfg, "--detail", "--json-out", str(out)) == 0
+    args = ("--detail", "--json-out", str(out))
+    assert _command(cfg, *args) == 2
+    diagnostic = capsys.readouterr().err
+    assert diagnostic.startswith("noblewoods design: error: speculative tokenizer mismatch:")
+    assert "different IDs" in diagnostic
+    assert len(diagnostic.splitlines()) == 1
+    assert not out.exists()
+
+    draft_tokenizer.write_text(tokenizer)
+    assert _command(cfg, *args) == 0
     result = json.loads(out.read_text())
     assert result["schedule"]["tokenizer"]["status"] == "verified"
     assert result["schedule"]["catchup_probability"] == 1
     rates = result["results"]
     assert rates["energy_j_per_request"] == pytest.approx(
         result["detail"]["draft_with_catchup"]["system_energy_j"] + result["detail"]["verify"]["system_energy_j"])
-    assert rates["energy_j_per_request"] == pytest.approx(rates["tokens_per_request"] / rates["tokens_per_j"])
+    assert rates["tokens_per_j"] is None
+    assert rates["energy_j_per_request"] == pytest.approx(rates["tokens_per_request"] / rates["nominal_tokens_per_j"])
     assert result["stages"][0]["constraints"]["resident_bytes_by_class"]["sram"]["weight"] > 0
     console = capsys.readouterr().out
     assert "Serving graph" in console and "propose on paired" in console
@@ -491,18 +553,25 @@ def test_direct_dram_assumptions_agree_between_console_and_json(tmp_path, capsys
     assert _command(config, "--json-out", str(json_path)) == 0
     evaluated = json.loads(json_path.read_text())
     evaluation_console = capsys.readouterr().out
+    thermal = evaluated["constraints"]["thermal"]
+    assert evaluated["results"]["feasible"] is True
+    assert thermal["source"]["backend"] == "hotspot"
+    assert thermal["board_power_w_per_rank"] < 160
     assert inspection["fabric"]["classification"] == evaluated["hardware"]["classification"] == "exploratory"
     assert "Design classification  exploratory" in inspection_console
     assert "Design classification  exploratory" in evaluation_console
-    for result, console in ((inspection, inspection_console), (evaluated, evaluation_console)):
+    for console in (inspection_console, evaluation_console):
         assert "forwarded clock" in console and "receiver deskew" in console
-        assumptions = result["default_assumptions"]
-        for key in ("memory.bonded_dram.organization.component_density_gib",
-                    "attachments.hybrid_sedram.lumped_endpoint.load_ff",
-                    "memory.energy_budgets.core.read_pj_per_dq_bit"):
-            assert assumptions[key]["basis"] in console
-            assert f"Default assumption {key}" in console
-
+    for key in ("memory.bonded_dram.organization.component_density_gib",
+                "attachments.hybrid_sedram.lumped_endpoint.load_ff",
+                "memory.energy_budgets.core.read_pj_per_dq_bit"):
+        inspected_row = inspection["default_assumptions"][key]
+        evaluated_row = evaluated["default_assumptions"][key]
+        for field in ("value", "unit", "basis"):
+            assert inspected_row[field] == evaluated_row[field]
+        line = (f"Default assumption {key} = {inspected_row['value']:g} "
+                f"{inspected_row['unit']}. {inspected_row['basis']}")
+        assert line in inspection_console and line in evaluation_console
 
 def test_serving_graph_cli_exposes_stages_transfer_and_binding(tmp_path, capsys):
     _model(tmp_path / "model.json")

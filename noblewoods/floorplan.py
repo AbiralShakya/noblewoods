@@ -335,7 +335,7 @@ class Floorplan:
                 host = network["host"]
                 if host not in dies:
                     raise ValueError(f"system.{name}.host: unknown die {host!r}")
-                ports = integer(network["links_per_rank"], f"system.{name}.links_per_rank", positive=True)
+                ports = integer(network["links_per_chip"], f"system.{name}.links_per_chip", positive=True)
                 for i in range(ports):
                     self.expect[host][f"collective/{name}/{i}"] = ("edge", 0)
 
@@ -419,8 +419,8 @@ class Floorplan:
         self.package, self.frame, self.ranks = None, None, {}
         if "package" in raw:
             self.parse_package(raw["package"])
-        elif self.devices or carrier or data["system"]["ranks_per_package"] > 1:
-            raise ValueError(f"{FIELD}.package: place every rank, die and attached stack in a common package outline")
+        elif self.devices or carrier or data["system"]["chips_per_package"] > 1:
+            raise ValueError(f"{FIELD}.package: place every chip, die and attached stack in a common package outline")
 
     @staticmethod
     def inventory(expected, actual, field):
@@ -454,22 +454,22 @@ class Floorplan:
         from noblewoods.fabric import interposer_budget, layout_default
 
         field = f"{FIELD}.package"
-        package = outline(raw, field, ("frame", "ranks"))
+        package = outline(raw, field, ("frame", "chips"))
         self.frame = raw.get("frame")
         if self.frame is not None and (not isinstance(self.frame, str) or not self.frame.strip()):
             raise ValueError(f"{field}.frame: give a nonempty common placement frame name")
         if package.area > interposer_budget() + EPS:
             raise ValueError(f"{field}: outline {package.area:g} mm² exceeds the package budget")
         self.package = package
-        count = integer(self.data["system"]["ranks_per_package"], "system.ranks_per_package", positive=True)
-        rank_rows = raw.get("ranks")
+        count = integer(self.data["system"]["chips_per_package"], "system.chips_per_package", positive=True)
+        rank_rows = raw.get("chips")
         if not isinstance(rank_rows, list) or len(rank_rows) != count:
-            raise ValueError(f"{field}.ranks: place exactly {count} ranks in slot order")
+            raise ValueError(f"{field}.chips: place exactly {count} chips in slot order")
         occupied = defaultdict(dict)
         lateral = defaultdict(set)
         gap = layout_default("interposer_device_clearance_mm", "mm")
         for index, rank in enumerate(rank_rows):
-            path = f"{field}.ranks[{index}]"
+            path = f"{field}.chips[{index}]"
             mapping(rank, path, ("dies",), ("devices",))
             dies = mapping(rank["dies"], f"{path}.dies")
             devices = mapping(rank.get("devices", {}), f"{path}.devices")
@@ -511,7 +511,7 @@ class Floorplan:
         for layer, items in occupied.items():
             for name, box in items.items():
                 if not package.contains(box):
-                    raise ValueError(f"{field}.ranks[{name[0]}].{name[1]}.{name[2]}: outside package")
+                    raise ValueError(f"{field}.chips[{name[0]}].{name[1]}.{name[2]}: outside package")
             no_overlap(items, f"{field} layer {layer}")
             for name in lateral[layer]:
                 others = {key: box for key, box in items.items() if key != name}
@@ -522,9 +522,9 @@ class Floorplan:
             for (left_rank, left_kind, left), first in a.items():
                 for (right_rank, right_kind, right), second in b.items():
                     if left_rank != right_rank and first.clearance(second) < gap - EPS:
-                        raise ValueError(f"{field}: rank/{left_rank}/{left_kind}/{left} layer {za} and "
-                                         f"rank/{right_rank}/{right_kind}/{right} "
-                                         f"layer {zb} need {gap:g} mm lateral rank clearance")
+                        raise ValueError(f"{field}: chip/{left_rank}/{left_kind}/{left} layer {za} and "
+                                         f"chip/{right_rank}/{right_kind}/{right} "
+                                         f"layer {zb} need {gap:g} mm lateral chip clearance")
         self.occupied = occupied
         self.lateral = lateral
 
@@ -662,10 +662,10 @@ class Floorplan:
     def package_record(self):
         if self.package is None:
             return None
-        return {**self.package.record(), "frame": self.frame,
-                "ranks": [{"dies": {name: {**p.rect.record(), "layer": p.z, "orientation": p.orientation,
-                                           "origin_mm": p.origin} for name, p in dies.items()},
-                           "devices": {name: {**block.record(), "layer": next(
-                               layer for layer, boxes in self.occupied.items() if (index, "devices", name) in boxes)}
-                                       for name, block in devices.items()}}
-                          for index, (dies, devices) in self.ranks.items()]}
+        chips = [{"dies": {name: {**p.rect.record(), "layer": p.z, "orientation": p.orientation,
+                                  "origin_mm": p.origin} for name, p in dies.items()},
+                  "devices": {name: {**block.record(), "layer": next(
+                      layer for layer, boxes in self.occupied.items() if (index, "devices", name) in boxes)}
+                              for name, block in devices.items()}}
+                 for index, (dies, devices) in self.ranks.items()]
+        return {**self.package.record(), "frame": self.frame, "chips": chips, "ranks": chips}

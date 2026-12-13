@@ -17,7 +17,8 @@ from noblewoods.wafer import WaferTraffic, _routed_edges
 from test_design_accelforge import _evaluate, _external_attention_pins, _hardware, _typed_attention
 from test_evaluate_helpers import gemm
 
-pytestmark = pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
+pytestmark = [pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable"),
+              pytest.mark.usefixtures("hotspot_default")]
 
 
 def _direct(ops, *, capacity=8192, tile=12):
@@ -92,11 +93,13 @@ def _fixed_split(monkeypatch, keys):
     monkeypatch.setattr(AccelForgeMapper, "group_candidates", split)
 
 
-def test_split_kv_mailbox_uses_hbm_controller_and_common_energy_ledger(monkeypatch):
-    ops = _typed_attention(1, 256, depth=16, heads=2)
+def test_split_kv_mailbox_uses_hbm_controller_and_common_energy_ledger(monkeypatch, compact_package_mesh):
+    # Two complete 64-key folds per head exercise both mailbox scans.
+    depth, heads = 16, 2
+    ops = _typed_attention(1, 128, depth=depth, heads=heads)
     pin = {name: "hbm" for name in _external_attention_pins(ops)}
     hw = load_hw("fabric_hbm")
-    _fixed_split(monkeypatch, 128)
+    _fixed_split(monkeypatch, 64)
     result = _evaluate(hw, ops, pin=pin, include_latency=True)
     base, = result.ops
     plan, = base.tile_plans.values()
@@ -109,12 +112,35 @@ def test_split_kv_mailbox_uses_hbm_controller_and_common_energy_ledger(monkeypat
     assert {path["role"] for path in maximum["first_wave_reads"]} == {"PartialMax"}
     assert {path["role"] for path in merge["first_wave_reads"]} == set(plan.exchange_operands)
     assert {path["role"] for path in barrier["last_wave_writes"]} == set(plan.exchange_operands)
+    for paths in (barrier["last_wave_writes"], maximum["first_wave_reads"], merge["first_wave_reads"]):
+        assert {path["tier"] for path in paths} == {"hbm"}
+
+    # Each head and key partition writes a BF16 maximum, sum and depth-wide
+    # numerator. The maximum crosses HBM twice, once in each scan.
+    hbm = next(level for level in hw.memory if level.name == "hbm")
+    burst = hbm.access_granularity_bytes
+    values_per_record = {"PartialMax": 1, "PartialSum": 1, "PartialOutput": depth}
+    for role, values in values_per_record.items():
+        written = heads * 2 * math.ceil(values * 2 / burst) * burst
+        traffic = base.mapped_traffic["hbm"][plan.operands[role]]
+        assert traffic.write_bytes == written
+        assert traffic.read_bytes == (2 if role == "PartialMax" else 1) * written
+
     transport = hw.link("hbm_attachment")
     slowed = replace(hw, links={**hw.links, transport.name: replace(transport, latency_ns=transport.latency_ns + 10000)})
-    slow = _evaluate(slowed, ops, pin=pin, include_latency=True).ops[0]
+    slow_result = _evaluate(slowed, ops, pin=pin, include_latency=True)
+    slow, = slow_result.ops
     assert slow.mapped_traffic == base.mapped_traffic
     assert slow.time_s > base.time_s
     assert slow.terms_s["memory_completion"] > base.terms_s.get("memory_completion", 0)
+    for report in (result, slow_result):
+        thermal = report.thermal_detail
+        assert thermal["model"] == "hotspot"
+        assert "leakage_feedback" in thermal, thermal.get("reason")
+        assert thermal["leakage_feedback"]["status"] == "converged"
+        ledger = thermal["energy_balance"]
+        assert ledger["mapped_stage_j_installed"] + ledger["pipeline_bubble_static_j_installed"] == pytest.approx(
+            report.system_energy_j, rel=1e-12)
 
 
 def test_split_kv_mesh_carries_each_shard_state_in_scan_order(monkeypatch):
@@ -412,13 +438,16 @@ def test_wafer_pool_charges_co_resident_caches_on_their_owner_reticles(tmp_path,
     # The tier-wide sum fits in every case, so per-reticle placement alone decides.
     assert sum(owners["a"]) + sum(owners["b"]) < 0.8 * per_reticle * regions
     cfg = {"pools": {"wafer": {"hardware": "fabric_wafer_sram", "parallelism": {"tp": 1}}},
-           "stages": stages, "schedule": {"policy": "mixed", "requests": {"a": 1, "b": 1}}}
+           "stages": stages, "schedule": {"policy": "mixed", "requests": {"a": 1, "b": 1}},
+           "options": {"exclude_terms": ["thermal"]}}
     if not fits:
         with pytest.raises(CapacityError, match="busiest reticle"):
             evaluate_config(cfg)
         return
     result = evaluate_config(cfg, detail=True)
-    assert result["results"]["feasible"]
+    assert result["results"]["feasible"] is None
+    assert result["results"]["tokens_per_s"] is None
+    assert all(stage["feasible"] is True for stage in result["stages"])
     stage_peaks = []
     for stage, peer in (("a", "b"), ("b", "a")):
         detail = result["detail"][stage]
@@ -455,7 +484,7 @@ def test_wafer_pool_holds_the_largest_cache_shape_on_its_owner_reticles(variant,
     large, _, _ = _headed_cache_call("a", 40, variant)
     other, rules_b, _ = _headed_cache_call("b", 40, peer)
     # The joined attention kernel of the native mapper owns the packed layout.
-    policy = {"mapper": "accelforge", "include_latency": True}
+    policy = {"mapper": "accelforge", "include_latency": True, "exclude_terms": ("thermal",)}
     plan = plan_pool_residence(load_hw("fabric_wafer_sram"), {"a": (small, rules_a), "b": (other, rules_b)}, policy,
                                variants=[("a", (large, rules_a))])
     options = plan.options("a", small, rules_a, policy)
@@ -537,6 +566,7 @@ def test_attention_split_option_is_validated_and_reported(tmp_path, capsys, full
     base["workload"]["model"] = str(examples / "models" / "Llama-3.2-1B.config.json" if full_workload else COMPACT_DECODER)
     base["workload"]["context"] = 1024 if full_workload else 32
     base.setdefault("options", {})["mapper_options"] = {"attention_split": "sometimes"}
+    base["options"]["exclude_terms"] = ["thermal"]
     with pytest.raises(ValueError, match="options.mapper_options.attention_split must be one of auto, disabled"):
         evaluate_config(base)
     base["options"]["mapper_options"] = yaml.safe_load("attention_split: off")

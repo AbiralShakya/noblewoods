@@ -46,6 +46,9 @@ def _inventory(raw, fabric, depths):
         for name, tier in fabric["memory"].items():
             if tier["host"] != host:
                 continue
+            if tier.get("cache"):
+                specs[f"sram/{name}/0/0"] = (tier["area_mm2"], "Characterized tag, data and control area of the cache.")
+                continue
             if tier["bank_regions"]:
                 for index in range(tier["instances"]):
                     for region in range(tier["bank_regions"]):
@@ -68,7 +71,7 @@ def _inventory(raw, fabric, depths):
                 continue
             medium = _sku(row["attachment"], "attachments")
             shore = attachment_shoreline_mm(medium, _port_rate(row["lanes"], row["lane_gbps"]), row["lanes"])
-            for index in range(row["links_per_rank"]):
+            for index in range(row["links_per_chip"]):
                 key = f"collective/{name}/{index}"
                 depth, source = _depth(depths, host, key)
                 networks.append((key, shore, depth, source))
@@ -127,8 +130,8 @@ def _lateral_package(plan, lateral, raw):
     host = next(iter(plan["dies"]))
     die = plan["dies"][host]
     width, height = die["width_mm"], die["height_mm"]
-    if raw["system"]["ranks_per_package"] != 1:
-        raise ValueError(f"{FIELD}.package: generator needs explicit peer rank and bond transforms for this assembly")
+    if raw["system"]["chips_per_package"] != 1:
+        raise ValueError(f"{FIELD}.package: generator needs explicit peer chip and bond transforms for this assembly")
     start = max(sqrt(area) for _, area in lateral.values())
     devices = {}
     top = 0.0
@@ -146,7 +149,7 @@ def _lateral_package(plan, lateral, raw):
                       == next(iter(lateral)).rsplit("/", 1)[0]), "attachments")
     extension = medium["reference_route_mm"]
     plan["package"] = {"width_mm": width + start + extension, "height_mm": max(height, top - gap),
-                       "ranks": [{"dies": {host: {"x_mm": start + extension, "y_mm": float()}}, "devices": devices}]}
+                       "chips": [{"dies": {host: {"x_mm": start + extension, "y_mm": float()}}, "devices": devices}]}
 
 
 def derived_floorplan_reference(raw):
@@ -160,8 +163,10 @@ def derived_floorplan_reference(raw):
 
 def generate_floorplan(raw, depths):
     """Declared attachments stay visible to the inventory while the generator places their ports."""
+    from noblewoods.chip_names import normalize_hardware
     from noblewoods.design_attachments import declared
 
+    raw = normalize_hardware(raw)
     derived = derived_floorplan_reference(raw)
     with declared(derived.get("attachments")):
         return _generate_floorplan(raw, depths, derived)
@@ -212,8 +217,8 @@ def write_svg(path, fabrics):
                   for host, box in plan["dies"].items()]
         if plan["package"]:
             package = plan["package"]
-            devices = [(f"rank {rank}/{kind}/{name}", entry)
-                       for rank, row in enumerate(package["ranks"])
+            devices = [(f"chip {rank}/{kind}/{name}", entry)
+                       for rank, row in enumerate(package["chips"])
                        for kind in ("dies", "devices") for name, entry in row[kind].items()]
             panels.append((f"{title}package", package, devices,
                            [r for r in plan["routes"] if r.get("package")]))

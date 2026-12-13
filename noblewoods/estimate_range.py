@@ -164,6 +164,8 @@ def _reservations(hardware, observations):
 
 def _omissions(result, hardware, observations, entries, enabled):
     missing = {}
+    if reason := result.get("thermal", {}).get("request_energy_unavailable_reason"):
+        missing["request_energy"] = reason
     if any(report.options.get("include_latency") and any(op.units for op in report.ops)
            for _, _, report, _ in observations):
         missing["hardware_barriers"] = _MISSING_MODELS["hardware_barriers"]
@@ -244,6 +246,8 @@ def _point(result, hardware, observations, identity, enabled, clears=(), entries
             "reservations": _reservations(hardware, observations), "simulation": simulation,
             "omitted": omissions, "latency_enabled": enabled}
     if result.get("kind") == "serving_graph" and "schedule" in result:
+        if result.get("thermal") and raw.get("unverified_reasons"):
+            point["unverified_reasons"] = raw["unverified_reasons"]
         point["serving_throughput"] = {key: result["schedule"][key] for key in (
             "throughput_interval_s", "pool_seconds_per_request", "link_seconds_per_request")}
         point["serving_throughput"]["binding"] = result["binding"]

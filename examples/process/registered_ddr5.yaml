@@ -9,7 +9,7 @@ hardware:
     - {name: logic, role: logic, node: asap7, area_mm2: 20, controller_length_mm: 0.1}
   tiers:
     - {name: dram, technology: ddr5_6400_subchannel, attachment: ddr5_board, host: logic}
-  system: {packages: 1, ranks_per_package: 1}
+  system: {packages: 1, chips_per_package: 1}
   timing_pipeline: compact
 workload:
   model: ./projection.json

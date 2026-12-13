@@ -18,6 +18,7 @@ TRANSFER_DEMAND_FIELDS = (
     "target_copy_j_per_request", "source_buffer_j_per_request", "target_buffer_j_per_request",
     "source_adapter_j_per_request", "target_adapter_j_per_request",
     "wire_hold_s_per_request", "wire_completion_delay_s_per_request",
+    "adapter_stream_overlap_s_per_request", "source_wire_block_s_per_request", "target_wire_block_s_per_request",
 )
 
 
@@ -157,7 +158,7 @@ def _attribute_cohort(point, cohort, classes, chunk, token_intervals, demand, pa
         wire = row["link_seconds_per_request"]
         resources = [(f"link {row['link']}", wire)]
         for side in ("source", "target"):
-            held = 0 if row["overlap"] else wire
+            held = row.get(f"{side}_wire_block_s_per_request", 0 if row["overlap"] else wire)
             resources.append((f"pool {row[f'{side}_pool']}", row[f"{side}_copy_s_per_request"] + held))
         by_length = row.get("live_bytes_per_sequence_by_prompt_length", {})
         for name, count in cohort.members:
@@ -211,7 +212,8 @@ def evaluate_population(policy, stages, pools, edges, links, schedule, options, 
             ))
             residence = {}
             profile_options = [dict(residence=residence, residence_scenarios=scenarios)] * len(cohorts)
-        elif not routed:
+        elif not routed and not any(stage.scenario.parallelism.pp > 1 or stage.layer_pipeline
+                                     for stage in stages.values()):
             programs = [
                 {name: _serving_workload(stage, prompt if stage.scenario.phase == "prefill" else shape.peak, chunk_size)
                  for name, stage in calls.items() if stage.scenario.phase == "prefill" or shape.peak is not None}
@@ -367,7 +369,8 @@ def evaluate_population(policy, stages, pools, edges, links, schedule, options, 
                               "representative_cohort": batch_rows[profile]["counts"],
                               **({"power_infeasibility_reasons": failures} if failures else {}),
                               **({"range_costs": costs} if costs else {}),
-                              **{key: _weighted(rows, lambda row: row[key]) for key in TRANSFER_DEMAND_FIELDS}})
+                              **{key: _weighted(rows, lambda row: row[key]) for key in TRANSFER_DEMAND_FIELDS
+                                 if key in representative}})
     capacities = {}
     for _, point in points:
         for pool, tiers in point["schedule"]["shared_pool_capacity"].items():
@@ -400,6 +403,10 @@ def evaluate_population(policy, stages, pools, edges, links, schedule, options, 
                                   "and endpoint holds are allocated by transferred bytes."),
     }
     assumptions = next((point["assumptions"] for _, point in points if point["transfers"]), points[0][1]["assumptions"])
+    adapter_idle_in_stages = defaultdict(float)
+    for weight, point in points:
+        for pool, idle in point.get("placed_adapter_idle", {}).items():
+            adapter_idle_in_stages[pool] += weight * idle["in_stage_energy_j_per_request"]
     point = _finish(policy, stage_rows, transfer_rows, total_tokens, pools,
                     {"cohorts": detail_rows} if detail else {}, assumptions + (
                         "Each cohort uses padded prompt length and width. Inactive decode positions consume service.",
@@ -408,7 +415,8 @@ def evaluate_population(policy, stages, pools, edges, links, schedule, options, 
                         **({key: batch_rows[0][key] for key in ("physical_paths", "physical_paths_basis")}
                            if len(cohorts) == 1 and "physical_paths" in batch_rows[0] else {}),
                         **({"interleaving": {**chunk, "first_output": "terminal prefill sampling"}}
-                           if chunk else {})}, terminal_output=bool(chunk))
+                           if chunk else {})}, terminal_output=bool(chunk),
+                    adapter_idle_in_stages=adapter_idle_in_stages)
     return point, latencies
 
 
@@ -431,6 +439,8 @@ def report_demand_denominators(point, stages, population):
 
     def report(row, fields):
         for key in fields:
+            if key not in row:
+                continue
             value = row[key]
             per_arrival = ({name: seconds / width for name, seconds in value.items()} if isinstance(value, dict) else
                            value / width if value is not None else None)

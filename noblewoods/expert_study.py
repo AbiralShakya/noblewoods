@@ -86,8 +86,13 @@ def _budget_points(evaluate, report, options, vary, factors=_BUDGET_FACTORS):
             changes = {}
             for metric in ("tokens_per_s", "tokens_per_j"):
                 base, value = getattr(report, metric), getattr(trial, metric)
+                if report.expert_routing and trial.expert_routing:
+                    base = report.expert_routing.get(f"nominal_{metric}", base)
+                    value = trial.expert_routing.get(f"nominal_{metric}", value)
                 changes[metric] = _PERCENT_SCALE * (value / base - 1) if base and value is not None else None
-            points.append({"factor": factor, "change_percent": changes, "feasibility_status": trial.feasible})
+            points.append({"factor": factor, "change_percent": changes, "feasibility_status": trial.feasible,
+                           **({"scope": trial.expert_routing["nominal_scope"]}
+                              if trial.expert_routing and "nominal_scope" in trial.expert_routing else {})})
         except (EvaluationError, ValueError) as error:
             points.append({"factor": factor, "unavailable": str(error)})
     return points

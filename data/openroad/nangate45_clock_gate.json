@@ -1,0 +1,58 @@
+{
+  "area_um2": 3.99,
+  "cell": "CLKGATETST_X1",
+  "ck_capacitance_ff": 1.8122,
+  "enabled_fj_per_cycle": 29.237686000000004,
+  "gated_fj_per_cycle": 12.122093000000001,
+  "generator": "tools/nangate45_clock_gate.py",
+  "internal_power_fj": {
+    "CK": {
+      "!E & !SE & !GCK": {
+        "fall_fj": 5.850816,
+        "rise_fj": 4.078515
+      },
+      "!E & SE & !GCK": {
+        "fall_fj": 9.351278,
+        "rise_fj": 0.0
+      },
+      "E & !SE & !GCK": {
+        "fall_fj": 9.354497,
+        "rise_fj": 0.0
+      },
+      "E & SE & !GCK": {
+        "fall_fj": 9.353178,
+        "rise_fj": 0.0
+      }
+    },
+    "GCK": {
+      "!E & !SE": {
+        "fall_fj": 12.77894,
+        "rise_fj": 0.0
+      },
+      "!E & SE": {
+        "fall_fj": 9.791618,
+        "rise_fj": 7.899333
+      },
+      "E & !SE": {
+        "fall_fj": 9.791721,
+        "rise_fj": 7.898706
+      },
+      "E & SE": {
+        "fall_fj": 9.791713,
+        "rise_fj": 7.899329
+      }
+    }
+  },
+  "leakage_w": 5.9137918000000004e-08,
+  "library": "NangateOpenCellLibrary_typical.lib",
+  "library_sha256": "8d540a4d4cf6d09d27c87ad067857a9c0c2eeb023ab7a56e058cd3113db4e9b1",
+  "scope": "Typical corner. Energy per source-clock cycle is the largest characterized internal energy for one rising and one falling CK edge plus the CK pin capacitance charged once per cycle (C V^2). Scan enable tied low.",
+  "units": {
+    "capacitive_load_unit": "1,ff",
+    "leakage_power_unit": "1nW",
+    "time_unit": "1ns",
+    "voltage_unit": "1V"
+  },
+  "vdd": 1.1
+}
+

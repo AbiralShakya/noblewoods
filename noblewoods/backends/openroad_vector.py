@@ -12,6 +12,10 @@ GEOMETRY = ("vector_lanes", "vector_dividers", "vector_pipeline_registers")
 ARITHMETIC = "vector_arithmetic"
 SELECTION = (*GEOMETRY, ARITHMETIC)
 RESOURCE_FIELDS = {"lanes": "vector_lanes", "divider": "vector_dividers"}
+# FPnew's fpnew_top datapath takes NUM_OPERANDS = 3 source operands per lane per issue
+# (the FMA's a × b + c, src/fpnew_top.sv). This is the datapath width, an upper bound on
+# the memory operands per issue: an accumulate operand held in registers moves none.
+FMA_SOURCE_OPERANDS = 3
 
 
 @lru_cache

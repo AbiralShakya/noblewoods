@@ -211,7 +211,7 @@ def _probe_traffic(direction, size):
 def _priced(hw, level, direction, size):
     """Charged service seconds and labelled energy (pJ) of one unloaded stream."""
     from noblewoods.backends.builtin import Fields
-    from noblewoods.clock_domains import charges, handoffs
+    from noblewoods.clock_domains import charges, handoffs, memory_handoff_service
     from noblewoods.evaluate import with_staging
     from noblewoods.mappers.base import transfer_times
     from noblewoods.serving_transport import copy_energy_parts
@@ -230,8 +230,10 @@ def _priced(hw, level, direction, size):
                                   "resource": resource, "pj": pj})
     except (ValueError, KeyError) as exc:
         parts, error = [], str(exc)
-    for component, (seconds, joules) in charges(hw, handoffs(hw, access)).items():
-        service[component] = seconds
+    flows = []
+    work = handoffs(hw, access, flows=flows)
+    crossings = charges(hw, work)
+    for component, (_, joules) in crossings.items():
         if joules:
             parts.append({"component": "clock handoff", "resource": component, "pj": joules * 1e12})
     if hw.meta.get("floorplan_branches"):
@@ -241,6 +243,7 @@ def _priced(hw, level, direction, size):
         service.update({f"link:{name}": seconds for name, seconds in times.items()})
         parts += [{"component": "placed wire", "resource": name, "pj": joules * 1e12}
                   for name, joules in energies.items() if joules]
+    memory_handoff_service(hw, access, work, flows, crossings, service)
     return service, parts, sorted(missing), error
 
 
@@ -251,7 +254,12 @@ def _stream(hw, level, direction, size, dies, tier):
         return {"error": str(error)}, {"error": str(error)}
     busy = {key: seconds for key, seconds in service.items() if seconds and seconds > 0}
     binding = max(busy, key=busy.get) if busy else None
-    rate = size / busy[binding] if binding else None
+    from noblewoods.clock_domains import COMPONENT_PREFIX
+
+    ordinary = {key: seconds for key, seconds in busy.items() if not key.startswith(COMPONENT_PREFIX)}
+    serialized = sum(seconds for key, seconds in busy.items() if key.startswith(COMPONENT_PREFIX))
+    seconds = max(ordinary.values(), default=0.0) + serialized
+    rate = size / seconds if seconds else None
     bits = size * _BITS
     host = tier.get("host")
     components = []
@@ -517,8 +525,9 @@ def _short(text, width=150):
 
 def format_table(table: Mapping[str, Any]) -> List[str]:
     """Console lines for one table; every number is read from the JSON record."""
+    scope = table["scope"].replace("per rank", "per chip")
     lines = [f"Memory hierarchy  {table['configuration']}  (hardware {table['hardware']}, "
-             f"{table['chips']} chip(s); {table['scope']})"]
+             f"{table['chips']} chip(s); {scope})"]
     header = (f"  {'Tier':<32} {'Class':<18} {'Capacity':>11} {'Inst GB/s':>10} {'Read GB/s':>10} "
               f"{'Write GB/s':>10} {'Rd pJ/b':>8} {'Wr pJ/b':>8} {'Dev ns':>7} {'Use ns':>7}  Cells on")
     lines.append(header)

@@ -233,12 +233,12 @@ Levels from outer to inner:
   * `search_timeout 1000`;
   * Timeloop's default `max_permutations_per_if_visit 16`;
   * `filter_revisits true`;
-  * a 600 s wall-clock safety net.
+  * a 600 s wall-clock host hang guard.
 * **Why reproducible.** Termination is count-based, threads do not share their best (`sync_interval 0`),
   and Timeloop's RNG is default-seeded. A result is therefore reproducible for a given thread count on
-  any machine (`test_deterministic_and_cached`). If the wall-clock limit expires, the search is
-  interrupted, the best mapping so far is kept, and the result is flagged not reproducible and not
-  written to disk.
+  any machine (`test_deterministic_and_cached`). If the wall-clock hang guard expires, the search is
+  stopped and the evaluation raises an error. The best mapping so far depends on host speed, so it
+  is not used, cached or published.
 * **Why not `hybrid` or `random_pruned`.** Both sample index factorizations. Without `filter_revisits`,
   a thread whose split holds only unmappable factorizations never terminates. That happened on the
   4-thread `lm_head` GEMV (1×151936×1024) and hung other engineers' test runs until the wall limit.

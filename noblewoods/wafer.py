@@ -5,7 +5,7 @@ from collections import Counter, defaultdict, deque
 from dataclasses import dataclass, replace
 from functools import lru_cache
 from math import ceil, floor, isfinite, nextafter, sqrt, ulp
-from operator import attrgetter
+from operator import attrgetter, itemgetter
 
 from noblewoods.clock_domains import routing_clock
 from noblewoods.marginal_trace import Number, ceil_beat, unsupported
@@ -175,6 +175,7 @@ class StitchTransfer:
     edge_usage: dict[tuple, tuple[float, float]]
     directed_hops: int = int()
     recipe: tuple | None = None
+    serialization_s: float = float()
 
     def reprice(self, wafer):
         kind, first, second = self.recipe
@@ -202,7 +203,8 @@ class StitchTransfer:
                               {edge: (payload * calls, seconds * calls)
                                for edge, (payload, seconds) in self.edge_usage.items()},
                               self.directed_hops * calls,
-                              ("repeat", self, calls) if self.recipe is not None else None)
+                              ("repeat", self, calls) if self.recipe is not None else None,
+                              self.serialization_s * calls)
 
     def then(self, successor):
         usage = dict(self.edge_usage)
@@ -211,7 +213,8 @@ class StitchTransfer:
             usage[edge] = previous_payload + payload, previous_seconds + seconds
         recipe = ("sequence", self, successor) if self.recipe is not None else None
         return StitchTransfer(self.seconds + successor.seconds, usage,
-                              self.directed_hops + successor.directed_hops, recipe)
+                              self.directed_hops + successor.directed_hops, recipe,
+                              self.serialization_s + successor.serialization_s)
 
 
 @dataclass(frozen=True, slots=True)
@@ -219,6 +222,7 @@ class _LinkReservation:
     start: float
     stop: float
     last_packet: int
+    stop_serialization: float
 
 
 _RESERVATION_STOP = attrgetter("stop")
@@ -360,13 +364,15 @@ class WaferTraffic:
                 .then(write_request.repeated(writes)).then(command_response.repeated(fills + drains))
                 .then(write_request.repeated(fills)).then(read_response.repeated(drains)))
 
-    def _schedule_links(self, messages, on_wait=None, *, ordered_ejection=False):
+    def _schedule_links(self, messages, on_wait=None, *, ordered_ejection=False, crossing_timing=None):
         """Reserve cut-through trees without reserving an entire router."""
         reservations = defaultdict(list)
         edge_usage = {}
         directed_hops = 0
         elapsed = float()
+        serialization = float()
         receiver_ready = float()
+        receiver_serialization = float()
         previous_record = None
         tick = self.period_s or 1.0
         hop = round(self.latency_s / tick) if self.period_s else self.latency_s
@@ -381,12 +387,21 @@ class WaferTraffic:
                 drain = duration - 1
             else:
                 drain = duration
-            ports = tuple((edge, depth * hop, reservations[edge]) for edge, depth in tree)
+            arrival = hops * hop
+            offsets = tuple((edge, depth * hop) for edge, depth in tree)
+            if crossing_timing is not None:
+                occupied, arrival, offsets = crossing_timing(origin, consumers, payload, tree, duration, hop)
+                drain += occupied - duration
+                duration = occupied
+            ports = tuple((edge, offset, reservations[edge]) for edge, offset in offsets)
             launch = float()
+            launch_serialization = float()
             if ordered_ejection:
-                launch = max(launch, receiver_ready - hops * hop)
-                if launch and on_wait is not None:
-                    on_wait(packet, previous_record, None, 0.0, launch * tick)
+                launch = max(launch, receiver_ready - arrival)
+                if launch:
+                    launch_serialization = receiver_serialization
+                    if on_wait is not None:
+                        on_wait(packet, previous_record, None, 0.0, launch * tick)
             while True:
                 blocker = None
                 release = launch
@@ -409,25 +424,34 @@ class WaferTraffic:
                     edge, interval = blocker
                     on_wait(packet, interval.last_packet, edge, launch * tick, release * tick)
                 launch = release
-            elapsed = max(elapsed, launch + hops * hop + drain)
+                launch_serialization = blocker[1].stop_serialization
+            # Keep the serialization on the same path that determined completion.
+            # Its launch inherits the serialization of the blocking packet, and
+            # edge offsets and receiver flight affect elapsed time independently.
+            elapsed, serialization = max((elapsed, serialization),
+                                         (launch + arrival + drain, launch_serialization + drain),
+                                         key=itemgetter(0))
             if ordered_ejection:
-                receiver_ready = launch + hops * hop + duration
+                receiver_ready = launch + arrival + duration
+                receiver_serialization = launch_serialization + duration
                 previous_record = packet
             for edge, offset, busy in ports:
                 start = launch + offset
                 stop = start + duration
                 index = bisect_right(busy, start, key=_RESERVATION_STOP)
                 first, last, owner = index, index, packet
+                stop_serialization = launch_serialization + duration
                 if first and busy[first - 1].stop == start:
                     first -= 1
                     start = busy[first].start
                 if last < len(busy) and busy[last].start == stop:
                     stop, owner = busy[last].stop, busy[last].last_packet
+                    stop_serialization = busy[last].stop_serialization
                     last += 1
-                busy[first:last] = [_LinkReservation(start, stop, owner)]
+                busy[first:last] = [_LinkReservation(start, stop, owner, stop_serialization)]
                 old_payload, old_seconds = edge_usage.get(edge, (float(), float()))
                 edge_usage[edge] = old_payload + payload, old_seconds + duration * tick
-        return StitchTransfer(elapsed * tick, edge_usage, directed_hops)
+        return StitchTransfer(elapsed * tick, edge_usage, directed_hops, serialization_s=serialization * tick)
 
     def _striped_messages(self, streams):
         return tuple((origin, consumers, payload / len(self.nodes))

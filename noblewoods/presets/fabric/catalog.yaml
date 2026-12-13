@@ -21,9 +21,22 @@ memory:
       channels_per_instance: 16
       dq_bits_per_channel: 64
       pin_rate_gbps: 5.6
-      source: "JEDEC JESD238A section 2, Table 1 (64 DQ per channel), Table 4 (density code 0101), and Table 92 (5.6 Gb/s speed-bin example). https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
+      source: "JEDEC JESD238A section 2, Table 1 (64 DQ per channel), Table 4 (density code 0101), and Table 92 (5.6 Gb/s speed-bin example). JEDEC JESD238A, High Bandwidth Memory DRAM (HBM3): https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
     phy_geometry: hbm3
     source: "Design: enable all 16 HBM3 channels of an eight-die stack. Installed rate is the raw directional DQ ceiling."
+    attachments: [hbm_interposer]
+  hbm3_24gib_8high:
+    backend: hbm
+    technology: hbm3
+    organization:
+      component_density_gib: 24
+      components_per_instance: 8
+      channels_per_instance: 16
+      dq_bits_per_channel: 64
+      pin_rate_gbps: 5.6
+      source: "Design: eight 24 Gib dice at 5.6 Gb/s per pin. JESD238A Tables 1, 4, 92 and 93 give the channel interface, stack organization, speed-bin example and refresh time. JEDEC JESD238A, High Bandwidth Memory DRAM (HBM3): https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
+    phy_geometry: hbm3
+    source: "Design: populate sixteen HBM3 channels with eight 24 Gib dice."
     attachments: [hbm_interposer]
   hbm3_12high: &hbm3_12high
     backend: hbm
@@ -34,7 +47,7 @@ memory:
       channels_per_instance: 16
       dq_bits_per_channel: 64
       pin_rate_gbps: 5.6
-      source: "JEDEC JESD238A section 2, Table 1 (64 DQ per channel), Table 4 (density code 0110), and Table 92 (5.6 Gb/s speed-bin example). https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
+      source: "JEDEC JESD238A section 2, Table 1 (64 DQ per channel), Table 4 (density code 0110), and Table 92 (5.6 Gb/s speed-bin example). JEDEC JESD238A, High Bandwidth Memory DRAM (HBM3): https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
     phy_geometry: hbm3
     source: "Design: enable all 16 HBM3 channels of a twelve-die stack. Installed rate is the raw directional DQ ceiling."
     attachments: [hbm_interposer]
@@ -47,7 +60,7 @@ memory:
       channels_per_instance: 16
       dq_bits_per_channel: 64
       pin_rate_gbps: 9.375
-      source: "Design: a conditional 24 GiB, 1.2 TB/s interface scenario with the organization of JESD238A Table 4. Pin rate is 1.2 TB/s × 8 / 1024. A matching device and routed PHY are required. https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
+      source: "Design: a conditional 24 GiB, 1.2 TB/s interface scenario with the organization of JESD238A Table 4. Pin rate is 1.2 TB/s × 8 / 1024. A matching device and routed PHY are required. JEDEC JESD238A, High Bandwidth Memory DRAM (HBM3): https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
     source: "Design: a high-rate HBM3 interface scenario with independent device-defined timing budgets."
   hbm4_36gb:
     backend: hbm
@@ -77,7 +90,7 @@ memory:
       channels_per_instance: 1
       dq_bits_per_channel: 16
       pin_rate_gbps: 6.4
-      source: "JEDEC JESD209-5C Table 6 (16 Gb x16 bank-group mode) and Table 12 (LPDDR5-6400, BG mode, WCK:CK 4:1, DVFSC disabled). https://xjbcode.fun/Notes/006-ai/assets/JESD209-5C.pdf"
+      source: "JEDEC JESD209-5C Table 6 (16 Gb x16 bank-group mode) and Table 12 (LPDDR5-6400, BG mode, WCK:CK 4:1, DVFSC disabled). JEDEC JESD209-5C, Low Power Double Data Rate 5/5X (LPDDR5/5X): https://www.jedec.org/document_search?search_api_views_fulltext=JESD209-5C"
     service_latency_ns: 80
     source: "Design: one LPDDR5 device supplies a single x16 channel in bank-group mode."
     assumptions:
@@ -92,7 +105,7 @@ memory:
       channels_per_instance: 1
       dq_bits_per_channel: 16
       pin_rate_gbps: 8.533
-      source: "JEDEC JESD209-5C Table 5 (BG address translation), Table 6 (x16 organization) and Table 13 (LPDDR5X-8533, 4:1 WCK:CK in BG mode with DVFSC and enhanced DVFSC disabled). https://xjbcode.fun/Notes/006-ai/assets/JESD209-5C.pdf"
+      source: "JEDEC JESD209-5C Table 5 (BG address translation), Table 6 (x16 organization) and Table 13 (LPDDR5X-8533, 4:1 WCK:CK in BG mode with DVFSC and enhanced DVFSC disabled). JEDEC JESD209-5C, Low Power Double Data Rate 5/5X (LPDDR5/5X): https://www.jedec.org/document_search?search_api_views_fulltext=JESD209-5C"
     source: "Design: one x16 LPDDR5X device in bank-group mode."
     service_latency_ns: 80
     assumptions:
@@ -107,7 +120,7 @@ memory:
       channels_per_instance: 2
       dq_bits_per_channel: 16
       pin_rate_gbps: 14
-      source: "JEDEC JESD250D section 2.1 and Table 19 (16 Gib, two x16 channels), section 2.4 Figure 1 (14 Gb/s illustrated clock relationship). https://www.jedec.org/document_search?search_api_views_fulltext=JESD250D"
+      source: "JEDEC JESD250D section 2.1 and Table 19 (16 Gib, two x16 channels), section 2.4 Figure 1 (14 Gb/s illustrated clock relationship). JEDEC JESD250D, Graphics Double Data Rate (GDDR6) SGRAM Standard: https://www.jedec.org/document_search?search_api_views_fulltext=JESD250D"
     source: "Design: one 16 Gib GDDR6 device in two-channel x16 mode, operated at the standard clock example."
     attachments: [gddr_board]
   ddr5_6400_subchannel:
@@ -120,7 +133,7 @@ memory:
       channels_per_instance: 1
       dq_bits_per_channel: 32
       pin_rate_gbps: 6.4
-      source: "JEDEC JESD79-5 Table 5 (16 Gib x8 each) and section 10.9 Table 475 speed bin DDR5-6400B. The parallel subchannel independently allocates four x8 devices. https://www.jedec.org/document_search?search_api_views_fulltext=JESD79-5"
+      source: "JEDEC JESD79-5 Table 5 (16 Gib x8 each) and section 10.9 Table 475 speed bin DDR5-6400B. The parallel subchannel independently allocates four x8 devices. JEDEC JESD79-5, DDR5 SDRAM: https://www.jedec.org/document_search?search_api_views_fulltext=JESD79-5"
     source: "Design: four x8 16 Gib DDR5 devices share one command path and supply one 32-bit data subchannel."
     service_latency_ns: 60
     assumptions:

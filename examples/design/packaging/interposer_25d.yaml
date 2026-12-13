@@ -65,7 +65,7 @@ hardware:
         leakage_w: "Lower-bound scenario: zero DRAM standby and refresh power. Refresh still occupies command service."
   system:
     packages: 1
-    ranks_per_package: 1
+    chips_per_package: 1
     source: "Design: a single-rank package."
   thermal:
     model: w_per_mm2

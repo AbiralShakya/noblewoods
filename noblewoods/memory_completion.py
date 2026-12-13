@@ -139,7 +139,8 @@ def _controller(hw, level, direction, missing):
     return tuple(stages)
 
 
-def _parallel_route(hw, name, slot, beat, volume, label, before_payload, source_payload, missing):
+def _parallel_route(hw, name, slot, beat, volume, label, before_payload, source_payload, missing, *,
+                    balanced_sources=False):
     from noblewoods.floorplan_traffic import bank_branch
 
     rows = hw.meta.get("floorplan_branches", {}).get(name)
@@ -152,6 +153,8 @@ def _parallel_route(hw, name, slot, beat, volume, label, before_payload, source_
         for source in branch.get("sources", (branch,)):
             if source_payload is not None and "pseudochannel_slots" in source:
                 useful = source_payload.get(tuple(source["pseudochannel_slots"]), 0.0)
+            elif balanced_sources and "sources" in branch:
+                useful = volume * source["source_share"]
             else:
                 useful = volume
             if not useful:
@@ -177,7 +180,8 @@ def _parallel_route(hw, name, slot, beat, volume, label, before_payload, source_
                       resource=f"link:{name}"))
 
 
-def _route(hw, names, *, beat, payload, label, missing, before_payload=False, shared_dq=None, bank_slot=None, omit_placed_branches=False, source_payload=None):
+def _route(hw, names, *, beat, payload, label, missing, before_payload=False, shared_dq=None, bank_slot=None,
+           omit_placed_branches=False, source_payload=None, balanced_sources=False):
     from noblewoods.floorplan_traffic import bank_specific, physical_link
 
     out = []
@@ -186,8 +190,9 @@ def _route(hw, names, *, beat, payload, label, missing, before_payload=False, sh
         if omit_placed_branches and name in hw.meta.get("floorplan_branches", {}):
             continue
         stages = None
-        if source_payload is not None or (bank_slot is None and bank_specific(hw)):
-            stages = _parallel_route(hw, name, bank_slot, beat, volume, label, before_payload, source_payload, missing)
+        if source_payload is not None or balanced_sources or (bank_slot is None and bank_specific(hw)):
+            stages = _parallel_route(hw, name, bank_slot, beat, volume, label, before_payload, source_payload, missing,
+                                     balanced_sources=balanced_sources)
         if stages is not None:
             out.extend(stages)
             link = hw.links[name]
@@ -618,6 +623,10 @@ def _memory_paths(hw, access, memory_backend, initial_state, bank_slot, omit_pla
                                              if row["pseudochannel_slots"][0] <= probe_channel <
                                              row["pseudochannel_slots"][1]}
                     route = partial(route_for_slot, source_payload=volumes_by_source)
+            elif hw.meta.get("fabric", {}).get("memory", {}).get(name, {}).get("controller_device"):
+                # Bandwidth study profiles install channels without an address
+                # mapping. Match the placed service model's balanced stripes.
+                route = partial(route_for_slot, balanced_sources=True)
             missing = set(tier_missing)
             charged = _charged_service(hw, name, _direction_traffic(home, direction), memory_backend, missing)
             if bank_slot is not None or omit_placed_branches or bank_specific(hw):

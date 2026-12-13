@@ -361,7 +361,7 @@ inside one invocation require joint port, workspace and compute pricing.
 
 ## Serving power limits
 
-`power_limit_w` is a per-rank electrical budget. The default
+`power_limit_w` is a per-chip electrical budget. The default
 `power_limit_scope: step` checks the average over each modeled call.
 `power_limit_scope: kernel` applies to each inference kernel. The clock
 solver reserves installed adapter standby and the wire power of channels

@@ -9,7 +9,7 @@ memory:
       channels_per_instance: 16
       dq_bits_per_channel: 64
       pin_rate_gbps: 6.4
-      source: "JEDEC JESD238A sections 2–3 and Table 4, 16 Gib 12-high with density code 0110. Table 92 lists the selected 6.4 Gb/s speed-bin example. https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
+      source: "JEDEC JESD238A sections 2–3 and Table 4, 16 Gib 12-high with density code 0110. Table 92 lists the selected 6.4 Gb/s speed-bin example. JEDEC JESD238A, High Bandwidth Memory DRAM (HBM3): https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
     phy_geometry: hbm3
     source: "Design: enable all 16 channels of a twelve-die HBM3 stack for the expert routing study."
     attachments: [hbm_interposer]

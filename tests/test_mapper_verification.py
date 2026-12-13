@@ -13,6 +13,10 @@ from noblewoods.run import ModelSource, load_hw, make_scenario, run, save_worklo
 from test_evaluate_helpers import gemm, wl_of
 
 
+# The assertions concern mapping, accounting and qualification decisions.
+pytestmark = pytest.mark.usefixtures("compact_package_mesh", "hotspot_default")
+
+
 @pytest.mark.parametrize(("role", "declaration"), [
     ("weights", "int4"),
     ("activations", {"value": "int4", "source": "scenario"}),
@@ -69,7 +73,7 @@ def test_sweep_cli_resolves_fixed_table_from_experiment(tmp_path, monkeypatch, c
         assert "bf16" in terminal.err and "Traceback" not in terminal.err
         assert not result_path.exists()
     else:
-        assert status == 0
+        assert status == 0, terminal.err
         assert "1 points (0 errors)" in terminal.out
         record, = json.loads(result_path.read_text())["records"]
         assert "error" not in record
@@ -410,7 +414,14 @@ def test_run_captures_reference_during_primary_evaluation(tmp_path, monkeypatch)
     wafer_price = record["default_assumptions"]["cost.wafers.45.wafer_cost_usd"]
     assert wafer_price["kind"] == "default assumption" and wafer_price["basis"]
     lower, upper = wafer_price["sensitivity"]
-    assert lower["metrics"]["installed_usd"] < record["cost_proxy"]["value"] < upper["metrics"]["installed_usd"]
+    cost = record["cost_proxy"]
+    logic, = [line for line in cost["lines"] if line["kind"] in ("logic_die", "wafer_scale_logic")]
+    # Wafer price scales the logic subtotal at fixed yield and package count.
+    for trial in (lower, upper):
+        scale = trial["value"][1] / wafer_price["value"][1]
+        expected = cost["value"] + (scale - 1) * logic["total_usd"]["central"]
+        assert trial["metrics"]["installed_usd"] == pytest.approx(expected)
+    assert lower["metrics"]["installed_usd"] < cost["value"] < upper["metrics"]["installed_usd"]
 
 
 @pytest.mark.parametrize("command", ["run", "sweep"])
@@ -463,10 +474,13 @@ def test_direct_mapper_verification_uses_evaluated_placement(tmp_path, monkeypat
     assert row["status"] == "compared"
     assert row["analytic_bytes_by_level"] == kernel["bytes_by_level"]
     assert row["calibrated_bytes_by_level"] == candidate.bytes_by_level
+    # W[64, 8] is read once from its declared home. A[1, 64] and C[1, 8]
+    # remain in SRAM, with two bytes per BF16 element.
+    assert hbm_bytes == (64 * 8 * 2 if level == "hbm" else 0)
     assert row["analytic_bytes_by_level"].get("hbm", 0) == hbm_bytes
     assert row["calibrated_bytes_by_level"].get("hbm", 0) == hbm_bytes
     if level == "sram":
-        assert row["analytic_bytes_by_level"]["sram"] == 1168
+        assert row["analytic_bytes_by_level"]["sram"] == (64 * 8 + 64 + 8) * 2
     hz = hw.unit(row["unit"]).freq_ghz * 1e9
     reference_cycles = kernel["time_s"] * kernel["clock_factor"] * hz
     candidate_cycles = candidate.time_s * candidate.clock_factor * hz
@@ -487,7 +501,8 @@ def _limit_between_mappers(hw, workload, field):
 def thermal_mapper_inputs():
     hw = load_hw("fabric_hbm", patch={"clock_domains": {"mode": "shared"}})
     compute = [replace(unit, efficiency={"matmul": 0.5}) if unit.name == "mxu" else unit for unit in hw.compute]
-    hw = replace(hw, compute=compute)
+    hw = replace(hw, compute=compute, thermal=replace(hw.thermal, model="w_per_mm2"),
+                 meta={**hw.meta, "validation": "mapper comparison algebraic fixture"})
     workload = replace(wl_of([gemm("projection", 1, 64, 8)], tokens=12), batch=3, seq_len=71)
     limit = _limit_between_mappers(hw, workload, "power_density_w_mm2")
     return replace(hw, thermal=replace(hw.thermal, max_w_per_mm2=limit)), workload
@@ -619,7 +634,7 @@ def test_mapper_rejection_preserves_fallback_details(capsys):
     from noblewoods.cli import _print_mapper_check
 
     hw = load_hw("fabric_hbm")
-    hw = replace(hw, thermal=replace(hw.thermal, max_w_per_mm2=0.001))
+    hw = replace(hw, thermal=replace(hw.thermal, tj_max_c={"*": 30.0}))
     workload = wl_of([gemm("projection", 1, 64, 8)])
     check = verify_mapper(hw, workload, "calibrated", 1,
                           options={"thermal_policy": "reject", "pin": {"cls:weight": "sram"}})

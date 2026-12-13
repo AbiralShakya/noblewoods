@@ -1,0 +1,93 @@
+# Refresh interval ratios are measured against the reference command interval.
+ddr4:
+  source: JESD79-4 §4.9.2 and §12.2
+  base_refresh_limit_ns: 7800
+  minimum_c: 0
+  default_bands:
+  - {up_to_c: 85, refresh_rate_multiplier: 1}
+  - {up_to_c: 95, refresh_rate_multiplier: 2}
+ddr5:
+  source: JESD79-5B Table 72
+  base_refresh_limit_ns: 3900
+  minimum_c: 0
+  default_bands:
+  - {up_to_c: 85, refresh_rate_multiplier: 1}
+  - {up_to_c: 95, refresh_rate_multiplier: 2}
+lpddr4:
+  source: JESD209-4B MR4 and Tables 42–43, 101, 131
+  base_refresh_limit_ns: 3904
+  bank_interval_limit_ns: 488
+  minimum_c: -25
+  # Design assumption. Use the fastest standardized hot code with AC derating.
+  default_bands:
+  - {up_to_c: 85, code: '011'}
+  - {up_to_c: 105, code: '110'}
+  codes:
+    '001': [4, false]
+    '010': [2, false]
+    '011': [1, false]
+    '100': [0.5, false]
+    '101': [0.25, false]
+    '110': [0.25, true]
+  derating_ns: {tRCD_read: 1.875, tRCD_write: 1.875, tRAS: 1.875, tRP: 1.875, tRRD_S: 1.875, tRRD_L: 1.875, tRC: 3.75}
+lpddr5:
+  source: JESD209-5C Tables 70, 237, 406 and 411
+  base_refresh_limit_ns: 3906
+  bank_interval_limit_ns: 488
+  minimum_c: -25
+  # Design assumption. Use the fastest standardized hot code with AC derating.
+  default_bands:
+  - {up_to_c: 85, code: '01001'}
+  - {up_to_c: 105, code: '01111'}
+  codes:
+    '00001': [8, false]
+    '00010': [6, false]
+    '00011': [4, false]
+    '00100': [3.3, false]
+    '00101': [2.5, false]
+    '00110': [2, false]
+    '00111': [1.7, false]
+    '01000': [1.3, false]
+    '01001': [1, false]
+    '01010': [0.7, false]
+    '01011': [0.5, false]
+    '01100': [0.25, false]
+    '01101': [0.25, true]
+    '01110': [0.125, false]
+    '01111': [0.125, true]
+  derating_ns: {tRCD_read: 1.875, tRCD_write: 1.875, tRAS: 1.875, tRP: 1.875, tRC: 3.75}
+  bank_refresh_to_act_ns: 7.5
+  bank_refresh_spacing_ns: {default: 90, 2: 60}
+hbm2:
+  source: JESD235C Tables 4, 38 and 68
+  base_refresh_limit_ns: 3900
+  channels_per_stack: 8
+  pseudochannels_per_channel: 2
+  bank_counts:
+    default: {2: 8, 4: 16, 6: 16, 8: 16}
+    8: {8: 32, 12: 32, 16: 32}
+    12: {12: 48, 18: 48, 24: 48}
+  bank_counts_without_height: {2: 8, 4: 16, 6: 16}
+  codes:
+    '000': [4, false]
+    '001': [2, false]
+    '011': [1, false]
+    '010': [0.5, false]
+    '110': [0.25, false]
+hbm3:
+  source: JESD238A Tables 44 and 93
+  base_refresh_limit_ns: 3900
+  banks_per_die: 4
+  refresh_per_bank_ns: {16: 200, 24: 240}
+  refresh_all_bank_ns:
+    8: {8: 260, 12: 310, 16: 350}
+    16: {4: 260, 8: 350, 12: 410, 16: 450}
+    24: {4: 310, 8: 410, 12: 450}
+  codes:
+    '00': [1, false]
+    '01': [0.5, false]
+    '11': [0.25, false]
+gddr6:
+  source: JESD250D §7.17, §7.26 and Tables 19, 60 and 72–73
+  base_refresh_limit_ns: 1900
+  minimum_refresh_rate_multiplier: 1

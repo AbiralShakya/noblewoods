@@ -12,6 +12,10 @@ A member with an area record is laid out as identical square tiles. A compute un
 
 Each leaf ends on the input of the block's first clock buffer. That input is modeled as one X1 inverter input, C₀ = 1.759 fF. The leaf load is under 1 % of the switched capacitance in every example below.
 
+## Nangate45 tiles: the chip assembly's buffered H-tree
+
+On the Nangate45 technology (`45nm_freepdk45_vtl`) each tile's tree is built by `noblewoods.clock_htree`, the same code the [chip assembly](../design/CHIP_ASSEMBLY.md) uses for the die clock tree. Sinks fill the square tile on a near-square grid with the root at the tile centre. TritonCTS-style leaf groups (electrical effort ten buffer inputs, OpenROAD `SinkClustering.h`) each get a leaf CLKBUF_X3, and a region-halving H-tree joins the group centres on the setRC clock layer. A van Ginneken pass places the other buffers for least latest arrival within the Liberty max_capacitance and max_transition. Stages are timed with the Liberty rise and fall tables, carried slew and distributed Elmore wire. Energy is C·V² plus Liberty internal energy, and leakage and area come from Liberty. Nothing is fitted. A tile's sinks are not symmetric here, so the domain skew is the latest tile arrival less the earliest one. Technologies without a characterized clock buffer Liberty keep the analytical H-tree derived below.
+
 ## Constants
 
 | Symbol | Value (45 nm, TT, 1.1 V) | Source |
@@ -65,11 +69,13 @@ S = 400 µm, N = 4 leaves, C_L = C₀. The two levels have arms of a = 100 µm (
 
 | Domain | Clock | Tile | Levels / leaves | Root to leaf | Wire | Buffers | Insertion | Energy | Power |
 | --- | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| array (compute:mxu) | 0.25 GHz | 1 × 4.221 mm | 5 / 31 blocks | 3.43 mm | 27.2 mm | 134 | 268.6 ps | 11.15 pJ | 2.79 mW |
-| storage (memory:local) | 0.512 GHz | 1 × 4.950 mm | 9 / 512 macros | 4.72 mm | 151.0 mm | 685 | 381.7 ps | 54.1 pJ | 27.7 mW |
-| @compute:vpu | 0.39 GHz | 1 × 0.382 mm | 0 / 1 block | 0 | 0 | 1 | 4.0 ps | 0.006 pJ | 2.4 µW |
+| array (compute:mxu) | 0.25 GHz | 1 × 4.221 mm | 6 / 31 blocks | 3.52 mm | 34.9 mm | 51 | 766.6 ps | 5.37 pJ | 1.34 mW |
+| storage (memory:local) | 0.512 GHz | 1 × 4.950 mm | 8 / 512 macros | 4.74 mm | 178.2 mm | 373 | 1134.7 ps | 29.6 pJ | 15.2 mW |
+| @compute:vpu | 0.39 GHz | 1 × 1.000 mm | 1 / 2 blocks | 0.25 mm | 0.50 mm | 1 | 78.3 ps | 0.083 pJ | 32.3 µW |
 
-Each routed `bf16ma` 8×8 block draws 40.3 pJ per cycle in its own clock tree (16.08 mW at 2.509 ns). If the array domain's 31 leaves were such blocks, the in-domain distribution would add about 1 % to the clock energy already in the block characterization. The controller of the storage domain has no area record and appears under `outside`.
+These are Nangate45 tiles, so the trees are the buffered CLKBUF_X3 H-tree of `noblewoods.clock_htree`; the hand-worked tile above is the analytical H-tree other technologies use.
+
+Each routed `bf16ma` 8×8 block draws 40.3 pJ per cycle in its own clock tree (16.08 mW at 2.509 ns). If the array domain's 31 leaves were such blocks, the in-domain distribution would add about 0.4 % to the clock energy already in the block characterization. The controller of the storage domain has no area record and appears under `outside`.
 
 ## Charging
 
@@ -91,19 +97,19 @@ The handoff characterization gives one energy per word for both synchronizers of
 
 ## Checks
 
-**ngspice at held-out sizes.** `python -m noblewoods.derivations.clock_tree spice` builds the modeled tree as a transistor netlist and writes [the record](../../data/derivations/clock_tree.json). The netlist has the same buffer sizes as FreePDK45 VTL inverters, every arm as RC π ladders with the same r and c, and X1 input loads at the leaves. The two tiles (1.5 mm with 64 leaves and 0.6 mm with 16 leaves) are neither characterized blocks nor example designs. No constant of the model was taken from them or from any H-tree simulation.
+**ngspice at held-out sizes.** `python -m noblewoods.derivations.clock_tree spice` builds the Nangate45 tile tree as a transistor netlist and writes [the record](../../data/derivations/clock_tree.json). Every buffer is the layout-extracted CLKBUF_X3 (`silicon/cards/freepdk45/nangate45_clkbuf_x3_lpe.sp`) on the FreePDK45 1.3 nominal card `gpdk45nm.m`, the pair the Nangate45 typical Liberty is reproduced with. Every arm is an RC π ladder with the setRC clock-layer r and c, and the leaves are X1 input loads. The two tiles (1.5 mm with 64 leaves and 0.6 mm with 16 leaves) are neither characterized blocks nor example designs. No constant of the model was taken from them.
 
-- Stimulus: a 0.5 GHz pulse with 20 ps edges, through a logical-effort pre-driver on a separate rail.
+- Stimulus: a 0.5 GHz pulse with 20 ps edges into a launch CLKBUF_X3 on its own rail, which drives the tree root.
 - Strobe: 50 % crossings at the root input and at the first and last leaf, on the third rising and falling edges.
-- Window: one period starting a quarter period before the third rising edge. The tree's rail charge is measured with the quiet leakage removed, and the root gate's charge on its rising edge is added.
+- Window: one period starting a quarter period before the third rising edge. The tree's rail charge is measured with the quiet leakage removed, and the root gate's charge on its rising edge is added. Leakage is the rail current with the clock low, against the Liberty `!A` state leakage.
 
-| Tile | Insertion, model / SPICE | Energy per cycle, model / SPICE |
-| --- | --- | --- |
-| 1.5 mm, 64 leaves | 118.4 / 128.2 ps (−7.7 %) | 5.49 / 6.02 pJ (−8.9 %) |
-| 0.6 mm, 16 leaves | 47.1 / 51.2 ps (−8.1 %) | 0.938 / 0.918 pJ (+2.2 %) |
-| Skew between the two tiles | 71.3 / 77.0 ps | |
+| Tile | Insertion, model / SPICE | Energy per cycle, model / SPICE | Leakage, model / SPICE |
+| --- | --- | --- | --- |
+| 1.5 mm, 64 leaves | 354.7 / 352.1 ps (+0.75 %) | 1.597 / 1.633 pJ (−2.18 %) | 1.351 / 1.351 µW (0.0 %) |
+| 0.6 mm, 16 leaves | 146.8 / 150.7 ps (−2.58 %) | 0.2895 / 0.2972 pJ (−2.58 %) | 0.3287 / 0.3287 µW (0.0 %) |
+| Skew between the two tiles | 207.9 / 201.4 ps (+3.25 %) | | |
 
-Each bench choice was varied on its own: source edge 10 and 40 ps, 16 instead of 4 π sections per segment, second and fourth cycle, 40 % and 60 % strobe, and a 0.25 GHz clock. No change moves either SPICE result by more than 0.9 %. Leaf-to-leaf spread within a tile is under 0.3 ps in SPICE, against the model's zero. The model is about 8 % fast on delay and within 9 % on energy, and it slightly underestimates the skew between tiles.
+Each bench choice was varied on its own: source edge 10 and 40 ps, 16 instead of 4 π sections per segment, second and fourth cycle, 40 % and 60 % strobe, and a 0.25 GHz clock. No change moves either SPICE result by more than 0.26 %. The test holds the model within 15 % of SPICE on delay, energy, leakage and skew, and checks that the record is of the tree the code builds today.
 
 **Routed clock power.** `python -m noblewoods.derivations.clock_tree routed` builds the same tree for each detailed-routed array in the Nangate45 characterization. Its inputs are a leaf at every flop (DFF_X1 CK load), the routed core area and the achieved period, with nothing fitted. The tree is compared with the routed clock-group power (internal plus switching, vectorless at target). It comes out 1.21–1.33 times the routed power with the tree on metal3 and 1.39–1.49 times on metal6, across all eight arrays (324 to 14,336 flops). OpenROAD's clock-tree synthesis clusters nearby flops under shared leaf buffers, which needs less wire than a tree with a branch to every flop. The ratio is nearly constant over a 44× range of flop count. For the in-domain trees, whose leaves are blocks and macros, this comparison bounds the method rather than calibrating it.
 
@@ -111,6 +117,6 @@ Each bench choice was varied on its own: source edge 10 and 40 ps, 16 instead of
 
 - Tiles are squares of the recorded area. Placed floorplan rectangles, tile positions and the chip-level tree are not used here.
 - Skew is the nominal Elmore spread. Process, voltage and temperature variation, wire-width variation and jitter are not modeled.
-- The tree is all inverters, so a leaf may receive the inverted clock. Clock gating is absent, and the clock switches every cycle.
+- The analytical H-tree is all inverters, so a leaf may receive the inverted clock. Clock gating is absent, and the clock switches every cycle.
 - The metal6 layer and the X1 leaf input are design choices stated above. Metal7 would allow 586 µm between repeaters. The leaf inputs are under 1 % of the switched capacitance.
 - The crossing split is a reporting convention. The characterization does not separate send-side and receive-side energy.

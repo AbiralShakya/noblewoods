@@ -6,7 +6,7 @@ tensor-core unit this adapter
 1. translates the :class:`HardwareSpec` and the op into Timeloop's native input
    (architecture, problem, mapspace constraints, mapper), see :func:`build_timeloop_inputs`;
 2. runs ``timeloop-mapper`` (deterministic: fixed thread count, no inter-thread sync,
-   count-based termination; a wall-clock limit is only a safety net and marks the result);
+   count-based termination; a wall-clock limit is only a host hang guard that raises);
 3. parses cycles and per-level, per-dataspace reads/fills/updates from
    ``timeloop-mapper.stats.txt`` and the fold count from ``timeloop-mapper.map.txt``;
 4. turns them into a :class:`MappingResult`: accesses in bytes per *Noble Woods* memory level
@@ -141,8 +141,8 @@ class TimeloopOptions:
     # Never revisit an index factorization (hybrid search). Required for termination: without it a
     # thread whose split of the mapspace holds only unmappable factorizations samples forever.
     filter_revisits: bool
-    # Wall-clock safety net (s). Hitting it stops the search (SIGINT -> best so far); such a
-    # result is flagged in notes and is not written to the disk cache.
+    # Host hang guard (s). Hitting it stops the search and raises TimeloopHostTimeout: the best
+    # mapping so far depends on host speed, so it is never used, cached or published.
     wall_timeout_s: float
     # Larger search_timeout values tried, in order, when a free search finds no valid mapping
     # (a mapspace whose first mappings are all invalid); the one used is recorded in notes.
@@ -1095,6 +1095,10 @@ class TimeloopNoMapping(EvaluationError):
     """timeloop-mapper ended without a valid mapping (the search budget or the mapspace)."""
 
 
+class TimeloopHostTimeout(TimeoutError):
+    """The host hang guard stopped timeloop-mapper. Deliberately not an EvaluationError: no result."""
+
+
 def _run_timeloop(text: str, opts: TimeloopOptions) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     binary = find_timeloop()
     if binary is None:
@@ -1109,17 +1113,20 @@ def _run_timeloop(text: str, opts: TimeloopOptions) -> Tuple[Dict[str, Any], Dic
         proc = subprocess.Popen([str(binary), "input.yaml"], cwd=work, stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env)
         # same process group as the caller: a timeout/Ctrl-C that kills the group kills the search too
-        timed_out = False
         try:
             log, _ = proc.communicate(timeout=opts.wall_timeout_s)
-        except subprocess.TimeoutExpired:
-            timed_out = True
-            proc.send_signal(signal.SIGINT)      # Timeloop stops searching and writes the best mapping
+        except subprocess.TimeoutExpired as err:
+            # Host hang guard. Timeloop's best mapping so far depends on host speed, so none is used.
+            proc.send_signal(signal.SIGINT)
             try:
-                log, _ = proc.communicate(timeout=60)
+                proc.communicate(timeout=60)
             except subprocess.TimeoutExpired:
                 proc.kill()
-                log, _ = proc.communicate()
+                proc.communicate()
+            raise TimeloopHostTimeout(
+                f"Timeloop was stopped by the host hang guard after {opts.wall_timeout_s:g} seconds before its "
+                "victory_condition or search_timeout ended the search. A host this slow cannot give a "
+                "reproducible mapping, so none is published") from err
         wall = time.monotonic() - t0
         log_s = log.decode(errors="replace") if log else ""
         stats_p = work / "timeloop-mapper.stats.txt"
@@ -1132,7 +1139,7 @@ def _run_timeloop(text: str, opts: TimeloopOptions) -> Tuple[Dict[str, Any], Dic
         stats = parse_stats(stats_p.read_text())
         map_p = work / "timeloop-mapper.map.txt"
         stats["mapping"] = map_p.read_text() if map_p.is_file() else ""
-        meta = {"wall_s": wall, "timed_out": timed_out, "returncode": proc.returncode}
+        meta = {"wall_s": wall, "timed_out": False, "returncode": proc.returncode}
         if keep:
             meta["workdir"] = str(work)
         return stats, meta
@@ -1460,9 +1467,7 @@ class TimeloopMapper:
             slot.read_bytes += rb
         util = ideal / cycles if cycles else 0.0
         notes.append(f"timeloop: {tl_cycles:.6g} cycles, bound by {bound}; {stream_cycles:.6g} compute cycles; "
-                     f"{folds:.6g} folds per array, fold_pipelining={spec.pipelining}; from {source}"
-                     + (f"; search stopped by the {self.opts.wall_timeout_s:g} s wall-clock limit (not reproducible)"
-                        if meta.get("timed_out") else ""))
+                     f"{folds:.6g} folds per array, fold_pipelining={spec.pipelining}; from {source}")
         tl_util = stats["summary"].get("Utilization")
         edges = None
         if unit.kind == "systolic" and spec.pe_level:

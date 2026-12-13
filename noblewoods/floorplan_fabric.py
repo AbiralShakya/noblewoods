@@ -54,9 +54,9 @@ def _port_keys(placement, host):
 def placed_delivery(placement, levels, topology, links, used, profile, timing):
     from noblewoods.process_nodes import process_node
 
-    tier_routes = wire_groups(placement, levels, profile, timing)
+    tier_routes = wire_groups(placement, levels, topology, profile, timing)
     process = process_node(profile["node"], f"hardware.dies.{placement.compute}.node")
-    placement.default_assumptions = bus_defaults(placement, profile["compute"][0]["freq_ghz"], process)
+    placement.default_assumptions = bus_defaults(placement, process)
     groups = defaultdict(lambda: defaultdict(list))
     for row in placement.records:
         if row["family"] in {"controller", "SRAM gap"}:
@@ -171,9 +171,10 @@ def route_families(fabric):
                 serving[row["link"]].append(row)
             effective = sum(parallel_sources(rows)["effective_bytes_per_s"] for rows in serving.values())
         constrained = bindings - {"requested rate", "coincident pins"}
+        prices = [r["energy_pj_per_bit"] for r in routes]
         result[family] = {
             "count": count, "length_mm": (min(lengths), sum(lengths) / count, max(lengths)),
-            "energy_pj_per_bit": sum(r["energy_pj_per_bit"] for r in routes) / count,
+            "energy_pj_per_bit": None if None in prices else sum(prices) / count,
             "latency_ns": sum(r["latency_ns"] for r in routes) / count,
             "installed_bytes_per_s": installed, "effective_bytes_per_s": effective,
             "binding": sorted(constrained or bindings),

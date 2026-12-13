@@ -45,7 +45,8 @@ def test_same_assertion_across_hardware_forms(tmp_path, capsys, form, encoding):
     raw = hardware(form)
     model = tmp_path / "ops.json"
     save_workload(workload(), model)
-    config = {"hardware": raw, "workload": {"model": str(model)}, "asserted": {PATH: RECORD}}
+    config = {"hardware": raw, "workload": {"model": str(model)}, "asserted": {PATH: RECORD},
+              "options": {"exclude_terms": ["thermal"]}}
     path = tmp_path / f"design.{encoding}"
     path.write_text((json.dumps if encoding == "json" else yaml.safe_dump)(config))
     inspected = inspect_config(path)
@@ -188,6 +189,7 @@ def test_design_scoped_host_dispatch_uses_the_same_resolution(tmp_path, form):
     result = evaluate_config({
         "hardware": hardware(form), "workload": {"model": str(model)},
         "asserted": {field: {"value": "2500ns", "source": "Host issue budget.", "scope": "design"}},
+        "options": {"exclude_terms": ["thermal"]},
     }, detail=True)
     assert result["report"]["host_issue_s"] == pytest.approx(2.5e-6)
     assert result["results"]["asserted"][field]["sensitivity"]["tokens_per_s"] < 0

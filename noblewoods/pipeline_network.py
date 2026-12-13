@@ -8,7 +8,7 @@ from noblewoods.clock_domains import bridge_component, charges, link_handoffs
 from noblewoods.evaluate import BITS_PER_BYTE, NS, PJ, local_level, resolved_interconnect
 from noblewoods.expert_network_inputs import exchange_inputs
 from noblewoods.fabric_collectives import LinkCost
-from noblewoods.floorplan_network import phase_times, port_pairs
+from noblewoods.floorplan_network import phase_times, port_pairs, shared_wire_id
 from noblewoods.marginal_trace import maximum
 from noblewoods.mappers.base import EvaluationError, LevelTraffic, UNVALIDATED, link_path, transfer_times
 from noblewoods.spec import Interconnect
@@ -153,7 +153,10 @@ class PipelineNetwork:
                 port = f"{side}_port"
                 self.edges[edge][f"{side}_slot"] = row[port]
                 self.edges[edge][port] = f"{level}/{row[port]}"
-        if shared:
+        if shared and "external_latency_ns" in row:
+            self.edges[edge]["shared_wire"] = shared_wire_id(
+                level, source, row["from_port"], target, row["to_port"])
+        elif shared:
             for side in ("from", "to"):
                 self.edges[edge][f"{side}_branches"] = (*row[f"{side}_branches"], {
                     "to": "shared external conductor", "source_share": _FULL_PORT_SHARE, "shared_directions": True,

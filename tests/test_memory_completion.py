@@ -109,6 +109,7 @@ def test_design_defaults_to_completion_and_reports_unknown_paths(tmp_path, capsy
         "hardware": "fabric_hbm",
         "workload": {"model": str(model if full_workload else COMPACT_DECODER),
                      "phase": "decode", "context": 16, "batch": 1},
+        "options": {"exclude_terms": ["thermal"]},
     }
     config = tmp_path / "design.yaml"
     output = tmp_path / "result.json"
@@ -128,7 +129,7 @@ def test_design_defaults_to_completion_and_reports_unknown_paths(tmp_path, capsy
     assert all(key in console for key in event["missing"])
     assert event["mapped_boundary_kernels"] > 0
     assert f"Native wave boundaries for {event['mapped_boundary_kernels']} kernels" in console
-    design["options"] = {"include_latency": False}
+    design["options"]["include_latency"] = False
     config.write_text(yaml.safe_dump(design))
     assert main(["design", str(config), "--json-out", str(output)]) == 0
     without = json.loads(output.read_text())

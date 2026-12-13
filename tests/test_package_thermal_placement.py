@@ -82,12 +82,12 @@ def test_declared_host_rename_preserves_installed_standby_heat(tmp_path):
     lane_delta_w = 3 * board_trace["endpoint_idle_w_per_lane"]
     board_trace["endpoint_idle_w_per_lane"] += lane_delta_w
     hotter, hotter_thermal = run("package_logic")
-    local_delta_w = lane_delta_w * board["lanes"] * board["links_per_rank"]
+    local_delta_w = lane_delta_w * board["lanes"] * board["links_per_chip"]
     watts = renamed_thermal["power_on_stack_w"]
     assert hotter_thermal["power_on_stack_w"] == pytest.approx({**watts, primary: watts[primary] + local_delta_w})
     assert hotter_thermal["tj_c"][primary] > renamed_thermal["tj_c"][primary]
     assert hotter["step_time_s"] == renamed["step_time_s"] == original["step_time_s"]
-    installed = system["packages"] * system["ranks_per_package"]
+    installed = system["packages"] * system["chips_per_package"]
     outside = "external_and_inactive_network_idle_w_per_active_rank"
     outside_delta_w = (hotter_thermal["package_network_power"][outside]
                        - renamed_thermal["package_network_power"][outside])
@@ -100,7 +100,7 @@ def test_declared_host_rename_preserves_installed_standby_heat(tmp_path):
     rules["package_logic"] = {primary: 0.5, secondary: 0.5}
     split, split_thermal = run("package_logic")
     installed_local_w = sum(system["network_attachments"][level["attachment"]]["endpoint_idle_w_per_lane"]
-                            * level["lanes"] * level["links_per_rank"] for level in system["network_levels"])
+                            * level["lanes"] * level["links_per_chip"] for level in system["network_levels"])
     hotter_watts = hotter_thermal["power_on_stack_w"]
     assert split_thermal["power_on_stack_w"] == pytest.approx({
         **hotter_watts, primary: hotter_watts[primary] - installed_local_w / 2,

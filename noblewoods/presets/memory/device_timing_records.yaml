@@ -10,7 +10,7 @@ hbm2e:
       pcie_product_brief: https://www.nvidia.com/content/dam/en-zz/Solutions/Data-Center/a100/pdf/PB-10577-001_v02.pdf#page=7
     NVIDIA A100 SXM 80GB:
       datasheet: https://www.nvidia.com/content/dam/en-zz/Solutions/Data-Center/a100/pdf/nvidia-a100-datasheet-us-nvidia-1758950-r4-web.pdf
-  timing_reference: "JEDEC JESD235C §3.2.1.2 and §10 Table 68. https://www.jedec.org/document_search?search_api_views_fulltext=JESD235C"
+  timing_reference: "JEDEC JESD235C §3.2.1.2 and §10 Table 68. JEDEC JESD235C, High Bandwidth Memory (HBM) DRAM: https://www.jedec.org/document_search?search_api_views_fulltext=JESD235C"
   field_classification:
     tRCD_read: &simulator_estimate "simulator estimate, not in the standard"
     tRCD_write: *simulator_estimate
@@ -35,7 +35,7 @@ hbm3e:
   eligible_products:
     NVIDIA H200 SXM 141GB:
       datasheet: https://dam-cdn.nvd.orangelogic.com/AssetLink/5o2qgy5d2835ve2pm11i62kv8mphqta8.pdf
-  timing_reference: "JEDEC JESD238A §3.1 and §10 Table 93. https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
+  timing_reference: "JEDEC JESD238A §3.1 and §10 Table 93. JEDEC JESD238A, High Bandwidth Memory DRAM (HBM3): https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
   field_classification:
     tRCD_read: *simulator_estimate
     tRCD_write: *simulator_estimate

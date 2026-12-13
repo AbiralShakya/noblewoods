@@ -1,8 +1,52 @@
 # HotSpot thermal backend (`noblewoods/backends/hotspot.py`)
 
-HotSpot 7.0 estimates steady-state temperatures from a physical layer stack and the
-power dissipated in each region. The thermal check uses the stated junction-temperature
-limits for the dies.
+`noblewoods design` checks steady-state junction temperatures with HotSpot 7 on physical
+package declarations. HotSpot takes the per-chip energy ledger and the evaluated stage
+interval. The generated package retains the installed die and memory instances, rank count,
+and declared floorplan coordinates and orientations. Without a floorplan, it places blocks
+by area, bonds vertical devices over their hosts, and puts lateral memory beside its host.
+
+Run `noblewoods design examples/design/causal_attention.yaml` for a small case, or use
+`examples/design/hbm_floorplan_decode.yaml` to exercise package-frame placement. The solver
+requires the patched executable from `third_party/hotspot/install.sh`. `NOBLEWOODS_HOTSPOT`
+can point to the executable in another installation.
+
+The report gives the spatial peak and mean for each junction layer and die, the hotspot
+coordinates, the corresponding temperature limit, and the margin. The `thermal` record in
+JSON includes the block powers, off-package heat, and reconciliation with the final stage
+energy ledger. Its other layer temperatures describe those layers over the package footprint.
+`thermal.max_w_per_mm2` compares average die power density to a screening budget. HotSpot
+makes the junction decision independently of that screen.
+
+A package without a named cooler uses declared default heat-removal budgets. The primary
+path runs from the junction through the device and stack layers, an equivalent thermal
+interface, copper lid and sink base, and the sink-to-coolant boundary. The equivalent
+interface resistance includes contacts. The board side is adiabatic. The generated package
+uses a uniform inlet and trades local spreading against the declared layout. The results
+list the default dimensions, ambient, interfaces, material conductivities and junction
+budget. Set `options.assumption_sensitivity: true` to replay the published perturbations
+through the same feedback and clock search. The sensitivity records give the clock, margin,
+qualified rate change and installed stage energy. Replays share the thermal time budget and
+mark exhausted cases in the result.
+
+By default, an over-limit estimate is infeasible. A `thermal.policy: throttle` design tests
+lower scheduled clocks within the supported clock range and keeps a point only after the
+junction and electrical checks pass at that point. `thermal.tj_max_c` accepts `"*"` as a
+common budget in the generated package. Diagnostic exclusions are available through
+`options.exclude_terms`.
+
+The SRAM balance uses the upper normalized response of the sampled OpenRAM FreePDK45
+macro at 25–85 °C. It normalizes every sampled process and voltage curve separately at
+the compiled reference temperature and replaces the static ledger term at each block.
+The power bracket includes interior extrema of this response. The transfer assumes
+the supplied absolute reference watts for the installed macro. Temperatures outside
+the characterized range give an indeterminate leakage assessment. Routed 45 nm logic
+uses the largest normalized temperature change among sampled
+Nangate inverter and flop states at nominal voltage. This response is an approximation
+for the remaining cell families. DRAM geometry, die thickness, active faces, and missing
+spatial power data are scoped assumptions. A wafer with reticle stitching requires a zoned
+cooling model and per-reticle heat ledger. Serving reports describe stage averages, with
+joint repeated-schedule and transfer heating outside that qualification.
 
 ## What HotSpot does and what we use
 
@@ -55,6 +99,14 @@ wall for the whole script (apt, clone, two builds of 12-15 s), and both binaries
 `e4358b46...`), with identical example3 output. The backend finds the binary through
 `$NOBLEWOODS_HOTSPOT` or `third_party/hotspot/install/bin/hotspot` and refuses a binary
 whose sha256 is not in the manifest, or the unpatched one.
+
+The manifest is `hotspot.json` one level above the binary's `bin/` folder. It must record
+`tool` (`HotSpot`), `version` (`7.0`), `tag` (`v7.0`), `commit`, `make_flags`
+(`SUPERLU=1`), `packages`, `patches` (name and sha256 of each repository patch) and
+`binaries.hotspot.sha256` and `binaries.hotspot.patched` (`true`). An install that lacks
+any of these fields, such as one written by an older script without `tag`, is refused with
+a message naming the missing fields; rerun `third_party/hotspot/install.sh [PREFIX]` and
+set `NOBLEWOODS_HOTSPOT` to `PREFIX/bin/hotspot`.
 
 Two patches, both small and both checked:
 
@@ -124,7 +176,7 @@ stack; `parallel`; `area_resistance`: k = t / R'' from a datasheet resistance).
 **Coolers** (`physical/hotspot/cooling.yaml`) give spreader and sink geometry,
 r_convec and the ambient/inlet temperature.
 
-**Sources and assumptions.** Every record follows the base branch's rule: its `source`
+**Sources and assumptions.** Each record's `source`
 covers its numeric fields except those under `assumptions: {field: justification}`,
 each saying why the value is used and how it will be replaced. Vague justifications
 ("typical", "TBD", "from literature", "assumed") are rejected. Every result returns
@@ -172,47 +224,17 @@ hs.limit(hw, power_by_unit)           # thermal slot: hw.meta["hotspot"] = {"sta
   fixed temperature fields, bisection on their superposition finds the scale to 0.01 K,
   and a third run at that scale confirms it (raises if the model were not linear).
   `LinearResponse.max_power_scale` gives the same number in closed form; use it in sweeps.
-* The thermal slot returns an allowed power scale; the evaluator clips at 1 and decides
-  what scaling power means (DVFS, bandwidth throttle) under its symmetric-policy rule.
+* The standalone fixture API returns allowed power scale. Physical designs qualify the scheduled shared-clock operating point.
 * Failures raise: `HotSpotNotInstalled` (no binary / stale binary / unpatched),
   `HotSpotRunError` (HotSpot exit or output mismatch), `StackError` (missing field, no
   source, unknown or unplaced power key, overlapping regions, vague assumption).
 
-### What the evaluator must provide (proposed spec additions, not made here)
+### Explicit stack fixtures
 
-The geometry HotSpot needs does not fit `PackageSpec.area_mm2` / `ThermalSpec.max_w_per_mm2`.
-Proposal, following the `source` / `assumptions` rule:
-
-```yaml
-package:
-  kind: 3d
-  area_mm2: 101.745
-  thermal_stack: physical/hotspot/stacks/tile45_3d_sram_on_top.yaml   # dies, rectangles, layers, materials
-  cooler: air_hotspot_ref                                             # name in physical/hotspot/cooling.yaml
-  source: "die areas: arch/tile.py build_tile(...) run, see physical/hotspot/make_tiles.py"
-thermal:
-  model: hotspot                       # thermal backend name; max_w_per_mm2 stays None
-  tj_max_c: {logic: 105.0, sram: 105.0}  # keys: tier, layer, layer/region or power key of the stack
-  policy: throttle
-  source: "..."                        # the device's stated junction limit
-  assumptions: {}
-```
-
-and a mapping from evaluator power entries to stack power keys: by default the
-`ComputeUnit.name`, `MemoryLevel.name` and link names, with every `MemoryLevel` whose
-`location` is `off_package` listed in the stack's `off_stack_power`. Per-unit power must
-be average power over the step (energy / step time), split into dynamic and leakage
-where the evaluator has both (both are dissipated where the unit sits).
-A link's power is dissipated in the dies at its two ends; the required `link_die_fraction` for thermal accounting maps onto a
-`power_aliases` entry, e.g. `{sram_bus: {logic: f, sram: 1 - f}}`.
-`PackageSpec.static_power_w` (added in d7c04fa) has no location: pass it under its own
-key and give the stack a `power_aliases` entry that spreads it over the dies (its
-fractions are an assumption until per-die leakage is known), or declare it off-stack;
-the backend refuses to drop it.
-
-Every stack power key must appear in the power map (0.0 explicitly), so a unit the
-evaluator forgot is an error rather than a silent 0 W. Results carry `warnings`, e.g.
-for a region smaller than one grid cell (its temperature is then that cell's average).
+The standalone solver accepts fixture layer geometry and a power map keyed by the
+stack's declared power keys. Supply every power key, including zero-watt blocks.
+For junction limits, use a common value or name the tiers, layers, regions or power keys
+under study. Physical design qualification generates its own geometry and power map.
 
 ## Stacks drawn from a HardwareSpec (`stack_from_hardware`)
 
@@ -251,9 +273,23 @@ floorplan from the spec itself (`stack_dict_from_hardware` returns the YAML-read
   HotSpot gives the same temperatures to 0.01 K
   (`test_generated_tile_matches_hand_written_temperatures`).
 
-### Thermal inputs for a design
+### Cooling inputs for a design
 
-Set `thermal.model` to `hotspot` and give a cooler and junction limits for the layout being evaluated. HotSpot uses device areas, placements, heat-source assignments and the cooling stack. Use a stack YAML for assemblies whose relative die positions or physical heat map differ from the geometry the generic stack builder can construct.
+Use `hardware.cooling.cooler` to choose a named boundary that covers the package
+outline. The compiler keeps placement, leakage feedback, power ownership, and junction
+limits from the design. Use `thermal.ambient_c` to set the inlet explicitly. A fitted
+named boundary and a declared floorplan can be used together. Layer and die names are
+validated before the solver starts.
+
+Zoned wafer studies declare `hardware.cooling.wafer_zones`. Each zone provides reticle
+rows, an inlet upper budget, and area-normalized through-plane resistance. The reduced
+model reports placed stitch and gateway heat and the steady reticle temperature envelope.
+Each zone can declare `local_rise_bound_k_per_w` from its physical spreading analysis.
+The result adds the largest local rise to the reticle envelope and uses the upper
+in-domain leakage model. Without this bound for every zone, wafer junction qualification
+is unavailable.
+Serving graphs and routed expert schedules report joint thermal qualification separately
+from the nominal service estimates.
 
 ## Validation
 
@@ -286,70 +322,227 @@ Numerics (hottest junction, °C, 100 W in the logic die, air_hotspot_ref; change
 | device_um_5.0 | -0.01 | +0.01 |
 <!-- END:convergence -->
 
-`data/hotspot/tier_convergence.json`): the 3D tile preset with its SRAM level in 2 and in 4 tiers, 100 W spread
-over the device area (HBM 0 W), one HotSpot steady-state solve each.
+The archived convergence table describes uniform tile power. In design results, a
+junction margin near the screening window triggers mesh refinement on the solved leakage
+map. The result records each tested grid and the peak change. Successive-grid uncertainty
+that overlaps the junction limit leaves the operating point unqualified. A hotspot
+coordinate marks the center of the source rectangle's intersection with the hottest grid
+cell. The result also gives the grid cell center and resolution for interpreting that
+coordinate.
 
-| tiers | grid (short side) | bulk sub-layers | hottest junction °C | change vs 64 / 2 K | solve s |
-|---:|---:|---:|---:|---:|---:|
-| 2 | 64 | 2 | 72.69 | +0.00 | 425 |
-| 2 | 64 | 1 | 72.69 | +0.00 | 134 |
-| 2 | 32 | 2 | 72.68 | -0.01 | 18 |
-| 2 | 32 | 1 | 72.68 | -0.01 | 11 |
-| 2 | 16 | 2 | 72.67 | -0.02 | 1.0 |
-| 2 | 16 | 1 | 72.67 | -0.02 | 1.0 |
-| 4 | 64 | 2 | 79.44 | +0.00 | 494 |
-| 4 | 64 | 1 | 79.44 | +0.00 | 351 |
-| 4 | 32 | 2 | 79.41 | -0.03 | 72 |
-| 4 | 32 | 1 | 79.41 | -0.03 | 37 |
-| 4 | 16 | 2 | 79.30 | -0.14 | 1.6 |
-| 4 | 16 | 1 | 79.30 | -0.14 | 0.8 |
+HotSpot executes each subprocess in a fresh directory and reports hashes of the exact rendered
+inputs, the binary, and its patches. The process-local cache reuses grids for identical
+inputs, binary and solver options after the grid shape and temperatures pass validation.
+Setting `NOBLEWOODS_HOTSPOT_CACHE` to a directory also stores those grids on disk under the
+same key, shared between processes. A stored grid is validated again before reuse, and an
+unreadable or invalid entry is solved again.
 
-The generator's defaults are now 32 cells on the short side and one bulk sub-layer
-(`physical/hotspot/generator.yaml`): within 0.03 K of 64 cells, and 13-39 times faster per solve than 64 cells
-with 2 sub-layers (11-37 s instead of 425-494 s). Sub-layers change nothing here (0.00 K), and the solve time
-grows with the number of tiers drawn, so k-tier sweeps stay tractable. 16 cells stays within 0.14 K and is
-another 11-46 times faster; use `stack_from_hardware(assume={"grid": [rows, cols]})` for it.
+Package assessments with constant conductivity answer each steady request through
+`superposed_steady`. Its anchors and fields belong to one `PackageThermal.assess` call (and
+so to one sensitivity replay case), never to the process, so a result and its provenance do not
+depend on which designs, cases or threads ran earlier in the same process. A request is solved
+exactly when it differs from every stored exact solve (anchor) of the same stack in that
+assessment in too many keys without a unit-power field. Otherwise it
+is the anchor plus, for each changed key, the power change times that key's field (one exact
+solve at 1 kW on the key alone). The steady state is a direct sparse solve that is linear in
+power, so the only error is the printed grid resolution: at most 0.005 K from the anchor and
+5e-6 K per watt of change per key (at most 0.010 K on every example junction). The number of
+fields allowed for one request grows by one with each exact solve forced by missing fields, so
+a long leakage iteration ends with a field for every key. Only exact solves are shared between
+assessments, through the grid and disk caches above. Such results carry
+`source.method` and `source.superposition` (anchor power, probe watts and the input hashes of
+every field used). Independent unit-power solves run concurrently, up to
+`NOBLEWOODS_HOTSPOT_JOBS` processes (default: at most 4 usable cores). Transient and
+conductivity-coupled solves always run exactly. The qualification budget is charged one projected
+exact solve of the request's mesh before each request, however it is answered (exact solve,
+grid cache, disk cache or fields), so caching never changes where a budget runs out.
+An install manifest identifies the supported
+release, patches and sparse-solver build. The qualification budget is projected solver seconds, never elapsed time, so
+every host and load reaches the same verdict. Each requested solve is charged the time projected
+for its mesh along a power law through two measured anchors of the generated `fabric_hbm`
+package (57 layers plus spreader and sink) with HotSpot 7.0 on idle 8-core cluster nodes: the
+32 x 32 mesh (60,416 cells) at a median 4.5 s over 96 solves and the 64 x 64 mesh (241,664
+cells) at 133 s. One assessment, including its feedback and clock search, may charge 180
+projected solver seconds, and a mesh above 350,000 cells is refused before it runs. An explicit
+sensitivity request has a separate budget of 3,000 projected solver seconds across the thermal
+default matrix, with up to 1,800 per replay case for leakage iteration on the finer mesh. It
+runs up to two independent replays at once and starts the finest-grid case first. A refused or
+exhausted solve names the solve and the projected seconds left. A host hang guard (20 times the
+projected seconds, at least one hour) only stops a stalled process: it publishes no thermal
+result and no verdict and is reported as an error. A subprocess resource limit caps virtual
+address space and output file size.
 
-## Open items
+### Mesh resolution of the default thermal model
 
-* **Wiring and spec fields.** `noblewoods/backends/__init__.py` registration, the
-  proposed `PackageSpec.thermal_stack` / `cooler` and `ThermalSpec.model` / `tj_max_c`
-  fields, and the power-key mapping are for the lead to decide; until then `limit()`
-  reads `hw.meta["hotspot"]`.
-* **Floorplan geometry.** Replace the generated rectangular blocks with a device-level heat map when the physical layout is available. Include matrix, SRAM and PHY regions where their dissipation is known.
-* **Assumptions to replace** (all listed in each result's `source.assumptions`): BEOL
-  conductivity (imec 3 nm stack) and thickness (matched to a 28 nm measurement), bond
-  pad geometry and thickness, die thicknesses, fill material around a smaller 3D die
-  (dominant: +33 K if mold), interposer and micro-bump layers, the HBM stack outline and
-  internal stack, the cold plate's heated-area behaviour, ambient/inlet temperature, and
-  the junction limits (105 °C here is a scenario value).
-* **Not modelled:** TIM2, the secondary heat path, temperature-dependent conductivity
-  and leakage feedback (a leakage-temperature loop would make the model nonlinear;
-  `max_power_scale` would then need HotSpot runs inside the bisection, which its
-  structure allows), transients, microfluidic cooling (HotSpot 7 supports it; not used).
-* **Grid resolution.** For the tiles (uniform power per die) half and double resolution
-  and 1-4 bulk sub-layers change Tj by ≤ 0.01 K. For small hot blocks resolution
-  matters: on the 2 mm source of the spreading check HotSpot reads 1.2-1.4 % hot at
-  0.2 mm cells and 4 sub-layers, 0.4 % at 0.1 mm and 16. When the evaluator adds
-  block-level power maps (MAC array, SRAM banks, PHYs), check them against a doubled
-  grid.
-* **HotSpot upstream.** Patch 0001 fixes a correctness bug in upstream's detailed_3D
-  mode; worth reporting to hotspot@virginia.edu.
+The default package mesh stays at `grid_short_side: 16` (a 32 x 32 square grid over the
+sink footprint for the examples). The table gives the largest change of any reported junction,
+block or layer temperature for every example with a HotSpot package. Each column is compared
+with exact 32 x 32 solves at the same settings. The first column halves the short side, which
+gives a 16 x 16 grid. The second keeps 32 x 32 and answers leakage iterations through
+superposition. A 16 x 16 grid moves results by up to 1.6 C, above the 0.1 C tolerance, so the
+default mesh is unchanged. Superposition stays within 0.010 C on every example. Hottest-cell
+coordinates can move between cells whose temperatures tie at the printed 0.01 K. Leakage watts
+move by at most 4e-5 relative. Examples whose exact 32 x 32 run exceeds 15 minutes
+(`serving/mixed_traffic`, `serving/request_distribution`, `serving/long_context_128k`,
+`serving/long_context_1m`) are not in the table. Neither is `design/wafer_decode`, which stops
+before its thermal assessment.
 
-## Files
+| example | 16 x 16 mesh, max change (C) | 32 x 32 superposed, max change (C) |
+|---|---|---|
+| `design/carrier_hbm_decode` | 1.575 | 0.010 |
+| `design/causal_attention` | 0.606 | 0.008 |
+| `design/clock_domains` | 0.056 | 0.006 |
+| `design/direct_dram_decode` | 0.628 | 0.006 |
+| `design/endpoint_range` | 0.596 | 0.009 |
+| `design/hbm_decode` | 0.082 | 0.008 |
+| `design/hbm_floorplan_decode` | 1.029 | 0.007 |
+| `design/hbm_floorplan_fast_bus_decode` | 1.032 | 0.000 |
+| `design/hbm_mapping_decode` | 0.606 | 0.008 |
+| `design/hbm_poor_floorplan_decode` | 0.369 | 0.008 |
+| `design/hbm_poor_floorplan_fast_bus_decode` | 0.414 | 0.008 |
+| `design/hbm_striping` | 0.596 | 0.008 |
+| `design/hbm_temperature_refresh` | 0.364 | 0.009 |
+| `design/host_dispatch` | 0.606 | 0.007 |
+| `design/inkling_2_mini_decode` | 0.082 | 0.008 |
+| `design/inkling_2_mini_prefill` | 0.120 | 0.008 |
+| `design/layer_pipeline_decode` | 1.143 | 0.009 |
+| `design/leaf_spine_network` | 0.051 | 0.005 |
+| `design/lpddr_controller` | 0.221 | 0.008 |
+| `design/lpddr_prefill` | 0.221 | 0.008 |
+| `design/marginal_switch` | 0.074 | 0.009 |
+| `design/on_die_tagged_cache` | 0.074 | 0.006 |
+| `design/package_network` | 0.043 | 0.006 |
+| `design/package_scaleup_decode` | 1.123 | 0.009 |
+| `design/power_delivery` | 0.162 | 0.008 |
+| `design/qwen3_8b_decode` | 0.080 | 0.008 |
+| `design/qwen3_8b_prefill` | 0.172 | 0.009 |
+| `design/qwen4_35b_a3b_decode` | 0.082 | 0.008 |
+| `design/qwen4_35b_a3b_prefill` | 0.113 | 0.008 |
+| `design/sram_mesh_decode` | 0.055 | 0.007 |
+| `design/sram_striping` | 0.606 | 0.007 |
+| `design/staged_hbm_decode` | 0.666 | 0.009 |
+| `serving/attention_ffn` | 0.606 | 0.007 |
+| `serving/decode` | 0.596 | 0.008 |
+| `serving/prefill_decode` | 1.015 | 0.009 |
+| `serving/speculative` | 0.609 | 0.009 |
 
-| path | what |
-|---|---|
-| `noblewoods/backends/hotspot.py` | stack model, YAML builder, `stack_from_hardware`, HotSpot file generator, runner, parser, `steady_state`, `max_power_scale(_report)`, `LinearResponse`, `limit` |
-| `third_party/hotspot/install.sh`, `versions.env`, `patches/` | pinned install and the two patches |
-| `physical/hotspot/materials.yaml`, `cooling.yaml` | sourced materials and coolers |
-| `physical/hotspot/make_tiles.py`, `stacks/tile45_*.yaml` | the 45 nm tiles (generated), `stacks/example_25d_hbm.yaml` (logic + 2 HBM stacks, hand-written, assumptions listed) |
-| `physical/hotspot/generate.py` | write / run HotSpot inputs for any stack |
-| `physical/hotspot/generator.yaml` | every value `stack_from_hardware` uses where the spec states nothing, sourced or a declared assumption |
-| `validation/thermal/*.py` | 1D check, 3D spreading vs exact solution, example reproduction, solver-option check, rule comparison, sensitivity/convergence, table renderer |
-| `data/hotspot/*.json` | results with provenance (noblewoods commit, command, HotSpot manifest, inputs); `install_check.json` is the fresh-container install |
-| `tests/test_backend_hotspot.py` | offline tests always; HotSpot tests skip when it is not installed |
+The package assessment reports `grid_evaluations`, the number of successful grid requests
+across its package groups. Each steady conductivity step counts once, and a transient trace
+counts once for the entire series. The leakage feedback reports `solve_evaluations` for
+completed package solves in that balance and `bracket_reuses` for unchanged power maps
+reused within the same bracket side. These fields describe the same work on a cold or warm
+cache. Identical requests can share one subprocess result.
 
-Python dependencies: `pyyaml` (already a project dependency); the validation scripts
-use only the standard library plus `pyyaml`; `make_tiles.py` imports `arch/tile.py`
-(needs `numpy`, already a dependency) only to regenerate the tile YAMLs.
+The independent 3D-ICE comparison in `validation/thermal/check_stacked_ice.py` uses
+an asymmetric, synthetic two-source stack. Generated designs and the comparison put
+the physical lid and sink in the same finite-volume representation as the die layers.
+The grid extends over the centered physical sink, and the reported die positions stay
+in package coordinates. Thin numerical plates connect the grid to the stated Robin
+boundary. Choose `--built-in-package-layers` to reproduce the historical comparison.
+
+Wafer zones can use `source_tiles_per_reticle: compute_banks` to model equal-area
+tiles at the compiled bank pitch. The maximum tile temperature is bounded by putting
+the reticle's entire mapped load in one tile and omitting lateral cooling there. The
+bound describes the stated uniform deposition within each tile. It does not resolve
+heat concentration inside a tile.
+
+## Scheduled package transients
+
+Run `noblewoods design examples/design/hbm_transient.yaml --json-out thermal.json`
+for a hypothetical silicon-interposer package with placed arrays and SRAM,
+HBM, an indium interface and copper heat-removal plates. The example declares
+ideal indium contacts and the same package geometry and cooling budgets as
+the generated stack. The example's eight-cell short-side mesh is suitable
+for inspecting the power map and the timing of this workload. Increase spatial
+and temporal resolution to check a junction decision near its limit.
+
+`hardware.thermal.transient` enables the model. Set `samples` to the number of
+equal time intervals across one scheduled stage call, including idle intervals
+and concurrent operations. The optional power-of-two `grid_short_side`
+sets the spatial mesh target. Give every material in the generated stack a
+`vhc_j_per_m3k`, measured or derived as density times specific heat, and a
+`k_by_c` table of ascending `[°C, W/(m K)]` samples with a `source`. The
+generated stack uses the keys `silicon`, `oxide`, `fill`, `tim` and `copper`.
+The thermal solver interpolates each table and rejects an operating point
+outside its data range.
+
+The power map integrates each scheduled operation's priced joules over its
+duration. It accumulates the heat of simultaneous operations and preserves
+idle gaps. Where the mapping identifies physical arrays or SRAM banks, it
+places compute by issued panel work and SRAM by the priced traffic of the
+issued bank or address region. It uses the physical DRAM-instance and link
+endpoint ledgers for resolved traffic. Aggregate service terms without
+location-specific execution data use the package's declared allocation.
+Dynamic and idle heat are accounted for separately on the package and at
+off-package destinations. The time integral of both maps is reconciled
+with the scheduler ledger.
+
+The continuous operating point iterates a separate conductivity for each
+layer and material using the volume-weighted mean over its occupied cells. Each Picard
+step solves the HotSpot field and updates the conductivity from the tables.
+Convergence requires a maximum relative conductivity change of 0.01% within
+20 solves. The report includes the residual history and the properties used.
+It also keeps the first solve, which holds every conductivity at its ambient
+table value, under `conductivity.constant_conductivity`, with each material
+mean temperature and its change at the converged conductivity. The console
+prints the largest change.
+The finite trace starts at ambient and holds the converged conductivity and
+leakage throughout the call. This is a linearization at the continuous
+operating point. Large temperature excursions call for time-varying
+material and leakage feedback. The generated HotSpot input accounts for
+HotSpot 7's internal capacitance factor so each cell stores heat according
+to its physical volume and declared volumetric heat capacity.
+Both solves rasterize the physical rectangles onto the same mesh.
+Each cell uses area-weighted volumetric heat capacity, an area-weighted
+isotropic conductivity approximation, and the fraction of each heat source
+that overlaps the cell. This preserves heat and material volume when a
+floorplan divides one material into multiple rectangles.
+
+The console and JSON give sampled junction temperatures and the sampled
+peak and time for each package occupancy. JSON also gives the per-interval
+layer peaks, on-package and off-package power maps, energy totals, and
+solver provenance. The junction decision includes the steady operating
+point and the sampled transient points. For unresolved HBM rail heat, an
+additional trace puts each uncertain contribution at both bounding placements
+in each interval. The nominal and envelope traces share the nominal fixed
+conductivity, equilibrium leakage and ambient initial state. With those
+properties, additional heat can only raise the temperature of the passive
+grid. A nominal pass with an over-limit envelope leaves HBM rail allocation
+unqualified. The envelope also supplies upper temperatures for DRAM refresh
+checks. Its extra bounding heat stays outside the charged energy ledger.
+A long constant trace tends to the steady solution of the same stack and
+materials. Temporal averaging and interval-end sampling set the resolution
+for short pulses.
+
+List analytically characterized full-swing copper wires or RDL paths in
+`copper_links` to price their operating resistance. For each installed
+route, the endpoint junction temperatures approximate its conductor
+temperature. The solver applies the fixed-geometry copper coefficient
+from NBS Handbook 100 to the distributed line resistance and reprices
+the installed driver and repeater arrangement. Delay and slow-edge
+switching energy feed the next scheduled hot point. Capacitance, installed
+lanes and repeater sizes follow the physical design. The outer loop checks
+the endpoint temperature residual against 0.02 °C and reports each
+priced trace or plane. Evaluation and fixed-plan replay both verify the
+installed SRAM-backed controller read-window budget at pin rate on the
+converged priced route. Replay retains the captured allocations. Explicit
+read-window credits use the priced return path and their declared slot
+count. Hybrid bonds (`hybrid_bond_3d`) apply the same copper
+coefficient to the landing stub and the copper bond. Microbumps
+(`microbump_3d`) apply it to the stub and need
+`solder_resistance: {tcr_per_k, reference_c, source}` under
+`hardware.thermal.transient` for the solder bump. With that declaration the
+interposer end bumps are priced the same way. Without it they keep their
+nominal resistance. Each receipt lists the lumped resistances by material,
+the installed lane rate, and the lane rate the hot line sustains.
+`hardware.thermal.policy` decides what happens to a route that cannot hold its
+installed rate. `throttle`, the default, runs it at the sustainable rate.
+`reject` makes the design infeasible. `ignore` keeps the installed rate and
+labels the result a counterfactual. The console and JSON report the policy,
+the status and the links below their installed rate. [NBS Handbook 100](https://nvlpubs.nist.gov/nistpubs/Legacy/hb/nbshandbook100.pdf#page=16)
+
+The transient scheduler supports rectangular fabric packages with a
+static operation schedule. A joint trace across routed ranks, timed
+dispatch, or serving stages requires corresponding execution and heat
+ledgers. The report identifies stage-call scope. A stage-call trace alone
+does not qualify sustained serving or quantify inter-call temperature.

@@ -15,6 +15,7 @@ for p in (ROOT, ROOT / "tests"):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 
+import pytest  # noqa: E402
 import yaml  # noqa: E402
 from test_evaluate_calibrate import MAPPING, synthetic_trace  # noqa: E402
 from test_evaluate_helpers import TILE_SKIP, TILE_THERMAL, TILE_THERMAL_CLI, tiny_decoder  # noqa: E402
@@ -46,18 +47,21 @@ class TestCLI(unittest.TestCase):
         back = workload_from_dict(json.loads(json.dumps(workload_to_dict(wl))))
         self.assertEqual([o for o in back.ops], [o for o in wl.ops])
 
+    @pytest.mark.usefixtures("compact_package_mesh")
     def test_run_on_3d_tile_and_h100_writes_json_with_provenance(self):
         hws = ("nvidia_h100_sxm", "google_tpu_v5e", "fabric_direct_dram")
         for hw in hws:
             out = self.d / f"{hw}.json"
             rc, text = cli("run", "--hw", hw, "--model", str(self.optable), "--json-out", str(out), "--top", "5",
                            "--mapper", "analytic", *(TILE_THERMAL_CLI if hw.startswith("tile") else []))
-            self.assertEqual(rc, 0)
+            self.assertEqual(rc, 0, f"{hw}: {text}")
             self.assertIn("tokens/s", text)
             self.assertIn("bound-by", text)
             data = json.loads(out.read_text())
             rep = data["results"][0]["report"]
             self.assertGreater(rep["tokens_per_s"], 0)
+            self.assertAlmostEqual(rep["tokens_per_s"] * rep["step_time_s"], rep["tokens_per_step"])
+            self.assertIn(f"tokens/s {rep['tokens_per_s']:,.1f}", text)
             self.assertTrue(rep["residency"])
             self.assertIn("git", data["provenance"])
             self.assertTrue(data["provenance"]["hardware_sources"][load_preset(hw).name])
@@ -86,6 +90,7 @@ class TestCLI(unittest.TestCase):
         self.assertIn("no hardware preset", err.getvalue())
 
     @unittest.skipIf(TILE_SKIP, TILE_SKIP or "")
+    @pytest.mark.usefixtures("compact_package_mesh")
     def test_sweep_and_pareto(self):
         exp = {
             "name": "cli_test_sweep",
@@ -108,14 +113,18 @@ class TestCLI(unittest.TestCase):
         self.assertEqual(res["options"]["mapper"], "analytic")
         self.assertEqual(res["options"]["launch_mode"], "eager")
         self.assertIn("mixed_terms", res)
-        small = [r for r in res["records"] if r["hardware"] == "carrier"][0]
-        self.assertEqual(small["summary"]["residency_by_level"]["sram"] <= 8 * 2 ** 20, True)
+        carriers = {r["overrides"]["tiers.sram.size"]: r["summary"]
+                    for r in res["records"] if r["hardware"] == "carrier"}
+        self.assertEqual(set(carriers), {"8MiB", "16MiB"})
+        for mib in (8, 16):
+            self.assertLessEqual(carriers[f"{mib}MiB"]["residency_by_level"]["sram"], mib * 2 ** 20)
         rc, text = cli("pareto", str(self.d / "results" / "cli_test_sweep.json"), "--allow-mixed-terms", "--json-out",
                        str(self.d / "front.json"))
         self.assertEqual(rc, 0)
         front = json.loads((self.d / "front.json").read_text())
         self.assertGreaterEqual(len(front["front"]), 1)
         self.assertEqual(front["n_total"], 6)
+        self.assertTrue(all(r["summary"]["feasible"] is True for r in front["front"]))
 
     def test_patch_merges_named_entries(self):
         hw = load_hw("nvidia_h100_sxm", patch={"memory": [{"name": "l2", "_delete": True},

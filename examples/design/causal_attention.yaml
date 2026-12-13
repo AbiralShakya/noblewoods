@@ -1,3 +1,4 @@
+# The package uses the generated HotSpot stack and reported cooling budgets.
 hardware: fabric_hbm
 workload:
   model: causal_attention.json

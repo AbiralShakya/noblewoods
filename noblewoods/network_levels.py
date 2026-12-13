@@ -110,7 +110,7 @@ def validate_levels(system):
     if any(system.get(name) is not None for name in ("within", "between")):
         raise ValueError(f"{FIELD}: give named levels or legacy system.within/system.between")
     packages = integer(system["packages"], "hardware.system.packages", positive=True)
-    ranks = integer(system["ranks_per_package"], "hardware.system.ranks_per_package", positive=True)
+    ranks = integer(system["chips_per_package"], "hardware.system.chips_per_package", positive=True)
     external_children = []
     levels = []
     names = set()
@@ -118,7 +118,7 @@ def validate_levels(system):
         stripes = levels[-1].endpoints if levels else prod(())
         path = f"{FIELD}[{index}]"
         mapping(row, path, ("name", "group_size", "topology", "attachment", "host", "lanes", "lane_gbps",
-                            "links_per_rank", "length_mm"), ("scope", "dimensions", "switch", "fat_tree", "source"))
+                            "links_per_chip", "length_mm"), ("scope", "dimensions", "switch", "fat_tree", "source"))
         name = text(row["name"], f"{path}.name")
         if name in names or any(char in name for char in ".:/ "):
             raise ValueError(f"{path}.name: give a unique name without dots, colons, slashes or spaces")
@@ -129,9 +129,9 @@ def validate_levels(system):
         scope = row.get("scope", "external")
         expected = "package" if index == 0 and ranks > 1 else "external"
         if scope != expected:
-            raise ValueError(f"{path}.scope: use {expected} for this level given ranks_per_package={ranks}")
+            raise ValueError(f"{path}.scope: use {expected} for this level given chips_per_package={ranks}")
         if scope == "package" and children != ranks:
-            raise ValueError(f"{path}.group_size: must equal ranks_per_package ({ranks}) for intra-package wiring")
+            raise ValueError(f"{path}.group_size: must equal chips_per_package ({ranks}) for intra-package wiring")
         topology = text(row["topology"], f"{path}.topology")
         if topology not in DIRECT + SWITCHED:
             raise ValueError(f"{path}.topology: expected one of {', '.join(DIRECT + SWITCHED)}")
@@ -142,7 +142,7 @@ def validate_levels(system):
         integer(row["lanes"], f"{path}.lanes", positive=True)
         number(row["lane_gbps"], f"{path}.lane_gbps", positive=True)
         number(row["length_mm"], f"{path}.length_mm")
-        ports = integer(row["links_per_rank"], f"{path}.links_per_rank", positive=True)
+        ports = integer(row["links_per_chip"], f"{path}.links_per_chip", positive=True)
         dims = dimensions(row, topology, children, path)
         switch = switch_record(row, topology, path)
         link = f"fabric_{name}"
@@ -155,11 +155,11 @@ def validate_levels(system):
                     sum(min(2, side - 1) for side in dims) if topology in DIRECT else 1)
         if ports < required or (switch and ports != required):
             requirement = "exactly" if switch else "at least"
-            raise ValueError(f"{path}.links_per_rank: {topology} requires {requirement} {required} ports per rank")
+            raise ValueError(f"{path}.links_per_chip: {topology} requires {requirement} {required} ports per chip")
         if switch:
             leaf_ports = (level.leaf_children * stripes + level.uplinks) if level.uplink else level.endpoints
             if leaf_ports > switch.radix:
-                raise ValueError(f"{path}.switch.radix: requires {leaf_ports} ports (including all rank stripes and uplinks)")
+                raise ValueError(f"{path}.switch.radix: requires {leaf_ports} ports (including all chip stripes and uplinks)")
             if level.uplink and level.leaves > level.spine.radix:
                 raise ValueError(f"{path}.fat_tree.spine.radix: requires {level.leaves} leaf ports")
         levels.append(level)
@@ -303,11 +303,11 @@ def effective_endpoint(hw, endpoint):
 def rank_order(system):
     if "rank_order" not in system:
         return ()
-    count = system["packages"] * system["ranks_per_package"]
+    count = system["packages"] * system["chips_per_package"]
     order = system["rank_order"]
     if (not isinstance(order, list) or len(order) != count or any(type(rank) is not int for rank in order)
             or set(order) != set(range(count))):
-        raise ValueError(f"hardware.system.rank_order: give a permutation of the {count} installed rank indices")
+        raise ValueError(f"hardware.system.rank_order: give a permutation of the {count} installed chip indices")
     return tuple(order)
 
 
@@ -421,7 +421,7 @@ def attachment_profiles(system):
 
 
 def compile_levels(system, dies, used, *, normalized=None):
-    """Reserve each installed rank-facing port in the regular package ledger."""
+    """Reserve each installed chip-facing port in the regular package ledger."""
     from noblewoods.fabric import _reserve_edge_ports
     from noblewoods.presets.tile_derivations import DATA_ACTIVITY
     from noblewoods.process_nodes import process_node
@@ -454,7 +454,7 @@ def compile_levels(system, dies, used, *, normalized=None):
         except OverflowError:
             edge = float("inf")
         edge = number(edge, f"{path} installed shoreline (mm)", positive=True)
-        _reserve_edge_ports(used, host, edge, level.ports, f"{path}.links_per_rank")
+        _reserve_edge_ports(used, host, edge, level.ports, f"{path}.links_per_chip")
         payload_ratio = profile["data_bits"] / profile["line_bits"]
         rows = {level.link: row}
         if level.uplink:
@@ -536,8 +536,8 @@ def compile_declared_network(raw, system, assertions=None):
     """Provision the same physical network when package geometry is declared as available edge."""
     from noblewoods.network_collectives import BACKEND, register
 
-    network_fields = (*DECLARATION_FIELDS, "packages", "ranks_per_package", "network_host")
-    for field in ("packages", "ranks_per_package", "network_host"):
+    network_fields = (*DECLARATION_FIELDS, "packages", "chips_per_package", "network_host")
+    for field in ("packages", "chips_per_package", "network_host"):
         if field not in system:
             raise ValueError(f"hardware.system.{field}: required for a package network with declared host geometry")
     if "interconnect" in system or "collective_hierarchy" in system:
@@ -562,7 +562,7 @@ def compile_declared_network(raw, system, assertions=None):
             raise ValueError(f"{host_path}.available_edge_mm_per_side: {port['owner']} exceeds the shared available edge")
     configured = normalized_system(system, levels, ep, order)
     if "chips" in system and system["chips"] != configured["chips"]:
-        raise ValueError("hardware.system.chips: must equal packages × ranks_per_package")
+        raise ValueError("hardware.system.chips: must equal packages × chips_per_package")
     parsed = {key: value for key, value in system.items() if key not in network_fields}
     declared_links = mapping(raw.get("links", {}), "hardware.links")
     for name in links.keys() & declared_links.keys():

@@ -1,5 +1,6 @@
 import json
 from dataclasses import replace
+from fractions import Fraction
 from pathlib import Path
 import tempfile
 import unittest
@@ -74,9 +75,12 @@ class PlacementPipelineTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             draft_path = Path(tmp) / "draft.json"
             target_path = Path(tmp) / "target.json"
+            tokenizer_path = Path(tmp) / "tokenizer.json"
+            eos_id = config["eos_token_id"]
+            vocab_size = config["vocab_size"]
+            vocab = {"</s>" if index == eos_id else f"token{index}": index for index in range(vocab_size)}
             draft_path.write_text(json.dumps(config))
-            Path(tmp, "tokenizer.json").write_text(json.dumps(
-                {"model": {"type": "BPE", "vocab": {"!": 0}, "merges": []}}))
+            tokenizer_path.write_text(json.dumps({"model": {"type": "BPE", "vocab": vocab, "merges": []}}))
             target_config = {**config, "num_hidden_layers": 2}
             target_path.write_text(json.dumps(target_config))
             precision = dict(weights="int8", activations="int8", kv_cache="bf16", compute="int8")
@@ -91,7 +95,7 @@ class PlacementPipelineTest(unittest.TestCase):
                 ],
                 "schedule": {"policy": "speculative", "draft": "draft", "verifier": "target",
                              "lookahead": 2, "acceptance": 0.5},
-                "options": {"mapper": "analytic", "exclude_terms": ["thermal"]},
+                "options": {"mapper": "analytic", "exclude_terms": ["thermal"], "estimate_range": False},
             }
             result = evaluate_config(graph, detail=True)
             for stage in graph["stages"]:
@@ -104,16 +108,26 @@ class PlacementPipelineTest(unittest.TestCase):
             graph["schedule"].update(lookahead=4, acceptance=2.0 ** -269)
             rare = evaluate_config(graph)
             branches = rare["stages"][0]["constraints"]["branches"]
-            self.assertEqual(branches["with_catchup"]["probability"], 2.0 ** -1074)
-            self.assertEqual(branches["without_catchup"]["probability"], 1)
+            # Catch-up occurs if any sequence accepts its entire proposal.
+            all_accepted = Fraction(graph["schedule"]["acceptance"]) ** graph["schedule"]["lookahead"]
+            no_catchup = (1 - all_accepted) ** graph["stages"][0]["workload"]["batch"]
+            expected = float(1 - no_catchup)
+            self.assertEqual(expected, 2.0 ** -1074)
+            self.assertEqual(branches["with_catchup"]["probability"], expected)
+            self.assertEqual(branches["without_catchup"]["probability"], float(no_catchup))
 
-            Path(tmp, "tokenizer.json").write_text(json.dumps(
-                {"model": {"type": "BPE", "vocab": {"!": 0, "outside": 64}, "merges": []}}))
+            tokenizer_path.write_text(json.dumps(
+                {"model": {"type": "BPE", "vocab": {**vocab, "outside": vocab_size}, "merges": []}}))
             with self.assertRaisesRegex(ValueError, r"mapped token ID 64 is outside the valid score range"):
                 evaluate_config(graph)
 
         self.assertAlmostEqual(result["results"]["tokens_per_request"], 1.75)
         self.assertAlmostEqual(result["schedule"]["catchup_probability"], 0.25)
+        tokenizer = result["schedule"]["tokenizer"]
+        self.assertEqual(tokenizer["status"], "verified")
+        draft_eos, target_eos = tokenizer["eos_token_ids"]
+        self.assertEqual(draft_eos, [eos_id])
+        self.assertEqual(target_eos, [eos_id])
         normal = result["detail"]["draft_round"]
         catchup = result["detail"]["draft_with_catchup"]
         verify = result["detail"]["verify"]
@@ -121,6 +135,7 @@ class PlacementPipelineTest(unittest.TestCase):
         self.assertEqual([(stage["stage"], stage["outputs"]) for stage in stages],
                          [("proposal", 1), ("proposal", 1)])
         self.assertEqual(verify["tokens_per_step"], 3)
+        self.assertEqual(verify["seq_len"] - verify["tokens_per_step"], 8)
         self.assertGreater(catchup["step_time_s"], normal["step_time_s"])
         expected = {f"proposal.proposal_{value}.{i}" for value in ("scores", "token") for i in range(2)}
         for branch in (normal, catchup):

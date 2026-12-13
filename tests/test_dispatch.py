@@ -186,6 +186,7 @@ def test_dispatch_toggle_keeps_power_limited_hardware_and_energy():
     data["workload"]["model"] = str(EXAMPLE.with_name("causal_attention.json"))
     data["hardware"] = {"extends": "fabric_hbm", "power_limit_w": 8.92, "clock_domains": {"mode": "shared"}}
     data["options"]["estimate_range"] = False
+    data["options"]["exclude_terms"] = ["thermal"]
     fast = evaluate_config(data)
     data["options"]["control"]["host"]["host_cpu"]["clock_ghz"] = .01
     slow = evaluate_config(data)

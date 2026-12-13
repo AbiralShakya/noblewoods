@@ -1,0 +1,20 @@
+--- a/openroad/odb/src/db/dbBlock.cpp
++++ b/openroad/odb/src/db/dbBlock.cpp
+@@ -2515,10 +2515,15 @@
+   block->max_layer_for_clock_ = max_layer_for_clock;
+ }
+-
++
+ int dbBlock::getGCellTileSize()
+ {
++  auto* requested_tile
++      = dbIntProperty::find(this, "global_route_tile_dbu");
++  if (requested_tile != nullptr && requested_tile->getValue() > 0) {
++    return requested_tile->getValue();
++  }
+   _dbBlock* block = (_dbBlock*) this;
+-
++
+   // lambda function to get the average track spacing of a given layer
+   auto getAverageTrackSpacing = [this](int layer_idx) -> int {
+     dbTech* tech = getTech();

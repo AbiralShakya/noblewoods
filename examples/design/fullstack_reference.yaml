@@ -1,0 +1,293 @@
+# Hypothetical 45 nm serving system with paired prompt and generation modules on one interposer.
+pools:
+  prompt:
+    package: serving_interposer
+    hardware: &module
+      format: noblewoods.fabric/1
+      name: bonded_carrier_hbm
+      classification: exploratory
+      source: Hypothetical 45 nm compute die hybrid-bonded to an active SRAM and HBM controller carrier.
+      timing_pipeline: compact
+      logic:
+        profile: banked_45nm
+        array_count: 1
+        exponential_issue: scheduled_polynomial
+      dies:
+        - {name: logic, role: logic, node: freepdk45, area_mm2: 440}
+        - {name: carrier, role: io, node: freepdk45, area_mm2: 400}
+      tiers:
+        - name: local
+          technology: sram
+          attachment: on_die
+          host: logic
+          regions: 1
+          active_banks_per_region: 8
+          size: 128KiB
+          classes: []
+        - name: carrier
+          technology: sram
+          attachment: on_die
+          host: carrier
+          regions: 1
+          active_banks_per_region: 8
+          size: 256KiB
+          classes: [activation, kv_cache, recurrent_state]
+        - name: tagged
+          kind: cache
+          host: logic
+          size: 2KiB
+          cache:
+            next_tier: hbm
+            line_bytes: 64
+            ways: 32
+            banks: 1
+            slices: 1
+            replacement: lru
+            write_policy: write_back
+            write_allocate: true
+            inclusivity: non_inclusive
+          arrays:
+            clock_ghz: 0.2
+            address_bits: 35
+            data_word_bits: 64
+            tag_word_bits: 64
+            control:
+              area_mm2: 1
+              leakage_w: 0.01
+              energy_pj_per_request: 100
+              latency_ns: 5
+              source: Illustrative bounds for comparison, routing, way selection and replacement control.
+        - name: hbm
+          technology: hbm3_jedec
+          attachment: hbm_interposer
+          host: carrier
+          instances: 1
+          staged_through: [local]
+          staging_buffer_bytes: {local: 64KiB}
+          rates:
+            capacity: 24GiB
+            bandwidth: 819.2GB/s
+            data_io_bits: 1024
+            device_io_bits: 1024
+            lane_rate_gbps: 6.4
+            channel_interleave_bytes: 32B
+            io_included: false
+            drives_link: false
+            area_mm2: 100
+            latency_ns: 100
+            energy_pj_per_bit: 4
+            leakage_w: 3
+            assertion: JESD238A sections 2 and 3 and table 4 supply geometry. The controller rotates one 32 B burst at a time across pseudochannels. The 100 ns read-window budget, 4 pJ/bit and 3 W entries use the repository HBM study array and standby budgets.
+      floorplan:
+        dies: &die_floorplans
+          logic:
+            width_mm: 22
+            height_mm: 20
+            blocks:
+              array/0: {x_mm: 6, y_mm: 3, width_mm: 8, height_mm: 12}
+              sram/local/0/0: {x_mm: 6, y_mm: 15, width_mm: 2, height_mm: 2}
+              sram/tagged/0/0: {x_mm: 8, y_mm: 15, width_mm: 4, height_mm: 4}
+              bond/carrier: {x_mm: 5, y_mm: 8, width_mm: 1, height_mm: 1}
+              collective/within/0: {x_mm: 7, y_mm: 19, width_mm: 2, height_mm: 1, side: north,
+                                    source: Declared envelope for the intra-pool activation link.}
+              serving/kv_serial:
+                {x_mm: 21, y_mm: 8, width_mm: 1, height_mm: 2, side: east,
+                 source: Explicit envelope for the modeled interposer transceiver and adapter.}
+          carrier:
+            width_mm: 20
+            height_mm: 20
+            blocks:
+              sram/carrier/0/0: {x_mm: 5, y_mm: 3, width_mm: 3, height_mm: 3}
+              bond/carrier: {x_mm: 5, y_mm: 8, width_mm: 1, height_mm: 1}
+              phy/hbm/0:
+                {x_mm: 0, y_mm: 3, width_mm: 1.1, height_mm: 10, side: west,
+                 source: Explicit study depth for the HBM interface envelope.}
+        package:
+          frame: serving_interposer
+          width_mm: 68
+          height_mm: 41
+          chips:
+            - dies:
+                logic: {x_mm: 11, y_mm: 0, layer: 0}
+                carrier: {x_mm: 11, y_mm: 0, layer: 1}
+              devices:
+                hbm/0: {x_mm: 0, y_mm: 3, width_mm: 10, height_mm: 10, side: east, layer: 1}
+            - dies:
+                logic: {x_mm: 11, y_mm: 21, orientation: FS, layer: 0}
+                carrier: {x_mm: 11, y_mm: 21, orientation: FS, layer: 1}
+              devices:
+                hbm/0: {x_mm: 0, y_mm: 28, width_mm: 10, height_mm: 10, side: east, layer: 1}
+      attachments:
+        protected_carrier_bond:
+          extends: hybrid_sram_short
+          pitch_um: 9
+          data_fraction: pdn
+          derive: {clock_ghz: 0.5, activity: 0.5}
+          source: >-
+            The 9 µm pitch follows Lin et al., VLSI 2024,
+            https://doi.org/10.1109/VLSITECHNOLOGYANDCIR46783.2024.10631440.
+            The 45 nm short-link circuit uses a nominal 0.5 GHz transfer clock and independent random bit activity.
+      carrier_link:
+        host: carrier
+        attachment: protected_carrier_bond
+        window_mm2: 1
+        esd: {model: cdm, cdm_die: large, target_v: 5}
+      clock_domains:
+        domains:
+          arithmetic:
+            members: ["compute:mxu"]
+          local_store:
+            members: ["memory:local", "controller:local"]
+      asserted:
+        units.mxu.clock_ghz:
+          value: 0.25 GHz
+          source: Exploratory matrix operating point below the Nangate45 slice ceiling.
+          scope: mxu
+        links.hbm_attachment.leakage_w_per_lane:
+          value: 0
+          source: The full stack and attachment standby budget is included once in the HBM tier. Separate endpoint leakage is folded into that budget.
+          scope: hbm_attachment
+      system:
+        packages: 1
+        chips_per_package: 2
+        within:
+          attachment: cache_bridge
+          host: logic
+          lanes: 8
+          lane_gbps: 1
+          links_per_chip: 1
+          topology: ring
+      power_limit_w: 160
+      cooling:
+        cooler: air_hotspot_ref_lid80
+      thermal:
+        model: hotspot
+        policy: reject
+        tj_max_c: {"*": 85}
+        source: Declared module-level steady junction budget for the hypothetical assembly.
+    placement:
+      - {class: weight, level: hbm}
+      - {class: embedding_table, level: hbm}
+      - {class: kv_cache, level: carrier}
+  generation:
+    package: serving_interposer
+    hardware:
+      <<: *module
+      floorplan:
+        dies: *die_floorplans
+        package:
+          frame: serving_interposer
+          width_mm: 68
+          height_mm: 41
+          chips:
+            - dies:
+                logic: {x_mm: 35, y_mm: 0, orientation: FN, layer: 0}
+                carrier: {x_mm: 37, y_mm: 0, orientation: FN, layer: 1}
+              devices:
+                hbm/0: {x_mm: 58, y_mm: 3, width_mm: 10, height_mm: 10, side: west, layer: 1}
+            - dies:
+                logic: {x_mm: 35, y_mm: 21, orientation: S, layer: 0}
+                carrier: {x_mm: 37, y_mm: 21, orientation: S, layer: 1}
+              devices:
+                hbm/0: {x_mm: 58, y_mm: 28, width_mm: 10, height_mm: 10, side: west, layer: 1}
+    placement:
+      - {class: weight, level: hbm}
+      - {class: embedding_table, level: hbm}
+      - {class: kv_cache, level: carrier}
+stages:
+  - name: encode
+    pool: prompt
+    workload:
+      model: models/fullstack_decoder.json
+      phase: prefill
+      parallelism: &layers {pp: 2, microbatches: 1}
+      pipeline: &owners
+        stages:
+          - {name: input, layers: 1, ranks: [0]}
+          - {name: output, layers: 1, ranks: [1]}
+  - name: emit
+    pool: generation
+    workload:
+      model: models/fullstack_decoder.json
+      phase: decode
+      parallelism: *layers
+      pipeline: *owners
+links:
+  kv_serial:
+    lanes: 16
+    derive:
+      kind: serdes
+      medium: interposer
+      pitch_um: 45
+      clock_ghz: 0.75
+      mux_ratio: 9
+      transceiver: {clocking: forwarded, lanes_per_clock: 16, ffe_post: auto}
+      esd: {model: cdm, target_v: 5}
+transfers:
+  - {from: encode, to: emit, tensor: kv_cache, link: kv_serial, overlap: true}
+schedule:
+  policy: pipeline
+  requests:
+    context_policy: growing
+    prompt_chunk_tokens: 4
+    mix:
+      - {name: short, prompt_tokens: 4, output_tokens: 2, weight: 3}
+      - {name: long, prompt_tokens: 8, output_tokens: 3, weight: 1}
+  slo: {ttft_s: 0.02, tpot_s: 0.01, attainment: 0.8}
+  simulation:
+    arrival_rates_rps: [100]
+    arrival_process: regular
+    duration_s: 0.12
+    warmup_s: 0.02
+    max_batch_size: 2
+    priority: decode_first
+options:
+  clock_distribution: charged
+  link_activity: derived
+  link_miller: derived
+  control:
+    style: host_launched
+    host:
+      protocol:
+        descriptor_bytes: 64
+        argument_bytes: 32
+        doorbell_writes: 1
+        doorbell_bytes: 4
+        completion_bytes: 4
+        pre_recorded: false
+        submission_fence_instructions: 1
+        source:
+          classification: declaration
+          basis: "Declared aligned descriptor and argument rings with a publication fence and completion word."
+      host_cpu:
+        clock_ghz: 1
+        issue_width: 1
+        word_bytes: 8
+        cache_line_bytes: 64
+        cache_latency_cycles: 3
+        dram_latency_ns: 60
+        buffer_residency: cache
+        source:
+          classification: default_assumption
+          basis: "Declared single-issue core. Cache access has address, tag and data stages. DRAM budget is 60 host clocks."
+          sensitivity_fraction: 0.5
+      pcie:
+        generation: 4
+        lanes: 4
+        length_mm: 100
+        propagation_mm_per_ns: 150
+        endpoint_delay_ns: 4
+        max_payload_bytes: 128
+        max_read_request_bytes: 128
+        outstanding_reads: 2
+        source:
+          classification: declaration
+          basis: "Declared 100 mm route at half the speed of light. One 1 GHz cycle each for encode, transmit, receive and decode."
+    sequencer:
+      clock_ghz: 1
+      issue_cycles: 2
+      initiation_cycles: 1
+      queue_entries: 4
+      source:
+        classification: declaration
+        basis: "Declared command decoder and issue registers, accepting one command per cycle."

@@ -199,7 +199,8 @@ class TestAssumptionsUsed(unittest.TestCase):
         from noblewoods.evaluate import sensitivity
 
         wl = tiny_decoder(layers=1)
-        opts = {"mapper": "analytic", "pin": {"cls:weight": "hbm", "cls:embedding_table": "hbm"}}
+        opts = {"mapper": "analytic", "pin": {"cls:weight": "hbm", "cls:embedding_table": "hbm"},
+                "exclude_terms": ("thermal",)}
         r = evaluate(hw, wl, **opts)
         path = "links.logic_controller_to_bank.derive.activity"
         by = {a["path"]: a for a in r.assumptions_used}

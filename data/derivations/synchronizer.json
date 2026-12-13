@@ -1,0 +1,97 @@
+{
+ "bench_sensitivity": {
+  "clock_edge_40ps": {
+   "setup_s": -0.0614537633727934,
+   "t_pcq_s": 0.04019854839293746,
+   "t_w_s": 0.07089463759982784,
+   "tau_s": 0.0013411081470735553
+  },
+  "data_edge_40ps": {
+   "setup_s": 0.07475062955155298,
+   "t_pcq_s": 2.5866127271179096e-06,
+   "t_w_s": -0.03744238907876807,
+   "tau_s": -0.0012093417929301964
+  },
+  "two_loads": {
+   "setup_s": -0.008669733435423654,
+   "t_pcq_s": 0.028227704691598188,
+   "t_w_s": 0.006238767002455736,
+   "tau_s": 0.00015288101989652247
+  }
+ },
+ "cell": "DFF_X1 (silicon/cards/freepdk45/nangate45_cells.sp)",
+ "fit": {
+  "held_out_offsets_s": [
+   1e-15,
+   1e-16
+  ],
+  "offsets_s": [
+   1e-13,
+   3e-14,
+   1e-14
+  ]
+ },
+ "models": "FreePDK45 VTL nominal (NMOS_VTL_nom.inc, PMOS_VTL_nom.inc)",
+ "mtbf_formula": "Ginosar, IEEE Design & Test 28(5), 2011, p. 27: MTBF = exp(S/tau) / (T_W F_C F_D)",
+ "nominal": {
+  "setup_s": 1.0806437435967381e-11,
+  "sides": {
+   "fall": {
+    "a_s": -1.0398632044772105e-10,
+    "balance_offset_s": 2.2097682952880856e-12,
+    "held_out": {
+     "1e-15": {
+      "predicted_s": 8.456056113426241e-11,
+      "spice_s": 8.50559e-11
+     },
+     "1e-16": {
+      "predicted_s": 9.713035323972801e-11,
+      "spice_s": 9.75286e-11
+     }
+    },
+    "points_s": {
+     "1e-13": 5.94367e-11,
+     "1e-14": 7.2008e-11,
+     "1e-15": 8.50559e-11,
+     "1e-16": 9.75286e-11,
+     "3e-14": 6.59605e-11
+    },
+    "setup_s": 4.624199834652245e-12,
+    "t_pcq_s": 3.86606e-11,
+    "tau_s": 5.458991350074752e-12
+   },
+   "rise": {
+    "a_s": -1.2071803740552963e-10,
+    "balance_offset_s": 8.08894693851471e-12,
+    "held_out": {
+     "1e-15": {
+      "predicted_s": 8.12272941363946e-11,
+      "spice_s": 8.18461e-11
+     },
+     "1e-16": {
+      "predicted_s": 9.469031623918957e-11,
+      "spice_s": 9.60048e-11
+     }
+    },
+    "points_s": {
+     "1e-13": 5.43396e-11,
+     "1e-14": 6.78063e-11,
+     "1e-15": 8.18461e-11,
+     "1e-16": 9.60048e-11,
+     "3e-14": 6.12604e-11
+    },
+    "setup_s": 1.0806437435967381e-11,
+    "t_pcq_s": 3.48844e-11,
+    "tau_s": 5.8469162089853606e-12
+   }
+  },
+  "t_pcq_s": 3.86606e-11,
+  "t_w_s": 2.6834063642995684e-11,
+  "tau_s": 5.8469162089853606e-12
+ },
+ "simulator": "ngspice-47",
+ "stimulus": "20 ps raised-cosine data and clock edges (17-point PWL); Q preset by an earlier clock edge; Q drives one DFF_X1 D pin",
+ "strobe": "clock 50 % to Q 50 % on the capture edge",
+ "vdd": 1.1,
+ "window": "0.9 ns transient, preset clock edge at 0.1 ns, capture clock edge at 0.4 ns"
+}

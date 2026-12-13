@@ -2,15 +2,18 @@
 
 from copy import deepcopy
 from dataclasses import replace
+from math import ceil
 from types import SimpleNamespace
 
 import pytest
 
+from noblewoods.clock_domains import ASYNC_FIFO
 from noblewoods.evaluate import ResidencyRecord, with_staging
 from noblewoods.mappers.base import LevelTraffic
 from noblewoods.run import load_hw
 from noblewoods.serving_transport import BufferCopy, compile_transport_routes, price_resident_copy
 from noblewoods.spec import HardwareSpec, LinkModel, MemoryLevel
+from silicon.tech import load_tech
 
 
 def test_wire_power_replaces_the_reserve_for_its_shared_channel():
@@ -30,25 +33,39 @@ def test_adapter_has_its_own_finite_45nm_track_and_cell_envelopes():
     routes = compile_transport_routes(hw, "decode", ports)
     a, b = routes["first"], routes["second"]
     assert a.layer == b.layer == "M7"
-    assert a.bandwidth_bytes_per_s >= 80e9 and b.bandwidth_bytes_per_s >= 80e9
-    assert a.bandwidth_bytes_per_s - 80e9 <= a.lane_rate_gbps * 1e9 / 8
     assert a.track_area_mm2 + b.track_area_mm2 <= a.track_budget_mm2
     assert a.corridor_width_mm + b.corridor_width_mm <= a.corridor_budget_mm
     assert a.area_mm2 + b.area_mm2 <= a.available_cell_area_mm2
-    assert a.idle_w > 0 and b.idle_w > 0
-    from math import ceil
-
     messages = (1024,) * 4
-    sent, longer = (route.cost(sum(messages), len(messages), message_sizes=messages) for route in (a, b))
-    assert a.handoffs and b.handoffs
-    assert sent.wire_bytes == longer.wire_bytes == 4096
-    seconds, energy = 4096 / a.bandwidth_bytes_per_s + 4 * a.latency_s, 4096 * 8 * a.energy_pj_per_bit * 1e-12
-    for crossing in a.handoffs:
-        words = sum(ceil(size / crossing.word_bytes) for size in messages)
-        seconds += ceil(words / crossing.parallel_words) * crossing.seconds()
-        energy += words * crossing.send_pj * 1e-12
-    assert sent.seconds == pytest.approx(seconds)
-    assert sent.energy_j == pytest.approx(energy)
+    pitch_mm = load_tech("45nm").layer("M7").pitch_um / 1000
+    incoming = []
+    for route in (a, b):
+        lane_rate = route.lane_rate_gbps * 1e9 / 8
+        assert route.lane_count == ceil(80e9 / lane_rate)
+        assert route.bandwidth_bytes_per_s == pytest.approx(route.lane_count * lane_rate)
+        assert route.corridor_width_mm == pytest.approx(route.lane_count * pitch_mm)
+        assert route.track_area_mm2 == pytest.approx(route.lane_count * pitch_mm * route.route_length_mm)
+        crossing, = route.handoffs
+        assert crossing.style == ASYNC_FIFO and crossing.send_pj > 0
+        assert route.idle_w > crossing.idle_clock_w + crossing.leakage_w > 0
+        leg = route.cost(sum(messages), len(messages), message_sizes=messages)
+        assert leg.wire_bytes == 4096
+        words = ceil(1024 / crossing.word_bytes)
+        groups = ceil(words / crossing.parallel_words)
+        slow_hz = min(crossing.source_ghz, crossing.destination_ghz) * 1e9
+        # The wire and FIFO stream concurrently. Every message pays its own
+        # propagation delay and fill (synchronization, read edge and mean phase).
+        stream = max(1024 / route.bandwidth_bytes_per_s, groups / (slow_hz * crossing.saturation_fraction))
+        fill = (crossing.sync_stages + 1.5) / (crossing.destination_ghz * 1e9)
+        assert leg.seconds == pytest.approx(4 * (stream + route.latency_s + fill), rel=1e-9, abs=0)
+        visit, = leg.clock_visits
+        # A gated lane clock runs once per carried word.
+        assert visit.words == 4 * words
+        assert visit.dynamic_j_per_call == pytest.approx(crossing.word_energy_j(4 * words), rel=1e-12)
+        wire_j = 4096 * 8 * route.energy_pj_per_bit * 1e-12
+        assert leg.energy_j == pytest.approx(wire_j + visit.dynamic_j_per_call, rel=1e-9, abs=0)
+        incoming.append(leg)
+    sent, longer = incoming
     assert longer.seconds > sent.seconds and longer.energy_j > sent.energy_j
 
 

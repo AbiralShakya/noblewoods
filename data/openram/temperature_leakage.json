@@ -1,12 +1,109 @@
 {
-  "source": "OpenRAM FreePDK45 macro records, results.leakage_structural_by_temp. See physical/openram/leakage.py for the SPICE measurement procedure.",
+  "source": "OpenRAM FreePDK45 32-bit by 256-word single-port structural-idle SPICE at sampled process and voltage points. The normalized envelope uses the same reference temperature in every curve. See physical/openram/leakage.py.",
   "runs": {
     "freepdk45_w32_d256_b1_1rw_spice": {
       "leakage_w_by_temp_c": {
         "25.0": 8.741641e-05,
         "50.0": 0.0001132044
       },
-      "source_sha256": "d1835baaa9357ef885526809076f97d3a084c69d7626055bd8fddcfa8f6709bc"
+      "source_sha256": "d1835baaa9357ef885526809076f97d3a084c69d7626055bd8fddcfa8f6709bc",
+      "netlist_sha256": "c66a6f94483fac485fc4ee6789b124f10ae5923da98d9775c9bfb4aec32b40ec",
+      "characterization": {
+        "compiler": "OpenRAM 1.2.48",
+        "solver": "ngspice 45.2 with KLU",
+        "window_ns": [
+          10,
+          12
+        ],
+        "settling_window_ns": [
+          8,
+          10
+        ],
+        "method": "Deselect the macro with precharge enabled and the bitcell tilt used by physical/openram/leakage.py. Sweep the nominal, fast and slow FreePDK45 model cards at 1 V and the nominal model cards at 0.9 and 1.1 V.",
+        "scope": "Sampled normalized temperature response for this macro and these process and voltage combinations. Absolute leakage and unsampled combinations require their own reference."
+      },
+      "characterized_curves": {
+        "TT-0.9V": {
+          "process": "TT",
+          "supply_v": 0.9,
+          "leakage_w_by_temp_c": {
+            "25.0": 0.01030289,
+            "50.0": 0.008871335,
+            "65.0": 0.008140788,
+            "85.0": 0.007300351
+          },
+          "settling_w_by_temp_c": {
+            "25.0": 0.01030295,
+            "50.0": 0.008871405,
+            "65.0": 0.00814086,
+            "85.0": 0.007300423
+          }
+        },
+        "TT-1.0V": {
+          "process": "TT",
+          "supply_v": 1.0,
+          "leakage_w_by_temp_c": {
+            "25.0": 8.756322e-05,
+            "50.0": 0.0001133732,
+            "65.0": 0.0001352765,
+            "85.0": 0.0001732734
+          },
+          "settling_w_by_temp_c": {
+            "25.0": 9.143759e-05,
+            "50.0": 0.000116827,
+            "65.0": 0.0001384039,
+            "85.0": 0.0001760929
+          }
+        },
+        "TT-1.1V": {
+          "process": "TT",
+          "supply_v": 1.1,
+          "leakage_w_by_temp_c": {
+            "25.0": 0.0001469573,
+            "50.0": 0.000181045,
+            "65.0": 0.000210256,
+            "85.0": 0.0002607546
+          },
+          "settling_w_by_temp_c": {
+            "25.0": 0.0001532446,
+            "50.0": 0.0001865976,
+            "65.0": 0.0002152981,
+            "85.0": 0.0002652946
+          }
+        },
+        "FF-1.0V": {
+          "process": "FF",
+          "supply_v": 1.0,
+          "leakage_w_by_temp_c": {
+            "25.0": 0.0001666887,
+            "50.0": 0.0002208701,
+            "65.0": 0.0002641736,
+            "85.0": 0.0003362103
+          },
+          "settling_w_by_temp_c": {
+            "25.0": 0.0001713306,
+            "50.0": 0.0002247796,
+            "65.0": 0.0002678839,
+            "85.0": 0.0003394197
+          }
+        },
+        "SS-1.0V": {
+          "process": "SS",
+          "supply_v": 1.0,
+          "leakage_w_by_temp_c": {
+            "25.0": 0.0130546,
+            "50.0": 0.01114789,
+            "65.0": 0.01017592,
+            "85.0": 0.009058042
+          },
+          "settling_w_by_temp_c": {
+            "25.0": 0.01305467,
+            "50.0": 0.01114796,
+            "65.0": 0.010176,
+            "85.0": 0.009058124
+          }
+        }
+      }
     }
   }
 }

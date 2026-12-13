@@ -7,7 +7,8 @@ standard mode or stated conditional budgets determine the command timing.
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import OrderedDict, defaultdict
+from copy import deepcopy
 from functools import lru_cache
 import math
 from pathlib import Path
@@ -26,7 +27,13 @@ class DRAMTimingError(ValueError):
     """Timing constraints leave no service interval for payload traffic."""
 
 
+def _share_immutable(self, memo):
+    """Copies share a record whose fields are all immutable."""
+    return self
+
+
 class DirectionBytes(NamedTuple):
+    __deepcopy__ = _share_immutable
     read_bytes: float
     write_bytes: float
 
@@ -36,6 +43,7 @@ class DirectionBytes(NamedTuple):
 
 
 class AddressedExtent(NamedTuple):
+    __deepcopy__ = _share_immutable
     """Contiguous local byte addresses in one pseudochannel."""
 
     pc: int
@@ -115,7 +123,7 @@ def _organization(sku: dict, io_bits: int | None, instance_capacity_bytes: float
     return result, io_bits
 
 
-def _device_timing(technology, sku, org, clock_ns, instance_capacity_bytes, overridden):
+def _device_timing(technology, sku, org, clock_ns, instance_capacity_bytes, overridden, bank_refresh_ns):
     from noblewoods.default_assumptions import assertable_quantity, use_default
     from noblewoods.fabric_dram_timing import clocked_budgets, profiles, refresh_budget, resolve_minima
 
@@ -132,7 +140,8 @@ def _device_timing(technology, sku, org, clock_ns, instance_capacity_bytes, over
     out = resolve_minima(sku, key, clock_ns)
     if mode := sku.get("standard_minima"):
         # The selected standard mode's density-independent limits and latency
-        # settings. Refresh duration and interval depend on the undeclared density.
+        # settings. The nominal refresh duration is density-dependent and the
+        # reference profile supplies its own all-bank interval.
         from noblewoods.fabric_dram_timing import standard_minima
 
         floor = standard_minima(profiles()[mode], f"memory.fabric_timing.{mode}", clock_ns)
@@ -147,6 +156,8 @@ def _device_timing(technology, sku, org, clock_ns, instance_capacity_bytes, over
                 and instance_capacity_bytes == parse_bytes(sku["dense_page_from"])):
             out["tRFC_all"] = refresh_budget(profile, f"memory.fabric_timing.{mode}", 1, clock_ns, overridden)
     out.update(device_defined_timings(technology, clock_ns, overridden))
+    if bank_refresh_ns is not None:
+        out["tRFC_bank"] = bank_refresh_ns
     for group, unit in (("command_budget_cycles", "CK"), ("array_budget_ns", "ns")):
         global_budget = _catalog()[group]
         device_budget = sku.get(group, {})
@@ -170,7 +181,7 @@ def _device_timing(technology, sku, org, clock_ns, instance_capacity_bytes, over
         out["tREFI"] = budget(f"devices.{technology}.refresh_interval_budget", "tREFI", "ns", refresh)
     else:
         out["tREFI"] = assertable_quantity(f"{key}.tREFI_ns", sku["tREFI_ns"], "ns")[0]
-    out["tREFI_bank_command"] = out["tREFI"] / banks
+    out.setdefault("tREFI_bank_command", out["tREFI"] / banks)
     return out
 
 
@@ -211,7 +222,11 @@ def validate_timing_overrides(technology, overrides, path, *, timings=None):
 
     options = _shape(overrides, path, (), ("timings_ns", "refresh_mode", "refresh_rate_multiplier",
                                          "random_row_hit_fraction", "read_write_run_bursts", "source",
-                                         "device_record", "command_minima"))
+                                         "device_record", "command_minima", "temperature"))
+    if "temperature" in options:
+        from noblewoods.dram_temperature import validate_temperature_config
+
+        options["temperature"] = validate_temperature_config(technology, options["temperature"], f"{path}.temperature")
     if "command_minima" in options and (options["command_minima"] != "standard" or "device_record" not in options):
         raise ValueError(f"{path}.command_minima: use standard with a recorded device table")
     if "device_record" in options and (not isinstance(options["device_record"], str)
@@ -236,6 +251,11 @@ def validate_timing_overrides(technology, overrides, path, *, timings=None):
         mode = options["refresh_mode"]
         if mode not in ("all_bank", "per_bank", "array_rows"):
             raise ValueError(f"{path}.refresh_mode: choose all_bank, per_bank or array_rows")
+        if mode == "array_rows" and technology != "sedram":
+            raise ValueError(f"{path}.refresh_mode: array_rows is the single-bank SeDRAM retention model")
+        supported = _catalog()["devices"].get(technology, {}).get("supported_refresh_modes")
+        if supported and mode not in supported:
+            raise ValueError(f"{path}.refresh_mode: {technology} supports {', '.join(supported)} refresh")
         if timings is not None and mode != "all_bank" and "tRFC_bank" not in timings:
             raise ValueError(f"{path}.refresh_mode: {technology} has no per-bank refresh timing")
     return options
@@ -297,7 +317,7 @@ def derive_dram_timing(
     `io_bits` and `instance_capacity_bytes` describe one instance. A declared
     device population selects timing for that exact organization. Accepted
     overrides are `timings_ns`, `read_write_run_bursts`, `refresh_mode`,
-    `refresh_rate_multiplier`, `random_row_hit_fraction`, `source`, and
+    `refresh_rate_multiplier`, `random_row_hit_fraction`, `source`, `temperature`, and
     `device_record`, which selects the recorded timing table of an identified
     device for the tier's technology instead of the standard modes and budgets.
     """
@@ -324,8 +344,35 @@ def derive_dram_timing(
     pin_rate_gbps, active_bits, physical_bits = _active_pin_rate(bandwidth_bytes_per_s, org, instances, io_bits,
                                                                  active_io_bits)
     clock_ns = org["pin_transfers_per_clock"] / pin_rate_gbps
-    timings = (resolve_timing(selected, technology, device_population, clock_ns, changed) if selected else
-               _device_timing(technology, sku, org, clock_ns, instance_capacity_bytes, changed))
+    if selected is None and (reference := sku.get("reference_profile")):
+        expected_rate = reference["pin_rate_gbps"]
+        if not math.isclose(pin_rate_gbps, expected_rate):
+            raise ValueError(f"{technology} reference timing requires {expected_rate:g} Gb/s per pin")
+        capacity = reference["capacity_per_channel"]
+        if (instance_capacity_bytes is not None
+                and instance_capacity_bytes != parse_bytes(capacity) * org["channels_per_instance"]):
+            raise ValueError(f"{technology} reference timing requires {capacity} per x16 channel")
+    standard = selected or profiles().get(sku.get("standard_minima"), {})
+    command_minima = {field: sku["minimum_cycles"][field] * clock_ns
+                      for field in sku.get("enforced_cycle_minima", ())}
+    bank_refresh_ns = None
+    recovery = standard.get("bank_refresh_recovery")
+    if recovery:
+        capacity = instance_capacity_bytes
+        if capacity is None and selected:
+            capacity = (parse_bytes(f"{device_population['component_density_gib']}Gib")
+                        * device_population["components_per_instance"])
+        if capacity is not None:
+            density = capacity / (org["channels_per_instance"] * parse_bytes("1Gib"))
+            if minimum := recovery["minimum_ns_by_channel_gibit"].get(density):
+                bank_refresh_ns = math.ceil(minimum / clock_ns) * clock_ns
+                command_minima["tRFC_bank"] = minimum
+    if selected:
+        timings = resolve_timing(selected, technology, device_population, clock_ns, changed)
+        if bank_refresh_ns is not None:
+            timings["tRFC_bank"] = bank_refresh_ns
+    else:
+        timings = _device_timing(technology, sku, org, clock_ns, instance_capacity_bytes, changed, bank_refresh_ns)
     burst = org["burst_bytes"] * BITS_PER_BYTE / (org["bits_per_pseudochannel"] * pin_rate_gbps)
     controller = _catalog()["controller"]
     mode = sku["refresh_mode"]
@@ -365,12 +412,23 @@ def derive_dram_timing(
 
         timing_record["turnaround_guard_ns"] = dram_turnaround_cycles() * clock_ns
         if "device_command_minima" in selected:
-            timing_record["command_minimum_ns"] = _column_command_minima(technology, clock_ns)
+            command_minima.update(_column_command_minima(technology, clock_ns))
         if minimum := population_refresh_minimum(selected, device_population, clock_ns):
             timing_record["refresh_minimum_ns"] = minimum
+    if command_minima:
+        timing_record["command_minimum_ns"] = command_minima
+    # An authored recovery can enable per-bank pricing where the standard
+    # profile does not supply a recovery value for the selected geometry.
+    if technology in {"hbm3", "hbm3e", "lpddr5", "lpddr5x"} and "tRFC_bank" in changed:
+        timings.setdefault("tRFC_bank", changed["tRFC_bank"])
+        timings.setdefault("tREFI_bank_command", timings["tREFI"] / org["banks_per_pseudochannel"])
     validate_timing_overrides(technology, {"timings_ns": changed, **options}, override_path, timings=timings)
     if source is not None:
         timing_record["source"] = source
+        if "temperature" in options:
+            timing_record["timings_ns_source"] = source
+    if bank_refresh_ns is not None:
+        timing_record["source"] = f"{timing_record['source']} {recovery['source']}"
     baseline = dict(timings)
     timings.update(changed)
     apply_timing_dependencies(timing_record, baseline, changed, f"{override_path}.timings_ns")
@@ -611,6 +669,8 @@ def _recorded_dram_timing(technology, bandwidth_bytes_per_s, instances, io_bits,
     options = validate_timing_overrides(technology, overrides, override_path, timings=timings)
     if "source" in options:
         timing_record["source"] = options.pop("source")
+        if "temperature" in options:
+            timing_record["timings_ns_source"] = timing_record["source"]
     changed = options.pop("timings_ns", {})
     baseline = dict(timings)
     timings.update({field: float(value) for field, value in changed.items()})
@@ -1227,6 +1287,8 @@ def dram_bandwidth(level: Any, pattern: str = "stream", *, read_fraction: float 
         timings[field] *= _positive("refresh duration scale", refresh_scale)
         if field == "tRFC_all" and (minimum := record.get("refresh_minimum_ns")):
             timings[field] = max(minimum, timings[field])
+        elif minimum := record.get("command_minimum_ns", {}).get(field):
+            timings[field] = max(minimum, timings[field])
         record = {**record, "timings_ns": timings}
     terms = _pattern_constraints(record, pattern, dq_read_fraction, row_payload, bursts, banks_active,
                                  rated / original_rated)
@@ -1447,9 +1509,40 @@ def group_bandwidth(level, pattern, row, allocations, *, read_fraction=1.0, refr
     return addressed_bandwidth(level, allocations, refresh_scale=refresh_scale)
 
 
+_ADDRESSED_RESULTS: "OrderedDict[tuple, tuple]" = OrderedDict()
+_ADDRESSED_RESULT_LIMIT = 4096
+
+
 def addressed_bandwidth(level, extents, *, refresh_scale=1.0):
-    """Price independent DQ/bank service and the physical shared channel commands."""
+    """Price independent DQ/bank service and the physical shared channel commands.
+
+    The same level, extents and refresh scale always price the same, so repeated
+    candidates reuse a private copy of the first result.
+    """
+    from noblewoods.marginal_trace import exact_key
+
+    try:
+        key = id(level), exact_key(tuple(extents)), exact_key(refresh_scale)
+    except TypeError:
+        return _addressed_bandwidth(level, extents, refresh_scale=refresh_scale)
+    shared = {id(level.dram_timing): level.dram_timing,
+              id(level.dram_timing["organization"]): level.dram_timing["organization"]}
+    hit = _ADDRESSED_RESULTS.get(key)
+    if hit is not None and hit[0] is level:
+        _ADDRESSED_RESULTS.move_to_end(key)
+        return deepcopy(hit[1], dict(shared))
+    result = _addressed_bandwidth(level, extents, refresh_scale=refresh_scale)
+    # The entry holds the level so its id cannot be reused by another object.
+    _ADDRESSED_RESULTS[key] = level, deepcopy(result, dict(shared))
+    if len(_ADDRESSED_RESULTS) > _ADDRESSED_RESULT_LIMIT:
+        _ADDRESSED_RESULTS.popitem(last=False)
+    return result
+
+
+def _addressed_bandwidth(level, extents, *, refresh_scale=1.0):
     from dataclasses import replace
+
+    from noblewoods.marginal_trace import exact_key
 
     record = level.dram_timing
     org = record["organization"]
@@ -1472,10 +1565,19 @@ def addressed_bandwidth(level, extents, *, refresh_scale=1.0):
     page = org["page_bytes"]
     banks = org["banks_per_pseudochannel"]
     timing = record["timings_ns"]
+    # Pseudochannels with the same directed bytes share one stream pricing.
+    streams = {}
     for i, parts in by_pc.items():
-        candidate = dram_bandwidth(
-            pc, "stream", stream_allocations=tuple(DirectionBytes(part.read_bytes, part.write_bytes) for part in parts),
-            refresh_scale=refresh_scale)
+        allocations = tuple(DirectionBytes(part.read_bytes, part.write_bytes) for part in parts)
+        try:
+            stream_key = exact_key(allocations)
+        except TypeError:
+            stream_key = None
+        candidate = streams.get(stream_key) if stream_key is not None else None
+        if candidate is None:
+            candidate = dram_bandwidth(pc, "stream", stream_allocations=allocations, refresh_scale=refresh_scale)
+            if stream_key is not None:
+                streams[stream_key] = candidate
         bursts = addressed_counts(parts, burst)
         read, write = bursts.read_bytes * burst, bursts.write_bytes * burst
         row_counts = [0] * banks

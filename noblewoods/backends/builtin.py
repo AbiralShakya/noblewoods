@@ -5,8 +5,6 @@ slot ``hotspot`` over noblewoods/backends/hotspot.py (HotSpot 7.0, when installe
 from __future__ import annotations
 
 import dataclasses
-import hashlib
-import json
 import math
 from pathlib import Path
 
@@ -14,7 +12,7 @@ from typing import Any, Dict, Mapping, Optional, Tuple
 
 from noblewoods._resources import resource_path
 
-from noblewoods.backends import DiePowerSource, StackPower, VectorCost, register_backend
+from noblewoods.backends import DiePowerSource, StackPower, VectorCost, fixture_thermal, register_backend
 from noblewoods.marginal_trace import preserve
 from noblewoods.mappers.base import UNVALIDATED, EvaluationError, class_value, vector_cycles, vector_energy_j
 from noblewoods.spec import HardwareSpec, MemoryLevel
@@ -433,7 +431,8 @@ class _PowerPlacement:
         self.memory_elsewhere = {m.name for m in hw.memory if m.location != "on_die"}
         self.off_pkg = {m.name for m in hw.memory if m.location == "off_package"}
         self.components = {u.name for u in hw.compute} | {m.name for m in hw.memory} | hw.links.keys()
-        self.component_names = self.components | {"interconnect", PACKAGE_STATIC}
+        self.serving_ports = {f"serving/{name}" for name in hw.meta.get("serving_adapter_idle_w", ())}
+        self.component_names = self.components | self.serving_ports | {"interconnect", PACKAGE_STATIC}
         self.fabric_dies = {row["name"] for row in hw.meta.get("fabric", {}).get("dies", ())}
         inventory = hw.meta.get("package_network", hw.meta.get("fabric", {}))
         self.hosts = {row["host"] for row in inventory.get("network_levels", {}).values()}
@@ -525,7 +524,8 @@ class _PowerPlacement:
         sources = self.components | (self.rules.keys() & self.component_names)
         if self.hw.package.static_power_w is not None:
             sources.add(PACKAGE_STATIC)
-        if self.hw.system.chips > 1 and "interconnect" in self.stack.power_aliases:
+        sources.update(port for port in self.serving_ports if self._destination(port))
+        if self.hw.system.chips > 1 and self._destination("interconnect"):
             sources.add("interconnect")
         emitting_hosts = {}
         if self.hosts:
@@ -568,7 +568,7 @@ def place_power(hw: HardwareSpec, stack: Any, power_by_name: StackPower) -> Tupl
             else:
                 on[key] += watts * fraction
     if unplaced:
-        raise EvaluationError(f"power of {sorted(unplaced)} on {hw.name!r} has no place in stack {stack.name!r} "
+        raise EvaluationError(f"power of {sorted(source.name if isinstance(source, DiePowerSource) else source for source in unplaced)} on {hw.name!r} has no place in stack {stack.name!r} "
                               f"(power keys {sorted(placement.keys)}): map each in meta.thermal_attribution.power_keys "
                               f"to a stack key, {{key: fraction}} or {OFF_STACK!r}")
     return on, off
@@ -604,9 +604,15 @@ class HotSpotThermal:
 
     def __init__(self, workdir: Optional[str] = None, **_: Any) -> None:
         self.workdir = workdir
-        self._memo: Dict[Tuple[Any, ...], Tuple[Any, Any]] = {}
+
+    @staticmethod
+    def generated_for(hw: HardwareSpec) -> bool:
+        return ("timing" not in hw.meta and not fixture_thermal(hw)
+                and hw.package.kind in ("2d", "2.5d", "3d") and bool(hw.package.area_mm2))
 
     def unchecked_reason(self, hw: HardwareSpec) -> Optional[str]:
+        if self.generated_for(hw):
+            return None
         missing = [f for f, v in (("package.cooler", hw.package.cooler), ("thermal.tj_max_c", hw.thermal.tj_max_c))
                    if not v]
         if missing and hw.thermal.model == self.name:
@@ -615,10 +621,6 @@ class HotSpotThermal:
 
     def stack(self, hw: HardwareSpec) -> Tuple[Any, Any]:
         """(Stack, LinearResponse) for ``hw``; HotSpot runs only the first time a stack is seen."""
-        memo_key = (hw.package.thermal_stack, hw.package.cooler, hw.thermal.ambient_c, stack_spec_digest(hw))
-        if memo_key in self._memo:
-            check_power_keys(hw, self._memo[memo_key][0])
-            return self._memo[memo_key]
         hs = _hotspot_module()
         if hw.package.thermal_stack:
             stack = hs.load_stack(resolve_stack_path(hw.package.thermal_stack), hs.with_cooler(hw.package.cooler))
@@ -628,37 +630,54 @@ class HotSpotThermal:
             stack = dataclasses.replace(stack, cooling=dataclasses.replace(stack.cooling,
                                                                            ambient_c=float(hw.thermal.ambient_c)))
         check_power_keys(hw, stack)
-        digest = hashlib.sha256(json.dumps(hs.describe_stack(stack), sort_keys=True, default=str).encode()).hexdigest()
+        limits = self._limits(hw)
+        hs._limit_masks(stack, limits)
+        digest = hs.response_digest(stack)
         resp = self._responses.get(digest)
         if resp is None:
             resp = HotSpotThermal._responses[digest] = hs.LinearResponse(stack, self.workdir)
-        self._memo[memo_key] = (stack, resp)
         return stack, resp
+
+    @staticmethod
+    def _limits(hw):
+        from noblewoods.thermal_stack import DEFAULTS
+
+        return {"*": DEFAULTS["tj_limit_c"][0], **hw.thermal.tj_max_c}
 
     def limit(self, hw: HardwareSpec, power_by_unit: StackPower) -> float:
         stack, resp = self.stack(hw)
         on, _off = place_power(hw, stack, power_by_unit)
-        if not any(v > 0 for v in on.values()):
-            return math.inf                   # nothing dissipates on the stack: no limit binds
-        return float(resp.max_power_scale(on, dict(hw.thermal.tj_max_c)))
+        if not any(watts > 0 for watts in on.values()):
+            return math.inf
+        return float(resp.max_power_scale(on, self._limits(hw)))
 
     def details(self, hw: HardwareSpec, power_by_unit: StackPower) -> Dict[str, Any]:
         """Hottest junction per limit key at this power, the limiting key and its margin."""
-        hs = _hotspot_module()
         stack, resp = self.stack(hw)
         on, off = place_power(hw, stack, power_by_unit)
+        return self._details(hw, stack, resp, on, off)
+
+    def details_placed(self, hw, on, off):
+        """Evaluate an already attributed stack power map."""
+        stack, resp = self.stack(hw)
+        return self._details(hw, stack, resp, on, off)
+
+    def _details(self, hw, stack, resp, on, off):
+        hs = _hotspot_module()
         grid = resp.grid_c(on)
-        lims = {k: float(v) for k, v in hw.thermal.tj_max_c.items()}
+        lims = self._limits(hw)
         tj: Dict[str, float] = {}
-        for label, li, cells, _lim in hs._limit_masks(stack, lims):
+        checked_limits = {}
+        for label, li, cells, limit in hs._limit_masks(stack, lims):
+            checked_limits[label] = limit
             t = max(grid[li][i][j] for i, j in hs._mask_cells(stack, cells))
             tj[label] = max(tj.get(label, -math.inf), t)
-        limiting = min(tj, key=lambda k: lims[k] - tj[k]) if tj else None
+        limiting = min(tj, key=lambda k: checked_limits[k] - tj[k]) if tj else None
         return {"model": self.name, "stack": stack.name,
                 "stack_file": (str(resolve_stack_path(hw.package.thermal_stack)) if hw.package.thermal_stack
                                else "drawn from the spec (hotspot.stack_from_hardware)"),
-                "cooler": stack.cooling.name, "ambient_c": stack.cooling.ambient_c, "tj_c": tj, "tj_max_c": lims,
-                "limiting": limiting, "margin_c": (lims[limiting] - tj[limiting]) if limiting else None,
+                "cooler": stack.cooling.name, "ambient_c": stack.cooling.ambient_c, "tj_c": tj, "tj_max_c": checked_limits,
+                "limiting": limiting, "margin_c": (checked_limits[limiting] - tj[limiting]) if limiting else None,
                 "power_on_stack_w": on, "power_off_stack_w": off, "method": resp.source.get("method"),
                 "hotspot_runs": len(resp.source.get("runs", {})), "stack_sources": resp.source.get("sources"),
                 "stack_assumptions": resp.source.get("assumptions")}
@@ -679,6 +698,5 @@ _ramulator_memory.name = "ramulator"   # type: ignore[attr-defined]
 register_backend("memory", "ramulator", _ramulator_memory)
 register_backend("thermal", "w_per_mm2", WPerMm2)
 register_backend("thermal", "hotspot", HotSpotThermal, available=_hotspot_available,
-                 hint="configure a compatible HotSpot executable ($NOBLEWOODS_HOTSPOT "
-                      "if PREFIX is not the default), or choose the first-order rule with --backend "
-                      "thermal=w_per_mm2, or leave the thermal check out with --exclude-terms thermal")
+                 hint="install the pinned HotSpot build or set NOBLEWOODS_HOTSPOT. For a diagnostic design run, "
+                      "set options.exclude_terms: [thermal] in the YAML")

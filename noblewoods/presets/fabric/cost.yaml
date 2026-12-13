@@ -14,7 +14,7 @@ wafers:
     clustering: 5
     wafer_survival_fraction: [0.8, 0.9, 0.99]
     critical_area_fraction: 1
-    source: "Design: explicit manufacturing scenarios for a 300 mm wafer and planar 45 nm reticle. Component scenarios share the same extraction and assembly boundaries. The wafer diameter and selected 3 mm edge exclusion follow SEMI M1-0707 Table 1 and section 6.1.5.1. https://store-us.semi.org/products/m00100-semi-m1-specification-for-polished-single-crystal-silicon-wafers"
+    source: "Design: explicit manufacturing scenarios for a 300 mm wafer and planar 45 nm reticle. Component scenarios share the same extraction and assembly boundaries. The wafer diameter and selected 3 mm edge exclusion follow SEMI M1-0707 Table 1 and section 6.1.5.1. SEMI M1-0707, Specification for Polished Single Crystal Silicon Wafers: https://store-us.semi.org/products/m00100-semi-m1-specification-for-polished-single-crystal-silicon-wafers"
     basis: >-
       Wafer budget per started wafer with low, central and high spending cases.
       The defect, clustering and wafer-survival axes are independent design assumptions.

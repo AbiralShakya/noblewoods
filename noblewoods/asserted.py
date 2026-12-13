@@ -319,6 +319,15 @@ class Assertions:
             result[name] = link
         return replace(hw, links=result)
 
+    def compiled_value(self, path, *, scope, field, parse, derived=None):
+        """Resolve a quantity that is consumed while compiling a physical model."""
+        scopes = (scope, f"pools.{self.pool}", f"pools.{self.pool}.{scope}") if self.pool else (scope,)
+        location = f"pools.{self.pool}.{path}" if self.pool else path
+        value, receipt = resolve(self.entries.get(path), path=location, scope=scopes, derived=derived, parse=parse)
+        if receipt is not None:
+            self.receipts[path] = {**receipt, "field": field}
+        return value
+
     def finish(self, hw):
         for path in self.entries.keys() & (_DISPATCH_FIELDS | _COMPILED_TIMES):
             derived = None
@@ -472,14 +481,24 @@ def serving_sensitivities(plan, result):
         for path, row in route.get("asserted", {}).items():
             item = {key: value for key, value in row.items() if key != "endpoint"}
             alternate = _set_serving_quantity(route, row["field"], row["endpoint"], row["derived_value"])
+            chips = [_set_serving_quantity(hop, row["field"], row["endpoint"],
+                                           hop["asserted"][path]["derived_value"])
+                     for hop in route.get("chip_links", ())]
+            if chips:
+                alternate["chip_links"] = chips
+                item["derived_values_by_chip"] = [hop["asserted"][path]["derived_value"] for hop in chips]
             hardware = {}
             endpoint = row["endpoint"]
             if endpoint is not None and row["field"] == "idle_w":
                 hw = plan.hardware[endpoint]
                 if idle := hw.meta.get("serving_adapter_idle_w"):
                     adapter = alternate["endpoints"][endpoint]
-                    hardware[endpoint] = replace(hw, meta={
-                        **hw.meta, "serving_adapter_idle_w": {**idle, adapter.name: adapter.idle_w}})
+                    watts = tuple(hop["endpoints"][endpoint].idle_w for hop in chips)
+                    meta = {**hw.meta, "serving_adapter_idle_w": {**idle, adapter.name: max(watts, default=adapter.idle_w)}}
+                    if watts:
+                        meta["serving_adapter_idle_w_by_chip"] = {
+                            **hw.meta["serving_adapter_idle_w_by_chip"], adapter.name: watts}
+                    hardware[endpoint] = replace(hw, meta=meta)
             try:
                 repriced = plan.replay(hardware=hardware, links={name: alternate}, view="fixed_clock", observations=[])
             except (ReplayUnavailable, ValueError) as exc:

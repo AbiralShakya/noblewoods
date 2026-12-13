@@ -31,6 +31,23 @@ def port_loads(transfers):
     return loads
 
 
+def shared_wire_id(link, a, ap, b, bp):
+    first, last = sorted(((a, ap), (b, bp)))
+    return f"{link}:{first[0]}/{first[1]}~{last[0]}/{last[1]}"
+
+
+def wire_loads(transfers):
+    """Collect occupancy by directed lane set or shared physical conductor."""
+    loads = {}
+    for edge, amount in transfers:
+        shared = edge.get("shared_wire")
+        key = shared if shared is not None else (edge["from_rank"], edge["to_rank"])
+        rate = edge["installed_bytes_per_s"] if shared is not None else edge["effective_bytes_per_s"]
+        load = loads.setdefault(key, {"bytes": 0.0, "rate": rate})
+        load["bytes"] += amount
+    return loads
+
+
 def phase_times(transfers, *, include_hop_flight=True):
     """Drain both directional streams through the occupied on-die port branches.
 
@@ -38,9 +55,14 @@ def phase_times(transfers, *, include_hop_flight=True):
     final capture only after its send and receive streams have both drained.
     """
     loads = port_loads(transfers)
+    wire = wire_loads([(edge, amount) for edge, amount in transfers if "shared_wire" in edge])
     per_edge = []
     for edge, amount in transfers:
         seconds = amount / edge["effective_bytes_per_s"]
+        if "shared_wire" in edge:
+            load = wire[edge["shared_wire"]]
+            hold = load["bytes"] / load["rate"]
+            seconds = max(seconds, hold)
         if include_hop_flight:
             seconds += edge["latency_ns"] * _NS
         for key, _, _ in _port_branches(edge):
@@ -98,8 +120,8 @@ def network_lengths(placement):
         lengths = []
         gap = layout_default("interposer_device_clearance_mm", "mm")
         required = _minimum_ports(network["topology"], len(placement.ranks))
-        if network["links_per_rank"] < required:
-            raise ValueError(f"hardware.system.{name}.links_per_rank: topology requires at least {required} ports")
+        if network["links_per_chip"] < required:
+            raise ValueError(f"hardware.system.{name}.links_per_chip: topology requires at least {required} ports")
         for a, ap, b, bp, _ in port_pairs(network["topology"], len(placement.ranks)):
             start, end = (f"collective/{name}/{slot}" for slot in (ap, bp))
             left, right = (placement.ranks[rank][0][host] for rank in (a, b))
@@ -144,6 +166,42 @@ def apply_network_wires(placement, links, fabric):
         length, _ = attachment_length(medium, decl, f"hardware.system.{name}", field=key)
         installed = link["lanes"] * link["lane_rate_gbps"] * 1e9 / (8 * link["wires_per_bit"])
         base_energy = link["energy_pj_per_bit"]
+        pitch = decl.get("interposer_pitch_um")
+        # Local package coordinates locate the collective independently of a
+        # frame name, which is used to match placements across serving pools.
+        derive = pitch is not None or (
+            name == "within" and medium["kind"] == "interposer_25d" and base_energy is not None)
+        circuits = {}
+        if link.get("shared_directions") and pitch is None and decl.get("price_energy", True):
+            raise ValueError(f"hardware.system.{name}.interposer_pitch_um: give the pitch for shared conductor energy")
+        if derive:
+            from silicon.links import characterize_link
+
+            def circuit(at_length):
+                if at_length not in circuits:
+                    circuits[at_length] = characterize_link(
+                        link_name, placement.wire_technologies[decl["host"]], "interposer_25d",
+                        length_mm=at_length, clock_ghz=decl["lane_gbps"], lanes=link["lanes"],
+                        **({"bump_pitch_um": pitch} if pitch is not None else {}))
+                model = circuits[at_length]
+                if model.lane_rate_gbps + EPS < decl["lane_gbps"]:
+                    raise ValueError(f"hardware.system.{name}.lane_gbps: {at_length:g} mm interposer trace supports "
+                                     f"{model.lane_rate_gbps:g} Gb/s per lane at the declared pitch")
+                return model
+
+            model = circuit(length)
+            directions = 1 if link.get("shared_directions") else 2
+            shoreline = directions * link["lanes"] * model.lane_pitch_um / 1000
+            for slot in ports:
+                block = placement.blocks[decl["host"]][f"collective/{name}/{slot}"]
+                span = block.rect.width if block.side in ("south", "north") else block.rect.height
+                if span + EPS < shoreline:
+                    raise ValueError(f"hardware.floorplan: collective/{name}/{slot} needs {shoreline:g} mm shoreline")
+            link["source"] = model.source
+            link["assumptions"]["energy_pj_per_bit"] = (
+                "Derived from silicon.links at each placed trace length and the resolved interposer bump pitch.")
+            network["interposer_pitch_um"] = model.derived_from["bump_pitch_um"]
+            network["interposer_pitch_source"] = "declaration" if pitch is not None else "wiring technology"
         propagation = propagation_velocity(medium)
         attachment_delay = link["latency_ns"] - length / propagation
 
@@ -154,12 +212,15 @@ def apply_network_wires(placement, links, fabric):
             endpoint_energy = sum(end["energy_pj_per_bit"] for end in ends)
             external_delay = link["latency_ns"] + (external_length - length) / propagation
             effective = min(installed, capacity)
+            wire_energy = (circuit(external_length).energy_pj_per_bit
+                           if derive and base_energy is not None else base_energy)
             return dict(length_mm=external_length, external_latency_ns=external_delay,
                         external_propagation_ns=external_length / propagation,
                         external_attachment_latency_ns=attachment_delay,
                         latency_ns=external_delay + endpoint_delay, endpoint_latency_ns=endpoint_delay,
-                        external_energy_pj_per_bit=base_energy,
-                        energy_pj_per_bit=base_energy + endpoint_energy, endpoint_energy_pj_per_bit=endpoint_energy,
+                        external_energy_pj_per_bit=wire_energy,
+                        energy_pj_per_bit=None if wire_energy is None else wire_energy + endpoint_energy,
+                        endpoint_energy_pj_per_bit=endpoint_energy,
                         endpoint_bytes_per_s=capacity if capacity < float("inf") else None,
                         effective_bytes_per_s=effective,
                         binding="on-die endpoints" if effective < installed else "external attachment")
@@ -172,7 +233,7 @@ def apply_network_wires(placement, links, fabric):
             # across every declared port. It can use the common cost of equivalent legs.
             prices = [price((slot,), length) for slot in sorted(ports)]
         else:
-            count = system["ranks_per_package" if name == "within" else "packages"]
+            count = system["chips_per_package" if name == "within" else "packages"]
             # A two-package board ring can install a port in both directions.
             dual_ring = name == "between" and decl["topology"] == "ring" and count == 2 and len(ports) >= 2
             pairs = port_pairs(decl["topology"], count, dual_ring=dual_ring)
@@ -180,21 +241,24 @@ def apply_network_wires(placement, links, fabric):
                 row = package_rows.get(((a, b), (ap, bp)))
                 cost = price((ap, bp), row["length_mm"] if row else length)
                 if row is not None:
-                    row.update(energy_pj_per_bit=base_energy, latency_ns=cost["external_latency_ns"],
+                    row.update(energy_pj_per_bit=cost["external_energy_pj_per_bit"], latency_ns=cost["external_latency_ns"],
                                propagation_ns=cost["external_propagation_ns"],
                                attachment_latency_ns=attachment_delay,
                                bandwidth_bytes_per_s=installed, effective_bytes_per_s=installed,
                                binding="external attachment")
+                shared = ({"shared_wire": shared_wire_id(link_name, a, ap, b, bp)}
+                          if link.get("shared_directions") else {})
                 for first, first_port, last, last_port, forward in ((a, ap, b, bp, True), (b, bp, a, ap, False)):
                     edges.append(dict(from_rank=first, from_port=first_port, to_rank=last, to_port=last_port,
                                       axis=axis, forward=forward, from_branches=branches[first_port],
-                                      to_branches=branches[last_port], **cost))
+                                      to_branches=branches[last_port], installed_bytes_per_s=installed, **cost, **shared))
             prices = edges
         if not prices:
             # A rank-local inventory can include spare ports even with no peers.
             prices = [price((slot,), length) for slot in sorted(ports)]
         first = prices[0]
-        equivalent = all(isclose(row[key], first[key], rel_tol=EPS, abs_tol=EPS)
+        equivalent = all(row[key] == first[key] or (row[key] is not None and first[key] is not None
+                                                     and isclose(row[key], first[key], rel_tol=EPS, abs_tol=EPS))
                          for row in prices for key in ("effective_bytes_per_s", "latency_ns", "energy_pj_per_bit",
                                                        "endpoint_energy_pj_per_bit"))
         limiting = min(prices, key=lambda row: row["effective_bytes_per_s"])
@@ -203,9 +267,16 @@ def apply_network_wires(placement, links, fabric):
         for edge in edges:
             used_ports[edge["from_rank"]].add(edge["from_port"])
         active = max(map(len, used_ports.values()), default=len(ports))
-        group = system["ranks_per_package" if name == "within" else "packages"]
+        group = system["chips_per_package" if name == "within" else "packages"]
+        rates = dict.fromkeys(range(group), 0.0)
+        for edge in edges:
+            rates[edge["from_rank"]] += edge["effective_bytes_per_s"]
         per_rank = (sum(row["effective_bytes_per_s"] for row in edges) / group if edges else
                     sum(row["effective_bytes_per_s"] for row in prices))
+        local = system["chips_per_package"]
+        chip_rates = ({package * local + offset: rate for package, rate in rates.items() for offset in range(local)}
+                      if name == "between" else
+                      {package * local + chip: rate for package in range(system["packages"]) for chip, rate in rates.items()})
         network.update(
             directed_edges=edges, equivalent_edges=equivalent, active_links_per_chip=active,
             installed_group=group,
@@ -218,16 +289,20 @@ def apply_network_wires(placement, links, fabric):
             delivery_bandwidth={"installed_external_bytes_per_s": installed,
                                 "endpoint_bytes_per_s": limiting["endpoint_bytes_per_s"],
                                 "effective_bytes_per_s": effective, "effective_bytes_per_s_per_rank": per_rank,
-                                "binding": limiting["binding"]})
+                                "binding": limiting["binding"],
+                                **({"outgoing_effective_bytes_per_s_by_chip": chip_rates} if edges else {})})
         if not package_rows:
             placement.records.append({"family": "collective external", "host": decl["host"],
                                       "from": f"{name} external port", "to": f"{name} peer external port",
                                       "link": link_name, "length_mm": length,
                                       "length_source": placement.length_sources[f"system.{name}.{key}"],
-                                      "energy_pj_per_bit": base_energy, "latency_ns": link["latency_ns"],
+                                      "energy_pj_per_bit": first["external_energy_pj_per_bit"],
+                                      "latency_ns": link["latency_ns"],
                                       "propagation_ns": length / propagation, "attachment_latency_ns": attachment_delay,
                                       "bandwidth_bytes_per_s": installed, "effective_bytes_per_s": installed,
                                       "binding": "external attachment"})
+        if derive:
+            link["leakage_w_per_lane"] = max(model.leakage_w_per_lane for model in circuits.values())
         link.update(lane_rate_gbps=effective * 8 * link["wires_per_bit"] / (link["lanes"] * 1e9),
                     energy_pj_per_bit=first["energy_pj_per_bit"], latency_ns=first["latency_ns"])
         link.setdefault("assumptions", {})["placement"] = (

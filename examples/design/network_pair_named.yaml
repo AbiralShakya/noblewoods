@@ -3,7 +3,7 @@ hardware:
   system:
     interconnect: null
     packages: 2
-    ranks_per_package: 1
+    chips_per_package: 1
     network_host:
       name: compute
       available_edge_mm_per_side: 7
@@ -31,6 +31,6 @@ hardware:
       source: "Explicit buffer and arithmetic allocation for the two-rank scenario."
     network_levels:
       - {name: pair, topology: ring, group_size: 2, attachment: pair, host: compute,
-         lanes: 8, lane_gbps: 1, links_per_rank: 1, length_mm: 0}
+         lanes: 8, lane_gbps: 1, links_per_chip: 1, length_mm: 0}
 workload:
   model: network_pair_reduce.json

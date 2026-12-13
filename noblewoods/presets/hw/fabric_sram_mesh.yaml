@@ -3,6 +3,12 @@ name: fabric_sram_mesh
 source: 'Building-block illustration: compiler-managed capacity within a 750 mm² die budget with 45 nm SRAM. Layer-to-rank
   placement, forwarding and pipeline traffic require a physical graph beyond this template. https://doi.org/10.1109/ISCA45697.2020.00023'
 timing_pipeline: compact
+# The core and its local SRAM ports share a clock. A rate-matched crossing
+# on these multi-TB/s paths exceeds the logic-die area budget.
+clock_domains:
+  domains:
+    core:
+      members: ["compute:mxu", "compute:vpu", "memory:local", "controller:local", "memory:sram", "controller:sram"]
 logic:
   profile: groq_like
   array_count: 16
@@ -36,23 +42,21 @@ tiers:
     access costs derive from FreePDK45 OpenRAM.'
 system:
   packages: 256
-  ranks_per_package: 1
+  chips_per_package: 1
   between:
     attachment: scaleup_board
     host: logic
     lanes: 4
     lane_gbps: 25
-    links_per_rank: 4
+    links_per_chip: 4
     topology: torus2d
     source: 'Design: count and payload rate of physical full-duplex lanes per port, and ports allocated to the declared
       topology. Port PHY ceiling is checked against the named attachment.'
   source: 'Design: package and rank counts for the homogeneous system. Each installed rank uses the specified physical
     die and memory topology.'
 thermal:
-  model: w_per_mm2
   max_w_per_mm2: 0.5
-  source: 'Design: first-order allowable power-density envelope per die footprint; replace with a thermal stack and the
-    selected cooling model.'
+  source: 'Design: average power-density screening budget per compute-die footprint.'
 power_limit_w: 120
 classification: exploratory
 assumptions:

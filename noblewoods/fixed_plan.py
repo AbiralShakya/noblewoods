@@ -628,16 +628,24 @@ def check_read_windows(base, hardware):
         return
     tiers = base.meta.get("fabric", {}).get("memory", {})
     required = defaultdict(float)
-    installed = replace(hardware, meta={key: value for key, value in hardware.meta.items()
-                                        if key != "dram_service_rate_multipliers"})
-    for level in hardware.memory:
+    # Installed read windows are sized at the reference refresh. A temperature-priced
+    # refresh is an operating state of the same installed tier, as in the base evaluation.
+    references = hardware.meta.get("_dram_reference_tiers", {})
+    installed = replace(hardware, memory=[references.get(level.name, level) for level in hardware.memory],
+                        meta={key: value for key, value in hardware.meta.items()
+                              if key not in ("dram_service_rate_multipliers", "_dram_reference_tiers")})
+    base_branches = base.meta.get("floorplan_branches", {})
+    priced_branches = hardware.meta.get("floorplan_branches", {})
+    for level in installed.memory:
         window = tiers.get(level.name, {}).get("read_window")
         if not window or "buffer_tier" not in window:
             continue
         original = next(t for t in base.memory if t.name == level.name)
         needed = window["reserved_bytes"]
-        if (level != original or
-                any(hardware.link(name) != base.link(name) for name in (*link_path(level), *(level.request_path or ())))):
+        if (level != original or any(
+            hardware.link(name) != base.link(name) or priced_branches.get(name) != base_branches.get(name)
+            for name in (*link_path(level), *(level.request_path or ()))
+        )):
             from noblewoods.fabric import read_window_requirement
 
             needed, *_ = read_window_requirement(installed, level)
@@ -647,7 +655,7 @@ def check_read_windows(base, hardware):
         reserved = reservations.get(buffer, 0)
         if needed > reserved:
             raise CapacityError(f"memory.{buffer}.capacity_bytes: installed controller read windows need "
-                                f"{needed:g} B; the fixed plan reserves {reserved:g} B")
+                                f"{needed:g} B at pin rate; the installed reservation is {reserved:g} B")
 
 
 def dram_service_multiplier(hw, tier):

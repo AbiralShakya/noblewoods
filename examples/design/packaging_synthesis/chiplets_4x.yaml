@@ -38,7 +38,7 @@ hardware:
      source: "Design: one of the study's four HBM4 stacks per chiplet."}
   system:
     packages: 1
-    ranks_per_package: 4
+    chips_per_package: 4
     source: "Design: four chiplet ranks in one package."
     network_attachments:
       ucie_class:
@@ -65,7 +65,7 @@ hardware:
       host: logic
       lanes: 256
       lane_gbps: 8
-      links_per_rank: 2
+      links_per_chip: 2
       length_mm: 2
       source: "Design: four x64-equivalent data modules per ring port at the UCIe advanced-package reach limit."
     collective_policy: {all_reduce: auto}

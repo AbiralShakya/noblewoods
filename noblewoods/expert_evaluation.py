@@ -116,11 +116,6 @@ def _validate_scope(hw, workload, options):
     if launch and "launch" not in skip:
         raise EvaluationError(f"{FIELD}: rank-synchronous host launch scheduling needs explicit support "
                               "(exclude launch for a device-only result)")
-    policy = options["thermal_policy"] or hw.thermal.policy
-    has_thermal = hw.thermal.max_w_per_mm2 is not None or bool(hw.thermal.tj_max_c)
-    if has_thermal and policy != "ignore" and "thermal" not in skip:
-        raise EvaluationError(f"{FIELD}: use thermal_policy: ignore for this unsteady rank schedule, "
-                              "or use marginal-only routing for a rank thermal estimate")
     if options.get("chips") not in (None, workload.meta["chips"]):
         raise EvaluationError(f"{FIELD}: active hardware ranks must agree with workload.parallelism")
     return expected
@@ -862,6 +857,26 @@ def evaluate_experts(evaluate, hardware, workload, options):
     if missing_energy and cap is not None:
         unverified.append("Package power unavailable: " + ", ".join(missing_energy))
     price_energy = price_energy and not missing_energy
+    from noblewoods.backends import physical_design, physical_thermal
+
+    thermal_gap = physical_thermal(hardware)
+    thermal_reason = "Routed rank, exchange and idle heat loads have no joint thermal qualification."
+    thermal_detail = baseline.thermal_detail
+    if thermal_gap:
+        thermal_detail = {"model": "hotspot", "status": "unqualified routed schedule", "reason": thermal_reason}
+    elif physical_design(hardware):
+        # The selected power-density model screens average die load only and
+        # publishes the routed result on that basis.
+        screened = (options.get("thermal_policy") or hardware.thermal.policy) != "ignore" and (
+            hardware.thermal.max_w_per_mm2 is not None)
+        thermal_detail = {**baseline.thermal_detail, "model": hardware.thermal.model or "w_per_mm2",
+                          "status": "power-density screen" if screened else "unscreened: thermal policy ignore",
+                          "reason": thermal_reason + " Thermal basis: average die power density"
+                          + (f" against {hardware.thermal.max_w_per_mm2:g} W/mm²." if screened else
+                             ", not screened under thermal policy ignore.")}
+    nominal_feasible = not failures and not unverified
+    if thermal_gap:
+        unverified.append(thermal_reason)
     sampled = any(layer["estimate"]["method"] != "exact" for layer in by_layer.values())
     status = "infeasible" if failures else "unverified" if unverified else "feasible"
     sampled_placement = any(estimate.groups for estimate in probabilities)
@@ -891,7 +906,8 @@ def evaluate_experts(evaluate, hardware, workload, options):
     dynamic_upper = (
         math.fsum([dense_j, *(layer["outcome_dynamic_energy_upper_bound_j"] * layer["microbatches"]
                               for layer in by_layer.values())]) if step_bound is not None else None)
-    slo_margin = max(0.0, step_bound - span) if publish_rates and step_bound is not None else None
+    slo_margin = (max(0.0, step_bound - span)
+                  if nominal_feasible and precision != "unverified" and step_bound is not None else None)
     joint = {"layers": by_layer, "ranks": ranks, "system_energy_j": system_energy,
              "system_energy_by_component_j": dict(system_components),
              "external_switch_energy_j": math.fsum(switch_components.values()),
@@ -930,6 +946,12 @@ def evaluate_experts(evaluate, hardware, workload, options):
              "precision_status": precision, "precision_reasons": precision_reasons,
              "feasibility_scope": ("enumerated routing outcomes" if not sampled else
                                    "admissible local shapes and reachable exchange power bounds")}
+    if thermal_gap:
+        joint["nominal_feasible"] = nominal_feasible
+        joint["nominal_scope"] = "Routed schedule excluding joint thermal qualification."
+        joint["nominal_tokens_per_s"] = workload.tokens_per_step / span if nominal_feasible and precision != "unverified" else None
+        joint["nominal_tokens_per_j"] = (workload.tokens_per_step / system_energy
+                                        if joint["nominal_tokens_per_s"] is not None and price_energy and system_energy else None)
     levels, residence = [], []
     joint["residency_rank_by_tier"] = {}
     for level in baseline.levels:
@@ -984,6 +1006,7 @@ def evaluate_experts(evaluate, hardware, workload, options):
                    system_power_w=system_energy / span if price_energy else None,
                    time_by_component=dict(phases), levels=levels, residency=residence, warnings=sorted(warnings),
                    feasible=None if status == "unverified" else not failures, infeasibility_reasons=sorted(failures),
+                   thermal_detail=thermal_detail,
                    provenance=provenance,
                    options={**baseline.options, "chips": chips, "placement": list(rules), "pin": pin or {}},
                    model_status=model_status, ops=[], dram_timing={}, memory_completion=completion,

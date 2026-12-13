@@ -4,9 +4,9 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
 from math import fsum
 
-from noblewoods.backends import chosen_backend, register_backend
+from noblewoods.backends import chosen_backend, physical_thermal, register_backend
 from noblewoods.evaluate import BITS_PER_BYTE, ON_DIE_LOCATIONS, ON_STACK_LINK_KINDS, PJ, _REL_TOL
-from noblewoods.floorplan_network import port_loads
+from noblewoods.floorplan_network import port_loads, wire_loads
 from noblewoods.hardware_coverage import active_constraints, nullable_sum, scale
 from noblewoods.layer_pipeline import (accumulated_gradients, boundary_transfers, compile_stages,
                                       resident_copies)
@@ -32,11 +32,15 @@ def _phase(record):
 
 def _floor(floor, loads, network):
     resources = {} if floor is None else dict(floor["resources"])
-    for (a, b), amount in loads.items():
-        name = f"link:{network.label(a)}>{network.label(b)}"
-        resources.update(directed_transfer_resource(name, amount, network.edges[a, b]["effective_bytes_per_s"]))
-    for (rank, port, branch, direction), load in port_loads(
-            [(network.edges[edge], amount) for edge, amount in loads.items()]).items():
+    transfers = [(network.edges[edge], amount) for edge, amount in loads.items()]
+    for conductor, load in wire_loads(transfers).items():
+        if isinstance(conductor, str):
+            name, direction = f"link:{conductor}", "shared"
+        else:
+            a, b = conductor
+            name, direction = f"link:{network.label(a)}>{network.label(b)}", "send"
+        resources.update(directed_transfer_resource(name, load["bytes"], load["rate"], direction=direction))
+    for (rank, port, branch, direction), load in port_loads(transfers).items():
         name = f"collective port:rank/{rank}/port/{port}/{branch}"
         resources.update(directed_transfer_resource(name, load["bytes"], load["rate"], direction=direction))
     if floor is not None:
@@ -49,7 +53,7 @@ def _charge(network, index, op, workload):
     return network.charge(index, op, op.collective_bytes, info["group_size"], info)
 
 
-def _visit_templates(hw, network, workloads, reports, steady, spec, p, options):
+def _visit_templates(hw, network, workloads, reports, steady, spec, p, options, *, capture_energy=False):
     from dataclasses import replace
 
     receives = {"pp.receive", "pp.gradient.receive"}
@@ -57,6 +61,8 @@ def _visit_templates(hw, network, workloads, reports, steady, spec, p, options):
     static = [sum(report.pipeline_idle_w.values()) for report in reports]
     cap = hw.package.power_limit_w if hw.package.power_limit_scope == "kernel" and (
         "power_limit" not in options.get("exclude_terms", ())) else None
+    if cap is not None:
+        cap -= options.get("_board_power_reserve_w", 0.0)
     paced = set()
     result = []
     for index, (wl, main, repeated) in enumerate(zip(workloads, reports, steady)):
@@ -74,27 +80,30 @@ def _visit_templates(hw, network, workloads, reports, steady, spec, p, options):
                 for record in records:
                     if record.name in receives:
                         continue
+                    joules = record.energy_j * network.width if capture_energy else 0.0
                     bound = (record.physical_floor or {}).get("seconds") or 0.0
                     if (move := decisions.get(record.name, {}).get("rank_execution")) is not None:
                         owners = {network.stage_of[shard["destination"]] for shard in move["executed_shards"]}
                         owners.update(network.stage_of[rank] for rank in move["relay_bytes_by_rank"] if rank in network.stage_of)
-                        visits.append(Visit(record.time_s, tuple(sorted(owners | {index})), True, floor_s=bound))
+                        visits.append(Visit(record.time_s, tuple(sorted(owners | {index})), True,
+                                            floor_s=bound, dynamic_j=joules))
                         continue
                     if not record.collective_by_link:
                         if visits and not visits[-1].network:
                             previous = visits[-1]
                             visits[-1] = replace(previous, seconds=previous.seconds + record.time_s,
-                                                 floor_s=previous.floor_s + bound)
+                                                 floor_s=previous.floor_s + bound,
+                                                 dynamic_j=previous.dynamic_j + joules)
                         else:
-                            visits.append(Visit(record.time_s, (index,), floor_s=bound))
+                            visits.append(Visit(record.time_s, (index,), floor_s=bound, dynamic_j=joules))
                         continue
                     op = ops[record.name]
                     charge = _charge(network, index, op, wl)
                     wire = Counter()
                     for edge, amount, _ in charge.transfers:
                         wire[edge] += amount
-                    wire_floor = max((amount / network.edges[edge]["effective_bytes_per_s"]
-                                      for edge, amount in wire.items()), default=float())
+                    wire_floor = max((load["bytes"] / load["rate"] for load in wire_loads(
+                        [(network.edges[edge], amount) for edge, amount in wire.items()]).values()), default=float())
                     bound = max(bound, wire_floor)
                     owners = {network.stage_of[r] for edge, _, _ in charge.transfers
                               for r in edge if r in network.stage_of}
@@ -102,10 +111,10 @@ def _visit_templates(hw, network, workloads, reports, steady, spec, p, options):
                     span = record.time_s
                     if cap is not None:
                         minimum = 0.0
-                        for rank, joules in network.rank_energy_bound(charge).items():
+                        for rank, rank_joules in network.rank_energy_bound(charge).items():
                             room = cap - static[network.stage_of.get(rank, 0)]
-                            if joules and room > 0:
-                                minimum = max(minimum, joules / room)
+                            if rank_joules and room > 0:
+                                minimum = max(minimum, rank_joules / room)
                         if minimum > span:
                             span = minimum
                             paced.add((index, record.name))
@@ -114,8 +123,10 @@ def _visit_templates(hw, network, workloads, reports, steady, spec, p, options):
                         receiver = "pp.gradient.receive" if phase == "backward" else "pp.receive"
                         deposit = receipt[peer][receiver]
                         span += deposit.time_s
+                        if capture_energy:
+                            joules += deposit.energy_j * network.width
                         bound += (deposit.physical_floor or {}).get("seconds") or 0.0
-                    visits.append(Visit(span, tuple(sorted(owners | {index})), True, peer, bound))
+                    visits.append(Visit(span, tuple(sorted(owners | {index})), True, peer, bound, joules))
                 templates[phase, tag] = Wave(tuple(visits) or (Visit(0.0, (index,)),), tuple(records))
         order = stage_order(spec.schedule, index, p.pp, p.microbatches)
         first_backward = next((wave for phase, wave in order if phase == "backward"), 0)
@@ -128,7 +139,7 @@ def _visit_templates(hw, network, workloads, reports, steady, spec, p, options):
     return result, sorted(paced)
 
 
-def _stage_billing(network, stage, wl, report, template, order, elapsed, copies):
+def _stage_billing(network, stage, wl, report, template, order, elapsed, copies, *, fixed_state=False, relay_bytes=0):
     from noblewoods.design import _constraints
 
     records_by_repeat = Counter((phase, id(template(phase, wave))) for phase, wave in order)
@@ -225,11 +236,15 @@ def _stage_billing(network, stage, wl, report, template, order, elapsed, copies)
         energy[name] += watts * elapsed * network.width
     constraints = _constraints(report)
     constraints["collective_path_per_rank"] = {name: dict(parts) for name, parts in path_per_rank.items()}
-    for level in constraints["capacity_bytes"].values():
+    for tier, level in constraints["capacity_bytes"].items():
         if "pool_reserved" in level:
-            forwarding_bytes = level.pop("pool_reserved")
-            level["reserved_forwarding"] = forwarding_bytes
-            level["reserved_scratch"] += forwarding_bytes
+            reserved = level.pop("pool_reserved")
+            forwarding_reserved = reserved
+            if fixed_state:
+                forwarding_reserved = relay_bytes if tier == network.local_memory.name else 0.0
+                level["reserved_persistent_state"] = reserved - forwarding_reserved
+            level["reserved_forwarding"] = forwarding_reserved
+            level["reserved_scratch"] += forwarding_reserved
             level["required"] = level.pop("pool_required")
     constraints["critical_path_seconds"] = dict(sorted(nominal.items(), key=lambda pair: -pair[1]))
     constraints["work_time_seconds"] = constraints.pop("critical_path_seconds")
@@ -252,7 +267,7 @@ def _stage_billing(network, stage, wl, report, template, order, elapsed, copies)
 
 
 def _power_limits(hw, network, stages, link_energy, routed_clock_energy, off_die_clock_energy, elapsed, options,
-                  relocated_energy, rank_move_energy):
+                  relocated_energy, rank_move_energy, *, board_reserve_w=0.0):
     reasons, rank_work = [], {}
     limit = hw.package.power_limit_w
     excluded = options.get("exclude_terms", ())
@@ -282,23 +297,25 @@ def _power_limits(hw, network, stages, link_energy, routed_clock_energy, off_die
         rank_work[rank] = (static, board_dynamic, die_dynamic)
         for label, cap, joules in (("board", limit if "power_limit" not in excluded else None, board_dynamic),
                                     ("die thermal", thermal_cap if policy != "ignore" else None, die_dynamic)):
-            if cap is None or static + joules / elapsed <= cap * (1 + _REL_TOL):
+            idle = static + board_reserve_w if label == "board" else static
+            if cap is None or idle + joules / elapsed <= cap * (1 + _REL_TOL):
                 continue
-            can_pace = cap > static and (label == "board" and hw.package.power_limit_scope != "kernel"
+            can_pace = cap > idle and (label == "board" and hw.package.power_limit_scope != "kernel"
                                          or label == "die thermal" and policy == "throttle")
             if can_pace:
-                interval = max(interval, joules / (cap - static))
+                interval = max(interval, joules / (cap - idle))
             else:
                 reasons.append(f"rank {rank}: conservative pipeline {label} power bound "
-                               f"{static + joules / elapsed:.4g} W exceeds the {cap:g} W limit")
-    ranks = {rank: {"board_power_upper_w": static + board / interval,
+                               f"{idle + joules / elapsed:.4g} W exceeds the {cap:g} W limit")
+    ranks = {rank: {"board_power_upper_w": static + board_reserve_w + board / interval,
                     "die_power_upper_w": static + die / interval, "network_energy_upper_j": link_energy[rank]}
              for rank, (static, board, die) in rank_work.items()}
     return ranks, reasons, interval
 
 
 def evaluate_pipeline(hw, source, scenario, spec, options, placement=None, *, detail=False, mapped_reports=None,
-                      profile_observer=None, residence=None, residence_scenarios=()):
+                      profile_observer=None, residence=None, residence_scenarios=(), visit_observer=None,
+                      admission_scenario=None):
     from noblewoods.design import _summary
     from noblewoods.fixed_operation_time import aggregate
     from noblewoods.placement import PlacementRule, prepare_placement
@@ -306,13 +323,13 @@ def evaluate_pipeline(hw, source, scenario, spec, options, placement=None, *, de
     p = scenario.parallelism
     training = scenario.phase == "train"
     if hw.system.interconnect.topology in {"mesh2d", "torus2d"} and not hw.capabilities.has_routed_ranks:
-        raise EvaluationError("hardware.system.interconnect: mesh pipeline parallelism requires physical rank endpoints "
+        raise EvaluationError("hardware.system.interconnect: mesh pipeline parallelism requires physical chip endpoints "
                               "and forwarding paths; use a fabric mesh installation")
     for option in ("stack", "comm_overlap"):
         if options.get(option):
             raise EvaluationError(f"options.{option}: the pipeline schedules ordered physical visits")
     if (options.get("backends") or {}).get("collective"):
-        raise EvaluationError("options.backends.collective: the pipeline uses physical rank routes")
+        raise EvaluationError("options.backends.collective: the pipeline uses physical chip routes")
     for field in ("expert_probs", "expert_routing"):
         if source.build.get(field) is not None:
             raise EvaluationError(f"workload.build.{field}: pipeline rank ledgers require symmetric expert routing")
@@ -329,6 +346,9 @@ def evaluate_pipeline(hw, source, scenario, spec, options, placement=None, *, de
         residence["cuts"] = mapping
         variants = [compile_stages(source, shape, replace(spec, stages=mapping), hw.system.chips)[1]
                     for shape in residence_scenarios if shape != scenario]
+    admission = None
+    if admission_scenario is not None and retained_cuts is None:
+        _, admission = compile_stages(source, admission_scenario, replace(spec, stages=mapping), hw.system.chips)
     ranks_per_package = (hw.system.collective_hierarchy.get("ranks_per_package")
                          or hw.meta.get("fabric", {}).get("ranks_per_package"))
     if ranks_per_package and ranks_per_package > 1 and any(level.scope == "per_package" for level in hw.memory):
@@ -377,6 +397,9 @@ def evaluate_pipeline(hw, source, scenario, spec, options, placement=None, *, de
     reports, steady, residences = [], [], []
     for index, wl in enumerate(workloads):
         copies = resident_copies(wl, index, spec, p, training)
+        if admission_scenario is not None:
+            # All waves address slices of one installed batch-sized state allocation.
+            copies = dict.fromkeys(copies, 1)
         residences.append(copies)
         opts = {**options, "placement": placement, "backends": backends, "_pipeline_resident_copies": copies,
                 **({"_pool_reserved_bytes": {network.local_memory.name: relay_bytes[index]}} if relay_bytes[index] else {}),
@@ -398,10 +421,23 @@ def evaluate_pipeline(hw, source, scenario, spec, options, placement=None, *, de
 
                 rules = placement or ()
                 if index not in residence:
+                    state_extents = ({index: {name: tensor.bytes for name, tensor in admission[index].tensors().items()
+                                              if name in copies}} if admission is not None else None)
                     residence[index] = plan_pool_residence(hw, {index: (wl, rules)}, opts,
                                                            variants=((index, (program[index], rules))
-                                                                     for program in variants))
+                                                                     for program in variants),
+                                                           extent_floors=state_extents,
+                                                           admission_programs={index: (admission[index], rules)}
+                                                           if admission is not None else None)
                 opts = residence[index].options(index, wl, rules, opts)
+                if visit_observer is not None and relay_bytes[index]:
+                    reserved = opts["_pool_reserved_bytes"]
+                    tier = network.local_memory.name
+                    opts["_pool_reserved_bytes"] = {**reserved, tier: reserved.get(tier, 0.0) + relay_bytes[index]}
+                    if (regional := opts.get("_pool_reserved_regions")) is not None:
+                        peers = regional[tier]
+                        opts["_pool_reserved_regions"] = {**regional, tier: tuple(
+                            amount + relay_bytes[index] / len(peers) for amount in peers)}
             report, _ = run_point(hw, wl, opts)
             reports.append(report)
             if training and p.microbatches > 1:
@@ -412,14 +448,23 @@ def evaluate_pipeline(hw, source, scenario, spec, options, placement=None, *, de
         except CapacityError as exc:
             context = "schedule.requests.context_policy: " if residence is not None else ""
             raise CapacityError(f"{context}workload.pipeline.stages[{index}] ({mapping[index].name}): {exc}") from exc
-    validate_pipeline_storage(rank_context, reports, spare_bytes)
+    storage_reports = reports
+    if admission_scenario is not None and rank_context is not None:
+        storage_reports = [
+            replace(report, levels=[
+                replace(level, used_bytes=level.used_bytes + report.options.get("pool_reserved_bytes", {}).get(level.name, 0.0))
+                for level in report.levels
+            ]) for report in reports
+        ]
+    validate_pipeline_storage(rank_context, storage_reports, spare_bytes)
     if training:
         validate_pipeline_storage(rank_context, steady, spare_bytes)
     if mapped_reports is not None:
         mapped_reports.extend(reports)
     if profile_observer is not None:
         profile_observer(workloads, reports)
-    templates, paced = _visit_templates(hw, network, workloads, reports, steady, spec, p, options)
+    templates, paced = _visit_templates(hw, network, workloads, reports, steady, spec, p, options,
+                                       capture_energy=visit_observer is not None)
     schedule = schedule_pipeline(spec.schedule, templates, p.microbatches, trace=detail)
     elapsed = schedule["step_time_s"]
     stages, paths, loads, link_energy, energy, forwarding = [], {}, Counter(), Counter(), defaultdict(float), {}
@@ -429,7 +474,8 @@ def evaluate_pipeline(hw, source, scenario, spec, options, placement=None, *, de
         order = stage_order(spec.schedule, index, p.pp, p.microbatches)
         (row, directed, stage_load, stage_link_energy, stage_forwarding, stage_clocks, off_die_clocks,
          moved, by_rank) = _stage_billing(
-            network, index, wl, report, template, order, elapsed, copies)
+            network, index, wl, report, template, order, elapsed, copies,
+            fixed_state=admission_scenario is not None, relay_bytes=relay_bytes[index])
         row.update(name=stage.name, layers=stage.layers, ranks=[network.label(rank) for rank in network.ranks[index]],
                    rank_ids=network.ranks[index], stage_busy_s=schedule["stage_busy_s"][index],
                    relay_reserved_bytes_per_rank=relay_bytes[index],
@@ -486,11 +532,14 @@ def evaluate_pipeline(hw, source, scenario, spec, options, placement=None, *, de
                 "field": "package.power_limit_w", "limit_w_per_rank": hw.package.power_limit_w, "missing": missing}}
     else:
         by_rank, reasons, interval = _power_limits(hw, network, stages, link_energy, routed_clock_energy,
-                                                  off_die_clock_energy, elapsed, options, relocated_energy, rank_move_energy)
+                                                  off_die_clock_energy, elapsed, options, relocated_energy, rank_move_energy,
+                                                  board_reserve_w=options.get("_board_power_reserve_w", 0.0))
     schedule["transport_power_pacing"] = [{"stage": index, "operation": name} for index, name in paced]
     schedule["cooldown_s"] = interval - elapsed
     schedule["power_limits"] = {"board_w_per_rank": hw.package.power_limit_w,
                                 "board_scope": hw.package.power_limit_scope or "step"}
+    if visit_observer is not None:
+        visit_observer(templates)
     if interval > elapsed:
         for row, report in zip(stages, reports):
             for term, watts in report.pipeline_idle_w.items():
@@ -509,7 +558,9 @@ def evaluate_pipeline(hw, source, scenario, spec, options, placement=None, *, de
     reasons += list(dict.fromkeys(f"stage {i} ({mapping[i].name}): {reason}"
                                   for report_set in (reports, steady) for i, report in enumerate(report_set)
                                   for reason in report.infeasibility_reasons))
-    feasible = not reasons
+    thermal_gap = physical_thermal(hw)
+    nominal = not reasons
+    feasible = (None if thermal_gap else True) if nominal else False
     joules = None if missing else fsum(energy.values())
     for row in stages:
         if row["constraints"].get("metric_coverage", {}).get("step_energy"):
@@ -538,6 +589,9 @@ def evaluate_pipeline(hw, source, scenario, spec, options, placement=None, *, de
                "batch": scenario.batch, "active_ranks": len(network.active | network.relay_ranks)}
     constraints = {
         "feasible": feasible, "infeasibility_reasons": reasons, "warnings": warnings,
+        **({"thermal": {"model": "hotspot", "status": "unqualified routed schedule",
+                        "reason": "Layer, transfer and idle heat have no joint thermal qualification."}}
+           if thermal_gap else {}),
         **({"metric_coverage": {"step_energy": missing}} if missing else {}),
         **({"unchecked_constraints": unchecked} if unchecked else {}),
         **({"asserted": asserted} if asserted else {}),
@@ -561,7 +615,8 @@ def evaluate_pipeline(hw, source, scenario, spec, options, placement=None, *, de
         "kind": "training" if training else "inference", "workload": summary,
         **({"fixed_operation_time": fixed} if fixed else {}),
         "results": {
-            "feasible": feasible, "metrics_scope": (("estimated from modeled terms" if completion["status"] == "complete"
+            "feasible": feasible, "metrics_scope": ("unqualified thermal schedule" if thermal_gap and nominal else
+                                                    ("estimated from modeled terms" if completion["status"] == "complete"
                                                      else "conditional nominal service with incomplete timing") if feasible
                                                     else "nominal counterfactual"),
             "tokens_per_step_system": tokens, "step_time_s": elapsed, "system_energy_j": joules,
@@ -570,6 +625,9 @@ def evaluate_pipeline(hw, source, scenario, spec, options, placement=None, *, de
             **({"unchecked_constraints": unchecked} if unchecked else {}),
             "tokens_per_s": tokens / elapsed if feasible else None,
             "tokens_per_j": tokens / joules if feasible and energy_complete and joules else None,
+            **({"nominal_tokens_per_s": tokens / elapsed if nominal else None,
+                "nominal_tokens_per_j": tokens / joules if nominal and energy_complete and joules else None}
+               if thermal_gap else {}),
             "pipeline": {**schedule, "pp": p.pp, "batch_per_microbatch": scenario.batch // p.microbatches,
                          "tokens_per_step_system": tokens,
                          "placement_policy": "declared layers" if spec.stages else "contiguous minimax forward FLOPs",

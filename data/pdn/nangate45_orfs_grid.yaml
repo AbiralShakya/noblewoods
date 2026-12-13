@@ -2,6 +2,11 @@
 # static IR derivation (silicon.links power delivery section, noblewoods.derivations.pdn).
 name: nangate45_orfs_m1_m4_m7
 tech: 45nm
+# Engineering applicability screen for the nominal-current approximation.
+# Constant-power current at a node 5% below nominal is 1/0.95 times nominal
+# current before voltage-drop feedback. This is a model bound, independent of
+# the die's timing-closure or incremental first-droop budget.
+max_nominal_drop_fraction: 0.05
 source: >-
   OpenROAD-flow-scripts 26Q4-689-g5878d7927 (the version that routed the repository's NanGate45 blocks,
   docs/backends/OPENROAD.md), flow/designs/nangate45/gcd/grid_strategy-M1-M4-M7.tcl (sha256

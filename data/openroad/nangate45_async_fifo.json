@@ -1,0 +1,706 @@
+{
+  "library": "NangateOpenCellLibrary_typical.lib",
+  "library_sha256": "8d540a4d4cf6d09d27c87ad067857a9c0c2eeb023ab7a56e058cd3113db4e9b1",
+  "rtl_sha256": "3d69dc4a17845295c986ed1843c8a039f4bd8f6c87ef9ff63ef4b0a66d20fe7d",
+  "testbench_sha256": "b5c690a804cc8be8f7f539d10b21543d9e7a24e407cada57e42065629abdda24",
+  "design": "Cummings, SNUG San Jose 2002 rev 1.2, FIFO style #1 (section 6, Examples 2-7): flop storage, Gray pointers, two-flop pointer synchronizers, registered full and empty.",
+  "yosys": "Yosys 0.68+post (git sha1 a5af9d690)",
+  "openroad": "26Q4-2853-g93e80ffb10",
+  "node_nm": 45,
+  "vdd": 1.1,
+  "clock_half_periods_ps": [
+    1282,
+    1000
+  ],
+  "setup_constraints_ns": {
+    "write": 2.564,
+    "read": 2.0
+  },
+  "scope": "Both directions of one FIFO are not included: one FIFO carries one direction. Nangate45 cell-mapped RTL, zero-delay gate activity, no wire or clock tree parasitics.",
+  "points": [
+    {
+      "bits": 8,
+      "depth": 4,
+      "area_um2": 416.0,
+      "mapped_area_um2": 416.29,
+      "cells": {
+        "$scopeinfo": 5,
+        "AND3_X1": 1,
+        "AOI21_X1": 1,
+        "DFFR_X1": 23,
+        "DFFS_X1": 1,
+        "DFF_X1": 32,
+        "INV_X1": 4,
+        "MUX2_X1": 58,
+        "NAND2_X1": 2,
+        "NAND3_X1": 1,
+        "NAND4_X1": 1,
+        "NOR2_X1": 3,
+        "NOR3_X1": 4,
+        "XNOR2_X1": 6,
+        "XOR2_X1": 7
+      },
+      "words": 1024,
+      "elapsed_ps": 4260000,
+      "idle": {
+        "dynamic_w": 9.819591690910999e-05,
+        "leakage_w": 7.567529337e-06,
+        "setup_slack_ns": 1.554713,
+        "vcd_annotated_pins": 599
+      },
+      "busy": {
+        "dynamic_w": 0.00022885034196999999,
+        "leakage_w": 7.409802947e-06,
+        "setup_slack_ns": 1.554713,
+        "vcd_annotated_pins": 599
+      },
+      "group_setup_slack_ns": {
+        "read": 1.554713,
+        "write": 2.104905
+      },
+      "incremental_pj_per_word": 0.5435428230072181,
+      "streams": {
+        "1739": {
+          "write_clock_ghz": 0.2875215641173088,
+          "read_clock_ghz": 0.5,
+          "ready": {
+            "first_word_latency_ps": 6570,
+            "words": 1024,
+            "window_ps": 4818000,
+            "ps_per_word": 4705.078125
+          },
+          "reader_takes_6_of_9": {
+            "first_word_latency_ps": 6570,
+            "words": 1024,
+            "window_ps": 5336000,
+            "ps_per_word": 5210.9375
+          }
+        },
+        "1282": {
+          "write_clock_ghz": 0.39001560062402496,
+          "read_clock_ghz": 0.5,
+          "ready": {
+            "first_word_latency_ps": 7383,
+            "words": 1024,
+            "window_ps": 4260000,
+            "ps_per_word": 4160.15625
+          },
+          "reader_takes_6_of_9": {
+            "first_word_latency_ps": 7383,
+            "words": 1024,
+            "window_ps": 4606000,
+            "ps_per_word": 4498.046875
+          }
+        },
+        "1000": {
+          "write_clock_ghz": 0.5,
+          "read_clock_ghz": 0.5,
+          "ready": {
+            "first_word_latency_ps": 6177,
+            "words": 1024,
+            "window_ps": 3584000,
+            "ps_per_word": 3500.0
+          },
+          "reader_takes_6_of_9": {
+            "first_word_latency_ps": 6177,
+            "words": 1024,
+            "window_ps": 4608000,
+            "ps_per_word": 4500.0
+          }
+        },
+        "571": {
+          "write_clock_ghz": 0.8756567425569177,
+          "read_clock_ghz": 0.5,
+          "ready": {
+            "first_word_latency_ps": 6050,
+            "words": 1024,
+            "window_ps": 2746000,
+            "ps_per_word": 2681.640625
+          },
+          "reader_takes_6_of_9": {
+            "first_word_latency_ps": 6050,
+            "words": 1024,
+            "window_ps": 4106000,
+            "ps_per_word": 4009.765625
+          }
+        }
+      }
+    },
+    {
+      "bits": 8,
+      "depth": 8,
+      "area_um2": 750.0,
+      "mapped_area_um2": 749.588,
+      "cells": {
+        "$scopeinfo": 5,
+        "AND2_X1": 2,
+        "AND3_X1": 2,
+        "AOI211_X1": 26,
+        "AOI21_X1": 20,
+        "DFFR_X1": 31,
+        "DFFS_X1": 1,
+        "DFF_X1": 64,
+        "INV_X1": 28,
+        "MUX2_X1": 80,
+        "NAND2_X1": 1,
+        "NAND3_X1": 6,
+        "NAND4_X1": 2,
+        "NOR2_X1": 24,
+        "NOR3_X1": 3,
+        "NOR4_X1": 4,
+        "OAI211_X1": 2,
+        "OAI21_X1": 3,
+        "OR3_X1": 1,
+        "XNOR2_X1": 6,
+        "XOR2_X1": 7
+      },
+      "words": 1024,
+      "elapsed_ps": 2626000,
+      "idle": {
+        "dynamic_w": 0.00012366210782152002,
+        "leakage_w": 1.383197377e-05,
+        "setup_slack_ns": 1.507365,
+        "vcd_annotated_pins": 1246
+      },
+      "busy": {
+        "dynamic_w": 0.00040988286489,
+        "leakage_w": 1.414835697e-05,
+        "setup_slack_ns": 1.507365,
+        "vcd_annotated_pins": 1246
+      },
+      "group_setup_slack_ns": {
+        "read": 1.507365,
+        "write": 2.039419
+      },
+      "incremental_pj_per_word": 0.7339997149041293,
+      "streams": {
+        "1739": {
+          "write_clock_ghz": 0.2875215641173088,
+          "read_clock_ghz": 0.5,
+          "ready": {
+            "first_word_latency_ps": 6570,
+            "words": 1024,
+            "window_ps": 3562000,
+            "ps_per_word": 3478.515625
+          },
+          "reader_takes_6_of_9": {
+            "first_word_latency_ps": 6570,
+            "words": 1024,
+            "window_ps": 3564000,
+            "ps_per_word": 3480.46875
+          }
+        },
+        "1282": {
+          "write_clock_ghz": 0.39001560062402496,
+          "read_clock_ghz": 0.5,
+          "ready": {
+            "first_word_latency_ps": 7383,
+            "words": 1024,
+            "window_ps": 2626000,
+            "ps_per_word": 2564.453125
+          },
+          "reader_takes_6_of_9": {
+            "first_word_latency_ps": 7383,
+            "words": 1024,
+            "window_ps": 3076000,
+            "ps_per_word": 3003.90625
+          }
+        },
+        "1000": {
+          "write_clock_ghz": 0.5,
+          "read_clock_ghz": 0.5,
+          "ready": {
+            "first_word_latency_ps": 6177,
+            "words": 1024,
+            "window_ps": 2048000,
+            "ps_per_word": 2000.0
+          },
+          "reader_takes_6_of_9": {
+            "first_word_latency_ps": 6177,
+            "words": 1024,
+            "window_ps": 3068000,
+            "ps_per_word": 2996.09375
+          }
+        },
+        "571": {
+          "write_clock_ghz": 0.8756567425569177,
+          "read_clock_ghz": 0.5,
+          "ready": {
+            "first_word_latency_ps": 6050,
+            "words": 1024,
+            "window_ps": 2048000,
+            "ps_per_word": 2000.0
+          },
+          "reader_takes_6_of_9": {
+            "first_word_latency_ps": 6050,
+            "words": 1024,
+            "window_ps": 3068000,
+            "ps_per_word": 2996.09375
+          }
+        }
+      }
+    },
+    {
+      "bits": 8,
+      "depth": 16,
+      "area_um2": 1353.0,
+      "mapped_area_um2": 1352.344,
+      "cells": {
+        "$scopeinfo": 5,
+        "AND2_X1": 2,
+        "AND3_X1": 3,
+        "AND4_X1": 1,
+        "AOI211_X1": 18,
+        "AOI21_X1": 40,
+        "AOI22_X1": 7,
+        "DFFR_X1": 39,
+        "DFFS_X1": 1,
+        "DFF_X1": 128,
+        "INV_X1": 38,
+        "MUX2_X1": 173,
+        "NAND2_X1": 25,
+        "NAND3_X1": 8,
+        "NAND4_X1": 1,
+        "NOR2_X1": 29,
+        "NOR3_X1": 7,
+        "NOR4_X1": 2,
+        "OAI211_X1": 10,
+        "OAI21_X1": 29,
+        "OAI222_X1": 1,
+        "OR2_X1": 2,
+        "OR3_X1": 2,
+        "XNOR2_X1": 8,
+        "XOR2_X1": 5
+      },
+      "words": 1024,
+      "elapsed_ps": 2626000,
+      "idle": {
+        "dynamic_w": 0.00014913739243004,
+        "leakage_w": 2.515080268e-05,
+        "setup_slack_ns": 1.392511,
+        "vcd_annotated_pins": 2275
+      },
+      "busy": {
+        "dynamic_w": 0.0007401953699,
+        "leakage_w": 2.559301538e-05,
+        "setup_slack_ns": 1.392511,
+        "vcd_annotated_pins": 2275
+      },
+      "group_setup_slack_ns": {
+        "read": 1.392511,
+        "write": 1.992409
+      },
+      "incremental_pj_per_word": 1.5157404773790184,
+      "streams": {
+        "1739": {
+          "write_clock_ghz": 0.2875215641173088,
+          "read_clock_ghz": 0.5,
+          "ready": {
+            "first_word_latency_ps": 6570,
+            "words": 1024,
+            "window_ps": 3562000,
+            "ps_per_word": 3478.515625
+          },
+          "reader_takes_6_of_9": {
+            "first_word_latency_ps": 6570,
+            "words": 1024,
+            "window_ps": 3564000,
+            "ps_per_word": 3480.46875
+          }
+        },
+        "1282": {
+          "write_clock_ghz": 0.39001560062402496,
+          "read_clock_ghz": 0.5,
+          "ready": {
+            "first_word_latency_ps": 7383,
+            "words": 1024,
+            "window_ps": 2626000,
+            "ps_per_word": 2564.453125
+          },
+          "reader_takes_6_of_9": {
+            "first_word_latency_ps": 7383,
+            "words": 1024,
+            "window_ps": 3076000,
+            "ps_per_word": 3003.90625
+          }
+        },
+        "1000": {
+          "write_clock_ghz": 0.5,
+          "read_clock_ghz": 0.5,
+          "ready": {
+            "first_word_latency_ps": 6177,
+            "words": 1024,
+            "window_ps": 2048000,
+            "ps_per_word": 2000.0
+          },
+          "reader_takes_6_of_9": {
+            "first_word_latency_ps": 6177,
+            "words": 1024,
+            "window_ps": 3068000,
+            "ps_per_word": 2996.09375
+          }
+        },
+        "571": {
+          "write_clock_ghz": 0.8756567425569177,
+          "read_clock_ghz": 0.5,
+          "ready": {
+            "first_word_latency_ps": 6050,
+            "words": 1024,
+            "window_ps": 2048000,
+            "ps_per_word": 2000.0
+          },
+          "reader_takes_6_of_9": {
+            "first_word_latency_ps": 6050,
+            "words": 1024,
+            "window_ps": 3068000,
+            "ps_per_word": 2996.09375
+          }
+        }
+      }
+    },
+    {
+      "bits": 64,
+      "depth": 4,
+      "area_um2": 2171.0,
+      "mapped_area_um2": 2159.122,
+      "cells": {
+        "$scopeinfo": 5,
+        "AND3_X1": 1,
+        "AOI21_X1": 1,
+        "DFFR_X1": 23,
+        "DFFS_X1": 1,
+        "DFF_X1": 256,
+        "INV_X1": 4,
+        "MUX2_X1": 450,
+        "NAND2_X1": 2,
+        "NAND3_X1": 1,
+        "NAND4_X1": 1,
+        "NOR2_X1": 3,
+        "NOR3_X1": 4,
+        "XNOR2_X1": 6,
+        "XOR2_X1": 7
+      },
+      "words": 1024,
+      "elapsed_ps": 4260000,
+      "idle": {
+        "dynamic_w": 0.00025012388812666,
+        "leakage_w": 3.926549107e-05,
+        "setup_slack_ns": 1.291289,
+        "vcd_annotated_pins": 3175
+      },
+      "busy": {
+        "dynamic_w": 0.0013182444235,
+        "leakage_w": 3.870917135e-05,
+        "setup_slack_ns": 1.291289,
+        "vcd_annotated_pins": 3175
+      },
+      "group_setup_slack_ns": {
+        "read": 1.291289,
+        "write": 2.000009
+      },
+      "incremental_pj_per_word": 4.443548320986746,
+      "streams": {
+        "1739": {
+          "write_clock_ghz": 0.2875215641173088,
+          "read_clock_ghz": 0.5,
+          "ready": {
+            "first_word_latency_ps": 6570,
+            "words": 1024,
+            "window_ps": 4818000,
+            "ps_per_word": 4705.078125
+          },
+          "reader_takes_6_of_9": {
+            "first_word_latency_ps": 6570,
+            "words": 1024,
+            "window_ps": 5336000,
+            "ps_per_word": 5210.9375
+          }
+        },
+        "1282": {
+          "write_clock_ghz": 0.39001560062402496,
+          "read_clock_ghz": 0.5,
+          "ready": {
+            "first_word_latency_ps": 7383,
+            "words": 1024,
+            "window_ps": 4260000,
+            "ps_per_word": 4160.15625
+          },
+          "reader_takes_6_of_9": {
+            "first_word_latency_ps": 7383,
+            "words": 1024,
+            "window_ps": 4606000,
+            "ps_per_word": 4498.046875
+          }
+        },
+        "1000": {
+          "write_clock_ghz": 0.5,
+          "read_clock_ghz": 0.5,
+          "ready": {
+            "first_word_latency_ps": 6177,
+            "words": 1024,
+            "window_ps": 3584000,
+            "ps_per_word": 3500.0
+          },
+          "reader_takes_6_of_9": {
+            "first_word_latency_ps": 6177,
+            "words": 1024,
+            "window_ps": 4608000,
+            "ps_per_word": 4500.0
+          }
+        },
+        "571": {
+          "write_clock_ghz": 0.8756567425569177,
+          "read_clock_ghz": 0.5,
+          "ready": {
+            "first_word_latency_ps": 6050,
+            "words": 1024,
+            "window_ps": 2746000,
+            "ps_per_word": 2681.640625
+          },
+          "reader_takes_6_of_9": {
+            "first_word_latency_ps": 6050,
+            "words": 1024,
+            "window_ps": 4106000,
+            "ps_per_word": 4009.765625
+          }
+        }
+      }
+    },
+    {
+      "bits": 64,
+      "depth": 8,
+      "area_um2": 4325.0,
+      "mapped_area_um2": 4310.264,
+      "cells": {
+        "$scopeinfo": 5,
+        "AND2_X1": 1,
+        "AND3_X1": 5,
+        "AND4_X1": 1,
+        "AOI211_X1": 194,
+        "AOI21_X1": 133,
+        "DFFR_X1": 31,
+        "DFFS_X1": 1,
+        "DFF_X1": 512,
+        "INV_X1": 139,
+        "MUX2_X1": 640,
+        "NAND2_X1": 2,
+        "NAND3_X1": 4,
+        "NAND4_X1": 1,
+        "NOR2_X1": 135,
+        "NOR3_X1": 2,
+        "NOR4_X1": 4,
+        "OAI211_X1": 2,
+        "OAI21_X1": 2,
+        "OR2_X1": 1,
+        "OR3_X1": 1,
+        "XNOR2_X1": 7,
+        "XOR2_X1": 6
+      },
+      "words": 1024,
+      "elapsed_ps": 2626000,
+      "idle": {
+        "dynamic_w": 0.00027563697823869003,
+        "leakage_w": 7.952130545e-05,
+        "setup_slack_ns": 0.732236,
+        "vcd_annotated_pins": 7236
+      },
+      "busy": {
+        "dynamic_w": 0.0024528769429000004,
+        "leakage_w": 8.183262253e-05,
+        "setup_slack_ns": 0.732236,
+        "vcd_annotated_pins": 7236
+      },
+      "group_setup_slack_ns": {
+        "read": 0.732236,
+        "write": 1.916849
+      },
+      "incremental_pj_per_word": 5.583429831250586,
+      "streams": {
+        "1739": {
+          "write_clock_ghz": 0.2875215641173088,
+          "read_clock_ghz": 0.5,
+          "ready": {
+            "first_word_latency_ps": 6570,
+            "words": 1024,
+            "window_ps": 3562000,
+            "ps_per_word": 3478.515625
+          },
+          "reader_takes_6_of_9": {
+            "first_word_latency_ps": 6570,
+            "words": 1024,
+            "window_ps": 3564000,
+            "ps_per_word": 3480.46875
+          }
+        },
+        "1282": {
+          "write_clock_ghz": 0.39001560062402496,
+          "read_clock_ghz": 0.5,
+          "ready": {
+            "first_word_latency_ps": 7383,
+            "words": 1024,
+            "window_ps": 2626000,
+            "ps_per_word": 2564.453125
+          },
+          "reader_takes_6_of_9": {
+            "first_word_latency_ps": 7383,
+            "words": 1024,
+            "window_ps": 3076000,
+            "ps_per_word": 3003.90625
+          }
+        },
+        "1000": {
+          "write_clock_ghz": 0.5,
+          "read_clock_ghz": 0.5,
+          "ready": {
+            "first_word_latency_ps": 6177,
+            "words": 1024,
+            "window_ps": 2048000,
+            "ps_per_word": 2000.0
+          },
+          "reader_takes_6_of_9": {
+            "first_word_latency_ps": 6177,
+            "words": 1024,
+            "window_ps": 3068000,
+            "ps_per_word": 2996.09375
+          }
+        },
+        "571": {
+          "write_clock_ghz": 0.8756567425569177,
+          "read_clock_ghz": 0.5,
+          "ready": {
+            "first_word_latency_ps": 6050,
+            "words": 1024,
+            "window_ps": 2048000,
+            "ps_per_word": 2000.0
+          },
+          "reader_takes_6_of_9": {
+            "first_word_latency_ps": 6050,
+            "words": 1024,
+            "window_ps": 3068000,
+            "ps_per_word": 2996.09375
+          }
+        }
+      }
+    },
+    {
+      "bits": 64,
+      "depth": 16,
+      "area_um2": 8509.0,
+      "mapped_area_um2": 8483.804,
+      "cells": {
+        "$scopeinfo": 5,
+        "AND2_X1": 4,
+        "AND3_X1": 4,
+        "AND4_X1": 1,
+        "AOI211_X1": 13,
+        "AOI21_X1": 187,
+        "AOI22_X1": 82,
+        "DFFR_X1": 39,
+        "DFFS_X1": 1,
+        "DFF_X1": 1024,
+        "INV_X1": 28,
+        "MUX2_X1": 1253,
+        "NAND2_X1": 8,
+        "NAND3_X1": 6,
+        "NAND4_X1": 2,
+        "NOR2_X1": 173,
+        "NOR3_X1": 10,
+        "NOR4_X1": 4,
+        "OAI211_X1": 189,
+        "OAI21_X1": 207,
+        "OAI221_X1": 38,
+        "OAI222_X1": 1,
+        "OAI22_X1": 38,
+        "OR2_X1": 169,
+        "OR3_X1": 2,
+        "XNOR2_X1": 7,
+        "XOR2_X1": 5
+      },
+      "words": 1024,
+      "elapsed_ps": 2626000,
+      "idle": {
+        "dynamic_w": 0.0003012342701143,
+        "leakage_w": 0.0001576778595,
+        "setup_slack_ns": 0.074826,
+        "vcd_annotated_pins": 14142
+      },
+      "busy": {
+        "dynamic_w": 0.0052454203834,
+        "leakage_w": 0.0001589594904,
+        "setup_slack_ns": 0.074826,
+        "vcd_annotated_pins": 14142
+      },
+      "group_setup_slack_ns": {
+        "read": 0.074826,
+        "write": 1.858671
+      },
+      "incremental_pj_per_word": 12.679133528797117,
+      "streams": {
+        "1739": {
+          "write_clock_ghz": 0.2875215641173088,
+          "read_clock_ghz": 0.5,
+          "ready": {
+            "first_word_latency_ps": 6570,
+            "words": 1024,
+            "window_ps": 3562000,
+            "ps_per_word": 3478.515625
+          },
+          "reader_takes_6_of_9": {
+            "first_word_latency_ps": 6570,
+            "words": 1024,
+            "window_ps": 3564000,
+            "ps_per_word": 3480.46875
+          }
+        },
+        "1282": {
+          "write_clock_ghz": 0.39001560062402496,
+          "read_clock_ghz": 0.5,
+          "ready": {
+            "first_word_latency_ps": 7383,
+            "words": 1024,
+            "window_ps": 2626000,
+            "ps_per_word": 2564.453125
+          },
+          "reader_takes_6_of_9": {
+            "first_word_latency_ps": 7383,
+            "words": 1024,
+            "window_ps": 3076000,
+            "ps_per_word": 3003.90625
+          }
+        },
+        "1000": {
+          "write_clock_ghz": 0.5,
+          "read_clock_ghz": 0.5,
+          "ready": {
+            "first_word_latency_ps": 6177,
+            "words": 1024,
+            "window_ps": 2048000,
+            "ps_per_word": 2000.0
+          },
+          "reader_takes_6_of_9": {
+            "first_word_latency_ps": 6177,
+            "words": 1024,
+            "window_ps": 3068000,
+            "ps_per_word": 2996.09375
+          }
+        },
+        "571": {
+          "write_clock_ghz": 0.8756567425569177,
+          "read_clock_ghz": 0.5,
+          "ready": {
+            "first_word_latency_ps": 6050,
+            "words": 1024,
+            "window_ps": 2048000,
+            "ps_per_word": 2000.0
+          },
+          "reader_takes_6_of_9": {
+            "first_word_latency_ps": 6050,
+            "words": 1024,
+            "window_ps": 3068000,
+            "ps_per_word": 2996.09375
+          }
+        }
+      }
+    }
+  ]
+}

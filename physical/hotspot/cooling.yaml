@@ -104,3 +104,11 @@ air_hotspot_ref_lid50:
     r_convec_k_per_w: >-
       HotSpot's reference air-cooled sink, as in air_hotspot_ref; replace with the chosen sink's datasheet
       resistance at its airflow.
+
+air_hotspot_ref_lid80:
+  name: air_hotspot_ref_lid80
+  spreader: {side_mm: 80.0, thickness_mm: 1.0, material: copper}
+  sink: {side_mm: 100.0, thickness_mm: 6.9, material: copper}
+  r_convec_k_per_w: 0.036
+  ambient_c: 45.0
+  source: 'Design: 80 mm lid and 100 mm square sink for a placed multi-die package. The convection budget holds the HotSpot reference sink area-normalized resistance fixed, giving 0.1 × (60/100)² K/W.'

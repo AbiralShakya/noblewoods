@@ -228,7 +228,7 @@ slowest stage, so the package only matters for bandwidth when its link is that s
 stage's service rate for a 16 MiB stream:
 
 <!-- generated:dram-path -->
-| Configuration | Tier | Installed per rank | Installed per package | Rank-local service rates along the read path | Delivered per-rank read stream (binding stage) | Read pJ/bit: total = components |
+| Configuration | Tier | Installed per rank | Installed per package | Chip-local service rates along the read path | Delivered per-chip read stream (binding stage) | Read pJ/bit: total = components |
 |---|---|---:|---:|---|---|---|
 | 4 chiplets, UCIe-class | hbm (hbm4_36gb) | 2.05 TB/s | 8.19 TB/s | link:hbm_attachment 2.05 TB/s, link:logic_controller_to_bank 500 GB/s, memory:hbm 1.02 TB/s | 500 GB/s (link:logic_controller_to_bank) | 1.39 = memory hbm 0.561 + controller hbm 0.03 + request logic_controller_to_bank 0.11 + link hbm_attachment 0.25 + link logic_controller_to_bank 0.44 |
 | 3D hybrid-bonded SRAM | hbm (hbm4_36gb) | 8.19 TB/s | 8.19 TB/s | link:hbm_attachment 8.19 TB/s, link:logic_controller_to_bank 1.41 TB/s, memory:hbm 4.1 TB/s | 1.41 TB/s (link:logic_controller_to_bank) | 1.91 = memory hbm 0.561 + controller hbm 0.03 + request logic_controller_to_bank 0.214 + link hbm_attachment 0.25 + link logic_controller_to_bank 0.855 |

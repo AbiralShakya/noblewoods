@@ -29,6 +29,7 @@ class PoolResidence:
     region_explicit: frozenset = frozenset()
     region_ends: dict = field(default_factory=dict)
     region_usage: dict = field(default_factory=dict)
+    regional_admission: dict = field(default_factory=dict)
 
     def options(self, stage, workload, rules, options):
         """Keep peer data and the largest reachable cache extent resident throughout a round."""
@@ -39,7 +40,7 @@ class PoolResidence:
             result["_pool_reserved_regions"] = self._peer_regions(stage, workload, rules, result, len(reticles))
         return result
 
-    def _layout(self, stage, workload, rules, options):
+    def _layout(self, stage, workload, rules, options, *, admission_tensors=None):
         """Physical objects of one stage call with their per-reticle allocation."""
         from noblewoods.evaluate import evaluate
 
@@ -50,7 +51,8 @@ class PoolResidence:
         kwargs = {key: value for key, value in options.items() if key not in skipped}
         if rules:
             kwargs["placement"] = rules
-        records = evaluate(self.hardware, workload, **kwargs, _wafer_layout_only=True)
+        records = evaluate(self.hardware, workload, **kwargs, _wafer_layout_only=True,
+                           _wafer_admission_tensors=admission_tensors)
         homes = self.homes[stage]
         regions = len(self.hardware.meta["fabric"]["wafer_stitch"]["reticles"])
         layout = {}
@@ -68,12 +70,21 @@ class PoolResidence:
             # including the largest, reserves its blocks on their owners.
             levels = {record.tensor: record for homes in self.homes.values() for record in homes.values()}
             occupancy = {}
+            def reserve(layout):
+                for name, pieces in layout.items():
+                    prior = occupancy.get(name, (float(),) * regions)
+                    occupancy[name] = tuple(max(a, b) for a, b in zip(prior, pieces))
+
             for label, calls in self.programs.items():
                 for call, call_rules in calls:
                     call_options = self._tier_options(label, call, call_rules, self.planning_options)
-                    for name, pieces in self._layout(label, call, call_rules, call_options).items():
-                        prior = occupancy.get(name, (float(),) * regions)
-                        occupancy[name] = tuple(max(a, b) for a, b in zip(prior, pieces))
+                    reserve(self._layout(label, call, call_rules, call_options))
+                if label in self.regional_admission:
+                    admission, call_rules, tensors = self.regional_admission[label]
+                    homes = self.homes[label]
+                    admission_options = {**self.planning_options,
+                                         "pin": {name: homes[name].level for name in tensors}}
+                    reserve(self._layout(label, admission, call_rules, admission_options, admission_tensors=tensors))
             # An object that no call addresses keeps its striped reservation.
             for name, record in levels.items():
                 occupancy.setdefault(name, (record.bytes / regions,) * regions)
@@ -145,10 +156,12 @@ class _PoolTensor:
     address: physical_placement.Placement | None = None
 
 
-def plan_pool_residence(hw, stages, options, *, owners=None, variants=()):
+def plan_pool_residence(hw, stages, options, *, owners=None, variants=(), extent_floors=None, admission_programs=None):
     """Place all persistent objects once before pricing each stage's active workspace.
 
-    Extra shape variants contribute their actual object extents. Each stage may
+    Extra shape variants contribute their actual object extents. Extent floors
+    reserve persistent storage without compiling the admission shape's scratch.
+    Each stage may
     declare a checkpoint owner for immutable parameters and a request owner for
     mutable state. Without that declaration the stage owns both. Nonpersistent
     buffers confined to one tier retain their required space across serial stages.
@@ -161,6 +174,7 @@ def plan_pool_residence(hw, stages, options, *, owners=None, variants=()):
         hw = _stack_fusion(hw, load_stack(stack))
     physical = {}
     owners = owners or {}
+    extent_floors = extent_floors or {}
     namespaces = {label: i for i, label in enumerate(stages)}
     reserved = defaultdict(float)
     stripe = hw.meta.get("fabric", {}).get("wafer_stitch", {}).get("region_stripe_bytes")
@@ -219,6 +233,9 @@ def plan_pool_residence(hw, stages, options, *, owners=None, variants=()):
                     raise ValueError(f"placement.level: {tier!r} is hardware-managed and cannot hold allocated tensors")
             legal = tuple(t for t in legal if t not in limits or tensor.cls in limits[t])
             if name in persistent:
+                floor = extent_floors.get(label, {}).get(name, 0.0)
+                if floor > tensor.bytes:
+                    tensor = replace(tensor, bytes=floor)
                 immutable = tensor.cls in ("weight", "embedding_table")
                 model, state = owners.get(label, (label, label))
                 owner = model if immutable else label if name in retained else state
@@ -278,6 +295,9 @@ def plan_pool_residence(hw, stages, options, *, owners=None, variants=()):
     for label, program in programs:
         calls[label].append(program)
     result = PoolResidence(homes, used, stripe, partitions, installed, dict(calls), dict(options))
+    if stripe and admission_programs:
+        result.regional_admission = {label: (*program, extent_floors[label].keys() & homes[label].keys())
+                                     for label, program in admission_programs.items() if extent_floors.get(label)}
     if addressed_tiers:
         _compile_addresses(hw, physical, by_name, addressed_tiers, result)
     return result

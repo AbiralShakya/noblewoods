@@ -1,0 +1,94 @@
+defaults:
+  ambient_c:
+    value: 35.0
+    source: 'Design: Design inlet temperature budget for the surrounding coolant.'
+  tj_limit_c:
+    value: 85.0
+    source: 'Design: Design junction temperature budget for all powered silicon.'
+  tim_area_k_mm2_per_w:
+    value: 10.0
+    source: 'Design: Design areal resistance budget for the thermal interfaces, including
+      contacts.'
+  tim_um:
+    value: 50.0
+    source: 'Design: Design equivalent thermal-interface bond-line thickness.'
+  sink_area_k_mm2_per_w:
+    value: 100.0
+    source: "Design: Design coolant boundary budget, equivalent to 10,000 W/(m\xB2\
+      \ K) over the sink base."
+  spreader_um:
+    value: 1000.0
+    source: 'Design: Design copper lid thickness.'
+  sink_um:
+    value: 2000.0
+    source: 'Design: Design copper sink base thickness.'
+  die_um:
+    value: 150.0
+    source: 'Design: Design silicon thickness for an unstacked die.'
+  thinned_die_um:
+    value: 50.0
+    source: 'Design: Design silicon thickness for a die in a bonded stack.'
+  device_um:
+    value: 2.0
+    source: 'Design: Thin numerical source layer for power at the active face of each
+      die.'
+  beol_um:
+    value: 10.0
+    source: 'Design: Design upper budget for the dielectric interconnect thickness.'
+  bond_um:
+    value: 5.0
+    source: 'Design: Design dielectric thermal gap budget for die bonding; metal conduction
+      omitted.'
+  interposer_um:
+    value: 100.0
+    source: 'Design: Design silicon interposer thickness.'
+  hbm_slices:
+    value: 8
+    source: 'Design: Design cross-section with eight memory dice and a base die; electrical
+      capacity comes from the device declaration.'
+  hbm_unseparated_base_share:
+    value: 0.5
+    source: 'Design: Divide the unseparated HBM standby and composite I/O rail budget equally between base and core dice. Sensitivity spans both limiting rail assignments.'
+  dram_normal_refresh_max_c:
+    value: 85.0
+    source: 'Design: Provisional normal-refresh ceiling for thermally coupled DRAM. Qualification above this ceiling requires stated device refresh timing and energy.'
+  package_overhang:
+    value: 1.1
+    source: 'Design: Design ratio of lid side to package long side and of sink side
+      to lid side.'
+  grid_short_side:
+    value: 16
+    source: 'Design: Numerical resolution target across the short side of the package.'
+  endpoint_share:
+    value: 0.5
+    source: 'Design: Split bundle heat evenly between its two endpoints when its ledger
+      does not price the rails separately.'
+  layout_clearance_mm:
+    value: 0.5
+    source: 'Design: Reserve a half-millimeter separation for layouts without a specified
+      device clearance.'
+materials:
+  silicon:
+    k_w_per_mk: 98.9
+    source: Ho, Powell and Liley, 1974, recommended thermal conductivity of silicon,
+      400 K, https://srd.nist.gov/JPCRD/jpcrdS1Vol3.pdf#page=594
+  copper:
+    k_w_per_mk: 383.0
+    source: Hust and Lankford, NBSIR 84-3007, Table 2.4.1, copper at 400 K and RRR
+      30, https://doi.org/10.6028/NBS.IR.84-3007
+  oxide:
+    k_w_per_mk: 1.0
+    source: 'Design: lower conductivity budget for the dielectric path with parallel
+      metal conduction omitted.'
+  fill:
+    k_w_per_mk: 0.025
+    source: 'Design: air-gap conductivity budget of 0.025 W/(m K); no solid path across
+      the gap is credited.'
+
+copper_temperature:
+  tcr_per_k: 0.003947
+  reference_c: 20.0
+  source: >-
+    NBS Handbook 100, Copper Wire Tables, section 3 and appendix 2.
+    Constant-volume temperature coefficient at 20 C.
+    https://ntrl.ntis.gov/NTRL/dashboard/searchResults/titleDetail/NBSHB100.xhtml

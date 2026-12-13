@@ -1,0 +1,245 @@
+diff --git a/openroad/psm/BUILD b/openroad/psm/BUILD
+index 4f66c78..bfc77a5 100644
+--- a/openroad/psm/BUILD
++++ b/openroad/psm/BUILD
+@@ -20,6 +20,7 @@ cc_library(
+         "src/connection.h",
+         "src/debug_gui.cpp",
+         "src/debug_gui.h",
++        "src/grounded_solver.h",
+         "src/heatMap.cpp",
+         "src/heatMap.h",
+         "src/ir_network.cpp",
+diff --git a/openroad/psm/src/ir_solver.cpp b/openroad/psm/src/ir_solver.cpp
+index 81a9878..939552d 100644
+--- a/openroad/psm/src/ir_solver.cpp
++++ b/openroad/psm/src/ir_solver.cpp
+@@ -6,6 +6,7 @@
+ #include <algorithm>
+ #include <cmath>
+ #include <cstddef>
++#include <cstdlib>
+ #include <fstream>
+ #include <iterator>
+ #include <map>
+@@ -23,6 +24,7 @@
+ #include "db_sta/dbNetwork.hh"
+ #include "debug_gui.h"
+ #include "est/EstimateParasitics.h"
++#include "grounded_solver.h"
+ #include "ir_network.h"
+ #include "ir_short.h"
+ #include "node.h"
+@@ -2200,6 +2202,10 @@ void IRSolver::solve(sta::Scene* corner,
+   const Power total_power = buildNodeCurrentMap(corner, currents);
+
+   // Solve
++  const char* grounded_setting = std::getenv("NW_CHIP_PSM_DIRICHLET");
++  const bool use_grounded
++      = grounded_setting != nullptr && std::string(grounded_setting) == "1";
++
+   // create vector of nodes
+   std::map<Node*, std::size_t> node_index = assignNodeIDs(all_nodes);
+   const std::map<Node*, std::size_t> real_node_index = node_index;
+@@ -2207,8 +2213,10 @@ void IRSolver::solve(sta::Scene* corner,
+        assignNodeIDs(real_src_nodes, node_index.size())) {
+     node_index[node] = id;
+   }
+-  for (const auto& [node, id] : assignNodeIDs(src_nodes, node_index.size())) {
+-    node_index[node] = id;
++  if (!use_grounded) {
++    for (const auto& [node, id] : assignNodeIDs(src_nodes, node_index.size())) {
++      node_index[node] = id;
++    }
+   }
+
+   const std::size_t num_nodes = node_index.size();
+@@ -2233,6 +2241,39 @@ void IRSolver::solve(sta::Scene* corner,
+                              node_index,
+                              g_matrix,
+                              j_vector);
++  if (use_grounded) {
++    std::vector<Eigen::Index> fixed;
++    fixed.reserve(src_nodes.size());
++    for (const auto& source : src_nodes) {
++      fixed.push_back(node_index.at(source->getSource()));
++    }
++    try {
++      const auto solved = solveGrounded(g_matrix, j_vector, fixed, src_voltage);
++      logger_->report(
++          "PSM grounded LLT: nodes={} fixed={} free={} G_lower_nnz={} "
++          "L_nnz={} order_s={:.6f} factor_s={:.6f} backsolve_s={:.6f} "
++          "max_kcl_a={:.9e} kcl_sum_a={:.9e}",
++          num_nodes,
++          fixed.size(),
++          solved.free_nodes,
++          solved.lower_nonzeros,
++          solved.factor_nonzeros,
++          solved.ordering_s,
++          solved.factor_s,
++          solved.backsolve_s,
++          solved.max_kcl_a,
++          solved.kcl_sum_a);
++      for (const auto& [node, node_idx] : real_node_index) {
++        voltages[node] = solved.voltage[node_idx];
++      }
++    } catch (const std::exception& error) {
++      logger_->error(utl::PSM, 191, "Grounded solve failed: {}.", error.what());
++    }
++    solution_voltages_[corner] = src_voltage;
++    solution_power_[corner] = total_power;
++    return;
++  }
++
+   addSourcesToMatrixAndVoltages(
+       src_voltage, src_nodes, node_index, g_matrix, j_vector);
+
+diff --git a/openroad/psm/src/grounded_solver.h b/openroad/psm/src/grounded_solver.h
+new file mode 100644
+index 0000000..d47f305
+--- /dev/null
++++ b/openroad/psm/src/grounded_solver.h
+@@ -0,0 +1,143 @@
++// SPDX-License-Identifier: BSD-3-Clause
++
++#pragma once
++
++#include <algorithm>
++#include <chrono>
++#include <cmath>
++#include <stdexcept>
++#include <vector>
++
++#include "Eigen/Sparse"
++
++namespace psm {
++
++struct GroundedSolution
++{
++  Eigen::VectorXd voltage;
++  Eigen::Index free_nodes = 0;
++  Eigen::Index lower_nonzeros = 0;
++  Eigen::Index factor_nonzeros = 0;
++  double ordering_s = 0;
++  double factor_s = 0;
++  double backsolve_s = 0;
++  double max_kcl_a = 0;
++  double kcl_sum_a = 0;
++};
++
++// The auxiliary variables in the augmented system are source reaction
++// currents. Each auxiliary equation fixes one circuit node's voltage.
++// Eliminating those rows and columns leaves the grounded conductance matrix.
++template <typename Matrix>
++GroundedSolution solveGrounded(const Matrix& conductance,
++                               const Eigen::VectorXd& current,
++                               const std::vector<Eigen::Index>& sources,
++                               double supply)
++{
++  using Index = Eigen::Index;
++  using Clock = std::chrono::steady_clock;
++  const Index nodes = conductance.rows();
++  if (conductance.cols() != nodes || current.size() != nodes || sources.empty()
++      || !std::isfinite(supply) || !current.allFinite()) {
++    throw std::runtime_error("invalid grounded power grid sources or currents");
++  }
++
++  std::vector<bool> fixed(nodes);
++  for (const Index source : sources) {
++    if (fixed.at(source)) {
++      throw std::runtime_error("repeated fixed-voltage node");
++    }
++    fixed[source] = true;
++  }
++  GroundedSolution result;
++  result.voltage = Eigen::VectorXd::Constant(nodes, supply);
++  std::vector<Index> free_index(nodes, -1);
++  for (Index node = 0; node < nodes; ++node) {
++    if (!fixed[node]) {
++      free_index[node] = result.free_nodes++;
++    }
++  }
++  if (result.free_nodes == 0) {
++    return result;
++  }
++
++  Matrix reduced(result.free_nodes, result.free_nodes);
++  reduced.reserve(conductance.nonZeros() / 2 + nodes);
++  // Shift by the common supply voltage. Compute the row sums from the
++  // actual stamped matrix so the shift preserves even its rounding errors.
++  Eigen::VectorXd rhs(result.free_nodes);
++  {
++    std::vector<long double> row_sum(result.free_nodes);
++    for (Index column = 0; column < nodes; ++column) {
++      const Index free_column = free_index[column];
++      if (free_column >= 0) {
++        reduced.startVec(free_column);
++      }
++      for (typename Matrix::InnerIterator entry(conductance, column); entry;
++           ++entry) {
++        if (!std::isfinite(entry.value())) {
++          throw std::runtime_error("nonfinite power grid conductance");
++        }
++        const Index free_row = free_index[entry.row()];
++        if (free_row >= 0) {
++          row_sum[free_row] += entry.value();
++          if (free_column >= 0 && free_row >= free_column) {
++            reduced.insertBack(free_row, free_column) = entry.value();
++          }
++        }
++      }
++    }
++    for (Index node = 0; node < nodes; ++node) {
++      const Index row = free_index[node];
++      if (row >= 0) {
++        rhs[row] = static_cast<double>(current[node] - row_sum[row] * supply);
++      }
++    }
++  }
++  reduced.finalize();
++  result.lower_nonzeros = reduced.nonZeros();
++
++  Eigen::SimplicialLLT<Matrix, Eigen::Lower> factor;
++  auto start = Clock::now();
++  factor.analyzePattern(reduced);
++  auto end = Clock::now();
++  result.ordering_s = std::chrono::duration<double>(end - start).count();
++  factor.factorize(reduced);
++  start = Clock::now();
++  result.factor_s = std::chrono::duration<double>(start - end).count();
++  if (factor.info() != Eigen::Success) {
++    throw std::runtime_error("grounded conductance factorization failed");
++  }
++  result.factor_nonzeros = factor.matrixL().nestedExpression().nonZeros();
++  const Eigen::VectorXd offset = factor.solve(rhs);
++  result.backsolve_s = std::chrono::duration<double>(Clock::now() - start).count();
++  if (factor.info() != Eigen::Success || !offset.allFinite()) {
++    throw std::runtime_error("grounded conductance backsolve failed");
++  }
++
++  for (Index node = 0; node < nodes; ++node) {
++    if (free_index[node] >= 0) {
++      result.voltage[node] += offset[free_index[node]];
++    }
++  }
++  // Evaluate KCL at every free row using the original stamped matrix and
++  // the returned voltages. A fixed row has an unconstrained source reaction.
++  const Eigen::VectorXd applied
++      = conductance * (result.voltage.array() - supply).matrix();
++  long double residual_sum = 0;
++  for (Index node = 0; node < nodes; ++node) {
++    const Index row = free_index[node];
++    if (row >= 0) {
++      const double residual = applied[node] - rhs[row];
++      if (!std::isfinite(residual)) {
++        throw std::runtime_error("nonfinite grounded power grid KCL residual");
++      }
++      result.max_kcl_a = std::max(result.max_kcl_a, std::abs(residual));
++      residual_sum += residual;
++    }
++  }
++  result.kcl_sum_a = static_cast<double>(std::abs(residual_sum));
++  return result;
++}
++
++}  // namespace psm

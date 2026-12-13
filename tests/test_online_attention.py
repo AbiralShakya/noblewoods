@@ -189,6 +189,7 @@ def test_wafer_online_attention_reports_the_context_in_console_and_json(tmp_path
     config = tmp_path / "wafer.yaml"
     config.write_text(yaml.safe_dump({
         "hardware": "fabric_wafer_sram", "workload": {"model": "attention.json", "parallelism": {"tp": 4}},
+        "options": {"exclude_terms": ["thermal"]},
     }))
     out = tmp_path / "result.json"
     assert main(["design", str(config), "--detail", "--json-out", str(out)]) == 0

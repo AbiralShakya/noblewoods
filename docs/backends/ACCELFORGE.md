@@ -395,7 +395,7 @@ work, and the full key extent to price the dense score and probability buffers.
 | Projected, grouped or split kernels | Typed attention and projection groups use the joined mapper where the unit and operand formats satisfy the group contract. Hardware may also declare `norm_projection` or `pointwise_chain` to consider private tensor dependency edges. A pointwise join pays the write and read of its intermediate in local SRAM. |
 | Gather and collective | Typed transfers with data-dependent source addresses or an explicit inter-rank schedule. |
 | Stack, unsupported operands or missing resources | The operation coverage ledger records the declared stack or the declined path. A hard mapping constraint returns a refusal when its selected execution cannot be realized. |
-| Residency and operation constraints | An explicit home, the first matching placement rule and automatic tier eligibility bind tensor residency. Operation constraints narrow units, array slots, time/order tiles and scope. These controls apply after the caller establishes its serving pool or physical rank group. |
+| Residency and operation constraints | An explicit home, the first matching placement rule and automatic tier eligibility bind tensor residency. Operation constraints narrow units, array slots, time/order tiles and scope. These controls apply after the caller establishes its serving pool or physical chip group. |
 | Physical memory and bank order | The tier's address regions and channel list bind slice addresses. The mapper's panel order controls waves and fringe occupancy. Placed floorplan and wafer routes charge the occupied endpoints where the selected plan supplies bank-local transfers. |
 
 The matrix decision records the spatial axes, streamed axis, stationary

@@ -59,7 +59,7 @@ hardware:
      source: "Design: four HBM4 stacks, enough capacity for the int8 model on one rank; the same stacks as every configuration in the study."}
   system:
     packages: 1
-    ranks_per_package: 1
+    chips_per_package: 1
     source: "Design: a single-rank package."
   thermal:
     model: w_per_mm2

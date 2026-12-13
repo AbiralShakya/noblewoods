@@ -999,6 +999,8 @@ def _git(*args: str) -> str:
     try:
         return subprocess.run(["git", *args], cwd=REPO_ROOT, capture_output=True, text=True,
                               timeout=30).stdout.strip()
+    except subprocess.TimeoutExpired as err:  # host hang guard: a stalled git would publish no commit
+        raise TimeoutError("git did not answer within the 30 s host hang guard; no table is written") from err
     except (OSError, subprocess.SubprocessError):
         return ""
 

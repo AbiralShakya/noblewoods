@@ -1,4 +1,5 @@
-hardware: fabric_sram_mesh
+hardware:
+  extends: fabric_sram_mesh
 workload:
   model: JackFram/llama-68m
   revision: 9de84537b6aa98de634ad0fbb1608e9d6a019355

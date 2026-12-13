@@ -66,6 +66,20 @@ bond model (`45nm_freepdk45_vtl` hybrid_bond_3d at 4 um). Two word packings: `wo
 $j$ on lane $j\,w + b$, the packing link_activity measures) and `bit_plane_msb_grouped` (all words' bit $b$ side by
 side). The evaluator uses `word_contiguous`, so its $(\alpha, m_E)$ pair comes from one stream.
 
+KV-cache and activation streams come from one prefill forward pass per link_activity text (prose and code, 512
+tokens each) through the same checkpoint on CPU (bf16 weights and activations, eager attention):
+
+* **kv_cache**: a decode step's cache read of every 9th layer (0, 9, 18, 27), head-major, all of K (post-norm,
+  post-RoPE) then all of V, `[kv_head, token, head_dim]`;
+* **activation**: one token's linear-layer inputs and outputs (`attn_in, q, k, v, o_in, o_out, mlp_in, down_in,
+  down_out`) layer after layer, for 4 tokens per text after the first quarter (the attention-sink rows).
+
+They are encoded at the same five formats (int8 / fp8_e4m3 scaled per row of the last axis, i.e. per token or per
+(head, token); mxfp8 / nvfp4 with in-band block scales along that axis) on the same links, packings and first 256
+beats. Only the toggle and coupling statistics are kept, with the model, tokenizer and text hashes and the library
+versions: `data/derivations/link_coupling_runtime.json` (`python -m noblewoods.derivations.link_coupling capture
+--model-dir DIR --arrays WORK`, then `runtime --arrays WORK` and `publish`; the captured arrays are working files).
+
 Rule 3: every cell is reported beside a random-bit control of the same lanes and beats (i.i.d. uniform bits), and
 the real-minus-control difference is published.
 
@@ -76,16 +90,21 @@ $= \partial(\text{switching}) / \partial m = \tfrac{1}{2} C_c V^2$ ($\tfrac{1}{2
 low-swing StrongARM line), the Miller factor it was characterized at (`miller`) and its lane arrangement
 (`coupling_topology`: line for wires and interposer traces, grid for bonds). With
 `options.link_miller: derived` (or a mapping `{tensor | "cls:<class>": m or {line: m, grid: m}}`) the evaluator
-charges a tensor's bits
+charges each tensor's bits at the factor of its own stream class and format (weight, kv_cache or activation; a
+link carrying KV-cache reads is charged the KV factor, one carrying activations the activation factor, one carrying
+weights the weight factor; unmeasured classes such as recurrent state stay at the link's own factor)
 
 $$\text{fixed} + \alpha\,[\text{switching} + (m_E - m_\text{link})\,\text{coupling}]$$
 
-on such links. The sizing is unchanged (the evaluator does not re-size links), so this is exact for the channel's
-coupling energy and leaves the drivers as characterized. Without `link_miller` nothing changes.
+on memory-path links that state this energy split directly. For memory-path links priced from a single analytical
+lane recipe, the evaluator repeats the circuit sizing at the declared clock target for each measured factor, then
+prices the tensor with that circuit's switching energy. The report includes repeater sizing and achieved lane
+rate for each such tensor. A sizing that cannot sustain the installed per-lane rate makes the design infeasible.
+Placed branches and package collectives use their installed endpoint models.
 
-For delay, `derive: {miller_delay: m}` sizes the drivers and computes the delay at $m$ while the energy stays at
-`miller` (default: `miller_delay = miller`, the existing result). Setting `miller_delay: 2` is what closing timing on
-the worst case of uncoded data means; it is opt-in because it re-sizes every link.
+For delay, `derive: {miller_delay: m}` sets the capacitive load used for timing and sizing. It defaults to the
+energy Miller factor. Setting `miller_delay: 2` uses the worst case of uncoded data for timing even when the
+workload's energy Miller factor differs.
 
 What the model leaves out: the short-circuit (crowbar) excess depends on edge rates and is kept at the sizing's
 Miller factor; edges are assumed aligned (skew between neighbours lowers the worst case below 2); the codec of a
@@ -127,9 +146,31 @@ mantissa and exponent bits against each other slightly more than random (fp8: op
 `bit_plane_msb_grouped` packing a lane's neighbours carry the same bit of other words and every format is within
 0.007 of 1. The mean delay factor equals $m_E$ (same counting; only edge lanes differ).
 
-Delay: in every format, packing and arrangement the worst victim transition is 2.0 and the 99.9th percentile of the
+KV-cache reads and decode activations (§3; prose and code texts, KV of layers 0, 9, 18, 27 and 4 tokens per
+text; `data/derivations/link_coupling_runtime.json`), `word_contiguous`, each beside its own random-bit control:
+
+| Stream | Format | line real | line random | grid real | grid random | range over streams and links (line) |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| kv_cache | int8 | 0.601 | 1.000 | 0.886 | 1.000 | 0.304 - 0.797 |
+| kv_cache | fp8_e4m3 | 1.067 | 1.000 | 1.029 | 1.000 | 1.015 - 1.088 |
+| kv_cache | bf16 | 0.904 | 1.002 | 0.951 | 1.000 | 0.840 - 0.982 |
+| kv_cache | mxfp8 | 1.057 | 1.000 | 1.025 | 1.000 | 1.036 - 1.067 |
+| kv_cache | nvfp4 | 0.945 | 0.998 | 1.037 | 1.000 | 0.865 - 1.005 |
+| activation | int8 | 0.619 | 1.000 | 0.824 | 1.000 | 0.565 - 0.660 |
+| activation | fp8_e4m3 | 1.082 | 1.000 | 1.018 | 1.000 | 1.078 - 1.085 |
+| activation | bf16 | 1.038 | 1.002 | 0.946 | 1.000 | 1.028 - 1.045 |
+| activation | mxfp8 | 1.074 | 1.000 | 1.023 | 1.000 | 1.068 - 1.081 |
+| activation | nvfp4 | 1.009 | 0.998 | 1.005 | 1.000 | 1.003 - 1.019 |
+
+Per-row int8 scaling of KV and activations leaves most words small against the row maximum, so their sign-extension
+bits switch together even more than in weights (KV int8 0.60 on the line against 0.81 for weights); bf16 KV is
+also below the control (0.90), bf16 activations slightly above it as for weights. The fp8 and mxfp8 streams sit
+above 1 in every class. With `bit_plane_msb_grouped` packing every KV and activation cell is
+within 0.06 of 1 (nvfp4 KV 0.947 is the farthest).
+
+Delay: in every stream class (weights, KV cache, activations), format, packing and arrangement the worst victim transition is 2.0 and the 99.9th percentile of the
 per-beat worst lane is 2.0 (on the line the 99.9th percentile of single victim transitions is also 2.0; on the grid
-1.87). Real weights do not avoid the both-neighbours-opposite pattern, so a synchronous link carrying them closes
+1.87 for weights, 1.82 - 1.88 for KV and activations). Real data does not avoid the both-neighbours-opposite pattern, so a synchronous link carrying it closes
 timing only at `miller_delay: 2`, as for random data; the current default of 1 is the mean, not the bound.
 
 SPICE (ngspice-47, FreePDK45 VTL, §5), base stimulus: real int8 lanes $m_E$ 0.5893 (SPICE) vs

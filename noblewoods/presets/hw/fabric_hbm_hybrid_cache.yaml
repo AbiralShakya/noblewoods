@@ -1,6 +1,6 @@
 format: noblewoods.fabric/1
 name: fabric_hbm_hybrid_cache
-source: 'Design: one compute die bonded to an active SRAM and HBM I/O carrier per rank. AMD CDNA 3 provides the assembly
+source: 'Design: one compute die bonded to an active SRAM and HBM I/O carrier per chip. AMD CDNA 3 provides the assembly
   precedent. SRAM in this configuration is explicitly allocated rather than a production tagged cache. An illustrative
   compute-hosted board network represents the workload scale-out. https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/white-papers/amd-cdna-3-white-paper.pdf'
 timing_pipeline: compact
@@ -58,27 +58,25 @@ tiers:
   attachment: hbm_interposer
   host: carrier
   instances: 2
-  source: 'Design: installed physical memory instances per rank. Device capacity, payload rate and pin count come from
+  source: 'Design: installed physical memory instances per chip. Device capacity, payload rate and pin count come from
     the named memory technology.'
 system:
   packages: 4
-  ranks_per_package: 1
+  chips_per_package: 1
   between:
     attachment: scaleup_board
     host: logic
     lanes: 8
     lane_gbps: 45
-    links_per_rank: 2
+    links_per_chip: 2
     topology: ring
     source: 'Design: count and payload rate of physical full-duplex lanes per port, and ports allocated to the declared
       topology. Port PHY ceiling is checked against the named attachment.'
   source: 'Design: package and rank counts for the homogeneous system. Each installed rank uses the specified physical
     die and memory topology.'
 thermal:
-  model: w_per_mm2
   max_w_per_mm2: 0.5
-  source: 'Design: first-order allowable power-density envelope per die footprint; replace with a thermal stack and the
-    selected cooling model.'
+  source: 'Design: average power-density screening budget per compute-die footprint.'
 power_limit_w: 160
 carrier_link:
   host: carrier

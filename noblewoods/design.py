@@ -197,6 +197,15 @@ def _hardware(hardware: Any, root: Path, active: frozenset[Path] = frozenset(), 
     if not isinstance(hardware, dict):
         raise ValueError("hardware must be a reference name or a system mapping")
     raw = dict(hardware)
+    if isinstance(raw.get("thermal"), dict) and "characterization" in raw["thermal"]:
+        from noblewoods.thermal_characterization import resolve_paths
+
+        raw["thermal"] = resolve_paths(raw["thermal"], root)
+    if isinstance(raw.get("cooling"), dict) and "thermal_stack" in raw["cooling"]:
+        stack_file = raw["cooling"]["thermal_stack"]
+        if not isinstance(stack_file, str) or not stack_file:
+            raise ValueError("hardware.cooling.thermal_stack: give a nonempty file path")
+        raw["cooling"] = {**raw["cooling"], "thermal_stack": str((root / stack_file).resolve())}
     from noblewoods.rate_evidence import merge_rate_patch, resolve_documents
 
     from noblewoods.spec import resolve_technology_path
@@ -223,8 +232,17 @@ def _hardware(hardware: Any, root: Path, active: frozenset[Path] = frozenset(), 
     if raw.get("format") == "noblewoods.fabric/1" or "extends" in raw:
         _validate_fabric_sections(raw)
     scalars = {}
+    from noblewoods.chip_names import normalize_hardware
+
+    if declared_floorplan is not ...:
+        declared_floorplan = normalize_hardware({"floorplan": declared_floorplan})["floorplan"]
+    raw = normalize_hardware(raw)
     if "extends" in raw:
         base = _hardware(raw.pop("extends"), root, active)
+        clocks = raw.get("clock_domains")
+        if isinstance(clocks, dict) and clocks.get("mode") == "shared" and isinstance(base.get("clock_domains"), dict):
+            # A shared clock replaces inherited domain membership.
+            base["clock_domains"] = {key: value for key, value in base["clock_domains"].items() if key != "domains"}
         scalars = base.pop("_catalog_floorplan_lengths", {})
         if scalars:
             scalars = {key: value for key, value in scalars.items() if key not in _floorplan_scalars(raw)}
@@ -296,10 +314,27 @@ def inspect_config(config: str | Path | Mapping[str, Any], *, config_dir: Path |
     _, paths = _compile_transfers(data.get("transfers", []), data.get("links", {}), stages, pools,
                                  asserted=data.get("asserted"))
     inspection = {name: _inspect_hardware(pool.hardware) for name, pool in pools.items()}
-    return {"kind": "serving_graph", "pools": inspection, "links": {
-        name: {**{key: val for key, val in row.items() if key not in {"pools", "endpoints"}},
-               "pools": sorted(row["pools"]), "endpoints": {key: val.to_dict() for key, val in row["endpoints"].items()}}
-        for name, row in paths.items()}}
+    from noblewoods.serving_shards import chip_rate, installed_bundle
+
+    links = {}
+    for name, path in paths.items():
+        row = {key: value for key, value in path.items() if key not in {"pools", "endpoints", "chip_links"}}
+        row["pools"] = sorted(path["pools"])
+        endpoints = {key: adapter.to_dict() for key, adapter in path["endpoints"].items()}
+        if "chip_links" in path:
+            row.update(installed_bundle(path))
+            row["adapter_templates"] = endpoints
+            for key in ("effective_bandwidth_bytes_per_s", "energy_pj_per_bit", "transceiver"):
+                row.pop(key, None)
+            row["chip_links"] = [
+                {**{key: val for key, val in hop.items() if key not in {"pools", "endpoints"}},
+                 "chip": chip, "effective_bandwidth_bytes_per_s": chip_rate(hop),
+                 "endpoints": {key: adapter.to_dict() for key, adapter in hop["endpoints"].items()}}
+                for chip, hop in enumerate(path["chip_links"])]
+        else:
+            row["endpoints"] = endpoints
+        links[name] = row
+    return {"kind": "serving_graph", "pools": inspection, "links": links}
 
 
 def _inspect_hardware(hw):
@@ -424,7 +459,8 @@ def _runtime_options(value, root):
     if coverage not in ("contractions", "all"):
         raise MappingControlError("options.mapper_options.coverage must be contractions or all")
     if "constraints" in options["mapper_options"]:
-        parse_mapping_rules(options["mapper_options"]["constraints"])
+        options["mapper_options"]["constraints"] = [
+            rule for _, rule, _, _ in parse_mapping_rules(options["mapper_options"]["constraints"])]
     split = options["mapper_options"].get("attention_split", "auto")
     if type(split) is not str or split not in ATTENTION_SPLIT_CHOICES:
         hint = " (YAML reads an unquoted off or no as false)" if type(split) is bool else ""
@@ -808,8 +844,11 @@ def _constraints(report, *, include_expert_routing=False):
             peer = peer_residence.get(level.name, 0.0)
             capacities[level.name].update(pool_reserved=peer,
                                           pool_required=capacities[level.name]["required"] + peer)
+    miller_sizing = {name: row["miller_sizing"] for name, row in report.options.get("link_activity", {}).items()
+                     if "miller_sizing" in row}
     return {
         **({"default_assumptions": report.default_assumptions} if report.default_assumptions else {}),
+        **({"link_miller_sizing": miller_sizing} if miller_sizing else {}),
         **({"asserted": report.asserted} if report.asserted else {}),
         "feasible": report.feasible,
         **report.expert_status(),
@@ -1002,9 +1041,13 @@ def _single_call_latency(summary, phase, slo, call=None, *, all_prefill_scores=F
                   "slo_eligible": None if unverified else eligible}
     else:
         status = {}
+    modeled_latency = summary["feasible"] or ("first_microbatch_s" in pipeline
+                                             and summary.get("nominal_tokens_per_s") is not None)
     latency = {
-        "ttft_s": ttft if summary["feasible"] else None,
-        "tpot_s": tpot if summary["feasible"] else None,
+        **({"metrics_scope": summary["metrics_scope"]} if summary.get("metrics_scope") in
+           ("nominal counterfactual", "unqualified thermal schedule") else {}),
+        "ttft_s": ttft if modeled_latency else None,
+        "tpot_s": tpot if modeled_latency else None,
         "slo_tokens_per_s": (rate if eligible else float()) if slo is not None and not unverified else None,
         "slo": slo,
         **status,
@@ -1014,19 +1057,24 @@ def _single_call_latency(summary, phase, slo, call=None, *, all_prefill_scores=F
         latency.update(slo_eligible=None if unverified else eligible,
                        timing_status=pipeline["completion_status"],
                        counterfactual_service=({"ttft_s": ttft, "tpot_s": tpot} if summary["feasible"] is False else None),
-                       first_microbatch_s=pipeline["first_microbatch_s"] if summary["feasible"] else None,
+                       first_microbatch_s=pipeline["first_microbatch_s"] if modeled_latency else None,
                        ttft_basis="last microbatch in the finite batch",
                        scope="One finite batch. Decode starts with cached context and the next batch waits for sampling.")
     return latency
 
 
-def _comparison_scope(hw, phase, options, token_kind=None, *, joint=False):
+def _comparison_scope(hw, phase, options, token_kind=None, *, joint=False, installed_idle=False):
     return {
         "denominator": "training tokens processed per optimizer step" if token_kind == "training" else
                        "supplied query positions per system step" if token_kind == "query" else
                        "prompt tokens processed per system step" if phase == "prefill"
                        else "output tokens committed per system step",
-        "energy_boundary": ("Active-rank computation and memory, routed network dynamic energy and installed network "
+        "energy_boundary": ("Active-rank compute and memory, routed network energy and installed device and "
+                            "network idle for the evaluated step."
+                            if installed_idle and hw.system.collective_hierarchy.get("levels") else
+                            "Model-priced dynamic energy of active ranks and idle energy of powered installed ranks "
+                            "for the full evaluated step." if installed_idle else
+                            "Active-rank computation and memory, routed network dynamic energy and installed network "
                             "idle for the evaluated step." if hw.system.collective_hierarchy.get("levels") else
                             "Model-priced dynamic and idle energy of the active ranks plus external switch charges "
                             "for the full evaluated step." if joint else
@@ -1091,7 +1139,10 @@ def _evaluate_config(data, root, detail, *, require_memory_completion=False, att
 
         result["latency"] = _single_call_latency(result["results"], scenario.phase, data.get("slo"), scenario.call,
                                                  all_prefill_scores=all_prefill_scores)
-        result["comparison_scope"] = _comparison_scope(hw, scenario.phase, options, token_kind)
+        result["comparison_scope"] = _comparison_scope(
+            hw, scenario.phase, options, token_kind,
+            installed_idle=all(stage["constraints"].get("thermal", {}).get("energy_balance")
+                               for stage in result["constraints"]["stage_constraints"]))
         result["results"]["token_kind"] = token_kind
         result["hardware"] = {**described_hardware(hw), **result["hardware"]}
         result["cost_proxy"] = cost_proxy(hw, result["results"]["tokens_per_s"]
@@ -1128,7 +1179,9 @@ def _evaluate_config(data, root, detail, *, require_memory_completion=False, att
     workload = _summary(source, scenario, hw.system.chips, report)
     if training:
         token_kind = "training"
-    if report.expert_routing is not None:
+    if report.thermal_detail.get("status", "").startswith("counterfactual"):
+        scope = "nominal counterfactual"
+    elif report.expert_routing is not None:
         scope = {None: "unverified", True: "estimated", False: "infeasible modeled schedule"}[report.feasible]
         if report.feasible is True and report.tokens_per_s is None:
             scope = "conditional routing estimate"
@@ -1163,9 +1216,10 @@ def _evaluate_config(data, root, detail, *, require_memory_completion=False, att
     if report.feasible is None or summary.get("precision_status") == "unverified":
         cost = None
     else:
-        cost = cost_proxy(hw, report.tokens_per_s if report.feasible else None, options=data.get("cost"),
+        cost = cost_proxy(hw, report.tokens_per_s if report.feasible and scope != "nominal counterfactual" else None, options=data.get("cost"),
                           token_kind=summary["token_kind"])
-    scope = _comparison_scope(hw, report.phase, options, token_kind, joint=report.expert_routing is not None)
+    scope = _comparison_scope(hw, report.phase, options, token_kind, joint=report.expert_routing is not None,
+                              installed_idle=bool(report.thermal_detail.get("energy_balance")))
     schedule = {}
     if training:
         from noblewoods.training_design import training_schedule

@@ -1,10 +1,11 @@
 """Two-level collectives for contiguous groups of independent package ranks."""
+from collections import Counter
 from dataclasses import dataclass, replace
 from math import prod
 
 from noblewoods.backends import register_backend
 from noblewoods.backends.builtin import AlphaBeta, alpha_beta, default_dims
-from noblewoods.floorplan_network import phase_times, port_loads
+from noblewoods.floorplan_network import phase_times, port_loads, wire_loads
 from noblewoods.mappers.base import EvaluationError
 
 # Use the evaluator unit conventions for link-energy accounting.
@@ -26,6 +27,8 @@ class LinkCost:
     traversals: int = int()
     clock_messages: tuple[tuple[float, int], ...] = ()
     physical_link: str | None = None
+    # Payload per message, dependent rounds, concurrent messages, occupied seconds per round.
+    clock_carriers: tuple[tuple[float, int, int, float], ...] = ()
 
 
 def startup_traversals(operation, payload, group, link, elapsed):
@@ -65,6 +68,12 @@ def clock_rounds(kind, payload, ranks, link):
     return tuple(rounds)
 
 
+def _placed_serialization(transfers):
+    ports = port_loads(transfers)
+    return max(max(amount / edge["effective_bytes_per_s"] for edge, amount in transfers),
+               max((row["bytes"] / row["rate"] for row in ports.values()), default=0.0))
+
+
 def placed_collective(label, kind, group, payload, link, network, *, realistic=False):
     """Price the rank pairs selected by the existing collective algorithm."""
     topology = link.topology
@@ -73,6 +82,8 @@ def placed_collective(label, kind, group, payload, link, network, *, realistic=F
     if equivalent and (kind == "p2p" or group != network["installed_group"] or topology == "switch"
                        or kind == "all_to_all" and topology != "fully_connected"):
         cost = alpha_beta(kind, payload, group, link)
+        rounds = clock_rounds(kind, payload, group, link)
+        occupied = alpha_beta(kind, payload, group, replace(link, latency_us=0.0))["time_s"]
         bit_j = cost["wire"] * BITS_PER_BYTE * PJ
         traversals = startup_traversals(kind, payload, group, link, cost["time_s"])
         if topology == "switch" and kind != "p2p":
@@ -81,16 +92,21 @@ def placed_collective(label, kind, group, payload, link, network, *, realistic=F
             service = [share * branch["source_share"] / branch["bandwidth_bytes_per_s"]
                        / (1 if branch["shared_directions"] else len(("send", "receive")))
                        for branches in network["port_branches"].values() for branch in branches]
-            cost["time_s"] = max(cost["time_s"], max(service, default=float()))
-        elif kind != "p2p" and any(branch["shared_directions"]
-                                  for branches in network["port_branches"].values() for branch in branches):
-            raise EvaluationError(f"hardware.floorplan: system.{label} {kind} needs physical rank/port assignments "
+            port_service = max(service, default=float())
+            occupied = max(occupied, port_service)
+            cost["time_s"] = max(cost["time_s"], port_service)
+        elif kind != "p2p" and (any("shared_wire" in edge for edge in edges) or
+                               any(branch["shared_directions"]
+                                   for branches in network["port_branches"].values() for branch in branches)):
+            raise EvaluationError(f"hardware.floorplan: system.{label} {kind} needs physical chip/port assignments "
                                   "for shared conductors; install separate directions or use an explicit routed policy")
+        total_message_bytes = sum(size * count for size, count in rounds)
+        carriers = tuple((size, count, 1, occupied * size / total_message_bytes) for size, count in rounds)
         return LinkCost(label, cost["time_s"], cost["wire"],
                         None if link.energy_pj_per_bit is None else bit_j * link.energy_pj_per_bit,
                         missing_energy=f"links.{link.link}.energy_pj_per_bit" if link.energy_pj_per_bit is None else None,
                         endpoint_energy_j=bit_j * network["endpoint_energy_pj_per_bit"],
-                        clock_messages=clock_rounds(kind, payload, group, link), physical_link=link.link, traversals=traversals)
+                        clock_messages=rounds, physical_link=link.link, traversals=traversals, clock_carriers=carriers)
     if (group != network["installed_group"] or kind == "p2p" or topology == "switch"
             or kind == "all_to_all" and topology != "fully_connected"):
         raise EvaluationError(f"hardware.floorplan: system.{label} {kind} cannot assign heterogeneous ports "
@@ -134,23 +150,30 @@ def placed_collective(label, kind, group, payload, link, network, *, realistic=F
                         phases.append((ring, size, length - 1))
                     size *= length
     seconds, wire, energy, endpoint = flight, 0.0, 0.0, 0.0
+    carriers = []
     for paths, chunk, rounds in phases:
         transfers = [(row, chunk) for row in paths]
+        stripes = max(Counter(row["from_rank"] for row in paths).values())
+        carriers.append((chunk, rounds, stripes, _placed_serialization(transfers)))
         if flight:
             # The concurrent-axis model has a separate sum of wire flights.
             serial = chunk / min(row["effective_bytes_per_s"] for row in paths)
-            seconds = max(seconds + rounds * serial, rounds * max(phase_times(transfers, include_hop_flight=False)))
+            shared = wire_loads([(row, amount) for row, amount in transfers if "shared_wire" in row])
+            wire_hold = max((load["bytes"] / load["rate"] for load in shared.values()), default=serial)
+            seconds = max(seconds + rounds * max(serial, wire_hold),
+                          rounds * max(phase_times(transfers, include_hop_flight=False)))
         else:
             seconds += rounds * max(phase_times(transfers))
             traversals += rounds
         per_edge = rounds * chunk / group
         wire += len(paths) * per_edge
-        energy += sum(row["energy_pj_per_bit"] for row in paths) * per_edge * BITS_PER_BYTE * PJ
+        if link.energy_pj_per_bit is not None:
+            energy += sum(row["energy_pj_per_bit"] for row in paths) * per_edge * BITS_PER_BYTE * PJ
         endpoint += sum(row["endpoint_energy_pj_per_bit"] for row in paths) * per_edge * BITS_PER_BYTE * PJ
     return LinkCost(label, seconds, wire, None if link.energy_pj_per_bit is None else energy,
                     missing_energy=f"links.{link.link}.energy_pj_per_bit" if link.energy_pj_per_bit is None else None,
                     endpoint_energy_j=endpoint, clock_messages=clock_rounds(kind, payload, group, link),
-                    physical_link=link.link, traversals=traversals)
+                    physical_link=link.link, traversals=traversals, clock_carriers=tuple(carriers))
 
 
 class Hierarchy(AlphaBeta):
@@ -278,13 +301,15 @@ def ring_round(hw, ic, payload, info):
                             and row["from_port"] == first["to_port"] and row["to_port"] == first["from_port"])
         transfers = [(edge, demand) for edge in edges]
         seconds = max(phase_times(transfers))
-        wire_times = [demand / edge["effective_bytes_per_s"] for edge in edges]
-        port_times = [row["bytes"] / row["rate"] for row in port_loads(transfers).values()]
-        serial = max(wire_times + port_times)
+        serial = _placed_serialization(transfers)
         scale = payload * BITS_PER_BYTE * PJ / peers
         endpoint = scale * sum(edge["endpoint_energy_pj_per_bit"] for edge in edges)
-        energy = scale * sum(edge["energy_pj_per_bit"] for edge in edges)
-        return RingRound(LinkCost(path, seconds, payload, energy, endpoint_energy_j=endpoint, **clock_message),
+        energy = (scale * sum(edge["energy_pj_per_bit"] for edge in edges)
+                  if all(edge["energy_pj_per_bit"] is not None for edge in edges) else None)
+        missing = f"links.{ic.link}.energy_pj_per_bit" if energy is None else None
+        return RingRound(LinkCost(path, seconds, payload, energy, missing_energy=missing,
+                                  endpoint_energy_j=endpoint,
+                                  clock_carriers=((payload, POINT_TO_POINT_ROUNDS, stripes, serial),), **clock_message),
                          serial, demand)
     hops = 2 if topo == "switch" else 1
     serial = demand / ic.link_bandwidth_bytes_per_s

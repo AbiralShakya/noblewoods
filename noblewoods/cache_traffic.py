@@ -2,18 +2,21 @@
 from collections import ChainMap, Counter, defaultdict
 from dataclasses import dataclass, field, fields, replace
 from math import ceil, gcd, isfinite
-from time import monotonic
 
-from noblewoods.cache_stream import (Affine, AffineAnalysisBudgetExhausted, AffineAnalysisTimeout, AffineCounterError,
-                                     QUERY_BUDGET_SECONDS, Repeat, Scan, _check_deadline, _engine, affine_line_demand,
-                                     analysis_deadline, count_affine, rename_program)
+from noblewoods.cache_stream import (QUERY_BUDGET_SECONDS, QUERY_LAUNCH_SECONDS, QUERY_SECONDS_PER_REFERENCE_PAIR, Affine,
+                                     AffineAnalysisBudgetExhausted, AffineAnalysisTimeout, AffineCounterError,
+                                     AnalysisBudget, Repeat, Scan, _check_budget, _engine, affine_line_demand,
+                                     analysis_budget, count_affine, rename_program)
 from noblewoods.cache_tier import geometry
 from noblewoods.dram_timing import logical_access_bytes, memory_access_directions
 from noblewoods.mappers.base import LevelTraffic, level_bandwidth
 
 
+# Projected HayStack seconds (cache_stream.projected_query_seconds) per call, not elapsed time.
 MAPPING_ANALYSIS_SECONDS = 10.0
 SELECTED_ANALYSIS_SECONDS = 20.0
+QUERY_OVER_BUDGET = "HayStack query projected over the per-query analysis budget"
+BUDGET_EXHAUSTED = "whole-call projected analysis budget exhausted"
 OTHER_HISTORY = {"full": "capacity", "capacity": "full"}
 
 
@@ -184,7 +187,7 @@ class CacheHistory:
 
         def tensors(nodes):
             for node in nodes:
-                _check_deadline()
+                _check_budget()
                 if isinstance(node, Repeat):
                     yield from tensors(node.body)
                 else:
@@ -259,6 +262,8 @@ class CacheAccounting:
         self.opaque_history_windows = Counter()
         self.truncated_history_windows = Counter()
         self.analysis_seconds = {True: SELECTED_ANALYSIS_SECONDS, False: MAPPING_ANALYSIS_SECONDS}
+        # Distinct queries already charged in this call; a repeat reuses its counts at no charge.
+        self.charged_queries = set()
         self.sequence = 0
         self.capture_windows = self.comparison_windows = None
         self.fixed_pricing_comparison = bool(plan and plan.cache_comparison and plan.pricing_only)
@@ -622,25 +627,25 @@ class CacheAccounting:
         return tuple(program), frozenset(names)
 
     def _estimate_window(self, tier, cache, config, program, prior, physical, record, allocations):
-        started = monotonic()
-        token = analysis_deadline.set(started + self.analysis_seconds[record])
+        budget = AnalysisBudget(self.analysis_seconds[record], self.charged_queries)
+        token = analysis_budget.set(budget)
         try:
-            if self.analysis_seconds[record] <= 0:
-                reason = "whole-call analysis budget exhausted"
+            if budget.remaining <= 0:
+                reason = BUDGET_EXHAUSTED
             else:
                 estimated = self._estimate(cache, config, program, prior, physical.keys(), allocations)
                 if estimated:
                     return estimated, "symbolic", None
                 return {}, "uncovered", "HayStack executable unavailable"
         except AffineAnalysisBudgetExhausted:
-            reason = "whole-call analysis budget exhausted"
+            reason = BUDGET_EXHAUSTED
         except AffineAnalysisTimeout:
             timeouts = self.timed_out if record else self.candidate_timeouts
             timeouts[tier] += 1
-            reason = "HayStack query timed out"
+            reason = QUERY_OVER_BUDGET
         finally:
-            analysis_deadline.reset(token)
-            self.analysis_seconds[record] -= monotonic() - started
+            analysis_budget.reset(token)
+            self.analysis_seconds[record] = budget.remaining
         if _engine() is None:
             return {}, "uncovered", "HayStack executable unavailable"
         extents = {name: allocations[name][0] for name in physical}
@@ -700,6 +705,9 @@ class CacheAccounting:
                 }} if self.bounded_reasons[name] else {}),
                 "analysis_limits_seconds": {"query": QUERY_BUDGET_SECONDS, "all_candidate_queries": MAPPING_ANALYSIS_SECONDS,
                                              "all_selected_queries": SELECTED_ANALYSIS_SECONDS},
+                "analysis_limits_basis": (f"Projected HayStack seconds, never elapsed time: {QUERY_LAUNCH_SECONDS:g} s "
+                                          f"plus {QUERY_SECONDS_PER_REFERENCE_PAIR:g} s per pair of emitted references, "
+                                          "charged before each distinct query in the call."),
                 "window": ("shared cache state at call entry; unaddressed traffic displaces retained lines"
                            if self.warm_tensors else
                            "cold at call entry; clean lines carry across ordered operations and unaddressed traffic "
@@ -799,7 +807,8 @@ def cache_lines(summary):
             action = " Set NOBLEWOODS_HAYSTACK to the pinned patched executable." if reason == "HayStack executable unavailable" else ""
             yield f"    {count} operation windows bypassed: {reason}.{action}"
         if cache["candidate_analysis_timeouts"]:
-            yield f"    Candidate analysis timed out in {cache['candidate_analysis_timeouts']} trials."
+            yield (f"    Candidate analysis exceeded the projected per-query budget in "
+                   f"{cache['candidate_analysis_timeouts']} trials.")
         if bound := cache.get("bounded_analysis"):
             windows = cache["affine_windows"]
             symbolic = windows.get("symbolic") or 0

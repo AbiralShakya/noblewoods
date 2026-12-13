@@ -130,7 +130,7 @@ region.
   `link_bandwidth`, `links_per_chip` and `latency_us`, or refer to a named
   link for its physical coefficients. The workload declares active ranks.
   Package totals use the declared rank count divided by `meta.chips_per_package`
-  when ranks share a package. Mesh pipeline parallelism requires the physical rank endpoints and
+  when multiple chips share a package. Mesh pipeline parallelism requires the physical chip endpoints and
   forwarding paths of a fabric installation.
 
 DRAM energy models can distinguish payload, actual DQ bits, read and write

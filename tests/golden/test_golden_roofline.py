@@ -72,7 +72,7 @@ def roofline_hw(*, mxu_rates=None, hbm_phy_lanes=0, hbm_phy_lane_gbps=None,
         package=PackageSpec(kind="2.5d", area_mm2=100.0, source="golden: package"),
         # No thermal limit is set; the evaluator still asks for this to compute power
         # density (see test_golden_thermal.py::test_no_thermal_limit_needs_no_link_die_fraction).
-        meta={"thermal_attribution": {"link_die_fraction": 0.0, "source": "golden: unused, no thermal limit"}},
+        meta={"validation": "algebraic roofline fixture", "thermal_attribution": {"link_die_fraction": 0.0, "source": "golden: unused, no thermal limit"}},
     ).validate()
 
 

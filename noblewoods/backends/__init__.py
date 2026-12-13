@@ -63,6 +63,7 @@ from __future__ import annotations
 import importlib as _importlib
 import warnings as _warnings
 from dataclasses import dataclass, field
+import os
 from typing import Any, Callable, Dict, List, Mapping, Optional, Protocol, Tuple
 
 from noblewoods.ir import Op
@@ -192,6 +193,13 @@ def make_backend(slot: str, name: str, **options: Any) -> Any:
         raise EvaluationError(f"unknown {slot} backend {name!r}; registered: {sorted(_REG[slot])}")
     if not is_available(slot, name):
         hint = _HINT[slot].get(name)
+        if slot == "thermal" and name == "hotspot":
+            from noblewoods.backends.hotspot import find_binary, HotSpotNotInstalled
+
+            try:
+                find_binary()
+            except HotSpotNotInstalled as err:
+                raise EvaluationError(f"thermal.model hotspot: {err} {hint}") from err
         raise EvaluationError(f"{slot} backend {name!r} is registered but its tool is not installed here"
                               + (f": {hint}" if hint else ""))
     return _REG[slot][name](**options)
@@ -207,10 +215,39 @@ class Unavailable:
     power_scope: str = "die"
 
 
+# Thermal model for designs that state none. None keeps thermal analysis opt-in (thermal.model hotspot);
+# NOBLEWOODS_DEFAULT_THERMAL_MODEL=hotspot applies HotSpot to every physical design that states no model.
+DEFAULT_THERMAL_MODEL: Optional[str] = os.environ.get("NOBLEWOODS_DEFAULT_THERMAL_MODEL") or None
+
+
+def fixture_thermal(hw: HardwareSpec) -> bool:
+    return bool(hw.package.thermal_stack or ("fabric" not in hw.meta
+                and hw.meta.get("thermal_attribution", {}).get("power_keys")))
+
+
+def physical_thermal(hw: HardwareSpec) -> bool:
+    """Identify physical design declarations that opted into the HotSpot thermal model, preserving
+    reference-product backends. The thermal model is opt-in: without thermal.model hotspot a design
+    gets no temperature-adjusted static power and no joint thermal withholding."""
+    return (hw.thermal.model or DEFAULT_THERMAL_MODEL) == "hotspot" and physical_design(hw)
+
+
+def physical_design(hw: HardwareSpec) -> bool:
+    """Identify physical design declarations whose placed heat HotSpot can qualify, whatever thermal model they select."""
+    return "timing" not in hw.meta and not hw.meta.get("validation") and bool(hw.meta.get("fabric") or (
+        hw.package.kind in ("2d", "2.5d", "3d") and hw.package.area_mm2
+        and not (hw.capabilities.strict_rate_evidence or hw.meta.get("sources") or hw.meta.get("product")
+                 or ("residency" in hw.meta and "thermal_attribution" in hw.meta))
+    ))
+
+
 def chosen_backend(hw: HardwareSpec, slot: str, chosen: Optional[Mapping[str, str]] = None) -> str:
     """The backend name for ``slot``: an explicit choice, then (thermal) ``hw.thermal.model``,
     then ``hw.meta['backends'][slot]``, then ``DEFAULTS[slot]``."""
     _check_slot(slot)
+    if (slot == "thermal" and (hw.thermal.model or DEFAULT_THERMAL_MODEL) == "hotspot" and physical_thermal(hw)
+            and not fixture_thermal(hw)):
+        return "hotspot"
     from_spec = hw.thermal.model if slot == "thermal" else None
     return ((chosen or {}).get(slot) or from_spec or (hw.meta.get("backends") or {}).get(slot)
             or DEFAULTS[slot])

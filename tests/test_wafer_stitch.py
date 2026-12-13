@@ -124,6 +124,7 @@ def test_shared_router_uses_independent_directions_and_reuses_delayed_slots():
     transfer = router._schedule_links(packets, lambda *conflict: waits.append(conflict))
     assert not waits
     assert transfer.seconds == pytest.approx(2 * router.latency_s)
+    assert transfer.serialization_s == 0.0
     assert transfer.edge_usage[((1, 1), (1, 2))] == pytest.approx((2 * flit, 2 * router.period_s))
 
 
@@ -138,6 +139,7 @@ def test_shared_direction_waits_for_link_service_without_repaying_hops():
     assert (sender, predecessor, edge, requested) == (1, 0, ((1, 0), (1, 1)), 0)
     assert ready == pytest.approx(2 * router.period_s)
     assert transfer.seconds == pytest.approx(2 * router.latency_s + 3 * router.period_s)
+    assert transfer.serialization_s == pytest.approx(3 * router.period_s)
 
 
 def test_fixed_stitch_packet_reservations_hold_until_a_flit_changes():
@@ -178,6 +180,7 @@ def test_single_record_mailbox_preserves_arrival_order_with_overlapping_hops():
     ordered = router._schedule_links(packets, lambda *wait: waits.append(wait), ordered_ejection=True)
     assert free.seconds == pytest.approx(2 * router.latency_s)
     assert ordered.seconds == pytest.approx(free.seconds + router.period_s)
+    assert ordered.serialization_s == pytest.approx(router.period_s)
     assert len(waits) == 1
     packet, predecessor, edge, requested, launch = waits[0]
     assert (packet, predecessor, edge, requested) == (1, 0, None, 0)

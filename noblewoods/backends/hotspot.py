@@ -39,23 +39,28 @@ HotSpot conventions relied on (verified in validation/thermal/):
   hand check in validation/thermal/check_1d.py shows exact agreement after it.
 * Volumetric heat capacity does not enter steady state. Materials may omit it;
   the generator then writes a placeholder (1.0 J/m^3K) that only a transient run
-  would see, and this module never runs transients.
+  would see. Transient solves require sourced heat capacity throughout.
 """
 
 from __future__ import annotations
 
+from collections import OrderedDict
 import dataclasses
 import datetime as _dt
 import hashlib
 import json
 import math
+import re
 import os
 import platform
 import shutil
+import signal
 import subprocess
+import sys
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
+from threading import Lock
 
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple, Union
 
@@ -63,6 +68,10 @@ from noblewoods._resources import resource_path
 
 BACKEND_NAME = "hotspot"
 ENV_BINARY = "NOBLEWOODS_HOTSPOT"
+# Optional directory of solved grids, shared between processes. Entries are keyed by the
+# binary hash, the command line and every input file, and are re-validated when read.
+ENV_CACHE_DIR = "NOBLEWOODS_HOTSPOT_CACHE"
+ENV_JOBS = "NOBLEWOODS_HOTSPOT_JOBS"
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_PREFIX = _REPO_ROOT / "third_party" / "hotspot" / "install"
 
@@ -91,6 +100,19 @@ class HotSpotNotInstalled(RuntimeError):
 
 class HotSpotRunError(RuntimeError):
     pass
+
+class HotSpotBudgetError(HotSpotRunError):
+    """Solver resource budget expired before a result was available."""
+
+
+class HotSpotHostTimeout(TimeoutError):
+    """The host stopped a HotSpot process: its hang guard expired or the host killed it.
+
+    The guard is far above the projected cost of the solve, so it only stops a stalled
+    process. Either event depends on the host, so it yields no thermal result and no verdict:
+    it is not a HotSpotRunError, and the command reports it as an error.
+    """
+
 
 
 class StackError(ValueError):
@@ -643,6 +665,10 @@ def stack_from_dict(d: Mapping[str, Any]) -> Stack:
     w_mm, h_mm = _req(d, "footprint_mm", where)
     grid = _req(d, "grid", where)
     _check_keys(grid, ("rows", "cols"), where + ".grid")
+    for axis in ("rows", "cols"):
+        n = _req(grid, axis, where + ".grid")
+        if type(n) is not int or n <= 0:
+            raise StackError(f"{where}.grid.{axis}: give a positive integer")
     mats = materials_from_dict(_req(d, "materials", where))
     sources: Dict[str, str] = {}
     assumptions: Dict[str, str] = {}
@@ -891,28 +917,66 @@ def render_inputs(stack: Stack, power_by_key: Mapping[str, float]) -> Dict[str, 
 # Running HotSpot
 # ======================================================================================
 
+# Fields every supported install manifest records (third_party/hotspot/install.sh writes them).
+MANIFEST_FIELDS = ("tool", "version", "tag", "commit", "make_flags", "packages", "patches",
+                   "binaries.hotspot.sha256", "binaries.hotspot.patched")
+_INSTALL_HINT = ("Reinstall the pinned build with third_party/hotspot/install.sh [PREFIX] and set "
+                 f"${ENV_BINARY} to PREFIX/bin/hotspot")
+
+
+def _missing_manifest_fields(manifest: Any) -> List[str]:
+    missing = []
+    for name in MANIFEST_FIELDS:
+        node = manifest
+        for part in name.split("."):
+            if not isinstance(node, dict) or part not in node:
+                missing.append(name)
+                break
+            node = node[part]
+    return missing
+
+
 def find_binary() -> Tuple[Path, Dict[str, Any]]:
     """The pinned HotSpot binary and its install manifest. Raises if absent or stale."""
     env = os.environ.get(ENV_BINARY)
-    exe = Path(env) if env else DEFAULT_PREFIX / "bin" / "hotspot"
+    local = DEFAULT_PREFIX / "bin" / "hotspot"
+    exe = Path(env) if env else (local if local.is_file() else Path(shutil.which("hotspot") or local))
     if not exe.is_file():
         raise HotSpotNotInstalled(
             f"HotSpot binary not found at {exe} (set ${ENV_BINARY})")
-    manifest_path = exe.resolve().parent.parent / "hotspot.json"
-    if not manifest_path.is_file():
-        raise HotSpotNotInstalled(f"no install manifest {manifest_path} next to {exe}; reinstall with "
-                                  f"a build supporting this stack format")
-    manifest = json.loads(manifest_path.read_text())
-    digest = _sha256_file(exe)
-    entry = next((b for b in manifest.get("binaries", {}).values() if b.get("sha256") == digest), None)
-    if entry is None:
-        raise HotSpotNotInstalled(f"{exe} (sha256 {digest[:12]}) does not match the binaries recorded in "
-                                  f"{manifest_path}; reinstall")
-    if not entry.get("patched"):
-        raise HotSpotNotInstalled(f"{exe} is the unpatched upstream build; the backend needs the patched "
-                                  f"binary with the required stacked-die interface (bin/hotspot)")
-    manifest = dict(manifest, binary_path=str(exe), binary_sha256=digest)
-    return exe, manifest
+    exe = exe.resolve()
+    manifest_path = exe.parent.parent / "hotspot.json"
+    patches = {
+        "0001-detailed3d-package-vertical-links.patch": "efce3d321e7da58a85d1b717bcffe46a9700e7d1215024c65c529312b69ce986",
+        "0002-superlu-symmetric-ordering.patch": "b5f25cac84e74fe7b519919a45f98c36fcb8e813b3b9102687301a26aaff7f21",
+    }
+    try:
+        manifest = json.loads(manifest_path.read_text())
+    except (OSError, ValueError) as err:
+        raise HotSpotNotInstalled(f"HotSpot install manifest {manifest_path} is missing or not JSON ({err}). "
+                                  f"{_INSTALL_HINT}.") from err
+    missing = _missing_manifest_fields(manifest)
+    if missing:
+        raise HotSpotNotInstalled(
+            f"HotSpot install manifest {manifest_path} lacks required field{'s' if len(missing) > 1 else ''} "
+            f"{', '.join(missing)}, so the build cannot be identified. {_INSTALL_HINT}.")
+    try:
+        entry = manifest["binaries"]["hotspot"]
+        supplied_patches = manifest["patches"]
+        digest = _sha256_file(exe)
+        if (manifest["tool"] != "HotSpot" or manifest["version"] != "7.0"
+                or manifest["tag"] != "v7.0"
+                or manifest["commit"] != "9f92256f7a45db6057c809e94fcd224ddad9157a"
+                or manifest["make_flags"] != "SUPERLU=1"
+                or not isinstance(manifest["packages"], dict)
+                or len(supplied_patches) != len(patches)
+                or {p["name"]: p["sha256"] for p in supplied_patches} != patches
+                or entry["patched"] is not True or entry["sha256"] != digest
+                or not os.access(exe, os.X_OK)):
+            raise ValueError("binary, release, patches or SuperLU mode differs from the supported build")
+    except (OSError, ValueError, KeyError, TypeError) as err:
+        raise HotSpotNotInstalled(f"HotSpot install manifest {manifest_path}: {err}. {_INSTALL_HINT}.") from err
+    return exe, dict(manifest, binary_sha256=digest)
 
 
 def available() -> bool:
@@ -924,54 +988,245 @@ def available() -> bool:
 
 
 def _sha256_file(p: Path) -> str:
-    return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+    with Path(p).open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def _sha256_text(s: str) -> str:
     return hashlib.sha256(s.encode()).hexdigest()
 
 
+# One subprocess is bounded independently of the caller's package search. The bound grows with the
+# mesh as the LU fill of a nested-dissection-like ordering of a 3-D grid, n**(4/3), from a measured
+# solve, times one SuperLU array expansion step (EXPAND 1.5 in its memory manager). A mesh that still
+# exhausts it is reported as an unqualified budget result.
+_SOLVER_ADDRESS_SPACE_BYTES = 4 << 30
+_SOLVER_MEASURED_CELLS = 241_664  # 64x64 generated fabric_hbm package, 57 layers plus spreader and sink.
+_SOLVER_MEASURED_BYTES = 3_646_820 << 10  # Peak resident memory of that HotSpot 7.0 solve.
+_SOLVER_FILL_EXPONENT = 4 / 3
+# Projected solver seconds. The same 64x64 solve took 133 s of wall time, and the 32x32 mesh of
+# that package (60,416 cells) a median 4.5 s over 96 solves on idle 8-core cluster nodes. Time is
+# projected along the power law through both anchors. A projection, not a measurement of the current
+# run, so every host and load charges a mesh the same seconds.
+_SOLVER_MEASURED_SECONDS = 133
+_SOLVER_COARSE_CELLS = 60_416  # 32x32 generated fabric_hbm package, 57 layers plus spreader and sink.
+_SOLVER_COARSE_SECONDS = 4.5
+_SOLVER_TIME_EXPONENT = (math.log(_SOLVER_MEASURED_SECONDS / _SOLVER_COARSE_SECONDS)
+                         / math.log(_SOLVER_MEASURED_CELLS / _SOLVER_COARSE_CELLS))
+# A process stopped only when it runs this many times its projected seconds, and never sooner
+# than the floor; the floor exceeds the largest projected solve the cell cap admits.
+_HANG_GUARD_FACTOR = 20
+_HANG_GUARD_FLOOR_S = 3600
+_RESPONSE_BUDGET_S = 180  # Projected solver seconds for the per-key runs of one archived response.
+_SUPERLU_EXPAND = 1.5
+_OUT_OF_MEMORY = "Can't expand MemType"
+_SOLVER_OUTPUT_BYTES = 64 << 20
+_GRID_CACHE_BYTES = 32 << 20
+_grid_cache: OrderedDict[str, str] = OrderedDict()
+_grid_cache_size = int()
+_grid_cache_lock = Lock()
+_EXEC_WITH_LIMITS = """
+import os
+import resource
+import sys
+
+address_space, file_size = map(int, sys.argv[1:3])
+def cap(kind, budget):
+    _, hard = resource.getrlimit(kind)
+    allowed = budget if hard == resource.RLIM_INFINITY else min(hard, budget)
+    resource.setrlimit(kind, (allowed, allowed))
+
+cap(resource.RLIMIT_AS, address_space)
+cap(resource.RLIMIT_FSIZE, file_size)
+os.execv(sys.argv[3], sys.argv[3:])
+"""
+
+
 def run_hotspot(files: Mapping[str, str], workdir: Optional[Union[str, Path]] = None,
-                timeout_s: Optional[float] = None) -> Tuple[str, Dict[str, Any]]:
-    """Write ``files``, run HotSpot steady state, return (grid steady text, provenance)."""
+                timeout_s: Optional[float] = None, *, transient=False, parse_grid=None) -> Tuple[Any, Dict[str, Any]]:
+    """Return a grid and provenance. Only callers supplying a validating parser use the cache."""
     exe, manifest = find_binary()
-    tmp = None
-    if workdir is None:
-        tmp = tempfile.mkdtemp(prefix="nw_hotspot_")
-        wd = Path(tmp)
-    else:
-        wd = Path(workdir)
-        wd.mkdir(parents=True, exist_ok=True)
+    if workdir is not None:
+        Path(workdir).mkdir(parents=True, exist_ok=True)
+    # detailed_3D and use_microchannels are read from the command line only (hotspot.c)
+    args = ["-c", "stack.config", "-p", "power.ptrace", "-grid_layer_file", "stack.lcf",
+            "-model_type", "grid", "-detailed_3D", "on", "-use_microchannels", "0",
+            "-steady_file", "out.steady", "-grid_steady_file", "out.grid.steady"]
+    if transient:
+        args.extend(["-o", "out.transient", "-grid_transient_file", "out.grid.transient"])
+    input_hashes = {name: _sha256_text(source) for name, source in sorted(files.items())}
+    key = _sha256_text(json.dumps([manifest["binary_sha256"], args, input_hashes]))
+    grid_text = None
+    if parse_grid is not None:
+        with _grid_cache_lock:
+            grid_text = _grid_cache.get(key)
+            if grid_text is not None:
+                _grid_cache.move_to_end(key)
+    disk = Path(os.environ[ENV_CACHE_DIR]) / key[:2] / f"{key}.grid" \
+        if parse_grid is not None and (timeout_s is None or timeout_s > 0) and os.environ.get(ENV_CACHE_DIR) else None
+    cache_miss = grid_text is None
+    grid = None
+    if cache_miss and disk is not None and disk.is_file():
+        try:
+            grid_text = disk.read_text()
+            grid = parse_grid(grid_text)
+        except (OSError, HotSpotRunError):
+            grid_text = grid = None
+    stored = grid_text is not None
+    if grid_text is None:
+        grid_text = _run_grid(exe, args, files, workdir, timeout_s)
+    if parse_grid is None:
+        grid = grid_text
+    elif grid is None:
+        grid = parse_grid(grid_text)
+    if parse_grid is not None and cache_miss:
+        _remember_grid(key, grid_text)
+        if disk is not None and not stored:
+            _store_grid(disk, grid_text)
+    return grid, {
+        "tool": "HotSpot",
+        "version": manifest.get("version"),
+        "commit": manifest.get("commit"),
+        "patches": manifest.get("patches"),
+        "binary_sha256": manifest["binary_sha256"],
+        "make_flags": manifest.get("make_flags"),
+        "packages": manifest.get("packages"),
+        "command": " ".join(["hotspot", *args]),
+        "inputs_sha256": input_hashes,
+        "platform": platform.platform(),
+        "date_utc": _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"),
+    }
+
+
+def _remember_grid(key: str, grid_text: str) -> None:
+    global _grid_cache_size
+    # Count both key and value storage, including the overhead of short grids.
+    size = sys.getsizeof(key) + sys.getsizeof(grid_text)
+    if size > _GRID_CACHE_BYTES:
+        return
+    with _grid_cache_lock:
+        if key in _grid_cache:
+            return
+        while _grid_cache_size + size > _GRID_CACHE_BYTES:
+            discarded_key, discarded_grid = _grid_cache.popitem(last=False)
+            _grid_cache_size -= sys.getsizeof(discarded_key) + sys.getsizeof(discarded_grid)
+        _grid_cache[key] = grid_text
+        _grid_cache_size += size
+
+
+def _mesh_cells(files: Mapping[str, str]) -> int:
+    """Solver cells of a rendered stack: lateral grid times the layers plus spreader and sink."""
+    grid = dict(re.findall(r"^\s*-(grid_rows|grid_cols)\s+(\d+)\s*$", files.get("stack.config", ""), re.MULTILINE))
+    if len(grid) != 2:
+        return 0  # Inputs without a lateral grid get the floor of the address-space bound.
+    layers = sum(name.endswith(".flp") for name in files)
+    return int(grid["grid_rows"]) * int(grid["grid_cols"]) * (layers + 2)
+
+
+def projected_solve_seconds(cells: int, steps: int = 1) -> float:
+    """Deterministic projected cost of one HotSpot run of ``steps`` power maps on ``cells`` cells."""
+    return steps * _SOLVER_MEASURED_SECONDS * (cells / _SOLVER_MEASURED_CELLS) ** _SOLVER_TIME_EXPONENT
+
+
+def hang_guard_seconds(cells: int, steps: int = 1) -> float:
+    return max(_HANG_GUARD_FLOOR_S, _HANG_GUARD_FACTOR * projected_solve_seconds(cells, steps))
+
+
+class SolverBudget:
+    """Deterministic HotSpot work budget in projected solver seconds.
+
+    Every requested solve is charged ``projected_solve_seconds`` of its mesh before it runs,
+    including solves a cache answers, and never the elapsed wall time. The same input on the
+    same code therefore exhausts the budget at the same solve on any host and at any load.
+    A child budget is also charged to its parent.
+    """
+
+    def __init__(self, seconds: float, parent: Optional["SolverBudget"] = None):
+        self.seconds = float(seconds)
+        self.parent = parent
+        self.charged_s = 0.0
+        self.solves = 0
+
+    @property
+    def remaining_s(self) -> float:
+        own = self.seconds - self.charged_s
+        return own if self.parent is None else min(own, self.parent.remaining_s)
+
+    @property
+    def exhausted(self) -> bool:
+        return self.remaining_s <= 0
+
+    def child(self, seconds: float) -> "SolverBudget":
+        return SolverBudget(seconds, parent=self)
+
+    def charge(self, cells: int, steps: int = 1, what: str = "HotSpot") -> float:
+        cost = projected_solve_seconds(cells, steps)
+        remaining = self.remaining_s
+        if cost > remaining:
+            raise HotSpotBudgetError(
+                f"{what}: qualification budget exhausted: the next {cells:,}-cell solve"
+                + (f" of {steps} steps" if steps != 1 else "")
+                + f" is projected at {cost:.3g} s and {max(0.0, remaining):.3g} s of projected solver time remain")
+        budget = self
+        while budget is not None:
+            budget.charged_s += cost
+            budget.solves += 1
+            budget = budget.parent
+        return cost
+
+
+def _solver_address_space(cells: int) -> int:
+    fill = (cells / _SOLVER_MEASURED_CELLS) ** _SOLVER_FILL_EXPONENT
+    return max(_SOLVER_ADDRESS_SPACE_BYTES, math.ceil(_SUPERLU_EXPAND * _SOLVER_MEASURED_BYTES * fill))
+
+
+def _store_grid(path: Path, grid_text: str) -> None:
+    """Write atomically; a cache that cannot be written is skipped."""
     try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False, suffix=".tmp") as f:
+            f.write(grid_text)
+        os.replace(f.name, path)
+    except OSError:
+        pass
+
+
+def _run_grid(exe, args, files, workdir, timeout_s=None):
+    """Run one solve. ``timeout_s`` defaults to the host hang guard of the mesh and trace."""
+    cells = _mesh_cells(files)
+    address_space = _solver_address_space(cells)
+    if timeout_s is None:
+        steps = max(1, len(files.get("power.ptrace", "").splitlines()) - 1) if "-grid_transient_file" in args else 1
+        timeout_s = hang_guard_seconds(cells, steps)
+    with tempfile.TemporaryDirectory(prefix="nw_hotspot_", dir=workdir) as tmp:
+        wd = Path(tmp)
         for name, text in files.items():
             (wd / name).write_text(text)
-        # detailed_3D and use_microchannels are read from the command line only (hotspot.c)
-        cmd = [str(exe), "-c", "stack.config", "-p", "power.ptrace", "-grid_layer_file", "stack.lcf",
-               "-model_type", "grid", "-detailed_3D", "on", "-use_microchannels", "0",
-               "-steady_file", "out.steady", "-grid_steady_file", "out.grid.steady"]
-        proc = subprocess.run(cmd, cwd=wd, capture_output=True, text=True, timeout=timeout_s)
-        grid_path = wd / "out.grid.steady"
+        try:
+            launcher = [sys.executable, "-c", _EXEC_WITH_LIMITS, str(address_space),
+                        str(_SOLVER_OUTPUT_BYTES), str(exe), *args]
+            proc = subprocess.run(launcher, cwd=wd, capture_output=True, text=True, timeout=timeout_s)
+        except subprocess.TimeoutExpired as err:
+            raise HotSpotHostTimeout(f"HotSpot was stopped by the host hang guard after {timeout_s:g} seconds "
+                                     f"on a {cells:,}-cell mesh; no thermal result or verdict is reported") from err
+        except OSError as err:
+            raise HotSpotRunError(f"could not execute the HotSpot binary: {err}") from err
+        grid_path = wd / ("out.grid.transient" if "-grid_transient_file" in args else "out.grid.steady")
         if proc.returncode != 0 or not grid_path.is_file():
-            raise HotSpotRunError(f"HotSpot failed (exit {proc.returncode}) in {wd}:\n{proc.stdout[-2000:]}\n"
-                                  f"{proc.stderr[-2000:]}")
-        grid_text = grid_path.read_text()
-        prov = {
-            "tool": "HotSpot",
-            "version": manifest.get("version"),
-            "commit": manifest.get("commit"),
-            "patches": manifest.get("patches"),
-            "binary_sha256": manifest["binary_sha256"],
-            "make_flags": manifest.get("make_flags"),
-            "packages": manifest.get("packages"),
-            "command": " ".join(cmd[:1] + [c if c != str(exe) else "hotspot" for c in cmd[1:]]),
-            "inputs_sha256": {n: _sha256_text(t) for n, t in sorted(files.items())},
-            "platform": platform.platform(),
-            "date_utc": _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"),
-        }
-        return grid_text, prov
-    finally:
-        if tmp is not None:
-            shutil.rmtree(tmp, ignore_errors=True)
+            details = (proc.stderr.strip() or proc.stdout.strip())[-2000:]
+            if proc.returncode == -signal.SIGKILL and _OUT_OF_MEMORY not in details:
+                # The address-space limit makes allocation fail inside the solver; SIGKILL comes from
+                # outside it (a node memory limit or an operator), so it depends on the host.
+                raise HotSpotHostTimeout(
+                    f"HotSpot was killed by the host (signal {signal.SIGKILL}) on a {cells:,}-cell mesh, "
+                    f"for example by a node memory limit; no thermal result or verdict is reported")
+            if _OUT_OF_MEMORY in details or proc.returncode < 0:
+                raise HotSpotBudgetError(
+                    f"HotSpot: the {cells:,}-cell mesh needs more than its {address_space:,}-byte "
+                    f"solver address space (exit {proc.returncode}: {details or 'no output'}); "
+                    "the design is unqualified at this mesh")
+            raise HotSpotRunError(f"HotSpot failed (exit {proc.returncode}): {details or 'no fresh temperature grid produced'}")
+        return grid_path.read_text()
 
 
 def _check_field(stack: Stack, temps: List[List[List[float]]]) -> List[List[List[float]]]:
@@ -997,13 +1252,20 @@ def parse_grid_steady(text: str, n_layers: int, rows: int, cols: int) -> List[Li
         if not s:
             continue
         if s.startswith("Layer"):
+            if s != f"Layer {len(layers)}:":
+                raise HotSpotRunError(f"grid steady file: expected layer {len(layers)}, found {s!r}")
             cur = []
             layers.append(cur)
             continue
         if cur is None:
             raise HotSpotRunError("grid steady file: data before the first 'Layer' header")
         parts = s.split()
-        cur.append(float(parts[1]))
+        if len(parts) != 2 or parts[0] != str(len(cur)):
+            raise HotSpotRunError(f"grid steady layer {len(layers) - 1}: expected cell {len(cur)}, found {s!r}")
+        try:
+            cur.append(float(parts[1]))
+        except ValueError as err:
+            raise HotSpotRunError(f"grid steady layer {len(layers) - 1}: invalid temperature at cell {len(cur)}") from err
     if len(layers) != n_layers:
         raise HotSpotRunError(f"grid steady file has {len(layers)} layers, expected {n_layers}")
     out = []
@@ -1014,12 +1276,20 @@ def parse_grid_steady(text: str, n_layers: int, rows: int, cols: int) -> List[Li
     return out
 
 
+def _steady_grid(stack, files, workdir, timeout_s=None):
+    def parse(text):
+        return _check_field(stack, parse_grid_steady(text, len(stack.layers) + 2, stack.grid_rows, stack.grid_cols))
+
+    return run_hotspot(files, workdir, timeout_s, parse_grid=parse)
+
+
 # ======================================================================================
 # Public API
 # ======================================================================================
 
 def steady_state(stack: Stack, power_by_block: Mapping[str, float], *, workdir: Optional[Union[str, Path]] = None,
-                 keep_inputs: bool = False, keep_grid: bool = False) -> Dict[str, Any]:
+                 keep_inputs: bool = False, keep_grid: bool = False,
+                 timeout_s: Optional[float] = None, render=None) -> Dict[str, Any]:
     """HotSpot steady state for ``power_by_block`` (W per power key of the stack).
 
     Returns dict with
@@ -1032,10 +1302,12 @@ def steady_state(stack: Stack, power_by_block: Mapping[str, float], *, workdir: 
       power_w                              placed on the stack / declared off-stack, by key
       source                               provenance (backend, tool, commit, patches, inputs, command...)
     """
-    files = render_inputs(stack, power_by_block)
-    grid_text, prov = run_hotspot(files, workdir)
-    temps = _check_field(stack, parse_grid_steady(grid_text, len(stack.layers) + 2, stack.grid_rows,
-                                                  stack.grid_cols))
+    files = (render or render_inputs)(stack, power_by_block)
+    temps, prov = _steady_grid(stack, files, workdir, timeout_s)
+    return _steady_result(stack, power_by_block, temps, prov, files, keep_inputs, keep_grid)
+
+
+def _steady_result(stack, power_by_block, temps, prov, files, keep_inputs, keep_grid):
     res = _summarize(stack, temps)
     on, off = resolve_power(stack, power_by_block)
     res["power_w"] = {"given": {k: float(v) for k, v in power_by_block.items()}, "on_stack": on, "off_stack": off,
@@ -1050,6 +1322,127 @@ def steady_state(stack: Stack, power_by_block: Mapping[str, float], *, workdir: 
     if keep_grid:
         res["grid_c"] = [[[t - _ZERO_C_K for t in row] for row in layer] for layer in temps]
     return res
+
+
+class SuperposedSteady:
+    """Steady states of one stack from exact HotSpot anchors plus unit-power fields.
+
+    The grid steady state is a direct sparse solve with constant conductivities and a
+    fixed convection resistance, so temperature is affine in the power of each key:
+    T(P) = T(P_a) + sum_k (P_k - P_a,k) * dT/dP_k. A request that differs from a solved
+    anchor in at most ``max_missing`` keys without a stored field is answered from the
+    anchor and those fields; otherwise it is solved exactly and becomes an anchor. The
+    allowance grows by one with every such exact solve, so a stack that is asked often
+    ends with a field for every key (each field costs one solve, like an anchor) and
+    answers any further power map without HotSpot.
+    Each stored field is the exact solve at ``FIELD_PROBE_W`` on its key alone, so
+    rounding of the printed grid (0.01 K) contributes at most 0.005 K plus
+    0.005 K * |dP| / FIELD_PROBE_W per key (5e-6 K per W at the 1 kW probe).
+    """
+    FIELD_PROBE_W = 1000.0
+
+    def __init__(self, stack: Stack, workdir=None, *, max_missing: int = 16, max_anchors: int = 4):
+        self.stack, self.workdir = stack, workdir
+        self.max_missing, self.max_anchors = max_missing, max_anchors
+        self.anchors: List[Tuple[Dict[str, float], Any, Dict[str, Any], Dict[str, str]]] = []
+        self.fields: Dict[str, Any] = {}
+        self.field_inputs: Dict[str, Dict[str, str]] = {}
+        self.exact_solves = self.fallbacks = 0
+        self._lock = Lock()
+
+    def _exact(self, power, timeout_s):
+        res = steady_state(self.stack, power, workdir=self.workdir, keep_inputs=True, keep_grid=True,
+                           timeout_s=timeout_s)
+        self.exact_solves += 1
+        files = res.pop("inputs")
+        return res, files, _np().asarray(res["grid_c"], dtype=float) + _ZERO_C_K
+
+    def steady(self, power: Mapping[str, float], timeout_s: Optional[float] = None) -> Dict[str, Any]:
+        np = _np()
+        power = {k: float(v) for k, v in power.items()}
+        with self._lock:
+            anchors = list(self.anchors)
+        best = None
+        for anchor in anchors:
+            if set(anchor[0]) != set(power):
+                continue
+            delta = {k: w - anchor[0][k] for k, w in power.items() if w != anchor[0][k]}
+            missing = [k for k in delta if k not in self.fields]
+            if best is None or len(missing) < len(best[2]):
+                best = (anchor, delta, missing)
+        allowed = min(max(self.max_missing, self.fallbacks), _MAX_FIELDS - len(self.fields))
+        if best is None or len(best[2]) > allowed:
+            res, files, temps = self._exact(power, timeout_s)
+            with self._lock:
+                self.fallbacks += best is not None
+                self.anchors.append((power, temps, res["source"], files))
+                del self.anchors[:-self.max_anchors]
+            return res
+        (base, temps, prov, files), delta, missing = best
+        amb = self.stack.cooling.ambient_c + _ZERO_C_K
+        def unit_field(key):
+            probe = {k: (self.FIELD_PROBE_W if k == key else 0.0) for k in power}
+            _, field_files, field = self._exact(probe, timeout_s)
+            with self._lock:
+                self.fields[key] = ((field - amb) / self.FIELD_PROBE_W).astype(np.float32)
+                self.field_inputs[key] = {name: _sha256_text(text) for name, text in sorted(field_files.items())}
+
+        # Unit-power solves are independent processes; run them on the available cores.
+        workers = min(len(missing), solver_workers())
+        if workers > 1:
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(workers) as pool:
+                list(pool.map(unit_field, missing))
+        else:
+            for key in missing:
+                unit_field(key)
+        temps = temps.copy()
+        for key, dw in delta.items():
+            temps += dw * self.fields[key]
+        res = _steady_result(self.stack, power, temps.tolist(), dict(prov), None, False, True)
+        res["source"]["method"] = "superposition on an exact HotSpot anchor"
+        res["source"]["superposition"] = {
+            "anchor_power_w": dict(base), "field_probe_w": self.FIELD_PROBE_W,
+            "unit_power_inputs_sha256": {k: self.field_inputs[k] for k in sorted(delta)}}
+        return res
+
+
+_DEFAULT_JOBS = 4
+_MAX_FIELDS = 256  # per stack; one float32 field holds every cell of every layer
+
+
+def superposed_steady(stack: Stack, power_by_block: Mapping[str, float], *, responses: Dict[str, SuperposedSteady],
+                      workdir=None, timeout_s: Optional[float] = None) -> Dict[str, Any]:
+    """``steady_state(..., keep_grid=True)`` answered from this stack's response in ``responses``.
+
+    ``responses`` belongs to the caller's assessment (PackageThermal.assess owns one per call), never to
+    the process, so which anchors and fields exist depends only on that assessment's own request
+    sequence and its results (including ``source.superposition``) do not depend on earlier requests.
+    """
+    zero = {k: 0.0 for k in power_by_block}
+    key = _sha256_text(json.dumps([find_binary()[1]["binary_sha256"], sorted(render_inputs(stack, zero).items())]))
+    engine = responses.get(key)
+    if engine is None:
+        engine = responses[key] = SuperposedSteady(stack, workdir)
+    return engine.steady(power_by_block, timeout_s)
+
+
+def solver_workers() -> int:
+    """Concurrent HotSpot processes for independent solves ($NOBLEWOODS_HOTSPOT_JOBS, else up to
+    ``_DEFAULT_JOBS`` usable cores, so many evaluations side by side stay within memory)."""
+    value = os.environ.get(ENV_JOBS)
+    if value:
+        try:
+            return max(1, int(value))
+        except ValueError:
+            raise StackError(f"${ENV_JOBS}: expected a positive integer, got {value!r}") from None
+    cores = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else (os.cpu_count() or 1)
+    return min(_DEFAULT_JOBS, cores)
+
+
+def _np():
+    import numpy
+    return numpy
 
 
 def _cell_centres(stack: Stack) -> Tuple[List[float], List[float]]:
@@ -1146,6 +1539,8 @@ def _limit_masks(stack: Stack, tj_max_c: LimitSpec) -> List[Tuple[str, int, Opti
     keys = set(stack.power_keys())
     out: List[Tuple[str, int, Optional[List[Tuple[int, int]]], float]] = []
     for key, v in tj_max_c.items():
+        if key == "*":
+            continue
         lim = float(v)
         before = len(out)
         if key in groups:
@@ -1171,6 +1566,18 @@ def _limit_masks(stack: Stack, tj_max_c: LimitSpec) -> List[Tuple[str, int, Opti
         if len(out) == before:
             raise StackError(f"limit key {key!r} selects no junction cells in stack {stack.name!r} (a tier with no "
                              f"junction layer, or a power key only in non-junction layers): name a layer instead")
+    if "*" in tj_max_c:
+        default = float(tj_max_c["*"])
+        for i, layer in enumerate(stack.layers):
+            if not layer.junction:
+                continue
+            covered = [cells for _, li, cells, _ in out if li == i]
+            if any(cells is None for cells in covered):
+                continue
+            cells = {cell for mask in covered for cell in mask}
+            remaining = [cell for cell in _mask_cells(stack, None) if cell not in cells]
+            if remaining:
+                out.append((layer.name, i, remaining, default))
     return out
 
 
@@ -1196,7 +1603,6 @@ def max_power_scale_report(stack: Stack, power_by_block: Mapping[str, float],
     _require_keys(stack, power_by_block, fixed)
     if not any(v > 0 for v in resolve_power(stack, power_by_block, require_all=False)[0].values()):
         raise StackError("power_by_block has no positive on-stack entry to scale")
-    n = len(stack.layers)
     amb_k = stack.cooling.ambient_c + _ZERO_C_K
 
     def field(power: Mapping[str, float]) -> Tuple[List[List[List[float]]], Dict[str, Any]]:
@@ -1207,8 +1613,7 @@ def max_power_scale_report(stack: Stack, power_by_block: Mapping[str, float],
         g = PROBE_W / total
         full = {k: on.get(k, 0.0) * g for k in stack.power_keys()}
         files = render_inputs(stack, full)
-        text, prov = run_hotspot(files, workdir)
-        temps = _check_field(stack, parse_grid_steady(text, n + 2, stack.grid_rows, stack.grid_cols))
+        temps, prov = _steady_grid(stack, files, workdir)
         return [[[amb_k + (t - amb_k) / g for t in row] for row in layer] for layer in temps], prov
 
     scaled, prov = field(power_by_block)
@@ -1693,6 +2098,21 @@ def stack_from_hardware(hw: Any, cooler: Union[str, Mapping[str, Any]], *,
 PROBE_W = 1000.0
 
 
+def response_digest(stack: Stack) -> str:
+    """Key the exact basis inputs and the installed binary, including fractions in each probe."""
+    _, manifest = find_binary()
+    digest = hashlib.sha256(manifest["binary_sha256"].encode())
+    keys = stack.power_keys()
+    # The response stores fields by power key even when renamed keys render identical inputs.
+    digest.update(json.dumps(keys).encode())
+    for key in keys:
+        power = {k: (PROBE_W if k == key else 0.0) for k in keys}
+        for filename, source in sorted(render_inputs(stack, power).items()):
+            digest.update(filename.encode())
+            digest.update(_sha256_text(source).encode())
+    return digest.hexdigest()
+
+
 class LinearResponse:
     """Per-power-key temperature-rise fields of a stack (K per W, every grid cell of every
     layer). HotSpot's steady state is linear in power, so the temperature for any power
@@ -1706,11 +2126,15 @@ class LinearResponse:
         self.fields: Dict[str, List[List[List[float]]]] = {}
         self.sources: Dict[str, Any] = {}
         n = len(stack.layers)
+        budget = SolverBudget(_RESPONSE_BUDGET_S)
+        cells = (n + 2) * stack.grid_rows * stack.grid_cols
+        if cells * len(self.keys) > 1_000_000:
+            raise HotSpotBudgetError("HotSpot archived fixture exceeds the response field size budget")
         for key in self.keys:
             power = {k: (PROBE_W if k == key else 0.0) for k in self.keys}
             files = render_inputs(stack, power)
-            text, prov = run_hotspot(files, workdir)
-            temps = _check_field(stack, parse_grid_steady(text, n + 2, stack.grid_rows, stack.grid_cols))
+            budget.charge(cells, what="HotSpot archived fixture response")
+            temps, prov = _steady_grid(stack, files, workdir)
             amb = stack.cooling.ambient_c + _ZERO_C_K
             self.fields[key] = [[[(t - amb) / PROBE_W for t in row] for row in layer] for layer in temps]
             self.sources[key] = prov
@@ -1749,6 +2173,8 @@ class LinearResponse:
         p = self._check(power, require_all=False)
         f = self._check(fixed_power or {}, require_all=False)
         amb = self.stack.cooling.ambient_c
+        if not any(p.values()) and not any(f.values()):
+            return 0.0 if any(limit < amb for _, _, _, limit in masks) else math.inf
         best = math.inf
         for _label, li, cells, lim in masks:
             for i, j in _mask_cells(self.stack, cells):
@@ -1804,6 +2230,8 @@ def data_provenance(argv: Sequence[str]) -> Dict[str, Any]:
         try:
             return subprocess.run(["git", *args], cwd=_REPO_ROOT, capture_output=True, text=True,
                                   timeout=10).stdout
+        except subprocess.TimeoutExpired as err:  # host hang guard: a stalled git would publish no commit
+            raise TimeoutError("git did not answer within the 10 s host hang guard; no table is written") from err
         except (OSError, subprocess.SubprocessError):
             return ""
     _, manifest = find_binary()

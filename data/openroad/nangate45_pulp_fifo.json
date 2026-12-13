@@ -1,0 +1,1341 @@
+{
+  "width_bits": 64,
+  "storage_depth": 8,
+  "synchronizer_stages": 2,
+  "pulp_source_commit": "1281545696eb3fcba50ec5b4275993476a3c710e",
+  "physical_source_commit": "c1073cdb4575c71a68ce77d08d0cccd0da630b0e",
+  "scope": "One isolated Nangate45 typical-corner lane with detailed-route parasitics",
+  "cell_area_um2": 6817,
+  "core_area_um2": 12356.232,
+  "die_area_um2": 13420.064025,
+  "loaded_drivers": 3449,
+  "route_violations": 0,
+  "netlist_hashes": {
+    "mapped.v": "5df6dd8f2595b919386c8dfe24aeff27502b5218a07a942be4447e8c4a498a16",
+    "rtl.v": "adb80556e930be06ed44686e08eef4f90ddf9574767300f4c8eed6be03d82a30",
+    "paths.txt": "dfd0a028ba2fa444d2b66dc3cced9e9f1086368363cea8d4f70ae50873579c9e",
+    "routed.v": "c29600d19ce9096e8ce499897ade84fa63cd210fcfa3269bba339f3dbbe5c356",
+    "routed.odb": "de1c7271e8d0ae0beecdff3da07de97a4718ae1fe88403d1fc28c68297f3a63c",
+    "routed.spef": "e08bfa188ab76c86f8f0b4f899b2c238d585a9c47b01ed027e6a42a0a130d092"
+  },
+  "power_source_commit": "3fd6551045c47e2bf9d696a50cef8bc65044595b",
+  "stream_source_commit": "bf206976658b1a04cd5c4eeab502944a953c7bb6",
+  "timing_receipt_sha256": "51ba4aef00e1f9d4022ffd1cd321b5b3870a73f2f3e3fb44be9eee63a8967701",
+  "stream_receipt_sha256": "edb67da869ce50e3ae940134fcfae4a1a54014a8da55e7a4f1b2fea5409ebda9",
+  "power_receipt_sha256": "70d93fbbd4c5fdf71eff1d54dc76291088e286025c004284b569850951f61b49",
+  "pairs": [
+    {
+      "write_period_ps": 1430,
+      "read_period_ps": 555,
+      "log_sha256": "765b198ea69dfe07b934aa87807bb7a1b7edfeab0eddfa469690b6191e39e5fb",
+      "paths": {
+        "write_setup": {
+          "slack_ns": 0.885103,
+          "covered_launch_pins": 0
+        },
+        "read_setup": {
+          "slack_ns": 0.009121,
+          "covered_launch_pins": 0
+        },
+        "write_hold": {
+          "slack_ns": 0.082986,
+          "covered_launch_pins": 0
+        },
+        "read_hold": {
+          "slack_ns": 0.080683,
+          "covered_launch_pins": 0
+        },
+        "write_to_read": {
+          "slack_ns": 0.211156,
+          "covered_launch_pins": 0
+        },
+        "read_to_write": {
+          "slack_ns": 0.341304,
+          "covered_launch_pins": 0
+        },
+        "async_data": {
+          "slack_ns": 0.211156,
+          "covered_launch_pins": 512
+        },
+        "async_write_pointer": {
+          "slack_ns": 0.250324,
+          "covered_launch_pins": 4
+        },
+        "async_read_pointer": {
+          "slack_ns": 0.341304,
+          "covered_launch_pins": 4
+        }
+      },
+      "worst_slack_ns": {
+        "max": 0.009121,
+        "min": 0.021274
+      },
+      "streams": [
+        {
+          "phase_ps": 177,
+          "ready": {
+            "words": 1024,
+            "window_ps": 1464090,
+            "first_word_latency_ps": 2154,
+            "writer_full_cycles": 0,
+            "reader_stalled_cycles": 0,
+            "ps_per_word": 1429.775390625
+          },
+          "stalled": {
+            "words": 1024,
+            "window_ps": 1464090,
+            "first_word_latency_ps": 2154,
+            "writer_full_cycles": 0,
+            "reader_stalled_cycles": 629,
+            "ps_per_word": 1429.775390625
+          },
+          "single": {
+            "words": 0,
+            "window_ps": 0,
+            "first_word_latency_ps": 2154,
+            "writer_full_cycles": 0,
+            "reader_stalled_cycles": 0
+          },
+          "ready_fraction_of_slower_clock": 1.0001570941677083
+        },
+        {
+          "phase_ps": 701,
+          "ready": {
+            "words": 1024,
+            "window_ps": 1464090,
+            "first_word_latency_ps": 2123,
+            "writer_full_cycles": 0,
+            "reader_stalled_cycles": 0,
+            "ps_per_word": 1429.775390625
+          },
+          "stalled": {
+            "words": 1024,
+            "window_ps": 1464090,
+            "first_word_latency_ps": 2123,
+            "writer_full_cycles": 0,
+            "reader_stalled_cycles": 636,
+            "ps_per_word": 1429.775390625
+          },
+          "single": {
+            "words": 0,
+            "window_ps": 0,
+            "first_word_latency_ps": 2123,
+            "writer_full_cycles": 0,
+            "reader_stalled_cycles": 0
+          },
+          "ready_fraction_of_slower_clock": 1.0001570941677083
+        }
+      ],
+      "captures": []
+    },
+    {
+      "write_period_ps": 555,
+      "read_period_ps": 1430,
+      "log_sha256": "cc0cb339db6f3e6329f0bf52ca0d45a20fdfbeac07135323cf55c579ab072eec",
+      "paths": {
+        "write_setup": {
+          "slack_ns": 0.010103,
+          "covered_launch_pins": 0
+        },
+        "read_setup": {
+          "slack_ns": 0.884121,
+          "covered_launch_pins": 0
+        },
+        "write_hold": {
+          "slack_ns": 0.082986,
+          "covered_launch_pins": 0
+        },
+        "read_hold": {
+          "slack_ns": 0.080683,
+          "covered_launch_pins": 0
+        },
+        "write_to_read": {
+          "slack_ns": 0.211156,
+          "covered_launch_pins": 0
+        },
+        "read_to_write": {
+          "slack_ns": 0.341304,
+          "covered_launch_pins": 0
+        },
+        "async_data": {
+          "slack_ns": 0.211156,
+          "covered_launch_pins": 512
+        },
+        "async_write_pointer": {
+          "slack_ns": 0.250324,
+          "covered_launch_pins": 4
+        },
+        "async_read_pointer": {
+          "slack_ns": 0.341304,
+          "covered_launch_pins": 4
+        }
+      },
+      "worst_slack_ns": {
+        "max": 0.010103,
+        "min": 0.021274
+      },
+      "streams": [
+        {
+          "phase_ps": 177,
+          "ready": {
+            "words": 1024,
+            "window_ps": 1464320,
+            "first_word_latency_ps": 5820,
+            "writer_full_cycles": 1604,
+            "reader_stalled_cycles": 0,
+            "ps_per_word": 1430.0
+          },
+          "stalled": {
+            "words": 1024,
+            "window_ps": 2197910,
+            "first_word_latency_ps": 5820,
+            "writer_full_cycles": 2911,
+            "reader_stalled_cycles": 513,
+            "ps_per_word": 2146.396484375
+          },
+          "single": {
+            "words": 0,
+            "window_ps": 0,
+            "first_word_latency_ps": 5820,
+            "writer_full_cycles": 0,
+            "reader_stalled_cycles": 0
+          },
+          "ready_fraction_of_slower_clock": 1.0
+        },
+        {
+          "phase_ps": 701,
+          "ready": {
+            "words": 1024,
+            "window_ps": 1464320,
+            "first_word_latency_ps": 4914,
+            "writer_full_cycles": 1603,
+            "reader_stalled_cycles": 0,
+            "ps_per_word": 1430.0
+          },
+          "stalled": {
+            "words": 1024,
+            "window_ps": 2197910,
+            "first_word_latency_ps": 4914,
+            "writer_full_cycles": 2909,
+            "reader_stalled_cycles": 513,
+            "ps_per_word": 2146.396484375
+          },
+          "single": {
+            "words": 0,
+            "window_ps": 0,
+            "first_word_latency_ps": 4914,
+            "writer_full_cycles": 0,
+            "reader_stalled_cycles": 0
+          },
+          "ready_fraction_of_slower_clock": 1.0
+        }
+      ],
+      "captures": []
+    },
+    {
+      "write_period_ps": 2564,
+      "read_period_ps": 555,
+      "log_sha256": "3dd4b24abc2757834bbfdfd725417236615d4943ca539bc8066c74bd94f22655",
+      "paths": {
+        "write_setup": {
+          "slack_ns": 2.019104,
+          "covered_launch_pins": 0
+        },
+        "read_setup": {
+          "slack_ns": 0.009121,
+          "covered_launch_pins": 0
+        },
+        "write_hold": {
+          "slack_ns": 0.082986,
+          "covered_launch_pins": 0
+        },
+        "read_hold": {
+          "slack_ns": 0.080683,
+          "covered_launch_pins": 0
+        },
+        "write_to_read": {
+          "slack_ns": 0.211156,
+          "covered_launch_pins": 0
+        },
+        "read_to_write": {
+          "slack_ns": 0.341304,
+          "covered_launch_pins": 0
+        },
+        "async_data": {
+          "slack_ns": 0.211156,
+          "covered_launch_pins": 512
+        },
+        "async_write_pointer": {
+          "slack_ns": 0.250324,
+          "covered_launch_pins": 4
+        },
+        "async_read_pointer": {
+          "slack_ns": 0.341304,
+          "covered_launch_pins": 4
+        }
+      },
+      "worst_slack_ns": {
+        "max": 0.009121,
+        "min": 0.021274
+      },
+      "streams": [
+        {
+          "phase_ps": 177,
+          "ready": {
+            "words": 1024,
+            "window_ps": 2625150,
+            "first_word_latency_ps": 2181,
+            "writer_full_cycles": 0,
+            "reader_stalled_cycles": 0,
+            "ps_per_word": 2563.623046875
+          },
+          "stalled": {
+            "words": 1024,
+            "window_ps": 2624040,
+            "first_word_latency_ps": 3291,
+            "writer_full_cycles": 0,
+            "reader_stalled_cycles": 685,
+            "ps_per_word": 2562.5390625
+          },
+          "single": {
+            "words": 0,
+            "window_ps": 0,
+            "first_word_latency_ps": 2181,
+            "writer_full_cycles": 0,
+            "reader_stalled_cycles": 0
+          },
+          "ready_fraction_of_slower_clock": 1.0001470392168066
+        },
+        {
+          "phase_ps": 701,
+          "ready": {
+            "words": 1024,
+            "window_ps": 2625150,
+            "first_word_latency_ps": 2150,
+            "writer_full_cycles": 0,
+            "reader_stalled_cycles": 0,
+            "ps_per_word": 2563.623046875
+          },
+          "stalled": {
+            "words": 1024,
+            "window_ps": 2623485,
+            "first_word_latency_ps": 3815,
+            "writer_full_cycles": 0,
+            "reader_stalled_cycles": 691,
+            "ps_per_word": 2561.9970703125
+          },
+          "single": {
+            "words": 0,
+            "window_ps": 0,
+            "first_word_latency_ps": 2150,
+            "writer_full_cycles": 0,
+            "reader_stalled_cycles": 0
+          },
+          "ready_fraction_of_slower_clock": 1.0001470392168066
+        }
+      ],
+      "captures": []
+    },
+    {
+      "write_period_ps": 555,
+      "read_period_ps": 2564,
+      "log_sha256": "87077c15a7040a69d7ebf08f69a1f9daf4f9c8f15181810c0597e3c3c6fcc063",
+      "paths": {
+        "write_setup": {
+          "slack_ns": 0.010103,
+          "covered_launch_pins": 0
+        },
+        "read_setup": {
+          "slack_ns": 2.018121,
+          "covered_launch_pins": 0
+        },
+        "write_hold": {
+          "slack_ns": 0.082986,
+          "covered_launch_pins": 0
+        },
+        "read_hold": {
+          "slack_ns": 0.080683,
+          "covered_launch_pins": 0
+        },
+        "write_to_read": {
+          "slack_ns": 0.211156,
+          "covered_launch_pins": 0
+        },
+        "read_to_write": {
+          "slack_ns": 0.341304,
+          "covered_launch_pins": 0
+        },
+        "async_data": {
+          "slack_ns": 0.211156,
+          "covered_launch_pins": 512
+        },
+        "async_write_pointer": {
+          "slack_ns": 0.250324,
+          "covered_launch_pins": 4
+        },
+        "async_read_pointer": {
+          "slack_ns": 0.341304,
+          "covered_launch_pins": 4
+        }
+      },
+      "worst_slack_ns": {
+        "max": 0.010103,
+        "min": 0.021274
+      },
+      "streams": [
+        {
+          "phase_ps": 177,
+          "ready": {
+            "words": 1024,
+            "window_ps": 2625536,
+            "first_word_latency_ps": 11415,
+            "writer_full_cycles": 3688,
+            "reader_stalled_cycles": 0,
+            "ps_per_word": 2564.0
+          },
+          "stalled": {
+            "words": 1024,
+            "window_ps": 3933176,
+            "first_word_latency_ps": 13979,
+            "writer_full_cycles": 6035,
+            "reader_stalled_cycles": 511,
+            "ps_per_word": 3840.9921875
+          },
+          "single": {
+            "words": 0,
+            "window_ps": 0,
+            "first_word_latency_ps": 11415,
+            "writer_full_cycles": 0,
+            "reader_stalled_cycles": 0
+          },
+          "ready_fraction_of_slower_clock": 1.0
+        },
+        {
+          "phase_ps": 701,
+          "ready": {
+            "words": 1024,
+            "window_ps": 2625536,
+            "first_word_latency_ps": 11939,
+            "writer_full_cycles": 3689,
+            "reader_stalled_cycles": 0,
+            "ps_per_word": 2564.0
+          },
+          "stalled": {
+            "words": 1024,
+            "window_ps": 3933176,
+            "first_word_latency_ps": 14503,
+            "writer_full_cycles": 6036,
+            "reader_stalled_cycles": 511,
+            "ps_per_word": 3840.9921875
+          },
+          "single": {
+            "words": 0,
+            "window_ps": 0,
+            "first_word_latency_ps": 11939,
+            "writer_full_cycles": 0,
+            "reader_stalled_cycles": 0
+          },
+          "ready_fraction_of_slower_clock": 1.0
+        }
+      ],
+      "captures": [
+        {
+          "window_start_ps": 32228,
+          "window_ps": 2625536,
+          "clocks": {
+            "wclk": {
+              "rises": 4731,
+              "falls": 4730,
+              "high_fraction": 0.5008832482205539
+            },
+            "rclk": {
+              "rises": 1024,
+              "falls": 1024,
+              "high_fraction": 0.5
+            }
+          },
+          "vcd_annotated_pins": 12474,
+          "annotation_inventory_sha256": "4f9ecda1a779e17176c85baf27b7be568aab9deb2f812fb5d3c055808474bbc6",
+          "phase_ps": 177,
+          "activity_inputs_sha256": "f6a79624452422ec6274b69d511d8f9df251be86b86df6c2f7377b4eb716492b",
+          "contrast_sha256": "8d4fd14b724463a4958f44d4f48663dfff694f75ab95a5fca86957cdd793bb6b",
+          "idle": {
+            "dynamic_w": 0.011492528254,
+            "leakage_w": 0.0001404266368,
+            "accepted_writes": 0,
+            "consumed_reads": 0,
+            "initial_occupancy": 0,
+            "final_occupancy": 0,
+            "receipt_sha256": "c84c5c1aa03b65a359f8a4aad88a204197d36a93d0a4e97fd33bc44666927e45",
+            "vcd_sha256": "7e9e3a77f7199ff872f75ae8881da58e7a13de4405c9d489365cd1b50a111574"
+          },
+          "busy": {
+            "dynamic_w": 0.010415115394,
+            "leakage_w": 0.0001458820334,
+            "accepted_writes": 1016,
+            "consumed_reads": 1024,
+            "initial_occupancy": 8,
+            "final_occupancy": 0,
+            "receipt_sha256": "ab3dd04a9f4929a7ab53ae733118a7d36007d9b1ddb3a8f85098108b3799e6c9",
+            "vcd_sha256": "717d7a606a0aae86c2138cead0556f7c18ae43960de21bdd1a5a4dba0ce4e228"
+          }
+        },
+        {
+          "window_start_ps": 32752,
+          "window_ps": 2625536,
+          "clocks": {
+            "wclk": {
+              "rises": 4731,
+              "falls": 4730,
+              "high_fraction": 0.5008714411076443
+            },
+            "rclk": {
+              "rises": 1024,
+              "falls": 1024,
+              "high_fraction": 0.5
+            }
+          },
+          "vcd_annotated_pins": 12474,
+          "annotation_inventory_sha256": "4f9ecda1a779e17176c85baf27b7be568aab9deb2f812fb5d3c055808474bbc6",
+          "phase_ps": 701,
+          "activity_inputs_sha256": "f6a79624452422ec6274b69d511d8f9df251be86b86df6c2f7377b4eb716492b",
+          "contrast_sha256": "5e509d0ce197ed5d61d4b6c49049a045fb02b8994a538148b76037016938bab9",
+          "idle": {
+            "dynamic_w": 0.011492528254,
+            "leakage_w": 0.0001404266368,
+            "accepted_writes": 0,
+            "consumed_reads": 0,
+            "initial_occupancy": 0,
+            "final_occupancy": 0,
+            "receipt_sha256": "250e259fe78809cea55ee826bb9dff45172e17599bc91aa8d5d3bee00addd698",
+            "vcd_sha256": "9a9dd4886e7e6b86f1cfb42902c5e96a28b4a172990085c1eb9fc0227ddd0b18"
+          },
+          "busy": {
+            "dynamic_w": 0.010415114928,
+            "leakage_w": 0.00014588263,
+            "accepted_writes": 1016,
+            "consumed_reads": 1024,
+            "initial_occupancy": 8,
+            "final_occupancy": 0,
+            "receipt_sha256": "aba536ac747f45b9e64076cc492da34aa6ed4d4e7f34f704731bc4385f6e7b18",
+            "vcd_sha256": "63779ed783de1c4db702422fdc55bc7081325c67ccc8c8222d44075af9b4cffa"
+          }
+        }
+      ]
+    },
+    {
+      "write_period_ps": 3076,
+      "read_period_ps": 555,
+      "log_sha256": "12e6d8c92ff6643fbca3b2763a6ff005b803a9b8b91c6c8519b24fcd207f5a92",
+      "paths": {
+        "write_setup": {
+          "slack_ns": 2.531103,
+          "covered_launch_pins": 0
+        },
+        "read_setup": {
+          "slack_ns": 0.009121,
+          "covered_launch_pins": 0
+        },
+        "write_hold": {
+          "slack_ns": 0.082986,
+          "covered_launch_pins": 0
+        },
+        "read_hold": {
+          "slack_ns": 0.080683,
+          "covered_launch_pins": 0
+        },
+        "write_to_read": {
+          "slack_ns": 0.211156,
+          "covered_launch_pins": 0
+        },
+        "read_to_write": {
+          "slack_ns": 0.341304,
+          "covered_launch_pins": 0
+        },
+        "async_data": {
+          "slack_ns": 0.211156,
+          "covered_launch_pins": 512
+        },
+        "async_write_pointer": {
+          "slack_ns": 0.250324,
+          "covered_launch_pins": 4
+        },
+        "async_read_pointer": {
+          "slack_ns": 0.341304,
+          "covered_launch_pins": 4
+        }
+      },
+      "worst_slack_ns": {
+        "max": 0.009121,
+        "min": 0.021274
+      },
+      "streams": [
+        {
+          "phase_ps": 177,
+          "ready": {
+            "words": 1024,
+            "window_ps": 3149625,
+            "first_word_latency_ps": 2058,
+            "writer_full_cycles": 0,
+            "reader_stalled_cycles": 0,
+            "ps_per_word": 3075.8056640625
+          },
+          "stalled": {
+            "words": 1024,
+            "window_ps": 3151290,
+            "first_word_latency_ps": 2058,
+            "writer_full_cycles": 0,
+            "reader_stalled_cycles": 685,
+            "ps_per_word": 3077.431640625
+          },
+          "single": {
+            "words": 0,
+            "window_ps": 0,
+            "first_word_latency_ps": 2058,
+            "writer_full_cycles": 0,
+            "reader_stalled_cycles": 0
+          },
+          "ready_fraction_of_slower_clock": 1.0000631821248562
+        },
+        {
+          "phase_ps": 701,
+          "ready": {
+            "words": 1024,
+            "window_ps": 3149625,
+            "first_word_latency_ps": 2027,
+            "writer_full_cycles": 0,
+            "reader_stalled_cycles": 0,
+            "ps_per_word": 3075.8056640625
+          },
+          "stalled": {
+            "words": 1024,
+            "window_ps": 3149625,
+            "first_word_latency_ps": 2027,
+            "writer_full_cycles": 0,
+            "reader_stalled_cycles": 683,
+            "ps_per_word": 3075.8056640625
+          },
+          "single": {
+            "words": 0,
+            "window_ps": 0,
+            "first_word_latency_ps": 2027,
+            "writer_full_cycles": 0,
+            "reader_stalled_cycles": 0
+          },
+          "ready_fraction_of_slower_clock": 1.0000631821248562
+        }
+      ],
+      "captures": []
+    },
+    {
+      "write_period_ps": 555,
+      "read_period_ps": 3076,
+      "log_sha256": "9942d43da94259168ababf3b284ef431823a50ca1302c17637cb90c675288922",
+      "paths": {
+        "write_setup": {
+          "slack_ns": 0.010103,
+          "covered_launch_pins": 0
+        },
+        "read_setup": {
+          "slack_ns": 2.530121,
+          "covered_launch_pins": 0
+        },
+        "write_hold": {
+          "slack_ns": 0.082986,
+          "covered_launch_pins": 0
+        },
+        "read_hold": {
+          "slack_ns": 0.080683,
+          "covered_launch_pins": 0
+        },
+        "write_to_read": {
+          "slack_ns": 0.211156,
+          "covered_launch_pins": 0
+        },
+        "read_to_write": {
+          "slack_ns": 0.341304,
+          "covered_launch_pins": 0
+        },
+        "async_data": {
+          "slack_ns": 0.211156,
+          "covered_launch_pins": 512
+        },
+        "async_write_pointer": {
+          "slack_ns": 0.250324,
+          "covered_launch_pins": 4
+        },
+        "async_read_pointer": {
+          "slack_ns": 0.341304,
+          "covered_launch_pins": 4
+        }
+      },
+      "worst_slack_ns": {
+        "max": 0.010103,
+        "min": 0.021274
+      },
+      "streams": [
+        {
+          "phase_ps": 177,
+          "ready": {
+            "words": 1024,
+            "window_ps": 3149824,
+            "first_word_latency_ps": 11663,
+            "writer_full_cycles": 4625,
+            "reader_stalled_cycles": 0,
+            "ps_per_word": 3076.0
+          },
+          "stalled": {
+            "words": 1024,
+            "window_ps": 4718584,
+            "first_word_latency_ps": 20891,
+            "writer_full_cycles": 7452,
+            "reader_stalled_cycles": 513,
+            "ps_per_word": 4607.9921875
+          },
+          "single": {
+            "words": 0,
+            "window_ps": 0,
+            "first_word_latency_ps": 11663,
+            "writer_full_cycles": 0,
+            "reader_stalled_cycles": 0
+          },
+          "ready_fraction_of_slower_clock": 1.0
+        },
+        {
+          "phase_ps": 701,
+          "ready": {
+            "words": 1024,
+            "window_ps": 3149824,
+            "first_word_latency_ps": 12187,
+            "writer_full_cycles": 4626,
+            "reader_stalled_cycles": 0,
+            "ps_per_word": 3076.0
+          },
+          "stalled": {
+            "words": 1024,
+            "window_ps": 4718584,
+            "first_word_latency_ps": 21415,
+            "writer_full_cycles": 7453,
+            "reader_stalled_cycles": 513,
+            "ps_per_word": 4607.9921875
+          },
+          "single": {
+            "words": 0,
+            "window_ps": 0,
+            "first_word_latency_ps": 12187,
+            "writer_full_cycles": 0,
+            "reader_stalled_cycles": 0
+          },
+          "ready_fraction_of_slower_clock": 1.0
+        }
+      ],
+      "captures": [
+        {
+          "window_start_ps": 32476,
+          "window_ps": 3149824,
+          "clocks": {
+            "wclk": {
+              "rises": 5675,
+              "falls": 5675,
+              "high_fraction": 0.5009324330502276
+            },
+            "rclk": {
+              "rises": 1024,
+              "falls": 1024,
+              "high_fraction": 0.5
+            }
+          },
+          "vcd_annotated_pins": 12474,
+          "annotation_inventory_sha256": "4f9ecda1a779e17176c85baf27b7be568aab9deb2f812fb5d3c055808474bbc6",
+          "phase_ps": 177,
+          "activity_inputs_sha256": "f6a79624452422ec6274b69d511d8f9df251be86b86df6c2f7377b4eb716492b",
+          "contrast_sha256": "63811ca78ea85f812b88321c949cba14c0e8d289b9a41676a100c560e44f1cad",
+          "idle": {
+            "dynamic_w": 0.011382511351,
+            "leakage_w": 0.0001404266368,
+            "accepted_writes": 0,
+            "consumed_reads": 0,
+            "initial_occupancy": 0,
+            "final_occupancy": 0,
+            "receipt_sha256": "1e611bd922fa4d0ab2772369efbec475a2c645571c73786a6a9b7cf7b99a7809",
+            "vcd_sha256": "cacb87bea3544b61125b352b6e2b35efb03d8dcb60fd8f0d57324d898555275c"
+          },
+          "busy": {
+            "dynamic_w": 0.009952334687,
+            "leakage_w": 0.0001459128544,
+            "accepted_writes": 1016,
+            "consumed_reads": 1024,
+            "initial_occupancy": 8,
+            "final_occupancy": 0,
+            "receipt_sha256": "7bb1e2ccb0e3873296db88084ade23c935a96943c630472063f9bc38f9fb33e9",
+            "vcd_sha256": "0c86bf6a829d2eb27edce655c554033957623fea2f39a332c673d3edd1c1f341"
+          }
+        },
+        {
+          "window_start_ps": 33000,
+          "window_ps": 3149824,
+          "clocks": {
+            "wclk": {
+              "rises": 5676,
+              "falls": 5675,
+              "high_fraction": 0.5009254485329974
+            },
+            "rclk": {
+              "rises": 1024,
+              "falls": 1024,
+              "high_fraction": 0.5
+            }
+          },
+          "vcd_annotated_pins": 12474,
+          "annotation_inventory_sha256": "4f9ecda1a779e17176c85baf27b7be568aab9deb2f812fb5d3c055808474bbc6",
+          "phase_ps": 701,
+          "activity_inputs_sha256": "f6a79624452422ec6274b69d511d8f9df251be86b86df6c2f7377b4eb716492b",
+          "contrast_sha256": "50988fd63f6d49286f83e1d9181ce39bd9ee72d8c5eb1f20ab0d0d67c5c5ef54",
+          "idle": {
+            "dynamic_w": 0.011382511351,
+            "leakage_w": 0.0001404266368,
+            "accepted_writes": 0,
+            "consumed_reads": 0,
+            "initial_occupancy": 0,
+            "final_occupancy": 0,
+            "receipt_sha256": "3226d79bc7c48447931a0ac270379cf2bf63c1589c9ef9e8625ca4cc81cf8406",
+            "vcd_sha256": "9c0b53a7ecf3a9e40679c8234de379e0b91b5229c76589bf559d7ae065e2082d"
+          },
+          "busy": {
+            "dynamic_w": 0.009952335153,
+            "leakage_w": 0.0001459128398,
+            "accepted_writes": 1016,
+            "consumed_reads": 1024,
+            "initial_occupancy": 8,
+            "final_occupancy": 0,
+            "receipt_sha256": "55cb1040591ad05bf34b9c62cf3dea7f0d1bbebb8a3fec53aa2bbea3937577b2",
+            "vcd_sha256": "ba1c431ea250ab6c45c6d62388d51eb115a1862478d215b395e74c401c002450"
+          }
+        }
+      ]
+    },
+    {
+      "write_period_ps": 3076,
+      "read_period_ps": 769,
+      "log_sha256": "cf453a8085b1a48e646c5bb553bb88eaadf7395a570988be376025e4dd844a7c",
+      "paths": {
+        "write_setup": {
+          "slack_ns": 2.531103,
+          "covered_launch_pins": 0
+        },
+        "read_setup": {
+          "slack_ns": 0.223121,
+          "covered_launch_pins": 0
+        },
+        "write_hold": {
+          "slack_ns": 0.082986,
+          "covered_launch_pins": 0
+        },
+        "read_hold": {
+          "slack_ns": 0.080683,
+          "covered_launch_pins": 0
+        },
+        "write_to_read": {
+          "slack_ns": 0.425156,
+          "covered_launch_pins": 0
+        },
+        "read_to_write": {
+          "slack_ns": 0.555304,
+          "covered_launch_pins": 0
+        },
+        "async_data": {
+          "slack_ns": 0.425156,
+          "covered_launch_pins": 512
+        },
+        "async_write_pointer": {
+          "slack_ns": 0.464324,
+          "covered_launch_pins": 4
+        },
+        "async_read_pointer": {
+          "slack_ns": 0.555304,
+          "covered_launch_pins": 4
+        }
+      },
+      "worst_slack_ns": {
+        "max": 0.223121,
+        "min": 0.021274
+      },
+      "streams": [
+        {
+          "phase_ps": 177,
+          "ready": {
+            "words": 1024,
+            "window_ps": 3149824,
+            "first_word_latency_ps": 2868,
+            "writer_full_cycles": 0,
+            "reader_stalled_cycles": 0,
+            "ps_per_word": 3076.0
+          },
+          "stalled": {
+            "words": 1024,
+            "window_ps": 3149055,
+            "first_word_latency_ps": 5175,
+            "writer_full_cycles": 0,
+            "reader_stalled_cycles": 684,
+            "ps_per_word": 3075.2490234375
+          },
+          "single": {
+            "words": 0,
+            "window_ps": 0,
+            "first_word_latency_ps": 2868,
+            "writer_full_cycles": 0,
+            "reader_stalled_cycles": 0
+          },
+          "ready_fraction_of_slower_clock": 1.0
+        },
+        {
+          "phase_ps": 701,
+          "ready": {
+            "words": 1024,
+            "window_ps": 3149824,
+            "first_word_latency_ps": 2623,
+            "writer_full_cycles": 0,
+            "reader_stalled_cycles": 0,
+            "ps_per_word": 3076.0
+          },
+          "stalled": {
+            "words": 1024,
+            "window_ps": 3152131,
+            "first_word_latency_ps": 2623,
+            "writer_full_cycles": 0,
+            "reader_stalled_cycles": 684,
+            "ps_per_word": 3078.2529296875
+          },
+          "single": {
+            "words": 0,
+            "window_ps": 0,
+            "first_word_latency_ps": 2623,
+            "writer_full_cycles": 0,
+            "reader_stalled_cycles": 0
+          },
+          "ready_fraction_of_slower_clock": 1.0
+        }
+      ],
+      "captures": []
+    },
+    {
+      "write_period_ps": 769,
+      "read_period_ps": 3076,
+      "log_sha256": "985501458795c9db327cfeda35e267c4df565169e302ed0578a8a175b83d7959",
+      "paths": {
+        "write_setup": {
+          "slack_ns": 0.224103,
+          "covered_launch_pins": 0
+        },
+        "read_setup": {
+          "slack_ns": 2.530121,
+          "covered_launch_pins": 0
+        },
+        "write_hold": {
+          "slack_ns": 0.082986,
+          "covered_launch_pins": 0
+        },
+        "read_hold": {
+          "slack_ns": 0.080683,
+          "covered_launch_pins": 0
+        },
+        "write_to_read": {
+          "slack_ns": 0.425156,
+          "covered_launch_pins": 0
+        },
+        "read_to_write": {
+          "slack_ns": 0.555304,
+          "covered_launch_pins": 0
+        },
+        "async_data": {
+          "slack_ns": 0.425156,
+          "covered_launch_pins": 512
+        },
+        "async_write_pointer": {
+          "slack_ns": 0.464324,
+          "covered_launch_pins": 4
+        },
+        "async_read_pointer": {
+          "slack_ns": 0.555304,
+          "covered_launch_pins": 4
+        }
+      },
+      "worst_slack_ns": {
+        "max": 0.222719,
+        "min": 0.021274
+      },
+      "streams": [
+        {
+          "phase_ps": 177,
+          "ready": {
+            "words": 1024,
+            "window_ps": 3149824,
+            "first_word_latency_ps": 11328,
+            "writer_full_cycles": 3053,
+            "reader_stalled_cycles": 0,
+            "ps_per_word": 3076.0
+          },
+          "stalled": {
+            "words": 1024,
+            "window_ps": 4718584,
+            "first_word_latency_ps": 20556,
+            "writer_full_cycles": 5093,
+            "reader_stalled_cycles": 513,
+            "ps_per_word": 4607.9921875
+          },
+          "single": {
+            "words": 0,
+            "window_ps": 0,
+            "first_word_latency_ps": 11328,
+            "writer_full_cycles": 0,
+            "reader_stalled_cycles": 0
+          },
+          "ready_fraction_of_slower_clock": 1.0
+        },
+        {
+          "phase_ps": 701,
+          "ready": {
+            "words": 1024,
+            "window_ps": 3149824,
+            "first_word_latency_ps": 11852,
+            "writer_full_cycles": 3054,
+            "reader_stalled_cycles": 0,
+            "ps_per_word": 3076.0
+          },
+          "stalled": {
+            "words": 1024,
+            "window_ps": 4718584,
+            "first_word_latency_ps": 21080,
+            "writer_full_cycles": 5094,
+            "reader_stalled_cycles": 513,
+            "ps_per_word": 4607.9921875
+          },
+          "single": {
+            "words": 0,
+            "window_ps": 0,
+            "first_word_latency_ps": 11852,
+            "writer_full_cycles": 0,
+            "reader_stalled_cycles": 0
+          },
+          "ready_fraction_of_slower_clock": 1.0
+        }
+      ],
+      "captures": [
+        {
+          "window_start_ps": 32476,
+          "window_ps": 3149824,
+          "clocks": {
+            "wclk": {
+              "rises": 4096,
+              "falls": 4096,
+              "high_fraction": 0.5006501950585176
+            },
+            "rclk": {
+              "rises": 1024,
+              "falls": 1024,
+              "high_fraction": 0.5
+            }
+          },
+          "vcd_annotated_pins": 12474,
+          "annotation_inventory_sha256": "4f9ecda1a779e17176c85baf27b7be568aab9deb2f812fb5d3c055808474bbc6",
+          "phase_ps": 177,
+          "activity_inputs_sha256": "f6a79624452422ec6274b69d511d8f9df251be86b86df6c2f7377b4eb716492b",
+          "contrast_sha256": "4c6cb7d38c9b0074bc8daf20575b3baf3d426e4a6215283768ca26629b8368e1",
+          "idle": {
+            "dynamic_w": 0.008368253242,
+            "leakage_w": 0.0001404266368,
+            "accepted_writes": 0,
+            "consumed_reads": 0,
+            "initial_occupancy": 0,
+            "final_occupancy": 0,
+            "receipt_sha256": "be3924f3435b9977824123bc320a3beb651e255f88892c8baa2305fce0c3d667",
+            "vcd_sha256": "18300d36aed8e8955c9d8a7aef4507c5148aec1fe33ab12a7bcbc351279a394d"
+          },
+          "busy": {
+            "dynamic_w": 0.007827654015,
+            "leakage_w": 0.0001458531042,
+            "accepted_writes": 1016,
+            "consumed_reads": 1024,
+            "initial_occupancy": 8,
+            "final_occupancy": 0,
+            "receipt_sha256": "8b1cd4aa3a891dfc8a45e532f4143be422c0ad4d35116b0bc829f6fda9e220f6",
+            "vcd_sha256": "8da0e43a2607ed861607c1c99e9f35acaf50028a8573cf7115fbbde162c11797"
+          }
+        },
+        {
+          "window_start_ps": 33000,
+          "window_ps": 3149824,
+          "clocks": {
+            "wclk": {
+              "rises": 4096,
+              "falls": 4096,
+              "high_fraction": 0.5006501950585176
+            },
+            "rclk": {
+              "rises": 1024,
+              "falls": 1024,
+              "high_fraction": 0.5
+            }
+          },
+          "vcd_annotated_pins": 12474,
+          "annotation_inventory_sha256": "4f9ecda1a779e17176c85baf27b7be568aab9deb2f812fb5d3c055808474bbc6",
+          "phase_ps": 701,
+          "activity_inputs_sha256": "f6a79624452422ec6274b69d511d8f9df251be86b86df6c2f7377b4eb716492b",
+          "contrast_sha256": "3312160c3af6008a80564099bcf3e628018692e9108ea0279690ea98c509bc0b",
+          "idle": {
+            "dynamic_w": 0.008368253242,
+            "leakage_w": 0.0001404266368,
+            "accepted_writes": 0,
+            "consumed_reads": 0,
+            "initial_occupancy": 0,
+            "final_occupancy": 0,
+            "receipt_sha256": "312bc6b56bb994eb3f8ba6aff9f4781bca1323170f8acd5c3286c3c20d28232e",
+            "vcd_sha256": "9a2bc1c131b12e475e6c48cb396c45991e6b29179080ec57d7b5e9315456b649"
+          },
+          "busy": {
+            "dynamic_w": 0.007827654015,
+            "leakage_w": 0.0001458531333,
+            "accepted_writes": 1016,
+            "consumed_reads": 1024,
+            "initial_occupancy": 8,
+            "final_occupancy": 0,
+            "receipt_sha256": "d5dc877a9d8008bbab3a72ba0ddb618d3472fa9a5b410fee6aacf4820548cfc5",
+            "vcd_sha256": "1dd5fae9d7219c76ee01d8a5a54ca57169848da742da463cd38f9e6d9c9a7005"
+          }
+        }
+      ]
+    },
+    {
+      "write_period_ps": 2564,
+      "read_period_ps": 1953,
+      "log_sha256": "d223932f3f6323b601b4084dcfdccaad52bfbe347004eacd0a5aa72306a56a06",
+      "paths": {
+        "write_setup": {
+          "slack_ns": 2.019104,
+          "covered_launch_pins": 0
+        },
+        "read_setup": {
+          "slack_ns": 1.407121,
+          "covered_launch_pins": 0
+        },
+        "write_hold": {
+          "slack_ns": 0.082986,
+          "covered_launch_pins": 0
+        },
+        "read_hold": {
+          "slack_ns": 0.080683,
+          "covered_launch_pins": 0
+        },
+        "write_to_read": {
+          "slack_ns": 1.609156,
+          "covered_launch_pins": 0
+        },
+        "read_to_write": {
+          "slack_ns": 1.739304,
+          "covered_launch_pins": 0
+        },
+        "async_data": {
+          "slack_ns": 1.609156,
+          "covered_launch_pins": 512
+        },
+        "async_write_pointer": {
+          "slack_ns": 1.648324,
+          "covered_launch_pins": 4
+        },
+        "async_read_pointer": {
+          "slack_ns": 1.739304,
+          "covered_launch_pins": 4
+        }
+      },
+      "worst_slack_ns": {
+        "max": 1.359454,
+        "min": 0.021274
+      },
+      "streams": [
+        {
+          "phase_ps": 177,
+          "ready": {
+            "words": 1024,
+            "window_ps": 2626785,
+            "first_word_latency_ps": 6090,
+            "writer_full_cycles": 0,
+            "reader_stalled_cycles": 0,
+            "ps_per_word": 2565.2197265625
+          },
+          "stalled": {
+            "words": 1024,
+            "window_ps": 3003714,
+            "first_word_latency_ps": 6090,
+            "writer_full_cycles": 142,
+            "reader_stalled_cycles": 513,
+            "ps_per_word": 2933.314453125
+          },
+          "single": {
+            "words": 0,
+            "window_ps": 0,
+            "first_word_latency_ps": 6090,
+            "writer_full_cycles": 0,
+            "reader_stalled_cycles": 0
+          },
+          "ready_fraction_of_slower_clock": 0.9995245138068019
+        },
+        {
+          "phase_ps": 701,
+          "ready": {
+            "words": 1024,
+            "window_ps": 2624832,
+            "first_word_latency_ps": 6614,
+            "writer_full_cycles": 0,
+            "reader_stalled_cycles": 0,
+            "ps_per_word": 2563.3125
+          },
+          "stalled": {
+            "words": 1024,
+            "window_ps": 3003714,
+            "first_word_latency_ps": 6614,
+            "writer_full_cycles": 142,
+            "reader_stalled_cycles": 513,
+            "ps_per_word": 2933.314453125
+          },
+          "single": {
+            "words": 0,
+            "window_ps": 0,
+            "first_word_latency_ps": 6614,
+            "writer_full_cycles": 0,
+            "reader_stalled_cycles": 0
+          },
+          "ready_fraction_of_slower_clock": 1.0002682076414795
+        }
+      ],
+      "captures": []
+    },
+    {
+      "write_period_ps": 1953,
+      "read_period_ps": 2564,
+      "log_sha256": "2f27bfd49c7f2c1107799dc973b3b74dd8175557262fe846fcd7dc66ba3f7433",
+      "paths": {
+        "write_setup": {
+          "slack_ns": 1.408104,
+          "covered_launch_pins": 0
+        },
+        "read_setup": {
+          "slack_ns": 2.018121,
+          "covered_launch_pins": 0
+        },
+        "write_hold": {
+          "slack_ns": 0.082986,
+          "covered_launch_pins": 0
+        },
+        "read_hold": {
+          "slack_ns": 0.080683,
+          "covered_launch_pins": 0
+        },
+        "write_to_read": {
+          "slack_ns": 1.609156,
+          "covered_launch_pins": 0
+        },
+        "read_to_write": {
+          "slack_ns": 1.739304,
+          "covered_launch_pins": 0
+        },
+        "async_data": {
+          "slack_ns": 1.609156,
+          "covered_launch_pins": 512
+        },
+        "async_write_pointer": {
+          "slack_ns": 1.648324,
+          "covered_launch_pins": 4
+        },
+        "async_read_pointer": {
+          "slack_ns": 1.739304,
+          "covered_launch_pins": 4
+        }
+      },
+      "worst_slack_ns": {
+        "max": 1.288319,
+        "min": 0.021274
+      },
+      "streams": [
+        {
+          "phase_ps": 177,
+          "ready": {
+            "words": 1024,
+            "window_ps": 2625536,
+            "first_word_latency_ps": 9768,
+            "writer_full_cycles": 316,
+            "reader_stalled_cycles": 0,
+            "ps_per_word": 2564.0
+          },
+          "stalled": {
+            "words": 1024,
+            "window_ps": 3933176,
+            "first_word_latency_ps": 12332,
+            "writer_full_cycles": 983,
+            "reader_stalled_cycles": 511,
+            "ps_per_word": 3840.9921875
+          },
+          "single": {
+            "words": 0,
+            "window_ps": 0,
+            "first_word_latency_ps": 9768,
+            "writer_full_cycles": 0,
+            "reader_stalled_cycles": 0
+          },
+          "ready_fraction_of_slower_clock": 1.0
+        },
+        {
+          "phase_ps": 701,
+          "ready": {
+            "words": 1024,
+            "window_ps": 2625536,
+            "first_word_latency_ps": 10292,
+            "writer_full_cycles": 316,
+            "reader_stalled_cycles": 0,
+            "ps_per_word": 2564.0
+          },
+          "stalled": {
+            "words": 1024,
+            "window_ps": 3933176,
+            "first_word_latency_ps": 12856,
+            "writer_full_cycles": 983,
+            "reader_stalled_cycles": 511,
+            "ps_per_word": 3840.9921875
+          },
+          "single": {
+            "words": 0,
+            "window_ps": 0,
+            "first_word_latency_ps": 10292,
+            "writer_full_cycles": 0,
+            "reader_stalled_cycles": 0
+          },
+          "ready_fraction_of_slower_clock": 1.0
+        }
+      ],
+      "captures": []
+    }
+  ],
+  "route_inputs_sha256": {
+    "NangateOpenCellLibrary_typical.lib": "8d540a4d4cf6d09d27c87ad067857a9c0c2eeb023ab7a56e058cd3113db4e9b1",
+    "NangateOpenCellLibrary.tech.lef": "834a79295054cd4209178d1bade67c353863c47bb4b3c22ee38b862b7cec37f2",
+    "NangateOpenCellLibrary.macro.lef": "840b01e500826096d1edcc752350834da647fdbf360798f243f8122b52b357c3",
+    "fastroute.tcl": "6ee39fe360a870b0dd4731a206882d2a2b6c1e54ad8612152460e36c9e95e0dc",
+    "make_tracks.tcl": "8f8fbff8d8e0dfd232307058f6766973742e36f8f27bd1c717ea001e142cba99",
+    "setRC.tcl": "521df813bf4da9d7400df33e3f680c9a328cc720830dbfca1188083741503fa5",
+    "rcx_patterns.rules": "2f65fafbe2c704b378563c53a680b93cef080c2799997019d43df7d1e5a563e9",
+    "pulp_common_cells.sha256": "419f102345f17374cd817518b692621996ebeed543d09cc90e59deb056758794",
+    "pulp_async_fifo.sv": "60e3da38ec26f56482b0a46c86b0bb5d85941a3417c638dcc9d3e231ffac228f",
+    "pulp_physical.tcl": "36dd186005d3396f05a2a0ddc3347405775481c58cb9a7d5b52ef4716db83731",
+    "pulp_physical_constraints.tcl": "7de65c7414f4d4a2b353ed60f3c663671bb301c702e84c769719b83d8daf3bbc",
+    "pulp_physical_check.tcl": "9008a3e21655f2bfc6de0c1af0a29b19a26f88ac9ff43f4191ed957caf916da8",
+    "fifo_path_pins.py": "ed99f77151570e886aa7f0025f1d05db8f54c6120c7f2ba98067343ff085cc5d",
+    "abc_batch.sh": "6d4373cdb8c4c5853f16280813f1beb449750f77900f029117ed904900ffc164",
+    "characterize_pulp_physical.sh": "4d0b7f54224b13236979253a040e770136b9e895b30f4ef3d58001d8dc860ecd"
+  },
+  "route_tools_sha256": {
+    "sv2v": "b80a8ac6212aa72a196d9d6129cda35f16dbfa799ec61848c46321f845b6b635",
+    "yosys": "abf0f2bfe0e429e33a4f1bc38152a9305a24600757ea89a85056629b9395abd9",
+    "yosys-abc": "70abd2e69c12844c364c41d6fad18b2663b8557366e6f35cf8c902066edfde64",
+    "openroad": "97de12ce120d184548db181c3a3272ebf9345b510d1d23f61e0e798f7377d5af",
+    "python3": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41"
+  }
+}

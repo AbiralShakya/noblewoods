@@ -198,6 +198,27 @@ class Number(float):
         return format(float(self), spec)
 
 
+def exact_key(value):
+    """A hashable key equal only for inputs that price identically.
+
+    Traced numbers compare by value alone, so the key also carries their
+    slopes, labels and installed rates. Floats keep their sign through repr.
+    Unsupported values raise TypeError and callers then skip memoization.
+    """
+    if isinstance(value, Number):
+        return (Number, repr(float(value)), exact_key(value.numerator), exact_key(value.denominator),
+                frozenset(value.labels), value.opaque, exact_key(value.rate), exact_key(value.reciprocal))
+    if isinstance(value, tuple):
+        return (type(value), tuple(exact_key(item) for item in value))
+    if value is None or isinstance(value, (bool, int, str)):
+        return (type(value), value)
+    if isinstance(value, float):
+        return (float, repr(value))
+    if isinstance(value, frozenset):
+        return (frozenset, frozenset(exact_key(item) for item in value))
+    raise TypeError(f"no exact key for {type(value).__name__}")
+
+
 def _number(value):
     return value if isinstance(value, Number) else Number(value)
 

@@ -19,7 +19,7 @@ hardware:
       regions: 1
       active_banks_per_region: 32
       classes: [weight, embedding_table, kv_cache, activation, recurrent_state]
-  system: {packages: 1, ranks_per_package: 1}
+  system: {packages: 1, chips_per_package: 1}
   clock_domains:
     domains:
       array:

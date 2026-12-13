@@ -5,6 +5,7 @@ from fnmatch import fnmatchcase
 from itertools import permutations
 import re
 
+from noblewoods.chip_names import rename_fields
 from noblewoods.mappers import EvaluationError
 from noblewoods.ir import Phase
 from typing import get_args
@@ -110,7 +111,11 @@ def parse_mapping_rules(raw):
             raise MappingControlError(f"{path} must be a rule mapping")
         if not all(isinstance(key, str) for key in rule):
             raise MappingControlError(f"{path} fields must be strings")
-        unknown = set(rule) - {"op", "layers", "experts", "phase", "pool", "rank", "unit", "array", "dataflow",
+        try:
+            rule = rename_fields(rule, path, rank="chip")
+        except ValueError as exc:
+            raise MappingControlError(str(exc)) from None
+        unknown = set(rule) - {"op", "layers", "experts", "phase", "pool", "chip", "unit", "array", "dataflow",
                                "tile", "loop_order", "workspace", "register_bypass_operands", "optional"}
         if unknown:
             raise MappingControlError(f"{path}.{min(unknown)} is an unknown field")
@@ -123,8 +128,8 @@ def parse_mapping_rules(raw):
             prefix, _, slot = rule["array"].partition("/")
             if prefix != "array" or not slot.isascii() or not slot.isdecimal():
                 raise MappingControlError(f"{path}.array must be an array/N slot")
-        if "rank" in rule and (type(rule["rank"]) is not int or rule["rank"] < 0):
-            raise MappingControlError(f"{path}.rank must be a nonnegative integer")
+        if "chip" in rule and (type(rule["chip"]) is not int or rule["chip"] < 0):
+            raise MappingControlError(f"{path}.chip must be a nonnegative integer")
         if "register_bypass_operands" in rule:
             bypass = rule["register_bypass_operands"]
             if (not isinstance(bypass, (list, tuple)) or not bypass
@@ -149,7 +154,7 @@ def parse_mapping_rules(raw):
                 raise MappingControlError(f"{path}.{key} must be one of {', '.join(allowed)}")
         if type(rule.get("optional", False)) is not bool:
             raise MappingControlError(f"{path}.optional must be a boolean")
-        if not set(rule) & {"rank", "pool", "unit", "array", "dataflow", "tile", "loop_order",
+        if not set(rule) & {"chip", "pool", "unit", "array", "dataflow", "tile", "loop_order",
                             "workspace", "register_bypass_operands"}:
             raise MappingControlError(f"{path} must declare an execution scope or mapping restriction")
         rules.append((path, rule, _id_ranges(rule.get("layers"), f"{path}.layers"),
@@ -230,19 +235,19 @@ def resolve_mapping_rules(workload, hw, rules, *, ranks, pool=None, rank_slots=N
             raise MappingControlError(f"{field}.workspace names an uninstalled memory level {rule['workspace']!r}")
         if "pool" in rule and pool is None:
             raise MappingControlError(f"{field}.pool needs a named serving pool")
-        if "rank" in rule:
+        if "chip" in rule:
             if rank_slots is not None:
-                if rule["rank"] not in rank_slots:
-                    raise MappingControlError(f"{field}.rank {rule['rank']} is outside the selected physical rank scope")
-            elif rule["rank"] >= ranks:
-                raise MappingControlError(f"{field}.rank is outside the selected physical rank scope")
+                if rule["chip"] not in rank_slots:
+                    raise MappingControlError(f"{field}.chip {rule['chip']} is outside the selected chip scope")
+            elif rule["chip"] >= ranks:
+                raise MappingControlError(f"{field}.chip is outside the selected chip scope")
         for op in matches:
             if op.kind == "collective":
                 raise MappingControlError(f"{field}: {op.name!r} runs on the scheduled collective network")
             if op.kind != "matmul" and {"workspace", "register_bypass_operands"} & rule.keys():
                 raise MappingControlError(f"{field}: workspace and register_bypass_operands apply to matrix panels")
             assignment = {
-                "rank": rule.get("rank"), "pool": rule.get("pool"),
+                "rank": rule.get("chip"), "pool": rule.get("pool"),
                 "unit": rule.get("unit"), "array": int(rule["array"][6:]) if "array" in rule else None,
                 "dataflow": rule.get("dataflow"), "tile": tuple(sorted(rule.get("tile", {}).items())),
                 "order": (tuple(rule["loop_order"]),) if "loop_order" in rule else (),
@@ -303,19 +308,19 @@ def compile_expert_mapping(workload, hw, rules, pool=None, *, fmt_fallback=None,
             if "unit" in rule and rule["unit"] not in {unit.name for unit in hw.compute}:
                 raise MappingControlError(f"{field}.unit names an uninstalled compute unit {rule['unit']!r}")
             matched.add(field)
-            if "rank" in rule:
-                rank = rule["rank"]
+            if "chip" in rule:
+                rank = rule["chip"]
                 lane, shard = divmod(rank, site.expert_tp)
                 if lane >= ep or shard:
-                    raise MappingControlError(f"{field}.rank must name the first physical shard of an EP lane "
+                    raise MappingControlError(f"{field}.chip must name the first physical shard of an EP lane "
                                           "in the first replica group")
                 for expert in experts:
                     if expert in forced and forced[expert] != lane:
-                        raise MappingControlError(f"{field}.rank conflicts with the owner of expert {expert}")
+                        raise MappingControlError(f"{field}.chip conflicts with the owner of expert {expert}")
                     forced[expert] = lane
             # Rank is already executed through dispatch. Apply compute and
             # panel restrictions to each active local copy of this expert.
-            runtime_rule = {key: value for key, value in rule.items() if key != "rank"}
+            runtime_rule = {key: value for key, value in rule.items() if key != "chip"}
             runtime_rule["optional"] = True
             scoped.append((field, runtime_rule, layers, tuple((expert, expert) for expert in experts)))
         if not scoped:
@@ -323,7 +328,7 @@ def compile_expert_mapping(workload, hw, rules, pool=None, *, fmt_fallback=None,
             continue
         lanes = [[expert for expert, target in sorted(forced.items()) if target == lane] for lane in range(ep)]
         if any(len(lane) > site.experts_per_rank for lane in lanes):
-            raise MappingControlError(f"{scoped[0][0]}.rank overfills the fixed expert shard slots in {site.application!r}")
+            raise MappingControlError(f"{scoped[0][0]}.chip overfills the allocated expert shard slots in {site.application!r}")
         unplaced = []
         for lane, owned in enumerate(lanes):
             for expert in site.owned_experts(lane):

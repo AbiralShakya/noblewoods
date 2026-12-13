@@ -18,6 +18,14 @@ class MessageLeg:
         return self.hold_s + self.completion_s
 
 
+def message_hold_s(path, costs):
+    return path.get("message_service_s", float()) + costs.get(("serving_hold", None), ("", 0.0))[1] * NS
+
+
+def endpoint_standby_w(path, endpoint):
+    return path.get("range_costs", {}).get(("serving_standby", endpoint), ("", 0.0))[1]
+
+
 def message_leg(path, payload, messages):
     """External channel occupation ends before propagation and completion."""
     from noblewoods.serving_transport import wire_occupancy
@@ -27,15 +35,13 @@ def message_leg(path, payload, messages):
     def value(kind, endpoint=None):
         return costs.get((kind, endpoint), ("", 0.0))[1]
 
-    hold = wire_occupancy(path, payload) + messages * value("serving_hold") * NS
-    if "message_service_s" in path:
-        hold += messages * path["message_service_s"]
+    hold = wire_occupancy(path, payload) + messages * message_hold_s(path, costs)
     completion = messages * (path["latency_s"] + path.get("completion_delay_s", float())
                              + value("serving_completion") * NS)
     coefficient = path["energy_pj_per_bit"]
     energy = (None if payload and coefficient is None else
               (payload * BITS_PER_BYTE * (coefficient or float()) + messages * value("serving_event")) * PJ)
-    endpoint = {pool: value("serving_standby", pool) for pool in path["endpoints"]}
+    endpoint = {pool: endpoint_standby_w(path, pool) for pool in path["endpoints"]}
     return MessageLeg(hold, completion, energy, endpoint)
 
 

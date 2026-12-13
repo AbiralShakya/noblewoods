@@ -1,0 +1,443 @@
+{
+ "handshake_comparison": [
+  {
+   "bits": 8,
+   "two_phase_toggle_handoff": {
+    "area_um2": 298.452,
+    "depth": null,
+    "fill_ns": 0.0,
+    "idle_w": 0.000148451599666,
+    "ns_per_word": 13.692,
+    "pj_per_word": 0.04473546524099315
+   },
+   "cummings_style_1": {
+    "area_um2": 1500.0,
+    "depth": 8,
+    "fill_ns": 8.974,
+    "idle_w": 0.00027562092958304,
+    "ns_per_word": 2.564,
+    "pj_per_word": 0.7339997149041293
+   }
+  },
+  {
+   "bits": 32,
+   "two_phase_toggle_handoff": {
+    "area_um2": 911.544,
+    "depth": null,
+    "fill_ns": 0.0,
+    "idle_w": 0.0004567837667148571,
+    "ns_per_word": 13.692,
+    "pj_per_word": 0.17195043988626293
+   },
+   "cummings_style_1": {
+    "area_um2": 4564.285714285714,
+    "depth": 8,
+    "fill_ns": 8.974,
+    "idle_w": 0.00046390018899204294,
+    "ns_per_word": 2.564,
+    "pj_per_word": 2.8123269076240396
+   }
+  },
+  {
+   "bits": 64,
+   "two_phase_toggle_handoff": {
+    "area_um2": 1729.0,
+    "depth": null,
+    "fill_ns": 0.0,
+    "idle_w": 0.0008678933227800001,
+    "ns_per_word": 13.692,
+    "pj_per_word": 0.341570406079956
+   },
+   "cummings_style_1": {
+    "area_um2": 8650.0,
+    "depth": 8,
+    "fill_ns": 8.974,
+    "idle_w": 0.0007149392015373799,
+    "ns_per_word": 2.564,
+    "pj_per_word": 5.583429831250586
+   }
+  }
+ ],
+ "interpolation": [
+  {
+   "bits": 8,
+   "error": 0.18202867137508383,
+   "measured": 0.7339997149041293,
+   "predicted": 0.8676087077978183,
+   "quantity": "energy_pj_per_word"
+  },
+  {
+   "bits": 8,
+   "error": -0.028888888888888964,
+   "measured": 750.0,
+   "predicted": 728.3333333333333,
+   "quantity": "area_um2"
+  },
+  {
+   "bits": 8,
+   "error": -0.06862004232005592,
+   "measured": 0.00012366210782152002,
+   "predicted": 0.00011517640874942,
+   "quantity": "idle_dynamic_w"
+  },
+  {
+   "bits": 8,
+   "error": -0.04788423231308947,
+   "measured": 1.414835697e-05,
+   "predicted": 1.3470873758e-05,
+   "quantity": "leakage_w"
+  },
+  {
+   "bits": 64,
+   "error": 0.28751387722673716,
+   "measured": 5.583429831250586,
+   "predicted": 7.188743390256869,
+   "quantity": "energy_pj_per_word"
+  },
+  {
+   "bits": 64,
+   "error": -0.009556840077071471,
+   "measured": 4325.0,
+   "predicted": 4283.666666666666,
+   "quantity": "area_um2"
+  },
+  {
+   "bits": 64,
+   "error": -0.03075166536185836,
+   "measured": 0.00027563697823869003,
+   "predicted": 0.00026716068212254,
+   "quantity": "idle_dynamic_w"
+  },
+  {
+   "bits": 64,
+   "error": -0.03714913933684816,
+   "measured": 8.183262253e-05,
+   "predicted": 7.879261103333333e-05,
+   "quantity": "leakage_w"
+  }
+ ],
+ "latency": [
+  {
+   "bounds_ns": [
+    6.0,
+    8.0
+   ],
+   "depth": 4,
+   "measured_ns": 6.57,
+   "measured_read_periods": 3.285,
+   "predicted_ns": 7.0,
+   "read_ghz": 0.5,
+   "write_ghz": 0.2875215641173088
+  },
+  {
+   "bounds_ns": [
+    6.0,
+    8.0
+   ],
+   "depth": 4,
+   "measured_ns": 7.383,
+   "measured_read_periods": 3.6915,
+   "predicted_ns": 7.0,
+   "read_ghz": 0.5,
+   "write_ghz": 0.39001560062402496
+  },
+  {
+   "bounds_ns": [
+    6.0,
+    8.0
+   ],
+   "depth": 4,
+   "measured_ns": 6.1770000000000005,
+   "measured_read_periods": 3.0885000000000002,
+   "predicted_ns": 7.0,
+   "read_ghz": 0.5,
+   "write_ghz": 0.5
+  },
+  {
+   "bounds_ns": [
+    6.0,
+    8.0
+   ],
+   "depth": 4,
+   "measured_ns": 6.05,
+   "measured_read_periods": 3.025,
+   "predicted_ns": 7.0,
+   "read_ghz": 0.5,
+   "write_ghz": 0.8756567425569177
+  },
+  {
+   "bounds_ns": [
+    6.0,
+    8.0
+   ],
+   "depth": 8,
+   "measured_ns": 6.57,
+   "measured_read_periods": 3.285,
+   "predicted_ns": 7.0,
+   "read_ghz": 0.5,
+   "write_ghz": 0.2875215641173088
+  },
+  {
+   "bounds_ns": [
+    6.0,
+    8.0
+   ],
+   "depth": 8,
+   "measured_ns": 7.383,
+   "measured_read_periods": 3.6915,
+   "predicted_ns": 7.0,
+   "read_ghz": 0.5,
+   "write_ghz": 0.39001560062402496
+  },
+  {
+   "bounds_ns": [
+    6.0,
+    8.0
+   ],
+   "depth": 8,
+   "measured_ns": 6.1770000000000005,
+   "measured_read_periods": 3.0885000000000002,
+   "predicted_ns": 7.0,
+   "read_ghz": 0.5,
+   "write_ghz": 0.5
+  },
+  {
+   "bounds_ns": [
+    6.0,
+    8.0
+   ],
+   "depth": 8,
+   "measured_ns": 6.05,
+   "measured_read_periods": 3.025,
+   "predicted_ns": 7.0,
+   "read_ghz": 0.5,
+   "write_ghz": 0.8756567425569177
+  },
+  {
+   "bounds_ns": [
+    6.0,
+    8.0
+   ],
+   "depth": 16,
+   "measured_ns": 6.57,
+   "measured_read_periods": 3.285,
+   "predicted_ns": 7.0,
+   "read_ghz": 0.5,
+   "write_ghz": 0.2875215641173088
+  },
+  {
+   "bounds_ns": [
+    6.0,
+    8.0
+   ],
+   "depth": 16,
+   "measured_ns": 7.383,
+   "measured_read_periods": 3.6915,
+   "predicted_ns": 7.0,
+   "read_ghz": 0.5,
+   "write_ghz": 0.39001560062402496
+  },
+  {
+   "bounds_ns": [
+    6.0,
+    8.0
+   ],
+   "depth": 16,
+   "measured_ns": 6.1770000000000005,
+   "measured_read_periods": 3.0885000000000002,
+   "predicted_ns": 7.0,
+   "read_ghz": 0.5,
+   "write_ghz": 0.5
+  },
+  {
+   "bounds_ns": [
+    6.0,
+    8.0
+   ],
+   "depth": 16,
+   "measured_ns": 6.05,
+   "measured_read_periods": 3.025,
+   "predicted_ns": 7.0,
+   "read_ghz": 0.5,
+   "write_ghz": 0.8756567425569177
+  }
+ ],
+ "mtbf": [
+  {
+   "clock_ghz": 0.25,
+   "mtbf_years": {
+    "1": 0.0,
+    "2": 5.154089530325526e+279,
+    "3": Infinity
+   },
+   "stages": 2
+  },
+  {
+   "clock_ghz": 0.5,
+   "mtbf_years": {
+    "1": 0.0,
+    "2": 3.5895180866469056e+130,
+    "3": 2.727738372368923e+275
+   },
+   "stages": 2
+  },
+  {
+   "clock_ghz": 1.0,
+   "mtbf_years": {
+    "1": 0.0,
+    "2": 4.7363986007932934e+55,
+    "3": 1.8997082153212624e+126
+   },
+   "stages": 2
+  },
+  {
+   "clock_ghz": 2.0,
+   "mtbf_years": {
+    "1": 0.0,
+    "2": 8.602492399201183e+17,
+    "3": 2.5066805949339905e+51
+   },
+   "stages": 2
+  },
+  {
+   "clock_ghz": 3.0,
+   "mtbf_years": {
+    "1": 0.0,
+    "2": 159534.19835190487,
+    "3": 1.9397265522308788e+26
+   },
+   "stages": 2
+  },
+  {
+   "clock_ghz": 4.0,
+   "mtbf_years": {
+    "1": 0.0,
+    "2": 0.057967200739834274,
+    "3": 45527630975850.266
+   },
+   "stages": 3
+  }
+ ],
+ "rate": [
+  {
+   "depth": 4,
+   "derived_depth": 8,
+   "error": -0.01839500860585186,
+   "measured_words_per_ns": 0.21253632212536322,
+   "predicted_words_per_ns": 0.20862671465081106,
+   "read_ghz": 0.5,
+   "slower_clock_ghz": 0.2875215641173088,
+   "write_ghz": 0.2875215641173088
+  },
+  {
+   "depth": 4,
+   "derived_depth": 8,
+   "error": 0.04173187679979984,
+   "measured_words_per_ns": 0.2403755868544601,
+   "predicted_words_per_ns": 0.25040691123075,
+   "read_ghz": 0.5,
+   "slower_clock_ghz": 0.39001560062402496,
+   "write_ghz": 0.39001560062402496
+  },
+  {
+   "depth": 4,
+   "derived_depth": 8,
+   "error": 0.0,
+   "measured_words_per_ns": 0.2857142857142857,
+   "predicted_words_per_ns": 0.2857142857142857,
+   "read_ghz": 0.5,
+   "slower_clock_ghz": 0.5,
+   "write_ghz": 0.5
+  },
+  {
+   "depth": 4,
+   "derived_depth": 8,
+   "error": -0.02459193416386296,
+   "measured_words_per_ns": 0.3729060451565914,
+   "predicted_words_per_ns": 0.36373556424479403,
+   "read_ghz": 0.5,
+   "slower_clock_ghz": 0.5,
+   "write_ghz": 0.8756567425569177
+  },
+  {
+   "depth": 8,
+   "derived_depth": 8,
+   "error": 0.0001482533064978142,
+   "measured_words_per_ns": 0.287478944413251,
+   "predicted_words_per_ns": 0.2875215641173088,
+   "read_ghz": 0.5,
+   "slower_clock_ghz": 0.2875215641173088,
+   "write_ghz": 0.2875215641173088
+  },
+  {
+   "depth": 8,
+   "derived_depth": 8,
+   "error": 0.00017672581903283024,
+   "measured_words_per_ns": 0.38994668697638996,
+   "predicted_words_per_ns": 0.39001560062402496,
+   "read_ghz": 0.5,
+   "slower_clock_ghz": 0.39001560062402496,
+   "write_ghz": 0.39001560062402496
+  },
+  {
+   "depth": 8,
+   "derived_depth": 8,
+   "error": 0.0,
+   "measured_words_per_ns": 0.5,
+   "predicted_words_per_ns": 0.5,
+   "read_ghz": 0.5,
+   "slower_clock_ghz": 0.5,
+   "write_ghz": 0.5
+  },
+  {
+   "depth": 8,
+   "derived_depth": 8,
+   "error": 0.0,
+   "measured_words_per_ns": 0.5,
+   "predicted_words_per_ns": 0.5,
+   "read_ghz": 0.5,
+   "slower_clock_ghz": 0.5,
+   "write_ghz": 0.8756567425569177
+  },
+  {
+   "depth": 16,
+   "derived_depth": 8,
+   "error": 0.0001482533064978142,
+   "measured_words_per_ns": 0.287478944413251,
+   "predicted_words_per_ns": 0.2875215641173088,
+   "read_ghz": 0.5,
+   "slower_clock_ghz": 0.2875215641173088,
+   "write_ghz": 0.2875215641173088
+  },
+  {
+   "depth": 16,
+   "derived_depth": 8,
+   "error": 0.00017672581903283024,
+   "measured_words_per_ns": 0.38994668697638996,
+   "predicted_words_per_ns": 0.39001560062402496,
+   "read_ghz": 0.5,
+   "slower_clock_ghz": 0.39001560062402496,
+   "write_ghz": 0.39001560062402496
+  },
+  {
+   "depth": 16,
+   "derived_depth": 8,
+   "error": 0.0,
+   "measured_words_per_ns": 0.5,
+   "predicted_words_per_ns": 0.5,
+   "read_ghz": 0.5,
+   "slower_clock_ghz": 0.5,
+   "write_ghz": 0.5
+  },
+  {
+   "depth": 16,
+   "derived_depth": 8,
+   "error": 0.0,
+   "measured_words_per_ns": 0.5,
+   "predicted_words_per_ns": 0.5,
+   "read_ghz": 0.5,
+   "slower_clock_ghz": 0.5,
+   "write_ghz": 0.8756567425569177
+  }
+ ]
+}

@@ -1,0 +1,80 @@
+# Hypothetical silicon-interposer package with an indium thermal interface.
+hardware:
+  extends: fabric_hbm
+  clock_domains: {crossing: four_phase_handshake}
+  floorplan: ../floorplans/hbm.yaml
+  tiers:
+    - name: hbm
+      technology: hbm3_24gib_8high
+      dram_timing_overrides:
+        refresh_mode: per_bank
+        timings_ns: {tRFC_all: 410, tRFC_bank: 240}
+        source:
+          document: https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A
+          location: JESD238A Table 93, per-bank refresh command period for a 24 Gibit die.
+        temperature:
+          bands: [{up_to_c: 85, code: "00"}]
+          source: >-
+            Design temperature ceiling for the hypothetical HBM3 devices.
+            The TEMP field to refresh interval mapping is in JESD238A §6.6.1 Table 44.
+  thermal:
+    model: hotspot
+    ambient_c: 30
+    transient:
+      samples: 12
+      grid_short_side: 8
+      copper_links: [logic_controller_to_bank]
+      materials:
+        silicon:
+          vhc_j_per_m3k: 1630300
+          k_by_c: [[26.85, 148], [76.85, 119], [126.85, 98.9], [226.85, 76.2]]
+          source: >-
+            Ho, Powell and Liley, J. Phys. Chem. Ref. Data 1 (1972), recommended silicon table
+            https://srd.nist.gov/jpcrdreprint/1.3253100.pdf#page=117.
+            Room-temperature capacity from 2329 kg/m³ times 700 J/(kg K),
+            https://www.ioffe.ru/SVA/NSM/Semicond/Si/basic.html and
+            https://www.ioffe.ru/SVA/NSM/Semicond/Si/thermal.html.
+        copper:
+          vhc_j_per_m3k: 3423392
+          k_by_c: [[26.85, 386], [126.85, 383], [226.85, 379]]
+          source: >-
+            Hust and Lankford, NBSIR 84-3007, Table 2.4.1, RRR 30
+            https://nvlpubs.nist.gov/nistpubs/Legacy/IR/nbsir84-3007.pdf#page=34.
+            Capacity from 8890 kg/m³ (NBS Handbook 100 §3) times 385.08348 J/(kg K)
+            (NIST-JANAF solid Shomate equation at 298.15 K divided by 0.063546 kg/mol)
+            https://webbook.nist.gov/cgi/cbook.cgi?ID=C7440508&Mask=2.
+        oxide:
+          vhc_j_per_m3k: 1694000
+          k_by_c: [[26.85, 1.38], [76.85, 1.45], [126.85, 1.51]]
+          source: >-
+            Bulk fused silica proxy for the oxide paths. NSRDS-NBS 8 Table 14,
+            clear fused quartz column, https://nvlpubs.nist.gov/nistpubs/legacy/nsrds/nbsnsrds8.pdf#page=82.
+            Capacity from 2200 kg/m³ times 770 J/(kg K) at 25 °C, Corning HPFS
+            thermal and mechanical properties table
+            https://www.dynasilfusedsilica.com/assets/Corning-HPFS-7979-7980-8655.pdf#page=3.
+        fill:
+          vhc_j_per_m3k: 1184.11118
+          k_by_c: [[26.85, 0.02624], [76.85, 0.03003], [126.85, 0.03365], [226.85, 0.04038]]
+          source: >-
+            Air at atmospheric pressure, Transport Canada TP 15499E Table B.1.
+            Capacity uses 1.1774 kg/m³ times 1005.7 J/(kg K) at 300 K.
+            https://publications.gc.ca/collections/collection_2023/tc/T44-3-26-2021-1-eng.pdf#page=106.
+        tim:
+          vhc_j_per_m3k: 1700900
+          k_by_c: [[26.85, 81.6], [76.85, 77.8], [126.85, 74.5]]
+          source: >-
+            Bulk indium film with ideal contacts. Ho, Powell and Liley, Table 73,
+            https://srd.nist.gov/JPCRD/jpcrdS1Vol3.pdf#page=361.
+            Capacity uses 7300 kg/m³ times 233 J/(kg K), Physical Constants of Pure Indium, p. 1,
+            https://www.indium.com/wp-content/uploads/2025/03/Physical-Constants-of-Pure-Indium-APPNOTE-97532-A4-R7-1.pdf.
+asserted:
+  memory.hbm.read_window.slots:
+    value: 4096
+    source: Hypothetical design allocates 128 KiB of controller SRAM in 32 B HBM transactions.
+    scope: hbm
+workload:
+  model: causal_attention.json
+placement:
+  - {class: kv_cache, level: hbm}
+options:
+  estimate_range: false

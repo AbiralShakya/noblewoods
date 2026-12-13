@@ -229,6 +229,14 @@ def logic_profile(name: str, *, array_count: int | None = None,
             "scope": "Nominal installed ceiling across all vector banks.",
             "source": vector["assumptions"]["vector_rates.exp"],
         },
+        "vector_ingress": {
+            "unit": vector["name"], "operation": "fma",
+            "operands_per_operation": openroad_vector.FMA_SOURCE_OPERANDS, "element_bits": FORMAT_BITS["fp32"],
+            "peak_bytes_per_s": count * vector["vector_rates"]["fma"] * openroad_vector.FMA_SOURCE_OPERANDS
+            * FORMAT_BITS["fp32"] / BITS_PER_BYTE * clock_hz,
+            "derivation": "vector_rates.fma per tile × FMA source operands × FP32 element width × logic clock × tiles",
+            "scope": "Each issuing FPnew FMA lane reads its three FP32 source operands per cycle, the rate the "
+                     "vector compute model issues at."},
         "ingress": {"rows_per_cycle": rows_per_cycle, "tile_load_cycles": rows // rows_per_cycle,
                     "per_array_bytes_per_s": per_array_ingress,
                     "peak_bytes_per_s": {f: count * rate for f, rate in per_array_ingress.items()},

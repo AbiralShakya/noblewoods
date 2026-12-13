@@ -71,12 +71,37 @@ class StepTiming:
     seconds: float
     energy_j: float | None
     completion_delay_s: float = 0
+    # Offsets, spans and joules of independently priced work within the visit.
+    energy_intervals: tuple[tuple[float, float, float | None], ...] = ()
+    payload_bytes: float | None = None
 
     def __post_init__(self):
         _number(self.seconds, "stage service seconds", positive=True)
         if self.energy_j is not None:
             _number(self.energy_j, "stage energy")
         _number(self.completion_delay_s, "stage completion delay")
+
+
+@dataclass(frozen=True)
+class PipelineVisit:
+    """One charged visit and the mailbox ownership it changes."""
+
+    seconds: float
+    energy_j: float | None
+    resources: tuple[str, ...]
+    parents: tuple[int, ...]
+    mailbox_owner: tuple[str, int]
+    deposit: str | None = None
+    releases_mailbox: bool = False
+    emission_positions: tuple[int, ...] = ()
+
+
+@dataclass(frozen=True)
+class PipelineTiming:
+    """Replica-local visit graph for one batch."""
+
+    visits: tuple[PipelineVisit, ...]
+    cooldown_s: float
 
 
 @dataclass(frozen=True)
@@ -90,6 +115,7 @@ class Resource:
     idle_watts_per_replica: float | None = 0
     max_resident_requests_per_replica: int | None = None
     standby_watts_per_replica: float = 0
+    idle_during_service: bool = False
 
     def __post_init__(self):
         _positive_int(self.replicas, "resource replicas")
@@ -121,11 +147,15 @@ StageKey = str | TransferLeg
 class Stage:
     name: StageKey
     resource: str
-    timing: Callable[[tuple[StageRequest, ...]], StepTiming]
+    timing: Callable[[tuple[StageRequest, ...]], StepTiming | PipelineTiming]
     additional_resources: tuple[str, ...] = ()
     max_batch_size: int | None = None
     release_resources: tuple[str, ...] = ()
     reserve_resources: tuple[str, ...] = ()
+    pipeline: bool = False
+    exclusive_pipeline: bool = False
+    bind_batch: bool = False
+    unbind_batch: bool = False
 
     @property
     def resources(self) -> tuple[str, ...]:
@@ -246,6 +276,9 @@ class ServingMetrics:
     resource_busy_seconds: dict[str, float]
     output_emissions_by_stage: dict[StageKey, int]
     inactive_positions_by_stage: dict[StageKey, int]
+    pipeline_replica_seconds: dict[str, float]
+    pipeline_cooldown_seconds: dict[str, float]
+    transfer_service_by_stage: dict[StageKey, dict[str, float | None]]
 
 
 @dataclass(frozen=True)
@@ -296,6 +329,21 @@ class _Available:
     admissions: dict[str, int]
 
 
+@dataclass
+class _PipelineCall:
+    name: StageKey
+    replica: int
+    ticket: int
+    work: tuple[_Work, ...]
+    requests: tuple[_Request, ...]
+    timing: PipelineTiming
+    children: list[list[int]]
+    pending: list[int]
+    remaining: int
+    emits: bool
+    first: bool
+
+
 class _Simulation:
     def __init__(self, plan, policy, duration_s, warmup_s):
         self.plan = plan
@@ -323,6 +371,13 @@ class _Simulation:
         self.observed: list[_Request] = []
         self.emitted = 0
         self.service_energy = 0.0
+        self.pipeline_calls = Counter()
+        self.pipeline_started = {}
+        self.pipeline_busy = Counter()
+        self.pipeline_cooldown = Counter()
+        self.transfer_service = {}
+        self.pipeline_ready = {}
+        self.mailboxes = {}
 
     def _event(self, when, callback, *args):
         if when < self.duration_s:
@@ -347,20 +402,21 @@ class _Simulation:
             if name in self.resident and index is not None:
                 self.resident[name][index] -= 1
 
-    def _emit(self, when, request, name):
+    def _emit(self, when, request, name, *, release=True):
         if request.generated == 0:
             request.first_s = when
         request.generated += 1
         request.last_s = when
-        if request.generated == request.demand.output_tokens:
+        if release and request.generated == request.demand.output_tokens:
             self._release_residency(request, tuple(request.replicas))
         if when >= self.warmup_s:
             self.emitted += 1
             self.emissions[name] += 1
 
-    def _advance(self, when, work):
+    def _advance(self, when, work, *, emitted=False, first=False):
         name = work.route[0]
-        returning = self.plan.stages[name].release_resources
+        stage = self.plan.stages[name]
+        returning = stage.release_resources
         if returning:
             for request in work.requests:
                 self._release_residency(request, returning)
@@ -376,12 +432,18 @@ class _Simulation:
             if all(row.generated == row.demand.output_tokens for row in work.requests):
                 return
         if len(work.route) > 1:
-            self._enqueue(when, work.requests, work.route[1:], cohort=work.cohort)
+            if stage.unbind_batch and not self.static:
+                for request in work.requests:
+                    self._enqueue(when, (request,), work.route[1:])
+            else:
+                self._enqueue(when, work.requests, work.route[1:], cohort=work.cohort)
             return
 
         remaining = False
-        first = False
         for request in work.requests:
+            if emitted:
+                remaining |= request.generated < request.demand.output_tokens
+                continue
             if request.generated == request.demand.output_tokens:
                 continue
             if request.generated == 0:
@@ -415,6 +477,8 @@ class _Simulation:
                     index for index in replicas[name]
                     if self.resident[name][index] + admissions[name] <= cap
                 }
+            if self.pipeline_calls and name in stage.resources and (not stage.pipeline or stage.exclusive_pipeline):
+                replicas[name] = {index for index in replicas[name] if not self.pipeline_calls[name, index]}
             if not replicas[name]:
                 return None
         return _Available(replicas, admissions)
@@ -491,36 +555,147 @@ class _Simulation:
             self.widths[name][len(requests)] += 1
             self.inactive[name] += sum(not row.active for row in batch)
         timing = stage.timing(batch)
+        for resource, index in dispatch.slots.items():
+            self._pin(resource, index, requests)
+        for key in dispatch.keys:
+            del self.pending[name][key]
+        if not self.pending[name]:
+            del self.pending[name]
+        if stage.pipeline and isinstance(timing, PipelineTiming):
+            self._start_pipeline(now, name, dispatch, requests, timing)
+            return
         if not isinstance(timing, StepTiming):
             raise ValueError(f"stage {name!r} timing must return StepTiming")
         end = now + timing.seconds
         if not isfinite(end) or end <= now:
             raise ValueError(f"stage {name!r} service time cannot advance the simulation clock")
-        overlap = max(0.0, min(end, self.duration_s) - max(now, self.warmup_s))
-        if self.service_energy is not None and overlap:
-            self.service_energy = (None if timing.energy_j is None else
-                                   self.service_energy + timing.energy_j * min(1.0, overlap / timing.seconds))
-        for resource, index in dispatch.slots.items():
-            self._pin(resource, index, requests)
         occupied = {resource: dispatch.slots[resource] for resource in stage.resources}
-        for resource, index in occupied.items():
-            self.free[resource].remove(index)
-            self.busy_s[resource] += overlap
-        for key in dispatch.keys:
-            del self.pending[name][key]
-        if not self.pending[name]:
-            del self.pending[name]
-
-        self._event(end, self._release, occupied)
+        charged = self._occupy(now, end, timing.seconds, timing.energy_j, occupied, timing.energy_intervals)
+        if timing.payload_bytes is not None:
+            ledger = self.transfer_service.setdefault(name, dict(started_payload_bytes=0.0, occupied_seconds=0.0,
+                                                                service_energy_j=0.0))
+            if self.warmup_s <= now < self.duration_s:
+                ledger["started_payload_bytes"] += timing.payload_bytes
+            ledger["occupied_seconds"] += self._window_overlap(now, end)
+            previous = ledger["service_energy_j"]
+            ledger["service_energy_j"] = None if None in (charged, previous) else previous + charged
         completion = end + timing.completion_delay_s
-        if self.static:
+        if self.static or stage.bind_batch:
             self._event(completion, self._advance, _Work(requests, dispatch.work[0].route, now, True))
         else:
             for work in dispatch.work:
                 self._event(completion, self._advance, work)
 
+    def _window_overlap(self, start, end):
+        return max(0.0, min(end, self.duration_s) - max(start, self.warmup_s))
+
+    def _window_energy(self, start, span, energy):
+        overlap = self._window_overlap(start, start + span)
+        if span:
+            return 0.0 if not overlap else None if energy is None else energy * min(1.0, overlap / span)
+        return energy if self.warmup_s <= start < self.duration_s else 0.0
+
+    def _occupy(self, now, end, seconds, energy, occupied, energy_intervals=()):
+        overlap = self._window_overlap(now, end)
+        clipped = [self._window_energy(now + offset, span, joules)
+                   for offset, span, joules in energy_intervals or ((0.0, seconds, energy),)]
+        charged = None if None in clipped else sum(clipped)
+        self.service_energy = (None if None in (self.service_energy, charged) else self.service_energy + charged)
+        for resource, index in occupied.items():
+            self.free[resource].remove(index)
+            self.busy_s[resource] += overlap
+        self._event(end, self._release, occupied)
+        return charged
+
+    def _start_pipeline(self, now, name, dispatch, requests, timing):
+        stage = self.plan.stages[name]
+        replica = dispatch.slots[stage.resource]
+        key = stage.resource, replica
+        if not self.pipeline_calls[key]:
+            self.pipeline_started[key] = now
+        self.pipeline_calls[key] += 1
+        children = [[] for _ in timing.visits]
+        pending = [len(visit.parents) for visit in timing.visits]
+        for child, visit in enumerate(timing.visits):
+            for parent in visit.parents:
+                children[parent].append(child)
+        call = _PipelineCall(name, replica, dispatch.keys[0], dispatch.work, requests, timing, children, pending,
+                             len(pending), len(dispatch.work[0].route) == 1,
+                             any(row.generated == 0 for row in requests))
+        for index, count in enumerate(pending):
+            if not count:
+                self.pipeline_ready[call.ticket, index] = call
+
+    def _visit_choices(self):
+        for (ticket, index), call in self.pipeline_ready.items():
+            visit = call.timing.visits[index]
+            if any(call.replica not in self.free[name] for name in visit.resources):
+                continue
+            stage, wave = visit.mailbox_owner
+            owner = ticket, wave
+            if self.mailboxes.get((stage, call.replica), owner) != owner:
+                continue
+            if visit.deposit is not None and (visit.deposit, call.replica) in self.mailboxes:
+                continue
+            yield self.priority.get(call.name, len(self.priority)), ticket, index
+
+    def _start_visit(self, now, ticket, index):
+        call = self.pipeline_ready.pop((ticket, index))
+        visit = call.timing.visits[index]
+        stage, wave = visit.mailbox_owner
+        self.mailboxes[stage, call.replica] = ticket, wave
+        if visit.deposit is not None:
+            self.mailboxes[visit.deposit, call.replica] = ticket, wave
+        end = now + visit.seconds
+        if not isfinite(end) or (visit.seconds and end <= now):
+            raise ValueError(f"stage {call.name!r} visit cannot advance the simulation clock")
+        self._occupy(now, end, visit.seconds, visit.energy_j, dict.fromkeys(visit.resources, call.replica))
+        self._event(end, self._finish_visit, call, index)
+
+    def _finish_visit(self, when, call, index):
+        visit = call.timing.visits[index]
+        if visit.releases_mailbox:
+            del self.mailboxes[visit.mailbox_owner[0], call.replica]
+        if call.emits:
+            for position in visit.emission_positions:
+                request = call.requests[position]
+                if request.generated < request.demand.output_tokens:
+                    first = request.generated == 0
+                    self._emit(when, request, call.name, release=not self.static)
+                    if not self.static:
+                        self._advance(when, call.work[position], emitted=True, first=first)
+        for child in call.children[index]:
+            call.pending[child] -= 1
+            if not call.pending[child]:
+                self.pipeline_ready[call.ticket, child] = call
+        call.remaining -= 1
+        if not call.remaining:
+            available = when + call.timing.cooldown_s
+            resource = self.plan.stages[call.name].resource
+            self.pipeline_cooldown[resource] += self._window_overlap(when, available)
+            self._event(available, self._finish_pipeline, call)
+
+    def _finish_pipeline(self, when, call):
+        stage = self.plan.stages[call.name]
+        key = stage.resource, call.replica
+        self.pipeline_calls[key] -= 1
+        if not self.pipeline_calls[key]:
+            del self.pipeline_calls[key]
+            self.pipeline_busy[stage.resource] += self._window_overlap(self.pipeline_started.pop(key), when)
+        # A static cohort keeps all its allocated slots until it drains,
+        # including positions that have become inactive.
+        if self.static and call.emits and all(row.generated == row.demand.output_tokens for row in call.requests):
+            for row in call.requests:
+                self._release_residency(row, tuple(row.replicas))
+        if self.static:
+            work = _Work(call.requests, call.work[0].route, when, True)
+            self._advance(when, work, emitted=call.emits, first=call.first)
+        elif not call.emits:
+            for work in call.work:
+                self._advance(when, work)
+
     def _service_ready(self, now):
-        while self.pending:
+        while self.pending or self.pipeline_ready:
             candidates = []
             deadlines = []
             for name, queue in self.pending.items():
@@ -529,9 +704,14 @@ class _Simulation:
                     candidates.append((self.priority.get(name, len(self.priority)), candidate.keys[0], name, candidate))
                 if deadline is not None:
                     deadlines.append(deadline)
-            if not candidates:
+            visit = min(self._visit_choices(), default=None)
+            start = min(candidates, default=None)
+            if visit is not None and (start is None or visit[:2] < start[:2]):
+                self._start_visit(now, visit[1], visit[2])
+                continue
+            if start is None:
                 return min(deadlines, default=self.duration_s)
-            _, _, name, dispatch = min(candidates)
+            _, _, name, dispatch = start
             self._start(now, name, dispatch)
         return self.duration_s
 
@@ -569,13 +749,17 @@ class _Simulation:
                 passed_output += request.generated
         idle = []
         for name, row in self.plan.resources.items():
-            seconds = max(0.0, row.replicas * self.interval - self.busy_s[name])
+            busy = 0 if row.idle_during_service else self.busy_s[name]
+            seconds = max(0.0, row.replicas * self.interval - busy)
             idle.append(None if seconds and row.idle_watts_per_replica is None
                         else (row.idle_watts_per_replica or 0) * seconds
                         + row.standby_watts_per_replica * row.replicas * self.interval)
         idle = None if None in idle else fsum(idle)
         energy = None if self.service_energy is None or idle is None else self.service_energy + idle
         arrivals = len(self.observed)
+        pipeline_busy = self.pipeline_busy.copy()
+        for (resource, _), start in self.pipeline_started.items():
+            pipeline_busy[resource] += self._window_overlap(start, self.duration_s)
         return ServingMetrics(
             arrival_rate_rps=arrival_rate, measurement_s=self.interval,
             arrivals=arrivals, completed_requests=completed, censored_requests=arrivals - completed,
@@ -598,6 +782,8 @@ class _Simulation:
             resource_busy_seconds=self.busy_s,
             output_emissions_by_stage=self.emissions,
             inactive_positions_by_stage=self.inactive,
+            pipeline_replica_seconds=dict(pipeline_busy), pipeline_cooldown_seconds=dict(self.pipeline_cooldown),
+            transfer_service_by_stage=self.transfer_service,
         )
 
 

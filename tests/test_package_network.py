@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from model_fixtures import compact_expert_decode, full_workload
+from model_fixtures import COMPACT_DECODER, compact_expert_decode, full_workload
 from noblewoods.backends import hotspot
 from noblewoods.backends.builtin import HotSpotThermal
 from noblewoods.cli import main
@@ -82,12 +82,38 @@ def test_package_network_example_cli_and_json_agree(tmp_path, capsys):
     assert data["results"]["feasible"]
     assert data["results"]["step_time_s"] >= data["constraints"]["physical_floor"]["seconds"]
     assert "conditional channel and endpoint budgets" in console
+    assert "ports/chip" in console
+    assert data["hardware"]["chips_per_package"] == data["hardware"]["ranks_per_package"]
+    for level in data["hardware"]["network_levels"].values():
+        assert level["links_per_chip"] == level["ports"]
     schedule = data["constraints"]["collective_schedules"]["reduce"]
     assert schedule["selected_policy"] == "hierarchical"
     assert f"all_reduce {schedule['selected_policy']} ×1" in console
     for name, path in data["constraints"]["collective_path_per_rank"].items():
         assert f"{name} per active rank  {path['wire_bytes']:g} hop B" in console
     assert "Compute packages and memory only" in console
+
+
+def test_deprecated_chip_inputs_preserve_the_compiled_network(capsys):
+    config = load_yaml(Path("examples/systems/package_network_hardware.yaml"))
+    expected = hardware_from_dict(config)
+    system = config["system"]
+    system["ranks_per_package"] = system.pop("chips_per_package")
+    first = system["network_levels"][0]
+    first["links_per_rank"] = first.pop("links_per_chip")
+
+    actual = hardware_from_dict(config)
+    assert actual.system == expected.system
+    assert actual.links == expected.links
+    assert capsys.readouterr().err.splitlines() == [
+        "Deprecation: hardware.system.ranks_per_package; use hardware.system.chips_per_package.",
+        "Deprecation: hardware.system.network_levels[0].links_per_rank; "
+        "use hardware.system.network_levels[0].links_per_chip.",
+    ]
+    assert "ranks_per_package" in system and "links_per_rank" in first
+    first["links_per_chip"] = first["links_per_rank"]
+    with pytest.raises(ValueError, match=r"network_levels\[0\].links_per_chip: specify only links_per_chip"):
+        hardware_from_dict(config)
 
 
 def test_declared_and_characterized_hosts_compile_the_same_network():
@@ -112,7 +138,7 @@ def test_uplink_reach_and_joint_package_edge_are_checked():
         hardware_from_dict(config)
     system["network_levels"][2]["fat_tree"]["length_mm"] = 100
     system["network_attachments"]["copper"]["line_gbps_per_mm"] = 1
-    with pytest.raises(ValueError, match="links_per_rank.*contiguous edge"):
+    with pytest.raises(ValueError, match="links_per_chip.*contiguous edge"):
         hardware_from_dict(config)
 
 
@@ -189,49 +215,108 @@ def test_direct_links_preserve_wrap_connectivity_and_renaming():
 
 def test_schema_refuses_switch_radix_used_by_rank_stripes():
     first = {"name": "board", "group_size": 4, "topology": "ring", "attachment": "board_trace",
-             "host": "compute", "lanes": 1, "lane_gbps": 2, "links_per_rank": 2, "length_mm": 20}
-    second = {**first, "name": "rack", "group_size": 2, "topology": "fat_tree", "links_per_rank": 1,
+             "host": "compute", "lanes": 1, "lane_gbps": 2, "links_per_chip": 2, "length_mm": 20}
+    second = {**first, "name": "rack", "group_size": 2, "topology": "fat_tree", "links_per_chip": 1,
               "switch": {"radix": 4, "forwarding_gbps": 20, "latency_ns": 1, "energy_pj_per_bit": 2,
                          "idle_w": 0, "buffer_bytes": 4096, "source": "synthetic test"},
               "fat_tree": {"leaf_group_size": 1, "uplinks_per_leaf": 1, "length_mm": 30}}
-    system = {"packages": 8, "ranks_per_package": 1, "network_levels": [first, second]}
+    system = {"packages": 8, "chips_per_package": 1, "network_levels": [first, second]}
     with pytest.raises(ValueError, match=r"network_levels\[1\].switch.radix: requires 5 ports"):
         validate_levels(system)
     second["switch"]["radix"] = 5
     assert validate_levels(system)[1].endpoints == 8
 
 
+@pytest.mark.usefixtures("hotspot_default")
 def test_switch_power_is_outside_package_cap(design_case):
     cfg, _, run = design_case
     hw = cfg["hardware"]
-    hw["power_limit_w"] = 0.8
-    switch = hw["system"]["network_levels"][-1]["switch"]
+    system = hw["system"]
+    switch = system["network_levels"][-1]["switch"]
     switch["idle_w"] = 0
-    quiet = run()["results"]
-    switch["idle_w"] = 100
-    busy = run()["results"]
+
+    # Even with silent switches, the package must power its installed SRAM,
+    # compute and clock-domain crossings, as well as its own port PHYs.
+    installed = hardware_from_dict(hw)
+    fifo_w = sum(bridge.leakage_w + bridge.idle_clock_w
+                 for bridge in installed.meta["_clock_bridges"].values())
+    port_w = _local_network_standby(system)
+    local_idle_w = sum(installed.meta["compute_powered_idle_w"].values()) + port_w
+    leakage = {f"static:{role}:{part.name}": part.leakage_w
+               for role, parts in (("compute", installed.compute), ("memory", installed.memory)) for part in parts}
+    # The sub-watt package budget covers this standby floor (gated FIFO
+    # standby, local idle and leakage) and the package's own load, while one
+    # external switch amortized over eight ranks would exceed it many times.
+    package_cap_w = 0.8
+    standby_w = local_idle_w + fifo_w + sum(leakage.values())
+    switch_idle_w = 100
+    ranks = system["packages"] * system["chips_per_package"]
+    assert standby_w < package_cap_w < switch_idle_w / ranks
+    hw["power_limit_w"] = package_cap_w
+    quiet_report = run()
+    switch["idle_w"] = switch_idle_w
+    busy_report = run()
+    quiet, busy = quiet_report["results"], busy_report["results"]
     assert quiet["feasible"] and busy["feasible"]
     assert busy["step_time_s"] == quiet["step_time_s"]
+    assert (busy_report["constraints"]["collective_path_per_rank"]
+            == quiet_report["constraints"]["collective_path_per_rank"])
+    quiet_thermal, busy_thermal = (report["constraints"]["thermal"] for report in (quiet_report, busy_report))
+    for thermal in (quiet_thermal, busy_thermal):
+        assert thermal["clock_domain"]["factor"] == 1
+        hot_leakage = thermal["leakage_w_per_rank"]
+        assert hot_leakage.keys() == leakage.keys()
+        expected_static_w = local_idle_w + fifo_w + sum(hot_leakage.values())
+        assert thermal["board_static_w_per_rank"] == pytest.approx(expected_static_w, rel=1e-12, abs=0)
+        assert expected_static_w < thermal["board_power_w_per_rank"] < hw["power_limit_w"]
+    assert busy_thermal["board_power_w_per_rank"] == pytest.approx(
+        quiet_thermal["board_power_w_per_rank"], rel=1e-12, abs=0)
+    # The cabinet has two single-child leaves and one shared spine.
+    switch_count = 3
     assert (busy["energy_by_component"]["static:package_network"]
-            - quiet["energy_by_component"]["static:package_network"]) / busy["step_time_s"] * 8 == pytest.approx(300)
+            - quiet["energy_by_component"]["static:package_network"]) / busy["step_time_s"] * ranks == pytest.approx(
+                switch_count * switch_idle_w)
     switch["power_limit_w"] = 90
     status = run()
     assert not status["results"]["feasible"]
-    assert "switch power limit" in " ".join(status["constraints"]["infeasibility_reasons"])
+    reasons = status["constraints"]["infeasibility_reasons"]
+    assert len(reasons) == 2
+    for tier in ("leaf", "spine"):
+        assert any(reason.startswith(f"network level cabinet {tier} draws ")
+                   and reason.endswith("against its 90 W switch power limit") for reason in reasons)
+
+    # The package's own ports alone exceed this cap at every logic clock.
+    # Quiet external switches isolate the local electrical refusal.
+    del switch["power_limit_w"]
+    switch["idle_w"] = 0
+    hw["power_limit_w"] = port_w / 2
+    constrained = run()
+    assert constrained["results"]["feasible"] is False
+    assert constrained["constraints"]["thermal"]["board_limit_exceeded"]
+    assert any("static power" in reason and f"{hw['power_limit_w']:g} W board limit" in reason
+               for reason in constrained["constraints"]["infeasibility_reasons"])
 
 
+@pytest.mark.usefixtures("hotspot_default")
 def test_hot_rank_observes_the_die_limit(design_case):
     cfg, table, run = design_case
-    cfg["hardware"]["thermal"] = {"max_w_per_mm2": 0.06, "policy": "reject"}
     cfg["hardware"]["system"]["network_endpoint"]["io_pj_per_bit"] = 10_000
     op = table["ops"][0]
     op["collective"] = "all_to_all"
     table["meta"]["collectives"]["reduce"]["traffic_bytes"] = [[1024] + [0] * 7 for _ in range(8)]
-    result = run()
-    row = result["results"]["thermal_detail"]["package_network_power"]["network_dynamic_j_by_rank"][0]
+    nominal = run()
+    thermal = nominal["constraints"]["thermal"]
+    row = thermal["package_network_power"]["network_dynamic_j_by_rank"][0]
     assert row["endpoint"] >= 573.44e-6 - 1e-12
+    envelope = thermal["package_network_heat_envelope"]
+    assert nominal["results"]["feasible"]
+    assert envelope["peak_w_per_rank"] > envelope["average_w_per_rank"]
+    assert envelope["margin_c"] < thermal["margin_c"]
+    cap = thermal["tj_max_c"][thermal["limiting"]] - (thermal["margin_c"] + envelope["margin_c"]) / 2
+    cfg["hardware"]["thermal"] = {"tj_max_c": {"*": cap}, "policy": "reject"}
+    result = run()
     assert not result["results"]["feasible"]
-    assert "die power density" in " ".join(result["constraints"]["infeasibility_reasons"])
+    assert "Busiest package-network rank" in " ".join(result["constraints"]["infeasibility_reasons"])
 
 
 @pytest.fixture
@@ -285,7 +370,7 @@ def hotspot_network_case(design_case, monkeypatch):
 
 def _local_network_standby(system):
     return sum(system["network_attachments"][level["attachment"]]["endpoint_idle_w_per_lane"]
-               * level["lanes"] * level["links_per_rank"] for level in system["network_levels"])
+               * level["lanes"] * level["links_per_chip"] for level in system["network_levels"])
 
 
 def _hotspot_network_result(run):
@@ -364,7 +449,7 @@ def test_installed_network_standby_on_production_mesh(hotspot_network_case):
     board = system["network_levels"][0]
     switch = system["network_levels"][-1]["switch"]
     active = 2
-    installed = system["packages"] * system["ranks_per_package"]
+    installed = system["packages"] * system["chips_per_package"]
     table["meta"]["parallelism"]["tp"] = active
     table["meta"]["collectives"]["reduce"].update(group_size=active, traffic_bytes=[[1024, 0], [0, 1024]])
     # Separate the board PHY leakage from the switch-facing attachments.
@@ -388,7 +473,7 @@ def test_installed_network_standby_on_production_mesh(hotspot_network_case):
         assert not power["network_dynamic_j_by_rank"]
     watts_on_host = logic_idle_w + local_idle_w
     assert nominal_thermal["power_on_stack_w"][host] == pytest.approx(watts_on_host)
-    local_delta_w = lane_delta_w * board["lanes"] * board["links_per_rank"]
+    local_delta_w = lane_delta_w * board["lanes"] * board["links_per_chip"]
     assert local_thermal["power_on_stack_w"] == pytest.approx(
         {**nominal_thermal["power_on_stack_w"], host: watts_on_host + local_delta_w})
     assert local_thermal["tj_c"][host] > nominal_thermal["tj_c"][host] > nominal_thermal["ambient_c"]
@@ -503,8 +588,8 @@ def test_package_scope_and_interposer_assembly_are_independent(design_case):
     hw["dies"][0]["area_mm2"] = 710
     system = hw["system"]
     row = system["network_levels"][0]
-    row.update(scope="package", group_size=4, links_per_rank=2, length_mm=1)
-    system.update(packages=1, ranks_per_package=4, network_levels=[row])
+    row.update(scope="package", group_size=4, links_per_chip=2, length_mm=1)
+    system.update(packages=1, chips_per_package=4, network_levels=[row])
     assert run(inspect=True)["fabric"]["interposer_outline_mm2"] is None
     system["network_attachments"]["copper"]["kind"] = "interposer_25d"
     assert run(inspect=True)["fabric"]["interposer_outline_mm2"] == pytest.approx(2840)
@@ -610,7 +695,7 @@ def test_selector_crosses_over_between_eligible_plans(design_case):
     profile = system["network_attachments"]["copper"]
     profile.update(line_gbps_per_mm=256, data_bits=1, line_bits=1)
     system["network_attachments"]["slow_start"] = {**profile, "endpoint_latency_ns": 1000}
-    lower.update(topology="fully_connected", group_size=4, links_per_rank=3, lanes=512, attachment="slow_start")
+    lower.update(topology="fully_connected", group_size=4, links_per_chip=3, lanes=512, attachment="slow_start")
     upper.update(lanes=128)
     for payload, selected in ((16, "flat_exchange"), (2**18, "hierarchical")):
         op = table["ops"][0]
@@ -684,10 +769,11 @@ def test_speculative_console_distinguishes_branch_counts_from_expected_path(caps
 
 
 @pytest.mark.parametrize("kind", ["characterized", "declared", "timing"])
-def test_pipeline_builder_routes_staged_activations_across_levels(design_case, kind):
+def test_pipeline_builder_routes_staged_activations_across_levels(design_case, kind, tmp_path, compact_package_mesh):
     cfg, _, _ = design_case
     network = cfg["hardware"]["system"]
     network["network_endpoint"].update(buffer_tier="sram", buffer_bytes=32 * 2**10)
+    network["network_trace"] = True
     for level in network["network_levels"]:
         level["host"] = "logic"
     cfg["hardware"] = {"extends": "fabric_hbm", "system": {**network, "between": None, "within": None},
@@ -715,14 +801,36 @@ def test_pipeline_builder_routes_staged_activations_across_levels(design_case, k
             cfg["hardware"]["links"]["hbm_attachment"]["leakage_w_per_lane"] = 0.0
         if kind == "timing":
             _omit_energy_inputs(cfg["hardware"])
-    cfg["workload"] = {"model": str(Path("examples/models/Llama-3.2-1B.config.json").resolve()),
+    # One block per stage is sufficient to build all three activation
+    # handoffs. The hardware, stage count and rank placement stay fixed.
+    model = json.loads(COMPACT_DECODER.read_text())
+    model["num_hidden_layers"] = 4
+    model_path = tmp_path / "pipeline-model.json"
+    model_path.write_text(json.dumps(model))
+    cfg["workload"] = {"model": str(model_path),
                        "context": 8, "phase": "decode", "parallelism": {"tp": 2, "pp": 4},
                        "precision": {"activations": "bf16", "compute": "bf16"}}
     result = evaluate_config(cfg, detail=True)
     stages = result["constraints"]["stage_constraints"]
     assert len(stages) == 4
     assert [rank for stage in stages for rank in stage["ranks"]] == network["rank_order"]
-    assert all(stage["constraints"]["collective_schedules"]["pp.send"]["kind"] == "p2p" for stage in stages[:-1])
+    payload = model["hidden_size"] * 2  # One decoded token, full BF16 activation per TP rank.
+    for stage_index, stage in enumerate(stages[:-1]):
+        send = stage["constraints"]["collective_schedules"]["pp.send"]
+        assert send["kind"] == "p2p"
+        assert send["logical_bytes_per_participant"] == payload
+        assert {(packet["source"], packet["destination"], packet["payload_bytes"])
+                for wave in send["trace"] for packet in wave["packets_per_round"]} == {
+                    (source, target, payload) for source, target in zip(stage["ranks"], stages[stage_index + 1]["ranks"])
+                }
+        # The middle handoff changes both chassis and cabinet coordinates.
+        # The two switched packets each use two access legs and two uplink legs.
+        hops = {"fabric_chassis": 2}
+        if stage_index == 1:
+            hops.update({"fabric_cabinet": 4, "fabric_cabinet:uplink": 4})
+        assert {name: row["system_payload_hop_bytes"] for name, row in send["links"].items()} == {
+            name: count * payload for name, count in hops.items()
+        }
     assert "fabric_chassis" in stages[0]["constraints"]["collective_path_per_rank"]
     capacity = stages[0]["constraints"]["capacity_bytes"]["sram"]
     assert capacity["reserved_staging"] > 0 and capacity["reserved_scratch"] >= 32 * 2**10

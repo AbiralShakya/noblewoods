@@ -32,34 +32,27 @@ Workload: Each row identifies the phase, batch and context used for its design.
 
 Shared clocks are a counterfactual without crossings. Independent clocks charge the modeled crossings. Named package-network PHY clock handoffs are unpriced.
 
-- Decode, batch 1: designs with one logic die run at 132.6 to 132.7 tokens/s; the four chiplets at 78.95 (-41%). Package links are at most 4.86% of the energy per token; idle power is 57% to 69%. Largest critical-path terms: compute:mxu, link:logic_controller_to_bank. In the independent-clock scenarios, rates range from 2.7% to 3.5% of its shared-clock rate.
-- Decode, batch 16: designs with one logic die run at 202.9 to 202.9 tokens/s; the four chiplets at 112.8 (-44%). Package links are at most 3.12% of the energy per token; idle power is 59% to 71%. Largest critical-path terms: compute:vpu:div, compute:vpu:exp. In the independent-clock scenarios, rates range from 3.0% to 4.6% of its shared-clock rate.
-- Prefill, batch 1: designs with one logic die run at 475 to 475 tokens/s; the four chiplets at 196.1 (-59%). Package links are at most 0.81% of the energy per token; idle power is 71% to 82%. Largest critical-path terms: compute:vpu:div, compute:vpu:exp. In the independent-clock scenarios, rates range from 18.4% to 27.5% of its shared-clock rate.
+- Decode, batch 1: designs with one logic die run at 132.6 to 132.7 tokens/s. Package links are at most 4.71% of the energy per token; idle power is 58% to 68%. Largest critical-path terms: link:logic_controller_to_bank. In the independent-clock scenarios, rates range from 0.1% to 0.1% of its shared-clock rate.
+- Decode, batch 16: designs with one logic die run at 202.9 to 202.9 tokens/s. Package links are at most 3.02% of the energy per token; idle power is 61% to 71%. Largest critical-path terms: compute:vpu:exp. In the independent-clock scenarios, rates range from 0.1% to 0.1% of its shared-clock rate.
+- Prefill, batch 1: designs with one logic die run at 475 to 475 tokens/s. Package links are at most 0.75% of the energy per token; idle power is 72% to 80%. Largest critical-path terms: compute:vpu:exp. In the independent-clock scenarios, rates range from 0.0% to 0.0% of its shared-clock rate.
 - The trial designs set DRAM core energy and standby power to zero. Their tokens/J describe the priced components.
-
-Why the chiplets are slower, from the per-operation schedules
-
-- Decode, batch 1: operations that take longer per chiplet add 5.56 ms of scheduled work. The largest increase is attn_hc.mix (4.0×). The step is 5.12 ms longer. Across all four ranks the chiplets move +32% DRAM bytes per token.
-- Decode, batch 16: operations that take longer per chiplet add 65.6 ms of scheduled work. The largest increase is attn_hc.mix (4.0×). The step is 63 ms longer. Across all four ranks the chiplets move +18% DRAM bytes per token.
-- Prefill, batch 1: operations that take longer per chiplet add 3.08e+03 ms of scheduled work. The largest increase is attn_hc.mix (4.0×). The step is 3.07e+03 ms longer. Across all four ranks the chiplets move -12% DRAM bytes per token.
 
 **Decode, batch 1, shared clock, context 4,096 tokens**
 
 | Configuration | tokens/s | tokens/J | mJ/token | largest critical-path term (share of step) |
 |---|---:|---:|---:|---|
-| 1. 2.5D interposer, HBM beside | 133 | 6.75 | 148 | link:logic_controller_to_bank (34%) |
-| 2. 3D hybrid-bonded SRAM on logic | 133 | 5.15 | 194 | link:logic_controller_to_bank (34%) |
-| 3. 3D microbump-stacked DRAM | 133 | 7.07 | 141 | link:logic_controller_to_bank (34%) |
-| 4. Four chiplets, UCIe-class links | 79 | 4.88 | 205 | compute:mxu (32%) |
+| 1. 2.5D interposer, HBM beside | 133 | 6.54 | 153 | link:logic_controller_to_bank (34%) |
+| 2. 3D hybrid-bonded SRAM on logic | 133 | 4.92 | 203 | link:logic_controller_to_bank (34%) |
+| 3. 3D microbump-stacked DRAM | 133 | 6.82 | 147 | link:logic_controller_to_bank (34%) |
+| 4. Four chiplets, UCIe-class links | infeasible | | | HotSpot qualification budget exhausted: HotSpot did not finish within 58.2702 seconds; temperature-adjusted board power is unqualified |
 
 Energy per token by component group, mJ
 
 | Configuration | compute | SRAM | DRAM device | memory controller | on-die wires | package links | collective endpoints | clock crossings | static |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1. 2.5D interposer, HBM beside | 10.3 | 1.3 | 0 | 14.3 | 30.4 | 7.19 | 0 | 0 | 84.6 |
-| 2. 3D hybrid-bonded SRAM on logic | 10.3 | 1.93 | 0 | 14.2 | 30.9 | 6.99 | 0 | 0 | 130 |
-| 3. 3D microbump-stacked DRAM | 10.3 | 1.3 | 0 | 14.3 | 30.4 | 0.721 | 0 | 0 | 84.3 |
-| 4. Four chiplets, UCIe-class links | 15.7 | 2.02 | 0 | 15.1 | 20.7 | 9.5 | 0.0733 | 0 | 142 |
+| 1. 2.5D interposer, HBM beside | 10.3 | 1.3 | 0 | 14.3 | 30.4 | 7.19 | 0 | 0 | 89.3 |
+| 2. 3D hybrid-bonded SRAM on logic | 10.3 | 1.93 | 0 | 14.2 | 30.9 | 6.98 | 0 | 0 | 139 |
+| 3. 3D microbump-stacked DRAM | 10.3 | 1.3 | 0 | 14.3 | 30.4 | 0.721 | 0 | 0 | 89.5 |
 
 Isolated call latency and installed component cost proxy
 
@@ -68,7 +61,6 @@ Isolated call latency and installed component cost proxy
 | 1. 2.5D interposer, HBM beside | 7.54 | 7.54 | n/a | 3,921 | 1 |
 | 2. 3D hybrid-bonded SRAM on logic | 7.54 | 7.54 | n/a | 4,458 | 1 |
 | 3. 3D microbump-stacked DRAM | 7.54 | 7.54 | n/a | 3,861 | 1 |
-| 4. Four chiplets, UCIe-class links | 12.7 | 12.7 | n/a | 3,565 | 1 |
 
 Memory delivery ceilings in GB/s per rank
 
@@ -77,61 +69,53 @@ Memory delivery ceilings in GB/s per rank
 | 1. 2.5D interposer, HBM beside | hbm | 8,192.0 | 3,194.9 | 1,412.7 | bank delivery |
 | 2. 3D hybrid-bonded SRAM on logic | hbm | 8,192.0 | 3,194.9 | 1,412.7 | bank delivery |
 | 3. 3D microbump-stacked DRAM | hbm | 8,192.0 | 3,194.9 | 1,412.7 | bank delivery |
-| 4. Four chiplets, UCIe-class links | hbm | 2,048.0 | 798.7 | 499.5 | bank delivery |
 
 **Decode, batch 1, independent clock, context 4,096 tokens**
 
 | Configuration | tokens/s | tokens/J | mJ/token | largest critical-path term (share of step) |
 |---|---:|---:|---:|---|
-| 1. 2.5D interposer, HBM beside | 3.67 | 0.234 | 4,267 | clock crossing compute:vpu ↔ link:logic_controller_to_bank (53%) |
-| 2. 3D hybrid-bonded SRAM on logic | 3.62 | 0.154 | 6,497 | clock crossing compute:vpu ↔ link:logic_controller_to_bank (53%) |
-| 3. 3D microbump-stacked DRAM | 3.67 | 0.235 | 4,252 | clock crossing compute:vpu ↔ link:logic_controller_to_bank (53%) |
-| 4. Four chiplets, UCIe-class links | 2.76 | 0.183 | 5,475 | clock crossing compute:vpu ↔ link:logic_controller_to_bank (40%) |
+| 1. 2.5D interposer, HBM beside | 0.105 | 0.000943 | 1,060,539 | clock crossing compute:mxu ↔ controller:local (control) (90%) |
+| 2. 3D hybrid-bonded SRAM on logic | infeasible | | | HotSpot outside leakage characterization: No qualified leakage equilibrium is available within the characterized temperature domain. Temperatures describe a diagnostic power map.; temperature-adjusted static power is 898.38567 W against the 160 W board limit at the tested shared clock x1 |
+| 3. 3D microbump-stacked DRAM | 0.105 | 0.00094 | 1,063,687 | clock crossing compute:mxu ↔ controller:local (control) (90%) |
+| 4. Four chiplets, UCIe-class links | infeasible | | | HotSpot qualification budget exhausted: HotSpot did not finish within 58.0139 seconds; temperature-adjusted board power is unqualified |
 
 Energy per token by component group, mJ
 
 | Configuration | compute | SRAM | DRAM device | memory controller | on-die wires | package links | collective endpoints | clock crossings | static |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1. 2.5D interposer, HBM beside | 10.3 | 1.72 | 0 | 14.3 | 46.1 | 7.19 | 0 | 1.35 | 4,186 |
-| 2. 3D hybrid-bonded SRAM on logic | 10.3 | 2.35 | 0 | 14.2 | 46.9 | 6.99 | 0 | 1.35 | 6,415 |
-| 3. 3D microbump-stacked DRAM | 10.3 | 1.72 | 0 | 14.3 | 46.1 | 0.721 | 0 | 1.35 | 4,177 |
-| 4. Four chiplets, UCIe-class links | 15.7 | 2.67 | 0 | 15.1 | 22 | 9.5 | 0.0733 | 1.79 | 5,408 |
+| 1. 2.5D interposer, HBM beside | 10.3 | 1.33 | 0 | 14.3 | 46.1 | 7.19 | 0 | 0.0149 | 1,060,460 |
+| 3. 3D microbump-stacked DRAM | 10.3 | 1.33 | 0 | 14.3 | 46.1 | 0.721 | 0 | 0.0149 | 1,063,615 |
 
 Isolated call latency and installed component cost proxy
 
 | Configuration | TTFT (ms) | TPOT (ms) | SLO throughput (tokens/s) | Cost (USD, central) | Throttle factor |
 |---|---:|---:|---:|---:|---:|
-| 1. 2.5D interposer, HBM beside | 272 | 272 | n/a | 3,921 | 1 |
-| 2. 3D hybrid-bonded SRAM on logic | 276 | 276 | n/a | 4,458 | 1 |
-| 3. 3D microbump-stacked DRAM | 272 | 272 | n/a | 3,861 | 1 |
-| 4. Four chiplets, UCIe-class links | 363 | 363 | n/a | 3,565 | 1 |
+| 1. 2.5D interposer, HBM beside | 9,536 | 9,536 | n/a | 3,921 | 0.125 |
+| 3. 3D microbump-stacked DRAM | 9,536 | 9,536 | n/a | 3,861 | 0.125 |
 
 Memory delivery ceilings in GB/s per rank
 
 | Configuration | Tier | Device peak | Logic intake | Effective delivery | Binding limit |
 |---|---|---:|---:|---:|---|
-| 1. 2.5D interposer, HBM beside | hbm | 8,192.0 | 3,194.9 | 28.2 | clock handoff |
-| 2. 3D hybrid-bonded SRAM on logic | hbm | 8,192.0 | 3,194.9 | 28.2 | clock handoff |
-| 3. 3D microbump-stacked DRAM | hbm | 8,192.0 | 3,194.9 | 28.2 | clock handoff |
-| 4. Four chiplets, UCIe-class links | hbm | 2,048.0 | 798.7 | 6.8 | clock handoff |
+| 1. 2.5D interposer, HBM beside | hbm | 8,192.0 | 3,194.9 | 3,194.9 | weight register intake |
+| 3. 3D microbump-stacked DRAM | hbm | 8,192.0 | 3,194.9 | 3,194.9 | weight register intake |
 
 **Decode, batch 16, shared clock, context 4,096 tokens**
 
 | Configuration | tokens/s | tokens/J | mJ/token | largest critical-path term (share of step) |
 |---|---:|---:|---:|---|
-| 1. 2.5D interposer, HBM beside | 203 | 10.8 | 93 | compute:vpu:exp (28%) |
-| 2. 3D hybrid-bonded SRAM on logic | 203 | 8.15 | 123 | compute:vpu:exp (28%) |
-| 3. 3D microbump-stacked DRAM | 203 | 11.1 | 90.2 | compute:vpu:exp (28%) |
-| 4. Four chiplets, UCIe-class links | 113 | 7.19 | 139 | compute:vpu:div (37%) |
+| 1. 2.5D interposer, HBM beside | 203 | 10.4 | 96 | compute:vpu:exp (28%) |
+| 2. 3D hybrid-bonded SRAM on logic | 203 | 7.78 | 129 | compute:vpu:exp (28%) |
+| 3. 3D microbump-stacked DRAM | 203 | 10.7 | 93.6 | compute:vpu:exp (28%) |
+| 4. Four chiplets, UCIe-class links | infeasible | | | HotSpot qualification budget exhausted: HotSpot did not finish within 59.378 seconds; temperature-adjusted board power is unqualified |
 
 Energy per token by component group, mJ
 
 | Configuration | compute | SRAM | DRAM device | memory controller | on-die wires | package links | collective endpoints | clock crossings | static |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1. 2.5D interposer, HBM beside | 10.2 | 1.15 | 0 | 11.2 | 12.3 | 2.91 | 0 | 0 | 55.3 |
-| 2. 3D hybrid-bonded SRAM on logic | 10.2 | 1.2 | 0 | 11.2 | 12.4 | 2.89 | 0 | 0 | 85 |
-| 3. 3D microbump-stacked DRAM | 10.2 | 1.15 | 0 | 11.2 | 12.3 | 0.286 | 0 | 0 | 55.1 |
-| 4. Four chiplets, UCIe-class links | 15.5 | 1.42 | 0 | 11.8 | 7.52 | 3.45 | 0.0733 | 0 | 99.4 |
+| 1. 2.5D interposer, HBM beside | 10.2 | 1.15 | 0 | 11.2 | 12.3 | 2.9 | 0 | 0 | 58.4 |
+| 2. 3D hybrid-bonded SRAM on logic | 10.2 | 1.2 | 0 | 11.2 | 12.3 | 2.88 | 0 | 0 | 90.8 |
+| 3. 3D microbump-stacked DRAM | 10.2 | 1.15 | 0 | 11.2 | 12.3 | 0.286 | 0 | 0 | 58.5 |
 
 Isolated call latency and installed component cost proxy
 
@@ -140,7 +124,6 @@ Isolated call latency and installed component cost proxy
 | 1. 2.5D interposer, HBM beside | 78.9 | 78.9 | n/a | 3,921 | 1 |
 | 2. 3D hybrid-bonded SRAM on logic | 78.9 | 78.9 | n/a | 4,458 | 1 |
 | 3. 3D microbump-stacked DRAM | 78.9 | 78.9 | n/a | 3,861 | 1 |
-| 4. Four chiplets, UCIe-class links | 142 | 142 | n/a | 3,565 | 1 |
 
 Memory delivery ceilings in GB/s per rank
 
@@ -149,61 +132,53 @@ Memory delivery ceilings in GB/s per rank
 | 1. 2.5D interposer, HBM beside | hbm | 8,192.0 | 3,194.9 | 1,412.7 | bank delivery |
 | 2. 3D hybrid-bonded SRAM on logic | hbm | 8,192.0 | 3,194.9 | 1,412.7 | bank delivery |
 | 3. 3D microbump-stacked DRAM | hbm | 8,192.0 | 3,194.9 | 1,412.7 | bank delivery |
-| 4. Four chiplets, UCIe-class links | hbm | 2,048.0 | 798.7 | 499.5 | bank delivery |
 
 **Decode, batch 16, independent clock, context 4,096 tokens**
 
 | Configuration | tokens/s | tokens/J | mJ/token | largest critical-path term (share of step) |
 |---|---:|---:|---:|---|
-| 1. 2.5D interposer, HBM beside | 6.01 | 0.385 | 2,600 | clock crossing compute:vpu ↔ link:logic_controller_to_bank (78%) |
-| 2. 3D hybrid-bonded SRAM on logic | 6 | 0.256 | 3,911 | clock crossing compute:vpu ↔ link:logic_controller_to_bank (78%) |
-| 3. 3D microbump-stacked DRAM | 6.01 | 0.386 | 2,592 | clock crossing compute:vpu ↔ link:logic_controller_to_bank (78%) |
-| 4. Four chiplets, UCIe-class links | 5.19 | 0.343 | 2,916 | clock crossing compute:vpu ↔ link:logic_controller_to_bank (74%) |
+| 1. 2.5D interposer, HBM beside | 0.116 | 0.00105 | 956,619 | clock crossing compute:mxu ↔ controller:local (control) (95%) |
+| 2. 3D hybrid-bonded SRAM on logic | infeasible | | | HotSpot outside leakage characterization: No qualified leakage equilibrium is available within the characterized temperature domain. Temperatures describe a diagnostic power map.; temperature-adjusted static power is 898.38567 W against the 160 W board limit at the tested shared clock x1 |
+| 3. 3D microbump-stacked DRAM | 0.116 | 0.00104 | 959,462 | clock crossing compute:mxu ↔ controller:local (control) (95%) |
+| 4. Four chiplets, UCIe-class links | infeasible | | | HotSpot qualification budget exhausted: HotSpot did not finish within 56.8438 seconds; temperature-adjusted board power is unqualified |
 
 Energy per token by component group, mJ
 
 | Configuration | compute | SRAM | DRAM device | memory controller | on-die wires | package links | collective endpoints | clock crossings | static |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1. 2.5D interposer, HBM beside | 10.2 | 1.18 | 0 | 11.2 | 18.4 | 2.88 | 0 | 0.553 | 2,556 |
-| 2. 3D hybrid-bonded SRAM on logic | 10.2 | 1.23 | 0 | 11.2 | 18.4 | 2.86 | 0 | 0.553 | 3,866 |
-| 3. 3D microbump-stacked DRAM | 10.2 | 1.18 | 0 | 11.2 | 18.4 | 0.284 | 0 | 0.553 | 2,551 |
-| 4. Four chiplets, UCIe-class links | 15.5 | 1.51 | 0 | 11.8 | 7.82 | 3.38 | 0.0733 | 0.652 | 2,876 |
+| 1. 2.5D interposer, HBM beside | 10.2 | 1.15 | 0 | 11.2 | 18.5 | 2.9 | 0 | 0.0135 | 956,575 |
+| 3. 3D microbump-stacked DRAM | 10.2 | 1.15 | 0 | 11.2 | 18.5 | 0.286 | 0 | 0.0135 | 959,421 |
 
 Isolated call latency and installed component cost proxy
 
 | Configuration | TTFT (ms) | TPOT (ms) | SLO throughput (tokens/s) | Cost (USD, central) | Throttle factor |
 |---|---:|---:|---:|---:|---:|
-| 1. 2.5D interposer, HBM beside | 2,660 | 2,660 | n/a | 3,921 | 1 |
-| 2. 3D hybrid-bonded SRAM on logic | 2,665 | 2,665 | n/a | 4,458 | 1 |
-| 3. 3D microbump-stacked DRAM | 2,660 | 2,660 | n/a | 3,861 | 1 |
-| 4. Four chiplets, UCIe-class links | 3,084 | 3,084 | n/a | 3,565 | 1 |
+| 1. 2.5D interposer, HBM beside | 137,627 | 137,627 | n/a | 3,921 | 0.125 |
+| 3. 3D microbump-stacked DRAM | 137,627 | 137,627 | n/a | 3,861 | 0.125 |
 
 Memory delivery ceilings in GB/s per rank
 
 | Configuration | Tier | Device peak | Logic intake | Effective delivery | Binding limit |
 |---|---|---:|---:|---:|---|
-| 1. 2.5D interposer, HBM beside | hbm | 8,192.0 | 3,194.9 | 28.2 | clock handoff |
-| 2. 3D hybrid-bonded SRAM on logic | hbm | 8,192.0 | 3,194.9 | 28.2 | clock handoff |
-| 3. 3D microbump-stacked DRAM | hbm | 8,192.0 | 3,194.9 | 28.2 | clock handoff |
-| 4. Four chiplets, UCIe-class links | hbm | 2,048.0 | 798.7 | 6.8 | clock handoff |
+| 1. 2.5D interposer, HBM beside | hbm | 8,192.0 | 3,194.9 | 3,194.9 | weight register intake |
+| 3. 3D microbump-stacked DRAM | hbm | 8,192.0 | 3,194.9 | 3,194.9 | weight register intake |
 
 **Prefill, batch 1, shared clock, context 1,024 tokens**
 
 | Configuration | tokens/s | tokens/J | mJ/token | largest critical-path term (share of step) |
 |---|---:|---:|---:|---|
-| 1. 2.5D interposer, HBM beside | 475 | 30.1 | 33.2 | compute:vpu:exp (40%) |
-| 2. 3D hybrid-bonded SRAM on logic | 475 | 21.8 | 45.9 | compute:vpu:exp (40%) |
-| 3. 3D microbump-stacked DRAM | 475 | 30.4 | 32.9 | compute:vpu:exp (40%) |
-| 4. Four chiplets, UCIe-class links | 196 | 14.3 | 69.9 | compute:vpu:div (64%) |
+| 1. 2.5D interposer, HBM beside | 475 | 29 | 34.5 | compute:vpu:exp (40%) |
+| 2. 3D hybrid-bonded SRAM on logic | 475 | 20.7 | 48.3 | compute:vpu:exp (40%) |
+| 3. 3D microbump-stacked DRAM | 475 | 29.2 | 34.3 | compute:vpu:exp (40%) |
+| 4. Four chiplets, UCIe-class links | infeasible | | | thermal.power: package network energy exceeds its priced total |
 
 Energy per token by component group, mJ
 
 | Configuration | compute | SRAM | DRAM device | memory controller | on-die wires | package links | collective endpoints | clock crossings | static |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1. 2.5D interposer, HBM beside | 6.79 | 0.953 | 0 | 0.437 | 1.14 | 0.271 | 0 | 0 | 23.6 |
-| 2. 3D hybrid-bonded SRAM on logic | 6.79 | 0.954 | 0 | 0.437 | 1.15 | 0.27 | 0 | 0 | 36.3 |
-| 3. 3D microbump-stacked DRAM | 6.79 | 0.953 | 0 | 0.437 | 1.14 | 0.0269 | 0 | 0 | 23.5 |
-| 4. Four chiplets, UCIe-class links | 10.6 | 0.924 | 0 | 0.436 | 0.541 | 0.248 | 0.0121 | 0 | 57.2 |
+| 1. 2.5D interposer, HBM beside | 6.79 | 0.953 | 0 | 0.437 | 1.09 | 0.26 | 0 | 0 | 24.9 |
+| 2. 3D hybrid-bonded SRAM on logic | 6.79 | 0.954 | 0 | 0.437 | 1.09 | 0.259 | 0 | 0 | 38.8 |
+| 3. 3D microbump-stacked DRAM | 6.79 | 0.953 | 0 | 0.437 | 1.09 | 0.0268 | 0 | 0 | 25 |
 
 Isolated call latency and installed component cost proxy
 
@@ -212,7 +187,6 @@ Isolated call latency and installed component cost proxy
 | 1. 2.5D interposer, HBM beside | 2,156 | n/a | n/a | 3,921 | 1 |
 | 2. 3D hybrid-bonded SRAM on logic | 2,156 | n/a | n/a | 4,458 | 1 |
 | 3. 3D microbump-stacked DRAM | 2,156 | n/a | n/a | 3,861 | 1 |
-| 4. Four chiplets, UCIe-class links | 5,222 | n/a | n/a | 3,565 | 1 |
 
 Memory delivery ceilings in GB/s per rank
 
@@ -221,50 +195,42 @@ Memory delivery ceilings in GB/s per rank
 | 1. 2.5D interposer, HBM beside | hbm | 8,192.0 | 3,194.9 | 1,412.7 | bank delivery |
 | 2. 3D hybrid-bonded SRAM on logic | hbm | 8,192.0 | 3,194.9 | 1,412.7 | bank delivery |
 | 3. 3D microbump-stacked DRAM | hbm | 8,192.0 | 3,194.9 | 1,412.7 | bank delivery |
-| 4. Four chiplets, UCIe-class links | hbm | 2,048.0 | 798.7 | 499.5 | bank delivery |
 
 **Prefill, batch 1, independent clock, context 1,024 tokens**
 
 | Configuration | tokens/s | tokens/J | mJ/token | largest critical-path term (share of step) |
 |---|---:|---:|---:|---|
-| 1. 2.5D interposer, HBM beside | 87.3 | 5.4 | 185 | clock crossing compute:mxu ↔ controller:local (46%) |
-| 2. 3D hybrid-bonded SRAM on logic | 87.3 | 3.64 | 275 | clock crossing compute:mxu ↔ controller:local (46%) |
-| 3. 3D microbump-stacked DRAM | 87.3 | 5.42 | 185 | clock crossing compute:mxu ↔ controller:local (46%) |
-| 4. Four chiplets, UCIe-class links | 53.9 | 3.45 | 290 | clock crossing compute:mxu ↔ controller:local (41%) |
+| 1. 2.5D interposer, HBM beside | 0.186 | 0.00167 | 597,985 | clock crossing compute:mxu ↔ controller:local (control) (86%) |
+| 2. 3D hybrid-bonded SRAM on logic | infeasible | | | HotSpot outside leakage characterization: No qualified leakage equilibrium is available within the characterized temperature domain. Temperatures describe a diagnostic power map.; temperature-adjusted static power is 898.38567 W against the 160 W board limit at the tested shared clock x1 |
+| 3. 3D microbump-stacked DRAM | 0.186 | 0.00167 | 599,763 | clock crossing compute:mxu ↔ controller:local (control) (86%) |
+| 4. Four chiplets, UCIe-class links | infeasible | | | thermal.power: package network energy exceeds its priced total |
 
 Energy per token by component group, mJ
 
 | Configuration | compute | SRAM | DRAM device | memory controller | on-die wires | package links | collective endpoints | clock crossings | static |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1. 2.5D interposer, HBM beside | 6.79 | 0.695 | 0 | 0.42 | 0.909 | 0.143 | 0 | 0.0496 | 176 |
-| 2. 3D hybrid-bonded SRAM on logic | 6.79 | 0.695 | 0 | 0.42 | 0.91 | 0.143 | 0 | 0.0496 | 266 |
-| 3. 3D microbump-stacked DRAM | 6.79 | 0.695 | 0 | 0.42 | 0.909 | 0.0139 | 0 | 0.0496 | 176 |
-| 4. Four chiplets, UCIe-class links | 10.6 | 0.951 | 0 | 0.433 | 0.513 | 0.222 | 0.0121 | 0.0723 | 277 |
+| 1. 2.5D interposer, HBM beside | 6.79 | 0.772 | 0 | 0.425 | 1.11 | 0.171 | 0 | 0.00844 | 597,976 |
+| 3. 3D microbump-stacked DRAM | 6.79 | 0.772 | 0 | 0.425 | 1.11 | 0.0178 | 0 | 0.00844 | 599,754 |
 
 Isolated call latency and installed component cost proxy
 
 | Configuration | TTFT (ms) | TPOT (ms) | SLO throughput (tokens/s) | Cost (USD, central) | Throttle factor |
 |---|---:|---:|---:|---:|---:|
-| 1. 2.5D interposer, HBM beside | 11,729 | n/a | n/a | 3,921 | 1 |
-| 2. 3D hybrid-bonded SRAM on logic | 11,726 | n/a | n/a | 4,458 | 1 |
-| 3. 3D microbump-stacked DRAM | 11,729 | n/a | n/a | 3,861 | 1 |
-| 4. Four chiplets, UCIe-class links | 19,003 | n/a | n/a | 3,565 | 1 |
+| 1. 2.5D interposer, HBM beside | 5,506,141 | n/a | n/a | 3,921 | 0.125 |
+| 3. 3D microbump-stacked DRAM | 5,506,141 | n/a | n/a | 3,861 | 0.125 |
 
 Memory delivery ceilings in GB/s per rank
 
 | Configuration | Tier | Device peak | Logic intake | Effective delivery | Binding limit |
 |---|---|---:|---:|---:|---|
-| 1. 2.5D interposer, HBM beside | hbm | 8,192.0 | 3,194.9 | 28.2 | clock handoff |
-| 2. 3D hybrid-bonded SRAM on logic | hbm | 8,192.0 | 3,194.9 | 28.2 | clock handoff |
-| 3. 3D microbump-stacked DRAM | hbm | 8,192.0 | 3,194.9 | 28.2 | clock handoff |
-| 4. Four chiplets, UCIe-class links | hbm | 2,048.0 | 798.7 | 6.8 | clock handoff |
+| 1. 2.5D interposer, HBM beside | hbm | 8,192.0 | 3,194.9 | 3,194.9 | weight register intake |
+| 3. 3D microbump-stacked DRAM | hbm | 8,192.0 | 3,194.9 | 3,194.9 | weight register intake |
 
 Link options in each design (from the evaluated hardware record):
 
 - 1. 2.5D interposer, HBM beside: hbm_rdl: interposer_25d, ESD CDM 30 V, PDN edge escape; memory-path coupling (link_miller): derived; measured activity (link_activity): off
 - 2. 3D hybrid-bonded SRAM on logic: hbm_rdl: interposer_25d, ESD CDM 30 V, PDN edge escape; sram_bond: hybrid_bond_3d, ESD CDM 5 V, PDN pad share; memory-path coupling (link_miller): derived; measured activity (link_activity): off
 - 3. 3D microbump-stacked DRAM: hbm_bump: microbump_3d, ESD CDM 30 V, PDN pad share; memory-path coupling (link_miller): derived; measured activity (link_activity): off
-- 4. Four chiplets, UCIe-class links: hbm_rdl: interposer_25d, ESD CDM 30 V, PDN edge escape; d2d: derived interposer_25d channel, ESD CDM 30 V, PDN edge escape; baseline coupling, PHY clock handoff unpriced; memory-path coupling (link_miller): derived; measured activity (link_activity): off
 <!-- END generated by python -m noblewoods.packaging_compare -->
 
 ## 1. Configurations and controlled inputs

@@ -113,10 +113,12 @@ def _is_replace(v: Any) -> bool:
 def compose_patches(*patches: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
     """One patch equal to applying ``patches`` in order: a later patch's deletions (``null``,
     ``_delete: true``) are kept for the preset, not lost against an earlier patch."""
+    from noblewoods.chip_names import normalize_hardware
+
     out: Dict[str, Any] = {}
     for p in patches:
         if p:
-            out = _merge(out, dict(p), compose=True)
+            out = _merge(out, normalize_hardware(dict(p)), compose=True)
     return out
 
 
@@ -129,6 +131,7 @@ def load_hw(ref: Union[str, Path, Mapping[str, Any]], overrides: Optional[Mappin
 
 
 def _hardware_definition(ref, patch=None):
+    from noblewoods.chip_names import normalize_hardware
     from noblewoods.design import _hardware, _read_mapping
 
     if isinstance(ref, Mapping):
@@ -137,12 +140,13 @@ def _hardware_definition(ref, patch=None):
         path = resolve_hardware_path(ref).resolve()
         d = _hardware(_read_mapping(path, check_finite=False), path.parent, frozenset({path}))
     for p in ([patch] if isinstance(patch, Mapping) else list(patch or [])):
+        p = normalize_hardware(dict(p))
         if d.get("format") in ("noblewoods.rates/1", "noblewoods.fabric/1"):
             from noblewoods.rate_evidence import merge_rate_patch, resolve_documents
 
-            d = merge_rate_patch(d, resolve_documents(dict(p), Path.cwd()), _merge)
+            d = merge_rate_patch(d, resolve_documents(p, Path.cwd()), _merge)
         else:
-            d = _merge(d, dict(p))
+            d = _merge(d, p)
     return d
 
 
@@ -614,6 +618,8 @@ def _evaluated_mapper_rows(hw, wl, mapper, chosen, options, primary=None):
             opts["mapper"] = mapper
         try:
             report, _ = run_point(hw, wl, opts)
+        except TimeoutError:
+            raise  # A host hang guard stopped a tool: no row can be published.
         except (EvaluationError, OSError, ValueError) as exc:
             return None, {index: {"error": f"{type(exc).__name__}: {exc}"} for index in chosen}
 

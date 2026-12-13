@@ -43,7 +43,8 @@ class TestF2DerivedLinkOverrides(unittest.TestCase):
         ps = [p for p in sourced_params(self.hw) if p.startswith("links.logic_controller_to_bank")]
         self.assertIn("links.logic_controller_to_bank.derive.length_mm", ps)
         s = sensitivity(self.hw, self.wl, params=["links.logic_controller_to_bank.energy_pj_per_bit",
-                                                  "links.logic_controller_to_bank.derive.length_mm"], **KW)
+                                                  "links.logic_controller_to_bank.derive.length_mm"],
+                        exclude_terms=("thermal",), **KW)
         self.assertNotEqual(s["links.logic_controller_to_bank.energy_pj_per_bit"]["tokens_per_j"], 0.0)
         self.assertNotEqual(s["links.logic_controller_to_bank.derive.length_mm"]["tokens_per_j"], 0.0)
 

@@ -15,18 +15,50 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
-from time import monotonic
 
 from noblewoods.dram_timing import BITS_PER_BYTE
 
 
 # Bound the offline analytical work in an interactive design; neither value affects the hardware.
+# Budgets are projected HayStack seconds, never elapsed time: the same stream reaches the same
+# symbolic or bounded result on an idle or a loaded host.
 QUERY_BUDGET_SECONDS = 1.0
-analysis_deadline = ContextVar("cache_analysis_deadline", default=None)
+# Projected seconds of one HayStack query: process launch plus a cost per pair of emitted
+# references. Fit through the 57 distinct queries of the published cache examples.
+QUERY_LAUNCH_SECONDS = 0.015
+QUERY_SECONDS_PER_REFERENCE_PAIR = 0.0015
+# Host hang guard only. A query that outlives it raises and nothing is published.
+HANG_GUARD_SECONDS = 120.0
+HANG_GUARD_MULTIPLE = 20
+analysis_budget = ContextVar("cache_analysis_budget", default=None)
+
+
+def projected_query_seconds(references):
+    """Projected HayStack seconds for a SCoP with this many emitted references."""
+    return QUERY_LAUNCH_SECONDS + QUERY_SECONDS_PER_REFERENCE_PAIR * references * references
+
+
+class AnalysisBudget:
+    """Projected HayStack seconds left for one call's candidate or selected queries.
+
+    Each distinct query is charged once per call before it runs, whether or not the
+    process already holds its counts, so neither host speed nor process history can
+    change which windows are symbolic.
+    """
+
+    def __init__(self, seconds, charged=None):
+        self.remaining = seconds
+        self.charged = set() if charged is None else charged
+
+
+def _share_immutable(self, memo):
+    """Copies share a record whose fields are all immutable."""
+    return self
 
 
 @dataclass(frozen=True)
 class Affine:
+    __deepcopy__ = _share_immutable
     constant: int
     coefficients: tuple[int, ...] = ()
 
@@ -40,6 +72,7 @@ class Affine:
 
 @dataclass(frozen=True)
 class Scan:
+    __deepcopy__ = _share_immutable
     tensor: str
     start: Affine
     nbytes: int
@@ -53,6 +86,7 @@ class Scan:
 
 @dataclass(frozen=True)
 class Repeat:
+    __deepcopy__ = _share_immutable
     count: int
     body: tuple
 
@@ -67,6 +101,7 @@ def scan_bits(tensor, start, strides, width, *, write=False):
 
 @dataclass(frozen=True)
 class Reference:
+    __deepcopy__ = _share_immutable
     source_line: int
     tensor: str
     write: bool
@@ -76,6 +111,7 @@ class Reference:
 
 @dataclass(frozen=True)
 class Demand:
+    __deepcopy__ = _share_immutable
     tensor: str
     write: bool
     requests: int
@@ -85,21 +121,50 @@ class Demand:
 
 
 class AffineAnalysisTimeout(TimeoutError):
-    """The declared stream did not finish within the external engine's budget."""
+    """The query's projected HayStack seconds exceed the per-query budget."""
 
 
 class AffineAnalysisBudgetExhausted(AffineAnalysisTimeout):
-    """The workload call exhausted its analysis time."""
+    """The workload call exhausted its projected HayStack seconds."""
 
 
 class AffineCounterError(ValueError):
     """The counter failed to run or did not produce usable counts."""
 
 
-def _check_deadline():
-    deadline = analysis_deadline.get()
-    if deadline is not None and monotonic() >= deadline:
-        raise AffineAnalysisBudgetExhausted("hardware.cache: the call's affine analysis budget is exhausted")
+class AffineHostTimeout(TimeoutError):
+    """The host stopped HayStack at the hang guard. No result may be published from the call."""
+
+
+def _check_budget():
+    budget = analysis_budget.get()
+    if budget is not None and budget.remaining <= 0:
+        raise AffineAnalysisBudgetExhausted("hardware.cache: the call's projected affine analysis budget is exhausted")
+
+
+def _admit(references, key):
+    """Charge a query's projected seconds before it runs, or refuse it when they exceed a budget."""
+    projected = projected_query_seconds(references)
+    budget = analysis_budget.get()
+    if budget is not None and key in budget.charged:
+        return projected
+    remaining = budget.remaining if budget is not None else QUERY_BUDGET_SECONDS
+    if projected > min(QUERY_BUDGET_SECONDS, remaining):
+        if budget is not None and remaining <= QUERY_BUDGET_SECONDS:
+            raise AffineAnalysisBudgetExhausted(
+                f"hardware.cache: the call's projected affine analysis budget is exhausted: the next "
+                f"{references}-reference HayStack query is projected at {projected:.4g} s and "
+                f"{max(remaining, 0):.4g} s remain")
+        if budget is not None:
+            # A refused query costs the per-query budget, as a query stopped at that limit would.
+            budget.remaining -= QUERY_BUDGET_SECONDS
+        raise AffineAnalysisTimeout(
+            f"hardware.cache: the {references}-reference HayStack query is projected at {projected:.4g} s, "
+            f"over the {QUERY_BUDGET_SECONDS:g} s per-query budget")
+    if budget is not None:
+        budget.charged.add(key)
+        budget.remaining -= projected
+    return projected
 
 
 def _scan_domain(node, limits, extents, units_per_byte):
@@ -181,7 +246,7 @@ def compile_program(program, extents, line_bytes, *, linear_address_space=False,
     code = ["void accesses(void) {", "  unsigned char sink = 0;"]
     total = 0
     for name, size in extents.items():
-        _check_deadline()
+        _check_budget()
         base = total if allocation_bases is None else allocation_bases[name]
         offsets[name] = (f"a{len(offsets)}", base)
         padded = -(-size // line_bytes) * line_bytes
@@ -198,7 +263,7 @@ def compile_program(program, extents, line_bytes, *, linear_address_space=False,
     def emit(nodes, indices, limits, repeats, is_warmup):
         indent = "  " * (len(indices) + 1 + (sets > 1))
         for node in nodes:
-            _check_deadline()
+            _check_budget()
             if isinstance(node, Repeat):
                 if type(node.count) is not int or node.count <= 0:
                     raise ValueError("cache repeat count must be a positive integer")
@@ -247,27 +312,24 @@ def _engine():
     return path
 
 
+def hang_guard_seconds(projected):
+    return max(HANG_GUARD_SECONDS, HANG_GUARD_MULTIPLE * projected)
+
+
 @lru_cache()
-def _count_affine(path, code, capacity, line_bytes):
+def _count_affine(path, code, capacity, line_bytes, guard_s):
     environment = {**os.environ, "LC_ALL": "C"}
-    deadline = analysis_deadline.get()
-    _check_deadline()
     try:
         with tempfile.TemporaryDirectory(prefix="noblewoods-cache-") as folder:
             source = Path(folder) / "stream.c"
             source.write_text(code)
-            remaining = deadline - monotonic() if deadline is not None else QUERY_BUDGET_SECONDS
-            timeout = min(QUERY_BUDGET_SECONDS, remaining)
-            if timeout <= 0:
-                raise AffineAnalysisBudgetExhausted("hardware.cache: the call's affine analysis budget is exhausted")
             result = subprocess.run([path, "--input-file", str(source), "--scop-function", "accesses",
                                      "--cache-sizes", str(capacity), "--line-size", str(line_bytes)],
-                                     check=True, text=True, capture_output=True, env=environment, timeout=timeout)
+                                     check=True, text=True, capture_output=True, env=environment, timeout=guard_s)
     except subprocess.TimeoutExpired as exc:
-        if deadline is not None and remaining <= QUERY_BUDGET_SECONDS:
-            raise AffineAnalysisBudgetExhausted(
-                "hardware.cache: the call's affine analysis budget is exhausted") from exc
-        raise AffineAnalysisTimeout("hardware.cache: HayStack exceeded the affine analysis time budget") from exc
+        raise AffineHostTimeout(f"hardware.cache: HayStack was stopped by the host hang guard after {guard_s:g} "
+                                "seconds. A host this slow cannot give a reproducible result, so none is "
+                                "published") from exc
     except (OSError, subprocess.SubprocessError, UnicodeError) as exc:
         raise AffineCounterError("hardware.cache: HayStack did not complete the affine analysis") from exc
     rows = []
@@ -290,11 +352,12 @@ def count_affine(program, extents, *, capacity, line_bytes, sets=1, warmup=(), a
         return ()
     code, references = compile_program(program, extents, line_bytes, sets=sets, warmup=warmup,
                                        allocation_gap_lines=allocation_gap_lines, allocation_bases=allocation_bases)
-    _check_deadline()
+    projected = _admit(len(references), (code, capacity // sets, line_bytes))
     expected = {ref.source_line: ref for ref in references}
     results = []
-    for source_line, verb, requests, cold, capacity_misses in _count_affine(engine, code, capacity // sets, line_bytes):
-        _check_deadline()
+    for source_line, verb, requests, cold, capacity_misses in _count_affine(
+            engine, code, capacity // sets, line_bytes, hang_guard_seconds(projected)):
+        _check_budget()
         ref = expected.pop(source_line, None)
         if (ref is None or verb != ("wr" if ref.write else "rd") or
                 not 0 <= cold + capacity_misses <= requests or min(cold, capacity_misses) < 0):

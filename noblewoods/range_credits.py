@@ -41,7 +41,7 @@ def install_asserted_windows(hw):
             if path.credit_cut is None:
                 raise ValueError(f"{boundary}: requires a resolved controller issue and release")
             issue, release = path.credit_cut
-            single = replace(path, stages=path.stages[issue:release], credit_cut=None)
+            single = replace(path, stages=path.stages[issue:release], credit_cut=None, read_credits=None)
             candidates.append((path_timing(single)[1], single))
         if not candidates:
             raise ValueError(f"{boundary}: requires a priced read path")

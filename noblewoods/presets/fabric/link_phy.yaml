@@ -9,7 +9,7 @@ hbm:
     bump_diameter_um: 28
     stack_max_width_mm: 10.975
     stack_max_length_mm: 10.975
-    source: "JEDEC JESD238A Tables 1 and 2, sections 11.1–11.2 (Table 95 and the bump matrix extent), and Table 96 device dimensions. https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
+    source: "JEDEC JESD238A Tables 1 and 2, sections 11.1–11.2 (Table 95 and the bump matrix extent), and Table 96 device dimensions. JEDEC JESD238A, High Bandwidth Memory DRAM (HBM3): https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
   hbm4:
     horizontal_pitch_um: 70
     vertical_pitch_um: 110

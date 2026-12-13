@@ -504,7 +504,9 @@ def _memory(item, path, source):
 
 def validate_rate_input(data):
     """Validate authored records before coercion by the shared hardware builder."""
-    data = mapping(data, "hardware")
+    from noblewoods.chip_names import normalize_hardware
+
+    data = normalize_hardware(mapping(data, "hardware"))
     if data.get("format") != FORMAT:
         raise ValueError(f"hardware.format: expected {FORMAT}")
     allowed = {"format", "name", "tech", "source", "limitations", "sources", "compute", "memory", "links",
@@ -529,7 +531,7 @@ def validate_rate_input(data):
                     for name, record in mapping(data.get("links", {}), "hardware.links").items()}
     from noblewoods.network_levels import DECLARATION_FIELDS
 
-    network_fields = (*DECLARATION_FIELDS, "packages", "ranks_per_package", "network_host")
+    network_fields = (*DECLARATION_FIELDS, "packages", "chips_per_package", "network_host")
     for name, cls, extra, separate in (
             ("package", PackageSpec, {"board_power_rating_w", "installed_cost"}, ("installed_cost",)),
             ("thermal", ThermalSpec, (), ()),

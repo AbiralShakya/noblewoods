@@ -15,7 +15,7 @@ automatic:
     scope: Target-bank refresh in a matched JEDEC device mode and density.
     limits: Periodic refresh without postponement. A call-level mean budget approximates dependent visits.
 hbm3_matching:
-  source: "JEDEC JESD238A §§3.1 and 6.3.2, Tables 4, 84 and 93. https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
+  source: "JEDEC JESD238A §§3.1 and 6.3.2, Tables 4, 84 and 93. JEDEC JESD238A, High Bandwidth Memory DRAM (HBM3): https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
   organization:
     channels_per_instance: 16
     pseudochannels_per_channel: 2
@@ -29,7 +29,7 @@ hbm3_matching:
   # Table 84 gives an example precharge for 8 and 16 Gibit dies.
   idd_example_precharge_ns_by_die_gibit: {8: 15, 16: 15}
 lpddr5_matching:
-  source: "JEDEC JESD209-5C LPDDR5 x16 channel organization and §7.5.2 Table 240. https://www.jedec.org/document_search?search_api_views_fulltext=JESD209-5C"
+  source: "JEDEC JESD209-5C LPDDR5 x16 channel organization and §7.5.2 Table 240. JEDEC JESD209-5C, Low Power Double Data Rate 5/5X (LPDDR5/5X): https://www.jedec.org/document_search?search_api_views_fulltext=JESD209-5C"
   organization:
     channels_per_instance: 1
     bits_per_pseudochannel: 16

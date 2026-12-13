@@ -34,13 +34,13 @@ tiers:
     access costs derive from FreePDK45 OpenRAM.'
 system:
   packages: 4
-  ranks_per_package: 1
+  chips_per_package: 1
   between:
     attachment: scaleup_board
     host: wafer
     lanes: 16
     lane_gbps: 50
-    links_per_rank: 2
+    links_per_chip: 2
     topology: ring
     source: 'Design: count and payload rate of physical full-duplex lanes per port, and ports allocated to the declared
       topology. Port PHY ceiling is checked against the named attachment.'
@@ -60,10 +60,22 @@ system:
   source: 'Design: package and rank counts for the homogeneous system. Each installed rank uses the specified physical
     die and memory topology.'
 thermal:
-  model: w_per_mm2
   max_w_per_mm2: 0.5
-  source: 'Design: first-order allowable power-density envelope per die footprint; replace with a thermal stack and the
-    selected cooling model.'
+  source: 'Design: average power-density screening budget per compute-die footprint.'
+cooling:
+  wafer_zones:
+    - name: inlet
+      rows: [0, 1, 2, 3]
+      inlet_c: 35.0
+      area_resistance_k_mm2_per_w: 100.0
+      source_tiles_per_reticle: compute_banks
+      source: 'Design: Upper budget for inlet temperature and total through-plane resistance per area. Junction heat is resolved on one equal-area tile per installed compute bank, with uniform deposition within a tile.'
+    - name: outlet
+      rows: [4, 5, 6, 7]
+      inlet_c: 37.0
+      area_resistance_k_mm2_per_w: 110.0
+      source_tiles_per_reticle: compute_banks
+      source: 'Design: Outlet manifold budget allows warming and higher through-plane resistance than the inlet zone. The same equal-area bank tiles define the local heat resolution.'
 power_limit_w: 4000
 classification: exploratory
 assumptions:

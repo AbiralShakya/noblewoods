@@ -10,7 +10,7 @@ import yaml
 from model_fixtures import COMPACT_DECODER, compact_decode, compact_expert_decode, compact_prefill, long_prefill
 from noblewoods.design import evaluate_config
 from noblewoods.evaluate import set_path
-from noblewoods.fixed_plan import capture_plan, capture_product
+from noblewoods.fixed_plan import ReplayUnavailable, capture_plan, capture_product
 from noblewoods.mappers import CapacityError
 from test_evaluate_helpers import gemm, toy_hw, wl_of
 
@@ -23,6 +23,21 @@ LARGE_REPLAYS = {
                      "prefill_decode", "request_distribution"}
     or long_prefill(path)
 }
+
+
+@pytest.fixture
+def isolated_transport_timing(monkeypatch):
+    """Replay identity is not a thermal subject: use the explicit power-density thermal model."""
+    from noblewoods import design
+
+    load = design._load_design_hardware
+
+    def load_timing_fixture(raw, **kwargs):
+        hw = load(raw, **kwargs)
+        return replace(hw, thermal=replace(hw.thermal, model="w_per_mm2"),
+                       meta={**hw.meta, "validation": "isolated transport timing fixture"})
+
+    monkeypatch.setattr(design, "_load_design_hardware", load_timing_fixture)
 
 
 def test_explicit_call_plan_survives_unretained_product_capture():
@@ -38,6 +53,7 @@ def test_explicit_call_plan_survives_unretained_product_capture():
 @pytest.mark.parametrize("config", [
     path for path in EXAMPLES if path not in LARGE_REPLAYS
 ], ids=lambda p: p.stem)
+@pytest.mark.usefixtures("compact_package_mesh")
 def test_reference_replay_is_bit_identical(config):
     base, plan = capture_product(evaluate_config, config, detail=True)
     assert json.dumps(base) == json.dumps(plan.replay())
@@ -46,6 +62,7 @@ def test_reference_replay_is_bit_identical(config):
 
 
 @pytest.mark.parametrize("reference", sorted(LARGE_REPLAYS), ids=lambda p: p.stem)
+@pytest.mark.usefixtures("compact_package_mesh", "isolated_transport_timing")
 def test_compact_reference_replay_is_bit_identical(reference, tmp_path):
     if reference.stem == "mixtral_experts":
         config = compact_expert_decode(reference, tmp_path)
@@ -69,7 +86,7 @@ def test_compact_reference_replay_is_bit_identical(reference, tmp_path):
     assert json.dumps(base) == json.dumps(plan.replay())
 
 
-def test_routed_stage_replay_is_bit_identical(tmp_path):
+def _routed_stage_plan(tmp_path):
     model = tmp_path / "model.json"
     model.write_text(json.dumps({
         "model_type": "llama", "hidden_size": 96, "intermediate_size": 192,
@@ -83,12 +100,18 @@ def test_routed_stage_replay_is_bit_identical(tmp_path):
     base, plan = capture_product(evaluate_config, config, detail=True)
     assert len(plan.evaluations) == 4
     assert json.dumps(base) == json.dumps(plan.replay())
-    from noblewoods.marginal import _pricer, metrics, walk
+    from noblewoods.marginal import _pricer
     from noblewoods.marginal_resources import hardware_resources
 
     link = next(resource for resource in hardware_resources(None, plan.hardware[None])
                 if resource.kind == "collective_link")
-    pricer = _pricer(plan, link, "fixed_clock")
+    return base, plan, link, _pricer(plan, link, "fixed_clock")
+
+
+def test_routed_stage_replay_is_bit_identical(tmp_path, compact_package_mesh):
+    from noblewoods.marginal import metrics, walk
+
+    base, _, link, pricer = _routed_stage_plan(tmp_path)
     response = walk(pricer, metrics(base), link, "fixed_clock", -1)["objectives"]["throughput"]
     rate = link.value * 1.000001
     measured = (pricer(link.value / rate, None)["throughput"].seconds -
@@ -96,6 +119,16 @@ def test_routed_stage_replay_is_bit_identical(tmp_path):
     assert "d_seconds_d_unit" in response, response
     assert response["d_seconds_d_unit"] == pytest.approx(measured, rel=1e-5, abs=1e-14)
     assert measured < 0
+
+
+@pytest.mark.usefixtures("hotspot_default")
+def test_routed_stage_link_price_refuses_uncertified_hotspot_schedule(tmp_path, compact_package_mesh):
+    base, plan, link, pricer = _routed_stage_plan(tmp_path)
+    with pytest.raises(ReplayUnavailable, match="cannot certify the coupled HotSpot"):
+        pricer(link.value / (link.value * 1.000001), None)
+    faster = plan.replay(hardware={None: link.apply(1.000001)}, view="fixed_clock")
+    assert faster["results"]["step_time_s"] < base["results"]["step_time_s"]
+    assert faster["results"]["tokens_per_s"] is None
 
 
 def test_replay_refuses_spilling_captured_tensors(monkeypatch):
@@ -126,7 +159,7 @@ def test_analytic_intake_reprices_cached_work():
     assert [row.time_s for row in result.ops] == pytest.approx([0.096, 0.096])
 
 
-def test_timed_dram_service_reprices_drain_without_changing_pin_supply():
+def test_timed_dram_service_reprices_drain_without_changing_pin_supply(compact_package_mesh):
     from noblewoods.fixed_plan import with_dram_service_rate
     from noblewoods.presets import load_preset
 

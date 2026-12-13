@@ -78,7 +78,7 @@ def report_hw(efficiency=None) -> HardwareSpec:
         system=SystemSpec(chips=2, interconnect=Interconnect(
             topology="ring", link_bandwidth_bytes_per_s=1e11, links_per_chip=1, energy_pj_per_bit=5.0,
             latency_us=1.0, source=SOURCES["interconnect"])),
-        meta={"thermal_attribution": {"link_die_fraction": 0.5, "source": SOURCES["attribution"]}},
+        meta={"validation": "algebraic roofline fixture", "thermal_attribution": {"link_die_fraction": 0.5, "source": SOURCES["attribution"]}},
     ).validate()
 
 

@@ -236,10 +236,11 @@ def _write_json(path: Path, obj: Any) -> None:
 
 
 def _write_design_json(path: Path, result: dict) -> None:
+    from noblewoods.chip_names import design_json_aliases
     from noblewoods.design import _check_finite_numbers
 
     _check_finite_numbers(result, "result")
-    payload = json.dumps(result, indent=1, default=str, allow_nan=False)
+    payload = json.dumps(design_json_aliases(result), indent=1, default=str, allow_nan=False)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(payload, encoding="utf-8")
 
@@ -443,11 +444,16 @@ def _public_label(key, tiers, roles=None):
         "fabric_within": "intra-package link", "fabric_between": "inter-package link",
         "within": "intra-package link", "between": "inter-package link", "static": "idle power",
         "static:clock_tree": "clock tree",
+        "grid_loss": "load-dependent on-die grid loss", "static:grid_loss": "standby on-die grid loss",
     }
     if kind == "memory":
         return f"{_friendly_name(tiers.get(name, {}).get('technology', name))} ({name})"
     if kind == "link":
         return label.get(name, _friendly_name(name))
+    if kind == "grid_loss" and name:
+        return f"{label[kind]} ({name})"
+    if kind == "static" and name.startswith("grid_loss:"):
+        return f"{label['static:grid_loss']} ({name.split(':', 1)[1]})"
     roles = roles or {}
     if kind == "logic_ingress":
         return f"{roles.get(name, _friendly_name(name))} operand intake"
@@ -538,6 +544,18 @@ def _print_inspection(result):
             print(f"Pool {name}")
             _print_inspection(inspection)
         for name, link in result["links"].items():
+            if chips := link.get("chip_links"):
+                print(f"  {name}  {_bandwidth(link['bandwidth_bytes_per_s'])} GB/s installed, "
+                      f"{_bandwidth(link['aggregate_capacity_bytes_per_s'])} GB/s aggregate path capacity")
+                for chip in chips:
+                    price = chip["energy_pj_per_bit"]
+                    energy = f"{price:g} pJ/bit" if price is not None else "energy unavailable"
+                    print(f"    Chip {chip['chip']}  {chip['length_mm']:g} mm, "
+                          f"{_bandwidth(chip['bandwidth_bytes_per_s'])} GB/s installed, "
+                          f"{_bandwidth(chip['effective_bandwidth_bytes_per_s'])} GB/s path ceiling, {energy}")
+                    for pool, adapter in chip["endpoints"].items():
+                        _print_adapter_clock_model(adapter, pool)
+                continue
             price = link["energy_pj_per_bit"]
             energy = f"{price:g} pJ/bit" if price is not None else "energy unavailable"
             print(f"  {name}  {_bandwidth(link['effective_bandwidth_bytes_per_s'])} GB/s, {energy}")
@@ -559,8 +577,9 @@ def _print_inspection(result):
     _print_rate_limits(fabric)
     _print_input_evidence(fabric, full=True)
     _print_asserted(fabric.get("asserted", {}))
+    _print_carrier_interface(fabric.get("carrier_link"))
 
-    print("Weight-delivery ceilings per rank (GB/s)")
+    print("Weight-delivery ceilings per chip (GB/s)")
     print(f"  {'Tier':<14} {'Pin peak':>10} {'Stream':>10} {'Attach':>10} {'Controller':>11} "
           f"{'Staging':>10} {'Intake':>10} {'Effective':>10}  Binding limit")
     for name, tier in fabric["memory"].items():
@@ -575,8 +594,9 @@ def _print_inspection(result):
               f"{cells[4]:>10} {cells[5]:>10} {cells[6]:>10}  {binding}")
         phy = tier.get("phy")
         if phy and phy.get("lanes") is not None:
+            scope = phy.get("scope", "chip").replace("per rank", "per chip")
             print(f"    {phy['lanes']:,} lanes at {phy['lane_rate_gbps']:g} Gb/s per lane "
-                  f"({phy.get('scope', 'rank')})")
+                  f"({scope})")
         if band.get("supply_exceeds_weight_ports"):
             print(f"    Warning: {name} can supply weight data faster than the logic can accept it.")
         if tier.get("port_ceilings_bytes_per_s"):
@@ -596,11 +616,36 @@ def _print_inspection(result):
     _print_cost_missing(result)
 
     _print_floorplan(fabric, inspect=True)
+    if delivery := fabric.get("power_delivery"):
+        _print_first_droop(delivery)
     if domains := result.get("clock_domains"):
         from noblewoods.clock_domains import format_domains
 
         for line in format_domains(domains):
             print(line)
+
+
+def _print_first_droop(delivery, *, file=None):
+    if droop := delivery.get("first_droop"):
+        print(f"    First droop | {droop['inductance_ph']:.6g} pH asserted | "
+              f"{droop['first_peak_drop_v'] * 1e3:.6g} mV peak / {droop['droop_budget_v'] * 1e3:.6g} mV budget | "
+              f"{droop['decap_nf']:.6g} nF in {droop['decap_area_mm2']:.6g} mm² | "
+              f"first peak at {droop['first_peak_ns']:.6g} ns ({droop['resonance_ghz']:.6g} GHz LC resonance)", file=file)
+    else:
+        print(f"    {delivery['dynamic_droop_status']}", file=file)
+
+
+def _print_carrier_interface(carrier):
+    """Carrier bond opt-ins: the power-delivery payload pad share and the ESD cell on each pad."""
+    if not carrier or not ({"esd", "data_fraction_source"} & set(carrier)):
+        return
+    print(f"  Carrier bond      {carrier['active_lanes']} lanes at {carrier['pitch_um']:g} µm pitch, "
+          f"{carrier['used_pad_area_mm2']:.3f} mm² of the {carrier['window_mm2']:g} mm² window")
+    if "data_fraction_source" in carrier:
+        print(f"    Payload pad share  {carrier['data_fraction']:.4f} ({carrier['data_fraction_source']})")
+    if "esd" in carrier:
+        print(f"    Bond energy with ESD setting  {carrier['esd']['energy_pj_per_bit']:.4g} pJ/bit; "
+              f"{carrier['esd']['statement']}")
 
 
 def _print_floorplan(fabric, *, file=None, inspect=False):
@@ -621,11 +666,15 @@ def _print_floorplan(fabric, *, file=None, inspect=False):
     for host, die in plan["dies"].items():
         print(f"    {host} die {die['width_mm']:.1f} × {die['height_mm']:.1f} mm", file=file)
     print("    Route components per template (length min/mean/max, nominal component cost mean)", file=file)
+
+    def route_energy(value):
+        return f"{value:.3g} pJ/bit" if value is not None else "energy unavailable"
+
     for family, row in plan["route_families"].items():
         label = {"collective package": "collective package trace",
                  "collective external": "collective external trace", "controller": "controller (balanced)"}.get(family, family)
         lengths = "/".join(f"{length:.1f}" for length in row["length_mm"])
-        print(f"    {label:<20} {row['count']:>3}  {lengths} mm | {row['energy_pj_per_bit']:.3g} pJ/bit | "
+        print(f"    {label:<20} {row['count']:>3}  {lengths} mm | {route_energy(row['energy_pj_per_bit'])} | "
               f"{row['latency_ns']:.3g} ns | {_bandwidth(row['installed_bytes_per_s'])} installed / "
               f"{_bandwidth(row['effective_bytes_per_s'])} effective GB/s | {', '.join(row['binding'])}", file=file)
     for name, network in fabric["networks"].items():
@@ -637,15 +686,15 @@ def _print_floorplan(fabric, *, file=None, inspect=False):
         if inspect and network["directed_edges"]:
             print(f"      {network['hop_scope']}", file=file)
             for edge in network["directed_edges"]:
-                print(f"      Rank {edge['from_rank']} port {edge['from_port']} → "
-                      f"rank {edge['to_rank']} port {edge['to_port']}  "
-                      f"{edge['energy_pj_per_bit']:.3g} pJ/bit | {edge['latency_ns']:.3g} ns", file=file)
+                print(f"      Chip {edge['from_rank']} port {edge['from_port']} → "
+                      f"chip {edge['to_rank']} port {edge['to_port']}  "
+                      f"{route_energy(edge['energy_pj_per_bit'])} | {edge['latency_ns']:.3g} ns", file=file)
     if inspect:
         for route in plan["routes"]:
             length, energy, latency = (route[k] for k in ("length_mm", "energy_pj_per_bit", "latency_ns"))
             rate = _bandwidth(route.get("effective_bytes_per_s"))
             print(f"    {route['host']} {route['family']} {route['from']} → {route['to']}  "
-                  f"{length:.1f} mm | {energy:.3g} pJ/bit | {latency:.3g} ns | {rate} GB/s "
+                  f"{length:.1f} mm | {route_energy(energy)} | {latency:.3g} ns | {rate} GB/s "
                   f"({route['length_source']}, {route['binding']})", file=file)
         for row in plan["track_limits"]:
             print(f"    {row['host']} {row['layer']} {row['limit']}  "
@@ -713,13 +762,13 @@ def _print_dram_timing(name, timing):
         print(f"      Timing source  {provenance}")
     if timing.get("charged_service_s") is not None:
         terms = timing["loss_seconds"]
-        print(f"      Charged device service {timing['charged_service_s'] * 1e3:,.3f} ms/rank | {timing['binding']}")
+        print(f"      Charged device service {timing['charged_service_s'] * 1e3:,.3f} ms/chip | {timing['binding']}")
         wire_bytes = timing["wire_bytes"]
         if wire_bytes:
             print(f"      Read share {timing['wire_read_bytes'] / wire_bytes:.1%} of "
                   f"{wire_bytes / 2**20:,.2f} MiB on device wires")
         loss_terms = dict.fromkeys((*_DRAM_LOSS_TERMS, *terms))
-        print("      Extra service (µs/rank)  " + ", ".join(
+        print("      Extra service (µs/chip)  " + ", ".join(
             f"{term} {terms.get(term, float()) * 1e6:,.3f}" for term in loss_terms))
         if addressed := timing.get("addressed_commands"):
             actions = ", ".join(f"{name} {count:,}" for name, count in addressed["counts"].items())
@@ -737,8 +786,183 @@ def _print_dram_timing(name, timing):
             f"{term} {terms[term]:.3f}" for term in labels if term in terms))
 
 
-def _print_infeasibility(reasons):
-    print("noblewoods design: infeasible", file=sys.stderr)
+def _print_thermal_policy(result, *, file=None):
+    policy = result.get("comparison_scope", {}).get("power_thermal_policy")
+    if not policy:
+        return
+    constraints = result["constraints"]
+    thermal = constraints.get("thermal") or {}
+    if thermal.get("status") == "unchecked":
+        # No screen ran: name the missing input rather than a model that did not apply.
+        print(f"  Thermal policy    {policy['thermal']} | thermal unchecked: {thermal['reason']}", file=file)
+        return
+    model = policy["thermal_model"] or "w_per_mm2 (no thermal model stated)"
+    reasons = [text for text in (*constraints.get("infeasibility_reasons", ()), *constraints.get("warnings", ()))
+               if "thermal budget" in text]
+    print(f"  Thermal policy    {policy['thermal']} | model {model}"
+          + "".join(f" | {text}" for text in reasons), file=file)
+
+
+def _print_thermal_constraints(constraints, *, file=None):
+    thermal = constraints.get("thermal") or {}
+    for die, row in thermal.get("pdn_grid_loss", {}).items():
+        print(f"    Derived on-die grid on {die} | {row['active_grid_loss_w_per_rank']:.6g} W mean loss per active chip | "
+              f"{row['installed_idle_grid_loss_w']:.6g} W installed idle loss", file=file)
+    if pdn_status := thermal.get("pdn_grid_status"):
+        print(f"    Derived on-die grid | {pdn_status['reason']}", file=file)
+    if delivery := thermal.get("power_delivery"):
+        line = f"    On-die grid on {delivery['die']}"
+        if delivery.get("status") == "unqualified":
+            print(f"{line} | {delivery['reason']}", file=file)
+        else:
+            print(f"{line} | {delivery['active_grid_loss_w_per_rank']:.6g} W mean loss per active chip | "
+                  f"{delivery['installed_idle_grid_loss_w']:.6g} W installed idle loss | "
+                  f"{delivery['worst_grid_peak_drop_v'] * 1e3:.6g} mV worst grid drop", file=file)
+            print(f"    DC drop check {delivery['dc_drop_check_v'] * 1e3:.6g} / "
+                  f"{delivery['max_dc_drop_v'] * 1e3:.6g} mV | "
+                  f"map for a package with {delivery['representative_package_active_ranks']} active chips", file=file)
+        _print_first_droop(delivery, file=file)
+    if not thermal.get("status"):
+        for stage in constraints.get("stage_constraints", ()):
+            _print_thermal_constraints(stage["constraints"], file=file)
+        return
+    label = "HotSpot thermal" if thermal.get("model", "hotspot") == "hotspot" else "Thermal basis"
+    print(f"  {label}   {thermal['status']}", file=file)
+    if logic_energy := thermal.get("logic_energy_status"):
+        print(f"    Temperature-dependent logic energy   {logic_energy}", file=file)
+    if thermal.get("reason"):
+        print(f"    {thermal['reason']}", file=file)
+    if stop := thermal.get("clock_search_stop"):
+        domain = thermal["clock_domain"]
+        trials = ", ".join(f"x{factor:.5g}" for factor in thermal["clock_search"]["tested_factors"])
+        print(f"    {stop} | {domain['name']} domain tested {trials}", file=file)
+    if "reticle_temperature_upper_c" in thermal:
+        print(f"    Reticle node upper envelope {thermal['reticle_temperature_upper_c']:.2f} C", file=file)
+    if "junction_temperature_upper_c" in thermal:
+        print(f"    Modeled wafer junction upper envelope {thermal['junction_temperature_upper_c']:.2f} C", file=file)
+    for name, row in thermal.get("dram_temperature", {}).items():
+        temperature = f" at {row['temperature_c']:.2f} C" if "temperature_c" in row else ""
+        print(f"    DRAM {name}   {row['status']}{temperature} | {row['standard']}", file=file)
+        if "band_basis" in row:
+            print(f"      {row['band_basis']}", file=file)
+        priced = row["priced_refresh_rate_multiplier"]
+        priced_mode = row["priced_refresh_mode"].replace("_", " ")
+        code = f" | {row['code_field']} {row['code']}" if "code" in row else ""
+        if "refresh_rate_multiplier" in row:
+            print(f"      Band requires refresh x{row['refresh_rate_multiplier']:.4g}{code}", file=file)
+        if "attempted_refresh_rate_multiplier" in row:
+            attempted_mode = row["attempted_refresh_mode"].replace("_", " ")
+            print(f"      Attempted x{row['attempted_refresh_rate_multiplier']:.4g} {attempted_mode} refresh "
+                  f"at {row['attempted_refresh_command_interval_ns']:.4g} ns per command", file=file)
+        if "applied_refresh_rate_multiplier" in row:
+            target_rate = row["applied_refresh_rate_multiplier"]
+            print(f"      Target x{target_rate:.4g} refresh"
+                  f" | {row['refresh_mode'].replace('_', ' ')}"
+                  f" | {row['refresh_blocked_fraction']:.3%} required bank occupancy", file=file)
+            if row["timing_offsets_ns"]:
+                print("      Row timing derating " + ", ".join(f"{key} +{value:g} ns"
+                      for key, value in row["timing_offsets_ns"].items()), file=file)
+            if "refresh_energy_j_per_rank" in row:
+                print(f"      Refresh {row['refresh_energy_j_per_rank']:.6g} J per chip", file=file)
+        print(f"      Priced x{priced:.4g} {priced_mode} refresh", file=file)
+        for key in ("reason", "refresh_mode_reason", "energy_reason"):
+            if row.get(key):
+                print(f"      {row[key]}", file=file)
+    if service := thermal.get("component_service_feedback"):
+        residual = service["residual_c"]
+        residual_text = f"{residual:.3g} C" if residual is not None else "unavailable"
+        print(f"    Component service temperature {service['status']} after {service['trials']} trials"
+              f" | residual {residual_text} / tolerance {service['tolerance_c']:.3g} C", file=file)
+        for name, temperature in service["used_temperature_c"].items():
+            print(f"      {name} priced at {temperature:.2f} C", file=file)
+    if "margin_c" not in thermal:
+        return
+    print(f"    Margin {thermal['margin_c']:.2f} C at {thermal['limiting']} | ambient {thermal['ambient_c']:g} C"
+          f" | clock x{thermal['operating_clock_factor']:.4g}", file=file)
+    for name, row in thermal.get("junctions_by_die", {}).items():
+        where = row["hotspot"]
+        budget = thermal["tj_max_c"][name]
+        print(f"    {name}   peak {row['peak_c']:.2f} C / limit {budget:g} C, mean {row['mean_c']:.2f} C, "
+              f"hotspot ({where['x_mm']:.3g}, {where['y_mm']:.3g}) mm on {where['layer']}", file=file)
+    for name, row in thermal.get("junctions_by_layer", {}).items():
+        limit = thermal["tj_max_c"].get(name)
+        limit_text = f" / limit {limit:g} C" if limit is not None else ""
+        print(f"    {name}   peak {row['peak_c']:.2f} C{limit_text}, mean {row['mean_c']:.2f} C", file=file)
+    if "operating_junction_margin_c" in thermal:
+        print(f"    Combined steady and transient junction margin {thermal['operating_junction_margin_c']:.2f} C", file=file)
+    for trace in thermal.get("transient_packages", ()):
+        print(f"    Transient peak {trace['peak_c']:.2f} C at {trace['peak_time_s']:.6g} s on {trace['peak_junction']} "
+              f"| {len(trace['samples'])} intervals | {trace['packages']} packages with "
+              f"{trace['active_ranks_per_package']} active chips", file=file)
+        if "grid_energy_j" in trace:
+            print(f"      Scheduled grid loss {trace['grid_energy_j']:.6g} J per package", file=file)
+        if envelope := trace.get("hbm_rail_envelope"):
+            print(f"      HBM rail envelope margin {envelope['junction_margin_c']:.2f} C at {envelope['limiting']} "
+                  f"| {envelope['limiting_time_s']:.6g} s", file=file)
+        for row in trace["samples"]:
+            peaks = ", ".join(f"{name} {value:.2f} C" for name, value in row["junction_peak_c"].items())
+            print(f"      {row['time_s']:.6g} s | {peaks}", file=file)
+    if law := thermal.get("conductivity"):
+        print(f"    Conductivity converged in {law['iterations']} solves "
+              f"| relative residual {law['relative_residuals'][-1]:.3g}", file=file)
+        if constant := law.get("constant_conductivity"):
+            change = max(constant["temperature_change_c"].values(), key=abs)
+            print(f"    Temperature-dependent conductivity moves material means by up to {change:+.3g} C "
+                  "against the ambient-conductivity solve", file=file)
+    if wires := thermal.get("copper_links"):
+        print(f"    Copper link temperature residual {wires['residuals_c'][-1]:.3g} C "
+              f"across {len(wires['routes'])} routes", file=file)
+        if "status" in wires:
+            print(f"    Copper link lane rate ({wires['policy']}): {wires['status']}", file=file)
+        for name in dict.fromkeys(row["link"] for row in wires["routes"]):
+            rows = [row for row in wires["routes"] if row["link"] == name]
+            fields = (("resistance_ohm", "ohm"), ("latency_ns", "ns"), ("energy_pj_per_bit", "pJ/bit"))
+            quantities = " | ".join(f"{min(row[key] for row in rows):.4g} to {max(row[key] for row in rows):.4g} {unit}"
+                                    for key, unit in fields)
+            print(f"      {name} | {quantities}", file=file)
+    feedback = thermal["leakage_feedback"]
+    print(f"    Leakage {feedback['status']} | heat {sum(thermal['power_on_stack_w'].values()):.4g} W in package, "
+          f"{sum(thermal['power_off_stack_w'].values()):.4g} W outside", file=file)
+    clock_limits = thermal.get("characterized_clock_limits", {})
+    for name, row in thermal.get("component_characterization", {}).items():
+        description = (row["status"] if "status" in row else
+                       f"routed period {row['clock_period_s'] * 1e9:.4g} ns"
+                       if "clock_period_s" in row else
+                       f"SRAM read {row['read_delay_ns']:.4g} ns, cycle {row['min_period_ns']:.4g} ns, "
+                       f"read/write {row['read_pj']:.4g}/{row['write_pj']:.4g} pJ")
+        check = clock_limits.get(name)
+        if check:
+            description += f" | clock {check['tested_ghz']:.4g} / limit {check['maximum_ghz']:.4g} GHz"
+        print(f"    {name}   sampled at {row['temperature_c']:.2f} C | {description}", file=file)
+        if nominal := row.get("nominal_timing"):
+            errors = ", ".join(f"{metric} {values['max_absolute_error_s'] * 1e12:.4g} ps "
+                               f"({values['samples']} points)" for metric, values in nominal["errors"].items())
+            print(f"      25 C nominal Liberty maximum absolute errors | {errors}", file=file)
+    for field, row in thermal["default_assumptions"].items():
+        delta = row.get("sensitivity")
+        sensitivity = (f" | margin change {delta['margin_change_c']:+.3g} C "
+                       f"for {delta['change_c']:+g} C" if delta and "change_c" in delta else
+                       f" | margin change {delta['margin_change_c']:+.3g} C "
+                       f"for {delta['relative_change']:+.0%}" if delta else "")
+        print(f"    {field} {row['value']:g} ({row['status']}) {row['basis']}{sensitivity}", file=file)
+        for case in row.get("sensitivity_cases", ()):
+            outcome = f"      Replay {case['value']:g} | {case['status']}"
+            if case.get("component_cost_basis"):
+                outcome += f" | {case['component_cost_basis']}"
+            if case.get("margin_change_c") is not None:
+                outcome += f" | margin {case['margin_change_c']:+.3g} C"
+            if case.get("rate_change_fraction") is not None:
+                outcome += f" | throughput {case['rate_change_fraction']:+.2%}"
+            if case.get("installed_stage_energy_j") is not None:
+                outcome += f" | installed stage energy {case['installed_stage_energy_j']:.4g} J"
+            print(outcome, file=file)
+    if density := thermal.get("density_prefilter"):
+        print(f"    Advisory density screen {density['w_per_mm2']:.3g}/{density['budget_w_per_mm2']:g} W/mm²", file=file)
+
+
+def _print_infeasibility(reasons, *, unverified_search=False):
+    verdict = "operating point unverified after clock search" if unverified_search else "infeasible"
+    print(f"noblewoods design: {verdict}", file=sys.stderr)
     for reason in reasons or ["no feasible power or thermal operating point"]:
         print(f"  {reason}", file=sys.stderr)
 
@@ -880,6 +1104,8 @@ def _print_service_latency(result):
             line += f" | {attainment:.1%} {scope}"
         if latency.get("slo_output_fraction") is not None:
             line += f" | {latency['slo_output_fraction']:.1%} of output tokens qualify"
+        if latency.get("metrics_scope") == "nominal counterfactual":
+            line += " | nominal counterfactual"
         print(line)
         ttft_margin = latency.get("ttft_slo_service_margin_s", latency.get("slo_service_margin_s"))
         if ttft_margin:
@@ -904,8 +1130,11 @@ def _print_weight_delivery(tiers):
         if intake is not None:
             logic = f"logic intake {_bandwidth(intake)} GB/s"
         limit = "effective rate unavailable" if effective is None else f"effective {_bandwidth(effective)} GB/s"
-        print(f"    {name} {scope} per rank  installed {device} GB/s, stream {stream} GB/s, "
+        print(f"    {name} {scope} per chip  installed {device} GB/s, stream {stream} GB/s, "
               f"{logic}, {limit} | binding constraint: {binding}")
+        if handoff := band.get("clock_handoff"):
+            print(f"      Clock crossing up to {_bandwidth(handoff['effective_bytes_per_s'])} GB/s · "
+                  f"{handoff['first_read_crossing_s'] * 1e9:.6g} ns first-read crossing")
         if band.get("supply_exceeds_weight_ports"):
             print(f"      Warning: {name} can supply weight data faster than the logic can accept it.")
 
@@ -914,7 +1143,7 @@ def _print_exponential_issue(fabric):
     issue = fabric.get("logic", {}).get("exponential_issue")
     if issue:
         rate = _format_quantity(issue["operations_per_s_per_rank"] / HZ_PER_GHZ)
-        print(f"  Exponential issue per rank  {rate} Gexp/s at nominal clock "
+        print(f"  Exponential issue per chip  {rate} Gexp/s at nominal clock "
               f"({issue['operations_per_cycle_per_bank']:g} exp/cycle per bank, "
               f"{issue['banks_per_rank']} banks at {issue['clock_ghz']:g} GHz; {issue['profile']}, {issue['kind']})")
 
@@ -979,7 +1208,7 @@ def _print_unchecked_constraints(result, prefix="  ", *, file=None):
     decisions = active_constraints(result)
     for label, row in decisions.items():
         if label == "board_power_constraint":
-            limit = f"{row['limit_w_per_rank']:g} W/rank"
+            limit = f"{row['limit_w_per_rank']:g} W/chip"
         elif label == "thermal_constraint":
             density = row.get("limit_w_per_mm2")
             limit = f"{density:g} W/mm²" if density is not None else row["model"]
@@ -1001,15 +1230,25 @@ def _print_unbounded_thermal_scale(constraints, prefix="  ", *, file=None):
 
 
 def _print_adapter_clock_model(adapter, label, *, visits=()):
+    from noblewoods.clock_domains import format_fifo_estimate
+
     priced = {tuple(visit["endpoints"]): visit for visit in visits}
     for handoff in adapter.get("handoffs", ()):
         port = " ↔ ".join(handoff["endpoints"])
         width = " · extrapolated width" if handoff["width_extrapolated"] else ""
         print(f"    {label} clock crossing {port} · {handoff['source_ghz']:g} ↔ "
               f"{handoff['destination_ghz']:g} GHz · {handoff['word_bytes']} B/word{width}")
+        limit = handoff["cell_clock_limit_ghz"]
         print(f"      [default assumption] {handoff['scope']} {handoff['source']} "
-              f"{handoff['service_cycles_each_side']} cycles per side, "
-              f"mapped cell-clock limit {handoff['cell_clock_limit_ghz']:g} GHz.")
+              + (f"async FIFO {handoff['fifo_depth']} deep, {handoff['synchronizer_stages']} synchronizer flops, "
+                 f"{handoff['fill_latency_s'] * 1e9:g} ns fill." if "fifo_depth" in handoff else
+                 f"{handoff['service_cycles_each_side']} cycles per side.")
+              + (f" Mapped cell-clock limit {limit:g} GHz." if limit is not None else ""))
+        if basis := handoff.get("enabled_power_basis"):
+            print(f"      {handoff['enabled_dynamic_w']:g} W estimated enabled dynamic · "
+                  f"{handoff['leakage_w']:g} W estimated leakage. {basis}")
+            for line in format_fifo_estimate(handoff):
+                print(f"      {line}")
         for endpoint, clock in handoff["unqualified_endpoint_clocks"].items():
             print(f"      {endpoint} at {clock:g} GHz is an unqualified protocol cadence.")
         if visit := priced.get(tuple(handoff["endpoints"])):
@@ -1032,6 +1271,18 @@ def _print_adapter_clock_sensitivity(model):
 def _print_serving_result(result):
     metrics = result["results"]
     transport_circuits = {row["link"]: row["link_circuits"] for row in result["transfers"] if "link_circuits" in row}
+    if thermal := result.get("thermal"):
+        stream = sys.stderr if metrics["feasible"] is False else None
+        print(f"  HotSpot thermal   {thermal['scope']}", file=stream)
+        if envelope := thermal.get("envelope"):
+            if "active_package_ranks" in envelope:
+                print(f"    Governing package occupancy: {envelope['active_package_ranks']} active chips.", file=stream)
+            for note in envelope.get("coverage", ()):
+                print(f"    {note}", file=stream)
+        for tier, row in thermal.get("dram_temperature", {}).items():
+            print(f"    {tier}: {row['status']}. {row['reason']}", file=stream)
+        if reason := thermal.get("request_energy_unavailable_reason"):
+            print(f"    {reason}", file=stream)
     if metrics["feasible"] is False:
         _print_infeasibility(metrics["infeasibility_reasons"])
         _print_range(result, file=sys.stderr)
@@ -1045,6 +1296,7 @@ def _print_serving_result(result):
             if stage["calls_per_request"]:
                 _print_unchecked_constraints(stage["constraints"], file=sys.stderr)
                 _print_unbounded_thermal_scale(stage["constraints"], file=sys.stderr)
+                _print_thermal_constraints(stage["constraints"], file=sys.stderr)
             _print_mapper_constraints(stage["constraints"], show_search="detail" in result, file=sys.stderr)
             _print_floor_constraints(stage["constraints"], file=sys.stderr)
             _print_cache_constraints(stage["constraints"], file=sys.stderr)
@@ -1070,6 +1322,13 @@ def _print_serving_result(result):
         throughput = f"{_format_quantity(rate)} tokens/s ({token_kind})" if rate is not None else "throughput unavailable"
         energy = f"{_format_quantity(efficiency)} tokens/J" if efficiency is not None else "energy unavailable"
     print(f"  {throughput} | {energy}")
+    if (nominal_rate := metrics.get("nominal_tokens_per_s")) is not None:
+        print(f"  Nominal throughput {_format_quantity(nominal_rate)} tokens/s ({token_kind})")
+    if (nominal_efficiency := metrics.get("nominal_tokens_per_j")) is not None:
+        print(f"  Nominal energy {1 / nominal_efficiency:.6g} J/token")
+    for reason in dict.fromkeys(reason for transfer in result["transfers"]
+                                for reason in transfer.get("power_unverified_reasons", ())):
+        print(f"  {reason}")
     if metrics.get("metrics_scope") == "conditional package-network estimate":
         print("  Conditional package-network estimate. Scheduled stage energy includes installed network standby.")
     _print_range(result)
@@ -1078,6 +1337,7 @@ def _print_serving_result(result):
         fabric = pool["fabric"]
         _print_rate_limits(fabric)
         _print_input_evidence(fabric)
+        _print_carrier_interface(fabric.get("carrier_link"))
         _print_weight_delivery(fabric["memory"])
         _print_memory_controllers(fabric)
         _print_exponential_issue(fabric)
@@ -1096,7 +1356,7 @@ def _print_serving_result(result):
         print(f"  {label} estimate  {schedule['expected_response_latency_s_per_arrival'] * 1e3:.3f} ms")
     print(f"  Binding resource          {result['binding']}")
     for pool, idle in result.get("placed_adapter_idle", {}).items():
-        print(f"  Pool {pool} placed adapter idle  {idle['watts_per_rank']:.6g} W/rank | "
+        print(f"  Pool {pool} placed adapter idle  {idle['watts_per_rank']:.6g} W/chip | "
               f"{idle['energy_j_per_request'] * 1e6:.6g} µJ/request")
     _print_service_latency(result)
     def context_lines(trajectory):
@@ -1110,6 +1370,8 @@ def _print_serving_result(result):
             print(f"    Feasibility {trajectory['feasibility_status']}")
         if trajectory.get("estimator_transition_coverage"):
             print("    Estimator transition coverage is partial.")
+        if trajectory.get("energy_basis"):
+            print(f"    Profile energy basis: {trajectory['energy_basis']}")
         for check in trajectory.get("validation", ()):
             energy = check.get("signed_energy_error_j")
             energy_text = f", {energy * 1e3:+.4g} mJ" if energy is not None else ""
@@ -1159,32 +1421,79 @@ def _print_serving_result(result):
     tokenizer = schedule.get("tokenizer", {})
     if tokenizer.get("status") == "asserted":
         print("  Conditional estimate: tokenizer compatibility was asserted and could not be verified.")
+    if cost := result.get("cost_proxy"):
+        _print_cost(cost)
     if unverified:
-        print("  Installed cost and throughput per USD unverified")
-    else:
-        _print_cost(result.get("cost_proxy"))
+        print("  Throughput per USD unverified")
     _print_cost_missing(result)
     simulation = result.get("simulation")
     if simulation and "admission" in simulation:
-        print(f"  Simulated SLO search  {len(simulation['candidates'])} offered loads")
+        candidates = simulation["candidates"] or simulation.get("nominal_candidates", ())
+        print(f"  Simulated SLO search  {len(candidates)} offered loads")
         print(f"    {simulation['call_execution']}, {simulation['priority']} priority | "
               f"first output at {simulation['first_output_milestone']}")
         print(f"    {simulation['analytical_comparison']}")
+        if cache := simulation.get("pipeline_program_cache"):
+            print(f"    Layer visit programs  {cache['hits']} cache hits | {cache['misses']} misses | "
+                  f"{cache['resident']}/{cache['limit']} retained")
         slots = simulation["admission"]["slots_per_replica"]
         print("    KV slots per replica  " + ", ".join(f"{name} {count}" for name, count in slots.items()))
+        if joint := simulation.get("joint_thermal"):
+            print(f"    Joint serving heat  {joint['status']}")
+            if reason := joint.get("request_energy_unavailable_reason"):
+                print(f"      {reason}")
+        for pool, tiers in simulation.get("pipeline_pool_peak_capacity", {}).items():
+            for tier, capacity in tiers.items():
+                print(f"    {pool} {tier} bytes/chip  {capacity['persistent_bytes']:g} persistent + "
+                      f"{capacity['workspace_bytes']:g} workspace / {capacity['capacity_bytes']:g} installed")
+        for pool, chips in simulation.get("endpoint_thermal", {}).items():
+            for chip, row in chips.items():
+                if row.get("margin_c") is not None:
+                    print(f"    {pool} chip {chip} combined endpoint and call junction margin  {row['margin_c']:.3f} °C")
+                elif "w_per_mm2" in row:
+                    print(f"    {pool} chip {chip} combined endpoint and call density  "
+                          f"{row['w_per_mm2']:.4g} / {row['max_w_per_mm2']:.4g} W/mm²")
         if handoff := simulation["admission"].get("handoff"):
             endpoints = ", ".join(handoff["wire_holds"]) or "channel only"
             print(f"    {handoff['source']} → {handoff['destination']} over {handoff['link']} | wire holds {endpoints}")
             print(f"      Reserve destination at {handoff['destination_reserved_at']} | "
                   f"release source when {handoff['source_released_at_completion_of']} completes")
+
+        def quantity(value, unit):
+            return f"{_format_quantity(value)} {unit}" if value is not None else "unavailable"
+
         print(f"    {simulation['cohort_source']} | width counts use call starts in the measurement window")
-        for candidate in simulation["candidates"]:
+        for candidate in candidates:
             print(f"    {candidate['arrival_rate_rps']:g} requests/s | {candidate['arrivals']} arrivals | "
                   f"{candidate['censored_requests']} censored | {candidate['emitted_output_tokens']} emissions "
                   f"in {candidate['measurement_s']:g} s")
+            if "nominal_energy_j" in candidate:
+                energy = quantity(candidate["nominal_energy_j"], "J")
+                efficiency = quantity(candidate["nominal_output_tokens_per_j"], "tokens/J")
+                rate = quantity(candidate.get("output_tokens_per_s"), "tokens/s")
+                print(f"      Nominal scheduler throughput {rate} | energy {energy} | output efficiency {efficiency}")
+            if "nominal_slo_output_tokens_per_s" in candidate:
+                ttft = quantity(candidate["ttft"]["mean_s"], "s")
+                tpot = quantity(candidate["tpot"]["mean_s"], "s")
+                goodput = quantity(candidate["nominal_slo_output_tokens_per_s"], "tokens/s")
+                attainment = candidate["nominal_slo_attainment"]
+                coverage = f" | SLO attainment {attainment:.1%}" if attainment is not None else ""
+                print(f"      Nominal mean TTFT {ttft} | mean TPOT {tpot} | SLO goodput {goodput}{coverage}")
             for name, seconds in candidate["resource_busy_seconds"].items():
-                print(f"      {name}  {seconds:.6g} occupied replica-seconds | "
-                      f"{candidate['resource_utilization'][name]:.2%} utilization")
+                availability = candidate.get("pipeline_replica_availability", {}).get(name)
+                if availability is None:
+                    print(f"      {name}  {seconds:.6g} occupied replica-seconds | "
+                          f"{candidate['resource_utilization'][name]:.2%} utilization")
+                else:
+                    print(f"      {name} (admission)  {availability['pipeline_call_replica_seconds']:.6g} pipeline "
+                          f"replica-seconds including {availability['cooldown_replica_seconds']:.6g} cooldown | "
+                          f"{seconds:.6g} endpoint replica-seconds | "
+                          f"{availability['no_call_or_endpoint_fraction']:.2%} time with no call or endpoint visit")
+            for name, leg in candidate.get("transfer_service_by_stage", {}).items():
+                energy = leg["service_energy_j"]
+                service = f"{_format_quantity(energy)} J service" if energy is not None else "service energy unavailable"
+                print(f"      {name}  {leg['started_payload_bytes']:g} B started | "
+                      f"{leg['occupied_seconds']:.6g} s occupied | {service}")
             for name, counts in candidate["batch_width_counts_by_stage"].items():
                 widths = ", ".join(f"{width} → {count}" for width, count in counts.items())
                 print(f"      {name} ({candidate['batch_calls_by_stage'][name]} calls)  {widths}")
@@ -1197,6 +1506,10 @@ def _print_serving_result(result):
             print("  Simulated SLO goodput unverified")
             for reason in (*simulation["unverified_reasons"], *simulation["precision_reasons"]):
                 print(f"    {reason}")
+            if simulation.get("objective_unavailable_reason"):
+                print("  Simulated SLO selection by tokens/J is unavailable.")
+            if scope := simulation.get("energy_scope"):
+                print(f"    {scope}")
             print("  Installed cost and SLO throughput per USD unverified")
         elif best:
             print(f"  Best SLO goodput  {_format_quantity(best['slo_output_tokens_per_s'])} tokens/s | "
@@ -1247,6 +1560,7 @@ def _print_serving_result(result):
             if limit.startswith("compute:") and limit.endswith(":exp"):
                 print(f"    Largest schedule component  {_public_label(limit, {})} "
                       f"({seconds * 1e3:.3f} ms attributed kernel time)")
+        _print_thermal_constraints(stage["constraints"])
         _print_mapper_constraints(stage["constraints"], show_search="detail" in result)
         _print_kv_pages(stage["constraints"])
         roles = result["hardware"]["pools"][stage["pool"]]["fabric"].get("compute_labels")
@@ -1285,9 +1599,31 @@ def _print_serving_result(result):
               f"{transfer[f'seconds_per_{basis}'] * 1e3:.3f} ms/{unit}, "
               f"{energy_text}")
         _print_representative_cohort(transfer)
+        if "stream_bandwidth_bytes_per_s" in transfer:
+            print(f"    Charged stream {transfer['stream_bandwidth_bytes_per_s']:g} B/s · installed bottleneck "
+                  f"{transfer['effective_bandwidth_bytes_per_s']:g} B/s")
         for side, paths in transfer.get("missing_energy", {}).items():
             print(f"    Missing {side} energy inputs: " + ", ".join(paths))
-        if transfer.get("length_source"):
+        if shards := transfer.get("placed_shards"):
+            print(f"    {_bandwidth(transfer['bandwidth_bytes_per_s'])} GB/s installed, "
+                  f"{_bandwidth(transfer['aggregate_capacity_bytes_per_s'])} GB/s aggregate path capacity, "
+                  f"{_bandwidth(transfer['effective_bandwidth_bytes_per_s'])} GB/s over the complete call")
+            for shard in shards:
+                joules = shard["wire_j_per_call"]
+                energy = f"{joules * 1e9:g} nJ on wire" if joules is not None else "wire energy unavailable"
+                print(f"    Chip {shard['chip']}  {shard['bytes_per_call']:g} B, {shard['length_mm']:g} mm, "
+                      f"{shard['installed_bytes_per_s']:g} B/s installed, "
+                      f"{shard['effective_bytes_per_s']:g} B/s path ceiling, {energy}")
+                print(f"      Wire hold {shard['wire_hold_s_per_call'] * 1e9:g} ns, "
+                      f"completion {shard['wire_completion_s_per_call'] * 1e9:g} ns")
+                clock = shard.get("adapter_clock_handoff", {})
+                for side, template in transfer["adapter_templates"].items():
+                    visit = shard[f"{side}_adapter"]
+                    print(f"      {side.title()} adapter {visit['seconds'] * 1e9:g} ns, {visit['energy_j'] * 1e9:g} nJ")
+                    _print_adapter_clock_model(template, side.title(), visits=clock.get("visits", {}).get(side, ()))
+                if clock:
+                    _print_adapter_clock_sensitivity(clock)
+        elif transfer.get("length_source"):
             print(f"    External path  {transfer['length_mm']:.1f} mm ({transfer['length_source']})")
         if transfer.get("hardware_cache_boundary"):
             print(f"    {transfer['hardware_cache_boundary']}")
@@ -1302,7 +1638,7 @@ def _print_serving_result(result):
             _print_adapter_clock_sensitivity(model)
         for phase in transfer.get("power_pacing", ()):
             print(f"    {phase['phase']} adds {phase['added_s_per_call'] * 1e6:.3f} µs/call "
-                  f"under the {phase['cap_w_per_rank']:g} W/rank limit")
+                  f"under the {phase['cap_w_per_rank']:g} W/chip limit")
         _print_floor_constraints(transfer)
         _print_memory_completion(transfer)
     for name, memory in schedule.get("shared_pool_capacity", {}).items():
@@ -1387,8 +1723,8 @@ def _print_package_network(fabric, *, file=None):
     else:
         print(f"  Package network | {', '.join(statuses)} | {endpoint_text}", file=file)
     for name, row in levels.items():
-        print(f"    {name} {row['topology']}, {row['children']} child groups, {row['stripes']} ranks/child, "
-              f"{row['ports']} ports/rank, {row['length_mm']:g}/{row['max_reach_mm']:g} mm route/reach | "
+        print(f"    {name} {row['topology']}, {row['children']} child groups, {row['stripes']} chip positions/child, "
+              f"{row['ports']} ports/chip, {row['length_mm']:g}/{row['max_reach_mm']:g} mm route/reach | "
               f"{_bandwidth(row['link_payload_bytes_per_s'])} GB/s payload per direction/port", file=file)
         if row.get("operating_mode"):
             print(f"      Channel mode {row['operating_mode']}", file=file)
@@ -1493,7 +1829,7 @@ def _print_layer_pipeline(pipeline, constraints, tokens, *, file=None):
               f"{row['buffer_bytes']:g}/{row['capacity_bytes']:g} B",
               file=file)
     for relay in constraints.get("relay_ranks", ()):
-        print(f"    Forwarding-only rank {relay['rank']} | {relay['idle_w']:.6g} W idle | "
+        print(f"    Forwarding-only chip {relay['rank']} | {relay['idle_w']:.6g} W idle | "
               f"{relay['idle_energy_j_per_step']:.6g} J idle per step", file=file)
     for key, row in constraints["physical_floor"]["resources"].items():
         if key.startswith("collective port:"):
@@ -1507,7 +1843,7 @@ def _print_layer_pipeline(pipeline, constraints, tokens, *, file=None):
         print(f"    Clock limits {', '.join(constraints['clock_limited_by'])}", file=file)
     if constraints.get("rank_power"):
         rank, power = max(constraints["rank_power"].items(), key=lambda pair: pair[1]["board_power_upper_w"])
-        print(f"    Rank {rank} has the highest board power bound at {power['board_power_upper_w']:.6g} W", file=file)
+        print(f"    Chip {rank} has the highest board power bound at {power['board_power_upper_w']:.6g} W", file=file)
 
 
 def _print_expert_routing(joint, marginal=None):
@@ -1639,7 +1975,7 @@ def _print_workload_capacity(workload, scope, *, file=None):
         if workload[key]:
             print(f"    {label} {sizes(key)}", file=file)
     for tier, cap in scope["on_die_per_rank"].items():
-        print(f"  On-die residency per rank  {tier} {cap['resident_bytes'] / 1e6:.2f} MB required "
+        print(f"  On-die residency per chip  {tier} {cap['resident_bytes'] / 1e6:.2f} MB required "
               f"+ {cap['reserved_bytes'] / 1e6:.2f} MB reserved / {cap['available_bytes'] / 1e6:.2f} MB available",
               file=file)
     for probe in scope["vocabulary_probes"]:
@@ -1651,7 +1987,7 @@ def _print_workload_capacity(workload, scope, *, file=None):
             available = ", ".join(f"{value / 1e6:.2f} MB available in {tier}"
                                   for tier, value in probe["eligible_tiers"].items())
             tail = f" / {available}" if available else ""
-            print(f"    {required / 1e6:.2f} MB resident required per rank{tail}", file=file)
+            print(f"    {required / 1e6:.2f} MB resident required per chip{tail}", file=file)
         elif probe.get("reason"):
             print(f"    {probe['reason']}", file=file)
 
@@ -1683,7 +2019,10 @@ def _print_design_result(result):
                                file=sys.stderr if metrics["feasible"] is False else None)
     _print_asserted(metrics.get("asserted", {}))
     if metrics["feasible"] is False:
-        _print_infeasibility(constraints["infeasibility_reasons"] or constraints["warnings"])
+        _print_infeasibility(constraints["infeasibility_reasons"] or constraints["warnings"],
+                             unverified_search=bool(constraints.get("thermal", {}).get("clock_search_stop")))
+        _print_thermal_policy(result, file=sys.stderr)
+        _print_thermal_constraints(constraints, file=sys.stderr)
         _print_range(result, file=sys.stderr)
         _print_scenario_defaults(result, file=sys.stderr)
         _print_kv_pages(constraints, file=sys.stderr)
@@ -1760,7 +2099,8 @@ def _print_design_result(result):
     if unverified:
         print("Throughput unverified | energy efficiency unverified")
     else:
-        rate = f"{_format_quantity(metrics['tokens_per_s'])} tokens/s ({token_kind})"
+        token_label = token_kind if metrics.get("metrics_scope") != "nominal counterfactual" else f"{token_kind}, nominal counterfactual"
+        rate = f"{_format_quantity(metrics['tokens_per_s'])} tokens/s ({token_label})"
         efficiency = metrics["tokens_per_j"]
         print(f"{rate} | energy unavailable" if efficiency is None else
               f"{rate} | {_format_quantity(efficiency)} tokens/J")
@@ -1769,13 +2109,15 @@ def _print_design_result(result):
     if unverified:
         print("  Installed cost and throughput per USD unverified")
     else:
-        _print_cost(result.get("cost_proxy"))
+        title = "Installed cost proxy, nominal counterfactual" if metrics.get("metrics_scope") == "nominal counterfactual" else "Installed cost proxy"
+        _print_cost(result.get("cost_proxy"), title=title)
     _print_service_latency(result)
     _print_range(result)
     _print_cost_missing(result)
     _print_rate_limits(result["hardware"], metrics)
     _print_input_evidence(result["hardware"])
     _print_layer_pipeline(metrics.get("pipeline"), constraints, metrics["tokens_per_step_system"])
+    _print_carrier_interface(result["hardware"].get("carrier_link"))
     tiers = result["hardware"]["memory"]
     print("  Capacity per active rank (MiB)")
     for level, cap in constraints["capacity_bytes"].items():
@@ -1797,7 +2139,7 @@ def _print_design_result(result):
     times = constraints["critical_path_seconds"]
     roles = result["hardware"].get("compute_labels")
     schedule_label = "Schedule limits"
-    energy_label = "Mean physical rank energy" if metrics.get("expert_routing") else "Energy per rank"
+    energy_label = "Mean chip energy" if metrics.get("expert_routing") else "Energy per chip"
     print(f"  {schedule_label}   " + ", ".join(
         f"{_public_label(label, tiers, roles)} ({time * 1e3:.3f} ms)" for label, time in list(times.items())[:4]))
     if "marginal_value" in result:
@@ -1815,6 +2157,8 @@ def _print_design_result(result):
             joules = path["energy_j"]
             energy_text = f"{joules * 1e3:.4f} mJ" if joules is not None else "energy unavailable"
             print(f"  {_public_label(name, tiers)} per rank  {path['seconds'] * 1e3:.3f} ms, {energy_text}")
+    _print_thermal_policy(result)
+    _print_thermal_constraints(constraints)
     _print_weight_delivery(tiers)
     _print_exponential_issue(result["hardware"])
     _print_mapper_constraints(constraints, show_search="report" in result)
@@ -2044,7 +2388,7 @@ def _print_mapper_constraints(constraints, *, show_search=False, file=None):
             if decision["decision"] == "searched" and not show_search:
                 continue
             unit = ", ".join(decision.get("units", ()))
-            detail = ", ".join(f"{field} {decision[field]}" for field in
+            detail = ", ".join(f"{'chip' if field == 'rank' else field} {decision[field]}" for field in
                                ("rank", "pool", "array", "dataflow", "tile", "loop_order", "fusion") if field in decision)
             suffix = f" ({detail})" if detail else ""
             print(f"    {name} {decision['decision']} on {unit}{suffix}", file=file)

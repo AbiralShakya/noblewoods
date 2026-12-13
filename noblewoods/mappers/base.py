@@ -67,6 +67,11 @@ class CapacityError(EvaluationError):
 # Mapper interface
 # ======================================================================================
 
+def _share_immutable(self, memo):
+    """Copies share a record whose fields are all immutable."""
+    return self
+
+
 @dataclass
 class LevelTraffic:
     """Bytes one op moves at one memory level for one tensor."""
@@ -82,6 +87,13 @@ class LevelTraffic:
     # Direction, byte start and length within the resident tensor.
     address_ranges: tuple[tuple[str, int, float], ...] = ()
     independent_lines: tuple[tuple[int, float, float], ...] = ()  # Aligned line bytes, read count, write count.
+
+    def __deepcopy__(self, memo):
+        # Every field holds immutable values, so a field copy is a complete copy.
+        result = object.__new__(type(self))
+        result.__dict__.update(self.__dict__)
+        memo[id(self)] = result
+        return result
 
     @property
     def bytes(self) -> float:
@@ -99,6 +111,7 @@ def stages_tensor(copy_name, copy, tensor, home):
 
 @dataclass(frozen=True)
 class WorkspaceBudget:
+    __deepcopy__ = _share_immutable
     """Workspace that can be assigned uniformly to a compute unit's bank slots."""
     bytes_per_bank: int
     bank_slots: int
@@ -107,6 +120,7 @@ class WorkspaceBudget:
 
 @dataclass(frozen=True)
 class BufferLifetime:
+    __deepcopy__ = _share_immutable
     level: str
     operand: str
     bytes_per_bank: int
@@ -115,6 +129,7 @@ class BufferLifetime:
 
 @dataclass(frozen=True)
 class NativeAction:
+    __deepcopy__ = _share_immutable
     component: str
     storage: str
     operand: Optional[str]
@@ -126,6 +141,7 @@ class NativeAction:
 
 @dataclass(frozen=True)
 class OnlineKeyTile:
+    __deepcopy__ = _share_immutable
     """One running reduction step for the indicated query rows and key interval."""
 
     query_start: int
@@ -143,6 +159,7 @@ ONLINE_STATE_SLOTS = len(("previous", "current"))
 
 @dataclass(frozen=True)
 class OnlineKeyRun:
+    __deepcopy__ = _share_immutable
     """Equal-width tiles starting at first_tile, alternating between two state slots."""
 
     first_tile: OnlineKeyTile
@@ -153,6 +170,7 @@ class OnlineKeyRun:
 
 @dataclass(frozen=True)
 class OnlineStateBinding:
+    __deepcopy__ = _share_immutable
     """Bind native state roles to two reusable slots for each query and head."""
 
     incoming_operand: str
@@ -161,6 +179,7 @@ class OnlineStateBinding:
 
 @dataclass(frozen=True)
 class QueryBlock:
+    __deepcopy__ = _share_immutable
     query_start: int
     query_stop: int
     key_stop: int

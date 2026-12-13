@@ -116,6 +116,9 @@ def standard_minima(profile, key, ck_ns):
     parameters = {field: assertable_quantity(f"{key}.interface.{field}", interface[field], unit)[0]
                   for field, unit in (("tCL", "CK"), ("tCWL", "CK"), ("tREFI_ns", "ns"))}
     timing.update(tCL=parameters["tCL"] * ck_ns, tCWL=parameters["tCWL"] * ck_ns, tREFI=parameters["tREFI_ns"])
+    if "tREFI_bank_command_ns" in interface:
+        timing["tREFI_bank_command"] = assertable_quantity(
+            f"{key}.interface.tREFI_bank_command_ns", interface["tREFI_bank_command_ns"], "ns")[0]
     if "write_precharge_guard_cycles" in interface:
         timing["tWR"] += interface["write_precharge_guard_cycles"] * ck_ns
     return dict(sorted(timing.items()))

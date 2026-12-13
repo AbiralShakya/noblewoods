@@ -40,7 +40,7 @@ noblewoods design examples/design/on_die_tagged_cache.yaml --detail --json-out t
 * **Tiling.** In the 16 MiB pool the H-tree costs 5.6-16x the macro per bit for every shape admitted by the table's minimum periods. Lowest estimated energy w64_d512_b1_1rw without the intra-macro wires, w64_d512_b1_1rw with them.
 * **H-tree, 1 region.** 0.931 pJ/bit of 1.05 (89%); balanced whole-word routing uses 88% of an ideal directional layer pair and each root arm needs 43,520 tracks, or 87,040 for arbitrary bank selections, against 50,004 ideal tracks of one layer across the cut. The steered address is 0.23 pJ/bit of it; a broadcast address for lock-step reads would be 0.0111.
 * **16 regions:** distribution 0.2 pJ/bit, total 0.321, 22% of a layer pair.
-* **Measured data on the tree.** Stream activity and the stated coupling factors put the 1-region tree at 0.8-0.918x the random-bit control; sizing its repeaters for the worst-case neighbour (Miller 2, which real weights do reach) costs 1.44x.
+* **Measured data on the tree.** Stream activity and the stated coupling factors put the 1-region tree at 0.777-0.918x the random-bit control; sizing its repeaters for the worst-case neighbour (Miller 2, which real weights do reach) costs 1.44x.
 * **Tags (example 2 KiB, 32-way).** Lookup as charged 238 pJ: state read + write 138 + declared control 100. Derived compare + encode + LRU logic 7.59 pJ (18x less than the state array, 13x less than the budget).
 <!-- END SUMMARY -->
 
@@ -441,8 +441,8 @@ which real weights do reach ([link_coupling.md](../derivations/link_coupling.md)
 | weight int8 | 0.4994 | 0.8115 | 0.854 (0.918) | 0.181 (0.904) |
 | weight fp8_e4m3 | 0.4214 | 1.088 | 0.851 (0.914) | 0.183 (0.913) |
 | weight bf16 | 0.3595 | 1.037 | 0.745 (0.8) | 0.158 (0.791) |
-| kv_cache bf16 | 0.3753 | 1 (not measured) | 0.756 (0.812) | 0.161 (0.803) |
-| activation bf16 | 0.3917 | 1 (not measured) | 0.779 (0.837) | 0.166 (0.829) |
+| kv_cache bf16 | 0.3725 | 0.9037 | 0.723 (0.777) | 0.153 (0.762) |
+| activation bf16 | 0.3477 | 1.038 | 0.728 (0.782) | 0.155 (0.773) |
 | random bits, repeaters sized for the worst-case Miller factor 2 | 0.5 | 1 | 1.34 (1.44), 1.62 ns | 0.213 (1.06), 1.45 ns |
 
 Energy changes from random control in pJ/bit, at fixed sizing and address energy.
@@ -452,13 +452,13 @@ Energy changes from random control in pJ/bit, at fixed sizing and address energy
 | 1 | weight int8 | -0.000841 | -0.075923 | +0.000091 |
 | 1 | weight fp8_e4m3 | -0.110170 | +0.035484 | -0.005578 |
 | 1 | weight bf16 | -0.196933 | +0.014822 | -0.004165 |
-| 1 | kv_cache bf16 | -0.174786 | +0.000000 | +0.000000 |
-| 1 | activation bf16 | -0.151799 | +0.000000 | +0.000000 |
+| 1 | kv_cache bf16 | -0.178711 | -0.038787 | +0.009891 |
+| 1 | activation bf16 | -0.213472 | +0.015305 | -0.004662 |
 | 16 | weight int8 | -0.000190 | -0.018981 | +0.000023 |
 | 16 | weight fp8_e4m3 | -0.024848 | +0.008871 | -0.001395 |
 | 16 | weight bf16 | -0.044417 | +0.003706 | -0.001041 |
-| 16 | kv_cache bf16 | -0.039422 | +0.000000 | +0.000000 |
-| 16 | activation bf16 | -0.034237 | +0.000000 | +0.000000 |
+| 16 | kv_cache bf16 | -0.040307 | -0.009697 | +0.002473 |
+| 16 | activation bf16 | -0.048147 | +0.003826 | -0.001166 |
 <!-- END HTREE_REAL -->
 
 ![H-tree energy on real data](../figures/memory/htree_real_data.svg)

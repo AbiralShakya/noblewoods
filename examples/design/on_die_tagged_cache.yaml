@@ -56,6 +56,6 @@ hardware:
       active_banks_per_region: 8
   system:
     packages: 1
-    ranks_per_package: 1
+    chips_per_package: 1
 workload:
   model: on_die_tagged_cache.json

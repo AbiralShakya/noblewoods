@@ -1,5 +1,9 @@
 """Clock distribution inside each clock domain: a buffered H-tree per tile.
 
+On Nangate45 each tile's tree is the buffered CLKBUF_X3 region-halving H-tree of noblewoods.clock_htree,
+timed from the Liberty view: the one construction the chip assembly also prices. Technologies without a
+characterized clock buffer Liberty keep the analytical H-tree below.
+
 The derivation is written out by hand in docs/backends/CLOCK_TREE.md; this module evaluates the same
 formulas. A domain's members are laid out as square tiles of their recorded area. Each tile receives
 the domain clock at its centre from the chip-level distribution and spreads it over a binary H-tree
@@ -29,12 +33,14 @@ import argparse
 import json
 import math
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
 from noblewoods._resources import resource_path
+from noblewoods.clock_htree import CTS_CLUSTER_EFFORT, build, clock_cell, clock_tree, walk_network
+from noblewoods.clock_htree import METHOD as BUFFERED_METHOD
 
 REPO = Path(__file__).resolve().parents[2]
 JSON_PATH = resource_path("data", "derivations", "clock_tree.json")
@@ -183,6 +189,21 @@ def htree(width_um: float, height_um: float, leaves: int, leaf_ff: float, tech: 
     }
 
 
+NANGATE_TECH = "45nm_freepdk45_vtl"
+
+
+def _region_sinks(width_um, height_um, count, pin_ff):
+    """Spread ``count`` equal sinks over a width by height region with its origin at the lower-left corner."""
+    rows = min(count, max(1, round(math.sqrt(count * height_um / width_um))))
+    per_row, extra = divmod(count, rows)
+    sinks = []
+    for row in range(rows):
+        columns = per_row + (row < extra)
+        y = (row + 0.5) * height_um / rows
+        sinks.extend(((column + 0.5) * width_um / columns, y, pin_ff) for column in range(columns))
+    return sinks
+
+
 def power_w(tree: Mapping[str, Any], clock_ghz: float) -> float:
     return tree["energy_pj_per_cycle"] * 1e-12 * clock_ghz * 1e9
 
@@ -268,6 +289,7 @@ def domain_distribution(hw, technology: Optional[str] = None) -> Dict[str, Any]:
         return {}
     tech = tree_tech(technology or hw.tech)
     leaf_ff = LEAF_INPUT_UNITS * tech.c_in_ff
+    buffered = tech.name == NANGATE_TECH
     domains: Dict[str, Any] = {}
     for resource, clock in clocks.items():
         row = domains.setdefault(clock.domain, {"clock_ghz": clock.ghz, "members": {}, "outside": {}})
@@ -276,7 +298,10 @@ def domain_distribution(hw, technology: Optional[str] = None) -> Dict[str, Any]:
             row["outside"][resource] = reason
             continue
         side = math.sqrt(tile["area_um2"])
-        tree = htree(side, side, tile["leaves"], leaf_ff, tech)
+        if buffered:
+            tree = clock_tree(_region_sinks(side, side, tile["leaves"], leaf_ff), (side / 2, side / 2))
+        else:
+            tree = htree(side, side, tile["leaves"], leaf_ff, tech)
         row["members"][resource] = {
             "tiles": tile["count"], "side_um": side, "leaf": tile["leaf"], "levels": tree["levels"],
             "leaves_per_tile": tree["leaves"], "root_to_leaf_um": tree["root_to_leaf_um"],
@@ -285,6 +310,11 @@ def domain_distribution(hw, technology: Optional[str] = None) -> Dict[str, Any]:
             "energy_pj_per_cycle_per_tile": tree["energy_pj_per_cycle"], "switched_ff_per_tile": tree["switched_ff"],
             "leakage_w_per_tile": tree["leakage_w"], "buffer_area_mm2_per_tile": tree["buffer_area_mm2"],
             "stages": tree["stages"]}
+        if buffered:
+            row["members"][resource].update({
+                "earliest_delay_ps": tree["earliest_delay_ps"], "leaf_buffers_per_tile": tree["leaf_buffers"],
+                "max_transition_ps": tree["max_transition_ps"],
+                "buffer_internal_pj_per_cycle_per_tile": tree["internal_pj_per_cycle"]})
     for row in domains.values():
         members = row["members"].values()
         energy = sum(m["tiles"] * m["energy_pj_per_cycle_per_tile"] for m in members)
@@ -297,14 +327,24 @@ def domain_distribution(hw, technology: Optional[str] = None) -> Dict[str, Any]:
             "leakage_w": sum(m["tiles"] * m["leakage_w_per_tile"] for m in members),
             "buffer_area_mm2": sum(m["tiles"] * m["buffer_area_mm2_per_tile"] for m in members),
             "insertion_delay_ps": max(delays, default=None),
-            "skew_ps": (max(delays) - min(delays)) if delays else None,
+            "skew_ps": (max(delays) - min(m.get("earliest_delay_ps", m["insertion_delay_ps"]) for m in members))
+            if delays else None,
         })
-    return {"method": METHOD, "scope": SCOPE, "charged": False, "layer": tech.layer, "vdd": tech.vdd,
-            "technology": tech.name, "leaf_load_ff": leaf_ff, "repeater_spacing_um": tech.repeater_spacing_um,
-            "repeater_size": tech.repeater_size, "stage_effort": tech.stage_effort,
-            "skew_definition": ("spread of tile insertion delay within the domain before balancing; "
-                                "the leaves of one tile are symmetric"),
-            "domains": domains}
+    result = {"method": BUFFERED_METHOD if buffered else METHOD, "scope": SCOPE, "charged": False,
+              "technology": tech.name, "leaf_load_ff": leaf_ff, "domains": domains}
+    if buffered:
+        cell = clock_cell()
+        result.update({"layer": cell.layer, "vdd": cell.vdd, "buffer_cell": cell.name,
+                       "max_transition_ps": cell.max_transition_ps,
+                       "leaf_group_load_ff": CTS_CLUSTER_EFFORT * cell.input_ff,
+                       "skew_definition": ("spread of modeled sink delays across the domain's tiles before "
+                                           "balancing: latest tile arrival less earliest tile arrival")})
+    else:
+        result.update({"layer": tech.layer, "vdd": tech.vdd, "repeater_spacing_um": tech.repeater_spacing_um,
+                       "repeater_size": tech.repeater_size, "stage_effort": tech.stage_effort,
+                       "skew_definition": ("spread of tile insertion delay within the domain before balancing; "
+                                           "the leaves of one tile are symmetric")})
+    return result
 
 
 MODES = ("reported", "charged")
@@ -367,8 +407,8 @@ def charged_summary(rows: Iterable[Mapping[str, Any]], step_s: float) -> Dict[st
 # --------------------------------------------------------------------------------------
 
 def crossing_energy_by_domain(summary: Mapping[str, Any], energy_by_component: Mapping[str, float],
-                              step_s: Optional[float] = None) -> Dict[str, Any]:
-    """Split each charged handoff and its installed idle power evenly between its two endpoint domains."""
+                              step_s: Optional[float] = None, *, use_static: bool = True) -> Dict[str, Any]:
+    """Split crossing charges and installed power evenly between their endpoint domains."""
     from noblewoods.clock_domains import bridge_component
 
     owner = {resource: name for name, row in summary.get("domains", {}).items() for resource in row["members"]}
@@ -376,20 +416,30 @@ def crossing_energy_by_domain(summary: Mapping[str, Any], energy_by_component: M
                            for name in summary.get("domains", {})}
     for crossing in summary.get("crossings", ()):
         pair = tuple(crossing["endpoints"])
-        energy = energy_by_component.get(bridge_component(pair), float())
-        idle = crossing["idle_clock_w"] + crossing["leakage_w"]
+        energy = energy_by_component.get(crossing.get("component") or bridge_component(pair), float())
+        enabled = "enabled_dynamic_w" in crossing
+        idle = float() if enabled else crossing["idle_clock_w"] + crossing["leakage_w"]
         sides = [owner[endpoint] for endpoint in pair]
         for side, peer in zip(sides, reversed(sides)):
             row = out[side]
-            row["crossings"].append({"endpoints": list(pair), "peer_domain": peer, "charged_j": energy,
-                                     "attributed_j": energy / 2, "idle_w": idle, "attributed_idle_w": idle / 2})
+            detail = {"endpoints": list(pair), "peer_domain": peer, "charged_j": energy,
+                      "attributed_j": energy / 2, "idle_w": idle, "attributed_idle_w": idle / 2}
+            row["crossings"].append(detail)
             row["dynamic_j"] += energy / 2
             row["idle_w"] += idle / 2
+            if enabled:
+                watts = crossing["enabled_dynamic_w"] + crossing["leakage_w"]
+                detail["attributed_enabled_w"] = watts / 2
+                row["enabled_w"] = row.get("enabled_w", float()) + detail["attributed_enabled_w"]
+                if "enabled_energy_j_per_rank" in crossing:
+                    detail["attributed_enabled_j"] = crossing["enabled_energy_j_per_rank"] / 2
+                    row["enabled_j"] = row.get("enabled_j", float()) + detail["attributed_enabled_j"]
     for row in out.values():
         if step_s is not None:
-            row["idle_j"] = row["idle_w"] * step_s
-    return {"basis": ("Charged word handoff energy per rank and installed idle clock plus leakage, each split evenly "
-                      "between the two endpoint domains (the characterization gives one total per word)."),
+            row["idle_j"] = row["idle_w"] * step_s if use_static else float()
+    return {"basis": ("Charged energy and installed power are split evenly between endpoint domains. "
+                      "FIFO enabled power is the gated lanes' standby: gating-cell clock power and leakage. "
+                      "Each carried FIFO word is charged its per-word energy."),
             "domains": {name: row for name, row in out.items() if row["crossings"]}}
 
 
@@ -418,8 +468,16 @@ def format_distribution(summary: Mapping[str, Any]) -> Iterable[str]:
         yield f"  Clock crossing energy by domain per rank. {crossings['basis']}"
         for name, row in crossings["domains"].items():
             peers = ", ".join(f"with {c['peer_domain']} {c['attributed_j']:.4g} J" for c in row["crossings"])
-            idle = f" · idle {row['idle_w']:.4g} W" + (f", {row['idle_j']:.4g} J over the step" if "idle_j" in row else "")
-            yield f"    {name} · words {row['dynamic_j']:.4g} J ({peers}){idle}"
+            line = f"    {name} · words {row['dynamic_j']:.4g} J ({peers})"
+            if row["idle_w"]:
+                line += f" · installed idle {row['idle_w']:.4g} W"
+                if "idle_j" in row:
+                    line += f", {row['idle_j']:.4g} J charged over the step"
+            if "enabled_w" in row:
+                line += f" · estimated installed FIFO enabled power {row['enabled_w']:.4g} W"
+                if "enabled_j" in row:
+                    line += f", {row['enabled_j']:.4g} J charged over the step"
+            yield line
 
 
 # --------------------------------------------------------------------------------------
@@ -450,94 +508,98 @@ def routed_comparison(technology: str = "45nm") -> List[Dict[str, Any]]:
     return rows
 
 
-# Held-out tiles for the ngspice check: no tile here is a characterized block, an example design or a value
 # any constant of the tree was taken from.
 SPICE_TILES = ({"name": "tile_a", "side_um": 1500.0, "leaves": 64}, {"name": "tile_b", "side_um": 600.0, "leaves": 16})
 SPICE_CLOCK_GHZ = 0.5
 
 
+BENCH_CARD = REPO / "silicon" / "cards" / "freepdk45" / "gpdk45nm.m"
+BENCH_CARD_SHA256 = "1cbcca9b670a983666405450f80f067d0c494e98721d963b4c4f0afaca2c4e0f"
+BENCH_CELL = REPO / "silicon" / "cards" / "freepdk45" / "nangate45_clkbuf_x3_lpe.sp"
+
+
+def bench_sinks(side_um: float, leaves: int, pin_ff: float) -> List[Tuple[float, float, float]]:
+    """Four pins per bank on a 5 µm pitch; the bank centres span the tile."""
+    if side_um <= 0 or leaves < 1:
+        raise ValueError("clock tree: SPICE tile needs a positive side length and sink count")
+    full_banks, remainder = divmod(leaves, 4)
+    banks = _region_sinks(side_um, side_um, full_banks + bool(remainder), pin_ff)
+    offsets = ((-2.5, -2.5), (-2.5, 2.5), (2.5, -2.5), (2.5, 2.5))
+    sinks = []
+    for i, (x, y, cap) in enumerate(banks):
+        active = remainder if i == full_banks else 4
+        sinks.extend((x + dx, y + dy, cap) for dx, dy in offsets[:active])
+    return sinks
+
+
 def spice_bench(side_um: float, leaves: int, *, technology: str = "45nm", clock_ghz: float = SPICE_CLOCK_GHZ,
                 edge_ps: float = 20.0, n_pi: int = 4, cycle: int = 3, threshold: float = 0.5):
-    """The modeled tree as a transistor netlist: same buffer sizes, RC pi ladders, X1 leaf inputs."""
+    """The modelled tree with the extracted CLKBUF_X3 on the Liberty's nominal card and distributed RC ladders."""
     from silicon.links import Channel
-    from silicon.netlist import Avg, Cap, Delay, Inst, Integ, Netlist, Pulse, VSrc, unit_inverter
+    from silicon.netlist import Avg, Cap, Delay, Inst, Integ, Netlist, Pulse, VSrc
     from silicon.spice_gen import rc_ladder
     from silicon.tech import load_tech
 
     t = load_tech(technology)
     tech = tree_tech(technology)
-    tree = htree(side_um, side_um, leaves, LEAF_INPUT_UNITS * tech.c_in_ff, tech)
+    if tech.name != NANGATE_TECH:
+        raise ValueError("clock tree: the SPICE benchmark requires the Nangate45 technology")
+    # The Liberty is reproduced by the extracted cells on the FreePDK45 1.3 nominal card; the bench uses both.
+    t = replace(t, card=replace(t.card, path=str(BENCH_CARD), extra_paths=(), sha256=BENCH_CARD_SHA256,
+                                extra_sha256=(), label="FreePDK45 1.3 nominal gpdk45nm.m",
+                                source="osu_freepdk_1.0 lib/files/gpdk45nm.m (see silicon/cards/freepdk45/NOTICE)"))
+    t.card.text()
+    cell = clock_cell()
+    # A launch CLKBUF_X3 on its own rail shapes the source ramp, as the driving tree's buffer does on a chip; the
+    # tree's root sees that buffer's Liberty output transition into one buffer input.
+    source_slew_ps = 0.4 * edge_ps      # the 30-70 % time of the linear source ramp
+    launch_slew_ps = cell.transition(source_slew_ps, cell.input_ff)
+    tree, root, sites = build(bench_sinks(side_um, leaves, tech.c_in_ff), (side_um / 2, side_um / 2),
+                              input_slew_ps=launch_slew_ps)
     period = 1e3 / clock_ghz
-    nl = Netlist(f"clock H-tree {side_um:g} um, {tree['leaves']} leaves", t, "TT", tran_step_ps=1.0,
+    nl = Netlist(f"Clock H-tree {side_um:g} um, {leaves} sinks", t, "TT", tran_step_ps=1.0,
                  tran_stop_ps=(cycle + 2) * period)
-    nl.sub(unit_inverter(t))
-    vdd = tech.vdd
-    nl.add(VSrc("dut", "vdd_dut", "0", vdd), VSrc("aux", "vdd_aux", "0", vdd))
+    nl.includes.append(str(BENCH_CELL))
+    vdd = cell.vdd
     pulse = Pulse(0.0, vdd, period / 2, edge_ps, edge_ps, period / 2 - edge_ps, period)
-    nl.add(VSrc("clk", "clk_raw", "0", pulse=pulse))
-    root = tree["stages"][0]["branch_size"]
-    pre = max(1.0, root / tech.stage_effort)
-    # The source pre-driver (on the auxiliary rail) gives the root a realistic edge; the charge into the root's
-    # gate is measured through a 0 V ammeter.
-    nl.add(Inst("src", ("clk_raw", "clk_b", "vdd_aux", "0"), "inv1x", (("mult", round(pre, 3)),)),
-           VSrc("amm", "clk_b", "root_in", 0.0))
+    nl.add(VSrc("dut", "vdd_dut", "0", vdd), VSrc("drv", "vdd_drv", "0", vdd),
+           VSrc("clk", "clk_raw", "0", pulse=pulse), Inst("launch", ("vdd_drv", "0", "clk_raw", "clk_drv"), "CLKBUF_X3"),
+           VSrc("amm", "clk_drv", "root_in", 0.0))
+    leaf_nodes = {}
 
-    def ladder(node, length_um, prefix):
-        ch = Channel("wire", (("RC", tech.r_ohm_per_um * length_um, tech.c_ff_per_um * length_um, 0.0),), 1.0,
-                     f"{tech.layer} {length_um:.0f} um", repeatable=True)
-        return rc_ladder(nl, ch, node, prefix, n_pi)[0] if length_um > 0 else node
+    def visit(edge, buffered, node, index):
+        if buffered:
+            nl.add(Inst(f"b{index}", ("vdd_dut", "0", node, f"b{index}_out"), "CLKBUF_X3"))
+            node = f"b{index}_out"
+        if edge.length_um:
+            length = edge.length_um
+            channel = Channel("wire", (("RC", cell.r_ohm_per_um * length, cell.c_ff_per_um * length, 0.0),),
+                              1.0, cell.layer, repeatable=True)
+            node = rc_ladder(nl, channel, node, f"w{index}_", n_pi)[0]
+        if edge.sink is not None:
+            nl.add(Cap(f"sink{edge.sink}", node, "0", edge.pin_ff))
+            leaf_nodes[edge.sink] = node
+        return node
 
-    stages = tree["stages"]
-    count = [0]
-
-    def inv(a, y, size):
-        count[0] += 1
-        nl.add(Inst(f"b{count[0]}", (a, y, "vdd_dut", "0"), "inv1x", (("mult", round(size, 3)),)))
-
-    leaves_out: List[str] = []
-
-    def grow(node, level, path):
-        if level == len(stages):
-            leaves_out.append(node)
-            return
-        row = stages[level]
-        out = f"n{path}"
-        inv(node, out, row["branch_size"])
-        seg = row["arm_um"] / row["segments_per_arm"]
-        for side in "01":
-            here = ladder(out, seg, f"w{path}{side}_")
-            for r in range(row["segments_per_arm"] - 1):
-                rep = f"r{path}{side}{r}"
-                inv(here, rep, row["repeater_size"])
-                here = ladder(rep, seg, f"w{path}{side}r{r}_")
-            grow(here, level + 1, path + side)
-
-    if stages[0]["arms"] == 0:
-        inv("root_in", "n", stages[0]["branch_size"])
-        leaves_out.append("n")
-    else:
-        grow("root_in", 0, "")
-    for i, node in enumerate(leaves_out):
-        nl.add(Cap(f"leaf{i}", node, "0", LEAF_INPUT_UNITS * tech.c_in_ff))
-    first, last = leaves_out[0], leaves_out[-1]
+    walk_network(root, sites, visit)
+    mean = [(a + b) / 2 for a, b in zip(tree["arrivals_rise_ps"], tree["arrivals_fall_ps"])]
+    order = sorted(range(leaves), key=lambda index: mean[index])
+    first, last = leaf_nodes[order[0]], leaf_nodes[order[-1]]
     h = threshold * vdd
-    # Rising source edges at (n - 1/2) periods; the window is one period from a quarter period before edge `cycle`.
     window = ((cycle - 1) * period + period / 4, cycle * period + period / 4)
-    inversions = len(stages) + sum(max(0, r["segments_per_arm"] - 1) for r in stages)
-    out_rise = "fall" if inversions % 2 else "rise"
-    out_fall = "rise" if inversions % 2 else "fall"
+    for name, node in (("first", first), ("last", last)):
+        for edge in ("rise", "fall"):
+            nl.meas(Delay(f"t_{edge}_{name}", node, h, edge, cycle, trig="root_in",
+                          trig_val=h, trig_edge=edge, trig_n=cycle))
     nl.meas(
-        Delay("t_r_first", first, h, out_rise, cycle, trig="root_in", trig_val=h, trig_edge="rise", trig_n=cycle),
-        Delay("t_f_first", first, h, out_fall, cycle, trig="root_in", trig_val=h, trig_edge="fall", trig_n=cycle),
-        Delay("t_r_last", last, h, out_rise, cycle, trig="root_in", trig_val=h, trig_edge="rise", trig_n=cycle),
-        Delay("t_f_last", last, h, out_fall, cycle, trig="root_in", trig_val=h, trig_edge="fall", trig_n=cycle),
         Integ("q_dut", "dut", *window),
         Integ("q_in", "amm", window[0], window[0] + period / 2),
-        Avg("i_quiet", "dut", period / 2 - period / 4, period / 2 - 2 * edge_ps),
+        Avg("i_quiet", "dut", period / 4, period / 2 - 2 * edge_ps),
     )
     nl.supplies = {"dut": vdd, "amm": vdd}
-    return nl, tree, {"period_ps": period, "window_ps": window, "edge_ps": edge_ps, "n_pi": n_pi, "cycle": cycle,
-                      "threshold": threshold, "inversions": inversions}
+    return nl, tree, {"period_ps": period, "window_ps": window, "edge_ps": edge_ps, "root_slew_ps": launch_slew_ps,
+                      "n_pi": n_pi,
+                      "cycle": cycle, "threshold": threshold}
 
 
 def run_spice(side_um: float, leaves: int, **kwargs) -> Dict[str, Any]:
@@ -552,13 +614,17 @@ def run_spice(side_um: float, leaves: int, **kwargs) -> Dict[str, Any]:
     # rising edge (the half period that contains it).
     leak_a = -m["i_quiet"]
     energy_pj = (-m["q_dut"] - leak_a * plan["period_ps"] * 1e-12 + m["q_in"]) * vdd * 1e12
-    delays = [m[k] * 1e12 for k in ("t_r_first", "t_f_first", "t_r_last", "t_f_last")]
+    delays = [m[k] * 1e12 for k in ("t_rise_first", "t_fall_first", "t_rise_last", "t_fall_last")]
     return {"side_um": side_um, "leaves": tree["leaves"], "plan": plan,
-            "spice": {"insertion_delay_ps": sum(delays) / 4, "rise_ps": (delays[0] + delays[2]) / 2,
-                      "fall_ps": (delays[1] + delays[3]) / 2, "leaf_spread_ps": max(delays) - min(delays),
+            "spice": {"insertion_delay_ps": (delays[2] + delays[3]) / 2, "rise_ps": delays[2],
+                      "fall_ps": delays[3], "leaf_spread_ps": abs(sum(delays[:2]) - sum(delays[2:])) / 2,
                       "energy_pj_per_cycle": energy_pj, "leakage_w": leak_a * vdd},
-            "model": {"insertion_delay_ps": tree["insertion_delay_ps"], "energy_pj_per_cycle": tree["energy_pj_per_cycle"],
-                      "leakage_w": tree["leakage_w"]}}
+            "model": {"insertion_delay_ps": tree["insertion_delay_ps"], "rise_ps": tree["rise_insertion_delay_ps"],
+                      "fall_ps": tree["fall_insertion_delay_ps"],
+                      "energy_pj_per_cycle": tree["energy_pj_per_cycle"], "buffers": tree["buffers"],
+                      "leaf_buffers": tree["leaf_buffers"], "leaf_fanout": tree["leaf_fanout"],
+                      "wire_um": tree["wire_um"], "leakage_w": tree["leakage_w"],
+                      "leakage_input_low_w": tree["buffers"] * clock_cell().leakage_by_state_nw["!A"] * 1e-9}}
 
 
 def spice_check() -> Dict[str, Any]:
@@ -576,15 +642,21 @@ def spice_check() -> Dict[str, Any]:
         tiles[tile["name"]] = {
             "side_um": tile["side_um"], "leaves": tile["leaves"], "model": runs["nominal"]["model"], "spice": nominal,
             "error": {key: runs["nominal"]["model"][key] / nominal[key] - 1
-                      for key in ("insertion_delay_ps", "energy_pj_per_cycle")},
+                      for key in ("insertion_delay_ps", "energy_pj_per_cycle")}
+            | {"leakage_input_low_w": runs["nominal"]["model"]["leakage_input_low_w"] / nominal["leakage_w"] - 1},
             "bench_sensitivity": {name: {key: run["spice"][key] / nominal[key] - 1
                                          for key in ("insertion_delay_ps", "energy_pj_per_cycle")}
                                   for name, run in runs.items() if name != "nominal"},
             "plan": runs["nominal"]["plan"]}
     a, b = (tiles[t["name"]] for t in SPICE_TILES)
     return {"simulator": ngspice_version(), "technology": tree_tech().name, "layer": tree_tech().layer,
-            "stimulus": ("Pulse clock at 0.5 GHz with the stated edge through a logical-effort pre-driver on a separate "
-                         "rail; tree and root-gate charge measured over one period after two settling periods."),
+            "stimulus": ("Pulse clock at 0.5 GHz with the stated edge into a launch CLKBUF_X3 on its own rail, which "
+                         "drives the tree root; tree and root-gate charge measured over one period after two "
+                         "settling periods."),
+            "cells": ("CLKBUF_X3 layout-extracted netlist (silicon/cards/freepdk45/nangate45_clkbuf_x3_lpe.sp) on the "
+                      "FreePDK45 1.3 nominal card gpdk45nm.m, the pair the Nangate45 typical Liberty is reproduced with; "
+                      "wires are the setRC clock layer RC as pi ladders"),
+            "leakage": "rail current with the clock low (every buffer input low), against the Liberty !A state leakage",
             "strobe": "50 % Vdd crossings of root input and first and last leaf, third rising and falling edges",
             "window": "one clock period starting a quarter period before the third rising edge",
             "sensitivity": ("each bench choice varied alone: source edge 10 and 40 ps, 16 pi sections per segment, "

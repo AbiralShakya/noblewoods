@@ -77,14 +77,10 @@ def design_microbump(tech, pitch):
     return _bond(load_tech(tech), "microbump", pitch)
 
 
-def characterize_design_link(name, tech, kind, **parameters):
+def design_link_technology(name, tech, kind, parameters):
     """Use the technology's devices and resolve the design's package geometry independently."""
-    from noblewoods.process_nodes import registered_wire_process
-    from silicon.links import characterize_link
     from silicon.tech import load_tech
 
-    if isinstance(tech, str) and registered_wire_process(tech):
-        return characterize_link(name, tech, kind, **parameters)
     original = load_tech(tech)
     if original.card.comparison_only:
         raise ValueError(f"links.{name}.derive: choose a device card with characterized provenance")
@@ -99,6 +95,16 @@ def characterize_design_link(name, tech, kind, **parameters):
             "interposer", "bump_pitch_um", "µm")
         pitch = _positive_pitch(pitch, name)
         model = replace(original, interposer=_interposer(pitch), microbump=_bond(original, "microbump", pitch))
+    return original, model
+
+
+def characterize_design_link(name, tech, kind, **parameters):
+    from noblewoods.process_nodes import registered_wire_process
+    from silicon.links import characterize_link
+
+    if isinstance(tech, str) and registered_wire_process(tech):
+        return characterize_link(name, tech, kind, **parameters)
+    original, model = design_link_technology(name, tech, kind, parameters)
     link = characterize_link(name, model, kind, **parameters)
     derived = {**link.derived_from, "tech": tech if isinstance(tech, str) else original.name}
-    return replace(link, derived_from=derived)
+    return replace(link, derived_from=derived, package_wire_budget=model is not original)

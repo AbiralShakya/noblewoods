@@ -146,7 +146,7 @@ def _external_fabric(node):
     fabric["dies"][0].update(node=node, controller_length_mm=0.1)
     fabric["tiers"] = [dict(name="dram", technology="ddr5_6400_subchannel", attachment="ddr5_board",
                            host="logic")]
-    fabric["system"] = dict(packages=1, ranks_per_package=1)
+    fabric["system"] = dict(packages=1, chips_per_package=1)
     fabric["logic"]["array_count"] = 2
     return fabric
 

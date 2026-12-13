@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import asdict, dataclass, replace
-from math import ceil, isfinite, sqrt
+from dataclasses import asdict, dataclass, field, replace
+from math import ceil, isclose, isfinite, sqrt
 from typing import Mapping, Sequence
 
-from noblewoods.clock_domains import Bridge, adapter_handoffs, charges as clock_charges, handoff_evidence, handoffs
+from noblewoods.clock_domains import (ASYNC_FIFO, Bridge, adapter_handoffs, bridge_component, charges as clock_charges,
+                                      handoff_evidence, handoffs,
+                                      power_basis, service_basis)
 from noblewoods.backends.builtin import Fields
 from noblewoods.dram_timing import (
     controller_energy_pj, host_request_bytes, host_request_links, is_dram_attachment, memory_access_directions,
@@ -51,6 +53,12 @@ class TransferLeg:
 
     peak_rank_energy_j: float | None = None
     clock_visits: tuple[ClockVisit, ...] = ()
+    messages: int = 0
+    message_sizes: tuple[float, ...] = ()
+    receive: bool = False
+    pacing_floor_s: float = 0.0
+    stream_s: tuple[float, ...] = ()
+    stream_j: tuple[float, ...] = ()
 
 
 def adapter_standby(hw, adapter, report):
@@ -60,7 +68,7 @@ def adapter_standby(hw, adapter, report):
     return adapter.idle_w
 
 
-def adapter_handoff_model(seconds, energy, endpoints, *, occupied_s):
+def adapter_handoff_model(seconds, energy, endpoints, *, occupied_s, pipeline_time=None):
     """Report priced converter visits and perturb their coefficients for one call."""
     visits = [(bridge, visit, bool(idle)) for adapter, leg, idle in endpoints.values()
               for bridge, visit in zip(adapter.handoffs, leg.clock_visits, strict=True)]
@@ -70,22 +78,42 @@ def adapter_handoff_model(seconds, energy, endpoints, *, occupied_s):
     energy = float(energy) if energy is not None else None
     idle_w = sum(idle for _, _, idle in endpoints.values())
     rows = []
-    terms = (
-        ("word_service", True, False, visits, "Three periods per side at the reported clocks."),
-        ("power", False, True, visits, "Nangate45 TT gate activity for active words and clocked idle."),
-        ("width_extrapolation", True, True, [row for row in visits if row[0].width_extrapolated],
-         "Affine cell cost and modeled word service beyond 64 bits at the installed word width."),
-    )
+    styles = tuple(dict.fromkeys(bridge.style for bridge, _, _ in visits))
+    terms = [
+        (name if len(styles) == 1 else f"{style}.{name}", service, power,
+         {id(bridge) for bridge, _, _ in visits if bridge.style == style}, basis)
+        for style in styles
+        for name, service, power, basis in (
+            ("word_service", True, False, service_basis(style)),
+            ("power", False, True, power_basis(style)),
+        )
+    ]
+    terms.append(("width_extrapolation", True, True,
+                  {id(bridge) for bridge, _, _ in visits if bridge.width_extrapolated},
+                  "Affine cell cost and modeled word service at widths beyond the measured envelope."))
     for name, service, power, selected, basis in terms:
         if not selected:
             continue
-        handoff_seconds = sum(visit.seconds_per_call for _, visit, _ in selected)
-        switch_j = sum(visit.dynamic_j_per_call for _, visit, _ in selected)
-        standby_w = sum(bridge.leakage_w + bridge.idle_clock_w for bridge, _, _ in selected)
-        charged_w = sum(bridge.leakage_w + bridge.idle_clock_w for bridge, _, charged in selected if charged)
+        switch_j = sum(visit.dynamic_j_per_call for bridge, visit, _ in visits if id(bridge) in selected)
+        standby_w = sum(bridge.leakage_w + bridge.idle_clock_w
+                        for bridge, _, _ in visits if id(bridge) in selected)
+        charged_w = sum(bridge.leakage_w + bridge.idle_clock_w
+                        for bridge, _, charged in visits if charged and id(bridge) in selected)
         changes = {}
         for arm, relative in (("lower", -_DEFAULT_SENSITIVITY_REL), ("upper", _DEFAULT_SENSITIVITY_REL)):
-            extra_s = relative * handoff_seconds if service else float()
+            extra_s = 0.0
+            if service:
+                trial_legs = []
+                for adapter, leg, _ in endpoints.values():
+                    factors = tuple(1 + relative if id(bridge) in selected else 1.0 for bridge in adapter.handoffs)
+                    trial = adapter.cost(leg.wire_bytes, leg.messages, message_sizes=leg.message_sizes,
+                                         receive=leg.receive, service_factors=factors)
+                    trial_legs.append(pace_adapter(trial, leg.pacing_floor_s))
+                if pipeline_time:
+                    extra_s = pipeline_time(*trial_legs) - pipeline_time(*(leg for _, leg, _ in endpoints.values()))
+                else:
+                    extra_s = sum(trial.seconds - leg.seconds for trial, (_, leg, _) in zip(
+                        trial_legs, endpoints.values(), strict=True))
             extra_j = extra_s * idle_w
             if power:
                 extra_j += relative * (switch_j + charged_w * (occupied_s + extra_s))
@@ -98,25 +126,26 @@ def adapter_handoff_model(seconds, energy, endpoints, *, occupied_s):
         "scope": "One transfer call at fixed clocks, wire and buffer service, and power pacing. "
                  "Population results use the representative cohort's call. Installed standby changes "
                  "are shown separately when the pool already pays them.",
-        "visits": {side: [{"endpoints": bridge.endpoints, **asdict(visit)}
+        "visits": {side: [{**handoff_evidence(bridge), "endpoints": bridge.endpoints, **asdict(visit)}
                           for bridge, visit in zip(adapter.handoffs, leg.clock_visits, strict=True)]
                    for side, (adapter, leg, _) in endpoints.items()},
         "default_assumptions": rows,
     }
 
 
-def copy_seconds(hw, report, seconds, peak_rank_energy_j, label, *, additional_idle_w=float()):
+def copy_seconds(hw, report, seconds, peak_rank_energy_j, label, *, additional_idle_w=float(), board_limit_w=None):
     """Pace each serial copy visit to the residual electrical budget on its busiest rank."""
-    if (not hw.meta.get("fabric", {}).get("floorplan") or report.power_limit_w is None
+    limit = report.power_limit_w if board_limit_w is None else board_limit_w
+    if (not hw.meta.get("fabric", {}).get("floorplan") or limit is None
             or not report.feasible or not peak_rank_energy_j):
         return seconds
     standby = idle_board_watts(report)
     if standby is None:
         return seconds
-    available = report.power_limit_w - standby - additional_idle_w
+    available = limit - standby - additional_idle_w
     if available <= 0:
         raise ValueError(f"{label}: no power remains for copy activity under the "
-                         f"{report.power_limit_w:g} W per-rank limit")
+                         f"{limit:g} W per-chip limit")
     return maximum(seconds, peak_rank_energy_j / available)
 
 
@@ -150,8 +179,27 @@ def installed_idle_board_watts(hw, options):
     return static
 
 
-def wire_power(path):
-    return path["bandwidth_bytes_per_s"] * BITS_PER_BYTE * path["energy_pj_per_bit"] * PJ
+def wire_power(path, costs=None):
+    """Bound wire watts without a known message size."""
+    from noblewoods.range_transport import message_hold_s
+
+    payload_w = path["bandwidth_bytes_per_s"] * BITS_PER_BYTE * path["energy_pj_per_bit"] * PJ
+    event_j = (costs or {}).get(("serving_event", None), ("", 0.0))[1] * PJ
+    if not event_j:
+        return payload_w
+    hold = message_hold_s(path, costs)
+    # The message average weights payload and event energy by their respective hold intervals.
+    return max(payload_w, event_j / hold) if hold else None
+
+
+def message_wire_power(path, size):
+    from noblewoods.range_transport import message_leg
+
+    payload_w = wire_power(path)
+    if ("serving_event", None) in path.get("range_costs", {}):
+        message = message_leg(path, size, 1)
+        return max(payload_w, message.dynamic_j / message.hold_s)
+    return payload_w
 
 
 @dataclass(frozen=True)
@@ -162,22 +210,51 @@ class TransportPower:
     scope: str
     adapter_idle_w: float
     concurrent_wire_w: Mapping[str, float]
+    unchecked_wire: Mapping[str, str] = field(default_factory=dict)
+
+    def overlap_reason(self, link):
+        if reason := self.unchecked_wire.get(link):
+            return f"links.{link}: overlapping wire power is unverified because {reason}"
+        return None
 
     @property
     def reserve_w(self):
         return self.adapter_idle_w + fsum(self.concurrent_wire_w.values())
 
     def check(self, static_w, seconds, energy_j, label, *, memory_copy=False, wire=None):
-        from noblewoods.evaluate import _REL_TOL
-
         if static_w is None or energy_j is None:
             return None
         if memory_copy and self.scope == "kernel":
             return (f"{label}: serving refused because endpoint memory-copy service has no per-kernel power "
                     f"breakdown for the {self.limit_w:g} W board limit")
+        return self._check_watts(static_w, energy_j / seconds if seconds else float(), label, wire)
+
+    def check_wire(self, static_w, path, messages, label, *, wire):
+        if static_w is None or path["energy_pj_per_bit"] is None:
+            return None
+        return self._check_watts(static_w, max(message_wire_power(path, size) for size in messages), label, wire)
+
+    def check_stream(self, static_w, leg, path, label, *, wire):
+        """Check coincident payload service at the priced adapter and board rates."""
+        if static_w is None:
+            return None
+        if path["energy_pj_per_bit"] is None:
+            return (f"{label}: serving refused because wire energy is unavailable for the "
+                    f"{self.limit_w:g} W board limit")
+
+        sizes = leg.message_sizes or (leg.wire_bytes,)
+        peak_w = 0.0
+        for size, seconds, joules in zip(sizes, leg.stream_s, leg.stream_j, strict=True):
+            # The FIFO fill and board completion carry no payload switching.
+            peak_w = max(peak_w, message_wire_power(path, size) + (joules / seconds if seconds else 0.0))
+        return self._check_watts(static_w, peak_w, label, wire)
+
+    def _check_watts(self, static_w, active_w, label, wire):
+        from noblewoods.evaluate import _REL_TOL
+
         # This transfer replaces any concurrent reserve for its own shared channel.
         reserve = self.reserve_w - self.concurrent_wire_w.get(wire, 0.0)
-        watts = static_w + reserve + (energy_j / seconds if seconds else float())
+        watts = static_w + reserve + active_w
         if watts > self.limit_w * (1 + _REL_TOL):
             return (f"{label}: serving refused because the {self.scope} power check requires up to "
                     f"{watts:.6g} W against the {self.limit_w:g} W board limit")
@@ -210,12 +287,23 @@ class EndpointRoute:
     handoffs: tuple[Bridge, ...] = ()
 
     @property
+    def streams(self) -> bool:
+        """Whether a FIFO handoff lets this adapter stream with the wire."""
+        return bool(self.lane_count) and any(bridge.style == ASYNC_FIFO for bridge in self.handoffs)
+
+    @property
     def effective_bandwidth_bytes_per_s(self):
         if not self.handoffs:
             return self.bandwidth_bytes_per_s
-        seconds_per_byte = sum(bridge.seconds() / (bridge.parallel_words * bridge.word_bytes)
-                               for bridge in self.handoffs)
-        return 1 / (1 / self.bandwidth_bytes_per_s + seconds_per_byte)
+        wire_interval = 1 / self.bandwidth_bytes_per_s
+        serial = 0.0
+        for bridge in self.handoffs:
+            interval = bridge.seconds() / (bridge.parallel_words * bridge.word_bytes)
+            if bridge.style == ASYNC_FIFO:
+                wire_interval = max(wire_interval, interval)
+            else:
+                serial += interval
+        return 1 / (wire_interval + serial)
 
     def to_dict(self):
         result = asdict(self)
@@ -232,27 +320,90 @@ class EndpointRoute:
                 result["external_clock_ghz"] = wire.destination_ghz
         return result
 
-    def cost(self, payload_bytes: float, messages: int, *, message_sizes=()) -> TransferLeg:
-        """Charge a serial adapter visit; standby is accounted per installed lane separately."""
+    def cost(self, payload_bytes: float, messages: int, *, message_sizes=(), receive=False,
+             service_factors=()) -> TransferLeg:
+        """Charge serialization and first arrival at each dependent message boundary."""
         if not _positive(payload_bytes) or type(messages) is not int or messages < 1:
             raise ValueError(f"{self.name}: an endpoint transfer needs positive payload bytes and message count")
-        seconds = (payload_bytes / self.bandwidth_bytes_per_s + messages * self.latency_s) if self.lane_count else float()
+        if message_sizes and (len(message_sizes) != messages or not all(map(_positive, message_sizes))
+                              or not isclose(fsum(message_sizes), payload_bytes)):
+            raise ValueError(f"{self.name}: message sizes must match payload bytes and message count")
+        sizes = tuple(message_sizes) or (payload_bytes,)
+        wire = [size / self.bandwidth_bytes_per_s if self.lane_count else 0.0 for size in sizes]
+        seconds = fsum(wire) + messages * self.latency_s if self.lane_count else 0.0
         energy = payload_bytes * BITS_PER_BYTE * self.energy_pj_per_bit * PJ
+        streaming = any(bridge.style == ASYNC_FIFO for bridge in self.handoffs)
+        stream_j = [size * BITS_PER_BYTE * self.energy_pj_per_bit * PJ for size in sizes] if streaming else []
         visits = []
-        for bridge in self.handoffs:
-            if message_sizes:
-                words = sum(ceil(size / bridge.word_bytes) for size in message_sizes)
+        excess = []
+        factors = service_factors or (1.0,) * len(self.handoffs)
+        for bridge, factor in zip(self.handoffs, factors, strict=True):
+            words = [ceil(size / bridge.word_bytes) for size in sizes]
+            groups = [ceil(count / bridge.parallel_words) for count in words]
+            if not message_sizes:
+                words[0] += messages - 1
+                groups[0] += messages - 1
+            interval = factor * bridge.seconds()
+            if bridge.style == ASYNC_FIFO:
+                fill = factor * bridge.latency(reverse=receive)
+                service = messages * fill
+                # With no carrier, the first consumed group is already included in fill.
+                stream = [max(0, group - (0 if self.lane_count else 1)) * interval for group in groups]
+                excess.append([max(0.0, duration - carrier) for duration, carrier in zip(stream, wire)])
+                for index, count in enumerate(words):
+                    stream_j[index] += bridge.word_energy_j(count)
             else:
-                words = ceil(payload_bytes / bridge.word_bytes) + messages - 1
-            visit = ClockVisit(words, ceil(words / bridge.parallel_words) * bridge.seconds(), words * bridge.send_pj * PJ)
+                service = sum(groups) * interval
+                excess.append([0.0] * len(sizes))
+            visit = ClockVisit(sum(words), service, bridge.word_energy_j(sum(words)))
             visits.append(visit)
-            seconds += visit.seconds_per_call
+            seconds += service
             energy += visit.dynamic_j_per_call
-        return TransferLeg(
-            seconds=seconds, energy_j=energy,
-            wire_bytes=payload_bytes,
-            clock_visits=tuple(visits),
-        )
+        for message, values in enumerate(zip(*excess)):
+            binding = max(range(len(values)), key=values.__getitem__)
+            charged = values[binding]
+            visit = visits[binding]
+            visits[binding] = replace(visit, seconds_per_call=visit.seconds_per_call + charged)
+            seconds += charged
+            wire[message] += charged
+        return TransferLeg(seconds=seconds, energy_j=energy, wire_bytes=payload_bytes, clock_visits=tuple(visits),
+                           messages=messages, message_sizes=tuple(message_sizes), receive=receive,
+                           stream_s=tuple(wire) if streaming else (), stream_j=tuple(stream_j))
+
+
+def pace_adapter(leg, floor):
+    """Apply the fixed electrical pacing floor to adapter serialization."""
+    added = max(0.0, floor - leg.seconds)
+    if not added or not leg.stream_s:
+        return replace(leg, seconds=leg.seconds + added, pacing_floor_s=floor)
+    total = sum(leg.stream_s)
+    stream = tuple(seconds + added * seconds / total for seconds in leg.stream_s)
+    return replace(leg, seconds=leg.seconds + added, pacing_floor_s=floor, stream_s=stream)
+
+
+def adapter_pipeline(wire_stream, source, target):
+    """Combine concurrent per-message stream service and serial boundary delays."""
+    if not source.stream_s and not target.stream_s:
+        return sum(wire_stream), source.seconds + target.seconds
+    streams = [wire_stream]
+    startup = 0.0
+    for endpoint in (source, target):
+        if endpoint.stream_s:
+            streams.append(endpoint.stream_s)
+        startup += endpoint.seconds - sum(endpoint.stream_s)
+    return sum(max(times) for times in zip(*streams, strict=True)), startup
+
+
+def streamed_handoff(wire_stream, wire_hold_s, source, target):
+    """Split one handoff into the shared stream and each endpoint's serial boundary delay.
+
+    Each message occupies the shared stream for its slowest member, so the wire
+    holds that span plus its non-stream overhead. An adapter keeps only the
+    part of its service that is not stream, which runs before or after the wire.
+    """
+    hold, _ = adapter_pipeline(wire_stream, source, target)
+    return (hold + wire_hold_s - sum(wire_stream),
+            source.seconds - sum(source.stream_s), target.seconds - sum(target.stream_s))
 
 
 def _positive(value) -> bool:
@@ -417,7 +568,8 @@ def _placed_adapters(die, ports, clock, layer, floorplan, overrides, technology)
         model = port.get("link_model", {})
         result[name] = EndpointRoute(
             name, host, layer, port.get("bandwidth_bytes_per_s", bandwidth), bandwidth, port["latency_ns"] * NS,
-            port["energy_pj_per_bit"], port["idle_w"], port["area_mm2"], available,
+            port["energy_pj_per_bit"], port["idle_w"] + ports[name].get("phy_leakage_w", 0.0),
+            port["area_mm2"], available,
             port["track_area_mm2"], box.area * fraction, port["lane_count"], model.get("lane_rate_gbps", float()),
             port.get("lane_pitch_um", float()), sum(row["lane_count"] * row.get("lane_pitch_um", float()) / _UM_PER_MM
                                                 for row in rows),
@@ -487,19 +639,33 @@ def copy_energy_parts(hw, level, accesses, backend, missing):
             missing.update(absent)
             yield "link", name, value
 
-def price_tensor_wires(hw, access, backend):
+def price_tensor_wires(hw, access, backend, *, heat_j=None):
     """Price tensor-only striped traffic at the same branch boundary for every serving policy."""
     service = transfer_times(hw, access, 1.0, backend)
-    bridges = clock_charges(hw, handoffs(hw, access))
-    service.update({key: seconds for key, (seconds, _) in bridges.items()})
-    handoff_energy = sum(energy for _, energy in bridges.values())
-    if not hw.meta.get("floorplan_branches"):
-        return service, handoff_energy
-    from noblewoods.floorplan_traffic import placed_link_service
+    from noblewoods.clock_domains import memory_handoff_service
 
-    times, energies = placed_link_service(hw, access, (), energy_activity=lambda _, __, activity: activity)
-    service.update({f"link:{name}": seconds for name, seconds in times.items()})
-    return service, handoff_energy + sum(energies.values())
+    visited = []
+    work = handoffs(hw, access, flows=visited)
+    bridges = clock_charges(hw, work)
+    if heat_j is not None:
+        carrier = (hw.meta.get("fabric", {}).get("carrier_link") or {}).get("from")
+        for pair in work:
+            if charge := bridges.get(bridge_component(pair)):
+                bridge = hw.meta["_clock_bridges"][pair]
+                node = hw.compute[0].name if bridge.on_logic_die or not carrier else carrier
+                heat_j[node] += charge[1]
+    energy = sum(joules for _, joules in bridges.values())
+    if hw.meta.get("floorplan_branches"):
+        from noblewoods.floorplan_traffic import placed_link_service
+
+        times, energies = placed_link_service(hw, access, (), energy_activity=lambda _, __, activity: activity)
+        service.update({f"link:{name}": seconds for name, seconds in times.items()})
+        energy += sum(energies.values())
+        if heat_j is not None:
+            for name, joules in energies.items():
+                heat_j[name] += joules
+    memory_handoff_service(hw, access, work, visited, bridges, service)
+    return service, energy
 
 
 def price_resident_copy(

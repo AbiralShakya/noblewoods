@@ -1,0 +1,66 @@
+hardware:
+  format: noblewoods.fabric/1
+  name: attention_sram_package
+  clock_domains: {crossing: four_phase_handshake}
+  source: Hypothetical SRAM-only fabric package for a small attention workload.
+  logic:
+    profile: banked_45nm
+    array_count: 8
+    source: Eight routed banks are allocated within the stated logic die budget.
+  dies:
+    - name: logic
+      role: logic
+      node: freepdk45
+      area_mm2: 400
+      source: Hypothetical square logic die with area for the logic, SRAM and grid.
+  tiers:
+    - name: local
+      technology: sram
+      attachment: on_die
+      host: logic
+      size: 2MiB
+      regions: 8
+      active_banks_per_region: 32
+      classes: []
+      source: Installed local capacity and active ports using FreePDK45 OpenRAM characterization.
+    - name: sram
+      technology: sram
+      attachment: on_die
+      host: logic
+      size: 8MiB
+      regions: 8
+      active_banks_per_region: 64
+      classes: [activation, kv_cache]
+      source: Installed shared capacity and active ports using FreePDK45 OpenRAM characterization.
+  system:
+    packages: 1
+    chips_per_package: 1
+    source: One package with one independently supplied die.
+  power_limit_w: 60
+  assumptions:
+    power_limit_w: Hypothetical electrical budget per installed rank.
+  thermal:
+    model: hotspot
+    max_w_per_mm2: 0.5
+    source: Advisory density budget for the logic die.
+  power_delivery:
+    die: logic
+    grid: nangate45_orfs_m1_m4_m7
+    pad_kind: microbump
+    pad_pitch_um: 50
+    pad_spacing_sites: 3
+    max_dc_drop_fraction: 0.025
+    source: Hypothetical package pad field using the microbump geometry in the power delivery derivation.
+    first_droop:
+      current_step_a: 0.5
+      droop_budget_v: 0.05
+      source: Hypothetical load step and incremental voltage budget.
+asserted:
+  package.inductance_ph:
+    value: 0.1 nH
+    source: Hypothetical effective loop inductance for the logic die supply, selected for this sizing example.
+    scope: package
+workload:
+  model: causal_attention.json
+placement:
+  - {class: kv_cache, level: sram}

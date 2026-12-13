@@ -210,13 +210,29 @@ def _port_time(row, size, latency):
     return size / rate + (row["latency_ns"] * _NS if latency else 0.0) if rate and size else 0.0
 
 
-def placed_link_service(hw, access, phases, *, latency=False, energy_activity=None, wave_floor=None,
-                        aggregate_tiers=(), array_slot=None):
+def _coupling_change(name, tensor, source, energy_miller):
+    """Weight each plane's coupling by the payload stripe it carries."""
+    change = 0.0
+    for plane in source.get("planes", (source,)):
+        model = plane["link_model"]
+        coupling = model.get("coupling_pj_per_toggle")
+        if coupling is None or model.get("miller") is None:
+            continue
+        factor = energy_miller(name, tensor, model)
+        if factor is not None:
+            share = plane["bandwidth_bytes_per_s"] / source["bandwidth_bytes_per_s"]
+            change += share * (factor - model["miller"]) * coupling
+    return change
+
+
+def placed_link_service(hw, access, phases, *, latency=False, energy_activity=None, energy_miller=None, wave_floor=None,
+                        energy_by_endpoint=None, aggregate_tiers=(), array_slot=None, serialization=None):
     """Reconcile mapped branch traffic and balanced traffic without a panel assignment.
 
     A mapped wave ends at the last participating branch. Runs and phases issue in
     mapper order; even mixed full waves preserve unequal byte counts in each slot.
-    Rank-level traffic is striped evenly across all installed slots.
+    Rank-level traffic is striped evenly across all installed slots. Optional
+    serialization records port and supply service before propagation.
     """
     branches = hw.meta.get("floorplan_branches")
     if not branches:
@@ -228,15 +244,15 @@ def placed_link_service(hw, access, phases, *, latency=False, energy_activity=No
     energy = defaultdict(float)
     seconds = defaultdict(float)
 
-    def charge(name, row, payloads, count, fraction, flight, source_service):
+    def charge(name, row, payloads, count, fraction, flight, source_service, occupied=None):
         elapsed = 0.0
         for source in row.get("sources", (row,)):
             model = source.get("link_model")
             volumes, payload_sizes = [], []
             for payload in payloads:
                 for (tier, tensor), traffic in payload.items():
-                    if "sources" in row:
-                        level = levels[tier]
+                    level = levels[tier]
+                    if "sources" in row and level.dram_timing:
                         record = level.dram_timing
                         channels = configured_pseudochannels(record)
                         start, stop = source["pseudochannel_slots"]
@@ -256,19 +272,33 @@ def placed_link_service(hw, access, phases, *, latency=False, energy_activity=No
                                 record["organization"]["burst_bytes"] if traffic.independent_lines
                                 else level.access_granularity_bytes) if traffic.command_flit_bytes else 0.0
                     else:
-                        size = (traffic.read_bytes + traffic.write_bytes) if traffic.carries_payload else 0.0
-                        commands = traffic.command_bytes
+                        # An untimed device exposes balanced interface supply but no address-to-channel map.
+                        share = source["source_share"] if "sources" in row else 1.0
+                        size = share * (traffic.read_bytes + traffic.write_bytes) if traffic.carries_payload else 0.0
+                        commands = share * traffic.command_bytes
                     if not (size or commands):
                         continue
                     payload_sizes.append(size * fraction)
                     volumes.append((size + commands) * fraction)
                     if energy_activity and model:
                         alpha = energy_activity(name, tensor, model["activity"])
-                        per_bit = (model["fixed_pj_per_bit"] + alpha * model["switching_pj_per_toggle"]
-                                   if model.get("fixed_pj_per_bit") is not None else model["energy_pj_per_bit"])
-                        energy[name] += count * fraction * 8 * (size * per_bit + commands * model["energy_pj_per_bit"]) * 1e-12
+                        per_bit = model["energy_pj_per_bit"]
+                        if model.get("fixed_pj_per_bit") is not None:
+                            switching = model["switching_pj_per_toggle"]
+                            if energy_miller:
+                                switching += _coupling_change(name, tensor, source, energy_miller)
+                            per_bit = model["fixed_pj_per_bit"] + alpha * switching
+                        joules = count * fraction * 8 * (size * per_bit + commands * model["energy_pj_per_bit"]) * 1e-12
+                        energy[name] += joules
+                        if energy_by_endpoint is not None and {"host", "from", "to"} <= source.keys():
+                            for endpoint in (source["from"], source["to"]):
+                                energy_by_endpoint[name, source["host"], endpoint] += joules / 2
             size = sum(volumes)
-            elapsed = max(elapsed, _port_time(source, size, flight))
+            port_service = _port_time(source, size, False)
+            elapsed = max(elapsed, port_service + (source["latency_ns"] * _NS
+                                                   if flight and port_service else 0.0))
+            if occupied is not None:
+                occupied.append(port_service)
             if "source_supply_bytes_per_s" in source:
                 source_service[source["from"]] += sum(payload_sizes) / source["source_supply_bytes_per_s"]
         return elapsed
@@ -303,9 +333,13 @@ def placed_link_service(hw, access, phases, *, latency=False, energy_activity=No
                         link_intake = max(link_intake, seconds_per_bank)
                         intake_seconds[slot] += seconds_per_bank
                     payloads[slot % len(rows)].append(values)
-                busy = max((charge(name, rows[index], values, count, 1.0, latency, source_service)
+                occupied = [] if serialization is not None else None
+                busy = max((charge(name, rows[index], values, count, 1.0, latency, source_service, occupied)
                             for index, values in payloads.items()), default=float())
-                busy = max(busy, link_intake, max(source_service.values(), default=float()))
+                intake_service = max(link_intake, max(source_service.values(), default=float()))
+                busy = max(busy, intake_service)
+                if occupied is not None:
+                    serialization[name] = serialization.get(name, 0.0) + max(intake_service, *occupied, 0.0) * count
                 if busy:
                     seconds[name] += busy * count
                     completion = max(completion, busy)
@@ -339,5 +373,8 @@ def placed_link_service(hw, access, phases, *, latency=False, energy_activity=No
             bank_service = (sum(value.read_bytes + value.write_bytes for value in residual.values()
                                 if value.carries_payload and not value.dram_extents) /
                             (bank_rate * slots) if intake(rows) else 0.0)
-            seconds[name] += max(busy, bank_service, max(source_service.values(), default=float()))
+            service = max(busy, bank_service, max(source_service.values(), default=float()))
+            seconds[name] += service
+            if serialization is not None:
+                serialization[name] = serialization.get(name, 0.0) + service
     return dict(seconds), dict(energy)

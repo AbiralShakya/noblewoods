@@ -101,8 +101,7 @@ class LinkModel:
     fixed_pj_per_bit: Optional[float] = None
     switching_pj_per_toggle: Optional[float] = None
     leakage_w_per_lane: Optional[float] = None   # idle/static power of one lane's circuits
-    # Coupling part of switching_pj_per_toggle, so the evaluator can rescale to a workload's own Miller factor
-    # (opt-in link_miller): switching = (that at `miller`) + (m - miller) x coupling_pj_per_toggle. Lanes sit on a
+    # Coupling part of switching_pj_per_toggle at the characterized driver sizing. Lanes sit on a
     # "line" (wires, traces) or a "grid" (bonds). None = not split.
     coupling_pj_per_toggle: Optional[float] = None
     miller: Optional[float] = None
@@ -129,6 +128,8 @@ class LinkModel:
     assumptions: Dict[str, str] = field(default_factory=dict)
     # True when both directions use the same delivery lanes and cannot run concurrently.
     shared_directions: bool = False
+    package_wire_budget: bool = False  # derive with the design's package geometry budgets
+    copper_r_scale: float = 1.0  # channel resistance multiplier from package temperature
 
     @property
     def bandwidth_bytes_per_s(self) -> float:
@@ -440,9 +441,11 @@ class ThermalSpec:
     # temperatures from HotSpot 7.0 against tj_max_c. None = no thermal model stated.
     model: Optional[Literal["w_per_mm2", "hotspot"]] = None
     max_w_per_mm2: Optional[float] = None   # for model w_per_mm2
-    # Junction limits for model hotspot, keyed by die tier, layer, layer/region or power key
+    # Junction limits for model hotspot, keyed by die tier, layer, layer/region or power key.
+    # The generated package accepts "*" as a common limit.
     # (e.g. {"logic": 105.0, "dram": 85.0}); each needs a source or an assumptions entry.
     tj_max_c: Dict[str, float] = field(default_factory=dict)
+    transient: Optional[Dict[str, Any]] = None
     ambient_c: Optional[float] = None
     policy: Literal["throttle", "reject", "ignore"] = "throttle"
     source: str = ""
@@ -955,6 +958,13 @@ def _fusion_from_dict(d: Dict[str, Any]) -> FusionSpec:
 
 
 def hardware_from_dict(d: Dict[str, Any], *, serving=False, pool=None) -> HardwareSpec:
+    thermal = d.get("thermal")
+    characterization = None
+    if isinstance(thermal, dict) and "characterization" in thermal:
+        from noblewoods.thermal_characterization import resolve_paths
+
+        characterization = resolve_paths(thermal, Path.cwd())["characterization"]
+        d = {**d, "thermal": {key: value for key, value in thermal.items() if key != "characterization"}}
     assertions = None
     if "asserted" in d:
         from noblewoods.asserted import Assertions
@@ -965,7 +975,13 @@ def hardware_from_dict(d: Dict[str, Any], *, serving=False, pool=None) -> Hardwa
 
     with compiling_defaults(assertions):
         hw = _compile_hardware(d, serving=serving, pool=pool, assertions=assertions)
-    return assertions.finish(hw) if assertions else hw
+    hw = assertions.finish(hw) if assertions else hw
+    if characterization:
+        from noblewoods.thermal_characterization import load
+
+        rows = load(hw, characterization)
+        hw = dataclasses.replace(hw, meta={**hw.meta, "thermal_component_characterization": rows})
+    return hw
 
 
 def _compile_hardware(d, *, serving, pool, assertions):

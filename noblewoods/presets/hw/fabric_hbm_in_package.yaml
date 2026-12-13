@@ -1,6 +1,6 @@
 format: noblewoods.fabric/1
 name: fabric_hbm_in_package
-source: 'Design: two ranks on each silicon interposer, with two twelve-die JEDEC HBM3 stacks per rank and a direct intra-package link.'
+source: 'Design: two chips on each silicon interposer, with two twelve-die JEDEC HBM3 stacks per chip and a direct intra-package link.'
 timing_pipeline: compact
 logic:
   profile: banked_45nm
@@ -44,17 +44,17 @@ tiers:
   attachment: hbm_interposer
   host: logic
   instances: 2
-  source: 'Design: installed physical memory instances per rank. Device capacity, payload rate and pin count come from
+  source: 'Design: installed physical memory instances per chip. Device capacity, payload rate and pin count come from
     the named memory technology.'
 system:
   packages: 2
-  ranks_per_package: 2
+  chips_per_package: 2
   within:
     attachment: package_serdes
     host: logic
     lanes: 160
     lane_gbps: 8
-    links_per_rank: 1
+    links_per_chip: 1
     topology: ring
     source: 'Design: count and payload rate of physical full-duplex lanes per port, and ports allocated to the declared
       topology. Port PHY ceiling is checked against the named attachment.'
@@ -63,17 +63,15 @@ system:
     host: logic
     lanes: 8
     lane_gbps: 45
-    links_per_rank: 2
+    links_per_chip: 2
     topology: ring
     source: 'Design: count and payload rate of physical full-duplex lanes per port, and ports allocated to the declared
       topology. Port PHY ceiling is checked against the named attachment.'
   source: 'Design: package and rank counts for the homogeneous system. Each installed rank uses the specified physical
     die and memory topology.'
 thermal:
-  model: w_per_mm2
   max_w_per_mm2: 0.5
-  source: 'Design: first-order allowable power-density envelope per die footprint; replace with a thermal stack and the
-    selected cooling model.'
+  source: 'Design: average power-density screening budget per compute-die footprint.'
 power_limit_w: 160
 assumptions:
   power_limit_w: Per-rank power budget for the constructed package. Replace with a measured electrical budget from the

@@ -11,6 +11,8 @@ from noblewoods.cli import main
 from noblewoods.design import evaluate_config
 from noblewoods.pipeline_schedule import Visit, saved_slots, schedule_pipeline, stage_order
 
+pytestmark = pytest.mark.usefixtures("hotspot_default")
+
 
 @dataclass(frozen=True)
 class Block:
@@ -188,7 +190,7 @@ def _wrap(cfg, *, calls=1):
 def _relay_design(tmp_path, preset="fabric_hbm", *, target=2, packages=4):
     cfg = _design(tmp_path)
     cfg["hardware"] = {"extends": preset, "system": {"packages": packages,
-                       "between": {"topology": "ring", "links_per_rank": 2 if packages > 2 else 1}}}
+                       "between": {"topology": "ring", "links_per_chip": 2 if packages > 2 else 1}}}
     wl = cfg["workload"]
     wl["parallelism"].pop("tp")
     wl["pipeline"]["stages"][0]["ranks"] = [0]
@@ -281,7 +283,9 @@ def test_composed_prefill_decode_transfers_the_complete_layer_cache(tmp_path, in
     graph["links"] = {"between_pools": {"attachment": "scaleup_board", "lanes": 8, "lane_gbps": 25}}
     graph["transfers"] = [{"from": "prepare", "to": "generate", "tensor": "kv_cache", "link": "between_pools"}]
     result = evaluate_config(graph, detail=True)
-    assert result["results"]["feasible"]
+    assert result["results"]["feasible"] is None
+    assert result["thermal"]["status"] == "unqualified joint schedule"
+    assert result["results"]["tokens_per_s"] is None
     assert result["results"]["tokens_per_request"] == 8
     transfer, = result["transfers"]
     assert transfer["bytes_per_call"] == 2 * 4 * 8 * 2 * 16 * 2 * 2
@@ -302,14 +306,15 @@ def test_incomplete_phy_withholds_slo_but_can_prove_a_miss(tmp_path, integration
     graph = _wrap(cfg)
     graph["schedule"]["slo"] = cfg["slo"]
     for point in (evaluate_config(cfg), evaluate_config(graph)):
-        assert point["results"]["feasible"]
+        assert point["results"]["feasible"] is None
         assert point["latency"]["timing_status"] == "incomplete"
         assert point["latency"]["slo_tokens_per_s"] is None
         assert point["latency"]["slo_eligible"] is None
     cfg["slo"]["ttft_s"] = 1e-9
     for point in (evaluate_config(cfg), evaluate_config(graph)):
-        assert point["latency"]["slo_tokens_per_s"] == 0
-        assert point["latency"]["slo_eligible"] is False
+        assert point["latency"]["ttft_s"] > cfg["slo"]["ttft_s"]
+        assert point["latency"]["slo_tokens_per_s"] is None
+        assert point["latency"]["slo_eligible"] is None
 
 
 def test_implicit_mesh_pipeline_matches_explicit_schedule_and_slo(tmp_path):
@@ -337,6 +342,9 @@ def test_implicit_mesh_pipeline_matches_explicit_schedule_and_slo(tmp_path):
                       **path["other_limits_bytes_per_s"]}
         assert path["effective_bytes_per_s"] == candidates[path["binding"]] == min(candidates.values())
         for point in (standalone, served):
+            assert point["results"]["feasible"] is None
+            assert point["results"]["tokens_per_s"] is None
+            assert point["results"]["nominal_tokens_per_s"] > 0
             assert point["latency"]["timing_status"] == "incomplete"
             assert point["latency"]["slo_tokens_per_s"] is None
         observations.append((standalone["results"]["step_time_s"], served["latency"]["ttft_s"]))
@@ -499,6 +507,10 @@ def test_pipeline_die_power_follows_local_and_routed_clock_hosts(tmp_path, monke
 
     config = _relay_design(tmp_path, "fabric_sram_mesh", target=1, packages=2)
     config["hardware"]["system"]["between"]["transfer_clock_ghz"] = 0.4
+    # Per-word crossing energy is the subject; the pipelined FIFO prices enabled power instead.
+    # The preset shares the core clock with its SRAM ports; separate them so local crossings exist.
+    config["hardware"]["clock_domains"] = {"crossing": "four_phase_handshake",
+                                           "domains": {"core": {"members": ["compute:mxu", "compute:vpu"]}}}
     if not transport_on_die:
         load = design._load_design_hardware
 
@@ -526,7 +538,8 @@ def test_pipeline_die_power_follows_local_and_routed_clock_hosts(tmp_path, monke
         power = constraints["rank_power"][rank]
         components = stage["energy_by_component_j"]
         crossings = stage["constraints"]["clock_domains"]["crossings"]
-        local = sum(components.get("clock crossing " + " ↔ ".join(row["endpoints"]), 0)
+        # Command crossings report their traffic-qualified component, e.g. "clock crossing a ↔ b (control)".
+        local = sum(components.get(row.get("component", "clock crossing " + " ↔ ".join(row["endpoints"])), 0)
                     for row in crossings if all(not port.startswith("link:fabric_between") for port in row["endpoints"]))
         assert local > 0
         local_j = sum(joules for key, joules in components.items()

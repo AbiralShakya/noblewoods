@@ -160,9 +160,11 @@ def merge_rate_patch(base, patch, merge):
 
 def override_rate_hardware(data, overrides):
     """Recompile from authored inputs, recording dotted edits as perturbations."""
+    from noblewoods.chip_names import normalize_hardware, normalize_overrides
     from noblewoods.evaluate import _coerce
 
-    data = deepcopy(data)
+    data = deepcopy(normalize_hardware(data))
+    overrides = normalize_overrides(overrides)
     for path in overrides:
         section = path.split(".", 1)[0]
         if section in {"package", "system", "thermal", "fusion", "meta"}:

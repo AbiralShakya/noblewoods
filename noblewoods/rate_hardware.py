@@ -21,7 +21,7 @@ def _derive_memory(hw, level, record, product):
     for field in sorted(pins - record.keys()):
         raise ValueError(f"{path}.{field}: required for DRAM command timing")
     if level.scope != "per_chip":
-        raise ValueError(f"{path}.scope: DRAM pin organization describes the entire rank")
+        raise ValueError(f"{path}.scope: DRAM pin organization describes the entire chip")
     if any(record.get(key) is not None for key in ("stream_efficiency", "stream_efficiency_read",
                                                   "stream_efficiency_write", "random_access_efficiency")):
         raise ValueError(f"{path}.stream_efficiency: DRAM command timing already models loss from rated pin bandwidth")
@@ -268,8 +268,11 @@ def compile_bare_hardware(data, *, assertions=None):
     """Compile compatible bare records with the same coverage contract as explicit rates."""
     from noblewoods.rate_evidence import _blocks
 
+    from noblewoods.chip_names import normalize_hardware
+
     if data.get("meta", {}).get("fabric"):
         return _hardware_from_rates(data, assertions=assertions)
+    data = normalize_hardware(data)
     for name, link in (data.get("links") or {}).items():
         if isinstance(link, dict) and "derive" not in link:
             validate_link_energy(link, f"hardware.links.{name}")

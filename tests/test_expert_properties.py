@@ -14,6 +14,8 @@ from noblewoods.run import load_hw
 from test_expert_routing import (MODEL, SAME_RANK, config, design_cli, graph_config, layer, refusal,
                                 score, switch_forwarding, token_law)
 
+pytestmark = pytest.mark.usefixtures("hotspot_default")
+
 
 @pytest.mark.parametrize("path,enabled,serving", tuple(product(("wire", "memory"), (True, False), (False, True))))
 def test_certificate_requires_complete_active_paths(config, tmp_path, capsys, path, enabled, serving):
@@ -42,8 +44,9 @@ def test_certificate_requires_complete_active_paths(config, tmp_path, capsys, pa
         assert ("links.fabric_between.phy_and_protocol_endpoint" in missing) == (path == "wire")
         assert "analog_phy_endpoint" in console.out
     else:
-        assert report["latency"]["slo_eligible"] is True
-        assert result["tokens_per_s"] > 0
+        assert report["latency"]["slo_eligible"] is None
+        assert result["tokens_per_s"] is None
+        assert details["expert_routing"]["nominal_tokens_per_s"] > 0
 
 
 @pytest.mark.parametrize("subset", tuple(combinations(range(4), 2)))
@@ -98,8 +101,10 @@ def test_exchange_conserves_bytes_and_charges_each_traversal(config, topology, s
 def test_every_used_default_has_rate_and_efficiency_sensitivity(config, tmp_path, capsys, study, enabled, remote):
     hardware = {"extends": "fabric_hbm"}
     if study:
+        # One 24 GiB stack accommodates this model and leaves power for the
+        # exchange at the preset's package limit, including the standby sweep.
         hardware.update(logic={"exponential_issue": "scheduled_polynomial"},
-                        tiers=[{"name": "hbm", "technology": "hbm3_jedec"}])
+                        tiers=[{"name": "hbm", "technology": "hbm3_jedec", "instances": 1}])
     config["hardware"] = hardware
     tokens = SAME_RANK[::-1] if remote else SAME_RANK
     config["workload"]["build"] = {"expert_routing": token_law((tokens, 1))}
@@ -117,6 +122,7 @@ def test_every_used_default_has_rate_and_efficiency_sensitivity(config, tmp_path
         points = entry["effect"]["points"]
         assert [point["factor"] for point in points] == [0.5, 1.5]
         for line, point in zip(lines[1:3], points, strict=True):
+            assert point["feasibility_status"] is None
             changes = point["change_percent"]
             assert set(changes) == {"tokens_per_s", "tokens_per_j"}
             assert f"{point['factor']:g}×" in line
@@ -125,7 +131,8 @@ def test_every_used_default_has_rate_and_efficiency_sensitivity(config, tmp_path
                     assert metrics[metric] is change is None
                     assert f"{metric} unavailable" in line
                 else:
-                    assert metrics[metric] > 0
+                    assert metrics[metric] is None
+                    assert metrics["expert_routing"][f"nominal_{metric}"] > 0
                     assert f"{metric} {change:+.4g}%" in line
 
 
@@ -186,7 +193,8 @@ def test_simulation_checks_unsampled_positive_weight_profiles(config, tmp_path, 
     result = evaluate_config(pinned)["simulation"]
     contexts = {65, *range(rare, rare + output)}
     assert result["profiled_shapes"] == len(contexts)
-    assert result["feasibility_status"] == "feasible"
+    assert result["feasibility_status"] == "unverified"
+    assert result["best"] is None and result["nominal_best"] is not None
 
 
 @pytest.mark.parametrize("fmt", ("json", "yaml"))
@@ -243,13 +251,14 @@ def test_mix_profile_count_covers_every_context_and_admitted_width(config, conte
                     "arrival_process": "regular", "max_batch_size": width})
     simulation = evaluate_config(graph)["simulation"]
     assert simulation["profiled_shapes"] == len(context_range) * width
-    assert simulation["feasibility_status"] == "feasible"
+    assert simulation["feasibility_status"] == "unverified"
+    assert simulation["nominal_best"] is not None
 
 
 @pytest.mark.parametrize("field,bad", (
     ("lane_gbps", "45"), ("lane_gbps", True), ("lane_gbps", -1), ("lane_gbps", []),
     ("length_mm", "250"), ("length_mm", True), ("length_mm", -1), ("length_mm", {}),
-    ("lanes", 8.5), ("lanes", True), ("links_per_rank", "2"), ("links_per_rank", False),
+    ("lanes", 8.5), ("lanes", True), ("links_per_chip", "2"), ("links_per_chip", False),
 ))
 def test_exchange_schema_refuses_malformed_physical_quantities(config, tmp_path, capsys, field, bad):
     config["hardware"] = {"extends": "fabric_hbm", "system": {"between": {field: bad}}}

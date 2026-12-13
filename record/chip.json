@@ -1,0 +1,336 @@
+{
+  "schema": 1,
+  "scope": "historical HBM fixture with provisional bank characterization",
+  "inspect_sha256": "bd5c3e9672330decb75d6e11400d4856fe6159e3fa0f2bfb1b2f7d40a85b3766",
+  "openroad_version": "93e80ff",
+  "clock_tree": {
+    "rising_skew_ns": 0.41021966899999995,
+    "rising_insertion_delay_ns": 5.429176807,
+    "wire_mm": 77.04312,
+    "power_w": 0.009840737314527,
+    "repeater_area_mm2": 0.00097223
+  },
+  "global_route": {
+    "wirelength_mm": 79961.2044,
+    "signal_wirelength_mm": 79884.16128,
+    "congestion": {
+      "model_rudy": {
+        "x": 0,
+        "y": 0
+      },
+      "openroad_wire_overflow": 0.0,
+      "openroad_via_overflow": 12.1,
+      "openroad_grid_dbu": {
+        "x": [
+          0,
+          318,
+          203280
+        ],
+        "y": [
+          0,
+          255,
+          203280
+        ]
+      }
+    }
+  },
+  "ir_drop_vdd": {
+    "reference": {
+      "segment_um": 30.0,
+      "worst_mv": 2.0341679999999998,
+      "average_mv": 0.8516567999999999,
+      "basis": "first-order extrapolation",
+      "worst_spread_mv": 0.4967549999999963,
+      "average_spread_mv": 0.12787650000000006,
+      "worst_minus_anchor_mv": 0.04458799999999985,
+      "average_minus_anchor_mv": 0.3084477999999998
+    },
+    "pad_0.6x": {
+      "segment_um": 30.0,
+      "worst_mv": 2.769198,
+      "average_mv": 1.10155,
+      "basis": "first-order extrapolation",
+      "worst_spread_mv": 0.9198539999999995,
+      "average_spread_mv": 0.12324600000000019,
+      "worst_minus_anchor_mv": null,
+      "average_minus_anchor_mv": null
+    },
+    "spacing_2x": {
+      "segment_um": 30.0,
+      "worst_mv": 11.7233,
+      "average_mv": 4.1897139999999995,
+      "basis": "first-order extrapolation",
+      "worst_spread_mv": 5.436540000000006,
+      "average_spread_mv": 0.4749930000000009,
+      "worst_minus_anchor_mv": null,
+      "average_minus_anchor_mv": null
+    }
+  },
+  "ir_discretization": {
+    "cases": {
+      "reference": {
+        "target_segment_um": 30.0,
+        "series": [
+          {
+            "segment_um": 150.0,
+            "worst_ir_drop_mv": 4.98928,
+            "average_ir_drop_mv": 0.9071199999999999
+          },
+          {
+            "segment_um": 300.0,
+            "worst_ir_drop_mv": 8.68317,
+            "average_ir_drop_mv": 0.976449
+          },
+          {
+            "segment_um": 600.0,
+            "worst_ir_drop_mv": 16.622899999999998,
+            "average_ir_drop_mv": 0.973022
+          }
+        ],
+        "worst_ir_drop_mv": {
+          "value": 2.0341679999999998,
+          "basis": "first-order extrapolation",
+          "spread_mv": 0.4967549999999963,
+          "anchor_mv": 1.98958,
+          "value_minus_anchor_mv": 0.04458799999999985
+        },
+        "average_ir_drop_mv": {
+          "value": 0.8516567999999999,
+          "basis": "first-order extrapolation",
+          "spread_mv": 0.12787650000000006,
+          "anchor_mv": 0.543209,
+          "value_minus_anchor_mv": 0.3084477999999998
+        }
+      },
+      "pad_0.6x": {
+        "target_segment_um": 30.0,
+        "series": [
+          {
+            "segment_um": 150.0,
+            "worst_ir_drop_mv": 5.73447,
+            "average_ir_drop_mv": 1.15507
+          },
+          {
+            "segment_um": 300.0,
+            "worst_ir_drop_mv": 9.44106,
+            "average_ir_drop_mv": 1.22197
+          },
+          {
+            "segment_um": 600.0,
+            "worst_ir_drop_mv": 17.8763,
+            "average_ir_drop_mv": 1.2188299999999999
+          }
+        ],
+        "worst_ir_drop_mv": {
+          "value": 2.769198,
+          "basis": "first-order extrapolation",
+          "spread_mv": 0.9198539999999995,
+          "anchor_mv": null,
+          "value_minus_anchor_mv": null
+        },
+        "average_ir_drop_mv": {
+          "value": 1.10155,
+          "basis": "first-order extrapolation",
+          "spread_mv": 0.12324600000000019,
+          "anchor_mv": null,
+          "value_minus_anchor_mv": null
+        }
+      },
+      "spacing_2x": {
+        "target_segment_um": 30.0,
+        "series": [
+          {
+            "segment_um": 150.0,
+            "worst_ir_drop_mv": 15.9225,
+            "average_ir_drop_mv": 4.30601
+          },
+          {
+            "segment_um": 300.0,
+            "worst_ir_drop_mv": 21.171499999999998,
+            "average_ir_drop_mv": 4.4513799999999994
+          },
+          {
+            "segment_um": 600.0,
+            "worst_ir_drop_mv": 37.710100000000004,
+            "average_ir_drop_mv": 5.26989
+          }
+        ],
+        "worst_ir_drop_mv": {
+          "value": 11.7233,
+          "basis": "first-order extrapolation",
+          "spread_mv": 5.436540000000006,
+          "anchor_mv": null,
+          "value_minus_anchor_mv": null
+        },
+        "average_ir_drop_mv": {
+          "value": 4.1897139999999995,
+          "basis": "first-order extrapolation",
+          "spread_mv": 0.4749930000000009,
+          "anchor_mv": null,
+          "value_minus_anchor_mv": null
+        }
+      }
+    },
+    "anchor": {
+      "segment_um": 30.0,
+      "cases": {
+        "reference": {
+          "worst_ir_drop_mv": 1.98958,
+          "average_ir_drop_mv": 0.543209
+        }
+      },
+      "metrics_sha256": {
+        "reference": "25e02fd42a8a7492655700b8f182abb3d9e284204a2bd2e222d089211da04f89"
+      }
+    }
+  },
+  "status": {
+    "clock_tree_skew_and_insertion_delay": "measured",
+    "global_route_wirelength_and_congestion": "measured",
+    "worst_ir_drop": "measured",
+    "average_ir_drop": "measured; the analytical model has no average value",
+    "per_region_tiled_ir_solve": "not run tonight"
+  },
+  "ir_method": "PDNSim VDD solves of the whole die with macro power pins cut into segments of each measured length, extrapolated to first order in segment length to the target length. The error bound is worst_spread_mv and average_spread_mv: the difference between the estimates from the two shortest and the next pair of segment lengths. worst_minus_anchor_mv compares the estimate with the archived solve at the target length where one exists.",
+  "model_error": {
+    "die area": {
+      "model": 840.0,
+      "openroad": 841.09719155905,
+      "unit": "mm\u00b2",
+      "signed_error": -1.0971915590499748,
+      "rel_diff": -0.0013044765457083868,
+      "note": "OpenROAD includes the assembly clearance"
+    },
+    "placed block area": {
+      "model": 454.11199999999997,
+      "openroad": 454.112,
+      "unit": "mm\u00b2",
+      "signed_error": -5.684341886080802e-14,
+      "rel_diff": -1.2517488826722926e-16,
+      "note": ""
+    },
+    "clock repeater area": {
+      "model": 7.315e-05,
+      "openroad": 0.00097223,
+      "unit": "mm\u00b2",
+      "signed_error": -0.00089908,
+      "rel_diff": -0.9247606019151846,
+      "note": "Model area includes the synthetic edge endpoints. OpenROAD uses CTS cells."
+    },
+    "global route wirelength (signal + clock)": {
+      "quantity": "global route wirelength (signal + clock)",
+      "model": 79840.45576923095,
+      "openroad": 79961.2044,
+      "unit": "mm",
+      "signed_error": -120.74863076905604,
+      "rel_diff": -0.0015100901953029617,
+      "note": ""
+    },
+    "signal wirelength": {
+      "model": 79775.20000000017,
+      "openroad": 79884.16128,
+      "unit": "mm",
+      "signed_error": -108.96127999982855,
+      "rel_diff": -0.0013639910371958598,
+      "note": "The router chooses its own path between the packed macro pins."
+    },
+    "clock tree wire": {
+      "quantity": "clock tree wire",
+      "model": 75.756385,
+      "openroad": 77.04312,
+      "unit": "mm",
+      "signed_error": -1.2867350000000073,
+      "rel_diff": -0.016701491320704656,
+      "note": "Model at the clock entry and bank pins the flow applied; the I/O placer chooses the entry, so the floorplan-only prediction uses the die centre."
+    },
+    "clock tree power": {
+      "model": 0.003698403473969921,
+      "openroad": 0.009840737314527,
+      "unit": "W",
+      "signed_error": -0.0061423338405570795,
+      "rel_diff": -0.6241741491757636,
+      "note": "Boundary difference: model includes synthetic drivers and receivers. OpenROAD sums inserted CTS cells and the nets they drive. The clock input port is external to that power sum."
+    },
+    "rising clock insertion delay": {
+      "quantity": "rising clock insertion delay",
+      "model": 5.6993575190685,
+      "openroad": 5.429176807,
+      "unit": "ns",
+      "signed_error": 0.27018071206850003,
+      "rel_diff": 0.049764581569741465,
+      "note": "Model at the clock entry and bank pins the flow applied; the I/O placer chooses the entry, so the floorplan-only prediction uses the die centre."
+    },
+    "rising clock skew": {
+      "quantity": "rising clock skew",
+      "model": 0.3422647466216667,
+      "openroad": 0.41021966899999995,
+      "unit": "ns",
+      "signed_error": -0.06795492237833323,
+      "rel_diff": -0.16565495882727466,
+      "note": "Model at the clock entry and bank pins the flow applied; the I/O placer chooses the entry, so the floorplan-only prediction uses the die centre."
+    },
+    "worst IR drop, VDD (reference)": {
+      "model": 1.9882829682760952,
+      "openroad": 2.0341679999999998,
+      "unit": "mV",
+      "signed_error": -0.04588503172390457,
+      "rel_diff": -0.022557149519560123,
+      "note": "Uniform periodic sheet against the finite tied-terminal solve (first-order extrapolation to 30 um pin segments). Includes the load-boundary difference."
+    },
+    "worst IR drop, VDD (pad_0.6x)": {
+      "model": 2.364796199497141,
+      "openroad": 2.769198,
+      "unit": "mV",
+      "signed_error": -0.4044018005028587,
+      "rel_diff": -0.1460357116041752,
+      "note": "Uniform periodic sheet against the finite tied-terminal solve (first-order extrapolation to 30 um pin segments). Includes the load-boundary difference."
+    },
+    "worst IR drop, VDD (spacing_2x)": {
+      "model": 10.00088177375819,
+      "openroad": 11.7233,
+      "unit": "mV",
+      "signed_error": -1.7224182262418104,
+      "rel_diff": -0.14692264347426154,
+      "note": "Uniform periodic sheet against the finite tied-terminal solve (first-order extrapolation to 30 um pin segments). Includes the load-boundary difference."
+    },
+    "unsegmented worst IR drop, VDD (reference)": {
+      "model": 1416.0518500112057,
+      "openroad": 173.494,
+      "unit": "mV",
+      "signed_error": 1242.5578500112058,
+      "rel_diff": 7.16196439076398,
+      "note": "Uniform strip injection and a midpoint terminal in the hand estimate."
+    }
+  },
+  "wall_seconds": {
+    "generate": 0.337612,
+    "synth": 3.061309,
+    "floorplan": 70.954158,
+    "ir-reference": 55.559525,
+    "ir-pad_0.6x": 52.254261,
+    "ir-spacing_2x": 50.62404,
+    "place": 231.146684,
+    "cts": 265.100722,
+    "grt": 395.104321
+  },
+  "clock_model": {
+    "tolerance": {
+      "insertion_delay_rel": 0.1,
+      "skew_rel": 0.25,
+      "wire_rel": 0.05
+    },
+    "clock_buffers": 62,
+    "arms": 15,
+    "arrivals_ns": {
+      "u_array_0/clock": 5.699330557833361,
+      "u_array_1/clock": 5.357092772446833,
+      "u_array_2/clock": 5.357092772446833,
+      "u_array_3/clock": 5.699330557833361,
+      "u_array_4/clock": 5.6993575190685,
+      "u_array_5/clock": 5.3572168369586155,
+      "u_array_6/clock": 5.357092772446833,
+      "u_array_7/clock": 5.699330557833361
+    },
+    "method": "Region-halving H-tree over the clock pins; CLKBUF_X3 sites chosen bottom-up for least latest arrival within the Liberty max_capacitance and max_transition; stages timed from the Nangate45 Liberty rise and fall tables with carried slew and distributed Elmore wire on the setRC clock layer; energy from the switched capacitance and Liberty internal energy, leakage and area from the cell."
+  }
+}

@@ -1,0 +1,66 @@
+diff --git a/temperature_grid.c b/temperature_grid.c
+index e06e738..96638b4 100644
+--- a/temperature_grid.c
++++ b/temperature_grid.c
+@@ -23,6 +23,41 @@
+ #include "slu_ddefs.h"
+ #endif
+ 
++/* noblewoods patch 0001 (detailed_3D vertical links).
++ * Upstream detailed_3D mode links vertically adjacent cells through half of each
++ * cell's vertical resistance. For the heat sink, layers[].rz also holds the
++ * convection share (populate_R_model_grid), so upstream put half of r_convec and
++ * half the sink thickness into the spreader<->sink link while also using the full
++ * (sink + convection) resistance to ambient: (t_sink/(k A) + r_convec) counted
++ * 1.5 times. This patch gives the package layers (spreader, sink) the node
++ * convention of HotSpot's standard grid model - node at the face toward the die -
++ * so that the link below a package layer adds nothing from it and the link above
++ * it carries its full thickness; die layers (LCF layers) keep upstream's
++ * detailed_3D convention (layer 0 node at its far face, others at mid-plane).
++ * Vertical link between layer n and n+1 = above_half(n) + below_half(n+1).
++ */
++static int nw_is_pack_layer(grid_model_t *model, int n)
++{
++  return n >= model->n_layers - DEFAULT_PACK_LAYERS;
++}
++
++static double nw_above_rz(grid_model_t *model, int n, int i, int j)
++{
++  int spidx = model->n_layers - DEFAULT_PACK_LAYERS + LAYER_SP;
++  if (n == spidx)
++    return model->layers[n].rz;
++  if (n == 0)
++    return find_res_3D(n, i, j, model, 3);
++  return find_res_3D(n, i, j, model, 3) / 2.0;
++}
++
++static double nw_below_rz(grid_model_t *model, int n, int i, int j)
++{
++  if (nw_is_pack_layer(model, n))
++    return 0.0;
++  return find_res_3D(n, i, j, model, 3) / 2.0;
++}
++
+ double find_res(grid_model_t *model, int n1, int i1, int j1, int n2, int i2, int j2) {
+   double res;
+ 
+@@ -95,13 +130,12 @@ double find_res(grid_model_t *model, int n1, int i1, int j1, int n2, int i2, int
+     }
+   }
+   else if(model->config.detailed_3D_used == 1) {
+-    if(n1 == 0 && i1 == i2 && j1 == j2) {
+-      res = find_res_3D(n1, i1, j1, model, 3) + (find_res_3D(n2, i2, j2, model, 3) / 2.0);
+-    }
+-    else if(n2 == 0 && i1 == i2 && j1 == j2)
+-      res = find_res_3D(n2, i2, j2, model, 3) + (find_res_3D(n1, i1, j1, model, 3) / 2.0);
+-    else if(n1 != n2 && i1 == i2 && j1 == j2) {
+-      res = (find_res_3D(n1, i1, j1, model, 3) / 2.0) + (find_res_3D(n2, i2, j2, model, 3) / 2.0);
++    if(n1 != n2 && i1 == i2 && j1 == j2) {
++      /* noblewoods patch 0001: see nw_above_rz / nw_below_rz */
++      if (n1 < n2)
++        res = nw_above_rz(model, n1, i1, j1) + nw_below_rz(model, n2, i2, j2);
++      else
++        res = nw_above_rz(model, n2, i2, j2) + nw_below_rz(model, n1, i1, j1);
+     }
+     else if(n1 == n2 && i1 != i2 && j1 == j2) {
+       res = (find_res_3D(n1, i1, j1, model, 1) / 2.0) + (find_res_3D(n2, i2, j2, model, 1) / 2.0);

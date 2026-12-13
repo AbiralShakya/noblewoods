@@ -66,6 +66,7 @@ def routed_serving(policy, stages, pools, _edges, _links, raw_schedule, options,
            "active_ranks": report["workload"]["active_ranks"],
            "installed_ranks_per_replica": pool.hardware.system.chips, "replicas": pool.replicas,
            "feasible": raw["feasible"], "constraints": report["constraints"],
+           "nominal_feasible": raw.get("nominal_tokens_per_s") is not None,
            "fixed_operation_time": report.get("fixed_operation_time"),
            **({"layer_pipeline": raw["pipeline"]} if "completion_status" in raw["pipeline"] else {}),
            "infeasibility_reasons": report["constraints"]["infeasibility_reasons"]}

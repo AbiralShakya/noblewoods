@@ -117,7 +117,7 @@ def bus_organization(raw, technology=None):
     return {"layers": planes, "track_share": share, "clock_ghz": clock, **handoff}
 
 
-def bus_defaults(placement, core_clock, process):
+def bus_defaults(placement, process):
     raw = placement.data["floorplan"].get("bus", {})
     bus = placement.bus
     defaults = {}
@@ -142,7 +142,7 @@ def bus_defaults(placement, core_clock, process):
         add("bus.track_share", bus["track_share"], _TRACK_SHARE_BASIS,
             "Half or 1.5 times the share gives half or 1.5 times the track budget before whole-lane rounding.")
     if "clock_ghz" not in raw:
-        add("bus.clock_ghz", core_clock, "Operate synchronously at the characterized bank clock.",
+        add("bus.clock_ghz", bus["clock_ghz"], "Use the process routing clock capped by the placed wire timing ceiling.",
             "At fixed width, the wire rate is proportional to clock up to the characterized lane ceiling.")
     if placement.track_reservations or any(row["family"] != "controller" and row.get("lane_count")
                                            for row in placement.records):
@@ -538,9 +538,9 @@ def _parallel_planes(stripes):
                 latency_ns=model["latency_ns"], lane_pitch_um=model["lane_pitch_um"], link_model=model)
 
 
-def _channel_groups(placement, level, host, port):
+def _channel_groups(placement, device, host, port):
     block = placement.blocks[host][port]
-    org = level["dram_timing"]["organization"]
+    org = device["organization"]
     channels = org["channels_per_instance"]
     pseudo = org["pseudochannels_per_channel"]
     field = f"{FIELD}.dies.{host}.blocks.{port}.channel_groups"
@@ -561,11 +561,11 @@ def _channel_groups(placement, level, host, port):
     first = int(port.rsplit("/", 1)[1]) * channels * pseudo
     for group, (count, pin) in enumerate(groups):
         last = first + count * pseudo
-        yield f"{port}/channel_group/{group}", pin, (first, last), count / (channels * level["dram_timing"]["instances"])
+        yield f"{port}/channel_group/{group}", pin, (first, last), count / (channels * device["instances"])
         first = last
 
 
-def wire_groups(placement, levels, profile, timing):
+def wire_groups(placement, levels, topology, profile, timing):
     from noblewoods.fabric import _sku
 
     clock = profile["compute"][0]["freq_ghz"]
@@ -614,8 +614,9 @@ def wire_groups(placement, levels, profile, timing):
         if len(host_tiers[host]) > 1 or host == compute and carrier:
             name += f"/{tier}"
         delivery_paths[tier] = name
+        device = level.get("dram_timing") or topology[tier]["controller_device"]
         for port in ports:
-            for start, pin, channels, share in _channel_groups(placement, level, host, port):
+            for start, pin, channels, share in _channel_groups(placement, device, host, port):
                 # A carrier sends the group through one shared leg to its bond.
                 # All bank flows share those wires and the bond, once per byte.
                 for slot, end in enumerate(arrays if host == compute else ["bond/carrier"]):
@@ -665,7 +666,7 @@ def wire_groups(placement, levels, profile, timing):
     for name in ("within", "between"):
         if decl := placement.data["system"].get(name):
             host = decl["host"]
-            for port in range(decl["links_per_rank"]):
+            for port in range(decl["links_per_chip"]):
                 start = f"collective/{name}/{port}"
                 attachment = placement.blocks[host][start].attach_to
                 if host != compute:

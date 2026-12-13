@@ -32,8 +32,13 @@ activity packing) or ``bit_plane_msb_grouped`` (all words' bit b side by side). 
 4 diagonal neighbours, weights from the tech's bond model). Every stream is compared with a random-bit
 control of the same size (i.i.d. uniform bits).
 
+KV-cache reads and decode activations come from one prefill forward pass of the same model per link_activity
+text (:func:`measure_runtime`), at the same formats, lanes and packings; only their toggle statistics are kept
+(data/derivations/link_coupling_runtime.json), each class with its own random-bit control.
+
 Run ``python -m noblewoods.derivations.link_coupling measure --checkpoint <Qwen3-0.6B model.safetensors>``
-to measure, then ``publish`` to write data/derivations/link_coupling.json.
+``capture --model-dir <that revision's directory> --arrays <dir>`` and ``runtime --arrays <dir>`` to measure, then ``publish`` to write
+data/derivations/link_coupling.json.
 """
 
 from __future__ import annotations
@@ -324,11 +329,137 @@ def _agg(cells: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
     return out
 
 
-def summarize(raw: Mapping[str, Any]) -> Dict[str, Any]:
-    """Per tensor class, format, topology and packing: mean energy Miller factor (the evaluator's value), the
-    delay factors (worst over tensors), the random-bit control and the difference."""
+# --------------------------------------------------------------------------------------
+# KV-cache and activation streams of a real forward pass
+# --------------------------------------------------------------------------------------
+
+RUNTIME_PATH = REPO / "data" / "derivations" / "link_coupling_runtime.json"
+RUNTIME_FMTS = ("int8", "fp8_e4m3", "bf16", "mxfp8", "nvfp4")
+BLOCK_FMTS = ("mxfp8", "nvfp4")
+CELL_KEYS = METRICS + ("joint", "transitions", "lanes")
+
+
+def _compact(cells: Mapping[str, Any]) -> Dict[str, Any]:
+    """Toggle statistics only (no victim histogram, rounded) of one ``_cells`` result."""
+    def one(c):
+        return {k: (round(c[k], 6) if isinstance(c[k], float) else c[k]) for k in CELL_KEYS}
+    return {ln: {pk: one(c) for pk, c in rec.items()} for ln, rec in cells.items()}
+
+
+def stream_words(rows: Sequence[np.ndarray], fmt: str) -> np.ndarray:
+    """Words of arrays whose last axis is the scaling row (per token, per (head, token)), in the given order.
+    Scalar formats scale per row; mxfp8 / nvfp4 put their block scales in band along that axis."""
+    if fmt in BLOCK_FMTS:
+        return np.concatenate([la.block_format_words(np.asarray(r, dtype=np.float32), fmt) for r in rows])
+    return np.concatenate([la.encode_words(r, fmt).reshape(-1) for r in rows])
+
+
+def runtime_records(A: Mapping[str, np.ndarray], kv: Sequence[Tuple[np.ndarray, np.ndarray]], n_layers: int,
+                    fmts: Sequence[str] = RUNTIME_FMTS, layer_every: int = 9, n_tok: int = 4, max_beats: int = 256,
+                    links: Sequence[str] = tuple(la.LINK_LANES), grid_c: Optional[Tuple[float, float]] = None,
+                    log: Any = print) -> Dict[str, Any]:
+    """Coupling statistics of one text's captured tensors: ``A["<layer>.<name>"]`` ``[tokens, d]`` for the
+    link_activity names (:data:`link_activity.ACT_SEQ`) and per layer ``(K, V)`` ``[kv_heads, tokens, head_dim]``.
+    KV: every ``layer_every``-th layer's cache read in a decode step (head-major, K then V). Activations:
+    ``n_tok`` tokens after the first quarter (attention-sink rows), each token's tensors in execution order
+    over all layers (:func:`link_activity.decode_activation_stream`)."""
+    grid_c = grid_c or bond_weights()[:2]
+    shown = "sram_bus_2d" if "sram_bus_2d" in links else links[0]
+    T = A["0.attn_in"].shape[0]
+    toks = list(range(T // 4, T, max(1, (T - T // 4) // n_tok)))[:n_tok]
+    out: Dict[str, Any] = {"kv_cache": [], "activation": []}
+    for li in range(0, n_layers, layer_every):
+        k, v = kv[li]
+        rec = {"layer": li, "fmt": {}}
+        for fmt in fmts:
+            rows = [k.reshape(-1, k.shape[-1]), v.reshape(-1, v.shape[-1])]
+            rec["fmt"][fmt] = _compact(_cells(stream_words(rows, fmt), la.WORD_BITS[fmt], links, grid_c,
+                                              max_beats, bus_invert=False))
+        out["kv_cache"].append(rec)
+        log(f"    kv layer {li}: " + " ".join(f"{f}={rec['fmt'][f][shown]['word_contiguous']['miller_energy']:.3f}"
+                                            for f in fmts))
+    for t in toks:
+        rec = {"token": t, "fmt": {}}
+        rows = [A[f"{li}.{n}"][t] for li in range(n_layers) for n in la.ACT_SEQ]
+        for fmt in fmts:
+            rec["fmt"][fmt] = _compact(_cells(stream_words(rows, fmt), la.WORD_BITS[fmt], links, grid_c,
+                                              max_beats, bus_invert=False))
+        out["activation"].append(rec)
+        log(f"    activation token {t}: " + " ".join(
+            f"{f}={rec['fmt'][f][shown]['word_contiguous']['miller_energy']:.3f}" for f in fmts))
+    return out
+
+
+def runtime_controls(fmts: Sequence[str] = RUNTIME_FMTS, max_beats: int = 256,
+                     links: Sequence[str] = tuple(la.LINK_LANES), grid_c: Optional[Tuple[float, float]] = None) -> Dict[str, Any]:
+    """Random-bit control (i.i.d. uniform bits) of the same lanes and beats, per format."""
+    grid_c = grid_c or bond_weights()[:2]
+    out = {}
+    for fmt in fmts:
+        wb = la.WORD_BITS[fmt]
+        n = max(la.LINK_LANES[ln] for ln in links) // wb * (max_beats + 1)
+        out[fmt] = _compact(_cells(random_words(n, wb, seed=100 + wb), wb, links, grid_c, max_beats, bus_invert=False))
+    return out
+
+
+def measure_runtime(arrays_dir: str, layer_every: int = 9, n_tok: int = 4, max_beats: int = 256,
+                    log: Any = print) -> Dict[str, Any]:
+    """KV-cache and activation coupling statistics of the link_activity texts (prose and code) through the
+    pinned Qwen3-0.6B (arrays from :func:`link_coupling_capture.capture_texts`), with their random-bit controls and provenance."""
+    ad = Path(arrays_dir)
+    meta = json.loads((ad / "meta.json").read_text())
+    texts = la.load_text(0)["passages"]
+    n_layers = meta["n_layers"]
+    recs: Dict[str, Any] = {"kv_cache": [], "activation": []}
+    for name in ("prose", "code"):
+        log(f"text {name}")
+        with np.load(ad / f"{name}.npz") as z:
+            A = {f"{li}.{n}": z[f"{li}.{n}"] for li in range(n_layers) for n in la.ACT_SEQ}
+            kv = [(z[f"{li}.K"], z[f"{li}.V"]) for li in range(n_layers)]
+        r = runtime_records(A, kv, n_layers, layer_every=layer_every, n_tok=n_tok, max_beats=max_beats, log=log)
+        for cls in recs:
+            recs[cls] += [{"text": name, **x} for x in r[cls]]
+        del A, kv
+    controls = runtime_controls(max_beats=max_beats)
+    prov = json.loads(la.RAW_PATH.read_text())["_provenance"]["Qwen/Qwen3-0.6B"]
+    return {
+        "kind": "noblewoods.derivations.link_coupling/runtime-1",
+        "what": "toggle and coupling statistics (no tensors) of KV-cache reads and decode activations of a "
+                "prefill forward pass; formats, lane widths and word_contiguous / bit_plane packings as the weights",
+        "kv_cache": {"streams": recs["kv_cache"], "random_control": controls},
+        "activation": {"streams": recs["activation"], "random_control": controls},
+        "_setup": {"formats": list(RUNTIME_FMTS), "layer_every": layer_every, "tokens_per_text": meta["tokens"],
+                   "activation_tokens_per_text": n_tok, "max_beats": max_beats, "grid_cols": GRID_COLS,
+                   "grid_coupling_ff": list(bond_weights()[:2]), "grid_source": bond_weights()[2],
+                   "percentile": DELAY_PERCENTILE, "kv_order": "head_major (K then V, [kv_head, token, head_dim])",
+                   "activation_order": "one token's " + ", ".join(la.ACT_SEQ) + " per layer, layer after layer",
+                   "scaling": "int8 / fp8_e4m3 per row of the last axis (per token, per (head, token)); "
+                              "mxfp8 / nvfp4 block scales in band along it"},
+        "_provenance": {"model": "Qwen/Qwen3-0.6B", "checkpoint": prov["checkpoint"],
+                        "checkpoint_sha256": prov["checkpoint_sha256"], "config_revision": prov["config_revision"],
+                        "config_sha256": meta["config_sha256"], "tokenizer_sha256": meta["tokenizer_sha256"],
+                        "texts": "data/derivations/link_activity_text.json (prose, code)",
+                        "text_sha256": {k: texts[k]["text_sha256"] for k in ("prose", "code")},
+                        "forward": "CPU, bf16 weights and activations, eager attention, one prefill pass per text",
+                        **{k: meta[k] for k in meta if k not in ("tokens", "n_layers") and not k.endswith("_sha256")},
+                        "code": "noblewoods/derivations/link_coupling_capture.py (capture_texts), "
+                                "noblewoods/derivations/link_coupling.py (measure_runtime)",
+                        "date": time.strftime("%Y-%m-%d")},
+    }
+
+def _classes(raw: Mapping[str, Any], runtime: Optional[Mapping[str, Any]]):
+    yield "weight", raw["weights"]["tensors"], raw["weights"]["random_control"]
+    for cls in ("kv_cache", "activation"):
+        if runtime and cls in runtime:
+            yield cls, runtime[cls]["streams"], runtime[cls]["random_control"]
+
+
+def summarize(raw: Mapping[str, Any], runtime: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+    """Per stream class (weight; kv_cache and activation from ``runtime``), format, topology and packing: mean
+    energy Miller factor (the evaluator's value), the delay factors (worst over streams), the random-bit
+    control and the difference."""
     by: Dict[str, Any] = {}
-    for cls, recs in (("weight", raw["weights"]["tensors"]),):
+    for cls, recs, control in _classes(raw, runtime):
         fmts = sorted({f for r in recs for f in r["fmt"]})
         for fmt in fmts:
             per = {}
@@ -336,9 +467,8 @@ def summarize(raw: Mapping[str, Any]) -> Dict[str, Any]:
                 links = [ln for ln in la.LINK_LANES if LINK_TOPOLOGY[ln] == topo]
                 for pk in PACKINGS + ("bus_invert",):
                     cells = [r["fmt"][fmt][ln][pk] for r in recs if fmt in r["fmt"] for ln in links
-                             if pk in r["fmt"][fmt][ln]]
-                    ctrl = [raw["weights"]["random_control"][fmt][ln][pk] for ln in links
-                            if pk in raw["weights"]["random_control"][fmt][ln]]
+                             if pk in r["fmt"][fmt].get(ln, ())]
+                    ctrl = [control[fmt][ln][pk] for ln in links if pk in control[fmt].get(ln, ())]
                     if not cells:
                         continue
                     a, c = _agg(cells), _agg(ctrl)
@@ -348,8 +478,8 @@ def summarize(raw: Mapping[str, Any]) -> Dict[str, Any]:
     return by
 
 
-def publish(raw: Mapping[str, Any]) -> Dict[str, Any]:
-    summ = summarize(raw)
+def publish(raw: Mapping[str, Any], runtime: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+    summ = summarize(raw, runtime)
     table = {cls: {fmt: {topo: per[f"{topo}/word_contiguous"]["real"]["miller_energy"]
                          for topo in TOPOLOGIES if f"{topo}/word_contiguous" in per}
                    for fmt, per in fmts.items()} for cls, fmts in summ.items()}
@@ -366,6 +496,7 @@ def publish(raw: Mapping[str, Any]) -> Dict[str, Any]:
         },
         "links": {ln: {"lanes": la.LINK_LANES[ln], "topology": LINK_TOPOLOGY[ln]} for ln in la.LINK_LANES},
         "setup": raw["weights"]["_setup"],
+        "runtime_setup": dict(runtime["_setup"], provenance=runtime["_provenance"]) if runtime else None,
         "delay": {cls: {fmt: {topo: {k: per[f"{topo}/word_contiguous"]["real"][k] for k in METRICS[2:]}
                                for topo in TOPOLOGIES if f"{topo}/word_contiguous" in per}
                          for fmt, per in fmts.items()} for cls, fmts in summ.items()},
@@ -375,7 +506,9 @@ def publish(raw: Mapping[str, Any]) -> Dict[str, Any]:
         "detail": summ,
         "spice_check": json.loads(SPICE_PATH.read_text()) if SPICE_PATH.exists() else None,
         "provenance": {"code": "noblewoods/derivations/link_coupling.py", "streams": "noblewoods/derivations/link_activity.py",
-                       "raw": str(RAW_PATH.relative_to(REPO)), "date": time.strftime("%Y-%m-%d")},
+                       "raw": str(RAW_PATH.relative_to(REPO)),
+                       "runtime": str(RUNTIME_PATH.relative_to(REPO)) if runtime else None,
+                       "date": time.strftime("%Y-%m-%d")},
     }
 
 
@@ -387,8 +520,10 @@ def table_from_json(path: Path = JSON_PATH) -> Dict[str, Dict[str, Dict[str, flo
 
 
 def miller_map(wl: Any, table: Optional[Mapping[str, Mapping[str, Mapping[str, float]]]] = None) -> Dict[str, Dict[str, float]]:
-    """The evaluator's ``link_miller`` for workload ``wl``: ``{tensor name: {topology: energy Miller factor}}``.
-    Tensors whose class and format were not measured are left out (charged at the link's own Miller factor)."""
+    """The evaluator's ``link_miller`` for workload ``wl``: ``{tensor name: {topology: energy Miller factor}}``
+    from the class of stream the tensor is (weight, kv_cache, activation) and its format, so each link is
+    charged at the factor of the data it carries. Tensors whose class and format were not measured are left
+    out (charged at the link's own Miller factor)."""
     table = table if table is not None else table_from_json()
     out: Dict[str, Dict[str, float]] = {}
     for op in wl.ops:
@@ -402,8 +537,10 @@ def miller_map(wl: Any, table: Optional[Mapping[str, Mapping[str, Mapping[str, f
 
 def main(argv: Optional[Sequence[str]] = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("stage", choices=("measure", "spice", "publish"))
+    ap.add_argument("stage", choices=("measure", "capture", "runtime", "spice", "publish"))
     ap.add_argument("--checkpoint", help="Qwen3-0.6B model.safetensors (link_activity's pinned revision)")
+    ap.add_argument("--model-dir", help="capture: directory of that revision (config, tokenizer, safetensors)")
+    ap.add_argument("--arrays", help="capture / runtime: working directory of the captured arrays")
     ap.add_argument("--max-beats", type=int, default=256)
     ap.add_argument("--layer-every", type=int, default=9)
     args = ap.parse_args(argv)
@@ -412,11 +549,19 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
         raw["weights"] = measure_weights(args.checkpoint, max_beats=args.max_beats,
                                          layer_every=args.layer_every, block_every=args.layer_every)
         RAW_PATH.write_text(json.dumps(raw))
+    if args.stage == "capture":
+        from noblewoods.derivations.link_coupling_capture import capture_texts
+
+        capture_texts(args.model_dir, args.arrays)
+        return
+    if args.stage == "runtime":
+        RUNTIME_PATH.write_text(json.dumps(measure_runtime(args.arrays, max_beats=args.max_beats,
+                                                           layer_every=args.layer_every), separators=(",", ":")))
     if args.stage == "spice":
         SPICE_PATH.write_text(json.dumps(run_spice_checks(args.checkpoint), indent=1))
         return
     raw = json.loads(RAW_PATH.read_text())
-    pub = publish(raw)
+    pub = publish(raw, json.loads(RUNTIME_PATH.read_text()) if RUNTIME_PATH.exists() else None)
     JSON_PATH.write_text(json.dumps(pub, indent=1))
     print(json.dumps(pub["evaluator"], indent=1))
 

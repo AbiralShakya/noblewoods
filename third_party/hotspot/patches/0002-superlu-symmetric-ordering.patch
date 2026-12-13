@@ -1,0 +1,25 @@
+diff --git a/temperature_grid.c b/temperature_grid.c
+index 96638b4..422c256 100644
+--- a/temperature_grid.c
++++ b/temperature_grid.c
+@@ -5200,9 +5200,17 @@ void direct_SLU(grid_model_t *model, grid_model_vector_t *power, grid_model_vect
+ 
+   /* Set the default input options. */
+   set_default_options(&options);
+-  //options.ColPerm = MMD_AT_PLUS_A;
+-  //options.DiagPivotThresh = 0.01;
+-  //options.SymmetricMode = YES;
++  /* noblewoods patch 0002: the steady-state conductance matrix is symmetric and
++   * diagonally dominant, so a symmetric fill-reducing ordering of A'+A with
++   * diagonal pivots preferred factors it about 3x faster than the default
++   * (COLAMD, partial pivoting); the solution is the same up to round-off.
++   * Setting HOTSPOT_SLU_UPSTREAM_OPTIONS in the environment restores the
++   * upstream defaults (validation/thermal/check_solver_options.py compares). */
++  if (!getenv("HOTSPOT_SLU_UPSTREAM_OPTIONS")) {
++    options.ColPerm = MMD_AT_PLUS_A;
++    options.DiagPivotThresh = 0.01;
++    options.SymmetricMode = YES;
++  }
+   //options.Equil = YES;
+ 
+   /* Initialize the statistics variables. */

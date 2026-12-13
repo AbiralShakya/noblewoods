@@ -373,7 +373,7 @@ def test_wafer_complete_vocabulary_rows_route_one_resident_weight_copy():
 
 
 @pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
-def test_sharded_sampling_waits_for_the_routed_mailbox(monkeypatch):
+def test_sharded_sampling_waits_for_the_routed_mailbox(monkeypatch, compact_package_mesh):
     from noblewoods.run import load_hw
     from test_design_accelforge import _evaluate
 
@@ -389,6 +389,8 @@ def test_sharded_sampling_waits_for_the_routed_mailbox(monkeypatch):
     slow = _evaluate(slow_hw, ops, pin=pin, include_latency=True).ops[0]
     assert len(next(iter(fast.tile_plans.values())).panel_phases) == 2
     assert slow.bytes_by_level == fast.bytes_by_level
+    # At least one BF16 projection weight per input feature and vocabulary entry crosses HBM.
+    assert fast.bytes_by_level["hbm"] >= 8 * 512 * 2
     assert slow.time_s > fast.time_s
     assert slow.terms_s["memory_completion"] > fast.terms_s.get("memory_completion", 0)
     hbm = {(path["dependency_phase"], path["direction"]) for path in slow.memory_completion["paths"]
@@ -418,29 +420,45 @@ def test_sharded_sampling_waits_for_the_routed_mailbox(monkeypatch):
 
 
 @pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
-def test_weight_conversion_enters_before_the_activation_arrives_but_mac_waits(monkeypatch):
+@pytest.mark.usefixtures("hotspot_default")
+def test_weight_conversion_enters_before_the_activation_arrives_but_mac_waits(monkeypatch, compact_package_mesh):
     from noblewoods.run import load_hw
     from test_design_accelforge import _evaluate
 
-    ops = groups("int4", vocab=512)["lm_head.gemm_epilogue"]
+    # Two complete 32-column BF16 folds suffice for distinct worker shards.
+    ops = groups("int4", vocab=64)["lm_head.gemm_epilogue"]
     pin = {access.tensor.name: "hbm" if access.tensor.cls == "weight" else "sram"
            for op in ops for access in op.accesses if not access.tensor.transient}
     hw = load_hw("fabric_hbm")
-    hw = replace(hw, memory=[replace(tier, latency_ns=10_000) if tier.name == "sram" else tier
+    activation_latency_ns = 10_000
+    hw = replace(hw, memory=[replace(tier, latency_ns=activation_latency_ns) if tier.name == "sram" else tier
                              for tier in hw.memory])
     force_sharded_sampling(monkeypatch)
-    kernel, = _evaluate(hw, ops, pin=pin, include_latency=True).ops
+    result = _evaluate(hw, ops, pin=pin, include_latency=True)
+    kernel, = result.ops
+    plan, = kernel.tile_plans.values()
+    assert plan.active_banks == 2
+    assert kernel.native_gemms == [ops[1].name]
     worker, coordinator = kernel.memory_completion["mapped_wave_boundaries"]
-    early = {record["role"] for record in worker["first_wave_reads"] if record["entry"]}
-    assert early == {"B"}
+    early = {(record["role"], record["tier"]) for record in worker["first_wave_reads"] if record["entry"]}
+    assert early == {("B", "hbm")}
     activations = [record for record in worker["first_wave_reads"] if record["role"] == "A"]
     assert activations and all(record["arithmetic_entry"] and not record["entry"] for record in activations)
+    assert {record["tier"] for record in activations} == {"sram"}
     assert worker["first_wave_input_ready_not_before_s"] < worker["first_wave_arithmetic_ready_not_before_s"]
-    last_activation = min(record["first_beat_not_before_s"] for record in activations)
+    first_activation = min(record["first_beat_not_before_s"] for record in activations)
+    activation_latency_s = activation_latency_ns * 1e-9
+    assert worker["first_wave_input_ready_not_before_s"] < activation_latency_s <= first_activation
+    assert worker["first_wave_arithmetic_ready_not_before_s"] >= first_activation
     assert worker["post_array_barriers"]
-    assert all(record["shard_write_complete_not_before_s"] > last_activation
+    assert all(record["shard_write_complete_not_before_s"] > first_activation
                for record in worker["post_array_barriers"])
-    assert coordinator["phase_start_not_before_s"] > last_activation
+    assert coordinator["phase_start_not_before_s"] > first_activation
+    assert coordinator["phase_start_not_before_s"] == worker["completion_not_before_s"]
+    thermal = result.thermal_detail
+    assert thermal["model"] == "hotspot"
+    assert "leakage_feedback" in thermal, thermal.get("reason")
+    assert thermal["leakage_feedback"]["status"] == "converged"
 
 
 @pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
@@ -465,7 +483,7 @@ def test_sharded_sampling_names_the_busiest_vector_class_on_the_bank(monkeypatch
 
 @pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 @pytest.mark.parametrize("exp_lanes", [1, 8])
-def test_joined_sampling_validates_the_vector_unit_that_runs_each_class(exp_lanes):
+def test_joined_sampling_validates_the_vector_unit_that_runs_each_class(exp_lanes, compact_package_mesh):
     from noblewoods.run import load_hw
     from test_design_accelforge import _evaluate
 

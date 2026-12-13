@@ -1,14 +1,14 @@
 import copy
 from dataclasses import replace
-from math import ceil, pi, sqrt
+from math import ceil, fsum, pi, sqrt
 from pathlib import Path
 from re import escape
 
 import pytest
 import yaml
 
-from model_fixtures import compact_decode
 from noblewoods.cli import main
+from noblewoods.clock_domains import clock_gate
 from noblewoods.design import _hardware, inspect_config
 from noblewoods.evaluate import with_staging
 from noblewoods.fabric import compile_fabric
@@ -22,6 +22,8 @@ from noblewoods.presets import HW_DIR
 
 from test_serving_invariants import model, stage
 
+pytestmark = pytest.mark.usefixtures("hotspot_default")
+
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 
@@ -32,7 +34,7 @@ def box(x, y, width, height, **options):
 
 def hardware(two=True):
     data = yaml.safe_load((HW_DIR / "fabric_hbm.yaml").read_text())
-    data["system"] = {"packages": 1, "ranks_per_package": 1}
+    data["system"] = {"packages": 1, "chips_per_package": 1}
     data["logic"]["array_count"] = 2 if two else 1
     local, _, hbm = data["tiers"]
     data["tiers"] = [local, hbm]
@@ -50,7 +52,7 @@ def hardware(two=True):
         blocks["array/1"] = box(start, 14, 8, 8, pins={"bus": [0, 0]})
     data["floorplan"] = {
         "dies": {"logic": {"width_mm": 840 / 26, "height_mm": 26, "blocks": blocks}},
-        "package": {"width_mm": 54, "height_mm": 26, "ranks": [{
+        "package": {"width_mm": 54, "height_mm": 26, "chips": [{
             "dies": {"logic": {"x_mm": 15, "y_mm": 0}},
             "devices": {"hbm/0": box(0, 9, 11, 10, side="east")},
         }]},
@@ -151,6 +153,50 @@ def test_region_gap_both_staging_visits():
         min(staged_hw.memory[0].bandwidth_bytes_per_s / 2, detail["sram_gap_port_bytes_per_s"] / 3))
 
 
+def test_placed_coupling_changes_payload_energy_at_fixed_service():
+    hw = compile_fabric(hardware(two=False))
+    name = "logic_controller_to_bank"
+    branch, = hw.meta["floorplan_branches"][name]
+    coefficient = branch["link_model"]["coupling_pj_per_toggle"]
+    assert coefficient > 0
+    access = {"hbm": {"weight": LevelTraffic(read_bytes=128)}}
+    def activity(*_):
+        return 0.5
+
+    nominal_time, nominal_energy = placed_link_service(hw, access, (), energy_activity=activity)
+    revised_time, revised_energy = placed_link_service(
+        hw, access, (), energy_activity=activity,
+        energy_miller=lambda _, tensor, model: model["miller"] + 0.5 if tensor == "weight" else None)
+    assert revised_time == nominal_time
+    assert revised_energy[name] - nominal_energy[name] == pytest.approx(128 * 8e-12 * 0.5 * 0.5 * coefficient)
+
+
+@pytest.mark.parametrize("slot", [None, 0])
+def test_untimed_placed_memory_completes_proportional_channel_stripes(slot):
+    raw = hardware(two=False)
+    raw["tiers"][-1]["technology"] = "hbm3_jedec"
+    port = raw["floorplan"]["dies"]["logic"]["blocks"]["phy/hbm/0"]
+    port.update(height_mm=12, channel_groups=[
+        {"channels": 4, "pin_mm": [1, 2]}, {"channels": 12, "pin_mm": [1, 6]},
+    ])
+    hw = compile_fabric(raw)
+    assert hw.memory[-1].dram_timing is None
+    name = "logic_controller_to_bank"
+    branch, = hw.meta["floorplan_branches"][name]
+    first, last = branch["sources"]
+    assert [first["source_share"], last["source_share"]] == [0.25, 0.75]
+    size = 65536
+    access = {"hbm": {"weights": LevelTraffic(read_bytes=size)}}
+    path, = memory_paths(hw, access, bank_slot=slot)
+    data = next(stage for stage in path.stages if stage.name == f"return {name} data")
+    paths = [(source["latency_ns"] * 1e-9, size * share / source["bandwidth_bytes_per_s"])
+             for source, share in [(first, 0.25), (last, 0.75)]]
+    assert data.stream_s == pytest.approx(max(delay + time for delay, time in paths)
+                                         - max(delay for delay, _ in paths))
+    service, _ = placed_link_service(hw, access, ())
+    assert service[name] >= max(time for _, time in paths)
+
+
 def test_local_memory_gap_and_carrier_order():
     raw = hardware()
     raw["floorplan"]["dies"]["logic"]["blocks"]["sram/local/0/0"]["pins"]["bus"] = [2, 2]
@@ -178,7 +224,7 @@ def test_local_memory_gap_and_carrier_order():
     phy = logic["blocks"].pop("phy/hbm/0")
     placement["dies"]["carrier"]["blocks"]["phy/hbm/0"] = phy
     raw["tiers"][2]["host"] = "carrier"
-    rank = placement["package"]["ranks"][0]
+    rank = placement["package"]["chips"][0]
     rank["dies"]["carrier"] = {"x_mm": 15, "y_mm": 0, "layer": 1}
     rank["devices"]["hbm/0"]["layer"] = 1
     raw["tiers"].pop(0)
@@ -201,7 +247,7 @@ def test_propagation_track_energy_and_read_window_boundary():
     raw = hardware()
     raw["clock_domains"] = {"mode": "shared"}
     near = compile_fabric(raw)
-    rank = raw["floorplan"]["package"]["ranks"][0]
+    rank = raw["floorplan"]["package"]["chips"][0]
     rank["dies"]["logic"]["x_mm"] += 4
     far = compile_fabric(raw)
     from noblewoods.package_wires import budgets
@@ -302,7 +348,7 @@ def test_invalid_geometry(mutation, message):
         required_mm2 = (16 * 120 + 52) * (96 * 110 / 2 + cell_um2) / 1e6
         refusal = f"hardware.floorplan.dies.logic.blocks.phy/hbm/0: block provides 6 mm², requires {required_mm2:g} mm²"
         message = rf"\A{escape(refusal)}\Z"
-    mutation(raw, die, die["blocks"], raw["floorplan"]["package"]["ranks"][0])
+    mutation(raw, die, die["blocks"], raw["floorplan"]["package"]["chips"][0])
     with pytest.raises(ValueError, match=message):
         compile_fabric(raw)
 
@@ -317,7 +363,7 @@ def test_translation_mirror_renaming_and_order():
     raw = hardware()
     expected = signature(compile_fabric(raw))
     plan = raw["floorplan"]
-    rank = plan["package"]["ranks"][0]
+    rank = plan["package"]["chips"][0]
     rank["dies"]["logic"].update(x_mm=17)
     rank["devices"]["hbm/0"].update(x_mm=2)
     plan["package"]["width_mm"] += 2
@@ -427,7 +473,7 @@ END DESIGN
         import_floorplan(layout, lef, mapping)
 
 
-def test_native_single_bank_equivalence_and_idle_wire():
+def test_native_single_bank_equivalence_and_idle_wire(compact_package_mesh):
     from noblewoods.evaluate import evaluate
     from noblewoods.ir import Access, Op, Tensor
     from test_evaluate_helpers import wl_of
@@ -442,7 +488,7 @@ def test_native_single_bank_equivalence_and_idle_wire():
     open_single_bank_edges(one)
     one.pop("timing_pipeline")
     derived = compile_fabric({key: value for key, value in one.items() if key != "floorplan"})
-    options = {"pin": {t.name: "hbm" for t in tensors}, "mapper": "accelforge"}
+    options = {"pin": {t.name: "hbm" for t in tensors}, "mapper": "accelforge", "exclude_terms": ("thermal",)}
     plain = evaluate(derived, workload, **options)
     explicit = evaluate(compile_fabric(one), workload, **options)
     assert explicit.ops[0].terms_s == pytest.approx(plain.ops[0].terms_s)
@@ -488,7 +534,7 @@ def test_exporter_accepts_generated_and_explicit_rectangles(tmp_path):
         y_mm=5.5, width_mm=2.1, height_mm=5, channel_groups=[{"channels": 16, "pin_mm": [2.1, 2.5]}])
     logic["blocks"]["array/0"].update(x_mm=2.1, y_mm=0, width_mm=7.9, pins={"bus": [0, 8]})
     logic["blocks"]["sram/local/0/0"].update(x_mm=2.1, y_mm=8, pins={"bus": [0, 0]})
-    supplied["floorplan"]["package"]["ranks"][0]["devices"]["hbm/0"]["y_mm"] = 3
+    supplied["floorplan"]["package"]["chips"][0]["devices"]["hbm/0"]["y_mm"] = 3
     _, explicit, derived = generate_floorplan(supplied, {})
     assert explicit["floorplan"]
     assert "unavailable" in derived
@@ -503,7 +549,7 @@ def check_serving_geometry(model, tmp_path, capsys, mapper, *, estimate_range=Tr
     blocks = placement["dies"]["logic"]["blocks"]
     blocks["serving/pipe"] = blocks.pop("collective/between/0")
     del blocks["collective/between/1"]
-    hw = {"extends": "fabric_hbm", "system": {"packages": 1, "ranks_per_package": 1, "between": None},
+    hw = {"extends": "fabric_hbm", "system": {"packages": 1, "chips_per_package": 1, "between": None},
           "floorplan": placement}
     graph = {
         "pools": {"west": {"hardware": hw}, "east": {"hardware": copy.deepcopy(hw)}},
@@ -522,13 +568,40 @@ def check_serving_geometry(model, tmp_path, capsys, mapper, *, estimate_range=Tr
     assert tr["source_adapter"] == inspected["endpoints"]["west"]
     assert len(inspected["endpoint_placements"]["west"]["paths"]) == 8
     assert tr["source_adapter"]["route_length_mm"] > 20
+    # Batch, positions, layers, K/V tensors, KV heads, head width, BF16 bytes.
+    assert tr["bytes_per_call"] == 2 * 16 * 2 * 2 * 2 * 16 * 2
     wire_rate = graph["links"]["pipe"]["lanes"] * graph["links"]["pipe"]["lane_gbps"] * 1e9 / 8
     hold = tr["calls_per_request"] * tr["bytes_per_call"] / wire_rate
     completion = tr["calls_per_request"] * tr["messages_per_call"] * tr["latency_s"]
     assert tr["link_seconds_per_request"] == pytest.approx(hold, abs=1e-18)
     assert tr["wire_completion_delay_s_per_request"] == pytest.approx(completion, abs=1e-18)
+    # Each call sends a single KV message. The two adapter streams and the
+    # wire advance concurrently, while FIFO fills and local propagation add.
+    assert tr["messages_per_call"] == 1
+    assert not any(row["phase"].endswith("adapter") for row in tr.get("power_pacing", ()))
+    streams = []
+    startups = []
+    for side, upstream in (("source", 0), ("target", 1)):
+        adapter = tr[f"{side}_adapter"]
+        assert adapter["handoffs"]
+        message_bytes = tr["bytes_per_call"]
+        stream = message_bytes / adapter["bandwidth_bytes_per_s"]
+        startup = adapter["latency_s"]
+        for handoff in adapter["handoffs"]:
+            assert handoff["style"] == "pipelined_async_fifo"
+            group_count = ceil(message_bytes / (handoff["word_bytes"] * handoff["parallel_words"]))
+            slow_ghz = min(handoff["source_ghz"], handoff["destination_ghz"])
+            stream = max(stream, group_count / (handoff["saturation_fraction"] * slow_ghz * 1e9))
+            startup += next(row["fill_latency_s"] for row in handoff["directional_timing"]
+                            if row["source"] == handoff["endpoints"][upstream])
+        streams.append(stream * tr["calls_per_request"])
+        startups.append(startup * tr["calls_per_request"])
+    pipeline = max(hold, *streams)
+    assert tr["adapter_s_per_request"] == pytest.approx(sum(startups), abs=1e-18)
+    assert tr["adapter_stream_overlap_s_per_request"] == pytest.approx(sum(streams), abs=1e-18)
     assert tr["seconds_per_request"] == pytest.approx(
-        tr["source_copy_s_per_request"] + tr["target_copy_s_per_request"] + hold + completion, abs=1e-18)
+        tr["source_copy_s_per_request"] + tr["target_copy_s_per_request"] - sum(streams)
+        + pipeline + completion, abs=1e-18)
     file = tmp_path / "graph.yaml"
     file.write_text(yaml.safe_dump(graph))
     svg = tmp_path / "graph.svg"
@@ -544,7 +617,9 @@ def check_serving_geometry(model, tmp_path, capsys, mapper, *, estimate_range=Tr
                                             "arrival_process": "regular", "max_batch_size": 1},
                              "slo": {"ttft_s": 1, "tpot_s": 1}}
     replay = evaluate_config(simulated)
-    assert replay["simulation"]["best"]["slo_attainment"] == 1
+    assert replay["simulation"]["feasibility_status"] == "unverified"
+    assert replay["simulation"]["best"] is None
+    assert replay["simulation"]["nominal_best"]["nominal_slo_attainment"] == 1
     wire_rows = replay["hardware"]["pools"]["west"]["fabric"]["floorplan"]["routes"]
     assert max(row["length_mm"] for row in wire_rows if row["family"] == "serving endpoint") == (
         tr["source_adapter"]["route_length_mm"])
@@ -558,7 +633,7 @@ def check_serving_geometry(model, tmp_path, capsys, mapper, *, estimate_range=Tr
         inspect_config(graph)
 
 
-def test_serving_geometry_reaches_instant_and_simulated_paths(model, tmp_path, capsys):
+def test_serving_geometry_reaches_instant_and_simulated_paths(model, tmp_path, capsys, compact_package_mesh):
     check_serving_geometry(model, tmp_path, capsys, "analytic", estimate_range=False)
 
 
@@ -584,7 +659,7 @@ def test_lef_def_orientations(orientation, xy):
 def test_heterogeneous_device_geometry_refused():
     raw = _hardware("fabric_hbm", Path.cwd())
     raw["floorplan"] = yaml.safe_load((EXAMPLES / "floorplans" / "hbm.yaml").read_text())
-    raw["floorplan"]["package"]["ranks"][0]["devices"]["hbm/1"]["x_mm"] += 1
+    raw["floorplan"]["package"]["chips"][0]["devices"]["hbm/1"]["x_mm"] += 1
     raw["floorplan"]["package"]["width_mm"] += 1
     with pytest.raises(ValueError, match=r"tiers.hbm.length_mm: heterogeneous lengths"):
         compile_fabric(raw)
@@ -658,7 +733,7 @@ def test_collective_reports_external_supply_and_endpoint_binding():
     die["blocks"]["sram/local/0/0"] = box(17, 1, 2, 1)
     die["blocks"]["collective/between/0"] = box(0, 0, 12, 1, side="south", source="Study PHY depth.")
     raw["system"].update(packages=2, between={"attachment": "scaleup_board", "host": "logic", "lanes": 64,
-                                             "lane_gbps": 45, "links_per_rank": 1, "topology": "ring"})
+                                             "lane_gbps": 45, "links_per_chip": 1, "topology": "ring"})
     hw = compile_fabric(raw)
     delivery = hw.meta["fabric"]["networks"]["between"]["delivery_bandwidth"]
     assert delivery["installed_external_bytes_per_s"] == 360e9
@@ -679,10 +754,10 @@ def test_shared_package_coplanar_edges_and_overlap():
         "width_mm": 2 * width + 1,
         "height_mm": 26,
         "frame": "shared",
-        "ranks": [{"dies": {"logic": {"x_mm": 0, "y_mm": 0}}}],
+        "chips": [{"dies": {"logic": {"x_mm": 0, "y_mm": 0}}}],
     }
     right = copy.deepcopy(local)
-    pos = right["floorplan"]["package"]["ranks"][0]["dies"]["logic"]
+    pos = right["floorplan"]["package"]["chips"][0]["dies"]["logic"]
     pos.update(x_mm=width + 1, orientation="FN")
     graph = {
         "pools": {"a": {"hardware": local, "package": "shared"}, "b": {"hardware": right, "package": "shared"}},
@@ -796,7 +871,7 @@ def test_collective_declared_bank_attachment():
     raw = hardware()
     raw["system"].update(packages=2, between={
         "attachment": "scaleup_board", "host": "logic", "lanes": 8, "lane_gbps": 45,
-        "links_per_rank": 1, "topology": "ring",
+        "links_per_chip": 1, "topology": "ring",
     })
     blocks = raw["floorplan"]["dies"]["logic"]["blocks"]
     port = box(840 / 26 - 1, 20, 1, 2, side="east", source="Study depth.", attach_to="array/1")
@@ -809,13 +884,165 @@ def test_collective_declared_bank_attachment():
     assert {row["to"] for row in placed_routes(compile_fabric(raw), "collective endpoint")} == {"array/0", "array/1"}
 
 
+# Source operands each vector operation reads, before its one result:
+# a·b + c, two-input arithmetic, one-input functions, and the a·b − c·d rotation step.
+_VECTOR_OPERANDS = {"fma": 3, "add": 2, "mul": 2, "compare": 2, "reduce": 2, "div": 2,
+                    "convert": 1, "exp": 1, "rsqrt": 1, "rotate": 4}
+
+
+def _consumer_streams(unit):
+    """(operand intake, result stream) in B/s from the unit's own stated datapath."""
+    hz = unit["count"] * unit["freq_ghz"] * 1e9
+    if unit["vector_rates"]:
+        # The unit states no element format, so each element is FP32. The busiest
+        # stated op bounds both streams: its operands in, one result out.
+        assert all(":" not in op for op in unit["vector_rates"])
+        intake = max(rate * _VECTOR_OPERANDS[op] for op, rate in unit["vector_rates"].items()) * 4 * hz
+        results = max(unit["vector_rates"].values()) * 4 * hz
+        return intake, results
+    # A weight-stationary array takes its declared operand ingress and drains one
+    # accumulated result per column per cycle at the accumulator width.
+    _, cols = unit["shape"]
+    drain = unit["output_drain_rows_per_cycle"] or 1
+    bits = {"int32": 32, "fp32": 32}
+    egress = max(macs * bits[unit["accumulator_fmt"][fmt]] / 8 for fmt, macs in unit["macs_per_pe_per_cycle"].items())
+    return unit["operand_ingress_bytes_per_s"], drain * cols * egress * hz
+
+
+def _check_main_sram_fifos(hardware, clocks, units):
+    # At the main SRAM, a bank-local port has the full device stream. Each FIFO
+    # direction carries only its own stream: reads at most the consumer's operand
+    # intake, write-backs at most its result stream, each capped by the memory stream.
+    routes = [r for r in hardware["floorplan"]["routes"]
+              if r["family"] == "SRAM gap" and r["from"].startswith("sram/sram/")]
+    assert len(routes) == 8
+    sram = hardware["memory"]["sram"]
+    stream = sram["bandwidth"]["device_stream_bytes_per_s"]
+    if sram.get("sram_gap"):
+        assert all(r["lane_count"] > 0 and r["length_mm"] == pytest.approx(0.7) for r in routes)
+        # Eight balanced stripes run at the narrowest bank's rate. Every read
+        # uses the shared gap for one word of request and one word of response,
+        # so the 756.210 GB/s wire rate delivers 378.105 GB/s of read payload.
+        # At 8 B per FIFO word and a 0.39 GHz slow clock, including saturation,
+        # the memory side needs 122 parallel words each way.
+        gap_wire_bytes_per_s = len(routes) * min(r["lane_count"] for r in routes) * 0.39e9 / 8
+        assert sram["sram_gap_bytes_per_read_byte"] == 2
+        stream = min(stream, gap_wire_bytes_per_s / 2)
+        endpoint = "link:sram_sram_gap"
+        expected_crossings = 3
+    else:
+        assert all(r["lane_count"] == r["length_mm"] == 0 for r in routes)
+        endpoint = "controller:sram"
+        expected_crossings = 2
+    fifos = [bridge for bridge in clocks["crossings"] if bridge["style"] == "pipelined_async_fifo"
+             and endpoint in bridge["endpoints"]]
+    assert len(fifos) == expected_crossings
+    clock_ghz = {member: domain["clock_ghz"] for domain in clocks["domains"].values() for member in domain["members"]}
+    consumers = {f"compute:{unit['name']}": _consumer_streams(unit) for unit in units}
+    assert {end for bridge in fifos for end in bridge["endpoints"] if end.startswith("compute:")} == consumers.keys()
+    for bridge in fifos:
+        slow_hz = min(clock_ghz[end] for end in bridge["endpoints"]) * 1e9
+        lane_bytes_per_s = bridge["word_bytes"] * slow_hz * bridge["saturation_fraction"]
+        core, = [end for end in bridge["endpoints"] if end != endpoint]
+        # The stage between the controller and the gap carries every consumer's
+        # stream together, up to what the memory supplies.
+        intake, results = consumers[core] if core in consumers else map(sum, zip(*consumers.values()))
+        source, sink = ("controller:sram", endpoint) if core == "controller:sram" else (endpoint, core)
+        expected = {f"{source} -> {sink}": ceil(min(stream, intake) / lane_bytes_per_s),
+                    f"{sink} -> {source}": ceil(min(stream, results) / lane_bytes_per_s)}
+        assert bridge["lanes_by_direction"] == expected
+        assert bridge["parallel_words"] == max(expected.values())
+    # A vector unit writes one result per three FMA operands, fewer lanes than it reads.
+    vector, = [bridge for bridge in fifos if "compute:vpu" in bridge["endpoints"]]
+    lanes = vector["lanes_by_direction"]
+    assert lanes[f"compute:vpu -> {endpoint}"] < lanes[f"{endpoint} -> compute:vpu"]
+
+
+def _placed_decode_energy(arm, units):
+    hardware, metrics = arm["hardware"], arm["results"]
+    thermal = arm["constraints"]["thermal"]
+    routes = hardware["floorplan"]["routes"]
+    ops = arm["report"]["ops"]
+    assert metrics["chips"] == hardware["packages"] == 4
+    assert metrics["tokens_per_step_system"] == 1
+    assert metrics["throttle_factor"] == 1
+    assert thermal["status"] == "within modeled junction limit"
+    assert thermal["installed_idle_power_w"] == 0
+
+    elapsed = max(op["start_s"] + op["time_s"] for op in ops)
+    active_j = fsum(op["energy_j"] for op in ops)
+    assert elapsed == pytest.approx(metrics["step_time_s"], rel=1e-9)
+    assert fsum(metrics["time_by_component"].values()) == pytest.approx(elapsed, rel=1e-9)
+
+    hbm = hardware["memory"]["hbm"]
+    dram = hbm["dram_energy"]
+    fields = hardware["input_evidence"]["fields"]
+    hbm_idle_w = hbm["instances"] * (dram["standby_w_per_instance"] + dram["refresh_w_per_instance"])
+    hbm_idle_w += hbm["phy"]["lanes"] * fields["links.hbm_attachment.leakage_w_per_lane"]["value"]
+    hbm_idle_w += hbm["controller_pipeline"]["standby_w"]
+    route_idle_w = fsum(route.get("idle_w", 0) for route in routes)
+    logic_idle_w = fsum(hardware["logic"]["powered_idle_w"].values())
+    leakage_w = fsum(thermal["leakage_w_per_rank"].values())
+    assert leakage_w > 0
+
+    fifo_w, handshake_w = [], []
+    gate = clock_gate()
+    clocks = metrics["clock_domains"]
+    _check_main_sram_fifos(hardware, clocks, units)
+    for bridge in clocks["crossings"]:
+        if bridge["style"] == "pipelined_async_fifo":
+            directions = bridge["directional_power_estimates"]
+            assert len(directions) == bridge["directions_per_instance"]
+            # Each direction installs the lanes of its own stream on every instance.
+            lanes = [bridge["lanes_by_direction"][f"{row['source']} -> {row['destination']}"] * bridge["instances"]
+                     for row in directions]
+            assert bridge["parallel_words"] == max(lanes) // bridge["instances"]
+            # Gated lanes stand by with lane leakage plus one gating cell on each lane clock;
+            # only the gating cells' clock pins keep switching, far below the running lane clocks.
+            ungated_clock_w = fsum(count * row["dynamic_w_per_lane"] for count, row in zip(lanes, directions))
+            gate_leakage_w = sum(lanes) * 2 * gate["leakage_w"]
+            lane_leakage_w = fsum(count * row["leakage_w_per_lane"] for count, row in zip(lanes, directions)) + gate_leakage_w
+            assert 0 < bridge["idle_clock_w"] < 0.01 * ungated_clock_w
+            assert bridge["leakage_w"] == pytest.approx(lane_leakage_w, rel=1e-9)
+            enabled_w = bridge["idle_clock_w"] + lane_leakage_w
+            assert bridge["energy_pj_per_word"] > 0
+            assert bridge["enabled_energy_j_per_rank"] == pytest.approx(enabled_w * elapsed, rel=1e-9)
+            fifo_w.append(enabled_w)
+        else:
+            assert bridge["traffic"] == "control"
+            handshake_w.append(bridge["idle_clock_w"] + bridge["leakage_w"])
+
+    standby_w = fsum((hbm_idle_w, route_idle_w, logic_idle_w, leakage_w, *fifo_w, *handshake_w))
+    assert thermal["board_static_w_per_rank"] == pytest.approx(standby_w, rel=1e-9)
+    ledger = arm["constraints"]["energy_j_per_rank"]
+    assert fsum(j for term, j in ledger.items() if term.startswith("static")) == pytest.approx(
+        standby_w * elapsed, rel=1e-9)
+    assert fsum(j for term, j in ledger.items() if not term.startswith("static")) == pytest.approx(active_j, rel=1e-9)
+    heat_w = fsum((*thermal["power_on_stack_w"].values(), *thermal["power_off_stack_w"].values()))
+    assert heat_w == pytest.approx(standby_w + active_j / elapsed, rel=1e-9)
+    assert metrics["j_per_token"] == pytest.approx(4 * (active_j + standby_w * elapsed), rel=1e-9)
+
+    return elapsed, active_j, standby_w, fsum(fifo_w)
+
+
 def check_opposite_edges_and_workload_effect(capsys, *, full_scale):
     from noblewoods.design import evaluate_config
 
     good_path = EXAMPLES / "design" / "hbm_floorplan_decode.yaml"
     poor_path = EXAMPLES / "design" / "hbm_poor_floorplan_decode.yaml"
-    good = evaluate_config(good_path if full_scale else compact_decode(good_path))
-    poor = evaluate_config(poor_path if full_scale else compact_decode(poor_path))
+
+    def evaluate_arm(path):
+        if full_scale:
+            return evaluate_config(path, detail=True), inspect_config(path)["compute"]
+        # Keep the reference mapping, weight and KV traffic relative to
+        # installed standby power. Only the primary estimates are compared.
+        config = yaml.safe_load(path.read_text())
+        config["hardware"]["floorplan"] = str(path.parent / config["hardware"]["floorplan"])
+        config["workload"]["model"] = str(path.parent / config["workload"]["model"])
+        config["options"] = {"estimate_range": False}
+        return evaluate_config(config, detail=True), inspect_config(config)["compute"]
+
+    (good, good_units), (poor, poor_units) = evaluate_arm(good_path), evaluate_arm(poor_path)
     plan = good["hardware"]["floorplan"]
     routes = [r for r in plan["routes"] if r["family"] == "controller"]
     assert len(routes) == 2 * 16 * 8
@@ -825,26 +1052,77 @@ def check_opposite_edges_and_workload_effect(capsys, *, full_scale):
         assert [r["from_mm"][1] for r in group] == pytest.approx([7.325 + i / 2 for i in range(16)])
         assert sorted(r["pseudochannel_slots"] for r in group) == [
             (offset * 32 + i, offset * 32 + i + 2) for i in range(0, 32, 2)]
-    for arm, rate, pins in (
-        (good, 45e9, [(11, 11.075), (51.30769230769231, 11.075)]),
-        (poor, 36.27e9, [(13, 7), (13, 15)]),
+    # The embedding and two reductions per layer carry 2,048 one-byte
+    # activations. Categorical sampling gathers the FP32 vocabulary three
+    # times. Each ring pass injects three quarters of its payload per chip.
+    wire_bytes = ((1 + 2 * 16) * 2 * 2048 + 3 * 128_256 * 4) * 3 / 4
+    collective_energy = []
+    for arm, narrow_stripe, pins, port_pins in (
+        (good, 116, [(11, 11.075), (51.30769230769231, 11.075)], [(840 / 52, 0.5), (840 / 52, 25.5)]),
+        (poor, 93, [(13, 7), (13, 15)], [(840 / 26 - 0.5, 2), (840 / 26 - 0.5, 6)]),
     ):
-        stacks = arm["hardware"]["floorplan"]["package"]["ranks"][0]["devices"]
+        layout = arm["hardware"]["floorplan"]
+        stacks = layout["package"]["chips"][0]["devices"]
         for index, pin in enumerate(pins):
             stack = stacks[f"hbm/{index}"]
             assert (stack["width_mm"], stack["height_mm"]) == (10.975, 10.975)
             assert stack["pins"]["external"] == pytest.approx(pin)
-        assert arm["hardware"]["networks"]["between"]["delivery_bandwidth"]["effective_bytes_per_s"] == rate
+        # Eight equal stripes complete at the narrowest bank route.
+        endpoints = [r for r in layout["routes"] if r["family"] == "collective endpoint"]
+        stripes = [r["lane_count"] for r in endpoints]
+        assert len(stripes) == 2 * 8 and min(stripes) == narrow_stripe
+        port_pj_per_bit = []
+        for index, pin in enumerate(port_pins):
+            bank_routes = [r for r in endpoints if r["from"] == f"collective/between/{index}"]
+            assert len(bank_routes) == 8 and len({r["to"] for r in bank_routes}) == 8
+            for route in bank_routes:
+                assert route["from_mm"] == pytest.approx(pin)
+                assert route["source_share"] == 1 / 8
+                assert route["length_mm"] == pytest.approx(fsum(abs(a - b) for a, b in zip(pin, route["to_mm"])))
+            port_pj_per_bit.append(fsum(r["energy_pj_per_bit"] for r in bank_routes) / 8)
+        network = arm["hardware"]["networks"]["between"]
+        delivery = network["delivery_bandwidth"]
+        port_bps = 8 * 45e9 / 8
+        endpoint_bps = 8 * narrow_stripe * 0.39e9 / 8
+        assert delivery["effective_bytes_per_s"] == min(port_bps, endpoint_bps)
+        assert [r["length_mm"] for r in layout["routes"] if r["family"] == "memory attachment"] == [4, 4]
+        external, = [r for r in layout["routes"] if r["family"] == "collective external"]
+        assert len(network["directed_edges"]) == 4 * 2
+        for edge in network["directed_edges"]:
+            assert {edge["from_port"], edge["to_port"]} == {0, 1}
+        hop_pj_per_bit = external["energy_pj_per_bit"] + fsum(port_pj_per_bit)
+        path, = arm["constraints"]["collective_path_per_rank"].values()
+        assert path["wire_bytes"] == wire_bytes
+        assert path["energy_j"] == pytest.approx(wire_bytes * 8 * hop_pj_per_bit * 1e-12, rel=1e-9)
+        collective_energy.append(path["energy_j"])
+        metrics = arm["results"]
+        assert metrics["feasible"] is True
+        assert arm["constraints"]["mapping"]["native_gemms"] > 0
+        assert metrics["tokens_per_s"] == pytest.approx(metrics["tokens_per_step_system"] / metrics["step_time_s"])
+        assert metrics["j_per_token"] == pytest.approx(metrics["chips"] * metrics["power_w"] / metrics["tokens_per_s"])
     assert good["results"]["tokens_per_s"] > poor["results"]["tokens_per_s"]
-    assert good["results"]["j_per_token"] < poor["results"]["j_per_token"]
+    good_collective_j, poor_collective_j = collective_energy
+    assert good_collective_j < poor_collective_j
+
+    good_s, good_active_j, good_standby_w, good_fifo_w = _placed_decode_energy(good, good_units)
+    poor_s, poor_active_j, poor_standby_w, poor_fifo_w = _placed_decode_energy(poor, poor_units)
+    assert good_fifo_w > poor_fifo_w
+    assert good_standby_w > poor_standby_w
+    # Compare the opposite-edge standby premium with the energy saved by its
+    # shorter schedule. The mapped traffic supplies the remaining active term.
+    standby_premium_j = (good_standby_w - poor_standby_w) * good_s
+    saved_j = poor_standby_w * (poor_s - good_s) + poor_active_j - good_active_j
+    delta_j_per_token = good["results"]["j_per_token"] - poor["results"]["j_per_token"]
+    assert delta_j_per_token == pytest.approx(4 * (standby_premium_j - saved_j), rel=1e-9, abs=1e-11)
+    assert (delta_j_per_token > 0) == (standby_premium_j > saved_j)
     from noblewoods.cli import _print_design_result
 
-    _print_design_result(good)
+    _print_design_result({key: value for key, value in good.items() if key != "report"})
     console = capsys.readouterr().out
     assert console.index("tokens/s (output tokens)") < console.index("Floorplan placement-distance estimate")
     assert "256" in console and "GB/s" in console and "edge access" in console
     assert "phy/hbm/0/channel_group/0" not in console
 
 
-def test_opposite_edges_and_workload_effect(capsys):
+def test_opposite_edges_and_workload_effect(capsys, compact_package_mesh):
     check_opposite_edges_and_workload_effect(capsys, full_scale=False)

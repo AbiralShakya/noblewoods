@@ -273,39 +273,112 @@ def test_staging_reserves_the_receiving_tier(tmp_path):
     assert result["report"]["ops"][0]["bytes_by_level"]["store"] == 128
 
 
+@pytest.mark.usefixtures("hotspot_default")
 def test_routed_sparse_stage_withholds_partial_energy(tmp_path):
+    width, vocabulary, tp, pp = 96, 96, 3, 4
     model = tmp_path / "model.json"
-    model.write_text(json.dumps({"model_type": "llama", "hidden_size": 96, "intermediate_size": 192,
-                                 "num_hidden_layers": 4, "num_attention_heads": 6, "num_key_value_heads": 3,
-                                 "vocab_size": 96, "max_position_embeddings": 128, "tie_word_embeddings": True}))
-    hardware = {"extends": "fabric_sram_mesh", "tiers": [
-        {"name": "sram", "size": None, "regions": None, "active_banks_per_region": None,
-         "rates": {"capacity": "16MiB", "bandwidth": "32GB/s", "stream_efficiency": 1, "area_mm2": 100,
-                   "latency_ns": 8, "access_granularity_bytes": 32, "random_access_efficiency": 1,
-                   "assertion": ASSUMPTION}}]}
-    result = evaluate_config({"hardware": hardware, "workload": {"model": str(model), "phase": "decode",
-                                                                 "context": 32, "parallelism": {"tp": 3, "pp": 4}}})
-    assert result["results"]["system_energy_j"] is None
-    assert len(result["constraints"]["path_costs"]) == 25
-    for stage in result["constraints"]["stage_constraints"]:
-        assert stage["energy_j_per_request"] is None
-        assert "memory.sram.energy_pj_per_bit" in stage["constraints"]["metric_coverage"]["dynamic_energy"]
-    hardware["system"] = {"between": {"price_energy": False}}
-    routed = evaluate_config({"hardware": hardware, "workload": {"model": str(model), "phase": "decode",
-                                                                "context": 32, "parallelism": {"tp": 3, "pp": 4}}})
-    paths = routed["constraints"]["path_costs"]
-    assert {key: (path["seconds"], path["wire_bytes"]) for key, path in paths.items()} == {
-        key: (path["seconds"], path["wire_bytes"]) for key, path in result["constraints"]["path_costs"].items()}
-    assert all(path["energy_j"] is None for path in paths.values())
-    assert "links.fabric_between.energy_pj_per_bit" in routed["constraints"]["metric_coverage"]["step_energy"]
-    assert "unchecked_constraints" in routed["results"]
+    model.write_text(json.dumps({"model_type": "llama", "hidden_size": width, "intermediate_size": 2 * width,
+                                 "num_hidden_layers": pp, "num_attention_heads": 2 * tp, "num_key_value_heads": tp,
+                                 "vocab_size": vocabulary, "max_position_embeddings": 128,
+                                 "tie_word_embeddings": True}))
+    # The rate-only SRAM has no physical macro port or controller in the core domain.
+    hardware = {
+        "extends": "fabric_sram_mesh",
+        "system": {"packages": 16},
+        "clock_domains": {"domains": {"core": {
+            "members": ["compute:mxu", "compute:vpu", "memory:local", "controller:local"]}}},
+        "tiers": [{"name": "sram", "size": None, "regions": None, "active_banks_per_region": None,
+                   "rates": {"capacity": "16MiB", "bandwidth": "32GB/s", "stream_efficiency": 1, "area_mm2": 100,
+                             "latency_ns": 8, "access_granularity_bytes": 32, "random_access_efficiency": 1,
+                             "assertion": ASSUMPTION}}],
+    }
+    workload = {"model": str(model), "phase": "decode", "batch": 1, "context": 2,
+                "precision": {"activations": "bf16"}, "build": {"sampling_implementation": "materialized"},
+                "parallelism": {"tp": tp, "pp": pp}}
+    priced = evaluate_config({"hardware": hardware, "workload": workload})
+    unpriced_hardware = {**hardware, "system": {**hardware["system"], "between": {"price_energy": False}}}
+    unpriced = evaluate_config({"hardware": unpriced_hardware, "workload": workload})
+
+    # A three-rank ring uses the middle column to close its return path on the
+    # four-column torus. Each row has one layer with attention and MLP reductions.
+    nodes = {(row, col): f"mesh_rank_{col}_{row}" for row in range(pp) for col in range(tp)}
+    activation_bytes = width * 2  # one token, BF16
+    expected = {}
+    for row in range(pp):
+        rounds = 2 * (tp - 1) * (2 + (row == 0))  # embedding adds a reduction on the first row
+        wire_bytes = rounds * (activation_bytes // tp)
+        if row == pp - 1:  # final all-gather moves FP32 logits in two rounds
+            rounds += tp - 1
+            wire_bytes += (tp - 1) * (vocabulary * 4 // tp)
+        for src, dst in ((0, 1), (1, 2), (2, 1), (1, 0)):
+            ports = (0, 1) if src < dst else (1, 0)
+            expected["mesh_tensor_collective", (row, src), (row, dst)] = rounds, wire_bytes, ports
+    for row in range(pp - 1):
+        for col in range(tp):
+            expected["mesh_pipeline_send", (row, col), (row + 1, col)] = 1, activation_bytes, (2, 3)
+
+    memory_price = "memory.sram.energy_pj_per_bit"
+    link_price = "links.fabric_between.energy_pj_per_bit"
+    # The declared board budget includes 1 us of endpoint latency plus 250 mm
+    # of flight at half the speed of light. Four 25 Gb/s lanes carry the payload.
+    latency_ns = 1000 + 250 / (299.792458 / 2)
+    rate = 4 * 25e9 / 8
+    for point, price_links in ((priced, True), (unpriced, False)):
+        results, constraints = point["results"], point["constraints"]
+        assert results["feasible"] is constraints["feasible"] is None
+        assert results["metrics_scope"] == "unqualified thermal schedule"
+        assert constraints["thermal"]["status"] == "unqualified routed schedule"
+        assert results["tokens_per_step_system"] == 1
+        assert results["step_time_s"] > 0
+        assert results["nominal_tokens_per_s"] == 1 / results["step_time_s"]
+        assert all(results[field] is None for field in (
+            "system_energy_j", "energy_by_component_j", "tokens_per_s", "tokens_per_j", "nominal_tokens_per_j"))
+        assert constraints["energy_j_per_rank"] is constraints["energy_j_system"] is None
+        missing = constraints["metric_coverage"]["step_energy"]
+        assert memory_price in missing
+        assert (link_price in missing) == (not price_links)
+        assert results["unchecked_constraints"] == constraints["unchecked_constraints"]
+        board = results["unchecked_constraints"]["pipeline"]["board_power_constraint"]
+        assert board["field"] == "package.power_limit_w" and board["missing"] == missing
+
+        assert point["hardware"]["physical_nodes"] == list(nodes.values())
+        stages = constraints["stage_constraints"]
+        assert len(stages) == pp
+        for row, stage in enumerate(stages):
+            assert stage["stage"] == row
+            assert stage["ranks"] == [nodes[row, col] for col in range(tp)]
+            assert stage["rank_ids"] == tuple(row * 4 + col for col in range(tp))
+            assert stage["energy_j_per_request"] is stage["energy_by_component_j"] is None
+            dynamic = stage["constraints"]["metric_coverage"]["dynamic_energy"]
+            assert memory_price in dynamic
+            assert (link_price in dynamic) == (not price_links)
+
+        paths = constraints["path_costs"]
+        assert len(paths) == len(expected) == 25
+        for (label, src, dst), (rounds, wire_bytes, ports) in expected.items():
+            left, right = nodes[src], nodes[dst]
+            path = paths[f"{label}:{left}>{right}"]
+            assert (path["from"], path["to"], path["stage"], path["level"]) == (left, right, src[0], "between")
+            assert (path["from_rank"], path["to_rank"]) == (src[0] * 4 + src[1], dst[0] * 4 + dst[1])
+            assert (path["from_port"], path["to_port"]) == ports
+            assert path["wire_bytes"] == wire_bytes
+            assert path["effective_bytes_per_s"] == rate
+            # The route sums per-round latency and wire time; the expectation adds them in another order.
+            assert path["seconds"] == pytest.approx(rounds * latency_ns * 1e-9 + wire_bytes / rate, rel=1e-12)
+            if price_links:
+                # Conditional board budget of 3 pJ per delivered bit.
+                assert path["energy_j"] == pytest.approx(wire_bytes * 8 * 3e-12, abs=0)
+            else:
+                assert path["energy_j"] is None
+
+    assert {key: (path["seconds"], path["wire_bytes"]) for key, path in unpriced["constraints"]["path_costs"].items()} == {
+        key: (path["seconds"], path["wire_bytes"]) for key, path in priced["constraints"]["path_costs"].items()}
     abstract = _vector_hardware()
     abstract["system"] = {"chips": 4, "assertion": ASSUMPTION, "interconnect": {
         "topology": "mesh2d", "dims": [2, 2], "links_per_chip": 2, "link_bandwidth": "16GB/s", "latency_us": 1,
         "assertion": ASSUMPTION}}
     with pytest.raises(ValueError, match=r"hardware.system.interconnect.*physical rank endpoints"):
-        evaluate_config({"hardware": abstract, "workload": {"model": str(model), "phase": "decode", "context": 32,
-                                                            "parallelism": {"tp": 2, "pp": 2}}})
+        evaluate_config({"hardware": abstract, "workload": {**workload, "parallelism": {"tp": 2, "pp": 2}}})
 
 
 def test_run_sensitivity_and_sweep_render_missing_values(tmp_path, capsys):
@@ -431,7 +504,7 @@ def test_vector_role_and_unchecked_board_cap_in_console_and_json(tmp_path, capsy
     assert main(["design", str(config)]) == 0
     output = capsys.readouterr().out
     assert "vector compute [mxu]" in output and "matrix compute" not in output
-    assert "package.power_limit_w (1 W/rank) unchecked" in output
+    assert "package.power_limit_w (1 W/chip) unchecked" in output
     hw["memory"][0]["leakage_w"] = 0
     assert _evaluate(hw, table)["results"]["step_time_s"] == pytest.approx(16e-9, rel=1e-8, abs=0)
 
@@ -591,7 +664,7 @@ def test_serving_surfaces_unchecked_limits(tmp_path, capsys, detail):
             assert result["detail"]["forward"][name] == decision
     assert result["results"]["tokens_per_s"] == pytest.approx(1e9)
     console = capsys.readouterr().out
-    assert "package.power_limit_w (1 W/rank) unchecked" in console
+    assert "package.power_limit_w (1 W/chip) unchecked" in console
     assert "thermal.max_w_per_mm2 (0.2 W/mm²) unchecked" in console
 
 
@@ -621,7 +694,9 @@ def test_density_limit_requires_operating_temperature(tmp_path, capsys, detail, 
     assert decision["status"] == "unchecked" and decision["missing"] == ["package.die_temp_c"]
     assert result["constraints"]["energy_j_per_rank"] is None
     thermal = metrics["thermal_detail"]
-    assert thermal == {"model": "w_per_mm2", "allowed_power_scale_at_nominal": None,
+    # The default-path record names its unchecked status and the missing input (no screen ran).
+    assert thermal == {"model": "w_per_mm2", "status": "unchecked", "reason": "missing package.die_temp_c",
+                       "allowed_power_scale_at_nominal": None,
                        "allowed_power_scale_reason": "missing package.die_temp_c"}
     assert result["constraints"]["thermal"] == thermal
     if detail:

@@ -12,6 +12,7 @@ from math import ceil, isfinite, isclose, sqrt
 from pathlib import Path
 from typing import Any, Mapping
 
+from noblewoods.backends import physical_thermal
 from noblewoods.backends.builtin import Fields
 from noblewoods.dram_timing import is_dram_attachment, memory_access_directions
 from noblewoods.evaluate import BITS_PER_BYTE, DEFAULT_INCLUDE_LATENCY, NS, PJ, _REL_TOL, with_staging, workload_chips
@@ -30,9 +31,9 @@ from noblewoods.fixed_plan import (product_call_weight, product_decision, produc
                                   product_pricing, product_replays_diagnostics, product_repricing)
 from noblewoods.run import ModelSource, run_point
 from noblewoods.serving_transport import (
-    BufferCopy, TransportPower, adapter_handoff_model, adapter_standby, compile_transport_routes,
-    copy_energy_terms, copy_seconds, idle_board_watts,
-    price_resident_copy, wire_power,
+    BufferCopy, TransportPower, adapter_handoff_model, adapter_pipeline, adapter_standby, compile_transport_routes,
+    streamed_handoff,
+    copy_energy_parts, copy_seconds, idle_board_watts, pace_adapter, price_resident_copy, wire_power,
 )
 from noblewoods.memory_completion import completion_summary, endpoint_completion, memory_paths
 
@@ -416,11 +417,76 @@ def _clock_profile(report, context):
                 "effective_clock_ghz": report.effective_clock_ghz, "thermal_policy": report.thermal_policy}
 
 
+def _serving_link(name, link, pools, pair, placed, trace):
+    derived = isinstance(link, dict) and "derive" in link
+    if derived:
+        from noblewoods.serving_serdes import characterize_port
+
+        common, width, clock = characterize_port(name, link, (pools[p] for p in pair), placed, trace)
+        length = trace
+        with_network_energy(common, link, f"links.{name}")
+        leakage = common["transceiver"]["endpoint_leakage_w"]
+    else:
+        _keys(link, ["attachment", "lanes", "lane_gbps"], ["length_mm", "endpoint_length_mm", "price_energy", "transfer_clock_ghz"])
+        medium = _sku(link["attachment"], "attachments")
+        if medium["geometry"] != "edge" or medium["kind"] not in {"interposer_25d", "serdes", "offchip"}:
+            raise ValueError(f"link {name!r} requires a lateral or off-package network attachment")
+        on_package = medium["kind"] == "interposer_25d" or medium.get("network_scope") == "within"
+        if on_package:
+            a, b = (pools[p] for p in pair)
+            if not a.package or a.package != b.package or any(
+                    p.hardware.system.chips != 1 or p.replicas != 1 for p in (a, b)):
+                raise ValueError(f"interposer link {name!r} needs two single-chip pools in the same declared package")
+            areas = [p.hardware.capabilities.installation.get("interposer_outline_mm2") or
+                     p.hardware.package.area_mm2 for p in (a, b)]
+            if not all(p.hardware.meta["fabric"].get("floorplan") for p in (a, b)) and (
+                    sum(areas) > interposer_budget()):
+                raise ValueError(f"interposer link {name!r} exceeds the shared package outline")
+        lanes, rate = link["lanes"], link["lane_gbps"]
+        if (type(lanes) is not int or lanes <= 0 or type(rate) not in (int, float) or
+                not isfinite(rate) or not 0 < rate <= medium["gbps_per_lane"]):
+            raise ValueError(f"link {name!r} needs positive lane count and a rate up to "
+                             f"{medium['gbps_per_lane']:g} Gb/s per lane")
+        if trace is not None and "length_mm" in link:
+            raise ValueError(f"links.{name}.length_mm: conflicts with the shared hardware.floorplan geometry")
+        declaration = {"length_mm": trace} if trace is not None else link
+        length, reach = attachment_length(medium, declaration, f"links.{name}")
+        minimum = layout_default("interposer_device_clearance_mm", "mm") if on_package else float()
+        if length < minimum or (reach is not None and length > reach):
+            ceiling = f" and at most {reach:g} mm" if reach is not None else ""
+            raise ValueError(f"link {name!r} length must be at least {minimum:g} mm{ceiling}")
+        bw = _port_rate(lanes, rate)
+        nodes = tuple(sorted({pools[pool].hardware.tech for pool in pair}))
+        if "route_circuit" in medium and len(nodes) != 1:
+            raise ValueError(f"links.{name}: the routed attachment requires matching endpoint technologies")
+        physical_link = _link(medium, bw, length, lanes, nodes=nodes, technology=nodes[0])
+        with_network_energy(physical_link, link, f"links.{name}")
+        common = {
+            "bandwidth_bytes_per_s": bw, "attachment": link["attachment"],
+            "latency_s": physical_link["latency_ns"] * NS,
+            "propagation_s": length / propagation_velocity(medium) * NS,
+            "energy_pj_per_bit": physical_link["energy_pj_per_bit"], "source": physical_link["source"],
+            "assumptions": physical_link["assumptions"],
+            "timing_unknown": physical_link.get("timing_unknown", ()),
+        }
+        if circuits := physical_link.get("link_circuits"):
+            common["link_circuits"] = circuits
+            if "routed_lane" in circuits:
+                common["assumptions"] = {**common["assumptions"],
+                    "serving_wire_energy": f"Cross-pool transfer energy covers active wire bits at "
+                                           f"{physical_link['activity']:g} activity. Idle power and trace-dependent "
+                                           "wire activity are outside the cross-pool transfer ledger."}
+        width = attachment_shoreline_mm(medium, bw, lanes)
+        clock = link.get("transfer_clock_ghz", physical_link.get("transfer_clock_ghz"))
+        leakage = 0.0
+    return {"pools": pair, "length_mm": length, **common}, width, clock, leakage
+
+
 def _compile_transfers(raw, links, stages, pools, *, asserted=None):
     if not isinstance(raw, list) or not isinstance(links, dict):
         raise ValueError("transfers must be a list and links a mapping")
-    from noblewoods.floorplan_serving import endpoint as placed_endpoint, package_groups, shared_trace, shorelines
-    from noblewoods.asserted import compile_serving_links
+    from noblewoods.floorplan_serving import distance, endpoint as placed_endpoint, package_groups, shared_traces, shorelines
+    from noblewoods.asserted import compile_serving_links, serving_link_declarations
 
     layout_policy = catalog()["layout"]
     package_groups(pools)
@@ -457,64 +523,35 @@ def _compile_transfers(raw, links, stages, pools, *, asserted=None):
             link = links[name]
             if isinstance(link, dict) and "endpoint_profile" in link:
                 raise ValueError(f"links.{name}.endpoint_profile: unrecognized field")
-            _keys(link, ["attachment", "lanes", "lane_gbps"], ["length_mm", "endpoint_length_mm", "price_energy", "transfer_clock_ghz"])
-            medium = _sku(link["attachment"], "attachments")
-            if medium["geometry"] != "edge" or medium["kind"] not in {"interposer_25d", "serdes", "offchip"}:
-                raise ValueError(f"link {name!r} requires a lateral or off-package network attachment")
             for pool_name in sorted(pair):
                 fabric = pools[pool_name].hardware.meta.get("fabric", {})
                 if not any(die["role"] == "logic" for die in fabric.get("dies", ())):
                     raise ValueError(f"pools.{pool_name}.hardware: links.{name} needs physical adapter placement inventory")
-            on_package = medium["kind"] == "interposer_25d" or medium.get("network_scope") == "within"
-            if on_package:
-                a, b = (pools[p] for p in pair)
-                if not a.package or a.package != b.package or any(
-                        p.hardware.system.chips != 1 or p.replicas != 1 for p in (a, b)):
-                    raise ValueError(f"interposer link {name!r} needs two single-rank pools in the same declared package")
-                areas = [p.hardware.capabilities.installation.get("interposer_outline_mm2") or
-                         p.hardware.package.area_mm2 for p in (a, b)]
-                if not all(p.hardware.meta["fabric"].get("floorplan") for p in (a, b)) and (
-                        sum(areas) > interposer_budget()):
-                    raise ValueError(f"interposer link {name!r} exceeds the shared package outline")
-            lanes, rate = link["lanes"], link["lane_gbps"]
-            if (type(lanes) is not int or lanes <= 0 or type(rate) not in (int, float) or
-                    not isfinite(rate) or not 0 < rate <= medium["gbps_per_lane"]):
-                raise ValueError(f"link {name!r} needs positive lane count and a rate up to "
-                                 f"{medium['gbps_per_lane']:g} Gb/s per lane")
-            placed = {pool: placed_endpoint(pools[pool], pool, name) for pool in sorted(pair)}
-            trace = shared_trace(pools, placed)
-            if trace is not None and "length_mm" in link:
-                raise ValueError(f"links.{name}.length_mm: conflicts with the shared hardware.floorplan geometry")
-            declaration = {"length_mm": trace} if trace is not None else link
-            length, reach = attachment_length(medium, declaration, f"links.{name}")
-            minimum = (layout_default("interposer_device_clearance_mm", "mm")
-                       if on_package else float())
-            if (type(length) not in (int, float) or not isfinite(length) or length < minimum
-                    or (reach is not None and length > reach)):
-                ceiling = f" and at most {reach:g} mm" if reach is not None else ""
-                raise ValueError(f"link {name!r} length must be at least {minimum:g} mm{ceiling}")
-            bw = _port_rate(lanes, rate)
-            nodes = tuple(sorted({pools[pool].hardware.tech for pool in pair}))
-            if "route_circuit" in medium and len(nodes) != 1:
-                raise ValueError(f"links.{name}: the routed attachment requires matching endpoint technologies")
-            common = _link(medium, bw, length, lanes, nodes=nodes, technology=nodes[0])
-            with_network_energy(common, link, f"links.{name}")
-            paths[name] = {
-                "pools": pair, "bandwidth_bytes_per_s": bw, "length_mm": length,
-                "attachment": link["attachment"], "latency_s": common["latency_ns"] * NS,
-                "propagation_s": length / propagation_velocity(medium) * NS,
-                "energy_pj_per_bit": common["energy_pj_per_bit"], "source": common["source"],
-                "assumptions": common["assumptions"],
-                "timing_unknown": common.get("timing_unknown", ()),
-            }
-            if circuits := common.get("link_circuits"):
-                paths[name]["link_circuits"] = circuits
-                if "routed_lane" in circuits:
-                    paths[name]["assumptions"] = {**common["assumptions"],
-                        "serving_wire_energy": f"Cross-pool transfer energy covers active wire bits at "
-                                               f"{common['activity']:g} activity. Idle power and trace-dependent "
-                                               "wire activity are outside the cross-pool transfer ledger."}
-            width = attachment_shoreline_mm(medium, bw, lanes)
+            derived = isinstance(link, dict) and "derive" in link
+            placed = {pool: placed_endpoint(pools[pool], pool, name, derive=derived) for pool in sorted(pair)}
+            pins = shared_traces(pools, placed)
+            traces = [distance(*points.values()) if points else None for points in pins]
+            if len(traces) > 1:
+                if not derived:
+                    raise ValueError(f"links.{name}.derive: replicated interposer ports require a circuit operating point")
+                if any(pools[pool].replicas != 1 or pools[pool].hardware.system.chips != len(traces) for pool in pair):
+                    raise ValueError(f"links.{name}: place every chip of one replica per pool in the shared package")
+            physical = {trace: _serving_link(name, link, pools, pair, placed, trace)
+                        for trace in dict.fromkeys(traces)}
+            physical = [physical[trace] for trace in traces]
+            path, width, clock, leakage = physical[0]
+            if len(physical) > 1:
+                if any(c != clock for _, _, c, _ in physical):
+                    raise ValueError(f"links.{name}: chip links need one adapter clock per pool")
+                width = max(w for _, w, _, _ in physical)
+                leakage = max(idle for _, _, _, idle in physical)
+                path = {**path, "adapter_phy_leakage_w_bound": leakage,
+                        "chip_links": [{**row, "pins_mm": points, "phy_leakage_w": idle}
+                                       for (row, _, _, idle), points in zip(physical, pins, strict=True)]}
+            paths[name] = path
+            common = path
+            trace = traces[0]
+            bw = common["bandwidth_bytes_per_s"]
             lengths = link.get("endpoint_length_mm", {})
             if not isinstance(lengths, dict) or set(lengths) - pair:
                 raise ValueError(f"link {name!r}: endpoint_length_mm can only name the connected pools")
@@ -522,12 +559,11 @@ def _compile_transfers(raw, links, stages, pools, *, asserted=None):
                 paths[name]["length_source"] = ("placement" if trace is not None else
                                                 "declared scalar" if "length_mm" in link else "catalog scalar")
                 paths[name]["endpoint_placements"] = placed
-            clock = link.get("transfer_clock_ghz", common.get("transfer_clock_ghz"))
             if "transfer_clock_ghz" in link:
                 from noblewoods.clock_domains import validate_handoff_clock
 
-                clocked = any(pools[pool].hardware.meta.get("_clock_domains") for pool in pair)
-                validate_handoff_clock(clock, f"links.{name}.transfer_clock_ghz", protocol=not clocked)
+                # The participating adapters apply their own crossing geometry and style.
+                validate_handoff_clock(clock, f"links.{name}.transfer_clock_ghz", protocol=True)
             for pool in pair:
                 if placed[pool] is not None:
                     if pool in lengths:
@@ -535,7 +571,8 @@ def _compile_transfers(raw, links, stages, pools, *, asserted=None):
                     adapter_inputs[pool][name] = {"bandwidth_bytes_per_s": bw,
                                                   "route_length_mm": placed[pool]["length_mm"], "placement": placed[pool],
                                                   "shoreline_mm": width, "transfer_clock_ghz": clock,
-                                                  "transfer_clock_is_protocol": "transfer_clock_ghz" not in link}
+                                                  "transfer_clock_is_protocol": not derived and "transfer_clock_ghz" not in link,
+                                                  **({"phy_leakage_w": leakage} if leakage else {})}
                     continue
                 used_pool_ports[pool].append(width)
                 adapter_inputs[pool][name] = {
@@ -544,6 +581,11 @@ def _compile_transfers(raw, links, stages, pools, *, asserted=None):
                     **({"route_length_mm": lengths[pool]} if pool in lengths else {}),
                 }
             used_names.add(name)
+        if "chip_links" in paths[name]:
+            from noblewoods.serving_shards import validate_shard_layout
+
+            if isinstance(stages[left], Stage):
+                validate_shard_layout(name, cfg["tensor"], stages[left], stages[right], pools)
         output.append({**cfg, "overlap": cfg.get("overlap", False)})
     if set(links) - used_names:
         raise ValueError("links must be referenced by at least one transfer")
@@ -563,24 +605,50 @@ def _compile_transfers(raw, links, stages, pools, *, asserted=None):
         for link, adapter in adapters.items():
             paths[link].setdefault("endpoints", {})[name] = adapter
         fabric = hw.meta["fabric"]
+        if adapters and fabric.get("power_delivery"):
+            # A stage-only load map excludes serialization scheduled
+            # outside the stage, even where the adapter has a physical host.
+            hw.meta["_power_delivery_unplaced_transport"] = True
         if floorplan := fabric.get("floorplan"):
             from noblewoods.floorplan_fabric import route_families
 
             hw.meta["serving_adapter_idle_w"] = {link: adapter.idle_w for link, adapter in adapters.items()}
             floorplan["route_families"] = route_families(fabric)
-    if asserted is not None:
-        compile_serving_links(paths, asserted)
+    asserted = serving_link_declarations({} if asserted is None else asserted)
+    # Apply a declared operating point independently at each physical trace.
+    # In particular, every trace must satisfy its own propagation lower bound.
+    for name, path in paths.items():
+        if "chip_links" not in path:
+            continue
+        scoped = {key: value for key, value in asserted.items()
+                  if max((candidate for candidate in paths if key.startswith(f"links.{candidate}.")),
+                         key=len, default=None) == name}
+        for chip, link in enumerate(path["chip_links"]):
+            endpoints = {pool: replace(adapter, idle_w=adapter.idle_w - path["adapter_phy_leakage_w_bound"]
+                                       + link["phy_leakage_w"]) for pool, adapter in path["endpoints"].items()}
+            compiled = {name: {**link, "endpoints": endpoints}}
+            compile_serving_links(compiled, scoped)
+            path["chip_links"][chip] = compiled[name]
+    compile_serving_links(paths, asserted)
     for path in paths.values():
         path["effective_bandwidth_bytes_per_s"] = min(
             path["bandwidth_bytes_per_s"], *(adapter.effective_bandwidth_bytes_per_s for adapter in path["endpoints"].values()))
         for name, adapter in path["endpoints"].items():
             idle = pools[name].hardware.meta.get("serving_adapter_idle_w")
             if idle is not None:
-                idle[adapter.name] = adapter.idle_w
+                if "chip_links" in path:
+                    watts = tuple(link["endpoints"][name].idle_w for link in path["chip_links"])
+                    pools[name].hardware.meta.setdefault("serving_adapter_idle_w_by_chip", {})[adapter.name] = watts
+                    idle[adapter.name] = max(watts)
+                else:
+                    idle[adapter.name] = adapter.idle_w
     return output, paths
 
 
 def _reserve_transport_power(stages, pools, edges, paths, demand, distribution):
+    from noblewoods.fixed_plan import ReplayUnavailable
+    from noblewoods.range_transport import endpoint_standby_w
+
     # All installed adapters draw standby. Only a route used by the scored
     # workload can serialize bytes concurrently with compute.
     reachable = True
@@ -597,12 +665,25 @@ def _reserve_transport_power(stages, pools, edges, paths, demand, distribution):
         package = pool.hardware.package
         attached = {link: path for link, path in paths.items() if name in path["endpoints"]}
         if attached and package.power_limit_w is not None:
+            reserves, unchecked = {}, {}
+            for link, path in attached.items():
+                if link not in overlapping:
+                    continue
+                for hop in path.get("chip_links", (path,)):
+                    if hop["energy_pj_per_bit"] is None:
+                        unchecked[link] = "payload wire energy is unavailable"
+                        continue
+                    bound = wire_power(hop, path.get("range_costs"))
+                    if bound is None:
+                        unchecked.setdefault(link, "per-message energy has no per-message occupancy for the power bound")
+                        bound = wire_power(hop)
+                    reserves[link] = max(reserves.get(link, 0.0), bound)
+            standby_w = fsum(endpoint_standby_w(path, name) for path in attached.values())
+            if "serving_adapter_idle_w" not in pool.hardware.meta:
+                standby_w += fsum(path["endpoints"][name].idle_w for path in attached.values())
             # Bound each board by the full path wire power until endpoint rails are known.
             pool.transport_power = TransportPower(
-                package.power_limit_w, package.power_limit_scope or "step",
-                (0.0 if "serving_adapter_idle_w" in pool.hardware.meta else
-                 fsum(path["endpoints"][name].idle_w for path in attached.values())),
-                {link: wire_power(path) for link, path in attached.items() if link in overlapping and path["energy_pj_per_bit"] is not None},
+                package.power_limit_w, package.power_limit_scope or "step", standby_w, reserves, unchecked,
             )
 
 
@@ -657,7 +738,7 @@ def _activation_payload(src, dst, partitions):
 
 
 def _kv_endpoint(hw, stage, report, sizes, *, writes, floor_resources=None, completions=None,
-                 include_rank_peak=False, missing=None):
+                 include_rank_peak=False, missing=None, heat_j=None):
     """Price explicit copies from or to the stage's physical KV residence."""
     rank_count = stage.scenario.parallelism.tp * stage.scenario.parallelism.dp
     lanes = getattr(report, "expert_residency_by_lane", ()) or (report.residency,)
@@ -677,7 +758,7 @@ def _kv_endpoint(hw, stage, report, sizes, *, writes, floor_resources=None, comp
             merge_resource_max(floor_resources, transfer_memory_floor(hw, transfers))
         lane_ranks = rank_count / len(lanes)
         elapsed, joules, timing = _kv_rank_copy(
-            hw, transfers, report, lane_ranks, absent, label=f"stage {stage.name} KV handoff")
+            hw, transfers, report, lane_ranks, absent, label=f"stage {stage.name} KV handoff", heat_j=heat_j)
         if joules is not None:
             peak_j = max(peak_j, joules / lane_ranks)
         seconds = maximum(seconds, elapsed)
@@ -687,16 +768,23 @@ def _kv_endpoint(hw, stage, report, sizes, *, writes, floor_resources=None, comp
     return (seconds, energy, peak_j if energy is not None else None) if include_rank_peak else (seconds, energy)
 
 
-def _kv_rank_copy(hw, direct, report, rank_count, missing, *, label):
+def _kv_rank_copy(hw, direct, report, rank_count, missing, *, label, heat_j=None):
     acc = with_staging(hw, direct)
     backend = Fields()
     from noblewoods.serving_transport import price_tensor_wires
 
-    service, placed_energy_j = price_tensor_wires(hw, acc, backend)
+    service, placed_energy_j = price_tensor_wires(hw, acc, backend, heat_j=heat_j)
     energy = rank_count * placed_energy_j
+    fabric = hw.meta.get("fabric", {})
+    carrier = (fabric.get("carrier_link") or {}).get("from")
     for level in hw.memory:
-        for value in copy_energy_terms(hw, level, acc.get(level.name, {}).values(), backend, missing):
+        for component, node, value in copy_energy_parts(hw, level, acc.get(level.name, {}).values(), backend, missing):
             energy = nullable_sum(energy, rank_count * value * PJ if value is not None else None)
+            if heat_j is not None and value:
+                if component == "controller":
+                    host = fabric.get("memory", {}).get(level.name, {}).get("host")
+                    node = carrier if carrier and host == carrier else hw.compute[0].name
+                heat_j[node] += value * PJ
     enabled = report.options.get("include_latency", DEFAULT_INCLUDE_LATENCY)
     paths = memory_paths(hw, acc, backend) if enabled else ()
     if hw.meta.get("range_memory_delays"):
@@ -708,16 +796,21 @@ def _kv_rank_copy(hw, direct, report, rank_count, missing, *, label):
 
 
 def _transfers(rows, paths, stages, workloads, partitions, requests, *,
-               proposal_stage=None, lookahead=None, reports=None, pools=None, buffers=None, kv_payload=None, pipeline_reports=None):
-    def pace(stage, seconds, peak_j, label):
+               proposal_stage=None, lookahead=None, reports=None, pools=None, buffers=None, kv_payload=None,
+               pipeline_reports=None, pipeline_chips=None, layer_simulation=False):
+    def pace(stage, seconds, peak_j, label, *, physical_report=None, record=True):
         if not uses:
             return seconds
         pool = pools[stage.pool]
-        report = reports[stage.name]
-        reserve = pool.transport_power.reserve_w if pool.transport_power else 0.0
-        paced = copy_seconds(pool.hardware, report, seconds, peak_j, label, additional_idle_w=reserve)
-        if paced > seconds:
-            throttled.append({"phase": label, "cap_w_per_rank": report.power_limit_w,
+        report = physical_report if physical_report is not None else reports[stage.name]
+        power = pool.transport_power
+        reserve = power.reserve_w if power else 0.0
+        limit = (power.limit_w if layer_simulation and stage.name in (pipeline_reports or {})
+                 and power and power.scope == "step" else None)
+        paced = copy_seconds(pool.hardware, report, seconds, peak_j, label,
+                             additional_idle_w=reserve, board_limit_w=limit)
+        if record and paced > seconds:
+            throttled.append({"phase": label, "cap_w_per_rank": limit or report.power_limit_w,
                               "added_s_per_call": paced - seconds})
         return paced
 
@@ -725,7 +818,7 @@ def _transfers(rows, paths, stages, workloads, partitions, requests, *,
         pool = pools[stage.pool]
         return leg.peak_rank_energy_j if "serving_adapter_idle_w" in pool.hardware.meta else leg.energy_j
 
-    def kv_leg(stage, sizes, *, writes, floor_resources, completions, missing):
+    def kv_leg(stage, sizes, *, writes, floor_resources, completions, missing, ownership=None):
         physical = (pipeline_reports or {}).get(stage.name)
         if physical is None:
             physical = [reports[stage.name]]
@@ -742,14 +835,19 @@ def _transfers(rows, paths, stages, workloads, partitions, requests, *,
             if covered.intersection(owned):
                 raise ValueError(f"stages.{stage.name}.workload.pipeline: duplicate KV handoff ownership")
             covered.update(owned)
+            if ownership is not None:
+                groups = (pipeline_chips or {}).get(stage.name)
+                chips = tuple(groups[index]) if groups else tuple(range(rank_count))
+                ownership.update(dict.fromkeys(owned, chips))
             floors = {}
             delay, joules, peak = _kv_endpoint(pools[stage.pool].hardware, stage, report, owned, writes=writes,
                                           floor_resources=floors, completions=completions, missing=missing, include_rank_peak=True)
             label = f"{stage.name} KV {'write' if writes else 'read'}"
             peak = peak if "serving_adapter_idle_w" in pools[stage.pool].hardware.meta else scale(joules, 1 / rank_count)
-            paced = pace(stage, delay, peak, label)
+            physical_report = report if ownership is not None or layer_simulation else None
+            paced = pace(stage, delay, peak, label, physical_report=physical_report)
             seconds += paced
-            legs.append((paced, peak))
+            legs.append((paced, peak, report) if layer_simulation else (paced, peak))
             energy = nullable_sum(energy, joules)
             floor_resources.update({f"pipeline-stage-{index}:{key}" if len(physical) > 1 else key: row
                                     for key, row in floors.items()})
@@ -769,6 +867,10 @@ def _transfers(rows, paths, stages, workloads, partitions, requests, *,
     for cfg in rows:
         source, target = stages[cfg["from"]], stages[cfg["to"]]
         tensor = cfg["tensor"]
+        link_name = cfg["link"]
+        path = paths[link_name]
+        sharded = "chip_links" in path
+        chip_messages = None
         source_copy = target_copy = source_energy = target_energy = float()
         source_floor, target_floor = {}, {}
         source_completion, target_completion = [], []
@@ -791,13 +893,16 @@ def _transfers(rows, paths, stages, workloads, partitions, requests, *,
                                       lambda: _payload_kv(source, target, workloads[source.name], prefix))
             messages = [sum(sizes.values())]
             uses = requests["prefill_fraction"]
+            source_owners, target_owners = {}, {}
             if pipeline_reports:
                 source_copy, source_energy, source_legs = kv_leg(
                     source, sizes, writes=False, floor_resources=source_floor,
-                    completions=source_completion, missing=source_missing)
+                    completions=source_completion, missing=source_missing,
+                    ownership=source_owners if sharded else None)
                 target_copy, target_energy, target_legs = kv_leg(
                     target, sizes, writes=True, floor_resources=target_floor,
-                    completions=target_completion, missing=target_missing)
+                    completions=target_completion, missing=target_missing,
+                    ownership=target_owners if sharded else None)
             else:
                 source_hw, target_hw = pools[source.pool].hardware, pools[target.pool].hardware
                 source_copy, source_energy, source_peak_j = _kv_endpoint(
@@ -814,11 +919,20 @@ def _transfers(rows, paths, stages, workloads, partitions, requests, *,
                 target_copy = pace(target, target_copy, target_peak_j, f"{target.name} KV write")
                 source_legs.append((source_copy, source_peak_j))
                 target_legs.append((target_copy, target_peak_j))
+            if sharded:
+                from noblewoods.serving_shards import kv_chip_messages
+
+                count = len(path["chip_links"])
+                if not pipeline_reports:
+                    source_owners = target_owners = dict.fromkeys(sizes, tuple(range(count)))
+                chip_messages = kv_chip_messages(sizes, source_owners, target_owners, count, link_name)
         elif tensor == "activation":
             boundaries = _activation_payload(source, target, partitions)
             copies = target.scenario.parallelism.dp * target.scenario.parallelism.tp
             per_sender = ceil(target.scenario.parallelism.tp / source.scenario.parallelism.tp)
             messages = [sum(t.bytes for t in values) * copies for values in boundaries]
+            if sharded:
+                chip_messages = [tuple(size / copies for size in messages)] * copies
             uses = requests["decode_tokens"] if source.scenario.phase == "decode" else requests["prefill_fraction"]
             for tensors in boundaries:
                 sent = [BufferCopy(t.name, t.bytes, copies, per_sender) for t in tensors]
@@ -857,50 +971,113 @@ def _transfers(rows, paths, stages, workloads, partitions, requests, *,
             messages = [read.wire_bytes]
         else:
             raise ValueError("tokens and logits transfers require the speculative policy")
-        link_name = cfg["link"]
-        path = paths[link_name]
         total_bytes = sum(messages)
         from noblewoods.range_transport import endpoint_cost_records, message_cost_records, message_leg
 
-        wire = message_leg(path, total_bytes, len(messages))
-        time = labelled(wire.hold_s, f"serving link:{link_name}")
-        completion = labelled(wire.completion_s, f"serving link completion:{link_name}")
-        energy = wire.dynamic_j
-        wire_missing = [f"links.{link_name}.energy_pj_per_bit"] if energy is None else []
         source_buffer_energy, target_buffer_energy = source_energy, target_energy
         source_adapter = path["endpoints"][source.pool]
         target_adapter = path["endpoints"][target.pool]
-        first = source_adapter.cost(total_bytes, len(messages), message_sizes=messages)
-        last = target_adapter.cost(total_bytes, len(messages), message_sizes=messages)
-        wire_seconds = time
         source_report, target_report = reports[source.name], reports[target.name]
         source_idle = adapter_standby(pools[source.pool].hardware, source_adapter, source_report)
         target_idle = adapter_standby(pools[target.pool].hardware, target_adapter, target_report)
-        # A single rank's adapter may carry the whole payload.
-        first = replace(first, seconds=pace(source, first.seconds, first.energy_j, f"{source.name} send adapter"))
-        last = replace(last, seconds=pace(target, last.seconds, last.energy_j, f"{target.name} receive adapter"))
-        power_failures = []
+        shard_rows = []
+        if sharded:
+            from noblewoods.serving_shards import price_shards
+
+            by_pool = {source.pool: source, target.pool: target}
+            reports_by_chip = {
+                stage.pool: {chip: report for chips, report in zip(
+                    (pipeline_chips or {}).get(stage.name, ()), (pipeline_reports or {}).get(stage.name, ()), strict=True)
+                             for chip in chips}
+                for stage in (source, target)}
+
+            def pace_chip(pool, chip, seconds, joules):
+                stage = by_pool[pool]
+                return pace(stage, seconds, joules, f"{stage.name} chip {chip} adapter",
+                            physical_report=reports_by_chip[pool].get(chip))
+
+            wire, first, last, shard_rows, range_costs = price_shards(
+                path, source.pool, target.pool, chip_messages, pace=pace_chip)
+            messages_per_call = sum(row["messages_per_call"] for row in shard_rows)
+            range_costs = {term: {key: value if key == "installed_w" else value * uses
+                                  for key, value in fields.items()}
+                           for term, fields in range_costs.items()}
+        else:
+            wire = message_leg(path, total_bytes, len(messages))
+            first = source_adapter.cost(total_bytes, len(messages), message_sizes=messages)
+            last = target_adapter.cost(total_bytes, len(messages), message_sizes=messages)
+            # A single rank's adapter may carry the whole payload.
+            send_label = f"{source.name} send adapter"
+            receive_label = f"{target.name} receive adapter"
+            pace(source, first.seconds, first.energy_j, send_label)
+            pace(target, last.seconds, last.energy_j, receive_label)
+            first = pace_adapter(first, pace(source, 0.0, first.energy_j, send_label, record=False))
+            last = pace_adapter(last, pace(target, 0.0, last.energy_j, receive_label, record=False))
+            messages_per_call = len(messages)
+            range_costs = message_cost_records(path, wire, len(messages), uses) if path.get("range_costs") else {}
+        time = wire_seconds = labelled(wire.hold_s, f"serving link:{link_name}")
+        completion = labelled(wire.completion_s, f"serving link completion:{link_name}")
+        energy = wire.dynamic_j
+        wire_missing = [f"links.{link_name}.energy_pj_per_bit"] if energy is None else []
+        power_failures, power_unverified = [], []
+        streaming = not sharded and bool(first.stream_s or last.stream_s)
+        wire_stream = tuple(size / path["bandwidth_bytes_per_s"] for size in messages)
+        if streaming:
+            stream_hold, _ = adapter_pipeline(wire_stream, first, last)
+            shared, send_boundary, receive_boundary = streamed_handoff(wire_stream, wire.hold_s, first, last)
+            time = labelled(shared, f"serving link:{link_name}")
+            adapter_startup = send_boundary + receive_boundary
+
+        def pipeline_time(send, receive):
+            hold, startup = adapter_pipeline(wire_stream, send, receive)
+            return hold + startup
         if uses:
             for stage, copies, adapter_leg in ((source, source_legs, first), (target, target_legs, last)):
                 power = pools[stage.pool].transport_power
-                if power is None or not reports[stage.name].feasible:
+                if power is None:
+                    continue
+                if reason := power.overlap_reason(link_name):
+                    power_unverified.append(reason)
+                if not reports[stage.name].feasible:
                     continue
                 static = idle_board_watts(reports[stage.name])
                 label = f"pool {stage.pool}, link {cfg['link']}"
-                checks = [power.check(static, seconds, joules, f"{label} memory copy", memory_copy=True)
-                          for seconds, joules in copies]
-                checks.append(power.check(static, adapter_leg.seconds, adapter_leg.energy_j, f"{label} adapter"))
-                if not cfg["overlap"]:
-                    checks.append(power.check(static, wire_seconds, energy, f"{label} wire", wire=cfg["link"]))
+                checks = [power.check(idle_board_watts(physical[0]) if physical else static,
+                                      seconds, joules, f"{label} memory copy", memory_copy=True)
+                          for seconds, joules, *physical in copies]
+                if sharded:
+                    side = "source" if stage is source else "target"
+                    for row in shard_rows:
+                        adapter = row[f"{side}_adapter"]
+                        chip = f"{label} chip {row['chip']}"
+                        physical = reports_by_chip[stage.pool].get(row["chip"], reports[stage.name])
+                        chip_static = idle_board_watts(physical)
+                        checks.append(power.check(chip_static, adapter["seconds"], adapter["energy_j"], f"{chip} adapter"))
+                        if not cfg["overlap"]:
+                            checks.append(power.check(chip_static, row["wire_hold_s_per_call"], row["wire_j_per_call"],
+                                                      f"{chip} wire", wire=link_name))
+                elif adapter_leg.stream_s:
+                    if cfg["overlap"] and power.overlap_reason(link_name):
+                        checks.append(power.check(static, adapter_leg.seconds, adapter_leg.energy_j, f"{label} adapter"))
+                    else:
+                        checks.append(power.check_stream(static, adapter_leg, path, f"{label} adapter and wire stream",
+                                                         wire=link_name))
+                else:
+                    checks.append(power.check(static, adapter_leg.seconds, adapter_leg.energy_j, f"{label} adapter"))
+                    if not cfg["overlap"]:
+                        checks.append(power.check_wire(static, path, messages, f"{label} wire", wire=link_name))
                 power_failures.extend(reason for reason in checks if reason)
         send, receive = first.seconds, last.seconds
         source_copy = (labelled(source_copy, f"serving resident copy:{link_name!r}:{source.pool!r}:{source.name!r}:source")
                        + labelled(first.seconds, f"serving adapter:{link_name!r}:{source.pool!r}"))
         target_copy = (labelled(target_copy, f"serving resident copy:{link_name!r}:{target.pool!r}:{target.name!r}:target")
                        + labelled(last.seconds, f"serving adapter:{link_name!r}:{target.pool!r}"))
-        active = source_copy + (time + completion) + target_copy
-        # Propagation changes readiness while the wire and pool adapters are free.
-        occupied = source_copy + time + target_copy
+        adapter_seconds = adapter_startup if streaming else send + receive
+        overlap_credit = send + receive - adapter_seconds if streaming else 0.0
+        # Saturation reserves each stage separately. Completion reuses the
+        # shared stream once, bounded by the slowest member of each message.
+        occupied = source_copy + time + target_copy - overlap_credit if streaming else source_copy + time + target_copy
+        active = occupied + completion if streaming else source_copy + (time + completion) + target_copy
         source_adapter_energy = first.energy_j + source_idle * occupied
         source_energy = nullable_sum(source_energy, source_adapter_energy)
         target_adapter_energy = last.energy_j + target_idle * occupied
@@ -909,37 +1086,68 @@ def _transfers(rows, paths, stages, workloads, partitions, requests, *,
             "range_retimed_wire": bool(path.get("range_costs")),
             "wire_hold_s_per_request": time * uses,
             "wire_completion_delay_s_per_request": wire.completion_s * uses,
-            "range_costs": message_cost_records(path, wire, len(messages), uses) if path.get("range_costs") else {},
+            "range_costs": range_costs,
         }
         endpoint_costs = endpoint_cost_records((*source_completion, *target_completion), uses)
         if endpoint_costs:
             range_wire.setdefault("range_costs", {}).update(endpoint_costs)
         transfer_energy = nullable_sum(energy, source_energy, target_energy)
-        adapter_clock = adapter_handoff_model(active, transfer_energy, {
+        adapter_clock = None if sharded else adapter_handoff_model(active, transfer_energy, {
             "source": (source_adapter, first, source_idle), "target": (target_adapter, last, target_idle)},
-            occupied_s=float(occupied))
+            occupied_s=float(occupied), pipeline_time=pipeline_time if streaming else None)
         wire_resource = f"link:{cfg['link']}:{source.pool}>{target.pool}"
-        floor_resources = directed_transfer_resource(wire_resource, total_bytes, path["bandwidth_bytes_per_s"])
-        for side, stage, adapter, buffers_ in (("source", source, source_adapter, source_floor),
-                                                ("target", target, target_adapter, target_floor)):
-            ranks = stage.scenario.parallelism.tp * stage.scenario.parallelism.dp
-            floor_resources.update(directed_transfer_resource(f"{side}:adapter:{adapter.name}", total_bytes,
-                                                               ranks * adapter.effective_bandwidth_bytes_per_s))
+        floor_resources = {}
+        if sharded:
+            for row in shard_rows:
+                chip, payload = row["chip"], row["bytes_per_call"]
+                floor_resources.update(directed_transfer_resource(
+                    f"{wire_resource}:chip/{chip}", payload, row["installed_bytes_per_s"]))
+                for side, pool in (("source", source.pool), ("target", target.pool)):
+                    floor_resources.update(directed_transfer_resource(
+                        f"{side}:adapter:{link_name}:chip/{chip}", payload, row["adapter_bytes_per_s"][pool]))
+        else:
+            floor_resources.update(directed_transfer_resource(wire_resource, total_bytes, path["bandwidth_bytes_per_s"]))
+            for side, stage, adapter in (("source", source, source_adapter), ("target", target, target_adapter)):
+                ranks = stage.scenario.parallelism.tp * stage.scenario.parallelism.dp
+                floor_resources.update(directed_transfer_resource(f"{side}:adapter:{adapter.name}", total_bytes,
+                                                                   ranks * adapter.effective_bandwidth_bytes_per_s))
+        for side, buffers_ in (("source", source_floor), ("target", target_floor)):
             floor_resources.update({f"{side}:{name}": {**row, "resource": f"{side}:{row['resource']}"}
                                     for name, row in buffers_.items()})
-        transfer_floor = summarize(floor_resources, scope="One materialized transfer call with overlap across legs.")
+        transfer_floor = summarize(floor_resources, scope="Lower bound for one transfer call from resident "
+                                                          "source to resident destination.")
         timing_enabled = reports[source.name].options.get("include_latency", DEFAULT_INCLUDE_LATENCY)
         timing_unknown = [f"links.{cfg['link']}.{stage}" for stage in path["timing_unknown"]] if timing_enabled else []
         link_completion = {"status": "incomplete", "missing": timing_unknown,
                            "added_kernel_s": 0.0} if timing_unknown and messages else None
+        physical = {key: path[key] for key in (
+            "bandwidth_bytes_per_s", "effective_bandwidth_bytes_per_s", "energy_pj_per_bit", "attachment",
+            "latency_s", "propagation_s", "length_mm", "source", "assumptions")}
+        if sharded:
+            from noblewoods.serving_shards import installed_bundle
+
+            physical.update(
+                **installed_bundle(path),
+                effective_bandwidth_bytes_per_s=total_bytes / active if active else None,
+                wire_payload_bytes_per_s=total_bytes / time if time else None,
+                energy_pj_per_bit=None if energy is None or not total_bytes else energy / (total_bytes * BITS_PER_BYTE * PJ),
+                placed_shards=shard_rows,
+            )
         output.append({
             **range_wire, **cfg, "source_pool": source.pool, "target_pool": target.pool, "bytes_per_call": total_bytes,
-            "messages_per_call": len(messages), "calls_per_request": uses,
+            "messages_per_call": messages_per_call, "calls_per_request": uses,
             "seconds_per_call": active, "seconds_per_request": active * uses,
             "energy_j_per_request": scale(transfer_energy, uses),
-            "link_seconds_per_request": wire_seconds * uses, "link_energy_j_per_request": scale(energy, uses),
+            "link_seconds_per_request": time * uses, "link_energy_j_per_request": scale(energy, uses),
             "source_copy_s_per_request": source_copy * uses, "target_copy_s_per_request": target_copy * uses,
-            "adapter_s_per_request": (send + receive) * uses,
+            "adapter_s_per_request": adapter_seconds * uses,
+            # A streaming endpoint stays engaged with its message for the whole
+            # wire hold, with or without overlap: its FIFO paces it to the
+            # slowest member and holds the message until the wire releases it.
+            **({"adapter_stream_overlap_s_per_request": overlap_credit * uses,
+                **{f"{side}_wire_block_s_per_request": (time - sum(endpoint.stream_s)) * uses
+                   for side, endpoint in (("source", first), ("target", last)) if endpoint.stream_s},
+                "stream_bandwidth_bytes_per_s": total_bytes / stream_hold} if streaming else {}),
             "source_copy_j_per_request": scale(source_energy, uses), "target_copy_j_per_request": scale(target_energy, uses),
             "source_buffer_j_per_request": scale(source_buffer_energy, uses),
             "target_buffer_j_per_request": scale(target_buffer_energy, uses),
@@ -948,7 +1156,8 @@ def _transfers(rows, paths, stages, workloads, partitions, requests, *,
                                    if paths}} if uses and (source_missing or target_missing or wire_missing) else {}),
             "source_adapter_j_per_request": source_adapter_energy * uses,
             "target_adapter_j_per_request": target_adapter_energy * uses,
-            "source_adapter": source_adapter.to_dict(), "target_adapter": target_adapter.to_dict(),
+            **({"adapter_templates": {"source": source_adapter.to_dict(), "target": target_adapter.to_dict()}}
+               if sharded else {"source_adapter": source_adapter.to_dict(), "target_adapter": target_adapter.to_dict()}),
             **({"adapter_clock_handoff": adapter_clock} if adapter_clock else {}),
             **({"power_pacing": throttled} if throttled else {}),
             "physical_floor": transfer_floor,
@@ -956,15 +1165,16 @@ def _transfers(rows, paths, stages, workloads, partitions, requests, *,
             "endpoint_memory_events": {"source": source_completion, "target": target_completion},
             "unknown_network_stages": dict.fromkeys(timing_unknown),
             **({"power_infeasibility_reasons": list(dict.fromkeys(power_failures))} if power_failures else {}),
-            **{key: path[key] for key in ("bandwidth_bytes_per_s", "effective_bandwidth_bytes_per_s",
-                                        "energy_pj_per_bit", "attachment",
-                                        "latency_s", "propagation_s", "length_mm", "source", "assumptions")},
-            **{key: path[key] for key in ("length_source", "endpoint_placements", "link_circuits") if key in path},
+            **({"power_unverified_reasons": list(dict.fromkeys(power_unverified))} if power_unverified else {}),
+            **physical,
+            **{key: path[key] for key in ("length_source", "endpoint_placements", "link_circuits", "transceiver")
+               if key in path and (key != "transceiver" or not sharded)},
         })
     return output
 
 
-def _finish(policy, stages, transfers, tokens, pools, detail, assumptions, extra=None, *, terminal_output=False):
+def _finish(policy, stages, transfers, tokens, pools, detail, assumptions, extra=None, *,
+            terminal_output=False, adapter_idle_in_stages=None, joint_thermal=None):
     pools_busy, links_busy = defaultdict(float), defaultdict(float)
     for stage in stages:
         pools_busy[stage["pool"]] += stage["service_seconds_per_request"]
@@ -973,9 +1183,10 @@ def _finish(policy, stages, transfers, tokens, pools, detail, assumptions, extra
         for side in ("source", "target"):
             endpoint = tr[f"{side}_pool"]
             pools_busy[endpoint] += tr[f"{side}_copy_s_per_request"]
-            if not tr["overlap"]:
-                # Nonoverlapped DMA also holds each endpoint during wire transfer.
-                pools_busy[endpoint] += tr["link_seconds_per_request"]
+            # Nonoverlapped DMA also holds each endpoint during wire transfer,
+            # and a streaming endpoint is held for its message in either mode.
+            pools_busy[endpoint] += tr.get(f"{side}_wire_block_s_per_request",
+                                           0.0 if tr["overlap"] else tr["link_seconds_per_request"])
     busy = {
         **{f"pool {p}": seconds / pools[p].replicas for p, seconds in pools_busy.items()},
         **{f"link {name}": seconds for name, seconds in links_busy.items()},
@@ -1007,12 +1218,27 @@ def _finish(policy, stages, transfers, tokens, pools, detail, assumptions, extra
         stage_idle = [stage for stage in stages if stage["pool"] == name
                       and any(term.startswith("static:serving_adapter:")
                               for term in (stage["constraints"].get("energy_j_per_rank") or {}))]
-        if not stage_idle:
+        if not stage_idle and name not in (adapter_idle_in_stages or {}):
             continue
-        included = watts * sum(stage["service_seconds_per_request"] * stage["active_ranks"] for stage in stage_idle)
-        actual = watts * pool.hardware.system.chips * pool.replicas * service
+        if adapter_idle_in_stages is None:
+            included_active = watts * sum(stage["service_seconds_per_request"] * stage["active_ranks"]
+                                           for stage in stage_idle)
+            included_idle = sum((stage["constraints"].get("thermal", {}).get("energy_balance", {})
+                                 .get("installed_idle_adapter_j", float())) * stage["calls_per_request"]
+                                for stage in stages if stage["pool"] == name)
+            included = included_active + included_idle
+        else:
+            included = adapter_idle_in_stages.get(name, float())
+        per_chip = pool.hardware.meta.get("serving_adapter_idle_w_by_chip", {})
+        if per_chip:
+            installed = [sum(per_chip[port][chip] if port in per_chip else power for port, power in adapters.items())
+                         for chip in range(pool.hardware.system.chips)]
+            actual = sum(installed) * pool.replicas * service
+        else:
+            actual = watts * pool.hardware.system.chips * pool.replicas * service
         installed_idle[name] = {"watts_per_rank": watts, "energy_j_per_request": actual,
-                                "in_stage_energy_j_per_request": included}
+                                "in_stage_energy_j_per_request": included,
+                                **({"watts_by_chip": installed} if per_chip else {})}
         if energy is not None:
             energy += actual - included
     if installed_idle:
@@ -1023,13 +1249,31 @@ def _finish(policy, stages, transfers, tokens, pools, detail, assumptions, extra
     active = [stage for stage in stages if stage["calls_per_request"]]
     transfer_failures = list(dict.fromkeys(reason for row in transfers
                                           for reason in row.get("power_infeasibility_reasons", ())))
-    verified = all(stage["feasible"] is not None for stage in active)
+    transfer_unverified = list(dict.fromkeys(reason for row in transfers
+                                            for reason in row.get("power_unverified_reasons", ())))
+    verified = not transfer_unverified and all(stage["feasible"] is not None for stage in active)
     feasible = False if transfer_failures or any(stage["feasible"] is False for stage in active) else True if verified else None
     reasons = [f"{stage['name']}: {reason}" for stage in active
                for reason in stage["infeasibility_reasons"]]
+    thermal_gap = (any(physical_thermal(pool.hardware) for pool in pools.values())
+                   and (joint_thermal is None or joint_thermal["status"] != "within modeled junction limit")
+                   and (len(active) != 1 or bool(transfers) or active[0]["calls_per_request"] != 1
+                        or active[0]["constraints"].get("thermal", {}).get("status") != "within modeled junction limit"))
+    nominal_candidate = (thermal_gap and feasible is not False and all(
+        stage["feasible"] is True or stage.get("nominal_feasible")
+        or stage["constraints"].get("expert_routing", {}).get("nominal_feasible")
+        for stage in active))
+    repeated_thermal = joint_thermal or {}
+    if thermal_gap:
+        repeated_thermal = repeated_thermal or {
+            "status": "unqualified joint schedule",
+            "scope": "Co-resident, repeated, transfer and idle heat loads have no joint thermal qualification.",
+        }
+        if feasible is True:
+            feasible = None
     from noblewoods.fixed_operation_time import aggregate
 
-    fixed = aggregate(((row.get("timing_weight", row["calls_per_request"]), row.get("fixed_operation_time"))
+    timing = aggregate(((row.get("timing_weight", row["calls_per_request"]), row.get("fixed_operation_time"))
                        for row in stages), transfers)
 
     missing = [f"stages.{stage['name']}.{path}" for stage in active
@@ -1037,9 +1281,14 @@ def _finish(policy, stages, transfers, tokens, pools, detail, assumptions, extra
     missing.extend(f"transfers.{row['from']}.{row['to']}.{side}.{path}" for row in transfers
                    if row.get("calls_per_request", row.get("seconds_per_request"))
                    for side, paths in row.get("missing_energy", {}).items() for path in paths)
+    if joint_thermal and (energy_gap := joint_thermal.get("request_energy_unavailable_reason")):
+        missing.append(energy_gap)
+        assumptions = tuple(
+            "The joint ledger resolves scheduled dynamic energy. " + energy_gap
+            if item == _serving_assumptions(transfers)[1] else item for item in assumptions)
     expert_status = {}
     precise = True
-    if any("feasibility_status" in stage for stage in active):
+    if transfer_unverified or any("feasibility_status" in stage for stage in active):
         precision_reasons = [f"{stage['name']}: {reason}" for stage in active
                              for reason in stage.get("precision_reasons", ())]
         completion_gaps = [f"{row['name'] if 'name' in row else row['link']}: physical completion unavailable: "
@@ -1054,12 +1303,22 @@ def _finish(policy, stages, transfers, tokens, pools, detail, assumptions, extra
         expert_status = {
             "feasibility_status": "unverified" if feasible is None else "feasible" if feasible else "infeasible",
             "unverified_reasons": list(dict.fromkeys([
-                *(f"{stage['name']}: {reason}" for stage in active for reason in stage.get("unverified_reasons", ())),
-                *completion_gaps])),
+                *(f"{stage['name']}: {reason}" for stage in active for reason in stage.get("unverified_reasons", ())
+                  if not thermal_gap or reason != stage["constraints"].get("thermal", {}).get("reason")),
+                *transfer_unverified, *completion_gaps])),
             "precision_status": "unverified" if not precise else "converged" if sampled else "exact",
             "precision_reasons": precision_reasons,
             **({"metrics_scope": "conditional routing estimate"} if feasible is True and not precise else {}),
         }
+    if thermal_gap:
+        expert_status.update(metrics_scope="unqualified thermal schedule",
+                             feasibility_status="infeasible" if feasible is False else "unverified")
+        expert_status.setdefault("precision_status", "exact")
+        expert_status.setdefault("precision_reasons", [])
+        if feasible is None:
+            expert_status.setdefault("unverified_reasons", []).append(repeated_thermal["scope"])
+    elif joint_thermal:
+        expert_status["metrics_scope"] = "joint thermal throughput with unavailable request energy"
     cache_rows = []
     for stage in active:
         if cache := stage.get("constraints", {}).get("hardware_cache"):
@@ -1079,16 +1338,22 @@ def _finish(policy, stages, transfers, tokens, pools, detail, assumptions, extra
                 transfer["hardware_cache_boundary"] = "Materialized transfer through backing storage, bypassing cache tags."
     return {
         "kind": "serving_graph", "stages": stages, "transfers": transfers,
-        **({"fixed_operation_time": fixed} if fixed else {}),
+        **({"fixed_operation_time": timing} if timing else {}),
         **({"range_port_costs": port_costs} if port_costs else {}),
+        **({"thermal": repeated_thermal} if repeated_thermal else {}),
         "schedule": {"policy": policy, "pool_seconds_per_request": dict(pools_busy),
                      "link_seconds_per_request": dict(links_busy), "expected_request_latency_s": latency,
-                     "throughput_interval_s": service if feasible or (product_pricing() and feasible is False) else None,
+                     "throughput_interval_s": (service if feasible or nominal_candidate
+                                               or (product_pricing() and feasible is False) else None),
                      **(extra or {})},
         **({"placed_adapter_idle": installed_idle} if installed_idle else {}),
         "results": {"tokens_per_s": tokens / service if feasible and precise and service else None,
                     "tokens_per_j": (tokens / energy if feasible and precise and energy is not None
                                      and float(energy) else None),
+                    **({"nominal_tokens_per_s": tokens / service if nominal_candidate and precise and service else None,
+                        "nominal_tokens_per_j": (tokens / energy if nominal_candidate and precise
+                                                 and energy is not None and float(energy) else None)}
+                       if thermal_gap else {}),
                     "tokens_per_request": tokens, "energy_j_per_request": energy,
                     **({"metric_coverage": {"request_energy": sorted(set(missing))}} if missing else {}),
                     "token_kind": "output" if terminal_output or any(s["phase"] == "decode" for s in stages) else "prompt",
@@ -1138,8 +1403,12 @@ def _prefill_fraction(requests, stages):
 def _prompt_chunk(stage, *, batch, prefix, width, last):
     from noblewoods.design import _workload
 
+    return _workload(stage.source, _prompt_scenario(stage.scenario, batch, prefix, width, last))
+
+
+def _prompt_scenario(scenario, batch, prefix, width, last):
     call = CallShape(prefix, width, last)
-    return _workload(stage.source, replace(stage.scenario, batch=batch, seq_len=call.position_stop, call=call))
+    return replace(scenario, batch=batch, seq_len=call.position_stop, call=call)
 
 
 def _terminal_prompt(stage, batch, length, chunk):
@@ -1168,12 +1437,14 @@ def _chunk_handoff_prefix(prompt, decode, length, chunk):
     from noblewoods.design import _workload
 
     def one_group(stage):
-        scenario = replace(stage.scenario, parallelism=replace(stage.scenario.parallelism, dp=1))
+        scenario = replace(stage.scenario, parallelism=replace(stage.scenario.parallelism, dp=1, microbatches=1))
         return replace(_handoff_geometry(stage), scenario=scenario)
 
     prompt, decode = one_group(prompt), one_group(decode)
-    source = _terminal_prompt(prompt, 1, length, chunk)
-    target = _workload(decode.source, replace(decode.scenario, seq_len=length, batch=1))
+    width = (length - 1) % chunk + 1
+    source = _workload(prompt.source, _prompt_scenario(_whole_model_scenario(prompt.scenario),
+                                                      1, length - width, width, True))
+    target = _workload(decode.source, replace(_whole_model_scenario(decode.scenario), seq_len=length, batch=1))
     return _payload_kv(prompt, decode, source, target)
 
 
@@ -1200,7 +1471,7 @@ def _whole_model_scenario(scenario):
     return replace(scenario, parallelism=replace(scenario.parallelism, pp=type(scenario.parallelism).pp))
 
 
-def _mapped_pipeline_call(stage, pool, contextual, options, detail):
+def _mapped_pipeline_call(stage, pool, contextual, options, detail, **residence):
     from noblewoods.layer_pipeline import pipeline_spec
     from noblewoods.pipeline_design import evaluate_pipeline
 
@@ -1208,11 +1479,11 @@ def _mapped_pipeline_call(stage, pool, contextual, options, detail):
     mapped = []
     point = evaluate_pipeline(pool.hardware, stage.source, contextual, spec,
                               _stage_options(pool, options), _stage_rules(stage, pool, options),
-                              detail=detail, mapped_reports=mapped)
+                              detail=detail, mapped_reports=mapped, **residence)
     return point, mapped
 
 
-def _pipeline_pool_residence(name, members, pool, points, mapped):
+def _pipeline_pool_residence(name, members, pool, points, mapped, *, reservations=None):
     """Share persistent tensors on identical rank owners and reuse sequential scratch."""
     layouts = [tuple(tuple(row["rank_ids"]) for row in points[stage.name]["constraints"]["stage_constraints"])
                for stage in members]
@@ -1237,10 +1508,15 @@ def _pipeline_pool_residence(name, members, pool, points, mapped):
                     scratch[record.level] += record.charged_bytes
                     continue
                 key = (_config_identity(stage.source), record.tensor, record.cls, record.fmt)
+                size = record.charged_bytes
+                if reservations is not None:
+                    home = reservations[stage.name][index].homes[index].get(record.tensor)
+                    if home is not None:
+                        size = home.bytes
                 prior = persistent.get(key)
                 if prior is not None and prior[0] != record.level:
                     raise ValueError(f"stages.{stage.name}.placement: {record.tensor} changes tiers in shared pool {name}")
-                persistent[key] = (record.level, max(prior[1] if prior else float(), record.charged_bytes))
+                persistent[key] = (record.level, max(prior[1] if prior else float(), size))
             capacities = points[stage.name]["constraints"]["stage_constraints"][index]["constraints"]["capacity_bytes"]
             for tier, cap in capacities.items():
                 working[tier] = max(working[tier], scratch[tier] + cap["reserved_scratch"] + cap["reserved_staging"])
@@ -1328,13 +1604,19 @@ def _ordinary(policy, stages, pools, edges, links, raw_schedule, options, detail
     layer_stages = {name for name, stage in reachable.items()
                     if uses_layer_schedule(pools[stage.pool].hardware, stage.scenario, stage.layer_pipeline)}
     trajectory_report, emission_timing, profile_capacity = {}, {}, {}
+    joint_thermal = None
     for name, stage in reachable.items():
         end_context = stage.scenario.seq_len
         if stage.scenario.phase == "decode":
             end_context = decode_shape.peak if decode_shape else end_context + decode_tokens - 1
         contexts[name] = replace(stage.scenario, seq_len=end_context)
         if name in layer_stages:
-            workload = _workload(stage.source, _whole_model_scenario(contexts[name]))
+            geometry = _whole_model_scenario(contexts[name])
+            if chunk and geometry.phase == "prefill":
+                width = (end_context - 1) % chunk + 1
+                contexts[name] = _prompt_scenario(contexts[name], geometry.batch, end_context - width, width, True)
+                geometry = replace(geometry, call=contexts[name].call)
+            workload = _workload(stage.source, geometry)
             workloads[name] = workload
             active[name] = workload
             continue
@@ -1363,7 +1645,7 @@ def _ordinary(policy, stages, pools, edges, links, raw_schedule, options, detail
                     for name, workload in active.items() if chunk and workload.phase == "prefill"
                     and workload.meta["call"]["cached_prefix"]]
     if (pool_plans is None and context == "growing" and gen is not None and gen.name in active
-        and not gen.source.is_fixed and not gen.partition):
+        and gen.name not in layer_stages and not gen.source.is_fixed and not gen.partition):
         from noblewoods.serving_context import DecodeShape, rotary_residence_contexts
 
         uses = decode_tokens - bool(chunk)
@@ -1384,7 +1666,7 @@ def _ordinary(policy, stages, pools, edges, links, raw_schedule, options, detail
                                                          lambda: _workload(stage.source, scenario))))
         pool_plans = _shared_stage_plans(ordinary, pools, active, options, independent_requests=False,
                                         include_single=context == "growing" or bool(chunk), variants=variants)
-    points, mapped = {}, {}
+    points, mapped, pipeline_reservations, pipeline_profiles = {}, {}, {}, {}
     window = None
     if (not layer_stages and not chunk and context == "final"
             and policy == "sequential" and fraction == 1 and (len(stages) > 1 or decode_tokens > 1)
@@ -1398,21 +1680,82 @@ def _ordinary(policy, stages, pools, edges, links, raw_schedule, options, detail
         stage = stages[name]
         pool = pools[stage.pool]
         if name in layer_stages:
-            point, physical = _mapped_pipeline_call(stage, pool, contexts[name], options, detail)
+            representative = contexts[name]
+            uses = decode_tokens - bool(chunk) if workload.phase == "decode" else fraction
+            scenarios = []
+            if chunk and workload.phase == "prefill":
+                scenarios = [_prompt_scenario(representative, representative.batch, prefix, chunk, False)
+                             for prefix in range(0, representative.call.cached_prefix, chunk)]
+                scenarios.append(representative)
+                uses = len(scenarios)
+            elif chunk and context == "growing":
+                from noblewoods.serving_context import DecodeShape
+
+                shape = decode_shape or DecodeShape(((stage.scenario.seq_len, decode_tokens),), True)
+                scenarios = [replace(representative, seq_len=shape.context(index)) for index in range(uses)]
+            residence_options = {}
+            if chunk:
+                pipeline_reservations[name] = {}
+                residence_options = dict(residence=pipeline_reservations[name], residence_scenarios=scenarios,
+                                         admission_scenario=replace(representative, call=None, parallelism=replace(
+                                             representative.parallelism, microbatches=1)))
+            point, physical = _mapped_pipeline_call(stage, pool, representative, options, detail, **residence_options)
             points[name], mapped[name] = point, physical
             reports[name] = max(physical, key=lambda report: sum(report.pipeline_idle_w.values()))
             raw = point["results"]
-            uses = decode_tokens if workload.phase == "decode" else fraction
             joules = raw["system_energy_j"]
-            rows.append({"name": name, "pool": stage.pool, "phase": workload.phase,
-                         "model": stage.source.ref, "partition": stage.partition,
-                         "seconds_per_call": raw["step_time_s"], "energy_j_per_call": joules,
-                         "calls_per_request": uses, "service_seconds_per_request": raw["step_time_s"] * uses,
-                         "energy_j_per_request": scale(joules, uses), "active_ranks": point["workload"]["active_ranks"],
-                         "installed_ranks_per_replica": pool.hardware.system.chips, "replicas": pool.replicas,
-                         "feasible": raw["feasible"], "constraints": point["constraints"],
-                         "infeasibility_reasons": point["constraints"]["infeasibility_reasons"],
-                         "layer_pipeline": raw["pipeline"], "evaluated_context": contexts[name].seq_len})
+            row = {"name": name, "pool": stage.pool, "phase": workload.phase,
+                   "model": stage.source.ref, "partition": stage.partition,
+                   "seconds_per_call": raw["step_time_s"], "energy_j_per_call": joules,
+                   "calls_per_request": uses, "service_seconds_per_request": raw["step_time_s"] * uses,
+                   "energy_j_per_request": scale(joules, uses), "active_ranks": point["workload"]["active_ranks"],
+                   "installed_ranks_per_replica": pool.hardware.system.chips, "replicas": pool.replicas,
+                   "feasible": raw["feasible"], "constraints": point["constraints"],
+                   "nominal_feasible": raw.get("nominal_tokens_per_s") is not None,
+                   "infeasibility_reasons": point["constraints"]["infeasibility_reasons"],
+                   "layer_pipeline": raw["pipeline"], "evaluated_context": representative.seq_len}
+            if scenarios:
+                evaluated = {representative: (point, physical)}
+                for shape in dict.fromkeys(scenarios):
+                    if shape != representative:
+                        evaluated[shape] = _mapped_pipeline_call(stage, pool, shape, options, False, **residence_options)
+                from noblewoods.fixed_operation_time import aggregate
+
+                pipeline_profiles[name] = evaluated.values()
+                timing = aggregate((1, evaluated[shape][0].get("fixed_operation_time")) for shape in scenarios)
+                if timing:
+                    row.update(fixed_operation_time=timing, timing_weight=1)
+                results = [evaluated[shape][0]["results"] for shape in scenarios]
+                seconds = [result["step_time_s"] for result in results]
+                profile_status = [result["feasible"] for result in results]
+                row.update(service_seconds_per_request=fsum(seconds),
+                           energy_j_per_request=nullable_sum(*(result["system_energy_j"] for result in results)),
+                           feasible=False if False in profile_status else None if None in profile_status else True,
+                           infeasibility_reasons=list(dict.fromkeys(reason for profile, _ in evaluated.values()
+                               for reason in profile["constraints"]["infeasibility_reasons"])))
+                if workload.phase == "prefill":
+                    row["prompt_chunks"] = [{"cached_prefix": shape.call.cached_prefix,
+                                             "query_tokens": shape.call.query_tokens,
+                                             "emit_logits": shape.call.emit_logits, "seconds": span} for shape, span in zip(scenarios, seconds, strict=True)]
+                else:
+                    row["first_decode_seconds"] = seconds[0]
+                    emission_timing = {n: fsum(seconds[:n - 1]) / (n - 1) if n > 1 else None
+                                       for n in sorted(set(output_lengths or (decode_tokens,)))}
+                    trajectory_report = {"method": "exact layer-pipeline profiles", "decode_calls": len(scenarios),
+                                         "profile_count": len(set(scenarios)), "evaluated_contexts": len(evaluated),
+                                         "contexts": [shape.seq_len for shape in scenarios], "seconds": seconds}
+                    if validate_sum:
+                        exact = (row["service_seconds_per_request"], row["energy_j_per_request"])
+                        trajectory_report["exact_sum_validation"] = {
+                            "profile_count": len(scenarios), **sum_error(exact, exact),
+                            "segments": [{"step_start": index, "step_stop": index + 1,
+                                          **sum_error((span, result["system_energy_j"]),
+                                                      (span, result["system_energy_j"]))}
+                                         for index, (span, result) in enumerate(zip(seconds, results, strict=True))],
+                        }
+            if chunk and point.get("fixed_operation_time") and not row.get("fixed_operation_time"):
+                row["fixed_operation_time"] = point["fixed_operation_time"]
+            rows.append(row)
             if detail:
                 details[name] = point
             continue
@@ -1424,6 +1767,20 @@ def _ordinary(policy, stages, pools, edges, links, raw_schedule, options, detail
             stage_options = {**stage_options, "_cache_window": window, "_cache_namespace": name,
                              "_cache_shared_allocations": allocations}
         uses = decode_tokens - bool(chunk) if workload.phase == "decode" else fraction
+        capture_joint = (context == "growing" and workload.phase == "decode" and uses > 1
+                         and len(stages) == len(pools) == pool.replicas == 1 and not live_edges
+                         and decode_shape is None and not simulation_shapes
+                         and not product_pricing() and not workload.expert_program
+                         and physical_thermal(pool.hardware))
+        if capture_joint:
+            from noblewoods.serving_thermal import unqualified, unsupported_growing_decode
+
+            unsupported = unsupported_growing_decode(pool.hardware)
+            if unsupported:
+                joint_thermal = unqualified(unsupported)
+                capture_joint = False
+            else:
+                stage_options = {**stage_options, "_capture_scheduled_heat": True}
         # Consecutive identical calls share one cache. The first call starts
         # from the preceding stage's state. Under LRU the state after one more
         # identical call is the state every later call starts from.
@@ -1493,11 +1850,12 @@ def _ordinary(policy, stages, pools, edges, links, raw_schedule, options, detail
             rules = _stage_rules(stage, pool, options)
             stripe = pool.hardware.meta.get("fabric", {}).get("wafer_stitch", {}).get("region_stripe_bytes")
             boundaries = context_transitions(shape, uses, workload, rules, stripe)
-            bad, regimes, clocks, profiles = [], {}, {}, []
+            bad, regimes, clocks, profiles, joint_calls = [], {}, {}, [], {}
             missing_energy = False
+            unresolved_call = False
 
             def measure(index):
-                nonlocal missing_energy
+                nonlocal missing_energy, unresolved_call
                 length = shape.context(index)
                 if length == workload.seq_len:
                     report = call
@@ -1505,9 +1863,14 @@ def _ordinary(policy, stages, pools, edges, links, raw_schedule, options, detail
                     program = _workload(stage.source, replace(stage.scenario, seq_len=length))
                     profile_options = _stage_pool_options(pool_plans, stage, pool, program,
                                                           {**options, "provenance": False})
+                    if capture_joint:
+                        profile_options = {**profile_options, "_capture_scheduled_heat": True}
                     report = _stage_score(stage, pool, program, profile_options)
                     _merge_capacity(profile_capacity.setdefault(stage.pool, {}),
                                     _reserve_pool_capacity(pool, [(stage, report)]))
+                if capture_joint and hasattr(report, "_scheduled_heat"):
+                    joint_calls[index] = report
+                unresolved_call |= report.feasible is None
                 bad.extend(report.infeasibility_reasons)
                 if report.expert_routing is not None:
                     profiles.append(report.expert_status())
@@ -1525,14 +1888,40 @@ def _ordinary(policy, stages, pools, edges, links, raw_schedule, options, detail
             first, _ = trajectory.total(stop=1)
             row.update(service_seconds_per_request=seconds, first_decode_seconds=first,
                        energy_j_per_request=None if missing_energy else joules,
-                       feasible=False if bad else None if any(p["feasibility_status"] == "unverified"
-                                                              for p in profiles) else call.feasible,
+                       feasible=False if bad else None if unresolved_call or any(
+                           p["feasibility_status"] == "unverified" for p in profiles) else call.feasible,
                        infeasibility_reasons=list(dict.fromkeys(bad)))
+            if capture_joint:
+                from noblewoods.serving_thermal import qualify_growing_decode
+
+                if trajectory.evidence["method"] != "exact":
+                    joint_thermal = unqualified("Joint qualification needs an exact production service trajectory.")
+                elif row["feasible"] is True:
+                    if len(joint_calls) == uses:
+                        ordered = [joint_calls[index] for index in range(uses)]
+                        profile_capacity[stage.pool] = _reserve_pool_capacity(pool, [(stage, item) for item in ordered])
+                        joint_thermal = qualify_growing_decode(pool, ordered, seconds)
+                    else:
+                        joint_thermal = unqualified(
+                            "Joint qualification needs a placed heat trace and shared reservations for every call.")
+                for report in joint_calls.values():
+                    del report._scheduled_heat
+                joint_calls.clear()
             _combine_routing_status(row, profiles)
             if clocks:
                 row["clock_profiles"] = [clocks[length] for length in sorted(clocks)]
             trajectory_report = {"context_start": shape.context(0), "context_stop_inclusive": shape.context(uses - 1),
                                  "peak_context": workload.seq_len, **trajectory.evidence}
+            if joint_thermal:
+                from noblewoods.serving_thermal import ISOLATED_ENERGY_BASIS
+
+                row["energy_per_call_basis"] = "Isolated peak-context call at its steady operating point."
+                row["isolated_profile_energy_j_per_request"] = row["energy_j_per_request"]
+                row["energy_j_per_request"] = None
+                trajectory_report["energy_basis"] = (
+                    ISOLATED_ENERGY_BASIS if trajectory.evidence["method"] == "exact"
+                    else "Piecewise linear estimate from isolated calls at their respective steady operating points."
+                )
             if missing_energy:
                 redact_missing_energy(trajectory_report)
             emission_timing = {
@@ -1547,6 +1936,8 @@ def _ordinary(policy, stages, pools, edges, links, raw_schedule, options, detail
     payload_bytes_by_length = {}
     if live_edges and chunk and handoff_lengths is not None:
         prompt = stages[live_edges[0]["from"]]
+        # Population compilation assigns each continuing class evenly across DP groups.
+        # Its pooled live bytes therefore split evenly across the corresponding chip owners.
         payload = defaultdict(float)
         for length, count in handoff_lengths.items():
             sizes = _chunk_handoff_prefix(prompt, gen, length, chunk)
@@ -1554,7 +1945,10 @@ def _ordinary(policy, stages, pools, edges, links, raw_schedule, options, detail
             for name, size in sizes.items():
                 payload[name] += count * size
     transfer_rows = _transfers(live_edges, links, stages, workloads, partitions, requests,
-                               reports=reports, pools=pools, kv_payload=payload, pipeline_reports=mapped)
+                               reports=reports, pools=pools, kv_payload=payload, pipeline_reports=mapped,
+                               pipeline_chips={name: [row["rank_ids"] for row in point["constraints"]["stage_constraints"]]
+                                               for name, point in points.items()},
+                               layer_simulation=bool(simulation_shapes and layer_stages))
     if payload_bytes_by_length:
         transfer_rows[0]["live_bytes_per_sequence_by_prompt_length"] = payload_bytes_by_length
     if validate_sum and (validation := trajectory_report.get("exact_sum_validation")):
@@ -1565,7 +1959,8 @@ def _ordinary(policy, stages, pools, edges, links, raw_schedule, options, detail
         energy = fsum(energies) if None not in energies and validation["exact_energy_j"] is not None else None
         width = gen.scenario.batch
         validation["request" if width == 1 else "cohort"] = {
-            "width": width, "energy_basis": "full request" if width == 1 else "full physical cohort",
+            "width": width, "energy_basis": trajectory_report.get(
+                "energy_basis", "full request" if width == 1 else "full physical cohort"),
             **sum_error(
                 (seconds + validation["exact_seconds"],
                  energy + validation["exact_energy_j"] if energy is not None else None),
@@ -1581,7 +1976,15 @@ def _ordinary(policy, stages, pools, edges, links, raw_schedule, options, detail
                  {name: _reserve_pool_capacity(pools[name], items) for name, items in by_pool.items()})
     for pool_name in pipeline_pools:
         members = [stage for stage in stages.values() if stage.pool == pool_name]
-        residence[pool_name] = _pipeline_pool_residence(pool_name, members, pools[pool_name], points, mapped)
+        reservations = pipeline_reservations if all(member.name in pipeline_reservations for member in members) else None
+        residence[pool_name] = _pipeline_pool_residence(pool_name, members, pools[pool_name], points, mapped,
+                                                       reservations=reservations)
+        for member in members:
+            for point, physical in pipeline_profiles.get(member.name, ()):
+                capacity = _pipeline_pool_residence(pool_name, members, pools[pool_name],
+                                                    {**points, member.name: point}, {**mapped, member.name: physical},
+                                                    reservations=reservations)
+                _merge_capacity(residence[pool_name], capacity)
     if context == "growing" and not trajectory_report and not chunk:
         raise ValueError("schedule.requests.context_policy growing needs a decode stage")
     for name, sizes in profile_capacity.items():
@@ -1590,7 +1993,7 @@ def _ordinary(policy, stages, pools, edges, links, raw_schedule, options, detail
                           if not trajectory_report else
                           "Growing decode spends separate service at each mapped or estimated context.")
     if not trajectory_report and any(report.expert_routing is not None for report in reports.values()):
-        context_assumption = "Repeated decode uses the final-context call and its fixed placement for every output."
+        context_assumption = "Repeated decode uses the final-context call and its timing placement for every output."
     interleaving = {}
     if chunk:
         first = sum(row["service_seconds_per_request"] for row in rows if row["phase"] == "prefill")
@@ -1608,7 +2011,8 @@ def _ordinary(policy, stages, pools, edges, links, raw_schedule, options, detail
                     **({"decode_trajectory": trajectory_report, "tpot_by_output_length_s": emission_timing}
                        if trajectory_report else {}),
                     **({"interleaving": interleaving} if interleaving else {}),
-                  "decode_tokens_per_sequence": decode_tokens if gen else None}, terminal_output=bool(chunk))
+                  "decode_tokens_per_sequence": decode_tokens if gen else None},
+                   terminal_output=bool(chunk), joint_thermal=joint_thermal)
 
 
 def _declare_buffer(workload, buffer):
@@ -1874,9 +2278,9 @@ def _speculative(stages, pools, edges, links, schedule, options, detail):
                                     infeasibility_reasons=draft_row["infeasibility_reasons"])
     from noblewoods.fixed_operation_time import aggregate
 
-    fixed = aggregate((weight, report.fixed_operation_time) for weight, report in branches.values())
-    if fixed:
-        draft_row.update(fixed_operation_time=fixed, timing_weight=int(True))
+    timing = aggregate((weight, report.fixed_operation_time) for weight, report in branches.values())
+    if timing:
+        draft_row.update(fixed_operation_time=timing, timing_weight=int(True))
     draft_row["calls_per_request"] = lookahead + probability
     draft_row["seconds_per_call"] = draft_row["service_seconds_per_request"] / draft_row["calls_per_request"]
     draft_row["energy_j_per_call"] = (draft_row["energy_j_per_request"] / draft_row["calls_per_request"]
@@ -1913,6 +2317,8 @@ def _speculative(stages, pools, edges, links, schedule, options, detail):
                         estimate[key] = nullable_sum(estimate[key], scale(value, weight))
                 if failures := row.get("power_infeasibility_reasons"):
                     estimate.setdefault("power_infeasibility_reasons", []).extend(failures)
+                if unverified := row.get("power_unverified_reasons"):
+                    estimate.setdefault("power_unverified_reasons", []).extend(unverified)
                 for side, paths in row.get("missing_energy", {}).items():
                     by_side = estimate.setdefault("missing_energy", {})
                     by_side[side] = sorted(set(by_side.get(side, ())) | set(paths))
@@ -2076,7 +2482,7 @@ def _service_latency(point, slo, population=None):
         return raw.get("completion_latency_s", row["seconds_per_call"])
 
     first_microbatch = ttft
-    if layer_calls and not trajectory and population is None:
+    if layer_calls and not trajectory and not interleaving and population is None:
         decode = next((row for row in point["stages"] if row["phase"] == "decode"), None)
         prompt = next((row for row in point["stages"] if row["phase"] == "prefill"), None)
         decode_step = decode["seconds_per_call"] if decode else None
@@ -2324,8 +2730,6 @@ def evaluate_serving_config(data: Mapping[str, Any], root: Path, *, detail: bool
 
     layer_stages = [stage for stage in stages.values()
                     if uses_layer_schedule(pools[stage.pool].hardware, stage.scenario, stage.layer_pipeline)]
-    if layer_stages and "simulation" in schedule:
-        raise ValueError("schedule.simulation: layer-pipeline resource visits are unavailable to request simulation")
     if layer_stages and policy not in {"sequential", "pipeline"}:
         raise ValueError(f"schedule.policy: {policy} does not compile the input/output boundaries of a layer pipeline")
     if any(stage.partition for stage in layer_stages):
@@ -2340,12 +2744,16 @@ def evaluate_serving_config(data: Mapping[str, Any], root: Path, *, detail: bool
                           and layer_stages[0].scenario.parallelism.microbatches == 1
                           and layer_stages[0].scenario.parallelism.dp == 1
                           and layer_stages[0].scenario.parallelism.ep == 1)
-    if single_layer_route and not (isinstance(demand, dict) and "prompt_chunk_tokens" in demand):
+    if (single_layer_route and "simulation" not in schedule
+            and not (isinstance(demand, dict) and "prompt_chunk_tokens" in demand)):
         routed = layer_stages
-    elif layer_stages and isinstance(demand, dict) and (
-            demand.get("context_policy", "final") != "final"
-            or {"mix", "batches", "prompt_chunk_tokens"} & demand.keys()):
-        raise ValueError("schedule.requests: layer pipelines require scalar, unchunked calls at the final context")
+    elif layer_stages and isinstance(demand, dict):
+        if demand.get("context_policy", "final") != "final" and "prompt_chunk_tokens" not in demand:
+            raise ValueError("schedule.requests.context_policy: growing layer pipelines require prompt_chunk_tokens")
+        if "batches" in demand:
+            raise ValueError("schedule.requests.batches: layer pipelines require a scalar analytical batch")
+        if "mix" in demand and "simulation" not in schedule:
+            raise ValueError("schedule.requests.mix: layer pipelines use an independent request simulation mix")
     for stage in stages.values():
         if (isinstance(demand, dict) and "prompt_chunk_tokens" in demand and stage.scenario.phase == "prefill"
                 and stage.source.build.get("prefill_logits") == "all"):
@@ -2363,10 +2771,13 @@ def evaluate_serving_config(data: Mapping[str, Any], root: Path, *, detail: bool
             raise ValueError("schedule.slo TTFT and TPOT require autoregressive output; "
                              f"{field}: all scores supplied prompt positions together")
     # Scalar schedules can declare an isolated call separately from the simulator's arrivals.
+    mix_exclusions = {"batches", "prompt_chunk_tokens"}
+    if not layer_stages:
+        mix_exclusions.update(("context_policy", "validate_context_sum"))
     simulation_mix = (
         "simulation" in schedule and isinstance(demand, dict) and "mix" in demand
-        and not {"batches", "prompt_chunk_tokens", "context_policy", "validate_context_sum"} & demand.keys()
-        and ({"decode_tokens", "prefill_fraction"} & demand.keys() or (expert_stages and not edges))
+        and not mix_exclusions & demand.keys()
+        and ({"decode_tokens", "prefill_fraction"} & demand.keys() or layer_stages or (expert_stages and not edges))
     )
     if isinstance(demand, dict) and {"mix", "batches"} & demand.keys() and policy != "mixed" and not simulation_mix:
         from noblewoods.serving_demand import parse_population
@@ -2390,18 +2801,28 @@ def evaluate_serving_config(data: Mapping[str, Any], root: Path, *, detail: bool
         from noblewoods.serving_simulation import request_profiles
 
         if routed or policy not in {"pipeline", "sequential"}:
-            raise ValueError("request simulation needs a sequential or pipeline schedule with complete nonpartitioned pool calls")
+            raise ValueError("request simulation needs a sequential or pipeline schedule over complete calls or layer visits")
         if simulation_mix:
             from noblewoods.latency import RequestClass
 
-            _keys(demand, ["mix"], ["decode_tokens", "prefill_fraction"])
+            analytical_fields = ["decode_tokens", "prefill_fraction"]
+            if layer_stages:
+                analytical_fields += ["context_policy", "validate_context_sum"]
+            _keys(demand, ["mix"], analytical_fields)
             if demand.get("prefill_fraction", _serving_defaults()["prefill_fraction"]) != 1:
                 raise ValueError("request simulation currently models fresh prompts rather than cached-prefix mixtures")
             if not isinstance(demand["mix"], list) or not demand["mix"]:
                 raise ValueError("schedule.simulation requires a nonempty schedule.requests.mix")
-            for case in demand["mix"]:
-                _keys(case, ["prompt_tokens", "output_tokens"], ["weight"])
-            mix = tuple(RequestClass(**case) for case in demand["mix"])
+            mix_rows, names = [], set()
+            for index, case in enumerate(demand["mix"]):
+                _keys(case, ["prompt_tokens", "output_tokens"], ["weight", "name"] if layer_stages else ["weight"])
+                if "name" in case:
+                    name = case["name"]
+                    if not isinstance(name, str) or not name or name in names:
+                        raise ValueError(f"schedule.requests.mix[{index}].name must be unique and nonempty")
+                    names.add(name)
+                mix_rows.append(RequestClass(**{key: value for key, value in case.items() if key != "name"}))
+            mix = tuple(mix_rows)
             schedule = {**schedule, "requests": {key: val for key, val in demand.items() if key != "mix"}}
         elif distribution is not None:
             mix = tuple(distribution[0].values())
@@ -2462,11 +2883,16 @@ def evaluate_serving_config(data: Mapping[str, Any], root: Path, *, detail: bool
     if unchecked:
         result["results"]["unchecked_constraints"] = unchecked
     if (result["results"]["feasible"] and "precision_status" not in result["results"]
+            and "metrics_scope" not in result["results"]
             and (result["results"]["energy_j_per_request"] is None or unchecked)):
         result["results"]["metrics_scope"] = "nominal timing at stated service ceilings"
-    if profiles is not None and (expert_stages or result["results"]["feasible"]):
+    physical_schedule = any(physical_thermal(pool.hardware) for pool in pools.values())
+    feasible = result["results"]["feasible"]
+    conditional_wire = feasible is None and any(
+        transfer.get("power_unverified_reasons") for transfer in result["transfers"])
+    if profiles is not None and (expert_stages or feasible or conditional_wire or (physical_schedule and feasible is None)):
         from noblewoods.fixed_plan import ReplayUnavailable, range_capturing, range_replaying
-        from noblewoods.serving_simulation import UnverifiedProfile, simulate_graph
+        from noblewoods.serving_simulation import UnverifiedProfile, simulate_graph, withhold_unqualified_thermal_metrics
 
         def simulate():
             try:
@@ -2478,13 +2904,17 @@ def evaluate_serving_config(data: Mapping[str, Any], root: Path, *, detail: bool
 
         try:
             if range_replaying() or range_capturing():
-                result["simulation"] = simulate()
+                simulation = simulate()
             else:
-                result["simulation"] = product_decision("load simulation", simulate, recompile=True)
+                simulation = product_decision("load simulation", simulate, recompile=True)
         except (ReplayUnavailable, ValueError) as exc:
             if not range_replaying():
                 raise
             result["simulation_unavailable"] = str(exc)
+        else:
+            if physical_schedule:
+                simulation = withhold_unqualified_thermal_metrics(simulation)
+            result["simulation"] = simulation
     from noblewoods.design_cost import missing_cost_inputs, serving_cost_proxy
 
     inventory = {name: (p.hardware, p.replicas, p.package) for name, p in pools.items()}
@@ -2500,9 +2930,13 @@ def evaluate_serving_config(data: Mapping[str, Any], root: Path, *, detail: bool
             None if "precision_status" in latency and latency["slo_eligible"] is None else
             serving_cost_proxy(inventory, latency["slo_tokens_per_s"], options=data.get("cost")))
     metrics = result["results"]
-    result["cost_proxy"] = (None if metrics["feasible"] is None or metrics.get("precision_status") == "unverified" else
-                            serving_cost_proxy(inventory, metrics["tokens_per_s"], options=data.get("cost"),
-                                               token_kind=metrics["token_kind"]))
+    if "thermal" in result and metrics.get("nominal_tokens_per_s") is not None:
+        result["cost_proxy"] = serving_cost_proxy(inventory, None, options=data.get("cost"),
+                                                  token_kind=metrics["token_kind"])
+    else:
+        result["cost_proxy"] = (None if metrics["feasible"] is None or metrics.get("precision_status") == "unverified" else
+                                serving_cost_proxy(inventory, metrics["tokens_per_s"], options=data.get("cost"),
+                                                   token_kind=metrics["token_kind"]))
     result["cost_missing"] = [f"pools.{name}.hardware.{path}" for name, pool in pools.items()
                               for path in missing_cost_inputs(pool.hardware)]
     return result

@@ -76,7 +76,7 @@ precharge is the Table 84 IDD loop example for matching 8 or 16 Gibit
 dies. Note 1 permits other timings. A supplied `tRP` governs a declared
 conflict and removes the automatic precharge example. A supplied refresh
 multiplier is labeled alongside the standard interval it divides.
-[JEDEC JESD238A, §§6.3.2.4–6.3.2.6 and Tables 4, 84 and 93](https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A)
+[JEDEC JESD238A, High Bandwidth Memory DRAM (HBM3), §§6.3.2.4–6.3.2.6 and Tables 4, 84 and 93](https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A)
 
 ### DRAM refresh at entry
 
@@ -144,7 +144,7 @@ unspecified, so the two cases use explicit assumptions. Other phase
 relationships can produce different outcomes. The per-tier budget covers
 captured workload calls. External serving copy arrivals have no captured
 refresh budget and retain their sustained charge.
-[JEDEC JESD238A, §3.1.2 and §§6.3.2.5–6.3.2.6](https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A)
+[JEDEC JESD238A, High Bandwidth Memory DRAM (HBM3), §3.1.2 and §§6.3.2.5–6.3.2.6](https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A)
 
 ## Uncharacterized costs
 

@@ -1,4 +1,4 @@
-"""Serial execution of independent dense shards on a user-selected physical rank."""
+"""Serial execution of independent dense shards on a user-selected chip."""
 
 from collections import Counter
 from dataclasses import dataclass
@@ -182,7 +182,7 @@ def rank_transport(hw, parallelism, groups):
 
 def pipeline_context(hw, parallelism, groups, stage_rules, *, network=None):
     """Use the pipeline's reserved ranks and installed transport for operation moves."""
-    if not stage_rules or not any("rank" in rule and group != (rule["rank"],)
+    if not stage_rules or not any("chip" in rule and group != (rule["chip"],)
                                   for group, entries in zip(groups, stage_rules, strict=True)
                                   for _, rule, _, _ in entries):
         return None

@@ -11,6 +11,8 @@ from noblewoods.design import evaluate_config, inspect_config
 from noblewoods.ir import Access, Op, Tensor, Workload
 from noblewoods.spec import hardware_from_dict, load_yaml
 
+pytestmark = pytest.mark.usefixtures("hotspot_default")
+
 
 def _bare():
     return {
@@ -161,6 +163,7 @@ def small_model(tmp_path):
 
 
 @pytest.mark.parametrize("wire_priced", [True, False])
+@pytest.mark.usefixtures("isolated_thermal")
 def test_sparse_mixed_memory_charges_cross_pool_transfer(small_model, wire_priced):
     mixed = {"extends": "fabric_hbm", "tiers": [
         {"name": "sram", "size": None, "regions": None, "active_banks_per_region": None,
@@ -176,6 +179,7 @@ def test_sparse_mixed_memory_charges_cross_pool_transfer(small_model, wire_price
                            "price_energy": wire_priced}},
         "transfers": [{"from": "prompt", "to": "decode", "tensor": "kv_cache", "link": "path"}],
         "schedule": {"policy": "pipeline", "requests": {"decode_tokens": 1}},
+        "options": {"exclude_terms": ["thermal"]},
     }
     result = evaluate_config(graph)
     transfer, = result["transfers"]
@@ -196,10 +200,11 @@ def test_sparse_mixed_memory_charges_cross_pool_transfer(small_model, wire_price
                                               "max_batch_size": 1, "arrival_process": "regular"},
                                  slo={"ttft_s": 1, "tpot_s": 1})
         graph["schedule"]["requests"].update(decode_tokens=4, mix=[{"prompt_tokens": 8, "output_tokens": 4}])
-        sample = evaluate_config(graph)["simulation"]["best"]
-        assert sample["completed_requests"] == 50 and sample["emitted_output_tokens"] == 200
-        assert sample["slo_output_tokens_per_s"] == 8000
-        assert sample["energy_j"] is None and sample["output_tokens_per_j"] is None
+        # Unpriced wire energy cannot be checked against the board limit, so serving is refused
+        # and no load simulation runs.
+        refused = evaluate_config(graph)
+        assert refused["results"]["feasible"] is False and "simulation" not in refused
+        assert any("wire energy is unavailable" in reason for reason in refused["results"]["infeasibility_reasons"])
 
 
 def test_time_only_speculation_prices_both_reachable_branches(small_model):
@@ -274,6 +279,7 @@ def test_unused_transfer_has_zero_incremental_energy(small_model, priced):
                            "price_energy": priced}},
         "transfers": [{"from": "prompt", "to": "generate", "tensor": "kv_cache", "link": "path"}],
         "schedule": {"policy": "pipeline", "requests": {"decode_tokens": 4, "prefill_fraction": 0}},
+        "options": {"exclude_terms": ["thermal"]},
     })
     prompt, decode = result["stages"]
     transfer, = result["transfers"]
@@ -283,7 +289,8 @@ def test_unused_transfer_has_zero_incremental_energy(small_model, priced):
     assert "missing_energy" not in transfer
     assert decode["calls_per_request"] == 4 and decode["energy_j_per_request"] > 0
     assert result["results"]["energy_j_per_request"] == decode["energy_j_per_request"]
-    assert result["results"]["tokens_per_j"] == 4 / decode["energy_j_per_request"]
+    assert result["results"]["tokens_per_j"] is None
+    assert result["results"]["nominal_tokens_per_j"] == 4 / decode["energy_j_per_request"]
 
 
 def test_mixed_controller_requires_closed_geometry_and_domain():

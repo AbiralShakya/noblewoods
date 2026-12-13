@@ -54,6 +54,7 @@ def thermal_case(name):
     hw = set_path(hw, "package.kind", "3d" if stacked else ("2d" if name == "planar" else "2.5d"))
     hw = set_path(hw, "package.cooler", "air_hotspot_ref_lid50")
     hw = set_path(hw, "thermal.model", "hotspot")
+    hw = set_path(hw, "thermal.policy", "throttle")
     keys = {m.name for m in mem if m.location != "off_package"} | {u.name for u in hw.compute}
     hw = set_path(hw, "thermal.tj_max_c", {key: 90.0 for key in keys})
     hw = set_path(hw, "thermal.assumptions", {"max_w_per_mm2": "first-order test threshold"})
@@ -86,6 +87,13 @@ class TestModelSelection(unittest.TestCase):
         self.assertEqual(chosen_backend(h100, "thermal"), "w_per_mm2")
         tile = thermal_case("planar")                 # an explicit choice wins over the spec
         self.assertEqual(chosen_backend(tile, "thermal", {"thermal": "w_per_mm2"}), "w_per_mm2")
+
+    def test_a_rated_board_outline_does_not_imply_a_physical_heat_map(self):
+        from noblewoods.run import load_hw
+
+        rated = load_hw(ROOT / "validation/gpu/design/a100_pcie_80gb.yaml")
+        self.assertEqual(rated.package.kind, "2.5d")
+        self.assertEqual(chosen_backend(rated, "thermal"), "w_per_mm2")
 
     def test_tiles_keep_the_first_order_rule_as_a_labelled_alternative(self):
         for name in THERMAL_CASES:
@@ -234,10 +242,10 @@ class TestHotSpot(unittest.TestCase):
             td = r.thermal_detail
             self.assertTrue(r.thermal_checked, name)
             self.assertEqual(r.options["backends"]["thermal"], "hotspot")
-            self.assertEqual(set(td["tj_c"]), set(hw.thermal.tj_max_c), name)
+            self.assertLessEqual(set(hw.thermal.tj_max_c), set(td["tj_c"]), name)
             for k, t in td["tj_c"].items():
                 self.assertGreater(t, td["ambient_c"], (name, k))
-                self.assertLess(t, hw.thermal.tj_max_c[k], (name, k))
+                self.assertLess(t, td["tj_max_c"][k], (name, k))
             self.assertEqual(td["cooler"], hw.package.cooler)
             self.assertIn("stack_from_hardware", td["stack_file"])          # drawn live from the preset
             self.assertTrue(r.model_status["thermal"]["model"].startswith("hotspot"))
@@ -294,16 +302,36 @@ def test_evaluator_solves_the_declared_hbm_stack_grid():
         "hbm": {"hbm_base": .5, "hbm_dram": .5}, "hbm_attachment": "hbm_base",
         "logic_controller_to_bank": "logic", "interconnect": "logic",
     })
-    with patch.object(HotSpotThermal, "_responses", {}), patch.object(hs, "run_hotspot",
+    responses = {}
+    with patch.object(HotSpotThermal, "_responses", responses), patch.object(hs, "run_hotspot",
                                                                      wraps=hs.run_hotspot) as solver:
         r = evaluate(hw, tiny_decoder(layers=1), mapper="analytic")
     assert solver_grids(solver) == {(64, 64)}
     assert r.thermal_checked
     td = r.thermal_detail
     assert td["stack_file"] == str(resolve_stack_path(stack_name))
-    assert set(td["tj_c"]) == {"logic", "hbm_base"}
     assert set(td["power_on_stack_w"]) == {"logic", "hbm_base", "hbm_dram"}
     assert all(watts > 0 for watts in td["power_on_stack_w"].values())
+
+    # The two explicit limits cover the devices. The default covers the gaps and
+    # mold on the same junction layer. The heated HBM bulk is outside that layer.
+    response, = responses.values()
+    stack = response.stack
+    junction_index, = (i for i, layer in enumerate(stack.layers) if layer.junction)
+    junction = stack.layers[junction_index]
+    maxima = {key: [] for key in ("logic", "hbm_base", "dies_device")}
+    regions = [region for region in junction.regions if region.power]
+    grid = response.grid_c(td["power_on_stack_w"])[junction_index]
+    for i, row in enumerate(grid):
+        y = stack.height_m * (1 - (i + 0.5) / stack.grid_rows)
+        for j, temperature in enumerate(row):
+            x = stack.width_m * (j + 0.5) / stack.grid_cols
+            key = next((region.power for region in regions
+                        if region.x_m <= x < region.x_m + region.w_m
+                        and region.y_m <= y < region.y_m + region.h_m), "dies_device")
+            maxima[key].append(temperature)
+    assert td["tj_c"] == {key: max(cells) for key, cells in maxima.items()}
+    assert td["tj_max_c"] == {"logic": 90.0, "hbm_base": 90.0, "dies_device": 85.0}
     assert all(junction > td["ambient_c"] for junction in td["tj_c"].values())
 
 

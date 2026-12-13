@@ -739,3 +739,14 @@ if __name__ == "__main__":
               f"err={x['error_vs_formula'] * 100:+7.1f}% bound={x['timeloop_bound']:22s} "
               f"t={x['runtime_s']['first']:.1f}s/{x['runtime_s']['cached_memory_cleared'] * 1e3:.0f}ms")
     print(json.dumps(res["summary"], indent=1))
+
+
+def test_wall_clock_limit_is_a_hang_guard_that_publishes_no_mapping(tmp_path, monkeypatch):
+    # A search still running at the guard would hand back whatever its host speed reached.
+    mapper = tmp_path / "timeloop-mapper"
+    mapper.write_text("#!/bin/sh\necho 'Summary Stats' > timeloop-mapper.stats.txt\nexec sleep 30\n")
+    mapper.chmod(0o755)
+    monkeypatch.setenv("NOBLEWOODS_TIMELOOP_BIN", str(mapper))
+    with pytest.raises(tl.TimeloopHostTimeout, match="host hang guard after 0.5 seconds") as caught:
+        tl._run_timeloop("mapper: {}\n", _opts(wall_timeout_s=0.5))
+    assert not isinstance(caught.value, tl.EvaluationError)

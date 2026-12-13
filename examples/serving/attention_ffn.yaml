@@ -7,7 +7,7 @@ pools:
       extends: fabric_sram_mesh
       system:
         packages: 2
-        between: {topology: ring, links_per_rank: 1}
+        between: {topology: ring, links_per_chip: 1}
     parallelism: {tp: 2}
     placement:
       - {class: weight, level: sram}

@@ -9,9 +9,14 @@ from setuptools.command.build_py import build_py
 # inputs and tool installations are outside the runtime distribution.
 RESOURCE_PATTERNS = (
     "data/openroad/*_characterization.json",
+    "data/openroad/nangate45_*fifo.json",
+    "data/openroad/nangate45_*handoff.json",
     "data/process_nodes/*.json",
     "data/openram/freepdk45.json",
     "data/openram/temperature_leakage.json",
+    "data/openroad/logic_temperature_leakage.json",
+    "data/openroad/nangate45_inverter_nominal.json",
+    "data/openroad/nangate45_clkbuf_x3.json",
     "data/fastercap/beol_nangate45.json",
     "data/fastercap/hybrid_bond.json",
     "data/fastercap/interposer_rdl.json",
@@ -20,6 +25,7 @@ RESOURCE_PATTERNS = (
     "data/derivations/link_activity.json",
     "data/derivations/link_power_split.json",
     "data/derivations/pdn.json",
+    "data/derivations/synchronizer.json",
     "data/pdn/*.yaml",
     "physical/hotspot/*.yaml",
     "physical/hotspot/stacks/*.yaml",

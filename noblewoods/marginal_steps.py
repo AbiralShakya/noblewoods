@@ -73,8 +73,8 @@ def _inventory(pool, hw, declared, *, steps):
                 continue
             yield Purchase(pool, "lanes", network, "hardware", ("system", network, "lanes"), link["lanes"], 1,
                            "lanes on every port of this network")
-            yield Purchase(pool, "ports", network, "hardware", ("system", network, "links_per_rank"),
-                           link["links_per_rank"], 1, "ports per rank")
+            yield Purchase(pool, "ports", network, "hardware", ("system", network, "links_per_chip"),
+                           link["links_per_chip"], 1, "ports per chip")
 
 
 def _patched(declared, purchase, count):

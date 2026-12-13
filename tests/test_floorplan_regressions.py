@@ -2,6 +2,7 @@
 
 import json
 from math import ceil
+from pathlib import Path
 from random import Random
 
 import pytest
@@ -56,6 +57,7 @@ def local_hardware():
     return raw
 
 
+@pytest.mark.usefixtures("hotspot_default")
 def test_workspace_same_die_sram_gap_in_decode_and_speculation(design, tiny):
     raw = local_hardware()
     one = {"hardware": raw, "workload": tiny(96, 4)}
@@ -78,7 +80,8 @@ def test_workspace_same_die_sram_gap_in_decode_and_speculation(design, tiny):
     assert projection["energy_by_component"][gap] > 0
     assert next(iter(projection["tile_plans"].values()))["reserved_bytes"]["local"] > 0
     answer, _ = design(graph, args=("--detail",))
-    assert answer["results"]["feasible"]
+    assert answer["results"]["feasible"] is None
+    assert answer["results"]["nominal_tokens_per_s"] > 0
     assert all(row["constraints"]["energy_j_per_rank"][gap] > 0 for row in answer["stages"])
 
 
@@ -102,7 +105,7 @@ def controller_allocations(plan, lanes):
     ]
 
 
-def test_unused_source_group_leaves_tensor_completion_unchanged(design, tiny):
+def test_unused_source_group_leaves_tensor_completion_unchanged(design, tiny, compact_package_mesh):
     raw = hardware(two=False)
     raw["clock_domains"] = {"mode": "shared"}
     plan, _ = split_sources(raw)
@@ -133,7 +136,9 @@ def _lane_split_cases():
 
 
 @pytest.mark.parametrize("stripe,x,y,lanes", list(_lane_split_cases()))
-def test_floor_stays_below_mapped_time_across_lane_splits_and_placements(design, tiny, stripe, x, y, lanes):
+def test_floor_stays_below_mapped_time_across_lane_splits_and_placements(
+    design, tiny, compact_package_mesh, stripe, x, y, lanes
+):
     raw = hardware()
     plan, blocks = split_sources(raw, stripe=stripe)
     blocks["array/1"].update(x_mm=x, pins={"bus": [0, y]})
@@ -161,7 +166,7 @@ def test_declared_bundle_must_fit_its_terminal_edge(design):
     assert phy["used"] <= phy["capacity"] + 1e-12
 
 
-def test_bus_uses_characterized_planes_and_prices_clock_crossings(design, tiny):
+def test_bus_uses_characterized_planes_and_prices_clock_crossings(design, tiny, compact_package_mesh):
     raw = hardware(two=False)
     raw["clock_domains"] = {"mode": "shared"}
     raw["tiers"][0]["classes"] = []
@@ -210,7 +215,7 @@ def test_bus_uses_characterized_planes_and_prices_clock_crossings(design, tiny):
 def test_device_name_cannot_mask_package_overhang(design):
     raw = hardware(two=False)
     plan = raw["floorplan"]
-    placed = plan["package"]["ranks"][0]
+    placed = plan["package"]["chips"][0]
     placed["devices"]["hbm/0"].update(y_mm=0, height_mm=27, pins={"external": [11, 13]})
     case = {"hardware": raw}
     _, before = design(case, args=("--inspect",), rc=2)
@@ -265,22 +270,22 @@ def port(side, **options):
 
 def network(topology, links, medium="scaleup_board"):
     return dict(attachment=medium, host="logic", lanes=8, lane_gbps=8,
-                links_per_rank=links, topology=topology)
+                links_per_chip=links, topology=topology)
 
 
 def test_package_collective_prices_actual_ports_and_ignores_spare(design, tiny):
     raw = local_hardware()
     plan = raw["floorplan"]
     blocks = hardware_blocks(raw)
-    raw["system"] = {"packages": 1, "ranks_per_package": 2, "within": network("ring", 1, "cache_bridge")}
+    raw["system"] = {"packages": 1, "chips_per_package": 2, "within": network("ring", 1, "cache_bridge")}
     blocks["collective/within/0"] = port("east")
-    plan["package"] = {"width_mm": 31, "height_mm": 10, "ranks": [
+    plan["package"] = {"width_mm": 31, "height_mm": 10, "chips": [
         {"dies": {"logic": {"x_mm": 0, "y_mm": 0}}},
         {"dies": {"logic": {"x_mm": 16, "y_mm": 0, "orientation": "FN"}}},
     ]}
     case = {"hardware": raw, "workload": {**tiny(96, 4, kv_heads=2), "parallelism": {"tp": 2}}}
     base, _ = design(case, args=("--detail",))
-    raw["system"]["within"]["links_per_rank"] = 2
+    raw["system"]["within"]["links_per_chip"] = 2
     blocks["collective/within/1"] = port("west", attach_to="array/0")
     plan["routes"] = [{"host": "logic", "from": "collective/within/1", "to": "array/0", "lanes": 1}]
     spare, _ = design(case, args=("--detail",))
@@ -317,7 +322,7 @@ def test_mesh_axis_uses_its_own_two_ports(design, tiny):
     raw = local_hardware()
     plan = raw["floorplan"]
     blocks = hardware_blocks(raw)
-    raw["system"] = {"packages": 16, "ranks_per_package": 1, "between": network("torus2d", 4)}
+    raw["system"] = {"packages": 16, "chips_per_package": 1, "between": network("torus2d", 4)}
     for slot, side in enumerate(("east", "west", "north", "south")):
         blocks[f"collective/between/{slot}"] = port(side, attach_to="array/0")
     case = {"hardware": raw, "workload": {**tiny(96, 4), "parallelism": {"tp": 3, "pp": 4}}}
@@ -342,7 +347,7 @@ def test_mesh_axis_uses_its_own_two_ports(design, tiny):
 
 def test_mesh_shared_conductor_serializes_both_directions_in_schedule_and_floor(design, tiny):
     raw = local_hardware()
-    raw["system"] = {"packages": 8, "ranks_per_package": 1, "between": network("torus2d", 3)}
+    raw["system"] = {"packages": 8, "chips_per_package": 1, "between": network("torus2d", 3)}
     blocks = hardware_blocks(raw)
     for slot, side in enumerate(("east", "north", "south")):
         blocks[f"collective/between/{slot}"] = port(side, attach_to="array/0")
@@ -395,7 +400,7 @@ def serving_graph(tiny):
     for name, x, orientation in (("a", 0, "N"), ("b", 16, "FN")):
         raw = local_hardware()
         raw["clock_domains"] = {"mode": "shared"}
-        raw["floorplan"]["package"] = {"width_mm": 31, "height_mm": 10, "frame": "joint", "ranks": [
+        raw["floorplan"]["package"] = {"width_mm": 31, "height_mm": 10, "frame": "joint", "chips": [
             {"dies": {"logic": {"x_mm": x, "y_mm": 0, "orientation": orientation}}},
         ]}
         hardware_blocks(raw)["serving/bridge"] = port("east", attach_to="array/0")
@@ -421,6 +426,7 @@ def simulate_population(graph, *, prompt, duration, rate):
     }
 
 
+@pytest.mark.usefixtures("hotspot_default")
 def test_serving_detour_matches_inspection_pricing_and_simulation(design, tiny):
     graph = serving_graph(tiny)
     graph["pools"]["a"]["hardware"]["floorplan"]["routes"] = [
@@ -436,10 +442,11 @@ def test_serving_detour_matches_inspection_pricing_and_simulation(design, tiny):
     assert geometry["paths"][0]["via_mm"] == [[14.5, 9]]
     simulate_population(graph, prompt=16, duration=0.015, rate=200)
     actual, _ = design(graph)
-    assert actual["simulation"]["best"]["slo_attainment"] == 1
+    assert actual["simulation"]["nominal_best"]["nominal_slo_attainment"] == 1
     assert actual["transfers"][0]["endpoint_placements"]["a"] == geometry
 
 
+@pytest.mark.usefixtures("isolated_thermal")
 def test_placed_adapter_standby_covers_powered_replicas_and_stage_limits(design, tiny):
     graph = serving_graph(tiny)
     # Keep the active wire below both stage caps so the first control can throttle.
@@ -476,22 +483,31 @@ def test_placed_adapter_standby_covers_powered_replicas_and_stage_limits(design,
     assert rejected["results"]["tokens_per_s"] is None and "static power" in output
 
 
+@pytest.mark.usefixtures("hotspot_default")
 def test_simulated_adapter_watts_extend_into_idle_time(design, tiny):
+    from noblewoods.design import _hardware, _load_design_hardware
+    from noblewoods.serving_transport import installed_idle_board_watts
+
     graph = serving_graph(tiny)
     simulate_population(graph, prompt=16, duration=0.006, rate=50)
     short, _ = design(graph)
     graph["schedule"]["simulation"]["duration_s"] = 0.017
     long, _ = design(graph)
-    a, b = (result["simulation"]["candidates"][0] for result in (short, long))
+    a, b = (result["simulation"]["nominal_candidates"][0] for result in (short, long))
     assert a["completed_requests"] == b["completed_requests"] == 1
     total_idle = 0.0
-    for stage in short["stages"]:
+    transfer, = short["transfers"]
+    for stage, side in zip(short["stages"], ("source", "target"), strict=True):
         terms = stage["constraints"]["energy_j_per_rank"]
         assert terms["static:serving_adapter:bridge"] > 0
-        total_idle += sum(j for name, j in terms.items() if name.partition(":")[0] == "static") / stage["seconds_per_call"]
-    assert b["energy_j"] - a["energy_j"] == pytest.approx(total_idle * (b["measurement_s"] - a["measurement_s"]))
+        declared = graph["pools"][stage["pool"]]["hardware"]
+        hardware = _load_design_hardware(_hardware(declared, Path.cwd()), serving=True, pool=stage["pool"])
+        total_idle += installed_idle_board_watts(hardware, {"exclude_terms": []})
+        total_idle += transfer[f"{side}_adapter"]["idle_w"]
+    assert b["nominal_energy_j"] - a["nominal_energy_j"] == pytest.approx(total_idle * (b["measurement_s"] - a["measurement_s"]))
 
 
+@pytest.mark.usefixtures("hotspot_default")
 def test_serving_copy_power_paces_adapter_visits_in_both_schedulers(design, tiny):
     graph = serving_graph(tiny)
     for pool in graph["pools"].values():
@@ -511,7 +527,7 @@ def test_serving_copy_power_paces_adapter_visits_in_both_schedulers(design, tiny
         graph["pools"][stage["pool"]]["hardware"]["power_limit_w"] = (nominal_copy_w + stage_w) / 2
     capped, console = design(graph)
     paced, = capped["transfers"]
-    assert "W/rank limit" in console
+    assert "W/chip limit" in console
     assert any(phase["added_s_per_call"] > 0 for phase in paced["power_pacing"])
     for stage, side in zip(capped["stages"], ("source", "target")):
         idle = sum(j for term, j in stage["constraints"]["energy_j_per_rank"].items()
@@ -520,9 +536,10 @@ def test_serving_copy_power_paces_adapter_visits_in_both_schedulers(design, tiny
         assert paced[f"{side}_copy_s_per_request"] > transfer[f"{side}_copy_s_per_request"]
         assert paced[f"{side}_copy_j_per_request"] == transfer[f"{side}_copy_j_per_request"]
         assert idle + paced[f"{side}_copy_j_per_request"] / paced[f"{side}_copy_s_per_request"] <= cap + 1e-12
-    assert capped["simulation"]["best"]["ttft"]["p50_s"] > nominal["simulation"]["best"]["ttft"]["p50_s"]
+    assert capped["simulation"]["nominal_best"]["ttft"]["p50_s"] > nominal["simulation"]["nominal_best"]["ttft"]["p50_s"]
 
 
+@pytest.mark.usefixtures("hotspot_default")
 def test_static_power_exclusion_reaches_placed_adapters_in_both_schedulers(design, tiny):
     graph = serving_graph(tiny)
     for pool in graph["pools"].values():
@@ -534,8 +551,8 @@ def test_static_power_exclusion_reaches_placed_adapters_in_both_schedulers(desig
     for stage in point["stages"]:
         assert all(not energy for term, energy in stage["constraints"]["energy_j_per_rank"].items()
                    if term.startswith("static"))
-    assert point["simulation"]["best"]["completed_requests"] == 1
-    assert point["simulation"]["best"]["idle_energy_j"] == 0
+    assert point["simulation"]["nominal_best"]["completed_requests"] == 1
+    assert point["simulation"]["nominal_best"]["idle_energy_j"] == 0
     transfer, = point["transfers"]
     assert transfer["source_adapter_j_per_request"] > 0
 
@@ -618,7 +635,7 @@ def test_native_mixed_wave_reconciles_useful_dq_and_boundary_beats(design, tmp_p
 
 def test_fully_connected_collective_reconciles_heterogeneous_edges(design, tmp_path):
     raw = local_hardware()
-    raw["system"] = {"packages": 3, "ranks_per_package": 1, "between": network("fully_connected", 2)}
+    raw["system"] = {"packages": 3, "chips_per_package": 1, "between": network("fully_connected", 2)}
     blocks = hardware_blocks(raw)
     blocks["collective/between/0"] = port("east")
     blocks["collective/between/1"] = port("west")
@@ -646,6 +663,7 @@ def test_fully_connected_collective_reconciles_heterogeneous_edges(design, tmp_p
     assert exchange["energy_j"] == pytest.approx(2 * chunk / 3 * 8e-12 * sum(edge["energy_pj_per_bit"] for edge in edges))
 
 
+@pytest.mark.usefixtures("hotspot_default")
 def test_simulation_bypasses_coincident_adapter(design, tiny):
     graph = serving_graph(tiny)
     blocks = hardware_blocks(graph["pools"]["a"]["hardware"])
@@ -657,4 +675,4 @@ def test_simulation_bypasses_coincident_adapter(design, tiny):
     transfer, = point["transfers"]
     assert transfer["source_adapter"]["route_length_mm"] == 0
     assert transfer["source_adapter_j_per_request"] == 0
-    assert point["simulation"]["best"]["slo_attainment"] == 1
+    assert point["simulation"]["nominal_best"]["nominal_slo_attainment"] == 1

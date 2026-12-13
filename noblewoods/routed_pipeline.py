@@ -203,7 +203,7 @@ def _placement(hw: HardwareSpec, scenario: Scenario) -> MeshPlacement:
         raise EvaluationError("the routed mesh currently requires unit DP, EP and microbatch counts")
     ranks_per_package = hw.meta.get("fabric", {}).get("ranks_per_package", _PAR.pp)
     if hw.system.collective_hierarchy or ranks_per_package != _PAR.pp:
-        raise EvaluationError("the routed mesh requires one physical rank per package")
+        raise EvaluationError("the routed mesh requires one chip per package")
     ic = resolved_interconnect(hw)
     if ic.link_bandwidth_bytes_per_s is None or ic.latency_us is None:
         raise EvaluationError("hardware.system.interconnect: the routed mesh needs payload bandwidth and latency "
@@ -331,13 +331,17 @@ def _evaluate_stages(hw, source, scenario, stages, placement, options, layout, e
     reports = []
     for index, stage in enumerate(stages):
         stage_hw = hw
+        if hw.meta.get("fabric", {}).get("power_delivery"):
+            # The postcheck prices complete edges after the stage call. It
+            # cannot assign both ends to their respective supply rails.
+            stage_hw = replace(stage_hw, meta={**hw.meta, "_power_delivery_unplaced_transport": True})
         backend_options = (options.get("backend_options") or {}) if named else {**(options.get("backend_options") or {}),
                            "collective": {"placement": layout, "stage": index,
                                           **({"hardware": hw} if hw.meta.get("_clock_bridges") else {}),
                                           **({"edge_costs": edge_costs} if edge_costs else {})}}
         if named:
             offset = layout.rank_id(layout.ranks(index)[0])
-            stage_hw = replace(hw, system=replace(hw.system, collective_hierarchy={
+            stage_hw = replace(stage_hw, system=replace(hw.system, collective_hierarchy={
                 **config, "rank_offset": offset, "participant_world": layout.tp * layout.pp,
             }))
             if index + 1 < layout.pp:
@@ -506,6 +510,7 @@ def _aggregate(workloads, reports, layout, link, edge_costs, package):
     paths = {}
     timing, energy = defaultdict(float), defaultdict(float)
     latency = sum(report.step_time_s for report in reports)
+    installed = all(report.thermal_detail.get("energy_balance") for report in reports)
     for index, report in enumerate(reports):
         if link is not None:
             stage_paths, op_payloads, peak_wire_watts = _physical_stage_paths(workloads[index], index, layout, link, edge_costs)
@@ -535,7 +540,7 @@ def _aggregate(workloads, reports, layout, link, edge_costs, package):
                 for field in ("wire_bytes", "seconds", "energy_j"):
                     path[field] = nullable_sum(path[field], route[field])
         if link is None:
-            for name, row in c["collective_path_per_rank"].items():
+            for name, row in c.get("collective_path_per_rank", {}).items():
                 path = paths.setdefault(name, defaultdict(float))
                 path["seconds"] += row["seconds"]
                 for field in ("wire_bytes", "energy_j"):
@@ -544,17 +549,21 @@ def _aggregate(workloads, reports, layout, link, edge_costs, package):
             timing[term] += seconds
         stage_energy = float()
         for term, joules in (report.energy_by_component or {}).items():
-            if term.startswith("static") and term != "static:package_network":
+            if term.startswith("static") and not installed and term != "static:package_network":
                 joules *= latency / report.step_time_s
             energy[term] += joules * layout.tp
             stage_energy += joules * layout.tp
+        if installed:
+            idle_j = report.thermal_detail["energy_balance"]["installed_idle_j"]
+            energy["static:installed_idle_ranks"] += idle_j
+            stage_energy += idle_j
         stages.append({"stage": index, "ranks": layout.ranks(index), "seconds": report.step_time_s,
                        "energy_j_per_request": None if report.metric_coverage.get("step_energy") else stage_energy,
                        "energy_j_per_call": None if report.metric_coverage.get("step_energy") else stage_energy,
                        "constraints": c,
                        "placement": [{"tensor": row.tensor, "class": row.cls, "tier": row.level,
                                       "bytes": row.bytes} for row in report.residency if not row.is_transient]})
-    return stages, dict(timing), dict(energy), paths
+    return stages, dict(timing), dict(energy), paths, installed
 
 
 def evaluate_routed_pipeline(hw: HardwareSpec, source: ModelSource, scenario: Scenario,
@@ -602,7 +611,7 @@ def evaluate_routed_call(hw, source, scenario, options, placement, *, detail=Fal
     edge_costs = {} if named else _edge_costs(hw, layout)
     workloads, reports = _evaluate_stages(hw, source, scenario, workloads, placement, options, layout, edge_costs,
                                           stage_rules, residence, residence_scenarios)
-    stages, timing, energy, paths = _aggregate(
+    stages, timing, energy, paths, installed = _aggregate(
         workloads, reports, layout, None if named else resolved_interconnect(hw), edge_costs, hw.package)
     if stage_rules is not None:
         for index, stage in enumerate(stages):
@@ -621,11 +630,15 @@ def evaluate_routed_call(hw, source, scenario, options, placement, *, detail=Fal
         used = max(c, key=lambda stage: stage["capacity_bytes"][tier]["required"])
         widest[tier] = used["capacity_bytes"][tier]
         resident[tier] = used["resident_bytes_by_class"].get(tier, {})
-    feasible = all(report.feasible for report in reports)
+    stage_fail = any(report.feasible is False for report in reports)
+    nominal = all(report.feasible is True for report in reports)
+    thermal_scope = "The joint pipeline needs a colocated schedule, routed transfer and idle heat map."
+    feasible = False if stage_fail else None
     reasons = [f"stage {i}: {reason}" for i, report in enumerate(reports) for reason in report.infeasibility_reasons]
     output = reports[-1].tokens_per_step
     constraints = {
         "feasible": feasible, "infeasibility_reasons": reasons, "warnings": reasons,
+        "thermal": {"model": "hotspot", "status": "unqualified routed schedule", "reason": thermal_scope},
         "stage_constraints": stages, "path_costs": paths,
         "memory_completion": completion_summary(report.memory_completion for report in reports),
         "capacity_bytes": widest, "resident_bytes_by_class": resident, "resident_bytes_by_role": {},
@@ -675,10 +688,10 @@ def evaluate_routed_call(hw, source, scenario, options, placement, *, detail=Fal
                 _node(rank) for index in range(layout.pp) for rank in layout.ranks(index)])},
         "kind": "inference", "workload": summary, "fixed_operation_time": fixed,
         "results": {
-            "feasible": feasible,
-            "metrics_scope": ("nominal counterfactual" if not feasible else
-                              "nominal timing at stated service ceilings" if missing or unchecked else
-                              "conditional package-network estimate" if named else "estimated"),
+            "feasible": feasible, "metrics_scope": "unqualified thermal schedule",
+            "nominal_tokens_per_s": output / elapsed if nominal else None,
+            "nominal_tokens_per_j": output / joules if nominal and joules else None,
+            "energy_scope": "installed ranks over each scheduled stage" if installed else "assigned ranks over the request",
             **({"unchecked_constraints": unchecked} if unchecked else {}),
             "tokens_per_step_system": output, "step_time_s": elapsed, "system_energy_j": joules,
             "energy_by_component_j": None if missing else energy,
@@ -699,8 +712,8 @@ def evaluate_routed_call(hw, source, scenario, options, placement, *, detail=Fal
             "the full path energy as an upper limit. Thermal estimates use average rank energy.",
             "Adjacent pipeline stages send one already-materialized activation per corresponding tensor rank. "
             "Source reads and destination writes use the assigned SRAM tiers.",
-            "All assigned ranks are powered for the full request. Installed ranks outside the mapping are idle "
-            "and excluded from the active request energy.",
+            ("Each interval charges all installed ranks, including idle peer and package leakage."
+             if installed else "The diagnostic energy covers assigned ranks powered over the full request."),
         ],
         **({"reports": [report.to_dict() for report in reports],
             "report": {"residency": [record for tier in widest for record in max(
@@ -712,7 +725,7 @@ def evaluate_routed_call(hw, source, scenario, options, placement, *, detail=Fal
     if named:
         result["assumptions"] = [
             "Each stage reserves an ordered wave at the SRAM endpoints, forwarding ranks and switches.",
-            "Package and die power use physical ranks, including ranks that only relay packets.",
+            "Package and die power use chips, including those that only relay packets.",
             "Each pipeline boundary reads and writes one materialized activation per corresponding tensor rank.",
             "Assigned compute ranks and all installed package-network ports and switches draw standby for the request.",
         ]

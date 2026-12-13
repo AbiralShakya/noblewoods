@@ -14,6 +14,7 @@ from noblewoods.design import evaluate_config
 from noblewoods.ir import CallShape
 from noblewoods.run import ModelSource, make_scenario
 
+pytestmark = pytest.mark.usefixtures("compact_package_mesh", "hotspot_default")
 
 
 @pytest.fixture
@@ -138,6 +139,9 @@ def test_routed_growth_reserves_a_common_kv_home_per_physical_stage(model, tmp_p
                 "parallelism": {"pp": 2, "tp": 2}}
     flexible = [{"class": "kv_cache", "levels": ["near", "sram"]}]
     pinned = [{"class": "kv_cache", "level": "sram"}]
+    # Each PP stage has one layer. Each TP rank holds one 8-wide KV head in BF16.
+    bytes_per_position = 2 * (32 // 4) * (2 // 2) * 2
+    near_bytes, peak_bytes = (length * bytes_per_position for length in (128, 129))
 
     def isolated(length, placement):
         result = evaluate_config({"hardware": hardware, "placement": placement,
@@ -147,8 +151,8 @@ def test_routed_growth_reserves_a_common_kv_home_per_physical_stage(model, tmp_p
             for row in result["constraints"]["stage_constraints"]
         ]
 
-    assert [cache for _, cache in isolated(128, flexible)[1]] == [[("near", 4096)]] * 2
-    assert [cache for _, cache in isolated(129, flexible)[1]] == [[("sram", 4128)]] * 2
+    assert [cache for _, cache in isolated(128, flexible)[1]] == [[("near", near_bytes)]] * 2
+    assert [cache for _, cache in isolated(129, flexible)[1]] == [[("sram", peak_bytes)]] * 2
     at_128, ranks = isolated(128, pinned)
     at_129, _ = isolated(129, pinned)
     pool = {"hardware": hardware, "placement": flexible}
@@ -163,7 +167,7 @@ def test_routed_growth_reserves_a_common_kv_home_per_physical_stage(model, tmp_p
         at_128["system_energy_j"] + at_129["system_energy_j"], rel=1e-10, abs=0)
     physical = row["constraints"]["stage_constraints"]
     assert [row["ranks"] for row in physical] == [coords for coords, _ in ranks]
-    assert all(any(item["tier"] == "sram" and item["bytes"] == 4128
+    assert all(any(item["tier"] == "sram" and item["bytes"] == peak_bytes
                    for item in row["placement"] if item["class"] == "kv_cache") for row in physical)
 
     cfg["stages"][0]["workload"] = {key: value for key, value in workload.items() if key != "context"}
@@ -277,21 +281,44 @@ def test_static_pages_charge_only_touched_ranges_and_round_residency(model):
 
 
 def test_growing_context_sums_exact_decode_service_and_preserves_latency_milestone(model):
+    options = {"estimate_range": False}
     config = {"pools": {"compute": {"hardware": "fabric_hbm"}},
+              "options": options,
               "stages": [{"name": "token", "pool": "compute", "workload": {"model": str(model), "context": 6}}],
-              "schedule": {"policy": "pipeline", "requests": {"decode_tokens": 3, "context_policy": "growing"}}}
+              "schedule": {"policy": "pipeline", "requests": {"decode_tokens": 3, "context_policy": "growing",
+                                                              "validate_context_sum": True},
+                           "slo": {"ttft_s": 1, "tpot_s": 1}}}
     result = evaluate_config(config)
     exact = [
-        evaluate_config({"hardware": "fabric_hbm", "workload": {"model": str(model), "context": context}})
+        evaluate_config({"hardware": "fabric_hbm", "options": options, "workload": {"model": str(model), "context": context}})
         for context in (6, 7, 8)]
     times = [row["results"]["step_time_s"] for row in exact]
     energies = [row["results"]["j_per_token"] for row in exact]
     trajectory = result["schedule"]["decode_trajectory"]
     assert trajectory["method"] == "exact" and trajectory["profile_count"] == 3
-    assert result["results"]["tokens_per_s"] == pytest.approx(3 / sum(times))
-    assert result["results"]["energy_j_per_request"] == pytest.approx(sum(energies))
-    assert result["latency"]["ttft_s"] == times[0]
-    assert result["latency"]["tpot_s"] == pytest.approx(sum(times[1:]) / 2)
+    assert all(row["results"]["feasible"] is True for row in exact)
+    thermal = result["thermal"]
+    assert thermal["status"] == "within modeled junction limit", thermal
+    assert result["results"]["feasible"] is True
+    assert result["results"]["tokens_per_s"] == pytest.approx(3 / fsum(times), rel=1e-10, abs=0)
+    for index, call in enumerate(thermal["calls"]):
+        assert call["context"] == 6 + index
+        assert call["start_s"] == pytest.approx(fsum(times[:index]), rel=1e-10, abs=0)
+        assert call["end_s"] == pytest.approx(fsum(times[:index + 1]), rel=1e-10, abs=0)
+    assert len(thermal["calls"]) == 3
+    request = trajectory["exact_sum_validation"]["request"]
+    assert "isolated" in request["energy_basis"]
+    assert request["exact_energy_j"] == pytest.approx(fsum(energies), rel=1e-10, abs=0)
+    assert result["stages"][0]["isolated_profile_energy_j_per_request"] == pytest.approx(
+        fsum(energies), rel=1e-10, abs=0)
+    assert result["results"]["energy_j_per_request"] is None
+    assert result["results"]["tokens_per_j"] is None
+    assert "leakage over the repeated thermal cycle" in thermal["request_energy_unavailable_reason"]
+    assert result["latency"]["ttft_s"] == pytest.approx(times[0], rel=1e-10, abs=0)
+    assert result["latency"]["tpot_s"] == pytest.approx(fsum(times[1:]) / 2, rel=1e-10, abs=0)
+    assert result["latency"]["slo_eligible"] is True
+    assert result["latency"]["slo_tokens_per_s"] == result["results"]["tokens_per_s"]
+    assert result["latency"]["slo_tokens_per_j"] is None
 
 
 @pytest.mark.parametrize("separate", [False, True])
@@ -304,6 +331,7 @@ def test_chunked_serving_reports_terminal_prefill_then_remaining_intervals(model
     workload = {"model": str(model), "batch": 1}
     config = {
         "pools": pools,
+        "options": {"exclude_terms": ["thermal"]},
         "stages": [{"name": "load", "pool": "front", "workload": {**workload, "phase": "prefill"}},
                    {"name": "step", "pool": generation, "workload": workload}],
         "schedule": {"policy": "pipeline",
@@ -327,7 +355,8 @@ def test_chunked_serving_reports_terminal_prefill_then_remaining_intervals(model
     assert result["latency"]["tpot_s"] == pytest.approx(sum(
         row["latency"]["tpot_contribution_s"] or 0 for row in (*result["stages"], *result["transfers"])))
     assert result["latency"]["first_output_milestone"] == "terminal prefill sampling"
-    candidate = result["simulation"]["best"]
+    assert result["simulation"]["best"] is None
+    candidate = result["simulation"]["nominal_best"]
     assert candidate["completed_requests"] == 2
     assert candidate["output_emissions_by_stage"]["load"] == 2
     assert candidate["output_emissions_by_stage"]["step"] == 4
@@ -394,6 +423,7 @@ def test_observed_mapper_changes_keep_the_long_decode_profile_budget():
 def test_exhaustive_validation_counts_estimator_and_total_contexts(model, tmp_path, capsys):
     model.write_text(json.dumps({**json.loads(model.read_text()), "max_position_embeddings": 80}))
     config = {"pools": {"compute": {"hardware": "fabric_hbm"}},
+              "options": {"exclude_terms": ["thermal"]},
               "stages": [{"name": "emit", "pool": "compute",
                           "workload": {"model": str(model), "phase": "decode", "context": 37}}],
               "schedule": {"policy": "pipeline", "requests": {"decode_tokens": 31, "context_policy": "growing",
@@ -449,8 +479,10 @@ def test_routed_transport_power_checks_receiving_rank(model):
                                                                 "clock_domains": {"mode": "shared"}}}},
                              "stages": [{"name": "emit", "pool": "compute", "workload": {
                                  "model": str(model), "phase": "decode", "context": 8,
+                                 "pipeline": {"schedule": "forward"},
                                  "parallelism": {"pp": 2, "tp": 2}}}],
-                             "schedule": {"policy": "pipeline", "requests": {"decode_tokens": 1}}})
+                             "schedule": {"policy": "pipeline", "requests": {"decode_tokens": 1}},
+                             "options": {"exclude_terms": ["thermal"]}})
     assert point["results"]["tokens_per_s"] is None
     constraints = point["stages"][0]["constraints"]
     source, receiver = (stage["rank_ids"][0] for stage in constraints["stage_constraints"])
@@ -467,6 +499,7 @@ def test_growing_decode_brackets_every_known_page_transition(model, full_workloa
     config = {"pools": {"compute": {"hardware": "fabric_hbm", "placement": [
                   {"class": "kv_cache", "levels": ["sram", "hbm"],
                    "kv_pages": {"page_tokens": page, "near_bytes": 0}}]}},
+              "options": {"exclude_terms": ["thermal"]},
               "stages": [{"name": "emit", "pool": "compute", "workload": {
                   "model": str(model), "phase": "decode", "context": prompt}}],
               "schedule": {"policy": "pipeline", "requests": {"decode_tokens": count, "context_policy": "growing"}}}
@@ -578,7 +611,8 @@ def check_growing_pages(model, page_tokens, *, full_scale):
                  [{"class": "kv_cache", "level": "hbm"}])
     workload = {"model": str(model), "phase": "decode"}
     # A paged cache requires native fused attention.
-    options = {"mapper": "accelforge" if page_tokens or full_scale else "analytic"}
+    options = {"mapper": "accelforge" if page_tokens or full_scale else "analytic",
+               "exclude_terms": ["thermal"], "estimate_range": False}
     # The approximate-fit tolerance belongs to the shared-clock control.
     # The exhaustive arm still reconciles every independent-clock call.
     hardware = ("fabric_hbm" if page_tokens == 2 else
@@ -587,8 +621,8 @@ def check_growing_pages(model, page_tokens, *, full_scale):
     if not full_scale:
         prompt, output = {None: (8, 27), 2: (30, 5), 16: (12, 27)}[page_tokens]
     result = evaluate_config({
-        "options": options,
         "pools": {"compute": {"hardware": hardware, "placement": placement}},
+        "options": options,
         "stages": [{"name": "emit", "pool": "compute", "workload": {**workload, "context": prompt}}],
         "schedule": {"policy": "pipeline", "requests": {"context_policy": "growing", "decode_tokens": output,
                                                        "validate_context_sum": True},
@@ -601,13 +635,26 @@ def check_growing_pages(model, page_tokens, *, full_scale):
     joules = [point["results"]["j_per_token"] for point in exact]
     trajectory = result["schedule"]["decode_trajectory"]
     evidence = trajectory["exact_sum_validation"]
+    request = evidence["request"]
+    stage, = result["stages"]
+    isolated_j = stage["isolated_profile_energy_j_per_request"]
     assert evidence["profile_count"] == output
-    assert evidence["request"]["exact_seconds"] == pytest.approx(fsum(times), rel=1e-10, abs=0)
-    assert evidence["request"]["exact_energy_j"] == pytest.approx(fsum(joules), rel=1e-10, abs=0)
-    assert evidence["request"]["signed_seconds_error"] == pytest.approx(
+    assert "isolated" in request["energy_basis"]
+    assert request["exact_seconds"] == pytest.approx(fsum(times), rel=1e-10, abs=0)
+    assert request["exact_energy_j"] == pytest.approx(fsum(joules), rel=1e-10, abs=0)
+    assert request["estimated_energy_j"] == isolated_j
+    assert request["signed_seconds_error"] == pytest.approx(
         result["schedule"]["throughput_interval_s"] - fsum(times), abs=1e-15)
-    assert evidence["request"]["signed_energy_error_j"] == pytest.approx(
-        result["results"]["energy_j_per_request"] - fsum(joules), abs=1e-15)
+    assert request["signed_energy_error_j"] == pytest.approx(isolated_j - fsum(joules), abs=1e-15)
+    # Isolated call prices reconcile the trajectory even when the repeated thermal cycle is unqualified.
+    assert result["thermal"]["status"] == "unqualified joint schedule"
+    assert stage["energy_j_per_request"] is None
+    assert result["results"]["energy_j_per_request"] is None
+    assert result["results"]["tokens_per_s"] is None
+    assert result["results"]["tokens_per_j"] is None
+    assert result["latency"]["slo_eligible"] is None
+    assert result["latency"]["slo_tokens_per_s"] is None
+    assert result["latency"]["slo_tokens_per_j"] is None
     end = 0
     for segment in evidence["segments"]:
         lo, hi = segment["step_start"], segment["step_stop"]
@@ -624,11 +671,10 @@ def check_growing_pages(model, page_tokens, *, full_scale):
         assert exact[33 - prompt]["constraints"]["kv_pages_by_tier"]["hbm"]["write_bytes"] == 64
     tolerance = 1e-10 if page_tokens == 2 else 1e-4
     assert result["schedule"]["throughput_interval_s"] == pytest.approx(fsum(times), rel=tolerance, abs=0)
-    assert result["results"]["energy_j_per_request"] == pytest.approx(fsum(joules), rel=tolerance, abs=0)
+    assert isolated_j == pytest.approx(fsum(joules), rel=tolerance, abs=0)
     if page_tokens != 2:
         assert trajectory["method"] == "piecewise linear estimate"
         assert trajectory["profile_count"] <= output
-        assert result["latency"]["slo_eligible"] is None
         for check in trajectory["validation"]:
             lo, hi = check["step_start"], check["step_stop"]
             assert check["exact_seconds"] == pytest.approx(fsum(times[lo:hi]), rel=1e-10)

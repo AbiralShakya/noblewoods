@@ -3368,13 +3368,13 @@
  "scope": "Static IR only (no first droop); no clock-forwarding or repair lanes; primary ESD diodes only (no secondary clamp); weights only (KV cache and activations stay at Miller 1); no codec; activity held at the ESD study's value in every step.",
  "provenance": {
   "inputs": {
-   "data/derivations/link_coupling.json": "ff0e2b05e880a7570bf25a8cd316b5f50b83642273289388b909891a0c6e91ac",
+   "data/derivations/link_coupling.json": "df65c43f4ffa525fd0a8e70d93b8f202ee6c3679a9ec2d6cc9b8582d25767c21",
    "data/derivations/pdn.json": "7e1935f49ab1a28dd6630455e40d806d2034afa8677404712456c9685b27b865",
    "silicon/presets/45nm.yaml": "a0126ce2040901bc0b46033f6690407872d0cf87295df5dd35d7dbd50966c5b4",
-   "data/pdn/nangate45_orfs_grid.yaml": "7ff25fe60b3e561d4eaeb8aea81f1171af14dd2e84768f3d2281f6ca3f4bc73a",
-   "noblewoods/presets/fabric/catalog.yaml": "126b5d6cdf9e031b9d4e143f9eaeb07934829b78c1966cef452423179bf8547e",
+   "data/pdn/nangate45_orfs_grid.yaml": "8d686d57a822f0d26f6e0e712ec9906d62ac0da4308c343c46477c3e5ac95420",
+   "noblewoods/presets/fabric/catalog.yaml": "a32b01e96aabd93ac4ebb74605ce43860b2a6553f4d8b34838fad7b4eed5e9e4",
    "data/derivations/link_power_split.json": "11dfa327fb6df0f169aeacf5e77e50fb95e5ce55437f3161bd691e54161cfbdb",
-   "silicon/links.py": "a72ef04489432b97702c2fb30d084df0aeb488ce7d7d155904ddf60b2c553bc6",
+   "silicon/links.py": "9404b7d173412f6dada881732c3efa9e94506ed8e1e597e151f1d19c76ee2183",
    "silicon/esd.py": "41c1359262c66f0ef5f3d7d4f1b8f19656f86405952eea22516fb814eb3976ac",
    "noblewoods/derivations/d2d_budget.py": "929edd43865be018636361c26b8bf5586c8c67c6acf66977b571305e81a69db4",
    "noblewoods/derivations/esd_links.py": "f28e15b57b273b4f215594cb10a07764db1e6855ef884e5b81eb9686215f42ef",

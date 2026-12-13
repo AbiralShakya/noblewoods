@@ -83,7 +83,7 @@ dies:
 package:
   width_mm: 62.30769230769231
   height_mm: 26
-  ranks:
+  chips:
     - dies:
         logic: {x_mm: 15, y_mm: 0}
       devices:
@@ -93,11 +93,11 @@ package:
           width_mm: 10.975
           height_mm: 10.975
           side: east
-          source: 'JEDEC JESD238A section 11.3, Table 96, HBM3 device outline. https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A'
+          source: 'JEDEC JESD238A section 11.3, Table 96, HBM3 device outline. JEDEC JESD238A, High Bandwidth Memory DRAM (HBM3): https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A'
         hbm/1:
           x_mm: 51.30769230769231
           y_mm: 5.5875
           width_mm: 10.975
           height_mm: 10.975
           side: west
-          source: 'JEDEC JESD238A section 11.3, Table 96, HBM3 device outline. https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A'
+          source: 'JEDEC JESD238A section 11.3, Table 96, HBM3 device outline. JEDEC JESD238A, High Bandwidth Memory DRAM (HBM3): https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A'

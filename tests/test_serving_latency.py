@@ -359,9 +359,11 @@ def test_chunk_handoff_reserves_both_slots_until_the_destination_write():
 
 def test_matched_width_one_pipeline_approaches_shared_link_ceiling():
     from noblewoods.serving import _finish
+    from noblewoods.spec import HardwareSpec
     from types import SimpleNamespace
 
-    pools = {name: SimpleNamespace(replicas=1, hardware=SimpleNamespace(meta={})) for name in ("a", "b")}
+    hardware = HardwareSpec("synthetic pipeline", [], [])
+    pools = {name: SimpleNamespace(replicas=1, hardware=hardware) for name in ("a", "b")}
     stage_rows = [{"pool": pool, "name": pool, "phase": phase, "service_seconds_per_request": 1,
                    "calls_per_request": 1, "energy_j_per_request": 1, "feasible": True, "infeasibility_reasons": []}
                   for pool, phase in (("a", "prefill"), ("b", "decode"))]

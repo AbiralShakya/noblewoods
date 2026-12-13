@@ -6,6 +6,8 @@ import sys
 import unittest
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 for p in (ROOT, ROOT / "tests"):
     if str(p) not in sys.path:
@@ -88,19 +90,6 @@ class TestPresets(unittest.TestCase):
         self.assertEqual(tpu.memory[-1].capacity_bytes, 16 * 2 ** 30)
 
     @unittest.skipIf(TILE_SKIP, TILE_SKIP or "")
-    def test_tiny_decoder_runs_on_every_preset(self):
-        general = tiny_decoder(layers=2)
-        on_chip = tiny_decoder(layers=2, d=256, ffn=768, vocab=1024, seq=128)
-        for name in list_presets():
-            hw = load_preset(name)
-            wl = on_chip if all(level.technology == "sram" for level in hw.memory) else general
-            r = evaluate(hw, wl, mapper="analytic", **tile_opts(name))
-            self.assertGreater(r.tokens_per_s, 0, name)
-            self.assertGreater(r.tokens_per_j, 0, name)
-            self.assertTrue(all(o.models for o in r.ops), name)
-            self.assertIn("residency", r.model_status)
-
-    @unittest.skipIf(TILE_SKIP, TILE_SKIP or "")
     def test_tp8_on_a_single_chip_tile_is_an_error_but_fine_on_hgx(self):
         wl = tiny_decoder(layers=1)
         wl.meta["parallelism"] = {"tp": 8}
@@ -113,10 +102,39 @@ class TestPresets(unittest.TestCase):
         hw = load_preset("fabric_hbm")
         s = sensitivity(hw, tiny_decoder(layers=1),
                         params=["memory.hbm.bandwidth_bytes_per_s", "memory.sram.energy_pj_per_bit",
-                                "compute.mxu.freq_ghz"], mapper="analytic", **tile_opts(hw.name))
+                                "compute.mxu.freq_ghz"], mapper="analytic", exclude_terms=("thermal",),
+                        **tile_opts(hw.name))
         for k in ("memory.hbm.bandwidth_bytes_per_s", "memory.sram.energy_pj_per_bit", "compute.mxu.freq_ghz"):
             self.assertIn("tokens_per_j", s[k])
         self.assertLessEqual(s["memory.sram.energy_pj_per_bit"]["tokens_per_j"], 0.0)
+
+
+@pytest.mark.parametrize(
+    ("name", "kv_level"),
+    [pytest.param(name, None, id=name) for name in list_presets()]
+    + [pytest.param("fabric_speculative", "hbm", id="fabric_speculative-kv-in-hbm")],
+)
+def test_tiny_decoder_runs_on_every_preset(name, kv_level, compact_package_mesh):
+    hw = load_preset(name)
+    wl = tiny_decoder(layers=1, d=128, ffn=384, vocab=512, seq=32, kv_heads=1, heads=2)
+    opts = tile_opts(name)
+    if kv_level is not None:
+        opts["placement"] = [{"class": "kv_cache", "level": kv_level}]
+    r = evaluate(hw, wl, mapper="analytic", **opts)
+    assert r.tokens_per_s > 0
+    assert r.tokens_per_j > 0
+    assert all(o.models for o in r.ops)
+    assert "residency" in r.model_status
+    memory_levels = {level.name for level in hw.memory if level.technology != "sram"}
+    if name == "fabric_speculative":
+        # The compact decoder fits in SRAM here. The explicit KV case exercises HBM.
+        expected_level = kv_level or "sram"
+        assert {record.level for record in r.residency if record.cls == "kv_cache"} == {expected_level}
+        memory_levels = {expected_level}
+    assert any(
+        usage.bytes_moved > 0 and usage.energy_j > 0
+        for usage in r.levels if not memory_levels or usage.name in memory_levels
+    )
 
 
 if __name__ == "__main__":

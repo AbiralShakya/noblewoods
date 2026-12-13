@@ -48,6 +48,21 @@ Third-party files in this directory and their licences
    * *                                                                            *
    * ******************************************************************************
 
+3. FreePDK45 1.3 nominal device models
+   gpdk45nm.m
+
+   Unmodified copy of osu_freepdk_1.0/lib/files/gpdk45nm.m from github.com/stineje/FreePDK_SRC (commit
+   1c73ad873051c555b12a0daeb761ed15999e1946; sha256 1cbcca9b670a983666405450f80f067d0c494e98721d963b4c4f0afaca2c4e0f),
+   Apache License, Version 2.0 (that repository's LICENSE). These are the nominal FreePDK45 base-kit cards the
+   NanGate45 typical Liberty is reproduced with (data/openroad/nangate45_inverter_nominal.json); the clock tree
+   SPICE bench uses them for its CLKBUF_X3 cells.
+
+4. NanGate Open Cell Library CLKBUF_X3, layout-extracted
+   nangate45_clkbuf_x3_lpe.sp
+
+   Verbatim from github.com/mflowgen/freepdk-45nm stdcells-lpe.spi (commit ef96dca4a64106eb033572552fc48b4bcac37334),
+   the extracted view of the same Nangate Open Cell Library as item 2 and under the same terms.
+
 Not in this repository: the PTM 45 nm HP and 22 nm HP cards (Predictive Technology Model, ptm.asu.edu)
 grant no redistribution right. `python -m silicon.fetch_cards` downloads them into silicon/cards/ from the
 VTR mirror and checks their sha256 (see silicon/fetch_cards.py); they are git-ignored.

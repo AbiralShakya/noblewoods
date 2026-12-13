@@ -2,14 +2,17 @@
 
 import json
 from math import ceil
+from types import SimpleNamespace
 
 import pytest
 
 from noblewoods.design import evaluate_config
 from noblewoods.ir import Op, Workload
-from noblewoods.routed_pipeline import MeshPlacement, RoutedMeshCollective, _routed_round
+from noblewoods.routed_pipeline import MeshPlacement, RoutedMeshCollective, _aggregate, _routed_round
 from noblewoods.run import load_hw
-from noblewoods.spec import Interconnect
+from noblewoods.spec import Interconnect, PackageSpec
+
+pytestmark = pytest.mark.usefixtures("hotspot_default")
 
 
 def test_tp3_routed_ring_forwards_through_an_active_rank():
@@ -39,6 +42,27 @@ def test_paired_pipeline_ranks_use_physical_column_links():
     charge = collective.link_costs(op, 100, 2, ic)[0]
     assert charge.seconds == pytest.approx(200e-9)
     assert charge.wire_bytes * 3 == 300
+
+
+def test_routed_energy_uses_one_boundary_for_all_stages(monkeypatch):
+    monkeypatch.setattr("noblewoods.design._constraints", lambda report: {})
+    monkeypatch.setattr("noblewoods.routed_pipeline._physical_stage_paths", lambda *args: ({}, {}, {}))
+    layout = MeshPlacement((2, 2), tp=2, pp=2, wraps=False)
+    package = PackageSpec()
+    reports = [SimpleNamespace(step_time_s=duration, energy_by_component={"static": static, "compute": dynamic},
+                               thermal_detail={"energy_balance": {"installed_idle_j": idle}},
+                               time_by_component={}, ops=[], physical_floor={}, residency=[], metric_coverage={},
+                               feasible=True, power_limit_w=None, provenance={})
+               for duration, static, dynamic, idle in ((2, 4, 1, 3), (3, 9, 2, 8))]
+    stages, _, energy, _, installed = _aggregate([None, None], reports, layout, None, {}, package)
+    assert installed
+    assert sum(row["energy_j_per_request"] for row in stages) == sum(energy.values()) == 43
+
+    reports[1].thermal_detail.clear()
+    stages, _, energy, _, installed = _aggregate([None, None], reports, layout, None, {}, package)
+    assert not installed
+    assert sum(row["energy_j_per_request"] for row in stages) == sum(energy.values()) == 56
+    assert "static:installed_idle_ranks" not in energy
 
 
 def _tiny_dense_model(tmp_path):
@@ -77,7 +101,8 @@ def test_design_moves_only_the_pinned_operation_across_mesh_stages(tmp_path, tp)
     assert {key: row["wire_bytes"] for key, row in paths.items() if row.get("kind") != "rank_move"} == {
         key: row["wire_bytes"] for key, row in old_paths.items()}
     assert placed["results"]["tokens_per_step_system"] == baseline["results"]["tokens_per_step_system"]
-    assert placed["results"]["tokens_per_s"] < baseline["results"]["tokens_per_s"]
+    assert placed["results"]["nominal_tokens_per_s"] < baseline["results"]["nominal_tokens_per_s"]
+    assert placed["results"]["tokens_per_s"] is baseline["results"]["tokens_per_s"] is None
 
 
 def test_rank_relocation_cli_prints_the_executed_path(tmp_path, capsys):
@@ -148,6 +173,7 @@ def test_named_pipeline_pin_retains_physical_rank_order(tmp_path):
     assert set(stages[0]["constraints"]["collective_path_per_rank"]) == {"fabric_board"}
 
 
+@pytest.mark.usefixtures("isolated_thermal")
 def test_mesh_design_checks_all_stages_and_prices_route_length(tmp_path, monkeypatch):
     import noblewoods.routed_pipeline
 
@@ -196,7 +222,8 @@ def test_mesh_design_checks_all_stages_and_prices_route_length(tmp_path, monkeyp
     assert sum(row["seconds"] for row in stages) == pytest.approx(baseline["results"]["step_time_s"])
     assert sum(row["energy_j_per_request"] for row in stages) == pytest.approx(baseline["results"]["system_energy_j"])
     assert stages[0]["constraints"]["capacity_bytes"]["sram"]["used"] > 0
-    assert baseline["results"]["tokens_per_s"] == pytest.approx(1 / baseline["results"]["step_time_s"])
+    assert baseline["results"]["tokens_per_s"] is None
+    assert baseline["results"]["nominal_tokens_per_s"] == pytest.approx(1 / baseline["results"]["step_time_s"])
     transfers = [row for name, row in sc["path_costs"].items() if name.startswith("mesh_pipeline_send")]
     assert len(transfers) == 9  # one directed link per TP rank at each of the three stage boundaries
     assert {row["stage"] for row in transfers} == {0, 1, 2}

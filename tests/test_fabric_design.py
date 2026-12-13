@@ -137,7 +137,7 @@ class TestFabricDesign(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "requires 3 ports"):
             compile_fabric(override_fabric(self.reference, {"system.between.topology": "fully_connected"}))
         with self.assertRaisesRegex(ValueError, "requires 2 ports"):
-            compile_fabric(override_fabric(self.reference, {"system.between.links_per_rank": 1}))
+            compile_fabric(override_fabric(self.reference, {"system.between.links_per_chip": 1}))
 
     def test_config_inspection_accepts_overlay_and_validates_cli(self):
         design = {"hardware": {"extends": "fabric_hbm_hybrid_cache",

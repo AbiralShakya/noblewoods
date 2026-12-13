@@ -389,6 +389,14 @@ links:
                  transceiver: {clocking: forwarded, lanes_per_clock: 16}, esd: {model: cdm, target_v: 5}}}
 ```
 
+Serving graphs can derive the same circuit for a named transfer link. Give
+`lanes` and a `derive` mapping with `kind: serdes`, `medium: interposer`, and
+the transceiver inputs. The two logic ports share a package, frame and layer.
+Their projected pins set the trace length. Choose a word clock whose
+clock × mux ratio fits both the characterized line rate and the serving
+adapter handoff. The lane count must contain whole clock groups. See the
+[full-stack reference](../examples/design/FULLSTACK_REFERENCE.md).
+
 Transceiver inputs and defaults (each a declared design choice; sensitivity in section 6): `clocking` forwarded | cdr, `lanes_per_clock` 16, `ber` 1e-12, `rj_rms_ui` 0.01, `ffe_post` 0 | weight | auto, `dfe_taps` 0 | 1, `pll_fom_db` −165.2 (the ring bound), `loop_bw_over_ref` 0.1, `pi_steps_per_ui` 64, `eye_min_mv` 2 × the StrongARM offset.
 
 Defaults are unchanged: `tests/test_serdes_transceiver.py` checks that every link without a transceiver returns the identical model it returned before this work (fixture written on the base tree).
