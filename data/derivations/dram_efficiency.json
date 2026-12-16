@@ -31,8 +31,6 @@
    "energy_pj_per_bit_current_table": 4.476634
   },
   "google_tpu_v5e.yaml memory.hbm (hbm2e, 16 channels)": {
-   "stream_efficiency": 0.898787,
-   "random_access_efficiency": 0.823946,
    "leakage_w_ayna": 1.495677,
    "energy_pj_per_bit_current_table": 5.038699
   },

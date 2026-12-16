@@ -60,6 +60,10 @@ The estimator uses a horizontal segment followed by a vertical segment between e
 
 Declared lanes reserve resources first. The automatic allocator grows whole-lane bundles by service rate, normalized to each branch's share of balanced traffic. Once a demand is satisfied, it leaves the growth queue. With multiple controller planes, the allocator can move previously placed stripes to maximize the minimum normalized service across outstanding controller demands. It holds installed non-controller bundles fixed and uses spare tracks to grow remaining branches. Inspection and JSON show the binding resource for each branch. The scalar model applies when the hardware has no floorplan.
 
+### Chip clock distribution
+
+The placed compute banks are characterized blocks, and their clock trees are included in their idle energy. The chip adds the tree that reaches every `array/` bank from the centre of the compute die. A means-and-medians tree places each node at the centre of mass of the banks it serves and splits them at the median of the wider spread [(Jackson, Srinivasan and Kuh, DAC 1990)](https://doi.org/10.1145/123186.123406). Each Manhattan edge is a repeated metal7 wire sized at the bank clock with the [on-die link model](../01_SILICON_WIRES_BONDS_AND_TRANSCEIVERS.md). Inspection and JSON (`floorplan.chip_overheads`) show the tree's wire length, its dynamic power and leakage, its insertion delay, and the skew from unequal path delays. These are reported beside the block-sum ledger and are not yet charged to step energy. Power-grid IR drop has no model attached and is reported as not modelled. [Chip assembly](../../noblewoods/chip_assembly.py)
+
 ### Controller bus organization
 
 ```yaml

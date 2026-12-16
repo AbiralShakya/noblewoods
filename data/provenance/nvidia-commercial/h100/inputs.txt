@@ -1,0 +1,46 @@
+{
+  "h100_width": {
+    "sha256": "1481ccf10780d369f67420cae0c7e4fe50f1006acbaa6b304708cd8a862fc4e6",
+    "url": "https://developer.nvidia.com/blog/nvidia-hopper-architecture-in-depth/",
+    "locator": "Table 3, Memory Interface, NVIDIA H100 SXM5 column",
+    "excerpt": "5120-bit HBM3",
+    "dq": 5120
+  },
+  "h100_sku": {
+    "url": "https://www.nvidia.com/en-us/data-center/h100.md",
+    "sha256": "722edc35147963113ddb166ad66a853743e48f2006dc5ce780a26260b3edb1e3",
+    "snapshot": {
+      "path": "data/provenance/nvidia-h100-sxm-product.txt",
+      "sha256": "ef8a5568861c6bae31636ee0a1d42e56acea84bf065d99d9a2c33235739ae6b2"
+    },
+    "locator": "Product Specifications, H100 SXM column",
+    "tb_s": 3.35,
+    "power_w": 700,
+    "power_token": "Up to 700W (configurable)"
+  },
+  "shared": {
+    "sha256": "1f39e4695f6bd38456f32ad692006fb9f775af7615e15b0dec6a05b3594bb90c",
+    "url": "https://docs.nvidia.com/cuda/archive/13.2.1/cuda-c-best-practices-guide/index.html#shared-memory-and-memory-banks",
+    "locator": "Shared Memory and Memory Banks",
+    "excerpt": "each bank has a bandwidth of 32 bits every clock cycle",
+    "banks": 32,
+    "bits_per_bank_cycle": 32
+  },
+  "h100_clock": {
+    "path": "noblewoods/presets/hw/nvidia_h100_sxm.yaml",
+    "key": "/document/0/compute/0/freq_ghz",
+    "clock_hz": 1830000000,
+    "normalization": "1.83 GHz × 10^9 Hz/GHz",
+    "assumption": "Use the preset's derived Tensor Core clock for shared-memory banks."
+  },
+  "units": {
+    "one": 1,
+    "bits_per_byte": 8,
+    "tera": 1000000000000,
+    "giga_per_tera": 1000
+  },
+  "shared_bytes": {
+    "bytes_per_bank_cycle": 4,
+    "expression": "shared.bits_per_bank_cycle / units.bits_per_byte"
+  }
+}

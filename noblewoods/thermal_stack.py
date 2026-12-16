@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from itertools import combinations
 import math
 
 from noblewoods.backends import hotspot as hs
-from noblewoods.floorplan import Rect, PlacedDie
+from noblewoods.floorplan import EPS, Rect, PlacedDie
 from noblewoods.presets import HW_DIR
 from noblewoods.spec import load_yaml
 
@@ -26,6 +27,7 @@ class Die:
     rank: int
     stack_dice: int = 1
     base: bool = False
+    lateral: bool = False
 
 
 def _box(row):
@@ -97,6 +99,63 @@ def _host_blocks(hw, host, box, *, placed=None, declared=None):
     return blocks + [(r, (common, *extra)) for r in remainder]
 
 
+def _ring_slots(fabric, logic, gap, placed):
+    if fabric.get("ranks_per_package") != 4:
+        return ()
+    ring = next((level for level in fabric.get("network_levels", {}).values()
+                 if level["scope"] == "package" and level["topology"] == "ring"
+                 and level["children"] == 4 and level["host"] == logic["name"]), None)
+    if ring is None:
+        return ()
+    length = ring["length_mm"]
+    if length < gap:
+        raise hs.StackError("the ring route is shorter than the package die clearance")
+    side = math.sqrt(logic["area_mm2"])
+    outline = placed.get("dies", {}).get(logic["name"])
+    width, height = (outline["width_mm"], outline["height_mm"]) if outline else (side, side)
+    return ((0, 0), (width + length, 0), (width + length, height + length), (0, height + length))
+
+
+def _lateral_device(host, outline, gap, length, instance, count, *, ring_y=None):
+    width, height = outline
+    if ring_y is not None:
+        side, index, columns = ring_y > 0, instance, count
+    else:
+        side, index = divmod(instance, (count + 1) // 2)
+        columns = (count + 1) // 2 if side == 0 else count // 2
+    span = columns * width + (columns - 1) * gap
+    if span > host.width or length < gap:
+        raise hs.StackError("the lateral device footprints do not fit the host shoreline and route")
+    x = host.x + (host.width - span) / 2 + index * (width + gap)
+    y = host.top + length if side else host.y - length - height
+    return Rect(x, y, width, height)
+
+
+def _bonded_device(host, outline, occupied, gap):
+    width, height = outline
+    # Explore the host origin and the cleared edges of already placed devices.
+    xs = sorted({host.x, *(box.right + gap for box in occupied)})
+    ys = sorted({host.y, *(box.top + gap for box in occupied)})
+    for y in ys:
+        for x in xs:
+            box = Rect(x, y, width, height)
+            if host.contains(box) and all(box.clearance(other) >= gap - 1e-6 and not _intersection(box, other)
+                                          for other in occupied):
+                return box
+    raise hs.StackError("the bonded device footprints do not fit on their host plane")
+
+
+def _assign_bond_window(die, rect, tier, label):
+    blocks = []
+    for block, keys in die.blocks:
+        if window := _intersection(block, rect):
+            blocks.append((window, (*keys, f"port:{tier}", f"port:{label}")))
+            blocks.extend((part, keys) for part in _uncovered(block, [window]))
+        else:
+            blocks.append((block, keys))
+    die.blocks = blocks
+
+
 def _package_dies(hw, values):
     fabric = hw.meta.get("fabric", {})
     placed = fabric.get("floorplan") or {}
@@ -109,12 +168,15 @@ def _package_dies(hw, values):
     interposer = bool(fabric.get("interposer_outline_mm2") or any(m.location == "package_25d" for m in hw.memory))
     gap = fabric.get("layout_clearance_mm", values["layout_clearance_mm"])
     ranks = fabric.get("ranks_per_package") or 1
+    placements = package["chips" if "chips" in package else "ranks"] if package else None
+    ring_slots = _ring_slots(fabric, logic, gap, placed) if placements is None else ()
     dies, x_rank = [], 0.0
     for rank in range(ranks):
-        declared = package["chips"][rank] if package else {}
+        declared = placements[rank] if placements is not None else {}
         prefix = f"rank/{rank}/" if ranks > 1 else ""
-        host_places = {}
-        x_next = x_rank
+        host_places, host_dies = {}, {}
+        x, y = ring_slots[rank] if ring_slots else (x_rank, 0.0)
+        x_next = x
         for host in hosts:
             name = host["name"]
             side = math.sqrt(host["area_mm2"])
@@ -125,43 +187,73 @@ def _package_dies(hw, values):
             else:
                 outline = placed.get("dies", {}).get(name)
                 w, h = (outline["width_mm"], outline["height_mm"]) if outline else (side, side)
-                place = PlacedDie(Rect(x_rank, 0, w, h), "N", (x_rank, 0), z)
+                place = PlacedDie(Rect(x, y, w, h), "N", (x, y), z)
             host_places[name] = place
             blocks = _host_blocks(hw, host, place.rect, placed=place, declared=placed.get("dies", {}).get(name))
-            dies.append(Die(prefix + name, place.z, place.rect, blocks, rank))
+            host_dies[name] = Die(prefix + name, place.z, place.rect, blocks, rank)
+            dies.append(host_dies[name])
             x_next = max(x_next, place.rect.right + gap)
         for m in hw.memory:
             info = tiers.get(m.name, {})
-            host = host_places[info.get("host", logic["name"])]
+            host_name = info.get("host", logic["name"])
+            host = host_places[host_name]
             if m.location not in ("package_25d", "stacked_3d") or info.get("attachment") == "on_die":
                 continue
             count = info.get("instances", (m.dram_timing or {}).get("instances", 1))
+            outline = info.get("device_outline_mm")
             for i in range(count):
                 label = f"{m.name}/{i}"
                 if row := declared.get("devices", {}).get(label):
                     rect, z = _box(row), 0 if m.location == "package_25d" else row["layer"]
+                elif m.location == "package_25d" and outline:
+                    rect = _lateral_device(host.rect, outline, gap, info["route_mm"], i, count,
+                                           ring_y=y if ring_slots else None)
+                    z = 0
                 elif m.location == "package_25d":
+                    if ring_slots:
+                        raise hs.StackError(f"memory.{m.name}.device_outline_mm: declare the footprint beside the ring")
                     if not m.area_mm2:
                         raise hs.StackError(f"memory.{m.name}.area_mm2: state the outline of the thermally coupled tier")
                     side = math.sqrt(m.area_mm2 / count)
                     rect, z = Rect(x_next, 0, side, side), 0
                     x_next = rect.right + gap
                 else:
-                    area = (m.area_mm2 or host.rect.area) / count
-                    if area > host.rect.area:
-                        raise hs.StackError(f"memory.{m.name}.area_mm2: stacked device exceeds its host outline")
-                    height_mm = area / host.rect.width
-                    rect = Rect(host.rect.x, host.rect.y + (host.rect.height - height_mm) / 2, host.rect.width, height_mm)
-                    # Bonded devices occupy successive planes above their host.
-                    z = max((d.z for d in dies if _intersection(rect, d.box)), default=host.z) + 1
+                    if outline is None and count == 1:
+                        area = m.area_mm2 or host.rect.area
+                        outline = (host.rect.width, area / host.rect.width)
+                    if outline is None:
+                        raise hs.StackError(f"memory.{m.name}.device_outline_mm: declare the footprints sharing a bond plane")
+                    z = host.z + 1
+                    occupied = [d.box for d in dies if d.z == z and d.rank == rank]
+                    rect = _bonded_device(host.rect, outline, occupied, gap)
+                    _assign_bond_window(host_dies[host_name], rect, m.name, label)
                 hbm = (m.technology or "").lower().startswith("hbm")
                 population = info.get("device_organization", {})
                 slices = (info.get("stack_dice") or (population.get("components_per_instance") if hbm else None)
-                          or m.tiers or (values["hbm_slices"] if hbm else 1))
-                dies.append(Die(prefix + label, z, rect, [(rect, (f"memory:{m.name}", f"memory:{label}"))], rank, slices, hbm))
+                          or m.tiers)
+                if hbm and slices is None:
+                    raise hs.StackError(
+                        f"memory.{m.name}: declare the HBM stack die count with stack_dice "
+                        "or supply a device organization with a die count"
+                    )
+                if slices is None:
+                    slices = 1
+                dies.append(Die(prefix + label, z, rect, [(rect, (f"memory:{m.name}", f"memory:{label}"))],
+                                rank, slices, hbm, lateral=m.location == "package_25d"))
         x_rank = x_next
     if package:
         return dies, package["width_mm"], package["height_mm"], interposer, ranks
+    for die, peer in combinations(dies, 2):
+        same_plane = die.z == peer.z
+        if same_plane and min(die.box.overlap(peer.box)) > EPS:
+            raise hs.StackError(f"generated package dies {die.label} and {peer.label} overlap on their plane")
+        needs_clearance = (die.lateral or peer.lateral) if same_plane else die.rank != peer.rank
+        if needs_clearance and die.box.clearance(peer.box) < gap - EPS:
+            raise hs.StackError(f"generated package dies {die.label} and {peer.label} need {gap:g} mm clearance")
+    dx, dy = -min(d.box.x for d in dies), -min(d.box.y for d in dies)
+    for die in dies:
+        die.box = replace(die.box, x=die.box.x + dx, y=die.box.y + dy)
+        die.blocks = [(replace(box, x=box.x + dx, y=box.y + dy), keys) for box, keys in die.blocks]
     return dies, max(d.box.right for d in dies), max(d.box.top for d in dies), interposer, ranks
 
 
@@ -233,6 +325,8 @@ def stack_from_design(hw, values):
             if supports:
                 contacts = [overlap for height, overlap in supports if height == bottom]
                 bond_boxes = [part for i, box in enumerate(contacts) for part in _uncovered(box, contacts[:i])]
+                # The sourced dielectric gap budget covers the contacting footprint.
+                # Parallel metal conduction needs the actual bonded pad geometry.
                 segments.append((bottom, bottom + values["bond_um"], _regions(bond_boxes, "oxide")))
                 bottom += values["bond_um"]
             else:

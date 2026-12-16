@@ -69,6 +69,57 @@ def test_constant_hotspot_trace_reaches_steady_state_and_capacity_slows_heating(
     assert 25 <= peak(hot[1]) < peak(hot[0])
 
 
+@pytest.mark.parametrize("slot_resolved", (False, True))
+def test_growing_decode_board_bound_includes_cold_bank_clocks(monkeypatch, slot_resolved):
+    from types import SimpleNamespace
+
+    from noblewoods import serving_thermal
+    from noblewoods.thermal_characterization import internal_energy_sweep, internal_ratio
+
+    _, curve = internal_energy_sweep()
+    hot_ratio = internal_ratio(curve, 100)
+    nominal_clock_w = 10.0
+    internal_share = 0.8
+    nominal_activity_w = 0.3
+    clock = "static:clock:mxu"
+    clock_terms = [f"{clock}:site:array/{i}" for i in (0, 1)] if slot_resolved else [clock]
+    hot_clock_w = nominal_clock_w * (1 - internal_share + internal_share * hot_ratio)
+    duration = 1e-6
+    trace = (duration, [(0.0, duration, {"compute:mxu": nominal_activity_w * hot_ratio * duration})],
+             {term: hot_clock_w / len(clock_terms) for term in clock_terms})
+    limit_w = 9.5
+    assert hot_clock_w + nominal_activity_w * hot_ratio < limit_w < nominal_clock_w + nominal_activity_w
+    hw = SimpleNamespace(system=SimpleNamespace(chips=1),
+                         package=SimpleNamespace(power_limit_w=limit_w, power_limit_scope="kernel"),
+                         meta={"compute_powered_idle_w": {"mxu": nominal_clock_w},
+                               "compute_powered_idle_internal_fraction": {"mxu": internal_share}})
+    report = SimpleNamespace(feasible=True, chips=1, thermal_policy="reject", metric_coverage={}, options={},
+                             power_limit_w=limit_w, seq_len=128, step_time_s=duration, throttle_factor=1.0,
+                             thermal_detail={"logic_energy": {"internal_energy_ratio": {"mxu": hot_ratio}}},
+                             _scheduled_heat=lambda: trace)
+
+    class RoomTemperaturePackage:
+        # The fixture states powered idle by unit and no per-cycle clock declarations.
+        declared_clock_power = {}
+
+        def __init__(self, hardware, **options):
+            self.hw = hardware
+            # (stack, blocks, ranks per package) of one single-rank package.
+            self.geometry = (SimpleNamespace(cooling=SimpleNamespace(ambient_c=25)), {}, 1)
+
+        def assess(self, power, *, bound_leakage):
+            assert bound_leakage
+            assert all(power[term] == pytest.approx(nominal_clock_w / len(clock_terms)) for term in clock_terms)
+            return {"status": "within modeled junction limit",
+                    "max_active_static_w": math.fsum(power[term] for term in clock_terms), "max_idle_static_w": 0.0}
+
+    monkeypatch.setattr(serving_thermal, "PackageThermal", RoomTemperaturePackage)
+    result = serving_thermal.qualify_growing_decode(SimpleNamespace(hardware=hw), [report], duration)
+    assert result["status"] == "unqualified joint schedule"
+    assert "board limit" in result["scope"]
+    assert result["board_power_upper_w_per_rank"] == pytest.approx(nominal_clock_w + nominal_activity_w)
+
+
 def test_bad_material_inputs_name_the_field():
     with pytest.raises(hs.StackError, match=r"thermal.transient.materials.silicon.vhc_j_per_m3k"):
         settings({"samples": 2, "materials": {"silicon": {
@@ -187,7 +238,7 @@ def test_transient_limit_checks_all_package_occupancies(monkeypatch):
 
 
 @pytest.mark.parametrize("witness", ("grid_and_envelope", "read_window"))
-def test_scheduled_grid_and_hbm_envelope_survive_copper_replay(monkeypatch, witness):
+def test_scheduled_grid_and_hbm_envelope_survive_copper_replay(monkeypatch, witness, characterized_test_fabric):
     from noblewoods import thermal_links, thermal_transient
     from noblewoods.design import _read_design, evaluate_config
     from noblewoods.fabric import read_window_paths
@@ -232,7 +283,7 @@ def test_scheduled_grid_and_hbm_envelope_survive_copper_replay(monkeypatch, witn
     def capture_trace(model, span, stack, equilibrium, baseline, outside, visits, scheduled_grid):
         hbm_keys.update(key for key, block in model.geometry[1].items() if block["die"].endswith("/base"))
         result = solve_trace(model, span, stack, equilibrium, baseline, outside, visits, scheduled_grid)
-        supplied = tuple(model.power_grid.weights[0])
+        supplied = {rank: tuple(blocks) for rank, blocks in model.power_grid.weights.items()}
         trace_inputs[id(result["samples"])] = (span, visits, baseline, outside, supplied)
         return result
 
@@ -267,8 +318,9 @@ def test_scheduled_grid_and_hbm_envelope_survive_copper_replay(monkeypatch, witn
         row, = (row for row in thermal["transient_packages"] if row["active_ranks_per_package"])
         return row
 
-    def supplied_phases(trace):
-        span, visits, baseline, _, supplied = trace_inputs[id(trace["samples"])]
+    def supplied_phases(trace, rank=0):
+        span, visits, baseline, _, supplied_by_rank = trace_inputs[id(trace["samples"])]
+        supplied = supplied_by_rank[rank]
         standby = math.fsum(baseline[key] for key in supplied)
         pulses = [(start, min(span, start + duration), math.fsum(energy.get(key, 0.0) for key in supplied) / duration)
                   for start, duration, energy in visits if duration > 0]
@@ -283,7 +335,8 @@ def test_scheduled_grid_and_hbm_envelope_survive_copper_replay(monkeypatch, witn
         hw = plan.hardware[None]
         window = hw.meta["fabric"]["memory"]["hbm"]["read_window"]
         buffer = window["buffer_tier"]
-        assert hw.meta["residency"]["controller_buffer_bytes"][buffer] == 128 * 1024
+        reserved = hw.meta["residency"]["controller_buffer_bytes"][buffer]
+        assert reserved == 256 * 1024
         underprovisioned = dict(config)
         underprovisioned.pop("asserted")
         cold_bytes = pin_rate_window(hw)
@@ -292,7 +345,7 @@ def test_scheduled_grid_and_hbm_envelope_survive_copper_replay(monkeypatch, witn
             evaluate_config(underprovisioned, detail=True)
         assert priced_hardware is not None
         hot_bytes = pin_rate_window(priced_hardware)
-        assert cold_bytes < hot_bytes <= 128 * 1024
+        assert cold_bytes < hot_bytes <= reserved
         assert str(fresh.value) == (f"memory.{buffer}.capacity_bytes: installed controller read windows need "
                                     f"{hot_bytes} B at pin rate; the installed reservation is {cold_bytes} B")
         residency = {**hw.meta["residency"], "controller_buffer_bytes": {buffer: cold_bytes}}
@@ -314,9 +367,16 @@ def test_scheduled_grid_and_hbm_envelope_survive_copper_replay(monkeypatch, witn
 
     with check("scheduled DC drop"):
         grid = thermal["power_delivery"]
-        peak_load = max(load for _, _, load in supplied_phases(active_trace(thermal)))
-        expected_drop = grid["peak_drop_ohm"] * peak_load / grid["vdd_v"]
-        assert grid["dc_drop_check_v"] == pytest.approx(expected_drop, rel=1e-10, abs=0)
+        groups = {group["active_ranks_per_package"]: group for group in grid["package_groups"]}
+        drops = []
+        for trace in thermal["transient_packages"]:
+            active = trace["active_ranks_per_package"]
+            assert groups[active]["rank_power"].keys() == trace_inputs[id(trace["samples"])][-1].keys()
+            for rank, power in groups[active]["rank_power"].items():
+                peak_load = max(load for _, _, load in supplied_phases(trace, rank))
+                drops.append(grid["peak_drop_ohm"] * peak_load / grid["vdd_v"])
+                assert power["grid_peak_drop_v"] == pytest.approx(drops[-1], rel=1e-10, abs=0)
+        assert grid["dc_drop_check_v"] == pytest.approx(max(drops), rel=1e-10, abs=0)
         assert grid["dc_drop_status"] == "within budget"
 
     with check("scheduled grid loss"):

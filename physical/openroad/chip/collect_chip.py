@@ -185,6 +185,10 @@ def collect(record, mode):
     require(len(rows) == len(cells) == out["clock_buffers"] and {row["name"] for row in rows} == set(cells),
             "clock instance power coverage differs from the routed clock cells")
     out["clock_cells"] = cells
+    by_cell = {}
+    for row in rows:
+        by_cell[cells[row["name"]]] = by_cell.get(cells[row["name"]], 0.0) + float(row["total"])
+    out["clock_cell_power_w"] = dict(sorted(by_cell.items()))
     out["clock_tree_power_w"] = sum(float(row["total"]) for row in rows)
     return out
 

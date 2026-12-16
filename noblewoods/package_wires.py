@@ -99,9 +99,11 @@ def design_link_technology(name, tech, kind, parameters):
 
 
 def characterize_design_link(name, tech, kind, **parameters):
-    from noblewoods.process_nodes import registered_wire_process
+    from noblewoods.process_nodes import process_node, registered_wire_process
     from silicon.links import characterize_link
 
+    if tech == "freepdk45":
+        tech = process_node(tech, "hardware.tech").require("wiring_technology", "hardware.tech")
     if isinstance(tech, str) and registered_wire_process(tech):
         return characterize_link(name, tech, kind, **parameters)
     original, model = design_link_technology(name, tech, kind, parameters)

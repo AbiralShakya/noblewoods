@@ -40,16 +40,70 @@ parallel:
     deskew_latency_ns: 0.25
     protection_load_ff_per_signal: 10
     source: "Design: round active budgets for the forwarded-clock buffers, data-valid lane, repair mux and receiver phase alignment. The combined deskew and repair staging delay reserves 0.25 ns. The two pads together add 10 fF of protection loading per signal at the nominal logic swing; ESD qualification and deskew range remain unverified."
-serial:
-  cei_112g_lr_pam4:
-    reach_mm: 1000
-    connector_limit: 2
-    min_symbol_rate_gbaud: 36
-    max_symbol_rate_gbaud: 58
+ethernet:
+  40GBASE-KR4:
+    lanes: 4
+    symbol_rate_gbaud: 10.3125
+    modulation: NRZ
+    bits_per_symbol: 1
+    fec: disabled
+    transcode_data_bits: 64
+    transcode_block_bits: 66
+    min_client_bytes: 46
+    max_client_bytes: 1500
+    mac_header_bytes: 14
+    fcs_bytes: 4
+    preamble_sfd_bytes: 8
+    ifg_bytes: 12
+    delay_bit_times:
+      mac_control_rs: 16384
+      pcs: 11264
+      pma_aggregate: 4096
+      pmd_an_and_channel: 2048
+    source: >-
+      IEEE Std 802.3-2015 Clauses 3 and 4 for framing, §82.5 for 64b/66b PCS coding,
+      and Table 80–5 for matched-link delay at 40 Gb/s
+      (https://www.onetel.de/wp-content/uploads/2016/11/802.3-2015_SECTION6.pdf).
+      Clause 84 specifies the four 10.3125 GBd NRZ backplane lanes and §84.4
+      budgets PMD, AN and one direction of medium flight jointly.
+      The design leaves optional Clause 74 FEC disabled.
+  400GBASE-KR4:
+    lanes: 4
+    symbol_rate_gbaud: 53.125
+    modulation: PAM4
     bits_per_symbol: 2
-    raw_ber_limit: 0.0001
-    post_fec_ber_target: 0.000000000000001
+    fec: RS(544,514)
+    fec_codeword_symbols: 544
+    fec_data_symbols: 514
+    transcode_data_bits: 256
+    transcode_block_bits: 257
+    min_client_bytes: 46
+    max_client_bytes: 1500
+    mac_header_bytes: 14
+    fcs_bytes: 4
+    preamble_sfd_bytes: 8
+    ifg_bytes: 12
+    delay_bit_times:
+      mac_control_rs: 98304
+      pcs_fec: 320000
+      pma_aggregate: 36864
+      pmd_an_and_channel: 16384
+    channel_flight_max_ns: 14
     min_channel_operating_margin_db: 3
-    insertion_loss_nyquist_reference_db: 28
-    insertion_loss_reference_ghz: 29
-    source: "OIF-CEI-05.2 CEI-112G-LR-PAM4 sections 27.1, 27.2.2, 27.2.4.2 Table 27-1 and 27.2.4.3 Figure 27-2. https://www.oiforum.com/wp-content/uploads/OIF-CEI-05.2.pdf#page=621"
+    min_channel_effective_return_loss_db: 9.7
+    insertion_loss_reference_db: 28
+    insertion_loss_reference_ghz: 26.56
+    source: >-
+      IEEE Std 802.3-2022 Clauses 3 and 4 for framing and §116.4 for delay constraints
+      (https://standards.ieee.org/ieee/802.3/10422/). The 400 Gb/s summary is Table
+      116-6 in 802.3bs-2017 and Table 116-7 in 802.3-2022. The controlling
+      allocations are §117.1.4 Table 117-1 for MAC, MAC Control and RS, §119.5
+      for PCS including FEC, and §120.5.4 Table 120-1 for aggregate PMA.
+      IEEE Std 802.3ck-2022 §163.5 Table 163-4 covers PMD, AN and one direction
+      of medium flight (https://standards.ieee.org/ieee/802.3ck/7322/).
+      See the IEEE task force reproductions
+      (https://www.ieee802.org/3/ck/public/20_01/nicholl_3ck_01a_0120.pdf#page=12,
+      https://www.ieee802.org/3/df/public/23_0926/brown_3df_01a_230926.pdf#page=9,
+      https://www.ieee802.org/3/df/public/23_0926/brown_3df_01a_230926.pdf#page=10)
+      and the KR4 discrepancy in the summary recorded in IEEE maintenance
+      request 1420 (https://www.ieee802.org/3/maint/requests/maint_1420.pdf).

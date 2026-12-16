@@ -4852,7 +4852,7 @@
       }
      ],
      "dof": 0,
-     "max_rel_error": NaN,
+     "max_rel_error": null,
      "note": "exactly determined (no residual available): treat as unvalidated"
     },
     "std_cell_area_um2": {
@@ -4881,7 +4881,7 @@
       }
      ],
      "dof": 0,
-     "max_rel_error": NaN,
+     "max_rel_error": null,
      "note": "exactly determined (no residual available): treat as unvalidated"
     },
     "fmax_ghz_min": 0.3985540459213972,
@@ -4923,7 +4923,7 @@
       }
      ],
      "dof": 0,
-     "max_rel_error": NaN,
+     "max_rel_error": null,
      "note": "exactly determined (no residual available): treat as unvalidated"
     },
     "leakage_w": {
@@ -4952,7 +4952,7 @@
       }
      ],
      "dof": 0,
-     "max_rel_error": NaN,
+     "max_rel_error": null,
      "note": "exactly determined (no residual available): treat as unvalidated"
     },
     "dynamic_energy_pj_per_cycle_random": {
@@ -4981,7 +4981,7 @@
       }
      ],
      "dof": 0,
-     "max_rel_error": NaN,
+     "max_rel_error": null,
      "note": "exactly determined (no residual available): treat as unvalidated"
     }
    }
@@ -5791,7 +5791,7 @@
       }
      ],
      "dof": 0,
-     "max_rel_error": NaN,
+     "max_rel_error": null,
      "note": "exactly determined (no residual available): treat as unvalidated"
     },
     "std_cell_area_um2": {
@@ -5820,7 +5820,7 @@
       }
      ],
      "dof": 0,
-     "max_rel_error": NaN,
+     "max_rel_error": null,
      "note": "exactly determined (no residual available): treat as unvalidated"
     },
     "fmax_ghz_min": 0.39624361057177954,
@@ -5862,7 +5862,7 @@
       }
      ],
      "dof": 0,
-     "max_rel_error": NaN,
+     "max_rel_error": null,
      "note": "exactly determined (no residual available): treat as unvalidated"
     },
     "leakage_w": {
@@ -5891,7 +5891,7 @@
       }
      ],
      "dof": 0,
-     "max_rel_error": NaN,
+     "max_rel_error": null,
      "note": "exactly determined (no residual available): treat as unvalidated"
     },
     "dynamic_energy_pj_per_cycle_random": {
@@ -5920,7 +5920,7 @@
       }
      ],
      "dof": 0,
-     "max_rel_error": NaN,
+     "max_rel_error": null,
      "note": "exactly determined (no residual available): treat as unvalidated"
     }
    }

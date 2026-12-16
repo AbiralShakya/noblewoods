@@ -1,14 +1,18 @@
 """Ordered cache coverage of mapped operation groups, checked by explicit replay."""
+from collections import Counter, defaultdict
 from copy import deepcopy
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from noblewoods import cache_traffic
+from noblewoods.cache_stream import Affine, Scan
+from noblewoods.cache_tier import CacheGeometry
 from noblewoods.design import _read_mapping, evaluate_config
 
-from cache_reference import byte_reads, replay
+from cache_reference import byte_reads, expand, replay
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,25 +48,128 @@ def decoder(tmp_path, *, context=64, phase="decode", model=TINY, size="32KiB", w
             "workload": {"model": str(path), "phase": phase, "batch": 1, "context": context}}
 
 
+def test_warmup_only_allocation_address_changes_window_outcome(recorded):
+    line = 16
+    geometry = CacheGeometry(line, 1, 1, 1, "lru", "write_back", True, "non_inclusive", "backing")
+    tier = SimpleNamespace(capacity_bytes=2 * line)
+    hw = SimpleNamespace(memory=[])
+    demand = (Scan("requested", Affine(0), line),)
+    prior = cache_traffic.CacheHistory(demand + (Scan("competitor", Affine(0), line),),
+                                      frozenset(("requested", "competitor")))
+
+    def estimate(competitor_base):
+        ledger = cache_traffic.CacheAccounting(hw, {})
+        allocations = {"requested": (line, 0), "competitor": (line, competitor_base)}
+        counts, method, _ = ledger._estimate_window(
+            "tagged", tier, geometry, demand, prior, {"requested": "requested"}, True, allocations)
+        assert method == "symbolic"
+        return counts["requested"].replacement_misses
+
+    with cache_traffic.window_outcome_scope():
+        assert estimate(line) == 0
+        assert len(recorded) == 2
+        assert estimate(line) == 0
+        assert len(recorded) == 2
+        assert estimate(2 * line) == 1
+        assert len(recorded) == 4
+
+
 @pytest.mark.parametrize("phase", ("decode", "prefill"))
-def test_joined_gated_projection_streams_each_weight_line_in_panel_order(tmp_path, recorded, phase):
-    result = evaluate_config(decoder(tmp_path, phase=phase))
+def test_joined_gated_projection_streams_each_weight_line_in_panel_order(tmp_path, recorded, monkeypatch, phase):
+    apply = cache_traffic.CacheAccounting.apply
+    uncovered = defaultdict(Counter)
+    selected = []
+    replayed_windows = {}
+
+    def observe(accounting, op, accesses, program=(), *, record, **options):
+        first_replay = len(recorded)
+        original_capture = accounting.capture_windows
+        captured = original_capture if original_capture is not None else {}
+        if record:
+            accounting.capture_windows = captured
+        try:
+            mapped, circuit = apply(accounting, op, accesses, program, record=record, **options)
+        finally:
+            accounting.capture_windows = original_capture
+        if record:
+            _, backing, geometry = accounting.tiers["tagged"]
+            cached = mapped.get("tagged", {})
+            for name, traffic in accesses.get(backing.name, {}).items():
+                tensor = accounting.tensors.get(name)
+                if (tensor and tensor.cls == "weight" and not traffic.staged
+                        and traffic.read_bytes and name not in cached):
+                    uncovered[accounting][name] += cache_traffic.logical_access_bytes(backing, traffic).read_bytes
+            for name in cached:
+                if "gate_up" in name:
+                    key, = (key for key in captured if key[:2] == ("tagged", accounting.sequence))
+                    indexing, counts, method, _, provenance = captured[key]
+                    _, replayed, _ = provenance
+                    physical = accounting.producers["tagged"][0][name]
+                    assert method == "symbolic"
+                    # Window history can contain mutable sets of physical names.
+                    replay_key = cache_traffic._frozen((key[0], key[2:], indexing, provenance))
+                    if len(recorded) == first_replay:
+                        nominal = (accounting.comparison_windows or {}).get(key)
+                        if nominal is not None and nominal[1] is counts:
+                            assert nominal[0] == indexing and nominal[4] == provenance
+                            assert any(stream == replayed for stream, _ in recorded[:first_replay])
+                        else:
+                            # Repricing can reuse a copy of a previously queried window.
+                            assert counts == replayed_windows[replay_key]
+                    else:
+                        fully_associative, indexed = recorded[first_replay:first_replay + 2]
+                        assert fully_associative[0] == indexed[0] == replayed
+                        replayed_windows[replay_key] = deepcopy(counts)
+                    selected.append((accounting, name, program, replayed, physical, geometry.line_bytes, cached))
+        return mapped, circuit
+
+    monkeypatch.setattr(cache_traffic.CacheAccounting, "apply", observe)
+    config = decoder(tmp_path, phase=phase)
+    result = evaluate_config(config)
     cache = result["constraints"]["hardware_cache"]["tagged"]
     weights = cache["by_tensor_class"]["weight"]
-    assert weights["uncovered_read_bytes"] == 0
+    # The characterized vector bank rotates q and k by reading two FP32 words (sine and cosine) per
+    # rotated element from the model's coefficient table. Without a bound per-position table this
+    # read has no declared address order, so it bypasses the cache with no locality credit. Every
+    # other weight byte, including each line of the joined projection, is covered.
+    tokens = config["workload"]["context"] if phase == "prefill" else 1
+    heads = TINY["num_attention_heads"] + TINY["num_key_value_heads"]
+    head_dim = TINY["hidden_size"] // TINY["num_attention_heads"]
+    coefficient_bytes = tokens * heads * head_dim * 2 * 4
+    assert weights["uncovered_read_bytes"] == coefficient_bytes
     assert weights["read_requests"] and weights["covered_read_bytes"]
-    joined = [(program, extents) for program, extents in recorded
-              if any("gate_up" in name for name in extents)]
-    assert joined
-    program, extents = joined[0]
-    name, = (name for name in extents if "gate_up" in name)
-    # Every byte of the packed gate/up weight is read once per row panel and
-    # every activated output byte is written once.
-    reads = byte_reads(program, name)
-    assert set(reads) == set(range(extents[name])) and len(set(reads.values())) == 1
-    outputs = [other for other in extents if other != name and byte_reads(program, other, write=True)]
-    for output in outputs:
-        assert set(byte_reads(program, output, write=True).values()) == {1}
+
+    # The fixture fits all activation rows in one row panel. Within each column
+    # panel the array streams every input row for gate, then for up.
+    assert selected and {ledger for ledger, *_ in selected} == uncovered.keys()
+    for ledger, name, program, replayed, physical, line_bytes, cached in selected:
+        assert uncovered[ledger] == {f"rope_coefficients.{head_dim}": coefficient_bytes}
+        weight = ledger.tensors[name]
+        width, depth = TINY["intermediate_size"], TINY["hidden_size"]
+        word_bytes = int(weight.bytes) // (2 * depth * width)
+        columns = ledger.hw.unit("mxu").physical_columns(weight.fmt)
+        row_lines = 2 * width * word_bytes // line_bytes
+        expected = []
+        for column in range(0, width, columns):
+            panel_lines = min(columns, width - column) * word_bytes // line_bytes
+            for half in (0, width):
+                offset = (half + column) * word_bytes // line_bytes
+                for row in range(depth):
+                    first = row * row_lines + offset
+                    expected.extend(range(first, first + panel_lines))
+        for stream, tensor in ((program, name), (replayed, physical)):
+            lines = [line for scan, line in expand(stream, line_bytes) if scan.tensor == tensor and not scan.write]
+            assert lines == expected
+            assert byte_reads(stream, tensor) == dict.fromkeys(range(int(weight.bytes)), 1)
+        outputs = {scan.tensor for scan, _ in expand(program, line_bytes) if scan.write}
+        output, = outputs
+        output_bytes = dict.fromkeys(range(tokens * width * word_bytes), 1)
+        assert byte_reads(program, output, write=True) == output_bytes
+        physical_outputs = {scan.tensor for scan, _ in expand(replayed, line_bytes) if scan.write}
+        expected_outputs = {ledger.producers["tagged"][0][output]} if output in cached else set()
+        assert physical_outputs == expected_outputs
+        for physical_output in physical_outputs:
+            assert byte_reads(replayed, physical_output, write=True) == output_bytes
 
 
 def serving(tmp_path, *, decode_tokens, size="32KiB"):

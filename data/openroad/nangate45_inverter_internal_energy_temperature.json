@@ -1,0 +1,89 @@
+{
+  "source": "Extracted Nangate45 INV_X1 characterized with lctime and ngspice at each temperature, at the nominal record's supply, model corner, energy window and grid.",
+  "cell": "INV_X1",
+  "voltage": 1.1,
+  "reference_c": 25,
+  "reference_sha256": "8d540a4d4cf6d09d27c87ad067857a9c0c2eeb023ab7a56e058cd3113db4e9b1",
+  "characterized_sha256": "43e3fa1b32c84573360b1cae73fb11ad54c9f66101b06b917fec852db01f2059",
+  "measurement_boundary": "Sum of the rise_power and fall_power internal-energy tables over the full input slew by output load grid. Internal energy excludes the C x VDD^2 energy of the output load.",
+  "rows": [
+    {
+      "temperature_c": 0.0,
+      "liberty_sha256": "e0b18339ee833ccc9a05f0ed7ea2b8b2fb3e7f5759a1faaee91916b5d3f722a4",
+      "qualification_sha256": "db0953f54c48a0c7198269f00ee8a958f9369d93cf0db79dd3d0e47d89fc1ecc",
+      "points": {
+        "rise_power": 49,
+        "fall_power": 49
+      },
+      "rise_internal_j": 1.3890939900000002e-13,
+      "fall_internal_j": 3.2424821000000005e-14,
+      "internal_j": 1.7133422000000004e-13,
+      "internal_ratio": 1.0808094707134566
+    },
+    {
+      "temperature_c": 25.0,
+      "liberty_sha256": "43e3fa1b32c84573360b1cae73fb11ad54c9f66101b06b917fec852db01f2059",
+      "qualification_sha256": "db0953f54c48a0c7198269f00ee8a958f9369d93cf0db79dd3d0e47d89fc1ecc",
+      "points": {
+        "rise_power": 49,
+        "fall_power": 49
+      },
+      "rise_internal_j": 1.31947715e-13,
+      "fall_internal_j": 2.6576266000000002e-14,
+      "internal_j": 1.58523981e-13,
+      "internal_ratio": 1.0
+    },
+    {
+      "temperature_c": 50.0,
+      "liberty_sha256": "bcf5a30c2182c1eef907c65760ab1d50f8b42ae53403e408a086e73cc8816c4e",
+      "qualification_sha256": "db0953f54c48a0c7198269f00ee8a958f9369d93cf0db79dd3d0e47d89fc1ecc",
+      "points": {
+        "rise_power": 49,
+        "fall_power": 49
+      },
+      "rise_internal_j": 1.2652290300000001e-13,
+      "fall_internal_j": 2.2091900000000002e-14,
+      "internal_j": 1.48614803e-13,
+      "internal_ratio": 0.9374909844082203
+    },
+    {
+      "temperature_c": 75.0,
+      "liberty_sha256": "90dc7359ef055a1511e0db80fb02ebc73a004469539391abe3a95a918703595a",
+      "qualification_sha256": "db0953f54c48a0c7198269f00ee8a958f9369d93cf0db79dd3d0e47d89fc1ecc",
+      "points": {
+        "rise_power": 49,
+        "fall_power": 49
+      },
+      "rise_internal_j": 1.22278445e-13,
+      "fall_internal_j": 1.8555932000000002e-14,
+      "internal_j": 1.40834377e-13,
+      "internal_ratio": 0.888410549063867
+    },
+    {
+      "temperature_c": 100.0,
+      "liberty_sha256": "ea09aaf3b02a0da8e47bc1ffbc564ab1b4bdc1695448b3e5247dd4e2e0952705",
+      "qualification_sha256": "db0953f54c48a0c7198269f00ee8a958f9369d93cf0db79dd3d0e47d89fc1ecc",
+      "points": {
+        "rise_power": 49,
+        "fall_power": 49
+      },
+      "rise_internal_j": 1.18827711e-13,
+      "fall_internal_j": 1.5709437e-14,
+      "internal_j": 1.34537148e-13,
+      "internal_ratio": 0.8486864078943362
+    },
+    {
+      "temperature_c": 125.0,
+      "liberty_sha256": "599ca6927e8904f5cc5f1e4e154d5f7f93269c351f844588735d0fe0d174e87b",
+      "qualification_sha256": "db0953f54c48a0c7198269f00ee8a958f9369d93cf0db79dd3d0e47d89fc1ecc",
+      "points": {
+        "rise_power": 49,
+        "fall_power": 49
+      },
+      "rise_internal_j": 1.15920687e-13,
+      "fall_internal_j": 1.3418285e-14,
+      "internal_j": 1.2933897200000002e-13,
+      "internal_ratio": 0.815895306086213
+    }
+  ]
+}

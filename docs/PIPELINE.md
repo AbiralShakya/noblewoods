@@ -3,7 +3,9 @@
 `noblewoods design CONFIG` reads a model configuration and a system
 configuration, maps every kernel, and prices the result in one physical
 ledger. AccelForge runs during every design evaluation. HotSpot also runs
-when the design sets `thermal.model: hotspot`, and HayStack runs for
+for every physical design that states no other thermal model (set
+`NOBLEWOODS_DEFAULT_THERMAL_MODEL=none` to run it only when the design sets
+`thermal.model: hotspot`), and HayStack runs for
 hardware with a cache tier (`noblewoods/cache_stream.py`). The circuit, memory and wire tools run offline, and
 their committed results are read as tables.
 
@@ -42,7 +44,7 @@ flowchart TD
   GLUE -->|"line-coalesced address scans"| HAY["HayStack, hardware with a cache tier<br/>noblewoods/cache_stream.py"]
   HAY -->|"counts: requests, cold and<br/>capacity misses per access"| EV
   HW -->|"energy and time per unit,<br/>tier and link"| EV
-  EV -->|"power: W per block"| HS["HotSpot, when thermal.model: hotspot<br/>backends/hotspot.py, backends/builtin.py HotSpotThermal"]
+  EV -->|"power: W per block"| HS["HotSpot, the default thermal model<br/>backends/hotspot.py, backends/builtin.py HotSpotThermal"]
   HS -->|"junction temperature,<br/>allowed power scale"| EV
   EV --> OUT["Console and --json-out<br/>noblewoods/cli.py _write_design_json<br/>tokens/s, tokens/J, energy_by_component J, time_by_component s"]
 ```
@@ -63,7 +65,7 @@ flowchart TD
 
 | Tool | Where it runs | Read by | Hands over |
 | --- | --- | --- | --- |
-| OpenROAD on `physical/openroad/rtl` (`nw_sa_array`, Nangate45 and ASAP7) | `physical/openroad`, results in `data/openroad` | `noblewoods/backends/openroad.py` (`array_estimate`) via `noblewoods/logic.py` | **energy** per MAC and leakage, **time** (achieved clock), area of the systolic array at each format; the 45 nm reference designs use this path |
+| OpenROAD on Gemmini and FPnew (Nangate45) | `physical/openroad`, results in `data/openroad` | `noblewoods/backends/openroad.py` (`matrix_mesh`) via `noblewoods/logic.py` | **energy** per MAC and leakage, **time** (achieved clock), area of the systolic array at each format; the 45 nm reference designs use this path |
 | Gemmini 4x4 arrays and an FPnew vector lane, routed in ASAP7 | results in `data/process_nodes/asap7.json` | `noblewoods/process_nodes.py` (`process_evidence`), `noblewoods/process_routed_logic.py` (`routed_logic_profile`) | **energy** per MAC and per weight load, **time** (route period, useful MACs per cycle), area and leakage for process nodes that declare `routed_compute` (ASAP7) |
 | OpenRAM, FreePDK45 | `physical/openram`, results in `data/openram` | `noblewoods/backends/openram.py` (`sram_level_breakdown`) via `noblewoods/fabric.py` and `noblewoods/presets/tile_derivations.py` | **energy** per bit read and written, **time** (clock-to-output latency, port bandwidth), area and leakage of each SRAM tier |
 | LiteDRAM controller logic through OpenROAD | `physical/openroad/memory_controller`, results in `noblewoods/presets/fabric/controller_characterization.yaml` | `noblewoods/fabric_path_timing.py` (`characterized_controller`) | **time** in request and response controller cycles, **energy** per burst, standby power and area of the controller |

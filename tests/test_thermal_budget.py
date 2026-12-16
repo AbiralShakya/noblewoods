@@ -49,9 +49,22 @@ def test_host_hang_guard_is_not_a_budget_verdict(tmp_path):
 @pytest.mark.usefixtures("hotspot_default", "compact_package_mesh")
 def test_design_verdict_does_not_depend_on_elapsed_time(monkeypatch):
     """The same design on the same code gives the same thermal record when the clock races ahead."""
-    from noblewoods.design import evaluate_config
+    import yaml
 
-    example = Path(__file__).resolve().parents[1] / "examples/design/causal_attention.yaml"
+    from noblewoods.design import evaluate_config
+    from test_dram_energy_paths import _reference_dram_circuit
+
+    designs = Path(__file__).resolve().parents[1] / "examples/design"
+    example = yaml.safe_load((designs / "causal_attention.yaml").read_text())
+    example["workload"]["model"] = str(designs / example["workload"]["model"])
+    # The thermal verdict needs complete die power. The preset leaves the HBM array rails and the
+    # scale-out port idle unresolved, so one package carries a synthetic array circuit (DQ stays
+    # priced by the preset's clocked coupon).
+    circuit = {key: value for key, value in _reference_dram_circuit().items() if key != "dq"}
+    example["hardware"] = {"extends": example["hardware"], "system": {"packages": 1, "between": None},
+                           "asserted": {"memory.hbm.dram_circuit": {
+                               "scope": "memory.hbm", "value": circuit,
+                               "source": "Synthetic circuit fixture for thermal budget determinism."}}}
 
     def run():
         # Solve every grid afresh rather than answer from the process cache.
@@ -63,7 +76,6 @@ def test_design_verdict_does_not_depend_on_elapsed_time(monkeypatch):
                 thermal.get("status"), thermal.get("margin_c"), thermal.get("operating_clock_factor"))
 
     steady = run()
-    # The status the shipped example is pinned to on the HotSpot path (tests/test_physical_floor.py).
     assert steady[0] is True and steady[2:4] == ("estimated", "within modeled junction limit")
     real = time.monotonic
     # Each clock read advances an hour, as on a node so loaded that every solve looks slow.

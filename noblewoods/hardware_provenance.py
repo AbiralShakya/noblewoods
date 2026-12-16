@@ -15,7 +15,10 @@ def _authored(data):
                                     "source": record["source"], "scope": record["scope"]}
             continue
         for field, entry in record.get("evidence", {}).items():
-            if entry["kind"] != "default_assumption" or "alternatives" not in entry:
+            # Accumulator format is categorical, so the numeric pass below skips it.
+            is_accumulator_format = field.startswith("accumulator_fmt.")
+            has_alternatives = entry["kind"] == "default_assumption" and "alternatives" in entry
+            if not (is_accumulator_format or has_alternatives):
                 continue
             val = record
             for part in field.split("."):
@@ -74,7 +77,7 @@ def preset_evidence(data):
                 rows[path] = {"value": value, "kind": "asserted", "reason": source,
                               **({"references": list(dict.fromkeys(urls))} if urls else {})}
             elif isinstance(source, dict):
-                rows[path] = {"value": value, "kind": "published",
+                rows[path] = {**(entry or {}), "value": value, "kind": "published",
                               "source": f"{source['document']}, {source['location']}"}
 
     return rows
@@ -91,9 +94,15 @@ def evidence_for(hw, report=None):
               and not hw.capabilities.installation else _authored(authored or {}))
     if not authored:
         fields.update(hw.meta.get("preset_input_evidence", {}))
+    fields.update(hw.meta.get("routed_compute_evidence", {}))
+    for name, watts in hw.meta.get("compute_powered_idle_w", {}).items():
+        path = f"compute.{name}.powered_idle_w"
+        if path in fields:
+            fields[path] = {**fields[path], "value": watts}
     topology = hw.meta.get("fabric") or hw.meta.get("rate_description") or {}
     logic = topology.get("logic", {})
     if hw.meta.get("fabric"):
+        assertions = {row["field"]: row for row in hw.meta.get("asserted_inputs", {}).values()}
         for unit in hw.compute:
             row = asdict(unit)
             for field, value in _numeric_inputs(row):
@@ -102,7 +111,7 @@ def evidence_for(hw, report=None):
                     continue
                 reason = field_evidence(row, field)
                 metric = field.split(".")[0]
-                if metric in {"energy_pj_per_mac", "stationary_write_energy_pj"}:
+                if metric in {"energy_pj_per_mac", "stationary_write_energy_pj", "internal_energy_fraction"}:
                     entry = {"kind": "characterized", "source": unit.source}
                 elif metric in {"leakage_w", "area_mm2", "operand_ingress_bytes_per_s", "weight_load_pj_per_pe"}:
                     entry = _derived(value, (reason or {}).get("reason", unit.source),
@@ -116,7 +125,7 @@ def evidence_for(hw, report=None):
             tier = topology["memory"][level.name]
             rated = any(key.startswith(name + ".") for key in fields)
             for field in ("capacity_bytes", "bandwidth_bytes_per_s", "energy_pj_per_bit", "latency_ns", "area_mm2",
-                          "leakage_w", "write_energy_pj_per_bit"):
+                          "leakage_w", "write_energy_pj_per_bit", "indexed_read_issue_ns"):
                 value = row[field]
                 path = f"{name}.{field}"
                 if value is None:
@@ -136,12 +145,31 @@ def evidence_for(hw, report=None):
                     continue
                 if path in fields:
                     continue
-                if level.technology == "sram" and field in {"energy_pj_per_bit", "write_energy_pj_per_bit"}:
+                if field == "indexed_read_issue_ns" and (schedule := tier.get("indexed_read_schedule")):
+                    mode = f"{name}.indexed_read_schedule"
+                    design = f"{name}.sram_design_clock_ghz"
+                    period = f"{name}.sram_macro_min_period_ns"
+                    clock = f"{name}.sram_rated_clock_ghz"
+                    fields[mode] = {"kind": "asserted", "value": schedule["mode"],
+                                    "reason": f"Configuration field hardware.tiers.{level.name}.indexed_read_schedule."}
+                    fields[design] = {"kind": "asserted", "value": schedule["design_clock_ghz"],
+                                      "reason": "OpenRAM fabric design clock selected for the characterized SRAM macro."}
+                    fields[period] = {"kind": "characterized", "value": schedule["macro_min_period_ns"],
+                                      "source": schedule["macro_source"]}
+                    fields[clock] = _derived(schedule["clock_ghz"],
+                                             "Selected design clock bounded by the characterized macro minimum period.",
+                                             [design, period])
+                    evidence = _derived(value, row["assumptions"][field], [mode, clock])
+                elif level.technology == "sram" and field in {"energy_pj_per_bit", "write_energy_pj_per_bit"}:
                     evidence = {"kind": "characterized", "source": level.source}
                 else:
                     evidence = _derived(value, row["assumptions"].get(field, level.source),
                                         [f"{name}.technology", f"{name}.instances"])
                 fields[f"{name}.{field}"] = {**evidence, "value": value}
+            issue_path = f"{name}.indexed_read_issue_ns"
+            if asserted := assertions.get(issue_path):
+                fields[issue_path] = {"kind": "asserted", "value": level.indexed_read_issue_ns,
+                                      "reason": asserted["source"], "scope": asserted["scope"]}
             if rated and f"{name}.data_io_bits" in fields:
                 leaf = fields.pop(f"{name}.data_io_bits")
                 instance = f"{name}.per_instance.data_io_bits"
@@ -219,7 +247,9 @@ def described_hardware(hw, report=None):
     if fabric.get("attachments") or any(row.get("derived_channel") for row in fabric.get("network_levels", {}).values()):
         fabric["installed_link_kinds"] = {name: link.kind for name, link in hw.links.items()}
     return {**fabric, "input_evidence": evidence_for(hw, report), "compute_labels": labels,
-            **({"asserted": asserted} if asserted else {})}
+            **({"asserted": asserted} if asserted else {}),
+            **({"installed_hbm": geometry} if (geometry := hw.meta.get("installed_hbm")) else {}),
+            **({"unpublished_inputs": rows} if (rows := hw.meta.get("unpublished_inputs")) else {})}
 
 
 def catalog_evidence(*sections):

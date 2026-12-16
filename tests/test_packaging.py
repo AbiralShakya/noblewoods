@@ -35,7 +35,7 @@ def hardware(name, **changes):
         parent = config["hardware"]
         *keys, last = path.split(".")
         for key in keys:
-            parent = parent[key]
+            parent = parent.setdefault(key, {})
         if value is None:
             parent.pop(last)
         else:
@@ -78,6 +78,9 @@ def test_derived_interposer_link_is_priced_over_its_route_without_double_flight(
 
 def test_declared_dram_uses_core_only_inputs_and_common_assertion():
     config = example("interposer_25d")
+    next(tier for tier in config["hardware"]["tiers"] if tier["name"] == "hbm")["rates"].update(
+        write_energy_pj_per_bit=0, leakage_w=0,
+    )
     config["asserted"] = {
         "memory.hbm.energy_pj_per_bit": {"value": 1, "source": "Sensitivity trial at the DRAM array boundary",
                                         "scope": "memory.hbm"},
@@ -134,7 +137,8 @@ def test_derived_package_channel_and_endpoint():
     reference = characterize_link("check", td.SILICON_TECH, "interposer_25d", lanes=256, length_mm=2, clock_ghz=8,
                                   rdl_resistivity_ohm_m=1.678e-8, esd={"model": "cdm", "target_v": 30})
     assert link["energy_pj_per_bit"] == pytest.approx(reference.energy_pj_per_bit)
-    assert link["latency_ns"] == pytest.approx(reference.latency_ns)
+    # Two receiving FIFO cycles at half the 8 Gb/s lane rate follow the channel flight.
+    assert link["latency_ns"] == pytest.approx(reference.latency_ns + 2 / (8 / 2))
     assert link["leakage_w_per_lane"] == pytest.approx(reference.leakage_w_per_lane)
     level = inspected["fabric"]["network_levels"]["d2d"]
     signals, _ = edge_signals_per_mm(td.SILICON_TECH, "x")
@@ -251,15 +255,97 @@ def test_independent_clock_comparison_displays_infeasibility():
     assert "| Arm | infeasible | | | route exceeds reach |" in packaging_compare.tables(report)
 
 
-def test_comparison_point_agrees_with_the_design_command(monkeypatch):
-    # The example as declared states the power-density rule, which leaves the
-    # generated package unqualified: both commands withhold the same nominal point.
-    from noblewoods import backends
+def test_generated_package_places_routed_ring_and_direct_hbm_landings():
+    from noblewoods.design import _hardware_config, _load_design_hardware
+    from noblewoods.thermal_stack import DEFAULTS, _package_dies
 
+    values = {key: value for key, (value, _) in DEFAULTS.items()}
+
+    def dies(arm):
+        hw = _load_design_hardware(_hardware_config(example(arm), EXAMPLES))
+        return hw, _package_dies(hw, values)[0]
+
+    chiplet, package = dies("chiplets_4x")
+    ring = [d for d in package if d.label.endswith("/logic")]
+    lengths = [die.box.clearance(ring[(i + 1) % len(ring)].box) for i, die in enumerate(ring)]
+    assert len(ring) == 4
+    assert lengths == pytest.approx([chiplet.meta["fabric"]["network_levels"]["d2d"]["length_mm"]] * 4)
+    hbm = [d for d in package if d.base]
+    assert len(hbm) == 4
+    assert all(d.box.clearance(ring[d.rank].box) == pytest.approx(
+        chiplet.meta["fabric"]["memory"]["hbm"]["route_mm"]) for d in hbm)
+    assert all(d.box.y < ring[d.rank].box.y if d.rank < 2 else d.box.y > ring[d.rank].box.y for d in hbm)
+
+    _, package = dies("microbump_3d")
+    host = next(d for d in package if d.label == "logic")
+    hbm = [d for d in package if d.base]
+    assert len(hbm) == 4
+    for i, device in enumerate(hbm):
+        assert (device.box.width, device.box.height) == pytest.approx((14.2, 11))
+        assert device.z == host.z + 1 and host.box.contains(device.box)
+        assert all(not (min(device.box.overlap(peer.box)) > 0) for peer in hbm[:i])
+        blocks = [box for box, inputs in host.blocks if f"port:{device.label}" in inputs]
+        assert all(device.box.contains(box) for box in blocks)
+        assert sum(box.area for box in blocks) == pytest.approx(device.box.area)
+
+
+def test_generated_package_rejects_lateral_device_below_clearance(monkeypatch):
+    from dataclasses import replace
+
+    from noblewoods import thermal_stack
+    from noblewoods.design import _hardware_config, _load_design_hardware
+
+    hw = _load_design_hardware(_hardware_config(example("chiplets_4x"), EXAMPLES))
+    values = {key: value for key, (value, _) in thermal_stack.DEFAULTS.items()}
+    place = thermal_stack._lateral_device
+
+    def too_close(host, outline, gap, length, instance, count, *, ring_y=None):
+        rect = place(host, outline, gap, length, instance, count, ring_y=ring_y)
+        return replace(rect, y=host.y - rect.height - gap / 2) if ring_y == 0 else rect
+
+    monkeypatch.setattr(thermal_stack, "_lateral_device", too_close)
+    with pytest.raises(thermal_stack.hs.StackError, match=r"need .* mm clearance"):
+        thermal_stack._package_dies(hw, values)
+
+
+def metrics_missing(result):
+    """Step energy inputs the design reports missing, without the grid-loss consequence."""
+    return {entry for entry in result["results"]["metric_coverage"]["step_energy"]
+            if not entry.startswith("hardware.power_delivery")}
+
+
+def test_comparison_point_agrees_with_the_design_command(monkeypatch):
     path = EXAMPLES / "microbump_3d.yaml"
-    with monkeypatch.context() as declared:
-        declared.setattr(backends, "DEFAULT_THERMAL_MODEL", None)
-        declared.delenv("NOBLEWOODS_DEFAULT_THERMAL_MODEL", raising=False)
+    design = packaging_compare._design
+
+    def lower_bound(data):
+        next(tier for tier in data["hardware"]["tiers"] if tier["name"] == "hbm")["rates"].update(
+            energy_pj_per_bit=0, write_energy_pj_per_bit=0, leakage_w=0,
+        )
+        return data
+
+    def unpriced_density_design(*args, **kwargs):
+        data = design(*args, **kwargs)
+        data["hardware"]["thermal"].update(model="w_per_mm2", max_w_per_mm2=0.5)
+        return data
+
+    # The default device estimate and declared lane cover the array and DQ separately.
+    with monkeypatch.context() as unpriced:
+        unpriced.setattr(packaging_compare, "_design", unpriced_density_design)
+        row = packaging_compare.evaluate_point(str(path), "decode", "shared")
+        direct = evaluate_config(packaging_compare._design(path, "decode", "shared"))
+    assert not metrics_missing(direct)
+    assert direct["results"]["feasible"] is row["feasible"] is None
+    assert row["nominal_tokens_per_s"] == pytest.approx(direct["results"]["tokens_per_s"])
+    assert "thermal placement is unavailable" in row["error"]
+    assert "links.hbm_attachment" not in row["error"]
+
+    def density_design(*args, **kwargs):
+        return lower_bound(unpriced_density_design(*args, **kwargs))
+
+    # With the core priced, an explicit density rule leaves the generated grids without placement.
+    with monkeypatch.context() as density:
+        density.setattr(packaging_compare, "_design", density_design)
         row = packaging_compare.evaluate_point(str(path), "decode", "shared")
         direct = evaluate_config(packaging_compare._design(path, "decode", "shared"))
     metrics = direct["results"]
@@ -269,27 +355,48 @@ def test_comparison_point_agrees_with_the_design_command(monkeypatch):
     assert row["nominal_tokens_per_s"] == pytest.approx(metrics["tokens_per_s"])
     assert row["step_time_s"] == pytest.approx(metrics["step_time_s"])
     assert "thermal placement is unavailable" in row["error"]
-    assert f"| {row['label']} | unqualified | | | {row['error']} |" in packaging_compare.tables(
+    shown_rate = packaging_compare._fmt(row["nominal_tokens_per_s"])
+    assert f"| {row['label']} | {shown_rate} (nominal, unqualified) | | | {row['error']} |" in packaging_compare.tables(
         {"workload": "test", "clock_note": "", "rows": [row]})
 
-    # On HotSpot the placed package is qualified and both commands publish one point.
-    design = packaging_compare._design
-
-    def hotspot_design(*args, **kwargs):
-        data = design(*args, **kwargs)
+    # Price the hypothetical lower-bound fixture and check its placed grid loss.
+    def priced_design(*args, **kwargs):
+        data = lower_bound(design(*args, **kwargs))
         data["hardware"]["thermal"]["model"] = "hotspot"
         return data
 
-    monkeypatch.setattr(packaging_compare, "_design", hotspot_design)
+    monkeypatch.setattr(packaging_compare, "_design", priced_design)
     row = packaging_compare.evaluate_point(str(path), "decode", "shared")
-    direct = evaluate_config(packaging_compare._design(path, "decode", "shared"))["results"]
-    assert row["tokens_per_s"] == pytest.approx(direct["tokens_per_s"])
-    assert row["energy_j_per_token"] == pytest.approx(1 / direct["tokens_per_j"])
+    direct = evaluate_config(priced_design(path, "decode", "shared"))
+    assert direct["constraints"]["thermal"]["model"] == "hotspot"
+    assert row["feasible"] is direct["results"]["feasible"] is True
+    assert any(energy > 0 for name, energy in row["energy_j_per_token_by_component"].items()
+               if name.startswith(("grid_loss", "static:grid_loss")))
+    assert row["tokens_per_s"] == pytest.approx(direct["results"]["tokens_per_s"])
+    assert row["energy_j_per_token"] == pytest.approx(1 / direct["results"]["tokens_per_j"])
     assert sum(row["energy_j_per_token_by_group"].values()) == pytest.approx(row["energy_j_per_token"])
     assert row["bottleneck"]["resource"] and 0 < row["bottleneck"]["share_of_step"] <= 1
     assert row["zero_dram_core"]
     assert any("ESD CDM 30 V" in text for text in row["opt_ins"])
     assert "memory-path coupling (link_miller): derived" in row["opt_ins"]
+
+
+def test_packaging_cli_reports_nominal_throughput(tmp_path, capsys, monkeypatch):
+    import json
+
+    row = {"config": "arm", "label": "Arm", "phase": "decode", "batch": 1, "clock_mode": "shared",
+           "feasible": None, "nominal_tokens_per_s": 12.5, "step_time_s": 0.08,
+           "error": "missing DRAM energy", "metric_coverage": {"step_energy": ["memory.hbm.energy_pj_per_bit"]}}
+    report = {"workload": "test", "clock_note": "", "rows": [row]}
+    monkeypatch.setattr(packaging_compare, "compare", lambda *args: report)
+    output = tmp_path / "comparison.json"
+    assert packaging_compare.main(["--json-out", str(output)]) == 0
+    assert "| Arm | 12.5 (nominal, unqualified) | | | missing DRAM energy |" in capsys.readouterr().out
+    assert json.loads(output.read_text())["rows"] == [row]
+    row["nominal_tokens_per_s"] = None
+    assert packaging_compare.main([]) == 1
+    row["feasible"] = False
+    assert packaging_compare.main([]) == 1
 
 
 def test_declared_memory_lane_must_close_at_the_device_pin_rate():
@@ -449,7 +556,12 @@ def test_declared_pitch_requires_matching_escape_characterization():
 
 
 def test_declared_fixed_dq_counts_pads_and_respects_port_clock():
-    inspected = hardware("microbump_3d", **{"attachments.hbm_bump.derive.clock_ghz": 16})
+    # A 16 GHz port clock in its own domain has no synchronizer depth that meets the MTBF target,
+    # so the pad and lane counts are checked with the port on the logic clock.
+    with pytest.raises(ValueError, match=r"transfer_clock_ghz: synchronizer: no depth up to 8"):
+        hardware("microbump_3d", **{"attachments.hbm_bump.derive.clock_ghz": 16})
+    inspected = hardware("microbump_3d", **{"clock_domains.mode": "shared",
+                                            "attachments.hbm_bump.derive.clock_ghz": 16})
     attachment = inspected["fabric"]["attachments"]["hbm_bump"]
     link = inspected["links"]["hbm_attachment"]
     per_stack = inspected["fabric"]["memory"]["hbm"]["pad_area_mm2_per_stack"]

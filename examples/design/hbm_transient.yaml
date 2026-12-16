@@ -19,6 +19,8 @@ hardware:
             The TEMP field to refresh interval mapping is in JESD238A §6.6.1 Table 44.
   thermal:
     model: hotspot
+    # Recompute the schedule at the sustainable copper lane rate when the wire heats up.
+    policy: throttle
     ambient_c: 30
     transient:
       samples: 12
@@ -69,8 +71,10 @@ hardware:
             https://www.indium.com/wp-content/uploads/2025/03/Physical-Constants-of-Pure-Indium-APPNOTE-97532-A4-R7-1.pdf.
 asserted:
   memory.hbm.read_window.slots:
-    value: 4096
-    source: Hypothetical design allocates 128 KiB of controller SRAM in 32 B HBM transactions.
+    value: 8192
+    source: >-
+      Hypothetical design reserves 256 KiB of local SRAM in 32 B HBM transactions
+      to cover the placed return path at installed pin bandwidth after copper repricing.
     scope: hbm
 workload:
   model: causal_attention.json

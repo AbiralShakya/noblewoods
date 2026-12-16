@@ -77,35 +77,6 @@ def parallel_payload_capacity(medium, signal_budget):
     return modules * lanes + max(0, remaining - (signal_lanes - lanes))
 
 
-def serial_channel(medium):
-    mode = medium.get("serial_channel")
-    if mode is None:
-        return None
-    channel = phy_profiles()["serial"].get(mode)
-    if channel is None:
-        raise ValueError(f"{medium['catalog_key']}.serial_channel: unknown mode {mode!r}")
-    return channel
-
-
-def serial_circuits(medium, lane_rate, nodes):
-    channel = serial_channel(medium)
-    if channel is None:
-        return None
-    payload_symbol_rate = lane_rate / channel["bits_per_symbol"]
-    symbol_rate = max(payload_symbol_rate, channel["min_symbol_rate_gbaud"])
-    if symbol_rate > channel["max_symbol_rate_gbaud"]:
-        raise ValueError(f"{medium['catalog_key']}: payload exceeds the channel's maximum uncoded line rate")
-    return {"status": "conditional", "reference_channel": medium["serial_channel"],
-            "reference_requirements": channel, "payload_lane_gbps": lane_rate,
-            "minimum_symbol_rate_from_payload_gbaud": payload_symbol_rate,
-            "candidate_minimum_line_gbaud": symbol_rate,
-            "max_overhead_fraction_at_max_line_rate": 1 - payload_symbol_rate / channel["max_symbol_rate_gbaud"],
-            "process_nodes": list(nodes), "lane_rate_status": "unverified at the declared process nodes",
-            "channel_status": "unverified insertion loss, channel operating margin and BER",
-            "scope": "Reference limits for the electrical channel. The modeled rate is payload. "
-                     "Line rate and error-control overhead require a selected implementation."}
-
-
 @lru_cache
 def routed_lane(technology, kind, length_mm, lane_rate, bump_pitch_um, mux_ratio, activity, *, microbump=None):
     """Size a lane at the physical route and its declared payload clock."""
@@ -186,10 +157,68 @@ def lumped_endpoint(medium, lane_rate):
     point = next((point for point in tests if point["load_ff"] == load), None)
     if point is None:
         raise ValueError(f"{medium['catalog_key']}.lumped_endpoint.load_ff must select a characterized point")
+    source = "data/openroad/parallel_lane_characterization.json and physical/openroad/sim/link_lane_spice.py"
+    tx = point["tx_pj_per_transfer"]
+    rx = point["rx_pj_per_transfer"]
+    energy = tx + rx
+    if budget.get("apply_rail_default"):
+        energy = use_default(f"{medium['catalog_key']}.lumped_endpoint.energy_pj_per_bit", energy,
+                             "pJ/bit", f"{source}. Gross TX and RX rail work per transferred bit.",
+                             conditional=True)
+    coverage = {}
+    if budget.get("apply_rail_default"):
+        coverage = {
+            "installed_command_write_and_read_endpoint": (
+                "Directional launch, capture, and installed bonded-channel timing for this reference "
+                "interface are not published by the SeDRAM vendor."
+            ),
+            "installed_clock_handoff": (
+                "The controller-to-lane and lane-to-controller clock crossings and delays are not "
+                "published by the SeDRAM vendor. The simulated half-cycle strobe applies within the lane."
+            ),
+            "installed_interface_supply_work": (
+                "Complete interface work for command, read, write and standby, including shared "
+                "clocks and auxiliary signaling, is not published by the SeDRAM vendor."
+            ),
+        }
     return {
         "latency_ns": period / 2 + point["strobe_to_capture_ns"],
-        "energy_pj_per_bit": point["tx_pj_per_transfer"] + point["rx_pj_per_transfer"],
+        "energy_pj_per_bit": energy,
+        "link_circuits": {
+            "single_lane_reference": {
+                "classification": "default (characterized design reference)",
+                "energy_pj_per_bit": energy,
+                "tx_pj_per_transfer": tx,
+                "rx_pj_per_transfer": rx,
+                "load_ff": point["load_ff"],
+                "launch_to_wire_ns": point["launch_to_wire_ns"],
+                "strobe_to_capture_ns": point["strobe_to_capture_ns"],
+                "clock_ghz": 1 / period,
+                "toggle_fraction": table["toggle_fraction"],
+                "corner": table["corner"],
+                "source": "data/openroad/parallel_lane_characterization.json; " + table["source"],
+                "scope": table["scope"],
+                "idle_power_status": coverage.get("installed_interface_supply_work",
+                                                  "Installed endpoint idle supply draw requires separate characterization."),
+                **({"unresolved_reasons": coverage} if coverage else {}),
+            },
+        },
         "transfer_clock_ghz": 1 / period,
         "timing_unknown": ("phy_endpoint", "phy_clock_handoff"),
-        "scope": budget["source"],
+        "scope": f"{budget['source']} {source}.",
     }
+
+
+def bonded_lane_standby(medium):
+    """Sum nominal Liberty leakage over both ends of the payload lane."""
+    source = ("NangateOpenCellLibrary_typical.lib SHA-256 "
+              "8d540a4d4cf6d09d27c87ad067857a9c0c2eeb023ab7a56e058cd3113db4e9b1. "
+              "Cell counts follow physical/openroad/rtl/nw_link_lane_nangate45.v.")
+    # Liberty cell_leakage_power in nW for 2 DFF_X1, INV_X4, INV_X16 and BUF_X2.
+    nominal = (2 * 79.112308 + 57.412850 + 229.651455 + 43.060820) * 1e-9
+    scope = ("Nominal Liberty cell leakage at 1.1 V and 25 °C per installed payload lane, "
+             "including both ends. Full bonded-interface standby including shared clock and auxiliary "
+             "circuits is not published by the vendor.")
+    value = use_default(f"{medium['catalog_key']}.lumped_endpoint.leakage_w_per_lane",
+                        nominal, "W/lane", f"{source} {scope}", conditional=True)
+    return {"value": value, "source": source, "scope": scope}

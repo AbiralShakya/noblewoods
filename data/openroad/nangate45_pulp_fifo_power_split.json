@@ -1,0 +1,58 @@
+{
+  "source": "OpenSTA report_power Total row (internal, switching, leakage) of the routed PULP cdc_fifo_gray lane, the power group of physical/openroad/cdc/measure_pulp_physical.sh on the route checkpoint of nangate45_pulp_fifo.json (physical_source_commit c1073cdb4575c71a68ce77d08d0cccd0da630b0e), OpenROAD 26Q4-2853-g93e80ffb10",
+  "lane_record": "nangate45_pulp_fifo.json",
+  "lane_record_sha256": "aafb19736f0fd95ff2eb9b910dacffcdfa2d542f2c3835cee440ce1a825f76bb",
+  "phase_ps": 177,
+  "scope": "Idle arms are the captures the lane record charges: their internal plus switching power equals its idle dynamic_w. Busy arms come from an earlier busy stimulus of the same routed lane and are kept for comparison only.",
+  "units": "W",
+  "pairs": [
+    {
+      "write_period_ps": 555,
+      "read_period_ps": 2564,
+      "idle": {
+        "internal_w": 0.009152234532,
+        "switching_w": 0.002340293722,
+        "leakage_w": 0.0001404266368,
+        "log_sha256": "5d0ed02771f45bcbdc2049ff5ebc9f5573fdb6d5b404d22fa1a29c44816a3104"
+      },
+      "busy": {
+        "internal_w": 0.00695863273,
+        "switching_w": 0.003460942535,
+        "leakage_w": 0.0001458820334,
+        "log_sha256": "a730226154997982dd23eb564df36f01c5131d5a2cc2a341b3f2ad5644a66df2"
+      }
+    },
+    {
+      "write_period_ps": 555,
+      "read_period_ps": 3076,
+      "idle": {
+        "internal_w": 0.009068137966,
+        "switching_w": 0.002314373385,
+        "leakage_w": 0.0001404266368,
+        "log_sha256": "9ed057fcf89e36822d4540584601bca089a7110cf67a3f89d497823fde28bee1"
+      },
+      "busy": {
+        "internal_w": 0.006707578897,
+        "switching_w": 0.003248491557,
+        "leakage_w": 0.0001459128544,
+        "log_sha256": "dad8dc38fc2afc9c6a41ee538f873001d1fb3232228da797ad9879d2254ba568"
+      }
+    },
+    {
+      "write_period_ps": 769,
+      "read_period_ps": 3076,
+      "idle": {
+        "internal_w": 0.006661809515,
+        "switching_w": 0.001706443727,
+        "leakage_w": 0.0001404266368,
+        "log_sha256": "9ee5d98faac5113cd34b87e8796639559d7bee1538aa816712fd34dbc873798c"
+      },
+      "busy": {
+        "internal_w": 0.005190816242,
+        "switching_w": 0.00264056283,
+        "leakage_w": 0.0001458531042,
+        "log_sha256": "dceb23a8432223f728af1daa523077040b38c5f42b687f70c64d01db67cb6994"
+      }
+    }
+  ]
+}

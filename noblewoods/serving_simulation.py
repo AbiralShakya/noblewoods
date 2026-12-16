@@ -7,31 +7,54 @@ from functools import lru_cache
 from math import gcd, fsum
 
 from noblewoods.fabric import _keys
+from noblewoods.evaluate import DEFAULT_INCLUDE_LATENCY
 from noblewoods.hardware_coverage import active_constraints, energy_value, nullable_sum, scale
 from noblewoods.latency import (BatchingPolicy, PipelineTiming, PipelineVisit, Resource, ServingPlan, SLO,
                                 Stage, StepTiming, TransferLeg, optimize_serving)
-from noblewoods.serving_thermal import REQUEST_ENERGY_GAP, unqualified
+from noblewoods.serving_thermal import ISOLATED_ENERGY_BASIS, assumed_boundary
 from noblewoods.pipeline_schedule import pipeline_dependencies
 from noblewoods.serving_heat import EndpointHeat
+from noblewoods.thermal import sram_temperature_status
 from noblewoods.backends import chosen_backend
 from noblewoods.backends.builtin import HotSpotThermal
 from noblewoods.serving_transport import (
-    copy_seconds, idle_board_watts, installed_idle_board_watts, pace_adapter, streamed_handoff,
+    busiest_standby_report, copy_seconds, idle_board_watts, installed_idle_board_watts, pace_adapter,
+    replica_copy_standby_watts, spare_board_bound_w, standby_board_bound_w, streamed_handoff, wire_occupancy,
 )
+from noblewoods.serving_linked_thermal import linked_heat
+from noblewoods.serving_schedule_heat import QUALIFIED
+from noblewoods.serving_thermal import REQUEST_ENERGY_GAP
 
 
 _EXPERT_PROFILE_CACHE_LIMIT = 64
 
 
 class UnverifiedProfile(ValueError):
-    """An admitted request shape lacks verified expert service."""
+    """An admitted request shape lacks qualified service."""
 
-    def __init__(self, shape, report):
-        status = report.expert_status()
+    def __init__(self, shape, report=None, *, qualification=None, infeasibility_reasons=()):
+        if qualification:
+            status = {"feasibility_status": "infeasible" if infeasibility_reasons else "unverified",
+                      "precision_status": "unverified", "precision_reasons": [],
+                      "unverified_reasons": [row["reason"] for row in qualification["sram_temperature_failures"]]}
+        else:
+            status = report.expert_status()
         self.status = {key: status[key] for key in ("feasibility_status", "precision_status")}
+        self.status.update(qualification or {})
         for key in ("unverified_reasons", "precision_reasons"):
             self.status[key] = [f"{shape}: {reason}" for reason in status[key]]
-        super().__init__(" ".join(self.status["unverified_reasons"] + self.status["precision_reasons"]))
+        failures = [f"{shape}: {reason}" for reason in infeasibility_reasons]
+        if failures:
+            self.status["infeasibility_reasons"] = failures
+        super().__init__(" ".join((*failures, *self.status["unverified_reasons"], *self.status["precision_reasons"])))
+
+
+def check_profile_feasibility(shape, feasible, reasons, thermal):
+    if qualification := sram_temperature_status((thermal,)):
+        raise UnverifiedProfile(shape, qualification=qualification,
+                                infeasibility_reasons=reasons if feasible is False else ())
+    if feasible is False:
+        raise ValueError(f"{shape} is infeasible: " + "; ".join(reasons))
 
 # An endpoint without a stage adds no stream and no boundary delay.
 _NO_STREAM = SimpleNamespace(seconds=0.0, stream_s=())
@@ -54,7 +77,7 @@ def _pipeline_program(templates, waves, width, resources, result):
             visit.seconds, None if missing_energy else visit.dynamic_j,
             occupied, tuple(sorted(indices[parent] for parent in parents[key])), (resources[owner], wave),
             None if visit.receiver is None else resources[visit.receiver], terminal, positions,
-        ))
+            held=((resources["host"], visit.host_s),) if visit.host_s else ()))
     return PipelineTiming(tuple(program), result["pipeline"]["cooldown_s"])
 
 
@@ -145,47 +168,23 @@ def _check_expert_residence(report, admitted, field, peak):
             peak[tier] = max(required, peak.get(tier, 0.0))
 
 
-def nominal_slo_metrics(row):
-    """Preserve nominal latency and goodput while withholding SLO selection."""
-    result = dict(row)
-    for key, value in row.items():
-        if key.startswith("slo_"):
-            result.setdefault(f"nominal_{key}", value)
-            result[key] = None
-    return result
-
-
-def _withhold_request_energy(row):
+def _withhold_request_energy(row, *, retain_nominal=True):
     for key in ("energy_j", "output_tokens_per_j", "slo_output_tokens_per_j"):
-        row.setdefault(f"nominal_{key}", row[key])
+        if retain_nominal:
+            row[f"nominal_{key}"] = row[key]
         row[key] = None
 
 
-def _nominal_energy_scope(reason, scope):
-    return f"{reason} Nominal scheduler energy follows the priced service and idle ledger. {scope}".rstrip()
-
-
-def withhold_unqualified_thermal_metrics(simulation):
-    """Publish only nominal scheduler values when the physical schedule lacks joint qualification."""
-    def nominal(row):
-        row = nominal_slo_metrics(row)
-        _withhold_request_energy(row)
-        return row
-
-    joint = simulation.get("joint_thermal")
-    if not joint:
-        joint = unqualified("Repeated arrival, batching and idle heat loads have no joint thermal qualification.",
-                            request_energy_unavailable_reason=REQUEST_ENERGY_GAP)
-        simulation = {**simulation, "joint_thermal": joint,
-                      "energy_scope": _nominal_energy_scope(REQUEST_ENERGY_GAP, simulation.get("energy_scope", ""))}
-        if simulation.get("objective") == "tokens_per_j":
-            simulation["objective_unavailable_reason"] = REQUEST_ENERGY_GAP
-    best = simulation["best"]
-    return {**simulation, "nominal_best": nominal(best) if best else None, "best": None,
-            "nominal_candidates": [nominal(row) for row in simulation["candidates"]], "candidates": [],
-            "feasibility_status": "unverified",
-            "unverified_reasons": [*simulation.get("unverified_reasons", ()), joint["scope"]],
-            "precision_reasons": simulation.get("precision_reasons", [])}
+def label_assumed_thermal_boundary(simulation, stage_thermals=()):
+    """State the standard package boundary when the repeated schedule has no joint heat solve."""
+    joint = simulation.get("joint_thermal") or {}
+    if joint.get("status") == QUALIFIED or "link" in joint:
+        return simulation
+    evidence = {key: value for key, value in joint.items() if key not in ("status", "scope", "request_energy_unavailable_reason")}
+    evidence["request_energy_basis"] = ISOLATED_ENERGY_BASIS
+    joint = assumed_boundary(joint.get("scope", "Repeated arrival, batching and idle heat loads are not solved jointly."),
+                             stage_thermals, **evidence)
+    return {**simulation, "joint_thermal": joint}
 
 
 def simulate_graph(stages, pools, transfers, links, options, profiles, simulation, slo, *,
@@ -234,6 +233,10 @@ def simulate_graph(stages, pools, transfers, links, options, profiles, simulatio
             if layer_stages and transfers and decode is not None
             and (chosen_backend(pools[name].hardware, "thermal", options.get("backends")) != "hotspot"
                  or not HotSpotThermal.generated_for(pools[name].hardware))}
+    linked = linked_heat(pools, stages, transfers, links, options) if not (layer_stages or has_experts or chunk) else None
+    capture_linked = linked is not None and linked.ready
+    if capture_linked:
+        window_idle_pools.update(pools)
     complete = {name: stage for name, stage in stages.items() if name not in layer_stages}
     residence = {name: {} for name in layer_stages}
     local_resources = {}
@@ -242,7 +245,7 @@ def simulate_graph(stages, pools, transfers, links, options, profiles, simulatio
         if stage.pool in local_resources:
             continue
         names = {}
-        for part in (*range(stage.scenario.parallelism.pp), "fabric"):
+        for part in (*range(stage.scenario.parallelism.pp), "fabric", "host"):
             label = f"pool:{stage.pool}/pipeline/{part}"
             while label in installed_names:
                 label += "/"
@@ -315,11 +318,12 @@ def simulate_graph(stages, pools, transfers, links, options, profiles, simulatio
                                       visit_observer=templates.extend)
         constraints = point["constraints"]
         label = f"stage {name}"
-        if point["results"]["feasible"] is False:
-            raise ValueError(f"{label} at batch {width}, context {length} is infeasible: "
-                             + "; ".join(constraints["infeasibility_reasons"]))
-        if point["results"]["feasible"] is None and (thermal := constraints.get("thermal")):
-            unchecked_feasibility.add(f"{label}: {thermal['reason']}")
+        check_profile_feasibility(f"{label} at batch {width}, context {length}", point["results"]["feasible"],
+                                  constraints["infeasibility_reasons"], constraints)
+        if point["results"]["feasible"] is None:
+            reasons = point["results"].get("unverified_reasons") or [
+                (constraints.get("thermal") or {}).get("reason") or "pipeline feasibility unverified"]
+            unchecked_feasibility.update(f"{label}: {reason}" for reason in reasons)
         if stage.pool in heat:
             for row, report in zip(constraints["stage_constraints"], reports, strict=True):
                 heat[stage.pool].profile(row["rank_ids"], report)
@@ -372,13 +376,18 @@ def simulate_graph(stages, pools, transfers, links, options, profiles, simulatio
             missing=f"stage {name}: uncaptured {residence}batch {batch}, context {length}"))
         pool = pools[stage.pool]
         policy = _stage_pool_options(pool_plans, stage, pool, workload, {**options, "provenance": False})
+        if capture_linked:
+            policy = linked.call_options(policy)
         with product_profile((name, batch, length, prompt_call)):
             report = _stage_score(stage, pool, workload, policy)
+        if capture_linked:
+            report._linked_serving_call = linked.call(stage.pool, report)
         if stage.pool in heat:
             heat[stage.pool].profile(range(report.chips), report)
+        completion = report.memory_completion or {}
+        if completion.get("unpublished") or (layer_stages and completion.get("status") != "complete"):
+            incomplete_timing.add(f"stage {name} has incomplete physical completion timing")
         if layer_stages:
-            if (report.memory_completion or {}).get("status") != "complete":
-                incomplete_timing.add(f"stage {name} has incomplete physical completion timing")
             for check in report.unchecked_constraints().values():
                 if check.get("policy") != "ignore":
                     reason = ", ".join(check["missing"]) or check.get("reason", "no physical evidence")
@@ -396,9 +405,8 @@ def simulate_graph(stages, pools, transfers, links, options, profiles, simulatio
                 if level.busiest_reticle_bytes is not None:
                     reticles = busiest.setdefault(stage.pool, {})
                     reticles[level.name] = max(level.busiest_reticle_bytes, reticles.get(level.name, 0.0))
-        if report.feasible is False:
-            raise ValueError(f"stage {name} at batch {batch}, context {length} is infeasible: "
-                             + "; ".join(report.infeasibility_reasons))
+        check_profile_feasibility(f"stage {name} at batch {batch}, context {length}", report.feasible,
+                                  report.infeasibility_reasons, report.thermal_detail)
         if report.expert_routing is not None:
             check = report.expert_routing["precision_status"]
             if ((report.feasible is None and not report.expert_routing.get("nominal_feasible"))
@@ -440,11 +448,12 @@ def simulate_graph(stages, pools, transfers, links, options, profiles, simulatio
         pipeline_capacity[pool_name] = _pipeline_pool_residence(pool_name, members, pool, peak_points, peak_reports,
                                                                  reservations=residence)
         static = []
-        installed_idle = installed_idle_board_watts(pool.hardware, options)
         for stage in members:
             point = peak_points[stage.name]
-            if installed_idle is None or any(report.metric_coverage.get("idle_power")
-                                             for report in peak_reports[stage.name]):
+            reports = peak_reports[stage.name]
+            clock_factor = max(report.throttle_factor for report in reports)
+            installed_idle = installed_idle_board_watts(pool.hardware, options, clock_factor=clock_factor)
+            if installed_idle is None or any(report.metric_coverage.get("idle_power") for report in reports):
                 static.append(None)
                 continue
             placed = fsum(row["static_w_per_rank"] * len(row["rank_ids"])
@@ -460,6 +469,8 @@ def simulate_graph(stages, pools, transfers, links, options, profiles, simulatio
             standby = sum(path["endpoints"][name].idle_w for path in links.values() if name in path["endpoints"])
         idle = expert_idle[name] if name in expert_idle else installed_idle_board_watts(pool.hardware, options)
         window_idle = layer_idle[name] if name in layer_pools else scale(idle, ranks)
+        if capture_linked and name in linked.standby:
+            window_idle = fsum((fsum(linked.standby[name].values()) * ranks, linked.endpoint_standby[name]))
         per_chip = pool.hardware.meta.get("serving_adapter_idle_w_by_chip", {})
         if per_chip and window_idle is not None and "static_power" not in options["exclude_terms"]:
             bounds = pool.hardware.meta.get("serving_adapter_idle_w", {})
@@ -500,18 +511,29 @@ def simulate_graph(stages, pools, transfers, links, options, profiles, simulatio
         @lru_cache(maxsize=2048)
         def priced(width, length, call):
             _, report = profile(stage.name, width, length, call)
+            if capture_linked:
+                energy, segments, _ = report._linked_serving_call
+                if energy is not None:
+                    return linked_timing(report.step_time_s, energy, segments)
             joint = report.expert_routing
             if joint is not None:
                 seconds = max(report.step_time_s, joint["step_time_upper_bound_s"])
                 idle = scale(idle_board_watts(report), pools[stage.pool].hardware.system.chips)
                 return StepTiming(seconds, nullable_sum(joint["step_dynamic_energy_upper_bound_j"], scale(idle, seconds)))
+            energy = energy_value(report)
+            # The evaluator's installed ledger already covers the spare ranks
+            # for the call. Window-wide standby replaces that charge where used.
+            installed_idle = report.thermal_detail.get("installed_idle")
             if stage.pool in window_idle_pools:
                 idle = scale(idle_board_watts(report), report.chips * report.step_time_s)
-                energy = energy_value(report)
+                if installed_idle is not None and idle is not None:
+                    idle += installed_idle["energy_j"]
                 return StepTiming(report.step_time_s, None if None in (energy, idle) else max(0.0, energy - idle))
+            if installed_idle is not None:
+                return StepTiming(report.step_time_s, energy)
             spare = pools[stage.pool].hardware.system.chips - report.chips
             spare_idle = scale(idle_board_watts(report), spare)
-            return StepTiming(report.step_time_s, nullable_sum(energy_value(report), scale(spare_idle, report.step_time_s)))
+            return StepTiming(report.step_time_s, nullable_sum(energy, scale(spare_idle, report.step_time_s)))
 
         def prompt_key(request):
             return request.prompt_tokens, request.prompt_progress_tokens
@@ -549,6 +571,12 @@ def simulate_graph(stages, pools, transfers, links, options, profiles, simulatio
         first_token = (prompt.name, *first_token)
     labels = dict(zip(stages, stages))
     handoff = None
+
+    def linked_timing(seconds, energy, segments, **kwargs):
+        intervals = tuple((offset, span, fsum(terms.values()))
+                          for offset, span, terms, *_ in segments or ())
+        return StepTiming(seconds, energy, energy_intervals=intervals, heat=segments, **kwargs)
+
     if transfers and decode:
         transfer = transfers[0]
         path = links[transfer["link"]]
@@ -587,8 +615,7 @@ def simulate_graph(stages, pools, transfers, links, options, profiles, simulatio
             return ((tuple(range(stage.scenario.parallelism.tp * stage.scenario.parallelism.dp)), report),)
 
         def endpoint_report(stage, batch):
-            return max((report for _, report in endpoint_reports(stage, batch)),
-                       key=lambda report: sum(report.pipeline_idle_w.values()))
+            return busiest_standby_report(report for _, report in endpoint_reports(stage, batch))
 
         def endpoint_owners(stage, batch, sizes):
             owners = {}
@@ -612,13 +639,16 @@ def simulate_graph(stages, pools, transfers, links, options, profiles, simulatio
             key = f"serving/{transfer['link']}"
             observe_endpoint_heat(stage, (chip,), span, None if joules is None else {key: joules}, label)
 
-        def check_power(stage, static, seconds, joules, leg, *, memory_copy=False, wire=None):
+        def check_power(stage, report, seconds, joules, leg, *, memory_copy=False, wire=None):
             power = pools[stage.pool].transport_power
             if power is not None:
+                static = standby_board_bound_w(report)
                 label = f"schedule.simulation pool {stage.pool}, {channel} {leg}"
                 if layer_stages and (static is None or joules is None):
                     unchecked_feasibility.add(f"{label}: board power unresolved (incomplete energy)")
-                if reason := power.check(static, seconds, joules, label, memory_copy=memory_copy, wire=wire):
+                spare = spare_board_bound_w(report)
+                reason = power.check(spare, 0.0, 0.0, f"{label} spare board") if spare else None
+                if reason or (reason := power.check(static, seconds, joules, label, memory_copy=memory_copy, wire=wire)):
                     raise ValueError(reason)
 
         def pace(stage, report, seconds, peak_j, label):
@@ -627,6 +657,12 @@ def simulate_graph(stages, pools, transfers, links, options, profiles, simulatio
             limit = power.limit_w if power and stage.name in layer_stages and power.scope == "step" else None
             return copy_seconds(pool.hardware, report, seconds, peak_j, label,
                                 additional_idle_w=power.reserve_w if power else 0.0, board_limit_w=limit)
+
+        def visit_standby_j(stage, report, seconds):
+            if stage.pool in window_idle_pools:
+                return 0.0
+            standby = replica_copy_standby_watts(pools[stage.pool].hardware, (report,), options, include_adapters=True)
+            return scale(nullable_sum(*standby), seconds)
 
         def observe_copy(label, receipts):
             if layer_stages:
@@ -640,7 +676,6 @@ def simulate_graph(stages, pools, transfers, links, options, profiles, simulatio
             def timing(batch):
                 hw = pools[stage.pool].hardware
                 report = endpoint_report(stage, batch)
-                static = idle_board_watts(report)
                 sizes = payload(batch)
                 label = f"{stage.name} KV {'write' if writes else 'read'}"
                 receipts = []
@@ -658,24 +693,28 @@ def simulate_graph(stages, pools, transfers, links, options, profiles, simulatio
                                                          heat_j=components)
                         span = pace(stage, physical, span, peak, label)
                         observe_endpoint_heat(stage, chips, span, components if peak is not None else None, label)
-                        check_power(stage, idle_board_watts(physical), span, peak, "memory copy", memory_copy=True)
+                        check_power(stage, physical, span, peak, "memory copy", memory_copy=True)
                         segments.append((seconds, span, joules))
                         seconds += span
                         dynamic_j = nullable_sum(dynamic_j, joules)
                     observe_copy(label, receipts)
                     return StepTiming(seconds, dynamic_j, energy_intervals=tuple(segments),
                                       payload_bytes=sum(sizes.values()))
-                components = Counter() if stage.pool in heat else None
+                components = Counter() if capture_linked or stage.pool in heat else None
+                copy_hw = report._linked_serving_call[2] if capture_linked else hw
                 seconds, dynamic_j, rank_peak_j = _kv_endpoint(
-                    hw, stage, report, sizes, writes=writes, include_rank_peak=True, completions=receipts,
+                    copy_hw, stage, report, sizes, writes=writes, include_rank_peak=True, completions=receipts,
                     heat_j=components)
                 observe_copy(label, receipts)
                 peak_j = rank_peak_j if "serving_adapter_idle_w" in hw.meta else dynamic_j
                 seconds = pace(stage, report, seconds, peak_j, label)
-                check_power(stage, static, seconds, peak_j, "memory copy", memory_copy=True)
+                check_power(stage, report, seconds, peak_j, "memory copy", memory_copy=True)
                 observe_endpoint_heat(stage, range(report.chips), seconds,
                                       components if rank_peak_j is not None else None, label)
-                idle_j = 0.0 if stage.pool in window_idle_pools else scale(static, hw.system.chips * seconds)
+                if capture_linked:
+                    segments = linked.copy(stage.pool, seconds, dynamic_j, components, receipts)
+                    return linked_timing(seconds, dynamic_j, segments, payload_bytes=sum(sizes.values()))
+                idle_j = visit_standby_j(stage, report, seconds)
                 return StepTiming(seconds, nullable_sum(dynamic_j, idle_j),
                                   payload_bytes=sum(sizes.values()) if layer_stages else None)
             return timing
@@ -683,6 +722,8 @@ def simulate_graph(stages, pools, transfers, links, options, profiles, simulatio
         from noblewoods.range_transport import message_leg
 
         wire_idle = sum(message_leg(path, 0, 0).endpoint_w.values())
+        if capture_linked:
+            wire_idle = 0.0
         if chip_links:
             wire_idle *= len(chip_links)
         if wire_idle:
@@ -702,7 +743,7 @@ def simulate_graph(stages, pools, transfers, links, options, profiles, simulatio
                 stage = by_pool[pool]
                 report = physical[pool][chip]
                 seconds = pace(stage, report, seconds, joules, f"{stage.name} chip {chip} KV adapter")
-                check_power(stage, idle_board_watts(report), seconds, joules, f"chip {chip} adapter")
+                check_power(stage, report, seconds, joules, f"chip {chip} adapter")
                 return seconds
 
             wire, send, receive, rows, _ = price_shards(path, prompt.pool, decode.pool, messages, pace=pace_chip)
@@ -712,22 +753,26 @@ def simulate_graph(stages, pools, transfers, links, options, profiles, simulatio
                     span, joules = row["wire_hold_s_per_call"], row["wire_j_per_call"]
                     port_heat(stage, chip, span, joules, "wire")
                     if holds:
-                        static = idle_board_watts(physical[stage.pool][chip])
-                        check_power(stage, static, span, joules, f"chip {chip} wire", wire=transfer["link"])
+                        check_power(stage, physical[stage.pool][chip], span, joules, f"chip {chip} wire", wire=transfer["link"])
             return wire, send, receive, rows
 
         def wire(batch):
+            size = sum(payload(batch).values())
             if chip_links:
                 leg, _, _, rows = sharded(batch)
             else:
-                leg = message_leg(path, sum(payload(batch).values()), 1)
+                leg = message_leg(path, size, 1)
             seconds = leg.hold_s
+            completion = leg.completion_s
             streams = {}
             if streamers:
                 streams = {stage.name: adapter_leg(stage, batch) for stage in streamers}
                 send, receive = (streams.get(stage.name, _NO_STREAM) for stage in (prompt, decode))
-                seconds, _, _ = streamed_handoff(
-                    (sum(payload(batch).values()) / path["bandwidth_bytes_per_s"],), leg.hold_s, send, receive)
+                seconds, _, _ = streamed_handoff((wire_occupancy(path, size),), leg.hold_s, send, receive)
+                if leg.trailing_gap_s:
+                    arrival, _, _ = streamed_handoff((wire_occupancy(path, size, drain=False),),
+                                                     leg.hold_s - leg.trailing_gap_s, send, receive)
+                    completion += leg.trailing_gap_s + (arrival - seconds)
             for stage in (prompt, decode):
                 if not chip_links:
                     for chip in range(pools[stage.pool].hardware.system.chips):
@@ -735,17 +780,18 @@ def simulate_graph(stages, pools, transfers, links, options, profiles, simulatio
                 power = pools[stage.pool].transport_power
                 if power and (reason := power.overlap_reason(transfer["link"])):
                     unchecked_feasibility.add(reason)
-            if layer_stages:
+            if layer_stages or (path.get("ethernet") and options.get("include_latency", DEFAULT_INCLUDE_LATENCY)):
                 unknown = sorted({term for link in chip_links or (path,) for term in link.get("timing_unknown", ())})
                 if unknown:
                     incomplete_timing.add(f"{channel}: incomplete wire timing ({', '.join(unknown)})")
-                if leg.dynamic_j is None and any(pools[stage.pool].transport_power for stage in (prompt, decode)):
-                    unchecked_feasibility.add(f"{channel}: board power unresolved (incomplete wire energy)")
+            if layer_stages and leg.dynamic_j is None and any(
+                    pools[stage.pool].transport_power for stage in (prompt, decode)):
+                unchecked_feasibility.add(f"{channel}: board power unresolved (incomplete wire energy)")
             dynamic_j = leg.dynamic_j
             held_idle_j = 0.0
             for stage in (prompt, decode):
                 if f"pool:{stage.pool}" in wire_holds:
-                    static = idle_board_watts(endpoint_report(stage, batch))
+                    report = endpoint_report(stage, batch)
                     power = pools[stage.pool].transport_power
                     if chip_links or power is None:
                         pass
@@ -753,21 +799,33 @@ def simulate_graph(stages, pools, transfers, links, options, profiles, simulatio
                         # A streaming board carries its adapter and the wire
                         # together for the message, as in the analytic check.
                         if not (transfer["overlap"] and power.overlap_reason(transfer["link"])) and (
-                                reason := power.check_stream(static, streams[stage.name], path,
+                                reason := power.check_stream(standby_board_bound_w(report), streams[stage.name], path,
                                                              f"schedule.simulation pool {stage.pool}, {channel} "
                                                              "adapter and wire stream", wire=transfer["link"])):
                             raise ValueError(reason)
                     else:
-                        check_power(stage, static, seconds, dynamic_j, "wire", wire=transfer["link"])
-                    if stage.pool not in window_idle_pools:
-                        held_idle_j = nullable_sum(held_idle_j, scale(static, seconds * pools[stage.pool].hardware.system.chips))
+                        check_power(stage, report, seconds, dynamic_j, "wire", wire=transfer["link"])
+                    held_idle_j = nullable_sum(held_idle_j, visit_standby_j(stage, report, seconds))
+            if capture_linked:
+                channel_heat = linked.wire(leg.hold_s, dynamic_j)
+                if channel_heat is not None:
+                    channel_heat = tuple((offset, span, terms, seconds) for offset, span, terms in channel_heat)
+                    for stage in streamers:
+                        adapter_heat = linked.adapter(stage.pool, streams[stage.name], bound=seconds)
+                        if adapter_heat is None:
+                            channel_heat = None
+                            break
+                        channel_heat += adapter_heat[1:]
+                energy = nullable_sum(dynamic_j, *(sum(visit.stream_j) for visit in streams.values()))
+                return linked_timing(seconds, energy, channel_heat,
+                                     completion_delay_s=leg.completion_s, payload_bytes=sum(payload(batch).values()))
             intervals = ()
             if chip_links:
                 intervals = tuple((0.0, row["wire_hold_s_per_call"], row["wire_j_per_call"]) for row in rows)
                 intervals += ((0.0, seconds, nullable_sum(held_idle_j, scale(wire_idle, seconds))),)
             return StepTiming(seconds, nullable_sum(dynamic_j, held_idle_j, scale(wire_idle, seconds)),
-                              completion_delay_s=leg.completion_s, energy_intervals=intervals,
-                              payload_bytes=sum(payload(batch).values()) if layer_stages else None)
+                              completion_delay_s=completion, energy_intervals=intervals,
+                              payload_bytes=size if layer_stages else None)
 
         source_resource = f"pool:{prompt.pool}"
         target_resource = f"pool:{decode.pool}"
@@ -780,7 +838,8 @@ def simulate_graph(stages, pools, transfers, links, options, profiles, simulatio
         wire_holds = tuple(dict.fromkeys((*holds, *(f"pool:{stage.pool}" for stage in streamers))))
 
         def adapter_leg(stage, batch):
-            leg = path["endpoints"][stage.pool].cost(sum(payload(batch).values()), 1)
+            leg = path["endpoints"][stage.pool].cost(
+                sum(payload(batch).values()), 1, **({"receive": stage is decode} if capture_linked else {}))
             paced = pace(stage, endpoint_report(stage, batch), leg.seconds, leg.energy_j, f"{stage.name} KV adapter")
             return pace_adapter(leg, paced)
         ordered = tuple(TransferLeg)
@@ -797,7 +856,6 @@ def simulate_graph(stages, pools, transfers, links, options, profiles, simulatio
 
             def timing(batch):
                 report = endpoint_report(stage, batch)
-                static = idle_board_watts(report)
                 intervals = ()
                 if chip_links:
                     _, send, receive, rows = sharded(batch)
@@ -808,11 +866,20 @@ def simulate_graph(stages, pools, transfers, links, options, profiles, simulatio
                         port_heat(stage, row["chip"], row[side]["seconds"], row[side]["energy_j"], "adapter")
                 else:
                     leg = adapter_leg(stage, batch)
-                    check_power(stage, static, leg.seconds, leg.energy_j, "adapter")
+                    check_power(stage, report, leg.seconds, leg.energy_j, "adapter")
                     for chip in range(hw.system.chips):
                         port_heat(stage, chip, leg.seconds, leg.energy_j, "adapter")
                     seconds = leg.seconds - sum(leg.stream_s) if stage in streamers else leg.seconds
-                idle = 0.0 if stage.pool in window_idle_pools else scale(static, hw.system.chips * seconds)
+                if capture_linked:
+                    segments = linked.adapter(stage.pool, leg)
+                    if stage in streamers:
+                        if segments is not None:
+                            segments = segments[:1]
+                        energy = leg.energy_j - sum(leg.stream_j)
+                    else:
+                        energy = leg.energy_j
+                    return linked_timing(seconds, energy, segments, payload_bytes=sum(payload(batch).values()))
+                idle = visit_standby_j(stage, report, seconds)
                 if intervals and idle != 0.0:
                     intervals += ((0.0, seconds, idle),)
                 return StepTiming(seconds, nullable_sum(leg.energy_j, idle), energy_intervals=intervals,
@@ -842,12 +909,23 @@ def simulate_graph(stages, pools, transfers, links, options, profiles, simulatio
     target = SLO(slo["ttft_s"], slo["tpot_s"], **({"attainment": slo["attainment"]} if "attainment" in slo else {}))
     outcome = optimize_serving(
         plan, requests, batching, target, arrival_rates_rps=arrivals, duration_s=simulation["duration_s"],
+        heat_trace_factory=linked.trace if capture_linked else None,
         **{key: simulation[key] for key in ("objective", "seed", "arrival_process", "warmup_s") if key in simulation})
     endpoint_thermal = {}
     for pool, assessment in heat.items():
         endpoint_thermal[pool] = assessment.checks(pool)
         unchecked_feasibility.update(f"pool {pool}: endpoint thermal limit unresolved ({reason})"
                                      for reason in assessment.unchecked)
+    joint_thermal = None
+    if linked:
+        linked.reasons.update((*incomplete_timing, *unchecked_feasibility))
+        joint_thermal = linked.checks()
+        joint_thermal.setdefault("request_energy_unavailable_reason", REQUEST_ENERGY_GAP)
+    if joint_thermal and joint_thermal["status"] != QUALIFIED:
+        unchecked_feasibility.update(joint_thermal.get("missing", (joint_thermal["scope"],)))
+    energy_gap = (joint_thermal or {}).get("request_energy_unavailable_reason")
+    missing_phy_idle = sorted(f"links.{name}.phy_idle_power_w" for name, path in links.items()
+                              if path.get("ethernet") and path["phy_idle_power_w"] is None)
     routing = {}
     if precision:
         routing = {"feasibility_status": "feasible",
@@ -883,16 +961,19 @@ def simulate_graph(stages, pools, transfers, links, options, profiles, simulatio
         for key in ("batch_width_counts_by_stage", "batch_calls_by_stage",
                     "output_emissions_by_stage", "inactive_positions_by_stage"):
             row[key] = {labels[stage]: value for stage, value in row[key].items()}
+        if energy_gap or missing_phy_idle:
+            _withhold_request_energy(row, retain_nominal=not missing_phy_idle)
         if conditional:
             for key in tuple(row):
                 if key.startswith("slo_"):
-                    row[f"nominal_{key}"] = row[key]
+                    row.setdefault(f"nominal_{key}", row[key])
                     row[key] = None
         return row
 
     cache = pipeline_program.cache_info()
+    objective_gap = (energy_gap or missing_phy_idle) and outcome.objective == "tokens_per_j"
     return {
-        "objective": outcome.objective, "best": public_metrics(outcome.best) if outcome.best and not conditional else None,
+        "objective": outcome.objective, "best": public_metrics(outcome.best) if outcome.best and not conditional and not objective_gap else None,
         "candidates": tuple(public_metrics(row) for row in outcome.candidates),
         "request_mix": [asdict(c) for c in requests], "batching": asdict(batching),
         "profiled_shapes": len(profiled_shapes),
@@ -912,6 +993,9 @@ def simulate_graph(stages, pools, transfers, links, options, profiles, simulatio
             **({"handoff": handoff} if handoff else {}),
         },
         "energy_scope": (
+            ("Missing installed standby inputs " + ", ".join(missing_phy_idle) + ". ") if missing_phy_idle else
+            (energy_gap + " Nominal scheduler energy follows the priced service and idle ledger. ") if energy_gap else ""
+        ) + (
             "Visits charge dynamic work on pools with layer execution or dedicated chip ports. Their chips "
             "draw installed static power throughout the window at the admitted operating point. Installed "
             "serving adapters draw standby throughout. Window clipping uses component intervals for serial KV "
@@ -933,6 +1017,7 @@ def simulate_graph(stages, pools, transfers, links, options, profiles, simulatio
         **({"pipeline_pool_peak_capacity": pipeline_capacity}
            if layer_stages else {}),
         **({"expert_pool_peak_bytes_per_rank": expert_capacity} if expert_capacity else {}),
+        **({"joint_thermal": joint_thermal} if joint_thermal else {}),
         **({"endpoint_thermal": endpoint_thermal} if endpoint_thermal else {}),
         **routing,
         "scope": ("Independent arrivals from the request population, with scheduler-chosen composition and "

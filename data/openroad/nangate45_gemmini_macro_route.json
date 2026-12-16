@@ -1,0 +1,212 @@
+[
+  {
+    "format": "int8",
+    "mesh": [
+      16,
+      16
+    ],
+    "block": [
+      8,
+      8
+    ],
+    "tile_latency": 0,
+    "mac_pipeline_stages": 0,
+    "power_clock_ghz": 0.43591979075850046,
+    "power_scope": "Whole design at the routed period: the routed top-level cells over the top's captured-operand windows, plus each placed macro's routed gate-level power over the block's real-stimulus windows, its switching rescaled from the block period to the routed period.",
+    "block_clock_insertion_ns": {
+      "min": 0.26026,
+      "max": 0.29582
+    },
+    "composed": {
+      "core_area_mm2": 0.794852422,
+      "cell_area_mm2": 0.31486241999131775,
+      "period_ps": 2254.0,
+      "active_power_w": 0.22803050672096037
+    },
+    "routed": {
+      "core_area_mm2": 0.794683,
+      "cell_area_mm2": 0.3162401,
+      "period_ps": 2294,
+      "active_power_w": 0.2276594479631648,
+      "top_level_cell_power_w": 0.00051132125,
+      "macro_power_w": 0.2271481267131648,
+      "setup_slack_ns": 0.00137956,
+      "hold_slack_ns": 0.139095
+    },
+    "relative_error": {
+      "core_area_mm2": 0.00021319444357047922,
+      "cell_area_mm2": -0.004356436798123544,
+      "period_ps": -0.017436791630340016,
+      "active_power_w": 0.001629885168901899
+    },
+    "stage_wall_seconds": {
+      "elaboration-times/elaborate": 73.64,
+      "phase-times/sv2v": 0.47,
+      "phase-times/sv2v-top": 0.15,
+      "phase-times/sv2v-block": 0.38,
+      "phase-times/rtl-preflight": 5.14,
+      "phase-times/certify": 6.09,
+      "phase-times/top-power": 56.28,
+      "stage-times/synth": 3.4,
+      "stage-times/copy-synth": 0.01,
+      "stage-times/floorplan": 4.26,
+      "stage-times/copy-floorplan": 0.01,
+      "stage-times/place": 8.4,
+      "stage-times/copy-place": 0.01,
+      "stage-times/cts": 3.07,
+      "stage-times/copy-cts": 0.01,
+      "stage-times/grt": 4.19,
+      "stage-times/copy-grt": 0.01,
+      "stage-times/route": 8.03,
+      "stage-times/copy-route": 0.03,
+      "stage-times/do-finish": 5.42,
+      "stage-times/copy-do-finish": 0.04
+    },
+    "sources_sha256": {
+      "top-int8-16-16-8-8-0-0/timing.json": "7ee767eb7c84cfd0e9b6a7cee8f45173b18262944e9fa454d0f0bbd5f40052c5",
+      "top-int8-16-16-8-8-0-0/top-activity.json": "8eaaad9816c692cdff385d854c3436fb10c45e778c14792d03e6bb95f8a4bc71",
+      "block-int8-8-8-0-0/activity.json": "e441ffd30cd107290286cc9b6eaf7d571b0c063a22da4a6b4d209511aeee99dd",
+      "block-int8-8-8-0-0/MeshBlock.lib": "de9edd8d4f7363ab3130145c4e98327ca1052acf3cc4a3fe726156832608dd42"
+    }
+  },
+  {
+    "format": "int8",
+    "mesh": [
+      32,
+      32
+    ],
+    "block": [
+      8,
+      8
+    ],
+    "tile_latency": 0,
+    "mac_pipeline_stages": 0,
+    "power_clock_ghz": 0.4355400696864111,
+    "power_scope": "Whole design at the routed period: the routed top-level cells over the top's captured-operand windows, plus each placed macro's routed gate-level power over the block's real-stimulus windows, its switching rescaled from the block period to the routed period.",
+    "block_clock_insertion_ns": {
+      "min": 0.26026,
+      "max": 0.29582
+    },
+    "composed": {
+      "core_area_mm2": 2.950166898,
+      "cell_area_mm2": 1.259482210607897,
+      "period_ps": 2254.0,
+      "active_power_w": 0.9135413067080975
+    },
+    "routed": {
+      "core_area_mm2": 2.94984,
+      "cell_area_mm2": 1.26221982,
+      "period_ps": 2296,
+      "active_power_w": 0.909541836707317,
+      "top_level_cell_power_w": 0.001718025,
+      "macro_power_w": 0.9078238117073171,
+      "setup_slack_ns": 0.00131428,
+      "hold_slack_ns": 0.0935213
+    },
+    "relative_error": {
+      "core_area_mm2": 0.00011081889187208947,
+      "cell_area_mm2": -0.002168884808117823,
+      "period_ps": -0.018292682926829267,
+      "active_power_w": 0.004397235882253856
+    },
+    "stage_wall_seconds": {
+      "elaboration-times/elaborate": 85.33,
+      "phase-times/sv2v": 0.77,
+      "phase-times/sv2v-top": 0.38,
+      "phase-times/sv2v-block": 0.33,
+      "phase-times/rtl-preflight": 12.6,
+      "phase-times/certify": 15.57,
+      "phase-times/top-power": 136.98,
+      "stage-times/synth": 4.0,
+      "stage-times/copy-synth": 0.02,
+      "stage-times/floorplan": 6.7,
+      "stage-times/copy-floorplan": 0.02,
+      "stage-times/place": 18.45,
+      "stage-times/copy-place": 0.04,
+      "stage-times/cts": 6.38,
+      "stage-times/copy-cts": 0.01,
+      "stage-times/grt": 12.01,
+      "stage-times/copy-grt": 0.02,
+      "stage-times/route": 16.11,
+      "stage-times/copy-route": 0.07,
+      "stage-times/do-finish": 12.79,
+      "stage-times/copy-do-finish": 0.08
+    },
+    "sources_sha256": {
+      "top-int8-32-32-8-8-0-0/timing.json": "bda75e6c57c1fb7a1d81072d65fd27cd082c08aab0b078ec88ecfb7d17b8dc72",
+      "top-int8-32-32-8-8-0-0/top-activity.json": "f06ebe104895fcd9d2792f574001a0bc401cd98888f64ce356211a8167b949d3",
+      "block-int8-8-8-0-0/activity.json": "e441ffd30cd107290286cc9b6eaf7d571b0c063a22da4a6b4d209511aeee99dd",
+      "block-int8-8-8-0-0/MeshBlock.lib": "de9edd8d4f7363ab3130145c4e98327ca1052acf3cc4a3fe726156832608dd42"
+    }
+  },
+  {
+    "format": "int8",
+    "mesh": [
+      64,
+      64
+    ],
+    "block": [
+      8,
+      8
+    ],
+    "tile_latency": 0,
+    "mac_pipeline_stages": 0,
+    "power_clock_ghz": 0.4355400696864111,
+    "power_scope": "Whole design at the routed period: the routed top-level cells over the top's captured-operand windows, plus each placed macro's routed gate-level power over the block's real-stimulus windows, its switching rescaled from the block period to the routed period.",
+    "block_clock_insertion_ns": {
+      "min": 0.26026,
+      "max": 0.29582
+    },
+    "composed": {
+      "core_area_mm2": 11.35504657,
+      "cell_area_mm2": 5.038013042186564,
+      "period_ps": 2254.0,
+      "active_power_w": 3.658428591792132
+    },
+    "routed": {
+      "core_area_mm2": 11.3544,
+      "cell_area_mm2": 5.04358108,
+      "period_ps": 2296,
+      "active_power_w": 3.637605491829268,
+      "top_level_cell_power_w": 0.006310245,
+      "macro_power_w": 3.6312952468292683,
+      "setup_slack_ns": 0.00106049,
+      "hold_slack_ns": 0.0168218
+    },
+    "relative_error": {
+      "core_area_mm2": 5.694444444450425e-05,
+      "cell_area_mm2": -0.0011039849910445332,
+      "period_ps": -0.018292682926829267,
+      "active_power_w": 0.005724397549331921
+    },
+    "stage_wall_seconds": {
+      "elaboration-times/elaborate": 93.41,
+      "phase-times/sv2v": 2.48,
+      "phase-times/sv2v-top": 1.47,
+      "phase-times/sv2v-block": 0.37,
+      "phase-times/rtl-preflight": 22.17,
+      "phase-times/certify": 44.96,
+      "phase-times/top-power": 412.22,
+      "stage-times/synth": 5.8,
+      "stage-times/copy-synth": 0.02,
+      "stage-times/floorplan": 16.28,
+      "stage-times/copy-floorplan": 0.05,
+      "stage-times/place": 47.57,
+      "stage-times/copy-place": 0.12,
+      "stage-times/cts": 21.54,
+      "stage-times/copy-cts": 0.02,
+      "stage-times/grt": 56.53,
+      "stage-times/copy-grt": 0.05,
+      "stage-times/route": 75.07,
+      "stage-times/copy-route": 0.22,
+      "stage-times/do-finish": 38.72,
+      "stage-times/copy-do-finish": 0.24
+    },
+    "sources_sha256": {
+      "top-int8-64-64-8-8-0-0/timing.json": "b916fbf24806c78067c390d9b4c61487a00b0d76e42075ba556e39d738dc0ac8",
+      "top-int8-64-64-8-8-0-0/top-activity.json": "149344f18e13404e9b94dca51f843e7965997510ce4233995343d6db21eb7382",
+      "block-int8-8-8-0-0/activity.json": "e441ffd30cd107290286cc9b6eaf7d571b0c063a22da4a6b4d209511aeee99dd",
+      "block-int8-8-8-0-0/MeshBlock.lib": "de9edd8d4f7363ab3130145c4e98327ca1052acf3cc4a3fe726156832608dd42"
+    }
+  }
+]

@@ -4,7 +4,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field, replace
 from math import ceil, prod
 
-from noblewoods.backends import register_backend
+from noblewoods.backends import _register_native_collective
 from noblewoods.evaluate import BITS_PER_BYTE, HZ_PER_GHZ, NS, PJ
 from noblewoods.ir import Access, Parallelism, format_bytes
 from noblewoods.mappers.base import EvaluationError
@@ -53,6 +53,7 @@ class LevelCost:
     route_seconds: float = field(default_factory=float)
     resource_times: dict = field(default_factory=dict)
     resource_bytes: Counter = field(default_factory=Counter)
+    endpoint_accesses: Counter = field(default_factory=Counter)
 
 
 class BufferCapacityError(EvaluationError):
@@ -154,6 +155,8 @@ class Routes:
         peaks = Counter()
         packets = [] if self.trace is not None else None
         endpoint = self.endpoint
+        storage = endpoint.total_window_storage if endpoint else None
+        storage_accesses = Counter()
         for source, target, size in messages:
             if not size:
                 continue
@@ -166,6 +169,19 @@ class Routes:
                     host = self.endpoint_port(level)
                     hops.insert(0, (host, sender))
                     hops.append((host, receiver))
+                    if storage:
+                        word_bytes, _, _ = storage
+                        words, remainder = divmod(size, word_bytes)
+                        if remainder:
+                            raise EvaluationError("hardware.system.network_endpoint.buffer_tier: "
+                                                  "total-window SRAM requires whole-word transport packets")
+                        storage_accesses[level.link, sender, "read"] += words * repeats
+                        storage_accesses[level.link, receiver, "write"] += words * repeats
+                        # Every intermediate endpoint stores and forwards the packet.
+                        intermediate = [rank for port, rank in hops[1:-1] if port.role == "endpoint"]
+                        for rank in intermediate[::2]:
+                            storage_accesses[level.link, rank, "write"] += words * repeats
+                            storage_accesses[level.link, rank, "read"] += words * repeats
                     if reduction_bytes and index == len(path) - 1:
                         add = Port(level.link, endpoint.add_gops * HZ_PER_GHZ * reduction_bytes,
                                    0.0, endpoint.add_pj / (BITS_PER_BYTE * reduction_bytes), wire=False, role="add")
@@ -252,6 +268,15 @@ class Routes:
                 else:
                     cost.endpoint_work_j += charge
                     cost.rank_work_energy[resource] += charge * ranks
+        if storage:
+            word_bytes, read, write = storage
+            for (link, rank, direction), words in storage_accesses.items():
+                cost = costs[link]
+                joules = words * word_bytes * BITS_PER_BYTE * PJ * (read if direction == "read" else write)
+                cost.endpoint_accesses[rank] += words
+                cost.energy_j += joules / ranks
+                cost.endpoint_work_j += joules / ranks
+                cost.rank_work_energy[rank] += joules
         if packets is not None:
             self.trace.append({"rounds": repeats, "packets_per_round": packets, "stages": stages})
 
@@ -260,6 +285,8 @@ class Routes:
 
     def packets(self, messages, ranks, costs):
         """Split a transport exchange into buffer-feasible serialized waves."""
+        storage = self.endpoint.total_window_storage if self.endpoint else None
+        unit = int(storage[0]) if storage else 1
         pending = [tuple(messages)]
         while pending:
             wave = pending.pop()
@@ -268,7 +295,7 @@ class Routes:
             except BufferCapacityError:
                 first, second = [], []
                 for source, target, amount in wave:
-                    split = int(amount) // 2
+                    split = (int(amount) // unit // 2) * unit
                     first.append((source, target, split))
                     second.append((source, target, amount - split))
                 if not any(size for _, _, size in first):
@@ -540,7 +567,11 @@ class NetworkCollectives:
             self.last_schedule["endpoint"] = {"workspace_tier": endpoint.buffer_tier,
                                                "installed_buffer_bytes": endpoint.buffer_bytes,
                                                "effective_io_payload_gbps": endpoint.io_gbps,
-                                               "io_pj_per_bit_including_storage": endpoint.io_pj_per_bit}
+                                               **({"io_pj_per_bit_including_storage": endpoint.io_pj_per_bit}
+                                                  if endpoint.total_window_storage is None else {
+                                                      "io_circuit_pj_per_bit": endpoint.io_pj_per_bit,
+                                                      "storage_read_pj_per_bit": endpoint.total_window_storage[1],
+                                                      "storage_write_pj_per_bit": endpoint.total_window_storage[2]})}
         costs = tuple(cost for cost in candidates[selected].values() if cost.seconds or cost.wire_bytes or cost.energy_j)
         self.last_schedule["links"] = {cost.name: {
             "peak_directional_wire_bytes_per_wave": cost.peak_wire_bytes,
@@ -648,4 +679,4 @@ def switch_power_rows(levels, links, energies, seconds, *, use_static):
 
 
 def register():
-    register_backend("collective", BACKEND, NetworkCollectives)
+    _register_native_collective(BACKEND, NetworkCollectives)

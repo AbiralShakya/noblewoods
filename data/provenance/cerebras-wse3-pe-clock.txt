@@ -1,0 +1,2 @@
+Equation PE cycle conversion (run.py line 475)
+# 850MHz --> 1 cycle = (1/0.85) ns = (1/0.85)*1.e-3 us

@@ -5,28 +5,28 @@ dies:
     height_mm: 26
     blocks:
       array/0:
-        x_mm: 5.5
-        y_mm: 1
-        width_mm: 4.6
-        height_mm: 6
-        array: {columns: 4, rows: 2, pitch_mm: [7, 12]}
-        pins: {bus: [2.3, 6], network: [2.3, 3]}
+        x_mm: 1.5
+        y_mm: 0.5
+        width_mm: 7.3
+        height_mm: 8
+        array: {columns: 4, rows: 2, pitch_mm: [7.4, 12.5]}
+        pins: {bus: [3.65, 8], network: [3.65, 4]}
         source: 'Design: array and vector bank rectangle above the Nangate45 characterized bank area.'
       sram/local/0/0:
-        x_mm: 5.5
-        y_mm: 7
+        x_mm: 1.5
+        y_mm: 8.5
         width_mm: 4.6
         height_mm: 0.7
-        array: {columns: 4, rows: 2, pitch_mm: [7, 12]}
+        array: {columns: 4, rows: 2, pitch_mm: [7.4, 12.5]}
         pins: {bus: [2.3, 0]}
         source: 'Design: local SRAM rectangle above the OpenRAM bank area, with a root at the array edge.'
       sram/sram/0/0:
-        x_mm: 5.5
-        y_mm: 7.7
-        width_mm: 4.8
-        height_mm: 5.14
-        array: {columns: 4, rows: 2, pitch_mm: [7, 12]}
-        pins: {bus: [2.3, 0]}
+        x_mm: 1.5
+        y_mm: 9.2
+        width_mm: 7.3
+        height_mm: 3.4
+        array: {columns: 4, rows: 2, pitch_mm: [7.4, 12.5]}
+        pins: {bus: [3.65, 0]}
         source: 'Design: SRAM rectangle above the OpenRAM bank area, with a root facing the array.'
       phy/hbm/0:
         x_mm: 0

@@ -17,6 +17,18 @@ from noblewoods.spec import MemoryLevel
 pytestmark = pytest.mark.usefixtures("hotspot_default")
 
 
+def hbm_circuit_assertion(tier):
+    """Synthetic HBM array circuit for the per-bank refresh example, which leaves it uncharacterized."""
+    from test_dram_energy_paths import _reference_dram_circuit
+
+    circuit = _reference_dram_circuit()
+    circuit["refresh"]["per_bank"] = {**circuit["refresh"]["all_bank"], "banks_per_command": 1}
+    return {f"memory.{tier}.dram_circuit": {
+        "scope": f"memory.{tier}", "value": circuit,
+        "source": "Synthetic circuit fixture for DRAM temperature qualification.",
+    }}
+
+
 @pytest.mark.parametrize("protocol,hot,max_c", [
     ("ddr4", 2, 95), ("ddr5", 2, 95), ("lpddr4", 4, 105), ("lpddr5", 8, 105),
 ])
@@ -182,15 +194,29 @@ def test_hot_lpddr4_apply_state_prices_derated_cycles():
 @pytest.mark.skipif(not hotspot.available(), reason="HotSpot executable is required")
 def test_thermal_example_reprices_timing_and_refresh_energy(compact_package_mesh):
     from noblewoods.design import evaluate_config
+    from noblewoods.spec import load_yaml
+    from test_dram_energy_paths import _reference_dram_circuit
 
     path = Path(__file__).resolve().parents[1] / "examples/design/hbm_temperature_refresh.yaml"
-    result = evaluate_config(path)
+    config = load_yaml(path)
+    config["workload"]["model"] = str(path.parent / config["workload"]["model"])
+    config["hardware"]["thermal"] = {"ambient_c": 35}
+    circuit = _reference_dram_circuit()
+    source = circuit["refresh"].pop("all_bank")
+    circuit["refresh"]["per_bank"] = {**source, "banks_per_command": 1}
+    config["hardware"]["asserted"] = {"memory.hbm.dram_circuit": {
+        "scope": "memory.hbm", "value": circuit, "source": "Synthetic HBM circuit fixture.",
+    }}
+    result = evaluate_config(config)
     detail = result["constraints"]["thermal"]
     row = detail["dram_temperature"]["hbm"]
     assert row["status"] == "within specification"
     assert row["priced_refresh_rate_multiplier"] == row["refresh_rate_multiplier"] == 2
     assert row["refresh_blocked_fraction"] == pytest.approx(2 * 240 / 3900)
-    assert row["refresh_energy_j_per_rank"] == pytest.approx(2 * 0.446363076923077 * result["results"]["step_time_s"])
+    page_pj = 8192 * 1.1 * (20 * 0.05 + 200 * 0.55) / 1000 + (100 * 1.8**2 + 10 * 1.1**2) / 1000
+    command_pj = 2 * page_pj + 30 * 1.1**2 / 1000
+    expected_w = command_pj * 32 * 32 * 2 / 3900 * 1e-3
+    assert row["refresh_energy_j_per_rank"] == pytest.approx(expected_w * result["results"]["step_time_s"])
     assert result["constraints"]["dram_timing"]["hbm"]["loss_seconds"]["refresh"] > 0
     assert sum(detail["power_on_stack_w"].values()) > 0
 
@@ -301,6 +327,7 @@ def test_hbm_minimum_without_bands_reports_violation_and_unresolved_refresh(comp
     overrides = config["hardware"]["tiers"][0]["dram_timing_overrides"]
     source = "Test die junction operating floor"
     overrides["temperature"] = {"source": source, "minimum_c": 85}
+    config["hardware"]["asserted"] = hbm_circuit_assertion("hbm")
 
     cold = evaluate_config(config)
     thermal = cold["constraints"]["thermal"]
@@ -411,19 +438,24 @@ def test_hbm2_refresh_profile_must_match_table_4_address_count(capacity_gib, hei
 def test_thermal_hbm_geometry_and_charged_service_are_rename_invariant(compact_package_mesh):
     from noblewoods.design import evaluate_config
     from noblewoods.presets import HW_DIR
+    from noblewoods.rate_evidence import _ATTACHMENT_MEASUREMENTS
 
     example = Path(__file__).resolve().parents[1] / "examples/design/hbm_temperature_refresh.yaml"
     config = yaml.safe_load(example.read_text())
     config["workload"]["model"] = str(example.with_name("causal_attention.json"))
     reference = yaml.safe_load((HW_DIR / "fabric_hbm.yaml").read_text())
     config["options"] = {"estimate_range": False}
+    config["hardware"]["asserted"] = hbm_circuit_assertion("hbm")
     first = evaluate_config(config)
     renamed = deepcopy(config)
     renamed["hardware"].pop("extends")
+    # As extends does, drop attachment measurements of the replaced stack.
+    backing = {key: value for key, value in reference["tiers"][-1].items() if key not in _ATTACHMENT_MEASUREMENTS}
     renamed["hardware"] = {
         **reference, **renamed["hardware"], "name": "lateral_memory",
-        "tiers": [*reference["tiers"][:-1], {**reference["tiers"][-1], **renamed["hardware"]["tiers"][0]}],
+        "tiers": [*reference["tiers"][:-1], {**backing, **renamed["hardware"]["tiers"][0]}],
         "system": {**reference["system"], **renamed["hardware"]["system"]},
+        "asserted": hbm_circuit_assertion("backing"),
     }
     renamed["hardware"]["tiers"][-1]["name"] = "backing"
     renamed["placement"][0]["level"] = "backing"
@@ -443,6 +475,7 @@ def test_hot_lpddr5_workload_charges_derated_refresh_and_reports_per_bank_refusa
     from noblewoods.cli import _print_thermal_constraints
     from noblewoods.design import evaluate_config
     from noblewoods.fabric import catalog
+    from noblewoods.presets import HW_DIR
 
     example = Path(__file__).resolve().parents[1] / "examples/design/hbm_temperature_refresh.yaml"
     config = yaml.safe_load(example.read_text())
@@ -456,10 +489,44 @@ def test_hot_lpddr5_workload_charges_derated_refresh_and_reports_per_bank_refusa
         "attachments": ["hbm_interposer"],
     })
     config["hardware"]["thermal"] = {"ambient_c": 85}
-    tier = config["hardware"]["tiers"][0]
-    tier.update(technology="lpddr5_fixture", stack_dice=1, dram_timing_overrides={
-        "temperature": {"nominal_refresh_w": 0.001, "all_bank_nominal_refresh_w": 0.002, "source": "Test rail model"},
-    })
+
+    def load(rail, capacitance, swing):
+        return {"rail": rail, "capacitance_ff": capacitance, "charge_swing_v": swing}
+
+    row_loads = {
+        "cell_per_bit": load("VDD2H", 20, 0.05),
+        "bitline_per_bit": load("VDD2H", 200, 0.525),
+        "wordline_per_page": load("VDD1", 100, 1.8),
+        "peripheral_per_page": load("VDD2H", 10, 1.05),
+    }
+    column = {"data_per_dq_bit": load("VDD2H", 10, 1.05), "peripheral_per_burst": load("VDD2H", 20, 1.05)}
+    dq = {"channel_per_rise": load("VDDQ", 500, 0.5), "endpoint_per_bit": load("VDDQ", 10, 0.5),
+          "rise_fraction": 0.25, "termination": "disabled"}
+    refresh = {**row_loads, "rows_per_bank": 2, "peripheral_per_command": load("VDD2H", 30, 1.05)}
+    currents = {"VDD1": 0, "VDD2H": 1, "VDD2L": 0, "VDDQ": 0}
+    circuit = {
+        "act_pre": row_loads, "read": column, "write": column, "dq": {"read": dq, "write": dq},
+        "refresh": {"all_bank": refresh, "per_bank": {**refresh, "banks_per_command": 2}},
+        "standby": {"reference_c": 25, "samples": [
+            {"temperature_c": 25, "current_ma": currents},
+            {"temperature_c": 105, "current_ma": {**currents, "VDD2H": 2}},
+        ]},
+    }
+    config["hardware"]["asserted"] = {"memory.hbm.dram_circuit": {
+        "scope": "memory.hbm", "value": circuit, "source": "Synthetic LPDDR5 circuit fixture.",
+    }}
+    hardware = config["hardware"]
+    reference = yaml.safe_load((HW_DIR / f"{hardware.pop('extends')}.yaml").read_text())
+    tier = {**reference["tiers"][-1], **hardware["tiers"][0]}
+    # The substituted device cannot inherit the reference HBM3 electrical evidence.
+    tier.pop("clocked_hbm_characterization")
+    tier.pop("dq_transition_characterization")
+    tier.update(technology="lpddr5_fixture", stack_dice=1, dram_timing_overrides={})
+    config["hardware"] = {
+        **reference, **hardware,
+        "tiers": [*reference["tiers"][:-1], tier],
+        "system": {**reference["system"], **hardware["system"]},
+    }
     result = evaluate_config(config)
     constraints = result["constraints"]
     row = constraints["thermal"]["dram_temperature"]["hbm"]
@@ -471,13 +538,19 @@ def test_hot_lpddr5_workload_charges_derated_refresh_and_reports_per_bank_refusa
     # One x16, 6.4 Gb/s/pin channel at eight transfers per CK. Table 381
     # specifies an 18 ns minimum, and the hot MR4 band adds 1.875 ns.
     ck_ns = 8 / 6.4
-    assert charged["timings_ns"]["tRCD_read"] == pytest.approx(math.ceil(18 / ck_ns) * ck_ns + 1.875)
+    assert charged["timings_ns"]["tRCD_read"] == pytest.approx(math.ceil((18 + 1.875) / ck_ns) * ck_ns)
+    memory_detail = result["hardware"]["memory"]["hbm"]
+    nominal_timing = memory_detail["dram_timing"]["timings_ns"]
+    assert memory_detail["latency_ns"] == pytest.approx(nominal_timing["tRCD_read"] + nominal_timing["tCL"])
     assert row["refresh_blocked_fraction"] == pytest.approx(8 * 280 / 3906)
     assert charged["loss_seconds"]["refresh"] > 0
-    # The initial all-bank mode uses its nominal 1 mW rail. The separate
-    # 2 mW rail input applies when switching from per-bank to all-bank.
-    assert row["refresh_power_w"] == pytest.approx(8 * 0.001)
-    assert row["refresh_energy_j_per_rank"] == pytest.approx(8 * 0.001 * result["results"]["step_time_s"])
+    org = memory_detail["dram_timing"]["organization"]
+    bit_load_pj = 8 * org["page_bytes"] * 1.05 * (20 * 0.05 + 200 * 0.525) / 1000
+    row_pj = bit_load_pj + (100 * 1.8**2 + 10 * 1.05**2) / 1000
+    refresh_w = (16 * 2 * row_pj + 30 * 1.05**2 / 1000) * 8e-3 / 3906
+    assert row["refresh_power_w"] == pytest.approx(refresh_w)
+    assert row["refresh_energy_j_per_rank"] == pytest.approx(refresh_w * result["results"]["step_time_s"])
+    assert row["standby_power_w"] == pytest.approx(1.05e-3 * (1 + (row["temperature_c"] - 25) / 80))
 
     tier["dram_timing_overrides"]["refresh_mode"] = "per_bank"
     refused = evaluate_config(config)
@@ -496,9 +569,9 @@ def test_hot_lpddr5_workload_charges_derated_refresh_and_reports_per_bank_refusa
 
     # A 4x MR4 band clears the 90 ns successive REFpb spacing. The
     # refreshed pair still needs 140 ns, and REFpb to ACT elsewhere takes 7.5 ns.
-    tier["dram_timing_overrides"]["temperature"]["bands"] = [
+    tier["dram_timing_overrides"]["temperature"] = {"source": "Synthetic MR4 trip points.", "bands": [
         {"up_to_c": 85, "code": "01001"}, {"up_to_c": 105, "code": "01100"},
-    ]
+    ]}
     per_bank = evaluate_config(config)["constraints"]
     row = per_bank["thermal"]["dram_temperature"]["hbm"]
     charged = per_bank["dram_timing"]["hbm"]
@@ -508,6 +581,7 @@ def test_hot_lpddr5_workload_charges_derated_refresh_and_reports_per_bank_refusa
     assert row["refresh_command_interval_ns"] == 488 / 4
     assert row["refresh_blocked_fraction"] == pytest.approx(4 * 140 / 3906)
     assert row["refresh_command_fraction"] == pytest.approx(7.5 / 122)
+    assert row["refresh_power_w"] == pytest.approx((2 * 2 * row_pj + 30 * 1.05**2 / 1000) * 4e-3 / 488)
     assert charged["timings_ns"]["tRFC_bank"] == 140
     assert "Table 240" in charged["source"]
     tier["dram_timing_overrides"]["timings_ns"] = {"tRFC_bank": 100}
@@ -540,7 +614,7 @@ def test_reference_refresh_reports_unresolved_service_for_each_tier():
     for row in thermal["dram_temperature"].values():
         assert row["status"] == "provisional reference refresh"
         assert row["priced_refresh_rate_multiplier"] == 1
-        assert "Service and energy use the reference refresh timing" in row["reason"]
+        assert "Service uses the reference refresh timing. Energy depends on circuit coverage." in row["reason"]
     output = StringIO()
     _print_thermal_constraints({"thermal": thermal}, file=output)
     assert "DRAM stack   provisional reference refresh" in output.getvalue()
@@ -567,7 +641,7 @@ def test_nonsettling_tiers_keep_charged_state_and_withdraw_thermal_coverage():
             thermal_checked=True, terms={"thermal": True}, term_coverage={"thermal": ("on",)},
             model_status={"thermal": {"model": "checked junctions"}},
             provenance={"thermal": {"model": "checked junctions"}}, feasible=True,
-            infeasibility_reasons=[], warnings=[], step_time_s=1)
+            infeasibility_reasons=[], warnings=[], step_time_s=1, thermal_policy="reject")
 
     report = evaluate_at_dram_temperature(price, hw, None, {"exclude_terms": ("static_power",)})
     assert priced_rates == [[1, 1], [2, 2], [1, 1]]
@@ -583,3 +657,25 @@ def test_nonsettling_tiers_keep_charged_state_and_withdraw_thermal_coverage():
     output = StringIO()
     _print_thermal_constraints({"thermal": report.thermal_detail}, file=output)
     assert output.getvalue().count("Priced x1 all bank") == 2
+
+
+@pytest.mark.parametrize(("technology", "rate"), [("lpddr5", 12.8e9), ("lpddr5x", 17.066e9)])
+def test_hot_mode_change_retains_estimated_refresh_energy(technology, rate):
+    from noblewoods.dram_energy import install_array_energy
+
+    record = derive_dram_timing(technology, rate, instance_capacity_bytes=2**30)
+    # Start in per-bank mode with the device's actual command timings and allow automatic switching.
+    record["refresh_mode"] = "per_bank"
+    energy, detail = install_array_energy(technology, record, core_parallelism=1, name="tier", assertions=None)
+    level = MemoryLevel(name="tier", technology=technology, bandwidth_bytes_per_s=rate,
+                        capacity_bytes=2**30, dram_timing=record, **energy)
+    hot = temperature_state(technology, 95)
+    adjusted = apply_state(level, hot, static_enabled=True)
+    assert adjusted.dram_timing["refresh_mode"] == "all_bank"
+    assert not hot.get("energy_missing")
+    command = detail["refresh_commands"]["all_bank"]
+    expected_w = (command["command_energy_pj"] * record["organization"]["pseudochannels_per_instance"]
+                  * record["instances"] * 1e-3 / hot["refresh_command_interval_ns"])
+    assert hot["refresh_power_w"] == pytest.approx(expected_w)
+    assert expected_w > detail["refresh_w_per_instance"] > 0
+    assert adjusted.leakage_w == pytest.approx(detail["standby_w_per_instance"] + hot["refresh_power_w"])

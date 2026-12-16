@@ -1,0 +1,9 @@
+The International System of Units (SI)
+Publisher: BIPM
+Source: https://www.bipm.org/documents/20126/41483022/SI-Brochure-9-EN.pdf?version=7.0
+Revision: 9th edition, V4.01, June 2026
+License: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Excerpt: selected source lines with whitespace and table layout normalized.
+
+§2.3.1 The kelvin (p. 129)
+t/°C = T/K − 273.15

@@ -1,0 +1,12 @@
+TPU v6e (Trillium)
+Publisher: Google Cloud
+Source: https://docs.cloud.google.com/tpu/docs/v6e
+Revision: Last updated 2026-12-11 UTC
+License: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Excerpt: selected source lines with whitespace and table layout normalized.
+
+Section System architecture
+TPU Pod size | 256 chips
+Peak compute per chip (bf16) | 918 TFLOPs
+Peak compute per chip (Int8) | 1836 TOPs
+ICI ports per chip | 4

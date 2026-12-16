@@ -17,18 +17,20 @@ from noblewoods.floorplan_routes import allocate_lanes
 from test_floorplan import box, hardware
 from test_floorplan_regressions import design, local_hardware, op, tiny
 
-pytestmark = pytest.mark.usefixtures("hotspot_default")
+pytestmark = pytest.mark.usefixtures("board_test_transport", "hotspot_default")
 
 
 def compact_hbm():
     raw = hardware(two=False)
     raw["dies"][0]["area_mm2"] = 400
+    # A routed 16-row Gemmini mesh fits the 6 mm x 6 mm array block below.
+    raw["logic"]["matrix_rows"] = 16
     raw["tiers"][0].update(classes=[], active_banks_per_region=32)
     plan = raw["floorplan"]
     plan["dies"]["logic"] = {"width_mm": 20, "height_mm": 20, "blocks": {
         "phy/hbm/0": box(0, 5, 1.5, 8, side="west", source="Study depth.",
                          channel_groups=[{"channels": 16, "pin_mm": [1.5, 4]}]),
-        "array/0": box(6, 5, 6, 6, pins={"bus": [0, 4]}),
+        "array/0": box(6, 5, 6, 10, pins={"bus": [0, 4]}),
         "sram/local/0/0": box(12, 5, 7, 6, pins={"bus": [0, 4]}),
     }}
     plan["package"].update(width_mm=36, height_mm=20)
@@ -99,20 +101,32 @@ def test_package_svg_draws_die_and_device_with_the_same_name(design, tmp_path):
     raw["dies"][0]["name"] = name
     for tier in raw["tiers"]:
         tier["host"] = name
+        # The DQ measurements stay bound to the renamed host die.
+        for key in ("dq_transition_characterization", "clocked_hbm_characterization"):
+            if key in tier:
+                tier[key]["attachment"]["host"] = name
     plan = raw["floorplan"]
     plan["dies"][name] = plan["dies"].pop("logic")
     dies = plan["package"]["chips"][0]["dies"]
     dies[name] = dies.pop("logic")
     svg = tmp_path / "layout.svg"
-    compiled, _ = design({"hardware": raw}, args=("--inspect", "--floorplan-svg", str(svg)))
+    compiled, console = design({"hardware": raw}, args=("--inspect", "--floorplan-svg", str(svg)))
     rank, = compiled["fabric"]["floorplan"]["package"]["chips"]
     assert name in rank["dies"] and name in rank["devices"]
+    # The clocked DQ coupon prices the attachment, so its placed route names that charge.
+    attachment, = [row for row in compiled["fabric"]["floorplan"]["routes"] if row["family"] == "memory attachment"]
+    assert attachment["energy_pj_per_bit"] is None and attachment["energy_scope"] == "memory.hbm.dq_energy"
+    assert "energy in memory.hbm.dq_energy" in console
     titles = {title.text for title in ElementTree.parse(svg).iter("{http://www.w3.org/2000/svg}title")}
     assert {f"chip 0/dies/{name}", f"chip 0/devices/{name}"} <= titles
 
 
 def test_hbm_requests_share_controller_tracks_with_return_payload(design, tiny):
+    from priced_inputs import rail_assertion
+
     raw = compact_hbm()
+    # The kernel energy ledger needs HBM array energy, which the preset leaves unresolved.
+    raw["asserted"] = rail_assertion()
     workload = tiny(48, 2, 6)
     workload["context"] = 7
     result, console = design({"hardware": raw, "workload": workload}, args=("--detail",))
@@ -121,10 +135,11 @@ def test_hbm_requests_share_controller_tracks_with_return_payload(design, tiny):
     controller = result["hardware"]["memory"]["hbm"]["controller_pipeline"]
     burst = result["hardware"]["memory"]["hbm"]["dram_timing"]["organization"]["burst_bytes"]
     data = kernel["bytes_by_level"]["hbm"]
-    # Two INT8 vector reads and one INT8 vector write each start a burst train.
-    expected_bytes = data + 3 * ceil(48 / burst) * controller["request_bytes"]
+    # Two INT8 vector reads, one INT8 vector write and the FP32 inverse RMS
+    # each start a burst train. This fixture places every operand in HBM.
+    expected_bytes = data + (3 * ceil(48 / burst) + ceil(4 / burst)) * controller["request_bytes"]
     link = "link:logic_controller_to_bank"
-    assert data == 144
+    assert data == 3 * 48 + 4
     assert kernel["terms_s"][link] == pytest.approx(expected_bytes / wire["bandwidth_bytes_per_s"], abs=1e-18)
     assert kernel["energy_by_component"][link] == pytest.approx(expected_bytes * 8e-12 * wire["energy_pj_per_bit"], abs=1e-18)
     assert "optimistic floor ceiling" in console and "controller (balanced)" in console
@@ -150,11 +165,16 @@ def test_hbm_requests_share_controller_tracks_with_return_payload(design, tiny):
 
 
 def test_two_plane_allocator_reassigns_flexible_controller_stripes(design):
+    from noblewoods.logic import logic_profile
+
     raw = compact_hbm()
-    raw["logic"]["array_count"] = 2
+    raw["logic"].update(array_count=2, matrix_rows=16)
+    raw["clock_domains"] = {"mode": "shared"}
     raw["tiers"][0]["regions"] = 2
     plan = raw["floorplan"]
-    plan["bus"] = {"layers": ["M7", "M8"]}
+    installed = logic_profile("banked_45nm", array_count=2, matrix_rows=16)
+    port = max(installed["ingress"]["per_array_bytes_per_s"].values())
+    plan["bus"] = {"layers": ["M7", "M8"], "clock_ghz": port * 8 / (5000 * 1e9)}
     blocks = plan["dies"]["logic"]["blocks"]
     blocks.update({
         "array/0": box(10, 1, 5, 8, pins={"bus": [0, 8]}),
@@ -165,15 +185,15 @@ def test_two_plane_allocator_reassigns_flexible_controller_stripes(design):
     plan["routes"] = [branch(1, via_mm=[[4, 12]]),
                       {"host": "logic", "from": "sram/local/0/1", "to": "array/1", "lanes": 5000},
                       {"host": "logic", "from": "sram/local/0/0", "to": "array/0", "lanes": 1}]
-    plan["bus"]["clock_ghz"] = 0.39
     for order in (["M7", "M8"], ["M8", "M7"]):
         plan["bus"]["layers"] = order
         result, _ = design({"hardware": raw}, args=("--inspect",))
         controller = result["fabric"]["controller_routes"]["logic"]
-        assert controller["routing_capacity_bytes_per_s"] == pytest.approx(487.5e9)
         first, second = controller["branches"]
         assert first["lane_count"] == second["lane_count"] == 5000
         assert first["layer"] == "M8" and second["layer"] == "M7"
+        assert controller["routing_capacity_bytes_per_s"] == pytest.approx(
+            2 * min(first["bandwidth_bytes_per_s"], second["bandwidth_bytes_per_s"]))
 
 
 def test_two_plane_maximum_minimum_matches_exhaustive_integer_search():
@@ -214,6 +234,7 @@ def test_two_plane_maximum_minimum_matches_exhaustive_integer_search():
 
 def m6_detour():
     raw = compact_hbm()
+    raw["logic"]["matrix_rows"] = 16
     raw["dies"][0]["edge_fraction"] = 1.0
     plan = raw["floorplan"]
     plan["bus"] = {"layers": ["M6"], "track_share": 1}
@@ -302,12 +323,19 @@ def test_unplaced_capped_serving_preserves_scalar_copy_service(design, tiny):
                   for pool in ("prepare_pool", "decode_pool")},
         "stages": [{"name": "p", "pool": "prepare_pool", "workload": {**workload, "phase": "prefill"}},
                    {"name": "d", "pool": "decode_pool", "workload": workload}],
-        "links": {"handoff": {"attachment": "scaleup_board", "lanes": 8, "lane_gbps": 45, "length_mm": 100,
+        "links": {"handoff": {"attachment": "test_board_transport", "lanes": 8, "lane_gbps": 45, "length_mm": 100,
                              "endpoint_length_mm": {"prepare_pool": 8, "decode_pool": 8}}},
         "transfers": [{"from": "p", "to": "d", "link": "handoff", "tensor": "kv_cache"}],
         "schedule": {"policy": "pipeline", "requests": {"decode_tokens": 3, "prefill_fraction": 1.0}},
         "options": {"exclude_terms": ["thermal"]},
     }
+    _, refusal = design(graph, args=("--mapper-option", "coverage=all"), rc=2)
+    assert "link handoff wire: serving refused" in refusal
+    assert "against the 2 W board limit" in refusal
+    # The 45 GB/s wire draws about 1.1 W on top of roughly 4.2 W of
+    # installed standby at the rated clock. Allow both in the timing control.
+    for pool in graph["pools"].values():
+        pool["hardware"]["power_limit_w"] = 6
     point, _ = design(graph, args=("--mapper-option", "coverage=all"))
     transfer, = point["transfers"]
     assert transfer.get("power_pacing", []) == []
@@ -330,8 +358,8 @@ def test_unplaced_capped_serving_preserves_scalar_copy_service(design, tiny):
     prompt, decode = point["stages"]
     cycle = max(hold, prompt["service_seconds_per_request"] + transfer["source_copy_s_per_request"] + hold,
                 decode["service_seconds_per_request"] + transfer["target_copy_s_per_request"] + hold)
-    assert point["results"]["tokens_per_s"] is None
-    assert point["results"]["nominal_tokens_per_s"] == pytest.approx(point["results"]["tokens_per_request"] / cycle)
+    assert point["results"]["tokens_per_s"] is not None
+    assert point["results"]["tokens_per_s"] == pytest.approx(point["results"]["tokens_per_request"] / cycle)
     for side in ("source", "target"):
         adapter = transfer[f"{side}_adapter"]
         payload = transfer["bytes_per_call"] / adapter["bandwidth_bytes_per_s"]
@@ -350,4 +378,4 @@ def test_unplaced_capped_serving_preserves_scalar_copy_service(design, tiny):
                              slo={"ttft_s": 1, "tpot_s": 1})
     simulated, _ = design(graph)
     assert simulated["transfers"][0].get("power_pacing", []) == []
-    assert simulated["simulation"]["nominal_best"]["nominal_slo_attainment"] == 1
+    assert simulated["simulation"]["best"]["slo_attainment"] == 1

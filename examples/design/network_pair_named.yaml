@@ -19,6 +19,19 @@ hardware:
         endpoint_latency_ns: 20
         endpoint_pj_per_line_bit: 1
         endpoint_idle_w_per_lane: 0
+        timing_evidence:
+          kind: default_assumption
+          source_class: design_budget
+          covers: [endpoint_latency_ns, flight_mm_per_ns]
+          max_line_gbps_per_lane: 1
+          max_reach_mm: 20
+          basis: >-
+            Endpoint timing allocates 20 line-bit periods at 1 Gb/s across serializer, driver, receiver sampling
+            and deserializer. Flight uses c divided by the square root of an effective relative permittivity of
+            four, 150 mm/ns.
+          scope: >-
+            Charged one-way latency of a 1-Gb/s lane up to 20 mm. It does not establish signal integrity,
+            equalization or protocol compliance of a built channel.
         source: "Conditional 1-Gb/s duplex-lane design. The legacy boundary omits independent PHY standby."
     network_endpoint:
       buffer_tier: local

@@ -2,6 +2,7 @@
 from collections import defaultdict
 from collections.abc import Mapping
 from dataclasses import replace
+from functools import lru_cache
 import math
 
 from noblewoods.backends import hotspot as hs
@@ -9,6 +10,8 @@ from noblewoods.backends import hotspot as hs
 _MAX_ITERATIONS = 20
 _K_REL_TOL = 1e-4
 _MAX_GRID_SAMPLES = 2_000_000
+# Bound the retained per-cell geometry and formatted deck strings.
+_MAX_CACHED_RASTER_CELLS = 32_768
 # Limits in HotSpot 7.0 flp.h and util.h.
 _HOTSPOT_MAX_UNITS = 8192
 _HOTSPOT_LINE_SIZE = 65536
@@ -138,12 +141,15 @@ def coupled(stack, materials, solve, average):
 
 
 def _overlaps(stack, x, y, width, height):
-    dx = stack.width_m / stack.grid_cols
-    dy = stack.height_m / stack.grid_rows
+    yield from _cell_overlaps(stack.grid_rows, stack.grid_cols, stack.width_m / stack.grid_cols,
+                              stack.height_m / stack.grid_rows, x, y, width, height)
+
+
+def _cell_overlaps(rows, cols, dx, dy, x, y, width, height):
     right, top = x + width, y + height
-    for row in range(max(0, int(y / dy)), min(stack.grid_rows, math.ceil(top / dy))):
+    for row in range(max(0, int(y / dy)), min(rows, math.ceil(top / dy))):
         overlap_y = min(top, (row + 1) * dy) - max(y, row * dy)
-        for col in range(max(0, int(x / dx)), min(stack.grid_cols, math.ceil(right / dx))):
+        for col in range(max(0, int(x / dx)), min(cols, math.ceil(right / dx))):
             overlap_x = min(right, (col + 1) * dx) - max(x, col * dx)
             area = max(0.0, overlap_x) * max(0.0, overlap_y)
             if area:
@@ -175,6 +181,60 @@ def check_grid_budget(stack, samples):
         raise hs.HotSpotBudgetError("thermal.transient.samples: trace exceeds the HotSpot grid output budget")
 
 
+def _raster_geometry(width, height, rows, cols, layers, power_split):
+    dx, dy = width / cols, height / rows
+    cell_area = dx * dy
+    geometry = {}
+    for key, parts in power_split:
+        for li, block, fraction in parts:
+            geometry.setdefault((li, block), {})[key] = fraction
+
+    header, transfer, fractions_by_layer = [], [], []
+    for li, layer in enumerate(layers):
+        fractions = [defaultdict(float) for _ in range(rows * cols)]
+        power = [defaultdict(float) for _ in range(rows * cols)]
+        for name, x, y, w, h, material in hs._footprint_blocks(width, height, layer):
+            weights = geometry.get((li, name), {})
+            for row, col, area in _cell_overlaps(rows, cols, dx, dy, x, y, w, h):
+                cell = row * cols + col
+                fractions[cell][material] += area / cell_area
+                for key, fraction in weights.items():
+                    power[cell][key] += fraction * area / (w * h)
+        if layer.dissipates:
+            header.extend(f"c{cell:x}" for cell in range(rows * cols))
+            transfer.extend(tuple(weights.items()) for weights in power)
+        fractions_by_layer.append(tuple(tuple(local.items()) for local in fractions))
+    return "\t".join(header), tuple(transfer), tuple(fractions_by_layer)
+
+
+def _raster_floorplans(geometry_key, properties, cap_factor, fractions):
+    width, height, rows, cols, layers, _ = geometry_key
+    dx, dy = width / cols, height / rows
+    materials = dict(properties)
+    floorplans = []
+    for li, (layer, cells) in enumerate(zip(layers, fractions)):
+        floorplan = []
+        for cell, local in enumerate(cells):
+            row, col = divmod(cell, cols)
+            material_volume = math.fsum(share for _, share in local)
+            if not math.isclose(material_volume, 1.0, rel_tol=1e-8):
+                raise hs.StackError(f"thermal.transient: layer {layer.name} has incomplete material at cell c{cell:x}")
+            capacity = math.fsum(materials[key][0] * share for key, share in local)
+            k = math.fsum(materials[key][1] * share for key, share in local)
+            cell_values = (dx, dy, col * dx, row * dy, capacity / material_volume / cap_factor, material_volume / k)
+            floorplan.append("\t".join((f"c{cell:x}", *(hs._fmt(value) for value in cell_values))))
+        floorplans.append((f"layer{li:02d}_{layer.name}.flp", "\n".join(floorplan) + "\n"))
+    return tuple(floorplans)
+
+
+_cached_raster = lru_cache(maxsize=4)(_raster_geometry)
+
+
+@lru_cache(maxsize=16)
+def _cached_floorplans(geometry_key, properties, cap_factor):
+    return _raster_floorplans(geometry_key, properties, cap_factor, _cached_raster(*geometry_key)[2])
+
+
 def grid_inputs(stack, maps, *, interval_s=None):
     """Render full-cell materials and transfer the physical block power by area."""
     cell_count = stack.grid_rows * stack.grid_cols
@@ -183,41 +243,19 @@ def grid_inputs(stack, maps, *, interval_s=None):
         raise hs.HotSpotBudgetError(f"thermal.transient.grid_short_side: {columns} powered cells exceed "
                                     f"HotSpot's {_HOTSPOT_MAX_UNITS} power trace columns")
     files = hs.render_inputs(stack, maps[0])
-    geometry = {}
-    for key, parts in stack.power_split().items():
-        for li, block, fraction in parts:
-            geometry.setdefault((li, block), {})[key] = fraction
-
-    dx = stack.width_m / stack.grid_cols
-    dy = stack.height_m / stack.grid_rows
-    cell_area = dx * dy
+    geometry_key = (stack.width_m, stack.height_m, stack.grid_rows, stack.grid_cols, stack.layers,
+                    tuple((key, tuple(parts)) for key, parts in stack.power_split().items()))
+    names = {layer.material for layer in stack.layers}
+    names.update(region.material for layer in stack.layers for region in layer.regions if region.material)
+    properties = tuple((name, (stack.materials[name].vhc_j_per_m3k, stack.materials[name].k_w_per_mk))
+                       for name in sorted(names))
     cap_factor = _HOTSPOT_C_FACTOR if interval_s is not None else 1
-    header, transfer = [], []
-    for li, layer in enumerate(stack.layers):
-        fractions = [defaultdict(float) for _ in range(cell_count)]
-        power = [defaultdict(float) for _ in range(cell_count)]
-        for name, x, y, width, height, material in hs._layer_blocks(stack, li):
-            weights = geometry.get((li, name), {})
-            for row, col, area in _overlaps(stack, x, y, width, height):
-                cell = row * stack.grid_cols + col
-                fractions[cell][material] += area / cell_area
-                for key, fraction in weights.items():
-                    power[cell][key] += fraction * area / (width * height)
-        floorplan = []
-        for cell, local in enumerate(fractions):
-            row, col = divmod(cell, stack.grid_cols)
-            name = f"c{cell:x}"
-            material_volume = math.fsum(local.values())
-            if not math.isclose(material_volume, 1.0, rel_tol=1e-8):
-                raise hs.StackError(f"thermal.transient: layer {layer.name} has incomplete material at cell {name}")
-            capacity = math.fsum(stack.materials[key].vhc_j_per_m3k * share for key, share in local.items())
-            k = math.fsum(stack.materials[key].k_w_per_mk * share for key, share in local.items())
-            cell_values = (dx, dy, col * dx, row * dy, capacity / material_volume / cap_factor, material_volume / k)
-            floorplan.append("\t".join((name, *(hs._fmt(value) for value in cell_values))))
-            if layer.dissipates:
-                header.append(name)
-                transfer.append(power[cell])
-        files[f"layer{li:02d}_{layer.name}.flp"] = "\n".join(floorplan) + "\n"
+    cacheable = cell_count * len(stack.layers) <= _MAX_CACHED_RASTER_CELLS
+    raster = _cached_raster if cacheable else _raster_geometry
+    header, transfer, fractions = raster(*geometry_key)
+    floorplans = (_cached_floorplans(geometry_key, properties, cap_factor) if cacheable
+                  else _raster_floorplans(geometry_key, properties, cap_factor, fractions))
+    files.update(floorplans)
 
     # HotSpot adds its own package layers from stack.config. Invert the
     # internal multiplier for their volumetric capacities as well.
@@ -230,10 +268,10 @@ def grid_inputs(stack, maps, *, interval_s=None):
             cfg.append(f"-p_{field} {physical / cap_factor:.17g}")
         cfg.extend((f"-sampling_intvl {interval_s:.17g}", "-c_convec 0"))
         files["stack.config"] = "\n".join(cfg) + "\n"
-    rows = ["\t".join(header)]
+    rows = [header]
     for watts in maps:
         on, _ = hs.resolve_power(stack, watts)
-        values = [math.fsum(on.get(key, 0.0) * share for key, share in weights.items()) for weights in transfer]
+        values = [math.fsum(on.get(key, 0.0) * share for key, share in weights) for weights in transfer]
         if not math.isclose(math.fsum(values), math.fsum(on.values()), rel_tol=1e-12):
             raise hs.StackError("thermal.power: rasterized cell heat disagrees with the stack map")
         rows.append("\t".join(hs._fmt(value) for value in values))
@@ -396,7 +434,7 @@ def activity_weights(thermal, kernel, bank_energy):
     return rows
 
 
-def scheduled_heat(thermal, schedule, kernels, static, *, clock_for, energy_scale, bank_energy):
+def scheduled_heat(thermal, schedule, kernels, static, *, clock_for, energy_scale, bank_energy, continuous_w=None):
     """Move charged operation joules to the locations used by its mapped visits."""
     from noblewoods.thermal_leakage import POWER_ACCOUNTING_TOL
 
@@ -436,6 +474,12 @@ def scheduled_heat(thermal, schedule, kernels, static, *, clock_for, energy_scal
             raise hs.StackError(f"thermal.power: {kernel.name} placement disagrees with the operation ledger")
         visits.append((begin, duration, dict(placed)))
         for key, joules in placed.items():
+            total[key] += joules
+    if continuous_w:
+        # Explicit unit-clock costs are paid throughout the active interval, including gaps between visits.
+        continuous = {key: watts * seconds for key, watts in continuous_w.items() if watts}
+        visits.append((0.0, seconds, continuous))
+        for key, joules in continuous.items():
             total[key] += joules
     power = {**static, **{key: joules / seconds for key, joules in total.items()}}
     return power, (seconds, visits, static)

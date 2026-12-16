@@ -1,5 +1,6 @@
 """Translate compiled physical inventory into the shared installed cost model."""
 
+from collections import Counter
 from dataclasses import asdict, replace
 from functools import lru_cache
 from numbers import Real
@@ -122,6 +123,21 @@ def missing_cost_inputs(hw):
     return ["package.installed_cost"]
 
 
+def cost_coverage(hardware):
+    """Report undeclared missing inputs and vendor-disclosed unavailable costs."""
+    missing = []
+    unpublished = {}
+    for prefix, hw in hardware.items():
+        for path in missing_cost_inputs(hw):
+            field = prefix + path
+            disclosure = hw.meta.get("unpublished_inputs", {}).get(path)
+            if disclosure and disclosure["status"] == "unavailable":
+                unpublished[field] = disclosure
+            else:
+                missing.append(field)
+    return {"cost_missing": missing, "cost_unpublished": unpublished}
+
+
 def serving_cost_proxy(inventory, rate, *, options=None, token_kind="output"):
     """Inventory values hold hardware, installed replica count and optional co-package group."""
     from noblewoods.design import _design_defaults
@@ -147,16 +163,21 @@ def serving_cost_proxy(inventory, rate, *, options=None, token_kind="output"):
     prices = {}
     package_network = False
     switch_cost_unknown = False
+    group_sizes = Counter(group for _, _, group in inventory.values() if group)
     for name, (hw, replicas, package_group) in inventory.items():
         fabric = hw.capabilities.installation
         installed = hw.meta.get("installed_cost")
-        if installed and not package_group:
+        if installed:
+            if group_sizes[package_group] > 1:
+                raise ValueError(f"pools.{name}.hardware.package.installed_cost: a standalone quote cannot price "
+                                 f"shared package {package_group!r}")
             technology = f"supplied installation for {name}"
             price = installed["usd"]
             prices[technology] = UnitPrice(CostRange(price, price, price), f"{installed['scope']} {installed['source']}")
             label = f"{name} installed hardware"
             supplied_scopes[label] = installed["scope"]
-            packages.append(Package(label, technology, replicas))
+            units = hw.system.chips if installed.get("basis") == "per_rank" else 1
+            packages.append(Package(label, technology, replicas * units))
             continue
         if not fabric or not fabric.get("dies"):
             return None

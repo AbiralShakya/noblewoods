@@ -81,6 +81,10 @@ def parse_bandwidth(v: Union[str, float, int]) -> float:
 
 LinkKind = Literal["wire_2d", "interposer_25d", "hybrid_bond_3d", "microbump_3d", "serdes", "noc", "offchip"]
 
+# Basis of a tensor-core unit's m+n+k-2 array edge (ComputeUnit.array_edge_basis): a stated assumption.
+TENSOR_CORE_EDGE_BASIS = ("assumed systolic fill/drain of the unit shape "
+                          "(no published tensor-core pipeline depth)")
+
 
 @dataclass(frozen=True)
 class LinkModel:
@@ -130,14 +134,36 @@ class LinkModel:
     shared_directions: bool = False
     package_wire_budget: bool = False  # derive with the design's package geometry budgets
     copper_r_scale: float = 1.0  # channel resistance multiplier from package temperature
+    ethernet: Optional[str] = None
+    endpoint_bytes_per_s: Optional[float] = None
 
     @property
     def bandwidth_bytes_per_s(self) -> float:
+        if self.ethernet:
+            from noblewoods.ethernet import rates
+
+            return min(rates(self.ethernet)[2], self.endpoint_bytes_per_s or float("inf"))
         if self.lanes and self.lane_rate_gbps:
             if not self.wires_per_bit:
                 raise ValueError(f"link {self.name!r}: wires_per_bit is required to turn lanes into bandwidth")
             return self.lanes * self.lane_rate_gbps * 1e9 / 8.0 / self.wires_per_bit
         return 0.0
+
+
+INTERNAL_ENERGY_FIELDS = ("energy_pj_per_mac", "energy_pj_per_flop", "energy_pj_per_vector_op",
+                          "weight_load_pj_per_pe", "stationary_write_energy_pj", "dataflow_setup_energy_pj")
+
+
+def internal_energy_problems(unit, key, value):
+    field_name, _, entry = str(key).partition(":")
+    if field_name not in INTERNAL_ENERGY_FIELDS:
+        return [f"name one of {', '.join(INTERNAL_ENERGY_FIELDS)}, optionally with a format or operation"]
+    energy = getattr(unit, field_name)
+    if isinstance(energy, dict) != bool(entry) or (entry and entry not in energy) or energy is None:
+        return [f"{field_name} has no {'entry ' + entry if entry else 'single value'} to split"]
+    if type(value) not in (int, float) or not math.isfinite(value) or not 0 <= value <= 1:
+        return ["expected a dynamic energy fraction in [0, 1]"]
+    return []
 
 
 @dataclass(frozen=True)
@@ -154,7 +180,7 @@ class ComputeUnit:
     # sets partial-sum traffic width. Required when a mapper spills partial sums.
     accumulator_fmt: Dict[str, str] = field(default_factory=dict)
     # Energy to shift one weight into one PE (stationary dataflows), per format; charged per
-    # tile load by mappers (OpenROAD Nangate45 INT8: ~0.045-0.058 pJ per PE per shift).
+    # tile load by mappers using the physical characterization for the selected geometry.
     weight_load_pj_per_pe: Dict[str, float] = field(default_factory=dict)
     # Rows of stationary weights shifted into the array per cycle (stationary dataflows). A plain
     # shift chain loads 1 row per cycle, so a decode GEMV is limited to C weights/cycle; wider
@@ -184,6 +210,15 @@ class ComputeUnit:
     # optionally stall_cycles (per-warp stall per k16 step). The per-SM MMA rate is this unit's
     # rate x count / sms. Empty = MMA-tile and wave quantization with back-to-back issue.
     gemm_tiling: Dict[str, float] = field(default_factory=dict)
+    # Matrix units that share one output tile and operand staging (a thread block on one SM, a
+    # cluster of arrays behind one buffer): {units, accumulator_bytes}. units = matrix units per group
+    # (count must be a multiple); accumulator_bytes = the group's storage for output-tile partial sums
+    # (register file, accumulator SRAM). The analytic matrix path then chooses the group tile among the
+    # power-of-two multiples of the unit shape whose partial sums fit: tile quantization of M and N,
+    # wave quantization of tiles over count / units groups (a fractional last wave idles groups), and
+    # operand re-reads once per tile row / column at operand_ingress_bytes_per_s when that port is
+    # stated. Empty = per-unit MMA-tile waves.
+    work_group: Dict[str, float] = field(default_factory=dict)
     pipeline_fill_drain_cycles: Optional[float] = None
     cta_issue_cycles: Optional[float] = None
     cta_drain_cycles: Optional[float] = None
@@ -206,6 +241,13 @@ class ComputeUnit:
     # (e.g. exp on a separate SFU unit) must be routed to the unit that lists it.
     vector_rates: Dict[str, float] = field(default_factory=dict)
     energy_pj_per_vector_op: Dict[str, float] = field(default_factory=dict)
+    # A routed instruction contract supplies latency by opcode and a per-bank
+    # dynamic baseline with all clocked registers idle. Operation pJ excludes it.
+    vector_instructions: Dict[str, float] = field(default_factory=dict)
+    vector_resources: Dict[str, str] = field(default_factory=dict)
+    vector_resource_width: Dict[str, int] = field(default_factory=dict)
+    exact_vector_instructions: bool = field(default=False, kw_only=True)
+    clock_pj_per_cycle: float = 0.0
     # Host-side cost per kernel launch / dispatch on this unit (a fused group is one
     # kernel). Launches are asynchronous: one host queue spends this per GPU kernel and never
     # waits for the device; a kernel starts once issued and once the device is free, so issue
@@ -249,6 +291,16 @@ class ComputeUnit:
     # Per actual stationary-register write, where the tile load energy above
     # is normalized to the full reference array width.
     stationary_write_energy_pj: Dict[str, float] = field(default_factory=dict)
+    # Cell-internal share of a dynamic energy input from OpenSTA report_power of the routed block,
+    # keyed by field ("energy_pj_per_flop") or field:key ("energy_pj_per_mac:int8"). The rest is
+    # load switching energy, C x VDD^2, which is independent of temperature to first order.
+    internal_energy_fraction: Dict[str, float] = field(default_factory=dict)
+    # Physical columns when formats have separate meshes within one compute bank.
+    systolic_columns_by_format: Dict[str, int] = field(default_factory=dict)
+    systolic_fill_cycles_by_format: Dict[str, int] = field(default_factory=dict)
+    operand_ingress_bytes_per_s_by_format: Dict[str, float] = field(default_factory=dict)
+    # Compute group that merges accumulator tiles when a systolic mapping folds K.
+    partial_sum_unit: Optional[str] = field(default=None, kw_only=True)
     # Modes implemented by a reconfigurable systolic array. Omit for a fixed dataflow.
     dataflows: Tuple[str, ...] = ()
     output_drain_rows_per_cycle: Optional[int] = None
@@ -261,6 +313,17 @@ class ComputeUnit:
     flops_per_s: Optional[float] = field(default=None, kw_only=True)
     hard_rate_ceiling: bool = field(default=False, kw_only=True)
 
+    def physical_columns(self, fmt: Optional[str]) -> int:
+        return self.systolic_columns_by_format.get(fmt, self.shape[1])
+
+    def fill_drain_cycles(self, fmt: Optional[str], *, derived=None) -> float:
+        if derived is None:
+            derived = self.shape[0] + self.physical_columns(fmt) - 2
+        cycles = self.systolic_fill_cycles_by_format.get(fmt, derived)
+        return self.array_edge_cycles(cycles)
+
+    def operand_ingress(self, fmt: Optional[str]) -> Optional[float]:
+        return self.operand_ingress_bytes_per_s_by_format.get(fmt, self.operand_ingress_bytes_per_s)
     @property
     def direct_rate(self):
         return bool(self.macs_per_s or self.vector_ops_per_s or self.flops_per_s)
@@ -270,7 +333,12 @@ class ComputeUnit:
 
     @property
     def array_edge_basis(self):
-        return "derived" if self.pipeline_fill_drain_cycles is None else "asserted (user)"
+        # A systolic array's (rows-1)+(cols-1) edge follows from its declared PE grid. A tensor-core
+        # unit's m+n+k-2 is an ASSUMED systolic fill/drain of the unit shape: no vendor publishes a
+        # tensor-core pipeline depth, nor documents tensor cores as systolic arrays.
+        if self.pipeline_fill_drain_cycles is not None:
+            return "asserted (user)"
+        return TENSOR_CORE_EDGE_BASIS if self.kind == "tensor_core" else "derived"
 
     @property
     def timing_units_per_s(self):
@@ -295,7 +363,7 @@ class ComputeUnit:
 class MemoryLevel:
     name: str
     capacity_bytes: float
-    bandwidth_bytes_per_s: float
+    bandwidth_bytes_per_s: Optional[float]
     energy_pj_per_bit: Optional[float]    # INCREMENTAL energy per bit moved (array/device access, excl. idle);
                                           # the link's energy is added separately, idle power goes in leakage_w
     # Physical path from this level to the compute unit: one link name or a list in
@@ -328,7 +396,12 @@ class MemoryLevel:
     # Smallest transfer (cache line / DRAM burst). Gathers pay whole granules.
     access_granularity_bytes: Optional[float] = None   # required if gathers touch this level
     # Fraction of peak bandwidth reached by scattered (gather) access vs streaming.
-    random_access_efficiency: Optional[float] = None   # required if gathers touch this level
+    random_access_efficiency: Optional[float] = None
+    # Exact gathered row width covered by the scalar's evidence, when scoped.
+    random_access_efficiency_row_bytes: Optional[int] = field(default=None, kw_only=True)
+    # Conflict-safe issue interval for one read granule in a granule-aligned packed table.
+    # Independent instances follow the same scope multiplication as bandwidth.
+    indexed_read_issue_ns: Optional[float] = field(default=None, kw_only=True)
     # Fraction of ``bandwidth`` reached by streaming access (measured copy bandwidth / peak);
     # required by the evaluator for any level that carries traffic (no silent 100%).
     stream_efficiency: Optional[float] = None
@@ -389,6 +462,8 @@ class MemoryLevel:
     # bandwidth fractions for evaluating actual traffic, while leaving
     # the installed DQ rating and device energy model separately stated.
     dram_timing: Optional[Dict[str, Any]] = None
+    # Commands used for device energy in a study with an ideal DQ service ceiling.
+    dram_energy_timing: Optional[Dict[str, Any]] = field(default=None, kw_only=True)
     # Equal independently serviced SRAM regions under a shared rank-level port.
     addressable_regions: Optional[int] = None
     # Hard port ceilings at the maximum permitted operating point, in this level's scope.
@@ -401,6 +476,10 @@ class MemoryLevel:
     cache_array: Optional[Dict[str, Any]] = None
     owner: Optional[str] = field(default=None, kw_only=True)
 
+    def indexed_efficiency(self, row_bytes: Optional[float]) -> Optional[float]:
+        scope = self.random_access_efficiency_row_bytes
+        return self.random_access_efficiency if scope is None or row_bytes == scope else None
+
 
 @dataclass(frozen=True)
 class PackageSpec:
@@ -410,6 +489,7 @@ class PackageSpec:
     # Package static power (idle/leakage/always-on) while the chip is serving, W. None = not
     # stated: reports then say "energy excludes static power". Do not also give per-unit leakage_w.
     static_power_w: Optional[float] = None
+    # Logic-die share of that idle power. The entire aggregate remains supply load.
     static_on_die_fraction: Optional[float] = field(default=None, kw_only=True)
     # Static power's temperature slope, W/degC, about static_power_w at static_power_ref_c degC
     # (A100 80GB PCIe: 0.62 W/degC). The die temperature is die_temp_c when stated, else the
@@ -425,6 +505,8 @@ class PackageSpec:
     # Sustained board/package power limit, W: the firmware lowers the compute clock until the
     # step's power fits (A100 80GB PCIe: 300 W). None = not modelled (listed in Report.excludes).
     power_limit_w: Optional[float] = None
+    # Published module/card rating, independent of the modeled enforcement setting.
+    board_power_rating_w: Optional[float] = field(default=None, kw_only=True)
     # What the limit applies to: "step" (the step's average power) or "kernel" (each kernel's
     # own power: the firmware's power window is shorter than a step). None = "step".
     power_limit_scope: Optional[Literal["step", "kernel"]] = None
@@ -466,6 +548,10 @@ class Interconnect:
     latency_us: Optional[float] = None
     dims: Optional[Tuple[int, ...]] = None  # torus/mesh shape, e.g. (4, 4)
     link: Optional[str] = None
+    ethernet: Optional[str] = None
+    endpoint_bytes_per_s: Optional[float] = None
+    # One local full-duplex port at the stated idle condition. Remote switch power is separate.
+    idle_w_per_port: Optional[float] = field(default=None, kw_only=True)
 
     @property
     def chip_bandwidth_bytes_per_s(self) -> Optional[float]:
@@ -568,6 +654,12 @@ class HardwareSpec:
 
     def to_dict(self) -> Dict[str, Any]:
         data = dataclasses.asdict(self)
+        for unit in data["compute"]:
+            for field in ("systolic_columns_by_format", "systolic_fill_cycles_by_format",
+                          "operand_ingress_bytes_per_s_by_format", "partial_sum_unit", "clock_pj_per_cycle",
+                          "vector_instructions", "vector_resources", "vector_resource_width"):
+                if not unit[field]:
+                    del unit[field]
         if data["meta"].pop("_shared_clock_mode", False):
             data["clock_domains"] = {"mode": "shared"}
         if "_clock_definition" in self.meta:
@@ -578,14 +670,19 @@ class HardwareSpec:
 
     def validate(self) -> "HardwareSpec":
         """Reject specs that leave an essential number unstated. No silent defaults."""
+        from noblewoods.dram_timing import controller_packet_only
+        from noblewoods.ethernet import profile, validate_electrical_process
         from noblewoods.expert_network_inputs import exchange_inputs
 
         interconnect = self.system.interconnect
+        validate_electrical_process(interconnect.ethernet, (self.tech,), "hardware.system.interconnect.ethernet")
         exchange_inputs(interconnect.topology, interconnect.endpoint_energy_split, interconnect.switch_forwarding,
                         "hardware.system.interconnect")
         within = (self.system.collective_hierarchy or {}).get("within", {})
         if not isinstance(within, dict):
             raise ValueError("hardware.system.collective_hierarchy.within: expected a mapping")
+        validate_electrical_process(within.get("ethernet"), (self.tech,),
+                                    "hardware.system.collective_hierarchy.within.ethernet")
         exchange_inputs(within.get("topology"), within.get("endpoint_energy_split"), within.get("switch_forwarding"),
                         "hardware.system.collective_hierarchy.within")
         errs = []
@@ -598,6 +695,14 @@ class HardwareSpec:
         for name in ("residency", "thermal_attribution"):
             if name in self.meta and not isinstance(self.meta[name], dict):
                 raise ValueError(f"hardware.meta.{name}: expected a mapping")
+        attribution = self.meta.get("thermal_attribution", {})
+        if "package_static_residual" in attribution:
+            path = "hardware.meta.thermal_attribution.package_static_residual"
+            residual = attribution["package_static_residual"]
+            if not isinstance(residual, dict) or set(residual) != {"source", "destinations"}:
+                raise ValueError(f"{path}: give source and destinations")
+            if not isinstance(residual["source"], str) or not residual["source"].strip():
+                raise ValueError(f"{path}.source: state the basis for residual idle placement")
         if "chips_per_package" in self.meta:
             count = self.meta["chips_per_package"]
             positive_count(count, "hardware.meta.chips_per_package")
@@ -606,11 +711,18 @@ class HardwareSpec:
         ic = self.system.interconnect
         if ic.links_per_chip is not None:
             positive_count(ic.links_per_chip, "hardware.system.interconnect.links_per_chip")
+        if ic.idle_w_per_port is not None and (
+                type(ic.idle_w_per_port) not in (int, float) or not 0 <= ic.idle_w_per_port < math.inf
+                or ic.link or not ic.topology or ic.links_per_chip is None
+                or self.system.collective_hierarchy.get("levels") or self.package.static_power_w is not None):
+            errs.append("hardware.system.interconnect.idle_w_per_port: requires finite nonnegative watts, "
+                        "inline topology and port count with component power accounting")
         if ic.dims is not None:
             for index, count in enumerate(ic.dims):
                 positive_count(count, f"hardware.system.interconnect.dims[{index}]")
         if not self.compute:
             errs.append("no compute units")
+        groups = {u.name: u for u in self.compute}
         for u in self.compute:
             positive_count(u.count, f"hardware.compute.{u.name}.count")
             for index, count in enumerate(u.shape or ()):
@@ -623,19 +735,61 @@ class HardwareSpec:
                 errs.append(f"compute {u.name}: rate_ceiling_ghz must be finite and at least freq_ghz")
             if u.kind in ("systolic", "tensor_core") and (not u.shape or not u.macs_per_pe_per_cycle):
                 errs.append(f"compute {u.name}: shape and macs_per_pe_per_cycle required")
-            if u.kind in ("vector", "scalar") and not (u.flops_per_cycle or u.vector_rates or u.direct_rate):
+            if not isinstance(u.systolic_columns_by_format, dict) or (u.systolic_columns_by_format and (
+                    u.kind != "systolic" or len(u.shape) != 2 or
+                    any(fmt not in u.macs_per_pe_per_cycle or type(cols) is not int or not 0 < cols <= u.shape[1]
+                        for fmt, cols in u.systolic_columns_by_format.items()))):
+                errs.append(f"compute {u.name}: systolic_columns_by_format requires whole physical columns within shape")
+            fill_cycles = u.systolic_fill_cycles_by_format
+            if not isinstance(fill_cycles, dict) or (fill_cycles and (
+                    u.kind != "systolic" or any(fmt not in u.macs_per_pe_per_cycle
+                    or type(cycles) is not int or cycles < 0 for fmt, cycles in fill_cycles.items()))):
+                errs.append(f"compute {u.name}: systolic_fill_cycles_by_format requires nonnegative integer cycles "
+                            "for supported systolic formats")
+            if (u.kind in ("vector", "scalar") and tuple(u.executes) != ("gather",)
+                    and not (u.flops_per_cycle or u.vector_rates or u.direct_rate)):
                 errs.append(f"compute {u.name}: flops_per_cycle or vector_rates required")
+            if type(u.clock_pj_per_cycle) not in (int, float) or not 0 <= u.clock_pj_per_cycle < math.inf:
+                errs.append(f"compute {u.name}: clock_pj_per_cycle must be finite and nonnegative")
+            for opcode, latency in u.vector_instructions.items():
+                if (type(latency) not in (int, float) or not 0 < latency < math.inf
+                        or not u.vector_rates.get(opcode, 0) > 0
+                        or opcode not in u.energy_pj_per_vector_op):
+                    errs.append(f"compute {u.name}: vector_instructions.{opcode} requires positive latency and rate and stated energy")
             for fmt, em in (u.emulates or {}).items():
                 if not isinstance(em, dict) or em.get("via") not in u.macs_per_pe_per_cycle:
                     errs.append(f"compute {u.name}: emulates.{fmt}.via must be a format in macs_per_pe_per_cycle")
                 elif not isinstance(em.get("passes"), int) or isinstance(em.get("passes"), bool) or em["passes"] < 1:
                     errs.append(f"compute {u.name}: emulates.{fmt}.passes must be an integer >= 1")
-                elif set(em) - {"via", "passes", "vector_ops_per_mac"}:
-                    errs.append(f"compute {u.name}: emulates.{fmt}: unknown fields {sorted(set(em) - {'via', 'passes', 'vector_ops_per_mac'})}")
+                else:
+                    extra = set(em) - {"via", "passes", "vector_ops_per_mac", "operand_split"}
+                    if extra:
+                        errs.append(f"compute {u.name}: emulates.{fmt}: unknown fields {sorted(extra)}")
+                    if em.get("operand_split") is not None and (
+                            em["operand_split"] != "bf16_residual" or fmt != "fp32"
+                            or em["via"] != "bf16" or em["passes"] != 3 or em.get("vector_ops_per_mac")):
+                        errs.append(f"compute {u.name}: emulates.{fmt}.operand_split requires three BF16 residual passes")
+            if not isinstance(u.internal_energy_fraction, dict):
+                errs.append(f"compute {u.name}: internal_energy_fraction must map energy fields to fractions")
+            else:
+                for key, value in u.internal_energy_fraction.items():
+                    errs.extend(f"compute {u.name}: internal_energy_fraction.{key}: {problem}"
+                                for problem in internal_energy_problems(u, key, value))
             need_t = {"sms", "smem_per_sm_bytes", "smem_reserved_per_cta_bytes", "regs_per_sm", "max_threads_per_sm",
                       "max_ctas_per_sm", "l2_bytes_per_clk", "mem_latency_cycles"}
             if u.gemm_tiling and (need_t - set(u.gemm_tiling) or set(u.gemm_tiling) - need_t - {"stall_cycles"}):
                 errs.append(f"compute {u.name}: gemm_tiling needs exactly {sorted(need_t)} (+ optional stall_cycles)")
+            wg = u.work_group
+            if wg:
+                units, storage = wg.get("units"), wg.get("accumulator_bytes")
+                if set(wg) != {"units", "accumulator_bytes"}:
+                    errs.append(f"compute {u.name}: work_group needs exactly ['accumulator_bytes', 'units']")
+                elif u.kind != "tensor_core" or u.gemm_tiling:
+                    errs.append(f"compute {u.name}: work_group applies to a tensor_core unit without gemm_tiling")
+                elif type(units) is not int or units < 1 or u.count % units:
+                    errs.append(f"compute {u.name}: work_group.units must be a positive integer dividing count {u.count}")
+                elif isinstance(storage, bool) or not isinstance(storage, (int, float)) or not 0 < storage < math.inf:
+                    errs.append(f"compute {u.name}: work_group.accumulator_bytes must be positive and finite")
             rows_per_cycle = u.weight_load_rows_per_cycle
             if rows_per_cycle is not None and (
                     u.kind != "systolic" or not u.shape or type(rows_per_cycle) is not int
@@ -660,20 +814,52 @@ class HardwareSpec:
                 errs.append(f"compute.{u.name}.dataflows needs output_drain_rows_per_cycle for output-stationary service")
             if u.split_reduction is not None and (u.kind != "systolic" or type(u.split_reduction) is not bool):
                 errs.append(f"compute {u.name}: split_reduction must be a Boolean on a systolic array")
+            if u.partial_sum_unit is not None:
+                target = groups.get(u.partial_sum_unit) if isinstance(u.partial_sum_unit, str) else None
+                accumulators = {u.accumulator_fmt.get(fmt) for fmt in u.macs_per_pe_per_cycle}
+                opcodes = {"int_add" if fmt == "int32" else "add" for fmt in accumulators}
+                if (u.kind != "systolic" or not target or target.kind not in ("vector", "scalar")
+                        or "vector" not in (target.executes or ("vector",))
+                        or not accumulators <= {"fp32", "int32"}
+                        or not opcodes <= target.vector_instructions.keys()):
+                    errs.append(f"compute {u.name}: partial_sum_unit must name a vector group with characterized "
+                                "adds for the systolic unit's FP32 or INT32 accumulators")
             ingress = u.operand_ingress_bytes_per_s
             if ingress is not None and (u.kind not in ("systolic", "tensor_core", "matrix") or
                                         isinstance(ingress, bool) or not isinstance(ingress, (int, float)) or
                                         not 0 < ingress < float("inf")):
                 errs.append(f"compute {u.name}: operand_ingress_bytes_per_s must be positive and finite "
                             "on a matrix unit")
+            ingress_by_format = u.operand_ingress_bytes_per_s_by_format
+            if not isinstance(ingress_by_format, dict) or (ingress_by_format and (
+                    u.kind not in ("systolic", "tensor_core") or any(
+                        fmt not in u.macs_per_pe_per_cycle or type(rate) not in (int, float) or not 0 < rate < math.inf
+                        for fmt, rate in ingress_by_format.items()))):
+                errs.append(f"compute {u.name}: operand_ingress_bytes_per_s_by_format requires positive finite rates "
+                            "for the matrix unit's supported formats")
             if u.power_limited_freq_ghz is not None and not 0 < u.power_limited_freq_ghz <= u.freq_ghz:
                 errs.append(f"compute {u.name}: power_limited_freq_ghz must be in (0, freq_ghz]")
+        circuits = self.meta.get("fabric", {}).get("link_circuits", {})
         for ln, lk in self.links.items():
+            path = f"hardware.links.{ln}"
+            try:
+                validate_electrical_process(lk.ethernet, (self.tech,), f"{path}.ethernet")
+            except ValueError as exc:
+                errs.append(str(exc))
+            circuit = circuits.get(ln, {})
+            if circuit.get("ethernet") == "40GBASE-KR4":
+                phy = profile("40GBASE-KR4")
+                if (lk.ethernet, lk.lanes, lk.lane_rate_gbps) != (
+                        circuit["ethernet"], phy["lanes"], phy["symbol_rate_gbaud"]):
+                    errs.append(f"{path}: use the fabric attachment inputs to recompile 40GBASE-KR4 signaling")
             if type(lk.lanes) is not int or lk.lanes != LinkModel.lanes:
                 positive_count(lk.lanes, f"hardware.links.{ln}.lanes")
             if lk.lane_rate_gbps is not None and (type(lk.lane_rate_gbps) not in (int, float)
                                                    or not 0 < lk.lane_rate_gbps < math.inf):
                 errs.append(f"hardware.links.{ln}.lane_rate_gbps: expected a finite positive rate")
+            if lk.endpoint_bytes_per_s is not None and (type(lk.endpoint_bytes_per_s) not in (int, float)
+                                                        or not 0 < lk.endpoint_bytes_per_s < math.inf):
+                errs.append(f"hardware.links.{ln}.endpoint_bytes_per_s: expected a finite positive rate")
             width = lk.wires_per_bit
             if width is not None and (type(width) not in (int, float)
                                       or not math.isfinite(width) or width <= 0 or not float(width).is_integer()):
@@ -702,6 +888,9 @@ class HardwareSpec:
             if type(lk.shared_directions) is not bool:
                 errs.append(f"links.{ln}: shared_directions must be a Boolean")
         pk = self.package
+        rating = pk.board_power_rating_w
+        if rating is not None and (type(rating) not in (int, float) or not math.isfinite(rating) or rating <= 0):
+            errs.append("hardware.package.board_power_rating_w: expected a positive finite rating")
         if pk.static_power_w_per_c is not None and (pk.static_power_w is None or pk.static_power_ref_c is None):
             errs.append("package.static_power_w_per_c needs static_power_w and static_power_ref_c (the temperature "
                         "static_power_w was measured at)")
@@ -718,7 +907,11 @@ class HardwareSpec:
         for m in self.memory:
             if m.owner is not None and (m.scope != "per_unit" or m.owner not in {u.name for u in self.compute}):
                 errs.append(f"memory.{m.name}.owner: name the compute unit that owns a per_unit tier")
-            if m.capacity_bytes <= 0 or m.bandwidth_bytes_per_s <= 0:
+            bandwidth = m.bandwidth_bytes_per_s
+            unpublished_bandwidth = self.meta.get("unpublished_inputs", {}).get(
+                f"memory.{m.name}.bandwidth_bytes_per_s", {}).get("status") == "unavailable"
+            if m.capacity_bytes <= 0 or (bandwidth is None and not unpublished_bandwidth) or (
+                    bandwidth is not None and bandwidth <= 0):
                 errs.append(f"memory {m.name}: capacity and bandwidth required")
             if m.addressable_regions is not None and (
                 type(m.addressable_regions) is not int or m.addressable_regions < 1 or m.technology != "sram"
@@ -743,14 +936,26 @@ class HardwareSpec:
                     errs.append(f"memory.{m.name}.request_path: timed DRAM requires the connected reverse data route; "
                                 "independent CA routes require an explicit topology")
             controller = m.controller_pipeline
-            if controller is not None:
+            tier = self.meta.get("fabric", {}).get("memory", {}).get(m.name, {})
+            installed = tier.get("memory_interface", {}).get("hbm3_pins", {}).get("installed_timing")
+            packet_only = controller_packet_only(controller)
+            if installed is not None and (controller is None or packet_only):
+                errs.append(f"memory.{m.name}.controller_pipeline: installed HBM3 timing requires a bound controller")
+            if packet_only:
+                if (m.dram_timing or not m.request_path or type(controller["request_bytes"]) is not int
+                        or controller["request_bytes"] <= 0 or not isinstance(controller["source"], str)
+                        or not controller["source"].strip()):
+                    errs.append(f"memory.{m.name}.controller_pipeline: a packet-only declaration requires an untimed "
+                                "tier, a request route and a sourced positive header size")
+            elif controller is not None:
                 required = {"clock_ghz", "request_cycles", "response_cycles", "source"}
                 if not isinstance(controller, dict) or not required <= controller.keys() or set(controller) - required - {
                         "clock_domain", "request_bytes", "memory_side_links", "clock_crossing", "write_slot_cycles",
                         "command_issue_cycles", "column_issue_cycles", "burst_port_bits", "controller_burst_bytes",
                         "activity_pj_per_burst", "standby_w", "area_mm2",
                         "qualification", "device_command_phase", "burst_interval_ns", "read_window_ns_per_burst",
-                        "phase_command_ns", "phase_return_ns", "phase_write_ns", "activate_framing_ns"}:
+                        "phase_command_ns", "phase_return_ns", "phase_write_ns", "activate_framing_ns",
+                        "read_pin_sample_ns", "read_pin_source"}:
                     errs.append(f"memory {m.name}: controller_pipeline needs clock_ghz, request_cycles, "
                                 "response_cycles and source")
                 else:
@@ -782,6 +987,36 @@ class HardwareSpec:
                         if field in controller and (type(controller[field]) not in (int, float)
                                                     or not 0 <= controller[field] < math.inf):
                             errs.append(f"memory.{m.name}.controller_pipeline.{field}: give a finite nonnegative number")
+                    if installed is not None or {"read_pin_sample_ns", "read_pin_source"} & controller.keys():
+                        from noblewoods.fabric_path_timing import (
+                            apply_hbm3_read_alignment, hbm3_pin_timing, hbm3_read_pin_fields, installed_hbm3_timing,
+                        )
+
+                        first_link = (m.link if isinstance(m.link, str) else m.link[0]) if data_links else None
+                        attachment = self.links.get(first_link) if isinstance(first_link, str) else None
+                        pins = hbm3_pin_timing(
+                            m.dram_timing, link_kind=attachment.kind, lane_rate_gbps=attachment.lane_rate_gbps,
+                            wires_per_bit=attachment.wires_per_bit,
+                        ) if attachment is not None and attachment.latency_ns is not None else None
+                        if pins and isinstance(installed, dict):
+                            path = f"memory.{m.name}.installed_hbm3_timing"
+                            try:
+                                checked = installed_hbm3_timing(
+                                    installed.get("evidence"), pins, tier.get("installed_hbm3_attachment"), path,
+                                )
+                            except ValueError as exc:
+                                errs.append(str(exc))
+                            else:
+                                if any(getattr(attachment, field) != value
+                                       for field, value in checked["edge_delays_ns"].items()):
+                                    errs.append(f"{path}: does not match the timed attachment")
+                                apply_hbm3_read_alignment(pins, checked)
+                        if (m.technology != "hbm3" or m.location == "on_die" or not request_links
+                                or controller.get("memory_side_links") != 1 or pins is None
+                                or any(controller.get(key) != value for key, value in hbm3_read_pin_fields(pins).items())):
+                            errs.append(f"memory.{m.name}.controller_pipeline: a read pin sample requires "
+                                        "a timed HBM3 device attachment and its JESD238A speed-bin delay and source "
+                                        "on a parallel DQ hop at the same lane rate")
                     if "activity_pj_per_burst" in controller:
                         activity = controller["activity_pj_per_burst"]
                         if ((not m.dram_timing and "controller_burst_bytes" not in controller) or not isinstance(activity, dict)
@@ -827,6 +1062,29 @@ class HardwareSpec:
                 errs.append(f"memory {m.name}: random_row_max_bytes must be > 0")
             if m.random_row_ns is not None and m.random_row_ns < 0:
                 errs.append(f"memory {m.name}: random_row_ns must be >= 0")
+            row_bytes = m.random_access_efficiency_row_bytes
+            if row_bytes is not None and (type(row_bytes) is not int or row_bytes <= 0
+                                          or m.random_access_efficiency is None):
+                errs.append(f"memory {m.name}: a random access efficiency scope requires a positive whole row "
+                            "width in bytes and an efficiency value")
+            if m.indexed_read_issue_ns is not None:
+                interval = m.indexed_read_issue_ns
+                granule = m.access_granularity_bytes
+                if type(interval) not in (int, float) or not 0 < interval < math.inf:
+                    errs.append(f"memory {m.name}: indexed_read_issue_ns must be positive and finite")
+                if type(granule) not in (int, float) or not 0 < granule < math.inf or granule % 1:
+                    errs.append(f"memory {m.name}: indexed_read_issue_ns requires a whole-byte access granule")
+                if m.scope != "per_chip":
+                    errs.append(f"memory {m.name}: indexed_read_issue_ns requires a per-chip tier-wide schedule")
+                if m.dram_timing is not None or m.random_access_efficiency is not None or m.random_row_ns is not None:
+                    errs.append(f"memory {m.name}: indexed_read_issue_ns requires a single indexed service model")
+                if m.random_row_max_bytes is not None:
+                    errs.append(f"memory {m.name}: indexed_read_issue_ns is incompatible with random_row_max_bytes")
+                if m.activation_energy_pj_per_page is not None or m.dram_energy_timing is not None:
+                    errs.append(f"memory {m.name}: indexed_read_issue_ns has no page-activation energy model")
+                if not (m.assumptions.get("indexed_read_issue_ns") or m.assumptions.get("*")
+                        or (m.source or "").strip()):
+                    errs.append(f"memory {m.name}: indexed_read_issue_ns requires a schedule source")
             if m.energy_follows_clock is not None and m.energy_follows_clock not in {u.name for u in self.compute}:
                 errs.append(f"memory {m.name}: energy_follows_clock {m.energy_follows_clock!r} names no compute unit")
             rw = (m.stream_efficiency_read, m.stream_efficiency_write)
@@ -899,6 +1157,7 @@ def _memory_from_dict(d: Dict[str, Any]) -> MemoryLevel:
         d["capacity_bytes"] = parse_bytes(d.pop("capacity"))
     if "bandwidth" in d:
         d["bandwidth_bytes_per_s"] = parse_bandwidth(d.pop("bandwidth"))
+    d.setdefault("bandwidth_bytes_per_s", None)
     if d.get("activation_page_bytes") is not None and not isinstance(d["activation_page_bytes"], bool):
         d["activation_page_bytes"] = parse_bytes(d["activation_page_bytes"])
     if "staging_buffer_bytes" in d:
@@ -957,42 +1216,74 @@ def _fusion_from_dict(d: Dict[str, Any]) -> FusionSpec:
     return _build(FusionSpec, d)
 
 
-def hardware_from_dict(d: Dict[str, Any], *, serving=False, pool=None) -> HardwareSpec:
+def hardware_from_dict(d: Dict[str, Any], *, serving=False, pool=None, _assertions=None) -> HardwareSpec:
+    compiled_disclosures = {}
+    if isinstance(d.get("meta"), Mapping) and "unpublished_inputs" in d["meta"]:
+        if "unpublished" in d or "format" in d:
+            raise ValueError("hardware.meta.unpublished_inputs: use hardware.unpublished for vendor declarations")
+        from noblewoods.unpublished import snapshot
+
+        d, compiled_disclosures = snapshot(d)
     thermal = d.get("thermal")
     characterization = None
     if isinstance(thermal, dict) and "characterization" in thermal:
         from noblewoods.thermal_characterization import resolve_paths
 
-        characterization = resolve_paths(thermal, Path.cwd())["characterization"]
-        d = {**d, "thermal": {key: value for key, value in thermal.items() if key != "characterization"}}
-    assertions = None
+        thermal = resolve_paths(thermal, Path.cwd())
+        characterization = thermal["characterization"]
+        d = {**d, "thermal": thermal}
+    assertions = _assertions
     if "asserted" in d:
         from noblewoods.asserted import Assertions
 
+        if assertions is not None:
+            raise ValueError("hardware.asserted: declare assertions once")
         assertions = Assertions(d, serving=serving, pool=pool)
         d = {key: value for key, value in d.items() if key != "asserted"}
+    unpublished = {}
+    link_reference = None
+    if "unpublished" in d:
+        from noblewoods.unpublished import prepare
+
+        d, unpublished, link_reference = prepare(d)
+    if characterization is not None:
+        d = {**d, "thermal": {key: value for key, value in thermal.items() if key != "characterization"}}
     from noblewoods.default_assumptions import compiling_defaults
 
     with compiling_defaults(assertions):
-        hw = _compile_hardware(d, serving=serving, pool=pool, assertions=assertions)
+        hw = _compile_hardware(d, serving=serving, pool=pool, assertions=assertions, characterization=characterization)
     hw = assertions.finish(hw) if assertions else hw
+    if unpublished:
+        from noblewoods.unpublished import check_compiled_link_scope, finish
+
+        if link_reference is not None:
+            check_compiled_link_scope(hw, link_reference, serving=serving, pool=pool)
+        hw = finish(hw, unpublished)
+    if compiled_disclosures:
+        from noblewoods.unpublished import finish
+
+        hw = finish(hw, compiled_disclosures)
     if characterization:
         from noblewoods.thermal_characterization import load
 
         rows = load(hw, characterization)
-        hw = dataclasses.replace(hw, meta={**hw.meta, "thermal_component_characterization": rows})
+        meta = {**hw.meta, "thermal_component_characterization": rows}
+        for key in ("fabric_rate_inputs", "fabric_declaration"):
+            if key in meta:
+                meta[key] = {**meta[key], "thermal": thermal}
+        hw = dataclasses.replace(hw, meta=meta)
     return hw
 
 
-def _compile_hardware(d, *, serving, pool, assertions):
+def _compile_hardware(d, *, serving, pool, assertions, characterization):
     if d.get("format") == "noblewoods.fabric/1":
-        from noblewoods.fabric import compile_fabric
+        from noblewoods.fabric import _compile_fabric_inputs
 
         if isinstance(d.get("floorplan"), str):
             from noblewoods.design import _read_mapping
 
             d = {**d, "floorplan": _read_mapping(Path(d["floorplan"]))}
-        hw = compile_fabric(d, serving=serving, assertions=assertions)
+        hw = _compile_fabric_inputs(d, serving=serving, assertions=assertions, characterization=characterization)
     elif d.get("format") == "noblewoods.rates/1":
         from noblewoods.rate_hardware import compile_rate_hardware
 
@@ -1004,7 +1295,7 @@ def _compile_hardware(d, *, serving, pool, assertions):
     else:
         from noblewoods.rate_hardware import compile_bare_hardware
 
-        hw = compile_bare_hardware(assertions.overlay(d) if assertions else d, assertions=assertions)
+        hw = compile_bare_hardware(assertions.overlay(d, evidence=True) if assertions else d, assertions=assertions)
     if d.get("format") != "noblewoods.fabric/1":
         from noblewoods.clock_domains import load_clock_domains
 
@@ -1051,17 +1342,24 @@ def _hardware_from_rates(d: Dict[str, Any], *, validate=True, assertions=None) -
         if "vf_curve" in c:
             c["vf_curve"] = tuple(tuple(float(x) for x in pt) for pt in c["vf_curve"])
         compute.append(_build(ComputeUnit, c))
+    package = d.get("package", {})
+    meta = d.get("meta", {})
+    if isinstance(package, Mapping) and "installed_cost" in package:
+        from noblewoods.rate_schema import validate_installed_cost
+
+        meta = {**meta, "installed_cost": validate_installed_cost(package["installed_cost"])}
+        package = {key: value for key, value in package.items() if key != "installed_cost"}
     hw = HardwareSpec(
         name=d["name"],
         compute=compute,
         memory=[_memory_from_dict(m) for m in d.get("memory", [])],
         links={k: _link_from_dict(k, v, tech) for k, v in (d.get("links") or {}).items()},
-        package=_build(PackageSpec, d.get("package", {})),
+        package=_build(PackageSpec, package),
         thermal=_build(ThermalSpec, d.get("thermal", {})),
         system=_build(SystemSpec, {"interconnect": _build(Interconnect, icd), **sysd}),
         fusion=_fusion_from_dict(d.get("fusion") or {}),
         tech=tech,
-        meta=d.get("meta", {}),
+        meta=meta,
     )
     if assertions:
         hw = assertions.compiled_links(hw)

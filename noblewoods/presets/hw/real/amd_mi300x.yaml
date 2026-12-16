@@ -61,14 +61,41 @@ compute:
     # 2:4 sparsity doubles these rates (not modelled):
     # Q[S1 p.8]: "enables doubling the computational throughput up to an incredible 8K operations per clock for a CU."
     macs_per_pe_per_cycle: {bf16: 64, fp16: 64, fp8_e4m3: 128, fp8_e5m2: 128, int8: 128, tf32: 32, fp32: 8, fp64: 8}
+    # S6 PDF pp.272–286: C and D give the dense MFMA accumulation format.
+    # The TF32 rate corresponds to XF32 MFMA, and the FP8 rates to the FNUZ variants above.
+    # F64 MFMA also accumulates in F64, which the mapper's format table cannot represent yet.
+    accumulator_fmt: {bf16: fp32, fp16: fp32, fp32: fp32, fp8_e4m3: fp32, fp8_e5m2: fp32, tf32: fp32, int8: int32}
     # Not concurrent_with cu_vector: MFMA instructions issue through the VALU, and other VALU work runs only during part of
     # an MFMA (S9). S14 says the units execute independently, but no source says they issue in parallel, so serialized here.
     # Q[S9 Scheduler]: "On CDNA architecture-based GPUs with MFMA instructions, these are issued via the VALU."
     # Q[S9 MFMA]: "the MFMA unit is typically treated as a separate pipeline from the VALU, as other VALU instructions (along with other execution pipelines such as the SALU) typically can be issued during a portion of the total duration of an MFMA operation."
     # Q[S14 MFMA]: "These units execute independently from other VALU operations, allowing overlap between matrix and vector computations."
+    # F0015–F0022. AMD MI300X data sheet p.1, 750 W peak total board power and dense matrix rates.
+    # https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/data-sheets/amd-instinct-mi300x-data-sheet.pdf#page=1
+    # Board-envelope proxy: 1e12 pJ/J × 750 W / (peak operations/s ÷ 2 operations/MAC).
+    # Dense rates in tera-operations/s: BF16/FP16 1307.4, FP32/FP64 163.4,
+    # FP8 E4M3/E5M2 (FNUZ) and INT8 2614.9, TF32 653.7. Each MAC counts two operations.
+    energy_pj_per_mac:
+      bf16: 1.1473153
+      fp16: 1.1473153
+      fp32: 9.1799266
+      fp64: 9.1799266
+      fp8_e4m3: 0.5736357
+      fp8_e5m2: 0.5736357
+      int8: 0.5736357
+      tf32: 2.2946306
     executes: [matmul]
     launch_overhead_us: null   # REQUIRED-UNKNOWN: AMD publishes no kernel launch overhead for MI300X
-    source: "S2 p.1 (CU and matrix-core counts, clock); S1 p.7 Table 1 and S7 p.5 (FLOPS/clock/CU); S6 sec. 7.5 and 12.10 (MFMA shapes, passes); S10 (16x16 preference)"
+    # F0001/F0023. Allocate the observed 137 W socket idle budget after subtracting
+    # 2.39976 W HBM standby, 0.102497 W SRAM retention and 7 × 0.195 W port idle.
+    # Split the remainder by the published 1,216 matrix cores and 304 × 4 SIMD
+    # pipelines (equal shares). Board residual proxy includes unallocated board/periphery idle.
+    # SC25 MI300X pre-run socket_power CSV rows 2–8; AMD data sheet p.1 and Hot Chips p.8.
+    # https://github.com/hibagus/SC25_AMD_CDNA3_Artifact/tree/e59ad675c954aa97d0e89b75b6a68c99db863daf/data/5_Memory/MI300X/smi/20250404_044511_gpu-latency.csv#L2-L8
+    # https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/data-sheets/amd-instinct-mi300x-data-sheet.pdf#page=1
+    # https://hc2024.hotchips.org/assets/program/conference/day1/23_HC2024.AMD.MI300X.ASmith%28MI300X%29.v1.Final.20240817.pdf#page=8
+    leakage_w: 66.56637148
+    source: "S2 p.1 (CU and matrix-core counts, clock); S1 p.7 Table 1 and S7 p.5 (FLOPS/clock/CU); S6 sec. 7.5 and 12.10 (MFMA shapes, passes and accumulator formats); S10 (16x16 preference)"
     assumptions:
       macs_per_pe_per_cycle: "The fp8_e4m3/fp8_e5m2 rates (128) are AMD's single FP8 rate, filed under the IR's fp8 keys, which stand for the OCP E4M3/E5M2 encodings. MI300X implements the FNUZ encodings instead (S6 Table 30: E4M3 bias 8, max 240, NaN 0x80; E5M2 bias 16; S10). The MFMA rate is identical, but range, bias and NaN/Inf handling differ from the IR's formats, which matters for accuracy, not speed. Replace when the IR distinguishes FNUZ from OCP FP8."
   - name: cu_vector
@@ -103,9 +130,42 @@ compute:
     # Q[S6 p.23]: "When a float exception occurs, this tells the trap handler on which cycle the exception occurred on. 0-3 for normal float operations, 0-7 for double float add, and 0-15 for double float muladd or transcendentals."
     # Q[S6 p.343]: "This operation handles corner cases in a division macro such as divide by zero and NaN inputs."
     vector_rates: {fma: 128, "fma:fp64": 64, add: 128, mul: 128, compare: 128, reduce: 128, rotate: 64, convert: 64, exp: 16, rsqrt: 16, div: 16}
+    # F0024–F0029. https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/data-sheets/amd-instinct-mi300x-data-sheet.pdf#page=1
+    # Board-envelope pJ/element-op = 750 W × 1e12 / (304 CUs × 2.1e9 clock/s × modeled vector rate).
+    # Rates in vector_rates above, with instruction classes from AMD MI300 ISA Table 12 (S6)
+    # and base dual-issue vector throughput from https://dl.acm.org/doi/pdf/10.1145/3712285.3759768#page=5 (S15).
+    # Multiply-plus-FMA rotate and reciprocal-based division use the same operation definitions as vector_rates.
+    energy_pj_per_vector_op:
+      compare: 9.178219
+      convert: 18.356438
+      div: 73.425752
+      exp: 73.425752
+      rotate: 18.356438
+      rsqrt: 73.425752
     executes: [vector, gather]
-    energy_pj_per_flop: null   # REQUIRED-UNKNOWN: AMD publishes no energy per operation
+    energy_pj_per_flop: 4.59
+    evidence:
+      energy_pj_per_flop:
+        kind: derived
+        inputs:
+          - "AMD MI300X data sheet p.1, peak total board power: 750 W (https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/data-sheets/amd-instinct-mi300x-data-sheet.pdf#page=1)."
+          - "AMD CDNA 3 white paper p.7 Table 1, MI300X vector FP32 peak: 163.4 TFLOP/s, with two FLOPs per FMA (https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/white-papers/amd-cdna-3-white-paper.pdf#page=7)."
+        formula: "1e12 pJ/J * 750 W / (163.4 * 1e12 FLOP/s) = 4.59 pJ/FLOP (rounded)."
+        scope: >-
+          Rated accelerator-board envelope normalized to dense FP32 vector FMA throughput.
+          AMD gives no memory or I/O power split in these ratings, so the numerator includes
+          noncompute power and overlaps any separately reported in-board energy. This shared
+          vector fallback carries no per-instruction or FP64 calibration.
     launch_overhead_us: null   # REQUIRED-UNKNOWN: AMD publishes no kernel launch overhead for MI300X
+    # F0030. Allocate the observed 137 W socket idle budget after subtracting
+    # 2.39976 W HBM standby, 0.102497 W SRAM retention and 7 × 0.195 W port idle.
+    # Split the remainder by the published 1,216 matrix cores and 304 × 4 SIMD
+    # pipelines (equal shares). Board residual proxy includes unallocated board/periphery idle.
+    # SC25 MI300X pre-run socket_power CSV rows 2–8; AMD data sheet p.1 and Hot Chips p.8.
+    # https://github.com/hibagus/SC25_AMD_CDNA3_Artifact/tree/e59ad675c954aa97d0e89b75b6a68c99db863daf/data/5_Memory/MI300X/smi/20250404_044511_gpu-latency.csv#L2-L8
+    # https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/data-sheets/amd-instinct-mi300x-data-sheet.pdf#page=1
+    # https://hc2024.hotchips.org/assets/program/conference/day1/23_HC2024.AMD.MI300X.ASmith%28MI300X%29.v1.Final.20240817.pdf#page=8
+    leakage_w: 66.56637148
     source: "S1 p.7 Table 1 (Vector FP32/FP64 FLOPS/clock/CU); S7 p.5 (footnote); S2 p.1 (CUs, stream processors, clock); S14, S6, S15 (VALU structure, Trans ops, measured add/mul rates)"
     assumptions:
       flops_per_cycle: "256 is AMD's FP32 vector FLOPS per clock per CU (S1 Table 1); this unit applies it to vector ops of every format, although FP64 vector runs at 128 (S1) and AMD publishes no FP16/BF16 vector rate. S15 (SC'25, peer-reviewed) reaches 256 with non-packed FP32 FMAs only when two wavefronts are dual-issued per SIMD (8 or more wavefronts per CU); single-issue code gets 128. Affects every vector-bound op (softmax, norms, elementwise). Replace with per-format rates measured per CU when the schema takes them."
@@ -125,16 +185,33 @@ memory:
     # Q[S9 LDS]: "On CDNA architecture-based GPUs, the LDS contains 32 banks and each bank is 4B wide. The LDS is designed such that each bank can be read from, written to, or atomically updated every cycle, for a total throughput of 128B/clock"
     # DERIVED: 128 B/clk per CU x 2.1e9 clk/s (S2 peak engine clock) = 268.8e9 B/s per CU (x 304 CUs = 81.7152 TB/s chip total)
     bandwidth: 268.8GB/s
-    energy_pj_per_bit: null   # REQUIRED-UNKNOWN: not published by AMD
+    # F0013/F0049. Read-path board-envelope proxy: (750 W peak board − 137 W idle) × 1e12 / (8 × bytes/s).
+    # Peak aggregate for 304 CUs × 128 B/clock × 2.1 GHz. https://rocm.docs.amd.com/projects/HIP/en/latest/understand/hardware_implementation.html#local-data-share
+    # https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/data-sheets/amd-instinct-mi300x-data-sheet.pdf#page=1
+    # https://github.com/hibagus/SC25_AMD_CDNA3_Artifact/tree/e59ad675c954aa97d0e89b75b6a68c99db863daf/data/5_Memory/MI300X/smi/20250404_044511_gpu-latency.csv#L2-L8
+    # Includes board activity outside this memory tier.
+    energy_pj_per_bit: 0.937708
     scope: per_unit
     location: on_die
-    access_granularity_bytes: null   # REQUIRED-UNKNOWN: AMD gives a 4 B bank width (S9), not a transfer granule
-    random_access_efficiency: null   # REQUIRED-UNKNOWN: not published
+    access_granularity_bytes: 4
+    # F0014. Single-wave conflict-free 4 B bank accesses: 64 B/clock / 128 B/clock per CU.
+    # AMD HIP Hardware Implementation, Local Data Share: https://rocm.docs.amd.com/projects/HIP/en/latest/understand/hardware_implementation.html#local-data-share
+    random_access_efficiency: 0.5
     # No measured LDS streaming bandwidth is published (see assumptions). S14 on access patterns:
     # Q[S14 LDS]: "A single warp can achieve up to 64 bytes per cycle throughput (16 lanes per cycle)."
     stream_efficiency: 1.0
+    # F0052. AMD gfx942 pipeline table and immediate ds_write completion wait example: https://rocm.docs.amd.com/projects/FlyDSL/en/latest/kernel_tuning_guide.html#hiding-lds-latency
+    # High end of published 20–40 cycle range at 2.1 GHz peak: 40 / 2.1 cycles/ns = 19.05 ns. https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/data-sheets/amd-instinct-mi300x-data-sheet.pdf#page=1
+    write_latency_ns: 19.05
+    # F0050. Published MI300X bar, dependent LDS read.
+    # Chips and Cheese, Testing AMD’s Giant MI300X, Cache and Memory Access.
+    # https://chipsandcheese.com/p/testing-amds-giant-mi300x
+    # https://telegra.ph/file/6d7b331beae9185ecd438.png
+    latency_ns: 28.72
     source: "S1 p.9, S7 p.8, S4 (64 KiB per CU); S14, S10, S9 (128 B/clk per CU); S2 p.1 (2100 MHz)"
     assumptions:
+      random_access_efficiency: "Single-wave conflict-free 4 B bank accesses: one wavefront reaches 64 B per clock of the CU's 128 B per clock LDS throughput, 64 / 128 = 0.5. AMD HIP Hardware Implementation, Local Data Share: https://rocm.docs.amd.com/projects/HIP/en/latest/understand/hardware_implementation.html#local-data-share"
+      access_granularity_bytes: "One independently addressed 32-bit LDS bank word (32 / 8 = 4 B). The MI300 ISA §9 describes consecutive dwords distributed across independently accessible banks. This is the indexed bank-word granule; instruction payloads can be subword or span multiple words. https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/instruction-set-architectures/amd-instinct-mi300-cdna3-instruction-set-architecture.pdf#page=92"
       bandwidth: "S14, S10 and S9 give 128 bytes per clock per CU without naming the clock; it is multiplied by the 2100 MHz peak engine clock (S2) because the LDS sits inside the CU. S10 states it as read bandwidth and S9 as the bank throughput for reads, writes and atomics. Replace when AMD states the LDS clock domain for MI300X or publishes a measured LDS bandwidth."
       stream_efficiency: "No measured streaming bandwidth for the LDS is published; 1.0 uses AMD's 128 bytes per clock per CU peak, an upper bound on achieved bandwidth, so LDS time is a lower bound (S14: one wave gets at most 64 bytes per cycle, and 4-byte accesses reach 50% of peak). Replace with a measured LDS copy bandwidth on MI300X divided by the peak."
   - name: l2
@@ -155,7 +232,12 @@ memory:
     # Q[S1 p.9]: "Green line is L2 to XCD 51.6 TB/s (Aggregate)"
     # Q[S1 p.10]: "The 16 channels only support a half-line 64-byte write each with one fill request from the Infinity Fabric per clock."
     bandwidth: 34.4064TB/s
-    energy_pj_per_bit: null   # REQUIRED-UNKNOWN: not published by AMD
+    # F0011/F0044. Read-path board-envelope proxy: (750 W peak board − 137 W idle) × 1e12 / (8 × bytes/s).
+    # MI300X L2 read benchmark, 27.56 TB/s in decimal units. https://dl.acm.org/doi/pdf/10.1145/3712285.3759768#page=7
+    # https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/data-sheets/amd-instinct-mi300x-data-sheet.pdf#page=1
+    # https://github.com/hibagus/SC25_AMD_CDNA3_Artifact/tree/e59ad675c954aa97d0e89b75b6a68c99db863daf/data/5_Memory/MI300X/smi/20250404_044511_gpu-latency.csv#L2-L8
+    # Includes board activity outside this memory tier.
+    energy_pj_per_bit: 2.7802975
     scope: per_chip
     location: on_die
     # Global loads reach the registers without passing through the LDS (the LDS is filled by a separate store, or by a
@@ -170,6 +252,17 @@ memory:
     # Q[S15 p.7]: "It can serve four requests from different CUs per cycle with a throughput of 2048 bytes per clock per XCD. This means an aggregate of 16 KB per clock, which translates to 31.29 TBps theoretical bandwidth at 2100 MHz. In our test, we measure an average effective bandwidth of around 27.56 TBps with a dataset size between 96 KB to 4 MB."
     # DERIVED: 27.56e12 B/s / 34.4064e12 B/s = 0.8010 (measured TBps read as 1e12 B/s; see assumptions)
     stream_efficiency: 0.8010
+    # F0012. Tier-wide peak issue interval: 128 B cache line × 1e9 ns/s / 34.4064e12 B/s.
+    # Aggregate ideal occupancy, 8 XCD × 2048 B/clock × 2.1 GHz. https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/white-papers/amd-cdna-3-white-paper.pdf#page=10
+    indexed_read_issue_ns: 0.003720238
+    # F0047. Minimum acceptance interval for a half-line fill, one fill request per clock per channel. https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/white-papers/amd-cdna-3-white-paper.pdf#page=10
+    # 1 cycle / 2.1 cycles/ns = 0.476190 ns. https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/data-sheets/amd-instinct-mi300x-data-sheet.pdf#page=1
+    write_latency_ns: 0.47619
+    # F0045. Approximately 105 ns from the L2 plateau of the 32-workgroup curve.
+    # Chips and Cheese, Testing AMD’s Giant MI300X, Cache and Memory Access.
+    # https://chipsandcheese.com/p/testing-amds-giant-mi300x
+    # https://telegra.ph/file/c78dd8a2b9a25ac7107ff.png
+    latency_ns: 105
     source: "S1 p.9-10, S7 p.8, S4 (4 MiB per XCD, 2 KB/clk per XCD, 128 B line); S6 p.93 (load path); S15 p.7 (measured bandwidth)"
     assumptions:
       bandwidth: "34.4064 TB/s is the published read bandwidth (2048 B/clk per XCD) and is applied to all L2 traffic; L2 writes are half-line 64 B per channel per clock (S1), i.e. 1024 B/clk per XCD, so write-heavy phases get up to 2x too much L2 bandwidth. Replace when the schema separates read and write bandwidth (write: 1024 B/clk x 8 x 2.1e9 = 17.2 TB/s)."
@@ -192,19 +285,60 @@ memory:
     # CONFLICT, not used (AMD Hot Chips 2024 slide gives a lower Infinity Cache peak):
     # Q[S7 p.8]: "256 MB at 14.7 TB/s peak BW"
     bandwidth: 17.2TB/s
-    energy_pj_per_bit: null   # REQUIRED-UNKNOWN: not published by AMD
+    # F0009/F0040. Read-path board-envelope proxy: (750 W peak board − 137 W idle) × 1e12 / (8 × bytes/s).
+    # MI300X LLC read benchmark, 14.09 TB/s in decimal units. https://dl.acm.org/doi/pdf/10.1145/3712285.3759768#page=7
+    # https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/data-sheets/amd-instinct-mi300x-data-sheet.pdf#page=1
+    # https://github.com/hibagus/SC25_AMD_CDNA3_Artifact/tree/e59ad675c954aa97d0e89b75b6a68c99db863daf/data/5_Memory/MI300X/smi/20250404_044511_gpu-latency.csv#L2-L8
+    # Includes board activity outside this memory tier.
+    energy_pj_per_bit: 5.4382541
     scope: per_chip
     location: stacked_3d
     # All of an XCD's memory traffic passes its L2 before it reaches the IOD, where the Infinity Cache sits:
     # Q[S1 p.10]: "The L2 acts as a single point of interface for each XCD, coalescing all the local memory traffic to and from the 38 CUs before it spills out to the IOD."
     staged_through: [l2]
-    access_granularity_bytes: null   # REQUIRED-UNKNOWN: AMD gives the 64 B channel width, not the line/sector size
-    random_access_efficiency: null   # REQUIRED-UNKNOWN: not published
+    # AMD's ROCm Supported GPUs table lists gfx942 as the MI300X LLVM target.
+    # KFD maps GC 9.4.3 and 9.4.4 to that ISA target and reports a 64-byte MALL L3 line for both.
+    # S1 p.11 also gives the 64-byte Infinity Cache channel width.
+    access_granularity_bytes: 64
+    evidence:
+      access_granularity_bytes:
+        kind: published
+        source:
+          document: "https://code.googlesource.com/linux/torvalds/linux/+/23eb7901811a06805ec7d6e766dd82f083d03204/drivers/gpu/drm/amd/amdkfd/kfd_crat.c#1582"
+          location: >-
+            Per-GPU MALL L3 descriptor, lines 1582–1593, selected for GC 9.4.3 and 9.4.4 at lines 1657–1663.
+            The KFD target-version mapping at
+            https://code.googlesource.com/linux/torvalds/linux/+/23eb7901811a06805ec7d6e766dd82f083d03204/drivers/gpu/drm/amd/amdkfd/kfd_device.c#346
+            assigns gfx942 (90402) to both GC versions. AMD lists gfx942 as the MI300X LLVM target at
+            https://rocm.docs.amd.com/projects/install-on-linux/en/docs-6.1.0/reference/system-requirements.html#supported-gpus
+      indexed_read_issue_ns:
+        kind: derived
+        source:
+          document: "https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/white-papers/amd-cdna-3-white-paper.pdf#page=11"
+          location: "p.11 Infinity Cache: 128 channels, 64 B per channel, 17.2 TB/s peak."
+        inputs:
+          - "Per-chip reference bandwidth is 17.2e12 B/s (decimal SI, three significant digits)."
+          - "One occupied channel transfers a 64 B line, matching the gfx942 MALL cache line above."
+          - "64 B / (17.2e12 B/s) * 1e9 ns/s = 0.00372 ns per accepted 64 B line (rounded)."
+        scope: >-
+          Tier-wide peak issue envelope for resident independent indexed lines spread across
+          the 128 channels with all channels occupied. This is an aggregate service interval,
+          distinct from dependent load latency. Channel conflicts, sparse occupancy, misses
+          and narrow dispatch can reduce achieved throughput.
+    indexed_read_issue_ns: 0.00372
     # Peer-reviewed measurement:
     # Q[S15 p.7]: "Theoretically, it can provide 8192 bytes per cycle, translating to 15,65 TBps peak bandwidth at 2100 MHz. It is more complicated to measure the bandwidth of the LLC. Between 4 MB and 18 MB dataset per CU, we observe an average bandwidth of 14.09 TBps before it quickly drops to 6.46 TBps."
     # DERIVED: 14.09e12 B/s / 17.2e12 B/s = 0.8192; bandwidth x stream_efficiency = 14.09e12 B/s, the measured value, whichever
     # AMD peak (17.2 or 14.7 TB/s) is right.
     stream_efficiency: 0.8192
+    # F0043. Per-channel fill serialization proxy, using published read-side rate for cache updates.
+    # 64 B × 128 channels × 1e9 ns/s / 17.2e12 B/s. The Infinity Cache is memory-side and stores clean data. https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/white-papers/amd-cdna-3-white-paper.pdf#page=11
+    write_latency_ns: 0.476279
+    # F0041. Additional tier delay: 218.99 ns MALL point − approximately 105 ns L2 plateau.
+    # Chips and Cheese, Testing AMD’s Giant MI300X, Cache and Memory Access.
+    # https://chipsandcheese.com/p/testing-amds-giant-mi300x
+    # https://telegra.ph/file/c78dd8a2b9a25ac7107ff.png
+    latency_ns: 114
     source: "S1 p.9-11, S2 p.1, S7 p.8, S8 p.5 (MI300A, same IOD); S15 p.7 (measured bandwidth)"
     assumptions:
       bandwidth: "AMD sources disagree: S1 (white paper) and S8 (ISCA 2024, MI300A with the same IOD, about 17 TB/s) give 17.2 TB/s, S7 (Hot Chips 2024) gives 14.7 TB/s; 17.2 is used. If 14.7 is right, phases bound by Infinity Cache bandwidth take 17% longer than modelled at stream_efficiency 1.0; with the measured efficiency below, the effective bandwidth is the measured 14.09 TB/s either way. Replace with the figure AMD confirms or a measured Infinity Cache read bandwidth."
@@ -228,7 +362,12 @@ memory:
     # CONFLICT, not used (Hot Chips 2024 overview slide):
     # Q[S7 p.4]: "192 GB HBM3 ... 5.2 TB/s"
     bandwidth: 5.3248TB/s
-    energy_pj_per_bit: null   # REQUIRED-UNKNOWN: not published by AMD
+    # F0007/F0035. Read-path board-envelope proxy: (750 W peak board − 137 W idle) × 1e12 / (8 × bytes/s).
+    # AMD ROCm SPX copy result, 4017 GB/s. https://rocm.blogs.amd.com/software-tools-optimization/compute-memory-modes/README.html
+    # https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/data-sheets/amd-instinct-mi300x-data-sheet.pdf#page=1
+    # https://github.com/hibagus/SC25_AMD_CDNA3_Artifact/tree/e59ad675c954aa97d0e89b75b6a68c99db863daf/data/5_Memory/MI300X/smi/20250404_044511_gpu-latency.csv#L2-L8
+    # Includes board activity outside this memory tier.
+    energy_pj_per_bit: 19.0751805
     scope: per_chip
     location: package_25d
     # HBM data reaches the XCDs through the IOD's Infinity Cache slice for its channel, then the XCD's L2 (S1 p.10 quote
@@ -236,7 +375,7 @@ memory:
     # Q[S1 p.10]: "The AMD Infinity Cache was carefully designed as a shared memory-side cache, meaning that it caches the contents of memory and cannot hold dirty data evicted from a lower level cache."
     # Q[S8 p.5]: "Each of the 128 memory channels is paired with a 2 MB slice of the Infinity Cache (256 MB total). The Infinity Cache acts as a memory-side cache"
     staged_through: [infinity_cache, l2]
-    access_granularity_bytes: null   # REQUIRED-UNKNOWN: burst/line size at the HBM level not published
+    access_granularity_bytes: 32
     random_access_efficiency: null   # REQUIRED-UNKNOWN: not published
     # Peer-reviewed measurement (gpu-stream, full occupancy; scale = one load and one store per element, a copy pattern):
     # Q[S15 p.7]: "The scale kernel (one load, one store) peaks at 4,063 MBps and 4,510 MBps for MI300X and MI325X, respectively"
@@ -257,13 +396,29 @@ memory:
     # Q[S13 Performance Benchmarks]: "BabelStream Command: mpiexec -n 8 wrapper.sh Kernel Threshold (MB/s) Copy ≥ 4,177,285"
     # Q[S13 Performance Benchmarks]: "Performance validation ensures the system meets MI300X specifications."
     stream_efficiency: 0.7630
-    source: "S2 p.1, S1 p.10-11 and p.27, S4, S7 p.4 and p.8, S8 p.5; S15 p.3 and p.7 (measured bandwidth, SC'25); S17 (AMD's measured copy bandwidth, default SPX/NPS1 mode, corroborating the unit); S13 (BabelStream Copy pass threshold)"
+    # F0008. Tier-wide peak issue interval: 32 B × 1e9 ns/s / 5.3248e12 B/s.
+    # 32 B = 32 data wires × BL8 / 8 per HBM3 pseudo-channel (JESD238 pseudo-channel mode). https://studylib.net/doc/28350036/jesd238-hbm3
+    # MI300X bandwidth from 8192 bits × 5.2 GT/s / 8. https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/data-sheets/amd-instinct-mi300x-data-sheet.pdf#page=1
+    indexed_read_issue_ns: 0.006009615
+    # F0031–F0034. Memory CK from MI300X; host-side request/response budget from the compact reference controller.
+    controller_pipeline: {"clock_ghz": 1.3, "request_cycles": 3, "response_cycles": 1, "source": "MI300X memory CK from SC25 Table 1 (1300 MHz). Controller stage budget is the compact LiteDRAM reference path used by noblewoods/presets/fabric/path_timing.yaml: command lookahead, row detection and registered DFI command (3 clocks), then read-valid alignment (1 clock). Host-side surrogate; DRAM command and data timings are separate. https://dl.acm.org/doi/pdf/10.1145/3712285.3759768#page=3 https://github.com/enjoy-digital/litedram/tree/17c5b519091b4b13e53b3df00c9be17f70139ecd/litedram/core"}
+    # F0038. JESD238 Table 12 minimum programmed write latency, WL4. https://studylib.net/doc/28350036/jesd238-hbm3
+    # 4 CK / 1.3 CK/ns = 3.076923 ns to start of write data at the device. MI300X memory CK, https://dl.acm.org/doi/pdf/10.1145/3712285.3759768#page=3
+    write_latency_ns: 3.076923
+    # F0036. Additional tier delay: approximately 350 ns HBM point − 218.99 ns MALL point, rounded to 10 ns.
+    # Chips and Cheese, Testing AMD’s Giant MI300X, Cache and Memory Access.
+    # https://chipsandcheese.com/p/testing-amds-giant-mi300x
+    # https://telegra.ph/file/c78dd8a2b9a25ac7107ff.png
+    latency_ns: 130
+    source: "S2 p.1, S1 p.10-11 and p.27, S4, S7 p.4 and p.8, S8 p.5; S15 p.3 and p.7 (measured bandwidth, SC'25); S17 (AMD's measured copy bandwidth, default SPX/NPS1 mode, corroborating the unit); S13 (BabelStream Copy pass threshold); JEDEC JESD238A §3.1.2 and Table 4 (HBM3 pseudo-channel burst)"
     assumptions:
+      access_granularity_bytes: "A reached HBM3 read or write command transfers 32 data bytes per pseudo-channel (32 DQ × BL8 / 8, excluding ECC). Cache allocation and indexed controller service remain device-specific. JEDEC JESD238A §3.1.2 and Table 4. https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
       capacity: "Binary part (8 HBM3 stacks, 24GB each per S1); S4 and S7 p.8 state 192 GiB while S7 p.4, S1 and S2 write 192 GB. Read as GiB per the project convention (contract d7c04fa): 206.2e9 B, 7.4% more than 192e9 B. Replace with the byte count the driver or runtime reports for one MI300X."
       staged_through: "infinity_cache is listed because the Infinity Cache is a memory-side cache with a 2 MB slice paired with each of the 128 HBM channels (S1, S8), so HBM data reaches the XCDs through it; whether HBM reads that miss are allocated in the slice or bypass its data arrays is not documented. Its 17.2 TB/s exceeds HBM's 5.3248 TB/s, so the extra stage adds energy and time, not a tighter bandwidth limit. Replace when AMD documents the Infinity Cache allocation policy for HBM reads."
       stream_efficiency: "S15 (SC'25, peer-reviewed) prints HBM bandwidth in MBps, which cannot be the unit (4,063 MB/s would be 0.08% of peak); read as GB/s (1e9 B/s), its copy-pattern scale kernel gives 4.063e12 / 5.3248e12 = 0.7630. Read as GiB/s, S15's unit for its theoretical figures (4.84 TBps = 5.3248e12 B/s / 2^40), it would be 0.8193, but that reading puts S15's write-only init kernel (4,884) at 98.5% of peak. AMD's BabelStream Copy pass threshold (S13) implies at least 0.7845, so 0.7630 may be slightly low. Ramulator2 is not used: this is a measured MI300X figure, and a generic Ramulator2 controller cannot stand for MI300X's own controller. Replace with a BabelStream Copy result measured on the target MI300X divided by 5.3248 TB/s."
 links: {}
 package:
+  board_power_rating_w: 750
   # 3D: XCDs hybrid-bonded on top of the IODs; IODs and HBM3 stacks side by side on a silicon interposer (2.5D).
   # Q[S1 p.2]: "The Instinct MI300 Series products integrates up to 8 vertically stacked accelerator complex dies (XCD) and 4 I/O dies (IOD) containing system infrastructure"
   # Q[S1 p.3]: "The Instinct MI300X discrete GPU focuses primarily on accelerator compute and incorporates 8 accelerator complex dies (XCD)."
@@ -273,15 +428,76 @@ package:
   # (S8 describes MI300A; it uses the same IOD design, Q[S8 p.7] below, and S1 builds MI300X from the same XCD/IOD chiplets.)
   # Q[S8 p.7]: "MI300A utilizes the same IOD physical design whether a given IOD has CCDs or XCDs stacked on top."
   kind: 3d
-  # Only a transistor count is published (no die areas); ISSCC 2024 paper 11.1 (AMD) is paywalled and was not read:
-  # Q[S7 p.4]: "153 Billion Transistors in TSMC 5nm | 6nm FinFET"
-  area_mm2: null   # REQUIRED-UNKNOWN: XCD and IOD die areas are not in any fetched AMD source
-  static_power_w: null   # REQUIRED-UNKNOWN: AMD publishes no idle or static power for MI300X (only the 750 W maximum TBP)
+  # Eight physical compute dies, each 110 mm² in the MI300X column of AMD's ISSCC 2026 table.
+  area_mm2: 880
+  # AMD firmware table 3.1, U0915 (S18 p.13): the OAM's Redfish PowerLimitWatts
+  # permits 750 W. The reported effective set point reflects both control paths.
+  power_limit_w: 750
+  # Idle power budget from the SC25 MI300X socket_power column before the latency run ramps up.
+  # https://github.com/hibagus/SC25_AMD_CDNA3_Artifact/tree/e59ad675c954aa97d0e89b75b6a68c99db863daf/data/5_Memory/MI300X/smi/20250404_044511_gpu-latency.csv#L2-L8
+  # 137 W board idle proxy with memory clock at 900 MHz and most XCDs in deep sleep.
   layout: "8 XCDs (TSMC 5nm, 38 active CUs + 4 MiB L2 each), 2 per IOD, hybrid-bonded on 4 IODs (TSMC 6nm; Infinity Cache, HBM3 PHYs, Infinity Fabric); IODs + 8 HBM3 stacks on a silicon interposer"
-  source: "S1 p.2-3, p.10; S8 p.5-7 (MI300A construction, same IOD); S7 p.4"
+  source: "S1 p.2-3, p.10; S8 p.5-7 (MI300A construction, same IOD); S7 p.4; S18 p.13, Table 3.1, U0915 (OAM firmware cap)"
+  assumptions:
+    board_power_rating_w: "AMD Instinct MI300X data sheet p. 1, maximum total board power per OAM. https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/data-sheets/amd-instinct-mi300x-data-sheet.pdf#page=1"
+    area_mm2: >-
+      Asserted aggregate compute-die footprint, 8 x 110 mm², using the MI300X column of
+      AMD's ISSCC 2026 session 2.1 slide 7. The area covers the eight XCDs and excludes the
+      I/O dies, HBM, interposer and substrate. https://studylib.net/doc/29121066/session2-processors#:~:text=110%20mm2
+    power_limit_w: >-
+      Asserted operating setting at the maximum supported OAM firmware cap (S18 p.13, Table 3.1, U0915).
+      The model applies it to sustained step power. An installation with a lower effective Redfish set point
+      requires an override. https://docs.amd.com/api/khub/documents/3EnUXGEgyiGXXGBa_1lPcA/content#page=13
 thermal:
-  max_w_per_mm2: null   # REQUIRED-UNKNOWN: AMD publishes a board power (meta.tdp_w), not a W/mm2 limit
-  source: ""
+  model: w_per_mm2
+  max_w_per_mm2: 0.8522727272727273  # 750 / (8 * 110)
+  source: >-
+    Derived density budget for one MI300X OAM. Divide 750 W maximum total board power, including
+    on-module HBM, by 880 mm² of compute-die area (eight 110 mm² XCDs, excluding I/O dies, HBM,
+    interposer and substrate). Installed cooling capacity is unspecified.
+    AMD MI300X datasheet p. 1
+    (https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/data-sheets/amd-instinct-mi300x-data-sheet.pdf#page=1)
+    and AMD ISSCC 2026 session 2.1 slide 7, MI300X column
+    (https://studylib.net/doc/29121066/session2-processors#:~:text=110%20mm2).
+
+unpublished:
+  memory.lds.leakage_w:
+    source: "https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/white-papers/amd-cdna-3-white-paper.pdf#page=9"
+    scope: "AMD Instinct MI300X 64 KiB LDS per CU. AMD publishes capacity and bandwidth without standby power for this tier."
+  memory.l2.leakage_w:
+    source: "https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/white-papers/amd-cdna-3-white-paper.pdf#page=9"
+    scope: "AMD Instinct MI300X 4 MiB L2 per XCD. AMD publishes capacity and bandwidth without standby power for this tier."
+  memory.infinity_cache.leakage_w:
+    source: "https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/white-papers/amd-cdna-3-white-paper.pdf#page=9"
+    scope: "AMD Instinct MI300X 256 MiB Infinity Cache. AMD publishes capacity and bandwidth without standby power for this tier."
+  memory.hbm3.leakage_w:
+    source: "https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/white-papers/amd-cdna-3-white-paper.pdf#page=9"
+    scope: "AMD Instinct MI300X eight installed HBM3 stacks. AMD publishes capacity and bandwidth without standby power for this tier."
+  package.installed_cost:
+    source: "https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/data-sheets/amd-instinct-mi300x-data-sheet.pdf#page=1"
+    scope: "AMD Instinct MI300X accelerator module. The vendor specifies the module without an acquisition price."
+  memory.hbm3.data_path:
+    source: "https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/white-papers/amd-cdna-3-white-paper.pdf#page=10"
+    scope: "MI300X native HBM3 read-return and write-payload hops between the installed stacks, I/O dies and compute dies, with per-hop service. AMD documents the I/O dies, interconnect and aggregate HBM bandwidth."
+  memory.hbm3.request_path:
+    source: "https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/white-papers/amd-cdna-3-white-paper.pdf#page=10"
+    scope: "MI300X native memory-client-to-HBM3 command hops, request framing and service through the I/O dies to the installed stacks."
+  memory.hbm3.staged_through.infinity_cache.route:
+    source: "https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/white-papers/amd-cdna-3-white-paper.pdf#page=10"
+    scope: "MI300X native HBM3-to-Infinity Cache miss-fill and writeback handoff through the I/O die, including route and service at its endpoints. AMD documents the memory-side cache organization."
+  memory.infinity_cache.controller_pipeline:
+    source: "https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/white-papers/amd-cdna-3-white-paper.pdf#page=10"
+    scope: "MI300X native Infinity Cache controller clock and request, response and write service stages on the I/O die."
+  memory.infinity_cache.data_path:
+    source: "https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/white-papers/amd-cdna-3-white-paper.pdf#page=10"
+    scope: "MI300X native read-return and write-payload route between the I/O-die Infinity Cache and compute dies, including hop-level service. AMD gives the aggregate link and cache bandwidth."
+  memory.infinity_cache.request_path:
+    source: "https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/white-papers/amd-cdna-3-white-paper.pdf#page=10"
+    scope: "MI300X native compute-die-to-Infinity Cache request route, including packet framing and service through the die-to-die links and cache controller."
+  meta.thermal_attribution.link_die_fraction:
+    source: "https://hc2024.hotchips.org/assets/program/conference/day1/23_HC2024.AMD.MI300X.ASmith%28MI300X%29.v1.Final.20240817.pdf"
+    scope: "Instinct MI300X OAM and its Infinity Fabric links. AMD describes the chiplets, I/O dies and interfaces without specifying the share of modeled link and interconnect energy dissipated on the compute dies."
+
 system:
   # Q[S1 p.17]: "uses these seven high-bandwidth and low-latency AMD Infinity Fabric links to form a fully connected 8-GPU system."
   # Q[S3 p.1]: "Our industry-standard-based universal baseboard (UBB 2.0) platform hosts 8 AMD Instinct™ MI300X accelerators"
@@ -304,8 +520,22 @@ system:
     # DERIVED: 7 links (one to each of the 7 peers); chip bandwidth 7 x 64 = 448 GB/s per direction, 896 GB/s both directions,
     #   the same per-chip figure this file documented before the per-link contract
     links_per_chip: 7
-    energy_pj_per_bit: null   # REQUIRED-UNKNOWN: not published by AMD
-    latency_us: null          # REQUIRED-UNKNOWN: not published
+    # F0054. Board-envelope pJ/bit: (750 W peak board − 137 W idle) × 1e12 / (7 × 128e9 B/s × 8).
+    # Uses both directions on seven fully occupied links from AMD MI300X data sheet pp.1–2. Includes other board activity.
+    # https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/data-sheets/amd-instinct-mi300x-data-sheet.pdf#page=1
+    # https://github.com/hibagus/SC25_AMD_CDNA3_Artifact/tree/e59ad675c954aa97d0e89b75b6a68c99db863daf/data/5_Memory/MI300X/smi/20250404_044511_gpu-latency.csv#L2-L8
+    energy_pj_per_bit: 85.5189732
+    # F0056. Startup proxy from AMD validation guide p.35, TransferBench Test 3, Transfer 00.
+    # 1,048,576 B × (1 / 31.992 GB/s measured − 1 / 64 GB/s peak one-way) / 1000.
+    # Covers an endpoint GPU copy with the reverse direction active; removes ideal serialization only.
+    # https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/product-briefs/amd-instinct-mi300x-performance-validation-guide.pdf#page=35
+    # Peak one-way rate is half the 128 GB/s bidirectional rate, AMD MI300X data sheet p.2.
+    # https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/data-sheets/amd-instinct-mi300x-data-sheet.pdf#page=2
+    latency_us: 16.3922
+    # F0055. Teledyne LeCroy Fig.7, p.5: 195 mW measured at the SSD endpoint supply in PCIe L1.2.
+    # Uses one low-power high-speed endpoint as the power proxy for one xGMI port.
+    # https://cdn.teledynelecroy.com/files/appnotes/measuring-pcie-l1-substate-power.pdf#page=5
+    idle_w_per_port: 0.195
     source: "S2 p.1-2, S3 p.1-2, S1 p.15-17, S10 (7 x 128 GB/s bidirectional Infinity Fabric links, fully connected 8-GPU UBB)"
 fusion:
   # Vendor source: AMD's ROCm docs ship FlashAttention-2 (CK and Triton backends) and build it for gfx942 = MI300 series;
@@ -324,6 +554,21 @@ fusion:
   assumptions:
     overlap: "S16 (AMD's CK-Tile FlashAttention-2 write-up) prefetches K and V tiles into LDS, so memory transfers for the next tiles run while the current tile computes; it does not say how much of the memory time is hidden, and S16 shows the forward kernel only. true lets the evaluator overlap attention's memory and compute completely. Replace with an overlap fraction measured with rocprof on the FlashAttention-2 kernel the workload uses."
 meta:
+  installed_hbm:
+    stack_count: 8
+    stack_count_source: "AMD CDNA 3 white paper, MI300X specifications table, p. 24. https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/white-papers/amd-cdna-3-white-paper.pdf#page=24"
+    physical_capacity_bytes_per_stack: 25769803776
+    dq_bits_per_stack: 1024
+    channels_per_stack: 16
+    dq_bits_per_channel: 64
+    data_rate_gt_per_s_per_pin: 5.2
+    geometry_source: "AMD CDNA 3 white paper, pp. 11 and 24 (24 GB per stack, 1024 DQ per stack and 5.2 GT/s). https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/white-papers/amd-cdna-3-white-paper.pdf#page=24 AMD ISCA 2024, p. 5 (128 channels across eight stacks, yielding 16 channels per stack and 64 DQ per channel). https://computermachines.org/joe/publications/pdfs/isca2024_exascale.pdf#page=5"
+    device_protocol:
+      activate_command_ck_cycles: 1.5
+      read_write_command_ck_cycles: 1
+      pseudo_channel_read_write_burst_dq_ui: 8
+      source: "JEDEC JESD238A section 3.1.2 and Tables 30–31 specify HBM3 pseudo-channel burst length and device-bus command occupancy. https://avadocuments2026.com/preview/jedec-jesd238a-2023.pdf#page=19 https://avadocuments2026.com/preview/jedec-jesd238a-2023.pdf#page=49 https://avadocuments2026.com/preview/jedec-jesd238a-2023.pdf#page=50"
+      unpublished: "AMD does not publish the MI300X installed DRAM mode-register settings or programmed request-to-data latency."
   vendor: AMD
   chip: "Instinct MI300X (OAM module)"
   # Q[S2 p.1]: "Lithography 5nm FinFET"
@@ -334,6 +579,9 @@ meta:
   # Q[S2 p.1]: "Maximum TBP 750W"
   # Q[S10 Architecture comparison]: "Max power 750W"
   tdp_w: 750
+  # Board envelope normalized by advertised dense BF16 peak (S2 p.1):
+  # 750 W / (1307.4e12 FLOP/s) = 0.574 pJ per peak FLOP. This is an envelope
+  # comparison that already covers on-package HBM and contributes zero to modeled switching.
   tdp_note: "AMD 'Maximum TBP' (total board power) of the OAM module; the HBM3 stacks are on the package (S1), so they are inside this budget"
   datasheet_peaks:
     # Dense peaks (the second column is 'with sparsity', not modelled).
@@ -376,11 +624,11 @@ meta:
     S15: {title: "B. Hanindhito, B. Patel, Characterizing Performance, Power, and Energy of AMD CDNA3 GPU Family, SC '25, pp. 905-934 (peer-reviewed third-party measurement; PDF pages cited)", kind: paper, url: "https://dl.acm.org/doi/pdf/10.1145/3712285.3759768", retrieved: "2026-12-09", sha256: "b1b7309809c1c41dd24848ee57b4bec4c856a0decc9b5fa1bce3dd9bef0557cb"}
     S17: {title: "AMD ROCm blogs: Deep dive into the MI300 compute and memory partition modes (M. Osama et al., AMD, 2025-02-09)", kind: vendor_blog, url: "https://rocm.blogs.amd.com/software-tools-optimization/compute-memory-modes/README.html", retrieved: "2026-12-09", sha256: "878f220f87136591ae12c48e59e7d8a263bc9d182f179428298f78cc6180d99e"}
     S16: {title: "AMD ROCm blog: From Theory to Kernel: Implement FlashAttention-v2 with CK-Tile (May 2025)", kind: vendor_blog, url: "https://rocm.blogs.amd.com/software-tools-optimization/ck-tile-flash/README.html", retrieved: "2026-12-09", sha256: "cbf4a922a0f0dc1741f32c57b4093eddaf3cc15ba1ab522dbfcfe0d0f4a57541"}
+    S18: {title: "AMD Instinct MI300X Firmware Changes, 58759 v1.0, release 24.14.09", kind: vendor_docs, url: "https://docs.amd.com/api/khub/documents/3EnUXGEgyiGXXGBa_1lPcA/content", retrieved: "2026-12-14", sha256: "93c0c9d910a34b304920dfa91974b074703bf8a2f2960675106dbcef02805c61"}
   omitted:
     - {what: "VGPR register file level", why: "capacity is published (512 KiB per CU, S4; 128 KiB per SIMD x 1216, S7 p.8) but no bandwidth"}
     - {what: "vector L1 data cache level", why: "capacity (32 KiB per CU = 9728 KiB total, S2/S4/S7) and 128 B line (S1 p.9) are published, but no bandwidth figure: S1 only says the path to the core doubled vs CDNA 2. An AMD rocprofiler-compute pull request (ROCm/rocm-systems #17123, not documentation) states a 64 B/clk CU-facing path; unverified, not used"}
     - {what: "scalar L1 and instruction caches, SGPRs", why: "capacities published (16 KiB and 64 KiB per 2 CUs, 12.5 KiB SGPR; S4) but no bandwidth"}
     - {what: "AMD-published per-class vector rates other than FP32/FP64 FMA (add, mul, compare, reduce, convert, rotate, exp, rsqrt, div; any FP16/BF16 rate)", why: "AMD publishes only FLOPS/clock/CU for FP32/FP64 vector; the file's values for these classes are under cu_vector.assumptions.vector_rates (S15 measurements, S6/S14 structure)"}
-    - {what: "package.area_mm2 (XCD and IOD die areas)", why: "not stated in the AMD data sheets, white paper, ROCm docs, Hot Chips 2024 slides or ISCA 2024 paper; ISSCC 2024 paper 11.1 (AMD) is paywalled and was not read. Only 153 billion transistors is published (S7 p.4)"}
-    - {what: "package.static_power_w, launch_overhead_us (both compute units)", why: "AMD publishes no idle/static power and no kernel launch overhead for MI300X"}
-    - {what: "energies (memory pJ/bit, MAC/FLOP energy, Infinity Fabric pJ/bit), latencies, access granularity of LDS/Infinity Cache/HBM", why: "not published by AMD"}
+    - {what: "launch_overhead_us (both compute units)", why: "AMD publishes no kernel launch overhead for MI300X"}
+    - {what: "energies (memory pJ/bit, MAC/FLOP energy, Infinity Fabric pJ/bit), latencies, access granularity of LDS/HBM", why: "not published by AMD"}

@@ -208,7 +208,7 @@
   },
   "power_scope": "compute banks at peak power (every mesh clocked, busiest format active, leakage); other blocks unloaded, as in the OpenROAD assembly"
  },
- "chip_clock_leakage_w": 1.6807018250000002e-06,
+ "chip_clock_leakage_w": 3.37235364e-05,
  "power_grid": {
   "sheet_ohm_sq": [
    1.6071428571428577,
@@ -1164,10 +1164,10 @@
   },
   "power_grid_note": "Worst loaded bank in the uniform periodic VDD sheet. The finite PDNSim hard-macro solve uses tied terminals, actual strap and pad placement and a perimeter ring. The explicit meshes sample idealized phases. Their extrema describe only those examples.",
   "global_route_signal_wire_mm": 79775.20000000017,
-  "clock_tree_wire_mm": 65.25576923076925,
-  "clock_tree_dynamic_w": 0.003696722772144921,
-  "clock_repeater_area_mm2": 7.315e-05,
-  "clock_insertion_delay_ns": 3.4277353187173114,
-  "clock_skew_ns": 0.3421025442943392
+  "clock_tree_wire_mm": 65.25576923076923,
+  "clock_tree_dynamic_w": 0.007604212953987633,
+  "clock_repeater_area_mm2": 0.000753312,
+  "clock_insertion_delay_ns": 3.420708922636665,
+  "clock_skew_ns": 0.36241237180958163
  }
 }

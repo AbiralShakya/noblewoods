@@ -79,6 +79,30 @@ def test_logic_intake_changes_service_for_both_mappers():
             assert slow.operand_ingress["mxu"]["active_bytes_per_s"] == 1e3
 
 
+def test_fused_indexed_read_keeps_its_intake_with_a_tiled_contraction():
+    hw = _hardware(ingress=1e3)
+    projection = gemm("projection", 8, 4, 4, deps=("lookup",))
+    table = Tensor("table", "embedding_table", 2**20, "bf16")
+    idx = Tensor("indices", "activation", 32, "int32", address_index=True)
+    operand = projection.accesses[1].tensor
+    lookup = Op("lookup", "gather", "decode", 0.0, "bf16",
+                (Access(table, read_bytes=operand.bytes), Access(idx, read_bytes=idx.bytes),
+                 Access(operand, write_bytes=operand.bytes)),
+                gather_rows=8, gather_row_bytes=8)
+    fused = [replace(op, fusion_group="gemm_epilogue") for op in (lookup, projection)]
+    for mapper in ("analytic", "accelforge"):
+        options = dict(mapper=mapper, include_latency=False, unit_for={"gather": "mxu"})
+        result, = _evaluate(hw, fused, **options).ops
+        assert result.ops == [lookup.name, projection.name]
+        if mapper == "accelforge":
+            assert projection.name in result.mapping_fallbacks
+        assert result.terms_s["compute:mxu"] == pytest.approx(14e-9)
+        # GEMM reads 96 B, and the lookup reads 64 B of rows plus 32 B of indices.
+        assert result.operand_ingress["mxu"]["bytes"] == 192
+        assert result.terms_s["logic_ingress:mxu"] == pytest.approx(192 / 1e3)
+        assert result.time_s == pytest.approx(192 / 1e3)
+
+
 def test_partial_wave_uses_only_occupied_bank_ports():
     op = gemm("projection", 4, 4, 4)
     report = _evaluate(_hardware(count=4, ingress=4e3), [op]).ops[0]
@@ -337,26 +361,37 @@ def test_design_reports_each_unsupported_operation_beside_the_native_plan(tmp_pa
     assert result["constraints"]["physical_floor"]["seconds"] > 0
 
 
-@pytest.mark.parametrize("cols", [33, 257])
-def test_controller_lanes_charge_the_largest_bank_in_each_wave(tmp_path, monkeypatch, cols):
+@pytest.mark.parametrize(("spill", "pin_panel"), [(False, False), (True, False), (True, True)],
+                         ids=["False", "True", "pinned_two_waves"])
+def test_controller_lanes_charge_the_largest_bank_in_each_wave(tmp_path, monkeypatch, spill, pin_panel):
+    from noblewoods.run import load_hw
+
     config = _design_case(tmp_path)
-    op = gemm("projection", 1, cols, 64)
+    config["hardware"] = {"extends": "fabric_hbm", "clock_domains": {"mode": "shared"}}
+    matrix = load_hw(config["hardware"]).unit("mxu")
+    panel_width = matrix.physical_columns("bf16")
+    cols = panel_width * (matrix.count if spill else 1) + 1
+    k = matrix.shape[0]
+    op = gemm("projection", 1, cols, k)
     save_workload(wl_of([op]), tmp_path / "operations.json")
     config["placement"] = [
         {"tensor": "projection.w", "level": "hbm"},
         {"tensor": "projection.x", "level": "sram"},
         {"tensor": "projection.y", "level": "sram"},
     ]
+    if pin_panel:
+        config["options"]["mapper_options"] = {"constraints": [{"op": op.name, "tile": {"n": panel_width}}]}
     monkeypatch.chdir(tmp_path)
     result = evaluate_config(config, detail=True)
     row = result["report"]["ops"][0]
     route = result["hardware"]["controller_routes"]["logic"]
     rate_per_bank = route["capacity_bytes_per_s"] / (route["lane_count"] // route["lanes_per_bank"])
-    # Each full column panel sends 64 × 32 BF16 weights over its own
-    # bank corridor. For 257 columns, the ninth and final bank also
-    # sends a 64 × 1 panel in a separate wave.
-    assert row["tile_plans"][op.name]["tile"]["n"] == 32
-    bank_bytes = 64 * 32 * 2 + (64 * 2 if cols == 257 else 0)
+    # A Gemmini array can execute two column folds on one bank in a single wave.
+    # With a one-fold tile pinned, the spill column must cross its bank corridor in a second wave.
+    plan = row["tile_plans"][op.name]
+    tile_n = panel_width * (2 if spill and not pin_panel else 1)
+    assert plan["tile"]["n"] == tile_n and plan["waves"] == 1 + pin_panel
+    bank_bytes = k * (tile_n + pin_panel) * 2
     # A 64-bit request crosses the same wire as each 32-byte device burst.
     assert row["terms_s"]["link:logic_controller_to_bank"] == pytest.approx((bank_bytes + bank_bytes / 4) / rate_per_bank)
 
@@ -376,28 +411,91 @@ def test_serial_traffic_sharing_a_staging_tier_charges_each_stream_once():
     assert result.time_s == pytest.approx(192 / 1e3 + 14e-9)
 
 
-def test_derived_dram_and_route_service_match_same_traffic(tmp_path, monkeypatch):
-    config = _design_case(tmp_path)
-    monkeypatch.chdir(tmp_path)
-    report = evaluate_config(config, detail=True)
-    analytic = evaluate_config({**config, "options": {"mapper": "analytic"}}, detail=True)
-    native_op = report["report"]["ops"][0]
-    analytic_op = analytic["report"]["ops"][0]
-    assert native_op["bytes_by_level"] == analytic_op["bytes_by_level"]
-    for term in ("memory:hbm", "link:hbm_attachment"):
-        assert native_op["terms_s"][term] == analytic_op["terms_s"][term]
-    controller = "link:logic_controller_to_bank"
-    # The pool installs eight corridors; this projection activates one.
-    assert native_op["tile_plans"]["projection"]["active_banks"] == 1
-    assert native_op["terms_s"][controller] == pytest.approx(8 * analytic_op["terms_s"][controller])
-    for component, energy in analytic_op["energy_by_component"].items():
-        if not component.startswith("compute:"):
-            assert native_op["energy_by_component"][component] == energy
+@pytest.mark.parametrize("reprice", [True, False], ids=["hotspot", "nominal"])
+@pytest.mark.usefixtures("characterized_test_energy")
+def test_derived_dram_and_route_service_match_same_traffic(tmp_path, monkeypatch, reprice):
+    from noblewoods import backends
+    from noblewoods.clock_domains import COMPONENT_PREFIX, bridge_component
 
-    config["hardware"] = {"extends": "fabric_hbm", "tiers": [
-        {"name": "hbm", "dram_timing_overrides": {"timings_ns": {"tRFC_all": 560}}}]}
-    slower = evaluate_config(config, detail=True)
-    assert slower["report"]["ops"][0]["terms_s"]["memory:hbm"] > native_op["terms_s"]["memory:hbm"]
+    monkeypatch.setattr(backends, "DEFAULT_THERMAL_MODEL", "hotspot" if reprice else None)
+    monkeypatch.setenv("NOBLEWOODS_DEFAULT_THERMAL_MODEL", "hotspot" if reprice else "none")
+    config = _design_case(tmp_path)
+    save_workload(wl_of([gemm("projection", 8, 8, 8)]), tmp_path / "operations.json")
+    monkeypatch.chdir(tmp_path)
+
+    def crossings(result):
+        return {row.get("component") or bridge_component(tuple(row["endpoints"])): row
+                for row in result["results"]["clock_domains"]["crossings"]}
+
+    corridor_work = []
+    for array_count in (None, 1):
+        config["hardware"] = {"extends": "fabric_hbm"}
+        if array_count is not None:
+            config["hardware"]["logic"] = {"array_count": array_count}
+        report = evaluate_config(config, detail=True)
+        analytic = evaluate_config({**config, "options": {"mapper": "analytic"}}, detail=True)
+        native_op = report["report"]["ops"][0]
+        analytic_op = analytic["report"]["ops"][0]
+        assert native_op["bytes_by_level"] == analytic_op["bytes_by_level"]
+        for term in ("memory:hbm", "link:hbm_attachment"):
+            assert native_op["terms_s"][term] > 0
+            assert native_op["terms_s"][term] == analytic_op["terms_s"][term]
+        assert native_op["tile_plans"]["projection"]["active_banks"] == 1
+        controller = "link:logic_controller_to_bank"
+        assert native_op["terms_s"][controller] > 0
+        route = report["hardware"]["controller_routes"]["logic"]
+        bank_count = route["lane_count"] // route["lanes_per_bank"]
+        rank_rate = route["capacity_bytes_per_s"]
+        rate_per_bank = rank_rate / bank_count
+        if array_count is None:
+            assert bank_count == 8
+            assert native_op["terms_s"][controller] == pytest.approx(8 * analytic_op["terms_s"][controller])
+        else:
+            assert bank_count == 1
+            assert native_op["terms_s"][controller] == analytic_op["terms_s"][controller]
+        native_wire_bytes = native_op["terms_s"][controller] * rate_per_bank
+        analytic_wire_bytes = analytic_op["terms_s"][controller] * rank_rate
+        assert native_wire_bytes == pytest.approx(analytic_wire_bytes)
+        corridor_work.append((native_op["bytes_by_level"], native_wire_bytes))
+        # Split logic and clock-crossing handoff internal energy follow each mapping's own solved temperature.
+        # A handoff's words carry the same traffic in both mappings, so at its declared basis, energy over
+        # (1 - w + w r) with w the bridge's word internal fraction and r each run's own ratio, the two agree.
+        # The mappers schedule the array differently, so compute energy is outside this comparison.
+        rows = [crossings(result) for result in (report, analytic)]
+        native_energy, analytic_energy = native_op["energy_by_component"], analytic_op["energy_by_component"]
+        assert native_energy.keys() == analytic_energy.keys()
+        handoffs = {key for key in analytic_energy if key.startswith(COMPONENT_PREFIX)}
+        assert handoffs and handoffs <= rows[0].keys() == rows[1].keys()
+        thermal = [result["constraints"]["thermal"] or {} for result in (report, analytic)]
+        assert thermal[0].get("model") == thermal[1].get("model")
+        if reprice:
+            assert all(detail["model"] == "hotspot" for detail in thermal)
+            assert all(detail["component_service_feedback"]["status"] == "converged" for detail in thermal)
+            ratios = [detail["logic_energy"]["internal_energy_ratio"] for detail in thermal]
+            assert handoffs <= ratios[0].keys() == ratios[1].keys()
+            assert all(any(ratio[key] != 1 for key in handoffs) for ratio in ratios)
+        else:
+            assert all("logic_energy" not in detail for detail in thermal)
+        for key in handoffs:
+            w = rows[0][key]["word_internal_fraction"]
+            assert rows[1][key]["word_internal_fraction"] == w and 0 < w < 1
+            if reprice:
+                assert native_energy[key] / (1 - w + w * ratios[0][key]) == pytest.approx(
+                    analytic_energy[key] / (1 - w + w * ratios[1][key]), rel=1e-12, abs=0), key
+            else:
+                assert native_energy[key] == analytic_energy[key], key
+        for component, energy in analytic_energy.items():
+            if not component.startswith("compute:") and component not in handoffs:
+                assert native_energy[component] == energy
+
+        config["hardware"]["tiers"] = [{"name": "hbm", "dram_timing_overrides": {"timings_ns": {"tRFC_all": 560}}}]
+        slower = evaluate_config(config, detail=True)
+        assert slower["report"]["ops"][0]["terms_s"]["memory:hbm"] > native_op["terms_s"]["memory:hbm"]
+
+    # The same one-panel traffic must take one bank's corridor under either thermal basis.
+    (preset_bytes, preset_wire_bytes), (single_bytes, single_wire_bytes) = corridor_work
+    assert preset_bytes == single_bytes
+    assert preset_wire_bytes == pytest.approx(single_wire_bytes)
 
 
 def _typed_attention(queries, keys, *, depth=16, heads=1, causal=False, offset=0, inplace=False):
@@ -427,6 +525,54 @@ def _typed_attention(queries, keys, *, depth=16, heads=1, causal=False, offset=0
 
 def _external_attention_pins(ops):
     return {a.tensor.name: "dram" for op in ops for a in op.accesses if not a.tensor.transient}
+
+
+def test_joined_ranking_observes_controller_mutation_from_cache_window(tmp_path, monkeypatch):
+    from importlib import import_module
+
+    from noblewoods.cache_traffic import CacheWindow
+    from noblewoods.spec import MemoryLevel
+    from test_native_grouped_attention import _group
+
+    evaluator = import_module("noblewoods.evaluate")
+    hardware = _hardware(count=8, shape=(16, 16), size=65536)
+    matrix, vector = hardware.compute
+    local, dram = hardware.memory
+    controller = {"clock_ghz": 1, "request_cycles": 1, "response_cycles": 1,
+                  "request_bytes": 8, "source": "test controller"}
+    dram = replace(dram, controller_pipeline=controller, request_path=("phy",), latency_ns=2)
+    tagged = MemoryLevel("tagged", 32768, 32e9, 2, kind="cache", access_granularity_bytes=32,
+                         latency_ns=2, stream_efficiency=1, random_access_efficiency=1,
+                         cache=dict(line_bytes=32, ways=1024, banks=1, slices=1, replacement="lru",
+                                    write_policy="write_back", write_allocate=True, inclusivity="non_inclusive",
+                                    next_tier=dram.name))
+    hardware = replace(hardware, compute=[matrix, replace(vector, count=matrix.count)],
+                       memory=[local, tagged, dram])
+    forks = []
+    ranked = []
+
+    class UpdatingWindow(CacheWindow):
+        def fork(self):
+            controller["response_cycles"] += 1
+            forks.append(controller["response_cycles"])
+            return super().fork()
+
+    kernel_terms = evaluator._kernel_terms
+
+    def observe_candidate(hw, kernel, *args, **kwargs):
+        if kernel.fused and not kernel.ops:
+            delays = [stage.delay_s for path in kernel.memory_paths for stage in path.stages
+                      if stage.name == f"{dram.name} controller response"]
+            assert forks and delays
+            assert all(delay == forks[-1] * 1e-9 for delay in delays)
+            ranked.append(forks[-1])
+        return kernel_terms(hw, kernel, *args, **kwargs)
+
+    monkeypatch.setattr(evaluator, "_kernel_terms", observe_candidate)
+    ops = _group(tmp_path, "decode", window=5)
+    _evaluate(hardware, ops, pin=_external_attention_pins(ops),
+              include_latency=True, _cache_window=UpdatingWindow())
+    assert len(set(ranked)) > 1
 
 
 def test_typed_causal_attention_skips_wholly_masked_tiles():

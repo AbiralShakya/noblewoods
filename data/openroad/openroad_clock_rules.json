@@ -1,0 +1,21 @@
+{
+ "source": "OpenROAD 93e80ffb10e39dc3ab0a8aca889c84f5a0ba8e3b, the build in the pinned ORFS image (the chip flow's 4_1_cts.log prints 'OpenROAD 93e80ff'); ORFS platforms/nangate45 of the same image.",
+ "tritoncts": {
+  "buffer": "CLKBUF_X3",
+  "buffer_height_um": 1.4,
+  "char_unit_cell_heights": 10,
+  "char_wirelength_iterations": 4,
+  "slew_steps": 7,
+  "max_slew_steps": 4,
+  "source": "src/cts/src: CtsOptions.h defaults maxSlew_ = 4, slewSteps_ = 7, charWirelengthIterations_ = 4; TechChar.cpp characterization unit = 10 x buffer height, wirelengths 1..charWirelengthIterations units, slew step = buffer max slew / slewSteps, results normalized with ceil after rounding the pin slew to a step; HTreeBuilder.cpp computeMinDelaySegment: a pure-wire segment's output slew is max(segment slew, input slew + 1) and a buffered segment is required once the input slew reaches maxSlew. CLKBUF_X3 SIZE 0.95 BY 1.4 from ORFS platforms/nangate45/lef/NangateOpenCellLibrary.macro.mod.lef (sha256 a43aea339f12a57a63497783e508ba16f3da2dc056d3247dec7d99707c2dedef)."
+ },
+ "resizer": {
+  "signal_layer": "metal3",
+  "signal_r_ohm_per_um": 3.57147,
+  "signal_c_ff_per_um": 0.103981,
+  "length_margin": 0.05,
+  "target_slew_load_cap_factor": 10.0,
+  "target_cell_window": 0.1,
+  "source": "src/rsz/src: Resizer.cc findMaxWireLength (least over the library buffers of the wire length at which one buffered stage on the signal wire RC is as slow as two half stages, input at the target slew), findBufferTargetSlews (each buffer arc driving target_slew_load_cap_factor x its input capacitance, input slew iterated once from zero, averaged per output edge), findTargetLoad (load at which the arc output slew equals the target slew, averaged over arcs), findTargetCell (from a start cell, take a cell whose target load is closer within 10% delay or faster within 10% distance); RepairDesign.cc repairClkNets and repairNetWire (repeaters from the load end every max wire length x (1 - length_margin), each first chosen for the remaining wire and pin load, then resized for the wire and pin it drives). platforms/nangate45/setRC.tcl (sha256 521df813bf4da9d7400df33e3f680c9a328cc720830dbfca1188083741503fa5): set_wire_rc -signal -layer metal3; set_layer_rc metal3 -resistance 3.57147E-03 -capacitance 1.03981E-01."
+ }
+}

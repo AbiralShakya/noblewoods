@@ -93,10 +93,8 @@ commit `9f92256f7a45db6057c809e94fcd224ddad9157a` (both checked), applies
 `PREFIX/hotspot.json` (commit, patch sha256s, binary sha256s, package versions,
 compiler, platform, date, command).
 
-Checked in a fresh `ubuntu:24.04` container (`data/hotspot/install_check.json`): 36 s
-wall for the whole script (apt, clone, two builds of 12-15 s), and both binaries are
-**bit-identical** to the host build (patched sha256 `f72b0a9d...`, upstream
-`e4358b46...`), with identical example3 output. The backend finds the binary through
+`data/hotspot/install_check.json` records a reproducibility check of the build used
+for the archived thermal examples. The backend finds the binary through
 `$NOBLEWOODS_HOTSPOT` or `third_party/hotspot/install/bin/hotspot` and refuses a binary
 whose sha256 is not in the manifest, or the unpatched one.
 
@@ -108,7 +106,7 @@ any of these fields, such as one written by an older script without `tag`, is re
 a message naming the missing fields; rerun `third_party/hotspot/install.sh [PREFIX]` and
 set `NOBLEWOODS_HOTSPOT` to `PREFIX/bin/hotspot`.
 
-Two patches, both small and both checked:
+The installer applies these patches in order.
 
 * **0001 – detailed_3D vertical links (correctness).** Upstream detailed_3D mode links
   vertically adjacent cells through half of each cell's vertical resistance, and for
@@ -127,6 +125,25 @@ Two patches, both small and both checked:
   diagonal pivots preferred, about 3x faster than upstream's defaults. The environment
   variable `HOTSPOT_SLU_UPSTREAM_OPTIONS=1` restores upstream's options;
   `check_solver_options.py` shows identical grids either way.
+* **0003 – SuperLU transient factor reuse.** For a fixed conductance matrix `G`,
+  cell heat capacities `C`, and sample width `h`, the backward-Euler system has
+  matrix `G + C/h` and right-hand side `P + C T_previous/h`. HotSpot factors the
+  matrix once and uses SuperLU's `dgstrs` for every sample with the same matrix.
+  It rebuilds the right-hand side at every sample and invalidates the factors on
+  a change of sample width or a rebuild of the thermal model. Conductivity updates
+  continue to use the declared material curves.
+* **0004 – SuperLU steady factor reuse.** For a fixed thermal grid, HotSpot
+  solves the steady equations `G T = P + P_ambient` with the same SuperLU
+  options for each power trace. It factors `G` on the first trace and applies
+  `dgstrs` to each subsequent right-hand side. The backend starts a fresh
+  session if any rendered non-power input, trace header, solver setting, or
+  executable or linked-library identity changes. Each trace uses the original
+  HotSpot power mapping and output routines. The same solver budget applies
+  to each request.
+
+Run the installer again to enable steady reuse. Its manifest authenticates the
+four-patch build. Existing two- and three-patch builds remain supported, and carry
+their own executable and patch hashes in result provenance.
 
 Patch 0001 is checked for the configuration the backend generates (secondary path off,
 no microchannels; both are fixed in `stack.config` / on the command line). Code reading
@@ -281,6 +298,18 @@ limits from the design. Use `thermal.ambient_c` to set the inlet explicitly. A f
 named boundary and a declared floorplan can be used together. Layer and die names are
 validated before the solver starts.
 
+The generated stack uses the declared junction limits or the modeling boundary in
+`noblewoods/presets/fabric/thermal.yaml`. The same geometry and limit validation is
+available without running the solver through `HotSpotThermal.validate_stack`.
+With aggregate package idle power, `package.static_on_die_fraction` identifies
+the portion dissipated by the logic die. Under
+`meta.thermal_attribution.package_static_residual`, declare where the rest is
+dissipated in `destinations` and cite the characterization or derivation in
+`source`. Use a placed non-logic
+thermal key, `off_stack`, or a mapping of these keys to fractions summing to one.
+The wafer model accepts `off_stack` for heat outside its reticles. All of the
+idle power still counts toward the installed electrical supply load.
+
 Zoned wafer studies declare `hardware.cooling.wafer_zones`. Each zone provides reticle
 rows, an inlet upper budget, and area-normalized through-plane resistance. The reduced
 model reports placed stitch and gateway heat and the steady reticle temperature envelope.
@@ -362,8 +391,13 @@ every host and load reaches the same verdict. Each requested solve is charged th
 for its mesh along a power law through two measured anchors of the generated `fabric_hbm`
 package (57 layers plus spreader and sink) with HotSpot 7.0 on idle 8-core cluster nodes: the
 32 x 32 mesh (60,416 cells) at a median 4.5 s over 96 solves and the 64 x 64 mesh (241,664
-cells) at 133 s. One assessment, including its feedback and clock search, may charge 180
-projected solver seconds, and a mesh above 350,000 cells is refused before it runs. An explicit
+cells) at 133 s. One package assessment, including its feedback and clock search, may charge 180
+projected solver seconds. The budget is per package assessment: the component and logic
+temperature repricing loop runs up to 6 trials plus the final pricing, so up to 7 assessments
+of 180 s each. When the clock search rejects trials (at most 8 of its 9), each rejected trial is
+repriced by its own loop of up to 6 assessments, so one evaluation takes at most 6 + 8 x 6 + 1 = 55
+assessments of 180 s each, unless the caller passes one budget for all of them (as a parameter
+sensitivity replay does). A mesh above 350,000 cells is refused before it runs. An explicit
 sensitivity request has a separate budget of 3,000 projected solver seconds across the thermal
 default matrix, with up to 1,800 per replay case for leakage iteration on the finer mesh. It
 runs up to two independent replays at once and starts the finest-grid case first. A refused or
@@ -374,57 +408,12 @@ address space and output file size.
 
 ### Mesh resolution of the default thermal model
 
-The default package mesh stays at `grid_short_side: 16` (a 32 x 32 square grid over the
-sink footprint for the examples). The table gives the largest change of any reported junction,
-block or layer temperature for every example with a HotSpot package. Each column is compared
-with exact 32 x 32 solves at the same settings. The first column halves the short side, which
-gives a 16 x 16 grid. The second keeps 32 x 32 and answers leakage iterations through
-superposition. A 16 x 16 grid moves results by up to 1.6 C, above the 0.1 C tolerance, so the
-default mesh is unchanged. Superposition stays within 0.010 C on every example. Hottest-cell
-coordinates can move between cells whose temperatures tie at the printed 0.01 K. Leakage watts
-move by at most 4e-5 relative. Examples whose exact 32 x 32 run exceeds 15 minutes
-(`serving/mixed_traffic`, `serving/request_distribution`, `serving/long_context_128k`,
-`serving/long_context_1m`) are not in the table. Neither is `design/wafer_decode`, which stops
-before its thermal assessment.
-
-| example | 16 x 16 mesh, max change (C) | 32 x 32 superposed, max change (C) |
-|---|---|---|
-| `design/carrier_hbm_decode` | 1.575 | 0.010 |
-| `design/causal_attention` | 0.606 | 0.008 |
-| `design/clock_domains` | 0.056 | 0.006 |
-| `design/direct_dram_decode` | 0.628 | 0.006 |
-| `design/endpoint_range` | 0.596 | 0.009 |
-| `design/hbm_decode` | 0.082 | 0.008 |
-| `design/hbm_floorplan_decode` | 1.029 | 0.007 |
-| `design/hbm_floorplan_fast_bus_decode` | 1.032 | 0.000 |
-| `design/hbm_mapping_decode` | 0.606 | 0.008 |
-| `design/hbm_poor_floorplan_decode` | 0.369 | 0.008 |
-| `design/hbm_poor_floorplan_fast_bus_decode` | 0.414 | 0.008 |
-| `design/hbm_striping` | 0.596 | 0.008 |
-| `design/hbm_temperature_refresh` | 0.364 | 0.009 |
-| `design/host_dispatch` | 0.606 | 0.007 |
-| `design/inkling_2_mini_decode` | 0.082 | 0.008 |
-| `design/inkling_2_mini_prefill` | 0.120 | 0.008 |
-| `design/layer_pipeline_decode` | 1.143 | 0.009 |
-| `design/leaf_spine_network` | 0.051 | 0.005 |
-| `design/lpddr_controller` | 0.221 | 0.008 |
-| `design/lpddr_prefill` | 0.221 | 0.008 |
-| `design/marginal_switch` | 0.074 | 0.009 |
-| `design/on_die_tagged_cache` | 0.074 | 0.006 |
-| `design/package_network` | 0.043 | 0.006 |
-| `design/package_scaleup_decode` | 1.123 | 0.009 |
-| `design/power_delivery` | 0.162 | 0.008 |
-| `design/qwen3_8b_decode` | 0.080 | 0.008 |
-| `design/qwen3_8b_prefill` | 0.172 | 0.009 |
-| `design/qwen4_35b_a3b_decode` | 0.082 | 0.008 |
-| `design/qwen4_35b_a3b_prefill` | 0.113 | 0.008 |
-| `design/sram_mesh_decode` | 0.055 | 0.007 |
-| `design/sram_striping` | 0.606 | 0.007 |
-| `design/staged_hbm_decode` | 0.666 | 0.009 |
-| `serving/attention_ffn` | 0.606 | 0.007 |
-| `serving/decode` | 0.596 | 0.008 |
-| `serving/prefill_decode` | 1.015 | 0.009 |
-| `serving/speculative` | 0.609 | 0.009 |
+The default package mesh is `grid_short_side: 16` (a 32 x 32 square grid over the sink
+footprint for the examples). Leakage iterations at that mesh are answered through
+superposition. `tests/test_backend_hotspot.py::test_superposed_steady_matches_exact_solves`
+checks superposed layer maxima and every grid cell against exact solves of the same stack
+to within two printed grids (0.011 C). No committed generator compares mesh resolutions per
+example, so this guide gives no per-example mesh-change figures.
 
 The package assessment reports `grid_evaluations`, the number of successful grid requests
 across its package groups. Each steady conductivity step counts once, and a transient trace
@@ -446,10 +435,26 @@ the reticle's entire mapped load in one tile and omitting lateral cooling there.
 bound describes the stated uniform deposition within each tile. It does not resolve
 heat concentration inside a tile.
 
+The wafer preset uses `source_tiles_per_reticle: striped_banks`. Each tile
+has one compute bank and the same share of compute leakage. For a tier with
+B identical SRAM bank groups in T tiles, at most ceil(B/T) groups occupy one
+tile. Their leakage share is at most ceil(B/T)/B. The bound concentrates all
+other power, including traffic and gateway heat, on that same tile. This
+placement assumption changes the peak temperature bound only. The full reticle
+power still enters the wafer energy ledger.
+
 ## Scheduled package transients
 
-Run `noblewoods design examples/design/hbm_transient.yaml --json-out thermal.json`
-for a hypothetical silicon-interposer package with placed arrays and SRAM,
+Install the three-patch build on Ubuntu 24.04 and run the reference design from
+the repository root.
+
+```sh
+third_party/hotspot/install.sh
+NOBLEWOODS_HOTSPOT="$PWD/third_party/hotspot/install/bin/hotspot" \
+  noblewoods design examples/design/hbm_transient.yaml --json-out thermal.json
+```
+
+This example models a hypothetical silicon-interposer package with placed arrays and SRAM,
 HBM, an indium interface and copper heat-removal plates. The example declares
 ideal indium contacts and the same package geometry and cooling budgets as
 the generated stack. The example's eight-cell short-side mesh is suitable

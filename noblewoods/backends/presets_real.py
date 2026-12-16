@@ -70,7 +70,8 @@ def required_inputs(name_or_raw) -> List[str]:
     return out
 
 
-def _merge(base: Dict[str, Any], over: Dict[str, Any], path: str, changed: List[str]) -> None:
+def _merge(base: Dict[str, Any], over: Dict[str, Any], path: str, changed: List[str],
+           unpublished: Dict[str, Any]) -> None:
     for k, v in over.items():
         here = f"{path}.{k}" if path else k
         if not path and k not in {"compute", "memory", "name", "tech", "links", "package", "thermal",
@@ -84,12 +85,15 @@ def _merge(base: Dict[str, Any], over: Dict[str, Any], path: str, changed: List[
                 if rname not in by_name:
                     raise KeyError(f"override {here}.{rname}: preset has no such {k} entry; "
                                    f"have {sorted(by_name)} (add new units/levels by copying the YAML)")
-                _merge(by_name[rname], rover, f"{here}.{rname}", changed)
+                _merge(by_name[rname], rover, f"{here}.{rname}", changed, unpublished)
         elif isinstance(v, dict) and isinstance(base.get(k), dict):
-            _merge(base[k], v, here, changed)
+            _merge(base[k], v, here, changed, unpublished)
         else:
             base[k] = copy.deepcopy(v)
             changed.append(here)
+            # Explicit nulls retain the vendor disclosure.
+            if v is not None:
+                unpublished.pop(here, None)
 
 
 def load(name: str, overrides: Optional[Dict[str, Any]] = None, override_source: str = "") -> HardwareSpec:
@@ -101,7 +105,7 @@ def load(name: str, overrides: Optional[Dict[str, Any]] = None, override_source:
     if overrides:
         if not isinstance(override_source, str) or not override_source.strip():
             raise ValueError("override_source is required: say where the overriding values come from")
-        _merge(d, overrides, "", changed)
+        _merge(d, overrides, "", changed, d.get("unpublished", {}))
         d.setdefault("meta", {})["overrides"] = {"fields": changed, "source": override_source}
     try:
         from noblewoods.hardware_provenance import preset_evidence

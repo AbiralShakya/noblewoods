@@ -15,8 +15,9 @@ from noblewoods.evaluate import evaluate
 from noblewoods.ir import Access, Op, Tensor, Workload
 from noblewoods.physical_floor import BoundaryCredit, StageFloor, Traffic, boundary_credit
 from noblewoods.spec import ComputeUnit, HardwareSpec, LinkModel, MemoryLevel
+from noblewoods.thermal_leakage import logic_curve
 
-pytestmark = pytest.mark.usefixtures("hotspot_default")
+pytestmark = pytest.mark.usefixtures("board_test_transport", "hotspot_default")
 
 
 DESIGNS = Path(__file__).resolve().parents[1] / "examples" / "design"
@@ -344,51 +345,72 @@ def test_smith_cut_can_be_bypassed_or_have_in_stage_operand_producer():
 
 # Status of each shipped example on the HotSpot path: feasibility, metrics scope
 # and thermal status. A change in any of them must be a stated model change.
-# A design that states no thermal.max_w_per_mm2 publishes the default-path record
-# {model w_per_mm2, status 'unchecked', reason} (04cb67d5) instead of no record.
+# With DRAM device energy and lane standby and DQ power counted, most designs
+# have complete package power and are checked against the junction limit.
+# Designs that still lack a package power input keep nominal service timing
+# and must name the missing input.
+NOMINAL = ("feasible", "nominal timing at stated service ceilings", "unchecked")
+ESTIMATED = ("feasible", "estimated", "within modeled junction limit")
+# Package power is complete, but timing still rests on a stated service ceiling.
+CHECKED_NOMINAL = ("feasible", "nominal timing at stated service ceilings", "within modeled junction limit")
 EXPECTED_STATUS = {
-    'carrier_hbm_decode': ('feasible', 'estimated', 'within modeled junction limit'),
-    'causal_attention': ('feasible', 'estimated', 'within modeled junction limit'),
-    'clock_domains': ('feasible', 'estimated', 'within modeled junction limit'),
-    'direct_dram_decode': ('feasible', 'estimated', 'within modeled junction limit'),
-    'endpoint_range': ('feasible', 'estimated', 'within modeled junction limit'),
-    'fullstack_reference': ("unverified", None, None),
-    'hbm_decode': ('feasible', 'estimated', 'within modeled junction limit'),
-    'hbm_floorplan_decode': ('feasible', 'estimated', 'within modeled junction limit'),
-    'hbm_floorplan_fast_bus_decode': ('feasible', 'estimated', 'within modeled junction limit'),
-    'hbm_mapping_decode': ('feasible', 'estimated', 'within modeled junction limit'),
-    'hbm_poor_floorplan_decode': ('feasible', 'estimated', 'within modeled junction limit'),
-    'hbm_poor_floorplan_fast_bus_decode': ('feasible', 'estimated', 'within modeled junction limit'),
-    'hbm_striping': ('feasible', 'estimated', 'within modeled junction limit'),
-    'hbm_temperature_refresh': ('feasible', 'estimated', 'within modeled junction limit'),
-    'hbm_transient': ('infeasible', 'nominal counterfactual', 'within modeled junction limit'),
-    'host_dispatch': ('feasible', 'estimated', 'within modeled junction limit'),
-    'inkling_2_mini_decode': ('feasible', 'estimated', 'within modeled junction limit'),
-    'inkling_2_mini_prefill': ('feasible', 'estimated', 'within modeled junction limit'),
-    'layer_pipeline_decode': ('unverified', 'unqualified thermal schedule', 'unqualified routed schedule'),
+    'board_endpoint_range': CHECKED_NOMINAL,
+    'carrier_hbm_decode': ESTIMATED,
+    'causal_attention': ESTIMATED,
+    'clock_domains': ESTIMATED,
+    'direct_dram_decode': ESTIMATED,
+    'fullstack_reference': ('feasible', 'assumed package boundary', None),
+    'hbm_decode': ESTIMATED,
+    'hbm_floorplan_decode': ESTIMATED,
+    'hbm_floorplan_fast_bus_decode': ESTIMATED,
+    'hbm_mapping_decode': ESTIMATED,
+    'hbm_poor_floorplan_decode': ESTIMATED,
+    'hbm_poor_floorplan_fast_bus_decode': ESTIMATED,
+    'hbm_striping': ESTIMATED,
+    'hbm_temperature_refresh': ESTIMATED,
+    'hbm_transient': ESTIMATED,
+    'host_dispatch': ESTIMATED,
+    'inkling_2_mini_decode': ESTIMATED,
+    'inkling_2_mini_prefill': ESTIMATED,
+    'layer_pipeline_decode': ('feasible', 'assumed package boundary', 'assumed package boundary'),
     'leaf_spine_network': ('feasible', 'conditional package-network estimate', 'within modeled junction limit'),
-    'lpddr_controller': ('feasible', 'estimated', 'within modeled junction limit'),
-    'lpddr_prefill': ('feasible', 'estimated', 'within modeled junction limit'),
-    'marginal_switch': ('feasible', 'estimated', 'within modeled junction limit'),
-    'network_pair_legacy': ('feasible', 'nominal timing at stated service ceilings', 'unchecked'),
-    'network_pair_named': ('feasible', 'nominal timing at stated service ceilings', 'unchecked'),
-    'on_die_tagged_cache': ('feasible', 'estimated', 'within modeled junction limit'),
+    'lpddr_controller': ESTIMATED,
+    'lpddr_prefill': ESTIMATED,
+    'marginal_switch': ESTIMATED,
+    # Stated power-density envelopes check these dies without a junction model.
+    'network_pair_legacy': ('feasible', 'estimated', None),
+    'network_pair_named': ('feasible', 'conditional package-network estimate', None),
+    'on_die_tagged_cache': ESTIMATED,
     'package_network': ('feasible', 'conditional package-network estimate', 'within modeled junction limit'),
-    'package_scaleup_decode': ('feasible', 'estimated', 'within modeled junction limit'),
-    'power_delivery': ('feasible', 'estimated', 'within modeled junction limit'),
-    'qwen3_8b_decode': ('feasible', 'estimated', 'within modeled junction limit'),
-    'qwen3_8b_prefill': ('feasible', 'estimated', 'within modeled junction limit'),
-    'qwen4_35b_a3b_decode': ('feasible', 'estimated', 'within modeled junction limit'),
-    'qwen4_35b_a3b_prefill': ('feasible', 'estimated', 'within modeled junction limit'),
-    'rate_a100_attention': ('feasible', 'nominal timing at stated service ceilings', 'unchecked'),
-    'rate_attention': ('feasible', 'nominal timing at stated service ceilings', 'unchecked'),
-    'rate_h200_attention': ('feasible', 'nominal timing at stated service ceilings', 'unchecked'),
-    'rate_mixed_attention': ('feasible', 'nominal timing at stated service ceilings', 'unchecked'),
-    'sram_mesh_decode': ('unverified', 'unqualified thermal schedule', 'unqualified routed schedule'),
-    'sram_striping': ('feasible', 'estimated', 'within modeled junction limit'),
-    'staged_hbm_decode': ('feasible', 'estimated', 'within modeled junction limit'),
+    'package_scaleup_decode': ESTIMATED,
+    'power_delivery': ESTIMATED,
+    'qwen3_8b_decode': ESTIMATED,
+    'qwen3_8b_prefill': ESTIMATED,
+    'qwen4_35b_a3b_decode': ESTIMATED,
+    'qwen4_35b_a3b_prefill': ESTIMATED,
+    'rate_a100_attention': ('feasible', 'estimated', None),
+    'rate_attention': ('feasible', 'estimated', None),
+    'rate_h200_attention': ('feasible', 'estimated', None),
+    'rate_mixed_attention': ESTIMATED,
+    'sram_mesh_decode': ('feasible', 'assumed package boundary', 'assumed package boundary'),
+    'sram_striping': ESTIMATED,
+    'staged_hbm_decode': ESTIMATED,
     'transformer_training': ('feasible', 'estimated', None),
-    'wafer_decode': ('feasible', 'estimated', 'within modeled junction limit'),
+    'vector_bank': ESTIMATED,
+    'wafer_decode': ESTIMATED,
+    'fabric_speculative_decode': ESTIMATED,
+    'hbm_decode_llama3b': ESTIMATED,
+    'intel_gaudi3_decode': NOMINAL,
+    'rate_cerebras_wse3_attention': NOMINAL,
+    'rate_groq_tsp_attention': NOMINAL,
+    'tenstorrent_wormhole_n150_decode': NOMINAL,
+    'aws_trainium2_decode': ('unverified', 'partial', None),
+    # Thermal is excluded by the caller, so the throughput is a labeled counterfactual.
+    'hbm_decode_marginal': ('feasible', 'nominal counterfactual', 'counterfactual: thermal excluded'),
+}
+# Infeasible examples and the condition each must name.
+INFEASIBLE_BECAUSE = {
+    'hbm_transient': "copper links logic_controller_to_bank cannot hold the installed lane rate",
 }
 
 
@@ -406,29 +428,104 @@ def _floor_is_bounded(result, stem):
     assert metrics["feasible"] is not False or metrics["infeasibility_reasons"]
     assert metrics["metrics_scope"] == scope
     assert (constraints.get("thermal") or {}).get("status") == thermal
+    if result.get("kind") == "partial":
+        assert metrics["tokens_per_s"] is None and metrics["system_energy_j"] is None
+        assert metrics["chip_energy_j"] is None and metrics.get("tokens_per_j") is None
+        assert status == "unverified" and metrics["step_time_s"] is None
+        assert constraints["indexed_gathers"] and constraints["unpriced_operations"]
+        assert constraints["memory_completion"]["missing"]
+        return
     if status == "unverified":
         assert metrics["tokens_per_s"] is None and metrics["tokens_per_j"] is None
+    else:
+        assert metrics["tokens_per_s"] > 0
+    if status == "infeasible":
+        assert any(INFEASIBLE_BECAUSE[stem] in reason for reason in metrics["infeasibility_reasons"])
+    if thermal == "unchecked":
+        # The record names the package input that keeps the junction check from running.
+        assert re.search(r"missing |not stated", constraints["thermal"]["reason"])
+    if thermal == "within modeled junction limit":
+        # A checked junction needs complete package power, so energy per token is reported.
+        assert constraints["thermal"]["margin_c"] > 0
+        assert metrics["tokens_per_j"] > 0
+    if scope == "estimated":
+        assert metrics["tokens_per_j"] > 0
     stages = constraints.get("stage_constraints") or [
         {"constraints": constraints, "seconds": result["results"]["step_time_s"]},
     ]
     for stage in stages:
-        floor = stage["constraints"]["physical_floor"]["seconds"]
-        assert 0 < floor <= stage["seconds"]
+        record = stage["constraints"]["physical_floor"]
+        floor = record["seconds"]
+        if stem in {"rate_cerebras_wse3_attention", "rate_groq_tsp_attention", "tenstorrent_wormhole_n150_decode"}:
+            assert floor is None
+            assert all(row["seconds"] is None for row in record.get("resources", {}).values())
+            assert stage["seconds"] > 0
+        else:
+            assert 0 < floor <= stage["seconds"]
+            # The reported floor is the binding resource's own interval.
+            limiter = record["resources"][record["limiting_resource"]]
+            assert limiter["seconds"] == pytest.approx(floor)
 
 
 @pytest.mark.parametrize("design", [
     path for path in sorted(DESIGNS.glob("*.yaml")) if path not in LARGE_FLOOR_DESIGNS
-], ids=lambda p: p.stem)
-@pytest.mark.usefixtures("compact_package_mesh")
-def test_physical_floor_is_at_most_evaluated_design_time(design):
-    _floor_is_bounded(evaluate_config(design), design.stem)
+] + [Path(__file__).parent / "fixtures/board_endpoint_range.yaml"], ids=lambda p: p.stem)
+def test_physical_floor_is_at_most_evaluated_design_time(design, request):
+    if design.stem != "hbm_transient":
+        request.getfixturevalue("compact_package_mesh")
+    result = evaluate_config(design)
+    _floor_is_bounded(result, design.stem)
+    if design.stem == "hbm_transient":
+        copper = result["constraints"]["thermal"]["copper_links"]
+        assert copper["policy"] == "throttle"
+        assert "logic_controller_to_bank" in copper["links_below_installed_rate"]
+        for row in copper["routes"]:
+            assert row["lane_rate_gbps"] == min(row["installed_lane_rate_gbps"], row["sustainable_lane_rate_gbps"])
+
+
+def test_fixed_copper_rate_rejects_the_same_hot_route():
+    config = yaml.safe_load((DESIGNS / "hbm_transient.yaml").read_text())
+    config["hardware"]["thermal"]["policy"] = "reject"
+    result = evaluate_config(config, config_dir=DESIGNS)
+    thermal = result["constraints"]["thermal"]
+    assert thermal["margin_c"] > 0
+    assert thermal["copper_links"]["status"] == "infeasible lane rate"
+    assert result["results"]["feasible"] is False
+    assert any(INFEASIBLE_BECAUSE["hbm_transient"] in reason for reason in result["results"]["infeasibility_reasons"])
 
 
 @pytest.mark.parametrize("design", sorted(LARGE_FLOOR_DESIGNS), ids=lambda p: p.stem)
 @pytest.mark.usefixtures("compact_package_mesh")
 def test_compact_physical_floor_is_at_most_evaluated_design_time(design):
     config = compact_prefill(design) if long_prefill(design) else compact_decode(design)
-    _floor_is_bounded(evaluate_config(config), design.stem)
+    result = evaluate_config(config)
+    _floor_is_bounded(result, design.stem)
+    if design.stem == "wafer_decode":
+        from noblewoods.presets import preset_path
+
+        thermal = result["constraints"]["thermal"]
+        assert thermal["margin_c"] > 0
+        assert set(thermal["junction_bound"]["placement_by_reticle"].values()) == {"striped_banks"}
+        # Concentrating the full reticle load into one compute tile exceeds the sampled range.
+        cooling = yaml.safe_load(preset_path("fabric_wafer_sram").read_text())["cooling"]
+        for zone in cooling["wafer_zones"]:
+            zone["source_tiles_per_reticle"] = "compute_banks"
+        config["hardware"] = {
+            "extends": "fabric_wafer_sram", "cooling": cooling,
+            "asserted": {
+                f"links.fabric_between.{field}": {
+                    "value": value, "scope": "links.fabric_between", "source": "Synthetic wafer thermal test link."
+                }
+                for field, value in (("energy_pj_per_bit", 1.0), ("activity", 0.5), ("leakage_w_per_lane", 1e-6))
+            },
+        }
+        result = evaluate_config(config)
+        assert result["results"]["feasible"] is False
+        assert result["constraints"]["thermal"]["status"] == "outside leakage characterization"
+        # The installed clocked banks heat the wafer even for the compact decode.
+        # The conservative bank-tile envelope extends past the sampled leakage range.
+        points, _, _ = logic_curve()
+        assert result["constraints"]["thermal"]["junction_temperature_upper_c"] > points[-1][0]
 
 
 def test_console_and_json_use_the_same_stage_floor(tmp_path, capsys, compact_package_mesh):
@@ -438,7 +535,7 @@ def test_console_and_json_use_the_same_stage_floor(tmp_path, capsys, compact_pac
     console = capsys.readouterr().out
     data = json.loads(result_file.read_text())
     floor = data["constraints"]["physical_floor"]
-    displayed = re.search(r"Physical floor ([\d.e+-]+) s per call \(([^)]*\)[^)]*)\)", console)
+    displayed = re.search(r"Physical floor ([\d.e+-]+) s per call \(([^\n]*)\)$", console, re.MULTILINE)
     assert float(displayed[1]) == pytest.approx(floor["seconds"], rel=1e-8)
     assert displayed[2].endswith(floor["resources"][floor["limiting_resource"]]["direction"])
     for path in floor["weight_delivery"]:
@@ -457,7 +554,7 @@ def check_serving_transfer_floor(tmp_path, capsys, model):
                                                      "batch": 1, "context": 8, "parallelism": {"tp": 2}}}
             for name, phase in (("prepare", "prefill"), ("generate", "decode"))
         ],
-        "links": {"payload": {"attachment": "scaleup_board", "lanes": 8, "lane_gbps": 45}},
+        "links": {"payload": {"attachment": "test_board_transport", "lanes": 8, "lane_gbps": 45}},
         "transfers": [{"from": "prepare", "to": "generate", "tensor": "kv_cache", "link": "payload", "overlap": True}],
         "schedule": {"policy": "pipeline"},
     }

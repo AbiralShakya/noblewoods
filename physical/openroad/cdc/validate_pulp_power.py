@@ -232,6 +232,28 @@ def interpolate(table, slew):
     return ys[lo] + (ys[hi] - ys[lo]) * (slew - xs[lo]) / (xs[hi] - xs[lo])
 
 
+def clock_edge_power_bounds(clock, transition_count, rise, fall, tables, window, name):
+    """Bound CK internal power over reset-inactive data states at the measured slews."""
+    counts = len(clock.rises), len(clock.falls)
+    require(transition_count == sum(counts),
+            f"{name}: raw flop clock activity disagrees with its port clock (CK edge count mismatch)")
+    extrema = []
+    for edge, slew in enumerate((rise, fall)):
+        require(math.isfinite(slew) and slew > 0, f"{name}: invalid measured CK slew")
+        energies = [interpolate(state[edge], slew) for state in tables.values()]
+        extrema.append((min(energies), max(energies)))
+    # Each Liberty edge energy is in fJ. The capture duration is in ps.
+    return tuple(math.fsum(count * energy for count, energy in zip(counts, bound)) * 1e-3 / window
+                 for bound in zip(*extrema))
+
+
+def gross_energy_j(sample):
+    dynamic, leakage, window = (sample[key] for key in ("dynamic_w", "leakage_w", "window_ps"))
+    require(all(math.isfinite(value) and value >= 0 for value in (dynamic, leakage))
+            and type(window) is int and window > 0, "Invalid gross state estimate")
+    return (dynamic + leakage) * window * 1e-12
+
+
 def flop_state(clock, signals, start, end):
     """Count joint dwell and sample the settled pre-edge state at each clock edge."""
     dwell, edge_counts = defaultdict(int), defaultdict(int)
@@ -385,6 +407,7 @@ def flop_power(directory, label, liberty, route, bits, depth, write_ps, read_ps,
     ck_report = sta_clock_power(directory / f"{label}-detail.txt", flops)
     clock_ids, flop_domain, origins, totals = {}, defaultdict(int), defaultdict(int), defaultdict(float)
     ck_rows = []
+    ck_bounds = []
     for name, (ck, *signals) in pins.items():
         if ck not in clock_ids:
             matches = [side for side in clocks if events[ck] == ports[side]]
@@ -392,10 +415,10 @@ def flop_power(directory, label, liberty, route, bits, depth, write_ps, read_ps,
             clock_ids[ck] = matches[0]
         side = clock_ids[ck]
         clk = clocks[side]
-        require(transitions[ck][0] == len(clk.rises) + len(clk.falls),
-                f"{name}: raw flop clock activity disagrees with its port clock")
         flop_domain[side] += 1
         rise, fall, *activity = sta_rows[name]
+        rise_slew, fall_slew = float(rise), float(fall)
+        ck_bounds.append(clock_edge_power_bounds(clk, transitions[ck][0], rise_slew, fall_slew, tables, window, name))
         require(len(activity) == 3 * len(FLOP_PINS), f"{name}: incomplete effective STA pin activity")
         origin = activity[2]
         origins[origin] += 1
@@ -418,8 +441,8 @@ def flop_power(directory, label, liberty, route, bits, depth, write_ps, read_ps,
             q_prob = q_high if q else 1 - q_high
             weight = (d_high if d else 1 - d_high) * q_prob ** 2
             marginal_mass += weight
-            rise_e = interpolate(tables[d, q][0], float(rise))
-            fall_e = interpolate(tables[d, q][1], float(fall))
+            rise_e = interpolate(tables[d, q][0], rise_slew)
+            fall_e = interpolate(tables[d, q][1], fall_slew)
             average_e = (rise_e + fall_e) / 2
             joint = (dwell[0, d, q] + dwell[1, d, q]) / window
             marginal_power += 1e-15 * expected_density * weight * average_e
@@ -447,6 +470,8 @@ def flop_power(directory, label, liberty, route, bits, depth, write_ps, read_ps,
             "Reported instance power inventory differs from the routed leaf cells")
     check_power_table(log, sample, instances)
     sample.update(flop_clock_domains=dict(flop_domain), sta_flop_clock_origins=dict(origins), **totals)
+    sample["ck_internal_w_bounds"] = [math.fsum(bound) for bound in zip(*ck_bounds)]
+    sample["gross_energy_j"] = gross_energy_j(sample)
     sample["sample"] = label
     sample["identity"] = {
         "bits": bits, "storage_depth": depth, "write_period_ps": write_ps, "read_period_ps": read_ps,

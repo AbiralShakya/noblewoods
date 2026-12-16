@@ -6,6 +6,7 @@ w_per_mm2 alternative. Tests that run HotSpot skip where the pinned HotSpot is n
 from __future__ import annotations
 
 import dataclasses
+import io
 import math
 import sys
 import unittest
@@ -17,7 +18,7 @@ for p in (ROOT, ROOT / "tests"):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 
-from test_evaluate_helpers import HOTSPOT, NO_HOTSPOT, tiny_decoder, toy_hw  # noqa: E402
+from test_evaluate_helpers import HOTSPOT, NO_HOTSPOT, TOY, gemm, tiny_decoder, toy_hw, wl_of  # noqa: E402
 
 from noblewoods.backends import chosen_backend, register_backend, resolve_backends  # noqa: E402
 from noblewoods.backends import hotspot as hs  # noqa: E402
@@ -38,7 +39,8 @@ def thermal_case(name):
     mem = []
     for level in base.memory:
         if level.name == "dram":
-            level = dataclasses.replace(level, name="dram3d", area_mm2=110.0)
+            # The preset leaves bonded DRAM access energy to characterization.
+            level = dataclasses.replace(level, name="dram3d", area_mm2=110.0, energy_pj_per_bit=4.0)
         if level.name == "sram" and stacked:
             level = dataclasses.replace(level, location="stacked_3d", tiers=2, area_mm2=240.0)
         if level.name == "hbm" and name == "planar":
@@ -50,7 +52,9 @@ def thermal_case(name):
         mem.append(level)
     units = [dataclasses.replace(unit, area_mm2=unit.area_mm2 / 4) for unit in base.compute]
     package = dataclasses.replace(base.package, area_mm2=210.0)
-    hw = dataclasses.replace(base, memory=mem, compute=units, package=package, meta={})
+    # The preset's package network declares no installed endpoint standby.
+    links = {**base.links, "fabric_between": dataclasses.replace(base.links["fabric_between"], leakage_w_per_lane=0.01)}
+    hw = dataclasses.replace(base, memory=mem, compute=units, package=package, links=links, meta={})
     hw = set_path(hw, "package.kind", "3d" if stacked else ("2d" if name == "planar" else "2.5d"))
     hw = set_path(hw, "package.cooler", "air_hotspot_ref_lid50")
     hw = set_path(hw, "thermal.model", "hotspot")
@@ -79,6 +83,91 @@ def with_meta(hw, **thermal_attribution):
 
 
 class TestModelSelection(unittest.TestCase):
+    def test_package_split_and_network_idle_have_distinct_coverage(self):
+        from noblewoods.hardware_coverage import coverage
+
+        hw = toy_hw(package={"area_mm2": 100, "static_power_w": 12})
+        missing = coverage(hw, (), include_idle=True, network_idle_missing=("phy",))
+        network_idle = "links.phy.leakage_w_per_lane"
+        package_split = "package.static_on_die_fraction"
+        self.assertIn(network_idle, missing["step_energy"])
+        self.assertIn(network_idle, missing["board_power"])
+        self.assertIn(package_split, missing["die_power"])
+        self.assertIn(package_split, missing["power_density"])
+        self.assertNotIn(package_split, missing["step_energy"])
+
+    def test_dry_probe_validates_generated_physical_boundaries(self):
+        from noblewoods.thermal_stack import DEFAULTS
+
+        cases = ("fabric_direct_dram", "fabric_edge", "fabric_hbm", "fabric_hbm_hybrid_cache",
+                 "fabric_hbm_in_package", "fabric_speculative", "fabric_sram_mesh", "fabric_wafer_sram")
+        backend = HotSpotThermal()
+        with patch.object(hs, "LinearResponse", side_effect=AssertionError("dry probe invoked HotSpot")):
+            for name in cases:
+                with self.subTest(name=name):
+                    hw = set_path(load_preset(name), "thermal.ambient_c", 33.0)
+                    stack, limits = backend.validate_stack(hw)
+                    if name == "fabric_wafer_sram":
+                        self.assertTrue(stack)
+                        self.assertEqual(set(stack), set(limits))
+                    else:
+                        self.assertTrue(stack.power_keys())
+                        self.assertEqual(stack.cooling.ambient_c, 33.0)
+                        self.assertEqual(limits["*"], DEFAULTS["tj_limit_c"][0])
+                    with self.assertRaisesRegex(hs.StackError, "unknown"):
+                        backend.validate_stack(set_path(hw, "thermal.tj_max_c", {"absent_junction": 90.0}))
+
+    def test_generated_idle_split_changes_heat_without_losing_supply_load(self):
+        from noblewoods.cli import _print_unchecked_constraints
+        from noblewoods.thermal import PackageThermal
+
+        hw = load_preset("fabric_hbm_in_package")
+        residual = "static:package_static_residual"
+        unsourced = {"source": "link test fixture", "package_static_residual": {"destinations": "off_stack"}}
+        model = PackageThermal(dataclasses.replace(hw, meta={**hw.meta, "thermal_attribution": unsourced}))
+        with self.assertRaisesRegex(EvaluationError, r"package_static_residual\.source"):
+            model.place({residual: 12.0})
+        for fraction in (0.25, 0.5):
+            with self.subTest(fraction=fraction):
+                attribution = {"source": "link test fixture", "package_static_residual": {
+                    "source": "idle test fixture", "destinations": {"memory:hbm": fraction, "off_stack": 1 - fraction}}}
+                model = PackageThermal(dataclasses.replace(hw, meta={**hw.meta, "thermal_attribution": attribution}))
+                on_stack, off_stack = model.place({residual: 12.0})
+                ranks = model.geometry[2]
+                self.assertAlmostEqual(math.fsum(on_stack.values()), 12 * fraction * ranks)
+                self.assertAlmostEqual(off_stack[residual], 12 * (1 - fraction) * ranks)
+                self.assertAlmostEqual(math.fsum((*on_stack.values(), *off_stack.values())), 12 * ranks)
+
+        hw = toy_hw(package={"kind": "2d", "area_mm2": 100, "power_limit_w": 10,
+                             "static_power_w": 12, "static_on_die_fraction": 0.25},
+                    thermal={"model": "hotspot", "policy": "throttle"})
+        report = evaluate(hw, wl_of([gemm("m", 4, 4, 4)]))
+        payload = report.to_dict()
+        missing = "meta.thermal_attribution.package_static_residual"
+        self.assertIn(missing, payload["thermal_constraint"]["missing"])
+        console = io.StringIO()
+        _print_unchecked_constraints(payload, file=console)
+        self.assertIn(f"Missing: {missing}", console.getvalue())
+        self.assertFalse(report.feasible)
+        self.assertTrue(any("12 W against a 10 W board limit" in reason for reason in report.infeasibility_reasons))
+
+    def test_stacked_memory_requires_idle_split_with_full_board_load(self):
+        from noblewoods.cli import _print_unchecked_constraints
+
+        hw = toy_hw(memory=[dict(TOY["memory"][0], location="stacked_3d", tiers=2)], links={},
+                    package={"kind": "3d", "area_mm2": 100, "power_limit_w": 10, "static_power_w": 12},
+                    thermal={"model": "hotspot", "policy": "throttle"})
+        report = evaluate(hw, wl_of([gemm("m", 4, 4, 4)]))
+        payload = report.to_dict()
+        missing = "package.static_on_die_fraction"
+        self.assertIn(missing, report.metric_coverage["die_power"])
+        self.assertIn(missing, payload["thermal_constraint"]["missing"])
+        console = io.StringIO()
+        _print_unchecked_constraints(payload, file=console)
+        self.assertIn(f"Missing: {missing}", console.getvalue())
+        self.assertFalse(report.feasible)
+        self.assertTrue(any("12 W against a 10 W board limit" in reason for reason in report.infeasibility_reasons))
+
     def test_thermal_model_chooses_the_backend(self):
         for name in THERMAL_CASES:
             self.assertEqual(chosen_backend(thermal_case(name), "thermal"), "hotspot", name)
@@ -87,6 +176,14 @@ class TestModelSelection(unittest.TestCase):
         self.assertEqual(chosen_backend(h100, "thermal"), "w_per_mm2")
         tile = thermal_case("planar")                 # an explicit choice wins over the spec
         self.assertEqual(chosen_backend(tile, "thermal", {"thermal": "w_per_mm2"}), "w_per_mm2")
+
+    def test_unpublished_die_area_keeps_nominal_timing(self):
+        from noblewoods.design import evaluate_config
+
+        result = evaluate_config(ROOT / "examples/design/tenstorrent_wormhole_n150_decode.yaml")
+        self.assertGreater(result["results"]["step_time_s"], 0)
+        self.assertEqual(result["constraints"]["thermal"]["status"], "unchecked")
+        self.assertIn("package.area_mm2", result["constraints"]["thermal"]["reason"])
 
     def test_a_rated_board_outline_does_not_imply_a_physical_heat_map(self):
         from noblewoods.run import load_hw
@@ -253,14 +350,34 @@ class TestHotSpot(unittest.TestCase):
 
     def test_throttle_meets_the_junction_limit_as_hotspot_computes_it(self):
         hw = thermal_case("bonded")
-        nominal = evaluate(hw, tiny_decoder(layers=1), mapper="analytic")
+        workload = tiny_decoder(layers=1)
+        nominal = evaluate(hw, workload, mapper="analytic")
         t_dram = nominal.thermal_detail["tj_c"]["dram3d"]
         amb = nominal.thermal_detail["ambient_c"]
-        # forces a throttle on the DRAM die. The fraction must sit above the static-only share of the rise
-        # (static power does not throttle; with the stated leakage and the idle HBM it is about 2/3 here)
-        lim = amb + 0.9 * (t_dram - amb)
-        tight = set_path(hw, "thermal.tj_max_c", {**hw.thermal.tj_max_c, "dram3d": lim})
-        r = evaluate(tight, tiny_decoder(layers=1), mapper="analytic")
+        screens = []
+        limit = HotSpotThermal.limit
+
+        def record_screen(backend, hardware, power):
+            scale = limit(backend, hardware, power)
+            screens.append(backend.details(hardware, power)["tj_c"]["dram3d"])
+            return scale
+
+        def evaluate_at_cap(cap):
+            limits = {**hw.thermal.tj_max_c, "dram3d": cap}
+            return evaluate(set_path(hw, "thermal.tj_max_c", limits), workload, mapper="analytic")
+
+        # A cap at ambient exercises the full-clock screen followed by the zero-clock static screen.
+        with patch.object(HotSpotThermal, "limit", record_screen):
+            rejected = evaluate_at_cap(amb)
+        self.assertTrue(any("static power alone exceeds the thermal budget" in reason
+                            for reason in rejected.infeasibility_reasons))
+        screened_nominal, t_static = screens[:2]
+        self.assertAlmostEqual(screened_nominal, t_dram, places=6)
+        self.assertLess(amb, t_static)
+        self.assertLess(t_static, t_dram)
+
+        lim = (t_static + t_dram) / 2
+        r = evaluate_at_cap(lim)
         td = r.thermal_detail
         self.assertLess(r.throttle_factor, 1.0)
         self.assertEqual(td["limiting"], "dram3d")
@@ -297,6 +414,13 @@ def test_evaluator_solves_the_declared_hbm_stack_grid():
     stack_name = "example_25d_hbm"
     hw = set_path(thermal_case("interposer"), "package.thermal_stack", stack_name)
     hw = set_path(hw, "thermal.tj_max_c", {"logic": 90.0, "hbm_base": 90.0})
+    # Read, write and activation energy must all be stated to heat the HBM array.
+    from conftest import characterize_for_test
+
+    hw = characterize_for_test(hw, timing=False)
+    hbm = next(level for level in hw.memory if level.name == "hbm")
+    assert hbm.activation_energy_pj_per_page > 0
+    assert hbm.energy_pj_per_bit > 0 and hbm.write_energy_pj_per_bit > 0
     hw = with_meta(hw, power_keys={
         "mxu": "logic", "vpu": "logic", "acc": "logic", "sram": "logic",
         "hbm": {"hbm_base": .5, "hbm_dram": .5}, "hbm_attachment": "hbm_base",
@@ -311,6 +435,7 @@ def test_evaluator_solves_the_declared_hbm_stack_grid():
     td = r.thermal_detail
     assert td["stack_file"] == str(resolve_stack_path(stack_name))
     assert set(td["power_on_stack_w"]) == {"logic", "hbm_base", "hbm_dram"}
+    assert r.energy_by_component["memory:hbm"] > 0
     assert all(watts > 0 for watts in td["power_on_stack_w"].values())
 
     # The two explicit limits cover the devices. The default covers the gaps and

@@ -499,7 +499,6 @@ def size_wires(outlines, wires, route_overrides, *, terminals=None, cell_directi
                                                    + lane.model.activity * crossing["switching_pj_per_toggle"])
                     idle += count * crossing["idle_w_per_lane"]
                     model["leakage_w_per_lane"] = idle / count
-                    model["timing_unknown"] = (*model["timing_unknown"], "bus_handoff_control")
                     model["assumptions"] = {**model["assumptions"], "bus_clock_crossing": crossing["source"]}
                 stripes.append(dict(layer=wire.layer, lane_count=lane.bundles * count, lanes_per_direction=count,
                                     bandwidth_bytes_per_s=lane.bytes_per_s * count,
@@ -731,6 +730,25 @@ def parallel_sources(rows):
     result.update(bandwidth_bytes_per_s=aggregate_rate, link_model=model,
                   lane_pitch_um=max(row.get("lane_pitch_um", float()) for row in rows))
     return result
+
+
+def bus_handoff_estimate(rows):
+    """The charged rate-matched handoff budget of any placed bus branch, disclosed as a labeled estimate."""
+    crossings = [plane["clock_crossing"] for row in rows for source in row.get("sources", (row,))
+                 for plane in source.get("planes", (source,)) if "clock_crossing" in plane]
+    if not crossings:
+        return None
+    worst = max(crossings, key=lambda crossing: crossing["latency_ns"])
+    return {
+        "classification": "design budget", "charged_ns": worst["latency_ns"],
+        "receiving_cycles_per_end": worst["receiving_cycles_per_end"],
+        "core_clock_ghz": worst["core_clock_ghz"], "bus_clock_ghz": worst["bus_clock_ghz"],
+        "basis": ("Rate-matched handoff between the core and bus clocks, charged as the registered stages of the "
+                  "placement handoff budget at each end with characterized flip-flop energy, area and leakage. "
+                  f"{worst['source']}"),
+        "physical_uncertainty": ("Valid and ready control, synchronizer implementation and clock phase relationship "
+                                 "at each bus boundary are uncharacterized."),
+    }
 
 
 def aggregate_branches(rows, clocked):

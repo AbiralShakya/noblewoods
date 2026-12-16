@@ -40,6 +40,28 @@ compute:
     # Not entered: FP8. S4 lists an FP8 peak (920 = bf16) for V6E, but S1 lists none, S2 names FP8 only for
     #   "TPU v5p and TPU7x", and no source names the FP8 variant (see meta.omitted).
     macs_per_pe_per_cycle: {bf16: 2, int8: 4, int4: 8}
+    accumulator_fmt: {bf16: fp32, int4: int32, int8: int32}
+    evidence:
+      accumulator_fmt.bf16:
+        kind: published
+        source:
+          document: https://docs.cloud.google.com/tpu/docs/system-architecture-tpu-vm#tpu-chip
+          location: TPU chip, BF16 inputs and FP32 accumulation in the MXU
+      # JAX tpu_info.py lines 220–252 at the same revision lists native signed
+      # INT4/INT8 matmul for TPU_V6E. Mosaic lowering.py lines 3285–3310 and
+      # 3367–3384 passes the integer accumulator type to tpu.matmul.
+      accumulator_fmt.int4:
+        kind: published
+        source:
+          document: https://raw.githubusercontent.com/jax-ml/jax/3b4b047b1d9674668df458a4e614310fcfc5cd04/jax/experimental/pallas/ops/tpu/matmul.py
+          location: "Pallas TPU matmul.py lines 26–75, signed INT4 inputs and INT32 scratch accumulator"
+        scope: Trillium TensorCore signed INT4 GEMM partial sums across K blocks
+      accumulator_fmt.int8:
+        kind: published
+        source:
+          document: https://raw.githubusercontent.com/jax-ml/jax/3b4b047b1d9674668df458a4e614310fcfc5cd04/jax/experimental/pallas/ops/tpu/matmul.py
+          location: "Pallas TPU matmul.py lines 26–75, signed INT8 inputs and INT32 scratch accumulator"
+        scope: Trillium TensorCore signed INT8 GEMM partial sums across K blocks
     # Q[S2]: "To perform the matrix operations, the TPU loads the parameters from HBM into the Matrix Multiplication Unit (MXU)."
     # Q[S2]: "Then, the TPU loads data from HBM. As each multiplication is executed, the result is passed to the next multiply-accumulator."
     dataflow: weight_stationary
@@ -56,9 +78,13 @@ compute:
       fold_pipelining: "Official Google sources do not say how consecutive weight tiles of one GEMM follow each other on v6e; the SECONDARY S5 appendix, written for both 128x128 and 256x256 MXUs, says that after the first fill new inputs and weights load without an additional bubble, which is the 'pipelined' mode (one fill/drain per GEMM). Replace with a Google architecture statement on TPU v6e MXU weight loading."
   - name: vpu
     kind: vector
-    # Q[S1]: "Each v6e chip contains one TensorCore and connects to the host through a PCIe Gen5 interface. Each TensorCore contains two 256x256 matrix-multiply units (MXU), a 128x8 vector processing unit (VPU) with 128 lanes x 8 sublanes, two cross-lane units (XLUs), and a scalar processing unit (SPU)."
-    # DERIVED: 1 TensorCore x 1 VPU = 1 VPU per chip
     count: 1
+    evidence:
+      count:
+        kind: published
+        source:
+          document: https://docs.cloud.google.com/tpu/docs/v6e#system-architecture
+          location: System architecture, one 128-by-8 VPU per TensorCore and one TensorCore per chip
     # DERIVED: the MXU clock back-solved above (918e12 / 524288 = 1.750946e9 Hz); no v6e clock is published,
     # so the VPU is given the same TensorCore clock (see assumptions.freq_ghz).
     freq_ghz: 1.750946
@@ -81,24 +107,46 @@ compute:
     vector_rates: {fma: 1024, add: 2048, mul: 2048, exp: 2048, rsqrt: 2048, div: 2048, compare: 2048, reduce: 2048, convert: 2048, rotate: 682.67}
     # DERIVED: 2 FLOPs per FMA x fma rate 1024 = 2048 FLOPs per cycle per VPU
     flops_per_cycle: 2048
-    energy_pj_per_flop: null   # REQUIRED-UNKNOWN: not published by Google
+    # CLEER Tech Report, use-phase hardware utilization, Trillium 300 W TDP
+    # (https://reports.sustainableaigroup.com/CLEER-Tech-Report/) describes the chip power envelope.
+    energy_pj_per_flop: null   # REQUIRED-UNKNOWN: Google publishes no TPU v6e power or VPU energy
     launch_overhead_us: null   # REQUIRED-UNKNOWN: Google publishes no per-kernel launch/dispatch overhead for TPU v6e
     # Q[S9]: "Each of these compute units can operate asynchronously"
     concurrent_with: [mxu]
-    executes: [vector]
+    # S13 shows indexed row selection on TensorCore; S10 describes staging
+    # HBM blocks in VMEM via DMA for vector loads.
+    executes: [vector, gather]
     source: "S1 (one 128x8 VPU per TensorCore, one TensorCore); S9 (asynchronous units); S10 (op cost classes); S12 p.2 (v4 VPU ALUs per lane); S5 (SECONDARY per-ALU rate, packed bf16, XLU)"
     assumptions:
       freq_ghz: "Google publishes no v6e clock; the VPU is given the clock back-solved from the MXU bf16 peak (918e12 / 524288 FLOP per cycle = 1.750946 GHz), i.e. one clock for the whole TensorCore. Replace with a published TPU v6e TensorCore clock."
       vector_rates: "S1 gives the v6e VPU's shape (128 lanes x 8 sublanes) but no ALU count or per-class rates. Inferred: 2048 ALUs = 1024 lane-sublane positions x 2, from the TPU v4 paper's 16 ALUs per lane (S12) over 8 sublanes, the nearest documented generation; S5's 4 ALUs per lane-sublane on TPU7x would double every rate. Per class (fp32 elements): (1) add, mul, compare, convert = 2048, one element per ALU per cycle, from the SECONDARY S5 statement that the VPU executes most arithmetic instructions in one cycle in each of its ALUs and S10 ranking these ops cheap; (2) fma = 1024, one mul plus one add, because no Google source documents a fused multiply-add in the VPU; (3) exp, rsqrt, div = 2048, the cheap-op rate used as an upper bound because S10 ranks exp and '/' medium without a rate (rsqrt, absent from S10, is treated like exp), so their time is a lower bound; (4) reduce = 2048 input elements per cycle, one add per element, an upper bound that ignores the slow XLU cross-lane step (S5); (5) rotate = 2048/3 = 682.67 output elements per cycle, x*cos - y*sin as two muls and one subtract, ignoring the lane permutation. S5 says v6e can also do arithmetic on packed bfloat16 registers, which could double bf16 rates; no bf16 key is entered. Replace with per-class throughputs measured on TPU v6e or a Google VPU throughput table."
       flops_per_cycle: "Derived from the inferred fma rate (1024 FMAs per cycle per VPU, one mul plus one add because no fused multiply-add is documented) times 2 FLOPs per FMA; a fused multiply-add, packed bf16 or S5's TPU7x ALU density would raise it. Replace with a Google-published TPU v6e VPU FLOP rate."
 memory:
+  - name: vmem
+    energy_pj_per_bit: null
+    capacity: 128MiB
+    scope: per_chip
+    technology: sram
+    location: on_die
+    holds: [weight, input, psum, output]
+    source: "JAX Pallas TPU Hardware Reference and Pallas matmul VMEM accumulator scratch"
+    evidence:
+      capacity:
+        kind: published
+        source:
+          document: https://docs.jax.dev/en/latest/pallas/tpu/hardware.html
+          location: TPU v6e TensorCore count and VMEM per TensorCore
+      holds:
+        kind: published
+        source:
+          document: https://docs.jax.dev/en/latest/pallas/tpu/matmul.html
+          location: Input and output blocks and VMEM scratch for K-block accumulation
   - name: hbm
+    staged_through: [vmem]
     # Q[S1]: "On TPU v6e, usable HBM is 31.25 GiB out of 32 GiB of physical HBM per chip."
     # Q[S1]: "HBM capacity per chip 32 GB"
-    # (the spec table says "32 GB"; the note states 32 GiB physical, which is entered. S4 agrees: it lists
-    #  "34 GB" for V6E, printed as bytes // 1e9, and 32 GiB = 34.36e9 B:)
-    # Q[S4]: "info.hbm_capacity_bytes // 1000000000} GB"
-    capacity: 32GiB
+    # Workload fit uses the user-allocatable capacity after the runtime reservation.
+    capacity: 31.25GiB
     # Q[S1]: "HBM bandwidth per chip 1638 GBps"
     # DERIVED: 1638 GBps = 1.638e12 B/s (decimal). S4 prints bandwidth as bytes/s / 1e9:
     # Q[S4]: "info.mem_bw_bytes_per_second / 1e9:.1f} GB/s"
@@ -109,29 +157,44 @@ memory:
     # Q[S1]: "HBM capacity per chip"
     # Q[S3]: "Next-generation HBM enables higher memory bandwidth"
     technology: hbm
-    energy_pj_per_bit: null   # REQUIRED-UNKNOWN: not published by Google
+    write_latency_ns: 1200
     scope: per_chip
     # Not quoted: no Google source describes the v6e package (see assumptions.location).
     location: package_25d
-    # HBM is the nearest level in this file (VMEM is omitted: bandwidth unpublished), so it has no staged_through.
     # On the chip HBM data is staged through VMEM, a hop this file does not model:
     # Q[S10]: "DMA engines transfer blocks asynchronously between off-chip High Bandwidth Memory (pltpu.HBM) and fast on-chip memory—vector memory (pltpu.VMEM) and scalar memory (pltpu.SMEM)—because compute units cannot read or write HBM directly."
-    access_granularity_bytes: null   # REQUIRED-UNKNOWN: no HBM line/burst size published for v6e
-    random_access_efficiency: null   # REQUIRED-UNKNOWN: not published
-    # No measured value published for this chip; the cross-GPU measured HBM fraction (see assumptions.stream_efficiency)
-    stream_efficiency: 0.8988
+    stream_efficiency: 0.89
     source: "S1 (HBM capacity and bandwidth)"
+    evidence:
+      write_latency_ns:
+        kind: published
+        source:
+          document: https://gh.evko.io/crucible-notes/libtpu/cost/memory-bandwidth-latency-model.html#per-tier-startup-latency-initialdmalatencyinns
+          location: "Per-tier startup latency table, v6e Ghostlite, destination HBM"
+        scope: "Fixed destination-HBM write DMA startup in the decoded Google libtpu compiler cost table."
+      capacity:
+        kind: published
+        source:
+          document: https://docs.cloud.google.com/tpu/docs/v6e#specifications
+          location: "Specifications reservation note, user-allocatable HBM per chip"
     assumptions:
-      stream_efficiency: "0.8988 = the measured-with-validation HBM stream fraction of noblewoods.derivations.dram_efficiency (docs/DERIVATIONS.md Section 2): the mean measured HBM streaming-read fraction of peak over the GPUs measured (A100-SXM4 BabelStream Dot 0.856, H200 read 0.942; data/derivations/dram_measured_bandwidth.yaml); leave-one-GPU-out error over 13 measured points on A100, H100 and H200: mean 5.8%, max 10.0% (raw Ramulator 14.3% / 18.7%, H200-anchored Ramulator 8.3% / 10.8%). It is what three generations of production HBM controllers reach, not this chip's controller, which is not documented. Ramulator's simulated fraction is not used: its generic FR-FCFS controller misses the measured GPUs by 14.3% on average (18.7% max). No measured streaming bandwidth for TPU v6e HBM is published. Replace with a measured TPU v6e HBM copy bandwidth divided by 1638 GB/s."
-      location: "No Google source describes the TPU v6e package; package_25d is inferred from the memory being HBM (S1 calls it high-bandwidth memory) and from the in-package HBM stacks Google shows for TPU v4. It only decides whose area HBM power is charged to, and package.area_mm2 is unknown anyway. Replace with Google's description of the TPU v6e package if one is published."
+      stream_efficiency: >-
+        FLAT, Benchmark Setup (https://trainstation-project.github.io/blog/flat/),
+        times jnp.copy on one TPU v6e using bytes read plus bytes written. The copy
+        measurement is 1.46 TB/s / 1.638 TB/s installed (Google Cloud TPU v6e,
+        Specifications, https://docs.cloud.google.com/tpu/docs/v6e#specifications),
+        rounded to 0.89. Using the copy result for other contiguous streaming kernels
+        is an assumption. The same study reports about 1.54 TB/s with several streaming
+        operands. Random transfers and direction-specific rates need separate measurements.
+      location: "No Google source describes the TPU v6e package; package_25d is inferred from the memory being HBM (S1 calls it high-bandwidth memory) and from the in-package HBM stacks Google shows for TPU v4. It only decides whose area HBM power is charged to. Replace with Google's description of the TPU v6e package if one is published."
   # VMEM (128 MiB per TensorCore per S4) omitted: capacity published, bandwidth not (see meta.omitted).
 links: {}
 package:
   # REQUIRED-UNKNOWN: Google publishes no die/package description for v6e (kind left unspecified)
   kind: unspecified
-  area_mm2: null         # REQUIRED-UNKNOWN: die area not published
+  area_mm2: null   # REQUIRED-UNKNOWN: see unpublished below.
   static_power_w: null   # REQUIRED-UNKNOWN: Google publishes no idle or static power for TPU v6e
-  source: "none: no Google source describes the v6e die, package or idle power (REQUIRED-UNKNOWN)"
+  source: "S1 (TPU v6e chip and HBM specifications); Google publishes no die, package or idle-power description."
 thermal:
   max_w_per_mm2: null   # REQUIRED-UNKNOWN: Google publishes neither a TDP nor a power-density limit for v6e
   source: ""
@@ -161,8 +224,9 @@ system:
     # Q[S1]: "16x16 256 32 64 ct6e-standard-4t Multi-host"
     # DERIVED: 16 x 16 = 256 = system.chips (the full pod slice)
     dims: [16, 16]
-    energy_pj_per_bit: null   # REQUIRED-UNKNOWN: not published
-    latency_us: null          # REQUIRED-UNKNOWN: not published
+    energy_pj_per_bit: null  # REQUIRED-UNKNOWN: see unpublished below.
+    latency_us: null  # REQUIRED-UNKNOWN: see unpublished below.
+    idle_w_per_port: null  # REQUIRED-UNKNOWN: see unpublished below.
     source: "S1 (bidirectional ICI per chip, ports, topology, pod size); S3 (pod scale); S5 (SECONDARY per-link)"
   # Q[S1]: "TPU Pod size 256 chips"
   source: "S1 (TPU Pod size 256 chips), S3 (up to 256 TPUs in a single pod)"
@@ -184,7 +248,112 @@ fusion:
   source: "S6 (MaxText Pallas kernels guide), S7 (JAX Pallas TPU flash attention kernel), S8 (v6e training guide), S11 (Pallas pipelining)"
   assumptions:
     patterns: "S8 (Google's v6e training guide) runs MaxText with attention=flash on v6e, and S6 says the MaxText Flash/Splash kernel never materialises the [L,L] score matrix; programs that do not call this Pallas kernel (plain XLA attention) are not covered. It decides whether attention scores round-trip through HBM. Replace with [none] when modelling a TPU v6e stack that does not use the Pallas flash/splash kernel."
+unpublished:
+  package.area_mm2:
+    source: "https://docs.cloud.google.com/tpu/docs/v6e#system-architecture"
+    scope: "TPU v6e compute die area. Google publishes no die or package dimensions."
+  memory.hbm.latency_ns:
+    source: "https://docs.cloud.google.com/tpu/docs/v6e#system-architecture"
+    scope: "TPU v6e installed HBM read latency from request to first data. Google publishes HBM capacity and bandwidth without access latency."
+  memory.hbm.energy_pj_per_bit:
+    source: "https://docs.cloud.google.com/tpu/docs/v6e#system-architecture"
+    scope: "TPU v6e. Incremental installed HBM access energy per bit. Google publishes TPU v6e peak rates, HBM capacity and bandwidth without chip, idle or per-unit power."
+  memory.hbm.leakage_w:
+    source: "https://docs.cloud.google.com/tpu/docs/v6e#system-architecture"
+    scope: "TPU v6e. Standby power of the installed HBM. Google publishes TPU v6e peak rates, HBM capacity and bandwidth without chip, idle or per-unit power."
+  compute.vpu.energy_pj_per_vector_op.rsqrt:
+    source: "https://docs.cloud.google.com/tpu/docs/v6e#system-architecture"
+    scope: "TPU v6e VPU. Incremental energy per rsqrt element operation. Google publishes TPU v6e peak rates, HBM capacity and bandwidth without chip, idle or per-unit power."
+  compute.vpu.energy_pj_per_vector_op.rotate:
+    source: "https://docs.cloud.google.com/tpu/docs/v6e#system-architecture"
+    scope: "TPU v6e VPU. Incremental energy per rotate element operation. Google publishes TPU v6e peak rates, HBM capacity and bandwidth without chip, idle or per-unit power."
+  compute.vpu.energy_pj_per_vector_op.exp:
+    source: "https://docs.cloud.google.com/tpu/docs/v6e#system-architecture"
+    scope: "TPU v6e VPU. Incremental energy per exp element operation. Google publishes TPU v6e peak rates, HBM capacity and bandwidth without chip, idle or per-unit power."
+  compute.vpu.energy_pj_per_vector_op.div:
+    source: "https://docs.cloud.google.com/tpu/docs/v6e#system-architecture"
+    scope: "TPU v6e VPU. Incremental energy per div element operation. Google publishes TPU v6e peak rates, HBM capacity and bandwidth without chip, idle or per-unit power."
+  compute.vpu.energy_pj_per_vector_op.convert:
+    source: "https://docs.cloud.google.com/tpu/docs/v6e#system-architecture"
+    scope: "TPU v6e VPU. Incremental energy per convert element operation. Google publishes TPU v6e peak rates, HBM capacity and bandwidth without chip, idle or per-unit power."
+  compute.vpu.energy_pj_per_vector_op.compare:
+    source: "https://docs.cloud.google.com/tpu/docs/v6e#system-architecture"
+    scope: "TPU v6e VPU. Incremental energy per compare element operation. Google publishes TPU v6e peak rates, HBM capacity and bandwidth without chip, idle or per-unit power."
+  compute.vpu.leakage_w:
+    source: "https://docs.cloud.google.com/tpu/docs/v6e#system-architecture"
+    scope: "TPU v6e. Static power of the VPU. Google publishes TPU v6e peak rates, HBM capacity and bandwidth without chip, idle or per-unit power."
+  compute.mxu.leakage_w:
+    source: "https://docs.cloud.google.com/tpu/docs/v6e#system-architecture"
+    scope: "TPU v6e. Static power of the two MXUs. Google publishes TPU v6e peak rates, HBM capacity and bandwidth without chip, idle or per-unit power."
+  compute.mxu.weight_load_pj_per_pe.int4:
+    source: "https://docs.cloud.google.com/tpu/docs/v6e#system-architecture"
+    scope: "TPU v6e MXU. Incremental energy to load one int4 stationary weight into a processing element. Google publishes TPU v6e peak rates, HBM capacity and bandwidth without chip, idle or per-unit power."
+  compute.mxu.energy_pj_per_mac.int4:
+    source: "https://docs.cloud.google.com/tpu/docs/v6e#system-architecture"
+    scope: "TPU v6e MXU. Incremental energy per int4 multiply-accumulate. Google publishes TPU v6e peak rates, HBM capacity and bandwidth without chip, idle or per-unit power."
+  compute.mxu.weight_load_pj_per_pe.int8:
+    source: "https://docs.cloud.google.com/tpu/docs/v6e#system-architecture"
+    scope: "TPU v6e MXU. Incremental energy to load one int8 stationary weight into a processing element. Google publishes TPU v6e peak rates, HBM capacity and bandwidth without chip, idle or per-unit power."
+  compute.mxu.energy_pj_per_mac.int8:
+    source: "https://docs.cloud.google.com/tpu/docs/v6e#system-architecture"
+    scope: "TPU v6e MXU. Incremental energy per int8 multiply-accumulate. Google publishes TPU v6e peak rates, HBM capacity and bandwidth without chip, idle or per-unit power."
+  compute.mxu.weight_load_pj_per_pe.bf16:
+    source: "https://docs.cloud.google.com/tpu/docs/v6e#system-architecture"
+    scope: "TPU v6e MXU. Incremental energy to load one bf16 stationary weight into a processing element. Google publishes TPU v6e peak rates, HBM capacity and bandwidth without chip, idle or per-unit power."
+  compute.mxu.energy_pj_per_mac.bf16:
+    source: "https://docs.cloud.google.com/tpu/docs/v6e#system-architecture"
+    scope: "TPU v6e MXU. Incremental energy per bf16 multiply-accumulate. Google publishes TPU v6e peak rates, HBM capacity and bandwidth without chip, idle or per-unit power."
+  package.installed_cost:
+    source: "https://docs.cloud.google.com/tpu/docs/v6e"
+    scope: "TPU v6e hardware. Google Cloud offers usage pricing without publishing an installed hardware acquisition price."
+  system.interconnect.energy_pj_per_bit:
+    source: https://docs.cloud.google.com/tpu/docs/v6e#specifications
+    scope: "TPU v6e installed ICI dynamic energy per bit for one link traversal, excluding idle power"
+  system.interconnect.latency_us:
+    source: https://docs.cloud.google.com/tpu/docs/v6e#specifications
+    scope: "TPU v6e installed ICI fixed one-way link traversal delay, excluding serialization"
+  system.interconnect.idle_w_per_port:
+    source: https://docs.cloud.google.com/tpu/docs/v6e#specifications
+    scope: "TPU v6e installed ICI endpoint port power while idle"
+  memory.hbm.access_granularity_bytes:
+    row_bytes: 2048
+    source: https://docs.cloud.google.com/tpu/docs/v6e
+    scope: "TPU v6e TensorCore 2,048-byte embedding reads: controller-side request granule"
+  memory.hbm.random_access_efficiency:
+    row_bytes: 2048
+    source: https://docs.cloud.google.com/tpu/docs/v6e
+    scope: "TPU v6e TensorCore 2,048-byte embedding reads: sustained indexed HBM service relative to the installed supply ceiling"
+  memory.hbm.indexed_read_issue_ns:
+    row_bytes: 2048
+    source: https://docs.cloud.google.com/tpu/docs/v6e
+    scope: "TPU v6e TensorCore 2,048-byte embedding reads: issued indexed-read interval at workload concurrency"
+  memory.hbm.controller_pipeline:
+    row_bytes: 2048
+    source: https://docs.cloud.google.com/tpu/docs/v6e
+    scope: "TPU v6e TensorCore 2,048-byte embedding reads: request framing, stages and return service for the indexed workload"
+  memory.hbm.indexed_consumer_intake:
+    row_bytes: 2048
+    source: https://docs.cloud.google.com/tpu/docs/v6e
+    scope: "TPU v6e TensorCore 2,048-byte embedding reads: delivered indexed-data intake at the compute consumer"
+  memory.vmem.access_granularity_bytes:
+    row_bytes: 4
+    source: https://docs.jax.dev/en/latest/pallas/tpu/hardware.html
+    scope: "TPU v6e TensorCore 4-byte indexed sampling accumulation: effective VMEM request granule for the indexed read"
+  memory.vmem.random_access_efficiency:
+    row_bytes: 4
+    source: https://docs.jax.dev/en/latest/pallas/tpu/hardware.html
+    scope: "TPU v6e TensorCore 4-byte indexed sampling accumulation: sustained indexed VMEM read service relative to installed peak supply"
+  memory.vmem.bandwidth_bytes_per_s:
+    source: https://docs.cloud.google.com/tpu/docs/v6e
+    scope: "TPU v6e TensorCore installed VMEM array bandwidth by access direction"
+
 meta:
+  installed_hbm:
+    stack_count: 2
+    stack_count_source: "LS Securities Trillium p. 62 (secondary; HBM generation and stack geometry unconfirmed)"
+  residency:
+    auto_classes:
+      vmem: [activation]
   vendor: Google
   chip: "TPU v6e (Trillium)"
   process: null   # REQUIRED-UNKNOWN: process node not published by Google
@@ -214,7 +383,12 @@ meta:
     S10: {title: "JAX documentation: Writing TPU kernels with Pallas", kind: developer_docs, url: "https://docs.jax.dev/en/latest/pallas/tpu/details.html", retrieved: "2026-12-08", sha256: "b07d53ed780f328531a76df1e43ff839d5dbe11039a77ca2379e438d6aa060d6"}
     S11: {title: "JAX documentation: Pallas Software Pipelining", kind: developer_docs, url: "https://docs.jax.dev/en/latest/pallas/pipelining.html", retrieved: "2026-12-08", sha256: "5a5ef57ef4e0b9676b90f3607e2c3a0ad17e5fdf4bc09b6e1af20e4972049544"}
     S12: {title: "Jouppi et al., TPU v4: An Optically Reconfigurable Supercomputer for Machine Learning with Hardware Support for Embeddings (ISCA 2023; cited for the nearest documented VPU structure)", kind: paper, url: "https://arxiv.org/pdf/2304.01433v3", retrieved: "2026-12-08", sha256: "94f08ac4cd041e46e5037876793761df8043296ac374aa5372af7afb0bdf3ce2"}
+    S13: {title: "JAX documentation: Pallas SparseCore Kernel Writing, Benchmark against TensorCore",
+         kind: developer_docs, url: "https://docs.jax.dev/en/latest/pallas/tpu/sparsecore.html",
+         retrieved: "2026-12-14", sha256: "bacf7e9e4bb46a092722df14071f8d9ad8115daaff36afa7b5d2358c2abbc4da"}
   omitted:
+    - what: "TensorCore gather service"
+      why: "Indexed HBM command service and DMA-to-VMEM intake are unspecified. VPU arithmetic rates do not price indexed loads."
     - what: "published clock"
       why: "no Google source gives the v6e clock; freq_ghz is back-solved from the 918 TFLOPS bf16 peak (circular)"
     - what: "fp8 MAC rate (fp8_e4m3 / fp8_e5m2)"

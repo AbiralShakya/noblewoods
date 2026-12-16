@@ -4,10 +4,10 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
 from math import fsum
 
-from noblewoods.backends import chosen_backend, physical_thermal, register_backend
+from noblewoods.backends import _register_native_collective, chosen_backend, physical_thermal
 from noblewoods.evaluate import BITS_PER_BYTE, ON_DIE_LOCATIONS, ON_STACK_LINK_KINDS, PJ, _REL_TOL
 from noblewoods.floorplan_network import port_loads, wire_loads
-from noblewoods.hardware_coverage import active_constraints, nullable_sum, scale
+from noblewoods.hardware_coverage import active_constraints, nullable_sum, scale, unchecked_board_cap
 from noblewoods.layer_pipeline import (accumulated_gradients, boundary_transfers, compile_stages,
                                       resident_copies)
 from noblewoods.mappers.base import CapacityError, EvaluationError, level_bandwidth, level_capacity
@@ -28,6 +28,119 @@ def _phase(record):
     if record.phase == "optimizer" or record.name.startswith("grad_sync."):
         return "update"
     return "backward" if record.phase == "train_bwd" else "forward"
+
+
+_CONTROLLED = {"host_launched", "on_chip_sequencer"}
+_DECLARED_SIGNAL = "declared device-visible signal"
+
+
+def boundary_signal(hw, options, producer):
+    """How a consumer partition learns that a boundary message has landed.
+
+    A controller that returns the producing call's completion issues it after the deposit. Otherwise the
+    declared device-visible signal applies. Without either the signal stays unpriced.
+    """
+    from noblewoods.fixed_operation_time import visibility_model
+
+    dispatch = (producer.fixed_operation_time or {}).get("launch_dispatch") or {}
+    completion = (dispatch.get("stage_seconds") or {}).get("completion_return_s") if (
+        dispatch.get("status") == "charged" and dispatch.get("style") in _CONTROLLED) else None
+    if completion:
+        return {"signal_s": completion, "signal": "controller completion after the deposit"}
+    visibility = visibility_model(options.get("handoff"), hw)
+    if visibility is not None:
+        return {"signal_s": visibility[0], "signal": _DECLARED_SIGNAL,
+                **({"source": visibility[2]} if visibility[2] else {})}
+    return {"missing": ["options.handoff.cycles"]}
+
+
+def boundary_row(direction, microbatches, rank_pairs, span, signal, missing=()):
+    row = {"direction": direction, "event_count": microbatches, "rank_pairs": rank_pairs, "transport_s": span,
+           **{key: value for key, value in signal.items() if key != "missing"},
+           "missing": [*missing, *signal.get("missing", ())]}
+    row["local_s"] = microbatches * fsum(value for value in (span, row.get("signal_s")) if value is not None)
+    return row
+
+
+def _boundary_handoffs(hw, options, templates, transfers, reports, microbatches):
+    """Price each stage-boundary hand-off from its scheduled transport and its visibility signal.
+
+    The send visit already holds the route and deposits the payload in the destination tier.
+    """
+    rows = []
+    for transfer in transfers:
+        source, target = transfer["source_stage"], transfer["destination_stage"]
+        phase = "forward" if transfer["kind"] == "activation" else "backward"
+        span = next((visit.seconds for visit in templates[source](phase, 0).visits if visit.receiver == target), None)
+        missing = [] if span is not None else [f"workload.pipeline.stages[{source}]: scheduled boundary send"]
+        row = boundary_row(f"{transfer['source']} → {transfer['destination']} {transfer['kind']}", microbatches,
+                           len(transfer["rank_pairs"]), span, boundary_signal(hw, options, reports[source]), missing)
+        rows.append({**row, "destination_stage": target, "phase": phase})
+    return rows
+
+
+def partition_control(reports, steady=None):
+    """Each partition's modeled call control, or None when no partition runs a controller.
+
+    Start-up is the command chain's first readiness plus any completion return; the rest of the call's
+    exposure is issue stall. Host time is the CPU submission the call needs.
+    """
+    control, controlled = [], False
+    for pair in zip(reports, steady or reports):
+        rows = [(report.fixed_operation_time or {}).get("launch_dispatch") or {} for report in pair]
+        charged = [row for row in rows if row.get("status") == "charged" and row.get("style") in _CONTROLLED]
+        controlled = controlled or bool(charged)
+        row = max(charged, key=lambda item: item.get("exposed_s") or 0.0, default={})
+        exposed = row.get("exposed_s") or 0.0
+        startup = min(exposed, (row.get("first_ready_s") or 0.0)
+                      + ((row.get("stage_seconds") or {}).get("completion_return_s") or 0.0))
+        host = max((item.get("host_busy_s") or 0.0 for item in charged), default=0.0)
+        control.append({"exposed_s": exposed, "startup_s": startup, "host_s": host})
+    return control if controlled else None
+
+
+def _controlled_templates(templates, control, signals, orders):
+    """Charge partition control and declared boundary signals on the scheduled visits.
+
+    Every wave starts a controlled call segment on its partition after its input deposit: the command chain
+    start-up and completion return and the wave's share of the call's issue stalls in proportion to its device
+    time; that exposure is the partition's critical-path charge. Separately, the wave holds the pool's shared
+    host for its share of the call's host submission time from the same start, which can outlast the exposure
+    while device work hides it: later submissions wait for the host, but the hidden time is not billed to the
+    partition again. A declared device-visible signal precedes a wave that consumes a boundary message.
+    """
+    def wrap(select, stage):
+        row = control[stage]
+        phases = {}
+        for phase, wave in orders[stage]:
+            phases.setdefault(phase, fsum(visit.seconds for visit in select(phase, wave).visits))
+        total = fsum(phases.values())
+        charged = {}
+
+        def chosen(phase, wave):
+            selected = select(phase, wave)
+            key = phase, id(selected)
+            if key in charged:
+                return charged[key][1]
+            share = phases.get(phase, 0.0) / total if total else 1.0 / max(len(phases), 1)
+            seconds = row["startup_s"] + (row["exposed_s"] - row["startup_s"]) * share + signals.get((stage, phase), 0.0)
+            host = row["host_s"] * share
+            added = [Visit(seconds, (stage,), host_s=host)] if seconds or host else []
+            charged[key] = selected, Wave((*added, *selected.visits), selected.records) if added else selected
+            return charged[key][1]
+        return chosen
+
+    return [wrap(select, stage) for stage, select in enumerate(templates)]
+
+
+def annotate_partition_control(dispatch, control, elapsed, uncontrolled_s, scope, *, interval=None):
+    """Record the controlled response completion and the service interval, which also covers any host tail."""
+    if control is None or dispatch.get("status") != "charged":
+        return
+    dispatch.update(
+        call_exposed_s=dispatch.get("exposed_s"), exposed_s=elapsed - uncontrolled_s, controlled_elapsed_s=elapsed,
+        service_interval_s=elapsed if interval is None else interval,
+        partition_control=control, scope=" ".join(filter(None, (dispatch.get("scope"), scope))))
 
 
 def _floor(floor, loads, network):
@@ -139,7 +252,7 @@ def _visit_templates(hw, network, workloads, reports, steady, spec, p, options, 
     return result, sorted(paced)
 
 
-def _stage_billing(network, stage, wl, report, template, order, elapsed, copies, *, fixed_state=False, relay_bytes=0):
+def _stage_billing(network, stage, wl, report, template, order, elapsed, copies, *, state_headroom=None, relay_bytes=0):
     from noblewoods.design import _constraints
 
     records_by_repeat = Counter((phase, id(template(phase, wave))) for phase, wave in order)
@@ -240,9 +353,11 @@ def _stage_billing(network, stage, wl, report, template, order, elapsed, copies,
         if "pool_reserved" in level:
             reserved = level.pop("pool_reserved")
             forwarding_reserved = reserved
-            if fixed_state:
+            if state_headroom is not None:
                 forwarding_reserved = relay_bytes if tier == network.local_memory.name else 0.0
-                level["reserved_persistent_state"] = reserved - forwarding_reserved
+                state_reserved = state_headroom.get(tier, 0.0)
+                level["reserved_persistent_state"] = state_reserved
+                level["reserved_other_persistent"] = reserved - forwarding_reserved - state_reserved
             level["reserved_forwarding"] = forwarding_reserved
             level["reserved_scratch"] += forwarding_reserved
             level["required"] = level.pop("pool_required")
@@ -273,7 +388,8 @@ def _power_limits(hw, network, stages, link_energy, routed_clock_energy, off_die
     excluded = options.get("exclude_terms", ())
     policy = options.get("thermal_policy", hw.thermal.policy)
     density = hw.thermal.max_w_per_mm2 if chosen_backend(hw, "thermal", options.get("backends")) == "w_per_mm2" else None
-    thermal_cap = density * hw.package.area_mm2 if density is not None and "thermal" not in excluded else None
+    area = hw.package.area_mm2
+    thermal_cap = density * area if density is not None and area is not None and area > 0 and "thermal" not in excluded else None
     die_levels = {level.name for level in hw.memory if level.location in ON_DIE_LOCATIONS}
     die_links = {name for name, link in hw.links.items() if link.kind in ON_STACK_LINK_KINDS}
     interval = elapsed
@@ -311,6 +427,83 @@ def _power_limits(hw, network, stages, link_energy, routed_clock_energy, off_die
                     "die_power_upper_w": static + die / interval, "network_energy_upper_j": link_energy[rank]}
              for rank, (static, board, die) in rank_work.items()}
     return ranks, reasons, interval
+
+
+def _needs_transport_bounds(hw, network, reports, steady):
+    """Whether stage calls on supplied dies wait on routed transport they do not place themselves."""
+    from noblewoods.power_delivery import JOINT_TRANSPORT_GAP
+
+    fabric = hw.meta.get("fabric", {})
+    if not (fabric.get("power_delivery") or fabric.get("pdn_grids")) or network.relay_ranks:
+        return False
+    return any(JOINT_TRANSPORT_GAP in path for report in (*reports, *steady)
+               for path in report.metric_coverage.get("step_energy", ()))
+
+
+def _route_peak_w(network, route):
+    """Upper bound on the power one route draws at each touched stage rank while it moves, or None if unknown.
+
+    All edge transfers of the route that touch a rank are taken to overlap, each at its own timed rate
+    (energy over its service seconds). Each endpoint carries its stated share of an edge's energy, or all of
+    it when the link states no split. Forwarding at a rank runs at its own service rate. Clock handoff energy
+    at a rank is spread over the shortest edge transfer that touches it.
+    """
+    watts, shortest = Counter(), {}
+    for edge, amount, seconds in route.transfers:
+        if not amount:
+            continue
+        touched = [rank for rank in edge if rank in network.stage_of]
+        if not touched:
+            continue
+        link = network.edges[edge]
+        coefficient = link["energy_pj_per_bit"]
+        if coefficient is None or not seconds > 0:
+            return None
+        power = amount * BITS_PER_BYTE * PJ * coefficient / seconds
+        split = link["endpoint_split"]
+        shares = dict(zip(edge, (split.tx_fraction, 1 - split.tx_fraction) if split else (1.0, 1.0)))
+        for rank in touched:
+            watts[rank] += power * shares[rank]
+            shortest[rank] = min(shortest.get(rank, seconds), seconds)
+    for rank, _, _, joules, seconds in route.relays:
+        if rank not in network.stage_of:
+            continue
+        if joules is None or joules and not seconds > 0:
+            return None
+        if joules:
+            watts[rank] += joules / seconds
+    for rank, joules in route.rank_clock_energy.items():
+        if rank not in network.stage_of or not joules:
+            continue
+        if rank not in shortest:
+            return None
+        watts[rank] += joules / shortest[rank]
+    return watts
+
+
+def _transport_bounds(network, workloads, reports, steady):
+    """Per-stage peak routed endpoint power, in W per rank, that each stage call does not place.
+
+    A stage call places the routes of its own collectives and sends. Routes charged by other stages can still
+    terminate on, pass through, or clock handoffs at its ranks. Every routed visit holds the shared fabric in the
+    schedule, so one route moves at a time, and the peak at a rank is the largest power any other stage's route
+    draws there (see _route_peak_w). It does not depend on how often or when the route runs, so it bounds bursts
+    rather than averaging them over busy time. Returns None when any such route has unknown energy or energy with
+    no service time, which keeps the joint transport gap open.
+    """
+    routes = []
+    for index, (wl, main, repeated) in enumerate(zip(workloads, reports, steady)):
+        ops = {op.name: op for op in wl.ops}
+        names = dict.fromkeys(record.name for report in (main, repeated) for record in report.ops
+                              if record.collective_by_link)
+        for name in names:
+            peak = _route_peak_w(network, _charge(network, index, ops[name], wl))
+            if peak is None:
+                return None
+            routes.append((index, peak))
+    return {index: max((peak.get(rank, 0.0) for owner, peak in routes if owner != index
+                        for rank in network.ranks[index]), default=0.0)
+            for index in range(len(workloads))}
 
 
 def evaluate_pipeline(hw, source, scenario, spec, options, placement=None, *, detail=False, mapped_reports=None,
@@ -392,62 +585,79 @@ def evaluate_pipeline(hw, source, scenario, spec, options, placement=None, *, de
         if amount > local_capacity:
             raise CapacityError(f"workload.pipeline.relay_ranks: rank {rank} requires {amount:g} B of relay SRAM "
                                 f"and installs {local_capacity:g} B")
-    register_backend("collective", ScheduledCollective.name, ScheduledCollective)
+    _register_native_collective(ScheduledCollective.name, ScheduledCollective)
     backends = {**(options.get("backends") or {}), "collective": ScheduledCollective.name}
-    reports, steady, residences = [], [], []
-    for index, wl in enumerate(workloads):
-        copies = resident_copies(wl, index, spec, p, training)
-        if admission_scenario is not None:
-            # All waves address slices of one installed batch-sized state allocation.
-            copies = dict.fromkeys(copies, 1)
-        residences.append(copies)
-        opts = {**options, "placement": placement, "backends": backends, "_pipeline_resident_copies": copies,
-                **({"_pool_reserved_bytes": {network.local_memory.name: relay_bytes[index]}} if relay_bytes[index] else {}),
-                "backend_options": {**(options.get("backend_options") or {}),
-                                    "collective": {"network": network, "stage": index,
-                                                   "collectives": wl.meta["collectives"]}}}
-        if stage_rules is not None:
-            opts["_mapping_rules"] = stage_rules[index]
-            if rank_context is not None:
-                opts["_mapping_rank_context"] = rank_context, network.ranks[index]
-            if len(network.ranks[index]) == 1:
-                opts["_mapping_rank"], = network.ranks[index]
-        # The evaluator's isolated call is not the powered interval of a pipeline.
-        if hw.package.power_limit_scope != "kernel":
-            opts["exclude_terms"] = tuple(dict.fromkeys((*opts.get("exclude_terms", ()), "power_limit")))
-        try:
-            if residence is not None:
-                from noblewoods.pool_residency import plan_pool_residence
+    forwarding_headroom = relay_bytes if residence is None or visit_observer is not None else Counter()
 
-                rules = placement or ()
-                if index not in residence:
-                    state_extents = ({index: {name: tensor.bytes for name, tensor in admission[index].tensors().items()
-                                              if name in copies}} if admission is not None else None)
-                    residence[index] = plan_pool_residence(hw, {index: (wl, rules)}, opts,
-                                                           variants=((index, (program[index], rules))
-                                                                     for program in variants),
-                                                           extent_floors=state_extents,
-                                                           admission_programs={index: (admission[index], rules)}
-                                                           if admission is not None else None)
-                opts = residence[index].options(index, wl, rules, opts)
-                if visit_observer is not None and relay_bytes[index]:
-                    reserved = opts["_pool_reserved_bytes"]
-                    tier = network.local_memory.name
-                    opts["_pool_reserved_bytes"] = {**reserved, tier: reserved.get(tier, 0.0) + relay_bytes[index]}
-                    if (regional := opts.get("_pool_reserved_regions")) is not None:
-                        peers = regional[tier]
-                        opts["_pool_reserved_regions"] = {**regional, tier: tuple(
-                            amount + relay_bytes[index] / len(peers) for amount in peers)}
-            report, _ = run_point(hw, wl, opts)
-            reports.append(report)
-            if training and p.microbatches > 1:
-                replay, _ = run_point(hw, accumulated_gradients(wl), opts)
-            else:
-                replay = report
-            steady.append(replay)
-        except CapacityError as exc:
-            context = "schedule.requests.context_policy: " if residence is not None else ""
-            raise CapacityError(f"{context}workload.pipeline.stages[{index}] ({mapping[index].name}): {exc}") from exc
+    def run_stages(bounds):
+        reports, steady, residences = [], [], []
+        state_headroom = [Counter() if admission_scenario is not None else None for _ in workloads]
+        for index, wl in enumerate(workloads):
+            copies = resident_copies(wl, index, spec, p, training)
+            if admission_scenario is not None:
+                # All waves address slices of one installed batch-sized state allocation.
+                copies = dict.fromkeys(copies, 1)
+            residences.append(copies)
+            opts = {**options, "placement": placement, "backends": backends, "_pipeline_resident_copies": copies,
+                    **({"_grid_transport_bound_w": bounds[index]} if bounds is not None else {}),
+                    **({"_pool_reserved_bytes": {network.local_memory.name: relay_bytes[index]}} if relay_bytes[index] else {}),
+                    "backend_options": {**(options.get("backend_options") or {}),
+                                        "collective": {"network": network, "stage": index,
+                                                       "collectives": wl.meta["collectives"]}}}
+            if stage_rules is not None:
+                opts["_mapping_rules"] = stage_rules[index]
+                if rank_context is not None:
+                    opts["_mapping_rank_context"] = rank_context, network.ranks[index]
+                if len(network.ranks[index]) == 1:
+                    opts["_mapping_rank"], = network.ranks[index]
+            # The evaluator's isolated call is not the powered interval of a pipeline.
+            if hw.package.power_limit_scope != "kernel":
+                opts["exclude_terms"] = tuple(dict.fromkeys((*opts.get("exclude_terms", ()), "power_limit")))
+            try:
+                if residence is not None:
+                    from noblewoods.pool_residency import plan_pool_residence
+
+                    rules = placement or ()
+                    if index not in residence:
+                        state_extents = ({index: {name: tensor.bytes for name, tensor in admission[index].tensors().items()
+                                                  if name in copies}} if admission is not None else None)
+                        residence[index] = plan_pool_residence(hw, {index: (wl, rules)}, opts,
+                                                               variants=((index, (program[index], rules))
+                                                                         for program in variants),
+                                                               extent_floors=state_extents,
+                                                               admission_programs={index: (admission[index], rules)}
+                                                               if admission is not None else None)
+                    opts = residence[index].options(index, wl, rules, opts, state_headroom=state_headroom[index])
+                    if forwarding_headroom[index]:
+                        reserved = opts["_pool_reserved_bytes"]
+                        tier = network.local_memory.name
+                        opts["_pool_reserved_bytes"] = {**reserved, tier: reserved.get(tier, 0.0) + forwarding_headroom[index]}
+                        if (regional := opts.get("_pool_reserved_regions")) is not None:
+                            peers = regional[tier]
+                            opts["_pool_reserved_regions"] = {**regional, tier: tuple(
+                                amount + forwarding_headroom[index] / len(peers) for amount in peers)}
+                report, _ = run_point(hw, wl, opts)
+                reports.append(report)
+                if training and p.microbatches > 1:
+                    replay, _ = run_point(hw, accumulated_gradients(wl), opts)
+                else:
+                    replay = report
+                steady.append(replay)
+            except CapacityError as exc:
+                context = "schedule.requests.context_policy: " if residence is not None else ""
+                raise CapacityError(f"{context}workload.pipeline.stages[{index}] ({mapping[index].name}): {exc}") from exc
+        return reports, steady, residences, state_headroom
+
+    reports, steady, residences, state_headroom = run_stages(None)
+    bounds = (_transport_bounds(network, workloads, reports, steady)
+              if _needs_transport_bounds(hw, network, reports, steady) else None)
+    if bounds is not None:
+        reports, steady, residences, state_headroom = run_stages(bounds)
+        # The bound charged in the second pass must still cover the routes the second pass prices.
+        after = _transport_bounds(network, workloads, reports, steady)
+        if after is None or any(after[index] > bounds[index] * (1 + _REL_TOL) for index in bounds):
+            bounds = None
+            reports, steady, residences, state_headroom = run_stages(None)
     storage_reports = reports
     if admission_scenario is not None and rank_context is not None:
         storage_reports = [
@@ -465,6 +675,16 @@ def evaluate_pipeline(hw, source, scenario, spec, options, placement=None, *, de
         profile_observer(workloads, reports)
     templates, paced = _visit_templates(hw, network, workloads, reports, steady, spec, p, options,
                                        capture_energy=visit_observer is not None)
+    handoffs = _boundary_handoffs(hw, options, templates, transfers, reports, p.microbatches)
+    signals = {(row["destination_stage"], row["phase"]): row["signal_s"] for row in handoffs
+               if row.get("signal") == _DECLARED_SIGNAL}
+    control = partition_control(reports, steady)
+    uncontrolled_s = None
+    if control is not None or signals:
+        uncontrolled_s = schedule_pipeline(spec.schedule, templates, p.microbatches)["step_time_s"]
+        orders = [stage_order(spec.schedule, index, p.pp, p.microbatches) for index in range(p.pp)]
+        empty = {"exposed_s": 0.0, "startup_s": 0.0, "host_s": 0.0}
+        templates = _controlled_templates(templates, control or [empty] * len(templates), signals, orders)
     schedule = schedule_pipeline(spec.schedule, templates, p.microbatches, trace=detail)
     elapsed = schedule["step_time_s"]
     stages, paths, loads, link_energy, energy, forwarding = [], {}, Counter(), Counter(), defaultdict(float), {}
@@ -475,11 +695,13 @@ def evaluate_pipeline(hw, source, scenario, spec, options, placement=None, *, de
         (row, directed, stage_load, stage_link_energy, stage_forwarding, stage_clocks, off_die_clocks,
          moved, by_rank) = _stage_billing(
             network, index, wl, report, template, order, elapsed, copies,
-            fixed_state=admission_scenario is not None, relay_bytes=relay_bytes[index])
+            state_headroom=state_headroom[index], relay_bytes=forwarding_headroom[index])
         row.update(name=stage.name, layers=stage.layers, ranks=[network.label(rank) for rank in network.ranks[index]],
                    rank_ids=network.ranks[index], stage_busy_s=schedule["stage_busy_s"][index],
-                   relay_reserved_bytes_per_rank=relay_bytes[index],
+                   relay_reserved_bytes_per_rank=forwarding_headroom[index],
                    saved_microbatches=saved_slots(order) if training else 0)
+        if forwarding_headroom[index] != relay_bytes[index]:
+            row["relay_required_bytes_per_rank"] = relay_bytes[index]
         stages.append(row)
         for name, row_path in directed.items():
             paths[f"{name}:stage_{index}" if name in paths else name] = row_path
@@ -522,14 +744,18 @@ def evaluate_pipeline(hw, source, scenario, spec, options, placement=None, *, de
     if causal > (floor["seconds"] or 0.0):
         floor["seconds"] = causal
         floor["limiting_resource"] = None
-    missing = sorted({path for report in (*reports, *steady) for path in report.metric_coverage.get("step_energy", ())})
+    coverage_paths = defaultdict(set)
+    for report in (*reports, *steady):
+        for metric, missing_paths in report.metric_coverage.items():
+            coverage_paths[metric].update(missing_paths)
+    metric_coverage = {metric: sorted(paths) for metric, paths in coverage_paths.items() if paths}
+    missing = metric_coverage.get("step_energy", [])
     unchecked = {stage["name"]: checks for stage in stages
                  if (checks := active_constraints(stage["constraints"]))}
     if missing:
         by_rank, reasons, interval = {}, [], elapsed
         if hw.package.power_limit_w is not None and "power_limit" not in options.get("exclude_terms", ()):
-            unchecked["pipeline"] = {"board_power_constraint": {
-                "field": "package.power_limit_w", "limit_w_per_rank": hw.package.power_limit_w, "missing": missing}}
+            unchecked["pipeline"] = {"board_power_constraint": unchecked_board_cap(hw.package, missing)}
     else:
         by_rank, reasons, interval = _power_limits(hw, network, stages, link_energy, routed_clock_energy,
                                                   off_die_clock_energy, elapsed, options, relocated_energy, rank_move_energy,
@@ -547,7 +773,7 @@ def evaluate_pipeline(hw, source, scenario, spec, options, placement=None, *, de
                 row["energy_by_component_j"][term] += extra
                 row["energy_j_per_request"] += extra
                 energy[term] += extra
-        schedule["completion_latency_s"] = elapsed
+        schedule.setdefault("completion_latency_s", elapsed)
         schedule["step_time_s"] = interval
         resource_floor = schedule["resource_service_floor_s"]
         schedule["bubble_factor"] = interval / resource_floor
@@ -559,8 +785,31 @@ def evaluate_pipeline(hw, source, scenario, spec, options, placement=None, *, de
                                   for report_set in (reports, steady) for i, report in enumerate(report_set)
                                   for reason in report.infeasibility_reasons))
     thermal_gap = physical_thermal(hw)
+    from noblewoods.serving_thermal import assumed_boundary
+    from noblewoods.thermal import sram_temperature_status
+
+    transport_bounds = [{**record, "stage": index} for index, report in enumerate(reports)
+                        if (record := (report.thermal_detail or {}).get("grid_transport_bound"))]
+
+    qualification = sram_temperature_status(report.thermal_detail for report in (*reports, *steady))
     nominal = not reasons
-    feasible = (None if thermal_gap else True) if nominal else False
+    board_unchecked = any("board_power_constraint" in checks for checks in unchecked.values())
+    # The step budget is enforced on the scheduled rank ledger. Individual
+    # partitions can exceed it while active and cool down between visits.
+    evaluated = {}
+    if (hw.package.power_limit_w is not None and "power_limit" not in options.get("exclude_terms", ())
+            and not board_unchecked and by_rank and set(by_rank) == network.active | network.relay_ranks):
+        evaluated["package.power_limit_w"] = {
+            "limit_w_per_rank": hw.package.power_limit_w,
+            "scope": hw.package.power_limit_scope or "step",
+            "evaluated_ranks": len(by_rank),
+            "max_step_average_w_per_rank": max(row["board_power_upper_w"] for row in by_rank.values()),
+        }
+    if nominal and board_unchecked:
+        qualification = {**qualification, "feasibility_status": "unverified",
+                         "unverified_reasons": [*qualification.get("unverified_reasons", ()),
+                                                "The declared board power limit could not be evaluated."]}
+    feasible = None if nominal and qualification else nominal
     joules = None if missing else fsum(energy.values())
     for row in stages:
         if row["constraints"].get("metric_coverage", {}).get("step_energy"):
@@ -574,27 +823,31 @@ def evaluate_pipeline(hw, source, scenario, spec, options, placement=None, *, de
         residents[tier] = owner["constraints"]["resident_bytes_by_class"].get(tier, {})
     warnings = list(dict.fromkeys(warning for report in (*reports, *steady) for warning in report.warnings))
     completion = completion_summary(r.memory_completion for r in (*reports, *steady))
-    fixed = aggregate((p.microbatches, report.fixed_operation_time) for report in reports)
+    fixed = aggregate(((p.microbatches, report.fixed_operation_time) for report in reports),
+                      handoffs=[{key: value for key, value in row.items() if key not in ("destination_stage", "phase")}
+                                for row in handoffs])
     if fixed:
-        fixed["kernel_handoff"]["status"] = "incomplete"
-        fixed["kernel_handoff"]["missing"].append("routed_pipeline.activation_transfer_visibility")
-        dispatch = fixed["launch_dispatch"]
-        if any(row["style"] in {"host_launched", "on_chip_sequencer"} and row["status"] == "charged"
-               for row in dispatch["call_models"]):
-            dispatch["status"] = "incomplete"
-            dispatch["missing"].append("routed_pipeline.cross_partition_dispatch")
+        annotate_partition_control(
+            fixed["launch_dispatch"], control, schedule.get("completion_latency_s", elapsed), uncontrolled_s,
+            interval=elapsed,
+            scope="The pipeline schedule charges each wave its partition's command chain start-up and completion "
+                  "return and its device-time share of the call's issue stalls. Each wave also holds the pool's one "
+                  "shared host for its share of host submission time, which other submissions, including the next "
+                  "step's, wait for.")
     energy_complete = not any(report.missing_energy for report in (*reports, *steady))
     asserted = hw.meta.get("asserted_inputs")
     summary = {**_summary(source, scenario, hw.system.chips, reports[-1]),
                "batch": scenario.batch, "active_ranks": len(network.active | network.relay_ranks)}
     constraints = {
-        "feasible": feasible, "infeasibility_reasons": reasons, "warnings": warnings,
-        **({"thermal": {"model": "hotspot", "status": "unqualified routed schedule",
-                        "reason": "Layer, transfer and idle heat have no joint thermal qualification."}}
+        "feasible": feasible, "infeasibility_reasons": reasons, "warnings": warnings, **qualification,
+        **({"thermal": assumed_boundary("Layer, transfer and idle heat are not solved jointly.",
+                                        [report.thermal_detail for report in (*reports, *steady)])}
            if thermal_gap else {}),
-        **({"metric_coverage": {"step_energy": missing}} if missing else {}),
+        **({"metric_coverage": metric_coverage} if metric_coverage else {}),
         **({"unchecked_constraints": unchecked} if unchecked else {}),
         **({"asserted": asserted} if asserted else {}),
+        **({"evaluated_limits": evaluated} if evaluated else {}),
+        **({"grid_transport_bounds": transport_bounds} if transport_bounds else {}),
         **({"bandwidth_paths": reports[0].clock_bandwidth_paths} if reports[0].clock_bandwidth_paths else {}),
         "stage_constraints": stages, "physical_floor": floor, "path_costs": paths, "rank_power": by_rank,
         "forwarding": {network.label(rank): item for rank, item in forwarding.items()},
@@ -615,7 +868,10 @@ def evaluate_pipeline(hw, source, scenario, spec, options, placement=None, *, de
         "kind": "training" if training else "inference", "workload": summary,
         **({"fixed_operation_time": fixed} if fixed else {}),
         "results": {
-            "feasible": feasible, "metrics_scope": ("unqualified thermal schedule" if thermal_gap and nominal else
+            "feasible": feasible, **qualification,
+            "metrics_scope": ("unverified board power" if nominal and board_unchecked else
+                              "unqualified SRAM temperature" if qualification else
+                              "assumed package boundary" if thermal_gap and nominal else
                                                     ("estimated from modeled terms" if completion["status"] == "complete"
                                                      else "conditional nominal service with incomplete timing") if feasible
                                                     else "nominal counterfactual"),
@@ -625,9 +881,6 @@ def evaluate_pipeline(hw, source, scenario, spec, options, placement=None, *, de
             **({"unchecked_constraints": unchecked} if unchecked else {}),
             "tokens_per_s": tokens / elapsed if feasible else None,
             "tokens_per_j": tokens / joules if feasible and energy_complete and joules else None,
-            **({"nominal_tokens_per_s": tokens / elapsed if nominal else None,
-                "nominal_tokens_per_j": tokens / joules if nominal and energy_complete and joules else None}
-               if thermal_gap else {}),
             "pipeline": {**schedule, "pp": p.pp, "batch_per_microbatch": scenario.batch // p.microbatches,
                          "tokens_per_step_system": tokens,
                          "placement_policy": "declared layers" if spec.stages else "contiguous minimax forward FLOPs",
@@ -643,6 +896,9 @@ def evaluate_pipeline(hw, source, scenario, spec, options, placement=None, *, de
             "saved activations to the local schedule peak and one destination mailbox per microbatch.",
             "Peak rank transport power uses an upper envelope that assigns each edge's complete energy to both "
             "endpoint ranks. System energy charges the edge once.",
+            *(["Supplied-die grid loss adds, at each rank of a stage, the largest power any route charged by another "
+               "stage draws at that rank while it moves: its overlapping edge transfers at their timed rates, with "
+               "forwarding and clock handoffs at their service rates."] if bounds is not None else []),
         ],
         **({"reports": [report.to_dict() for report in reports],
             "accumulating_reports": [report.to_dict() for report in steady] if training and p.microbatches > 1 else [],

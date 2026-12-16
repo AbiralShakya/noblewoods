@@ -202,9 +202,10 @@ def _joined_tile(m, keys, depth, value_width, rows, columns, home_roles, widths,
                  online=None):
     """One bank's folded systolic and vector branches share one native mapping."""
     from accelforge.frontend import arch, mapping
+    from accelforge.frontend.mapper.metrics import Metrics
     from accelforge.frontend.spec import Spec
     from accelforge.frontend.workload import Workload
-    from accelforge.model.main import InvalidMappingError
+    from accelforge.model.main import InvalidMappingError, evaluate_mapping
 
     bits = dict(widths)
     # m flattens query position and the query heads in this bank cohort.
@@ -306,11 +307,26 @@ def _joined_tile(m, keys, depth, value_width, rows, columns, home_roles, widths,
                 workload=Workload(bits_per_value=bits, einsums=einsums, iteration_space_shape={
                     rank: f"0 <= {rank} < {size}" for rank, size in extents.items()
                 }))
+    # Noble Woods prices the native action ledger against its own hardware.
+    spec.model.metrics = Metrics.ACTIONS | Metrics.RESOURCE_USAGE
     spec.config.component_models = []
     spec.config.use_installed_component_models = False
+    # Parse the shared workload once. Each stage still gets its own
+    # architecture because AccelForge binds its tensor spaces to that stage.
     with _native_mapping_workers():
         try:
-            result = spec.evaluate_mapping()
+            shared = spec._spec_eval_expressions(eval_arch=False)
+            evaluated = {
+                (name, None): shared._spec_eval_expressions(einsum_name=name, eval_non_arch=False)
+                .calculate_component_costs(area=False, energy=False, throughput=False, latency=False)
+                for name in spec.workload.einsum_names
+            }
+            result = evaluate_mapping(
+                spec,
+                flattened_arches={(name, "Engine", None): stage._get_flattened_architecture(compute_node="Engine")
+                                  for (name, _), stage in evaluated.items()},
+                evaluated_specs=evaluated,
+            )
         except InvalidMappingError as exc:
             raise _NativeMappingRejected(f"AccelForge rejected joined attention: {exc}") from exc
         if any(amount > 1 for amount in result.resource_usage().values()):
@@ -538,7 +554,7 @@ def build_attention(ops, unit, hw, homes, local, budget, head_tile=None):
     tile = lo if lo == queries or lo < rows else lo // rows * rows
     blocks = tuple(_blocks(mask, queries, keys, tile, key_tile))
     live = list(lifetimes(tile))
-    fill = unit.array_edge_cycles(rows + physical_cols - 2)
+    fill = unit.fill_drain_cycles(qk.compute_fmt, derived=rows + physical_cols - 2)
     load = math.ceil(rows / (unit.weight_load_rows_per_cycle or 1))
     # Consecutive output-column folds have independent partial sums. Keep a
     # rotated stripe for each still in-flight fold until its results retire.
@@ -687,6 +703,10 @@ def build_attention(ops, unit, hw, homes, local, budget, head_tile=None):
                     ingress_wave_bytes=sum(t[1] for t in totals.values()), attention_schedule=schedule)
     members = []
     useful = qk.count * group * _pairs(mask, 0, queries, keys)
+    sum_adds = {qk.name: sum(p.repetitions * p.rows * p.columns for p in panel_list) * (math.ceil(qk.k / rows) - 1),
+                pv.name: sum(p.repetitions * p.rows * pv.n * (math.ceil(p.columns / rows) - 1) for p in panel_list)}
+    depths = {qk.name: math.ceil(qk.k / rows) - 1,
+              pv.name: max((math.ceil(p.columns / rows) - 1 for p in panel_list), default=int())}
     for op, access in zip(ops, accesses):
         vector = op.kind == "vector"
         bank_time = totals[op.name][0]
@@ -704,6 +724,8 @@ def build_attention(ops, unit, hw, homes, local, budget, head_tile=None):
         members.append(MappingResult(0 if vector else bank_time, 0, accesses=access,
                                       pipeline_edges=(edges * fill, edges, unit.array_edge_basis) if edges is not None else None,
                                       model="AccelForge joined attention", issued_macs=None if vector else issued[op.name],
+                                      partial_sum_adds=sum_adds.get(op.name),
+                                      partial_sum_depth=depths.get(op.name),
                                       compute_fmt=working if op is sm else op.compute_fmt,
                                       bank_work=bank_time / issued[op.name] if vector else None, **kwargs))
     return GroupMapping(plan, tuple(members), tuple(generated)), None

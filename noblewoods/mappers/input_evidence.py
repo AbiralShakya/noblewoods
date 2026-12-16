@@ -14,15 +14,18 @@ def input_policy(options):
     return policy
 
 
-def check(hw, workload, report, policy):
+def check(hw, workload, report, policy, *, active_units=(), active_levels=()):
     """Use the shared evidence records and flag inherited physical proxies."""
     policy_path = "options.mapper_options.input_policy"
     all_fields = evidence_for(hw, report)["fields"]
     asserted = hw.meta.get("asserted_inputs", {})
     by_field = {row["field"]: (name, row) for name, row in asserted.items()}
+    if report is not None:
+        active_units = report.unit_busy_s
+        active_levels = [level.name for level in report.levels if level.bytes_moved or level.used_bytes]
     active = tuple(
-        [f"compute.{name}." for name in report.unit_busy_s]
-        + [f"memory.{level.name}." for level in report.levels if level.bytes_moved or level.used_bytes]
+        [f"compute.{name}." for name in active_units]
+        + [f"memory.{name}." for name in active_levels]
         + [f"{field}." for field in ("links", "system", "package", "thermal", "fusion")]
     )
     inventory = {field: row for field, row in all_fields.items()
@@ -49,22 +52,20 @@ def check(hw, workload, report, policy):
     fabric = hw.meta.get("fabric", {})
     for name, row in fabric.get("proxy_inputs", {}).items():
         block(f"fabric.proxy_inputs.{name}", row)
-    for level in report.levels:
-        if not level.bytes_moved and not level.used_bytes:
-            continue
-        tier = fabric.get("memory", {}).get(level.name)
+    for name in sorted(active_levels):
+        tier = fabric.get("memory", {}).get(name)
         if not tier:
             continue
-        field = f"memory.{level.name}"
+        field = f"memory.{name}"
         for name, proxy in tier.get("proxy_inputs", {}).items():
             block(f"{field}.proxy_inputs.{name}", proxy)
-        installed = next(tier for tier in hw.memory if tier.name == level.name)
+        installed = next(tier for tier in hw.memory if tier.name == name)
         if installed.dram_timing and not (tier.get("authored_rates") or tier.get("study_memory")):
             # Legacy stock empirical devices have no portable qualification.
             block(f"{field}.device", {"catalog_entry": tier["technology"], "source": tier["source"],
                                       "scope": "hypothetical installation using an unqualified device description"})
     issue = fabric.get("logic", {}).get("exponential_issue")
-    if issue and issue["unit"] in report.unit_busy_s and issue["kind"] in {
+    if issue and issue["unit"] in active_units and issue["kind"] in {
         "native instruction peak", "long-stream activation timing ceiling"
     }:
         vector = hw.unit(issue["unit"])
@@ -82,11 +83,12 @@ def check(hw, workload, report, policy):
             if basis := vector.assumptions.get(field):
                 block(f"{prefix}.{field}", {"source": basis, "scope": "unrouted reference-vector implementation"})
 
-    report.provenance["mapping_inputs"] = {
-        "scope": "Active modeled hardware inputs. Physical signoff also requires the target characterization.",
-        "active_inputs": inventory, "blocking_inputs": blockers,
-        "status": "blocked" if blockers else "no identified proxy in the active inventory",
-    }
+    if report is not None:
+        report.provenance["mapping_inputs"] = {
+            "scope": "Active modeled hardware inputs. Physical signoff also requires the target characterization.",
+            "active_inputs": inventory, "blocking_inputs": blockers,
+            "status": "blocked" if blockers else "no identified proxy in the active inventory",
+        }
     if policy == "require_qualified" and blockers:
         details = ", ".join(f"{field} ({row.get('catalog_entry', row.get('scope', 'proxy'))})"
                             for field, row in sorted(blockers.items()))

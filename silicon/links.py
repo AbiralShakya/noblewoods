@@ -456,7 +456,10 @@ class LinkDesign:
     c_esd_ff: float = 0.0           # ESD capacitance per pad (0 = no ESD modelled)
     esd_area_um2: float = 0.0       # ESD footprint per pad, included in cell_area_um2
     c_channel_ff: float = 0.0       # channel capacitance with quiet neighbours, ESD included
+    c_ground_ff: Optional[float] = None
+    c_coupling_ff: Optional[float] = None
     transceiver: Optional[Dict[str, Any]] = None    # SerDes transceiver breakdown (silicon.serdes), when opted in
+    passive_channel: Optional[Channel] = None
 
     @property
     def e_total_pj(self) -> float:
@@ -978,7 +981,8 @@ def design_link(tech: TechSpec, kind: str, p: Dict[str, Any], *, compact_sizing=
         lane_pitch_um=lane_pitch, wires_per_bit=int(r["wires"]), e_toggle_pj=e_toggle, guard_frac=guard,
         cell_area_um2=(r["rep_area"] if kind == "wire_2d" else cell), n_repeaters=r["n_rep"],
         repeater_size=r["k"], taper=tuple(r["taper"]), channel=ch.describe, notes=tuple(notes),
-        e_coupling_pj=e_coup,
+        e_coupling_pj=e_coup, c_ground_ff=ch.c_gnd_ff, c_coupling_ff=ch.c_coup_ff,
+        passive_channel=ch if kind == "interposer_25d" else None,
         **({"c_esd_ff": esd.c_eff_ff, "esd_area_um2": esd_area, "c_channel_ff": ch.c_gnd_ff + ch.c_coup_ff}
            if esd else {}),
     )

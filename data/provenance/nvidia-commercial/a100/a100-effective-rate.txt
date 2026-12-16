@@ -1,0 +1,47 @@
+{
+  "format": "noblewoods.physical_receipt/1",
+  "scope": "NVIDIA A100 80GB SXM",
+  "procedure": "Convert the product's rated HBM bandwidth to GB/s, multiply by eight bits per byte, then divide by total DQ.",
+  "producer": {
+    "path": "data/provenance/nvidia-commercial/a100/ratio.py",
+    "sha256": "05a323bf5f639d9ac17892d9814ad9fd20c2e6dbd5614109cca7374761865497",
+    "entrypoint": "scaled_ratio"
+  },
+  "inputs": {
+    "value": {
+      "path": "data/provenance/nvidia-commercial/a100/inputs.txt",
+      "sha256": "2496181def2b019ddcb71fd6dedfcb065e191ee1ca734bf60f0ba9904069a995",
+      "selector": "/a100_hbm/gb_s"
+    },
+    "factor": {
+      "path": "data/provenance/nvidia-commercial/a100/inputs.txt",
+      "sha256": "2496181def2b019ddcb71fd6dedfcb065e191ee1ca734bf60f0ba9904069a995",
+      "selector": "/units/one"
+    },
+    "scale": {
+      "path": "data/provenance/nvidia-commercial/a100/inputs.txt",
+      "sha256": "2496181def2b019ddcb71fd6dedfcb065e191ee1ca734bf60f0ba9904069a995",
+      "selector": "/units/bits_per_byte"
+    },
+    "divisor": {
+      "path": "data/provenance/nvidia-commercial/a100/inputs.txt",
+      "sha256": "2496181def2b019ddcb71fd6dedfcb065e191ee1ca734bf60f0ba9904069a995",
+      "selector": "/a100_width/dq"
+    }
+  },
+  "output": {
+    "path": "data/provenance/nvidia-commercial/a100/a100-effective-rate-value.txt",
+    "sha256": "e823e668eafc4d72348f6e97e0b0d008c6028e9bfa63889945cf5c140f4c8b01"
+  },
+  "tools": [
+    {
+      "name": "CPython",
+      "version": "3.13.18",
+      "license": "PSF License",
+      "identity": {
+        "path": "data/provenance/nvidia-commercial/a100/python-identity.txt",
+        "sha256": "c42938e1fb6c6c41b0a05311d07c974d4a460751053c8d5341c069142f7c3938"
+      }
+    }
+  ]
+}

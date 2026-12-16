@@ -1,0 +1,8 @@
+Table 1 (page 1, A100 specifications, 80GB SXM column)
+Max Thermal Design Power: 400 W
+BFLOAT16: 312 TFLOPS
+FP16 Tensor Core: 312 TFLOPS
+Tensor Float 32: 156 TFLOPS
+INT8 Tensor Core: 624 TOPS
+FP64 Tensor Core: 19.5 TFLOPS
+FP32: 19.5 TFLOPS

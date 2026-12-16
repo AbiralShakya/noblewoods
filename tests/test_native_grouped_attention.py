@@ -35,7 +35,7 @@ def _group(tmp_path, phase, window=None, context=19):
 @pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 def test_native_plan_cache_rebinds_arbitrary_names_and_separates_masks(tmp_path, monkeypatch):
     from noblewoods.mappers.accelforge import AccelForgeMapper
-    from noblewoods.mappers.native_plan_cache import native_plan_scope, native_plans
+    from noblewoods.mappers.native_plan_cache import NativePlanCache, native_plan_scope, native_plans
 
     ops = _group(tmp_path, "decode", window=5)
     hw = _hardware(count=4, shape=(16, 16))
@@ -62,9 +62,11 @@ def test_native_plan_cache_rebinds_arbitrary_names_and_separates_masks(tmp_path,
     # Use an input name that collides with the new softmax's scratch name.
     op_names = [f"member-{len(ops) - index}" for index in range(len(ops))]
     names[ops[-2].accesses[0].tensor.name] = f"{op_names[-2]}.Max"
-    renamed = [replace(op, name=name, layer=None, fusion_group="arbitrary-group", accesses=tuple(
-        replace(access, tensor=replace(access.tensor, name=names[access.tensor.name])) for access in op.accesses
-    )) for name, op in zip(op_names, ops)]
+    renamed = [replace(op, name=name, layer=None, fusion_group="arbitrary-group",
+                       stack_kind="other-stack-entry", stack_roles=(name,), stack_group_roles=("other-layer",),
+                       accesses=tuple(replace(access, tensor=replace(access.tensor, name=names[access.tensor.name]))
+                                      for access in op.accesses))
+               for name, op in zip(op_names, ops)]
     with native_plan_scope():
         original, reason = native_plans().candidates(mapper, *inputs(ops))
         assert reason is None and original
@@ -82,6 +84,46 @@ def test_native_plan_cache_rebinds_arbitrary_names_and_separates_masks(tmp_path,
         assert len(calls) == 2
     native_plans().candidates(mapper, *inputs(renamed))
     assert len(calls) == 3
+
+    ops = _group(tmp_path, "prefill")
+    hw = _hardware(count=4, shape=(16, 16))
+    repriced = replace(hw, compute=[replace(unit, freq_ghz=unit.freq_ghz / 2) for unit in hw.compute],
+                       memory=[replace(level, bandwidth_bytes_per_s=level.bandwidth_bytes_per_s / 2)
+                               for level in hw.memory])
+    resized = replace(repriced, compute=[replace(repriced.compute[0], shape=(8, 16)), *repriced.compute[1:]])
+    mapper = AccelForgeMapper()
+    compile_group = mapper.group_candidates
+    compiled = []
+
+    def count_compilation(*args):
+        compiled.append(args[2])
+        return compile_group(*args)
+
+    monkeypatch.setattr(mapper, "group_candidates", count_compilation)
+
+    def repricing_inputs(hardware):
+        local, dram = hardware.memory
+        units = [hardware.compute[0 if op.kind == "matmul" else 1] for op in ops]
+        homes = {access.tensor.name: local if access.tensor.transient else dram
+                 for op in ops for access in op.accesses}
+        return ops, units, hardware, homes, local, {local.name: WorkspaceBudget(65536, 4, 8)}, "attention"
+
+    cache = NativePlanCache()
+    original, reason = cache.candidates(mapper, *repricing_inputs(hw))
+    assert reason is None and original
+    replay, reason = cache.candidates(mapper, *repricing_inputs(repriced))
+    assert reason is None and replay == original == compile_group(*repricing_inputs(repriced))[0]
+    assert compiled == [hw]
+    viewed, reason = cache.candidates(mapper, *repricing_inputs(repriced), share_panels=True)
+    reused, _ = cache.candidates(mapper, *repricing_inputs(repriced), share_panels=True)
+    assert reason is None and viewed == reused == original
+    assert viewed[0].plan.panels is reused[0].plan.panels
+    assert viewed[0].plan.panels is not replay[0].plan.panels
+
+    changed, reason = cache.candidates(mapper, *repricing_inputs(resized))
+    assert reason is None and changed and changed != original
+    assert changed == compile_group(*repricing_inputs(resized))[0]
+    assert compiled == [hw, resized]
 
 
 @pytest.mark.parametrize("phase,window,layout,key_offset", [
@@ -145,6 +187,7 @@ def test_joined_grouped_sliding_decode_reloads_kv_only_for_separate_cohorts(tmp_
     assert result.members[0].issued_vector_ops == ops[0].vector_ops
     assert result.members[1].issued_macs == qk.flops / 2
     assert plan.native_stationary_values == 2 * 5 * qk.k * qk.count * repeats
+
 
 def test_earlier_decode_reads_only_its_prefix_in_a_shared_packed_cache(tmp_path):
     early = _workload(tmp_path, "decode", context=19)

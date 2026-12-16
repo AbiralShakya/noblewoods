@@ -1,0 +1,27 @@
+# The INV_X1 Timing_7_7 and Power_7_7 grids from the Nangate45 typical Liberty.
+settings:
+  lib_name: nangate45_inverter
+  units:
+    time: ns
+    voltage: V
+    current: mA
+    energy: fJ
+    capacitive_load: fF
+    leakage_power: nW
+    pulling_resistance: kOhm
+  named_nodes:
+    primary_power: {name: VDD, voltage: 1.1}
+    primary_ground: {name: VSS, voltage: 0}
+  logic_thresholds: {low: 0.3, high: 0.7, rising: 0.5, falling: 0.5}
+cells:
+  INV_X1:
+    netlist: ../../silicon/cards/freepdk45/nangate45_cells.sp
+    models:
+      - ../../silicon/cards/freepdk45/NMOS_VTL_nom.inc
+      - ../../silicon/cards/freepdk45/PMOS_VTL_nom.inc
+    area: 0.532
+    inputs: [A]
+    outputs: [ZN]
+    functions: ['ZN=!A']
+    data_slews: [0.00117378, 0.00472397, 0.0171859, 0.0409838, 0.0780596, 0.130081, 0.198535]
+    loads: [0.365616, 1.89781, 3.79562, 7.59125, 15.1825, 30.365, 60.73]

@@ -16,14 +16,14 @@ for p in (ROOT, ROOT / "tests"):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 
-from test_evaluate_helpers import TILE_SKIP, gemm, tile_opts, tiny_decoder, toy_hw, wl_of  # noqa: E402
+from test_evaluate_helpers import H100_TEST_STAGING, TILE_SKIP, gemm, h100_test_hw, without_gathers, tile_opts, tiny_decoder, toy_hw, wl_of  # noqa: E402
 
 from noblewoods.evaluate import EvaluationError, evaluate, set_path, stated_assumptions  # noqa: E402
 from noblewoods.ir import Op  # noqa: E402
 from noblewoods.mappers import MappingResult, declared_traffic, register_mapper  # noqa: E402
 from noblewoods.mappers.base import level_bandwidth  # noqa: E402
 from noblewoods.presets import load_preset  # noqa: E402
-from noblewoods.run import save_workload, sweep, verify_mapper  # noqa: E402
+from noblewoods.run import load_hw, save_workload, sweep, verify_mapper  # noqa: E402
 
 K = N = 4096
 W_BYTES = K * N * 2
@@ -53,9 +53,15 @@ class TestStaticPowerAndLaunch(unittest.TestCase):
             evaluate(set_path(hw, "compute.mxu.leakage_w", 1.0), wl)     # stated twice
 
     def test_launch_overhead_eager_host_queue_and_graph_amortization(self):
+        from importlib import import_module
+        from unittest.mock import patch
+
         hw = set_path(set_path(toy_hw(), "compute.vpu.launch_overhead_us", 5.0), "compute.mxu.launch_overhead_us", 5.0)
         short = wl_of([tiny_vec("a"), tiny_vec("b"), tiny_vec("c")])
-        eager = evaluate(hw, short)
+        evaluator = import_module("noblewoods.evaluate")
+        with patch.object(evaluator, "_kernel_terms", wraps=evaluator._kernel_terms) as price:
+            eager = evaluate(hw, short)
+        self.assertEqual(price.call_count, len(eager.ops))
         # host issues each kernel 5 us after the previous one; each runs 1 ns
         self.assertLess(rel(eager.step_time_s, 15e-6 + 1e-9), 1e-9)
         self.assertLess(rel(eager.launch_overhead_s, 15e-6 + 1e-9 - 3e-9), 1e-9)
@@ -192,7 +198,10 @@ class TestAssumptionsUsed(unittest.TestCase):
     def test_derived_link_activity_is_rederived(self):
         from dataclasses import replace
 
-        hw = load_preset("fabric_hbm")
+        from test_evaluate_helpers import FABRIC_TEST_KR4_STANDBY, fabric_test_hbm_circuit
+
+        # Tokens per joule needs the HBM array energy and standby that the preset leaves open.
+        hw = load_hw("fabric_hbm", patch=[FABRIC_TEST_KR4_STANDBY, fabric_test_hbm_circuit()])
         link = hw.links["logic_controller_to_bank"]
         link = replace(link, assumptions={**link.assumptions, "derive.activity": "Test the stated toggle probability."})
         hw = replace(hw, links={**hw.links, "logic_controller_to_bank": link})
@@ -239,29 +248,42 @@ class TestYamlKeyAssumptions(unittest.TestCase):
 
 
 class TestDatasheetPresets(unittest.TestCase):
+    def test_h100_needs_its_unpublished_staging_reservation(self):
+        with self.assertRaisesRegex(EvaluationError, "memory.hbm.staging_buffer_bytes.l2"):
+            evaluate(load_preset("nvidia_h100_sxm"), tiny_decoder(layers=1), mapper="analytic")
+
     def test_h100_static_power_and_launch_overhead(self):
-        r = evaluate(load_preset("nvidia_h100_sxm"), tiny_decoder(layers=2), mapper="analytic")
-        self.assertIn("static", r.energy_by_component)
+        # NVIDIA publishes no indexed HBM service, so the decoder runs without its embedding gather.
+        r = evaluate(h100_test_hw(), without_gathers(tiny_decoder(layers=2)), mapper="analytic")
+        self.assertNotIn("static", r.energy_by_component)
+        self.assertIn("compute.tensor_core.leakage_w", r.board_power_constraint["missing"])
         self.assertGreater(r.launch_overhead_s, 0.0)
         self.assertFalse(r.thermal_checked)
-        self.assertTrue(r.thermal_constraint["missing"])
-        self.assertIsNone(r.board_power_constraint)
+        self.assertEqual(r.thermal_constraint["status"], "unchecked")
+        self.assertIn("thermal.max_w_per_mm2", r.thermal_constraint["missing"])
+        self.assertEqual(r.board_power_constraint["status"], "unchecked")
+        self.assertIn("memory.hbm.energy_pj_per_bit", r.board_power_constraint["missing"])
         self.assertTrue(any(e.startswith("minimum kernel time") for e in r.excludes))
         self.assertTrue(any(e.startswith("software stack") for e in r.excludes))
         self.assertTrue(r.options["include_latency"])
         self.assertEqual(r.memory_completion["status"], "incomplete")
-        self.assertEqual(r.power_limit_w, 700)
+        # The 700 W module limit is kept but not applied while HBM energy is unpublished.
+        self.assertIsNone(r.power_limit_w)
+        self.assertEqual(r.board_power_constraint["limit_w_per_rank"], 700)
         paths = {a["path"] for a in r.assumptions_used}
         self.assertIn("compute.tensor_core.launch_overhead_us", paths)
         self.assertFalse(any("launch" in w for w in r.warnings))
-        self.assertIn("package.static_power_w", paths)
-        g = evaluate(load_preset("nvidia_h100_sxm"), tiny_decoder(layers=2), mapper="analytic", launch_mode="graph",
+        # Unpublished unit leakage stays visible as a gap in the board power check.
+        self.assertIn("compute.tensor_core.leakage_w", r.board_power_constraint["missing"])
+        self.assertNotIn("package.static_power_w", paths)
+        g = evaluate(h100_test_hw(), without_gathers(tiny_decoder(layers=2)), mapper="analytic", launch_mode="graph",
                      assumption_sensitivity=False)
         self.assertLess(g.step_time_s, r.step_time_s)
 
     def test_tpu_thermal_unchecked_and_static_power_excluded(self):
-        r = evaluate(load_preset("google_tpu_v5e"), tiny_decoder(layers=1), mapper="analytic",
-                     assumption_sensitivity=False)
+        hw = load_hw("google_tpu_v5e", overrides={"memory.hbm.stream_efficiency": 0.5,
+                                                "memory.hbm.random_access_efficiency": 0.25})
+        r = evaluate(hw, tiny_decoder(layers=1), mapper="analytic", assumption_sensitivity=False)
         self.assertFalse(r.thermal_checked)
         self.assertTrue(any(e.startswith("static power") for e in r.excludes))
 
@@ -332,8 +354,9 @@ class TestMapperSpotCheck(unittest.TestCase):
     def test_sweep_keeps_its_mapper_and_spot_checks(self):
         with tempfile.TemporaryDirectory() as d:
             optable = Path(d) / "t.json"
-            save_workload(tiny_decoder(layers=1), optable)
-            out, _ = sweep({"name": "x", "hardware": ["nvidia_h100_sxm"], "models": [str(optable)],
+            save_workload(without_gathers(tiny_decoder(layers=1)), optable)
+            out, _ = sweep({"name": "x", "models": [str(optable)],
+                            "hardware": [{"ref": "nvidia_h100_sxm", "patch": H100_TEST_STAGING}],
                             "verify_mapper": {"mapper": "twice_test", "n": 1},
                             "options": {"assumption_sensitivity": False, "mapper": "analytic"}}, write=False)
         self.assertEqual(out["options"]["mapper"], "analytic")

@@ -257,12 +257,14 @@ def format_calibration(res: CalibrationResult) -> str:
 
 
 def write_calibrated_yaml(hw_ref: Union[str, Path], res: CalibrationResult, out: Union[str, Path]) -> None:
-    """Copy the hardware YAML with fitted ``efficiency`` per unit (comments are not preserved)."""
+    """Copy the hardware YAML with fitted ``efficiency`` per unit (comments are not preserved).
+
+    A YAML that extends another hardware file is written with its inherited records resolved."""
     import yaml
 
-    from noblewoods.presets import resolve_hardware_path
+    from noblewoods.run import _hardware_definition
 
-    d = load_yaml(resolve_hardware_path(hw_ref))
+    d = _hardware_definition(hw_ref)
     for c in d["compute"]:
         if c["name"] in res.efficiency:
             c["efficiency"] = {**(c.get("efficiency") or {}), **res.efficiency[c["name"]]}

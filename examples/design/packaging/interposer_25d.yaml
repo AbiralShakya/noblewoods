@@ -8,10 +8,8 @@ hardware:
   classification: exploratory
   source: "Reference for the packaging study: one 45 nm logic die and four HBM4 stacks beside it on a silicon interposer."
   timing_pipeline: compact
-  clock_domains: {mode: shared}
   logic:
     profile: banked_45nm
-    exponential_issue: scheduled_polynomial
     array_count: 8
     source: "Design: the fabric_hbm reference compute die (eight matrix arrays and their vector banks on 840 mm² of Nangate45 logic)."
   dies:
@@ -38,6 +36,8 @@ hardware:
      auto_classes: [activation, kv_cache, recurrent_state], source: "Design: the fabric_hbm reference shared SRAM."}
   - name: hbm
     technology: hbm4_declared
+    stack_dice: 12
+    device_outline_mm: [14.2, 11]
     attachment: hbm_rdl
     host: logic
     instances: 4
@@ -52,25 +52,18 @@ hardware:
       channel_interleave_bytes: 256
       initial_row_state: precharged
       io_included: false
-      energy_pj_per_bit: 0
-      write_energy_pj_per_bit: 0
-      leakage_w: 0
+      # DRAM core read, write and standby energy are uncharacterized for this stack.
       assumptions:
         capacity: "Twelve 32 Gibit dies in one hypothetical package give 48 GiB, using JESD270-4 density and height options."
         bandwidth: "2048 DQ signals at 8 Gb/s divided by eight bits per byte."
         area_mm2: "JESD270-4A Table 111 maximum Footprint B envelope: 14.2 mm × 11 mm. https://www.huwin.co.kr/doc/2_synopsys_trend_huwin_public.pdf#page=36"
         channel_interleave_bytes: "Design address mapping: stripe 256 consecutive bytes per pseudochannel before moving to the next."
-        energy_pj_per_bit: "Lower-bound scenario: zero DRAM core read energy. The circuit charges the modeled read I/O."
-        write_energy_pj_per_bit: "Lower-bound scenario: zero DRAM core write energy. The circuit charges the modeled write I/O."
-        leakage_w: "Lower-bound scenario: zero DRAM standby and refresh power. Refresh still occupies command service."
   system:
     packages: 1
     chips_per_package: 1
     source: "Design: a single-rank package."
   thermal:
-    model: w_per_mm2
-    max_w_per_mm2: 0.5
-    source: "Design: the reference first-order power-density envelope, as in fabric_hbm."
+    source: "Design: generate the package thermal stack from the declared die dimensions, memory placement and package topology, using the reference cooling budget."
   power_limit_w: 160
   assumptions:
     power_limit_w: "The fabric_hbm reference per-package budget."

@@ -1,0 +1,5 @@
+{
+  "source": "Reviewed routed logic temperature tables written by physical/thermal/routed_temperature.py. Each entry names a table in this directory and its SHA-256; an entry is trusted only while the table's bytes still hash to it.",
+  "requirement": "Every linked cell of the routed block has a nominal Liberty qualification at 25 C covering each arc, table coordinate and applicable constraint. The committed nominal qualification covers INV_X1 only, and routed blocks also link INV_X4, NAND2_X1 and flip-flops, so no routed table is listed.",
+  "tables": []
+}

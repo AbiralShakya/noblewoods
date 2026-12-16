@@ -19,7 +19,7 @@ the event. **Disabled** names an option-selected omission.
 | Term | Event and ownership | Timing already in the physical estimate | Unresolved boundary |
 | --- | --- | --- | --- |
 | Memory first access | First beat per realized tier and direction visit, including writes. Request and response run at their owning controller or receiver clock. Propagation uses fixed seconds. | DRAM column, activation where required, wire, controller, crossings, burst and modeled staging. The same burst and activation retain their shared DQ and command service. SRAM uses its port and distribution path. | A missing path or port field leaves a known subtotal. GPU device commands use their own declared timing record. Actual cache, PHY and initial GPU bank state can be unresolved. |
-| Pipeline fill/drain | Array edges per mapped fold or concurrent wave at the effective array clock. GPU library mapping uses active thread-block waves when tiling and occupancy are supplied. | One uninterrupted systolic edge costs `(rows−1)+(columns−1)` cycles. Analytic, native GEMM, projection and attention mappers count the realized folds and drains. A library CTA estimate reuses its prologue and epilogue, including existing memory and L2 work. | Opaque mappings, vector pipeline depth and GPU CTA geometry or residency are named when missing. MMA instruction geometry alone determines neither CTA count nor buffer residency. |
+| Pipeline fill/drain | Array edges per mapped fold or concurrent wave at the effective array clock. GPU library mapping uses active thread-block waves when tiling and occupancy are supplied. | Gemmini counts registered tile hops and the selected MAC stages for each array edge. Generic systolic arrays without an edge declaration use `(rows−1)+(columns−1)` cycles. A tensor-core work-group tile wave pays `m+n+k−2` cycles of the unit shape, an assumed systolic fill/drain of the unit shape (no published tensor-core pipeline depth). Analytic, native GEMM, projection and attention mappers count the realized folds and drains. A library CTA estimate reuses its prologue and epilogue, including existing memory and L2 work. | Opaque mappings, vector pipeline depth and GPU CTA geometry or residency are named when missing. MMA instruction geometry alone determines neither CTA count nor buffer residency. |
 | Kernel-boundary hand-off | A dependency carries materialized tensor visibility between producer and consumer. A native barrier or explicit transport carries its own events. | Producer output and consumer input remain in the memory path. Native write-to-read barriers and serving adapter and wire transactions use their existing timing. | An implementation can declare a signal clock and count. Opaque producer release, stitched arrival offsets and uncharacterized endpoint signals can leave this term partial. |
 | Launch/dispatch | Control commands and host observation fences, using separately declared clocks and protocol. | Scheduled against the solved hardware execution and resource graph. | Missing protocol, CPU or sequencer declarations leave those stages unresolved. |
 
@@ -295,6 +295,12 @@ output is available. The delay joins only actual tensor dependencies.
 It can be hidden by a later producer at a fan-in. The memory path
 continues to own producer writes and consumer input arrival.
 The separate sequencer declaration owns control command issue.
+A consumer starts only after every write of its producer lands, so a
+tensor that shares a tier path with other outputs is released at its
+producer's completion. The kernel hand-off term reports these edges as a
+conservative bound, with each path's own unloaded tail and first beat.
+An edge whose producer write or consumer read has no priced path stays
+unresolved under `kernel_dependencies.tensor_release_offsets`.
 
 ## Declared control protocol
 
@@ -344,25 +350,41 @@ flow-control packets are outside this scope. [PCI Express Base Specification 4.0
 The model uses this non-Flit packet framing for generations 1 to 5, as on
 a link where either device conforms to revision 5.0 or earlier. A revision
 6.0 link in Flit Mode also carries flits at those lower rates; the model
-does not represent that case. Generation 6 runs in Flit Mode at 64.0 GT/s
-with PAM4 signaling and 8-bit Symbols placed directly on each lane (1b/1b).
-Each 256-byte flit carries 236 bytes of TLPs, 6 bytes of data link layer
-payload, 8 bytes of CRC and 6 bytes of ECC. A Flit Mode TLP has no framing
-token or LCRC of its own. The flit CRC covers all of its TLP bytes, so a
-receiver checks each TLP with its whole flit. Each packet is charged the
-whole flits it occupies at the signaling rate: a lone doorbell or read
-request takes one flit, 2 ns on an x16 link, and long completions move at
-236/256 of the signaling rate. Memory requests with 64-bit addresses keep
-a 4 DW Header Base and completions a 3 DW Header Base. Aligned
-whole-doubleword transfers with successful completions need no orthogonal
-header content. Links have 1, 2, 4, 8 or 16 lanes. An x16 link signals
-128 GB/s per direction (64.0 GT/s × 16 lanes / 8 bits) and carries 118 GB/s
-of TLP bytes per direction in full flits. A PCIe 5.0 x16 link carries
-63.0 GB/s per direction after 128b/130b encoding, or 126 GB/s counting both
-directions. Sharing one flit among several pending packets, Ordered Set
-insertion and NOP padding are outside this scope. [PCI Express Base
-Specification 6.0, §§2.2.1.2 (Table 2-5), 2.2.5.2, 2.2.9.2, 3.1, 4.2.3,
-4.2.3.1, 4.2.3.3 and 4.2.5.11](https://pcisig.com/specifications)
+does not represent that case. Both hypothetical host examples declare the
+PCI Express Base Specification Revision 6.0, Version 1.0 x16 operating
+point. Table 1-1 and §§4.2.3.1–4.2.3.1.1 specify 64 GT/s per lane, 1b/1b,
+PAM4 at 32 GBd and mandatory Flit Mode. §4.2.3.3 Table 4-10 gives x16 byte
+mapping. Tables 4-11 to 4-14 cover x8, x4, x2 and x1.
+§§4.2.3.4.1–4.2.3.4.4 define the 256-byte FLIT with 236 TLP bytes, 6 data
+link bytes, 8 CRC bytes and 6 FEC (ECC) bytes.
+[PCI Express Base Specification Revision 6.0, Version 1.0](https://courses.cs.washington.edu/courses/cse548/26au/readings/PCI%20Express%20Base%20Specification%20Revision%206.0.pdf)
+
+The installed supply at the serial lanes is 128 GB/s per direction
+(64 Gbit/s × 16 / 8). The TLP region allows up to 118 GB/s per direction
+of occupied FLIT wire time, including TLP headers. The fixed wire
+service is 2 ns per full FLIT. The offered transactions determine the
+occupied FLIT count. The scheduler charges each isolated read request,
+doorbell and completion notification separately, and charges the FLITs
+occupied by each read's contiguous completion group. It uses the 4 DW
+64-bit-address memory-request and 3 DW completion Header Bases and
+assumes full byte enables and successful aligned completions
+(§2.2.1.2 Table 2-5 and §§2.2.5.2 and 2.2.9.2). These figures apply to an
+error-free L0 burst between Ordered Sets. The scheduler assumes sufficient
+flow-control credits for each scheduled burst and includes no credit stalls.
+Sustained payload also depends on transaction mix, FLIT packing, Ordered
+Set insertion (§4.2.3.4.5
+Table 4-21), flow control and replay.
+
+The examples choose a 100 mm channel and effective relative permittivity
+of 4, giving 0.667 ns flight between the transmit and receive channel
+planes via length divided by c/2. The one-way 4 ns endpoint allowance
+is a hypothetical latency budget from transmit ingress to receive
+availability beyond wire serialization and channel flight. Actual
+endpoint processing (including FEC, CRC, deskew and elasticity),
+physical channel flight, time waiting for a FLIT and completer service
+require implementation evidence. Completion Timeout (§2.8) is an
+error-detection threshold. The model excludes that timeout from the
+completion service estimate.
 
 A command starts when its inputs, resources and issued command are
 ready. Three serial kernels taking 1 ns each and commands ready at

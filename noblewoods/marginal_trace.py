@@ -1,9 +1,11 @@
 """One-sided branch tracing for service priced in a single reciprocal rate."""
 
+from collections import OrderedDict
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from math import ceil, floor, frexp, fsum, inf, isfinite, ldexp, nextafter, sqrt, ulp
 from operator import add, eq, ge, gt, le, lt, mul, ne, sub, truediv
+from threading import Lock
 
 
 _active = ContextVar("marginal_trace", default=None)
@@ -209,7 +211,9 @@ def exact_key(value):
         return (Number, repr(float(value)), exact_key(value.numerator), exact_key(value.denominator),
                 frozenset(value.labels), value.opaque, exact_key(value.rate), exact_key(value.reciprocal))
     if isinstance(value, tuple):
-        return (type(value), tuple(exact_key(item) for item in value))
+        if len(value) < _LONG_TUPLE or _active.get() is not None:
+            return (type(value), tuple(exact_key(item) for item in value))
+        return _long_tuple_key(value)
     if value is None or isinstance(value, (bool, int, str)):
         return (type(value), value)
     if isinstance(value, float):
@@ -217,6 +221,32 @@ def exact_key(value):
     if isinstance(value, frozenset):
         return (frozenset, frozenset(exact_key(item) for item in value))
     raise TypeError(f"no exact key for {type(value).__name__}")
+
+
+# Long tuples, such as addressed DRAM extent ledgers, are keyed again on every
+# repriced candidate and clock point. A key accepts only tuples, frozensets, plain
+# scalars and Numbers, whose fields are fixed at construction, so one tuple object
+# always has one key. Each entry holds its tuple, so an identity is never reused
+# while the entry lives. Traced pricing keys every value afresh.
+_LONG_TUPLE = 64
+_LONG_TUPLE_KEYS = 1024
+_long_tuple_keys: "OrderedDict[int, tuple]" = OrderedDict()
+_long_tuple_lock = Lock()
+
+
+def _long_tuple_key(value):
+    with _long_tuple_lock:
+        known = _long_tuple_keys.get(id(value))
+        if known is not None and known[0] is value:
+            _long_tuple_keys.move_to_end(id(value))
+            return known[1]
+    key = (type(value), tuple(exact_key(item) for item in value))
+    with _long_tuple_lock:
+        _long_tuple_keys[id(value)] = (value, key)
+        _long_tuple_keys.move_to_end(id(value))
+        while len(_long_tuple_keys) > _LONG_TUPLE_KEYS:
+            _long_tuple_keys.popitem(last=False)
+    return key
 
 
 def _number(value):

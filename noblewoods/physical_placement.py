@@ -7,6 +7,7 @@ import math
 
 from noblewoods.dram_timing import AddressedExtent, _stream_geometry, configured_pseudochannels, interleaved_payload
 from noblewoods.mappers.base import CapacityError, EvaluationError, LevelTraffic, level_capacity
+from noblewoods.marginal_trace import tracing
 from noblewoods.placement import PlacementRule, _layer
 
 
@@ -47,6 +48,10 @@ def parse_slices(value, field):
             raise EvaluationError(f"{path}.{domain} must list distinct zero-based IDs in stripe order")
         out.append(Slice(start, stop, tuple(regions), stripe, domain))
     return tuple(out)
+
+
+# Distinct request shapes remembered per placement.
+_PROJECTED_TRAFFIC = 4096
 
 
 @dataclass(frozen=True)
@@ -118,7 +123,29 @@ class Placement:
                                       extent if direction == "write" else float())
                 left += extent
 
+    @cached_property
+    def _projected_traffic(self):
+        return {}
+
     def traffic(self, traffic, tensor):
+        """Physical extents of one tensor's declared reads and writes.
+
+        A placement is immutable and the extents depend only on the traffic's byte counts,
+        randomness and address ranges, so each request shape is projected once outside
+        traced pricing. Requests that need a physical address raise before anything is stored.
+        """
+        if tracing():
+            return self._project_traffic(traffic, tensor)
+        key = traffic.read_bytes, traffic.write_bytes, traffic.random, traffic.address_ranges
+        known = self._projected_traffic.get(key)
+        if known is None:
+            known = self._project_traffic(traffic, tensor)
+            if len(self._projected_traffic) >= _PROJECTED_TRAFFIC:
+                self._projected_traffic.clear()
+            self._projected_traffic[key] = known
+        return known
+
+    def _project_traffic(self, traffic, tensor):
         out = []
         for verb, amount in (("read", traffic.read_bytes), ("write", traffic.write_bytes)):
             if not amount:

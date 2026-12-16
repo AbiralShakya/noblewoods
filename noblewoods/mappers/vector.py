@@ -1,12 +1,13 @@
 """Compile bank-local vector panels and count their operand traffic."""
 
 from collections import defaultdict
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
-from itertools import groupby
+from itertools import groupby, zip_longest
 import math
 
 from noblewoods.ir import Access, FORMAT_BITS, Tensor, VectorAccess
+from noblewoods.marginal_trace import ceil_beat, maximum, minimum
 from noblewoods.mappers.accelforge import (
     _NativeMappingRejected, _UNPRICED_ACTION, _UNPRICED_COMPONENT, _local_sram, _loop, _memory, _store, _tile_sizes,
 )
@@ -28,6 +29,7 @@ class VectorPlan:
     reserved_bytes: dict
     panel_runs: tuple = ()
     bank_local_buffers: tuple = ()
+    bank_schedules: dict = field(default_factory=dict)
 
     def ordered_panels(self):
         for _ in range(self.panel_runs[1]):
@@ -60,9 +62,11 @@ def bind_rotary_tables(workload, hardware, mapper, mapper_options, stack, *, res
             continue
         count = len(table.heads)
         rows, tail = divmod(op.m, sum(table.heads))
-        if (tail or not rows or rows % table.queries_per_sequence or len(op.accesses) != count * 2
+        # The bound per-position table replaces the generic coefficient read the builder attaches.
+        operands = tuple(a for a in op.accesses if a.tensor.cls != "weight")
+        if (tail or not rows or rows % table.queries_per_sequence or len(operands) != count * 2
             or any(a.tensor != z.tensor or a.read_bytes != z.write_bytes
-                   for a, z in zip(op.accesses, op.accesses[count:]))):
+                   for a, z in zip(operands, operands[count:]))):
             operations.append(op)
             continue
         packed = [a.read_bytes * 8 / (rows * FORMAT_BITS[a.tensor.fmt]) for a in op.accesses[:count]]
@@ -96,9 +100,9 @@ def bind_rotary_tables(workload, hardware, mapper, mapper_options, stack, *, res
         conversions = sum(2 * heads * rows * op.n for a, heads in zip(op.accesses[:count], table.heads)
                           if a.tensor.fmt != op.compute_fmt)
         instructions = {**op.vector_ops, **({"convert": conversions} if conversions else {})}
-        operations.append(replace(op, m=rows, accesses=(*op.accesses, Access(coefficient, rows * row_bytes)),
+        operations.append(replace(op, m=rows, accesses=(*operands, Access(coefficient, rows * row_bytes)),
                                   vector_ops=instructions, flops=op.flops + conversions, vector_schedule="rotary",
-                                  vector_accesses=tuple(bindings)))
+                                  vector_accesses=tuple(bindings), vector_extra_accesses=()))
     return replace(workload, ops=operations)
 
 
@@ -305,10 +309,15 @@ def vector_candidates(op, routes, hw, homes, budgets, constraint=None, addressed
         proj != "mn" and verb == "write" for _, _, _, proj, verb, _ in operands
     )):
         return (), "a reduction needs a declared row schedule and live state"
-    if op.vector_schedule in ("pointwise", "packed_pointwise") and any(
-        not float(amount / (op.m * op.n * op.count)).is_integer() for amount in op.vector_ops.values()
-    ):
-        return (), "the pointwise schedule needs a whole number of instructions per index"
+    if op.vector_schedule in ("pointwise", "packed_pointwise"):
+        counts = op.vector_ops.values()
+        unit, sub = routes[0]
+        if not op.vector_ops and op.flops and unit.vector_instructions:
+            from noblewoods.vector import instructions
+
+            counts = tuple(op.flops * count for count in instructions(sub, unit, "flop").values())
+        if any(not float(amount / (op.m * op.n * op.count)).is_integer() for amount in counts):
+            return (), "the pointwise schedule needs a whole number of instructions per index"
 
     pins = dict(constraint.tile) if constraint else {}
     if "k" in pins or (constraint and (constraint.dataflow or constraint.array is not None)):
@@ -357,8 +366,8 @@ def _row_panels(rows, tile, mask_widths):
         yield from ((extent, repeats, None) for extent, repeats in _tile_sizes(rows, tile))
         return
     panels = (mask_widths[start:start + tile] for start in range(0, rows, tile))
-    for (extent, visible), repeats in groupby((len(panel), sum(panel)) for panel in panels):
-        yield extent, sum(1 for _ in repeats), visible
+    for panel, repeats in groupby(panels):
+        yield len(panel), sum(1 for _ in repeats), panel
 
 
 def _pair_levels(width):
@@ -438,8 +447,192 @@ def _workspace_traffic(schedule, rows, cols, state_bytes, scaled):
     return {"inverse_rms": LevelTraffic(row, row)}
 
 
+def _lane_casts(op, unit):
+    """Per-word cast instructions of each operand on an instruction bank, or None when its words need none."""
+    if not getattr(unit, "vector_instructions", None):
+        return None
+    from noblewoods.vector import stores_through_lane_casts, word_casts
+
+    if not stores_through_lane_casts(op, unit):
+        return None
+    accesses = {access.tensor.name: access for access in op.accesses}
+    return {(name, verb): (word_casts(op, accesses[name], verb), FORMAT_BITS[accesses[name].tensor.fmt])
+            for name, verb in {(a.tensor.name, verb) for a in op.accesses
+                               for verb, size in (("read", a.read_bytes), ("write", a.write_bytes)) if size}}
+
+
+def _conversion_phases(op, split_boundary):
+    """Per-conversion issue work and dependent recipes at each side of the arithmetic."""
+    from noblewoods.vector import conversion, conversion_mix, scaled_conversion
+
+    mixes = conversion_mix(op)
+    total = sum(amount for _, _, amount, _ in mixes)
+    groups = defaultdict(list)
+    for source, result, amount, scale in mixes:
+        if not amount:
+            continue
+        direction = "arithmetic"
+        if split_boundary:
+            if source != op.compute_fmt == result:
+                direction = "read"
+            elif source == op.compute_fmt != result:
+                direction = "write"
+        recipe = (scaled_conversion if scale else conversion)(op, source, result)
+        groups[direction].append((amount / total, recipe))
+    phases = {}
+    for direction, streams in groups.items():
+        instructions = defaultdict(float)
+        for share, recipe in streams:
+            for opcode in recipe:
+                instructions[opcode] += share
+        phases[direction] = (sum(share for share, _ in streams), dict(instructions),
+                             tuple(recipe for _, recipe in streams if recipe))
+    return phases
+
+
+def _bank_phase_terms(unit, work, fmt, direction):
+    """Issue reservation, retirement tail, the dependent path and the batch span."""
+    from noblewoods.vector import instruction_latency, instruction_stream_cycles
+    from noblewoods.vector_recipes import RECIPES
+
+    issue, tail, span = 0, 0, 0
+    paths = {}
+    stores = []
+    for opcode, amount in work.items():
+        if not amount:
+            continue
+        recipe = RECIPES.get(opcode) if opcode not in unit.vector_instructions else None
+        steps = tuple(step[1] for step in recipe) if recipe else (opcode,)
+        for step in steps:
+            if step not in unit.vector_rates or step not in unit.vector_instructions:
+                raise _NativeMappingRejected(f"{unit.name} has no characterized issue and retirement for {step}")
+            occupied, completion = instruction_stream_cycles(unit, step, amount, 1, fmt)
+            issue += occupied
+            # Result retirement can precede the end of the final issue interval.
+            tail = completion - occupied
+            span = maximum(span, completion - unit.vector_instructions[step])
+        paths[opcode] = instruction_latency(unit, opcode)
+        if direction == "write" and opcode != "mul":
+            stores.append(tail)
+    # Scaling an integer word depends on its widening cast on read, and precedes narrowing on write.
+    scaling = paths.pop("mul", 0) if direction != "arithmetic" else 0
+    int_casts = {"int4_to_float", "int8_to_float", "float_to_int4", "float_to_int8"}
+    dependent = max((cycles + (scaling if opcode in int_casts else 0) for opcode, cycles in paths.items()), default=0)
+    return issue, minimum(stores, default=tail), dependent, span
+
+
+def _rms_row_completion(unit, phases, fmt, rows):
+    """Bound the completion of a row before and after its inverse RMS is available."""
+    elapsed, issue, latency, span, completion = 0, 0, 0, 0, 0
+    for direction, phase, repeats, logical in phases:
+        per_row = phase if rows == 1 else {opcode: count / rows for opcode, count in phase.items()}
+        busy, tail, dependent, spread = _bank_phase_terms(unit, per_row, fmt, direction)
+        if logical:
+            kind, count, _ = logical
+            rate = class_value(unit.vector_rates, kind, fmt)
+            if rate is not None:
+                busy = maximum(busy, count / (rows * rate))
+        issue += busy * repeats
+        latency += dependent * repeats
+        span = maximum(span, spread)
+        # The last output still has to cross the storage boundary after its final multiply retires.
+        output_completion = completion + dependent if direction == "write" else 0
+        completion = maximum(issue + tail, latency + span, output_completion)
+        if logical and logical[0] == "rsqrt":
+            elapsed = completion
+            issue, latency, span, completion = 0, 0, 0, 0
+    return elapsed + completion
+
+
+def bank_schedule_cycles(unit, schedule):
+    """Reprice issue-port demand and dependent completion at the occupied banks."""
+    from noblewoods.vector import instruction_latency
+
+    blocks, instances, banks, fmt, pointwise, dependency = schedule
+    dependent_kinds = {kind for kind, _ in dependency}
+    dependency_cycles = sum(math.ceil(amount) * instruction_latency(unit, opcode)
+                            for _, stage in dependency for opcode, amount in stage if amount)
+    terminal = next((opcode for _, stage in reversed(dependency) for opcode, amount in reversed(stage) if amount), None)
+    terminal_tail = _bank_phase_terms(unit, {terminal: 1}, fmt, "arithmetic")[1] if terminal else 0
+    single_panel = sum(outer * sum(inner for _, inner in panels) for panels, outer in blocks) == 1
+    kernel_chain = 0
+    priced = []
+    for panels, outer_repeats in blocks:
+        work = []
+        for (phases, rms_rows), inner_repeats in panels:
+            issue, tail, boundary = 0, 0, 0
+            arithmetic = []
+            arith_tails = []
+            dependent_span, boundary_span = 0, 0
+            for direction, phase, repeats, logical_work in phases:
+                busy, drain, dependent, span = _bank_phase_terms(unit, phase, fmt, direction)
+                if logical_work:
+                    kind, amount, chains = logical_work
+                    declared_rate = class_value(unit.vector_rates, kind, fmt)
+                    if declared_rate is not None:
+                        if not math.isfinite(declared_rate) or declared_rate <= 0:
+                            raise _NativeMappingRejected(f"{unit.name} needs a finite positive {kind} rate at {fmt}")
+                        busy = maximum(busy, amount / declared_rate)
+                    if chains:
+                        dependent = max(sum(instruction_latency(unit, opcode) for opcode in chain) for chain in chains)
+                    if kind in dependent_kinds or not pointwise:
+                        dependent_span = maximum(dependent_span, span)
+                issue += busy * repeats
+                tail = drain
+                if direction == "arithmetic":
+                    arithmetic.append((dependent * repeats, span))
+                    arith_tails.append(drain)
+                else:
+                    boundary += dependent
+                    boundary_span = maximum(boundary_span, span)
+            # The final batch of a dependent stage can start only after its own issue spread.
+            if pointwise:
+                arith_chain = max((dependent for dependent, _ in arithmetic), default=0)
+                completion = maximum((dependent + span for dependent, span in arithmetic), default=0)
+                chain = boundary + maximum(completion, arith_chain + boundary_span)
+            else:
+                arith_chain = sum(dependent for dependent, _ in arithmetic)
+                chain = boundary + arith_chain + maximum(boundary_span, dependent_span)
+                if rms_rows:
+                    chain = maximum(chain, _rms_row_completion(unit, phases, fmt, rms_rows))
+            if dependency:
+                # The IR declares one scalar chain per operation instance, even when split into many panels.
+                declared = boundary + dependency_cycles + maximum(boundary_span, dependent_span)
+                if single_panel:
+                    chain = maximum(chain, declared)
+                else:
+                    kernel_chain = maximum(kernel_chain, declared)
+            if pointwise and phases and phases[-1][0] != "write":
+                tail = terminal_tail if terminal and single_panel else minimum(arith_tails, default=tail)
+            cycles = ceil_beat(maximum(issue + maximum(0, tail), chain))
+            work.append((cycles, inner_repeats))
+        priced.append((work, outer_repeats))
+    wave_service = _panel_wave_cycles(priced, instances, banks)
+    return maximum(wave_service, math.ceil(instances / banks) * ceil_beat(kernel_chain))
+
+
+def panel_cast_energy_j(plan, unit, op):
+    """Energy of the storage casts a vector plan issues beyond one cast per stored operand word.
+
+    Rereads issue their casts again; the operation-level service charges each stored word once.
+    """
+    issued = defaultdict(float)
+    for action in plan.actions:
+        if action.component == unit.name and action.stage == "storage cast":
+            issued[action.action] += action.count
+    if not issued:
+        return 0.0
+    from noblewoods.vector import cast_energy_j, storage_conversions
+
+    once = storage_conversions(op, unit)
+    return cast_energy_j(op, unit, {instruction: max(0.0, count - once.get(instruction, 0.0))
+                                    for instruction, count in issued.items()})
+
+
 def _plan(op, routes, operands, shapes, tile_m, tile_n, order, banks, workspace, budget, mask_widths, allocation_names,
           addressed, route_panels):
+    from noblewoods.vector import instructions, vector_classes
+
     totals = defaultdict(float)
     wave_work = {unit.name: [] for unit, _ in routes}
     panels = 0
@@ -449,10 +642,20 @@ def _plan(op, routes, operands, shapes, tile_m, tile_n, order, banks, workspace,
     tree = op.vector_schedule == "tree_reduce"
     row_result = tree or op.vector_schedule == "row_reduce"
     body, finish = shapes, ()
+    lane_casts = {unit.name: _lane_casts(sub, unit) for unit, sub in routes}
+    bank_phases = {unit.name for unit, _ in routes if unit.vector_instructions}
+    panel_work = {unit.name: vector_classes(sub) if unit.name in bank_phases else sub.vector_ops
+                  for unit, sub in routes}
+    conversions = {}
+    if (op.vector_ops.get("convert") and "convert" not in op.vector_implementation
+            and any(unit.vector_instructions and "convert" not in unit.vector_instructions for unit, _ in routes)):
+        split_boundary = workspace is None and "convert" not in op.vector_dependency and len(op.vector_ops) > 1
+        conversions = _conversion_phases(op, split_boundary)
+    state_fmt = "fp32" if any(casts is not None for casts in lane_casts.values()) else op.compute_fmt
     if row_result:
         # AccelForge requires an output on each Einsum. Retained state is
         # priced by the concrete accumulator/tree schedule below.
-        width = int(FORMAT_BITS[op.compute_fmt])
+        width = int(FORMAT_BITS[state_fmt])
         body = tuple(shape for shape in shapes if shape[2] == "mn") + (("State", width, "mn", "write"),)
         finish = (("State", width, "m", "read"),) + tuple(shape for shape in shapes if shape[2] == "m")
     tree_carry = tree and any(projection == "m" and verb == "read" for _, _, _, projection, verb, _ in operands)
@@ -460,7 +663,7 @@ def _plan(op, routes, operands, shapes, tile_m, tile_n, order, banks, workspace,
     reread_input = workspace is not None and not (scaled or row_result)
     scratch_names = {}
     if workspace is not None:
-        state_bytes = FORMAT_BITS[op.compute_fmt] / 8
+        state_bytes = FORMAT_BITS[state_fmt] / 8
         granule = budget.granule_bytes
         live = math.ceil(tile_m * state_bytes / granule) * granule
         if op.vector_schedule == "softmax":
@@ -476,6 +679,7 @@ def _plan(op, routes, operands, shapes, tile_m, tile_n, order, banks, workspace,
             while name in allocation_names or name in scratch_names.values():
                 name = f"{name}.workspace"
             scratch_names[role] = name
+    cast_totals = {unit.name: defaultdict(float) for unit, _ in routes}
     for block, outer_repeats in _panel_blocks(op, tile_m, tile_n, order, mask_widths):
         block_work = {unit.name: [] for unit, _ in routes}
         traffic_runs = []
@@ -509,27 +713,98 @@ def _plan(op, routes, operands, shapes, tile_m, tile_n, order, banks, workspace,
                                     in _workspace_traffic(op.vector_schedule, m, n, state_bytes, scaled).items()})
                 traffic_runs.append(Panel(m, n, inner_repeats, 0, sum(reads.values()), per_tier, reads))
             for unit, sub in routes:
-                rate = lambda cls: class_value(unit.vector_rates, cls, op.compute_fmt)
+                phases = []
+
+                def class_cycles(kind, amount, extent=1, repetitions=1):
+                    if unit.name not in bank_phases:
+                        rate = class_value(unit.vector_rates, kind, op.compute_fmt)
+                        return repetitions * math.ceil(amount / (extent * rate))
+                    words = amount / extent
+                    if kind == "convert" and conversions and kind not in unit.vector_instructions:
+                        for direction, (share, counts, chains) in conversions.items():
+                            phases.append((direction, {opcode: words * count for opcode, count in counts.items()},
+                                           repetitions, (kind, words * share, chains)))
+                    else:
+                        phases.append(("arithmetic", {opcode: words * count
+                                                      for opcode, count in instructions(op, unit, kind).items()},
+                                       repetitions, (kind, words, ())))
+                    return 0
+
                 if op.vector_schedule == "softmax":
-                    points = m * n if visible is None else visible
-                    cycles = sum(math.ceil(points / rate(cls)) for cls in sub.vector_ops)
+                    points = m * n if visible is None else sum(visible)
+                    softmax_order = ("mul", "compare", "add", "exp", "reduce", "div", "convert")
+                    cycles = 0
+                    if unit.name in bank_phases:
+                        levels = (tuple(m * pairs for pairs in _pair_levels(n)) if visible is None else
+                                  tuple(map(sum, zip_longest(*map(_pair_levels, visible), fillvalue=0))))
+                    for cls in softmax_order:
+                        if cls not in sub.vector_ops:
+                            continue
+                        if unit.name in bank_phases and cls in ("compare", "reduce"):
+                            # Each row combines its pairs at successive levels and updates its seeded state once.
+                            cycles += sum(class_cycles(cls, pairs) for pairs in levels) + class_cycles(cls, m)
+                        else:
+                            cycles += class_cycles(cls, points)
                 elif op.vector_schedule == "row_reduce":
                     # Columns consume prior accumulator values; rows issue together.
                     operation, = sub.vector_ops
-                    cycles = (n - 1) * math.ceil(m / rate(operation))
+                    cycles = class_cycles(operation, m, repetitions=n - 1)
                 elif tree:
-                    cycles = sum(math.ceil(m * pairs / rate("compare")) for pairs in _pair_levels(n))
+                    cycles = sum(class_cycles("compare", m * pairs) for pairs in _pair_levels(n))
                     if tree_carry:
-                        cycles += math.ceil(m / rate("compare"))
+                        cycles += class_cycles("compare", m)
                 elif workspace is None:
-                    cycles = sum(math.ceil(amount * m * n / (op.m * op.n * op.count * rate(cls)))
-                                 for cls, amount in sub.vector_ops.items() if amount)
+                    cycles = sum(class_cycles(cls, amount * m * n, op.m * op.n * op.count)
+                                 for cls, amount in panel_work[unit.name].items() if amount)
+                    # Boundary conversions enclose the arithmetic even when the IR lists classes in another order.
+                    if conversions.keys() - {"arithmetic"}:
+                        phases.sort(key=lambda phase: ("read", "arithmetic", "write").index(phase[0]))
                 else:
                     # Square/reduce, then one inverse RMS per row, then two
                     # full-row multiply stages. No later stage can start early.
-                    cycles = (3 * math.ceil(m * n / rate("mul")) + math.ceil(m * n / rate("reduce"))
-                              + math.ceil(m / rate("rsqrt")))
-                block_work[unit.name].append((cycles, inner_repeats))
+                    cycles = class_cycles("mul", m * n)
+                    if unit.name in bank_phases:
+                        for pairs in _pair_levels(n):
+                            cycles += class_cycles("reduce", m * pairs)
+                        # The declared RMS work has one additional accumulator update per row.
+                        cycles += class_cycles("reduce", m)
+                    else:
+                        cycles += class_cycles("reduce", m * n)
+                    cycles += class_cycles("rsqrt", m) + class_cycles("mul", m * n, repetitions=2)
+                if lane_casts[unit.name] is not None:
+                    # Inputs, normalization rereads and results cross the same issue port in separate phases.
+                    casts = {verb: defaultdict(float) for verb in ("read", "reread", "write")}
+                    for (role, _, _, _), (name, _, _, _, verb, _) in zip(shapes, operands):
+                        key = ("Panel", "Home", role, verb)
+                        bits = actions.get(key, 0) + final_actions.get(key, 0)
+                        cast = lane_casts[unit.name].get((name, verb))
+                        if cast is None:
+                            raise _NativeMappingRejected(f"vector panel moves {name!r} without a declared {verb}")
+                        per_word, word_bits = cast
+                        for instruction, count in per_word.items():
+                            amount = count * bits / word_bits
+                            casts[verb][instruction] += amount
+                            if reread_input and role == shapes[0][0] and verb == "read":
+                                casts["reread"][instruction] += amount
+                    for direction, phase in casts.items():
+                        if phase:
+                            entry = (direction, dict(phase), 1, None)
+                            if direction == "read":
+                                phases.insert(0, entry)
+                            elif direction == "reread":
+                                # Softmax rereads after the maximum pass. RMS rereads after the inverse RMS.
+                                position = -1
+                                if op.vector_schedule == "softmax":
+                                    position = next(index for index, (_, _, _, logical) in enumerate(phases)
+                                                    if logical and logical[0] == "add")
+                                phases.insert(position, entry)
+                            else:
+                                phases.append(entry)
+                        for instruction, count in phase.items():
+                            cast_totals[unit.name][instruction] += count * repeats
+                rms_rows = m if op.vector_schedule == "rms" else 0
+                work = (tuple(phases), rms_rows) if unit.name in bank_phases else cycles
+                block_work[unit.name].append((work, inner_repeats))
         for unit, work in block_work.items():
             wave_work[unit].append((work, outer_repeats))
         panel_runs.append((tuple(traffic_runs), outer_repeats))
@@ -558,9 +833,11 @@ def _plan(op, routes, operands, shapes, tile_m, tile_n, order, banks, workspace,
     compute = totals["Vector", "None", "compute"]
     if compute != op.m * (1 if packed_rows else op.n) * op.count:
         raise _NativeMappingRejected("vector panel does not execute its complete iteration domain")
-    for unit, sub in routes:
+    for unit, _ in routes:
         ledger.extend(NativeAction(unit.name, "vector", None, cls, amount, "operations")
-                      for cls, amount in sub.vector_ops.items() if amount)
+                      for cls, amount in panel_work[unit.name].items() if amount)
+        ledger.extend(NativeAction(unit.name, "vector", None, instruction, amount, "operations", "storage cast")
+                      for instruction, amount in cast_totals[unit.name].items() if amount)
     if workspace is not None:
         scratch = traffics.setdefault(workspace.name, {})
 
@@ -578,7 +855,11 @@ def _plan(op, routes, operands, shapes, tile_m, tile_n, order, banks, workspace,
             ledger.extend(NativeAction(workspace.name, "workspace", name, verb, amount * 8, "bits", stage)
                           for verb, amount, stage in (("write", traffic.write_bytes, "reduce"),
                                                        ("read", traffic.read_bytes, "normalize")))
+    schedules = {unit.name: (tuple(wave_work[unit.name]), op.count, banks, op.compute_fmt, workspace is None,
+                             tuple((kind, tuple(instructions(op, unit, kind).items())) for kind in op.vector_dependency))
+                 for unit, _ in routes if unit.name in bank_phases}
+    cycles = {unit.name: bank_schedule_cycles(unit, schedules[unit.name]) if unit.name in schedules
+              else _panel_wave_cycles(wave_work[unit.name], op.count, banks) for unit, _ in routes}
     return VectorPlan({"m": tile_m, "n": tile_n}, order, min(panels, banks), math.ceil(panels / banks), traffics,
-                      {unit: _panel_wave_cycles(items, op.count, banks) for unit, items in wave_work.items()},
-                      tuple(ledger),
-                      reservations, (tuple(panel_runs), op.count) if route_panels else (), tuple(scratch_names.values()))
+                      cycles, tuple(ledger), reservations, (tuple(panel_runs), op.count) if route_panels else (),
+                      tuple(scratch_names.values()), schedules)

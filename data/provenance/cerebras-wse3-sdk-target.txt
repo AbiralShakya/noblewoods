@@ -1,0 +1,3 @@
+Section WSE-3 SDK bandwidth test build and launch
+cslc ./src/bw_sync_layout.csl --arch wse3
+cs_python ./run.py

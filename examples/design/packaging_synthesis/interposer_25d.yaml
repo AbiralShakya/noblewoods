@@ -8,10 +8,8 @@ hardware:
   classification: exploratory
   source: "Packaging study: one 45 nm logic die and four HBM4 stacks beside it on a silicon interposer. The logic, SRAM and HBM device blocks are shared with the other three packaging configurations; only the package changes."
   timing_pipeline: compact
-  clock_domains: {mode: shared}
   logic:
     profile: banked_45nm
-    exponential_issue: scheduled_polynomial
     array_count: 8
     source: "Design: the fabric_hbm reference compute die (eight matrix arrays and their vector banks on 840 mm² of Nangate45 logic)."
   dies:

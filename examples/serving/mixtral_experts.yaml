@@ -1,10 +1,7 @@
 hardware:
   extends: fabric_hbm
-  clock_domains: {mode: shared}
   name: hbm3_interposer_expert_study
   source: "Study of a 45 nm logic die with two JEDEC HBM3 stacks on a silicon interposer per chip."
-  logic:
-    exponential_issue: scheduled_polynomial
   tiers:
     - {name: hbm, technology: hbm3_jedec}
   system:

@@ -17,6 +17,7 @@ POWER_BASIS = ("Gross routed idle and traffic state power for every lane while i
                "CLKGATETST_X1 on each lane clock gates it otherwise, leaving lane leakage and the gating cells. "
                "A common clock multiplier scales switched power at fixed voltage. "
                "Power sensitivity scales the gross estimate by 0.5 and 1.5 at fixed clocks and mapping.")
+SPLIT_FILE = "nangate45_pulp_fifo_power_split.json"
 FIELD = "hardware.clock_domains.crossing"
 PS = 1e-12
 
@@ -152,6 +153,31 @@ def _record():
     return json.loads(raw)
 
 
+@lru_cache
+def internal_fractions():
+    """Internal share of the charged routed-lane dynamic power at each reference write/read period pair.
+
+    OpenSTA's report_power splits dynamic power into cell internal power and net switching power
+    (C x VDD^2 x activity). The split record must reproduce the lane record's idle captures exactly.
+    """
+    split = json.loads(resource_path("data", "openroad", SPLIT_FILE).read_text())
+    lane = _record()
+    if split["lane_record_sha256"] != SHA256:
+        raise ValueError(f"{FIELD}: the routed FIFO power split names a different lane record")
+    arms = {(row["write_period_ps"], row["read_period_ps"]): row["idle"] for row in split["pairs"]}
+    fractions = {}
+    for row in lane["pairs"]:
+        periods = (row["write_period_ps"], row["read_period_ps"])
+        for capture in row["captures"]:
+            arm = arms.get(periods)
+            dynamic = arm and arm["internal_w"] + arm["switching_w"]
+            if not arm or abs(dynamic - capture["idle"]["dynamic_w"]) > 1e-9 * dynamic:
+                raise ValueError(f"{FIELD}: the routed FIFO power split does not reproduce the idle capture "
+                                 f"at {periods[0]}/{periods[1]} ps")
+            fractions[periods] = arm["internal_w"] / dynamic
+    return fractions
+
+
 def max_word_bits():
     return _record()["width_bits"]
 
@@ -205,6 +231,7 @@ class LaneEstimate:
     geometry_scale: float
     reference_periods_ps: tuple[int, int]
     edge_rate_scale: tuple[float, float]
+    internal_fraction: float | None = None
 
 
 @lru_cache
@@ -225,9 +252,13 @@ def estimate_lane(depth, stages, writer_ghz, reader_ghz):
     arms = [capture[state] for capture in row["captures"] for state in ("idle", "busy")]
     # The gross samples do not split switched capacitance by clock. For a fixed
     # nonnegative partition, using the larger edge-rate ratio covers either side.
+    charged = max((capture[state] for capture in row["captures"] for state in ("idle", "busy")),
+                  key=lambda arm: arm["dynamic_w"])
+    # The split is recorded for the idle arm; a busy-arm maximum has no recorded split.
+    internal = internal_fractions()[periods] if any(charged is capture["idle"] for capture in row["captures"]) else None
     return LaneEstimate(data["cell_area_um2"] * geometry,
                         max(arm["dynamic_w"] for arm in arms) * max(scales) * geometry,
-                        max(arm["leakage_w"] for arm in arms) * geometry, geometry, periods, scales)
+                        max(arm["leakage_w"] for arm in arms) * geometry, geometry, periods, scales, internal)
 
 
 def timing_point(width_bits, depth, stages, writer_ghz, reader_ghz):

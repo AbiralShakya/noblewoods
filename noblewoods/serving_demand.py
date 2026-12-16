@@ -8,6 +8,7 @@ from pathlib import Path
 from noblewoods.marginal_trace import accurate_total as fsum
 from noblewoods.latency import RequestClass, _number, _positive_int
 from noblewoods.serving_context import DecodeShape
+from noblewoods.thermal import sram_temperature_status
 
 
 STAGE_DEMAND_FIELDS = ("calls_per_request", "service_seconds_per_request", "energy_j_per_request")
@@ -16,6 +17,8 @@ TRANSFER_DEMAND_FIELDS = (
     "seconds_per_request", "energy_j_per_request", "link_seconds_per_request", "link_energy_j_per_request",
     "source_copy_s_per_request", "target_copy_s_per_request", "source_copy_j_per_request",
     "target_copy_j_per_request", "source_buffer_j_per_request", "target_buffer_j_per_request",
+    "source_clock_j_per_request", "target_clock_j_per_request", "source_board_standby_j_per_request",
+    "target_board_standby_j_per_request",
     "source_adapter_j_per_request", "target_adapter_j_per_request",
     "wire_hold_s_per_request", "wire_completion_delay_s_per_request",
     "adapter_stream_overlap_s_per_request", "source_wire_block_s_per_request", "target_wire_block_s_per_request",
@@ -274,7 +277,8 @@ def evaluate_population(policy, stages, pools, edges, links, schedule, options, 
             row["service_seconds_per_request"] for row in point["stages"] if row["phase"] == "prefill"
         )
         handoff = fsum(row["seconds_per_request"] for row in point["transfers"])
-        ttft = prefill if chunk else step + prefill + handoff
+        first_decode = 0.0 if chunk else decode.get("first_response_seconds", step)
+        ttft = prefill if chunk else first_decode + prefill + handoff
         decode_calls = output - bool(chunk)
         active_decode_positions = tokens - cohort.width * bool(chunk)
         batch_rows.append({"counts": dict(cohort.members), "width": cohort.width, "weight_per_batch": cohort.weight,
@@ -309,7 +313,7 @@ def evaluate_population(policy, stages, pools, edges, links, schedule, options, 
                 "output_tokens": case.output_tokens, "ttft_s": ttft,
                 "tpot_s": decode_tpot + handoff_tpot if later else None,
                 "decode_step_s": step if not chunk or later else None,
-                "ttft_prefill_s": prefill, "ttft_decode_s": 0.0 if chunk else step,
+                "ttft_prefill_s": prefill, "ttft_decode_s": first_decode,
                 "ttft_handoff_s": 0.0 if chunk else handoff,
                 "tpot_decode_s": decode_tpot, "tpot_handoff_s": handoff_tpot if later else None,
             })
@@ -344,6 +348,7 @@ def evaluate_population(policy, stages, pools, edges, links, schedule, options, 
                                          for batch in (batch_rows[index],)
                                          for clock in row.get("clock_profiles", ())],
         }
+        combined.update(sram_temperature_status(row for _, row in rows))
         timing = aggregate((weight * row.get("timing_weight", row["calls_per_request"]), row.get("fixed_operation_time"))
                            for weight, row in rows)
         if timing:
@@ -416,7 +421,8 @@ def evaluate_population(policy, stages, pools, edges, links, schedule, options, 
                            if len(cohorts) == 1 and "physical_paths" in batch_rows[0] else {}),
                         **({"interleaving": {**chunk, "first_output": "terminal prefill sampling"}}
                            if chunk else {})}, terminal_output=bool(chunk),
-                    adapter_idle_in_stages=adapter_idle_in_stages)
+                    adapter_idle_in_stages=adapter_idle_in_stages,
+                    cohort_results=tuple(cohort["results"] for _, cohort in points))
     return point, latencies
 
 

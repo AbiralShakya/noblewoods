@@ -456,7 +456,7 @@ def _build_projection(ops, units, hw, homes, local, budgets, shard_width=None, e
                         slot.write_bytes += count * factor / 8
             cf, kf = math.ceil(n / cols) * len(halves), math.ceil(mat.k / rows)
             folds = cf * kf
-            fill = unit.array_edge_cycles(sum(unit.shape) - 2)
+            fill = unit.fill_drain_cycles(mat.compute_fmt)
             load = math.ceil(rows / (unit.weight_load_rows_per_cycle or 1))
             if unit.fold_pipelining == "none":
                 cycles = folds * (m + load + fill)
@@ -501,7 +501,7 @@ def _build_projection(ops, units, hw, homes, local, budgets, shard_width=None, e
     total = sum(p.repetitions for p in panels)
     array_cycles = waves((p.array_cycles, p.repetitions) for p in panels)
     edge_count = waves(edge_demands)
-    edges = (unit.array_edge_cycles(sum(unit.shape) - 2) * edge_count, edge_count, unit.array_edge_basis)
+    edges = (unit.fill_drain_cycles(mat.compute_fmt) * edge_count, edge_count, unit.array_edge_basis)
     actions = tuple(NativeAction(component, storage, None if role == "None" else role, verb, amount,
                                  "operations" if verb == "compute" else "bits", ops[idx].name)
                     for (idx, component, storage, role, verb), amount in sorted(native.items()))
@@ -526,6 +526,9 @@ def _build_projection(ops, units, hw, homes, local, budgets, shard_width=None, e
                                accesses=traffic[idx], model="AccelForge joined projection schedule")
         if idx == binding.matrix:
             member.issued_macs = macs
+            member.partial_sum_depth = math.ceil(mat.k / rows) - 1
+            member.partial_sum_adds = sum(panel.repetitions * panel.rows * panel.columns for panel in panels) * (
+                member.partial_sum_depth) * len(halves)
         else:
             demands = [(work[idx], p.repetitions) for work, p in zip(lane_work, panels)]
             issued = sum(w * rep for w, rep in demands)

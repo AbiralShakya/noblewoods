@@ -1,0 +1,372 @@
+diff --git a/RCutil.c b/RCutil.c
+index f181dfa..5d7c7ed 100644
+--- a/RCutil.c
++++ b/RCutil.c
+@@ -255,176 +255,57 @@ int build_B_matrix(diagonal_matrix_t *C, double *T, double *P, double h, SuperMa
+   return 1;
+ }
+ 
+-/*
+- * Backward Euler solver with adaptive step sizing.
+- * It takes as input the conductance matrix G, capacitances C,
+- * temperatures T and power P at time t, and solves the ODE GT + CdT = P
+- * between t and t+h. It returns the correct step size to be used next time.
+- */
+-#define BACKWARD_EULER_SAFETY    0.95
+-#define BACKWARD_EULER_MAXUP     5.0
+-#define BACKWARD_EULER_MAXDOWN   10.0
+-#define BACKWARD_EULER_PRECISION 0.01
+-double backward_euler(SuperMatrix *G, diagonal_matrix_t *C, double *T, double *P, double *h, double *Tout)
++void clear_backward_euler_factor(backward_euler_factor_t *factor)
+ {
+-  ////////////////// Set Options and Statistics //////////////////////////
+-  SuperMatrix L, U;
+-  int *perm_r; // row permutations from partial pivoting
+-  int *perm_c; // column permutation vector
+-  int info, n = C->n;
+-  double max, new_h = (*h);
+-  superlu_options_t options;
+-  SuperLUStat_t stat;
+-  DNformat     *Bstore;
+-  double       *dp;
+-
+-  // TODO: Implement re-use of perm_c
+-  if ( !(perm_r = intMalloc(n)) ) fatal("Malloc fails for perm_r[].\n");
+-  if ( !(perm_c = intMalloc(n)) ) fatal("Malloc fails for perm_c[].\n");
++  if (!factor->perm_c)
++    return;
++  if (factor->lower.Store)
++    Destroy_SuperNode_Matrix(&factor->lower);
++  if (factor->upper.Store)
++    Destroy_CompCol_Matrix(&factor->upper);
++  SUPERLU_FREE(factor->perm_r);
++  SUPERLU_FREE(factor->perm_c);
++  *factor = (backward_euler_factor_t) {0};
++}
+ 
+-  set_default_options(&options);
++/* Solve ((1/h) C + G) Tout = (1/h) C T + P. Only the RHS changes
++ * between samples of a trace at a fixed interval. */
++void backward_euler(SuperMatrix *G, diagonal_matrix_t *C, double *T, double *P,
++                    double h, double *Tout, backward_euler_factor_t *factor)
++{
++  SuperMatrix rhs;
++  SuperLUStat_t stat;
++  int info;
++  int n = C->n;
+ 
+-  // Initialize the statistics variables.
++  build_B_matrix(C, T, P, h, &rhs);
+   StatInit(&stat);
+-
+-  SuperMatrix *A, *B;
+-  int i;
+-  double *Ttemp = dvector(n);
+-  double *T1    = dvector(n);
+-  double *T2    = dvector(n);
+-
+-
+-  A = calloc(1, sizeof(SuperMatrix));
+-  B = calloc(1, sizeof(SuperMatrix));
+-
+-  int flag = 1;
+-
+-  if(build_A_matrix(G, C, *h, A) != 1)
+-    fatal("error\n");
+-
+-  if(build_B_matrix(C, T, P, *h, B) != 1)
+-    fatal("error\n");
+-
+-  dgssv(&options, A, perm_c, perm_r, &L, &U, B, &stat, &info);
+-
+-  // Copy results into Ttemp
+-  Bstore = (DNformat *) B->Store;
+-  dp = (double *) Bstore->nzval;
+-  for(i = 0; i < n; i++) {
+-    Ttemp[i] = dp[i];
+-    //fprintf(stderr, "  Ttemp[%d] = %e\n", i, dp[i]);
+-  }
+-
+-  // TEST
+-  /*
+-  do {
+-    (*h) = new_h;
+-
+-    ////////////////////// Evaluate once with step size h ////////////////////
+-    // Build the matrix A = (1/h)C + G
+-    if(build_A_matrix(G, C, *h, A) != 1)
++  if (factor->perm_c && h == factor->interval) {
++    dgstrs(NOTRANS, &factor->lower, &factor->upper, factor->perm_c, factor->perm_r,
++           &rhs, &stat, &info);
++  } else {
++    SuperMatrix matrix;
++    superlu_options_t options;
++    clear_backward_euler_factor(factor);
++    if (!build_A_matrix(G, C, h, &matrix))
+       fatal("In backward_euler(): Failed to build A matrix\n");
+-
+-    // Build the matrix B = (1/h)CT + P
+-    if(build_B_matrix(C, T, P, *h, B) != 1)
+-      fatal("In backward_euler(): Failed to build B matrix\n");
+-
+-    // Solve the linear system Ax = B
+-    dgssv(&options, A, perm_c, perm_r, &L, &U, B, &stat, &info);
+-
+-    // Copy results into Ttemp
+-    Bstore = (DNformat *) B->Store;
+-    dp = (double *) Bstore->nzval;
+-    for(i = 0; i < n; i++) {
+-      Ttemp[i] = dp[i];
+-      //fprintf(stderr, "  Ttemp[%d] = %e\n", i, dp[i]);
+-    }
+-
+-    ////////////////////// Repeat as two steps of size h/2 ////////////////////
+-    // Build the matrix A = (2/h)C + G
+-    if(build_A_matrix(G, C, (*h)/2, A) != 1)
+-      fatal("In backward_euler(): Failed to build A matrix\n");
+-
+-    // Build the matrix B = (2/h)CT + P
+-    if(build_B_matrix(C, T, P, (*h)/2, B) != 1)
+-      fatal("In backward_euler(): Failed to build B matrix\n");
+-
+-    // Solve the linear system Ax = B
+-    dgssv(&options, A, perm_c, perm_r, &L, &U, B, &stat, &info);
+-
+-    // Copy results into T1
+-    Bstore = (DNformat *) B->Store;
+-    dp = (double *) Bstore->nzval;
+-    for(i = 0; i < n; i++) {
+-      T1[i] = dp[i];
+-      //fprintf(stderr, "  T1[%d] = %e\n", i, T1[i]);
+-    }
+-
+-    // Rebuild B = (2/h)CT + P using T1
+-    if(build_B_matrix(C, T1, P, (*h)/2, B) != 1)
+-      fatal("In backward_euler(): Failed to build B matrix\n");
+-
+-    // Solve the linear system Ax = B
+-    dgssv(&options, A, perm_c, perm_r, &L, &U, B, &stat, &info);
+-
+-    // Copy results into T2
+-    Bstore = (DNformat *) B->Store;
+-    dp = (double *) Bstore->nzval;
+-    for(i = 0; i < n; i++) {
+-      T2[i] = dp[i];
+-      //fprintf(stderr, "  T2[%d] = %e\n", i, T2[i]);
+-    }
+-
+-    // Find maximum difference between Ttemp and T2
+-    for(i = 0; i < n; i++) {
+-      T1[i] = fabs(Ttemp[i] - T2[i]);
+-      //fprintf(stderr, "    delta[%d] = |%e - %e| = %e\n", i, Ttemp[i], T2[i], T1[i]);
+-    }
+-    max = T1[0];
+-    for(i = 1; i < n; i++) {
+-      if(max < T1[i]) {
+-        max = T1[i];
+-      }
+-    }
+-    //fprintf(stderr, "    max delta = %e\n", max);
+-
+-    // Accuracy OK. Increase step size
+-    if(max <= BACKWARD_EULER_PRECISION) {
+-      new_h = BACKWARD_EULER_SAFETY * (*h) * pow(fabs(BACKWARD_EULER_PRECISION/max), 0.2);
+-      if (new_h > BACKWARD_EULER_MAXUP * (*h))
+-        new_h = BACKWARD_EULER_MAXUP * (*h);
+-    // Inaccuracy error. Decrease step size	and compute again
+-      //fprintf(stderr, "  max delta OK; increasing step size to h = %e\n", new_h);
+-      flag = 0;
+-    }
+-    else {
+-      new_h = BACKWARD_EULER_SAFETY * (*h) * pow(fabs(BACKWARD_EULER_PRECISION/max), 0.25);
+-        if (new_h < (*h) / BACKWARD_EULER_MAXDOWN)
+-          new_h = (*h) / BACKWARD_EULER_MAXDOWN;
+-
+-      //fprintf(stderr, "  max delta NOT OK; decreasing step size to h = %e\n", new_h);
+-    }
+-
+-  } while(new_h < (*h));
+-*/
+-  // Copy temperatures over to output
+-  for(i = 0; i < n; i++) {
+-    Tout[i] = Ttemp[i];
+-    //fprintf(stderr, "  Returning T[%d] = %e\n", i, Tout[i]);
++    if (!(factor->perm_r = intMalloc(n)) || !(factor->perm_c = intMalloc(n)))
++      fatal("In backward_euler(): Failed to allocate permutations\n");
++    set_default_options(&options);
++    factor->interval = h;
++    dgssv(&options, &matrix, factor->perm_c, factor->perm_r,
++          &factor->lower, &factor->upper, &rhs, &stat, &info);
++    Destroy_CompCol_Matrix(&matrix);
+   }
+-
+-  free_dvector(Ttemp);
+-  free_dvector(T1);
+-  free_dvector(T2);
+-  SUPERLU_FREE (perm_r);
+-  SUPERLU_FREE (perm_c);
+-  Destroy_CompCol_Matrix(A);
+-  Destroy_SuperMatrix_Store(B);
+-  Destroy_SuperNode_Matrix(&L);
+-  Destroy_CompCol_Matrix(&U);
++  if (info)
++    clear_backward_euler_factor(factor);
++
++  double *values = ((DNformat *)rhs.Store)->nzval;
++  for (int i = 0; i < n; ++i)
++    Tout[i] = values[i];
++  free_dvector(values);
++  Destroy_SuperMatrix_Store(&rhs);
+   StatFree(&stat);
+-
+-  return new_h;
+ }
+ #endif
+ 
+diff --git a/temperature.h b/temperature.h
+index 33dd3ff..5d33fc0 100644
+--- a/temperature.h
++++ b/temperature.h
+@@ -406,8 +406,10 @@ void lusolve(double **a, int n, int *p, double *b, double *x, int spd);
+ double rk4(void *model, double *y, void *p, int n, double *h, double *yout, slope_fn_ptr f);
+ 
+ #if SUPERLU > 0
+-/* Backward Euler solver with adaptive step sizing */
+-double backward_euler(SuperMatrix *G, diagonal_matrix_t *C, double *T, double *P, double *h, double *Tout);
++/* Backward Euler solver for one sampling interval. */
++void clear_backward_euler_factor(backward_euler_factor_t *factor);
++void backward_euler(SuperMatrix *G, diagonal_matrix_t *C, double *T, double *P,
++                    double h, double *Tout, backward_euler_factor_t *factor);
+ #endif
+ 
+ /* matrix and vector routines	*/
+diff --git a/temperature_grid.c b/temperature_grid.c
+index 422c256..600ad2b 100644
+--- a/temperature_grid.c
++++ b/temperature_grid.c
+@@ -981,8 +981,24 @@ grid_model_t *alloc_grid_model(thermal_config_t *config, flp_t *flp_default, mic
+   return model;
+ }
+ 
++#if SUPERLU > 0
++static void clear_transient_system(grid_model_t *model)
++{
++  clear_backward_euler_factor(&model->transient_factor);
++  if (model->C) {
++    Destroy_CompCol_Matrix(&model->G);
++    SUPERLU_FREE(model->C->vals);
++    free(model->C);
++    model->C = NULL;
++  }
++}
++#endif
++
+ void populate_R_model_grid(grid_model_t *model, flp_t *flp)
+ {
++#if SUPERLU > 0
++  clear_transient_system(model);
++#endif
+   int i, base;
+   double cw, ch;
+ 
+@@ -1098,6 +1114,9 @@ void populate_R_model_grid(grid_model_t *model, flp_t *flp)
+ 
+ void populate_C_model_grid(grid_model_t *model, flp_t *flp)
+ {
++#if SUPERLU > 0
++  clear_transient_system(model);
++#endif
+   int i;
+   int silidx, hsidx, pcbidx;
+ 
+@@ -1150,6 +1169,9 @@ void populate_C_model_grid(grid_model_t *model, flp_t *flp)
+ /* destructor	*/
+ void delete_grid_model(grid_model_t *model)
+ {
++#if SUPERLU > 0
++  clear_transient_system(model);
++#endif
+   int i, base;
+   int inner_layers;
+   int silidx;
+@@ -2851,6 +2873,8 @@ void steady_state_temp_grid(grid_model_t *model, double *power, double *temp)
+   xlate_vector_b2g(model, power, p, V_POWER);
+ 
+ #if SUPERLU > 0
++  /* Release the transient factors before allocating the steady-state factors. */
++  clear_transient_system(model);
+   /* solve with SuperLU. use grid model's internal
+    * state vector to store the grid temperatures
+    */
+@@ -3666,34 +3690,19 @@ void compute_temp_grid(grid_model_t *model, double *power, double *temp, double
+   }
+ 
+ #if SUPERLU > 0
+-  int nl = model->n_layers;
+-  int nr = model->rows;
+-  int nc = model->cols;
+-  h = time_elapsed;
+-
+-  SuperMatrix *G;
+-  diagonal_matrix_t *C;
+-  double *T, *P;
+-
+-  // We only need to compute G and C in the first call
+-  static int first_call = TRUE;
+-  if(first_call) {
++  if (!model->C) {
+     model->G = build_transient_grid_matrix(model);
+     model->C = build_diagonal_matrix(model);
+-    first_call = FALSE;
+   }
+ 
+-  G = &(model->G);
+-  C = model->C;
+-  T = model->last_trans->cuboid[0][0];
+-  P = build_transient_power_vector(model, p);
+-
+-  if(MAKE_CSVS) {
+-    vectorTocsv("P.csv", nl*nr*nc + EXTRA, P);
+-    vectorTocsv("T.csv", nl*nr*nc + EXTRA, T);
++  double *T = model->last_trans->cuboid[0][0];
++  double *P = build_transient_power_vector(model, p);
++  if (MAKE_CSVS) {
++    vectorTocsv("P.csv", model->C->n, P);
++    vectorTocsv("T.csv", model->C->n, T);
+   }
+-
+-  backward_euler(G, C, T, P, &h, T);
++  backward_euler(&model->G, model->C, T, P, time_elapsed, T, &model->transient_factor);
++  SUPERLU_FREE(P);
+ 
+ #else
+ 
+diff --git a/temperature_grid.h b/temperature_grid.h
+index d1b6fd2..a93de7b 100644
+--- a/temperature_grid.h
++++ b/temperature_grid.h
+@@ -187,6 +187,7 @@ typedef struct grid_model_t_st
+ #if SUPERLU > 0
+   SuperMatrix G;
+   diagonal_matrix_t *C;
++  backward_euler_factor_t transient_factor;
+ #endif
+ }grid_model_t;
+ 
+diff --git a/util.h b/util.h
+index 6901e33..589ba59 100644
+--- a/util.h
++++ b/util.h
+@@ -161,6 +161,12 @@ typedef struct diagonal_matrix_t_st
+   double *vals;
+ } diagonal_matrix_t;
+ 
++typedef struct {
++  SuperMatrix lower, upper;
++  int *perm_r, *perm_c;
++  double interval;
++} backward_euler_factor_t;
++
+ /*
+  * computes A = c*diag + A
+  */

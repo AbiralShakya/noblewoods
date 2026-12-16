@@ -55,7 +55,7 @@ lpddr5:
     '01101': [0.25, true]
     '01110': [0.125, false]
     '01111': [0.125, true]
-  derating_ns: {tRCD_read: 1.875, tRCD_write: 1.875, tRAS: 1.875, tRP: 1.875, tRC: 3.75}
+  derating_ns: {tRCD_read: 1.875, tRCD_write: 1.875, tRAS: 1.875, tRP: 1.875, tRP_all: 1.875, tRC: 3.75}
   bank_refresh_to_act_ns: 7.5
   bank_refresh_spacing_ns: {default: 90, 2: 60}
 hbm2:

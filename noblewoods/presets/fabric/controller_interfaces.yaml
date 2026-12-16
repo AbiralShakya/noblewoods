@@ -41,6 +41,43 @@ hbm3:
     activate_edge_span_ck: 1
     command_edge: rising
     source: "JESD238A §6.3.2.2 JEDEC JESD238A, High Bandwidth Memory DRAM (HBM3): https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
+  pin_timing:
+    device_load:
+      dq_max_pf: 0.5
+      reference: "JEDEC JESD238A §8.2 Table 73, maximum CIO at the stack bumps. https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
+    source: "JEDEC JESD238A, January 2023 https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
+    a_word:
+      reference: "§10 Table 92 p. 160 (tIS, tIH, tCIPW, tCH, tCL); §11.1 Table 94 (CK and AWORD). Setup/hold at VIHCA/VILCA and pulse at VREFCA, relative to differential CK crossings at the DRAM bumps."
+      # Per-pin Gb/s: tIS, tIH and tCIPW minima in ps.
+      minimum_ps:
+        4.8: [92, 92, 292]
+        5.2: [85, 85, 269]
+        5.6: [79, 79, 250]
+        6.0: [73, 73, 233]
+        6.4: [69, 69, 219]
+      ck_absolute_duty_fraction: [0.45, 0.55]
+    alignment:
+      reference: "§10 Table 93 p. 164 (tDQSS), §6.3.3.2 Figure 31 and §6.3.3.3 Figure 40. Differential WDQS/2 phase relative to CK at DRAM input bumps."
+      max_ps: 200
+      max_ck_fraction: 0.2
+    read:
+      reference: "§6.3.3.2 Figure 31, §8.3 Figure 87, §10 Table 92 pp. 160–161 (tWDQS2DQ_O, tDQSQtra, tDQ2DQter_O, tQSH, tQSL, tQH). WDQS input to RDQS and DQ outputs at the DRAM bumps, with the Table 92 reference load and read DBI enabled."
+      wdqs_to_rdqs_ns: [0.6, 2.5]
+      rdqs_to_t4_latest_ps: 20
+      latest_interbyte_skew_ps: 30
+      rdqs_duty_loss_fraction: 0.08
+    write:
+      reference: "§6.3.3.3 Figures 39–40, §8.3 Figure 86, §10 Table 92 p. 160 (tWQSH(abs), tWQSL(abs), tDIPW, tDIVW, tWDQS2DQ_I). Differential WDQS and DQ at the DRAM input bumps. tDIPW at VREFDQ; tWDQS2DQ_I is the DQ-to-WDQS offset for the internal latch alignment."
+      wdqs_absolute_duty_fraction: [0.45, 0.55]
+      dq_pulse_min_ui: 0.55
+      dq_valid_min_ui: 0.30
+      wdqs_to_dq_ns: [0.3, 0.9]
+    strobe:
+      reference: "§3.1.3 clocking overview, §6.3.3 Figures 31 and 39–40; §10 Tables 92–93 pp. 160, 164 (tWDQS, tWPRE1, tWPST1, tWPRE2, tWPST2, tRPRE, tRPST). Differential transitions at DRAM bumps, single bursts without data parity."
+      # Preamble and postamble in WDQS periods, respectively.
+      write_wdqs: [2, 2]
+      read_wdqs: [4, 2]
+      read_rdqs: [2, 2]
 hbm3e:
   standard_reference: *hbm3_command_phase
   controller_ratio: 4

@@ -64,6 +64,7 @@ import importlib as _importlib
 import warnings as _warnings
 from dataclasses import dataclass, field
 import os
+import sys
 from typing import Any, Callable, Dict, List, Mapping, Optional, Protocol, Tuple
 
 from noblewoods.ir import Op
@@ -151,6 +152,7 @@ class DieAwareThermalBackend(Protocol):
 _REG: Dict[str, Dict[str, Callable[..., Any]]] = {s: {} for s in SLOTS}
 _AVAIL: Dict[str, Dict[str, Callable[[], bool]]] = {s: {} for s in SLOTS}
 _HINT: Dict[str, Dict[str, str]] = {s: {} for s in SLOTS}
+_NATIVE_COLLECTIVES: Dict[str, Callable[..., Any]] = {}
 
 
 def _check_slot(slot: str) -> None:
@@ -173,11 +175,24 @@ def register_backend(slot: str, name: str, factory: Callable[..., Any],
         _HINT[slot][name] = hint
 
 
+def _register_native_collective(name: str, factory: Callable[..., Any]) -> None:
+    """Record in-tree collective factories loaded during hardware compilation."""
+    register_backend("collective", name, factory)
+    _NATIVE_COLLECTIVES[name] = factory
+
+
 def is_available(slot: str, name: str) -> bool:
     if name not in _REG.get(slot, {}):
         return False
     try:
-        return bool(_AVAIL[slot].get(name, lambda: True)())
+        probe = _AVAIL[slot].get(name)
+        if probe is None:
+            return True
+        if probe is not _NATIVE_AVAILABILITY[slot].get(name):
+            from noblewoods.memory_pricing import invoke_pricing_extension
+
+            return bool(invoke_pricing_extension(probe))
+        return bool(probe())
     except Exception:
         return False
 
@@ -202,7 +217,15 @@ def make_backend(slot: str, name: str, **options: Any) -> Any:
                 raise EvaluationError(f"thermal.model hotspot: {err} {hint}") from err
         raise EvaluationError(f"{slot} backend {name!r} is registered but its tool is not installed here"
                               + (f": {hint}" if hint else ""))
-    return _REG[slot][name](**options)
+    factory = _REG[slot][name]
+    native = _NATIVE_BACKENDS[slot].get(name)
+    if slot == "collective":
+        native = _NATIVE_COLLECTIVES.get(name, native)
+    if factory is not native:
+        from noblewoods.memory_pricing import invoke_pricing_extension
+
+        return invoke_pricing_extension(factory, **options)
+    return factory(**options)
 
 
 @dataclass
@@ -215,9 +238,38 @@ class Unavailable:
     power_scope: str = "die"
 
 
-# Thermal model for designs that state none. None keeps thermal analysis opt-in (thermal.model hotspot);
-# NOBLEWOODS_DEFAULT_THERMAL_MODEL=hotspot applies HotSpot to every physical design that states no model.
-DEFAULT_THERMAL_MODEL: Optional[str] = os.environ.get("NOBLEWOODS_DEFAULT_THERMAL_MODEL") or None
+# Thermal model for designs that state none: HotSpot, applied to every physical design that states no model.
+# NOBLEWOODS_DEFAULT_THERMAL_MODEL=none makes thermal analysis opt-in again (only thermal.model hotspot runs it).
+_DEFAULT_THERMAL_SETTING = os.environ.get("NOBLEWOODS_DEFAULT_THERMAL_MODEL") or "hotspot"
+DEFAULT_THERMAL_MODEL: Optional[str] = None if _DEFAULT_THERMAL_SETTING == "none" else _DEFAULT_THERMAL_SETTING
+# A design that states no thermal model and runs where HotSpot is not installed takes the power-density
+# screen and publishes this status reason; a design that states thermal.model hotspot still requires it.
+HOTSPOT_MISSING_REASON = "thermal unchecked: HotSpot not installed (run third_party/hotspot/install.sh)"
+_HOTSPOT_PRESENT: Dict[Tuple[Any, ...], bool] = {}
+
+
+def hotspot_installed() -> bool:
+    """Whether the pinned HotSpot build is installed, probed once per $NOBLEWOODS_HOTSPOT setting and probe."""
+    module = sys.modules.get("noblewoods.backends.hotspot")
+    key = (os.environ.get("NOBLEWOODS_HOTSPOT"), _AVAIL["thermal"].get("hotspot"),
+           getattr(module, "available", None), getattr(module, "find_binary", None))
+    if key not in _HOTSPOT_PRESENT:
+        _HOTSPOT_PRESENT[key] = is_available("thermal", "hotspot")
+    return _HOTSPOT_PRESENT[key]
+
+
+def default_thermal_model() -> Optional[str]:
+    """The thermal model of a design that states none: DEFAULT_THERMAL_MODEL, except that a HotSpot default
+    without an installed HotSpot leaves the design on the power-density screen."""
+    if DEFAULT_THERMAL_MODEL == "hotspot" and not hotspot_installed():
+        return None
+    return DEFAULT_THERMAL_MODEL
+
+
+def hotspot_default_missing(hw: HardwareSpec) -> bool:
+    """A physical design that states no thermal model, whose HotSpot default is not installed here."""
+    return (hw.thermal.model is None and DEFAULT_THERMAL_MODEL == "hotspot" and physical_design(hw)
+            and not fixture_thermal(hw) and not hotspot_installed())
 
 
 def fixture_thermal(hw: HardwareSpec) -> bool:
@@ -226,10 +278,10 @@ def fixture_thermal(hw: HardwareSpec) -> bool:
 
 
 def physical_thermal(hw: HardwareSpec) -> bool:
-    """Identify physical design declarations that opted into the HotSpot thermal model, preserving
-    reference-product backends. The thermal model is opt-in: without thermal.model hotspot a design
-    gets no temperature-adjusted static power and no joint thermal withholding."""
-    return (hw.thermal.model or DEFAULT_THERMAL_MODEL) == "hotspot" and physical_design(hw)
+    """Identify physical design declarations on the HotSpot thermal model, preserving reference-product
+    backends. HotSpot is the default; with NOBLEWOODS_DEFAULT_THERMAL_MODEL=none a design without
+    thermal.model hotspot gets no temperature-adjusted static power and no joint thermal withholding."""
+    return (hw.thermal.model or default_thermal_model()) == "hotspot" and physical_design(hw)
 
 
 def physical_design(hw: HardwareSpec) -> bool:
@@ -237,6 +289,7 @@ def physical_design(hw: HardwareSpec) -> bool:
     return "timing" not in hw.meta and not hw.meta.get("validation") and bool(hw.meta.get("fabric") or (
         hw.package.kind in ("2d", "2.5d", "3d") and hw.package.area_mm2
         and not (hw.capabilities.strict_rate_evidence or hw.meta.get("sources") or hw.meta.get("product")
+                 or hw.meta.get("vendor")
                  or ("residency" in hw.meta and "thermal_attribution" in hw.meta))
     ))
 
@@ -245,7 +298,7 @@ def chosen_backend(hw: HardwareSpec, slot: str, chosen: Optional[Mapping[str, st
     """The backend name for ``slot``: an explicit choice, then (thermal) ``hw.thermal.model``,
     then ``hw.meta['backends'][slot]``, then ``DEFAULTS[slot]``."""
     _check_slot(slot)
-    if (slot == "thermal" and (hw.thermal.model or DEFAULT_THERMAL_MODEL) == "hotspot" and physical_thermal(hw)
+    if (slot == "thermal" and physical_thermal(hw)
             and not fixture_thermal(hw)):
         return "hotspot"
     from_spec = hw.thermal.model if slot == "thermal" else None
@@ -288,6 +341,24 @@ for _opt in ("astrasim", "llmcompass", "hotspot"):
     except ImportError as _e:
         if getattr(_e, "name", None) != f"noblewoods.backends.{_opt}":
             _warnings.warn(f"noblewoods.backends.{_opt} failed to import: {_e}", RuntimeWarning)
+
+_NATIVE_BACKENDS = {slot: entries.copy() for slot, entries in _REG.items()}
+_NATIVE_AVAILABILITY = {slot: entries.copy() for slot, entries in _AVAIL.items()}
+
+
+def native_registrations():
+    for slot in SLOTS:
+        native = _NATIVE_BACKENDS[slot]
+        if slot == "collective":
+            native = {**native, **_NATIVE_COLLECTIVES}
+        if len(native) != len(_REG[slot]) or len(_NATIVE_AVAILABILITY[slot]) != len(_AVAIL[slot]):
+            return False
+        if any(_REG[slot].get(name) is not factory for name, factory in native.items()):
+            return False
+        if any(_AVAIL[slot].get(name) is not probe for name, probe in _NATIVE_AVAILABILITY[slot].items()):
+            return False
+    return True
+
 
 __all__ = ["SLOTS", "DEFAULTS", "PATTERNS", "VectorCost", "CollectiveBackend", "VectorBackend", "MemoryBackend",
            "ThermalBackend", "DieAwareThermalBackend", "DiePowerSource", "StackPower",

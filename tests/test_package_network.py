@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from model_fixtures import COMPACT_DECODER, compact_expert_decode, full_workload
+from noblewoods.clock_domains import bridge_component
 from noblewoods.backends import hotspot
 from noblewoods.backends.builtin import HotSpotThermal
 from noblewoods.cli import main
@@ -244,10 +245,10 @@ def test_switch_power_is_outside_package_cap(design_case):
     local_idle_w = sum(installed.meta["compute_powered_idle_w"].values()) + port_w
     leakage = {f"static:{role}:{part.name}": part.leakage_w
                for role, parts in (("compute", installed.compute), ("memory", installed.memory)) for part in parts}
-    # The sub-watt package budget covers this standby floor (gated FIFO
-    # standby, local idle and leakage) and the package's own load, while one
-    # external switch amortized over eight ranks would exceed it many times.
-    package_cap_w = 0.8
+    # The package budget covers this standby floor (the always-clocked mesh,
+    # gated FIFO standby, local idle and leakage) and the package's own load,
+    # while one external switch amortized over eight ranks would exceed it.
+    package_cap_w = 6
     standby_w = local_idle_w + fifo_w + sum(leakage.values())
     switch_idle_w = 100
     ranks = system["packages"] * system["chips_per_package"]
@@ -266,7 +267,19 @@ def test_switch_power_is_outside_package_cap(design_case):
         assert thermal["clock_domain"]["factor"] == 1
         hot_leakage = thermal["leakage_w_per_rank"]
         assert hot_leakage.keys() == leakage.keys()
-        expected_static_w = local_idle_w + fifo_w + sum(hot_leakage.values())
+        # Powered idle is clocked logic: its internal part follows the solved temperature.
+        ratios = thermal["logic_energy"]["internal_energy_ratio"]
+        internal = installed.meta["compute_powered_idle_internal_fraction"]
+        idle = installed.meta["compute_powered_idle_w"]
+        hot_idle_w = sum(watts * (1 - internal[name] + internal[name] * ratios[name]) for name, watts in idle.items())
+        # So is the internal part of each handoff's gated clock power, at its host die temperature.
+        bridges = installed.meta["_clock_bridges"]
+        assert all(bridge_component(pair) in ratios for pair in bridges)
+        hot_fifo_w = sum(bridge.leakage_w + bridge.idle_clock_w * (
+            1 - bridge.internal_fraction_idle + bridge.internal_fraction_idle * ratios[bridge_component(pair)])
+            for pair, bridge in bridges.items())
+        assert hot_fifo_w < fifo_w
+        expected_static_w = local_idle_w - sum(idle.values()) + hot_idle_w + hot_fifo_w + sum(hot_leakage.values())
         assert thermal["board_static_w_per_rank"] == pytest.approx(expected_static_w, rel=1e-12, abs=0)
         assert expected_static_w < thermal["board_power_w_per_rank"] < hw["power_limit_w"]
     assert busy_thermal["board_power_w_per_rank"] == pytest.approx(
@@ -319,6 +332,10 @@ def test_hot_rank_observes_the_die_limit(design_case):
     assert "Busiest package-network rank" in " ".join(result["constraints"]["infeasibility_reasons"])
 
 
+# The fixture footprint gives 64 long-side cells at the 32-cell short-side resolution.
+HOTSPOT_PRODUCTION_GRID = (32, 64)
+
+
 @pytest.fixture
 def hotspot_network_case(design_case, monkeypatch):
     cfg, table, run = design_case
@@ -338,16 +355,21 @@ def hotspot_network_case(design_case, monkeypatch):
         "package": {**dataclasses.asdict(reference.package), "cooler": "air_hotspot_ref_lid50"},
         "thermal": {"model": "hotspot", "tj_max_c": {host: 90}, "policy": "reject"},
         "system": system,
+        # The always-clocked mesh and vector-bank power is installed with the logic profile.
         "meta": {"thermal_attribution": {**reference.meta["thermal_attribution"],
-                                         "power_keys": {"interconnect": host}}},
+                                         "power_keys": {"interconnect": host}},
+                 **{key: reference.meta[key] for key in ("compute_powered_idle_w",
+                                                         "compute_powered_idle_internal_fraction")}},
     }
     cfg["options"] = {"estimate_range": False}
     installed = hardware_from_dict(cfg["hardware"])
     stack = hotspot.stack_from_hardware(installed, installed.package.cooler)
     assert any(host in region.keys and region.w_m * region.h_m > 0
                for layer in stack.layers if layer.junction and layer.dissipates for region in layer.regions)
-    # The independent compute domains also install a clock bridge on this die.
-    logic_idle_w = installed.compute[0].leakage_w + sum(
+    # The host's always-clocked mesh heats it, and the independent compute
+    # domains also install a clock bridge on this die.
+    assert installed.meta["compute_powered_idle_w"][host] > 0
+    logic_idle_w = installed.compute[0].leakage_w + installed.meta["compute_powered_idle_w"][host] + sum(
         bridge.leakage_w + bridge.idle_clock_w for bridge in installed.meta["_clock_bridges"].values()
         if bridge.on_logic_die)
 
@@ -440,7 +462,7 @@ def test_package_network_junction_heat_on_production_mesh(hotspot_network_case):
     assert after_switch_w == pytest.approx({tier: watts + switch_delta_w for tier, watts in before_switch_w.items()})
     assert switch_thermal["power_on_stack_w"] == hot_thermal["power_on_stack_w"]
     assert switch_thermal["tj_c"] == hot_thermal["tj_c"]
-    assert grids == [(32, 128)] * len(nominal_thermal["power_on_stack_w"])
+    assert grids == [HOTSPOT_PRODUCTION_GRID] * len(nominal_thermal["power_on_stack_w"])
 
 
 def test_installed_network_standby_on_production_mesh(hotspot_network_case):
@@ -493,7 +515,7 @@ def test_installed_network_standby_on_production_mesh(hotspot_network_case):
     assert remote_power["package_cap_worst_rank_w"] == pytest.approx(local_power["package_cap_worst_rank_w"], rel=1e-12)
     assert remote_thermal["power_on_stack_w"] == local_thermal["power_on_stack_w"]
     assert remote_thermal["tj_c"] == local_thermal["tj_c"]
-    assert grids == [(32, 128)] * len(nominal_thermal["power_on_stack_w"])
+    assert grids == [HOTSPOT_PRODUCTION_GRID] * len(nominal_thermal["power_on_stack_w"])
 
 
 def test_endpoint_occupies_its_tier_and_refuses_overflow(design_case):
@@ -599,7 +621,9 @@ def test_uplinks_and_spines_have_independent_capacity(design_case):
     cfg, _, run = design_case
     system = cfg["hardware"]["system"]
     top = system["network_levels"][-1]
-    system["network_attachments"]["uplink"] = {**system["network_attachments"]["copper"], "reach_mm": 200}
+    # The copper timing basis is scoped to 100 mm, so the longer uplink class states none.
+    copper = {key: value for key, value in system["network_attachments"]["copper"].items() if key != "timing_evidence"}
+    system["network_attachments"]["uplink"] = {**copper, "reach_mm": 200}
     tree = top["fat_tree"]
     tree.update(attachment="uplink", lanes=8, length_mm=150,
                 spine={**top["switch"], "radix": 2, "forwarding_gbps": 8})
@@ -617,6 +641,8 @@ def _omit_energy_inputs(hardware):
     for unit in hardware["compute"]:
         unit["energy_pj_per_mac"] = {}
         unit.pop("leakage_w", None)
+        unit["internal_energy_fraction"] = {key: value for key, value in unit.get("internal_energy_fraction", {}).items()
+                                            if not key.startswith("energy_pj_per_mac:")}
 
 
 def test_public_declared_and_timing_hosts_expose_identical_network(design_case):
@@ -801,6 +827,15 @@ def test_pipeline_builder_routes_staged_activations_across_levels(design_case, k
             cfg["hardware"]["links"]["hbm_attachment"]["leakage_w_per_lane"] = 0.0
         if kind == "timing":
             _omit_energy_inputs(cfg["hardware"])
+    else:
+        from test_dram_energy_paths import _reference_dram_circuit
+
+        # The preset leaves the HBM array rails unresolved. A synthetic circuit prices them so the
+        # energy ledger can close; the preset's clocked coupon already prices DQ.
+        circuit = {key: value for key, value in _reference_dram_circuit().items() if key != "dq"}
+        cfg["hardware"]["asserted"] = {"memory.hbm.dram_circuit": {
+            "scope": "memory.hbm", "value": circuit,
+            "source": "Synthetic circuit fixture for the staged pipeline energy ledger."}}
     # One block per stage is sufficient to build all three activation
     # handoffs. The hardware, stage count and rank placement stay fixed.
     model = json.loads(COMPACT_DECODER.read_text())
@@ -862,3 +897,59 @@ def test_joint_expert_model_routes_dispatch_and_return(design_case, tmp_path, fu
     for phase in ("dispatch", "return"):
         assert any(layer["network"][phase]["expected_wire_bytes_by_fabric"]["fabric_board"] > 0
                    for layer in expert["layers"].values())
+
+
+def _closure_missing(result):
+    return sorted(item for item in result["results"]["memory_completion"]["missing"]
+                  if item.startswith("links.fabric_"))
+
+
+def test_channel_timing_evidence_resolves_access_and_uplink_timing_only(design_case, capsys):
+    cfg, _, run = design_case
+    copper = cfg["hardware"]["system"]["network_attachments"]["copper"]
+    evidence = copper["timing_evidence"]
+    cabinet = run(inspect=True)["fabric"]["network_levels"]["cabinet"]
+    for channel in (cabinet, cabinet["uplink_channel"]):
+        basis = channel["timing_basis"]
+        assert channel["timing_unknown"] == basis["unresolved"] == []
+        assert basis["basis"] == evidence["basis"] and basis["scope"] == evidence["scope"]
+        assert basis["charged_terms"]["endpoint_latency_ns"] == copper["endpoint_latency_ns"]
+        assert basis["charged_terms"]["flight_ns"] == pytest.approx(channel["length_mm"] / copper["flight_mm_per_ns"])
+        assert basis["physical_qualification"].startswith("not claimed")
+    assert _closure_missing(run()) == []
+    assert main(["design", "examples/design/package_network.yaml"]) == 0
+    out = capsys.readouterr().out
+    assert "      Channel timing default assumption (design budget) covers endpoint_latency_ns, flight_mm_per_ns" in out
+    assert "      Uplink channel timing default assumption" in out
+    assert f"        Basis: {evidence['basis']}" in out
+    assert "Physical channel qualification not claimed" in out
+
+    # A basis for one term leaves the other charged term open on access and uplink channels alike.
+    evidence["covers"] = ["endpoint_latency_ns"]
+    cabinet = run(inspect=True)["fabric"]["network_levels"]["cabinet"]
+    assert cabinet["timing_unknown"] == cabinet["uplink_channel"]["timing_unknown"] == ["channel_flight_timing"]
+    missing = _closure_missing(run())
+    assert "links.fabric_cabinet.channel_flight_timing" in missing
+    assert "links.fabric_cabinet:uplink.channel_flight_timing" in missing
+
+    # Without a stated basis the channel timing stays unresolved.
+    del copper["timing_evidence"]
+    cabinet = run(inspect=True)["fabric"]["network_levels"]["cabinet"]
+    assert "timing_basis" not in cabinet and cabinet["timing_unknown"] == ["physical_channel_closure"]
+    assert "links.fabric_cabinet:uplink.physical_channel_closure" in _closure_missing(run())
+
+
+@pytest.mark.parametrize("edit,message", [
+    ({"max_line_gbps_per_lane": 0.5}, r"lane_gbps: 1 Gb/s exceeds the .*copper.timing_evidence scope \(0.5 Gb/s\)"),
+    ({"max_reach_mm": 90}, r"fat_tree.length_mm: .* mm exceeds the .*copper.timing_evidence scope \(90 mm\)"),
+    ({"max_reach_mm": 150}, r"timing_evidence.max_reach_mm: exceeds the attachment envelope reach_mm"),
+    ({"max_line_gbps_per_lane": 2}, r"timing_evidence.max_line_gbps_per_lane: exceeds the attachment envelope"),
+    ({"kind": "asserted"}, r"timing_evidence.kind: choose"),
+    ({"covers": ["latency_ns"]}, r"timing_evidence.covers: list one or both"),
+    ({"source_class": "guess"}, r"timing_evidence.source_class: choose"),
+])
+def test_channel_timing_evidence_rejects_out_of_scope_routes(design_case, edit, message):
+    cfg, _, run = design_case
+    cfg["hardware"]["system"]["network_attachments"]["copper"]["timing_evidence"].update(edit)
+    with pytest.raises(ValueError, match=message):
+        run(inspect=True)

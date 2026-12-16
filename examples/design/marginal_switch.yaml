@@ -1,9 +1,13 @@
 hardware:
   extends: fabric_hbm
+  # Held on one clock as the roofline control that the README and tests/test_marginal_value.py
+  # describe: the call uses only the logic die's vector unit and on-die SRAM ports, and the
+  # HBM stacks fabric_hbm installs stay idle. With independent domains this call runs at
+  # 10,458 tokens/s with eight ports; the clock crossing on that SRAM path is still open.
   clock_domains: {mode: shared}
   tiers:
     - name: sram
-      active_banks_per_region: 8
+      active_banks_per_region: 1
 workload:
   model: marginal_switch.json
 options:

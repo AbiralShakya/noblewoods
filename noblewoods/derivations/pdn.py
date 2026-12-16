@@ -40,38 +40,53 @@ GRID_PITCH_SENSITIVITY = 2.0          # the ORFS platform default grid (metal4 /
 # --------------------------------------------------------------------------------------
 
 def reference_tile(config: str = REFERENCE_CONFIG) -> Dict[str, Any]:
-    """Per-array power at full MAC activity (every PE issuing each cycle) for each format: MAC energy x MACs per
-    cycle x clock + the array's share of leakage, over the array's area; and the tile average that adds the
-    array's share of local SRAM streaming at its installed bandwidth and its area and leakage."""
-    from noblewoods.design import inspect_config
+    """Peak density of each active precision mesh and average density of its matrix bank and local SRAM."""
+    from noblewoods.design import _hardware_config, _load_design_hardware, _read_design
+    from noblewoods.evaluate import _unit_clock_power
 
-    hw = inspect_config(REPO / config)
-    mxu = next(c for c in hw["compute"] if c["name"] == "mxu")
-    local = next(m for m in hw["memory"] if m["name"] == "local")
-    n = mxu["count"]
-    rows, cols = mxu["shape"]
-    f = mxu["freq_ghz"] * 1e9
-    area = mxu["area_mm2"] / n
-    leak = mxu["leakage_w"] / n
-    sram_w = local["bandwidth_bytes_per_s"] / n * 8 * local["energy_pj_per_bit"] * 1e-12
-    out = {"config": config, "arrays": n, "shape": [rows, cols], "clock_ghz": mxu["freq_ghz"], "array_area_mm2": area,
-           "array_leakage_w": leak, "local_sram_w_per_array": sram_w,
-           "local_sram_area_mm2_per_array": local["area_mm2"] / n, "formats": {}}
-    for fmt, e_mac in mxu["energy_pj_per_mac"].items():
-        macs = rows * cols * mxu["macs_per_pe_per_cycle"][fmt]
+    hw = _load_design_hardware(_hardware_config(*_read_design(REPO / config)))
+    mxu = hw.unit("mxu")
+    local = next(level for level in hw.memory if level.name == "local")
+    n = mxu.count
+    rows, cols = mxu.shape
+    f = mxu.freq_ghz * 1e9
+    area = mxu.area_mm2 / n
+    leak = mxu.leakage_w / n
+    clock_w = (_unit_clock_power(hw).get(f"compute:{mxu.name}", 0.0)
+               + hw.meta.get("compute_powered_idle_w", {}).get(mxu.name, 0.0)) / n
+    sram_w = local.bandwidth_bytes_per_s / n * 8 * local.energy_pj_per_bit * 1e-12
+    meshes = hw.meta.get("fabric", {}).get("logic", {}).get("matrix", {}).get("meshes", {})
+    mesh_area = sum(mesh["area_mm2"] for mesh in meshes.values())
+    mesh_idle = sum(mesh["idle_pj_per_cycle"] for mesh in meshes.values())
+    mesh_leak = sum(mesh["leakage_w"] for mesh in meshes.values())
+    out = {"config": config, "arrays": n, "shape": [rows, cols], "clock_ghz": mxu.freq_ghz, "array_area_mm2": area,
+           "array_leakage_w": leak, "array_clock_w": clock_w, "local_sram_w_per_array": sram_w,
+           "local_sram_area_mm2_per_array": local.area_mm2 / n, "formats": {}}
+    for fmt, e_mac in mxu.energy_pj_per_mac.items():
+        macs = rows * cols * mxu.macs_per_pe_per_cycle[fmt]
         p_mac = e_mac * 1e-12 * macs * f
-        tile_area = area + local["area_mm2"] / n
+        active_area, active_clock, active_leak = area, clock_w, leak
+        if meshes:
+            # Physically distinct precision meshes share the bank's installed totals.
+            # Partition area and standby by the characterized contributions of each mesh.
+            mesh = meshes[fmt]
+            active_area = area * mesh["area_mm2"] / mesh_area
+            active_clock = clock_w * mesh["idle_pj_per_cycle"] / mesh_idle if mesh_idle else 0.0
+            active_leak = leak * mesh["leakage_w"] / mesh_leak if mesh_leak else 0.0
+        tile_area = area + local.area_mm2 / n
         out["formats"][fmt] = {
             "energy_pj_per_mac": e_mac, "macs_per_cycle": macs, "mac_w": p_mac,
-            "array_w_per_mm2": (p_mac + leak) / area,
-            "tile_w_per_mm2": (p_mac + leak + sram_w + local["leakage_w"] / n) / tile_area,
+            "active_mesh_area_mm2": active_area, "active_mesh_clock_w": active_clock,
+            "active_mesh_leakage_w": active_leak,
+            "array_w_per_mm2": (p_mac + active_clock + active_leak) / active_area,
+            "tile_w_per_mm2": (p_mac + clock_w + leak + sram_w + local.leakage_w / n) / tile_area,
         }
     worst = max(out["formats"], key=lambda k: out["formats"][k]["array_w_per_mm2"])
     out["design_format"] = worst
     out["design_w_per_mm2"] = out["formats"][worst]["array_w_per_mm2"]
-    out["scope"] = ("Peak over the array footprint: every PE active each cycle (MAC energy as characterized, "
-                    "operands as in that characterization). The array is the densest block, so its density bounds "
-                    "the tile average from above.")
+    out["scope"] = ("Peak over the active precision mesh footprint: every PE active each cycle at characterized "
+                    "operand activity, with that mesh's clocked idle and leakage. The tile average includes local "
+                    "SRAM streaming and the installed standby of all its meshes.")
     return out
 
 
@@ -79,9 +94,9 @@ def reference_tile(config: str = REFERENCE_CONFIG) -> Dict[str, Any]:
 # 2. Packaging options and the pad budget for each
 # --------------------------------------------------------------------------------------
 
-def packaging_options(tech) -> List[Dict[str, Any]]:
+def packaging_options(tech, grid) -> List[Dict[str, Any]]:
     """The tech's microbump and interposer bump field, and every area-geometry bond attachment of the fabric
-    catalog at its own pitch."""
+    catalog at its own pitch, plus the grid study's declared pad fields."""
     from noblewoods.fabric import catalog
 
     mb = tech.microbump
@@ -97,6 +112,7 @@ def packaging_options(tech) -> List[Dict[str, Any]]:
         if a.get("geometry") == "area" and "pitch_um" in a and a.get("kind") in kinds:
             rows.append({"option": f"attachment {name}", "kind": kinds[a["kind"]], "pitch_um": float(a["pitch_um"]),
                          "attachment": name, "source": f"fabric catalog attachment {name}"})
+    rows.extend(grid.raw.get("study_pad_fields", ()))
     return rows
 
 
@@ -122,7 +138,7 @@ def option_table(tech, grid, w_per_mm2: float, *, budget: float = IR_BUDGET_FRAC
     from silicon.links import power_pad_budget
 
     rows = []
-    for o in packaging_options(tech):
+    for o in packaging_options(tech, grid):
         b = power_pad_budget(tech, o["kind"], o["pitch_um"], w_per_mm2, ir_budget_frac=budget, grid=grid,
                              temp_c=temp_c, pitch_scale=pitch_scale)
         row = {**o, **{k: v for k, v in b.items() if k not in ("kind", "pitch_um")}}

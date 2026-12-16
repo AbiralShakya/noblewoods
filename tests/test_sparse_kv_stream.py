@@ -132,6 +132,94 @@ def test_haystack_reproduces_the_replay():
     assert result["agree"], result
 
 
+def test_replay_exports_bind_the_loaded_simulator_and_result(monkeypatch, tmp_path, capsys):
+    from base64 import urlsafe_b64encode
+    from errno import ENOSPC
+    from hashlib import sha256
+    from importlib.metadata import PathDistribution
+    from pathlib import Path
+    import sys
+    from types import ModuleType
+
+    from noblewoods.derivations import kv_tier
+
+    pin = json.loads(kv_tier.REPLAY_PIN.read_text())
+    metadata = tmp_path / "simulator.dist-info"
+    metadata.mkdir()
+    (metadata / "METADATA").write_text(f"Name: {pin['distribution']}\nVersion: {pin['version']}\n")
+    source_receipt = metadata / "direct_url.json"
+    source_metadata = json.dumps({"archive_info": {"hashes": {"sha256": pin["sdist_sha256"]}}})
+    source_receipt.write_text(source_metadata)
+    installed = PathDistribution(metadata)
+    monkeypatch.setattr(kv_tier, "distribution", lambda name: installed)
+
+    simulator = ModuleType("cachesim")
+    simulator.cache = ModuleType("cachesim.cache")
+    simulator.backend = ModuleType("cachesim.backend")
+    records, expected_hashes = [], {}
+    for role, module in (("package", simulator), ("cache", simulator.cache), ("backend", simulator.backend)):
+        path = tmp_path / role
+        payload = role.encode()
+        path.write_bytes(payload)
+        module.__file__ = str(path)
+        digest = sha256(payload)
+        expected_hashes[role] = digest.hexdigest()
+        wheel_hash = urlsafe_b64encode(digest.digest()).decode().rstrip("=")
+        records.append(f"{role},sha256={wheel_hash},{len(payload)}\n")
+        monkeypatch.setitem(sys.modules, module.__name__, module)
+    (metadata / "RECORD").write_text("".join(records))
+
+    original_measure = kv_tier.measure
+    monkeypatch.setattr(kv_tier, "measure", lambda: original_measure(contexts=()))
+    monkeypatch.setattr(kv_tier, "_replay_flat", lambda *args: {})
+    for command, attribute in (("measure", "JSON_PATH"), ("haystack-request", "HAYSTACK_PATH")):
+        output_path = tmp_path / f"{command}.json"
+        monkeypatch.setattr(kv_tier, attribute, output_path)
+        kv_tier.main([command])
+        saved = output_path.read_bytes()
+        result = json.loads(saved)
+        receipt = result["replay_provenance"]
+        assert receipt["command"] == command
+        assert receipt["installed_sha256"] == expected_hashes
+        assert receipt["sdist_sha256"] == pin["sdist_sha256"]
+        assert receipt["generator_sha256"] == sha256(Path(kv_tier.__file__).read_bytes()).hexdigest()
+        expected = receipt.pop("record_sha256")
+        encoded = json.dumps(result, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
+        assert sha256(encoded.encode("ascii")).hexdigest() == expected
+
+        backend = tmp_path / "backend"
+        backend.write_bytes(b"different backend")
+        with pytest.raises(SystemExit) as rejected:
+            kv_tier.main([command])
+        assert rejected.value.code == 1
+        assert "loaded simulator backend differs from the installed build" in capsys.readouterr().err
+        assert output_path.read_bytes() == saved
+        backend.write_bytes(b"backend")
+
+        source_receipt.write_text("{")
+        with pytest.raises(SystemExit) as rejected:
+            kv_tier.main([command])
+        assert rejected.value.code == 1
+        assert "invalid simulator installation metadata" in capsys.readouterr().err
+        assert output_path.read_bytes() == saved
+        source_receipt.write_text(source_metadata)
+
+        write_text = Path.write_text
+
+        def interrupted_write(path, data, *args, **kwargs):
+            write_text(path, data[:1], *args, **kwargs)
+            raise OSError(ENOSPC, "no space for complete result")
+
+        with monkeypatch.context() as writing:
+            writing.setattr(Path, "write_text", interrupted_write)
+            with pytest.raises(SystemExit) as rejected:
+                kv_tier.main([command])
+        assert rejected.value.code == 1
+        assert "no space for complete result" in capsys.readouterr().err
+        assert output_path.read_bytes() == saved
+        assert not list(tmp_path.glob(f".{output_path.name}.*"))
+
+
 def test_scan_overtakes_fetch_at_the_closed_form_context(qwen4):
     from dataclasses import asdict
 
@@ -156,14 +244,26 @@ def test_placement_spacing_keeps_allocations_disjoint():
         assert all(left[1] + gap * 64 <= right[0] for left, right in zip(spans, spans[1:]))
 
 
-def test_recorded_selections_drive_the_stream():
+def test_recorded_selections_drive_the_stream(tmp_path):
+    from hashlib import sha256
+
+    from noblewoods.derivations.kv_tier import recorded_selections
     from noblewoods.sparse_kv_stream import RecordedSelection
 
     small = SparseKVGeometry(2, 1, 8, 2, 1, 8, 2, 4, 8)
     window = np.full((2, 3, 2), -1, dtype=np.int32)   # layers x steps x group budget; contexts 18, 19, 20
     window[0] = [[0, 3], [1, 2], [2, 4]]
     window[1] = [[2, -1], [0, -1], [1, 3]]
-    recorded = RecordedSelection("trace", {20: window})
+    path = tmp_path / "selection.npz"
+    source_digest = sha256(b"source").hexdigest()
+    np.savez_compressed(path, text_20=window, meta=json.dumps({
+        "model_dir": str(tmp_path / "model"), "reference_file_sha256": source_digest,
+    }))
+    (recorded,), metadata = recorded_selections(path)
+    assert isinstance(recorded, RecordedSelection)
+    assert metadata == {
+        "reference_file_sha256": source_digest, "trace_sha256": sha256(path.read_bytes()).hexdigest(),
+    }
     programs, positions = decode_stream(small, recorded, 20, 3, np.random.default_rng(0))
     assert recorded.groups(1, 19) == (0,)
     # Context 20: layer 0 reads groups 2 and 4 (8 positions, no tail), layer 1 groups 1 and 3.

@@ -46,6 +46,7 @@ def test_finite_queue_releases_capacity_at_device_start():
 
 def test_pcie_protocol_physics_and_graph_publication():
     declared = yaml.safe_load(EXAMPLE.read_text())["options"]["control"]
+    declared["host"]["pcie"].update(generation=4, lanes=4)
     eager = resolve_control(declared, toy_hw(), "eager")
     host = eager.host
     # Two aligned lines copied with load/store pairs. Four serialized L1
@@ -55,7 +56,7 @@ def test_pcie_protocol_physics_and_graph_publication():
     assert host.doorbell_s == pytest.approx(28 / rate, abs=1e-20)
     assert host.request_packets_s == pytest.approx((24 / rate, 24 / rate), abs=1e-20)
     assert host.response_packets_s == pytest.approx((84 / rate, 52 / rate), abs=1e-20)
-    assert host.propagation_s / NS == pytest.approx(4 + 100 / 150)
+    assert host.propagation_s / NS == pytest.approx(4 + 100 / 149.896229)
     declared["host"]["protocol"]["pre_recorded"] = True
     graph = resolve_control(declared, toy_hw(), "graph")
     assert graph.host.cpu_s / NS == pytest.approx(2)
@@ -79,7 +80,6 @@ def test_pcie_flit_mode_packets_occupy_whole_flits():
     flit = pcie_standard()["flit_mode"]
     assert flit["tlp_bytes"] + flit["dlp_bytes"] + flit["crc_bytes"] + flit["ecc_bytes"] == flit["flit_bytes"]
     declared = yaml.safe_load(EXAMPLE.read_text())["options"]["control"]
-    declared["host"]["pcie"].update(generation=6, lanes=16)
     host = resolve_control(declared, toy_hw(), "eager").host
     raw = 16 * 64e9 / 8  # 128 GB/s per direction before the flit's DLP, CRC and ECC bytes
     assert host.host_sources["effective_bytes_per_s_per_direction"] == pytest.approx(raw * 236 / 256)
@@ -184,9 +184,23 @@ def test_dispatch_toggle_keeps_power_limited_hardware_and_energy():
 
     data = yaml.safe_load(EXAMPLE.read_text())
     data["workload"]["model"] = str(EXAMPLE.with_name("causal_attention.json"))
-    data["hardware"] = {"extends": "fabric_hbm", "power_limit_w": 8.92, "clock_domains": {"mode": "shared"}}
+    from test_dram_energy_paths import _reference_dram_circuit
+
+    # The power cap needs complete die power. The preset leaves the HBM array rails and the scale-out
+    # port idle unresolved, so one package carries a synthetic array circuit (DQ stays priced by the
+    # preset's clocked coupon).
+    circuit = {key: value for key, value in _reference_dram_circuit().items() if key != "dq"}
+    data["hardware"] = {"extends": "fabric_hbm", "power_limit_w": 160, "clock_domains": {"mode": "shared"},
+                        "system": {"packages": 1, "between": None},
+                        "asserted": {"memory.hbm.dram_circuit": {
+                            "scope": "memory.hbm", "value": circuit,
+                            "source": "Synthetic circuit fixture for the dispatch power cap."}}}
     data["options"]["estimate_range"] = False
     data["options"]["exclude_terms"] = ["thermal"]
+    nominal = evaluate_config(data)["results"]
+    static_w = sum(value for key, value in nominal["energy_by_component"].items() if key.startswith("static"))
+    static_w /= nominal["step_time_s"]
+    data["hardware"]["power_limit_w"] = (static_w + nominal["power_w"]) / 2
     fast = evaluate_config(data)
     data["options"]["control"]["host"]["host_cpu"]["clock_ghz"] = .01
     slow = evaluate_config(data)
@@ -289,7 +303,55 @@ def test_routed_pool_dispatch_matches_global_and_validates_scope(model):
     assert dispatch["style"] == "on_chip_sequencer"
     assert dispatch["first_ready_s"] == pytest.approx(5000 * NS)
     assert dispatch["exposed_s"] > 0
-    assert "routed_pipeline.cross_partition_dispatch" in dispatch["missing"]
+    # Each partition's call control is charged on the pipeline schedule. One microbatch runs the two
+    # partitions in sequence, so the step carries both partitions' control exposure.
+    assert dispatch["status"] == "charged" and not dispatch["missing"]
+    pipeline, = dispatch["call_models"]
+    assert len(pipeline["partition_control"]) == 2
+    assert all(row["exposed_s"] >= 5000 * NS for row in pipeline["partition_control"])
+    assert pipeline["exposed_s"] == pytest.approx(sum(row["exposed_s"] for row in pipeline["partition_control"]))
+    assert dispatch["controlled_elapsed_s"] == pytest.approx(pipeline["calls"] * pipeline["controlled_elapsed_s"])
+    # The charged control is part of the scheduled step, so slower control bills a longer request.
+    billed = local["stages"][0]["service_seconds_per_request"]
+    assert billed == pytest.approx(dispatch["service_interval_s"])
+    slower = {**seq, "sequencer": {**seq["sequencer"], "issue_cycles": 10000}}
+    data["options"]["control"] = slower
+    slow = evaluate_config(data)
+    slow_dispatch = slow["fixed_operation_time"]["launch_dispatch"]
+    assert slow["stages"][0]["service_seconds_per_request"] - billed == pytest.approx(
+        slow_dispatch["service_interval_s"] - dispatch["service_interval_s"])
+    assert slow["stages"][0]["service_seconds_per_request"] - billed >= pipeline["calls"] * 2 * 5000 * NS
+    data["options"]["control"] = seq
+    # The sequencer alone signals no consumer, so the boundary keeps its unpriced visibility signal.
+    handoff = local["fixed_operation_time"]["kernel_handoff"]
+    boundary, = [event for event in handoff["events"] if "transport_s" in event]
+    assert handoff["status"] == "incomplete" and "options.handoff.cycles" in handoff["missing"]
+    assert boundary["transport_s"] > 0 and "signal_s" not in boundary
+    data["options"]["handoff"] = {"cycles": 10, "clock_ghz": 1, "source": "Declared flag write and poll cycles."}
+    declared = evaluate_config(data)
+    signalled = declared["fixed_operation_time"]["kernel_handoff"]
+    boundary, = [event for event in signalled["events"] if "transport_s" in event]
+    # The declared signal precedes the consumer's wave on the one-microbatch chain. It also times the
+    # hand-offs inside each partition's call, so compare against that design's own uncontrolled step.
+    control, = declared["fixed_operation_time"]["launch_dispatch"]["call_models"]
+    assert control["exposed_s"] == pytest.approx(
+        sum(row["exposed_s"] for row in control["partition_control"]) + 10 * NS)
+    assert declared["stages"][0]["service_seconds_per_request"] == pytest.approx(
+        declared["fixed_operation_time"]["launch_dispatch"]["service_interval_s"])
+    assert boundary["signal_s"] == pytest.approx(10 * NS) and not boundary["missing"]
+    assert boundary["local_s"] == pytest.approx(boundary["event_count"] * (boundary["transport_s"] + 10 * NS))
+    del data["options"]["handoff"]
+    # A host-launched partition returns its completion after the deposit, which is the consumer's signal.
+    data["options"]["control"] = yaml.safe_load(EXAMPLE.read_text())["options"]["control"]
+    launched = evaluate_config(data)["fixed_operation_time"]
+    boundary, = [event for event in launched["kernel_handoff"]["events"] if "transport_s" in event]
+    completion, = {row["stage_seconds"]["completion_return_s"] for pipeline in launched["launch_dispatch"]["call_models"]
+                   for row in pipeline["call_models"]}
+    assert boundary["signal"] == "controller completion after the deposit" and not boundary["missing"]
+    assert boundary["signal_s"] == completion > 0
+    assert launched["launch_dispatch"]["status"] == "charged"
+    assert all(row["controlled_elapsed_s"] >= row["host_busy_s"] for row in launched["launch_dispatch"]["call_models"])
+    data["options"]["control"] = seq
     pool["control"] = {"style": "nonsense"}
     for entry_point in (evaluate_config, inspect_config):
         with pytest.raises(ValueError, match=r"pools\.source\.control\.style:"):
@@ -334,7 +396,8 @@ def test_cpu_default_assumption_reports_sensitivity_in_both_outputs(tmp_path, ca
 
     out = tmp_path / "host.json"
     assert main(["design", str(EXAMPLE), "--json-out", str(out)]) == 0
-    report = json.loads(out.read_text())["fixed_operation_time"]["launch_dispatch"]
+    graph = json.loads(out.read_text())
+    report = graph["fixed_operation_time"]["launch_dispatch"]
     assumption = report["default_assumption"]
     assert assumption["field"] == "options.control.host.host_cpu"
     [fast, slow] = assumption["sensitivity"]
@@ -344,6 +407,43 @@ def test_cpu_default_assumption_reports_sensitivity_in_both_outputs(tmp_path, ca
     console = capsys.readouterr().out
     assert f"Default assumption  {assumption['field']} | {assumption['basis']}" in console
     assert "CPU time ×0.5" in console and "CPU time ×1.5" in console
+    sources = report["sources"]
+    phy = sources["flit_operating_point"]
+    assert (sources["generation"], sources["lanes"]) == (6, 16)
+    assert sources["specification"]["document_id"] == "6.0-1.0-PUB"
+    assert phy["modulation"] == "PAM4"
+    assert phy["gt_per_s_per_lane"] == 64 and phy["gbaud_per_lane"] == 32
+    assert phy["flit_bytes"] == {"tlp": 236, "dlp": 6, "crc": 8, "ecc": 6}
+    assert phy["installed_bytes_per_s_per_direction"] == 128e9
+    assert phy["tlp_region_bytes_per_s_per_direction"] == 118e9
+    flight_ns = 100 / (299.792458 / 2)
+    endpoint_ns = 4
+    assert sources["propagation_s_per_direction"] == pytest.approx(flight_ns * NS, rel=1e-12, abs=0)
+    assert sources["endpoint_s_per_direction"] == pytest.approx(endpoint_ns * NS, rel=1e-12, abs=0)
+    assert phy["flit_serialization_s"] == 2 * NS
+    propagation_s = (flight_ns + endpoint_ns) * NS
+    assert report["stage_seconds"]["posted_doorbells_s"] == pytest.approx(2 * NS + propagation_s, abs=1e-19)
+    assert "PCIe Gen6 ×16 | 64 GT/s/lane, 32 GBd/lane PAM4 FLIT" in console
+    assert "FLIT regions | TLP 236 B, DLP 6 B, CRC 8 B, FEC 6 B" in console
+    assert "128 GB/s installed, 118 GB/s TLP region per direction | 2 ns/FLIT" in console
+    assert "flow-control credits available" in phy["service_scope"]
+    for field in ("signaling_plane", "tlp_capacity_scope", "service_scope"):
+        assert phy[field] in console
+    assert f"Channel flight {flight_ns:.4g} ns per direction | Endpoint allowance 4 ns per direction" in console
+    assert phy["actual_latency"] in console
+
+    data = yaml.safe_load(EXAMPLE.read_text())
+    data["workload"]["model"] = str(EXAMPLE.with_name(data["workload"]["model"]))
+    data["options"]["control"]["host"]["pcie"]["lanes"] = 8
+    narrower = tmp_path / "host_x8.yaml"
+    narrower.write_text(yaml.safe_dump(data))
+    assert main(["design", str(narrower), "--json-out", str(out)]) == 0
+    x8 = json.loads(out.read_text())
+    x8_report = x8["fixed_operation_time"]["launch_dispatch"]
+    assert x8_report["stage_seconds"]["posted_doorbells_s"] == pytest.approx(4 * NS + propagation_s, abs=1e-19)
+    assert x8_report["first_ready_s"] > report["first_ready_s"]
+    assert x8["results"]["tokens_per_s"] == graph["results"]["tokens_per_s"]
+    assert "64 GB/s installed, 59 GB/s TLP region per direction | 4 ns/FLIT" in capsys.readouterr().out
 
 
 def test_dispatch_assertions_replace_derived_stages_at_their_physical_boundary():

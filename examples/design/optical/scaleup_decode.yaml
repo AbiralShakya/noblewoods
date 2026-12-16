@@ -1,0 +1,20 @@
+hardware:
+  extends: fabric_hbm
+  system:
+    packages: 2
+    between:
+      attachment: scaleup_optical_40g_lr4
+      fiber_type: single_mode
+      host: logic
+      lanes: 4
+      lane_gbps: 10
+      links_per_chip: 1
+      topology: fully_connected
+      length_mm: 100000
+      source: 'Design: one integrated IEEE 802.3 Clause 87 40GBASE-LR4 Ethernet port per package over a 100 m single-mode channel.'
+workload:
+  model: ../../models/Llama-3.2-1B.config.json
+  phase: decode
+  batch: 1
+  context: 256
+  parallelism: {tp: 2}

@@ -16,7 +16,7 @@ from noblewoods.run import ModelSource
 from noblewoods.tokenizer import verify_tokenizers
 from workloads.hf import config_from_dict
 
-pytestmark = pytest.mark.usefixtures("compact_package_mesh", "hotspot_default")
+pytestmark = pytest.mark.usefixtures("board_test_transport", "compact_package_mesh", "hotspot_default")
 
 
 def test_run_discloses_and_reprices_package_assumptions(tmp_path, capsys):
@@ -54,6 +54,277 @@ def test_run_discloses_and_reprices_package_assumptions(tmp_path, capsys):
     assert lower["change_percent"]["tokens_per_j"] > 0 > upper["change_percent"]["tokens_per_j"]
 
 
+@pytest.mark.parametrize("preset", ["toy", "google_tpu_v5e"])
+def test_vendor_unpublished_static_power_in_run(tmp_path, capsys, preset):
+    from test_evaluate_helpers import TOY, gemm, wl_of
+
+    from noblewoods.run import save_workload
+
+    field = "package.static_power_w"
+    if preset == "toy":
+        mxu, vpu = TOY["compute"]
+        raw = {**TOY, "package": {**TOY["package"], "static_on_die_fraction": 0.5},
+               "compute": [{**mxu, "weight_load_pj_per_pe": {"bf16": 0.02}}, vpu]}
+        raw["unpublished"] = {field: {"source": "https://example.test/package-specification",
+                                     "scope": "Accelerator package idle power"}}
+    else:
+        raw = yaml.safe_load((HW_DIR / f"{preset}.yaml").read_text())
+    source = raw["unpublished"][field]["source"]
+    scope = raw["unpublished"][field]["scope"]
+    hardware, model, result = (tmp_path / name for name in ("hardware.yaml", "ops.json", "run.json"))
+    save_workload(wl_of([gemm("projection", 8, 32, 32)]), model)
+    args = ["run", "--hw", str(hardware), "--model", str(model), "--json-out", str(result)]
+    hardware.write_text(yaml.safe_dump(raw))
+
+    assert main(args) == 0
+    report = json.loads(result.read_text())["results"][0]["report"]
+    console = capsys.readouterr().out
+    assert report["unpublished_inputs"][field] == {
+        "classification": "not published by the vendor", "source": source, "scope": scope, "status": "unavailable",
+    }
+    assert f"{field} [not published by the vendor] {source} | scope {scope} | unavailable" in console
+    assert field in report["metric_coverage"]["step_energy"]
+    assert report["chip_energy_j"] is report["power_w"] is None
+    assert report["step_time_s"] > 0
+    energy = report["dynamic_energy"]
+    if preset == "google_tpu_v5e":
+        assert energy["scope"] == "partial dynamic" and energy["missing"]
+        assert "Energy scope partial dynamic" in console
+        # Exercise a scoped estimate for this scenario without changing the preset.
+        raw["asserted"] = {field: {"value": 4, "scope": "package", "source": "Fixture measurement"}}
+        hardware.write_text(yaml.safe_dump(raw))
+        assert main(args) == 0
+        overridden = json.loads(result.read_text())["results"][0]["report"]
+        assert overridden["unpublished_inputs"][field] == {
+            **report["unpublished_inputs"][field], "status": "overridden",
+        }
+        assert f"{field} [not published by the vendor] {source} | scope {scope} | overridden" in capsys.readouterr().out
+        idle_fields = {
+            field,
+            "compute.mxu.leakage_w",
+            "compute.vpu.leakage_w",
+            "links.hbm_phy.leakage_w_per_lane",
+            "memory.hbm.leakage_w",
+            "memory.vmem.leakage_w",
+            "system.interconnect.idle_w_per_port",
+        }
+        excluded = set(report["metric_coverage"]["step_energy"])
+        overridden_excluded = set(overridden["metric_coverage"]["step_energy"])
+        assert idle_fields <= excluded
+        assert overridden_excluded == excluded - idle_fields
+    else:
+        assert energy["scope"] == "dynamic-only" and energy["chip_energy_j"] > 0, energy
+        assert "Energy scope dynamic-only" in console
+        raw["asserted"] = {field: {"value": 4, "scope": "package", "source": "Fixture measurement"}}
+        hardware.write_text(yaml.safe_dump(raw))
+        assert main(args) == 0
+        overridden = json.loads(result.read_text())["results"][0]["report"]
+        assert overridden["unpublished_inputs"][field]["status"] == "overridden"
+        assert overridden["chip_energy_j"] > energy["chip_energy_j"]
+        assert "dynamic_energy" not in overridden
+
+
+def test_schema_closure_vendor_disclosure_is_metadata():
+    from noblewoods import design
+    from noblewoods.spec import hardware_from_dict
+    from tools.schema_closure import report, trace
+
+    raw = design._hardware("google_tpu_v5e", HW_DIR)
+    field = "package.static_power_w"
+    graph = trace(raw)
+    evidence = {row["path"]: row for row in report(graph)}
+    rows = {path: row["status"] for path, row in evidence.items()}
+    assert {path: status for path, status in rows.items() if path.startswith("unpublished.")} == {
+        f"unpublished.{target}{suffix}": "source_metadata"
+        for target in raw["unpublished"]
+        for suffix in ("", ".source", ".scope")
+    }
+    without_disclosure = {key: value for key, value in raw.items() if key != "unpublished"}
+    baseline = trace(without_disclosure)
+    assert graph.requirements == baseline.requirements
+    baseline_rows = {row["path"]: row["status"] for row in report(baseline)}
+    group, = (path for path in baseline_rows if path.startswith("@any_of:") and field in path.split("|"))
+    assert rows[group] == baseline_rows[group] == "missing_required"
+    assert rows["links.hbm_phy.lanes"] == "satisfied"
+    assert "links.hbm_phy.lanes" not in group.removeprefix("@any_of:").split("|")
+    components = {
+        path for path, status in baseline_rows.items()
+        if status == "missing_required" and path in group.removeprefix("@any_of:").split("|")
+    }
+    assert components
+    assert all(rows[path] == "missing_required" for path in components)
+
+    entry = raw["unpublished"][field]
+    hardware = hardware_from_dict(raw)
+    assert hardware.package.static_power_w is None
+    assert hardware.meta["unpublished_inputs"][field]["status"] == "unavailable"
+    held, = (edge for edge in graph.requirements if edge.guard == "installed idle draw")
+    aggregate, = held.alternatives[0].inputs
+    assert held.required and not any(branch.complete for branch in held.alternatives)
+    assert rows[field] == "optional_alternative" and aggregate.state == "missing"
+    group_edge, = evidence[group]["evidence"]
+    assert group_edge["consumer"] == "hardware_coverage.coverage"
+    assert group_edge["provider"] == ""
+    assert all(text in group_edge["detail"] for text in
+               (f"unpublished.{field}:", "not published by the vendor", entry["source"], entry["scope"]))
+
+    numeric = {**without_disclosure, "package": {**raw["package"], "static_power_w": 4}}
+    asserted = {**raw, "asserted": {**raw.get("asserted", {}), field: {
+        "value": 4, "source": "Fixture measurement", "scope": "package",
+    }}}
+    conflict = {**raw, "package": numeric["package"]}
+    assert hardware_from_dict(asserted).meta["unpublished_inputs"][field]["status"] == "overridden"
+    for candidate in (numeric, asserted, conflict):
+        candidate_graph = trace(candidate)
+        installed, = (edge for edge in candidate_graph.requirements if edge.guard == "installed idle draw")
+        assert installed.required and installed.alternatives[0].complete
+        assert installed.alternatives[0].inputs[0].state == "satisfied"
+
+    for invalid in (
+        conflict,
+        {**raw, "unpublished": {"memory.no_such_tier.energy_pj_per_bit": entry}},
+        {**raw, "unpublished": {field: {**entry, "source": "unknown"}}},
+    ):
+        rows = {row["path"]: row["status"] for row in report(trace(invalid))}
+        assert rows["unpublished"] == "invalid"
+        assert all(status != "source_metadata" for path, status in rows.items() if path.startswith("unpublished."))
+        if invalid is not conflict:
+            assert rows[group] == "missing_required"
+
+
+def test_vendor_unpublished_indexed_field_and_validation():
+    from copy import deepcopy
+
+    from test_evaluate_helpers import TOY, gemm, wl_of
+
+    from noblewoods.evaluate import evaluate
+    from noblewoods.spec import hardware_from_dict
+
+    entry = {"source": "https://example.test/memory-specification", "scope": "SRAM completion and limits"}
+    field = "memory.0.write_latency_ns"
+    raw = {**TOY, "unpublished": {field: entry, "package.power_limit_w": entry}}
+    hw = hardware_from_dict(raw)
+    assert hw.memory[0].write_latency_ns is None
+    result = evaluate(hw, wl_of([gemm("projection", 8, 32, 32)]), include_latency=True).to_dict()
+    assert result["board_power_constraint"]["status"] == "unchecked"
+    assert result["board_power_constraint"]["limit_w_per_rank"] is None
+    assert result["memory_completion"]["qualification"] == "unavailable"
+    assert "memory.sram.write_latency_ns" in result["memory_completion"]["unpublished"]
+
+    raw["asserted"] = {field: {"value": 2, "scope": "memory.sram", "source": "Fixture measurement"}}
+    hw = hardware_from_dict(raw)
+    assert hw.memory[0].write_latency_ns == 2
+    assert hw.meta["unpublished_inputs"]["memory.sram.write_latency_ns"]["status"] == "overridden"
+    with pytest.raises(ValueError, match="conflicts with an authored value"):
+        hardware_from_dict({**TOY, "unpublished": {"memory.0.energy_pj_per_bit": entry}})
+    with pytest.raises(ValueError, match="unknown hardware record"):
+        hardware_from_dict({**TOY, "unpublished": {"memory.2.write_latency_ns": entry}})
+    with pytest.raises(ValueError, match="no supported hardware field"):
+        hardware_from_dict({**TOY, "unpublished": {"memory.0.capacity_bytes": entry}})
+    with pytest.raises(ValueError, match="give a URL"):
+        hardware_from_dict({**TOY, "unpublished": {field: {**entry, "source": "unknown"}}})
+    invalid = deepcopy(TOY)
+    invalid["memory"][0]["capacity"] = "broken"
+    with pytest.raises(ValueError):
+        hardware_from_dict(invalid)
+
+    mxu, vpu = TOY["compute"]
+    field = "compute.0.leakage_w"
+    hw = hardware_from_dict({**TOY, "compute": [{**mxu, "leakage_w": 0.1}, {**vpu, "name": "0"}],
+                             "unpublished": {field: entry}})
+    assert tuple(hw.meta["unpublished_inputs"]) == (field,)
+    assert hw.meta["unpublished_inputs"][field]["status"] == "unavailable"
+    assert hw.compute[0].leakage_w == 0.1
+
+
+def test_vendor_unpublished_fabric_inspection(tmp_path, capsys):
+    from noblewoods.spec import hardware_from_dict
+
+    field = "package.static_power_w"
+    row = {"source": "https://example.test/fabric-specification", "scope": "Installed package idle power"}
+    _model(tmp_path / "model.json")
+    config = _config(tmp_path, {"model": "model.json", "context": 8},
+                     {"extends": "fabric_direct_dram", "unpublished": {field: row}})
+    result = tmp_path / "inspection.json"
+    assert _command(config, "--inspect", "--json-out", str(result)) == 0
+    disclosure = json.loads(result.read_text())["fabric"]["unpublished_inputs"][field]
+    assert disclosure == {**row, "classification": "not published by the vendor", "status": "unavailable"}
+    assert f"{field} [not published by the vendor]" in capsys.readouterr().out
+
+    compute_field = "compute.0.leakage_w"
+    hardware = yaml.safe_load((HW_DIR / "fabric_direct_dram.yaml").read_text())
+    hardware["unpublished"] = {compute_field: row}
+    with pytest.raises(ValueError, match=r"unpublished\.compute\.mxu\.leakage_w: conflicts with a compiled value"):
+        hardware_from_dict(hardware)
+
+
+def test_vendor_unpublished_collective_timing():
+    from test_evaluate_helpers import TOY, wl_of
+
+    from noblewoods.evaluate import EvaluationError, evaluate, format_report
+    from noblewoods.ir import Op
+    from noblewoods.spec import hardware_from_dict
+
+    field = "links.phy.latency_ns"
+    row = {"source": "https://example.test/link-specification", "scope": "One-way link latency"}
+    raw = {**TOY, "links": {"phy": {**TOY["links"]["phy"], "lanes": 4, "lane_rate_gbps": 8,
+                                     "wires_per_bit": 1}},
+           "system": {"chips": 4, "interconnect": {"topology": "ring", "links_per_chip": 2, "link": "phy"}}}
+    op = Op("reduce", "collective", "decode", 0.0, "bf16", collective="all_reduce", collective_bytes=1024)
+    workload = wl_of([op], parallelism={"tp": 4},
+                     collectives={"reduce": {"axis": "tp", "group_size": 4, "payload_bytes": 1024}})
+    with pytest.raises(EvaluationError, match="latency_us"):
+        evaluate(hardware_from_dict(raw), workload)
+
+    raw["unpublished"] = {field: row}
+    report = evaluate(hardware_from_dict(raw), workload).to_dict()
+    assert report["step_time_s"] > 0
+    assert report["memory_completion"]["status"] == "incomplete"
+    assert report["memory_completion"]["unpublished"] == [field]
+
+    op = Op("gradient", "collective", "decode", 0.0, "bf16", collective="p2p", collective_bytes=1024)
+    workload = wl_of([op], parallelism={"dp": 4}, collectives={
+        "gradient": {"axis": "dp", "group_size": 4, "payload_bytes": 1024,
+                     "ring_scope": "direct", "package_stripes": 1, "sequence": "gradient"},
+    })
+    result = evaluate(hardware_from_dict(raw), workload)
+    assert result.to_dict()["memory_completion"]["unpublished"] == [field]
+    assert f"Physical completion timing unavailable. Missing: {field}" in format_report(result)
+
+
+def test_vendor_unpublished_component_leakage_and_thermal_scope():
+    from test_evaluate_helpers import TOY, gemm, wl_of
+
+    from noblewoods.evaluate import EvaluationError, evaluate
+    from noblewoods.spec import hardware_from_dict
+
+    compute = [{**unit, "leakage_w": 0.1} for unit in TOY["compute"]]
+    compute[0]["weight_load_pj_per_pe"] = {"bf16": 0.02}
+    raw = {**TOY, "thermal": {**TOY["thermal"], "model": "w_per_mm2"},
+           "compute": compute, "memory": [{**tier, "leakage_w": 0.1} for tier in TOY["memory"]],
+           "links": {"phy": {**TOY["links"]["phy"], "leakage_w_per_lane": 0}}}
+    row = {"source": "https://example.test/device-specification", "scope": "Per-engine idle power and limits"}
+    workload = wl_of([gemm("projection", 8, 32, 32)])
+    raw["unpublished"] = {"thermal.tj_max_c.logic": row}
+    assert evaluate(hardware_from_dict(raw), workload).thermal_checked
+
+    area = "package.area_mm2"
+    report = evaluate(hardware_from_dict({**raw, "package": {}, "unpublished": {area: row}}), workload).to_dict()
+    assert report["thermal_constraint"]["missing"] == [area]
+    assert report["power_density_w_mm2"] is None
+    with pytest.raises(EvaluationError, match=r"package\.area_mm2 not stated"):
+        evaluate(hardware_from_dict({**raw, "package": {}, "thermal": {"model": "w_per_mm2"},
+                                     "unpublished": {"thermal.max_w_per_mm2": row}}), workload)
+
+    compute[0].pop("leakage_w")
+    raw["unpublished"]["compute.mxu.leakage_w"] = row
+    report = evaluate(hardware_from_dict(raw), workload).to_dict()
+    assert report["chip_energy_j"] is None
+    assert report["dynamic_energy"]["scope"] == "dynamic-only"
+    assert report["dynamic_energy"]["chip_energy_j"] > 0
+    assert "compute.mxu.leakage_w" in report["thermal_constraint"]["missing"]
+
+
 def _model(path, *, eos=2, limit=128, layers=2):
     path.parent.mkdir(parents=True, exist_ok=True)
     data = {
@@ -79,6 +350,22 @@ def _config(tmp_path, workload, hardware="fabric_hbm"):
 
 def _command(path, *args):
     return main(["design", str(path), *args])
+
+
+def _with_between_standby(hardware):
+    """Assert inter-package endpoint standby, which 40GBASE-KR4 leaves unspecified.
+
+    For numerical tests that need the board, heat and energy ledgers to close. Tests of the
+    unspecified-input path use the presets as shipped.
+    """
+    from conftest import SYNTHETIC_LINK_STANDBY_W_PER_LANE
+
+    raw = {"extends": hardware} if isinstance(hardware, str) else dict(hardware)
+    raw["asserted"] = {**raw.get("asserted", {}), "links.fabric_between.leakage_w_per_lane": {
+        "value": SYNTHETIC_LINK_STANDBY_W_PER_LANE, "scope": "links.fabric_between",
+        "source": "Synthetic inter-package endpoint standby for numerical design tests.",
+    }}
+    return raw
 
 
 def _small_fabric(preset):
@@ -150,7 +437,9 @@ def test_tied_head_scores_only_valid_rows_of_stored_table(tmp_path, unpadded, ex
     assert weight.read_bytes == expected * 256
 
 
-def test_prefill_only_rejects_partial_requests_and_reports_prompt_denominator(tmp_path, capsys):
+def test_prefill_only_rejects_partial_requests_and_reports_prompt_denominator(tmp_path, capsys, characterized_test_fabric):
+    from noblewoods.design import inspect_config
+
     _model(tmp_path / "model.json", layers=1)
     path, out = tmp_path / "design.yaml", tmp_path / "full.json"
     cfg = {
@@ -170,18 +459,34 @@ def test_prefill_only_rejects_partial_requests_and_reports_prompt_denominator(tm
     assert thermal["source"]["backend"] == "hotspot"
     assert thermal["status"] == "within modeled junction limit"
     assert thermal["board_power_w_per_rank"] < 60
-    # Each crossing carries min(MXU operand intake, SRAM port supply); the supply
-    # is the smaller term here. Eight regions of 32 (local) or 64 (sram) 64-bit
-    # ports at 0.512 GHz give 1048.6 or 2097.2 GB/s. One 8 B lane at the 0.39 GHz
-    # consumer clock carries 3.12 GB/s, so 337 and 673 lanes are installed. Idle
-    # payload words are gated, so the catalog preset stays within its 60 W board.
-    def sram_fifo_widths(stage):
-        return {bank["endpoints"][1]: (bank["word_bytes"], bank["parallel_words"])
-                for bank in stage["constraints"]["clock_domains"]["crossings"]
-                if bank["endpoints"][0] == "compute:mxu" and bank["style"] == "pipelined_async_fifo"
-                and bank["endpoints"][1] in ("controller:local", "controller:sram")}
+    # Inspect a memory-limited variant separately so the prefill latency and
+    # thermal checks exercise the catalog design. Eight regions of four or eight
+    # 64-bit ports at 0.512 GHz supply 131.1 or 262.1 GB/s. Each 8 B FIFO lane
+    # carries 2.548 GB/s at the crossing cadence.
+    port_limited = {"extends": "fabric_edge", "tiers": [
+        {"name": "local", "active_banks_per_region": 4},
+        {"name": "sram", "active_banks_per_region": 8},
+    ]}
+    limited_domains = inspect_config({"hardware": port_limited})["clock_domains"]
+    catalog_domains = inspect_config({"hardware": "fabric_edge"})["clock_domains"]
 
-    assert sram_fifo_widths(stage) == {"controller:local": (8, 337), "controller:sram": (8, 673)}
+    def payload_lanes(domains, controller):
+        payload, = [bank for bank in domains["crossings"]
+                    if tuple(bank["endpoints"]) == ("compute:mxu", controller)
+                    and bank.get("traffic", "payload") == "payload"]
+        assert payload["style"] == "pipelined_async_fifo"
+        assert payload["word_bytes"] == 8
+        return payload["lanes_by_direction"]
+
+    # On the catalog design, the 489.5 GB/s operand stream takes 193 read lanes.
+    for controller, lanes in (("controller:local", 52), ("controller:sram", 103)):
+        catalog_lanes = payload_lanes(stage["constraints"]["clock_domains"], controller)
+        assert catalog_lanes == payload_lanes(catalog_domains, controller)
+        assert catalog_lanes[f"{controller} -> compute:mxu"] == 193
+        assert payload_lanes(limited_domains, controller) == {
+            f"{controller} -> compute:mxu": lanes,
+            f"compute:mxu -> {controller}": lanes,
+        }
     assert latency["ttft_s"] == stage["seconds_per_call"]
     assert latency["service_classes"] == [
         {"name": "modeled request", "fraction": 1, "ttft_s": latency["ttft_s"], "tpot_s": None, "meets_slo": True}
@@ -205,7 +510,7 @@ def test_prefill_only_rejects_partial_requests_and_reports_prompt_denominator(tm
         assert not rejected.exists()
 
 
-def test_fresh_and_cached_slo_uses_conditional_service_times(tmp_path, capsys, integration_mapper):
+def test_fresh_and_cached_slo_uses_conditional_service_times(tmp_path, capsys, integration_mapper, characterized_test_fabric):
     _model(tmp_path / "model.json", layers=1)
     path, out = tmp_path / "design.yaml", tmp_path / "result.json"
     cfg = {
@@ -216,7 +521,7 @@ def test_fresh_and_cached_slo_uses_conditional_service_times(tmp_path, capsys, i
             {"name": name, "pool": pool, "workload": {"model": "model.json", "phase": phase, "context": 8}}
             for name, pool, phase in (("prompt", "front", "prefill"), ("generate", "back", "decode"))
         ],
-        "links": {"wire": {"attachment": "scaleup_board", "lanes": 4, "lane_gbps": 20, "length_mm": 100}},
+        "links": {"wire": {"attachment": "test_board_transport", "lanes": 4, "lane_gbps": 20, "length_mm": 100}},
         "transfers": [{"from": "prompt", "to": "generate", "tensor": "kv_cache", "link": "wire"}],
         "schedule": {"policy": "pipeline", "requests": {"decode_tokens": 3, "prefill_fraction": 1}},
     }
@@ -233,8 +538,16 @@ def test_fresh_and_cached_slo_uses_conditional_service_times(tmp_path, capsys, i
         thermal = stage["constraints"]["thermal"]
         assert thermal["source"]["backend"] == "hotspot"
         assert thermal["board_power_w_per_rank"] < budget
-    assert full["results"]["feasible"] is None
-    assert full["thermal"]["status"] == "unqualified joint schedule"
+    assert full["results"]["feasible"] is True
+    # Joint prefill, handoff and decode heat is not solved; the graph publishes under the stated boundary.
+    from noblewoods.serving_thermal import ASSUMED_BOUNDARY
+
+    assert full["thermal"]["status"] == "assumed package boundary"
+    assert full["thermal"]["conditions"] == ASSUMED_BOUNDARY["conditions"]
+    assert full["thermal"]["references"] == ASSUMED_BOUNDARY["references"]
+    assert full["thermal"]["min_stage_margin_c"] == min(
+        stage["constraints"]["thermal"]["margin_c"] for stage in (prefill, decode)) > 0
+    assert "unsolved_stage_status" not in full["thermal"]
     handoff, = full["transfers"]
     cached_ttft = decode["seconds_per_call"]
     fresh_ttft = cached_ttft + prefill["seconds_per_call"] + handoff["seconds_per_request"]
@@ -254,20 +567,25 @@ def test_fresh_and_cached_slo_uses_conditional_service_times(tmp_path, capsys, i
         assert latency["ttft_s"] == pytest.approx(fraction * fresh_ttft + (1 - fraction) * cached_ttft)
         assert latency["ttft_s"] < cfg["schedule"]["slo"]["ttft_s"]
         assert cached["ttft_s"] < cfg["schedule"]["slo"]["ttft_s"] < fresh["ttft_s"]
-        assert fresh["meets_slo"] is None and cached["meets_slo"] is None
-        assert latency["slo_attainment"] is None
-        assert latency["slo_tokens_per_s"] is None
+        assert fresh["meets_slo"] is False and cached["meets_slo"] is True
+        # The decided screen: only cached-prefix requests meet the TTFT target.
+        assert latency["slo_eligible"] is True
+        assert latency["slo_attainment"] == pytest.approx(1 - fraction)
+        assert latency["slo_tokens_per_s"] == pytest.approx(result["results"]["tokens_per_s"] * (1 - fraction))
         assert f"TTFT {latency['ttft_s'] * 1000:.3f} ms" in console
+        assert console.index(f"TTFT {latency['ttft_s'] * 1000:.3f} ms") < console.index("Estimate range")
         assert f"({latency['ttft_basis']})" in console
-        assert "SLO-constrained throughput unverified" in console
+        assert "SLO-constrained throughput unverified" not in console
+        assert f"| {latency['slo_attainment']:.1%} " in console
         assert latency["slo_token_kind"] == "output"
 
     cfg["schedule"]["requests"]["prefill_fraction"] = 0.5
     cfg["schedule"]["slo"]["attainment"] = 0.75
     result, _ = run()
-    assert result["latency"]["slo_attainment"] is None
-    assert result["latency"]["slo_tokens_per_s"] is None
-    assert result["latency"]["slo_eligible"] is None
+    # Half the requests pass against a 75% attainment target: a proven miss.
+    assert result["latency"]["slo_attainment"] == pytest.approx(0.5)
+    assert result["latency"]["slo_tokens_per_s"] == 0
+    assert result["latency"]["slo_eligible"] is False
 
     cfg["schedule"]["requests"]["prefill_fraction"] = 0
     result, _ = run()
@@ -275,7 +593,8 @@ def test_fresh_and_cached_slo_uses_conditional_service_times(tmp_path, capsys, i
     only, = latency["service_classes"]
     assert only["name"] == "cached prefix" and only["fraction"] == 1
     assert only["ttft_s"] == pytest.approx(cached_ttft)
-    assert latency["slo_attainment"] is None
+    assert only["meets_slo"] is True
+    assert latency["slo_attainment"] == 1 and latency["slo_eligible"] is True
 
 
 def test_normal_design_outputs_physical_paths_and_model_context(tmp_path, capsys, monkeypatch, compact_package_mesh):
@@ -292,32 +611,35 @@ def test_normal_design_outputs_physical_paths_and_model_context(tmp_path, capsys
     assert _command(cfg, "--sensitivity", "--json-out", str(out)) == 0
     result = json.loads(out.read_text())
     console = capsys.readouterr().out
+    timing = result["results"]["memory_completion"]
+    assert "links.fabric_between.actual_endpoint_latency_ns" in timing["estimated"]
+    assert not set(timing["estimated"]).intersection(timing["missing"])
+    assert "Estimated timing stages: " + ", ".join(timing["estimated"]) in console
     assert "batch 1 | context 8 | 2/4 ranks" in console
     assert "tokens/s" in console
     assert "inter-package link per rank" in console
-    assert "unverified at the declared process nodes" in console
-    assert result["hardware"]["link_circuits"]["fabric_between"]["reference_requirements"]["reach_mm"] == 1000
+    circuit = result["hardware"]["link_circuits"]["fabric_between"]
+    assert circuit["ethernet"] in console
+    assert circuit["channel_status"] in console
+    assert f"{circuit['raw_signaling_bytes_per_s'] * 8e-9:g} Gb/s signaling" in console
+    assert f"{circuit['mac_bytes_per_s'] * 8e-9:g} Gb/s MAC" in console
+    assert f"{circuit['full_frame_payload_bytes_per_s'] * 1e-9:.3f} GB/s full-frame payload" in console
     assert "Clock domain @compute:mxu" in console and "Clock domain @compute:vpu" in console
     domains = result["constraints"]["clock_domains"]["domains"]
     assert any(row["binding_resources"] for row in domains.values())
-    assert "compute.vpu.pipeline_depth_cycles" in console
-    assert "compute.vpu.pipeline_depth_cycles" in result["fixed_operation_time"]["pipeline_fill_drain"]["missing"]
-    issue = result["hardware"]["logic"]["exponential_issue"]
-    assert f"Exponential issue per chip  {issue['operations_per_s_per_rank'] / 1e9:,.2f} Gexp/s" in console
+    bank = result["hardware"]["logic"]["vector"]
+    assert f"{bank['operations_per_s_per_rank']['exp'] / 1e9:.4g} Gexp/s/rank" in console
+    assert f"{bank['clock_ghz']:.4g} GHz nominal compute clock" in console
+    assert "compute.vpu.pipeline_depth_cycles" not in result["fixed_operation_time"]["pipeline_fill_drain"]["missing"]
     constraints = result["constraints"]
     assert constraints["collective_path_per_rank"]["fabric_between"]["energy_j"] > 0
-    key = "attachments.scaleup_board.endpoint_budget.latency_ns"
+    key = "attachments.scaleup_board_40g_kr4.reference_route_mm"
     assumption = result["default_assumptions"][key]
     assert assumption["kind"] == "default assumption" and assumption["basis"] in console
-    assert result["results"]["evidence_status"] == "conditional"
     low, high = assumption["sensitivity"]
-    assert (low["value"], high["value"]) == (500, 2000)
+    assert (low["value"], high["value"]) == (125, 375)
     assert low["change_percent"]["tokens_per_s"] > 0
     assert high["change_percent"]["tokens_per_s"] < 0
-    energy = result["default_assumptions"]["attachments.scaleup_board.endpoint_budget.energy"]
-    assert energy["basis"] in console
-    assert [arm["value"] for arm in energy["sensitivity"]] == [1.5, 6]
-    assert energy["sensitivity"][0]["change_percent"]["tokens_per_j"] > 0
     cheaper, dearer = result["default_assumptions"]["cost.wafers.45.wafer_cost_usd"]["sensitivity"]
     assert cheaper["change_percent"]["installed_usd"] < 0 < dearer["change_percent"]["installed_usd"]
     assert cheaper["change_percent"]["tokens_per_s"] == dearer["change_percent"]["tokens_per_s"] == 0
@@ -326,7 +648,7 @@ def test_normal_design_outputs_physical_paths_and_model_context(tmp_path, capsys
         assert cap["required"] == cap["used"] + cap["reserved_scratch"] + cap["reserved_staging"]
 
 
-def test_infeasible_power_refuses_console_rates_but_records_reason(tmp_path, capsys):
+def test_infeasible_power_refuses_console_rates_but_records_reason(tmp_path, capsys, characterized_test_fabric):
     _model(tmp_path / "model.json")
     cfg = _config(tmp_path, {"model": "model.json", "context": 8},
                   hardware={"extends": "fabric_hbm", "power_limit_w": 1})
@@ -431,6 +753,9 @@ def test_catalog_groups_match_installed_systems_and_console(mode, tmp_path, caps
     example_rows = [line.split()[1] for line in example_text.splitlines() if line.startswith("  Template ")]
     assert ref_rows == references() == sorted(catalog["reference_systems"])
     assert example_rows == sorted(catalog["exploratory_examples"])
+    rates = output.split("Rate hardware presets\n")[1].partition("Process nodes")[0]
+    assert {line.split()[0] for line in rates.splitlines() if line.strip()} == set(catalog["rate_presets"])
+    assert "nvidia_h100_sxm" in catalog["rate_presets"]
     assert set(ref_rows).isdisjoint(example_rows)
     assert "fabric_hbm" in ref_rows and "fabric_speculative" in example_rows
 
@@ -441,6 +766,19 @@ def test_catalog_groups_match_installed_systems_and_console(mode, tmp_path, caps
     assert set(ref_rows + example_rows) == {p.stem for p in HW_DIR.glob("fabric_*.yaml")}
     if mode == "--catalog":
         assert "hbm4_36gb" in output and "banked_45nm" in output
+        timing = catalog["dram_timing"]
+        for technologies, geometry, values, standard in (
+            (("hbm2", "hbm2e"), "hbm2_pseudochannel", (2, 64, 4, 2), "JESD235D"),
+            (("hbm3", "hbm3e"), "hbm3_pseudochannel", (2, 32, 8, 4), "JESD238A"),
+            (("ddr5",), "ddr5_bl16", (1, 32, 16, 2), "JESD79-5B"),
+        ):
+            fields = ("pseudochannels_per_channel", "bits_per_pseudochannel",
+                      "prefetch_beats", "pin_transfers_per_clock")
+            assert standard in timing["interface_geometries"][geometry]["source"]
+            for technology in technologies:
+                device = timing["devices"][technology]
+                assert device["interface_geometry"] == geometry
+                assert tuple(device[field] for field in fields) == values
 
 
 @pytest.mark.parametrize("name,classification", [("fabric_hbm", "reference"), ("fabric_speculative", "exploratory")])
@@ -454,7 +792,7 @@ def test_catalog_systems_remain_copyable_and_resolvable(name, classification, tm
     assert json.loads(result_path.read_text())["fabric"]["classification"] == classification
 
 
-def test_full_acceptance_uses_catchup_branch_for_console_and_json(tmp_path, capsys):
+def test_full_acceptance_uses_catchup_branch_for_console_and_json(tmp_path, capsys, characterized_test_fabric):
     _model(tmp_path / "model.json")
     _model(tmp_path / "drafter" / "model.json")
     _tokenizer(tmp_path / "tokenizer.json")
@@ -494,8 +832,8 @@ def test_full_acceptance_uses_catchup_branch_for_console_and_json(tmp_path, caps
     rates = result["results"]
     assert rates["energy_j_per_request"] == pytest.approx(
         result["detail"]["draft_with_catchup"]["system_energy_j"] + result["detail"]["verify"]["system_energy_j"])
-    assert rates["tokens_per_j"] is None
-    assert rates["energy_j_per_request"] == pytest.approx(rates["tokens_per_request"] / rates["nominal_tokens_per_j"])
+    assert rates["tokens_per_j"] is not None
+    assert rates["energy_j_per_request"] == pytest.approx(rates["tokens_per_request"] / rates["tokens_per_j"])
     assert result["stages"][0]["constraints"]["resident_bytes_by_class"]["sram"]["weight"] > 0
     console = capsys.readouterr().out
     assert "Serving graph" in console and "propose on paired" in console
@@ -553,18 +891,27 @@ def test_direct_dram_assumptions_agree_between_console_and_json(tmp_path, capsys
     assert _command(config, "--json-out", str(json_path)) == 0
     evaluated = json.loads(json_path.read_text())
     evaluation_console = capsys.readouterr().out
-    thermal = evaluated["constraints"]["thermal"]
-    assert evaluated["results"]["feasible"] is True
-    assert thermal["source"]["backend"] == "hotspot"
-    assert thermal["board_power_w_per_rank"] < 160
+    assert evaluated["results"]["power_w"] > 0
+    assert evaluated["results"]["step_time_s"] > 0
+    inspected_memory = inspection["fabric"]["memory"]
+    evaluated_memory = evaluated["hardware"]["memory"]
+    arrays = {tier: row["dram_energy"] for tier, row in inspected_memory.items() if "dram_energy" in row}
+    assert len(arrays) == 1
+    for tier, energy in arrays.items():
+        assert energy == evaluated_memory[tier]["dram_energy"]
+        assert energy["status"] == "estimated defaults"
+        assert not energy["missing"]
+        for console in (inspection_console, evaluation_console):
+            assert f"{tier} DRAM energy (estimated defaults)" in console
+            for quantity in energy["quantities"].values():
+                assert quantity["value"] > 0 and quantity["label"] in console
     assert inspection["fabric"]["classification"] == evaluated["hardware"]["classification"] == "exploratory"
     assert "Design classification  exploratory" in inspection_console
     assert "Design classification  exploratory" in evaluation_console
     for console in (inspection_console, evaluation_console):
         assert "forwarded clock" in console and "receiver deskew" in console
     for key in ("memory.bonded_dram.organization.component_density_gib",
-                "attachments.hybrid_sedram.lumped_endpoint.load_ff",
-                "memory.energy_budgets.core.read_pj_per_dq_bit"):
+                "attachments.hybrid_sedram.lumped_endpoint.load_ff"):
         inspected_row = inspection["default_assumptions"][key]
         evaluated_row = evaluated["default_assumptions"][key]
         for field in ("value", "unit", "basis"):
@@ -572,6 +919,153 @@ def test_direct_dram_assumptions_agree_between_console_and_json(tmp_path, capsys
         line = (f"Default assumption {key} = {inspected_row['value']:g} "
                 f"{inspected_row['unit']}. {inspected_row['basis']}")
         assert line in inspection_console and line in evaluation_console
+
+def test_bonded_read_window_latency_is_an_explicit_assertion(tmp_path, capsys):
+    from noblewoods.design import inspect_config
+
+    _model(tmp_path / "model.json")
+    config = _config(tmp_path, {"model": "model.json", "context": 8}, "fabric_direct_dram")
+    nominal = inspect_config(config)["fabric"]["memory"]["dram"]["read_window"]
+    field = "memory.dram.latency_ns"
+    declaration = {"value": "80 ns", "scope": "memory.dram",
+                   "source": "Hypothetical bonded DRAM device service budget for read-window sizing."}
+    authored = yaml.safe_load(config.read_text())
+    authored["asserted"] = {field: {**declaration, "scope": "memory.other"}}
+    config.write_text(yaml.safe_dump(authored))
+    with pytest.raises(ValueError, match=r"asserted\.memory\.dram\.latency_ns\.scope"):
+        inspect_config(config)
+
+    authored["asserted"][field] = declaration
+    config.write_text(yaml.safe_dump(authored))
+    report = tmp_path / "report.json"
+    for args, section in ((("--inspect",), "fabric"), ((), "results")):
+        assert _command(config, *args, "--json-out", str(report)) == 0
+        output = capsys.readouterr().out
+        row = json.loads(report.read_text())[section]["asserted"][field]
+        assert row["value"] == 80
+        assert row["classification"] == "asserted (user)"
+        assert row["scope"] == declaration["scope"] and row["source"] == declaration["source"]
+        assert "derived_value" not in row
+        assert (f"{field} = {row['value']} [{row['classification']}] "
+                f"{row['source']} | scope {row['scope']}") in output
+        if section == "results":
+            assert row["sensitivity"]["value"] == 80
+
+    longer = {**declaration, "value": 2e9 * nominal["nominal_round_trip_s"]}
+    authored["asserted"][field] = longer
+    config.write_text(yaml.safe_dump(authored))
+    tier = inspect_config(config)["fabric"]["memory"]["dram"]
+    assert tier["latency_ns"] == longer["value"]
+    window = tier["read_window"]
+    assert window["reserved_bytes"] > nominal["reserved_bytes"]
+    assert "memory.dram.device_array_timing" in window["estimated"]
+
+
+@pytest.mark.parametrize("covered", [True, False], ids=["covered", "hot-uncovered"])
+def test_direct_dram_characterized_circuit_closes_thermal_and_board_power(tmp_path, capsys, monkeypatch, covered):
+    from test_dram_energy_paths import _reference_dram_circuit
+
+    _model(tmp_path / "model.json")
+    circuit = _reference_dram_circuit()
+    circuit["rails_v"] = {"VDDC": 1.1, "VDDQ": 1.1, "VDDQL": 0.4, "VPP": 1.8}
+    circuit["refresh"]["all_bank"]["rows_per_bank"] = 1
+    hardware = {"extends": "fabric_direct_dram", "asserted": {
+        "memory.dram.dram_circuit": {
+            "scope": "memory.dram", "value": circuit, "source": "Synthetic bonded array circuit fixture.",
+        },
+        "links.dram_attachment.leakage_w_per_lane": {
+            "scope": "links.dram_attachment", "value": 1e-6, "source": "Synthetic attachment standby fixture.",
+        },
+    }}
+    hardware = _with_between_standby(hardware)
+    if not covered:
+        hardware.update(power_limit_scope="kernel", power_delivery={
+            "die": "logic", "grid": "nangate45_orfs_m1_m4_m7", "pad_kind": "microbump",
+            "pad_pitch_um": 50, "pad_spacing_sites": 3, "max_dc_drop_fraction": 1e-6,
+            "source": "Synthetic tight rail budget for testing the coverage gate.",
+        })
+    config = _config(tmp_path, {"model": "model.json", "context": 8}, hardware)
+    if not covered:
+        from noblewoods import power_delivery
+        from noblewoods.thermal import PackageThermal
+
+        original_assess = PackageThermal.assess
+        peak_drop = power_delivery.peak_grid_drop_v
+        drop_bounds = []
+
+        def assess_hot(self, power, **kwargs):
+            point = original_assess(self, power, **kwargs)
+            assert "dram/0" in point.get("tj_c", {}), point.get("reason")
+            point["tj_c"]["dram/0"] = 100
+            point.update(status="over junction limit", reason="Provisional hot-point junction verdict.",
+                         margin_c=-6, max_active_static_w=200)
+            return point
+
+        def record_drop_bound(delivery, watts):
+            voltage = peak_drop(delivery, watts)
+            drop_bounds.append((voltage, delivery["max_dc_drop_v"]))
+            return voltage
+
+        monkeypatch.setattr(PackageThermal, "assess", assess_hot)
+        monkeypatch.setattr(power_delivery, "peak_grid_drop_v", record_drop_bound)
+        config.write_text(yaml.safe_dump({**yaml.safe_load(config.read_text()),
+                                         "options": {"thermal_policy": "throttle"}}))
+
+    output = tmp_path / "result.json"
+    assert _command(config, "--json-out", str(output)) == 0
+    evaluated = json.loads(output.read_text())
+    constraints = evaluated["constraints"]
+    thermal = constraints["thermal"]
+    energy = constraints["energy_j_per_rank"]
+    if not covered:
+        field = "memory.dram.dram_circuit.standby"
+        status = "unqualified DRAM temperature"
+        assert evaluated["results"]["feasible"] is None
+        assert evaluated["results"]["power_w"] is None
+        assert energy is None
+        assert constraints["board_power_constraint"]["status"] == "unchecked"
+        assert constraints["thermal_constraint"]["status"] == "unchecked"
+        assert field in constraints["board_power_constraint"]["missing"]
+        assert thermal["status"] == status
+        assert thermal["clock_domain"] == {"name": "shared", "factor": 1.0, "binding": []}
+        assert thermal["clock_search"]["tested_factors"] == [1.0]
+        assert thermal["clock_search"]["trials"] == [
+            {"factor": 1.0, "status": status, "board_limit_exceeded": None, "dram_energy_missing": [field]}]
+        assert drop_bounds and all(voltage > budget for voltage, budget in drop_bounds)
+        assert thermal["power_delivery"]["dc_drop_status"] == "unchecked"
+        assert thermal["power_delivery"]["status"] == "unqualified"
+        assert "dc_drop_check_v" not in thermal["power_delivery"]
+        assert "grid_limit_failure" not in thermal
+        assert not {"margin_c", "board_power_w_per_rank", "clock_search_stop"}.intersection(thermal)
+        assert not {"thermal limit", "power limit"}.intersection(constraints["clock_limited_by"])
+        console = capsys.readouterr().out
+        assert field in console and status in console
+        for provisional in ("Provisional hot-point junction verdict", "over junction limit",
+                            "no qualified clock found", "drop bound", "DC drop check"):
+            assert provisional not in console
+            assert provisional not in output.read_text()
+        return
+
+    assert evaluated["results"]["feasible"] is True
+    assert thermal["source"]["backend"] == "hotspot"
+    assert 0 < thermal["board_power_w_per_rank"] < 160
+    standby = thermal["dram_temperature"]["dram"]
+    assert standby["limiting_die"] == "dram/0"
+    assert standby["standby_power_delta_w"] > 0
+    assert standby["priced_refresh_mode"] == "all_bank"
+    assert standby["refresh_energy_j_per_rank"] > 0
+    assert energy["memory:dram"] > 0
+    assert energy["link:dram_attachment"] > 0
+    assert sum(energy.values()) / evaluated["results"]["step_time_s"] == pytest.approx(
+        evaluated["results"]["power_w"])
+
+    capsys.readouterr()
+    del circuit["act_pre"]["cell_per_bit"]
+    _config(tmp_path, {"model": "model.json", "context": 8}, hardware)
+    assert _command(config, "--json-out", str(output)) == 2
+    error = capsys.readouterr().err
+    assert "asserted.memory.dram.dram_circuit.value.act_pre.cell_per_bit: required" in error
+
 
 def test_serving_graph_cli_exposes_stages_transfer_and_binding(tmp_path, capsys):
     _model(tmp_path / "model.json")
@@ -581,7 +1075,7 @@ def test_serving_graph_cli_exposes_stages_transfer_and_binding(tmp_path, capsys)
         "pools": {"prompt": {"hardware": "fabric_hbm"}, "generate": {"hardware": "fabric_hbm"}},
         "stages": [{"name": "prefill", "pool": "prompt", "workload": {**workload, "phase": "prefill"}},
                    {"name": "decode", "pool": "generate", "workload": {**workload, "phase": "decode"}}],
-        "links": {"cache": {"attachment": "scaleup_board", "lanes": 4, "lane_gbps": 45, "length_mm": 50}},
+        "links": {"cache": {"attachment": "test_board_transport", "lanes": 4, "lane_gbps": 45, "length_mm": 50}},
         "transfers": [{"from": "prefill", "to": "decode", "tensor": "kv_cache", "link": "cache"}],
         "schedule": {"policy": "pipeline", "requests": {"decode_tokens": 2}},
     }))

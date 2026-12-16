@@ -147,3 +147,22 @@ def test_pulp_power_preserves_joint_state_and_signed_matched_contrast(monkeypatc
     write("idle", 1.0, 10241)
     with pytest.raises(ValueError, match="mismatched window_ps"):
         contrast(tmp_path)
+
+
+def test_pulp_power_bounds_count_each_clock_edge_and_charge_idle_leakage_once(monkeypatch):
+    cdc = Path(__file__).resolve().parents[1] / "physical" / "openroad" / "cdc"
+    monkeypatch.syspath_prepend(str(cdc))
+    from validate_pulp_power import Clock, clock_edge_power_bounds, gross_energy_j
+
+    clock = Clock([(0, 0), (200, 1), (400, 0), (600, 1)], 0, 600, 400, 0)
+    tables = {
+        (0, 0): (((0.01, 0.03), (1.0, 3.0)), ((0.01, 0.03), (3.0, 7.0))),
+        (0, 1): (((), (5.0,)), ((), (9.0,))),
+    }
+    assert clock_edge_power_bounds(clock, 3, 0.02, 0.015, tables, 600, "flop") == pytest.approx(
+        (8e-3 / 600, 19e-3 / 600)
+    )
+    idle = {"window_ps": 600, "dynamic_w": 10e-3, "leakage_w": 0.2e-3, "words": 0}
+    assert gross_energy_j(idle) == pytest.approx(6.12e-12, abs=1e-24)
+    with pytest.raises(ValueError, match="CK edge count mismatch"):
+        clock_edge_power_bounds(clock, 4, 0.02, 0.015, tables, 600, "flop")

@@ -24,7 +24,7 @@ from noblewoods.run import sweep
 from noblewoods.spec import load_yaml
 from test_evaluate_helpers import TOY as TOY_HARDWARE, gemm, toy_hw, wl_of
 
-pytestmark = pytest.mark.usefixtures("hotspot_default")
+pytestmark = pytest.mark.usefixtures("board_test_transport", "hotspot_default")
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,7 +33,16 @@ TOY = Resource(None, "rate", "test", 1.0, "B/s", "rate", None, ())
 
 
 def _isolated_switch():
+    from test_dram_energy_paths import _reference_dram_circuit
+
     config = load_yaml(SWITCH)
+    # The shipped HBM attachment already carries its clocked DQ price, so the
+    # synthetic circuit supplies only the array, refresh and standby loads.
+    circuit = _reference_dram_circuit()
+    del circuit["dq"]
+    config["hardware"]["asserted"] = {"memory.hbm.dram_circuit": {
+        "scope": "memory.hbm", "value": circuit, "source": "Synthetic HBM circuit fixture.",
+    }}
     config["workload"]["model"] = str(SWITCH.with_suffix(".json"))
     config["options"]["exclude_terms"] = ["thermal"]
     return config
@@ -201,6 +210,30 @@ def test_euler_scales_all_reciprocal_rates_and_additive_time():
     assert expression(*(4 * a for a in point)) == 64
 
 
+def _vector_instruction_time(result, op, words):
+    from noblewoods.backends.openroad_vector import RESOURCE_FIELDS
+
+    bank = result["hardware"]["logic"]["vector"]
+    instructions = bank["instructions"][op]
+    width = bank[RESOURCE_FIELDS[instructions["resource"]]] * bank["banks_per_rank"]
+    cycles = (ceil(words / width) - 1) * instructions["issue_cycles"] + instructions["result_latency_cycles"]
+    return cycles / (bank["clock_ghz"] * 1e9)
+
+
+def _streamed_add_limit(result):
+    seconds = _vector_instruction_time(result, "add", 524288)
+    return seconds, 6 * 2**20 / seconds / 1e9
+
+
+def _assert_switch_contains(event, expected):
+    if event["status"] == "exact":
+        assert event.get("rate_interval", [event.get("rate")] * 2) == pytest.approx([expected] * 2)
+    else:
+        assert event["status"] == "bracketed"
+        lower, upper = event["rate_interval"]
+        assert lower <= expected <= upper
+
+
 def test_design_switch_and_remapped_sweep_agree_with_roofline(capsys, tmp_path):
     output = tmp_path / "marginal.json"
     config = tmp_path / "switch.json"
@@ -208,23 +241,33 @@ def test_design_switch_and_remapped_sweep_agree_with_roofline(capsys, tmp_path):
     assert main(["design", str(config), "--marginal", "--json-out", str(output)]) == 0
     console = capsys.readouterr().out
     result = json.loads(output.read_text())
-    default = result["default_assumptions"]["memory.energy_budgets.core.read_pj_per_dq_bit"]
-    assert default["kind"] == "default assumption"
-    assert all(arm["status"] == "priced" for arm in default["sensitivity"])
+    circuit = result["hardware"]["memory"]["hbm"]["dram_energy"]
+    assert circuit["status"] == "asserted circuit inputs"
+    assert circuit["standby_w_per_instance"] == pytest.approx(0.0011)
     rows = result["marginal_value"]["rows"]
     tier = next(row for row in rows if row["physical_id"] == "sram" and row["kind"] == "device_service")
     forward = tier["views"]["fixed_clock"]["increase"]["objectives"]["throughput"]
-    assert result["results"]["tokens_per_s"] == pytest.approx(256e9 / (3 * 2**20))
+    vector_seconds, switch_rate = _streamed_add_limit(result)
+    stream_bytes = 6 * 2**20
+    assert result["results"]["tokens_per_s"] == pytest.approx(32e9 / stream_bytes)
+    assert forward["gain_per_unit"] == pytest.approx(1e9 / stream_bytes)
+    assert forward["holds_until"] == pytest.approx(switch_rate)
     assert result["estimate_range"]["realistic"]["metrics"]["tokens_per_s"] == result["results"]["tokens_per_s"]
-    assert forward["gain_per_unit"] == pytest.approx(1e9 / (3 * 2**20))
-    assert forward["holds_until"] == pytest.approx(6 * 49.92)
     assert "compute:vpu" in forward["switch"]["then_limited_by"]
     response = forward["design_response"]
-    assert response["slope_range"]["rate"] == pytest.approx(299.52)
-    assert response["saturation"]["point"]["tokens_per_s"] == pytest.approx(49.92e9 / 524288)
+    _assert_switch_contains(response["slope_range"], switch_rate)
+    saturation = response["saturation"]
+    _assert_switch_contains(saturation, switch_rate)
+    assert saturation.get("point", saturation.get("after"))["tokens_per_s"] == pytest.approx(1 / vector_seconds)
     assert response["next_binding"]["resources"] == ["compute:vpu"]
-    assert response["takeover"]["status"] == "bracketed"
-    assert "SRAM service rate (sram) | 256 GB/s | 317.9 | 1" in console
+    takeover = response["takeover"]
+    assert takeover["status"] == "sampled"
+    assert takeover["through_rate"] > switch_rate
+    after = takeover["observations"][-1]
+    assert after["rate"] == takeover["through_rate"]
+    assert next(row["gain_percent"] for row in after["ranking"]
+                if row["knob"] == "compute.vpu.vector_rates.add") == 0
+    assert "SRAM service rate (sram) | 32 GB/s | 158.9 | 1" in console
     assert "vector compute (vpu)" in console
     assert "credit each kernel's full time" in console
     assert console.count("  Throughput\n") == 1
@@ -234,16 +277,16 @@ def test_design_switch_and_remapped_sweep_agree_with_roofline(capsys, tmp_path):
     assert unavailable and "pin rate (hbm) | unavailable" in console
     assert "consistent component timing record" in unavailable[0]["reason"]
     results, _ = _isolated_sweep()
-    for record, rate in zip(results["records"], [256, 288, 320]):
+    for record, rate in zip(results["records"], [32, 64, 96, 128, 160], strict=True):
         assert "error" not in record
-        expected = min(rate * 1e9 / (3 * 2**20), 49.92e9 / 524288)
+        expected = min(rate * 1e9 / stream_bytes, 1 / vector_seconds)
         assert record["summary"]["tokens_per_s"] == pytest.approx(expected)
         row = next(x for x in record["marginal_value"]["rows"] if x["physical_id"] == "sram")
         actual = row["views"]["fixed_clock"]["increase"]["objectives"]["throughput"]["gain_per_unit"]
-        assert actual == pytest.approx(1e9 / (3 * 2**20) if rate < 299.52 else 0)
+        assert actual == pytest.approx(1e9 / stream_bytes if rate < switch_rate else 0)
 
 
-def check_readme_hbm_marginal_ranking(capsys, tmp_path):
+def test_readme_hbm_marginal_ranking(capsys, tmp_path):
     source = ROOT / "examples/design/hbm_decode.yaml"
     config = load_yaml(source)
     config["workload"]["model"] = str((source.parent / config["workload"]["model"]).resolve())
@@ -443,7 +486,7 @@ def test_split_serving_path_identifies_adapter_and_resident_copy_at_each_pool(mo
             {"name": "answer", "pool": "consumer", "workload": {"model": model, "phase": "decode", "context": 7, "batch": 2},
              "placement": [{"class": "kv_cache", "level": "dram"}]},
         ],
-        "links": {"road": {"attachment": "scaleup_board", "lanes": 3, "lane_gbps": 12, "length_mm": 100}},
+        "links": {"road": {"attachment": "test_board_transport", "lanes": 3, "lane_gbps": 12, "length_mm": 100}},
         "transfers": [{"from": "read", "to": "answer", "tensor": "kv_cache", "link": "road", "overlap": False}],
         "schedule": {"policy": "pipeline", "requests": {"decode_tokens": 4, "prefill_fraction": .75}},
         "options": {"include_latency": False, "exclude_terms": ["thermal"]},
@@ -451,7 +494,7 @@ def test_split_serving_path_identifies_adapter_and_resident_copy_at_each_pool(mo
     # The subject is the published serving path, so the design runs on the
     # default thermal model, where each pool qualifies on its own board budget.
     monkeypatch.setattr(backends, "DEFAULT_THERMAL_MODEL", None)
-    monkeypatch.delenv("NOBLEWOODS_DEFAULT_THERMAL_MODEL")
+    monkeypatch.setenv("NOBLEWOODS_DEFAULT_THERMAL_MODEL", "none")
     plain, plan = capture_product(evaluate_config, data)
     result = evaluate_config(data, marginal=True)
     transfer, = result["transfers"]
@@ -577,7 +620,8 @@ def purchase_hardware(compact_package_mesh):
     return _hardware({"extends": "fabric_hbm", "tiers": [{"name": "hbm", "instances": 1}]}, SWITCH.parent)
 
 
-def test_capacity_macro_step_and_port_purchase_share_the_compiler(integration_mapper, compact_package_mesh):
+def test_capacity_macro_step_and_port_purchase_share_the_compiler(integration_mapper, compact_package_mesh,
+                                                                  characterized_test_fabric):
     from noblewoods.design import _read_design, _evaluate_design
     from noblewoods.marginal_steps import product_purchases
 
@@ -618,7 +662,28 @@ def test_full_design_thermal_refusal_retains_latency_objectives(integration_mapp
         "workload": {"model": str(SWITCH.with_suffix(".json"))},
         "options": {"mapper": integration_mapper, "include_latency": False},
     }
+    # A board attachment with no published or estimated lane standby leaves the junction unsolved, not refused.
+    optical = deepcopy(data)
+    optical["hardware"]["system"] = {"between": {"attachment": "scaleup_optical_40g_lr4", "endpoint_characterization": None}}
+    unknown = evaluate_config(optical)
+    thermal = unknown["constraints"]["thermal"]
+    assert thermal["status"] == "unchecked" and unknown["results"]["thermal_checked"] is False
+    assert "links.fabric_between.leakage_w_per_lane" in thermal["missing"]
+    assert "memory.hbm.leakage_w" not in thermal["missing"]
+    # As shipped, HBM device standby and complete KR4 lane standby carry labeled engineering estimates,
+    # so the junction is solved and the 30 C limit refuses the design.
     result = evaluate_config(data, marginal=True)
+    thermal = result["constraints"]["thermal"]
+    assert thermal["status"] == "over junction limit" and result["results"]["thermal_checked"] is True
+    assert not thermal.get("missing") and thermal["margin_c"] < 0
+    assert any(reason.startswith("HotSpot over junction limit") for reason in result["results"]["infeasibility_reasons"])
+    hardware = result["hardware"]
+    standby = hardware["memory"]["hbm"]["dram_energy"]["quantities"]["standby_w_per_instance"]
+    assert standby["basis"] == "estimate" and standby["label"].startswith("engineering estimate") and standby["value"] > 0
+    circuit = hardware["link_circuits"]["fabric_between"]
+    lane = circuit["complete_link_estimate"]
+    assert lane["classification"] == "engineering estimate"
+    assert lane["applied"]["leakage_w_per_lane"] > circuit["known_analog_idle_w_per_lane"] > 0
     assert result["results"]["feasible"] is False
     block = result["marginal_value"]
     for objective in ("ttft", "tpot", "throughput"):
@@ -653,7 +718,7 @@ def test_density_limit_switch_retains_latency_objectives(integration_mapper):
     decrease = row["views"]["policy_resolved"]["decrease"]["objectives"]
     rate = result["constraints"]["thermal"]["w_per_mm2"]
     step = result["results"]["step_time_s"]
-    dynamic_j = (2**19 + 3 * 2**20 * 8 * .25) * 1e-12
+    dynamic_j = (2**19 + 6 * 2**20 * 8 * .25) * 1e-12
     assert rate == pytest.approx((1 + dynamic_j / step) / hardware["package"]["area_mm2"])
     boundary = rate * (1 - 1e-9)
     assert row["headroom"] == pytest.approx(data["hardware"]["thermal"]["max_w_per_mm2"] - rate)
@@ -703,25 +768,30 @@ def test_an_isolated_attained_value_is_a_switch():
 
 
 def test_smallest_physical_capacity_step_improves_workspace_without_migrating_homes(tmp_path):
+    from copy import deepcopy
+
     from noblewoods.design import _evaluate_design
     from noblewoods.marginal_steps import product_purchases
     from noblewoods.run import save_workload
 
     name = "projection.json"
-    save_workload(wl_of([gemm("projection", 128, 64, 128)]), tmp_path / name)
+    save_workload(wl_of([gemm("projection", 256, 64, 128)]), tmp_path / name)
     data = {
         "hardware": {
             "extends": "fabric_sram_mesh",
             "clock_domains": {"mode": "shared"},
-            "logic": {"array_count": 1},
+            "logic": {"array_count": 1, "matrix_rows": 16},
+            "clock_domains": {"mode": "shared"},
             "system": {"packages": 1, "between": None},
             "tiers": [
                 {"name": "local", "size": "4KiB", "regions": 1, "active_banks_per_region": 1},
-                {"name": "sram", "size": "68KiB", "regions": 1, "active_banks_per_region": 1},
+                {"name": "sram", "size": "256KiB", "regions": 1, "active_banks_per_region": 1},
             ],
         },
         "workload": {"model": name},
         "options": {"include_latency": False},
+        "asserted": {"memory.sram.bandwidth_bytes_per_s": {
+            "value": 5e8, "scope": "memory.sram", "source": "Memory-bound fixture service rate."}},
     }
     base, plan = capture_product(_evaluate_design, data, tmp_path, False)
     local = next(r for r in product_purchases(plan, base, {}) if r["resource"] == "local")
@@ -729,7 +799,14 @@ def test_smallest_physical_capacity_step_improves_workspace_without_migrating_ho
     assert local["increment"] == 4096
     assert probe["workspace_changed"] and not probe["placement_changed"]
     assert local["first_placement_or_workspace_event"] == local["first_timing_event"] == 1
-    assert probe["delta_seconds"]["throughput"] == pytest.approx(-4.096e-6)
+    upgraded = deepcopy(data)
+    upgraded["hardware"]["tiers"][0]["size"] = "8KiB"
+    replay = _evaluate_design(upgraded, tmp_path, False)
+    before, after = (point["results"] for point in (base, replay))
+    assert before["residency_by_level"] == after["residency_by_level"]
+    delta = after["step_time_s"] - before["step_time_s"]
+    assert delta < 0
+    assert probe["delta_seconds"]["throughput"] == pytest.approx(delta)
 
 
 def test_replay_checks_peers_and_staging_before_reusing_workspace():
@@ -858,13 +935,18 @@ def test_traced_sum_preserves_float_values_and_small_affine_coefficients():
     assert slope > 2
 
 
-def _priority_design(tmp_path):
+def _priority_design(tmp_path, *, stream_division=False):
     model = json.loads(SWITCH.with_suffix(".json").read_text())
-    model["ops"].append({"name": "multiply", "kind": "vector", "phase": "decode",
-                         "compute_fmt": "bf16", "flops": 24960, "vector_ops": {"mul": 24960}, "deps": ["add"]})
+    primary, secondary = ("div", "mul") if stream_division else ("add", "div")
+    if stream_division:
+        # One division per block of sixteen streamed words.
+        model["ops"][0].update(name=primary, flops=32768, vector_ops={primary: 32768})
+    words = 24960 if stream_division else 2048
+    model["ops"].append({"name": secondary, "kind": "vector", "phase": "decode",
+                         "compute_fmt": "fp32", "flops": words, "vector_ops": {secondary: words}, "deps": [primary]})
     path = tmp_path / "priority.json"
     path.write_text(json.dumps(model))
-    return {"hardware": {"extends": "fabric_hbm", "clock_domains": {"mode": "shared"}, "tiers": [{"name": "sram", "active_banks_per_region": 8}]},
+    return {"hardware": {"extends": "fabric_hbm", "clock_domains": {"mode": "shared"}, "tiers": [{"name": "sram", "active_banks_per_region": 1}]},
             "workload": {"model": str(path)}, "options": {"include_latency": False, "exclude_terms": ["thermal"]}}
 
 
@@ -874,7 +956,7 @@ def _throughput_arm(result, kind, view="policy_resolved", direction="increase", 
     return row, row["views"][view][direction]["objectives"]["throughput"]
 
 
-def test_hierarchical_collective_preserves_time_and_certifies_both_links(tmp_path, compact_package_mesh):
+def test_hierarchical_collective_preserves_time_and_certifies_both_links(tmp_path, compact_package_mesh, request):
     from marginal_evidence import verify
 
     model = tmp_path / "exchange.json"
@@ -892,24 +974,38 @@ def test_hierarchical_collective_preserves_time_and_certifies_both_links(tmp_pat
     result = evaluate_config(data, marginal=True)
     block = result["marginal_value"]
     evidence = verify(plan, block)
+    between = plain["constraints"]["collective_path_per_rank"]["between"]
     for name, payload in (("fabric_within", 1 << 20), ("fabric_between", 1 << 19)):
         for view in ("fixed_clock", "policy_resolved"):
             for direction in ("increase", "decrease"):
                 row, arm = _throughput_arm(result, "collective_link", view, direction, physical_id=name)
                 assert arm["seconds"].hex() == plain["results"]["step_time_s"].hex()
-                assert arm["d_seconds_d_unit"] == pytest.approx(-payload / (1e9 * row["installed"]**2), rel=1e-13)
+                if name == "fabric_within":
+                    assert arm["d_seconds_d_unit"] == pytest.approx(-payload / (1e9 * row["installed"]**2), rel=1e-13)
+                else:
+                    # The Ethernet knob is the client intake. The 40GBASE-KR4 MAC line rate sets the framed
+                    # wire time, so changing the faster intake leaves the exchange time unchanged.
+                    assert row["knob"] == "links.fabric_between.endpoint_bytes_per_s"
+                    assert between["seconds"] > between["wire_bytes"] / (1e9 * row["installed"])
+                    assert arm["d_seconds_d_unit"] == 0
         checked = [entry for entry in evidence["slopes"]
                    if entry["knob"] == row["knob"] and entry["objective"] == "throughput"]
         assert len(checked) == 4 and all(entry["agree"] for entry in checked)
-    incomplete = deepcopy(block)
-    incomplete["rows"] = [row for row in incomplete["rows"] if row["physical_id"] != "fabric_between"]
-    evidence = verify(plan, incomplete)
-    missing = [entry for entry in evidence["slopes"]
-               if entry["knob"] == "links.fabric_between.lane_rate_gbps" and entry["objective"] == "throughput"]
-    assert len(missing) == 4 and all(not entry["agree"] and entry["derivative"] is None for entry in missing)
+    # An omitted active link is caught by its probed slope. The intake row has no active slope to miss.
+    for name, flagged in (("fabric_within", 4), ("fabric_between", 0)):
+        knob = next(row["knob"] for row in block["rows"] if row["physical_id"] == name)
+        incomplete = deepcopy(block)
+        incomplete["rows"] = [row for row in incomplete["rows"] if row["physical_id"] != name]
+        evidence = verify(plan, incomplete)
+        missing = [entry for entry in evidence["slopes"]
+                   if entry["knob"] == knob and entry["objective"] == "throughput"]
+        assert len(missing) == flagged
+        assert all(not entry["agree"] and entry["derivative"] is None for entry in missing)
 
     # A single decode call exercises both routed collective legs within the
-    # thermal qualification boundary of the package.
+    # thermal qualification boundary of the package. The thermal solve needs
+    # the KR4 standby the preset leaves open, supplied here as a test input.
+    request.getfixturevalue("characterized_test_fabric")
     serving = {
         "pools": {"exchange": {"hardware": data["hardware"]}},
         "stages": [{"name": "decode", "pool": "exchange", "workload": data["workload"]}],
@@ -933,7 +1029,7 @@ def test_hierarchical_collective_preserves_time_and_certifies_both_links(tmp_pat
     assert screened["stages"][0]["constraints"]["collective_path_per_rank"] == paths
 
 
-def test_routed_serving_link_and_slo_remain_unqualified_without_joint_heat(tmp_path):
+def test_routed_serving_link_and_slo_under_assumed_package_boundary(tmp_path):
     model = tmp_path / "mesh.json"
     model.write_text(json.dumps({
         "model_type": "llama", "hidden_size": 96, "num_attention_heads": 6, "num_key_value_heads": 3,
@@ -941,7 +1037,7 @@ def test_routed_serving_link_and_slo_remain_unqualified_without_joint_heat(tmp_p
         "max_position_embeddings": 128, "eos_token_id": 2, "torch_dtype": "bfloat16",
         "hidden_act": "silu", "tie_word_embeddings": True,
     }))
-    between = {"lane_gbps": 24.0}
+    between = {"attachment": "test_board_transport", "lane_gbps": 24.0}
     data = {
         "pools": {"lattice": {"hardware": {"extends": "fabric_sram_mesh", "clock_domains": {"mode": "shared"},
                                           "system": {"packages": 16, "between": between}}, "replicas": 2}},
@@ -952,6 +1048,12 @@ def test_routed_serving_link_and_slo_remain_unqualified_without_joint_heat(tmp_p
         "schedule": {"policy": "pipeline", "requests": {"decode_tokens": 2}},
         "options": {"include_latency": False, "exclude_terms": ["thermal"]},
     }
+    # An unpriced board cannot establish the installed limit. Keep the rate
+    # derivative test on the same routed design without that optional cap.
+    capped = evaluate_config(data)
+    assert capped["results"]["feasible"] is None
+    assert capped["results"]["tokens_per_s"] is None
+    data["pools"]["lattice"]["hardware"]["power_limit_w"] = None
     base = evaluate_config(data, marginal=True)
     row, local = _throughput_arm(base, "collective_link", physical_id="fabric_between")
     seconds = base["schedule"]["throughput_interval_s"]
@@ -962,15 +1064,35 @@ def test_routed_serving_link_and_slo_remain_unqualified_without_joint_heat(tmp_p
     between["lane_gbps"] = 24.0
     observed = (faster["schedule"]["throughput_interval_s"] - seconds) / (row["installed"] * 1e-6)
     assert observed == pytest.approx(-4.944444444444445e-8, rel=2e-6, abs=0)
-    assert base["results"]["tokens_per_s"] is None
+    # The routed joint heat is not solved; the rate and its marginal publish under the assumed package boundary.
+    assert base["thermal"]["status"] == "assumed package boundary"
+    assert base["results"]["feasibility_status"] == "feasible"
+    assert base["results"]["tokens_per_s"] == pytest.approx(2 / seconds, rel=1e-12)
     assert local["d_seconds_d_unit"] == pytest.approx(observed, rel=2e-6, abs=0)
     assert local["d_seconds_d_unit"] == pytest.approx(-4.944444444444445e-8, rel=1e-13, abs=0)
-    assert local["feasible"] is None
-    assert local["gain_per_unit"] is None
-    assert local["percent_per_plus_one_percent"] is None
+    assert local["feasible"] is True
+    # Throughput gain per installed unit and its elasticity, from the same affine slope.
+    assert local["gain_per_unit"] == pytest.approx(-local["d_seconds_d_unit"] * 2 / seconds**2, rel=1e-12)
+    assert local["percent_per_plus_one_percent"] == pytest.approx(
+        -local["d_seconds_d_unit"] * row["installed"] / seconds, rel=1e-12)
     data["schedule"]["slo"] = {"ttft_s": base["latency"]["ttft_s"] * .999}
     screened = evaluate_config(data, marginal=True)
-    assert screened["latency"]["slo_tokens_per_s"] is None
+    # The routed schedule now publishes under the assumed package boundary instead of being
+    # withheld, so a TTFT target 0.1% below the modelled TTFT is a decided miss: zero SLO goodput.
+    from noblewoods.serving_thermal import ASSUMED_BOUNDARY, ASSUMED_STATUS
+
+    for report in (base, screened):
+        assert report["thermal"]["status"] == ASSUMED_STATUS and report["thermal"]["assumed"] is True
+        # The stage runs with exclude_terms thermal, so the boundary states that its package is not solved.
+        assert report["thermal"]["conditions"] == {**ASSUMED_BOUNDARY["conditions"],
+                                                   "package": ASSUMED_BOUNDARY["unsolved_package"]}
+        assert report["thermal"]["unsolved_package_reasons"]
+        assert report["thermal"]["references"] == ASSUMED_BOUNDARY["references"]
+        assert report["results"]["feasible"] is True
+    assert screened["latency"]["ttft_s"] == base["latency"]["ttft_s"] > data["schedule"]["slo"]["ttft_s"]
+    assert screened["latency"]["slo_eligible"] is False
+    assert screened["latency"]["slo_tokens_per_s"] == 0
+    assert screened["results"]["tokens_per_s"] == base["results"]["tokens_per_s"]
     assert _throughput_arm(screened, "collective_link", physical_id="fabric_between")[1] == local
 
 
@@ -989,9 +1111,13 @@ def test_unused_installed_controller_and_attachment_have_a_reason():
     assert not row.get("unused")
     arm = row["views"]["policy_resolved"]["increase"]["objectives"]["throughput"]
     binding = arm["design_response"]["next_binding"]
-    assert binding["status"] == "exact" and binding["rate_interval"] == pytest.approx([299.52, 299.52])
+    _, switch_rate = _streamed_add_limit(result)
+    _assert_switch_contains(binding, switch_rate)
     line = next(line for line in format_marginal(block).splitlines() if "SRAM service rate (sram)" in line)
-    assert "vector compute (vpu) at 299.5 |" in line
+    if binding["status"] == "exact":
+        assert f"vector compute (vpu) at {switch_rate:.4g} |" in line
+    else:
+        assert "vector compute (vpu) at" in line and "bracket" in line
 
 
 def test_supplied_floorplan_does_not_certify_an_unpriced_branch_change(model):
@@ -1006,21 +1132,32 @@ def test_supplied_floorplan_does_not_certify_an_unpriced_branch_change(model):
 
 
 def test_priority_reranks_an_installed_zero_gain_competitor(tmp_path):
-    data = _priority_design(tmp_path)
+    data = _priority_design(tmp_path, stream_division=True)
     base = evaluate_config(data, marginal=True)
+    div_knob = "compute.vpu.vector_rates.div"
+    div_row = next(row for row in base["marginal_value"]["rows"] if row["knob"] == div_knob)
+    assert div_row["views"]["policy_resolved"]["increase"]["objectives"]["throughput"]["gain_per_unit"] == 0
     _, arm = _throughput_arm(base, "device_service", physical_id="sram")
     event = arm["design_response"]["takeover"]
     assert event["status"] == "bracketed"
-    assert event["alternative"]["knob"] == "compute.vpu.vector_rates.add"
+    assert event["alternative"]["knob"] == div_knob
     low, high = event["rate_interval"]
-    assert low <= 299.52 <= high
-    assert event["after"]["alternative_gain_percent"] == pytest.approx(524288 / (524288 + 24960), rel=2e-6)
+    div_seconds = _vector_instruction_time(base, "div", 32768)
+    switch_rate = 6 * 2**20 / div_seconds / 1e9
+    mul_seconds = _vector_instruction_time(base, "mul", 24960)
+    bank = base["hardware"]["logic"]["vector"]
+    div_result_seconds = bank["instructions"]["div"]["result_latency_cycles"] / (bank["clock_ghz"] * 1e9)
+    assert low <= switch_rate <= high
+    assert event["after"]["alternative_gain_percent"] == pytest.approx(
+        (div_seconds - div_result_seconds) / (div_seconds + mul_seconds), rel=2e-6)
 
 
 def test_wafer_zero_slope_keeps_first_packet_jump_visible(tmp_path, capsys):
     model = json.loads(SWITCH.with_suffix(".json").read_text())
+    model["meta"]["precision"] = {field: "bf16" for field in model["meta"]["precision"]}
     model["tensors"] = model["tensors"][:1]
     model["tensors"][0]["bytes"] = 32768
+    model["tensors"][0]["fmt"] = "bf16"
     model["ops"] = [
         {"name": f"work {i}", "kind": "vector", "phase": "decode", "compute_fmt": "bf16",
          "flops": 16384, "vector_ops": {"add": 16384}, "accesses": [{"tensor": "left", "read_bytes": 32768}]}
@@ -1038,18 +1175,20 @@ def test_wafer_zero_slope_keeps_first_packet_jump_visible(tmp_path, capsys):
     row, arm = _throughput_arm(result, "wafer_stitch")
     assert arm["percent_per_plus_one_percent"] == 0
     assert arm["status"] == "jump"
-    knot = (32768 / 60) * .39 / 17
+    clock = result["hardware"]["logic"]["matrix"]["clock_ghz"]
+    knot = (32768 / 60) * clock / 17
     switch = arm["switch"]
     assert switch["installed"] == pytest.approx(knot)
-    assert switch["limits"]["before"]["seconds"] == pytest.approx(8.238475323959195e-5)
-    assert switch["limits"]["after"]["seconds"] == pytest.approx(7.89232147780535e-5)
-    assert switch["delta_tokens_per_s"] == pytest.approx(532.374872638358)
     _, plan = capture_product(evaluate_config, config)
     resource = next(r for r in hardware_resources(None, plan.hardware[None]) if r.knob == row["knob"])
+    rates = {}
     for direction, factor in (("before", .999999), ("after", 1.000001)):
         replay = plan.replay(hardware={None: resource.apply(knot * factor / resource.value)})
         assert replay["results"]["step_time_s"] == pytest.approx(switch["limits"][direction]["seconds"])
-    assert "532.4 tokens/s" in console
+        rates[direction] = replay["results"]["tokens_per_s"]
+    jump = rates["after"] - rates["before"]
+    assert jump > 0 and switch["delta_tokens_per_s"] == pytest.approx(jump)
+    assert f"{jump:.4g} tokens/s" in console
     assert "jump" in console
 
 
@@ -1080,7 +1219,7 @@ def test_infeasible_fixed_clock_numbers_and_unavailable_reason_reach_console(
     refused = {**hardware(), "thermal": {"policy": "reject", "tj_max_c": {"*": 30.0}}}
     data = {"pools": {"prompt": {"hardware": hardware(), "replicas": 2}, "generating": {"hardware": refused}},
             "stages": [stage(model, "pref", "prompt", "prefill"), stage(model, "dec", "generating", "decode")],
-            "links": {"wire": link()},
+            "links": {"wire": {**link(), "lane_gbps": 0.01}},
             "transfers": [{"from": "pref", "to": "dec", "tensor": "kv_cache", "link": "wire", "overlap": False}],
             "schedule": {"policy": "pipeline", "requests": {"decode_tokens": 3, "prefill_fraction": 0.75}},
             "options": {"mapper": integration_mapper, "include_latency": False}}
@@ -1090,11 +1229,20 @@ def test_infeasible_fixed_clock_numbers_and_unavailable_reason_reach_console(
     assert result["results"]["feasible"] is False
     block = result["marginal_value"]
     row = next(r for r in block["rows"] if r["kind"] == "serving_link")
-    assert row["status"] == "bracketed"
+    # At 0.01 Gb/s per lane, the wire binds throughout the probed domain. The step time
+    # is the fixed remainder plus the wire service time, which scales with reciprocal rate.
+    assert row["status"] == "exact"
+    service = row["views"]["fixed_clock"]["increase"]["objectives"]["throughput"]
+    assert service["first_switch"] == "none_in_domain" and service["feasible"] is False
+    end, wire = service["endpoint"], result["transfers"][0]["link_seconds_per_batch"]
+    assert end["seconds"] == pytest.approx(
+        block["base"]["throughput"]["seconds"] - wire * (1 - row["installed"] / end["installed"]))
     assert block["base"]["throughput"]["feasible"] is False
     assert result["results"]["tokens_per_s"] is None
     console = format_marginal(block)
-    assert "serving link (wire)" in console
+    installed = f"{row['installed']:.4g} {row['unit']}"
+    gain = f"{service['gain_per_unit']:.4g} | {service['percent_per_plus_one_percent']:.4g}"
+    assert f"serving link (wire) · fixed_clock (infeasible counterfactual) | {installed} | {gain} |" in console
     assert "unavailable · A physical DQ change requires a consistent component timing record" in console
 
 
@@ -1175,10 +1323,10 @@ def test_reference_evidence_checks_both_directions_and_full_rankings(tmp_path):
     assert all(event["agree"] and set(event["sides"]) == {"before", "after"} for event in switches)
     rank = next(event for event in evidence["rankings"] if event["status"] == "bracketed")
     assert rank["agree"]
-    assert rank["observations"][-1]["ranking"][0]["knob"] == "compute.vpu.vector_rates.add"
-    assert any(item["knob"] == "compute.vpu.vector_rates.mul" for item in rank["observations"][-1]["ranking"])
+    assert rank["observations"][-1]["ranking"][0]["knob"] == "compute.vpu.vector_rates.div"
+    assert any(item["knob"] == "memory.sram.bandwidth_bytes_per_s" for item in rank["observations"][-1]["ranking"])
     incomplete = deepcopy(block)
-    row = next(row for row in incomplete["rows"] if row["knob"] == "compute.vpu.vector_rates.mul")
+    row = next(row for row in incomplete["rows"] if row["knob"] == "compute.vpu.vector_rates.div")
     arm = row["views"]["fixed_clock"]["increase"]
     active = arm["objectives"]["throughput"]
     rate = row["installed"]

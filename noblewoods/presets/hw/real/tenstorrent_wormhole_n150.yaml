@@ -53,6 +53,51 @@ compute:
     # Q[S3]: "For integer types, the performance numbers are the same (just replace "TFLOP/s" with "TOP/s") ... so arbitrary 8-bit inputs require 4 fidelity phases."
     # DERIVED: int8 4 phases -> 64 (int8 here is the FPU's sign-magnitude integer "8", S5).
     macs_per_pe_per_cycle: {fp8_e5m2: 256, bfp8: 256, bfp4: 256, bfp2: 256, bf16: 128, fp16: 64, tf32: 64, int8: 64}
+    energy_pj_per_mac:
+      bfp2: 1.0850694444444444
+      bfp4: 1.0850694444444444
+      bfp8: 1.0850694444444444
+      fp8_e5m2: 1.0850694444444444
+      bf16: 2.170138888888889
+      fp16: 4.340277777777778
+      tf32: 4.340277777777778
+      int8: 4.340277777777778
+    evidence:
+      energy_pj_per_mac.bfp2: &matrix_bfp2_energy
+        kind: derived
+        inputs:
+          - "S1, Card Comparison Table, n150d/n150s: 160 W total board power, 72 Tensix cores and 1 GHz AI clock."
+          - "S3, Performance, MVMUL without broadcast: 4.096 TFLOP/s per FPU at 1 GHz using one fidelity phase; one multiply and one add per MAC."
+          - "S4, Fidelity Phases: middle precision column for the modeled input formats."
+        formula: "1e12 pJ/J * 160 W * 2 FLOP/MAC / (72 * 4.096e12 FLOP/s) = 1.0850694444444444 pJ/MAC"
+        scope: "Rated n150 board-envelope proxy for a standalone dense matrix phase at the modeled precision. It includes memory, I/O and other board power because no component powers are specified. Do not add overlapping same-board energy to this proxy."
+      energy_pj_per_mac.bfp4: *matrix_bfp2_energy
+      energy_pj_per_mac.bfp8: *matrix_bfp2_energy
+      energy_pj_per_mac.fp8_e5m2: *matrix_bfp2_energy
+      energy_pj_per_mac.bf16:
+        kind: derived
+        inputs:
+          - "S1, Card Comparison Table, n150d/n150s: 160 W total board power, 72 Tensix cores and 1 GHz AI clock."
+          - "S3, Performance, MVMUL without broadcast: 2.048 TFLOP/s per FPU at 1 GHz using two fidelity phases; one multiply and one add per MAC."
+          - "S4, Fidelity Phases: middle precision column for the modeled input formats."
+        formula: "1e12 pJ/J * 160 W * 2 FLOP/MAC / (72 * 2.048e12 FLOP/s) = 2.170138888888889 pJ/MAC"
+        scope: "Rated n150 board-envelope proxy for a standalone dense matrix phase at the modeled precision. It includes memory, I/O and other board power because no component powers are specified. Do not add overlapping same-board energy to this proxy."
+      energy_pj_per_mac.fp16: &matrix_fp16_energy
+        kind: derived
+        inputs:
+          - "S1, Card Comparison Table, n150d/n150s: 160 W total board power, 72 Tensix cores and 1 GHz AI clock."
+          - "S3, Performance, MVMUL without broadcast: 1.024 TFLOP/s per FPU at 1 GHz using four fidelity phases; one multiply and one add per MAC."
+          - "S4, Fidelity Phases: middle precision column for the modeled input formats."
+        formula: "1e12 pJ/J * 160 W * 2 FLOP/MAC / (72 * 1.024e12 FLOP/s) = 4.340277777777778 pJ/MAC"
+        scope: "Rated n150 board-envelope proxy for a standalone dense matrix phase at the modeled precision. It includes memory, I/O and other board power because no component powers are specified. Do not add overlapping same-board energy to this proxy."
+      energy_pj_per_mac.tf32: *matrix_fp16_energy
+      energy_pj_per_mac.int8:
+        kind: derived
+        inputs:
+          - "S1, Card Comparison Table, n150d/n150s: 160 W total board power, 72 Tensix cores and 1 GHz AI clock."
+          - "S3, Performance, MVMUL without broadcast: 1.024 TOP/s per FPU at 1 GHz using four fidelity phases for arbitrary signed-magnitude INT8; one multiply and one add per MAC."
+        formula: "1e12 pJ/J * 160 W * 2 OP/MAC / (72 * 1.024e12 OP/s) = 4.340277777777778 pJ/MAC"
+        scope: "Rated n150 board-envelope proxy for a standalone dense matrix phase at the modeled precision. It includes memory, I/O and other board power because no component powers are specified. Do not add overlapping same-board energy to this proxy."
     executes: [matmul]
     launch_overhead_us: null   # REQUIRED-UNKNOWN: Tenstorrent publishes no per-op dispatch/launch time as a specification (tt-metal issue threads report model-specific measurements; not used)
     source: "S1 (Tensix cores, AI clock), S3 (per-FPU TFLOP/s by fidelity phase, MVMUL rate, n150 tile count), S4 (phases per format, FP8 = e5m2), S5 (MVMUL 8x16 @ 16x16), S9 (matrix engine 8x16 x 16x16 per cycle), S13 (one FPU per Tensix tile)"
@@ -100,10 +145,82 @@ compute:
     # concurrent_with left empty (serialized): the FPU and SFPU are separate backend units, but no fetched source says
     # the standard stack overlaps them; the FlashAttention kernel lists it as future work:
     # Q[S12]: "We will also apply another optimization from FlashAttention-3 – pipelining matmul and softmax on different compute units to hide the latency of softmax."
-    energy_pj_per_flop: null   # REQUIRED-UNKNOWN: Tenstorrent publishes no energy per operation
+    energy_pj_per_flop: 34.72222222222222
+    energy_pj_per_vector_op:
+      compare: 69.44444444444444
+      convert: 69.44444444444444
+      rotate: 138.88888888888889
+      exp: 555.5555555555555
+      div: 1250.0
+      rsqrt: 208.33333333333334
+    evidence:
+      energy_pj_per_vector_op.compare:
+        kind: derived
+        inputs:
+          - "S1, Card Comparison Table: n150 board rating 160 W, 72 Tensix cores and 1 GHz AI clock."
+          - "S7, Instructions: SFPSWAP selects min and max per 32-bit lane (32 lanes) and can issue at up to one instruction per cycle."
+        formula: "1e12 pJ/J * 160 W / (72 * 1e9 cycles/s * 32 compare-pairs/cycle) = 69.44444444444444 pJ/compare-pair"
+        scope: "Standalone FP32 min/max comparisons at the modeled SFPU issue limit, with operands resident in registers. Rated board envelope includes other board loads and overlaps separately modeled energy."
+      energy_pj_per_vector_op.convert:
+        kind: derived
+        inputs:
+          - "S1, Card Comparison Table: n150 board rating 160 W, 72 Tensix cores and 1 GHz AI clock."
+          - "S7, Instructions: SFPSTOCHRND converts FP32 to BF16 or TF32, and SFPCAST converts sign-magnitude integer to FP32, across 32 lanes at up to one instruction per cycle."
+        formula: "1e12 pJ/J * 160 W / (72 * 1e9 cycles/s * 32 conversions/cycle) = 69.44444444444444 pJ/conversion"
+        scope: "Standalone conversions at the modeled SFPU issue limit using register-resident inputs. Rated board envelope includes other board loads and overlaps separately modeled energy."
+      energy_pj_per_vector_op.exp:
+        kind: derived
+        inputs:
+          - "S1, Card Comparison Table, n150 columns: 160 W board rating, 72 Tensix tiles, 1 GHz AI clock. S7, Instructions: 32 lanes and at most one incoming SFPU instruction per cycle."
+          - "Tenstorrent TT-Metal, ckernel_sfpu_exp.h lines 538–551, APPROXIMATION_MODE and CLAMP_NEGATIVE with DISABLE_SFPLOADMACRO: one load, min/max swap, multiply-add, conversion, shift, store, and two explicit NOPs per destination row (https://github.com/tenstorrent/tt-metal/tree/fead8c018d9c1df738a2b626f6e8b3d877372f28/tt_metal/hw/ckernels/wormhole_b0/metal/llk_api/llk_sfpu/ckernel_sfpu_exp.h#L538-L551)."
+        formula: "R = 72 * 1e9 issue slots/s * 32 results / 8 submitted slots = 2.88e11 results/s; E = 1e12 pJ/J * 160 W / R = 555.5555555555555 pJ/result"
+        scope: "Standalone approximate, negative-clamped exponential using the non-macro destination-register kernel, budgeting one slot for every submitted instruction including each NOP. Excludes initialization and loop overhead. Full rated board power includes memory and I/O and overlaps other board energy terms."
+      energy_pj_per_vector_op.rsqrt:
+        kind: derived
+        inputs:
+          - "S1, Card Comparison Table: 160 W n150 board rating, 72 Tensix cores and 1 GHz AI clock."
+          - "S7, Instructions: 32 32-bit lanes, one SFPMUL or SFPMAD submission per cycle at peak."
+          - "TT-Metal Wormhole ckernel_sfpu_sqrt.h, _calculate_sqrt_body_, approximate reciprocal fast path: positive finite lanes use an approximate seed y and three FP32 arithmetic operations c=x*y, t=C+(-y)*c and out=y*t when the middle expression is fused. https://github.com/tenstorrent/tt-metal/tree/fead8c018d9c1df738a2b626f6e8b3d877372f28/tt_metal/hw/ckernels/wormhole_b0/metal/llk_api/llk_sfpu/ckernel_sfpu_sqrt.h#L28-L51"
+        formula: "1e12 pJ/J * 160 W * 3 arithmetic issues/result / (72 * 1e9 cycles/s * 32 lane issues/cycle) = 208.33333333333334 pJ/result"
+        scope: "Rated board-envelope proxy for the issued FP32 arithmetic only, using the approximate positive finite branch. Seed construction, sign manipulation, dependencies, predicates and data movement can lower full-kernel throughput. Includes noncompute board power and overlaps other same-board envelopes."
+      energy_pj_per_vector_op.div:
+        kind: derived
+        inputs:
+          - "S1, Card Comparison Table, n150 columns: 160 W total board power, 72 Tensix tiles, 1 GHz AI clock. S7, Floating-point instructions: 32 lanes and two-cycle SFPMUL result latency."
+          - "Jason Davies, Reciprocal on Tenstorrent Wormhole, Introduction and fp32 sections (https://www.jasondavies.com/2026/tenstorrent-wormhole-reciprocal/): the published FP32 reciprocal implementation has a 16-cycle dependent result latency and faithfully rounded reciprocals."
+        formula: "quotient = numerator * reciprocal(denominator); R = 72 * 1e9 cycles/s * 32 quotients / (16 + 2) cycles = 1.28e11 quotients/s; E = 1e12 pJ/J * 160 W / R = 1250 pJ/quotient"
+        scope: "Standalone dependent FP32 reciprocal-then-multiply, serial across vectors with inputs resident and reciprocal constants already loaded. Separate rounding can change the quotient versus correctly rounded division. Uses total board power including memory and I/O and overlaps other board energy terms."
+      energy_pj_per_vector_op.rotate:
+        kind: derived
+        inputs:
+          - "S1, Card Comparison Table: n150 board rating 160 W, 72 Tensix cores and 1 GHz AI clock."
+          - "S7, Instructions: 32 FP32 lanes, SFPMUL and SFPMAD each issue at up to one instruction per cycle; compute x*cos - y*sin with one SFPMUL on y and pre-negated sin followed by one SFPMAD."
+        formula: "1e12 pJ/J * 160 W * 2 cycles / (72 * 1e9 cycles/s * 32 rotation outputs) = 138.88888888888889 pJ/output"
+        scope: "Standalone RoPE arithmetic at peak issue on independent register-resident vectors with precomputed trigonometric factors. Excludes permutation, loads and stores. Rated board envelope includes other board loads and overlaps separately modeled energy."
+      energy_pj_per_flop:
+        kind: derived
+        inputs:
+          - "S1, Card Comparison Table, n150d/n150s: 160 W total board power, 72 Tensix cores and 1 GHz AI clock."
+          - "S3, Performance: FP32 SFPMAD peaks at 0.064 TFLOP/s per SFPU; S7, SFPMAD: 32 lanes, one instruction per cycle, two FLOPs per lane."
+        formula: "1e12 pJ/J * 160 W / (72 * 0.064e12 FLOP/s) = 34.72222222222222 pJ/FLOP"
+        scope: >-
+          Rated n150 board-envelope proxy from the FP32 SFPMAD peak, used as the common
+          SFPU arithmetic fallback. It includes memory, I/O and other board power because
+          no component powers are specified. It represents a standalone vector phase and
+          overlaps separately accounted energy inside the board boundary.
     source: "S3 (SFPMAD 0.064 TFLOP/s per Vector Unit at 1 GHz), S7 (32 lanes, SFPMAD/SFPADD/SFPMUL IPC 1), S13 (one SFPU per Tensix tile), S1 (72 Tensix cores)"
     assumptions:
       vector_rates: "All rates are per-instruction issue rates on 32 FP32 lanes. (1) Operands live in Dst and reach the SFPU's LReg through SFPLOAD/SFPSTORE, which take slots of the same one-instruction-per-cycle issue port (S7) unless SFPLOADMACRO overlaps them: a streamed op with one input issues 3 instructions per 32 results (load, op, store), with two inputs 4, and an FMA with three streamed inputs 5, i.e. 3x to 5x below these rates. (2) exp, rsqrt and div have no single instruction on Wormhole (S7); 32, 32 and 16 are issue-limit upper bounds (one instruction per 32 elements; reciprocal plus multiply for div), so their time is a lower bound; S7 states no sequence length. (3) reduce counts one element-op per input element of a reduction (summing a row of n elements = n) at the SFPADD rate, excluding the cross-lane steps (SFPSHFT2 lane rotation, SFPTRANSP) that combine the 32 lanes. (4) rotate counts one element-op per output element of a RoPE rotation (x*cos - y*sin) as SFPMUL + SFPMAD with -sin stored beforehand (Wormhole SFPMAD has no negate form in S7). (5) compare uses SFPSWAP's IPC of up to 1. (6) TT-Metalium also runs element-wise add/sub/mul and reductions on the matrix unit (S9: 8x16 element-wise and 16x16 reduce per cycle), up to 4x (add/mul) and 8x (reduce) these SFPU rates; this file routes every vector class to the SFPU. Replace with measured per-core throughputs of ttnn.exp, ttnn.rsqrt, ttnn.div, ttnn.sum, ttnn.add/mul and the RoPE op."
+  - name: riscv_gather
+    kind: scalar
+    # DERIVED: one embedding reader kernel per participating Tensix tile (S19), 72 enabled tiles (S1).
+    count: 72
+    # Q[S18]: "running at a clock speed of 1 GHz"
+    freq_ghz: 1.0
+    executes: [gather]
+    launch_overhead_us: null   # REQUIRED-UNKNOWN: no published per-op dispatch latency
+    energy_pj_per_flop: null   # REQUIRED-UNKNOWN: no published per-op energy; the gather has no arithmetic FLOPs
+    source: "S1 (72 enabled Tensix tiles), S18 (1 GHz RISC-V cores execute data-movement kernels), S19/S20 (row-major embedding kernels dispatch a reader that fetches token-indexed rows)"
 memory:
   - name: l1
     # per_unit: capacity and bandwidth are PER TENSIX CORE (the evaluator multiplies by the 72 cores of fpu/sfpu).
@@ -118,15 +235,37 @@ memory:
     bandwidth: 256GB/s
     # Q[S1]: "**SRAM:** 120 MB (1.5 MB per Tensix Core)"
     technology: sram
-    energy_pj_per_bit: null   # REQUIRED-UNKNOWN: not published by Tenstorrent
     scope: per_unit
     location: on_die
     # Q[S6]: "Narrow reads of less than 128 bits. This is implemented by reading 128 bits and then discarding the unwanted bits"
     # DERIVED: 128 bit = 16 B
     access_granularity_bytes: 16
-    random_access_efficiency: null   # REQUIRED-UNKNOWN: not published
+    random_access_efficiency: 0.0078125
     stream_efficiency: 1.0
+    latency_ns: 8.0
+    write_latency_ns: 5.0
     source: "S6 (1464 KiB per tile, 16 banks x 128 bit/cycle, 128-bit access), S1 (72 Tensix cores, 108 MB, SRAM), S8 (L1 in the AI clock domain)"
+    evidence:
+      write_latency_ns:
+        kind: derived
+        inputs:
+          - "S6, Architecture and Maximum theoretical bandwidth / Baby RISCV cores: a narrow 32-bit store performs atomic read-modify-write and blocks the port and bank for five cycles."
+          - "S1, Card Comparison Table, n150d/n150s: AI clock 1 GHz; S8, Architecture: Tensix tiles run in the AI clock domain."
+        formula: "5 cycles / (1e9 cycles/s) * 1e9 ns/s = 5 ns"
+        scope: "Uncontended L1 service from acceptance of a 32-bit narrow store at a tile's L1 port through release of the port and bank. CPU enqueue, arbitration, and full-width stores are outside this scope."
+      latency_ns:
+        kind: derived
+        inputs:
+          - "S18, Load/Store Unit latency table, L1 row: at least eight cycles from a Baby RISC-V load to dependent use; L1 load results can be forwarded from load/store to retire."
+          - "S18, Baby RISCV overview: one 1 GHz core clock; S1, Card Comparison Table: n150 AI clock 1 GHz."
+        formula: "8 cycles / (1e9 cycles/s) * 1e9 ns/s = 8 ns"
+        scope: "Best-case client-visible load-to-use latency for a Baby RISC-V narrow L1 access. It includes the client pipeline and excludes additional bank/port contention; packer and NoC clients have different boundaries."
+      random_access_efficiency:
+        kind: derived
+        inputs:
+          - "S6, Architecture and Maximum theoretical bandwidth / Baby RISCV cores: a narrow 32-bit load reads one 128-bit bank word; one dependent load every eight cycles; 16 banks at 128 bits per cycle per bank."
+        formula: "(128 bit / 8 cycles) / (16 banks * 128 bit/cycle/bank) = 0.0078125"
+        scope: "One uncontended dependent Baby RISC-V load stream on one Tensix tile, normalized to that tile's bank peak. Uses the full 16-byte physical granule charged by the model. Independent streams, other clients and contention have different rates."
     assumptions:
       bandwidth: "Bank-level peak of one core with all 16 banks busy every cycle. Individual clients reach less (S6): both unpackers together 5 x 128-bit reads/cycle (80 B/cycle) feeding the FPU, the 4 packers 4 x 128-bit writes/cycle, each NoC 256 bits read + 256 bits write per cycle, and bank conflicts stall further. Replace with a measured per-core L1 read+write bandwidth."
       stream_efficiency: "No measured streaming bandwidth for a Tensix core's L1 is published; 1.0 uses the 16-bank peak (256 B/cycle per core), an upper bound on achieved L1 bandwidth, so L1 time is a lower bound. Replace with a measured per-core L1 copy bandwidth divided by 256 GB/s."
@@ -148,10 +287,18 @@ memory:
     bandwidth: 288GB/s
     # Q[S1]: "Memory | 12 GB GDDR6 | 12 GB GDDR6 | 24 GB GDDR6 | 24 GB GDDR6"
     technology: gddr6
-    energy_pj_per_bit: null   # REQUIRED-UNKNOWN: not published by Tenstorrent
     scope: per_chip
     location: off_package
-    access_granularity_bytes: null   # REQUIRED-UNKNOWN: no GDDR6 burst/transfer granularity published for this level
+    access_granularity_bytes: 32
+    indexed_read_issue_ns: 1.3333333333333333
+    latency_ns: 6.666666666666667
+    write_latency_ns: 1.3333333333333333
+    leakage_w: 0.001296
+    controller_pipeline:
+      clock_ghz: 1.0
+      request_cycles: 4
+      response_cycles: 4
+      source: "S1 Specifications, AI Clock, and S8 Clock Domains use the controller's NoC-side 1 GHz reference (https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/WormholeB0/DRAMTile/README.md). Arm AMBA AXI Protocol Specification, Timing, models one cycle per register stage (https://documentation-service.arm.com/static/68b03beb01ae952d9559f9eb#page=40). The derivations2318 pipeline_cycles scenario budgets four such stages per direction, giving (4 + 4) / 1 GHz = 8 ns of controller traversal."
     random_access_efficiency: null   # REQUIRED-UNKNOWN: not published
     # Q[S8]: "|12, carefully chosen|DRAM to L1 (read)|Static (‡)|NoC #0|265.5 GB/s (92.2%)|"
     # Q[S8]: "in practice well-written software can expect to achieve approximately 92% of the theoretical maximum bandwidth"
@@ -161,17 +308,82 @@ memory:
     # Q[S8]: "Each hop in the NoC (between a pair of adjacent routers or between an NIU and a router) can sustain 32 GB/s."
     stream_efficiency: 0.922
     source: "S2, S8 (12 x 1 GiB GDDR6 channels, 24 GB/s each, 288 GB/s, measured DRAM<->L1 bandwidth), S1 (12 GT/s, 288 GB/s)"
+    evidence:
+      bandwidth_bytes_per_s:
+        kind: published
+        source:
+          document: https://docs.tenstorrent.com/aibs/wormhole/#specifications
+          location: Wormhole n150 specifications, GDDR6 memory bandwidth
+      indexed_read_issue_ns:
+        kind: derived
+        source: https://studylib.net/doc/28509701/hbm3-jesd250d
+        inputs:
+          - "JESD250D Figure 81, p. 103, shows gapless column reads two CK apart."
+          - "S8 Bandwidth: 24 GB/s per channel at 12 GT/s. Micron TN-ED-04 p. 3 and S8 yield one 32 B burst on a ×16 channel."
+        formula: "32 B / 24 GB/s = 1.3333333333333333 ns"
+        scope: "Gapless open-row column issue on one channel. Random row misses, contention and controller scheduling can increase the interval."
+    assumptions:
+      latency_ns: "JESD250D Figure 81, p. 103 (https://studylib.net/doc/28509701/hbm3-jesd250d), illustrates RL = 10 CK and 16 data transfers per 2 CK. At the n150's 12 GT/s (S1 and S8), CK = 12 / 8 = 1.5 GHz, and 10 CK / 1.5 GHz = 6.667 ns. Open-row read command to first data for that illustrative mode, before controller, NoC and row activation."
+      write_latency_ns: "JESD250D Figure 66, p. 87 (https://studylib.net/doc/28509701/hbm3-jesd250d), illustrates WL = 2 CK. At the n150's 12 GT/s (S1 and S8), CK = 12 / 8 = 1.5 GHz, and 2 CK / 1.5 GHz = 1.333 ns. Open-row write command to first data for that illustrative mode, before controller, NoC and write recovery."
+      leakage_w: "Micron MT61K512M32KPA-16 data sheet, Table 6 p. 18 (https://pdf.elecfans.com/MICRON/MT61K512M32KPA-16%3AC%20TR.html): use the disabled DQ output leakage limit, 5 µA, at nominal 1.35 V. S8 gives 12 ×16 channels per ASIC, so 12 × 16 × 5e-6 A × 1.35 V = 0.001296 W. This proxy accounts for the static DQ contribution only."
+      access_granularity_bytes: "S8 Architecture table and Bandwidth section describe the 16-bit GDDR6 channel (https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/WormholeB0/DRAMTile/README.md). Micron TN-ED-04 Rev. B p.3, Double Prefetch, gives a 16-transfer burst per channel (https://www.mouser.com/pdfDocs/tn-ed-04_gddr6_design_guide.pdf#page=3). A burst carries 16 transfers × 16 bits per transfer / 8 bits per byte = 32 B. Use the physical data burst as the minimum indexed transfer granule; the controller can transfer more."
 links: {}
 package:
+  installed_cost:
+    usd: 1099
+    basis: per_rank
+    source: "https://tenstorrent.com/hardware/cards"
+    scope: "One Tenstorrent Wormhole n150d PCIe card per rank, with one Wormhole ASIC. Vendor USD list price using the actively cooled n150d as the acquisition default for the n150 preset. Accessed 2026-12-15. Excludes host, additional interconnect, shipping, taxes and installation labor."
+  board_power_rating_w: 160
   # Q[S1]: "Wormhole™ ASICs | 1 | 1 | 2 | 2"
   kind: 2d
-  area_mm2: null   # REQUIRED-UNKNOWN: Tenstorrent publishes no Wormhole die area in the sources used
+  area_mm2: null   # REQUIRED-UNKNOWN: see unpublished below.
   static_power_w: null   # REQUIRED-UNKNOWN: S1 lists no idle or static power for the Wormhole cards (only TBP)
   layout: "one Wormhole ASIC per n150 card; GDDR6 on the board, reached through 18 DRAM tiles on the die (S1, S8)"
   source: "S1 (one ASIC per n150), S8 (DRAM tiles)"
+  assumptions:
+    board_power_rating_w: "Tenstorrent Wormhole PCIe Cards, Card Comparison Table, TBP per n150d or n150s card. https://raw.githubusercontent.com/tenstorrent/tenstorrent.github.io/dd5d2b0daa90e253388b84d742dd9ba35bba871b/core/aibs/wormhole/index.md"
 thermal:
-  max_w_per_mm2: null   # REQUIRED-UNKNOWN: Tenstorrent publishes a total board power (meta.tdp_w), not a W/mm2 limit
+  max_w_per_mm2: null   # REQUIRED-UNKNOWN: see unpublished below.
   source: ""
+
+unpublished:
+  system.interconnect.energy_pj_per_bit:
+    source: "https://docs.tenstorrent.com/aibs/wormhole/#specifications"
+    scope: "Wormhole n150 QSFP-DD 200G port incremental transfer energy per bit, including any installed module. Tenstorrent publishes the port rate and the card's 160 W total board power without per-port power."
+  package.area_mm2:
+    source: "https://docs.tenstorrent.com/aibs/wormhole/#specifications"
+    scope: "Wormhole ASIC die area. Tenstorrent's n150 specifications list cores, memory and board power without the die area."
+  memory.gddr6.energy_pj_per_bit:
+    source: "https://docs.tenstorrent.com/aibs/wormhole/#specifications"
+    scope: "Wormhole n150. Incremental installed GDDR6 transfer energy per bit. Tenstorrent publishes 12 GB GDDR6 at 12 GT/s and 288 GB/s without DRAM part numbers or device currents."
+  memory.l1.leakage_w:
+    source: "https://docs.tenstorrent.com/aibs/wormhole/#specifications"
+    scope: "Wormhole n150. Static power of the 72 enabled Tensix L1 SRAMs. Tenstorrent publishes the card's 160 W total board power without idle or per-unit power."
+  memory.l1.energy_pj_per_bit:
+    source: "https://docs.tenstorrent.com/aibs/wormhole/#specifications"
+    scope: "Wormhole n150. Incremental Tensix L1 SRAM access energy per bit. Tenstorrent publishes L1 capacity, bank organization and bandwidth without access energy."
+  compute.riscv_gather.leakage_w:
+    source: "https://docs.tenstorrent.com/aibs/wormhole/#specifications"
+    scope: "Wormhole n150. Static power of the Tensix Baby RISC-V cores that read indexed rows. Tenstorrent publishes the card's 160 W total board power without idle or per-unit power."
+  compute.sfpu.leakage_w:
+    source: "https://docs.tenstorrent.com/aibs/wormhole/#specifications"
+    scope: "Wormhole n150. Static power of the 72 enabled Tensix vector units (SFPU). Tenstorrent publishes the card's 160 W total board power without idle or per-unit power."
+  compute.fpu.leakage_w:
+    source: "https://docs.tenstorrent.com/aibs/wormhole/#specifications"
+    scope: "Wormhole n150. Static power of the 72 enabled Tensix matrix units. Tenstorrent publishes the card's 160 W total board power without idle or per-unit power."
+  memory.gddr6.data_path:
+    source: "https://github.com/tenstorrent/tt-isa-documentation/tree/57f0d6009c47ccb59f56797a38ce3229af24b60d/WormholeB0/DRAMTile/README.md"
+    scope: "Wormhole B0 n150 native installed GDDR6 read-return and write-payload route between the devices and Tensix endpoints, including per-hop service. Tenstorrent describes the DRAM tile topology, clock domains and bandwidth for particular requester populations."
+  memory.gddr6.request_path:
+    source: "https://github.com/tenstorrent/tt-isa-documentation/tree/57f0d6009c47ccb59f56797a38ce3229af24b60d/WormholeB0/DRAMTile/README.md"
+    scope: "Wormhole B0 n150 native GDDR6 command route from the Tensix requester through the NoC and controller to the installed devices, including controller request framing and per-hop command service."
+  thermal.max_w_per_mm2:
+    source: https://docs.tenstorrent.com/aibs/wormhole/specifications.html
+    scope: >-
+      Wormhole n150d active cooler and n150s forced-air passive heatsink. The die temperature and
+      airflow specifications give operating bounds; the installed die-to-air thermal path is
+      unspecified.
 system:
   # The n150 is a single-ASIC card; Tenstorrent's documented multi-chip Wormhole systems are built from other parts
   # (n300 = 2 ASICs on one card; T3000 = TT-LoudBox TW-02002 = 4 x n300 = 8 ASICs in a 2x4 mesh, S11/S15; TT-QuietBox
@@ -190,7 +402,7 @@ system:
     # Q[S11]: "The T3000 part is a desktop form factor machine which contains a total of eight Wormhole chips in a 2x4 mesh configuration."
     # Q[S11]: "Each Galaxy part contains 32 Wormhole chips assembled in a 4x8 2D mesh."
     topology: mesh2d
-    dims: null   # REQUIRED-UNKNOWN: no multi-card n150 mesh is documented (chips = 1; the n150s TT-LoudBox ships without card-to-card cables, S15)
+    dims: [1, 1]
     # Card-to-card Ethernet on the n150, one link = one QSFP-DD port:
     # Q[S1]: "The two QSFP-DD ports are active and support 200G connectivity between cards and/or Wormhole™-based systems/servers."
     # S1's "200G" is a per-direction rate: S1 lists the n300's chip-to-chip link as "Internal Chip-to-Chip N/A N/A 200G 200G"
@@ -204,13 +416,15 @@ system:
     # Q[S11]: "In aggregate, when all 16 Ethernet links are active, a single Wormhole chip provides 1600Gbps of ethernet bandwidth in each direction"
     # Q[S11]: "Ethernet link speeds are the same at 12.5 GB/s per direction per link with a total of 25 GB/s bidirectional."
     links_per_chip: 2
-    energy_pj_per_bit: null   # REQUIRED-UNKNOWN: not published by Tenstorrent
+    idle_w_per_port: 1.5
+    energy_pj_per_bit: null  # REQUIRED-UNKNOWN: see unpublished below.
     # Q[S11]: "More recent formulations of the benchmark result in lower overall latency at around 650ns per hop with a total 8 hop round-trip ping time of approximately ~5.2us."
     # Q[S11]: "It can be seen that the latency to send a packet over the ethernet link is between 530 and 620 ns."
     # DERIVED: 650 ns = 0.65 us per chip-to-chip hop (single-flit ring ping); one link, one way: 0.53-0.62 us
     latency_us: 0.65
-    source: "S1 (2x QSFP-DD 200G per n150), S11 (200 Gbps per direction convention; T3000 2x4 and Galaxy 4x8 meshes; 16 x 100 Gbps per chip; per-hop ping latency)"
+    source: "S1 (Specifications table: one Wormhole ASIC per n150d/n150s, so the two positive mesh dimensions have product one), S1 (2x QSFP-DD 200G per n150), S11 (200 Gbps per direction convention; T3000 2x4 and Galaxy 4x8 meshes; 16 x 100 Gbps per chip; per-hop ping latency)"
     assumptions:
+      idle_w_per_port: "QSFP-DD MSA Hardware Rev. 7.1, Power Class and Maximum Power Consumption (https://www.optcore.net/wp-content/uploads/QSFP-DD-MSA-Hardware-Rev7.1.pdf#page=37), 1.5 W maximum in low-power mode. Standby proxy per populated QSFP-DD port."
       links_per_chip: "Counts only the two QSFP-DD 200G ports as links. The two Warp 100 bridge connectors (S1) carry 100 GbE links (S2) in a number S1 does not state, so the card's total card-to-card Ethernet may be higher; with chips = 1 this value only matters for user-cabled multi-card setups. Replace with the number of 100 GbE links tt-topology reports as trained on the card, with link_bandwidth set to 100Gb/s (S11: 100 Gbps per direction per Ethernet core)."
       topology: "mesh2d is the topology of Tenstorrent's documented multi-chip Wormhole systems (T3000 = 4 x n300 in a 2x4 mesh and Galaxy in a 4x8 mesh, S11); no multi-card n150 topology is documented and the n150s TT-LoudBox ships with no card-to-card cables (S15), so with chips = 1 this field has no effect. Replace with the topology tt-topology reports for the user's own n150 cabling."
       latency_us: "S11's figures are software ping microbenchmarks between Wormhole Ethernet cores, not a hardware specification: about 650 ns per hop for single-flit packets around an 8-chip ring, 530-620 ns one way over a single link, and roughly 1 us per hop for 1 KB packets; with chips = 1 this value only matters for user-cabled multi-card setups. Replace with the per-hop latency measured for the collective library the workload uses."
@@ -225,6 +439,25 @@ fusion:
   overlap: {attn: true}
   source: "S12 (FlashAttention on Wormhole, TT-Metal tech report, benchmarked on n150; asynchronous, double-buffered data movement)"
 meta:
+  installed_gddr6:
+    generation: gddr6
+    aggregate_dq_bits: 192
+    data_rate_mt_s_per_dq: 12000
+    source: "https://docs.tenstorrent.com/aibs/wormhole/#specifications"
+    channels: 12
+    dq_bits_per_channel: 16
+    channel_source: "https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/WormholeB0/DRAMTile/README.md"
+    device_timing:
+      standard: JESD250D
+      source: "https://studylib.net/doc/28509701/hbm3-jesd250d"
+      full_burst_transfers_per_dq: 16
+      full_burst_bytes_per_channel: 32
+      full_burst_serialization_ns: 1.3333333333333333
+      data_scope: "READ or WRITE BL16 across a 16-bit channel at 12 GT/s, 16 / 12 ns of payload serialization."
+      request_scope: "For a closed bank, ACT to READ or WRITE is constrained by tRCDRD or tRCDWR. A row conflict also requires PRE and tRP. For a row hit the device column command to data uses programmed RL or WL."
+    vendor_unpublished: >-
+      Tenstorrent's n150d/n150s card and Wormhole B0 DRAM tile specifications omit DRAM part
+      numbers, device speed bins, command/address sharing, and programmed device request latencies.
   vendor: Tenstorrent
   chip: "Wormhole B0 (as on the n150d / n150s card; n300 = 2 of these ASICs with 64 Tensix cores each)"
   # Q[S14 p.3]: "• 80 Tensix+ Cores • 12nm • 328 TOPS (FP8) • 336 GB/s GDDR6"
@@ -268,6 +501,9 @@ meta:
     S15: {title: "TT-LoudBox (Wormhole) (aka T3000) specifications, Tenstorrent documentation", kind: datasheet, url: "https://raw.githubusercontent.com/tenstorrent/tenstorrent.github.io/dd5d2b0daa90e253388b84d742dd9ba35bba871b/core/systems/t3000/index.md", retrieved: "2026-12-12", sha256: "9f5b4a5025508178fea6b44cbad9f73e67d784d4f5b64910061d9f2b5b947fe2"}
     S16: {title: "Tenstorrent ISA documentation: Ethernet Tile (WormholeB0/EthernetTile/README.md)", kind: isa_guide, url: "https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/WormholeB0/EthernetTile/README.md", retrieved: "2026-12-08", sha256: "679e7e731ef97c2d3767a38780d5863c452a70577ba3833b3837f4a7d60b6b0a"}
     S17: {title: "TT-QuietBox (Wormhole) user guide and specifications, Tenstorrent documentation", kind: datasheet, url: "https://raw.githubusercontent.com/tenstorrent/tenstorrent.github.io/dd5d2b0daa90e253388b84d742dd9ba35bba871b/core/systems/quietbox/quietbox-wh/index.md", retrieved: "2026-12-12", sha256: "16e4c6955b1863917b20bb3d53b5b746734dced7ea4ec13a8c8102cc0addd9d0"}
+    S18: {title: "Tenstorrent ISA documentation: Wormhole Tensix Baby RISC-V cores", kind: isa_guide, url: "https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/WormholeB0/TensixTile/BabyRISCV/README.md", retrieved: "2026-12-14", sha256: "28ddfabd537da7f752452b16dfefddbf9873f79acc49e05bf3ce6da3a162c199"}
+    S19: {title: "TT-Metal row-major embedding kernel dispatch", kind: developer_docs, url: "https://raw.githubusercontent.com/tenstorrent/tt-metal/fead8c018d9c1df738a2b626f6e8b3d877372f28/ttnn/cpp/ttnn/operations/embedding/device/embeddings_rm_program_factory.cpp", retrieved: "2026-12-14", sha256: "1e39451d63d6b5cdbe57574d02699f1b973be463ee7af7502bdde9d9e39dd91f"}
+    S20: {title: "TT-Metal row-major embedding reader kernel", kind: developer_docs, url: "https://raw.githubusercontent.com/tenstorrent/tt-metal/fead8c018d9c1df738a2b626f6e8b3d877372f28/ttnn/cpp/ttnn/operations/embedding/device/kernels/dataflow/embeddings.cpp", retrieved: "2026-12-14", sha256: "7957d65a6d4f9adb6aa9ad3022e05aafa5b58601603f8511d4b4066fb175c76b"}
   omitted:
     - {what: "SrcA / SrcB / Dst register files", why: "capacities are documented (S4: SrcA and SrcB each 2 banks of 64 rows x 16 columns of 19-bit data) but no bandwidth figure for them as a memory level"}
     - {what: "on-chip NoC (2 NoCs, 2D torus)", why: "the schema has no on-chip network level; S8 gives 32 GB/s per NoC hop at 1 GHz (256-bit flits) and measures 12-channel DRAM<->L1 throughput of 27-70% (reads) and 6-60% (writes) of 288 GB/s when the Tensix tiles are chosen at random instead of placed"}
@@ -277,4 +513,3 @@ meta:
     - {what: "fp32 matmul rate", why: "the FPU multiplies at most 19-bit inputs (S3: low-precision matrices in SrcA/SrcB, FP32 only as accumulator); FP32 inputs run as TF32 (tf32 key) or element-wise on the SFPU; no FP32 matmul rate is published"}
     # Q[S16]: "256 KiB of RAM called L1"
     - {what: "Ethernet-tile L1 (256 KiB each, S16) and baby-RISC-V local memories", why: "not on the tensor data path; no bandwidth level to model"}
-    - {what: "package.area_mm2 (die area)", why: "not published in any Tenstorrent source found"}

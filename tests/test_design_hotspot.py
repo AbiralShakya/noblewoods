@@ -27,13 +27,136 @@ def single_hbm_package_attention():
     config["workload"]["model"] = str(CAUSAL_ATTENTION.with_suffix(".json"))
     # The stock logic die, its two HBM stacks and the power-producing workload
     # fit on one package. Idle packages have separate occupancy witnesses.
-    config["hardware"] = {"extends": "fabric_hbm", "system": {"packages": 1, "between": None}}
+    # The preset leaves HBM array energy and standby unresolved; the fixture asserts synthetic rails.
+    config["hardware"] = _scoped({"extends": "fabric_hbm", "system": {"packages": 1, "between": None}})
     return config
+
+
+def _scoped(hardware, *, network=False):
+    """``hardware`` with the scoped test inputs the fabric presets leave unresolved: synthetic HBM
+    array rails and, for a design with a package network, 40GBASE-KR4 installed port standby."""
+    from conftest import SYNTHETIC_LINK_STANDBY_W_PER_LANE
+    from priced_inputs import priced
+
+    hardware = priced(hardware)
+    if network:
+        hardware["asserted"]["links.fabric_between.leakage_w_per_lane"] = {
+            "scope": "links.fabric_between", "value": SYNTHETIC_LINK_STANDBY_W_PER_LANE,
+            "source": "Synthetic scale-out port standby for package heat tests."}
+    return hardware
+
+
+def _bonded_dram_inputs():
+    """Synthetic bonded DRAM array circuit and standby for designs whose preset leaves them unresolved."""
+    from conftest import SYNTHETIC_LINK_STANDBY_W_PER_LANE
+    from test_dram_energy_paths import _reference_dram_circuit
+
+    circuit = _reference_dram_circuit()
+    circuit["rails_v"] = {"VDDC": 1.1, "VDDQ": 1.1, "VDDQL": 0.4, "VPP": 1.8}
+    circuit["refresh"]["all_bank"]["rows_per_bank"] = 1
+    asserted = {"memory.dram.dram_circuit": {
+        "scope": "memory.dram", "value": circuit, "source": "Synthetic bonded array circuit fixture."}}
+    for link in ("dram_attachment", "fabric_between"):
+        asserted[f"links.{link}.leakage_w_per_lane"] = {
+            "scope": f"links.{link}", "value": SYNTHETIC_LINK_STANDBY_W_PER_LANE,
+            "source": "Synthetic link standby for package heat tests."}
+    return asserted
 
 
 def _package(ref):
     hw = _load_design_hardware(_hardware(ref, ROOT))
     return PackageThermal(hw, link_die_fraction=hw.meta["thermal_attribution"]["link_die_fraction"])
+
+
+@pytest.mark.parametrize(("preset", "memory", "placement"), [
+    ("fabric_edge", "lpddr", "board"),
+    ("fabric_hbm", "hbm", "interposer"),
+    ("fabric_direct_dram", "dram", "bonded"),
+])
+def test_compiled_placement_reaches_hotspot_junctions(preset, memory, placement):
+    from noblewoods.presets import HW_DIR
+    from noblewoods.thermal_stack import explicit_package_plates
+
+    thermal = _package(preset)
+    stack, blocks, ranks = thermal.geometry
+    fabric = thermal.hw.meta["fabric"]
+    logic, = (die for die in fabric["dies"] if die["role"] == "logic")
+    assert ranks == 1
+    assert sum(block["area_mm2"] for block in blocks.values()
+               if block["die"] == logic["name"]) == pytest.approx(logic["area_mm2"])
+
+    powered = [(index, region) for index, layer in enumerate(stack.layers)
+               for region in layer.regions if region.power]
+    logic_regions = [(index, region) for index, region in powered if blocks[region.power]["die"] == logic["name"]]
+    logic_planes = {index for index, _ in logic_regions}
+    side_m = math.sqrt(logic["area_mm2"]) / 1000
+    # Lateral stacks land on the logic die's south and north shorelines at their declared
+    # outline and route length, so the logic die starts above the southern stacks.
+    tier_detail = fabric["memory"][memory]
+    lateral = placement == "interposer"
+    outline_w, outline_h = (mm / 1000 for mm in tier_detail["device_outline_mm"]) if lateral else (0, 0)
+    route_m = tier_detail["route_mm"] / 1000 if lateral else 0
+    y0 = route_m + outline_h if lateral else 0
+    assert (min(region.x_m for _, region in logic_regions), min(region.y_m for _, region in logic_regions),
+            max(region.x_m + region.w_m for _, region in logic_regions),
+            max(region.y_m + region.h_m for _, region in logic_regions)) == pytest.approx((0, y0, side_m, y0 + side_m))
+    memory_input = f"memory:{memory}"
+    memory_blocks = {key for key, block in blocks.items()
+                     if memory_input in block["inputs"] or f"base:{memory_input}" in block["inputs"]}
+    if placement == "board":
+        assert not memory_blocks
+        assert stack.layers[0].name != "interposer"
+        assert (stack.width_m, stack.height_m) == pytest.approx((side_m, side_m))
+    elif placement == "interposer":
+        assert stack.layers[0].name == "interposer"
+        bases = [(index, region) for index, region in powered
+                 if region.power in memory_blocks and blocks[region.power]["die"].endswith("/base")]
+        assert {index for index, _ in bases} == logic_planes
+        count = tier_detail["instances"]
+        tier = next(tier for tier in thermal.hw.memory if tier.name == memory)
+        assert outline_w * outline_h * count * 1e6 == pytest.approx(tier.area_mm2)
+        clearance = fabric["layout_clearance_mm"] / 1000
+        assert len(bases) == count
+        # The first half of the stacks sit on the south shoreline and the rest on the north,
+        # each row centered on the logic die with the package clearance between stacks.
+        rows = {0: (count + 1) // 2, y0 + side_m + route_m: count // 2}
+        for y, columns in rows.items():
+            row = sorted((region for _, region in bases if region.y_m == pytest.approx(y)), key=lambda r: r.x_m)
+            assert len(row) == columns
+            span = columns * outline_w + (columns - 1) * clearance
+            for ordinal, region in enumerate(row):
+                assert (region.x_m, region.w_m, region.h_m) == pytest.approx(
+                    ((side_m - span) / 2 + ordinal * (outline_w + clearance), outline_w, outline_h))
+        assert (stack.width_m, stack.height_m) == pytest.approx((max(side_m, outline_w),
+                                                               side_m + 2 * (route_m + outline_h)))
+        assert max(index for index, region in powered if region.power in memory_blocks) > max(logic_planes)
+    else:
+        assert stack.layers[0].name != "interposer"
+        assert memory_blocks
+        assert (stack.width_m, stack.height_m) == pytest.approx((side_m, side_m))
+        for index, region in powered:
+            if region.power in memory_blocks:
+                # One bonded device without a declared outline spans the host width from its origin.
+                tier = next(tier for tier in thermal.hw.memory if tier.name == memory)
+                assert index > max(logic_planes)
+                assert (region.x_m, region.y_m, region.w_m, region.h_m) == pytest.approx(
+                    (0, 0, side_m, tier.area_mm2 / 1e6 / side_m))
+
+    # Unit input powers trace both placement destinations without depending on a workload's idle policy.
+    on, off = thermal.place({"compute:mxu": 1.0, memory_input: 1.0})
+    assert math.fsum(off.values()) == (1.0 if placement == "board" else 0.0)
+    assert math.fsum(on.values()) + math.fsum(off.values()) == pytest.approx(2.0)
+    result = thermal.solve(on)
+    plate_stack, _ = explicit_package_plates(stack)
+    assert result["grid"] == result["source"]["grid"] == [plate_stack.grid_rows, plate_stack.grid_cols]
+    assert result["grid"] == ([32, 32] if placement == "interposer" else [16, 16])
+    assert result["tj_c"].keys() == result["tj_max_c"].keys() == {block["die"] for block in blocks.values()}
+    stock_limit = load_yaml(HW_DIR.parent / "fabric" / "thermal.yaml")["defaults"]["tj_limit_c"]["value"]
+    assert result["tj_max_c"] == dict.fromkeys(result["tj_c"], stock_limit)
+    for die, temperature in result["tj_c"].items():
+        assert result["ambient_c"] < temperature < result["tj_max_c"][die]
+    assert result["margin_c"] == min(result["tj_max_c"][die] - temperature
+                                     for die, temperature in result["tj_c"].items())
 
 
 def test_separate_carrier_and_hbm_instances_conserve_power():
@@ -64,6 +187,174 @@ def test_installed_idle_rank_still_heats_the_package():
     watts = {rank: sum(on[key] for key, block in blocks.items() if block["rank"] == rank) for rank in (0, 1)}
     assert watts == pytest.approx({0: 7.0, 1: 2.0})
     assert not off
+
+
+def test_zero_asserted_clock_energy_has_no_active_or_idle_heat():
+    from noblewoods.thermal_characterization import internal_energy_sweep, logic_at_temperature
+
+    package = _package({"extends": "fabric_hbm_in_package", "asserted": {"compute.mxu.clock_pj_per_cycle": {
+        "value": 0, "source": "Zero clock energy for the thermal boundary test", "scope": "compute.mxu"}}})
+    _, curve = internal_energy_sweep()
+    hw, _ = logic_at_temperature(package.hw, {"idle:vpu": 75.0}, curve)
+    thermal = PackageThermal(hw, active_ranks=1)
+    assert hw.meta["_compute_powered_idle_reference_w"]["mxu"] == 0
+    component = "static:clock:mxu"
+    on, off = thermal.place({component: 0.0})
+    assert math.fsum(on.values()) == 0 and not off
+    assert thermal.inactive_clock_power(component, 0.0) == 0
+
+
+def test_untyped_vector_energy_bounds_routed_plain_arithmetic():
+    from noblewoods.backends.builtin import Roofline
+    from noblewoods.ir import Op
+    from noblewoods.thermal_characterization import internal_energy_sweep, logic_at_temperature
+
+    hw = _package("fabric_direct_dram").hw
+    _, curve = internal_energy_sweep()
+    backend = Roofline()
+    work = Op("arithmetic", "vector", "prefill", 32, "fp32", ())
+    for temperature, _ in curve:
+        priced, _ = logic_at_temperature(hw, {"logic:vpu": temperature}, curve)
+        vector = priced.unit("vpu")
+        untyped = backend.vector_op_cost(work, vector, priced, {}).energy_j
+        assert untyped == pytest.approx(work.flops * vector.energy_pj_per_flop * 1e-12, rel=1e-12, abs=0)
+        for instruction, flops in (("add", 1), ("mul", 1), ("reduce", 1), ("fma", 2)):
+            typed = replace(work, vector_ops={instruction: work.flops / flops})
+            energy = backend.vector_op_cost(typed, vector, priced, {}).energy_j
+            expected = work.flops / flops * vector.energy_pj_per_vector_op[instruction] * 1e-12
+            assert energy == pytest.approx(expected, rel=1e-12, abs=0)
+            assert untyped >= energy * (1 - 1e-12)
+
+
+def test_placed_logic_energy_weights_the_characterized_ratios():
+    from types import SimpleNamespace
+
+    from noblewoods.thermal_characterization import internal_energy_sweep, logic_temperatures, price_at_temperature
+
+    hw = _package("fabric_direct_dram").hw
+    target = "compute:mxu"
+    sites = {target: {0: {"near": 1.0, "far": 1.0}}}
+    samples = {}
+    temperatures = {"near": 25.0, "far": 75.0}
+    activity = {target: {target: 1.0}}
+    mean = logic_temperatures(hw, sites, temperatures, 1, activity=activity, samples_by_component=samples)
+    assert mean[target] == 50.0
+    _, curve = internal_energy_sweep()
+    at_25, at_50, at_75 = (dict(curve)[t] for t in (25, 50, 75))
+    expected = (at_25 + at_75) / 2
+    assert expected > at_50
+    nominal = hw.unit("mxu").energy_pj_per_mac["bf16"]
+    internal = hw.unit("mxu").internal_energy_fraction["energy_pj_per_mac:bf16"] * nominal
+
+    def price(hardware, _options):
+        return SimpleNamespace(
+            feasible=True, energy=hardware.unit("mxu").energy_pj_per_mac["bf16"], clock_domains={},
+            thermal_detail={"logic_temperature_c": mean, "logic_activity_temperature_c": mean,
+                            "logic_activity_temperature_samples": samples})
+
+    report = price_at_temperature(hw, {}, price)
+    assert report.thermal_detail["component_service_feedback"]["status"] == "converged"
+    assert report.thermal_detail["logic_energy"]["internal_energy_ratio"]["mxu"] == pytest.approx(expected)
+    assert report.energy == pytest.approx(nominal + internal * (expected - 1))
+
+
+def test_growing_decode_bounds_fifo_heat_at_its_mixed_endpoint_rate():
+    from types import SimpleNamespace
+
+    from noblewoods.clock_domains import bridge_component
+    from noblewoods.serving_thermal import _cold_power_envelope
+    from noblewoods.thermal_characterization import internal_energy_sweep, logic_at_temperature
+
+    package = _package("fabric_direct_dram")
+    pair, bridge = next((pair, bridge) for pair, bridge in package.hw.meta["_clock_bridges"].items()
+                        if bridge.internal_fraction_idle)
+    component = bridge_component(pair)
+    _, curve = internal_energy_sweep()
+    hot, ratios = logic_at_temperature(package.hw, {f"logic:{component}": 75.0}, curve)
+    hot_bridge = hot.meta["_clock_bridges"][pair]
+    # Half of the source edges and all of the equally rated receiver edges remain enabled.
+    fraction = (0.5 + 1.0) / 2
+    key = f"static:{component}"
+    standby = {key: hot_bridge.leakage_w + fraction * hot_bridge.idle_clock_w}
+    report = SimpleNamespace(throttle_factor=0.5, thermal_detail={"logic_energy": {"internal_energy_ratio": ratios}},
+                             clock_domains={"crossings": [{"component": component, "enabled_clock_factor": fraction}]})
+    geometry = (SimpleNamespace(cooling=SimpleNamespace(ambient_c=25.0)),)
+    _cold_power_envelope(SimpleNamespace(hw=package.hw, geometry=geometry), [report], standby)
+    assert standby[key] == pytest.approx(bridge.leakage_w + fraction * bridge.idle_clock_w)
+
+
+def test_analytical_clock_tree_keeps_its_declared_energy_in_a_cold_envelope():
+    from types import SimpleNamespace
+
+    from noblewoods.derivations.clock_tree import charged_members
+    from noblewoods.serving_thermal import _cold_power_envelope
+    from noblewoods.thermal_characterization import clock_tree_internal_pj, internal_energy_sweep
+
+    source = _package("fabric_direct_dram").hw
+    hw = replace(source, tech="45nm_legacy", meta={"_clock_domains": source.meta["_clock_domains"]})
+    assert not clock_tree_internal_pj(hw)
+    member = next(row for row in charged_members(hw) if row["member"] == "compute:mxu")
+    standby = {f"static:clock_tree:{member['member']}": member["dynamic_w"] + member["leakage_w"]}
+    _, curve = internal_energy_sweep()
+    geometry = (SimpleNamespace(cooling=SimpleNamespace(ambient_c=curve[0][0] - 1)),)
+    report = SimpleNamespace(throttle_factor=1.0, thermal_detail={})
+    reference = dict(standby)
+    assert _cold_power_envelope(SimpleNamespace(hw=hw, geometry=geometry), [report], standby) == 1.0
+    assert standby == reference
+
+
+@pytest.mark.parametrize(("selected_rate", "require_repricing"), [(0.5, False), (0.5, True), (0.25, True)],
+                         ids=["nominal", "reprice-half", "reprice-quarter"])
+def test_clock_search_rejects_a_point_with_an_uncharacterized_spatial_temperature(selected_rate, require_repricing):
+    from types import SimpleNamespace
+
+    from noblewoods.thermal import select_operating_point
+    from noblewoods.thermal_characterization import check_spatial_energy_range, internal_energy_sweep, price_at_temperature
+
+    hw = _package("fabric_direct_dram").hw
+    hw = replace(hw, thermal=replace(hw.thermal, model="hotspot"))
+    target = "compute:mxu"
+    sweep, curve = internal_energy_sweep()
+    low, high = curve[0][0], curve[-1][0]
+    nominal_energy = hw.unit("mxu").energy_pj_per_mac["bf16"]
+    internal = hw.unit("mxu").internal_energy_fraction["energy_pj_per_mac:bf16"] * nominal_energy
+    at_high = nominal_energy + internal * (curve[-1][1] - 1)
+    energy_limit = (nominal_energy + at_high) / 2
+    tested = []
+
+    def price(hardware, options):
+        def assess(_, factor):
+            repriced = hardware.unit("mxu").energy_pj_per_mac["bf16"] <= energy_limit
+            candidate = selected_rate <= factor < 1 and require_repricing
+            temperature = high if candidate else sweep["reference_c"]
+            out_of_range = factor == 1 or (selected_rate == 0.25 and factor == 0.5 and repriced)
+            per_block = (low, high + 1) if out_of_range else (temperature, temperature)
+            over_cap = candidate and not repriced
+            tested.append((factor, over_cap, out_of_range))
+            return check_spatial_energy_range({
+                "status": "within modeled junction limit", "board_limit_exceeded": over_cap,
+                "logic_temperature_c": {target: math.fsum(per_block) / 2},
+                "logic_activity_temperature_samples": {target: [[(0.5, t) for t in per_block]]},
+            })
+
+        _, _, detail = select_operating_point(lambda _: None, assess, None, floor=None, policy="throttle",
+                                              pinned=options.get("_clock_trial"))
+        return SimpleNamespace(feasible=detail["status"] == "within modeled junction limit",
+                               thermal_detail=detail, clock_domains={})
+
+    report = price_at_temperature(hw, {}, price)
+    assert report.feasible is True
+    assert report.thermal_detail["component_service_feedback"]["status"] == "converged"
+    assert report.thermal_detail["clock_domain"]["factor"] == selected_rate
+    search = report.thermal_detail["clock_search"]
+    assert search["rejected_trial_pricing"].startswith("spatial rejections retained")
+    *rejected, selected = search["trials"]
+    assert [row["factor"] for row in rejected] == ([1.0] if selected_rate == 0.5 else [1.0, 0.5])
+    assert all(row["status"] == "outside component characterization" for row in rejected)
+    assert all(row["spatial_energy_out_of_range"] is True for row in rejected)
+    assert selected["status"] == "within modeled junction limit" and selected["board_limit_exceeded"] is False
+    if require_repricing:
+        assert (selected_rate, True, False) in tested and (selected_rate / 2, False, False) in tested
 
 
 def test_floorplan_outline_and_device_positions_change_map():
@@ -170,16 +461,19 @@ def test_hotspot_default_reconciles_final_energy(single_hbm_package_attention):
 
 @pytest.mark.skipif(not hotspot.available(), reason="HotSpot executable is required")
 def test_hotspot_default_leaves_low_junction_budget_unqualified(single_hbm_package_attention, tmp_path, capsys):
-    # 34 C lies within the mesh screen of the 32x32 junction estimate, so the package is solved again on 64x64.
-    single_hbm_package_attention["hardware"]["thermal"] = {"tj_max_c": {"*": 34}}
+    # The routed Gemmini and FPnew logic power puts the 32x32 junction estimate at 39.7 C. A 40 C budget lies
+    # within the mesh screen of that estimate, so the package is solved again on 64x64.
+    single_hbm_package_attention["hardware"]["thermal"] = {"tj_max_c": {"*": 40}}
     design = tmp_path / "design.json"
     design.write_text(json.dumps(single_hbm_package_attention))
     output = tmp_path / "result.json"
-    assert main(["design", str(design), "--json-out", str(output)]) == 2
+    assert main(["design", str(design), "--json-out", str(output)]) == 0
     console = capsys.readouterr()
     assert "Traceback" not in console.out + console.err
     limited = json.loads(output.read_text())
-    assert not limited["results"]["feasible"]
+    assert limited["results"]["feasible"] is None
+    assert limited["constraints"]["feasible"] is None
+    assert not limited["constraints"]["infeasibility_reasons"]
     thermal = limited["constraints"]["thermal"]
     # The 64x64 package solve takes about 133 s of the 180 s assessment budget, so the leakage balance on the
     # refined mesh cannot finish; the design is left unqualified with the reason instead of a solver crash.
@@ -192,7 +486,19 @@ def test_hotspot_default_leaves_low_junction_budget_unqualified(single_hbm_packa
     assert "address space" not in thermal["reason"]
     first, = thermal["mesh_history"]
     assert first["grid"] == [32, 32] and abs(first["margin_c"]) <= _MESH_SCREEN_C
-    assert f"HotSpot thermal   {thermal['status']}" in console.err and thermal["reason"] in console.err
+    assert "Throughput unverified | energy efficiency unverified" in console.out
+    assert f"HotSpot thermal   {thermal['status']}" in console.out and thermal["reason"] in console.out
+
+    from noblewoods.cli import _print_design_result
+
+    # Exercise the console with a separately established hard constraint failure.
+    reason = "package network switch power limit exceeded"
+    limited["results"]["feasible"] = limited["constraints"]["feasible"] = False
+    limited["constraints"]["infeasibility_reasons"] = [reason]
+    _print_design_result(limited)
+    mixed = capsys.readouterr()
+    assert "noblewoods design: infeasible" in mixed.err
+    assert reason in mixed.err and thermal["reason"] in mixed.err
 
 
 @pytest.mark.skipif(not hotspot.available(), reason="HotSpot executable is required")
@@ -233,8 +539,11 @@ def test_inline_null_legacy_density_and_physical_spec_share_the_default():
 
 def test_lateral_hbm_is_bonded_to_interposer_in_carrier_stack():
     package = _package("fabric_hbm_hybrid_cache")
-    stack, _, _ = package.geometry
-    x, y = 0.022, 0.004
+    stack, blocks, _ = package.geometry
+    # Probe the centre of the first HBM base die wherever the floorplan places it beside the logic die.
+    base = next(r for layer in stack.layers for r in layer.regions
+                if r.keys and blocks[r.keys[0]]["die"] == "hbm/0/base")
+    x, y = base.x_m + base.w_m / 2, base.y_m + base.h_m / 2
     attach = stack.layers[1]
     assert attach.name == "interposer_attach"
     assert any(r.material == "oxide" and r.x_m <= x < r.x_m + r.w_m and r.y_m <= y < r.y_m + r.h_m
@@ -243,6 +552,7 @@ def test_lateral_hbm_is_bonded_to_interposer_in_carrier_stack():
     for layer in stack.layers:
         region = next((r for r in layer.regions if r.x_m <= x < r.x_m + r.w_m and r.y_m <= y < r.y_m + r.h_m), None)
         if region is not None and region.keys:
+            assert blocks[region.keys[0]]["die"] == "hbm/0/base"
             assert under_base_um == pytest.approx(package.values["interposer_um"] + package.values["bond_um"]
                                                   + package.values["beol_um"])
             break
@@ -313,6 +623,37 @@ def test_hbm_rail_rows_keep_receiver_on_host_and_charge_base_standby():
     assert sum(row["die"].startswith("hbm/0/die/") for row in blocks.values()) == 4
 
 
+def test_hbm_geometry_requires_the_installed_die_count():
+    package = _package("fabric_hbm")
+    record = package.hw.meta["fabric"]["memory"]["hbm"]
+    density = record["device_organization"]["components_per_instance"]
+    _, blocks, _ = package.geometry
+    assert sum(row["die"].startswith("hbm/0/die/") for row in blocks.values()) == density
+
+    unresolved = _package("fabric_hbm")
+    record = unresolved.hw.meta["fabric"]["memory"]["hbm"]
+    record.pop("device_organization")
+    with pytest.raises(hotspot.StackError, match=r"memory\.hbm: declare the HBM stack die count"):
+        _ = unresolved.geometry
+
+
+@pytest.mark.parametrize("example", ("interposer_25d", "microbump_3d", "hybrid_bond_3d", "chiplets_4x"))
+def test_packaging_comparison_hotspot_geometry_uses_authored_hbm_population(example):
+    from noblewoods.packaging_compare import _design
+
+    path = ROOT / "examples" / "design" / "packaging" / f"{example}.yaml"
+    design = _design(path, "decode", "shared")
+    hardware = design["hardware"]
+    hardware["thermal"] = {**hardware["thermal"], "model": "hotspot"}
+    hw = _load_design_hardware(_hardware(hardware, path.parent))
+    package = PackageThermal(hw, link_die_fraction=hw.meta["thermal_attribution"]["link_die_fraction"])
+    _, blocks, ranks = package.geometry
+    installed_per_rank = hw.meta["fabric"]["memory"]["hbm"]["instances"]
+    memory_dice = [row["die"] for row in blocks.values() if "/hbm/" in f"/{row['die']}" and
+                   "/die/" in row["die"]]
+    assert len(memory_dice) == 12 * installed_per_rank * ranks
+
+
 @pytest.mark.skipif(not hotspot.available(), reason="HotSpot executable is required")
 def test_named_cooler_changes_boundary_and_keeps_all_junctions_at_zero_watts(compact_package_mesh):
     package = _package({"extends": "fabric_hbm", "floorplan": "examples/floorplans/hbm.yaml",
@@ -326,7 +667,7 @@ def test_named_cooler_changes_boundary_and_keeps_all_junctions_at_zero_watts(com
     assert set(result["tj_c"]) == set(result["tj_max_c"])
 
 
-def test_unqualified_graph_cannot_publish_stage_rate():
+def test_assumed_boundary_graph_publishes_stage_rate():
     from types import SimpleNamespace
     from noblewoods.serving import _finish
 
@@ -337,10 +678,10 @@ def test_unqualified_graph_cannot_publish_stage_rate():
              "feasible": True, "infeasibility_reasons": [],
              "constraints": {"thermal": {"status": "counterfactual: thermal policy ignore"}}}
     result = _finish("sequential", [stage], [], 2, {"shared": pool}, {}, ())
-    assert result["results"]["feasible"] is None
-    assert result["results"]["tokens_per_s"] is None
-    assert result["results"]["nominal_tokens_per_s"] == 1
-    assert result["thermal"]["status"] == "unqualified joint schedule"
+    assert result["results"]["feasible"] is True
+    assert result["results"]["tokens_per_s"] is not None
+    assert result["results"]["tokens_per_s"] == 1
+    assert result["thermal"]["status"] == "assumed package boundary"
 
 
 def test_installed_heat_includes_partial_and_fully_idle_packages(monkeypatch):
@@ -378,32 +719,110 @@ def test_shared_clock_search_handles_cold_and_outside_curve_as_distinct_points()
     assert result["clock_search_stop"] == "no qualified clock found within search budget"
 
 
-def test_shared_clock_search_preserves_native_timeout_reason():
+@pytest.mark.parametrize("missing", [[], ["memory.dram.dram_circuit.standby"]], ids=["covered", "uncovered"])
+def test_shared_clock_search_preserves_native_timeout_reason(missing):
+    from types import SimpleNamespace
+
+    from noblewoods.dram_temperature import CLOCK_BUDGET_EXHAUSTED
     from noblewoods.thermal import select_operating_point
+    from noblewoods.thermal_characterization import internal_energy_sweep, price_at_temperature
+
+    hw = _package("fabric_direct_dram").hw
+    sweep, _ = internal_energy_sweep()
+    target = "compute:mxu"
+    reason = "HotSpot did not finish within the remaining assessment time"
 
     def assess(_, factor):
         if factor == 1.0:
-            return {"status": "within modeled junction limit", "board_limit_exceeded": True}
-        return {"status": "qualification budget exhausted", "board_limit_exceeded": False,
-                "reason": "HotSpot did not finish within the remaining assessment time"}
+            return {"status": "within modeled junction limit", "board_limit_exceeded": True,
+                    "logic_temperature_c": {target: sweep["reference_c"]},
+                    "logic_activity_temperature_c": {target: sweep["reference_c"]}}
+        return {"status": CLOCK_BUDGET_EXHAUSTED, "board_limit_exceeded": False,
+                "reason": reason, "dram_energy_missing": missing}
 
     factor, _, result = select_operating_point(lambda x: x, assess, 1.0, floor=None, policy="ignore")
     assert factor == 1.0
     assert result["clock_search_stop"] == "qualification budget exhausted"
     assert result["clock_search"]["tested_factors"] == [1.0, 0.5]
     lower = result["clock_search"]["trials"][-1]
-    assert lower["reason"] == "HotSpot did not finish within the remaining assessment time"
+    assert lower["reason"] == reason
     assert "board_power_w_per_rank" not in lower
+    assert lower.get("dram_energy_missing", []) == missing
+
+    def price(_hardware, options):
+        _, _, detail = select_operating_point(lambda x: x, assess, 1.0, floor=None, policy="ignore",
+                                              pinned=options.get("_clock_trial"))
+        # The evaluator leaves feasibility unresolved after a native clock search timeout.
+        feasible = None if detail.get("clock_search_stop") == CLOCK_BUDGET_EXHAUSTED else True
+        return SimpleNamespace(thermal_detail=detail, clock_domains={}, feasible=feasible)
+
+    report = price_at_temperature(hw, {}, price)
+    assert report.feasible is None
+    repriced = report.thermal_detail
+    assert repriced["clock_domain"]["factor"] == 1.0
+    assert repriced["clock_search_stop"] == "qualification budget exhausted"
+    assert repriced["clock_search"]["tested_factors"] == [1.0, 0.5]
+    assert repriced["clock_search"]["trials"][-1] == lower
+
+
+@pytest.mark.parametrize("missing_factor", [1.0, 0.5, None], ids=["nominal", "lower", "covered"])
+def test_shared_clock_search_requires_hot_dram_rail_coverage(missing_factor):
+    from noblewoods.thermal import select_operating_point
+
+    field = "memory.dram.dram_circuit.standby"
+    status = "unqualified DRAM temperature"
+    tested = []
+
+    def assess(schedule, factor):
+        assert schedule == ("schedule", factor)
+        tested.append(factor)
+        nominal = factor == 1.0
+        return {
+            "status": "over junction limit" if nominal else "within modeled junction limit",
+            "reason": "junction model",
+            "margin_c": -6 if nominal else 8,
+            "board_power_w_per_rank": 200 if nominal else 100,
+            "board_limit_exceeded": nominal,
+            **({"dram_energy_missing": [field]} if factor == missing_factor else {}),
+        }
+
+    def run(factor):
+        return ("schedule", factor)
+
+    factor, schedule, result = select_operating_point(run, assess, run(1.0), floor=None, policy="throttle")
+    assert tested == ([1.0] if missing_factor == 1.0 else [1.0, 0.5])
+    assert result["clock_search"]["tested_factors"] == tested
+    assert factor == (0.5 if missing_factor is None else 1.0)
+    assert schedule == run(factor)
+    assert "clock_search_stop" not in result
+    trials = result["clock_search"]["trials"]
+    if missing_factor is None:
+        assert result["clock_domain"]["binding"] == ["power limit", "thermal limit"]
+        assert trials[-1]["margin_c"] == 8
+    else:
+        assert result["clock_domain"]["binding"] == []
+        assert trials[-1] == {"factor": missing_factor, "status": status, "board_limit_exceeded": None,
+                              "dram_energy_missing": [field]}
+        if missing_factor == 0.5:
+            assert trials[0]["board_limit_exceeded"] is True
+            assert trials[0]["margin_c"] == -6
+            pinned = {"factor": 1.0, "receipts": {}, "unavailable": trials[-1]}
+            _, _, repriced = select_operating_point(run, assess, run(1.0), floor=None, policy="throttle",
+                                                    pinned=pinned)
+            assert repriced["clock_search"]["trials"] == trials
+            assert "clock_search_stop" not in repriced
 
 
 @pytest.mark.skipif(not hotspot.available(), reason="HotSpot executable is required")
 def test_bonded_package_clock_search_scales_enabled_watts_and_idle_inventory(tmp_path, compact_package_mesh):
+    from noblewoods.clock_domains import COMPONENT_PREFIX
     from noblewoods.fixed_plan import capture_product
     from noblewoods.ir import Access, Op, Tensor, Workload
     from noblewoods.run import save_workload
+    from noblewoods.thermal_characterization import internal_energy_sweep, internal_ratio
 
     # A compute-bound bf16 score matmul streams its key from the bonded DRAM.
-    # Its switched power is comparable to the package standby, so the clock sets the draw.
+    # The installed matrix and vector banks also draw power while clocked and idle.
     n = 1024
     query, key, scores = (Tensor(name, cls, n * n * 2, "bf16")
                           for name, cls in (("query", "activation"), ("key", "kv_cache"), ("scores", "activation")))
@@ -412,47 +831,170 @@ def test_bonded_package_clock_search_scales_enabled_watts_and_idle_inventory(tmp
              Access(scores, write_bytes=scores.bytes)), m=n, n=n, k=n)
     model = tmp_path / "scores.json"
     save_workload(Workload("scores", "prefill", 1, n, n, [op]), model)
-    config = {"hardware": {"extends": "fabric_direct_dram"},
+    # The preset leaves the bonded DRAM array and link standby unresolved; the fixture asserts them.
+    config = {"hardware": {"extends": "fabric_direct_dram", "asserted": _bonded_dram_inputs()},
               "workload": {"model": str(model), "precision": dict.fromkeys(
                   ("weights", "activations", "kv_cache", "compute"), "bf16")},
               "placement": [{"class": "kv_cache", "level": "dram"}],
               "options": {"clock_distribution": "charged"}}
 
-    reference = evaluate_config(config)
+    reference = evaluate_config(config, detail=True)
     reference_thermal = reference["constraints"]["thermal"]
     unconstrained, = reference_thermal["clock_search"]["trials"]
     assert unconstrained["factor"] == 1.0 and unconstrained["board_limit_exceeded"] is False
     standby_w = reference_thermal["board_static_w_per_rank"]
     nominal_w = reference_thermal["board_power_w_per_rank"]
-    assert nominal_w - standby_w > standby_w / 2
-    # The board limit lies halfway between the nominal standby and the nominal draw.
+    nominal_step = reference["results"]["step_time_s"]
+    # Keep the cap above nominal standby and below the draw with workload activity.
+    assert 0 < standby_w < nominal_w
     limit_w = config["hardware"]["power_limit_w"] = (standby_w + nominal_w) / 2
 
-    result, plan = capture_product(evaluate_config, config)
+    result, plan = capture_product(evaluate_config, config, detail=True)
     constraints = result["constraints"]
     thermal = constraints["thermal"]
     nominal, selected = thermal["clock_search"]["trials"]
     assert nominal["factor"] == 1.0
     assert nominal["board_power_w_per_rank"] == pytest.approx(nominal_w)
     assert nominal["board_limit_exceeded"] is True
+    # The rejected nominal trial is priced at its own converged temperatures, so apart from the
+    # limit verdict its receipt is the unconstrained evaluation's own trial, exactly.
+    assert nominal["temperature_status"] == "converged"
+    assert {key: value for key, value in nominal.items()
+            if key not in ("board_limit_exceeded", "residual_c", "temperature_status")} == {
+        key: value for key, value in unconstrained.items() if key != "board_limit_exceeded"}
+    assert thermal["clock_search"]["rejected_trial_pricing"] == (
+        "each rejected trial priced at its own converged temperatures")
+    # Crossings are installed hardware sized from the kernels at the nominal clock: the power limit's
+    # clock reduction installs the same lanes as the unconstrained design.
+    assert constraints["clock_domains"]["mapped_crossings"] == reference["constraints"]["clock_domains"]["mapped_crossings"]
+    assert any("lanes" in row for row in constraints["clock_domains"]["mapped_crossings"].values())
     assert selected["factor"] == 0.5
     assert selected["board_limit_exceeded"] is False
     assert selected["board_power_w_per_rank"] <= limit_w
     assert selected["board_static_w_per_rank"] < standby_w
+    evaluation, = plan.evaluations
+    assert evaluation.limits["package.power_limit_w"] == pytest.approx(limit_w - selected["board_power_w_per_rank"])
     assert result["results"]["feasible"] is True
     assert constraints["bytes_moved_by_tier"]["dram"] > 0
 
     step = result["results"]["step_time_s"]
-    assert step == pytest.approx(reference["results"]["step_time_s"] / selected["factor"])
+    nominal_op, = reference["report"]["ops"]
+    selected_op, = result["report"]["ops"]
+    nominal_terms, selected_terms = nominal_op["terms_s"], selected_op["terms_s"]
+    compute_terms = ("compute:mxu", "compute:vpu")
+    # Array issue and vector accumulation serialize. The exposed command FIFO
+    # fills count cycles on their unchanged receivers.
+    fill_terms = (
+        f"{COMPONENT_PREFIX}compute:mxu ↔ controller:sram (control)",
+        f"{COMPONENT_PREFIX}compute:mxu ↔ link:logic_controller_to_bank (descriptor)",
+        f"{COMPONENT_PREFIX}controller:dram ↔ link:logic_controller_to_bank (descriptor)",
+    )
+    for name in compute_terms:
+        assert nominal_terms[name] > 0
+        assert selected_terms[name] == pytest.approx(nominal_terms[name] / selected["factor"], rel=1e-9)
+    for name in (*fill_terms, "memory:dram", "link:dram_attachment"):
+        assert nominal_terms[name] > 0
+        assert selected_terms[name] == pytest.approx(nominal_terms[name], rel=1e-9, abs=0)
+    compute_s = math.fsum(nominal_terms[name] for name in compute_terms)
+    fill_s = math.fsum(nominal_terms[name] for name in fill_terms)
+    assert nominal_step == pytest.approx(compute_s + fill_s, rel=1e-9)
+    assert step == pytest.approx(compute_s / selected["factor"] + fill_s, rel=1e-9)
+    standby_terms = ("static", "clock:")
+    _, curve = internal_energy_sweep()
+    ratio_per_c = max(abs(right - left) / (hi - lo) for (lo, left), (hi, right) in zip(curve, curve[1:]))
+
+    def checked_activity_ratio(heat, key, priced_name):
+        ratio = heat["logic_energy"]["internal_energy_ratio"][priced_name]
+        activity_samples = heat["logic_activity_temperature_samples"][key]
+        solved_ratio = max(math.fsum(weight * internal_ratio(curve, t) for weight, t in group)
+                           for group in activity_samples)
+        tolerance_c = heat["component_service_feedback"]["tolerance_c"]
+        assert ratio == pytest.approx(solved_ratio, rel=0, abs=ratio_per_c * tolerance_c)
+        return ratio
+
+    for report, factor in ((reference, unconstrained["factor"]), (result, selected["factor"])):
+        logic = report["hardware"]["logic"]
+        operating = report["constraints"]
+        ledger = operating["energy_j_per_rank"]
+        elapsed = report["results"]["step_time_s"]
+        heat = operating["thermal"]
+        feedback = heat["component_service_feedback"]
+        assert feedback["status"] == "converged"
+        temperatures = feedback["used_temperature_c"]
+        bank_clocks = []
+        for unit in ("mxu", "vpu"):
+            rated_idle_w = logic["powered_idle_w"][unit]
+            share = logic["powered_idle_internal_fraction"][unit]
+            assert rated_idle_w > 0 and 0 < share < 1
+            site_ratios = [internal_ratio(curve, value) for name, value in temperatures.items()
+                           if name.startswith(f"idle:{unit}:site:")]
+            assert site_ratios
+            ratio = math.fsum(site_ratios) / len(site_ratios)
+            clock_w = rated_idle_w * (1 - share + share * ratio) * factor
+            clock_j = ledger[f"clock:{unit}"]
+            assert clock_j == pytest.approx(clock_w * elapsed)
+            bank_clocks.append(clock_j)
+        standby_j = math.fsum(j for name, j in ledger.items() if name.startswith(standby_terms))
+        activity_j = math.fsum(j for name, j in ledger.items() if not name.startswith(standby_terms))
+        assert activity_j > 0
+        # At nominal clock, workload activity alone is large relative to
+        # standby with the measured bank clock energy removed.
+        if factor == unconstrained["factor"]:
+            assert activity_j > (standby_j - math.fsum(bank_clocks)) / 2
+        # Every score accumulates n products. The routed energy per MAC
+        # therefore bounds the active array joules before any weight movement.
+        mesh = logic["matrix"]["meshes"]["bf16"]
+        mac_ratio = checked_activity_ratio(heat, "compute:mxu", "mxu")
+        mac_pj = mesh["energy_pj_per_mac"] + mesh["internal_pj_per_mac"] * (mac_ratio - 1)
+        assert ledger["compute:mxu"] >= n ** 3 * mac_pj * 1e-12 * (1 - 1e-9)
+        # Only the active package incurs work. The board cap checks that package
+        # and the idle packages, whose clock power uses the routed reference.
+        active_standby_w = heat["max_active_static_w"]
+        idle_w = heat["max_idle_static_w"]
+        idle_package, = (row for row in heat["package_occupancy"] if row["active_ranks_per_package"] == 0)
+        idle_clock_w = idle_package["idle_bank_clock_w_per_package"]
+        assert idle_clock_w == pytest.approx(factor * math.fsum(logic["powered_idle_w"].values()), rel=1e-9)
+        assert 0 < idle_clock_w < idle_w
+        assert standby_j == pytest.approx(active_standby_w * elapsed)
+        assert heat["board_static_w_per_rank"] == pytest.approx(max(active_standby_w, idle_w))
+        assert heat["board_power_w_per_rank"] == pytest.approx(max((standby_j + activity_j) / elapsed, idle_w))
     crossings = constraints["clock_domains"]["crossings"]
     fifo = [row for row in crossings if "enabled_dynamic_w" in row]
     assert fifo
     reference_fifo = [row for row in reference["constraints"]["clock_domains"]["crossings"] if "enabled_dynamic_w" in row]
     assert len(reference_fifo) == len(fifo)
+    # The two standby clock gates scale with their combined endpoint edge rate.
+    # Normalize the internal share to a common host temperature first.
+    nominal_ghz, selected_ghz = (
+        {name: member["effective_ghz"] for domain in report["constraints"]["clock_domains"]["domains"].values()
+         for name, member in domain["members"].items()}
+        for report in (reference, result)
+    )
+    assert selected_ghz["device:dram"] == nominal_ghz["device:dram"]
+    assert selected_ghz["link:dram_attachment"] == nominal_ghz["link:dram_attachment"]
+    for name in compute_terms:
+        assert selected_ghz[name] == pytest.approx(nominal_ghz[name] * selected["factor"], rel=1e-9)
+
+    def at_temperature(row, report):
+        component = row.get("component") or COMPONENT_PREFIX + " ↔ ".join(row["endpoints"])
+        heat = report["constraints"]["thermal"]
+        feedback = heat["component_service_feedback"]
+        assert feedback["status"] == "converged"
+        ratio = checked_activity_ratio(heat, component, component)
+        share = row["idle_clock_internal_fraction"]
+        assert 0 < share < 1
+        return 1 - share + share * ratio
+
+    frequencies = [{member: clock["effective_ghz"] for domain in point["domains"].values()
+                    for member, clock in domain["members"].items()}
+                   for point in (constraints["clock_domains"], reference["constraints"]["clock_domains"])]
     for row, at_nominal in zip(fifo, reference_fifo, strict=True):
         assert row["endpoints"] == at_nominal["endpoints"]
         assert at_nominal["enabled_dynamic_w"] > 0
-        assert row["enabled_dynamic_w"] == pytest.approx(at_nominal["enabled_dynamic_w"] * selected["factor"])
+        assert row["idle_clock_internal_fraction"] == at_nominal["idle_clock_internal_fraction"]
+        crossing_rate, nominal_rate = (sum(clock[port] for port in row["endpoints"]) for clock in frequencies)
+        assert row["enabled_dynamic_w"] / at_temperature(row, result) == pytest.approx(
+            at_nominal["enabled_dynamic_w"] / at_temperature(at_nominal, reference) * crossing_rate / nominal_rate)
         assert row["enabled_energy_j_per_rank"] == pytest.approx((row["enabled_dynamic_w"] + row["leakage_w"]) * step)
     occupancy = {row["active_ranks_per_package"]: row for row in thermal["package_occupancy"]}
     assert occupancy[1]["packages"] == 1
@@ -478,6 +1020,48 @@ def test_bonded_package_clock_search_scales_enabled_watts_and_idle_inventory(tmp
     assert (replay_clocks["distribution"]["charged_energy"]
             == constraints["clock_domains"]["distribution"]["charged_energy"])
 
+    from noblewoods.thermal_stack import explicit_package_plates
+
+    package = _package(config["hardware"])
+    stack, blocks, _ = package.geometry
+    plates, _ = explicit_package_plates(stack)
+    dram_die = max((die for die in thermal["tj_c"] if die.startswith("dram/")),
+                   key=lambda die: reference_thermal["tj_c"][die])
+
+    def native_peak(power, rows, cols):
+        direct = hotspot.steady_state(replace(plates, grid_rows=rows, grid_cols=cols), power, keep_grid=True)
+        # Enumerate intersecting native grid cells independently of the reported junction reduction.
+        dx, dy = plates.width_m / cols, plates.height_m / rows
+        return max(temperature
+                   for layer, grid in zip(plates.layers, direct["grid_c"])
+                   for region in layer.regions if region.power and blocks[region.power]["die"] == dram_die
+                   for i, row in enumerate(reversed(grid))
+                   for j, temperature in enumerate(row)
+                   if min((j + 1) * dx, region.x_m + region.w_m) - max(j * dx, region.x_m) > math.ulp(dx)
+                   and min((i + 1) * dy, region.y_m + region.h_m) - max(i * dy, region.y_m) > math.ulp(dy))
+
+    # Measure both operating points on the first refined mesh used near a junction limit.
+    # Select a limit between those native results and remove the electrical cap.
+    refined = (2 * plates.grid_rows, 2 * plates.grid_cols)
+    hot = native_peak(reference_thermal["power_on_stack_w"], *refined)
+    cool = native_peak(thermal["power_on_stack_w"], *refined)
+    assert cool < hot, (cool, hot)
+    junction_limit = (hot + cool) / 2
+    config["hardware"] = {"extends": "fabric_direct_dram", "asserted": _bonded_dram_inputs(),
+                          "thermal": {"policy": "throttle", "tj_max_c": {dram_die: junction_limit}}}
+    junction_result = evaluate_config(config)
+    thermal_cap = junction_result["constraints"]["thermal"]
+    trials = thermal_cap["clock_search"]["trials"]
+    assert "thermal limit" in thermal_cap["clock_domain"]["binding"], (hot, cool, trials)
+    assert trials[0]["margin_c"] < 0
+    assert junction_result["results"]["feasible"] is True, trials
+    assert thermal_cap["status"] == "within modeled junction limit"
+    assert thermal_cap["clock_domain"]["factor"] < 1.0
+    assert thermal_cap["limiting"] == dram_die
+    peak = native_peak(thermal_cap["power_on_stack_w"], *thermal_cap["grid"])
+    assert peak == pytest.approx(thermal_cap["tj_c"][dram_die], abs=0.02)
+    assert peak <= junction_limit + 0.02
+
 
 @pytest.mark.skipif(not hotspot.available(), reason="HotSpot executable is required")
 def test_cold_board_power_checks_actual_leakage_before_refusing(tmp_path, monkeypatch, capsys, compact_package_mesh):
@@ -488,7 +1072,7 @@ def test_cold_board_power_checks_actual_leakage_before_refusing(tmp_path, monkey
     path = ROOT / "examples/design/causal_attention.yaml"
     config = load_yaml(path)
     config["workload"]["model"] = str(path.with_suffix(".json"))
-    config["hardware"] = {"extends": "fabric_hbm", "thermal": {"ambient_c": 26.0}}
+    config["hardware"] = _scoped({"extends": "fabric_hbm", "thermal": {"ambient_c": 26.0}}, network=True)
     control = evaluate_config(config)["constraints"]["thermal"]["board_power_w_per_rank"]
     config["hardware"]["power_limit_w"] = control + 0.02
     result = evaluate_config(config)
@@ -711,26 +1295,65 @@ def test_budget_exhaustion_has_its_own_unqualified_status(monkeypatch):
     assert result["grid_evaluations"] == 0
 
 
-def test_serving_adapter_heat_already_charged_to_idle_ranks_is_counted_once():
+@pytest.mark.parametrize(("thermal", "durations"), (
+    ({"status": "within modeled junction limit", "energy_balance": {"installed_idle_adapter_j": 2.0}}, (1.0,)),
+    ({"installed_idle": {"adapter_power_w": 2.0}}, (1.0,)),
+    ({"installed_idle": {"adapter_power_w": 2.0}}, (1.0, 2.0)),
+))
+def test_serving_adapter_heat_already_charged_to_idle_ranks_is_counted_once(thermal, durations):
     from types import SimpleNamespace
     from noblewoods.serving import _finish
 
     hw = _package("fabric_hbm_in_package").hw
     hw = replace(hw, system=replace(hw.system, chips=2), meta={**hw.meta, "serving_adapter_idle_w": {"edge": 2.0}})
     pool = SimpleNamespace(hardware=hw, replicas=1)
-    stage = {"name": "call", "pool": "shared", "phase": "decode", "calls_per_request": 1.0,
-             "service_seconds_per_request": 1.0, "energy_j_per_request": 4.0, "active_ranks": 1,
+    elapsed = sum(durations)
+    adapter_j = 2.0 * hw.system.chips * elapsed
+    stage = {"name": "call", "pool": "shared", "phase": "decode", "calls_per_request": len(durations),
+             "seconds_per_call": durations[0], "service_seconds_per_request": elapsed,
+             "energy_j_per_request": adapter_j, "active_ranks": 1,
              "feasible": True, "infeasibility_reasons": [],
-             "constraints": {"energy_j_per_rank": {"static:serving_adapter:edge": 2.0},
-                             "thermal": {"status": "within modeled junction limit",
-                                         "energy_balance": {"installed_idle_adapter_j": 2.0}}}}
+             "constraints": {"energy_j_per_rank": {"static:serving_adapter:edge": 2.0}, "thermal": thermal}}
     out = _finish("sequential", [stage], [], 1, {"shared": pool}, {}, ())
-    assert out["results"]["energy_j_per_request"] == 4.0
-    assert out["placed_adapter_idle"]["shared"]["in_stage_energy_j_per_request"] == 4.0
+    assert out["results"]["energy_j_per_request"] == adapter_j
+    assert out["placed_adapter_idle"]["shared"]["in_stage_energy_j_per_request"] == adapter_j
     combined = _finish("sequential", [stage], [], 1, {"shared": pool}, {}, (),
                        adapter_idle_in_stages={"shared": 2.5})
-    assert combined["results"]["energy_j_per_request"] == 5.5
+    assert combined["results"]["energy_j_per_request"] == 2 * adapter_j - 2.5
     assert combined["placed_adapter_idle"]["shared"]["in_stage_energy_j_per_request"] == 2.5
+
+
+def test_electrical_serving_charges_spare_clock_and_adapter_once():
+    from types import SimpleNamespace
+
+    from noblewoods.evaluate import evaluate
+    from noblewoods.ir import Op
+    from noblewoods.serving import _finish
+    from test_evaluate_helpers import toy_hw, wl_of
+
+    hw = toy_hw()
+    unit = replace(hw.unit("vpu"), clock_pj_per_cycle=2000.0, leakage_w=1.0)
+    hw = replace(hw, system=replace(hw.system, chips=2), compute=[hw.unit("mxu"), unit])
+    workload = wl_of([Op("sum", "vector", "decode", 256, "fp32", vector_ops={"add": 256})])
+    options = {"exclude_terms": ("thermal",)}
+    baseline = evaluate(hw, workload, **options)
+    hw = replace(hw, meta={**hw.meta, "serving_adapter_idle_w": {"edge": 2.0}})
+    report = evaluate(hw, workload, **options)
+    seconds = report.step_time_s
+    assert seconds == baseline.step_time_s
+    spare = report.thermal_detail["installed_idle"]
+    assert spare["idle_rank_slots"] == 1
+    assert spare["power_w"] == pytest.approx(5.0)
+    assert spare["energy_j"] == pytest.approx(5.0 * seconds, rel=1e-12, abs=0)
+    stage = {"name": "call", "pool": "shared", "phase": "decode", "calls_per_request": 1.0,
+             "service_seconds_per_request": seconds, "energy_j_per_request": report.system_energy_j,
+             "active_ranks": report.chips, "feasible": True, "infeasibility_reasons": [],
+             "constraints": {"energy_j_per_rank": report.energy_by_component, "thermal": report.thermal_detail}}
+    out = _finish("sequential", [stage], [], 1, {"shared": SimpleNamespace(hardware=hw, replicas=1)}, {}, ())
+    included = out["placed_adapter_idle"]["shared"]["in_stage_energy_j_per_request"]
+    assert included == pytest.approx(4.0 * seconds, rel=1e-12, abs=0)
+    assert out["results"]["energy_j_per_request"] == pytest.approx(
+        baseline.system_energy_j + 4.0 * seconds, rel=1e-12, abs=0)
 
 
 def test_reticle_envelope_bounds_a_conductively_coupled_two_node_case():
@@ -795,12 +1418,16 @@ def test_partial_package_default_charges_installed_idle_to_delivered_efficiency(
     config["workload"]["model"] = str(CAUSAL_ATTENTION.with_suffix(".json"))
     # One interposer still has both active and idle rank placements. A second
     # interposer would exercise a separate, fully idle package boundary.
-    config["hardware"] = {"extends": "fabric_hbm_in_package", "system": {"packages": 1, "between": None}}
+    config["hardware"] = _scoped({"extends": "fabric_hbm_in_package", "system": {"packages": 1, "between": None}})
     result = evaluate_config(config, detail=True)
     thermal = result["constraints"]["thermal"]
     ledger = thermal["energy_balance"]
     report = result["report"]
-    assert thermal["grid"] == [32, 32]
+    # Two ranks with shoreline HBM landings make a near-square package; its explicit plates set the grid.
+    from noblewoods.thermal_stack import explicit_package_plates
+
+    plates, _ = explicit_package_plates(_package(config["hardware"]).geometry[0])
+    assert thermal["grid"] == [plates.grid_rows, plates.grid_cols]
     assert thermal["active_package_ranks"] == 1 and thermal["package_ranks"] == 2
     occupancy, = thermal["package_occupancy"]
     assert occupancy["packages"] == occupancy["active_ranks_per_package"] == 1
@@ -831,7 +1458,7 @@ def test_growing_decode_heat_bound_on_production_mesh():
     )
     reports = [
         SimpleNamespace(seq_len=context, step_time_s=trace[0], chips=1, feasible=True,
-                        thermal_policy="enforce", metric_coverage={}, options={}, thermal_detail={},
+                        throttle_factor=1.0, thermal_policy="enforce", metric_coverage={}, options={}, thermal_detail={},
                         power_limit_w=hw.package.power_limit_w, _scheduled_heat=lambda trace=trace: trace)
         for context, trace in enumerate(traces, start=6)
     ]
@@ -875,6 +1502,87 @@ def test_growing_decode_heat_bound_on_production_mesh():
 
 
 @pytest.mark.skipif(not hotspot.available(), reason="HotSpot executable is required")
+def test_growing_decode_prices_leakage_at_the_request_mean_temperature():
+    from types import SimpleNamespace
+
+    from noblewoods.serving_thermal import CYCLE_ENERGY_BASIS, qualify_growing_decode
+    from noblewoods.thermal import assessment_budget
+
+    hw = _package("fabric_hbm").hw
+    logic = f"compute:{hw.compute[0].name}"
+    hbm = f"memory:{next(level.name for level in hw.memory if level.dram_timing)}"
+    idle = {f"static:{logic}": 1.0, f"static:{hbm}": 8.0}
+    solver = PackageThermal(hw, active_ranks=1, link_die_fraction=None)
+
+    def solve(power):
+        solver.budget = assessment_budget()
+        result = solver.assess(power)
+        assert result["status"] == "within modeled junction limit", result
+        return result["installed_mapped_power_w"]
+
+    def call(context, seconds, dynamic_w, off_map_j):
+        # Each call's isolated ledger is its own steady solve plus energy drawn outside the placed map.
+        steady = {**idle, **{name: watts for name, watts in dynamic_w.items()}}
+        placed_w = solve(steady)
+        trace = (seconds, [(0, seconds, {name: watts * seconds for name, watts in dynamic_w.items()})], idle)
+
+        def scheduled():
+            return trace
+
+        scheduled.steady_power = lambda: dict(steady)
+        return SimpleNamespace(
+            seq_len=context, step_time_s=seconds, chips=1, feasible=True, throttle_factor=1.0,
+            thermal_policy="enforce", metric_coverage={}, options={}, power_limit_w=hw.package.power_limit_w,
+            system_energy_j=placed_w * seconds + off_map_j, _scheduled_heat=scheduled,
+            thermal_detail={"installed_mapped_power_w": placed_w, "energy_balance": {"stage_interval_s": seconds}})
+
+    pool = SimpleNamespace(hardware=hw)
+    # Identical calls: the mean map is each call's map, so the cycle reproduces the isolated ledger.
+    same = [call(6, 1e-6, {logic: 2.0}, 3e-7), call(7, 1e-6, {logic: 2.0}, 3e-7)]
+    result = qualify_growing_decode(pool, same, 2e-6)
+    assert result["status"] == "within modeled junction limit", result
+    assert "request_energy_unavailable_reason" not in result
+    energy = result["request_energy"]
+    assert energy["basis"] == CYCLE_ENERGY_BASIS and energy["classification"] == "estimate"
+    isolated = sum(report.system_energy_j for report in same)
+    assert energy["isolated_energy_j"] == pytest.approx(isolated, rel=1e-12)
+    assert energy["energy_j_per_request"] == pytest.approx(isolated, rel=1e-6)
+    assert energy["leakage_change_j"] == pytest.approx(0.0, abs=1e-6 * isolated)
+    assert energy["energy_j_per_request"] <= energy["upper_bound_j"]
+
+    from noblewoods.serving_thermal import cycle_request_energy
+
+    unavailable, reason = cycle_request_energy(solver, same, 3e-6, {})
+    assert unavailable is None and "request interval" in reason
+
+    # Unequal calls: the off-map energy is kept, the placed heat is solved once at the mean map,
+    # and the result lies between the hotter call's and the cooler call's steady leakage pricing.
+    mixed = [call(6, 1e-6, {logic: 0.5}, 2e-7), call(7, 3e-6, {logic: 6.0, hbm: 2.0}, 5e-7)]
+    result = qualify_growing_decode(pool, mixed, 4e-6)
+    energy = result["request_energy"]
+    mean = {**idle, logic: (0.5 * 1e-6 + 6.0 * 3e-6) / 4e-6, hbm: 2.0 * 3e-6 / 4e-6}
+    cycle_w = solve(mean)
+    placed_j = sum(report.thermal_detail["installed_mapped_power_w"] * report.step_time_s for report in mixed)
+    assert energy["mean_map_installed_power_w"] == pytest.approx(cycle_w, rel=1e-9)
+    assert energy["isolated_placed_heat_j"] == pytest.approx(placed_j, rel=1e-12)
+    # These calls were solved on the same installation, so the re-solved isolated heat is the ledger's.
+    assert energy["resolved_isolated_heat_j"] == pytest.approx(placed_j, rel=1e-9)
+    assert energy["energy_j_per_request"] == pytest.approx(7e-7 + cycle_w * 4e-6, rel=1e-9)
+    cool, hot = (solve({**idle, **dynamic}) - sum(dynamic.values())
+                 for dynamic in ({logic: 0.5}, {logic: 6.0, hbm: 2.0}))
+    standby_w = cycle_w - mean[logic] - mean[hbm]
+    assert cool <= standby_w <= hot
+    assert energy["energy_j_per_request"] <= energy["upper_bound_j"]
+
+    # A call whose steady map was not retained keeps the request energy unavailable.
+    del mixed[0]._scheduled_heat.steady_power
+    missing = qualify_growing_decode(pool, mixed, 4e-6)
+    assert "request_energy" not in missing
+    assert "leakage over the repeated thermal cycle" in missing["request_energy_unavailable_reason"]
+    assert "placed steady heat map" in missing["request_energy_unavailable_reason"]
+
+
+@pytest.mark.skipif(not hotspot.available(), reason="HotSpot executable is required")
 def test_affine_repricing_refuses_before_starting_hotspot(monkeypatch):
     from noblewoods.evaluate import evaluate
     from noblewoods.fixed_plan import EvaluationPlan, PlanUse, ReplayUnavailable
@@ -887,3 +1595,26 @@ def test_affine_repricing_refuses_before_starting_hotspot(monkeypatch):
     monkeypatch.setattr(hotspot, "steady_state", lambda *_args, **_kw: pytest.fail("solver must not run"))
     with pytest.raises(ReplayUnavailable, match="affine rate replay cannot certify"):
         evaluate(hw, workload, **options, _fixed_plan=use)
+
+
+def test_striped_wafer_bounds_whole_banks_and_preserves_gateway_heat():
+    from noblewoods.thermal_wafer import WaferThermal
+
+    hw = _package("fabric_wafer_sram").hw
+    wafer = WaferThermal(hw, active_ranks=1, link_die_fraction=1.0)
+    gateway = wafer.stitch["gateway"]
+    wafer.stitch = {**wafer.stitch, "compute_banks_per_region": 2,
+                    "reticles": [row for row in wafer.stitch["reticles"]
+                                 if f"wafer_region_{row['row']}_{row['column']}" == gateway]}
+    wafer.zones = {gateway: {**wafer.zones[gateway], "inlet_c": 30.0,
+                             "area_resistance_k_mm2_per_w": wafer.stitch["area_mm2_per_region"]}}
+    hw.meta["fabric"]["memory"]["sram"]["banks_per_wafer_region"] = 3
+    power = {"static:memory:sram": 1, "static:compute:mxu": 1, "collective:between": 2}
+    result = wafer.assess(power)
+    terms = result["reticle_power_w"][gateway]
+    peak = terms["static:memory:sram"] * 2 / 3 + terms["static:compute:mxu"] / 2 + 2
+    assert result["junction_temperature_upper_c"] == pytest.approx(30 + 2 * peak)
+    wafer.zones[gateway]["source_tiles_per_reticle"] = "compute_banks"
+    concentrated = wafer.assess(power)
+    assert result["reticle_power_w"] == concentrated["reticle_power_w"]
+    assert concentrated["junction_temperature_upper_c"] == pytest.approx(30 + 2 * sum(terms.values()))

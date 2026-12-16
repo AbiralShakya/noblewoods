@@ -6,9 +6,11 @@ from hashlib import sha256
 import json
 import warnings
 
-from noblewoods.fixed_plan import ReplayUnavailable, capture_product
+from noblewoods.fixed_plan import ReplayUnavailable, _capture_product
 from noblewoods.mappers.base import CapacityError, EvaluationError, reservation_bytes
 from noblewoods.range_inputs import range_options
+from noblewoods.range_projection import reconciles, serving_projection, unavailable_projection
+from noblewoods.thermal import sram_temperature_status
 from noblewoods.range_resolve import perturb, resolve_terms
 
 
@@ -26,6 +28,8 @@ _MISSING_MODELS = {
     "buffered_router": "An alternative routed pipeline is not yet characterized.",
     "software_dispatch": "Kernel launch, eager execution and other software overhead belong to software-stack diagnostics.",
 }
+
+_REPLAY_ERRORS = (CapacityError, ReplayUnavailable, EvaluationError, ValueError, OverflowError)
 
 
 def capture_estimate(call, data, root, detail, *, nominal=None, inputs=None, retain_links=False, retain_defaults=False):
@@ -46,7 +50,7 @@ def capture_estimate(call, data, root, detail, *, nominal=None, inputs=None, ret
         # Keep a single validated interpretation of the external term file
         # through baseline and replay. The public options retain the file name.
         data = {**data, "options": {**options, "estimate_range": {**raw, "terms": [{"id": term.id} for term in supplied]}}}
-    result, plan = capture_product(call, data, root, detail, observe=True, retain_if=retain, inputs=inputs)
+    result, plan = _capture_product(call, data, root, detail, observe=True, retain_if=retain, inputs=inputs)
     plan.args = (data, root, False)
     mandatory = any(entry.term.target["kind"] == "controller_scenarios" for entry in active)
     return result, ((plan, active, excluded, latency) if enabled or mandatory or retain_links or retain_defaults else None)
@@ -100,7 +104,13 @@ def _simulation(result):
         return None
     simulation = result["simulation"]
     if "unverified" in (simulation.get("feasibility_status"), simulation.get("precision_status")):
-        reasons = (*simulation.get("unverified_reasons", ()), *simulation.get("precision_reasons", ()))
+        if qualification := sram_temperature_status((simulation,)):
+            return {"status": "unavailable", "reason": "A sampled profile has unqualified SRAM service.",
+                    **qualification, **{key: simulation[key] for key in (
+                        "feasibility_status", "infeasibility_reasons", "unverified_reasons", "precision_reasons")
+                        if key in simulation}}
+        reasons = (*simulation.get("infeasibility_reasons", ()), *simulation.get("unverified_reasons", ()),
+                   *simulation.get("precision_reasons", ()))
         return {"status": "unavailable", "reason": " ".join(reasons)}
     return {"status": "evaluated", "best": simulation["best"], "profiled_shapes": simulation["profiled_shapes"],
             "candidates": simulation["candidates"],
@@ -210,6 +220,11 @@ def _omissions(result, hardware, observations, entries, enabled):
         if report.memory_completion:
             missing.update({prefix + field: reason(field)
                             for field in report.memory_completion["missing"]})
+        tiers = exposed.meta.get("fabric", {}).get("memory", {})
+        for level in report.levels:
+            if level.bytes_moved:
+                missing.update({prefix + field: explanation for field, explanation in
+                                tiers.get(level.name, {}).get("unresolved_reasons", {}).items()})
     for row in result.get("transfers", ()):
         if not row["calls_per_request"] or not row["messages_per_call"]:
             continue
@@ -241,6 +256,7 @@ def _point(result, hardware, observations, identity, enabled, clears=(), entries
     state = "infeasible" if raw["feasible"] is False else "incomplete" if uncertain or omissions or (
         simulation and simulation["status"] != "evaluated") else "complete"
     point = {"status": state, "feasible": raw["feasible"],
+            **sram_temperature_status((raw,)),
             "infeasibility_reasons": result.get("constraints", raw).get("infeasibility_reasons", []),
             "metrics": metrics, "plan_id": identity, "operating_points": _clocks(observations),
             "reservations": _reservations(hardware, observations), "simulation": simulation,
@@ -318,10 +334,70 @@ def _local_costs(result, observations):
     return rows, credit_paths
 
 
+def _projection_evaluation(number, kind, identity, observations, values):
+    basis = [(hw.name, weight, report.effective_clock_ghz) for hw, weight, report, profile in observations
+             if profile is None]
+    return {"id": number, "kind": kind, "plan_id": identity,
+            "physical_calls": len(basis),
+            "call_basis_id": sha256(json.dumps(basis, sort_keys=True).encode()).hexdigest(),
+            "rank_pricing": "fresh" if kind == "fixed_plan_replay" else "captured",
+            "priced_values": dict(values)}
+
+
+def _resolved_fields(hardware):
+    return [f"pools.{pool}.{field}" if pool is not None else field for pool, hw in hardware.items()
+            for field in hw.meta.get("range_resolved_missing", ())]
+
+
+def _replayed_projection(plan, entries, endpoint, point, captured_result, baseline, number, enabled):
+    observations, evaluation = [], None
+    captured = baseline["evaluation"]
+    identity = captured["plan_id"]
+    values = {name: value for name, value in point["values"].items() if value}
+    try:
+        hardware, links = perturb(plan, entries, endpoint) if values else ({}, {})
+        with warnings.catch_warnings(record=True):
+            priced = plan.replay(hardware=hardware, links=links, view="fixed_clock", observations=observations,
+                                 reprice_unchanged=True)
+        evaluation = _projection_evaluation(number, "fixed_plan_replay", identity, observations, values)
+        if _plan_identity(observations) != identity:
+            raise ReplayUnavailable("Independent replay changed the captured residency, kernels or tile geometry.")
+        if evaluation["call_basis_id"] != captured["call_basis_id"]:
+            raise ReplayUnavailable("Independent replay changed the captured physical call weights or operating clocks.")
+        clears = _resolved_fields(hardware)
+        replayed = _point(priced, {**plan.hardware, **hardware}, observations, identity, enabled, clears, entries)
+        if replayed.get("sram_temperature_failures"):
+            return unavailable_projection(replayed, evaluation)
+        if (replayed["feasible"] is not point["feasible"]
+                or (replayed["metrics"]["tokens_per_s"] is None) != (point["metrics"]["tokens_per_s"] is None)):
+            raise ReplayUnavailable("Independent replay differs from the named arm's qualification state.")
+        projection = serving_projection(priced, replayed, evaluation, captured_result=captured_result,
+                                        resolved_fields=clears)
+        if values or projection["status"] != "projected":
+            return projection
+
+        def physical_calls(rows):
+            return [(hw.name, calls, report.effective_clock_ghz, report.step_time_s, report.energy_by_component)
+                    for hw, calls, report, profile in rows
+                    if profile is None]
+
+        if (baseline["status"] != "projected"
+                or projection["qualification_status"] != baseline["qualification_status"]
+                or not reconciles(physical_calls(plan.observations), physical_calls(observations)) or
+                not all(reconciles(baseline[field], projection[field]) for field in
+                        ("basis", "token_kind", "tokens", "interval_s", "energy_j", "ledger", "metrics"))):
+            raise ReplayUnavailable("Independent replay does not reconcile with the equivalent captured schedule.")
+        evaluation["equivalent_to"] = "optimistic"
+        return projection
+    except _REPLAY_ERRORS as exc:
+        return unavailable_projection(point, evaluation, str(exc))
+
+
 def estimate_range(result, plan, active, excluded, enabled):
     identity = _plan_identity(plan.observations)
     optimistic = _point(result, plan.hardware, plan.observations, identity, enabled)
     scenarios, local, probes = {}, {}, {}
+    serving = result.get("kind") == "serving_graph"
     evaluations = 0
 
     def replay(entries, point):
@@ -347,28 +423,25 @@ def estimate_range(result, plan, active, excluded, enabled):
                 priced = plan.replay(hardware=hardware, links=links, view="fixed_clock", observations=observations)
             if _plan_identity(observations) != identity:
                 raise ReplayUnavailable("retimed call changed the captured residency, kernel membership or tile geometry")
-            def scoped(pool, field):
-                return f"pools.{pool}.{field}" if pool is not None else field
-
-            clears = [scoped(pool, field) for pool, hw in hardware.items()
-                      for field in hw.meta.get("range_resolved_missing", ())]
+            clears = _resolved_fields(hardware)
             scenario = _point(priced, {**plan.hardware, **hardware}, observations, identity, enabled, clears, entries)
             if caught:
                 from noblewoods.design import _host_process_warning
 
                 scenario["diagnostics"] = list(dict.fromkeys(str(item.message) for item in caught
                                                              if not _host_process_warning(item)))
-            accounting, credits = _local_costs(priced, observations)
+            accounting, credits = ({}, []) if scenario.get("sram_temperature_failures") else _local_costs(
+                priced, observations)
             from noblewoods.design import _check_finite_numbers
 
             _check_finite_numbers(scenario, "estimate_range")
             _check_finite_numbers(accounting, "estimate_range.terms")
             scenario["credit_events"] = credits
-            if links:
+            if links and not scenario.get("sram_temperature_failures"):
                 scenario["serving_wire"] = [{key: row[key] for key in (
                     "link", "source_pool", "target_pool", "overlap", "link_seconds_per_request", "wire_hold_s_per_request",
                     "wire_completion_delay_s_per_request") if key in row} for row in priced["transfers"]]
-        except (CapacityError, ReplayUnavailable, EvaluationError, ValueError, OverflowError) as exc:
+        except _REPLAY_ERRORS as exc:
             state = "infeasible" if isinstance(exc, CapacityError) else "unavailable"
             scenario = {"status": state, "feasible": False if state == "infeasible" else None,
                         "infeasibility_reasons": [str(exc)], "metrics": dict.fromkeys(_METRICS),
@@ -424,6 +497,20 @@ def estimate_range(result, plan, active, excluded, enabled):
             low, high = sorted(endpoints.values())
             controller_range = {"controller_elapsed_s": {"low": low, "high": high, "endpoints_s": endpoints,
                                 "scope": "conditional controller scenarios"}}
+
+    if serving:
+        captured = _projection_evaluation(0, "captured_schedule", identity, plan.observations, ())
+        baseline = serving_projection(result, optimistic, captured)
+        optimistic["nominal_projection"] = baseline
+        for number, (scenario, endpoint) in enumerate(zip(scenarios.values(), points), start=1):
+            if scenario.get("sram_temperature_failures"):
+                projection = unavailable_projection(scenario, None)
+            elif scenario["status"] in {"infeasible", "unavailable"}:
+                reason = next(iter(scenario["infeasibility_reasons"]), "Serving schedule qualification failed.")
+                projection = unavailable_projection(scenario, None, reason)
+            else:
+                projection = _replayed_projection(plan, active, endpoint, scenario, result, baseline, number, enabled)
+            scenario["nominal_projection"] = projection
 
     return {"optimistic": optimistic, **scenarios, **controller_range, "terms": local, "units": _METRICS,
             "excluded_terms": [{**asdict(entry.term), "disabled_by": entry.disabled_by} for entry in excluded], "replays": evaluations,

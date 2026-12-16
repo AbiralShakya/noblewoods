@@ -1,7 +1,15 @@
 name: two_rank_wire
 tech: 45nm
 compute:
-  - {name: scalar, kind: vector, freq_ghz: 1, flops_per_cycle: 1, executes: [vector]}
+  - name: scalar
+    kind: vector
+    freq_ghz: 1
+    flops_per_cycle: 1
+    executes: [vector]
+    leakage_w: 0.00084
+    assumptions:
+      leakage_w: >-
+        45 nm estimate. One routed Nangate45 single-lane FP32 FPnew bank leaks 0.84 mW at 25 °C.
 memory:
   - name: local
     technology: sram
@@ -11,8 +19,38 @@ memory:
     shared_ceiling_bytes_per_s: 64000000000
     energy_pj_per_bit: 1
     stream_efficiency: 1
+    access_granularity_bytes: 64
+    latency_ns: 3.54
+    write_latency_ns: 2.84
+    leakage_w: 0.137
     source: "SRAM service and energy allocations for the fixed transport comparison."
-package: {area_mm2: 100}
+    assumptions:
+      access_granularity_bytes: >-
+        Two 32-byte macro words per 1 GHz port cycle deliver the stated 64 GB/s. One 256-bit macro
+        sustains 32 B / 2.14 ns = 15.0 GB/s, so the port keeps five of the 256 macros active in rotation,
+        5 x 15.0 = 74.8 GB/s, with consecutive words interleaved across macros. Accesses that repeat one
+        macro within 2.14 ns are outside this rate.
+      latency_ns: >-
+        45 nm estimate. The array is 256 FreePDK45 OpenRAM 256-word by 256-bit macros, 87 mm² of the
+        100 mm² die. A read takes the calibrated 2.14 ns macro cycle plus about 10 mm of repeated global
+        wire each way at 0.07 ns/mm, 2.14 + 1.4 = 3.54 ns.
+      write_latency_ns: >-
+        45 nm estimate. One outbound wire traverse plus the macro cycle, 0.7 + 2.14 = 2.84 ns.
+      leakage_w: >-
+        45 nm estimate. 256 macros at 0.535 mW each at 25 °C.
+package:
+  area_mm2: 100
+  installed_cost:
+    usd: 12
+    basis: per_rank
+    source: {document: Design estimate, location: 45 nm wafer and assembly scenario for a 100 mm² die}
+    scope: >-
+      One packaged rank. About 410 good dies per USD 3,000 300 mm wafer (0.3 defects/cm², 0.9 wafer
+      survival) gives about USD 7 per die. About USD 5 covers package, assembly and test.
+      Excludes board, host and non-recurring engineering.
+thermal:
+  max_w_per_mm2: 0.5
+  source: "Design: first-order power-density envelope for an air-cooled 45 nm die, as in the reference fabric designs."
 system:
   chips: 2
   interconnect:
@@ -21,7 +59,12 @@ system:
     links_per_chip: 1
     latency_us: 0.02
     energy_pj_per_bit: 1
+    idle_w_per_port: 0
     source: "One directional transport scenario with an 8-Gb/s aggregate port and a 20-ns startup budget."
+    assumptions:
+      idle_w_per_port: >-
+        Unterminated 1 Gb/s CMOS lanes draw no bias current when idle. Driver leakage, of order
+        microwatts per lane, is neglected, as in the named two-rank attachment.
 meta:
   thermal_attribution:
     link_die_fraction: 1

@@ -1,27 +1,27 @@
 {
-  "name": "streamed BF16 addition",
+  "name": "streamed FP32 addition",
   "phase": "decode",
   "batch": 1,
   "seq_len": 1,
   "tokens_per_step": 1,
-  "meta": {"precision": {"weights": "bf16", "activations": "bf16", "kv_cache": "bf16", "compute": "bf16"}},
+  "meta": {"precision": {"weights": "fp32", "activations": "fp32", "kv_cache": "fp32", "compute": "fp32"}},
   "tensors": [
-    {"name": "left", "cls": "activation", "bytes": 1048576, "fmt": "bf16"},
-    {"name": "right", "cls": "activation", "bytes": 1048576, "fmt": "bf16"},
-    {"name": "sum", "cls": "activation", "bytes": 1048576, "fmt": "bf16"}
+    {"name": "left", "cls": "activation", "bytes": 2097152, "fmt": "fp32"},
+    {"name": "right", "cls": "activation", "bytes": 2097152, "fmt": "fp32"},
+    {"name": "sum", "cls": "activation", "bytes": 2097152, "fmt": "fp32"}
   ],
   "ops": [
     {
       "name": "add",
       "kind": "vector",
       "phase": "decode",
-      "compute_fmt": "bf16",
+      "compute_fmt": "fp32",
       "flops": 524288,
       "vector_ops": {"add": 524288},
       "accesses": [
-        {"tensor": "left", "read_bytes": 1048576},
-        {"tensor": "right", "read_bytes": 1048576},
-        {"tensor": "sum", "write_bytes": 1048576}
+        {"tensor": "left", "read_bytes": 2097152},
+        {"tensor": "right", "read_bytes": 2097152},
+        {"tensor": "sum", "write_bytes": 2097152}
       ]
     }
   ]

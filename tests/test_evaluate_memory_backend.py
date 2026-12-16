@@ -51,6 +51,38 @@ class TestAccessPattern(unittest.TestCase):
         self.assertIn(("hbm", "stream", 0.75, None), rec.calls)          # 3 MB read of 4 MB streamed
         self.assertIn(("hbm", "random", None, 256.0), rec.calls)
 
+    def test_transfer_scope_reuses_identical_traffic_at_the_same_rates(self):
+        from unittest.mock import patch
+
+        from noblewoods.backends.builtin import Fields
+        from noblewoods.mappers import base
+
+        hw = _scalar_fixture()
+        slower = dataclasses.replace(hw, memory=[
+            dataclasses.replace(level, bandwidth_bytes_per_s=level.bandwidth_bytes_per_s / 2)
+            if level.name == "hbm" else level for level in hw.memory])
+        backend = Fields()
+        traffic = {"hbm": {"source": LevelTraffic(read_bytes=4096.0)}}
+        initial = transfer_times(hw, traffic, 1.0, backend)
+        reduced_rate = transfer_times(slower, traffic, 1.0, backend)
+        reduced_clock = transfer_times(hw, traffic, 0.5, backend)
+        self.assertGreater(reduced_rate["memory:hbm"], initial["memory:hbm"])
+        self.assertGreater(reduced_clock["memory:hbm"], initial["memory:hbm"])
+
+        with patch.object(base, "_price_transfers", wraps=base._price_transfers) as price:
+            with base.transfer_pricing_scope():
+                transfer_times(hw, traffic, 1.0, backend).clear()
+                self.assertEqual(transfer_times(hw, traffic, 1.0, backend), initial)
+                self.assertEqual(transfer_times(slower, traffic, 1.0, backend), reduced_rate)
+                self.assertEqual(transfer_times(hw, traffic, 0.5, backend), reduced_clock)
+                self.assertEqual(price.call_count, 3)
+                hw.memory[:] = slower.memory
+                self.assertEqual(transfer_times(hw, traffic, 1.0, backend), reduced_rate)
+                self.assertEqual(price.call_count, 4)
+            with base.transfer_pricing_scope():
+                self.assertEqual(transfer_times(hw, traffic, 1.0, backend), reduced_rate)
+                self.assertEqual(price.call_count, 5)
+
     def test_declared_device_timing_prices_row_size(self):
         hw = load_preset("fabric_hbm")
         be = resolve_backends(hw, {"memory": "fields", "thermal": "w_per_mm2"})["memory"]

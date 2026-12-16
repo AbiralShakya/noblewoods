@@ -19,8 +19,8 @@ is A along N (output features) and B along M (tokens) -- checked against the tra
 * SM quantization: the tensor pipe of an SM is shared by its co-resident CTAs, so the main-loop time
   is ``ceil(ctas / SMs)`` CTA main loops; the exposed prologue/epilogue is paid once per wave of
   ``SMs * occupancy`` CTAs (a co-resident CTA's main loop hides the other's);
-* ``t = fixed + max(t_compute / eta, t_dram, t_l2)`` with the clock an explicit input (``clock_ghz``:
-  the A100 calibration engineer's physical clock plugs in here), ``t_dram`` the compulsory HBM
+* ``t = fixed + max(t_compute / eta, t_dram, t_l2)`` with the physical clock supplied in ``clock_ghz``,
+  ``t_dram`` the compulsory HBM
   traffic at the measured stream rates and ``t_l2`` the operand re-reads of the tiling at the
   datasheet L2 bandwidth.
 

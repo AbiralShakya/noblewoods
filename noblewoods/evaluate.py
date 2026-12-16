@@ -73,40 +73,55 @@ import dataclasses
 import inspect
 import json
 import math
+import os
 import platform
 import subprocess
 import sys
+import time
 from collections import Counter, defaultdict
+from contextvars import ContextVar, copy_context
 from copy import deepcopy
+from types import SimpleNamespace
+from weakref import ref
 from dataclasses import dataclass, field, replace
 from itertools import combinations
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Mapping, Optional, Protocol, Sequence, Tuple, Union
+from typing import TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Mapping, Optional, Protocol, Sequence, Tuple, Union, cast
 
 from noblewoods import physical_placement
 from noblewoods.clock_domains import (ASYNC_FIFO, FIFOFlow, fifo_stream_times, installed_crossing, power_basis, service_basis,
-                                      COMPONENT_PREFIX, bridge_component, charges as clock_charges,
-                                      clocked_memory_port, compute_handoff, handoffs as memory_handoffs,
-                                      kernel_handoffs, memory_handoff_service, report_domain_crossings, report_domains,
+                                      pipelined_stream_charge, record_nominal_terms, record_series_consumer,
+                                      COMPONENT_PREFIX, bridge_clock_factor, bridge_component, charges as clock_charges,
+                                      clock_side, clocked_memory_port, compute_handoff, handoffs as memory_handoffs,
+                                      isolate_mapped_reports, kernel_handoffs, memory_handoff_service, report_domain_crossings, report_domains,
                                       stitch_fifo_times, vector_handoffs)
-from noblewoods.fixed_plan import (UNCHANGED_RATE, OperatingPoint, PlanUse, ReplayUnavailable, check_capacity, check_layout,
+from noblewoods.fixed_plan import (UNCHANGED_RATE, EvaluationPlan, OperatingPoint, PlanUse, ReplayUnavailable, array_service_multiplier,
+                                  check_capacity, check_layout,
                                   check_read_windows, fixed_evaluation, isolated_diagnostic, product_repricing)
 from noblewoods.marginal_cache import active_cache, kernel_signature, numeric, varies
 from noblewoods.marginal_kernels import collective_only, reprice_kernels, reusable, reuse_kernels
-from noblewoods.marginal_trace import continuous_gt, kernel_label, labelled, maximum, preserve, total, unsupported
+from noblewoods.marginal_trace import continuous_gt, kernel_label, labelled, maximum, preserve, total, tracing, unsupported
 from noblewoods.ir import FORMAT_BITS, Op, Parallelism, Tensor, Workload
-from noblewoods.hardware_coverage import reserves_scratch
+from noblewoods.vector import has_scaled_cast
+from noblewoods.cache_traffic import CacheWindow
+from noblewoods.hardware_coverage import (
+    board_cap_basis_line, has_component_leakage, power_coverage_lines, reserves_scratch, unchecked_board_cap,
+)
 from noblewoods.mapped_timing import DependencyPhase, boundary_timing, compile_boundaries
 from noblewoods.memory_completion import MemoryPath, completion, memory_paths
+from noblewoods.memory_pricing import memory_pricing_scope, prepare_compiled_routes
 from noblewoods.analytical_attention import TilePhase, query_tile, tile_phase, tile_timing
+from noblewoods.dram_energy import partial_refresh_w
 from noblewoods.dram_timing import (
-    DirectionBytes, addressed_pages, controller_energy_pj, gather_extent, gather_read_allocations, host_request_bytes, host_request_links,
-    independent_wire_bytes, is_dram_attachment, logical_access_bytes, memory_access_directions, stream_activation_count,
+    DirectionBytes, addressed_pages, controller_energy_pj, gather_extent, gather_read_allocations,
+    independent_wire_bytes, is_dram_attachment, logical_access_bytes, memory_access_directions,
+    request_transfer_bytes, request_transfer_links, stream_activation_count,
 )
-from noblewoods.mappers.base import (TilePlan, WorkspaceBudget, issue_rate, selected_mapper_name,
+from noblewoods.mappers.base import (TilePlan, WorkspaceBudget, computed_fraction, indexed_read_issue_seconds,
+                                    indexed_read_transactions, issue_rate, selected_mapper_name,
                                     shared_region_wave_sum, wave_peak_sum, weight_load_writes)
 from noblewoods.mappers.native_plan_cache import native_plans
-from noblewoods.mappers.base import serial_link_traffic, serial_sector_bytes, staged_sector_bytes
+from noblewoods.mappers.base import serial_link_traffic, serial_sector_bytes, staged_sector_bytes, transfer_pricing_scope
 from noblewoods.mappers.base import access_efficiency as _access_eff  # noqa: E402
 from noblewoods.mappers import (MATRIX_KINDS, VECTOR_KINDS, CapacityError, EvaluationError, LevelTraffic, Mapper,
                                 FLOPS_PER_ELEMENT_OP, class_value, link_path, vector_energy_j,
@@ -116,7 +131,7 @@ from noblewoods.mappers import (MATRIX_KINDS, VECTOR_KINDS, CapacityError, Evalu
 from noblewoods.spec import ComputeUnit, HardwareSpec, LinkModel, MemoryLevel, parse_bandwidth, parse_bytes
 from noblewoods.backends import DiePowerSource, SLOTS, VectorCost, describe as _describe, physical_thermal, resolve_backends
 from noblewoods.backends.builtin import (
-    PACKAGE_STATIC, alpha_beta, default_dims, ring_sent_bytes,  # noqa: F401
+    PACKAGE_STATIC, Fields, Roofline, alpha_beta, default_dims, ring_sent_bytes,  # noqa: F401
 )
 from noblewoods.stacks import (StackProfile, calls_of, for_op as _stack_for_op, load_stack, op_keys,  # noqa: E402,F401
                                qualified_keys, scaled as _stack_scaled)
@@ -125,7 +140,7 @@ from noblewoods.mappers import CALIBRATED, UNVALIDATED, VALIDATED  # noqa: E402
 
 if TYPE_CHECKING:
     from noblewoods.cache_traffic import CacheWindow
-    from noblewoods.wafer import StitchPacket, StitchTransfer
+    from noblewoods.wafer import MappedStitchPhase, StitchPacket, StitchTransfer
 
 # Residency policy (a policy, not a measured constant): per-sequence state first (recurrent state,
 # KV cache, activations), then everything else by traffic per resident byte. Stated in every
@@ -164,6 +179,15 @@ def _executes(u: ComputeUnit) -> Tuple[str, ...]:
     return ("vector", "gather")
 
 
+def _indexed_read(op: Op) -> bool:
+    return op.kind == "gather" and not (op.flops or op.vector_ops)
+
+
+def _unit_accepts(unit: ComputeUnit, op: Op) -> bool:
+    roles = _executes(unit)
+    return _indexed_read(op) or op.kind in roles or (op.kind == "gather" and "vector" in roles)
+
+
 def _concurrent(hw: HardwareSpec, a: str, b: str) -> bool:
     if a == b:
         return False
@@ -172,30 +196,99 @@ def _concurrent(hw: HardwareSpec, a: str, b: str) -> bool:
     return bool((ua and b in ua.concurrent_with) or (ub and a in ub.concurrent_with))
 
 
+def _vector_class_mix(op: Op, unit: ComputeUnit, kind: str) -> Dict[str, float]:
+    if kind != "convert" or not has_scaled_cast(op):
+        return {kind: 1.0}
+    from noblewoods.vector import instructions
+
+    # A class-rate bank prices each cast and multiply in a scaled conversion.
+    mix: Dict[str, float] = {}
+    for opcode, count in instructions(op, unit, kind).items():
+        cls = "mul" if opcode == "mul" else "convert"
+        mix[cls] = mix.get(cls, 0.0) + count
+    return mix
+
+
+def _vector_class_work(op: Op, unit: ComputeUnit) -> Dict[str, float]:
+    counts: Dict[str, float] = {}
+    for kind, count in op.vector_ops.items():
+        for cls, multiplier in _vector_class_mix(op, unit, kind).items():
+            counts[cls] = counts.get(cls, 0.0) + count * multiplier
+    return counts
+
+
 def select_unit(hw: HardwareSpec, op: Op, fmt_fallback: Mapping[str, str],
-                unit_for: Mapping[str, str]) -> Tuple[Optional[ComputeUnit], Op, List[str]]:
+                unit_for: Mapping[str, str], home_levels: Optional[Mapping[str, MemoryLevel]] = None,
+                *, staging: bool = True) -> Tuple[Optional[ComputeUnit], Op, List[str]]:
     """Pick the unit for ``op``; returns (unit, op with effective compute_fmt, notes)."""
     notes: List[str] = []
-    if op.kind in unit_for:
-        u = hw.unit(unit_for[op.kind])
-        cands = [u] if op.kind in _executes(u) else []
-    else:
-        cands = [u for u in hw.compute if op.kind in _executes(u)]
+    units = [hw.unit(unit_for[op.kind])] if op.kind in unit_for else hw.compute
+    cands = [u for u in units if _unit_accepts(u, op)]
+    if op.kind == "gather" and home_levels is not None:
+        owned = {}
+        for access in op.accesses:
+            if not (access.read_bytes or access.write_bytes):
+                continue
+            home = home_levels[access.tensor.name]
+            for tier in (home, *(_level(hw, name) for name in (home.staged_through or ()) if staging)):
+                if tier.owner is not None:
+                    owned[tier.name] = tier.owner
+        if owned and cands:
+            reachable = [u for u in cands if all(owner == u.name for owner in owned.values())]
+            if not reachable:
+                routes = ", ".join(f"hardware.memory.{name}.owner={owner!r}" for name, owner in owned.items())
+                raise EvaluationError(f"gather {op.name!r}: no declared delivery route from {routes} "
+                                      f"to candidate compute units {[u.name for u in cands]}")
+            cands = reachable
+    if op.kind == "gather":
+        # Existing descriptions can identify a preferred reader for shared memory.
+        cands.sort(key=lambda u: "gather" not in _executes(u))
     if not cands:
-        if op.kind == "gather" and op.flops == 0 and not any("gather" in _executes(u) for u in hw.compute):
-            raise EvaluationError(
-                f"op {op.name!r} is a gather but no compute unit executes 'gather' "
-                f"(add 'gather' to some unit's executes:, e.g. the vector/DMA unit)")
         raise EvaluationError(
             f"no compute unit on {hw.name!r} executes {op.kind!r} ops (needed by op {op.name!r}); "
             f"units: {[(u.name, u.kind, list(_executes(u))) for u in hw.compute]}")
     if op.kind != "matmul":
+        scaled_cast = has_scaled_cast(op)
+        if op.vector_dependency or scaled_cast:
+            cands = [unit for unit in cands if not unit.direct_rate]
+            if not cands:
+                raise EvaluationError(f"operation {op.name!r}: dependent issue latency needs a clocked compute unit")
         if op.flops and not op.vector_ops:
             capable = [unit for unit in cands if unit.flops_per_s or unit.flops_per_cycle]
             if not capable:
                 raise EvaluationError(f"op {op.name!r} needs untyped FLOPs; state flops_per_s or flops_per_cycle "
                                       f"on a unit that executes {op.kind!r}")
             return capable[0], op, notes
+        if scaled_cast or (op.vector_ops and any(unit.exact_vector_instructions for unit in cands)):
+            from noblewoods.vector import dependency_cycles, expand
+
+            failures = []
+            class_rate_units = []
+            for unit in cands:
+                if unit.vector_instructions:
+                    try:
+                        expand(op, unit)
+                        dependency_cycles(op, unit, op.vector_dependency)
+                    except EvaluationError as exc:
+                        failures.append(exc)
+                        continue
+                    return unit, op, notes
+                if scaled_cast:
+                    missing = next((kind for kind in _vector_class_mix(op, unit, "convert")
+                                    if not (issue_rate(unit, kind, op.compute_fmt) or 0) > 0), None)
+                    if missing is not None:
+                        failures.append(EvaluationError(
+                            f"op {op.name!r} needs {missing!r} element-ops at {op.compute_fmt}. "
+                            f"The scaled conversion needs one clocked bank for its complete recipe, "
+                            f"but unit {unit.name!r} has no positive {missing!r} rate at {op.compute_fmt}"))
+                        continue
+                if all((issue_rate(unit, kind, op.compute_fmt) or 0) > 0
+                       for kind, count in _vector_class_work(op, unit).items() if count > 0):
+                    return unit, op, notes
+                class_rate_units.append(unit)
+            if class_rate_units:
+                return class_rate_units[0], op, notes
+            raise failures[0]
         return cands[0], op, notes
     fmt = op.compute_fmt
     for u in cands:
@@ -375,7 +468,14 @@ def resolved_interconnect(hw: HardwareSpec, *, include_latency: bool = True) -> 
         out[f] = v_link if v_link is not None else v_ic
     if not include_latency and out["latency_us"] is not None:
         out["latency_us"] = float()
-    return dataclasses.replace(ic, **out)
+    return dataclasses.replace(ic, ethernet=lk.ethernet, endpoint_bytes_per_s=lk.endpoint_bytes_per_s, **out)
+
+
+def _rated_idle_sources(hw):
+    rated = hw.meta["rate_inputs"]
+    compute = {row["name"] for row in rated["compute"] if has_component_leakage(hw, "compute", row)}
+    memory = {row["name"] for row in rated["memory"] if has_component_leakage(hw, "memory", row)}
+    return compute, memory
 
 
 def _term_coverage(hw: HardwareSpec, terms: Mapping[str, bool], use_static: bool, static_w: Optional[float],
@@ -397,8 +497,7 @@ def _term_coverage(hw: HardwareSpec, terms: Mapping[str, bool], use_static: bool
         links_on_path = [ln for ln in hw.links if any(ln in link_path(m) for m in hw.memory)]
         rated = hw.meta.get("rate_inputs")
         if rated is not None:
-            compute = [row["name"] for row in rated["compute"] if row.get("leakage_w") is not None]
-            memory = [row["name"] for row in rated["memory"] if row.get("leakage_w") is not None]
+            compute, memory = _rated_idle_sources(hw)
         else:
             compute = [unit.name for unit in hw.compute if unit.leakage_w]
             memory = [level.name for level in hw.memory if level.leakage_w]
@@ -428,6 +527,21 @@ def _controller_standby_w(hw):
             if (level.controller_pipeline or {}).get("standby_w")}
 
 
+def _unit_clock_power(hw):
+    installed = hw.meta.get("compute_powered_idle_w", {})
+    overrides = {row["field"] for row in hw.meta.get("asserted_inputs", {}).values()}
+    return {f"compute:{unit.name}": _unit_clock_power_w(unit) for unit in hw.compute
+            if unit.clock_pj_per_cycle and (unit.name not in installed
+                                           or f"compute.{unit.name}.clock_pj_per_cycle" not in overrides)}
+
+
+def _placed_clock_standby(standby, clock_power, factor):
+    """Place supplemental unit clock power alongside the routed clock inventory."""
+    for component, watts in clock_power.items():
+        key = f"static:clock:{component.partition(':')[2]}"
+        standby[key] = standby.get(key, 0.0) + watts * factor
+
+
 def _board_static_power(hw, wafer, use_static, excludes, coll_be=None, controller_standby=None, memory_leakage=None,
                         clock_tree=()):
     """Resolve the installed per-rank static terms, independent of workload mapping."""
@@ -438,8 +552,8 @@ def _board_static_power(hw, wafer, use_static, excludes, coll_be=None, controlle
     static_w = hw.package.static_power_w
     powered_idle = hw.meta.get("compute_powered_idle_w", {})
     leak_total = sum(u.leakage_w for u in hw.compute) + sum(memory_leakage(m) for m in hw.memory)
-    leak_total += sum(powered_idle.values()) + sum((controller_standby or {}).values())
-    if static_w is not None and leak_total:
+    leak_total += sum((controller_standby or {}).values())
+    if static_w is not None and (leak_total or any(powered_idle.values())):
         raise EvaluationError(f"{hw.name!r} states package.static_power_w and per-component leakage_w: state one "
                               f"(static power would be counted twice)")
     pk = hw.package
@@ -460,9 +574,8 @@ def _board_static_power(hw, wafer, use_static, excludes, coll_be=None, controlle
         static_missing: List[str] = []
     elif use_static:
         static_die = {f"static:{u.name}": u.leakage_w for u in hw.compute if u.leakage_w}
-        static_die.update({f"static:clock:{unit}": value for unit, value in powered_idle.items()})
         static_die.update({f"static:{m.name}": memory_leakage(m) for m in hw.memory
-                           if m.leakage_w and m.location in ON_DIE_LOCATIONS})
+                           if memory_leakage(m) and m.location in ON_DIE_LOCATIONS})
         static_die.update({f"static:memory_controller:{name}": power
                            for name, power in (controller_standby or {}).items()
                            if _level(hw, name).location in ON_DIE_LOCATIONS})
@@ -470,14 +583,22 @@ def _board_static_power(hw, wafer, use_static, excludes, coll_be=None, controlle
         if wafer:
             static_die[f"static:link:{wafer.name}"] = wafer.idle_w
             static_total += wafer.idle_w
-        # link lane circuits: leakage_w_per_lane x lanes (their transceivers sit on the die)
+        fabric = hw.meta.get("fabric", {})
+        carrier = fabric.get("carrier_link", {})
+        carrier_inputs = fabric.get("link_circuits", {}).get("carrier_bond", {}).get("characterized_inputs", {})
+        # Sourced carrier standby is per installed endpoint. Older derived
+        # lane leakage already describes the link as a whole.
         for ln, lk in hw.links.items():
             if lk.leakage_w_per_lane is not None and any(ln in link_path(m) for m in hw.memory):
                 if not lk.lanes:
                     excludes.append(f"lane leakage of link {ln} (lanes not stated)")
                     continue
-                static_die[f"static:link:{ln}"] = lk.leakage_w_per_lane * lk.lanes
-                static_total += lk.leakage_w_per_lane * lk.lanes
+                endpoints = 1
+                if ln == "carrier_bond" and carrier and "leakage_w_per_lane" in carrier_inputs:
+                    endpoints = len({carrier["from"], carrier["to"]})
+                watts = lk.leakage_w_per_lane * lk.lanes * endpoints
+                static_die[f"static:link:{ln}"] = watts
+                static_total += watts
         for link, power in hw.meta.get("controller_clock_power_w", {}).items():
             key = f"static:link:{link}"
             static_die[key] = static_die.get(key, 0) + power
@@ -489,33 +610,56 @@ def _board_static_power(hw, wafer, use_static, excludes, coll_be=None, controlle
                 static_total += idle
         # the chip-to-chip links' lane circuits, on a multi-chip system (per chip: lanes of one link
         # x links_per_chip)
-        icl = hw.system.interconnect.link
-        ports = getattr(coll_be, "physical_network_links", {icl: hw.system.interconnect.links_per_chip} if icl else {})
+        from noblewoods.hardware_coverage import installed_network_ports
+
+        ports = getattr(coll_be, "physical_network_links", None)
+        if ports is None:
+            ports = {} if hw.system.collective_hierarchy.get("levels") else installed_network_ports(hw)
         for name, n_links in ports.items() if hw.system.chips > 1 else ():
             lk = hw.links[name]
-            if lk.leakage_w_per_lane is None or not lk.lanes or not n_links:
+            circuit = hw.meta.get("fabric", {}).get("link_circuits", {}).get(name, {})
+            idle_per_lane = lk.leakage_w_per_lane
+            if idle_per_lane is None:
+                idle_per_lane = circuit.get("known_analog_idle_w_per_lane")
+            if lk.leakage_w_per_lane is None and idle_per_lane is not None:
+                excludes.append(f"remaining PHY standby of the interconnect link {name}")
+            if idle_per_lane is None or (idle_per_lane and (not lk.lanes or not n_links)):
                 excludes.append(f"lane leakage of the interconnect link {name} (leakage_w_per_lane, lanes or "
                                 f"links_per_chip not stated)")
             else:
-                w_ic = lk.leakage_w_per_lane * lk.lanes * n_links
+                # In a homogeneous full-duplex network each local port owns one TX and one RX.
+                w_ic = idle_per_lane * (lk.lanes or 0) * (n_links or 0)
                 static_die["static:interconnect"] = static_die.get("static:interconnect", float()) + w_ic
                 static_total += w_ic
-        if hw.system.chips > 1 and not ports and not hw.system.collective_hierarchy.get("levels"):
-            excludes.append("lane leakage of the interconnect (system.interconnect names no link)")
+        ic = hw.system.interconnect
+        if hw.system.chips > 1 and ic.topology and not ic.link and not hw.system.collective_hierarchy.get("levels"):
+            if ic.idle_w_per_port is None:
+                excludes.append("standby of the inline interconnect (system.interconnect.idle_w_per_port not stated)")
+            elif ic.idle_w_per_port and not ic.links_per_chip:
+                excludes.append("standby of the inline interconnect (system.interconnect.links_per_chip not stated)")
+            else:
+                watts = ic.idle_w_per_port * (ic.links_per_chip or 0)
+                static_die["static:interconnect"] = watts
+                static_total += watts
         if hw.meta.get("expert_exchange_scoped") and "within" in hw.system.collective_hierarchy:
             within = hw.system.collective_hierarchy["within"]
-            port = hw.links[within["link"]]
-            standby = port.leakage_w_per_lane * port.lanes * within["links_per_chip"]
-            static_die["static:interconnect:within"] = standby
-            static_total += standby
+            if within["link"] not in ports:
+                port = hw.links[within["link"]]
+                standby = port.leakage_w_per_lane * port.lanes * within["links_per_chip"]
+                static_die["static:interconnect:within"] = standby
+                static_total += standby
         static_missing = [u.name for u in hw.compute if not u.leakage_w] + [m.name for m in hw.memory
                                                                            if not m.leakage_w]
         if hw.capabilities.checks_metric_coverage:
-            static_missing = [row["name"] for section in ("compute", "memory")
-                              for row in hw.meta["rate_inputs"][section] if row.get("leakage_w") is None]
+            compute, memory = _rated_idle_sources(hw)
+            static_missing = ([unit.name for unit in hw.compute if unit.name not in compute]
+                              + [level.name for level in hw.memory if level.name not in memory])
     else:
         static_die, static_total, static_missing = {}, 0.0, []
         excludes.append("static power (excluded by the caller: exclude_terms)")
+    # The installed banks switch on every clock, including analyses that omit leakage and standby circuits.
+    static_die.update({f"static:clock:{unit}": watts for unit, watts in powered_idle.items()})
+    static_total += math.fsum(powered_idle.values())
     if use_static:
         for pair, bridge in hw.meta.get("_clock_bridges", {}).items():
             standby = bridge.leakage_w + bridge.idle_clock_w
@@ -562,7 +706,7 @@ def _thermal_unchecked_reason(th_be: Any, hw: HardwareSpec) -> Optional[str]:
     fn = getattr(th_be, "unchecked_reason", None)
     if fn is not None:
         return fn(hw)
-    if hw.package.area_mm2 <= 0:
+    if hw.package.area_mm2 is None or hw.package.area_mm2 <= 0:
         return "package.area_mm2 not stated"
     return f"{th_be.name} applies no limit" if math.isinf(th_be.limit(hw, {"probe": hw.package.area_mm2})) else None
 
@@ -781,20 +925,26 @@ def with_staging(hw: HardwareSpec, acc: Mapping[str, Mapping[str, LevelTraffic]]
 
 def _level_access_energy_pj(backend: Any, level: MemoryLevel, traffic: LevelTraffic,
                             read_fraction: Optional[float], *, dq_bytes: DirectionBytes) -> Optional[float]:
-    """Incremental memory energy, using explicit scope when provided by the device."""
+    """Memory energy, using explicit scope when provided by the device."""
     if not dq_bytes.bytes:
         return 0.0
+    if level.dram_energy_timing and not level.dram_timing:
+        level = dataclasses.replace(level, dram_timing=level.dram_energy_timing)
     per_page = level.activation_energy_pj_per_page
     write = level.write_energy_pj_per_bit
-    if per_page is None and write is None:
+    if (level.dram_timing or {}).get("array_energy_requires_act_pre") and per_page is None:
+        return None
+    if per_page is None and write is None and level.indexed_read_issue_ns is None:
         _, per_bit = _access_eff(backend, level, traffic, read_fraction)
         return None if per_bit is None else per_bit * dq_bytes.bytes * BITS_PER_BYTE
 
     read = level.energy_pj_per_bit
-    write = read if write is None else write
+    if write is None and not (level.dram_timing or {}).get("array_energy_requires_act_pre"):
+        write = read
     if (dq_bytes.read_bytes and read is None) or (dq_bytes.write_bytes and write is None):
         return None
-    total = ((read or 0.0) * dq_bytes.read_bytes + (write or 0.0) * dq_bytes.write_bytes) * BITS_PER_BYTE
+    read, write = read or 0.0, write or 0.0
+    total = (read * dq_bytes.read_bytes + write * dq_bytes.write_bytes) * BITS_PER_BYTE
     if per_page is None:
         return total
     page = level.activation_page_bytes
@@ -851,9 +1001,26 @@ def _miller_for(link, given) -> Optional[float]:
 
 
 def _link_access_energy_pj(link, level, position, useful, dq, *, activity=None, miller=None, allow_full_read=False):
-    carried = dq if is_dram_attachment(level, position) else useful
+    timing = level.dram_timing or level.dram_energy_timing or {}
+    model = timing.get("dq_energy")
+    attachment = is_dram_attachment(level, position) or (
+        level.dram_timing is None and model and not position and level.location != "on_die")
+    carried = dq if attachment else useful
     if not carried.bytes:
         return 0.0, ()
+    if attachment and (missing_dq := timing.get("dq_energy_missing")):
+        return None, (missing_dq,)
+    if attachment and (coefficient := timing.get("dq_attachment_pj_per_bit")) is not None:
+        return carried.bytes * BITS_PER_BYTE * coefficient, ()
+    if attachment and model:
+        total = 0.0
+        for direction, size in (("read", carried.read_bytes), ("write", carried.write_bytes)):
+            case = model[direction]
+            # A steady binary trace has one rise per fall.
+            rises = case["rise_fraction"] if activity is None else float(activity) / 2
+            coefficient = case["fixed_pj_per_bit"] + rises * case["pj_per_rise"]
+            total += size * BITS_PER_BYTE * coefficient
+        return total, ()
     read = carried.read_bytes
     missing = []
     if not position and level.drives_link and read:
@@ -1026,6 +1193,7 @@ class ResidencyRecord:
     kv_page_range: tuple[int, int] | None = None
     expert_shard: tuple[str, int] | None = None
     rotary_position_range: tuple[int, int] | None = None
+    read_bytes: float = float()             # per step, declared at the residency boundary
 
     @property
     def charged_bytes(self) -> float:
@@ -1110,18 +1278,20 @@ def plan_residency(hw: HardwareSpec, wl: Workload, priority: Optional[Sequence[s
         return extent * copies[name] if name in copies else extent
 
     traffic: Dict[str, float] = {k: 0.0 for k in tensors}
+    reads = dict.fromkeys(tensors, float())
     for op in wl.ops:
         for a in op.accesses:
             if a.tensor.name in traffic:
+                reads[a.tensor.name] += a.read_bytes
                 traffic[a.tensor.name] += a.read_bytes + a.write_bytes
+
+    placement_reads = wl.meta.get("expert_placement_reads", {})
+    step_reads = wl.meta.get("expert_step_reads", placement_reads)
 
     def density(name: str) -> float:
         b = tensors[name].bytes
-        return traffic[name] / b if b > 0 else float("inf")
+        return (traffic[name] + placement_reads.get(name, float())) / b if b > 0 else float("inf")
 
-    for name, amount in wl.meta.get("expert_placement_reads", {}).items():
-        if name in traffic:
-            traffic[name] += amount
     ordered: List[str] = []
     seen = set()
     for cls in priority:
@@ -1155,11 +1325,13 @@ def plan_residency(hw: HardwareSpec, wl: Workload, priority: Optional[Sequence[s
         free[lname] -= charge
         used[lname] += charge
         home[name] = lname
-        records.append(ResidencyRecord(name, t.cls, t.fmt, amount, lname, traffic[name], reason,
+        expert_reads = step_reads.get(name, float())
+        records.append(ResidencyRecord(name, t.cls, t.fmt, amount, lname, traffic[name] + expert_reads, reason,
                                        logical_bytes=t.bytes if amount != t.bytes else None,
                                        storage_slot=slot, allocated_bytes=charge if slot is not None else None,
                                        retained=name in retained, kv_page_range=t.kv_page_range,
-                                       expert_shard=t.expert_shard, rotary_position_range=t.rotary_position_range))
+                                       expert_shard=t.expert_shard, rotary_position_range=t.rotary_position_range,
+                                       read_bytes=reads[name] + expert_reads))
 
     for name in ordered:
         t = tensors[name]
@@ -1316,6 +1488,7 @@ class OpRecord:
     stationary_register_loads: Dict[str, Dict[str, Union[float, str, None]]] = field(default_factory=dict)
     memory_completion: Optional[Dict[str, Any]] = None
     path_costs: Dict[str, Any] = field(default_factory=dict)
+    indexed_read_service: Dict[str, Dict[str, Any]] = field(default_factory=dict)
 
 
 @dataclass
@@ -1352,7 +1525,7 @@ class Report:
     power_w: Optional[float]        # one chip
     system_power_w: Optional[float]
     power_on_die_w: float
-    power_density_w_mm2: float
+    power_density_w_mm2: Optional[float]
     throttle_factor: float
     thermal_policy: str
     feasible: Optional[bool]
@@ -1372,6 +1545,7 @@ class Report:
     assumptions_used: List[Dict[str, Any]] = field(default_factory=list)
     default_assumptions: List[Dict[str, Any]] = field(default_factory=list)
     asserted: Dict[str, Dict[str, Any]] = field(default_factory=dict)
+    unpublished_inputs: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     # Overall status: share of kernel time by weakest model status, assumption count, one line.
     validation_status: Dict[str, Any] = field(default_factory=dict)
     # What the numbers leave out because the hardware does not state it (static power, launch, ...).
@@ -1401,6 +1575,7 @@ class Report:
     min_clock_ghz: Dict[str, float] = field(default_factory=dict)
     clock_limited_by: List[str] = field(default_factory=list)
     clock_domains: Dict[str, Any] = field(default_factory=dict)
+    _off_core_clock_factor: float | None = None
     clock_bandwidth_paths: Dict[str, Any] = field(default_factory=dict)
     power_limit_w: Optional[float] = None
     # Host vs device: host time issuing kernels (eager: launch cost x kernels; graph: one
@@ -1432,6 +1607,7 @@ class Report:
     expert_residency_by_lane: Tuple[Tuple[ResidencyRecord, ...], ...] = ()
     pipeline_idle_w: Dict[str, float] = field(default_factory=dict)
     _compact_memory_trace: bool = field(default=False, repr=False)
+    _dynamic_energy_j: Optional[float] = field(default=None, repr=False)
 
     def expert_status(self) -> Dict[str, Any]:
         if self.expert_routing is None:
@@ -1441,6 +1617,34 @@ class Report:
                                                         "expected_step_standard_error_s", "step_time_upper_bound_s",
                                                         "step_time_lower_bound_s", "mean_step_time_interval_s",
                                                         "slo_service_margin_s")}
+
+    def with_sram_temperature_status(self):
+        failures = self.thermal_detail.get("sram_temperature_failures")
+        if not failures:
+            return self
+        reasons = list(dict.fromkeys(row["reason"] for row in failures))
+        if self.feasible is not False:
+            self.feasible = None
+            self.thermal_detail.update(status="unqualified SRAM temperature",
+                                       reason="The thermal map describes a diagnostic operating point.")
+        if basis := self.thermal_detail.get("logic_energy", {}).get("nominal_components"):
+            basis["sram"] = "SRAM access at the modeled temperature is outside the qualified measurement range."
+        if feedback := self.thermal_detail.get("component_service_feedback"):
+            feedback["status"] = "unqualified SRAM temperature"
+        self.thermal_detail["power_scope"] = "Diagnostic power map at the attempted operating point."
+        self.tokens_per_s = self.tokens_per_j = self.j_per_token = None
+        self.thermal_checked = self.terms["thermal"] = self.terms["static_power"] = False
+        self.term_coverage["thermal"] = ("off",)
+        self.model_status["thermal"]["model"] = "Unqualified SRAM temperature; diagnostic thermal map"
+        for metric in ("step_energy", "board_power", "die_power", "power_density"):
+            self.metric_coverage[metric] = list(dict.fromkeys((*self.metric_coverage.get(metric, ()), *reasons)))
+        if self.expert_routing is not None:
+            self.expert_routing["nominal_feasible"] = False
+            if self.feasible is None:
+                self.expert_routing["feasibility_status"] = "unverified"
+            self.expert_routing["unverified_reasons"] = list(dict.fromkeys(
+                (*self.expert_routing["unverified_reasons"], *reasons)))
+        return self
 
     def to_dict(self) -> Dict[str, Any]:
         from noblewoods.hardware_coverage import report_metrics
@@ -1459,6 +1663,7 @@ class Report:
             data.pop("hardware_cache")
         data.pop("expert_residency_by_lane")
         data.pop("clock_bandwidth_paths")
+        data.pop("_off_core_clock_factor")
         if not self.clock_domains:
             data.pop("clock_domains")
         for record in data["residency"]:
@@ -1466,6 +1671,7 @@ class Report:
                 if record[optional] is None:
                     record.pop(optional)
         data.pop("pipeline_idle_w")
+        data.pop("_dynamic_energy_j")
         for op in data["ops"]:
             if not op["path_costs"]:
                 op.pop("path_costs")
@@ -1474,14 +1680,37 @@ class Report:
             data.pop("missing_energy")
         else:
             data.update(self.expert_status())
+        from noblewoods.thermal import sram_temperature_status
+
+        data.update(sram_temperature_status((self.thermal_detail,)))
         if not self.default_assumptions:
             data.pop("default_assumptions")
         if not self.asserted:
             data.pop("asserted")
+        data.update(self.vendor_coverage())
+        if not self.unpublished_inputs:
+            data.pop("unpublished_inputs")
         for field_name in ("board_power_constraint", "thermal_constraint"):
             if data[field_name] is None:
                 data.pop(field_name)
         return report_metrics(data, self.metric_coverage)
+
+    def vendor_coverage(self):
+        from noblewoods.unpublished import STATIC_POWER
+
+        if not self.unpublished_inputs:
+            return {}
+        data = {"unpublished_inputs": self.unpublished_inputs}
+        active = {path for path, row in self.unpublished_inputs.items() if row["status"] == "unavailable"}
+        missing = self.metric_coverage.get("dynamic_energy", [])
+        if STATIC_POWER in active or active.intersection(self.metric_coverage.get("step_energy", ())):
+            subtotal = self._dynamic_energy_j
+            data["dynamic_energy"] = {
+                "scope": "partial dynamic" if missing else "dynamic-only",
+                "chip_energy_j": subtotal if not missing or subtotal else None,
+                "missing": missing,
+            }
+        return data
 
     def unchecked_constraints(self):
         return {key: getattr(self, key) for key in ("board_power_constraint", "thermal_constraint")
@@ -1493,6 +1722,7 @@ class Report:
     def summary(self) -> Dict[str, Any]:
         """Headline numbers only (what sweeps store per point)."""
         from noblewoods.hardware_coverage import report_metrics
+        from noblewoods.thermal import sram_temperature_status
 
         return report_metrics({
             "hardware": self.hardware, "workload": self.workload, "phase": self.phase, "batch": self.batch,
@@ -1500,7 +1730,8 @@ class Report:
             "tokens_per_step_system": self.tokens_per_step,
             "seq_len": self.seq_len, "chips": self.chips, "tokens_per_s": self.tokens_per_s,
             "tokens_per_j": self.tokens_per_j, "j_per_token": self.j_per_token, "step_time_s": self.step_time_s,
-            "power_w": self.power_w, "power_density_w_mm2": self.power_density_w_mm2,
+            "power_w": self.power_w, "power_on_die_w": self.power_on_die_w,
+            "power_density_w_mm2": self.power_density_w_mm2,
             "throttle_factor": self.throttle_factor, "feasible": self.feasible,
             "energy_by_component": self.energy_by_component, "time_by_component": self.time_by_component,
             "residency_by_level": {lv.name: lv.used_bytes for lv in self.levels},
@@ -1512,6 +1743,7 @@ class Report:
             "validation_status": self.validation_status, "assumptions_used": self.assumptions_used,
             **({"default_assumptions": self.default_assumptions} if self.default_assumptions else {}),
             **({"asserted": self.asserted} if self.asserted else {}),
+            **self.vendor_coverage(),
             "excludes": self.excludes, "thermal_checked": self.thermal_checked,
             "thermal_detail": {k: v for k, v in self.thermal_detail.items()
                                if k not in ("stack_sources", "stack_assumptions")},
@@ -1528,6 +1760,7 @@ class Report:
             **({"hardware_cache": self.hardware_cache} if self.hardware_cache else {}),
             "warnings": self.warnings,
             **self.expert_status(),
+            **sram_temperature_status((self.thermal_detail,)),
             **({"expert_routing": self.expert_routing} if self.expert_routing is not None else {}),
         }, self.metric_coverage)
 
@@ -1548,9 +1781,14 @@ def mapping_status_summary(r: "Report") -> Dict[str, float]:
     return out
 
 
+_OPTIONAL_REPORT_FIELDS = ("independent_lines", "addressed_request_order", "clock_pj_per_cycle",
+                           "vector_instructions", "vector_resources", "vector_resource_width",
+                           "indexed_read_service")
+
+
 def _report_fields(items):
-    """Keep optional addressed traffic out of reports with no such transfers."""
-    return {key: value for key, value in items if key not in ("independent_lines", "addressed_request_order") or value}
+    """Keep optional addressed traffic and unused compute-unit terms out of reports that do not use them."""
+    return {key: value for key, value in items if key not in _OPTIONAL_REPORT_FIELDS or value}
 
 
 def _json_default(o: Any) -> Any:
@@ -1567,6 +1805,8 @@ def _json_default(o: Any) -> Any:
 
 def hardware_sources(hw: HardwareSpec) -> Dict[str, str]:
     """Every ``source`` string in the spec, keyed by dotted path."""
+    from noblewoods.hardware_coverage import PACKAGE_STATIC_RESIDUAL_PATH
+
     out: Dict[str, str] = {}
     for u in hw.compute:
         if u.source:
@@ -1586,19 +1826,40 @@ def hardware_sources(hw: HardwareSpec) -> Dict[str, str]:
     ta = hw.meta.get("thermal_attribution") or {}
     if ta.get("source"):
         out["meta.thermal_attribution"] = ta["source"]
+    residual = ta.get("package_static_residual") or {}
+    if residual.get("source"):
+        out[PACKAGE_STATIC_RESIDUAL_PATH] = residual["source"]
     return out
+
+
+_GIT_ANSWER_S = 10
+_GIT_OVERLOAD_WAIT_S = 60
+
+
+def _git(repo, *args):
+    """One git answer. A call that times out on an overloaded host (one-minute load above its usable
+    cores) is asked again until ``_GIT_OVERLOAD_WAIT_S``; on a host with spare cores a silent git is a hang."""
+    cores = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else (os.cpu_count() or 1)
+    start = time.monotonic()
+    while True:
+        try:
+            return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True,
+                                  timeout=_GIT_ANSWER_S).stdout.strip()
+        except subprocess.TimeoutExpired:
+            load = os.getloadavg()[0]
+            if load <= cores or time.monotonic() - start >= _GIT_OVERLOAD_WAIT_S:
+                raise TimeoutError(f"git {args[0]} did not answer within the {_GIT_ANSWER_S} s host hang guard "
+                                   f"(one-minute load {load:.0f} on {cores} cores); no result is published") from None
 
 
 def git_info(repo: Optional[Path] = None) -> Dict[str, Any]:
     repo = repo or Path(__file__).resolve().parents[1]
     try:
-        sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True,
-                             timeout=10).stdout.strip()
-        dirty = bool(subprocess.run(["git", "status", "--porcelain"], cwd=repo, capture_output=True, text=True,
-                                    timeout=10).stdout.strip())
+        sha = _git(repo, "rev-parse", "HEAD")
+        dirty = bool(_git(repo, "status", "--porcelain"))
         return {"sha": sha or None, "dirty": dirty}
-    except subprocess.TimeoutExpired as e:  # host hang guard: a stalled git would publish no commit
-        raise TimeoutError("git did not answer within the 10 s host hang guard; no result is published") from e
+    except TimeoutError:  # a stalled git would publish no commit
+        raise
     except Exception as e:  # pragma: no cover - git missing
         return {"sha": None, "dirty": None, "error": str(e)}
 
@@ -1676,11 +1937,12 @@ class _Kernel:
     clock_work: Dict[Tuple[str, str], Tuple[int, int]] | None = None
     direct_clock_flows: List[FIFOFlow] = field(default_factory=list)
     clock_fifo_flows: Tuple[FIFOFlow, ...] | None = None
-    clock_collectives: List[Tuple[str, float, int, int, float | None]] = field(default_factory=list)
+    clock_collectives: List[Tuple[str, float, int, int, float | tuple | None]] = field(default_factory=list)
     clock_network_terms: Dict[str, float] = field(default_factory=dict)
     clock_member_accesses: List[Tuple[int | None, str, Dict[str, Dict[str, LevelTraffic]]]] = field(default_factory=list)
     clock_phase_accesses: Dict[int, Dict[str, Dict[str, LevelTraffic]]] = field(default_factory=dict)
     uses_network: bool = False
+    unpublished_collective_latency: str | None = None
     net_s: float = 0                      # collective backend time at f=1 (scaled 1/f under throttle)
     memory_paths: Tuple[MemoryPath, ...] = ()
     entry_read_tiers: frozenset[str] = frozenset()
@@ -1705,6 +1967,7 @@ class _Kernel:
     wafer_input_packets: Dict[int, Tuple[StitchPacket, ...]] = field(default_factory=dict)
     wafer_backing_reads: Dict[Tuple[str, str], float] = field(default_factory=dict)
     wafer_phase_s: Dict[int, float] = field(default_factory=dict)
+    wafer_stitch_phases: Dict[int, MappedStitchPhase] = field(default_factory=dict)
     syncs: int = field(default_factory=int)   # host waits for the GPU after this kernel (stack entry `sync`)
     compute_eff: Optional[float] = None   # stack entry: share of the compute units' rates
     stack_key: Optional[str] = None       # stack-profile entry that priced it
@@ -1721,6 +1984,49 @@ class _Kernel:
         """GPU kernels the software stack launches for this IR kernel (stack profile); non-integer
         when the stack states an expected count."""
         return 1 + self.extra_kernels
+
+    @property
+    def coarse_fused_completion(self) -> bool:
+        return self.fused and bool(self.memory_paths) and not (
+            self.ordered_memory or self.mapped_boundaries or self.attention_phases
+            or self.includes_memory_time or self.tile_plans)
+
+    @property
+    def serial_rank_completion(self) -> bool:
+        """A rewritten cache path without native wave boundaries is served at the rank boundary with no overlap.
+
+        Every operand path completes before compute starts and every output path drains after compute ends, so
+        the kernel time is at least the sum of each path's unloaded last beat and the compute time, and at least
+        compute plus each tier's shared charged service, counted once for both directions. The sum does not
+        depend on the order of the paths, so it bounds any schedule of the same modeled unloaded traffic from
+        above. Contention from traffic outside the kernel is not part of the bound.
+        """
+        return self.serial_service and bool(self.cache_rewritten_levels and self.memory_paths) and not (
+            self.ordered_memory or self.mapped_boundaries or self.attention_phases or self.includes_memory_time)
+
+
+def unordered_completion_gaps(k: _Kernel, paths) -> set[str]:
+    """Beat dependencies the kernel's timing does not order for ``paths``.
+
+    Coarse fused bodies, serial rank completions, mapped wave boundaries and analytical query tiles each order
+    operand arrival and output release. Any other fused, stalled or tile-planned body leaves them unknown.
+    """
+    if (k.coarse_fused_completion or k.serial_rank_completion or k.mapped_boundaries or k.attention_phases
+            or not (k.fused or k.includes_memory_time or k.tile_plans)):
+        return set()
+    if k.includes_memory_time:
+        owner = "mapper with aggregate memory stalls"
+    elif k.tile_plans:
+        owner = "mapper without ordered panel boundaries"
+    else:
+        owner = f"analytical {k.pattern} fusion without a tile schedule"
+    gaps = set()
+    for path in paths:
+        if path.direction == "write":
+            gaps.add(f"{owner}: output beat release")
+        elif k.includes_memory_time or k.tile_plans or path.tier not in k.entry_read_tiers:
+            gaps.add(f"{owner}: operand beat readiness")
+    return gaps
 
 
 def _rescale_staged(acc: Dict[str, Dict[str, LevelTraffic]], hw: HardwareSpec, home: str, tensor: str,
@@ -1833,7 +2139,7 @@ def _stack_stream_scale(hw: HardwareSpec, k: _Kernel) -> Dict[str, float]:
 
 
 def _record_clock_collective(hw, kernel, cost, stripes=1):
-    placed = cost.clock_carriers if hw.meta.get("_clock_bridges") and installed_crossing(hw) == ASYNC_FIFO else ()
+    placed = cost.clock_carriers if hw.meta.get("_clock_bridges") else ()
     if placed:
         kernel.clock_collectives.extend((cost.physical_link, *phase) for phase in placed)
     else:
@@ -1852,9 +2158,13 @@ class _ClockTerms(dict):
 
 def _kernel_terms(hw: HardwareSpec, k: _Kernel, f: float, overlap: bool,
                   mem_backend: Any = None, f_off: Optional[float] = None, *, diagnostics=True,
-                  clock_service=None) -> Tuple[float, Dict[str, float], str]:
+                  clock_service=None, placed_memo=None) -> Tuple[float, Dict[str, float], str]:
     """Kernel time and its terms at clock factor ``f`` (``f_off``: factor of everything outside
-    the compute units' clock domain, e.g. 1 under a power limit; None = f, a uniform throttle)."""
+    the compute units' clock domain, e.g. 1 under a power limit; None = f, a uniform throttle).
+
+    ``placed_memo`` is a dict owned by a caller that reprices unchanged kernels on unchanged
+    hardware. Placed branch service is computed from byte traffic before the memory clock
+    divides it, so it is computed once per kernel and access record there."""
     terms: Dict[str, float] = {}
     bridges = hw.meta.get("_clock_bridges", {})
     flow_mode = bridges and installed_crossing(hw) == ASYNC_FIFO
@@ -1928,9 +2238,26 @@ def _kernel_terms(hw: HardwareSpec, k: _Kernel, f: float, overlap: bool,
 
             waves = [] if k.placed_panels and bank_specific(hw) else None
             serialization = {} if occupied is not None and k.placed_wave_latency else None
-            placed, _ = placed_link_service(hw, access, k.placed_panels, latency=k.placed_wave_latency,
-                                            aggregate_tiers=k.cache_rewritten_levels,
-                                            wave_floor=waves, array_slot=k.array_slot, serialization=serialization)
+            inputs = (hw, k, access, k.placed_panels, k.cache_rewritten_levels)
+            flags = (k.placed_wave_latency, k.array_slot, waves is not None, serialization is not None)
+            key = (*map(id, inputs), *flags)
+            # Only the kernel's own access record is reused; per-level probes build fresh records.
+            # A traced pricing records its own comparisons, so it always runs the service.
+            memo = placed_memo if access is k.access and not tracing() else None
+            known = memo.get(key) if memo is not None else None
+            if known is not None and all(a is b for a, b in zip(known[0], inputs)):
+                placed, saved_waves, saved_serialization = known[1]
+                if waves is not None:
+                    waves.extend(saved_waves)
+                if serialization is not None:
+                    serialization.update(saved_serialization)
+            else:
+                placed, _ = placed_link_service(hw, access, k.placed_panels, latency=k.placed_wave_latency,
+                                                aggregate_tiers=k.cache_rewritten_levels,
+                                                wave_floor=waves, array_slot=k.array_slot, serialization=serialization)
+                if memo is not None:
+                    # The entry holds its inputs, so their identities stay unique while it lives.
+                    memo[key] = (inputs, (dict(placed), list(waves or ()), dict(serialization or {})))
             terms.update({f"link:{name}": seconds / f_mem for name, seconds in placed.items()})
             if serialization is not None:
                 occupied.update({f"link:{name}": serialization.get(name, 0.0) / f_mem for name in placed})
@@ -1952,7 +2279,8 @@ def _kernel_terms(hw: HardwareSpec, k: _Kernel, f: float, overlap: bool,
         terms[INTERCONNECT] = labelled(k.net_s / network_clock, INTERCONNECT)
     combine = total if k.serial_service else maximum
     compute = {unit: combine((terms.get(f"compute:{unit}", 0.0), terms.get(f"logic_ingress:{unit}", 0.0)))
-               for unit in k.comp_cycles_s if k.comp_cycles_s[unit] > 0 or unit in k.operand_ingress}
+               for unit in dict.fromkeys((*k.comp_cycles_s, *k.operand_ingress))
+               if k.comp_cycles_s.get(unit, 0.0) > 0 or unit in k.operand_ingress}
     units = list(compute)
     all_conc = not k.serial_service and (
         k.overlap_units or all(_concurrent(hw, a, b) for i, a in enumerate(units) for b in units[i + 1:])
@@ -1968,7 +2296,14 @@ def _kernel_terms(hw: HardwareSpec, k: _Kernel, f: float, overlap: bool,
         overlap = False
     opaque = k.includes_memory_time or bool(k.tile_plans)
     entry = k.entry_read_tiers if k.fused and not opaque else None
-    materialized = bool(k.memory_paths) and not (k.fused or opaque)
+    materialized = bool(k.memory_paths) and (not (k.fused or opaque) or k.serial_rank_completion)
+    # The consumer starts on the first crossing word unless it waits for complete data: ordered
+    # memory phases, serial service, or a kernel whose compute and memory do not overlap.
+    pipelined_consumer = (bool(overlap) or k.includes_memory_time) and not (
+        k.ordered_memory or k.serial_service or k.coarse_fused_completion)
+    if bridges and not pipelined_consumer:
+        record_series_consumer(k.name)
+    direct_streams = {} if pipelined_consumer else None
     phase_floors = []
     fifo_extra, direct_clock = {}, {}
     carrier_routes, carrier_elapsed = {}, {}
@@ -1986,11 +2321,19 @@ def _kernel_terms(hw: HardwareSpec, k: _Kernel, f: float, overlap: bool,
             carrier_elapsed[carrier] = maximum(transfers.get(resource, 0.0) for resource in route)
         if k.net_s:
             for index, (name, payload, rounds, stripes, occupied_s) in enumerate(k.clock_collectives):
+                if isinstance(occupied_s, tuple):
+                    elapsed, directed = occupied_s
+                    factor = rounds / network_clock
+                    carrier_times[f"link:{name}", index] = (elapsed * factor, tuple(
+                        (route_elapsed * factor, own_service * factor, wire_elapsed * factor)
+                        for route_elapsed, own_service, wire_elapsed in directed))
+                    continue
                 if occupied_s is None:
                     rate = hw.link(name).bandwidth_bytes_per_s
                     occupied_s = payload * stripes / rate if rate else 0.0
                 carrier_times[f"link:{name}", index] = occupied_s * rounds / network_clock
-        fifo_extra, direct_clock = fifo_stream_times(hw, flows, carrier_times, f, f_mem, scale=clock_service)
+        fifo_extra, direct_clock = fifo_stream_times(hw, flows, carrier_times, f, f_mem, scale=clock_service,
+                                                     streams=direct_streams)
     def add_clock_detail(row):
         for name, seconds in row.items():
             terms[name] = terms.get(name, 0.0) + seconds
@@ -2024,7 +2367,8 @@ def _kernel_terms(hw: HardwareSpec, k: _Kernel, f: float, overlap: bool,
                     for name, seconds in others.items() if name != INTERCONNECT}
         t = maximum([comp, network_time, *streamed.values()])
         causal, _ = completion(k.memory_paths, logic=f, memory=f_mem, compute_s=comp,
-                               materialized=materialized, entry_tiers=entry, stream_scale=stream_scale)
+                               materialized=materialized, entry_tiers=entry, stream_scale=stream_scale,
+                               coarse_fused=k.coarse_fused_completion)
         if continuous_gt(causal, t):
             terms["memory_completion"] = causal - t
             t = causal
@@ -2069,13 +2413,15 @@ def _kernel_terms(hw: HardwareSpec, k: _Kernel, f: float, overlap: bool,
                 group = maximum(group, level_time(st_lvl, sub))
                 k.pipelined_staging[st_lvl] = lname
             paths = tuple(path for path in k.memory_paths if path.tier == lname)
-            causal, _ = completion(paths, logic=f, memory=f_mem, stream_scale=stream_scale)
+            causal, _ = completion(paths, logic=f, memory=f_mem, stream_scale=stream_scale,
+                                   coarse_fused=k.coarse_fused_completion)
             added += maximum(0.0, causal - group)
             mem += maximum(group, causal)
         shared_links = maximum((seconds for key, seconds in transfers.items() if key.startswith("link:")), default=float())
         service = comp + (maximum(mem, shared_links) if hw.capabilities.directional_serial_links else mem)
         causal, _ = completion(k.memory_paths, logic=f, memory=f_mem, compute_s=comp,
-                               materialized=materialized, serial=True, entry_tiers=entry, stream_scale=stream_scale)
+                               materialized=materialized, serial=True, entry_tiers=entry, stream_scale=stream_scale,
+                               coarse_fused=k.coarse_fused_completion)
         added += maximum(0.0, causal - service)
         t = maximum(service, causal, transfers.get("placed_bank_waves", float())) + network_time
         if added:
@@ -2117,7 +2463,10 @@ def _kernel_terms(hw: HardwareSpec, k: _Kernel, f: float, overlap: bool,
                     for visit in unbound:
                         priced, _ = fifo_stream_times(hw, (visit,), {}, f, f_mem, scale=clock_service)
                         t += sum(add_clock_detail(row) for row in priced.values())
+            kernel_s = t
             t += add_clock_detail(direct_clock)
+            if direct_streams:
+                t += add_clock_detail(pipelined_stream_charge(direct_streams, kernel_s))
             work = {pair: demand for pair, demand in work.items() if bridges[pair].style != ASYNC_FIFO}
         for component, (seconds, _) in clock_charges(hw, work, f, f_mem, scale=clock_service).items():
             terms[component] = terms.get(component, 0.0) + seconds
@@ -2371,6 +2720,10 @@ def _schedule(hw: HardwareSpec, kernels: Sequence[_Kernel], durations: Sequence[
     return (maximum(terminal + [host, gpu_pre]) if finish else gpu_pre), starts
 
 
+_NATIVE_CACHE_FORK = CacheWindow.fork
+_NATIVE_PLAN_METHODS = {name: getattr(PlanUse, name) for name in ("decision", "_copy_decision", "capture")}
+
+
 EXCLUDABLE_TERMS = ("static_power", "launch", "staging", "thermal", "power_limit", "min_kernel", "kernel_fixed")
 NOT_COMPUTED = "not computed (pass --sensitivity)"
 
@@ -2378,20 +2731,128 @@ NOT_COMPUTED = "not computed (pass --sensitivity)"
 @fixed_evaluation
 def evaluate(hw: HardwareSpec, wl: Workload, **options) -> Report:
     """Evaluate the workload at the thermal operating point when available."""
-    from noblewoods.dram_temperature import evaluate_at_dram_temperature
+    from noblewoods.cache_traffic import window_outcome_scope
+
+    with window_outcome_scope():
+        report = _evaluate_at_operating_point(hw, wl, **options)
+        return report.with_sram_temperature_status() if report.thermal_detail.get("sram_temperature_failures") else report
+
+
+def evaluate_wafer_layout(hw: HardwareSpec, wl: Workload, **options) -> list[ResidencyRecord]:
+    """Return physical residency for shared-pool planning."""
+    from noblewoods.cache_traffic import window_outcome_scope
+
+    with window_outcome_scope():
+        records = _evaluate(hw, wl, _wafer_layout_only=True, **options)
+    if not isinstance(records, list):
+        raise EvaluationError("wafer layout evaluation must return residency records")
+    return records
+
+
+_selected_report_scope: ContextVar[bool] = ContextVar("selected_report_scope", default=False)
+
+
+class _AssertionReplay:
+    """One report's assertion replays, run at most once, from a copy of the report as evaluated and in the
+    context it was evaluated in, so their inputs match an immediate replay."""
+
+    def __init__(self, report, attach):
+        self.basis, self.attach, self.context = deepcopy(report), attach, copy_context()
+        self.result = None
+        self.views = []
+
+    def resolve(self):
+        if self.result is None:
+            target = SimpleNamespace(asserted=None)
+            self.context.run(self.attach, target, self.basis)
+            self.result = target.asserted
+            for view_ref in self.views:
+                # A live pending mapping is empty until this first replay.
+                if (view := view_ref()) is not None:
+                    view.update(deepcopy(self.result))
+            self.views.clear()
+        return deepcopy(self.result)
+
+
+class _PendingAssertions(dict):
+    """Asserted inputs of an evaluated report, replayed only if a selected report carries them.
+
+    Temperature and refresh trials the evaluation discards never replay. Copies of the report share the
+    replay, and every copy is filled when it runs."""
+
+    __slots__ = ("replay", "__weakref__")
+
+    def __init__(self, replay):
+        super().__init__()
+        self.replay = replay
+        if replay.result is None:
+            replay.views.append(ref(self))
+        else:
+            self.update(deepcopy(replay.result))
+
+    def __copy__(self):
+        return _PendingAssertions(self.replay)
+
+    def __deepcopy__(self, memo):
+        return _PendingAssertions(self.replay)
+
+    def __reduce__(self):
+        # A pickled report leaves this process: carry the replayed values.
+        return dict, (self.replay.resolve(),)
+
+
+def _selected_assertions(report: Report) -> Report:
+    pending = getattr(report, "asserted", None)
+    if isinstance(pending, _PendingAssertions):
+        report.asserted = pending.replay.resolve()
+    return report
+
+
+def _evaluate_at_operating_point(hw: HardwareSpec, wl: Workload, **options) -> Report:
+    token = _selected_report_scope.set(True)
+    try:
+        return _evaluate_selected_point(hw, wl, **options)
+    finally:
+        _selected_report_scope.reset(token)
+
+
+def _evaluate_selected_point(hw: HardwareSpec, wl: Workload, **options) -> Report:
+    from noblewoods.dram_temperature import evaluate_at_dram_temperature, operating_timing
+
+    def evaluate_report(current, workload, **settings) -> Report:
+        return cast(Report, _evaluate(current, workload, **settings))
 
     def price(current, settings):
-        if current.meta.get("_dram_temperature_priced") or not any(level.dram_timing for level in current.memory):
-            return _evaluate(current, wl, **settings)
-        return evaluate_at_dram_temperature(_evaluate, current, wl, settings)
+        if current.meta.get("_dram_temperature_priced") or not any(map(operating_timing, current.memory)):
+            return evaluate_report(current, wl, **settings)
+        return evaluate_at_dram_temperature(evaluate_report, current, wl, settings)
 
-    if hw.meta.get("thermal_component_characterization"):
-        from noblewoods.thermal_characterization import price_at_temperature
+    from noblewoods.backends import chosen_backend, native_registrations
+    from noblewoods.backends.builtin import HotSpotThermal
+    from noblewoods.clock_domains import record_mapped_report
+    from noblewoods.hardware_coverage import network_standby_gaps
+    from noblewoods.thermal_characterization import price_at_temperature, temperature_energy_components
 
-        return price_at_temperature(hw, options, price)
-    return price(hw, options)
+    if hw.meta.get("thermal_component_characterization") or (
+            physical_thermal(hw) and (temperature_energy_components(hw) or options.get("clock_distribution") == "charged")):
+        # Missing installed standby prevents generated HotSpot from solving at any trial temperature.
+        temperature_unavailable = (
+            hw.package.static_power_w is None
+            and not wl.expert_program
+            and hw.thermal.transient is None
+            and HotSpotThermal.generated_for(hw)
+            and chosen_backend(hw, "thermal", options.get("backends")) == "hotspot"
+            and all("static_power" not in options.get(key, ())
+                    for key in ("exclude_terms", "_default_exclude_terms"))
+            and native_registrations()
+            and bool(network_standby_gaps(hw))
+        )
+        return record_mapped_report(_selected_assertions(price_at_temperature(
+            hw, options, price, temperature_unavailable=temperature_unavailable)))
+    return record_mapped_report(_selected_assertions(price(hw, options)))
 
 
+@memory_pricing_scope()
 def _evaluate(hw: HardwareSpec, wl: Workload, *,
              mapper: Union[None, str, Mapper, Mapping[str, str]] = None,
              mapper_options: Optional[Mapping[str, Any]] = None,
@@ -2437,8 +2898,10 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
              _pool_reserved_regions: Optional[Mapping[str, Sequence[float]]] = None,
              _pool_address_layout: Optional[physical_placement.SharedAddresses] = None,
              _board_power_reserve_w: float = 0.0,
+             _grid_transport_bound_w: Optional[float] = None,
              _pipeline_resident_copies: Optional[Mapping[str, int]] = None,
              _wafer_layout_only: bool = False,
+             _allow_partial_indexed: bool = False,
              _wafer_admission_tensors: Optional[set[str]] = None,
              _expert_preferred: Optional[Mapping[str, Sequence[str]]] = None,
              _exclude_collective_latency: bool = False,
@@ -2447,10 +2910,12 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
              _cache_shared_allocations: Optional[Mapping[str, tuple]] = None,
              _fixed_plan: Optional[PlanUse] = None,
              _thermal_budget: Optional[Any] = None,
+             _clock_trial: Optional[Mapping[str, Any]] = None,
+             _fixed_thermal_clock: bool = False,
              _thermal_link_pass: bool = False,
              _capture_scheduled_heat: bool = False,
              _mapping_observer: Optional[Callable[[int, ComputeUnit, Op, MappingResult, str,
-                                                   Optional[str]], None]] = None) -> Report:
+                                                   Optional[str]], None]] = None) -> Report | list[ResidencyRecord]:
     """Evaluate one step of ``wl`` on ``hw``.
 
     Options (all recorded in ``Report.options``; apply them identically to every
@@ -2512,7 +2977,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
         assumption the run used (2 evaluations each). Off by default; the assumptions are
         always listed in ``Report.assumptions_used``.
     """
-    if (hw.thermal.transient is not None and not _thermal_link_pass and "thermal" not in exclude_terms
+    if (not _wafer_layout_only and hw.thermal.transient is not None and not _thermal_link_pass and "thermal" not in exclude_terms
             and "thermal" not in _default_exclude_terms):
         options = dict(locals())
         from noblewoods.thermal_transient import settings as transient_settings
@@ -2554,6 +3019,14 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
 
     from noblewoods.dispatch import resolve_control
     from noblewoods.fixed_operation_time import tensor_edges, visibility_model
+    from noblewoods.hardware_coverage import coverage
+    from noblewoods.unpublished import BOARD_LIMIT, unavailable
+
+    unpublished = unavailable(hw)
+    missing_staging = {
+        path for level in hw.memory for tier in level.staged_through or ()
+        if (path := f"memory.{level.name}.staging_buffer_bytes.{tier}") in unpublished
+    }
 
     declared_stack = stack
     visibility = visibility_model(handoff, hw)
@@ -2612,6 +3085,8 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
         raise EvaluationError(f"exclude_terms {sorted(unknown_terms)} unknown; choose from {EXCLUDABLE_TERMS}")
     if launch_mode not in ("eager", "graph"):
         raise EvaluationError(f"launch_mode must be eager|graph, got {launch_mode!r}")
+    if missing_staging and not _allow_partial_indexed:
+        raise EvaluationError("Staging residency requires " + ", ".join(sorted(missing_staging)))
     call_opts: Dict[str, Any] = dict(_default_exclude_terms=_default_exclude_terms,
         mapper=mapper, mapper_options=mapper_options, overlap=overlap, comm_overlap=comm_overlap, priority=priority,
         pin=pin, placement=placement, allowed_classes=allowed_classes, thermal_policy=thermal_policy,
@@ -2623,6 +3098,8 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
         link_activity=link_activity, exclude_terms=tuple(exclude_terms), floor_boundary=floor_boundary)
     if _thermal_link_pass:
         call_opts["_thermal_link_pass"] = True
+    if _fixed_thermal_clock:
+        call_opts["_fixed_thermal_clock"] = True
     if _capture_scheduled_heat:
         call_opts["_capture_scheduled_heat"] = True
     if link_miller:
@@ -2657,6 +3134,11 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
         raise EvaluationError("board power reserve needs finite nonnegative watts per rank")
     if _board_power_reserve_w:
         call_opts["_board_power_reserve_w"] = _board_power_reserve_w
+    if _grid_transport_bound_w is not None:
+        if ((not isinstance(_grid_transport_bound_w, (int, float)) or isinstance(_grid_transport_bound_w, bool))
+                or not math.isfinite(_grid_transport_bound_w) or _grid_transport_bound_w < 0):
+            raise EvaluationError("routed transport supply bound needs finite nonnegative watts per rank")
+        call_opts["_grid_transport_bound_w"] = _grid_transport_bound_w
     peer_regions = {name: tuple(float(size) for size in sizes) for name, sizes in (_pool_reserved_regions or {}).items()}
     if any(name not in peer_bytes or any(not math.isfinite(size) or size < 0 for size in sizes)
            for name, sizes in peer_regions.items()):
@@ -2684,6 +3166,11 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
         wl = bind_model_reductions(wl)
     preferred, shard_banks = dict(_expert_preferred or {}), {}
     source_workload = wl
+    if any(unit.vector_instructions for unit in hw.compute):
+        from noblewoods.vector import lower_matrix_emulation, lower_rms_norm, with_vector_accesses
+
+        wl = lower_rms_norm(with_vector_accesses(wl), hw, unit_for, fmt_fallback)
+        wl = lower_matrix_emulation(wl, hw, unit_for, fmt_fallback)
     if placement or _pool_partition_banks:
         from noblewoods.placement import prepare_placement
 
@@ -2708,6 +3195,23 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
     unsplit_act: set = set()
     profile = load_stack(stack) if stack is not None else None
     hw = _stack_fusion(hw, profile)
+    native_window = _cache_window is None or (
+        type(_cache_window) is CacheWindow and CacheWindow.fork is _NATIVE_CACHE_FORK
+        and "fork" not in vars(_cache_window)
+    )
+    native_plan = _fixed_plan is None or (
+        type(_fixed_plan) is PlanUse and type(_fixed_plan.plan) is EvaluationPlan
+        and type(_fixed_plan.plan.decisions) is dict
+        and all(getattr(PlanUse, name) is method and name not in vars(_fixed_plan)
+                for name, method in _NATIVE_PLAN_METHODS.items())
+    )
+    native_mapper = mapper is None or type(mapper) is str or (
+        type(mapper) is dict and all(type(key) is str and type(value) is str for key, value in mapper.items())
+    )
+    prepare_compiled_routes(
+        hw, callbacks=_mapping_observer is not None or _mapping_selection is not None
+        or not native_window or not native_plan or not native_mapper,
+    )
     policy = thermal_policy or hw.thermal.policy
     if policy not in ("throttle", "reject", "ignore"):
         raise EvaluationError(f"thermal policy must be throttle|reject|ignore, got {policy!r}")
@@ -2751,15 +3255,16 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
 
                 rank_network = rank_transport(hw, Parallelism(tp=n_chips), (rank_sources,))
 
-    def assigned_unit(op):
+    def assigned_unit(op, homes=None):
         constraint = constraints.get(op.name)
+        staging_enabled = "staging" not in skip_terms
         if constraint is None or constraint.unit is None:
-            return select_unit(hw, op, fmt_fallback, unit_for)
+            return select_unit(hw, op, fmt_fallback, unit_for, homes, staging=staging_enabled)
         unit = hw.unit(constraint.unit)
-        if op.kind not in _executes(unit):
+        if not _unit_accepts(unit, op):
             raise constraint.error(f"unit {unit.name!r} cannot execute {op.kind} operation {op.name!r}")
         try:
-            return select_unit(hw, op, fmt_fallback, {op.kind: unit.name})
+            return select_unit(hw, op, fmt_fallback, {op.kind: unit.name}, homes, staging=staging_enabled)
         except EvaluationError as exc:
             raise constraint.error(str(exc)) from exc
     if _parallelism(wl).get("pp", _PAR.pp) > _PAR.pp:
@@ -2784,9 +3289,19 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
     if generated_heat and pricing_only:
         raise ReplayUnavailable("An affine rate replay cannot certify the coupled HotSpot operating point. "
                                 "Use options.exclude_terms: [thermal] for a diagnostic rate comparison.")
+    if any(u.vector_instructions for u in hw.compute) and vec_be.name != "roofline":
+        raise EvaluationError(f"vector backend {vec_be.name!r} cannot schedule a routed instruction bank; "
+                              "use the roofline vector backend")
     network_levels = hw.system.collective_hierarchy.get("levels", ())
     rank_wire_by_kernel = {}
     rank_endpoint_by_kernel = {}
+    window_endpoint_words = Counter()
+    window_memory_words = Counter()
+    window_tables = {
+        key.removeprefix("memory:"): table
+        for key, table in hw.meta.get("thermal_component_characterization", {}).items()
+        if "idle_power_basis" in table.get("stock_liberty", {})
+    }
     network_switch_energy = Counter()
     if network_levels:
         from noblewoods.network_collectives import BACKEND, validate_metadata
@@ -3015,6 +3530,36 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
             out_[t] = lvl
         return out_
 
+    blocked = {}
+    blocked_groups = set()
+    unpriced = {}
+    if _allow_partial_indexed:
+        from noblewoods.mappers.base import GatherMemoryCharacterizationError
+
+        bandwidth_paths = {level.name: f"memory.{level.name}.bandwidth_bytes_per_s"
+                           for level in hw.memory
+                           if f"memory.{level.name}.bandwidth_bytes_per_s" in unpublished}
+        for i, op in enumerate(wl.ops):
+            if op.kind != "gather" and (not bandwidth_paths or not op.accesses):
+                continue
+            try:
+                traffic = declared_traffic(op, op_home_levels(i, op), hw)
+                if "staging" not in skip_terms:
+                    traffic = with_staging(hw, traffic)
+            except GatherMemoryCharacterizationError as error:
+                gather_completion = error.memory_completion or {}
+                if not gather_completion.get("missing") or not set(gather_completion["missing"]).issubset(
+                        gather_completion.get("unpublished", {})):
+                    raise
+                blocked[i] = error
+            else:
+                missing = sorted(bandwidth_paths[level] for level, accesses in traffic.items()
+                                 if level in bandwidth_paths and any(item.bytes for item in accesses.values()))
+                if missing:
+                    unpriced[i] = missing
+            if (i in blocked or i in unpriced) and op.fusion_group in groups:
+                blocked_groups.add(op.fusion_group)
+
     floor_stage = None
     # The generic pricing cache does not key entries by physical slice extents
     # or by array slot. Reprice those layouts through their full ledgers.
@@ -3133,20 +3678,29 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
             for slot, issued in enumerate(wave, selected or 0):
                 work[slot] += issued * repeats
 
+    def charge_operand_ingress(kernel, unit_name, demand, installed, active, seconds, basis=None):
+        intake = kernel.operand_ingress.setdefault(unit_name, {
+            "bytes": 0.0, "installed_bytes_per_s": 0.0, "active_bytes_per_s": 0.0, "seconds": 0.0,
+        })
+        if basis:
+            intake["basis"] = basis
+        intake["bytes"] += demand
+        intake["seconds"] += seconds
+        # Members share the interface. Report peak supply and aggregate service.
+        intake["installed_bytes_per_s"] = max(intake["installed_bytes_per_s"], installed)
+        intake["active_bytes_per_s"] = max(intake["active_bytes_per_s"], active)
+        intake["effective_bytes_per_s"] = intake["bytes"] / intake["seconds"] if intake["seconds"] else 0.0
+
     def apply_bank_service(kernel: _Kernel, unit: ComputeUnit, plan: TilePlan, fmt, workspace_tier=None) -> None:
         kernel.array_slot = plan.array_slot
         wave_banks = unit.count if plan.array_slot is None else 1
         record_array_heat(kernel, unit.name, ((panel.issued_macs or panel.rows * panel.columns, panel.repetitions)
                                               for panel in plan.panels), wave_banks, plan.array_slot)
-        installed = unit.operand_ingress_bytes_per_s
+        installed = unit.operand_ingress(fmt)
         if installed is not None:
             seconds = plan.ingress_wave_bytes / (installed / unit.count)
             active = installed * plan.active_banks / unit.count
-            kernel.operand_ingress[unit.name] = {
-                "bytes": plan.ingress_bytes, "installed_bytes_per_s": installed,
-                "active_bytes_per_s": active, "seconds": seconds,
-                "effective_bytes_per_s": plan.ingress_bytes / seconds if seconds else 0.0,
-            }
+            charge_operand_ingress(kernel, unit.name, plan.ingress_bytes, installed, active, seconds)
         routes = hw.capabilities.installation.get("controller_routes", {})
         if not plan.panels:
             return
@@ -3269,15 +3823,16 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
             per_bank_rate = hw.link(name).bandwidth_bytes_per_s / controller_banks
             payload_tiers = {level.name for level in hw.memory if name in link_path(level)}
             request_tiers = {level.name: level for level in hw.memory
-                             if level.dram_timing and name in host_request_links(level)}
+                             if name in request_transfer_links(level)}
 
             def bank_link_bytes(tier, traffic):
                 payload = traffic.bytes if tier in payload_tiers else float()
                 level = request_tiers.get(tier)
                 if level is None:
                     return payload
-                ((_, dq),) = memory_access_directions(level, (traffic,))
-                return payload + host_request_bytes(level, dq.bytes) * host_request_links(level).count(name)
+                accesses = (traffic,)
+                command = request_transfer_bytes(level, accesses, memory_access_directions(level, accesses))
+                return payload + command * request_transfer_links(level).count(name)
 
             payloads = tuple(tuple(
                 ({(tier, tensor): bank_link_bytes(tier, traffic) for tier, tensors in accesses.items()
@@ -3347,7 +3902,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                    if can_plan and profile is None and not k.fused else None)
         names = tuple(a.tensor.name for a in op.accesses)
         alias = tuple(names.index(n_) for n_ in names)          # which accesses share a tensor
-        key = (getattr(mp, "name", type(mp).__name__), id(mp), unit.name, k.pattern, bool(unit.gemm_tiling),
+        key = (getattr(mp, "name", type(mp).__name__), id(mp), unit.name, k.pattern, bool(unit.gemm_tiling), tuple(sorted(unit.work_group.items())),
                op.kind, op.compute_fmt, op.flops,
                op.m, op.n, op.k, op.count, tuple(sorted(op.vector_ops.items())), op.gather_rows,
                op.gather_row_bytes, alias, constraint if required else None,
@@ -3422,6 +3977,12 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
 
     # ---- interconnect ------------------------------------------------------------------
     ic = resolved_interconnect(hw, include_latency=not _exclude_collective_latency)
+    collective_latency_path = f"links.{ic.link}.latency_ns" if ic.link else "system.interconnect.latency_us"
+    missing_collective_latency = (ic.latency_us is None and collective_latency_path in unpublished
+                                  and not network_levels)
+    if missing_collective_latency:
+        # Compute the bandwidth-only service ceiling. Qualification retains the missing input.
+        ic = dataclasses.replace(ic, latency_us=0.0)
     collective_system = hw.system
     hierarchy = collective_system.collective_hierarchy
     if _exclude_collective_latency and hierarchy.get("within", {}).get("latency_us") is not None:
@@ -3446,15 +4007,21 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
             return {"native_operand_values_written": plan.native_stationary_values,
                     "physical_tile_loads": plan.stationary_loads, "charged_writes": int(),
                     "energy_j": float(), "mode": "output accumulator charged as MAC work"}
-        writes_for_array, mode = weight_load_writes(unit)
-        writes_per_value = writes_for_array // math.prod(unit.shape)
+        writes_for_array, mode = weight_load_writes(unit, fmt)
+        values_per_tile = (unit.shape[0] * unit.physical_columns(fmt) if unit.systolic_columns_by_format
+                           else math.prod(unit.shape))
+        writes_per_value = writes_for_array // values_per_tile
         values = plan.native_stationary_values
         writes = values * writes_per_value
         pj = unit.stationary_write_energy_pj.get(fmt, unit.weight_load_pj_per_pe.get(fmt))
         if writes and pj is None:
             notes.append(f"stationary register writes lack energy on {unit.name} at {fmt}")
             if missing is not None:
-                missing.add(f"compute.{unit.name}.stationary_write_energy_pj.{fmt}")
+                write_field = f"compute.{unit.name}.stationary_write_energy_pj.{fmt}"
+                load_field = f"compute.{unit.name}.weight_load_pj_per_pe.{fmt}"
+                # The legacy weight-load coefficient also prices these writes.
+                missing.add(load_field if write_field not in unpublished and load_field in unpublished
+                            else write_field)
         return {"native_operand_values_written": values, "physical_tile_loads": plan.stationary_loads,
                 "writes_per_operand_value": writes_per_value, "charged_writes": writes,
                 "energy_pj_per_write": pj, "energy_j": None if writes and pj is None else writes * (pj or 0.0) * PJ,
@@ -3549,6 +4116,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
         price_placed_wires(trial, record=False)
         if wafer is not None:
             price_wafer_plan(trial, unit, plan)
+        charge_partial_sums(trial, unit, op, result)
         price_clock_handoffs(trial)
         if unit.min_kernel_us and "min_kernel" not in skip_terms:
             trial.min_kernel_s = unit.min_kernel_us * US
@@ -3580,6 +4148,8 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
         kernel.energy[energy_key] = kernel.energy.get(energy_key, 0.0) + wafer.energy(transfer)
 
     def price_wafer_plan(kernel, unit, plan):
+        from noblewoods.wafer import MappedStitchPhase
+
         if not plan.panels:
             return
         # Weight and KV views stay with consuming banks. Route only the
@@ -3596,15 +4166,23 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
         if plan.attention_schedule is not None and plan.attention_schedule.algorithm == "split_kv" and "Q" in roles:
             roles.remove("Q")
         phases = plan.panel_phases or (plan.panels,)
+        banks = unit.count if plan.array_slot is None else 1
         for index, panels in enumerate(phases):
             extra = kernel.wafer_input_packets if not index else None
-            for transfer in wafer.mapped_inputs(panels, unit.count, roles, shared_roles, extra):
+            inputs = wafer.mapped_input_waves(panels, banks, roles, shared_roles, extra,
+                                            first_bank=plan.array_slot or 0)
+            kernel.wafer_stitch_phases[index] = MappedStitchPhase(inputs)
+            for transfer in inputs.batches:
                 price_wafer_transfer(kernel, transfer, index)
         if plan.mailbox_tier is not None:
             # Producer-local mailbox reads follow all shard writes. The
             # joined evaluator serializes this service with its bank phases.
             for index, transfer in enumerate(wafer.mailbox(plan, unit.count), 1):
-                price_wafer_transfer(kernel, transfer, index if plan.exchange_scans else len(phases) - 1)
+                phase_index = index if plan.exchange_scans else len(phases) - 1
+                price_wafer_transfer(kernel, transfer, phase_index)
+                if transfer.edge_usage and phase_index in kernel.wafer_stitch_phases:
+                    phase = kernel.wafer_stitch_phases[phase_index]
+                    kernel.wafer_stitch_phases[phase_index] = replace(phase, mailbox=(*phase.mailbox, transfer))
 
     def stack_keys(k: _Kernel, op: Op) -> List[str]:
         base = ([k.pattern, "default"] if k.fused and k.pattern else
@@ -3642,29 +4220,42 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
     def route_classes(op_eff: Op, unit: ComputeUnit) -> List[Tuple[ComputeUnit, Op]]:
         """Split a vector op's element-op classes over the units that list them (an exp on an SFU
         unit, the rest on the vector unit). Classes the chosen unit lists stay on it."""
-        if not op_eff.vector_ops or unit.kind not in VECTOR_KINDS:
+        scaled_cast = has_scaled_cast(op_eff)
+        if scaled_cast and unit.direct_rate:
+            raise EvaluationError(f"operation {op_eff.name!r}: dependent issue latency needs a clocked compute unit")
+        if unit.vector_instructions or not op_eff.vector_ops or unit.kind not in VECTOR_KINDS:
             return [(unit, op_eff)]
         parts: Dict[str, Dict[str, float]] = {}
         constraint = constraints.get(op_eff.name)
-        pinned = constraint is not None and constraint.unit is not None
-        eligible = [u for u in vec_units if u.name != unit.name and op_eff.kind in _executes(u)]
-        available = ([unit] if op_eff.kind in _executes(unit) else []) + eligible
-        if pinned:
-            available = [unit] if op_eff.kind in _executes(unit) else []
-        for c, n_ in op_eff.vector_ops.items():
-            target = next((u for u in available if (issue_rate(u, c, op_eff.compute_fmt) or 0) > 0), None)
+        mapping_pin = constraint is not None and constraint.unit is not None
+        pinned = mapping_pin or op_eff.kind in unit_for
+        eligible = [] if pinned else [
+            u for u in vec_units if u.name != unit.name and not u.exact_vector_instructions
+        ]
+        available = [u for u in [unit, *eligible] if _unit_accepts(u, op_eff)
+                     and (not op_eff.vector_dependency or not u.direct_rate)]
+        cast_classes = _vector_class_mix(op_eff, unit, "convert") if scaled_cast else {}
+        counts = _vector_class_work(op_eff, unit)
+        for c, n_ in counts.items():
+            target = next((u for u in available if (c not in cast_classes or u.name == unit.name)
+                           and (issue_rate(u, c, op_eff.compute_fmt) or 0) > 0), None)
             if target is None:
-                if pinned:
-                    raise constraint.error(f"unit {unit.name!r} has no positive {c!r} rate at {op_eff.compute_fmt}")
+                if pinned or c in cast_classes:
+                    message = f"unit {unit.name!r} has no positive {c!r} rate at {op_eff.compute_fmt}"
+                    if mapping_pin:
+                        raise constraint.error(message)
+                    raise EvaluationError(message)
                 raise EvaluationError(
                     f"op {op_eff.name!r} needs {c!r} element-ops but no vector unit on {hw.name!r} states a positive "
                     f"vector_rates[{c!r}] (or [{c}:{op_eff.compute_fmt}])")
             parts.setdefault(target.name, {})[c] = n_
         out_ = []
+        if not parts:
+            return [(unit, op_eff)]
         traffic_owner = unit.name if unit.name in parts else next(iter(parts))
         for uname, vops in parts.items():
             u = hw.unit(uname)
-            share = sum(vops.values()) / max(sum(op_eff.vector_ops.values()), 1e-300)
+            share = sum(vops.values()) / max(sum(counts.values()), 1e-300)
             sub = dataclasses.replace(op_eff, vector_ops=vops, flops=op_eff.flops * share,
                                       accesses=op_eff.accesses if uname == traffic_owner else (),
                                       vector_accesses=(), vector_schedule=None)
@@ -3743,15 +4334,64 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
         rule = overlap_rule(hw, kernel.pattern, op.n) if kernel.pattern is not None else None
         return _kernel_terms(hw, trial, 1.0, overlap if rule is None else rule, mem_be)[0]
 
+    def charge_partial_sums(kernel, matrix, op, result, plan=None):
+        name = matrix.partial_sum_unit
+        if name is None or op.kind != "matmul" or matrix.kind != "systolic" or not (op.m and op.n and op.k):
+            return None
+        folds = math.ceil(op.k / matrix.shape[0])
+        adds = result.partial_sum_adds
+        if adds is None:
+            adds = op.m * op.n * op.count * (folds - 1) * (computed_fraction(op) or 1.0)
+        if not adds:
+            return None
+        mapped = plan or result.plan
+        banks = (mapped.active_banks if mapped else min(
+            matrix.count, op.count * math.ceil(op.n / matrix.physical_columns(op.compute_fmt))))
+        fmt = matrix.accumulator_fmt[op.compute_fmt]
+        add = Op(f"{op.name}.merge_partials", "vector", op.phase, adds, fmt,
+                 vector_ops={"add": adds}, vector_storage_lowered=True)
+        unit = hw.unit(name)
+        active = dataclasses.replace(unit, count=min(unit.count, banks))
+        cost = _vector_result(vec_be.vector_op_cost(add, active, hw, {}), active, add)
+        depth = folds - 1 if result.partial_sum_depth is None else result.partial_sum_depth
+        native_add = "int_add" if fmt == "int32" else "add"
+        ready = depth * active.vector_instructions[native_add] / (active.freq_ghz * HZ_PER_GHZ)
+        seconds = max(cost.time_s, ready)
+        kernel.comp_cycles_s[name] = kernel.comp_cycles_s.get(name, float()) + seconds
+        previous = kernel.comp_class.get(name)
+        if previous is None or seconds > previous[1]:
+            kernel.comp_class[name] = (native_add, seconds)
+        key = f"compute:{name}"
+        kernel.energy[key] = kernel.energy.get(key, float()) + cost.energy_j
+        kernel.notes.append(f"{op.name}: {adds:g} {fmt} partial-sum adds on {name}; accumulator traffic is in the matrix plan")
+        kernel.units = tuple(sorted(set(kernel.units) | {name}))
+        for pair, words in vector_handoffs(hw, matrix.name, name, add).items():
+            kernel.compute_handoffs[pair] = kernel.compute_handoffs.get(pair, 0) + words
+        return unit, add
+
     def mapped_vector_op(op, member):
+        conversions = op.vector_conversions
+        issued = op.vector_ops if member.issued_vector_ops is None else member.issued_vector_ops
+        if any(u.vector_instructions for u in vec_units) and not conversions and (
+                "convert" in issued or "convert" in op.vector_dependency):
+            from noblewoods.vector import conversion_mix
+
+            conversions = conversion_mix(op)
         bound = dataclasses.replace(op, accesses=(), compute_fmt=member.compute_fmt or op.compute_fmt,
-                                   vector_accesses=(), vector_schedule=None)
+                                    vector_conversions=conversions, vector_accesses=(), vector_schedule=None)
         modeled = bound if member.issued_vector_ops is None else vector_work(bound, member.issued_vector_ops)
         if member.floor_vector_ops is not None:
             bound = vector_work(bound, member.floor_vector_ops)
+        if member.storage_casts:
+            # The floor retains one traversal of each operand. The selected panel prices its actual casts.
+            bound = dataclasses.replace(bound, accesses=op.accesses)
         return bound, modeled
 
     def mapped_vector_service(vc, sub, unit, member, matrix):
+        if member.bank_schedule:
+            from noblewoods.mappers.vector import bank_schedule_cycles
+
+            return max(vc.time_s, bank_schedule_cycles(unit, member.bank_schedule) / (unit.freq_ghz * HZ_PER_GHZ)), vc.bound
         if member.compute_cycles is not None:
             return max(vc.time_s, member.compute_cycles / (unit.freq_ghz * HZ_PER_GHZ)), vc.bound
         if member.bank_work_by_class:
@@ -3764,7 +4404,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
             return vc.time_s * matrix.count * member.bank_work, vc.bound
         return vc.time_s, vc.bound
 
-    def mapped_vector_boundary(kernel, sub, unit, member, matrix, member_index):
+    def mapped_vector_boundary(kernel, sub, unit, member, matrix, member_index, seconds):
         if not kernel.mapped_boundaries:
             return
         bank = dataclasses.replace(unit, count=unit.count // matrix.count)
@@ -3774,11 +4414,16 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
             if not counts:
                 return float()
             work = vector_work(sub, counts)
+            if unit.vector_instructions:
+                work = dataclasses.replace(work, vector_dependency=tuple(
+                    cls for cls in work.vector_dependency if cls in counts))
             return _vector_result(vec_be.vector_op_cost(work, bank, hw, {}), bank, work).time_s
 
         for index, ops in enumerate(member.phase_vector_ops):
+            # A bank schedule supplies the complete producer phase, including storage casts.
+            phase_seconds = seconds if member.bank_schedule and ops else bank_work_s(ops)
             kernel.mapped_vector_phases_s[index] = max(kernel.mapped_vector_phases_s.get(index, float()),
-                                                       bank_work_s(ops))
+                                                       phase_seconds)
         for phase, boundary in enumerate(kernel.mapped_boundaries):
             for index, wave in enumerate(boundary.last_wave):
                 if wave.post_array_member == member_index and wave.post_array_ops:
@@ -3882,10 +4527,14 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                         trial.compute_handoffs[pair] = trial.compute_handoffs.get(pair, 0) + words
                     vc = _vector_result(vec_be.vector_op_cost(sub, target, hw, {}), target, sub)
                     seconds, _ = mapped_vector_service(vc, sub, target, member, matrix)
-                    mapped_vector_boundary(trial, sub, target, member, matrix, member_index)
+                    mapped_vector_boundary(trial, sub, target, member, matrix, member_index, seconds)
                     trial.comp_cycles_s[target.name] = trial.comp_cycles_s.get(target.name, float()) + seconds
                     component = f"compute:{target.name}"
                     trial.energy[component] = trial.energy.get(component, float()) + vc.energy_j
+                    if member.storage_casts:
+                        from noblewoods.vector import cast_energy_j
+
+                        trial.energy[component] += cast_energy_j(sub, target, member.storage_casts)
             else:
                 seconds = member.cycles / (unit.freq_ghz * HZ_PER_GHZ)
                 trial.comp_cycles_s[unit.name] = trial.comp_cycles_s.get(unit.name, float()) + seconds
@@ -3893,6 +4542,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                 component = f"compute:{unit.name}"
                 energy = (issued * unit.energy_pj_per_mac.get(op.compute_fmt, float()) + member.extra_energy_pj) * PJ
                 trial.energy[component] = trial.energy.get(component, float()) + energy
+                charge_partial_sums(trial, unit, op, member, group.plan)
         if joint_cache:
             # Like the selected group, route the rewritten aggregate after the cache fills,
             # writebacks and local cache hits determine its physical visits.
@@ -3912,7 +4562,8 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
         if "min_kernel" not in skip_terms:
             trial.min_kernel_s = max((hw.unit(name).min_kernel_us or float() for name in trial.comp_cycles_s),
                                      default=float()) * US
-        seconds, _, _ = _kernel_terms(hw, trial, 1.0, overlap, mem_be)
+        with transfer_pricing_scope():
+            seconds, _, _ = _kernel_terms(hw, trial, 1.0, overlap, mem_be)
         return seconds, sum(trial.energy.values()), sum(group.plan.reserved_bytes.values())
 
     base_ops = _fixed_plan.plan.report.ops if pricing_only and _fixed_plan.plan.report is not None else ()
@@ -3930,10 +4581,26 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
             per_t = {name: tr for name, tr in per_t.items() if tr.bytes}
             if not per_t:
                 continue
+            if record and lvl.dram_timing and (missing_dq := lvl.dram_timing.get("dq_energy_missing")):
+                k.missing_energy.add(missing_dq)
             streamed = [tr for tr in per_t.values() if not tr.random]
             s_b = sum(tr.bytes for tr in streamed)
             rf_l = sum(tr.read_bytes for tr in streamed) / s_b if s_b > 0 else None
-            directions = dict(zip(per_t, memory_access_directions(lvl, per_t.values())))
+            directions = dict(zip(per_t, memory_access_directions(lvl, per_t.values(), for_energy=True)))
+            if lname in window_tables:
+                grain = lvl.access_granularity_bytes
+                for name, tr in per_t.items():
+                    bus, dq = directions[name]
+                    reads, writes = dq.read_bytes, dq.write_bytes
+                    if tr.independent_lines:
+                        for size, n_read, n_write in tr.independent_lines:
+                            padding = math.ceil(size / grain) * grain - size
+                            reads += n_read * padding
+                            writes += n_write * padding
+                    directions[name] = (bus, DirectionBytes(math.ceil(reads / grain) * grain,
+                                                             math.ceil(writes / grain) * grain))
+                if record:
+                    window_memory_words[lname] += math.fsum(dq.bytes / grain for _, dq in directions.values())
             pj = [_level_access_energy_pj(mem_be, lvl, tr, rf_l, dq_bytes=directions[name][1])
                   for name, tr in per_t.items()]
             if record and any(x is None for x in pj):
@@ -3969,7 +4636,11 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                     elif not dq.read_bytes:
                         read_pj = 0.0
                     else:
-                        read_pj = _level_access_energy_pj(mem_be, lvl, dataclasses.replace(traffic, write_bytes=float()),
+                        read_traffic = dataclasses.replace(
+                            traffic, write_bytes=0.0,
+                            independent_lines=tuple((size, reads, 0) for size, reads, _ in traffic.independent_lines),
+                        )
+                        read_pj = _level_access_energy_pj(mem_be, lvl, read_traffic,
                                                           rf_l, dq_bytes=DirectionBytes(dq.read_bytes, 0.0))
                     term = f"memory:{lname}"
                     allocate(term, term, name, read_pj * PJ, read=True)
@@ -3986,9 +4657,9 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                 directions = {name: part for name, part in directions.items() if not per_t[name].staged}
             if not directions:
                 continue
-            if lvl.dram_timing or "controller_burst_bytes" in pipeline:
-                command_bytes = host_request_bytes(lvl, sum(dq.bytes for _, dq in directions.values()))
-                for ln in host_request_links(lvl):
+            if request_links := request_transfer_links(lvl):
+                command_bytes = request_transfer_bytes(lvl, (per_t[name] for name in directions), directions.values())
+                for ln in request_links:
                     if ln in hw.meta.get("floorplan_branches", {}) or not command_bytes:
                         continue
                     link = hw.link(ln)
@@ -4003,7 +4674,11 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                 if ln in hw.meta.get("floorplan_branches", {}):
                     continue
                 lk = hw.link(ln)
-                split = lk.fixed_pj_per_bit is not None and lk.switching_pj_per_toggle is not None
+                timing = lvl.dram_timing or lvl.dram_energy_timing or {}
+                device_dq = not pos and bool(timing.get("dq_energy"))
+                fixed_dq = is_dram_attachment(lvl, pos) and timing.get("dq_attachment_pj_per_bit") is not None
+                split = not fixed_dq and (device_dq or (
+                    lk.fixed_pj_per_bit is not None and lk.switching_pj_per_toggle is not None))
                 read_share = read_host_share(lk) if lvl.drives_link and not pos else None
                 if (record and not hw.capabilities.checks_metric_coverage and lvl.drives_link and not pos
                         and lk.energy_pj_per_bit is not None and read_share is None
@@ -4016,7 +4691,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                     payload = serial_sector_bytes(hw, lvl, ln, useful)
                     m_w = (_miller_for(lk, miller_given.get(tname, miller_given.get(
                         shard_banks.get(tname, tname), miller_given.get(f"cls:{tensor_cls.get(tname)}"))))
-                           if miller_given else None)
+                           if miller_given and not fixed_dq else None)
                     priced, sizing = lk, None
                     if m_w is not None and m_w != lk.miller:
                         from silicon.links import resize_link_miller
@@ -4043,8 +4718,9 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                         allocate(f"link:{ln}", f"{label}:{ln}", tname, read_pj * PJ, read=True)
                         allocate(f"link:{ln}", f"attachment:{ln}", tname, (pj - read_pj) * PJ, read=False)
                     if record:
-                        act_rec = link_act_used.setdefault(ln, {"characterized_activity": lk.activity, "split": split,
-                                                                "workload_activity": {}})
+                        act_rec = link_act_used.setdefault(ln, {
+                            "characterized_activity": None if fixed_dq else lk.activity, "split": split,
+                            "workload_activity": {}})
                         if alpha is not None and split:
                             act_rec["workload_activity"][tname] = float(alpha)
                         if m_w is not None:
@@ -4056,7 +4732,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                             }
                             if lk.lane_rate_gbps and sizing.lane_rate_gbps + math.ulp(lk.lane_rate_gbps) < lk.lane_rate_gbps:
                                 miller_clock_limits[ln, m_w] = (sizing.lane_rate_gbps, lk.lane_rate_gbps)
-                if lk.energy_pj_per_bit is not None:
+                if device_dq or lk.energy_pj_per_bit is not None:
                     k.energy[f"link:{ln}"] = k.energy.get(f"link:{ln}", 0.0) + e_link
 
     def price_placed_wires(kernel, *, record):
@@ -4143,8 +4819,17 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
 
     mapped_members = {}
     analytical_phases = defaultdict(list)
+    indexed_groups = {name for name, indices in groups.items() if any(_indexed_read(wl.ops[i]) for i in indices)}
     used_vector = defaultdict(set) if _fixed_plan is not None and not replaying else None
     for i, op in enumerate(wl.ops if prepared is None else ()):
+        if i in blocked or i in unpriced or op.fusion_group in blocked_groups:
+            if op.kind in MATRIX_KINDS or op.kind in VECTOR_KINDS or op.kind == "gather":
+                assigned_unit(op, op_home_levels(i, op))
+            if op.fusion_group in blocked_groups:
+                if op.fusion_kind not in (hw.fusion.overlap or {}):
+                    raise EvaluationError(f"{hw.name!r} fuses {op.fusion_kind!r} kernels but does not state "
+                                          f"fusion.overlap.{op.fusion_kind}")
+            continue
         if i in subset:
             k = subset[i]
             if i == k.ops[0]:
@@ -4204,13 +4889,15 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                 from noblewoods.mappers.accelforge import AccelForgeMapper
 
                 budgets = workspace_budgets(matrix, hard_join.array if hard_join else None)
+                share_panels = kind == "attention" and type(mp) is AccelForgeMapper and _mapping_selection is None
                 if hard_join is not None and kind == "norm_projection" and type(mp) is AccelForgeMapper:
                     from noblewoods.mappers.norm_projection import candidates as norm_projection_candidates
 
                     candidates, reason = norm_projection_candidates(
                         mp, ops, units, hw, homes, loc_lvl, budgets, member_constraints)
                 elif type(mp) is AccelForgeMapper:
-                    candidates, reason = native_plan_cache.candidates(mp, ops, units, hw, homes, loc_lvl, budgets, kind)
+                    candidates, reason = native_plan_cache.candidates(
+                        mp, ops, units, hw, homes, loc_lvl, budgets, kind, share_panels=share_panels)
                 else:
                     candidates, reason = mp.group_candidates(ops, units, hw, homes, loc_lvl, budgets, kind)
                 if candidates:
@@ -4228,10 +4915,14 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                 fmt = next(op.compute_fmt for op in ops if op.kind == "matmul")
                 if len(candidates) > 1:
                     rank_candidate = lambda candidate: joined_candidate_cost(candidate, k, ops, units, matrix, fmt)
-                    group = (min(candidates, key=rank_candidate) if _mapping_selection is None
-                             else _mapping_selection.choose(k.name, candidates, rank_candidate))
+                    if _mapping_selection is not None:
+                        group = _mapping_selection.choose(k.name, candidates, rank_candidate)
+                    else:
+                        group = min(candidates, key=rank_candidate)
                 else:
                     group = next(iter(candidates), None)
+                if group is not None and share_panels:
+                    group = deepcopy(group)
                 return group, reason
 
             group, reason = decide(("joined mapping", i), choose_joined, immutable=pricing_only)
@@ -4302,8 +4993,12 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                     raise EvaluationError("options.stack: explicit gradient rings require their declared endpoint schedule")
                 ring = ring_round(hw, ic, op.collective_bytes, info)
                 cost = ring.path
+                if (missing_collective_latency and not _exclude_collective_latency
+                        and info["ring_scope"] in {"direct", "between"} and op.collective_bytes > 0):
+                    k.unpublished_collective_latency = collective_latency_path
                 k.net_s += cost.seconds
-                e[INTERCONNECT] = e.get(INTERCONNECT, 0.0) + cost.energy_j
+                if cost.energy_j is not None:
+                    e[INTERCONNECT] = e.get(INTERCONNECT, 0.0) + cost.energy_j
                 k.collective_by_link[cost.name] = {"seconds": cost.seconds, "wire_bytes": cost.wire_bytes,
                                                    "energy_j": cost.energy_j}
                 if cost.endpoint_energy_j is not None:
@@ -4316,6 +5011,8 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                     k.clock_network_terms[component] = k.clock_network_terms.get(component, float()) + cost.seconds
                 k.notes.append(f"Explicit one-way ring round on {cost.name}")
             elif network_levels or (p > 1 and op.collective_bytes > 0):
+                if missing_collective_latency and not _exclude_collective_latency:
+                    k.unpublished_collective_latency = collective_latency_path
                 if coll_be.name not in {"alpha_beta", "fabric_hierarchy", "routed_mesh", "scheduled_pipeline"}:
                     unsupported(f"collective backend {coll_be.name} supplies no affine decisions")
                 if hw.capabilities.installation and not network_levels and not getattr(coll_be, "physical_rank_map", False):
@@ -4341,6 +5038,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                 networks = hw.meta.get("fabric", {}).get("networks", {})
                 placed_network = (networks.get(ic.link.removeprefix("fabric_")) if ic.link and
                                   hw.meta.get("floorplan_branches") is not None else None)
+                placed = None
                 if network_levels:
                     costs = path_costs(op, op.collective_bytes, p, hw, n_chips,
                                        stack=profile.collective_stack if profile is not None else None,
@@ -4349,6 +5047,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                     for cost in costs:
                         rank_wire_by_kernel.setdefault(i, Counter()).update(cost.rank_wire_energy)
                         rank_endpoint_by_kernel.setdefault(i, Counter()).update(cost.rank_work_energy)
+                        window_endpoint_words.update(cost.endpoint_accesses)
                         network_switch_energy.update(cost.physical_switch_energy)
                 elif placed_network and not path_costs and not getattr(coll_be, "physical_rank_map", False):
                     from noblewoods.fabric_collectives import placed_collective
@@ -4420,11 +5119,15 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                         path["range_traversals"] = path.get("range_traversals", int()) + traversals
                         path["range_local_s"] = path.get("range_local_s", float()) + traversals * delta * NS
                     if hw.meta.get("_clock_domains") and ic.link:
-                        from noblewoods.fabric_collectives import clock_rounds
+                        # Matching network totals still have the placed per-phase wire service and stripe widths.
+                        if placed is not None:
+                            _record_clock_collective(hw, k, placed)
+                        else:
+                            from noblewoods.fabric_collectives import clock_rounds
 
-                        k.clock_collectives.extend((ic.link, size, rounds, 1, None)
-                                                   for size, rounds in clock_rounds(
-                                                       op.collective, op.collective_bytes, p, ic))
+                            k.clock_collectives.extend((ic.link, size, rounds, 1, None)
+                                                       for size, rounds in clock_rounds(
+                                                           op.collective, op.collective_bytes, p, ic))
                         component = f"link:{ic.link}"
                         k.clock_network_terms[component] = k.clock_network_terms.get(component, float()) + seconds
                     if ic.energy_pj_per_bit is None:
@@ -4438,7 +5141,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                 if getattr(coll_be, "last_source", ""):
                     k.notes.append(f"{op.collective} time from {coll_be.last_source}")
             k.uses_network = True
-            acc = declared_traffic(op, hl)
+            acc = declared_traffic(op, hl, hw)
             if ring is not None and "staging" not in skip_terms:
                 acc = with_staging(hw, acc)
             if owned_tiers:
@@ -4455,11 +5158,18 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                     k.models["collective"]["schedule"] = coll_be.last_schedule
                 k.backend_used["collective"] = coll_be.name
         else:
-            unit, op_eff, notes = assigned_unit(op)
+            unit, op_eff, notes = assigned_unit(op, hl)
             if k.clock_owner is None:
                 k.clock_owner = unit.name
             k.notes += notes
-            mp = mapper_for(unit, op.kind)
+            indexed_read = _indexed_read(op)
+            if indexed_read and not unit.direct_rate and selected_mapper_name(mapper, hw, unit, op.kind) == "calibrated":
+                # A fitted gather efficiency is the user's measured price for this class: it replaces
+                # the transaction schedule exactly as it replaces the roofline for every other class.
+                from noblewoods.mappers.builtin import CalibratedMapper
+
+                indexed_read = CalibratedMapper.efficiency_key(op, unit) is None
+            mp = None if indexed_read else mapper_for(unit, op.kind)
             if constraint is not None:
                 if profile is not None:
                     raise constraint.error("a software stack profile fixes the execution mapping")
@@ -4471,8 +5181,9 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                     decision["pool"] = constraint.pool
                 mapping_decisions.setdefault(op.name, {}).update(decision)
             acc = {}
-            use_vector_backend = unit.kind in VECTOR_KINDS and (
-                mapped_member is not None or not getattr(mp, "handles_vector", False)
+            use_vector_backend = not indexed_read and unit.kind in VECTOR_KINDS and (
+                unit.vector_instructions or has_scaled_cast(op_eff) or mapped_member is not None
+                or not getattr(mp, "handles_vector", False)
             )
             if op.vector_dependency:
                 chain = op.vector_dependency
@@ -4480,11 +5191,49 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                     raise EvaluationError(f"op {op.name!r}: vector_dependency must use classes and counts "
                                           "present in the vector operation")
                 routes = route_classes(op_eff, unit) if use_vector_backend else [(unit, op_eff)]
-                if any(u.direct_rate for u, _ in routes):
-                    raise EvaluationError(f"operation {op.name!r}: dependent issue latency needs a clocked compute unit")
-                period = {cls: 1 / (u.freq_ghz * HZ_PER_GHZ) for u, sub in routes for cls in sub.vector_ops}
-                k.vector_dependency_s = max(k.vector_dependency_s, sum(period[cls] for cls in chain))
-            if use_vector_backend:
+                if unit.vector_instructions:
+                    from noblewoods.vector import dependency_cycles
+
+                    seconds = dependency_cycles(op_eff, unit, chain) / (unit.freq_ghz * HZ_PER_GHZ)
+                else:
+                    if any(u.direct_rate for u, _ in routes):
+                        raise EvaluationError(f"operation {op.name!r}: dependent issue latency needs a clocked compute unit")
+                    period = {cls: 1 / (u.freq_ghz * HZ_PER_GHZ) for u, sub in routes for cls in sub.vector_ops}
+                    if use_vector_backend:
+                        seconds = sum(math.ceil(count) * period[issued]
+                                      for cls in chain for issued, count in _vector_class_mix(op_eff, unit, cls).items())
+                    else:
+                        seconds = sum(period[cls] for cls in chain)
+                k.vector_dependency_s = max(k.vector_dependency_s, seconds)
+            if indexed_read:
+                if constraint and constraint.native:
+                    raise constraint.error(f"{op.name!r}: the operation has no supported native loop domain")
+                k.units = tuple(sorted(set(k.units) | {unit.name}))
+                if not reuse_traffic:
+                    acc = declared_traffic(op_eff, hl, hw)
+                    if "staging" not in skip_terms:
+                        acc = with_staging(hw, acc)
+                ingress = unit.operand_ingress(op.compute_fmt)
+                demand = sum(a.read_bytes for a in op.accesses)
+                if ingress and demand:
+                    charge_operand_ingress(k, unit.name, demand, ingress, ingress, demand / ingress)
+                elif (demand and unit.kind in VECTOR_KINDS and unit.vector_rates
+                      and any(a.write_bytes for a in op.accesses)):
+                    # A vector unit states no port of its own. Its datapath bounds what it can take:
+                    # installed over every operand port, engaged at one operand per lane, since
+                    # delivered rows arrive as one value per issue (the crossing model's bound).
+                    # Only a read whose rows the unit writes passes through its lanes. A selection
+                    # with no output, such as expert weights the fused GEMMs take as their own
+                    # operand or rows a network endpoint sends, is taken in by that consumer.
+                    from noblewoods.clock_domains import vector_operand_intake
+
+                    try:
+                        (installed, _), (active, basis) = vector_operand_intake(unit)
+                    except ValueError as exc:
+                        raise EvaluationError(f"operation {op.name!r}: {exc}") from exc
+                    charge_operand_ingress(k, unit.name, demand, installed, active, demand / active,
+                                           basis=basis.replace("1 operands per op", "1 delivered value per lane"))
+            elif use_vector_backend:
                 bound_op = op_eff
                 vector_plan = None
                 search_vector = mapping_coverage == "all" or (constraint and constraint.native)
@@ -4557,7 +5306,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                     bound_op, op_eff = mapped_vector_op(op_eff, mapped_member)
                 if (floor_stage is not None and not retained_floor) or _mapping_selection is not None:
                     floor_routes.extend((u, sub) for u, sub in route_classes(bound_op, unit)
-                                        if sub.kind in _executes(u))
+                                        if _unit_accepts(u, sub))
                 routes = route_classes(op_eff, unit)
                 if mapped_member is None and len(routes) > 1 and op_eff.accesses and not hw.meta.get("_clock_domains"):
                     k.notes.append("Split operation classes share one declared operand stream. "
@@ -4570,6 +5319,16 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                         rates = u.vector_ops_per_s if u.direct_rate else u.vector_rates
                         keys = {f"{cls}:{sub.compute_fmt}" if f"{cls}:{sub.compute_fmt}" in rates else cls
                                 for cls in classes}
+                        if u.vector_instructions:
+                            from noblewoods.vector import expand
+                            from noblewoods.vector_recipes import RECIPE_COUNTS
+
+                            issued = set(expand(sub, u))
+                            if mapped_member is not None:
+                                for opcode in mapped_member.storage_casts:
+                                    issued.update((opcode,) if opcode in u.vector_instructions else RECIPE_COUNTS[opcode])
+                            keys.update(f"{opcode}:{sub.compute_fmt}" if f"{opcode}:{sub.compute_fmt}" in rates else opcode
+                                        for opcode in issued)
                         used_vector[u.name].update(keys)
                         k.vector_classes.setdefault(u.name, set()).update(keys)
                         if mapped_member is None and vector_plan is None:
@@ -4581,7 +5340,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                     k.missing_energy.update(vc.missing_energy)
                     k.notes.extend(vc.notes)
                     if mapped_member is None and vector_plan is None and not reuse_traffic:
-                        sub_acc = vc.accesses if vc.accesses is not None else declared_traffic(sub, hl)
+                        sub_acc = vc.accesses if vc.accesses is not None else declared_traffic(sub, hl, hw)
                         for lname in sub_acc:
                             _level(hw, lname)
                         if owned_tiers:
@@ -4598,7 +5357,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                     if mapped_member is not None:
                         matrix = native_groups[k.name][4]
                         time_s, bound = mapped_vector_service(vc, sub, u, mapped_member, matrix)
-                        mapped_vector_boundary(k, sub, u, mapped_member, matrix, member_index)
+                        mapped_vector_boundary(k, sub, u, mapped_member, matrix, member_index, time_s)
                     k.comp_cycles_s[u.name] = k.comp_cycles_s.get(u.name, 0.0) + time_s
                     if not pricing_only:
                         k.useful_s += vc.time_s
@@ -4608,9 +5367,17 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                             k.comp_class[u.name] = (bound, time_s)
                     ck = f"compute:{u.name}"
                     e[ck] = e.get(ck, 0.0) + vc.energy_j
+                    if vector_plan is not None and u.vector_instructions:
+                        from noblewoods.mappers.vector import panel_cast_energy_j
+
+                        e[ck] += panel_cast_energy_j(vector_plan, u, sub)
+                    elif mapped_member is not None and mapped_member.storage_casts:
+                        from noblewoods.vector import cast_energy_j
+
+                        e[ck] += cast_energy_j(sub, u, mapped_member.storage_casts)
                     _label(k, f"vector:{u.name}", _describe(vec_be)["model"], _describe(vec_be)["status"])
                     k.backend_used["vector"] = vec_be.name
-                    if time_s:
+                    if time_s and not u.vector_instructions:
                         k.pipeline_missing.add(f"compute.{u.name}.pipeline_depth_cycles")
                     k.units = tuple(sorted(set(k.units) | {u.name}))
             else:
@@ -4622,7 +5389,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                     k.vector_classes.setdefault(unit.name, set()).update(keys)
                     k.mapped_vector_units.add(unit.name)
                 if (floor_stage is not None and not retained_floor or _mapping_selection is not None
-                    ) and op_eff.kind in _executes(unit):
+                    ) and _unit_accepts(unit, op_eff):
                     floor_routes.append((unit, op_eff))
                 f_hz = unit.timing_units_per_s
                 ckey = f"compute:{unit.name}"
@@ -4646,7 +5413,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                 elif op_eff.kind == "matmul":
                     field = "mapper.pipeline_edges"
                     k.pipeline_missing.add(f"compute.{unit.name}.{field}")
-                elif res.cycles:
+                elif res.cycles and not unit.vector_instructions:
                     k.pipeline_missing.add(f"compute.{unit.name}.pipeline_depth_cycles")
                 if fallback:
                     k.mapping_fallbacks[op.name] = fallback
@@ -4691,8 +5458,19 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                            else with_staging(hw, res.accesses))
                     if owned_tiers:
                         check_tier_ownership(acc, unit.name)
-                k.comp_cycles_s[unit.name] = k.comp_cycles_s.get(unit.name, 0.0) + res.cycles / f_hz
-                cc = res.cycles
+                elapsed_cycles = res.cycles
+                if k.fused and k.name in indexed_groups and res.operand_ingress_bytes and res.array_cycles is not None:
+                    ingress = unit.operand_ingress(op_eff.compute_fmt)
+                    if ingress:
+                        # Fold timing already included an intake bound. Move it to the shared port ledger.
+                        demand = res.operand_ingress_bytes
+                        charge_operand_ingress(k, unit.name, demand, ingress, ingress, demand / ingress)
+                        ideal = ideal_cycles(op_eff, unit)[0]
+                        elapsed_cycles = ideal if unit.direct_rate else maximum(res.array_cycles, ideal)
+                        if replaying:
+                            elapsed_cycles /= array_service_multiplier(hw, unit.name)
+                k.comp_cycles_s[unit.name] = k.comp_cycles_s.get(unit.name, 0.0) + elapsed_cycles / f_hz
+                cc = elapsed_cycles
                 if res.includes_memory_time:
                     # the unit's own time with infinitely fast memory (fill/drain, weight intake and
                     # MACs), as the mapper reports it: the bound label compares it with every transfer
@@ -4709,8 +5487,8 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                         k.comp_class[unit.name] = (c, s_ / f_hz)
                 if res.extra_energy_pj:               # stationary tile loads counted by the mapper
                     e[ckey] = e.get(ckey, 0.0) + res.extra_energy_pj * PJ
-                if hw.capabilities.checks_metric_coverage:
-                    k.missing_energy.update(res.missing_energy)
+                k.missing_energy.update(res.missing_energy if hw.capabilities.checks_metric_coverage
+                                        else unpublished.intersection(res.missing_energy))
                 if op_eff.kind == "matmul" and unit.kind in MATRIX_KINDS:
                     # a matmul on a matrix unit: its MACs at energy_pj_per_mac (once; not also as fma
                     # element-ops); an emulated format: passes x the via format's MACs, plus the stated
@@ -4720,6 +5498,19 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                     if epm is None and issued:
                         k.missing_energy.add(f"compute.{unit.name}.energy_pj_per_mac.{op_eff.compute_fmt}")
                     e[ckey] = e.get(ckey, 0.0) + issued * (epm or 0.0) * PJ
+                    mapped_plan = next(iter(k.tile_plans.values()), None) if mapped_member is not None else None
+                    merge = charge_partial_sums(k, unit, op_eff, res, mapped_plan)
+                    if merge is not None and used_vector is not None:
+                        from noblewoods.vector import expand
+
+                        target, work = merge
+                        keys = {f"{opcode}:{work.compute_fmt}" if f"{opcode}:{work.compute_fmt}" in target.vector_rates
+                                else opcode for opcode in expand(work, target)}
+                        used_vector[target.name].update(keys)
+                        k.vector_classes.setdefault(target.name, set()).update(keys)
+                        k.mapped_vector_units.add(target.name)
+                    if floor_stage is not None and merge:
+                        floor_routes.append(merge)
                     em = (unit.emulates or {}).get(op.compute_fmt) if op_eff.compute_fmt != op.compute_fmt else None
                     if em and em.get("vector_ops_per_mac"):
                         extra = {c: n_ * macs_of(op) for c, n_ in em["vector_ops_per_mac"].items()}
@@ -4733,22 +5524,34 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
             if use_vector_backend and not reuse_traffic and "staging" not in skip_terms:
                 acc = with_staging(hw, acc)
             if not reuse_traffic and op.kind == "gather" and op.gather_rows > 0:
-                _label(k, "gather", "rows x ceil(row_bytes/granule) x granule at the home level, priced with the "
-                                    f"memory backend's random-pattern efficiency ({mem_be.name})", UNVALIDATED)
                 tensors = {a.tensor.name: a.tensor for a in op.accesses}
                 for lname, per in acc.items():
                     lvl_g = _level(hw, lname)
                     for tname, tr in per.items():
                         # the gathered source (read, at its home: not a staging copy); long rows that
                         # stream (random_row_max_bytes) still hit the cache when the source fits it
-                        if tname not in tensors or tr.staged or tr.read_bytes <= 0:
+                        if (tname not in tensors or tensors[tname].address_index or tr.staged
+                                or tr.read_bytes <= 0):
                             continue
+                        if tr.gather_reads and lvl_g.indexed_read_issue_ns is not None:
+                            model = "Whole-granule indexed reads priced by the greater of schedule and installed supply time"
+                        elif tr.gather_reads and lvl_g.dram_timing:
+                            model = "DRAM command timing and DQ service for the gathered rows"
+                        elif tr.random:
+                            model = f"Rounded row granules priced with the memory backend's random-pattern efficiency ({mem_be.name})"
+                        else:
+                            model = "Gathered rows priced at streaming service"
+                        _label(k, "gather", model, UNVALIDATED)
                         reuse = lvl_g.gather_reuse_level
                         source_bytes = tensors[tname].bytes
                         if reuse and tname in shard_banks:
                             base_name = shard_banks[tname]
                             source_bytes = sum(tensors[n].bytes for n in tensors if shard_banks.get(n) == base_name)
-                        useful = logical_access_bytes(lvl_g, tr).read_bytes if tr.gather_reads else tr.read_bytes
+                        useful = tr.read_bytes
+                        if tr.gather_reads:
+                            useful = (sum(extent for _, extent in tr.gather_reads)
+                                      if lvl_g.indexed_read_issue_ns is not None
+                                      else logical_access_bytes(lvl_g, tr).read_bytes)
                         if decide(("gather reuse", i, lname, tname), lambda: (
                                 reuse and source_bytes <= level_capacity(hw, _level(hw, reuse)) and
                                 useful > tensors[tname].bytes)):
@@ -4762,7 +5565,10 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                             if tr.gather_reads:
                                 row = tr.gather_reads[0][0]
                                 tr.gather_reads = ((row, extent),)
-                                tr.read_bytes, _ = gather_extent(lvl_g, row, extent)
+                                if lvl_g.indexed_read_issue_ns is not None:
+                                    tr.read_bytes = indexed_read_transactions(lvl_g, tr.gather_reads) * lvl_g.access_granularity_bytes
+                                else:
+                                    tr.read_bytes, _ = gather_extent(lvl_g, row, extent)
                             else:
                                 tr.read_bytes = extent
                         if lvl_g.random_row_ns and tr.random and not lvl_g.dram_timing:
@@ -4793,7 +5599,9 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
             if sop.kernels == 0:
                 raise EvaluationError(f"stack entry {profile.name}.{skey} is a view (kernels 0) but op {op.name!r} is "
                                       f"inside fused kernel {k.name!r}")
-            acc = _stack_scaled(sop, acc)
+            acc = _stack_scaled(sop, acc, indexed_levels={
+                level.name for level in hw.memory if level.indexed_read_issue_ns is not None
+            })
             n_calls = calls_of(sop, op, [o for o in group_members.get(op.fusion_group or "", []) if o is not op],
                                layer_experts, structural_kind)
             n_k = sop.kernels * n_calls
@@ -4906,6 +5714,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
             k.addressed_request_order = captured.addressed_request_order
             k.ordered_memory, k.memory_paths = captured.ordered_memory, captured.memory_paths
             k.wafer_s, k.wafer_phase_s = captured.wafer_s, captured.wafer_phase_s
+            k.wafer_stitch_phases = captured.wafer_stitch_phases
             k.wafer_transfers = captured.wafer_transfers
             k.clock_work, k.clock_owner = captured.clock_work, captured.clock_owner
             k.clock_fifo_flows, k.direct_clock_flows = captured.clock_fifo_flows, captured.direct_clock_flows
@@ -4973,7 +5782,8 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
         price_placed_wires(k, record=True)
         if k.fused and not k.serial_service and hw.meta.get("_clock_bridges"):
             charge_fused_clock_transfers(k, k.ops, (
-                select_unit(hw, wl.ops[i], fmt_fallback, unit_for)[0] if wl.ops[i].kind != "collective" else None
+                assigned_unit(wl.ops[i], op_home_levels(i, wl.ops[i]))[0]
+                if wl.ops[i].kind != "collective" else None
                 for i in k.ops))
         price_clock_handoffs(k)
         if include_latency:
@@ -4985,6 +5795,69 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
         workspace = {m.name: max((reservation.get(m.name, float()) for reservation in mapper_workspace.values()),
                                  default=float()) for m in hw.memory}
         check_capacity(hw, used, staging, scratch, peer_bytes, workspace)
+    capacity_by_region = region_workspace_capacity()
+    for kernel in kernels:
+        for key, amount in kernel.region_workspace.items():
+            if amount > capacity_by_region[key]:
+                level, region = key
+                raise CapacityError(f"placement.slices: {kernel.name!r} requires {amount:g} B of workspace "
+                                    f"in {level!r} region {region}, with {capacity_by_region[key]:g} B free")
+
+    if blocked or unpriced or missing_staging:
+        from noblewoods.mappers.base import MemoryCharacterizationError
+        from noblewoods.mappers.input_evidence import check, input_policy
+
+        workspace = {}
+        for level in hw.memory:
+            reservations = [values.get(level.name, 0.0) for values in mapper_workspace.values()]
+            workspace[level.name] = sum(reservations) if concurrent_workspace else max(reservations, default=0.0)
+        check_capacity(hw, used, staging, scratch, peer_bytes, {
+            name: workspace[name] + wafer_resident_excess.get(name, 0.0) for name in workspace
+        })
+        if policy := input_policy(mapper_options):
+            units = {unit for kernel in kernels for unit in kernel.units}
+            levels = {level for level, size in used.items() if size}
+            levels.update(level for kernel in kernels for level, traffic in kernel.access.items()
+                          if any(item.bytes for item in traffic.values()))
+            for i, op in enumerate(wl.ops):
+                if i not in blocked and i not in unpriced and op.fusion_group not in blocked_groups:
+                    continue
+                homes = op_home_levels(i, op)
+                if op.kind in MATRIX_KINDS or op.kind in VECTOR_KINDS or op.kind == "gather":
+                    unit, _ = assigned_unit(op, homes)
+                    units.add(unit.name)
+                levels.update(level.name for level in homes.values())
+            levels.update(path.split(".")[1] for paths in unpriced.values() for path in paths)
+            check(hw, wl, None, policy, active_units=units, active_levels=levels)
+        missing = set(missing_staging)
+        for item in blocked.values():
+            missing.update(item.memory_completion["missing"])
+        for paths in unpriced.values():
+            missing.update(paths)
+        rows = hw.meta["unpublished_inputs"]
+        error = MemoryCharacterizationError(
+            "Memory service or residency requires " + ", ".join(sorted(missing)),
+            memory_completion={"status": "incomplete", "added_kernel_s": None,
+                               "missing": sorted(missing),
+                               "unpublished": {path: rows[path] for path in sorted(missing)}},
+        )
+        error.gathers = [{"operation": wl.ops[i].name, "reason": str(item), **item.memory_completion}
+                         for i, item in blocked.items()]
+        error.resident_bytes = dict(used)
+        error.missing_staging = sorted(missing_staging)
+        error.unpriced_operations = {wl.ops[i].name: paths for i, paths in unpriced.items()}
+        error.board_power_constraint = None
+        if BOARD_LIMIT in unpublished and "power_limit" not in skip_terms:
+            error.board_power_constraint = {"status": "unchecked", "field": BOARD_LIMIT,
+                                            "limit_w_per_rank": None, "missing": [BOARD_LIMIT]}
+        elif hw.package.power_limit_w is not None and "power_limit" not in skip_terms:
+            # An incomplete schedule can already have known energy coverage gaps.
+            dynamic = {path for kernel in kernels for path in kernel.missing_energy}
+            gaps = coverage(hw, dynamic, include_idle="static_power" not in skip_terms)
+            error.board_power_constraint = unchecked_board_cap(
+                hw.package, sorted(missing.union(gaps.get("board_power", ()))),
+            )
+        raise error
     if replaying:
         cache_stats = decide("mapping cache", None)
     elif _fixed_plan is not None:
@@ -5098,8 +5971,18 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
 
     network_endpoints_j = 0.0
     network_external_j = 0.0
-    rank_wire = sum(rank_wire_by_kernel.values(), Counter())
-    rank_endpoint = sum(rank_endpoint_by_kernel.values(), Counter())
+
+    def rank_energy_totals(by_kernel):
+        by_rank = defaultdict(list)
+        for kernel_charges in by_kernel.values():
+            for rank, joules in kernel_charges.items():
+                by_rank[rank].append(joules)
+        # Counter addition leaves only ranks with positive charges.
+        totals = Counter({rank: math.fsum(charges) for rank, charges in by_rank.items()})
+        return +totals
+
+    rank_wire = rank_energy_totals(rank_wire_by_kernel)
+    rank_endpoint = rank_energy_totals(rank_endpoint_by_kernel)
     if network_levels:
         uplinks = {level.uplink for level in network_levels if level.uplink}
         for kernel in kernels:
@@ -5148,13 +6031,23 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
     outside_package_idle = float()
     network_idle_per_active_rank = float()
     powered_idle = hw.meta.get("compute_powered_idle_w", {})
+    powered_idle_w = math.fsum(powered_idle.values())
     controller_standby = _controller_standby_w(hw)
     def memory_leakage(level):
+        watts = level.leakage_w + partial_refresh_w(level)
         if level.kind == "cache" and level.scope == "per_package":
-            return level.leakage_w * math.ceil(n_chips / hw.meta["chips_per_package"]) / n_chips
-        return level.leakage_w
+            return watts * math.ceil(n_chips / hw.meta["chips_per_package"]) / n_chips
+        return watts
 
     use_static = "static_power" not in skip_terms
+    window_endpoint = hw.system.collective_hierarchy.get("endpoint")
+    window_endpoint_tier = window_endpoint.buffer_tier if window_endpoint is not None else None
+    active_window_tiers = set(window_memory_words)
+    if window_endpoint_words:
+        active_window_tiers.add(window_endpoint_tier)
+    if window_tables and (pricing_only or rank_relocations or (invariant_energy and
+                             any(set(kernel.access) & window_tables.keys() for kernel in kernels))):
+        raise EvaluationError("total-window SRAM: this execution mode lacks an exact macro-access ledger")
     pk = hw.package
     tree_rows = charged_members(hw) if clock_distribution == "charged" and use_static else []
     tree_w = sum(row["dynamic_w"] + row["leakage_w"] for row in tree_rows)
@@ -5164,6 +6057,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                                 and pk.die_temp_c is None)
     network_standby = {}
     network_idle_components = {}
+    unpriced_idle = ()
     if network_levels and use_static:
         from noblewoods.network_collectives import network_host_standby, network_idle
 
@@ -5238,21 +6132,47 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
         excludes.append("staging traffic (excluded by the caller: exclude_terms)")
 
     # Which thermal check runs, and what power it is given (backends/__init__.py, thermal slot).
-    from noblewoods.hardware_coverage import coverage
+    from noblewoods.hardware_coverage import PACKAGE_STATIC_RESIDUAL_PATH, unresolved_static_fraction
 
     missing_energy = {path for kernel in kernels for path in kernel.missing_energy}
     metric_coverage = coverage(hw, missing_energy, include_idle=use_static, link_die_fraction=link_die_fraction,
-                               needs_link_attribution=bool(needs_fraction and link_die_fraction is None))
+                               needs_link_attribution=bool(needs_fraction and link_die_fraction is None),
+                               network_idle_missing=unpriced_idle)
     th_scope = getattr(th_be, "power_scope", "die")
-    th_reason = ("excluded by the caller: exclude_terms" if "thermal" in skip_terms
-                 else _thermal_unchecked_reason(th_be, hw))
-    thermal_missing = metric_coverage.get("step_energy" if th_scope != "die" else "power_density")
-    if th_reason is None and thermal_missing:
+    missing_limits = sorted(path for path in unpublished if (
+        (th_be.name == "w_per_mm2" and path in {"package.area_mm2", "thermal.max_w_per_mm2"}) or
+        (th_be.name == "hotspot" and path.startswith("thermal.tj_max_c."))))
+    if "thermal" in skip_terms:
+        th_reason = "excluded by the caller: exclude_terms"
+    else:
+        th_reason = _thermal_unchecked_reason(th_be, hw)
+    thermal_missing = sorted({*metric_coverage.get("step_energy" if th_scope != "die" else "power_density", ()),
+                              *missing_limits})
+    residual_static = 0.0
+    if generated_heat and use_static and static_w:
+        residual_static = static_w - static_die["static:package"]
+        residual = (hw.meta.get("thermal_attribution") or {}).get("package_static_residual")
+        missing_placement = None
+        if unresolved_static_fraction(hw, static_w):
+            missing_placement = "package.static_on_die_fraction"
+        elif residual_static:
+            if not residual:
+                missing_placement = PACKAGE_STATIC_RESIDUAL_PATH
+            elif not isinstance(residual.get("source"), str) or not residual["source"].strip():
+                missing_placement = f"{PACKAGE_STATIC_RESIDUAL_PATH}.source"
+            elif not residual.get("destinations"):
+                missing_placement = f"{PACKAGE_STATIC_RESIDUAL_PATH}.destinations"
+        if missing_placement:
+            thermal_missing = sorted({*(thermal_missing or ()), missing_placement})
+    if thermal_missing and (th_reason is None or (missing_limits and "thermal" not in skip_terms)):
         th_reason = "missing " + ", ".join(thermal_missing)
     power_delivery = hw.meta.get("fabric", {}).get("power_delivery")
     pdn_grids = hw.meta.get("fabric", {}).get("pdn_grids", {})
     has_supply_grid = power_delivery is not None or bool(pdn_grids)
     grid_unavailable = None
+    grid_transport_w = 0.0
+    # Board draw outside this call's ledger: the serving reserve and the routed endpoint peak bound.
+    outside_transport_w = _board_power_reserve_w + (_grid_transport_bound_w or 0.0)
     if has_supply_grid:
         if th_reason is not None or not generated_heat:
             grid_unavailable = th_reason or "generated package thermal placement is unavailable"
@@ -5260,8 +6180,15 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
             grid_unavailable = "the supplied die load needs static power for the grid loss calculation"
         elif any(kernel.rank_execution is not None for kernel in kernels):
             grid_unavailable = "rank-relocated execution needs rank-local loads before grid loss can be squared"
-        elif _board_power_reserve_w or pipeline_records or hw.meta.get("_power_delivery_unplaced_transport"):
-            grid_unavailable = "routed transport needs a joint endpoint load and supplied-die map"
+        elif (hw.meta.get("_power_delivery_unplaced_transport")
+              or pipeline_records and _grid_transport_bound_w is None):
+            from noblewoods.power_delivery import JOINT_TRANSPORT_GAP
+
+            grid_unavailable = JOINT_TRANSPORT_GAP
+        elif _board_power_reserve_w or _grid_transport_bound_w:
+            # Transport outside this call's placed map draws on unknown supplied dies. Every grid
+            # carries the whole serving reserve and routed endpoint bound on each rank.
+            grid_transport_w = outside_transport_w
         elif network_levels:
             network_loads = rank_wire + rank_endpoint
             mean = math.fsum(network_loads.values()) / n_chips
@@ -5272,6 +6199,38 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
             for metric in ("step_energy", "board_power", "power_density"):
                 metric_coverage.setdefault(metric, []).append(f"hardware.power_delivery: {grid_unavailable}")
     thermal_wanted = th_reason is None
+    window_points = {}
+    if active_window_tiers and (
+        thermal_wanted or has_supply_grid or pipeline_records
+        or (hw.package.power_limit_w is not None and "power_limit" not in skip_terms)
+    ):
+        raise EvaluationError("total-window SRAM: thermal, supply, pipeline and power-limit calculations "
+                              "require a time-resolved macro load ledger")
+    if active_window_tiers:
+        from noblewoods.thermal_characterization import point_at
+
+        window_points = {name: point_at(window_tables[name], window_tables[name]["reference_c"])
+                         for name in sorted(active_window_tiers)}
+    full_window_idle_w = (math.fsum(memory_leakage(_level(hw, name)) for name in window_points)
+                          if use_static else 0.0)
+
+    def sram_standby_j(elapsed: float, rank: int | None = None) -> float:
+        if not use_static:
+            return 0.0
+        parts = []
+        for name, point in window_points.items():
+            words = window_memory_words[name]
+            if name == window_endpoint_tier and rank is not None:
+                words += window_endpoint_words[rank]
+            parts.append(memory_leakage(_level(hw, name)) * elapsed
+                         - words * point["window_ns"] * NS * point["leakage_w"])
+        return math.fsum(parts)
+
+    def peak_network_and_sram_j(elapsed: float, wire_share: float) -> float:
+        ranks = rank_wire.keys() | rank_endpoint.keys() | window_endpoint_words.keys()
+        rank_energy = (rank_endpoint[r] + rank_wire[r] * wire_share + sram_standby_j(elapsed, r) for r in ranks)
+        peak = max(rank_energy, default=0.0)
+        return max(peak, sram_standby_j(elapsed)) if len(ranks) < n_chips else peak
     generated_thermal = None
     if hw.thermal.transient is not None and "thermal" not in skip_terms:
         from noblewoods.thermal_transient import settings as transient_settings
@@ -5293,10 +6252,12 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                                          workdir=th_be.workdir)
         if wafer is None:
             generated_thermal.budget = _thermal_budget
+            generated_thermal.grid_transport_w = grid_transport_w
     # Off-stack link energy needs link_die_fraction only when an on-die power check needs it.
     attribute_links = link_die_fraction is not None or (thermal_wanted and th_scope == "die")
-    die_dyn = {c: v * on_die_share(c) for c, v in dyn.items()
-               if (attribute_links or c not in needs_fraction) and v > 0}
+    clock_power = _unit_clock_power(hw)
+    die_dyn = {c: v * on_die_share(c) for c, v in {**clock_power, **dyn}.items()
+               if (attribute_links or c not in needs_fraction) and (v > 0 or c in clock_power)}
     e_die_dyn = sum(die_dyn.values())
     static_on_die = sum(static_die.values())
 
@@ -5338,26 +6299,24 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
     else:
         pricing_kernels = None
 
+    # Operating-point pricing and the clock-handoff arms reprice built kernels at other clocks.
+    # Placed branch service is clock independent and keyed by the kernel's own records.
+    placed_memo = {}
+
     def price_kernel(i, f, f_off):
         k, clock = kernels[i], k_factor(i, f)
         if pricing_kernels is None:
-            return _kernel_terms(hw, k, clock, overlap, mem_be, f_off, diagnostics=not pricing_only)
+            return _kernel_terms(hw, k, clock, overlap, mem_be, f_off, diagnostics=not pricing_only,
+                                 placed_memo=placed_memo)
         footprint, varying, signature = pricing_kernels[i]
         key = ("kernel", cache.identity(_fixed_plan.plan), footprint, signature, overlap,
                numeric(clock), numeric(f_off))
-        return cache.get(key, lambda: _kernel_terms(hw, k, clock, overlap, mem_be, f_off, diagnostics=False),
+        return cache.get(key, lambda: _kernel_terms(hw, k, clock, overlap, mem_be, f_off, diagnostics=False,
+                                                    placed_memo=placed_memo),
                          varying=varying or varies(clock, f_off))
 
     serial = (pricing_only and cache is not None and visibility_schedule is None
               and _serial_without_launch(hw, kernels, comm_overlap, sync_s, step_pre))
-
-    capacity_by_region = region_workspace_capacity()
-    for kernel in kernels:
-        for key, amount in kernel.region_workspace.items():
-            if amount > capacity_by_region[key]:
-                level, region = key
-                raise CapacityError(f"placement.slices: {kernel.name!r} requires {amount:g} B of workspace "
-                                    f"in {level!r} region {region}, with {capacity_by_region[key]:g} B free")
 
     def reserved_resource_times(rows):
         if reserve_shared_ports or include_latency:
@@ -5375,22 +6334,57 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
             return filtered
         return None
 
-    def run_at(f: float, with_launch: bool = True, f_off: Optional[float] = None, finish_times=None):
-        durs, all_terms, bounds = [], [], []
-        for i in range(len(kernels)):
-            t, terms, b = price_kernel(i, f, f_off)
-            durs.append(t)
-            all_terms.append(terms)
-            bounds.append(b)
+    def schedule_priced(durs, all_terms, *, with_launch=True, finish_times=None):
         reserve_ports = reserve_shared_ports or include_latency or cache_accounting is not None
-        span, starts = _schedule(hw, kernels, durs, comm_overlap, with_launch, launch_mode, sync_s, step_pre,
-                                 resource_times=all_terms if reserve_ports or layouts else reserved_resource_times(all_terms),
-                                 commands=None, visibility=visibility_schedule, serial=serial,
-                                 region_capacity=capacity_by_region, finish_times=finish_times)
+        return _schedule(hw, kernels, durs, comm_overlap, with_launch, launch_mode, sync_s, step_pre,
+                         resource_times=all_terms if reserve_ports or layouts else reserved_resource_times(all_terms),
+                         commands=None, visibility=visibility_schedule, serial=serial,
+                         region_capacity=capacity_by_region, finish_times=finish_times)
+
+    def run_at(f: float, f_off: Optional[float] = None, finish_times=None):
+        durs, all_terms, bounds = [], [], []
+        with transfer_pricing_scope():
+            for i in range(len(kernels)):
+                t, terms, b = price_kernel(i, f, f_off)
+                durs.append(t)
+                all_terms.append(terms)
+                bounds.append(b)
+        span, starts = schedule_priced(durs, all_terms, finish_times=finish_times)
         return span, durs, all_terms, bounds, starts
 
     f = clocks.clock if clocks is not None else 1.0
-    clock_off = clocks.off_core if clocks is not None else None
+    # Price all placed standby switching at the rate of its installed clocks.
+    bridge_by_static_term = {f"static:{component}": bridge for component, bridge in bridge_hosts.items()}
+    controller_clock_w = {f"static:link:{link}": watts
+                          for link, watts in hw.meta.get("controller_clock_power_w", {}).items()
+                          if f"static:link:{link}" in static_die}
+    clock_member_by_static_term = {
+        **{key: key.removeprefix("static:") for key in controller_clock_w},
+        **{f"static:clock_tree:{row['member']}": row["member"] for row in tree_rows},
+    }
+    enabled_clock_w = {
+        **{key: bridge.idle_clock_w for key, bridge in bridge_by_static_term.items() if bridge.idle_clock_w},
+        **controller_clock_w,
+        **{f"static:clock_tree:{row['member']}": row["dynamic_w"] for row in tree_rows},
+    } if use_static else {}
+    enabled_clock_w.update({f"static:clock:{unit}": watts for unit, watts in powered_idle.items()})
+    # The shared compute domain scales separately from external device and link clocks.
+    clock_off = clocks.off_core if clocks is not None else (1.0 if clock_power or enabled_clock_w else None)
+
+    def power_clock_factor(term, factor, memory_factor):
+        if term in bridge_by_static_term:
+            return bridge_clock_factor(hw, bridge_by_static_term[term], factor, memory_factor)
+        if member := clock_member_by_static_term.get(term):
+            return factor if clock_side(hw, member, "memory") == "logic" else memory_factor
+        return factor
+
+    def clock_power_change(factor):
+        memory_factor = factor if clock_off is None else clock_off
+        if factor == memory_factor == UNCHANGED_RATE:
+            return {}
+        return {key: (power_clock_factor(key, factor, memory_factor) - UNCHANGED_RATE) * watts
+                for key, watts in enabled_clock_w.items()}
+
     span, durs, all_terms, bounds, starts = run_at(f, f_off=clock_off)
     if include_latency and hw.meta.get("nominal_operation_timing"):
         from noblewoods.fixed_operation_time import with_entry_refresh
@@ -5400,19 +6394,25 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
             kernels = timed
             pricing_kernels = None
             span, durs, all_terms, bounds, starts = run_at(f, f_off=clock_off)
+    # Crossings are installed hardware: mapped sizing reads the kernels at the nominal clock.
+    nominal_clocks = f, k_caps
+    record_nominal_terms([k.name for k in kernels], all_terms)
     if span <= 0:
         raise EvaluationError(f"workload {wl.name!r} takes zero time on {hw.name!r} (no work?)")
 
     area = hw.package.area_mm2
+    static_nodes = {}
     if generated_thermal is not None:
         stack_static = {}
         if use_static and static_w is not None:
-            stack_static[f"static:{PACKAGE_STATIC}"] = static_w
+            stack_static[f"static:{PACKAGE_STATIC}"] = static_die["static:package"]
+            if residual_static := static_w - stack_static[f"static:{PACKAGE_STATIC}"]:
+                stack_static["static:package_static_residual"] = residual_static
         elif use_static:
             stack_static.update({f"static:compute:{u.name}": u.leakage_w for u in hw.compute if u.leakage_w})
-            stack_static.update({f"static:memory:{m.name}": memory_leakage(m) for m in hw.memory if m.leakage_w})
-            stack_static.update({f"static:clock:{name}": watts for name, watts in powered_idle.items()})
+            stack_static.update({f"static:memory:{m.name}": watts for m in hw.memory if (watts := memory_leakage(m))})
             stack_static.update({f"static:memory_controller:{name}": watts for name, watts in controller_standby.items()})
+        stack_static.update({f"static:clock:{name}": watts for name, watts in powered_idle.items()})
         for key, value in static_die.items():
             if key.startswith(("static:link:", "static:collective:", "static:serving_adapter:")) or key == "static:interconnect":
                 watts = value - network_idle_components.get(key, 0.0)
@@ -5431,7 +6431,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
             stack_static["remote:network_standby"] = outside_package_idle
         if not math.isclose(math.fsum(stack_static.values()), static_total, rel_tol=POWER_ACCOUNTING_TOL, abs_tol=POWER_ACCOUNTING_TOL):
             raise EvaluationError("thermal.power: installed static power does not reconcile with the energy ledger")
-        dyn_name = {c: c for c in dyn}
+        dyn_name = {c: c for c in {**clock_power, **dyn}}
         static_map = stack_static
     elif th_scope == "stack":
         # Whole power per unit, level, link or physical die, placed by the backend.
@@ -5439,15 +6439,19 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
         if use_static and static_w is not None:
             stack_static[PACKAGE_STATIC] = float(static_w)
         elif use_static:
-            for nm, w in [(u.name, u.leakage_w + powered_idle.get(u.name, 0)) for u in hw.compute] + [(m.name, memory_leakage(m)) for m in hw.memory]:
+            for nm, w in [(u.name, u.leakage_w) for u in hw.compute] + [(m.name, memory_leakage(m)) for m in hw.memory]:
                 if w:
                     stack_static[nm] = stack_static.get(nm, 0.0) + w
             for key, w in static_die.items():           # lane leakage of links, by link name
                 if key.startswith("static:link:"):
                     nm = key[len("static:link:"):]
                     stack_static[nm] = stack_static.get(nm, 0.0) + w
+                    static_nodes[key] = nm
                 elif key == "static:interconnect":      # the chip-to-chip lanes, placed as the interconnect is
                     stack_static[INTERCONNECT] = stack_static.get(INTERCONNECT, 0.0) + w
+        for name, watts in powered_idle.items():
+            stack_static[name] = stack_static.get(name, 0.0) + watts
+            static_nodes[f"static:clock:{name}"] = name
         die_power_source = getattr(th_be, "die_power_source", str)
         for name, watts in network_standby.items():
             host = die_power_source(name)
@@ -5483,15 +6487,17 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
             return next((name for name, record in topology.items() if record["host"] == bridge.host), None)
 
         if use_static:
-            for bridge in bridge_hosts.values():
+            for component, bridge in bridge_hosts.items():
                 host = bridge_thermal_node(bridge)
                 if host is not None:
                     stack_static[host] = stack_static.get(host, 0.0) + bridge.leakage_w + bridge.idle_clock_w
+                    static_nodes[f"static:{component}"] = host
         for row in tree_rows:
             # Each member's tree power heats the member it clocks.
             stack_static[row["node"]] = stack_static.get(row["node"], 0.0) + row["dynamic_w"] + row["leakage_w"]
+            static_nodes[f"static:clock_tree:{row['member']}"] = row["node"]
         dyn_name: Dict[str, str] = {}
-        for c in dyn:
+        for c in {**clock_power, **dyn}:
             if c in bridge_hosts:
                 continue
             if c.startswith("memory_controller:"):
@@ -5506,9 +6512,18 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
     else:
         static_map = dict(static_die)
 
+    def screen_static_at_clock(factor):
+        power = dict(static_map)
+        for key, delta in clock_power_change(factor).items():
+            node = static_nodes.get(key) if th_scope == "stack" else key
+            if node in power:
+                power[node] += delta
+        return power
+
     unit_by_name = {u.name: u for u in hw.compute}
 
-    level_rail = {m.name: unit_by_name[m.energy_follows_clock] for m in hw.memory if m.energy_follows_clock}
+    level_rail = {m.name: unit_by_name[m.energy_follows_clock] for m in hw.memory
+                  if m.energy_follows_clock and m.name not in window_tables}
 
     def e_scale(c: str, f_: float) -> float:
         """Dynamic energy of component c at clock factor f_: compute units on their V-f curve, and
@@ -5517,18 +6532,33 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
         u = unit_by_name.get(name) if kind == "compute" else level_rail.get(name) if kind == "memory" else None
         return vf_energy_scale(u, f_) if u is not None else 1.0
 
-    def dyn_at(f_: float) -> Dict[str, float]:
-        """Dynamic energy per component with every kernel at its clock (V-f scaled)."""
+    def dyn_at(f_: float, elapsed: float) -> Dict[str, float]:
+        """Activity energy plus the clocked inventory over the elapsed step."""
         if k_caps is None:
-            return {c: v * e_scale(c, f_) for c, v in dyn.items()}
-        out: Dict[str, float] = {}
-        for i, k in enumerate(kernels):
-            for c, v in k.energy.items():
-                out[c] = out.get(c, 0.0) + v * e_scale(c, k_factor(i, f_))
+            out = {c: v * e_scale(c, f_) for c, v in dyn.items()}
+        else:
+            out = {}
+            for i, k in enumerate(kernels):
+                for c, v in k.energy.items():
+                    out[c] = out.get(c, 0.0) + v * e_scale(c, k_factor(i, f_))
+        for component, nominal_power in clock_power.items():
+            out[component] = out.get(component, 0.0) + nominal_power * f_ * elapsed
         return out
 
-    def rank_upper_energy(f_: float) -> Dict[str, float]:
-        energy = dyn_at(f_)
+    def step_clock_w(f_: float) -> Dict[str, float]:
+        # Installed clocks draw power throughout the pipeline interval, regardless of its duration.
+        watts = {f"clock:{component.partition(':')[2]}": nominal_power * f_
+                 for component, nominal_power in clock_power.items()}
+        for unit, nominal_power in powered_idle.items():
+            key = f"clock:{unit}"
+            watts[key] = watts.get(key, 0.0) + nominal_power * f_
+        return watts
+
+    def step_energy(f_: float, elapsed: float) -> Dict[str, float]:
+        return {**dyn_at(f_, 0.0), **{name: watts * elapsed for name, watts in step_clock_w(f_).items()}}
+
+    def rank_upper_energy(f_: float, elapsed: float) -> Dict[str, float]:
+        energy = dyn_at(f_, elapsed)
         if rank_relocations:
             for i, kernel in enumerate(kernels):
                 if kernel.rank_execution is None:
@@ -5537,8 +6567,8 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                     energy[component] += (n_chips - 1) * joules * e_scale(component, k_factor(i, f_))
         return energy
 
-    def die_at(f_: float) -> Dict[str, float]:
-        d_ = rank_upper_energy(f_)
+    def die_at(f_: float, elapsed: float) -> Dict[str, float]:
+        d_ = rank_upper_energy(f_, elapsed)
         result = {c: d_[c] * on_die_share(c) for c in die_dyn}
         if network_levels and (rank_wire or rank_endpoint):
             result[INTERCONNECT] = max(rank_endpoint[rank] + rank_wire[rank] * float(link_die_fraction or 0)
@@ -5552,6 +6582,10 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
     average_network_heat = math.fsum(rank_network_energy.values()) / n_chips
     peak_network_heat = max(rank_network_energy.values(), default=float())
     if generated_thermal is not None:
+        if network_levels:
+            # The package placement and step ledger group the same charges differently.
+            # Sum the original kernel charges before comparing their roundoff-scale difference.
+            priced_network_heat = math.fsum(kernel.energy.get(INTERCONNECT, float()) for kernel in kernels)
         for i, kernel in enumerate(kernels):
             for terminal, joules in kernel.placed_energy_by_endpoint.items():
                 branch_heat[terminal] += joules
@@ -5567,7 +6601,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
 
     def bank_energy(name, access):
         level = _level(hw, name)
-        (_, dq), = memory_access_directions(level, (access,))
+        (_, dq), = memory_access_directions(level, (access,), for_energy=True)
         return _level_access_energy_pj(mem_be, level, access, None, dq_bytes=dq) or 0.0
 
     activity_shares = []
@@ -5590,12 +6624,18 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
 
     def power_by_unit(s_: float, f_: float) -> Dict[str | DiePowerSource, float]:
         if th_scope == "stack":
-            out = dict(stack_static)
-            dynamic = rank_upper_energy(f_) if generated_thermal is None else dyn_at(f_)
+            out = static_at_clock(f_) if generated_thermal is not None else screen_static_at_clock(f_)
+            if generated_thermal is None:
+                dynamic = rank_upper_energy(f_, s_)
+            elif isinstance(generated_thermal, PackageThermal):
+                # Keep small placed work separate from the much larger continuous clock charge.
+                dynamic = dyn_at(f_, 0.0)
+            else:
+                dynamic = dyn_at(f_, s_)
             if generated_thermal is not None and network_levels:
-                interconnect = dynamic.pop(INTERCONNECT, float())
-                remote = interconnect - average_network_heat
-                if remote < -math.ulp(interconnect) * n_chips:
+                dynamic.pop(INTERCONNECT, None)
+                remote = priced_network_heat - average_network_heat
+                if remote < -math.ulp(priced_network_heat) * n_chips:
                     raise EvaluationError("thermal.power: package network energy exceeds its priced total")
                 out["collective:package_network"] = average_network_heat / s_
                 out["remote:network_dynamic"] = max(remote, float()) / s_
@@ -5623,7 +6663,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                 out[destination] = joules / s_
             for c, v in dynamic.items():
                 if v > 0 and (c != "link:wafer_stitch" or v > 1e-12 * dyn.get(c, 0)):
-                    local = die_at(f_).get(c, float()) if generated_thermal is None and network_levels and c == INTERCONNECT else v
+                    local = die_at(f_, s_).get(c, float()) if generated_thermal is None and network_levels and c == INTERCONNECT else v
                     # The generated package places handoff heat on its host die by component name.
                     name = (bridge_thermal_node(bridge_hosts[c]) if generated_thermal is None and c in bridge_hosts
                             else dyn_name[c])
@@ -5632,7 +6672,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                 elif v < 0 and abs(v) > 1e-12 * dyn.get(c, 0):
                     raise EvaluationError(f"thermal.power.{c}: placed branch heat exceeds the link energy ledger")
             return out
-        return {**{c: v / s_ for c, v in die_at(f_).items()}, **static_die}
+        return {**{c: v / s_ for c, v in die_at(f_, s_).items()}, **screen_static_at_clock(f_)}
 
     def within(s_: float, f_: float) -> bool:
         return th_be.limit(hw, power_by_unit(s_, f_)) >= 1.0 - _REL_TOL
@@ -5656,25 +6696,36 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
     clock_by: List[str] = []
     power_limit = hw.package.power_limit_w
     unchecked_cap = None
-    static_board = (static_total - outside_package_idle if use_static else 0.0) + _board_power_reserve_w
+    static_board = static_total - outside_package_idle + _board_power_reserve_w
+
+    def board_static_at_clock(factor):
+        return static_board + math.fsum(clock_power_change(factor).values())
+
     if "power_limit" in skip_terms:
         excludes.append("board power limit (excluded by the caller: exclude_terms)")
         power_limit = None
+    elif BOARD_LIMIT in unpublished:
+        unchecked_cap = {"status": "unchecked", "field": BOARD_LIMIT, "limit_w_per_rank": None,
+                         "missing": [BOARD_LIMIT]}
+        excludes.append(f"board power limit unchecked: missing {BOARD_LIMIT}")
     elif power_limit is None:
         excludes.append("board power limit (package.power_limit_w not stated)")
     elif metric_coverage.get("board_power"):
         missing = metric_coverage["board_power"]
-        unchecked_cap = {"status": "unchecked", "field": "package.power_limit_w",
-                         "limit_w_per_rank": power_limit, "missing": missing}
+        unchecked_cap = unchecked_board_cap(hw.package, missing)
         excludes.append("board power limit unchecked: missing " + ", ".join(missing))
         power_limit = None
 
     def board_power(f_: float, s_: float) -> float:
-        energy = rank_upper_energy(f_)
+        energy = rank_upper_energy(f_, s_)
+        board_static_w = board_static_at_clock(f_) - full_window_idle_w
         if network_levels:
-            energy[INTERCONNECT] = max((rank_wire[r] + rank_endpoint[r]
-                                        for r in rank_wire.keys() | rank_endpoint.keys()), default=float())
-        return sum(energy.values()) / s_ + static_board
+            network_and_idle = peak_network_and_sram_j(s_, 1.0)
+            other_energy = math.fsum(j for component, j in energy.items() if component != INTERCONNECT)
+        else:
+            network_and_idle = sram_standby_j(s_)
+            other_energy = math.fsum(energy.values())
+        return (other_energy + network_and_idle) / s_ + board_static_w
 
     # Sustained clock of a power-limited kernel (ComputeUnit.power_limited_freq_ghz): the
     # two-state alternative to solving the limit on the V-f curve, when every busy unit states it.
@@ -5696,44 +6747,50 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
     vf_floors = [min(fq for fq, _ in u.vf_curve) / u.freq_ghz for u in hw.compute
                  if u.vf_curve and dyn.get(f"compute:{u.name}", float()) > 0]
     f_floor = max(vf_floors) if vf_floors else None
-    p_nominal = board_power(1.0, span) if clocks is None else None
 
-    def board_demand():
+    def kernel_board_power(i, factor, installed_factor, duration):
+        if duration <= 0:
+            return 0.0
+        kernel = kernels[i]
+        joules = sum(value * e_scale(term, factor) for term, value in kernel.energy.items()
+                     if term != INTERCONNECT or not network_levels)
+        if network_levels:
+            wire = rank_wire_by_kernel.get(kernel.ops[0], Counter())
+            endpoint = rank_endpoint_by_kernel.get(kernel.ops[0], Counter())
+            joules += max((wire[rank] + endpoint[rank] for rank in wire.keys() | endpoint.keys()), default=float())
+        if kernel.rank_execution is not None:
+            joules *= n_chips
+        return joules / duration + board_static_at_clock(installed_factor) + sum(clock_power.values()) * installed_factor
+
+    def board_demand(factor, elapsed, durations):
         if limit_scope != "kernel":
-            return board_power(f, span)
-        return maximum((sum(energy * e_scale(c, k_factor(i, f)) for c, energy in k.energy.items())
-                        * (n_chips if k.rank_execution is not None else 1) / durs[i] + static_board for i, k in enumerate(kernels) if durs[i] > 0),
-                       default=static_board)
+            return board_power(factor, elapsed)
+        return maximum((kernel_board_power(i, k_factor(i, factor), factor, duration)
+                        for i, duration in enumerate(durations) if duration > 0),
+                       default=board_static_at_clock(factor) + sum(clock_power.values()) * factor)
 
     if generated_thermal is not None:
         pass  # Check the electrical cap at solved leakage in the coupled evaluation below.
     elif clocks is not None:
         if power_limit is not None:
-            observed = board_demand()
+            observed = board_demand(f, span, durs)
             if observed > power_limit * (1 + _REL_TOL):
                 infeasible(f"fixed clocks require {observed:.4g} W against the {power_limit:g} W board limit")
-    elif power_limit is not None and (static_board > power_limit or
-                                      (static_board == power_limit and any(dyn.values()))):
+    elif power_limit is not None and (board_static_at_clock(0) > power_limit or
+                                      (board_static_at_clock(0) == power_limit and any(dyn.values()))):
         load = "static power and serving transport reserve" if _board_power_reserve_w else "static power"
-        infeasible(f"{load} is {static_board:.4g} W against a {power_limit:g} W board limit; "
+        infeasible(f"{load} is {board_static_at_clock(0):.4g} W against a {power_limit:g} W board limit; "
                    "no power remains for dynamic activity")
-    elif power_limit is not None and limit_scope == "kernel":
+    elif power_limit is not None and limit_scope == "kernel" and not (
+            clock_power or any(clock_power_change(0.0).values())):
         # Each kernel's own board power (static + its dynamic energy / its duration) against the
         # limit; an over-limit kernel runs at its units' sustained clock, else the clock that fits.
         caps: List[float] = []
         over = 0
         for i, k in enumerate(kernels):
-            busy_c = [c for c, v in k.energy.items() if v > 0]
-
             def p_k(f_: float) -> float:
                 t_ = _kernel_terms(hw, k, f_, overlap, mem_be, f, diagnostics=not pricing_only)[0]
-                energy = sum(k.energy[c] * e_scale(c, f_) for c in busy_c if c != INTERCONNECT or not network_levels)
-                if network_levels:
-                    wire, endpoint = rank_wire_by_kernel.get(k.ops[0], Counter()), rank_endpoint_by_kernel.get(k.ops[0], Counter())
-                    energy += max((wire[r] + endpoint[r] for r in wire.keys() | endpoint.keys()), default=float())
-                if k.rank_execution is not None:
-                    energy *= n_chips
-                return energy / t_ + static_board if t_ > 0 else 0.0
+                return kernel_board_power(i, f_, f, t_)
 
             cap = f
             if durs[i] > 0 and p_k(f) > power_limit * (1 + _REL_TOL):
@@ -5773,12 +6830,18 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
             lowest = min(caps)
             warnings.append(f"{over} of {len(kernels)} kernels exceed the {power_limit:g} W board limit at the "
                             f"nominal clock: their compute clock is lowered (lowest x{lowest:.4f})")
-    elif power_limit is not None and p_nominal > power_limit * (1 + _REL_TOL):
+    elif power_limit is not None and (p_nominal := board_demand(f, span, durs)) > power_limit * (1 + _REL_TOL):
+        # Installed clock power applies across the shared domain. A kernel-scoped cap selects a shared
+        # clock at which each kernel satisfies its own cap.
         require_clock_model("package.power_limit_w", (unit for k in kernels for unit in k.units))
         clock_off = f                     # memories and links stay at their nominal clocks
+
+        def demand_at_clock(factor):
+            seconds, durations, *_ = run_at(factor, f_off=clock_off)
+            return board_demand(factor, seconds, durations)
+
         two_state = sustained(c.split(":", 1)[1] for c in dyn if c.startswith("compute:") and dyn[c] > 0)
-        if two_state is not None and board_power(two_state, run_at(two_state, f_off=clock_off)[0]) \
-                <= power_limit * (1 + _REL_TOL):
+        if two_state is not None and demand_at_clock(two_state) <= power_limit * (1 + _REL_TOL):
             f = two_state
             span, durs, all_terms, bounds, starts = run_at(f, f_off=clock_off)
             clock_by.append("power limit")
@@ -5791,7 +6854,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                 mid = 0.5 * (lo + hi)
                 if mid <= 0:
                     break
-                if board_power(mid, run_at(mid, f_off=clock_off)[0]) <= power_limit * (1 + _REL_TOL):
+                if demand_at_clock(mid) <= power_limit * (1 + _REL_TOL):
                     lo = mid
                 else:
                     hi = mid
@@ -5799,7 +6862,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                 f = f_floor
                 span, durs, all_terms, bounds, starts = run_at(f, f_off=clock_off)
                 clock_by.append("power limit")
-                infeasible(f"board power is {board_power(f, span):.4g} W at the lowest clock on the units' vf_curve "
+                infeasible(f"board power is {board_demand(f, span, durs):.4g} W at the lowest clock on the units' vf_curve "
                            f"(x{f_floor:.4f}) "
                            f"against the {power_limit:g} W limit")
             elif lo <= 0:
@@ -5814,52 +6877,42 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
     f_cap = f
     unchecked_thermal = None
     scale0 = None
-    if (not thermal_wanted and (hw.thermal.model or hw.thermal.max_w_per_mm2 is not None)
+    if (not thermal_wanted and (missing_limits or generated_heat or hw.thermal.model
+                                or hw.thermal.max_w_per_mm2 is not None)
             and "thermal" not in skip_terms):
-        density_limit = hw.thermal.max_w_per_mm2
+        density_limit = hw.thermal.max_w_per_mm2 if th_be.name == "w_per_mm2" else None
+        field = missing_limits[0] if missing_limits else (
+            "thermal.max_w_per_mm2" if density_limit is not None else "thermal.model")
         unchecked_thermal = {
             "status": "unchecked", "model": th_be.name, "policy": policy, "reason": th_reason,
-            "missing": thermal_missing or [],
-            **({"field": "thermal.max_w_per_mm2", "limit_w_per_mm2": density_limit}
-               if density_limit is not None else {"field": "thermal.model"}),
+            "missing": thermal_missing, "field": field,
+            **({"limit_w_per_mm2": density_limit} if field == "thermal.max_w_per_mm2" else {}),
         }
     thermal_detail: Dict[str, Any] = {}
     scheduled_trace = None
+    dram_energy_unqualified = False
     thermal_checked = thermal_wanted
     grid_model_solved = False
-    enabled_clock_factor = UNCHANGED_RATE
+    sram_grid_cap_solved = False
     grid_on_logic = power_delivery and any(die["role"] == "logic" and die["name"] == power_delivery["die"]
                                            for die in hw.meta["fabric"]["dies"])
     if generated_thermal is not None:
         unsupported("HotSpot operating points do not supply affine thermal decisions")
-        # HotSpot trials and fixed replays price enabled switching at the
-        # common clock multiplier. Leakage and unsplit standby stay fixed.
-        enabled_clock_w = {
-            **{f"static:{component}": bridge.idle_clock_w for component, bridge in bridge_hosts.items()},
-            **{f"static:clock:{unit}": watts for unit, watts in powered_idle.items()},
-            **{f"static:link:{link}": watts for link, watts in hw.meta.get("controller_clock_power_w", {}).items()},
-            **{f"static:clock_tree:{row['member']}": row["dynamic_w"] for row in tree_rows},
-        } if use_static else {}
-        if clocks is not None and enabled_clock_w and (
-            (clock_off is not None and clock_off != f)
-            or (k_caps is not None and any(cap < f for cap in k_caps))
-        ):
-            raise ReplayUnavailable("HotSpot enabled switching power requires a common clock multiplier "
-                                    "across domains and kernels for fixed-clock replay.")
+        from noblewoods.thermal_characterization import check_spatial_energy_range
 
-        def clock_power_change(factor):
-            if factor == UNCHANGED_RATE:
-                return {}
-            return {key: (factor - UNCHANGED_RATE) * watts for key, watts in enabled_clock_w.items()
-                    if key in stack_static}
+        if clocks is not None and enabled_clock_w and k_caps is not None and any(cap < f for cap in k_caps):
+            raise ReplayUnavailable("HotSpot enabled switching power requires a common clock multiplier "
+                                    "across kernels for fixed-clock replay.")
 
         def static_at_clock(factor):
-            return {**stack_static, **{key: stack_static[key] + delta
-                                      for key, delta in clock_power_change(factor).items()}}
+            standby = {**stack_static, **{key: stack_static[key] + delta
+                                         for key, delta in clock_power_change(factor).items() if key in stack_static}}
+            if isinstance(generated_thermal, PackageThermal):
+                _placed_clock_standby(standby, clock_power, factor)
+            return standby
 
         thermal_components = hw.meta.get("thermal_component_characterization")
         if thermal_components:
-            from noblewoods.clock_domains import clock_side
             from noblewoods.presets.tile_derivations import SRAM_CLOCK_GHZ
             from noblewoods.thermal_characterization import clock_checks
 
@@ -5874,7 +6927,8 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                 clocks = hw.meta.get("_clock_domains", {})
                 for name in tested_memory:
                     key = f"memory:{name}"
-                    rated = clocks[key].ghz if key in clocks else SRAM_CLOCK_GHZ
+                    installed = hw.meta["fabric"]["memory"][name].get("sram_macro")
+                    rated = clocks[key].ghz if key in clocks else installed["clock_ghz"] if installed else SRAM_CLOCK_GHZ
                     derate = factor if clock_off is None or clock_side(hw, key, "memory") == "logic" else clock_off
                     speeds[key] = rated * derate
                 return speeds
@@ -5898,20 +6952,50 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                                   clock_for=lambda index: k_factor(index, factor),
                                   energy_scale=e_scale, bank_energy=bank_energy)
 
+        from noblewoods.dram_temperature import (
+            CLOCK_BUDGET_EXHAUSTED, UNCOVERED_CLOCK, clock_energy_gaps, withdraw_grid_load_verdict,
+        )
+
+        dram_references = hw.meta.get("_dram_reference_tiers", {})
+        dram_clock_levels = tuple(dram_references.get(level.name, level) for level in hw.memory) if use_static else ()
+
         def at_point(schedule, factor, thermal=generated_thermal):
             seconds, durations, *_ = schedule
+            assess_options = {}
             if hw.thermal.transient is not None and isinstance(thermal, PackageThermal):
                 power_map, trace = heat_trace(thermal, schedule, factor)
-                result = thermal.assess(power_map, trace=trace)
-                if "transient_packages" in result:
-                    aggregate = [f"compute:{unit.name}" for unit in hw.compute]
-                    aggregate.extend(f"memory:{level.name}" for level in hw.memory)
-                    result["aggregate_activity_w_per_active_rank"] = {key: power_map[key] for key in aggregate
-                                                                      if power_map.get(key)}
+                assess_options["trace"] = trace
             else:
                 power_map = power_by_unit(seconds, factor)
-                power_map.update(static_at_clock(factor))
-                result = thermal.assess(power_map)
+            placed_compute = defaultdict(Counter)
+            sources = defaultdict(set)
+            for row in activity_placement():
+                if row is None:
+                    continue
+                index, source, joules, destinations = row
+                if joules <= 0 or not source.startswith("compute:"):
+                    continue
+                moved = joules * e_scale(source, k_factor(index, factor))
+                for destination, share in destinations.items():
+                    placed_compute[source][destination] += moved * share
+                    sources[destination].add(source)
+            if placed_compute:
+                for source, weights in placed_compute.items():
+                    if unplaced_w := power_map.get(source):
+                        weights[source] += unplaced_w * seconds
+                for link, host, port in branch_heat:
+                    endpoint = thermal.endpoint(host, port)
+                    if endpoint in sources and branch_heat[link, host, port]:
+                        sources[endpoint].add(f"link:{link}")
+                assess_options["logic_activity"] = placed_compute
+            result = thermal.assess(power_map, **assess_options)
+            if "transient_packages" in result:
+                aggregate = [f"compute:{unit.name}" for unit in hw.compute]
+                aggregate.extend(f"memory:{level.name}" for level in hw.memory)
+                result["aggregate_activity_w_per_active_rank"] = {key: power_map[key] for key in aggregate
+                                                                  if power_map.get(key)}
+            if sources and "logic_energy_basis" in result:
+                result["logic_activity_sources"] = {name: sorted(terms) for name, terms in sources.items()}
             timing_points = result.get("component_characterization", {})
             if network_levels and peak_network_heat > average_network_heat and result["status"] == "within modeled junction limit":
                 # The charged map represents mean network energy. The busiest
@@ -5924,6 +7008,9 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                 }
                 if upper["status"] != "within modeled junction limit":
                     result.update(status=upper["status"], reason="Busiest package-network rank: " + upper["reason"])
+                from noblewoods.thermal import sram_temperature_status
+
+                result.update(sram_temperature_status((result, upper)))
                 if thermal_components and upper.get("component_characterization"):
                     timing_points = {
                         name: max((point, upper["component_characterization"].get(name, point)),
@@ -5942,6 +7029,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
             if static is not None:
                 delivery = result.get("power_delivery")
                 pre_grid_static = result.get("max_active_pre_grid_static_w", static)
+                package_clock_heat = isinstance(thermal, PackageThermal)
                 if limit_scope == "kernel":
                     electrical_w = max(
                         ((math.fsum(joules * e_scale(term, k_factor(i, factor)) for term, joules in kernel.energy.items())
@@ -5949,8 +7037,10 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                           + kernel_network_skew_j.get(i, float())) / duration
                          for i, (kernel, duration) in enumerate(zip(kernels, durations)) if duration > 0),
                         default=float()) + pre_grid_static
+                    if not package_clock_heat:
+                        electrical_w += math.fsum(clock_power.values()) * factor
                 else:
-                    dynamic = rank_upper_energy(factor)
+                    dynamic = rank_upper_energy(factor, 0.0 if package_clock_heat else seconds)
                     if network_levels:
                         dynamic[INTERCONNECT] = peak_network_heat
                     electrical_w = math.fsum(dynamic.values()) / seconds + pre_grid_static
@@ -5967,9 +7057,11 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                             electrical_w += delivery["max_active_grid_loss_w"]
                     elif limit_scope == "kernel" or peak_network_heat > average_network_heat:
                         # Whole-board demand bounds the selected die's short-interval or peak rank load.
-                        # Keep the upper bound separate from charged stage-average heat.
-                        drop = max(drop, peak_grid_drop_v(delivery, electrical_w))
-                        electrical_w += grid_loss_w(delivery, electrical_w)
+                        # Keep the upper bound separate from charged stage-average heat. Transport outside
+                        # the placed map joins the load before the drop and the square, as on the placed grid.
+                        supplied_w = electrical_w + grid_transport_w
+                        drop = max(drop, peak_grid_drop_v(delivery, supplied_w))
+                        electrical_w += grid_loss_w(delivery, supplied_w)
                     else:
                         electrical_w += delivery["max_active_grid_loss_w"]
                     delivery["dc_drop_check_v"] = drop
@@ -5980,10 +7072,11 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                         result["grid_limit_failure"] = (
                             f"hardware.power_delivery: {drop_scope} drop bound {drop:.6g} V exceeds "
                             f"the {delivery['max_dc_drop_v']:.6g} V nominal-rail budget")
-                    elif any(vf_energy_scale(unit_by_name[name], k_factor(i, factor)) != 1.0
-                             for i, kernel in enumerate(kernels) for name in kernel.units):
-                        result["grid_limit_failure"] = (
+                    if any(vf_energy_scale(unit_by_name[name], k_factor(i, factor)) != 1.0
+                           for i, kernel in enumerate(kernels) for name in kernel.units):
+                        result["grid_unresolved_rail"] = (
                             "hardware.power_delivery: a voltage-changing clock trial needs a resolved supply rail")
+                        result.setdefault("grid_limit_failure", result["grid_unresolved_rail"])
                 if derived := result.get("pdn_grid_loss"):
                     from noblewoods.power_delivery import grid_loss_w
 
@@ -5994,23 +7087,31 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                         electrical_w += math.fsum(row["peak_active_grid_loss_w"] for row in derived.values())
                     elif "transient_packages" not in result and (limit_scope == "kernel"
                                                                   or peak_network_heat > average_network_heat):
-                        electrical_w += math.fsum(grid_loss_w(row, pre_grid_board_w) for row in derived.values())
+                        electrical_w += math.fsum(grid_loss_w(row, pre_grid_board_w + grid_transport_w)
+                                                  for row in derived.values())
                     else:
                         electrical_w += math.fsum(row["max_active_grid_loss_w"] for row in derived.values())
                     if not delivery and any(vf_energy_scale(unit_by_name[name], k_factor(i, factor)) != 1.0
                                             for i, kernel in enumerate(kernels) for name in kernel.units):
-                        result["grid_limit_failure"] = "PDN grid loss needs a resolved supply rail for voltage changes"
+                        result["grid_unresolved_rail"] = "PDN grid loss needs a resolved supply rail for voltage changes"
+                        result["grid_limit_failure"] = result["grid_unresolved_rail"]
                 electrical_w = max(electrical_w, result.get("max_idle_static_w", float()))
                 static = max(static, result.get("max_idle_static_w", float()))
             result["board_power_w_per_rank"] = electrical_w
             result["board_static_w_per_rank"] = static
             result["board_limit_scope"] = limit_scope
-            required_w = None if electrical_w is None else electrical_w + _board_power_reserve_w
-            if _board_power_reserve_w and required_w is not None:
+            # The serving reserve and the routed endpoint bound draw board power outside this call's
+            # ledger on every rank, the idle peak included. Their grid loss is already in electrical_w.
+            required_w = None if electrical_w is None else electrical_w + outside_transport_w
+            if outside_transport_w and required_w is not None:
                 result["board_cap_required_w_per_rank"] = required_w
             result["board_limit_exceeded"] = (power_limit is not None and electrical_w is not None
                                                and required_w > power_limit * (1 + _REL_TOL))
-            return result
+            if dram_clock_levels and (missing := clock_energy_gaps(dram_clock_levels, result)):
+                result["dram_energy_missing"] = missing
+                withdraw_grid_load_verdict(result)
+                result["board_limit_exceeded"] = None
+            return check_spatial_energy_range(result)
 
         def run_thermal_clock(candidate):
             require_clock_model("thermal.policy", (unit for kernel in kernels for unit in kernel.units))
@@ -6019,22 +7120,17 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
         f, schedule, thermal_detail = select_operating_point(
             run_thermal_clock, at_point,
             (span, durs, all_terms, bounds, starts), floor=f_floor, policy=policy,
-            nominal_factor=f, fixed=clocks is not None)
+            nominal_factor=f, fixed=clocks is not None or _fixed_thermal_clock,
+            pinned=_clock_trial if clocks is None and not _fixed_thermal_clock else None)
         span, durs, all_terms, bounds, starts = schedule
-        if clock_delta := clock_power_change(f):
-            enabled_clock_factor = f
-            static_delta = math.fsum(clock_delta.values())
-            tree_delta = math.fsum(clock_delta[f"static:clock_tree:{row['member']}"] for row in tree_rows)
-            static_without_tree += static_delta - tree_delta
-            static_total += static_delta
-            static_board += static_delta
-            for key in static_die.keys() & clock_delta.keys():
-                static_die[key] += clock_delta[key]
-            static_on_die = sum(static_die.values())
-            tree_rows = [{**row, "dynamic_w": row["dynamic_w"] * f} for row in tree_rows]
-            tree_w = sum(row["dynamic_w"] + row["leakage_w"] for row in tree_rows)
         grid_model_solved = thermal_detail["status"] in ("within modeled junction limit", "over junction limit")
-        if (_capture_scheduled_heat and isinstance(generated_thermal, PackageThermal)
+        if thermal_detail.get("sram_temperature_failures") and has_supply_grid:
+            # An unqualified SRAM service point still carries solved rail evidence.
+            grid_model_solved = (thermal_detail.get("board_power_w_per_rank") is not None
+                                 and (not power_delivery or bool(thermal_detail.get("power_delivery")))
+                                 and pdn_grids.keys() <= thermal_detail.get("pdn_grid_loss", {}).keys())
+        if (_capture_scheduled_heat and not thermal_detail.get("dram_energy_missing")
+                and isinstance(generated_thermal, PackageThermal)
                 and not (rank_relocations or network_levels or pipeline_records or has_supply_grid)
                 and (control_model is None or control_model.style == "static_schedule" and control_model.load is None)
                 and _pool_reserved_bytes is not None and use_static
@@ -6045,35 +7141,82 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                 # Expand bank and array activity only for an exact serving trajectory.
                 try:
                     power, trace = heat_trace(thermal, timing, factor)
-                    dynamic_w = math.fsum(watts for name, watts in power.items() if name not in stack_static)
-                    if math.isclose(dynamic_w * timing[0], math.fsum(dyn_at(factor).values()),
+                    dynamic_w = math.fsum(watts for name, watts in power.items() if name not in trace[2])
+                    if math.isclose(dynamic_w * timing[0], math.fsum(dyn_at(factor, 0.0).values()),
                                     rel_tol=POWER_ACCOUNTING_TOL):
-                        return trace
+                        seconds, visits, standby = trace
+                        standby = dict(standby)
+                        for unit, groups in hw.meta.get("_compute_powered_idle_site_w", {}).items():
+                            term = f"static:clock:{unit}"
+                            del standby[term]
+                            declared_w = clock_power.get(f"compute:{unit}", 0.0)
+                            # The request envelope sees the upper slot load over the active packages.
+                            for ranks in groups.values():
+                                for sites in ranks.values():
+                                    for site, watts in sites.items():
+                                        key = f"{term}:site:{site}"
+                                        standby[key] = max(standby.get(key, 0.0),
+                                                           (watts + declared_w / len(sites)) * factor)
+                        return seconds, visits, standby
                 except hs.StackError:
                     # The stage's steady result remains an isolated diagnostic.
                     return None
                 return None
+
+            def steady_power(timing=schedule, factor=f):
+                # The stage-average map the selected steady operating point was solved with.
+                return dict(power_by_unit(timing[0], factor))
+
+            scheduled_trace.steady_power = steady_power
         clock_by.extend(thermal_detail["clock_domain"]["binding"])
-        if f < 1.0:
+        sram_temperature_unqualified = bool(thermal_detail.get("sram_temperature_failures"))
+        thermal_budget_exhausted = thermal_detail["status"] == CLOCK_BUDGET_EXHAUSTED
+        dram_energy_unqualified = bool(thermal_detail.get("dram_energy_missing"))
+        if not dram_energy_unqualified:
+            for trial in thermal_detail["clock_search"]["trials"]:
+                if missing := trial.get("dram_energy_missing"):
+                    warnings.append(f"Clock x{trial['factor']:.5g} unchecked. Missing DRAM rail data: {', '.join(missing)}.")
+        if f < 1.0 and not dram_energy_unqualified:
             warnings.append(f"joint thermal and electrical clock selection: shared domain x{f:.4f}")
-        if thermal_detail.get("clock_search_stop"):
-            warnings.append(thermal_detail["clock_search_stop"])
+        if not sram_temperature_unqualified and (stop := thermal_detail.get("clock_search_stop")):
+            warnings.append(stop)
             thermal_detail["operating_point_qualification"] = "unverified search"
-        elif thermal_detail["status"] not in ("within modeled junction limit", "over junction limit", "characterized clock limit"):
+            if stop == CLOCK_BUDGET_EXHAUSTED:
+                if feasible is True:
+                    feasible = None
+                for trial in thermal_detail["clock_search"]["trials"]:
+                    if trial["status"] == stop and (reason := trial.get("reason")) and reason not in warnings:
+                        warnings.append(reason)
+        elif not sram_temperature_unqualified and thermal_detail["status"] not in (
+                "within modeled junction limit", "over junction limit", "characterized clock limit"):
             thermal_detail["operating_point_qualification"] = "unverified model"
-        if thermal_detail["status"] != "within modeled junction limit":
+        if not dram_energy_unqualified and thermal_detail["status"] != "within modeled junction limit" and (
+                not sram_temperature_unqualified or thermal_detail["status"] == "over junction limit"):
             reason = thermal_detail["reason"] or thermal_detail["status"]
             if policy == "ignore":
                 thermal_detail["status"] = "counterfactual: thermal policy ignore"
                 warnings.append(f"thermal qualification bypassed: {reason}")
+            elif thermal_budget_exhausted:
+                if feasible is True:
+                    feasible = None
+                if reason not in warnings:
+                    warnings.append(reason)
             else:
-                infeasible(f"HotSpot {thermal_detail['status']}: {reason}")
+                failure = f"HotSpot {thermal_detail['status']}: {reason}"
+                if thermal_detail["status"] in ("over junction limit", "mesh-sensitive junction limit",
+                                                 "unqualified DRAM rail allocation"):
+                    thermal_detail["junction_limit_failure"] = failure
+                infeasible(failure)
         def replay_thermal(model):
             trial_clock, trial_schedule, point = select_operating_point(
                 run_thermal_clock,
                 lambda schedule, clock: at_point(schedule, clock, model),
                 run_at(clocks.clock if clocks else 1.0, f_off=clock_off), floor=f_floor, policy=policy,
                 nominal_factor=clocks.clock if clocks else 1.0, fixed=clocks is not None)
+            if missing := point.get("dram_energy_missing"):
+                return {"status": UNCOVERED_CLOCK, "qualified": False, "clock_factor": trial_clock,
+                        "reason": ", ".join(missing), "margin_c": None, "margin_change_c": None,
+                        "rate_change_fraction": None, "installed_stage_energy_j": None}
             trial_s = trial_schedule[0]
             qualified = (point["status"] == "within modeled junction limit" and not point["board_limit_exceeded"]
                          and not point.get("grid_limit_failure"))
@@ -6088,31 +7231,46 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                     "installed_stage_energy_j": (point["installed_mapped_power_w"] * trial_s
                                                  if "installed_mapped_power_w" in point else None)}
         thermal_detail["default_assumptions"] = generated_thermal.assumptions(
-            thermal_detail, replay=replay_thermal if assumption_sensitivity else None,
+            thermal_detail, replay=replay_thermal if assumption_sensitivity and not dram_energy_unqualified else None,
             extended_budget=assumption_sensitivity)
         if policy == "ignore" and thermal_detail["status"] == "within modeled junction limit":
             thermal_detail["status"] = "counterfactual: thermal policy ignore"
-        check_grid_cap = not has_supply_grid or (grid_model_solved and not thermal_detail.get("grid_limit_failure"))
-        if thermal_detail.get("board_limit_exceeded") and check_grid_cap:
+        sram_grid_cap_solved = (sram_temperature_unqualified and has_supply_grid and grid_model_solved
+                                and not thermal_detail.get("grid_unresolved_rail"))
+        check_grid_cap = (not has_supply_grid or sram_grid_cap_solved
+                          or (grid_model_solved and not thermal_detail.get("grid_limit_failure")))
+        if not dram_energy_unqualified and thermal_detail.get("board_limit_exceeded") and check_grid_cap:
             static_w_at_point = thermal_detail["board_static_w_per_rank"] + _board_power_reserve_w
             clock_scope = f" at the tested shared clock x{f:.5g}"
             reserve_scope = " and serving transport reserve" if _board_power_reserve_w else ""
             if static_w_at_point >= power_limit:
-                infeasible(f"temperature-adjusted static power{reserve_scope} is {static_w_at_point:.9g} W against the "
-                           f"{power_limit:.9g} W board limit{clock_scope}")
+                reason = (f"temperature-adjusted static power{reserve_scope} is {static_w_at_point:.9g} W against the "
+                          f"{power_limit:.9g} W board limit{clock_scope}")
             else:
                 required_w = thermal_detail.get("board_cap_required_w_per_rank", thermal_detail["board_power_w_per_rank"])
-                infeasible(f"temperature-adjusted {limit_scope} power{reserve_scope} {required_w:.9g} W "
-                           f"exceeds the {power_limit:.9g} W board limit{clock_scope}")
-        elif power_limit is not None and thermal_detail["board_power_w_per_rank"] is None:
+                if _grid_transport_bound_w:
+                    reserve_scope += " and routed endpoint transport"
+                reason = (f"temperature-adjusted {limit_scope} power{reserve_scope} {required_w:.9g} W "
+                          f"exceeds the {power_limit:.9g} W board limit{clock_scope}")
+            thermal_detail["board_limit_failure"] = reason
+            infeasible(reason)
+        elif (not dram_energy_unqualified and not sram_temperature_unqualified
+              and power_limit is not None and thermal_detail["board_power_w_per_rank"] is None):
             if not has_supply_grid:
-                infeasible("temperature-adjusted board power is unqualified")
+                if thermal_budget_exhausted and policy != "ignore":
+                    unchecked_cap = unchecked_board_cap(hw.package, [thermal_detail["reason"]])
+                    power_limit = None
+                else:
+                    reason = "temperature-adjusted board power is unqualified"
+                    thermal_detail["board_limit_failure"] = reason
+                    infeasible(reason)
         if electrical_failure := thermal_detail.get("grid_limit_failure"):
             infeasible(electrical_failure)
         if "installed_mapped_power_w" in thermal_detail:
             adjusted_w = thermal_detail["leakage_w_per_rank"]
             thermal_detail["operating_clock_factor"] = f
-            advisory_base_w = sum(die_at(f).values()) / span + static_on_die
+            advisory_base_w = (sum(die_at(f, span).values()) / span + static_on_die
+                               + math.fsum(delta for key, delta in clock_power_change(f).items() if key in static_die))
             for key, watts in adjusted_w.items():
                 static_without_tree += watts - stack_static[key]
                 if key.startswith(("static:memory:", "static:compute:")):
@@ -6133,9 +7291,10 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                 thermal_detail["density_prefilter"] = {"w_per_mm2": density, "budget_w_per_mm2": hw.thermal.max_w_per_mm2,
                                                        "exceeds_budget": density > hw.thermal.max_w_per_mm2,
                                                        "effect": "advisory only"}
-        thermal_checked = thermal_detail["status"] in ("within modeled junction limit", "over junction limit")
+        thermal_checked = (not dram_energy_unqualified
+                           and thermal_detail["status"] in ("within modeled junction limit", "over junction limit"))
         if not thermal_checked:
-            excludes.append(f"thermal limit ({thermal_detail['status']})")
+            excludes.append(f"thermal limit ({UNCOVERED_CLOCK if dram_energy_unqualified else thermal_detail['status']})")
     else:
         if thermal_wanted and th_be.name != "w_per_mm2":
             unsupported(f"thermal backend {th_be.name} supplies no affine decisions")
@@ -6145,10 +7304,10 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
             excludes.append(f"thermal limit ({th_reason})")
             warnings.append(f"thermal unchecked: {th_reason}")
             if "thermal" in skip_terms and physical_thermal(hw):
-                from noblewoods.thermal_characterization import LOGIC_ENERGY_STATUS
+                from noblewoods.thermal_characterization import logic_energy_status
 
                 thermal_detail = {"model": "hotspot", "status": "counterfactual: thermal excluded",
-                                  "reason": th_reason, "logic_energy_status": LOGIC_ENERGY_STATUS}
+                                  "reason": th_reason, "logic_energy_status": logic_energy_status(hw)}
         elif scale0 < 1.0 - _REL_TOL:
             over_power = power_by_unit(span, f)
             density_cap = hw.thermal.max_w_per_mm2
@@ -6160,7 +7319,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
             if clocks is not None and policy != "ignore":
                 infeasible(f"fixed clocks exceed the thermal budget ({what})")
             elif policy == "throttle":
-                if static_map and not th_be.limit(hw, dict(static_map)) >= 1.0 - _REL_TOL:
+                if static_map and not th_be.limit(hw, screen_static_at_clock(0)) >= 1.0 - _REL_TOL:
                     infeasible(f"static power alone exceeds the thermal budget: {what}")
                 else:
                     require_clock_model("thermal.policy", (unit for kernel in kernels for unit in kernel.units))
@@ -6208,18 +7367,41 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
             # The record names the model the design would be screened by, and why no screen ran.
             thermal_detail = {"model": th_be.name, "status": "unchecked", "reason": th_reason,
                               "allowed_power_scale_at_nominal": None, "allowed_power_scale_reason": th_reason}
+            if unchecked_thermal is not None:
+                thermal_detail["missing"] = unchecked_thermal["missing"]
         if idle_temperature_missing and thermal_checked:
             tj_now = _hottest_tj(thermal_detail)
         elif seed_temperature:
             tj_now = _hottest_tj(th_be.details(hw, power_by_unit(span, f)))
+    enabled_clock_factor = f
+    enabled_memory_factor = f if clock_off is None else clock_off
+    if clock_delta := clock_power_change(f):
+        static_delta = math.fsum(clock_delta.values())
+        tree_delta = math.fsum(clock_delta[f"static:clock_tree:{row['member']}"] for row in tree_rows)
+        static_without_tree += static_delta - tree_delta
+        static_total += static_delta
+        for key in static_die.keys() & clock_delta.keys():
+            static_die[key] += clock_delta[key]
+        static_on_die = sum(static_die.values())
+        tree_rows = [{**row, "dynamic_w": row["dynamic_w"] * power_clock_factor(
+            f"static:clock_tree:{row['member']}", enabled_clock_factor, enabled_memory_factor)} for row in tree_rows]
+        tree_w = sum(row["dynamic_w"] + row["leakage_w"] for row in tree_rows)
+    from noblewoods.backends import HOTSPOT_MISSING_REASON, hotspot_default_missing
+
+    if hotspot_default_missing(hw) and "thermal" not in skip_terms:
+        # The power-density screen ran in place of the default HotSpot solve; the record says so.
+        screen = {"screen_status": "unchecked", "screen_reason": thermal_detail["reason"]} if (
+            thermal_detail.get("status") == "unchecked" and thermal_detail.get("reason")) else {}
+        thermal_detail = {**thermal_detail, **screen, "status": "unchecked", "reason": HOTSPOT_MISSING_REASON}
 
     grid_result = thermal_detail.get("power_delivery")
     pdn_results = thermal_detail.get("pdn_grid_loss", {})
     grid_standby_w = ((grid_result["active_standby_grid_loss_w_per_rank"] if grid_result else 0.0)
                       + math.fsum(row["active_standby_grid_loss_w_per_rank"] for row in pdn_results.values()))
-    if has_supply_grid and (power_delivery and grid_result is None or pdn_grids.keys() - pdn_results.keys()
+    if has_supply_grid and (dram_energy_unqualified or power_delivery and grid_result is None or pdn_grids.keys() - pdn_results.keys()
                             or thermal_detail.get("grid_limit_failure") or not grid_model_solved):
-        reason = (grid_unavailable or thermal_detail.get("grid_limit_failure")
+        reason = (grid_unavailable or thermal_detail.get("grid_unresolved_rail") or thermal_detail.get("grid_limit_failure")
+                  or (UNCOVERED_CLOCK if dram_energy_unqualified else None)
                   or (thermal_detail.get("reason") if thermal_detail.get("status") != "unchecked" else None)
                   or "on-die grid loss requires a placed load and solved package leakage")
         if power_delivery:
@@ -6230,14 +7412,23 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
         for metric in ("step_energy", "board_power", "power_density"):
             if grid_unavailable is None:
                 metric_coverage.setdefault(metric, []).append(reason)
-        if power_limit is not None:
-            unchecked_cap = {"status": "unchecked", "field": "package.power_limit_w",
-                             "limit_w_per_rank": power_limit, "missing": metric_coverage["board_power"]}
+        if power_limit is not None and not sram_grid_cap_solved:
+            unchecked_cap = unchecked_board_cap(hw.package, metric_coverage["board_power"])
             power_limit = None
-        if "board_limit_exceeded" in thermal_detail:
+        if "board_limit_exceeded" in thermal_detail and not sram_grid_cap_solved:
             thermal_detail["board_limit_exceeded"] = None
         if feasible:
             feasible = None
+
+    if grid_transport_w and has_supply_grid:
+        thermal_detail["grid_transport_bound"] = {
+            "w_per_rank": grid_transport_w,
+            "serving_reserve_w": _board_power_reserve_w,
+            "routed_endpoint_w": _grid_transport_bound_w or 0.0,
+            "classification": "upper bound",
+            "basis": "Transport outside the call's placed map is added in full to every rank on every supplied die "
+                     "before the grid loss is squared. Its heat is not placed, so only its grid loss is charged.",
+        }
 
     def charge_grid(energy, stage_seconds, report_seconds):
         if grid_result:
@@ -6267,9 +7458,10 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
         base = _fixed_plan.plan.report
         stage_seconds = span
         span *= base.pipeline["bubble_factor"]
-        energy = dyn_at(f)
-        if static_without_tree:
-            energy["static"] = static_without_tree * span
+        energy = step_energy(f, span)
+        static_without_clock = static_without_tree - powered_idle_w * f
+        if use_static and static_without_clock:
+            energy["static"] = static_without_clock * span
         if tree_w:
             energy["static:clock_tree"] = tree_w * span
         charge_grid(energy, stage_seconds, span)
@@ -6281,17 +7473,19 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
             j_per_token=chip_e * n_chips / base.tokens_per_step if base.tokens_per_step else None,
             power_w=chip_e / span, system_power_w=chip_e * n_chips / span, thermal_detail=thermal_detail,
             energy_by_component=energy, clock_limited_by=clock_by, metric_coverage=metric_coverage,
+            _dynamic_energy_j=math.fsum(dyn_at(f, span).values()) if unpublished else None,
             clock_domains=report_domain_crossings(
                 hw, base.clock_domains, energy=energy, step_s=span, use_static=use_static,
-                enabled_clock_factor=enabled_clock_factor),
+                enabled_clock_factor=enabled_clock_factor, enabled_memory_factor=enabled_memory_factor),
             thermal_checked=thermal_checked, thermal_constraint=unchecked_thermal, board_power_constraint=unchecked_cap,
+            _off_core_clock_factor=clock_off,
             **({"power_limit_w": power_limit,
                 "terms": {**base.terms, "power_limit": power_limit is not None, "thermal": thermal_checked}}
                if has_supply_grid else {}),
             physical_floor=floor_stage.result(cache_accounting) if floor_stage else base.physical_floor,
             ops=base.ops,
         )
-    launch_extra = (span - run_at(f, with_launch=False, f_off=clock_off)[0]
+    launch_extra = (span - schedule_priced(durs, all_terms, with_launch=False)[0]
                     if launch_s or n_syncs or step_pre else 0.0)
     if f < 1.0:
         no_vf = sorted(u.name for u in hw.compute if not u.vf_curve and f"compute:{u.name}" in dyn)
@@ -6341,19 +7535,21 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                 "token_latency_s": pp * stage_time / mb if not training else None}
 
     # ---- assemble ------------------------------------------------------------------------
-    energy = dyn_at(f)
+    energy = step_energy(f, span)
     # Idle power of memory levels this step neither reads, writes nor stores anything in (the
     # hardware is there, so it is charged), shown on its own line so it is not mistaken for work.
     touched = {l for k in kernels for l, per in k.access.items() if any(tr.bytes for tr in per.values())}
-    unused_w = ({m.name: memory_leakage(m) for m in hw.memory if m.leakage_w and m.name not in touched
+    touched.update(active_window_tiers)
+    unused_w = ({m.name: watts for m in hw.memory if m.name not in touched and (watts := memory_leakage(m))
                  and not used.get(m.name)} if use_static and static_w is None else {})
     if generated_thermal is not None:
         solved = thermal_detail["leakage_w_per_rank"]
         unused_w = {name: solved.get(f"static:memory:{name}", value) for name, value in unused_w.items()}
     idle_w = {}
-    if static_total:
-        idle_w["static"] = (static_without_tree - sum(unused_w.values()) - sum(adapter_idle.values())
-                            - network_idle_per_active_rank)
+    standby = (static_without_tree - powered_idle_w * f - sum(unused_w.values()) - sum(adapter_idle.values())
+               - network_idle_per_active_rank - full_window_idle_w)
+    if use_static and standby:
+        idle_w["static"] = standby
     if tree_w:
         idle_w["static:clock_tree"] = tree_w
     if network_idle_per_active_rank:
@@ -6362,14 +7558,62 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
     if unused_w:
         idle_w["static:unused_levels"] = sum(unused_w.values())
     energy.update({name: watts * span for name, watts in idle_w.items()})
+    if window_points:
+        from noblewoods.thermal_characterization import sram_organization
+
+        window_accounting = {}
+        for name, point in window_points.items():
+            level = _level(hw, name)
+            macros, remainder = divmod(level.capacity_bytes,
+                                        sram_organization()["words"] * level.access_granularity_bytes)
+            if remainder or level.scope != "per_chip" or level.location not in ON_DIE_LOCATIONS:
+                raise EvaluationError(f"memory.{name}: total-window SRAM requires whole on-die macros per chip")
+            endpoint = window_endpoint_words if name == window_endpoint_tier else {}
+            words = window_memory_words[name]
+            mean_words = words + math.fsum(endpoint.values()) / n_chips
+            busiest_words = words + max(endpoint.values(), default=0)
+            installed_s = macros * span
+            window_s = point["window_ns"] * NS
+            if busiest_words * window_s > installed_s + math.ulp(installed_s):
+                raise EvaluationError(f"memory.{name}: priced access windows exceed the installed single-port "
+                                      "macro time on a mapped chip")
+            active_s = mean_words * window_s
+            idle_s = max(0.0, installed_s - active_s)
+            idle_j = idle_s * point["leakage_w"] if use_static else 0.0
+            if use_static:
+                energy[f"static:memory:{name}"] = idle_j
+            window_accounting[name] = {"accesses_per_mapped_rank": mean_words,
+                                       "reference_temperature_c": window_tables[name]["reference_c"],
+                                       "access_window_s": window_s,
+                                       "active_macro_s_per_mapped_rank": active_s,
+                                       "idle_macro_s_per_mapped_rank": idle_s, "idle_j_per_mapped_rank": idle_j}
+        thermal_detail["total_window_sram"] = window_accounting
     charge_grid(energy, stage_time, span)
     chip_e = sum(energy.values())
-    installed_idle_j = 0.0
-    if generated_thermal is not None and "installed_mapped_power_w" in thermal_detail:
+    # Installed rank slots the step leaves idle: the declared packages times their ranks, less
+    # the mapped ranks. Each idle slot draws the per-rank static power, whether or not a thermal
+    # model runs; a thermal solve only replaces it with its temperature-adjusted value.
+    ranks_per_package = hw.meta.get("fabric", {}).get("ranks_per_package") or hw.meta.get("chips_per_package") or 1
+    installed_slots = -(-max(hw.system.chips, n_chips) // ranks_per_package) * ranks_per_package
+    idle_slots = installed_slots - n_chips
+    thermal_ledger = generated_thermal is not None and "installed_mapped_power_w" in thermal_detail
+    if thermal_ledger:
         installed_idle_w = thermal_detail["installed_idle_power_w"]
-        installed_idle_j = installed_idle_w * span
+        idle_source = "thermal model, per-slot static power at the solved idle temperature plus idle grid loss"
+    else:
+        # The network standby already normalized onto the mapped ranks is not repeated on idle slots.
+        installed_idle_w = idle_slots * (static_total - outside_package_idle + math.fsum(clock_power.values()) * f)
+        idle_source = "per-rank static power at the stated leakage"
+    installed_idle_j = installed_idle_w * span
+    thermal_detail["installed_idle"] = {"installed_rank_slots": installed_slots, "mapped_ranks": n_chips,
+                                        "idle_rank_slots": idle_slots, "power_w": installed_idle_w,
+                                        "energy_j": installed_idle_j, "source": idle_source,
+                                        **({"adapter_power_w": math.fsum(adapter_idle.values()) * idle_slots}
+                                           if adapter_idle else {})}
+    if thermal_ledger:
         mapped_stage_j = thermal_detail["installed_mapped_power_w"] * stage_time
-        bubble_idle_j = ((static_total + grid_standby_w) * n_chips + installed_idle_w) * (span - stage_time)
+        active_idle_w = static_total + grid_standby_w + math.fsum(clock_power.values()) * f
+        bubble_idle_j = (active_idle_w * n_chips + installed_idle_w) * (span - stage_time)
         installed_j = chip_e * n_chips + installed_idle_j
         if not math.isclose(installed_j, mapped_stage_j + bubble_idle_j,
                             rel_tol=POWER_ACCOUNTING_TOL, abs_tol=POWER_ACCOUNTING_TOL):
@@ -6389,6 +7633,9 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
     if unstated_overlap:
         warnings.append(f"fusion.overlap not stated for {', '.join(sorted(unstated_overlap))} on {hw.name!r}: those "
                         f"kernels used the evaluator's overlap option ({overlap}); state the rule in the YAML")
+    if any(k.coarse_fused_completion for k in kernels):
+        warnings.append("Fused timing without a tile schedule assumes all operands arrive before compute "
+                        "and output beats are released at compute completion.")
     if full_read_links:
         excludes.append("the device-side I/O share of reads on " + ", ".join(sorted(full_read_links)) + " is counted "
                         "twice (in the drives_link level and the typed link; state links.<name>.read_host_share)")
@@ -6398,8 +7645,13 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
 
     op_records: List[OpRecord] = []
     time_by: Dict[str, float] = {}
+    if (f, k_caps) == nominal_clocks:
+        record_nominal_terms([k.name for k in kernels], all_terms)
     busy: Dict[str, float] = {}
+    from noblewoods.memory_completion import link_timing_estimates
+
     completion_missing: set[str] = set()
+    completion_estimated: set[str] = set()
     for ki, (k, t, terms, b, s) in enumerate(zip(kernels, durs, all_terms, bounds, starts)):
         fk = k_factor(ki, f)
         first = wl.ops[k.ops[0]]
@@ -6436,49 +7688,66 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
         memory_detail = captured.memory_completion if captured else None
         if memory_detail:
             completion_missing.update(memory_detail["missing"])
+            if include_latency:
+                completion_estimated.update(memory_detail.get("estimated", ()))
         if k.rank_execution is not None:
             completion_missing.update(name for _, paths, _, _, _ in k.rank_copy_service
                                       for path in paths for name in path.missing)
+            if include_latency:
+                completion_estimated.update(name for _, paths, _, _, _ in k.rank_copy_service
+                                            for path in paths for name in path.estimated)
         network_missing = set()
+        estimated = set()
+        if k.unpublished_collective_latency:
+            network_missing.add(k.unpublished_collective_latency)
+            completion_missing.update(network_missing)
         if include_latency:
             for name in k.collective_by_link:
                 link = hw.links.get(name) or hw.links.get(f"fabric_{name}")
                 if link:
                     network_missing.update(f"links.{link.name}.{stage}" for stage in link.timing_unknown)
+                    circuits = hw.meta.get("fabric", {}).get("link_circuits", {}).get(link.name)
+                    estimated.update(f"links.{link.name}.{stage}" for stage in link_timing_estimates(circuits))
+            completion_estimated.update(estimated)
             if wafer is not None and k.wafer_s:
                 network_missing.update(f"links.{wafer.name}.{stage}" for stage in wafer.link.timing_unknown)
         if not pricing_only and (k.memory_paths or network_missing) and not (range_metrics and not include_latency):
             phases = tuple(phase.memory_paths for phase in k.ordered_memory) or (k.memory_paths,)
             paths = [path for phase in phases for path in phase]
             missing = {name for path in paths for name in path.missing} | network_missing
-            if not (k.mapped_boundaries or k.attention_phases) and (k.fused or k.includes_memory_time or k.tile_plans):
-                if k.includes_memory_time:
-                    owner = "mapper with aggregate memory stalls"
-                elif k.tile_plans:
-                    owner = "mapper without ordered panel boundaries"
-                else:
-                    owner = f"analytical {k.pattern} fusion without a tile schedule"
-                for path in paths:
-                    if path.direction == "write":
-                        missing.add(f"{owner}: output beat release")
-                    elif k.includes_memory_time or k.tile_plans or path.tier not in k.entry_read_tiers:
-                        missing.add(f"{owner}: operand beat readiness")
-            if k.mapped_boundaries and k.wafer_phase_s:
+            if include_latency:
+                estimated.update(name for path in paths for name in path.estimated)
+            missing.update(unordered_completion_gaps(k, paths))
+            stitched_boundaries = bool(k.mapped_boundaries and k.wafer_phase_s)
+            complete_stitch = stitched_boundaries and all(
+                index < len(k.mapped_boundaries)
+                and (phase := k.wafer_stitch_phases.get(index)) is not None
+                and phase.inputs.count == k.mapped_boundaries[index].wave_count
+                for index in k.wafer_phase_s
+            )
+            if stitched_boundaries and not complete_stitch:
                 missing.add("mapped wafer operands: stitch-arrival offsets")
             for phase in k.attention_phases:
                 paths_in_tile = (*phase.reads, *phase.writes, *(path for _, path in phase.inputs))
                 missing.update(name for path in paths_in_tile for name in path.missing)
+                if include_latency:
+                    estimated.update(name for path in paths_in_tile for name in path.estimated)
+            estimated.difference_update(missing)
+            completion_estimated.update(estimated)
             completion_missing.update(missing)
             mapped_waves = []
             if k.mapped_boundaries and not range_metrics:
                 phase_floors = [_kernel_terms(hw, phase, fk, False, mem_be, clock_off)[0]
                                 for phase in k.ordered_memory]
                 vector_floors = [k.mapped_vector_phases_s.get(i, float()) for i in range(len(k.mapped_boundaries))]
+                memory_clock = fk if clock_off is None else clock_off
+                stitch = ({index: k.wafer_stitch_phases[index].timing(hw, fk, memory_clock)
+                           for index in k.wafer_phase_s} if complete_stitch else {})
                 _, mapped_waves = boundary_timing(k.mapped_boundaries, logic=fk,
-                                                 memory=fk if clock_off is None else clock_off,
+                                                 memory=memory_clock,
                                                  memory_floors=phase_floors, vector_floors=vector_floors,
                                                  post_array_floors=k.mapped_post_array_s, details=True,
-                                                 stream_scale=_stack_stream_scale(hw, k))
+                                                 stream_scale=_stack_stream_scale(hw, k), stitch=stitch)
                 if k.wafer_phase_s:
                     scale = terms[f"link:{wafer.name}"] / k.wafer_s
                     for index, wave in enumerate(mapped_waves):
@@ -6499,12 +7768,20 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                 events.extend(trace)
             memory_detail = {"status": "incomplete" if missing else "complete",
                              "missing": sorted(missing), "paths": events,
+                             **({"estimated": sorted(estimated)} if estimated else {}),
                              "mapped_wave_boundaries": mapped_waves,
                              "unknown_network_stages": dict.fromkeys(sorted(network_missing)),
                              "added_kernel_s": terms.get("memory_completion", float())}
-            if k.mapped_boundaries and k.wafer_phase_s:
-                memory_detail["mapped_wave_scope"] = ("Local bank and memory arrival bounds. Stitch service is "
-                                                      "accounted in kernel time and reported per dependency phase.")
+            if k.coarse_fused_completion:
+                memory_detail["path_scope"] = ("Unloaded path bounds. Without a tile schedule, compute starts at the "
+                                               "last operand beat and releases output at completion.")
+            elif k.serial_rank_completion:
+                memory_detail["path_scope"] = ("Unloaded path bounds served in sequence. The rewritten cache path has "
+                                               "no native wave boundaries, so every operand arrives before compute "
+                                               "and every output drains after it.")
+            if complete_stitch:
+                memory_detail["mapped_wave_scope"] = ("Local bank and memory arrival bounds with routed stitch "
+                                                      "receiver offsets for mapped inputs and ordered mailbox scans.")
             if k.attention_phases and not range_metrics:
                 _, tile = tile_timing(k.attention_phases, logic=fk, memory=fk if clock_off is None else clock_off,
                                       kernel_issue_s=max(k.comp_cycles_s.values()), details=True,
@@ -6520,6 +7797,25 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                     entry = link_bytes.setdefault(name, {"read_bytes": float(), "write_bytes": float()})
                     entry["read_bytes"] += counts.read_bytes
                     entry["write_bytes"] += counts.write_bytes
+        indexed_service = {}
+        for level_name, traffic in k.access.items():
+            level = _level(hw, level_name)
+            if level.indexed_read_issue_ns is None:
+                continue
+            commands = sum(indexed_read_transactions(level, tr.gather_reads) for tr in traffic.values())
+            if not commands:
+                continue
+            indexed_service[level_name] = {
+                "transactions": commands, "granule_bytes": level.access_granularity_bytes,
+                "nominal_issue_ns_per_scope": level.indexed_read_issue_ns,
+                "scope": level.scope,
+                "nominal_issue_s": indexed_read_issue_seconds(level, commands),
+                "installed_supply_bytes_per_s": level_bandwidth(hw, level),
+                "charged_service_s": terms.get(f"memory:{level_name}"),
+                "source": (level.assumptions.get("indexed_read_issue_ns") or level.assumptions.get("*")
+                           or level.source),
+                "technology_source": level.source,
+            }
         # The report exposes time terms. Scheduling retains the FIFO directions
         # and carrier service in all_terms for subsequent replays.
         report_terms = dict(terms) if isinstance(terms, _ClockTerms) else terms
@@ -6534,7 +7830,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
             notes=sorted(set(k.notes) | {f"serial kernel: the staging copy in {st} pipelined with the {hm} stream (max "
                                           f"of the two, not their sum; both accesses still priced)"
                                           for st, hm in k.pipelined_staging.items()}),
-            models=k.models, mapper="/".join(sorted(k.mappers)),
+            models=k.models, mapper="/".join(sorted(k.mappers)), indexed_read_service=indexed_service,
             backends=dict(k.backend_used), clock_factor=fk, pipelined_staging=dict(k.pipelined_staging),
             physical_floor=floor_detail,
             tile_plans=k.tile_plans, mapping_fallbacks=k.mapping_fallbacks,
@@ -6606,7 +7902,13 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
             level.reticle_capacity_bytes = level.capacity_bytes / regions
 
     power = chip_e / span
-    p_die = sum(die_at(f).values()) / span + static_on_die
+    die_energy = die_at(f, span)
+    if window_points and network_levels and (rank_wire or rank_endpoint):
+        on_die_j = math.fsum(j for component, j in die_energy.items() if component != INTERCONNECT)
+        on_die_j += peak_network_and_sram_j(span, float(link_die_fraction or 0))
+    else:
+        on_die_j = sum(die_energy.values()) + sram_standby_j(span)
+    p_die = on_die_j / span + (static_on_die - full_window_idle_w)
     density_area = area
     if grid_result and grid_on_logic:
         p_die = grid_result["active_supplied_die_power_w_per_rank"]
@@ -6770,7 +8072,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
     if floor_boundary is not None and profile is not None:
         physical_floor = {"seconds": None, "reason": "A software stack profile can substitute compiled operations."}
     terms = {
-        "static_power": use_static and not static_missing and not idle_temperature_missing,
+        "static_power": use_static and not static_missing and not idle_temperature_missing and not metric_coverage.get("idle_power"),
         "launch": "launch" not in skip_terms and not unstated_launch,
         "latency": bool(include_latency),
         "staging": "staging" not in skip_terms,
@@ -6787,30 +8089,43 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
         tokens_per_step=tokens, chips=n_chips, step_time_s=span, chip_energy_j=chip_e, system_energy_j=sys_e,
         tokens_per_s=tokens / span, tokens_per_j=tokens / sys_e if sys_e > 0 else None,
         j_per_token=sys_e / tokens if tokens else None, power_w=power, system_power_w=power * n_chips + installed_idle_j / span,
-        power_on_die_w=p_die, power_density_w_mm2=p_die / density_area if density_area > 0 else 0.0,
+        power_on_die_w=p_die,
+        power_density_w_mm2=p_die / density_area if density_area is not None and density_area > 0 else None,
         throttle_factor=f_weighted,
         thermal_policy=policy, feasible=feasible, time_by_component=time_by, energy_by_component=energy,
         unit_busy_s=busy, ops=op_records, residency=res_records, levels=levels, warnings=warnings,
         provenance=prov, options=options, excludes=excludes, thermal_checked=thermal_checked,
         launch_overhead_s=launch_extra, pipeline=pipeline, terms=terms,
-        batch_system=batch_system, dp_replicas=dp, thermal_detail=thermal_detail,
+        batch_system=batch_system, dp_replicas=dp, thermal_detail=thermal_detail, _off_core_clock_factor=clock_off,
         effective_clock_ghz=clock_eff, min_clock_ghz=clock_min, clock_limited_by=clock_by,
         clock_domains=report_domains(hw, clock_eff, clock_min, set(bounds),
                                      logic=(f_weighted, min((k_factor(i, f) for i in range(len(kernels))), default=f)),
                                      memory=f if clock_off is None else clock_off, energy=energy, step_s=span,
                                      tree_charge=charged_summary(tree_rows, span) if tree_rows else None,
-                                     use_static=use_static, enabled_clock_factor=enabled_clock_factor),
+                                     use_static=use_static, enabled_clock_factor=enabled_clock_factor,
+                                     enabled_memory_factor=enabled_memory_factor),
         clock_bandwidth_paths=hw.meta.get("fabric", {}).get("bandwidth_paths", {}),
         power_limit_w=power_limit, host_issue_s=host_issue, gpu_busy_fraction=busy_s / span if span > 0 else 0.0,
         kernels_per_step=sum(k.n_kernels for k in kernels) + (step_pre[0] if step_pre else int()), host_syncs=n_syncs,
         stack=profile.name if profile is not None else None, idle_unused_levels_w=unused_w,
-        pipeline_idle_w=idle_w if pipeline_records else {},
+        pipeline_idle_w={
+            **idle_w,
+            **{f"static:{name}": watts for name, watts in step_clock_w(f).items()},
+        } if pipeline_records else {},
         infeasibility_reasons=infeasibility_reasons, path_costs=wafer.path_costs() if wafer else {},
         metric_coverage=metric_coverage, board_power_constraint=unchecked_cap, thermal_constraint=unchecked_thermal,
         physical_floor=physical_floor, missing_energy=tuple(sorted(missing_energy)),
         hardware_cache=cache_accounting.report() if cache_accounting else {},
-        memory_completion={"status": ("incomplete" if completion_missing else "complete") if include_latency else
-                           "disabled", "missing": sorted(completion_missing),
+        unpublished_inputs=hw.meta.get("unpublished_inputs", {}),
+        _dynamic_energy_j=math.fsum(dyn_at(f, span).values()) if unpublished else None,
+        memory_completion={"status": ("incomplete" if completion_missing else "complete")
+                           if include_latency or completion_missing & unpublished else "disabled",
+                           "missing": sorted(completion_missing),
+                           **({"estimated": sorted(completion_estimated - completion_missing)}
+                              if include_latency and completion_estimated - completion_missing else {}),
+                           **({"qualification": "unavailable", "unpublished": sorted(completion_missing & unpublished),
+                               "timing_scope": "nominal timing at stated service ceilings"}
+                              if completion_missing & unpublished else {}),
                            "mapped_boundary_kernels": sum(bool(k.mapped_boundaries) for k in kernels),
                            **({"analytical_query_tile_kernels": sum(bool(k.attention_phases) for k in kernels)}
                               if any(k.attention_phases for k in kernels) else {}),
@@ -6889,11 +8204,14 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                           if row["required_work"])
         _fixed_plan.plan.activity = {"resources": active, "vector": dict(used_vector)}
         limits = {"clock_limited_by": clock_by, "thermal_checked": thermal_checked}
-        if power_limit is not None:
-            limits["package.power_limit_w"] = power_limit - board_demand()
+        if power_limit is not None and not dram_energy_unqualified:
+            required_w = thermal_detail.get("board_cap_required_w_per_rank", thermal_detail.get("board_power_w_per_rank"))
+            if required_w is None:
+                required_w = board_demand(f, span, durs)
+            limits["package.power_limit_w"] = power_limit - required_w
         if "w_per_mm2" in thermal_detail and hw.thermal.max_w_per_mm2 is not None:
             limits["thermal.max_w_per_mm2"] = hw.thermal.max_w_per_mm2 - thermal_detail["w_per_mm2"]
-        for region, value in thermal_detail.get("tj_c", {}).items():
+        for region, value in (thermal_detail.get("tj_c", {}) if not dram_energy_unqualified else {}).items():
             budget = thermal_detail.get("tj_max_c", {}).get(region)
             if budget is not None:
                 limits[f"thermal.tj_max_c.{region}"] = budget - value
@@ -6914,21 +8232,24 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
     if pricing_only or product_repricing():
         report.validation_status = validation_status(report)
         return report
-    used_records = _records_used(hw, wl, report, kernels, needs_fraction=bool(needs_fraction))
+    used_records = _records_used(hw, wl, report, kernels, needs_fraction=bool(needs_fraction),
+                                 places_residual=bool(residual_static))
     thermal_sensitivity = ({"_base_report": report, "_budget": getattr(generated_thermal, "budget", None)}
                            if generated_thermal is not None else {})
     entries = stated_assumptions(hw, used_records)
     if entries and assumption_sensitivity:
-        sens = sensitivity(hw, source_workload, params=[e["path"] for e in entries], **thermal_sensitivity,
-                           **dict(call_opts, provenance=False, assumption_sensitivity=False))
+        with isolate_mapped_reports():
+            sens = sensitivity(hw, source_workload, params=[e["path"] for e in entries], **thermal_sensitivity,
+                               **dict(call_opts, provenance=False, assumption_sensitivity=False))
         for e in entries:
             r_ = sens.get(e["path"], {})
             e["d_log_tokj"] = r_.get("tokens_per_j")
             e["d_log_toks"] = r_.get("tokens_per_s")
             if "error" in r_ or "note" in r_:
                 e["note"] = r_.get("error") or r_.get("note")
-            if e["d_log_tokj"] is None:
-                e["d_log_tokj"] = e["d_log_toks"] = "not computable: " + str(e.get("note", ""))
+            for metric, reason in (("d_log_tokj", "energy unavailable"), ("d_log_toks", "throughput unavailable")):
+                if e[metric] is None:
+                    e[metric] = "not computable: " + str(e.get("note") or reason)
             e["exercised"] = any(isinstance(x, float) and x != 0.0 for x in (e["d_log_tokj"], e["d_log_toks"]))
     elif entries:
         for e in entries:
@@ -6943,7 +8264,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
             numeric_paths = [path for path, entry in defaults.items() if "alternatives" not in entry]
             sensitivity_options = dict(call_opts, provenance=False, assumption_sensitivity=False,
                                        _compute_defaults=False, _compute_assertions=False)
-            with independent_evaluation():
+            with independent_evaluation(), isolate_mapped_reports():
                 changes = sensitivity(hw, source_workload, params=numeric_paths, rel=_DEFAULT_SENSITIVITY_REL,
                                       **thermal_sensitivity, **sensitivity_options) if numeric_paths else {}
                 for path, entry in defaults.items():
@@ -6982,15 +8303,18 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
 
             def bridge_assumption(name, selected, *, service, power, basis):
                 switch_j = sum(energy.get(component, 0.0) for component in selected)
-                idle = sum(bridge_hosts[component].idle_clock_w * enabled_clock_factor + bridge_hosts[component].leakage_w
-                           for component in selected) if use_static else 0.0
+                idle = sum(
+                    bridge.leakage_w + bridge.idle_clock_w * bridge_clock_factor(
+                        hw, bridge, enabled_clock_factor, enabled_memory_factor)
+                    for bridge in (bridge_hosts[component] for component in selected)
+                ) if use_static else 0.0
                 throughput, efficiency = {}, {}
                 for arm, factor in trial_arms.items():
                     trial_span = span
                     if service and selected:
                         scaled = dict.fromkeys(selected, factor)
                         repriced = [_kernel_terms(hw, kernel, k_factor(index, f), overlap, mem_be, clock_off,
-                                                  diagnostics=False, clock_service=scaled)
+                                                  diagnostics=False, clock_service=scaled, placed_memo=placed_memo)
                                     for index, kernel in enumerate(kernels)]
                         arm_times = [row[0] for row in repriced]
                         arm_terms = [row[1] for row in repriced]
@@ -7034,28 +8358,38 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                                                "basis": BUS_SERVICE_SCOPE, "sensitivity": {
                                                    "note": "No qualified service coefficient to perturb."}})
     if _compute_assertions and hw.meta.get("asserted_inputs"):
-        from noblewoods.asserted import sensitivities
-        from noblewoods.fixed_plan import independent_evaluation
+        replayed = provenance and not product_repricing()
+        retained = _fixed_plan.plan if _fixed_plan is not None else None
+        diagnostic_options = dict(call_opts, provenance=False, assumption_sensitivity=False,
+                                  _compute_defaults=False, _compute_assertions=False)
 
-        from noblewoods.default_assumptions import isolated_default_diagnostic
+        def attach_assertions(target, basis):
+            from noblewoods.asserted import sensitivities
+            from noblewoods.default_assumptions import isolated_default_diagnostic
 
-        report.asserted = (isolated_diagnostic(isolated_default_diagnostic, sensitivities, hw, source_workload,
-                                               report, dict(call_opts, provenance=False, assumption_sensitivity=False,
-                                                            _compute_defaults=False, _compute_assertions=False),
-                                               retained=_fixed_plan.plan if _fixed_plan is not None else None)
-                           if provenance and not product_repricing() else hw.meta["asserted_inputs"])
-        actual = (report.fixed_operation_time or {}).get("launch_dispatch", {}).get("asserted", {})
-        if visibility is not None and "handoff.visibility_s" in report.asserted:
-            actual = {**actual, "handoff.visibility_s": visibility[2]}
-        for path, receipt in actual.items():
-            report.asserted[path] = {**report.asserted.get(path, {}), **receipt}
+            target.asserted = (isolated_diagnostic(isolated_default_diagnostic, sensitivities, hw, source_workload,
+                                                   basis, diagnostic_options, retained=retained)
+                               if replayed else hw.meta["asserted_inputs"])
+            actual = (basis.fixed_operation_time or {}).get("launch_dispatch", {}).get("asserted", {})
+            if visibility is not None and "handoff.visibility_s" in target.asserted:
+                actual = {**actual, "handoff.visibility_s": visibility[2]}
+            for path, receipt in actual.items():
+                target.asserted[path] = {**target.asserted.get(path, {}), **receipt}
+
+        if replayed and _selected_report_scope.get():
+            # Temperature and refresh trials may replace this report: replay only the selected one.
+            report.asserted = _PendingAssertions(_AssertionReplay(report, attach_assertions))
+        else:
+            attach_assertions(report, report)
     report.validation_status = validation_status(report)
     return report
 
 
 def _records_used(hw: HardwareSpec, wl: Workload, r: "Report", kernels: Sequence[_Kernel],
-                  needs_fraction: bool) -> set:
+                  needs_fraction: bool, places_residual: bool) -> set:
     """Spec records whose numbers this run read."""
+    from noblewoods.hardware_coverage import PACKAGE_STATIC_RESIDUAL_PATH
+
     used = {"system"}
     units = {u for k in kernels for u in k.units}
     used |= {f"compute.{u.name}" for u in hw.compute if u.name in units}
@@ -7080,6 +8414,8 @@ def _records_used(hw: HardwareSpec, wl: Workload, r: "Report", kernels: Sequence
         used |= {"thermal", "package"}
         if needs_fraction:
             used.add("meta.thermal_attribution")
+        if places_residual:
+            used.add(PACKAGE_STATIC_RESIDUAL_PATH)
     if hw.package.static_power_w is not None:
         used.add("package")
     if any(k.fused for k in kernels) or any(op.fusion_group for op in wl.ops):
@@ -7167,7 +8503,7 @@ def validation_status(r: "Report") -> Dict[str, Any]:
     by = mapping_status_summary(r)
     dependent = assumption_dependence(r)
     exercised = [a for a in r.assumptions_used if a.get("exercised")]
-    ranked = sorted(exercised, key=lambda a: -max(abs(a.get("d_log_tokj") or 0), abs(a.get("d_log_toks") or 0)))
+    ranked = sorted(exercised, key=lambda a: -max(abs(_elasticity(a, "d_log_tokj")), abs(_elasticity(a, "d_log_toks"))))
     parts = [f"{k} {v:.0%} of kernel time" for k, v in sorted(by.items(), key=lambda kv: -kv[1])]
     if not r.assumptions_used:
         dep = "depends on no stated assumptions"
@@ -7186,8 +8522,14 @@ def validation_status(r: "Report") -> Dict[str, Any]:
             "line": line}
 
 
+def _elasticity(a: Mapping[str, Any], metric: str) -> float:
+    """The computed elasticity, or 0 for a metric reported as not computable."""
+    value = a.get(metric)
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0.0
+
+
 def _fmt_d(a: Mapping[str, Any]) -> str:
-    j, s_ = a.get("d_log_tokj") or 0, a.get("d_log_toks") or 0
+    j, s_ = _elasticity(a, "d_log_tokj"), _elasticity(a, "d_log_toks")
     return f"{j:+.2f} on tok/J" if abs(j) >= abs(s_) else f"{s_:+.2f} on tok/s"
 
 
@@ -7382,9 +8724,74 @@ def get_path(hw: HardwareSpec, path: str) -> Any:
     return obj
 
 
+def apply_fabric_overrides(definition, overrides, *, hw=None, retain_declaration=False):
+    """Apply one override batch at the declaration, assertion, and compiled boundaries."""
+    from noblewoods.chip_names import normalize_hardware
+    from noblewoods.fabric import override_fabric, split_fabric_overrides
+    from noblewoods.spec import hardware_from_dict
+
+    definition = normalize_hardware(definition)
+    meta = hw.meta if hw is not None else {}
+    assertion_fields = {path: path for path in definition.get("asserted", {})}
+    assertion_fields.update({row["field"]: path for path, row in meta.get("asserted_inputs", {}).items()})
+    assertions, declared, compiled = split_fabric_overrides(definition, overrides, assertion_fields)
+    previous = meta.get("_fabric_compiled_overrides", ())
+    # The density ceiling is a policy input. A sweep of that ceiling must
+    # preserve the loaded device's mapper calibration and thermal backend.
+    if hw is not None and not assertions and declared.keys() == {"thermal.max_w_per_mm2"}:
+        density = _coerce(declared["thermal.max_w_per_mm2"])
+        if density is not None and (type(density) not in (int, float) or not 0 < density < math.inf):
+            raise EvaluationError("thermal.max_w_per_mm2 must be a finite positive number")
+        compiled = {**declared, **compiled}
+        declared = {}
+    if hw is None or declared or assertions:
+        if declared:
+            definition = override_fabric(definition, declared)
+        if assertions:
+            definition = {**definition, "asserted": {
+                path: {**row, "value": assertions[path]} if path in assertions else row
+                for path, row in definition["asserted"].items()
+            }}
+        context = meta.get("asserted_context", {"serving": meta.get("_fabric_serving", False)})
+        hw = hardware_from_dict(definition, **context)
+        if meta.get("nominal_operation_timing"):
+            from noblewoods.range_defaults import nominal_hardware
+
+            hw = nominal_hardware(hw)
+        if retain_declaration:
+            hw = dataclasses.replace(hw, meta={**hw.meta, "fabric_declaration": definition})
+        edits = (*previous, *compiled.items())
+    else:
+        edits = compiled.items()
+    protected = {
+        f"meta.fabric.link_circuits.{name}"
+        for name, circuit in hw.meta.get("fabric", {}).get("link_circuits", {}).items()
+        if circuit.get("ethernet") == "40GBASE-KR4"
+    }
+    if protected:
+        protected.update({"meta.fabric_rate_inputs", "meta.fabric_declaration", "meta.asserted_definition",
+                          "meta._fabric_compiled_overrides"})
+    for path, value in edits:
+        if any(path == bound or path.startswith(bound + ".") or bound.startswith(path + ".")
+               for bound in protected):
+            raise EvaluationError(f"{path}: use the fabric attachment inputs to recompile 40GBASE-KR4 signaling")
+        hw = set_path(hw, path, value)
+    if (previous or compiled) and (retain_declaration or
+                                   hw.meta.keys() & {"asserted_definition", "fabric_declaration", "fabric_rate_inputs"}):
+        hw = dataclasses.replace(hw, meta={
+            **hw.meta, "_fabric_compiled_overrides": (*previous, *compiled.items()),
+        })
+    return _validate_overrides(hw, overrides)
+
+
 def apply_overrides(hw: HardwareSpec, overrides: Mapping[str, Any]) -> HardwareSpec:
-    """Apply dotted-path overrides, then re-validate the spec (an override cannot make a spec
-    the YAML loader would reject)."""
+    """Apply dotted-path overrides and re-validate the spec."""
+    asserted = hw.meta.get("asserted_definition", {})
+    retained = hw.meta.get("fabric_declaration")
+    fabric = (asserted if asserted and hw.capabilities.installation
+              else retained or hw.meta.get("fabric_rate_inputs"))
+    if fabric and overrides:
+        return apply_fabric_overrides(fabric, overrides, hw=hw, retain_declaration=retained is not None)
     if hw.meta.get("asserted_inputs"):
         from noblewoods.asserted import shifted_hardware
 
@@ -7396,23 +8803,12 @@ def apply_overrides(hw: HardwareSpec, overrides: Mapping[str, Any]) -> HardwareS
         from noblewoods.spec import hardware_from_dict
 
         return hardware_from_dict(override_rate_hardware(authored, overrides))
-    fabric_inputs = hw.meta.get("fabric_rate_inputs")
-    if fabric_inputs:
-        from noblewoods.fabric import compile_fabric, override_fabric
-        from noblewoods.rate_evidence import _blocks
-
-        rate_blocks = {(path.removeprefix("logic.") if path.startswith("logic.") else
-                        f"memory.{path.removeprefix('tiers.').removesuffix('.rates')}"): path
-                       for path, _ in _blocks(fabric_inputs)}
-        declared = {}
-        for path, value in overrides.items():
-            block = max((key for key in rate_blocks if path.startswith(key + ".")), key=len, default=None)
-            if block is not None:
-                declared[rate_blocks[block] + path[len(block):]] = value
-        if len(declared) == len(overrides):
-            return compile_fabric(override_fabric(fabric_inputs, declared))
     for k, v in overrides.items():
         hw = set_path(hw, k, v)
+    return _validate_overrides(hw, overrides)
+
+
+def _validate_overrides(hw, overrides):
     try:
         return hw.validate()
     except ValueError as e:
@@ -7425,7 +8821,7 @@ _SENS_FIELDS = {
                 "leakage_w", "efficiency", "launch_overhead_us"),
     "memory": ("capacity_bytes", "bandwidth_bytes_per_s", "energy_pj_per_bit", "write_energy_pj_per_bit",
                "activation_energy_pj_per_page", "activation_page_bytes", "latency_ns", "leakage_w",
-               "random_access_efficiency", "stream_efficiency", "staging_buffer_bytes"),
+               "random_access_efficiency", "indexed_read_issue_ns", "stream_efficiency", "staging_buffer_bytes"),
     "links": ("energy_pj_per_bit", "lane_rate_gbps", "latency_ns"),
     "interconnect": ("link_bandwidth_bytes_per_s", "energy_pj_per_bit", "latency_us"),
 }
@@ -7453,6 +8849,9 @@ def sourced_params(hw: HardwareSpec) -> List[str]:
     for m in hw.memory:
         if m.source or evidence:
             add(f"memory.{m.name}", m, _SENS_FIELDS["memory"])
+        elif m.indexed_read_issue_ns is not None and (m.assumptions.get("indexed_read_issue_ns")
+                                                       or m.assumptions.get("*")):
+            add(f"memory.{m.name}", m, ("indexed_read_issue_ns",))
     for k, l in hw.links.items():
         if l.source or l.derived_from:
             add(f"links.{k}", l, _SENS_FIELDS["links"])
@@ -7464,6 +8863,10 @@ def sourced_params(hw: HardwareSpec) -> List[str]:
     if hw.package.source and hw.package.static_power_w:
         out.append("package.static_power_w")
     ta = hw.meta.get("thermal_attribution") or {}
+    residual = ta.get("package_static_residual") or {}
+    if (hw.package.static_power_w and hw.package.static_on_die_fraction not in (None, 0, 1)
+            and residual.get("source")):
+        out.append("package.static_on_die_fraction")
     if ta.get("source") and ta.get("link_die_fraction"):
         out.append("meta.thermal_attribution.link_die_fraction")
     if hw.thermal.source and hw.thermal.max_w_per_mm2:
@@ -7610,6 +9013,10 @@ def _si(x: Optional[float], unit: str = "") -> str:
     return f"{x:.3g}{unit}"
 
 
+def _unit_clock_power_w(unit):
+    return unit.clock_pj_per_cycle * PJ * unit.freq_ghz * HZ_PER_GHZ * unit.count
+
+
 def format_report(r: Report, top: int = 10) -> str:
     L: List[str] = []
     bdesc = (f"B={r.batch_system} system ({r.batch} per replica x {r.dp_replicas} replicas)"
@@ -7621,9 +9028,16 @@ def format_report(r: Report, top: int = 10) -> str:
     if r.feasible is False and r.expert_routing is not None:
         L.append(f"  infeasible expert schedule   estimated step {_si(r.step_time_s, 's')}")
     elif r.tokens_per_s is None:
-        L.append(f"  throughput and efficiency unverified   estimated step {_si(r.step_time_s, 's')}")
+        if failures := r.thermal_detail.get("sram_temperature_failures"):
+            L.append(f"  unqualified SRAM temperature   diagnostic step {_si(r.step_time_s, 's')}")
+            L.extend(f"  {reason}" for reason in dict.fromkeys(row["reason"] for row in failures))
+        else:
+            L.append(f"  throughput and efficiency unverified   estimated step {_si(r.step_time_s, 's')}")
         status = r.expert_status()
-        L.extend(f"  {reason}" for reason in (*status["unverified_reasons"], *status["precision_reasons"]))
+        if status:
+            reasons = (*status["unverified_reasons"], *status["precision_reasons"])
+            L.extend(f"  {reason}" for reason in reasons if reason not in
+                     {row["reason"] for row in r.thermal_detail.get("sram_temperature_failures", ())})
     else:
         L.append(f"  tokens/s {r.tokens_per_s:,.1f}   tokens/J {rate_text}   J/token {_si(metrics['j_per_token'], 'J')}   "
              f"step {_si(r.step_time_s, 's')}"
@@ -7647,6 +9061,10 @@ def format_report(r: Report, top: int = 10) -> str:
              f"   throttle x{r.throttle_factor:.3f} ({r.thermal_policy}){'' if r.feasible is not False else '   INFEASIBLE'}")
     if logic_energy := td.get("logic_energy_status"):
         L.append(f"  temperature-dependent logic energy   {logic_energy}")
+    from noblewoods.thermal_characterization import clock_tree_energy_lines, energy_basis_lines
+    L.extend(f"  {line}" for line in clock_tree_energy_lines(td.get("clock_tree_energy")))
+    for line in energy_basis_lines(td.get("logic_energy_basis", {})):
+        L.append(f"  energy basis   {line}")
     energy = r.energy_by_component or {}
     tot = sum(energy.values()) or 1.0
     parts = sorted(energy.items(), key=lambda kv: -kv[1])
@@ -7655,10 +9073,23 @@ def format_report(r: Report, top: int = 10) -> str:
         L.append("  energy unavailable. Missing: " + ", ".join(missing))
     elif parts:
         L.append("  energy: " + ", ".join(f"{k} {100 * v / tot:.1f}%" for k, v in parts))
+    from noblewoods.unpublished import disclosure_lines, energy_lines
+
+    L.extend(f"  {line}" for line in disclosure_lines(r.unpublished_inputs))
+    if scoped := metrics.get("dynamic_energy"):
+        L.extend(f"  {line}" for line in energy_lines(scoped))
+    L.extend(f"  {line}" for line in power_coverage_lines(r.metric_coverage))
+    if timing := (r.memory_completion or {}).get("unpublished"):
+        L.append("  Physical completion timing unavailable. Missing: " + ", ".join(timing))
+        L.append(f"  Timing scope {r.memory_completion['timing_scope']}")
     if r.board_power_constraint:
         cap = r.board_power_constraint
-        L.append(f"  board power limit {cap['field']} ({cap['limit_w_per_rank']:g} W/chip) unchecked. Missing: "
+        watts = cap["limit_w_per_rank"]
+        limit = f"{watts:g} W/chip" if watts is not None else "unavailable"
+        L.append(f"  board power limit {cap['field']} ({limit}) unchecked. Missing: "
                  + ", ".join(cap["missing"]))
+        if basis := board_cap_basis_line(cap):
+            L.append(f"  {basis}")
     if r.thermal_constraint:
         thermal = r.thermal_constraint
         density = thermal.get("limit_w_per_mm2")

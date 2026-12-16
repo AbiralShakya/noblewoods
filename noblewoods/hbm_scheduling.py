@@ -26,7 +26,11 @@ def _organization_profiles(record):
 
 def matching_profile(record):
     """Qualify a simulated operating point only when its inputs agree."""
-    for row in _organization_profiles(record):
+    return _matching_point(record, _organization_profiles(record))
+
+
+def _matching_point(record, candidates):
+    for row in candidates:
         if (isclose(record["refresh_rate_multiplier"], row["refresh_rate_multiplier"])
                 and isclose(record["pin_rate_gbps"], row["pin_rate_gbps"])
                 and record["timings_ns"].keys() == row["device_timing_ns"].keys()
@@ -57,12 +61,12 @@ def _fraction(profile, pattern, read_fraction, row_bytes):
 
 
 def service_bound(record, pattern, read_fraction, row_bytes):
-    profiles = tuple(_organization_profiles(record))
-    if not profiles:
+    candidates = tuple(_organization_profiles(record))
+    if not candidates:
         return None
-    match = matching_profile(record)
-    profile = match or profiles[0]
-    fraction = min(_fraction(item, pattern, read_fraction, row_bytes) for item in profiles)
+    match = _matching_point(record, candidates)
+    profile = match or candidates[0]
+    fraction = min(_fraction(item, pattern, read_fraction, row_bytes) for item in candidates)
     return {"qualification": "conditional" if match else "unresolved", "pin_bandwidth_fraction": fraction,
             **({} if match else {"reason": "Timing or refresh settings differ from the simulated point. "
                                 "The fixed organization envelope still caps the analytical rate."}),

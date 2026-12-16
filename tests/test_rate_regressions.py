@@ -1,5 +1,6 @@
 """Physical and public-entry-point regressions for rated installations."""
 
+from copy import deepcopy
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -11,6 +12,7 @@ from noblewoods.cli import main
 from noblewoods.design import evaluate_config, inspect_config
 from noblewoods.ir import Access, Op, Tensor, Workload
 from noblewoods.run import load_hw, save_workload
+from noblewoods.serving_thermal import ASSUMED_BOUNDARY
 from noblewoods.spec import hardware_from_dict
 from test_rate_hardware import _bare, _rates
 
@@ -117,10 +119,10 @@ def test_marginal_value_of_asserted_gpu_l2_rate(tmp_path, capsys):
 
 
 @pytest.mark.parametrize(("card", "attention", "decode"), [
-    ("a100_pcie_80gb", "a52fd4adcc4edce1050cffb4ebd7146e72d88fd6985bb269134df6a3761d45dc",
-     "f20752be14095e638929d25f843a7526092c31d4677758fbc72d32b7d3fc55e2"),
-    ("rtx3070", "7527a92e41e9e17614aa9cb0538de7d546c8ac04625b6a8b0fd2cee7e8557652",
-     "5e9db51f95338b63eae107820175eaf7e890560437004526c50ec21bb81a2adb"),
+    ("a100_pcie_80gb", "989c2ade5c15f1f962786a20344eb25849cb6d6058f3e9f2430f4194125518b8",
+     "41f77e979a99a07f95dd02b9d9d9350eabc958cf636bcc192c4f45642eac298c"),
+    ("rtx3070", "2032a60d1f01d7ed3ef687c828cb461b074d6149fdad9c1415750ba2a35a9980",
+     "5ac9a56d63539c47b4e2c51562daa6c119ef5e8507899e53ff4d7831c3af11c8"),
 ])
 def test_gpu_prediction_ledger_replays_compatibility_reference(tmp_path, card, attention, decode):
     model = tmp_path / "model.json"
@@ -154,6 +156,9 @@ def test_gpu_prediction_ledger_replays_compatibility_reference(tmp_path, card, a
     workload = {"model": str(model), "phase": "decode", "context": 77, "batch": 1,
                 "precision": dict.fromkeys(("weights", "activations", "kv_cache", "compute"), "bf16")}
     options = {"mapper_options": {"coverage": "contractions"}}
+    # Both cards share the same workload reads for each replay mode.
+    attention_reads = "d9bd7e5d6a75dc8997115f7d4f6af1a06c9bc1daf2b151380b62608d673f3a17"
+    decode_reads = "ca02c6fd93340d2b93ac12c1cf5c5b7487ba83eb84e3f62a1d7fe6256c9b20e2"
     for mode, expected in (("attention", attention), ("decode", decode), ("graph", decode)):
         if mode == "graph":
             result = evaluate_config({"pools": {"card": {"hardware": reference}},
@@ -166,13 +171,48 @@ def test_gpu_prediction_ledger_replays_compatibility_reference(tmp_path, card, a
             call = {"model": str(EXAMPLES / "causal_attention.json")} if mode == "attention" else workload
             result = evaluate_config({"hardware": reference, "workload": call, "options": options}, detail=True)
             report, constraints = result["report"], result["constraints"]
+        # Preserve the original residency schema in the compatibility digest.
+        residency = report["residency"]
+        placement = [{key: value for key, value in entry.items() if key != "read_bytes"} for entry in residency]
+        read_bytes = {entry["tensor"]: entry["read_bytes"] for entry in residency}
+        assert len(read_bytes) == len(residency)
+        read_digest = sha256(json.dumps(read_bytes, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        assert read_digest == (attention_reads if mode == "attention" else decode_reads)
+        # Indexed reads report the vector datapath intake that takes the delivered rows: one FP32 value per
+        # lane per cycle, the unit's widest stated rate at its clock. It is a reported upper-bound term that the
+        # memory service dominates here, so it is checked on its own and kept out of the frozen digest.
+        terms = [{key: value for key, value in op["terms_s"].items() if not key.startswith("logic_ingress:")}
+                 for op in report["ops"]]
+        intake = {op["name"]: op["terms_s"]["logic_ingress:cuda_cores"] for op in report["ops"]
+                  if "logic_ingress:cuda_cores" in op["terms_s"]}
+        assert all(len(op["terms_s"]) - len(kept) == (op["name"] in intake) for op, kept in zip(report["ops"], terms))
+        assert set(intake) == (set() if mode == "attention" else {
+            "embed", "sample.max.0.load", "sample.sum.0.load", "sample.sum.0.accumulate", "sample.select.0.load"})
+        lanes = next(unit for unit in reference["compute"] if unit["name"] == "cuda_cores")
+        lane_bytes_per_s = lanes["count"] * max(lanes["vector_rates"].values()) * 4 * lanes["freq_ghz"] * 1e9
+        for op in report["ops"]:
+            if op["name"] in intake:
+                delivered = intake[op["name"]] * lane_bytes_per_s
+                assert delivered == pytest.approx(round(delivered / 4) * 4) and 4 <= delivered <= sum(
+                    op["bytes_by_level"].values())
+                assert intake[op["name"]] < op["time_s"] == max(terms[report["ops"].index(op)].values())
+        # Where a controller's physical qualification is unresolved, its routed stages are charged and the item
+        # is disclosed as an estimate rather than missing. The frozen digest records the union as missing.
+        completion = dict(constraints["memory_completion"])
+        estimated = completion.pop("estimated", [])
+        tier = next(tier for tier in hardware_from_dict(deepcopy(reference)).memory if tier.name == external["name"])
+        assert estimated == ([f"memory.{tier.name}.controller_physical_implementation"]
+                             if tier.controller_pipeline.get("qualification") == "unresolved" else [])
+        assert completion["status"] == "incomplete" and not set(estimated) & set(completion["missing"])
+        completion["missing"] = sorted({*completion["missing"], *estimated})
         signature = {
-            "ops": [{key: op.get(key) for key in ("name", "ops", "time_s", "terms_s", "bytes_by_level", "model",
-                                                 "physical_floor")} for op in report["ops"]],
-            "coverage": {key: constraints.get(key) for key in
+            "ops": [{key: (kept if key == "terms_s" else op.get(key))
+                     for key in ("name", "ops", "time_s", "terms_s", "bytes_by_level", "model", "physical_floor")}
+                    for op, kept in zip(report["ops"], terms)],
+            "coverage": {key: completion if key == "memory_completion" else constraints.get(key) for key in
                          ("capacity_bytes", "dram_timing", "resident_bytes_by_class", "critical_path_seconds",
                           "mapping", "physical_floor", "clock_limited_by", "memory_completion")},
-            "placement": report["residency"], "steps": report["step_time_s"], "clocks": report["effective_clock_ghz"],
+            "placement": placement, "steps": report["step_time_s"], "clocks": report["effective_clock_ghz"],
         }
         assert sha256(json.dumps(signature, sort_keys=True, separators=(",", ":")).encode()).hexdigest() == expected
         assert result["results"]["tokens_per_j"] is None
@@ -319,24 +359,50 @@ def test_routed_sparse_stage_withholds_partial_energy(tmp_path):
 
     memory_price = "memory.sram.energy_pj_per_bit"
     link_price = "links.fabric_between.energy_pj_per_bit"
-    # The declared board budget includes 1 us of endpoint latency plus 250 mm
-    # of flight at half the speed of light. Four 25 Gb/s lanes carry the payload.
-    latency_ns = 1000 + 250 / (299.792458 / 2)
-    rate = 4 * 25e9 / 8
-    for point, price_links in ((priced, True), (unpriced, False)):
+    # Each 40GBASE-KR4 hop carries 40 Gb/s of MAC data on four lanes. One-way latency is the 38.4 ns
+    # registered endpoint, three 66-bit alignment blocks, 2 ns DMA and 3.2 ns XLGMII tail, plus 250 mm of flight
+    # at half the speed of light.
+    latency_ns = 38.4 + 3 * 66 / 10.3125 + 2.0 + 3.2 + 250 / (299.792458 / 2)
+    mac_rate = 40e9 / 8
+    # Each round sends one untagged frame with a 14 B header, 4 B FCS and 8 B preamble/SFD; the 12 B
+    # interframe gap separates sustained full frames.
+    frame_bytes = 14 + 4 + 8
+    rate = mac_rate * 1500 / (1500 + frame_bytes + 12)
+    sram_prices = ["memory.sram.energy_pj_per_bit", "memory.sram.leakage_w"]
+    for point, link_priced in ((priced, True), (unpriced, False)):
         results, constraints = point["results"], point["constraints"]
+        # The assumed thermal boundary cannot verify a declared board cap without SRAM energy.
         assert results["feasible"] is constraints["feasible"] is None
-        assert results["metrics_scope"] == "unqualified thermal schedule"
-        assert constraints["thermal"]["status"] == "unqualified routed schedule"
+        assert results["feasibility_status"] == "unverified"
+        assert results["metrics_scope"] == "unverified board power"
+        thermal = constraints["thermal"]
+        assert thermal["model"] == "hotspot" and thermal["assumed"] is True
+        assert thermal["status"] == "assumed package boundary"
+        assert thermal["scope"] == "Layer, transfer and idle heat are not solved jointly. Assumed standard package boundary."
+        assert thermal["conditions"] == {**ASSUMED_BOUNDARY["conditions"], "package": ASSUMED_BOUNDARY["unsolved_package"]}
+        # The KR4 lane standby is the labeled complete-link estimate either way. Its traffic energy fills
+        # only where the link is priced; the unpriced declaration keeps that price unknown and named.
+        estimate = point["hardware"]["link_circuits"]["fabric_between"]["complete_link_estimate"]
+        assert estimate["classification"] == "engineering estimate"
+        assert set(estimate["applied"]) == (
+            {"leakage_w_per_lane", "energy_pj_per_bit"} if link_priced else {"leakage_w_per_lane"})
+        missing_prices = sram_prices if link_priced else [link_price, *sram_prices]
+        unchecked = "missing " + ", ".join(missing_prices)
+        assert all(row["constraints"]["thermal"]["status"] == "unchecked"
+                   and row["constraints"]["thermal"]["reason"] == unchecked for row in constraints["stage_constraints"])
+        assert thermal["unsolved_package_reasons"] == [unchecked]
+        assert [ref.split(",")[0] for ref in thermal["references"]] == [
+            "JEDEC JESD51-2A", "JEDEC JESD51-7", "JEDEC JESD51"]
+        assert thermal["effect"] == ASSUMED_BOUNDARY["effect"]
+        assert "min_stage_margin_c" not in thermal
         assert results["tokens_per_step_system"] == 1
         assert results["step_time_s"] > 0
-        assert results["nominal_tokens_per_s"] == 1 / results["step_time_s"]
-        assert all(results[field] is None for field in (
-            "system_energy_j", "energy_by_component_j", "tokens_per_s", "tokens_per_j", "nominal_tokens_per_j"))
+        assert results["tokens_per_s"] is None
+        assert "nominal_tokens_per_s" not in results and "nominal_tokens_per_j" not in results
+        assert all(results[field] is None for field in ("system_energy_j", "energy_by_component_j", "tokens_per_j"))
         assert constraints["energy_j_per_rank"] is constraints["energy_j_system"] is None
         missing = constraints["metric_coverage"]["step_energy"]
-        assert memory_price in missing
-        assert (link_price in missing) == (not price_links)
+        assert missing == missing_prices
         assert results["unchecked_constraints"] == constraints["unchecked_constraints"]
         board = results["unchecked_constraints"]["pipeline"]["board_power_constraint"]
         assert board["field"] == "package.power_limit_w" and board["missing"] == missing
@@ -350,8 +416,7 @@ def test_routed_sparse_stage_withholds_partial_energy(tmp_path):
             assert stage["rank_ids"] == tuple(row * 4 + col for col in range(tp))
             assert stage["energy_j_per_request"] is stage["energy_by_component_j"] is None
             dynamic = stage["constraints"]["metric_coverage"]["dynamic_energy"]
-            assert memory_price in dynamic
-            assert (link_price in dynamic) == (not price_links)
+            assert dynamic == ([memory_price] if link_priced else [link_price, memory_price])
 
         paths = constraints["path_costs"]
         assert len(paths) == len(expected) == 25
@@ -364,10 +429,12 @@ def test_routed_sparse_stage_withholds_partial_energy(tmp_path):
             assert path["wire_bytes"] == wire_bytes
             assert path["effective_bytes_per_s"] == rate
             # The route sums per-round latency and wire time; the expectation adds them in another order.
-            assert path["seconds"] == pytest.approx(rounds * latency_ns * 1e-9 + wire_bytes / rate, rel=1e-12)
-            if price_links:
-                # Conditional board budget of 3 pJ per delivered bit.
-                assert path["energy_j"] == pytest.approx(wire_bytes * 8 * 3e-12, abs=0)
+            assert path["seconds"] == pytest.approx(
+                rounds * latency_ns * 1e-9 + (wire_bytes + rounds * frame_bytes) / mac_rate, rel=1e-12)
+            if link_priced:
+                # Traffic energy is the labeled estimate per payload bit; framing is inside the estimate.
+                assert path["energy_j"] == pytest.approx(
+                    wire_bytes * 8 * estimate["applied"]["energy_pj_per_bit"] * 1e-12, rel=1e-12)
             else:
                 assert path["energy_j"] is None
 
@@ -384,6 +451,10 @@ def test_routed_sparse_stage_withholds_partial_energy(tmp_path):
 def test_run_sensitivity_and_sweep_render_missing_values(tmp_path, capsys):
     hardware = yaml.safe_load((EXAMPLES / "rate_attention.yaml").read_text())
     hardware.pop("workload")
+    # Retain a real unknown-energy input even when the reference has a priced SRAM.
+    store = next(row for row in hardware["memory"] if row["name"] == "store")
+    assert store.pop("energy_pj_per_bit") > 0
+    store["evidence"].pop("energy_pj_per_bit")
     path = tmp_path / "hardware.yaml"
     path.write_text(yaml.safe_dump(hardware))
     model = str(EXAMPLES / "causal_attention.json")
@@ -498,13 +569,16 @@ def test_vector_role_and_unchecked_board_cap_in_console_and_json(tmp_path, capsy
     result = _evaluate(hw, table)
     assert result["results"]["step_time_s"] == 1e-9
     assert result["results"]["board_power_constraint"] == {"status": "unchecked", "field": "package.power_limit_w",
-                                                          "limit_w_per_rank": 1, "missing": ["memory.store.leakage_w"]}
+                                                          "limit_w_per_rank": 1, "scope": "step",
+                                                          "scope_is_default": True,
+                                                          "missing": ["memory.store.leakage_w"]}
     config = tmp_path / "design.yaml"
     config.write_text(yaml.safe_dump({"hardware": hw, "workload": {"model": table}}))
     assert main(["design", str(config)]) == 0
     output = capsys.readouterr().out
     assert "vector compute [mxu]" in output and "matrix compute" not in output
     assert "package.power_limit_w (1 W/chip) unchecked" in output
+    assert "Board power budget basis  step average [default]" in output
     hw["memory"][0]["leakage_w"] = 0
     assert _evaluate(hw, table)["results"]["step_time_s"] == pytest.approx(16e-9, rel=1e-8, abs=0)
 
@@ -697,7 +771,11 @@ def test_density_limit_requires_operating_temperature(tmp_path, capsys, detail, 
     # The default-path record names its unchecked status and the missing input (no screen ran).
     assert thermal == {"model": "w_per_mm2", "status": "unchecked", "reason": "missing package.die_temp_c",
                        "allowed_power_scale_at_nominal": None,
-                       "allowed_power_scale_reason": "missing package.die_temp_c"}
+                       "allowed_power_scale_reason": "missing package.die_temp_c",
+                       "missing": ["package.die_temp_c"],
+                       "installed_idle": {"installed_rank_slots": 1, "mapped_ranks": 1, "idle_rank_slots": 0,
+                                          "power_w": 0.0, "energy_j": 0.0,
+                                          "source": "per-rank static power at the stated leakage"}}
     assert result["constraints"]["thermal"] == thermal
     if detail:
         assert result["report"]["thermal_detail"] == thermal
@@ -809,7 +887,20 @@ def test_catalog_has_public_provenance_in_both_formats(tmp_path, capsys):
     path = tmp_path / "catalog.json"
     assert main(["design", "--catalog", "--json-out", str(path)]) == 0
     public = capsys.readouterr().out
-    assert "rate_presets.google_tpu_v5e.memory.hbm.random_access_efficiency" in public
+    fields = json.loads(path.read_text())["input_evidence"]["fields"]
+    assert "rate_presets.google_tpu_v5e.memory.hbm.bandwidth" in public
+    installed = fields["rate_presets.google_tpu_v5e.memory.hbm.bandwidth"]
+    assert installed["value"] == "819GB/s"
+    assert "https://docs.cloud.google.com/tpu/docs/v5e" in installed["references"]
+    # Measured v5e DMA service rates carry their source in both formats.
+    service = "https://gherkinlabs.com/v5e-tensorcore-instructions#what-a-transfer-costs"
+    stream = fields["rate_presets.google_tpu_v5e.memory.hbm.stream_efficiency"]
+    assert (stream["kind"], stream["value"]) == ("asserted", 0.857) and service in stream["reason"]
+    assert f"rate_presets.google_tpu_v5e.memory.hbm.stream_efficiency = 0.857 [asserted] {stream['reason']}" in public
+    indexed = fields["rate_presets.google_tpu_v5e.memory.hbm.random_access_efficiency"]
+    assert (indexed["kind"], indexed["value"]) == ("derived", 0.178)
+    assert indexed["source"]["document"] == service
+    assert f"rate_presets.google_tpu_v5e.memory.hbm.random_access_efficiency = 0.178 [derived] {service}" in public
     identifiers = ("del" + "la", "jha" + "ckl", "ae" + "5750", "wsl" + "3070", "sl" + "urm")
     markers = r"\b(?:" + "|".join(identifiers) + r")\b|/(?:home|scratch|workspace|Users)/"
     status = r"\b(?:in progress|work in progress|private (?:branch|review|report)|" + "re" + r"work/)\b"
@@ -858,8 +949,9 @@ def test_staged_read_write_reconciles_each_boundary(tmp_path):
 
 def test_all_bare_presets_load_through_file_name_and_design():
     from noblewoods.design import _rate_paths
-    from noblewoods.mappers.base import level_bandwidth, level_capacity
+    from noblewoods.mappers.base import EvaluationError, level_bandwidth, level_capacity
     from noblewoods.spec import load_hardware
+    from noblewoods.unpublished import LABEL, unavailable
 
     for name, file in _rate_paths().items():
         old = load_hardware(file)
@@ -868,10 +960,19 @@ def test_all_bare_presets_load_through_file_name_and_design():
         assert paths[0] == paths[1]
         fields = paths[0]["input_evidence"]["fields"]
         assert fields and all(row["kind"] in {"published", "asserted", "derived"} for row in fields.values())
+        disclosed = unavailable(old)
         for level in old.memory:
             memory = paths[0]["memory"][level.name]
             assert memory["capacity_bytes"] == level_capacity(old, level)
-            assert memory["bandwidth"]["device_peak_bytes_per_s"] == level_bandwidth(old, level)
+            path = f"memory.{level.name}.bandwidth_bytes_per_s"
+            if path in disclosed:
+                # A vendor-unpublished rate stays unknown in inspection and stops any pricing that needs it.
+                assert memory["bandwidth"]["device_peak_bytes_per_s"] is None
+                assert memory["bandwidth"]["binding"] == "end-to-end limit unknown"
+                with pytest.raises(EvaluationError, match=rf"^{path}: {LABEL}; required to price active memory traffic$"):
+                    level_bandwidth(old, level)
+            else:
+                assert memory["bandwidth"]["device_peak_bytes_per_s"] == level_bandwidth(old, level)
 
 
 def test_all_real_preset_overrides_rebind_evidence():
@@ -890,6 +991,7 @@ def test_all_real_preset_overrides_rebind_evidence():
         changed = presets_real.load(name, overrides=override, override_source=reason)
         unit["count"] = count
         row["energy_pj_per_bit"] = 0.25
+        raw.get("unpublished", {}).pop(f"memory.{tier}.energy_pj_per_bit", None)
         raw["system"]["chips"] = 1
         expected = hardware_from_dict(raw)
         assert (changed.compute, changed.memory, changed.system) == (expected.compute, expected.memory, expected.system)
@@ -909,6 +1011,12 @@ def test_all_real_preset_overrides_rebind_evidence():
 def test_joined_mapper_reports_unpriced_stationary_writes():
     design = yaml.safe_load((EXAMPLES / "rate_mixed_attention.yaml").read_text())
     design["workload"]["model"] = str(EXAMPLES / "causal_attention.json")
+    priced = evaluate_config(design, detail=True)
+    item, = priced["report"]["ops"][0]["stationary_register_loads"].values()
+    product = design["hardware"]["logic"]["compute"][0]
+    price = product.pop("stationary_write_energy_pj")["bf16"]
+    assert item["energy_j"] == pytest.approx(item["charged_writes"] * price * 1e-12, rel=1e-12, abs=0)
+    product["evidence"].pop("stationary_write_energy_pj.bf16")
     result = evaluate_config(design, detail=True)
     assert result["constraints"]["mapping"]["native_attention_groups"] == 1
     kernel, = result["report"]["ops"]

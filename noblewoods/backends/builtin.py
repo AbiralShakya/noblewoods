@@ -16,6 +16,7 @@ from noblewoods.backends import DiePowerSource, StackPower, VectorCost, fixture_
 from noblewoods.marginal_trace import preserve
 from noblewoods.mappers.base import UNVALIDATED, EvaluationError, class_value, vector_cycles, vector_energy_j
 from noblewoods.spec import HardwareSpec, MemoryLevel
+from noblewoods.unpublished import unavailable
 
 PJ = 1e-12            # J per pJ
 US = 1e-6             # s per us
@@ -82,7 +83,7 @@ def ring_sent_bytes(kind: str, n: float, p: int) -> float:
     raise EvaluationError(f"unknown collective {kind!r}")
 
 
-def alpha_beta(kind: str, n: float, p: int, ic: Any) -> Dict[str, Any]:
+def alpha_beta(kind: str, n: float, p: int, ic: Any, *, ports_per_peer: int = 1) -> Dict[str, Any]:
     """Alpha-beta time and wire traffic for one collective, the formulas of
     backends/astrasim.alpha_beta_time (one-way rings):
 
@@ -111,37 +112,47 @@ def alpha_beta(kind: str, n: float, p: int, ic: Any) -> Dict[str, Any]:
     sent = ring_sent_bytes(kind, n, p)
     if topo == "switch":
         B = B * float(ic.links_per_chip)
+    from noblewoods.ethernet import serialization_seconds
+
+    mode = getattr(ic, "ethernet", None)
+    ports = ic.links_per_chip if topo == "switch" else ports_per_peer
+    rate = getattr(ic, "endpoint_bytes_per_s", None)
+
+    def serialize(amount):
+        return serialization_seconds(amount, B, mode, ports=ports,
+                                     endpoint_rate=None if rate is None else ports * rate)
+
     route = len(SWITCH_ROUTE) if topo == "switch" else len(DIRECT_ROUTE)
     if kind == "p2p":
-        return {"time_s": route * a + n / B, "wire": n * route, "dims": list(dims)}
+        return {"time_s": route * a + serialize(n), "wire": n * route, "dims": list(dims)}
     if kind == "all_to_all":
         if topo == "fully_connected":
-            t, hops = a + (n / p) / B, float(len(DIRECT_ROUTE))
+            t, hops = a + serialize(n / p), float(len(DIRECT_ROUTE))
         elif topo == "switch":
-            t, hops = route * a + (p - 1) / p * n / B, float(route)
+            t, hops = route * a + serialize((p - 1) / p * n), float(route)
         else:
             link_load = max(n * _ring_dist_sum(k) / (2 * k) for k in dims)
             inject = (p - 1) / p * n / (2 * len(dims))
-            t = sum(k // 2 for k in dims) * a + max(link_load, inject) / B
+            t = sum(k // 2 for k in dims) * a + serialize(max(link_load, inject))
             hops = sum((p // k) * _ring_dist_sum(k) for k in dims) / (p - 1)
         return {"time_s": t, "wire": sent * hops, "dims": list(dims)}
     if topo == "fully_connected":
         steps = 2 if kind == "all_reduce" else 1
-        return {"time_s": steps * a + steps * (n / p) / B, "wire": sent, "dims": list(dims)}
+        return {"time_s": steps * a + steps * serialize(n / p), "wire": sent, "dims": list(dims)}
     # a mesh line has no wraparound: a ring step there also crosses two links
     hop = len(SWITCH_ROUTE) if topo in ("switch", "mesh2d") else len(DIRECT_ROUTE)
     lat = bw = 0.0
     if kind in ("reduce_scatter", "all_reduce"):
         size = n
         for k in dims:
-            bw += (k - 1) / k * size / B
+            bw += (k - 1) * serialize(size / k)
             lat += (k - 1) * hop * a
             size /= k
     if kind in ("all_gather", "all_reduce"):
         size = n / p
         for k in reversed(dims):
             size *= k
-            bw += (k - 1) / k * size / B
+            bw += (k - 1) * serialize(size / k)
             lat += (k - 1) * hop * a
     return {"time_s": lat + bw, "wire": sent * route, "dims": list(dims)}
 
@@ -201,6 +212,21 @@ def realistic_collective(kind: str, n: float, p: int, ic: Any, chips: Optional[i
             return {**one_way, "source": "alpha-beta:one_way (links_per_chip below the bidirectional model's)"}
         raise EvaluationError(f"collective {kind} over {p} chips: {e}") from None
     args["topology"], args["dims"] = topo, dims
+    if mode := getattr(ic, "ethernet", None):
+        from noblewoods.ethernet import serialization_seconds
+
+        rate = getattr(ic, "endpoint_bytes_per_s", None)
+        ports = ic.links_per_chip // a.modelled_links_per_chip(ic.topology, chips or p)
+        if stack is not None:
+            raise EvaluationError(f"{mode}: no measured collective stack is qualified for the selected PHY")
+
+        def serialize(amount):
+            return serialization_seconds(amount, args["link_bandwidth_bytes_per_s"], mode, ports=ports,
+                                         endpoint_rate=None if rate is None else ports * rate)
+
+        result = a.realistic_alpha_beta_time(kind, n, p, serialize=serialize, **args)
+        wire = a.wire_bytes(kind, n, p, args["topology"], dims) * a.hops(kind, p, args["topology"], dims)
+        return {**result, "wire": wire, "source": f"{result['source']} ({mode} frame service)"}
     if stack is not None:
         args["link_latency_s"] = float()           # the measured floor contains the link latency
     res = a.collective_time(kind, n, p, run=live, backend="auto" if live else "alpha-beta", stack=stack, **args)
@@ -266,6 +292,12 @@ class Roofline:
         pass
 
     def vector_op_cost(self, op, unit, hw, home_levels) -> VectorCost:
+        if unit.vector_instructions:
+            from noblewoods.vector import service
+
+            cycles, by_class, energy = service(op, unit)
+            bound = max(by_class, key=by_class.get) if by_class else ""
+            return VectorCost(time_s=cycles / (unit.freq_ghz * HZ_PER_GHZ), energy_j=energy, bound=bound)
         cyc, by_class = vector_cycles(op, unit)
         if op.kind == "matmul":
             classes = {"fma": op.flops / 2.0}
@@ -296,14 +328,14 @@ class Fields:
     def access_efficiency(self, level: MemoryLevel, pattern: str, *, read_fraction: Optional[float] = None,
                           row_bytes: Optional[float] = None) -> Tuple[float, float]:
         if level.dram_timing:
-            from noblewoods.dram_timing import dram_bandwidth
+            from noblewoods.dram_timing import _bandwidth_readout
 
             if pattern == "random" and row_bytes is None:
                 row_bytes = level.access_granularity_bytes or level.dram_timing["organization"]["burst_bytes"]
             if read_fraction is None:
                 # A gather or an unqualified access uses a read timing in this API.
                 read_fraction = float(True)
-            return (dram_bandwidth(level, pattern, read_fraction=read_fraction, row_bytes=row_bytes)[
+            return (_bandwidth_readout(level, pattern, row_bytes, None, read_fraction)[
                         "wire_fraction_of_rated"],
                     level.energy_pj_per_bit)
         # the level's own fields: one fraction per pattern (read_fraction / row_bytes are for
@@ -314,11 +346,11 @@ class Fields:
                                       f"stream_efficiency (measured streaming bandwidth / bandwidth)")
             return _fraction(level, "stream_efficiency", level.stream_efficiency), level.energy_pj_per_bit
         if pattern == "random":
-            if level.random_access_efficiency is None:
+            efficiency = level.indexed_efficiency(row_bytes)
+            if efficiency is None:
                 raise EvaluationError(f"memory level {level.name!r} has scattered traffic but does not state "
-                                      f"random_access_efficiency")
-            return (_fraction(level, "random_access_efficiency", level.random_access_efficiency),
-                    level.energy_pj_per_bit)
+                                      f"random_access_efficiency for row width {row_bytes!r}")
+            return _fraction(level, "random_access_efficiency", efficiency), level.energy_pj_per_bit
         raise EvaluationError(f"unknown access pattern {pattern!r}")
 
     def stream_efficiency_rw(self, level: MemoryLevel) -> Optional[Tuple[float, float]]:
@@ -346,16 +378,18 @@ class WPerMm2:
 
     def unchecked_reason(self, hw: HardwareSpec) -> Optional[str]:
         """None when this rule applies to ``hw``; else why the report says 'thermal unchecked'."""
-        why = [w for w, missing in (("package.area_mm2 not stated", hw.package.area_mm2 <= 0),
-                                    ("thermal.max_w_per_mm2 not stated", hw.thermal.max_w_per_mm2 is None))
-               if missing]
-        if why and hw.thermal.model == self.name:
-            raise EvaluationError(f"{hw.name!r} states thermal.model w_per_mm2 but {' and '.join(why)}")
-        return "; ".join(why) or None
+        missing = [field for field, absent in (("package.area_mm2", hw.package.area_mm2 is None or hw.package.area_mm2 <= 0),
+                                               ("thermal.max_w_per_mm2", hw.thermal.max_w_per_mm2 is None))
+                   if absent]
+        disclosed = unavailable(hw)
+        unstated = [f"{field} not stated" for field in missing if field not in disclosed]
+        if unstated and hw.thermal.model == self.name:
+            raise EvaluationError(f"{hw.name!r} states thermal.model w_per_mm2 but {' and '.join(unstated)}")
+        return "; ".join(f"{field} not stated" for field in missing) or None
 
     def limit(self, hw: HardwareSpec, power_by_unit: Mapping[str, float]) -> float:
         area, cap = hw.package.area_mm2, hw.thermal.max_w_per_mm2
-        if area <= 0 or cap is None:          # no die area or no limit stated: thermal unchecked
+        if area is None or area <= 0 or cap is None:          # no die area or no limit stated: thermal unchecked
             return math.inf
         if cap <= 0:
             raise EvaluationError(f"thermal.max_w_per_mm2 must be > 0 on {hw.name!r} (omit it to state no limit)")
@@ -364,7 +398,7 @@ class WPerMm2:
 
     def details(self, hw: HardwareSpec, power_by_unit: Mapping[str, float]) -> Dict[str, Any]:
         area, tot = hw.package.area_mm2, sum(power_by_unit.values())
-        return {"model": self.name, "area_mm2": area, "w_per_mm2": tot / area if area > 0 else None,
+        return {"model": self.name, "area_mm2": area, "w_per_mm2": tot / area if area is not None and area > 0 else None,
                 "max_w_per_mm2": hw.thermal.max_w_per_mm2}
 
 
@@ -418,6 +452,16 @@ def _parts(path: str, rule: Any) -> Dict[str, float]:
     if any(v < 0 for v in parts.values()) or not math.isclose(sum(parts.values()), 1.0):
         raise EvaluationError(f"{path}: fractions must be >= 0 and sum to 1, got {parts}")
     return parts
+
+
+def package_static_residual_parts(hw: HardwareSpec) -> Dict[str, float]:
+    from noblewoods.hardware_coverage import PACKAGE_STATIC_RESIDUAL_PATH
+
+    residual = (hw.meta.get("thermal_attribution") or {}).get("package_static_residual") or {}
+    source = residual.get("source")
+    if not isinstance(source, str) or not source.strip():
+        raise EvaluationError(f"{PACKAGE_STATIC_RESIDUAL_PATH}.source: state the basis for residual idle placement")
+    return _parts(f"{PACKAGE_STATIC_RESIDUAL_PATH}.destinations", residual.get("destinations"))
 
 
 class _PowerPlacement:
@@ -615,12 +659,13 @@ class HotSpotThermal:
             return None
         missing = [f for f, v in (("package.cooler", hw.package.cooler), ("thermal.tj_max_c", hw.thermal.tj_max_c))
                    if not v]
-        if missing and hw.thermal.model == self.name:
-            raise EvaluationError(f"{hw.name!r} states thermal.model hotspot but not {', '.join(missing)}")
+        disclosed = unavailable(hw)
+        unstated = [field for field in missing if not any(path.startswith(field + ".") for path in disclosed)]
+        if unstated and hw.thermal.model == self.name:
+            raise EvaluationError(f"{hw.name!r} states thermal.model hotspot but not {', '.join(unstated)}")
         return f"{', '.join(missing)} not stated (thermal model hotspot)" if missing else None
 
-    def stack(self, hw: HardwareSpec) -> Tuple[Any, Any]:
-        """(Stack, LinearResponse) for ``hw``; HotSpot runs only the first time a stack is seen."""
+    def _declared_stack(self, hw: HardwareSpec):
         hs = _hotspot_module()
         if hw.package.thermal_stack:
             stack = hs.load_stack(resolve_stack_path(hw.package.thermal_stack), hs.with_cooler(hw.package.cooler))
@@ -632,6 +677,30 @@ class HotSpotThermal:
         check_power_keys(hw, stack)
         limits = self._limits(hw)
         hs._limit_masks(stack, limits)
+        return stack, limits
+
+    def validate_stack(self, hw: HardwareSpec) -> Tuple[Any, Mapping[str, float]]:
+        """Build the physical boundary and validate junction limits without invoking HotSpot."""
+        if not self.generated_for(hw):
+            if reason := self.unchecked_reason(hw):
+                raise EvaluationError(reason)
+            return self._declared_stack(hw)
+        if hw.meta.get("fabric", {}).get("wafer_stitch"):
+            from noblewoods.thermal_wafer import WaferThermal
+
+            model = WaferThermal(hw, active_ranks=1, link_die_fraction=None)
+            if not model.zones:
+                raise EvaluationError("hardware.cooling.wafer_zones: no physical cooling zones stated")
+            return model.zones, model.junction_limits()
+        from noblewoods.thermal import PackageThermal
+
+        model = PackageThermal(hw)
+        return model.geometry[0], model.junction_limits()
+
+    def stack(self, hw: HardwareSpec) -> Tuple[Any, Any]:
+        """Build the affine response for a declared stack; generated models solve separately."""
+        hs = _hotspot_module()
+        stack, _ = self._declared_stack(hw)
         digest = hs.response_digest(stack)
         resp = self._responses.get(digest)
         if resp is None:
@@ -698,5 +767,5 @@ _ramulator_memory.name = "ramulator"   # type: ignore[attr-defined]
 register_backend("memory", "ramulator", _ramulator_memory)
 register_backend("thermal", "w_per_mm2", WPerMm2)
 register_backend("thermal", "hotspot", HotSpotThermal, available=_hotspot_available,
-                 hint="install the pinned HotSpot build or set NOBLEWOODS_HOTSPOT. For a diagnostic design run, "
+                 hint="install the pinned HotSpot build with third_party/hotspot/install.sh or set NOBLEWOODS_HOTSPOT. For a diagnostic design run, "
                       "set options.exclude_terms: [thermal] in the YAML")

@@ -189,7 +189,7 @@
     "global_route_wirelength_and_congestion": "measured",
     "worst_ir_drop": "measured",
     "average_ir_drop": "measured; the analytical model has no average value",
-    "per_region_tiled_ir_solve": "not run tonight"
+    "per_region_tiled_ir_solve": "not modelled"
   },
   "ir_method": "PDNSim VDD solves of the whole die with macro power pins cut into segments of each measured length, extrapolated to first order in segment length to the target length. The error bound is worst_spread_mv and average_spread_mv: the difference between the estimates from the two shortest and the next pair of segment lengths. worst_minus_anchor_mv compares the estimate with the archived solve at the target length where one exists.",
   "model_error": {
@@ -210,15 +210,14 @@
       "note": ""
     },
     "clock repeater area": {
-      "model": 7.315e-05,
+      "model": 0.000753312,
       "openroad": 0.00097223,
       "unit": "mm\u00b2",
-      "signed_error": -0.00089908,
-      "rel_diff": -0.9247606019151846,
+      "signed_error": -0.00021891800000000002,
+      "rel_diff": -0.22517099863201095,
       "note": "Model area includes the synthetic edge endpoints. OpenROAD uses CTS cells."
     },
     "global route wirelength (signal + clock)": {
-      "quantity": "global route wirelength (signal + clock)",
       "model": 79840.45576923095,
       "openroad": 79961.2044,
       "unit": "mm",
@@ -235,38 +234,51 @@
       "note": "The router chooses its own path between the packed macro pins."
     },
     "clock tree wire": {
-      "quantity": "clock tree wire",
-      "model": 75.756385,
+      "model": 75.75694500000003,
       "openroad": 77.04312,
       "unit": "mm",
-      "signed_error": -1.2867350000000073,
-      "rel_diff": -0.016701491320704656,
+      "signed_error": -1.2861749999999716,
+      "rel_diff": -0.016694222663879286,
       "note": "Model at the clock entry and bank pins the flow applied; the I/O placer chooses the entry, so the floorplan-only prediction uses the die centre."
     },
     "clock tree power": {
-      "model": 0.003698403473969921,
+      "model": 0.007637936490387633,
       "openroad": 0.009840737314527,
       "unit": "W",
-      "signed_error": -0.0061423338405570795,
-      "rel_diff": -0.6241741491757636,
+      "signed_error": -0.0022028008241393674,
+      "rel_diff": -0.22384509958289098,
       "note": "Boundary difference: model includes synthetic drivers and receivers. OpenROAD sums inserted CTS cells and the nets they drive. The clock input port is external to that power sum."
     },
+    "clock tree power at the applied entry": {
+      "model": 0.00964319226403715,
+      "openroad": 0.009840737314527,
+      "unit": "W",
+      "signed_error": -0.0001975450504898505,
+      "rel_diff": -0.02007421234567784,
+      "note": "Model at the clock entry and bank pins the flow applied; the I/O placer chooses the entry, so the floorplan-only prediction uses the die centre."
+    },
+    "clock repair buffer power": {
+      "model": 0.0070608889764720364,
+      "openroad": 0.0067785907742700015,
+      "unit": "W",
+      "signed_error": 0.0002822982022020349,
+      "rel_diff": 0.04164555902586347,
+      "note": "Buffers other than the CTS CLKBUF_X3 with the nets they drive. Model at the clock entry and bank pins the flow applied; the I/O placer chooses the entry, so the floorplan-only prediction uses the die centre."
+    },
     "rising clock insertion delay": {
-      "quantity": "rising clock insertion delay",
-      "model": 5.6993575190685,
+      "model": 5.0405530291020675,
       "openroad": 5.429176807,
       "unit": "ns",
-      "signed_error": 0.27018071206850003,
-      "rel_diff": 0.049764581569741465,
+      "signed_error": -0.3886237778979327,
+      "rel_diff": -0.07158060820507234,
       "note": "Model at the clock entry and bank pins the flow applied; the I/O placer chooses the entry, so the floorplan-only prediction uses the die centre."
     },
     "rising clock skew": {
-      "quantity": "rising clock skew",
-      "model": 0.3422647466216667,
+      "model": 0.3624168745695597,
       "openroad": 0.41021966899999995,
       "unit": "ns",
-      "signed_error": -0.06795492237833323,
-      "rel_diff": -0.16565495882727466,
+      "signed_error": -0.047802794430440276,
+      "rel_diff": -0.11652974745694186,
       "note": "Model at the clock entry and bank pins the flow applied; the I/O placer chooses the entry, so the floorplan-only prediction uses the die centre."
     },
     "worst IR drop, VDD (reference)": {
@@ -319,18 +331,31 @@
       "skew_rel": 0.25,
       "wire_rel": 0.05
     },
-    "clock_buffers": 62,
-    "arms": 15,
+    "clock_buffers": 217,
+    "arms": 23,
     "arrivals_ns": {
-      "u_array_0/clock": 5.699330557833361,
-      "u_array_1/clock": 5.357092772446833,
-      "u_array_2/clock": 5.357092772446833,
-      "u_array_3/clock": 5.699330557833361,
-      "u_array_4/clock": 5.6993575190685,
-      "u_array_5/clock": 5.3572168369586155,
-      "u_array_6/clock": 5.357092772446833,
-      "u_array_7/clock": 5.699330557833361
+      "u_array_0/clock": 4.938154051628566,
+      "u_array_1/clock": 4.762279964620091,
+      "u_array_2/clock": 4.678137374305938,
+      "u_array_3/clock": 5.0405530291020675,
+      "u_array_4/clock": 4.938152482253809,
+      "u_array_5/clock": 4.762279964620091,
+      "u_array_6/clock": 4.678136154532508,
+      "u_array_7/clock": 5.040550040760106
     },
-    "method": "Region-halving H-tree over the clock pins; CLKBUF_X3 sites chosen bottom-up for least latest arrival within the Liberty max_capacitance and max_transition; stages timed from the Nangate45 Liberty rise and fall tables with carried slew and distributed Elmore wire on the setRC clock layer; energy from the switched capacitance and Liberty internal energy, leakage and area from the cell."
+    "buffer_cells": {
+      "BUF_X16": 9,
+      "BUF_X32": 55,
+      "BUF_X8": 2,
+      "CLKBUF_X3": 151
+    },
+    "repair_buffers": 66,
+    "openroad_buffer_cells": {
+      "BUF_X16": 13,
+      "BUF_X32": 50,
+      "BUF_X8": 5,
+      "CLKBUF_X3": 163
+    },
+    "method": "TritonCTS-style leaf groups (effort ten) with a leaf CLKBUF_X3 each and a region-halving H-tree over their centres; further CLKBUF_X3 sites chosen bottom-up for least latest arrival within the Liberty max_capacitance and max_transition; the trunk and lone-pin arms repaired with BUF_X1-X32 repeaters sized and placed by the same pass; stages timed from the Nangate45 Liberty rise and fall tables with carried slew and distributed Elmore wire on the setRC clock layer; energy from the switched capacitance and Liberty internal energy, leakage and area from the cell. H-tree arms take a CLKBUF_X3 at the TritonCTS segment-slew spacing and end at each one-sink region centre; trunk and pin wires take the resizer's max-wire-length repeaters, sized by target load and moved off macros (data/openroad/openroad_clock_rules.json)."
   }
 }

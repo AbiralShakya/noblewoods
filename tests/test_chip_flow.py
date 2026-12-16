@@ -270,7 +270,7 @@ def test_segment_ladder_extrapolates_to_the_strap_pitch_and_checks_the_anchor(tm
     assert summary["clock_tree"]["rising_skew_ns"] == pytest.approx(.7)
     assert set(summary["model_error"]) == {r["quantity"] for r in out["rows"]}
     assert summary["status"]["worst_ir_drop"] == "measured"
-    assert summary["status"]["per_region_tiled_ir_solve"] == "not run tonight"
+    assert summary["status"]["per_region_tiled_ir_solve"] == "not modelled"
     with pytest.raises(ValueError, match="no value at the target"):
         compare.compare(runs[120], runs[0], prediction, fixture)
     with pytest.raises(ValueError, match="must be distinct"):

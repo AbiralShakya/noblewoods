@@ -6,8 +6,8 @@ hardware:
   logic:
     profile: banked_45nm
     array_count: 1
+    matrix_rows: 16
     formats: [bf16]
-    exponential_issue: scheduled_polynomial
   dies:
     - {name: compute_die, role: logic, node: freepdk45, area_mm2: 150}
   tiers:
@@ -24,7 +24,7 @@ hardware:
     domains:
       array:
         members: ["compute:mxu"]
-        clock_ghz: 0.25
+        clock_ghz: 0.125
       storage:
         members: ["memory:local", "controller:local"]
 workload:

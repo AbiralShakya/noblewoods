@@ -125,6 +125,27 @@ class TestDecodeTerms(unittest.TestCase):
         self.assertEqual(table.cls, "embedding_table")
         self.assertEqual(table.bytes, 128 * 1250028 * 128 * 2)              # params x bytes/param
 
+    def test_quantized_embedding_converts_only_when_the_format_changes(self):
+        for activation_fmt in ("int8", "bf16"):
+            with self.subTest(activation_fmt=activation_fmt):
+                precision = Precision(weights="int8", activations=activation_fmt)
+                workload = decode("smollm2_135m", precision=precision)
+                embed = next(op for op in workload.ops if op.name == "embed")
+                convert = next((op for op in workload.ops if op.name == "embed.convert"), None)
+                self.assertEqual(embed.vector_ops, {})
+                self.assertEqual(embed.vector_conversions, ())
+                if activation_fmt == "int8":
+                    self.assertIsNone(convert)
+                else:
+                    elements = cfg("smollm2_135m").hidden_size
+                    self.assertEqual(convert.vector_ops, {"convert": elements})
+                    self.assertEqual(convert.vector_conversions, (("int8", "bf16", elements, True),))
+                    gathered = embed.accesses[-1]
+                    source, output = convert.accesses
+                    self.assertIs(source.tensor, gathered.tensor)
+                    self.assertEqual((gathered.write_bytes, source.read_bytes, output.write_bytes),
+                                     (elements, elements, 2 * elements))
+
     def test_output_gates_and_hyper_connections(self):
         q = decode("qwen4_35b_a3b")
         qp = [o for o in q.ops if o.name == "L3.q_proj"][0]

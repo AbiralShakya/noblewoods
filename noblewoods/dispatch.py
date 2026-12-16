@@ -12,8 +12,6 @@ _LIGHT_MM_PER_NS = 299.792458
 _STYLES = {"host_launched", "on_chip_sequencer", "static_schedule"}
 _PCIE_SPEC = ("PCI Express Base Specification revisions 4.0 and 5.0, §§2.2.5–2.2.9, 2.6, 3.5, 4.2.2.3",
               "https://pcisig.com/specifications")
-_PCIE_FLIT_SPEC = ("PCI Express Base Specification Revision 6.0, §§2.2.1.2, 2.2.5.2, 2.2.9.2, 3.1, 4.2.3, 4.2.3.1, 4.2.3.3, 4.2.5.11",
-                   "https://pcisig.com/specifications")
 
 
 @lru_cache
@@ -42,8 +40,30 @@ def _lane_rate(generation):
 
 
 def _specification(generation):
-    document, url = _PCIE_FLIT_SPEC if _flit(generation) else _PCIE_SPEC
+    if flit := _flit(generation):
+        return flit["specification"]
+    document, url = _PCIE_SPEC
     return {"document": document, "url": url}
+
+
+def _flit_operating_point(generation, lanes, flit):
+    mode = pcie_standard()["generations"][generation]
+    gt_per_s = mode["gt_per_s"]
+    installed = _signal_rate(generation) * _GHZ * lanes / 8
+    return {
+        "gt_per_s_per_lane": gt_per_s,
+        "gbaud_per_lane": gt_per_s / mode["bits_per_symbol"],
+        "modulation": mode["modulation"],
+        "installed_bytes_per_s_per_direction": installed,
+        "tlp_region_bytes_per_s_per_direction": installed * flit["tlp_bytes"] / flit["flit_bytes"],
+        "flit_serialization_s": flit["flit_bytes"] / installed,
+        "flit_bytes": {name: flit[f"{name}_bytes"] for name in ("tlp", "dlp", "crc", "ecc")},
+        "signaling_plane": "Serial lanes between link transmit and receive channel reference planes",
+        "tlp_capacity_scope": "TLP bytes including headers per occupied transmitter FLIT wire time",
+        "service_scope": ("Error-free L0 burst between Ordered Sets with flow-control credits available "
+                          "and isolated FLITs per transaction group"),
+        "actual_latency": "Requires implementation evidence for endpoint, channel, FLIT scheduling and completer",
+    }
 
 
 def _record(value, path, required, optional=()):
@@ -230,7 +250,9 @@ def _host(value, path):
     if lanes not in widths:
         raise ValueError(f"{lpath}.lanes: state a PCIe link width for generation {generation}: "
                          f"{', '.join(map(str, widths))}")
-    byte_rate = _lane_rate(generation) * _GHZ * lanes / 8
+    operating_point = _flit_operating_point(generation, lanes, flit) if flit else None
+    byte_rate = (operating_point["tlp_region_bytes_per_s_per_direction"] if operating_point
+                 else _lane_rate(generation) * _GHZ * lanes / 8)
     length, velocity, endpoint = (_number(link, key, lpath, zero=key != "propagation_mm_per_ns")
                                   for key in lkeys[2:5])
     if velocity > _LIGHT_MM_PER_NS:
@@ -250,7 +272,7 @@ def _host(value, path):
         # CRC covers all of its TLP bytes, so a receiver checks a TLP with its
         # whole flit: an isolated packet occupies whole flits at the signaling rate.
         framing = flit["tlp_framing_bytes"]
-        flit_s = flit["flit_bytes"] * 8 / (_signal_rate(generation) * _GHZ * lanes)
+        flit_s = operating_point["flit_serialization_s"]
 
         def wire(size):
             return ceil(size / flit["tlp_bytes"]) * flit_s
@@ -259,7 +281,8 @@ def _host(value, path):
 
         def wire(size):
             return size / byte_rate
-    request = (standard["request_header_bytes"] + framing) / byte_rate
+    request_header = standard["request_header_bytes"] + framing
+    request = wire(request_header)
     completion_header = standard["completion_header_bytes"] + framing
     responses = []
     # Naturally aligned spans start at a 4 KiB boundary. Split requests at
@@ -270,12 +293,8 @@ def _host(value, path):
             payload = min(mrrs, size - start)
             packets = ceil(payload / mps)
             responses.append(wire(payload + packets * completion_header))
-    doorbell = request + sizes["doorbell_bytes"] / byte_rate
-    completion = (request + sizes["completion_bytes"] / byte_rate) if sizes["completion_bytes"] else 0.0
-    if flit:
-        header = standard["request_header_bytes"] + framing
-        request, doorbell = wire(header), wire(header + sizes["doorbell_bytes"])
-        completion = wire(header + sizes["completion_bytes"]) if sizes["completion_bytes"] else 0.0
+    doorbell = wire(request_header + sizes["doorbell_bytes"])
+    completion = wire(request_header + sizes["completion_bytes"]) if sizes["completion_bytes"] else 0.0
     flight = flight_ns * _NS
     endpoint_s = endpoint * _NS
     if not isfinite(build + publish):
@@ -288,6 +307,7 @@ def _host(value, path):
         {"protocol": _declared_source(proto, ppath), "host_cpu": cpu_source, "pcie": _declared_source(link, lpath),
          "specification": _specification(generation),
          "effective_bytes_per_s_per_direction": byte_rate, "generation": generation, "lanes": lanes,
+         **({"flit_operating_point": operating_point} if operating_point else {}),
          "propagation_s_per_direction": flight, "endpoint_s_per_direction": endpoint_s},
         build, publish, ceil(sizes["descriptor_bytes"] / mrrs), length / _LIGHT_MM_PER_NS * _NS,
     )

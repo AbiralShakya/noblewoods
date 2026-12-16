@@ -383,12 +383,15 @@ def qualified_keys(keys: List[str], op: Op) -> List[str]:
     return list(dict.fromkeys(out))
 
 
-def scaled(stack_op: StackOp, traffic: Mapping[str, Mapping[str, Any]]) -> Dict[str, Dict[str, Any]]:
+def scaled(stack_op: StackOp, traffic: Mapping[str, Mapping[str, Any]], *, indexed_levels=()) -> Dict[str, Dict[str, Any]]:
     """Traffic with reads and writes scaled by the profile's factors (copies; input untouched)."""
     out: Dict[str, Dict[str, Any]] = {}
     for lname, per in traffic.items():
         out[lname] = {}
         for t, tr in per.items():
+            gathers = tr.gather_reads
+            if gathers and lname in indexed_levels:
+                gathers = tuple((row, extent * stack_op.read_factor) for row, extent in gathers)
             out[lname][t] = dataclasses.replace(tr, read_bytes=tr.read_bytes * stack_op.read_factor,
-                                                write_bytes=tr.write_bytes * stack_op.write_factor)
+                                                write_bytes=tr.write_bytes * stack_op.write_factor, gather_reads=gathers)
     return out

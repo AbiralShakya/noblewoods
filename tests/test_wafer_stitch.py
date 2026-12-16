@@ -6,6 +6,12 @@ from types import SimpleNamespace
 import pytest
 
 from noblewoods.cli import main
+from noblewoods.ethernet import latency_ns
+from noblewoods.evaluate import _board_static_power, resolved_interconnect
+from noblewoods.fabric_collectives import ring_round
+from noblewoods.hardware_coverage import network_standby_gaps
+from noblewoods.kr4_pipeline import ENDPOINT_NS, UI_NS, tagged_slot
+from noblewoods.link_characterization import apply_endpoint_characterization
 from noblewoods.marginal_cache import pricing_cache
 from noblewoods.marginal_kernels import _same_packets
 from noblewoods.marginal_resources import hardware_resources
@@ -61,6 +67,148 @@ def test_public_wafer_inspection_checks_geometry_and_installed_duplex(tmp_path):
     assert opposing.seconds == single.seconds
     assert set(opposing.edge_usage) == {(left, right), (right, left)}
     assert router.energy(opposing) == 2 * router.energy(single)
+
+
+@pytest.mark.parametrize("preset", ["fabric_wafer_sram", "fabric_hbm"])
+def test_kr4_reports_installed_supply_and_scoped_endpoint_inputs(tmp_path, capsys, preset):
+    config = tmp_path / "wafer.yaml"
+    config.write_text(f"hardware: {preset}\n")
+    output = tmp_path / "inspect.json"
+    assert main(["design", str(config), "--inspect", "--json-out", str(output)]) == 0
+    circuit = json.loads(output.read_text())["fabric"]["link_circuits"]["fabric_between"]
+    assert circuit["ethernet"] == "40GBASE-KR4"
+    assert circuit["requirements"]["modulation"] == "NRZ"
+    assert circuit["requirements"]["fec"] == "disabled"
+    assert circuit["raw_signaling_bytes_per_s"] == 41.25e9 / 8
+    assert circuit["mac_bytes_per_s"] == 5e9
+    service = 5e9 * 1500 / 1538
+    assert circuit["full_frame_payload_bytes_per_s"] == pytest.approx(service)
+    assert circuit["characterized_inputs"]["endpoint_bytes_per_s"]["value"] == 64e9
+    assert circuit["channel_status"] == "physical compliance unevaluated"
+    flight = circuit["modeled_channel_flight_ns"]
+    assert circuit["endpoint_budget_ns"] == pytest.approx(844.8 - flight)
+    assert circuit["fixed_latency_budget_ns"] == pytest.approx(844.8)
+    assert latency_ns(circuit["ethernet"], 51.2) == pytest.approx(844.8)
+    with pytest.raises(ValueError, match="backplane flight"):
+        latency_ns(circuit["ethernet"], 51.3)
+
+    console = capsys.readouterr().out
+    assert "4 lanes at 10.3125 GBd NRZ | FEC disabled | physical compliance unevaluated" in console
+    assert "41.25 Gb/s signaling, 40 Gb/s MAC, 4.876 GB/s full-frame payload" in console
+    assert "Hypothetical registered endpoint design plus modeled channel flight." in console
+    estimate = circuit["complete_link_estimate"]
+    assert estimate["classification"] == "engineering estimate"
+    for field in ("leakage_w_per_lane", "energy_pj_per_bit"):
+        assert field not in circuit["unresolved_reasons"]
+        assert estimate["applied"][field] > 0
+    for field in ("actual_endpoint_latency_ns",):
+        assert field in circuit["unresolved_reasons"]
+        assert f"Unresolved {field}" in console
+    idle = 0.020208285371359117
+    for field, value in (("activity", 1.0), ("energy_pj_per_bit", 0.36), ("client_tail_latency_ns", 3.2),
+                         ("actual_endpoint_latency_ns", ENDPOINT_NS), ("leakage_w_per_lane", idle)):
+        item = circuit["characterized_inputs"][field]
+        assert item["value"] == value
+        assert item["source"] and item["scope"]
+        reading = {
+            "actual_endpoint_latency_ns": "Modeled endpoint delay 38.4 ns",
+            "leakage_w_per_lane": "Directly terminated analog idle 20.208285 mW per paired lane",
+        }.get(field, f"{field} {value:g}")
+        assert f"{reading} | {item['scope']} | {item['source']}" in console
+    assert circuit["characterized_inputs"]["actual_endpoint_latency_ns"]["basis"] == "registered_design"
+    assert circuit["characterized_inputs"]["leakage_w_per_lane"]["basis"] == "paired_analog_idle"
+    assert circuit["known_analog_idle_w_per_lane"] == idle
+    assert circuit["characterized_inputs"]["client_tail_latency_ns"]["basis"] == "xlgmii_transfer_budget"
+    assert "mac_client_framing_and_tail_completion" in circuit["unresolved_reasons"]
+    assert "Unresolved mac_client_framing_and_tail_completion" in console
+
+    hw = load_hw(preset)
+    installed = hw.links["fabric_between"]
+    assert installed.bandwidth_bytes_per_s == pytest.approx(service)
+    assert installed.endpoint_bytes_per_s == 64e9
+    # The registered pipeline omits receive clock recovery, elastic buffering and deskew, so three 6.4 ns block
+    # periods are charged as a labeled estimate and the physical delay stays bounded by the IEEE allocation.
+    assert installed.latency_ns == pytest.approx(38.4 + 19.2 + flight + 2 + 3.2)
+    timing = circuit["timing_estimates"]
+    assert timing["actual_endpoint_latency_ns"]["charged_ns"] == pytest.approx(38.4 + 19.2)
+    assert timing["actual_endpoint_latency_ns"]["physical_range_ns"] == pytest.approx(
+        [38.4, circuit["endpoint_budget_ns"]])
+    assert timing["mac_client_framing_and_tail_completion"]["charged_ns"] == 3.2
+    assert timing["mac_client_dma_and_intake"]["charged_ns"] == 2
+    assert not installed.timing_unknown
+    assert "registered_endpoint.receive_alignment_ns = 19.2 ns" in console
+    assert installed.leakage_w_per_lane == estimate["applied"]["leakage_w_per_lane"] > idle
+    assert "links.fabric_between.leakage_w_per_lane" not in network_standby_gaps(hw)
+    excludes = []
+    _, terms, total, *_ = _board_static_power(hw, None, True, excludes)
+    assert terms["static:interconnect"] == pytest.approx(installed.leakage_w_per_lane * 4 * 2)
+    assert "remaining PHY standby of the interconnect link fabric_between" not in excludes
+    info = {"ring_scope": "direct", "group_size": 4, "package_stripes": 1}
+    payload = 128 * 1500
+    baseline = ring_round(hw, resolved_interconnect(hw), payload, info)
+    assert baseline.serialization_s == pytest.approx(128 * 1538 / 5e9)
+    assert baseline.path.energy_j > 0 and baseline.energy_known
+    adjusted = load_hw(preset, {
+        "system.between.endpoint_characterization.actual_endpoint_latency_ns.value": 44.8,
+        "system.between.endpoint_characterization.leakage_w_per_lane.value": 2 * idle,
+        "system.between.endpoint_characterization.energy_pj_per_bit.value": 0.72,
+    })
+    adjusted_round = ring_round(adjusted, resolved_interconnect(adjusted), payload, info)
+    assert adjusted_round.path.seconds - baseline.path.seconds == pytest.approx(6.4e-9, rel=1e-12, abs=0)
+    assert adjusted_round.serialization_s == baseline.serialization_s
+    assert adjusted_round.path.energy_j == pytest.approx(baseline.path.energy_j, abs=0)
+    _, _, adjusted_total, *_ = _board_static_power(adjusted, None, True, [])
+    assert adjusted_total - total == pytest.approx(idle * 4 * 2)
+    intake = next(resource for resource in hardware_resources(None, hw)
+                  if resource.knob == "links.fabric_between.endpoint_bytes_per_s")
+    assert intake.value == pytest.approx(installed.endpoint_bytes_per_s / 1e9)
+    for factor in (0.999999, 1.000001):
+        near = intake.apply(factor)
+        assert near.links["fabric_between"].endpoint_bytes_per_s == pytest.approx(64e9 * factor)
+        assert ring_round(near, resolved_interconnect(near), payload, info).path.seconds == baseline.path.seconds
+    constrained = intake.apply(service * 0.25 / installed.endpoint_bytes_per_s)
+    replay = ring_round(constrained, resolved_interconnect(constrained), payload, info)
+    assert replay.serialization_s == pytest.approx(payload / (service * 0.25))
+    assert replay.path.seconds > baseline.path.seconds
+    assert constrained.links["fabric_between"].lane_rate_gbps == installed.lane_rate_gbps
+
+
+@pytest.mark.parametrize(("field", "basis", "mode", "host", "message"), [
+    ("actual_endpoint_latency_ns", None, "40GBASE-KR4", "freepdk45", "unsupported characterization basis"),
+    ("leakage_w_per_lane", None, "40GBASE-KR4", "freepdk45", "unsupported characterization basis"),
+    ("energy_pj_per_bit", None, "40GBASE-KR4", "freepdk45", "unsupported characterization basis"),
+    ("actual_endpoint_latency_ns", "paired_analog_idle", "40GBASE-KR4", "freepdk45",
+     "unsupported characterization basis"),
+    ("actual_endpoint_latency_ns", "registered_design", "400GBASE-CR4", "freepdk45",
+     "unsupported characterization basis"),
+    ("leakage_w_per_lane", "paired_analog_idle", "40GBASE-KR4", None, "requires a FreePDK45 host"),
+])
+def test_kr4_rejects_untyped_or_out_of_scope_characterization(field, basis, mode, host, message):
+    item = {"value": 1, "source": "Test source", "scope": "Test scope"}
+    if basis is not None:
+        item["basis"] = basis
+    declaration = {"endpoint_characterization": {field: item}}
+    with pytest.raises(ValueError, match=message):
+        apply_endpoint_characterization({"ethernet": mode}, declaration, "system.between", host_node=host)
+
+
+def test_kr4_tagged_pipeline_across_a_shared_marker():
+    before, after = tagged_slot(16382), tagged_slot(16383)
+    assert before["tags_by_lane"] == (65528, 65529, 65530, 65531)
+    assert after["tags_by_lane"] == (65532, 65533, 65534, 65535)
+    assert after["accept_ui"] - before["accept_ui"] == 132
+    for slot in (before, after):
+        accept = slot["accept_ui"]
+        assert slot["tx_ui"] == {"mac_crc": accept + 66, "pcs_scramble_and_stripe": accept + 132,
+                                 "pma_load": accept + 198}
+        assert slot["gearbox_ui"] == tuple(accept + 198 + offset for offset in (0, 11, 22, 33, 44, 55))
+        end = accept + 264
+        assert slot["wire_end_ui"] == end
+        assert end - slot["last_decision_ui"] == 1 / 8
+        assert slot["rx_ui"] == {"aligned_deskew": end + 66, "pcs_descramble_and_decode": end + 132,
+                                 "mac_fcs_release": end + 198}
+        assert slot["clause74_fec_ui"] == 0
+        assert float((slot["rx_ui"]["mac_fcs_release"] - accept - 66) * UI_NS) == ENDPOINT_NS
 
 
 def test_physical_stitch_path_sensitivity_and_energy_reconciliation():
@@ -140,6 +288,40 @@ def test_shared_direction_waits_for_link_service_without_repaying_hops():
     assert ready == pytest.approx(2 * router.period_s)
     assert transfer.seconds == pytest.approx(2 * router.latency_s + 3 * router.period_s)
     assert transfer.serialization_s == pytest.approx(3 * router.period_s)
+
+
+def test_stitch_schedule_reused_across_evaluators_at_the_same_link_service(monkeypatch):
+    hw = load_hw("fabric_wafer_sram")
+    first = WaferTraffic(hw)
+    second = WaferTraffic(hw, retain_packets=True)
+    packets = (((1, 0), ((1, 2),), 2 * first.bandwidth * first.period_s),) * 2
+    original = WaferTraffic._reserve_links
+    calls = []
+
+    def reserve(*args, **kwargs):
+        calls.append(1)
+        return original(*args, **kwargs)
+
+    WaferTraffic._physical_schedule.cache_clear()
+    monkeypatch.setattr(WaferTraffic, "_reserve_links", staticmethod(reserve))
+    plain = first._schedule(packets)
+    expected_usage = plain.edge_usage.copy()
+    assert expected_usage
+    plain.edge_usage.clear()
+    retained = second._schedule(packets)
+    assert retained.seconds == plain.seconds
+    assert retained.serialization_s == plain.serialization_s
+    assert retained.edge_usage == expected_usage
+    assert retained.recipe == ("packets", packets, False)
+    retained.edge_usage.clear()
+    assert first._schedule(packets).edge_usage == expected_usage
+    assert len(calls) == 1
+
+    second.bandwidth /= 2
+    repriced = retained.reprice(second)
+    assert repriced.seconds > plain.seconds
+    assert repriced == second._schedule(packets)
+    assert len(calls) == 2
 
 
 def test_fixed_stitch_packet_reservations_hold_until_a_flit_changes():

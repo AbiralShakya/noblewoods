@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import math
+import operator
 import warnings
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple, Union
@@ -235,6 +236,47 @@ def _tensor_vals(x: Any) -> List[Any]:
     return [x] if hasattr(x, "shape") and hasattr(x, "dtype") else []
 
 
+def _forward_nodes(module):
+    """Inline grad-mode wrappers, whose forward work is independent of grad mode."""
+    nodes = list(module.graph.nodes)
+    if not any(n.op == "call_function" and _op_base(n.target) == "wrap_with_set_grad_enabled" for n in nodes):
+        return nodes
+
+    graph = type(module.graph)()
+
+    def remapped_args(node, values):
+        """Use the caller's FX graph to preserve nested argument types and literals."""
+        temporary = graph.node_copy(node, values.__getitem__)
+        try:
+            return temporary.args
+        finally:
+            graph.erase_node(temporary)
+
+    def copy_nodes(owner, source, values):
+        for node in source:
+            if node in values:
+                continue
+            if node.op == "call_function" and _op_base(node.target) == "wrap_with_set_grad_enabled":
+                body_ref = node.args[1]
+                body = owner.get_submodule(body_ref.target)
+                child_nodes = list(body.graph.nodes)
+                inputs = (child for child in child_nodes if child.op == "placeholder")
+                bindings = dict(zip(inputs, remapped_args(node, values)[2:], strict=True))
+                values[node] = copy_nodes(body, child_nodes, bindings)
+                continue
+            if node.op == "call_function" and node.target is operator.getitem:
+                container = values[node.args[0]]
+                if isinstance(container, (tuple, list)):
+                    values[node] = container[node.args[1]]
+                    continue
+            if node.op == "output" and owner is not module:
+                return remapped_args(node, values)[0]
+            values[node] = graph.node_copy(node, values.__getitem__)
+
+    copy_nodes(module, nodes, {})
+    return list(graph.nodes)
+
+
 def from_torch_export(
     exported_program: Any,
     scenario: Scenario,
@@ -290,7 +332,7 @@ def from_torch_export(
     mutated = set((getattr(sig, "buffers_to_mutate", {}) or {}).values())
     user_mutated = set((getattr(sig, "user_inputs_to_mutate", {}) or {}).values())
 
-    nodes = list(gm.graph.nodes)
+    nodes = _forward_nodes(gm)
     by_name = {n.name: n for n in nodes}
     root: Dict[str, str] = {}          # view-like node -> the node whose storage it aliases
     mask_notes: List[Dict[str, Any]] = []

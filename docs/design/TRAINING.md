@@ -35,8 +35,9 @@ read and write. Mappers can charge more physical traffic for tiling, repeated lo
 `skip_masked` uses visible pairs and replays scores and probabilities in backward. It retains Q, K and V.
 The replay is an operator-level policy. The model does not schedule checkpoint replay of entire blocks.
 Loss uses a supplied target for each position, a saved row log-sum-exp and mean cross-entropy.
-The log primitive uses the modeled exponential issue rate. Targets are already aligned with logits
-when supplied to the step. Each token derivative is scaled by the reciprocal of the system loss-token
+On a characterized FPnew bank, exponentials and the logarithm of their positive sum issue their own
+instruction sequences. Supplied targets address the logits and retain their declared integer storage
+and memory traffic. Each token derivative is scaled by the reciprocal of the system loss-token
 count before microbatch and rank gradients are summed. Padding, ignored positions and dropout are
 outside this schedule's scope. A stored operand in a different format from its matrix consumer passes
 through a materialized cast with its own read, write and conversion work.
@@ -65,14 +66,11 @@ service and depend on the available memory-path, mapping, dispatch and thermal e
 The [training example](../../examples/design/transformer_training.yaml) is a single-rank reference
 with on-die OpenRAM state and workspace. Its 2,048-token vocabulary keeps the full AdamW state on
 the 45 nm die. SRAM port rates, access energies and latency use characterized macros and derived
-H-tree distribution. Matrix energy and clocks use the routed Nangate45 bank model. The physical
-floor and console report the installed bandwidth and mapped operand intake.
-
-The vector datapath uses an eight-slot range-reduction, polynomial and scaling sequence for exp.
-The simple-op, rotate, divide and reciprocal-root issue reservations are design budgets. The
-shared budget is 10 pJ per vector result, including special operations. Routed BF16 lane area and
-leakage supply the vector lane planning estimate. The die's power-supply and power-density limits
-are declared operating budgets. These assumptions bound a modeled schedule.
+H-tree distribution. Matrix energy and clocks follow the routed Gemmini configuration. FPnew
+instruction costs and sharing between arithmetic, conversion and divide/square-root ports determine
+vector service and energy. The physical floor and console report the installed bandwidth and mapped
+operand intake. The die's power-supply and power-density limits are declared operating budgets.
+[Gemmini](../backends/GEMMINI.md) · [FPnew operations and recipes](../backends/VECTOR.md)
 
 The reference uses materialized kernels, with operand and output transfers charged through their
 actual SRAM homes. `hardware.fusion_patterns: [none]` selects this policy.
@@ -80,22 +78,5 @@ actual SRAM homes. `hardware.fusion_patterns: [none]` selects this policy.
 including an unpriced HBM PHY endpoint or an analytical fusion that cannot establish operand
 readiness and output release. The on-die reference needs no off-die PHY.
 
-The modeled update takes 2.000083 ms and 15.875510 mJ. Each row varies one input class on
-the same workload and installed design. The two values in each cell correspond to scaling
-that class by 0.5 and 1.5. All cases retain complete memory paths.
-
-| Input varied | Time per update (ms) | Energy per update (mJ) |
-| --- | ---: | ---: |
-| Polynomial exponential issue | 2.037504 / 1.987610 | 16.131495 / 15.790182 |
-| Other vector issue reservations | 3.837426 / 1.387636 | 28.444331 / 11.685903 |
-| Vector energy budget | 2.000083 / 2.000083 | 15.694717 / 16.056303 |
-| Vector lane idle power budget | 2.000083 / 2.000083 | 15.861962 / 15.889059 |
-| Matrix access, arithmetic and idle energy | 2.000083 / 2.000083 | 13.609623 / 18.141398 |
-| SRAM access and idle energy | 2.000083 / 2.000083 | 10.397984 / 21.353037 |
-| SRAM port bandwidth | 2.000615 / 1.999906 | 15.890635 / 15.874297 |
-| On-die read and write interface latency | 1.999289 / 2.000878 | 15.870076 / 15.880945 |
-| Power-supply budget | 2.000083 / 2.000083 | 15.875510 / 15.875510 |
-| Power-density budget | 2.000083 / 2.000083 | 15.875510 / 15.875510 |
-
-Selecting the existing buffered controller pipeline gives 2.001470 ms and 15.884999 mJ.
-The supply and density limits are inactive across their tested ranges.
+Use `--detail` and `--json-out` to see the selected compute stages, binding clock ceiling,
+per-kernel service, workspace reservation and modeled time and energy per update.

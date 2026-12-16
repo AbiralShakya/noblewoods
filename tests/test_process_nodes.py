@@ -4,6 +4,7 @@ import json
 from copy import deepcopy
 from hashlib import sha256
 from pathlib import Path
+from subprocess import check_output
 
 import pytest
 import yaml
@@ -179,6 +180,32 @@ def test_remote_memory_evaluates_with_owner_compute_wire_and_paid_registers(tmp_
                     Access(output_tensor, write_bytes=8)), m=1, n=4, k=4)
     save_workload(Workload("projection", "decode", 1, 1, 1, [operation]), tmp_path / "model.json")
     config = tmp_path / "system.yaml"
+    # Replace the DDR5 estimates with a controlled, explicit circuit and attachment idle.
+    # Price them with the synthetic fixtures so the component energy ledger can be reconciled.
+    from test_dram_energy_paths import _reference_dram_circuit
+
+    def ddr5_rails(node):
+        # The fixture is written on HBM rails; DDR5 supplies the array from VDD and the DQ from VDDQ.
+        rename = {"VDDC": "VDD", "VDDQL": "VDDQ"}
+        if isinstance(node, dict):
+            merged = {}
+            for key, value in node.items():
+                value = ddr5_rails(value)
+                key = rename.get(key, key)
+                merged[key] = merged.get(key, 0) + value if isinstance(value, (int, float)) and key in merged else value
+            return merged
+        if isinstance(node, list):
+            return [ddr5_rails(item) for item in node]
+        return rename.get(node, node) if isinstance(node, str) else node
+
+    fabric["asserted"] = {
+        "memory.dram.dram_circuit": {
+            "scope": "memory.dram", "value": ddr5_rails(_reference_dram_circuit()), "source": "Synthetic board DRAM circuit fixture.",
+        },
+        "links.dram_attachment.leakage_w_per_lane": {
+            "scope": "links.dram_attachment", "value": 1e-6, "source": "Synthetic attachment standby fixture.",
+        },
+    }
     design = {"hardware": fabric, "workload": {
         "model": "./model.json", "phase": "decode", "batch": 1, "context": 1}}
     config.write_text(yaml.safe_dump(design))
@@ -190,9 +217,10 @@ def test_remote_memory_evaluates_with_owner_compute_wire_and_paid_registers(tmp_
     assert report["physical_floor"]["limiting_resource"] == "link:logic_controller_to_bank:shared"
     assert report["step_time_s"] >= 48 / deliver.bandwidth_bytes_per_s
     assert report["chip_energy_j"] == pytest.approx(sum(report["energy_by_component"].values()))
-    missing = report["memory_completion"]["missing"]
-    assert "links.dram_attachment.analog_phy_endpoint" in missing
-    assert "memory.dram.controller_physical_implementation" in missing
+    completion = report["memory_completion"]
+    assert completion["status"] == "complete" and not completion["missing"]
+    assert {"links.dram_attachment.analog_phy_endpoint", "links.dram_attachment.phy_and_protocol_endpoint",
+            "memory.dram.controller_physical_implementation"} <= set(completion["estimated"])
     fabric["dies"][0]["controller_length_mm"] = 2
     config.write_text(yaml.safe_dump(design))
     assert main(args) == 0, capsys.readouterr().err
@@ -217,6 +245,20 @@ def test_registered_geometry_can_limit_the_accepted_rate():
     assert long.latency_ns >= long.derived_from["span_budget_ns"]
     with pytest.raises(ValueError, match=r"clock_ghz: exceeds the routed endpoint"):
         characterize_link("route", "asap7", "wire_2d", layer="M7", length_mm=0.01, clock_ghz=2.1)
+
+
+def test_asap7_logic_names_its_routed_compute_clock(capsys):
+    from noblewoods.cli import _print_characterized_compute
+    from noblewoods.logic import logic_profile
+    from noblewoods.process_nodes import process_node
+
+    logic = logic_profile("banked_45nm", process=process_node("asap7", "hardware.dies.node"))
+    clock = logic["routed_compute_clock"]
+    assert clock["binding"] == ["Gemmini BF16", "FPnew vector bank"]
+    assert clock["clock_ghz"] == min(clock["ceilings_ghz"].values())
+    assert clock["mac_pipeline_stages"] == 0
+    _print_characterized_compute({"logic": logic})
+    assert "Gemmini BF16 and FPnew vector bank ceiling" in capsys.readouterr().out
 
 
 def test_hbm_path_requires_an_endpoint_model_for_the_declared_process():
@@ -254,6 +296,10 @@ def test_registered_window_nominal_repricing_replaces_the_installed_circuit():
 
     sample = Path(__file__).resolve().parents[1] / "examples/process/registered_ddr5.yaml"
     raw = compile_fabric(load_yaml(sample)["hardware"])
+    link = raw.links["dram_attachment"]
+    assert link.leakage_w_per_lane == pytest.approx(0.5e-12 * 1.1**2 * 3.2e9)
+    assert "Engineering estimate" in link.assumptions["leakage_w_per_lane"]
+    assert link.energy_pj_per_bit == 5
     selected = nominal_hardware(raw)
     window = raw.meta["fabric"]["memory"]["dram"]["read_window"]
     installed = selected.meta["fabric"]["memory"]["dram"]["read_window"]
@@ -396,8 +442,17 @@ def test_replay_ties_qualified_components_to_fixed_inputs_and_controls():
     manifest_file = evidence["gemmini_bf16_4x4"]["provenance"]["replay_manifest"]
     manifest = json.loads((root / "data" / "process_nodes" / manifest_file).read_text())
     assert manifest["schema"] == "noblewoods.process-replay/1"
+    revisions = manifest["local_file_revisions"]
+    assert revisions.keys() <= manifest["local_file_sha256"].keys()
     for path, digest in manifest["local_file_sha256"].items():
-        assert sha256((root / path).read_bytes()).hexdigest() == digest, path
+        shipped_path = root / "physical" / "asap7_replay" / path
+        if path in revisions and shipped_path.is_file():
+            content = shipped_path.read_bytes()
+        elif path in revisions:
+            content = check_output(["git", "show", f"{revisions[path]}:{path}"], cwd=root)
+        else:
+            content = (root / path).read_bytes()
+        assert sha256(content).hexdigest() == digest, path
     for case in ("gemmini_int8_4x4", "gemmini_bf16_4x4", "fpnew_vector_bank"):
         assert evidence[case]["provenance"]["replay_manifest"] == manifest_file
         work = manifest["useful_work_and_boundaries"][case]

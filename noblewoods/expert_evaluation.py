@@ -61,7 +61,7 @@ class LocalCost:
 
 def _dynamic(report):
     return {name: energy for name, energy in report.energy_by_component.items()
-            if name.split(":")[0] != "static"}
+            if name.partition(":")[0] not in ("clock", "static")}
 
 
 def _local_cost(report, operations):
@@ -128,19 +128,30 @@ def _envelope(hardware, workload, rules, probabilities, ep, evaluate, options):
     matched = set()
     for lane in range(ep):
         banks = {}
+        step_fetches = defaultdict(float)
         for site, estimate in zip(workload.expert_program, probabilities):
-            banks.update(site.bank_data(lane, estimate.inclusion, estimate.occupancy))
+            application_banks = site.bank_data(lane, estimate.inclusion, estimate.occupancy)
+            banks.update(application_banks)
+            for bank, details in application_banks.items():
+                for expert, row in details["experts"].items():
+                    step_fetches[bank, expert] += row["expected_reads"] * site.context.mb
         rank = _rank_work(workload, workload.ops, banks)
         rank, preferred, aliases = prepare_placement(rank, rules, partition_banks=tuple(banks), matched_rules=matched)
         rank.meta["placement_aliases"] = {**rank.meta.get("placement_aliases", {}), **aliases}
-        rank.meta["expert_placement_reads"] = {
-            name: tensor.bytes * banks[bank]["experts"][expert]["expected_reads"]
-            for name, tensor in rank.tensors().items() if "#expert=" in name
-            for bank, _, expert in [name.rpartition("#expert=")] if bank in banks}
+        placement_reads, step_reads = {}, {}
+        for name, tensor in rank.tensors().items():
+            bank, _, expert = name.rpartition("#expert=")
+            if bank in banks:
+                placement_reads[name] = tensor.bytes * banks[bank]["experts"][expert]["expected_reads"]
+                step_reads[name] = tensor.bytes * step_fetches[bank, expert]
+        rank.meta["expert_placement_reads"] = placement_reads
+        rank.meta["expert_step_reads"] = step_reads
         # The common residency planner sees honest capacity for every bank and every routing buffer.
         # Preserve each rank's first-match and ordered-tier placement in the subsequent outcome maps.
+        # Only the first envelope supplies default sensitivities to the composed report.
+        rank_options = options if lane == 0 else {**options, "_compute_defaults": False}
         with product_profile(("expert envelope", lane), nested=True):
-            report = evaluate(hardware, rank, **options, _expert_preferred=preferred)
+            report = evaluate(hardware, rank, **rank_options, _expert_preferred=preferred)
         reports.append(report)
     missing = [str(i + 1) for i, rule in enumerate(rules) if i not in matched and not PlacementRule.from_dict(rule).optional]
     if missing:
@@ -252,11 +263,15 @@ class Diagnostics:
 
 def _memoized_local(evaluate, hardware, workload, reports, probabilities, options, diagnostics, reservations,
                     site_rules):
+    from noblewoods.backends import native_registrations as native_backends
+    from noblewoods.fixed_plan import product_active, product_profile
+    from noblewoods.mappers import native_registrations as native_mappers
+
     homes = [{res.tensor: res.level for res in report.residency} for report in reports]
     amounts = [{res.tensor: res.charged_bytes for res in report.residency} for report in reports]
 
     @lru_cache(maxsize=_LOCAL_PHASE_CACHE_SIZE)
-    def local(site_number, lane, phase, rows, local_rows):
+    def price(site_number, lane, phase, rows, local_rows):
         site = workload.expert_program[site_number]
         identities = {}
         ops = site.operations(phase, rows, local_rows, lane=lane, identities=identities)
@@ -282,8 +297,6 @@ def _memoized_local(evaluate, hardware, workload, reports, probabilities, option
         local_options = options
         if options.get("_mapping_rules") is not None:
             local_options = {**options, "_mapping_rules": site_rules.get(site.application, ()) if identities else ()}
-        from noblewoods.fixed_plan import product_profile
-
         with product_profile(("expert outcome", site_number, lane, phase, rows, local_rows), nested=True):
             report = evaluate(hardware, rank, **local_options, pin=pinned, _pool_reserved_bytes=peer)
         diagnostics.add(report)
@@ -296,6 +309,25 @@ def _memoized_local(evaluate, hardware, workload, reports, probabilities, option
                 old["required_bytes"] = sum(busy)
                 old["binding_reservation"] = busy
         return _local_cost(report, ops)
+
+    mapper = options.get("mapper")
+    native_mapper = mapper is None or type(mapper) is str or (
+        type(mapper) is dict and all(type(key) is str and type(value) is str for key, value in mapper.items())
+    )
+    if (product_active() or options.get("_mapping_selection") is not None or not native_mapper
+            or not native_backends() or not native_mappers()):
+        return price
+
+    def local(site_number, lane, phase, rows, local_rows):
+        # These phases touch only staging buffers. Pack uses the installed
+        # source shape, and each endpoint uses only its remote copy count.
+        if phase == "pack":
+            rows, local_rows = (), 0
+        elif phase in ("unpack", "dispatch_send", "return_receive"):
+            rows = ()
+        elif phase in ("dispatch_receive", "return_send"):
+            rows, local_rows = (sum(rows) - local_rows,), 0
+        return price(site_number, lane, phase, rows, local_rows)
 
     return local
 
@@ -646,6 +678,15 @@ def _without_energy(joint):
 
 
 def evaluate_experts(evaluate, hardware, workload, options):
+    from noblewoods.clock_domains import run_time_traffic
+    from noblewoods.memory_pricing import compiled_rank_routes
+
+    # The router assigns experts at run time, so the installed crossings serve every assignment.
+    with run_time_traffic("expert routing"), compiled_rank_routes():
+        return _evaluate_experts(evaluate, hardware, workload, options)
+
+
+def _evaluate_experts(evaluate, hardware, workload, options):
     collective = _validate_scope(hardware, workload, options)
     hardware = scope_exchange(hardware)
     named = hardware.system.collective_hierarchy.get("levels")
@@ -717,7 +758,9 @@ def evaluate_experts(evaluate, hardware, workload, options):
     if hardware.package.power_limit_w is not None:
         hardware = replace(hardware, package=replace(hardware.package, power_limit_scope="kernel"))
     reports = _envelope(hardware, workload, rules, probabilities, ep, evaluate, local_options)
-    local_options = {**local_options, "provenance": False}
+    # The rank envelope supplies the report's default sensitivities. Outcome
+    # phases contribute costs and feasibility, so skip their sensitivity trials.
+    local_options = {**local_options, "provenance": False, "_compute_defaults": False}
     local_options.pop("pin")
     diagnostics = Diagnostics(reports)
     warnings = diagnostics.warnings
@@ -733,7 +776,7 @@ def evaluate_experts(evaluate, hardware, workload, options):
     dense, energy, dense_energy, dense_tier_bytes, flops = _dense_costs(workload, reports, copies_per_ep_rank, network, tp_pairs)
     dense_j = math.fsum(energy.values())
     static = [sum(v for k, v in report.energy_by_component.items()
-                  if k.split(":")[0] == "static" and k != "static:package_network")
+                  if k.partition(":")[0] in ("clock", "static") and k != "static:package_network")
               / report.step_time_s for report in reports for _ in range(expert_tp)] * replicas
     if named:
         static = [value + network.rank_idle_w for value in static]
@@ -859,11 +902,26 @@ def evaluate_experts(evaluate, hardware, workload, options):
     price_energy = price_energy and not missing_energy
     from noblewoods.backends import physical_design, physical_thermal
 
+    from noblewoods.serving_thermal import assumed_boundary
+
     thermal_gap = physical_thermal(hardware)
-    thermal_reason = "Routed rank, exchange and idle heat loads have no joint thermal qualification."
+    thermal_reason = "Routed rank, exchange and idle heat loads are not solved jointly."
     thermal_detail = baseline.thermal_detail
-    if thermal_gap:
-        thermal_detail = {"model": "hotspot", "status": "unqualified routed schedule", "reason": thermal_reason}
+    # The local rank evaluations exclude the thermal term, so on the HotSpot path the assumed
+    # package boundary applies only when the baseline still carries a solved junction margin.
+    rank_heat_solved = isinstance(baseline.thermal_detail.get("margin_c"), (int, float))
+    ignored_heat = (options.get("thermal_policy") or hardware.thermal.policy) == "ignore"
+    if thermal_gap and rank_heat_solved:
+        thermal_detail = assumed_boundary(thermal_reason, [baseline.thermal_detail])
+    elif thermal_gap and ignored_heat:
+        thermal_detail = {"model": "hotspot", "status": "counterfactual: thermal policy ignore",
+                          "reason": "thermal_policy ignore: the routed ranks' package heat is not solved and no "
+                                    "junction limit is checked."}
+    elif thermal_gap:
+        thermal_detail = {"model": "hotspot", "status": "unsolved routed rank heat",
+                          "reason": "The routed ranks' package heat is not solved: the local rank evaluations "
+                                    "exclude the thermal term, so no stage junction margin exists to state under "
+                                    "the assumed package boundary."}
     elif physical_design(hardware):
         # The selected power-density model screens average die load only and
         # publishes the routed result on that basis.
@@ -871,12 +929,13 @@ def evaluate_experts(evaluate, hardware, workload, options):
             hardware.thermal.max_w_per_mm2 is not None)
         thermal_detail = {**baseline.thermal_detail, "model": hardware.thermal.model or "w_per_mm2",
                           "status": "power-density screen" if screened else "unscreened: thermal policy ignore",
-                          "reason": thermal_reason + " Thermal basis: average die power density"
+                          "reason": "Routed rank, exchange and idle heat loads have no joint thermal qualification."
+                                    " Thermal basis: average die power density"
                           + (f" against {hardware.thermal.max_w_per_mm2:g} W/mm²." if screened else
                              ", not screened under thermal policy ignore.")}
     nominal_feasible = not failures and not unverified
-    if thermal_gap:
-        unverified.append(thermal_reason)
+    if thermal_detail.get("status") == "unsolved routed rank heat":
+        unverified.append(thermal_detail["reason"])
     sampled = any(layer["estimate"]["method"] != "exact" for layer in by_layer.values())
     status = "infeasible" if failures else "unverified" if unverified else "feasible"
     sampled_placement = any(estimate.groups for estimate in probabilities)
@@ -946,12 +1005,6 @@ def evaluate_experts(evaluate, hardware, workload, options):
              "precision_status": precision, "precision_reasons": precision_reasons,
              "feasibility_scope": ("enumerated routing outcomes" if not sampled else
                                    "admissible local shapes and reachable exchange power bounds")}
-    if thermal_gap:
-        joint["nominal_feasible"] = nominal_feasible
-        joint["nominal_scope"] = "Routed schedule excluding joint thermal qualification."
-        joint["nominal_tokens_per_s"] = workload.tokens_per_step / span if nominal_feasible and precision != "unverified" else None
-        joint["nominal_tokens_per_j"] = (workload.tokens_per_step / system_energy
-                                        if joint["nominal_tokens_per_s"] is not None and price_energy and system_energy else None)
     levels, residence = [], []
     joint["residency_rank_by_tier"] = {}
     for level in baseline.levels:

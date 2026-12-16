@@ -3,6 +3,7 @@
 from math import floor
 
 from noblewoods.backends.openroad_vector import FMA_SOURCE_OPERANDS
+from noblewoods.backends.openroad import STOCK_MAC_STAGES
 from noblewoods.evaluate import BITS_PER_BYTE, HZ_PER_GHZ
 from noblewoods.ir import FORMAT_BITS
 from noblewoods.process_nodes import process_evidence
@@ -15,7 +16,9 @@ def routed_logic_profile(process, name, design, formats, count, area_budget):
     vector_data = evidence[binding["vector"]]
     rows, cols = binding["rows"], binding["cols"]
     load_rows = binding["load_rows_per_cycle"]
-    clock = max(row["route"]["period_ns"] for row in (*matrix_data.values(), vector_data)) ** -1
+    ceilings = {f"Gemmini {fmt.upper()}": row["route"]["period_ns"] ** -1 for fmt, row in matrix_data.items()}
+    ceilings["FPnew vector bank"] = vector_data["route"]["period_ns"] ** -1
+    clock = min(ceilings.values())
     matrix_area = sum(row["route"]["core_um2"] for row in matrix_data.values()) / 1e6
     vector_area = vector_data["route"]["core_um2"] / 1e6
     bank_area = matrix_area + vector_area
@@ -72,18 +75,16 @@ def routed_logic_profile(process, name, design, formats, count, area_budget):
             * clock * HZ_PER_GHZ,
             "derivation": "vector_rates.fma per bank × FMA source operands × FP32 element width × logic clock × banks",
             "scope": vector_data["scope"]},
+        "routed_compute_clock": {"clock_ghz": clock, "ceilings_ghz": ceilings,
+                                 "binding": [unit for unit, ceiling in ceilings.items() if ceiling == clock],
+                                 "mac_pipeline_stages": STOCK_MAC_STAGES},
         "peak_macs_per_s": {f: count * largest(f, "useful_macs_per_cycle") * clock * HZ_PER_GHZ for f in formats},
         "powered_idle_w": {
             matrix["name"]: count * clock / 1000 * sum(largest(f, "idle_dynamic_pj_per_cycle") for f in formats),
             vector["name"]: count * clock / 1000 * vector_data["idle_dynamic_pj_per_cycle"],
         },
-        "exponential_issue": {
-            "profile": "scheduled_arithmetic", "unit": vector["name"], "banks_per_rank": count,
-            "clock_ghz": clock, "kind": "sequential arithmetic recipe",
-            "operations_per_cycle_per_vector_lane": rates["exp"], "operations_per_cycle_per_bank": rates["exp"],
-            "operations_per_s_per_rank": count * rates["exp"] * clock * HZ_PER_GHZ,
-            "scope": "Installed independent routed vector banks.", "source": binding["vector_recipe_source"],
-        },
+        "arithmetic_recipes": {"exp": {"instructions": recipes["exp"], "operations_per_cycle_per_bank": rates["exp"],
+                                        "source": binding["vector_recipe_source"]}},
         "ingress": {"rows_per_cycle": load_rows, "tile_load_cycles": rows // load_rows, "per_array_bytes_per_s": ingress,
                     "peak_bytes_per_s": {f: count * rate for f, rate in ingress.items()},
                     "scope": "One shifted weight row per routed bank per cycle.",

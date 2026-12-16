@@ -1,5 +1,6 @@
 from dataclasses import replace
 import json
+from math import ceil
 from pathlib import Path
 
 import pytest
@@ -10,7 +11,7 @@ from noblewoods.design import evaluate_config
 from noblewoods.evaluate import evaluate
 from noblewoods.mappers.accelforge import accelforge_available
 from noblewoods.run import ModelSource, load_hw, make_scenario, run, save_workload, sweep, verify_mapper
-from test_evaluate_helpers import gemm, wl_of
+from test_evaluate_helpers import FABRIC_TEST_KR4_STANDBY, fabric_test_hbm_circuit, gemm, wl_of
 
 
 # The assertions concern mapping, accounting and qualification decisions.
@@ -182,14 +183,20 @@ def test_sweep_rejects_hardware_present_only_in_caller_directory(tmp_path, monke
 
 def test_declared_sweep_keeps_file_and_builtin_references(tmp_path, monkeypatch):
     from noblewoods.run import _resolve_runtime_files
-    from noblewoods.stacks import STACK_DIR, load_stack
+    from noblewoods import stacks
+    from noblewoods.stacks import load_stack
 
     declaring = tmp_path / "declaring"
     declaring.mkdir()
     save_workload(wl_of([gemm("projection", 1, 64, 8)]), declaring / "table.json")
     local = replace(load_hw("fabric_hbm"), name="declared-device")
     (declaring / "device.yaml").write_text(json.dumps(local.to_dict()))
-    profile = "pytorch_2_14_eager_a100"
+    profile = "fixture_stack"
+    stack_dir = tmp_path / "builtin"
+    stack_dir.mkdir()
+    monkeypatch.setattr(stacks, "STACK_DIR", stack_dir)
+    (stack_dir / f"{profile}.yaml").write_text(yaml.safe_dump({
+        "name": profile, "ops": {"matmul": {"kernels": 1, "bytes_factor": 1}}}))
     config = {"hardware": ["device.yaml", "fabric_hbm.yaml"], "models": ["table.json"],
               "options": {"mapper": "analytic", "link_activity": "derived"}}
     (declaring / "input.yaml").write_text(yaml.safe_dump(config))
@@ -208,7 +215,7 @@ def test_declared_sweep_keeps_file_and_builtin_references(tmp_path, monkeypatch)
     _resolve_runtime_files(stack, declaring)
     named = load_stack(stack["stack"])
     assert named.name == profile
-    assert Path(named.path) == STACK_DIR / f"{profile}.yaml"
+    assert Path(named.path) == stack_dir / f"{profile}.yaml"
     assert load_stack(f"./{profile}").name == "caller-profile"
 
 
@@ -298,9 +305,10 @@ def test_verification_uses_selected_plan_and_configured_reference(full_workload)
         assert row[f"{label}_bytes_by_level"] == kernel.bytes_by_level
         hz = hw.unit(row["unit"]).freq_ghz * 1e9
         assert row[f"{label}_cycles_with_memory"] == pytest.approx(kernel.time_s * kernel.clock_factor * hz)
+    panels = ceil(64 / hw.unit("mxu").systolic_columns_by_format["bf16"])
     assert row["configured_bytes_by_level"]["sram"] == 144
-    assert row["configured_bytes_by_level"]["local"] == 16
-    assert row["accelforge_bytes_by_level"]["sram"] == 160
+    assert row["configured_bytes_by_level"]["local"] == 16 * (panels - 1)
+    assert row["accelforge_bytes_by_level"]["sram"] == 128 + 16 * panels
     assert "local" not in row["accelforge_bytes_by_level"]
 
     reverse = verify_mapper(hw, wl, "analytic", 1, reference="accelforge", options=options)["shapes"][0]
@@ -366,9 +374,12 @@ def test_fitted_reference_uses_compute_only_cycles_for_compute_ratio():
     wl = wl_of([gemm("flat", 1, 64, 8)])
 
     row, = verify_mapper(hw, wl, "accelforge", 1, reference="calibrated")["shapes"]
-    assert row["calibrated_compute_cycles"] == pytest.approx(0.0625)
-    assert row["calibrated_cycles"] > 42
-    assert row["cycle_ratio"] == pytest.approx(2080)
+    matrix = hw.unit("mxu")
+    macs_per_cycle = matrix.count * matrix.shape[0] * matrix.systolic_columns_by_format["bf16"]
+    fitted_compute_cycles = 64 * 8 / (macs_per_cycle * 0.5)
+    assert row["calibrated_compute_cycles"] == pytest.approx(fitted_compute_cycles)
+    assert row["calibrated_cycles"] > fitted_compute_cycles
+    assert row["cycle_ratio"] == pytest.approx(row["accelforge_compute_cycles"] / fitted_compute_cycles)
     # The fitted reference's evaluated duration is its stalled cycle count.
     assert row["calibrated_cycles_with_memory"] == pytest.approx(row["calibrated_cycles"])
     # The native plan's duration also waits for its first operand beat and
@@ -383,7 +394,7 @@ def test_fitted_reference_uses_compute_only_cycles_for_compute_ratio():
     # Without causal timing both arms reduce to their mapper cycle counts.
     plain, = verify_mapper(hw, wl, "accelforge", 1, reference="calibrated",
                            options={"include_latency": False})["shapes"]
-    assert plain["cycle_ratio"] == pytest.approx(2080)
+    assert plain["cycle_ratio"] == pytest.approx(plain["accelforge_compute_cycles"] / fitted_compute_cycles)
     assert plain["cycle_ratio_with_memory"] == pytest.approx(plain["accelforge_cycles"] / plain["calibrated_cycles"])
     assert plain["cycle_ratio_with_memory"] < plain["cycle_ratio"]
     assert plain["calibrated_cycles"] > plain["calibrated_compute_cycles"]
@@ -489,26 +500,26 @@ def test_direct_mapper_verification_uses_evaluated_placement(tmp_path, monkeypat
     assert row["cycle_ratio_with_memory"] == pytest.approx(candidate_cycles / reference_cycles)
 
 
-def _limit_between_mappers(hw, workload, field):
-    analytic, calibrated = (getattr(evaluate(hw, workload, mapper=mapper, thermal_policy="ignore",
-                                            pin={"cls:weight": "sram"}), field)
-                            for mapper in ("analytic", "calibrated"))
-    assert 0 < analytic < calibrated
-    return (analytic + calibrated) / 2
-
-
-@pytest.fixture
+@pytest.fixture(scope="module")
 def thermal_mapper_inputs():
-    hw = load_hw("fabric_hbm", patch={"clock_domains": {"mode": "shared"}})
+    # Thermal and board decisions need complete standby: the fixture characterizes HBM and the KR4 lanes.
+    hw = load_hw("fabric_hbm", patch=[{"clock_domains": {"mode": "shared"}}, FABRIC_TEST_KR4_STANDBY,
+                                      fabric_test_hbm_circuit()])
     compute = [replace(unit, efficiency={"matmul": 0.5}) if unit.name == "mxu" else unit for unit in hw.compute]
     hw = replace(hw, compute=compute, thermal=replace(hw.thermal, model="w_per_mm2"),
                  meta={**hw.meta, "validation": "mapper comparison algebraic fixture"})
     workload = replace(wl_of([gemm("projection", 1, 64, 8)], tokens=12), batch=3, seq_len=71)
-    limit = _limit_between_mappers(hw, workload, "power_density_w_mm2")
-    return replace(hw, thermal=replace(hw.thermal, max_w_per_mm2=limit)), workload
+    nominal = [evaluate(hw, workload, mapper=mapper, thermal_policy="ignore", pin={"cls:weight": "sram"})
+               for mapper in ("analytic", "calibrated")]
+    analytic, calibrated = nominal
+    assert analytic.power_w < calibrated.power_w
+    assert analytic.power_density_w_mm2 < calibrated.power_density_w_mm2
+    density_cap = (analytic.power_density_w_mm2 + calibrated.power_density_w_mm2) / 2
+    board_cap = (analytic.power_w + calibrated.power_w) / 2
+    return replace(hw, thermal=replace(hw.thermal, max_w_per_mm2=density_cap)), workload, board_cap
 
 
-def _assert_comparison_rejected(check, primary, limit="thermal"):
+def _assert_comparison_rejected(check, primary, hw, limit="thermal"):
     rejected = "reference" if primary == "calibrated" else "candidate"
     feasible = "candidate" if rejected == "reference" else "reference"
     assert check["arms"][feasible] == {"feasible": True, "infeasibility_reasons": []}
@@ -516,8 +527,9 @@ def _assert_comparison_rejected(check, primary, limit="thermal"):
     reason, = check["arms"][rejected]["infeasibility_reasons"]
     if limit == "thermal":
         assert "thermal budget exceeded (reject policy)" in reason
+        assert f"against {hw.thermal.max_w_per_mm2:g} W/mm²" in reason
     else:
-        assert "board power is" in reason and "against the" in reason and "W limit" in reason
+        assert "board power is" in reason and f"against the {hw.package.power_limit_w:g} W limit" in reason
     assert check["status"] == "checked 0 of 1 selected shapes"
     assert "geomean_cycle_ratio" not in check and "max_abs_log_ratio" not in check
     row, = check["shapes"]
@@ -532,10 +544,10 @@ def _assert_comparison_rejected(check, primary, limit="thermal"):
 
 @pytest.mark.parametrize(("primary", "candidate"), [("analytic", "calibrated"), ("calibrated", "analytic")])
 def test_standalone_mapper_verification_rejects_infeasible_arm(thermal_mapper_inputs, primary, candidate):
-    hw, workload = thermal_mapper_inputs
+    hw, workload, _ = thermal_mapper_inputs
     check = verify_mapper(hw, workload, candidate, 1, reference=primary,
                           options={"thermal_policy": "reject", "pin": {"cls:weight": "sram"}})
-    _assert_comparison_rejected(check, primary)
+    _assert_comparison_rejected(check, primary, hw)
 
 
 @pytest.mark.parametrize(("command", "limit"), [("run", "thermal"), ("sweep", "thermal"), ("sweep", "power")])
@@ -544,15 +556,13 @@ def test_mapper_verification_cli_reports_rejected_arm(thermal_mapper_inputs, tmp
                                                       limit, primary, candidate):
     from noblewoods import cli
 
-    hw, workload = thermal_mapper_inputs
+    hw, workload, board_cap = thermal_mapper_inputs
     policy = "reject"
     if limit == "power":
         policy = "ignore"
         compute = [replace(unit, vf_curve=((unit.freq_ghz, 1.0),)) if unit.name == "mxu" else unit
                    for unit in hw.compute]
-        hw = replace(hw, compute=compute)
-        power_ceiling = _limit_between_mappers(hw, workload, "power_w")
-        hw = replace(hw, package=replace(hw.package, power_limit_w=power_ceiling))
+        hw = replace(hw, compute=compute, package=replace(hw.package, power_limit_w=board_cap))
     declaring = tmp_path / "declaring"
     declaring.mkdir()
     (declaring / "device.json").write_text(json.dumps(hw.to_dict()))
@@ -577,7 +587,7 @@ def test_mapper_verification_cli_reports_rejected_arm(thermal_mapper_inputs, tmp
     record, = json.loads((tmp_path / "results" / "check.json").read_text())[result_key]
     assert record["report"]["feasible"] is (primary == "analytic")
     check = record["mapper_check"]
-    reason = _assert_comparison_rejected(check, primary, limit)
+    reason = _assert_comparison_rejected(check, primary, hw, limit)
     output = capsys.readouterr().out
     console = output.split(f"mapper check {primary} vs {candidate}", 1)[1]
     role = "reference" if primary == "calibrated" else "candidate"
@@ -592,15 +602,18 @@ def test_mapper_verification_cli_reports_rejected_arm(thermal_mapper_inputs, tmp
 def test_sweep_console_identifies_verified_points_and_respects_quiet(thermal_mapper_inputs, tmp_path, capsys):
     from noblewoods import cli
 
-    hw, workload = thermal_mapper_inputs
+    hw, workload, _ = thermal_mapper_inputs
     device = tmp_path / "device.json"
     device.write_text(json.dumps(hw.to_dict()))
     save_workload(workload, tmp_path / "table.json")
     experiment = tmp_path / "sweep.yaml"
+    # The fixture's cap is the mean of the two arms' power densities, so twice it is their sum and
+    # admits both arms: the second point verifies.
+    loose = 2 * hw.thermal.max_w_per_mm2
     config = {"name": "check", "hardware": [device.name], "models": ["table.json"],
               "options": {"mapper": "analytic", "thermal_policy": "reject",
                           "placement": [{"class": "weight", "level": "sram"}]},
-              "sweep": {"thermal.max_w_per_mm2": [0.0054, 0.02]}, "output_dir": "results"}
+              "sweep": {"thermal.max_w_per_mm2": [hw.thermal.max_w_per_mm2, loose]}, "output_dir": "results"}
     args = ["sweep", str(experiment)]
     experiment.write_text(yaml.safe_dump(config))
     assert cli.main(args) == 0
@@ -614,8 +627,8 @@ def test_sweep_console_identifies_verified_points_and_respects_quiet(thermal_map
     lines = capsys.readouterr().out.splitlines()
     first = next(i for i, line in enumerate(lines) if "point 1 mapper check" in line)
     second = next(i for i, line in enumerate(lines) if "point 2 mapper check" in line)
-    assert "thermal.max_w_per_mm2=0.0054" in lines[first - 1]
-    assert "thermal.max_w_per_mm2=0.02" in lines[second - 1]
+    assert f"thermal.max_w_per_mm2={hw.thermal.max_w_per_mm2}" in lines[first - 1]
+    assert f"thermal.max_w_per_mm2={loose}" in lines[second - 1]
     assert "analytic vs calibrated: checked 0 of 1 selected shapes" in lines[first]
     assert "analytic vs calibrated: checked 1 shapes" in lines[second]
     assert "geomean calibrated/analytic compute cycles" in lines[second]
@@ -633,7 +646,7 @@ def test_sweep_console_identifies_verified_points_and_respects_quiet(thermal_map
 def test_mapper_rejection_preserves_fallback_details(capsys):
     from noblewoods.cli import _print_mapper_check
 
-    hw = load_hw("fabric_hbm")
+    hw = load_hw("fabric_hbm", patch=[FABRIC_TEST_KR4_STANDBY, fabric_test_hbm_circuit()])
     hw = replace(hw, thermal=replace(hw.thermal, tj_max_c={"*": 30.0}))
     workload = wl_of([gemm("projection", 1, 64, 8)])
     check = verify_mapper(hw, workload, "calibrated", 1,
@@ -656,7 +669,7 @@ def test_mapper_rejection_preserves_fallback_details(capsys):
 def test_unavailable_candidate_preserves_primary_rejection(thermal_mapper_inputs, tmp_path, capsys):
     from noblewoods import cli
 
-    hw, workload = thermal_mapper_inputs
+    hw, workload, _ = thermal_mapper_inputs
     device = tmp_path / "device.json"
     device.write_text(json.dumps(hw.to_dict()))
     table = tmp_path / "table.json"

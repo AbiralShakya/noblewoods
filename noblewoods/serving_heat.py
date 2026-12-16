@@ -35,7 +35,9 @@ class EndpointHeat:
         if self.backend:
             watts = thermal.get("power_on_stack_w")
         else:
-            watts = {"die": thermal["w_per_mm2"] * self.hw.package.area_mm2} if "w_per_mm2" in thermal else None
+            area = self.hw.package.area_mm2
+            density = thermal.get("w_per_mm2")
+            watts = {"die": density * area} if area is not None and area > 0 and density is not None else None
         if watts is None:
             self.unchecked.add("mapped call heat is unavailable")
             return

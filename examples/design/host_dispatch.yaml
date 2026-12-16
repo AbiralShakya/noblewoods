@@ -29,17 +29,17 @@ options:
           basis: "Declared single-issue core. Cache access has address, tag and data stages. DRAM budget is 60 host clocks."
           sensitivity_fraction: 0.5
       pcie:
-        generation: 4
-        lanes: 4
+        generation: 6
+        lanes: 16
         length_mm: 100
-        propagation_mm_per_ns: 150
+        propagation_mm_per_ns: 149.896229
         endpoint_delay_ns: 4
         max_payload_bytes: 128
         max_read_request_bytes: 128
         outstanding_reads: 2
         source:
           classification: declaration
-          basis: "Declared 100 mm route at half the speed of light. One 1 GHz cycle each for encode, transmit, receive and decode."
+          basis: "Hypothetical 100 mm channel with effective relative permittivity 4 (velocity c/2). The one-way 4 ns endpoint allowance is a design budget from transmit ingress to receive availability excluding wire serialization and channel flight."
     sequencer:
       clock_ghz: 1
       issue_cycles: 2

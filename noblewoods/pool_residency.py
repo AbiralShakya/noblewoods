@@ -6,7 +6,8 @@ from itertools import chain
 
 from noblewoods import physical_placement
 from noblewoods.evaluate import (_allocation_extent, _buffer_reservations, _pinned_level, _residency_class_limits,
-                                 _stack_fusion, classify_transients, fused_groups, local_level, plan_residency)
+                                 _stack_fusion, classify_transients, evaluate_wafer_layout, fused_groups, local_level,
+                                 plan_residency)
 from noblewoods.ir import Access, Op, Tensor
 from noblewoods.mappers.base import level_capacity
 from noblewoods.mappers.vector import bind_rotary_tables
@@ -31,9 +32,9 @@ class PoolResidence:
     region_usage: dict = field(default_factory=dict)
     regional_admission: dict = field(default_factory=dict)
 
-    def options(self, stage, workload, rules, options):
+    def options(self, stage, workload, rules, options, *, state_headroom=None):
         """Keep peer data and the largest reachable cache extent resident throughout a round."""
-        result = self._tier_options(stage, workload, rules, options)
+        result = self._tier_options(stage, workload, rules, options, state_headroom=state_headroom)
         reticles = (self.hardware.meta.get("fabric", {}).get("wafer_stitch") or {}).get("reticles") \
             if self.hardware is not None else None
         if reticles:
@@ -42,8 +43,6 @@ class PoolResidence:
 
     def _layout(self, stage, workload, rules, options, *, admission_tensors=None):
         """Physical objects of one stage call with their per-reticle allocation."""
-        from noblewoods.evaluate import evaluate
-
         # Only the placement and wafer layout are needed. Energy-only and
         # boundary options do not change where an object is stored.
         skipped = {"allow_mixed_terms", "link_activity", "link_miller", "floor_boundary", "_mapping_observer",
@@ -51,8 +50,8 @@ class PoolResidence:
         kwargs = {key: value for key, value in options.items() if key not in skipped}
         if rules:
             kwargs["placement"] = rules
-        records = evaluate(self.hardware, workload, **kwargs, _wafer_layout_only=True,
-                           _wafer_admission_tensors=admission_tensors)
+        records = evaluate_wafer_layout(self.hardware, workload, **kwargs,
+                                        _wafer_admission_tensors=admission_tensors)
         homes = self.homes[stage]
         regions = len(self.hardware.meta["fabric"]["wafer_stitch"]["reticles"])
         layout = {}
@@ -100,7 +99,11 @@ class PoolResidence:
                 tier[region] += max(float(), reserved - used)
         return {tier: tuple(sizes) for tier, sizes in peers.items()}
 
-    def _tier_options(self, stage, workload, rules, options):
+    def _tier_options(self, stage, workload, rules, options, *, state_headroom=None):
+        if any(unit.vector_instructions for unit in self.hardware.compute):
+            from noblewoods.vector import with_vector_accesses
+
+            workload = with_vector_accesses(workload)
         banks = self.partition_banks.get(stage, ())
         workload = bind_rotary_tables(workload, self.hardware, options.get("mapper"),
                                       options.get("mapper_options"), options.get("stack"),
@@ -110,6 +113,12 @@ class PoolResidence:
         pins = dict(options.get("pin") or {})
         other = dict(self.bytes_by_tier)
         retained = prepared.retained_activations()
+        state_classes = {"kv_cache", "recurrent_state"}
+        if state_headroom is not None:
+            allocations = {record.tensor: record for homes in self.homes.values() for record in homes.values()
+                           if record.cls in state_classes}
+            for record in allocations.values():
+                state_headroom[record.level] += record.bytes
         for tensor in tensors.values():
             if (tensor.cls != "activation" or tensor.name in retained) and tensor.name not in self.homes[stage]:
                 raise ValueError(f"stage {stage}: {tensor.name!r} is absent from the compiled shared pool layout")
@@ -123,6 +132,8 @@ class PoolResidence:
                     raise ValueError(f"stage {stage}: {name!r} needs {extent:g} B beyond its compiled "
                                      f"shared extent of {record.bytes:g} B")
                 other[record.level] -= extent
+                if state_headroom is not None and record.cls in state_classes:
+                    state_headroom[record.level] -= extent
         addresses = self._address_options(stage, tensors)
         return {**options, "pin": pins, "_pool_reserved_bytes": other,
                 **({"_pool_address_layout": addresses} if addresses is not None else {}),
@@ -182,6 +193,12 @@ def plan_pool_residence(hw, stages, options, *, owners=None, variants=(), extent
     limits = _residency_class_limits(hw, options.get("allowed_classes"))
     automatic = (hw.meta.get("residency") or {}).get("auto_classes", {})
     programs = list(chain(stages.items(), variants))
+    vector_tables = set()
+    if any(unit.vector_instructions for unit in hw.compute):
+        from noblewoods.vector import with_vector_accesses
+
+        vector_tables = {a.tensor.name for _, (w, _) in programs for op in w.ops for a in op.vector_extra_accesses}
+        programs = [(label, (with_vector_accesses(w), rules)) for label, (w, rules) in programs]
     split_by_model = defaultdict(set)
     for label, (workload, rules) in programs:
         if any("experts" in rule for rule in rules):
@@ -246,7 +263,8 @@ def plan_pool_residence(hw, stages, options, *, owners=None, variants=(), extent
                     entry = _PoolTensor(replace(tensor, name=scoped), legal, bool(fixed or levels), set())
                     physical[key] = entry
                 else:
-                    if entry.tensor.fmt != tensor.fmt or (immutable and entry.tensor.bytes != tensor.bytes):
+                    if (entry.tensor.fmt != tensor.fmt
+                            or (immutable and entry.tensor.bytes != tensor.bytes and name not in vector_tables)):
                         raise ValueError(f"shared tensor {name!r} changes storage format or parameter extent")
                     # A shared object has one physical home satisfying every
                     # user's binding policy. An explicit preference takes

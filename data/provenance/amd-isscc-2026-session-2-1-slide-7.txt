@@ -1,0 +1,4 @@
+Table AMD Instinct MI355X Accelerated Complex Dies XCD (slide 7, MI300X left column)
+Feature | AMD Instinct MI300X GPU | AMD Instinct MI355X GPU
+XCD’s | 8 | 8
+Area | 110 mm² | 110 mm²

@@ -335,7 +335,7 @@ def sram_level_breakdown(tech: str, capacity_bytes: float, macro_kb: float, word
                          distribution_pj_per_bit: float, distribution_latency_ns: float,
                          distribution_area_mm2: float, charge: str, ports: str = "1rw",
                          name: str = "sram", leakage: str = "table",
-                         temp_c: Optional[float] = None) -> Dict[str, Any]:
+                         temp_c: Optional[float] = None, characterized_macro=None) -> Dict[str, Any]:
     """Everything ``sram_level`` derives, with the parts kept apart (``leakage``/``temp_c``: see ``macro``)."""
     dist_e = _require("distribution_pj_per_bit", distribution_pj_per_bit)
     dist_t = _require("distribution_latency_ns", distribution_latency_ns)
@@ -355,10 +355,13 @@ def sram_level_breakdown(tech: str, capacity_bytes: float, macro_kb: float, word
         raise ValueError(f"{macro_kb} KB is not a whole number of {word_bits}-bit words")
     words = int(round(words))
     banks = 1
-    limit = max_words_per_bank(tech, word_bits, ports)
-    while words // banks > limit:
-        banks *= 2
-    m = macro(tech, words, word_bits, banks, ports, leakage=leakage, temp_c=temp_c)
+    if characterized_macro is None:
+        limit = max_words_per_bank(tech, word_bits, ports)
+        while words // banks > limit:
+            banks *= 2
+        m = macro(tech, words, word_bits, banks, ports, leakage=leakage, temp_c=temp_c)
+    else:
+        m = characterized_macro
     if port_bits_per_cycle % word_bits:
         raise ValueError(f"port_bits_per_cycle {port_bits_per_cycle} is not a multiple of word_bits {word_bits}")
     active = port_bits_per_cycle // word_bits

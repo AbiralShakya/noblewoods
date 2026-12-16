@@ -1,0 +1,669 @@
+{
+  "schema_version": 1,
+  "platform": "nangate45",
+  "source": "Gemmini blocks placed and routed once through physical/openroad/gemmini/run_assembly.sh (block stage) and collected by physical/openroad/gemmini/collect_blocks.py; meshes are assembled from them analytically by noblewoods/backends/mesh_assembly.py",
+  "blocks": [
+    {
+      "format": "bf16",
+      "rows": 8,
+      "columns": 8,
+      "tile_rows": 1,
+      "tile_columns": 1,
+      "tile_latency": 0,
+      "mac_pipeline_stages": 2,
+      "core_width_um": 1155.77,
+      "core_height_um": 1155,
+      "macro_um": [
+        1158.02,
+        1158.02
+      ],
+      "core_area_um2": 1334910.0,
+      "cell_area_um2": 650820,
+      "route_violations": 0,
+      "setup_slack_ns": 0.00015099,
+      "hold_slack_ns": 0.0525378,
+      "certified_period_ps": 3138,
+      "internal_min_period_ps": 3020,
+      "internal_hold_slack_ns": 0.0525378,
+      "boundary": {
+        "activation": {
+          "clock_to_output_ps_by_load_ff": [
+            [
+              0.36562,
+              1075.55
+            ],
+            [
+              1.89543,
+              1076.9234509898606
+            ],
+            [
+              3.79086,
+              1078.6251526454332
+            ],
+            [
+              7.57219,
+              1082.02
+            ],
+            [
+              7.58171,
+              1082.0265501617098
+            ],
+            [
+              15.1444,
+              1087.23
+            ],
+            [
+              15.1634,
+              1087.2415547661183
+            ],
+            [
+              30.2888,
+              1096.44
+            ],
+            [
+              30.3269,
+              1096.4627175811443
+            ],
+            [
+              60.5775,
+              1114.5
+            ],
+            [
+              60.65371,
+              1114.5457052420454
+            ],
+            [
+              121.155,
+              1150.83
+            ],
+            [
+              242.31,
+              1417.7384730507433
+            ]
+          ],
+          "common_characterized_load_range_ff": [
+            0.36562,
+            60.65371
+          ],
+          "minimum_clock_to_output_ps": 665.3,
+          "maximum_launch_slew_ps": 141.51,
+          "input_setup_ps": -36.28,
+          "input_hold_ps": 568.28,
+          "input_pin_cap_ff": 55.9382,
+          "outputs_without_clock_arc": 0,
+          "output_pins": 128,
+          "input_pins": 128,
+          "bits": 16
+        },
+        "partial_sum": {
+          "clock_to_output_ps_by_load_ff": [
+            [
+              0.36562,
+              2480.51
+            ],
+            [
+              1.89543,
+              2486.64
+            ],
+            [
+              3.79086,
+              2492.68
+            ],
+            [
+              7.58171,
+              2502.51
+            ],
+            [
+              15.1634,
+              2520.56
+            ],
+            [
+              30.3269,
+              2556.7400000000002
+            ],
+            [
+              60.65371,
+              2629.36
+            ]
+          ],
+          "common_characterized_load_range_ff": [
+            0.36562,
+            60.65371
+          ],
+          "minimum_clock_to_output_ps": 719.84,
+          "maximum_launch_slew_ps": 141.36,
+          "input_setup_ps": -367.57,
+          "input_hold_ps": 541.62,
+          "input_pin_cap_ff": 21.7352,
+          "outputs_without_clock_arc": 0,
+          "output_pins": 256,
+          "input_pins": 256,
+          "bits": 32
+        },
+        "weight": {
+          "clock_to_output_ps_by_load_ff": [
+            [
+              0.36562,
+              979.3
+            ],
+            [
+              1.89543,
+              982.6700000000001
+            ],
+            [
+              3.79086,
+              986.0400000000001
+            ],
+            [
+              7.58171,
+              991.72
+            ],
+            [
+              15.1634,
+              1001.7
+            ],
+            [
+              30.3269,
+              1031.56
+            ],
+            [
+              60.65371,
+              1104.4
+            ]
+          ],
+          "common_characterized_load_range_ff": [
+            0.36562,
+            60.65371
+          ],
+          "minimum_clock_to_output_ps": 811.5400000000001,
+          "maximum_launch_slew_ps": 141.21,
+          "input_setup_ps": -410.78,
+          "input_hold_ps": 538.84,
+          "input_pin_cap_ff": 18.1171,
+          "outputs_without_clock_arc": 0,
+          "output_pins": 256,
+          "input_pins": 256,
+          "bits": 32
+        },
+        "control": {
+          "clock_to_output_ps_by_load_ff": [
+            [
+              0.36562,
+              908.65
+            ],
+            [
+              1.89543,
+              913.6600000000001
+            ],
+            [
+              3.79086,
+              918.62
+            ],
+            [
+              7.57219,
+              927.7170968516295
+            ],
+            [
+              7.58171,
+              927.74
+            ],
+            [
+              15.1444,
+              945.8046156595693
+            ],
+            [
+              15.1634,
+              945.85
+            ],
+            [
+              30.2888,
+              982.1485660302701
+            ],
+            [
+              30.3269,
+              982.24
+            ],
+            [
+              60.5775,
+              1054.8171571754497
+            ],
+            [
+              60.65371,
+              1055.0
+            ],
+            [
+              121.155,
+              1200.1545302786544
+            ],
+            [
+              242.31,
+              1490.829276485064
+            ]
+          ],
+          "common_characterized_load_range_ff": [
+            0.36562,
+            60.65371
+          ],
+          "minimum_clock_to_output_ps": 649.19,
+          "maximum_launch_slew_ps": 141.41,
+          "input_setup_ps": -224.3,
+          "input_hold_ps": 554.35,
+          "input_pin_cap_ff": 15.0807,
+          "outputs_without_clock_arc": 0,
+          "output_pins": 80,
+          "input_pins": 80
+        }
+      },
+      "clock_pin_cap_ff": 31.682,
+      "measured": {
+        "real": {
+          "energy_pj_per_mac": 7.95360299296875,
+          "weight_shift_pj_per_write": 0.31271518359374995,
+          "weight_shift_internal_pj_per_write": 0.16987979765625016,
+          "idle_pj_per_cycle": 231.31617945,
+          "leakage_w": 0.012913925,
+          "internal_pj_per_mac": 3.4458905085937506,
+          "idle_internal_pj_per_cycle": 179.15948145,
+          "cases": 4,
+          "outputs_checked": 4096
+        },
+        "random": {
+          "energy_pj_per_mac": 7.840065004687499,
+          "weight_shift_pj_per_write": 0.28093557890625,
+          "weight_shift_internal_pj_per_write": 0.15160952812500006,
+          "idle_pj_per_cycle": 231.3024507,
+          "leakage_w": 0.012932599999999999,
+          "internal_pj_per_mac": 3.405396825,
+          "idle_internal_pj_per_cycle": 179.1457527,
+          "cases": 4,
+          "outputs_checked": 4096
+        }
+      },
+      "boundary_toggles": {
+        "real": {
+          "activation_bits": 5.7265625,
+          "weight_bits": 5.640625,
+          "partial_sum_bits_by_depth": {
+            "8": 12.7978515625,
+            "16": 13.28759765625,
+            "24": 13.3291015625,
+            "32": 13.33056640625,
+            "40": 13.33642578125,
+            "48": 13.30810546875,
+            "56": 13.2978515625
+          }
+        },
+        "random": {
+          "activation_bits": 5.154296875,
+          "weight_bits": 5.09375,
+          "partial_sum_bits_by_depth": {
+            "8": 11.955078125,
+            "16": 13.70849609375,
+            "24": 14.64599609375,
+            "32": 15.1162109375,
+            "40": 15.330078125,
+            "48": 15.4697265625,
+            "56": 15.607421875,
+            "64": 15.5947265625,
+            "72": 15.7138671875,
+            "80": 15.61474609375,
+            "88": 15.74072265625,
+            "96": 15.841796875,
+            "104": 15.732421875,
+            "112": 15.64111328125,
+            "120": 15.720703125,
+            "128": 15.61865234375
+          }
+        },
+        "source": "Periodic transitions in recorded block operands; depth samples continue the captured projections or the random distribution. All samples start at zero incoming partial sum."
+      },
+      "assembly": {
+        "channel_um": 15.0,
+        "output_bits_per_column": 42,
+        "edge_register_area_um2": 4.522,
+        "edge_register_clock_pj": 0.0011490801300000002,
+        "source": "physical/openroad/gemmini/make_assembly_config.py channel; Nangate45 DFF_X1 area and CK pin capacitance at 1.1 V (clock-pin charge only)"
+      },
+      "sha256": {
+        "NangateOpenCellLibrary_typical.lib": "8d540a4d4cf6d09d27c87ad067857a9c0c2eeb023ab7a56e058cd3113db4e9b1",
+        "6_final.v": "22c3cc69267098f6795b753646396bfb5fac6ddaca3c39b2d44678c0957a62b1",
+        "6_final.spef": "d8abcf67d132bb16dfb5e3f6b23b85d4ec1d71cde3069f9c43694af546159aad",
+        "6_final.sdc": "78564e8a3728a235991aeb7b817a75cf9570728fa0a9a513b908d7fd07fa100a",
+        "blocks-bf16-8-8-8-8-0-2-block.sv": "02a7147cd6956e9c703c80908d33c561cdf2541a9500591904776b572abb608a",
+        "blocks-bf16-8-8-8-8-0-2-top.sv": "3bcbd9ace611ed98221667a488240031c69b7649d218ec6040f33365bc82ffed",
+        "blocks-bf16-8-8-8-8-0-2.sv": "6b2f6d323e0169a09cb321fda4489846ab8627c386ba348420bc2ee9707e9943",
+        "MeshBlock.lef": "aec01fae20d052f8e125ab1dc0d2be2af8a196d6b578513b598bee22bd168719",
+        "MeshBlock.lib": "cb5530f81fd36cca7732646d1df2bdf0b9abe165c7a8606e681d55289a276392"
+      },
+      "operands_sha256": "2f4921151867641b2d6bb2939e4a80f3a2ccb2a1ac78ef2ee662523072dd2ea6",
+      "operand_metadata_sha256": "f1efd052ca66c1f1b7bd05e6abceeeda5bb26679615da9d9f07cf085f58b6f3f",
+      "record_sha256": {
+        "MeshBlock.lef": "aec01fae20d052f8e125ab1dc0d2be2af8a196d6b578513b598bee22bd168719",
+        "MeshBlock.lib": "cb5530f81fd36cca7732646d1df2bdf0b9abe165c7a8606e681d55289a276392",
+        "MeshBlock.v": "22c3cc69267098f6795b753646396bfb5fac6ddaca3c39b2d44678c0957a62b1",
+        "block-rtl.sha256": "90b49de36c7200e17c8b3e25d6a3c8b27aca9db23811bee70d265f3850316ae7",
+        "block-point.txt": "831f66985a69ac1b884e7cab44c2480d8635a51676a489fd086bc5bfbdcd2db7",
+        "image-sha256.txt": "4ddd470ed2793978cdcd5a6810f9aac58bf1ea531026310cb65d7bbf8c089e39",
+        "capture-sha256.txt": "7ba47d2c3e2e3998d39e84b6ccf6243212eb9ce9f7390160bb30b8f44cf97005",
+        "timing.json": "8d1aa719de442dcbe1c7826e547b9ef8046cdbfeec698e088c136455325d20af",
+        "timing.json.setup.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "internal.json": "7a6346a1ba31ddee237b02b8d1da778b3b914fe5ab97f1093e1625ff767590ce",
+        "activity.json": "0e534416d183df34c8123a0855eb6e5f95f7b5c3b0f6170535a4498b4449d468",
+        "rtl-preflight.json": "e1684e624f0c838af5fd8daa8fe82bfcde3d120c58b1f257a2cd982c0f147f47",
+        "5_route_drc.rpt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "simulator.txt": "48101062dfdffb5f868f900eced6959928509656e9828d16259654feed5c44e7",
+        "pin-locations.tsv": "2e03cc40d6a2249749547f8b6bd96859207361ec32022cb0dd67a88773ae63e3"
+      },
+      "openroad_version": "26Q4-2853-g93e80ffb10",
+      "simulator_version": "Verilator 5.022 2024-02-24 rev conda-forge build 1",
+      "characterize": "NW_STAGES='elaborate block' physical/openroad/gemmini/run_assembly.sh WORK bf16 8 8 0 2 PERIOD_NS"
+    },
+    {
+      "format": "int8",
+      "rows": 8,
+      "columns": 8,
+      "tile_rows": 1,
+      "tile_columns": 1,
+      "tile_latency": 0,
+      "mac_pipeline_stages": 0,
+      "core_width_um": 395.77,
+      "core_height_um": 394.8,
+      "macro_um": [
+        398.0,
+        398.0
+      ],
+      "core_area_um2": 156250,
+      "cell_area_um2": 78711.3,
+      "route_violations": 0,
+      "setup_slack_ns": 0.00131561,
+      "hold_slack_ns": 0.0687128,
+      "certified_period_ps": 2254,
+      "internal_min_period_ps": 1990,
+      "internal_hold_slack_ns": 0.0687128,
+      "boundary": {
+        "activation": {
+          "clock_to_output_ps_by_load_ff": [
+            [
+              0.36562,
+              471.6
+            ],
+            [
+              1.89543,
+              476.76
+            ],
+            [
+              3.79086,
+              481.8
+            ],
+            [
+              7.58171,
+              490.91
+            ],
+            [
+              15.1634,
+              508.97999999999996
+            ],
+            [
+              30.3269,
+              545.35
+            ],
+            [
+              60.65371,
+              618.09
+            ]
+          ],
+          "common_characterized_load_range_ff": [
+            0.36562,
+            60.65371
+          ],
+          "minimum_clock_to_output_ps": 415.36,
+          "maximum_launch_slew_ps": 141.21,
+          "input_setup_ps": -105.82,
+          "input_hold_ps": 267.48,
+          "input_pin_cap_ff": 4.0186,
+          "outputs_without_clock_arc": 0,
+          "output_pins": 64,
+          "input_pins": 64,
+          "bits": 8
+        },
+        "partial_sum": {
+          "clock_to_output_ps_by_load_ff": [
+            [
+              0.36562,
+              1802.14
+            ],
+            [
+              1.89543,
+              1806.32
+            ],
+            [
+              3.79086,
+              1811.06
+            ],
+            [
+              7.58171,
+              1820.3
+            ],
+            [
+              15.1634,
+              1838.6299999999999
+            ],
+            [
+              30.3269,
+              1875.12
+            ],
+            [
+              60.65371,
+              1947.9599999999998
+            ]
+          ],
+          "common_characterized_load_range_ff": [
+            0.36562,
+            60.65371
+          ],
+          "minimum_clock_to_output_ps": 730.84,
+          "maximum_launch_slew_ps": 141.21,
+          "input_setup_ps": -136.02,
+          "input_hold_ps": 240.07,
+          "input_pin_cap_ff": 10.091,
+          "outputs_without_clock_arc": 0,
+          "output_pins": 256,
+          "input_pins": 256,
+          "bits": 32
+        },
+        "weight": {
+          "clock_to_output_ps_by_load_ff": [
+            [
+              0.36562,
+              681.65
+            ],
+            [
+              1.89543,
+              687.0600000000001
+            ],
+            [
+              3.79086,
+              692.32
+            ],
+            [
+              7.58171,
+              701.5400000000001
+            ],
+            [
+              15.1634,
+              719.58
+            ],
+            [
+              30.3269,
+              755.89
+            ],
+            [
+              60.65371,
+              828.61
+            ]
+          ],
+          "common_characterized_load_range_ff": [
+            0.36562,
+            60.65371
+          ],
+          "minimum_clock_to_output_ps": 468.34999999999997,
+          "maximum_launch_slew_ps": 141.25,
+          "input_setup_ps": -137.53,
+          "input_hold_ps": 238.45,
+          "input_pin_cap_ff": 11.8592,
+          "outputs_without_clock_arc": 0,
+          "output_pins": 256,
+          "input_pins": 256,
+          "bits": 32
+        },
+        "control": {
+          "clock_to_output_ps_by_load_ff": [
+            [
+              0.36562,
+              538.1700000000001
+            ],
+            [
+              1.89543,
+              542.3599999999999
+            ],
+            [
+              3.79086,
+              547.08
+            ],
+            [
+              7.58171,
+              556.3000000000001
+            ],
+            [
+              15.1634,
+              574.62
+            ],
+            [
+              30.3269,
+              611.12
+            ],
+            [
+              60.65371,
+              683.9499999999999
+            ]
+          ],
+          "common_characterized_load_range_ff": [
+            0.36562,
+            60.65371
+          ],
+          "minimum_clock_to_output_ps": 373.07,
+          "maximum_launch_slew_ps": 141.21,
+          "input_setup_ps": 79.86,
+          "input_hold_ps": 262.04,
+          "input_pin_cap_ff": 16.8471,
+          "outputs_without_clock_arc": 0,
+          "output_pins": 80,
+          "input_pins": 80
+        }
+      },
+      "clock_pin_cap_ff": 22.7543,
+      "measured": {
+        "real": {
+          "energy_pj_per_mac": 1.13631764859375,
+          "weight_shift_pj_per_write": 0.10949456546874997,
+          "weight_shift_internal_pj_per_write": 0.06908157812499996,
+          "idle_pj_per_cycle": 53.798663590000004,
+          "leakage_w": 0.0015523675,
+          "internal_pj_per_mac": 0.55187869296875,
+          "idle_internal_pj_per_cycle": 42.545433349999996,
+          "cases": 4,
+          "outputs_checked": 4096
+        },
+        "random": {
+          "energy_pj_per_mac": 1.2159058603125,
+          "weight_shift_pj_per_write": 0.11019207281249996,
+          "weight_shift_internal_pj_per_write": 0.06974016874999997,
+          "idle_pj_per_cycle": 53.79911439,
+          "leakage_w": 0.00154919,
+          "internal_pj_per_mac": 0.59396509921875,
+          "idle_internal_pj_per_cycle": 42.54588415,
+          "cases": 4,
+          "outputs_checked": 4096
+        }
+      },
+      "boundary_toggles": {
+        "real": {
+          "activation_bits": 3.8818359375,
+          "weight_bits": 15.9921875,
+          "partial_sum_bits_by_depth": {
+            "8": 15.580078125,
+            "16": 14.94189453125,
+            "24": 15.14111328125,
+            "32": 14.79345703125,
+            "40": 14.52197265625,
+            "48": 14.86181640625,
+            "56": 14.80615234375
+          }
+        },
+        "random": {
+          "activation_bits": 3.9873046875,
+          "weight_bits": 15.9921875,
+          "partial_sum_bits_by_depth": {
+            "8": 16.1220703125,
+            "16": 15.99755859375,
+            "24": 15.8251953125,
+            "32": 15.7900390625,
+            "40": 15.8857421875,
+            "48": 15.68505859375,
+            "56": 15.99609375,
+            "64": 15.9990234375,
+            "72": 15.97607421875,
+            "80": 15.99462890625,
+            "88": 16.0673828125,
+            "96": 16.03515625,
+            "104": 16.07568359375,
+            "112": 15.85009765625,
+            "120": 16.03125,
+            "128": 16.1552734375
+          }
+        },
+        "source": "Periodic transitions in recorded block operands; depth samples continue the captured projections or the random distribution. All samples start at zero incoming partial sum."
+      },
+      "assembly": {
+        "channel_um": 15.0,
+        "output_bits_per_column": 42,
+        "edge_register_area_um2": 4.522,
+        "edge_register_clock_pj": 0.0011490801300000002,
+        "source": "physical/openroad/gemmini/make_assembly_config.py channel; Nangate45 DFF_X1 area and CK pin capacitance at 1.1 V (clock-pin charge only)"
+      },
+      "sha256": {
+        "NangateOpenCellLibrary_typical.lib": "8d540a4d4cf6d09d27c87ad067857a9c0c2eeb023ab7a56e058cd3113db4e9b1",
+        "6_final.v": "35a78881ef6d4c1e62524b3633194d22bc0edb2255fcba9700bb52335d2ebe45",
+        "6_final.spef": "e1a212cbef9f4440adba3095630ca47c71d39b870a4df567766a8a5544ab699a",
+        "6_final.sdc": "c57beb27ed7141490eafad3547519749db2439554969e76583b99d9577f1a57c",
+        "blocks-int8-8-8-8-8-0-0-block.sv": "4e51aa6ccc4801f39f84891467542327eab32a4807495b30b7ecb4f4dd5251d0",
+        "blocks-int8-8-8-8-8-0-0-top.sv": "aede59a7e8d308ee7f01905eb8e18979600a6c9f08e3e11faf8cd975e3895343",
+        "blocks-int8-8-8-8-8-0-0.sv": "2087a92df91daef17d7627fcf4c53928b353d2e16fcefb8f49d47148259ddcff",
+        "MeshBlock.lef": "38fed6fd0adf7fcc3b6b8ce94ef9e91dbecec906d11f92901bff685e484bb7ab",
+        "MeshBlock.lib": "de9edd8d4f7363ab3130145c4e98327ca1052acf3cc4a3fe726156832608dd42"
+      },
+      "operands_sha256": "2f4921151867641b2d6bb2939e4a80f3a2ccb2a1ac78ef2ee662523072dd2ea6",
+      "operand_metadata_sha256": "f1efd052ca66c1f1b7bd05e6abceeeda5bb26679615da9d9f07cf085f58b6f3f",
+      "record_sha256": {
+        "MeshBlock.lef": "38fed6fd0adf7fcc3b6b8ce94ef9e91dbecec906d11f92901bff685e484bb7ab",
+        "MeshBlock.lib": "de9edd8d4f7363ab3130145c4e98327ca1052acf3cc4a3fe726156832608dd42",
+        "MeshBlock.v": "35a78881ef6d4c1e62524b3633194d22bc0edb2255fcba9700bb52335d2ebe45",
+        "block-rtl.sha256": "f6ece18f15d0d06b8d5c59ad297301b876215a764e4686c9c0e0ff6de98f23b9",
+        "block-point.txt": "edd25544336e29e5955b77e085017d848d298925dc90336d3187ccb9801d828a",
+        "image-sha256.txt": "4ddd470ed2793978cdcd5a6810f9aac58bf1ea531026310cb65d7bbf8c089e39",
+        "capture-sha256.txt": "7ba47d2c3e2e3998d39e84b6ccf6243212eb9ce9f7390160bb30b8f44cf97005",
+        "timing.json": "14530568bf33f1ef561859651f2ab80bbcca2bb62280ff71455c169aba94c293",
+        "timing.json.setup.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "internal.json": "0417b0f91dc23e33415f278e55995608200ca4f3e62e90ae4cbce5d448229183",
+        "activity.json": "e441ffd30cd107290286cc9b6eaf7d571b0c063a22da4a6b4d209511aeee99dd",
+        "rtl-preflight.json": "9e6e09094b66851670456e101ecffce020a72a476bb9dda4299fe2d36b6fdd9a",
+        "5_route_drc.rpt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "simulator.txt": "48101062dfdffb5f868f900eced6959928509656e9828d16259654feed5c44e7",
+        "pin-locations.tsv": "e1a1cc747db7d03d319fbc268a8181671b6c891bb8586e392000213ea6d2f76e"
+      },
+      "openroad_version": "26Q4-2853-g93e80ffb10",
+      "simulator_version": "Verilator 5.022 2024-02-24 rev conda-forge build 1",
+      "characterize": "NW_STAGES='elaborate block' physical/openroad/gemmini/run_assembly.sh WORK int8 8 8 0 0 PERIOD_NS"
+    }
+  ]
+}

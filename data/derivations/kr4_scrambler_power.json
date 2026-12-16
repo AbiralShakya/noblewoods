@@ -1,0 +1,15 @@
+{
+  "technology": "Nangate45",
+  "method": "OpenROAD post-route timing and matched annotated gate-level activity",
+  "scope": "Four-lane Clause 82 scrambler and descrambler at the MAC word rate. Power includes their mapped clock tree. Other endpoint components and the channel are outside this scope.",
+  "modes": {
+    "idle": {
+      "power_w": 0.002427169122,
+      "report_sha256": "c8ec6343a749112f9e771c91ce8f5c064511d38d6cbea78c04181008bc2ca638"
+    },
+    "active": {
+      "power_w": 0.003127410542,
+      "report_sha256": "9cba2437c177a953bea18f71f0f70f58582b7edc21047270727bc4e65be7f122"
+    }
+  }
+}

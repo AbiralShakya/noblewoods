@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
+from math import fsum
 from typing import Any
 
-from noblewoods.clock_domains import charges, link_handoffs
+from noblewoods.clock_domains import link_handoff_charges, link_handoffs
 from noblewoods.fixed_plan import product_pricing
 from noblewoods.marginal_trace import total, tracing
-from noblewoods.backends import register_backend
+from noblewoods.backends import _register_native_collective
 from noblewoods.backends.builtin import default_dims, ring_sent_bytes
 from noblewoods.evaluate import BITS_PER_BYTE, INTERCONNECT, PJ, US, _REL_TOL, resolved_interconnect
 from noblewoods.fabric_collectives import POINT_TO_POINT_ROUNDS, LinkCost
@@ -102,20 +103,28 @@ def _round_cost(paths, payload: float, ic: Interconnect, edge_costs=None):
     for route in paths:
         for hop, edge in enumerate(route):
             directed_payloads[hop][edge] += payload
+    windows = {}
     if edge_costs:
-        elapsed = sum(max(phase_times([(edge_costs[edge], amount) for edge, amount in phase.items()]))
-                      for phase in directed_payloads.values())
+        for hop, phase in directed_payloads.items():
+            directed = []
+            times = phase_times([(edge_costs[edge], amount) for edge, amount in phase.items()], directed=directed)
+            windows[hop] = (max(times), dict(zip(phase, directed, strict=True)))
+        elapsed = sum(seconds for seconds, _ in windows.values())
         priced = [(edge_costs[edge], amount) for phase in directed_payloads.values() for edge, amount in phase.items()]
         return (elapsed, sum(amount for _, amount in priced),
                 sum(amount * row["energy_pj_per_bit"] for row, amount in priced),
-                sum(amount * row["endpoint_energy_pj_per_bit"] for row, amount in priced), len(directed_payloads))
+                sum(amount * row["endpoint_energy_pj_per_bit"] for row, amount in priced), windows)
     latency = ic.latency_us * US
+    for hop, phase in directed_payloads.items():
+        occupied = {edge: amount / ic.link_bandwidth_bytes_per_s for edge, amount in phase.items()}
+        windows[hop] = (latency + max(occupied.values()),
+                        {edge: (latency + seconds, seconds, latency + seconds)
+                         for edge, seconds in occupied.items()})
     return (
-        total(latency + max(phase.values()) / ic.link_bandwidth_bytes_per_s
-            for phase in directed_payloads.values()),
+        total(seconds for seconds, _ in windows.values()),
         sum(sum(phase.values()) for phase in directed_payloads.values()),
         None, None,
-        len(directed_payloads),
+        windows,
     )
 
 
@@ -123,22 +132,24 @@ def _routed_round(paths, payload: float, ic: Interconnect, edge_costs=None):
     return _round_cost(paths, payload, ic, edge_costs)[:4]
 
 
-def _clock_hops(hw, link, paths, chunk, rounds, ranks):
+def _clock_hops(hw, link, paths, chunk, rounds, ranks, carrier_windows=None):
     if hw is None or not hw.meta.get("_clock_bridges"):
         return ()
-    windows = defaultdict(lambda: defaultdict(Counter))
+    if carrier_windows is None:
+        carrier_windows = _round_cost(paths, chunk, resolved_interconnect(hw))[-1]
+    windows = defaultdict(list)
     for path in paths:
         for hop, (sender, receiver) in enumerate(path):
-            windows[hop][sender].update(link_handoffs(hw, link, outgoing=chunk, include_bank=hop == 0))
-            windows[hop][receiver].update(link_handoffs(hw, link, incoming=chunk, include_bank=hop + 1 == len(path)))
+            launch = link_handoffs(hw, link, outgoing=chunk, include_bank=hop == 0, directed=True)
+            capture = link_handoffs(hw, link, incoming=chunk, include_bank=hop + 1 == len(path), directed=True)
+            windows[hop].append((sender, launch, receiver, capture, chunk))
     busy, energy = Counter(), Counter()
-    for endpoints in windows.values():
-        phases = defaultdict(float)
-        for work in endpoints.values():
-            for component, (seconds, joules) in charges(hw, work).items():
-                phases[component] = max(phases[component], seconds)
-                energy[component] += joules
-        busy.update(phases)
+    for hop, routes in windows.items():
+        seconds, directed = carrier_windows[hop]
+        delays, by_rank, _ = link_handoff_charges(hw, routes, directed, phase_seconds=seconds)
+        busy.update(delays)
+        for components in by_rank.values():
+            energy.update(components)
     return tuple(LinkCost(component, seconds * rounds, float(), energy[component] * rounds / ranks)
                  for component, seconds in busy.items())
 
@@ -177,10 +188,10 @@ class RoutedMeshCollective:
             rounds = round(per_rank / chunk)
             label = "mesh_tensor_collective"
         paths = [group.path(*pair) for pair in pairs]
-        duration, traffic, energy, endpoint, phases = _round_cost(paths, chunk, interconnect, self.edge_costs)
-        clock = _clock_hops(self.hardware, interconnect.link, paths, chunk, rounds, group.tp)
+        duration, traffic, energy, endpoint, windows = _round_cost(paths, chunk, interconnect, self.edge_costs)
+        clock = _clock_hops(self.hardware, interconnect.link, paths, chunk, rounds, group.tp, windows)
         seconds, wire = rounds * duration, rounds * traffic
-        traversals = rounds * phases
+        traversals = rounds * len(windows)
         per_rank_wire = wire / group.tp
         if energy is not None and interconnect.energy_pj_per_bit is not None:
             scale = rounds * BITS_PER_BYTE * PJ / group.tp
@@ -322,7 +333,7 @@ def _evaluate_stages(hw, source, scenario, stages, placement, options, layout, e
     config = hw.system.collective_hierarchy
     named = bool(config.get("levels"))
     if not named:
-        register_backend("collective", _BACKEND, RoutedMeshCollective)
+        _register_native_collective(_BACKEND, RoutedMeshCollective)
     backends = {**(options.get("backends") or {}), "collective": hw.meta["backends"]["collective"] if named else _BACKEND}
     from noblewoods.mappers.rank_execution import pipeline_context, validate_pipeline_storage
 
@@ -407,8 +418,12 @@ def _physical_stage_paths(stage, index, layout, link, edge_costs):
                 phases[hop][edge] += chunk
         for phase in phases.values():
             phase_watts = Counter()
+            from noblewoods.ethernet import serialization_seconds
+
             times = (phase_times([(edge_costs[edge], amount) for edge, amount in phase.items()]) if edge_costs else
-                     [link.latency_us * US + amount / link.link_bandwidth_bytes_per_s for amount in phase.values()])
+                     [link.latency_us * US + serialization_seconds(
+                         amount, link.link_bandwidth_bytes_per_s, link.ethernet,
+                         endpoint_rate=link.endpoint_bytes_per_s) for amount in phase.values()])
             for ((left, right), amount), seconds in zip(phase.items(), times):
                 source, destination = _node(left), _node(right)
                 key = f"mesh_{kind}:{source}>{destination}"
@@ -549,7 +564,7 @@ def _aggregate(workloads, reports, layout, link, edge_costs, package):
             timing[term] += seconds
         stage_energy = float()
         for term, joules in (report.energy_by_component or {}).items():
-            if term.startswith("static") and not installed and term != "static:package_network":
+            if term.startswith(("static", "clock:")) and not installed and term != "static:package_network":
                 joules *= latency / report.step_time_s
             energy[term] += joules * layout.tp
             stage_energy += joules * layout.tp
@@ -564,6 +579,23 @@ def _aggregate(workloads, reports, layout, link, edge_costs, package):
                        "placement": [{"tensor": row.tensor, "class": row.cls, "tier": row.level,
                                       "bytes": row.bytes} for row in report.residency if not row.is_transient]})
     return stages, dict(timing), dict(energy), paths, installed
+
+
+def _serial_boundaries(hw, options, reports, layout):
+    """Partition control and boundary hand-offs of one microbatch crossing the stages in order."""
+    from noblewoods.pipeline_design import boundary_row, boundary_signal, partition_control
+
+    control = partition_control(reports) if layout.pp > 1 else None
+    handoffs = []
+    for index in range(layout.pp - 1):
+        send = next((record.time_s for record in reports[index].ops if record.name == "pp.send"), None)
+        receive = next((record.time_s for record in reports[index + 1].ops if record.name == "pp.receive"), None)
+        span = None if send is None or receive is None else send + receive
+        handoffs.append(boundary_row(
+            f"stage {index} → stage {index + 1} activation", 1, layout.tp, span,
+            boundary_signal(hw, options, reports[index]),
+            [] if span is not None else [f"pipeline stage {index}: boundary send"]))
+    return control, handoffs
 
 
 def evaluate_routed_pipeline(hw: HardwareSpec, source: ModelSource, scenario: Scenario,
@@ -583,6 +615,12 @@ def evaluate_routed_pipeline(hw: HardwareSpec, source: ModelSource, scenario: Sc
     return evaluate_routed_call(hw, source, scenario, options, placement, detail=detail,
                                 profile_observer=profile_observer, residence=residence,
                                 residence_scenarios=residence_scenarios)
+
+
+def _response_times(response, interval):
+    """Keep host occupancy after the final output out of first-token latency."""
+    return {"request_latency_s": response, "service_interval_s": interval,
+            **({"completion_latency_s": response} if response < interval else {})}
 
 
 def evaluate_routed_call(hw, source, scenario, options, placement, *, detail=False, profile_observer=None,
@@ -620,7 +658,31 @@ def evaluate_routed_call(hw, source, scenario, options, placement, *, detail=Fal
         profile_observer(workloads, reports)
     c = [stage["constraints"] for stage in stages]
     unchecked = {f"stage {index}": decisions for index, row in enumerate(c) if (decisions := active_constraints(row))}
-    elapsed = total(stage["seconds"] for stage in stages)
+    from noblewoods.pipeline_design import _DECLARED_SIGNAL, annotate_partition_control
+
+    elapsed = uncontrolled = total(stage["seconds"] for stage in stages)
+    control, handoffs = _serial_boundaries(hw, options, reports, layout)
+    # One microbatch crosses the partitions in order, so each partition's call control and each declared
+    # boundary signal lies on the request's path. Every assigned rank stays powered meanwhile.
+    if control is not None:
+        # The host submits each partition's call from its start; hidden submission time delays only a later
+        # partition that needs the host before it is free.
+        clock = host_free = 0.0
+        for index, (row, stage) in enumerate(zip(control, stages)):
+            start = max(clock, host_free)
+            host_free = start + row["host_s"]
+            clock = start + row["exposed_s"] + stage["seconds"]
+            if index < len(handoffs) and handoffs[index].get("signal") == _DECLARED_SIGNAL:
+                clock += handoffs[index]["signal_s"]
+        # Responses complete at the last partition; a host still submitting holds back the next request.
+        response, elapsed = clock, max(clock, host_free)
+    else:
+        elapsed += fsum(row["signal_s"] for row in handoffs if row.get("signal") == _DECLARED_SIGNAL)
+        response = elapsed
+    if elapsed > uncontrolled:
+        for term in energy:
+            if term.startswith(("static", "clock:")):
+                energy[term] *= elapsed / uncontrolled
     missing = sorted({path for report in reports for path in report.metric_coverage.get("step_energy", ())})
     joules = None if missing else sum(energy.values())
     active = layout.tp * layout.pp
@@ -632,13 +694,17 @@ def evaluate_routed_call(hw, source, scenario, options, placement, *, detail=Fal
         resident[tier] = used["resident_bytes_by_class"].get(tier, {})
     stage_fail = any(report.feasible is False for report in reports)
     nominal = all(report.feasible is True for report in reports)
-    thermal_scope = "The joint pipeline needs a colocated schedule, routed transfer and idle heat map."
-    feasible = False if stage_fail else None
+    from noblewoods.serving_thermal import assumed_boundary
+    from noblewoods.thermal import sram_temperature_status
+
+    thermal_scope = "Colocated schedule, routed transfer and idle heat are not solved jointly."
+    qualification = sram_temperature_status(report.thermal_detail for report in reports)
+    feasible = False if stage_fail else True if nominal else None
     reasons = [f"stage {i}: {reason}" for i, report in enumerate(reports) for reason in report.infeasibility_reasons]
     output = reports[-1].tokens_per_step
     constraints = {
-        "feasible": feasible, "infeasibility_reasons": reasons, "warnings": reasons,
-        "thermal": {"model": "hotspot", "status": "unqualified routed schedule", "reason": thermal_scope},
+        "feasible": feasible, "infeasibility_reasons": reasons, "warnings": reasons, **qualification,
+        "thermal": assumed_boundary(thermal_scope, [report.thermal_detail for report in reports]),
         "stage_constraints": stages, "path_costs": paths,
         "memory_completion": completion_summary(report.memory_completion for report in reports),
         "capacity_bytes": widest, "resident_bytes_by_class": resident, "resident_bytes_by_role": {},
@@ -669,16 +735,12 @@ def evaluate_routed_call(hw, source, scenario, options, placement, *, detail=Fal
             stage["ranks"] = [_physical_rank(hw, layout, rank) for rank in stage["ranks"]]
     from noblewoods.fixed_operation_time import aggregate
 
-    fixed = aggregate((1, report.fixed_operation_time) for report in reports)
-    if fixed and layout.pp > 1:
-        fixed["kernel_handoff"]["missing"].append("routed_pipeline.activation_transfer_visibility")
-        fixed["kernel_handoff"]["status"] = "incomplete"
-        dispatch = fixed["launch_dispatch"]
-        if any(row["style"] in {"host_launched", "on_chip_sequencer"} and row["status"] == "charged"
-               for row in dispatch["call_models"]):
-            dispatch["status"] = "incomplete"
-            dispatch["missing"].append("routed_pipeline.cross_partition_dispatch")
-            dispatch["scope"] = "Dispatch uses a separate queue per routed partition."
+    fixed = aggregate(((1, report.fixed_operation_time) for report in reports), handoffs=handoffs)
+    if fixed:
+        annotate_partition_control(
+            fixed["launch_dispatch"], control, response, uncontrolled, interval=elapsed,
+            scope="Dispatch uses a separate queue per routed partition. The serial request charges each partition's "
+                  "call control once after its input deposit, and the next request waits for the shared host.")
     summary = {**_summary(source, scenario, hw.system.chips, reports[-1]),
                "parallelism": {"tp": layout.tp, "pp": layout.pp, "ep": _PAR.ep, "dp": _PAR.dp,
                                "microbatches": _PAR.microbatches}, "active_ranks": active}
@@ -688,9 +750,9 @@ def evaluate_routed_call(hw, source, scenario, options, placement, *, detail=Fal
                 _node(rank) for index in range(layout.pp) for rank in layout.ranks(index)])},
         "kind": "inference", "workload": summary, "fixed_operation_time": fixed,
         "results": {
-            "feasible": feasible, "metrics_scope": "unqualified thermal schedule",
-            "nominal_tokens_per_s": output / elapsed if nominal else None,
-            "nominal_tokens_per_j": output / joules if nominal and joules else None,
+            "feasible": feasible, **qualification,
+            "metrics_scope": ("unqualified SRAM temperature" if qualification else
+                              "assumed package boundary" if feasible else "nominal counterfactual"),
             "energy_scope": "installed ranks over each scheduled stage" if installed else "assigned ranks over the request",
             **({"unchecked_constraints": unchecked} if unchecked else {}),
             "tokens_per_step_system": output, "step_time_s": elapsed, "system_energy_j": joules,
@@ -699,11 +761,11 @@ def evaluate_routed_call(hw, source, scenario, options, placement, *, detail=Fal
             "tokens_per_j": output / joules if feasible and joules is not None and float(joules) else None,
             "pipeline": {"pp": layout.pp, "mesh_dims": layout.dims,
                          "slowest_stage_time_s": max(stage["seconds"] for stage in stages),
-                         "request_latency_s": elapsed,
+                         **_response_times(response, elapsed),
                          "scope": "single-microbatch request with causal, serial pipeline stages"},
         },
         "constraints": constraints,
-        "latency": {"ttft_s": elapsed, "tpot_s": elapsed if scenario.phase == "decode" else None,
+        "latency": {"ttft_s": response, "tpot_s": elapsed if scenario.phase == "decode" else None,
                     "scope": "One isolated batch across physically routed pipeline stages."},
         "assumptions": [
             "Ranks forwarding packets are inside the reserved stage rows. Routes synchronize between physical hops.",

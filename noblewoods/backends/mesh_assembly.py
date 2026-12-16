@@ -36,6 +36,11 @@ VERTICAL_LAYER = "M6"
 CLOCK_LAYER = "M7"
 SITE_WIDTH_UM = 0.19
 ROW_HEIGHT_UM = 1.4
+# Floorplan inputs of the OpenROAD mesh assembly flow (physical/openroad/gemmini/make_assembly_config.py):
+# the routing channel between block macros, the core margin around the grid, and the die edge.
+CHANNEL_UM = 15.0
+MARGIN_UM = 40.0
+DIE_EDGE_UM = 9.8
 HALF = 0.5  # supply energy per transition of a full-swing node, in units of C V^2
 
 
@@ -191,10 +196,10 @@ def compose(block: dict, rows: int, columns: int, *, stimulus: str = "real", tec
     grid_rows, grid_columns = _check_block(block, rows, columns)
     blocks = grid_rows * grid_columns
     assembly = block["assembly"]
-    missing = [key for key in ("channel_um", "margin_um") if key not in assembly]
-    if missing:
-        raise ValueError(f"block assembly: record the routed {', '.join(missing)} of the OpenROAD assembly")
-    channel, margin = assembly["channel_um"], assembly["margin_um"]
+    if "channel_um" not in assembly:
+        raise ValueError("block assembly: record the routed channel_um of the OpenROAD assembly")
+    # A record without its own margin was assembled with the flow's core margin.
+    channel, margin = assembly["channel_um"], assembly.get("margin_um", MARGIN_UM)
     width, height = block["core_width_um"], block["core_height_um"]
     if "macro_um" in block:
         width, height = block["macro_um"]
@@ -259,6 +264,12 @@ def compose(block: dict, rows: int, columns: int, *, stimulus: str = "real", tec
         "energy_pj_per_mac": measured["energy_pj_per_mac"] + (activation_pj + partial_pj) / macs,
         "weight_shift_pj_per_write": measured["weight_shift_pj_per_write"] + shift_pj / macs,
         "idle_pj_per_cycle": blocks * measured["idle_pj_per_cycle"] + clock["pj_per_cycle"] + edge_clock_pj,
+        # The temperature-dependent portion comes from the routed blocks. The analytical top-level tree and
+        # edge-register clock-pin estimate retain their nominal energy; they have no routed internal capture.
+        "internal_pj_per_mac": measured.get("internal_pj_per_mac"),
+        "weight_shift_internal_pj_per_write": measured.get("weight_shift_internal_pj_per_write"),
+        "idle_internal_pj_per_cycle": (None if measured.get("idle_internal_pj_per_cycle") is None else
+                                       blocks * measured["idle_internal_pj_per_cycle"]),
         "leakage_w": blocks * measured["leakage_w"] + clock["leakage_w"],
         "wires": wires, "clock_tree": clock,
         "power_grid": {"ir_drop_mv": None,

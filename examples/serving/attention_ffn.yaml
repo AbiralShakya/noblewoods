@@ -25,7 +25,48 @@ stages:
     partition: ffn
     workload: *transformer
 links:
-  residual_fabric: {attachment: scaleup_board, lanes: 8, lane_gbps: 45, length_mm: 100}
+  residual_fabric:
+    attachment: scaleup_board_40g_kr4
+    lanes: 4
+    lane_gbps: 10
+    length_mm: 100
+    endpoint_characterization:
+      actual_endpoint_latency_ns:
+        value: 38.4
+        basis: registered_design
+        source: '40GBASE-KR4 registered endpoint design and tagged cycle schedule in physical/openroad/ethernet/README.md.'
+        scope: >-
+          Hypothetical one-way design assuming a trained, equal-lane link at 10.3125 GBd with Clause 74 FEC disabled.
+          Three 6.4 ns registered stages at each endpoint. Serialization, channel flight,
+          client DMA and client tail are separate. Physical endpoint timing is unmeasured.
+      client_dma_latency_ns:
+        value: 2.0
+        basis: ready_client_bridge
+        source: 'Nangate45 OpenROAD routed characterization and RTL beat timing in physical/openroad/ethernet/README.md.'
+        scope: 'One 1 ns registered beat stage at each end of the one-way KR4 link, from DMA to TX packetization and
+          from RX frame release to DMA. Covers accepted-beat startup. Frame service, wire time and aggregate intake are separate.'
+      endpoint_bytes_per_s:
+        value: 64000000000
+        basis: ready_client_bridge
+        source: Nangate45 OpenROAD routed client bridge and RTL beat timing in physical/openroad/ethernet/README.md.
+        scope: >-
+          One independent full-duplex bridge per installed KR4 port, accepting one 64-byte beat each 1 ns
+          cycle per direction when ready (64 bytes / 1 ns = 64000000000 bytes/s). This is the
+          raw bridge intake capacity. Frame boundaries, wire framing and downstream memory or compute
+          service have separate timing.
+      client_tail_latency_ns:
+        value: 3.2
+        basis: xlgmii_transfer_budget
+        source: >-
+          IEEE Std 802.3-2015 §§81.1.3 and 81.1.6
+          (https://www.onetel.de/wp-content/uploads/2016/11/802.3-2015_SECTION6.pdf#page=101)
+          specify the 64-bit 40 Gb/s XLGMII.
+          One transfer takes 64 bits / (40 bits/ns) = 1.6 ns. The model budgets one
+          transfer period at each end for a total of 3.2 ns.
+        scope: >-
+          Nominal one-way allowance for two XLGMII transfer periods. Client
+          packetization, frame release and local delivery remain uncharacterized.
+          Frame serialization, PHY latency, flight and DMA startup are separate.
 transfers:
   - {from: attend, to: expand, tensor: activation, link: residual_fabric}
   - {from: expand, to: attend, tensor: activation, link: residual_fabric}

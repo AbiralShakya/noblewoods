@@ -1,0 +1,700 @@
+{
+  "generator": "https://github.com/ucb-bar/gemmini",
+  "generator_commit": "8c3f9923a44a2fe2c7930587be297d6d4f8c09ca",
+  "chipyard_commit": "157dd69e49b9866be2bf8db390ee78bc38cd4438",
+  "platform": "nangate45",
+  "corner": "TypTyp, 1.10 V, 25 C",
+  "orfs_oci_digest": "sha256:be5461e2aef206922b50193c3535e5812fd91677cacd758efebec71072d9e094",
+  "boundary": "Weight-stationary 4x4 mesh with one PE per tile, at full occupancy and stationary weights.",
+  "activity": "Zero-delay gate VCD, extracted OpenRCX SPEF, four seeded uniform operand windows per format.",
+  "comparisons": {
+    "int8": {
+      "gemmini": {
+        "placed_core_mm2": 0.034409800000000004,
+        "standard_cells_mm2": 0.019973900000000003,
+        "certified_period_ps": 2054,
+        "fmax_ghz": 0.48685491723466406,
+        "setup_slack_ns": 0.000320188,
+        "hold_slack_ns": 0.0770907,
+        "route_drc_violations": 0,
+        "setup_check_findings": 0,
+        "dynamic_pj_per_mac": 2.057425686875,
+        "leakage_w": 0.00044560325,
+        "rtl_outputs_checked": 2048,
+        "routed_outputs_checked": 2048,
+        "cases": [
+          {
+            "outputs_checked": 512,
+            "mismatches": 0,
+            "period_ps": 2054,
+            "stimulus": {
+              "fmt": "int8",
+              "rows": 4,
+              "cols": 4,
+              "data": "random",
+              "case": 0,
+              "mode": "stationary",
+              "random": "uniform in [-1,1) rounded to format (int8: uniform codes), numpy default_rng(1000+case)",
+              "quantization": "n/a",
+              "ncyc": 145,
+              "dump_start": 11,
+              "dump_end": 132,
+              "window_cycles": 121,
+              "weights_bits": {
+                "ones_fraction": 0.421875,
+                "toggle_rate_per_bit": 0.4583333333333333
+              },
+              "activations_bits": {
+                "ones_fraction": 0.490966796875,
+                "toggle_rate_per_bit": 0.5061515748031497
+              },
+              "tokens_per_tile": [
+                128
+              ]
+            },
+            "useful_macs_per_cycle": 16,
+            "stimulus_sha256": "bc85c5effde9aef2ff4fea8dfd9c0c9167d969cbcbbeb33091913e278c785c57",
+            "power_w": {
+              "total": {
+                "internal_w": 0.00989541,
+                "switching_w": 0.00602576,
+                "leakage_w": 0.000444399,
+                "total_w": 0.0163656
+              },
+              "sequential": {
+                "internal_w": 0.003754,
+                "switching_w": 0.000646913,
+                "leakage_w": 8.00717e-05,
+                "total_w": 0.00448098
+              },
+              "combinational": {
+                "internal_w": 0.00505072,
+                "switching_w": 0.00418304,
+                "leakage_w": 0.000356437,
+                "total_w": 0.0095902
+              },
+              "clock": {
+                "internal_w": 0.00109077,
+                "switching_w": 0.0011958,
+                "leakage_w": 7.88833e-06,
+                "total_w": 0.00229446
+              },
+              "macro": {
+                "internal_w": 0,
+                "switching_w": 0,
+                "leakage_w": 0,
+                "total_w": 0
+              },
+              "pad": {
+                "internal_w": 0,
+                "switching_w": 0,
+                "leakage_w": 0,
+                "total_w": 0
+              }
+            },
+            "vcd_annotation": {
+              "vcd_annotated_pins": 38375,
+              "unannotated_pins": 0,
+              "unannotated_output_pins": 0,
+              "examples": []
+            },
+            "window_cycles": 122,
+            "dynamic_pj_per_mac": 2.0438801987499997
+          },
+          {
+            "outputs_checked": 512,
+            "mismatches": 0,
+            "period_ps": 2054,
+            "stimulus": {
+              "fmt": "int8",
+              "rows": 4,
+              "cols": 4,
+              "data": "random",
+              "case": 1,
+              "mode": "stationary",
+              "random": "uniform in [-1,1) rounded to format (int8: uniform codes), numpy default_rng(1000+case)",
+              "quantization": "n/a",
+              "ncyc": 145,
+              "dump_start": 11,
+              "dump_end": 132,
+              "window_cycles": 121,
+              "weights_bits": {
+                "ones_fraction": 0.4375,
+                "toggle_rate_per_bit": 0.525
+              },
+              "activations_bits": {
+                "ones_fraction": 0.497314453125,
+                "toggle_rate_per_bit": 0.49778543307086615
+              },
+              "tokens_per_tile": [
+                128
+              ]
+            },
+            "useful_macs_per_cycle": 16,
+            "stimulus_sha256": "52b18d00734e3e5d4e74336ddcf1e69c73de99e1a5caffba323717329fd7050c",
+            "power_w": {
+              "total": {
+                "internal_w": 0.00987477,
+                "switching_w": 0.00601298,
+                "leakage_w": 0.000444719,
+                "total_w": 0.0163325
+              },
+              "sequential": {
+                "internal_w": 0.00374547,
+                "switching_w": 0.000640022,
+                "leakage_w": 8.00494e-05,
+                "total_w": 0.00446554
+              },
+              "combinational": {
+                "internal_w": 0.00503863,
+                "switching_w": 0.00417715,
+                "leakage_w": 0.000356779,
+                "total_w": 0.00957255
+              },
+              "clock": {
+                "internal_w": 0.00109077,
+                "switching_w": 0.0011958,
+                "leakage_w": 7.88833e-06,
+                "total_w": 0.00229446
+              },
+              "macro": {
+                "internal_w": 0,
+                "switching_w": 0,
+                "leakage_w": 0,
+                "total_w": 0
+              },
+              "pad": {
+                "internal_w": 0,
+                "switching_w": 0,
+                "leakage_w": 0,
+                "total_w": 0
+              }
+            },
+            "vcd_annotation": {
+              "vcd_annotated_pins": 38375,
+              "unannotated_pins": 0,
+              "unannotated_output_pins": 0,
+              "examples": []
+            },
+            "window_cycles": 122,
+            "dynamic_pj_per_mac": 2.03958990625
+          },
+          {
+            "outputs_checked": 512,
+            "mismatches": 0,
+            "period_ps": 2054,
+            "stimulus": {
+              "fmt": "int8",
+              "rows": 4,
+              "cols": 4,
+              "data": "random",
+              "case": 2,
+              "mode": "stationary",
+              "random": "uniform in [-1,1) rounded to format (int8: uniform codes), numpy default_rng(1000+case)",
+              "quantization": "n/a",
+              "ncyc": 145,
+              "dump_start": 11,
+              "dump_end": 132,
+              "window_cycles": 121,
+              "weights_bits": {
+                "ones_fraction": 0.546875,
+                "toggle_rate_per_bit": 0.5833333333333334
+              },
+              "activations_bits": {
+                "ones_fraction": 0.497802734375,
+                "toggle_rate_per_bit": 0.49286417322834647
+              },
+              "tokens_per_tile": [
+                128
+              ]
+            },
+            "useful_macs_per_cycle": 16,
+            "stimulus_sha256": "c890b8eadbc91bad642ae713d56c2feaf0d88a3ecd189a171b49730cc5a2bb32",
+            "power_w": {
+              "total": {
+                "internal_w": 0.0100609,
+                "switching_w": 0.00616883,
+                "leakage_w": 0.000448187,
+                "total_w": 0.0166779
+              },
+              "sequential": {
+                "internal_w": 0.00375797,
+                "switching_w": 0.000647395,
+                "leakage_w": 8.01171e-05,
+                "total_w": 0.00448548
+              },
+              "combinational": {
+                "internal_w": 0.00521221,
+                "switching_w": 0.00432563,
+                "leakage_w": 0.000360181,
+                "total_w": 0.00989802
+              },
+              "clock": {
+                "internal_w": 0.00109077,
+                "switching_w": 0.0011958,
+                "leakage_w": 7.88833e-06,
+                "total_w": 0.00229446
+              },
+              "macro": {
+                "internal_w": 0,
+                "switching_w": 0,
+                "leakage_w": 0,
+                "total_w": 0
+              },
+              "pad": {
+                "internal_w": 0,
+                "switching_w": 0,
+                "leakage_w": 0,
+                "total_w": 0
+              }
+            },
+            "vcd_annotation": {
+              "vcd_annotated_pins": 38375,
+              "unannotated_pins": 0,
+              "unannotated_output_pins": 0,
+              "examples": []
+            },
+            "window_cycles": 122,
+            "dynamic_pj_per_mac": 2.08349158875
+          },
+          {
+            "outputs_checked": 512,
+            "mismatches": 0,
+            "period_ps": 2054,
+            "stimulus": {
+              "fmt": "int8",
+              "rows": 4,
+              "cols": 4,
+              "data": "random",
+              "case": 3,
+              "mode": "stationary",
+              "random": "uniform in [-1,1) rounded to format (int8: uniform codes), numpy default_rng(1000+case)",
+              "quantization": "n/a",
+              "ncyc": 145,
+              "dump_start": 11,
+              "dump_end": 132,
+              "window_cycles": 121,
+              "weights_bits": {
+                "ones_fraction": 0.484375,
+                "toggle_rate_per_bit": 0.525
+              },
+              "activations_bits": {
+                "ones_fraction": 0.49560546875,
+                "toggle_rate_per_bit": 0.5066437007874016
+              },
+              "tokens_per_tile": [
+                128
+              ]
+            },
+            "useful_macs_per_cycle": 16,
+            "stimulus_sha256": "ba466dc6dd5b951f9ebf40fee61db2b95af7364688a5bc62cca3fb245de597f0",
+            "power_w": {
+              "total": {
+                "internal_w": 0.00999521,
+                "switching_w": 0.00607288,
+                "leakage_w": 0.000445108,
+                "total_w": 0.0165132
+              },
+              "sequential": {
+                "internal_w": 0.0037842,
+                "switching_w": 0.000664775,
+                "leakage_w": 8.00891e-05,
+                "total_w": 0.00452907
+              },
+              "combinational": {
+                "internal_w": 0.00512031,
+                "switching_w": 0.0042123,
+                "leakage_w": 0.000357128,
+                "total_w": 0.00968974
+              },
+              "clock": {
+                "internal_w": 0.00109077,
+                "switching_w": 0.0011958,
+                "leakage_w": 7.88833e-06,
+                "total_w": 0.00229446
+              },
+              "macro": {
+                "internal_w": 0,
+                "switching_w": 0,
+                "leakage_w": 0,
+                "total_w": 0
+              },
+              "pad": {
+                "internal_w": 0,
+                "switching_w": 0,
+                "leakage_w": 0,
+                "total_w": 0
+              }
+            },
+            "vcd_annotation": {
+              "vcd_annotated_pins": 38375,
+              "unannotated_pins": 0,
+              "unannotated_output_pins": 0,
+              "examples": []
+            },
+            "window_cycles": 122,
+            "dynamic_pj_per_mac": 2.06274105375
+          }
+        ],
+        "artifact_sha256": {
+          "6_final.v": "7f29970115be51069d78be2f34a5da3134ccf9f5dc8e90a355b6558df301cff8",
+          "6_final.spef": "23de64c82a511a8e8ee92a89c90f13995f7a89e6140a6be6d8f3e597ec7905ba",
+          "6_final.sdc": "7895364e907dcd08d05dc7742d74e4eff8f1b73c6678380f116dae879ec6c677",
+          "mesh-int8-4x4.sv": "53aba92868860cadf0e2f3f12376f57a93ddc8aff0ad464fa41165f9097b16ac"
+        }
+      },
+      "product_array": {
+        "design": "sa_int8_4x4",
+        "placed_core_mm2": 0.0343044,
+        "standard_cells_mm2": 0.0179795,
+        "fmax_ghz": 0.6684491978609626,
+        "dynamic_pj_per_mac": 1.8869080725000003,
+        "source": "nangate45_characterization.json"
+      }
+    },
+    "bf16": {
+      "gemmini": {
+        "placed_core_mm2": 0.23914,
+        "standard_cells_mm2": 0.156736,
+        "certified_period_ps": 5460,
+        "fmax_ghz": 0.18315018315018314,
+        "setup_slack_ns": 0.0011724,
+        "hold_slack_ns": 0.0785997,
+        "route_drc_violations": 0,
+        "setup_check_findings": 0,
+        "dynamic_pj_per_mac": 12.21572625,
+        "leakage_w": 0.0039205525,
+        "rtl_outputs_checked": 2048,
+        "routed_outputs_checked": 2048,
+        "cases": [
+          {
+            "outputs_checked": 512,
+            "mismatches": 0,
+            "period_ps": 5460,
+            "stimulus": {
+              "fmt": "bf16",
+              "rows": 4,
+              "cols": 4,
+              "data": "random",
+              "case": 0,
+              "mode": "stationary",
+              "random": "uniform in [-1,1) rounded to format (int8: uniform codes), numpy default_rng(1000+case)",
+              "quantization": "n/a",
+              "ncyc": 145,
+              "dump_start": 11,
+              "dump_end": 132,
+              "window_cycles": 121,
+              "weights_bits": {
+                "ones_fraction": 0.59765625,
+                "toggle_rate_per_bit": 0.375
+              },
+              "activations_bits": {
+                "ones_fraction": 0.6097412109375,
+                "toggle_rate_per_bit": 0.3219734251968504
+              },
+              "tokens_per_tile": [
+                128
+              ]
+            },
+            "useful_macs_per_cycle": 16,
+            "stimulus_sha256": "94874a4420519aeb1801a6c648520f8b120c1cb549e14032716a5f46946c6a47",
+            "power_w": {
+              "total": {
+                "internal_w": 0.0178091,
+                "switching_w": 0.0181526,
+                "leakage_w": 0.00392147,
+                "total_w": 0.0398831
+              },
+              "sequential": {
+                "internal_w": 0.00217379,
+                "switching_w": 0.000135627,
+                "leakage_w": 0.000127136,
+                "total_w": 0.00243656
+              },
+              "combinational": {
+                "internal_w": 0.0149409,
+                "switching_w": 0.0171911,
+                "leakage_w": 0.00378026,
+                "total_w": 0.0359123
+              },
+              "clock": {
+                "internal_w": 0.000694045,
+                "switching_w": 0.000825915,
+                "leakage_w": 1.40184e-05,
+                "total_w": 0.00153398
+              },
+              "macro": {
+                "internal_w": 0,
+                "switching_w": 0,
+                "leakage_w": 0,
+                "total_w": 0
+              },
+              "pad": {
+                "internal_w": 0,
+                "switching_w": 0,
+                "leakage_w": 0,
+                "total_w": 0
+              }
+            },
+            "vcd_annotation": {
+              "vcd_annotated_pins": 429923,
+              "unannotated_pins": 0,
+              "unannotated_output_pins": 0,
+              "examples": []
+            },
+            "window_cycles": 122,
+            "dynamic_pj_per_mac": 12.271930124999999
+          },
+          {
+            "outputs_checked": 512,
+            "mismatches": 0,
+            "period_ps": 5460,
+            "stimulus": {
+              "fmt": "bf16",
+              "rows": 4,
+              "cols": 4,
+              "data": "random",
+              "case": 1,
+              "mode": "stationary",
+              "random": "uniform in [-1,1) rounded to format (int8: uniform codes), numpy default_rng(1000+case)",
+              "quantization": "n/a",
+              "ncyc": 145,
+              "dump_start": 11,
+              "dump_end": 132,
+              "window_cycles": 121,
+              "weights_bits": {
+                "ones_fraction": 0.61328125,
+                "toggle_rate_per_bit": 0.2875
+              },
+              "activations_bits": {
+                "ones_fraction": 0.6131591796875,
+                "toggle_rate_per_bit": 0.31938976377952755
+              },
+              "tokens_per_tile": [
+                128
+              ]
+            },
+            "useful_macs_per_cycle": 16,
+            "stimulus_sha256": "78ba72f0e27705a3dc81eed7b116d67dfa882568a6525e38ef6380d206a67a48",
+            "power_w": {
+              "total": {
+                "internal_w": 0.0179179,
+                "switching_w": 0.0182745,
+                "leakage_w": 0.00392078,
+                "total_w": 0.0401131
+              },
+              "sequential": {
+                "internal_w": 0.00216852,
+                "switching_w": 0.000132567,
+                "leakage_w": 0.000127141,
+                "total_w": 0.00242823
+              },
+              "combinational": {
+                "internal_w": 0.0150552,
+                "switching_w": 0.0173161,
+                "leakage_w": 0.00377958,
+                "total_w": 0.0361508
+              },
+              "clock": {
+                "internal_w": 0.000694045,
+                "switching_w": 0.000825915,
+                "leakage_w": 1.40184e-05,
+                "total_w": 0.00153398
+              },
+              "macro": {
+                "internal_w": 0,
+                "switching_w": 0,
+                "leakage_w": 0,
+                "total_w": 0
+              },
+              "pad": {
+                "internal_w": 0,
+                "switching_w": 0,
+                "leakage_w": 0,
+                "total_w": 0
+              }
+            },
+            "vcd_annotation": {
+              "vcd_annotated_pins": 429923,
+              "unannotated_pins": 0,
+              "unannotated_output_pins": 0,
+              "examples": []
+            },
+            "window_cycles": 122,
+            "dynamic_pj_per_mac": 12.3506565
+          },
+          {
+            "outputs_checked": 512,
+            "mismatches": 0,
+            "period_ps": 5460,
+            "stimulus": {
+              "fmt": "bf16",
+              "rows": 4,
+              "cols": 4,
+              "data": "random",
+              "case": 2,
+              "mode": "stationary",
+              "random": "uniform in [-1,1) rounded to format (int8: uniform codes), numpy default_rng(1000+case)",
+              "quantization": "n/a",
+              "ncyc": 145,
+              "dump_start": 11,
+              "dump_end": 132,
+              "window_cycles": 121,
+              "weights_bits": {
+                "ones_fraction": 0.62890625,
+                "toggle_rate_per_bit": 0.325
+              },
+              "activations_bits": {
+                "ones_fraction": 0.622802734375,
+                "toggle_rate_per_bit": 0.3158218503937008
+              },
+              "tokens_per_tile": [
+                128
+              ]
+            },
+            "useful_macs_per_cycle": 16,
+            "stimulus_sha256": "520686ef517f42aa7fc0fafec2e2e54e29bdbea8cf65769eefead547e579a139",
+            "power_w": {
+              "total": {
+                "internal_w": 0.0172542,
+                "switching_w": 0.017486,
+                "leakage_w": 0.00392131,
+                "total_w": 0.0386615
+              },
+              "sequential": {
+                "internal_w": 0.00217064,
+                "switching_w": 0.000134372,
+                "leakage_w": 0.000127156,
+                "total_w": 0.00243217
+              },
+              "combinational": {
+                "internal_w": 0.0143894,
+                "switching_w": 0.0165258,
+                "leakage_w": 0.00378009,
+                "total_w": 0.0346953
+              },
+              "clock": {
+                "internal_w": 0.000694045,
+                "switching_w": 0.000825915,
+                "leakage_w": 1.40184e-05,
+                "total_w": 0.00153398
+              },
+              "macro": {
+                "internal_w": 0,
+                "switching_w": 0,
+                "leakage_w": 0,
+                "total_w": 0
+              },
+              "pad": {
+                "internal_w": 0,
+                "switching_w": 0,
+                "leakage_w": 0,
+                "total_w": 0
+              }
+            },
+            "vcd_annotation": {
+              "vcd_annotated_pins": 429923,
+              "unannotated_pins": 0,
+              "unannotated_output_pins": 0,
+              "examples": []
+            },
+            "window_cycles": 122,
+            "dynamic_pj_per_mac": 11.85509325
+          },
+          {
+            "outputs_checked": 512,
+            "mismatches": 0,
+            "period_ps": 5460,
+            "stimulus": {
+              "fmt": "bf16",
+              "rows": 4,
+              "cols": 4,
+              "data": "random",
+              "case": 3,
+              "mode": "stationary",
+              "random": "uniform in [-1,1) rounded to format (int8: uniform codes), numpy default_rng(1000+case)",
+              "quantization": "n/a",
+              "ncyc": 145,
+              "dump_start": 11,
+              "dump_end": 132,
+              "window_cycles": 121,
+              "weights_bits": {
+                "ones_fraction": 0.57421875,
+                "toggle_rate_per_bit": 0.35
+              },
+              "activations_bits": {
+                "ones_fraction": 0.6153564453125,
+                "toggle_rate_per_bit": 0.3251722440944882
+              },
+              "tokens_per_tile": [
+                128
+              ]
+            },
+            "useful_macs_per_cycle": 16,
+            "stimulus_sha256": "648b85cee7c2cdfab8f4f32d58c11cb252cfb1f4ba8f4f02f554b795535f9ade",
+            "power_w": {
+              "total": {
+                "internal_w": 0.0179565,
+                "switching_w": 0.0183372,
+                "leakage_w": 0.00391865,
+                "total_w": 0.0402123
+              },
+              "sequential": {
+                "internal_w": 0.0021743,
+                "switching_w": 0.000137057,
+                "leakage_w": 0.000127121,
+                "total_w": 0.00243848
+              },
+              "combinational": {
+                "internal_w": 0.015088,
+                "switching_w": 0.0173743,
+                "leakage_w": 0.00377747,
+                "total_w": 0.0362398
+              },
+              "clock": {
+                "internal_w": 0.000694045,
+                "switching_w": 0.000825915,
+                "leakage_w": 1.40184e-05,
+                "total_w": 0.00153398
+              },
+              "macro": {
+                "internal_w": 0,
+                "switching_w": 0,
+                "leakage_w": 0,
+                "total_w": 0
+              },
+              "pad": {
+                "internal_w": 0,
+                "switching_w": 0,
+                "leakage_w": 0,
+                "total_w": 0
+              }
+            },
+            "vcd_annotation": {
+              "vcd_annotated_pins": 429923,
+              "unannotated_pins": 0,
+              "unannotated_output_pins": 0,
+              "examples": []
+            },
+            "window_cycles": 122,
+            "dynamic_pj_per_mac": 12.385225125
+          }
+        ],
+        "artifact_sha256": {
+          "6_final.v": "602b31d790dc83f87a480809a5275a67ef872e1112730f19142be111f226ac9a",
+          "6_final.spef": "4632a55ca58133a02351d42b54f975c8ffa4af173e43de328821750f1d4575c5",
+          "6_final.sdc": "345412ced7db9014a2cb6382aa3ba444b691e86374f4845444def628e240cfcf",
+          "mesh-bf16-4x4.sv": "d90212dfaba5c6dd20527fdab791877a77c21a562fbdd0bfaedce21a9d96dce7"
+        }
+      },
+      "product_array": {
+        "design": "sa_bf16ma_4x4",
+        "placed_core_mm2": 0.153029,
+        "standard_cells_mm2": 0.0783277,
+        "fmax_ghz": 0.39946312156461716,
+        "dynamic_pj_per_mac": 6.0188217625,
+        "source": "nangate45_characterization.json"
+      }
+    }
+  }
+}

@@ -2,10 +2,18 @@
 
 Noble Woods evaluates how memory, compute and interconnect constrain language-model inference and training. A YAML file describes both the system and the workload. The evaluator reports performance, energy, installed capacity, memory supply and logic intake, the binding limit on each path, and a capital-cost proxy where the model has enough information. The console and the JSON report carry the same results.
 
-Install with Python 3.12 or newer and pip 25.3 or newer and run the checked-in HBM example from the repository root.
+From the repository root, install with Python 3.12 or newer and pip 25.3 or newer. The first example trains a small transformer on a single die with on-die SRAM. It checks the 160 W board limit and uses a first-order power-density screen of 0.5 W/mm².
 
 ```bash
 python -m pip install --build-constraint constraints-accelforge-build.txt .
+noblewoods design examples/design/transformer_training.yaml
+```
+
+For a decode comparison with HBM3, run the following example. Throughput is nominal where endpoint timing is incomplete. The board link uses an engineering estimate for the complete lane power.
+
+The HBM3 example estimates DRAM reads, writes, page activation and precharge, refresh and standby from the Ayna HBM3E-6400 current model. The estimate holds energy per transferred bit constant across pin rates and scales standby with the number of equivalent 32-bit pseudochannels. Refresh follows the operating temperature's refresh rate. The attachment model charges data-pin energy separately. You can supply a device circuit through `asserted` to replace individual estimates.
+
+```bash
 noblewoods design examples/design/hbm_decode.yaml
 ```
 
@@ -123,7 +131,7 @@ noblewoods design examples/design/power_delivery.yaml --json-out power.json
 **Estimate ranges.** Each design reports an optimistic estimate and realistic low and high cases that add first access, fill and drain, hand-off and dispatch time. Language-model examples report tokens/s. Kernel examples report kernel calls/s, and the power delivery example reports its supply grid result. See [estimate ranges](docs/backends/ESTIMATE_RANGES.md).
 
 ```bash
-noblewoods design examples/design/endpoint_range.yaml --json-out range.json
+noblewoods design examples/design/hbm_decode.yaml --json-out range.json
 ```
 
 **Marginal value.** `--marginal` reports how much each installed resource is worth at the captured plan, with the interval over which each gain holds. See [marginal value](docs/backends/MARGINAL_VALUE.md).
@@ -155,44 +163,56 @@ rank call or an expected serving request. Shared and concurrent time
 can appear in multiple subtotals, so the largest subtotal identifies
 the dominant modeled fixed work here. A partial value has unresolved
 stages. Realistic low and high identify the smaller and larger timing
-additions at the optimistic clocks.
+additions at the optimistic clocks. Infeasible cases violate a modeled
+constraint. Unavailable cases have insufficient evidence for a rate.
+For tensors sharing a memory path, the hand-off estimate uses the producer’s
+completion as a conservative release bound. The dependency already delays
+the consumer, so the subtotal is not added again to elapsed time.
 
 Language-model examples report tokens/s. Prefill throughput counts prompt tokens.
 
 | Example | Optimistic tokens/s | Realistic tokens/s | First access (µs) | Fill/drain (µs) | Hand-off (µs) | Dispatch (µs) | Largest known subtotal |
 | --- | ---: | --- | ---: | ---: | ---: | ---: | --- |
-| [Lateral HBM3](examples/design/hbm_decode.yaml) | 553.553 | 553.553 low / 493.987 high | 252.8 partial | 134.1 partial | 135.8 partial | 0 | Memory |
-| [Direct-bonded DRAM](examples/design/direct_dram_decode.yaml) | 340.524 | 340.524 | 112.3 partial | 134.1 partial | 47.2 partial | 0 | Pipeline |
-| [Carrier HBM](examples/design/carrier_hbm_decode.yaml) | 212.895 | 212.895 low / 210.992 high | 37.42 partial | 134.1 partial | 17.36 partial | 0 | Pipeline |
-| [Board LPDDR5 prefill](examples/design/lpddr_prefill.yaml) | 3244.22 | 3244.22 low / 3244.11 high | 20.36 partial | 704.6 partial | 6.334 partial | 0 | Pipeline |
-| [SRAM mesh](examples/design/sram_mesh_decode.yaml) | 2371.82 | 2371.82 | 2.627 partial | 8.4 partial | 2.038 partial | 0 | Pipeline |
-| [Stitched SRAM wafer](examples/design/wafer_decode.yaml) | 75.3969 | 75.3969 | 9.165 partial | 96.15 partial | 5.619 partial | 0 | Pipeline |
-| [Hierarchical package and board links](examples/design/package_scaleup_decode.yaml) | 296.144 | 296.144 low / 279.304 high | 207 partial | 134.1 partial | 103.2 partial | 0 | Memory |
-| [HBM with bank-local staging](examples/design/staged_hbm_decode.yaml) | 213.86 | 213.86 low / 211.913 high | 27.32 partial | 134.1 partial | 7.385 partial | 0 | Pipeline |
-| [Single-lane 100 Gb/s board path](examples/design/endpoint_range.yaml) | 317.54 | 317.54 low / 313.5 high | 29.4 partial | 216.5 partial | 14.87 partial | 0 | Pipeline |
-| [Single-pool decode](examples/serving/decode.yaml) | 130.802 | 130.802 low / 126.461 high | 228.9 partial | 563.1 partial | 103.2 partial | 0 | Pipeline |
-| [Prompt and generation pools](examples/serving/prefill_decode.yaml) | 80.9702 | 80.9702 low / 80.9587 high | 1017 partial | 1.094e+04 partial | 1598 partial | 0 | Pipeline |
-| [HBM attention and SRAM feed-forward pools](examples/serving/attention_ffn.yaml) | 1318.04 | 1318.04 low / 1312.3 high | 45.86 partial | 144.7 partial | 64.13 partial | 0 | Pipeline |
-| [Speculative serving](examples/serving/speculative.yaml) | 76.4077 | 76.4077 low / 76.1581 high | 56.52 partial | 1073 partial | 25.86 partial | 0 | Pipeline |
-| [Opposite-edge HBM floorplan](examples/design/hbm_floorplan_decode.yaml) | 285.924 | 285.924 low / 270.202 high | 252.2 partial | 149.6 partial | 147.9 partial | 0 | Memory |
-| [Opposite-edge HBM with faster on-die bus](examples/design/hbm_floorplan_fast_bus_decode.yaml) | 286.915 | 286.915 low / 271.035 high | 260.5 partial | 149.6 partial | 150.7 partial | 0 | Memory |
-| [Same-edge HBM floorplan](examples/design/hbm_poor_floorplan_decode.yaml) | 196.959 | 196.959 low / 190.143 high | 265 partial | 149.6 partial | 157.4 partial | 0 | Memory |
-| [Same-edge HBM with faster on-die bus](examples/design/hbm_poor_floorplan_fast_bus_decode.yaml) | 218.34 | 218.34 low / 209.025 high | 260.5 partial | 149.6 partial | 150.7 partial | 0 | Memory |
-| [Rank-resolved Mixtral experts](examples/serving/mixtral_experts.yaml) | 72.7862 | 72.7862 | n/a | 484.9 partial | n/a | 0 partial | Pipeline |
-| [128K context serving](examples/serving/long_context_128k.yaml) | 45.1126 | 45.1126 low / 45.0155 high | 112.1 partial | 732.7 partial | 66.51 partial | 0 | Pipeline |
-| [1M context serving](examples/serving/long_context_1m.yaml) | 1.2168 | 1.2168 low / 1.21665 high | 156.3 partial | 6.844e+05 partial | 75.84 partial | 0 | Pipeline |
-| [Mixed prefill and decode](examples/serving/mixed_traffic.yaml) | 563.498 | 563.498 low / 547.449 high | 187.3 partial | 451.2 partial | 110.3 partial | 0 | Pipeline |
-| [Request distribution serving](examples/serving/request_distribution.yaml) | 222.16 | 222.16 low / 221.139 high | 218.2 partial | 562.2 partial | 130.1 partial | 0 | Pipeline |
-| [Two-stage layer pipeline](examples/design/layer_pipeline_decode.yaml) | 670.748 | 670.748 low / 663.937 high | 61.66 partial | 391.6 partial | 32.61 partial | 0 | Pipeline |
-| [LPDDR5 controller prefill](examples/design/lpddr_controller.yaml) | 3244.22 | 3244.22 low / 3244.11 high | 20.36 partial | 704.6 partial | 6.334 partial | 0 | Pipeline |
-| [Serial dense training](examples/design/transformer_training.yaml) | 5426.03 | 5426.03 | 1.979 | 53.31 partial | 0.1844 partial | 0 | Pipeline |
-| [Inkling-2-Mini decode](examples/design/inkling_2_mini_decode.yaml) | 157.445 | 157.445 low / 152.162 high | 225.2 partial | 703.7 partial | 78.24 partial | 0 | Pipeline |
-| [Inkling-2-Mini prefill](examples/design/inkling_2_mini_prefill.yaml) | 615.927 | 615.927 low / 615.891 high | 327.2 partial | 7625 partial | 92.13 partial | 0 | Pipeline |
-| [Qwen3-8B decode](examples/design/qwen3_8b_decode.yaml) | 156.004 | 156.004 low / 147.973 high | 344.7 partial | 815.1 partial | 160.6 partial | 0 | Pipeline |
-| [Qwen3-8B prefill](examples/design/qwen3_8b_prefill.yaml) | 984.438 | 984.438 low / 984.369 high | 334.5 partial | 7.469e+04 partial | 160.7 partial | 0 | Pipeline |
-| [Qwen4-35B-A3B decode](examples/design/qwen4_35b_a3b_decode.yaml) | 197.991 | 197.991 low / 190.121 high | 215.9 partial | 788 partial | 108.4 partial | 0 | Pipeline |
-| [Qwen4-35B-A3B prefill](examples/design/qwen4_35b_a3b_prefill.yaml) | 762.521 | 762.521 low / 762.472 high | 314 partial | 1.437e+04 partial | 133.7 partial | 0 | Pipeline |
-| [HBM projection pin](examples/design/hbm_mapping_decode.yaml) | 202.042 | 202.042 low / 194.112 high | 207.3 partial | 132.8 partial | 103.2 partial | 0 | Memory |
+| [Lateral HBM3](examples/design/hbm_decode.yaml) | 57.9816 | 57.9816 low / 57.3209 high | 229.4 | 4756 | 191.8 partial | 0 | Pipeline |
+| [Direct-bonded DRAM](examples/design/direct_dram_decode.yaml) | 56.8827 | 56.8827 | 129.5 | 4756 | 95.34 partial | 0 | Pipeline |
+| [Carrier HBM](examples/design/carrier_hbm_decode.yaml) | 56.7513 | 56.7513 low / 56.688 high | 49.59 | 4756 | 39.74 partial | 0 | Pipeline |
+| [Board LPDDR5 prefill](examples/design/lpddr_prefill.yaml) | 1114.58 | 1114.58 low / 1114.57 high | 22.32 | 5521 | 12.77 partial | 0 | Pipeline |
+| [SRAM mesh](examples/design/sram_mesh_decode.yaml) | 1321.36 | 1321.36 | 2.92 | 177.3 | 3.628 partial | 0 | Pipeline |
+| [Stitched SRAM wafer](examples/design/wafer_decode.yaml) | 37.16 | 37.16 | 9.754 | 6639 | 10.94 partial | 0 | Pipeline |
+| [Hierarchical package and board links](examples/design/package_scaleup_decode.yaml) | 58.1483 | 58.1483 low / 57.4838 high | 229.4 | 4756 | 191.8 partial | 0 | Pipeline |
+| [HBM with bank-local staging](examples/design/staged_hbm_decode.yaml) | 65.7948 | 65.7948 low / 65.6996 high | 30.45 | 4756 | 13.42 partial | 0 | Pipeline |
+| [Single-pool decode](examples/serving/decode.yaml) | 23.6201 | 23.6201 low / 23.491 high | 259 | 1.301e+04 | 215 partial | 0 | Pipeline |
+| [Prompt and generation pools](examples/serving/prefill_decode.yaml) | 30.5214 | 30.5214 low / 30.5203 high | 1392 | 3.751e+05 | 1.256e+04 partial | 0 | Pipeline |
+| [HBM attention and SRAM feed-forward pools](examples/serving/attention_ffn.yaml) | 172.518 | 172.518 low / 172.478 high | 48.6 | 2401 | 58.31 partial | 0 | Pipeline |
+| [Speculative serving](examples/serving/speculative.yaml) | 12.8863 | 12.8863 low / 12.8833 high | 62.3 | 4.481e+04 | 41.65 partial | 0 | Pipeline |
+| [Opposite-edge HBM floorplan](examples/design/hbm_floorplan_decode.yaml) | 52.0621 | 52.0621 low / 51.553 high | 368.7 | 6915 | 387 partial | 0 | Pipeline |
+| [Opposite-edge HBM with faster on-die bus](examples/design/hbm_floorplan_fast_bus_decode.yaml) | 52.0246 | 52.0246 low / 51.5163 high | 377.3 | 6915 | 397.3 partial | 0 | Pipeline |
+| [Same-edge HBM floorplan](examples/design/hbm_poor_floorplan_decode.yaml) | 49.4743 | 49.4743 low / 49.0143 high | 370.6 | 6915 | 391.3 partial | 0 | Pipeline |
+| [Same-edge HBM with faster on-die bus](examples/design/hbm_poor_floorplan_fast_bus_decode.yaml) | 49.5089 | 49.5089 low / 49.0483 high | 377.3 | 6915 | 397.3 partial | 0 | Pipeline |
+| [Rank-resolved Mixtral experts](examples/serving/mixtral_experts.yaml) | 2.06978 | 2.06978 | n/a | 6.608e+04 partial | n/a | 0 partial | Pipeline |
+| [128K context serving](examples/serving/long_context_128k.yaml) | 3.38259 | 3.38259 low / 3.38234 high | 53.07 | 2.115e+05 | 30.19 partial | 0 | Pipeline |
+| [1M context serving](examples/serving/long_context_1m.yaml) | 0.133389 | 0.133389 low / 0.133388 high | 86.71 | 6.058e+06 | 37.85 partial | 0 | Pipeline |
+| [Mixed prefill and decode](examples/serving/mixed_traffic.yaml) | 54.8768 | 54.8768 low / 54.7953 high | 84.59 | 1.424e+04 | 48.04 partial | 0 | Pipeline |
+| [Request distribution serving](examples/serving/request_distribution.yaml) | 26.2504 | 26.2504 low / 26.2423 high | 98.21 | 1.69e+04 | 56.44 partial | 0 | Pipeline |
+| [Two-stage layer pipeline](examples/design/layer_pipeline_decode.yaml) | 108.147 | 108.147 low / 108.068 high | 67.09 | 1.551e+04 | 51.8 partial | 0 | Pipeline |
+| [LPDDR5 controller prefill](examples/design/lpddr_controller.yaml) | 1114.58 | 1114.58 low / 1114.57 high | 22.32 | 5521 | 12.77 partial | 0 | Pipeline |
+| [Serial dense training](examples/design/transformer_training.yaml) | 410.967 | 410.967 | 2.132 | 1184 | 2.94 partial | 0 | Pipeline |
+| [Inkling-2-Mini decode](examples/design/inkling_2_mini_decode.yaml) | 11.8979 | 11.8979 low / 11.8631 high | 253.7 | 3.469e+04 | 185.1 partial | 0 | Pipeline |
+| [Inkling-2-Mini prefill](examples/design/inkling_2_mini_prefill.yaml) | 59.5977 | 59.5977 low / 59.597 high | 474.6 | 1.421e+07 | 494.3 partial | 0 | Pipeline |
+| [Qwen3-8B decode](examples/design/qwen3_8b_decode.yaml) | 11.3159 | 11.3159 low / 11.2787 high | 318.1 | 2.7e+04 | 266.7 partial | 0 | Pipeline |
+| [Qwen3-8B prefill](examples/design/qwen3_8b_prefill.yaml) | 134.58 | 134.58 low / 134.579 high | 310 | 5.815e+05 | 276.4 partial | 0 | Pipeline |
+| [Qwen4-35B-A3B decode](examples/design/qwen4_35b_a3b_decode.yaml) | 17.6705 | 17.6705 low / 17.6388 high | 129.1 | 2.236e+04 | 63.79 partial | 0 | Pipeline |
+| [Qwen4-35B-A3B prefill](examples/design/qwen4_35b_a3b_prefill.yaml) | 111.616 | 111.616 low / 111.615 high | 233.2 | 2.248e+05 | 215.4 partial | 0 | Pipeline |
+| [HBM projection pin](examples/design/hbm_mapping_decode.yaml) | 26.2623 | 26.2623 low / 26.1118 high | 229.6 | 4743 partial | 191.8 partial | 0 | Pipeline |
+| [Fixed-clock lateral HBM](examples/design/hbm_decode_marginal.yaml) | 57.9816 | 57.9816 low / 57.3209 high | 229.4 | 4756 | 191.8 partial | 0 | Pipeline |
+| [Llama 3.2 3B on lateral HBM](examples/design/hbm_decode_llama3b.yaml) | 23.6201 | 23.6201 low / 23.491 high | 259 | 1.301e+04 | 215 partial | 0 | Pipeline |
+| [Speculative fabric decode](examples/design/fabric_speculative_decode.yaml) | 35.719 | 35.719 low / 35.698 high | 37.2 | 9107 | 26.61 partial | 0 | Pipeline |
+| [Intel Gaudi 3](examples/design/intel_gaudi3_decode.yaml) | 4594.32 | 4594.32 | 0.1686 partial | 37.59 partial | 0.03857 partial | 0 | Pipeline |
+| [Tenstorrent Wormhole n150](examples/design/tenstorrent_wormhole_n150_decode.yaml) | 205.185 | 205.185 | 71.73 partial | n/a | 84.95 partial | 0 | Hand-off |
+
+The serial dense training row reports an evaluator prediction for the supplied
+configuration. GPU timing and registered scoring belong to a separate research
+protocol outside the public design tool.
 
 Kernel examples run one small op graph rather than a language model. They
 report kernel calls per second, and the workload column names the graph and
@@ -202,23 +222,26 @@ disables the estimate-range calculation.
 
 | Example | Optimistic calls/s | Realistic calls/s | First access (µs) | Fill/drain (µs) | Hand-off (µs) | Dispatch (µs) | Largest known subtotal | Workload |
 | --- | ---: | --- | ---: | ---: | ---: | ---: | --- | --- |
-| [Causal attention from HBM](examples/design/causal_attention.yaml) | 283157 | 283157 low / 280210 high | 0.09091 partial | 0.6462 partial | n/a | 0 | Pipeline | causal attention (3 ops, 16 tokens per call) |
-| [Independent clock groups](examples/design/clock_domains.yaml) | 197096 | 197096 | 0.006411 | 1.008 partial | n/a | 0 | Pipeline | causal attention (3 ops, 16 tokens per call) |
-| [Host-launched causal attention](examples/design/host_dispatch.yaml) | 295034 | 295034 low / 295034 high | 0.01035 | 0.6462 partial | n/a | 0.09209 | Pipeline | causal attention (3 ops, 16 tokens per call) |
-| [SRAM service switch](examples/design/marginal_switch.yaml) | 81380.2 | 81380.2 | n/a | n/a | n/a | 0 | n/a | streamed BF16 addition (1 op, 1 token per call) |
-| [Rate-level A100 attention](examples/design/rate_a100_attention.yaml) | 257111 | 257111 low / 251123 high | 0.07799 | n/a | n/a | 3.76 | Memory | causal attention (3 ops, 16 tokens per call) |
-| [Rate-level H200 SXM attention](examples/design/rate_h200_attention.yaml) | 7.03824e+06 | 7.03824e+06 low / 4.35459e+06 high | 0.0775 | n/a | n/a | 0 | Memory | causal attention (3 ops, 16 tokens per call) |
-| [Rate-level SRAM attention](examples/design/rate_attention.yaml) | 5.8309e+06 | 5.8309e+06 | 0 partial | n/a | 0 partial | 0 | Memory | causal attention (3 ops, 16 tokens per call) |
+| [Causal attention from HBM](examples/design/causal_attention.yaml) | 65179.6 | 65179.6 low / 65022.2 high | 0.09773 | 1.406 | n/a | 0 | Pipeline | causal attention (3 ops, 16 tokens per call) |
+| [Independent clock groups](examples/design/clock_domains.yaml) | 61211.1 | 61211.1 | 0.006411 | 1.728 | n/a | 0 | Pipeline | causal attention (3 ops, 16 tokens per call) |
+| [Host-launched causal attention](examples/design/host_dispatch.yaml) | 65809 | 65809 low / 65809 high | 0.01035 | 1.406 | n/a | 0.07467 | Pipeline | causal attention (3 ops, 16 tokens per call) |
+| [SRAM service switch](examples/design/marginal_switch.yaml) | 5086.26 | 5086.26 | n/a | n/a | n/a | 0 | n/a | streamed FP32 addition (1 op, 1 token per call) |
+| [Rate-level A100 attention](examples/design/rate_a100_attention.yaml) | 257089 | 257089 low / 251104 high | 0.07799 | 0.01356 partial | n/a | 3.76 | Memory | causal attention (3 ops, 16 tokens per call) |
+| [Rate-level H200 SXM attention](examples/design/rate_h200_attention.yaml) | 7.03824e+06 | 7.03824e+06 low / 4.34936e+06 high | 0.0775 | 0.01045 partial | n/a | 0 | Memory | causal attention (3 ops, 16 tokens per call) |
+| [Rate-level SRAM attention](examples/design/rate_attention.yaml) | 5.61608e+06 | 5.61608e+06 | 0.01284 | n/a | 0.00856 partial | 0 | Memory | causal attention (3 ops, 16 tokens per call) |
 | [Mixed rate-level compute and characterized SRAM](examples/design/rate_mixed_attention.yaml) | 28865 | 28865 | 0.002989 | 0.12 partial | n/a | 0 | Pipeline | causal attention (3 ops, 16 tokens per call) |
-| [Leaf/spine collective](examples/design/leaf_spine_network.yaml) | 45937.1 | 45937.1 | 0.002056 partial | n/a | n/a | 0 | Memory | package collective transport (1 op, 1 token per call) |
-| [Two-rank legacy collective](examples/design/network_pair_legacy.yaml) | 939850 | 939850 | 0 partial | n/a | n/a | 0 | Memory | two-rank collective transport (1 op, 1 token per call) |
-| [Two-rank named collective](examples/design/network_pair_named.yaml) | 420875 | 420875 | 0 partial | n/a | n/a | 0 | Memory | two-rank collective transport (1 op, 1 token per call) |
-| [On-die tagged SRAM cache](examples/design/on_die_tagged_cache.yaml) | 756962 | 756962 | 0.00394 | 0.6462 | n/a | 0 | Pipeline | two-column-panel GEMM (1 op, 1 token per call) |
-| [Three-level package collective](examples/design/package_network.yaml) | 73562.5 | 73562.5 | 0.002056 partial | n/a | n/a | 0 | Memory | package collective transport (1 op, 1 token per call) |
-| [HBM refresh at junction temperature](examples/design/hbm_temperature_refresh.yaml) | 105684 | 105684 | 0.06805 partial | 0.6462 partial | n/a | 0 | Pipeline | causal attention (3 ops, 16 tokens per call) |
+| [Leaf/spine collective](examples/design/leaf_spine_network.yaml) | 45932.9 | 45932.9 | 0.005149 | n/a | n/a | 0 | Memory | package collective transport (1 op, 1 token per call) |
+| [Two-rank legacy collective](examples/design/network_pair_legacy.yaml) | 939850 | 939850 | 0.00638 | n/a | n/a | 0 | Memory | two-rank collective transport (1 op, 1 token per call) |
+| [Two-rank named collective](examples/design/network_pair_named.yaml) | 420101 | 420101 | 0.00638 | n/a | n/a | 0 | Memory | two-rank collective transport (1 op, 1 token per call) |
+| [On-die tagged SRAM cache](examples/design/on_die_tagged_cache.yaml) | 548083 | 548083 | 0.00394 | 1.406 | n/a | 0 | Pipeline | two-column-panel GEMM (1 op, 1 token per call) |
+| [Three-level package collective](examples/design/package_network.yaml) | 73551.6 | 73551.6 | 0.005149 | n/a | n/a | 0 | Memory | package collective transport (1 op, 1 token per call) |
+| [HBM refresh at junction temperature](examples/design/hbm_temperature_refresh.yaml) | 43924.8 | 43924.8 | 0.07487 | 1.406 | n/a | 0 | Pipeline | causal attention (3 ops, 16 tokens per call) |
 | [Transient HBM](examples/design/hbm_transient.yaml) | Disabled | Disabled | n/a | n/a | n/a | n/a | n/a | causal attention (3 ops, 16 tokens per call) |
-| [HBM pseudochannel striping](examples/design/hbm_striping.yaml) | 1.01449e+07 | 1.01449e+07 low / 6.42199e+06 high | 0.08377 partial | n/a | n/a | 0 | Memory | SRAM stripe order (1 op, 1 token per call) |
-| [SRAM region striping](examples/design/sram_striping.yaml) | 7.15835e+06 | 7.15835e+06 low / 6.76512e+06 high | 0.06561 partial | n/a | n/a | 0 | Memory | SRAM stripe order (1 op, 1 token per call) |
+| [HBM pseudochannel striping](examples/design/hbm_striping.yaml) | 9.23748e+06 | 9.23748e+06 low / 6.15232e+06 high | 0.0906 | n/a | n/a | 0 | Memory | SRAM stripe order (1 op, 1 token per call) |
+| [SRAM region striping](examples/design/sram_striping.yaml) | 6.8206e+06 | 6.8206e+06 low / 6.40497e+06 high | 0.06704 | n/a | n/a | 0 | Memory | SRAM stripe order (1 op, 1 token per call) |
+| [Banked vector lanes and dividers](examples/design/vector_bank.yaml) | 23670.2 | 23670.2 low / 23670.2 high | 0.1027 | 0.7305 | n/a | 0 | Pipeline | causal attention (3 ops, 16 tokens per call) |
+| [Cerebras WSE-3 attention](examples/design/rate_cerebras_wse3_attention.yaml) | 1.41638e+08 | 1.41638e+08 | 0.007059 | n/a | 0.004706 partial | 0 | Memory | causal attention (3 ops, 16 tokens per call) |
+| [Groq TSP attention](examples/design/rate_groq_tsp_attention.yaml) | 871155 | 871155 | 0.01666 | 0.7532 partial | 0.01111 partial | 0 | Pipeline | causal attention (3 ops, 16 tokens per call) |
 
 The power delivery example sizes the on-die supply grid and package pads
 for a causal attention kernel. It reports the grid result at the mapped
@@ -228,7 +251,7 @@ the first droop within its budget.
 
 | Example | Worst grid drop (mV) | DC drop check (mV) | DC drop limit (mV) | Supply current per chip (A) | First droop budget (mV) | First droop decap (nF) | Workload |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| [SRAM power delivery](examples/design/power_delivery.yaml) | 1.13 | 1.13 | 27.5 | 4.92 | 50 | 10 | causal attention (3 ops, 16 tokens per call) |
+| [SRAM power delivery](examples/design/power_delivery.yaml) | 4.709 | 4.709 | 27.5 | 30.82 | 50 | 10 | causal attention (3 ops, 16 tokens per call) |
 
 Run the [HBM refresh](examples/design/hbm_temperature_refresh.yaml),
 [transient HBM](examples/design/hbm_transient.yaml), and [SRAM power delivery](examples/design/power_delivery.yaml)
@@ -237,9 +260,53 @@ examples to inspect their thermal and electrical operating points.
 Each example reports operating clocks and unresolved fields. Serving examples report TTFT where applicable.
 Fixed-time terms and available ranges use the same evaluator for every
 hardware declaration. The Mixtral timing subtotals cover the first local
-rank envelope. Its throughput covers the complete routed call.
+rank envelope. Its end-to-end rate is withheld when power inputs are incomplete.
 
-The same entry point is available as `noblewoods.design.evaluate_config("decode.yaml")`. Optional circuit reproduction requires ngspice; the design command uses the packaged model coefficients.
+The same entry point is available as `noblewoods.design.evaluate_config("examples/design/hbm_decode_llama3b.yaml")`. Optional circuit reproduction requires ngspice; the design command uses the packaged model coefficients.
+
+## Marginal value on HBM decode
+
+The [fixed-clock HBM example](examples/design/hbm_decode_marginal.yaml) sets
+`options: {exclude_terms: [thermal]}` to price resource changes while treating
+thermal feasibility as unverified.
+
+```sh
+noblewoods design examples/design/hbm_decode_marginal.yaml --offline --marginal --json-out marginal.json
+```
+
+This example keeps the design's independent clock groups at their selected
+rates. It decodes Llama 3.2 1B at batch 1 with a 4,096-token context and four
+tensor-parallel ranks. The report ranks throughput gains for the selected
+Gemmini meshes, FPnew bank and memory hierarchy, with their valid intervals
+and binding changes under the captured plan. The HBM service row varies
+device service with the pin rate, attachment and controller windows held
+fixed. Compute rows use the selected matrix and vector configuration. The
+standard HBM example evaluates the package thermal limit at the modeled operating point.
+
+| Resource | Installed | Gain per unit (tokens/s) | % per +1% |
+| --- | ---: | ---: | ---: |
+| Matrix compute (`mxu`) | 5,221 GMAC/s (BF16) | 0.004544 | 0.4091 |
+| Controller route (`logic_controller_to_bank`) | 163.8 GB/s | 0.02154 | 0.06084 |
+| Matrix operand intake (`mxu`) | 489.5 GB/s | 0.003399 | 0.02869 |
+
+`Schedule limits` attributes each kernel's duration to its largest timing
+term. Marginal gains come from repricing the named resource across the whole
+schedule, including kernels attributed to other terms.
+
+The console ranks the rates by local percentage gain. The JSON includes both
+directions, the limiting dependencies and the ordinary float probes around
+reported switches. Use `options.marginal: {steps: true}` to compile and remap
+physical purchase steps. [Marginal value method](docs/backends/MARGINAL_VALUE.md)
+and [hand-checkable SRAM example](examples/design/README.md#a-hand-checkable-memory-service-switch).
+
+## Changes in 0.2.2
+
+- Thermal analysis is on by default (see Limitations for designs without HotSpot).
+- Memory requests cross clock domains on the design's crossing FIFO, as the cited PULP `axi_cdc` carries its request channels, and request lanes are sized at the bridge service interval. This replaces the 0.2.1 four-phase handshake, which served about 1/12 of the sized rate.
+- Two-pass clock-crossing sizing from mapped operand traffic.
+- Examples whose HBM is clocked apart from the logic die no longer pin one shared clock, so their clock-domain crossings are charged.
+- Temperature-dependent logic energy for units with a routed internal and load energy split.
+- Tensor-core units with work groups charge one array fill and drain per tile wave. The default estimate is `m + n + k − 2` cycles for a systolic array. The A100 and H200 presets both model individual tensor cores.
 
 ## Limitations
 
@@ -249,28 +316,16 @@ The same entry point is available as `noblewoods.design.evaluate_config("decode.
 - Packaging and HBM4 configurations are exploratory. Their attachment geometry and inventory are trial values.
 - Serving latency comes from the modeled schedule. Arrival and queueing delay appear only when a request mix and `schedule.simulation` are given.
 - Some examples read model and tokenizer metadata from pinned Hugging Face revisions and need network access the first time. Use `--offline` after the metadata is cached.
-- Thermal analysis is opt-in in version 0.2.1. A design gets HotSpot temperatures only when it states `thermal.model: hotspot` and HotSpot is installed. Otherwise no junction limit is applied. A stated `thermal.max_w_per_mm2` runs the power-density check, and the record names any input that check is missing.
+- Thermal analysis is on by default in 0.2.2. A physical design that states no thermal model gets HotSpot temperatures when HotSpot is installed (`third_party/hotspot/install.sh`). Without HotSpot it runs the power-density screen and reports its thermal status as unchecked, with the reason "thermal unchecked: HotSpot not installed (run third_party/hotspot/install.sh)". A design that states `thermal.model: hotspot` still requires HotSpot. Designs whose joint heat is not yet solved publish rates under an assumed JESD51 package boundary, labelled as such. `NOBLEWOODS_DEFAULT_THERMAL_MODEL=none` makes thermal analysis opt-in again. A stated `thermal.max_w_per_mm2` runs the power-density check, and the record names any input that check is missing.
 - On the HotSpot path, a design within 5 C of a junction limit is solved on up to two finer meshes. If successive meshes differ by more than 1 C, or the finer solves exceed the solver budget, the design is reported unqualified instead of feasible. The budget is charged in projected solver seconds, not elapsed time, so every host and load reaches the same verdict.
-- FIFO intake for vector units is a labelled datapath upper bound, not the mapped traffic. The evaluator charges direct-path FIFO service in sequence with the kernel, so a narrow crossing lengthens the step.
-- The README tables are regenerated for 0.2.1. Compare them with 0.2.0's table with care: several 0.2.0 rows had not been regenerated on the 0.2.0 model.
-- On designs with independent memory clocks, memory requests cross on a four-phase handshake whose lanes are sized for one request per clock but serve one request per handshake round, about 1/12 of the sized rate. Read streams bound by this control crossing (shown in the memory tables) are understated.
+- Clock crossings are sized from the mapped operand traffic. A FIFO stream overlaps a consumer that pipelines on it and is charged in sequence otherwise, so a narrow crossing can lengthen the step.
+- The README tables are regenerated for 0.2.2. Compare them with earlier tables with care: thermal analysis, clock-domain crossings and memory-request crossings changed in this release.
 - The modeled chip clock tree has 62% less power and 17% less skew than routed CTS of the same die. Both gaps are outside the 15% that the tile trees meet. They are reported, not fitted.
-- The full-stack reference (`examples/design/fullstack_reference.yaml`) is reported as unverified and publishes no energy. It has no row in the estimate table.
+- The [full-stack reference](examples/design/FULLSTACK_REFERENCE.md) requires HotSpot. It reports modeled energy per request and simulated goodput under an assumed package boundary. The simulation includes idle energy over the measurement window. The example uses a synthetic workload and has no row in the estimate table.
 - The transient HBM example (`examples/design/hbm_transient.yaml`) is refused as infeasible: its copper link `logic_controller_to_bank` cannot hold the installed lane rate at the solved conductor temperature.
-- Temperature-dependent logic energy is off. Cell energy characterization does not yet reproduce the reference library.
-- The Gemmini mesh matrix backend is not in 0.2.1. Its BF16 meshes are not certified.
+- Temperature-dependent logic energy applies on the HotSpot path to compute units whose routed blocks give an internal and load energy split: the internal part is scaled to the solved block temperature. The extracted INV_X1, INV_X4 and NAND2_X1 cells reproduce the reference library's falling energy within its stated bound, integrating to 90% of the output swing, a window inferred from the shipped tables (windows of 85-90% also stay within the bound). Units without that split keep their nominal energy, and the record says so.
+- The Gemmini backend includes routed BF16 8×4 and 16×8 meshes and INT8 meshes up to 32×32. The 64×64 BF16 assembly is awaiting final timing verification.
 - `examples/design/qwen3_8b_prefill.yaml` and `examples/design/hbm_mapping_decode.yaml` take several minutes each to evaluate (4.5 to 7.5 minutes in our runs).
 - Optional circuit reproduction needs ngspice. Optional backends (HotSpot, FasterCap, Ramulator, AccelForge) need their own installations. The design command uses the packaged coefficients otherwise.
-
-## Coming in a follow-up release
-
-These items are not in 0.2.1. They are planned for a follow-up release.
-
-- Thermal analysis on by default. Designs whose joint heat is not yet solved will publish rates under an assumed JESD51 package boundary instead of being withheld.
-- The Gemmini mesh matrix backend.
-- Two-pass clock-crossing sizing from mapped operand traffic.
-- The falling-energy window and a temperature sweep of logic energy.
-- Examples whose HBM is clocked apart from the logic die will no longer pin one shared clock, so their clock-domain crossings are charged.
-- The GPU work-group tile edge in the training and GPU path.
 
 Noble Woods is released under the MIT License. See [LICENSE](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES).

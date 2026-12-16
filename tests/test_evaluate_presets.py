@@ -13,12 +13,33 @@ for p in (ROOT, ROOT / "tests"):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 
-from test_evaluate_helpers import TILE_SKIP, tile_opts, tiny_decoder  # noqa: E402
+from test_evaluate_helpers import (FABRIC_TEST_KR4_STANDBY, TILE_SKIP, fabric_test_hbm_circuit,  # noqa: E402
+                                   h100_test_hw, tile_opts, tiny_decoder, without_gathers)
 
+from noblewoods.mappers.base import GatherMemoryCharacterizationError  # noqa: E402
+
+from noblewoods.backends.builtin import Fields  # noqa: E402
 from noblewoods.evaluate import EvaluationError, evaluate, hardware_sources, sensitivity, sourced_params  # noqa: E402
 from noblewoods.presets import list_presets, load_preset, preset_path  # noqa: E402
+from noblewoods.run import load_hw  # noqa: E402
 
 EXPECTED = {"fabric_hbm", "fabric_hbm_hybrid_cache", "fabric_direct_dram", "nvidia_h100_sxm", "google_tpu_v5e"}
+
+TPU_TEST_HBM_EFFICIENCIES = {
+    "memory.hbm.stream_efficiency": 0.5,
+    "memory.hbm.random_access_efficiency": 0.25,
+}
+
+
+def assert_h100_declared_gaps(case, hw):
+    """The bare H100 preset refuses a decoder and names the inputs NVIDIA does not publish."""
+    with case.assertRaisesRegex(EvaluationError, r"memory\.hbm\.staging_buffer_bytes\.l2"):
+        evaluate(hw, tiny_decoder(layers=1), mapper="analytic")
+    with case.assertRaises(GatherMemoryCharacterizationError) as refused:
+        evaluate(h100_test_hw(), tiny_decoder(layers=1), mapper="analytic")
+    missing = refused.exception.memory_completion["missing"]
+    case.assertIn("memory.hbm.random_access_efficiency", missing)
+    case.assertTrue(set(missing) <= set(refused.exception.memory_completion["unpublished"]))
 
 
 class TestPresets(unittest.TestCase):
@@ -30,8 +51,24 @@ class TestPresets(unittest.TestCase):
                 self.assertIn(f"compute.{u.name}", src, name)
             for m in hw.memory:
                 self.assertIn(f"memory.{m.name}", src, name)
-            r = evaluate(hw, tiny_decoder(layers=2), mapper="analytic")
-            self.assertGreater(r.tokens_per_j, 0)
+            if name == "google_tpu_v5e":
+                hbm = next(level for level in hw.memory if level.name == "hbm")
+                self.assertEqual(hbm.bandwidth_bytes_per_s, 819e9)
+                self.assertEqual(Fields().access_efficiency(hbm, "stream")[0], hbm.stream_efficiency)
+                with self.assertRaisesRegex(EvaluationError, "random_access_efficiency"):
+                    Fields().access_efficiency(hbm, "random")
+                hw = load_hw(name, overrides=TPU_TEST_HBM_EFFICIENCIES)
+                r = evaluate(hw, tiny_decoder(layers=2), mapper="analytic")
+                self.assertGreater(r.tokens_per_s, 0)
+                # Google publishes no per-operation energy for v5e.
+                self.assertIsNone(r.tokens_per_j)
+                self.assertTrue(r.metric_coverage["dynamic_energy"])
+            else:
+                assert_h100_declared_gaps(self, hw)
+                r = evaluate(h100_test_hw(), without_gathers(tiny_decoder(layers=2)), mapper="analytic")
+                self.assertGreater(r.tokens_per_s, 0)
+                self.assertIn("memory.hbm.energy_pj_per_bit", r.metric_coverage["step_energy"])
+                self.assertIsNone(r.to_dict()["tokens_per_j"])
 
     @unittest.skipIf(TILE_SKIP, TILE_SKIP or "")
     def test_all_presets_load_and_every_object_has_a_source(self):
@@ -47,7 +84,9 @@ class TestPresets(unittest.TestCase):
                 self.assertIn(f"links.{k}", src, name)
             for key in ("package", "thermal", "fusion"):
                 self.assertIn(key, src, name)
-            self.assertIn("thermal_attribution", hw.meta, name)
+            if hw.meta.get("vendor") is None:
+                # A vendor preset leaves an unpublished die share unknown; a design states its attribution.
+                self.assertIn("thermal_attribution", hw.meta, name)
             self.assertTrue(sourced_params(hw), name)
 
     def test_design_memory_matches_its_derivation(self):
@@ -95,11 +134,11 @@ class TestPresets(unittest.TestCase):
         wl.meta["parallelism"] = {"tp": 8}
         with self.assertRaises(EvaluationError):
             evaluate(load_preset("fabric_hbm"), wl, mapper="analytic")
-        self.assertEqual(evaluate(load_preset("nvidia_h100_sxm"), wl, mapper="analytic").chips, 8)
+        self.assertEqual(evaluate(h100_test_hw(), without_gathers(wl), mapper="analytic").chips, 8)
 
     @unittest.skipIf(TILE_SKIP, TILE_SKIP or "")
     def test_sensitivity_covers_sourced_constants(self):
-        hw = load_preset("fabric_hbm")
+        hw = load_hw("fabric_hbm", patch=[FABRIC_TEST_KR4_STANDBY, fabric_test_hbm_circuit()])
         s = sensitivity(hw, tiny_decoder(layers=1),
                         params=["memory.hbm.bandwidth_bytes_per_s", "memory.sram.energy_pj_per_bit",
                                 "compute.mxu.freq_ghz"], mapper="analytic", exclude_terms=("thermal",),
@@ -120,9 +159,21 @@ def test_tiny_decoder_runs_on_every_preset(name, kv_level, compact_package_mesh)
     opts = tile_opts(name)
     if kv_level is not None:
         opts["placement"] = [{"class": "kv_cache", "level": kv_level}]
+    if name == "google_tpu_v5e":
+        with pytest.raises(EvaluationError, match="random_access_efficiency"):
+            evaluate(hw, wl, mapper="analytic", **opts)
+        hw = load_hw(name, overrides=TPU_TEST_HBM_EFFICIENCIES)
+    if name == "nvidia_h100_sxm":
+        assert_h100_declared_gaps(unittest.TestCase(), hw)
+        hw, wl = h100_test_hw(), without_gathers(wl)
     r = evaluate(hw, wl, mapper="analytic", **opts)
+    public = r.to_dict()
     assert r.tokens_per_s > 0
-    assert r.tokens_per_j > 0
+    # Energy metrics are reported only when every input they need is characterized.
+    if r.metric_coverage.get("step_energy"):
+        assert public["tokens_per_j"] is None
+    else:
+        assert r.tokens_per_j > 0
     assert all(o.models for o in r.ops)
     assert "residency" in r.model_status
     memory_levels = {level.name for level in hw.memory if level.technology != "sram"}
@@ -131,10 +182,15 @@ def test_tiny_decoder_runs_on_every_preset(name, kv_level, compact_package_mesh)
         expected_level = kv_level or "sram"
         assert {record.level for record in r.residency if record.cls == "kv_cache"} == {expected_level}
         memory_levels = {expected_level}
-    assert any(
-        usage.bytes_moved > 0 and usage.energy_j > 0
-        for usage in r.levels if not memory_levels or usage.name in memory_levels
-    )
+    moved = [usage for usage in r.levels
+             if usage.bytes_moved > 0 and (not memory_levels or usage.name in memory_levels)]
+    assert moved
+    levels = {row["name"]: row for row in public["levels"]}
+    for usage in moved:
+        if f"memory.{usage.name}.energy_pj_per_bit" in r.metric_coverage.get("dynamic_energy", ()):
+            assert levels[usage.name]["energy_j"] is None
+        else:
+            assert usage.energy_j > 0
 
 
 if __name__ == "__main__":

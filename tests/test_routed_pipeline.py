@@ -1,6 +1,7 @@
 """Physical paths and ordered rank-stage accounting for the SRAM mesh."""
 
 import json
+from dataclasses import replace
 from math import ceil
 from types import SimpleNamespace
 
@@ -8,7 +9,7 @@ import pytest
 
 from noblewoods.design import evaluate_config
 from noblewoods.ir import Op, Workload
-from noblewoods.routed_pipeline import MeshPlacement, RoutedMeshCollective, _aggregate, _routed_round
+from noblewoods.routed_pipeline import MeshPlacement, RoutedMeshCollective, _aggregate, _clock_hops, _routed_round
 from noblewoods.run import load_hw
 from noblewoods.spec import Interconnect, PackageSpec
 
@@ -44,24 +45,53 @@ def test_paired_pipeline_ranks_use_physical_column_links():
     assert charge.wire_bytes * 3 == 300
 
 
+@pytest.mark.parametrize("lanes", ((2, 8), (8, 2)))
+def test_routed_clock_hops_price_the_lane_bank_in_each_direction(lanes):
+    from noblewoods.clock_domains import Clock, sized_fifo
+    from test_evaluate_helpers import toy_hw
+
+    pair = ("compute:mxu", "router:phy")
+    bridge = sized_fifo(pair, 8, lanes, 0.3, 0.4)
+    clocks = {name: Clock(name, ghz, ghz, "test") for name, ghz in zip(pair, (0.3, 0.4))}
+    hw = toy_hw()
+    hw = replace(hw, meta={**hw.meta, "_clock_bridges": {pair: bridge}, "_clock_domains": clocks,
+                           "_clock_logic_domains": {pair[0]}})
+    payload = 512
+    words = payload // 8
+    carrier = words * bridge.seconds() / max(lanes)
+    edge = ("source", "destination")
+    windows = {0: (carrier, {edge: (carrier, carrier, carrier)})}
+    row, = _clock_hops(hw, "phy", [[edge]], payload, 1, 2, windows)
+    # The first group is in the endpoint fill. Only wire service after each
+    # endpoint's first group can overlap its remaining FIFO groups.
+    tail = max((ceil(words / count) - 1) * bridge.seconds() - carrier * (1 - count / words)
+               for count in lanes)
+    arrival = carrier + max(0.0, tail) + bridge.latency(reverse=True) + bridge.latency(reverse=False)
+    assert carrier + row.seconds == pytest.approx(arrival, rel=1e-12, abs=0)
+    assert row.energy_j == pytest.approx(bridge.word_energy_j(words), rel=1e-12, abs=0)
+
+
 def test_routed_energy_uses_one_boundary_for_all_stages(monkeypatch):
     monkeypatch.setattr("noblewoods.design._constraints", lambda report: {})
     monkeypatch.setattr("noblewoods.routed_pipeline._physical_stage_paths", lambda *args: ({}, {}, {}))
     layout = MeshPlacement((2, 2), tp=2, pp=2, wraps=False)
     package = PackageSpec()
-    reports = [SimpleNamespace(step_time_s=duration, energy_by_component={"static": static, "compute": dynamic},
+    reports = [SimpleNamespace(step_time_s=duration, energy_by_component={
+                                   "static": static, "clock:mxu": clock, "compute": dynamic},
                                thermal_detail={"energy_balance": {"installed_idle_j": idle}},
                                time_by_component={}, ops=[], physical_floor={}, residency=[], metric_coverage={},
                                feasible=True, power_limit_w=None, provenance={})
-               for duration, static, dynamic, idle in ((2, 4, 1, 3), (3, 9, 2, 8))]
+               for duration, static, clock, dynamic, idle in ((2, 4, 4, 1, 3), (3, 9, 9, 2, 8))]
     stages, _, energy, _, installed = _aggregate([None, None], reports, layout, None, {}, package)
     assert installed
-    assert sum(row["energy_j_per_request"] for row in stages) == sum(energy.values()) == 43
+    assert energy["clock:mxu"] == 26
+    assert sum(row["energy_j_per_request"] for row in stages) == sum(energy.values()) == 69
 
     reports[1].thermal_detail.clear()
     stages, _, energy, _, installed = _aggregate([None, None], reports, layout, None, {}, package)
     assert not installed
-    assert sum(row["energy_j_per_request"] for row in stages) == sum(energy.values()) == 56
+    assert energy["clock:mxu"] == (2 + 3) * layout.tp * (2 + 3)
+    assert sum(row["energy_j_per_request"] for row in stages) == sum(energy.values()) == 106
     assert "static:installed_idle_ranks" not in energy
 
 
@@ -101,8 +131,7 @@ def test_design_moves_only_the_pinned_operation_across_mesh_stages(tmp_path, tp)
     assert {key: row["wire_bytes"] for key, row in paths.items() if row.get("kind") != "rank_move"} == {
         key: row["wire_bytes"] for key, row in old_paths.items()}
     assert placed["results"]["tokens_per_step_system"] == baseline["results"]["tokens_per_step_system"]
-    assert placed["results"]["nominal_tokens_per_s"] < baseline["results"]["nominal_tokens_per_s"]
-    assert placed["results"]["tokens_per_s"] is baseline["results"]["tokens_per_s"] is None
+    assert placed["results"]["tokens_per_s"] < baseline["results"]["tokens_per_s"]
 
 
 def test_rank_relocation_cli_prints_the_executed_path(tmp_path, capsys):
@@ -173,7 +202,22 @@ def test_named_pipeline_pin_retains_physical_rank_order(tmp_path):
     assert set(stages[0]["constraints"]["collective_path_per_rank"]) == {"fabric_board"}
 
 
-@pytest.mark.usefixtures("isolated_thermal")
+# 40GBASE-KR4 traffic energy and port idle are unresolved, so the energy ledger runs on the synthetic
+# board transport with a stated zero idle draw.
+TEST_TRANSPORT = {"system": {"between": {"attachment": "test_board_transport"}},
+                  "asserted": {"links.fabric_between.leakage_w_per_lane": {
+                      "value": 0.0, "scope": "links.fabric_between",
+                      "source": "Synthetic test transport with no idle draw."}}}
+
+
+def _test_transport(hardware):
+    hardware = {"extends": hardware} if isinstance(hardware, str) else dict(hardware)
+    between = {**TEST_TRANSPORT["system"]["between"], **hardware.get("system", {}).get("between", {})}
+    return {**hardware, "system": {**hardware.get("system", {}), "between": between},
+            "asserted": TEST_TRANSPORT["asserted"]}
+
+
+@pytest.mark.usefixtures("isolated_thermal", "board_test_transport")
 def test_mesh_design_checks_all_stages_and_prices_route_length(tmp_path, monkeypatch):
     import noblewoods.routed_pipeline
 
@@ -185,16 +229,16 @@ def test_mesh_design_checks_all_stages_and_prices_route_length(tmp_path, monkeyp
         "vocab_size": 96, "max_position_embeddings": 128, "tie_word_embeddings": True,
     }))
     conf = {
-        "hardware": "fabric_sram_mesh",
+        "hardware": _test_transport("fabric_sram_mesh"),
         "workload": {"model": str(model), "phase": "decode", "batch": 1, "context": 32,
                      "precision": {"weights": "int4"}, "parallelism": {"tp": 3, "pp": 4}},
     }
     baseline = evaluate_config(conf, detail=True)
-    longer = evaluate_config({**conf, "hardware": {"extends": "fabric_sram_mesh",
-                            "system": {"between": {"length_mm": 400}}}})
-    slowed = evaluate_config({**conf, "hardware": {"extends": "fabric_sram_mesh",
+    longer = evaluate_config({**conf, "hardware": _test_transport({"extends": "fabric_sram_mesh",
+                            "system": {"between": {"length_mm": 400}}})})
+    slowed = evaluate_config({**conf, "hardware": _test_transport({"extends": "fabric_sram_mesh",
                             "logic": {"array_count": 2},
-                            "system": {"between": {"transfer_clock_ghz": 0.0001}}}}, detail=True)
+                            "system": {"between": {"transfer_clock_ghz": 0.0001}}})}, detail=True)
     stage0 = slowed["constraints"]["stage_constraints"][0]["constraints"]
     clocks = stage0["clock_domains"]
     assert any("link:fabric_between" in domain["binding_resources"] for domain in clocks["domains"].values())
@@ -222,8 +266,7 @@ def test_mesh_design_checks_all_stages_and_prices_route_length(tmp_path, monkeyp
     assert sum(row["seconds"] for row in stages) == pytest.approx(baseline["results"]["step_time_s"])
     assert sum(row["energy_j_per_request"] for row in stages) == pytest.approx(baseline["results"]["system_energy_j"])
     assert stages[0]["constraints"]["capacity_bytes"]["sram"]["used"] > 0
-    assert baseline["results"]["tokens_per_s"] is None
-    assert baseline["results"]["nominal_tokens_per_s"] == pytest.approx(1 / baseline["results"]["step_time_s"])
+    assert baseline["results"]["tokens_per_s"] == pytest.approx(1 / baseline["results"]["step_time_s"])
     transfers = [row for name, row in sc["path_costs"].items() if name.startswith("mesh_pipeline_send")]
     assert len(transfers) == 9  # one directed link per TP rank at each of the three stage boundaries
     assert {row["stage"] for row in transfers} == {0, 1, 2}

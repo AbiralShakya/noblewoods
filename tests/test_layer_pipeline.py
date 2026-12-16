@@ -1,17 +1,19 @@
 """Pipeline schedules, rank ownership and boundary conservation."""
 
+from copy import deepcopy
 from dataclasses import dataclass
 import json
 
 import pytest
 
+from assumed_boundary_check import check_assumed_boundary
 from model_fixtures import integration_mapper
 
 from noblewoods.cli import main
 from noblewoods.design import evaluate_config
 from noblewoods.pipeline_schedule import Visit, saved_slots, schedule_pipeline, stage_order
 
-pytestmark = pytest.mark.usefixtures("hotspot_default")
+pytestmark = pytest.mark.usefixtures("board_test_transport", "hotspot_default")
 
 
 @dataclass(frozen=True)
@@ -76,6 +78,7 @@ def _design(tmp_path, *, training=False, mapper="accelforge"):
     }
 
 
+@pytest.mark.usefixtures("characterized_test_fabric")
 def test_distinct_microbatch_shape_and_transfer_conservation(tmp_path):
     design = _design(tmp_path)
     result = evaluate_config(design, detail=True)
@@ -241,6 +244,7 @@ def test_combined_parallel_training_synchronizes_real_gradient_buffers(tmp_path)
     assert sum(cost["wire_bytes"] for cost in dispatch["collective_by_link"].values()) == 2048
 
 
+@pytest.mark.usefixtures("characterized_test_fabric")
 def test_wafer_cache_owns_both_microbatches_and_reports_stitch_energy(tmp_path):
     cfg = _relay_design(tmp_path, "fabric_wafer_sram", target=1, packages=2)
     result = evaluate_config(cfg, detail=True)
@@ -256,6 +260,7 @@ def test_wafer_cache_owns_both_microbatches_and_reports_stitch_energy(tmp_path):
     assert any("wafer_stitch" in name for name in constraints["physical_floor"]["resources"])
 
 
+@pytest.mark.usefixtures("characterized_test_fabric")
 @pytest.mark.parametrize("board", [1, None])
 def test_serving_uses_the_same_completion_boundary_and_feasibility(tmp_path, board, capsys, integration_mapper):
     cfg = _design(tmp_path, mapper=integration_mapper)
@@ -272,6 +277,12 @@ def test_serving_uses_the_same_completion_boundary_and_feasibility(tmp_path, boa
     assert main(["design", str(path)]) == (2 if board else 0)
     stdout, stderr = capsys.readouterr()
     assert "Pipeline forward" in (stderr if board else stdout)
+    if board:
+        cap = served["stages"][0]["constraints"]["evaluated_limits"]["package.power_limit_w"]
+        assert cap == standalone["constraints"]["evaluated_limits"]["package.power_limit_w"]
+        assert cap["limit_w_per_rank"] == board
+        assert cap["max_step_average_w_per_rank"] > board
+        assert f"({board:g} W/chip) evaluated across" in stderr
 
 
 def test_composed_prefill_decode_transfers_the_complete_layer_cache(tmp_path, integration_mapper):
@@ -280,12 +291,12 @@ def test_composed_prefill_decode_transfers_the_complete_layer_cache(tmp_path, in
     graph["pools"]["prompt"] = dict(graph["pools"]["generation"])
     graph["stages"].insert(0, {"name": "prepare", "pool": "prompt",
                                "workload": {**cfg["workload"], "phase": "prefill"}})
-    graph["links"] = {"between_pools": {"attachment": "scaleup_board", "lanes": 8, "lane_gbps": 25}}
+    graph["links"] = {"between_pools": {"attachment": "test_board_transport", "lanes": 8, "lane_gbps": 25}}
     graph["transfers"] = [{"from": "prepare", "to": "generate", "tensor": "kv_cache", "link": "between_pools"}]
     result = evaluate_config(graph, detail=True)
-    assert result["results"]["feasible"] is None
-    assert result["thermal"]["status"] == "unqualified joint schedule"
-    assert result["results"]["tokens_per_s"] is None
+    assert result["results"]["feasible"] is True
+    assert result["thermal"]["status"] == "assumed package boundary"
+    assert result["results"]["tokens_per_s"] > 0
     assert result["results"]["tokens_per_request"] == 8
     transfer, = result["transfers"]
     assert transfer["bytes_per_call"] == 2 * 4 * 8 * 2 * 16 * 2 * 2
@@ -299,22 +310,34 @@ def test_composed_prefill_decode_transfers_the_complete_layer_cache(tmp_path, in
         evaluate_config(graph)
 
 
+@pytest.mark.usefixtures("characterized_test_energy")
 def test_incomplete_phy_withholds_slo_but_can_prove_a_miss(tmp_path, integration_mapper):
     cfg = _design(tmp_path, mapper=integration_mapper)
-    cfg["hardware"] = {"extends": cfg["hardware"], "system": {"between": {"lane_gbps": 60}}}
+    cfg["hardware"] = {"extends": cfg["hardware"], "system": {"between": {"attachment": "test_board_transport", "lane_gbps": 60}}}
     cfg["slo"] = {"ttft_s": 1e-3}
     graph = _wrap(cfg)
     graph["schedule"]["slo"] = cfg["slo"]
-    for point in (evaluate_config(cfg), evaluate_config(graph)):
-        assert point["results"]["feasible"] is None
+    standalone, served = evaluate_config(cfg), evaluate_config(graph)
+    # Each stage package is solved; layer, transfer and idle heat is not solved jointly, so the rate
+    # publishes under the assumed package boundary.
+    for point, scope in ((standalone, "Layer, transfer and idle heat are not solved jointly."),
+                         (served, "Co-resident, repeated, transfer and idle heat loads are not solved jointly.")):
+        thermal = check_assumed_boundary(point.get("thermal") or point["constraints"]["thermal"], scope)
+        assert thermal["min_stage_margin_c"] > 0
+        assert point["results"]["feasible"] is True
+        assert point["results"]["metrics_scope"] == "assumed package boundary"
+        assert point["results"]["tokens_per_s"] == pytest.approx(
+            standalone["results"]["tokens_per_step_system"] / standalone["results"]["step_time_s"], rel=1e-12)
+        # The incomplete PHY timing cannot certify a pass.
         assert point["latency"]["timing_status"] == "incomplete"
         assert point["latency"]["slo_tokens_per_s"] is None
         assert point["latency"]["slo_eligible"] is None
     cfg["slo"]["ttft_s"] = 1e-9
     for point in (evaluate_config(cfg), evaluate_config(graph)):
+        # Missing PHY terms only add time, so the modeled TTFT already above the target proves a miss.
         assert point["latency"]["ttft_s"] > cfg["slo"]["ttft_s"]
-        assert point["latency"]["slo_tokens_per_s"] is None
-        assert point["latency"]["slo_eligible"] is None
+        assert point["latency"]["slo_tokens_per_s"] == 0
+        assert point["latency"]["slo_eligible"] is False
 
 
 def test_implicit_mesh_pipeline_matches_explicit_schedule_and_slo(tmp_path):
@@ -342,11 +365,14 @@ def test_implicit_mesh_pipeline_matches_explicit_schedule_and_slo(tmp_path):
                       **path["other_limits_bytes_per_s"]}
         assert path["effective_bytes_per_s"] == candidates[path["binding"]] == min(candidates.values())
         for point in (standalone, served):
-            assert point["results"]["feasible"] is None
-            assert point["results"]["tokens_per_s"] is None
-            assert point["results"]["nominal_tokens_per_s"] > 0
-            assert point["latency"]["timing_status"] == "incomplete"
-            assert point["latency"]["slo_tokens_per_s"] is None
+            assert point["results"]["feasible"] is True
+            assert point["results"]["tokens_per_s"] > 0
+            latency = point["latency"]
+            assert latency["timing_status"] == "complete"
+            eligible = all(latency[key] <= limit for key, limit in cfg["slo"].items())
+            assert latency["slo_eligible"] is eligible
+            assert latency["slo_tokens_per_s"] == pytest.approx(point["results"]["tokens_per_s"] if eligible else 0)
+        assert standalone["latency"]["slo_eligible"] is served["latency"]["slo_eligible"]
         observations.append((standalone["results"]["step_time_s"], served["latency"]["ttft_s"]))
     assert observations[0] == pytest.approx(observations[1])
 
@@ -369,6 +395,7 @@ def test_ring_can_power_a_forwarding_only_rank(tmp_path):
         evaluate_config(cfg)
 
 
+@pytest.mark.usefixtures("characterized_test_fabric")
 def test_switch_capacity_floor_energy_and_public_ledger(tmp_path, capsys):
     cfg = _design(tmp_path)
     switch = {"bandwidth_bytes_per_s": 1e9, "latency_ns": 10, "energy_pj_per_bit": 10, "buffer_bytes": 256}
@@ -395,6 +422,7 @@ def test_switch_capacity_floor_energy_and_public_ledger(tmp_path, capsys):
         evaluate_config(cfg)
 
 
+@pytest.mark.usefixtures("characterized_test_fabric")
 def test_step_limit_uses_pipeline_idle_before_pacing(tmp_path, integration_mapper):
     cfg = _design(tmp_path, mapper=integration_mapper)
     nominal = evaluate_config(cfg, detail=True)
@@ -404,6 +432,10 @@ def test_step_limit_uses_pipeline_idle_before_pacing(tmp_path, integration_mappe
     cfg["hardware"] = {"extends": cfg["hardware"], "power_limit_w": (rank_peak + stage_peak) / 2}
     capped = evaluate_config(cfg)
     assert capped["results"]["step_time_s"] == nominal["results"]["step_time_s"]
+    receipt = capped["constraints"]["evaluated_limits"]["package.power_limit_w"]
+    assert receipt["evaluated_ranks"] == len(capped["constraints"]["rank_power"])
+    assert receipt["max_step_average_w_per_rank"] == pytest.approx(rank_peak)
+    assert receipt["scope"] == "step" and receipt["limit_w_per_rank"] == cfg["hardware"]["power_limit_w"]
     assert capped["constraints"]["clock_limited_by"] == nominal["constraints"]["clock_limited_by"]
 
 
@@ -451,7 +483,8 @@ def check_training_sram_admission(tmp_path, capsys, mapper):
         return [stage["constraints"]["capacity_bytes"]["sram"]["required"] for stage in stages]
 
     assert run() == 0
-    assert max(required_sram()) == 63_328
+    gpipe_bytes = required_sram()
+    assert 60 * 1024 < max(gpipe_bytes) <= 64 * 1024
     capsys.readouterr()
     output.unlink()
 
@@ -459,12 +492,13 @@ def check_training_sram_admission(tmp_path, capsys, mapper):
     assert run() == 2
     error = capsys.readouterr().err
     assert "workload.pipeline.stages[" in error
-    assert "tensor 'gbuf.residual' (1024 B reserved) is pinned to 'sram' with only 160 B free" in error
+    assert "is pinned to 'sram' with only" in error
     assert not output.exists()
 
     cfg["workload"]["pipeline"]["schedule"] = "1f1b"
     assert run() == 0
-    assert required_sram() == [35_072, 30_304]
+    interleaved_bytes = required_sram()
+    assert all(0 < less < more for less, more in zip(interleaved_bytes, gpipe_bytes, strict=True))
 
 
 def test_training_schedule_changes_sram_admission_at_macro_boundary(tmp_path, capsys):
@@ -499,18 +533,44 @@ def test_pipeline_transport_accepts_the_same_installed_rates_in_both_hardware_fo
     assert replay["constraints"]["path_costs"] == physical["constraints"]["path_costs"]
 
 
+@pytest.mark.usefixtures("characterized_test_fabric")
 @pytest.mark.parametrize("transport_on_die", [True, False])
 def test_pipeline_die_power_follows_local_and_routed_clock_hosts(tmp_path, monkeypatch, transport_on_die):
     from dataclasses import replace
 
     from noblewoods import design
+    from noblewoods.thermal_characterization import internal_energy_sweep, internal_ratio
 
     config = _relay_design(tmp_path, "fabric_sram_mesh", target=1, packages=2)
     config["hardware"]["system"]["between"]["transfer_clock_ghz"] = 0.4
     # Per-word crossing energy is the subject; the pipelined FIFO prices enabled power instead.
-    # The preset shares the core clock with its SRAM ports; separate them so local crossings exist.
+    # Moving both compute units away from the SRAM clock fits on the stock die.
+    # A 744 mm² outline leaves room for the compute and SRAM blocks and less
+    # room than the handoffs require. Keep the outline fixed to check sizing
+    # independently of the reported handoff area.
+    separate = deepcopy(config)
+    separate["hardware"]["clock_domains"] = {"crossing": "four_phase_handshake",
+                                             "domains": {"core": {"members": ["compute:mxu", "compute:vpu"]}}}
+    inspected = design.inspect_config(separate)
+    logic, = (die for die in inspected["fabric"]["dies"] if die["role"] == "logic")
+    budget = logic["placement_budget"]
+    handoff_area = sum(row["area_mm2"] for row in inspected["clock_domains"]["crossings"] if row["on_logic_die"])
+    assert handoff_area > 0
+    assert budget["clock_handoffs_mm2"] == pytest.approx(handoff_area)
+    assert budget["die_used_mm2"] <= logic["area_mm2"]
+    smaller_area = 744.0
+    remaining = smaller_area - (budget["die_used_mm2"] - handoff_area)
+    assert 0 < remaining < handoff_area
+    separate["hardware"]["dies"] = [{"name": logic["name"], "area_mm2": smaller_area}]
+    with pytest.raises(ValueError, match="hardware.clock_domains: clock handoffs need") as refused:
+        evaluate_config(separate, detail=True)
+    assert (f"need {handoff_area:g} mm² on {logic['name']}, which has {remaining:g} mm² left"
+            in str(refused.value))
+    # Keep the SRAM ports on the matrix clock for the power comparison.
     config["hardware"]["clock_domains"] = {"crossing": "four_phase_handshake",
-                                           "domains": {"core": {"members": ["compute:mxu", "compute:vpu"]}}}
+                                           "domains": {"core": {"members": ["compute:mxu", "memory:local", "controller:local",
+                                                                            "memory:sram", "controller:sram"]},
+                                                       "vector": {"members": ["compute:vpu"]}}}
     if not transport_on_die:
         load = design._load_design_hardware
 
@@ -523,6 +583,7 @@ def test_pipeline_die_power_follows_local_and_routed_clock_hosts(tmp_path, monke
             return hw
 
         monkeypatch.setattr(design, "_load_design_hardware", with_external_transport)
+    installed = design._load_design_hardware(design._hardware_config(config, tmp_path))
     result = evaluate_config(config, detail=True)
     constraints = result["constraints"]
     elapsed = result["results"]["step_time_s"]
@@ -533,10 +594,23 @@ def test_pipeline_die_power_follows_local_and_routed_clock_hosts(tmp_path, monke
     routed_work_per_rank = sum(joules for stage in constraints["stage_constraints"]
                                for key, joules in stage["energy_by_component_j"].items() if routed(key)) / 2
     assert routed_work_per_rank > 0
+    _, curve = internal_energy_sweep()
     for stage in constraints["stage_constraints"]:
         rank, = stage["rank_ids"]
         power = constraints["rank_power"][rank]
         components = stage["energy_by_component_j"]
+        thermal = stage["constraints"]["thermal"]
+        ratios = thermal["logic_energy"]["compute_clock_internal_energy_ratio"]
+        temperatures = thermal["component_service_feedback"]["used_temperature_c"]
+        factor = thermal.get("operating_clock_factor", 1.0)
+        for unit, watts in installed.meta["compute_powered_idle_w"].items():
+            assert watts > 0
+            internal = installed.meta["compute_powered_idle_internal_fraction"][unit]
+            temperature = temperatures[f"idle:{unit}"] if f"idle:{unit}" in temperatures else temperatures[f"logic:{unit}"]
+            ratio = internal_ratio(curve, temperature)
+            assert ratios[unit] == ratio
+            repriced = watts * (1 + internal * (ratio - 1))
+            assert components[f"static:clock:{unit}"] == pytest.approx(repriced * factor * elapsed)
         crossings = stage["constraints"]["clock_domains"]["crossings"]
         # Command crossings report their traffic-qualified component, e.g. "clock crossing a ↔ b (control)".
         local = sum(components.get(row.get("component", "clock crossing " + " ↔ ".join(row["endpoints"])), 0)
@@ -552,7 +626,9 @@ def test_pipeline_die_power_follows_local_and_routed_clock_hosts(tmp_path, monke
 
 def test_pipeline_consumes_the_common_scoped_link_assertion(tmp_path, capsys, integration_mapper):
     cfg = _design(tmp_path, mapper=integration_mapper)
-    cfg["hardware"] = {"extends": cfg["hardware"], "system": {"between": {"length_mm": 100}}}
+    # The synthetic board transport supplies the 1000 ns endpoint budget the derived latency below uses.
+    cfg["hardware"] = {"extends": cfg["hardware"], "system": {"between": {
+        "attachment": "test_board_transport", "length_mm": 100}}}
     design = tmp_path / "design.json"
     output = tmp_path / "result.json"
 

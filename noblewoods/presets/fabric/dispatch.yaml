@@ -6,9 +6,21 @@ pcie:
     3: {gt_per_s: 8, data_bits: 128, encoded_bits: 130}
     4: {gt_per_s: 16, data_bits: 128, encoded_bits: 130}
     5: {gt_per_s: 32, data_bits: 128, encoded_bits: 130}
-    6: {gt_per_s: 64, data_bits: 1, encoded_bits: 1, flit_mode: true}
+    6: {gt_per_s: 64, data_bits: 1, encoded_bits: 1, flit_mode: true, modulation: PAM4, bits_per_symbol: 2}
   flit_mode:
-    source: "PCI-SIG PCI Express Base Specification Revision 6.0 (16 December 2021): §3.1 (Flits carry the CRC, FEC and sequence number), §4.2.3 (no per-TLP Framing Tokens), §4.2.3.1 (64.0 GT/s uses Flit Mode with PAM4 and 8-bit Symbols, 1b/1b), §4.2.3.3 (256-byte flit; its CRC covers all TLP bytes of the flit, so a TLP is checked with its whole flit), §4.2.5.11 and Tables 4-10 to 4-14 (x1, x2, x4, x8 and x16 Links), §2.2.1.2 Table 2-5 (Header Base 4 DW for 64-bit address memory requests, 3 DW for completions), §§2.2.5.2 and 2.2.9.2 (no OHC for full byte enables and successful aligned completions). https://pcisig.com/specifications"
+    specification:
+      document: PCI Express Base Specification Revision 6.0, Version 1.0
+      document_id: 6.0-1.0-PUB
+      edition_date: "2021-12-16"
+      publisher: PCI-SIG
+      url: https://pcisig.com/specifications
+      edition_copy: https://courses.cs.washington.edu/courses/cse548/26au/readings/PCI%20Express%20Base%20Specification%20Revision%206.0.pdf
+      references:
+        signaling: "Table 1-1 and §§4.2.3.1–4.2.3.1.1 (64 GT/s, 1b/1b, PAM4, mandatory Flit Mode)"
+        lane_mapping: "§4.2.3.3, Tables 4-10 through 4-14 (x16, x8, x4, x2, x1)"
+        flit_layout: "§§4.2.3.4.1–4.2.3.4.4 (TLP, DLP, CRC and ECC regions)"
+        packet_format: "§2.2.1.2 Table 2-5, §§2.2.5.2 and 2.2.9.2 (base headers and OHC conditions)"
+        ordered_sets: "§4.2.3.4.5, Table 4-21 (insertion during Flit Mode)"
     flit_bytes: 256
     tlp_bytes: 236
     dlp_bytes: 6

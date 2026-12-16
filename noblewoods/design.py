@@ -8,8 +8,8 @@ from dataclasses import asdict, fields, replace
 from functools import lru_cache
 from math import isfinite
 from numbers import Integral, Real
-from pathlib import Path
-from typing import Any, Mapping
+from pathlib import Path, PosixPath, WindowsPath
+from typing import Any, Literal, Mapping
 import warnings
 
 import yaml
@@ -123,16 +123,18 @@ def _design_defaults() -> dict:
 
 
 def reference_catalog() -> dict:
+    from noblewoods.backends.openroad import matrix_catalog
+    from noblewoods.backends.openroad_vector import vector_catalog
+    from noblewoods.dram_timing import dram_timing_catalog
     from noblewoods.expert_study import study_catalog, study_memory
-    from noblewoods.logic import exponential_issue_profiles, logic_profiles, logic_profile_inputs
     from noblewoods.hardware_provenance import catalog_evidence, preset_evidence
+    from noblewoods.logic import logic_profiles, logic_profile_inputs
     from noblewoods.process_nodes import process_catalog
 
     tech = catalog()
-    issue = exponential_issue_profiles()
     presets = {name: _read_mapping(path) for name, path in _rate_paths().items()}
     evidence = catalog_evidence(("memory", tech["memory"]), ("attachments", tech["attachments"]),
-                                ("exponential_issue", issue), ("logic", logic_profile_inputs()))
+                                ("logic", logic_profile_inputs()))
     for name, preset in presets.items():
         evidence["fields"].update({f"rate_presets.{name}.{path}": entry
                                    for path, entry in preset_evidence(preset).items()})
@@ -142,10 +144,10 @@ def reference_catalog() -> dict:
                          for name, preset in presets.items()},
         "memory": {**tech["memory"], **{name: study_memory(name) for name in study_catalog()["memory"]}},
         "attachments": tech["attachments"],
-        "dram_timing": _read_mapping(HW_DIR.parent / "memory" / "dram_timing.yaml"),
+        "dram_timing": deepcopy(dram_timing_catalog()),
         "logic": logic_profiles(),
+        "matrix": matrix_catalog(), "vector": vector_catalog(),
         "process_nodes": process_catalog(),
-        "exponential_issue": issue,
         "input_evidence": evidence,
         "workload_defaults": _design_defaults(),
     }
@@ -247,7 +249,7 @@ def _hardware(hardware: Any, root: Path, active: frozenset[Path] = frozenset(), 
         if scalars:
             scalars = {key: value for key, value in scalars.items() if key not in _floorplan_scalars(raw)}
         if base.get("format") in (RATE_FORMAT, "noblewoods.fabric/1"):
-            raw = merge_rate_patch(base, resolve_documents(raw, root), _merge)
+            raw = merge_rate_patch(base, resolve_documents(raw, root), _merge, floorplan=declared_floorplan)
         else:
             raw = _merge(base, raw)
     if declared_floorplan is not ...:
@@ -283,6 +285,22 @@ def _hardware_config(data, root):
     return resolved
 
 
+def _installed_power_coverage(declaration, results, constraints):
+    from noblewoods.hardware_coverage import installed_power_coverage
+
+    if not results.get("unpublished_inputs") or not any(
+        results.get("metric_coverage", {}).get(metric) for metric in ("idle_power", "die_power", "power_density")
+    ):
+        return {}
+    preset = _rate_paths().get(declaration.get("name"))
+    if preset is None:
+        return {}
+    installed = _hardware(str(preset), preset.parent)
+    if declaration != installed:
+        return {}
+    return installed_power_coverage(results, constraints, installed.get("unpublished", {}))
+
+
 def inspect_config(config: str | Path | Mapping[str, Any], *, config_dir: Path | None = None) -> dict:
     from noblewoods.dispatch import resolve_control
 
@@ -291,14 +309,14 @@ def inspect_config(config: str | Path | Mapping[str, Any], *, config_dir: Path |
     if "control" in options:
         _mapping(options["control"], "options.control")
     if "pools" not in data:
-        from noblewoods.design_cost import cost_proxy, missing_cost_inputs
+        from noblewoods.design_cost import cost_coverage, cost_proxy
 
         raw = _hardware_config(data, root)
         hw = _load_design_hardware(raw)
         if "control" in options:
             resolve_control(options["control"], hw, options.get("launch_mode", "eager"))
         return {**_inspect_hardware(hw), "cost_proxy": cost_proxy(hw, None, options=data.get("cost")),
-                "cost_missing": missing_cost_inputs(hw)}
+                **cost_coverage({"": hw})}
     from types import SimpleNamespace
     from noblewoods.serving import _compile_transfers, _named_rows, _parse_pools, _placements, _resolve_pool_controls
 
@@ -352,10 +370,9 @@ def _inspect_hardware(hw):
                 provenance = {key: level.dram_timing[key] for key in (
                     "device_record", "timing_record_provenance") if key in level.dram_timing}
                 fabric["memory"][level.name] = {**row, "dram_timing": {**row["dram_timing"], **provenance}}
-    return {"fabric": fabric, "compute": [asdict(unit) for unit in hw.compute],
-            **({"clock_domains": clocks} if clocks else {}),
-            "memory": [asdict(level) for level in hw.memory],
-            "links": {name: asdict(link) for name, link in hw.links.items()}}
+    serialized = hw.to_dict()
+    return {"fabric": fabric, **{key: serialized[key] for key in ("compute", "memory", "links")},
+            **({"clock_domains": clocks} if clocks else {})}
 
 
 def _load_design_hardware(raw, *, serving=False, pool=None):
@@ -583,12 +600,19 @@ def _scenario_for_source(src, cfg, *, defaults=None, speculative=False, allow_tr
                          effective["parallelism"])
 
 
-def _source_and_scenario(key, cfg, root, **options):
+def _source_and_scenario(key, cfg, root, *, hardware=None, **options):
     from noblewoods.fixed_plan import product_input, product_replays_diagnostics
 
     def resolve():
         source = _source(cfg, root)
-        return source, _scenario_for_source(source, cfg, **options)
+        scenario = _scenario_for_source(source, cfg, **options)
+        if (hardware is not None and "vector_weight_fmt" not in source.build and not source.is_fixed
+                and any(unit.vector_instructions for unit in hardware.compute)):
+            model = source.model_config(training=scenario.phase in _TRAINING_PHASES)
+            if model.weight_dtype == "fp16":
+                # Store inferred FP16 gains in the characterized 16-bit format at deployment.
+                source.build["vector_weight_fmt"] = "bf16"
+        return source, scenario
 
     source, scenario = product_input(key, resolve)
     if not source.is_fixed and product_replays_diagnostics():
@@ -633,25 +657,33 @@ def _model_source(src):
 
 
 def _loop_summary(src, report):
-    """Shared-weight loop (layers run several passes with the same weights): stored once, read every pass."""
+    """Summarize declared accesses at the shared weights' resident levels."""
     import re
 
     loop = src.model_config().loop
     if loop is None or report is None:
         return None
     meta = report.provenance.get("workload_meta", {}).get("weights", {})
+    lanes = report.expert_residency_by_lane or (report.residency,)
     out = {"layers": [loop.start, loop.end], "passes": loop.passes, "weights_shared_across_passes": True}
-    for kind, expert in (("dense", False), ("experts", True)):
-        core = [r for r in report.residency if r.cls == "weight" and bool(meta.get(r.tensor, {}).get("expert")) == expert
-                and (m := re.match(r"L(\d+)\.", r.tensor)) and loop.start <= int(m.group(1)) < loop.end]
-        if not core:
-            continue
-        homes, reads = {}, {}
-        for r in core:
-            homes[r.level] = homes.get(r.level, 0.0) + r.bytes
-            reads[r.level] = reads.get(r.level, 0.0) + r.traffic_bytes
-        out[kind] = {"bytes_per_rank": sum(homes.values()), "read_bytes_per_step": sum(reads.values()),
-                     "bytes_by_level": homes, "read_bytes_by_level": reads}
+    totals = {}
+    for lane in lanes:
+        for record in lane:
+            if record.cls != "weight" or not (layer := re.match(r"L(\d+)\.", record.tensor)):
+                continue
+            if not loop.start <= int(layer.group(1)) < loop.end:
+                continue
+            bank = record.tensor.partition("#expert=")[0]
+            kind = "experts" if meta.get(bank, {}).get("expert") else "dense"
+            homes, reads, traffic = totals.setdefault(kind, ({}, {}, {}))
+            for by_level, amount in ((homes, record.bytes), (reads, record.read_bytes), (traffic, record.traffic_bytes)):
+                by_level[record.level] = by_level.get(record.level, float()) + amount
+    for kind, (homes, reads, traffic) in totals.items():
+        homes, reads, traffic = ({level: amount / len(lanes) for level, amount in by_level.items()}
+                                 for by_level in (homes, reads, traffic))
+        out[kind] = {"bytes_per_rank": sum(homes.values()), "bytes_by_level": homes,
+                     "read_bytes_per_step": sum(reads.values()), "read_bytes_by_level": reads,
+                     "traffic_bytes_per_step": sum(traffic.values()), "traffic_bytes_by_level": traffic}
     return out
 
 
@@ -782,6 +814,17 @@ def _mapping_constraints(report):
 
 
 def _constraints(report, *, include_expert_routing=False):
+    from noblewoods.thermal import sram_temperature_status
+
+    evaluated = {}
+    if report.power_limit_w is not None and not report.metric_coverage.get("board_power"):
+        evaluated["package.power_limit_w"] = {"limit_w_per_rank": report.power_limit_w}
+    thermal = report.thermal_detail
+    if report.thermal_checked and thermal.get("model") == "w_per_mm2" and thermal.get("max_w_per_mm2") is not None:
+        evaluated["thermal.max_w_per_mm2"] = {
+            "limit_w_per_mm2": thermal["max_w_per_mm2"], "die_power_density_w_mm2": thermal["w_per_mm2"],
+        }
+
     residency = defaultdict(lambda: defaultdict(float))
     transient = defaultdict(lambda: defaultdict(float))
     roles = defaultdict(lambda: defaultdict(lambda: defaultdict(float)))
@@ -851,6 +894,7 @@ def _constraints(report, *, include_expert_routing=False):
         **({"link_miller_sizing": miller_sizing} if miller_sizing else {}),
         **({"asserted": report.asserted} if report.asserted else {}),
         "feasible": report.feasible,
+        **sram_temperature_status((report.thermal_detail,)),
         **report.expert_status(),
         "warnings": report.warnings,
         "infeasibility_reasons": report.infeasibility_reasons,
@@ -875,6 +919,7 @@ def _constraints(report, *, include_expert_routing=False):
         **({"hardware_cache": report.hardware_cache} if report.hardware_cache else {}),
         "thermal": report.thermal_detail,
         **report.unchecked_constraints(),
+        **({"evaluated_limits": evaluated} if evaluated else {}),
         "clock_limited_by": report.clock_limited_by,
         **({"clock_domains": report.clock_domains} if report.clock_domains else {}),
         **({"bandwidth_paths": report.clock_bandwidth_paths} if report.clock_bandwidth_paths else {}),
@@ -899,7 +944,11 @@ def _host_process_warning(record) -> bool:
     return Path(record.filename).resolve().is_relative_to(Path(joblib.__file__).resolve().parent)
 
 
-def evaluate_config(config: str | Path | Mapping[str, Any], *, detail: bool = False,
+class _PrivateDesignMapping(dict):
+    """A freshly parsed declaration owned by an internal evaluator caller."""
+
+
+def evaluate_config(config: str | Path | Mapping[str, Any], *, detail: bool | Literal["operation_times"] = False,
                     mapper_options: Mapping[str, Any] | None = None, marginal: bool = False,
                     config_dir: Path | None = None) -> dict:
     """Load one YAML or mapping and evaluate a single model call or serving graph.
@@ -909,6 +958,24 @@ def evaluate_config(config: str | Path | Mapping[str, Any], *, detail: bool = Fa
     exactly as the same YAML entry would be. For an in-memory mapping,
     ``config_dir`` is the directory that declares its file references.
     """
+    from noblewoods.backends import native_registrations as native_backends
+    from noblewoods.cache_traffic import window_outcome_scope
+    from noblewoods.fixed_plan import product_active
+    from noblewoods.mappers import native_registrations as native_mappers
+    from noblewoods.memory_pricing import compiled_declaration_routes
+
+    plain_overrides = mapper_options is None or (type(mapper_options) is dict and all(
+        type(key) is str and type(value) in (type(None), str, bool, int, float)
+        for key, value in mapper_options.items()
+    ))
+    owned = (type(config) in (str, PosixPath, WindowsPath, _PrivateDesignMapping) and plain_overrides
+             and not product_active() and native_backends() and native_mappers())
+    with window_outcome_scope(), compiled_declaration_routes(owned):
+        return _evaluate_config_in_scope(config, detail=detail, mapper_options=mapper_options, marginal=marginal,
+                                         config_dir=config_dir)
+
+
+def _evaluate_config_in_scope(config, *, detail, mapper_options, marginal, config_dir) -> dict:
     with native_plan_scope(), warnings.catch_warnings(record=True) as records:
         warnings.simplefilter("always")
         data, root = _read_design(config, config_dir=config_dir)
@@ -921,6 +988,7 @@ def evaluate_config(config: str | Path | Mapping[str, Any], *, detail: bool = Fa
             data = {**data, "options": {**options, "mapper_options": {**declared, **mapper_options}}}
         from noblewoods.estimate_range import capture_estimate, estimate_range
         from noblewoods.asserted import serving_link_declarations, serving_sensitivities
+        from noblewoods.clock_domains import isolate_mapped_reports
         from noblewoods.fixed_plan import product_active
         from noblewoods.marginal import marginal_options
 
@@ -939,16 +1007,20 @@ def evaluate_config(config: str | Path | Mapping[str, Any], *, detail: bool = Fa
             with collect_defaults() as assumptions:
                 result, captured = capture_estimate(_evaluate_design, plain, root, detail,
                                                     retain_links=link_assertions, retain_defaults=True)
-            plan = captured[0]
-            if settings is not None:
-                from noblewoods.marginal import analyze
-                from noblewoods.marginal_steps import product_purchases
+            if result["kind"] == "partial":
+                captured = None
+            else:
+                plan = captured[0]
+                if settings is not None:
+                    from noblewoods.marginal import analyze
+                    from noblewoods.marginal_steps import product_purchases
 
-                result["marginal_value"] = analyze(
-                    plan, result, settings, purchases=lambda opts: product_purchases(plan, result, opts))
-            disclose_defaults(result, plan, assumptions)
-            if link_assertions and captured is not None:
-                result["results"]["asserted"] = serving_sensitivities(captured[0], result)
+                    result["marginal_value"] = analyze(
+                        plan, result, settings, purchases=lambda opts: product_purchases(plan, result, opts))
+                disclose_defaults(result, plan, assumptions)
+                if link_assertions and captured is not None:
+                    with isolate_mapped_reports():
+                        result["results"]["asserted"] = serving_sensitivities(plan, result)
     # The options this run used: the configuration's entries with any
     # command-line overrides applied, as written (defaults come from the code).
     result["options"] = deepcopy(data.get("options", {}))
@@ -965,18 +1037,93 @@ def evaluate_config(config: str | Path | Mapping[str, Any], *, detail: bool = Fa
     return result
 
 
+_SIZING_PASSES = 4
+
+
 def _evaluate_design(data, root, detail):
+    """Map the workload on crossings at their datapath upper bound, size each consumer crossing
+    from the mapped operand traffic, and evaluate on the sized crossings."""
+    from noblewoods.clock_domains import (clock_mode, collect_mapped_reports, crossing_sizing, demands_keep_upper_bound,
+                                          mapped_crossing_demands, mapped_crossing_traffic, mapped_sizing_active,
+                                          merge_demands)
+    from noblewoods.fixed_plan import product_decision
+
+    if mapped_sizing_active():
+        return _evaluate_mapped(data, root, detail)
+
+    def evaluated(demands):
+        with collect_mapped_reports() as (reports, _, lowered), mapped_crossing_traffic(demands):
+            _evaluate_mapped(data, root, detail)
+        return reports, lowered
+
+    def size_crossings():
+        hardware = data.get("hardware")
+        clocks = hardware.get("clock_domains") if isinstance(hardware, dict) else None
+        if ("pools" not in data and isinstance(clocks, dict) and clocks.get("mode") == "shared"
+                and clock_mode(_hardware_config(data, root)) == "shared"):
+            # Shared-clock hardware installs no crossings. The final evaluation still captures the plan.
+            return {}, 2
+        reports, _ = evaluated({})
+        demands, passes = mapped_crossing_demands(reports), 2
+        # The published evaluation can serve as pass two when no demand can
+        # lower an installed crossing. The probe would have no deficit to find.
+        while passes < _SIZING_PASSES and not demands_keep_upper_bound(demands):
+            reports, lowered = evaluated(demands)
+            if crossing_sizing(reports, lowered)["fixed_point"]:
+                break
+            # Lanes only grow from here, up to the upper bound, so the sizing settles.
+            demands = merge_demands(demands, mapped_crossing_demands(reports))
+            passes += 1
+        return demands, passes
+
+    sized, passes = product_decision(("mapped crossing traffic", None), size_crossings, immutable=True)
+    with collect_mapped_reports() as (reports, _, lowered), mapped_crossing_traffic(sized):
+        result = _evaluate_mapped(data, root, detail)
+    # A replay reuses the captured sizing and its record.
+    record = product_decision(("crossing sizing", None),
+                              lambda: crossing_sizing(reports, lowered, passes=passes), immutable=True)
+    constraints = result.get("constraints") or {}
+    # Layer-pipeline stages and serving stages each publish their own clock domains.
+    stages = (*constraints.get("stage_constraints", ()), *(result.get("stages") or ()))
+    for domains in (constraints.get("clock_domains"), *((stage.get("constraints") or {}).get("clock_domains")
+                                                        for stage in stages)):
+        if domains and "mapped_crossings" in domains:
+            domains["crossing_sizing"] = deepcopy(record)
+    if not record["fixed_point"]:
+        _publish_unsettled_sizing(result, record)
+    return result
+
+
+def _publish_unsettled_sizing(result, record):
+    """State that the published die's crossings did not settle: the last evaluation needs lanes
+    beyond those installed, so the crossing sizing is unverified, with the crossings named."""
+    reason = (f"crossing sizing did not reach a fixed point after {record['passes']} passes: "
+              f"{', '.join(record['exceeding'])}")
+    metrics = result.get("results")
+    if not isinstance(metrics, dict):
+        return
+    metrics["crossing_sizing_status"] = reason
+    if metrics.get("feasibility_status") != "infeasible" and metrics.get("feasible") is not False:
+        metrics["feasibility_status"] = "unverified"
+    metrics["unverified_reasons"] = list(dict.fromkeys([*metrics.get("unverified_reasons", ()), reason]))
+
+
+def _evaluate_mapped(data, root, detail):
     from noblewoods.fixed_plan import product_repricing
 
     detail = detail and not product_repricing()
     if "pools" in data and isinstance(data.get("schedule"), dict) and data["schedule"].get("policy") == "training":
         from noblewoods.training_design import evaluate_training_stage
 
-        return evaluate_training_stage(data, root, detail)
+        return evaluate_training_stage(data, root, bool(detail))
     if "pools" in data:
+        from noblewoods.clock_domains import MODEL_INFERENCE, run_time_traffic
         from noblewoods.serving import evaluate_serving_config
 
-        return evaluate_serving_config(data, root, detail=detail)
+        # A serving pool's die is installed before the requests it admits exist, so its
+        # crossings serve every request shape the schedule can present.
+        with run_time_traffic(MODEL_INFERENCE):
+            return evaluate_serving_config(data, root, detail=bool(detail))
     return _evaluate_config(data, root, detail)
 
 
@@ -998,6 +1145,7 @@ def _single_call_latency(summary, phase, slo, call=None, *, all_prefill_scores=F
         return {}
     pipeline = summary.get("pipeline", {})
     step = summary["step_time_s"]
+    timing_unavailable = bool((summary.get("memory_completion") or {}).get("unpublished"))
     if all_prefill_scores or (call is not None and (call.query_tokens > 1 or not call.emit_logits)):
         if slo is not None:
             if all_prefill_scores:
@@ -1007,14 +1155,14 @@ def _single_call_latency(summary, phase, slo, call=None, *, all_prefill_scores=F
                 raise ValueError("slo TTFT and TPOT require autoregressive output; workload.call.query_tokens "
                                  "describes queries supplied together")
             raise ValueError("slo requires workload.call.emit_logits: true")
-        return {"call_seconds": step if summary["feasible"] else None,
+        return {"call_seconds": step if summary["feasible"] and not timing_unavailable else None,
                 "ttft_s": None, "tpot_s": None, "slo_tokens_per_s": None, "slo": None,
                 "scope": ("One invocation scoring supplied queries." if all_prefill_scores or call.emit_logits else
                           "One model call with head and sampling omitted.")}
     ttft = pipeline.get("completion_latency_s", step)
     tpot = step if phase == "decode" else None
     eligible = bool(summary["feasible"])
-    unverified = summary["feasible"] is None or (
+    unverified = timing_unavailable or bool(summary.get("sram_temperature_failures")) or summary["feasible"] is None or (
         eligible and summary.get("precision_status") == "unverified")
     margin = summary.get("slo_service_margin_s")
     if slo is not None:
@@ -1023,7 +1171,7 @@ def _single_call_latency(summary, phase, slo, call=None, *, all_prefill_scores=F
         for key, value in slo.items():
             if type(value) not in (int, float) or not isfinite(value) or value <= 0:
                 raise ValueError(f"slo.{key} must be positive seconds")
-        if "tpot_s" in slo and tpot is None:
+        if "tpot_s" in slo and phase != "decode":
             raise ValueError("TPOT needs a decode stage; combine prompt and generation in a serving graph")
         threshold = min(slo.get("ttft_s", float("inf")), slo.get("tpot_s", float("inf")))
         if eligible and not unverified:
@@ -1031,21 +1179,27 @@ def _single_call_latency(summary, phase, slo, call=None, *, all_prefill_scores=F
                 eligible = ttft <= slo.get("ttft_s", float("inf")) and step <= slo.get("tpot_s", float("inf"))
                 if eligible and pipeline["completion_status"] != "complete":
                     eligible = None
+            elif ttft < step:
+                screens = [_screen_service(ttft, None, margin, slo.get("ttft_s", float("inf"))),
+                           _screen_service(step, summary.get("step_time_lower_bound_s"), margin,
+                                           slo.get("tpot_s", float("inf")))]
+                eligible = False if False in screens else None if None in screens else True
             else:
                 eligible = _screen_service(step, summary.get("step_time_lower_bound_s"), margin, threshold)
             unverified = eligible is None
     rate = summary.get("tokens_per_s")
     if "feasibility_status" in summary:
         status = {"feasibility_status": summary["feasibility_status"],
-                  "precision_status": summary["precision_status"], "slo_service_margin_s": margin,
+                  **({"precision_status": summary["precision_status"]} if "precision_status" in summary else {}),
+                  "slo_service_margin_s": margin,
                   "slo_eligible": None if unverified else eligible}
     else:
         status = {}
-    modeled_latency = summary["feasible"] or ("first_microbatch_s" in pipeline
-                                             and summary.get("nominal_tokens_per_s") is not None)
+    modeled_latency = not timing_unavailable and (
+        summary["feasible"] or ("first_microbatch_s" in pipeline and summary.get("nominal_tokens_per_s") is not None))
     latency = {
         **({"metrics_scope": summary["metrics_scope"]} if summary.get("metrics_scope") in
-           ("nominal counterfactual", "unqualified thermal schedule") else {}),
+           ("nominal counterfactual", "unqualified thermal schedule", "unqualified SRAM temperature") else {}),
         "ttft_s": ttft if modeled_latency else None,
         "tpot_s": tpot if modeled_latency else None,
         "slo_tokens_per_s": (rate if eligible else float()) if slo is not None and not unverified else None,
@@ -1055,8 +1209,9 @@ def _single_call_latency(summary, phase, slo, call=None, *, all_prefill_scores=F
     }
     if "first_microbatch_s" in pipeline:
         latency.update(slo_eligible=None if unverified else eligible,
-                       timing_status=pipeline["completion_status"],
-                       counterfactual_service=({"ttft_s": ttft, "tpot_s": tpot} if summary["feasible"] is False else None),
+                       timing_status="unavailable" if timing_unavailable else pipeline["completion_status"],
+                       counterfactual_service=({"ttft_s": ttft, "tpot_s": tpot}
+                                               if not timing_unavailable and summary["feasible"] is False else None),
                        first_microbatch_s=pipeline["first_microbatch_s"] if modeled_latency else None,
                        ttft_basis="last microbatch in the finite batch",
                        scope="One finite batch. Decode starts with cached context and the next batch waits for sampling.")
@@ -1087,6 +1242,14 @@ def _comparison_scope(hw, phase, options, token_kind=None, *, joint=False, insta
 
 
 def _evaluate_config(data, root, detail, *, require_memory_completion=False, attention_execution=None):
+    from contextlib import ExitStack
+
+    with ExitStack() as traffic:
+        return _evaluate_model_config(data, root, detail, traffic, require_memory_completion=require_memory_completion,
+                                      attention_execution=attention_execution)
+
+
+def _evaluate_model_config(data, root, detail, traffic, *, require_memory_completion, attention_execution):
     from noblewoods.fixed_plan import product_decision, product_hardware, product_pricing, product_replays_diagnostics, product_repricing
 
     declaration = product_decision(("hardware declaration", None), lambda: _hardware_config(data, root))
@@ -1104,8 +1267,15 @@ def _evaluate_config(data, root, detail, *, require_memory_completion=False, att
     if "model" not in cfg:
         raise ValueError("workload.model is required; provide a model ID or a model config path")
     _keys(cfg, ["model"], set(_WORKLOAD_KEYS) - {"model"})
-    source, scenario = _source_and_scenario("single call source", cfg, root, allow_training=True)
+    source, scenario = _source_and_scenario("single call source", cfg, root, hardware=hw, allow_training=True)
     training = scenario.phase in _TRAINING_PHASES
+    if not training and not source.is_fixed:
+        from noblewoods.clock_domains import MODEL_INFERENCE, run_time_traffic
+
+        # A die that serves a model admits whatever batch and context its requests bring, so the stated
+        # call is one operating point of the traffic its crossings carry. An operation table and a
+        # training step state all the traffic the die carries.
+        traffic.enter_context(run_time_traffic(MODEL_INFERENCE))
     probe_field = "workload.capacity_vocabulary_probes"
     vocabularies = cfg.get("capacity_vocabulary_probes", [])
     if not isinstance(vocabularies, list):
@@ -1134,14 +1304,15 @@ def _evaluate_config(data, root, detail, *, require_memory_completion=False, att
             raise ValueError("workload.parallelism requires a routed training schedule on this topology")
         if vocabularies:
             raise ValueError(f"{probe_field} requires a single-call workload without routed stages")
-        result = evaluate_routed_pipeline(hw, source, scenario, options, placement, detail=detail, pipeline=pipeline)
+        result = evaluate_routed_pipeline(hw, source, scenario, options, placement, detail=bool(detail),
+                                          pipeline=pipeline)
         from noblewoods.design_cost import cost_proxy
 
         result["latency"] = _single_call_latency(result["results"], scenario.phase, data.get("slo"), scenario.call,
                                                  all_prefill_scores=all_prefill_scores)
         result["comparison_scope"] = _comparison_scope(
             hw, scenario.phase, options, token_kind,
-            installed_idle=all(stage["constraints"].get("thermal", {}).get("energy_balance")
+            installed_idle=all("installed_idle" in stage["constraints"].get("thermal", {})
                                for stage in result["constraints"]["stage_constraints"]))
         result["results"]["token_kind"] = token_kind
         result["hardware"] = {**described_hardware(hw), **result["hardware"]}
@@ -1164,8 +1335,46 @@ def _evaluate_config(data, root, detail, *, require_memory_completion=False, att
         ir = replace(ir, ops=[replace(op, fusion_group=None, fusion_kind=None)
                               if op.fusion_kind in {"attn", "attention"} else op for op in ir.ops])
     run_options = options if placement is None else {**options, "placement": placement}
-    report, _ = run_point(hw, ir, run_options,
-                          cache_sensitivity=not (product_repricing() or product_replays_diagnostics()))
+    from noblewoods.mappers.base import MemoryCharacterizationError
+
+    if not training and any(path.endswith(".indexed_consumer_intake") or ".staging_buffer_bytes." in path
+                            for path in hw.meta.get("unpublished_inputs", {})):
+        run_options = {**run_options, "_allow_partial_indexed": True}
+    try:
+        report, _ = run_point(hw, ir, run_options,
+                              cache_sensitivity=not (product_repricing() or product_replays_diagnostics()))
+    except MemoryCharacterizationError as error:
+        if require_memory_completion or not hasattr(error, "gathers"):
+            raise
+        from noblewoods.design_cost import cost_coverage, cost_proxy
+        from noblewoods.unpublished import LINK_DIE_FRACTION
+
+        hardware = described_hardware(hw)
+        attribution = hardware["unpublished_inputs"].get(LINK_DIE_FRACTION, {})
+        metric_coverage = {}
+        if attribution.get("status") == "unavailable" and run_options.get("link_die_fraction") is None:
+            metric_coverage = {"die_power": [LINK_DIE_FRACTION], "power_density": [LINK_DIE_FRACTION]}
+        summary = {"feasible": None, "feasibility_status": "unverified",
+                   "tokens_per_s": None, "step_time_s": None, "metrics_scope": "partial",
+                   "chip_energy_j": None, "system_energy_j": None, "power_w": None, "system_power_w": None,
+                   "token_kind": token_kind, "memory_completion": error.memory_completion,
+                   "unpublished_inputs": hardware["unpublished_inputs"]}
+        residency = {path: hardware["unpublished_inputs"][path] for path in error.missing_staging}
+        board = error.board_power_constraint
+        if board:
+            summary["board_power_constraint"] = board
+        return {"kind": "partial", "results": summary, "hardware": hardware,
+                "workload": {"phase": scenario.phase},
+                "constraints": {"memory_completion": error.memory_completion,
+                                "indexed_gathers": error.gathers, "resident_bytes": error.resident_bytes,
+                                **({"unpublished_staging_reservations": residency} if residency else {}),
+                                **({"board_power_constraint": board} if board else {}),
+                                "unpriced_operations": error.unpriced_operations,
+                                **({"metric_coverage": metric_coverage} if metric_coverage else {})},
+                "latency": _single_call_latency(summary, scenario.phase, data.get("slo"), scenario.call,
+                                                all_prefill_scores=all_prefill_scores),
+                "cost_proxy": cost_proxy(hw, None, options=data.get("cost"), token_kind=token_kind),
+                **cost_coverage({"": hw})}
     if product_pricing():
         results = {"step_time_s": report.step_time_s, "tokens_per_step_system": report.tokens_per_step,
                    "tokens_per_s": report.tokens_per_s, "feasible": report.feasible}
@@ -1179,7 +1388,9 @@ def _evaluate_config(data, root, detail, *, require_memory_completion=False, att
     workload = _summary(source, scenario, hw.system.chips, report)
     if training:
         token_kind = "training"
-    if report.thermal_detail.get("status", "").startswith("counterfactual"):
+    if report.thermal_detail.get("sram_temperature_failures"):
+        scope = "unqualified SRAM temperature"
+    elif report.thermal_detail.get("status", "").startswith("counterfactual"):
         scope = "nominal counterfactual"
     elif report.expert_routing is not None:
         scope = {None: "unverified", True: "estimated", False: "infeasible modeled schedule"}[report.feasible]
@@ -1187,16 +1398,18 @@ def _evaluate_config(data, root, detail, *, require_memory_completion=False, att
             scope = "conditional routing estimate"
     else:
         scope = "estimated" if report.feasible else "nominal counterfactual"
-    if hw.system.collective_hierarchy.get("levels"):
+    if hw.system.collective_hierarchy.get("levels") and not report.thermal_detail.get("sram_temperature_failures"):
         scope = ("conditional package-network estimate" if report.feasible else
                  "unverified package-network estimate" if report.feasible is None else "nominal counterfactual")
     summary = {**report.summary(), "metrics_scope": scope,
                "token_kind": token_kind}
-    from noblewoods.design_cost import cost_proxy, missing_cost_inputs
+    from noblewoods.design_cost import cost_coverage, cost_proxy
 
     latency = None if training else _single_call_latency(summary, report.phase, data.get("slo"), scenario.call,
                                    all_prefill_scores=all_prefill_scores)
     constraints = _constraints(report, include_expert_routing=True)
+    if power_coverage := _installed_power_coverage(declaration, summary, constraints):
+        summary["power_coverage"] = constraints["power_coverage"] = power_coverage
     if hw.meta.get("fabric", {}).get("attachments"):
         directional = defaultdict(lambda: defaultdict(float))
         for op in report.ops:
@@ -1204,14 +1417,18 @@ def _evaluate_config(data, root, detail, *, require_memory_completion=False, att
                 for direction, amount in amounts.items():
                     directional[link][direction] += amount
         constraints["link_bytes_per_rank"] = {link: dict(counts) for link, counts in directional.items()}
-    details = report.to_dict() if detail else None
-    if detail:
+    details = None
+    if detail == "operation_times":
+        details = {"ops": [{"name": op.name, "time_s": op.time_s} for op in report.ops]}
+    elif detail:
+        details = report.to_dict()
         addressed = {tier for op in report.ops for tier in op.addressed_request_order}
         if addressed:
             details["addressed_controller_devices"] = {level.name: level.dram_timing for level in hw.memory
                                                        if level.name in addressed}
     if report.expert_routing is None and report.feasible and (
-            report.metric_coverage.get("step_energy") or report.unchecked_constraints()):
+            report.metric_coverage.get("step_energy") or report.unchecked_constraints() or
+            (report.memory_completion or {}).get("unpublished")):
         summary["metrics_scope"] = "nominal timing at stated service ceilings"
     if report.feasible is None or summary.get("precision_status") == "unverified":
         cost = None
@@ -1219,7 +1436,7 @@ def _evaluate_config(data, root, detail, *, require_memory_completion=False, att
         cost = cost_proxy(hw, report.tokens_per_s if report.feasible and scope != "nominal counterfactual" else None, options=data.get("cost"),
                           token_kind=summary["token_kind"])
     scope = _comparison_scope(hw, report.phase, options, token_kind, joint=report.expert_routing is not None,
-                              installed_idle=bool(report.thermal_detail.get("energy_balance")))
+                              installed_idle="installed_idle" in report.thermal_detail)
     schedule = {}
     if training:
         from noblewoods.training_design import training_schedule
@@ -1262,5 +1479,5 @@ def _evaluate_config(data, root, detail, *, require_memory_completion=False, att
             "constraints": constraints, "latency": latency,
             "fixed_operation_time": report.fixed_operation_time,
             **({"software_control": report.software_control} if report.software_control else {}),
-            "comparison_scope": scope, "cost_proxy": cost, "cost_missing": missing_cost_inputs(hw),
+            "comparison_scope": scope, "cost_proxy": cost, **cost_coverage({"": hw}),
             **schedule, **({"report": details} if detail else {})}

@@ -79,7 +79,7 @@ def _inventory(raw, fabric, depths):
     return outlines, blocks, lateral
 
 
-def _pack(outline, content, *, rows_first=False):
+def _pack(outline, content, *, rows_first=False, columns=False):
     die_width, die_height = outline
     specs, ports, networks = content
     blocks = {}
@@ -90,6 +90,16 @@ def _pack(outline, content, *, rows_first=False):
         start += width
     left = max((depth for _, _, depth, _ in ports), default=float())
     right = die_width - max((depth for _, _, depth, _ in networks), default=float())
+    if columns:
+        # Standard-cell array regions take any outline: each spans the die height so the
+        # remaining strip keeps room for the fixed square SRAM macros.
+        for key in sorted(name for name in specs if name.startswith("array/")):
+            area, source = specs.pop(key)
+            width = area / die_height
+            if left + width > right + EPS:
+                raise ValueError(f"{FIELD}.blocks.{key}: generator found no vacant {width:g} mm full-height column")
+            blocks[key] = _block(left, 0.0, width, die_height, source=source)
+            left += width
     x, y, height = left, 0.0, 0.0
     order = sorted(specs, key=lambda name: (-specs[name][0], name) if not rows_first else (name,))
     for key in order:
@@ -184,9 +194,9 @@ def _generate_floorplan(raw, depths, derived):
         raise ValueError(f"{FIELD}: generator needs explicit carrier or reticle geometry for this assembly")
     outlines, blocks, lateral = _inventory(raw, derived, depths)
     error = None
-    for rows_first in (False, True):
+    for rows_first, columns in ((False, False), (True, False), (False, True)):
         try:
-            plan = {"dies": {host: _pack(side, blocks[host], rows_first=rows_first)
+            plan = {"dies": {host: _pack(side, deepcopy(blocks[host]), rows_first=rows_first, columns=columns)
                              for host, side in outlines.items()}}
             if lateral:
                 _lateral_package(plan, lateral, raw)

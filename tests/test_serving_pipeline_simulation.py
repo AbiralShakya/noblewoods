@@ -2,13 +2,17 @@
 
 from copy import deepcopy
 import json
+import os
+import pickle
 from pathlib import Path
+from traceback import format_exc
 
 import pytest
 
+from thermal_boundary import assert_assumed_boundary
 from noblewoods.design import evaluate_config
 
-pytestmark = pytest.mark.usefixtures("hotspot_default")
+pytestmark = pytest.mark.usefixtures("board_test_transport", "hotspot_default")
 
 
 def _placed_pipeline(tmp_path):
@@ -19,10 +23,22 @@ def _placed_pipeline(tmp_path):
         "max_position_embeddings": 128, "tie_word_embeddings": False, "torch_dtype": "bfloat16",
     }))
     layout = Path(__file__).resolve().parents[1] / "examples" / "floorplans" / "hbm.yaml"
+    from test_dram_energy_paths import _reference_dram_circuit
+
+    # Energy conservation needs every rate priced. The preset leaves the HBM array rails and the
+    # 40GBASE-KR4 port idle unresolved, so the arms carry a synthetic array circuit (DQ stays priced
+    # by the preset's clocked coupon) and the synthetic board transport with a stated zero idle draw.
+    circuit = {key: value for key, value in _reference_dram_circuit().items() if key != "dq"}
     hardware = {
         "extends": "fabric_hbm", "floorplan": str(layout), "power_limit_w": None,
         "thermal": {"policy": "ignore"},
-        "system": {"packages": 2},
+        "system": {"packages": 2, "between": {"attachment": "test_board_transport"}},
+        "asserted": {"memory.hbm.dram_circuit": {
+            "scope": "memory.hbm", "value": circuit,
+            "source": "Synthetic circuit fixture for request-level energy conservation."},
+            "links.fabric_between.leakage_w_per_lane": {
+                "value": 0.0, "scope": "links.fabric_between",
+                "source": "Synthetic test transport with no idle draw."}},
     }
     return {
         "pools": {"generation": {"hardware": hardware}},
@@ -42,44 +58,130 @@ def _placed_pipeline(tmp_path):
     }
 
 
-def test_placed_layer_visits_reconcile_and_respond_to_link_rate(tmp_path):
-    nominal = _placed_pipeline(tmp_path)
-    slower = deepcopy(nominal)
-    slower["pools"]["generation"]["hardware"]["system"]["between"] = {"lane_gbps": 4}
-    capped = deepcopy(nominal)
-    capped["pools"]["generation"]["hardware"].update(power_limit_w=500, power_limit_scope="kernel")
-    capped["schedule"]["requests"].update(context_policy="final")
-    capped["schedule"]["requests"]["mix"][0]["name"] = "eight-token prefix"
-    observations = []
-    for graph in (nominal, slower, capped):
-        result = evaluate_config(graph, detail=True)
-        stage, = result["stages"]
-        pipeline = stage["layer_pipeline"]
-        point, = result["simulation"]["nominal_candidates"]
-        base = "pool:generation/pipeline"
+_ARMS = ("nominal", "slower", "capped")
+
+
+def _placed_arm(tmp_path, arm):
+    graph = _placed_pipeline(tmp_path)
+    # These checks reconcile the simulated schedule at its installed operating point.
+    graph["options"] = {"estimate_range": False}
+    if arm == "slower":
+        graph["pools"]["generation"]["hardware"]["system"]["between"] = {"attachment": "test_board_transport", "lane_gbps": 4}
+    elif arm == "capped":
+        graph["pools"]["generation"]["hardware"].update(power_limit_w=500, power_limit_scope="kernel")
+        graph["schedule"]["requests"].update(context_policy="final")
+        graph["schedule"]["requests"]["mix"][0]["name"] = "eight-token prefix"
+    return graph
+
+
+@pytest.fixture(scope="module")
+def placed_run_directory(tmp_path_factory, request):
+    config = request.config
+    # xdist resets its active distribution options in workers. The parsed arguments still
+    # distinguish a local -n run from environments that need independent evaluations.
+    options = getattr(config, "known_args_namespace", None)
+    share = (os.name == "posix" and hasattr(config, "workerinput") and getattr(options, "numprocesses", None)
+             and options.dist != "each" and not options.tx)
+    base = tmp_path_factory.getbasetemp()
+    # Local workers have separate directories under the controller's run directory.
+    return (base.parent if share else base), share
+
+
+@pytest.fixture
+def placed_hotspot_grids(placed_run_directory, monkeypatch, compact_package_mesh):
+    from noblewoods.backends.hotspot import ENV_CACHE_DIR
+
+    base, _ = placed_run_directory
+    # Each case still assesses its own power and thermal constraints. Only
+    # complete, validated HotSpot grids are reusable within this test run.
+    monkeypatch.setenv(ENV_CACHE_DIR, str(base / "placed_hotspot_grids"))
+
+
+@pytest.fixture(scope="module")
+def placed_arms(tmp_path_factory, placed_run_directory):
+    """Share each physical evaluation among this run's cases using hotspot_default."""
+    base, share = placed_run_directory
+    shared = base / "placed_layer_visits"
+    shared.mkdir(exist_ok=True)
+
+    def result(arm):
+        cached = shared / f"{arm}.pickle"
+        partial = cached.with_suffix(".tmp")
+
+        def publish(value, failure):
+            # Preserve the evaluator's Python values, including integer batch-width keys.
+            partial.write_bytes(pickle.dumps((value, failure)))
+            partial.replace(cached)
+
+        with (shared / f"{arm}.lock").open("a") as lock:
+            if share:
+                from fcntl import LOCK_EX, flock
+
+                flock(lock, LOCK_EX)
+            if cached.exists():
+                value, failure = pickle.loads(cached.read_bytes())
+                if failure is not None:
+                    pytest.fail(f"Placed pipeline arm {arm!r} failed during evaluation:\n{failure}", pytrace=False)
+                return value
+            # The first case to need the arm evaluates it. Its own assertions run separately.
+            try:
+                value = evaluate_config(_placed_arm(tmp_path_factory.mktemp(arm), arm), detail=True)
+            except Exception:
+                publish(None, format_exc())
+                raise
+            publish(value, None)
+            return value
+
+    def observation(arm):
+        point, = result(arm)["simulation"]["candidates"]
         busy = point["resource_busy_seconds"]
-        assert result["results"]["feasible"] is None
-        assert stage["constraints"]["bandwidth_paths"]["hbm"]["effective_bytes_per_s"] > 0
-        assert any(path["from_port"] is not None and path["to_port"] is not None
-                   for path in stage["constraints"]["path_costs"].values() if path["kind"] == "network")
-        assert point["completed_requests"] == point["arrivals"] == point["emitted_output_tokens"] == 2
-        assert point["batch_width_counts_by_stage"] == {"sample": {2: 1}}
-        assert point["output_emissions_by_stage"] == {"sample": 2}
-        assert point["peak_resident_requests_per_replica"] == {"pool:generation": 2}
-        assert point["ttft"]["mean_s"] == pytest.approx(
-            (0.002 + sum(pipeline["microbatch_completion_s"])) / 2, abs=1e-12)
-        assert [busy[f"{base}/{i}"] for i in range(2)] == pytest.approx(pipeline["stage_busy_s"], abs=1e-12)
-        assert busy[f"{base}/fabric"] == pytest.approx(pipeline["fabric_busy_s"], abs=1e-12)
-        idle_w = sum(row["static_w_per_rank"] * len(row["rank_ids"])
-                     for row in stage["constraints"]["stage_constraints"])
-        assert point["idle_energy_j"] == pytest.approx(idle_w * point["measurement_s"])
-        assert point["service_energy_j"] + idle_w * pipeline["step_time_s"] == pytest.approx(stage["energy_j_per_call"])
-        assert point["nominal_energy_j"] == pytest.approx(point["service_energy_j"] + point["idle_energy_j"])
-        if graph is capped:
-            assert not pipeline["transport_power_pacing"]
-        observations.append((busy[f"{base}/fabric"], point["ttft"]["mean_s"], point["service_energy_j"]))
-    baseline, low_rate, capped_point = observations
+        return busy["pool:generation/pipeline/fabric"], point["ttft"]["mean_s"], point["service_energy_j"]
+
+    return result, observation
+
+
+@pytest.mark.parametrize("arm", _ARMS)
+@pytest.mark.usefixtures("placed_hotspot_grids", "characterized_test_fabric")
+def test_placed_layer_visits_reconcile(placed_arms, arm):
+    evaluate, _ = placed_arms
+    result = evaluate(arm)
+    stage, = result["stages"]
+    pipeline = stage["layer_pipeline"]
+    point, = result["simulation"]["candidates"]
+    base = "pool:generation/pipeline"
+    busy = point["resource_busy_seconds"]
+    assert result["results"]["feasible"] is True
+    assert stage["constraints"]["bandwidth_paths"]["hbm"]["effective_bytes_per_s"] > 0
+    assert any(path["from_port"] is not None and path["to_port"] is not None
+               for path in stage["constraints"]["path_costs"].values() if path["kind"] == "network")
+    assert point["completed_requests"] == point["arrivals"] == point["emitted_output_tokens"] == 2
+    assert point["batch_width_counts_by_stage"] == {"sample": {2: 1}}
+    assert point["output_emissions_by_stage"] == {"sample": 2}
+    assert point["peak_resident_requests_per_replica"] == {"pool:generation": 2}
+    assert point["ttft"]["mean_s"] == pytest.approx(
+        (0.002 + sum(pipeline["microbatch_completion_s"])) / 2, abs=1e-12)
+    assert [busy[f"{base}/{i}"] for i in range(2)] == pytest.approx(pipeline["stage_busy_s"], abs=1e-12)
+    assert busy[f"{base}/fabric"] == pytest.approx(pipeline["fabric_busy_s"], abs=1e-12)
+    idle_w = sum(row["static_w_per_rank"] * len(row["rank_ids"])
+                 for row in stage["constraints"]["stage_constraints"])
+    assert point["idle_energy_j"] == pytest.approx(idle_w * point["measurement_s"])
+    assert point["service_energy_j"] + idle_w * pipeline["step_time_s"] == pytest.approx(stage["energy_j_per_call"])
+    assert point["energy_j"] == pytest.approx(point["service_energy_j"] + point["idle_energy_j"])
+    if arm == "capped":
+        assert not pipeline["transport_power_pacing"]
+
+
+@pytest.mark.usefixtures("placed_hotspot_grids", "characterized_test_fabric")
+def test_placed_layer_visits_respond_to_link_rate(placed_arms):
+    _, observe = placed_arms
+    baseline, low_rate = observe("nominal"), observe("slower")
     assert all(slow > fast for fast, slow in zip(baseline[:2], low_rate[:2]))
+
+
+@pytest.mark.usefixtures("placed_hotspot_grids", "characterized_test_fabric")
+def test_placed_layer_visits_hold_under_kernel_power_cap(placed_arms):
+    _, observe = placed_arms
+    baseline, capped_point = observe("nominal"), observe("capped")
     assert capped_point == pytest.approx(baseline, rel=1e-9, abs=1e-15)
 
 
@@ -119,7 +221,7 @@ def _paired_pipeline_modules(x, mirrored):
         "format": "noblewoods.fabric/1", "name": "sram_pipeline",
         "source": "Study assembly for comparing placed layer and KV transfer service.",
         "timing_pipeline": "compact",
-        "logic": {"profile": "banked_45nm", "array_count": 1, "exponential_issue": "scheduled_polynomial"},
+        "logic": {"profile": "banked_45nm", "array_count": 1},
         "dies": [{"name": "logic", "role": "logic", "node": "freepdk45", "area_mm2": 440}],
         "tiers": [{"name": "local", "technology": "sram", "attachment": "on_die", "host": "logic",
                    "size": "2MiB", "regions": 1, "active_banks_per_region": 8,
@@ -194,8 +296,11 @@ def test_placed_kv_shards_preserve_pipeline_cohort_and_respond_to_trace_length(t
             assert service["started_payload_bytes"] == transfer_bytes
             assert service["occupied_seconds"] == pytest.approx(seconds, abs=1e-12)
             assert service["service_energy_j"] == pytest.approx(joules, rel=1e-9, abs=1e-18)
-        assert sum(row["service_energy_j"] for row in ledger.values()) == pytest.approx(
-            handoff["energy_j_per_request"])
+        transfer_standby = sum(handoff[f"{side}_{part}_j_per_request"]
+                               for side in ("source", "target") for part in ("clock", "board_standby"))
+        assert 0 < transfer_standby <= candidate["idle_energy_j"]
+        transfer_service = sum(row["service_energy_j"] for row in ledger.values())
+        assert transfer_service + transfer_standby == pytest.approx(handoff["energy_j_per_request"])
         assert candidate["ttft"]["mean_s"] == pytest.approx(
             0.001 + prompt["seconds_per_call"] + handoff["seconds_per_call"]
             + sum(decode["layer_pipeline"]["microbatch_completion_s"]) / 2, abs=1e-12)
@@ -205,7 +310,7 @@ def test_placed_kv_shards_preserve_pipeline_cohort_and_respond_to_trace_length(t
                          for row in stage["constraints"]["stage_constraints"])
             stage_dynamic += stage["energy_j_per_call"] - static * stage["seconds_per_call"]
         assert candidate["service_energy_j"] == pytest.approx(
-            stage_dynamic + handoff["energy_j_per_request"], abs=1e-12)
+            stage_dynamic + transfer_service, abs=1e-12)
         timings.append((handoff["wire_completion_delay_s_per_request"], candidate["ttft"]["mean_s"]))
     assert all(after > before for before, after in zip(*timings))
 
@@ -279,6 +384,7 @@ def test_transfer_window_clips_each_parallel_component():
         "started_payload_bytes": 0.0, "occupied_seconds": 2.0, "service_energy_j": 2.0}
 
 
+@pytest.mark.usefixtures("placed_hotspot_grids")
 def test_live_pipeline_profiles_hold_fixed_kv_across_widths(tmp_path, monkeypatch):
     from noblewoods import pipeline_design
 
@@ -317,9 +423,10 @@ def test_live_pipeline_profiles_hold_fixed_kv_across_widths(tmp_path, monkeypatc
     # Four slots at ten tokens, one layer per rank, K and V, two heads of
     # width sixteen, and two bytes per element.
     assert all(row == [4 * 10 * 2 * 2 * 16 * 2] * 2 for row in observed.values())
-    assert any(c["tpot"]["count"] > 0 for c in result["simulation"]["nominal_candidates"])
+    assert any(c["tpot"]["count"] > 0 for c in result["simulation"]["candidates"])
 
 
+@pytest.mark.usefixtures("placed_hotspot_grids")
 def test_unchecked_live_pipeline_keeps_nominal_slo_and_withholds_selection(tmp_path, monkeypatch):
     from noblewoods import pipeline_design
 
@@ -330,6 +437,7 @@ def test_unchecked_live_pipeline_keeps_nominal_slo_and_withholds_selection(tmp_p
     def unresolved(*args, **kwargs):
         point = evaluate(*args, **kwargs)
         if kwargs.get("admission_scenario") is not None:
+            point["results"].update(feasible=None, unverified_reasons=["board limit not established"])
             point["constraints"]["unchecked_constraints"] = {
                 "pipeline": {"board_power_constraint": {"missing": ["dynamic energy"]}},
             }
@@ -340,10 +448,15 @@ def test_unchecked_live_pipeline_keeps_nominal_slo_and_withholds_selection(tmp_p
     monkeypatch.setattr(pipeline_design, "evaluate_pipeline", unresolved)
     result = evaluate_config(cfg)
     simulation = result["simulation"]
-    candidate, = simulation["nominal_candidates"]
+    candidate, = simulation["candidates"]
     assert simulation["best"] is result["slo_cost_proxy"] is None
+    # The unchecked dynamic energy, not heat, keeps SLO selection withheld: the scheduler
+    # values stay nominal while the joint heat is labelled under the assumed package boundary.
+    assert_assumed_boundary(simulation["joint_thermal"], [stage["constraints"].get("thermal")
+                                                         for stage in result["stages"] if stage["calls_per_request"]])
     assert candidate["slo_output_tokens_per_s"] is None
     assert candidate["nominal_slo_output_tokens_per_s"] > 0
     assert candidate["ttft"]["count"] == 2
     assert any("dynamic energy" in row for row in simulation["unverified_reasons"])
+    assert any("board limit not established" in row for row in simulation["unverified_reasons"])
     assert any("cross_partition_dispatch" in row for row in simulation["precision_reasons"])

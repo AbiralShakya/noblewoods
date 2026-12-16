@@ -65,9 +65,9 @@ E_\text{sw} = \tfrac12\,C_\text{sw}\,V_{dd}^2\,(1+s) + E_\text{crowbar}.$$
 
 **Operating point.** The technology, Vdd, clock and activity are those of the ESD study
 (`noblewoods.derivations.esd_links.TECH` with the technology's defaults). The module reads them; they are printed
-at the top of the generated block. The link options are the ESD study's: hybrid bonds at its pitches and at the
-fabric catalog's bond attachment pitches that `pdn.json` derives (`hybrid_sram` at 9 µm, `hybrid_sedram` at
-3 µm), a 50 µm microbump, a 4 mm interposer line and a 4:1 SerDes over a 4 µm bond.
+at the top of the generated block. The link options include the ESD study's pitches, the 9 µm field from the
+packaging and carrier designs, and the catalog's 10 µm attachment fields. The study also includes a 50 µm
+microbump, a 4 mm interposer line and a 4:1 SerDes over a 4 µm bond.
 
 ## 2. The folded terms
 
@@ -175,8 +175,8 @@ of Vdd at the reference tile's peak power density. The hand formula of
 [POWER_DELIVERY.md](../POWER_DELIVERY.md) is a check only and is not used here.
 
 **Where the share comes from.** At the pitches `pdn.json` derives (50 µm microbump and interposer bumps, 9 µm and
-3 µm bonds), the module recomputes the share with the same function and inputs and requires it to match the
-JSON. At the other bond pitches (1, 2, 4 and 10 µm) it runs the same function with `pdn.json`'s tile load,
+10 µm bonds), the module recomputes the share with the same function and inputs and requires it to match the
+JSON. At the other bond pitches (1, 2 and 4 µm) it runs the same function with `pdn.json`'s tile load,
 budget and grid. The `source` column says which.
 
 **Attachment-face density.** For pad pitch $p$, reserved P/G fraction $f$, per-lane I/O cell
@@ -230,9 +230,6 @@ Generated from `data/derivations/d2d_budget.json`. 45nm_freepdk45_vtl, Vdd 1.1 V
 | hybrid_bond_3d 2 um | WoW, assessed (no ESD) | 0.002733 | 0.002733 | 0.002746 (m_D 2) | 0.928 / 0.002719 | 1.016 / 0.002752 | 1.000 / 1.000 | -2.68e-05 / +6.07e-06 | 0.99 |
 | hybrid_bond_3d 2 um | CoW, CDM 5 V | 0.002733 | 0.005985 | 0.006101 (m_D 2) | 0.928 / 0.006075 | 1.016 / 0.006107 | 1.000 / 1.000 | -2.68e-05 / +6.07e-06 | 2.22 |
 | hybrid_bond_3d 2 um | CoW, CDM 30 V | 0.002733 | 0.02114 | 0.0212 (m_D 2) | 0.928 / 0.02117 | 1.016 / 0.0212 | 1.000 / 1.000 | -2.68e-05 / +6.07e-06 | 7.74 |
-| hybrid_bond_3d 3 um | WoW, assessed (no ESD) | 0.002791 | 0.002791 | 0.002835 (m_D 2) | 0.928 / 0.002805 | 1.016 / 0.002841 | 1.000 / 1.000 | -2.96e-05 / +6.71e-06 | 1.00 |
-| hybrid_bond_3d 3 um | CoW, CDM 5 V | 0.002791 | 0.006058 | 0.006186 (m_D 2) | 0.928 / 0.006157 | 1.016 / 0.006193 | 1.000 / 1.000 | -2.96e-05 / +6.71e-06 | 2.21 |
-| hybrid_bond_3d 3 um | CoW, CDM 30 V | 0.002791 | 0.0212 | 0.02127 (m_D 2) | 0.928 / 0.02124 | 1.016 / 0.02127 | 1.000 / 1.000 | -2.96e-05 / +6.71e-06 | 7.61 |
 | hybrid_bond_3d 4 um | WoW, assessed (no ESD) | 0.002832 | 0.002832 | 0.002898 (m_D 2) | 0.928 / 0.002866 | 1.016 / 0.002905 | 1.000 / 1.000 | -3.16e-05 / +7.16e-06 | 1.01 |
 | hybrid_bond_3d 4 um | CoW, CDM 5 V | 0.002832 | 0.006113 | 0.006248 (m_D 2) | 0.928 / 0.006216 | 1.016 / 0.006255 | 1.000 / 1.000 | -3.16e-05 / +7.16e-06 | 2.19 |
 | hybrid_bond_3d 4 um | CoW, CDM 30 V | 0.002832 | 0.02125 | 0.02132 (m_D 2) | 0.928 / 0.02129 | 1.016 / 0.02133 | 1.000 / 1.000 | -3.16e-05 / +7.16e-06 | 7.52 |
@@ -258,9 +255,6 @@ Generated from `data/derivations/d2d_budget.json`. 45nm_freepdk45_vtl, Vdd 1.1 V
 | hybrid_bond_3d 2 um | WoW, assessed (no ESD) | 12.7 / 12.7 / 14.1 | 1.8 | 16.5 / 16.5 / 16.2 | 4 / 4 |
 | hybrid_bond_3d 2 um | CoW, CDM 5 V | 12.7 / 22 / 22.8 | 1.8 | 16.5 / 15 / 14.9 | 4 / 4 |
 | hybrid_bond_3d 2 um | CoW, CDM 30 V | 12.7 / 38.5 / 39 | 1.8 | 16.5 / 12.6 / 12.5 | 4 / 10.2 |
-| hybrid_bond_3d 3 um | WoW, assessed (no ESD) | 12.9 / 12.9 / 14.5 | 1.8 | 16.5 / 16.5 / 16.1 | 9 / 9 |
-| hybrid_bond_3d 3 um | CoW, CDM 5 V | 12.9 / 21.7 / 22.5 | 1.8 | 16.5 / 15 / 14.8 | 9 / 9 |
-| hybrid_bond_3d 3 um | CoW, CDM 30 V | 12.9 / 38.6 / 39.2 | 1.8 | 16.5 / 12.6 / 12.5 | 9 / 10.2 |
 | hybrid_bond_3d 4 um | WoW, assessed (no ESD) | 13.1 / 13.1 / 14.8 | 1.8 | 16.4 / 16.4 / 16.1 | 16 / 16 |
 | hybrid_bond_3d 4 um | CoW, CDM 5 V | 13.1 / 21.8 / 22.7 | 1.8 | 16.4 / 15 / 14.8 | 16 / 16 |
 | hybrid_bond_3d 4 um | CoW, CDM 30 V | 13.1 / 38.6 / 39.2 | 1.8 | 16.4 / 12.6 / 12.5 | 16 / 16 |
@@ -276,35 +270,32 @@ Generated from `data/derivations/d2d_budget.json`. 45nm_freepdk45_vtl, Vdd 1.1 V
 | serdes 4:1, 4 um | CoW, CDM 5 V | 13.1 / 21.8 / 22.7 | 7.2 | 16.4 / 15 / 14.8 | 36.7 / 38.3 |
 | serdes 4:1, 4 um | CoW, CDM 30 V | 13.1 / 38.6 / 39.2 | 7.2 | 16.4 / 12.6 / 12.5 | 36.7 / 46.4 |
 
-**(e) Power delivery and where the energy dissipates.** P/G share: static power/ground pads at the pad pitch for the reference tile's peak load (0.196 W/mm^2) and a static collapse budget of 2.5 % of Vdd. The attachment-face bound is the smaller of the available data-site density and the I/O-cell density, times lane rate. IR: the step-(c) link re-derived (meet-clock) at Vdd minus the static supply collapse; its energy is not credited (the table keeps the nominal-Vdd energy). Die split at step (b) sizing (TX die / RX die / interposer; the bond's own loss half to each die).
+**(e) Power delivery and where the energy dissipates.** P/G share: static power/ground pads at the pad pitch for the reference tile's peak load (0.238 W/mm^2) and a static collapse budget of 2.5 % of Vdd. The attachment-face bound is the smaller of the available data-site density and the I/O-cell density, times lane rate. IR: the step-(c) link re-derived (meet-clock) at Vdd minus the static supply collapse; its energy is not credited (the table keeps the nominal-Vdd energy). Die split at step (b) sizing (TX die / RX die / interposer; the bond's own loss half to each die).
 
 | link | flow | P/G share | source | payload Tb/s/mm^2 (no ESD area) | static collapse (mV) | IR: Vdd (V), max rate (Gb/s, change), lane rate, face Tb/s/mm^2 | TX / RX / interposer |
 |---|---|---|---|---|---|---|---|
-| hybrid_bond_3d 1 um | WoW, assessed (no ESD) | 0.00889 % | re-derived | 1.8e+03 (1.8e+03) | 27.1 | 1.0729, 16 (-1.4 %), 1.8, 1.8e+03 | 71 / 29 / 0 % |
-| hybrid_bond_3d 1 um | CoW, CDM 5 V | 0.00889 % | re-derived | 852 (1.8e+03) | 27.1 | 1.0729, 14.7 (-1.5 %), 1.8, 858 | 75 / 25 / 0 % |
-| hybrid_bond_3d 1 um | CoW, CDM 30 V | 0.00889 % | re-derived | 176 (1.8e+03) | 27.1 | 1.0729, 12.4 (-1.5 %), 1.8, 177 | 87 / 13 / 0 % |
-| hybrid_bond_3d 2 um | WoW, assessed (no ESD) | 0.0305 % | re-derived | 450 (450) | 27.2 | 1.0728, 16 (-1.4 %), 1.8, 450 | 71 / 29 / 0 % |
-| hybrid_bond_3d 2 um | CoW, CDM 5 V | 0.0305 % | re-derived | 450 (450) | 27.2 | 1.0728, 14.6 (-1.5 %), 1.8, 450 | 75 / 25 / 0 % |
-| hybrid_bond_3d 2 um | CoW, CDM 30 V | 0.0305 % | re-derived | 176 (450) | 27.2 | 1.0728, 12.4 (-1.5 %), 1.8, 177 | 87 / 13 / 0 % |
-| hybrid_bond_3d 3 um | WoW, assessed (no ESD) | 0.0661 % | checked against pdn.json | 200 (200) | 26.9 | 1.0731, 15.9 (-1.4 %), 1.8, 200 | 72 / 28 / 0 % |
-| hybrid_bond_3d 3 um | CoW, CDM 5 V | 0.0661 % | checked against pdn.json | 200 (200) | 26.9 | 1.0731, 14.6 (-1.4 %), 1.8, 200 | 76 / 24 / 0 % |
-| hybrid_bond_3d 3 um | CoW, CDM 30 V | 0.0661 % | checked against pdn.json | 176 (200) | 26.9 | 1.0731, 12.4 (-1.4 %), 1.8, 177 | 87 / 13 / 0 % |
-| hybrid_bond_3d 4 um | WoW, assessed (no ESD) | 0.113 % | re-derived | 112 (112) | 27.3 | 1.0727, 15.8 (-1.4 %), 1.8, 112 | 72 / 28 / 0 % |
-| hybrid_bond_3d 4 um | CoW, CDM 5 V | 0.113 % | re-derived | 112 (112) | 27.3 | 1.0727, 14.6 (-1.5 %), 1.8, 112 | 76 / 24 / 0 % |
-| hybrid_bond_3d 4 um | CoW, CDM 30 V | 0.113 % | re-derived | 112 (112) | 27.3 | 1.0727, 12.3 (-1.5 %), 1.8, 112 | 87 / 13 / 0 % |
-| hybrid_bond_3d 9 um | WoW, assessed (no ESD) | 0.554 % | checked against pdn.json | 22.1 (22.1) | 26.7 | 1.0733, 15.6 (-1.4 %), 1.8, 22.1 | 74 / 26 / 0 % |
-| hybrid_bond_3d 9 um | CoW, CDM 5 V | 0.554 % | checked against pdn.json | 22.1 (22.1) | 26.7 | 1.0733, 14.5 (-1.4 %), 1.8, 22.1 | 76 / 24 / 0 % |
-| hybrid_bond_3d 9 um | CoW, CDM 30 V | 0.554 % | checked against pdn.json | 22.1 (22.1) | 26.7 | 1.0733, 12.3 (-1.4 %), 1.8, 22.1 | 87 / 13 / 0 % |
-| hybrid_bond_3d 10 um | WoW, assessed (no ESD) | 0.692 % | re-derived | 17.9 (17.9) | 26.4 | 1.0736, 15.6 (-1.4 %), 1.8, 17.9 | 74 / 26 / 0 % |
-| hybrid_bond_3d 10 um | CoW, CDM 5 V | 0.692 % | re-derived | 17.9 (17.9) | 26.4 | 1.0736, 14.4 (-1.4 %), 1.8, 17.9 | 76 / 24 / 0 % |
-| hybrid_bond_3d 10 um | CoW, CDM 30 V | 0.692 % | re-derived | 17.9 (17.9) | 26.4 | 1.0736, 12.3 (-1.4 %), 1.8, 17.9 | 87 / 13 / 0 % |
-| microbump_3d 50 um | CoW, CDM 30 V | 22.2 % | checked against pdn.json | 0.56 (0.56) | 16.4 | 1.0836, 12.2 (-0.9 %), 1.8, 0.56 | 87 / 13 / 0 % |
-| interposer_25d 4 mm | CoW, CDM 30 V | 22.2 % | checked against pdn.json | 0.56 (0.56) | 16.4 | 1.0836, 8.47 (-0.8 %), 1.8, 0.56 | 90 / 6 / 4 % |
-| serdes 4:1, 4 um | WoW, assessed (no ESD) | 0.113 % | re-derived | 196 (196) | 27.3 | 1.0727, 15.8 (-1.4 %), 7.2, 196 | 51 / 49 / 0 % |
-| serdes 4:1, 4 um | CoW, CDM 5 V | 0.113 % | re-derived | 188 (196) | 27.3 | 1.0727, 14.6 (-1.5 %), 7.2, 188 | 51 / 49 / 0 % |
-| serdes 4:1, 4 um | CoW, CDM 30 V | 0.113 % | re-derived | 155 (196) | 27.3 | 1.0727, 12.3 (-1.5 %), 7.2, 155 | 56 / 44 / 0 % |
+| hybrid_bond_3d 1 um | WoW, assessed (no ESD) | 0.0105 % | re-derived | 1.8e+03 (1.8e+03) | 27.3 | 1.0727, 16 (-1.4 %), 1.8, 1.8e+03 | 71 / 29 / 0 % |
+| hybrid_bond_3d 1 um | CoW, CDM 5 V | 0.0105 % | re-derived | 852 (1.8e+03) | 27.3 | 1.0727, 14.7 (-1.5 %), 1.8, 858 | 75 / 25 / 0 % |
+| hybrid_bond_3d 1 um | CoW, CDM 30 V | 0.0105 % | re-derived | 176 (1.8e+03) | 27.3 | 1.0727, 12.4 (-1.5 %), 1.8, 177 | 87 / 13 / 0 % |
+| hybrid_bond_3d 2 um | WoW, assessed (no ESD) | 0.0365 % | re-derived | 450 (450) | 27.2 | 1.0728, 16 (-1.4 %), 1.8, 450 | 71 / 29 / 0 % |
+| hybrid_bond_3d 2 um | CoW, CDM 5 V | 0.0365 % | re-derived | 450 (450) | 27.2 | 1.0728, 14.6 (-1.5 %), 1.8, 450 | 75 / 25 / 0 % |
+| hybrid_bond_3d 2 um | CoW, CDM 30 V | 0.0365 % | re-derived | 176 (450) | 27.2 | 1.0728, 12.4 (-1.5 %), 1.8, 177 | 87 / 13 / 0 % |
+| hybrid_bond_3d 4 um | WoW, assessed (no ESD) | 0.139 % | re-derived | 112 (112) | 26.7 | 1.0733, 15.9 (-1.4 %), 1.8, 112 | 72 / 28 / 0 % |
+| hybrid_bond_3d 4 um | CoW, CDM 5 V | 0.139 % | re-derived | 112 (112) | 26.7 | 1.0733, 14.6 (-1.4 %), 1.8, 112 | 76 / 24 / 0 % |
+| hybrid_bond_3d 4 um | CoW, CDM 30 V | 0.139 % | re-derived | 112 (112) | 26.7 | 1.0733, 12.3 (-1.4 %), 1.8, 112 | 87 / 13 / 0 % |
+| hybrid_bond_3d 9 um | WoW, assessed (no ESD) | 0.692 % | checked against pdn.json | 22.1 (22.1) | 25.4 | 1.0746, 15.6 (-1.3 %), 1.8, 22.1 | 74 / 26 / 0 % |
+| hybrid_bond_3d 9 um | CoW, CDM 5 V | 0.692 % | checked against pdn.json | 22.1 (22.1) | 25.4 | 1.0746, 14.5 (-1.4 %), 1.8, 22.1 | 76 / 24 / 0 % |
+| hybrid_bond_3d 9 um | CoW, CDM 30 V | 0.692 % | checked against pdn.json | 22.1 (22.1) | 25.4 | 1.0746, 12.3 (-1.4 %), 1.8, 22.1 | 87 / 13 / 0 % |
+| hybrid_bond_3d 10 um | WoW, assessed (no ESD) | 0.889 % | checked against pdn.json | 17.8 (17.8) | 24.4 | 1.0756, 15.6 (-1.3 %), 1.8, 17.8 | 74 / 26 / 0 % |
+| hybrid_bond_3d 10 um | CoW, CDM 5 V | 0.889 % | checked against pdn.json | 17.8 (17.8) | 24.4 | 1.0756, 14.5 (-1.3 %), 1.8, 17.8 | 76 / 24 / 0 % |
+| hybrid_bond_3d 10 um | CoW, CDM 30 V | 0.889 % | checked against pdn.json | 17.8 (17.8) | 24.4 | 1.0756, 12.3 (-1.3 %), 1.8, 17.8 | 87 / 13 / 0 % |
+| microbump_3d 50 um | CoW, CDM 30 V | 22.2 % | checked against pdn.json | 0.56 (0.56) | 19.9 | 1.0801, 12.2 (-1.1 %), 1.8, 0.56 | 87 / 13 / 0 % |
+| interposer_25d 4 mm | CoW, CDM 30 V | 22.2 % | checked against pdn.json | 0.56 (0.56) | 19.9 | 1.0801, 8.46 (-0.9 %), 1.8, 0.56 | 90 / 6 / 4 % |
+| serdes 4:1, 4 um | WoW, assessed (no ESD) | 0.139 % | re-derived | 196 (196) | 26.7 | 1.0733, 15.9 (-1.4 %), 7.2, 196 | 51 / 49 / 0 % |
+| serdes 4:1, 4 um | CoW, CDM 5 V | 0.139 % | re-derived | 188 (196) | 26.7 | 1.0733, 14.6 (-1.4 %), 7.2, 188 | 51 / 49 / 0 % |
+| serdes 4:1, 4 um | CoW, CDM 30 V | 0.139 % | re-derived | 155 (196) | 26.7 | 1.0733, 12.3 (-1.4 %), 7.2, 155 | 56 / 44 / 0 % |
 
-Static IR (worst point of the pad cell, static only, first droop not included): max rate changes by -1.5 % to -0.8 %; the re-sized link keeps its nominal lane rate in 23 of 23 arms.
+Static IR (worst point of the pad cell, static only, first droop not included): max rate changes by -1.5 % to -0.9 %; the re-sized link keeps its nominal lane rate in 20 of 20 arms.
 
 **What dominates** (energy terms relative to the bare link and binding attachment-face density bound).
 
@@ -314,9 +305,6 @@ Static IR (worst point of the pad cell, static only, first droop not included): 
 - hybrid_bond_3d 2 um, WoW, assessed (no ESD): energy dominated by **int8 data** (ESD +0.0 %, timing at worst Miller +0.4 %, int8 data -1.0 %, bf16 data +0.2 %); density limited by **P/G pads**.
 - hybrid_bond_3d 2 um, CoW, CDM 5 V: energy dominated by **ESD** (ESD +118.9 %, timing at worst Miller +4.3 %, int8 data -1.0 %, bf16 data +0.2 %); density limited by **P/G pads**.
 - hybrid_bond_3d 2 um, CoW, CDM 30 V: energy dominated by **ESD** (ESD +673.3 %, timing at worst Miller +2.1 %, int8 data -1.0 %, bf16 data +0.2 %); density limited by **I/O cell area**.
-- hybrid_bond_3d 3 um, WoW, assessed (no ESD): energy dominated by **timing at worst Miller** (ESD +0.0 %, timing at worst Miller +1.6 %, int8 data -1.1 %, bf16 data +0.2 %); density limited by **P/G pads**.
-- hybrid_bond_3d 3 um, CoW, CDM 5 V: energy dominated by **ESD** (ESD +117.0 %, timing at worst Miller +4.6 %, int8 data -1.1 %, bf16 data +0.2 %); density limited by **P/G pads**.
-- hybrid_bond_3d 3 um, CoW, CDM 30 V: energy dominated by **ESD** (ESD +659.7 %, timing at worst Miller +2.3 %, int8 data -1.1 %, bf16 data +0.2 %); density limited by **I/O cell area**.
 - hybrid_bond_3d 4 um, WoW, assessed (no ESD): energy dominated by **timing at worst Miller** (ESD +0.0 %, timing at worst Miller +2.3 %, int8 data -1.1 %, bf16 data +0.2 %); density limited by **P/G pads**.
 - hybrid_bond_3d 4 um, CoW, CDM 5 V: energy dominated by **ESD** (ESD +115.8 %, timing at worst Miller +4.8 %, int8 data -1.1 %, bf16 data +0.2 %); density limited by **P/G pads**.
 - hybrid_bond_3d 4 um, CoW, CDM 30 V: energy dominated by **ESD** (ESD +650.4 %, timing at worst Miller +2.4 %, int8 data -1.1 %, bf16 data +0.2 %); density limited by **P/G pads**.
@@ -334,7 +322,7 @@ Static IR (worst point of the pad cell, static only, first droop not included): 
 
 Die split at the worst-Miller sizing (energy also at that factor) differs from the column above by at most 3.3 percentage points in any arm (`die_split` in the JSON).
 
-Fabric catalog payload share of a bond attachment's sites, declared vs the static P/G bound: `hybrid_sram` (9 um) 0.25 vs 0.9945; `hybrid_sedram` (3 um) 0.25 vs 0.9993.
+Fabric catalog payload share of a bond attachment's sites, declared vs the static P/G bound: `hybrid_sram` (10 um) 0.25 vs 0.9911; `hybrid_sedram` (10 um) 0.25 vs 0.9911.
 <!-- END GENERATED -->
 
 ## 4. Reading the budget

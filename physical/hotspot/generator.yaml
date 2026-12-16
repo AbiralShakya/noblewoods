@@ -96,9 +96,9 @@ faces:
 layout:
   value: slab
   assumptions:
-    value: 'On-die blocks with area_mm2 are drawn as a row: the first as a square, the rest as rectangles of the
-      same height; dies are squares; 2.5D dies sit in a row, vertically
-      centred. Positions are not in the spec.'
+    value: 'Without a physical outline or a compiled die record, the first on-die block is square and
+      the others are drawn as strips with the same height. 2.5D die outlines sit in a row and are
+      vertically centred when there is no package placement in the stack.'
 no_area_units:
   value: spread_over_compute_blocks
   assumptions:

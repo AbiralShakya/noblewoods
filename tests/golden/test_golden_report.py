@@ -71,13 +71,13 @@ def report_hw(efficiency=None) -> HardwareSpec:
                         random_access_efficiency=0.5, location="package_25d", source=SOURCES["hbm"]),
         ],
         links={"hbm_phy": LinkModel(name="hbm_phy", latency_ns=0.0, kind="interposer_25d", energy_pj_per_bit=1.5,
-                                    activity=0.5,
+                                    activity=0.5, leakage_w_per_lane=0.0,
                                     source=SOURCES["link"])},
         package=PackageSpec(kind="2.5d", area_mm2=100.0, source=SOURCES["package"]),
         thermal=ThermalSpec(max_w_per_mm2=10.0, policy="throttle", source=SOURCES["thermal"]),
         system=SystemSpec(chips=2, interconnect=Interconnect(
             topology="ring", link_bandwidth_bytes_per_s=1e11, links_per_chip=1, energy_pj_per_bit=5.0,
-            latency_us=1.0, source=SOURCES["interconnect"])),
+            latency_us=1.0, idle_w_per_port=0.0, source=SOURCES["interconnect"])),
         meta={"validation": "algebraic roofline fixture", "thermal_attribution": {"link_die_fraction": 0.5, "source": SOURCES["attribution"]}},
     ).validate()
 
@@ -330,3 +330,12 @@ def test_report_identifies_uncomputed_and_requested_assumption_sensitivity():
     a = {x["path"]: x for x in requested.assumptions_used}["memory.hbm.stream_efficiency"]
     assert a["d_log_toks"] == pytest.approx(1.0, rel=1e-9)        # as hand-derived above
     assert a["d_log_tokj"] == pytest.approx(0.0, abs=1e-9)
+
+    # Missing port standby withholds energy while leaving the bandwidth derivative available.
+    network = dataclasses.replace(hw.system.interconnect, idle_w_per_port=None)
+    partial = dataclasses.replace(hw, system=dataclasses.replace(hw.system, interconnect=network))
+    report = evaluate(partial, workload, mapper="ideal", thermal_policy="ignore", include_latency=False,
+                      assumption_sensitivity=True)
+    entry = {x["path"]: x for x in report.assumptions_used}["memory.hbm.stream_efficiency"]
+    assert entry["d_log_toks"] == pytest.approx(1.0, rel=1e-9)
+    assert entry["d_log_tokj"] == "not computable: energy unavailable"

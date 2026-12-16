@@ -99,7 +99,101 @@ compute:
     # Matrix multiplies run on these same SIMD datapaths as AXPYs (no separate matrix engine):
     # Q[S10 p.10]: "each individual weight triggers the computation as an individual AXPY operation on a batch of activations resident on the wafer memory."
     executes: [matmul, vector]
-    energy_pj_per_flop: null   # REQUIRED-UNKNOWN: Cerebras publishes no energy per operation
+    energy_pj_per_flop: 2.16
+    energy_pj_per_vector_op:
+      compare: 4.32
+      "compare:fp32": 8.64
+      convert: 8.64
+      div: 38.88
+      exp: 34.56
+      rotate: 8.64
+      rsqrt: 34.56
+    leakage_w: 7708.695652173913
+    evidence:
+      energy_pj_per_flop:
+        kind: derived
+        inputs:
+          - "S9 p.2, CS-3 System Specifications: 27 kW maximum appliance power (https://cdn.sanity.io/files/e4qjo92p/production/28f4553687ad7709d3fdb9755208cb0cbc30d97d.pdf#page=2)"
+          - "S14 p.3, Cerebras Wafer-Scale Engine: 12.5 PFLOP/s dense FP16 (https://argonne-lcf.github.io/Accelerators4HPC/Past/ISC24/slides/ISC24_AI4HPC_BoF%20Cerebras.pdf#page=3); FP16 FMA comprises two FLOPs (S13, @fmach)."
+        formula: "1e12 pJ/J * (27 * 1e3 W) / (12.5 * 1e15 FLOP/s) = 2.16 pJ/FLOP"
+        scope: >-
+          Rated board-envelope proxy at the CS-3 appliance boundary. Cooling, power delivery,
+          memory and I/O are included because component powers are unavailable. Use this as the
+          shared arithmetic fallback, with no FP32-specific calibration. The two ratings describe
+          a nominal envelope rather than isolated core switching or observed workload efficiency.
+          Separately modeled power inside this boundary overlaps the proxy.
+      "energy_pj_per_vector_op.compare":
+        kind: derived
+        inputs:
+          - "CS-3 System Specifications p.2: 27 kW maximum (https://cdn.sanity.io/files/e4qjo92p/production/28f4553687ad7709d3fdb9755208cb0cbc30d97d.pdf#page=2)."
+          - "ISC 2024 Cerebras slide 3: 12.5 PFLOP/s dense FP16 (https://argonne-lcf.github.io/Accelerators4HPC/Past/ISC24/slides/ISC24_AI4HPC_BoF%20Cerebras.pdf#page=3)."
+          - "CSL Appendix, SIMD Mode, WSE-3 column: eight FP16 FMA lanes, with a multiply and add per lane. @fmaxh processes eight FP16 elements per PE-cycle (https://sdk.cerebras.ai/csl/language/appendix#simd-mode)."
+        formula: "C = 12.5e15 FLOP/s / (8 lanes * 2 FLOP/lane per PE-cycle); E = 1e12 pJ/J * 27000 W / (C * 8 elements/PE-cycle) = 4.32 pJ/element"
+        scope: >-
+          CS-3 rated board-envelope proxy at full SIMD occupancy with conflict-free operands.
+          Models FP16 compare/max via the FP16 max builtin.
+          Appliance power includes noncompute power. This replaces FLOP pricing for the same
+          element-ops and shares the dense FP16 reference PE-cycle envelope.
+      "energy_pj_per_vector_op.compare:fp32":
+        kind: derived
+        inputs:
+          - "CS-3 System Specifications p.2: 27 kW maximum (https://cdn.sanity.io/files/e4qjo92p/production/28f4553687ad7709d3fdb9755208cb0cbc30d97d.pdf#page=2)."
+          - "ISC 2024 Cerebras slide 3: 12.5 PFLOP/s dense FP16 (https://argonne-lcf.github.io/Accelerators4HPC/Past/ISC24/slides/ISC24_AI4HPC_BoF%20Cerebras.pdf#page=3)."
+          - "CSL Appendix, SIMD Mode, WSE-3 column: eight FP16 FMA lanes, with a multiply and add per lane. @fmaxs processes four FP32 elements per PE-cycle (https://sdk.cerebras.ai/csl/language/appendix#simd-mode)."
+        formula: "C = 12.5e15 FLOP/s / (8 lanes * 2 FLOP/lane per PE-cycle); E = 1e12 pJ/J * 27000 W / (C * 4 elements/PE-cycle) = 8.64 pJ/element"
+        scope: >-
+          CS-3 rated board-envelope proxy at full SIMD occupancy with conflict-free operands.
+          Models FP32 compare/max via the FP32 max builtin.
+          Appliance power includes noncompute power. This replaces FLOP pricing for the same
+          element-ops and shares the dense FP16 reference PE-cycle envelope.
+      "energy_pj_per_vector_op.convert":
+        kind: derived
+        inputs:
+          - "CS-3 System Specifications p.2: 27 kW maximum appliance power (https://cdn.sanity.io/files/e4qjo92p/production/28f4553687ad7709d3fdb9755208cb0cbc30d97d.pdf#page=2)."
+          - "ISC 2024 Cerebras slide 3: 12.5 PFLOP/s dense FP16, at eight FP16 FMA lanes times two FLOPs per lane (https://argonne-lcf.github.io/Accelerators4HPC/Past/ISC24/slides/ISC24_AI4HPC_BoF%20Cerebras.pdf#page=3; https://cerebras-sdk-docs-140.netlify.app/csl/language/appendix#simd-mode)."
+          - "CSL Appendix, SIMD Mode, WSE-3 column: @fh2s and @fs2h convert four values per PE-cycle (https://cerebras-sdk-docs-140.netlify.app/csl/language/appendix#simd-mode)."
+        formula: "27000 W * 1e12 pJ/J / (12.5e15 FLOP/s / 16 FLOP/PE-cycle) * (1 / 4) PE-cycle/element = 8.64 pJ/element"
+        scope: "FP16 to FP32 or FP32 to FP16 at full SIMD width. Rated CS-3 appliance envelope includes noncompute power."
+      "energy_pj_per_vector_op.div":
+        kind: derived
+        inputs:
+          - "CS-3 System Specifications p.2: 27 kW maximum appliance power (https://cdn.sanity.io/files/e4qjo92p/production/28f4553687ad7709d3fdb9755208cb0cbc30d97d.pdf#page=2)."
+          - "ISC 2024 Cerebras slide 3: 12.5 PFLOP/s dense FP16, at eight FP16 FMA lanes times two FLOPs per lane (https://argonne-lcf.github.io/Accelerators4HPC/Past/ISC24/slides/ISC24_AI4HPC_BoF%20Cerebras.pdf#page=3; https://cerebras-sdk-docs-140.netlify.app/csl/language/appendix#simd-mode)."
+          - "Hot Chips 2024 p.29 lists nonlinear instructions (https://hc2024.hotchips.org/assets/program/conference/day2/72_HC2024.Cerebras.Sean.v03.final.pdf#page=29). CSL Libraries, math.inv (https://cerebras-sdk-docs-140.netlify.app/csl/language/libraries), modeled at one scalar instruction per PE-cycle, followed by one 8-wide @fmulh (CSL Appendix SIMD Mode, https://cerebras-sdk-docs-140.netlify.app/csl/language/appendix#simd-mode)."
+        formula: "27000 W * 1e12 pJ/J / (12.5e15 FLOP/s / 16 FLOP/PE-cycle) * (1 + 1 / 8) PE-cycle/element = 38.88 pJ/element"
+        scope: "FP16 division by reciprocal and multiply under the preset's scalar reciprocal issue model. Rated CS-3 appliance envelope includes noncompute power."
+      "energy_pj_per_vector_op.exp":
+        kind: derived
+        inputs:
+          - "CS-3 System Specifications p.2: 27 kW maximum appliance power (https://cdn.sanity.io/files/e4qjo92p/production/28f4553687ad7709d3fdb9755208cb0cbc30d97d.pdf#page=2)."
+          - "ISC 2024 Cerebras slide 3: 12.5 PFLOP/s dense FP16, at eight FP16 FMA lanes times two FLOPs per lane (https://argonne-lcf.github.io/Accelerators4HPC/Past/ISC24/slides/ISC24_AI4HPC_BoF%20Cerebras.pdf#page=3; https://cerebras-sdk-docs-140.netlify.app/csl/language/appendix#simd-mode)."
+          - "Hot Chips 2024 p.29 lists nonlinear instructions (https://hc2024.hotchips.org/assets/program/conference/day2/72_HC2024.Cerebras.Sean.v03.final.pdf#page=29). CSL Libraries, math.exp (https://cerebras-sdk-docs-140.netlify.app/csl/language/libraries), modeled at one scalar instruction per PE-cycle."
+        formula: "27000 W * 1e12 pJ/J / (12.5e15 FLOP/s / 16 FLOP/PE-cycle) * (1) PE-cycle/element = 34.56 pJ/element"
+        scope: "Scalar exponential under the preset's one-instruction issue model. Rated CS-3 appliance envelope includes noncompute power."
+      "energy_pj_per_vector_op.rotate":
+        kind: derived
+        inputs:
+          - "CS-3 System Specifications p.2: 27 kW maximum appliance power (https://cdn.sanity.io/files/e4qjo92p/production/28f4553687ad7709d3fdb9755208cb0cbc30d97d.pdf#page=2)."
+          - "ISC 2024 Cerebras slide 3: 12.5 PFLOP/s dense FP16, at eight FP16 FMA lanes times two FLOPs per lane (https://argonne-lcf.github.io/Accelerators4HPC/Past/ISC24/slides/ISC24_AI4HPC_BoF%20Cerebras.pdf#page=3; https://cerebras-sdk-docs-140.netlify.app/csl/language/appendix#simd-mode)."
+          - "CSL Appendix, SIMD Mode, WSE-3 column: @fmulh and @fmach both issue eight FP16 lanes (https://cerebras-sdk-docs-140.netlify.app/csl/language/appendix#simd-mode)."
+        formula: "27000 W * 1e12 pJ/J / (12.5e15 FLOP/s / 16 FLOP/PE-cycle) * (2 / 8) PE-cycle/element = 8.64 pJ/element"
+        scope: "One FP16 rotated coordinate uses a multiply and a fused multiply-add with sine and cosine already available. Rated CS-3 appliance envelope includes noncompute power."
+      "energy_pj_per_vector_op.rsqrt":
+        kind: derived
+        inputs:
+          - "CS-3 System Specifications p.2: 27 kW maximum appliance power (https://cdn.sanity.io/files/e4qjo92p/production/28f4553687ad7709d3fdb9755208cb0cbc30d97d.pdf#page=2)."
+          - "ISC 2024 Cerebras slide 3: 12.5 PFLOP/s dense FP16, at eight FP16 FMA lanes times two FLOPs per lane (https://argonne-lcf.github.io/Accelerators4HPC/Past/ISC24/slides/ISC24_AI4HPC_BoF%20Cerebras.pdf#page=3; https://cerebras-sdk-docs-140.netlify.app/csl/language/appendix#simd-mode)."
+          - "Hot Chips 2024 p.29 lists nonlinear instructions (https://hc2024.hotchips.org/assets/program/conference/day2/72_HC2024.Cerebras.Sean.v03.final.pdf#page=29). CSL Libraries, math.invsqrt (https://cerebras-sdk-docs-140.netlify.app/csl/language/libraries), modeled at one scalar instruction per PE-cycle."
+        formula: "27000 W * 1e12 pJ/J / (12.5e15 FLOP/s / 16 FLOP/PE-cycle) * (1) PE-cycle/element = 34.56 pJ/element"
+        scope: "Scalar reciprocal square root under the preset's one-instruction issue model. Rated CS-3 appliance envelope includes noncompute power."
+      "leakage_w":
+        kind: derived
+        inputs:
+          - "HotCarbon 2025, paper 160, p.4, Power Traces Methodology: 19.7 kW measured idle across the CS-3 PDUs (https://hotcarbon.org/assets/2025/paper-160.pdf#page=4)."
+          - "Cerebras engineer interview, WSE-3 power discussion: example 18 kW for WSE-3 out of 23 kW at the system (https://gihyo.jp/article/2024/09/cerebras-systems-wafer-scale-engine-2024-01)."
+          - "WSE architecture whitepaper p.4: each core's area is roughly divided into 50% SRAM and 50% dataflow logic and routing (https://cdn.sanity.io/files/e4qjo92p/production/2d7fa58e3b820715664bcf42097e86c05070c161.pdf#page=4)."
+        formula: "19700 W * (18000 W / 23000 W) * 0.5 = 7708.695652173913 W"
+        scope: "Full-wafer non-SRAM share assigned to the core fleet, including on-wafer routers. Uses the published wafer-to-appliance power ratio at idle and apportions idle watts by area. Operational idle includes clocks."
     # REQUIRED-UNKNOWN: Cerebras publishes no per-kernel or per-task launch cost for the WSE-3
     launch_overhead_us: null
     source: "S1, S10 p.5/p.7 (900,000 cores, 8-wide FP16 SIMD); S5/S13 (CSL SIMD widths and builtin semantics, WSE-3); S11/S12 (850 MHz, SDK example code)"
@@ -129,18 +223,49 @@ memory:
     # Q[S1 p.1]: "the WSE-3 features 44GB of on-chip SRAM, spread evenly across the entire surface of the chip"
     # DERIVED: per core = 21e15 B/s / 900,000 cores = 23.333333e9 B/s (x 900,000 = 21 PB/s chip total).
     bandwidth: 23.333333GB/s
-    energy_pj_per_bit: null          # REQUIRED-UNKNOWN: Cerebras does not publish SRAM access energy
+    latency_ns: 1.1764705882352942
+    write_latency_ns: 1.1764705882352942
+    leakage_w: 7708.695652173913
     # Q[S10 p.4]: "all of the memory is independently addressed per core. There is no shared memory in the traditional sense."
     scope: per_unit
     location: on_die
-    # REQUIRED-UNKNOWN: bank width is 16 bits in S5 ("Each successive 16 bits are located in successive banks") but "32-bit bank size" in S10 p.4; no access granule is stated
-    access_granularity_bytes: null
-    random_access_efficiency: null   # REQUIRED-UNKNOWN: not published
+    access_granularity_bytes: 2
+    random_access_efficiency: 0.0728571438979592
     stream_efficiency: 1.0
     # Q[S1 p.1]: "the WSE-3 features 44GB of on-chip SRAM"
     technology: sram
+    evidence:
+      capacity_bytes:
+        kind: published
+        source:
+          document: https://labs.cerebras.ai/reference/architecture/
+          location: Memory map, 24,576 16-bit words per processing element
+      random_access_efficiency:
+        kind: derived
+        inputs:
+          - "Cerebras Labs SDK Architecture Notes, Memory Layout: 16-bit SRAM words (https://labs.cerebras.ai/reference/architecture/)."
+          - "WSE-3 datasheet p.1: single-cycle core-local SRAM, 21 PB/s aggregate, and 900,000 cores (https://8968533.fs1.hubspotusercontent-na2.net/hubfs/8968533/Datasheets/WSE-3%20Datasheet.pdf#page=1)."
+          - "SDK bandwidth-test clock example, run.py lines 88–89: 850 MHz (https://raw.githubusercontent.com/Cerebras/sdk-examples/d19f2ca3e51285fc5904c78643b38819a2f26c44/benchmarks/bandwidth-test/run.py)."
+        formula: "(2 B/access * 0.85e9 accesses/s) / 23.333333e9 B/s = 0.0728571438979592"
+        scope: "One independently addressed word per PE cycle divided by the preset's full per-core SRAM bandwidth. This estimates scattered access through one read path. Bank-level concurrency can increase throughput."
+      "access_granularity_bytes":
+        kind: derived
+        inputs:
+          - "Cerebras Labs SDK Architecture Notes, Memory Layout: local SRAM uses 16-bit word addresses (https://labs.cerebras.ai/reference/architecture/)."
+        formula: "16 bits/address / 8 bits/byte = 2 bytes/address"
+        scope: "Minimum addressable local SRAM word."
+      "leakage_w":
+        kind: derived
+        inputs:
+          - "HotCarbon 2025, paper 160, p.4, Power Traces Methodology: 19.7 kW measured idle across the CS-3 PDUs (https://hotcarbon.org/assets/2025/paper-160.pdf#page=4)."
+          - "Cerebras engineer interview, WSE-3 power discussion: example 18 kW for WSE-3 out of 23 kW at the system (https://gihyo.jp/article/2024/09/cerebras-systems-wafer-scale-engine-2024-01)."
+          - "WSE architecture whitepaper p.4: each core's area is roughly divided into 50% SRAM and 50% dataflow logic and routing (https://cdn.sanity.io/files/e4qjo92p/production/2d7fa58e3b820715664bcf42097e86c05070c161.pdf#page=4)."
+        formula: "19700 W * (18000 W / 23000 W) * 0.5 = 7708.695652173913 W"
+        scope: "SRAM share summed across the wafer. Uses the published wafer-to-appliance power ratio at idle and apportions idle watts by area. Operational idle includes clocks."
     source: "S1 p.1 (44GB, 21PB/s, spread evenly); S9 p.2; S10 p.4 (48 kB per core, no shared memory); S8 (24,576 16-bit words)"
     assumptions:
+      latency_ns: "Nominal local SRAM access from one core. The WSE-3 datasheet p.1 specifies one clock cycle (https://8968533.fs1.hubspotusercontent-na2.net/hubfs/8968533/Datasheets/WSE-3%20Datasheet.pdf#page=1). S11 lines 88–89 and 475 convert PE cycles at 850 MHz (https://raw.githubusercontent.com/Cerebras/sdk-examples/d19f2ca3e51285fc5904c78643b38819a2f26c44/benchmarks/bandwidth-test/run.py), and S12 runs that example for WSE-3. One cycle / 0.85 GHz = 1.1764705882352942 ns. This assumes the SDK example's PE clock and covers local access only."
+      write_latency_ns: "The CSL appendix specifies that a PE performs a local write in one cycle (S5, https://cerebras-sdk-docs-140.netlify.app/csl/language/appendix#simd-mode). One cycle divided by the nominal PE clock from Cerebras' WSE-3 SDK example (S11/S12) gives the uncontended local write acceptance time."
       capacity: "48 KiB is each core's whole main memory, which also holds the program and the stack (S8: 'code and data, placed by the compiler; the stack grows down'); the data capacity left for tensors is not published. Replace with the free data memory per core that the CSL compiler reports for the kernel."
       bandwidth: "per core = the datasheets' 21 PB/s (S1, S9) divided evenly over 900,000 cores, since S1 says the SRAM is 'spread evenly'. Not the per-core widths: S10 p.4's 256-bit access per cycle at 0.85 GHz gives 27.2 GB/s (S14's 24.5 PByte/s for the chip, 1.17x), its 192-bit read/write access gives 20.4 GB/s, and S5's two 32-bit reads plus one 32-bit write give 10.2 GB/s; these Cerebras figures do not agree with each other. Sets the time of SRAM-bound ops. Replace when Cerebras reconciles them or publishes a measured per-core SRAM bandwidth."
       stream_efficiency: "No measured streaming bandwidth for the WSE-3's per-core SRAM is published; 1.0 uses the per-core share of the datasheet peak, an upper bound on achieved bandwidth, so memory time on this level is a lower bound. Replace with a measured per-core SRAM copy bandwidth divided by the peak."
@@ -157,11 +282,15 @@ memory:
     # Q[S9 p.2]: "I/O Bandwidth 1.2 Tb/s"
     # DERIVED: 1.2e12 bit/s / 8 = 150e9 B/s (the CS-3's whole I/O; an upper bound for MemoryX reads).
     bandwidth: 150GB/s
-    energy_pj_per_bit: null          # REQUIRED-UNKNOWN: not published
+    latency_ns: 13.75
+    write_latency_ns: 10
+    energy_pj_per_bit: 6.328125
+    leakage_w: 6.3616
     scope: per_chip
     # separate appliance reached over the CS-3's Ethernet I/O (S9: "12x100G-SR4 MPO fixed")
     location: off_package
-    access_granularity_bytes: null   # REQUIRED-UNKNOWN: not published
+    access_granularity_bytes: 64
+    indexed_read_issue_ns: 45.75
     random_access_efficiency: null   # REQUIRED-UNKNOWN: not published
     stream_efficiency: 1.0
     # Weights stream over the fabric straight into the cores' data paths, not through the SRAM level:
@@ -169,9 +298,50 @@ memory:
     # Q[S10 p.10]: "Once each weight is complete, it is discarded, and the hardware moves on to the next weight without ever storing the weight on the chip."
     staged_through: []
     # Q[S10 p.9]: "Weights are stored in DRAM and flash memory in MemoryX"
-    # MemoryX is DRAM plus flash; the DRAM generation, the flash type and the split between them are not
-    # stated, and the technology vocabulary has no mixed DRAM/flash entry.
-    technology: null   # REQUIRED-UNKNOWN: built from "DRAM and flash memory" (S10) in an unstated split and generation
+    # The DRAM generation, flash type and capacity split are unspecified.
+    technology: hybrid_dram_flash
+    evidence:
+      "access_granularity_bytes":
+        kind: derived
+        inputs:
+          - "WSE-3 architecture whitepaper p.9 identifies DRAM and flash in MemoryX (https://cdn.sanity.io/files/e4qjo92p/production/2d7fa58e3b820715664bcf42097e86c05070c161.pdf#page=9)."
+          - "Micron 8 GB DDR4 UDIMM datasheet p.1: x64 module and burst length of eight (https://www.micron-electronic.com/pdf-a2/mta8atf1g64az-2g3b1.pdf#page=1)."
+        formula: "8 transfers/burst * 64 bits/transfer / 8 bits/byte = 64 bytes/burst"
+        scope: "Representative DDR4 backend burst granule for DRAM-resident weights."
+      "energy_pj_per_bit":
+        kind: derived
+        inputs:
+          - "Micron 8 GB DDR4-3200 UDIMM, p.22 Table 17 rev. E: IDD4R 1.424 A, IDD3N 0.344 A (https://www.micron-electronic.com/pdf-a2/mta8atf1g64az-2g3b1.pdf#page=22). Page 1 gives nominal VDD 1.2 V; p.2 Table 3 gives x64 and 3200 MT/s (https://www.micron-electronic.com/pdf-a2/mta8atf1g64az-2g3b1.pdf#page=2)."
+        formula: "(1.424 A - 0.344 A) * 1.2 V * 1e12 pJ/J / (64 bits/transfer * 3.2e9 transfers/s) = 6.328125 pJ/bit"
+        scope: "Representative DDR4-3200 tier in MemoryX. Scope is the DRAM backend. Incremental data-rail energy for burst read above active standby."
+      "indexed_read_issue_ns":
+        kind: derived
+        source:
+          document: "https://www.micron-electronic.com/pdf-a2/mta8atf1g64az-2g3b1.pdf#page=1"
+          location: "p.1, Table 1, DDR4-3200 tRC"
+        inputs:
+          - "Micron 8 GB DDR4 UDIMM p.1 Table 1: DDR4-3200 minimum ACT-to-ACT command period tRC 45.75 ns (https://www.micron-electronic.com/pdf-a2/mta8atf1g64az-2g3b1.pdf#page=1)."
+        formula: "45.75 ns ACT-to-ACT / 1 new row per activation = 45.75 ns/access"
+        scope: "Representative DDR4-3200 tier in MemoryX. Scope is the DRAM backend. Repeated row-conflict reads within a single bank; bank interleaving can hide the row cycle."
+      "latency_ns":
+        kind: derived
+        inputs:
+          - "Micron 8 GB DDR4 UDIMM p.2 Table 3: CL22 at DDR4-3200 (https://www.micron-electronic.com/pdf-a2/mta8atf1g64az-2g3b1.pdf#page=2). DDR uses two transfers per clock."
+        formula: "22 cycles * 2 transfers/cycle / 3.2 transfers/ns = 13.75 ns"
+        scope: "Representative DDR4-3200 tier in MemoryX. Scope is the DRAM backend. Row-hit READ command to first data."
+      "write_latency_ns":
+        kind: derived
+        inputs:
+          - "FORESEE DDR4 SDRAM, p.24, CWL and Write Preamble table: CWL16 for DDR4-3200 in one-clock preamble setting (https://datasheet.lcsc.com/datasheet/pdf/c2bc231de7309b4cd974f9705f6f250d.pdf?productCode=C5120569#page=24)."
+        formula: "16 cycles * 2 transfers/cycle / 3.2 transfers/ns = 10 ns"
+        scope: "Representative DDR4-3200 tier in MemoryX. Scope is the DRAM backend. WRITE command to first data at the relaxed CWL setting."
+      "leakage_w":
+        kind: derived
+        inputs:
+          - "Cerebras Hot Chips 2023 slide 22: 128 GB to 1 TB of DRAM per MemoryX node (https://hc2023.hotchips.org/assets/program/conference/day2/ML%20training/HC2023.Session5.ML_Training.Cerebras.Sean_Lie.final_v02.pdf#page=22)."
+          - "Micron 8 GB DDR4 UDIMM p.1 gives VDD 1.2 V and VPP 2.5 V; p.22 Table 17 rev. E gives IDD6A 0.248 A at 75 C and IPP6X 0.040 A (https://www.micron-electronic.com/pdf-a2/mta8atf1g64az-2g3b1.pdf#page=22)."
+        formula: "(128 GB / 8 GB) * (1.2 V * 0.248 A + 2.5 V * 0.040 A) = 6.3616 W"
+        scope: "Representative DDR4-3200 tier in MemoryX. Scope is the DRAM backend. Self-refresh power for the minimum published one-node DRAM tier. Scope excludes flash and MemoryX controller and transport power."
     source: "S10 p.9-10 (weight streaming at full IO bandwidth, weights never stored on the CS-3, DRAM and flash); S9 p.2 (1.2 Tb/s I/O); S3, S4, S7 (MemoryX capacities)"
     assumptions:
       capacity: "MemoryX is sold in several sizes (1.5, 12, 24, 36, 120 and 1,200 TB; S3, S4); the largest single-CS-3 pairing (S4) is used. It is built from DRAM and flash in an unstated split (S10), so the binary-part rule cannot be applied; it is read as decimal 1.2e15 B as S3 writes it ('1.2PB'), and 1,200 TiB would be 1.319e15 B (+10%). Only decides whether a model's weights fit in external memory. Replace with the installed MemoryX SKU and its byte count."
@@ -188,13 +358,13 @@ package:
   # Q[S2 p.3]: "46,225 mm2 silicon"
   # Conflicting Cerebras figure (not used): S7 p.1 "The Cerebras WSE-3 is 46,250 square millimeters of silicon"
   area_mm2: 46225
-  # REQUIRED-UNKNOWN: Cerebras publishes CS-3 maximum power (S9 "System Power 27 kW max") and a rack average for inference, no idle or static figure
+  # Wafer idle allocation is represented by compute and SRAM leakage above.
   static_power_w: null
   layout: "single wafer-scale chip, 84 dies x ~10.7k cores (S2 p.30) in a uniform 2D mesh fabric extended across die boundaries (S10 p.7-8); engine block in a 16 RU CS-3 (S9)"
   source: "S1 p.1; S2 p.3, p.30; S10 p.7-8"
 
 thermal:
-  max_w_per_mm2: null   # REQUIRED-UNKNOWN: Cerebras publishes CS-3 system power (meta.tdp_w), not a W/mm2 limit
+  max_w_per_mm2: null
   source: ""
 
 system:
@@ -215,19 +385,24 @@ system:
     link_bandwidth: 100Gb/s
     # Q[S9 p.2]: "Networking (per CS-3 System) 12x100G-SR4 MPO fixed"
     links_per_chip: 12
-    energy_pj_per_bit: null   # REQUIRED-UNKNOWN: not published
-    # Q[S2 p.51]: "CS-3 IO is <5us ... 4 hops required"
-    # (a bound per inter-wafer hop of the 4-wafer Llama 70B pipeline on that slide, not a measured link
-    # latency; not used)
-    latency_us: null          # REQUIRED-UNKNOWN: only a per-hop upper bound ("<5us") is published
+    energy_pj_per_bit: 20
+    idle_w_per_port: 1.5
+    latency_us: 5
     source: "S9 p.2 (12x100G, 1.2 Tb/s); S2 p.10, p.51 (SwarmX, RDMA over Ethernet between systems)"
     assumptions:
+      energy_pj_per_bit: "CS-3 System Specifications p.2 lists 100G-SR4 ports (https://cdn.sanity.io/files/e4qjo92p/production/28f4553687ad7709d3fdb9755208cb0cbc30d97d.pdf#page=2). Representative NVIDIA 100GBASE-SR4 QSFP28 lists 2.5 W maximum, Key Features (https://networking-docs.nvidia.com/mma1b00c100dspec). SFF-8679 p.26 specifies 1.5 W maximum low-power mode (https://members.snia.org/document/dl/26675#page=26). Optical budget per one-way hop = 2 endpoints * (2.5 - 1.5) W * 1e12 pJ/J / 100e9 bit/s = 20 pJ/bit. Uses the difference between mode ceilings as the incremental model and excludes switch and host PHY power."
+      idle_w_per_port: "CS-3 System Specifications p.2 lists 100G-SR4 ports (https://cdn.sanity.io/files/e4qjo92p/production/28f4553687ad7709d3fdb9755208cb0cbc30d97d.pdf#page=2). SFF-8679 p.26 specifies 1.5 W maximum in low-power mode (https://members.snia.org/document/dl/26675#page=26). Uses the low-power optical module cap per local port as a standby proxy. Link-up idle and switch power are outside this scope."
+      latency_us: "Cerebras Hot Chips 2024 p.51, Llama 70B across four WSE-3s, lists CS-3 I/O below 5 us and describes four hops (https://hc2024.hotchips.org/assets/program/conference/day2/72_HC2024.Cerebras.Sean.v03.final.pdf#page=51). Model uses the 5 us upper endpoint for one RDMA Ethernet hop."
       link_bandwidth: "S9 gives 1.2 Tb/s I/O from 12x100G-SR4 ports without saying per direction; 100G Ethernet ports are full duplex, so each port is read as 100 Gb/s each way (the bidirectional reading would halve it to 50 Gb/s). Payload after Ethernet/RDMA overhead is not stated. Affects multi-CS-3 transfers only. Replace when Cerebras publishes per-port, per-direction payload bandwidth."
   source: "S9 p.2 (one WSE-3 per CS-3 system)"
   assumptions:
     chips: "one WSE-3 per CS-3 (S9) is taken as the standard system; multi-CS-3 setups (4 for Llama 70B inference, S2 p.51; up to 2048 in a training cluster, S3) are scale-out over Ethernet/SwarmX rather than a fixed scale-up domain. Replace with the number of CS-3 systems in the deployment being modelled."
 
-# fusion: omitted (REQUIRED-UNKNOWN, see meta.omitted)
+fusion:
+  patterns: [none]
+  source: "S5 (SIMD instruction widths); S13 (CSL instruction builtins)"
+  assumptions:
+    patterns: "Evaluate the documented primitives as separate operations and charge traffic for their materialized intermediates. Compiled Cerebras kernel schedules are outside this model."
 
 meta:
   vendor: Cerebras
@@ -297,5 +472,18 @@ meta:
     - {what: "exp/rsqrt/div/reduce vector rates", why: "not in the published SIMD table (S5); S2 p.29 says only 'Fast non-linear functions instructions'"}
     - {what: "per-core cache level", why: "size conflicts: S8 gives 'Data cache, 256 words' with 16-bit word addresses, so 256 words = 512 B (S2 p.29 and S8: '512B local cache per core'), vs S10 p.4 '256-B software-managed cache'; and no bandwidth is published"}
     - {what: "on-wafer fabric as a link", why: "S1: '214 Pb/s interconnect bandwidth between cores' (S7 writes '214 PB/sec core-to-core bandwidth'); core-to-core mesh traffic is not a level of this schema; links are {} by convention"}
-    - {what: "fusion.patterns", why: "no Cerebras source documents a fused attention kernel for its standard stack. REQUIRED-UNKNOWN"}
     - {what: "per-unit and per-level energies, leakage", why: "not published (S10 p.9 gives 0.15 pJ/bit for the on-wafer fabric only)"}
+
+unpublished:
+  memory.sram.energy_pj_per_bit:
+    source: "https://www.sec.gov/Archives/edgar/data/2021728/000162828024041596/cerebras-sx1.htm"
+    scope: "Cerebras WSE-3 per-core local SRAM access energy. Cerebras states only a ratio to off-chip HBM energy, with no absolute SRAM energy."
+  package.installed_cost:
+    source: "https://www.sec.gov/Archives/edgar/data/2021728/000162828026073494/exhibit101-cerebrasmbzuaip.htm"
+    scope: "CS-3 containing one WSE-3 wafer. The vendor's supply agreement redacts the pricing for the goods and the separately charged installation services in sections 2 and 4."
+  package.power_limit_w:
+    source: "https://8968533.fs1.hubspotusercontent-na2.net/hubfs/8968533/Cerebras%20Wafer%20Scale%20Cluster%20datasheet%20-%20final.pdf#page=2"
+    scope: "Enforced power cap for a WSE-3 installed in a CS-3. The vendor specifies provisioned electrical power at the rack boundary and does not specify an enforced wafer-level cap."
+  thermal.max_w_per_mm2:
+    source: "https://8968533.fs1.hubspotusercontent-na2.net/hubfs/8968533/Cerebras%20Wafer%20Scale%20Cluster%20datasheet%20-%20final.pdf#page=2"
+    scope: "WSE-3 in a liquid-cooled CS-3. The vendor specifies facility water at 20 ± 2 °C and 100 ± 10 L/min per node. The junction-to-facility-supply thermal resistance or equivalent wafer heat-transfer characterization remains unspecified."

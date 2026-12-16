@@ -1,3 +1,5 @@
+from math import nextafter
+
 import pytest
 
 from noblewoods.latency import (
@@ -223,6 +225,51 @@ def test_warmup_censoring_and_energy_boundary():
     assert result.service_energy_j == 8      # Half of each profiled call.
     assert result.idle_energy_j == 2
     assert result.output_tokens_per_j == 0.1
+
+
+@pytest.mark.parametrize("offset,span,expected_j", [
+    pytest.param(1.0, 2**-55, 0.0, id="at-cutoff"),
+    pytest.param(nextafter(1.0, 0.0), 2**-55, 3.0, id="inside-cutoff"),
+    pytest.param(nextafter(1.0, 0.0), 3 * 2**-54, 2.0, id="straddles-cutoff"),
+    pytest.param(nextafter(0.5, 0.0), 3 * 2**-55, 1.0, id="straddles-warmup"),
+])
+def test_segment_energy_at_measurement_boundary(offset, span, expected_j):
+    visit = StepTiming(2.0, 3.0, energy_intervals=((offset, span, 3.0),), payload_bytes=128)
+    plan = ServingPlan(
+        {"link": Resource()}, {"wire": Stage("wire", "link", lambda _: visit)},
+        first_token=("wire",), token_step=(),
+    )
+
+    result = run(plan, [RequestClass(8, 1)], warmup_s=0.5, duration=1.0)
+
+    assert result.service_energy_j == expected_j
+    assert result.transfer_service_by_stage["wire"]["service_energy_j"] == expected_j
+
+
+@pytest.mark.parametrize("start_units,cutoff_units,span_units,occupied_units,measured_j", [
+    pytest.param(-2, 4, 3, 0, 1, id="releases-at-warmup"),
+    pytest.param(-2, 4, 7, 4, 4, id="releases-at-cutoff"),
+    pytest.param(4, 8, 5, 4, 4, id="inside-start-releases-at-cutoff"),
+    pytest.param(4, 12, 3, 4, 3, id="releases-inside-window"),
+])
+def test_transfer_occupancy_at_measurement_boundary(start_units, cutoff_units, span_units, occupied_units, measured_j):
+    unit = 2**-54
+    start = 1.0 + start_units * unit
+    duration = 1.0 + cutoff_units * unit
+    visit = StepTiming(span_units * unit, span_units, payload_bytes=128)
+    plan = ServingPlan(
+        {"front": Resource(), "link": Resource(idle_watts_per_replica=4)},
+        {"input": Stage("input", "front", timing(start)), "wire": Stage("wire", "link", lambda _: visit)},
+        first_token=("input", "wire"), token_step=(),
+    )
+
+    result = run(plan, [RequestClass(8, 1)], rate=0.5, warmup_s=1.0, duration=duration)
+
+    assert result.resource_busy_seconds["link"] == occupied_units * unit
+    assert result.transfer_service_by_stage["wire"]["occupied_seconds"] == occupied_units * unit
+    assert result.idle_energy_j == 4 * (duration - 1.0 - occupied_units * unit)
+    assert result.service_energy_j == measured_j
+    assert result.transfer_service_by_stage["wire"]["service_energy_j"] == measured_j
 
 
 def test_energy_and_throughput_optima_can_differ():

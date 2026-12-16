@@ -22,21 +22,22 @@ MEMORY_FIELDS = {"attachment", "data_io_bits", "device_io_bits", "lane_rate_gbps
 _BYTE_FIELDS = {"capacity", "device_capacity", "access_granularity_bytes", "activation_page_bytes", "channel_interleave_bytes",
                 "random_row_max_bytes", "staging_buffer_bytes"}
 _BANDWIDTH_FIELDS = {"bandwidth", "link_bandwidth", "operand_ingress_bytes_per_s", "read_ceiling_bytes_per_s",
-                     "write_ceiling_bytes_per_s", "shared_ceiling_bytes_per_s"}
+                     "write_ceiling_bytes_per_s", "shared_ceiling_bytes_per_s", "endpoint_bytes_per_s"}
 _RATE_UNITS = {"macs_per_s": "MAC", "vector_ops_per_s": "op", "flops_per_s": "FLOP"}
 _POSITIVE_FIELDS = {
     "capacity", "capacity_bytes", "bandwidth", "bandwidth_bytes_per_s", "link_bandwidth",
     "link_bandwidth_bytes_per_s", "access_granularity_bytes", "activation_page_bytes",
     "channel_interleave_bytes", "staging_buffer_bytes", "random_row_max_bytes", "operand_ingress_bytes_per_s",
+    "indexed_read_issue_ns",
     "read_ceiling_bytes_per_s", "write_ceiling_bytes_per_s", "shared_ceiling_bytes_per_s",
     "lanes", "lane_rate_gbps", "wires_per_bit", "vdd", "transfer_clock_ghz", "transfer_stripes",
     "rate_ceiling_ghz", "power_limited_freq_ghz", "weight_load_rows_per_cycle",
-    "power_limit_w", "board_power_rating_w", "max_w_per_mm2", "links_per_chip", "tiers",
+    "power_limit_w", "board_power_rating_w", "max_w_per_mm2", "links_per_chip", "tiers", "endpoint_bytes_per_s",
 }
 _NONNEGATIVE_FIELDS = {
     "fixed_pj_per_bit", "switching_pj_per_toggle", "weight_load_pj_per_pe", "stationary_write_energy_pj",
     "static_power_w", "static_power_w_per_c", "lane_area_um2", "lane_pitch_um", "launch_overhead_us",
-    "min_kernel_us", "random_row_ns", "request_latency_ns", "write_latency_ns", "area_mm2",
+    "min_kernel_us", "random_row_ns", "request_latency_ns", "write_latency_ns", "area_mm2", "idle_w_per_port",
 }
 _field_types = lru_cache(maxsize=None)(get_type_hints)
 
@@ -90,6 +91,13 @@ def _number(value, path, *, positive=False, integer=False):
             or not finite or (positive and value <= 0)):
         kind = "integer" if integer else "number"
         raise ValueError(f"{path}: expected a {'positive ' if positive else 'finite '}{kind}")
+
+
+def _fraction(value, path):
+    _number(value, path)
+    if not 0 <= value <= 1:
+        raise ValueError(f"{path}: expected a fraction in [0, 1]")
+    return value
 
 
 def _type_hint(value, hint, path):
@@ -218,7 +226,11 @@ def _evidence(record, path, inherited):
             "default_assumption": ("basis", "source_class"),
         }
         optional = ("scope", "alternatives") if kind == "default_assumption" else ("scope",)
+        if name == "random_access_efficiency":
+            optional += ("row_bytes",)
         _shape(entry, location, ("kind", *required[kind]), optional)
+        if "row_bytes" in entry:
+            _number(entry["row_bytes"], f"{location}.row_bytes", positive=True, integer=True)
         if "scope" in entry:
             text(entry["scope"], f"{location}.scope")
         if kind == "default_assumption":
@@ -382,7 +394,7 @@ def _link(value, path, source):
 
 
 def _compute(item, path, source):
-    record = _record(item, path, ComputeUnit, source, required=("kind",))
+    record = _record(item, path, ComputeUnit, source, required=("kind",), extra={"characterization"})
     _number(record.get("count", ComputeUnit.count), f"{path}.count", positive=True, integer=True)
     kind = record["kind"]
     for index, role in enumerate(record.get("executes", ())):
@@ -427,9 +439,9 @@ def _compute(item, path, source):
         axes = ("rows", "columns") if kind == "systolic" else ("m", "n", "k")
         if not shape or len(shape) != len(axes) or any(n < 1 for n in shape):
             raise ValueError(f"{path}.shape: give positive {kind} tile dimensions")
-        if not record.get("macs_per_pe_per_cycle"):
+        if not record.get("macs_per_pe_per_cycle") and "characterization" not in record:
             raise ValueError(f"{path}.macs_per_pe_per_cycle: give a positive rate per number format")
-    elif not record.get("vector_rates") and not record.get("flops_per_cycle"):
+    elif not record.get("vector_rates") and not record.get("flops_per_cycle") and "characterization" not in record:
         raise ValueError(f"{path}.vector_rates: give positive operation rates or flops_per_cycle")
     if "flops_per_cycle" in record:
         _number(record["flops_per_cycle"], f"{path}.flops_per_cycle", positive=True)
@@ -442,6 +454,15 @@ def _compute(item, path, source):
 def _memory(item, path, source):
     record = _record(item, path, MemoryLevel, source, required=("attachment", "technology"),
                      extra=MEMORY_FIELDS | {"capacity", "bandwidth"})
+    if record.get("indexed_read_issue_ns") is not None:
+        from noblewoods.rate_evidence import field_evidence
+
+        field = "indexed_read_issue_ns"
+        evidence = field_evidence(record, field)
+        basis = evidence.get("reason") or evidence.get("source") or evidence.get("basis")
+        if isinstance(basis, Mapping):
+            basis = f"{basis['document']}, {basis['location']}"
+        record.setdefault("assumptions", {})[field] = basis
     for key, canonical in (("capacity", "capacity_bytes"), ("bandwidth", "bandwidth_bytes_per_s")):
         if key in record and canonical in record:
             raise ValueError(f"{path}.{key}: give one spelling for {canonical}")
@@ -502,6 +523,17 @@ def _memory(item, path, source):
     return record
 
 
+def validate_installed_cost(value):
+    path = "hardware.package.installed_cost"
+    cost = _shape(value, path, ("usd", "source", "scope"), ("basis",))
+    if "basis" in cost and cost["basis"] not in ("per_system", "per_rank"):
+        raise ValueError(f"{path}.basis: expected per_system or per_rank")
+    _number(cost["usd"], f"{path}.usd", positive=True)
+    cost["source"] = citation(cost["source"], f"{path}.source")
+    text(cost["scope"], f"{path}.scope")
+    return cost
+
+
 def validate_rate_input(data):
     """Validate authored records before coercion by the shared hardware builder."""
     from noblewoods.chip_names import normalize_hardware
@@ -533,7 +565,7 @@ def validate_rate_input(data):
 
     network_fields = (*DECLARATION_FIELDS, "packages", "chips_per_package", "network_host")
     for name, cls, extra, separate in (
-            ("package", PackageSpec, {"board_power_rating_w", "installed_cost"}, ("installed_cost",)),
+            ("package", PackageSpec, {"installed_cost"}, ("installed_cost",)),
             ("thermal", ThermalSpec, (), ()),
             ("system", SystemSpec, network_fields, ("interconnect", *network_fields)), ("fusion", FusionSpec, (), ())):
         if name in data:
@@ -561,12 +593,7 @@ def validate_rate_input(data):
     if fraction is not None and not 0 <= fraction <= 1:
         raise ValueError("hardware.package.static_on_die_fraction: expected a fraction in [0, 1]")
     if "installed_cost" in out.get("package", {}):
-        path = "hardware.package.installed_cost"
-        cost = _shape(out["package"]["installed_cost"], path, ("usd", "source", "scope"))
-        _number(cost["usd"], f"{path}.usd", positive=True)
-        cost["source"] = citation(cost["source"], f"{path}.source")
-        text(cost["scope"], f"{path}.scope")
-        out["package"]["installed_cost"] = cost
+        out["package"]["installed_cost"] = validate_installed_cost(out["package"]["installed_cost"])
     if "meta" in data:
         meta = _shape(data["meta"], "hardware.meta", (), (
             "chips_per_package", "residency", "thermal_attribution", "mapper", "backends",
@@ -591,14 +618,17 @@ def validate_rate_input(data):
             if "scratch" in residency and residency["scratch"] != "tiled_sram":
                 raise ValueError("hardware.meta.residency.scratch: choose tiled_sram or omit the field")
         if "thermal_attribution" in meta:
-            attribution = _shape(meta["thermal_attribution"], "hardware.meta.thermal_attribution", (),
-                                 ("link_die_fraction", "power_keys", "source", "assumptions"))
+            attribution_path = "hardware.meta.thermal_attribution"
+            attribution = _shape(meta["thermal_attribution"], attribution_path, (),
+                                 ("link_die_fraction", "power_keys", "package_static_residual", "source", "assumptions"))
             if "link_die_fraction" in attribution:
-                path = "hardware.meta.thermal_attribution.link_die_fraction"
-                value = attribution["link_die_fraction"]
-                _number(value, path)
-                if not 0 <= value <= 1:
-                    raise ValueError(f"{path}: expected a fraction in [0, 1]")
+                _fraction(attribution["link_die_fraction"], f"{attribution_path}.link_die_fraction")
+            if "package_static_residual" in attribution:
+                path = f"{attribution_path}.package_static_residual"
+                residual = _shape(attribution["package_static_residual"], path, ("source", "destinations"))
+                residual["source"] = citation(residual["source"], f"{path}.source")
+                attribution["package_static_residual"] = residual
+            meta["thermal_attribution"] = attribution
         _evidence(meta, "hardware.meta", source)
         out["meta"] = meta
     return out

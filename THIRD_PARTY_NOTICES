@@ -34,6 +34,14 @@ Python dependencies are installed from their own distributions. NumPy
 licenses including BSD-3-Clause, 0BSD, MIT, Zlib and CC0-1.0. PyYAML
 (https://pypi.org/project/PyYAML/, MIT) parses configuration files.
 Setuptools (https://pypi.org/project/setuptools/, MIT) builds the package.
-Noble Woods pins NumPy by Python minor version for interpreter compatibility.
+Noble Woods pins NumPy in pyproject.toml.
 
 The AccelForge mapper uses AccelForge and the hwcomponents family (MIT) and Joblib (BSD 3-Clause) from their own distributions. Sources and version pins are recorded in pyproject.toml and docs/backends/ACCELFORGE.md.
+
+HotSpot 7.0 (https://github.com/uvahotspot/HotSpot, tag v7.0, commit
+9f92256f7a45db6057c809e94fcd224ddad9157a; Copyright (c) 2003-2015, University
+of Virginia) is fetched and built from its upstream repository by
+third_party/hotspot/install.sh; it is not distributed here.
+third_party/hotspot/patches holds Noble Woods modifications to HotSpot source
+files, distributed under HotSpot's license terms, which are reproduced in
+third_party/hotspot/LICENSE.

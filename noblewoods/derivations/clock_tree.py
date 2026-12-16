@@ -30,6 +30,7 @@ the routed clock power of the Nangate45 array characterization.
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import math
 import re
@@ -255,15 +256,27 @@ def _tiles(hw, resource) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
     from noblewoods.presets import tile_derivations as td
 
     kind, _, name = resource.partition(":")
-    block_name, block_um2 = leaf_block()
     if kind == "compute":
         unit = next((u for u in hw.compute if u.name == name), None)
         if unit is None or not unit.area_mm2:
             return None, "no area record"
-        count = max(1, unit.count)
-        area = unit.area_mm2 * 1e6 / count
-        return {"count": count, "area_um2": area, "leaves": max(1, math.ceil(area / block_um2)),
-                "leaf": f"one routed block ({block_name}, {block_um2 * 1e-6:.4g} mm²) per leaf"}, None
+        profile = hw.meta.get("fabric", {}).get("logic", {})
+        matrix, vector = profile.get("matrix", {}), profile.get("vector", {})
+        if name == matrix.get("unit") and matrix.get("meshes"):
+            # An assembled mesh already includes its local clock distribution.
+            sinks = [f"Gemmini {fmt} {mesh['rows']}×{mesh['columns']}"
+                     for fmt, mesh in matrix["meshes"].items()]
+        elif name == vector.get("unit") and "vector_lanes" in vector:
+            sinks = [f"FPnew {vector['vector_lanes']}-lane bank"]
+        else:
+            # A compute unit without its own characterized interface is tiled by the largest routed block.
+            block_name, block_um2 = leaf_block()
+            count = max(1, unit.count)
+            area = unit.area_mm2 * 1e6 / count
+            return {"count": count, "area_um2": area, "leaves": max(1, math.ceil(area / block_um2)),
+                    "leaf": f"one routed block ({block_name}, {block_um2 * 1e-6:.4g} mm²) per leaf"}, None
+        return {"count": unit.count, "area_um2": unit.area_mm2 * 1e6 / unit.count,
+                "leaves": len(sinks), "leaf": ", ".join(sinks)}, None
     if kind == "memory":
         tier = next((t for t in hw.memory if t.name == name), None)
         detail = hw.meta.get("fabric", {}).get("memory", {}).get(name, {})
@@ -280,6 +293,14 @@ def _tiles(hw, resource) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
                   "link": "wire clock outside the unit tiles",
                   "router": "router pipeline area is outside the unit tiles",
                   "port": "placed bus endpoint outside the unit tiles"}.get(kind, "no tile")
+
+
+@lru_cache(maxsize=None)
+def _square_tile_tree(side_um: float, leaves: int, leaf_ff: float) -> Dict[str, Any]:
+    """The buffered H-tree of one square member tile: a pure function of its side, leaf count and leaf load.
+
+    Expert and stage evaluations report the same domains many times; the tree is built once per tile shape."""
+    return clock_tree(_region_sinks(side_um, side_um, leaves, leaf_ff), (side_um / 2, side_um / 2))
 
 
 def domain_distribution(hw, technology: Optional[str] = None) -> Dict[str, Any]:
@@ -299,7 +320,7 @@ def domain_distribution(hw, technology: Optional[str] = None) -> Dict[str, Any]:
             continue
         side = math.sqrt(tile["area_um2"])
         if buffered:
-            tree = clock_tree(_region_sinks(side, side, tile["leaves"], leaf_ff), (side / 2, side / 2))
+            tree = copy.deepcopy(_square_tile_tree(side, tile["leaves"], leaf_ff))
         else:
             tree = htree(side, side, tile["leaves"], leaf_ff, tech)
         row["members"][resource] = {
@@ -374,14 +395,17 @@ def charged_members(hw) -> List[Dict[str, Any]]:
     fabric = hw.meta.get("fabric", {})
     logic = next((die["name"] for die in fabric.get("dies", ()) if die.get("role") == "logic"), None)
     topology = fabric.get("memory", {})
+    # Buffer internal energy at the solved member temperature; wire and pin C x VDD^2 stay fixed.
+    ratios = hw.meta.get("clock_tree_internal_ratio", {})
     rows = []
     for domain, row in tree["domains"].items():
         for resource, member in row["members"].items():
             kind, _, name = resource.partition(":")
             host = topology.get(name, {}).get("host", logic) if kind == "memory" else logic
+            internal = member.get("buffer_internal_pj_per_cycle_per_tile", 0.0) * (ratios.get(resource, 1.0) - 1)
             rows.append({"domain": domain, "member": resource, "node": name, "host": host,
                          "on_logic_die": host == logic,
-                         "dynamic_w": member["tiles"] * member["energy_pj_per_cycle_per_tile"] * 1e-12
+                         "dynamic_w": member["tiles"] * (member["energy_pj_per_cycle_per_tile"] + internal) * 1e-12
                          * row["clock_ghz"] * 1e9,
                          "leakage_w": member["tiles"] * member["leakage_w_per_tile"]})
     return rows
@@ -495,10 +519,23 @@ def routed_comparison(technology: str = "45nm") -> List[Dict[str, Any]]:
     roles = load_tech(technology).roles
     pin = flop_clock_pin_ff(technology)
     rows = []
+    from noblewoods.backends import openroad
+    from noblewoods.backends.openroad_vector import _read as read_fpnew
+
+    points = [(f"{m['format']}:{m['rows']}×{m['columns']}/"
+               f"{m['tile_rows']}×{m['tile_columns']}/{m['tile_latency']}/"
+               f"{m['output_delay']}/{m['mac_pipeline_stages']}", m["timing"])
+              for m in openroad._load()["meshes"]]
+    points.extend((f"FPnew:{b['vector_lanes']}/{b['vector_dividers']}/{b['vector_pipeline_registers']}/"
+                   f"{b.get('vector_arithmetic', 'fp32')}", b["timing"]) for b in read_fpnew()["banks"])
     for name, block in sorted(_routed_blocks().items()):
+        points.append((name, {"area_um2": block["area_um2"], "cells": block["cells"],
+                              "power_period_ns": block["achieved_period_ns"],
+                              "power": block["vectorless_power_at_target"]}))
+    for name, block in sorted(points):
         side = math.sqrt(block["area_um2"]["core"])
-        ghz = 1 / block["achieved_period_ns"]
-        clock = block["vectorless_power_at_target"]["clock"]
+        ghz = 1 / block["power_period_ns"]
+        clock = block["power"]["clock"]
         routed = clock["internal_w"] + clock["switching_w"]
         model = {role: power_w(htree(side, side, block["cells"]["sequential"], pin, tree_tech(technology, roles[role])),
                                ghz) for role in ("local", "semi_global")}
@@ -556,6 +593,8 @@ def spice_bench(side_um: float, leaves: int, *, technology: str = "45nm", clock_
     launch_slew_ps = cell.transition(source_slew_ps, cell.input_ff)
     tree, root, sites = build(bench_sinks(side_um, leaves, tech.c_in_ff), (side_um / 2, side_um / 2),
                               input_slew_ps=launch_slew_ps)
+    if set(tree["buffer_cells"]) != {cell.name}:
+        raise ValueError(f"clock tree bench: the netlist holds only {cell.name}, the tree uses {tree['buffer_cells']}")
     period = 1e3 / clock_ghz
     nl = Netlist(f"Clock H-tree {side_um:g} um, {leaves} sinks", t, "TT", tran_step_ps=1.0,
                  tran_stop_ps=(cycle + 2) * period)

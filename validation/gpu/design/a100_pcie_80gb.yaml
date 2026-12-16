@@ -42,10 +42,17 @@ compute:
     macs_per_pe_per_cycle: {bf16: 32, fp16: 32}
     executes: [matmul]
     source: {document: NVIDIA A100 Tensor Core GPU Architecture, location: "pp. 19, 21 and 24, Tables 1 and 4"}
+    work_group: {units: 4, accumulator_bytes: 262144}
     assumptions:
       freq_ghz: Use the published 1.41 GHz boost as the nominal operating clock.
       shape: Use the per-core, per-clock product described on p. 24 of the A100 whitepaper as the rounding tile. The warp instruction has its own geometry.
+      work_group: One thread block per SM holds the output tile. Its partial sums may use the whole SM register file, an upper bound that leaves no registers for operands or addresses.
+      pipeline_fill_drain_cycles: Not declared, so each work-group tile wave pays m+n+k-2 cycles of the unit shape, an assumed systolic fill/drain of the unit shape (no published tensor-core pipeline depth). NVIDIA does not document Tensor Cores as systolic arrays; a cited microbenchmark depth would replace it.
     evidence:
+      work_group:
+        kind: derived
+        source: {document: NVIDIA A100 Tensor Core GPU Architecture, location: "Comparison of NVIDIA Data Center GPUs table, A100 column: SMs, Tensor Cores / SM, Register File Size / SM"}
+        inputs: ["108 SMs", "4 Tensor Cores per SM, one modeled unit each (432 = 108 x 4)", "256 KB register file per SM"]
       freq_ghz: {kind: published, source: {document: NVIDIA A100 80GB PCIe Product Brief PB-10577-001, location: Table 1}}
       macs_per_pe_per_cycle:
         kind: derived

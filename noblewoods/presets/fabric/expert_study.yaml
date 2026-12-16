@@ -13,26 +13,11 @@ memory:
     phy_geometry: hbm3
     source: "Design: enable all 16 channels of a twelve-die HBM3 stack for the expert routing study."
     attachments: [hbm_interposer]
-exponential_issue:
-  scheduled_polynomial:
-    exp_results_per_cycle: 1
-    fp32_results_per_cycle: 8
-    kind: scheduled vector instruction sequence
-    source: "Design: two range-reduction instructions, five polynomial instructions and one scaling instruction."
-    scope: "One vector issue slot per instruction. Seed and control work are outside this schedule."
 defaults:
   wire_idle_w_per_port:
     value: 1
     source_class: design_budget
     source: "Design: round-number standby power budget per installed rank port, covering its local PHY and protocol logic."
-  hbm_array_energy_pj_per_bit:
-    value: 4
-    source_class: design_budget
-    source: "Design: Round-number incremental array and command energy budget per transferred bit. The attachment charges the full I/O boundary separately."
-  hbm_idle_w_per_stack:
-    value: 3
-    source_class: design_budget
-    source: "Design: Round-number refresh and standby power budget per installed memory stack and its dedicated host attachment."
   identifier_bytes:
     value: 8
     source_class: design_budget

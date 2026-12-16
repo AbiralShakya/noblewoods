@@ -106,14 +106,72 @@ def _block_source(data, path):
     return data.get("source")
 
 
-def merge_rate_patch(base, patch, merge):
+_ATTACHMENT_MEASUREMENTS = ("dq_transition_characterization", "clocked_hbm_characterization")
+
+
+def _attachment_inputs(data, tier):
+    """Select the authored inputs that can change a measured attachment."""
+    from noblewoods.fabric import catalog
+
+    host = tier.get("host")
+    medium = tier.get("attachment")
+    dies = list(_named_records(data, "dies", "dies"))
+    host_node = next((die.get("node") for die in dies if die["name"] == host), None)
+    attachments = data.get("attachments") or {}
+    declared_medium = attachments.get(medium) if isinstance(attachments, dict) and isinstance(medium, str) else None
+    base_medium = declared_medium.get("extends") if isinstance(declared_medium, dict) else medium
+    geometry = catalog()["attachments"].get(base_medium, {}) if isinstance(base_medium, str) else {}
+    geometry = {**geometry, **declared_medium} if isinstance(declared_medium, dict) else geometry
+    length = tier.get("length_mm", geometry.get("reference_route_mm", geometry.get("reach_mm")))
+    # Preserve invalid explicit lengths for the compiler's normal validation.
+    if "length_mm" in tier and type(length) not in (int, float):
+        length = ("invalid", length)
+    logic_node = next((die.get("node") for die in dies if die.get("role") == "logic"), None)
+    rates = tier.get("rates") or {}
+    plan = data.get("floorplan") or {}
+    return (
+        tuple(tier.get(key) for key in ("kind", "host", "technology", "attachment")), length,
+        host_node, declared_medium, logic_node if declared_medium else None,
+        "rates" in tier,
+        tuple(rates.get(key) for key in ("bandwidth", "bandwidth_bytes_per_s", "data_io_bits", "lane_rate_gbps"))
+        if isinstance(rates, dict) else rates,
+        (plan.get("dies"), plan.get("package")) if isinstance(plan, dict) else plan,
+    )
+
+
+def invalidate_inherited_attachment_measurements(base, result, explicit):
+    prior_tiers = {tier["name"]: tier for tier in _named_records(base, "tiers", "tiers")}
+    for tier in _named_records(result, "tiers", "tiers"):
+        prior = prior_tiers.get(tier["name"])
+        inherited = (tier.keys() & _ATTACHMENT_MEASUREMENTS) - explicit.get(tier["name"], set())
+        if inherited and prior is not None and _attachment_inputs(base, prior) != _attachment_inputs(result, tier):
+            for key in inherited:
+                del tier[key]
+
+
+def merge_rate_patch(base, patch, merge, *, floorplan=...):
     """Rebind every edited leaf, including rate records nested in physical installations."""
     from noblewoods.rate_schema import _numeric_inputs, normalized_fields
+
+    if set(patch) == {"_patch_sequence"}:
+        for step in patch["_patch_sequence"]:
+            base = merge_rate_patch(base, step, merge)
+        return base
 
     old = dict(_blocks(base))
     changes = dict(_blocks(patch))
     result = deepcopy(merge(base, patch))
+    if floorplan is not ...:
+        result["floorplan"] = floorplan
     rows = dict(_blocks(result))
+    if result.get("format") == "noblewoods.fabric/1":
+        authored = {tier["name"]: tier for tier in _named_records(patch, "tiers", "tiers")}
+        explicit = {name: tier.keys() & _ATTACHMENT_MEASUREMENTS for name, tier in authored.items()}
+        for tier in _named_records(result, "tiers", "tiers"):
+            for key in tier.keys() & explicit.get(tier["name"], set()):
+                # A child may replace a whole measurement without inheriting its provenance or values.
+                tier[key] = merge({}, {key: authored[tier["name"]][key]})[key]
+        invalidate_inherited_attachment_measurements(base, result, explicit)
     for path, change in changes.items():
         if change.get("_delete"):
             continue
@@ -121,9 +179,12 @@ def merge_rate_patch(base, patch, merge):
         if resolved is None:
             continue
         if path == "package.installed_cost":
-            if any(resolved.get(key) != old.get(path, {}).get(key) for key in ("usd", "scope")):
-                if not all(key in change for key in ("usd", "source", "scope")):
-                    raise ValueError("hardware.package.installed_cost: replace usd, source and scope together")
+            required = ("usd", "source", "scope")
+            if all(key in change for key in required):
+                if "basis" not in change:
+                    resolved.pop("basis", None)
+            elif any(resolved.get(key) != old.get(path, {}).get(key) for key in ("usd", "scope", "basis")):
+                raise ValueError("hardware.package.installed_cost: replace usd, source and scope together")
             continue
         table = resolved.get("evidence", {})
         block_evidence = any(change.get(key) for key in ("source", "assertion"))
@@ -170,10 +231,17 @@ def override_rate_hardware(data, overrides):
         if section in {"package", "system", "thermal", "fusion", "meta"}:
             data.setdefault(section, {})
     blocks = dict(_blocks(data))
+    declared = data.get("unpublished") or {}
     for path, value in overrides.items():
         prefix = max((key for key in blocks if path.startswith(key + ".")), key=len, default="")
         if not prefix:
             raise ValueError(f"hardware.{path}: unknown rate input")
+        if path in declared:
+            # The source leaves this input unpublished; the perturbation supplies it as an assertion.
+            asserted = data.setdefault("asserted", {})
+            asserted[path] = {"value": value, "scope": prefix,
+                              "source": "Explicit perturbation of an unpublished hardware input."}
+            continue
         row = blocks[prefix]
         parts = path[len(prefix) + 1:].split(".")
         aliases = {"capacity_bytes": "capacity", "bandwidth_bytes_per_s": "bandwidth",

@@ -16,6 +16,7 @@ from noblewoods.run import load_hw
 from noblewoods.wafer import WaferTraffic, _routed_edges
 from test_design_accelforge import _evaluate, _external_attention_pins, _hardware, _typed_attention
 from test_evaluate_helpers import gemm
+from thermal_boundary import assert_assumed_boundary
 
 pytestmark = [pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable"),
               pytest.mark.usefixtures("hotspot_default")]
@@ -32,7 +33,9 @@ def _direct(ops, *, capacity=8192, tile=12):
     return result
 
 
-def test_split_kv_issues_and_merges_complete_tail_shards():
+def test_split_kv_issues_and_merges_complete_tail_shards(monkeypatch):
+    from noblewoods.mappers.native_plan_cache import NativePlanCache
+
     ops = _typed_attention(1, 43, depth=8, heads=2)
     result = _direct(ops)
     plan = result.plan
@@ -56,6 +59,32 @@ def test_split_kv_issues_and_merges_complete_tail_shards():
         {"compare": 8}, {"add": 8, "exp": 8, "fma": 72, "div": 16})
     with pytest.raises(CapacityError, match="split-KV mailbox"):
         _direct(ops, capacity=8)
+
+    hw = _hardware(count=8)
+    local, external = hw.memory
+    units = (hw.compute[0], hw.compute[1], hw.compute[0])
+    budgets = {tier.name: WorkspaceBudget(8192, 8, 8) for tier in hw.memory}
+    mapper = AccelForgeMapper()
+    calls = []
+
+    def compile_split(members, *args):
+        calls.append(tuple(op.name for op in members))
+        return (_direct(members),), None
+
+    def cached(members):
+        homes = {a.tensor.name: local if a.tensor.transient else external for op in members for a in op.accesses}
+        return cache.candidates(mapper, members, units, hw, homes, local, budgets, "attention")
+
+    monkeypatch.setattr(mapper, "group_candidates", compile_split)
+    cache = NativePlanCache()
+    assert cached(ops) == ((result,), None)
+    names = {op.name: f"next.{op.name}" for op in ops}
+    renamed = [replace(op, name=names[op.name], deps=tuple(names[dep] for dep in op.deps), accesses=tuple(
+        replace(access, tensor=replace(access.tensor, name=(
+            "next.second.Alpha" if access.tensor.name == "q" else f"next.{access.tensor.name}")))
+        for access in op.accesses)) for op in ops]
+    assert cached(renamed) == ((_direct(renamed),), None)
+    assert len(calls) == 1
 
 
 def test_split_log_sum_exp_matches_whole_row_softmax_on_uneven_ranges():
@@ -93,6 +122,7 @@ def _fixed_split(monkeypatch, keys):
     monkeypatch.setattr(AccelForgeMapper, "group_candidates", split)
 
 
+@pytest.mark.usefixtures("characterized_test_energy")
 def test_split_kv_mailbox_uses_hbm_controller_and_common_energy_ledger(monkeypatch, compact_package_mesh):
     # Two complete 64-key folds per head exercise both mailbox scans.
     depth, heads = 16, 2
@@ -445,8 +475,14 @@ def test_wafer_pool_charges_co_resident_caches_on_their_owner_reticles(tmp_path,
             evaluate_config(cfg)
         return
     result = evaluate_config(cfg, detail=True)
-    assert result["results"]["feasible"] is None
-    assert result["results"]["tokens_per_s"] is None
+    # The co-resident caches' joint heat is not solved, so the mix publishes under the assumed package
+    # boundary. Thermal is excluded here, so no stage package margin is claimed.
+    assert_assumed_boundary(result["thermal"], [stage["constraints"].get("thermal") for stage in result["stages"]
+                                                if stage["calls_per_request"]])
+    assert result["results"]["feasible"] is True
+    assert result["results"]["metrics_scope"] == "assumed package boundary"
+    assert result["results"]["tokens_per_s"] == (
+        result["results"]["tokens_per_request"] / result["schedule"]["throughput_interval_s"])
     assert all(stage["feasible"] is True for stage in result["stages"])
     stage_peaks = []
     for stage, peer in (("a", "b"), ("b", "a")):
@@ -518,10 +554,12 @@ def test_wafer_native_workspace_budget_excludes_peer_bytes_on_the_busiest_reticl
     plan = plan_pool_residence(hw, stages, policy)
     options = plan.options("a", *stages["a"], policy)
     evaluate(hw, stages["a"][0], placement=stages["a"][1], **options)
+    # The logic temperature fixed point maps once per trial, so the even evaluation starts here.
+    start = len(budgets)
     even = {key: value for key, value in options.items() if key != "_pool_reserved_regions"}
     evaluate(hw, stages["a"][0], placement=stages["a"][1], **even)
     # The peer cache shares the owner reticles, so less bank workspace remains there.
-    assert budgets[0] < budgets[1]
+    assert budgets[0] < budgets[start]
 
 
 def test_attention_split_option_removes_only_split_kv_schedules(monkeypatch):
@@ -541,7 +579,8 @@ def test_attention_split_option_removes_only_split_kv_schedules(monkeypatch):
     for choice in ("auto", "disabled"):
         offered.clear()
         result = _evaluate(hw, ops, pin=pin, mapper_options={"attention_split": choice})
-        algorithms[choice], = offered
+        # The logic temperature fixed point maps once per trial; every trial offers one candidate set.
+        algorithms[choice], = {frozenset(algorithm) for algorithm in offered}
         assert result.options["mapper_options"] == {"attention_split": choice}
         plan, = result.ops[0].tile_plans.values()
         assert plan.attention_schedule.algorithm in algorithms[choice]

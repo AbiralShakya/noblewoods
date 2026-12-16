@@ -1,0 +1,3 @@
+hardware: groq_tsp
+workload:
+  model: causal_attention_fp16.json

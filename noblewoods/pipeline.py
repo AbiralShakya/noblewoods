@@ -34,6 +34,7 @@ def compose_pipeline(stages: Sequence[Tuple[str, Workload]]) -> Workload:
         raise EvaluationError("a multi-model pipeline requires pp=1; layer pipeline schedules are priced separately")
     names: Dict[str, Any] = {}
     tensors: Dict[str, Tensor] = {}
+    vector_tensors: Dict[str, Tensor] = {}
     metadata: Dict[str, Any] = {"weights": {}, "expert_banks": {}, "collectives": {}, "pipeline_stages": []}
     ops = []
     origins = {}
@@ -80,8 +81,20 @@ def compose_pipeline(stages: Sequence[Tuple[str, Workload]]) -> Workload:
                 deps = (call_names[op_index - 1],) if op_index else previous_stage_sinks
             depended_on.update(deps)
             acc = tuple(replace(a, tensor=tensors[tensor_map[a.tensor.name]]) for a in op.accesses)
+            vector_acc = []
+            for access in op.vector_extra_accesses:
+                name = f"{label}.{access.tensor.name}"
+                current = vector_tensors.get(name)
+                tensor = replace(access.tensor, name=name)
+                if current is not None:
+                    if replace(current, bytes=tensor.bytes) != tensor:
+                        raise EvaluationError(f"pipeline vector table {name!r} changes format or type across calls")
+                    tensor = replace(tensor, bytes=max(tensor.bytes, current.bytes))
+                vector_tensors[name] = tensor
+                vector_acc.append(replace(access, tensor=tensor))
             origins[call_names[op_index]] = workload.operation_origins.get(op.name, op.name)
             ops.append(replace(op, name=call_names[op_index], accesses=acc, deps=deps,
+                               vector_extra_accesses=tuple(vector_acc),
                                fusion_group=f"{prefix}.{op.fusion_group}" if op.fusion_group else None))
         previous_stage_sinks = tuple(name for name in call_names if name not in depended_on)
         for group in ("weights", "expert_banks", "collectives"):
@@ -98,7 +111,10 @@ def compose_pipeline(stages: Sequence[Tuple[str, Workload]]) -> Workload:
 
     # A later call can grow the same KV cache. Every access carries the shared, maximum-size resident object;
     # individual accesses still use their own read and write counts.
-    ops = [replace(op, accesses=tuple(replace(a, tensor=tensors[a.tensor.name]) for a in op.accesses)) for op in ops]
+    ops = [replace(op, accesses=tuple(replace(a, tensor=tensors[a.tensor.name]) for a in op.accesses),
+                   vector_extra_accesses=tuple(replace(a, tensor=vector_tensors[a.tensor.name])
+                                               for a in op.vector_extra_accesses))
+           for op in ops]
     last = stages[-1][1]
     metadata.update({"parallelism": dict(mesh), "chips": chips, "scenario": {"phase": last.phase,
                      "batch": last.batch * mesh.get("dp", Parallelism.dp), "seq_len": last.seq_len}})

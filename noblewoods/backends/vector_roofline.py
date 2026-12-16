@@ -206,6 +206,8 @@ def vector_op_cost(op: Op, unit: ComputeUnit, hw: HardwareSpec, home_levels: Hom
     ``ComputeUnit.launch_overhead_us`` (for sweeps and validation); the result records which
     was used.
     """
+    if unit.vector_instructions:
+        raise ValueError("the standalone vector roofline cannot schedule routed instruction banks; use design")
     check_vector_op(op, unit)
 
     # ---- compute: route every class, add classes per unit, combine units by concurrency

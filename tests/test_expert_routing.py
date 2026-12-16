@@ -11,7 +11,9 @@ import random
 
 import pytest
 
+from assumed_boundary_check import check_assumed_boundary, check_unsolved_rank_heat
 from model_fixtures import compact_expert_decode, full_workload
+from noblewoods.backends.astrasim import link_params
 from noblewoods.cli import main
 from noblewoods.design import evaluate_config
 from noblewoods.evaluate import evaluate
@@ -24,7 +26,9 @@ from noblewoods.run import ModelSource, load_hw, make_scenario
 from noblewoods.spec import HardwareSpec, Interconnect, SystemSpec
 from workloads.expert_routing import inclusion, placement_estimate, routing_options
 
-pytestmark = pytest.mark.usefixtures("hotspot_default")
+pytestmark = pytest.mark.usefixtures("board_test_transport", "hotspot_default")
+# The expert rank evaluation excludes the package solve and the joint routed heat is not solved.
+ROUTED_HEAT = "Routed rank, exchange and idle heat loads are not solved jointly."
 
 
 SAME_RANK = [(0, 1), (2, 3)]
@@ -75,7 +79,7 @@ def thermal_model(request, monkeypatch):
     request.getfixturevalue("hotspot_default")
     if request.param == "default":
         monkeypatch.setattr(backends, "DEFAULT_THERMAL_MODEL", None)
-        monkeypatch.delenv("NOBLEWOODS_DEFAULT_THERMAL_MODEL")
+        monkeypatch.setenv("NOBLEWOODS_DEFAULT_THERMAL_MODEL", "none")
     return request.param
 
 
@@ -84,17 +88,53 @@ def routed_thermal_basis(result, console, thermal_model):
     constraints = result.get("constraints") or result["stages"][0]["constraints"]
     thermal = constraints["thermal"]
     if thermal_model == "hotspot":
-        assert (thermal["model"], thermal["status"]) == ("hotspot", "unqualified routed schedule")
-        label = "HotSpot thermal"
+        # The routed ranks are evaluated with the thermal term excluded, so no rank package is solved. Under
+        # these configs' thermal_policy ignore the record is the policy-ignore counterfactual, not the assumed
+        # package boundary, and the console prints that status.
+        check_unsolved_rank_heat(thermal)
+        assert f"HotSpot thermal   {thermal['status']}" in console.out
     else:
         assert thermal["model"] == "w_per_mm2"
         assert thermal["status"] in {"power-density screen", "unscreened: thermal policy ignore"}
         assert "average die power density" in thermal["reason"]
-        label = "Thermal basis"
-    assert "no joint thermal qualification" in thermal["reason"]
-    assert f"{label}   {thermal['status']}" in console.out
-    assert thermal["reason"] in console.out
+        assert "no joint thermal qualification" in thermal["reason"]
+        assert f"Thermal basis   {thermal['status']}" in console.out
+        assert thermal["reason"] in console.out
     return thermal
+
+
+def exchange_power_span(result):
+    phases = layer(result)["network"].values()
+    assert all(phase["observed_rank_power_bounds_w"] is not None for phase in phases), (
+        result["expert_routing"]["missing_evidence"]["energy"]
+    )
+    bounds = [bound for phase in phases for bound in phase["observed_rank_power_bounds_w"].values()]
+    return max(low for low, _ in bounds), max(high for _, high in bounds)
+
+
+def exchange_power_fixture(hardware):
+    # Keep endpoint power well separated from the independently priced local
+    # kernels so an exchange proof is observable for a range of core clocks.
+    # The bonded SRAM preset retains the rated logic-die delivery route used
+    # by routed exchanges and supplies priced memory without HBM.
+    hardware["extends"] = "fabric_hbm_hybrid_cache"
+    # Use fabric_hbm's logic outline: its usable edge is 0.7 * sqrt(840) mm,
+    # enough for each synthetic 64-lane optical port's 18 mm contiguous edge.
+    hardware["dies"] = [{"name": "logic", "area_mm2": 840}]
+    classes = ["activation", "kv_cache", "recurrent_state", "weight", "embedding_table"]
+    hardware["tiers"] = [
+        {"name": "hbm", "_delete": True},
+        {"name": "sram", "classes": classes, "auto_classes": classes},
+    ]
+    link = "links.fabric_between"
+    hardware["asserted"] = {
+        f"{link}.{field}": {"value": value, "source": "Synthetic endpoint-power test load.", "scope": link}
+        for field, value in (("energy_pj_per_bit", 256), ("fixed_pj_per_bit", 256), ("switching_pj_per_toggle", 0))
+    }
+    # Hold carrier standby fixed while varying the test network's exchange load.
+    hardware["asserted"]["links.carrier_bond.leakage_w_per_lane"] = {
+        "value": 1e-6, "source": "Synthetic carrier standby for the exchange fixture.", "scope": "links.carrier_bond",
+    }
 
 
 def design_cli(config, tmp_path, capsys, status=0):
@@ -113,6 +153,7 @@ def graph_config(config):
             "options": config["options"], "schedule": {"policy": "pipeline", "requests": {"decode_tokens": 1}}}
 
 
+@pytest.mark.usefixtures("characterized_test_fabric")
 def test_expert_product_replay_reuses_rank_local_evaluations(config):
     from noblewoods.fixed_plan import capture_product
 
@@ -132,6 +173,7 @@ def test_expert_product_replay_reuses_rank_local_evaluations(config):
     assert pricing["results"]["tokens_per_j"] == nominal["results"]["tokens_per_j"]
 
 
+@pytest.mark.usefixtures("characterized_test_fabric")
 def test_equal_marginals_different_peaks_and_outcome_mapping(config):
     results = [score(config, subset_law(pairs)) for pairs in (SAME_RANK, SPLIT_RANK)]
     for result, pairs, peak in zip(results, (SAME_RANK, SPLIT_RANK), (3, 2)):
@@ -316,6 +358,7 @@ def test_hierarchy_prices_direct_package_and_stripe_paths():
     assert sum(exchange.energy_by_rank.values()) == pytest.approx(100 * 8 * 4e-12)
 
 
+@pytest.mark.usefixtures("characterized_test_fabric")
 def test_hot_cold_placement_uses_layer_law_on_every_rank(config):
     config["placement"] = [{"experts": "hot:2", "level": "sram"},
                            {"experts": "cold:2", "level": "hbm"}]
@@ -337,27 +380,44 @@ def test_hot_cold_placement_uses_layer_law_on_every_rank(config):
     assert evaluate(slower, wl, **opts).system_energy_j > base.system_energy_j
 
 
-def test_seeded_large_case_reports_precision_and_conserves(config, full_workload):
+SEEDED_LAW = {"law": "uniform_subsets", "seed": 67, "min_samples": 32, "max_samples": 256, "relative_se": 0.1}
+_SEEDED_LAYERS = {}
+
+
+def seeded_large_layer(config, batch):
+    """Evaluate the seeded large case once per worker and batch."""
+    if batch not in _SEEDED_LAYERS:
+        _SEEDED_LAYERS[batch] = layer(score(config, SEEDED_LAW))
+    return deepcopy(_SEEDED_LAYERS[batch])
+
+
+@pytest.mark.parametrize("group", ["repeat", "precision", "peak", "conservation"])
+def test_seeded_large_case_reports_precision_and_conserves(config, full_workload, group):
     batch = 10 if full_workload else 8
     config["workload"]["batch"] = batch  # Six subsets per token, above exact enumeration.
-    law = {"law": "uniform_subsets", "seed": 67, "min_samples": 32, "max_samples": 256, "relative_se": 0.1}
-    one, two = (layer(score(config, law)) for _ in range(2))
-    assert one == two
-    assert not one["estimate"]["converged"]
-    assert one["estimate"]["standard_error_s"] > 0
-    assert one["expected_peak_assignments"] == pytest.approx(batch + sum(
-        abs(a - b) * math.comb(batch, a) * math.comb(batch - a, b) / 6 ** (a + b) * (2 / 3) ** (batch - a - b)
-        for a in range(batch + 1) for b in range(batch + 1 - a)), abs=0.55)
-    assert sum(r["expected_assignments"] for r in one["rank_layout"]) == pytest.approx(2 * batch)
+    one = seeded_large_layer(config, batch)
+    if group == "repeat":
+        two = layer(score(config, SEEDED_LAW))
+        assert one == two
+    elif group == "precision":
+        assert not one["estimate"]["converged"]
+        assert one["estimate"]["standard_error_s"] > 0
+    elif group == "peak":
+        assert one["expected_peak_assignments"] == pytest.approx(batch + sum(
+            abs(a - b) * math.comb(batch, a) * math.comb(batch - a, b) / 6 ** (a + b) * (2 / 3) ** (batch - a - b)
+            for a in range(batch + 1) for b in range(batch + 1 - a)), abs=0.55)
+    else:
+        assert sum(r["expected_assignments"] for r in one["rank_layout"]) == pytest.approx(2 * batch)
 
 
+@pytest.mark.usefixtures("characterized_test_fabric")
 def test_expert_permutation_and_rank_renaming_preserve_cost(config):
     law = subset_law([(0, 2), (1, 3)], (0.7, 0.3))
     expected = score(config, law)
     permuted = score(config, subset_law([(3, 1), (2, 0)], (0.7, 0.3)))
     assert permuted["step_time_s"] == pytest.approx(expected["step_time_s"], rel=1e-12)
-    for metric in ("nominal_tokens_per_s", "nominal_tokens_per_j"):
-        assert permuted["expert_routing"][metric] == pytest.approx(expected["expert_routing"][metric], rel=1e-12)
+    for metric in ("tokens_per_s", "tokens_per_j"):
+        assert permuted[metric] == pytest.approx(expected[metric], rel=1e-12)
 
 
 @pytest.mark.parametrize("raw,field", [
@@ -392,6 +452,7 @@ def test_legacy_bounds_and_marginal_conflict(config):
         evaluate_config(config)
 
 
+@pytest.mark.usefixtures("characterized_test_fabric")
 def test_named_graph_uses_same_rank_schedule_after_renaming(config, tmp_path):
     workload = config["workload"]
     workload["build"] = {"expert_routing": subset_law(SAME_RANK)}
@@ -410,6 +471,7 @@ def test_named_graph_uses_same_rank_schedule_after_renaming(config, tmp_path):
             == results[1]["stages"][0]["constraints"]["expert_routing"])
 
 
+@pytest.mark.usefixtures("characterized_test_fabric")
 def test_mapped_call_ceiling_matches_serial_width_one_resource(config):
     config["workload"].update(batch=1, parallelism={"dp": 1, "ep": 1},
                               build={"expert_routing": subset_law([SAME_RANK[0]], [1])})
@@ -422,46 +484,57 @@ def test_mapped_call_ceiling_matches_serial_width_one_resource(config):
                                        "arrival_process": "regular", "batching": "continuous"}
     result = evaluate_config(graph)
     assert result["simulation"]["best"] is None
-    metrics, = result["simulation"]["nominal_candidates"]
+    metrics, = result["simulation"]["candidates"]
     assert result["stages"][0]["seconds_per_call"] == call
-    assert metrics["output_tokens_per_s"] == pytest.approx(result["results"]["nominal_tokens_per_s"], rel=1 / 400)
+    assert metrics["output_tokens_per_s"] == pytest.approx(result["results"]["tokens_per_s"], rel=1 / 400)
     assert metrics["resource_utilization"]["pool:accelerators"] == pytest.approx(1)
     assert metrics["emitted_output_tokens"] == 400
 
 
+@pytest.mark.usefixtures("characterized_test_fabric")
 def test_saturated_width_two_simulation_matches_the_routed_network_call(review_exchange, thermal_model):
     config = review_exchange
     config["workload"].update(context=8, parallelism={"tp": 2, "ep": 2})
     graph = graph_config(config)
     graph["schedule"]["requests"]["mix"] = [{"prompt_tokens": 8, "output_tokens": 1}]
     graph["schedule"]["slo"] = {"ttft_s": 1, "tpot_s": 1}
-    graph["schedule"]["simulation"] = {"duration_s": 0.005, "max_batch_size": 2, "batch_wait_s": 0.00001,
-                                       "arrival_rates_rps": [1e6], "arrival_process": "regular"}
+    duration, arrival_interval, batch_wait = 0.005, 1e-6, 1e-5
+    graph["schedule"]["simulation"] = {"duration_s": duration, "max_batch_size": 2, "batch_wait_s": batch_wait,
+                                       "arrival_rates_rps": [1 / arrival_interval], "arrival_process": "regular"}
     result = evaluate_config(graph)
     stage, = result["stages"]
     dispatch = layer(stage["constraints"])["network"]["dispatch"]
     assert dispatch["expected_payload_bytes"] == 4 * dispatch["row_bytes"]
     assert stage["seconds_per_call"] > dispatch["expected_service_s"] > 0
+    # Both thermal bases publish the routed rate. On HotSpot the local rank evaluations exclude
+    # the thermal term, so no rank package is solved and the assumed package boundary (which
+    # states each pool's package is solved) does not apply; under the config's thermal_policy
+    # ignore the stage is that named counterfactual. The power-density model screens average
+    # die load. The saturated arrival rate misses the SLO, so no candidate is best.
+    assert result["results"]["feasibility_status"] == "feasible"
+    thermal = stage["constraints"]["thermal"]
     if thermal_model == "hotspot":
-        # Routed heat has no joint thermal qualification, so only nominal rates remain.
-        assert result["simulation"]["best"] is None
-        metrics, = result["simulation"]["nominal_candidates"]
-        rate = result["results"]["nominal_tokens_per_s"]
+        assert (thermal["model"], thermal["status"]) == ("hotspot", "counterfactual: thermal policy ignore")
+        assert "package heat is not solved" in thermal["reason"] and "assumed" not in thermal
     else:
-        # The power-density basis publishes the rate and names the routed heat gap;
-        # the saturated arrival rate misses the SLO, so no candidate is best.
-        assert result["results"]["feasibility_status"] == "feasible"
-        thermal = stage["constraints"]["thermal"]
         assert thermal["model"] == "w_per_mm2" and "no joint thermal qualification" in thermal["reason"]
-        assert result["simulation"]["best"] is None
-        metrics, = result["simulation"]["candidates"]
-        assert metrics["slo_attainment"] < 1
-        rate = result["results"]["tokens_per_s"]
-    assert metrics["output_tokens_per_s"] == pytest.approx(rate, rel=0.005)
+    assert result["simulation"]["best"] is None
+    metrics, = result["simulation"]["candidates"]
+    assert metrics["slo_attainment"] < 1
+    rate = result["results"]["tokens_per_s"]
+    assert rate == pytest.approx(2 / stage["seconds_per_call"], rel=1e-12)
+    # The second arrival fills the first batch. Two more arrive during every call, keeping the pool busy.
+    assert arrival_interval < batch_wait and 2 * arrival_interval < stage["seconds_per_call"]
+    # After the initial fill, only one batch can still be in flight at the horizon.
+    assert metrics["measurement_s"] == duration
+    assert metrics["output_tokens_per_s"] == pytest.approx(metrics["emitted_output_tokens"] / duration, rel=1e-12)
+    assert metrics["output_tokens_per_s"] <= rate
+    assert 0 <= rate * (duration - arrival_interval) - metrics["emitted_output_tokens"] <= 2
     assert metrics["resource_utilization"]["pool:accelerators"] == pytest.approx(1, abs=0.002)
     assert result["simulation"]["precision_status"] == "exact"
 
 
+@pytest.mark.usefixtures("characterized_test_fabric")
 def test_routed_decode_receives_chunked_kv_handoff(config):
     config["workload"].pop("context")
     config["workload"].update(parallelism={"tp": 2, "ep": 2}, build={"expert_routing": subset_law(SPLIT_RANK)})
@@ -470,7 +543,7 @@ def test_routed_decode_receives_chunked_kv_handoff(config):
     graph["pools"]["prompt_pool"] = {"hardware": config["hardware"]}
     graph["stages"].insert(0, {"name": "prompt", "pool": "prompt_pool",
                               "workload": {**config["workload"], "phase": "prefill", "build": {}}})
-    graph["links"] = {"handoff": {"attachment": "scaleup_board", "lanes": 4, "lane_gbps": 45}}
+    graph["links"] = {"handoff": {"attachment": "test_board_transport", "lanes": 4, "lane_gbps": 45}}
     graph["transfers"] = [{"from": "prompt", "to": "generate", "tensor": "kv_cache", "link": "handoff"}]
     graph["schedule"].update(
         requests={"mix": [{"prompt_tokens": 8, "output_tokens": 2}], "prompt_chunk_tokens": 4},
@@ -480,7 +553,7 @@ def test_routed_decode_receives_chunked_kv_handoff(config):
     )
 
     result = evaluate_config(graph)
-    assert result["results"]["feasible"] is None
+    assert result["results"]["feasible"] is True
     assert layer(result["stages"][1]["constraints"])["network"]["dispatch"]["expected_payload_bytes"] > 0
     handoff, = result["transfers"]
     assert handoff["bytes_per_call"] == 2 * 8 * 2 * 2 * 8 * 2  # batch, positions, K/V, heads, head width, BF16
@@ -490,7 +563,7 @@ def test_routed_decode_receives_chunked_kv_handoff(config):
     simulation = result["simulation"]
     assert simulation["precision_status"] == "exact"
     assert simulation["admission"]["handoff"]["destination_reserved_at"] == "link:handoff:read"
-    candidate, = simulation["nominal_candidates"]
+    candidate, = simulation["candidates"]
     assert candidate["emitted_output_tokens"] > candidate["arrivals"]
 
 
@@ -572,6 +645,7 @@ def test_single_port_ring_prices_direct_direction_and_refuses_relay():
         fabric.validate_tensor_groups(2)
 
 
+@pytest.mark.usefixtures("characterized_test_fabric")
 def test_dense_and_routed_work_follow_capped_voltage_energy(config):
     spec = config["workload"]
     source = ModelSource(spec["model"], build={"expert_routing": subset_law(SAME_RANK)})
@@ -655,6 +729,7 @@ def test_shared_direction_link_is_refused(config):
         ExpertFabric(unsupported, 2)
 
 
+@pytest.mark.usefixtures("characterized_test_fabric")
 def test_dedicated_graph_uses_rank_local_kv_residence(config, tmp_path, capsys):
     model = Path(config["workload"]["model"])
     model.write_text(json.dumps({**MODEL, "hidden_size": 1024, "intermediate_size": 1024,
@@ -664,9 +739,9 @@ def test_dedicated_graph_uses_rank_local_kv_residence(config, tmp_path, capsys):
     standalone, _ = design_cli(config, tmp_path, capsys)
     graph, console = design_cli(graph_config(config), tmp_path, capsys)
     joint = standalone["results"]["expert_routing"]
-    assert graph["results"]["feasible"] is standalone["results"]["feasible"] is None
+    assert graph["results"]["feasible"] is standalone["results"]["feasible"] is True
     assert graph["stages"][0]["seconds_per_call"] == standalone["results"]["step_time_s"]
-    assert graph["results"]["nominal_tokens_per_s"] == joint["nominal_tokens_per_s"] > 0
+    assert graph["results"]["tokens_per_s"] == standalone["results"]["tokens_per_s"] > 0
     assert graph["stages"][0]["constraints"]["expert_routing"] == joint
     kv_tiers = {r["level"] for r in standalone["report"]["residency"] if r["tensor"] == "L0.kv"}
     assert kv_tiers == {"sram", "hbm"}
@@ -679,18 +754,22 @@ def test_dedicated_graph_uses_rank_local_kv_residence(config, tmp_path, capsys):
     assert "sram (rank " in console.out
 
 
-def test_sampled_rare_exchange_conditions_rate_cost_and_slo(config, tmp_path, capsys, thermal_model):
-    config["hardware"] = {"extends": "fabric_hbm", "power_limit_w": 35, "system": {
-        "packages": 24, "between": {"lanes": 64, "lane_gbps": 90}}}
+def test_sampled_rare_exchange_conditions_rate_cost_and_slo(config, tmp_path, capsys, thermal_model,
+                                                             synthetic_optical_attachment):
+    config["hardware"] = {"extends": "fabric_hbm", "power_limit_w": 160, "system": {
+        "packages": 24, "between": {"attachment": synthetic_optical_attachment, "lanes": 64, "lane_gbps": 90}}}
+    exchange_power_fixture(config["hardware"])
     config["placement"] = [{"class": "weight", "level": "sram"}]
     config["workload"].update(batch=24, parallelism={"dp": 24, "ep": 2})
     config["slo"] = {"ttft_s": 1}
     remote = SAME_RANK[::-1]
-    # The power-density model publishes the exact same-rank exchange; HotSpot
-    # withholds it because routed heat has no joint thermal qualification.
-    exact = "feasible" if thermal_model == "default" else "unverified"
+    low, high = exchange_power_span(score(config, token_law((remote, 1))))
+    assert low < high
+    config["hardware"]["power_limit_w"] = low + (high - low) * 0.45
+    # The exact same-rank exchange publishes on the power-density model and on
+    # HotSpot under the assumed package boundary for the routed heat.
     for law, status, exit_code in (
-        (token_law((SAME_RANK, 1)), exact, 0),
+        (token_law((SAME_RANK, 1)), "feasible", 0),
         (token_law((remote, 1)), "infeasible", 2),
         ({**token_law((SAME_RANK, 0.9998), (remote, 0.0002)), "max_samples": 128}, "unverified", 0),
     ):
@@ -709,6 +788,8 @@ def test_sampled_rare_exchange_conditions_rate_cost_and_slo(config, tmp_path, ca
             assert "Throughput unverified" not in console.out
     assert layer(metrics)["network"]["dispatch"]["expected_service_s"] == 0
     assert layer(metrics)["estimate"]["standard_error_s"] == 0
+    # The last law is the unconverged rare-route sample: a precision gap, not heat,
+    # so it stays withheld on both thermal bases.
     assert metrics["feasible"] is metrics["tokens_per_s"] is metrics["tokens_per_j"] is None
     assert result["report"]["tokens_per_s"] is None
     assert result["report"]["feasibility_status"] == "unverified"
@@ -720,25 +801,29 @@ def test_sampled_rare_exchange_conditions_rate_cost_and_slo(config, tmp_path, ca
     graph = graph_config(config)
     graph["schedule"]["slo"] = config["slo"]
     result, console = design_cli(graph, tmp_path, capsys)
+    # The graph stage's reachable dispatch and return links bound rank power above the 35 W cap: an unresolved
+    # power bound, not heat, so the assumed package boundary does not publish it on either thermal basis.
     assert result["results"]["feasibility_status"] == "unverified"
     assert result["results"]["tokens_per_s"] is None
     assert result["cost_proxy"] is None
     assert result["latency"]["slo_attainment"] is result["latency"]["slo_tokens_per_s"] is None
     assert result["latency"]["service_classes"][0]["meets_slo"] is None
     assert "reachable return links bound power" in console.out
-    config["hardware"]["power_limit_w"] = 100
+    config["hardware"]["power_limit_w"] = 4_000
     certified = evaluate_config(config)["results"]
-    # Within the raised cap the converged sample is published on the
-    # power-density basis and withheld only by HotSpot's joint thermal gap.
-    assert certified["feasibility_status"] == exact
+    # Within the raised cap the converged sample is published on either thermal
+    # basis: power density, or HotSpot as the thermal-policy-ignore counterfactual
+    # (no rank package is solved).
+    assert certified["feasibility_status"] == "feasible"
     assert certified["precision_status"] == "converged"
-    if exact == "feasible":
-        assert certified["feasible"] is True and certified["tokens_per_s"] > 0 and certified["tokens_per_j"] > 0
-    else:
-        assert certified["tokens_per_s"] is None and certified["expert_routing"]["nominal_tokens_per_s"] > 0
+    assert certified["feasible"] is True and certified["tokens_per_s"] > 0 and certified["tokens_per_j"] > 0
+    assert certified["metrics_scope"] == ("estimated" if thermal_model == "default" else "nominal counterfactual")
+    assert certified["expert_routing"]["feasibility_status"] == "feasible"
+    assert not any(key.startswith("nominal_") for key in certified["expert_routing"])
     assert layer(certified)["estimate"]["converged"] is True
 
 
+@pytest.mark.usefixtures("characterized_test_fabric")
 def test_mapper_shape_budget_keeps_simulation_goodput_unverified(config, tmp_path, capsys):
     config["workload"].update(batch=1, parallelism={"dp": 1, "ep": 1},
                               build={"expert_routing": {"law": "uniform_subsets",
@@ -748,7 +833,7 @@ def test_mapper_shape_budget_keeps_simulation_goodput_unverified(config, tmp_pat
     graph["schedule"]["slo"] = {"ttft_s": 1, "tpot_s": 1}
     graph["schedule"]["simulation"] = {"duration_s": 0.001, "max_batch_size": 10, "arrival_rates_rps": [100]}
     result, console = design_cli(graph, tmp_path, capsys)
-    assert result["results"]["feasible"] is None
+    assert result["results"]["feasible"] is True
     assert result["simulation"]["feasibility_status"] == "unverified"
     assert "mapper shapes exceed" in result["simulation"]["unverified_reasons"][0]
     assert result["simulation"]["best"] is None
@@ -759,6 +844,7 @@ def test_mapper_shape_budget_keeps_simulation_goodput_unverified(config, tmp_pat
     assert "Simulated SLO goodput unverified" in console.out
 
 
+@pytest.mark.usefixtures("characterized_test_fabric")
 def test_simulation_withholds_goodput_for_an_imprecise_admitted_shape(config, tmp_path, capsys):
     model = Path(config["workload"]["model"])
     model.write_text(json.dumps({**MODEL, "num_experts_per_tok": 1}))
@@ -770,9 +856,9 @@ def test_simulation_withholds_goodput_for_an_imprecise_admitted_shape(config, tm
     graph["schedule"]["simulation"] = {"duration_s": 0.001, "max_batch_size": 8, "arrival_rates_rps": [100]}
     result, console = design_cli(graph, tmp_path, capsys)
     assert result["results"]["precision_status"] == "exact"
-    assert result["results"]["nominal_tokens_per_s"] > 0
+    assert result["results"]["tokens_per_s"] > 0
     simulation = result["simulation"]
-    assert simulation["feasibility_status"] == "unverified"
+    assert simulation["feasibility_status"] == "feasible"
     assert simulation["precision_status"] == "unverified"
     assert "stage generate at batch 8, context 8" in simulation["precision_reasons"][0]
     assert simulation["best"] is result["slo_cost_proxy"] is None
@@ -807,9 +893,10 @@ def default_thermal(hotspot_default, monkeypatch):
     from noblewoods import backends
 
     monkeypatch.setattr(backends, "DEFAULT_THERMAL_MODEL", None)
-    monkeypatch.delenv("NOBLEWOODS_DEFAULT_THERMAL_MODEL")
+    monkeypatch.setenv("NOBLEWOODS_DEFAULT_THERMAL_MODEL", "none")
 
 
+@pytest.mark.usefixtures("characterized_test_fabric")
 @pytest.mark.usefixtures("default_thermal")
 def test_omitted_marginals_report_same_means_and_peak_bounds(config, tmp_path, capsys):
     implicit, console = design_cli(config, tmp_path, capsys)
@@ -875,6 +962,56 @@ def test_timing_only_routes_withhold_all_energy_and_preserve_service(config, tmp
     assert "mJ/call" not in console.out
 
 
+def test_dr4_port_bundles_match_installed_and_routed_bandwidth():
+    from io import StringIO
+
+    from noblewoods.backends.builtin import realistic_collective
+    from noblewoods.cli import _print_link_circuits
+
+    between = {"attachment": "scaleup_optical", "lanes": 4, "lane_gbps": 100,
+               "topology": "fully_connected", "links_per_chip": 4}
+    hardware = {"extends": "fabric_hbm", "system": {"packages": 4, "between": between}}
+    with pytest.raises(ValueError, match=r"system\.between\.links_per_chip: 4 Ethernet ports.*3 peers"):
+        load_hw(hardware)
+
+    between["links_per_chip"] = 6
+    hw = load_hw(hardware)
+    fabric = ExpertFabric(hw, ranks=2)
+    ic = fabric.interconnects["between"]
+    per_peer, _ = link_params(ic, npus=2, chips=4)
+    per_port = 400e9 / 8 * 1500 / 1538
+    assert per_peer == pytest.approx(2 * per_port)
+    assert fabric._edge_bandwidth("between") == pytest.approx(per_peer)
+    assert ic.chip_bandwidth_bytes_per_s == pytest.approx(3 * per_peer)
+    baseline = realistic_collective("p2p", 3000, 2, ic, chips=4)["time_s"]
+
+    scope = "links.fabric_between"
+    hardware["asserted"] = {
+        f"{scope}.{field}": {"value": value, "source": "Test endpoint characterization", "scope": scope}
+        for field, value in {"endpoint_bytes_per_s": "1GB/s", "energy_pj_per_bit": 4,
+                             "activity": 0.5, "leakage_w_per_lane": 0.1}.items()
+    }
+    priced = load_hw(hardware)
+    installed = ExpertFabric(priced, ranks=2).interconnects["between"]
+    constrained = realistic_collective("p2p", 3000, 2, installed, chips=4)["time_s"]
+    assert constrained == pytest.approx(installed.latency_us * 1e-6 + 3000 / 2e9, abs=1e-12)
+    assert constrained > baseline
+    circuits = priced.meta["fabric"]["link_circuits"]
+    dr4 = circuits["fabric_between"]["ethernet"]
+    assert dr4["channel_status"] == "physical compliance unevaluated"
+    assert "mac_client_framing_and_tail_completion" in dr4["unresolved"]
+    assert "on_die_intake_bytes_per_s" not in dr4["unresolved"]
+    assert dr4["characterized_inputs"]["energy_pj_per_bit"]["value"] == 4
+    console = StringIO()
+    _print_link_circuits(circuits, file=console)
+    assert "endpoint_bytes_per_s 1e+09" in console.getvalue()
+
+    between["lanes"] = 8
+    with pytest.raises(ValueError, match=r"400GBASE-DR4 requires 4 lanes"):
+        load_hw(hardware)
+
+
+@pytest.mark.usefixtures("characterized_test_fabric")
 def test_public_ring_compiler_requires_two_ports_for_four_peers(config, tmp_path, capsys):
     config["hardware"] = {"extends": "fabric_hbm", "system": {"between": {"links_per_chip": 1}}}
     config["workload"]["build"] = {"expert_routing": token_law((SAME_RANK[::-1], 1))}
@@ -884,8 +1021,7 @@ def test_public_ring_compiler_requires_two_ports_for_four_peers(config, tmp_path
     assert capsys.readouterr().err.strip().endswith("ring over 4 peers requires 2 ports per chip, got 1")
     config["hardware"]["system"]["packages"] = 2
     result, _ = design_cli(config, tmp_path, capsys)
-    assert result["results"]["feasible"] is None
-    assert result["results"]["expert_routing"]["nominal_feasible"]
+    assert result["results"]["feasible"] is True
     assert layer(result["results"])["network"]["dispatch"]["expected_link_bytes"]
 
 
@@ -898,10 +1034,11 @@ def review_exchange(config):
     return config
 
 
+@pytest.mark.usefixtures("characterized_test_fabric")
 def test_unsampled_rare_service_cannot_qualify_for_slo(review_exchange, tmp_path, capsys):
     config = review_exchange
     config["hardware"] = {"extends": "fabric_hbm", "system": {
-        "packages": 24, "between": {"lane_gbps": 0.0000005}}}
+        "packages": 24, "between": {"attachment": "test_board_transport", "lane_gbps": 0.0000005}}}
     local, remote = SAME_RANK, SAME_RANK[::-1]
     remote_probability = 0.00002
     config["workload"].update(batch=24, context=8, parallelism={"dp": 24, "ep": 2},
@@ -911,9 +1048,12 @@ def test_unsampled_rare_service_cannot_qualify_for_slo(review_exchange, tmp_path
     exact, _ = design_cli(config, tmp_path, capsys)
     network = layer(exact["results"])["network"]
     service = sum(row["expected_service_s"] for row in network.values())
-    assert service == pytest.approx((144 + 128) / 500)
+    # Each neighbor pair exchanges over the one ring port facing it: 4 lanes at 0.0000005 Gb/s is 250 B/s.
+    assert exact["results"]["expert_routing"]["links"]["between"]["port_bandwidth_bytes_per_s"] == pytest.approx(250)
+    assert service == pytest.approx((144 + 128) / 250)
     assert (1 - (1 - remote_probability)**12) * service > target
-    assert exact["latency"]["slo_eligible"] is None
+    assert exact["latency"]["slo_eligible"] is False  # every call pays the remote service above the target
+    assert exact["latency"]["slo_tokens_per_s"] == 0
 
     config["workload"]["build"]["expert_routing"] = token_law((local, 1 - remote_probability),
                                                              (remote, remote_probability))
@@ -925,9 +1065,14 @@ def test_unsampled_rare_service_cannot_qualify_for_slo(review_exchange, tmp_path
     graph["schedule"]["slo"] = {"ttft_s": target}
     serving, _ = design_cli(graph, tmp_path, capsys)
     for result in (standalone, serving):
-        assert result["results"]["feasible"] is None
+        # Heat publishes under the assumed boundary, but the unsampled rare outcome leaves the mean
+        # service uncertified: the rate is withheld for precision, which names the routed layer.
+        assert result["results"]["feasible"] is True
         assert result["results"]["tokens_per_s"] is result["results"]["tokens_per_j"] is None
         assert result["results"]["precision_status"] == "unverified"
+        reason, = result["results"]["precision_reasons"]
+        assert reason.endswith("workload.build.expert_routing: L0 sampled service and dynamic energy lack a "
+                               "mean certificate within the requested precision")
         assert result["cost_proxy"] is None
         assert result["latency"]["slo_eligible"] is result["latency"]["slo_tokens_per_s"] is None
         assert result["latency"]["precision_status"] == "unverified"
@@ -937,11 +1082,18 @@ def test_unsampled_rare_service_cannot_qualify_for_slo(review_exchange, tmp_path
     assert standalone["report"]["precision_status"] == "unverified"
     from noblewoods.run import pareto_front
 
+    # The always-remote law is exact and publishes as the thermal-policy-ignore counterfactual (rank package
+    # heat is not solved); the sampled law stays unverified for precision.
+    check_unsolved_rank_heat(exact["constraints"]["thermal"])
+    assert exact["results"]["tokens_per_s"] == pytest.approx(24 / exact["results"]["step_time_s"], rel=1e-12)
     front = pareto_front([{"summary": result["results"]} for result in (exact, standalone)])
-    assert front["n_unverified"] == 2
-    assert front["front"] == []
+    assert front["n_unverified"] == 1
+    assert front["n_candidates"] == 1
+    point, = front["front"]
+    assert point["summary"]["tokens_per_s"] == exact["results"]["tokens_per_s"]
 
 
+@pytest.mark.usefixtures("characterized_test_fabric")
 def test_certified_sample_uses_outcome_bounds_for_slo(review_exchange):
     config = review_exchange
     model = Path(config["workload"]["model"])
@@ -951,20 +1103,27 @@ def test_certified_sample_uses_outcome_bounds_for_slo(review_exchange):
     law = {**token_law((local, 0.99998), (cold, 0.00002)), "min_samples": 32, "max_samples": 128, "relative_se": 0.01}
     config["placement"] = [{"experts": [0, 1, 3, 4], "level": "sram"}]
     config["workload"].update(batch=24, parallelism={"dp": 24, "ep": 2}, build={"expert_routing": law})
-    baseline = evaluate_config(config)["results"]
+    report = evaluate_config(config)
+    baseline = report["results"]
+    # Routed rank package heat is not solved, so the rate publishes as the thermal-policy-ignore counterfactual.
+    check_unsolved_rank_heat(report["constraints"]["thermal"])
+    assert baseline["feasibility_status"] == "feasible"
     assert baseline["precision_status"] == "converged"
-    assert baseline["expert_routing"]["nominal_tokens_per_s"] > 0
+    assert baseline["tokens_per_s"] == pytest.approx(24 / baseline["step_time_s"], rel=1e-12)
     assert baseline["expected_step_standard_error_s"] == 0
     lower, upper = baseline["step_time_lower_bound_s"], baseline["step_time_upper_bound_s"]
     assert lower < upper
     graph = graph_config(config)
-    for target in (lower / 2, (lower + upper) / 2, upper):
+    # Below the outcome lower bound every outcome misses; between the bounds the sample cannot
+    # decide; at the upper bound every outcome meets the target.
+    for target, eligible in ((lower / 2, False), ((lower + upper) / 2, None), (upper, True)):
         config["slo"] = {"tpot_s": target}
         graph["schedule"]["slo"] = {"ttft_s": target}
         for case in (config, graph):
             result = evaluate_config(case)
-            assert result["latency"]["slo_eligible"] is None
-            assert result["latency"]["slo_tokens_per_s"] is None
+            assert result["latency"]["slo_eligible"] is eligible
+            assert result["latency"]["slo_tokens_per_s"] == (
+                None if eligible is None else baseline["tokens_per_s"] if eligible else 0)
 
 
 def test_stable_sample_cannot_qualify_by_missing_rare_routes(review_exchange):
@@ -972,7 +1131,7 @@ def test_stable_sample_cannot_qualify_by_missing_rare_routes(review_exchange):
     model = Path(config["workload"]["model"])
     model.write_text(json.dumps({**json.loads(model.read_text()), "num_local_experts": 6}))
     config["hardware"] = {"extends": "fabric_hbm", "clock_domains": {"mode": "shared"}, "system": {
-        "packages": 24, "between": {"lane_gbps": 0.0000005}}}
+        "packages": 24, "between": {"attachment": "test_board_transport", "lane_gbps": 0.0000005}}}
     local, other_local = [[0, 1], [3, 4]], [[0, 2], [3, 5]]
     rare = 0.00002
     law = {**token_law((local, 0.95 - rare), (other_local, 0.05), (local[::-1], rare)),
@@ -1018,6 +1177,7 @@ def test_legacy_call_keeps_the_marginal_program_with_or_without_ranges(review_ex
     assert result["report"]["provenance"]["workload_meta"]["moe_gemms"]["L0"]["assignments_per_microbatch"] == expected
 
 
+@pytest.mark.usefixtures("characterized_test_fabric")
 def test_marginals_preserve_integer_layers_and_legacy_numeric_spelling(config, tmp_path, capsys):
     implicit = evaluate_config(config)["results"]
     values = [0.85, 0.45, 0.4, 0.3]
@@ -1083,11 +1243,18 @@ def test_model_top_k_has_a_field_and_range(review_exchange, tmp_path, capsys, to
 
 @pytest.mark.usefixtures("isolated_thermal")
 def test_unknown_exchange_endpoint_split_leaves_cap_unverified(review_exchange, tmp_path, capsys):
-    review_exchange["hardware"].update(power_limit_w=60, system={"between": {"lanes": 64, "lane_gbps": 90}})
+    review_exchange["hardware"]["system"] = {"between": {"attachment": "test_board_transport", "lanes": 64, "lane_gbps": 90}}
+    exchange_power_fixture(review_exchange["hardware"])
     review_exchange["placement"] = [{"class": "weight", "level": "sram"}]
     review_exchange["slo"] = {"ttft_s": 1}
+    low, high = exchange_power_span(evaluate_config(review_exchange)["results"])
+    assert low < high
+    review_exchange["hardware"]["power_limit_w"] = (low + 3 * high) / 4
     result, console = design_cli(review_exchange, tmp_path, capsys)
     metrics = result["results"]
+    # Without a declared endpoint energy split the exchange power bound stays unresolved against a cap between
+    # its rank power bounds: a power gap, not heat, so the rate stays withheld (this test runs on the
+    # power-density model).
     assert metrics["feasible"] is None
     assert metrics["feasibility_status"] == result["report"]["feasibility_status"] == "unverified"
     assert metrics["tokens_per_s"] is result["report"]["tokens_per_s"] is None
@@ -1139,6 +1306,7 @@ def test_joint_provenance_describes_outcome_weighted_work(review_exchange, tmp_p
     assert sum(rank["expected_expert_gemm_flops"] for rank in ranks) == 4 * 6 * 64 * 96
 
 
+@pytest.mark.usefixtures("characterized_test_fabric")
 def test_bandwidth_only_exchange_excludes_propagation(review_exchange, tmp_path, capsys):
     review_exchange["options"]["include_latency"] = True
     timed, _ = design_cli(review_exchange, tmp_path, capsys)
@@ -1177,6 +1345,7 @@ def test_one_way_exchange_charges_both_on_die_traversals(review_exchange, tmp_pa
             storage + max(exchange["expected_service_s"], on_die) + flight, abs=1e-15)
 
 
+@pytest.mark.usefixtures("characterized_test_fabric")
 def test_identifier_sensitivity_matches_remapped_calls(review_exchange, tmp_path, capsys, monkeypatch):
     review_exchange["options"]["assumption_sensitivity"] = True
     review_exchange["workload"]["precision"] = {"activations": "bf16"}
@@ -1196,10 +1365,13 @@ def test_identifier_sensitivity_matches_remapped_calls(review_exchange, tmp_path
         dispatch = layer(varied)["network"]["dispatch"]
         assert dispatch["expected_payload_bytes"] == 4 * (128 + width)
         assert dispatch["endpoint_delivery"]["expected_storage_read_bytes_by_rank"] == [2 * (128 + width)] * 2
-        assert point["feasibility_status"] is None
+        # Each width publishes its rate as the thermal-policy-ignore counterfactual, so the point is feasible
+        # and the change compares the published rates.
+        assert point["feasibility_status"] is True
+        assert varied["feasibility_status"] == metrics["feasibility_status"] == "feasible"
+        check_unsolved_rank_heat(trial["constraints"]["thermal"])
         for metric in ("tokens_per_s", "tokens_per_j"):
-            key = f"nominal_{metric}"
-            change = 100 * (varied["expert_routing"][key] / metrics["expert_routing"][key] - 1)
+            change = 100 * (varied[metric] / metrics[metric] - 1)
             assert change != 0
             assert point["change_percent"][metric] == pytest.approx(change, abs=1e-12)
             assert f"{metric} {change:+.4g}%" in line
@@ -1215,46 +1387,48 @@ def switch_forwarding(bandwidth=10e9, latency=50, energy=5, buffer=1024):
 
 
 @pytest.mark.parametrize("serving", [False, True])
-def test_exchange_power_proofs_and_sourced_endpoint_split(review_exchange, tmp_path, capsys, serving, thermal_model):
+def test_exchange_power_proofs_and_sourced_endpoint_split(review_exchange, tmp_path, capsys, serving, thermal_model,
+                                                         synthetic_optical_attachment):
     hardware = review_exchange["hardware"]
-    ports = {"lanes": 64, "lane_gbps": 90}
-    hardware.update(power_limit_w=60, system={"between": ports})
+    ports = {"attachment": synthetic_optical_attachment, "lanes": 64, "lane_gbps": 90}
+    hardware["system"] = {"between": ports}
+    exchange_power_fixture(hardware)
     review_exchange["placement"] = [{"class": "weight", "level": "sram"}]
+    low, high = exchange_power_span(evaluate_config(review_exchange)["results"])
+    assert low < high
+    hardware["power_limit_w"] = cap = (low + 3 * high) / 4
     config = graph_config(review_exchange) if serving else review_exchange
     slo = config["schedule"] if serving else config
     slo["slo"] = {"ttft_s": 1}
     result, _ = design_cli(config, tmp_path, capsys)
+    # The undeclared endpoint energy split leaves the exchange power bound unresolved: withheld (not heat).
     assert result["results"]["feasible"] is None
     assert result["cost_proxy"] is result["latency"]["slo_tokens_per_s"] is None
 
     split = {"tx_fraction": 0.5, "source": "Declared symmetric endpoint attribution"}
     hardware["system"] = {"between": {**ports, "endpoint_energy_split": split}}
     verified, console = design_cli(config, tmp_path, capsys)
-    # A proven exchange power bound publishes on the power-density basis;
-    # HotSpot still withholds the routed heat it cannot jointly qualify.
-    proven = "feasible" if thermal_model == "default" else "unverified"
-    assert verified["results"]["feasibility_status"] == proven
+    # A proven exchange power bound publishes on the power-density basis and,
+    # on HotSpot, under the assumed package boundary for the routed heat.
+    assert verified["results"]["feasibility_status"] == "feasible"
     routed_thermal_basis(verified, console, thermal_model)
-    if proven == "feasible":
-        assert verified["latency"]["slo_tokens_per_s"] == verified["results"]["tokens_per_s"] > 0
-        assert verified["cost_proxy"] is not None
-    else:
-        assert verified["latency"]["slo_tokens_per_s"] is verified["results"]["tokens_per_s"] is None
+    assert verified["latency"]["slo_tokens_per_s"] == verified["results"]["tokens_per_s"] > 0
+    assert verified["cost_proxy"] is not None
     assert split["source"] in console.out
     joint = (verified["stages"][0]["constraints"] if serving else verified["results"])["expert_routing"]
-    assert joint.get("nominal_feasible", proven == "feasible") and joint["links"]["between"]["endpoint_energy_split"] == split
+    assert "nominal_feasible" not in joint and joint["links"]["between"]["endpoint_energy_split"] == split
     power = joint["layers"]["L0"]["network"]["dispatch"]["observed_rank_power_bounds_w"]
     for lower, upper in power.values():
-        assert lower == upper and lower < 60
+        assert lower == upper and lower < cap
 
     equal_cap = power["0"][1]
     hardware["power_limit_w"] = equal_cap
     equal, _ = design_cli(config, tmp_path, capsys)
-    assert equal["results"]["feasibility_status"] == proven
+    assert equal["results"]["feasibility_status"] == "feasible"
     declared = hardware["system"]
     hardware["system"] = {"between": ports}
     equal, _ = design_cli(config, tmp_path, capsys)
-    assert equal["results"]["feasibility_status"] == "unverified"
+    assert equal["results"]["feasibility_status"] == "unverified"  # undeclared split: unresolved power bound
     hardware["system"] = declared
 
     hardware["power_limit_w"] = equal_cap - 0.5
@@ -1263,6 +1437,7 @@ def test_exchange_power_proofs_and_sourced_endpoint_split(review_exchange, tmp_p
         hardware["system"] = system
         impossible, console = design_cli(config, tmp_path, capsys, 2)
         assert impossible["results"]["feasibility_status"] == impossible["latency"]["feasibility_status"] == "infeasible"
+        # Rank power over the package power limit is a physical infeasibility: the rate is withheld, the reason named.
         assert impossible["results"]["tokens_per_s"] is None
         assert impossible["latency"]["slo_tokens_per_s"] == 0
         assert reason in console.err
@@ -1271,15 +1446,23 @@ def test_exchange_power_proofs_and_sourced_endpoint_split(review_exchange, tmp_p
 @pytest.mark.usefixtures("isolated_thermal")
 def test_observed_sample_cannot_turn_upper_bound_into_violation(review_exchange):
     # Exact integration requires 2**12 outcomes; every sample has active remote groups.
-    review_exchange["hardware"].update(power_limit_w=60, system={"packages": 24, "between": {"lanes": 64, "lane_gbps": 90}})
+    review_exchange["hardware"]["system"] = {"packages": 24, "between": {"attachment": "test_board_transport", "lanes": 64, "lane_gbps": 90}}
+    exchange_power_fixture(review_exchange["hardware"])
     review_exchange["placement"] = [{"class": "weight", "level": "sram"}]
     remote = SAME_RANK[::-1]
     review_exchange["workload"].update(batch=24, parallelism={"dp": 24, "ep": 2}, build={
         "expert_routing": {**token_law((SAME_RANK, 0.01), (remote, 0.99)), "min_samples": 2, "max_samples": 2}})
+    low, high = exchange_power_span(evaluate_config(review_exchange)["results"])
+    assert low < high
+    review_exchange["hardware"]["power_limit_w"] = cap = (low + 3 * high) / 4
     result = evaluate_config(review_exchange)["results"]
     assert layer(result)["estimate"]["method"] == "seeded Monte Carlo"
     assert layer(result)["network"]["dispatch"]["expected_service_s"] > 0
+    # A two-sample estimate cannot prove the sampled exchange power over or under a cap between its observed
+    # rank power bounds: withheld as unverified, never infeasible (power-density model; heat is not the gap).
     assert result["feasibility_status"] == "unverified"
+    assert any(f"W is possible against a {cap:g} W package power limit; declare the endpoint energy split" in reason
+               for reason in result["unverified_reasons"])
     assert not result["infeasibility_reasons"]
 
 
@@ -1330,6 +1513,7 @@ def test_unconverged_sampled_placement_is_labeled(review_exchange, tmp_path, cap
     assert "tier choices may vary with the seed" in console.out
 
 
+@pytest.mark.usefixtures("characterized_test_fabric")
 def test_switch_forwarding_prices_capacity_latency_energy_and_buffer(review_exchange, tmp_path, capsys):
     review_exchange["options"]["include_latency"] = True
     switch = switch_forwarding()
@@ -1360,10 +1544,28 @@ def test_switch_forwarding_prices_capacity_latency_energy_and_buffer(review_exch
     assert sum(r["energy_j"] for r in joint["ranks"]) + sum(routed["expected_switch_energy_j"].values()) == pytest.approx(
         joint["system_energy_j"], abs=1e-18)
 
+    # With latency, physical completion of the routed links is unavailable, so the rate and its cost stay unverified.
+    assert metrics["feasibility_status"] == "unverified"
+    assert any(reason.startswith("Physical completion unavailable") and "links.fabric_between" in reason
+               for reason in metrics["unverified_reasons"])
+    assert "Installed cost and throughput per USD unverified" in console.out
+
     review_exchange["options"]["include_latency"] = False
     bandwidth_only, console = design_cli(review_exchange, tmp_path, capsys)
-    assert "throughput per USD unverified" in console.out
-    assert bandwidth_only["cost_proxy"] is None
+    # Bandwidth-only service has no unverified term; routed rank package heat is not solved, so the rate
+    # publishes as the thermal-policy-ignore counterfactual. The switch has no capital cost model, so the
+    # installed cost is the rank subtotal and throughput per USD stays unavailable for that reason.
+    check_unsolved_rank_heat(bandwidth_only["constraints"]["thermal"])
+    assert bandwidth_only["results"]["feasibility_status"] == "feasible"
+    assert bandwidth_only["results"]["tokens_per_s"] == pytest.approx(
+        bandwidth_only["results"]["tokens_per_step_system"] / bandwidth_only["results"]["step_time_s"], rel=1e-12)
+    cost = bandwidth_only["cost_proxy"]
+    assert cost["switch_capital_cost_usd"] is None
+    assert cost["output_tokens_per_s"] is cost["output_tokens_per_s_per_usd"] is None
+    assert cost["scope"] == "Rank hardware subtotal with switch capital cost unavailable"
+    assert f"{cost['total_usd']['central']:,.2f} USD" in console.out
+    assert "| Rank hardware subtotal with switch capital cost unavailable" in console.out
+    assert "HotSpot thermal   counterfactual: thermal policy ignore" in console.out
     dispatch = layer(bandwidth_only["results"])["network"]["dispatch"]
     assert dispatch["expected_propagation_s"] == 0
     assert dispatch["expected_service_s"] == routed["network"]["dispatch"]["expected_service_s"]
@@ -1435,7 +1637,7 @@ def test_rare_bf16_route_withholds_rate_and_goodput_at_both_slo_thresholds(confi
                               precision=dict.fromkeys(("weights", "activations", "compute", "kv_cache"), "bf16"),
                               build={"expert_routing": law})
     config["hardware"] = {"extends": "fabric_hbm", "clock_domains": {"mode": "shared"}, "system": {
-        "packages": 24, "between": {"lane_gbps": 5e-8}}}
+        "packages": 24, "between": {"attachment": "test_board_transport", "lane_gbps": 5e-8}}}
     config["placement"] = [{"experts": [0, 1, 3, 4], "level": "sram"}]
     graph = graph_config(config)
     graph["schedule"]["requests"]["decode_tokens"] = 3
@@ -1459,6 +1661,7 @@ def test_rare_bf16_route_withholds_rate_and_goodput_at_both_slo_thresholds(confi
             assert latency["slo_eligible"] is latency["slo_attainment"] is latency["slo_tokens_per_s"] is None
 
 
+@pytest.mark.usefixtures("characterized_test_fabric")
 def test_expert_simulation_refuses_a_live_kv_tier_change(config, tmp_path, capsys):
     config["hardware"] = {"extends": "fabric_hbm", "clock_domains": {"mode": "shared"}}
     model = Path(config["workload"]["model"])
@@ -1476,13 +1679,29 @@ def test_expert_simulation_refuses_a_live_kv_tier_change(config, tmp_path, capsy
     assert "L0.kv" in message and "sram" in message and "hbm" in message
 
     graph["stages"][0]["placement"] = [{"class": "kv_cache", "level": "hbm"}]
+    reference = {**config, "placement": graph["stages"][0]["placement"],
+                 "workload": {**config["workload"], "context": 8193}}
+    service = 4 * evaluate_config(reference)["results"]["step_time_s"]
+    # End after servicing the eighth arrival at 14 service intervals and before the ninth arrives at 16.
+    duration = 15.5 * service
+    graph["schedule"]["simulation"].update(duration_s=duration, arrival_rates_rps=[1 / (2 * service)])
     report, console = design_cli(graph, tmp_path, capsys)
     simulated = report["simulation"]
-    assert simulated["best"] is None
-    assert simulated["nominal_best"]["emitted_output_tokens"] == 32
+    # Repeated arrival heat is not solved jointly: the scheduler result publishes under the assumed boundary.
+    check_assumed_boundary(simulated["joint_thermal"],
+                           "Repeated arrival, batching and idle heat loads are not solved jointly.", package_solved=False)
+    assert simulated["feasibility_status"] == "feasible" and simulated["precision_status"] == "exact"
+    best = simulated["best"]
+    assert best["arrivals"] == best["completed_requests"] == 8
+    assert best["emitted_output_tokens"] == 32
+    assert best["output_tokens_per_s"] == pytest.approx(32 / duration, rel=1e-12)
+    assert best["slo_attainment"] == 1
+    assert best["slo_output_tokens_per_s"] == best["output_tokens_per_s"]
     assert simulated["profiled_shapes"] == 4
     assert simulated["expert_pool_peak_bytes_per_rank"]["accelerators"]["hbm"] >= 8193 * 2048
-    assert "Simulated SLO goodput unverified" in console.out
+    assert "Joint serving heat  assumed package boundary" in console.out
+    assert f"Best SLO goodput  {best['slo_output_tokens_per_s']:,.2f} tokens/s" in console.out
+    assert "Simulated SLO goodput unverified" not in console.out
 
 
 @pytest.mark.parametrize("hardware,relay", [
@@ -1534,14 +1753,16 @@ def test_weighted_top_fifteen_prices_all_sixteen_subsets(config, tmp_path, capsy
         [float(1 - heavy_last), *([float(1 - (1 - heavy_last) / 15)] * 15)])
 
 
+@pytest.mark.usefixtures("characterized_test_fabric")
 def test_unused_switch_needs_no_forwarding_declaration(review_exchange, tmp_path, capsys):
     review_exchange["hardware"]["system"] = {"between": {"topology": "switch"}}
     review_exchange["workload"]["build"]["expert_routing"] = token_law((SAME_RANK, 1))
     result, _ = design_cli(review_exchange, tmp_path, capsys)
-    assert result["results"]["expert_routing"]["nominal_feasible"]
+    assert result["results"]["feasible"] is True
     assert layer(result["results"])["network"]["dispatch"]["expected_payload_bytes"] == 0
 
 
+@pytest.mark.usefixtures("characterized_test_fabric")
 def test_external_switch_energy_is_separate_from_physical_rank_energy(review_exchange, tmp_path, capsys):
     review_exchange["hardware"]["system"] = {"between": {"topology": "switch",
         "switch_forwarding": switch_forwarding(), "endpoint_energy_split": {
@@ -1566,13 +1787,16 @@ def check_mixtral_reference(tmp_path, *, full_scale):
     result = report["results"]
     joint = result["expert_routing"]
     phases = result["time_by_component"]
-    assert result["feasibility_status"] == "unverified"
-    assert result["tokens_per_s"] is result["tokens_per_j"] is None
+    # Routed rank package heat is not solved: the rates publish as the thermal-policy-ignore counterfactual.
+    check_unsolved_rank_heat(report["constraints"]["thermal"])
+    assert result["feasible"] is True and result["feasibility_status"] == "feasible"
+    assert result["precision_status"] == "exact" and result["unverified_reasons"] == []
     assert sum(phases.values()) == pytest.approx(result["step_time_s"])
     assert phases["experts"] > phases["dispatch"] + phases["return"] > 0
     assert sum(joint["system_energy_by_component_j"].values()) == pytest.approx(joint["system_energy_j"])
-    assert joint["nominal_tokens_per_j"] == pytest.approx(2 / joint["system_energy_j"])
-    assert joint["nominal_tokens_per_s"] == pytest.approx(2 / result["step_time_s"])
+    assert result["tokens_per_j"] == pytest.approx(2 / joint["system_energy_j"])
+    assert result["tokens_per_s"] == pytest.approx(2 / result["step_time_s"])
+    assert not any(key.startswith("nominal_") for key in joint)
     assert joint["ranks"][0]["capacity_by_tier"]["hbm"]["capacity_bytes"] == 48 * 2**30
     layer0 = joint["layers"]["L0"]
     assert layer0["estimate"]["outcomes"] == 4
@@ -1583,9 +1807,15 @@ def check_mixtral_reference(tmp_path, *, full_scale):
     defaults = {record["name"]: record for record in joint["default_assumptions"]}
     assert defaults["wire_idle_w_per_port"]["source_class"] == "design_budget"
     assert all(row["status"] == "default assumption" and row["basis"] for row in defaults.values())
-    assert report["cost_proxy"] is None
+    # The rate is the thermal-policy-ignore counterfactual (rank package heat not solved), so it is a
+    # nominal counterfactual and is not priced per installed USD; the installed cost itself is stated.
+    assert result["metrics_scope"] == "nominal counterfactual"
+    cost = report["cost_proxy"]
+    assert cost["total_usd"]["central"] > 0
+    assert cost["output_tokens_per_s"] is None and cost["output_tokens_per_s_per_usd"] is None
 
 
+@pytest.mark.usefixtures("characterized_test_fabric")
 def test_mixtral_reference_reconciles_catalog_capacity_route_energy_and_rates(tmp_path):
     check_mixtral_reference(tmp_path, full_scale=False)
 
@@ -1691,9 +1921,10 @@ def test_dense_tensor_pair_has_memory_transfer_and_reduction_work(config):
         source.workload(make_scenario("decode", 4, 8, None, {"tp": 4}))
 
 
+@pytest.mark.usefixtures("characterized_test_fabric")
 def test_exact_route_mean_does_not_claim_isolated_slo_attainment(review_exchange):
     config = review_exchange
-    config["hardware"] = {"extends": "fabric_hbm", "system": {"between": {"lane_gbps": 5e-8}}}
+    config["hardware"] = {"extends": "fabric_hbm", "system": {"between": {"attachment": "test_board_transport", "lane_gbps": 5e-8}}}
     config["workload"]["build"]["expert_routing"] = token_law((SAME_RANK, 0.99999), (SAME_RANK[::-1], 0.00001))
     config["slo"] = {"ttft_s": 0.001}
     graph = graph_config(config)
@@ -1701,8 +1932,8 @@ def test_exact_route_mean_does_not_claim_isolated_slo_attainment(review_exchange
     for case in (config, graph):
         report = evaluate_config(case)
         results = report["results"]
-        assert results["precision_status"] == "exact" and results["tokens_per_s"] is None
-        assert (results.get("nominal_tokens_per_s") or results["expert_routing"]["nominal_tokens_per_s"]) > 0
+        assert results["precision_status"] == "exact" and results["tokens_per_s"] is not None
+        assert results["tokens_per_s"] > 0
         assert report["latency"]["slo_eligible"] is report["latency"]["slo_tokens_per_s"] is None
 
 
@@ -1877,3 +2108,28 @@ def test_rank_pin_validates_first_shard_for_tensor_parallel_expert(config):
     rule['rank'] = 1
     with pytest.raises(ValueError, match=r'constraints\[0\]\.chip must name the first physical shard'):
         evaluate_config(config)
+
+
+def _assert_run_time_upper_bound(domains, choice, console):
+    """Every crossing direction a mapped kernel uses keeps its datapath upper bound under a run-time choice."""
+    sizing = domains["crossing_sizing"]
+    assert sizing["upper_bound_by_run_time_choice"] == [choice]
+    used = 0
+    for row in domains["mapped_crossings"].values():
+        for direction, kernel in enumerate(row.get("kernels", ())):
+            if kernel is not None:
+                lanes = row["lanes"][min(direction, len(row["lanes"]) - 1)]
+                bound = row["upper_bound_lanes"][min(direction, len(row["upper_bound_lanes"]) - 1)]
+                assert lanes == bound, (row, direction)
+                used += 1
+    assert used
+    assert f"upper bound where {choice} decide the traffic" in console
+
+
+def test_expert_routed_crossings_keep_their_upper_bound(config, tmp_path, capsys):
+    config["workload"]["build"] = {"expert_routing": subset_law(SAME_RANK)}
+    design, output = tmp_path / "routed.json", tmp_path / "result.json"
+    design.write_text(json.dumps(config))
+    assert main(["design", str(design), "--json-out", str(output)]) == 0
+    domains = json.loads(output.read_text())["constraints"]["clock_domains"]
+    _assert_run_time_upper_bound(domains, "expert routing", capsys.readouterr().out)

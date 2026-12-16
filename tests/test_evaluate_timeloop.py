@@ -15,6 +15,7 @@ for p in (ROOT, ROOT / "tests"):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 
+from conftest import characterize_for_test  # noqa: E402
 from test_evaluate_helpers import gemm  # noqa: E402
 
 from noblewoods.mappers import EvaluationError, make_mapper  # noqa: E402
@@ -74,6 +75,33 @@ def test_h100_tilings_fit_the_sm_and_are_screened():
     for s_g, s_m, s_n, m, n, k in tiles:
         assert s_g * s_m * s_n <= u.count
         assert m * k + k * n <= cap["smem"] and m * n <= cap["rf"]
+
+
+def test_unknown_access_energy_leaves_the_search_to_delay():
+    # An explicit empty circuit leaves the device energy unresolved.
+    hw = load_hw({"extends": "fabric_hbm", "asserted": {"memory.hbm.dram_circuit": {
+        "scope": "memory.hbm", "value": {}, "source": "Test device with unknown array energy."}}})
+    op = gemm("g", 512, 2048, 4096)
+    assert next(m for m in hw.memory if m.name == "hbm").energy_pj_per_bit is None
+    spec = tl.build_timeloop_inputs(op, hw.unit("mxu"), hw, _homes(hw, op), _opts())
+    assert "optimization_metrics: [delay]" in spec.text
+    assert spec.key["search_metrics"] == ["delay"]
+    assert all(lv.attrs["vector_access_energy"] == 0.0 for lv in spec.levels if "vector_access_energy" in lv.attrs)
+    assert any("memory.hbm.energy_pj_per_bit" in n and "ranks mappings by ['delay'] only" in n for n in spec.notes)
+    # an objective that can only rank by energy has nothing to rank by
+    with pytest.raises(EvaluationError, match="memory.hbm.energy_pj_per_bit"):
+        tl.build_timeloop_inputs(op, hw.unit("mxu"), hw, _homes(hw, op), _opts(metrics=("energy",)))
+
+
+def test_stated_access_energy_ranks_the_search():
+    hw = characterize_for_test(load_preset("fabric_hbm"))
+    op = gemm("g", 512, 2048, 4096)
+    spec = tl.build_timeloop_inputs(op, hw.unit("mxu"), hw, _homes(hw, op), _opts())
+    assert "optimization_metrics: [delay, energy]" in spec.text
+    assert spec.key["search_metrics"] == ["delay", "energy"]
+    home = next(lv for lv in spec.levels if lv.name == tl.HOME)
+    assert home.attrs["vector_access_energy"] > 0
+    assert not any("ranks mappings by" in n for n in spec.notes)
 
 
 @needs_timeloop

@@ -11,9 +11,8 @@ Every time carries its ``source``:
 * ``alpha-beta:<algorithm>`` -- :func:`alpha_beta_time`, closed forms.
 * ``astrasim:<backend>`` -- ASTRA-sim was run for this exact call (``run=True``
   and a compatible ASTRA-sim installation is present).
-* ``astrasim-cache-interpolated:<backend>`` -- interpolated from the committed
-  sweep in ``astrasim_data/collectives_sweep.json`` (package data); outside the
-  swept grid this raises instead of extrapolating.
+* ``astrasim-cache-replay:<backend>`` -- exact observation from the committed
+  sweep in ``astrasim_data/collectives_sweep.json`` (package data).
 
 :func:`collective_time` with ``backend="auto"`` picks per (topology, op) the
 model whose assumptions hold (:func:`pick_model`): ASTRA-sim where it is
@@ -53,7 +52,6 @@ environment itself needs no protobuf. This module imports only the standard libr
 
 from __future__ import annotations
 
-import bisect
 import copy
 import json
 import math
@@ -187,7 +185,10 @@ def _dims(npus: int, topology: str, dims: Optional[Sequence[int]]) -> Tuple[int,
         raise ValueError("a collective needs at least 2 NPUs")
     if dims is None:
         return default_dims(npus, topology)
-    d = tuple(int(x) for x in dims)
+    supplied = tuple(dims)
+    d = tuple(int(x) for x in supplied)
+    if any(value != integer for value, integer in zip(supplied, d)):
+        raise ValueError(f"dimensions must be integers, got {supplied}")
     if len(d) != _NDIMS[topology]:
         raise ValueError(f"{topology} needs {_NDIMS[topology]} dims, got {d}")
     if math.prod(d) != npus:
@@ -211,7 +212,7 @@ def _check_link(bw: Optional[float], lat: Optional[float]) -> None:
 def alpha_beta_time(op: Any, bytes: float, npus: int, topology: str,
                     link_bandwidth_bytes_per_s: float, link_latency_s: float,
                     dims: Optional[Sequence[int]] = None, *, ring_directions: int = 1,
-                    concurrent_axes: bool = False, p2p_hops: Optional[int] = None) -> Dict[str, Any]:
+                    concurrent_axes: bool = False, p2p_hops: Optional[int] = None, serialize=None) -> Dict[str, Any]:
     """Closed-form time of one collective. n = ``bytes`` (module convention), p = ``npus``,
     B = per-link per-direction bandwidth, a = one-way latency per link traversal.
 
@@ -248,21 +249,25 @@ def alpha_beta_time(op: Any, bytes: float, npus: int, topology: str,
     if n <= 0:
         raise ValueError("bytes must be > 0")
 
+    if serialize is None:
+        def serialize(amount):
+            return amount / B
+
     if name == "p2p":
         if p2p_hops is None:
             h, assumed = (2 if topology == "switch" else 1), True
         else:
             h, assumed = int(p2p_hops), False
-        out = _ab_result(name, topology, (p,), h * a, n / B, f"{h}a + n/B", "p2p")
+        out = _ab_result(name, topology, (p,), h * a, serialize(n), f"{h}a + n/B", "p2p")
         out["p2p_hops"], out["p2p_hops_assumed"] = h, assumed
         return out
 
     d = _dims(npus, topology, dims)
     if name == "all_to_all":
         if topology == "fully_connected":
-            return _ab_result(name, topology, d, a, (n / p) / B, "a + (n/p)/B", "direct")
+            return _ab_result(name, topology, d, a, serialize(n / p), "a + (n/p)/B", "direct")
         if topology == "switch":
-            return _ab_result(name, topology, d, 2 * a, (p - 1) / p * n / B, "2a + (p-1)/p n/B", "direct")
+            return _ab_result(name, topology, d, 2 * a, serialize((p - 1) / p * n), "2a + (p-1)/p n/B", "direct")
         wrap = _WRAP[topology]
         per_dir = 2 if wrap else 1
         link_load = max(n * (k * k // 4) / (per_dir * k) for k in d)
@@ -270,16 +275,16 @@ def alpha_beta_time(op: Any, bytes: float, npus: int, topology: str,
         lat = sum((k // 2) if wrap else (k - 1) for k in d) * a
         formula = ("diameter*a + max(max_i n*floor(k_i^2/4)/(%sk_i), (p-1)/p*n/(%sd)) / B"
                    % (("2", "2") if wrap else ("", "")))
-        return _ab_result(name, topology, d, lat, max(link_load, inject) / B, formula, "direct")
+        return _ab_result(name, topology, d, lat, serialize(max(link_load, inject)), formula, "direct")
 
     if topology == "fully_connected":
         steps = 2 if name == "all_reduce" else 1
-        return _ab_result(name, topology, d, steps * a, steps * (n / p) / B,
+        return _ab_result(name, topology, d, steps * a, steps * serialize(n / p),
                           f"{steps}a + {steps}(n/p)/B", "direct")
 
     passes = 2 if name == "all_reduce" else 1
     if topology == "switch":
-        bw = passes * (p - 1) / p * n / B
+        bw = passes * (p - 1) * serialize(n / p)
         lat = passes * (p - 1) * 2 * a
         return _ab_result(name, topology, d, lat, bw, f"{passes}(p-1)/p n/B + {passes}(p-1) 2a", "ring")
 
@@ -288,7 +293,7 @@ def alpha_beta_time(op: Any, bytes: float, npus: int, topology: str,
     hop = sum((k // 2) if (wrap and r == 2) else (k - 1) for k in d) * a
     if concurrent_axes:
         links = (2 * len(d) if r == 2 else len(d)) if wrap else len(d)
-        bw = passes * (p - 1) / p * n / (links * B)
+        bw = passes * (p - 1) * serialize(n / (p * links))
         algo = "bidirectional_all_axes" if (wrap and r == 2) else "all_axes"
         formula = f"{passes}[(p-1)/p n/({links}B) + sum_i h_i a]"
     else:
@@ -296,13 +301,13 @@ def alpha_beta_time(op: Any, bytes: float, npus: int, topology: str,
         if name in ("reduce_scatter", "all_reduce"):
             size = n
             for k in d:
-                bw += (k - 1) / k * size / (B * r)
+                bw += (k - 1) * serialize(size / (k * r))
                 size /= k
         if name in ("all_gather", "all_reduce"):
             size = n / p
             for k in reversed(d):
                 size *= k
-                bw += (k - 1) / k * size / (B * r)
+                bw += (k - 1) * serialize(size / (k * r))
         algo = "bidirectional_rings" if r == 2 else ("ring" if wrap else "line")
         formula = f"{passes}[sum_i (k_i-1)/k_i n_i/({r}B) + sum_i h_i a], axes one after another"
     return _ab_result(name, topology, d, passes * hop, bw, formula, algo)
@@ -716,20 +721,19 @@ def load_cache(path: Optional[Union[str, Path]] = None) -> Dict[str, Any]:
                               f"NOBLEWOODS_ASTRASIM_PREFIX (default ~/.local/share/noblewoods/astrasim) for live runs, "
                               f"or use alpha_beta_time")
         raw = json.loads(p.read_text())
-        cols = raw["fits"]["columns"]
-        index: Dict[Tuple, List[Tuple[float, float, float]]] = {}
-        for row in raw["fits"]["rows"]:
-            r = dict(zip(cols, row))
-            k = (r["backend"], r["op"], r["topology"], tuple(r["dims"]))
-            index.setdefault(k, []).append((r["bytes"], r["c_alpha"], r["c_beta"]))
-        for v in index.values():
-            v.sort()
-        vcols = raw["interp_validation"]["columns"]
-        err = {}
-        for row in raw["interp_validation"]["rows"]:
-            r = dict(zip(vcols, row))
-            err[(r["backend"], r["op"], r["topology"], tuple(r["dims"]))] = r
-        raw["_index"], raw["_err"] = index, err
+        columns = raw["runs"]["columns"]
+        points = raw["param_points"]
+        index = {}
+        for row in raw["runs"]["rows"]:
+            run = dict(zip(columns, row))
+            point = points[run["point"]]
+            coordinate = (run["backend"], run["op"], run["topology"], tuple(run["dims"]),
+                          run["npus"], run["bytes"], point["bandwidth_bytes_per_s"],
+                          point["latency_s"])
+            if coordinate in index:
+                raise ValueError(f"duplicate ASTRA-sim replay coordinate in {p}: {coordinate}")
+            index[coordinate] = (run["astrasim_s"], run["point"])
+        raw["_index"] = index
         _CACHE[key] = raw
     return _CACHE[key]
 
@@ -737,56 +741,26 @@ def load_cache(path: Optional[Union[str, Path]] = None) -> Dict[str, Any]:
 def cached_time(op: Any, bytes: float, npus: int, topology: str, link_bandwidth_bytes_per_s: float,
                 link_latency_s: float, dims: Optional[Sequence[int]] = None, *, backend: str,
                 cache: Optional[Union[str, Path]] = None) -> Dict[str, Any]:
-    """Interpolate a time from the committed ASTRA-sim sweep.
-
-    The sweep ran every (backend, op, topology, shape, size) at three link points (two
-    cited points and their geometric mean). With one chunk, an ASTRA-sim time is a sum of
-    per-message latency and serialisation terms on the critical path, so the sweep fits
-    T = c_alpha * a + c_beta * n / B per grid size (least squares over the three points).
-    A query uses c_alpha, c_beta interpolated linearly in log2(size) between the two
-    neighbouring grid sizes. The result carries the measured errors of both steps for
-    this group. Raises LookupError outside the grid; never extrapolates."""
+    """Replay a recorded run at its exact shape, size and physical link point."""
     name = _astra_op(op)
     d = _dims(npus, topology, dims)
     _check_link(link_bandwidth_bytes_per_s, link_latency_s)
     raw = load_cache(cache)
-    key = (backend, name, topology, d)
-    grid = raw["_index"].get(key)
-    advice = ("install the pinned ASTRA-sim build under NOBLEWOODS_ASTRASIM_PREFIX (default "
-              "~/.local/share/noblewoods/astrasim) for a live run, or use alpha_beta_time / backend='alpha-beta'")
-    if not grid:
-        have = sorted({k[3] for k in raw["_index"] if k[0] == backend and k[1] == name and k[2] == topology})
-        raise LookupError(f"no cached ASTRA-sim {backend} {name} on {topology}{list(d)} (cached shapes: "
-                          f"{have}); {advice}")
-    sizes = [g[0] for g in grid]
     n = float(bytes)
-    if n < sizes[0] * (1 - 1e-12) or n > sizes[-1] * (1 + 1e-12):
-        raise LookupError(f"size {n} B outside the cached range [{sizes[0]}, {sizes[-1]}] B; not "
-                          f"extrapolating; {advice}")
-    i = bisect.bisect_left(sizes, n)
-    if i < len(sizes) and abs(sizes[i] - n) <= 1e-9 * n:
-        ca, cb = grid[i][1], grid[i][2]
-        how = "grid size"
-    else:
-        (n0, a0, b0), (n1, a1, b1) = grid[i - 1], grid[i]
-        w = (math.log2(n) - math.log2(n0)) / (math.log2(n1) - math.log2(n0))
-        ca, cb = a0 + w * (a1 - a0), b0 + w * (b1 - b0)
-        how = f"log2-size interpolation between {n0:g} and {n1:g} B"
-    t = ca * link_latency_s + cb * n / link_bandwidth_bytes_per_s
-    pts = raw["param_points"]
-    warns = []
-    bws = [pt["bandwidth_bytes_per_s"] for pt in pts.values()]
-    lats = [pt["latency_s"] for pt in pts.values()]
-    if not (min(bws) <= link_bandwidth_bytes_per_s <= max(bws)) or not (min(lats) <= link_latency_s <= max(lats)):
-        warns.append("link point outside the swept bandwidth/latency box: the linear-in-(a, 1/B) model "
-                     "was only checked inside it")
-    err = raw["_err"].get(key, {})
-    return {"time_s": t, "source": f"astrasim-cache-interpolated:{backend}", "backend": backend,
+    coordinate = (backend, name, topology, d, npus, n, link_bandwidth_bytes_per_s, link_latency_s)
+    try:
+        duration, point = raw["_index"][coordinate]
+    except KeyError:
+        raise LookupError(
+            f"no exact cached ASTRA-sim run for {backend} {name} on {topology}{list(d)} "
+            f"at {n:g} B, {link_bandwidth_bytes_per_s:g} B/s and {link_latency_s:g} s; "
+            "install the pinned ASTRA-sim build under NOBLEWOODS_ASTRASIM_PREFIX "
+            "for a live run, or use alpha_beta_time / backend='alpha-beta'"
+        ) from None
+    return {"time_s": duration, "source": f"astrasim-cache-replay:{backend}", "backend": backend,
             "op": name, "topology": topology, "dims": list(d), "npus": npus, "bytes": n,
-            "c_alpha": ca, "c_beta": cb, "interpolation": how,
-            "measured_interp_error": {k: err.get(k) for k in ("point_loo_max_rel_err", "size_loo_max_rel_err")},
-            "cache": str(Path(cache) if cache else default_cache_path()),
-            "cache_provenance": raw.get("provenance", {}).get("astrasim"), "warnings": warns}
+            "link_point": point, "cache": str(Path(cache) if cache else default_cache_path()),
+            "cache_provenance": raw.get("provenance", {}).get("astrasim"), "warnings": []}
 
 
 # --------------------------------------------------------------------------------------
@@ -876,8 +850,9 @@ def collective_time(op: Any, bytes: float, npus: int, topology: str,
     ``backend='auto'`` applies :func:`pick_model`; ``'alpha-beta'`` forces the closed form
     real systems run (:func:`realistic_alpha_beta_time`); ``'congestion_aware'`` /
     ``'congestion_unaware'`` force ASTRA-sim. An ASTRA-sim time is a live run when
-    ``run=True`` and the pinned install is present, else the committed sweep interpolated
-    (labelled, with a warning when a live run was asked for). Every result carries
+    ``run=True`` and the pinned install is present. Offline, exact coordinates replay
+    an observed run. A cache miss falls back to the closed form in auto mode.
+    Every result carries
     ``alpha_beta_s`` (the closed form of ASTRA-sim's own algorithm) and, on ring, torus and
     mesh, ``alpha_beta_bidirectional_s``; ``alternatives=True`` adds the other models' times
     (ASTRA-sim from a live run or the cache, when it can model the case)."""
@@ -918,14 +893,22 @@ def collective_time(op: Any, bytes: float, npus: int, topology: str,
             warns.append(f"p2p assumed between neighbouring chips ({real['p2p_hops']} link traversals); "
                          f"pass p2p_hops for other placements")
     else:
-        out = _astrasim_time(name, bytes, npus, topology, link_bandwidth_bytes_per_s, link_latency_s, d,
-                             model, run, system, cache, timeout_s)
-        warns += out.pop("warnings", [])
-        if topology in ("ring", "torus2d", "torus3d") and name != "all_to_all":
-            warns.append(_RING_TORUS_WARNING)
-        if topology in ("torus2d", "torus3d") and name == "all_to_all":
-            warns.append("ASTRA-sim torus all-to-all runs one axis at a time without link contention; "
-                         "hops()/wire_bytes() describe the direct algorithm instead")
+        try:
+            out = _astrasim_time(name, bytes, npus, topology, link_bandwidth_bytes_per_s, link_latency_s, d,
+                                 model, run, system, cache, timeout_s)
+        except LookupError as error:
+            if backend != "auto":
+                raise
+            out = dict(real)
+            model, why = "alpha-beta", why + "; no exact ASTRA-sim observation"
+            warns.append(str(error))
+        else:
+            warns += out.pop("warnings", [])
+            if topology in ("ring", "torus2d", "torus3d") and name != "all_to_all":
+                warns.append(_RING_TORUS_WARNING)
+            if topology in ("torus2d", "torus3d") and name == "all_to_all":
+                warns.append("ASTRA-sim torus all-to-all runs one axis at a time without link contention; "
+                             "hops()/wire_bytes() describe the direct algorithm instead")
     warns.append("network only: no per-operation software floor, links at 100% of their stated bandwidth "
                  "(pass stack= from load_stacks() for an end-to-end time)")
     out["model"], out["model_reason"], out["warnings"] = model, why, warns
@@ -969,8 +952,8 @@ def _astrasim_time(name, bytes, npus, topology, bw, lat, d, backend, run, system
                          "SINGLE_CHUNK_SYSTEM results only")
     out = cached_time(name, bytes, npus, topology, bw, lat, d, backend=backend, cache=cache)
     if run:
-        out["warnings"].insert(0, f"ASTRA-sim not installed at {install_prefix()}: cached sweep "
-                                  f"interpolated instead of a live run")
+        out["warnings"].insert(0, f"ASTRA-sim not installed at {install_prefix()}: exact cached observation "
+                                  f"replayed")
     return out
 
 

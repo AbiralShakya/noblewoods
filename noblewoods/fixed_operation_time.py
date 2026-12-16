@@ -54,6 +54,7 @@ def _term(rows, missing, unit, scope, *, disabled=False, exposed=None):
     missing = sorted(set(missing))
     status = ("disabled" if disabled else "incomplete" if missing else
               "priced proxy" if any(row.get("basis") == "priced proxy" for row in rows) else
+              "conservative bound" if any(row.get("bounded_event_count") for row in rows) else
               "charged" if rows else "inapplicable")
     return {"status": status, "event_unit": unit, "event_count": fsum(row["event_count"] for row in rows),
             "local_s": fsum(row["local_s"] for row in rows) if rows else None,
@@ -141,6 +142,21 @@ def hardware_terms(hw, kernels, report, rate_at, clock, enabled, edges, visibili
             if active == [tensor] and (path := path_by_direction[index].get((tier, direction))):
                 return path
         return None
+
+    def release_bound(producer, index, tensor, copies):
+        # The schedule starts a consumer only after every write path of its
+        # producer has landed, so the latest release instant is producer
+        # completion. Each tier path then adds its own unloaded tail and
+        # first beat, which do not depend on which tensor shares the path.
+        written = [path_by_direction[producer].get((tier, "write"))
+                   for tier, traffic in kernels[producer].access.items()
+                   if tensor in traffic and traffic[tensor].write_bytes]
+        read = [path_by_direction[index].get((tier, "read")) for tier in copies]
+        if not written or not all(written) or not all(read):
+            return None
+        return (max(path["tail_after_release_s"] for path in written)
+                + max(path["first_beat_s"] for path in read))
+    unresolved_edges = 0
     for index, (kernel, op) in enumerate(zip(kernels, report.ops, strict=True)):
         if not op.time_s:
             continue
@@ -180,6 +196,13 @@ def hardware_terms(hw, kernels, report, rate_at, clock, enabled, edges, visibili
                     row["resolved_event_count"] = row.get("resolved_event_count", int()) + 1
                     row["local_s"] += written["tail_after_release_s"] + read["first_beat_s"]
                     row["basis"] = "shared with memory first access"
+                elif (bound := release_bound(producer, index, name, copies)) is not None:
+                    row["bounded_event_count"] = row.get("bounded_event_count", int()) + 1
+                    row["local_s"] += bound
+                    row["release_offset"] = ("producer completion, the latest release the schedule allows; "
+                                             "shared tier paths keep their own tail and first beat")
+                else:
+                    unresolved_edges += 1
                 if not row["tensor_examples"]:
                     row["tensor_examples"].append({"tensor": name, "producer": kernels[producer].name,
                                                    "consumer": kernel.name})
@@ -191,7 +214,7 @@ def hardware_terms(hw, kernels, report, rate_at, clock, enabled, edges, visibili
     first["overlapping_service_s"] = read_s if enabled and memory_rows else None
     pipe = _term(fill.values(), missing_fill, "scheduled fill/drain",
                  "Array-clock edge work embedded in realized fold or CTA waves. Local work can overlap stream service.")
-    missing_hand = ["kernel_dependencies.tensor_release_offsets"] if handoff else []
+    missing_hand = ["kernel_dependencies.tensor_release_offsets"] if unresolved_edges else []
     if handoff and visibility is None:
         missing_hand.append("options.handoff.cycles")
     if visibility is not None and enabled:
@@ -203,10 +226,12 @@ def hardware_terms(hw, kernels, report, rate_at, clock, enabled, edges, visibili
                                  "direction": "device-visible signal per producer/consumer edge"}
     hand = _term(handoff.values(), missing_hand,
                  "materialized tensor dependency",
-                 "Producer write and consumer read remain in memory first access. Separate signal time requires a visibility boundary.",
+                 "Producer write and consumer read remain in memory first access. A tensor that shares a tier path "
+                 "is released at its producer's completion, the conservative bound the schedule charges. "
+                 "Separate signal time requires a visibility boundary.",
                  disabled=not enabled, exposed=visibility_delta)
     if visibility is None and () not in handoff and not any(
-            row.get("resolved_event_count") for row in handoff.values()):
+            row.get("resolved_event_count") or row.get("bounded_event_count") for row in handoff.values()):
         hand["local_s"] = None
     return {"memory_first_access": first, "pipeline_fill_drain": pipe, "kernel_handoff": hand}
 
@@ -228,13 +253,16 @@ def _merge_term(key, weighted, transfers):
         scopes = list(dict.fromkeys(row["scope"] for row in rows if row.get("scope")))
         if scopes:
             result["scope"] = " ".join(scopes)
-        for field in ("event_count", "chain_count", "exposed_s", "host_busy_s", "local_s"):
+        for field in ("event_count", "chain_count", "exposed_s", "host_busy_s", "local_s", "call_exposed_s",
+                      "controlled_elapsed_s", "service_interval_s"):
             values = [weight * row[field] for weight, row in selected if row.get(field) is not None]
             result[field] = fsum(values) if values else None
         for field in ("issue_interval_s", "first_ready_s"):
             result[field] = max((row[field] for row in rows if row.get(field) is not None), default=None)
         return result
-    rows = [{**event, "event_count": event["event_count"] * weight, "local_s": event["local_s"] * weight}
+    rows = [{**event, "event_count": event["event_count"] * weight, "local_s": event["local_s"] * weight,
+             **{field: event[field] * weight for field in ("resolved_event_count", "bounded_event_count")
+                if field in event}}
             for weight, term in selected for event in term["events"]] + transfers
     missing = [field for _, term in selected for field in term["missing"]]
     missing.extend(field for row in transfers for field in row.get("missing", ()))
@@ -254,7 +282,7 @@ def _merge_term(key, weighted, transfers):
     return result
 
 
-def aggregate(calls, transfers=()):
+def aggregate(calls, transfers=(), handoffs=()):
     calls = [(weight, terms) for weight, terms in calls if terms]
     if not calls:
         return None
@@ -275,6 +303,7 @@ def aggregate(calls, transfers=()):
             for copy in copies:
                 for row in _memory_rows((path for path in copy.get("paths", ())), calls_per_request):
                     extra["memory_first_access"].append({**row, "endpoint": side, "missing": copy["missing"]})
+    extra["kernel_handoff"].extend(handoffs)
     return {key: _merge_term(key, [(weight, terms[key]) for weight, terms in calls], extra[key]) for key in _LABELS}
 
 
@@ -314,10 +343,44 @@ def print_fixed_operation(terms, *, file=None):
         print(f"  {label:<24} " + " | ".join(fields), file=file)
         if key == "launch_dispatch" and row.get("scope"):
             print(f"    {row['scope']}", file=file)
+        if key == "kernel_handoff":
+            bounded = fsum(event.get("bounded_event_count", 0) for event in row.get("events", ()))
+            if bounded:
+                print(f"    Release offset | {_number(bounded)} tensor edges released at producer completion, "
+                      "the latest the schedule allows", file=file)
+            for event in row.get("events", ()):
+                if "transport_s" in event:
+                    parts = [event["direction"]]
+                    if event["transport_s"] is not None:
+                        parts.append(f"send and deposit {_number(event['transport_s'], 1e6)} µs")
+                    if event.get("signal_s") is not None:
+                        parts.append(f"{event['signal']} {_number(event['signal_s'], 1e9)} ns")
+                    print("    " + " | ".join(parts), file=file)
+        if key == "launch_dispatch" and row.get("call_exposed_s") is not None:
+            print(f"    pipeline step with control {_number(row['controlled_elapsed_s'], 1e6)} µs", file=file)
+        if key == "pipeline_fill_drain":
+            for unit, basis in sorted({(event["unit"], event["basis"]) for event in row.get("events", ())}):
+                print(f"    {unit} edge | {basis}", file=file)
         events = list(reversed(row.get("call_models", [row])))
         while events:
             event = events.pop()
             events.extend(reversed(event.get("call_models", ())))
+            sources = event.get("sources", {})
+            if phy := sources.get("flit_operating_point"):
+                sizes = phy["flit_bytes"]
+                print(f"    PCIe Gen{sources['generation']} ×{sources['lanes']} | "
+                      f"{phy['gt_per_s_per_lane']:g} GT/s/lane, {phy['gbaud_per_lane']:g} GBd/lane "
+                      f"{phy['modulation']} FLIT | "
+                      f"{phy['installed_bytes_per_s_per_direction'] / 1e9:g} GB/s installed, "
+                      f"{phy['tlp_region_bytes_per_s_per_direction'] / 1e9:g} GB/s TLP region per direction | "
+                      f"{phy['flit_serialization_s'] * 1e9:g} ns/FLIT", file=file)
+                print(f"    FLIT regions | TLP {sizes['tlp']} B, DLP {sizes['dlp']} B, "
+                      f"CRC {sizes['crc']} B, FEC {sizes['ecc']} B", file=file)
+                print(f"    {phy['signaling_plane']} | {phy['tlp_capacity_scope']}", file=file)
+                print(f"    {phy['service_scope']}", file=file)
+                print(f"    Channel flight {_number(sources['propagation_s_per_direction'], 1e9)} ns per direction | "
+                      f"Endpoint allowance {_number(sources['endpoint_s_per_direction'], 1e9)} ns per direction | "
+                      f"{phy['actual_latency']}", file=file)
             for path, receipt in event.get("asserted", {}).items():
                 delta = receipt.get("controlled_sensitivity", {}).get("controlled_elapsed_s")
                 effect = f" | change to controlled step {_number(delta, 1e9)} ns" if delta is not None else ""

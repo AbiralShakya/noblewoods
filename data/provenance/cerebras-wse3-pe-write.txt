@@ -1,0 +1,2 @@
+Section SIMD Mode
+In a single cycle, the PE can perform two 32-bit reads and one 32-bit write.

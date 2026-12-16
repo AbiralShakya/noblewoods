@@ -1,10 +1,11 @@
 [build-system]
-requires = ["setuptools==84.2.1"]
+requires = ["setuptools==84.2.1", "pyyaml==6.0.4"]
 build-backend = "setuptools.build_meta"
 
 [project]
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES", "silicon/cards/freepdk45/NOTICE", "silicon/cards/freepdk45/LICENSE-FreePDK45-Apache-2.0.txt", "silicon/cards/freepdk45/LICENSE-NanGate45-Apache-2.0.txt", "physical/openroad/gemmini/LICENSE.*"]
 name = "noblewoods"
-version = "0.2.1"
+version = "0.2.2"
 description = "Technology-backed language-model inference modeling"
 readme = "README.md"
 requires-python = ">=3.12"

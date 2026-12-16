@@ -1,0 +1,3168 @@
+{
+  "sites": [
+    {
+      "path": "noblewoods/backends/hotspot.py",
+      "key": "/body/32/value",
+      "fingerprint": "c005a69142c3fc8ab9c162423c542ebe4b687d1fe97c1bf9d543392a92d24e84",
+      "value": "273.15",
+      "classification": "standard",
+      "scope": "SI Celsius temperature scale",
+      "basis": "Temperature scale offset used to translate between the HotSpot Kelvin boundary and Celsius.",
+      "unit": "K",
+      "source": {
+        "document": "bipm-si-kelvin",
+        "claim": "hotspot-celsius-reference"
+      }
+    },
+    {
+      "path": "noblewoods/presets/hw/real/google_tpu_v4.yaml",
+      "key": "/document/0/meta/datasheet_peaks/0/value",
+      "fingerprint": "7ac7b5c3011673677105520d46410fba1b2e3c4f52e2733742460f2f59a34e7d",
+      "value": "275",
+      "classification": "product_baseline",
+      "scope": "TPU v4",
+      "basis": "Publisher's dense per-chip BF16 peak used as a datasheet comparison target.",
+      "unit": "TFLOPS",
+      "source": {
+        "document": "google-cloud-tpu-v4",
+        "claim": "bf16-peak"
+      }
+    },
+    {
+      "path": "noblewoods/presets/hw/real/google_tpu_v4.yaml",
+      "key": "/document/0/system/chips",
+      "fingerprint": "e9fcd12c637b380419093396429d2c515e89dc8f300280dd55ac5cf0864f20d7",
+      "value": "4096",
+      "classification": "product_baseline",
+      "scope": "TPU v4",
+      "basis": "Physical full-pod chip inventory.",
+      "unit": "chip",
+      "source": {
+        "document": "google-cloud-tpu-v4",
+        "claim": "pod-chips"
+      }
+    },
+    {
+      "path": "noblewoods/presets/hw/real/google_tpu_v5p.yaml",
+      "key": "/document/0/meta/datasheet_peaks/0/value",
+      "fingerprint": "780cb570ef25690855eea48e1d8a55efcdbfcdbb76bab6729806f6d1e6dabe08",
+      "value": "459",
+      "classification": "product_baseline",
+      "scope": "TPU v5p",
+      "basis": "Publisher's dense per-chip BF16 peak used as a datasheet comparison target.",
+      "unit": "TFLOPS",
+      "source": {
+        "document": "google-cloud-tpu-v5p",
+        "claim": "bf16-peak"
+      }
+    },
+    {
+      "path": "noblewoods/presets/hw/real/google_tpu_v5p.yaml",
+      "key": "/document/0/system/chips",
+      "fingerprint": "0e64da8ec05e543eab6aff5829c61b2be8a129ed80b71637555959510cbb0ec8",
+      "value": "8960",
+      "classification": "product_baseline",
+      "scope": "TPU v5p",
+      "basis": "Physical full-pod chip inventory, distinct from the maximum provisionable single-slice shape.",
+      "unit": "chip",
+      "source": {
+        "document": "google-cloud-tpu-v5p",
+        "claim": "pod-chips"
+      }
+    },
+    {
+      "path": "noblewoods/presets/hw/real/google_tpu_v6e.yaml",
+      "key": "/document/0/meta/datasheet_peaks/0/value",
+      "fingerprint": "219680feb7d04e9863f97caadec559198a895a502b99cb999f2a7596d6b1fde7",
+      "value": "918",
+      "classification": "product_baseline",
+      "scope": "TPU v6e (Trillium)",
+      "basis": "Publisher's dense per-chip BF16 peak used as a datasheet comparison target.",
+      "unit": "TFLOPS",
+      "source": {
+        "document": "google-cloud-tpu-v6e",
+        "claim": "bf16-peak"
+      }
+    },
+    {
+      "path": "noblewoods/presets/hw/real/google_tpu_v6e.yaml",
+      "key": "/document/0/meta/datasheet_peaks/1/value",
+      "fingerprint": "12ead61856bef6836a69101bfa1b436642479ce8deb4ebd0eb0e4bfb41a45d07",
+      "value": "1836",
+      "classification": "product_baseline",
+      "scope": "TPU v6e (Trillium)",
+      "basis": "Publisher's dense per-chip INT8 peak used as a datasheet comparison target.",
+      "unit": "TOPS",
+      "source": {
+        "document": "google-cloud-tpu-v6e",
+        "claim": "int8-peak"
+      }
+    },
+    {
+      "path": "noblewoods/presets/hw/real/google_tpu_v6e.yaml",
+      "key": "/document/0/system/chips",
+      "fingerprint": "c57e4cd754f1be05a51757bd17c2de84e37a90d0634c6361b0563c57f23f89d5",
+      "value": "256",
+      "classification": "product_baseline",
+      "scope": "TPU v6e (Trillium)",
+      "basis": "Physical full-pod chip inventory.",
+      "unit": "chip",
+      "source": {
+        "document": "google-cloud-tpu-v6e",
+        "claim": "pod-chips"
+      }
+    },
+    {
+      "path": "noblewoods/presets/hw/real/google_tpu_v6e.yaml",
+      "key": "/document/0/system/interconnect/links_per_chip",
+      "fingerprint": "02990dc57c910e44b1482da0457a935b50a20488afbeb596a619bf6621f623cf",
+      "value": "4",
+      "classification": "product_baseline",
+      "scope": "TPU v6e (Trillium)",
+      "basis": "Published per-chip ICI port count used for the interconnect topology.",
+      "unit": "port",
+      "source": {
+        "document": "google-cloud-tpu-v6e",
+        "claim": "ici-ports"
+      }
+    },
+    {
+      "path": "noblewoods/rate_schema.py",
+      "key": "/body/13/value/operand",
+      "fingerprint": "43fece9b2b2dbbb823240ff8b31948acb57b099ef3e118fe6add54a40144998a",
+      "value": "273.15",
+      "classification": "standard",
+      "scope": "SI Celsius temperature scale",
+      "basis": "Celsius offset subtracted from zero Kelvin by the schema's unary minus to set its absolute-zero bound.",
+      "unit": "K",
+      "source": {
+        "document": "bipm-si-kelvin",
+        "claim": "rate-schema-celsius-reference"
+      }
+    },
+    {
+      "basis": "published maximum module thermal design power",
+      "classification": "product_baseline",
+      "fingerprint": "49c649e59387c14925f2f5bf46a1af55189f8a6f86ed373cc80539c17ce18282",
+      "key": "/document/0/meta/tdp_w",
+      "path": "noblewoods/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
+      "scope": "NVIDIA A100 80GB SXM",
+      "source": {
+        "claim": "tdp_w",
+        "document": "nvidia-a100-1758950-r4-p1"
+      },
+      "unit": "W",
+      "value": "400"
+    },
+    {
+      "basis": "published dense BF16 Tensor Core peak",
+      "classification": "product_baseline",
+      "fingerprint": "40a67d9dc66db3b6d505d6c6a92c753eb5470edd2abd20d5a44fad97ba8dac22",
+      "key": "/document/0/meta/datasheet_peaks/0/value",
+      "path": "noblewoods/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
+      "scope": "NVIDIA A100 80GB SXM",
+      "source": {
+        "claim": "datasheet_peaks/0/value",
+        "document": "nvidia-a100-1758950-r4-p1"
+      },
+      "unit": "TFLOPS",
+      "value": "312"
+    },
+    {
+      "basis": "published dense FP16 Tensor Core peak",
+      "classification": "product_baseline",
+      "fingerprint": "731c0955da1415c21e8c82b702cef1dc5dc16ee38d7d82574285d6774aee119e",
+      "key": "/document/0/meta/datasheet_peaks/1/value",
+      "path": "noblewoods/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
+      "scope": "NVIDIA A100 80GB SXM",
+      "source": {
+        "claim": "datasheet_peaks/1/value",
+        "document": "nvidia-a100-1758950-r4-p1"
+      },
+      "unit": "TFLOPS",
+      "value": "312"
+    },
+    {
+      "basis": "published dense TF32 Tensor Core peak",
+      "classification": "product_baseline",
+      "fingerprint": "cbbf4fe892d664bf1b8ef5c4de73a92ce52d06861731a71aa48eafbf70846403",
+      "key": "/document/0/meta/datasheet_peaks/2/value",
+      "path": "noblewoods/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
+      "scope": "NVIDIA A100 80GB SXM",
+      "source": {
+        "claim": "datasheet_peaks/2/value",
+        "document": "nvidia-a100-1758950-r4-p1"
+      },
+      "unit": "TFLOPS",
+      "value": "156"
+    },
+    {
+      "basis": "published dense INT8 Tensor Core peak",
+      "classification": "product_baseline",
+      "fingerprint": "d1d754245ebac1187d8ac2c682e2c7878e8b5811ebc7d77c3073580e5310cfd4",
+      "key": "/document/0/meta/datasheet_peaks/3/value",
+      "path": "noblewoods/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
+      "scope": "NVIDIA A100 80GB SXM",
+      "source": {
+        "claim": "datasheet_peaks/3/value",
+        "document": "nvidia-a100-1758950-r4-p1"
+      },
+      "unit": "TOPS",
+      "value": "624"
+    },
+    {
+      "basis": "published FP64 Tensor Core peak",
+      "classification": "product_baseline",
+      "fingerprint": "527f37f8a98fd35932da99029452bb1b5a053ed93ae3a81e1584095329089c5d",
+      "key": "/document/0/meta/datasheet_peaks/5/value",
+      "path": "noblewoods/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
+      "scope": "NVIDIA A100 80GB SXM",
+      "source": {
+        "claim": "datasheet_peaks/5/value",
+        "document": "nvidia-a100-1758950-r4-p1"
+      },
+      "unit": "TFLOPS",
+      "value": "19.5"
+    },
+    {
+      "basis": "published FP32 peak",
+      "classification": "product_baseline",
+      "fingerprint": "896faab6cb5d6f5ef400c14baeebd35689aea62de9b8c9b55fbe329cf271fc17",
+      "key": "/document/0/meta/datasheet_peaks/6/value",
+      "path": "noblewoods/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
+      "scope": "NVIDIA A100 80GB SXM",
+      "source": {
+        "claim": "datasheet_peaks/6/value",
+        "document": "nvidia-a100-1758950-r4-p1"
+      },
+      "unit": "TFLOPS",
+      "value": "19.5"
+    },
+    {
+      "basis": "explicit package count; fabric._count consumes system.packages",
+      "classification": "explicit_design",
+      "fingerprint": "20835620eff559670408df6e92afcfa977e12323d14701ec19d7d54a2add8cb8",
+      "key": "/document/0/hardware/system/packages",
+      "path": "examples/design/hbm_temperature_refresh.yaml",
+      "scope": "examples/design/hbm_temperature_refresh.yaml",
+      "unit": "package",
+      "value": "1"
+    },
+    {
+      "basis": "explicit tier instance count; selects topology for the example",
+      "classification": "explicit_design",
+      "fingerprint": "31fc2973bcc9fb2f941eefbfe54bdf6f38cf6639a61f3c47f346ff48491632bb",
+      "key": "/document/0/hardware/tiers/0/instances",
+      "path": "examples/design/hbm_temperature_refresh.yaml",
+      "scope": "examples/design/hbm_temperature_refresh.yaml",
+      "unit": "stack",
+      "value": "1"
+    },
+    {
+      "basis": "authored first hypothetical refresh transition; selected in dram_temperature",
+      "classification": "explicit_design",
+      "fingerprint": "52387b143af4f001bc0b2455476fffee0fa6f3eac41d0b508e0ebc79c236ab47",
+      "key": "/document/0/hardware/tiers/0/dram_timing_overrides/temperature/bands/0/up_to_c",
+      "path": "examples/design/hbm_temperature_refresh.yaml",
+      "scope": "examples/design/hbm_temperature_refresh.yaml",
+      "unit": "degC",
+      "value": "30"
+    },
+    {
+      "basis": "authored second hypothetical refresh transition; selected in dram_temperature",
+      "classification": "explicit_design",
+      "fingerprint": "77766e3d8764f52a7dcd8b84eef739c7ee8a29758b893d11f3e25d5a0dbc403e",
+      "key": "/document/0/hardware/tiers/0/dram_timing_overrides/temperature/bands/1/up_to_c",
+      "path": "examples/design/hbm_temperature_refresh.yaml",
+      "scope": "examples/design/hbm_temperature_refresh.yaml",
+      "unit": "degC",
+      "value": "75"
+    },
+    {
+      "basis": "authored last hypothetical refresh bound; consumed in dram_temperature",
+      "classification": "explicit_design",
+      "fingerprint": "62619c1f6f8cf8856ae1c8962e90e570f93ae3c168fb57f898beb10f31ce9f13",
+      "key": "/document/0/hardware/tiers/0/dram_timing_overrides/temperature/bands/2/up_to_c",
+      "path": "examples/design/hbm_temperature_refresh.yaml",
+      "scope": "examples/design/hbm_temperature_refresh.yaml",
+      "unit": "degC",
+      "value": "85"
+    },
+    {
+      "basis": "authored batch shape of the causal-attention example",
+      "classification": "explicit_design",
+      "fingerprint": "1b8d7e61acda1067a7cd86dd70cb88ecb9f069b9727913bb65fd845f8d510e66",
+      "key": "/batch",
+      "path": "examples/design/causal_attention.json",
+      "scope": "examples/design/causal_attention.json",
+      "unit": "sequence",
+      "value": "1"
+    },
+    {
+      "basis": "authored prefill length of the causal-attention example",
+      "classification": "explicit_design",
+      "fingerprint": "999633aaf8c549e18cdd0176aaacb23b3636f1ea64045a3087ff7d4bf20663ba",
+      "key": "/seq_len",
+      "path": "examples/design/causal_attention.json",
+      "scope": "examples/design/causal_attention.json",
+      "unit": "token",
+      "value": "16"
+    },
+    {
+      "basis": "authored tokens per invocation in the causal-attention example",
+      "classification": "explicit_design",
+      "fingerprint": "8396c48d1c6374194c6e9e665dc2c172101f4fba09a7f3c272c7b75aad34fab5",
+      "key": "/tokens_per_step",
+      "path": "examples/design/causal_attention.json",
+      "scope": "examples/design/causal_attention.json",
+      "unit": "token",
+      "value": "16"
+    },
+    {
+      "basis": "lower bound in validation of a nonnegative whole-cycle count",
+      "classification": "structural",
+      "fingerprint": "534e72ae37ea5f5b38e1ca13f830f72bb8982c579035a4fc114daf99856eabf6",
+      "key": "/body/35/body/4/body/1/test/comparators/0",
+      "path": "noblewoods/rate_schema.py",
+      "scope": "rate-schema input-domain validation",
+      "unit": "dimensionless",
+      "value": "0"
+    },
+    {
+      "basis": "lower bound in validation of a nonnegative link count",
+      "classification": "structural",
+      "fingerprint": "e72ca49ce244ea58ae81095aa8c113dbb8c5457ecb4bdbdaca10fd75a5172f3e",
+      "key": "/body/35/body/6/body/0/body/1/test/comparators/0",
+      "path": "noblewoods/rate_schema.py",
+      "scope": "rate-schema input-domain validation",
+      "unit": "dimensionless",
+      "value": "0"
+    },
+    {
+      "basis": "lower bound in validation of nonnegative energy or toggle fraction",
+      "classification": "structural",
+      "fingerprint": "38150be578881f5617b46017e0e56dc34b20e22fa7b468e732c30bc23237ce0e",
+      "key": "/body/36/body/0/body/1/body/1/test/values/0/comparators/0",
+      "path": "noblewoods/rate_schema.py",
+      "scope": "rate-schema input-domain validation",
+      "unit": "dimensionless",
+      "value": "0"
+    },
+    {
+      "basis": "upper bound of a dimensionless toggle fraction",
+      "classification": "structural",
+      "fingerprint": "e591a1c46a9ab6bf4f682b13b759fe1353fe0fe7c1295109669ffb33205af3ad",
+      "key": "/body/36/body/0/body/1/body/1/test/values/1/values/1/comparators/0",
+      "path": "noblewoods/rate_schema.py",
+      "scope": "rate-schema input-domain validation",
+      "unit": "dimensionless",
+      "value": "1"
+    },
+    {
+      "basis": "Published GPU memory bandwidth for the A100 80 GB SXM column.",
+      "classification": "product_baseline",
+      "fingerprint": "310389072df7e646c7863728a56a3df7303da76a858dcca727fb0c67329d6689",
+      "key": "/document/0/memory/2/bandwidth",
+      "path": "noblewoods/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
+      "scope": "NVIDIA A100 80GB SXM",
+      "source": {
+        "claim": "installed_hbm_bandwidth",
+        "document": "nvidia-a100-es-es-2026-12-14"
+      },
+      "unit": "GB/s",
+      "value": "'2039GB/s'"
+    },
+    {
+      "path": "tools/provenance_sites.py",
+      "key": "/body/32/body/1/test/comparators/0/elts/0",
+      "value": "3",
+      "fingerprint": "75239aff2a40827b2ab246ded245abd92c6de32f703a4fb33977bf7930df94bc",
+      "classification": "structural",
+      "scope": "Python AST fingerprinting",
+      "basis": "Source structure used by the numeric provenance scanner or guard."
+    },
+    {
+      "path": "tools/provenance_sites.py",
+      "key": "/body/32/body/1/test/comparators/0/elts/1",
+      "value": "13",
+      "fingerprint": "27e1c7b1b35e0a639f93091f59f548dc5324cd1ecf2f3a4d60d12f7f4710b885",
+      "classification": "structural",
+      "scope": "Python AST fingerprinting",
+      "basis": "Source structure used by the numeric provenance scanner or guard."
+    },
+    {
+      "path": "tests/test_numeric_provenance.py",
+      "key": "/body/38/body/2/value/args/0/generators/0/ifs/0/args/0",
+      "value": "'/args/1/@fallback'",
+      "fingerprint": "409bd82806ee5be6b305f37aed8ffb56d2943648d0497bc186d2b3682c6d5df4",
+      "classification": "test_only",
+      "scope": "Python AST fingerprinting",
+      "basis": "Regression fixture or test expectation."
+    },
+    {
+      "path": "noblewoods/presets/hw/real/cerebras_wse3.yaml",
+      "key": "/document/0/memory/0/assumptions/latency_ns",
+      "fingerprint": "bac3c2054895796f9ad72012b204aa5db2e17751760d3891c964f0de90c6a62e",
+      "value": "\"Nominal local SRAM access from one core. The WSE-3 datasheet p.1 specifies one clock cycle (https://8968533.fs1.hubspotusercontent-na2.net/hubfs/8968533/Datasheets/WSE-3%20Datasheet.pdf#page=1). S11 lines 88\u201389 and 475 convert PE cycles at 850 MHz (https://raw.githubusercontent.com/Cerebras/sdk-examples/d19f2ca3e51285fc5904c78643b38819a2f26c44/benchmarks/bandwidth-test/run.py), and S12 runs that example for WSE-3. One cycle / 0.85 GHz = 1.1764705882352942 ns. This assumes the SDK example's PE clock and covers local access only.\"",
+      "classification": "structural",
+      "scope": "Commercial preset provenance metadata",
+      "basis": "Source identifier, retrieval date or evidentiary description carried as text."
+    },
+    {
+      "path": "tests/test_vendor_spatial_presets.py",
+      "key": "/body/6/body/2/test/comparators/0/left",
+      "fingerprint": "e8f04b79e0ff3aa4142261a9348524cc6cd77556c172c97792f6ca8a222ed142",
+      "value": "1",
+      "classification": "test_only",
+      "scope": "Commercial preset regression test",
+      "basis": "Test expectation or citation locator used to check the scoped preset inputs."
+    },
+    {
+      "path": "tests/test_vendor_spatial_presets.py",
+      "key": "/body/6/body/2/test/comparators/0/right",
+      "fingerprint": "d957bdb857edbc12a088d0ea71900d61c522c078fda20a21bbf42885ac5fcef3",
+      "value": "0.85",
+      "classification": "test_only",
+      "scope": "Commercial preset regression test",
+      "basis": "Test expectation or citation locator used to check the scoped preset inputs."
+    },
+    {
+      "path": "tests/test_vendor_spatial_presets.py",
+      "key": "/body/6/body/5/value/args/3",
+      "fingerprint": "933b7c9964f8c9ae5840afd46cfa17d35657f2b7c8245961f2da4adfc1d2c266",
+      "value": "'WSE-3%20Datasheet.pdf#page=1'",
+      "classification": "test_only",
+      "scope": "Commercial preset regression test",
+      "basis": "Test expectation or citation locator used to check the scoped preset inputs."
+    },
+    {
+      "path": "noblewoods/presets/hw/real/cerebras_wse3.yaml",
+      "key": "/document/0/memory/0/latency_ns",
+      "fingerprint": "01502ed402f2bec1b9509d6282542e7e8693f740f57f64ed0dabcefd6fa4af6e",
+      "value": "1.1764705882352942",
+      "classification": "published_derivation",
+      "scope": "Cerebras WSE-3",
+      "basis": "The WSE-3 datasheet specifies a one-cycle local SRAM access. The WSE-3 SDK example gives 0.85 GHz, so cycles divided by cycles per nanosecond gives the nominal local access time.",
+      "unit": "ns",
+      "derivation": "cerebras_wse3"
+    },
+    {
+      "path": "tools/check_numeric_provenance.py",
+      "key": "/body/18/value/@fallback",
+      "value": "Set(elts=[Constant(value='standard'), Constant(value='derived'), Constant(value='product_baseline'), Constant(value='published_derivation'), Constant(value='observation'), Constant(value='explicit_design'), Constant(value='structural'), Constant(value='test_only')])",
+      "fingerprint": "671d5b8d88637d2e6abdc65ab6cddb400c7ee87e47b431ee59b8e61765af1525",
+      "classification": "structural",
+      "scope": "Vendor numeric provenance verification",
+      "basis": "Source structure used by the numeric provenance scanner or guard."
+    },
+    {
+      "path": "tools/check_numeric_provenance.py",
+      "key": "/body/34/body/8/body/0/value/args/0/comparators/0/args/1/@fallback",
+      "value": "Tuple(elts=[], ctx=Load())",
+      "fingerprint": "fdd0c8d04818e110b9dc4eaac2f9fa5fa757e4ebf2f12383b248248ef7f9c7ba",
+      "classification": "structural",
+      "scope": "Vendor numeric provenance verification",
+      "basis": "Source structure used by the numeric provenance scanner or guard."
+    },
+    {
+      "path": "tools/check_numeric_provenance.py",
+      "key": "/body/34/body/11/value/func/value/args/0",
+      "value": "'utf-8'",
+      "fingerprint": "2b7750af82a4a4af1160605f433b6860934a4746ad54db0b6acf21dcd761bb80",
+      "classification": "structural",
+      "scope": "Vendor numeric provenance verification",
+      "basis": "Source structure used by the numeric provenance scanner or guard."
+    },
+    {
+      "path": "tools/check_numeric_provenance.py",
+      "key": "/body/34/body/13/value/args/0/left",
+      "value": "1",
+      "fingerprint": "ecd2f9ebad933c3b8d3a9ad1a6f4fd958847a58566602487aa707ba03e382951",
+      "classification": "structural",
+      "scope": "Vendor numeric provenance verification",
+      "basis": "Source structure used by the numeric provenance scanner or guard."
+    },
+    {
+      "path": "tools/check_numeric_provenance.py",
+      "key": "/body/34/body/14/value/args/0/left/func/value/slice/right",
+      "value": "1",
+      "fingerprint": "ed1a3655fd1b1099df59adf9a47c5f94300890950908f07b916aff91e8f3bc66",
+      "classification": "structural",
+      "scope": "Vendor numeric provenance verification",
+      "basis": "Source structure used by the numeric provenance scanner or guard."
+    },
+    {
+      "path": "tools/check_numeric_provenance.py",
+      "key": "/body/34/body/16/value/args/0/values/1/comparators/0/slice/right",
+      "value": "1",
+      "fingerprint": "c06ffb24d67fbb1cd8eba2ce20d093313deae926bd10c78951f6e25de1e82721",
+      "classification": "structural",
+      "scope": "Vendor numeric provenance verification",
+      "basis": "Source structure used by the numeric provenance scanner or guard."
+    },
+    {
+      "path": "tools/check_numeric_provenance.py",
+      "key": "/body/34/body/17/body/0/value/args/0/operand/args/0/generators/0/iter/slice/upper/right",
+      "value": "1",
+      "fingerprint": "69d98b5ca24e82762f59373c223cbc7e624970f72881a7ba742591ae04bfb10d",
+      "classification": "structural",
+      "scope": "Vendor numeric provenance verification",
+      "basis": "Source structure used by the numeric provenance scanner or guard."
+    },
+    {
+      "path": "tools/check_numeric_provenance.py",
+      "key": "/body/39/body/4/orelse/0/orelse/0/orelse/0/body/0/value/args/0/left/slice",
+      "value": "0",
+      "fingerprint": "40ca04cb1d19463c7d80ebebc4de3c0ee9eda313783745361b1caec8e9c27eb8",
+      "classification": "structural",
+      "scope": "Vendor numeric provenance verification",
+      "basis": "Source structure used by the numeric provenance scanner or guard."
+    },
+    {
+      "path": "tools/check_numeric_provenance.py",
+      "key": "/body/57/body/4/value/body/@fallback",
+      "value": "Call(func=Attribute(value=Name(id='source', ctx=Load()), attr='get', ctx=Load()), args=[Constant(value='numeric_suffix'), Constant(value='')], keywords=[])",
+      "fingerprint": "b62590f799d9796288c3e9a05e7f94e44549b71f12a8a4ad6fbc23ac89e4636c",
+      "classification": "structural",
+      "scope": "Vendor numeric provenance verification",
+      "basis": "Source structure used by the numeric provenance scanner or guard."
+    },
+    {
+      "path": "tools/check_numeric_provenance.py",
+      "key": "/body/57/body/6/body/0/value",
+      "value": "'1'",
+      "fingerprint": "114af80dba81f4f040968a1ea6d343e9a9f797fee3b2e637bb1fa99a868f42f5",
+      "classification": "structural",
+      "scope": "Vendor numeric provenance verification",
+      "basis": "Source structure used by the numeric provenance scanner or guard."
+    },
+    {
+      "path": "tools/check_numeric_provenance.py",
+      "key": "/body/57/body/8/iter/args/1/@fallback",
+      "value": "Tuple(elts=[], ctx=Load())",
+      "fingerprint": "2f73609198714c85214d42fceb45ae60cb015b79f3f0e0944fe8b5dd17783721",
+      "classification": "structural",
+      "scope": "Vendor numeric provenance verification",
+      "basis": "Source structure used by the numeric provenance scanner or guard."
+    },
+    {
+      "path": "tools/check_numeric_provenance.py",
+      "key": "/body/58/body/3/iter/args/1/@fallback",
+      "value": "Tuple(elts=[], ctx=Load())",
+      "fingerprint": "925cfca5dbb4a166d0e030360bb8b3eb0bd09d79f07cbc92c68c5f94073b0cab",
+      "classification": "structural",
+      "scope": "Vendor numeric provenance verification",
+      "basis": "Source structure used by the numeric provenance scanner or guard."
+    },
+    {
+      "path": "tools/check_numeric_provenance.py",
+      "key": "/body/59/body/8/value/args/0/values/1/@fallback",
+      "value": "BoolOp(op=And(), values=[Compare(left=Name(id='representation', ctx=Load()), ops=[Eq()], comparators=[Constant(value='integer')]), Compare(left=Attribute(value=Name(id='result', ctx=Load()), attr='denominator', ctx=Load()), ops=[Eq()], comparators=[Constant(value=1)])])",
+      "fingerprint": "54f4a245534f9f24a8efab4d6b6c7f82bbea6bec3781ae87ed2c5df276458904",
+      "classification": "structural",
+      "scope": "Vendor numeric provenance verification",
+      "basis": "Source structure used by the numeric provenance scanner or guard."
+    },
+    {
+      "path": "tools/check_numeric_provenance.py",
+      "key": "/body/59/body/8/value/args/0/values/1/values/1/comparators/0",
+      "value": "1",
+      "fingerprint": "61297c8d087cc5afbc881181614d25a7070946a55cef4de172ffa0b68773f77e",
+      "classification": "structural",
+      "scope": "Vendor numeric provenance verification",
+      "basis": "Source structure used by the numeric provenance scanner or guard."
+    },
+    {
+      "path": "tools/check_numeric_provenance.py",
+      "key": "/body/59/body/9/value/body/@fallback",
+      "value": "Call(func=Name(id='float', ctx=Load()), args=[Name(id='result', ctx=Load())], keywords=[])",
+      "fingerprint": "299a0131f054433349f49ea3166ac73b7e7aabb1210d22841ef401803e71c425",
+      "classification": "structural",
+      "scope": "Vendor numeric provenance verification",
+      "basis": "Source structure used by the numeric provenance scanner or guard."
+    },
+    {
+      "path": "tools/check_numeric_provenance.py",
+      "key": "/body/59/body/9/value/orelse/@fallback",
+      "value": "Attribute(value=Name(id='result', ctx=Load()), attr='numerator', ctx=Load())",
+      "fingerprint": "3b0996b112b3d6f235938877659432298a71f0920fe64403fce130186d9c6f6c",
+      "classification": "structural",
+      "scope": "Vendor numeric provenance verification",
+      "basis": "Source structure used by the numeric provenance scanner or guard."
+    },
+    {
+      "path": "tests/test_numeric_provenance.py",
+      "key": "/body/39/body/4/value/args/0/generators/0/ifs/0/comparators/0",
+      "value": "'/document/0/memory/0/latency_ns'",
+      "fingerprint": "cd63c667301983a9f575eaae07d4821d4a3f7f5e2dfb40bfc4c491f9d67b79e9",
+      "classification": "test_only",
+      "scope": "Vendor numeric provenance verification",
+      "basis": "Regression fixture or test expectation."
+    },
+    {
+      "path": "noblewoods/presets/hw/real/cerebras_wse3.yaml",
+      "key": "/document/0/memory/0/write_latency_ns",
+      "fingerprint": "30c3cfcd778ee1d4f95be80a49e102ac2f51b64d4a0faefda2eec23ab323de4f",
+      "value": "1.1764705882352942",
+      "classification": "published_derivation",
+      "scope": "Cerebras WSE-3",
+      "unit": "ns",
+      "derivation": "cerebras_wse3_local_sram_write",
+      "basis": "Divide the published single-cycle PE SRAM write by the nominal SDK PE clock."
+    },
+    {
+      "path": "noblewoods/presets/hw/real/cerebras_wse3.yaml",
+      "key": "/document/0/memory/0/assumptions/write_latency_ns",
+      "fingerprint": "c05b7c50d4d2d530cbeaeb08ffea9c5fc416e2814d98fd0df4ade19056abde7c",
+      "value": "\"The CSL appendix specifies that a PE performs a local write in one cycle (S5, https://cerebras-sdk-docs-140.netlify.app/csl/language/appendix#simd-mode). One cycle divided by the nominal PE clock from Cerebras' WSE-3 SDK example (S11/S12) gives the uncontended local write acceptance time.\"",
+      "classification": "structural",
+      "scope": "Commercial preset provenance metadata",
+      "basis": "Source identifier, retrieval date or evidentiary description carried as text."
+    },
+    {
+      "path": "noblewoods/presets/hw/real/groq_tsp.yaml",
+      "key": "/document/0/memory/0/energy_pj_per_bit",
+      "value": "0.3",
+      "fingerprint": "c740f944402b992adebfd62464d9dc4e71211dba6a0a080ee97f1ab09c30839e",
+      "classification": "product_baseline",
+      "scope": "GroqChip 1",
+      "basis": "Published on-chip SRAM per-bit read and write access energy.",
+      "unit": "pJ/bit",
+      "source": {
+        "document": "groq-chip-sram-workshop",
+        "claim": "sram-read-write-energy"
+      }
+    },
+    {
+      "path": "noblewoods/presets/hw/real/groq_tsp.yaml",
+      "key": "/document/0/memory/0/evidence/energy_pj_per_bit/source/document",
+      "value": "'https://www.alcf.anl.gov/sites/default/files/2024-11/ALCFGroqDay2.pdf#page=114'",
+      "fingerprint": "e596bd8735e25c2f793705e823e6696750f626a4edc132a2cc8cb950c8e65ce4",
+      "classification": "structural",
+      "scope": "Commercial preset provenance metadata",
+      "basis": "Publication locator or retrieval metadata used to identify the source."
+    },
+    {
+      "path": "noblewoods/presets/hw/real/groq_tsp.yaml",
+      "key": "/document/0/memory/0/evidence/energy_pj_per_bit/source/location",
+      "value": "'Groq AI Workshop, PDF page 114'",
+      "fingerprint": "99a143ca3b3d19821a5fd9a6c0e61e9731d408802db510a7f9581d2aeff20f3c",
+      "classification": "structural",
+      "scope": "Commercial preset provenance metadata",
+      "basis": "Publication locator or retrieval metadata used to identify the source."
+    },
+    {
+      "path": "noblewoods/presets/hw/real/groq_tsp.yaml",
+      "key": "/document/0/meta/sources/S7/url",
+      "value": "'https://www.alcf.anl.gov/sites/default/files/2024-11/ALCFGroqDay2.pdf'",
+      "fingerprint": "a57219a07fe7fb8fe5a41b6163d1388d55d64498b01af3f243d0ea984fc4df1a",
+      "classification": "structural",
+      "scope": "Commercial preset provenance metadata",
+      "basis": "Publication locator or retrieval metadata used to identify the source."
+    },
+    {
+      "path": "noblewoods/presets/hw/real/groq_tsp.yaml",
+      "key": "/document/0/meta/sources/S7/retrieved",
+      "value": "'2026-12-14'",
+      "fingerprint": "59921e0d994e9fda6b750fafc580fd67eca5d62372a119a3e764a45bf43eb553",
+      "classification": "structural",
+      "scope": "Commercial preset provenance metadata",
+      "basis": "Publication locator or retrieval metadata used to identify the source."
+    },
+    {
+      "path": "tests/test_vendor_spatial_presets.py",
+      "key": "/body/11/body/5/value",
+      "value": "0.3",
+      "fingerprint": "dac500d1c8589c3c084a2c7b71d261c506d4b5147e02ca19d7859817ae8331af",
+      "classification": "test_only",
+      "scope": "Groq SRAM evidence regression test",
+      "basis": "Verifies the published Groq SRAM energy and its input evidence label."
+    },
+    {
+      "path": "tests/test_vendor_spatial_presets.py",
+      "key": "/body/11/body/6/value",
+      "value": "'Groq AI Workshop, PDF page 114'",
+      "fingerprint": "2edc43b4fb7c813dfcb243cb8d37a5fff24a1a5b23e74294d0de49664596d416",
+      "classification": "test_only",
+      "scope": "Groq SRAM evidence regression test",
+      "basis": "Verifies the published Groq SRAM energy and its input evidence label."
+    },
+    {
+      "path": "noblewoods/presets/hw/real/intel_gaudi3.yaml",
+      "key": "/document/0/unpublished/thermal.max_w_per_mm2/scope",
+      "value": "'Intel rates one HL-325L OAM mezzanine card at 900 W TDP. Intel describes the dual-die accelerator but gives no compute-die or package area for this SKU in its architecture white paper (https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf#page=4). The area denominator and installed cooling capacity are unspecified.'",
+      "fingerprint": "c5907afaf64bd518e82c8f623d13cfa50cf450e2948cc1665398a6d789ec6715",
+      "classification": "structural",
+      "scope": "Commercial thermal density source annotation",
+      "basis": "Text describes the source, interpretation and scope of the thermal declaration."
+    },
+    {
+      "path": "noblewoods/presets/hw/real/intel_gaudi3.yaml",
+      "key": "/document/0/unpublished/thermal.max_w_per_mm2/source",
+      "value": "'https://cdrdv2-public.intel.com/817487/gaudi-3-ai-accelerator-hl-325l-oam-mezzanine-card-product-brief.pdf#page=1'",
+      "fingerprint": "de97c2508c3afd6258ae0b9d72d589608ced7ea993c49011dafd1794ba8d09d6",
+      "classification": "structural",
+      "scope": "Commercial thermal density source annotation",
+      "basis": "Text describes the source, interpretation and scope of the thermal declaration."
+    },
+    {
+      "path": "noblewoods/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
+      "key": "/document/0/thermal/max_w_per_mm2",
+      "value": "0.48426150121065376",
+      "fingerprint": "b617358f8e8f6a600adafcc325f7a233084880cc71aa6f7b90101ba01b8e1399",
+      "classification": "published_derivation",
+      "scope": "NVIDIA A100 80GB SXM",
+      "unit": "W/mm\u00b2",
+      "basis": "Same-product maximum nameplate power divided by compute-die area.",
+      "derivation": "nvidia_a100_sxm4_80gb_density"
+    },
+    {
+      "path": "noblewoods/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
+      "key": "/document/0/thermal/source",
+      "value": "'Derived density budget for one A100 80 GB SXM4 module. Divide its 400 W maximum module TDP by the 826 mm\u00b2 GA100 compute-die area, excluding HBM and package area from the denominator. Installed cooling capacity is unspecified. NVIDIA A100 datasheet, SXM form factor, p. 1 (https://www.nvidia.com/content/dam/en-zz/Solutions/Data-Center/a100/pdf/nvidia-a100-datasheet-us-nvidia-1758950-r4-web.pdf#page=1) and NVIDIA Ampere architecture whitepaper p. 14 (https://images.nvidia.com/aem-dam/en-zz/Solutions/data-center/nvidia-ampere-architecture-whitepaper.pdf#page=14).'",
+      "fingerprint": "5c103b016a32b6520a2044418f5d126727f6ec1cb273cc3f8772895f82014972",
+      "classification": "structural",
+      "scope": "Commercial thermal density source annotation",
+      "basis": "Text describes the source, interpretation and scope of the thermal declaration."
+    },
+    {
+      "path": "noblewoods/presets/hw/real/nvidia_b200.yaml",
+      "key": "/document/0/unpublished/thermal.max_w_per_mm2/scope",
+      "value": "\"NVIDIA specifies up to 1,000 W TDP per HGX B200 SXM GPU. The two compute dies total more than 1,600 mm\u00b2 per NVIDIA's Hot Chips 2024 slide 10 (https://hc2024.hotchips.org/assets/program/conference/day1/64_HC2024.NVIDIA.TirumalaWong.pdf#page=10). At the 1,000 W rating the die-area-normalized budget is bounded above by 0.625 W/mm\u00b2. The exact area denominator and installed cooling capacity are unspecified.\"",
+      "fingerprint": "207091f9ff4f9212628badcddf02da05b57a9202f49097c9fa37772f3c0edbf5",
+      "classification": "structural",
+      "scope": "Commercial thermal density source annotation",
+      "basis": "Text describes the source, interpretation and scope of the thermal declaration."
+    },
+    {
+      "path": "noblewoods/presets/hw/real/nvidia_b200.yaml",
+      "key": "/document/0/unpublished/thermal.max_w_per_mm2/source",
+      "value": "'https://dam-cdn.nvd.orangelogic.com/AssetLink/y441155802qub41q118b2852i557jem5.pdf#page=8'",
+      "fingerprint": "d9120793b16a5f0b170937e7972f97aebf0d2512ff3c8c010a79fdb4e8bc5404",
+      "classification": "structural",
+      "scope": "Commercial thermal density source annotation",
+      "basis": "Text describes the source, interpretation and scope of the thermal declaration."
+    },
+    {
+      "path": "tests/test_unpublished.py",
+      "key": "/body/8/body/7/test/comparators/0/args/1/@fallback",
+      "value": "Dict(keys=[], values=[])",
+      "fingerprint": "51a1bba05ddd80b829f2142b580aed7e3d4b9eaee584dfa002137f8384e67193",
+      "classification": "test_only",
+      "scope": "Commercial thermal density regression",
+      "basis": "Regression fixture or test expectation."
+    },
+    {
+      "path": "noblewoods/presets/hw/real/amd_mi300x.yaml",
+      "key": "/document/0/thermal/max_w_per_mm2",
+      "value": "0.8522727272727273",
+      "fingerprint": "93352fef9e91334dc5b16433a3c7b69b065ee80e15959a924d4e3eeb1ff6eea7",
+      "classification": "published_derivation",
+      "scope": "AMD Instinct MI300X OAM",
+      "unit": "W/mm\u00b2",
+      "basis": "Same-product maximum nameplate power divided by compute-die area.",
+      "derivation": "amd_mi300x_density"
+    },
+    {
+      "path": "noblewoods/presets/hw/real/amd_mi300x.yaml",
+      "key": "/document/0/thermal/source",
+      "value": "'Derived density budget for one MI300X OAM. Divide 750 W maximum total board power, including on-module HBM, by 880 mm\u00b2 of compute-die area (eight 110 mm\u00b2 XCDs, excluding I/O dies, HBM, interposer and substrate). Installed cooling capacity is unspecified. AMD MI300X datasheet p. 1 (https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/data-sheets/amd-instinct-mi300x-data-sheet.pdf#page=1) and AMD ISSCC 2026 session 2.1 slide 7, MI300X column (https://studylib.net/doc/29121066/session2-processors#:~:text=110%20mm2).'",
+      "fingerprint": "ef77b3c1ca505e95720b2eff997feb0fed8df051488b5ae9a0d78d632d1a6065",
+      "classification": "structural",
+      "scope": "Commercial thermal density source annotation",
+      "basis": "Text describes the source, interpretation and scope of the thermal declaration."
+    },
+    {
+      "path": "noblewoods/presets/hw/real/tenstorrent_blackhole_p150.yaml",
+      "key": "/document/0/unpublished/thermal.max_w_per_mm2/scope",
+      "value": "\"Tenstorrent's firmware specifies a default 150 W ASIC TDP limit on both P150A and P150B. The separate 300 W firmware board power limit applies to the whole board. Tenstorrent's p150 specifications (https://docs.tenstorrent.com/aibs/blackhole/index.html#specifications) leave the chip die area and installed cooling capacity unspecified.\"",
+      "fingerprint": "aa3c8571143a0fb3a3cb2dab4bc37116e41c73c20410bdb0cf775d72fdff15be",
+      "classification": "structural",
+      "scope": "Commercial thermal density source annotation",
+      "basis": "Text describes the source, interpretation and scope of the thermal declaration."
+    },
+    {
+      "path": "tests/test_unpublished.py",
+      "key": "/body/8/decorator_list/0/args/1/elts/0/elts/1",
+      "value": "750",
+      "fingerprint": "16fce8320663d8131af8402d204cf29803707431423d0dc900d0291ae549ff59",
+      "classification": "test_only",
+      "scope": "Commercial thermal density regression",
+      "basis": "Regression fixture or test expectation."
+    },
+    {
+      "path": "tests/test_unpublished.py",
+      "key": "/body/8/decorator_list/0/args/1/elts/0/elts/2/left",
+      "value": "8",
+      "fingerprint": "060793a21102f235e77d6cf5237600f1545ef6558d11f7d784615e8f830f78e8",
+      "classification": "test_only",
+      "scope": "Commercial thermal density regression",
+      "basis": "Regression fixture or test expectation."
+    },
+    {
+      "path": "tests/test_unpublished.py",
+      "key": "/body/8/decorator_list/0/args/1/elts/0/elts/2/right",
+      "value": "110",
+      "fingerprint": "640b9a9312d39b2a9e4f935618b9d5602ff556ae7a7c9d26688b1316cf08d498",
+      "classification": "test_only",
+      "scope": "Commercial thermal density regression",
+      "basis": "Regression fixture or test expectation."
+    },
+    {
+      "path": "tests/test_unpublished.py",
+      "key": "/body/8/decorator_list/0/args/1/elts/1/elts/1",
+      "value": "400",
+      "fingerprint": "61e19531cafda9a2e3f40907ad0a4338024dd05e8960f060ac7f888de120d3ad",
+      "classification": "test_only",
+      "scope": "Commercial thermal density regression",
+      "basis": "Regression fixture or test expectation."
+    },
+    {
+      "path": "tests/test_unpublished.py",
+      "key": "/body/8/decorator_list/0/args/1/elts/1/elts/2",
+      "value": "826",
+      "fingerprint": "e675c26ac974242af9157bba4d7e4005226009f5fbd1df02c0420e003bf471f3",
+      "classification": "test_only",
+      "scope": "Commercial thermal density regression",
+      "basis": "Regression fixture or test expectation."
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/minimum_ns/tRCD_read",
+      "value": "18",
+      "fingerprint": "f468fba5e97bd4273aabfba9b5a9f8fb896da0a9a0545d32e881b8c065c8d09a",
+      "classification": "standard",
+      "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
+      "unit": "ns",
+      "basis": "Table 381 \u2014 LPDDR5 core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-minimum_ns-tRCD_read"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/minimum_cycles/tRCD_read",
+      "value": "2",
+      "fingerprint": "e6095fd80945375919af4b32dc0cc6a22b6cc61fe2170fc3cd83f5814933a5e3",
+      "classification": "standard",
+      "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
+      "unit": "CK",
+      "basis": "Table 381 \u2014 LPDDR5 core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-minimum_cycles-tRCD_read"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/minimum_ns/tRP_all",
+      "value": "21",
+      "fingerprint": "a9fd5f435aac9ab62a308456e3cbbaa6ea284b6c45d826f2cee4e9532fd52d29",
+      "classification": "standard",
+      "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
+      "unit": "ns",
+      "basis": "Table 381 \u2014 LPDDR5 core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-minimum_ns-tRP_all"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/minimum_cycles/tRP_all",
+      "value": "2",
+      "fingerprint": "b04da520ed5ff818de3d9ef91f5bf788307356cef495675a50bb1df1cc46f16f",
+      "classification": "standard",
+      "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
+      "unit": "CK",
+      "basis": "Table 381 \u2014 LPDDR5 core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-minimum_cycles-tRP_all"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/minimum_ns/tRP",
+      "value": "18",
+      "fingerprint": "a076723e07dc6144d86a6499a3fc1763f7ea1608c172e6b45b83a5646cb1d7f4",
+      "classification": "standard",
+      "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
+      "unit": "ns",
+      "basis": "Table 381 \u2014 LPDDR5 core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-minimum_ns-tRP"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/minimum_cycles/tRP",
+      "value": "2",
+      "fingerprint": "158dbc53e5efff13f87f9944e75ffd23c23c25cbe1730f5cf0b4b879f7c76fe7",
+      "classification": "standard",
+      "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
+      "unit": "CK",
+      "basis": "Table 381 \u2014 LPDDR5 core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-minimum_cycles-tRP"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/minimum_ns/tRAS",
+      "value": "42",
+      "fingerprint": "ff17a17bb4069dd8bcaab3bdd2124e7eb99b120d7ca87d6a0b31b6e557bfe976",
+      "classification": "standard",
+      "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
+      "unit": "ns",
+      "basis": "Table 381 \u2014 LPDDR5 core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-minimum_ns-tRAS"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/minimum_cycles/tRAS",
+      "value": "3",
+      "fingerprint": "38bed41504fdcdb3c8f68c54d1b88cf57a522af0835fc2d7ea497374affb63ca",
+      "classification": "standard",
+      "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
+      "unit": "CK",
+      "basis": "Table 381 \u2014 LPDDR5 core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-minimum_cycles-tRAS"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/minimum_ns/tWR",
+      "value": "34",
+      "fingerprint": "3d72600c7ac168395a337bdd8227cf8a567e1d87c40526b9b6ce6fcf976e4753",
+      "classification": "standard",
+      "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
+      "unit": "ns",
+      "basis": "Table 381 \u2014 LPDDR5 core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-minimum_ns-tWR"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/minimum_cycles/tWR",
+      "value": "3",
+      "fingerprint": "640dd0f9a97f7b3a4a2ab1d596c5011af8f8db6cf15847d5f18d50eecd665c19",
+      "classification": "standard",
+      "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
+      "unit": "CK",
+      "basis": "Table 381 \u2014 LPDDR5 core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-minimum_cycles-tWR"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/minimum_ns/tRTP",
+      "value": "7.5",
+      "fingerprint": "c8b614db76e7fa02ad966550a8322b234054fe97785050f14f08f0bd8ca2aeba",
+      "classification": "standard",
+      "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
+      "unit": "ns",
+      "basis": "Table 381 \u2014 LPDDR5 core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-minimum_ns-tRTP"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/minimum_cycles/tRTP",
+      "value": "2",
+      "fingerprint": "73d8bc428312f8d53584509eeccd19619636fb38950eed800d2e339ff0320d1d",
+      "classification": "standard",
+      "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
+      "unit": "CK",
+      "basis": "Table 381 \u2014 LPDDR5 core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-minimum_cycles-tRTP"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/minimum_ns/tWTR_S",
+      "value": "6.25",
+      "fingerprint": "585dca27a989a7313eca86742bd7e4ced29909f280c791be0cc426a68b2a9376",
+      "classification": "standard",
+      "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
+      "unit": "ns",
+      "basis": "Table 381 \u2014 LPDDR5 core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-minimum_ns-tWTR_S"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/minimum_cycles/tWTR_S",
+      "value": "4",
+      "fingerprint": "2bb532eeacf9597c40ac81d1b9385b19c439854cdc3ac88d7682f4a0095980d6",
+      "classification": "standard",
+      "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
+      "unit": "CK",
+      "basis": "Table 381 \u2014 LPDDR5 core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-minimum_cycles-tWTR_S"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/minimum_ns/tWTR_L",
+      "value": "12",
+      "fingerprint": "6ad43484a0c58acf8e8f6f7df8344ed600f658e4b3a43d9145b357a17cb76536",
+      "classification": "standard",
+      "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
+      "unit": "ns",
+      "basis": "Table 381 \u2014 LPDDR5 core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-minimum_ns-tWTR_L"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/minimum_cycles/tWTR_L",
+      "value": "4",
+      "fingerprint": "c97b4f0883340f9061951400f4daf675b77c362af36966fb0191919bd9aaaa9d",
+      "classification": "standard",
+      "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
+      "unit": "CK",
+      "basis": "Table 381 \u2014 LPDDR5 core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-minimum_cycles-tWTR_L"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/minimum_ns/tRCD_write",
+      "value": "18",
+      "fingerprint": "6d78f965e2dbb760babed0355230a886523ff73e9116693ca2b6c02b443f7a87",
+      "classification": "standard",
+      "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
+      "unit": "ns",
+      "basis": "Table 381 \u2014 LPDDR5 core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-minimum_ns-tRCD_write"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/minimum_cycles/tRCD_write",
+      "value": "2",
+      "fingerprint": "dfbbb1902714ff43459d2a31465625edfae222ed125fcd00de2d31a16d00bb19",
+      "classification": "standard",
+      "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
+      "unit": "CK",
+      "basis": "Table 381 \u2014 LPDDR5 core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-minimum_cycles-tRCD_write"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/minimum_ns/tRRD_S",
+      "value": "5",
+      "fingerprint": "9360bb107ab0d42096b60385186949a6aca252f58819297acf5a3677751c9200",
+      "classification": "standard",
+      "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
+      "unit": "ns",
+      "basis": "Table 381 \u2014 LPDDR5 core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-minimum_ns-tRRD_S"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/minimum_cycles/tRRD_S",
+      "value": "2",
+      "fingerprint": "c45de38e8f06dbf657e23680fb2d40e0cfbd153c5ed95cb70026523036556728",
+      "classification": "standard",
+      "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
+      "unit": "CK",
+      "basis": "Table 381 \u2014 LPDDR5 core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-minimum_cycles-tRRD_S"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/minimum_ns/tRRD_L",
+      "value": "5",
+      "fingerprint": "9706dc7ffd7cf6962ab3996eb83811613b408c3fbdf21aac2ad81d40d5aef15d",
+      "classification": "standard",
+      "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
+      "unit": "ns",
+      "basis": "Table 381 \u2014 LPDDR5 core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-minimum_ns-tRRD_L"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/minimum_cycles/tRRD_L",
+      "value": "2",
+      "fingerprint": "581f93f090ac7c9ea651c479c7aac221d5d2206fda20db8beaf6e0bd14e3b6d4",
+      "classification": "standard",
+      "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
+      "unit": "CK",
+      "basis": "Table 381 \u2014 LPDDR5 core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-minimum_cycles-tRRD_L"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/minimum_ns/tFAW",
+      "value": "20",
+      "fingerprint": "fbd0f28ab9dd8d2645ce3a6b319dd49d429b10693865ca49cbd677460aad0d17",
+      "classification": "standard",
+      "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
+      "unit": "ns",
+      "basis": "Table 381 \u2014 LPDDR5 core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-minimum_ns-tFAW"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/minimum_ns/tRCD_read",
+      "value": "18",
+      "fingerprint": "a9151a0e5666b79ff2c87b4bc0b64ab20578a3b1fd1026e8c251f54610b8e2f0",
+      "classification": "standard",
+      "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
+      "unit": "ns",
+      "basis": "Table 396 \u2014 LPDDR5X core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-minimum_ns-tRCD_read"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/minimum_cycles/tRCD_read",
+      "value": "2",
+      "fingerprint": "9f949214be05f91dbf3b1b3f620978a0c191a1a52c35ae7fe4e9f9080c994542",
+      "classification": "standard",
+      "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
+      "unit": "CK",
+      "basis": "Table 396 \u2014 LPDDR5X core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-minimum_cycles-tRCD_read"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/minimum_ns/tRP_all",
+      "value": "21",
+      "fingerprint": "446e67c3640004e61567c4e401d00c45e3d23fc6c2d3115004fd8a23864feb48",
+      "classification": "standard",
+      "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
+      "unit": "ns",
+      "basis": "Table 396 \u2014 LPDDR5X core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-minimum_ns-tRP_all"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/minimum_cycles/tRP_all",
+      "value": "2",
+      "fingerprint": "c54edf7fceeb321a84cbbc0bfdfa68e989eb089cc6bd17a079a89d89b3e50d52",
+      "classification": "standard",
+      "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
+      "unit": "CK",
+      "basis": "Table 396 \u2014 LPDDR5X core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-minimum_cycles-tRP_all"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/minimum_ns/tRP",
+      "value": "18",
+      "fingerprint": "879d23ee65fbbc0b1b3353704b3549d5ae0b33168bfb6d7c02dea212f16db4b6",
+      "classification": "standard",
+      "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
+      "unit": "ns",
+      "basis": "Table 396 \u2014 LPDDR5X core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-minimum_ns-tRP"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/minimum_cycles/tRP",
+      "value": "2",
+      "fingerprint": "1d95328464807ce4c4984544fc554f867487850ee14015b07f9d094cf6685b5d",
+      "classification": "standard",
+      "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
+      "unit": "CK",
+      "basis": "Table 396 \u2014 LPDDR5X core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-minimum_cycles-tRP"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/minimum_ns/tRAS",
+      "value": "42",
+      "fingerprint": "4e8025a8489d62daf3e576e14cec9a47c8f6d72b90bddc35c96394b07636510d",
+      "classification": "standard",
+      "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
+      "unit": "ns",
+      "basis": "Table 396 \u2014 LPDDR5X core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-minimum_ns-tRAS"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/minimum_cycles/tRAS",
+      "value": "3",
+      "fingerprint": "cbb25e9e42de9545f2c30386ec4740842641c93e34b8c03c4e0c4d94f3379050",
+      "classification": "standard",
+      "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
+      "unit": "CK",
+      "basis": "Table 396 \u2014 LPDDR5X core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-minimum_cycles-tRAS"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/minimum_ns/tWR",
+      "value": "34",
+      "fingerprint": "3b4adcf2c0775b913d679632b883318b506033c7565c02cd6b5e943808c19278",
+      "classification": "standard",
+      "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
+      "unit": "ns",
+      "basis": "Table 396 \u2014 LPDDR5X core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-minimum_ns-tWR"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/minimum_cycles/tWR",
+      "value": "3",
+      "fingerprint": "342626d68e7c07b8aeb1289d6621007eda6cc53493265c7848c366b58d1629b3",
+      "classification": "standard",
+      "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
+      "unit": "CK",
+      "basis": "Table 396 \u2014 LPDDR5X core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-minimum_cycles-tWR"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/minimum_ns/tRTP",
+      "value": "7.5",
+      "fingerprint": "ec1da018707a3ab46e5bd8429cb8128a86499cd2033d93ca30a428f31e697d0a",
+      "classification": "standard",
+      "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
+      "unit": "ns",
+      "basis": "Table 396 \u2014 LPDDR5X core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-minimum_ns-tRTP"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/minimum_cycles/tRTP",
+      "value": "2",
+      "fingerprint": "008311abdc077e6a8777ccd2962e84503fd62dc541de9b07f4a5d4e27ee7b614",
+      "classification": "standard",
+      "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
+      "unit": "CK",
+      "basis": "Table 396 \u2014 LPDDR5X core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-minimum_cycles-tRTP"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/minimum_ns/tWTR_S",
+      "value": "6.25",
+      "fingerprint": "3a20f4a622b21c6d35a936c328f3eeff9871df827435ac94fff384c17d8f13ef",
+      "classification": "standard",
+      "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
+      "unit": "ns",
+      "basis": "Table 396 \u2014 LPDDR5X core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-minimum_ns-tWTR_S"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/minimum_cycles/tWTR_S",
+      "value": "4",
+      "fingerprint": "30fe0c376af59ea3ba86ddbbf5f1bbf771eecd4476e631a769e815d6e83ac7de",
+      "classification": "standard",
+      "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
+      "unit": "CK",
+      "basis": "Table 396 \u2014 LPDDR5X core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-minimum_cycles-tWTR_S"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/minimum_ns/tWTR_L",
+      "value": "12",
+      "fingerprint": "981b64c9778a347ff9d47314480ee277e3b223106248c6df04e89a97638a460c",
+      "classification": "standard",
+      "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
+      "unit": "ns",
+      "basis": "Table 396 \u2014 LPDDR5X core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-minimum_ns-tWTR_L"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/minimum_cycles/tWTR_L",
+      "value": "4",
+      "fingerprint": "3038c64cf9a7faf4539aab7324a2757023d3cb498b7f37ee0f00758ce557b1ed",
+      "classification": "standard",
+      "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
+      "unit": "CK",
+      "basis": "Table 396 \u2014 LPDDR5X core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-minimum_cycles-tWTR_L"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/minimum_ns/tRCD_write",
+      "value": "8",
+      "fingerprint": "048af9df730e27e3a38cea6f547a787053c06d00586e85b8678892ff97da8ccc",
+      "classification": "standard",
+      "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
+      "unit": "ns",
+      "basis": "Table 396 \u2014 LPDDR5X core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-minimum_ns-tRCD_write"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/minimum_cycles/tRCD_write",
+      "value": "2",
+      "fingerprint": "30a01532103fede94e6c737303860cd52cc25aaedaa060d12bf6b84c61611ade",
+      "classification": "standard",
+      "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
+      "unit": "CK",
+      "basis": "Table 396 \u2014 LPDDR5X core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-minimum_cycles-tRCD_write"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/minimum_ns/tRRD_S",
+      "value": "3.75",
+      "fingerprint": "ed1dcb00a8a9ea1819e289d6291853931a9d0820bce4b79cddafa787079b21e6",
+      "classification": "standard",
+      "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
+      "unit": "ns",
+      "basis": "Table 396 \u2014 LPDDR5X core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-minimum_ns-tRRD_S"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/minimum_cycles/tRRD_S",
+      "value": "2",
+      "fingerprint": "558b6dba88843443beef0cd5e6379a2e9f00bd61a9245c0940873332d2cdc51d",
+      "classification": "standard",
+      "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
+      "unit": "CK",
+      "basis": "Table 396 \u2014 LPDDR5X core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-minimum_cycles-tRRD_S"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/minimum_ns/tRRD_L",
+      "value": "3.75",
+      "fingerprint": "f921da1d122884352377c57bf29155eb3b9ddb101e70ad1eecaaafb7c487a431",
+      "classification": "standard",
+      "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
+      "unit": "ns",
+      "basis": "Table 396 \u2014 LPDDR5X core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-minimum_ns-tRRD_L"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/minimum_cycles/tRRD_L",
+      "value": "2",
+      "fingerprint": "a1d64c39237fa9787e0ad1b6c59790df3b7f67fe7df20abff81a15161b025e7f",
+      "classification": "standard",
+      "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
+      "unit": "CK",
+      "basis": "Table 396 \u2014 LPDDR5X core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-minimum_cycles-tRRD_L"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/minimum_ns/tFAW",
+      "value": "15",
+      "fingerprint": "773defaa3925552c1d3bd05342a20ab3f9c30c213d1be4eba4854f33a785425a",
+      "classification": "standard",
+      "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
+      "unit": "ns",
+      "basis": "Table 396 \u2014 LPDDR5X core timing",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-minimum_ns-tFAW"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/minimum_ns/tRFC_all",
+      "value": "280",
+      "fingerprint": "674b223303147ec91360b9d4cf4afdcfa78d38945378828b17398d8eaee8e3d8",
+      "classification": "standard",
+      "scope": "LPDDR5 x16 BG, 16 Gib device, base refresh with enhanced DVFSC disabled",
+      "unit": "ns",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-minimum_ns-tRFC_all"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/interface/tREFI_bank_command_ns",
+      "value": "488",
+      "fingerprint": "add6ed2527f78baa772411c024b4f382506cd9ae69b06e420387187fa6301dbd",
+      "classification": "standard",
+      "scope": "LPDDR5 x16 BG, 16 Gib device, base refresh with enhanced DVFSC disabled",
+      "unit": "ns",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-interface-tREFI_bank_command_ns"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/bank_refresh_recovery/minimum_ns_by_channel_gibit/2",
+      "value": "60",
+      "fingerprint": "6b9ebb50414aa18e45333313b84fd84e41f4e11e24aadd11067486dd74c36825",
+      "classification": "standard",
+      "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
+      "unit": "ns",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-bank_refresh_recovery-minimum_ns_by_channel_gibit-2"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/bank_refresh_recovery/minimum_ns_by_channel_gibit/2/@key",
+      "value": "2",
+      "fingerprint": "c0d4e135099a7b52978f9ae43415edcac0b374066614256bad198dbc5cfc478b",
+      "classification": "standard",
+      "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
+      "unit": "Gib",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-bank_refresh_recovery-minimum_ns_by_channel_gibit-2-@key"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/bank_refresh_recovery/minimum_ns_by_channel_gibit/3",
+      "value": "90",
+      "fingerprint": "7fca5753e4228333fc9f0790ab33ad5a731607d84705c94c1008e850e8b8cf49",
+      "classification": "standard",
+      "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
+      "unit": "ns",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-bank_refresh_recovery-minimum_ns_by_channel_gibit-3"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/bank_refresh_recovery/minimum_ns_by_channel_gibit/3/@key",
+      "value": "3",
+      "fingerprint": "2f1d2ca3a020adc0256722da232a2e38d16955d6736c3f39143a56a607b6bf0b",
+      "classification": "standard",
+      "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
+      "unit": "Gib",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-bank_refresh_recovery-minimum_ns_by_channel_gibit-3-@key"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/bank_refresh_recovery/minimum_ns_by_channel_gibit/4",
+      "value": "90",
+      "fingerprint": "0aaab240510052a2a24a867a4371cba908011c33d6a8ff31e36155766d32ee9d",
+      "classification": "standard",
+      "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
+      "unit": "ns",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-bank_refresh_recovery-minimum_ns_by_channel_gibit-4"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/bank_refresh_recovery/minimum_ns_by_channel_gibit/4/@key",
+      "value": "4",
+      "fingerprint": "7d154357a23b9bd6dc23e46bbf0afcdf2b9695bbacfa2379ac87a3fceef04dde",
+      "classification": "standard",
+      "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
+      "unit": "Gib",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-bank_refresh_recovery-minimum_ns_by_channel_gibit-4-@key"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/bank_refresh_recovery/minimum_ns_by_channel_gibit/6",
+      "value": "120",
+      "fingerprint": "1d2c9f11f408e0ffcaebce2f8f9c04326f1df09428def5082e09d2c72d330066",
+      "classification": "standard",
+      "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
+      "unit": "ns",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-bank_refresh_recovery-minimum_ns_by_channel_gibit-6"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/bank_refresh_recovery/minimum_ns_by_channel_gibit/6/@key",
+      "value": "6",
+      "fingerprint": "1bcba03fc0d62ee7f83f58c6f466508e2f3c06e4fb3d9f58093ec4c8e885545f",
+      "classification": "standard",
+      "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
+      "unit": "Gib",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-bank_refresh_recovery-minimum_ns_by_channel_gibit-6-@key"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/bank_refresh_recovery/minimum_ns_by_channel_gibit/8",
+      "value": "120",
+      "fingerprint": "d096fae9af04c15deaeb095c212197917d056f0c93e1a026fa4a56952ff9a460",
+      "classification": "standard",
+      "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
+      "unit": "ns",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-bank_refresh_recovery-minimum_ns_by_channel_gibit-8"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/bank_refresh_recovery/minimum_ns_by_channel_gibit/8/@key",
+      "value": "8",
+      "fingerprint": "5411e679810b726d42c162bdfccf811b9a556c9abc0f3de5a4a8662be31e510f",
+      "classification": "standard",
+      "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
+      "unit": "Gib",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-bank_refresh_recovery-minimum_ns_by_channel_gibit-8-@key"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/bank_refresh_recovery/minimum_ns_by_channel_gibit/12",
+      "value": "140",
+      "fingerprint": "d682b925f69fca95124606525c1debd4dca585ac854697c95cf825b398be87e2",
+      "classification": "standard",
+      "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
+      "unit": "ns",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-bank_refresh_recovery-minimum_ns_by_channel_gibit-12"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/bank_refresh_recovery/minimum_ns_by_channel_gibit/12/@key",
+      "value": "12",
+      "fingerprint": "6357660859b1970beea1732b201f1a2ab269a5a853a401822dbe30e5dccc4d89",
+      "classification": "standard",
+      "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
+      "unit": "Gib",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-bank_refresh_recovery-minimum_ns_by_channel_gibit-12-@key"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/bank_refresh_recovery/minimum_ns_by_channel_gibit/16",
+      "value": "140",
+      "fingerprint": "4e7da2c7655a497e549455844cc58d48f7cad4e973c4912e3b4245fdb0bdfe94",
+      "classification": "standard",
+      "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
+      "unit": "ns",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-bank_refresh_recovery-minimum_ns_by_channel_gibit-16"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/bank_refresh_recovery/minimum_ns_by_channel_gibit/16/@key",
+      "value": "16",
+      "fingerprint": "4b76fc902ac73bc14942a22bb63d399f9aa1a24d69468faf2356f037807cb2ff",
+      "classification": "standard",
+      "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
+      "unit": "Gib",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-bank_refresh_recovery-minimum_ns_by_channel_gibit-16-@key"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/bank_refresh_recovery/minimum_ns_by_channel_gibit/24",
+      "value": "190",
+      "fingerprint": "1dc0f4ed1ef703a319012009148985c01f23c5b8e06c48619d38810a83523e79",
+      "classification": "standard",
+      "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
+      "unit": "ns",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-bank_refresh_recovery-minimum_ns_by_channel_gibit-24"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/bank_refresh_recovery/minimum_ns_by_channel_gibit/24/@key",
+      "value": "24",
+      "fingerprint": "aff747cecf8d29bafde8a29be977aa3ca05075ef1c9fac21ed812fd60c3dc9e6",
+      "classification": "standard",
+      "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
+      "unit": "Gib",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-bank_refresh_recovery-minimum_ns_by_channel_gibit-24-@key"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/bank_refresh_recovery/minimum_ns_by_channel_gibit/32",
+      "value": "190",
+      "fingerprint": "d38b5921ba259c46d16f4c79978fce69de489925243617d4f71881afdec284e0",
+      "classification": "standard",
+      "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
+      "unit": "ns",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-bank_refresh_recovery-minimum_ns_by_channel_gibit-32"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5/bank_refresh_recovery/minimum_ns_by_channel_gibit/32/@key",
+      "value": "32",
+      "fingerprint": "1cfc248f24c976c518023fbf00bdadd0406f751a88f393fd656c421a19898e16",
+      "classification": "standard",
+      "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
+      "unit": "Gib",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5-bank_refresh_recovery-minimum_ns_by_channel_gibit-32-@key"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/minimum_ns/tRFC_all",
+      "value": "210",
+      "fingerprint": "6626badede2555ff173e59fb603a6dd76f4fc4bcb3be46d3c3e9e387b0c7124b",
+      "classification": "standard",
+      "scope": "LPDDR5X x16 BG, 8 Gib device, base refresh with enhanced DVFSC disabled",
+      "unit": "ns",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-minimum_ns-tRFC_all"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/interface/tREFI_bank_command_ns",
+      "value": "488",
+      "fingerprint": "6fd8137e7fbc8fbcb9689c24774fb3f2d3080183c71f04abac87a85ef321d4f6",
+      "classification": "standard",
+      "scope": "LPDDR5X x16 BG, 8 Gib device, base refresh with enhanced DVFSC disabled",
+      "unit": "ns",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-interface-tREFI_bank_command_ns"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/bank_refresh_recovery/minimum_ns_by_channel_gibit/2",
+      "value": "60",
+      "fingerprint": "76c58fb75d083b218db083c67428cf2e9cae4f0b79b547051e2d6d42e43a0ae5",
+      "classification": "standard",
+      "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
+      "unit": "ns",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-bank_refresh_recovery-minimum_ns_by_channel_gibit-2"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/bank_refresh_recovery/minimum_ns_by_channel_gibit/2/@key",
+      "value": "2",
+      "fingerprint": "60ea20b55af0c29a42c454a160e9090bc94f2319eb3f415f9c9c41a8eaff69d9",
+      "classification": "standard",
+      "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
+      "unit": "Gib",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-bank_refresh_recovery-minimum_ns_by_channel_gibit-2-@key"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/bank_refresh_recovery/minimum_ns_by_channel_gibit/3",
+      "value": "90",
+      "fingerprint": "6abfff7abb8eefb22908e2a18c862f0546b14061162c0ab33a26ae565aeb9fc0",
+      "classification": "standard",
+      "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
+      "unit": "ns",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-bank_refresh_recovery-minimum_ns_by_channel_gibit-3"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/bank_refresh_recovery/minimum_ns_by_channel_gibit/3/@key",
+      "value": "3",
+      "fingerprint": "ef6d4afcb9083b4db283524caf672f1f7cc555ad1950d325f171a2e81316e9e5",
+      "classification": "standard",
+      "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
+      "unit": "Gib",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-bank_refresh_recovery-minimum_ns_by_channel_gibit-3-@key"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/bank_refresh_recovery/minimum_ns_by_channel_gibit/4",
+      "value": "90",
+      "fingerprint": "58a254b568ab269c7a0a3da0e15cf4a91557b06f79bb01df12b6e3add1a6c996",
+      "classification": "standard",
+      "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
+      "unit": "ns",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-bank_refresh_recovery-minimum_ns_by_channel_gibit-4"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/bank_refresh_recovery/minimum_ns_by_channel_gibit/4/@key",
+      "value": "4",
+      "fingerprint": "b90ca2f672f4913bc030ac260056e4d9aad8265d7dc6fc147e44e48607fa87e2",
+      "classification": "standard",
+      "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
+      "unit": "Gib",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-bank_refresh_recovery-minimum_ns_by_channel_gibit-4-@key"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/bank_refresh_recovery/minimum_ns_by_channel_gibit/6",
+      "value": "120",
+      "fingerprint": "d07e1ba8676bfadd2a3f6b171d7cff3989cc870a3ed58f70243347d6abc27c43",
+      "classification": "standard",
+      "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
+      "unit": "ns",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-bank_refresh_recovery-minimum_ns_by_channel_gibit-6"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/bank_refresh_recovery/minimum_ns_by_channel_gibit/6/@key",
+      "value": "6",
+      "fingerprint": "ba34bbd21d9fed50f901c91f1157c9d1410c40f56d211f6840b91dd356d12c75",
+      "classification": "standard",
+      "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
+      "unit": "Gib",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-bank_refresh_recovery-minimum_ns_by_channel_gibit-6-@key"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/bank_refresh_recovery/minimum_ns_by_channel_gibit/8",
+      "value": "120",
+      "fingerprint": "245ff2216e61f7dabf5769454be0c43b5665eda982cbb108d6a32fed59cab558",
+      "classification": "standard",
+      "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
+      "unit": "ns",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-bank_refresh_recovery-minimum_ns_by_channel_gibit-8"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/bank_refresh_recovery/minimum_ns_by_channel_gibit/8/@key",
+      "value": "8",
+      "fingerprint": "d4f35a5e70cc451af74b33328fdd6d1751b7c8f366274d94c2b4c3fc2b13e728",
+      "classification": "standard",
+      "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
+      "unit": "Gib",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-bank_refresh_recovery-minimum_ns_by_channel_gibit-8-@key"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/bank_refresh_recovery/minimum_ns_by_channel_gibit/12",
+      "value": "140",
+      "fingerprint": "fa1fc2cd9c79e565504750c05d78f9f7d6a723d268870c383c066dfe0d0b03f9",
+      "classification": "standard",
+      "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
+      "unit": "ns",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-bank_refresh_recovery-minimum_ns_by_channel_gibit-12"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/bank_refresh_recovery/minimum_ns_by_channel_gibit/12/@key",
+      "value": "12",
+      "fingerprint": "851caf46dfa4556a5a0478c79548a999defb499fbfa4eb8a810d9c75b6df6156",
+      "classification": "standard",
+      "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
+      "unit": "Gib",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-bank_refresh_recovery-minimum_ns_by_channel_gibit-12-@key"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/bank_refresh_recovery/minimum_ns_by_channel_gibit/16",
+      "value": "140",
+      "fingerprint": "116110d3fb642d538aad2e9b7effc60f2f3fd4dfeda528b26adc8e1f136e7d3c",
+      "classification": "standard",
+      "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
+      "unit": "ns",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-bank_refresh_recovery-minimum_ns_by_channel_gibit-16"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/bank_refresh_recovery/minimum_ns_by_channel_gibit/16/@key",
+      "value": "16",
+      "fingerprint": "7e294fa8fdabcd459b34e589478e7bfeb401c54556a39ff97d1e3dc54c8fbd13",
+      "classification": "standard",
+      "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
+      "unit": "Gib",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-bank_refresh_recovery-minimum_ns_by_channel_gibit-16-@key"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/bank_refresh_recovery/minimum_ns_by_channel_gibit/24",
+      "value": "190",
+      "fingerprint": "bc9d4e6c86102fd6cd6ccab8bcce3c6b7e2ef85813dac809144947da12a11785",
+      "classification": "standard",
+      "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
+      "unit": "ns",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-bank_refresh_recovery-minimum_ns_by_channel_gibit-24"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/bank_refresh_recovery/minimum_ns_by_channel_gibit/24/@key",
+      "value": "24",
+      "fingerprint": "7900909b5e7135f42c85806dc1cf2073e9135965980e1f730fdb2e61c927af78",
+      "classification": "standard",
+      "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
+      "unit": "Gib",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-bank_refresh_recovery-minimum_ns_by_channel_gibit-24-@key"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/bank_refresh_recovery/minimum_ns_by_channel_gibit/32",
+      "value": "190",
+      "fingerprint": "c5dbcd02e3aed21720829bab12fbe10aeb2d24575878b1f1d8a880bc4654ec5b",
+      "classification": "standard",
+      "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
+      "unit": "ns",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-bank_refresh_recovery-minimum_ns_by_channel_gibit-32"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/lpddr5x/bank_refresh_recovery/minimum_ns_by_channel_gibit/32/@key",
+      "value": "32",
+      "fingerprint": "f461b8da39a8b3147a222fdc995165788a4dded8c9086a5060285a3555478082",
+      "classification": "standard",
+      "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
+      "unit": "Gib",
+      "basis": "Table 240 \u2014 Refresh requirement parameters for BG mode or 16-bank mode",
+      "source": {
+        "document": "jedec-jesd209-5c-lpddr-bg-timing",
+        "claim": "lpddr5x-bank_refresh_recovery-minimum_ns_by_channel_gibit-32-@key"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/ddr5/minimum_ns/tRCD_read",
+      "scope": "DDR5-6400B default non-optional timing",
+      "unit": "ns",
+      "basis": "Table 475 \u2014 DDR5-6400 Speed Bins and Operations",
+      "classification": "standard",
+      "fingerprint": "356b5bcda7ef9dd33f9d5a4ef5a57a907c16303b88d19a4f06184b99b6c6779a",
+      "value": "16.224",
+      "source": {
+        "document": "jedec-jesd79-5-ddr5-6400b",
+        "claim": "minimum_ns-tRCD_read"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/ddr5/minimum_ns/tRCD_write",
+      "scope": "DDR5-6400B default non-optional timing",
+      "unit": "ns",
+      "basis": "Table 475 \u2014 DDR5-6400 Speed Bins and Operations",
+      "classification": "standard",
+      "fingerprint": "6c3456ebb2c3d1bce01b0fd096feae760c0740fd7c5bad10105161c65ff2c634",
+      "value": "16.224",
+      "source": {
+        "document": "jedec-jesd79-5-ddr5-6400b",
+        "claim": "minimum_ns-tRCD_write"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/ddr5/minimum_ns/tRP",
+      "scope": "DDR5-6400B default non-optional timing",
+      "unit": "ns",
+      "basis": "Table 475 \u2014 DDR5-6400 Speed Bins and Operations",
+      "classification": "standard",
+      "fingerprint": "03bf2f9a3aeac1b013d112fc1b38726fcbb7818b1eb856cb4dc49698bd377fdb",
+      "value": "16.224",
+      "source": {
+        "document": "jedec-jesd79-5-ddr5-6400b",
+        "claim": "minimum_ns-tRP"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/ddr5/minimum_ns/tRAS",
+      "scope": "DDR5-6400B default non-optional timing",
+      "unit": "ns",
+      "basis": "Table 475 \u2014 DDR5-6400 Speed Bins and Operations",
+      "classification": "standard",
+      "fingerprint": "31e2a08156dd358debcbcbefbab8c038352dee815401cc48b1b47d80a655270d",
+      "value": "32",
+      "source": {
+        "document": "jedec-jesd79-5-ddr5-6400b",
+        "claim": "minimum_ns-tRAS"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/ddr5/minimum_cycles/tRCD_read",
+      "scope": "DDR5-6400B default non-optional timing",
+      "unit": "CK",
+      "basis": "Table 475 \u2014 DDR5-6400 Speed Bins and Operations",
+      "classification": "standard",
+      "fingerprint": "cd50adefe3407bd0831fec522dde5fd014604ef68c9cbba17c6919ba2150bec8",
+      "value": "52",
+      "source": {
+        "document": "jedec-jesd79-5-ddr5-6400b",
+        "claim": "minimum_cycles-tRCD_read"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/ddr5/minimum_cycles/tRCD_write",
+      "scope": "DDR5-6400B default non-optional timing",
+      "unit": "CK",
+      "basis": "Table 475 \u2014 DDR5-6400 Speed Bins and Operations",
+      "classification": "standard",
+      "fingerprint": "1919c10268adffc454c0fef1995eb7c8caff8f6bdb75c3c19bf306a2fed8dd76",
+      "value": "52",
+      "source": {
+        "document": "jedec-jesd79-5-ddr5-6400b",
+        "claim": "minimum_cycles-tRCD_write"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/ddr5/minimum_cycles/tRP",
+      "scope": "DDR5-6400B default non-optional timing",
+      "unit": "CK",
+      "basis": "Table 475 \u2014 DDR5-6400 Speed Bins and Operations",
+      "classification": "standard",
+      "fingerprint": "f66cd2305392e2b469714da606ad4ac6402e03a6f6e5e563594d626743ab6115",
+      "value": "52",
+      "source": {
+        "document": "jedec-jesd79-5-ddr5-6400b",
+        "claim": "minimum_cycles-tRP"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/ddr5/interface/tCL",
+      "scope": "DDR5-6400B default non-optional timing",
+      "unit": "CK",
+      "basis": "Table 475 \u2014 DDR5-6400 Speed Bins and Operations",
+      "classification": "standard",
+      "fingerprint": "269923eda9d39d3bd67913df421f8431672239a27c6aa82b6024c9b214f717ca",
+      "value": "52",
+      "source": {
+        "document": "jedec-jesd79-5-ddr5-6400b",
+        "claim": "interface-tCL"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/ddr5/interface/tCWL",
+      "scope": "DDR5-6400B default non-optional timing",
+      "unit": "CK",
+      "basis": "Table 475 \u2014 DDR5-6400 Speed Bins and Operations",
+      "classification": "standard",
+      "fingerprint": "8de60287d7a5f7e30af9daf0879e6ca70b0833dd4a0538ceaaa0cc2342304161",
+      "value": "50",
+      "source": {
+        "document": "jedec-jesd79-5-ddr5-6400b",
+        "claim": "interface-tCWL"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/ddr5/minimum_ns/tRFC_all",
+      "scope": "16 Gib DDR5 normal all-bank refresh",
+      "unit": "ns",
+      "basis": "Table 282 \u2014 tRFC Parameters by Device Density",
+      "classification": "standard",
+      "fingerprint": "d0ea25f3c21bb0ec0a72c06179673b2d1c08b4da06b9675a47a21c5eaa2bfdd2",
+      "value": "295",
+      "source": {
+        "document": "jedec-jesd79-5-ddr5-6400b",
+        "claim": "minimum_ns-tRFC_all"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/fabric_timing.yaml",
+      "key": "/document/0/ddr5/interface/tREFI_ns",
+      "scope": "DDR5 normal all-bank refresh at no more than 85 C",
+      "unit": "ns",
+      "basis": "Table 281 \u2014 tREFI Parameters for REFab and REFsb Commands",
+      "classification": "standard",
+      "fingerprint": "d15604ec866437fb7d74ec92795d2842e50d8f80bf6caf6a74698e1d349960ef",
+      "value": "3900",
+      "source": {
+        "document": "jedec-jesd79-5-ddr5-6400b",
+        "claim": "interface-tREFI_ns"
+      }
+    },
+    {
+      "path": "noblewoods/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
+      "key": "/document/0/meta/datasheet_peaks/4/value",
+      "scope": "A100 SXM4 80GB",
+      "unit": "TOPS",
+      "basis": "Table 1. NVIDIA A100 Tensor Core GPU Performance Specs",
+      "classification": "product_baseline",
+      "fingerprint": "2a22d33e3867d82aded7eaad6435a13bd174639ae62ce7634e95920da5181e6d",
+      "value": "1248",
+      "source": {
+        "document": "a100-ampere-int4-peak",
+        "claim": "int4"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+      "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD0/VDD1",
+      "fingerprint": "8d55df5a8da100c5d01062c25e59c19338569ab048e8d206a5c837845ec6149d",
+      "value": "2.8",
+      "classification": "product_baseline",
+      "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
+      "unit": "mA",
+      "basis": "Single die datasheet WT column in IDD Table 9.",
+      "source": {
+        "document": "micron-y31m-lpddr5-rev-a",
+        "claim": "IDD01"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+      "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD0/VDD2H",
+      "fingerprint": "3663178bf6a0a07b754c144767282b7f7a63eafde96969a8cae3356f8d4b3a80",
+      "value": "32",
+      "classification": "product_baseline",
+      "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
+      "unit": "mA",
+      "basis": "Single die datasheet WT column in IDD Table 9.",
+      "source": {
+        "document": "micron-y31m-lpddr5-rev-a",
+        "claim": "IDD02H"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+      "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD0/VDD2L",
+      "fingerprint": "577d700ff151dfb195bec597dc25bf017f5dcc581695b7775e200c0d93c09c36",
+      "value": "0.25",
+      "classification": "product_baseline",
+      "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
+      "unit": "mA",
+      "basis": "Single die datasheet WT column in IDD Table 9.",
+      "source": {
+        "document": "micron-y31m-lpddr5-rev-a",
+        "claim": "IDD02L"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+      "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD0/VDDQ",
+      "fingerprint": "d36240a0c4f6196d69b2cff7a42de137fe88a98bf80127c860fefa9a4759fa3f",
+      "value": "0.75",
+      "classification": "product_baseline",
+      "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
+      "unit": "mA",
+      "basis": "Single die datasheet WT column in IDD Table 9.",
+      "source": {
+        "document": "micron-y31m-lpddr5-rev-a",
+        "claim": "IDD0Q"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+      "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD2N/VDD1",
+      "fingerprint": "b66e886aafb42980716d64cdee90ae3a86cec9cee55ba27a7fbc105f1c6e0abb",
+      "value": "1.2",
+      "classification": "product_baseline",
+      "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
+      "unit": "mA",
+      "basis": "Single die datasheet WT column in IDD Table 9.",
+      "source": {
+        "document": "micron-y31m-lpddr5-rev-a",
+        "claim": "IDD2N1"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+      "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD2N/VDD2H",
+      "fingerprint": "e003567f510928813625f6b67508b3f2126f9071b70615695f30ecb5be59f775",
+      "value": "16",
+      "classification": "product_baseline",
+      "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
+      "unit": "mA",
+      "basis": "Single die datasheet WT column in IDD Table 9.",
+      "source": {
+        "document": "micron-y31m-lpddr5-rev-a",
+        "claim": "IDD2N2H"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+      "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD2N/VDD2L",
+      "fingerprint": "06348b847f5e7737b4037375d5cb635e8dcdf42ec7f93690cf4dd8542a77815f",
+      "value": "0.25",
+      "classification": "product_baseline",
+      "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
+      "unit": "mA",
+      "basis": "Single die datasheet WT column in IDD Table 9.",
+      "source": {
+        "document": "micron-y31m-lpddr5-rev-a",
+        "claim": "IDD2N2L"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+      "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD2N/VDDQ",
+      "fingerprint": "a754c057ee4ce53e962d2a39e096ce4be35a4d1d52337a16e22514f591cdc0ee",
+      "value": "0.75",
+      "classification": "product_baseline",
+      "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
+      "unit": "mA",
+      "basis": "Single die datasheet WT column in IDD Table 9.",
+      "source": {
+        "document": "micron-y31m-lpddr5-rev-a",
+        "claim": "IDD2NQ"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+      "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD3N/VDD1",
+      "fingerprint": "393c32ada6e1acbbb92a91104cdbff474dbeaa05dadead075421d6addd5b42b7",
+      "value": "1.6",
+      "classification": "product_baseline",
+      "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
+      "unit": "mA",
+      "basis": "Single die datasheet WT column in IDD Table 9.",
+      "source": {
+        "document": "micron-y31m-lpddr5-rev-a",
+        "claim": "IDD3N1"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+      "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD3N/VDD2H",
+      "fingerprint": "17b9a2a3b4d1bfb21f79f9c5e4c9ad99561c870bc5320e5fdcdfcc026639af64",
+      "value": "23",
+      "classification": "product_baseline",
+      "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
+      "unit": "mA",
+      "basis": "Single die datasheet WT column in IDD Table 9.",
+      "source": {
+        "document": "micron-y31m-lpddr5-rev-a",
+        "claim": "IDD3N2H"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+      "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD3N/VDD2L",
+      "fingerprint": "aef0fe8d3c2bfeffefa4d1e35954626e93fa0f749666844c4a4a62aad3da6693",
+      "value": "0.25",
+      "classification": "product_baseline",
+      "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
+      "unit": "mA",
+      "basis": "Single die datasheet WT column in IDD Table 9.",
+      "source": {
+        "document": "micron-y31m-lpddr5-rev-a",
+        "claim": "IDD3N2L"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+      "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD3N/VDDQ",
+      "fingerprint": "f4d3b9644925de140869b3a747e97d71ad9e76633974fc3226e4b11713cba2ae",
+      "value": "0.75",
+      "classification": "product_baseline",
+      "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
+      "unit": "mA",
+      "basis": "Single die datasheet WT column in IDD Table 9.",
+      "source": {
+        "document": "micron-y31m-lpddr5-rev-a",
+        "claim": "IDD3NQ"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+      "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD4R/VDD1",
+      "fingerprint": "9f4d7603d5f6d52df6a52154d8a6c6c6cc4b3ef5b41f2573b462cdbe0c7841aa",
+      "value": "7.1",
+      "classification": "product_baseline",
+      "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
+      "unit": "mA",
+      "basis": "Single die datasheet WT column in IDD Table 9.",
+      "source": {
+        "document": "micron-y31m-lpddr5-rev-a",
+        "claim": "IDD4R1"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+      "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD4R/VDD2H",
+      "fingerprint": "7f51bee603b4dd5b8be407b390baf66f0e5309d90e1ec98e27b295f097694812",
+      "value": "360",
+      "classification": "product_baseline",
+      "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
+      "unit": "mA",
+      "basis": "Single die datasheet WT column in IDD Table 9.",
+      "source": {
+        "document": "micron-y31m-lpddr5-rev-a",
+        "claim": "IDD4R2H"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+      "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD4R/VDD2L",
+      "fingerprint": "258e7d4784ba73757b57879e81d82770d703be56dd72933f89f4e119fc2c82f6",
+      "value": "0.25",
+      "classification": "product_baseline",
+      "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
+      "unit": "mA",
+      "basis": "Single die datasheet WT column in IDD Table 9.",
+      "source": {
+        "document": "micron-y31m-lpddr5-rev-a",
+        "claim": "IDD4R2L"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+      "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD4R/VDDQ",
+      "fingerprint": "ac19c24a3cee493fd35e1cf0773fb1e609598746edd709eb53337f378a61b66c",
+      "value": "105.78",
+      "classification": "product_baseline",
+      "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
+      "unit": "mA",
+      "basis": "Single die datasheet WT column in IDD Table 9.",
+      "source": {
+        "document": "micron-y31m-lpddr5-rev-a",
+        "claim": "IDD4RQ"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+      "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD4W/VDD1",
+      "fingerprint": "b9b3411d094035450abc61e5e5e6cccfbc406e88cf232f695cbfd7cc5ccae187",
+      "value": "6.1",
+      "classification": "product_baseline",
+      "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
+      "unit": "mA",
+      "basis": "Single die datasheet WT column in IDD Table 9.",
+      "source": {
+        "document": "micron-y31m-lpddr5-rev-a",
+        "claim": "IDD4W1"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+      "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD4W/VDD2H",
+      "fingerprint": "61f505689403787d5cd84ad73bf8e52f4abf8ab50036206c5d20a0e87ffe9fe9",
+      "value": "280",
+      "classification": "product_baseline",
+      "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
+      "unit": "mA",
+      "basis": "Single die datasheet WT column in IDD Table 9.",
+      "source": {
+        "document": "micron-y31m-lpddr5-rev-a",
+        "claim": "IDD4W2H"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+      "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD4W/VDD2L",
+      "fingerprint": "07218ebaaa86df433ce182b46e12715fcff4b13c5103bad01690875a8835d3fe",
+      "value": "0.25",
+      "classification": "product_baseline",
+      "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
+      "unit": "mA",
+      "basis": "Single die datasheet WT column in IDD Table 9.",
+      "source": {
+        "document": "micron-y31m-lpddr5-rev-a",
+        "claim": "IDD4W2L"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+      "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD4W/VDDQ",
+      "fingerprint": "a40ee39398b256ef5864a03fb5688aaad89aa63252efa0effe0cc97995547430",
+      "value": "0.75",
+      "classification": "product_baseline",
+      "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
+      "unit": "mA",
+      "basis": "Single die datasheet WT column in IDD Table 9.",
+      "source": {
+        "document": "micron-y31m-lpddr5-rev-a",
+        "claim": "IDD4WQ"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+      "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD5/VDD1",
+      "fingerprint": "fef356e311ea67801aa1347cda6680645fc6970b8e4f10a4f3631f27a5790ce7",
+      "value": "20",
+      "classification": "product_baseline",
+      "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
+      "unit": "mA",
+      "basis": "Single die datasheet WT column in IDD Table 9.",
+      "source": {
+        "document": "micron-y31m-lpddr5-rev-a",
+        "claim": "IDD51"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+      "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD5/VDD2H",
+      "fingerprint": "f31dad50137a8f1033b61263d8d29d5cc5f3fd9303723a6db6a29b27887e4373",
+      "value": "160",
+      "classification": "product_baseline",
+      "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
+      "unit": "mA",
+      "basis": "Single die datasheet WT column in IDD Table 9.",
+      "source": {
+        "document": "micron-y31m-lpddr5-rev-a",
+        "claim": "IDD52H"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+      "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD5/VDD2L",
+      "fingerprint": "8390505de47963bc923f566043dc39a47584e6ea133feb31cabd800270e7a11a",
+      "value": "0.25",
+      "classification": "product_baseline",
+      "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
+      "unit": "mA",
+      "basis": "Single die datasheet WT column in IDD Table 9.",
+      "source": {
+        "document": "micron-y31m-lpddr5-rev-a",
+        "claim": "IDD52L"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+      "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD5/VDDQ",
+      "fingerprint": "b0e7ad813fb3313e3d2e664a6b5c54d4b6705e939eb4b650f6b9768f896f658c",
+      "value": "0.75",
+      "classification": "product_baseline",
+      "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
+      "unit": "mA",
+      "basis": "Single die datasheet WT column in IDD Table 9.",
+      "source": {
+        "document": "micron-y31m-lpddr5-rev-a",
+        "claim": "IDD5Q"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+      "key": "/document/0/micron_y31m_lpddr5/rails_v/VDD1",
+      "fingerprint": "923ef1d65c48160147b87b642bc32bef11fed14fca737a6e391b5aa7c3596570",
+      "value": "1.8",
+      "classification": "product_baseline",
+      "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
+      "unit": "V",
+      "basis": "Nominal supply in Micron Y31M LPDDR5 SDRAM Rev A, page 1.",
+      "source": {
+        "document": "micron-y31m-lpddr5-rev-a",
+        "claim": "VDD1-nominal"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+      "key": "/document/0/micron_y31m_lpddr5/rails_v/VDD2H",
+      "fingerprint": "8424f78d97edb792c2359908b976ea04e1f5e972e2c3bb9bfd1c473c48b6b183",
+      "value": "1.05",
+      "classification": "product_baseline",
+      "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
+      "unit": "V",
+      "basis": "Nominal supply in Micron Y31M LPDDR5 SDRAM Rev A, page 1.",
+      "source": {
+        "document": "micron-y31m-lpddr5-rev-a",
+        "claim": "VDD2H-nominal"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+      "key": "/document/0/micron_y31m_lpddr5/rails_v/VDD2L",
+      "fingerprint": "69169210786b525ed969bd1ff5f5ab090f5c8caaf317cd7e1e0aff4804846ca1",
+      "value": "0.9",
+      "classification": "product_baseline",
+      "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
+      "unit": "V",
+      "basis": "Nominal supply in Micron Y31M LPDDR5 SDRAM Rev A, page 1.",
+      "source": {
+        "document": "micron-y31m-lpddr5-rev-a",
+        "claim": "VDD2L-nominal"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+      "key": "/document/0/micron_y31m_lpddr5/rails_v/VDDQ",
+      "fingerprint": "702e15cadbdd5477439d0153c2f164f341c29b19f08e46ca127afbd897bef0eb",
+      "value": "0.5",
+      "classification": "product_baseline",
+      "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
+      "unit": "V",
+      "basis": "Nominal supply in Micron Y31M LPDDR5 SDRAM Rev A, page 1.",
+      "source": {
+        "document": "micron-y31m-lpddr5-rev-a",
+        "claim": "VDDQ-nominal"
+      }
+    },
+    {
+      "path": "noblewoods/backends/ramulator_data/lpddr5x.json",
+      "key": "/definition/retime_mtps",
+      "fingerprint": "c1a573957643aeeed76a2d43f484f4fe9b2f520b78a48eb15636e91a1ada7ce7",
+      "value": "8533",
+      "scope": "Micron Y52Q LPDDR5X, 8 Gb per x16 channel, WT",
+      "unit": "MT/s",
+      "basis": "Data rate used to retime the simulation. Timing values stay extrapolated.",
+      "classification": "product_baseline",
+      "source": {
+        "document": "micron-y52q-lpddr5x-wt",
+        "claim": "definition-retime_mtps"
+      }
+    },
+    {
+      "path": "noblewoods/backends/ramulator_data/lpddr5x.json",
+      "key": "/resolved_timing/rate",
+      "fingerprint": "85ab693e5c18317f5ff37e6c89638de9791eb26caac4d91eb4ce135efa3c45ff",
+      "value": "8533",
+      "scope": "Micron Y52Q LPDDR5X, 8 Gb per x16 channel, WT",
+      "unit": "MT/s",
+      "basis": "Configured pin data rate for the simulated channel.",
+      "classification": "product_baseline",
+      "source": {
+        "document": "micron-y52q-lpddr5x-wt",
+        "claim": "resolved_timing-rate"
+      }
+    },
+    {
+      "path": "noblewoods/backends/ramulator_data/lpddr5x.json",
+      "key": "/resolved_org/dq",
+      "fingerprint": "6421a8de4c0378cf6140cc912d88736813f8681404835fb3805e1f80e442bf6b",
+      "value": "16",
+      "scope": "Micron Y52Q LPDDR5X, 8 Gb per x16 channel, WT",
+      "unit": "bits",
+      "basis": "Data width of the datasheet x16 channel mode.",
+      "classification": "product_baseline",
+      "source": {
+        "document": "micron-y52q-lpddr5x-wt",
+        "claim": "resolved_org-dq"
+      }
+    },
+    {
+      "path": "noblewoods/backends/ramulator_data/lpddr5x.json",
+      "key": "/resolved_org/channel_width",
+      "fingerprint": "4f91f9ec797e228147cbf6899207dccaec27705ece77422325ddd44c0a1dbda1",
+      "value": "16",
+      "scope": "Micron Y52Q LPDDR5X, 8 Gb per x16 channel, WT",
+      "unit": "bits",
+      "basis": "Simulated channel width matching the datasheet x16 mode.",
+      "classification": "product_baseline",
+      "source": {
+        "document": "micron-y52q-lpddr5x-wt",
+        "claim": "resolved_org-channel_width"
+      }
+    },
+    {
+      "path": "noblewoods/backends/ramulator_data/lpddr5x.json",
+      "key": "/channel_width_bits",
+      "fingerprint": "46687962d0a29045c8e8d389ae26987510fa9df103c5fd43d62b93f39cd5b114",
+      "value": "16",
+      "scope": "Micron Y52Q LPDDR5X, 8 Gb per x16 channel, WT",
+      "unit": "bits",
+      "basis": "Channel width used in the per-channel transfer calculation.",
+      "classification": "product_baseline",
+      "source": {
+        "document": "micron-y52q-lpddr5x-wt",
+        "claim": "channel_width_bits"
+      }
+    },
+    {
+      "path": "noblewoods/evaluate.py",
+      "key": "/body/46/value",
+      "fingerprint": "20393912d320dab5dc7d0a5b98526408397a4ee8f75e0b2e922952d9e79c5be3",
+      "value": "1e-12",
+      "classification": "standard",
+      "scope": "Decimal SI prefix conversion",
+      "basis": "Exact SI pico prefix multiplier.",
+      "unit": "J/pJ",
+      "source": {
+        "document": "bipm-si-prefixes",
+        "claim": "evaluate-PJ"
+      }
+    },
+    {
+      "path": "noblewoods/evaluate.py",
+      "key": "/body/47/value",
+      "fingerprint": "8eca13e6213d9f3acfba47cf6a238f04841f772a8992aa427c778e335cb1b6c2",
+      "value": "1e-09",
+      "classification": "standard",
+      "scope": "Decimal SI prefix conversion",
+      "basis": "Exact SI nano prefix multiplier.",
+      "unit": "s/ns",
+      "source": {
+        "document": "bipm-si-prefixes",
+        "claim": "evaluate-NS"
+      }
+    },
+    {
+      "path": "noblewoods/evaluate.py",
+      "key": "/body/48/value",
+      "fingerprint": "918c852e32eb601424ba9f165a039a608e6bcf3c6824d790a5c141d6696c79f3",
+      "value": "1e-06",
+      "classification": "standard",
+      "scope": "Decimal SI prefix conversion",
+      "basis": "Exact SI micro prefix multiplier.",
+      "unit": "s/\u00b5s",
+      "source": {
+        "document": "bipm-si-prefixes",
+        "claim": "evaluate-US"
+      }
+    },
+    {
+      "path": "noblewoods/evaluate.py",
+      "key": "/body/49/value",
+      "fingerprint": "7abe47bbc47b2aab5723ef2523d8db3cd2afa779d04ba1c598b041e312a290b0",
+      "value": "1000000000.0",
+      "classification": "standard",
+      "scope": "Decimal SI prefix conversion",
+      "basis": "Exact SI giga prefix multiplier.",
+      "unit": "Hz/GHz",
+      "source": {
+        "document": "bipm-si-prefixes",
+        "claim": "evaluate-HZ_PER_GHZ"
+      }
+    },
+    {
+      "path": "noblewoods/evaluate.py",
+      "key": "/body/50/value",
+      "fingerprint": "7acfa8651f5082851485e673b5fdb8f98f16076b03ee9a0807720a66874ff0b7",
+      "value": "1000000000.0",
+      "classification": "standard",
+      "scope": "Decimal SI prefix conversion",
+      "basis": "Exact SI giga prefix multiplier.",
+      "unit": "(B/s)/(GB/s)",
+      "source": {
+        "document": "bipm-si-prefixes",
+        "claim": "evaluate-GBS"
+      }
+    },
+    {
+      "path": "noblewoods/backends/builtin.py",
+      "key": "/body/12/value",
+      "fingerprint": "77b573dbe48b8b838e4ef563e05ba9fdd4f267d4130de6f0f11b3eba131cb63e",
+      "value": "1e-12",
+      "classification": "standard",
+      "scope": "Decimal SI prefix conversion",
+      "basis": "Exact SI pico prefix multiplier.",
+      "unit": "J/pJ",
+      "source": {
+        "document": "bipm-si-prefixes",
+        "claim": "builtin-PJ"
+      }
+    },
+    {
+      "path": "noblewoods/backends/builtin.py",
+      "key": "/body/13/value",
+      "fingerprint": "a57eb8a7f7e75ef2b40911ca78d979e26963ad2fbf8e7c0a1d5e89edf0710eac",
+      "value": "1e-06",
+      "classification": "standard",
+      "scope": "Decimal SI prefix conversion",
+      "basis": "Exact SI micro prefix multiplier.",
+      "unit": "s/\u00b5s",
+      "source": {
+        "document": "bipm-si-prefixes",
+        "claim": "builtin-US"
+      }
+    },
+    {
+      "path": "noblewoods/backends/builtin.py",
+      "key": "/body/14/value",
+      "fingerprint": "e1f2c75f8b73e347de68fa626d54ac299aff33c8abc7713c3a5a7382e2353b3f",
+      "value": "1000000000.0",
+      "classification": "standard",
+      "scope": "Decimal SI prefix conversion",
+      "basis": "Exact SI giga prefix multiplier.",
+      "unit": "Hz/GHz",
+      "source": {
+        "document": "bipm-si-prefixes",
+        "claim": "builtin-HZ_PER_GHZ"
+      }
+    },
+    {
+      "path": "noblewoods/mappers/base.py",
+      "key": "/body/14/value",
+      "fingerprint": "af1797f87d1a072fc59e6d6689dab198ffb195fcc325f615a070cb808da313e0",
+      "value": "1e-12",
+      "classification": "standard",
+      "scope": "Decimal SI prefix conversion",
+      "basis": "Exact SI pico prefix multiplier.",
+      "unit": "J/pJ",
+      "source": {
+        "document": "bipm-si-prefixes",
+        "claim": "base-_PJ"
+      }
+    },
+    {
+      "path": "noblewoods/clock_domains.py",
+      "key": "/body/17/value",
+      "fingerprint": "36de52564ecfe22619406b5a0e62ae3618b501ab4a6548195838f429f683e235",
+      "value": "1000000000.0",
+      "classification": "standard",
+      "scope": "Decimal SI prefix conversion",
+      "basis": "Exact SI giga prefix multiplier.",
+      "unit": "Hz/GHz",
+      "source": {
+        "document": "bipm-si-prefixes",
+        "claim": "clock_domains-_HZ"
+      }
+    },
+    {
+      "path": "noblewoods/clock_domains.py",
+      "key": "/body/18/value",
+      "fingerprint": "003f430dd41187d81e497689c925770fe5a78ffc731aa9bbf4b2519c95eec4d1",
+      "value": "1e-12",
+      "classification": "standard",
+      "scope": "Decimal SI prefix conversion",
+      "basis": "Exact SI pico prefix multiplier.",
+      "unit": "s/ps",
+      "source": {
+        "document": "bipm-si-prefixes",
+        "claim": "clock_domains-_PS"
+      }
+    },
+    {
+      "path": "noblewoods/backends/ramulator_data/hbm3.json",
+      "key": "/definition/stack_channels",
+      "fingerprint": "19ad4334d958fec9aea7819e750546b646c24adac24de3875b1143410885a4c5",
+      "value": "16",
+      "classification": "standard",
+      "scope": "HBM3 channel and pseudo-channel organization",
+      "basis": "Selected channel organization following JEDEC JESD238A.",
+      "unit": "channels",
+      "source": {
+        "document": "jedec-jesd238a-hbm3-geometry",
+        "claim": "hbm3/definition/stack_channels"
+      }
+    },
+    {
+      "path": "noblewoods/backends/ramulator_data/hbm3.json",
+      "key": "/resolved_org/channel_width",
+      "fingerprint": "bda89dd04f3ceaf852107a7c1f07149c4738d985e43a1361fce71d93fa23e6a6",
+      "value": "64",
+      "classification": "standard",
+      "scope": "HBM3 channel and pseudo-channel organization",
+      "basis": "Selected channel organization following JEDEC JESD238A.",
+      "unit": "bits",
+      "source": {
+        "document": "jedec-jesd238a-hbm3-geometry",
+        "claim": "hbm3/resolved_org/channel_width"
+      }
+    },
+    {
+      "path": "noblewoods/backends/ramulator_data/hbm3.json",
+      "key": "/channel_width_bits",
+      "fingerprint": "3fdd444b96c2f3fa62cae9a5c1084ad8f2ee49c63181a38dd1e3ac160c7dd65d",
+      "value": "64",
+      "classification": "standard",
+      "scope": "HBM3 channel and pseudo-channel organization",
+      "basis": "Selected channel organization following JEDEC JESD238A.",
+      "unit": "bits",
+      "source": {
+        "document": "jedec-jesd238a-hbm3-geometry",
+        "claim": "hbm3/channel_width_bits"
+      }
+    },
+    {
+      "path": "noblewoods/backends/ramulator_data/hbm3.json",
+      "key": "/resolved_org/pseudochannel",
+      "fingerprint": "791c57ba58d255d0eb88213c947837bd5c04650808f0b352bec190ca30a0d116",
+      "value": "2",
+      "classification": "standard",
+      "scope": "HBM3 channel and pseudo-channel organization",
+      "basis": "Selected channel organization following JEDEC JESD238A.",
+      "unit": "channels",
+      "source": {
+        "document": "jedec-jesd238a-hbm3-geometry",
+        "claim": "hbm3/resolved_org/pseudochannel"
+      }
+    },
+    {
+      "path": "noblewoods/backends/ramulator_data/hbm3.json",
+      "key": "/resolved_org/dq",
+      "fingerprint": "b44ba8a8dec47d609f73246d10a76cbe06257d4d43a7d42d9885dd065c2503dd",
+      "value": "32",
+      "classification": "standard",
+      "scope": "HBM3 channel and pseudo-channel organization",
+      "basis": "Selected channel organization following JEDEC JESD238A.",
+      "unit": "bits",
+      "source": {
+        "document": "jedec-jesd238a-hbm3-geometry",
+        "claim": "hbm3/resolved_org/dq"
+      }
+    },
+    {
+      "path": "noblewoods/presets/fabric/catalog.yaml",
+      "key": "/document/0/memory/hbm3_8high/organization/channels_per_instance",
+      "fingerprint": "b9fd3a29688f2c9bd4340af5454590ef2fbe5bc4f3f91f7d60c9ea7b840192c2",
+      "value": "16",
+      "classification": "standard",
+      "scope": "HBM3 channel and pseudo-channel organization",
+      "basis": "Selected channel organization following JEDEC JESD238A.",
+      "unit": "channels",
+      "source": {
+        "document": "jedec-jesd238a-hbm3-geometry",
+        "claim": "catalog/document/0/memory/hbm3_8high/organization/channels_per_instance"
+      }
+    },
+    {
+      "path": "noblewoods/presets/fabric/catalog.yaml",
+      "key": "/document/0/memory/hbm3_8high/organization/dq_bits_per_channel",
+      "fingerprint": "3cc03825a37b5cbfa5f3f75737e014efdfe36c1541ac722591541d8e451df06d",
+      "value": "64",
+      "classification": "standard",
+      "scope": "HBM3 channel and pseudo-channel organization",
+      "basis": "Selected channel organization following JEDEC JESD238A.",
+      "unit": "bits",
+      "source": {
+        "document": "jedec-jesd238a-hbm3-geometry",
+        "claim": "catalog/document/0/memory/hbm3_8high/organization/dq_bits_per_channel"
+      }
+    },
+    {
+      "path": "noblewoods/presets/fabric/catalog.yaml",
+      "key": "/document/0/memory/hbm3_24gib_8high/organization/channels_per_instance",
+      "fingerprint": "cf594547f2f3359961efdbf887cc0c6bdc4cc46ef28f974667c1e0f2cfd3a9fe",
+      "value": "16",
+      "classification": "standard",
+      "scope": "HBM3 channel and pseudo-channel organization",
+      "basis": "Selected channel organization following JEDEC JESD238A.",
+      "unit": "channels",
+      "source": {
+        "document": "jedec-jesd238a-hbm3-geometry",
+        "claim": "catalog/document/0/memory/hbm3_24gib_8high/organization/channels_per_instance"
+      }
+    },
+    {
+      "path": "noblewoods/presets/fabric/catalog.yaml",
+      "key": "/document/0/memory/hbm3_24gib_8high/organization/dq_bits_per_channel",
+      "fingerprint": "ecf541dcff8d8b31da71ad6f3ecdd85e641f659fca012c406c632284aa4c7805",
+      "value": "64",
+      "classification": "standard",
+      "scope": "HBM3 channel and pseudo-channel organization",
+      "basis": "Selected channel organization following JEDEC JESD238A.",
+      "unit": "bits",
+      "source": {
+        "document": "jedec-jesd238a-hbm3-geometry",
+        "claim": "catalog/document/0/memory/hbm3_24gib_8high/organization/dq_bits_per_channel"
+      }
+    },
+    {
+      "path": "noblewoods/presets/fabric/catalog.yaml",
+      "key": "/document/0/memory/hbm3_12high/organization/channels_per_instance",
+      "fingerprint": "e81c0b7828e7d2823ca907f88db2ad0bb9abdb0e51a39e71a9cd604b4fbd09e6",
+      "value": "16",
+      "classification": "standard",
+      "scope": "HBM3 channel and pseudo-channel organization",
+      "basis": "Selected channel organization following JEDEC JESD238A.",
+      "unit": "channels",
+      "source": {
+        "document": "jedec-jesd238a-hbm3-geometry",
+        "claim": "catalog/document/0/memory/hbm3_12high/organization/channels_per_instance"
+      }
+    },
+    {
+      "path": "noblewoods/presets/fabric/catalog.yaml",
+      "key": "/document/0/memory/hbm3_12high/organization/dq_bits_per_channel",
+      "fingerprint": "8b3c070caf960537126af87cd0f9bd4a283f064a0072a35562bad39f3a1495ba",
+      "value": "64",
+      "classification": "standard",
+      "scope": "HBM3 channel and pseudo-channel organization",
+      "basis": "Selected channel organization following JEDEC JESD238A.",
+      "unit": "bits",
+      "source": {
+        "document": "jedec-jesd238a-hbm3-geometry",
+        "claim": "catalog/document/0/memory/hbm3_12high/organization/dq_bits_per_channel"
+      }
+    },
+    {
+      "path": "noblewoods/presets/fabric/catalog.yaml",
+      "key": "/document/0/memory/hbm3e_12high/organization/channels_per_instance",
+      "fingerprint": "aec01f9846ef7bc188f99e9a822ef120abaa1de2aa9803ae89f5a0610f8ee399",
+      "value": "16",
+      "classification": "standard",
+      "scope": "HBM3 channel and pseudo-channel organization",
+      "basis": "Selected channel organization following JEDEC JESD238A.",
+      "unit": "channels",
+      "source": {
+        "document": "jedec-jesd238a-hbm3-geometry",
+        "claim": "catalog/document/0/memory/hbm3e_12high/organization/channels_per_instance"
+      }
+    },
+    {
+      "path": "noblewoods/presets/fabric/catalog.yaml",
+      "key": "/document/0/memory/hbm3e_12high/organization/dq_bits_per_channel",
+      "fingerprint": "ec85c1996bf19821016a20f7079789259611357429041e7e8799478f19d0b24a",
+      "value": "64",
+      "classification": "standard",
+      "scope": "HBM3 channel and pseudo-channel organization",
+      "basis": "Selected channel organization following JEDEC JESD238A.",
+      "unit": "bits",
+      "source": {
+        "document": "jedec-jesd238a-hbm3-geometry",
+        "claim": "catalog/document/0/memory/hbm3e_12high/organization/dq_bits_per_channel"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/dram_timing.yaml",
+      "key": "/document/0/interface_geometries/hbm3_pseudochannel/fields/pseudochannels_per_channel",
+      "fingerprint": "2b268892a0569231e5ead8bc8a7fb6dd5be706a160fd30d3b78cdd4d9e3998d0",
+      "value": "2",
+      "classification": "standard",
+      "scope": "HBM3 channel and pseudo-channel organization",
+      "basis": "Selected channel organization following JEDEC JESD238A.",
+      "unit": "channels",
+      "source": {
+        "document": "jedec-jesd238a-hbm3-geometry",
+        "claim": "dram_timing/document/0/interface_geometries/hbm3_pseudochannel/fields/pseudochannels_per_channel"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/dram_timing.yaml",
+      "key": "/document/0/interface_geometries/hbm3_pseudochannel/fields/bits_per_pseudochannel",
+      "fingerprint": "bde950f2228234bf77179478eac8694b3ed78a3a8c2a6f312dd55c54d77986a0",
+      "value": "32",
+      "classification": "standard",
+      "scope": "HBM3 channel and pseudo-channel organization",
+      "basis": "Selected channel organization following JEDEC JESD238A.",
+      "unit": "bits",
+      "source": {
+        "document": "jedec-jesd238a-hbm3-geometry",
+        "claim": "dram_timing/document/0/interface_geometries/hbm3_pseudochannel/fields/bits_per_pseudochannel"
+      }
+    },
+    {
+      "path": "noblewoods/presets/memory/dram_timing.yaml",
+      "key": "/document/0/interface_geometries/hbm3_pseudochannel/fields/prefetch_beats",
+      "fingerprint": "a16bb770d00f7f798a9bac3d53cd147b5f9ca2df609724c2e25909218012da42",
+      "value": "8",
+      "classification": "standard",
+      "scope": "HBM3 channel and pseudo-channel organization",
+      "basis": "Selected channel organization following JEDEC JESD238A.",
+      "unit": "beats",
+      "source": {
+        "document": "jedec-jesd238a-hbm3-geometry",
+        "claim": "dram_timing/document/0/interface_geometries/hbm3_pseudochannel/fields/prefetch_beats"
+      }
+    },
+    {
+      "path": "noblewoods/presets/fabric/catalog.yaml",
+      "key": "/document/0/memory/hbm3_8high/organization/component_density_gib",
+      "fingerprint": "53d74021daf9e243ba97e2d25744a82a40de6c8063a4c318afda544e6e875e6f",
+      "value": "16",
+      "classification": "standard",
+      "scope": "HBM3 die density and stack height",
+      "basis": "Density code and stack height selected from JESD238A Table 4.",
+      "unit": "Gib",
+      "source": {
+        "document": "jedec-jesd238a-hbm3-geometry",
+        "claim": "catalog/document/0/memory/hbm3_8high/organization/component_density_gib"
+      }
+    },
+    {
+      "path": "noblewoods/presets/fabric/catalog.yaml",
+      "key": "/document/0/memory/hbm3_8high/organization/components_per_instance",
+      "fingerprint": "967529ff0f31151abab3222b5007213709bf1beed77fc917128bae9d2895d336",
+      "value": "8",
+      "classification": "standard",
+      "scope": "HBM3 die density and stack height",
+      "basis": "Density code and stack height selected from JESD238A Table 4.",
+      "unit": "dies",
+      "source": {
+        "document": "jedec-jesd238a-hbm3-geometry",
+        "claim": "catalog/document/0/memory/hbm3_8high/organization/components_per_instance"
+      }
+    },
+    {
+      "path": "noblewoods/presets/fabric/catalog.yaml",
+      "key": "/document/0/memory/hbm3_12high/organization/component_density_gib",
+      "fingerprint": "e081b80ad6487e9ddfd430ba9e17f2d72fef130eb406f8bac9aae48820cd5b74",
+      "value": "16",
+      "classification": "standard",
+      "scope": "HBM3 die density and stack height",
+      "basis": "Density code and stack height selected from JESD238A Table 4.",
+      "unit": "Gib",
+      "source": {
+        "document": "jedec-jesd238a-hbm3-geometry",
+        "claim": "catalog/document/0/memory/hbm3_12high/organization/component_density_gib"
+      }
+    },
+    {
+      "path": "noblewoods/presets/fabric/catalog.yaml",
+      "key": "/document/0/memory/hbm3_12high/organization/components_per_instance",
+      "fingerprint": "97f60ecec15408bcc224de94ab399fe3f025390552d2aa2e0862e70ca532073b",
+      "value": "12",
+      "classification": "standard",
+      "scope": "HBM3 die density and stack height",
+      "basis": "Density code and stack height selected from JESD238A Table 4.",
+      "unit": "dies",
+      "source": {
+        "document": "jedec-jesd238a-hbm3-geometry",
+        "claim": "catalog/document/0/memory/hbm3_12high/organization/components_per_instance"
+      }
+    },
+    {
+      "path": "noblewoods/presets/fabric/catalog.yaml",
+      "key": "/document/0/memory/hbm3_24gib_8high/organization/component_density_gib",
+      "fingerprint": "3d40433738756c35301a64619d00f6406d5709aa86ef2a7a0c04ae4d1536051c",
+      "value": "24",
+      "classification": "standard",
+      "scope": "HBM3 die density and stack height",
+      "basis": "Density code and stack height selected from JESD238A Table 4.",
+      "unit": "Gib",
+      "source": {
+        "document": "jedec-jesd238a-hbm3-geometry",
+        "claim": "catalog/document/0/memory/hbm3_24gib_8high/organization/component_density_gib"
+      }
+    },
+    {
+      "path": "noblewoods/presets/fabric/catalog.yaml",
+      "key": "/document/0/memory/hbm3_24gib_8high/organization/components_per_instance",
+      "fingerprint": "046faa7bc288748856b068add1fe93b34e193906540c848c6b1ce34a3fef92e4",
+      "value": "8",
+      "classification": "standard",
+      "scope": "HBM3 die density and stack height",
+      "basis": "Density code and stack height selected from JESD238A Table 4.",
+      "unit": "dies",
+      "source": {
+        "document": "jedec-jesd238a-hbm3-geometry",
+        "claim": "catalog/document/0/memory/hbm3_24gib_8high/organization/components_per_instance"
+      }
+    },
+    {
+      "path": "noblewoods/presets/fabric/catalog.yaml",
+      "key": "/document/0/memory/hbm3e_12high/organization/component_density_gib",
+      "fingerprint": "98deb2be34f26f9dd3020378bfdfbe8d7d216cd209acc2a1518dc310c083d530",
+      "value": "16",
+      "classification": "standard",
+      "scope": "HBM3 die density and stack height",
+      "basis": "Density code and stack height selected from JESD238A Table 4.",
+      "unit": "Gib",
+      "source": {
+        "document": "jedec-jesd238a-hbm3-geometry",
+        "claim": "catalog/document/0/memory/hbm3e_12high/organization/component_density_gib"
+      }
+    },
+    {
+      "path": "noblewoods/presets/fabric/catalog.yaml",
+      "key": "/document/0/memory/hbm3e_12high/organization/components_per_instance",
+      "fingerprint": "a43fc27b1106909a4d961e7d45c70b7f2a7147d5e6f04efbf61274a5302f25d6",
+      "value": "12",
+      "classification": "standard",
+      "scope": "HBM3 die density and stack height",
+      "basis": "Density code and stack height selected from JESD238A Table 4.",
+      "unit": "dies",
+      "source": {
+        "document": "jedec-jesd238a-hbm3-geometry",
+        "claim": "catalog/document/0/memory/hbm3e_12high/organization/components_per_instance"
+      }
+    },
+    {
+      "path": "noblewoods/backends/ramulator_data/hbm3.json",
+      "key": "/resolved_org/stack_height",
+      "fingerprint": "2a2a146fcff4a2ed3e00c10c02103a07cc335e4edab03cf7328381678e7aeaf8",
+      "value": "8",
+      "classification": "standard",
+      "scope": "HBM3 die density and stack height",
+      "basis": "Density code and stack height selected from JESD238A Table 4.",
+      "unit": "dies",
+      "source": {
+        "document": "jedec-jesd238a-hbm3-geometry",
+        "claim": "hbm3/resolved_org/stack_height"
+      }
+    }
+  ]
+}

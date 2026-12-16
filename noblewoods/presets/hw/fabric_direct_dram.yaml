@@ -3,6 +3,22 @@ name: fabric_direct_dram
 classification: exploratory
 source: 'Exploratory 45 nm logic die and wide parallel bonded DRAM. Jiang et al. demonstrate the architecture class. The device population, pad geometry and timing here are independent design choices. https://doi.org/10.1109/LSSC.2022.3171862'
 timing_pipeline: compact
+unpublished:
+  links.dram_attachment.leakage_w_per_lane:
+    source: https://doi.org/10.1109/LSSC.2022.3171862
+    scope: Full logic-side and DRAM-side standby per installed bonded lane. The architecture precedent supplies no matching idle rail characterization for this design.
+  links.dram_attachment.phy_clock_handoff:
+    source: https://doi.org/10.1109/LSSC.2022.3171862
+    scope: Receiving-clock handoff for command, write and read at the reference planes of this bonded attachment.
+  links.dram_attachment.phy_endpoint:
+    source: https://doi.org/10.1109/LSSC.2022.3171862
+    scope: Full bonded PHY endpoint timing for the design. The single-lane rail characterization uses an ideal strobe.
+  memory.dram.controller_physical_implementation:
+    source: https://doi.org/10.1109/LSSC.2022.3171862
+    scope: Physical implementation and timing qualification of the controller for this constructed logic die and bonded DRAM organization.
+  memory.dram.device_array_timing:
+    source: https://doi.org/10.1109/LSSC.2022.3171862
+    scope: Array activation, column access, precharge and refresh timing for the configured 8 GiB bonded DRAM device.
 logic:
   profile: banked_45nm
   array_count: 8
@@ -43,20 +59,98 @@ tiers:
   technology: bonded_dram
   attachment: hybrid_sedram
   host: logic
+  # The catalog's 1 GHz interface has a 1 ns cycle. The SeDRAM source above describes
+  # a separate device. Qualify logic-to-DRAM command/write and DRAM-to-logic read timing
+  # at the installed reference planes, including each receiving clock boundary.
   source: 'Design: installed physical memory instances per chip. Device capacity, payload rate and pin count come from
     the named memory technology.'
 system:
   packages: 4
   chips_per_package: 1
   between:
-    attachment: scaleup_board
+    attachment: scaleup_board_40g_kr4
+    endpoint_characterization:
+      actual_endpoint_latency_ns:
+        value: 38.4
+        basis: registered_design
+        source: '40GBASE-KR4 registered endpoint design and tagged cycle schedule in physical/openroad/ethernet/README.md.'
+        scope: >-
+          Hypothetical one-way design assuming a trained, equal-lane link at 10.3125 GBd with Clause 74 FEC disabled.
+          Three 6.4 ns registered stages at each endpoint. Serialization, channel flight,
+          client DMA and client tail are separate. Physical endpoint timing is unmeasured.
+      leakage_w_per_lane:
+        value: 0.020208285371359117
+        basis: paired_analog_idle
+        source: 'Direct-terminated 45 nm coded-idle pilot and rail-work reduction in physical/openroad/ethernet/README.md.'
+        scope: >-
+          Simulated nominal active idle at 27 °C for one direction and one paired TX/RX lane.
+          Five rails include the energized termination, data predriver, fixed-reference sampler,
+          reference and local clock leaf. Four lanes and 1056 decisions including fine repeats.
+          Complete PHY idle, routed channel and shared clock and digital power remain uncharacterized.
+      client_dma_latency_ns:
+        basis: ready_client_bridge
+        value: 2.0
+        source: 'Nangate45 OpenROAD routed characterization and RTL beat timing in physical/openroad/ethernet/README.md.'
+        scope: 'One 1 ns registered beat stage at each end of the one-way KR4 link, from DMA to TX packetization and
+          from RX frame release to DMA. Covers accepted-beat startup. Frame service, wire time and aggregate intake are separate.'
+      endpoint_bytes_per_s:
+        value: 64000000000
+        basis: ready_client_bridge
+        source: Nangate45 OpenROAD routed client bridge and RTL beat timing in physical/openroad/ethernet/README.md.
+        scope: >-
+          One independent full-duplex bridge per installed KR4 port, accepting one 64-byte beat each 1 ns
+          cycle per direction when ready (64 bytes / 1 ns = 64000000000 bytes/s). This is the
+          raw bridge intake capacity. Frame boundaries, wire framing and downstream memory or compute
+          service have separate timing.
+      client_tail_latency_ns:
+        value: 3.2
+        basis: xlgmii_transfer_budget
+        source: >-
+          IEEE Std 802.3-2015 §§81.1.3 and 81.1.6
+          (https://www.onetel.de/wp-content/uploads/2016/11/802.3-2015_SECTION6.pdf#page=101)
+          specify the 64-bit 40 Gb/s XLGMII.
+          One transfer takes 64 bits / (40 bits/ns) = 1.6 ns. The model budgets one
+          transfer period at each end for a total of 3.2 ns.
+        scope: >-
+          Nominal one-way allowance for two XLGMII transfer periods. Client
+          packetization, frame release and local delivery remain uncharacterized.
+          Frame serialization, PHY latency, flight and DMA startup are separate.
+      energy_pj_per_bit:
+        value: 0.36
+        basis: deenergized_termination
+        source: >-
+          IEEE Std 802.3-2012 §84.8.1
+          (https://www.my-wire.de/schnittstellenbeschreibung/ethernet.pdf#page=3515)
+          refers to §§72.7.1.2 and 72.7.1.4
+          (https://www.my-wire.de/schnittstellenbeschreibung/ethernet.pdf#page=2988)
+          for the 100 ohm test load and 1.2 V peak-to-peak alternating-pattern limit.
+          Ideal NRZ levels of +0.6 and -0.6 V dissipate 0.6^2 / 100 = 0.0036 W
+          per lane. Relative to a de-energized load, 0.0036 W / (10.3125 Gb/s
+          * 64/66) = 0.36 pJ per nominal MAC bit.
+        scope: >-
+          One-way matched termination dissipation at the IEEE test swing limit
+          on a lossless path. The coefficient includes 64b/66b line coding.
+          MAC framing energy, channel loss, internal TX and RX circuitry and
+          energized idle dissipation are outside this calculation. This test-load reference
+          is excluded from traffic pricing because the active-idle rails include termination.
+      activity:
+        value: 1.0
+        source: >-
+          Directly terminated 40G NRZ pilot stimulus, alternating 1010 on the
+          NRZ line with one bit per 10.3125 GBd symbol. Each consecutive
+          lane-bit pair has one toggle. This is the alternating test pattern
+          specified by IEEE Std 802.3-2012 §§84.8.1 and 72.7.1.4.
+        scope: >-
+          Per-lane bit-toggle fraction for the PMD test stimulus used by the
+          matched-load estimate. PCS-scrambled traffic and coded idle have
+          their own activity.
     host: logic
-    lanes: 8
-    lane_gbps: 45
+    lanes: 4
+    lane_gbps: 10
     links_per_chip: 2
     topology: ring
-    source: 'Design: count and payload rate of physical full-duplex lanes per port, and ports allocated to the declared
-      topology. Port PHY ceiling is checked against the named attachment.'
+    source: 'Design: IEEE 802.3 Clause 84 40GBASE-KR4 per port with Clause 82 PCS and optional FEC disabled.
+      Each physical lane signals at 10.3125 GBd with 10 Gb/s of MAC allocation. Port count follows the declared topology.'
   source: 'Design: package and rank counts for the homogeneous system. Each installed rank uses the specified physical
     die and memory topology.'
 thermal:

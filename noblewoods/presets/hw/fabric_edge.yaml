@@ -4,7 +4,6 @@ source: 'Design: a 45 nm logic die with sixteen independently installed x16 LPDD
 timing_pipeline: compact
 logic:
   profile: banked_45nm
-  exponential_issue: software_fp32
   array_count: 8
   source: 'Design: matrix array count allocated within the active 45 nm die area; Nangate45 switch, timing and area come
     from the logic profile.'
@@ -12,7 +11,7 @@ dies:
 - name: logic
   role: logic
   node: freepdk45
-  area_mm2: 400
+  area_mm2: 600
   source: 'Design: square 45 nm die area budget for matrix, local memory and controller routing. Outline applies per
     physical die.'
 tiers:
@@ -44,20 +43,151 @@ tiers:
   attachment: lpddr_board
   host: logic
   instances: 16
+  assumptions:
+    missing.links.lpddr_attachment.analog_phy_endpoint: >-
+      Installed host launch, capture, lane skew and jitter are not specified by
+      JEDEC JESD209-5C. Section 15.3 specifies DRAM pin timing and masks.
+    missing.links.lpddr_attachment.energy_pj_per_bit: >-
+      Installed PHY energy per bit is not specified by JEDEC JESD209-5C.
+      The write termination estimate covers receiver heat under stated pin
+      conditions. Digital controller and DRAM array work are accounted separately.
+    missing.links.lpddr_attachment.leakage_w_per_lane: >-
+      Powered PHY idle per lane is not specified by JEDEC JESD209-5C. Tables 408
+      and 410 bound high-impedance DQ pin leakage with termination disabled.
+    missing.links.lpddr_attachment.phy_and_protocol_endpoint: >-
+      Installed host endpoint latency, crossings and training are not specified
+      by JEDEC JESD209-5C. Its protocol phases and pin timing are at the device interface.
+    missing.memory.lpddr.controller_physical_implementation: >-
+      A routed host controller for the installed configuration is not specified by
+      JEDEC JESD209-5C. The LiteDRAM route applies to its characterized clock,
+      DRAM geometry and command timing.
+    dq_device_pin_timing: >-
+      Default (published standard, JEDEC JESD209-5C section 15.3, Table 462).
+      At 6400 Mb/s per pin in WCK high-frequency mode (MR18 OP[3] = 1),
+      the device write offset tWCK2DQI_HF is 0.300–0.700 ns and the device read
+      offset tWCK2DQO_HF is 0.650–1.600 ns. These offsets refer to the device
+      WCK/DQ pins. The write receiver mask at WCK 3200 MHz has minimum
+      widths tDIVW1 = 0.35 UI and tDIVW2 = 0.18 UI and minimum height
+      vDIVW = 100 mV centered on VrefDQ (JEDEC JESD209-5C Table 467).
+      Installed host PHY, board flight time and clock-domain crossings
+      require separate evidence.
+      https://www.uttc.com.tw/wp-content/uploads/2026/02/H58G56CK8BX146_Rev1.0-3.pdf#page=592
+    dq_pin_leakage_limit: >-
+      Default (published standard, JEDEC JESD209-5C Tables 408 and 410).
+      An LPDDR5 DQ pin in high impedance with ODT disabled has a 10 µA absolute
+      leakage limit when biased within VDDQ. At the first-range VDDQ maximum
+      of 0.57 V, the corresponding external pin bias power is at most 5.7 µW
+      per DQ pin, or 91.2 µW per x16 channel if all 16 pins are simultaneously
+      at that limit. This is an external bias bound. Powered idle draw
+      of the host and DRAM PHYs is not specified by JESD209-5C. The
+      installed idle state and its rail draw are uncharacterized for
+      this design.
+      https://www.jedec.org/document_search?search_api_views_fulltext=JESD209-5C
+    dq_termination_calibration: >-
+      Default (published standard, JEDEC JESD209-5C section 7.6.4.2.3,
+      Table 264 and Tables 470–471). The DRAM write DQ ODT nominal calibration
+      range is 40–240 Ω. At nominal DQ levels of 0 and 0.25 V, a high-bit
+      fraction of one half and 6.4 GT/s, the derived receiver termination
+      heat is 0.02035–0.12207 pJ per transferred DQ bit
+      (0.5 × (0.25 V)² / (R × 6.4 × 10⁹ transfers/s)), using a settled
+      resistive operating point. The read output calibration uses nominal
+      0.50 V VDDQ and 0.25 V VOH with host termination. The installed ODT
+      settings and full read and write endpoint energy are not specified
+      by JESD209-5C. Installed termination heat requires the selected
+      settings, and full endpoint energy requires driver, receiver,
+      clock and command/address rail work for the installed link.
+      The controller's digital energy ends at DFI and DRAM array energy
+      is accounted separately. The termination estimate is informational.
+      https://www.jedec.org/document_search?search_api_views_fulltext=JESD209-5C
   source: 'Design: installed physical memory instances per chip. Device capacity, payload rate and pin count come from
     the named memory technology.'
 system:
   packages: 4
   chips_per_package: 1
   between:
-    attachment: scaleup_board
+    attachment: scaleup_board_40g_kr4
+    endpoint_characterization:
+      actual_endpoint_latency_ns:
+        value: 38.4
+        basis: registered_design
+        source: '40GBASE-KR4 registered endpoint design and tagged cycle schedule in physical/openroad/ethernet/README.md.'
+        scope: >-
+          Hypothetical one-way design assuming a trained, equal-lane link at 10.3125 GBd with Clause 74 FEC disabled.
+          Three 6.4 ns registered stages at each endpoint. Serialization, channel flight,
+          client DMA and client tail are separate. Physical endpoint timing is unmeasured.
+      leakage_w_per_lane:
+        value: 0.020208285371359117
+        basis: paired_analog_idle
+        source: 'Direct-terminated 45 nm coded-idle pilot and rail-work reduction in physical/openroad/ethernet/README.md.'
+        scope: >-
+          Simulated nominal active idle at 27 °C for one direction and one paired TX/RX lane.
+          Five rails include the energized termination, data predriver, fixed-reference sampler,
+          reference and local clock leaf. Four lanes and 1056 decisions including fine repeats.
+          Complete PHY idle, routed channel and shared clock and digital power remain uncharacterized.
+      client_dma_latency_ns:
+        basis: ready_client_bridge
+        value: 2.0
+        source: 'Nangate45 OpenROAD routed characterization and RTL beat timing in physical/openroad/ethernet/README.md.'
+        scope: 'One 1 ns registered beat stage at each end of the one-way KR4 link, from DMA to TX packetization and
+          from RX frame release to DMA. Covers accepted-beat startup. Frame service, wire time and aggregate intake are separate.'
+      client_tail_latency_ns:
+        value: 3.2
+        basis: xlgmii_transfer_budget
+        source: >-
+          IEEE Std 802.3-2015 §§81.1.3 and 81.1.6
+          (https://www.onetel.de/wp-content/uploads/2016/11/802.3-2015_SECTION6.pdf#page=101)
+          specify the 64-bit 40 Gb/s XLGMII.
+          One transfer takes 64 bits / (40 bits/ns) = 1.6 ns. The model budgets one
+          transfer period at each end for a total of 3.2 ns.
+        scope: >-
+          Nominal one-way allowance for two XLGMII transfer periods. Client
+          packetization, frame release and local delivery remain uncharacterized.
+          Frame serialization, PHY latency, flight and DMA startup are separate.
+      endpoint_bytes_per_s:
+        basis: ready_client_bridge
+        value: 64000000000
+        source: Nangate45 OpenROAD routed client bridge and RTL beat timing in physical/openroad/ethernet/README.md.
+        scope: >-
+          One independent full-duplex bridge per installed KR4 port, accepting one 64-byte beat each 1 ns
+          cycle per direction when ready (64 bytes / 1 ns = 64000000000 bytes/s). This is the
+          raw bridge intake capacity. Frame boundaries, wire framing and downstream memory or compute
+          service have separate timing.
+      energy_pj_per_bit:
+        value: 0.36
+        basis: deenergized_termination
+        source: >-
+          IEEE Std 802.3-2012 §84.8.1
+          (https://www.my-wire.de/schnittstellenbeschreibung/ethernet.pdf#page=3515)
+          refers to §§72.7.1.2 and 72.7.1.4
+          (https://www.my-wire.de/schnittstellenbeschreibung/ethernet.pdf#page=2988)
+          for the 100 ohm test load and 1.2 V peak-to-peak alternating-pattern limit.
+          Ideal NRZ levels of +0.6 and -0.6 V dissipate 0.6^2 / 100 = 0.0036 W
+          per lane. Relative to a de-energized load, 0.0036 W / (10.3125 Gb/s
+          * 64/66) = 0.36 pJ per nominal MAC bit.
+        scope: >-
+          One-way matched termination dissipation at the IEEE test swing limit
+          on a lossless path. The coefficient includes 64b/66b line coding.
+          MAC framing energy, channel loss, internal TX and RX circuitry and
+          energized idle dissipation are outside this calculation. This test-load reference
+          is excluded from traffic pricing because the active-idle rails include termination.
+      activity:
+        value: 1.0
+        source: >-
+          Directly terminated 40G NRZ pilot stimulus, alternating 1010 on the
+          NRZ line with one bit per 10.3125 GBd symbol. Each consecutive
+          lane-bit pair has one toggle. This is the alternating test pattern
+          specified by IEEE Std 802.3-2012 §§84.8.1 and 72.7.1.4.
+        scope: >-
+          Per-lane bit-toggle fraction for the PMD test stimulus used by the
+          matched-load estimate. PCS-scrambled traffic and coded idle have
+          their own activity.
     host: logic
-    lanes: 8
-    lane_gbps: 45
+    lanes: 4
+    lane_gbps: 10
     links_per_chip: 2
     topology: ring
-    source: 'Design: count and payload rate of physical full-duplex lanes per port, and ports allocated to the declared
-      topology. Port PHY ceiling is checked against the named attachment.'
+    source: 'Design: IEEE 802.3 Clause 84 40GBASE-KR4 per port with Clause 82 PCS and optional FEC disabled.
+      Each physical lane signals at 10.3125 GBd with 10 Gb/s of MAC allocation. Port count follows the declared topology.'
   source: 'Design: package and rank counts for the homogeneous system. Each installed rank uses the specified physical
     die and memory topology.'
 thermal:

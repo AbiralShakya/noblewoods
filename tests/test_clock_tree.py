@@ -158,8 +158,10 @@ def test_example_reports_trees_and_crossing_split_in_console_and_json(capsys):
         "@compute:vpu": ("vpu", ("scores", *(name for name in traffic if name.startswith("softmax.")))),
     }
     crossings = {(tuple(row["endpoints"]), row.get("traffic")): row for row in domains["crossings"]}
+    # The matrix array also hands its outputs to the vector bank across their domain boundary.
     assert crossings.keys() == {((f"compute:{unit}", "controller:local"), kind)
-                                for unit, _ in reads.values() for kind in (None, "control")}
+                                for unit, _ in reads.values() for kind in (None, "control")} | {
+        (("compute:mxu", "compute:vpu"), None)}
     split = domains["crossing_energy_by_domain"]["domains"]
     assert split.keys() == {*reads, "storage"}
     expected = {"storage": dict.fromkeys(("dynamic_j", "idle_w", "enabled_w", "enabled_j"), 0.0)}
@@ -169,7 +171,7 @@ def test_example_reports_trees_and_crossing_split_in_console_and_json(capsys):
         payload_component = f"clock crossing {' ↔ '.join(pair)}"
         control_component = f"{payload_component} (control)"
         assert fifo["style"] == "pipelined_async_fifo"
-        assert control["style"] == "four_phase_handshake"
+        assert control["style"] == "pipelined_async_fifo"
         assert control["component"] == control_component
         assert control["destination"] == "controller:local"
         # Gated lanes clock only while they hold a word, so each carried payload word
@@ -185,7 +187,9 @@ def test_example_reports_trees_and_crossing_split_in_console_and_json(capsys):
         dynamic_j = words * control["energy_pj_per_word"] * 1e-12
         assert dynamic_j > 0
         assert energy[control_component] == pytest.approx(dynamic_j, rel=1e-12, abs=0)
-        idle_w = control["idle_clock_w"] + control["leakage_w"]
+        # The request FIFO, like the payload FIFO, gates its lanes: enabled power, no installed idle.
+        idle_w = 0.0
+        control_enabled_w = control["leakage_w"] + control["enabled_dynamic_w"]
         directions = fifo["directional_power_estimates"]
         assert {(row["source"], row["destination"]) for row in directions} == {pair, pair[::-1]}
         # Standby of the gated lanes: lane and gating-cell leakage, plus the gating cells' clock pins.
@@ -202,28 +206,48 @@ def test_example_reports_trees_and_crossing_split_in_console_and_json(capsys):
         assert 0 < fifo["enabled_dynamic_w"] < 0.01 * sum(
             lanes[row["source"], row["destination"]] * row["dynamic_w_per_lane"] for row in directions)
         enabled_w = fifo["leakage_w"] + fifo["enabled_dynamic_w"]
-        assert idle_w > 0 and enabled_w > 0
+        assert control_enabled_w > 0 and enabled_w > 0
         assert fifo["enabled_energy_j_per_rank"] == pytest.approx(enabled_w * step, rel=1e-12, abs=0)
-        quantities = {"dynamic_j": dynamic_j + payload_j, "idle_w": idle_w, "enabled_w": enabled_w,
-                      "enabled_j": enabled_w * step}
+        assert control["enabled_energy_j_per_rank"] == pytest.approx(control_enabled_w * step, rel=1e-12, abs=0)
+        quantities = {"dynamic_j": dynamic_j + payload_j, "idle_w": idle_w,
+                      "enabled_w": enabled_w + control_enabled_w, "enabled_j": (enabled_w + control_enabled_w) * step}
         expected[domain] = {key: value / 2 for key, value in quantities.items()}
         for key, value in expected[domain].items():
             expected["storage"][key] += value
         for side, peer in ((domain, "storage"), ("storage", domain)):
-            details = {"attributed_enabled_j" in row: row for row in split[side]["crossings"]
-                       if tuple(row["endpoints"]) == pair}
-            payload_split, control_split = details[True], details[False]
+            details = {row["charged_j"]: row for row in split[side]["crossings"] if tuple(row["endpoints"]) == pair}
+            payload_split, control_split = details[payload_j], details[energy[control_component]]
             assert payload_split["peer_domain"] == control_split["peer_domain"] == peer
             assert payload_split["attributed_idle_w"] == 0
             assert payload_split["attributed_j"] == pytest.approx(payload_j / 2, rel=1e-12, abs=0)
             assert payload_split["attributed_enabled_j"] == pytest.approx(enabled_w * step / 2, rel=1e-12, abs=0)
             assert control_split["attributed_j"] == pytest.approx(dynamic_j / 2, rel=1e-12, abs=0)
-            assert control_split["attributed_idle_w"] == pytest.approx(idle_w / 2, rel=1e-12, abs=0)
+            assert control_split["attributed_idle_w"] == 0
+            assert control_split["attributed_enabled_j"] == pytest.approx(control_enabled_w * step / 2, rel=1e-12, abs=0)
+    # The array-to-vector FIFO splits its words and enabled power between the two compute domains.
+    handoff = crossings[("compute:mxu", "compute:vpu"), None]
+    handoff_j = energy.get(cd.bridge_component(("compute:mxu", "compute:vpu")), 0.0)
+    handoff_w = handoff["leakage_w"] + handoff["enabled_dynamic_w"]
+    for domain in reads:
+        for key, value in (("dynamic_j", handoff_j), ("enabled_w", handoff_w), ("enabled_j", handoff_w * step)):
+            expected[domain][key] += value / 2
     for domain, quantities in expected.items():
         for key, value in quantities.items():
             assert split[domain][key] == pytest.approx(value, rel=1e-12, abs=0)
         assert split[domain]["idle_j"] == pytest.approx(quantities["idle_w"] * step, rel=1e-12, abs=0)
-
+    ledger = result["constraints"]["energy_j_per_rank"]
+    # Both units reach the clocked scratch, so the attention scores and probabilities pass
+    # between them through the controller crossings. The array-to-vector FIFO is installed for
+    # the array's partial-sum merges on the vector bank; this kernel issues none, so it carries
+    # no words and only its enabled power is split above.
+    assert not any("partial-sum adds" in note for note in kernel["notes"])
+    charged_paths = {
+        cd.bridge_component(("compute:mxu", "controller:local")),
+        cd.bridge_component(("compute:vpu", "controller:local")),
+    }
+    installed_paths = {cd.bridge_component(tuple(c["endpoints"])) for c in domains["crossings"]}
+    assert charged_paths | {cd.bridge_component(("compute:mxu", "compute:vpu"))} <= installed_paths
+    assert {key for key in installed_paths if ledger.get(key, 0) > 0} == charged_paths
     assert main(["design", str(EXAMPLE)]) == 0
     console = capsys.readouterr().out
     assert f"Clock domain storage at {storage_clock:g} GHz" in console
@@ -237,7 +261,10 @@ def test_example_reports_trees_and_crossing_split_in_console_and_json(capsys):
     for name, row in split.items():
         line, = [line for line in console.splitlines() if line.startswith(f"    {name} · words ")]
         assert f"words {row['dynamic_j']:.4g} J" in line
-        assert f"installed idle {row['idle_w']:.4g} W, {row['idle_j']:.4g} J" in line
+        if row["idle_w"]:
+            assert f"installed idle {row['idle_w']:.4g} W, {row['idle_j']:.4g} J" in line
+        else:
+            assert "installed idle" not in line
         assert f"estimated installed FIFO enabled power {row['enabled_w']:.4g} W, {row['enabled_j']:.4g} J" in line
 
 
@@ -245,7 +272,11 @@ def test_inspection_reports_trees_without_an_energy_split():
     from noblewoods.design import inspect_config
 
     clocks = inspect_config(EXAMPLE)["clock_domains"]
-    assert clocks["distribution"]["domains"]["array"]["members"]["compute:mxu"]["levels"] > 0
+    matrix = clocks["distribution"]["domains"]["array"]["members"]["compute:mxu"]
+    # One root buffer drives the tile's single routed Gemmini block clock pin.
+    assert matrix["leaves_per_tile"] == 1
+    assert matrix["levels"] == matrix["buffers_per_tile"] == 1
+    assert matrix["leaf"] == "Gemmini bf16 16×8"
     assert "crossing_energy_by_domain" not in clocks
 
 
@@ -329,30 +360,135 @@ def _run(path):
     return evaluate_config(path)["results"]
 
 
+def check_thermal_ratios(thermal, internal_curve, logic_split, idle_fraction):
+    from noblewoods.thermal_characterization import internal_ratio
+
+    arm = thermal["logic_energy"]["internal_energy_ratio"]
+    clock_ratios = thermal["logic_energy"]["compute_clock_internal_energy_ratio"]
+    slope = max(abs(right - left) / (hi - lo) for (lo, left), (hi, right) in zip(internal_curve, internal_curve[1:]))
+    feedback = thermal["component_service_feedback"]
+    used_c = feedback["used_temperature_c"]
+    samples = thermal.get("logic_activity_temperature_samples", {})
+    assert clock_ratios.keys() == idle_fraction.keys()
+    for name, actual in clock_ratios.items():
+        prefix = f"idle:{name}:site:"
+        ranked_sites = {}
+        for key, temperature in used_c.items():
+            if key.startswith(prefix):
+                active, rank, copies, _ = key.removeprefix(prefix).split("/", 3)
+                ranked_sites.setdefault((active, rank, int(copies)), []).append(
+                    internal_ratio(internal_curve, temperature))
+        if ranked_sites:
+            weighted = math.fsum(copies * math.fsum(ratios) / len(ratios)
+                                 for (_, _, copies), ratios in ranked_sites.items())
+            assert actual == weighted / sum(copies for _, _, copies in ranked_sites)
+        else:
+            temperature = used_c[f"idle:{name}"] if f"idle:{name}" in used_c else used_c[f"logic:{name}"]
+            assert actual == internal_ratio(internal_curve, temperature)
+    for name, actual in arm.items():
+        component = f"compute:{name}" if name in logic_split else name
+        if name in idle_fraction and name not in logic_split:
+            assert actual == clock_ratios[name]
+        elif component in samples:
+            # Activity-weighted ratios use the prior solve's samples.
+            # Bound their change to the final samples by the converged residual.
+            solved_ratio = max(math.fsum(weight * internal_ratio(internal_curve, temperature)
+                                         for weight, temperature in group) for group in samples[component])
+            width = feedback["residual_c"] * slope
+            assert math.nextafter(solved_ratio - width, -math.inf) <= actual <= math.nextafter(
+                solved_ratio + width, math.inf)
+        else:
+            assert actual == internal_ratio(internal_curve, used_c[f"logic:{name}"])
+    return arm, clock_ratios
+
+
 def test_charged_tree_adds_exactly_its_power_for_the_step(tmp_path, hotspot_default):
     # The subject is the tree heat in the placed HotSpot solve and its leakage feedback.
-    from noblewoods.clock_domains import COMPONENT_PREFIX
+    from io import StringIO
+    from types import SimpleNamespace
+
+    from noblewoods.backends.openroad import matrix_catalog, matrix_mesh
+    from noblewoods.cli import _print_thermal_constraints
+    from noblewoods.clock_domains import COMPONENT_PREFIX, bridge_component
+    from noblewoods.design import evaluate_config
     from noblewoods.spec import hardware_from_dict, load_yaml
+    from noblewoods.thermal_characterization import _report_clock_tree_energy, internal_energy_sweep, internal_ratio
     from noblewoods.thermal_leakage import POWER_REL_TOL, logic_curve, sram_curve
 
     base = _run(_case(tmp_path, clock_distribution="reported"))
-    charged = _run(_case(tmp_path, clock_distribution="charged"))
+    design = evaluate_config(_case(tmp_path, clock_distribution="charged"))
+    charged = design["results"]
     assert ct.CHARGE_COMPONENT not in base["energy_by_component"]
     assert base["clock_domains"]["distribution"]["charged"] is False
     tree = charged["clock_domains"]["distribution"]
     assert tree["charged"] is True
     summary = tree["charged_energy"]
     rows = {name: row for name, row in tree["domains"].items() if row["members"]}
+    cold, hot = (result["thermal_detail"] for result in (base, charged))
+    # Only the Liberty buffer internal energy of a charged tree follows the swept cell law, at the
+    # member's solved temperature; wire, buffer-input and leaf-pin C x VDD^2 is held at its routed value.
+    sweep, internal_curve = internal_energy_sweep()
+    hot_used_c = hot["component_service_feedback"]["used_temperature_c"]
+    tree_ratio = {member: internal_ratio(internal_curve, hot_used_c[f"logic:clock_tree:{member}"])
+                  for row in rows.values() for member in row["members"]}
+    assert all(ratio < 1 for ratio in tree_ratio.values())
+    assert "clock_tree_energy" not in cold
+    receipt = json.loads(json.dumps(charged))["thermal_detail"]["clock_tree_energy"]
+    assert receipt["internal_energy_ratio"] == tree_ratio
+    assert receipt["nominal_members"] == {}
+    nominal_internal_w, nominal_dynamic_w = (
+        math.fsum(tile[field] * tile["tiles"] * row["clock_ghz"] * 1e-3
+                  for row in rows.values() for tile in row["members"].values())
+        for field in ("buffer_internal_pj_per_cycle_per_tile", "energy_pj_per_cycle_per_tile")
+    )
+    assert receipt["nominal_internal_fraction"] == pytest.approx(nominal_internal_w / nominal_dynamic_w)
+    assert "CLKBUF_X3" in receipt["buffer_cell_basis"]
+    assert "Liberty" in receipt["derivation"] and "C VDD²" in receipt["long_wire_energy"]
+    console = StringIO()
+    _print_thermal_constraints(design["constraints"], file=console)
+    rendered = console.getvalue()
+    for field in ("status", "nominal_internal_fraction", "derivation", "buffer_cell_basis", "long_wire_energy", "sweep"):
+        assert str(receipt[field]) in rendered
+    for member, ratio in receipt["internal_energy_ratio"].items():
+        assert f"Clock-tree buffer internal ratio for {member}   {ratio}" in rendered
+
+    nominal = SimpleNamespace(clock_domains=charged["clock_domains"], thermal_detail={})
+    nominal_hardware = SimpleNamespace(meta={})
+    _report_clock_tree_energy(nominal, nominal_hardware, sweep, internal_curve, "converged")
+    fallback = nominal.thermal_detail["clock_tree_energy"]
+    assert fallback["status"] == "nominal buffer internal energy"
+    assert set(fallback["nominal_members"].values()) == {"member temperature unavailable"}
+    member = next(iter(tree_ratio))
+    outside = math.nextafter(internal_curve[-1][0], math.inf)
+    key = f"clock_tree:{member}"
+    nominal.thermal_detail["logic_temperature_c"] = {key: sweep["reference_c"]}
+    _report_clock_tree_energy(nominal, nominal_hardware, sweep, internal_curve, "unqualified: outside energy sweep",
+                              rejected_samples={key: [[(0.9, sweep["reference_c"]), (0.1, outside)]]})
+    fallback = nominal.thermal_detail["clock_tree_energy"]
+    assert "unqualified" in fallback["status"]
+    assert fallback["internal_energy_ratio"] == {}
+    assert "outside characterized range" in fallback["nominal_members"][member]
+    assert fallback["out_of_range_sample_temperature_c"] == {member: [outside]}
+    assert str(outside) in fallback["nominal_members"][member]
+
+    def tree_pj(tile, member):
+        internal = tile["buffer_internal_pj_per_cycle_per_tile"]
+        assert 0 < internal < tile["energy_pj_per_cycle_per_tile"]
+        return tile["energy_pj_per_cycle_per_tile"] - internal * (1 - tree_ratio[member])
+
     for name, row in rows.items():
-        assert summary["domains"][name]["dynamic_w"] == pytest.approx(row["power_w"])
+        dynamic_w = math.fsum(tile["tiles"] * tree_pj(tile, member) * row["clock_ghz"] * 1e-3
+                              for member, tile in row["members"].items())
+        assert dynamic_w < row["power_w"]
+        assert summary["domains"][name]["dynamic_w"] == pytest.approx(dynamic_w, rel=1e-12, abs=0)
         assert summary["domains"][name]["leakage_w"] == pytest.approx(row["leakage_w"])
     step = charged["step_time_s"]
     assert step == base["step_time_s"]
     added = charged["energy_by_component"][ct.CHARGE_COMPONENT]
-    assert added == pytest.approx(sum(r["power_w"] + r["leakage_w"] for r in rows.values()) * step)
+    assert added == pytest.approx(math.fsum(summary["domains"][name]["dynamic_w"] + row["leakage_w"]
+                                            for name, row in rows.items()) * step)
     assert added == pytest.approx(summary["energy_j"])
 
-    cold, hot = (result["thermal_detail"] for result in (base, charged))
     for thermal in (cold, hot):
         assert thermal["status"] == "within modeled junction limit"
         assert thermal["source"]["tool"] == "HotSpot"
@@ -365,23 +501,61 @@ def test_charged_tree_adds_exactly_its_power_for_the_step(tmp_path, hotspot_defa
     for row in rows.values():
         for member, tile in row["members"].items():
             tree_w[blocks[member]] += tile["tiles"] * (
-                tile["energy_pj_per_cycle_per_tile"] * row["clock_ghz"] * 1e-3 + tile["leakage_w_per_tile"])
+                tree_pj(tile, member) * row["clock_ghz"] * 1e-3 + tile["leakage_w_per_tile"])
     expected_tree_w = math.fsum(tree_w.values())
     assert summary["power_w"] == pytest.approx(expected_tree_w, rel=1e-12, abs=0)
 
-    # The only other heat that can change is local leakage. Use the two native
-    # power maps and remove the tree heat at each physical block.
+    # Two other heats change with temperature: local leakage, and the internal part of split logic
+    # and clock-domain handoff energy, which follows the solved block or host temperature.
+    # Use the two native power maps and remove the tree heat at each physical block.
     assert cold["power_on_stack_w"].keys() == tree_w.keys()
     leakage_delta_w = {block: hot["power_on_stack_w"][block] - cold_w - tree_w[block]
                        for block, cold_w in cold["power_on_stack_w"].items()}
-    static_delta_w = math.fsum(leakage_delta_w.values())
-    assert static_delta_w > 0
     assert max(hot["block_temperature_c"][block] - temp for block, temp in cold["block_temperature_c"].items()) > 0
 
     # Re-evaluate the reference leakage at each arm's solved block temperature.
     # The independent log-linear prediction allows the solver's existing
     # fixed-point residual. The energy and spatial power balances below are tighter.
     hw = hardware_from_dict(load_yaml(EXAMPLE)["hardware"])
+
+    # One member's buffer internal energy is the CLKBUF_X3 Liberty internal energy summed over its buffer
+    # stages, each at its own input slew and load: rebuild the tile tree and propagate every stage here.
+    from noblewoods.clock_htree import build, clock_cell
+
+    member, tile = min(((m, t) for row in rows.values() for m, t in row["members"].items()), key=lambda mt: mt[0])
+    cell = clock_cell()
+    side, leaves = tile["side_um"], tile["leaves_per_tile"]
+    leaf_ff = ct.LEAF_INPUT_UNITS * ct.tree_tech(hw.tech).c_in_ff
+    rebuilt, root, sites = build(ct._region_sinks(side, side, leaves, leaf_ff), (side / 2, side / 2))
+    assert rebuilt["energy_pj_per_cycle"] == tile["energy_pj_per_cycle_per_tile"]
+    assert rebuilt["buffer_cells"] == {cell.name: tile["buffers_per_tile"]} == {cell.name: len(sites)}
+
+    def below_ff(edge):
+        if edge.sink is not None:
+            return edge.pin_ff
+        return math.fsum(cell.input_ff if child in sites else cell.c_ff_per_um * child.length_um
+                         + below_ff(child) for child in edge.children)
+
+    stage_fj, pending = [], [(root, cell.slew_ps[0], cell.slew_ps[0])]
+    while pending:
+        driver, slew_rise, slew_fall = pending.pop()
+        load = cell.c_ff_per_um * driver.length_um + below_ff(driver)
+        stage_fj.append(cell.lookup("internal", (slew_rise + slew_fall) / 2, load))
+        out = (cell.lookup("rise_transition", slew_rise, load), cell.lookup("fall_transition", slew_fall, load))
+        walk = [(driver, 0.0)]
+        while walk:
+            edge, tau = walk.pop()
+            tau += cell.r_ohm_per_um * edge.length_um * (cell.c_ff_per_um * edge.length_um / 2 + below_ff(edge)) * 1e-3
+            for child in edge.children:
+                if child in sites:
+                    pending.append((child, *(math.hypot(o, cell.slew_rc * tau) for o in out)))
+                else:
+                    walk.append((child, tau))
+    assert len(stage_fj) == tile["buffers_per_tile"]
+    assert tile["buffer_internal_pj_per_cycle_per_tile"] == math.fsum(stage_fj) * 1e-3
+    assert tree_pj(tile, member) == (tile["energy_pj_per_cycle_per_tile"]
+                                     - math.fsum(stage_fj) * 1e-3 * (1 - tree_ratio[member]))
+
     logic, reference_c, _ = logic_curve()
     sram_reference_c = hw.meta["thermal_sram_reference_c"]["local"]
     sram, _ = sram_curve(sram_reference_c)
@@ -396,25 +570,128 @@ def test_charged_tree_adds_exactly_its_power_for_the_step(tmp_path, hotspot_defa
                 return math.log(low_w) * (1 - fraction) + math.log(high_w) * fraction
         pytest.fail(f"{temperature:g} C is outside the measured leakage curve")
 
-    for thermal in (cold, hot):
+    curve_w = {}
+    for arm, thermal in (("cold", cold), ("hot", hot)):
         assert thermal["leakage_w_per_rank"].keys() == {f"static:{member}" for member in curves}
         for member, (nominal_w, reference_c, points) in curves.items():
             temperature = thermal["block_temperature_c"][blocks[member]]
             expected_w = nominal_w * math.exp(log_leakage(points, temperature) - log_leakage(points, reference_c))
+            curve_w[arm, member] = expected_w
             assert thermal["leakage_w_per_rank"][f"static:{member}"] == pytest.approx(
                 expected_w, rel=POWER_REL_TOL, abs=0)
-    for member in curves:
+    # Resolve the perturbation beyond the two converged power brackets.
+    # The configured stopping tolerance can be wider than the solved brackets.
+    assert all(hot["block_temperature_c"][blocks[m]] > cold["block_temperature_c"][blocks[m]] for m in curves)
+    curve_deltas = {m: curve_w["hot", m] - curve_w["cold", m] for m in curves}
+    bracket_w = math.fsum(thermal["leakage_feedback"]["block_power_bracket_w"] for thermal in (cold, hot))
+    assert any(abs(delta) > bracket_w for delta in curve_deltas.values())
+    assert all(curve_deltas[f"compute:{unit.name}"] > 0 for unit in hw.compute if unit.leakage_w)
+    assert curve_deltas[f"memory:{tier.name}"] < 0
+    reported_deltas = {}
+    for member, expected_delta_w in curve_deltas.items():
         key = f"static:{member}"
         reported_delta_w = hot["leakage_w_per_rank"][key] - cold["leakage_w_per_rank"][key]
-        assert leakage_delta_w.pop(blocks[member]) == pytest.approx(reported_delta_w, abs=1e-12, rel=0)
-    assert all(watts == pytest.approx(0, abs=1e-12) for watts in leakage_delta_w.values())
-
+        assert reported_delta_w * expected_delta_w > 0
+        assert reported_delta_w == pytest.approx(expected_delta_w, rel=0, abs=bracket_w)
+        reported_deltas[member] = reported_delta_w
+        leakage_delta_w[blocks[member]] -= reported_delta_w
+    static_delta_w = math.fsum(reported_deltas.values())
     base_energy = base["energy_by_component"]
     charged_energy = charged["energy_by_component"]
-    assert any(k.startswith(COMPONENT_PREFIX) for k in base_energy)
-    assert charged_energy == {**base_energy, ct.CHARGE_COMPONENT: added,
-                              "static": pytest.approx(base_energy["static"] + static_delta_w * step, abs=1e-15)}
-    assert charged["power_w"] - base["power_w"] == pytest.approx(expected_tree_w + static_delta_w,
+    active_handoffs = {key for key in base_energy if key.startswith(COMPONENT_PREFIX)}
+    handoffs = {bridge_component(pair) for pair in hw.meta["_clock_bridges"]}
+    # The array-to-vector merge FIFO is installed but carries no words in
+    # this workload. Its gate clock still contributes temperature-dependent heat.
+    assert active_handoffs and handoffs - active_handoffs == {bridge_component(("compute:mxu", "compute:vpu"))}
+
+    # Split logic reprices only the internal part of its energy, E(r) = E_declared + I (r - 1), with r
+    # the swept internal-energy ratio at the solved block temperature. Each arm's ratio must be the
+    # sweep at that arm's used temperature. The declared energy comes from the same design with the
+    # thermal term excluded, so I = (E_declared - E_cold) / (1 - r_cold) predicts the hot arm.
+    idle_w = hw.meta.get("compute_powered_idle_w", {})
+    idle_fraction = hw.meta.get("compute_powered_idle_internal_fraction", {})
+    logic_split = {unit.name for unit in hw.compute if unit.internal_energy_fraction}
+    assert logic_split
+    (cold_ratio, cold_clock_ratio), (hot_ratio, hot_clock_ratio) = (
+        check_thermal_ratios(thermal, internal_curve, logic_split, idle_fraction) for thermal in (cold, hot))
+    assert cold_ratio.keys() == idle_fraction.keys() | logic_split | handoffs
+    assert hot_ratio == {**{name: hot_ratio[name] for name in cold_ratio},
+                         **{f"clock_tree:{member}": ratio for member, ratio in tree_ratio.items()}}
+    split = {**{f"compute:{name}": name for name in logic_split},
+             **{key: key for key in active_handoffs}}
+    declared = _run(_case(tmp_path, clock_distribution="reported", exclude_terms=["thermal"]))
+    declared_energy = declared["energy_by_component"]
+    clock_w = {unit.name: unit.count * unit.freq_ghz * (unit.clock_pj_per_cycle or 0) * 1e-3
+               + idle_w.get(unit.name, 0.0) for unit in hw.compute}
+    clock_keys = {f"clock:{name}" for name in clock_w}
+    dynamic = base_energy.keys() - {"static"} - clock_keys
+    assert split.keys() <= dynamic and charged_energy.keys() == base_energy.keys() | {ct.CHARGE_COMPONENT}
+    for key in dynamic - split.keys():
+        assert charged_energy[key] == base_energy[key]
+    internal_w = {}
+    for key, name in split.items():
+        internal_j = (declared_energy[key] - base_energy[key]) / (1 - cold_ratio[name])
+        assert internal_j > 0
+        internal_w[key] = (charged_energy[key] - base_energy[key]) / step
+        assert internal_w[key] == pytest.approx(internal_j * (hot_ratio[name] - cold_ratio[name]) / step,
+                                                abs=1e-12, rel=0)
+    # Installed bank clock power follows the declared domain clock. The matrix
+    # uses one routed BF16 mesh per bank and the measured idle pJ per cycle.
+    mxu = hw.unit("mxu")
+    stages = matrix_catalog()["defaults"]["mac_pipeline_stages_by_rows"][str(mxu.shape[0])]
+    mesh = matrix_mesh("bf16", mxu.shape[0], mxu.physical_columns("bf16"), mac_pipeline_stages=stages)
+    assert mxu.freq_ghz < mesh["fmax_ghz"]
+    assert clock_w[mxu.name] == pytest.approx(mxu.count * mxu.freq_ghz * mesh["idle_pj_per_cycle"] * 1e-3)
+    for name, watts in clock_w.items():
+        key = f"clock:{name}"
+        assert declared_energy[key] == pytest.approx(watts * declared["step_time_s"], rel=1e-12, abs=0)
+        for energy, ratio in ((base_energy, cold_clock_ratio), (charged_energy, hot_clock_ratio)):
+            expected_w = watts + idle_w.get(name, 0.0) * idle_fraction.get(name, 0.0) * (ratio.get(name, 1.0) - 1)
+            assert energy[key] == pytest.approx(expected_w * step, rel=1e-12, abs=0)
+    idle_internal_w = {f"compute:{name}": idle_w[name] * fraction * (hot_clock_ratio[name] - cold_clock_ratio[name])
+                       for name, fraction in idle_fraction.items()}
+
+    # A handoff's idle clock power D (1 - s + s r) keeps the clock-gate pin C x VDD^2; the declared
+    # design gives D, the cold arm gives the internal share D s, which predicts the hot arm.
+    def idle_clock(result):
+        return {row.get("component") or bridge_component(tuple(row["endpoints"])): row["idle_clock_w"]
+                for row in result["clock_domains"]["crossings"]}
+
+    declared_idle, cold_idle, hot_idle = (idle_clock(result) for result in (declared, base, charged))
+    assert declared_idle.keys() == cold_idle.keys() == hot_idle.keys() == handoffs
+    for key in handoffs:
+        internal_idle_w = (declared_idle[key] - cold_idle[key]) / (1 - cold_ratio[key])
+        assert 0 < internal_idle_w < declared_idle[key]
+        idle_internal_w[key] = hot_idle[key] - cold_idle[key]
+        assert idle_internal_w[key] == pytest.approx(internal_idle_w * (hot_ratio[key] - cold_ratio[key]),
+                                                     abs=1e-15, rel=0)
+    # Handoffs heat the die that hosts their registers, apportioned by installed block area.
+    hosts = {row.get("component") or bridge_component(tuple(row["endpoints"])): f"host:{row['host']}"
+             for row in charged["clock_domains"]["crossings"]}
+    expected_residual_w = dict.fromkeys(leakage_delta_w, 0.0)
+    for key in internal_w.keys() | idle_internal_w.keys():
+        watts = internal_w.get(key, 0.0) + idle_internal_w.get(key, 0.0)
+        if key in handoffs:
+            host_area = {block: row["area_mm2"] for block, row in hot["block_assignments"].items()
+                         if hosts[key] in row["inputs"]}
+            assert host_area
+            for block, area in host_area.items():
+                expected_residual_w[block] += watts * area / math.fsum(host_area.values())
+        else:
+            expected_residual_w[blocks[key]] += watts
+    assert leakage_delta_w.keys() == expected_residual_w.keys()
+    for block, watts in leakage_delta_w.items():
+        assert watts == pytest.approx(expected_residual_w[block], abs=1e-12, rel=0), block
+    internal_delta_w = math.fsum([*internal_w.values(), *idle_internal_w.values()])
+    assert charged_energy == {**base_energy, **{key: base_energy[key] + watts * step for key, watts in internal_w.items()},
+                              **{f"clock:{name}": pytest.approx(base_energy[f"clock:{name}"] +
+                                                             idle_internal_w[f"compute:{name}"] * step, abs=1e-15)
+                                 for name in idle_fraction},
+                              ct.CHARGE_COMPONENT: added,
+                              "static": pytest.approx(base_energy["static"] + (
+                                  static_delta_w + math.fsum(idle_internal_w[key] for key in handoffs)) * step,
+                                                      abs=1e-15)}
+    assert charged["power_w"] - base["power_w"] == pytest.approx(expected_tree_w + static_delta_w + internal_delta_w,
                                                                 rel=1e-12, abs=0)
     assert charged["tokens_per_j"] < base["tokens_per_j"]
 

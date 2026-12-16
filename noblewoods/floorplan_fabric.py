@@ -3,7 +3,9 @@
 from collections import defaultdict
 
 from noblewoods.floorplan import EPS, FIELD
-from noblewoods.floorplan_routes import aggregate_branches, bus_defaults, parallel_sources, wire_groups
+from noblewoods.floorplan_routes import (
+    aggregate_branches, bus_defaults, bus_handoff_estimate, parallel_sources, wire_groups,
+)
 
 
 def budget(placement, die, resources):
@@ -69,6 +71,8 @@ def placed_delivery(placement, levels, topology, links, used, profile, timing):
         host = rows[0]["host"]
         compiled = aggregate_branches(rows, timing)
         if compiled:
+            if handoff := bus_handoff_estimate(rows):
+                compiled["link_circuits"] = {"timing_estimates": {"bus_handoff_control": handoff}}
             links[name] = compiled
             branches[name] = rows
         if rows[0]["family"] == "controller":
@@ -110,10 +114,11 @@ def placed_delivery(placement, levels, topology, links, used, profile, timing):
             detail["sram_gap"] = gap
             raw_rate = links[gap]["lanes"] * links[gap]["lane_rate_gbps"] * 1e9 / (8 * links[gap]["wires_per_bit"])
             granule = level["access_granularity_bytes"]
-            read_traffic = 1 + (level.get("controller_pipeline") or {}).get("request_bytes", granule) / granule
+            request_bytes = (level.get("controller_pipeline") or {}).get("request_bytes")
+            read_traffic = 1 + request_bytes / granule if request_bytes else None
             detail["sram_gap_port_bytes_per_s"] = raw_rate
             detail["sram_gap_bytes_per_read_byte"] = read_traffic
-            detail["controller_path_bytes_per_s"] = raw_rate / read_traffic
+            detail["controller_path_bytes_per_s"] = raw_rate / read_traffic if read_traffic else None
     for host, resources in used.items():
         resources["controller_route_mm2"] += placement.cell_area[host]
     return delivery, tier_routes, branches
@@ -131,7 +136,11 @@ def finish_records(placement, links, topology=None):
                 rate /= topology[row["tier"]]["instances"]
             row.update(bandwidth_bytes_per_s=rate, effective_bytes_per_s=rate, binding="attachment lanes")
         if row["family"] == "memory attachment" and topology:
-            organization = topology[row["tier"]].get("dram_timing", {}).get("organization", {})
+            record = topology[row["tier"]]
+            # A directional DQ price replaces the attachment's per-bit coefficient; name where it is charged.
+            if row["energy_pj_per_bit"] is None and (record.get("dram_energy") or {}).get("dq_energy"):
+                row["energy_scope"] = f"memory.{row['tier']}.dq_energy"
+            organization = record.get("dram_timing", {}).get("organization", {})
             if per_instance := organization.get("pseudochannels_per_instance"):
                 first = row["instance"] * per_instance
                 row["pseudochannel_slots"] = [first, first + per_instance]
@@ -156,10 +165,10 @@ def route_families(fabric):
                 bindings.discard("requested rate")
                 bindings.update(row["binding"] for row in controller if row["binding"] != "track allocation")
         elif family == "SRAM gap":
-            effective = sum(tier["controller_path_bytes_per_s"] for tier in fabric["memory"].values()
-                            if tier.get("sram_gap"))
-            if effective:
-                bindings.add("SRAM read commands")
+            tier_rates = [tier["controller_path_bytes_per_s"] for tier in fabric["memory"].values()
+                          if tier.get("sram_gap")]
+            effective = None if None in tier_rates else sum(tier_rates)
+            bindings.add("SRAM request width unresolved" if effective is None else "SRAM read commands")
         elif family == "collective endpoint":
             ports = defaultdict(list)
             for row in routes:
@@ -172,11 +181,13 @@ def route_families(fabric):
             effective = sum(parallel_sources(rows)["effective_bytes_per_s"] for rows in serving.values())
         constrained = bindings - {"requested rate", "coincident pins"}
         prices = [r["energy_pj_per_bit"] for r in routes]
+        scopes = sorted({r["energy_scope"] for r in routes if "energy_scope" in r})
         result[family] = {
             "count": count, "length_mm": (min(lengths), sum(lengths) / count, max(lengths)),
             "energy_pj_per_bit": None if None in prices else sum(prices) / count,
             "latency_ns": sum(r["latency_ns"] for r in routes) / count,
             "installed_bytes_per_s": installed, "effective_bytes_per_s": effective,
             "binding": sorted(constrained or bindings),
+            **({"energy_scope": scopes} if scopes else {}),
         }
     return result

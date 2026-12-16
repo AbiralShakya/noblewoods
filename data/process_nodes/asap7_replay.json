@@ -25,6 +25,18 @@
         "routing geometry and nominal resistance"
       ]
     },
+    "openrcx_bare_m7": {
+      "ref": "openroad/orfs@sha256:be5461e2aef206922b50193c3535e5812fd91677cacd758efebec71072d9e094",
+      "linux_amd64_manifest_sha256": "dbf400f2b7c9efca23c566f4fd0f2033192edaf46bdb096e0428209b23bfc26d",
+      "openroad": "26Q4-2853-g93e80ffb10",
+      "tech_lef": "asap7_tech_1x_201209.lef",
+      "tech_lef_sha256": "7694bf4f8ef2f9745e4579f454788a0cf048e8605320f32d1d83ec540ed4ca41",
+      "rules": "rcx_patterns.rules",
+      "rules_sha256": "32a117e5e866d3de1406e8f18d65b6f1857781f156638941a4769e25ef5252cc",
+      "def_generator_sha256": "3c9a28f68c090884601884757d3854425bece54859242b88f42269dc4201a357",
+      "extractor_script_sha256": "c7481afc74fe385e2a85c3fc67004cc10f9f61d1345986eeb13aa980ec905525",
+      "spef_date": "22:13:57 Thursday December 10, 2026"
+    },
     "openroad_sram": {
       "commit": "c578d6cf358145705c6dda52320cec1668ce1f0c",
       "license": "BSD-3-Clause",
@@ -1091,6 +1103,10 @@
     ],
     "driver_scope": "estimated writer, ideal wordline and controls"
   },
+  "local_file_revisions": {
+    "physical/openroad/flow/make_configs.py": "9c2827aee21a56bedbb563cd5acde2d8cb010991",
+    "physical/openroad/scripts/nw_analyze.tcl": "9c2827aee21a56bedbb563cd5acde2d8cb010991"
+  },
   "local_file_sha256": {
     "physical/openroad/flow/make_configs.py": "6e0dc3bdc7880103ce08abfba5b635312466fb1f654590a30c334910ac6fcbe2",
     "physical/openroad/flow/make_process_config.py": "6c7b9042b8b1bc148f0430139dbea711513574a8cfa7958a8c48e43489630192",
@@ -1102,7 +1118,7 @@
     "physical/openroad/scripts/read_asap7_sram.py": "ed290569f9c86b4041fe54210a81411c2769ed82aca0bc92dec8716c1cf6db8b",
     "physical/openroad/scripts/probe_asap7_sram_write.py": "639abedd061f4e5a7c26f72a323255ecdec43b9537a5ca4b835d84e8007143e5",
     "physical/fastercap/geom/asap7_beol.py": "782d646e5636c0067c31edc80f48756b7c20b75e45f9b2cc761fae8e6d7fafcd",
-    "physical/fastercap/geom/check_asap7_line.py": "a704e8684846b2233bc9a25e386f9aa56873d36f75e90ac0af026a0e560853db"
+    "physical/fastercap/geom/check_asap7_line.py": "cd3c0b8b9038ced723a62d25657472acdab22f7984468f663985bc4692cba695"
   },
   "archive_file_sha256": {
     "liberty": {

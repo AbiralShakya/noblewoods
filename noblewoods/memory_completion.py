@@ -12,15 +12,17 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from functools import partial
 from math import ceil, fsum, ulp
+from typing import NamedTuple
 
 from noblewoods.clock_domains import COMPONENT_PREFIX, clock_side
 from noblewoods.dram_timing import (
-    controller_burst_bytes, controller_issue_ns, controller_port_ns, directional_stripes, is_dram_attachment,
-    memory_access_directions,
+    controller_burst_bytes, controller_issue_ns, controller_packet_only, controller_port_ns,
+    directional_stripes, host_request_links, is_dram_attachment, memory_access_directions, request_transfer_bytes,
 )
 from noblewoods.memory_interface import device_edge_ns, next_write_slot
 from noblewoods.marginal_cache import active_cache, numeric, traffic_key, varies
-from noblewoods.marginal_trace import accurate_total, ceil_beat, continuous_gt, labelled, maximum, minimum, tracing
+from noblewoods.marginal_trace import accurate_total, ceil_beat, continuous_gt, exact_key, labelled, maximum, minimum, tracing
+from noblewoods.memory_pricing import active_pricing, remember, route_configuration, scalar_key
 from noblewoods.mappers.base import (
     EvaluationError, LevelTraffic, level_bandwidth, link_path, serial_sector_bytes, staged_sector_bytes, stages_tensor,
     transfer_times,
@@ -31,6 +33,14 @@ from noblewoods.spec import HardwareSpec
 
 _NS = 1e-9
 _NOMINAL_CLOCK = 1.0
+
+
+@dataclass(frozen=True)
+class DqSerialization:
+    resource: str
+    clock_domain: str
+    beat_s: float
+    stream_s: float
 
 
 @dataclass(frozen=True)
@@ -64,6 +74,7 @@ class BeatStage:
     nominal_clock_ghz: float | None = None
     basis: str | None = None
     posted_service_s: float = float()
+    shared_dq: DqSerialization | None = None
 
 
 @dataclass(frozen=True)
@@ -83,6 +94,31 @@ class MemoryPath:
     wire_bytes: float = float()
     write_slot_s: float = float()
     device_command_phase: str | None = None
+    # Stages whose delay is charged from a design budget or a labeled estimate, with physical uncertainty
+    # disclosed at their source rather than left open.
+    estimated: frozenset[str] = frozenset()
+
+
+class StageGaps(set):
+    """Open stages of one path, with the charged estimated stages kept beside them."""
+
+    def __init__(self, items=()):
+        super().__init__(items)
+        self.estimated = set()
+
+
+def estimate(missing, stages):
+    """Record stages whose delay a design budget or labeled estimate charges."""
+    if isinstance(missing, StageGaps):
+        missing.estimated.update(stages)
+
+
+def link_timing_estimates(circuits):
+    """Stage names a link charges from a standard allowance, design budget or labeled estimate."""
+    if not isinstance(circuits, dict):
+        return ()
+    detail = circuits.get("ethernet") if isinstance(circuits.get("ethernet"), dict) else circuits
+    return tuple(detail.get("timing_estimates", ()))
 
 
 def _write_slot_ns(controller):
@@ -91,11 +127,13 @@ def _write_slot_ns(controller):
 
 def _controller(hw, level, direction, missing):
     controller = level.controller_pipeline
-    if controller is None:
+    if controller is None or controller_packet_only(controller):
         missing.add(f"memory.{level.name}.controller_pipeline")
         return ()
     if controller.get("qualification") == "unresolved":
-        missing.add(f"memory.{level.name}.controller_physical_implementation")
+        # The routed slice or path budget charges the controller stages; its physical qualification for this
+        # configuration is disclosed as an estimate.
+        estimate(missing, (f"memory.{level.name}.controller_physical_implementation",))
     if "phase_command_ns" in controller:
         missing.add(f"memory.{level.name}.phy_endpoint_and_device_route")
     clock = controller["clock_ghz"]
@@ -140,13 +178,16 @@ def _controller(hw, level, direction, missing):
 
 
 def _parallel_route(hw, name, slot, beat, volume, label, before_payload, source_payload, missing, *,
-                    balanced_sources=False):
+                    balanced_sources=False, include_delay=True):
     from noblewoods.floorplan_traffic import bank_branch
 
     rows = hw.meta.get("floorplan_branches", {}).get(name)
     if not rows or (slot is not None and "sources" not in bank_branch(rows, slot)):
         return None
     branches = rows if slot is None else (bank_branch(rows, slot),)
+    # Stages the placed link charges as a whole, such as the bus handoff budget, apply to every branch.
+    estimate(missing, (f"links.{name}.{stage}" for stage in link_timing_estimates(
+        hw.meta.get("fabric", {}).get("link_circuits", {}).get(name))))
     active = []
     clock = hw.links[name].transfer_clock_ghz
     for branch in branches:
@@ -160,8 +201,10 @@ def _parallel_route(hw, name, slot, beat, volume, label, before_payload, source_
             if not useful:
                 continue
             missing.update(f"links.{name}.{stage}" for stage in source.get("link_model", {}).get("timing_unknown", ()))
+            estimate(missing, (f"links.{name}.{stage}" for stage in
+                               link_timing_estimates(source.get("link_model", {}).get("link_circuits"))))
             useful = volume if label == "request" else useful / len(branches)
-            delay = source["latency_ns"] * _NS
+            delay = source["latency_ns"] * _NS if include_delay else 0.0
             rate = source.get("bandwidth_bytes_per_s")
             first = min(beat, useful) / rate if rate else 0.0
             if clock and first:
@@ -180,19 +223,36 @@ def _parallel_route(hw, name, slot, beat, volume, label, before_payload, source_
                       resource=f"link:{name}"))
 
 
+def _link_first_beat(link, beat, volume, delay_s=0.0):
+    first = min(beat, volume) / link.bandwidth_bytes_per_s
+    if link.transfer_clock_ghz and first:
+        period = _NS / link.transfer_clock_ghz
+        cycles = first * link.transfer_stripes / period
+        # Only the first addressed word uses a single stripe. Traversal can
+        # be inside the launch-to-capture period.
+        first = maximum(first, ceil_beat(cycles) * period - delay_s)
+    return first
+
+
 def _route(hw, names, *, beat, payload, label, missing, before_payload=False, shared_dq=None, bank_slot=None,
            omit_placed_branches=False, source_payload=None, balanced_sources=False):
     from noblewoods.floorplan_traffic import bank_specific, physical_link
+    from noblewoods.unpublished import unavailable
 
+    unpublished = unavailable(hw)
     out = []
     costs = hw.meta.get("range_memory_delays", {})
     for name, volume in zip(names, payload):
+        prefix = f"links.{name}."
+        timing_field = prefix + {"request": "request_latency_ns", "write": "write_latency_ns"}.get(label, "latency_ns")
+        if timing_field in unpublished and volume:
+            missing.add(timing_field)
         if omit_placed_branches and name in hw.meta.get("floorplan_branches", {}):
             continue
         stages = None
         if source_payload is not None or balanced_sources or (bank_slot is None and bank_specific(hw)):
             stages = _parallel_route(hw, name, bank_slot, beat, volume, label, before_payload, source_payload, missing,
-                                     balanced_sources=balanced_sources)
+                                     balanced_sources=balanced_sources, include_delay=timing_field not in unpublished)
         if stages is not None:
             out.extend(stages)
             link = hw.links[name]
@@ -204,12 +264,14 @@ def _route(hw, names, *, beat, payload, label, missing, before_payload=False, sh
                 if link is None:
                     continue
             missing.update(f"links.{name}.{stage}" for stage in link.timing_unknown)
+            estimate(missing, (f"links.{name}.{stage}" for stage in link_timing_estimates(
+                hw.meta.get("fabric", {}).get("link_circuits", {}).get(name))))
             directional = {"request": link.request_latency_ns, "write": link.write_latency_ns}
             delay_ns = directional.get(label)
-            if delay_ns is None:
+            if delay_ns is None and timing_field not in unpublished:
                 delay_ns = link.latency_ns
-            if delay_ns is None:
-                missing.add(f"links.{name}.latency_ns")
+                if delay_ns is None:
+                    missing.add(prefix + "latency_ns")
             rate = link.bandwidth_bytes_per_s
             if rate is None or rate <= 0:
                 missing.add(f"links.{name}.bandwidth")
@@ -223,14 +285,7 @@ def _route(hw, names, *, beat, payload, label, missing, before_payload=False, sh
                 out.append(BeatStage(f"{label} {name}", delay_ns * _NS, 0.0, 0.0,
                                      before_payload=before_payload))
             if rate and rate > 0 and volume and name != shared_dq:
-                first_beat = min(beat, volume) / rate
-                if link.transfer_clock_ghz and first_beat:
-                    period = _NS / link.transfer_clock_ghz
-                    cycles = first_beat * link.transfer_stripes / period
-                    # Traversal can be inside the launch-to-capture period. Only
-                    # the first addressed word uses a single stripe.
-                    clocked = ceil_beat(cycles) * period
-                    first_beat = maximum(first_beat, clocked - (delay_ns or 0.0) * _NS)
+                first_beat = _link_first_beat(link, beat, volume, (delay_ns or 0.0) * _NS)
                 out.append(BeatStage(f"{label} {name} data", 0.0, first_beat,
                                      volume / rate, clock_side(hw, f"link:{name}", "memory"),
                                      before_payload=before_payload, resource=f"link:{name}"))
@@ -262,13 +317,16 @@ def _port_cost(hw, level, direction, device):
                       domain, range_cost=term),)
 
 
-def _device(level, hw, direction, volume, beat, missing, *, attachment=None, traffic=()):
+def _device(level, hw, direction, volume, beat, missing, *, attachment=None, traffic=(), directional=None):
     name = f"memory.{level.name}"
     domain = clock_side(hw, f"memory:{level.name}", "logic" if level.scope == "per_unit" else "memory")
     record = level.dram_timing
     if record:
-        if record.get("device_array_timing_proxy") or record.get("device_array_timing_budget"):
+        if record.get("device_array_timing_proxy"):
             missing.add(f"{name}.device_array_timing")
+        elif record.get("device_array_timing_budget"):
+            # The command schedule charges the allocated array budgets. Device qualification stays disclosed.
+            estimate(missing, (f"{name}.device_array_timing",))
         organization, times = record["organization"], record["timings_ns"]
         read = direction == "read"
         row_state = level.initial_row_state
@@ -298,6 +356,9 @@ def _device(level, hw, direction, volume, beat, missing, *, attachment=None, tra
         declared = [f"{field}={times[field]:g} ns (user-supplied override)"
                     for field in command_fields if field in provenance]
         basis = "; ".join(declared) if declared else record.get("source")
+        if read and "read_pin_sample_ns" in pipe:
+            command_ns += pipe["read_pin_sample_ns"]
+            basis = " ".join(filter(None, (basis, pipe["read_pin_source"])))
         # A command's first burst occupies one pseudochannel; the whole stream
         # can use all installed pseudochannels. Mixed bank/turnaround occupancy
         # is retained separately by the evaluator's normal transfer stage.
@@ -323,7 +384,9 @@ def _device(level, hw, direction, volume, beat, missing, *, attachment=None, tra
         # last data follows the last row's activation and column latency, one
         # interval of the cadence before it ends. A delay that omits the
         # activation (an open or unstated row) still owes it for that last row.
-        interval, activations, entry_miss = _row_interval_ns(level, traffic, direction, times)
+        if directional is None:
+            directional = _direction_traffic(dict(enumerate(traffic)), direction).values()
+        interval, activations, entry_miss = _row_interval_ns(level, directional, times)
         if interval and row_state not in ("precharged", "conflict") and activations > 1:
             interval -= times["tRCD_read" if read else "tRCD_write"]
         overlap = interval * _NS
@@ -340,20 +403,34 @@ def _device(level, hw, direction, volume, beat, missing, *, attachment=None, tra
         missing.add(f"{name}.{'latency_ns' if direction == 'read' else 'write_latency_ns'}")
     rate = level_bandwidth(hw, level)
     first = min(beat, volume) / rate
+    stream = volume / rate
+    shared_dq = None
+    if attachment and attachment not in hw.meta.get("floorplan_branches", {}):
+        dq = hw.links[attachment]
+        dq_rate = dq.bandwidth_bytes_per_s
+        if dq.transfer_clock_ghz and dq_rate and dq_rate > 0:
+            burst = controller_burst_bytes(level)
+            first = min(burst, volume) / rate
+            # The tier and package sustain the same data on this DQ bus.
+            resource = f"link:{attachment}"
+            # Transfer-clocked links use the transfer ledger's default when ungrouped.
+            default = "logic" if any(unit.vector_instructions for unit in hw.compute) else "memory"
+            shared_dq = DqSerialization(resource, clock_side(hw, resource, default),
+                                        _link_first_beat(dq, burst, volume), volume / dq_rate)
     return BeatStage(f"{level.name} {direction} data", max(0, (delay or 0.0) * _NS - first),
-                     first, volume / rate, domain, resource=f"memory:{level.name}")
+                     first, stream, domain, resource=f"memory:{level.name}",
+                     shared_dq=shared_dq)
 
 
-def _row_interval_ns(level, traffic, direction, times):
+def _row_interval_ns(level, directional, times):
     """The row-command interval that paces this direction's timed service, when one does,
     and the number of row activations the direction's traffic needs."""
-    from noblewoods.dram_timing import access_groups, group_bandwidth
+    from noblewoods.dram_timing import _group_bandwidth, access_groups
 
     interval = activations = first_misses = bursts = float()
-    chosen = _direction_traffic(dict(enumerate(traffic)), direction).values()
     burst = level.dram_timing["organization"]["burst_bytes"]
-    for pattern, reads, writes, row, allocations, _, copies in access_groups(level, list(chosen)):
-        estimate = group_bandwidth(level, pattern, row, allocations, read_fraction=reads / (reads + writes))
+    for pattern, reads, writes, row, allocations, _, copies in access_groups(level, directional):
+        estimate = _group_bandwidth(level, pattern, row, allocations, read_fraction=reads / (reads + writes))
         commands = copies * ceil((reads + writes) / burst)
         if pattern == "addressed":
             commands = (estimate["wire_read_bytes"] + estimate["wire_write_bytes"]) / burst
@@ -447,18 +524,40 @@ def _bank_start(hw, level, core):
     return tuple(stages)
 
 
-def charge_paths(paths, charged):
+def charge_paths(paths, charged, *, logic=_NOMINAL_CLOCK, memory=_NOMINAL_CLOCK):
     """Raise each path's data streams and tier service to separately charged service seconds."""
-    return tuple(replace(path, stages=_drain_at_charged_rate(path.stages, charged),
-                         service_s=max(path.service_s, charged.get(f"memory:{path.tier}", float())))
+    memo = active_pricing.get()
+    if memo is None or not isinstance(paths, tuple) or tracing():
+        return _charge_paths(paths, charged, logic, memory)
+    try:
+        key = tuple(map(id, paths)), scalar_key(logic), scalar_key(memory), exact_key(tuple(charged.items()))
+    except TypeError:
+        return _charge_paths(paths, charged, logic, memory)
+    entry = memo.charged_paths.get(key)
+    if entry is None:
+        entry = remember(memo.charged_paths, key, (paths, _charge_paths(paths, charged, logic, memory)))
+    return entry[1]
+
+
+def _charge_paths(paths, charged, logic, memory):
+    clocks = {"fixed": _NOMINAL_CLOCK, "logic": logic, "memory": memory}
+    return tuple(replace(path, stages=_drain_at_charged_rate(path.stages, charged, clocks),
+                         service_s=max(path.service_s, charged.get(f"memory:{path.tier}", float())
+                                       * clocks[path.service_domain]))
                  for path in paths)
 
 
-def _drain_at_charged_rate(stages, service):
+def _drain_at_charged_rate(stages, service, clocks=None):
     """Never stream a stage's data faster than its charged resource serves it."""
     out = []
     for stage in stages:
         charged = service.get(stage.resource, float())
+        if dq := stage.shared_dq:
+            dq_charged = service.get(dq.resource, float())
+            dq_charged *= clocks[dq.clock_domain] if clocks else 1.0
+            if continuous_gt(dq_charged, dq.stream_s):
+                stage = replace(stage, shared_dq=replace(dq, stream_s=dq_charged))
+        charged *= clocks[stage.clock_domain] if clocks else 1.0
         floor = charged - stage.service_overlap_s - stage.posted_service_s
         if stage.native_stream_s is not None and charged:
             stage = replace(stage, stream_s=maximum(floor, stage.stream_s),
@@ -511,16 +610,24 @@ def _range_memory_paths(hw, access, memory_backend, initial_state, bank_slot, om
     from noblewoods.fixed_plan import fixed_memory_replay
 
     cache = fixed_memory_replay()
-    if cache is None or getattr(memory_backend, "name", None) != "fields":
+    if cache is None:
+        return _ordinary_memory_paths(hw, access, memory_backend, initial_state, bank_slot,
+                                      omit_placed_branches, probe_channel)
+    if getattr(memory_backend, "name", None) != "fields":
         return _memory_paths(hw, access, memory_backend, initial_state, bank_slot,
                              omit_placed_branches, probe_channel)
     use, changes, scenario_paths = cache
-    # The names and iteration order are part of the realized placement.
+    # Preserve addressed bursts and independent lines even when the logical
+    # byte counts agree. Names and staging sources identify the staging leg.
     staged = any(level.staged_through for level in hw.memory)
-    geometry = tuple((tier, tuple((name if staged else None, traffic.read_bytes, traffic.write_bytes,
-                                  traffic.random, traffic.staged, traffic.row_bytes, traffic.gather_reads)
-                                 for name, traffic in items.items())) for tier, items in access.items())
-    key = initial_state, bank_slot, omit_placed_branches, probe_channel, geometry
+    geometry = tuple((tier, traffic_key(items.values()),
+                      tuple((name, traffic.staging_source) for name, traffic in items.items()) if staged else ())
+                     for tier, items in access.items())
+    try:
+        key = initial_state, bank_slot, omit_placed_branches, probe_channel, exact_key(geometry)
+    except TypeError:
+        return _memory_paths(hw, access, memory_backend, initial_state, bank_slot,
+                             omit_placed_branches, probe_channel)
     if key in scenario_paths:
         return scenario_paths[key]
     paths = use.plan.memory_paths.get(key)
@@ -533,6 +640,60 @@ def _range_memory_paths(hw, access, memory_backend, initial_state, bank_slot, om
         paths = tuple(_retime_path(hw, path, changes) for path in paths)
     scenario_paths[key] = paths
     return paths
+
+
+def _ordinary_memory_paths(hw, access, backend, initial_state, bank_slot, omit_placed_branches, probe_channel):
+    from noblewoods.marginal_cache import PricingCache
+
+    memo = active_pricing.get()
+    if (memo is None or type(hw) is not HardwareSpec or tracing() or not PricingCache.supports_memory(backend)
+            or (backend is not None and vars(backend)) or hw.meta.get("floorplan_branches")
+            or bank_slot is not None or omit_placed_branches or probe_channel is not None):
+        return _memory_paths(hw, access, backend, initial_state, bank_slot, omit_placed_branches, probe_channel)
+    hw, configuration = route_configuration(memo, hw)
+    if configuration is None:
+        return _memory_paths(hw, access, backend, initial_state, bank_slot, omit_placed_branches, probe_channel)
+    geometry = memo.geometry.get(configuration)
+    if geometry is None:
+        geometry = remember(memo.geometry, configuration, ({tier.name: tier for tier in hw.memory}, {}), limit=128)
+    levels, _ = geometry
+    horizons = refresh_horizons.get() if initial_state else {}
+    try:
+        independent = type(access) is dict and all(
+            type(items) is dict and tier in levels and not levels[tier].staged_through
+            and all(type(name) is str and type(item) is LevelTraffic for name, item in items.items())
+            for tier, items in access.items()
+        )
+        traffic = tuple(exact_key((tier, traffic_key(items.values()), horizons.get(tier),
+                                   () if independent else tuple(
+                                       (name, item.staging_source, item.address_ranges)
+                                       for name, item in items.items())))
+                        for tier, items in access.items())
+        mode = configuration, type(backend), initial_state
+        key = mode, independent, traffic
+    except TypeError:
+        return _memory_paths(hw, access, backend, initial_state, bank_slot, omit_placed_branches, probe_channel)
+    entry = memo.paths.get(key)
+    if entry is None:
+        if independent:
+            # Unstaged routes and charged service use ordered traffic values,
+            # including physical DRAM extents. Tensor names and logical ranges
+            # have already served their purpose in the placement ledger.
+            paths = []
+            for (tier, items), footprint in zip(access.items(), traffic):
+                tier_key = mode, footprint
+                selected = memo.tier_paths.get(tier_key)
+                if selected is None:
+                    selected = _memory_paths(hw, {tier: items}, backend, initial_state, None, False, None,
+                                             route_geometry=geometry)
+                    remember(memo.tier_paths, tier_key, selected)
+                paths.extend(selected)
+            paths = tuple(paths)
+        else:
+            paths = _memory_paths(hw, access, backend, initial_state, bank_slot, omit_placed_branches, probe_channel,
+                                  route_geometry=geometry)
+        entry = remember(memo.paths, key, paths)
+    return entry
 
 
 def _retime_path(hw, path, changes, *, entry_only=False):
@@ -580,23 +741,43 @@ def _retime_stages(stages, changes):
     return tuple(retimed)
 
 
+class _TierRoute(NamedTuple):
+    links: tuple[str, ...]
+    remote: bool
+    attachments: tuple[bool, ...]
+    beat: float | None
+    shared_dq: str | None
+
+
+def _tier_route(level):
+    links = link_path(level)
+    attachments = tuple(is_dram_attachment(level, i) for i in range(len(links)))
+    beat = level.access_granularity_bytes
+    if (beat is None and level.dram_timing and not level.staged_through
+            and (not links or (len(links) == 1 and level.request_path and attachments[0]))):
+        beat = level.dram_timing["organization"]["burst_bytes"]
+    return _TierRoute(links, bool(links or level.location != "on_die"), attachments, beat,
+                      next((link for link, shared in zip(links, attachments) if shared), None))
+
+
 def _memory_paths(hw, access, memory_backend, initial_state, bank_slot, omit_placed_branches, probe_channel,
-                  staging_access=None):
+                  staging_access=None, route_geometry=None):
     if staging_access is None:
         staging_access = access
     from noblewoods.floorplan_traffic import bank_specific
 
     paths = []
     route_for_slot = partial(_route, hw, bank_slot=bank_slot, omit_placed_branches=omit_placed_branches)
-    levels = {level.name: level for level in hw.memory}
+    levels, routes = route_geometry if route_geometry is not None else ({level.name: level for level in hw.memory}, {})
     for name, tensors in access.items():
         home = {tensor: tr for tensor, tr in tensors.items() if tr.bytes > 0 and not tr.staged}
         traffic = list(home.values())
         if not traffic:
             continue
         level = levels[name]
-        data_links = link_path(level)
-        remote = bool(data_links or level.location != "on_die")
+        if name not in routes:
+            routes[name] = _tier_route(level)
+        data_links, remote, attachments, route_beat, shared_dq = routes[name]
         amounts = memory_access_directions(level, traffic)
         tier_missing = set()
         tier_service = _charged_service(hw, name, home, memory_backend, tier_missing).get(f"memory:{name}", 0.0)
@@ -627,14 +808,15 @@ def _memory_paths(hw, access, memory_backend, initial_state, bank_slot, omit_pla
                 # Bandwidth study profiles install channels without an address
                 # mapping. Match the placed service model's balanced stripes.
                 route = partial(route_for_slot, balanced_sources=True)
-            missing = set(tier_missing)
-            charged = _charged_service(hw, name, _direction_traffic(home, direction), memory_backend, missing)
+            missing = StageGaps(tier_missing)
+            directional = _direction_traffic(home, direction)
+            charged = _charged_service(hw, name, directional, memory_backend, missing)
             if bank_slot is not None or omit_placed_branches or bank_specific(hw):
                 for branch in hw.meta.get("floorplan_branches", ()):
                     # Placed stages drain through the active physical branches.
                     # The aggregate balanced rate cannot bound a sparse stream.
                     charged.pop(f"link:{branch}", None)
-            beat = level.access_granularity_bytes
+            beat = route_beat
             if beat is None:
                 missing.add(f"memory.{name}.access_granularity_bytes")
                 # With no geometry, the known fixed path still provides a bound.
@@ -671,31 +853,35 @@ def _memory_paths(hw, access, memory_backend, initial_state, bank_slot, omit_pla
                     write = (*_controller(hw, stage, "payload", missing), *write)
                     read = (*_controller(hw, stage, "request", missing), *read, *_controller(hw, stage, "response", missing))
                 if gap:
-                    request = (stage.controller_pipeline or {}).get("request_bytes", size)
-                    command = route((gap,), beat=request, payload=(request,), label="request",
-                                     missing=missing, before_payload=True)
+                    request = (stage.controller_pipeline or {}).get("request_bytes")
+                    if request:
+                        read = (*route((gap,), beat=request, payload=(request,), label="request",
+                                       missing=missing, before_payload=True), *read)
+                    else:
+                        missing.add(f"memory.{stage_name}.controller_pipeline.request_bytes")
                     inbound = route((gap,), beat=size, payload=(sector,), label="write",
                                      missing=missing)
                     outbound = route((gap,), beat=size, payload=(sector,), label="return",
                                       missing=missing)
                     write = (*inbound, *write)
-                    read = (*command, *read, *outbound)
+                    read = (*read, *outbound)
                 cut = len(data_links) - len(link_path(stage)) if closed_route else len(data_links)
                 stage_plans.append((cut, (*write, *read)))
             if remote and not data_links:
                 missing.add(f"memory.{name}.data_path")
-            shared_dq = next((link for i, link in enumerate(data_links) if is_dram_attachment(level, i)), None)
-            core = _device(level, hw, direction, wire, beat, missing, attachment=shared_dq, traffic=traffic)
+            core = _device(level, hw, direction, wire, beat, missing, attachment=shared_dq,
+                           traffic=traffic, directional=directional.values())
             idle = hw.meta.get("range_memory_delays", {}).get(("memory_idle_read", name, None)) if direction == "read" else None
             # A mixed read/write service has one representative first bank.
             # The write direction gets a start only if no reads precede it.
             first_direction = direction == "read" or not any(value.read_bytes for value, _ in amounts)
             bank_start = _bank_start(hw, level, core) if initial_state and first_direction else ()
-            volumes = tuple(wire if is_dram_attachment(level, i) else
+            volumes = tuple(wire if shared else
                             sum(getattr(serial_sector_bytes(hw, level, link, value), key) for value, _ in amounts)
-                            for i, link in enumerate(data_links))
+                            for link, shared in zip(data_links, attachments))
             controller = level.controller_pipeline or {}
-            memory_side = controller.get("memory_side_links", len(data_links))
+            packet_only = controller_packet_only(controller)
+            memory_side = controller.get("memory_side_links", 0 if packet_only else len(data_links))
             stages = []
             command = []
             issue = release = None
@@ -722,16 +908,19 @@ def _memory_paths(hw, access, memory_backend, initial_state, bank_slot, omit_pla
                 if level.request_path is None:
                     missing.add(f"memory.{name}.request_path")
                 requests = level.request_path or ()
-                gap = hw.meta.get("fabric", {}).get("memory", {}).get(name, {}).get("sram_gap")
-                request_bytes = controller.get("request_bytes", beat if gap else 0)
+                request_bytes = controller.get("request_bytes", 0)
                 if requests and not request_bytes:
                     missing.add(f"memory.{name}.controller_pipeline.request_bytes")
-                host_side = len(requests) - controller.get("memory_side_links", len(requests))
-                command.extend(route(requests[:host_side], beat=request_bytes, payload=(request_bytes,) * host_side,
+                host_side = len(host_request_links(level))
+                request_volume = request_transfer_bytes(level, traffic, amounts) if packet_only else request_bytes
+                if packet_only and not request_volume and level.access_granularity_bytes is None:
+                    # An active read establishes the first header even when the ledger cannot count all requests.
+                    request_volume = request_bytes
+                command.extend(route(requests[:host_side], beat=request_bytes, payload=(request_volume,) * host_side,
                                       label="request", missing=missing, before_payload=True, shared_dq=shared_dq))
                 posted = {stage.resource: stage.beat_s for stage in command if stage.resource.startswith("link:")
                           and hw.links[stage.resource.removeprefix("link:")].shared_directions}
-                if level.controller_pipeline is not None and level.request_path is not None:
+                if level.controller_pipeline is not None and level.request_path is not None and not packet_only:
                     issue = len(command)
                 command.extend(_controller(hw, level, "request", missing))
                 command.extend(route(requests[host_side:], beat=request_bytes,
@@ -751,7 +940,7 @@ def _memory_paths(hw, access, memory_backend, initial_state, bank_slot, omit_pla
                 stages.extend(data_route(memory_side, len(data_links), include_stop=True))
             else:
                 stages.extend(data_route(len(data_links), memory_side, include_stop=True))
-                if level.controller_pipeline:
+                if level.controller_pipeline and not packet_only:
                     stages.extend(_controller(hw, level, "payload", missing))
                 stages.extend(data_route(memory_side, 0, include_stop=False))
                 command.extend(bank_start)
@@ -760,6 +949,7 @@ def _memory_paths(hw, access, memory_backend, initial_state, bank_slot, omit_pla
                       if not stage.before_payload and stage.resource in posted else stage for stage in stages]
             stages = _drain_at_charged_rate(stages, charged)
             paths.append(MemoryPath(name, direction, stages, frozenset(missing), tuple(command),
+                                    estimated=frozenset(missing.estimated - missing),
                                     service_s=tier_service, service_domain=core.clock_domain,
                                     read_credits=read_credits(hw, name, wire) if direction == "read" else None,
                                     credit_cut=(issue, release) if release is not None else None,
@@ -769,11 +959,20 @@ def _memory_paths(hw, access, memory_backend, initial_state, bank_slot, omit_pla
     return tuple(paths)
 
 
+def _stage_first_beat(stage, clocks):
+    clock = clocks[stage.clock_domain] if clocks else _NOMINAL_CLOCK
+    beat = labelled(stage.beat_s / clock, stage.resource or stage.name)
+    if dq := stage.shared_dq:
+        dq_clock = clocks[dq.clock_domain] if clocks else _NOMINAL_CLOCK
+        beat = maximum(beat, labelled(dq.beat_s / dq_clock, dq.resource))
+    return beat
+
+
 def _idle_endpoint(cost, stages):
     term, ns, _ = cost
     # The benchmark starts at the memory IP, with a precharged bank. Host
     # delivery, FIFO phase and alternative initial bank state stay outside it.
-    priced = fsum(stage.delay_s + stage.beat_s for stage in stages if stage.in_idle_slice)
+    priced = fsum(stage.delay_s + _stage_first_beat(stage, None) for stage in stages if stage.in_idle_slice)
     residual = max(0.0, ns * _NS - priced)
     return (BeatStage("Closed-page endpoint remainder", residual, 0.0, 0.0, "memory",
                       range_cost=term, range_priced_s=priced),)
@@ -799,7 +998,7 @@ def path_tail(path: MemoryPath, *, logic=_NOMINAL_CLOCK, memory=_NOMINAL_CLOCK):
                 continue
             clock = clocks[stage.clock_domain]
             resource = stage.resource or stage.name
-            beat = labelled(stage.beat_s / clock, resource)
+            beat = _stage_first_beat(stage, clocks)
             parts.append(beat if stage.command_can_precede_payload else labelled(stage.delay_s / clock, resource) + beat)
         return accurate_total(parts)
 
@@ -818,11 +1017,26 @@ def _walk(path, logic, memory, release_s, details, stream_scale, costs_only=Fals
                tuple((stream_scale or {}).items()))
         varying = cache.path_variation.get(id(path), True) or varies(logic, memory, release_s)
         return cache.get(key, lambda: _walk_path(path, logic, memory, release_s, False, stream_scale, costs_only), varying=varying)
-    return _walk_path(path, logic, memory, release_s, details, stream_scale, costs_only)
+    memo = active_pricing.get()
+    if memo is None or details or path.read_credits or tracing():
+        return _walk_path(path, logic, memory, release_s, details, stream_scale, costs_only)
+    try:
+        key = (id(path), scalar_key(logic), scalar_key(memory), scalar_key(release_s),
+               exact_key(tuple(stream_scale.items())) if stream_scale else ())
+    except TypeError:
+        return _walk_path(path, logic, memory, release_s, details, stream_scale, costs_only)
+    entry = memo.events.get(key)
+    if entry is None:
+        first, last, tail, _, start, _ = _walk_path(path, logic, memory, release_s, False, stream_scale, costs_only)
+        entry = remember(memo.events, key, (path, first, last, tail, start))
+    _, first, last, tail, start = entry
+    return first, last, tail, [], start, None
 
 
 def _walk_path(path, logic, memory, release_s, details, stream_scale, costs_only=False):
     """Path events, plus when the tier itself can first move data for this path."""
+    trace_terms = tracing()
+    latest = maximum if trace_terms else max
     clocks = {"fixed": _NOMINAL_CLOCK, "logic": logic, "memory": memory}
     scale = stream_scale or {}
     service_start = None
@@ -873,8 +1087,14 @@ def _walk_path(path, logic, memory, release_s, details, stream_scale, costs_only
         if path.read_credits and index == release_index:
             last, credit = release_credit()
         clock = clocks[stage.clock_domain]
-        delay, beat, stream = (labelled(getattr(stage, part) / clock, stage.resource or stage.name)
-                               for part in ("delay_s", "beat_s", "stream_s"))
+        if trace_terms:
+            label = stage.resource or stage.name
+            delay = labelled(stage.delay_s / clock, label)
+            stream = labelled(stage.stream_s / clock, label)
+        else:
+            delay = stage.delay_s / clock
+            stream = stage.stream_s / clock
+        beat = _stage_first_beat(stage, clocks)
         refresh = None
         if stage.refresh:
             tier_duration = path.service_s / clocks[path.service_domain] * scale.get(memory_resource, _NOMINAL_CLOCK)
@@ -882,11 +1102,14 @@ def _walk_path(path, logic, memory, release_s, details, stream_scale, costs_only
             refresh = refresh_entry.timing(tier_duration)
             delay, available_credit, _ = refresh
         if stage.posted_service_s and stage.resource in posted_until:
-            first = maximum(first, posted_until[stage.resource])
-            last = maximum(last, first)
+            first = latest(first, posted_until[stage.resource])
+            last = latest(last, first)
         stream_factor = scale.get(stage.resource)
         if stream_factor is not None:
             stream *= stream_factor
+        if dq := stage.shared_dq:
+            dq_stream = labelled(dq.stream_s / clocks[dq.clock_domain], dq.resource)
+            stream = maximum(beat, stream, dq_stream * scale.get(dq.resource, _NOMINAL_CLOCK))
         refresh_credit = available_credit if stage.resource == memory_resource else float()
         if stage.command_can_precede_payload:
             slot = command_ready + delay
@@ -897,13 +1120,13 @@ def _walk_path(path, logic, memory, release_s, details, stream_scale, costs_only
                     refresh_trace.update(already_priced_s=refresh_credit, local_added_s=exposed_wait - refresh_credit)
             if path.write_slot_s:
                 period = path.write_slot_s / clocks[path.service_domain]
-                if tracing():
+                if trace_terms:
                     late = (first - slot) / period
                     first = slot + ceil_beat(late) * period if continuous_gt(late, 0) else slot
                 else:
                     first = next_write_slot(slot, first, period)
             else:
-                first = maximum(first, slot)
+                first = latest(first, slot)
             if details and path.command:
                 latency = stage.write_latency_s / clock if stage.write_latency_s is not None else delay
                 issued = first - latency
@@ -930,13 +1153,13 @@ def _walk_path(path, logic, memory, release_s, details, stream_scale, costs_only
         # leaves. Only data-producing work advances downstream events.
         finish = delay + stream
         advance = delay + beat
-        last = maximum(last + advance, first + finish)
+        last = latest(last + advance, first + finish)
         first += advance
         if stage.edge_period_s:
             period = stage.edge_period_s / clock
             prior = first
             first = ceil_beat(first / period) * period
-            last = maximum(first, ceil_beat(last / period) * period)
+            last = latest(first, ceil_beat(last / period) * period)
             advance += first - prior
         if not stage.before_payload:
             tail_delays.append(beat if stage.command_can_precede_payload else advance)
@@ -979,7 +1202,8 @@ def _range_trace(stage, delay, clock, refresh=None):
 
 
 def completion(paths: tuple[MemoryPath, ...], *, logic=_NOMINAL_CLOCK, memory=_NOMINAL_CLOCK, compute_s=float(),
-               materialized=False, serial=False, entry_tiers=None, details=False, stream_scale=None, costs_only=False):
+               materialized=False, serial=False, entry_tiers=None, details=False, stream_scale=None, costs_only=False,
+               coarse_fused=False):
     """Max-plus propagation of first-beat readiness and last-beat completion.
 
     A tier serves all of its home traffic, in both directions, no sooner than
@@ -995,9 +1219,13 @@ def completion(paths: tuple[MemoryPath, ...], *, logic=_NOMINAL_CLOCK, memory=_N
     scale = stream_scale or {}
     tier_start, tier_service = {}, {}
     write_tiers = {path.tier for path in paths if path.direction == "write"}
+    if coarse_fused:
+        paths = sorted(paths, key=lambda path: path.direction == "write")
     for path in paths:
-        first, last, tail, trace, start, credit = _walk(path, logic, memory, float(), details, stream_scale, costs_only)
-        if credit and credit["binding"] and path.tier in write_tiers and not (materialized and serial):
+        release = (maximum(read_last, default=float()) + compute_s
+                   if coarse_fused and path.direction == "write" else float())
+        first, last, tail, trace, start, credit = _walk(path, logic, memory, release, details, stream_scale, costs_only)
+        if credit and credit["binding"] and path.tier in write_tiers and not (coarse_fused or (materialized and serial)):
             unsupported_mixed_credits(path.tier, credit)
         result = maximum(result, last)
         if start is not None:
@@ -1006,7 +1234,7 @@ def completion(paths: tuple[MemoryPath, ...], *, logic=_NOMINAL_CLOCK, memory=_N
             if f"memory:{path.tier}" in scale:
                 tier_service[path.tier] *= scale[f"memory:{path.tier}"]
         if path.direction == "read":
-            if entry_tiers is None or path.tier in entry_tiers:
+            if coarse_fused or entry_tiers is None or path.tier in entry_tiers:
                 read_first.append(first)
                 read_last.append(last)
         else:
@@ -1021,6 +1249,7 @@ def completion(paths: tuple[MemoryPath, ...], *, logic=_NOMINAL_CLOCK, memory=_N
                            **({"tail_after_release_s": tail} if path.direction == "write" else {}),
                            "last_beat_s": last, "stages": trace,
                            "unknown_stages": dict.fromkeys(sorted(path.missing)),
+                           **({"estimated_stages": sorted(path.estimated)} if path.estimated else {}),
                            **({"device_command_phase": path.device_command_phase} if path.device_command_phase else {}),
                            **({"read_credits": credit} if credit is not None else {})})
     for tier, start in tier_start.items():
@@ -1029,7 +1258,9 @@ def completion(paths: tuple[MemoryPath, ...], *, logic=_NOMINAL_CLOCK, memory=_N
         for event in events:
             if event["tier"] in tier_start:
                 event["tier_service_complete_not_before_s"] = tier_start[event["tier"]] + tier_service[event["tier"]]
-    if materialized:
+    if coarse_fused:
+        result = maximum(result, maximum(read_last, default=float()) + compute_s)
+    elif materialized:
         if serial:
             # Explicit non-overlap serves the home streams in sequence,
             # reads before compute and writes after it.
@@ -1046,15 +1277,17 @@ def completion(paths: tuple[MemoryPath, ...], *, logic=_NOMINAL_CLOCK, memory=_N
     return result, events
 
 
-def endpoint_completion(paths, resource_s, *, enabled):
+def endpoint_completion(paths, resource_s, *, enabled, logic=_NOMINAL_CLOCK, memory=_NOMINAL_CLOCK):
     """Use the same completion bound at already materialized serving endpoints."""
     bridge_s = sum(value for name, value in resource_s.items() if name.startswith(COMPONENT_PREFIX))
     base = max((value for name, value in resource_s.items() if not name.startswith(COMPONENT_PREFIX)), default=float())
-    causal, events = completion(tuple(paths), details=True) if enabled else (0.0, [])
+    causal, events = completion(tuple(paths), logic=logic, memory=memory, details=True) if enabled else (0.0, [])
     missing = sorted({key for path in paths for key in path.missing})
+    estimated = sorted({key for path in paths for key in path.estimated} - set(missing))
     seconds = max(base, causal) + bridge_s
     return seconds, {"status": ("incomplete" if missing else "complete") if enabled else "disabled",
                      "missing": missing, "paths": events, "added_kernel_s": seconds - base,
+                     **({"estimated": estimated} if estimated and enabled else {}),
                      **({"clock_handoff_s": bridge_s} if bridge_s else {})}
 
 
@@ -1067,6 +1300,8 @@ def completion_summary(entries):
         "incomplete" if missing else "complete")
     result = {"status": status, "missing": missing,
               "added_kernel_s": fsum(entry["added_kernel_s"] for entry in records)}
+    if estimated := sorted({field for entry in records for field in entry.get("estimated", ())} - set(missing)):
+        result["estimated"] = estimated
     if any("clock_handoff_s" in entry for entry in records):
         result["clock_handoff_s"] = fsum(entry["clock_handoff_s"] for entry in records if "clock_handoff_s" in entry)
     for key in ("mapped_boundary_kernels", "analytical_query_tile_kernels"):

@@ -83,7 +83,7 @@ def pdn_inputs(path: Path = PDN_JSON) -> Dict[str, Any]:
 
 def bond_pitches(pdn: Mapping[str, Any]) -> List[float]:
     """The ESD study's hybrid-bond pitches and every bond attachment pitch pdn.json derives."""
-    att = [o["pitch_um"] for o in pdn["options"] if o.get("attachment") and o["kind"] == "hybrid_bond"]
+    att = [o["pitch_um"] for o in pdn["options"] if o["kind"] == "hybrid_bond"]
     return sorted(set(esd_links.HB_PITCHES_UM) | set(float(p) for p in att))
 
 

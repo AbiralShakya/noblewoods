@@ -42,10 +42,6 @@ defaults:
   interposer_um:
     value: 100.0
     source: 'Design: Design silicon interposer thickness.'
-  hbm_slices:
-    value: 8
-    source: 'Design: Design cross-section with eight memory dice and a base die; electrical
-      capacity comes from the device declaration.'
   hbm_unseparated_base_share:
     value: 0.5
     source: 'Design: Divide the unseparated HBM standby and composite I/O rail budget equally between base and core dice. Sensitivity spans both limiting rail assignments.'
@@ -92,3 +88,43 @@ copper_temperature:
     NBS Handbook 100, Copper Wire Tables, section 3 and appendix 2.
     Constant-volume temperature coefficient at 20 C.
     https://ntrl.ntis.gov/NTRL/dashboard/searchResults/titleDetail/NBSHB100.xhtml
+assumed_boundary:
+  status: assumed package boundary
+  conditions:
+    package: >-
+      Each pool's own package is solved at its stated steady operating point with the
+      thermal.* defaults standing in for undeclared lid, sink, interface and
+      board values.
+    board: >-
+      JESD51-7 high effective thermal conductivity test board style boundary: the
+      package lid and sink carry the heat; board-side spreading is not credited.
+    environment: >-
+      JESD51-2A style reference ambient: thermal.ambient_c is the ambient away from
+      the package and no other equipment heats it. Heat leaves through the stated
+      sink boundary thermal.sink_area_k_mm2_per_w rather than still-air convection.
+    schedule: >-
+      Co-resident, repeated, transfer and idle heat of the schedule add no heat beyond
+      the hottest steady operating point of each pool.
+  unsolved_package: >-
+    No package is solved for these stages (see unsolved_package_reasons): their HotSpot
+    package is unchecked, excluded or ignored by thermal_policy, so no steady junction
+    temperature or junction margin is stated and none is checked against a junction limit.
+  references:
+    - >-
+      JEDEC JESD51-2A, Integrated Circuits Thermal Test Method Environmental Conditions,
+      Natural Convection (Still Air).
+      https://www.jedec.org/document_search?search_api_views_fulltext=JESD51-2A
+    - >-
+      JEDEC JESD51-7, High Effective Thermal Conductivity Test Board for Leaded Surface
+      Mount Packages.
+      https://www.jedec.org/document_search?search_api_views_fulltext=JESD51-7
+    - >-
+      JEDEC JESD51, Methodology for the Thermal Measurement of Component Packages
+      (Single Semiconductor Device).
+      https://www.jedec.org/document_search?search_api_views_fulltext=JESD51
+  effect: >-
+    Each stage's thermal default_assumptions give the junction margin change for a
+    1 C warmer ambient and for 10% larger interface, sink and lid values; run with
+    --sensitivity to replay them. A declared cooler, ambient or junction limit
+    replaces the matching default. A margin that falls below zero under a changed
+    boundary makes the design infeasible.

@@ -8,11 +8,13 @@ from functools import cached_property
 import math
 
 from noblewoods.backends import hotspot as hs
+from noblewoods.backends.builtin import OFF_STACK, package_static_residual_parts
 from noblewoods.clock_domains import bridge_component
+from noblewoods.hardware_coverage import PACKAGE_STATIC_RESIDUAL_PATH
 from noblewoods.mappers.base import link_path
 from noblewoods.thermal_stack import DEFAULTS, MATERIALS, explicit_package_plates, stack_from_design
 from noblewoods.thermal_leakage import POWER_ACCOUNTING_TOL, balance, logic_curve, sram_curve
-from noblewoods.thermal_characterization import LOGIC_ENERGY_STATUS, point_at
+from noblewoods.thermal_characterization import LOGIC_ENERGY_STATUS, logic_energy_basis, logic_temperatures, point_at
 
 
 _FULL_SHARE = 1.0
@@ -34,31 +36,85 @@ def assessment_budget():
     return hs.SolverBudget(_SOLVE_BUDGET_S)
 
 
-def select_operating_point(run, assess, nominal, *, floor, policy, nominal_factor=1.0, fixed=False):
-    """Return a tested single-domain point and an explicit finite-search receipt."""
+def sram_temperature_status(records):
+    """Carry the boundary evidence of every contributing thermal assessment."""
+    failures = []
+    for record in records:
+        for row in record.get("sram_temperature_failures", ()):
+            if row not in failures:
+                failures.append(row)
+    return ({"operating_point_qualification": "unqualified", "sram_temperature_failures": failures}
+            if failures else {})
+
+
+def qualifies(point, policy):
+    """A tested clock point meets the junction (unless the policy ignores it), board and grid limits."""
+    thermal_ok = point["status"] == "within modeled junction limit"
+    return ((thermal_ok or policy == "ignore") and not point.get("sram_temperature_failures")
+            and not point.get("dram_energy_missing") and not point["board_limit_exceeded"]
+            and not point.get("grid_limit_failure"))
+
+
+def select_operating_point(run, assess, nominal, *, floor, policy, nominal_factor=1.0, fixed=False, pinned=None):
+    """Return a tested single-domain point and an explicit finite-search receipt.
+
+    ``pinned`` names the clock ``factor`` to assess and carries the receipts of the trials the search
+    rejected, each priced at its own solved component temperatures (``receipts`` by factor): only
+    ``factor`` is assessed, and the rejected receipts lead the reported trials."""
+    from noblewoods.dram_temperature import CLOCK_BUDGET_EXHAUSTED, uncovered_clock_receipt
+
     def trial_receipt(clock, point):
+        if missing := point.get("dram_energy_missing"):
+            return uncovered_clock_receipt({"factor": clock, **point, **sram_temperature_status((point,))}, missing)
         return {"factor": clock, **{key: point[key] for key in (
             "status", "reason", "margin_c", "board_static_w_per_rank", "board_power_w_per_rank",
-            "board_limit_exceeded", "grid_limit_failure") if key in point}}
+            "board_limit_exceeded", "grid_limit_failure", "grid_unresolved_rail",
+            "spatial_energy_out_of_range") if key in point}, **sram_temperature_status((point,))}
 
-    factor, schedule = nominal_factor, nominal
+    lowerable = {"over junction limit", "outside leakage characterization", "outside component characterization",
+                 "characterized clock limit", "unqualified SRAM temperature",
+                 "outside DRAM temperature coverage", "mesh-sensitive junction limit",
+                 "unqualified DRAM rail allocation"}
+    if pinned:
+        # The trials before ``factor`` were rejected at their own temperatures; assess only ``factor``.
+        factor, receipts = pinned["factor"], pinned["receipts"]
+        schedule = nominal if factor == nominal_factor else run(factor)
+        result = assess(schedule, factor)
+        trials = [*receipts.values(), trial_receipt(factor, result)]
+        if unavailable := pinned.get("unavailable"):
+            if unavailable["factor"] == factor:
+                trials[-1] = unavailable
+            else:
+                trials.append(unavailable)
+        binding = {"power limit" for trial in receipts.values() if trial["board_limit_exceeded"]}
+        binding |= {"thermal limit" for trial in receipts.values()
+                    if policy == "throttle" and trial["status"] in lowerable}
+        if any(trial["status"] == CLOCK_BUDGET_EXHAUSTED for trial in trials):
+            result["clock_search_stop"] = CLOCK_BUDGET_EXHAUSTED
+        elif (not qualifies(result, policy) and not result.get("sram_temperature_failures")
+                and not any(trial.get("dram_energy_missing") for trial in trials)):
+            result["clock_search_stop"] = "no qualified clock found within search budget"
+        result["clock_search"] = {"tested_factors": [trial["factor"] for trial in trials], "trials": trials,
+                                  "declared_floor_factor": floor, "maximum_trials": _MAX_CLOCK_TRIALS}
+        result["clock_domain"] = {"name": "shared", "factor": factor,
+                                  "binding": sorted(binding) if factor < nominal_factor else []}
+        return factor, schedule, result
+
+    factor = nominal_factor
+    schedule = nominal
     result = assess(schedule, factor)
     trials = [trial_receipt(factor, result)]
     binding = set()
 
     def checks(point):
-        thermal_ok = point["status"] == "within modeled junction limit"
-        return ((thermal_ok or policy == "ignore") and not point["board_limit_exceeded"]
-                and not point.get("grid_limit_failure"))
+        return qualifies(point, policy)
 
-    lowerable = {"over junction limit", "outside leakage characterization", "outside component characterization",
-                 "characterized clock limit",
-                 "outside DRAM temperature coverage", "mesh-sensitive junction limit",
-                 "unqualified DRAM rail allocation"}
-    if result["status"] == "qualification budget exhausted":
+    if result["status"] == CLOCK_BUDGET_EXHAUSTED:
         result["clock_search_stop"] = result["status"]
-    elif not fixed and not checks(result) and (result["board_limit_exceeded"] or
-                              (policy == "throttle" and result["status"] in lowerable)):
+    elif (not fixed and not result.get("dram_energy_missing") and not checks(result)
+          and (result["board_limit_exceeded"] or (policy == "throttle" and result["status"] in lowerable))
+          and not any(result.get("ambient_c", -math.inf) > row["qualified_range_c"][1]
+                      for row in result.get("sram_temperature_failures", ()))):
         if result["board_limit_exceeded"]:
             binding.add("power limit")
         if policy == "throttle" and result["status"] in lowerable:
@@ -70,13 +126,15 @@ def select_operating_point(run, assess, nominal, *, floor, policy, nominal_facto
             trial = run(candidate)
             sampled = assess(trial, candidate)
             trials.append(trial_receipt(candidate, sampled))
-            if sampled["status"] == "qualification budget exhausted":
+            if sampled["status"] == CLOCK_BUDGET_EXHAUSTED:
                 result["clock_search_stop"] = sampled["status"]
+                break
+            if sampled.get("dram_energy_missing"):
                 break
             if checks(sampled):
                 factor, schedule, result = candidate, trial, sampled
                 break
-        if factor == nominal_factor:
+        if factor == nominal_factor and not trials[-1].get("dram_energy_missing"):
             result["clock_search_stop"] = result.get("clock_search_stop", "no qualified clock found within search budget")
     result["clock_search"] = {"tested_factors": [trial["factor"] for trial in trials], "trials": trials,
                               "declared_floor_factor": floor,
@@ -91,6 +149,8 @@ def memory_instance_shares(level, traffic, *, read=True):
     from noblewoods.dram_timing import interleaved_group
     from noblewoods.floorplan_traffic import interleaved_access
 
+    if level.dram_energy_timing and not level.dram_timing:
+        level = replace(level, dram_timing=level.dram_energy_timing)
     record = level.dram_timing
     instances = record.get("instances", 1) if record else 1
     if instances == 1:
@@ -120,6 +180,8 @@ class PackageThermal:
         self.workdir = workdir
         self.link_die_fraction = link_die_fraction
         self.budget = None
+        # Upper-bound transport load on each rank's supplied dies outside the placed map (power_delivery.PlacedGrid).
+        self.grid_transport_w = 0.0
         # Count successful grid evaluations, including backend cache hits.
         self.grid_evaluations = 0
         # Superposition engines of this assessment only (reset by assess), so a result never
@@ -137,6 +199,16 @@ class PackageThermal:
     def geometry(self):
         return stack_from_design(self.hw, self.values)
 
+    def junction_limits(self, stack_override=None):
+        stack, blocks, _ = self.geometry
+        stack = stack if stack_override is None else stack_override
+        stated = self.hw.thermal.tj_max_c
+        unknown = (set(stated) - {"*"} - {row["die"] for row in blocks.values()}
+                   - {layer.name for layer in stack.layers if layer.junction})
+        if unknown:
+            raise hs.StackError(f"thermal.tj_max_c: unknown generated die or junction layer {sorted(unknown)}")
+        return {"*": self.values["tj_limit_c"], **stated}
+
     @cached_property
     def targets(self):
         _, blocks, _ = self.geometry
@@ -151,14 +223,14 @@ class PackageThermal:
         if delivery := self.hw.meta.get("fabric", {}).get("power_delivery"):
             from noblewoods.power_delivery import PlacedGrid
 
-            return PlacedGrid(delivery, self.targets)
+            return PlacedGrid(delivery, self.targets, self.grid_transport_w)
         return None
 
     @cached_property
     def pdn_grids(self):
         from noblewoods.power_delivery import PlacedGrid
 
-        return tuple(PlacedGrid(row, self.targets)
+        return tuple(PlacedGrid(row, self.targets, self.grid_transport_w)
                      for row in self.hw.meta.get("fabric", {}).get("pdn_grids", {}).values())
 
     def endpoint(self, host, port):
@@ -169,6 +241,43 @@ class PackageThermal:
                 return key
             port = port.rpartition("/")[0]
         raise hs.StackError(f"thermal.power: no physical block owns priced endpoint {host}/{port}")
+
+    @cached_property
+    def declared_clock_power(self):
+        from noblewoods.evaluate import _unit_clock_power
+
+        return _unit_clock_power(self.hw)
+
+    def inactive_clock_power(self, component, watts):
+        """Keep clocks at the routed energy reference on ranks outside the temperature feedback."""
+        if component.startswith("static:clock:"):
+            name = component.removeprefix("static:clock:").partition(":site:")[0]
+            reference = self.hw.meta.get("_compute_powered_idle_reference_w", {}).get(name)
+            if reference is not None:
+                declared = self.declared_clock_power.get(f"compute:{name}", 0.0)
+                priced = self.hw.meta["compute_powered_idle_w"][name]
+                if priced + declared:
+                    return watts * (reference + declared) / (priced + declared)
+        return watts
+
+    def array_site(self, block):
+        return next((key for key in self.geometry[1][block]["inputs"]
+                     if key.startswith("endpoint:") and ":array/" in key), None)
+
+    def clock_sites(self, name, active, rank):
+        return self.hw.meta.get("_compute_powered_idle_site_w", {}).get(name, {}).get(active, {}).get(rank, {})
+
+    def clock_power_on_rank(self, component, watts, active, rank):
+        if not watts or not component.startswith("static:clock:"):
+            return watts
+        if rank >= active:
+            return self.inactive_clock_power(component, watts)
+        name = component.removeprefix("static:clock:")
+        if sites := self.clock_sites(name, active, rank):
+            declared = self.declared_clock_power.get(f"compute:{name}", 0.0)
+            priced = self.hw.meta["compute_powered_idle_w"][name]
+            return watts * (math.fsum(sites.values()) + declared) / (priced + declared)
+        return watts
 
     @cached_property
     def link_sites(self):
@@ -217,11 +326,13 @@ class PackageThermal:
                 sites[name] = [(logic, share), (None, _FULL_SHARE - share)]
         return logic, sites
 
-    def place(self, power, *, active=None, base_share=None):
+    def place(self, power, *, active=None, base_share=None, rank=None):
         hw = self.hw
         stack, _, ranks = self.geometry
         logic, sites = self.link_sites
         active = min(ranks, self.active_ranks) if active is None else active
+        if rank is not None and not 0 <= rank < ranks:
+            raise hs.StackError(f"thermal.power: no installed rank {rank}")
         off_tiers = {m.name for m in hw.memory if m.location == "off_package"}
         bridges = {bridge_component(pair): bridge for pair, bridge in hw.meta.get("_clock_bridges", {}).items()}
         on = dict.fromkeys(stack.power_keys(), 0.0)
@@ -263,7 +374,8 @@ class PackageThermal:
             elif kind == "memory" and name in off_tiers:
                 destinations = [(None, _FULL_SHARE)]
             elif kind == "clock":
-                destinations = [(f"compute:{name}", _FULL_SHARE)]
+                name, _, site = name.partition(":site:")
+                destinations = [(site or f"compute:{name}", _FULL_SHARE)]
             elif kind == "clock_tree":
                 destinations = [(name, _FULL_SHARE)]
             elif kind == "memory_controller":
@@ -279,27 +391,61 @@ class PackageThermal:
                 destinations = [(port if port in self.targets else logic, _FULL_SHARE)]
             elif label == "interconnect":
                 destinations = sites.get(hw.system.interconnect.link, [(logic, _FULL_SHARE)])
+            elif component == "static:package_static_residual":
+                parts = package_static_residual_parts(hw)
+                logic_hosts = {f"host:{die['name']}" for die in hw.meta.get("fabric", {}).get("dies", ())
+                               if die["role"] == "logic"} or {logic}
+                logic_blocks = {block for host in logic_hosts for weights in self.targets.get(host, {}).values()
+                                for block in weights}
+                destinations = []
+                for target, share in parts.items():
+                    if target != OFF_STACK and (not self.targets.get(target) or any(
+                            logic_blocks.intersection(weights) for weights in self.targets[target].values())):
+                        raise hs.StackError(f"{PACKAGE_STATIC_RESIDUAL_PATH}: {target!r} must name a "
+                                            "placed non-logic destination or off_stack")
+                    destinations.append((None if target == OFF_STACK else target, share))
             elif label == "package_static" or kind in ("serving_adapter", "serving_adapter_dynamic"):
                 port = f"adapter:{name}"
                 destinations = [(port if port in self.targets else logic, _FULL_SHARE)]
             else:
                 raise hs.StackError(f"thermal.power.{component}: no physical destination in the package")
             count = ranks if component.startswith("static:") else active
+            owners = range(count) if rank is None else (rank,)
             for target, share in destinations:
                 if not share:
                     continue
                 if target is None:
-                    off[component] += watts * share * count
+                    off[component] += watts * share * len(owners)
                 else:
                     rank_weights = self.targets.get(target, {})
-                    for rank in range(count):
-                        weights = rank_weights.get(rank)
+                    for owner in owners:
+                        weights = rank_weights.get(owner)
                         if not weights:
-                            raise hs.StackError(f"thermal.power.{component}: no blocks for {target} on rank {rank}")
-                        total = math.fsum(weights.values())
-                        for block, weight in weights.items():
-                            on[block] += watts * share * weight / total
-        incoming = math.fsum(value * (ranks if key.startswith("static:") else active) for key, value in power.items())
+                            raise hs.StackError(f"thermal.power.{component}: no blocks for {target} on rank {owner}")
+                        if kind == "clock":
+                            # Each array slot carries the same installed circuitry for this unit.
+                            rank_watts = self.clock_power_on_rank(component, watts, active, owner)
+                            priced = self.clock_sites(name, active, owner) if owner < active and not site else {}
+                            if priced:
+                                declared = self.declared_clock_power.get(f"compute:{name}", 0.0) / len(weights)
+                                shares = {block: priced[self.array_site(block) or f"compute:{name}"] + declared
+                                          for block in weights}
+                                total = math.fsum(shares.values())
+                                for block, local_watts in shares.items():
+                                    on[block] += rank_watts * share * local_watts / total
+                            else:
+                                for block in weights:
+                                    on[block] += rank_watts * share / len(weights)
+                        else:
+                            total = math.fsum(weights.values())
+                            for block, weight in weights.items():
+                                on[block] += watts * share * weight / total
+        incoming = math.fsum(
+            math.fsum(self.clock_power_on_rank(key, value, active, owner)
+                      for owner in (range(ranks) if rank is None else (rank,)))
+            if key.startswith("static:clock:") else value * (
+                (ranks if key.startswith("static:") else active) if rank is None else 1)
+            for key, value in power.items())
         mapped = math.fsum((*on.values(), *off.values()))
         if not math.isclose(incoming, mapped, rel_tol=POWER_ACCOUNTING_TOL):
             raise hs.StackError(f"thermal.power: ledger supplies {incoming:g} W; map accounts for {mapped:g} W")
@@ -318,7 +464,7 @@ class PackageThermal:
             placed.append((start, duration, {key: value for key, value in (*on.items(), *off.items()) if value}))
         return placed
 
-    def assess(self, power, *, trace=None, bound_leakage=False):
+    def assess(self, power, *, trace=None, bound_leakage=False, logic_activity=None):
         """Check one operating point, optionally at full-range characterized leakage."""
         self.responses = {}
         hw = self.hw
@@ -358,7 +504,52 @@ class PackageThermal:
                        transient.get("hbm_rail_envelope", {}).get("junction_margin_c", math.inf))
 
         representative = min((row for _, _, row in groups), key=operating_margin)
-        result = {**(weakest or representative), "logic_energy_status": LOGIC_ENERGY_STATUS}
+        result = {**(weakest or representative), "logic_energy_status": LOGIC_ENERGY_STATUS,
+                  "logic_energy_basis": logic_energy_basis(power)}
+        if qualification := sram_temperature_status(row for _, _, row in groups):
+            result.update(qualification)
+            if result["status"] in ("within modeled junction limit", "outside leakage characterization",
+                                    "outside component characterization"):
+                result.update(status="unqualified SRAM temperature",
+                              reason="SRAM temperatures fall outside the selected macro's continuous qualified range. "
+                                     "The thermal map is diagnostic.")
+        logic = {}
+        activity_temperature = {}
+        activity_samples = {}
+        clock_temperature = {}
+        clock_sites = defaultdict(dict)
+        for active, packages, row in groups:
+            for name, temperature in (row.get("logic_temperature_c", {}) if active else {}).items():
+                logic[name] = max(temperature, logic.get(name, -math.inf))
+            weighted_samples = {}
+            if active and logic_activity:
+                samples = logic_temperatures(hw, self.targets, row["block_temperature_c"], active,
+                                             activity=logic_activity, samples_by_component=weighted_samples)
+                for name, temperature in samples.items():
+                    activity_temperature[name] = max(temperature, activity_temperature.get(name, -math.inf))
+            if active:
+                for name, group_samples in {**row.get("logic_activity_temperature_samples", {}),
+                                            **weighted_samples}.items():
+                    activity_samples.setdefault(name, []).extend(group_samples)
+            if active and "block_temperature_c" in row:
+                temperatures = row["block_temperature_c"]
+                samples = logic_temperatures(hw, self.targets, temperatures, active, clocks=True)
+                for name, temperature in samples.items():
+                    clock_temperature[name] = max(temperature, clock_temperature.get(name, -math.inf))
+                    for rank in range(active):
+                        for block in self.targets[name].get(rank, {}):
+                            site = self.array_site(block) or name
+                            clock_sites[name][f"{active}/{rank}/{packages}/{site}"] = temperatures[block]
+        if logic:
+            result["logic_temperature_c"] = logic
+        if activity_temperature:
+            result["logic_activity_temperature_c"] = activity_temperature
+        if activity_samples:
+            result["logic_activity_temperature_samples"] = activity_samples
+        if clock_temperature:
+            result["logic_clock_temperature_c"] = clock_temperature
+        if clock_sites:
+            result["logic_clock_site_temperatures_c"] = dict(clock_sites)
         if hw.meta.get("thermal_component_characterization"):
             components = {}
             for active, _, row in groups:
@@ -387,10 +578,13 @@ class PackageThermal:
             count * row["installed_idle_peer_power_w"] for _, count, row in groups)
         result["installed_mapped_power_w"] = math.fsum(
             count * row["power_map_power_w_per_package"] for _, count, row in groups)
+        if self.active_ranks < installed and hw.meta.get("_compute_powered_idle_reference_w"):
+            result["installed_idle_clock_basis"] = "Routed reference energy per cycle at the tested clock."
         result["package_occupancy"] = [
             {"active_ranks_per_package": active, "packages": count,
              "mapped_w_per_package": row["power_map_power_w_per_package"],
              "idle_w_per_package": row["installed_idle_peer_power_w"],
+             "idle_bank_clock_w_per_package": row.get("installed_idle_bank_clock_w", 0.0),
              "margin_c": row["margin_c"], "status": row["status"],
              **({"operating_junction_margin_c": operating_margin(row)}
                 if trace is not None or bound_leakage else {})}
@@ -480,6 +674,7 @@ class PackageThermal:
 
     def component_points(self, tables, temperatures, active):
         from noblewoods.evaluate import NS
+        from noblewoods.thermal_characterization import sram_service_range
 
         points = {}
         for name, table in tables.items():
@@ -490,10 +685,21 @@ class PackageThermal:
             source = {"source": table["source"], "sha256": table["sha256"], "temperature_c": temperature}
             if "nominal_timing" in table:
                 source["nominal_timing"] = table["nominal_timing"]
+            if "physical_macro" in table:
+                source.update({key: table[key] for key in (
+                    "physical_macro", "macro_manifest_sha256", "qualified_temperatures_c", "failed_corners")})
+            if "stock_liberty" in table:
+                source["stock_liberty"] = table["stock_liberty"]
             try:
+                if name.startswith("memory:"):
+                    minimum, maximum = sram_service_range(table)
+                    if not minimum <= cold <= temperature <= maximum:
+                        raise ValueError(f"SRAM service requires characterized temperatures in {minimum:g} to {maximum:g} °C")
                 hot, low = point_at(table, temperature), point_at(table, cold)
-            except ValueError:
+            except ValueError as error:
                 points[name] = {**source, "status": "outside characterization"}
+                if "physical_macro" in table or "stock_liberty" in table:
+                    points[name]["reason"] = str(error)
                 continue
             kind = "clock_period_s" if "clock_period_s" in hot else "min_period_ns"
             candidates = [low[kind], hot[kind]]
@@ -501,9 +707,35 @@ class PackageThermal:
             points[name] = {**source, **hot, "period_bound_s": max(candidates) * (NS if kind == "min_period_ns" else 1)}
         return points
 
-    def _assess_package(self, power, active, *, trace=None, bound_leakage=False):
+    def sram_temperature_failures(self, tables, fields):
+        from noblewoods.thermal_characterization import sram_service_range
+
+        failures = []
+        for name, table in tables.items():
+            if not name.startswith("memory:"):
+                continue
+            blocks = {block for weights in self.targets.get(name, {}).values() for block in weights}
+            if not blocks:
+                continue
+            temperatures = [field[block] for field in fields for block in blocks]
+            qualified = list(sram_service_range(table))
+            observed = [min(temperatures), max(temperatures)]
+            if qualified[0] <= observed[0] and observed[1] <= qualified[1]:
+                continue
+            reason = (f"SRAM tier {name.removeprefix('memory:')} reached a modeled range of "
+                      f"{observed[0]} to {observed[1]} °C. Its qualified range is "
+                      f"{qualified[0]:g} through {qualified[1]:g} °C inclusive.")
+            if "physical_macro" in table or "stock_liberty" in table:
+                reason += " The 25 °C reference requires a continuous interval of qualified corner measurements."
+            elif table["rows"][-1]["temperature_c"] > qualified[1]:
+                reason += " Hot operation requires the routed macro manifest and same-macro corner measurements."
+            failures.append({"component": name, "temperature_range_c": observed, "qualified_range_c": qualified,
+                             "source": table["source"], "sha256": table["sha256"], "reason": reason,
+                             "failed_corners": table.get("failed_corners", [])})
+        return failures
+
+    def leakage_laws(self, power):
         hw = self.hw
-        _, blocks, ranks = self.geometry
         tables = hw.meta.get("thermal_component_characterization", {})
         reference = hw.meta.get("thermal_sram_reference_c", {})
         curves = {f"static:memory:{name}": (temperature, sram_curve(temperature)[0])
@@ -520,28 +752,40 @@ class PackageThermal:
             curves[f"static:{name}"] = (table["reference_c"], table["leakage"])
             if power.get(f"static:{name}"):
                 sources[name] = table["source"]
+        return curves, sources
+
+    def leakage_upper(self, power, curves):
+        from noblewoods.thermal_leakage import at_temperature
+
+        stack, _, _ = self.geometry
+        upper = dict(power)
+        domain = {}
+        for name, (reference, curve) in curves.items():
+            if not power.get(name):
+                continue
+            if stack.cooling.ambient_c < curve[0][0]:
+                raise hs.StackError(f"thermal.power.{name}: ambient is below the characterized leakage range")
+            domain[name] = [curve[0][0], curve[-1][0]]
+            ratio = max(value for _, value in curve) / at_temperature(curve, reference)
+            upper[name] *= ratio ** self.leakage_exponent
+        return upper, domain
+
+    def _assess_package(self, power, active, *, trace=None, bound_leakage=False):
+        hw = self.hw
+        _, blocks, ranks = self.geometry
+        tables = hw.meta.get("thermal_component_characterization", {})
+        curves, sources = self.leakage_laws(power)
         upper_temperature = {}
         leakage_domain = {}
         if bound_leakage:
-            from noblewoods.thermal_leakage import at_temperature
-
-            stack, _, _ = self.geometry
-            power = dict(power)
-            for name, (reference, curve) in curves.items():
-                if not power.get(name):
-                    continue
-                if stack.cooling.ambient_c < curve[0][0]:
-                    raise hs.StackError(f"thermal.power.{name}: ambient is below the characterized leakage range")
+            power, leakage_domain = self.leakage_upper(power, curves)
+            for name, (_, maximum) in leakage_domain.items():
                 placed, remote = self.place({name: power[name]}, active=active)
                 if remote:
                     raise hs.StackError(f"thermal.power.{name}: leakage bound requires a modeled junction")
-                maximum = curve[-1][0]
-                leakage_domain[name] = [curve[0][0], maximum]
                 for block, watts in placed.items():
                     if watts:
                         upper_temperature[block] = min(upper_temperature.get(block, maximum), maximum)
-                ratio = max(value for _, value in curve) / at_temperature(curve, reference)
-                power[name] *= ratio ** self.leakage_exponent
             curves = {}
         fixed_terms = {k: v for k, v in power.items() if k not in curves}
         fixed, off = self.place(fixed_terms, active=active)
@@ -678,8 +922,11 @@ class PackageThermal:
                 solved_active[component] += watts
         leakage = {k: v / active for k, v in solved_active.items()}
         idle_peer_w = math.fsum(w for (k, rank), w in hot_leakage.items() if rank >= active)
-        idle_peer_w += (ranks - active) * math.fsum(w for k, w in power.items()
-                                                   if k.startswith("static:") and k not in curves)
+        fixed_idle = {key: self.inactive_clock_power(key, watts) for key, watts in power.items()
+                      if key.startswith("static:") and key not in curves}
+        fixed_idle_w = math.fsum(fixed_idle.values())
+        idle_bank_clock_w = math.fsum(watts for key, watts in fixed_idle.items() if key.startswith("static:clock:"))
+        idle_peer_w += (ranks - active) * fixed_idle_w
         grid_rows = []
         if grids:
             extra = feedback.pop("extra_power_w_by_block")
@@ -697,8 +944,11 @@ class PackageThermal:
                     result["power_delivery"] = detail
                 else:
                     result.setdefault("pdn_grid_loss", {})[grid.delivery["die"]] = detail
+        clock_delta = [math.fsum(self.clock_power_on_rank(key, watts, active, rank) - watts
+                                 for key, watts in power.items() if key.startswith("static:clock:"))
+                       for rank in range(active)]
         mapped_w = math.fsum((*result["power_on_stack_w"].values(), *off.values()))
-        ledger_w = math.fsum(leakage.get(k, v) for k, v in power.items()) * active + idle_peer_w
+        ledger_w = math.fsum(leakage.get(k, v) for k, v in power.items()) * active + idle_peer_w + math.fsum(clock_delta)
         ledger_w += math.fsum(row["grid_loss_w"] for rows in grid_rows for rank, row in rows.items() if rank < active)
         if not math.isclose(mapped_w, ledger_w, rel_tol=POWER_ACCOUNTING_TOL, abs_tol=POWER_ACCOUNTING_TOL):
             raise hs.StackError(f"thermal.power: {ledger_w:g} W in the ledger and {mapped_w:g} W in the solved map")
@@ -710,6 +960,8 @@ class PackageThermal:
         leakage_fields = (result["block_temperature_c"],)
         if rail_bound:
             leakage_fields += (upper["block_temperature_c"],)
+        if failures := self.sram_temperature_failures(tables, leakage_fields):
+            result["sram_temperature_failures"] = failures
         if feedback["status"] not in ("converged", "fixed leakage inputs"):
             status = feedback["status"]
             reason = ("No qualified leakage equilibrium is available within the characterized temperature domain. "
@@ -758,6 +1010,11 @@ class PackageThermal:
                       "to the routed-unit budget at nominal voltage. This sample does not bound the full cell library.")
         if not tables or any(f"compute:{unit.name}" not in tables for unit in hw.compute):
             evidence.insert(1, logic_note)
+        activity_samples = {}
+        if logic := logic_temperatures(hw, self.targets, result["block_temperature_c"], active,
+                                       samples_by_component=activity_samples):
+            result["logic_temperature_c"] = logic
+            result["logic_activity_temperature_samples"] = activity_samples
         if tables:
             points = self.component_points(tables, result["block_temperature_c"], active)
             if rail_bound:
@@ -770,8 +1027,8 @@ class PackageThermal:
                         point["period_bound_s"] = max(point["period_bound_s"], rail_point["period_bound_s"])
                         point["rail_envelope_temperature_c"] = rail_point["temperature_c"]
             result["component_characterization"] = points
-            evidence.append("Attached curves replace the leakage temperature response of their declared components. "
-                            "Routed timing and SRAM access measurements are sampled at the hottest active block mean.")
+            evidence.append("Attached curves supply leakage, timing and access measurements within their sampled "
+                            "temperatures. Timing and access use the hottest active block mean when qualified.")
             if status == "within modeled junction limit" and (
                 any(row.get("status") == "outside characterization" for row in points.values())
                 or active and tables.keys() - points.keys()
@@ -785,6 +1042,8 @@ class PackageThermal:
         rank_static = defaultdict(float)
         for (_, rank), watts in hot_leakage.items():
             rank_static[rank] += watts
+        for rank, watts in enumerate(clock_delta):
+            rank_static[rank] += watts
         if grid_rows:
             result["max_active_pre_grid_static_w"] = (
                 fixed_static_w + max(rank_static[rank] for rank in range(active)) if active else float())
@@ -793,11 +1052,12 @@ class PackageThermal:
                 rank_static[rank] += row["standby_grid_loss_w"] if rank < active else row["grid_loss_w"]
         result["max_active_static_w"] = (fixed_static_w + max(rank_static[rank] for rank in range(active))
                                          if active else float())
-        result["max_idle_static_w"] = (fixed_static_w + max(rank_static[rank] for rank in range(active, ranks))
+        result["max_idle_static_w"] = (fixed_idle_w + max(rank_static[rank] for rank in range(active, ranks))
                                        if active < ranks else float())
         result.update(status=status, reason=reason, leakage_feedback=feedback, leakage_w_per_rank=leakage,
                       power_off_stack_w=off, ledger_power_w_per_package=ledger_w, power_map_power_w_per_package=mapped_w,
-                      active_package_ranks=active, installed_idle_peer_power_w=idle_peer_w, coverage=evidence)
+                      active_package_ranks=active, installed_idle_peer_power_w=idle_peer_w,
+                      installed_idle_bank_clock_w=(ranks - active) * idle_bank_clock_w, coverage=evidence)
         if bound_leakage:
             result["leakage_temperature_domain_c"] = leakage_domain
         return result
@@ -839,8 +1099,6 @@ class PackageThermal:
                 variants = (value + _TEMPERATURE_SENSITIVITY_C,)
             elif key == "grid_short_side":
                 variants = (2 * value,)
-            elif key == "hbm_slices":
-                variants = (value + 1,)
             else:
                 variants = (value * (1 + _RELATIVE_PERTURBATION),)
             entry["perturbation_values"] = variants
@@ -885,7 +1143,7 @@ class PackageThermal:
         from noblewoods.thermal_transient import check_grid_budget, power_bins, run, with_conductivities
 
         settings = self.hw.thermal.transient
-        stack, origin = explicit_package_plates(stack)
+        stack, _ = explicit_package_plates(stack)
         check_grid_budget(stack, settings["samples"])
         _, blocks, _ = self.geometry
         grid_visits = [visit for grid in scheduled_grid for visit in grid.heat_visits(baseline)]
@@ -899,10 +1157,14 @@ class PackageThermal:
                             budget=self.budget, workdir=self.workdir)
         self.grid_evaluations += 1
         layer_names = (*[layer.name for layer in stack.layers], "spreader", "sink")
+        die_cells = defaultdict(list)
+        for li, _, region, row, col, _, _ in _junction_cells(stack):
+            key, = region.keys
+            die_cells[blocks[key]["die"]].append((li, row, col))
         rows = []
         for index, (grid, power) in enumerate(zip(grids, bins), 1):
-            by_die, _, _ = self.junctions(stack, blocks, grid, origin=origin)
-            rows.append({"time_s": index * interval, "junction_peak_c": {k: v["peak_c"] for k, v in by_die.items()},
+            by_die = {name: max(grid[li][row][col] for li, row, col in cells) for name, cells in die_cells.items()}
+            rows.append({"time_s": index * interval, "junction_peak_c": by_die,
                          "layer_peak_c": {name: max(value for row in layer for value in row)
                                           for name, layer in zip(layer_names, grid)},
                          "power_on_stack_w": {key: power[key] for key in baseline if power[key]},
@@ -935,11 +1197,7 @@ class PackageThermal:
         stack, blocks, ranks = self.geometry
         if stack_override is not None:
             stack = stack_override
-        named_limits = self.hw.thermal.tj_max_c
-        unknown = (set(named_limits) - {"*"} - {row["die"] for row in blocks.values()}
-                   - {layer.name for layer in stack.layers if layer.junction})
-        if unknown:
-            raise hs.StackError(f"thermal.tj_max_c: unknown generated die or junction layer {sorted(unknown)}")
+        named_limits = self.junction_limits(stack)
         stack, origin = explicit_package_plates(stack)
         if self.budget is None:
             self.budget = assessment_budget()
@@ -969,7 +1227,8 @@ class PackageThermal:
                 from noblewoods.thermal_transient import coupled, grid_inputs, material_means
 
                 def rasterized(current):
-                    return steady(current, render=lambda spatial, power: grid_inputs(spatial, [power]))
+                    return steady(current, render=lambda spatial, power: grid_inputs(spatial, [power]),
+                                  _self_contained_render=True)
 
                 result, law = coupled(stack, self.hw.thermal.transient["materials"], rasterized,
                                       lambda result: material_means(stack, result["grid_c"]))
@@ -1006,32 +1265,38 @@ class PackageThermal:
         dx = stack.width_m / stack.grid_cols
         dy = stack.height_m / stack.grid_rows
         x_centres, y_centres = hs._cell_centres(stack)
-        for li, layer in enumerate(stack.layers):
-            for region in layer.regions:
-                if not region.keys:
-                    continue
-                key, = region.keys
-                die = blocks[key]["die"]
-                for y in range(max(0, int(region.y_m / dy)), min(stack.grid_rows, math.ceil((region.y_m + region.h_m) / dy))):
-                    for x in range(max(0, int(region.x_m / dx)), min(stack.grid_cols, math.ceil((region.x_m + region.w_m) / dx))):
-                        width = min(region.x_m + region.w_m, (x + 1) * dx) - max(region.x_m, x * dx)
-                        height = min(region.y_m + region.h_m, (y + 1) * dy) - max(region.y_m, y * dy)
-                        if width <= math.ulp(dx) or height <= math.ulp(dy):
-                            continue
-                        row_index = stack.grid_rows - y - 1
-                        temperature = grid[li][row_index][x]
-                        location = {"x_mm": (max(region.x_m, x * dx) + width / 2 - origin[0]) * 1000,
-                                    "y_mm": (max(region.y_m, y * dy) + height / 2 - origin[1]) * 1000,
-                                    "grid_cell_center_mm": [(x_centres[x] - origin[0]) * 1000,
-                                                            (y_centres[row_index] - origin[1]) * 1000],
-                                    "coordinate_scope": "center of the die and hottest cell intersection",
-                                    "layer": layer.name, "die": die}
-                        # Volume weighting leaves a die average unchanged if a foreign z boundary splits its device layer.
-                        sample = (temperature, width * height * layer.thickness_m, location)
-                        dies[die].append(sample)
-                        layers[layer.name].append(sample)
-                        local[key].append(sample)
+        for li, layer, region, row, col, width, height in _junction_cells(stack):
+            name, = region.keys
+            die = blocks[name]["die"]
+            temperature = grid[li][row][col]
+            y = stack.grid_rows - row - 1
+            location = {"x_mm": (max(region.x_m, col * dx) + width / 2 - origin[0]) * 1000,
+                        "y_mm": (max(region.y_m, y * dy) + height / 2 - origin[1]) * 1000,
+                        "grid_cell_center_mm": [(x_centres[col] - origin[0]) * 1000,
+                                                (y_centres[row] - origin[1]) * 1000],
+                        "coordinate_scope": "center of the die and hottest cell intersection",
+                        "layer": layer.name, "die": die}
+            # Volume weighting leaves a die average unchanged if a foreign z boundary splits its device layer.
+            sample = (temperature, width * height * layer.thickness_m, location)
+            dies[die].append(sample)
+            layers[layer.name].append(sample)
+            local[name].append(sample)
         return _junction_stats(dies), _junction_stats(layers), {k: v["mean_c"] for k, v in _junction_stats(local).items()}
+
+
+def _junction_cells(stack):
+    dx = stack.width_m / stack.grid_cols
+    dy = stack.height_m / stack.grid_rows
+    for li, layer in enumerate(stack.layers):
+        for region in layer.regions:
+            if not region.keys:
+                continue
+            for y in range(max(0, int(region.y_m / dy)), min(stack.grid_rows, math.ceil((region.y_m + region.h_m) / dy))):
+                for x in range(max(0, int(region.x_m / dx)), min(stack.grid_cols, math.ceil((region.x_m + region.w_m) / dx))):
+                    width = min(region.x_m + region.w_m, (x + 1) * dx) - max(region.x_m, x * dx)
+                    height = min(region.y_m + region.h_m, (y + 1) * dy) - max(region.y_m, y * dy)
+                    if width > math.ulp(dx) and height > math.ulp(dy):
+                        yield li, layer, region, stack.grid_rows - y - 1, x, width, height
 
 
 def _junction_stats(groups):

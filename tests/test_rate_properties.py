@@ -287,8 +287,14 @@ def test_mixed_default_sources_and_sensitivity(unsafe):
     config = yaml.safe_load(path.read_text())
     config["workload"]["model"] = str(path.with_name("causal_attention.json"))
     result = evaluate_config(config)
-    default, = result["results"]["default_assumptions"]
+    rows = result["results"]["default_assumptions"]
+    default, = (row for row in rows if row["path"] == "compute.elements.vector_rates.exp")
     assert default["kind"] == "default_assumption" and default["source_class"] == "design_budget"
+    # The remaining defaults are the stated 45 nm energy and leakage estimates.
+    others = {row["path"]: row for row in rows if row is not default}
+    assert {"compute.products.energy_pj_per_mac.bf16", "compute.products.leakage_w",
+            "compute.elements.energy_pj_per_vector_op.exp", "compute.elements.leakage_w"} <= others.keys()
+    assert {row["source_class"] for row in others.values()} == {"local_characterization"}
     change = default["sensitivity"]["tokens_per_s_change_fraction"]
     assert change["lower"] < 0 < change["upper"]
     assert all(tier["technology"] == "sram" for tier in result["hardware"]["memory"].values())
@@ -320,7 +326,8 @@ def test_gpu_documentation_scopes_the_rounding_tiles():
     root = Path(__file__).resolve().parents[1]
     guide = (root / "docs/RATE_HARDWARE.md").read_text()
     backend = (root / "docs/backends/A100_MATCH.md").read_text()
-    for card, dims, unit in (("a100_pcie_80gb", (8, 4, 8), "per-core"), ("rtx3070", (16, 8, 16), "warp-MMA")):
+    for card, dims, unit in (("a100_pcie_80gb", (8, 4, 8), "per-core"), ("h200_sxm", (8, 4, 8), "per-core"),
+                             ("rtx3070", (16, 8, 16), "warp-MMA")):
         hw = load_hw(root / "validation/gpu/design" / f"{card}.yaml")
         assert hw.compute[0].shape == dims
         assert " × ".join(map(str, dims)) in guide and unit in guide

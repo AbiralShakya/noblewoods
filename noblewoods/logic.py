@@ -1,8 +1,7 @@
-"""45 nm compute organizations for the design-space study.
+"""Routed compute organizations for the design-space study.
 
-Published accelerators anchor the organization. The clock, matrix area and energy come from
-this repository's Nangate45 characterization. A physical package supplies a separate memory
-hierarchy and fabric. None of these profiles describes a commercial chip's performance.
+Published accelerators anchor the organization. The selected process supplies routed clock,
+area and energy measurements. A physical package supplies the memory hierarchy and fabric.
 """
 
 from __future__ import annotations
@@ -12,9 +11,9 @@ from functools import lru_cache
 import math
 from typing import Any
 
-from noblewoods.backends import openroad, openroad_vector
+from noblewoods.backends import openroad
+from noblewoods.backends.openroad_vector import FMA_SOURCE_OPERANDS, RESOURCE_FIELDS, vector_bank
 from noblewoods.ir import FORMAT_BITS
-from noblewoods.expert_study import study_catalog
 from noblewoods.presets import HW_DIR
 from noblewoods.process_nodes import process_node
 from noblewoods.spec import load_yaml
@@ -22,7 +21,6 @@ from noblewoods.evaluate import BITS_PER_BYTE, HZ_PER_GHZ
 
 _GROQ_PIPELINE = "https://arxiv.org/abs/2206.11062"
 _EXECUTION = HW_DIR.parent / "fabric" / "execution.yaml"
-_DEFAULT_EXPONENTIAL_ISSUE = "software_fp32"
 
 
 @lru_cache
@@ -42,26 +40,19 @@ def logic_profiles():
             for name, profile in _profile_catalog()["profiles"].items()}
 
 
-def exponential_issue_profiles():
-    """Declared software lowering for vector exponential operations."""
-    profiles = {**load_yaml(_EXECUTION)["exponential_issue"], **study_catalog()["exponential_issue"]}
-    return {
-        name: {**issue, "results_per_lane_per_cycle": _exp_per_lane(issue)}
-        for name, issue in profiles.items()
-    }
-
-
-def _exp_per_lane(issue):
-    if "sequence" in issue:
-        return 1 / sum(issue["sequence"].values())
-    return issue["exp_results_per_cycle"] / issue["fp32_results_per_cycle"]
-
-
 def logic_profile(name: str, *, array_count: int | None = None,
                   compute_area_budget_mm2: float | None = None,
                   formats: Sequence[str] = ("int8", "bf16"),
-                  exponential_issue: str = _DEFAULT_EXPONENTIAL_ISSUE,
-                  process=None) -> dict[str, Any]:
+                  matrix_rows: int | None = None,
+                  matrix_tile_rows: int = openroad.STOCK_TILE_SIDE,
+                  matrix_tile_columns: int = openroad.STOCK_TILE_SIDE,
+                  matrix_tile_latency: int = openroad.STOCK_TILE_DELAY,
+                  matrix_output_delay: int | None = None,
+                  mac_pipeline_stages: int | None = None,
+                  vector_lanes: int | None = None,
+                  vector_dividers: int | None = None,
+                  vector_pipeline_registers: int | None = None,
+                  vector_arithmetic: str | None = None, process=None) -> dict[str, Any]:
     """Build raw ``HardwareSpec.compute`` mappings and an auditable per-chip intake budget.
 
     ``array_count`` overrides the number of independent banks. ``compute_area_budget_mm2``
@@ -74,18 +65,40 @@ def logic_profile(name: str, *, array_count: int | None = None,
     profiles, geometry = catalog["profiles"], catalog["geometry"]
     if not isinstance(name, str) or name not in profiles:
         raise ValueError(f"unknown logic profile {name!r}; choose from {sorted(profiles)}")
-    execution = load_yaml(_EXECUTION)
-    issue_profiles = {**execution["exponential_issue"], **study_catalog()["exponential_issue"]}
-    if not isinstance(exponential_issue, str) or exponential_issue not in issue_profiles:
-        raise ValueError(f"unknown logic.exponential_issue {exponential_issue!r}; choose from {sorted(issue_profiles)}")
-    issue = issue_profiles[exponential_issue]
     design = profiles[name]
-    rows, default_count = design["rows"], design["default_banks"]
+    process = process or process_node("freepdk45", "hardware.dies.node")
+    routed_compute = process.routed_compute
+    default_rows = routed_compute["rows"] if routed_compute else design["rows"]
+    rows = default_rows if matrix_rows is None else matrix_rows
+    if type(rows) is not int or rows < 2 or rows % 2:
+        raise ValueError("logic.matrix_rows must be a positive even integer")
+    default_count = design["default_banks"]
     organization, source = design["organization"], design["source"]
     if (not isinstance(formats, Sequence) or isinstance(formats, (str, bytes)) or not formats
             or any(f not in ("int8", "bf16") for f in formats) or len(set(formats)) != len(formats)):
         raise ValueError("logic.formats must be a nonempty list of distinct int8 and/or bf16 formats")
     formats = tuple(formats)
+    tile = {"tile_rows": matrix_tile_rows, "tile_columns": matrix_tile_columns,
+            "tile_latency": matrix_tile_latency}
+    if matrix_output_delay is not None:
+        tile["output_delay"] = matrix_output_delay
+    for field, value in tile.items():
+        if type(value) is not int or value < int(field in ("tile_rows", "tile_columns")):
+            raise ValueError(f"logic.matrix_{field} must be an integer in the qualified geometry")
+    if mac_pipeline_stages is None:
+        recommended = {}
+        if not routed_compute:
+            recommended = openroad.matrix_catalog()["defaults"].get("mac_pipeline_stages_by_rows", {})
+        default_tile = (matrix_tile_rows, matrix_tile_columns, matrix_tile_latency) == (1, 1, 0)
+        mac_pipeline_stages = 0
+        if "bf16" in formats and default_tile and not routed_compute:
+            mac_pipeline_stages = recommended.get(str(rows))
+            if mac_pipeline_stages is None:
+                mac_pipeline_stages = openroad.tiling_block_stages("bf16", rows, rows // 2, matrix_tile_latency)
+    if type(mac_pipeline_stages) is not int or mac_pipeline_stages not in (0, 1, 2):
+        raise ValueError("logic.mac_pipeline_stages must be an integer from 0 to 2")
+    if mac_pipeline_stages and "bf16" not in formats:
+        raise ValueError("logic.mac_pipeline_stages requires a BF16 mesh; INT8 stays stock Gemmini")
     if array_count is not None and (type(array_count) is not int or array_count < 1):
         raise ValueError("array_count must be a positive integer")
     if array_count is not None and compute_area_budget_mm2 is not None:
@@ -95,26 +108,42 @@ def logic_profile(name: str, *, array_count: int | None = None,
             type(compute_area_budget_mm2) not in (int, float) or not 0 < compute_area_budget_mm2 < math.inf):
         raise ValueError("logic.compute_area_budget_mm2 must be a finite positive number")
 
-    process = process or process_node("freepdk45", "hardware.dies.node")
-    if process.routed_compute:
+    if routed_compute:
         from noblewoods.process_routed_logic import routed_logic_profile
 
+        if rows != default_rows:
+            raise ValueError(f"logic.matrix_rows: {process.name} has qualified {default_rows}-row meshes")
+        for field, value in tile.items():
+            if value != int(field in ("tile_rows", "tile_columns")):
+                raise ValueError(f"logic.matrix_{field}: no qualified geometry for {process.name}")
+        if mac_pipeline_stages:
+            raise ValueError(f"logic.mac_pipeline_stages: {process.name} has qualified stock Gemmini")
+        vector_geometry = routed_compute["vector_geometry"]
+        requested = {"vector_lanes": vector_lanes, "vector_dividers": vector_dividers,
+                     "vector_pipeline_registers": vector_pipeline_registers, "vector_arithmetic": vector_arithmetic}
+        for field, value in requested.items():
+            measured = vector_geometry[field]
+            if value is not None and (type(value) is not type(measured) or value != measured):
+                raise ValueError(f"logic.{field}: {process.name} has qualified {measured!r} for this field")
         return routed_logic_profile(process, name, design, formats, array_count, compute_area_budget_mm2)
-    platform = process.openroad_platform
+    if process.openroad_platform != "nangate45":
+        raise ValueError(f"hardware.dies.node: {process.name} has no qualified Gemmini and FPnew compute bank")
+
     cols = rows
-    nominal_clock = geometry["mixed_clock_ghz"] if "bf16" in formats else geometry["int8_clock_ghz"]
-    bank, energy_source = openroad_vector.vector_bank()
-    clock = min(nominal_clock, 1000 / bank["certified_period_ps"])
-    rows_per_cycle = rows // geometry["load_cycles"]
     format_columns = {"int8": cols, "bf16": cols // 2}
-    pe_variants = {"int8": "single_cycle", "bf16": "pipelined"}
-    estimates = {f: openroad.array_estimate(platform, f, rows, format_columns[f], clock, pe=pe_variants[f])
-                 for f in formats}
-    lanes_per_bank = bank["vector_lanes"]
-    vector_banks = math.ceil(cols / geometry["columns_per_vector_lane"] / lanes_per_bank)
-    vector_lanes = vector_banks * lanes_per_bank
-    vector_area = vector_banks * bank["core_area_um2"] / 1e6
-    vector_leakage = vector_banks * bank["leakage_w"]
+    estimates = {fmt: openroad.matrix_mesh(fmt, rows, format_columns[fmt], **tile,
+                                          mac_pipeline_stages=mac_pipeline_stages if fmt == "bf16" else 0)
+                 for fmt in formats}
+    matrix_clock = min(mesh["fmax_ghz"] for mesh in estimates.values())
+    bank, vector_source = vector_bank(vector_lanes, vector_dividers, vector_pipeline_registers, vector_arithmetic)
+    vector_fmax = 1000 / bank["certified_period_ps"]
+    clock = min(matrix_clock, vector_fmax)
+    clock_binding = [f"Gemmini {fmt.upper()}" for fmt, mesh in estimates.items() if mesh["fmax_ghz"] == clock]
+    if vector_fmax == clock:
+        clock_binding.append("FPnew vector bank")
+    rows_per_cycle = 1  # Gemmini's weight port shifts one row of resident weights through the mesh.
+    vector_area = bank["core_area_um2"] / 1e6
+    vector_leakage = bank["leakage_w"]
     matrix_area = sum(e["area_mm2"] for e in estimates.values())
     bank_area = matrix_area + vector_area
     if compute_area_budget_mm2 is not None:
@@ -126,113 +155,145 @@ def logic_profile(name: str, *, array_count: int | None = None,
 
     matrix_assumptions = {
         "rate_ceiling_ghz": "All execution routes share the specified clock. This design allocates no higher clock mode.",
-        "freq_ghz": ("The shared tile clock is bounded by the selected matrix rate and the routed vector bank. "
-                     "Clock closure of the full tile and its broadcast input ports requires a placed design."),
-        "weight_load_rows_per_cycle": (
-            f"Design allocates {rows_per_cycle} independent {cols * 8}-bit bank broadcasts per cycle, for four "
-            "cycles per stationary tile. Bank taps, double buffering and the local crossbar are architectural "
-            "provisions with a finite port width. OpenROAD characterized the smaller shift-chain slices."),
-        "weight_load_pj_per_pe": (
-            "Routed register/one pitch shift energy per stored weight is a broadcast-write proxy. The BF16 value "
-            "is normalized to the array's INT8 column count because there are half as many physical BF16 lanes. "
-            "Additional row-broadcast routing, clock loading and fanout could increase this term."),
-        "area_mm2": ("Sum of the routed or extrapolated INT8 and BF16 path areas. Extra row broadcast, weight "
-                     "buffering, clock, NoC, accumulation SRAM and link area are outside this fitted matrix area."),
+        "freq_ghz": "Shared clock is the lowest of the installed Gemmini and FPnew clock ceilings.",
+        "fold_pipelining": "Each tile loads its stationary weights before execution and drains before the next tile.",
+        "weight_load_rows_per_cycle": "Gemmini shifts one row into the inactive stationary registers per cycle.",
+        "area_mm2": "Sum of the selected Gemmini mesh core areas. SRAM, controller and NoC area are budgeted separately.",
     }
-    register_write_pj = {
-        fmt: openroad.load_pe_characterization(platform, fmt, pe=pe_variants[fmt])["weight_shift_pj_per_pe"]
-        for fmt in formats
-    }
+    register_write_pj = {fmt: estimates[fmt]["weight_shift_pj_per_write"] for fmt in formats}
     matrix_assumptions["stationary_write_energy_pj"] = (
-        "Routed register and one pitch shift energy per actual write. Use it with the written operand values "
-        "in a mapped tile. Additional row broadcast fanout and clock loading could increase this term."
+        "Each loaded weight traverses the mesh shift chain. The measured energy is per physical write above clocked idle."
     )
     matrix = {
         "name": "mxu", "kind": "systolic", "count": count, "shape": [rows, cols], "freq_ghz": clock,
         "rate_ceiling_ghz": clock,
+        "systolic_columns_by_format": {f: format_columns[f] for f in formats},
+        "systolic_fill_cycles_by_format": {f: estimates[f]["fill_drain_cycles"] for f in formats},
         "macs_per_pe_per_cycle": {f: format_columns[f] / cols for f in formats},
         "accumulator_fmt": {f: "int32" if f == "int8" else "fp32" for f in formats},
-        "energy_pj_per_mac": {f: estimates[f]["energy_pj_per_mac_dynamic"] for f in formats},
-        "weight_load_pj_per_pe": {fmt: register_write_pj[fmt] * format_columns[fmt] / cols for fmt in formats},
+        "energy_pj_per_mac": {f: estimates[f]["energy_pj_per_mac"] for f in formats},
+        "weight_load_pj_per_pe": register_write_pj,
         "stationary_write_energy_pj": register_write_pj,
         "area_mm2": count * matrix_area,
         "leakage_w": count * sum(e["leakage_w"] for e in estimates.values()),
         "executes": ["matmul"], "mapper": "analytic", "dataflow": "weight_stationary",
-        "fold_pipelining": "pipelined", "split_reduction": False,
-        "weight_load_rows_per_cycle": rows_per_cycle, "weight_load_mode": "broadcast",
+        "fold_pipelining": "none", "split_reduction": False,
+        "weight_load_rows_per_cycle": rows_per_cycle, "weight_load_mode": "shift_chain",
         "source": f"{organization} ({source}). " + " ".join(e["source"] for e in estimates.values()),
         "assumptions": matrix_assumptions,
     }
-    reference_matrix, vector = execution["matrix_emulation"], execution["reference_vector"]
-    instructions = bank["instructions"]
-    vector_energy = {op: instructions[op]["dynamic_pj"]
-                     for op in ("fma", "add", "mul", "compare", "reduce", "div")}
-    vector_energy["convert"] = instructions["float_to_bf16"]["dynamic_pj"]
-    vector_energy.update({op: bank["recipes"][op]["dynamic_pj"] for op in ("exp", "rotate", "rsqrt")})
-    energy_basis = (f"{energy_source} Incremental dynamic energy per result of the characterized four-lane bank. "
-                    "Reduction uses the routed add instruction; generic conversion uses FP32 to BF16. "
-                    "Exponential, rotation and reciprocal square root sum their characterized instruction recipes.")
-    vector["energy_pj_per_vector_op"] = vector_energy
-    vector["energy_pj_per_flop"] = vector_energy["fma"] / 2
     if "bf16" in formats:
-        matrix["emulates"] = reference_matrix["emulates"]
-        matrix["energy_pj_per_vector_op"] = {op: vector_energy[op] for op in ("convert", "add")}
-        matrix_assumptions["emulates"] = reference_matrix["assumptions"]["emulates"]
-        matrix_assumptions["energy_pj_per_vector_op"] = energy_basis
-    rates = {}
-    for op in ("fma", "add", "mul", "compare", "reduce", "div", "convert"):
-        instruction = instructions["float_to_bf16" if op == "convert" else op]
-        width = bank[openroad_vector.RESOURCE_FIELDS[instruction["resource"]]]
-        rates[op] = vector_banks * width / instruction["issue_cycles"]
-    rates.update({op: vector_banks * bank["recipes"][op]["ideal_results_per_cycle"]
-                  for op in ("exp", "rotate", "rsqrt")})
-    rates["exp"] = min(rates["exp"], vector_lanes * _exp_per_lane(issue))
-    vector.update(count=count, freq_ghz=clock, rate_ceiling_ghz=clock,
-                  area_mm2=vector_area * count, leakage_w=vector_leakage * count,
-                  flops_per_cycle=2 * rates["fma"], vector_rates=rates)
-    exp_per_lane = rates["exp"] / vector_lanes
-    vector["source"] = f"Design: replicate {vector_banks} routed vector banks per tile. {energy_source}"
-    vector["assumptions"] = {}
-    vector["assumptions"].update(
-        area_mm2="Sum of the routed vector bank core footprints.",
-        leakage_w="Sum of the characterized vector bank static leakage.",
-        freq_ghz="The shared tile clock is limited by the characterized vector-bank period and selected matrix clock.",
-        rate_ceiling_ghz="The vector lanes share the fixed clock domain of the matrix arrays, without a boost mode.",
-        energy_pj_per_vector_op=energy_basis,
-    )
-    vector["assumptions"]["vector_rates.exp"] = (
-        f"{issue['source']} The installed routed FPnew recipe also bounds independent issue."
-    )
+        matrix["emulates"] = load_yaml(_EXECUTION)["matrix_emulation"]["emulates"]
+        matrix_assumptions["emulates"] = (
+            "Cost estimate for three BF16 terms per logical FP32 product in the normal exponent range. "
+            "Cancellation can expose discarded terms. Overflow and subnormal rounding can change results. "
+            "The evaluator prices vector work and does not certify numerical accuracy.")
+    resource_count = {resource: bank[field] for resource, field in RESOURCE_FIELDS.items()}
+    instructions = bank["instructions"]
+    vector_rates = {op: resource_count[entry["resource"]] / entry["issue_cycles"]
+                    for op, entry in instructions.items()}
+    vector_energies = {op: entry["dynamic_pj"] for op, entry in instructions.items()}
+    vector = {
+        "name": "vpu", "kind": "vector", "executes": ["vector", "gather"], "count": count,
+        "freq_ghz": clock, "rate_ceiling_ghz": clock, "flops_per_cycle": 2 * vector_rates["fma"],
+        "area_mm2": vector_area * count, "leakage_w": vector_leakage * count,
+        "vector_rates": vector_rates, "energy_pj_per_vector_op": vector_energies,
+        "vector_instructions": {op: entry["result_latency_cycles"] for op, entry in instructions.items()},
+        "vector_resources": {op: entry["resource"] for op, entry in instructions.items()},
+        "vector_resource_width": resource_count,
+        "source": vector_source,
+        "assumptions": {
+            "freq_ghz": "One fixed-voltage clock domain for the vector bank and matrix datapaths.",
+            "area_mm2": "Placed FPnew and Ara execution blocks, operand and result registers, and clock tree.",
+            "vector_rates": "Physical issue intervals and shared lane and divider occupancy. Dependent phases serialize.",
+        },
+    }
+    vector_internal = {op: entry["internal_pj"] / entry["dynamic_pj"] for op, entry in instructions.items()
+                       if "internal_pj" in entry and entry["dynamic_pj"]}
+    # The routed collector uses the same add measurement for a reduction step.
+    if "add" in vector_internal:
+        vector_internal["reduce"] = vector_internal["add"]
+    vector["internal_energy_fraction"] = {f"energy_pj_per_vector_op:{op}": value for op, value in vector_internal.items()}
+    plain_flops = {"add": 1, "mul": 1, "fma": 2}
+    if plain_flops.keys() <= vector_internal.keys():
+        # Componentwise maxima bound every mixture over the temperature sweep.
+        internal_pj = max(vector_energies[op] * vector_internal[op] / count for op, count in plain_flops.items())
+        load_pj = max(vector_energies[op] * (1 - vector_internal[op]) / count for op, count in plain_flops.items())
+        vector["energy_pj_per_flop"] = internal_pj + load_pj
+        vector["internal_energy_fraction"]["energy_pj_per_flop"] = internal_pj / (internal_pj + load_pj)
+        vector["assumptions"]["energy_pj_per_flop"] = (
+            "For untyped plain arithmetic, separately bound routed internal and load energy per FLOP "
+            "over addition, multiplication, and fused multiply-add. A reduction step uses the add measurement.")
+    split_basis = ("OpenSTA report_power Internal share of the routed block's dynamic energy; the Switching share is "
+                   "load C x VDD^2.")
+    vector["assumptions"]["internal_energy_fraction"] = split_basis
+    matrix["internal_energy_fraction"] = {
+        f"energy_pj_per_mac:{f}": estimates[f]["internal_pj_per_mac"] / estimates[f]["energy_pj_per_mac"]
+        for f in formats if estimates[f].get("internal_pj_per_mac") is not None}
+    matrix["internal_energy_fraction"].update({
+        f"{field}:{fmt}": estimates[fmt]["weight_shift_internal_pj_per_write"] / register_write_pj[fmt]
+        for fmt in formats if estimates[fmt].get("weight_shift_internal_pj_per_write") is not None
+        for field in ("weight_load_pj_per_pe", "stationary_write_energy_pj")})
+    matrix_assumptions["internal_energy_fraction"] = (
+        f"{split_basis} Wires joining assembled blocks are load switching.")
+    # Always-clocked mesh and bank power uses the routed idle capture at the shared clock. The mesh capture
+    # holds valid and presents zero operands after fill. Its operation energies are measured above this baseline.
+    matrix_idle_pj = sum(e["idle_pj_per_cycle"] for e in estimates.values())
+    powered_idle_w = {matrix["name"]: count * clock / 1000 * matrix_idle_pj,
+                      vector["name"]: count * clock / 1000 * bank["idle_pj_per_cycle"]}
+    powered_idle_internal = {vector["name"]: bank["idle_internal_pj_per_cycle"] / bank["idle_pj_per_cycle"]}
+    if all(e.get("idle_internal_pj_per_cycle") is not None for e in estimates.values()):
+        powered_idle_internal[matrix["name"]] = (sum(e["idle_internal_pj_per_cycle"] for e in estimates.values())
+                                                 / matrix_idle_pj)
+    matrix["partial_sum_unit"] = vector["name"]
 
     clock_hz = clock * HZ_PER_GHZ
     per_array_ingress = {f: rows_per_cycle * format_columns[f] * FORMAT_BITS[f] / BITS_PER_BYTE * clock_hz
                          for f in formats}
     # Matrix input is the sum of occupied bank ports; the mapper can reduce it for sparse/output-limited waves.
-    matrix["operand_ingress_bytes_per_s"] = count * max(per_array_ingress.values())
-    matrix_assumptions["operand_ingress_bytes_per_s"] = (
-        "Aggregate lane rate from the configured load rows, active format width and clock. Only uncapped bank traffic "
+    ingress = {f: per_array_ingress[f] + rows * FORMAT_BITS[f] / BITS_PER_BYTE * clock_hz for f in formats}
+    matrix["operand_ingress_bytes_per_s"] = count * max(ingress.values())
+    matrix["operand_ingress_bytes_per_s_by_format"] = {fmt: count * rate for fmt, rate in ingress.items()}
+    matrix_assumptions["operand_ingress_bytes_per_s_by_format"] = (
+        "Combined activation and weight input ports at the shared clock. Only uncapped bank traffic "
         "can use the whole array port; the physical controller fabrics are modeled separately.")
 
+    useful_rates = {**vector_rates, **{op: row["ideal_results_per_cycle"] for op, row in bank["recipes"].items()}}
     return {
-        "name": name, "organization": organization, "requires_region_routing": design.get("requires_region_routing", False), "node": process.name, "logic_library": process.logic_library,
+        "name": name, "organization": organization, "requires_region_routing": design.get("requires_region_routing", False),
+        "node": process.name, "logic_library": process.logic_library,
         "die_area_mm2": None, "logic_area_estimate_mm2": count * bank_area,
         "compute_area_per_array_mm2": bank_area, "array_count": count, "formats": list(formats),
         "compute": [matrix, vector],
-        "powered_idle_w": {vector["name"]: count * vector_banks * clock / 1000 * bank["idle_pj_per_cycle"]},
+        "powered_idle_w": powered_idle_w, "powered_idle_internal_fraction": powered_idle_internal,
+        "matrix": {"unit": matrix["name"], "banks_per_rank": count, "meshes": estimates, "clock_ghz": clock,
+                   "clock_binding": clock_binding, "mac_pipeline_stages": mac_pipeline_stages,
+                   "partial_sum_unit": matrix["partial_sum_unit"],
+                   "design_dependence": "Mesh dimensions determine fold size and input width. Tile and MAC pipelines "
+                                        "set fill/drain cycles. The shared clock, MAC energy, weight shifts, area "
+                                        "and idle power follow the selected meshes."},
         "peak_macs_per_s": {f: count * rows * format_columns[f] * clock_hz for f in formats},
-        "exponential_issue": {
-            "profile": exponential_issue, "unit": vector["name"], "banks_per_rank": count, "clock_ghz": clock,
-            "kind": issue["kind"],
-            "operations_per_cycle_per_vector_lane": exp_per_lane,
-            "operations_per_cycle_per_bank": vector["vector_rates"]["exp"],
-            "operations_per_s_per_rank": count * vector["vector_rates"]["exp"] * clock_hz,
-            "scope": "Nominal installed ceiling across all vector banks.",
-            "source": vector["assumptions"]["vector_rates.exp"],
+        "vector": {
+            **bank, "unit": vector["name"], "banks_per_rank": count, "source": vector_source,
+            "clock_ghz": clock, "routed_ceiling_ghz": vector_fmax,
+            "matrix_clock_limit_ghz": matrix_clock, "domain": "shared with matrix",
+            "matrix_peak_rate_fraction": clock / matrix_clock,
+            "clock_binding": "vector bank timing" if clock < matrix_clock else "matrix clock limit",
+            "operations_per_cycle_per_bank": useful_rates,
+            "operations_per_s_per_rank": {op: count * rate * clock_hz for op, rate in useful_rates.items()},
+            "installed_area_mm2": count * vector_area, "installed_leakage_w": count * vector_leakage,
+            "operand_port_bytes_per_cycle": {"arithmetic": 16 * bank["vector_lanes"],
+                                             "divider": 8 * bank["vector_dividers"]},
+            "design_dependence": (
+                "Installed vector area, clock power, and leakage follow the selected bank. Its instruction capacity, "
+                "dependency latency, and shared clock affect vector-limited work and can limit matrix throughput."
+            ),
+            "result_port_bytes_per_cycle": 4 * sum(resource_count.values()),
         },
         "vector_ingress": {
             "unit": vector["name"], "operation": "fma",
-            "operands_per_operation": openroad_vector.FMA_SOURCE_OPERANDS, "element_bits": FORMAT_BITS["fp32"],
-            "peak_bytes_per_s": count * vector["vector_rates"]["fma"] * openroad_vector.FMA_SOURCE_OPERANDS
+            "operands_per_operation": FMA_SOURCE_OPERANDS, "element_bits": FORMAT_BITS["fp32"],
+            "peak_bytes_per_s": count * vector["vector_rates"]["fma"] * FMA_SOURCE_OPERANDS
             * FORMAT_BITS["fp32"] / BITS_PER_BYTE * clock_hz,
             "derivation": "vector_rates.fma per tile × FMA source operands × FP32 element width × logic clock × tiles",
             "scope": "Each issuing FPnew FMA lane reads its three FP32 source operands per cycle, the rate the "
@@ -244,10 +305,10 @@ def logic_profile(name: str, *, array_count: int | None = None,
                     "derivation": "rows per cycle × effective columns × format bytes × logic clock × active arrays"},
         "sources": [source, geometry["source"], _GROQ_PIPELINE],
         "assumptions": {
-            **geometry["assumptions"],
             "memory": "Each array consumes the weights for its own output tile. A placement must provide local "
                       "SRAM banks and stage or distribute tensors across tiles before claiming aggregate bandwidth.",
-            "logic_area": "Matrix paths and replicated routed vector cores. Add accumulator, SRAM and fabric area separately.",
-            "powered_idle": "Characterized vector idle energy per cycle at the installed shared clock.",
+            "logic_area": "Matrix paths and routed vector-bank core area. Accumulator SRAM and fabric are budgeted separately.",
+            "powered_idle": "Routed idle energy per cycle at the installed shared clock. The mesh capture holds "
+                            "valid and presents zero operands after fill with stationary weights.",
         },
     }

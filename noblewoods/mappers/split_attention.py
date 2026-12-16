@@ -6,7 +6,9 @@ from functools import lru_cache
 import math
 
 from noblewoods.ir import FORMAT_BITS
-from noblewoods.mappers.accelforge import _NativeMappingRejected, _UNPRICED_ACTION, _UNPRICED_COMPONENT, _loop, _memory, _store
+from noblewoods.mappers.accelforge import (
+    _NativeMappingRejected, _UNPRICED_ACTION, _UNPRICED_COMPONENT, _loop, _memory, _native_mapping_workers, _store,
+)
 from noblewoods.mappers.attention import PARTIAL_ATTENTION
 from noblewoods.mappers.base import BufferLifetime, CapacityError, EvaluationError, GroupMapping, NativeAction, Panel, level_capacity
 from noblewoods.mappers.online_attention import _add_native_traffic, build_online_attention
@@ -71,10 +73,11 @@ def _merge_tile(shards, heads, record_heads, width, work_bits, out_bits, workspa
     )
     spec.config.component_models = []
     spec.config.use_installed_component_models = False
-    try:
-        result = spec.evaluate_mapping()
-    except InvalidMappingError as error:
-        raise _NativeMappingRejected(f"AccelForge rejected the split-KV merge: {error}") from error
+    with _native_mapping_workers():
+        try:
+            result = spec.evaluate_mapping()
+        except InvalidMappingError as error:
+            raise _NativeMappingRejected(f"AccelForge rejected the split-KV merge: {error}") from error
     if any(amount > 1 for amount in result.resource_usage().values()):
         raise CapacityError("split-KV merge exceeds its native storage capacity")
     return result.actions(per_einsum=True, per_tensor=True)
@@ -160,11 +163,16 @@ def build_split_attention(ops, unit, hw, homes, local, budgets, head_tile, key_t
         "ReduceDenominator": ("fma",), "ReduceOutput": ("fma",),
         "NormalizeOutput": ("div", "convert") if out_fmt != work_fmt else ("div",),
     }
+    if out_fmt != work_fmt and any(candidate.vector_instructions for candidate in hw.compute):
+        from noblewoods.vector import conversion
+
+        vector_classes["NormalizeOutput"] = ("div", *conversion(softmax, work_fmt, out_fmt))
     operations = (defaultdict(float), defaultdict(float))
     actions = []
     traffic, boundary = ({}, {}), ({}, {})
     levels = {"Scratch": local.name, "Mailbox": exchange.name, "Output": out_home.name}
     operands = dict(plan.operands)
+    generated = list(producer.generated_operands)
     bytes_by_role = defaultdict(float)
     for (stage, component, role, action), amount in sorted(native.items()):
         if not amount:
@@ -182,6 +190,7 @@ def build_split_attention(ops, unit, hw, homes, local, budgets, head_tile, key_t
             while name in operands.values() or name in homes:
                 name += "."
             operands[role] = name
+            generated.append((role, len(ops) - 2))
         tier = levels[component]
         storage = "resident" if component == "Output" else "workspace"
         actions.append(NativeAction(tier, storage, role, action, amount, "bits", softmax.name))
@@ -214,6 +223,8 @@ def build_split_attention(ops, unit, hw, homes, local, budgets, head_tile, key_t
         work = {cls: (busy.get(cls, float()) + final[cls]) / count for cls, count in issued.items()}
         logical = ops[index].vector_ops
         floor = {cls: min(amount, issued[cls]) for cls, amount in logical.items() if cls in issued}
+        if any(candidate.vector_instructions for candidate in hw.compute):
+            floor = dict(issued)
         members[index] = replace(member, issued_vector_ops=dict(issued), floor_vector_ops=floor,
                                  bank_work_by_class=work, phase_vector_ops=(busy, *coordinator_work))
 
@@ -235,7 +246,7 @@ def build_split_attention(ops, unit, hw, homes, local, budgets, head_tile, key_t
                        panels=(*plan.panels, *coordinator), panel_phases=(plan.panels, *((panel,) for panel in coordinator)),
                        exchange_tier=exchange.name, exchange_operands=PARTIAL_ATTENTION, exchange_scans=MERGE_SCANS,
                        attention_schedule=schedule)
-    return GroupMapping(combined, tuple(members)), None
+    return GroupMapping(combined, tuple(members), tuple(generated)), None
 
 
 def split_attention_candidates(ops, unit, hw, homes, local, budgets):

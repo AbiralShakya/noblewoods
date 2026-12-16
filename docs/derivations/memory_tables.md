@@ -8,13 +8,14 @@ Hardware `fabric_direct_dram`, 4 chip(s), per rank (one installed compute die an
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 90.807 | 798.6 | clock crossing compute:mxu ↔ controller:local (control) | 0.7545 | 0.7715 | 1.549 | 1.549 |
-| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 181.4 | 801.11 | clock crossing compute:mxu ↔ controller:sram (control) | 0.9399 | 0.9569 | 3.196 | 3.196 |
-| dram | stacked DRAM | 1 x bonded_dram device via hybrid_sedram | 8 GiB | 2048 | 1403 | 374.55 | memory:dram | 7.375 | 7.378 | 80 | 35.48* |
-- local: an unloaded read stream reaches 8.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local (control) binds.
-- sram: an unloaded read stream reaches 8.6% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram (control) binds.
+| mxu stationary registers (bf16) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 489.49 | 651.26 | clock crossing compute:mxu ↔ controller:local | 1.515 | 0.8898 | 1.549 | 1.549 |
+| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 491.5 | 652.47 | clock crossing compute:mxu ↔ controller:sram | 1.7 | 1.075 | 3.196 | 3.196 |
+| dram | stacked DRAM | 1 x bonded_dram device via hybrid_sedram | 8 GiB | 2048 | 109.18 | 47.165 | link:logic_controller_to_bank | 10.28 | 9.367 | - | 40.53 |
+- local: an unloaded read stream reaches 46.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local binds.
+- sram: an unloaded read stream reaches 23.4% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram binds.
+- dram: an unloaded read stream reaches 5.3% of the installed 2048 GB/s; link:logic_controller_to_bank binds (device: bank row cycle).
 - Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, HBM, in-package DRAM, board DRAM.
 
 ## fabric_edge
@@ -23,13 +24,13 @@ Hardware `fabric_edge`, 4 chip(s), per rank (one installed compute die and the m
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 90.807 | 798.6 | clock crossing compute:mxu ↔ controller:local (control) | 0.7545 | 0.7715 | 1.549 | 1.549 |
-| sram | SRAM banks | logic via on_die | 8 MiB | 2097.3 | 181.33 | 800.75 | clock crossing compute:mxu ↔ controller:sram (control) | 0.8552 | 0.8722 | 2.438 | 2.438 |
-| lpddr | board DRAM | 16 x lpddr5_6400_x16 device via lpddr_board | 32 GiB | 204.8 | 95.043 | 32.995 | memory:lpddr | 11.47 | 11.47 | 80 | 70.56* |
-- local: an unloaded read stream reaches 8.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local (control) binds.
-- sram: an unloaded read stream reaches 8.6% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram (control) binds.
+| mxu stationary registers (bf16) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 489.49 | 651.26 | clock crossing compute:mxu ↔ controller:local | 1.515 | 0.8898 | 1.549 | 1.549 |
+| sram | SRAM banks | logic via on_die | 8 MiB | 2097.3 | 491.2 | 652.3 | clock crossing compute:mxu ↔ controller:sram | 1.615 | 0.9905 | 2.438 | 2.438 |
+| lpddr | board DRAM | 16 x lpddr5_6400_x16 device via lpddr_board | 32 GiB | 204.8 | 95.042 | 33.22 | memory:lpddr | 15.42 | 14.59 | 40 | 71.67 |
+- local: an unloaded read stream reaches 46.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local binds.
+- sram: an unloaded read stream reaches 23.4% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram binds.
 - lpddr: an unloaded read stream reaches 46.4% of the installed 204.8 GB/s; memory:lpddr binds (device: controller column issue).
 - Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, HBM, in-package DRAM.
 
@@ -39,14 +40,14 @@ Hardware `fabric_hbm`, 4 chip(s), per rank (one installed compute die and the me
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 90.807 | 798.6 | clock crossing compute:mxu ↔ controller:local (control) | 0.7545 | 0.7715 | 1.549 | 1.549 |
-| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 181.4 | 801.11 | clock crossing compute:mxu ↔ controller:sram (control) | 0.9399 | 0.9569 | 3.196 | 3.196 |
-| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 715.79 | 240.83 | memory:hbm | 8.539 | 8.542 | 40 | 57.7* |
-- local: an unloaded read stream reaches 8.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local (control) binds.
-- sram: an unloaded read stream reaches 8.6% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram (control) binds.
-- hbm: an unloaded read stream reaches 49.9% of the installed 1433.6 GB/s; memory:hbm binds (device: controller burst port).
+| mxu stationary registers (bf16) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 489.49 | 651.26 | clock crossing compute:mxu ↔ controller:local | 1.515 | 0.8898 | 1.549 | 1.549 |
+| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 491.5 | 652.47 | clock crossing compute:mxu ↔ controller:sram | 1.7 | 1.075 | 3.196 | 3.196 |
+| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 131 | 51.656 | link:logic_controller_to_bank | 11.42 | 10.46 | 42.55 | 67.38 |
+- local: an unloaded read stream reaches 46.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local binds.
+- sram: an unloaded read stream reaches 23.4% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram binds.
+- hbm: an unloaded read stream reaches 9.1% of the installed 1433.6 GB/s; link:logic_controller_to_bank binds (device: column cadence).
 - Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
 ## fabric_hbm_hybrid_cache
@@ -55,14 +56,14 @@ Hardware `fabric_hbm_hybrid_cache`, 4 chip(s), per rank (one installed compute d
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 90.807 | 798.6 | clock crossing compute:mxu ↔ controller:local (control) | 0.7545 | 0.7715 | 1.549 | 1.549 |
-| sram | bonded SRAM | carrier via on_die | 16 MiB | 1048.6 | 17.096 | 798.18 | clock crossing controller:sram ↔ link:carrier_controller_to_bank (control) | 6.067 | 6.068 | 3.196 | 7.418* |
-| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 715.46 | 145.53 | memory:hbm | 9.837 | 9.84 | 40 | 59.25* |
-- local: an unloaded read stream reaches 8.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local (control) binds.
-- sram: an unloaded read stream reaches 1.6% of the installed 1048.6 GB/s; clock crossing controller:sram ↔ link:carrier_controller_to_bank (control) binds.
-- hbm: an unloaded read stream reaches 49.9% of the installed 1433.6 GB/s; memory:hbm binds (device: controller burst port).
+| mxu stationary registers (bf16) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 489.49 | 651.26 | clock crossing compute:mxu ↔ controller:local | 1.515 | 0.8898 | 1.549 | 1.549 |
+| sram | bonded SRAM | carrier via on_die | 16 MiB | 1048.6 | 81.612 | 163.23 | link:carrier_bond | 11.16 | 6.471 | 3.196 | 11.58 |
+| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 130.55 | 28.445 | link:carrier_bond | 13.04 | 12.12 | 42.55 | 75.13 |
+- local: an unloaded read stream reaches 46.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local binds.
+- sram: an unloaded read stream reaches 7.8% of the installed 1048.6 GB/s; link:carrier_bond binds.
+- hbm: an unloaded read stream reaches 9.1% of the installed 1433.6 GB/s; link:carrier_bond binds (device: column cadence).
 - Not in this configuration: SRAM banks, L2 / staging SRAM, cache, stacked DRAM, in-package DRAM, board DRAM.
 
 ## fabric_hbm_in_package
@@ -71,14 +72,14 @@ Hardware `fabric_hbm_in_package`, 4 chip(s), per rank (one installed compute die
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 90.807 | 798.6 | clock crossing compute:mxu ↔ controller:local (control) | 0.7545 | 0.7715 | 1.549 | 1.549 |
-| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 181.4 | 801.11 | clock crossing compute:mxu ↔ controller:sram (control) | 0.9399 | 0.9569 | 3.196 | 3.196 |
-| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 715.79 | 240.83 | memory:hbm | 8.539 | 8.542 | 40 | 57.7* |
-- local: an unloaded read stream reaches 8.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local (control) binds.
-- sram: an unloaded read stream reaches 8.6% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram (control) binds.
-- hbm: an unloaded read stream reaches 49.9% of the installed 1433.6 GB/s; memory:hbm binds (device: controller burst port).
+| mxu stationary registers (bf16) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 489.49 | 651.26 | clock crossing compute:mxu ↔ controller:local | 1.515 | 0.8898 | 1.549 | 1.549 |
+| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 491.5 | 652.47 | clock crossing compute:mxu ↔ controller:sram | 1.7 | 1.075 | 3.196 | 3.196 |
+| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 131 | 51.656 | link:logic_controller_to_bank | 11.42 | 10.46 | 42.55 | 67.38 |
+- local: an unloaded read stream reaches 46.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local binds.
+- sram: an unloaded read stream reaches 23.4% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram binds.
+- hbm: an unloaded read stream reaches 9.1% of the installed 1433.6 GB/s; link:logic_controller_to_bank binds (device: column cadence).
 - Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
 ## fabric_speculative
@@ -87,14 +88,14 @@ Hardware `fabric_speculative`, 2 chip(s), per rank (one installed compute die an
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 90.807 | 798.6 | clock crossing compute:mxu ↔ controller:local (control) | 0.7545 | 0.7715 | 1.549 | 1.549 |
-| sram | SRAM banks | logic via on_die | 32 MiB | 2097.3 | 181.4 | 801.11 | clock crossing compute:mxu ↔ controller:sram (control) | 1.063 | 1.08 | 3.89 | 3.89 |
-| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 715.79 | 240.83 | memory:hbm | 8.539 | 8.542 | 40 | 57.7* |
-- local: an unloaded read stream reaches 8.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local (control) binds.
-- sram: an unloaded read stream reaches 8.6% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram (control) binds.
-- hbm: an unloaded read stream reaches 49.9% of the installed 1433.6 GB/s; memory:hbm binds (device: controller burst port).
+| mxu stationary registers (bf16) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 489.49 | 651.26 | clock crossing compute:mxu ↔ controller:local | 1.515 | 0.8898 | 1.549 | 1.549 |
+| sram | SRAM banks | logic via on_die | 25 MiB | 2097.3 | 491.5 | 652.47 | clock crossing compute:mxu ↔ controller:sram | 1.775 | 1.15 | 3.834 | 3.834 |
+| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 131 | 51.656 | link:logic_controller_to_bank | 11.42 | 10.46 | 42.55 | 67.38 |
+- local: an unloaded read stream reaches 46.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local binds.
+- sram: an unloaded read stream reaches 23.4% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram binds.
+- hbm: an unloaded read stream reaches 9.1% of the installed 1433.6 GB/s; link:logic_controller_to_bank binds (device: column cadence).
 - Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
 ## fabric_sram_mesh
@@ -103,10 +104,10 @@ Hardware `fabric_sram_mesh`, 256 chip(s), per rank (one installed compute die an
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | logic | 64 KiB | 6389.8 | - | 6389.8 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | logic | 64 KiB | 6389.8 | - | 6389.8 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | logic via on_die | 2 MiB | 1597.4 | 1597.4 | 1597.4 | memory:local | 0.1912 | 0.2135 | 1.293 | 1.293 |
-| sram | SRAM banks | logic via on_die | 22 MiB | 3194.9 | 3194.9 | 3194.9 | memory:sram | 0.3576 | 0.38 | 2.747 | 2.747 |
+| mxu stationary registers (bf16) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1305.3 | 1305.3 | 652.64 | memory:local | 0.1912 | 0.2135 | 1.293 | 1.293 |
+| sram | SRAM banks | logic via on_die | 21.5 MiB | 2610.6 | 2610.6 | 652.64 | memory:sram | 0.355 | 0.3773 | 2.72 | 2.72 |
 - Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, HBM, in-package DRAM, board DRAM.
 
 ## fabric_wafer_sram
@@ -115,12 +116,10 @@ Hardware `fabric_wafer_sram`, 4 chip(s), per rank (one installed compute die and
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | wafer | 465 KiB | 46426 | - | 46426 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | wafer | 465 KiB | 46426 | - | 46426 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | wafer via on_die | 30 MiB | 15730 | 1358.4 | 15621 | clock crossing compute:mxu ↔ controller:local (control) | 0.7255 | 0.7424 | 1.293 | 1.293 |
-| sram | SRAM banks | wafer via on_die | 2.812 GiB | 47189 | 4002.1 | 45523 | clock crossing compute:mxu ↔ controller:sram (control) | 0.796 | 0.813 | 1.923 | 1.923 |
-- local: an unloaded read stream reaches 8.6% of the installed 15730 GB/s; clock crossing compute:mxu ↔ controller:local (control) binds.
-- sram: an unloaded read stream reaches 8.5% of the installed 47189 GB/s; clock crossing compute:mxu ↔ controller:sram (control) binds.
+| mxu stationary registers (bf16) | registers | wafer | 465 KiB | 8799.5 | - | 8799.5 | read by the MAC every cycle | - | 0.2453 | - | - |
+| mxu stationary registers (int8) | registers | wafer | 465 KiB | 8799.5 | - | 8799.5 | read by the MAC every cycle | - | 0.1928 | - | - |
+| local | scratchpad | wafer via on_die | 30 MiB | 15730 | 15422 | 15591 | clock crossing compute:mxu ↔ controller:local | 1.586 | 0.9111 | 1.293 | 1.293 |
+| sram | SRAM banks | wafer via on_die | 2.812 GiB | 47189 | 25622 | 34669 | clock crossing compute:mxu ↔ controller:sram | 1.657 | 0.9816 | 1.923 | 1.923 |
 - Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, HBM, in-package DRAM, board DRAM.
 
 ## google_tpu_v5e
@@ -129,8 +128,8 @@ Hardware `google_tpu_v5e`, 256 chip(s), per rank (one installed compute die and 
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| vmem | scratchpad | compute die via on_die | 128 MiB | 18000 | 18000 | 18000 | memory:vmem | 1.562 | 1.562 | - | - |
-| hbm | HBM | hbm2e device via package_25d | 16 GiB | 819 | 736.12 | 736.12 | memory:hbm | - | - | - | - |
+| vmem | scratchpad | compute die via on_die | 128 MiB | 18000 | 18000 | 6144 | memory:vmem | - | - | 0.667 | 0.667 |
+| hbm | HBM | hbm2e device via package_25d | 16 GiB | 819 | 701.88 | 701.88 | memory:hbm | - | - | 14.35 | 25.86* |
 - Not in this configuration: registers, SRAM banks, L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
 ## nvidia_h100_sxm
@@ -139,9 +138,9 @@ Hardware `nvidia_h100_sxm`, 8 chip(s), per rank (one installed compute die and t
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| rf | registers | compute die | 33 MiB | 3.7105e+05 | 3.7105e+05 | 3.7105e+05 | memory:rf | 0.1562 | 0.1562 | - | - |
-| smem | scratchpad | compute die via on_die | 29.39 MiB | 30914 | 30914 | 30914 | memory:smem | 0.3125 | 0.3125 | - | - |
-| l2 | L2 / staging SRAM | compute die via on_die | 50 MiB | 7850 | 7850 | 7850 | memory:l2 | 1.562 | 1.562 | - | - |
+| rf | registers | compute die | 33 MiB | 3.7105e+05 | 3.7105e+05 | 3.7105e+05 | memory:rf | - | - | 0.5464 | 0.5464 |
+| smem | scratchpad | compute die via on_die | 29.39 MiB | 30920 | 30920 | 30920 | memory:smem | - | - | 15.8 | 15.8 |
+| l2 | L2 / staging SRAM | compute die via on_die | 50 MiB | 7850 | 7850 | 7850 | memory:l2 | - | - | 130 | 130 |
 | hbm | HBM | hbm3 device via package_25d | 80 GiB | 3350 | 3118.8 | 3118.8 | memory:hbm | - | - | - | - |
 - Not in this configuration: SRAM banks, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
@@ -151,10 +150,10 @@ Hardware `amd_mi300x`, 8 chip(s), per rank (one installed compute die and the me
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| lds | scratchpad | compute die via on_die | 19 MiB | 81715 | 81715 | 81715 | memory:lds | - | - | - | - |
-| l2 | L2 / staging SRAM | compute die via on_die | 32 MiB | 34406 | 27560 | 27560 | memory:l2 | - | - | - | - |
-| infinity_cache | bonded SRAM | compute die via stacked_3d | 256 MiB | 17200 | 13780 | 13780 | memory:l2 | - | - | - | - |
-| hbm3 | HBM | hbm3 device via package_25d | 192 GiB | 5324.8 | 4062.8 | 4062.8 | memory:hbm3 | - | - | - | - |
+| lds | scratchpad | compute die via on_die | 19 MiB | 81715 | 81715 | 81715 | memory:lds | 0.9377 | 0.9377 | 28.72 | 28.72 |
+| l2 | L2 / staging SRAM | compute die via on_die | 32 MiB | 34406 | 27560 | 27560 | memory:l2 | 2.78 | 2.78 | 105 | 105 |
+| infinity_cache | bonded SRAM | compute die via stacked_3d | 256 MiB | 17200 | 13780 | 13780 | memory:l2 | 11 | 11 | 114 | 219.5* |
+| hbm3 | HBM | hbm3 device via package_25d | 192 GiB | 5324.8 | 4062.8 | 4062.8 | memory:hbm3 | 35.51 | 35.51 | 130 | 238.6* |
 - Not in this configuration: registers, SRAM banks, cache, stacked DRAM, in-package DRAM, board DRAM.
 
 ## aws_trainium2
@@ -163,8 +162,10 @@ Hardware `aws_trainium2`, 16 chip(s), per rank (one installed compute die and th
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| hbm | HBM | hbm3 device via package_25d | 96 GiB | 2900 | 2606.5 | 2606.5 | memory:hbm | - | - | - | - |
-- Not in this configuration: registers, scratchpad, SRAM banks, L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
+| psum | registers | compute die | 16 MiB | - | - | - | - | - | - | - | - |
+| sbuf | scratchpad | compute die via on_die | 224 MiB | - | - | - | - | - | - | - | - |
+| hbm | HBM | hbm3 device via package_25d | 96 GiB | 2900 | - | - | - | - | - | - | - |
+- Not in this configuration: SRAM banks, L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
 ## cerebras_wse3
 
@@ -172,8 +173,8 @@ Hardware `cerebras_wse3`, 1 chip(s), per rank (one installed compute die and the
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| sram | scratchpad | compute die via on_die | 41.2 GiB | 2.1e+07 | 2.1e+07 | 2.1e+07 | memory:sram | - | - | - | - |
-| memoryx | board DRAM | memory device via off_package | 1.066 PiB | 150 | 150 | 150 | memory:memoryx | - | - | - | - |
+| sram | scratchpad | compute die via on_die | 41.2 GiB | 2.1e+07 | 2.1e+07 | 2.1e+07 | memory:sram | - | - | 1.176 | 1.176 |
+| memoryx | board DRAM | hybrid_dram_flash device via off_package | 1.066 PiB | 150 | 150 | 150 | memory:memoryx | 6.328 | 6.328 | 13.75 | 13.75* |
 - Not in this configuration: registers, SRAM banks, L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, HBM, in-package DRAM.
 
 ## google_tpu_v4
@@ -182,8 +183,9 @@ Hardware `google_tpu_v4`, 4096 chip(s), per rank (one installed compute die and 
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| hbm | HBM | hbm2 device via package_25d | 32 GiB | 1200 | 1078.6 | 1078.6 | memory:hbm | - | - | - | - |
-- Not in this configuration: registers, scratchpad, SRAM banks, L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
+| vmem | registers | compute die | 32 MiB | - | - | - | - | - | - | - | - |
+| hbm | HBM | hbm2 device via package_25d | 32 GiB | 1200 | - | - | - | - | - | 23.89 | - |
+- Not in this configuration: scratchpad, SRAM banks, L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
 ## google_tpu_v5p
 
@@ -191,8 +193,9 @@ Hardware `google_tpu_v5p`, 8960 chip(s), per rank (one installed compute die and
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| hbm | HBM | hbm2e device via package_25d | 96 GiB | 2765 | 2485.2 | 2485.2 | memory:hbm | - | - | - | - |
-- Not in this configuration: registers, scratchpad, SRAM banks, L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
+| vmem | registers | compute die | 128 MiB | - | - | - | - | - | - | - | - |
+| hbm | HBM | hbm2e device via package_25d | 95 GiB | 2765 | - | - | - | - | - | - | - |
+- Not in this configuration: scratchpad, SRAM banks, L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
 ## google_tpu_v6e
 
@@ -200,8 +203,9 @@ Hardware `google_tpu_v6e`, 256 chip(s), per rank (one installed compute die and 
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| hbm | HBM | hbm device via package_25d | 32 GiB | 1638 | 1472.2 | 1472.2 | memory:hbm | - | - | - | - |
-- Not in this configuration: registers, scratchpad, SRAM banks, L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
+| vmem | registers | compute die | 128 MiB | - | - | - | - | - | - | - | - |
+| hbm | HBM | hbm device via package_25d | 31.25 GiB | 1638 | - | - | - | - | - | - | - |
+- Not in this configuration: scratchpad, SRAM banks, L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
 ## groq_tsp
 
@@ -209,8 +213,10 @@ Hardware `groq_tsp`, 8 chip(s), per rank (one installed compute die and the memo
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mem_sram | scratchpad | compute die via on_die | 220 MiB | 36864 | 36864 | 36864 | memory:mem_sram | - | - | - | - |
-- Not in this configuration: registers, SRAM banks, L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, HBM, in-package DRAM, board DRAM.
+| mxm stationary registers (fp16) | registers | compute die | 200 KiB | 576 | - | 576 | read by the MAC every cycle | - | 96 | - | - |
+| mxm stationary registers (int8) | registers | compute die | 400 KiB | 1152 | - | 1152 | read by the MAC every cycle | - | 96 | - | - |
+| mem_sram | scratchpad | compute die via on_die | 220 MiB | 36864 | 36864 | 4608 | memory:mem_sram | 0.3 | 0.3 | 4.444 | 4.444 |
+- Not in this configuration: SRAM banks, L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, HBM, in-package DRAM, board DRAM.
 
 ## intel_gaudi3
 
@@ -218,8 +224,8 @@ Hardware `intel_gaudi3`, 8 chip(s), per rank (one installed compute die and the 
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| sram_l2 | scratchpad | compute die via on_die | 96 MiB | 12800 | 12800 | 12800 | memory:sram_l2 | - | - | - | - |
-| hbm | HBM | hbm2e device via package_25d | 128 GiB | 3700 | 3325.6 | 3325.6 | memory:hbm | - | - | - | - |
+| sram_l2 | scratchpad | compute die via on_die | 96 MiB | 19200 | 12800 | 6400 | memory:sram_l2 | - | - | - | - |
+| hbm | HBM | hbm2e device via package_25d | 128 GiB | 3700 | 3700 | 3700 | memory:hbm | 4.3 | 4.3 | - | - |
 - Not in this configuration: registers, SRAM banks, L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
 ## nvidia_a100_sxm4_80gb
@@ -228,9 +234,9 @@ Hardware `nvidia_a100_sxm4_80gb`, 8 chip(s), per rank (one installed compute die
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| smem | scratchpad | compute die via on_die | 17.3 MiB | 19492 | 19492 | 19492 | memory:smem | - | - | - | - |
-| l2 | L2 / staging SRAM | compute die via on_die | 40 MiB | 7219.2 | 7219.2 | 7219.2 | memory:l2 | - | - | - | - |
-| hbm | HBM | hbm2e device via package_25d | 80 GiB | 2039 | 1748 | 1748 | memory:hbm | - | - | - | - |
+| smem | scratchpad | compute die via on_die | 17.3 MiB | 19492 | 19492 | 19492 | memory:smem | - | - | 16.31 | 16.31 |
+| l2 | L2 / staging SRAM | compute die via on_die | 40 MiB | 7219.2 | 7219.2 | 7219.2 | memory:l2 | - | - | 141.8 | 141.8 |
+| hbm | HBM | hbm2e device via package_25d | 80 GiB | 2039 | 1748 | 1748 | memory:hbm | - | - | 205.7 | 566.8* |
 - Not in this configuration: registers, SRAM banks, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
 ## nvidia_b200
@@ -240,7 +246,7 @@ Hardware `nvidia_b200`, 8 chip(s), per rank (one installed compute die and the m
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
 | smem | scratchpad | compute die via on_die | 32.95 MiB | 35156 | 35156 | 35156 | memory:smem | - | - | - | - |
-| hbm | HBM | hbm3e device via package_25d | 180 GiB | 7700 | 6380.6 | 6380.6 | memory:hbm | - | - | - | - |
+| hbm | HBM | hbm3e device via package_25d | 180 GiB | 7700 | 3984.8 | 3984.8 | memory:hbm | - | - | 33.12 | 33.79* |
 - Not in this configuration: registers, SRAM banks, L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
 ## tenstorrent_blackhole_p150
@@ -249,8 +255,8 @@ Hardware `tenstorrent_blackhole_p150`, 4 chip(s), per rank (one installed comput
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| l1 | scratchpad | compute die via on_die | 180 MiB | 80572 | 80572 | 80572 | memory:l1 | - | - | - | - |
-| gddr6 | board DRAM | gddr6 device via off_package | 32 GiB | 512 | 512 | 512 | memory:gddr6 | - | - | - | - |
+| l1 | scratchpad | compute die via on_die | 180 MiB | 80572 | 80572 | 80572 | memory:l1 | 0.3491 | 0.3491 | 5.926 | 5.926 |
+| gddr6 | board DRAM | gddr6 device via off_package | 32 GiB | 512 | 512 | 512 | memory:gddr6 | 3.282 | 3.282 | 15 | 25.41* |
 - Not in this configuration: registers, SRAM banks, L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, HBM, in-package DRAM.
 
 ## tenstorrent_wormhole_n150
@@ -259,9 +265,20 @@ Hardware `tenstorrent_wormhole_n150`, 1 chip(s), per rank (one installed compute
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| l1 | scratchpad | compute die via on_die | 102.9 MiB | 18432 | 18432 | 18432 | memory:l1 | - | - | - | - |
-| gddr6 | board DRAM | gddr6 device via off_package | 12 GiB | 288 | 265.54 | 265.54 | memory:gddr6 | - | - | - | - |
+| l1 | scratchpad | compute die via on_die | 102.9 MiB | 18432 | 18432 | 18432 | memory:l1 | - | - | 8 | 8 |
+| gddr6 | board DRAM | gddr6 device via off_package | 12 GiB | 288 | 265.54 | 265.54 | memory:gddr6 | - | - | 6.667 | 27.67* |
 - Not in this configuration: registers, SRAM banks, L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, HBM, in-package DRAM.
+
+## examples/design/aws_trainium2_decode.yaml
+
+Hardware `aws_trainium2`, 16 chip(s), per rank (one installed compute die and the memory it owns) unless a row states otherwise.
+
+| Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
+| --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| psum | registers | compute die | 16 MiB | - | - | - | - | - | - | - | - |
+| sbuf | scratchpad | compute die via on_die | 224 MiB | - | - | - | - | - | - | - | - |
+| hbm | HBM | hbm3 device via package_25d | 96 GiB | 2900 | - | - | - | - | - | - | - |
+- Not in this configuration: SRAM banks, L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
 ## examples/design/carrier_hbm_decode.yaml
 
@@ -269,14 +286,14 @@ Hardware `fabric_hbm_hybrid_cache`, 4 chip(s), per rank (one installed compute d
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 90.807 | 798.6 | clock crossing compute:mxu ↔ controller:local (control) | 0.7545 | 0.7715 | 1.549 | 1.549 |
-| sram | bonded SRAM | carrier via on_die | 16 MiB | 1048.6 | 17.096 | 798.18 | clock crossing controller:sram ↔ link:carrier_controller_to_bank (control) | 6.067 | 6.068 | 3.196 | 7.418* |
-| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 715.46 | 145.53 | memory:hbm | 9.837 | 9.84 | 40 | 59.25* |
-- local: an unloaded read stream reaches 8.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local (control) binds.
-- sram: an unloaded read stream reaches 1.6% of the installed 1048.6 GB/s; clock crossing controller:sram ↔ link:carrier_controller_to_bank (control) binds.
-- hbm: an unloaded read stream reaches 49.9% of the installed 1433.6 GB/s; memory:hbm binds (device: controller burst port).
+| mxu stationary registers (bf16) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 489.49 | 651.26 | clock crossing compute:mxu ↔ controller:local | 1.515 | 0.8898 | 1.549 | 1.549 |
+| sram | bonded SRAM | carrier via on_die | 16 MiB | 1048.6 | 81.612 | 163.23 | link:carrier_bond | 11.16 | 6.471 | 3.196 | 11.58 |
+| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 130.55 | 28.445 | link:carrier_bond | 13.04 | 12.12 | 42.55 | 75.13 |
+- local: an unloaded read stream reaches 46.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local binds.
+- sram: an unloaded read stream reaches 7.8% of the installed 1048.6 GB/s; link:carrier_bond binds.
+- hbm: an unloaded read stream reaches 9.1% of the installed 1433.6 GB/s; link:carrier_bond binds (device: column cadence).
 - Not in this configuration: SRAM banks, L2 / staging SRAM, cache, stacked DRAM, in-package DRAM, board DRAM.
 
 ## examples/design/causal_attention.yaml
@@ -285,14 +302,14 @@ Hardware `fabric_hbm`, 4 chip(s), per rank (one installed compute die and the me
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 90.807 | 798.6 | clock crossing compute:mxu ↔ controller:local (control) | 0.7545 | 0.7715 | 1.549 | 1.549 |
-| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 181.4 | 801.11 | clock crossing compute:mxu ↔ controller:sram (control) | 0.9399 | 0.9569 | 3.196 | 3.196 |
-| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 715.79 | 240.83 | memory:hbm | 8.539 | 8.542 | 40 | 57.7* |
-- local: an unloaded read stream reaches 8.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local (control) binds.
-- sram: an unloaded read stream reaches 8.6% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram (control) binds.
-- hbm: an unloaded read stream reaches 49.9% of the installed 1433.6 GB/s; memory:hbm binds (device: controller burst port).
+| mxu stationary registers (bf16) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 489.49 | 651.26 | clock crossing compute:mxu ↔ controller:local | 1.515 | 0.8898 | 1.549 | 1.549 |
+| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 491.5 | 652.47 | clock crossing compute:mxu ↔ controller:sram | 1.7 | 1.075 | 3.196 | 3.196 |
+| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 131 | 51.656 | link:logic_controller_to_bank | 11.42 | 10.46 | 42.55 | 67.38 |
+- local: an unloaded read stream reaches 46.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local binds.
+- sram: an unloaded read stream reaches 23.4% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram binds.
+- hbm: an unloaded read stream reaches 9.1% of the installed 1433.6 GB/s; link:logic_controller_to_bank binds (device: column cadence).
 - Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
 ## examples/design/clock_domains.yaml
@@ -301,9 +318,9 @@ Hardware `clocked_sram_attention`, 1 chip(s), per rank (one installed compute di
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | compute_die | 4 KiB | 256 | - | 256 | read by the MAC every cycle | - | 0.005215 | - | - |
-| local | scratchpad | compute_die via on_die | 2 MiB | 131.08 | 13.283 | 33.978 | clock crossing compute:mxu ↔ controller:local (control) | 1.236 | 1.253 | 3.196 | 3.196 |
-- local: an unloaded read stream reaches 10.1% of the installed 131.08 GB/s; clock crossing compute:mxu ↔ controller:local (control) binds.
+| mxu stationary registers (bf16) | registers | compute_die | 256 B | 2 | - | 2 | read by the MAC every cycle | - | 0.2453 | - | - |
+| local | scratchpad | compute_die via on_die | 2 MiB | 131.08 | 6.9957 | 3.9999 | clock crossing compute:mxu ↔ controller:local | 3.705 | 2.078 | 3.196 | 3.196 |
+- local: an unloaded read stream reaches 5.3% of the installed 131.08 GB/s; clock crossing compute:mxu ↔ controller:local binds.
 - Not in this configuration: SRAM banks, L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, HBM, in-package DRAM, board DRAM.
 
 ## examples/design/direct_dram_decode.yaml
@@ -312,29 +329,30 @@ Hardware `fabric_direct_dram`, 4 chip(s), per rank (one installed compute die an
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 90.807 | 798.6 | clock crossing compute:mxu ↔ controller:local (control) | 0.7545 | 0.7715 | 1.549 | 1.549 |
-| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 181.4 | 801.11 | clock crossing compute:mxu ↔ controller:sram (control) | 0.9399 | 0.9569 | 3.196 | 3.196 |
-| dram | stacked DRAM | 1 x bonded_dram device via hybrid_sedram | 8 GiB | 2048 | 1403 | 374.55 | memory:dram | 7.375 | 7.378 | 80 | 35.48* |
-- local: an unloaded read stream reaches 8.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local (control) binds.
-- sram: an unloaded read stream reaches 8.6% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram (control) binds.
+| mxu stationary registers (bf16) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 489.49 | 651.26 | clock crossing compute:mxu ↔ controller:local | 1.515 | 0.8898 | 1.549 | 1.549 |
+| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 491.5 | 652.47 | clock crossing compute:mxu ↔ controller:sram | 1.7 | 1.075 | 3.196 | 3.196 |
+| dram | stacked DRAM | 1 x bonded_dram device via hybrid_sedram | 8 GiB | 2048 | 109.18 | 47.165 | link:logic_controller_to_bank | 10.28 | 9.367 | - | 40.53 |
+- local: an unloaded read stream reaches 46.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local binds.
+- sram: an unloaded read stream reaches 23.4% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram binds.
+- dram: an unloaded read stream reaches 5.3% of the installed 2048 GB/s; link:logic_controller_to_bank binds (device: bank row cycle).
 - Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, HBM, in-package DRAM, board DRAM.
 
-## examples/design/endpoint_range.yaml
+## examples/design/fabric_speculative_decode.yaml
 
-Hardware `fabric_hbm`, 2 chip(s), per rank (one installed compute die and the memory it owns) unless a row states otherwise.
+Hardware `fabric_speculative`, 2 chip(s), per rank (one installed compute die and the memory it owns) unless a row states otherwise.
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 90.807 | 798.6 | clock crossing compute:mxu ↔ controller:local (control) | 0.7545 | 0.7715 | 1.549 | 1.549 |
-| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 181.4 | 801.11 | clock crossing compute:mxu ↔ controller:sram (control) | 0.9399 | 0.9569 | 3.196 | 3.196 |
-| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 715.79 | 240.83 | memory:hbm | 8.539 | 8.542 | 40 | 57.7* |
-- local: an unloaded read stream reaches 8.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local (control) binds.
-- sram: an unloaded read stream reaches 8.6% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram (control) binds.
-- hbm: an unloaded read stream reaches 49.9% of the installed 1433.6 GB/s; memory:hbm binds (device: controller burst port).
+| mxu stationary registers (bf16) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 489.49 | 651.26 | clock crossing compute:mxu ↔ controller:local | 1.515 | 0.8898 | 1.549 | 1.549 |
+| sram | SRAM banks | logic via on_die | 25 MiB | 2097.3 | 491.5 | 652.47 | clock crossing compute:mxu ↔ controller:sram | 1.775 | 1.15 | 3.834 | 3.834 |
+| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 131 | 51.656 | link:logic_controller_to_bank | 11.42 | 10.46 | 42.55 | 67.38 |
+- local: an unloaded read stream reaches 46.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local binds.
+- sram: an unloaded read stream reaches 23.4% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram binds.
+- hbm: an unloaded read stream reaches 9.1% of the installed 1433.6 GB/s; link:logic_controller_to_bank binds (device: column cadence).
 - Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
 ## examples/design/fullstack_reference.yaml [pool prompt]
@@ -343,16 +361,15 @@ Hardware `bonded_carrier_hbm`, 2 chip(s), per rank (one installed compute die an
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | logic | 4 KiB | 256 | - | 256 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | logic | 4 KiB | 256 | - | 256 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | logic via on_die | 128 KiB | 32.77 | 0.91052 | 19.92 | clock crossing compute:mxu ↔ link:local_sram_gap (control) | 2.621 | 2.037 | 1.293 | 9.293 |
-| carrier | bonded SRAM | carrier via on_die | 256 KiB | 32.77 | 0.98899 | 9.9814 | clock crossing compute:mxu ↔ controller:carrier (control) | 4.062 | 3.766 | 1.549 | 21.13* |
-| tagged | cache | logic via on_die | 2 KiB | 12.8 | 0.58989 | 10.06 | clock crossing controller:tagged ↔ link:tagged_sram_gap (control) | 2.165 | 2.147 | 6.086 | 18.09 |
-| hbm | HBM | 1 x hbm3_jedec device via hbm_interposer | 24 GiB | 819.2 | 0.89025 | 0.80106 | clock crossing compute:mxu ↔ link:local_sram_gap (control) | 14.18 | 14.18 | 100 | 120.5* |
-- local: an unloaded read stream reaches 2.8% of the installed 32.77 GB/s; clock crossing compute:mxu ↔ link:local_sram_gap (control) binds.
-- carrier: an unloaded read stream reaches 3.0% of the installed 32.77 GB/s; clock crossing compute:mxu ↔ controller:carrier (control) binds.
-- tagged: an unloaded read stream reaches 4.6% of the installed 12.8 GB/s; clock crossing controller:tagged ↔ link:tagged_sram_gap (control) binds.
-- hbm: an unloaded read stream reaches 0.1% of the installed 819.2 GB/s; clock crossing compute:mxu ↔ link:local_sram_gap (control) binds (device: controller burst port).
+| mxu stationary registers (bf16) | registers | logic | 4 KiB | 16 | - | 16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 4 KiB | 16 | - | 16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 128 KiB | 32.77 | 7.9762 | 9.9788 | link:local_sram_gap | 3.838 | 2.037 | 1.293 | 9.293 |
+| carrier | bonded SRAM | carrier via on_die | 256 KiB | 32.77 | 7.9881 | 15.966 | link:carrier_sram_gap | 4.862 | 3.766 | 1.549 | 24.1 |
+| tagged | cache | logic via on_die | 2 KiB | 12.8 | 8.5574 | 10.06 | link:tagged_sram_gap | 2.264 | 2.147 | 6.086 | 18.09 |
+| hbm | HBM | 1 x hbm3_jedec device via hbm_interposer | 24 GiB | 819.2 | 5.3331 | 2.666 | link:local_sram_gap | 14.65 | 13.73 | 100 | 161.1 |
+- local: an unloaded read stream reaches 24.3% of the installed 32.77 GB/s; link:local_sram_gap binds.
+- carrier: an unloaded read stream reaches 24.4% of the installed 32.77 GB/s; link:carrier_sram_gap binds.
+- hbm: an unloaded read stream reaches 0.7% of the installed 819.2 GB/s; link:local_sram_gap binds (device: controller burst port).
 - Not in this configuration: SRAM banks, L2 / staging SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
 ## examples/design/fullstack_reference.yaml [pool generation]
@@ -361,16 +378,15 @@ Hardware `bonded_carrier_hbm`, 2 chip(s), per rank (one installed compute die an
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | logic | 4 KiB | 256 | - | 256 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | logic | 4 KiB | 256 | - | 256 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | logic via on_die | 128 KiB | 32.77 | 0.91052 | 19.92 | clock crossing compute:mxu ↔ link:local_sram_gap (control) | 2.621 | 2.037 | 1.293 | 9.293 |
-| carrier | bonded SRAM | carrier via on_die | 256 KiB | 32.77 | 0.98899 | 9.9814 | clock crossing compute:mxu ↔ controller:carrier (control) | 4.062 | 3.766 | 1.549 | 21.13* |
-| tagged | cache | logic via on_die | 2 KiB | 12.8 | 0.58989 | 10.06 | clock crossing controller:tagged ↔ link:tagged_sram_gap (control) | 2.165 | 2.147 | 6.086 | 18.09 |
-| hbm | HBM | 1 x hbm3_jedec device via hbm_interposer | 24 GiB | 819.2 | 0.89025 | 0.80106 | clock crossing compute:mxu ↔ link:local_sram_gap (control) | 14.18 | 14.18 | 100 | 120.5* |
-- local: an unloaded read stream reaches 2.8% of the installed 32.77 GB/s; clock crossing compute:mxu ↔ link:local_sram_gap (control) binds.
-- carrier: an unloaded read stream reaches 3.0% of the installed 32.77 GB/s; clock crossing compute:mxu ↔ controller:carrier (control) binds.
-- tagged: an unloaded read stream reaches 4.6% of the installed 12.8 GB/s; clock crossing controller:tagged ↔ link:tagged_sram_gap (control) binds.
-- hbm: an unloaded read stream reaches 0.1% of the installed 819.2 GB/s; clock crossing compute:mxu ↔ link:local_sram_gap (control) binds (device: controller burst port).
+| mxu stationary registers (bf16) | registers | logic | 4 KiB | 16 | - | 16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 4 KiB | 16 | - | 16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 128 KiB | 32.77 | 7.9762 | 9.9788 | link:local_sram_gap | 3.838 | 2.037 | 1.293 | 9.293 |
+| carrier | bonded SRAM | carrier via on_die | 256 KiB | 32.77 | 7.9881 | 15.966 | link:carrier_sram_gap | 4.862 | 3.766 | 1.549 | 24.1 |
+| tagged | cache | logic via on_die | 2 KiB | 12.8 | 8.5574 | 10.06 | link:tagged_sram_gap | 2.264 | 2.147 | 6.086 | 18.09 |
+| hbm | HBM | 1 x hbm3_jedec device via hbm_interposer | 24 GiB | 819.2 | 5.3331 | 2.666 | link:local_sram_gap | 14.65 | 13.73 | 100 | 161.1 |
+- local: an unloaded read stream reaches 24.3% of the installed 32.77 GB/s; link:local_sram_gap binds.
+- carrier: an unloaded read stream reaches 24.4% of the installed 32.77 GB/s; link:carrier_sram_gap binds.
+- hbm: an unloaded read stream reaches 0.7% of the installed 819.2 GB/s; link:local_sram_gap binds (device: controller burst port).
 - Not in this configuration: SRAM banks, L2 / staging SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
 ## examples/design/hbm_decode.yaml
@@ -379,11 +395,46 @@ Hardware `fabric_hbm`, 4 chip(s), per rank (one installed compute die and the me
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | logic via on_die | 2 MiB | 1024 | 1024 | 1024 | memory:local | 0.2202 | 0.2425 | 1.549 | 12.96 |
-| sram | SRAM banks | logic via on_die | 16 MiB | 2048 | 2048 | 2048 | memory:sram | 0.4056 | 0.4279 | 3.196 | 14.61 |
-| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 716.8 | 716.8 | memory:hbm | 1.887 | 1.89 | 40 | 74.69* |
+| mxu stationary registers (bf16) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 489.49 | 651.26 | clock crossing compute:mxu ↔ controller:local | 1.515 | 0.8898 | 1.549 | 1.549 |
+| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 491.5 | 652.47 | clock crossing compute:mxu ↔ controller:sram | 1.7 | 1.075 | 3.196 | 3.196 |
+| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 131 | 51.656 | link:logic_controller_to_bank | 11.42 | 10.46 | 42.55 | 67.38 |
+- local: an unloaded read stream reaches 46.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local binds.
+- sram: an unloaded read stream reaches 23.4% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram binds.
+- hbm: an unloaded read stream reaches 9.1% of the installed 1433.6 GB/s; link:logic_controller_to_bank binds (device: column cadence).
+- Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
+
+## examples/design/hbm_decode_llama3b.yaml
+
+Hardware `fabric_hbm`, 4 chip(s), per rank (one installed compute die and the memory it owns) unless a row states otherwise.
+
+| Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
+| --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| mxu stationary registers (bf16) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 489.49 | 651.26 | clock crossing compute:mxu ↔ controller:local | 1.515 | 0.8898 | 1.549 | 1.549 |
+| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 491.5 | 652.47 | clock crossing compute:mxu ↔ controller:sram | 1.7 | 1.075 | 3.196 | 3.196 |
+| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 131 | 51.656 | link:logic_controller_to_bank | 11.42 | 10.46 | 42.55 | 67.38 |
+- local: an unloaded read stream reaches 46.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local binds.
+- sram: an unloaded read stream reaches 23.4% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram binds.
+- hbm: an unloaded read stream reaches 9.1% of the installed 1433.6 GB/s; link:logic_controller_to_bank binds (device: column cadence).
+- Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
+
+## examples/design/hbm_decode_marginal.yaml
+
+Hardware `fabric_hbm`, 4 chip(s), per rank (one installed compute die and the memory it owns) unless a row states otherwise.
+
+| Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
+| --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| mxu stationary registers (bf16) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 489.49 | 651.26 | clock crossing compute:mxu ↔ controller:local | 1.515 | 0.8898 | 1.549 | 1.549 |
+| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 491.5 | 652.47 | clock crossing compute:mxu ↔ controller:sram | 1.7 | 1.075 | 3.196 | 3.196 |
+| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 131 | 51.656 | link:logic_controller_to_bank | 11.42 | 10.46 | 42.55 | 67.38 |
+- local: an unloaded read stream reaches 46.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local binds.
+- sram: an unloaded read stream reaches 23.4% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram binds.
+- hbm: an unloaded read stream reaches 9.1% of the installed 1433.6 GB/s; link:logic_controller_to_bank binds (device: column cadence).
 - Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
 ## examples/design/hbm_floorplan_decode.yaml
@@ -392,14 +443,14 @@ Hardware `fabric_hbm`, 4 chip(s), per rank (one installed compute die and the me
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 90.807 | 798.6 | clock crossing compute:mxu ↔ controller:local (control) | 0.7545 | 0.7715 | 1.549 | 1.549 |
-| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 181.4 | 801.11 | clock crossing compute:mxu ↔ controller:sram (control) | 0.9399 | 0.9569 | 3.196 | 3.196 |
-| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 715.91 | 360.94 | memory:hbm | 4.812 | 4.815 | 40 | 75.54* |
-- local: an unloaded read stream reaches 8.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local (control) binds.
-- sram: an unloaded read stream reaches 8.6% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram (control) binds.
-- hbm: an unloaded read stream reaches 49.9% of the installed 1433.6 GB/s; memory:hbm binds (device: controller burst port).
+| mxu stationary registers (bf16) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 489.49 | 651.26 | clock crossing compute:mxu ↔ controller:local | 1.515 | 0.8898 | 1.549 | 1.549 |
+| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 491.5 | 652.47 | clock crossing compute:mxu ↔ controller:sram | 1.7 | 1.075 | 3.196 | 3.196 |
+| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 141.31 | 71.002 | link:logic_controller_to_bank | 7.529 | 6.613 | 42.55 | 101.9 |
+- local: an unloaded read stream reaches 46.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local binds.
+- sram: an unloaded read stream reaches 23.4% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram binds.
+- hbm: an unloaded read stream reaches 9.9% of the installed 1433.6 GB/s; link:logic_controller_to_bank binds (device: column cadence).
 - Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
 ## examples/design/hbm_floorplan_fast_bus_decode.yaml
@@ -408,14 +459,14 @@ Hardware `fabric_hbm`, 4 chip(s), per rank (one installed compute die and the me
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 90.807 | 798.6 | clock crossing compute:mxu ↔ controller:local (control) | 0.7545 | 0.7715 | 1.549 | 1.549 |
-| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 181.4 | 801.11 | clock crossing compute:mxu ↔ controller:sram (control) | 0.9399 | 0.9569 | 3.196 | 3.196 |
-| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 715.91 | 360.94 | memory:hbm | 4.795 | 4.798 | 40 | 79.55* |
-- local: an unloaded read stream reaches 8.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local (control) binds.
-- sram: an unloaded read stream reaches 8.6% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram (control) binds.
-- hbm: an unloaded read stream reaches 49.9% of the installed 1433.6 GB/s; memory:hbm binds (device: controller burst port).
+| mxu stationary registers (bf16) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 489.49 | 651.26 | clock crossing compute:mxu ↔ controller:local | 1.515 | 0.8898 | 1.549 | 1.549 |
+| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 491.5 | 652.47 | clock crossing compute:mxu ↔ controller:sram | 1.7 | 1.075 | 3.196 | 3.196 |
+| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 140.76 | 70.865 | link:logic_controller_to_bank | 7.665 | 6.748 | 42.55 | 105.8 |
+- local: an unloaded read stream reaches 46.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local binds.
+- sram: an unloaded read stream reaches 23.4% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram binds.
+- hbm: an unloaded read stream reaches 9.8% of the installed 1433.6 GB/s; link:logic_controller_to_bank binds (device: column cadence).
 - Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
 ## examples/design/hbm_mapping_decode.yaml
@@ -424,14 +475,14 @@ Hardware `fabric_hbm`, 4 chip(s), per rank (one installed compute die and the me
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 90.807 | 798.6 | clock crossing compute:mxu ↔ controller:local (control) | 0.7545 | 0.7715 | 1.549 | 1.549 |
-| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 181.4 | 801.11 | clock crossing compute:mxu ↔ controller:sram (control) | 0.9399 | 0.9569 | 3.196 | 3.196 |
-| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 715.79 | 240.83 | memory:hbm | 8.539 | 8.542 | 40 | 57.7* |
-- local: an unloaded read stream reaches 8.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local (control) binds.
-- sram: an unloaded read stream reaches 8.6% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram (control) binds.
-- hbm: an unloaded read stream reaches 49.9% of the installed 1433.6 GB/s; memory:hbm binds (device: controller burst port).
+| mxu stationary registers (bf16) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 489.49 | 651.26 | clock crossing compute:mxu ↔ controller:local | 1.515 | 0.8898 | 1.549 | 1.549 |
+| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 491.5 | 652.47 | clock crossing compute:mxu ↔ controller:sram | 1.7 | 1.075 | 3.196 | 3.196 |
+| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 131 | 51.656 | link:logic_controller_to_bank | 11.42 | 10.46 | 42.55 | 67.38 |
+- local: an unloaded read stream reaches 46.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local binds.
+- sram: an unloaded read stream reaches 23.4% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram binds.
+- hbm: an unloaded read stream reaches 9.1% of the installed 1433.6 GB/s; link:logic_controller_to_bank binds (device: column cadence).
 - Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
 ## examples/design/hbm_poor_floorplan_decode.yaml
@@ -440,14 +491,14 @@ Hardware `fabric_hbm`, 4 chip(s), per rank (one installed compute die and the me
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 90.807 | 798.6 | clock crossing compute:mxu ↔ controller:local (control) | 0.7545 | 0.7715 | 1.549 | 1.549 |
-| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 16.144 | 380.32 | clock crossing compute:mxu ↔ link:sram_sram_gap (control) | 1.477 | 1.424 | 3.196 | 8.324 |
-| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 609.02 | 306.22 | memory:hbm | 4.95 | 4.953 | 40 | 79.61* |
-- local: an unloaded read stream reaches 8.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local (control) binds.
-- sram: an unloaded read stream reaches 0.8% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ link:sram_sram_gap (control) binds.
-- hbm: an unloaded read stream reaches 42.5% of the installed 1433.6 GB/s; memory:hbm binds (device: controller burst port).
+| mxu stationary registers (bf16) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 81.455 | 84.027 | link:local_sram_gap | 2.519 | 1.392 | 1.549 | 7.825 |
+| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 81.565 | 84.081 | link:sram_sram_gap | 2.635 | 1.543 | 3.196 | 9.472 |
+| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 139.03 | 70.422 | link:logic_controller_to_bank | 7.527 | 6.61 | 42.55 | 102.5 |
+- local: an unloaded read stream reaches 7.8% of the installed 1048.6 GB/s; link:local_sram_gap binds.
+- sram: an unloaded read stream reaches 3.9% of the installed 2097.3 GB/s; link:sram_sram_gap binds.
+- hbm: an unloaded read stream reaches 9.7% of the installed 1433.6 GB/s; link:logic_controller_to_bank binds (device: column cadence).
 - Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
 ## examples/design/hbm_poor_floorplan_fast_bus_decode.yaml
@@ -456,14 +507,14 @@ Hardware `fabric_hbm`, 4 chip(s), per rank (one installed compute die and the me
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 90.807 | 798.6 | clock crossing compute:mxu ↔ controller:local (control) | 0.7545 | 0.7715 | 1.549 | 1.549 |
-| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 20.644 | 486.24 | clock crossing compute:mxu ↔ link:sram_sram_gap (control) | 1.477 | 1.424 | 3.196 | 8.324 |
-| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 715.91 | 360.94 | memory:hbm | 5.035 | 5.038 | 40 | 79.55* |
-- local: an unloaded read stream reaches 8.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local (control) binds.
-- sram: an unloaded read stream reaches 1.0% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ link:sram_sram_gap (control) binds.
-- hbm: an unloaded read stream reaches 49.9% of the installed 1433.6 GB/s; memory:hbm binds (device: controller burst port).
+| mxu stationary registers (bf16) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 81.455 | 84.027 | link:local_sram_gap | 2.519 | 1.392 | 1.549 | 7.825 |
+| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 81.565 | 84.081 | link:sram_sram_gap | 2.635 | 1.543 | 3.196 | 9.472 |
+| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 140.76 | 70.865 | link:logic_controller_to_bank | 7.749 | 6.832 | 42.55 | 105.8 |
+- local: an unloaded read stream reaches 7.8% of the installed 1048.6 GB/s; link:local_sram_gap binds.
+- sram: an unloaded read stream reaches 3.9% of the installed 2097.3 GB/s; link:sram_sram_gap binds.
+- hbm: an unloaded read stream reaches 9.8% of the installed 1433.6 GB/s; link:logic_controller_to_bank binds (device: column cadence).
 - Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
 ## examples/design/hbm_striping.yaml
@@ -472,14 +523,14 @@ Hardware `fabric_hbm`, 4 chip(s), per rank (one installed compute die and the me
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 90.807 | 798.6 | clock crossing compute:mxu ↔ controller:local (control) | 0.7545 | 0.7715 | 1.549 | 1.549 |
-| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 181.4 | 801.11 | clock crossing compute:mxu ↔ controller:sram (control) | 0.9399 | 0.9569 | 3.196 | 3.196 |
-| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 715.79 | 240.83 | memory:hbm | 8.539 | 8.542 | 40 | 57.7* |
-- local: an unloaded read stream reaches 8.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local (control) binds.
-- sram: an unloaded read stream reaches 8.6% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram (control) binds.
-- hbm: an unloaded read stream reaches 49.9% of the installed 1433.6 GB/s; memory:hbm binds (device: controller burst port).
+| mxu stationary registers (bf16) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 489.49 | 651.26 | clock crossing compute:mxu ↔ controller:local | 1.515 | 0.8898 | 1.549 | 1.549 |
+| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 491.5 | 652.47 | clock crossing compute:mxu ↔ controller:sram | 1.7 | 1.075 | 3.196 | 3.196 |
+| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 131 | 51.656 | link:logic_controller_to_bank | 11.42 | 10.46 | 42.55 | 67.38 |
+- local: an unloaded read stream reaches 46.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local binds.
+- sram: an unloaded read stream reaches 23.4% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram binds.
+- hbm: an unloaded read stream reaches 9.1% of the installed 1433.6 GB/s; link:logic_controller_to_bank binds (device: column cadence).
 - Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
 ## examples/design/hbm_temperature_refresh.yaml
@@ -488,14 +539,14 @@ Hardware `fabric_hbm`, 1 chip(s), per rank (one installed compute die and the me
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 41.251 | 70.486 | clock crossing compute:mxu ↔ controller:local | 0.2309 | 0.2479 | 1.549 | 1.549 |
-| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 82.447 | 140.97 | clock crossing compute:mxu ↔ controller:sram | 0.4163 | 0.4333 | 3.196 | 3.196 |
-| hbm | HBM | 1 x hbm3_24gib_8high device via hbm_interposer | 24 GiB | 716.8 | 9.3388 | 9.3388 | clock crossing controller:hbm ↔ device:hbm | 2.416 | 2.419 | 40 | 57.7* |
-- local: an unloaded read stream reaches 3.9% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local binds.
-- sram: an unloaded read stream reaches 3.9% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram binds.
-- hbm: an unloaded read stream reaches 1.3% of the installed 716.8 GB/s; clock crossing controller:hbm ↔ device:hbm binds (device: controller burst port).
+| mxu stationary registers (bf16) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 44.655 | 46.666 | clock crossing compute:mxu ↔ controller:local | 0.2309 | 0.2479 | 1.549 | 1.549 |
+| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 45.668 | 46.686 | clock crossing compute:mxu ↔ controller:sram | 0.4163 | 0.4333 | 3.196 | 3.196 |
+| hbm | HBM | 1 x hbm3_24gib_8high device via hbm_interposer | 24 GiB | 716.8 | 1.3739 | 1.3739 | clock crossing compute:mxu ↔ link:logic_controller_to_bank | 5.087 | 4.17 | 42.55 | 64.52 |
+- local: an unloaded read stream reaches 4.3% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local binds.
+- sram: an unloaded read stream reaches 2.2% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram binds.
+- hbm: an unloaded read stream reaches 0.2% of the installed 716.8 GB/s; clock crossing compute:mxu ↔ link:logic_controller_to_bank binds (device: column cadence).
 - Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
 ## examples/design/hbm_transient.yaml
@@ -504,14 +555,14 @@ Hardware `fabric_hbm`, 4 chip(s), per rank (one installed compute die and the me
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 41.251 | 70.486 | clock crossing compute:mxu ↔ controller:local | 0.2309 | 0.2479 | 1.549 | 1.549 |
-| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 82.447 | 140.97 | clock crossing compute:mxu ↔ controller:sram | 0.4163 | 0.4333 | 3.196 | 3.196 |
-| hbm | HBM | 2 x hbm3_24gib_8high device via hbm_interposer | 48 GiB | 1433.6 | 19.387 | 19.387 | clock crossing controller:hbm ↔ device:hbm | 2.664 | 2.667 | 40 | 75.54* |
-- local: an unloaded read stream reaches 3.9% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local binds.
-- sram: an unloaded read stream reaches 3.9% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram binds.
-- hbm: an unloaded read stream reaches 1.4% of the installed 1433.6 GB/s; clock crossing controller:hbm ↔ device:hbm binds (device: controller burst port).
+| mxu stationary registers (bf16) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 44.655 | 46.666 | clock crossing compute:mxu ↔ controller:local | 0.2309 | 0.2479 | 1.549 | 1.549 |
+| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 45.668 | 46.686 | clock crossing compute:mxu ↔ controller:sram | 0.4163 | 0.4333 | 3.196 | 3.196 |
+| hbm | HBM | 2 x hbm3_24gib_8high device via hbm_interposer | 48 GiB | 1433.6 | 9.8818 | 9.8818 | clock crossing controller:hbm ↔ port:logic_controller_to_bank:device | 5.353 | 4.437 | 42.55 | 99 |
+- local: an unloaded read stream reaches 4.3% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local binds.
+- sram: an unloaded read stream reaches 2.2% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram binds.
+- hbm: an unloaded read stream reaches 0.7% of the installed 1433.6 GB/s; clock crossing controller:hbm ↔ port:logic_controller_to_bank:device binds (device: column cadence).
 - Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
 ## examples/design/host_dispatch.yaml
@@ -520,14 +571,14 @@ Hardware `fabric_hbm`, 4 chip(s), per rank (one installed compute die and the me
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 90.807 | 798.6 | clock crossing compute:mxu ↔ controller:local (control) | 0.7545 | 0.7715 | 1.549 | 1.549 |
-| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 181.4 | 801.11 | clock crossing compute:mxu ↔ controller:sram (control) | 0.9399 | 0.9569 | 3.196 | 3.196 |
-| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 715.79 | 240.83 | memory:hbm | 8.539 | 8.542 | 40 | 57.7* |
-- local: an unloaded read stream reaches 8.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local (control) binds.
-- sram: an unloaded read stream reaches 8.6% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram (control) binds.
-- hbm: an unloaded read stream reaches 49.9% of the installed 1433.6 GB/s; memory:hbm binds (device: controller burst port).
+| mxu stationary registers (bf16) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 489.49 | 651.26 | clock crossing compute:mxu ↔ controller:local | 1.515 | 0.8898 | 1.549 | 1.549 |
+| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 491.5 | 652.47 | clock crossing compute:mxu ↔ controller:sram | 1.7 | 1.075 | 3.196 | 3.196 |
+| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 131 | 51.656 | link:logic_controller_to_bank | 11.42 | 10.46 | 42.55 | 67.38 |
+- local: an unloaded read stream reaches 46.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local binds.
+- sram: an unloaded read stream reaches 23.4% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram binds.
+- hbm: an unloaded read stream reaches 9.1% of the installed 1433.6 GB/s; link:logic_controller_to_bank binds (device: column cadence).
 - Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
 ## examples/design/inkling_2_mini_decode.yaml
@@ -536,11 +587,14 @@ Hardware `fabric_hbm`, 4 chip(s), per rank (one installed compute die and the me
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | logic via on_die | 2 MiB | 1024 | 1024 | 1024 | memory:local | 0.2202 | 0.2425 | 1.549 | 12.96 |
-| sram | SRAM banks | logic via on_die | 16 MiB | 2048 | 2048 | 2048 | memory:sram | 0.4056 | 0.4279 | 3.196 | 14.61 |
-| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 716.8 | 716.8 | memory:hbm | 1.887 | 1.89 | 40 | 74.69* |
+| mxu stationary registers (bf16) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 489.49 | 651.26 | clock crossing compute:mxu ↔ controller:local | 1.515 | 0.8898 | 1.549 | 1.549 |
+| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 491.5 | 652.47 | clock crossing compute:mxu ↔ controller:sram | 1.7 | 1.075 | 3.196 | 3.196 |
+| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 131 | 51.656 | link:logic_controller_to_bank | 11.42 | 10.46 | 42.55 | 67.38 |
+- local: an unloaded read stream reaches 46.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local binds.
+- sram: an unloaded read stream reaches 23.4% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram binds.
+- hbm: an unloaded read stream reaches 9.1% of the installed 1433.6 GB/s; link:logic_controller_to_bank binds (device: column cadence).
 - Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
 ## examples/design/inkling_2_mini_prefill.yaml
@@ -549,12 +603,25 @@ Hardware `fabric_hbm`, 4 chip(s), per rank (one installed compute die and the me
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | logic via on_die | 2 MiB | 1024 | 1024 | 1024 | memory:local | 0.2202 | 0.2425 | 1.549 | 12.96 |
-| sram | SRAM banks | logic via on_die | 16 MiB | 2048 | 2048 | 2048 | memory:sram | 0.4056 | 0.4279 | 3.196 | 14.61 |
-| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 716.8 | 716.8 | memory:hbm | 1.887 | 1.89 | 40 | 74.69* |
+| mxu stationary registers (bf16) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 489.49 | 651.26 | clock crossing compute:mxu ↔ controller:local | 1.515 | 0.8898 | 1.549 | 1.549 |
+| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 491.5 | 652.47 | clock crossing compute:mxu ↔ controller:sram | 1.7 | 1.075 | 3.196 | 3.196 |
+| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 131 | 51.656 | link:logic_controller_to_bank | 11.42 | 10.46 | 42.55 | 67.38 |
+- local: an unloaded read stream reaches 46.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local binds.
+- sram: an unloaded read stream reaches 23.4% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram binds.
+- hbm: an unloaded read stream reaches 9.1% of the installed 1433.6 GB/s; link:logic_controller_to_bank binds (device: column cadence).
 - Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
+
+## examples/design/intel_gaudi3_decode.yaml
+
+Hardware `intel_gaudi3`, 8 chip(s), per rank (one installed compute die and the memory it owns) unless a row states otherwise.
+
+| Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
+| --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| sram_l2 | scratchpad | compute die via on_die | 96 MiB | 19200 | 12800 | 6400 | memory:sram_l2 | - | - | - | - |
+| hbm | HBM | hbm2e device via package_25d | 128 GiB | 3700 | 3700 | 3700 | memory:hbm | 4.3 | 4.3 | - | - |
+- Not in this configuration: registers, SRAM banks, L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
 ## examples/design/layer_pipeline_decode.yaml
 
@@ -562,14 +629,14 @@ Hardware `fabric_hbm_in_package`, 4 chip(s), per rank (one installed compute die
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 90.807 | 798.6 | clock crossing compute:mxu ↔ controller:local (control) | 0.7545 | 0.7715 | 1.549 | 1.549 |
-| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 181.4 | 801.11 | clock crossing compute:mxu ↔ controller:sram (control) | 0.9399 | 0.9569 | 3.196 | 3.196 |
-| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 715.79 | 240.83 | memory:hbm | 8.539 | 8.542 | 40 | 57.7* |
-- local: an unloaded read stream reaches 8.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local (control) binds.
-- sram: an unloaded read stream reaches 8.6% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram (control) binds.
-- hbm: an unloaded read stream reaches 49.9% of the installed 1433.6 GB/s; memory:hbm binds (device: controller burst port).
+| mxu stationary registers (bf16) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 489.49 | 651.26 | clock crossing compute:mxu ↔ controller:local | 1.515 | 0.8898 | 1.549 | 1.549 |
+| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 491.5 | 652.47 | clock crossing compute:mxu ↔ controller:sram | 1.7 | 1.075 | 3.196 | 3.196 |
+| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 131 | 51.656 | link:logic_controller_to_bank | 11.42 | 10.46 | 42.55 | 67.38 |
+- local: an unloaded read stream reaches 46.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local binds.
+- sram: an unloaded read stream reaches 23.4% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram binds.
+- hbm: an unloaded read stream reaches 9.1% of the installed 1433.6 GB/s; link:logic_controller_to_bank binds (device: column cadence).
 - Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
 ## examples/design/leaf_spine_network.yaml
@@ -578,9 +645,9 @@ Hardware `leaf_spine_compute_fabric`, 8 chip(s), per rank (one installed compute
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | compute | 4 KiB | 399.36 | - | 399.36 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | compute | 4 KiB | 399.36 | - | 399.36 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | compute via on_die | 2 MiB | 65.54 | 65.522 | 65.526 | memory:local | 0.9345 | 0.9569 | 1.934 | 1.934 |
+| mxu stationary registers (bf16) | registers | compute | 4 KiB | 20.395 | - | 20.395 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | compute | 4 KiB | 20.395 | - | 20.395 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | compute via on_die | 2 MiB | 65.54 | 63.682 | 65.526 | clock crossing compute:mxu ↔ memory:local | 1.053 | 1.075 | 1.934 | 1.934 |
 - Not in this configuration: SRAM banks, L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, HBM, in-package DRAM, board DRAM.
 
 ## examples/design/lpddr_controller.yaml
@@ -589,13 +656,13 @@ Hardware `fabric_edge`, 4 chip(s), per rank (one installed compute die and the m
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 90.807 | 798.6 | clock crossing compute:mxu ↔ controller:local (control) | 0.7545 | 0.7715 | 1.549 | 1.549 |
-| sram | SRAM banks | logic via on_die | 8 MiB | 2097.3 | 181.33 | 800.75 | clock crossing compute:mxu ↔ controller:sram (control) | 0.8552 | 0.8722 | 2.438 | 2.438 |
-| lpddr | board DRAM | 16 x lpddr5_6400_x16 device via lpddr_board | 32 GiB | 204.8 | 95.043 | 32.995 | memory:lpddr | 11.47 | 11.47 | 80 | 70.56* |
-- local: an unloaded read stream reaches 8.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local (control) binds.
-- sram: an unloaded read stream reaches 8.6% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram (control) binds.
+| mxu stationary registers (bf16) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 489.49 | 651.26 | clock crossing compute:mxu ↔ controller:local | 1.515 | 0.8898 | 1.549 | 1.549 |
+| sram | SRAM banks | logic via on_die | 8 MiB | 2097.3 | 491.2 | 652.3 | clock crossing compute:mxu ↔ controller:sram | 1.615 | 0.9905 | 2.438 | 2.438 |
+| lpddr | board DRAM | 16 x lpddr5_6400_x16 device via lpddr_board | 32 GiB | 204.8 | 95.042 | 33.22 | memory:lpddr | 15.42 | 14.59 | 40 | 71.67 |
+- local: an unloaded read stream reaches 46.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local binds.
+- sram: an unloaded read stream reaches 23.4% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram binds.
 - lpddr: an unloaded read stream reaches 46.4% of the installed 204.8 GB/s; memory:lpddr binds (device: controller column issue).
 - Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, HBM, in-package DRAM.
 
@@ -605,13 +672,13 @@ Hardware `fabric_edge`, 4 chip(s), per rank (one installed compute die and the m
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 90.807 | 798.6 | clock crossing compute:mxu ↔ controller:local (control) | 0.7545 | 0.7715 | 1.549 | 1.549 |
-| sram | SRAM banks | logic via on_die | 8 MiB | 2097.3 | 181.33 | 800.75 | clock crossing compute:mxu ↔ controller:sram (control) | 0.8552 | 0.8722 | 2.438 | 2.438 |
-| lpddr | board DRAM | 16 x lpddr5_6400_x16 device via lpddr_board | 32 GiB | 204.8 | 95.043 | 32.995 | memory:lpddr | 11.47 | 11.47 | 80 | 70.56* |
-- local: an unloaded read stream reaches 8.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local (control) binds.
-- sram: an unloaded read stream reaches 8.6% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram (control) binds.
+| mxu stationary registers (bf16) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 489.49 | 651.26 | clock crossing compute:mxu ↔ controller:local | 1.515 | 0.8898 | 1.549 | 1.549 |
+| sram | SRAM banks | logic via on_die | 8 MiB | 2097.3 | 491.2 | 652.3 | clock crossing compute:mxu ↔ controller:sram | 1.615 | 0.9905 | 2.438 | 2.438 |
+| lpddr | board DRAM | 16 x lpddr5_6400_x16 device via lpddr_board | 32 GiB | 204.8 | 95.042 | 33.22 | memory:lpddr | 15.42 | 14.59 | 40 | 71.67 |
+- local: an unloaded read stream reaches 46.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local binds.
+- sram: an unloaded read stream reaches 23.4% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram binds.
 - lpddr: an unloaded read stream reaches 46.4% of the installed 204.8 GB/s; memory:lpddr binds (device: controller column issue).
 - Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, HBM, in-package DRAM.
 
@@ -621,11 +688,12 @@ Hardware `fabric_hbm`, 4 chip(s), per rank (one installed compute die and the me
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | logic via on_die | 2 MiB | 1024 | 1024 | 1024 | memory:local | 0.2202 | 0.2425 | 1.549 | 12.96 |
-| sram | SRAM banks | logic via on_die | 16 MiB | 256 | 256 | 256 | memory:sram | 0.4056 | 0.4279 | 3.196 | 14.61 |
-| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 716.8 | 716.8 | memory:hbm | 1.887 | 1.89 | 40 | 74.69* |
+| mxu stationary registers (bf16) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1024 | 1024 | 652.64 | memory:local | 0.2202 | 0.2425 | 1.549 | 14.39 |
+| sram | SRAM banks | logic via on_die | 16 MiB | 32 | 32 | 32 | memory:sram | 0.4056 | 0.4279 | 3.196 | 16.04 |
+| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 130.53 | 130.53 | link:logic_controller_to_bank | 4.242 | 3.28 | 42.55 | 85.27 |
+- hbm: an unloaded read stream reaches 9.1% of the installed 1433.6 GB/s; link:logic_controller_to_bank binds (device: column cadence).
 - Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
 ## examples/design/network_pair_legacy.yaml
@@ -634,7 +702,7 @@ Hardware `two_rank_wire`, 2 chip(s), per rank (one installed compute die and the
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| local | scratchpad | compute die via on_die | 2 MiB | 64 | 64 | 64 | memory:local | 1 | 1 | - | - |
+| local | scratchpad | compute die via on_die | 2 MiB | 64 | 64 | 64 | memory:local | 1 | 1 | 3.54 | 3.54 |
 - Not in this configuration: registers, SRAM banks, L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, HBM, in-package DRAM, board DRAM.
 
 ## examples/design/network_pair_named.yaml
@@ -643,7 +711,7 @@ Hardware `two_rank_wire`, 2 chip(s), per rank (one installed compute die and the
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| local | scratchpad | compute die via on_die | 2 MiB | 64 | 64 | 64 | memory:local | 1 | 1 | - | - |
+| local | scratchpad | compute die via on_die | 2 MiB | 64 | 64 | 64 | memory:local | 1 | 1 | 3.54 | 3.54 |
 - Not in this configuration: registers, SRAM banks, L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, HBM, in-package DRAM, board DRAM.
 
 ## examples/design/on_die_tagged_cache.yaml
@@ -652,14 +720,11 @@ Hardware `on-die tagged SRAM`, 1 chip(s), per rank (one installed compute die an
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | compute | 4 KiB | 399.36 | - | 399.36 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | compute | 4 KiB | 399.36 | - | 399.36 | read by the MAC every cycle | - | 0.007134 | - | - |
-| scratch | scratchpad | compute via on_die | 128 KiB | 32.77 | 2.9526 | 32.714 | clock crossing compute:mxu ↔ controller:scratch (control) | 0.7255 | 0.7424 | 1.293 | 1.293 |
-| tagged | cache | compute via on_die | 2 KiB | 12.8 | 1.2632 | 11.538 | clock crossing compute:mxu ↔ controller:tagged (control) | 1.328 | 1.372 | 6.086 | 6.086 |
-| backing | SRAM banks | compute via on_die | 256 KiB | 32.77 | 2.9538 | 32.742 | clock crossing compute:mxu ↔ controller:backing (control) | 0.7545 | 0.7715 | 1.549 | 1.549 |
-- scratch: an unloaded read stream reaches 9.0% of the installed 32.77 GB/s; clock crossing compute:mxu ↔ controller:scratch (control) binds.
-- tagged: an unloaded read stream reaches 9.9% of the installed 12.8 GB/s; clock crossing compute:mxu ↔ controller:tagged (control) binds.
-- backing: an unloaded read stream reaches 9.0% of the installed 32.77 GB/s; clock crossing compute:mxu ↔ controller:backing (control) binds.
+| mxu stationary registers (bf16) | registers | compute | 4 KiB | 20.395 | - | 20.395 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | compute | 4 KiB | 20.395 | - | 20.395 | read by the MAC every cycle | - | 0.9963 | - | - |
+| scratch | scratchpad | compute via on_die | 128 KiB | 32.77 | 32.625 | 32.714 | memory:scratch | 1.486 | 0.8608 | 1.293 | 1.293 |
+| tagged | cache | compute via on_die | 2 KiB | 12.8 | 10.866 | 11.538 | memory:tagged | 1.234 | 1.228 | 6.086 | 6.086 |
+| backing | SRAM banks | compute via on_die | 256 KiB | 32.77 | 32.697 | 32.742 | memory:backing | 1.515 | 0.8898 | 1.549 | 1.549 |
 - Not in this configuration: L2 / staging SRAM, bonded SRAM, stacked DRAM, HBM, in-package DRAM, board DRAM.
 
 ## examples/design/package_network.yaml
@@ -668,9 +733,9 @@ Hardware `sram_package_network`, 8 chip(s), per rank (one installed compute die 
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | compute | 4 KiB | 399.36 | - | 399.36 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | compute | 4 KiB | 399.36 | - | 399.36 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | compute via on_die | 2 MiB | 65.54 | 65.522 | 65.526 | memory:local | 0.9345 | 0.9569 | 1.934 | 1.934 |
+| mxu stationary registers (bf16) | registers | compute | 4 KiB | 20.395 | - | 20.395 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | compute | 4 KiB | 20.395 | - | 20.395 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | compute via on_die | 2 MiB | 65.54 | 63.682 | 65.526 | clock crossing compute:mxu ↔ memory:local | 1.053 | 1.075 | 1.934 | 1.934 |
 - Not in this configuration: SRAM banks, L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, HBM, in-package DRAM, board DRAM.
 
 ## examples/design/package_scaleup_decode.yaml
@@ -679,14 +744,14 @@ Hardware `fabric_hbm_in_package`, 4 chip(s), per rank (one installed compute die
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 90.807 | 798.6 | clock crossing compute:mxu ↔ controller:local (control) | 0.7545 | 0.7715 | 1.549 | 1.549 |
-| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 181.4 | 801.11 | clock crossing compute:mxu ↔ controller:sram (control) | 0.9399 | 0.9569 | 3.196 | 3.196 |
-| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 715.79 | 240.83 | memory:hbm | 8.539 | 8.542 | 40 | 57.7* |
-- local: an unloaded read stream reaches 8.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local (control) binds.
-- sram: an unloaded read stream reaches 8.6% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram (control) binds.
-- hbm: an unloaded read stream reaches 49.9% of the installed 1433.6 GB/s; memory:hbm binds (device: controller burst port).
+| mxu stationary registers (bf16) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 489.49 | 651.26 | clock crossing compute:mxu ↔ controller:local | 1.515 | 0.8898 | 1.549 | 1.549 |
+| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 491.5 | 652.47 | clock crossing compute:mxu ↔ controller:sram | 1.7 | 1.075 | 3.196 | 3.196 |
+| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 131 | 51.656 | link:logic_controller_to_bank | 11.42 | 10.46 | 42.55 | 67.38 |
+- local: an unloaded read stream reaches 46.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local binds.
+- sram: an unloaded read stream reaches 23.4% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram binds.
+- hbm: an unloaded read stream reaches 9.1% of the installed 1433.6 GB/s; link:logic_controller_to_bank binds (device: column cadence).
 - Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
 ## examples/design/power_delivery.yaml
@@ -695,12 +760,12 @@ Hardware `attention_sram_package`, 1 chip(s), per rank (one installed compute di
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 70.486 | 70.486 | clock crossing compute:mxu ↔ memory:local | 0.2256 | 0.2479 | 1.11 | 1.11 |
-| sram | SRAM banks | logic via on_die | 8 MiB | 2097.3 | 140.97 | 140.97 | clock crossing compute:mxu ↔ memory:sram | 0.3262 | 0.3486 | 1.555 | 1.555 |
-- local: an unloaded read stream reaches 6.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ memory:local binds.
-- sram: an unloaded read stream reaches 6.7% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ memory:sram binds.
+| mxu stationary registers (bf16) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 47.962 | 46.666 | clock crossing compute:mxu ↔ memory:local | 0.2256 | 0.2479 | 1.11 | 1.11 |
+| sram | SRAM banks | logic via on_die | 8 MiB | 2097.3 | 49.102 | 46.682 | clock crossing compute:mxu ↔ memory:sram | 0.3262 | 0.3486 | 1.555 | 1.555 |
+- local: an unloaded read stream reaches 4.6% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ memory:local binds.
+- sram: an unloaded read stream reaches 2.3% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ memory:sram binds.
 - Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, HBM, in-package DRAM, board DRAM.
 
 ## examples/design/qwen3_8b_decode.yaml
@@ -709,11 +774,14 @@ Hardware `fabric_hbm`, 4 chip(s), per rank (one installed compute die and the me
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | logic via on_die | 2 MiB | 1024 | 1024 | 1024 | memory:local | 0.2202 | 0.2425 | 1.549 | 12.96 |
-| sram | SRAM banks | logic via on_die | 16 MiB | 2048 | 2048 | 2048 | memory:sram | 0.4056 | 0.4279 | 3.196 | 14.61 |
-| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 716.8 | 716.8 | memory:hbm | 1.887 | 1.89 | 40 | 74.69* |
+| mxu stationary registers (bf16) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 489.49 | 651.26 | clock crossing compute:mxu ↔ controller:local | 1.515 | 0.8898 | 1.549 | 1.549 |
+| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 491.5 | 652.47 | clock crossing compute:mxu ↔ controller:sram | 1.7 | 1.075 | 3.196 | 3.196 |
+| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 131 | 51.656 | link:logic_controller_to_bank | 11.42 | 10.46 | 42.55 | 67.38 |
+- local: an unloaded read stream reaches 46.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local binds.
+- sram: an unloaded read stream reaches 23.4% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram binds.
+- hbm: an unloaded read stream reaches 9.1% of the installed 1433.6 GB/s; link:logic_controller_to_bank binds (device: column cadence).
 - Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
 ## examples/design/qwen3_8b_prefill.yaml
@@ -722,11 +790,14 @@ Hardware `fabric_hbm`, 4 chip(s), per rank (one installed compute die and the me
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | logic via on_die | 2 MiB | 1024 | 1024 | 1024 | memory:local | 0.2202 | 0.2425 | 1.549 | 12.96 |
-| sram | SRAM banks | logic via on_die | 16 MiB | 2048 | 2048 | 2048 | memory:sram | 0.4056 | 0.4279 | 3.196 | 14.61 |
-| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 716.8 | 716.8 | memory:hbm | 1.887 | 1.89 | 40 | 74.69* |
+| mxu stationary registers (bf16) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 489.49 | 651.26 | clock crossing compute:mxu ↔ controller:local | 1.515 | 0.8898 | 1.549 | 1.549 |
+| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 491.5 | 652.47 | clock crossing compute:mxu ↔ controller:sram | 1.7 | 1.075 | 3.196 | 3.196 |
+| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 131 | 51.656 | link:logic_controller_to_bank | 11.42 | 10.46 | 42.55 | 67.38 |
+- local: an unloaded read stream reaches 46.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local binds.
+- sram: an unloaded read stream reaches 23.4% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram binds.
+- hbm: an unloaded read stream reaches 9.1% of the installed 1433.6 GB/s; link:logic_controller_to_bank binds (device: column cadence).
 - Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
 ## examples/design/qwen4_35b_a3b_decode.yaml
@@ -735,11 +806,14 @@ Hardware `fabric_hbm`, 4 chip(s), per rank (one installed compute die and the me
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | logic via on_die | 2 MiB | 1024 | 1024 | 1024 | memory:local | 0.2202 | 0.2425 | 1.549 | 12.96 |
-| sram | SRAM banks | logic via on_die | 16 MiB | 2048 | 2048 | 2048 | memory:sram | 0.4056 | 0.4279 | 3.196 | 14.61 |
-| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 716.8 | 716.8 | memory:hbm | 1.887 | 1.89 | 40 | 74.69* |
+| mxu stationary registers (bf16) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 489.49 | 651.26 | clock crossing compute:mxu ↔ controller:local | 1.515 | 0.8898 | 1.549 | 1.549 |
+| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 491.5 | 652.47 | clock crossing compute:mxu ↔ controller:sram | 1.7 | 1.075 | 3.196 | 3.196 |
+| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 131 | 51.656 | link:logic_controller_to_bank | 11.42 | 10.46 | 42.55 | 67.38 |
+- local: an unloaded read stream reaches 46.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local binds.
+- sram: an unloaded read stream reaches 23.4% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram binds.
+- hbm: an unloaded read stream reaches 9.1% of the installed 1433.6 GB/s; link:logic_controller_to_bank binds (device: column cadence).
 - Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
 ## examples/design/qwen4_35b_a3b_prefill.yaml
@@ -748,11 +822,14 @@ Hardware `fabric_hbm`, 4 chip(s), per rank (one installed compute die and the me
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | logic via on_die | 2 MiB | 1024 | 1024 | 1024 | memory:local | 0.2202 | 0.2425 | 1.549 | 12.96 |
-| sram | SRAM banks | logic via on_die | 16 MiB | 2048 | 2048 | 2048 | memory:sram | 0.4056 | 0.4279 | 3.196 | 14.61 |
-| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 716.8 | 716.8 | memory:hbm | 1.887 | 1.89 | 40 | 74.69* |
+| mxu stationary registers (bf16) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 489.49 | 651.26 | clock crossing compute:mxu ↔ controller:local | 1.515 | 0.8898 | 1.549 | 1.549 |
+| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 491.5 | 652.47 | clock crossing compute:mxu ↔ controller:sram | 1.7 | 1.075 | 3.196 | 3.196 |
+| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 131 | 51.656 | link:logic_controller_to_bank | 11.42 | 10.46 | 42.55 | 67.38 |
+- local: an unloaded read stream reaches 46.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local binds.
+- sram: an unloaded read stream reaches 23.4% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram binds.
+- hbm: an unloaded read stream reaches 9.1% of the installed 1433.6 GB/s; link:logic_controller_to_bank binds (device: column cadence).
 - Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
 ## examples/design/rate_a100_attention.yaml
@@ -761,9 +838,9 @@ Hardware `NVIDIA A100 80GB PCIe`, 1 chip(s), per rank (one installed compute die
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| smem | scratchpad | compute die via on-die distributed SM scratch | 17.3 MiB | 19492 | 19492 | 19492 | memory:smem | - | - | 0.7092 | 0.7092 |
-| l2 | L2 / staging SRAM | compute die via shared on-die L2 array port | 40 MiB | 3870 | 3870 | 3870 | memory:l2 | - | - | 0.7092 | 0.9885* |
-| hbm | HBM | 5 x hbm2e device via silicon interposer | 80 GiB | 1935 | 1835.3 | 1835.3 | memory:hbm | - | - | - | 46.78 |
+| smem | scratchpad | compute die via on-die distributed SM scratch | 17.3 MiB | 19492 | 19492 | 19492 | memory:smem | 0.1 | 0.1 | 0.7092 | 0.7092 |
+| l2 | L2 / staging SRAM | compute die via shared on-die L2 array port | 40 MiB | 3870 | 3870 | 3870 | memory:l2 | 1.05 | 1.05 | 0.7092 | 0.9885* |
+| hbm | HBM | 5 x hbm2e device via silicon interposer | 80 GiB | 1935 | 1835.3 | 1835.3 | memory:hbm | 5.725 | 4.704 | - | 46.78 |
 - Not in this configuration: registers, SRAM banks, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
 ## examples/design/rate_attention.yaml
@@ -772,8 +849,29 @@ Hardware `SRAM-backed attention unit`, 1 chip(s), per rank (one installed comput
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| store | scratchpad | compute die via shared on-die SRAM port | 64 KiB | 32 | 32 | 32 | memory:store | - | - | - | - |
+| store | scratchpad | compute die via shared on-die SRAM port | 64 KiB | 32 | 32 | 32 | memory:store | 0.0864 | 0.0864 | 2.14 | 2.14 |
 - Not in this configuration: registers, SRAM banks, L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, HBM, in-package DRAM, board DRAM.
+
+## examples/design/rate_cerebras_wse3_attention.yaml
+
+Hardware `cerebras_wse3`, 1 chip(s), per rank (one installed compute die and the memory it owns) unless a row states otherwise.
+
+| Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
+| --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| sram | scratchpad | compute die via on_die | 41.2 GiB | 2.1e+07 | 2.1e+07 | 2.1e+07 | memory:sram | - | - | 1.176 | 1.176 |
+| memoryx | board DRAM | hybrid_dram_flash device via off_package | 1.066 PiB | 150 | 150 | 150 | memory:memoryx | 6.328 | 6.328 | 13.75 | 13.75* |
+- Not in this configuration: registers, SRAM banks, L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, HBM, in-package DRAM.
+
+## examples/design/rate_groq_tsp_attention.yaml
+
+Hardware `groq_tsp`, 8 chip(s), per rank (one installed compute die and the memory it owns) unless a row states otherwise.
+
+| Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
+| --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| mxm stationary registers (fp16) | registers | compute die | 200 KiB | 576 | - | 576 | read by the MAC every cycle | - | 96 | - | - |
+| mxm stationary registers (int8) | registers | compute die | 400 KiB | 1152 | - | 1152 | read by the MAC every cycle | - | 96 | - | - |
+| mem_sram | scratchpad | compute die via on_die | 220 MiB | 36864 | 36864 | 4608 | memory:mem_sram | 0.3 | 0.3 | 4.444 | 4.444 |
+- Not in this configuration: SRAM banks, L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, HBM, in-package DRAM, board DRAM.
 
 ## examples/design/rate_h200_attention.yaml
 
@@ -781,9 +879,9 @@ Hardware `NVIDIA H200 SXM 141GB`, 1 chip(s), per rank (one installed compute die
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| smem | scratchpad | compute die via on-die distributed SM scratch | 29.39 MiB | 30920 | 30920 | 30920 | memory:smem | - | - | 0.5464 | 0.5464 |
-| l2 | L2 / staging SRAM | compute die via shared on-die L2 array port | 50 MiB | 9600 | 9600 | 9600 | memory:l2 | - | - | 0.5464 | 0.8188* |
-| hbm | HBM | 6 x hbm3e device via silicon interposer | 141 GiB | 4800 | 4167.3 | 4504.1 | memory:hbm | - | - | - | 48.54 |
+| smem | scratchpad | compute die via on-die distributed SM scratch | 29.39 MiB | 30920 | 30920 | 30920 | memory:smem | 0.08 | 0.08 | 0.5464 | 0.5464 |
+| l2 | L2 / staging SRAM | compute die via shared on-die L2 array port | 50 MiB | 9600 | 9600 | 9600 | memory:l2 | 0.8 | 0.8 | 0.5464 | 0.8188* |
+| hbm | HBM | 6 x hbm3e device via silicon interposer | 141 GiB | 4800 | 4167.3 | 4504.1 | memory:hbm | 4.404 | 3.484 | - | 48.54 |
 - Not in this configuration: registers, SRAM banks, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
 ## examples/design/rate_mixed_attention.yaml
@@ -792,8 +890,9 @@ Hardware `Declared compute with characterized banked SRAM`, 1 chip(s), per rank 
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| products stationary registers (bf16) | registers | logic | 4 KiB | 512 | - | 512 | read by the MAC every cycle | - | 0.3294 | - | - |
 | local | scratchpad | logic via on_die | 256 KiB | 256 | 256 | 256 | memory:local | 0.1563 | 0.1786 | 0.8835 | 0.8835 |
-- Not in this configuration: registers, SRAM banks, L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, HBM, in-package DRAM, board DRAM.
+- Not in this configuration: SRAM banks, L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, HBM, in-package DRAM, board DRAM.
 
 ## examples/design/sram_mesh_decode.yaml
 
@@ -801,10 +900,10 @@ Hardware `fabric_sram_mesh`, 256 chip(s), per rank (one installed compute die an
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | logic | 64 KiB | 6389.8 | - | 6389.8 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | logic | 64 KiB | 6389.8 | - | 6389.8 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | logic via on_die | 2 MiB | 1597.4 | 1597.4 | 1597.4 | memory:local | 0.1912 | 0.2135 | 1.293 | 1.293 |
-| sram | SRAM banks | logic via on_die | 22 MiB | 3194.9 | 3194.9 | 3194.9 | memory:sram | 0.3576 | 0.38 | 2.747 | 2.747 |
+| mxu stationary registers (bf16) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1305.3 | 1305.3 | 652.64 | memory:local | 0.1912 | 0.2135 | 1.293 | 1.293 |
+| sram | SRAM banks | logic via on_die | 21.5 MiB | 2610.6 | 2610.6 | 652.64 | memory:sram | 0.355 | 0.3773 | 2.72 | 2.72 |
 - Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, HBM, in-package DRAM, board DRAM.
 
 ## examples/design/sram_striping.yaml
@@ -813,14 +912,14 @@ Hardware `fabric_hbm`, 4 chip(s), per rank (one installed compute die and the me
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 90.807 | 798.6 | clock crossing compute:mxu ↔ controller:local (control) | 0.7545 | 0.7715 | 1.549 | 1.549 |
-| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 181.4 | 801.11 | clock crossing compute:mxu ↔ controller:sram (control) | 0.9399 | 0.9569 | 3.196 | 3.196 |
-| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 715.79 | 240.83 | memory:hbm | 8.539 | 8.542 | 40 | 57.7* |
-- local: an unloaded read stream reaches 8.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local (control) binds.
-- sram: an unloaded read stream reaches 8.6% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram (control) binds.
-- hbm: an unloaded read stream reaches 49.9% of the installed 1433.6 GB/s; memory:hbm binds (device: controller burst port).
+| mxu stationary registers (bf16) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 489.49 | 651.26 | clock crossing compute:mxu ↔ controller:local | 1.515 | 0.8898 | 1.549 | 1.549 |
+| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 491.5 | 652.47 | clock crossing compute:mxu ↔ controller:sram | 1.7 | 1.075 | 3.196 | 3.196 |
+| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 131 | 51.656 | link:logic_controller_to_bank | 11.42 | 10.46 | 42.55 | 67.38 |
+- local: an unloaded read stream reaches 46.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local binds.
+- sram: an unloaded read stream reaches 23.4% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram binds.
+- hbm: an unloaded read stream reaches 9.1% of the installed 1433.6 GB/s; link:logic_controller_to_bank binds (device: column cadence).
 - Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
 ## examples/design/staged_hbm_decode.yaml
@@ -829,15 +928,25 @@ Hardware `fabric_hbm`, 4 chip(s), per rank (one installed compute die and the me
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 90.807 | 798.6 | clock crossing compute:mxu ↔ controller:local (control) | 0.7545 | 0.7715 | 1.549 | 1.549 |
-| sram | L2 / staging SRAM | logic via on_die | 16 MiB | 2097.3 | 181.4 | 801.11 | clock crossing compute:mxu ↔ controller:sram (control) | 0.9399 | 0.9569 | 3.196 | 3.196 |
-| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 155.45 | 108.84 | clock crossing compute:mxu ↔ controller:sram (control) | 9.465 | 9.468 | 40 | 64.11* |
-- local: an unloaded read stream reaches 8.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local (control) binds.
-- sram: an unloaded read stream reaches 8.6% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram (control) binds.
-- hbm: an unloaded read stream reaches 10.8% of the installed 1433.6 GB/s; clock crossing compute:mxu ↔ controller:sram (control) binds (device: controller burst port).
+| mxu stationary registers (bf16) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 1.281 | - | - |
+| mxu stationary registers (int8) | registers | logic | 32 KiB | 163.16 | - | 163.16 | read by the MAC every cycle | - | 0.9963 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 489.49 | 651.26 | clock crossing compute:mxu ↔ controller:local | 1.515 | 0.8898 | 1.549 | 1.549 |
+| sram | L2 / staging SRAM | logic via on_die | 16 MiB | 2097.3 | 491.5 | 652.47 | clock crossing compute:mxu ↔ controller:sram | 1.7 | 1.075 | 3.196 | 3.196 |
+| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 130.99 | 51.653 | link:logic_controller_to_bank | 12.69 | 11.73 | 42.55 | 73.79 |
+- local: an unloaded read stream reaches 46.7% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local binds.
+- sram: an unloaded read stream reaches 23.4% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram binds.
+- hbm: an unloaded read stream reaches 9.1% of the installed 1433.6 GB/s; link:logic_controller_to_bank binds (device: column cadence).
 - Not in this configuration: SRAM banks, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
+
+## examples/design/tenstorrent_wormhole_n150_decode.yaml
+
+Hardware `tenstorrent_wormhole_n150`, 1 chip(s), per rank (one installed compute die and the memory it owns) unless a row states otherwise.
+
+| Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
+| --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| l1 | scratchpad | compute die via on_die | 102.9 MiB | 18432 | 18432 | 18432 | memory:l1 | - | - | 8 | 8 |
+| gddr6 | board DRAM | gddr6 device via off_package | 12 GiB | 288 | 265.54 | 265.54 | memory:gddr6 | - | - | 6.667 | 27.67* |
+- Not in this configuration: registers, SRAM banks, L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, HBM, in-package DRAM.
 
 ## examples/design/transformer_training.yaml [pool accelerator]
 
@@ -845,10 +954,26 @@ Hardware `dense_training_sram`, 1 chip(s), per rank (one installed compute die a
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | logic | 32 KiB | 3194.9 | - | 3194.9 | read by the MAC every cycle | - | 0.005215 | - | - |
-| local | scratchpad | logic via on_die | 2 MiB | 798.72 | 798.72 | 798.72 | memory:local | 0.2202 | 0.2425 | 1.549 | 1.549 |
-| sram | SRAM banks | logic via on_die | 54 MiB | 3194.9 | 3194.9 | 3194.9 | memory:sram | 0.494 | 0.5164 | 3.899 | 3.899 |
+| mxu stationary registers (bf16) | registers | logic | 12 KiB | 61.185 | - | 61.185 | read by the MAC every cycle | - | 1.281 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 652.64 | 652.64 | 122.37 | memory:local | 0.2202 | 0.2425 | 1.549 | 1.549 |
+| sram | SRAM banks | logic via on_die | 54 MiB | 2610.6 | 2610.6 | 122.37 | memory:sram | 0.494 | 0.5164 | 3.899 | 3.899 |
 - Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, HBM, in-package DRAM, board DRAM.
+
+## examples/design/vector_bank.yaml
+
+Hardware `fabric_hbm`, 4 chip(s), per rank (one installed compute die and the memory it owns) unless a row states otherwise.
+
+| Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
+| --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| mxu stationary registers (bf16) | registers | logic | 2 KiB | 37.847 | - | 37.847 | read by the MAC every cycle | - | 0.2453 | - | - |
+| mxu stationary registers (int8) | registers | logic | 2 KiB | 37.847 | - | 37.847 | read by the MAC every cycle | - | 0.1928 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 115.73 | 151.32 | clock crossing compute:mxu ↔ controller:local | 1.615 | 0.9401 | 1.549 | 1.549 |
+| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 115.84 | 151.38 | clock crossing compute:mxu ↔ controller:sram | 1.801 | 1.125 | 3.196 | 3.196 |
+| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 31.678 | 13.325 | link:logic_controller_to_bank | 11.64 | 10.68 | 42.55 | 72.38 |
+- local: an unloaded read stream reaches 11.0% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local binds.
+- sram: an unloaded read stream reaches 5.5% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram binds.
+- hbm: an unloaded read stream reaches 2.2% of the installed 1433.6 GB/s; link:logic_controller_to_bank binds (device: column cadence).
+- Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
 ## examples/design/wafer_decode.yaml
 
@@ -856,10 +981,8 @@ Hardware `fabric_wafer_sram`, 4 chip(s), per rank (one installed compute die and
 
 | Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| mxu stationary registers (bf16) | registers | wafer | 465 KiB | 46426 | - | 46426 | read by the MAC every cycle | - | 0.005215 | - | - |
-| mxu stationary registers (int8) | registers | wafer | 465 KiB | 46426 | - | 46426 | read by the MAC every cycle | - | 0.007134 | - | - |
-| local | scratchpad | wafer via on_die | 30 MiB | 15730 | 1358.4 | 15621 | clock crossing compute:mxu ↔ controller:local (control) | 0.7255 | 0.7424 | 1.293 | 1.293 |
-| sram | SRAM banks | wafer via on_die | 2.812 GiB | 47189 | 4002.1 | 45523 | clock crossing compute:mxu ↔ controller:sram (control) | 0.796 | 0.813 | 1.923 | 1.923 |
-- local: an unloaded read stream reaches 8.6% of the installed 15730 GB/s; clock crossing compute:mxu ↔ controller:local (control) binds.
-- sram: an unloaded read stream reaches 8.5% of the installed 47189 GB/s; clock crossing compute:mxu ↔ controller:sram (control) binds.
+| mxu stationary registers (bf16) | registers | wafer | 465 KiB | 8799.5 | - | 8799.5 | read by the MAC every cycle | - | 0.2453 | - | - |
+| mxu stationary registers (int8) | registers | wafer | 465 KiB | 8799.5 | - | 8799.5 | read by the MAC every cycle | - | 0.1928 | - | - |
+| local | scratchpad | wafer via on_die | 30 MiB | 15730 | 15422 | 15591 | clock crossing compute:mxu ↔ controller:local | 1.586 | 0.9111 | 1.293 | 1.293 |
+| sram | SRAM banks | wafer via on_die | 2.812 GiB | 47189 | 25622 | 34669 | clock crossing compute:mxu ↔ controller:sram | 1.657 | 0.9816 | 1.923 | 1.923 |
 - Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, HBM, in-package DRAM, board DRAM.

@@ -1,0 +1,10 @@
+hardware:
+  extends: fabric_hbm
+  logic:
+    matrix_rows: 16
+    vector_lanes: 1
+    vector_dividers: 1
+workload:
+  model: causal_attention.json
+placement:
+  - {class: kv_cache, level: hbm}

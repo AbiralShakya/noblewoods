@@ -41,6 +41,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+from bisect import bisect_right
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Mapping, Optional
@@ -208,10 +209,122 @@ def _probe_traffic(direction, size):
     return LevelTraffic(read_bytes=size) if direction == "read" else LevelTraffic(write_bytes=size)
 
 
+def _scheduled_stream(service):
+    from noblewoods.clock_domains import COMPONENT_PREFIX, READ_CREDIT_PREFIX
+
+    serial_prefixes = (COMPONENT_PREFIX, READ_CREDIT_PREFIX)
+    busy = {key: seconds for key, seconds in service.items() if seconds and seconds > 0}
+    parallel = max((seconds for key, seconds in busy.items() if not key.startswith(serial_prefixes)), default=0.0)
+    serialized = {key: seconds for key, seconds in busy.items() if key.startswith(serial_prefixes)}
+    return parallel, serialized
+
+
+def _lane_arrivals(arrivals, stages):
+    """Serve the ready words in each lane group and carry arrivals to the next FIFO."""
+    transactions = len(arrivals)
+    occupied_end = arrivals[-1]
+    for lanes, words, interval in stages:
+        issued = -interval
+        sent = 0
+        output = []
+        while sent < words:
+            needed = ((sent + 1) * transactions + words - 1) // words
+            issued = max(issued + interval, arrivals[needed - 1])
+            ready = bisect_right(arrivals, issued, lo=needed)
+            sent = min(sent + lanes, ready * words // transactions)
+            finished = sent * transactions // words
+            output.extend([issued] * (finished - len(output)))
+        arrivals = output
+        occupied_end = max(occupied_end, issued + interval)
+    return arrivals, occupied_end
+
+
+def _read_delivery_span(transactions, spacing, descriptors, downstream, *, slots=0, round_trip=0.0):
+    """Advance responses through the controller and through the downstream stages."""
+    arrivals, _ = _lane_arrivals([0.0] * transactions, descriptors)
+    origin = arrivals[0]
+    credit_returns = [0.0] * slots
+    responses = [0.0]
+    for index in range(1, transactions):
+        response = max(responses[-1] + spacing, arrivals[index] - origin)
+        if slots:
+            slot = index % slots
+            if index >= slots:
+                response = max(response, credit_returns[slot] + round_trip)
+            credit_returns[slot] = response
+        responses.append(response)
+    _, occupied_end = _lane_arrivals(responses, downstream)
+    return responses[-1], occupied_end
+
+
+def _return_service(path, release, bridges, fifos):
+    fifo_stages = {}
+    for anchor, leg in fifos:
+        bridge = bridges[leg.pair]
+        fifo_stages.setdefault(anchor, []).append((bridge.lane_count(leg.reverse), leg.words, bridge.seconds()))
+    stages = []
+    for stage in path.stages[release:]:
+        stages.extend(fifo_stages.pop(stage.resource, ()))
+        if stage.stream_s > 0:
+            transactions = path.read_credits.transactions
+            stages.append((1, transactions, stage.stream_s / transactions))
+    for remaining in fifo_stages.values():
+        stages.extend(remaining)
+    return stages
+
+
+def _price_read_credit_wait(hw, access, backend, service, resource_service, posted_descriptors, return_fifos):
+    from noblewoods.clock_domains import READ_CREDIT_PREFIX
+    from noblewoods.memory_completion import memory_paths, path_timing
+
+    paths = [path for path in memory_paths(hw, access, backend, initial_state=False)
+             if path.read_credits is not None and path.credit_cut is not None]
+    parallel, _ = _scheduled_stream(service)
+    limited_paths = {}
+    for path in paths:
+        credit = path.read_credits
+        if credit.transactions <= 1:
+            continue
+        _, release = path.credit_cut
+        controller = replace(path, stages=path.stages[:release], read_credits=None)
+        first, available = path_timing(controller)[:2]
+        intervals = credit.transactions - 1
+        spacing = (available - first) / intervals
+        descriptors = posted_descriptors.get(path.tier, ())
+        if len(descriptors) > 1:
+            arrivals, _ = _lane_arrivals([0.0] * credit.transactions, descriptors)
+            resource = f"posted descriptor path:{path.tier}"
+            resource_service[resource] = max(resource_service.get(resource, 0.0), arrivals[-1] - arrivals[0])
+        downstream = _return_service(path, release, hw.meta.get("_clock_bridges", {}), return_fifos.get(path.tier, ()))
+        unbounded, available_delivery = _read_delivery_span(
+            credit.transactions, spacing, descriptors, downstream)
+        if available_delivery > parallel:
+            resource = f"read delivery path:{path.tier}"
+            service[resource] = max(service.get(resource, 0.0), available_delivery)
+            resource_service[resource] = max(resource_service.get(resource, 0.0), available_delivery)
+        if credit.transactions <= credit.slots:
+            continue
+        round_trip = path_timing(credit.single_read)[1]
+        if credit.slots * spacing >= round_trip:
+            continue
+        limited, limited_delivery = _read_delivery_span(
+            credit.transactions, spacing, descriptors, downstream, slots=credit.slots, round_trip=round_trip)
+        # The carrier window includes complete service at every downstream
+        # stage, even when the stage after the bottleneck has a shorter slot.
+        if limited > unbounded or limited_delivery > available_delivery:
+            resource = f"{READ_CREDIT_PREFIX}{path.tier}"
+            resource_service[resource] = max(resource_service.get(resource, 0.0), limited)
+            limited_paths[resource] = max(limited_paths.get(resource, 0.0), limited_delivery)
+    if limited_paths:
+        resource = max(limited_paths, key=limited_paths.get)
+        parallel, _ = _scheduled_stream(service)
+        service[resource] = max(0.0, limited_paths[resource] - parallel)
+
+
 def _priced(hw, level, direction, size):
     """Charged service seconds and labelled energy (pJ) of one unloaded stream."""
     from noblewoods.backends.builtin import Fields
-    from noblewoods.clock_domains import charges, handoffs, memory_handoff_service
+    from noblewoods.clock_domains import _consumer_results, _transport_endpoint, charges, handoffs, memory_handoff_service
     from noblewoods.evaluate import with_staging
     from noblewoods.mappers.base import transfer_times
     from noblewoods.serving_transport import copy_energy_parts
@@ -231,7 +344,8 @@ def _priced(hw, level, direction, size):
     except (ValueError, KeyError) as exc:
         parts, error = [], str(exc)
     flows = []
-    work = handoffs(hw, access, flows=flows)
+    return_fifos = {}
+    work = handoffs(hw, access, flows=flows, return_fifos=return_fifos)
     crossings = charges(hw, work)
     for component, (_, joules) in crossings.items():
         if joules:
@@ -243,23 +357,30 @@ def _priced(hw, level, direction, size):
         service.update({f"link:{name}": seconds for name, seconds in times.items()})
         parts += [{"component": "placed wire", "resource": name, "pj": joules * 1e12}
                   for name, joules in energies.items() if joules]
-    memory_handoff_service(hw, access, work, flows, crossings, service)
-    return service, parts, sorted(missing), error
+    resource_service = service.copy()
+    posted_descriptors = {}
+    memory_handoff_service(hw, access, work, flows, crossings, service, resource_service=resource_service,
+                           posted_descriptors=posted_descriptors)
+    if direction == "read" and hw.meta.get("range_read_credits"):
+        _price_read_credit_wait(hw, access, backend, service, resource_service, posted_descriptors, return_fifos)
+    if direction == "write":
+        endpoint = f"compute:{level.owner}" if level.owner else _transport_endpoint(hw)
+        if endpoint and (rate := _consumer_results(hw, endpoint)[0]):
+            resource = f"{endpoint} result egress"
+            resource_service[resource] = service[resource] = size / rate
+    return service, resource_service, parts, sorted(missing), error
 
 
 def _stream(hw, level, direction, size, dies, tier):
     try:
-        service, parts, missing, energy_error = _priced(hw, level, direction, size)
+        service, resource_service, parts, missing, energy_error = _priced(hw, level, direction, size)
     except (ValueError, KeyError, TypeError, ArithmeticError) as error:
         return {"error": str(error)}, {"error": str(error)}
-    busy = {key: seconds for key, seconds in service.items() if seconds and seconds > 0}
-    binding = max(busy, key=busy.get) if busy else None
-    from noblewoods.clock_domains import COMPONENT_PREFIX
-
-    ordinary = {key: seconds for key, seconds in busy.items() if not key.startswith(COMPONENT_PREFIX)}
-    serialized = sum(seconds for key, seconds in busy.items() if key.startswith(COMPONENT_PREFIX))
-    seconds = max(ordinary.values(), default=0.0) + serialized
+    parallel, serialized = _scheduled_stream(service)
+    seconds = parallel + sum(serialized.values())
     rate = size / seconds if seconds else None
+    service_rates = {key: size / seconds for key, seconds in sorted(resource_service.items()) if seconds > 0}
+    binding = min(service_rates, key=service_rates.get, default=None)
     bits = size * _BITS
     host = tier.get("host")
     components = []
@@ -274,8 +395,8 @@ def _stream(hw, level, direction, size, dies, tier):
                            **({"dissipated_on": where} if where else {})})
     total = None if any(item["pj_per_bit"] is None for item in components) else math.fsum(
         item["pj_per_bit"] for item in components)
-    bandwidth = {"bytes_per_s": rate, "binding": binding,
-                 "service_bytes_per_s": {key: size / seconds for key, seconds in sorted(busy.items())}}
+    bandwidth = {"bytes_per_s": rate, "binding": binding, "service_bytes_per_s": service_rates,
+                 "parallel_service_seconds": parallel, "serialized_service_seconds": serialized}
     energy = {"pj_per_bit": total, "components": components, **({"missing": missing} if missing else {})}
     if energy_error:
         energy = {"pj_per_bit": None, "components": [], "error": energy_error}
@@ -350,8 +471,12 @@ def _derivation(level, cls):
 def _tier_row(hw, level, index, tier, dies, evidence, probe_bytes):
     from noblewoods.mappers.base import level_bandwidth, level_capacity
 
+    from noblewoods.unpublished import unavailable
+
     cls = _tier_class(hw, level, index)
     capacity = level_capacity(hw, level)
+    bandwidth_path = f"memory.{level.name}.bandwidth_bytes_per_s"
+    installed = None if bandwidth_path in unavailable(hw) else level_bandwidth(hw, level)
     size = float(min(probe_bytes, max(_granule(level), capacity or probe_bytes)))
     read_bw, read_energy = _stream(hw, level, "read", size, dies, tier)
     write_bw, write_energy = _stream(hw, level, "write", size, dies, tier)
@@ -370,7 +495,9 @@ def _tier_row(hw, level, index, tier, dies, evidence, probe_bytes):
         **({"per_instance": {"capacity_bytes": level.capacity_bytes,
                              "bandwidth_bytes_per_s": level.bandwidth_bytes_per_s}}
            if level.scope != "per_chip" else {}),
-        "bandwidth": {"installed_bytes_per_s": level_bandwidth(hw, level),
+        "bandwidth": {"installed_bytes_per_s": installed,
+                      **({"unpublished": bandwidth_path} if installed is None and bandwidth_path in unavailable(hw)
+                         else {}),
                       "read": read_bw, "write": write_bw, "probe_bytes": size},
         "energy": {"device_read_pj_per_bit": level.energy_pj_per_bit,
                    "device_write_pj_per_bit": (level.write_energy_pj_per_bit
@@ -426,6 +553,9 @@ def _register_rows(hw, unit, dies):
     host = logic[0] if len(logic) == 1 else (next(iter(dies)) if len(dies) == 1 else None)
     out = []
     for fmt, pj in sorted(energies.items()):
+        if fmt not in FORMAT_BITS:
+            # No workload format stages this datapath (e.g. TF32), so it has no register traffic.
+            continue
         lanes = rows * cols * unit.macs_per_pe_per_cycle.get(fmt, 1.0)
         bits = FORMAT_BITS[fmt]
         tile_bytes = lanes * bits / _BITS

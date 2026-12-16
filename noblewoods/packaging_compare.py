@@ -14,10 +14,11 @@ from __future__ import annotations
 
 import argparse
 import math
+import os
 import sys
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
-from copy import deepcopy
+from itertools import groupby
 from pathlib import Path
 
 from noblewoods._resources import resource_path
@@ -35,9 +36,10 @@ PREFILL_CONTEXT = 1024
 DECODE_BATCHES = (1, 16)
 PLOT_LABEL_SIZE = 8  # Point size for axis labels.
 CLOCKS = ("shared", "independent")
+NOMINAL_SERVICE_SCOPE = "nominal timing at stated service ceilings"
 CLOCK_NOTE = (
     "Shared clocks are a counterfactual without crossings. Independent clocks charge the modeled crossings. "
-    "Named package-network PHY clock handoffs are unpriced.")
+    "Package-network PHY clock handoffs are charged at labeled receiving-FIFO estimates in both modes.")
 GROUPS = ("compute", "SRAM", "DRAM device", "memory controller", "on-die wires", "package links",
           "collective endpoints", "clock crossings", "static")
 PACKAGE_KINDS = {"interposer_25d", "hybrid_bond_3d", "microbump_3d", "serdes", "offchip"}
@@ -52,10 +54,10 @@ def example_paths(directory="packaging"):
 
 def _design(path, phase, clock, prefill_context=None, batch=None):
     """Apply the comparison point’s phase, clock mode and optional workload overrides."""
-    from noblewoods.design import _mapping, _read_mapping
+    from noblewoods.design import _PrivateDesignMapping, _mapping, _read_mapping
 
     path = Path(path).resolve()
-    data = deepcopy(_read_mapping(path))
+    data = _PrivateDesignMapping(_read_mapping(path))
     if "hardware" not in data:
         raise ValueError("hardware: declare one accelerator to compare")
     hardware = data["hardware"]
@@ -86,7 +88,7 @@ def _links(design, config_dir):
 
 
 def _group(component, tiers, kinds):
-    if component == "static" or component.startswith("static"):
+    if component.startswith(("static", "clock:")):
         return "static"
     if component.startswith("clock crossing"):
         return "clock crossings"
@@ -124,7 +126,8 @@ def _opt_ins(result):
             rows.append(f"{name}: derived {derive['kind']} channel, ESD "
                         f"{_protection(derive)}, "
                         f"{'PDN edge escape' if level.get('edge_escape') else 'declared edge density'}; "
-                        "baseline coupling, PHY clock handoff unpriced")
+                        "baseline coupling, PHY clock handoff "
+                        f"{'unpriced' if 'phy_clock_handoff' in level.get('timing_unknown', ()) else 'at a labeled estimate'}")
     miller = result.get("options", {}).get("link_miller")
     rows.append(f"memory-path coupling (link_miller): {miller or 'off'}")
     activity = result.get("options", {}).get("link_activity")
@@ -140,18 +143,26 @@ def _zero_dram_core(hardware, tiers):
     return bool(tiers) and all(asserted.get(name, fields.get(name, {})).get("value") == float() for name in names)
 
 
-def evaluate_point(path, phase, clock, prefill_context=None, batch=None):
+def evaluate_point(path, phase, clock, prefill_context=None, batch=None, hotspot=False):
     from noblewoods.design import evaluate_config
     from noblewoods.mappers.base import EvaluationError
     from noblewoods.network_collectives import CollectiveFeasibilityError
+    from noblewoods.thermal import sram_temperature_status
 
     path = Path(path).resolve()
     base = {"config": path.stem, "label": LABELS.get(path.stem, path.stem), "phase": phase,
             "clock_mode": clock, "context": prefill_context, "batch": batch}
     try:
         design = _design(path, phase, clock, prefill_context, batch)
+        if hotspot:
+            from noblewoods.design import _mapping
+
+            hardware = design["hardware"]
+            thermal = _mapping(hardware.get("thermal", {}), "hardware.thermal")
+            hardware["thermal"] = {**thermal, "model": "hotspot"}
         base.update(context=design["workload"]["context"], batch=design["workload"]["batch"])
-        result = evaluate_config(design, detail=clock == "shared", config_dir=path.parent)
+        result = evaluate_config(design, detail="operation_times" if clock == "shared" else False,
+                                 config_dir=path.parent)
         kinds = result["hardware"].get("installed_link_kinds")
         if kinds is None and result["results"]["feasible"]:
             kinds = {name: link["kind"] for name, link in _links(design, path.parent).items()}
@@ -165,50 +176,97 @@ def evaluate_point(path, phase, clock, prefill_context=None, batch=None):
         return {**base, "feasible": False, "error": portable_diagnostic(error),
                 "schedule": {"status": "invalid_input"}}
     metrics = result["results"]
+    scope = metrics.get("metrics_scope")
+    if scope:
+        base["metrics_scope"] = scope
+    if coverage := metrics.get("metric_coverage"):
+        base["metric_coverage"] = coverage
+    constraints = result["constraints"]
+    thermal = constraints.get("thermal") or {}
+    completion = constraints.get("memory_completion") or {}
+    for field in ("board_power_constraint", "thermal_constraint"):
+        if field in constraints:
+            base[field] = constraints[field]
+    if completion:
+        base["memory_completion"] = completion
+    tiers = result["hardware"].get("memory", {})
+    native = {name: tier["sram_macro"] for name, tier in tiers.items() if "sram_macro" in tier}
+    if native:
+        samples = thermal.get("component_characterization", {})
+        base["native_sram"] = {
+            name: {"macro": macro, "thermal": samples.get(f"memory:{name}")}
+            for name, macro in native.items()
+        }
+    hard_reasons = constraints.get("infeasibility_reasons") or []
+    unverified_reasons = list(metrics.get("unverified_reasons") or constraints.get("unverified_reasons") or [])
+    if missing := (coverage or {}).get("step_energy"):
+        unverified_reasons.append("Step energy unavailable. Missing " + ", ".join(missing))
+    if board := base.get("board_power_constraint"):
+        unverified_reasons.append(f"Board power limit {board['field']} unchecked")
+    if unchecked := base.get("thermal_constraint"):
+        unverified_reasons.append(f"Thermal limit {unchecked['field']} unchecked. {unchecked['reason']}")
+    if missing := completion.get("unpublished"):
+        unverified_reasons.append("Physical memory completion unavailable. Missing " + ", ".join(missing))
+    sram_reasons = []
+    if qualification := sram_temperature_status((metrics,)):
+        base.update(qualification)
+        failures = qualification["sram_temperature_failures"]
+        sram_reasons = list(dict.fromkeys(
+            [failure["reason"] for failure in failures] +
+            [f"{failure['component']} failed qualification at {corner['temperature_c']:g} °C. {corner['reason']}"
+             for failure in failures for corner in failure["failed_corners"]]))
+        unverified_reasons = list(dict.fromkeys([*unverified_reasons, *sram_reasons]))
+        base["infeasibility_reasons"] = hard_reasons
+    if unverified_reasons:
+        base["unverified_reasons"] = unverified_reasons
+    if metrics["feasible"] is False:
+        reasons = list(dict.fromkeys([*hard_reasons, *sram_reasons]))
+        return {**base, "feasible": False, "error": "; ".join(reasons or ["see design constraints"])}
+    ranks = result["workload"].get("active_ranks")
+    tokens = metrics.get("tokens_per_step_system")
+    step = metrics.get("step_time_s")
+    critical = constraints.get("critical_path_seconds") or {}
+    limit, seconds = max(critical.items(), key=lambda item: item[1]) if critical else (None, 0.0)
+    moved = constraints.get("bytes_moved_by_tier") or {}
+    dram = {name: tier for name, tier in tiers.items() if tier.get("technology") != "sram"}
+    base.update(
+        step_time_s=step, token_kind=metrics.get("token_kind"), active_ranks=ranks, tokens_per_step=tokens,
+        bottleneck={"resource": limit, "seconds": seconds, "share_of_step": seconds / step if step else None},
+        dram_lanes={
+            name: {"bytes_per_token": moved[name] * ranks / tokens if name in moved and ranks and tokens else None,
+                   "rate_ledger": tier.get("bandwidth")}
+            for name, tier in dram.items() if f"{name}_attachment" in (kinds or {})
+        },
+        cost_missing=result.get("cost_missing", []),
+    )
     if metrics["feasible"] is None:
-        # The design command withholds this point: report the same nominal
-        # counterfactual and its reason, not an infeasibility.
-        thermal = result["constraints"].get("thermal") or {}
-        reasons = (metrics.get("unverified_reasons") or result["constraints"].get("unverified_reasons")
-                   or [thermal.get("reason") or thermal.get("allowed_power_scale_reason") or "see design constraints"])
-        return {**base, "feasible": None, "metrics_scope": metrics.get("metrics_scope"),
-                "nominal_tokens_per_s": metrics.get("tokens_per_s"), "step_time_s": metrics.get("step_time_s"),
-                "thermal_model": thermal.get("model"), "error": "; ".join(reasons)}
-    if not metrics["feasible"]:
-        return {**base, "feasible": False, "error": "; ".join(result["constraints"].get("infeasibility_reasons") or ["see design constraints"])}
-    ranks = result["workload"]["active_ranks"]
-    tokens = metrics["tokens_per_step_system"]
+        thermal_reason = thermal.get("reason") or thermal.get("allowed_power_scale_reason")
+        reasons = list(dict.fromkeys([*unverified_reasons, *([thermal_reason] if thermal_reason else [])]))
+        return {**base, "feasible": None,
+                "nominal_tokens_per_s": metrics.get("tokens_per_s"),
+                "thermal_model": thermal.get("model"), "unverified_reasons": reasons, "opt_ins": _opt_ins(result),
+                "error": "; ".join(reasons or ["see design constraints"])}
     per_rank = metrics["energy_by_component"]
     groups = defaultdict(float)
-    for component, joules in per_rank.items():
+    for component, joules in (per_rank or {}).items():
         groups[_group(component, result["hardware"].get("memory", {}), kinds)] += joules * ranks / tokens
     # The collective's interconnect energy includes rank-local endpoint work (buffer SRAM and reduction adds).
     endpoint = sum(path.get("endpoint_work_j", float())
                    for path in (result["constraints"].get("collective_path_per_rank") or {}).values())
-    if endpoint:
+    if per_rank is not None and endpoint:
         groups["package links"] -= endpoint * ranks / tokens
         groups["collective endpoints"] += endpoint * ranks / tokens
-    tiers = result["hardware"].get("memory", {})
-    moved = result["constraints"].get("bytes_moved_by_tier") or {}
-    dram = {name: tier for name, tier in tiers.items() if tier.get("technology") != "sram"}
-    dram_reads = {name: {"bytes_per_token": moved.get(name, float()) * ranks / tokens,
-                         "rate_ledger": tier.get("bandwidth")}
-                  for name, tier in dram.items() if f"{name}_attachment" in kinds}
-    total = sum(per_rank.values()) * ranks / tokens
-    critical = result["constraints"].get("critical_path_seconds") or {}
-    limit, seconds = max(critical.items(), key=lambda item: item[1]) if critical else (None, 0.0)
+    total = sum(per_rank.values()) * ranks / tokens if per_rank is not None else None
     return {
         **base, "feasible": metrics["feasible"], "tokens_per_s": metrics["tokens_per_s"],
-        "tokens_per_j": metrics["tokens_per_j"], "step_time_s": metrics["step_time_s"],
-        "power_w_per_rank": metrics["power_w"], "active_ranks": ranks, "tokens_per_step": tokens,
-        "energy_j_per_token": total, "energy_j_per_token_by_group": dict(groups),
-        "energy_j_per_token_by_component": {name: joules * ranks / tokens for name, joules in per_rank.items()},
+        "tokens_per_j": metrics["tokens_per_j"], "power_w_per_rank": metrics["power_w"],
+        "energy_j_per_token": total, "energy_j_per_token_by_group": dict(groups) if per_rank is not None else None,
+        "energy_j_per_token_by_component": (
+            {name: joules * ranks / tokens for name, joules in per_rank.items()} if per_rank is not None else None),
         "energy_check": {"sum_of_components_j_per_token": total,
-                         "inverse_tokens_per_j": 1 / metrics["tokens_per_j"] if metrics["tokens_per_j"] else None},
-        "bottleneck": {"resource": limit, "seconds": seconds,
-                       "share_of_step": seconds / metrics["step_time_s"] if metrics["step_time_s"] else None},
+                         "inverse_tokens_per_j": 1 / metrics["tokens_per_j"] if metrics["tokens_per_j"] else None}
+        if per_rank is not None else None,
         "opt_ins": _opt_ins(result),
-        "dram_lanes": dram_reads,
         "latency": result.get("latency"),
         "installed_cost": result.get("cost_proxy"),
         "operating_scope": result.get("comparison_scope"),
@@ -249,9 +307,11 @@ def partition_evidence(report, split="chiplets_4x", whole="interposer_25d"):
         gap = row["step_time_s"] - other["step_time_s"]
         name, a, b = grown[0]
         largest = f"{name} ({a / b:.1f}×)"
-        mine_bytes = sum(lane["bytes_per_token"] for lane in row.get("dram_lanes", {}).values())
-        their_bytes = sum(lane["bytes_per_token"] for lane in other.get("dram_lanes", {}).values())
-        change = mine_bytes / their_bytes - 1 if their_bytes else None
+        mine_bytes = [lane["bytes_per_token"] for lane in row.get("dram_lanes", {}).values()]
+        their_bytes = [lane["bytes_per_token"] for lane in other.get("dram_lanes", {}).values()]
+        change = None
+        if mine_bytes and all(value is not None for value in mine_bytes + their_bytes) and sum(their_bytes):
+            change = sum(mine_bytes) / sum(their_bytes) - 1
         traffic = ("" if change is None else
                    f" Across all four ranks the chiplets move {change:+.0%} DRAM bytes per token.")
         lines.append(f"- {phase.capitalize()}, batch {batch}: operations that take longer per chiplet add {added * 1e3:.3g} ms of scheduled work. "
@@ -259,23 +319,45 @@ def partition_evidence(report, split="chiplets_4x", whole="interposer_25d"):
     return "\n".join(line for line in lines if line) + ("\n" if lines else "")
 
 
+def _evaluate_clock_modes(points):
+    from noblewoods.mappers.native_plan_cache import native_plan_scope
+
+    with native_plan_scope():
+        return [evaluate_point(*point) for point in points]
+
+
 def compare(paths=None, phases=PHASES, clocks=CLOCKS, jobs=None, prefill_context=PREFILL_CONTEXT,
-            decode_batches=DECODE_BATCHES):
+            decode_batches=DECODE_BATCHES, hotspot=False):
     named = {path.stem: path for path in example_paths()}
     paths = [named.get(str(path), path) for path in paths] if paths else list(named.values())
     stems = [Path(path).stem for path in paths]
     if len(set(stems)) != len(stems):
         raise ValueError("configs: use distinct file names to identify comparison arms")
-    points = [(str(path), phase, clock, prefill_context, batch)
+    points = [(str(path), phase, clock, prefill_context, batch, hotspot)
               for path in paths for phase in phases
               for batch in (decode_batches if phase == "decode" and decode_batches else (None,)) for clock in clocks]
-    if jobs is not None and jobs > 1:
-        with ProcessPoolExecutor(max_workers=jobs) as pool:
-            rows = list(pool.map(evaluate_point, *zip(*points)))
+    workers = min(jobs or 1, len(points))
+    # Clock variants of the same workload can reuse unpriced native plans.
+    groups = [list(group) for _, group in groupby(points, key=lambda point: (point[0], point[1], point[4]))]
+    if workers > len(groups):
+        groups = [[point] for point in points]
+    elif workers == len(groups) and workers > 1:
+        # Enough workers to overlap the expensive prefill clock variants
+        # without giving up native-plan reuse for shorter decode points.
+        groups = [part for group in groups for part in (
+            [[point] for point in group] if group[0][1] == "prefill" else [group])]
+    if workers > 1:
+        # Launch prefill and larger decode batches first, keeping each pair of
+        # clock modes together for native-plan reuse. Read results in report order.
+        priority = sorted(range(len(groups)), key=lambda index: (
+            groups[index][0][1] != "prefill", -(groups[index][0][4] or 0)))
+        with ProcessPoolExecutor(max_workers=workers) as pool:
+            futures = {index: pool.submit(_evaluate_clock_modes, groups[index]) for index in priority}
+            rows = [row for index in range(len(groups)) for row in futures[index].result()]
     else:
-        rows = [evaluate_point(*point) for point in points]
+        rows = [row for group in map(_evaluate_clock_modes, groups) for row in group]
     for row in rows:
-        if not row["feasible"]:
+        if not row.get("energy_check"):
             continue
         check = row["energy_check"]
         if check["inverse_tokens_per_j"] and not math.isclose(check["sum_of_components_j_per_token"],
@@ -292,6 +374,11 @@ def _fmt(value):
     return f"{value:,.3g}" if abs(value) < 1000 else f"{value:,.0f}"
 
 
+def _has_nominal_rate(row):
+    rate = row.get("nominal_tokens_per_s")
+    return row["feasible"] is None and rate is not None and math.isfinite(rate) and rate > 0
+
+
 def findings(report):
     """The headline comparisons, computed from the report so that no result in the text is typed by hand."""
     rows = [row for row in report["rows"] if row["feasible"]]
@@ -302,16 +389,22 @@ def findings(report):
         if not shared:
             continue
         rates = {row["config"]: row["tokens_per_s"] for row in shared}
-        package = max(row["energy_j_per_token_by_group"].get("package links", float()) / row["energy_j_per_token"]
-                      for row in shared)
-        static = [row["energy_j_per_token_by_group"].get("static", float()) / row["energy_j_per_token"] for row in shared]
         single = [rates[name] for name in ("interposer_25d", "hybrid_bond_3d", "microbump_3d") if name in rates]
         text = (f"- {phase.capitalize()}, batch {batch}: designs with one logic die run at "
                 f"{min(single):.4g} to {max(single):.4g} tokens/s" if single else f"- {phase.capitalize()}, batch {batch}:")
         if "chiplets_4x" in rates and single:
             text += f"; the four chiplets at {rates['chiplets_4x']:.4g} ({rates['chiplets_4x'] / max(single) - 1:+.0%})"
-        text += (f". Package links are at most {package:.2%} of the energy per token; idle power is "
-                 f"{min(static):.0%} to {max(static):.0%}.")
+        if any(row.get("metrics_scope") == NOMINAL_SERVICE_SCOPE for row in shared):
+            text += " (nominal timing at stated service ceilings)"
+        text += "."
+        priced = [row for row in shared if row["energy_j_per_token"]]
+        if priced:
+            package = max(row["energy_j_per_token_by_group"].get("package links", 0.0) / row["energy_j_per_token"]
+                          for row in priced)
+            static = [row["energy_j_per_token_by_group"].get("static", 0.0) / row["energy_j_per_token"]
+                      for row in priced]
+            text += (f" Among points with priced energy, package links account for up to {package:.2%} "
+                     f"and idle power accounts for {min(static):.0%} to {max(static):.0%}.")
         necks = sorted({row["bottleneck"]["resource"] or "unavailable" for row in shared})
         text += f" Largest critical-path terms: {', '.join(necks)}."
         independent = [lookup.get((row["config"], phase, batch, context, "independent")) for row in shared]
@@ -319,6 +412,8 @@ def findings(report):
         if slowdowns:
             text += (f" In the independent-clock scenarios, rates range from "
                      f"{min(slowdowns):.1%} to {max(slowdowns):.1%} of its shared-clock rate.")
+            if any(other and other.get("metrics_scope") == NOMINAL_SERVICE_SCOPE for other in independent):
+                text += " The independent-clock range includes nominal timing estimates."
         lines.append(text)
     if rows and all(row.get("zero_dram_core") for row in rows):
         lines.append("- The trial designs set DRAM core energy and standby power to zero. "
@@ -348,25 +443,36 @@ def tables(report):
         for row in subset:
             if not row["feasible"]:
                 verdict = "unqualified" if row["feasible"] is None else "infeasible"
+                if row.get("schedule", {}).get("status") == "invalid_input":
+                    verdict = "invalid input"
+                if _has_nominal_rate(row):
+                    verdict = f"{_fmt(row['nominal_tokens_per_s'])} (nominal, unqualified)"
                 out.append(f"| {row['label']} | {verdict} | | | {row['error']} |")
                 continue
             neck = row["bottleneck"]
             share = f"{neck['share_of_step']:.0%}" if neck["share_of_step"] is not None else "n/a"
-            out.append(f"| {row['label']} | {_fmt(row['tokens_per_s'])} | {_fmt(row['tokens_per_j'])} | "
-                       f"{_fmt(row['energy_j_per_token'] * 1e3)} | {neck['resource']} ({share}) |")
+            energy = row["energy_j_per_token"]
+            rate = _fmt(row["tokens_per_s"])
+            if row.get("metrics_scope") == NOMINAL_SERVICE_SCOPE and row["tokens_per_s"] is not None:
+                rate += " (nominal at stated service ceilings)"
+            out.append(f"| {row['label']} | {rate} | {_fmt(row['tokens_per_j'])} | "
+                       f"{_fmt(energy * 1e3 if energy is not None else None)} | {neck['resource']} ({share}) |")
         feasible = [row for row in subset if row["feasible"]]
-        if not feasible:
-            out.append("")
-            continue
-        out += ["", "Energy per token by component group, mJ", "",
-                "| Configuration | " + " | ".join(GROUPS) + " |", "|---|" + "---:|" * len(GROUPS)]
         for row in feasible:
-            groups = row["energy_j_per_token_by_group"]
-            out.append(f"| {row['label']} | " + " | ".join(_fmt(groups.get(name, float()) * 1e3)
-                                                           for name in GROUPS) + " |")
-        out += ["", "Isolated call latency and installed component cost proxy", "",
-                "| Configuration | TTFT (ms) | TPOT (ms) | SLO throughput (tokens/s) | Cost (USD, central) | Throttle factor |",
-                "|---|---:|---:|---:|---:|---:|"]
+            if reasons := row.get("unverified_reasons"):
+                out.extend(("", f"- {row['label']} · " + ". ".join(reasons)))
+        groups_by_label = [(row["label"], row["energy_j_per_token_by_group"]) for row in feasible
+                           if row["energy_j_per_token_by_group"] is not None]
+        if groups_by_label:
+            out += ["", "Energy per token by component group, mJ", "",
+                    "| Configuration | " + " | ".join(GROUPS) + " |", "|---|" + "---:|" * len(GROUPS)]
+            for label, groups in groups_by_label:
+                out.append(f"| {label} | " + " | ".join(_fmt(groups.get(name, 0.0) * 1e3)
+                                                         for name in GROUPS) + " |")
+        if feasible:
+            out += ["", "Isolated call latency and installed component cost proxy", "",
+                    "| Configuration | TTFT (ms) | TPOT (ms) | SLO throughput (tokens/s) | Cost (USD, central) | Throttle factor |",
+                    "|---|---:|---:|---:|---:|---:|"]
         for row in feasible:
             latency = row.get("latency") or {}
             cost = (row.get("installed_cost") or {}).get("total_usd", {}).get("central")
@@ -375,11 +481,23 @@ def tables(report):
             out.append(f"| {row['label']} | {' | '.join(times)} | "
                        f"{_fmt(latency.get('slo_tokens_per_s'))} | {_fmt(cost)} | "
                        f"{_fmt(row.get('throttle_factor'))} |")
+        denominators = [row for row in subset if row.get("tokens_per_step") is not None]
+        if denominators:
+            out += ["", "Throughput denominators", "",
+                    "| Configuration | Token kind | System tokens per step | Active ranks | Step (ms) |",
+                    "|---|---|---:|---:|---:|"]
+            for row in denominators:
+                step = row.get("step_time_s")
+                out.append(f"| {row['label']} | {row['token_kind']} | {row['tokens_per_step']:,} | "
+                           f"{_fmt(row['active_ranks'])} | {_fmt(step * 1e3 if step is not None else None)} |")
+        for row in subset:
+            if missing := row.get("cost_missing"):
+                out.extend(("", f"- {row['label']} · Installed cost unavailable. Missing " + ", ".join(missing)))
         rate_fields = ("device_peak_bytes_per_s", "weight_port_bytes_per_s", "effective_weight_bytes_per_s")
-        ledgers = [(row["label"], tier, entry["rate_ledger"]) for row in feasible
+        ledgers = [(row["label"], tier, entry["rate_ledger"]) for row in subset
                    for tier, entry in row.get("dram_lanes", {}).items() if entry.get("rate_ledger")]
         if ledgers:
-            out += ["", "Memory delivery ceilings in GB/s per rank", "",
+            out += ["", "Weight delivery ceilings in GB/s per rank", "",
                     "| Configuration | Tier | Device peak | Logic intake | Effective delivery | Binding limit |",
                     "|---|---|---:|---:|---:|---|"]
             for label, tier, rates in ledgers:
@@ -409,11 +527,11 @@ def figure(report, path):
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    feasible = [row for row in report["rows"] if row["feasible"]]
+    feasible = [row for row in report["rows"] if row["feasible"] and row["energy_j_per_token"]]
     primary_clock = "shared" if any(row["clock_mode"] == "shared" for row in feasible) else "independent"
     rows = [row for row in feasible if row["clock_mode"] == primary_clock]
     if not rows:
-        raise ValueError("no feasible comparison point to plot")
+        raise ValueError("no feasible comparison point with priced energy to plot")
     phases = list(dict.fromkeys((row["phase"], row["batch"]) for row in rows))
     fig, axes = plt.subplots(1, len(phases), figsize=(4.6 * len(phases), 3.8), squeeze=False,
                             sharex=True, sharey=True)
@@ -469,7 +587,9 @@ def main(argv=None):
                                                    "examples/design/packaging)")
     parser.add_argument("--phase", action="append", choices=PHASES, help="phases to run (default: both)")
     parser.add_argument("--clock", action="append", choices=CLOCKS, help="clock modes (default: both)")
-    parser.add_argument("--jobs", type=int, help="parallel evaluations (default: serial)")
+    parser.add_argument("--hotspot", action="store_true",
+                        help="qualify the study with placed package HotSpot analysis")
+    parser.add_argument("--jobs", type=int, help="parallel evaluations (default: up to twelve available CPUs)")
     parser.add_argument("--config-workload", action="store_true",
                         help="start from each design's declared batch and context")
     parser.add_argument("--prefill-context", type=int, help=f"override prefill prompt tokens (default: {PREFILL_CONTEXT})")
@@ -489,28 +609,33 @@ def main(argv=None):
     if not args.config_workload:
         prefill_context = prefill_context if prefill_context is not None else PREFILL_CONTEXT
         decode_batches = decode_batches or DECODE_BATCHES
+    jobs = args.jobs
+    if jobs is None:
+        available_cpus = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else (os.cpu_count() or 1)
+        jobs = min(12, available_cpus)
     try:
-        report = compare(args.configs or None, tuple(args.phase or PHASES), tuple(args.clock or CLOCKS), args.jobs,
-                         prefill_context, decode_batches)
+        report = compare(args.configs or None, tuple(args.phase or PHASES), tuple(args.clock or CLOCKS), jobs,
+                         prefill_context, decode_batches, args.hotspot)
     except ValueError as error:
         parser.error(str(error))
     console(report)
     if args.json_out:
         Path(args.json_out).parent.mkdir(parents=True, exist_ok=True)
         Path(args.json_out).write_text(portable_json(report))
-    text = tables(report)
+    if args.markdown_out or args.doc:
+        text = tables(report)
     if args.markdown_out:
         Path(args.markdown_out).parent.mkdir(parents=True, exist_ok=True)
         Path(args.markdown_out).write_text(text)
     if args.doc:
         update_doc(args.doc, text)
     if args.figure:
-        if not any(row["feasible"] for row in report["rows"]):
-            parser.error("--figure requires at least one feasible comparison point")
+        if not any(row["feasible"] and row["energy_j_per_token"] for row in report["rows"]):
+            parser.error("--figure requires a feasible comparison point with priced energy")
         figure(report, args.figure)
     if any(row.get("schedule", {}).get("status") == "invalid_input" for row in report["rows"]):
         return 2
-    return int(not any(row["feasible"] for row in report["rows"]))
+    return int(not any(row["feasible"] or _has_nominal_rate(row) for row in report["rows"]))
 
 
 if __name__ == "__main__":

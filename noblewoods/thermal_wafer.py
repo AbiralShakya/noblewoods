@@ -2,9 +2,11 @@
 from collections import defaultdict
 import math
 
+from noblewoods.backends.builtin import OFF_STACK, package_static_residual_parts
 from noblewoods.backends.hotspot import StackError, _ZERO_C_K
 from noblewoods.clock_domains import bridge_component
-from noblewoods.thermal_characterization import LOGIC_ENERGY_STATUS
+from noblewoods.hardware_coverage import PACKAGE_STATIC_RESIDUAL_PATH
+from noblewoods.thermal_characterization import LOGIC_ENERGY_STATUS, logic_energy_basis
 from noblewoods.thermal_leakage import POWER_ACCOUNTING_TOL, at_temperature, logic_curve, sram_curve
 from noblewoods.thermal_stack import DEFAULTS
 
@@ -42,8 +44,8 @@ def compile_zones(zones, stitch):
                 raise ValueError(f"{where}.local_rise_bound_k_per_w: give a finite nonnegative spreading bound")
         if "source_tiles_per_reticle" in zone:
             tiles = zone["source_tiles_per_reticle"]
-            if tiles != "compute_banks" or "local_rise_bound_k_per_w" in zone or not stitch.get("compute_banks_per_region"):
-                raise ValueError(f"{where}.source_tiles_per_reticle: use compute_banks with an installed bank count "
+            if tiles not in ("compute_banks", "striped_banks") or "local_rise_bound_k_per_w" in zone or not stitch.get("compute_banks_per_region"):
+                raise ValueError(f"{where}.source_tiles_per_reticle: use compute_banks or striped_banks with an installed bank count "
                                  "and one junction boundary method")
         names.add(name)
         by_row.update({row: zone for row in rows})
@@ -62,6 +64,16 @@ class WaferThermal:
         self.zones = self.stitch.get("thermal_zones", {})
         self.link_die_fraction = 1.0 if link_die_fraction is None else link_die_fraction
 
+    def junction_limits(self):
+        limits = self.hw.thermal.tj_max_c
+        die = self.hw.meta["fabric"]["dies"][0]["name"]
+        nodes = [reticle_id(row) for row in self.stitch["reticles"]]
+        unknown = set(limits) - {"*", die} - set(nodes)
+        if unknown:
+            raise StackError(f"thermal.tj_max_c: unknown wafer die or reticle {sorted(unknown)}")
+        common = limits.get(die, limits.get("*", DEFAULTS["tj_limit_c"][0]))
+        return {node: limits.get(node, common) for node in nodes}
+
     def place(self, power):
         reticles = {reticle_id(row): defaultdict(float) for row in self.stitch["reticles"]}
         gateway = self.stitch["gateway"]
@@ -78,6 +90,11 @@ class WaferThermal:
                 a, b = name.split(":")
                 for node in (a, b):
                     reticles[node][term] += watts / 2
+            elif term == "static:package_static_residual":
+                if set(package_static_residual_parts(self.hw)) != {OFF_STACK}:
+                    raise StackError(f"{PACKAGE_STATIC_RESIDUAL_PATH}: the wafer model requires off_stack "
+                                     "for non-reticle heat")
+                off[term] += watts
             elif kind in ("link", "interconnect", "collective"):
                 if name == "wafer_stitch":
                     if term.startswith("static:"):
@@ -101,7 +118,10 @@ class WaferThermal:
         return {name: dict(terms) for name, terms in reticles.items()}, dict(off)
 
     def assess(self, power):
-        model = {"model": "hotspot", "leakage_w_per_rank": {}, "logic_energy_status": LOGIC_ENERGY_STATUS}
+        model = {"model": "hotspot", "leakage_w_per_rank": {}, "logic_energy_status": LOGIC_ENERGY_STATUS,
+                 "logic_energy_basis": logic_energy_basis(power)}
+        if cooler := self.stitch.get("cooler"):
+            model["cooler"] = cooler
         if not self.zones:
             return {**model, "status": "unsupported geometry",
                     "reason": "The installed reticles need a complete declared hardware.cooling.wafer_zones boundary.",
@@ -118,19 +138,14 @@ class WaferThermal:
         power = {**power, **hot}
         reticles, off = self.place(power)
         area = self.stitch["area_mm2_per_region"]
-        limits = self.hw.thermal.tj_max_c
-        die = self.hw.meta["fabric"]["dies"][0]["name"]
-        unknown = set(limits) - {"*", die} - reticles.keys()
-        if unknown:
-            raise StackError(f"thermal.tj_max_c: unknown wafer die or reticle {sorted(unknown)}")
-        common = limits.get(die, limits.get("*", DEFAULTS["tj_limit_c"][0]))
+        limits = self.junction_limits()
         tj = {node: (self.hw.thermal.ambient_c if self.hw.thermal.ambient_c is not None else self.zones[node]["inlet_c"])
               + math.fsum(terms.values()) * self.zones[node]["area_resistance_k_mm2_per_w"] / area
               for node, terms in reticles.items()}
         # At the hottest reticle, every lateral conductive branch removes heat or carries zero heat.
         # Each reticle's decoupled solution is a local diagnostic; their global maximum is the envelope.
         upper = max(tj.values())
-        budgets = {node: limits.get(node, common) for node in tj}
+        budgets = {node: limits[node] for node in tj}
         limiting = min(budgets, key=budgets.get)
         active_static = math.fsum(w for key, w in power.items() if key.startswith("static:"))
         coldest = min(self.hw.thermal.ambient_c if self.hw.thermal.ambient_c is not None else zone["inlet_c"]
@@ -142,10 +157,26 @@ class WaferThermal:
         # must be able to remove that power. The local tile is a declared model
         # resolution and this bound applies to the tile junction temperature.
         tile_upper = {}
+        tile_loads = {}
+        bank_counts = {f"static:memory:{name}": row["banks_per_wafer_region"]
+                       for name, row in self.hw.meta["fabric"]["memory"].items()
+                       if row.get("banks_per_wafer_region")}
         for node, zone in self.zones.items():
-            if zone.get("source_tiles_per_reticle") == "compute_banks":
+            if zone.get("source_tiles_per_reticle") in ("compute_banks", "striped_banks"):
                 inlet = self.hw.thermal.ambient_c if self.hw.thermal.ambient_c is not None else zone["inlet_c"]
-                tile_upper[node] = inlet + (tj[node] - inlet) * self.stitch["compute_banks_per_region"]
+                tiles = self.stitch["compute_banks_per_region"]
+                # Evenly striped installed banks leak at their physical locations. Concentrate
+                # every unplaced term in the same tile, including all traffic and gateway work.
+                def tile_share(term):
+                    if zone["source_tiles_per_reticle"] == "striped_banks":
+                        if term.startswith("static:compute:"):
+                            return 1 / tiles
+                        if count := bank_counts.get(term):
+                            return math.ceil(count / tiles) / count
+                    return 1.0
+
+                tile_loads[node] = math.fsum(watts * tile_share(term) for term, watts in reticles[node].items())
+                tile_upper[node] = inlet + tile_loads[node] * zone["area_resistance_k_mm2_per_w"] / (area / tiles)
         junction_upper = max(upper + max(local_rise, default=0.0), max(tile_upper.values(), default=upper))
         margin = budgets[limiting] - junction_upper
         has_local_coverage = len(local_rise) + len(tile_upper) == len(reticles)
@@ -185,7 +216,11 @@ class WaferThermal:
                     "method": "Bank-tile vertical column envelope at worst reticle-local concentration",
                     "tile_area_mm2": area / self.stitch["compute_banks_per_region"],
                     "tile_temperature_upper_c_by_reticle": tile_upper,
-                    "scope": "Heat is uniform within each modeled bank tile. The entire reticle load may occupy one tile.",
+                    "peak_tile_power_bound_w_by_reticle": tile_loads,
+                    "placement_by_reticle": {node: self.zones[node]["source_tiles_per_reticle"] for node in tile_upper},
+                    "scope": ("Heat is uniform within a tile. Striped banks distribute compute leakage evenly and "
+                              "SRAM leakage by the maximum installed bank count per tile. All other heat may "
+                              "coincide in one tile. The compute_banks mode concentrates the entire load."),
                 }
         return results
 

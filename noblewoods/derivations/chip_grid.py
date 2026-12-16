@@ -23,6 +23,7 @@ import gzip
 import hashlib
 import json
 import math
+import shutil
 from pathlib import Path
 from typing import Any, Dict, Optional, Sequence
 
@@ -245,6 +246,8 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     args = ap.parse_args(argv)
     if args.inspect is not None and args.output == JSON_PATH:
         ap.error("--inspect requires a separate --output path")
+    if not args.no_spice and shutil.which("ngspice") is None:
+        ap.error("install ngspice on PATH for mesh verification or pass --no-spice for the grid prediction alone")
     data = derive(spice=not args.no_spice, inspect_path=args.inspect)
     args.output.write_text(json.dumps(data, indent=1, default=float) + "\n")
     if args.output == JSON_PATH:

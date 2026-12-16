@@ -157,7 +157,7 @@ and every other combination is hypothetical, there to show how the models disagr
 
 ## Validation: ASTRA-sim against its own closed form
 
-`validation/astrasim/sweep.py` ran 10,032 simulations in 1408 s on 4 vCPUs (code commit `4ea7f52`, 1 ps ticks): 4 collectives x 5 topologies x 10 NPU counts (2, 4, 8, 16, 32, 64, 72, 128, 256, 512; torus shapes from `default_dims`, e.g. 72 = 8x9 and 3x4x6, 512 = 16x32 and 8x8x8) x 11 sizes (1 KiB..1 GiB, x4 steps, rounded to multiples of 72 for 72 NPUs) x 3 link points, on both backends where the topology allows. 132 cases ASTRA-sim cannot run are recorded, not filled in (the aware Ring on 2 NPUs). rel err = (ASTRA-sim - closed form of its own algorithm) / closed form. Full tables: `data/astrasim/error_table.md`; runs, fits and provenance: `noblewoods/backends/astrasim_data/collectives_sweep.json`. **Bold** = what `auto` returns from ASTRA-sim (other rows are alternatives).
+`validation/astrasim/sweep.py` ran 10,032 simulations in 1408 s on 4 vCPUs (code commit `4ea7f52`, 1 ps ticks): 4 collectives x 5 topologies x 10 NPU counts (2, 4, 8, 16, 32, 64, 72, 128, 256, 512; torus shapes from `default_dims`, e.g. 72 = 8x9 and 3x4x6, 512 = 16x32 and 8x8x8) x 11 sizes (1 KiB..1 GiB, x4 steps, rounded to multiples of 72 for 72 NPUs) x 3 link points, on both backends where the topology allows. 132 cases ASTRA-sim cannot run are recorded, not filled in (the aware Ring on 2 NPUs). rel err = (ASTRA-sim - closed form of its own algorithm) / closed form. Full tables: `data/astrasim/error_table.md`; runs and provenance: `noblewoods/backends/astrasim_data/collectives_sweep.json`. **Bold** = what `auto` returns from ASTRA-sim (other rows are alternatives).
 
 | topology | collective | ASTRA-sim backend | median | min .. max | median at >= 64 MiB |
 |---|---|---|---|---|---|
@@ -252,21 +252,22 @@ than the uplink allows) was not traced.
 
 ## Cached table (`run=False` or ASTRA-sim not installed)
 
-`noblewoods/backends/astrasim_data/collectives_sweep.json` (package data) stores every run.
-With one chunk an ASTRA-sim time is a sum of per-message latency and serialisation terms
-along the critical path, so for each (backend, op, topology, shape, size) the sweep fits
-`T = c_alpha * a + c_beta * n / B` by least squares over the three link points.
-`cached_time()` interpolates `c_alpha`, `c_beta` linearly in log2(size) between neighbouring
-grid sizes and evaluates them at the requested (a, B). Shapes: 2, 4, 8, 16, 32, 64, 72, 128,
-256, 512 NPUs (TP=2, TP=4, NVL72 included; torus shapes that cannot be formed are absent);
-sizes 1 KiB..1 GiB. Outside them it raises `LookupError` telling the caller to install
-ASTRA-sim or use the closed form; it never extrapolates. Results say
-`source: astrasim-cache-interpolated:<backend>`, carry their group's measured errors, and warn
-when (a, B) lies outside the swept box.
+`noblewoods/backends/astrasim_data/collectives_sweep.json` stores the recorded runs and
+link points. `cached_time()` looks up the backend, collective, topology, dimensions,
+participant count, exact bytes, bandwidth and latency. A match returns the original
+duration, the link-point name and `source: astrasim-cache-replay:<backend>`.
+An explicit ASTRA-sim request with no matching observation raises `LookupError`.
+In auto mode, an offline miss uses the labeled closed form. With a compatible
+installation and `run=True`, ASTRA-sim runs the requested case.
 
-Measured on the sweep: refitting on two link points and predicting the third, 3,334 of the 3,344 (backend, op, shape, size) groups are within 0.48%; the other 10 are aware all_to_all on ring at mid sizes, where latency and serialisation overlap and time stops being linear in (a, 1/B): up to 5%. Predicting each interior grid size from its neighbours (a 16x span) is within 0.0012% except aware all-to-all (up to 21%).
-
-Against live runs the sweep never made (`validation/astrasim/holdout.py`, `data/astrasim/cache_holdout.json`: odd powers of two 2 KiB..512 MiB, 8, 64, 72, 512 NPUs, both cited link points, every backend/op/topology except aware all-to-all at 512 NPUs, which needs 1.8 GB and ~50 s per run): 2,500 runs, median error 5e-7 (99th percentile 7e-5), 99.5% within 1%, 2 above 5% (worst -11.7%: aware all_to_all on a 72-NPU ring at 131072 B).
+The sweep projection removed the fitted coefficient and cross-validation tables.
+The original capture is preserved at revision
+`2bda8dcf52d0be71f8e4d8610655402b7b8a5cc0`
+with SHA-256 `eef479254f4078f7cee76a25d71844e7376b87d2fecd829e4fd17c44804f5ef6`.
+`data/astrasim/cache_holdout.json` records the historical interpolation check against
+that capture. `validation/astrasim/holdout.py` measures the current closed forms
+against off-grid live runs, using the actual simulated buffer size for both timings.
+The holdout records both the requested and simulated buffer sizes.
 
 ## Software stacks: measured efficiency and per-operation floor (`stack=`)
 
@@ -402,7 +403,7 @@ n = astrasim.nccl_bytes_from_ir(op, npus)                      # = op.collective
 stack = astrasim.load_stacks()["nccl-2.29.3_torch-2.14.1_a100-sxm4-80gb_nv4"]   # or None: network only
 r = astrasim.collective_time(op.collective, n, npus, run=True, stack=stack,
                              **astrasim.interconnect_args(hw.system, npus))   # + dims= for a sub-torus
-t_s = r["time_s"]          # r["source"]: alpha-beta:<algorithm> | astrasim:<backend> | astrasim-cache-interpolated:<backend>
+t_s = r["time_s"]          # r["source"]: alpha-beta:<algorithm> | astrasim:<backend> | astrasim-cache-replay:<backend>
 warnings = r["warnings"]   # e.g. ASTRA-sim one-way rings; cache used; p2p placement assumed; size rounded
 
 # energy (Noble Woods prices it):

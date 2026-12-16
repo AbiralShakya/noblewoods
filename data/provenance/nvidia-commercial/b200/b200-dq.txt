@@ -1,0 +1,47 @@
+{
+  "format": "noblewoods.physical_receipt/1",
+  "scope": "NVIDIA HGX B200",
+  "procedure": "Multiply eight HBM3e sites by 1024 data I/O pins for the HBM3e interface.",
+  "producer": {
+    "path": "data/provenance/nvidia-commercial/b200/ratio.py",
+    "sha256": "05a323bf5f639d9ac17892d9814ad9fd20c2e6dbd5614109cca7374761865497",
+    "entrypoint": "scaled_ratio"
+  },
+  "inputs": {
+    "value": {
+      "path": "data/provenance/nvidia-commercial/b200/inputs.txt",
+      "sha256": "9f4842ed91b0664201c83bffdecf85fa2a2c8396b14a8b72979680e18a7bbee4",
+      "selector": "/b200_sites/stacks"
+    },
+    "factor": {
+      "path": "data/provenance/nvidia-commercial/b200/inputs.txt",
+      "sha256": "9f4842ed91b0664201c83bffdecf85fa2a2c8396b14a8b72979680e18a7bbee4",
+      "selector": "/hbm3e/dq_per_stack"
+    },
+    "scale": {
+      "path": "data/provenance/nvidia-commercial/b200/inputs.txt",
+      "sha256": "9f4842ed91b0664201c83bffdecf85fa2a2c8396b14a8b72979680e18a7bbee4",
+      "selector": "/units/one"
+    },
+    "divisor": {
+      "path": "data/provenance/nvidia-commercial/b200/inputs.txt",
+      "sha256": "9f4842ed91b0664201c83bffdecf85fa2a2c8396b14a8b72979680e18a7bbee4",
+      "selector": "/units/one"
+    }
+  },
+  "output": {
+    "path": "data/provenance/nvidia-commercial/b200/b200-dq-value.txt",
+    "sha256": "8731721b341221527dc4148baa642f7ee119cf5bf5543f1293c5b171e89380c9"
+  },
+  "tools": [
+    {
+      "name": "CPython",
+      "version": "3.13.18",
+      "license": "PSF License",
+      "identity": {
+        "path": "data/provenance/nvidia-commercial/b200/python-identity.txt",
+        "sha256": "c42938e1fb6c6c41b0a05311d07c974d4a460751053c8d5341c069142f7c3938"
+      }
+    }
+  ]
+}

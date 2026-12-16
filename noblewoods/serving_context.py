@@ -130,8 +130,8 @@ def physical_regime(report):
     return (frozenset(resident), frozenset(coefficients.items()),
             report.feasible, tuple(report.clock_limited_by),
             tuple((kernel.kind, kernel.bound_by, tuple(
-                (plan.active_banks, (plan.attention_schedule.algorithm,
-                                     tuple(block.key_tiles for block in plan.attention_schedule.blocks))
+                (plan.active_banks, plan.stationary_loads, plan.waves,
+                 (plan.attention_schedule.algorithm, tuple(block.key_tiles for block in plan.attention_schedule.blocks))
                  if plan.attention_schedule else None)
                 for plan in kernel.tile_plans.values())) for kernel in report.ops))
 

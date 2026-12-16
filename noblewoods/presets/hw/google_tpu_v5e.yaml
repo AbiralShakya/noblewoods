@@ -1,11 +1,9 @@
-# Google Cloud TPU v5e: one TensorCore per chip with 4 MXUs, a VPU and 16 GiB HBM2e;
+# Google Cloud TPU v5e: one TensorCore per chip with 4 MXUs, a VPU and 16 GiB HBM;
 # pods of up to 256 chips in a 2D torus.
 #
-# Purpose: a datasheet chip to calibrate the method against measurements later. Google
-# publishes peak rates, HBM, VMEM capacity and ICI numbers, not clock, die area, power, per-op
-# energy or VPU rates. Each record's `source:` covers its numbers except those listed in its
-# `assumptions:`. Every TPU energy is a stand-in (see assumptions): tokens/J for this preset
-# depends on them. With no die area or power limit stated, reports say "thermal unchecked".
+# Google publishes peak rates, HBM bandwidth and ICI capacity. Source and
+# assumptions entries describe the scope of the values that are available.
+# The unpublished mapping records unavailable component inputs.
 name: google_tpu_v5e
 tech: undisclosed
 compute:
@@ -18,39 +16,65 @@ compute:
     fold_pipelining: pipelined
     macs_per_pe_per_cycle: {bf16: 1, int8: 2}
     accumulator_fmt: {bf16: fp32, int8: int32}
-    energy_pj_per_mac: {bf16: 1.176, int8: 0.545}
     emulates: {fp32: {via: bf16, passes: 3, vector_ops_per_mac: {convert: 2, add: 1}}}
-    energy_pj_per_vector_op: {convert: 0.9, add: 0.9}
     concurrent_with: [vpu]
     source: >-
-      rates: Cloud TPU v5e docs (docs.cloud.google.com/tpu/docs/v5e): one TensorCore with four MXUs,
-      197 TFLOPS bf16 and 393 TOPS int8 per chip; MXUs are 128x128 before TPU v6e (jax-ml scaling-book,
-      "How to think about TPUs"). freq derived: 197e12 / (2 x 4 x 128 x 128) = 1.50 GHz; int8 rate 2x.
       dataflow weight-stationary with double-buffered weights and back-to-back folds as published for
-      TPUv1 (Jouppi et al. ISCA 2017). accumulator_fmt: bf16 products accumulate in FP32 (Cloud TPU bfloat16
-      documentation, docs.cloud.google.com/tpu/docs/bfloat16); int8 products in 32-bit integers, as TPUv1's
-      accumulators (Jouppi et al. ISCA 2017) and XLA's int8 dot with preferred_element_type int32.
+      TPUv1 (Jouppi et al. ISCA 2017).
       emulates: an fp32 matmul runs as 3 bf16 passes at JAX's Precision.HIGH (JAX matmul precision docs,
       docs.jax.dev/en/latest/201/precision.html: "Precision.HIGH (aliases 'high', 'bfloat16_3x', 'tensorfloat32'):
       slower, more accurate. On TPU, three bfloat16 passes"; the split of Henry, Tang and Heinecke, ARITH 2019,
       arXiv:1904.06376: "If we have two BF16s, we need to do two additional multiplications (or three total)"); the
-      split costs 2 converts and 1 fp32 subtract per operand element on the VPU, priced at the VPU's convert/add
-      energies (0.9 pJ each, compute.vpu).
+      split uses 2 converts and 1 fp32 subtract per operand element on the VPU.
+    evidence:
+      count:
+        kind: published
+        source:
+          document: https://docs.cloud.google.com/tpu/docs/v5e#system-architecture
+          location: System architecture, one TensorCore per chip and four MXUs per TensorCore
+      shape:
+        kind: published
+        source:
+          document: https://docs.cloud.google.com/tpu/docs/system-architecture-tpu-vm#tpu-chip
+          location: TPU chip, 128 by 128 multiply-accumulators per MXU before v6e
+      macs_per_pe_per_cycle.bf16:
+        kind: derived
+        source:
+          document: https://docs.cloud.google.com/tpu/docs/system-architecture-tpu-vm#tpu-chip
+          location: TPU chip, pre-v6e MXU geometry and MACs per cycle
+        inputs: [16384 MACs per MXU cycle, 128 × 128 PEs per MXU]
+        scope: Peak BF16 capacity, 16384 / (128 × 128) = 1 MAC per PE per cycle
+      freq_ghz:
+        kind: derived
+        source:
+          document: https://docs.cloud.google.com/tpu/docs/v5e#system-architecture
+          location: System architecture specifications, peak BF16 compute per chip
+        inputs: [197 TFLOP/s rounded chip peak, 4 MXUs per chip, 16384 MACs per MXU cycle, 2 FLOPs per MAC]
+        scope: Effective peak-model clock, 197e12 / (4 × 16384 × 2) ≈ 1.50 GHz
+      macs_per_pe_per_cycle.int8:
+        kind: derived
+        source:
+          document: https://cloud.google.com/blog/products/compute/accurate-quantized-training-aqt-for-tpu-v5e
+          location: Introduction, v5e INT8 tensor operations reach up to twice BF16 throughput
+        inputs: [2 times the peak BF16 tensor rate, 1 BF16 MAC per PE per cycle]
+        scope: Effective peak INT8 rate under the model's shared array geometry and clock
+      accumulator_fmt.bf16:
+        kind: published
+        source:
+          document: https://docs.cloud.google.com/tpu/docs/system-architecture-tpu-vm#tpu-chip
+          location: TPU chip, BF16 inputs and FP32 accumulation
+      accumulator_fmt.int8:
+        kind: published
+        source:
+          document: https://cloud.google.com/blog/products/compute/accurate-quantized-training-aqt-for-tpu-v5e
+          location: AQT internals appendix, matmul_true_int8 example
+        scope: Native INT8 by INT8 matmul configured for INT32 accumulation
     assumptions:
       emulates: >-
         JAX's default for fp32 on TPU is Precision.DEFAULT, one bf16 pass ('On TPU, computes in bfloat16'); 3 passes
         (HIGH) is the setting that approaches fp32 accuracy, chosen because the models state these ops in fp32;
         vector_ops_per_mac charges the split per emulated MAC, exact when each operand element enters one MAC (decode
         attention scores), an over-count for reuse-heavy GEMMs; replace with the serving stack's precision setting.
-      energy_pj_per_vector_op: >-
-        the split's convert and subtract priced as the VPU's convert and add (the 45 nm Horowitz values of
-        compute.vpu, upper bounds for v5e's node); no TPU element-op energy is published; replace with a measured TPU
-        power trace.
-      energy_pj_per_mac: >-
-        Google does not publish per-MAC energy for TPU v5e; the values are the H800 PCIe board-level wgmma
-        measurements (Luo et al., arXiv 2501.12084v2, Table 11) used in nvidia_h100_sxm.yaml, a different
-        vendor, process and memory system, so TPU tokens/J is only as good as this stand-in; replace with a
-        fit to published TPU perf/W or a measured TPU power trace via noblewoods calibrate.
   - name: vpu
     kind: vector
     count: 1
@@ -59,14 +83,15 @@ compute:
     flops_per_cycle: 8192
     vector_rates: {fma: 4096, add: 4096, mul: 4096, compare: 4096, reduce: 4096, convert: 4096,
                    rotate: 2048, exp: 1024, rsqrt: 1024, div: 1024}
-    energy_pj_per_flop: 2.3
-    energy_pj_per_vector_op: {fma: 4.6, add: 0.9, mul: 3.7, reduce: 0.9, compare: 0.9, convert: 0.9, rotate: 8.3,
-                              exp: 35.9, rsqrt: 31.4, div: 22.1}
     concurrent_with: [mxu]
     source: >-
-      one vector unit per TensorCore (Cloud TPU v5e docs); clock = the MXU clock derived above. rotate
-      derived as 1 multiply + 1 FMA per element = half the FMA rate.
+      One vector unit per TensorCore (Cloud TPU v5e docs). Rotate uses one multiply and
+      one FMA per element, giving half the FMA rate.
     assumptions:
+      freq_ghz: >-
+        Gherkin Labs, v5e TensorCore instructions, DMA, What a transfer costs
+        (https://gherkinlabs.com/v5e-tensorcore-instructions#what-a-transfer-costs),
+        reports a 1.5 GHz core clock on TPU v5e. This is a TensorCore clock assertion.
       vector_rates: >-
         v5e VPU rates are not published; the jax-ml scaling-book describes the VPU as an (8, 128) array with
         4 ALUs per lane issuing 4 vector instructions per cycle (written for TPU7x), giving 4096 element-ops
@@ -75,19 +100,13 @@ compute:
       flops_per_cycle: >-
         the scaling-book (8, 128) x 4 ALUs description written for TPU7x, applied to v5e because v5e VPU
         rates are not published; replace with a Pallas microbenchmark.
-      energy_pj_per_flop: >-
-        no TPU VPU energy is published; 2.3 pJ/flop is the Horowitz ISSCC 2014 45 nm fp32 FMA, an upper
-        bound for a modern node; replace with a measured TPU power trace fitted by noblewoods calibrate.
-      energy_pj_per_vector_op: >-
-        no TPU VPU energy is published; the values are the 45 nm Horowitz-based recipes of the tile VPU
-        (fma 4.6, add/reduce/compare/convert 0.9, mul 3.7, rotate 8.3, exp 35.9, rsqrt 31.4, div 22.1 pJ),
-        upper bounds for a modern node;
-        replace with a measured TPU power trace fitted by noblewoods calibrate.
 memory:
   - name: vmem
+    energy_pj_per_bit: null
     capacity: 128MiB
+    latency_ns: 0.667
+    write_latency_ns: 6.667
     bandwidth: 18TB/s
-    energy_pj_per_bit: 1.5625
     access_granularity_bytes: 4096
     random_access_efficiency: 1.0
     stream_efficiency: 1.0
@@ -99,27 +118,54 @@ memory:
       8 x 128 x 4 B = 4096 B. Only activations may live here (meta.residency): XLA stages weights and KV
       through VMEM per op rather than keeping them resident.
     assumptions:
+      latency_ns: >-
+        Gherkin Labs, Vector loads and stores, Instructions table
+        (https://gherkinlabs.com/v5e-tensorcore-instructions#vector-loads-and-stores-vmem),
+        gives one cycle for a plain vld. At the article's 1.5 GHz core clock, 1 / 1.5 = 0.667 ns.
+        Scope is the plain VMEM vector load without conflicts.
+      write_latency_ns: >-
+        Gherkin Labs, same Instructions table, footnote 4, reports a ten-cycle plain vst-to-vld
+        wait for the same VMEM row. At 1.5 GHz, 10 / 1.5 = 6.667 ns to same-row read readiness.
       bandwidth: >-
         VMEM bandwidth is not published; 18 TB/s is 22x the 819 GB/s HBM rate, the ratio the jax-ml
         scaling-book uses in a worked problem for v5e; use an independently measured VMEM copy rate.
       stream_efficiency: >-
         1.0 because the bandwidth above is already the worked problem's achieved figure, not a peak;
         derive from the measured VMEM bandwidth.
-      energy_pj_per_bit: >-
-        no VMEM energy is published; 1.5625 pJ/bit is the Horowitz ISSCC 2014 45 nm 1 MB cache read, an
-        upper bound for a modern node; replace with a measured TPU power trace fitted by noblewoods calibrate.
       random_access_efficiency: >-
         1.0: VMEM is a scratchpad addressed in whole vreg tiles, so a gather costs whole tiles (charged
         through access_granularity_bytes) but bank conflicts are not modelled; replace with a Pallas gather
         microbenchmark.
   - name: hbm
+    energy_pj_per_bit: null
     capacity: 16GiB
     bandwidth: 819GB/s
-    energy_pj_per_bit: 5.039
-    leakage_w: 1.496
-    access_granularity_bytes: 32
-    random_access_efficiency: 0.8239
-    stream_efficiency: 0.8988
+    access_granularity_bytes: 512
+    latency_ns: 14.352
+    write_latency_ns: 4.992
+    evidence:
+      access_granularity_bytes:
+        kind: published
+        source:
+          document: https://gherkinlabs.com/v5e-tensorcore-instructions#lengths
+          location: DMA Memories and Lengths, addressing and nonzero lengths for transfers touching VMEM
+        scope: HBM accesses staged through VMEM use whole rows of 16 × 32 B.
+      random_access_efficiency:
+        kind: derived
+        row_bytes: 2048
+        source:
+          document: https://gherkinlabs.com/v5e-tensorcore-instructions#what-a-transfer-costs
+          location: DMA, What a transfer costs and Lengths; Introduction, TensorCore clock
+        inputs:
+          - "About 17 core cycles of issue-to-flag overhead; about 15.8 granules per core cycle for long HBM-to-VMEM reads; 32 B per DMA granule; core clock 1.5 GHz."
+          - "One aligned 2048 B row per independently indexed DMA in the shipped embedding gather; installed bandwidth 819 GB/s per chip, TPU v5e System architecture table, https://docs.cloud.google.com/tpu/docs/v5e#system-architecture"
+          - "Serial row time = (17 + (2048 B / 32 B per granule) / 15.8) / 1.5 cycles/ns = about 14.03 ns; (2048 B / 14.03 ns) / (819 B/ns) = about 0.178."
+        scope: >-
+          Effective service for a serial sequence of separately addressed, aligned 2 KiB rows staged into VMEM.
+          Applies the measured long-copy slope to each short contiguous row with a completion wait between
+          rows. Concurrent issue, bank conflicts and refresh stalls are outside this proxy.
+    random_access_efficiency: 0.178
+    stream_efficiency: 0.857
     link: hbm_phy
     io_included: true
     drives_link: true
@@ -130,63 +176,71 @@ memory:
       Capacity and bandwidth per chip are from Google Cloud TPU v5e, Specifications.
       https://docs.cloud.google.com/tpu/docs/v5e Data must be copied into VMEM
       before the MXU or VPU can use it (JAX Pallas TPU documentation: computation runs on VMEM refs), so HBM
-      traffic is staged through vmem. granularity: 32 B HBM pseudo-channel burst (JEDEC JESD235).
-      drives_link: the level's energy is core plus the DRAM-side read I/O (Ayna's VDDQ share of reads, io_included),
-      the driver that charges links.hbm_phy's channel on a read, so a read pays the link only its host-side receiver
-      share (evaluate.read_host_share); writes, driven by the host, pay the whole link.
+      traffic is staged through vmem.
+      Energy accounting assigns the stack-side read driver to HBM. The host PHY
+      accounts for the host receiver on reads and the host-driven link on writes.
     assumptions:
-      energy_pj_per_bit: >-
-        Incremental HBM2E read energy of 5.039 pJ/bit includes the device-side PHY. It uses Ayna's current versus
-        data-rate relation at 3200 MT/s with the Ramulator HBM2E model. The current at this operating point is
-        extrapolated. Ramulator cannot recover the TPU's unpublished controller schedules or HBM power from
-        generic FR-FCFS scheduling.
-      leakage_w: >-
-        idle power of 16 HBM2E channels (819 / 51.2 GB/s per channel) x 0.0935 W (Ayna precharged standby + refresh
-        per channel, current hbm2e table at 3200 MT/s); the same model gives 5.26 W per HBM3 stack against the H200's
-        measured 6.40 W (-18%), and the H200 value is not transferred to HBM2E (another generation, density and
-        voltage); TPU v5e idle power is not published; replace with a measured TPU idle power.
       stream_efficiency: >-
-        Ramulator's simulated fraction is not used: its generic FR-FCFS controller misses the measured GPUs by 14.3% on average (18.7% max);
-        measured-with-validation: 0.8988 = the mean measured HBM streaming-read fraction of peak over the GPUs
-        measured (A100 BabelStream Dot 0.856, H200 read 0.942; noblewoods.derivations.dram_efficiency,
-        data/derivations/dram_measured_bandwidth.yaml); leave-one-GPU-out error over 13 measured points mean 5.8%, max
-        10.0% (raw Ramulator 14.3% / 18.7%); v5e's achieved copy bandwidth is not published; replace with a measured
-        copy bandwidth on a TPU v5e.
-      random_access_efficiency: >-
-        The HBM streaming fraction of 0.8988 is multiplied by the Ramulator 2.1 HBM2E gather-to-stream ratio
-        of 0.9167 for 2048-byte chunks per channel. Ramulator cannot recover the TPU's unpublished address
-        interleave, so the gather estimate uses the simulated ratio.
-        Simulator model: Luo et al., Ramulator 2.0, §3. https://arxiv.org/abs/2308.11030
+        Gherkin Labs, DMA, What a transfer costs
+        (https://gherkinlabs.com/v5e-tensorcore-instructions#what-a-transfer-costs), reports
+        15.8 granules/cycle for HBM reads and a 13.6 granules/cycle long-copy plateau for writes.
+        At 32 B per granule and 1.5 GHz those are 758.4 and 652.8 GB/s. An equal-byte, serial
+        read/write stream gives 2 / (1/758.4 + 1/652.8) GB/s. Dividing by Google's installed
+        819 GB/s (https://docs.cloud.google.com/tpu/docs/v5e#system-architecture) gives 0.857.
+      latency_ns: >-
+        Ramulator 2 HBM2_2400Mbps (https://raw.githubusercontent.com/CMU-SAFARI/ramulator2/69f2df542101f45014dacdc49a01181686259599/python/ramulator/dram/hbm2.py,
+        HBM2.timing_presets), retimed to 3200 MT/s while holding ns timings in the repo's
+        noblewoods/backends/ramulator_data/hbm2e.json, resolved_timing. Row-hit read command to
+        first data proxy, nCL × tCK = 23 × 0.624 ns = 14.352 ns.
+      write_latency_ns: >-
+        The same Ramulator 2 preset and HBM2E retiming, resolved_timing.nCWL and tCK_ps.
+        Row-hit write command to first data proxy, nCWL × tCK = 8 × 0.624 ns = 4.992 ns.
+        Write recovery and row activation are outside this timing.
 links:
   hbm_phy:
     kind: interposer_25d
-    energy_pj_per_bit: 0.40
-    activity: 0.5
-    fixed_pj_per_bit: 0.0
-    switching_pj_per_toggle: 0.80
-    read_host_share: 0.065
+    energy_pj_per_bit: null
+    lanes: 2048
+    lane_rate_gbps: 3.2
+    wires_per_bit: 1
+    latency_ns: 3.553
     source: >-
-      derived: O'Connor et al. MICRO 2017 Table 3 gives 0.80 pJ/bit for the whole HBM2 I/O at 50% activity. fixed +
-      activity x switching: O'Connor et al. model the HBM2 I/O energy as 'influenced by the data switching activity'
-      (Table 3 at 50% activity), so 0.40 at activity 0.5 = 0 + 0.5 x 0.80 pJ/toggle and the workload's per-tensor
-      activity applies. read_host_share 0.065 derived (noblewoods/derivations/link_power_split.py hbm_phy_proxy: a 45
-      nm interposer_25d lane sized for the HBM pin rate over a 4 mm route): on a read the HBM's own driver charges the
-      channel, which memory.hbm.drives_link already counts; the TPU-side receiver dissipates 0.0325 of the whole
-      lane's energy, i.e. 0.0325 x 0.80 / 0.40 = 0.065 of this link's stated 0.40 pJ/bit; writes pay the full link.
+      Google Cloud TPU v5e specifies 819 GB/s peak HBM bandwidth per chip.
+      The width, signaling rate and pin timing below use the stated JESD235C assumptions.
+      Incremental energy for the TPU-side PHY is unknown for reads and writes.
     assumptions:
-      energy_pj_per_bit: >-
-        half of O'Connor's 0.80 pJ/bit, for the TPU-side end and the interposer channel (the DRAM-side driver is
-        inside the HBM level's energy, io_included); the source does not split the two ends; replace with a DCGM
-        memory-power measurement or a characterized HBM3 PHY.
-      fixed_pj_per_bit: >-
-        0 because the source does not separate the clocked share (strobes, DLL) from the switching share; replace with
-        a characterized HBM3 PHY.
-      read_host_share: >-
-        a 45 nm lane proxy, not this chip's PHY; the route length is not published: 2 / 4 / 6 mm give 0.125 / 0.065 /
-        0.042; replace with the PHY's per-end energy.
+      lanes: >-
+        Google Cloud's TPU v5e specification gives 819 GB/s of HBM bandwidth per chip
+        (https://docs.cloud.google.com/tpu/docs/v5e#system-architecture) and identifies HBM2
+        (https://docs.cloud.google.com/tpu/docs/v5e?hl=es).
+        JESD235C §§1–2 and §3.1.1 Table 1 define 128 data DQ per full-width channel
+        (https://studylib.net/doc/28046324/hbm2), and §10 Table 67 lists a 3.2 Gb/s per DQ bin
+        (https://studylib.net/doc/28046325/hbm2). At that bin each channel supplies
+        128 × 3.2 / 8 = 51.2 GB/s. Interpreting Google's figure as rounded peak payload
+        bandwidth, 16 channels supply 819.2 GB/s and give 2048 bidirectional data DQ.
+        The derived width assumes this bin and full-width channels and excludes ECC,
+        clock, and control pins. Google's bandwidth figure alone leaves the installed
+        speed bin and stack arrangement undetermined.
+      lane_rate_gbps: >-
+        Google Cloud TPU v5e System architecture (https://docs.cloud.google.com/tpu/docs/v5e#system-architecture)
+        gives 819 GB/s of peak HBM bandwidth per chip. 819 × 8 / 2048 ≈ 3.2 Gb/s per DQ.
+      wires_per_bit: >-
+        JESD235C (https://studylib.net/doc/28046328/hbm2), ball description and Table 67, defines
+        one DQ pin per single-ended data signal. Differential clock and strobe pairs are separate.
+      latency_ns: >-
+        JESD235C (https://studylib.net/doc/28046328/hbm2), Table 67, defines 3.5 ns maximum
+        tDQSCK and 53 ps maximum tDQSQ at 3200 Mb/s. The HBM pin timing envelope for host-bound
+        data is 3.5 ns + 0.053 ns = 3.553 ns, excluding DRAM CAS and controller timing.
 package:
   kind: 2.5d
-  source: "Cloud TPU v5e documentation gives no die area or chip power, so power density is not computed"
+  # The compute-die footprint is unspecified.
+  # Idle package power and its on-die fraction are unspecified.
+  source: >-
+    Google Cloud TPU v5e gives 16 GiB of HBM per chip
+    (https://docs.cloud.google.com/tpu/docs/v5e#system-architecture) and identifies it as HBM2
+    (https://docs.cloud.google.com/tpu/docs/v5e?hl=es). JESD235C defines HBM as a DRAM
+    stack with a wide microbump DQ interface for in-package attachment beside the host die
+    (https://studylib.net/doc/28046324/hbm2). Google publishes no die area or package idle power.
 thermal:
   policy: throttle
   source: "Cloud TPU v5e documentation gives no thermal or power limit"
@@ -205,35 +259,149 @@ system:
     link_bandwidth: 45GB/s
     links_per_chip: 4
     dims: [16, 16]
-    energy_pj_per_bit: 1.3
     latency_us: 1.0
-    source: >-
-      Austin et al., How to Scale Your Model (Google DeepMind 2025) Part 2: "TPU v5e | 4.5e10" one-way
-      bytes/s per ICI link; Cloud TPU v5e docs: 4 ICI ports per chip, a 16x16 2D torus pod. (The docs' 400
-      GBps bidirectional per chip over 4 ports is 50 GB/s one way per port, 11% above the book's figure.)
+    source:
+      document: https://docs.cloud.google.com/tpu/docs/v5e#system-architecture
+      location: "System architecture, ICI bandwidth, port count and topology; Configurations, v5litepod-256"
     assumptions:
-      energy_pj_per_bit: >-
-        ICI energy per bit is not published; 1.3 pJ/bit is NVLink-C2C (Hot Chips 34, 2022), a lower bound
-        for an off-package link; replace with ASTRA-sim network energy or a measured TPU power trace.
+      link_bandwidth: >-
+        The modeled one-way service rate is 45 GB/s from Google DeepMind, How To Scale
+        Your Model, Part 2, TPU interconnect table (https://jax-ml.github.io/scaling-book/tpus/).
+        Google Cloud TPU v5e system architecture (https://docs.cloud.google.com/tpu/docs/v5e#system-architecture)
+        specifies 400 GB/s bidirectional per chip over four ports. With symmetric links, the
+        installed ceiling is 400 GB/s / 4 / 2 = 50 GB/s per port per direction. The modeled
+        45 GB/s service rate is 90% of that ceiling.
       latency_us: >-
         per-hop ICI latency is not published; How to Scale Your Model Part 3 states 1 us per hop without a
         measurement behind it (the same source measured a 3-hop case at 8 us); replace with a measured
         all_reduce latency on a v5e slice or ASTRA-sim.
 meta:
-  thermal_attribution:
-    link_die_fraction: 0.993
-    source: >-
-      derived (noblewoods/derivations/link_power_split.py gpu_tpu_link_die_fraction): energy-weighted compute-die
-      share of the off-die links in the README decode scenario: hbm_phy 0.9944 (an interposer_25d lane sized for the
-      HBM pin rate; memory.hbm.drives_link, so a read is charged only the host receiver, on the die, and a write the
-      whole lane, whose driver is on the die), interconnect 0.9808 (an off-package SerDes launches at most 1.9% of its
-      energy into the channel: <= 1 Vppd into 100 ohm against the link's energy per bit).
-    assumptions:
-      link_die_fraction: >-
-        the TPU v5e's own HBM PHY and SerDes circuits are not characterized: hbm_phy's read share is its stated
-        read_host_share (a 45 nm lane proxy) and its write share the proxy's driver end; weighted by one scenario's
-        traffic (decode: reads 99.5% of HBM bytes); replace with a DCGM power-trace decomposition or the PHY's
-        datasheet split.
+  # Cloud TPU v5e system architecture: https://docs.cloud.google.com/tpu/docs/v5e#system-architecture
+  vendor: Google
+  chip: "TPU v5e"
+  installed_hbm:
+    generation: hbm2
+    generation_source: "https://docs.cloud.google.com/tpu/docs/v5e?hl=es#arquitectura-del-sistema"
+    capacity_bytes_per_chip: 17179869184
+    rated_bandwidth_bytes_per_s_per_chip: 819000000000
+    capacity_bandwidth_source: "https://docs.cloud.google.com/tpu/docs/v5e#system-architecture"
+    stack_count: null
+    stack_count_source: "Google lists per-chip HBM capacity and bandwidth in the v5e chip specifications table and omits the number of stacks per chip. https://docs.cloud.google.com/tpu/docs/v5e#system-architecture"
+    enabled_physical_channels: null
+    enabled_physical_channels_source: "The v5e chip specifications table omits the number of enabled HBM channels. https://docs.cloud.google.com/tpu/docs/v5e#system-architecture"
+    aggregate_dq_bits: null
+    aggregate_dq_bits_source: "The v5e chip specifications table omits the installed HBM bus width. https://docs.cloud.google.com/tpu/docs/v5e#system-architecture"
+    data_rate_mt_s_per_dq: null
+    data_rate_mt_s_per_dq_source: "The v5e chip specifications table omits the HBM transfer rate per DQ pin. https://docs.cloud.google.com/tpu/docs/v5e#system-architecture"
+    geometry_source: "https://docs.cloud.google.com/tpu/docs/v5e#system-architecture"
+    vendor_unpublished: >-
+      Google's Cloud TPU v5e system architecture specifies the HBM2 family and per-chip aggregate
+      supply. It omits the exact HBM grade, stack inventory, enabled physical channels, aggregate
+      DQ width, signaling rate, device access mode, and installed command and data timing.
+    device_standard:
+      name: JESD235C
+      source: "https://studylib.net/doc/28046328/hbm2"
+      scope: "HBM2 device reference. Google does not disclose which device mode applies on v5e."
+      pseudo_channel_mode:
+        dq_bits: 64
+        transfers_per_burst: 4
+        data_clock_cycles_per_burst: 2
+        payload_bytes_per_burst: 32
   residency:
     allowed_classes:
       vmem: [activation]
+
+unpublished:
+  package.installed_cost:
+    source: "https://cloud.google.com/tpu/pricing"
+    scope: "Installed TPU v5e accelerator hardware acquisition. Google Cloud publishes v5e service rates in USD per chip-hour and does not publish a hardware purchase price."
+  memory.hbm.request_path:
+    source: "https://docs.cloud.google.com/tpu/docs/v5e#system-architecture"
+    scope: "Cloud TPU v5e native per-chip HBM command path from the memory client through the TPU memory controller to the installed HBM interface, including request framing and hop service. Google documents chip blocks and aggregate HBM capacity and bandwidth."
+  compute.mxu.energy_pj_per_mac.bf16:
+    source: "https://docs.cloud.google.com/tpu/docs/v5e#system-architecture"
+    scope: "Incremental MXU energy in picojoules per BF16 multiply-accumulate."
+  compute.mxu.energy_pj_per_mac.int8:
+    source: "https://docs.cloud.google.com/tpu/docs/v5e#system-architecture"
+    scope: "Incremental MXU energy in picojoules per INT8 multiply-accumulate."
+  compute.mxu.leakage_w:
+    source: "https://docs.cloud.google.com/tpu/docs/v5e#system-architecture"
+    scope: "Idle leakage power in watts per MXU."
+  compute.mxu.weight_load_pj_per_pe.bf16:
+    source: "https://docs.cloud.google.com/tpu/docs/v5e#system-architecture"
+    scope: "Incremental energy in picojoules to load a BF16 weight into one MXU processing element."
+  compute.mxu.weight_load_pj_per_pe.int8:
+    source: "https://docs.cloud.google.com/tpu/docs/v5e#system-architecture"
+    scope: "Incremental energy in picojoules to load an INT8 weight into one MXU processing element."
+  compute.vpu.energy_pj_per_vector_op.add:
+    source: "https://docs.cloud.google.com/tpu/docs/v5e#system-architecture"
+    scope: "Incremental VPU energy in picojoules per modeled addition operation."
+  compute.vpu.energy_pj_per_vector_op.compare:
+    source: "https://docs.cloud.google.com/tpu/docs/v5e#system-architecture"
+    scope: "Incremental VPU energy in picojoules per modeled comparison operation."
+  compute.vpu.energy_pj_per_vector_op.convert:
+    source: "https://docs.cloud.google.com/tpu/docs/v5e#system-architecture"
+    scope: "Incremental VPU energy in picojoules per modeled conversion operation."
+  compute.vpu.energy_pj_per_vector_op.div:
+    source: "https://docs.cloud.google.com/tpu/docs/v5e#system-architecture"
+    scope: "Incremental VPU energy in picojoules per modeled division operation."
+  compute.vpu.energy_pj_per_vector_op.exp:
+    source: "https://docs.cloud.google.com/tpu/docs/v5e#system-architecture"
+    scope: "Incremental VPU energy in picojoules per modeled exponential operation."
+  compute.vpu.energy_pj_per_vector_op.fma:
+    source: "https://docs.cloud.google.com/tpu/docs/v5e#system-architecture"
+    scope: "Incremental VPU energy in picojoules per modeled fused multiply-add operation."
+  compute.vpu.energy_pj_per_vector_op.mul:
+    source: "https://docs.cloud.google.com/tpu/docs/v5e#system-architecture"
+    scope: "Incremental VPU energy in picojoules per modeled multiplication operation."
+  compute.vpu.energy_pj_per_vector_op.reduce:
+    source: "https://docs.cloud.google.com/tpu/docs/v5e#system-architecture"
+    scope: "Incremental VPU energy in picojoules per modeled reduction operation."
+  compute.vpu.energy_pj_per_vector_op.rotate:
+    source: "https://docs.cloud.google.com/tpu/docs/v5e#system-architecture"
+    scope: "Incremental VPU energy in picojoules per modeled rotation operation."
+  compute.vpu.energy_pj_per_vector_op.rsqrt:
+    source: "https://docs.cloud.google.com/tpu/docs/v5e#system-architecture"
+    scope: "Incremental VPU energy in picojoules per modeled reciprocal square root operation."
+  compute.vpu.leakage_w:
+    source: "https://docs.cloud.google.com/tpu/docs/v5e#system-architecture"
+    scope: "Idle leakage power in watts per VPU."
+  links.hbm_phy.energy_pj_per_bit:
+    source: "https://docs.cloud.google.com/tpu/docs/v5e#system-architecture"
+    scope: "Host-side HBM PHY transfer energy in picojoules per data bit, separate from the memory stack."
+  links.hbm_phy.activity:
+    source: "https://docs.cloud.google.com/tpu/docs/v5e#system-architecture"
+    scope: "Switching activity factor of the host HBM PHY data link."
+  links.hbm_phy.leakage_w_per_lane:
+    source: "https://docs.cloud.google.com/tpu/docs/v5e#system-architecture"
+    scope: "Idle leakage power in watts per host HBM PHY data lane."
+  links.hbm_phy.read_host_share:
+    source: "https://docs.cloud.google.com/tpu/docs/v5e#system-architecture"
+    scope: "Fraction of modeled HBM read link energy assigned to the host PHY receiver."
+  memory.hbm.controller_pipeline:
+    source: "https://docs.cloud.google.com/tpu/docs/v5e#system-architecture"
+    scope: "Host HBM controller clock in GHz and request and response service cycles, with their provenance."
+  memory.hbm.energy_pj_per_bit:
+    source: "https://docs.cloud.google.com/tpu/docs/v5e#system-architecture"
+    scope: "Incremental HBM read and write energy in picojoules per bit, including the stack-side read driver and excluding the host PHY."
+  memory.hbm.leakage_w:
+    source: "https://docs.cloud.google.com/tpu/docs/v5e#system-architecture"
+    scope: "Idle leakage power in watts for the installed HBM capacity per chip."
+  memory.vmem.energy_pj_per_bit:
+    source: "https://docs.cloud.google.com/tpu/docs/v5e#system-architecture"
+    scope: "Incremental VMEM SRAM read and write energy in picojoules per bit."
+  memory.vmem.leakage_w:
+    source: "https://docs.cloud.google.com/tpu/docs/v5e#system-architecture"
+    scope: "Idle leakage power in watts for VMEM SRAM per TensorCore."
+  package.area_mm2:
+    source: "https://docs.cloud.google.com/tpu/docs/v5e#system-architecture"
+    scope: "Physical accelerator package footprint in square millimeters."
+  package.static_power_w:
+    source: "https://cloud.google.com/tpu/docs/v5e#system-architecture"
+    scope: "Idle/static input power in watts per Google Cloud TPU v5e accelerator package, including the accelerator die and in-package HBM. The System architecture table gives per-chip compute rates, HBM capacity and bandwidth, and ICI bandwidth and port count; it gives no idle package wattage."
+  system.interconnect.energy_pj_per_bit:
+    source: "https://docs.cloud.google.com/tpu/docs/v5e#system-architecture"
+    scope: "Incremental inter-chip interconnect energy in picojoules per transferred bit."
+  system.interconnect.idle_w_per_port:
+    source: "https://docs.cloud.google.com/tpu/docs/v5e#system-architecture"
+    scope: "Idle power in watts per inter-chip interconnect port."

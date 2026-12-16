@@ -566,9 +566,12 @@ def _pricer(plan, resource, view):
             amplitude = UNCHANGED_RATE if resource.kind == "device_service" and resource.floor_reason else None
             factor = Number(factor, 0, factor, rate=amplitude)
         cache = active_cache()
-        replacement = (cache.sample_hardware((resource.knob, resource.pool, reciprocal, trace is not None),
-                                             lambda: resource.apply(factor))
-                       if cache is not None else resource.apply(factor))
+        # The vector-rate ceiling can select a different limit on each side of the same rate.
+        if cache is None or (trace is not None and resource.kind == "vector_issue"):
+            replacement = resource.apply(factor)
+        else:
+            replacement = cache.sample_hardware((resource.knob, resource.pool, reciprocal, trace is not None),
+                                                lambda: resource.apply(factor))
         work = "trace_replays" if trace is not None else "endpoint_replays"
         with cache.measure(work) if cache is not None else nullcontext():
             if resource.kind in {"serving_link", "serving_adapter"}:

@@ -8,7 +8,7 @@ from math import ceil, floor, isfinite, nextafter, sqrt, ulp
 from operator import attrgetter, itemgetter
 
 from noblewoods.clock_domains import routing_clock
-from noblewoods.marginal_trace import Number, ceil_beat, unsupported
+from noblewoods.marginal_trace import Number, ceil_beat, minimum, tracing, unsupported
 from noblewoods.fabric_routes import controller_route
 from noblewoods.mappers.base import LevelTraffic
 from noblewoods.presets import tile_derivations as td
@@ -176,6 +176,7 @@ class StitchTransfer:
     directed_hops: int = int()
     recipe: tuple | None = None
     serialization_s: float = float()
+    first_receive_s: float | None = None
 
     def reprice(self, wafer):
         kind, first, second = self.recipe
@@ -204,7 +205,7 @@ class StitchTransfer:
                                for edge, (payload, seconds) in self.edge_usage.items()},
                               self.directed_hops * calls,
                               ("repeat", self, calls) if self.recipe is not None else None,
-                              self.serialization_s * calls)
+                              self.serialization_s * calls, self.first_receive_s if calls else None)
 
     def then(self, successor):
         usage = dict(self.edge_usage)
@@ -212,9 +213,72 @@ class StitchTransfer:
             previous_payload, previous_seconds = usage.get(edge, (float(), float()))
             usage[edge] = previous_payload + payload, previous_seconds + seconds
         recipe = ("sequence", self, successor) if self.recipe is not None else None
+        first_receive = self.first_receive_s
+        if first_receive is None and successor.first_receive_s is not None:
+            first_receive = self.seconds + successor.first_receive_s
         return StitchTransfer(self.seconds + successor.seconds, usage,
                               self.directed_hops + successor.directed_hops, recipe,
-                              self.serialization_s + successor.serialization_s)
+                              self.serialization_s + successor.serialization_s, first_receive)
+
+
+@dataclass(frozen=True)
+class StitchInputWaves:
+    count: int
+    first: StitchTransfer | None
+    last: StitchTransfer | None
+    batches: tuple[StitchTransfer, ...]
+
+
+@dataclass(frozen=True)
+class StitchPhaseTiming:
+    first_input_receive_s: float | None
+    first_input_complete_s: float | None
+    last_input_receive_s: float | None
+    last_input_complete_s: float | None
+    mailbox_first_receive_s: float | None
+    mailbox_complete_s: float | None
+    service_s: float
+
+
+@dataclass(frozen=True)
+class MappedStitchPhase:
+    inputs: StitchInputWaves
+    mailbox: tuple[StitchTransfer, ...] = ()
+
+    def timing(self, hw, logic, memory):
+        from noblewoods.clock_domains import ASYNC_FIFO, installed_crossing, stitch_carrier_windows, stitch_fifo_times
+
+        receives = {}
+        if hw.meta.get("_clock_bridges") and installed_crossing(hw) == ASYNC_FIFO:
+            stitch_fifo_times(hw, (*self.inputs.batches, *self.mailbox), logic, memory, receives=receives)
+
+        def received(transfer):
+            first, complete = receives.get(id(transfer), (transfer.first_receive_s, transfer.seconds))
+            return (None if first is None else first / memory), complete / memory
+
+        def batch_timing(batches):
+            first = None
+            elapsed = float()
+            for transfer in batches:
+                windows = tuple(stitch_carrier_windows((transfer,))) if receives else ()
+                for part, calls in windows or ((transfer, 1),):
+                    arrival, complete = received(part)
+                    if first is None and arrival is not None:
+                        first = elapsed + arrival
+                    elapsed += complete * calls
+            return first, elapsed
+
+        _, input_service = batch_timing(self.inputs.batches)
+        mailbox_first, mailbox_service = batch_timing(self.mailbox)
+        first_receive, first_complete = received(self.inputs.first) if self.inputs.first else (None, None)
+        last_receive, last_complete = (None, None)
+        if self.inputs.last:
+            arrival, complete = received(self.inputs.last)
+            last_receive = input_service - complete + arrival
+            last_complete = input_service
+        return StitchPhaseTiming(first_receive, first_complete, last_receive, last_complete,
+                                 mailbox_first, mailbox_service if self.mailbox else None,
+                                 input_service + mailbox_service)
 
 
 @dataclass(frozen=True, slots=True)
@@ -233,6 +297,11 @@ def _tree_depths(origin, consumers, reticles):
     branches = [_routed_edges(origin, consumer, reticles) for consumer in consumers]
     depths = {edge: depth for branch in branches for depth, edge in enumerate(branch)}
     return tuple(sorted(depths.items())), max(map(len, branches), default=int())
+
+
+@lru_cache
+def _first_sink_hops(origin, consumers, reticles):
+    return min(len(_routed_edges(origin, consumer, reticles)) for consumer in consumers if consumer != origin)
 
 
 @dataclass(frozen=True)
@@ -342,14 +411,33 @@ class WaferTraffic:
             placed.append(record)
         return placed, resident
 
-    @lru_cache
     def _schedule(self, messages, *, ordered_ejection=False):
+        recipe = ("packets", messages, ordered_ejection) if self.retain_packets else None
+        route = tuple(self.nodes), self.period_s, self.latency_s, self.bandwidth
+        if (not tracing() and all(type(value) in (int, float) for value in route[1:])
+                and all(type(payload) in (int, float) for _, _, payload in messages)):
+            transfer = self._physical_schedule(*route, messages, ordered_ejection)
+            return replace(transfer, edge_usage=transfer.edge_usage.copy(), recipe=recipe)
         transfer = self._schedule_links(messages, ordered_ejection=ordered_ejection)
-        return replace(transfer, recipe=("packets", messages, ordered_ejection)) if self.retain_packets else transfer
+        return replace(transfer, recipe=recipe) if self.retain_packets else transfer
 
     def packet_duration(self, payload):
-        duration = payload / self.bandwidth / (self.period_s or 1.0)
-        return max(1, ceil_beat(duration)) if self.period_s else duration
+        return self._packet_duration(payload, self.bandwidth, self.period_s)
+
+    @staticmethod
+    def _packet_duration(payload, bandwidth, period):
+        duration = payload / bandwidth / (period or 1.0)
+        return max(1, ceil_beat(duration)) if period else duration
+
+    @staticmethod
+    @lru_cache(maxsize=512)
+    def _physical_schedule(nodes, period, latency, bandwidth, messages, ordered_ejection):
+        # Temperature trials rebuild the evaluator. When the routed link's
+        # service is identical they can reuse its exact packet reservations.
+        return WaferTraffic._reserve_links(
+            nodes, period, latency, messages, lambda payload: WaferTraffic._packet_duration(payload, bandwidth, period),
+            ordered_ejection=ordered_ejection,
+        )
 
     def tagged_requests(self, endpoint, *, lookup, reads, writes, fills, drains, line, command):
         """Serialize independent tagged visits over the longest installed path to the island."""
@@ -365,6 +453,14 @@ class WaferTraffic:
                 .then(write_request.repeated(fills)).then(read_response.repeated(drains)))
 
     def _schedule_links(self, messages, on_wait=None, *, ordered_ejection=False, crossing_timing=None):
+        return WaferTraffic._reserve_links(
+            tuple(self.nodes), self.period_s, self.latency_s, messages, self.packet_duration,
+            on_wait, ordered_ejection=ordered_ejection, crossing_timing=crossing_timing,
+        )
+
+    @staticmethod
+    def _reserve_links(reticles, period, latency, messages, packet_duration, on_wait=None, *,
+                       ordered_ejection=False, crossing_timing=None):
         """Reserve cut-through trees without reserving an entire router."""
         reservations = defaultdict(list)
         edge_usage = {}
@@ -373,26 +469,29 @@ class WaferTraffic:
         serialization = float()
         receiver_ready = float()
         receiver_serialization = float()
+        first_receive = None
         previous_record = None
-        tick = self.period_s or 1.0
-        hop = round(self.latency_s / tick) if self.period_s else self.latency_s
-        reticles = tuple(self.nodes)
+        tick = period or 1.0
+        hop = round(latency / tick) if period else latency
         for packet, (origin, consumers, payload) in enumerate(messages):
             tree, hops = _tree_depths(origin, consumers, reticles)
             if not tree or not payload:
                 continue
             directed_hops += len(tree)
-            duration = self.packet_duration(payload)
-            if self.period_s:
+            duration = packet_duration(payload)
+            if period:
                 drain = duration - 1
             else:
                 drain = duration
             arrival = hops * hop
             offsets = tuple((edge, depth * hop) for edge, depth in tree)
             if crossing_timing is not None:
-                occupied, arrival, offsets = crossing_timing(origin, consumers, payload, tree, duration, hop)
+                occupied, arrival, offsets, first_arrival = crossing_timing(origin, consumers, payload, tree,
+                                                                          duration, hop)
                 drain += occupied - duration
                 duration = occupied
+            else:
+                first_arrival = _first_sink_hops(origin, consumers, reticles) * hop
             ports = tuple((edge, offset, reservations[edge]) for edge, offset in offsets)
             launch = float()
             launch_serialization = float()
@@ -425,6 +524,8 @@ class WaferTraffic:
                     on_wait(packet, interval.last_packet, edge, launch * tick, release * tick)
                 launch = release
                 launch_serialization = blocker[1].stop_serialization
+            received = launch + first_arrival
+            first_receive = received if first_receive is None else minimum(first_receive, received)
             # Keep the serialization on the same path that determined completion.
             # Its launch inherits the serialization of the blocking packet, and
             # edge offsets and receiver flight affect elapsed time independently.
@@ -451,7 +552,8 @@ class WaferTraffic:
                 busy[first:last] = [_LinkReservation(start, stop, owner, stop_serialization)]
                 old_payload, old_seconds = edge_usage.get(edge, (float(), float()))
                 edge_usage[edge] = old_payload + payload, old_seconds + duration * tick
-        return StitchTransfer(elapsed * tick, edge_usage, directed_hops, serialization_s=serialization * tick)
+        return StitchTransfer(elapsed * tick, edge_usage, directed_hops, serialization_s=serialization * tick,
+                              first_receive_s=None if first_receive is None else first_receive * tick)
 
     def _striped_messages(self, streams):
         return tuple((origin, consumers, payload / len(self.nodes))
@@ -469,9 +571,9 @@ class WaferTraffic:
         return self._schedule(self._striped_messages(((tuple(self.nodes), payload),)))
 
     @lru_cache
-    def _bank_wave_packets(self, runs, shared_roles):
+    def _bank_wave_packets(self, runs, shared_roles, first_bank=0):
         shared, private = defaultdict(set), defaultdict(float)
-        slot = 0
+        slot = first_bank
         for reads, repetitions in runs:
             for bank in range(slot, slot + repetitions):
                 node = self.nodes[bank % len(self.nodes)]
@@ -514,20 +616,39 @@ class WaferTraffic:
 
     def mapped_inputs(self, panels, banks, roles, shared_roles, extra_packets=None):
         """Schedule all input reads independently within their bank wave."""
+        yield from self.mapped_input_waves(panels, banks, roles, shared_roles, extra_packets).batches
+
+    def mapped_input_waves(self, panels, banks, roles, shared_roles, extra_packets=None, *, first_bank=0):
+        """Keep the boundary waves alongside the compressed packet batches."""
         waves = Counter()
+        first = last = None
         wave = 0
         for runs, repetitions in self._mapped_runs(panels, banks, roles):
-            packets = self._bank_wave_packets(runs, shared_roles)
+            packets = self._bank_wave_packets(runs, shared_roles, first_bank)
             if not extra_packets:
+                if first is None:
+                    first = packets
+                last = packets
                 waves[packets] += repetitions
+                wave += repetitions
                 continue
             for _ in range(repetitions):
-                waves[packets + extra_packets.get(wave, ())] += 1
+                last = packets + extra_packets.get(wave, ())
+                if first is None:
+                    first = last
+                waves[last] += 1
                 wave += 1
+        if extra_packets and any(index < 0 or index >= wave for index in extra_packets):
+            raise ValueError("stitch input packets refer to a bank wave outside the mapped phase")
+        boundaries = {}
+        batches = []
         for packets, calls in waves.items():
             schedule = self._schedule(packets)
             if schedule.edge_usage:
-                yield schedule.repeated(calls)
+                batches.append(schedule.repeated(calls))
+                if packets == first or packets == last:
+                    boundaries[packets] = schedule
+        return StitchInputWaves(wave, boundaries.get(first), boundaries.get(last), tuple(batches))
 
     def cache_append(self, op, homes):
         from noblewoods.ir import FORMAT_BITS

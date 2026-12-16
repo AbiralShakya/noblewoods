@@ -7,18 +7,20 @@ from dataclasses import asdict, dataclass, field, replace
 from math import ceil, isclose, isfinite, sqrt
 from typing import Mapping, Sequence
 
-from noblewoods.clock_domains import (ASYNC_FIFO, Bridge, adapter_handoffs, bridge_component, charges as clock_charges,
+from noblewoods.clock_domains import (ASYNC_FIFO, Bridge, adapter_handoffs, bridge_clock_factor, bridge_component,
+                                      charges as clock_charges, clock_side,
                                       handoff_evidence, handoffs,
                                       power_basis, service_basis)
 from noblewoods.backends.builtin import Fields
 from noblewoods.dram_timing import (
-    controller_energy_pj, host_request_bytes, host_request_links, is_dram_attachment, memory_access_directions,
+    controller_energy_pj, is_dram_attachment, memory_access_directions, request_transfer_bytes, request_transfer_links,
 )
 from noblewoods.evaluate import (
     BITS_PER_BYTE, DEFAULT_INCLUDE_LATENCY, HZ_PER_GHZ, NS, PJ, Report, _DEFAULT_SENSITIVITY_REL, _level_access_energy_pj,
-    _link_access_energy_pj, with_staging,
+    _link_access_energy_pj, _unit_clock_power, with_staging,
 )
 from noblewoods.fabric_routes import _characterize, _controller_policy
+from noblewoods.hardware_coverage import scale
 from noblewoods.mappers.base import LevelTraffic, level_by_name, link_path, serial_payload, transfer_times
 from noblewoods.marginal_trace import accurate_total as fsum
 from noblewoods.marginal_trace import maximum
@@ -61,14 +63,14 @@ class TransferLeg:
     stream_j: tuple[float, ...] = ()
 
 
-def adapter_standby(hw, adapter, report):
+def adapter_standby(hw, adapter, options):
     """Standby already represented in a placed report is charged only once."""
-    if "serving_adapter_idle_w" in hw.meta or "static_power" in report.options.get("exclude_terms", ()):
+    if "serving_adapter_idle_w" in hw.meta or "static_power" in options.get("exclude_terms", ()):
         return 0.0
     return adapter.idle_w
 
 
-def adapter_handoff_model(seconds, energy, endpoints, *, occupied_s, pipeline_time=None):
+def adapter_handoff_model(seconds, energy, endpoints, *, occupied_s, pipeline_time=None, visit_standby_energy=None):
     """Report priced converter visits and perturb their coefficients for one call."""
     visits = [(bridge, visit, bool(idle)) for adapter, leg, idle in endpoints.values()
               for bridge, visit in zip(adapter.handoffs, leg.clock_visits, strict=True)]
@@ -95,13 +97,13 @@ def adapter_handoff_model(seconds, energy, endpoints, *, occupied_s, pipeline_ti
         if not selected:
             continue
         switch_j = sum(visit.dynamic_j_per_call for bridge, visit, _ in visits if id(bridge) in selected)
-        standby_w = sum(bridge.leakage_w + bridge.idle_clock_w
-                        for bridge, _, _ in visits if id(bridge) in selected)
-        charged_w = sum(bridge.leakage_w + bridge.idle_clock_w
-                        for bridge, _, charged in visits if charged and id(bridge) in selected)
+        standby_w = fsum(bridge.leakage_w + bridge.idle_clock_w
+                         for bridge, _, _ in visits if id(bridge) in selected)
+        charged_w = fsum(bridge.leakage_w + bridge.idle_clock_w
+                         for bridge, _, charged in visits if charged and id(bridge) in selected)
         changes = {}
         for arm, relative in (("lower", -_DEFAULT_SENSITIVITY_REL), ("upper", _DEFAULT_SENSITIVITY_REL)):
-            extra_s = 0.0
+            extra_s = extra_standby_j = 0.0
             if service:
                 trial_legs = []
                 for adapter, leg, _ in endpoints.values():
@@ -109,12 +111,14 @@ def adapter_handoff_model(seconds, energy, endpoints, *, occupied_s, pipeline_ti
                     trial = adapter.cost(leg.wire_bytes, leg.messages, message_sizes=leg.message_sizes,
                                          receive=leg.receive, service_factors=factors)
                     trial_legs.append(pace_adapter(trial, leg.pacing_floor_s))
+                original_legs = tuple(leg for _, leg, _ in endpoints.values())
                 if pipeline_time:
-                    extra_s = pipeline_time(*trial_legs) - pipeline_time(*(leg for _, leg, _ in endpoints.values()))
+                    extra_s = pipeline_time(*trial_legs) - pipeline_time(*original_legs)
                 else:
-                    extra_s = sum(trial.seconds - leg.seconds for trial, (_, leg, _) in zip(
-                        trial_legs, endpoints.values(), strict=True))
-            extra_j = extra_s * idle_w
+                    extra_s = sum(trial.seconds - leg.seconds for trial, leg in zip(trial_legs, original_legs, strict=True))
+                if visit_standby_energy is not None:
+                    extra_standby_j = visit_standby_energy(*trial_legs) - visit_standby_energy(*original_legs)
+            extra_j = extra_s * idle_w + extra_standby_j
             if power:
                 extra_j += relative * (switch_j + charged_w * (occupied_s + extra_s))
             changes[arm] = {"input_change_fraction": relative, "seconds_per_call_change_fraction": extra_s / seconds,
@@ -135,13 +139,17 @@ def adapter_handoff_model(seconds, energy, endpoints, *, occupied_s, pipeline_ti
 
 def copy_seconds(hw, report, seconds, peak_rank_energy_j, label, *, additional_idle_w=float(), board_limit_w=None):
     """Pace each serial copy visit to the residual electrical budget on its busiest rank."""
+    from noblewoods.evaluate import _REL_TOL
+
     limit = report.power_limit_w if board_limit_w is None else board_limit_w
     if (not hw.meta.get("fabric", {}).get("floorplan") or limit is None
             or not report.feasible or not peak_rank_energy_j):
         return seconds
-    standby = idle_board_watts(report)
+    standby = standby_board_bound_w(report)
     if standby is None:
         return seconds
+    if spare_board_bound_w(report) + additional_idle_w > limit * (1 + _REL_TOL):
+        raise ValueError(f"{label}: spare board standby exceeds the {limit:g} W per-chip limit")
     available = limit - standby - additional_idle_w
     if available <= 0:
         raise ValueError(f"{label}: no power remains for copy activity under the "
@@ -149,21 +157,90 @@ def copy_seconds(hw, report, seconds, peak_rank_energy_j, label, *, additional_i
     return maximum(seconds, peak_rank_energy_j / available)
 
 
-def wire_occupancy(path, payload_bytes):
-    """Charge payload serialization on the shared channel."""
-    return payload_bytes / path["bandwidth_bytes_per_s"]
+def wire_occupancy(path, payload_bytes, *, drain=True):
+    """Price one message through channel release or final frame arrival."""
+    from noblewoods.ethernet import serialization_seconds
+
+    return serialization_seconds(payload_bytes, path["bandwidth_bytes_per_s"], path.get("ethernet"),
+                                 drain=drain, endpoint_rate=path.get("endpoint_bytes_per_s"))
 
 
 def idle_board_watts(report):
-    """Return the installed rank's modeled static power at this operating point."""
+    """Return the installed rank's modeled standby and clock power at this operating point."""
     if report.metric_coverage.get("idle_power"):
         return None
     return sum(j for name, j in (report.energy_by_component or {}).items()
-               if name.partition(":")[0] == "static") / report.step_time_s
+               if name.partition(":")[0] in ("clock", "static")) / report.step_time_s
 
 
-def installed_idle_board_watts(hw, options):
+def standby_board_bound_w(report):
+    """Bound standby on the mapped boards that can perform the visit."""
+    average = idle_board_watts(report)
+    if average is None:
+        return None
+    thermal = getattr(report, "thermal_detail", {})
+    return max(average, thermal.get("max_active_static_w", 0.0))
+
+
+def spare_board_bound_w(report):
+    """Check powered boards that have no mapped copy activity."""
+    thermal = getattr(report, "thermal_detail", {})
+    receipt = thermal.get("installed_idle", {})
+    ranks = receipt.get("idle_rank_slots", 0)
+    average = receipt["power_w"] / ranks if ranks else 0.0
+    return max(average, thermal.get("max_idle_static_w", 0.0))
+
+
+def busiest_standby_report(reports):
+    def demand(report):
+        watts = standby_board_bound_w(report)
+        return float("inf") if watts is None else watts
+
+    return max(reports, key=demand)
+
+
+def replica_copy_standby_watts(hw, reports, options, *, include_adapters=False):
+    """Sum held-replica compute clocks and board standby across installed ranks."""
+    active_ranks = sum(report.chips for report in reports)
+    clocks_w = standby_w = 0.0
+    for report in reports:
+        rank_rate = report.chips / report.step_time_s
+        for term, joules in (report.energy_by_component or {}).items():
+            if term.startswith("clock:"):
+                clocks_w += joules * rank_rate
+            elif term.startswith("static") and (include_adapters or not term.startswith("static:serving_adapter:")):
+                standby_w += joules * rank_rate
+    if any(report.metric_coverage.get("idle_power") for report in reports):
+        standby_w = None
+    if (spare := hw.system.chips - active_ranks) > 0:
+        logic, memory = map(max, zip(*(copy_clock_factors(report) for report in reports), strict=True))
+        thermal = getattr(reports[0], "thermal_detail", {}) if len(reports) == 1 else {}
+        receipt = thermal.get("installed_idle", {})
+        if "installed_idle_power_w" in thermal:
+            installed_w = thermal["installed_idle_power_w"]
+        elif receipt.get("idle_rank_slots") == spare:
+            installed_w = receipt["power_w"]
+        else:
+            installed_w = scale(installed_idle_board_watts(hw, options, clock_factor=logic, memory_factor=memory), spare)
+        occupancy = thermal.get("package_occupancy", ())
+        if occupancy and all("idle_bank_clock_w_per_package" in row for row in occupancy):
+            spare_clock_w = fsum(row["packages"] * row["idle_bank_clock_w_per_package"] for row in occupancy)
+        else:
+            spare_clock_w = spare * logic * (fsum(hw.meta.get("compute_powered_idle_w", {}).values())
+                                             + fsum(_unit_clock_power(hw).values()))
+        clocks_w += spare_clock_w
+        if installed_w is None:
+            standby_w = None
+        elif standby_w is not None:
+            adapters_w = (0.0 if include_adapters or "static_power" in options["exclude_terms"] else
+                          receipt.get("adapter_power_w", spare * fsum(hw.meta.get("serving_adapter_idle_w", {}).values())))
+            standby_w += installed_w - spare_clock_w - adapters_w
+    return clocks_w, standby_w
+
+
+def installed_idle_board_watts(hw, options, *, clock_factor=1.0, memory_factor=1.0):
     """Price an unoccupied rank at its declared temperature or static reference."""
+    from noblewoods.derivations.clock_tree import charged_members
     from noblewoods.evaluate import _board_static_power
     from noblewoods.hardware_coverage import coverage
 
@@ -176,7 +253,21 @@ def installed_idle_board_watts(hw, options):
     if coverage(hw, (), include_idle=use_static).get("idle_power"):
         return None
     _, _, static, _, _, _ = _board_static_power(hw, wafer, use_static, [])
-    return static
+    tree = charged_members(hw) if use_static and options.get("clock_distribution") == "charged" else ()
+    def rate(member):
+        return clock_factor if clock_side(hw, member, "memory") == "logic" else memory_factor
+
+    tree_w = fsum(row["dynamic_w"] * rate(row["member"]) + row["leakage_w"] for row in tree)
+    declared_w = fsum(_unit_clock_power(hw).values()) * clock_factor
+    bank_delta = (clock_factor - 1.0) * fsum(hw.meta.get("compute_powered_idle_w", {}).values())
+    switch_delta = 0.0
+    if use_static:
+        switch_delta = fsum(
+            bridge.idle_clock_w * (bridge_clock_factor(hw, bridge, clock_factor, memory_factor) - 1.0)
+            for bridge in hw.meta.get("_clock_bridges", {}).values()
+        ) + fsum(watts * (rate(f"link:{name}") - 1.0)
+                 for name, watts in hw.meta.get("controller_clock_power_w", {}).items())
+    return static + tree_w + declared_w + bank_delta + switch_delta
 
 
 def wire_power(path, costs=None):
@@ -606,7 +697,7 @@ def copy_energy_parts(hw, level, accesses, backend, missing):
     from noblewoods.mappers.base import serial_sector_bytes
 
     serial = {id(row) for row in serial_payload(hw, accesses)}
-    for traffic, (useful, dq) in zip(accesses, memory_access_directions(level, accesses)):
+    for traffic, (useful, dq) in zip(accesses, memory_access_directions(level, accesses, for_energy=True)):
         if not traffic.bytes:
             continue
         value = _level_access_energy_pj(backend, level, traffic, traffic.read_bytes / traffic.bytes, dq_bytes=dq)
@@ -616,8 +707,9 @@ def copy_energy_parts(hw, level, accesses, backend, missing):
         yield "controller", level.name, controller_energy_pj(level, traffic, dq)
         if id(traffic) not in serial:
             continue
-        if command := host_request_bytes(level, dq.bytes):
-            for name in host_request_links(level):
+        if (requests := request_transfer_links(level)) and (
+                command := request_transfer_bytes(level, (traffic,), ((useful, dq),))):
+            for name in requests:
                 if name in hw.meta.get("floorplan_branches", {}):
                     continue
                 link = hw.link(name)
@@ -639,14 +731,20 @@ def copy_energy_parts(hw, level, accesses, backend, missing):
             missing.update(absent)
             yield "link", name, value
 
-def price_tensor_wires(hw, access, backend, *, heat_j=None):
+def copy_clock_factors(report):
+    logic = getattr(report, "throttle_factor", 1.0)
+    memory = getattr(report, "_off_core_clock_factor", 1.0)
+    return logic, logic if memory is None else memory
+
+
+def price_tensor_wires(hw, access, backend, *, heat_j=None, logic=1.0, memory=1.0):
     """Price tensor-only striped traffic at the same branch boundary for every serving policy."""
-    service = transfer_times(hw, access, 1.0, backend)
+    service = transfer_times(hw, access, logic, backend, f_off=memory)
     from noblewoods.clock_domains import memory_handoff_service
 
     visited = []
     work = handoffs(hw, access, flows=visited)
-    bridges = clock_charges(hw, work)
+    bridges = clock_charges(hw, work, logic, memory)
     if heat_j is not None:
         carrier = (hw.meta.get("fabric", {}).get("carrier_link") or {}).get("from")
         for pair in work:
@@ -659,12 +757,17 @@ def price_tensor_wires(hw, access, backend, *, heat_j=None):
         from noblewoods.floorplan_traffic import placed_link_service
 
         times, energies = placed_link_service(hw, access, (), energy_activity=lambda _, __, activity: activity)
-        service.update({f"link:{name}": seconds for name, seconds in times.items()})
+        characterized_compute = any(unit.vector_instructions for unit in hw.compute)
+        for name, seconds in times.items():
+            component = f"link:{name}"
+            default = "logic" if characterized_compute and hw.link(name).transfer_clock_ghz is not None else "memory"
+            factor = logic if clock_side(hw, component, default) == "logic" else memory
+            service[component] = seconds / factor
         energy += sum(energies.values())
         if heat_j is not None:
             for name, joules in energies.items():
                 heat_j[name] += joules
-    memory_handoff_service(hw, access, work, visited, bridges, service)
+    memory_handoff_service(hw, access, work, visited, bridges, service, logic=logic, memory=memory)
     return service, energy
 
 
@@ -686,6 +789,7 @@ def price_resident_copy(
     missing_energy = set()
     resident = defaultdict(dict)
     enabled = report.options.get("include_latency", DEFAULT_INCLUDE_LATENCY)
+    logic, memory = copy_clock_factors(report)
     for copy in copies:
         record = by_name.get(copy.tensor)
         if record is None:
@@ -706,7 +810,7 @@ def price_resident_copy(
         traffic = (LevelTraffic(write_bytes=copy.bytes_per_copy) if writes else
                    LevelTraffic(read_bytes=copy.bytes_per_copy))
         staged = with_staging(hw, {record.level: {copy.tensor: traffic}})
-        service, placed_energy_j = price_tensor_wires(hw, staged, backend)
+        service, placed_energy_j = price_tensor_wires(hw, staged, backend, logic=logic, memory=memory)
         copy_energy_pj = placed_energy_j / PJ
         if placed_energy_j:
             energy_pj += copy.copies * placed_energy_j / PJ
@@ -725,13 +829,14 @@ def price_resident_copy(
         peak_rank_pj += copy.max_copies_per_rank * copy_energy_pj
     # One set of paths per rank's whole transfer. Each tier and link drains at
     # the service charged for all of its copies and tensors.
-    paths = (charge_paths(memory_paths(hw, with_staging(hw, dict(resident)), backend), path_times)
+    paths = (charge_paths(memory_paths(hw, with_staging(hw, dict(resident)), backend), path_times,
+                          logic=logic, memory=memory)
              if enabled and resident else ())
     if hw.meta.get("range_memory_delays"):
         from noblewoods.range_transport import require_copy_clock
 
         require_copy_clock(report, paths, label)
-    seconds, latency = endpoint_completion(paths, path_times, enabled=enabled)
+    seconds, latency = endpoint_completion(paths, path_times, enabled=enabled, logic=logic, memory=memory)
     return TransferLeg(seconds=seconds, energy_j=None if missing_energy else energy_pj * PJ,
                        wire_bytes=byte_count, memory_completion=latency, missing_energy=tuple(sorted(missing_energy)),
                        peak_rank_energy_j=None if missing_energy else peak_rank_pj * PJ)

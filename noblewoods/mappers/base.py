@@ -31,11 +31,15 @@ Built-ins (``noblewoods.mappers.builtin``): ``ideal``, ``analytic``, ``calibrate
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from collections import OrderedDict
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Protocol, Sequence, Tuple
 
-from noblewoods.marginal_cache import active_cache, numeric, traffic_key
-from noblewoods.marginal_trace import Number, maximum
+from noblewoods.marginal_cache import PricingCache, active_cache, numeric, traffic_key
+from noblewoods.marginal_trace import Number, exact_key, maximum, tracing
+from noblewoods.memory_pricing import active_route_snapshot, invoke_pricing_extension, remember, scalar_key
 from noblewoods.ir import Op
 from noblewoods.spec import ComputeUnit, HardwareSpec, MemoryLevel
 
@@ -51,6 +55,18 @@ UNVALIDATED = "first-order-unvalidated"       # analytical model, not yet compar
 
 class EvaluationError(ValueError):
     """The workload cannot be evaluated on this hardware as specified."""
+
+
+class MemoryCharacterizationError(EvaluationError):
+    """The evaluation requires additional physical memory characterization."""
+
+    def __init__(self, message, *, memory_completion=None):
+        super().__init__(message)
+        self.memory_completion = memory_completion
+
+
+class GatherMemoryCharacterizationError(MemoryCharacterizationError):
+    """The memory tier lacks characterization required to price a gather."""
 
 
 class CapacityError(EvaluationError):
@@ -80,7 +96,7 @@ class LevelTraffic:
     random: bool = False          # scattered access: priced at bandwidth * random_access_efficiency
     staged: bool = False          # traffic added because the data passes through this level (staged_through)
     row_bytes: Optional[float] = None   # gathered row size of random traffic (memory backends that price it)
-    gather_reads: tuple[tuple[float, float], ...] = ()  # Each timed gather's row size and useful extent.
+    gather_reads: tuple[tuple[float, float], ...] = ()  # Each command-priced gather's row size and useful extent.
     staging_source: tuple[str, str] | None = None  # Tensor and home tier of an explicit staging leg.
     # Each DRAM extent carries PC, PC-local byte address and directional lengths.
     dram_extents: tuple[tuple[int, int, float, float], ...] = ()
@@ -361,10 +377,15 @@ class MappingResult:
     fallback_reason: Optional[str] = None
     candidate_rejections: Optional[str] = None
     phase_vector_ops: Tuple[Dict[str, float], ...] = ()  # scheduled bank-local work by dependency phase
+    partial_sum_adds: Optional[float] = None  # additional sums across physically separate reduction folds
+    partial_sum_depth: Optional[int] = None  # dependent additions per output in the longest reduction
     array_cycles: Optional[float] = None  # analytical cycles before the operand intake bound
+    operand_ingress_bytes: Optional[float] = None  # input port demand outside a native tile plan
     # Optional ordered affine requests after local operand reuse and DMA.
     cache_stream: tuple = ()
     pipeline_edges: Optional[Tuple[float, float, str]] = None  # cycles, realized edge groups, evidence
+    storage_casts: Dict[str, float] = field(default_factory=dict)  # issued casts before recipe expansion
+    bank_schedule: tuple = ()  # fixed vector panel waves, before pricing the instruction phases
 
 
 # Whether the native attention search prices split-KV schedules.
@@ -429,7 +450,14 @@ def is_available(name: str) -> bool:
     if name not in _MAPPERS:
         return False
     try:
-        return bool(_AVAILABLE.get(name, lambda: True)())
+        probe = _AVAILABLE.get(name)
+        if probe is None:
+            return True
+        from noblewoods.mappers import _NATIVE_AVAILABILITY
+
+        if probe is not _NATIVE_AVAILABILITY.get(name):
+            return bool(invoke_pricing_extension(probe))
+        return bool(probe())
     except Exception:
         return False
 
@@ -461,6 +489,10 @@ def make_mapper(name: str, **options: Any) -> Mapper:
         raise EvaluationError(f"unknown mapper {name!r}; registered: {registered_mappers()}") from None
     if not is_available(name):
         raise EvaluationError(f"mapper {name!r} is registered but its backend is not available here")
+    from noblewoods.mappers import _NATIVE_MAPPERS
+
+    if factory is not _NATIVE_MAPPERS.get(name):
+        return invoke_pricing_extension(factory, **options)
     return factory(**options)
 
 
@@ -472,17 +504,108 @@ def operand_bytes(a) -> float:
     return a.read_bytes if a.operand_bytes is None else float(a.operand_bytes)
 
 
-def operand_ingress_cycles(op: Op, unit: ComputeUnit, notes: List[str]) -> float:
+def operand_ingress_cycles(op: Op, unit: ComputeUnit, notes: List[str], *, nbytes=None) -> float:
     """Compulsory GEMM input port time after reuse inside the matrix unit, in unit cycles."""
-    ingress = unit.operand_ingress_bytes_per_s
+    ingress = unit.operand_ingress(op.compute_fmt)
     if ingress is None:
         return 0.0
-    nbytes = sum(operand_bytes(a) for a in op.accesses)
+    if nbytes is None:
+        nbytes = sum(operand_bytes(a) for a in op.accesses)
     notes.append(f"matrix input port: {nbytes:g} compulsory operand B at {ingress / 1e12:g} TB/s")
     return (nbytes / ingress if unit.direct_rate else nbytes * unit.freq_ghz * 1e9 / ingress)
 
 
-def declared_traffic(op: Op, home_levels: Mapping[str, MemoryLevel]) -> Dict[str, Dict[str, LevelTraffic]]:
+def gather_memory_completion(hw, level, row_bytes, missing):
+    """Report missing indexed service and conditional installed supply bounds."""
+    from noblewoods.dram_timing import standard_device_burst_bytes
+    from noblewoods.unpublished import covers_indexed_row, unavailable
+
+    technology = level.technology
+    supply = installed_level_bandwidth(hw, level)
+    paths = {f"memory.{level.name}.{field}" for field in missing}
+    completion = {"status": "incomplete", "added_kernel_s": None, "row_bytes": row_bytes,
+                  "missing": sorted(paths)}
+    active = unavailable(hw)
+    rows = hw.meta.get("unpublished_inputs", {})
+    disclosed = {path: rows[path] for path in sorted(paths & active)
+                 if covers_indexed_row(rows[path], row_bytes)}
+    if disclosed:
+        completion["unpublished"] = disclosed
+    intake_path = f"memory.{level.name}.indexed_consumer_intake"
+    if intake_path in completion.get("unpublished", {}):
+        completion["indexed_consumer_intake"] = {
+            "bytes_per_s": None,
+            **rows[intake_path],
+        }
+    if supply is None:
+        path = f"memory.{level.name}.bandwidth_bytes_per_s"
+        completion["missing"].append(path)
+        if path in active:
+            completion.setdefault("unpublished", {})[path] = rows[path]
+        return completion
+    if technology not in ("hbm", "hbm2", "hbm2e", "hbm3", "hbm3e"):
+        completion["gather_memory_bound"] = {
+            "level": level.name,
+            "technology": technology,
+            "installed_supply_bytes_per_s": supply,
+            "supply_s_per_useful_row": row_bytes / supply,
+        }
+        return completion
+    burst_bytes = standard_device_burst_bytes(technology) if technology != "hbm" else None
+    row_payload = math.ceil(row_bytes / burst_bytes) * burst_bytes if burst_bytes else row_bytes
+    staging = {name: installed_level_bandwidth(hw, level_by_name(hw, name))
+               for name in level.staged_through or ()}
+    for name, rate in staging.items():
+        stage_path = f"memory.{name}.bandwidth_bytes_per_s"
+        if rate is None and stage_path in active and paths <= disclosed.keys():
+            completion["missing"].append(stage_path)
+            completion["unpublished"][stage_path] = rows[stage_path]
+    completion["gather_hbm_bound"] = {
+        "level": level.name,
+        "technology": technology,
+        "installed_supply_bytes_per_s": supply,
+        "burst_payload_bytes": burst_bytes,
+        "supply_s_per_burst_if_reached": burst_bytes / supply if burst_bytes else None,
+        "supply_s_if_full_row_reaches_hbm": row_payload / supply,
+        "staging_peak_bytes_per_s": staging,
+    }
+    return completion
+
+
+def indexed_read_transactions(level: MemoryLevel, gathers) -> float:
+    """Count commands for packed rows that occupy or tile whole access granules."""
+    granule = level.access_granularity_bytes
+    return sum(extent / row * math.ceil(row / granule) for row, extent in gathers)
+
+
+def indexed_read_issue_seconds(level: MemoryLevel, commands: float) -> float:
+    return commands * level.indexed_read_issue_ns * 1e-9
+
+
+def _missing_indexed_service(hw, level, row_bytes):
+    from noblewoods.unpublished import covers_indexed_row, unavailable
+
+    prefix = f"memory.{level.name}."
+    rows = hw.meta.get("unpublished_inputs", {}) if hw is not None else {}
+    scoped = {path[len(prefix):] for path in (unavailable(hw) if rows else ())
+              if path.startswith(prefix) and covers_indexed_row(rows[path], row_bytes)}
+    missing = sorted(scoped & {"controller_pipeline", "indexed_consumer_intake"})
+    if level.dram_timing:
+        return missing
+    if level.access_granularity_bytes is None:
+        missing.append("access_granularity_bytes")
+    if level.indexed_efficiency(row_bytes) is None and level.indexed_read_issue_ns is None:
+        # Either service model suffices. Prefer evidence covering this row when
+        # both models lack a value, so the other alternative is not mandatory.
+        if "random_access_efficiency" not in scoped and "indexed_read_issue_ns" in scoped:
+            missing.append("indexed_read_issue_ns")
+        else:
+            missing.append("random_access_efficiency")
+    return missing
+
+
+def declared_traffic(op: Op, home_levels: Mapping[str, MemoryLevel],
+                     hw: Optional[HardwareSpec] = None) -> Dict[str, Dict[str, LevelTraffic]]:
     """The op's declared accesses, each at its tensor's home level.
 
     Gathers (``gather_rows`` > 0) pay whole access granules of the home level on
@@ -495,24 +618,36 @@ def declared_traffic(op: Op, home_levels: Mapping[str, MemoryLevel]) -> Dict[str
         lvl = home_levels[a.tensor.name]
         r, rnd = a.read_bytes, False
         long_rows = lvl.random_row_max_bytes is not None and op.gather_row_bytes > lvl.random_row_max_bytes
-        if gather and r > 0 and not long_rows:      # rows beyond random_row_max_bytes stream
+        if gather and r > 0 and not a.tensor.address_index and not long_rows:
+            row = op.gather_row_bytes
+            missing = _missing_indexed_service(hw, lvl, row)
+            if missing:
+                raise GatherMemoryCharacterizationError(
+                    f"gather {op.name!r} reads {a.tensor.name!r} from memory level {lvl.name!r} "
+                    f"with a {row:g}-byte row; missing random-read parameters: {', '.join(missing)}",
+                    memory_completion=gather_memory_completion(hw, lvl, row, missing)
+                    if hw is not None else None)
             if lvl.dram_timing:
                 from noblewoods.dram_timing import gather_extent
 
                 r, _ = gather_extent(lvl, op.gather_row_bytes, r)
             else:
                 g = lvl.access_granularity_bytes
-                if g is None or lvl.random_access_efficiency is None:
-                    raise EvaluationError(
-                        f"gather {op.name!r} reads {a.tensor.name!r} from {lvl.name!r}, which does not state "
-                        f"access_granularity_bytes and random_access_efficiency")
-                if g > 0:
+                if lvl.indexed_read_issue_ns is not None:
+                    if row % g and g % row:
+                        raise GatherMemoryCharacterizationError(
+                            f"gather {op.name!r} at {lvl.name!r}: a packed {row:g}-byte row can cross "
+                            f"{g:g}-byte granule boundaries; indexed row addresses are required",
+                            memory_completion=gather_memory_completion(hw, lvl, row, ("indexed row addresses",))
+                            if hw is not None else None)
+                    r = indexed_read_transactions(lvl, ((op.gather_row_bytes, r),)) * g
+                elif g > 0:
                     r = r * (math.ceil(op.gather_row_bytes / g) * g) / op.gather_row_bytes
             rnd = True
         slot = out.setdefault(lvl.name, {}).setdefault(
             a.tensor.name, LevelTraffic(random=rnd, row_bytes=float(op.gather_row_bytes) if rnd else None))
         slot.read_bytes += r
-        if rnd and lvl.dram_timing:
+        if rnd and (lvl.dram_timing or lvl.indexed_read_issue_ns is not None):
             slot.gather_reads += ((op.gather_row_bytes, a.read_bytes),)
         slot.write_bytes += a.write_bytes
         slot.random = slot.random or rnd
@@ -589,6 +724,11 @@ def vector_cycles(op: Op, unit: ComputeUnit) -> Tuple[float, Dict[str, float]]:
         classes = {"fma": macs_of(op)}
     else:
         classes = dict(op.vector_ops) if op.vector_ops else ({"flop": op.flops} if op.flops else {})
+    if unit.vector_instructions:
+        from noblewoods.vector import service
+
+        cycles, by_class, _ = service(op, unit)
+        return cycles, by_class
     by_class: Dict[str, float] = {}
     for c, n in classes.items():
         if n <= 0:
@@ -603,12 +743,12 @@ def vector_cycles(op: Op, unit: ComputeUnit) -> Tuple[float, Dict[str, float]]:
     return sum(by_class.values()), by_class
 
 
-def weight_load_writes(unit: ComputeUnit) -> Tuple[int, str]:
+def weight_load_writes(unit: ComputeUnit, fmt: Optional[str] = None) -> Tuple[int, str]:
     """PE register writes per stationary tile load of an R x C array, and the mode
     (ComputeUnit.weight_load_mode): a shift chain moves the whole column once per row loaded, so
     every PE is written R times (R x C x R); a row-addressed broadcast writes each weight once
     into its own PE (R x C)."""
-    rows, cols = int(unit.shape[0]), int(unit.shape[1])
+    rows, cols = int(unit.shape[0]), unit.physical_columns(fmt)
     weights = rows * cols
     if unit.weight_load_mode == "broadcast":
         return weights, "broadcast"
@@ -627,9 +767,9 @@ def weight_load_pj(unit: ComputeUnit, fmt: str, tile_loads: float, notes: List[s
             missing.append(f"compute.{unit.name}.weight_load_pj_per_pe.{fmt}")
         notes.append(f"stationary tile loads not charged: {unit.name}.weight_load_pj_per_pe[{fmt!r}] not stated")
         return float()
-    writes, mode = weight_load_writes(unit)
+    writes, mode = weight_load_writes(unit, fmt)
     notes.append(f"stationary tile loads: {tile_loads:g} x {writes} PE register writes per {unit.shape[0]}x"
-                 f"{unit.shape[1]} tile, {mode}")
+                 f"{unit.physical_columns(fmt)} tile, {mode}")
     return tile_loads * writes * float(pj)
 
 
@@ -714,8 +854,21 @@ def level_capacity(hw: HardwareSpec, lvl: MemoryLevel) -> float:
     return lvl.capacity_bytes * _scope_multiplier(hw, lvl)
 
 
-def level_bandwidth(hw: HardwareSpec, lvl: MemoryLevel) -> float:
+def installed_level_bandwidth(hw: HardwareSpec, lvl: MemoryLevel) -> Optional[float]:
+    """Return the per-chip installed rate when the hardware specifies one."""
+    if lvl.bandwidth_bytes_per_s is None:
+        return None
     return lvl.bandwidth_bytes_per_s * _scope_multiplier(hw, lvl)
+
+
+def level_bandwidth(hw: HardwareSpec, lvl: MemoryLevel) -> float:
+    rate = installed_level_bandwidth(hw, lvl)
+    if rate is None:
+        from noblewoods.unpublished import LABEL
+
+        raise EvaluationError(f"memory.{lvl.name}.bandwidth_bytes_per_s: {LABEL}; "
+                              "required to price active memory traffic")
+    return rate
 
 
 def level_by_name(hw: HardwareSpec, name: str) -> MemoryLevel:
@@ -737,16 +890,23 @@ def access_efficiency(backend: Any, level: MemoryLevel, tr: LevelTraffic,
                       read_fraction: Optional[float]) -> Tuple[float, Optional[float]]:
     """backend.access_efficiency for one traffic record, with the access-pattern keywords only for
     backends whose signature takes them (older backends: (level, pattern))."""
+    from noblewoods.backends.builtin import Fields
+
+    method = backend.access_efficiency
+    pattern = "random" if tr.random else "stream"
+    kwargs = pattern_kwargs(tr, read_fraction)
+    if type(backend) is Fields and "access_efficiency" not in vars(backend):
+        # The built-in backend implements both access-pattern keywords.
+        return method(level, pattern, **kwargs)
+
     import inspect
 
-    pattern = "random" if tr.random else "stream"
     try:
-        params = inspect.signature(backend.access_efficiency).parameters
+        params = inspect.signature(method).parameters
     except (TypeError, ValueError):
         params = {}
     takes = any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values())
-    kw = {k: v for k, v in pattern_kwargs(tr, read_fraction).items() if takes or k in params}
-    return backend.access_efficiency(level, pattern, **kw)
+    return method(level, pattern, **{k: v for k, v in kwargs.items() if takes or k in params})
 
 
 def port_service(hw, level, traffic):
@@ -794,14 +954,16 @@ def serial_sector_bytes(hw, level, hop, useful):
 
 
 def serial_link_traffic(hw, level, traffic):
-    """Per-link payload in each direction, with DRAM bursts only at the device's DQ boundary."""
+    """Per-link payload and request traffic in each physical direction."""
     from noblewoods.dram_timing import (
-        host_request_bytes, host_request_links, is_dram_attachment, memory_access_directions,
+        is_dram_attachment, memory_access_directions, request_transfer_bytes, request_transfer_links,
     )
 
     links = link_path(level)
-    if links:
-        directions = memory_access_directions(level, serial_payload(hw, traffic))
+    requests = request_transfer_links(level)
+    if links or requests:
+        accesses = serial_payload(hw, traffic)
+        directions = memory_access_directions(level, accesses)
         for index, name in enumerate(links):
             selected = (dq if is_dram_attachment(level, index) else serial_sector_bytes(hw, level, name, useful)
                         for useful, dq in directions)
@@ -811,12 +973,53 @@ def serial_link_traffic(hw, level, traffic):
                 counts.write_bytes += part.write_bytes
             if counts.bytes:
                 yield name, counts
-        if requests := host_request_links(level):
-            read = host_request_bytes(level, sum(dq.read_bytes for _, dq in directions))
-            write = host_request_bytes(level, sum(dq.write_bytes for _, dq in directions))
-            if read or write:
-                for name in requests:
-                    yield name, LevelTraffic(write_bytes=read + write)
+        if requests and (command := request_transfer_bytes(level, accesses, directions)):
+            for name in requests:
+                yield name, LevelTraffic(write_bytes=command)
+
+
+_transfer_rates = ContextVar("transfer_rates", default=None)
+_TRANSFER_RATE_LIMIT = 4096
+_SNAPSHOT_TRANSFER_RECORD_LIMIT = 256
+
+
+@contextmanager
+def transfer_pricing_scope():
+    """Retain repeated unaddressed service inside a kernel pricing pass."""
+    token = _transfer_rates.set(OrderedDict())
+    try:
+        yield
+    finally:
+        _transfer_rates.reset(token)
+
+
+def _snapshot_transfer_key(acc, f, f_off):
+    if type(acc) is not dict or len(acc) > _SNAPSHOT_TRANSFER_RECORD_LIMIT:
+        return None
+    footprint = []
+    records = len(acc)
+    try:
+        for tier, traffic in acc.items():
+            if type(tier) is not str or type(traffic) is not dict:
+                return None
+            rows = []
+            for name, row in traffic.items():
+                if type(name) is not str or type(row) is not LevelTraffic:
+                    return None
+                records += 1 + len(row.gather_reads) + len(row.independent_lines) + len(row.dram_extents)
+                if records > _SNAPSHOT_TRANSFER_RECORD_LIMIT:
+                    return None
+                # Charged service uses ordered physical transfers. Tensor labels
+                # and logical address ranges have already been placed upstream.
+                rows.append((scalar_key(row.read_bytes), scalar_key(row.write_bytes),
+                             exact_key(row.random), exact_key(row.staged), scalar_key(row.row_bytes),
+                             exact_key(row.gather_reads) if row.gather_reads else (),
+                             exact_key(row.independent_lines) if row.independent_lines else (),
+                             exact_key(row.dram_extents) if row.dram_extents else ()))
+            footprint.append((tier, tuple(rows)))
+        return scalar_key(f), scalar_key(f_off), tuple(footprint)
+    except TypeError:
+        return None
 
 
 def transfer_times(hw: HardwareSpec, acc: Mapping[str, Mapping[str, LevelTraffic]], f: float,
@@ -825,9 +1028,9 @@ def transfer_times(hw: HardwareSpec, acc: Mapping[str, Mapping[str, LevelTraffic
 
     ``memory_backend.access_efficiency(level, pattern)`` gives the bandwidth fraction per
     access pattern; None = the level's own fields (stream_efficiency / random_access_efficiency,
-    both required when the level carries that kind of traffic). ``f_off`` (a clock change of
-    the compute units only, e.g. a power limit): per_unit levels scale with ``f``, every other
-    level and every link with ``f_off``. Streamed traffic on a level with per-direction
+    both required when the level carries that kind of traffic). With separate ``f_off`` scaling,
+    per-unit levels and controller delivery links clocked with compute follow ``f``. External
+    memory and links follow ``f_off``. Streamed traffic on a level with per-direction
     fractions (``memory_backend.stream_efficiency_rw(level)``, or the level's
     stream_efficiency_read / _write without a backend) takes reads and writes at their own rates."""
     cache = active_cache()
@@ -841,15 +1044,41 @@ def transfer_times(hw: HardwareSpec, acc: Mapping[str, Mapping[str, LevelTraffic
     from noblewoods.fixed_plan import fixed_memory_replay
 
     active = fixed_memory_replay()
-    if active is None or getattr(memory_backend, "name", None) != "fields":
+    if (active is None and not tracing() and PricingCache.supports_memory(memory_backend)
+            and (memory_backend is None or not vars(memory_backend))):
+        snapshot = active_route_snapshot(hw)
+        if snapshot is not None:
+            store, route_hw, configuration = snapshot
+            footprint = _snapshot_transfer_key(acc, f, f_off)
+            if footprint is not None:
+                key = configuration, type(memory_backend), footprint
+                result = store.get(key)
+                if result is None:
+                    result = remember(store, key, _price_transfers(route_hw, acc, f, memory_backend, f_off),
+                                      limit=_TRANSFER_RATE_LIMIT)
+                return result.copy()
+    store = _transfer_rates.get() if active is None else active[0].plan.transfer_service
+    if (store is None or memory_backend is None or not PricingCache.supports_memory(memory_backend)
+            or vars(memory_backend) or tracing()):
         return _price_transfers(hw, acc, f, memory_backend, f_off)
-    key = (f, f_off, tuple((tier, tuple((tr.read_bytes, tr.write_bytes, tr.random, tr.row_bytes, tr.gather_reads)
-                                       for tr in traffic.values())) for tier, traffic in acc.items()))
-    cache = active[0].plan.transfer_service
-    if key not in cache:
-        cache[key] = _price_transfers(hw, acc, f, memory_backend, f_off)
+    if active is None and any(tr.dram_extents for traffic in acc.values() for tr in traffic.values()):
+        # Addressed transfers have their own controller service cache and can
+        # carry long extent lists. Keep those lists out of this bounded scope.
+        return _price_transfers(hw, acc, f, memory_backend, f_off)
+    levels = tuple(hw.memory) if active is None else ()
+    try:
+        key = id(hw), tuple(map(id, levels)), exact_key((f, f_off, tuple(
+            (tier, traffic_key(traffic.values())) for tier, traffic in acc.items())))
+    except TypeError:
+        return _price_transfers(hw, acc, f, memory_backend, f_off)
+    if key not in store:
+        store[key] = (hw, levels), _price_transfers(hw, acc, f, memory_backend, f_off)
+        if active is None and len(store) > _TRANSFER_RATE_LIMIT:
+            store.popitem(last=False)
+    elif active is None:
+        store.move_to_end(key)
     # Bank-local service can raise a resource's aggregate bound.
-    return cache[key].copy()
+    return store[key][1].copy()
 
 
 def _price_transfers(hw, acc, f, memory_backend, f_off):
@@ -868,6 +1097,8 @@ def _price_transfers(hw, acc, f, memory_backend, f_off):
                 counts.write_bytes += part.write_bytes * ranks
 
     for lname, per_t in acc.items():
+        if not any(tr.bytes > 0 for tr in per_t.values()):
+            continue
         lvl = level_by_name(hw, lname)
         bw = level_bandwidth(hw, lvl)
         domain = clock_side(hw, f"memory:{lname}", "logic" if lvl.scope == "per_unit" else "memory")
@@ -887,11 +1118,28 @@ def _price_transfers(hw, acc, f, memory_backend, f_off):
                 out[f"memory:{lname}"] = seconds
                 add_link_traffic(lvl, per_t)
             continue
+        issue_s = indexed_bytes = 0.0
+        if lvl.indexed_read_issue_ns is not None:
+            commands = 0.0
+            ordinary = {}
+            for name, tr in per_t.items():
+                if not tr.gather_reads:
+                    ordinary[name] = tr if tr.read_bytes or not tr.random else replace(tr, random=False)
+                    continue
+                count = indexed_read_transactions(lvl, tr.gather_reads)
+                commands += count
+                ordinary[name] = replace(tr, read_bytes=maximum(0.0, tr.read_bytes - count * lvl.access_granularity_bytes),
+                                         random=False, gather_reads=())
+            indexed_bytes = commands * lvl.access_granularity_bytes
+            issue_s = indexed_read_issue_seconds(lvl, commands)
+        else:
+            ordinary = per_t
+        if bw <= 0:
+            raise EvaluationError(f"memory level {lname!r} has no bandwidth")
         tb = 0.0
-        raw = 0.0
         # the access pattern a memory backend may price: the read share of the level's streamed traffic
         # and each gather's row size
-        streamed = [tr for tr in per_t.values() if not tr.random]
+        streamed = [tr for tr in ordinary.values() if not tr.random]
         s_bytes = sum(tr.bytes for tr in streamed)
         rf = sum(tr.read_bytes for tr in streamed) / s_bytes if s_bytes > 0 else None
         if memory_backend is not None:
@@ -900,15 +1148,16 @@ def _price_transfers(hw, acc, f, memory_backend, f_off):
         else:
             rw = ((lvl.stream_efficiency_read, lvl.stream_efficiency_write)
                   if lvl.stream_efficiency_read is not None and lvl.stream_efficiency_write is not None else None)
-        for tr in per_t.values():
+        for tr in ordinary.values():
+            if not tr.bytes:
+                continue
             if rw is not None and not tr.random:
                 tb += tr.read_bytes / rw[0] + tr.write_bytes / rw[1]
-                raw += tr.bytes
                 continue
             if memory_backend is not None:
                 eff = access_efficiency(memory_backend, lvl, tr, rf)[0]
             else:
-                eff = lvl.random_access_efficiency if tr.random else lvl.stream_efficiency
+                eff = lvl.indexed_efficiency(tr.row_bytes) if tr.random else lvl.stream_efficiency
                 if eff is None:
                     raise EvaluationError(
                         f"memory level {lname!r} carries {'scattered' if tr.random else 'streaming'} traffic but "
@@ -916,19 +1165,23 @@ def _price_transfers(hw, acc, f, memory_backend, f_off):
             if not 0 < eff <= 1:
                 raise EvaluationError(f"memory level {lname!r}: access efficiency must be in (0, 1], got {eff}")
             tb += tr.bytes / eff
-            raw += tr.bytes
-        if raw <= 0:
-            continue
-        if bw <= 0:
-            raise EvaluationError(f"memory level {lname!r} has no bandwidth")
-        out[f"memory:{lname}"] = maximum(tb / (bw * f_lvl), port_service(hw, lvl, per_t.values())[0] / f_lvl)
+        service = tb / (bw * f_lvl)
+        if lvl.indexed_read_issue_ns is not None:
+            service += maximum(indexed_bytes / bw, issue_s) / f_lvl
+        out[f"memory:{lname}"] = maximum(service, port_service(hw, lvl, per_t.values())[0] / f_lvl)
         add_link_traffic(lvl, per_t)
+    fabric = hw.meta.get("fabric", {})
+    characterized_compute = any(unit.vector_instructions for unit in hw.compute)
+    controller_links = ({route["link"] for route in fabric.get("controller_routes", {}).values()}
+                        if characterized_compute and not fabric.get("floorplan") else set())
     for name, counts in link_bytes.items():
         link = hw.link(name)
         bw = link.bandwidth_bytes_per_s
         if bw > 0:
             amount = counts.bytes if link.shared_directions else max(counts.read_bytes, counts.write_bytes)
-            clock = f if f_off is None or clock_side(hw, f"link:{name}", "memory") == "logic" else f_off
+            follows_compute = characterized_compute and (name in controller_links or link.transfer_clock_ghz is not None)
+            default_side = "logic" if follows_compute else "memory"
+            clock = f if f_off is None or clock_side(hw, f"link:{name}", default_side) == "logic" else f_off
             out[f"link:{name}"] = amount / (bw * clock)
     return out
 

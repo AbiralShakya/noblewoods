@@ -1,0 +1,14 @@
+JEDEC JESD238A, 2023. Selected HBM3 geometry references.
+§3 Organization
+Maximum of 16 channels per stack.
+§1 Scope
+Each channel maintains a 64 bit data bus.
+§3.1.2 Pseudo Channel
+A channel is divided into two (2) individual sub-channels.
+Each pseudo channel has 32 bit I/O.
+§2 Features
+Burst length: 8 data beats.
+Table 4 — HBM3 Channel Addressing
+Density code 0101: 16 Gib per die, 8 dies per stack.
+Density code 0110: 16 Gib per die, 12 dies per stack.
+Density code 1001: 24 Gib per die, 8 dies per stack.

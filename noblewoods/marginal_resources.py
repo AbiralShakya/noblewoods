@@ -3,8 +3,10 @@
 from dataclasses import dataclass, replace
 from typing import Callable
 
+from noblewoods.ethernet import endpoint_rate_basis
 from noblewoods.fixed_plan import with_dram_service_rate
 from noblewoods.mappers.base import MATRIX_KINDS, level_bandwidth, link_path
+from noblewoods.marginal_trace import minimum
 
 
 _GB = 1e9
@@ -71,8 +73,11 @@ def _scale_meta(hw, key, name, factor):
 
 
 def _link(hw, name, factor):
+    if factor == 1:
+        return hw
     installed = hw.links[name]
-    link = replace(installed, lane_rate_gbps=installed.lane_rate_gbps * factor)
+    link = (replace(installed, endpoint_bytes_per_s=endpoint_rate_basis(installed.ethernet, installed.endpoint_bytes_per_s) * factor)
+            if installed.ethernet else replace(installed, lane_rate_gbps=installed.lane_rate_gbps * factor))
     system = hw.system
     ic = system.interconnect
     if ic.link == name and ic.link_bandwidth_bytes_per_s is not None:
@@ -81,7 +86,8 @@ def _link(hw, name, factor):
     if hierarchy and hierarchy["within"].get("link") == name:
         within = {**hierarchy["within"], "link_bandwidth_bytes_per_s": link.bandwidth_bytes_per_s}
         system = replace(system, collective_hierarchy={**hierarchy, "within": within})
-    return replace(hw, links={**hw.links, name: link}, system=system)
+    changed = replace(hw, links={**hw.links, name: link}, system=system)
+    return _scale_meta(changed, "ethernet_delivery_rate_multipliers", name, factor) if installed.ethernet else changed
 
 
 def _sram(hw, level, factor):
@@ -91,7 +97,9 @@ def _sram(hw, level, factor):
 
 
 def _intake(hw, unit, factor):
-    changed = _unit(hw, unit.name, operand_ingress_bytes_per_s=unit.operand_ingress_bytes_per_s * factor)
+    by_format = {fmt: rate * factor for fmt, rate in unit.operand_ingress_bytes_per_s_by_format.items()}
+    changed = _unit(hw, unit.name, operand_ingress_bytes_per_s=unit.operand_ingress_bytes_per_s * factor,
+                    operand_ingress_bytes_per_s_by_format=by_format)
     return _scale_meta(changed, "operand_intake_rate_multipliers", unit.name, factor)
 
 
@@ -131,12 +139,14 @@ def hardware_resources(pool, hw):
                            reason="No installed service rate is stated." if bw <= 0 else None,
                            technology=tier.technology)
     for name, link in hw.links.items():
-        rate = link.bandwidth_bytes_per_s / _GB
+        rate = (endpoint_rate_basis(link.ethernet, link.endpoint_bytes_per_s) if link.ethernet
+                else link.bandwidth_bytes_per_s) / _GB
         kind = ("controller_route" if name in routes else "wafer_stitch" if wafer and name == wafer.get(
             "link", "wafer_stitch") else "carrier" if carrier and name == carrier.get("link", "carrier_bond")
             else "collective_link" if name in networks or name == hw.system.interconnect.link
             else "attachment" if name in attachments else "link")
-        yield Resource(pool, name, kind, rate, "GB/s", f"links.{name}.lane_rate_gbps",
+        field = "endpoint_bytes_per_s" if link.ethernet else "lane_rate_gbps"
+        yield Resource(pool, name, kind, rate, "GB/s", f"links.{name}.{field}",
                        (lambda f, n=name: _link(hw, n, f)) if rate > 0 else None,
                        ("physical link occupancy and causal passage", "endpoint copies", "physical floor"),
                        ("linked interconnect rate views",) if kind == "collective_link" else (),
@@ -183,10 +193,16 @@ def hardware_resources(pool, hw):
         for key, per_cycle in rates.items():
             if per_cycle <= 0:
                 continue
-            def vector_rate(factor, u=unit, cls=key, nominal=per_cycle, field=table, flop_field=flops):
+            resource = unit.vector_resources.get(key.split(":", 1)[0])
+            width = unit.vector_resource_width.get(resource)
+
+            def vector_rate(factor, u=unit, cls=key, nominal=per_cycle, field=table, flop_field=flops, limit=width):
                 if cls == "flop":
                     return _unit(hw, u.name, **{flop_field: nominal * factor})
-                return _unit(hw, u.name, **{field: {**getattr(u, field), cls: nominal * factor}})
+                rate = nominal * factor
+                if limit is not None:
+                    rate = minimum(rate, limit)
+                return _unit(hw, u.name, **{field: {**getattr(u, field), cls: rate}})
 
             installed = per_cycle / _GB if unit.direct_rate else per_cycle * unit.count * unit.freq_ghz
             yield Resource(pool, name, "vector_issue", installed,
@@ -216,9 +232,11 @@ def hardware_resources(pool, hw):
 
 def serving_resources(paths):
     for name, path in paths.items():
-        wire = path["bandwidth_bytes_per_s"]
-        yield Resource(None, name, "serving_link", wire / _GB, "GB/s", f"links.{name}.bandwidth_bytes_per_s",
-                       lambda f, n=name, b=wire: {n: {"bandwidth_bytes_per_s": b * f}},
+        wire = (endpoint_rate_basis(path["ethernet"], path.get("endpoint_bytes_per_s"))
+                if path.get("ethernet") else path["bandwidth_bytes_per_s"])
+        field = "endpoint_bytes_per_s" if path.get("ethernet") else "bandwidth_bytes_per_s"
+        yield Resource(None, name, "serving_link", wire / _GB, "GB/s", f"links.{name}.{field}",
+                       lambda f, n=name, b=wire, key=field: {n: {key: b * f}},
                        ("shared wire occupancy", "serial handoff latency", "transfer floor"))
         for pool, adapter in path["endpoints"].items():
             unit = adapter.bandwidth_bytes_per_s

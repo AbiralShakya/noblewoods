@@ -240,8 +240,8 @@ Levels from outer to inner:
   stopped and the evaluation raises an error. The best mapping so far depends on host speed, so it
   is not used, cached or published.
 * **Why not `hybrid` or `random_pruned`.** Both sample index factorizations. Without `filter_revisits`,
-  a thread whose split holds only unmappable factorizations never terminates. That happened on the
-  4-thread `lm_head` GEMV (1×151936×1024) and hung other engineers' test runs until the wall limit.
+  a thread whose split contains only unmappable factorizations can run indefinitely. The four-thread
+  `lm_head` GEMV (1×151936×1024) reached the wall-clock limit in this configuration.
 * **Cache.** Results are cached in memory and in `~/.cache/noblewoods/timeloop/<sha256>.json`.
   * **Key:** the generated Timeloop input together with the hardware fingerprint (the unit, every memory
     level and link), the shape and padded shape, the formats, the dataflow, the homes, the resident

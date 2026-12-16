@@ -260,6 +260,8 @@ def hw_to_llmcompass(hw: HardwareSpec, unit_name: Optional[str] = None, *, word_
       streaming bandwidth (capped by its link) becomes LLMCompass's IO bandwidth. With two
       levels, main memory is infinite-bandwidth as in LLMCompass's own TPUv3 description.
     """
+    if any(unit.vector_instructions for unit in hw.compute):
+        raise ValueError("LLMCompass cannot schedule a routed instruction bank; use the roofline vector backend")
     meta = (hw.meta or {}).get("llmcompass", {})
     if unit_name is None:
         vec = [u for u in hw.compute if runs_vector(u) and not set(u.vector_rates) <= {"exp", "rsqrt"}]

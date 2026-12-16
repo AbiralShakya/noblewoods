@@ -85,34 +85,27 @@ def _run(slug, overrides, mode, S, B):
     bmm_like = [o for o in mm if _runs_as_bmm(o)]
     weight_mm = sum(o.flops for o in mm if o not in bmm_like)
     act_mm = sum(o.flops for o in bmm_like)
+    hf_weight = hf.get("mm", 0)
     hf_act = hf.get("bmm", 0) + sum(v for k, v in hf.items() if "attention" in k)
-    return hf.get("mm", 0), weight_mm, hf_act, act_mm
+    if text["model_type"] == "llama":
+        counts = fc.get_flop_counts()
+        prefix = type(model).__name__
+        bmm = torch.ops.aten.bmm
+        # A strided slice can make the output projection a batched GEMM.
+        head_bmm = counts.get(f"{prefix}.lm_head", {}).get(bmm, 0)
+        # The builder reads a precomputed rotary table. HF constructs it in the forward pass.
+        rotary_bmm = counts[f"{prefix}.model.rotary_emb"][bmm]
+        hf_weight += head_bmm
+        hf_act -= head_bmm + rotary_bmm
+    return hf_weight, weight_mm, hf_act, act_mm
 
 
 @unittest.skipUnless(_family("llama"), "torch + transformers needed")
 class TestDenseFlops(unittest.TestCase):
     def test_smollm2_decode_exact(self):
-        import torch
-        from torch.utils.flop_counter import FlopCounterMode
-        from transformers import AutoConfig, AutoModelForCausalLM
-        from noblewoods.ir import Scenario
-        from workloads.builders import build_workload
-        from workloads.hf import config_from_dict
-
-        raw = json.loads((FIX / "smollm2_135m" / "config.json").read_text())
-        raw["num_hidden_layers"] = 4          # the real SmolLM2 layer, four of them (full model: see the report)
-        cfg_dict = dict(raw)
-        hcfg = AutoConfig.for_model(raw.pop("model_type"), **raw)
-        torch.manual_seed(0)
-        model = AutoModelForCausalLM.from_config(hcfg, dtype=torch.float32, attn_implementation="sdpa").eval()
-        model.requires_grad_(False)
-        B, S = 2, 96
-        with torch.no_grad():
-            out = model(torch.randint(0, hcfg.vocab_size, (B, S - 1)), use_cache=True)
-            with FlopCounterMode(display=False) as fc:
-                model(torch.randint(0, hcfg.vocab_size, (B, 1)), past_key_values=out.past_key_values, use_cache=True)
-        wl = build_workload(config_from_dict(cfg_dict), Scenario(phase="decode", batch=B, seq_len=S))
-        self.assertEqual(sum(o.flops for o in wl.ops if o.kind == "matmul"), fc.get_total_flops())
+        hf_mm, w_mm, hf_act, act = _run("smollm2_135m", {"num_hidden_layers": 4}, "decode", 96, 2)
+        self.assertEqual(w_mm, hf_mm)
+        self.assertEqual(act, hf_act)
 
     def test_smollm2_prefill(self):
         hf_mm, w_mm, hf_act, act = _run("smollm2_135m", {"num_hidden_layers": 4}, "prefill", 64, 2)

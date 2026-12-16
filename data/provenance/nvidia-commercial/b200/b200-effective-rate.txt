@@ -1,0 +1,47 @@
+{
+  "format": "noblewoods.physical_receipt/1",
+  "scope": "NVIDIA HGX B200",
+  "procedure": "Convert the product's rated HBM bandwidth to GB/s, multiply by eight bits per byte, then divide by total DQ.",
+  "producer": {
+    "path": "data/provenance/nvidia-commercial/b200/ratio.py",
+    "sha256": "05a323bf5f639d9ac17892d9814ad9fd20c2e6dbd5614109cca7374761865497",
+    "entrypoint": "scaled_ratio"
+  },
+  "inputs": {
+    "value": {
+      "path": "data/provenance/nvidia-commercial/b200/inputs.txt",
+      "sha256": "9f4842ed91b0664201c83bffdecf85fa2a2c8396b14a8b72979680e18a7bbee4",
+      "selector": "/b200_sku/tb_s"
+    },
+    "factor": {
+      "path": "data/provenance/nvidia-commercial/b200/inputs.txt",
+      "sha256": "9f4842ed91b0664201c83bffdecf85fa2a2c8396b14a8b72979680e18a7bbee4",
+      "selector": "/units/giga_per_tera"
+    },
+    "scale": {
+      "path": "data/provenance/nvidia-commercial/b200/inputs.txt",
+      "sha256": "9f4842ed91b0664201c83bffdecf85fa2a2c8396b14a8b72979680e18a7bbee4",
+      "selector": "/units/bits_per_byte"
+    },
+    "divisor": {
+      "path": "data/provenance/nvidia-commercial/b200/inputs.txt",
+      "sha256": "9f4842ed91b0664201c83bffdecf85fa2a2c8396b14a8b72979680e18a7bbee4",
+      "selector": "/b200_aggregate/dq"
+    }
+  },
+  "output": {
+    "path": "data/provenance/nvidia-commercial/b200/b200-effective-rate-value.txt",
+    "sha256": "735ebcda0f425610dbe6ea0bc0db2b677ccec7de44f3f867bfef06feda66e695"
+  },
+  "tools": [
+    {
+      "name": "CPython",
+      "version": "3.13.18",
+      "license": "PSF License",
+      "identity": {
+        "path": "data/provenance/nvidia-commercial/b200/python-identity.txt",
+        "sha256": "c42938e1fb6c6c41b0a05311d07c974d4a460751053c8d5341c069142f7c3938"
+      }
+    }
+  ]
+}

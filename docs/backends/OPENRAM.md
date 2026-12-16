@@ -508,11 +508,15 @@ Patches (applied by `install.sh`, idempotent):
 `source <conda>/bin/activate` even when `use_conda = False`) and
 `0002-optional-skip-signal-routing.patch` (adds an option, off by default, to skip signal
 routing; nothing changes unless a config sets `skip_signal_routing = True`) and
-`0003-optional-ngspice-klu.patch` (adds `spice_klu`, off by default: OpenRAM's ngspice runs use KLU).
+`0003-optional-ngspice-klu.patch` (adds the opt-in `spice_klu` option).
+`0004-router-node-compaction.patch` applies to the OpenRAM 1.2.48 BSD-3-Clause
+router. It preserves reverse neighbor cleanup and node order while compacting
+the node list in place. The installer verifies the patch and both router source
+digests. OpenRAM's copyright and license stay with the installed package.
 `install.sh` was run on a fresh Ubuntu 24.04 VM (32 vCPU helper computer) and finished in 42 s.
-The tables in `data/openram/` were generated in an environment that this installer built with
+The FreePDK45 sweep was generated in an environment that this installer built with
 pip 24.3.1. The installer now uses pip 26.3.1, which installs the same `requirements.lock`
-package set, applies the same patches and verifies the same FreePDK45 model hashes.
+package set and verifies the same FreePDK45 model hashes.
 
 **FreePDK45.** OpenRAM ships what characterization needs: the NCSU FreePDK45 v1.4 BSIM4
 models (`models/tran_models/models_{nom,ff,ss}/{N,P}MOS_{VTG,VTH,VTL,THKOX}.inc`, headed
@@ -529,6 +533,85 @@ magic/netgen (which would also allow parasitic extraction); there was no time le
 FreePDK45 sweep on a 4-core machine.
 
 ## Reproduce
+
+### Routed RC temperature characterization
+
+Use the OpenRAM environment above and the original Ubuntu 24.04 amd64 packages
+listed in `third_party/openram/ngspice-noble.sha256`. These are Ubuntu Noble
+archive packages, with licenses and source package names recorded in the
+package metadata and copyright files. The isolated runtime preserves the
+measured ngspice 42 executable, loader, and shared libraries.
+
+```bash
+bash third_party/openram/install_ngspice_runtime.sh "$deb_directory" "$prefix"
+export PATH="$prefix/bin:$PATH"
+solver="$prefix/share/ngspice-noble/usr/bin/ngspice"
+"$prefix/venv/bin/python" physical/openram/temperature.py \
+    --stage preflight --work "$work_directory" --word-bits "$word_bits" --words "$words" \
+    --delay-chain-stages "$delay_chain_stages" --extraction-manifest "$manifest" \
+    --extraction-sha256 "$accepted_manifest_sha256" --ngspice-artifact "$solver"
+```
+
+The accepted manifest digest identifies one routed macro bundle with the
+original config, GDS, LEF and schematic, the separate Magic-extracted SPICE,
+and the dated technology, extraction and DRC/LVS evidence. Preflight verifies
+the bundle, the SPICE interface and the pinned solver without completing any
+transient. Run `search`, `access`, `idle`, and `assemble` for each commanded
+`--temperature` using the same inputs and work directory. Give assembly an
+`--output` path and keep its accompanying `sram_evidence` directory. Use
+`--merge` to combine matching completed corners. An installed routed SRAM
+declaration also pins the accepted temperature table via `file_sha256`.
+
+### Routed high-temperature SRAM
+
+The native configuration uses FreePDK45, 512 words of 64 bits, one bank, one
+read/write port, four words per row, and a 15-stage replica delay chain with four
+loads per stage. It enables perimeter pins and supply routing. Generate the
+schematic and layout from the installed compiler with signal routing enabled.
+
+```bash
+PY=$NOBLEWOODS_OPENRAM_PYTHON
+config=physical/openram/configs/freepdk45_w64_d512_b1_1rw_hot_config.py
+PYTHONHASHSEED=0 "$PY" - "$config" macro <<'PYTHON'
+from pathlib import Path
+import sys
+import openram
+
+config, output = (Path(p).resolve() for p in sys.argv[1:])
+output.mkdir()
+openram.OPTS.top_process = "openram"
+openram.init_openram(config_file=str(config))
+macro = openram.sram()
+top = output / openram.OPTS.output_name
+macro.sp_write(str(top.with_suffix(".sp")), lvs=False, trim=False)
+macro.gds_write(str(top.with_suffix(".gds")))
+macro.lef_write(str(top.with_suffix(".lef")))
+PYTHON
+```
+
+Retain the exact emitted files with their hashes and check that the LEF size and
+the GDS boundary agree using the GDS file's declared database unit. The
+configuration disables interleaved compiler DRC/LVS. Verify the complete
+assembled layout with DRC and LVS when using abutted slices. Both flat and
+assembled layouts require GDS-derived parasitic extraction with nonzero
+interconnect resistance, grounded capacitance and inter-net coupling on the
+active paths. Measure timing, access energy and idle power from that extracted
+network. Verify the named cell and control connectivity and retain the GDS,
+extracted SPICE and extraction tool and technology identities. A new build needs
+its own verification and characterization when an artifact digest changes.
+
+The native temperature record is specific to this layout, TT process, the
+compiled supply, and the measured access and idle decks. Its 25 °C row supplies
+the installed reference period, delay, access energy and idle power. Area comes
+from the manifest geometry. Qualification covers the connected
+measured interval containing that reference. A failed 125 °C attempt may be
+recorded with evidence after the six lower corners qualify through 105 °C.
+Samples beyond the connected interval are unqualified, and
+the tool withholds qualified performance and energy totals at those samples.
+Tagged caches, authored device rates, other organizations and wafer-level
+thermal models require their own characterization scope.
+
+### FreePDK45 sweep
 
 ```bash
 PY=$NOBLEWOODS_OPENRAM_PYTHON

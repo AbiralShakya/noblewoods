@@ -1,0 +1,10 @@
+TPU v5p
+Publisher: Google Cloud
+Source: https://docs.cloud.google.com/tpu/docs/v5p
+Revision: Last updated 2026-12-11 UTC
+License: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Excerpt: selected source lines with whitespace and table layout normalized.
+
+Section System architecture
+Number of chips per pod | 8960
+Peak compute per chip (BF16) (TFLOPs) | 459

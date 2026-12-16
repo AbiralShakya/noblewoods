@@ -1,16 +1,23 @@
 """Independent device-timing, transfer padding, and service-accounting checks."""
 
 import dataclasses
+from math import inf, nextafter
 
 import pytest
 
+from noblewoods.asserted import Assertions
+from noblewoods.default_assumptions import compiling_defaults
+from noblewoods.dram_temperature import apply_state, temperature_state, uses_temperature_profile
 from noblewoods.dram_timing import (
+    AddressedExtent,
     DRAMTimingError,
     DirectionBytes,
+    addressed_bandwidth,
     derive_dram_timing,
     dram_bandwidth,
     dram_traffic_service,
     gather_layout,
+    hbm3_refpb_rotation,
     stream_activation_count,
 )
 from noblewoods.evaluate import evaluate
@@ -27,6 +34,82 @@ def _tier(kind, rated, pins, *, instances=1, capacity=None, overrides=None):
                                 instance_capacity_bytes=capacity, overrides=overrides)
     return MemoryLevel("dram", 2**30, rated, 1.0, technology=kind, dram_timing=timing,
                        channel_interleave_bytes=256, staged_through=(), location="off_package")
+
+
+def test_scoped_dram_service_retains_timing_and_allocation_identity():
+    from noblewoods.backends.builtin import Fields
+    from noblewoods.dram_timing import group_bandwidth
+    from noblewoods.memory_pricing import memory_pricing_scope
+
+    tier = dataclasses.replace(
+        _tier("hbm3", 819.2e9, 1024),
+        controller_pipeline={"column_issue_cycles": 1000, "clock_ghz": 1.0},
+    )
+    other_stripe = dataclasses.replace(tier, channel_interleave_bytes=512)
+    partial = [LevelTraffic(read_bytes=256), LevelTraffic(write_bytes=256)]
+    mixed = [LevelTraffic(read_bytes=256, write_bytes=256)]
+    requests = [(level, traffic, rate) for level in (tier, other_stripe) for traffic in (partial, mixed)
+                for rate in (None, tier.bandwidth_bytes_per_s / 2)]
+    expected = [dram_traffic_service(level, traffic, effective_rated_bytes_per_s=rate)
+                for level, traffic, rate in requests]
+    with memory_pricing_scope():
+        for _ in range(2):
+            actual = [dram_traffic_service(level, traffic, effective_rated_bytes_per_s=rate)
+                      for level, traffic, rate in requests]
+            assert actual == expected
+        allocations = (DirectionBytes(256, 0), DirectionBytes(0, 256))
+        report = group_bandwidth(tier, "stream", None, allocations)
+        fraction = report["ns_per_burst"]["row_hit_fraction"]
+        report["ns_per_burst"]["row_hit_fraction"] = -1
+        assert group_bandwidth(tier, "stream", None, allocations)["ns_per_burst"]["row_hit_fraction"] == fraction
+        backend = Fields()
+        initial_efficiency = backend.access_efficiency(tier, "stream")[0]
+        tier.controller_pipeline["clock_ghz"] /= 2
+        updated = dram_traffic_service(tier, partial)
+        updated_efficiency = backend.access_efficiency(tier, "stream")[0]
+        assert updated[0] > expected[0][0]
+        assert updated_efficiency < initial_efficiency
+        organization = dram_bandwidth(tier)["organization"]
+        page_bytes = organization.pop("page_bytes")
+        with pytest.raises(KeyError, match="page_bytes"):
+            backend.access_efficiency(tier, "stream")
+        with pytest.raises(KeyError, match="page_bytes"):
+            dram_traffic_service(tier, partial)
+        organization["page_bytes"] = page_bytes
+    assert dram_traffic_service(tier, partial) == updated
+    assert backend.access_efficiency(tier, "stream")[0] == updated_efficiency
+
+
+def test_private_timing_ids_follow_route_snapshot_lifetime():
+    from noblewoods.dram_timing import _timing_token
+    from noblewoods.memory_pricing import active_pricing, memory_pricing_scope, memory_route_snapshot, route_configuration
+    from noblewoods.spec import HardwareSpec
+
+    tier = dataclasses.replace(
+        _tier("hbm3", 819.2e9, 1024),
+        controller_pipeline={"column_issue_cycles": 1000, "clock_ghz": 1.0},
+    )
+    hw = HardwareSpec("private DRAM timing", [], [tier], {})
+    traffic = [LevelTraffic(read_bytes=256)]
+    original = dram_traffic_service(tier, traffic)
+    with memory_pricing_scope():
+        memo = active_pricing.get()
+        with memory_route_snapshot(hw):
+            private_hw, _ = route_configuration(memo, hw)
+            private = private_hw.memory[0]
+            assert private is not tier
+            identity = _timing_token(memo, private)
+            assert id(private) not in memo.timing
+            assert dram_traffic_service(private, traffic) == original
+        tier.controller_pipeline["clock_ghz"] /= 2
+        updated = dram_traffic_service(tier, traffic)
+        assert updated[0] > original[0]
+        with memory_route_snapshot(hw):
+            private_hw, _ = route_configuration(memo, hw)
+            new_private = private_hw.memory[0]
+            assert _timing_token(memo, new_private) is not identity
+            assert dram_traffic_service(new_private, traffic) == updated
+        assert dram_traffic_service(private, traffic) == original
 
 
 @pytest.mark.parametrize("kind,rated,pins,instances,pseudo", [
@@ -49,6 +132,31 @@ def test_each_protocol_preserves_installed_io_width_and_rate(kind, rated, pins, 
     assert timing["effective_bytes_per_s"] == pytest.approx(timing["effective_per_instance_bytes_per_s"] * instances)
     assert sum(timing["loss_ns_per_burst"].values()) == pytest.approx(
         timing["ns_per_burst"]["total"] - timing["ns_per_burst"]["DQ burst"])
+
+
+@pytest.mark.parametrize("kind,rated,pins,population,geometry", [
+    ("hbm2", 256e9, 1024, None, (2, 64, 4, 2)),
+    ("hbm2e", 409.6e9, 1024, None, (2, 64, 4, 2)),
+    ("hbm3", 716.8e9, 1024, None, (2, 32, 8, 4)),
+    ("hbm3e", 1200e9, 1024, None, (2, 32, 8, 4)),
+    ("ddr5", 25.6e9, 32, None, (1, 32, 16, 2)),
+    ("hbm3", 716.8e9, 1024, (16, 12, 16), (2, 32, 8, 4)),
+    ("hbm3e", 1200e9, 1024, (16, 12, 16), (2, 32, 8, 4)),
+    ("ddr5", 25.6e9, 32, (16, 4, 1), (1, 32, 16, 2)),
+])
+def test_shared_dram_interface_sets_device_burst_and_clock(kind, rated, pins, population, geometry):
+    selected = dict(zip(("component_density_gib", "components_per_instance", "channels_per_instance"),
+                        population)) if population is not None else None
+    timing = derive_dram_timing(kind, rated, io_bits=pins, device_population=selected)
+    organization = timing["organization"]
+    pseudochannels, dq_bits, burst_beats, transfers_per_clock = geometry
+    pin_rate_gbps = 8 * rated / pins / 1e9
+    assert organization["pseudochannels_per_channel"] == pseudochannels
+    assert organization["bits_per_pseudochannel"] == dq_bits
+    assert organization["burst_bytes"] == burst_beats * dq_bits // 8
+    assert organization["pin_transfers_per_clock"] == transfers_per_clock
+    assert timing["burst_ns"] == pytest.approx(burst_beats / pin_rate_gbps)
+    assert timing["clock_ns"] == pytest.approx(transfers_per_clock / pin_rate_gbps)
 
 
 def test_declared_device_population_does_not_take_an_alternate_timing_mode():
@@ -136,6 +244,443 @@ def test_selected_hbm3_refresh_diagnostic_keeps_the_population_floor(height, min
                            overrides={"timings_ns": {"tRFC_all": minimum / 2}})
 
 
+def test_jesd238a_per_bank_refresh_overrides_preserve_coverage_and_command_pricing():
+    population = {"component_density_gib": 16, "components_per_instance": 12, "channels_per_instance": 16}
+    level = _tier("hbm3", 716.8e9, 1024)
+
+    def selected(**timings):
+        return derive_dram_timing("hbm3", 716.8e9, io_bits=1024, device_population=population,
+                                  overrides={"refresh_mode": "per_bank", "timings_ns": timings})
+
+    base = selected()
+    clock = base["clock_ns"]
+    assert base["organization"]["banks_per_pseudochannel"] == 48
+    times = base["timings_ns"]
+    interval = 1920
+    command_interval = interval / 48
+    spacing = 10  # Exactly 14 CK at 5.6 Gb/s.
+    recovery = times["tRFC_bank"] + clock
+    valid = selected(tREFI=interval, tREFI_bank_command=command_interval, tRREFD=spacing, tRFC_bank=recovery)
+    service = dram_bandwidth(dataclasses.replace(level, dram_timing=valid))
+    assert service["ns_per_burst"]["refresh_command_fraction"] == pytest.approx(spacing / command_interval)
+    assert service["refresh_blocked_fraction"] == pytest.approx(recovery / interval)
+    with pytest.raises(ValueError, match=r"tREFI_bank_command.*bank coverage"):
+        selected(tREFI=interval, tREFI_bank_command=times["tREFI_bank_command"])
+    with pytest.raises(ValueError, match=r"tREFI_bank_command.*bank coverage"):
+        selected(tREFI=interval, tREFI_bank_command=nextafter(command_interval, inf))
+    with pytest.raises(ValueError, match=r"tREFI_bank_command.*bank coverage"):
+        selected(tREFI=nextafter(interval, -inf), tREFI_bank_command=command_interval)
+    for field in ("tRREFD", "tRFC_bank"):
+        with pytest.raises(ValueError, match=rf"{field}.*whole command clock"):
+            selected(**{field: times[field] - clock / 2})
+        with pytest.raises(ValueError, match=rf"{field}.*requires at least"):
+            selected(**{field: times[field] - clock})
+
+
+def test_jesd238a_refpb_spacing_must_leave_row_command_time_within_coverage():
+    population = {"component_density_gib": 16, "components_per_instance": 12, "channels_per_instance": 16}
+    clock = 4 / 6.4
+    rate = 819.2e9
+    command_interval = 40 * clock
+    interval = 48 * command_interval
+
+    def selected(mode="per_bank", multiplier=1, **timings):
+        return derive_dram_timing(
+            "hbm3", rate, io_bits=1024, device_population=population,
+            overrides={"refresh_mode": mode, "refresh_rate_multiplier": multiplier,
+                       "timings_ns": {"tREFI": interval, **timings}},
+        )
+
+    valid = selected(tRREFD=39 * clock)
+    level = MemoryLevel("dram", 24 * 2**30, rate, 1.0, technology="hbm3", dram_timing=valid)
+    assert valid["timings_ns"]["tREFI_bank_command"] == command_interval
+    assert dram_bandwidth(level)["ns_per_burst"]["refresh_command_fraction"] == pytest.approx(39 / 40)
+    match = r"tREFI_bank_command: must exceed .* to satisfy tRREFD"
+    with pytest.raises(ValueError, match=match):
+        selected(tRREFD=41 * clock)
+    with pytest.raises(ValueError, match=match):
+        selected(tRREFD=command_interval)
+    with pytest.raises(ValueError, match=match):
+        selected(tRREFD=39 * clock, tREFI_bank_command=38 * clock)
+    with pytest.raises(ValueError, match=match):
+        selected(multiplier=2, tRREFD=21 * clock)
+    assert selected(mode="all_bank", tRREFD=41 * clock)["refresh_mode"] == "all_bank"
+
+
+@pytest.mark.parametrize(("edge", "direction", "expected"), [
+    ("spacing", -inf, (1009, 20)), ("spacing", None, (1009, 20)), ("spacing", inf, (1009, 21)),
+    ("coverage", -inf, (960, 19)), ("coverage", None, (961, 19)), ("coverage", inf, (961, 19)),
+    ("command", -inf, (959, 19)), ("command", None, (960, 19)), ("command", inf, (960, 19)),
+])
+def test_jesd238a_refpb_clock_edges(edge, direction, expected):
+    population = {"component_density_gib": 16, "components_per_instance": 12, "channels_per_instance": 16}
+
+    def neighbor(value):
+        return value if direction is None else nextafter(value, direction)
+
+    def selected(**timings):
+        return derive_dram_timing(
+            "hbm3", 819.2e9, io_bits=1024, device_population=population,
+            overrides={"refresh_mode": "per_bank", "refresh_rate_multiplier": 2, "timings_ns": timings},
+        )
+
+    if edge == "spacing":
+        timings = {"tREFI": 1261.25, "tRREFD": neighbor(12.5)}
+    elif edge == "coverage":
+        timings = {"tREFI": neighbor(1201.25), "tRREFD": 11.875}
+    else:
+        timings = {"tREFI": 1201.25, "tREFI_bank_command": neighbor(25.0), "tRREFD": 11.875}
+    record = selected(**timings)
+    rotation = hbm3_refpb_rotation(record, record["timings_ns"], 2)
+    assert (rotation.rotation_clocks, rotation.spacing_clocks) == expected
+
+    if edge == "spacing" and direction == inf:
+        with pytest.raises(ValueError, match="leave a row-command clock"):
+            selected(tREFI=1201.25, tRREFD=timings["tRREFD"])
+    if edge == "coverage" and direction == -inf:
+        with pytest.raises(ValueError, match="leave a row-command clock"):
+            selected(tREFI=timings["tREFI"], tRREFD=12.5)
+
+
+def test_jesd238a_refpb_nominal_clocks_at_56g():
+    population = {"component_density_gib": 16, "components_per_instance": 12, "channels_per_instance": 16}
+    record = derive_dram_timing("hbm3", 716.8e9, io_bits=1024, device_population=population,
+                                overrides={"refresh_mode": "per_bank"})
+    rotation = hbm3_refpb_rotation(record, record["timings_ns"], 1)
+    assert (rotation.rotation_clocks, rotation.spacing_clocks) == (5460, 12)
+
+
+@pytest.mark.parametrize(("spacing_ns", "base_clocks", "reserved_clocks"), [
+    (12.5, 1923, 20), (20.00000001 * .625, 2019, 21), (nextafter(12.5, inf), 2019, 21),
+])
+def test_jesd238a_refpb_fractional_rotation_deadline_uses_whole_clocks(
+    spacing_ns, base_clocks, reserved_clocks,
+):
+    from noblewoods.dram_energy import refresh_power
+    from noblewoods.dram_temperature import apply_state
+
+    population = {"component_density_gib": 16, "components_per_instance": 12, "channels_per_instance": 16}
+    clock, rate, banks = .625, 819.2e9, 48
+
+    def selected(base_cycles, multiplier=1, spacing=12.5):
+        return derive_dram_timing(
+            "hbm3", rate, io_bits=1024, device_population=population,
+            overrides={"refresh_mode": "per_bank", "refresh_rate_multiplier": multiplier,
+                       "timings_ns": {"tREFI": base_cycles * clock, "tRREFD": spacing}},
+        )
+
+    with pytest.raises(ValueError, match=r"tREFI_bank_command: .*whole-clock rotation"):
+        selected(1921, 2)
+    level = MemoryLevel("dram", 24 * 2**30, rate, 1.0, technology="hbm3", dram_timing=selected(1921))
+    hot = {"refresh_rate_multiplier": 2, "timing_offsets_ns": {}}
+    assert apply_state(level, hot, static_enabled=False) is level
+    assert hot["status"] == "out of specification"
+    assert hot["attempted_refresh_command_interval_ns"] == pytest.approx(960.5 * clock / banks)
+    invalid = {**level.dram_timing, "refresh_rate_multiplier": 2}
+    with pytest.raises(DRAMTimingError, match="whole-clock rotation"):
+        dram_bandwidth(dataclasses.replace(level, dram_timing=invalid))
+
+    reference = selected(base_clocks, spacing=spacing_ns)
+    reference = {**reference, "temperature": {"nominal_refresh_w": 0.4, "source": "test rail power"}}
+    level = dataclasses.replace(level, dram_timing=reference)
+    hot = {"refresh_rate_multiplier": 2, "timing_offsets_ns": {}}
+    priced = apply_state(level, hot, static_enabled=True)
+    direct = selected(base_clocks, 2, spacing=spacing_ns)
+    assert priced.dram_timing["timings_ns"] == direct["timings_ns"]
+    assert priced.dram_timing["refresh_rate_multiplier"] == direct["refresh_rate_multiplier"]
+    service = dram_bandwidth(priced)
+    rotation_clocks = base_clocks // 2
+    rotation_ns = rotation_clocks * clock
+    assert hot["refresh_command_interval_ns"] == pytest.approx(rotation_ns / banks)
+    assert hot["refresh_command_fraction"] == pytest.approx(banks * reserved_clocks / rotation_clocks)
+    assert service["ns_per_burst"]["refresh_command_fraction"] == pytest.approx(hot["refresh_command_fraction"])
+    blocked = priced.dram_timing["timings_ns"]["tRFC_bank"] / rotation_ns
+    assert hot["refresh_blocked_fraction"] == pytest.approx(blocked)
+    assert service["refresh_blocked_fraction"] == pytest.approx(blocked)
+    energy = {"per_bank": {"banks_per_command": 1, "command_energy_pj": 100}}
+    assert refresh_power(priced.dram_timing, energy) == pytest.approx(32 * banks * 100e-3 / rotation_ns)
+    expected_power = 0.4 * base_clocks / rotation_clocks
+    assert hot["refresh_power_w"] == pytest.approx(expected_power)
+    assert hot["refresh_power_delta_w"] == pytest.approx(expected_power - 0.4)
+    assert priced.leakage_w == pytest.approx(level.leakage_w + expected_power - 0.4)
+
+
+@pytest.mark.parametrize("preset", [
+    "fabric_hbm", "fabric_hbm_in_package", "fabric_hbm_hybrid_cache", "fabric_speculative",
+])
+def test_installed_hbm3_array_timing(preset):
+    tier, = [level for level in load_hw(preset).memory if level.technology == "hbm3"]
+    record = tier.dram_timing
+    org, times = record["organization"], record["timings_ns"]
+    clock = 4 / 5.6
+    assert record["instance_capacity_bytes"] == 24 * 2**30
+    assert record["pin_rate_gbps"] == pytest.approx(5.6)
+    assert record["clock_ns"] == pytest.approx(clock)
+    assert (org["channels_per_instance"], org["pseudochannels_per_channel"]) == (16, 2)
+    assert (org["bits_per_pseudochannel"], org["banks_per_pseudochannel"], org["bank_groups"]) == (32, 48, 12)
+    assert record["refresh_mode"] == "all_bank"
+    assert (times["tRFC_all"], times["tRFC_bank"]) == pytest.approx((574 * clock, 280 * clock))
+    assert (times["tREFI"], times["tREFI_bank_command"]) == (3900, 81.25)
+    assert times["tRREFD"] == pytest.approx(12 * clock)
+    assert record["jesd238a_commands"]["max_open_row_refresh_intervals"] == 9
+    assert {"tRCDRD", "tRCDWR", "tRP", "tRAS"} <= set(record["jesd238a_commands"]["device_defined_minima"])
+    assert record["device_array_timing_budget"]
+    assert "tRP_all" not in times
+    assert not uses_temperature_profile(tier)
+    assert temperature_state("hbm3", 95)["status"] == "unqualified"
+
+
+def test_installed_lpddr5_array_timing():
+    tier, = [level for level in load_hw("fabric_edge").memory if level.technology == "lpddr5"]
+    record = tier.dram_timing
+    org, times = record["organization"], record["timings_ns"]
+    assert record["instance_capacity_bytes"] == 2 * 2**30
+    assert record["pin_rate_gbps"] == pytest.approx(6.4)
+    assert record["clock_ns"] == 1.25
+    assert (org["channels_per_instance"], org["bits_per_pseudochannel"]) == (1, 16)
+    assert (org["banks_per_pseudochannel"], org["bank_groups"], org["burst_bytes"]) == (16, 4, 32)
+    assert record["refresh_mode"] == "all_bank"
+    assert (times["tRCD_read"], times["tRCD_write"], times["tRAS"]) == (18.75, 18.75, 42.5)
+    assert (times["tRP"], times["tRP_all"], times["tRC"]) == (18.75, 21.25, 61.25)
+    assert (times["tRFC_all"], times["tRFC_bank"], times["tREFI"], times["tREFI_bank_command"]) == (280, 140, 3906, 488)
+    assert not record.get("device_array_timing_budget", False)
+    assert temperature_state("lpddr5", 85)["code"] == "01001"
+    hot = temperature_state("lpddr5", 105)
+    warm = apply_state(tier, hot, static_enabled=False).dram_timing
+    assert hot["code"] == "01111"
+    assert warm["refresh_mode"] == "all_bank"
+    assert warm["refresh_rate_multiplier"] == 8
+    assert hot["target_refresh_interval_ns"] == 488.25
+    charged = warm["timings_ns"]
+    assert (charged["tRCD_read"], charged["tRCD_write"], charged["tRAS"]) == (20, 20, 45)
+    assert (charged["tRP"], charged["tRP_all"], charged["tRC"]) == (20, 23.75, 65)
+    assert temperature_state("lpddr5", 106)["status"] == "out of specification"
+    with pytest.raises(ValueError, match="tRP_all"):
+        derive_dram_timing("lpddr5", 12.8e9, io_bits=16, instance_capacity_bytes=2 * 2**30,
+                           overrides={"timings_ns": {"tRP_all": 21}})
+
+
+@pytest.mark.parametrize(("group", "field", "value"), [
+    ("minimum_ns", "tRP_all", 20),
+    ("minimum_cycles", "tRP_all", 1),
+    ("minimum_ns", "tRCD_write", 7),
+])
+@pytest.mark.parametrize(("kind", "rated"), [("lpddr5", 12.8e9), ("lpddr5x", 17.066e9)])
+def test_lpddr_row_assertions_cannot_weaken_jedec_minima(kind, rated, group, field, value):
+    path = f"memory.fabric_timing.{kind}.{group}.{field}"
+    assertions = Assertions({"asserted": {path: {
+        "value": value, "source": "Device timing declaration", "scope": "memory.fabric_timing",
+    }}})
+    with compiling_defaults(assertions), pytest.raises(ValueError, match=path):
+        _tier(kind, rated, 16)
+    with pytest.raises(ValueError, match=field):
+        _tier(kind, rated, 16, overrides={"timings_ns": {field: value}})
+
+
+@pytest.mark.parametrize(("kind", "rated", "precharge_ck", "cycle_ck"), [
+    ("lpddr5", 12.8e9, 22, 58), ("lpddr5x", 17.066e9, 29, 76),
+])
+@pytest.mark.parametrize("authored_minima", [False, True])
+def test_hot_lpddr_row_timing_uses_authored_precharge(kind, rated, precharge_ck, cycle_ck, authored_minima):
+    times = {"tRP": 25, "tRP_all": 25}
+    if authored_minima:
+        assertions = Assertions({"asserted": {
+            f"memory.fabric_timing.{kind}.minimum_ns.{name}": {
+                "value": value, "source": "Device timing declaration", "scope": "memory.fabric_timing",
+            } for name, value in times.items()
+        }})
+        with compiling_defaults(assertions):
+            tier = _tier(kind, rated, 16)
+            with pytest.raises(ValueError, match="tRP_all"):
+                _tier(kind, rated, 16, overrides={"timings_ns": {"tRP_all": 24}})
+    else:
+        tier = _tier(kind, rated, 16, overrides={"timings_ns": times})
+    hot = temperature_state(kind, 105)
+    assert hot["code"] == "01111"
+    charged = apply_state(tier, hot, static_enabled=False).dram_timing["timings_ns"]
+    clock = tier.dram_timing["clock_ns"]
+    assert (charged["tRP"], charged["tRP_all"], charged["tRC"]) == pytest.approx(
+        (precharge_ck * clock, precharge_ck * clock, cycle_ck * clock)
+    )
+
+
+def test_selected_lpddr5x_row_timing_minima():
+    population = {"component_density_gib": 8, "components_per_instance": 1, "channels_per_instance": 1}
+    rated = 17.066e9
+    record = derive_dram_timing("lpddr5x", rated, io_bits=16, device_population=population)
+    tier = MemoryLevel("dram", 2**30, rated, 1.0, technology="lpddr5x", dram_timing=record)
+    fields = ("tRCD_read", "tRCD_write", "tRP", "tRP_all", "tRAS")
+    clock = record["clock_ns"]
+    assert tuple(record["timings_ns"][field] / clock for field in fields) == pytest.approx((20, 9, 20, 23, 45))
+    hot = apply_state(tier, temperature_state("lpddr5x", 105), static_enabled=False).dram_timing["timings_ns"]
+    assert tuple(hot[field] / clock for field in fields) == pytest.approx((22, 11, 22, 25, 47))
+
+
+def test_installed_bonded_dram_array_timing():
+    tier, = [level for level in load_hw("fabric_direct_dram").memory if level.technology == "sedram"]
+    record = tier.dram_timing
+    org, times = record["organization"], record["timings_ns"]
+    assert record["instance_capacity_bytes"] == 8 * 2**30
+    assert record["pin_rate_gbps"] == record["clock_ns"] == 1
+    assert (org["channels_per_instance"], org["bits_per_pseudochannel"]) == (128, 128)
+    assert (org["banks_per_pseudochannel"], org["modeled_rows_per_bank_from_capacity"]) == (1, 32768)
+    assert record["device_array_timing_budget"]
+    assert (times["tRCD_read"], times["tRCD_write"], times["tRAS"], times["tRP"]) == (20, 20, 40, 20)
+    assert times["tRFC_all"] == 60
+    assert times["tREFI"] == 32_000_000 / 32768
+    assert {"tRFC_bank", "tRP_all"}.isdisjoint(times)
+    assert not uses_temperature_profile(tier)
+
+
+def test_jesd238a_56g_commands_for_selected_hbm3_stack():
+    population = {"component_density_gib": 16, "components_per_instance": 12, "channels_per_instance": 16}
+
+    def selected(**timings):
+        return derive_dram_timing("hbm3", 716.8e9, io_bits=1024, device_population=population,
+                                  overrides={"timings_ns": timings})
+
+    record = selected()
+    clock = 4 / 5.6
+    times = record["timings_ns"]
+    assert record["clock_ns"] == pytest.approx(clock)
+    assert record["burst_ns"] == pytest.approx(2 * clock)
+    assert record["activates_per_tFAW"] == 4
+    assert times["tCCD_S"] == pytest.approx(4 * clock)
+    assert times["tCCD_L"] == pytest.approx(4 * clock)
+    assert times["tCCD_write_S"] == pytest.approx(2 * clock)
+    assert times["tPPD"] == pytest.approx(2 * clock)
+    assert times["tRTW"] == pytest.approx(24 * clock)
+    assert times["tREFI"] == 3900
+    assert times["tRFC_all"] >= 410
+    assert record["device_array_timing_budget"]
+    commands = record["jesd238a_commands"]
+    assert commands["clock_ns"] == pytest.approx(clock)
+    assert commands["read_row_close"] == "RDA"
+    assert {"tRCDRD", "tRTP"} <= set(commands["device_defined_minima"])
+    assert selected(tCL=29 * clock)["timings_ns"]["tRTW"] == pytest.approx(25 * clock)
+    with pytest.raises(ValueError, match="tRTW"):
+        selected(tRTW=23 * clock)
+    with pytest.raises(ValueError, match="tCCD_S"):
+        selected(tCCD_S=3 * clock)
+    with pytest.raises(ValueError, match="tREFI"):
+        selected(tREFI=4000)
+
+    def addressed(timing, extent):
+        tier = MemoryLevel("dram", 24 * 2**30, 716.8e9, 1.0, technology="hbm3", dram_timing=timing)
+        return addressed_bandwidth(tier, (extent,))
+
+    burst = record["organization"]["burst_bytes"]
+    read = AddressedExtent(0, 0, 5 * burst, 0)
+    read_service = addressed(record, read)
+    assert read_service["addressed_activations"] == 1
+    assert read_service["addressed_precharges"] == 0
+    late_read = addressed(selected(tRTP=15 * clock), read)
+    assert late_read["effective_bytes_per_s"] < read_service["effective_bytes_per_s"]
+
+    write = AddressedExtent(0, 0, 0, burst)
+    rounded = selected(tWR=50.2 * clock, tRP=28.2 * clock)
+    assert rounded["timings_ns"]["tWR"] == pytest.approx(51 * clock)
+    assert rounded["timings_ns"]["tRP"] == pytest.approx(29 * clock)
+    write_service = addressed(rounded, write)
+    assert write_service["addressed_precharges"] == 1
+    assert write_service["effective_bytes_per_s"] < addressed(record, write)["effective_bytes_per_s"]
+
+
+def test_jesd238a_read_to_write_uses_table_92_input_offset_at_64g():
+    population = {"component_density_gib": 16, "components_per_instance": 12, "channels_per_instance": 16}
+    record = derive_dram_timing("hbm3", 819.2e9, io_bits=1024, device_population=population)
+    clock = 4 / 6.4
+    assert record["timings_ns"]["tRTW"] == pytest.approx(25 * clock)
+    with pytest.raises(ValueError, match="tRTW"):
+        derive_dram_timing("hbm3", 819.2e9, io_bits=1024, device_population=population,
+                           overrides={"timings_ns": {"tRTW": 24 * clock}})
+
+
+def test_jesd238a_finite_precharge_spacing_counts_write_rows():
+    population = {"component_density_gib": 16, "components_per_instance": 12, "channels_per_instance": 16}
+    clock = 4 / 5.6
+    rate = 716.8e9
+
+    def mixed_service(precharge_cycles, write_rows):
+        record = derive_dram_timing(
+            "hbm3", rate, io_bits=1024, device_population=population,
+            overrides={"timings_ns": {"tPPD": precharge_cycles * clock}},
+        )
+        org = record["organization"]
+        channels = org["pseudochannels_per_instance"]
+        burst = org["burst_bytes"]
+        read_page = channels * org["page_bytes"]
+        write_row = channels * burst
+        level = MemoryLevel("dram", 24 * 2**30, rate, 1.0, technology="hbm3", dram_timing=record)
+        traffic = (DirectionBytes(read_page, 0),) + (DirectionBytes(0, write_row),) * write_rows
+        return dram_bandwidth(level, stream_allocations=traffic)
+
+    # One full read row and two one-burst write rows give two explicit PREs per pseudochannel.
+    nominal = mixed_service(2, 2)
+    stressed = mixed_service(256, 2)
+    terms = stressed["ns_per_burst"]
+    assert terms["bursts_per_row_run"] > 1
+    assert terms["activation spacing"] == pytest.approx(
+        2 * 256 * clock * stressed["organization"]["pseudochannels_per_channel"]
+        / (3 * terms["bursts_per_row_run"])
+    )
+    assert stressed["effective_bytes_per_s"] < nominal["effective_bytes_per_s"]
+    assert mixed_service(256, 0)["effective_bytes_per_s"] == mixed_service(2, 0)["effective_bytes_per_s"]
+
+
+def test_jesd238a_addressed_write_recovery_uses_device_burst_at_reduced_width():
+    population = {"component_density_gib": 16, "components_per_instance": 12, "channels_per_instance": 16}
+    clock = 4 / 5.6
+
+    def service(active_width, rate):
+        record = derive_dram_timing(
+            "hbm3", rate, io_bits=1024, active_io_bits=active_width, device_population=population,
+            overrides={"timings_ns": {"tWR": 50.2 * clock}},
+        )
+        tier = MemoryLevel("dram", 24 * 2**30, rate, 1.0, technology="hbm3", dram_timing=record)
+        burst = record["organization"]["burst_bytes"]
+        result = addressed_bandwidth(tier, (AddressedExtent(0, 0, 0, burst),))
+        timing = record["timings_ns"]
+        write_row_ns = timing["tRCD_write"] + timing["tCWL"] + 2 * clock + 51 * clock + timing["tRP"]
+        assert result["ns_per_burst"]["DQ burst"] == pytest.approx(2 * clock)
+        assert result["ns_per_burst"]["bank_row_write_ns"] == pytest.approx(write_row_ns)
+        assert burst / result["effective_bytes_per_s"] == pytest.approx(
+            write_row_ns / (1 - result["refresh_blocked_fraction"]) * 1e-9, rel=1e-9, abs=0
+        )
+        return result
+
+    full = service(1024, 716.8e9)
+    reduced = service(256, 179.2e9)
+    assert reduced["installed_pseudochannels"] * 4 == full["installed_pseudochannels"]
+    assert reduced["effective_bytes_per_s"] == pytest.approx(full["effective_bytes_per_s"])
+
+
+@pytest.mark.parametrize("rate_scale, expected_cycles", [(1, 19), (0.25, 15)])
+def test_jesd238a_write_to_read_uses_physical_burst_and_reserved_slot(rate_scale, expected_cycles):
+    population = {"component_density_gib": 16, "components_per_instance": 12, "channels_per_instance": 16}
+    rated = 716.8e9
+    clock = 4 / 5.6
+
+    def service(write_to_read_cycles, read_fraction=0.5):
+        timing = derive_dram_timing(
+            "hbm3", rated, io_bits=1024, device_population=population,
+            overrides={"read_write_run_bursts": 1, "timings_ns": {"tWTR_S": write_to_read_cycles * clock}},
+        )
+        tier = MemoryLevel("dram", 24 * 2**30, rated * rate_scale, 1.0, technology="hbm3", dram_timing=timing)
+        return dram_bandwidth(tier, read_fraction=read_fraction)
+
+    nominal = service(7.2)
+    delayed = service(12)
+    assert nominal["timings_ns"]["tWTR_S"] == pytest.approx(8 * clock)
+    # The full-rate slot is 3 CK. RD->WR occupies 6 CK between burst
+    # starts, and WR->RD occupies 2 + 8 + 28 CK. At quarter rate the
+    # slot is 8 CK, covering the whole RD->WR gap. Each pair takes two bursts.
+    assert nominal["ns_per_burst"]["DQ turnaround"] == pytest.approx(expected_cycles * clock)
+    assert delayed["ns_per_burst"]["DQ turnaround"] == pytest.approx((expected_cycles + 2) * clock)
+    assert delayed["effective_bytes_per_s"] < nominal["effective_bytes_per_s"]
+    assert service(12, 1)["effective_bytes_per_s"] == service(7.2, 1)["effective_bytes_per_s"]
+
+
 def test_selected_hbm3e_faw_budget_changes_busy_channel_service():
     from noblewoods.default_assumptions import collect_defaults
 
@@ -192,6 +737,20 @@ def test_finite_contiguous_kv_append_uses_partial_rows_and_channels():
     assert writes["ns_per_burst"]["DQ burst"] == saturated_write["ns_per_burst"]["DQ burst"]
 
 
+def test_mixed_stream_allocations_round_each_direction_before_combining():
+    tier = _tier("hbm3", 819.2e9, 1024)
+    burst = tier.dram_timing["organization"]["burst_bytes"]
+    stripe = tier.channel_interleave_bytes
+    allocations = (DirectionBytes(stripe + 1, 1), DirectionBytes(1, stripe + 1))
+
+    result = dram_bandwidth(tier, stream_allocations=allocations)
+
+    assert result["active_pseudochannels"] == 2
+    assert result["wire_read_bytes"] == stripe + 2 * burst
+    assert result["wire_write_bytes"] == stripe + 2 * burst
+    assert result["payload_fraction"] == (stripe + 2) / (stripe + 2 * burst)
+
+
 def test_random_payload_rounds_once_and_report_uses_physical_bytes():
     tier = _tier("ddr5", 25.6e9, 32)
     table = Tensor("embedding", "embedding_table", 4096, "int8")
@@ -227,6 +786,8 @@ def test_a_single_gather_does_not_occupy_an_entire_hbm_stack():
         "effective_bytes_per_s"] / one_row["installed_pseudochannels"]
 
 
+# The preset leaves direct DRAM energy unknown; the reconciliation needs explicit numeric inputs.
+@pytest.mark.usefixtures("characterized_test_fabric")
 def test_finite_gather_charges_second_chunk_on_a_single_bank_channel():
     hw = load_hw("fabric_direct_dram")
     tier = hw.memory[-1]
@@ -252,6 +813,8 @@ def test_finite_gather_charges_second_chunk_on_a_single_bank_channel():
     assert array_energy == pytest.approx(data_energy + (channels + 1) * tier.activation_energy_pj_per_page)
 
 
+# The preset leaves direct DRAM energy unknown; the reconciliation needs explicit numeric inputs.
+@pytest.mark.usefixtures("characterized_test_fabric")
 @pytest.mark.parametrize("allocations", [1, 2])
 def test_independent_partial_gathers_reconcile_payload_bursts_and_activations(allocations):
     hw = load_hw("fabric_direct_dram")

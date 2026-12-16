@@ -18,7 +18,7 @@ this page. Nothing on this page was typed by hand.
 <!-- generated:configurations -->
 | Configuration | File | What it shows |
 | --- | --- | --- |
-| `hbm_decode` | [hbm_decode.yaml](../examples/design/hbm_decode.yaml) | Lateral HBM on an interposer, one shared clock |
+| `hbm_decode` | [hbm_decode.yaml](../examples/design/hbm_decode.yaml) | Lateral HBM on an interposer |
 | `staged_hbm_decode` | [staged_hbm_decode.yaml](../examples/design/staged_hbm_decode.yaml) | HBM with a reserved bank-local staging SRAM |
 | `direct_dram_decode` | [direct_dram_decode.yaml](../examples/design/direct_dram_decode.yaml) | DRAM bonded directly to the logic die |
 | `carrier_hbm_decode` | [carrier_hbm_decode.yaml](../examples/design/carrier_hbm_decode.yaml) | HBM and SRAM on an active bonded carrier |
@@ -45,14 +45,16 @@ scopes. Each scope takes the times of the scope inside it as fixed durations:
 The configurations above reveal three facts. Each one follows from the code
 and appears in the generated numbers:
 
-1. **Clock-crossing handoffs dominate the step whenever clock domains are
-   independent.** `_kernel_terms` adds each crossing's word-handoff service
-   *after* the overlapped maximum, rather than overlapping it with the
-   transfer the crossing carries. Each crossing is priced as an unpipelined
-   toggle handshake (`clock_domains.Bridge.seconds`). `hbm_decode` declares
-   one shared clock, so it has no crossings, and it is the only reference
-   design where this term is absent. The composition table below shows the
-   effect.
+1. **Clock-crossing handoffs are the largest attributed term whenever memory
+   is clocked apart from logic.** `_kernel_terms` adds each crossing's
+   word-handoff service *after* the overlapped maximum, rather than
+   overlapping it with the transfer the crossing carries. Each crossing's
+   word service comes from `clock_domains.Bridge.seconds`. Seven of these
+   configurations clock their memory separately from their logic, and the
+   handoffs take 29% to 51% of their step. `transformer_training` and
+   `sram_mesh_decode` declare their compute and on-die SRAM in one clock
+   domain (`core`), so they have no crossings. The composition table below
+   shows the effect.
 2. **Kernels of one rank never overlap in time in these designs.** The kernel
    list schedule lets two kernels run at once only when their units declare
    `concurrent_with`. No reference design declares it, so every kernel waits
@@ -65,23 +67,25 @@ and appears in the generated numbers:
 
 ![Step composition](figures/scheduling/step_composition.png)
 
-*Takeaway: in every design with independent clocks, most of the step is
-handshake time added after the overlapped core.*
+*Takeaway: in every design whose memory runs on its own clock, handshake time
+added after the overlapped core is the largest share of the step that the
+timeline attributes to a term. Up to half of some steps comes from kernels the
+timeline does not rebuild on lanes, so those shares are not attributed.*
 
 <!-- generated:composition -->
 | Configuration | Kernel timeline | Step | Kernels rebuilt on lanes | overlapped core: max(compute, memory, links) | serial core: compute + transfers | causal memory completion beyond service | clock-crossing handoffs added after the core | serial remainder (link-limited streams) | floors | kernels not rebuilt on lanes | between kernels (launch, waits) | Kernel pairs overlapping in time |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `hbm_decode` | whole step | 1.16 ms | 1714/1714 | 38.3% | 50.0% | 6.9% | 0.0% | 4.7% | 0.0% | 0.0% | 0.0% | 0 |
-| `staged_hbm_decode` | whole step | 31.3 ms | 1714/1714 | 1.2% | 2.4% | 0.1% | 96.1% | 0.2% | 0.0% | 0.0% | 0.0% | 0 |
-| `direct_dram_decode` | whole step | 24 ms | 1714/1714 | 2.3% | 1.9% | 0.0% | 95.4% | 0.2% | 0.0% | 0.0% | 0.0% | 0 |
-| `carrier_hbm_decode` | whole step | 34.8 ms | 1714/1714 | 1.1% | 1.7% | 0.1% | 97.0% | 0.2% | 0.0% | 0.0% | 0.0% | 0 |
-| `package_scaleup_decode` | whole step | 27.4 ms | 1714/1714 | 1.6% | 2.1% | 0.1% | 96.0% | 0.2% | 0.0% | 0.0% | 0.0% | 0 |
-| `lpddr_prefill` | whole step | 755 ms | 1714/1714 | 2.0% | 4.4% | 0.0% | 93.5% | 0.1% | 0.0% | 0.0% | 0.0% | 0 |
-| `transformer_training` | whole step | 29.4 ms | 212/212 | 6.8% | 0.0% | 0.0% | 93.2% | 0.0% | 0.0% | 0.0% | 0.0% | 0 |
-| `layer_pipeline_decode` | stage 0 | 13.1 ms | 175/175 | 1.3% | 2.8% | 0.0% | 95.5% | 0.3% | 0.0% | 0.0% | 0.0% | 0 |
-| `layer_pipeline_decode` | stage 1 | 28.2 ms | 3448/3448 | 2.0% | 1.3% | 0.1% | 96.5% | 0.2% | 0.0% | 0.0% | 0.0% | 0 |
-| `sram_mesh_decode` | stage 0 | 24 µs | 28/28 | 14.0% | 11.4% | 0.4% | 72.8% | 1.4% | 0.0% | 0.0% | 0.0% | 0 |
-| `sram_mesh_decode` | stage 1 | 609 µs | 441/441 | 14.5% | 0.4% | 0.4% | 84.6% | 0.1% | 0.0% | 0.0% | 0.0% | 0 |
+| `hbm_decode` | whole step | 3.54 ms | 1307/1714 | 6.9% | 22.4% | 0.2% | 32.8% | 1.5% | 0.0% | 36.2% | 0.0% | 0 |
+| `staged_hbm_decode` | whole step | 4.68 ms | 66/1714 | 2.9% | 16.9% | 0.1% | 41.6% | 1.2% | 0.0% | 37.4% | 0.0% | 0 |
+| `direct_dram_decode` | whole step | 2.94 ms | 1403/1714 | 12.0% | 23.7% | 0.0% | 31.7% | 1.9% | 0.0% | 30.7% | 0.0% | 0 |
+| `carrier_hbm_decode` | whole step | 4.7 ms | 66/1714 | 2.8% | 17.1% | 0.1% | 51.2% | 1.2% | 0.0% | 27.7% | 0.0% | 0 |
+| `package_scaleup_decode` | whole step | 3.38 ms | 1307/1714 | 5.2% | 23.5% | 0.2% | 34.3% | 1.6% | 0.0% | 35.1% | 0.0% | 0 |
+| `lpddr_prefill` | whole step | 158 ms | 66/1714 | 0.4% | 31.8% | 0.0% | 43.7% | 0.3% | 0.0% | 23.8% | 0.0% | 0 |
+| `transformer_training` | whole step | 5.9 ms | 212/212 | 100.0% | 0.0% | 0.0% | 0.0% | 0.0% | 0.0% | 0.0% | 0.0% | 0 |
+| `layer_pipeline_decode` | stage 0 | 1.32 ms | 86/175 | 0.2% | 31.7% | 0.0% | 45.4% | 3.3% | 0.0% | 19.3% | 0.0% | 0 |
+| `layer_pipeline_decode` | stage 1 | 2.32 ms | 838/3448 | 0.6% | 18.1% | 0.0% | 29.4% | 1.9% | 0.0% | 49.9% | 0.0% | 0 |
+| `sram_mesh_decode` | stage 0 | 62.8 µs | 28/28 | 93.0% | 6.3% | 0.2% | 0.0% | 0.5% | 0.0% | 0.0% | 0.0% | 0 |
+| `sram_mesh_decode` | stage 1 | 359 µs | 441/441 | 98.1% | 1.1% | 0.7% | 0.0% | 0.1% | 0.0% | 0.0% | 0.0% | 0 |
 <!-- end generated:composition -->
 
 The columns are shares of the evaluated step. Each kernel's reported time is
@@ -137,23 +141,31 @@ Three adjustments follow, in this order:
 
 1. **Causal completion** (Section 2) can only raise $t$. The excess is
    reported as the `memory_completion` term.
-2. **Clock-crossing handoffs** are added:
-   $t \mathrel{+}= \sum_{\text{pairs}} \lceil \text{words}/\text{parallel} \rceil\cdot 3\,(T_a+T_b)$.
-   Here $T_a$ and $T_b$ are the two clock periods (`clock_domains.charges`,
-   `Bridge.seconds`). Wafer-stitch transfers are added the same way.
+2. **Clock-crossing handoffs** are added (`clock_domains.charges`,
+   `clock_domains.fifo_stream_times`, `Bridge.seconds`). Control words use a
+   four-phase handshake: each word group costs
+   $6\,(T_a+T_b)$, six periods per side, with $T_a$ and $T_b$ the two clock
+   periods. Payload uses the pipelined FIFO: one word group per period of the
+   slower clock, divided by the sampled saturation factor, after a fill
+   latency of $3.5$ periods of the receiving clock. Wafer-stitch transfers are
+   added the same way.
 3. **Floors and fixed costs**: stack floors and `min_kernel` replace $t$ when
    they are larger. `kernel_fixed` and `hardware_issue` are added.
 
-The handoff rule is the important one. A crossing is modelled as a
-two-flop synchronizer handshake with no pipelining: a word group crosses only
-after three edges of each clock (`_HANDOFF_CYCLES = 2 + 1`). Its service is
-then added in series to the kernel. It does not overlap the memory stream
-whose words it carries. [Clock domains](backends/CLOCK_DOMAINS.md) states
-this as the conservative choice. The step-composition figure shows what it
-costs. A pipelined dual-clock FIFO, such as Cummings' gray-pointer design,
-would instead stream one word per cycle after its synchronizer latency. That
-style is being added as an opt-in crossing. Once it lands, both styles will be
-added to these timelines.
+The handoff rule is the important one. The default crossing is a PULP
+`cdc_fifo_gray` dual-clock FIFO with a destination spill register (Gray
+pointers through two synchronizer stages). A design can choose
+`clock_domains.crossing: four_phase_handshake` instead, and control
+transfers always use the handshake. The handshake has no pipelining:
+assertion and release of request and acknowledgement each cross two
+synchronizer stages and a receiving decision edge on both sides
+(`_HANDOFF_CYCLES = 2 * (2 + 1)`), and its service is added in series to
+the kernel. A FIFO stream that rides a memory or link carrier shares that
+carrier's window: only its fill and the part of its service that exceeds the
+carrier's own service are added. A FIFO path with no carrier, such as a
+direct operand or result path, pays its fill and every group after the
+first. [Clock domains](backends/CLOCK_DOMAINS.md) gives the sources and
+limits of both styles. The step-composition figure shows what they cost.
 
 ## 2. Overlapping compute with the KV and weight fetch
 
@@ -368,8 +380,8 @@ backward.
 <!-- generated:pipelines -->
 | Configuration | Schedule | Microbatches | Step | First microbatch | Bubble factor | Stage idle fraction | Stage busy (each stage) | Fabric busy |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: |
-| `layer_pipeline_decode` | forward | 2 | 69.5 ms | 41.3 ms | 1.233 | 0.406 | 37.7%, 81.1% | 0.03% |
-| `sram_mesh_decode` | forward | 1 | 633 µs | 633 µs | 1.039 | 0.500 | 3.8%, 96.2% | 11.44% |
+| `layer_pipeline_decode` | forward | 2 | 5.96 ms | 3.64 ms | 1.285 | 0.389 | 44.4%, 77.8% | 0.39% |
+| `sram_mesh_decode` | forward | 1 | 422 µs | 422 µs | 1.110 | 0.499 | 14.9%, 85.4% | 90.05% |
 <!-- end generated:pipelines -->
 
 `layer_pipeline_decode` is the four-rank pipeline: two stages, each a

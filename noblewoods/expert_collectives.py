@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import math
 
 from noblewoods.backends.builtin import default_dims
-from noblewoods.clock_domains import charges, link_handoffs
+from noblewoods.clock_domains import link_handoff_charges, link_handoffs
 from noblewoods.evaluate import BITS_PER_BYTE, NS, PJ, US, resolved_interconnect
 from noblewoods.expert_network_inputs import SwitchForwarding, exchange_inputs
 from noblewoods.ir import RankExchange
@@ -262,7 +262,8 @@ class ExpertFabric:
         forwarded = Counter()
         switch_fabrics = {}
         wire_latency = path_latency = 0.0
-        crossings = defaultdict(Counter)
+        crossings = []
+        flights = {}
         clocked = bool(self.hardware.meta.get("_clock_bridges"))
         # Each remote route crosses the shared controller path at both ranks.
         delivery_delay = (2 * (self.delivery.latency_ns or 0.0) * NS
@@ -278,8 +279,9 @@ class ExpertFabric:
             if clocked:
                 first = self.interconnects[path[0][0]].link
                 last = self.interconnects[path[-1][0]].link
-                crossings[src].update(link_handoffs(self.hardware, first, outgoing=amount))
-                crossings[dst].update(link_handoffs(self.hardware, last, incoming=amount))
+                launch = link_handoffs(self.hardware, first, outgoing=amount, directed=True)
+                capture = link_handoffs(self.hardware, last, incoming=amount, directed=True)
+                crossings.append((src, launch, dst, capture, amount))
             load.update({edge: amount for edge in path})
             switches = self._switches_on(path)
             switch_fabrics.update(switches)
@@ -289,7 +291,10 @@ class ExpertFabric:
                 forwarding = math.fsum(self.switches[name].latency_ns * NS for name in switches.values())
                 wire_delay = propagation + forwarding
                 wire_latency = max(wire_latency, wire_delay)
-                path_latency = max(path_latency, wire_delay + delivery_delay)
+                flight = wire_delay + delivery_delay
+                path_latency = max(path_latency, flight)
+                if clocked:
+                    flights[src, dst] = flight
 
         link_s = max((self._serialization(name, amount, self._edge_bandwidth(name))
                       for (name, _, _), amount in load.items()), default=float())
@@ -340,12 +345,14 @@ class ExpertFabric:
         if delivery_service > service:
             binding = "on-die delivery"
         if crossings:
-            crossing_service = float()
-            for rank, work in crossings.items():
-                priced = charges(self.hardware, work)
-                time = sum(seconds for seconds, _ in priced.values())
-                cost = sum(energy for _, energy in priced.values())
-                crossing_service = max(crossing_service, time)
+            window = {}
+            for src, _, dst, _, _ in crossings:
+                elapsed = active_seconds + flights.get((src, dst), 0.0)
+                window[src, dst] = (elapsed, active_seconds, elapsed)
+            delays, by_rank, fifo_bound = link_handoff_charges(self.hardware, crossings, window, serial_by_rank=True)
+            crossing_service = sum(delays.values())
+            for rank, components in by_rank.items():
+                cost = sum(components.values())
                 if cost:
                     delivery_energy[rank] = delivery_energy.get(rank, float()) + cost
                     endpoint_lower[rank] += cost
@@ -353,7 +360,7 @@ class ExpertFabric:
             if crossing_service:
                 active_seconds += crossing_service
                 delivery_service += crossing_service
-                if crossing_service >= service:
+                if fifo_bound or crossing_service >= service:
                     binding = "clock handoff"
         return ExchangeCost(active_seconds + path_latency, dict(load), dict(energy),
                             dict(switch_energy), dict(endpoint_lower), dict(endpoint_upper), dict(undivided),

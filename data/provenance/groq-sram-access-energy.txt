@@ -1,0 +1,2 @@
+Section Groq LPU scales largely in space as an assembly line
+Lowest SRAM power (0.3 pJ/bit for R/W)

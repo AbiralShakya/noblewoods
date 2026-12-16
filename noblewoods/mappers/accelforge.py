@@ -135,7 +135,13 @@ def _native_mapping_workers():
     return parallel_config(prefer="threads")
 
 
-@lru_cache
+# Unpriced tile action counts depend only on the tile geometry. Thermal repricing and clock
+# trials request the same few hundred tiles in the same order, which a 128-entry LRU evicts
+# before reuse; hold enough geometries to cover a whole design evaluation.
+_NATIVE_TILE_CACHE = 4096
+
+
+@lru_cache(maxsize=_NATIVE_TILE_CACHE)
 def _run_tree(tree):
     from accelforge.model.main import InvalidMappingError
 
@@ -345,7 +351,7 @@ class _Gemm:
         edges_by_panel = {}
         panel_count, loads = 0, 0
         input_bytes = 0.0
-        fill = unit.array_edge_cycles(sum(unit.shape) - 2)
+        fill = unit.fill_drain_cycles(op.compute_fmt)
         load = math.ceil(self.rows / (unit.weight_load_rows_per_cycle or 1))
         for m, m_repeats in _tile_sizes(op.m, tile_rows):
             for n, n_repeats in _tile_sizes(op.n, tile_cols):
@@ -521,6 +527,11 @@ class AccelForgeMapper:
         if bind_attention(ops) is not None:
             norm, vector = next((op, unit) for op, unit in zip(ops, units) if op.softmax_reduction is not None)
             work_fmt = norm.softmax_reduction.working_fmt or norm.compute_fmt
+            if vector.vector_instructions:
+                from noblewoods.vector import expand
+
+                expand(replace(norm, compute_fmt=work_fmt), vector)
+                return "attention", None
             if all(class_value(vector.vector_rates, cls, work_fmt) for cls in norm.vector_ops):
                 return "attention", None
             return None, "the complete key reduction requires rates on one vector unit"

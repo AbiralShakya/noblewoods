@@ -1,0 +1,47 @@
+{
+  "format": "noblewoods.physical_receipt/1",
+  "scope": "NVIDIA A100 80GB SXM",
+  "procedure": "Count one payload DQ lane per bit of the published interface width.",
+  "producer": {
+    "path": "data/provenance/nvidia-commercial/a100/ratio.py",
+    "sha256": "05a323bf5f639d9ac17892d9814ad9fd20c2e6dbd5614109cca7374761865497",
+    "entrypoint": "scaled_ratio"
+  },
+  "inputs": {
+    "value": {
+      "path": "data/provenance/nvidia-commercial/a100/inputs.txt",
+      "sha256": "2496181def2b019ddcb71fd6dedfcb065e191ee1ca734bf60f0ba9904069a995",
+      "selector": "/a100_width/dq"
+    },
+    "factor": {
+      "path": "data/provenance/nvidia-commercial/a100/inputs.txt",
+      "sha256": "2496181def2b019ddcb71fd6dedfcb065e191ee1ca734bf60f0ba9904069a995",
+      "selector": "/units/one"
+    },
+    "scale": {
+      "path": "data/provenance/nvidia-commercial/a100/inputs.txt",
+      "sha256": "2496181def2b019ddcb71fd6dedfcb065e191ee1ca734bf60f0ba9904069a995",
+      "selector": "/units/one"
+    },
+    "divisor": {
+      "path": "data/provenance/nvidia-commercial/a100/inputs.txt",
+      "sha256": "2496181def2b019ddcb71fd6dedfcb065e191ee1ca734bf60f0ba9904069a995",
+      "selector": "/units/one"
+    }
+  },
+  "output": {
+    "path": "data/provenance/nvidia-commercial/a100/a100-dq-value.txt",
+    "sha256": "4b7c3713dffac91b0cd13128573a7ff188f94b0794e6b2abe5e02f46d9cea58e"
+  },
+  "tools": [
+    {
+      "name": "CPython",
+      "version": "3.13.18",
+      "license": "PSF License",
+      "identity": {
+        "path": "data/provenance/nvidia-commercial/a100/python-identity.txt",
+        "sha256": "c42938e1fb6c6c41b0a05311d07c974d4a460751053c8d5341c069142f7c3938"
+      }
+    }
+  ]
+}

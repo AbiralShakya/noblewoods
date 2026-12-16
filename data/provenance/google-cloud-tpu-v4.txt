@@ -1,0 +1,10 @@
+TPU v4
+Publisher: Google Cloud
+Source: https://docs.cloud.google.com/tpu/docs/v4
+Revision: Last updated 2026-12-03 UTC
+License: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Excerpt: selected source lines with whitespace and table layout normalized.
+
+Section System architecture
+TPU Pod size | 4096 chips
+Peak compute per chip | 275 teraflops (bf16 or int8)

@@ -1,16 +1,24 @@
 """Load user-specified hardware rates into the common evaluator model."""
 
 from dataclasses import replace
-from math import isclose, isfinite
+from math import isclose
 
 from noblewoods.default_assumptions import default_scope
+from noblewoods.dram_energy import close_dq_gap, dq_energy, install_array_energy
 from noblewoods.dram_timing import (configured_pseudochannels, controller_data_port_ns, controller_port_ns,
-                                    derive_dram_timing, dram_bandwidth, qualify_device_record)
+                                    derive_dram_timing, dram_bandwidth, is_dram_attachment, qualify_device_record)
 from noblewoods.evaluate import BITS_PER_BYTE, HZ_PER_GHZ
-from noblewoods.mappers.base import EvaluationError, MATRIX_KINDS, level_bandwidth, level_capacity, link_path
+from noblewoods.mappers.base import (EvaluationError, MATRIX_KINDS, installed_level_bandwidth,
+                                    level_bandwidth, level_capacity, link_path)
 from noblewoods.rate_schema import (MEMORY_FIELDS, _RATE_UNITS, citation, normalized_fields,
                                     validate_link_energy, validate_rate_input)
+from noblewoods.routed_compute import bind_compute
 from noblewoods.spec import _hardware_from_rates
+
+
+def _indexed_efficiency_scope(record):
+    evidence = record.get("evidence", {}).get("random_access_efficiency", {})
+    return {"random_access_efficiency_row_bytes": evidence["row_bytes"]} if "row_bytes" in evidence else {}
 
 
 def _derive_memory(hw, level, record, product):
@@ -68,23 +76,111 @@ def _derive_memory(hw, level, record, product):
     return replace(level, dram_timing=timing)
 
 
+_DYNAMIC_ENERGY = ("energy_pj_per_bit", "write_energy_pj_per_bit", "activation_energy_pj_per_page")
+_ARRAY_IDLE_TIMING = ("array_refresh_energy", "array_standby", "partial_array_refresh", "published_refresh_source",
+                      "estimated_array_standby_w_per_instance")
+_TERM_QUANTITIES = {"dynamic": ("read_pj_per_dq_bit", "write_pj_per_dq_bit", "activation_precharge_pj_per_page"),
+                    "idle": ("standby_w_per_instance", "refresh_w_per_instance")}
+_TERM_GAPS = {"dynamic": ("read", "write", "act_pre"), "idle": ("refresh", "standby")}
+
+
+def _keep_authored_terms(level, energy, detail, record, *, package_idle=False):
+    """Let authored or asserted device energy replace the matching default terms, so each is counted once."""
+    timing = level.dram_timing
+    authored = {}
+    if level.io_included or level.drives_link or any(record.get(key) is not None for key in _DYNAMIC_ENERGY):
+        # An authored access price, or one that already includes the serial I/O, covers transfer and page work.
+        for key in (*_DYNAMIC_ENERGY, "activation_page_bytes", "io_included"):
+            energy.pop(key, None)
+        timing.pop("array_energy_requires_act_pre", None)
+        authored["dynamic"] = [key for key in _DYNAMIC_ENERGY if record.get(key) is not None] or ["io_included"]
+    if package_idle or record.get("leakage_w") is not None:
+        energy.pop("leakage_w", None)
+        for key in _ARRAY_IDLE_TIMING:
+            timing.pop(key, None)
+        detail.update(refresh_commands={}, standby=None)
+        authored["idle"] = ["package.static_power_w"] if package_idle else ["leakage_w"]
+    path = f"memory.{level.name}.dram_circuit"
+    for group, fields in authored.items():
+        paths = [field if field.startswith("package.") else f"memory.{level.name}.{field}" for field in fields]
+        authored[group] = paths
+        label = "replaced by authored " + ", ".join(paths)
+        for quantity in _TERM_QUANTITIES[group]:
+            detail["quantities"][quantity] = {"status": "authored", "label": label, "value": None}
+            detail[quantity] = None
+        detail["missing"] = [entry for entry in detail["missing"]
+                             if not any(entry == f"{path}.{suffix}" or entry.startswith(f"{path}.{suffix}.")
+                                        for suffix in _TERM_GAPS[group])]
+    if authored:
+        detail["authored_terms"] = authored
+
+
+def _estimated_fields(energy, detail):
+    quantities = detail["quantities"]
+    fields = {key for quantity, key in zip(_TERM_QUANTITIES["dynamic"], _DYNAMIC_ENERGY)
+              if energy.get(key) is not None and quantities[quantity].get("basis") == "estimate"}
+    if energy.get("leakage_w") is not None and any(
+            quantities[quantity].get("basis") == "estimate" for quantity in _TERM_QUANTITIES["idle"]):
+        fields.add("leakage_w")
+    return sorted(fields)
+
+
+def _install_rated_dram_energy(level, record, links, assertions, *, asserted_circuit=True, package_idle=False):
+    """Price the command-addressed array from an asserted circuit or, by default, from labeled estimates."""
+    path = f"memory.{level.name}.dram_circuit"
+    timing = level.dram_timing
+    if timing is None:
+        raise ValueError(f"asserted.{path}: requires a command-addressed device with declared pin organization")
+    if asserted_circuit and (level.io_included or level.drives_link or any(
+            record.get(key) is not None for key in (*_DYNAMIC_ENERGY, "leakage_w"))):
+        raise ValueError(f"asserted.{path}: choose either authored energy or dram_circuit")
+    energy, detail = install_array_energy(level.technology, timing, core_parallelism=1,
+                                          name=level.name, assertions=assertions)
+    if not asserted_circuit:
+        _keep_authored_terms(level, energy, detail, record, package_idle=package_idle)
+        if estimated := _estimated_fields(energy, detail):
+            detail["estimated_fields"] = estimated
+    route = link_path(level)
+    attachment = links.get(route[0]) if route and level.request_path and is_dram_attachment(level, 0) else None
+    authored_dq = False
+    asserted_dq = None
+    if attachment is not None and attachment.energy_pj_per_bit is not None:
+        field = f"links.{attachment.name}.energy_pj_per_bit"
+        receipts = assertions.receipts.values() if assertions else ()
+        asserted_dq = next((receipt for receipt in receipts if receipt["field"] == field), None)
+        authored_dq = attachment.derived_from is None or asserted_dq is not None
+    if model := detail.pop("dq_model"):
+        if attachment is None:
+            raise ValueError(f"asserted.{path}.dq: requires a declared device attachment")
+        if authored_dq:
+            raise ValueError(f"asserted.{path}.dq: the attachment already has authored energy")
+        timing["dq_energy"] = detail["dq_energy"] = dq_energy(model, None, f"asserted.{path}")
+    elif level.location == "on_die" or authored_dq or "dynamic" in detail.get("authored_terms", {}):
+        close_dq_gap(detail, f"{path}.dq")
+        if asserted_dq is not None and attachment.derived_from is not None:
+            coefficient = attachment.energy_pj_per_bit
+            timing["dq_attachment_pj_per_bit"] = detail["dq_attachment_pj_per_bit"] = coefficient
+            detail["dq_attachment_source"] = asserted_dq["source"]
+    else:
+        timing["dq_energy_missing"] = f"{path}.dq"
+    return replace(level, **energy), detail
+
+
 def compile_rate_hardware(data, *, assertions=None):
     """Compile nominal rates and optional DRAM pin organization."""
     authored = assertions.overlay(data, evidence=True) if assertions else data
     data = validate_rate_input({key: value for key, value in authored.items() if key != "clock_domains"})
     memory = data["memory"]
     package = dict(data.get("package", {}))
-    rating = package.pop("board_power_rating_w", None)
     installed_cost = package.pop("installed_cost", None)
-    if rating is not None and (type(rating) not in (int, float) or not isfinite(rating) or rating <= 0):
-        raise ValueError("hardware.package.board_power_rating_w: expected a positive finite rating")
     raw = {**data, "package": package,
-           "memory": [{"energy_pj_per_bit": None, **{k: v for k, v in record.items() if k not in MEMORY_FIELDS}}
+           "memory": [{"energy_pj_per_bit": None, **{k: v for k, v in record.items() if k not in MEMORY_FIELDS},
+                       **_indexed_efficiency_scope(record)}
                       for record in memory],
            "links": {name: (record if "derive" in record else {"energy_pj_per_bit": None, **record})
                      for name, record in data["links"].items()}}
     try:
-        hw = _hardware_from_rates(_strip_evidence(raw), validate=False, assertions=assertions)
+        hw = _hardware_from_rates(bind_compute(_strip_evidence(raw)), validate=False, assertions=assertions)
     except (KeyError, TypeError, ValueError) as exc:
         raise ValueError(f"hardware: {exc}") from exc
     units = {unit.name for unit in hw.compute}
@@ -112,10 +208,16 @@ def compile_rate_hardware(data, *, assertions=None):
                 raise ValueError(f"hardware.memory.{level.name}.link: unknown attachment {name!r}")
             link = hw.links[name]
             if geometry := level.dram_timing.get("dq_geometry"):
-                link = replace(link, lanes=geometry["selected_bits"], lane_rate_gbps=level.dram_timing["pin_rate_gbps"])
+                link = replace(link, lanes=geometry["selected_bits"])
+                # HBM3 bump timing requires the attachment's declared operating
+                # rate to agree with the pin rate implied by the selected width.
+                if level.technology != "hbm3":
+                    link = replace(link, lane_rate_gbps=level.dram_timing["pin_rate_gbps"])
                 links[name] = link
             if link.latency_ns is not None:
-                attachment = {"latency_ns": link.latency_ns}
+                attachment = {field: getattr(link, field) for field in (
+                    "kind", "lane_rate_gbps", "wires_per_bit", "latency_ns", "timing_unknown",
+                )}
                 for field in ("request_latency_ns", "write_latency_ns"):
                     if (delay := getattr(link, field)) is not None:
                         attachment[field] = delay
@@ -139,6 +241,13 @@ def compile_rate_hardware(data, *, assertions=None):
             controller["controller_pipeline"] = level.controller_pipeline
         if estimate := controller.get("controller_characterization"):
             controller_power(hw, level, estimate, dram_bandwidth(level))
+        if assertions and f"memory.{level.name}.dram_circuit" in assertions.entries:
+            level, controller["dram_energy"] = _install_rated_dram_energy(level, record, links, assertions)
+        elif level.dram_timing is not None:
+            # Count the device array by default. Authored and asserted terms replace their default counterparts.
+            level, controller["dram_energy"] = _install_rated_dram_energy(
+                level, record, links, assertions, asserted_circuit=False,
+                package_idle=hw.package.static_power_w is not None)
         if controller:
             controller_details[level.name] = controller
         levels.append(level)
@@ -160,7 +269,7 @@ def compile_rate_hardware(data, *, assertions=None):
     data_meta = hw.meta
     hw = replace(hw, meta={**data_meta, "rate_inputs": authored, "authored_rate_evidence": data,
                            "closed_serial_routes": True, "strict_rate_evidence": True})
-    hw.meta["rate_description"] = _description(hw, data, rating)
+    hw.meta["rate_description"] = _description(hw, data)
     for name, controller in controller_details.items():
         hw.meta["rate_description"]["memory"][name].update(controller)
     for name in timed_routes:
@@ -184,7 +293,10 @@ def compile_rate_hardware(data, *, assertions=None):
 
 
 def _close_serial_routes(hw):
+    from noblewoods.unpublished import unavailable
+
     closed = {}
+    disclosed = unavailable(hw)
     for level in hw.memory:
         path = f"hardware.memory.{level.name}"
         hops = link_path(level)
@@ -208,7 +320,8 @@ def _close_serial_routes(hw):
             level = replace(level, link=hops)
         closed[level.name] = level
         for tier in stages:
-            if tier not in level.staging_buffer_bytes:
+            reservation = f"memory.{level.name}.staging_buffer_bytes.{tier}"
+            if tier not in level.staging_buffer_bytes and reservation not in disclosed:
                 raise ValueError(f"hardware.memory.{level.name}.staging_buffer_bytes.{tier}: reserve storage "
                                  "for this staging hop")
         for name in link_path(level):
@@ -264,6 +377,10 @@ def _describe_memory_route(hw, name):
             }
 
 
+def _without_evidence(record):
+    return {key: value for key, value in record.items() if key != "evidence"} if isinstance(record, dict) else record
+
+
 def compile_bare_hardware(data, *, assertions=None):
     """Compile compatible bare records with the same coverage contract as explicit rates."""
     from noblewoods.rate_evidence import _blocks
@@ -286,9 +403,20 @@ def compile_bare_hardware(data, *, assertions=None):
             fields = {**row, **normalized_fields(direct, f"hardware.{path}")}
             if isinstance(fields.get("source"), dict):
                 fields["source"] = citation(fields["source"], f"hardware.{path}.source")
+            if section == "memory":
+                fields.update(_indexed_efficiency_scope(row))
             rows.append({key: value for key, value in fields.items() if key not in {"assertion", "evidence"}})
         raw[section] = rows
-    hw = _hardware_from_rates(raw, assertions=assertions)
+    # Field evidence stays in rate_inputs for provenance; the compiled records carry values only.
+    links = raw.get("links")
+    if isinstance(links, dict):
+        raw["links"] = {name: _without_evidence(link) for name, link in links.items()}
+    for section in ("package", "thermal", "fusion", "system"):
+        if isinstance(raw.get(section), dict):
+            raw[section] = _without_evidence(raw[section])
+    if isinstance(raw.get("system"), dict) and isinstance(raw["system"].get("interconnect"), dict):
+        raw["system"] = {**raw["system"], "interconnect": _without_evidence(raw["system"]["interconnect"])}
+    hw = _hardware_from_rates(bind_compute(raw), assertions=assertions)
     # Explicit serial duplex declarations or a staged route with serial links on both sides
     # supply the directional contract. Compact per-tier bypass presets need no closure.
     by_name = {level.name: level for level in hw.memory}
@@ -299,11 +427,11 @@ def compile_bare_hardware(data, *, assertions=None):
         hw.meta["closed_serial_routes"] = True
     memory = [{"attachment": level.location, **row} for level, row in zip(hw.memory, data.get("memory", ()))]
     hw.meta["rate_description"] = _description(hw, {**data, "memory": memory, "limitations": [
-        "Service and energy cover the rates and quantities stated in the hardware specification."]}, None)
+        "Service and energy cover the rates and quantities stated in the hardware specification."]})
     return hw
 
 
-def _description(hw, data, rating):
+def _description(hw, data):
     topology = {}
     matrix = [unit for unit in hw.compute if unit.kind in MATRIX_KINDS]
     intake = matrix[0].operand_ingress_bytes_per_s if len(matrix) == 1 else None
@@ -311,7 +439,7 @@ def _description(hw, data, rating):
     for level, record in zip(hw.memory, data.get("memory", ())):
         scope_error = None
         try:
-            rate, capacity = level_bandwidth(hw, level), level_capacity(hw, level)
+            rate, capacity = installed_level_bandwidth(hw, level), level_capacity(hw, level)
         except EvaluationError as exc:
             # A per-instance declaration can be loaded before the aggregate scope is supplied.
             rate = capacity = None
@@ -369,4 +497,7 @@ def _description(hw, data, rating):
     group = hw.meta.get("chips_per_package")
     return {"memory": topology, "logic": {"node": hw.tech}, "ranks": hw.system.chips,
             "packages": hw.system.chips // group if group else hw.system.chips,
-            "sources": data.get("sources", {}), "limitations": data["limitations"], "board_power_rating_w": rating}
+            "sources": data.get("sources", {}), "limitations": data["limitations"], "board_power_rating_w": hw.package.board_power_rating_w,
+            **({"board_power_rating_basis": "published rated envelope default",
+                "board_power_rating_source": hw.package.assumptions.get("board_power_rating_w") or hw.package.source}
+               if hw.package.board_power_rating_w is not None else {})}

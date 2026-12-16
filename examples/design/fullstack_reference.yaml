@@ -11,7 +11,6 @@ pools:
       logic:
         profile: banked_45nm
         array_count: 1
-        exponential_issue: scheduled_polynomial
       dies:
         - {name: logic, role: logic, node: freepdk45, area_mm2: 440}
         - {name: carrier, role: io, node: freepdk45, area_mm2: 400}
@@ -59,6 +58,8 @@ pools:
               source: Illustrative bounds for comparison, routing, way selection and replacement control.
         - name: hbm
           technology: hbm3_jedec
+          # The first access starts with the bank closed and pays activation before column access.
+          initial_row_state: precharged
           attachment: hbm_interposer
           host: carrier
           instances: 1
@@ -75,9 +76,7 @@ pools:
             drives_link: false
             area_mm2: 100
             latency_ns: 100
-            energy_pj_per_bit: 4
-            leakage_w: 3
-            assertion: JESD238A sections 2 and 3 and table 4 supply geometry. The controller rotates one 32 B burst at a time across pseudochannels. The 100 ns read-window budget, 4 pJ/bit and 3 W entries use the repository HBM study array and standby budgets.
+            assertion: JESD238A sections 2 and 3 and table 4 supply geometry. The controller rotates one 32 B burst at a time across pseudochannels. The 100 ns read window is a design constraint.
       floorplan:
         dies: &die_floorplans
           logic:
@@ -143,10 +142,6 @@ pools:
           value: 0.25 GHz
           source: Exploratory matrix operating point below the Nangate45 slice ceiling.
           scope: mxu
-        links.hbm_attachment.leakage_w_per_lane:
-          value: 0
-          source: The full stack and attachment standby budget is included once in the HBM tier. Separate endpoint leakage is folded into that budget.
-          scope: hbm_attachment
       system:
         packages: 1
         chips_per_package: 2
@@ -242,6 +237,10 @@ schedule:
     max_batch_size: 2
     priority: decode_first
 options:
+  handoff:
+    cycles: 3
+    clock_ghz: 1
+    source: "Design estimate of one completion register and two synchronization stages at the sequencer clock for a materialized dependency."
   clock_distribution: charged
   link_activity: derived
   link_miller: derived
@@ -272,17 +271,17 @@ options:
           basis: "Declared single-issue core. Cache access has address, tag and data stages. DRAM budget is 60 host clocks."
           sensitivity_fraction: 0.5
       pcie:
-        generation: 4
-        lanes: 4
+        generation: 6
+        lanes: 16
         length_mm: 100
-        propagation_mm_per_ns: 150
+        propagation_mm_per_ns: 149.896229
         endpoint_delay_ns: 4
         max_payload_bytes: 128
         max_read_request_bytes: 128
         outstanding_reads: 2
         source:
           classification: declaration
-          basis: "Declared 100 mm route at half the speed of light. One 1 GHz cycle each for encode, transmit, receive and decode."
+          basis: "Hypothetical 100 mm channel with effective relative permittivity 4 (velocity c/2). The one-way 4 ns endpoint allowance is a design budget from transmit ingress to receive availability excluding wire serialization and channel flight."
     sequencer:
       clock_ghz: 1
       issue_cycles: 2

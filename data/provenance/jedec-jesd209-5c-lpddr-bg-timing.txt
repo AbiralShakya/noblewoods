@@ -1,0 +1,90 @@
+JESD209-5C (2023). Selected timing cells transcribed with units and notes normalized.
+Table 381 — LPDDR5 core timing
+RAS-to-CAS for read: minimum 18 ns and 2 CK
+RAS-to-CAS for read: minimum 18 ns and 2 CK
+All-bank row precharge: minimum 21 ns and 2 CK
+All-bank row precharge: minimum 21 ns and 2 CK
+Single-bank row precharge: minimum 18 ns and 2 CK
+Single-bank row precharge: minimum 18 ns and 2 CK
+Row active time: minimum 42 ns and 3 CK
+Row active time: minimum 42 ns and 3 CK
+WRITE recovery: minimum 34 ns and 3 CK
+WRITE recovery: minimum 34 ns and 3 CK
+READ burst end to PRECHARGE, CKR 4:1: minimum 7.5 ns and 2 CK
+READ burst end to PRECHARGE, CKR 4:1: minimum 7.5 ns and 2 CK
+Short WRITE to READ: minimum 6.25 ns and 4 CK
+Short WRITE to READ: minimum 6.25 ns and 4 CK
+Long WRITE to READ: minimum 12 ns and 4 CK
+Long WRITE to READ: minimum 12 ns and 4 CK
+RAS-to-CAS for unmasked write: minimum 18 ns and 2 CK
+RAS-to-CAS for unmasked write: minimum 18 ns and 2 CK
+Bank activation spacing: minimum 5 ns and 2 CK
+Bank activation spacing: minimum 5 ns and 2 CK
+Bank activation spacing: minimum 5 ns and 2 CK
+Bank activation spacing: minimum 5 ns and 2 CK
+Four-bank ACTIVATE window: minimum 20 ns
+Table 396 — LPDDR5X core timing
+RAS-to-CAS for read: minimum 18 ns and 2 CK
+RAS-to-CAS for read: minimum 18 ns and 2 CK
+All-bank row precharge: minimum 21 ns and 2 CK
+All-bank row precharge: minimum 21 ns and 2 CK
+Single-bank row precharge: minimum 18 ns and 2 CK
+Single-bank row precharge: minimum 18 ns and 2 CK
+Row active time: minimum 42 ns and 3 CK
+Row active time: minimum 42 ns and 3 CK
+WRITE recovery: minimum 34 ns and 3 CK
+WRITE recovery: minimum 34 ns and 3 CK
+READ burst end to PRECHARGE, CKR 4:1: minimum 7.5 ns and 2 CK
+READ burst end to PRECHARGE, CKR 4:1: minimum 7.5 ns and 2 CK
+Short WRITE to READ: minimum 6.25 ns and 4 CK
+Short WRITE to READ: minimum 6.25 ns and 4 CK
+Long WRITE to READ: minimum 12 ns and 4 CK
+Long WRITE to READ: minimum 12 ns and 4 CK
+RAS-to-CAS for unmasked write: minimum 8 ns and 2 CK
+RAS-to-CAS for unmasked write: minimum 8 ns and 2 CK
+Bank activation spacing: minimum 3.75 ns and 2 CK
+Bank activation spacing: minimum 3.75 ns and 2 CK
+Bank activation spacing: minimum 3.75 ns and 2 CK
+Bank activation spacing: minimum 3.75 ns and 2 CK
+Four-bank ACTIVATE window: minimum 15 ns
+Table 240 — Refresh requirement parameters for BG mode or 16-bank mode
+16 Gib, all-bank refresh recovery: 280 ns
+Base per-bank refresh interval: 488 ns
+2 Gib, per-bank refresh recovery: 60 ns
+2 Gib, per-bank refresh recovery: 60 ns
+3 Gib, per-bank refresh recovery: 90 ns
+3 Gib, per-bank refresh recovery: 90 ns
+4 Gib, per-bank refresh recovery: 90 ns
+4 Gib, per-bank refresh recovery: 90 ns
+6 Gib, per-bank refresh recovery: 120 ns
+6 Gib, per-bank refresh recovery: 120 ns
+8 Gib, per-bank refresh recovery: 120 ns
+8 Gib, per-bank refresh recovery: 120 ns
+12 Gib, per-bank refresh recovery: 140 ns
+12 Gib, per-bank refresh recovery: 140 ns
+16 Gib, per-bank refresh recovery: 140 ns
+16 Gib, per-bank refresh recovery: 140 ns
+24 Gib, per-bank refresh recovery: 190 ns
+24 Gib, per-bank refresh recovery: 190 ns
+32 Gib, per-bank refresh recovery: 190 ns
+32 Gib, per-bank refresh recovery: 190 ns
+8 Gib, all-bank refresh recovery: 210 ns
+Base per-bank refresh interval: 488 ns
+2 Gib, per-bank refresh recovery: 60 ns
+2 Gib, per-bank refresh recovery: 60 ns
+3 Gib, per-bank refresh recovery: 90 ns
+3 Gib, per-bank refresh recovery: 90 ns
+4 Gib, per-bank refresh recovery: 90 ns
+4 Gib, per-bank refresh recovery: 90 ns
+6 Gib, per-bank refresh recovery: 120 ns
+6 Gib, per-bank refresh recovery: 120 ns
+8 Gib, per-bank refresh recovery: 120 ns
+8 Gib, per-bank refresh recovery: 120 ns
+12 Gib, per-bank refresh recovery: 140 ns
+12 Gib, per-bank refresh recovery: 140 ns
+16 Gib, per-bank refresh recovery: 140 ns
+16 Gib, per-bank refresh recovery: 140 ns
+24 Gib, per-bank refresh recovery: 190 ns
+24 Gib, per-bank refresh recovery: 190 ns
+32 Gib, per-bank refresh recovery: 190 ns
+32 Gib, per-bank refresh recovery: 190 ns

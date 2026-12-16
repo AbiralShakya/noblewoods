@@ -29,23 +29,31 @@ meta:
 compute:
   - name: tensor_core
     kind: tensor_core
-    count: 132
+    count: 528
     freq_ghz: 1.83
-    shape: [16, 8, 16]
-    macs_per_pe_per_cycle: {bf16: 128, fp16: 128}
+    shape: [8, 4, 8]
+    macs_per_pe_per_cycle: {bf16: 64, fp16: 64}
     executes: [matmul]
     source: {document: NVIDIA Introduction to CUDA Performance Optimization, location: "pp. 4–5, H200 SXM and Hopper SM"}
+    work_group: {units: 4, accumulator_bytes: 262144}
     evidence:
-      shape:
-        kind: published
-        source: {document: NVIDIA PTX ISA 7.4, location: "Warp-level matrix instructions, dense mma.m16n8k16"}
+      work_group:
+        kind: derived
+        source: {document: NVIDIA H100 Tensor Core GPU Architecture, location: "Comparison of NVIDIA Data Center GPUs table, H100 SXM5 column: SMs, Tensor Cores / SM, Register File Size / SM"}
+        inputs: ["132 SMs (H200 SXM uses the same GH100 configuration)", "4 Tensor Cores per SM, one modeled unit each (528 = 132 x 4)", "256 KB register file per SM"]
+      count:
+        kind: derived
+        source: {document: NVIDIA H100 Tensor Core GPU Architecture, location: "p. 18, '4 Fourth-generation Tensor Cores per SM, 528 per GPU'"}
+        inputs: ["132 SMs (H200 SXM uses the same GH100 configuration)", "4 Tensor Cores per SM"]
       macs_per_pe_per_cycle:
         kind: derived
         source: {document: NVIDIA H200 Tensor Core GPU datasheet, location: "Specifications, SXM, BF16 and FP16 with sparsity"}
-        inputs: ["132 active SMs", "1.83 GHz reference clock", "1979 TFLOP/s with sparsity", "one-half dense throughput", "two FLOPs per MAC", "16 modeled rows", "round to integral issue width"]
+        inputs: ["528 Tensor Cores (132 active SMs x 4)", "1.83 GHz reference clock", "1979 TFLOP/s with sparsity", "one-half dense throughput", "two FLOPs per MAC", "8 modeled rows", "round to integral issue width"]
     assumptions:
       freq_ghz: Use the H200 1830 MHz reference clock in NVIDIA's Tensor Flop Utilization Table 2.
-      shape: One warp-level MMA rounding tile per modeled SM issue unit. The unit aggregates the four Tensor Cores in the SM.
+      shape: Use the A100 per-core, per-clock product (8x4x8, A100 whitepaper p. 24) as the rounding tile of each Hopper Tensor Core, as the H100 SXM5 preset does. NVIDIA does not publish Hopper's per-clock Tensor Core tile. One modeled unit per Tensor Core, as on A100, so the array edge is computed the same way on both GPUs. The warp and warpgroup instructions have their own geometry.
+      work_group: One thread block per SM holds the output tile. Its partial sums may use the whole SM register file, an upper bound that leaves no registers for operands or addresses. H200 has no separate architecture whitepaper; it uses the GH100 SM that the H100 whitepaper documents.
+      pipeline_fill_drain_cycles: Not declared, so each work-group tile wave pays m+n+k-2 cycles of the unit shape, an assumed systolic fill/drain of the unit shape (no published tensor-core pipeline depth). NVIDIA does not document Tensor Cores as systolic arrays; a cited microbenchmark depth would replace it.
   - name: cuda_cores
     kind: vector
     count: 132

@@ -27,9 +27,9 @@ memory:
     assertion: One conflict-free 32-byte read or write per nanosecond.
 ```
 
-This hardware can execute matrix operations. Add a vector or scalar unit for
-workloads with element operations, and a unit that executes `gather` for
-embedding lookups. Run a complete example with
+This hardware can execute matrix operations and indexed reads from reachable
+memory. Add a vector or scalar unit for workloads with element operations,
+including any conversion after an embedding lookup. Run a complete example with
 `noblewoods design examples/design/rate_attention.yaml`.
 
 ## Compute
@@ -41,14 +41,46 @@ embedding lookups. Run a complete example with
 | `hard_rate_ceiling` | Set to `true` when the stated direct throughput is a hard upper bound. The physical floor can use these rates even if mapped service is slower. Omit for a nominal operating point. |
 | `kind: systolic` or `tensor_core`, `shape`, `macs_per_pe_per_cycle`, `freq_ghz`, `count` | Clocked issue rates with array or MMA rounding. Systolic shapes give PE rows and columns. Tensor-core shapes give the M, N and K rounding tile used by the mapper. The issue rate is normalized by the first dimension. Match both the tile and normalization to the precision and execution group represented. Array dataflow and `fold_pipelining` define fills, stationary writes and tile service. |
 | `vector_rates`, `flops_per_cycle` | Clocked vector equivalent of the direct rates, per unit instance per cycle. `rate_ceiling_ghz` gives the clock for a hard issue ceiling. |
-| `executes`, `concurrent_with` | Override the operations routed to a unit and name other unit groups that can issue independently. Multiple classes on one unit consume a shared issue budget. Class work missing from the selected vector unit routes to another unit that executes the operation kind and declares the class. A format-specific class rate has precedence over its format-independent rate within a unit. The declaration order breaks ties, and `options.unit_for` explicitly assigns an operation kind. |
+| `executes`, `concurrent_with` | Override the arithmetic operations routed to a unit and name other unit groups that can issue independently. Multiple classes on one unit consume a shared issue budget. Class work missing from the selected vector unit routes to another unit that executes the operation kind and declares the class. A format-specific class rate has precedence over its format-independent rate within a unit. The declaration order breaks ties, and `options.unit_for` explicitly assigns an operation kind. For indexed reads, any unit with a delivery route from the placed table can be selected. An existing `gather` declaration expresses a preference among reachable units. |
 | `operand_ingress_bytes_per_s` | Aggregate compulsory operand intake for the matrix unit, before internal reuse. Omission leaves a rate-only estimate conditional on unresolved delivery. |
+
+`characterization` binds a clocked unit to an exact routed implementation
+at hardware `tech: freepdk45` and capture `corner: TypTyp`. For
+`implementation: gemmini`, declare the mesh `shape`, then give the capture's
+`format`, `tile_rows`, `tile_columns`, `tile_latency`, `output_delay`, and
+`mac_pipeline_stages` inside `characterization`. The captured meshes use
+weight-stationary dataflow with INT8-to-INT32 or BF16-to-FP32 accumulation.
+Operand intake remains an input to the delivery model. For
+`implementation: fpnew`, give `vector_lanes`, `vector_dividers`,
+`vector_pipeline_registers`, and `vector_arithmetic` inside `characterization`.
+Vector operations need a measured instruction class at the operation's
+precision, a supported typed conversion, or a recipe composed of measured
+instructions. A routed bank must support the complete operation. Explicit
+implementation overrides must agree with the routed bank's lowering.
+
+Set `freq_ghz` within the selected capture's routed timing limit. The
+characterization supplies dynamic energy above clocked idle, plus clocked
+idle energy and leakage for the declared installed instance count. These
+component baselines conflict with aggregate `package.static_power_w`. The
+bound values and capture identities appear in hardware input evidence. The
+captures describe these routed implementations at the characterized corner.
+Other designs require their own implementation-specific evidence.
 
 The A100 PCIe profile uses an 8 × 4 × 8 per-core, per-clock rounding tile for the
 FP16 and BF16 model. The precision and per-core normalization are part of that
-profile’s modeling contract. H200 SXM uses a 16 × 8 × 16 dense warp-MMA
-rounding tile with the aggregate issue rate of the Tensor Cores in one SM.
-RTX 3070 uses the same warp-MMA tile shape with its own issue normalization.
+profile’s modeling contract. H200 SXM models each of its 528 Tensor Cores the
+same way, with the same 8 × 4 × 8 per-core tile and a per-core issue rate. NVIDIA
+does not publish Hopper's per-clock tile, so the H200 tile is an assumption that
+reuses the A100 convention, as the H100 SXM5 preset does. Both profiles group 4
+units per SM in `work_group`. RTX 3070 uses the 16 × 8 × 16 warp-MMA tile shape
+with its own issue normalization.
+
+A tensor-core work-group tile wave pays one array edge of m + n + k − 2 cycles of
+the unit shape, 18 cycles on the 8 × 4 × 8 tile. This is an assumed systolic
+fill/drain of the unit shape (no published tensor-core pipeline depth). NVIDIA
+does not document Tensor Cores as systolic arrays. The record and the console
+label the edge with this basis. Set `pipeline_fill_drain_cycles` to replace it
+with an asserted, sourced depth.
 
 Rates accept SI numbers or strings such as `64GMAC/s`, `16Gop/s` or
 `1TFLOP/s`. Fields such as `freq_ghz`, `latency_ns`, `area_mm2` and
@@ -70,8 +102,39 @@ region.
   of `bandwidth`. If measured read and write ceilings differ, use
   `stream_efficiency_read` and `stream_efficiency_write` together. Use
   `access_granularity_bytes` and `random_access_efficiency` for gathers without
-  command timing. A measured sustained rate can be entered as `bandwidth`
-  with a stated streaming fraction of 1 for the measured access mix.
+  command timing. Gather table traffic is charged at the table's placed tier
+  using its read granularity and random service. Index tensors use their own
+  placement and streaming traffic. With granularity-only service, staging
+  charges the serviced granules. With DRAM command timing, DQ burst traffic
+  and the payload staged by the controller are accounted separately. Declared
+  staging, delivery paths and consumer intake can independently limit service.
+  For a non-DRAM installation with a known indexed scheduler, give a sourced
+  `indexed_read_issue_ns` instead of a random-access fraction. This field
+  describes a `per_chip` tier-wide scheduler that issues one
+  `access_granularity_bytes` transaction per interval. Distributed schedulers
+  require a mapping from requests to owners and their delivery routes.
+  Use a packed table aligned to the granule whose
+  rows occupy whole granules or tile one granule. Row addresses are required
+  when the number of touched granules varies with the selected row.
+  The legacy `random_row_max_bytes` cutoff is incompatible with this schedule.
+  A generated OpenRAM fabric tier can declare `indexed_read_schedule: serial`
+  to issue one word per rated SRAM cycle across the tier. The characterized
+  macro minimum period bounds the selected design clock. The H-tree model
+  accounts for propagation separately. Delay, access energy, idle power, attachment
+  service and consumer intake each retain their own input requirements.
+  Tiers with page-activation energy use their corresponding page access model.
+  Detailed console and JSON output show the transaction count, issue interval,
+  installed supply and charged service. The issue interval participates in
+  sourced sensitivity analysis.
+  When an indexed read and a contraction share a fused kernel and compute unit,
+  both contribute to that unit's intake demand and service time. Analytical
+  contraction folds keep their array service separate from this intake. Quantized
+  embedding and PLE lookups materialize rows in the table format when a format
+  change is needed. The following conversion has its own execution route and
+  reports missing vector rates at the conversion operation.
+  Missing random-read characterization leaves completion unknown. A measured
+  sustained rate can be entered as `bandwidth` with a stated streaming fraction
+  of 1 for the measured access mix.
 - Give `data_io_bits`, `device_io_bits` and `lane_rate_gbps` together to enable
   DRAM command timing. The first is the aggregate DQ width at the listed
   rate-level boundary. The second is the width of one modeled instance in

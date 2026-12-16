@@ -1,13 +1,12 @@
-source: "design: command defaults for a single-sequence workload when batch or lookahead is omitted"
+source: "design: command defaults for a single sequence when workload batch is omitted"
 batch: 1
 context:
   source: "design: command scenarios for decode and prefill when context is omitted"
   decode: 4096
   prefill: 512
-lookahead: 4
 
 serving:
-  source: "design: baseline serving graph evaluates one replica, one decode token and an entirely fresh-request mix, with one set of transport messages per speculative round."
+  source: "design: baseline serving graph evaluates one replica, one decode token and an entirely fresh-request mix, charging each declared speculative transfer once per round."
   replicas: 1
   decode_tokens: 1
   prefill_fraction: 1.0

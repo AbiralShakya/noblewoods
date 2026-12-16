@@ -15,7 +15,7 @@ from noblewoods.derivations.pdn_droop import first_droop
 from noblewoods.power_delivery import PlacedGrid, compile_delivery, grid_loss_w
 from noblewoods.thermal import PackageThermal
 
-pytestmark = pytest.mark.usefixtures("hotspot_default")
+pytestmark = pytest.mark.usefixtures("board_test_transport", "hotspot_default")
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "design" / "power_delivery.yaml"
 NO_INDUCTANCE = "dynamic droop not evaluated: no package inductance given"
@@ -43,10 +43,15 @@ def package_grid_config(monkeypatch):
     config = yaml.safe_load(EXAMPLE.read_text())
     config["workload"]["model"] = str(EXAMPLE.with_name("causal_attention.json"))
     config["hardware"]["system"].update(packages=4, between={
-        "attachment": "scaleup_board", "host": "logic", "lanes": 8,
+        "attachment": "test_board_transport", "host": "logic", "lanes": 8,
         "lane_gbps": 45, "links_per_chip": 2, "topology": "ring",
         "source": "Test fixture for installed but idle packages.",
     })
+    # The synthetic board transport declares no endpoint idle. Hold its
+    # standby fixed so the grid and heat ledgers see every installed load.
+    config["hardware"]["asserted"] = {"links.fabric_between.leakage_w_per_lane": {
+        "value": 0.01, "source": "Synthetic standby for the idle-package fixture.", "scope": "links.fabric_between",
+    }}
     return config
 
 
@@ -83,7 +88,8 @@ def test_package_grid_ledger(package_grid_config):
     assert steady["results"]["feasible"] is True
     assert grid["max_active_static_w"] - grid["max_active_pre_grid_static_w"] == pytest.approx(
         delivery["active_standby_grid_loss_w_per_rank"])
-    assert steady["results"]["power_density_w_mm2"] == pytest.approx((load_w + loss_w) / 400)
+    die_mm2 = static["hardware"]["dies"][0]["area_mm2"]
+    assert steady["results"]["power_density_w_mm2"] == pytest.approx((load_w + loss_w) / die_mm2)
     assert grid["density_prefilter"]["w_per_mm2"] == steady["results"]["power_density_w_mm2"]
     assert delivery["representative_package_active_ranks"] == 1
     assert sum(group["packages"] for group in delivery["package_groups"]) == 4
@@ -140,6 +146,32 @@ def test_package_grid_ledger(package_grid_config):
         capped_grid["power_delivery"]["active_standby_grid_loss_w_per_rank"])
     assert capped_grid["board_static_w_per_rank"] <= capped_grid["board_power_w_per_rank"] <= cap_w
     assert capped["results"]["step_time_s"] > steady["results"]["step_time_s"]
+
+
+def test_grid_and_board_cap_verdicts_survive_sram_range_failure(package_grid_config, tmp_path):
+    from test_thermal_characterization import SRAM
+
+    config = package_grid_config
+    del config["asserted"]
+    config["options"] = {**config.get("options", {}), "estimate_range": False}
+    hardware = config["hardware"]
+    record = tmp_path / "memory.json"
+    word = {**SRAM, "points": [dict(row, leakage_w=row["leakage_w"] * 1e-6) for row in SRAM["points"][:2]]}
+    record.write_text(json.dumps(word))
+    hardware["thermal"]["characterization"] = {"memory:sram": {"file": str(record)}}
+    hardware["thermal"]["policy"] = "reject"
+    hardware["power_delivery"]["max_dc_drop_fraction"] = 1e-6
+    hardware["power_limit_w"] = 1
+
+    result = evaluate_config(config)
+    constraints, metrics = result["constraints"], result["results"]
+    thermal = constraints["thermal"]
+    assert metrics["feasible"] is False
+    assert metrics["sram_temperature_failures"]
+    assert thermal["board_limit_exceeded"] is True
+    assert thermal["grid_limit_failure"] in constraints["infeasibility_reasons"]
+    assert any(reason.startswith("temperature-adjusted") and "board limit" in reason
+               for reason in constraints["infeasibility_reasons"])
 
 
 def test_asserted_first_droop(package_grid_config, tmp_path, capsys):
@@ -305,6 +337,35 @@ def test_rank_skew_and_endpoint_boundary_precede_quadratic_loss():
     assert 12 + grid_loss_w(grid.delivery, 12) > cap_w
 
 
+def test_unplaced_transport_bound_loads_every_rank_before_squaring():
+    from noblewoods.power_delivery import ScheduledGrid
+
+    delivery = {"vdd_v": 1.0, "loop_resistance_ohm": 0.01, "peak_drop_ohm": 0.02, "die": "logic"}
+    targets = {"host:logic": {0: {"logic0": 1, "adapter0": 1}, 1: {"logic1": 2}}}
+    placed = PlacedGrid(delivery, targets)
+    bounded = PlacedGrid(delivery, targets, transport_w=2.0)
+    base = {"logic0": 9.0, "adapter0": 0.0, "logic1": 1.0}
+    # The bound joins each rank's placed load before the square: 0.01 x (11² + 3²) W.
+    assert bounded.loads(base) == {0: 11.0, 1: 3.0}
+    assert bounded.loads(base, transport=False) == placed.loads(base)
+    assert sum(bounded(base).values()) == pytest.approx(1.30)
+    assert sum(bounded(base).values()) > sum(placed(base).values())
+    # Only the loss is placed, on the supplied blocks by area.
+    assert set(bounded(base)) == {"logic0", "adapter0", "logic1"}
+    heat = bounded(base)
+    rows = bounded.summarize({block: base[block] + heat[block] for block in heat}, heat, base)
+    assert rows[0]["pre_grid_load_w"] == pytest.approx(11.0)
+    assert rows[0]["grid_loss_w"] == pytest.approx(1.21)
+    # The bound is counted as load, not as placed standby.
+    assert rows[0]["standby_grid_loss_w"] == pytest.approx(0.0)
+    # Scheduled visits carry joules, so the watt bound joins only the standby the visits sit on.
+    schedule = ScheduledGrid(bounded, 1.0, [(0.0, 0.5, {"logic0": 4.0})], 2)
+    assert schedule.mean == {0: pytest.approx(4.0), 1: 0.0}
+    (_, _, first), (_, _, second) = schedule.heat_visits({"logic0": 1.0})
+    assert sum(first.values()) == pytest.approx(0.5 * 0.01 * ((1 + 2 + 8) ** 2 + 2 ** 2))
+    assert sum(second.values()) == pytest.approx(0.5 * 0.01 * ((1 + 2) ** 2 + 2 ** 2))
+
+
 def test_kernel_grid_bound_checks_rank_skew_when_stage_totals_balance(monkeypatch, tmp_path):
     monkeypatch.setattr(hotspot, "available", lambda: True)
 
@@ -352,7 +413,11 @@ def test_kernel_grid_bound_checks_rank_skew_when_stage_totals_balance(monkeypatc
     assert second["energy_j"] == pytest.approx(rank_j / 2)
 
     # Each rank pays its entire stage network demand in one of the two kernels.
+    # The placed pre-grid static ledger already includes the always-clocked arrays.
+    clock_w = sum(joules for term, joules in result["constraints"]["energy_j_per_rank"].items()
+                  if term.startswith("clock:")) / result["results"]["step_time_s"]
     static_w = thermal["max_active_pre_grid_static_w"]
+    assert 0 < clock_w <= static_w
     mean_w = static_w + first["energy_j"] / first["time_s"]
     peak_w = static_w + rank_j / first["time_s"]
     drop = delivery["peak_drop_ohm"] * peak_w / delivery["vdd_v"]
@@ -440,6 +505,15 @@ def test_derived_pad_fields_heat_the_supplied_dies_once(monkeypatch):
     config.pop("options")
     config["hardware"].pop("power_limit_w")
     config["hardware"]["thermal"]["model"] = "hotspot"
+    # The example leaves HBM standby uncharacterized. Hold it fixed so the
+    # package ledger, and the grid heat under test, is complete.
+    config["hardware"]["asserted"] = {
+        "links.hbm_attachment.leakage_w_per_lane": {
+            "value": 1e-4, "source": "Synthetic HBM endpoint standby for the pad-field fixture.",
+            "scope": "links.hbm_attachment"},
+        "memory.hbm.leakage_w": {
+            "value": 1, "source": "Synthetic HBM device standby for the pad-field fixture.", "scope": "memory.hbm"},
+    }
     active = evaluate_config(config)
     thermal = active["constraints"]["thermal"]
     assert set(thermal["pdn_grid_loss"]) == {"logic", "sram_die"}
@@ -482,3 +556,15 @@ def test_generated_package_grid_conserves_heat_at_production_mesh():
     assert thermal["ledger_power_w_per_package"] == pytest.approx(thermal["power_map_power_w_per_package"])
     energy = thermal["energy_balance"]
     assert energy["report_j_installed"] == pytest.approx(energy["mapped_stage_j_installed"], rel=1e-8)
+
+
+def test_transport_grid_loss_disclosure(capsys):
+    from noblewoods.cli import _print_thermal_constraints
+
+    load = {"w_per_rank": 2.5, "classification": "upper bound", "basis": "Endpoint load on the supplied die."}
+    for constraints in ({"thermal": {"grid_transport_bound": load}},
+                        {"grid_transport_bounds": [{**load, "stage": 1}]}):
+        _print_thermal_constraints(constraints)
+        text = capsys.readouterr().out
+        assert "Grid loss includes transport [upper bound] 2.5 W per rank" in text
+        assert load["basis"] in text

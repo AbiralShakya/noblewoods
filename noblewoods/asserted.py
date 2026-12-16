@@ -6,9 +6,9 @@ from math import isfinite
 from numbers import Real
 import re
 
-from noblewoods.evaluate import HZ_PER_GHZ, NS, US
+from noblewoods.evaluate import NS, US
 from noblewoods.rate_schema import (
-    _ABSOLUTE_ZERO_C, _NONNEGATIVE_FIELDS, _POSITIVE_FIELDS, _field_types, _number, _pipeline, _shape,
+    _ABSOLUTE_ZERO_C, _NONNEGATIVE_FIELDS, _POSITIVE_FIELDS, _field_types, _fraction, _number, _pipeline, _shape,
     _type_hint, mapping, normalized_fields, text, validate_link_energy,
 )
 from noblewoods.spec import ComputeUnit, FusionSpec, Interconnect, LinkModel, MemoryLevel, PackageSpec, SystemSpec, ThermalSpec
@@ -18,7 +18,7 @@ LABEL = "asserted (user)"
 _ALIASES = {"capacity_bytes": "capacity", "bandwidth_bytes_per_s": "bandwidth",
             "link_bandwidth_bytes_per_s": "link_bandwidth"}
 _UNITS = {"_ghz": "GHz", "_gbps": "Gb/s", "_ns": "ns", "_us": "us", "_mm2": "mm²",
-          "_w": "W", "_c": "°C", "_pj_per_bit": "pJ/bit", "_pj_per_mac": "pJ/MAC",
+          "_w": "W", "_w_per_port": "W", "_c": "°C", "_pj_per_bit": "pJ/bit", "_pj_per_mac": "pJ/MAC",
           "_pj_per_vector_op": "pJ/op", "_pj_per_flop": "pJ/FLOP"}
 _TIME_UNITS = {"s": float(True), "us": US, "µs": US, "ns": NS}
 _DISPATCH = "dispatch.host_submit_time"
@@ -191,7 +191,7 @@ class Assertions:
         self.entries = declarations(data["asserted"])
         self.receipts = {}
 
-    def overlay(self, data, *, only=None, evidence=False):
+    def overlay(self, data, *, only=None, only_fields=None, evidence=False):
         if only is None:
             only = {"compute", "memory", *_GROUPS}
         result = {key: deepcopy(value) if key in only else value for key, value in data.items()}
@@ -203,6 +203,10 @@ class Assertions:
             resolved_path = path
             if resolved_path.startswith("units."):
                 resolved_path = "compute." + resolved_path.removeprefix("units.")
+            if resolved_path.startswith(("compute.", "memory.")):
+                from noblewoods.unpublished import named_path
+
+                resolved_path = named_path(result, named_path(self.definition, resolved_path))
             scope = max((key for key in records if resolved_path.startswith(key + ".")), key=len, default="")
             if not scope:
                 section, _, suffix = resolved_path.partition(".")
@@ -220,7 +224,7 @@ class Assertions:
             field = alias if alias in row else field
             canonical = next((key for key, value in _ALIASES.items() if value == field), field)
             hints = _field_types(cls)
-            if canonical not in hints:
+            if canonical not in hints or (only_fields is not None and canonical not in only_fields):
                 continue
             hint = hints[canonical]
             target = ".".join((scope, canonical, *parts))
@@ -230,10 +234,15 @@ class Assertions:
             for segment in (field, *parts[:-1]) if parts else ():
                 parent = parent.get(segment, {}) if isinstance(parent, dict) else None
             key = parts[-1] if parts else field
-            if not isinstance(parent, dict) or (parts and key not in parent and
-                    not (len(parts) == 1 and field in {"vector_rates", "vector_ops_per_s", "macs_per_s",
-                                                        "energy_pj_per_vector_op", "energy_pj_per_mac"})):
+            if not isinstance(parent, dict):
                 continue
+            if parts and key not in parent:
+                allowed = {"vector_rates", "vector_ops_per_s", "macs_per_s",
+                           "energy_pj_per_vector_op", "energy_pj_per_mac", "tj_max_c"}
+                if field == "staging_buffer_bytes" and key in (row.get("staged_through") or ()):
+                    allowed.add(field)
+                if len(parts) != 1 or field not in allowed:
+                    continue
             prior = parent.get(key) if parts else row.get(field)
             if field == "pipeline_fill_drain_cycles" and prior is None and len(row.get("shape", ())) == 2:
                 prior = sum(row["shape"]) - len(row["shape"])
@@ -259,7 +268,7 @@ class Assertions:
                 if classifications := row[field].get("device_record", {}).get("field_classification"):
                     classifications[key] = receipt["source"]
             parent[key] = value
-            if evidence:
+            if evidence and cls in {ComputeUnit, MemoryLevel}:
                 row.setdefault("evidence", {})[".".join((field, *parts))] = {
                     "kind": "asserted", "reason": receipt["source"], "scope": receipt["scope"]}
             receipt["field"] = target
@@ -304,6 +313,15 @@ class Assertions:
         """Resolve link coefficients that are available only after characterization."""
         rows = self.overlay({"links": {name: asdict(link) for name, link in hw.links.items()}},
                             only={"links"})["links"]
+        circuits = hw.meta.get("fabric", {}).get("link_circuits", {})
+        for path, receipt in self.receipts.items():
+            section, _, field = receipt["field"].rpartition(".")
+            if not section.startswith("links.") or field not in {"latency_ns", "request_latency_ns", "write_latency_ns"}:
+                continue
+            inputs = circuits.get(section.removeprefix("links."), {}).get("characterized_inputs", {})
+            if {"endpoint_path_latency_ns", "clock_handoff_latency_ns"} & inputs.keys():
+                raise ValueError(f"asserted.{path}: conflicts with endpoint_characterization for {section}; "
+                                 "supply replacement timing at the endpoint reference planes")
         result = {}
         for name, link in hw.links.items():
             values = rows[name]
@@ -329,6 +347,14 @@ class Assertions:
         return value
 
     def finish(self, hw):
+        from noblewoods.unpublished import LINK_DIE_FRACTION
+
+        if LINK_DIE_FRACTION in self.entries:
+            attribution = hw.meta.setdefault("thermal_attribution", {})
+            attribution["link_die_fraction"] = self.compiled_value(
+                LINK_DIE_FRACTION, scope="meta.thermal_attribution", field=LINK_DIE_FRACTION,
+                parse=_fraction, derived=attribution.get("link_die_fraction"),
+            )
         for path in self.entries.keys() & (_DISPATCH_FIELDS | _COMPILED_TIMES):
             derived = None
             if path == _DISPATCH:
@@ -424,11 +450,18 @@ def _set_serving_quantity(route, field, endpoint, value):
         route["latency_s"] = route["propagation_s"] + value
     else:
         route[field] = value
+    if field in {"endpoint_bytes_per_s", "bandwidth_bytes_per_s"}:
+        intake = route.get("endpoint_bytes_per_s")
+        route["effective_bandwidth_bytes_per_s"] = min(
+            route["bandwidth_bytes_per_s"], intake if intake is not None else float("inf"),
+            *(adapter.effective_bandwidth_bytes_per_s for adapter in route["endpoints"].values()))
     return route
 
 
 def compile_serving_links(paths, asserted):
     """Resolve external links and their per-pool adapters at their compiled boundaries."""
+    from noblewoods.link_characterization import validate_endpoint_latency
+
     for path, entry in serving_link_declarations(asserted).items():
         name = max((name for name in paths if path.startswith(f"links.{name}.")), key=len, default="")
         if not name:
@@ -447,8 +480,17 @@ def compile_serving_links(paths, asserted):
             allowed = {"latency_s", "idle_w", "bandwidth_bytes_per_s", "energy_pj_per_bit"}
         else:
             allowed = {"propagation_s", "phy_latency_s", "message_service_s", "completion_delay_s"}
+            if route.get("ethernet"):
+                allowed.update(("energy_pj_per_bit", "phy_idle_power_w", "endpoint_bytes_per_s"))
         if field not in allowed:
             raise ValueError(f"asserted.{path}: no supported physical field at this path")
+        characterized = route.get("link_circuits", {}).get("characterized_inputs", {})
+        quantity = "leakage_w_per_lane" if field == "phy_idle_power_w" else field
+        fixed_stages = {"actual_endpoint_latency_ns", "client_dma_latency_ns", "client_tail_latency_ns"}
+        overlaps = (quantity in characterized or (field == "phy_latency_s" and fixed_stages & characterized.keys())
+                    or (field == "completion_delay_s" and "client_tail_latency_ns" in characterized))
+        if endpoint is None and overlaps:
+            raise ValueError(f"asserted.{path}: conflicts with endpoint_characterization")
         derived = _serving_quantity(route, field, endpoint)
 
         def parse(value, label):
@@ -461,11 +503,42 @@ def compile_serving_links(paths, asserted):
                 minimum = route["length_mm"] / _LIGHT_MM_PER_NS * NS
                 if value < minimum:
                     raise ValueError(f"{label}: route flight time cannot be below {minimum:g} s")
+            elif field == "phy_latency_s" and endpoint is None and route.get("ethernet"):
+                validate_endpoint_latency(value / NS, route["link_circuits"], label)
             return value
 
         value, receipt = resolve(entry, path=path, scope=scopes, derived=derived, parse=parse)
-        paths[name] = _set_serving_quantity(route, field, endpoint, value)
-        paths[name]["asserted"] = {**route.get("asserted", {}), path: {**receipt, "field": field, "endpoint": endpoint}}
+        updated = _set_serving_quantity(route, field, endpoint, value)
+        if endpoint is None and route.get("ethernet"):
+            stage = {"endpoint_bytes_per_s": "on_die_intake_bytes_per_s",
+                     "phy_idle_power_w": "leakage_w_per_lane", "phy_latency_s": "actual_endpoint_latency_ns",
+                     "energy_pj_per_bit": "energy_pj_per_bit"}.get(field)
+            if stage and "link_circuits" in updated:
+                resolved = {stage}
+                if field == "endpoint_bytes_per_s" and "client_dma_latency_ns" in characterized:
+                    resolved.add("mac_client_dma_and_intake")
+                circuits = updated["link_circuits"]
+                key, recorded = (stage, value / NS) if field == "phy_latency_s" else (field, value)
+                updated["link_circuits"] = {
+                    **circuits,
+                    "unresolved_reasons": {key: reason for key, reason in circuits.get("unresolved_reasons", {}).items()
+                                           if key not in resolved},
+                    **({"timing_estimates": {key: row for key, row in circuits["timing_estimates"].items()
+                                             if key not in resolved}} if "timing_estimates" in circuits else {}),
+                    "characterized_inputs": {**characterized, key: {
+                        "value": recorded, "source": receipt["source"], "scope": receipt["scope"],
+                    }},
+                }
+                updated["timing_unknown"] = tuple(key for key in updated["timing_unknown"] if key not in resolved)
+        if (field == "phy_latency_s" and endpoint is None and not route.get("ethernet")
+                and updated.get("link_circuits", {}).get("timing_estimates")):
+            # The asserted PHY latency replaces every modeled stage, estimated ones included.
+            circuits = updated["link_circuits"]
+            updated["link_circuits"] = {**{key: row for key, row in circuits.items() if key != "timing_estimates"},
+                                        "superseded_estimates": {key: {**row, "superseded_by": path}
+                                                                 for key, row in circuits["timing_estimates"].items()}}
+        updated["asserted"] = {**route.get("asserted", {}), path: {**receipt, "field": field, "endpoint": endpoint}}
+        paths[name] = updated
     return paths
 
 
@@ -480,6 +553,11 @@ def serving_sensitivities(plan, result):
     for name, route in paths.items():
         for path, row in route.get("asserted", {}).items():
             item = {key: value for key, value in row.items() if key != "endpoint"}
+            if "derived_value" not in row or any("derived_value" not in hop["asserted"][path]
+                                                 for hop in route.get("chip_links", ())):
+                item["reference_unavailable"] = "No sourced reference for this physical coefficient"
+                receipts[path] = item
+                continue
             alternate = _set_serving_quantity(route, row["field"], row["endpoint"], row["derived_value"])
             chips = [_set_serving_quantity(hop, row["field"], row["endpoint"],
                                            hop["asserted"][path]["derived_value"])
@@ -521,8 +599,34 @@ def update_compute_profile(assertions, profile):
     units = assertions.overlay({"compute": base}, only={"compute"})["compute"]
     if units == base:
         return
-    matrix, vector = units
+    matrix = units[0]
     old_matrix = base[0]
+    clock = old_matrix["freq_ghz"]
+    clock_fields = {f"compute.{unit['name']}.freq_ghz" for unit in units}
+    clock_assertions = [(key, row["value"]) for key, row in assertions.receipts.items()
+                        if row["field"] in clock_fields]
+    if clock_assertions:
+        key, clock = clock_assertions[0]
+        if clock > old_matrix["rate_ceiling_ghz"]:
+            raise ValueError(f"asserted.{key}: shared compute clock exceeds the routed ceiling")
+        for key, value in clock_assertions[1:]:
+            if value != clock:
+                raise ValueError(f"asserted.{key}: installed compute units must share the same clock")
+        for unit in units:
+            unit["freq_ghz"] = clock
+        if geometry := profile.get("matrix"):
+            geometry["clock_ghz"] = clock
+            if clock < old_matrix["freq_ghz"]:
+                geometry["clock_assertion"] = LABEL
+        if routed_clock := profile.get("routed_compute_clock"):
+            routed_clock["clock_ghz"] = clock
+            if clock < old_matrix["freq_ghz"]:
+                routed_clock["clock_assertion"] = LABEL
+        if bank := profile.get("vector"):
+            bank["clock_ghz"] = clock
+            bank["matrix_peak_rate_fraction"] = clock / bank["matrix_clock_limit_ghz"]
+            if clock < old_matrix["freq_ghz"]:
+                bank["clock_binding"] = "asserted shared clock"
     ratio = matrix["count"] * matrix["freq_ghz"] / (old_matrix["count"] * old_matrix["freq_ghz"])
     port = matrix["operand_ingress_bytes_per_s"]
     old_port = old_matrix["operand_ingress_bytes_per_s"]
@@ -535,10 +639,27 @@ def update_compute_profile(assertions, profile):
         precision: rate * ratio for precision, rate in profile["peak_macs_per_s"].items()}
     profile["ingress"]["peak_bytes_per_s"] = {
         precision: rate * port / old_port for precision, rate in profile["ingress"]["peak_bytes_per_s"].items()}
-    if issue := profile.get("exponential_issue"):
-        rate, count, clock = vector["vector_rates"]["exp"], vector["count"], vector["freq_ghz"]
-        issue.update(operations_per_cycle_per_bank=rate, operations_per_s_per_rank=rate * count * clock * HZ_PER_GHZ,
-                     banks_per_rank=count, clock_ghz=clock)
+    ingress = matrix.get("operand_ingress_bytes_per_s_by_format")
+    if ingress and ingress == old_matrix.get("operand_ingress_bytes_per_s_by_format"):
+        matrix["operand_ingress_bytes_per_s_by_format"] = {
+            precision: rate * port / old_port for precision, rate in ingress.items()}
+    if clock != old_matrix["freq_ghz"]:
+        clock_ratio = clock / old_matrix["freq_ghz"]
+        for section, field in (("ingress", "per_array_bytes_per_s"), ("vector", "operations_per_s_per_rank")):
+            if section in profile:
+                profile[section][field] = {name: rate * clock_ratio for name, rate in profile[section][field].items()}
+    if "powered_idle_w" in profile:
+        for before, after in zip(base, units, strict=True):
+            name = before["name"]
+            if name not in profile["powered_idle_w"]:
+                continue
+            if "clock_pj_per_cycle" in after:
+                # A declared cycle cost replaces the routed inventory and has no measured split.
+                profile["powered_idle_w"][name] = after["clock_pj_per_cycle"] * after["count"] * after["freq_ghz"] / 1000
+                profile.get("powered_idle_internal_fraction", {}).pop(name, None)
+            else:
+                profile["powered_idle_w"][name] *= (
+                    after["count"] * after["freq_ghz"] / (before["count"] * before["freq_ghz"]))
 
 
 def shifted_hardware(hw, overrides):

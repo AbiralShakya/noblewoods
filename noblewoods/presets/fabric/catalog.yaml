@@ -15,6 +15,7 @@ memory:
   hbm3_8high:
     backend: hbm
     technology: hbm3
+    device_class: hypothetical JESD238A HBM3
     organization:
       component_density_gib: 16
       components_per_instance: 8
@@ -28,6 +29,7 @@ memory:
   hbm3_24gib_8high:
     backend: hbm
     technology: hbm3
+    device_class: hypothetical JESD238A HBM3
     organization:
       component_density_gib: 24
       components_per_instance: 8
@@ -41,6 +43,7 @@ memory:
   hbm3_12high: &hbm3_12high
     backend: hbm
     technology: hbm3
+    device_class: hypothetical JESD238A HBM3
     organization:
       component_density_gib: 16
       components_per_instance: 12
@@ -54,6 +57,7 @@ memory:
   hbm3e_12high:
     <<: *hbm3_12high
     technology: hbm3e
+    device_class: null
     organization:
       component_density_gib: 16
       components_per_instance: 12
@@ -84,6 +88,10 @@ memory:
   lpddr5_6400_x16:
     backend: lpddr
     technology: lpddr5
+    array_energy_reference:
+      profile: micron_y31m_lpddr5
+      scope: "LPDDR5 same-width, same-rate, same-page reference. Refresh is normalized to installed capacity and command cadence."
+      capacity_normalized_standby: "Assume equal standby power per installed bit for the 16 Gib device and the 8 Gib reference die. Scope covers array supplies only; VDDQ, attachment idle and refresh are separate."
     organization:
       component_density_gib: 16
       components_per_instance: 1
@@ -91,10 +99,7 @@ memory:
       dq_bits_per_channel: 16
       pin_rate_gbps: 6.4
       source: "JEDEC JESD209-5C Table 6 (16 Gb x16 bank-group mode) and Table 12 (LPDDR5-6400, BG mode, WCK:CK 4:1, DVFSC disabled). JEDEC JESD209-5C, Low Power Double Data Rate 5/5X (LPDDR5/5X): https://www.jedec.org/document_search?search_api_views_fulltext=JESD209-5C"
-    service_latency_ns: 80
     source: "Design: one LPDDR5 device supplies a single x16 channel in bank-group mode."
-    assumptions:
-      service_latency_ns: "Initial device service budget until the selected array and host controller are timed separately."
     attachments: [lpddr_board, lpddr_organic]
   lpddr5x_8g:
     backend: lpddr
@@ -107,9 +112,6 @@ memory:
       pin_rate_gbps: 8.533
       source: "JEDEC JESD209-5C Table 5 (BG address translation), Table 6 (x16 organization) and Table 13 (LPDDR5X-8533, 4:1 WCK:CK in BG mode with DVFSC and enhanced DVFSC disabled). JEDEC JESD209-5C, Low Power Double Data Rate 5/5X (LPDDR5/5X): https://www.jedec.org/document_search?search_api_views_fulltext=JESD209-5C"
     source: "Design: one x16 LPDDR5X device in bank-group mode."
-    service_latency_ns: 80
-    assumptions:
-      service_latency_ns: "Device command service is a design latency proxy. Pin rate is specified separately; replace this with measured command and turnaround timing."
     attachments: [lpddr_board, lpddr_organic]
   gddr6_16gb:
     backend: lpddr
@@ -135,13 +137,11 @@ memory:
       pin_rate_gbps: 6.4
       source: "JEDEC JESD79-5 Table 5 (16 Gib x8 each) and section 10.9 Table 475 speed bin DDR5-6400B. The parallel subchannel independently allocates four x8 devices. JEDEC JESD79-5, DDR5 SDRAM: https://www.jedec.org/document_search?search_api_views_fulltext=JESD79-5"
     source: "Design: four x8 16 Gib DDR5 devices share one command path and supply one 32-bit data subchannel."
-    service_latency_ns: 60
-    assumptions:
-      service_latency_ns: "Budget for an initial unloaded command, including controller and device. The separate DRAM timing profile derives service under load."
     attachments: [ddr5_board]
   bonded_dram:
     backend: sedram
     technology: sedram
+    read_service_requires_assertion: true
     organization:
       component_density_gib: 64
       components_per_instance: 1
@@ -150,10 +150,7 @@ memory:
       pin_rate_gbps: 1
       source: "Design: one 8 GiB capacity budget divided across 128 independent 128-bit bank channels clocked at 1 GHz. The channel width and count define the hypothetical die interface."
     footprint_mm2: 800
-    service_latency_ns: 80
     source: "Design: wide independent channels on a bonded DRAM die within an 800 mm² placement budget. Array timings, activation and standby are conditional."
-    assumptions:
-      service_latency_ns: "Initial device service budget until the bonded array and controller are characterized."
     attachments: [hybrid_sedram]
 # Product-derived names are retired. Each points to the general entry that
 # replaced it; selecting a retired name is refused with that replacement.
@@ -234,6 +231,7 @@ attachments:
       source: "Design: effective relative permittivity of four in the nominal electrical route. Velocity is vacuum light speed divided by the square root of this permittivity."
     lumped_endpoint:
       load_ff: 5
+      nominal_lane_standby: true
       source: "Design: a 5 fF reference lumped load for a short carrier path at the Nangate45 simulated 1 GHz lane point. Actual bonded channel parasitics, clock distribution, simultaneous switching and temperature remain conditional."
     source: "Design: carrier-to-compute bonded link using a characterized Nangate45 TX/RX primitive and a shared pad map."
   hybrid_sedram:
@@ -250,6 +248,7 @@ attachments:
       source: "Design: effective relative permittivity of four in the nominal electrical route. Velocity is vacuum light speed divided by the square root of this permittivity."
     lumped_endpoint:
       load_ff: 5
+      apply_rail_default: true
       source: "Design: a 5 fF short bonded DRAM load budget. The 1 GHz digital endpoint and nominal switching scenario determine the transfer coefficient."
     source: "Design: use a 10 µm pad grid and a single-ended clocked interface for the bonded DRAM die."
   lpddr_board:
@@ -332,39 +331,138 @@ attachments:
     kind: serdes
     geometry: edge
     network_scope: between
-    serial_channel: cei_112g_lr_pam4
+    ethernet: 400GBASE-KR4
     gbps_per_lane: 100
     reference_route_mm: 250
     edge_signals:
       signal_pitch_um: 25
       power_return_sites_per_lane: 2
       source: "Design: reserve separate differential transmit and receive pairs and two equivalent power and return sites per full-duplex lane. The nominal effective shoreline pitch is 25 µm per site in this breakout budget. Verify actual pad, power and return stitching geometries separately."
-    endpoint_budget:
-      energy: 3
-      latency_ns: 1000
-      source: "Design: underived long-reach serial endpoint default of 3 pJ per delivered payload bit and 1000 ns one way for two PHYs, coding and elasticity, evaluated at half and twice each value. Reach and loss limits come from the OIF CEI-112G-LR reference channel. Trace flight is separate. CDR, equalization, coding, BER and idle power need implementation evidence."
     propagation:
       effective_index: 2
       source: "Design: effective relative permittivity of four in the nominal electrical route. Velocity is vacuum light speed divided by the square root of this permittivity."
-    source: "Design: custom serial board-link scenario with independent routing and endpoint budgets."
+    source: "IEEE Std 802.3ck-2022 Clause 163. Nominal route and package breakout geometry are design inputs."
     assumptions:
-      reference_route_mm: "Nominal board or package-to-package distance for this topology. Replace with the physical harness distance."
-  scaleup_optical:
-    kind: offchip
+      reference_route_mm: "Design: Nominal board or package-to-package distance for this topology. Replace with the physical harness distance."
+  scaleup_board_40g_kr4:
+    kind: serdes
     geometry: edge
     network_scope: between
-    gbps_per_mm: 320
-    gbps_per_lane: 100
-    reference_route_mm: 1000
-    reach_mm: 100000
+    ethernet: 40GBASE-KR4
+    gbps_per_lane: 10
+    reference_route_mm: 250
+    analog_idle_pilot:
+      source: "physical/openroad/ethernet/README.md, Spectre 21.1.0.582.isr14, pilot manifest SHA256 7c100c9aca521462d8b0a37df0d6b1275d72cd60185040fdc740c36b79d7d6cb"
+      scope: "FreePDK45 27 °C direct-termination pilot, paired analog transmitter and receiver rail power for each measured one-way lane."
+      watts_by_lane: [0.020202605496570252, 0.020221405781142017, 0.020215277333315594, 0.020193852874408606]
+    edge_signals:
+      signal_pitch_um: 25
+      power_return_sites_per_lane: 2
+      source: "Design: separate differential TX and RX pairs and two equivalent power and return sites per full-duplex lane at a nominal 25 µm shoreline site pitch."
     propagation:
-      effective_index: 1.5
-      source: "Design: 1.5 group index for the nominal fiber propagation scenario. Velocity is vacuum light speed divided by group index."
-    endpoint_budget:
-      energy: 10
-      latency_ns: 1500
-      source: "Design: underived endpoint default of 10 pJ per delivered payload bit and 1500 ns one way, evaluated at half and twice each value. Rail decomposition, clock and signal integrity require characterization. Propagation is separate."
-    source: "Design: custom optical transport with a conditional electrical-to-optical endpoint and a separate fiber length budget."
+      effective_index: 2
+      source: "Design: effective relative permittivity of four in the nominal electrical route. Velocity is vacuum light speed divided by the square root of this permittivity."
+    source: "IEEE Std 802.3-2015 Clause 84. Nominal route and package breakout geometry are design inputs."
+    assumptions:
+      reference_route_mm: "Design: nominal board or package-to-package route. Physical channel compliance is unevaluated."
+  scaleup_optical:
+    fiber_type: single_mode
+    kind: offchip
+    geometry: external
+    network_scope: between
+    gbps_per_lane: 100
+    reference_route_mm: 2000
+    reach_mm: 500000
+    propagation:
+      effective_index: 1.4676
+      source: "Corning SMF-28 Ultra, PI-1424-AEN, optical specifications, effective group index at 1310 nm. https://www.corning.com/media/worldwide/coc/documents/Fiber/product-information-sheets/PI-1424-AEN.pdf"
+    ethernet:
+      phy: 400GBASE-DR4
+      edition: IEEE Std 802.3bs-2017
+      lanes_per_direction: 4
+      signaling_gbaud: 53.125
+      signaling_tolerance_ppm: 100
+      bits_per_symbol: 2
+      wavelength_nm: 1310
+      wavelength_range_nm: [1304.5, 1317.5]
+      channel_insertion_loss_db: [0, 3]
+      channel_attenuation_db_per_km: 0.5
+      connection_and_splice_allocation_db: 2.75
+      reference_fiber_mm: 2000
+      delay_bit_times: {mac_rs_mac_control: 98304, pcs: 320000, pma: 36864, pmd_with_reference_fiber: 8192}
+      payload_octets: 1500
+      framing_octets: {preamble_sfd: 8, untagged_header: 14, fcs: 4, average_transmit_gap: 12}
+    source: "IEEE Std 802.3bs-2017, Figure 124-1, Table 116-6, Clauses 117, 119, 120 and 124. https://doi.org/10.1109/IEEESTD.2017.8207825"
+  scaleup_optical_40g_lr4:
+    kind: offchip
+    geometry: external
+    network_scope: between
+    fiber_type: single_mode
+    gbps_per_lane: 10
+    reference_route_mm: 2000
+    reach_mm: 10000000
+    propagation:
+      effective_index: 1.4676
+      source: "Corning SMF-28 Ultra, PI-1424-AEN, optical specifications, effective group index at 1310 nm. https://www.corning.com/media/worldwide/coc/documents/Fiber/product-information-sheets/PI-1424-AEN.pdf"
+    ethernet:
+      phy: 40GBASE-LR4
+      edition: IEEE Std 802.3-2015
+      lanes_per_direction: 4
+      strands_per_port: 2
+      signaling_gbaud: 10.3125
+      signaling_tolerance_ppm: 100
+      bits_per_symbol: 1
+      fec: disabled
+      transcode_data_bits: 64
+      transcode_block_bits: 66
+      wavelength_range_nm: [[1264.5, 1277.5], [1284.5, 1297.5], [1304.5, 1317.5], [1324.5, 1337.5]]
+      optical_power_limits:
+        source: "IEEE Std 802.3-2015 Table 87-7. https://www.tec.gov.in/pdf/TSTP/TEC-TI-SW-MGW-001-02-FEB-17.pdf#page=48"
+        scope: "Optical transmitter output at the MDI. Transmitter OFF specifies optical emission in the disabled state."
+        values:
+          maximum_total_average_launch_power_dbm: 8.3
+          maximum_average_launch_power_per_lane_dbm: 2.3
+          informative_minimum_average_launch_power_per_lane_dbm: -7
+          maximum_oma_per_lane_dbm: 3.5
+          minimum_oma_per_lane_dbm: -4
+          maximum_transmitter_off_power_per_lane_dbm: -30
+      optical_receive_power_limits:
+        source: "IEEE Std 802.3-2015 Table 87-8. https://www.tec.gov.in/pdf/TSTP/TSTP-LAN%20Switch-2024--Ver-4-final.pdf#page=100"
+        scope: "Optical receiver input at the MDI. Damage threshold applies to continuous optical exposure."
+        values:
+          minimum_damage_threshold_per_lane_dbm: 3.3
+          maximum_average_receive_power_per_lane_dbm: 2.3
+          informative_minimum_average_receive_power_per_lane_dbm: -13.7
+          maximum_receive_oma_per_lane_dbm: 3.5
+          informative_maximum_receiver_sensitivity_oma_per_lane_dbm: -11.5
+          maximum_stressed_receiver_sensitivity_oma_per_lane_dbm: -9.6
+      module_power_budget:
+        part_number: GQS-SPO400-LR4CD
+        power_class: 4
+        maximum_w_per_module: 3.5
+        scope: "Default maximum electrical power budget for one complete 40GBASE-LR4 QSFP+ module, including its lasers. For pluggable module budgeting only. Integrated endpoint rail power, idle power and traffic-incremental energy require separate characterization."
+        source: "Gigalight GQS-SPO400-LR4CD product datasheet, extended identifier byte 129. https://www.gigalight.com.cn/datasheets/40ge-otu3-qsfp-lr4.pdf#page=18"
+        class_source: "SFF-8636 Rev. 2.9, extended identifier byte 129 bits 7–6, power class 4 (3.5 W maximum). https://www.gigalight.com/downloads/standards/sff-8636.pdf"
+      laser_component_reference:
+        source: "Renesas NX8350TS, R08DS0025EJ0100 Rev. 1.00, page 5. https://www.renesas.com/en/document/dst/nx8350ts-data-sheet?r=497071#page=5"
+        scope: "Published defaults for the Renesas NX8350TS 40GBASE-LR4 CWDM laser at beginning of life. Electrical operating limits apply at 2 dBm continuous-wave output."
+        maximum_current_ma: 70
+        maximum_voltage_v: 2.0
+        response_signaling_gbaud: 10.3125
+        response_pattern: "NRZ PRBS31 at 50% duty, 20–80% optical transitions"
+        rise_ps: {typical: 35, maximum: 50}
+        fall_ps: {typical: 42, maximum: 50}
+        values:
+          - {label: "Typical threshold current at 25 °C case temperature", value: 8, unit: mA}
+          - {label: "Typical differential efficiency at 2 dBm CW and 25 °C case temperature", value: 0.069, unit: W/A}
+      channel_insertion_loss_db: [0, 6.7]
+      channel_attenuation_db_per_km: 0.47
+      connection_and_splice_allocation_db: 2
+      reference_fiber_mm: 2000
+      delay_bit_times: {mac_rs_mac_control: 16384, pcs: 11264, pma: 4096, pmd_with_reference_fiber: 1024}
+      payload_octets: 1500
+      framing_octets: {preamble_sfd: 8, untagged_header: 14, fcs: 4, average_transmit_gap: 12}
+    source: "IEEE Std 802.3-2015, Table 80-5, Clauses 81–83 and 87, including Tables 87-6 through 87-9 and §87.11.2.1. https://doi.org/10.1109/IEEESTD.2016.7428776"
 layout:
   reticle_budget_mm2: 850
   reticle_field:

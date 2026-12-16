@@ -8,13 +8,18 @@ standard mode or stated conditional budgets determine the command timing.
 from __future__ import annotations
 
 from collections import OrderedDict, defaultdict
-from copy import deepcopy
+from copy import copy, deepcopy
+from dataclasses import replace
+from fractions import Fraction
 from functools import lru_cache
 import math
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any, Mapping, NamedTuple
 
-from noblewoods.spec import parse_bytes, load_yaml
+from noblewoods.marginal_trace import exact_key, tracing
+from noblewoods.memory_pricing import active_pricing, configuration_token, remember, scalar_key
+from noblewoods.spec import MemoryLevel, parse_bytes, load_yaml
 
 
 BITS_PER_BYTE = 8
@@ -65,6 +70,34 @@ def _catalog() -> dict:
     return load_yaml(Path(__file__).with_name("presets") / "memory" / "dram_timing.yaml")
 
 
+def resolve_dram_interface(profile: dict) -> dict:
+    """Bind a selected pin-interface mode to a device or fabric profile."""
+    mode = profile.get("interface_geometry")
+    if mode is None:
+        return profile
+    geometry = _catalog()["interface_geometries"][mode]
+    return {**profile, **geometry["fields"]}
+
+
+@lru_cache
+def _device_profiles() -> dict:
+    return {name: resolve_dram_interface(profile) for name, profile in _catalog()["devices"].items()}
+
+
+def dram_timing_catalog() -> dict:
+    """Return the catalog with effective device geometry and its mode sources."""
+    return {**_catalog(), "devices": _device_profiles()}
+
+
+def _device_burst_bytes(profile: dict) -> int:
+    return profile["prefetch_beats"] * profile["bits_per_pseudochannel"] // BITS_PER_BYTE
+
+
+def standard_device_burst_bytes(technology: str) -> int:
+    """Return the pin burst of the catalog's modeled mode for this technology."""
+    return _device_burst_bytes(_device_profiles()[technology])
+
+
 def _positive(label: str, value: Any) -> float:
     if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
         raise ValueError(f"{label} must be positive and finite")
@@ -106,7 +139,7 @@ def _organization(sku: dict, io_bits: int | None, instance_capacity_bytes: float
     result["page_bytes"] = parse_bytes(sku["dense_page_bytes"] if dense else sku["page_bytes"])
     if result["banks_per_pseudochannel"] % result["bank_groups"]:
         raise ValueError("DRAM bank count must be a multiple of its bank-group count")
-    result["burst_bytes"] = sku["prefetch_beats"] * result["bits_per_pseudochannel"] // BITS_PER_BYTE
+    result["burst_bytes"] = _device_burst_bytes(sku)
     result["shared_row_and_column_bus"] = result["pseudochannels_per_channel"] == 1
     channel_bits = result["bits_per_pseudochannel"] * result["pseudochannels_per_channel"]
     if io_bits is None:
@@ -123,7 +156,7 @@ def _organization(sku: dict, io_bits: int | None, instance_capacity_bytes: float
     return result, io_bits
 
 
-def _device_timing(technology, sku, org, clock_ns, instance_capacity_bytes, overridden, bank_refresh_ns):
+def _device_timing(technology, sku, org, clock_ns, instance_capacity_bytes, overridden, bank_refresh_ns, mode_minima):
     from noblewoods.default_assumptions import assertable_quantity, use_default
     from noblewoods.fabric_dram_timing import clocked_budgets, profiles, refresh_budget, resolve_minima
 
@@ -138,14 +171,8 @@ def _device_timing(technology, sku, org, clock_ns, instance_capacity_bytes, over
 
     key = f"memory.dram_timing.devices.{technology}"
     out = resolve_minima(sku, key, clock_ns)
-    if mode := sku.get("standard_minima"):
-        # The selected standard mode's density-independent limits and latency
-        # settings. The nominal refresh duration is density-dependent and the
-        # reference profile supplies its own all-bank interval.
-        from noblewoods.fabric_dram_timing import standard_minima
-
-        floor = standard_minima(profiles()[mode], f"memory.fabric_timing.{mode}", clock_ns)
-        out.update({field: value for field, value in floor.items() if field not in {"tRFC_all", "tREFI"}})
+    # The reference device profile supplies refresh duration and cadence.
+    out.update({field: value for field, value in mode_minima.items() if field not in {"tRFC_all", "tREFI"}})
     if mode := sku.get("programmable_clock_mode"):
         profile = profiles()[mode]
         out.update(resolve_minima(profile, f"memory.fabric_timing.{mode}", clock_ns))
@@ -188,7 +215,7 @@ def _device_timing(technology, sku, org, clock_ns, instance_capacity_bytes, over
 def device_defined_timings(technology, clock_ns, overridden):
     from noblewoods.default_assumptions import use_default
 
-    archive = _catalog()["devices"].get(technology, {}).get("device_defined_array_archive")
+    archive = _device_profiles().get(technology, {}).get("device_defined_array_archive")
     if not archive:
         return {}
     table = _archive_timing(_archive(archive), clock_ns)
@@ -206,7 +233,7 @@ def device_defined_timings(technology, clock_ns, overridden):
 
 
 def _column_command_minima(technology, clock_ns):
-    sku = _catalog()["devices"].get(technology, {})
+    sku = _device_profiles().get(technology, {})
     from noblewoods.fabric_dram_timing import resolve_minima
 
     minimum = resolve_minima(sku, f"memory.dram_timing.devices.{technology}", clock_ns)
@@ -253,7 +280,7 @@ def validate_timing_overrides(technology, overrides, path, *, timings=None):
             raise ValueError(f"{path}.refresh_mode: choose all_bank, per_bank or array_rows")
         if mode == "array_rows" and technology != "sedram":
             raise ValueError(f"{path}.refresh_mode: array_rows is the single-bank SeDRAM retention model")
-        supported = _catalog()["devices"].get(technology, {}).get("supported_refresh_modes")
+        supported = _device_profiles().get(technology, {}).get("supported_refresh_modes")
         if supported and mode not in supported:
             raise ValueError(f"{path}.refresh_mode: {technology} supports {', '.join(supported)} refresh")
         if timings is not None and mode != "all_bank" and "tRFC_bank" not in timings:
@@ -261,11 +288,77 @@ def validate_timing_overrides(technology, overrides, path, *, timings=None):
     return options
 
 
+def _hbm_read_to_write_minimum(record, dq_offset):
+    commands = record["jesd238a_commands"]
+    clock = record["clock_ns"]
+    device_skew = commands["read_output_max_ns"] - commands["write_input_min_ns"]
+    cycles = dq_offset / clock + commands["read_to_write_edge_cycles"] + device_skew / clock
+    return max(0, math.ceil(cycles)) * clock
+
+
+class HBM3RefreshRotation(NamedTuple):
+    rotation_clocks: int
+    spacing_clocks: int
+    banks: int
+    clock_ns: float
+
+    @property
+    def bank_interval_ns(self):
+        return self.rotation_clocks * self.clock_ns
+
+    @property
+    def command_interval_ns(self):
+        return self.bank_interval_ns / self.banks
+
+    @property
+    def command_fraction(self):
+        return self.spacing_clocks * self.banks / self.rotation_clocks
+
+
+def _hbm3_clocks_per_ns(organization, pin_rate_gbps):
+    return Fraction(str(pin_rate_gbps)) / organization["pin_transfers_per_clock"]
+
+
+def hbm3_refpb_rotation(record, timings, multiplier):
+    """The integer-clock rotation of all banks and its reserved row slots."""
+    organization = record["organization"]
+    banks = organization["banks_per_pseudochannel"]
+    clock = record["clock_ns"]
+    clocks_per_ns = _hbm3_clocks_per_ns(organization, record["pin_rate_gbps"])
+    authored = record.get("timings_ns_inputs", {})
+    deadline = Fraction(str(timings["tREFI"]))
+    command = timings["tREFI_bank_command"]
+    # The derived cadence is exactly the coverage interval divided by the bank count.
+    if "tREFI_bank_command" in authored or command != timings["tREFI"] / banks:
+        deadline = min(deadline, Fraction(str(command)) * banks)
+    rotation = math.floor(deadline * clocks_per_ns / Fraction(str(multiplier)))
+    minimum = timings["tRREFD"]
+    if "tRREFD" not in authored and minimum == record.get("command_minimum_ns", {}).get("tRREFD"):
+        # The standard minimum was already expressed in whole clocks before conversion to ns.
+        spacing = round(minimum / clock)
+    else:
+        spacing = math.ceil(Fraction(str(minimum)) * clocks_per_ns)
+    if rotation <= banks * spacing:
+        raise DRAMTimingError("must exceed the minimum whole-clock rotation at the selected refresh rate "
+                              "to satisfy tRREFD and leave a row-command clock")
+    return HBM3RefreshRotation(rotation, spacing, banks, clock)
+
+
 def apply_timing_dependencies(record, baseline, changed, path):
     """Reconcile authored primitives and dependent values on the effective clock."""
     timing = record["timings_ns"]
     guard = record.get("turnaround_guard_ns", record["clock_ns"])
     dq_offset = timing["tCL"] - timing["tCWL"] + record["burst_ns"]
+    hbm_commands = record.get("jesd238a_commands")
+    if hbm_commands:
+        # This schedule issues row and column commands on rising edges.
+        # JESD238A Table 93 note 12 rounds write recovery and precharge separately.
+        clock = record["clock_ns"]
+        for field in changed.keys() & {"tRAS", "tRCD_read", "tRCD_write", "tRC", "tWR", "tRP",
+                                        "tWTR_S", "tWTR_L"}:
+            cycles = timing[field] / clock
+            timing[field] = clock * (round(cycles) if math.isclose(cycles, round(cycles)) else math.ceil(cycles))
+    turnaround_minimum = _hbm_read_to_write_minimum(record, dq_offset) if hbm_commands else dq_offset
     if {"tRAS", "tRP", "tRC"} & changed.keys():
         minimum = timing["tRAS"] + timing["tRP"]
         if "tRC" in changed and timing["tRC"] < minimum and not math.isclose(timing["tRC"], minimum):
@@ -273,18 +366,50 @@ def apply_timing_dependencies(record, baseline, changed, path):
         if "tRC" not in changed:
             timing["tRC"] = max(minimum, baseline["tRC"] - baseline["tRAS"] - baseline["tRP"] + minimum)
     if "tRTW" in changed:
-        if timing["tRTW"] < dq_offset and not math.isclose(timing["tRTW"], dq_offset):
-            raise ValueError(f"{path}.tRTW: must prevent read/write data overlap ({dq_offset:g} ns)")
+        if timing["tRTW"] < turnaround_minimum and not math.isclose(timing["tRTW"], turnaround_minimum):
+            raise ValueError(f"{path}.tRTW: must prevent read/write data overlap ({turnaround_minimum:g} ns)")
     elif not baseline["tRTW"] or {"tCL", "tCWL"} & changed.keys():
         prior_offset = baseline["tCL"] - baseline["tCWL"] + record["burst_ns"]
         preserved_guard = max(guard, baseline["tRTW"] - prior_offset) if baseline["tRTW"] else guard
-        timing["tRTW"] = max(0, dq_offset + preserved_guard)
+        timing["tRTW"] = max(0, dq_offset + preserved_guard, turnaround_minimum)
+    if hbm_commands:
+        for field in changed.keys() & {"tRTW", "tCCD_S", "tCCD_L", "tCCD_write_S", "tCCD_write_L", "tPPD",
+                                        "tRREFD", "tRFC_bank"}:
+            cycles = timing[field] / record["clock_ns"]
+            if not math.isclose(cycles, round(cycles)):
+                raise ValueError(f"{path}.{field}: selected schedule requires a whole command clock")
+        refresh_maximum = record["jesd238a_refresh_interval_max_ns"]
+        if timing["tREFI"] > refresh_maximum:
+            raise ValueError(f"{path}.tREFI: selected mode allows at most {refresh_maximum:g} ns")
+        open_row_maximum = hbm_commands["max_open_row_refresh_intervals"] * timing["tREFI"]
+        if timing["tRAS"] > open_row_maximum:
+            raise ValueError(f"{path}.tRAS: selected mode allows at most {open_row_maximum:g} ns")
     for suffix in ("S", "L"):
         common, write = f"tCCD_{suffix}", f"tCCD_write_{suffix}"
         if common in changed and write not in changed and baseline[common] == baseline[write]:
             timing[write] = timing[common]
-    if "tREFI" in changed and "tREFI_bank_command" not in changed and "tREFI_bank_command" in baseline:
-        timing["tREFI_bank_command"] = timing["tREFI"] * baseline["tREFI_bank_command"] / baseline["tREFI"]
+    authored = record.get("timings_ns_inputs", {})
+    command_field = "tREFI_bank_command"
+    if ("tREFI" in changed and command_field in baseline
+            and command_field not in changed and command_field not in authored):
+        if hbm_commands:
+            timing[command_field] = timing["tREFI"] / record["organization"]["banks_per_pseudochannel"]
+        else:
+            timing[command_field] = timing["tREFI"] * baseline[command_field] / baseline["tREFI"]
+    if hbm_commands and command_field in timing:
+        banks = record["organization"]["banks_per_pseudochannel"]
+        command_maximum = timing["tREFI"] / banks
+        interval = timing[command_field]
+        # A derived cadence already covers all banks by construction.
+        if command_field in authored or command_field in changed or interval != command_maximum:
+            if Fraction(str(interval)) * banks > Fraction(str(timing["tREFI"])):
+                raise ValueError(f"{path}.{command_field}: {interval} ns across {banks} banks "
+                                 f"exceeds the {timing['tREFI']} ns tREFI bank coverage deadline")
+        if record["refresh_mode"] == "per_bank" and "tRREFD" in timing:
+            try:
+                hbm3_refpb_rotation(record, timing, record["refresh_rate_multiplier"])
+            except DRAMTimingError as exc:
+                raise ValueError(f"{path}.tREFI_bank_command: {exc}") from exc
     if minimum := record.get("refresh_minimum_ns"):
         if timing["tRFC_all"] < minimum and not math.isclose(timing["tRFC_all"], minimum):
             raise ValueError(f"{path}.tRFC_all: selected population requires at least {minimum:g} ns")
@@ -321,7 +446,9 @@ def derive_dram_timing(
     `device_record`, which selects the recorded timing table of an identified
     device for the tier's technology instead of the standard modes and budgets.
     """
-    from noblewoods.fabric_dram_timing import population_refresh_minimum, profiles, resolve_timing, selected_profile
+    from noblewoods.fabric_dram_timing import (
+        population_refresh_minimum, profiles, resolve_timing, selected_profile, standard_minima,
+    )
 
     if isinstance(overrides, Mapping) and "device_record" in overrides:
         if device_population is not None:
@@ -332,7 +459,7 @@ def derive_dram_timing(
     changed = options.pop("timings_ns", {})
     source = options.pop("source", None)
     selected = selected_profile(technology, device_population)
-    sku = selected or _catalog()["devices"].get(technology)
+    sku = selected or _device_profiles().get(technology)
     if sku is None:
         raise ValueError(f"DRAM timing has no device profile for {technology!r}")
     sku = _organization_budgets(technology, sku)
@@ -344,6 +471,11 @@ def derive_dram_timing(
     pin_rate_gbps, active_bits, physical_bits = _active_pin_rate(bandwidth_bytes_per_s, org, instances, io_bits,
                                                                  active_io_bits)
     clock_ns = org["pin_transfers_per_clock"] / pin_rate_gbps
+    commands = (selected or {}).get("jesd238a_commands")
+    if commands:
+        clock_min, clock_max = commands["clock_range_ns"]
+        if not clock_min <= clock_ns <= clock_max:
+            commands = None
     if selected is None and (reference := sku.get("reference_profile")):
         expected_rate = reference["pin_rate_gbps"]
         if not math.isclose(pin_rate_gbps, expected_rate):
@@ -352,27 +484,51 @@ def derive_dram_timing(
         if (instance_capacity_bytes is not None
                 and instance_capacity_bytes != parse_bytes(capacity) * org["channels_per_instance"]):
             raise ValueError(f"{technology} reference timing requires {capacity} per x16 channel")
-    standard = selected or profiles().get(sku.get("standard_minima"), {})
+    standard_mode = technology if selected else sku.get("standard_minima")
+    standard = selected or profiles().get(standard_mode, {})
+    row_minima = {} if "tRP_all" in standard.get("minimum_ns", {}) else None
+    mode_minima = {}
+    if "interface" in standard:
+        mode_minima = standard_minima(standard, f"memory.fabric_timing.{standard_mode}", clock_ns,
+                                      row_minima=row_minima)
     command_minima = {field: sku["minimum_cycles"][field] * clock_ns
                       for field in sku.get("enforced_cycle_minima", ())}
     bank_refresh_ns = None
     recovery = standard.get("bank_refresh_recovery")
+    component_recovery = (recovery or {}).get("minimum_ns_by_component_gibit")
     if recovery:
-        capacity = instance_capacity_bytes
-        if capacity is None and selected:
-            capacity = (parse_bytes(f"{device_population['component_density_gib']}Gib")
-                        * device_population["components_per_instance"])
-        if capacity is not None:
-            density = capacity / (org["channels_per_instance"] * parse_bytes("1Gib"))
-            if minimum := recovery["minimum_ns_by_channel_gibit"].get(density):
-                bank_refresh_ns = math.ceil(minimum / clock_ns) * clock_ns
-                command_minima["tRFC_bank"] = minimum
+        minimum = None
+        if component_recovery is not None:
+            if commands and device_population:
+                minimum = component_recovery.get(device_population["component_density_gib"])
+        else:
+            capacity = instance_capacity_bytes
+            if capacity is None and selected:
+                capacity = (parse_bytes(f"{device_population['component_density_gib']}Gib")
+                            * device_population["components_per_instance"])
+            if capacity is not None:
+                density = capacity / (org["channels_per_instance"] * parse_bytes("1Gib"))
+                minimum = recovery["minimum_ns_by_channel_gibit"].get(density)
+        if minimum is not None:
+            bank_refresh_ns = math.ceil(minimum / clock_ns) * clock_ns
+            command_minima["tRFC_bank"] = bank_refresh_ns if component_recovery is not None else minimum
     if selected:
-        timings = resolve_timing(selected, technology, device_population, clock_ns, changed)
+        timings = resolve_timing(selected, technology, device_population, clock_ns, changed, mode_minima,
+                                 commands=commands)
         if bank_refresh_ns is not None:
             timings["tRFC_bank"] = bank_refresh_ns
+            if component_recovery is not None:
+                clocks_per_ns = _hbm3_clocks_per_ns(org, pin_rate_gbps)
+                spacing_clocks = max(recovery["command_spacing_cycles"],
+                                     math.ceil(Fraction(str(recovery["command_spacing_min_ns"])) * clocks_per_ns))
+                timings["tRREFD"] = spacing_clocks * clock_ns
+                timings["tREFI_bank_command"] = timings["tREFI"] / org["banks_per_pseudochannel"]
+                command_minima["tRREFD"] = timings["tRREFD"]
     else:
-        timings = _device_timing(technology, sku, org, clock_ns, instance_capacity_bytes, changed, bank_refresh_ns)
+        timings = _device_timing(technology, sku, org, clock_ns, instance_capacity_bytes, changed, bank_refresh_ns,
+                                 mode_minima)
+    if row_minima:
+        command_minima.update({field: mode_minima[field] for field in row_minima})
     burst = org["burst_bytes"] * BITS_PER_BYTE / (org["bits_per_pseudochannel"] * pin_rate_gbps)
     controller = _catalog()["controller"]
     mode = sku["refresh_mode"]
@@ -393,7 +549,14 @@ def derive_dram_timing(
             "Finite gathers cycle padded stripes across pseudochannels in extent order. "
             "Each stripe starts a cold page run. Actual address conflicts require a request trace.",
             "Refresh removes its bank occupancy at fixed striping; row-command spacing also uses any stated refresh-to-ACT interval.",
-            ("When a device lacks tRTW, the model requires DQ nonoverlap and a separate controller direction guard."
+            ("JESD238A Table 93 note 18 sets the READ-to-WRITE floor on the command clock. "
+             "Figure 43 starts the WRITE-to-READ interval at the end of the physical write burst. "
+             "The design uses whole-clock command spacing and assumes Read DBI. Reads use the cross-SID guard "
+             "because the model does not track SID transitions. Programmed RL, WL and read-to-auto-precharge "
+             "settings are design selections. Each read row run ends in RDA. Each write row run ends in explicit PRE. "
+             "The schedule requires a device that supports the selected RTP and meets the array timing budgets."
+             if commands else
+             "When a device lacks tRTW, the model requires DQ nonoverlap and a separate controller direction guard."
              if selected else
              "When a device lacks tRTW, the model requires DQ nonoverlap and a one-command-clock direction guard."),
             "HBM pseudochannels have independent data wires and share the physical channel command rate.",
@@ -413,10 +576,25 @@ def derive_dram_timing(
         timing_record["turnaround_guard_ns"] = dram_turnaround_cycles() * clock_ns
         if "device_command_minima" in selected:
             command_minima.update(_column_command_minima(technology, clock_ns))
+        if commands:
+            timing_record["jesd238a_commands"] = {
+                **commands,
+                "clock_ns": clock_ns,
+                "default_column_schedule_source": selected["command_budget_cycles"]["source"],
+                "default_device_array_budget_source": selected["array_budget_ns"]["source"],
+                "default_mode_register_source": selected["programmed_cycles"]["source"],
+                "refresh_recovery_source": selected["refresh_minimum_ns_by_density_gib"]["source"],
+            }
+            timing_record["jesd238a_refresh_interval_max_ns"] = selected["tREFI_ns"]
+            command_minima["tCCD_S"] += commands["cross_sid_read_extra_cycles"] * clock_ns
+            command_minima["tPPD"] = commands["precharge_spacing_cycles"] * clock_ns
+            timings.update(tCCD_S=command_minima["tCCD_S"], tPPD=command_minima["tPPD"])
         if minimum := population_refresh_minimum(selected, device_population, clock_ns):
             timing_record["refresh_minimum_ns"] = minimum
     if command_minima:
         timing_record["command_minimum_ns"] = command_minima
+    if row_minima:
+        timing_record["lpddr_row_minima"] = row_minima
     # An authored recovery can enable per-bank pricing where the standard
     # profile does not supply a recovery value for the selected geometry.
     if technology in {"hbm3", "hbm3e", "lpddr5", "lpddr5x"} and "tRFC_bank" in changed:
@@ -431,10 +609,10 @@ def derive_dram_timing(
         timing_record["source"] = f"{timing_record['source']} {recovery['source']}"
     baseline = dict(timings)
     timings.update(changed)
-    apply_timing_dependencies(timing_record, baseline, changed, f"{override_path}.timings_ns")
     timing_record.update(options)
     if changed:
         timing_record["timings_ns_inputs"] = dict.fromkeys(changed, "user-supplied override")
+    apply_timing_dependencies(timing_record, baseline, changed, f"{override_path}.timings_ns")
     if options:
         timing_record["controller_inputs"] = dict.fromkeys(options, "user-supplied override")
     if changed or options:
@@ -571,7 +749,7 @@ def _recorded_organization(sku: dict, io_bits: int | None, instance_capacity_byt
         dense = ("dense_page_from" in sku and instance_capacity_bytes is not None
                  and instance_capacity_bytes >= parse_bytes(sku["dense_page_from"]))
         result["page_bytes"] = parse_bytes(sku["dense_page_bytes"] if dense else sku["page_bytes"])
-        result["burst_bytes"] = sku["prefetch_beats"] * result["bits_per_pseudochannel"] // BITS_PER_BYTE
+        result["burst_bytes"] = _device_burst_bytes(sku)
         result["shared_row_and_column_bus"] = True
     channel_bits = result["bits_per_pseudochannel"] * result["pseudochannels_per_channel"]
     if io_bits is None:
@@ -868,7 +1046,10 @@ def addressed_counts(extents, granule):
 def stream_dq_bytes(level: Any, payload: DirectionBytes) -> DirectionBytes:
     """Round each direction assuming burst-aligned channel stripe starts."""
     stripe, burst, _ = _stream_geometry(level)
+    return _stream_wire_bytes(payload, stripe, burst)
 
+
+def _stream_wire_bytes(payload: DirectionBytes, stripe: float, burst: int) -> DirectionBytes:
     def round_direction(size: float) -> float:
         stripes, tail = divmod(size, stripe)
         return burst * (stripes * math.ceil(stripe / burst) + math.ceil(tail / burst))
@@ -924,8 +1105,10 @@ def interleaved_group(read, write, gathers, stripe, channels, start, stop):
         offset += int(rows) * math.ceil(row / stripe) + math.ceil(tail / stripe)
     return size, interleaved_payload(write, stripe, channels, start, stop)
 
-def memory_access_directions(level: Any, traffic) -> list[tuple[DirectionBytes, DirectionBytes]]:
+def memory_access_directions(level: Any, traffic, *, for_energy=False) -> list[tuple[DirectionBytes, DirectionBytes]]:
     """Useful and DQ byte counts per independently addressed access."""
+    if for_energy and level.dram_energy_timing and not level.dram_timing:
+        level = replace(level, dram_timing=level.dram_energy_timing)
     directions = []
     for access in traffic:
         if not level.dram_timing:
@@ -970,15 +1153,17 @@ def independent_wire_bytes(level, lines):
     return DirectionBytes(read, write)
 
 def is_dram_attachment(level: Any, index: int) -> bool:
-    """The first link outside an on-die tier carries the data bus's complete bursts."""
-    return bool(controller_burst_bytes(level)) and not index and level.location != "on_die"
+    """The first device-side link carries the data bus's complete bursts."""
+    pipeline = level.controller_pipeline or {}
+    return (not index and level.location != "on_die" and bool(controller_burst_bytes(level))
+            and pipeline.get("memory_side_links", 1) > 0)
 
 
 def host_request_links(level):
     """Host-side visits carry request packets. The device CA bus carries commands."""
     pipeline = level.controller_pipeline or {}
     path = level.request_path or ()
-    device_links = pipeline.get("memory_side_links", len(path))
+    device_links = pipeline.get("memory_side_links", 0 if controller_packet_only(pipeline) else len(path))
     return path[:len(path) - device_links]
 
 
@@ -987,6 +1172,41 @@ def host_request_bytes(level, burst_bytes):
     pipeline = level.controller_pipeline or {}
     granule = controller_burst_bytes(level)
     return burst_bytes * pipeline.get("request_bytes", float()) / granule if granule else float()
+
+
+def request_transfer_links(level):
+    """Physical links that carry explicitly sized request transfers."""
+    if controller_burst_bytes(level):
+        return host_request_links(level)
+    return level.request_path or ()
+
+
+def untimed_request_bytes(level, read_bytes, independent_lines):
+    """Count commands for independent reads and the remaining stream."""
+    packet = (level.controller_pipeline or {}).get("request_bytes")
+    granule = level.access_granularity_bytes
+    if not packet or not granule or not read_bytes:
+        return 0.0
+    lines = [(size, reads) for size, reads, _ in independent_lines if reads]
+    # Untimed gathers already include full granules in read_bytes.
+    stream = max(0, read_bytes - sum(size * reads for size, reads in lines))
+    commands = sum(_wire_bursts(size, granule) * reads for size, reads in lines)
+    if stream:
+        commands += _wire_bursts(stream, granule)
+    return packet * commands
+
+
+def request_transfer_bytes(level, accesses, directions):
+    """Charge timed host packets or one declared request per addressed read granule."""
+    if controller_burst_bytes(level):
+        return host_request_bytes(level, sum(wire.bytes for _, wire in directions))
+    return sum(untimed_request_bytes(level, access.read_bytes, access.independent_lines)
+               for access in accesses if not access.staged)
+
+
+def controller_packet_only(controller):
+    """Recognize a sourced host header with unavailable controller timing."""
+    return isinstance(controller, dict) and set(controller) == {"request_bytes", "source"}
 
 
 def controller_burst_bytes(level):
@@ -1039,6 +1259,21 @@ def controller_energy_pj(level, traffic, dq):
     return (read * dq.read_bytes + activity["write"] * dq.write_bytes) / granule
 
 
+def _write_to_precharge_ns(record, dq_burst):
+    timing = record["timings_ns"]
+    # JESD238A Table 33 uses WL + 2 CK + rounded tWR at the device pins.
+    device_burst = record["burst_ns"] if "jesd238a_commands" in record else dq_burst
+    return timing["tCWL"] + device_burst + timing["tWR"]
+
+
+def _row_command_ns(record, same_group, activations, precharges, refresh_fraction):
+    timing = record["timings_ns"]
+    activation_spacing = max(_blend(same_group, timing["tRRD_L"], timing["tRRD_S"]),
+                             timing["tFAW"] / record["activates_per_tFAW"])
+    return (max(activation_spacing * activations, timing.get("tPPD", 0) * precharges)
+            * record["organization"]["pseudochannels_per_channel"] / (1 - refresh_fraction))
+
+
 def _pattern_constraints(record: Mapping[str, Any], pattern: str, read_fraction: float,
                          row_payload: float, bursts: float, banks_active: int, ratio: float) -> dict:
     t = record["timings_ns"]
@@ -1054,7 +1289,7 @@ def _pattern_constraints(record: Mapping[str, Any], pattern: str, read_fraction:
     read_issue = max(burst, read_cadence)
     write_issue = max(burst, write_cadence)
     read_end = t["tRCD_read"] + (bursts - 1) * read_issue + t["tRTP"]
-    write_end = t["tRCD_write"] + (bursts - 1) * write_issue + t["tCWL"] + burst + t["tWR"]
+    write_end = t["tRCD_write"] + (bursts - 1) * write_issue + _write_to_precharge_ns(record, burst)
     bank_read = max(t["tRC"], t["tRP"] + max(t["tRAS"], read_end))
     bank_write = max(t["tRC"], t["tRP"] + max(t["tRAS"], write_end))
     # Each mixed run drains one page/chunk by default. Each write run produces
@@ -1065,29 +1300,39 @@ def _pattern_constraints(record: Mapping[str, Any], pattern: str, read_fraction:
     # A column slot already reserves at least one full DQ beat. Charge the
     # remaining turnaround above that slot, so a slower beat cannot reduce
     # the total time of a mixed stream.
-    read_to_write = max(0, t["tRTW"] + t["tCWL"] - t["tCL"] - max(burst, column))
+    slot = max(burst, column)
+    read_to_write = max(0, t["tRTW"] + t["tCWL"] - t["tCL"] - slot)
     write_to_read = _blend(same_group, t["tWTR_L"], t["tWTR_S"]) + t["tCL"]
+    if "jesd238a_commands" in record:
+        # Figure 43 places the READ after WL + BL/4 + tWTR. Measured
+        # between burst starts, WL cancels and the read latency is added.
+        write_to_read = max(0, record["burst_ns"] + write_to_read - slot)
     turnaround = turn_count * (read_to_write + write_to_read)
 
     per_bank = record["refresh_mode"] != "all_bank"
     refresh_duration = t["tRFC_bank" if per_bank else "tRFC_all"]
-    interval = t["tREFI"]
-    refresh_fraction = record["refresh_rate_multiplier"] * refresh_duration / interval
+    multiplier = record["refresh_rate_multiplier"]
+    interval = t["tREFI"] / multiplier
+    refresh_command_fraction = float()
+    if per_bank and "jesd238a_commands" in record:
+        refresh = hbm3_refpb_rotation(record, t, multiplier)
+        interval = refresh.bank_interval_ns
+        refresh_command_fraction = refresh.command_fraction
+    elif per_bank:
+        cadence = t["tREFI_bank_command"] / multiplier
+        spacing = t.get("tRREFD", 0)
+        if cadence <= spacing:
+            raise DRAMTimingError("per-bank refresh consumes the entire row command interval")
+        refresh_command_fraction = spacing / cadence
+    refresh_fraction = refresh_duration / interval
     if not 0 <= refresh_fraction < 1:
         raise DRAMTimingError("DRAM refresh occupies its entire service interval; check tRFC, tREFI and refresh rate")
-    refresh_command_fraction = float()
-    if per_bank:
-        refresh_command_fraction = record["refresh_rate_multiplier"] * t.get("tRREFD", 0) / (
-            t["tREFI_bank_command"])
-        if refresh_command_fraction >= 1:
-            raise DRAMTimingError("per-bank refresh consumes the entire row command interval")
 
-    act = max(_blend(same_group, t["tRRD_L"], t["tRRD_S"]), t["tFAW"] / record["activates_per_tFAW"])
-    act *= org["pseudochannels_per_channel"] / (1 - refresh_command_fraction)
+    explicit_precharges = 1 - read_fraction if "jesd238a_commands" in record else 1
+    act = _row_command_ns(record, same_group, 1, explicit_precharges, refresh_command_fraction)
     ca = clock * org["pseudochannels_per_channel"]
     if org["shared_row_and_column_bus"]:
-        # ACT and PRE share the command bus with every column command.
-        ca *= 1 + 2 * miss / bursts
+        ca *= 1 + (1 + explicit_precharges) * miss / bursts
     return {
         "DQ burst": burst,
         "DQ turnaround": turnaround,
@@ -1114,18 +1359,21 @@ def _finite_stream_constraints(record, terms, busiest, dq_read_fraction):
     timing = record["timings_ns"]
     burst_bytes = org["burst_bytes"]
     page_bytes = org["page_bytes"]
+    read_auto_precharge = "jesd238a_commands" in record
     total_bursts = sum(bursts for _, bursts, _ in busiest)
     page_counts = [0, 0]
     bank_work = longest_row = 0.0
     for size, _, read in busiest:
         full, tail = divmod(size, page_bytes)
         page_counts[0 if read else 1] += _stream_pages(size, page_bytes)
-        cadence = timing["tCCD_S" if read else "tCCD_write_S"]
+        # A contiguous run inside one open page uses the same bank group.
+        group = "L" if read_auto_precharge else "S"
+        cadence = timing[f"tCCD_{group}" if read else f"tCCD_write_{group}"]
         span = max(terms["DQ burst"], cadence)
         if read:
             recovery = timing["tRCD_read"] + timing["tRTP"]
         else:
-            recovery = (timing["tRCD_write"] + timing["tCWL"] + terms["DQ burst"] + timing["tWR"])
+            recovery = timing["tRCD_write"] + _write_to_precharge_ns(record, terms["DQ burst"])
         for copies, row in ((full, page_bytes), (bool(tail), tail)):
             if copies:
                 occupancy = recovery + (math.ceil(row / burst_bytes) - 1) * span
@@ -1137,10 +1385,13 @@ def _finite_stream_constraints(record, terms, busiest, dq_read_fraction):
     avg_bursts = total_bursts / pages
     channels_per_bus = org["pseudochannels_per_channel"]
     clock = record["clock_ns"]
-    terms["activation spacing"] *= terms["bursts_per_row_run"] / avg_bursts
+    precharges = page_counts[1] if read_auto_precharge else pages
+    terms["activation spacing"] = _row_command_ns(
+        record, terms["same_bank_group_fraction"], pages, precharges, terms["refresh_command_fraction"],
+    ) / total_bursts
     terms["command bus"] = channels_per_bus * clock
     if org["shared_row_and_column_bus"]:
-        terms["command bus"] *= 1 + 2 / avg_bursts
+        terms["command bus"] *= 1 + (pages + precharges) / total_bursts
     terms["bank row cycle"] = max(longest_row, bank_work / org["banks_per_pseudochannel"]) / total_bursts
     if not record["read_write_run_bursts"] and 0 < dq_read_fraction < 1:
         # Page runs per direction determine how many times the bus can change direction.
@@ -1165,8 +1416,7 @@ def _finite_gather_constraints(record, terms, geometry, allocations, channels, r
     @lru_cache
     def row_cycle(bursts):
         read = timing["tRCD_read"] + (bursts - 1) * read_span + timing["tRTP"]
-        write = (timing["tRCD_write"] + (bursts - 1) * write_span + timing["tCWL"]
-                 + terms["DQ burst"] + timing["tWR"])
+        write = timing["tRCD_write"] + (bursts - 1) * write_span + _write_to_precharge_ns(record, terms["DQ burst"])
         return _blend(read_fraction, max(timing["tRC"], timing["tRP"] + max(timing["tRAS"], read)),
                       max(timing["tRC"], timing["tRP"] + max(timing["tRAS"], write)))
 
@@ -1191,7 +1441,8 @@ def _finite_gather_constraints(record, terms, geometry, allocations, channels, r
         pages = sum(row_runs.values())
         max_pages = max(max_pages, pages)
         longest_run = max(longest_run, max(row_runs))
-        commands = bursts + (2 * miss * pages if org["shared_row_and_column_bus"] else 0)
+        row_commands = (2 - read_fraction if "jesd238a_commands" in record else 2) * miss * pages
+        commands = bursts + (row_commands if org["shared_row_and_column_bus"] else 0)
         command_work = max(command_work, commands)
         # Some bank serves a whole number of the longest rows in each group of rows.
         prefix = 0
@@ -1256,9 +1507,10 @@ def dram_bandwidth(level: Any, pattern: str = "stream", *, read_fraction: float 
             stream_allocations = (stream_traffic,)
         size = _positive("contiguous DRAM stream bytes", sum(part.bytes for part in stream_allocations))
         read_fraction = sum(part.read_bytes for part in stream_allocations) / size
-        wire = [stream_dq_bytes(level, part) for part in stream_allocations]
+        burst_bytes = org["burst_bytes"]
+        stripe = level.channel_interleave_bytes or burst_bytes
+        wire = [_stream_wire_bytes(part, stripe, burst_bytes) for part in stream_allocations]
         stream_wire = DirectionBytes(sum(part.read_bytes for part in wire), sum(part.write_bytes for part in wire))
-        stripe, burst_bytes, _ = _stream_geometry(level)
         directions = [(count, rd) for part in stream_allocations
                       for count, rd in zip(part, (True, False)) if count]
         active_channels = min(installed_channels, math.ceil(max(count for count, _ in directions) / stripe))
@@ -1358,6 +1610,8 @@ def dram_bandwidth(level: Any, pattern: str = "stream", *, read_fraction: float 
         "installed_pseudochannels": installed_channels, "active_pseudochannels": active_channels,
         "active_banks_per_pseudochannel": banks_active,
         "refresh_mode": record["refresh_mode"], "source": record["source"], "assumptions": record["assumptions"],
+        **({"jesd238a_commands": record["jesd238a_commands"]}
+           if "jesd238a_commands" in record else {}),
         **({"device_record": device_record} if device_record else {}),
         **({"timing_record_provenance": record["timing_record_provenance"]}
            if include_record_provenance and record.get("timing_record_provenance") else {}),
@@ -1464,22 +1718,45 @@ def dram_service_seconds(level: Any, traffic, *, effective_rated_bytes_per_s: fl
     return dram_traffic_service(level, traffic, effective_rated_bytes_per_s=effective_rated_bytes_per_s)[0]
 
 
+def _timing_token(memo, level):
+    if type(level) is not MemoryLevel:
+        return None
+    # Private declarations and route snapshots keep nested timing fixed.
+    # Caller-owned levels still need their nested timing validated.
+    private = memo.snapshot_levels.get(id(level)) or memo.compiled_levels.get(id(level))
+    if private is not None:
+        return private[1]
+    return configuration_token(memo.timing, level, level.dram_timing, level.controller_pipeline,
+                               level.access_granularity_bytes, level.channel_interleave_bytes,
+                               level.bandwidth_bytes_per_s)
+
+
 def dram_traffic_service(level: Any, traffic, *, effective_rated_bytes_per_s: float | None = None) -> tuple[float, float]:
     """Return service seconds and bytes carried by the physical DRAM data bus."""
     from noblewoods.fixed_plan import fixed_memory_replay
-
     active = fixed_memory_replay()
-    if active is None:
+    memo = active_pricing.get()
+    if (active is None and memo is None) or tracing():
         return _dram_traffic_service(level, traffic, effective_rated_bytes_per_s)
-    use, _, _ = active
+    configuration = id(level) if memo is None else _timing_token(memo, level)
+    if configuration is None:
+        return _dram_traffic_service(level, traffic, effective_rated_bytes_per_s)
     traffic = tuple(traffic)
-    key = (id(level.dram_timing), level.channel_interleave_bytes, level.bandwidth_bytes_per_s,
-           effective_rated_bytes_per_s, tuple((tr.read_bytes, tr.write_bytes, tr.random, tr.row_bytes,
-                                               tr.gather_reads, tr.independent_lines, tr.dram_extents) for tr in traffic))
-    cache = use.plan.dram_service
-    if key not in cache:
-        cache[key] = _dram_traffic_service(level, traffic, effective_rated_bytes_per_s)
-    return cache[key]
+    try:
+        key = configuration, exact_key((effective_rated_bytes_per_s, tuple(
+            (tr.read_bytes, tr.write_bytes, tr.random, tr.row_bytes, tr.gather_reads,
+             tr.independent_lines, tr.dram_extents) for tr in traffic)))
+    except (AttributeError, TypeError):
+        return _dram_traffic_service(level, traffic, effective_rated_bytes_per_s)
+    cache = memo.service if memo is not None else active[0].plan.dram_service
+    entry = cache.get(key)
+    if entry is None:
+        entry = level, _dram_traffic_service(level, traffic, effective_rated_bytes_per_s)
+        if memo is not None:
+            remember(cache, key, entry)
+        else:
+            cache[key] = entry
+    return entry[1]
 
 
 def _dram_traffic_service(level, traffic, effective_rated_bytes_per_s):
@@ -1488,7 +1765,7 @@ def _dram_traffic_service(level, traffic, effective_rated_bytes_per_s):
     wire_bytes = 0.0
     for pattern, reads, writes, row, allocations, _, copies in access_groups(level, traffic):
         total = reads + writes
-        estimate = group_bandwidth(level, pattern, row, allocations, read_fraction=reads / total)
+        estimate = _group_bandwidth(level, pattern, row, allocations, read_fraction=reads / total)
         rate = estimate["wire_effective_bytes_per_s" if pattern == "random" else "effective_bytes_per_s"]
         duration += copies * total / (rate * rated_ratio)
         wire_bytes += copies * (estimate["wire_read_bytes"] + estimate["wire_write_bytes"])
@@ -1502,11 +1779,48 @@ def default_extents(level, part):
 
 
 def group_bandwidth(level, pattern, row, allocations, *, read_fraction=1.0, refresh_scale=1.0):
-    if pattern != "addressed":
-        return dram_bandwidth(level, pattern, row_bytes=row, refresh_scale=refresh_scale, read_fraction=read_fraction,
-                              stream_allocations=allocations if pattern == "stream" else None,
-                              random_allocations=allocations if pattern == "random" else None)
-    return addressed_bandwidth(level, allocations, refresh_scale=refresh_scale)
+    if pattern == "addressed":
+        return addressed_bandwidth(level, allocations, refresh_scale=refresh_scale)
+    return _finite_bandwidth(level, pattern, row, allocations, read_fraction, refresh_scale)
+
+
+def _group_bandwidth(level, pattern, row, allocations, *, read_fraction=1.0, refresh_scale=1.0):
+    """Look up service for callers that only read the result."""
+    if pattern == "addressed":
+        return _cached_addressed_bandwidth(level, allocations, refresh_scale=refresh_scale)
+    return _bandwidth_readout(level, pattern, row, allocations, read_fraction, refresh_scale)
+
+
+def _finite_bandwidth(level, pattern, row, allocations, read_fraction, refresh_scale):
+    return dram_bandwidth(level, pattern, row_bytes=row, refresh_scale=refresh_scale, read_fraction=read_fraction,
+                          stream_allocations=allocations if pattern == "stream" else None,
+                          random_allocations=allocations if pattern == "random" else None)
+
+
+def _bandwidth_readout(level, pattern, row, allocations, read_fraction, refresh_scale=1.0):
+    memo = active_pricing.get()
+    if memo is None or tracing():
+        return _finite_bandwidth(level, pattern, row, allocations, read_fraction, refresh_scale)
+    configuration = _timing_token(memo, level)
+    if configuration is None:
+        return _finite_bandwidth(level, pattern, row, allocations, read_fraction, refresh_scale)
+    try:
+        key = (configuration, pattern, scalar_key(row), exact_key(allocations),
+               scalar_key(read_fraction), scalar_key(refresh_scale))
+    except TypeError:
+        return _finite_bandwidth(level, pattern, row, allocations, read_fraction, refresh_scale)
+    entry = memo.bandwidth.get(key)
+    if entry is None:
+        # Retain only the immutable service readout for the observed configuration.
+        report = _finite_bandwidth(level, pattern, row, allocations, read_fraction, refresh_scale)
+        readout = MappingProxyType({
+            **{name: report[name] for name in ("effective_bytes_per_s", "wire_effective_bytes_per_s",
+                                              "wire_fraction_of_rated", "wire_read_bytes", "wire_write_bytes")},
+            "ns_per_burst": MappingProxyType(report["ns_per_burst"]),
+            "loss_ns_per_burst": MappingProxyType(report["loss_ns_per_burst"]),
+        })
+        entry = remember(memo.bandwidth, key, (level, readout))
+    return entry[1]
 
 
 _ADDRESSED_RESULTS: "OrderedDict[tuple, tuple]" = OrderedDict()
@@ -1514,28 +1828,77 @@ _ADDRESSED_RESULT_LIMIT = 4096
 
 
 def addressed_bandwidth(level, extents, *, refresh_scale=1.0):
-    """Price independent DQ/bank service and the physical shared channel commands.
+    """Return an isolated report of DQ, bank and shared-channel command service."""
+    return _copy_addressed_report(_cached_addressed_bandwidth(level, extents, refresh_scale=refresh_scale))
 
-    The same level, extents and refresh scale always price the same, so repeated
-    candidates reuse a private copy of the first result.
-    """
-    from noblewoods.marginal_trace import exact_key
 
+def _copy_addressed_report(report):
+    from noblewoods.marginal_trace import Number
+
+    copies = {}
+    seen = set()
+
+    def detach_numbers(value):
+        identity = id(value)
+        if identity in seen:
+            return
+        seen.add(identity)
+        if isinstance(value, Number):
+            clone = copies[identity] = copy(value)
+            detach_numbers(vars(value))
+            clone.__dict__.update(deepcopy(vars(value), copies))
+        elif isinstance(value, dict):
+            for key, item in value.items():
+                detach_numbers(key)
+                detach_numbers(item)
+        elif isinstance(value, (tuple, list, set, frozenset)):
+            for item in value:
+                detach_numbers(item)
+
+    detach_numbers(report)
+    return deepcopy(report, copies)
+
+
+def _cached_addressed_bandwidth(level, extents, *, refresh_scale):
+    from noblewoods.marginal_trace import exact_key, tracing
+
+    extents = tuple(extents)
+    if tracing():
+        return _addressed_bandwidth(level, extents, refresh_scale=refresh_scale)
+    memo = active_pricing.get()
+    configuration = id(level) if memo is None else _timing_token(memo, level)
+    if configuration is None:
+        return _addressed_bandwidth(level, extents, refresh_scale=refresh_scale)
     try:
-        key = id(level), exact_key(tuple(extents)), exact_key(refresh_scale)
+        # Keep record type and all four fields while avoiding recursive keys
+        # for every ordinary byte coordinate. Use the full key for traced
+        # numbers, retaining their slopes, labels and installed rates.
+        coordinates = []
+        for extent in extents:
+            if type(extent) is not AddressedExtent:
+                extent_key = exact_key(extents)
+                break
+            pc, start, read, write = extent
+            read_type, write_type = type(read), type(write)
+            if (type(pc) is not int or type(start) is not int
+                    or read_type not in (int, float) or write_type not in (int, float)):
+                extent_key = exact_key(extents)
+                break
+            coordinates.append((pc, start, repr(read) if read_type is float else read,
+                                repr(write) if write_type is float else write))
+        else:
+            extent_key = (AddressedExtent, tuple(coordinates))
+        key = configuration, extent_key, exact_key(refresh_scale)
     except TypeError:
         return _addressed_bandwidth(level, extents, refresh_scale=refresh_scale)
-    shared = {id(level.dram_timing): level.dram_timing,
-              id(level.dram_timing["organization"]): level.dram_timing["organization"]}
-    hit = _ADDRESSED_RESULTS.get(key)
+    cache = _ADDRESSED_RESULTS if memo is None else memo.addressed
+    hit = cache.get(key)
     if hit is not None and hit[0] is level:
-        _ADDRESSED_RESULTS.move_to_end(key)
-        return deepcopy(hit[1], dict(shared))
-    result = _addressed_bandwidth(level, extents, refresh_scale=refresh_scale)
+        cache.move_to_end(key)
+        return hit[1]
+    result = _copy_addressed_report(_addressed_bandwidth(level, extents, refresh_scale=refresh_scale))
     # The entry holds the level so its id cannot be reused by another object.
-    _ADDRESSED_RESULTS[key] = level, deepcopy(result, dict(shared))
-    if len(_ADDRESSED_RESULTS) > _ADDRESSED_RESULT_LIMIT:
-        _ADDRESSED_RESULTS.popitem(last=False)
+    remember(cache, key, (level, result), limit=_ADDRESSED_RESULT_LIMIT)
     return result
 
 
@@ -1551,6 +1914,8 @@ def _addressed_bandwidth(level, extents, *, refresh_scale=1.0):
     pc_org = {**org, "pseudochannels_per_instance": 1, "pseudochannels_per_channel": 1}
     pc_record = {**record, "organization": pc_org, "instances": 1,
                  "io_bits_per_instance": record["io_bits_per_instance"] / org["pseudochannels_per_instance"]}
+    # The candidate represents one fully populated pseudochannel.
+    pc_record.pop("active_io_bits", None)
     pc = replace(level, bandwidth_bytes_per_s=level.bandwidth_bytes_per_s / count,
                  channel_interleave_bytes=burst, dram_timing=pc_record)
     by_pc = defaultdict(list)
@@ -1558,8 +1923,9 @@ def _addressed_bandwidth(level, extents, *, refresh_scale=1.0):
         if part.bytes:
             by_pc[part.pc].append(part)
     services = []
-    channels = defaultdict(lambda: [0, 0])
-    writes = reads = activations = 0
+    channels = defaultdict(lambda: [0, 0, 0])
+    writes = reads = activations = precharges = 0
+    read_auto_precharge = "jesd238a_commands" in record
     info = None
     bank_counts = {}
     page = org["page_bytes"]
@@ -1582,6 +1948,7 @@ def _addressed_bandwidth(level, extents, *, refresh_scale=1.0):
         read, write = bursts.read_bytes * burst, bursts.write_bytes * burst
         row_counts = [0] * banks
         row_ns = [0.0] * banks
+        explicit_precharges = 0
         for part in parts:
             for is_read, size in ((True, part.read_bytes), (False, part.write_bytes)):
                 if not size:
@@ -1589,12 +1956,14 @@ def _addressed_bandwidth(level, extents, *, refresh_scale=1.0):
                 end = part.start + size
                 first = int(part.start // page)
                 stop = math.ceil(end / page)
+                if not (is_read and read_auto_precharge):
+                    explicit_precharges += stop - first
                 # The local address uses column bits first, then turns
                 # across banks. Store full-row runs in compressed form.
                 dq = candidate["ns_per_burst"]["DQ burst"]
                 cadence = max(dq, timing["tCCD_L" if is_read else "tCCD_write_L"])
                 recovery = (timing["tRCD_read"] + timing["tRTP"] if is_read else
-                            timing["tRCD_write"] + timing["tCWL"] + dq + timing["tWR"])
+                            timing["tRCD_write"] + _write_to_precharge_ns(record, dq))
                 for row, multiplicity, columns in (
                     (first, 1, addressed_units(part.start, min(end, (first + 1) * page) - part.start, burst)),
                     (first + 1, max(0, stop - first - 2), page // burst),
@@ -1618,21 +1987,27 @@ def _addressed_bandwidth(level, extents, *, refresh_scale=1.0):
         reads += read
         writes += write
         activations += pages
+        precharges += explicit_precharges
         channels[i // siblings][0] += (read + write) / burst
         channels[i // siblings][1] += pages
+        channels[i // siblings][2] += explicit_precharges
         duration = sum(part.bytes for part in parts) / candidate["effective_bytes_per_s"]
         services.append((duration, candidate["binding"]))
         services.append(((read + write) / pc.bandwidth_bytes_per_s, "addressed DQ bursts"))
         services.append((max(row_ns) / (1 - candidate["ns_per_burst"]["refresh_blocked_fraction"])
                          / NANOSECONDS_PER_SECOND, "addressed bank row cycle"))
+        if spacing := record["timings_ns"].get("tPPD"):
+            refresh_loss = candidate["ns_per_burst"]["refresh_command_fraction"]
+            services.append((max(0, explicit_precharges - 1) * spacing / (1 - refresh_loss) / NANOSECONDS_PER_SECOND,
+                             "addressed precharge spacing"))
         info = candidate
     ns = record["timings_ns"]
     shared = org["shared_row_and_column_bus"]
     clock = record["clock_ns"]
     refresh_loss = info["ns_per_burst"]["refresh_command_fraction"]
     activation_spacing = max(ns["tRRD_L"], ns["tFAW"] / record["activates_per_tFAW"])
-    for columns, pages in channels.values():
-        row_commands = pages + pages  # ACT and PRE each consume a row command.
+    for columns, pages, explicit_precharges in channels.values():
+        row_commands = pages + explicit_precharges
         row_service = max(row_commands * clock, pages * activation_spacing) / (1 - refresh_loss)
         if shared:
             channel_service = max((columns + row_commands) * clock / (1 - refresh_loss), row_service)
@@ -1652,6 +2027,7 @@ def _addressed_bandwidth(level, extents, *, refresh_scale=1.0):
             "ns_per_burst": {**info["ns_per_burst"], "total": per_burst,
                              "row_hit_fraction": 1 - activations / (wire / burst)},
             "addressed_activations": activations,
+            "addressed_precharges": precharges,
             "addressed_row_visits_by_bank": bank_counts,
             "loss_ns_per_burst": {binding: per_burst * (1 - nominal_s / seconds)}}
 
@@ -1738,7 +2114,10 @@ def summarize_dram_service(hw: Any, kernels, scheduled_terms) -> dict:
                     addressed_commands["read"] += int(info["wire_read_bytes"] / burst_bytes)
                     addressed_commands["write"] += int(info["wire_write_bytes"] / burst_bytes)
                     addressed_commands["activate"] += info["addressed_activations"]
-                    addressed_commands["precharge"] += info["addressed_activations"]
+                    addressed_commands["precharge"] += info["addressed_precharges"]
+                    if "jesd238a_commands" in level.dram_timing:
+                        addressed_commands["read_auto_precharge"] += (
+                            info["addressed_activations"] - info["addressed_precharges"])
                     for pc, visits in info["addressed_row_visits_by_bank"].items():
                         key = str(pc)
                         prior = addressed_banks.setdefault(key, [0] * len(visits))
@@ -1799,6 +2178,7 @@ def summarize_dram_service(hw: Any, kernels, scheduled_terms) -> dict:
                                        "row_visits_by_bank": addressed_banks}} if addressed_commands else {}),
             "timings_ns": meta["timings_ns"], "organization": meta["organization"], "instances": meta["instances"],
             "source": meta["source"], "assumptions": meta["assumptions"], "refresh_mode": meta["refresh_mode"],
+            **({"jesd238a_commands": meta["jesd238a_commands"]} if "jesd238a_commands" in meta else {}),
             "sensitivity": {"tRFC_relative_step": refresh_step, "stream_read_share_step": mix_step,
                             **sensitivity, **{name: None for name in infeasible},
                             "infeasibility_reasons": infeasible},

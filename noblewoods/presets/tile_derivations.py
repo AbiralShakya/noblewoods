@@ -23,7 +23,8 @@ SRAM_JUNCTION_C = 50.0
 
 def sram(distribution: bool, *, capacity_bytes: int = SRAM_BYTES,
          port_bits_per_cycle: int = SRAM_PORT_BITS, distribution_regions: int = 1,
-         macro_area_scale: float = 1.0, process=None) -> Dict[str, Any]:
+         macro_area_scale: float = 1.0, process=None, characterized_macro=None,
+         charge_distribution: bool = True) -> Dict[str, Any]:
     """Tile characterized OpenRAM macros into an SRAM pool, with a local H-tree in each region.
 
     Regions divide capacity and active ports evenly. The default is the original 16 MiB level
@@ -43,8 +44,10 @@ def sram(distribution: bool, *, capacity_bytes: int = SRAM_BYTES,
         silicon = process.require("wiring_technology", "hardware.tiers.node")
         if tech != OPENRAM_TECH:
             raise ValueError(f"hardware.tiers.node: {process.name} has no qualified SRAM bank configuration")
-    args = (tech, capacity_bytes, SRAM_MACRO_KB, SRAM_WORD_BITS, port_bits_per_cycle, SRAM_CLOCK_GHZ)
-    opts = dict(charge=SRAM_CHARGE, leakage=SRAM_LEAKAGE, temp_c=SRAM_JUNCTION_C)
+    clock = min(SRAM_CLOCK_GHZ, characterized_macro["max_freq_ghz"]) if characterized_macro else SRAM_CLOCK_GHZ
+    args = (tech, capacity_bytes, SRAM_MACRO_KB, SRAM_WORD_BITS, port_bits_per_cycle, clock)
+    opts = dict(charge=SRAM_CHARGE, leakage=SRAM_LEAKAGE, temp_c=SRAM_JUNCTION_C,
+                characterized_macro=characterized_macro)
     bare = openram.sram_level_breakdown(*args, **opts, **dist)
     n_macros, active = bare["n_macros"], bare["active_macros_per_cycle"]
     if n_macros % distribution_regions or active % distribution_regions or active <= 0:
@@ -54,11 +57,12 @@ def sram(distribution: bool, *, capacity_bytes: int = SRAM_BYTES,
     if distribution:
         tree = openram.htree_distribution(macro_area / distribution_regions, SRAM_WORD_BITS,
                                           capacity_bytes / distribution_regions,
-                                          silicon_tech=silicon, clock_ghz=SRAM_CLOCK_GHZ,
+                                          silicon_tech=silicon, clock_ghz=clock,
                                           activity=DATA_ACTIVITY,
                                           vdd=float(openram.load_table(tech)["conditions"]["vdd"]))
         dist = {k: tree[k] for k in dist}
-    fields = openram.sram_level(*args, **opts, **dist) if tree else dict(bare["fields"])
+    charged_dist = dist if charge_distribution else {**dist, "distribution_pj_per_bit": 0.0}
+    fields = openram.sram_level_breakdown(*args, **opts, **charged_dist)["fields"] if tree else dict(bare["fields"])
     fields["area_mm2"] = macro_area + dist["distribution_area_mm2"] * distribution_regions
     if tree and distribution_regions > 1:
         fields["source"] += (f". Distribution: {distribution_regions} local H-trees, each serving "
@@ -71,4 +75,5 @@ def sram(distribution: bool, *, capacity_bytes: int = SRAM_BYTES,
             "their FreePDK45 characterization. Use layout and electrical characterization for the target process.")
     return {"fields": fields, "htree": tree, "n_macros": n_macros,
             "active": active, "macro_pj_per_bit": bare["macro_pj_per_bit"],
-            "max_freq_ghz": bare["macro"]["max_freq_ghz"]}
+            "macro_min_period_ns": bare["macro"]["min_period_ns"], "macro_source": bare["macro"]["source"],
+            "clock_ghz": clock, "max_freq_ghz": bare["macro"]["max_freq_ghz"]}

@@ -1,0 +1,54 @@
+micron_y31m_lpddr5:
+  generation: LPDDR5
+  source: Micron Y31M Rev A
+  document: https://assets.sourcengine.com/datasheets/8d27f742-173e-4aa6-85b2-d1eef2c66360.pdf#page=22
+  method: "JESD209-5C Tables 239–240, 410 and 448–450"
+  conditions: "Micron Table 9, x16 single 8 Gib die, WT, 6400 Mb/s, bank-group mode, DVFSC/DVFSQ and DBI disabled, BL16, ODT disabled; current limits across published PVT, except VDDQ read is typical. Evaluate with nominal rail voltages."
+  rails_v: {VDD1: 1.8, VDD2H: 1.05, VDD2L: 0.9, VDDQ: 0.5}
+  external_rails: [VDDQ]
+  currents_ma:
+    IDD0:  {VDD1: 2.8, VDD2H: 32, VDD2L: 0.25, VDDQ: 0.75}
+    IDD2N: {VDD1: 1.2, VDD2H: 16, VDD2L: 0.25, VDDQ: 0.75}
+    IDD3N: {VDD1: 1.6, VDD2H: 23, VDD2L: 0.25, VDDQ: 0.75}
+    IDD4R: {VDD1: 7.1, VDD2H: 360, VDD2L: 0.25, VDDQ: 105.78}
+    IDD4W: {VDD1: 6.1, VDD2H: 280, VDD2L: 0.25, VDDQ: 0.75}
+    IDD5:  {VDD1: 20, VDD2H: 160, VDD2L: 0.25, VDDQ: 0.75}
+  dq_bits: 16
+  pin_rate_gbps: 6.4
+  burst_beats: 16
+  transfer_window_ns: 2.5
+  transfer_background_mode: IDD2N
+  transfer_background: "Subtract the clocked precharged standby reference used in the ACT/PRE decomposition. The retained supplies include the full bank-state delta to the two-active-bank transfer pattern and switching WCK overhead. This is a composite transfer increment. Active residence outside the transfer window is unresolved."
+  page_bytes: 2048
+  component_capacity_bytes: 1073741824
+  banks: 16
+  act_window_ns: 42
+  pre_window_ns: 18
+  refresh_mode: IDD5
+  refresh_window_ns: 210
+  refresh_commands_per_rotation: 8192
+  standby_temperature_c: [-25, 85]
+  standby_conditions: "IDD2N is clocked precharged standby: all banks precharged with the command clock running."
+
+hbm3_folded_banks:
+  generation: HBM3
+  status: source_record
+  source: "Adhinarayanan et al., Folded Banks, ISCA 2025"
+  document: "https://doi.org/10.1145/3695053.3731111"
+  table_and_conditions: "Section 3, Table 2 and Equation 3. See Sections 5.3 and 6.1 for model applications."
+  scope: "Current for the authors' tested HBM3 device in the paper's stated units. The table does not specify a matched standby subtraction, the supply split, voltage, or per-channel normalization."
+  unit: mA
+  observations:
+    IDD4R:
+      value: 839
+      status: measured
+      mode: read test
+    IDD7:
+      value: 958
+      status: measured
+      mode: mixed-operation test with read, write and row activity
+    ACT:
+      value: 36
+      status: author_reported
+      mode: inferred ACT term
+  provenance_note: "The stated calculation inputs and reported ACT current are inconsistent. Preserve the author-reported current without converting it to per-event energy."

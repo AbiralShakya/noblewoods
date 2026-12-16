@@ -50,3 +50,10 @@ pads:
     source: >-
       Bond pad side 0.569444 x pitch: the tech's hybrid-bond model (CEA-Leti 1.44 um stack of Ayoub 2023, Fig. C.3(a),
       0.82 um pad at 1.44 um pitch, scaled with the pitch).
+study_pad_fields:
+  - option: 9 µm Cu-Cu hybrid bond
+    kind: hybrid_bond
+    pitch_um: 9.0
+    source: >-
+      Face-to-face Cu-Cu field used by the declared hybrid-bond packaging and carrier designs.
+      Pitch follows Lin et al., VLSI 2024, https://doi.org/10.1109/VLSITECHNOLOGYANDCIR46783.2024.10631440.

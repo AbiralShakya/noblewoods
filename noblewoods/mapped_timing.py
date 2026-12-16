@@ -183,7 +183,7 @@ def _finish_wave(wave, array_ready, vector, terminal_ready, logic, memory, strea
 
 
 def boundary_timing(phases, *, logic, memory, memory_floors=(), vector_floors=(), post_array_floors=None, details=False,
-                    stream_scale=None):
+                    stream_scale=None, stitch=None):
     """Compose wave events as a separate bound alongside existing resource service."""
     elapsed = float()
     records = []
@@ -191,6 +191,11 @@ def boundary_timing(phases, *, logic, memory, memory_floors=(), vector_floors=()
         inputs, outputs, wave_ready, arithmetic_ready, wave_start, tails = [], [], [], [], [], []
         terminal_releases, terminal_completions, barriers, vector_suffixes = [], [], [], []
         latest_array_releases, latest_array_completions = [], []
+        routed = stitch.get(phase_index) if stitch else None
+        receiver_complete = float()
+        if routed is not None:
+            receiver_complete = maximum(routed.last_input_complete_s or float(),
+                                        routed.mailbox_complete_s or float())
         for bank, wave in enumerate(phase.first_wave):
             ready, arithmetic = [], []
             has_arithmetic = any(item.arithmetic_entry for item in wave.reads)
@@ -239,6 +244,8 @@ def boundary_timing(phases, *, logic, memory, memory_floors=(), vector_floors=()
                     last_operand = maximum(last_operand, last)
                 if item.terminal_input:
                     terminal_ready = maximum(terminal_ready, last)
+            if single_terminal_bank:
+                terminal_ready = maximum(terminal_ready, receiver_complete)
             bank_array_ready = maximum(final_wave_start + bank_array / logic,
                                    maximum(ready, final_wave_start) + wave.arithmetic_s / logic, last_operand)
             if single_terminal_bank:
@@ -285,6 +292,7 @@ def boundary_timing(phases, *, logic, memory, memory_floors=(), vector_floors=()
                                             "release_not_before_s": elapsed + released})
         vector = vector_floors[phase_index] if phase_index < len(vector_floors) else float()
         release = maximum(maximum(terminal_releases, default=array_release), first_ready + vector / logic,
+                      receiver_complete,
                       minimum(latest_array_releases, default=array_release))
         terminal_done = maximum(release + minimum(tails, default=float()),
                             maximum(terminal_completions, default=array_release),
@@ -292,6 +300,8 @@ def boundary_timing(phases, *, logic, memory, memory_floors=(), vector_floors=()
         earliest_done = terminal_done
         if phase_index < len(memory_floors):
             earliest_done = maximum(earliest_done, memory_floors[phase_index])
+        if routed is not None:
+            earliest_done = maximum(earliest_done, routed.service_s)
         if details:
             records.append({"dependency_phase": phase_index, "waves": phase.wave_count,
                             "phase_start_not_before_s": elapsed,
@@ -304,5 +314,18 @@ def boundary_timing(phases, *, logic, memory, memory_floors=(), vector_floors=()
                             "post_array_barriers": barriers,
                             "post_array_vector_suffixes": vector_suffixes,
                             "first_wave_reads": inputs, "last_wave_writes": outputs})
+            if routed is not None:
+                offsets = {
+                    "first_wave_first_beat": routed.first_input_receive_s,
+                    "first_wave_last_beat": routed.first_input_complete_s,
+                    "last_wave_first_beat": routed.last_input_receive_s,
+                    "last_wave_last_beat": routed.last_input_complete_s,
+                    "mailbox_first_beat": routed.mailbox_first_receive_s,
+                    "mailbox_last_beat": routed.mailbox_complete_s,
+                }
+                records[-1]["stitch_receive_not_before_s"] = {
+                    event: elapsed + offset for event, offset in offsets.items() if offset is not None
+                }
+                records[-1]["stitch_service_with_crossings_s"] = routed.service_s
         elapsed += earliest_done
     return elapsed, records

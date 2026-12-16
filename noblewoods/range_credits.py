@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 from math import ceil, ulp
 
 from noblewoods.mappers.base import LevelTraffic, link_path, reservation_bytes
+from noblewoods.marginal_trace import maximum
 
 
 @dataclass(frozen=True)
@@ -16,12 +17,13 @@ class CreditPath:
     transaction_bytes: float
     pin_spacing_s: float = float()
     controller_register_link: str | None = None
+    minimum_round_trip_s: float = float()
 
 
 def install_asserted_windows(hw):
     """Install explicit credit bounds on the same controller issue/release path."""
     from noblewoods.fabric import read_window_paths
-    from noblewoods.memory_completion import BeatStage, path_timing
+    from noblewoods.memory_completion import path_timing
     from noblewoods.mappers.base import LevelTraffic
 
     declarations = hw.meta.get("asserted_read_windows", {})
@@ -50,9 +52,6 @@ def install_asserted_windows(hw):
             value = declarations[level.name]["round_trip_s"]
             if value < minimum:
                 raise ValueError(f"{boundary}.round_trip_s.value: must cover {minimum:g} s of causal return")
-            if value > minimum:
-                single = replace(single, stages=(*single.stages,
-                    BeatStage("asserted credit reuse", value - minimum, 0.0, 0.0)))
         credits[level.name] = (base.get("buffer_tier") or base["buffer_link"], base["minimum_outstanding_transactions"],
                                single, granule, granule / level.bandwidth_bytes_per_s)
     return replace(hw, meta={**hw.meta, "range_read_credits": credits})
@@ -105,7 +104,8 @@ def resolve_windows(base, changed, reports):
                         controller_paths[level.name] = single
             if known is not None:
                 round_trip = max(old["nominal_round_trip_s"], known)
-                fixed = base.meta.get("asserted_read_windows", {}).get(level.name, {}).get("slots")
+                asserted = base.meta.get("asserted_read_windows", {}).get(level.name, {})
+                fixed = asserted.get("slots")
                 slots = fixed if fixed is not None else ceil(level.bandwidth_bytes_per_s * round_trip / granule)
                 windows[level.name] = dict(old, reserved_bytes=slots * granule,
                                            minimum_outstanding_transactions=slots, nominal_round_trip_s=round_trip,
@@ -163,8 +163,9 @@ def read_credits(hw, name, wire_bytes):
     buffer, slots, single, granule, pin_spacing = credit
     register_link = (hw.meta.get("fabric", {}).get("memory", {}).get(name, {})
                      .get("read_window", {}).get("buffer_link"))
+    minimum = hw.meta.get("asserted_read_windows", {}).get(name, {}).get("round_trip_s", float())
     return CreditPath(None if register_link else buffer, ceil(wire_bytes / granule - ulp(wire_bytes / granule)),
-                      slots, single, granule, pin_spacing, register_link)
+                      slots, single, granule, pin_spacing, register_link, minimum)
 
 
 def credit_completion(credit, first, last, logic, memory, stream_scale, walk):
@@ -189,6 +190,8 @@ def credit_completion(credit, first, last, logic, memory, stream_scale, walk):
         if key not in rtts:
             rtts[key] = walk(credit.single_read, logic, memory, 0.0, False, stream_scale)[1]
         round_trip = rtts[key]
+    if credit.minimum_round_trip_s:
+        round_trip = maximum(round_trip, credit.minimum_round_trip_s)
     spacing = (last - first) / span if span else 0.0
     # A window that sustains even installed DQ cannot impose a lower
     # rate on the shared path. Finite first/last-beat bounds do not

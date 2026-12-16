@@ -11,7 +11,7 @@ for p in (ROOT, ROOT / "tests"):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 
-from test_evaluate_helpers import gemm, toy_hw, wl_of  # noqa: E402
+from test_evaluate_helpers import gemm, h100_test_hw, toy_hw, wl_of  # noqa: E402
 
 from noblewoods.evaluate import evaluate, sensitivity, set_path, sourced_params  # noqa: E402
 from noblewoods.presets import load_preset  # noqa: E402
@@ -64,7 +64,11 @@ class TestF5DeviceDrivenLink(unittest.TestCase):
 
         from silicon.links import characterize_link
 
-        hw = load_preset("fabric_hbm")
+        from noblewoods.run import load_hw
+
+        # The shipped stack prices its attachment from the clocked DQ coupon, which bypasses the link's
+        # receiver share. Remove the coupon so the derived link below prices the attachment.
+        hw = load_hw("fabric_hbm", patch={"tiers": [{"name": "hbm", "clocked_hbm_characterization": None}]})
         phy = characterize_link("hbm_attachment", "45nm", "interposer_25d", length_mm=4.0,
                                 clock_ghz=6.4, activity=0.5, lanes=1024)
         hw = replace(hw, links={**hw.links, "hbm_attachment": phy})
@@ -130,8 +134,12 @@ class TestF7MatmulEnergyOnce(unittest.TestCase):
         self.assertLess(rel(r.energy_by_component["compute:mxu"], 256 * 1024 * 1024 * 1.0e-12), 1e-12)
 
     def test_no_false_fma_warning_on_h100(self):
-        r = evaluate(load_preset("nvidia_h100_sxm"), wl_of([gemm("g", 256, 1024, 1024)]), mapper="analytic")
+        # The preset declares its L2 staging reservation unpublished; the fixture asserts one.
+        r = evaluate(h100_test_hw(), wl_of([gemm("g", 256, 1024, 1024)]), mapper="analytic")
         self.assertFalse(any("fma" in w for w in r.warnings), r.warnings)
+        shared_memory = r.asserted["memory.smem.bandwidth"]
+        self.assertEqual(shared_memory["value"], 234.24e9)
+        self.assertIn("unavailable", shared_memory["reference_unavailable"])
 
 
 class TestF8ComposeEqualsSequential(unittest.TestCase):

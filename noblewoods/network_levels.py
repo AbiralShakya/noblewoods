@@ -74,9 +74,11 @@ class Endpoint:
     # Fields left out of the declaration and derived at evaluation: the buffer SRAM's port rate and access
     # energy for transport, the installed vector unit's add rate and energy for reduction.
     derived: tuple[str, ...] = ()
+    total_window_storage: tuple[float, float, float] | None = None
 
     def record(self):
         row = asdict(self)
+        row.pop("total_window_storage")
         if not self.derived:
             del row["derived"]
         return row
@@ -297,7 +299,15 @@ def effective_endpoint(hw, endpoint):
     add_gops, add_pj = endpoint.add_gops, endpoint.add_pj
     if add_gops is None:
         add_gops, add_pj, _ = vector_add(hw, endpoint.reduction_format)
-    return replace(endpoint, io_gbps=io_gbps, io_pj_per_bit=io_pj, add_gops=add_gops, add_pj=add_pj)
+    table = hw.meta.get("thermal_component_characterization", {}).get(f"memory:{tier.name}", {})
+    total_window_storage = None
+    if "idle_power_basis" in table.get("stock_liberty", {}):
+        if not tier.access_granularity_bytes or write is None:
+            raise ValueError("hardware.system.network_endpoint.buffer_tier: total-window SRAM needs a word size and write energy")
+        total_window_storage = (tier.access_granularity_bytes, read, write)
+        io_pj = endpoint.io_pj_per_bit or float()
+    return replace(endpoint, io_gbps=io_gbps, io_pj_per_bit=io_pj, add_gops=add_gops, add_pj=add_pj,
+                   total_window_storage=total_window_storage)
 
 
 def rank_order(system):
@@ -340,8 +350,10 @@ def derived_profile(row, path):
     return {**row, "kind": kind, "derive": {**derive, "kind": kind}}
 
 
-def derived_channel(profile, technology, lanes, lane_rate, length, path):
+def derived_channel(profile, technology, lanes, lane_rate, length, path, attachment=None):
     """Characterize one directional link class of a derived channel and convert it to payload units."""
+    from noblewoods.design_attachments import record_clock_boundary
+    from noblewoods.fabric_path_timing import LOCAL_HANDOFF_STAGES, charge_local_link_estimates
     from silicon.links import characterize_link, validate_link_inputs
 
     params = {**profile["derive"], "length_mm": length, "clock_ghz": lane_rate}
@@ -371,6 +383,10 @@ def derived_channel(profile, technology, lanes, lane_rate, length, path):
                                           "level's route length; clock recovery and deskew are not included.",
                             "energy_pj_per_bit": "Derived per line bit at the level's lane rate, divided by the payload "
                                                  "share data_bits / line_bits."}
+    record_clock_boundary(model, "phy_clock_handoff")
+    # The receiving FIFO runs on the half-rate forwarded clock of the derived lane.
+    charge_local_link_estimates(model, f"{ATTACHMENTS}.{attachment}" if attachment else path,
+                                corner=None, clock_ghz=lane_rate / 2, stages=LOCAL_HANDOFF_STAGES)
     return model
 
 
@@ -391,6 +407,73 @@ def channel_edge_density(profile, technology, lane_rate, path):
     return density, None
 
 
+# Charged timing terms of a declared attachment, each priced from the profile's own numbers.
+TIMING_TERMS = {"endpoint_latency_ns": "endpoint_timing", "flight_mm_per_ns": "channel_flight_timing"}
+_EVIDENCE_FIELDS = {"default_assumption": ("source_class", "basis"), "published": ("source",),
+                    "derived": ("source", "inputs")}
+_SOURCE_CLASSES = ("standard_range", "local_characterization", "design_budget")
+PHYSICAL_QUALIFICATION = ("not claimed: the evidence supports the charged endpoint and flight timing only; "
+                          "signal integrity, equalization and protocol compliance are outside this model")
+
+
+def timing_evidence(row, path):
+    """Validate the scoped basis for a declared attachment's charged endpoint and flight timing."""
+    field = f"{path}.timing_evidence"
+    entry = row["timing_evidence"]
+    if not isinstance(entry, dict):
+        raise ValueError(f"{field}: expected a mapping")
+    kind = entry.get("kind")
+    if kind not in _EVIDENCE_FIELDS:
+        raise ValueError(f"{field}.kind: choose {', '.join(_EVIDENCE_FIELDS)}")
+    mapping(entry, field, ("kind", "covers", "scope", "max_line_gbps_per_lane", "max_reach_mm",
+                           *_EVIDENCE_FIELDS[kind]))
+    covers = entry["covers"]
+    if (not isinstance(covers, list) or not covers or len(set(covers)) != len(covers)
+            or not set(covers) <= TIMING_TERMS.keys()):
+        raise ValueError(f"{field}.covers: list one or both of {', '.join(TIMING_TERMS)}")
+    text(entry["scope"], f"{field}.scope")
+    if kind == "default_assumption":
+        if entry["source_class"] not in _SOURCE_CLASSES:
+            raise ValueError(f"{field}.source_class: choose {', '.join(_SOURCE_CLASSES)}")
+        text(entry["basis"], f"{field}.basis")
+    else:
+        text(entry["source"], f"{field}.source")
+    if kind == "derived":
+        inputs = entry["inputs"]
+        if not isinstance(inputs, list) or not inputs:
+            raise ValueError(f"{field}.inputs: list the calculation's inputs")
+        for index, item in enumerate(inputs):
+            text(item, f"{field}.inputs[{index}]")
+    for key, envelope in (("max_line_gbps_per_lane", "line_gbps_per_lane"), ("max_reach_mm", "reach_mm")):
+        bound = number(entry[key], f"{field}.{key}", positive=True)
+        if bound > row[envelope]:
+            raise ValueError(f"{field}.{key}: exceeds the attachment envelope {envelope} ({row[envelope]:g})")
+    return entry
+
+
+def channel_timing(profile, attachment, lane_rate, length, path):
+    """Return the unresolved timing stages and the stated basis of one declared channel.
+
+    The charged latency is the endpoint budget plus flight at the declared velocity. Evidence
+    that covers a term resolves that term for routes inside the evidence's rate and reach scope;
+    a route outside that scope is rejected. Physical channel qualification is never claimed."""
+    entry = profile.get("timing_evidence")
+    if entry is None:
+        return ("physical_channel_closure",), None
+    field = f"{ATTACHMENTS}.{attachment}.timing_evidence"
+    if lane_rate > entry["max_line_gbps_per_lane"]:
+        raise ValueError(f"{path}.lane_gbps: {lane_rate:g} Gb/s exceeds the {field} scope "
+                         f"({entry['max_line_gbps_per_lane']:g} Gb/s)")
+    if length > entry["max_reach_mm"]:
+        raise ValueError(f"{path}.length_mm: {length:g} mm exceeds the {field} scope ({entry['max_reach_mm']:g} mm)")
+    unresolved = tuple(stage for term, stage in TIMING_TERMS.items() if term not in entry["covers"])
+    basis = {"attachment": attachment, **entry,
+             "charged_terms": {"endpoint_latency_ns": profile["endpoint_latency_ns"],
+                               "flight_ns": length / profile["flight_mm_per_ns"]},
+             "unresolved": list(unresolved), "physical_qualification": PHYSICAL_QUALIFICATION}
+    return unresolved, basis
+
+
 def attachment_profiles(system):
     fields = ("reach_mm", "line_gbps_per_lane", "line_gbps_per_mm", "flight_mm_per_ns", "data_bits", "line_bits",
               "endpoint_latency_ns", "endpoint_pj_per_line_bit", "endpoint_idle_w_per_lane", "source")
@@ -401,7 +484,9 @@ def attachment_profiles(system):
         if isinstance(row, dict) and "derive" in row:
             profiles[name] = derived_profile(row, path)
             continue
-        mapping(row, path, fields, ("operating_mode", "kind"))
+        mapping(row, path, fields, ("operating_mode", "kind", "timing_evidence"))
+        if "timing_evidence" in row:
+            timing_evidence(row, path)
         if "operating_mode" in row:
             text(row["operating_mode"], f"{path}.operating_mode")
         if row.get("kind", "offchip") not in ("offchip", "interposer_25d"):
@@ -478,19 +563,30 @@ def compile_levels(system, dies, used, *, normalized=None):
                 raise ValueError(f"{field}.attachment: an interposer connects endpoints inside one package")
             ratio = profile["data_bits"] / profile["line_bits"]
             if "derive" in profile:
-                links[key] = derived_channel(profile, technology, lanes, lane_rate, length, field)
+                links[key] = derived_channel(profile, technology, lanes, lane_rate, length, field, attachment)
             else:
+                unresolved, timing_basis = channel_timing(profile, attachment, lane_rate, length, field)
+                assumptions = {"*": "Channel closure depends on process, signal integrity and framing."}
+                if timing_basis is not None:
+                    stated = timing_basis.get("basis") or timing_basis["source"]
+                    assumptions["latency_ns"] = (f"Endpoint and flight timing basis ({', '.join(timing_basis['covers'])}): "
+                                                 f"{stated} Scope: {timing_basis['scope']} "
+                                                 f"Physical channel qualification {PHYSICAL_QUALIFICATION}.")
                 links[key] = {"kind": kind, "lanes": lanes, "wires_per_bit": WIRES_PER_EQUIVALENT_LANE,
                               "lane_rate_gbps": lane_rate * ratio,
                               "activity": DATA_ACTIVITY, "energy_pj_per_bit": profile["endpoint_pj_per_line_bit"] / ratio,
                               "leakage_w_per_lane": profile["endpoint_idle_w_per_lane"],
                               "latency_ns": profile["endpoint_latency_ns"] + length / profile["flight_mm_per_ns"],
-                              "source": profile["source"], "timing_unknown": ("physical_channel_closure",),
-                              "assumptions": {"*": "Channel closure depends on process, signal integrity and framing."}}
+                              "source": profile["source"], "timing_unknown": unresolved,
+                              "assumptions": assumptions}
             media[key] = {"attachment": attachment, "operating_mode": profile.get("operating_mode"),
                           "length_mm": length, "max_reach_mm": profile["reach_mm"],
                           "line_rate_gbps_per_lane": lane_rate, "lanes_per_port": lanes,
                           "data_bits": profile["data_bits"], "line_bits": profile["line_bits"]}
+            if "derive" not in profile:
+                media[key]["timing_unknown"] = list(links[key]["timing_unknown"])
+                if timing_basis is not None:
+                    media[key]["timing_basis"] = timing_basis
             if "derive" in profile:
                 own_density, own_escape = channel_edge_density(profile, technology, lane_rate, f"{ATTACHMENTS}.{attachment}")
                 media[key].update(derived_channel=profile["derive"], line_gbps_per_mm=own_density,

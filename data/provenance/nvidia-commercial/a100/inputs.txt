@@ -1,0 +1,23 @@
+{
+  "a100_width": {
+    "sha256": "52057150e05aef9fcf2d0ae67c8c17d5dc967bf06a9504693ef133832405d6fc",
+    "url": "https://www.spec.org/hpg/hpc2021/results/res2021q4/hpc2021-20210917-00056.pdf",
+    "locator": "Page 4, NVIDIA's DGX A100 disclosure, NVIDIA A100-SXM-80GB",
+    "excerpt": "Memory Bus Width: 5120 bits",
+    "dq": 5120
+  },
+  "a100_hbm": {
+    "url": "https://www.nvidia.com/es-es/data-center/a100/",
+    "locator": "A100 80 GB SXM column, GPU memory bandwidth",
+    "gb_s": 2039,
+    "snapshot": {
+      "path": "data/provenance/nvidia-a100-80gb-memory-bandwidth-es-es.txt",
+      "sha256": "cfedcf96e21ac21fe62fa42ae980e74ecd65f39c2234c59724be2b24ac42e10f"
+    }
+  },
+  "units": {
+    "one": 1,
+    "bits_per_byte": 8,
+    "giga": 1000000000
+  }
+}

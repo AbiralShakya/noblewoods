@@ -96,7 +96,7 @@ def stream_logits(b, local, rows, vocab):
             indexed_tree = rows == 1 or tp == 1
 
             def vector(name, counts, chain=(), *, length=valid, fmt="fp32", scalar_rows=False,
-                       tree_root=None, **accesses):
+                       tree_root=None, implementation=None, **accesses):
                 if not counts:
                     # A copy or constant initialization uses the indexed memory
                     # path; there is no vector arithmetic to price.
@@ -118,8 +118,10 @@ def stream_logits(b, local, rows, vocab):
                             if binding.index == tree_root else binding for binding in bindings
                         ]
                     accesses.update(vector_schedule="pointwise", vector_accesses=tuple(bindings))
+                conversions = ((local.fmt, "fp32", counts["convert"], False),) if counts.get("convert") else ()
                 b.vector(f"{label}.{name}", counts, shape=(rows, length), cfmt=fmt,
-                         dependency=tuple(chain), **accesses)
+                         dependency=tuple(chain), conversions=conversions,
+                         implementation=implementation, **accesses)
 
             payload = rows * count * element
             if tp > 1:
@@ -156,7 +158,8 @@ def stream_logits(b, local, rows, vocab):
             if phase in ("greedy", "max"):
                 if transform:
                     vector("scores", counts(transform, points), score_dependency,
-                           rw=[(tile, points * element, points * word)])
+                           rw=[(tile, points * element, points * word)],
+                           implementation={"exp": {"expm1": 1}} if b.cfg.logit_softcap else None)
                 previous = bool(offset and not greedy)
                 comps = max(0, valid - 1) + previous
                 tree = {}
@@ -178,20 +181,25 @@ def stream_logits(b, local, rows, vocab):
                     VectorAccess(0, "read", "m"), VectorAccess(1, "read", "mn"), VectorAccess(1, "write", "mn"),
                 )} if contiguous else {}
                 vector("equal", {"compare": points}, ("compare",), ins=[(block_max, row_bytes)],
-                       rw=[(tile, points * word, points * word)], **equality)
+                       rw=[(tile, points * word, points * word)],
+                       implementation={"compare": {"compare": 2, "predicate": 1}}, **equality)
                 vector("min_id", {"compare": rows * (2 * valid - 1), "add": points}, ("add", "compare") +
                        ("compare",) * (valid - 1).bit_length(), fmt="int32", ins=[(tile, points * word)],
-                       outs=[(tile_id, row_bytes)])
+                       outs=[(tile_id, row_bytes)], implementation={"compare": {
+                           "int_compare": (valid - 1) / (2 * valid - 1), "select": 1}})
                 if offset:
                     # FP comparisons produce word predicates for the int32
                     # selections: greater ? new : equal ? min(old,new) : old.
                     vector("order", {"compare": 2 * rows}, ("compare",), length=1, scalar_rows=True,
                            ins=[(block_max, row_bytes), (maximum, row_bytes)],
-                           outs=[(greater, row_bytes), (equal, row_bytes)])
+                           outs=[(greater, row_bytes), (equal, row_bytes)],
+                           implementation={"compare": {"compare": 1, "predicate": 0.5}})
                     vector("keep_max", {"compare": rows}, ("compare",), length=1, scalar_rows=True,
-                           ins=[(block_max, row_bytes)], rw=[(maximum, row_bytes, row_bytes)])
-                    vector("keep_id", {"compare": 3 * rows}, ("compare",) * 3, length=1, fmt="int32", scalar_rows=True,
-                           ins=[(greater, row_bytes), (equal, row_bytes), (tile_id, row_bytes)], rw=[(chosen, row_bytes, row_bytes)])
+                           ins=[(block_max, row_bytes)], rw=[(maximum, row_bytes, row_bytes)],
+                           implementation={"compare": {"select": 1}})
+                    vector("keep_id", {"compare": 3 * rows}, ("compare",) * 3, length=1, scalar_rows=True, fmt="int32",
+                           ins=[(greater, row_bytes), (equal, row_bytes), (tile_id, row_bytes)], rw=[(chosen, row_bytes, row_bytes)],
+                           implementation={"compare": {"int_compare": 1 / 3, "select": 1}})
                 else:
                     vector("start_max", {}, length=1, ins=[(block_max, row_bytes)], outs=[(maximum, row_bytes)])
                     vector("start_id", {}, length=1, fmt="int32", ins=[(tile_id, row_bytes)], outs=[(chosen, row_bytes)])
@@ -224,7 +232,8 @@ def stream_logits(b, local, rows, vocab):
                     VectorAccess(1, "write", "mn", **rank_blocks(word)),
                 )}
             vector("weights", counts(weight, points), score_dependency + shift_path + ("exp",), ins=[(maximum, row_bytes)],
-                   rw=[(tile, points * element, size)], **weight_views)
+                   rw=[(tile, points * element, size)],
+                   implementation={"exp": {"exp": 0.5, "expm1": 0.5}} if b.cfg.logit_softcap else None, **weight_views)
             # Each sibling pair stores its sum in the right slot. During the
             # selection pass preserve the left mass in its slot, replacing it
             # by +infinity if the right mass is zero. The same width slots now
@@ -277,7 +286,8 @@ def stream_logits(b, local, rows, vocab):
                 pairs = width >> (layer + 1)
                 n = rows * pairs
                 vector(f"descend.{layer}", {"compare": 3 * n, "add": n}, ("compare", "add", "compare"),
-                       length=pairs, rw=[(tile, 2 * n * word, 2 * n * word)], **tree_views(pairs, True))
+                       length=pairs, rw=[(tile, 2 * n * word, 2 * n * word)],
+                       implementation={"compare": {"compare": 1 / 3, "select": 2 / 3}}, **tree_views(pairs, True))
             active = {"vector_schedule": "pointwise", "vector_accesses": (
                 VectorAccess(0, "read", "mn"), VectorAccess(0, "write", "mn"),
             )} if contiguous else {}
@@ -288,7 +298,9 @@ def stream_logits(b, local, rows, vocab):
             vector("id", {"add": points, "compare": rows * (2 * valid - 1 + extra)},
                    ("add", "compare") + ("compare",) * ((valid - 1).bit_length() + extra),
                    fmt="int32", ins=[(tile, points * word), *([(chosen, row_bytes)] if extra else [])],
-                   outs=[(chosen, row_bytes)])
+                   outs=[(chosen, row_bytes)], implementation={"compare": {
+                       "select": valid / (2 * valid - 1 + extra),
+                       "int_max": (valid - 1 + extra) / (2 * valid - 1 + extra)}})
         if phase == "sum":
             b.vector("sample.draw", {"mul": rows}, shape=(rows, 1), dependency=("mul",), cfmt="fp32",
                      ins=[(total, row_bytes), (uniform, row_bytes)], outs=[(threshold, row_bytes)],

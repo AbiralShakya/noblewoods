@@ -1,0 +1,192 @@
+{
+  "source": "Extracted Nangate45 cells simulated with ngspice at each temperature by physical/thermal/falling_energy_probe.py, nominal supply and FreePDK45 model corner, over each cell's full Liberty slew by load grid.",
+  "measurement_boundary": "Sum over the grid of E_fall_library and E_rise_library: VDD work from the input edge to 90% output swing, negative work counted as zero, static leakage removed; the rise excludes the load charge supplied in the window. Internal energy excludes the C x VDD^2 energy of the output load.",
+  "reference_c": 25.0,
+  "inputs": [
+    {
+      "file": "NangateOpenCellLibrary_typical.lib",
+      "sha256": "8d540a4d4cf6d09d27c87ad067857a9c0c2eeb023ab7a56e058cd3113db4e9b1"
+    },
+    {
+      "file": "stdcells-lpe.spi",
+      "sha256": "599d7263c33f002852abe2386cbea837d14915dd7e7f94c8a500fd5e49be4aa5"
+    },
+    {
+      "file": "gpdk45nm.m",
+      "sha256": "1cbcca9b670a983666405450f80f067d0c494e98721d963b4c4f0afaca2c4e0f"
+    }
+  ],
+  "cells": {
+    "INV_X1": {
+      "points_per_temperature": 49,
+      "nominal_within_bound": {
+        "fall": 49,
+        "rise": 49
+      },
+      "rows": [
+        {
+          "temperature_c": 0.0,
+          "fall_internal_j": 3.2415274717636555e-14,
+          "rise_internal_j": 1.388994170939274e-13,
+          "points": 49,
+          "internal_j": 1.7131469181156397e-13,
+          "internal_ratio": 1.080892979424496
+        },
+        {
+          "temperature_c": 25.0,
+          "fall_internal_j": 2.6561016804589033e-14,
+          "rise_internal_j": 1.319326500733083e-13,
+          "points": 49,
+          "internal_j": 1.5849366687789732e-13,
+          "internal_ratio": 1.0
+        },
+        {
+          "temperature_c": 50.0,
+          "fall_internal_j": 2.2068339057857975e-14,
+          "rise_internal_j": 1.2650109839515394e-13,
+          "points": 49,
+          "internal_j": 1.485694374530119e-13,
+          "internal_ratio": 0.9373840632223432
+        },
+        {
+          "temperature_c": 75.0,
+          "fall_internal_j": 1.8520925831862057e-14,
+          "rise_internal_j": 1.2224831161140347e-13,
+          "points": 49,
+          "internal_j": 1.4076923744326553e-13,
+          "internal_ratio": 0.8881694784165313
+        },
+        {
+          "temperature_c": 100.0,
+          "fall_internal_j": 1.565934462404667e-14,
+          "rise_internal_j": 1.1602100405708368e-13,
+          "points": 49,
+          "internal_j": 1.3168034868113036e-13,
+          "internal_ratio": 0.8308240403231771
+        },
+        {
+          "temperature_c": 125.0,
+          "fall_internal_j": 1.3349189920285276e-14,
+          "rise_internal_j": 1.1100116675944865e-13,
+          "points": 49,
+          "internal_j": 1.2435035667973393e-13,
+          "internal_ratio": 0.7845761860979138
+        }
+      ]
+    },
+    "INV_X4": {
+      "points_per_temperature": 49,
+      "nominal_within_bound": {
+        "fall": 49,
+        "rise": 49
+      },
+      "rows": [
+        {
+          "temperature_c": 0.0,
+          "fall_internal_j": 1.388842262120435e-13,
+          "rise_internal_j": 5.43145778046257e-13,
+          "points": 49,
+          "internal_j": 6.820300042583005e-13,
+          "internal_ratio": 1.0818530791260859
+        },
+        {
+          "temperature_c": 25.0,
+          "fall_internal_j": 1.1515608848641901e-13,
+          "rise_internal_j": 5.15271478267137e-13,
+          "points": 49,
+          "internal_j": 6.30427566753556e-13,
+          "internal_ratio": 1.0
+        },
+        {
+          "temperature_c": 50.0,
+          "fall_internal_j": 9.698243140324953e-14,
+          "rise_internal_j": 4.936042698866736e-13,
+          "points": 49,
+          "internal_j": 5.905867012899231e-13,
+          "internal_ratio": 0.9368034210991169
+        },
+        {
+          "temperature_c": 75.0,
+          "fall_internal_j": 8.2523299055051e-14,
+          "rise_internal_j": 4.766881391394719e-13,
+          "points": 49,
+          "internal_j": 5.592114381945229e-13,
+          "internal_ratio": 0.88703519275693
+        },
+        {
+          "temperature_c": 100.0,
+          "fall_internal_j": 7.0753468614288e-14,
+          "rise_internal_j": 4.5196882160008065e-13,
+          "points": 49,
+          "internal_j": 5.227222902143687e-13,
+          "internal_ratio": 0.8291551920963333
+        },
+        {
+          "temperature_c": 125.0,
+          "fall_internal_j": 6.098015461289091e-14,
+          "rise_internal_j": 4.3197840670984485e-13,
+          "points": 49,
+          "internal_j": 4.929585613227357e-13,
+          "internal_ratio": 0.7819432196806854
+        }
+      ]
+    },
+    "NAND2_X1": {
+      "points_per_temperature": 49,
+      "nominal_within_bound": {
+        "fall": 49,
+        "rise": 49
+      },
+      "rows": [
+        {
+          "temperature_c": 0.0,
+          "fall_internal_j": 4.2147858727007025e-14,
+          "rise_internal_j": 1.4551761794436502e-13,
+          "points": 49,
+          "internal_j": 1.8766547667137206e-13,
+          "internal_ratio": 1.0589407149970702
+        },
+        {
+          "temperature_c": 25.0,
+          "fall_internal_j": 3.742542509791617e-14,
+          "rise_internal_j": 1.3979457788581202e-13,
+          "points": 49,
+          "internal_j": 1.772200029837282e-13,
+          "internal_ratio": 1.0
+        },
+        {
+          "temperature_c": 50.0,
+          "fall_internal_j": 3.3675184484132265e-14,
+          "rise_internal_j": 1.3528561084313077e-13,
+          "points": 49,
+          "internal_j": 1.6896079532726303e-13,
+          "internal_ratio": 0.9533957368388968
+        },
+        {
+          "temperature_c": 75.0,
+          "fall_internal_j": 3.055480913885904e-14,
+          "rise_internal_j": 1.3174921696024694e-13,
+          "points": 49,
+          "internal_j": 1.6230402609910597e-13,
+          "internal_ratio": 0.915833559228685
+        },
+        {
+          "temperature_c": 100.0,
+          "fall_internal_j": 2.780203633773424e-14,
+          "rise_internal_j": 1.26124499171664e-13,
+          "points": 49,
+          "internal_j": 1.5392653550939824e-13,
+          "internal_ratio": 0.8685618605002016
+        },
+        {
+          "temperature_c": 125.0,
+          "fall_internal_j": 2.5153222351041698e-14,
+          "rise_internal_j": 1.2139153628929463e-13,
+          "points": 49,
+          "internal_j": 1.4654475864033633e-13,
+          "internal_ratio": 0.8269086794552849
+        }
+      ]
+    }
+  }
+}

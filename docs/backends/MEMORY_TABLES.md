@@ -51,16 +51,24 @@ with its source text and inputs. For a fabric SRAM tier that source is the OpenR
 Installed bandwidth is what the cells can do. What the compute sees is the slowest resource on the way. The
 probe is one unloaded streamed tensor of \(N\) bytes (16 MiB, or the tier's capacity when smaller), read and
 then written, with any staging tier's copy added by `evaluate.with_staging`. `mappers.base.transfer_times`
-returns the seconds each resource is busy, \(t_r(N)\), at the evaluator's charged rate: the tier's port or timed
-DRAM service (`dram_timing`), every link on the path, the controller burst port, clock-domain handoffs
-(`clock_domains.charges`) and placed floorplan wires (`floorplan_traffic.placed_link_service`). Then
+returns the seconds each resource is busy at the evaluator's charged rate. The memory probe also accounts for
+the controller burst port, clock crossings, read credits, and placed floorplan wires. Let \(t_r(N)\) be the full
+service interval for resource \(r\). The schedule accounts for overlapping work in \(t_\mathrm{parallel}\) and
+adds serial charges for FIFO startup and any additional request or crossing time in \(t_\mathrm{serial}\).
 
 $$
-B_\text{read} = \frac{N}{\max_r t_r(N)}, \qquad \text{binding} = \arg\max_r t_r(N).
+B_\text{read} = \frac{N}{t_\mathrm{parallel} + \sum_r t_{\mathrm{serial},r}}, \qquad
+\text{binding} = \arg\max_r t_r(N).
 $$
 
-The JSON keeps every \(N / t_r\) so the second-slowest resource is visible too. For a timed DRAM tier it also
-gives the DRAM model's own binding limit and its fraction of the rated pin bandwidth.
+The JSON reports the per-resource payload rates \(N/t_r(N)\) as `service_bytes_per_s`. It gives the charged
+parallel interval as `parallel_service_seconds` and each serial charge as `serialized_service_seconds`.
+An asserted read window uses the evaluator's controller issue-to-response interval with either clock mode.
+The probe preserves posted descriptor batches across successive FIFOs and carries credit-limited responses
+through the downstream stages. The exposed wait appears under the credit window's name. A write stream
+includes the producer's result egress when the compute datapath specifies it, alongside the capacity of
+any installed crossing. For a timed DRAM tier the JSON also gives the DRAM model's own limit and its
+fraction of the rated pin bandwidth.
 
 Intuition first: if the table shows a tier delivering a few percent of its installed rate, the cells are not
 the problem; the named resource is. The reference tables state each such case in a sentence under the table.

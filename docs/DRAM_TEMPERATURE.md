@@ -90,15 +90,12 @@ Run the HBM example with the HotSpot installation:
 noblewoods design examples/design/hbm_temperature_refresh.yaml --json-out hbm_temperature_refresh.json
 ```
 
-The example instantiates a single package with one stack from the HBM reference and hypothetical TEMP
-trip points to exercise 2× refresh. The stack uses eight 24 Gibit memory dice and the 240 ns per-bank refresh minimum from JESD238A Table 93. Its 1× refresh allocation is
-`192 Gibit × (0.3287984615384616 − 0.31020000000000003) W / 8 Gibit`, using
-the HBM3 archive's idle and precharged-standby rows. The resulting 0.446 W
-is an assumed split of the tier's nominal power. The reference
-idle total and the archived refresh component have different rail scopes.
-The example treats the remainder as a fixed background and uses the
-archive's refresh component as a sensitivity input. [Archived current model
-and organization](../noblewoods/backends/ramulator_data/hbm3.json).
+The example instantiates one stack with eight 24 Gibit dice and the 240 ns
+per-bank refresh minimum from JESD238A Table 93. It declares hypothetical
+TEMP trip points. To solve the absolute energy and temperature at those
+bands, supply the stack's [circuit evidence](DRAM_ENERGY.md) for the selected
+refresh mode, standby points and DQ path. The example supplies timing and
+reports the missing energy evidence at the tier boundary.
 
 See `constraints.thermal.dram_temperature` for the peak temperature,
 selected code, refresh occupancy, and refresh energy, and

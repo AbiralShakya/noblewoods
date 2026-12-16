@@ -7,7 +7,7 @@ import math
 from noblewoods._resources import resource_path
 from noblewoods.vector_recipes import RECIPE_COUNTS, RECIPES, recipe_latency
 
-_DATA = "nangate45_fpnew_characterization.json"
+DATA = "nangate45_fpnew_characterization.json"
 GEOMETRY = ("vector_lanes", "vector_dividers", "vector_pipeline_registers")
 ARITHMETIC = "vector_arithmetic"
 SELECTION = (*GEOMETRY, ARITHMETIC)
@@ -20,14 +20,14 @@ FMA_SOURCE_OPERANDS = 3
 
 @lru_cache
 def _read():
-    path = resource_path("data", "openroad", _DATA)
+    path = resource_path("data", "openroad", DATA)
     try:
         data = json.loads(path.read_text())
         if data["platform"] != "nangate45" or data["schema_version"] != 2 or not data["banks"]:
             raise ValueError("expected schema version 2 and at least one Nangate45 bank")
         return data
     except (OSError, KeyError, TypeError, ValueError) as error:
-        raise ValueError(f"logic.vector_lanes: cannot load data/openroad/{_DATA}: {error}") from None
+        raise ValueError(f"logic.vector_lanes: cannot load data/openroad/{DATA}: {error}") from None
 
 
 def _number(record, key, *, zero=False):
@@ -96,6 +96,34 @@ def operation_recipes(instructions, widths):
     return recipes
 
 
+def internal_energy(raw):
+    """OpenSTA cell-internal part of each instruction's incremental energy and of idle energy.
+
+    An instruction's energy is its activity window above the idle window, per retired result. The
+    window whose total matches the instruction energy gives the internal part over the same span.
+    """
+    idle = raw["idle"]
+    idle_power = idle["power_w"]["total"]
+    period_s = idle["period_ps"] * 1e-12
+    idle_split = (idle_power["internal_w"] + idle_power["switching_w"]) * period_s * 1e12
+    if not math.isclose(idle_split, raw["idle_pj_per_cycle"], rel_tol=1e-6):
+        raise ValueError("idle power split must sum to idle_pj_per_cycle")
+    internal = {}
+    for opcode, record in raw["instructions"].items():
+        for group in raw.get("activity", {}).values():
+            window = group.get(opcode)
+            if not window or not window.get("retired_in_window"):
+                continue
+            per_result = window["window_cycles"] / window["retired_in_window"]
+            total = (window["dynamic_pj_per_cycle"] - idle["dynamic_pj_per_cycle"]) * per_result
+            if math.isclose(total, record["dynamic_pj"], rel_tol=1e-9, abs_tol=1e-12):
+                power = window["power_w"]["total"]
+                internal[opcode] = ((power["internal_w"] - idle_power["internal_w"])
+                                    * window["period_ps"] * 1e-12 * per_result * 1e12)
+                break
+    return internal, idle_power["internal_w"] * period_s * 1e12
+
+
 def vector_catalog():
     """Qualified bank organizations and the configured default."""
     data = _read()
@@ -110,14 +138,21 @@ def vector_catalog():
                     if key not in ("timing", "idle", "mixed", "activity", "operands", "equivalence")}
             bank.setdefault(ARITHMETIC, "fp32")
             bank["upstream"] = data["upstream"]
+            bank["capture_tools"] = {**data["tools"], **row.get("tool_versions", {})}
             bank["recipes"] = operation_recipes(
                 row["instructions"], {resource: row[field] for resource, field in RESOURCE_FIELDS.items()})
+            internal, bank["idle_internal_pj_per_cycle"] = internal_energy(row)
+            bank["instructions"] = {op: {**record, **({"internal_pj": internal[op]} if op in internal else {})}
+                                    for op, record in row["instructions"].items()}
+            for recipe in bank["recipes"].values():
+                if all(op in internal for op in recipe["instructions"]):
+                    recipe["internal_pj"] = sum(amount * internal[op] for op, amount in recipe["instructions"].items())
             banks.append(bank)
         return {"defaults": dict(zip(SELECTION, _geometry(data["defaults"]))), "source": data["source"],
                 "upstream": data["upstream"], "banks": banks,
                 "reference_sensitivity": data.get("reference_sensitivity", [])}
     except (AttributeError, KeyError, TypeError, ValueError) as error:
-        raise ValueError(f"logic.vector_lanes: invalid characterization in data/openroad/{_DATA}: {error}") from None
+        raise ValueError(f"logic.vector_lanes: invalid characterization in data/openroad/{DATA}: {error}") from None
 
 
 def vector_bank(lanes=None, dividers=None, pipeline=None, arithmetic=None):

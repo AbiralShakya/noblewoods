@@ -344,8 +344,17 @@ Set `coverage: all` to include standalone vector panels and expanded joins.
 Pointwise panels require indexed operands and a
 whole-number instruction count per index. RMS panels traverse whole rows,
 retain inverse RMS in an SRAM workspace and reread the input for normalization.
-The evaluator prices vector instructions at their assigned unit's rates. A
-copy panel uses the memory path even when it has zero arithmetic. Imported op
+The evaluator prices vector instructions at their assigned unit's rates. On a
+routed instruction bank, an operation without explicit conversions or native
+BF16 arithmetic computes on FP32 lanes. Each panel then issues the measured
+cast for every BF16 or integer word it reads or writes, including rereads,
+with the dequantizing multiply for integer words, on the shared issue port.
+Bank service is bounded by the full issue batches, final retirement and the
+dependent path through conversions and arithmetic. Independent element groups
+can overlap their pipeline latency. Panel traffic includes the declared operands
+and retained reduction state at the lane precision. The detailed ledger lists
+the storage casts and charges their energy. A copy panel uses the memory path
+even when it has zero arithmetic. Imported op
 tables can declare `vector_schedule` and `vector_accesses`. Each access record
 gives its zero-based `index` in `accesses`, `direction` and `projection` in
 `m`, `n`, `mn` or `scalar`. `values_per_index` accounts for multiple values

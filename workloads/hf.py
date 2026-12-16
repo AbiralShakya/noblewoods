@@ -521,6 +521,9 @@ class _KeyTracker:
         self.used: Set[str] = set()
         self.defaults: Dict[str, Any] = {}
         self.ignorable = set(ignorable) | _COMMON_IGNORABLE
+        # Unsloth marks saved checkpoints with this boolean metadata flag.
+        if type(self.data.get("unsloth_fixed")) is bool:
+            self.ignorable.add("unsloth_fixed")
 
     def get(self, key: str, default: Any = None) -> Any:
         self.used.add(key)

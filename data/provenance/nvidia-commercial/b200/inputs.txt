@@ -1,0 +1,45 @@
+{
+  "b200_sku": {
+    "url": "https://dam-cdn.nvd.orangelogic.com/AssetLink/y441155802qub41q118b2852i557jem5.pdf",
+    "sha256": "ad8ed65e64974278670d8e6904c0e3020391027925e339bf28e75fdfe2d307d7",
+    "snapshot": {
+      "path": "data/provenance/nvidia-blackwell-hgx-b200-p8.txt",
+      "sha256": "ab6581d4a4261e80f690796f0c55c953a2b0e822ced467a977fcb4918a713e67"
+    },
+    "locator": "Page 8, Technical Specifications, NVIDIA HGX B200 column",
+    "tb_s": 7.7,
+    "power_w": 1000,
+    "power_token": "Configurable up to 1,000 W"
+  },
+  "b200_sites": {
+    "sha256": "fb50b2953769348cdb18175dc7d4b2b5e3b8fc4c27bd4449ea3a0f5a1dd1911f",
+    "url": "https://hc2024.hotchips.org/assets/program/conference/day1/64_HC2024.NVIDIA.TirumalaWong.pdf",
+    "locator": "Page 9, Blackwell GPU",
+    "excerpt": "8-site HBM3e",
+    "stacks": 8
+  },
+  "hbm3e": {
+    "sha256": "b4f1965b53cae0dd104910649e3d2eb8debed8cdc4f072395f3d1422be52266c",
+    "url": "https://www.micron.com/products/memory/hbm/hbm3e",
+    "locator": "HBM3E product details",
+    "excerpt": "HBM3E has 1024 IO pins",
+    "dq_per_stack": 1024
+  },
+  "b200_stream": {
+    "sha256": "5be6935d41c61ab859967a0e6d1695d7436a967b1574f3365a631d97b7800c37",
+    "url": "https://raw.githubusercontent.com/UD-CRPL/IPDPS_26_B200_Microbenchmark/91411b53aebaa4733477f22bde576b5182c669fc/results/blackwell/stream_results.csv",
+    "locator": "Line 3, 16 GB B200 case",
+    "excerpt": "16,NVIDIA B200,4.140,8.00,51.8",
+    "measured_tb_s": 4.14,
+    "reported_roof_tb_s": 8.0
+  },
+  "units": {
+    "one": 1,
+    "bits_per_byte": 8,
+    "giga_per_tera": 1000
+  },
+  "b200_aggregate": {
+    "dq": 8192,
+    "expression": "b200_sites.stacks * hbm3e.dq_per_stack"
+  }
+}

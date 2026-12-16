@@ -23,6 +23,7 @@ Rules
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 import math
 from typing import Dict, Iterable, List, Literal, Mapping, Optional, Tuple
@@ -45,6 +46,7 @@ NumberFormat = Literal[
 
 # Storage bits per element, including block-scale overhead where the format has one.
 FORMAT_BITS: Dict[str, float] = {
+    "fp64": 64.0,
     "fp32": 32.0,
     "bf16": 16.0,
     "fp16": 16.0,
@@ -90,9 +92,12 @@ class Tensor:
     scratch: bool = False
     kv_page_range: tuple[int, int] | None = None
     expert_shard: tuple[str, int] | None = None
+    address_index: bool = False
     rotary_position_range: tuple[int, int] | None = None
 
     def __post_init__(self) -> None:
+        if type(self.address_index) is not bool or (self.address_index and self.fmt not in ("int32", "int64")):
+            raise ValueError("tensor address_index requires a boolean and integer index storage")
         if type(self.scratch) is not bool or (self.scratch and self.cls != "activation"):
             raise ValueError("tensor scratch must be a boolean and applies only to activations")
         if self.kv_page_range is not None:
@@ -385,6 +390,14 @@ class Op:
     # One dependent chain of scalar operations within a vector kernel. Each
     # stage needs at least one clock of the unit that executes its class.
     vector_dependency: Tuple[str, ...] = ()
+    # Optional lowering for a characterized vector target. Each conversion
+    # gives (source format, result format, count, applies a scale).
+    vector_conversions: Tuple[Tuple[str, str, float, bool], ...] = ()
+    vector_implementation: Dict[str, Dict[str, float]] = field(default_factory=dict)
+    vector_extra_accesses: Tuple[Access, ...] = ()
+    vector_storage_lowered: bool = False
+    vector_rms_norm: bool = False
+    matrix_emulated_format: Optional[str] = None
 
     # Matched against FusionSpec.patterns. An omitted kind uses the legacy group suffix.
     fusion_kind: Optional[str] = None
@@ -477,6 +490,28 @@ class Op:
         if self.vector_dependency and (self.kind != "vector" or not isinstance(self.vector_dependency, tuple)
                                        or not all(isinstance(cls, str) for cls in self.vector_dependency)):
             raise ValueError("vector_dependency must be a tuple of instruction classes on a vector operation")
+
+        if not isinstance(self.vector_conversions, (tuple, list)) or any(
+                not isinstance(item, (tuple, list)) or len(item) != 4
+                or not all(isinstance(fmt, str) and fmt in FORMAT_BITS for fmt in item[:2])
+                or type(item[2]) not in (int, float) or not 0 <= item[2] < math.inf
+                or type(item[3]) is not bool for item in self.vector_conversions):
+            raise ValueError(f"op {self.name!r}: vector_conversions requires source, destination, nonnegative count and scale flag")
+        object.__setattr__(self, "vector_conversions", tuple(tuple(item) for item in self.vector_conversions))
+        if not isinstance(self.vector_implementation, dict) or any(
+                not isinstance(key, str) or not key or not isinstance(steps, dict) or not steps
+                or any(not isinstance(name, str) or not name or type(count) not in (int, float)
+                       or not 0 <= count < math.inf for name, count in steps.items())
+                for key, steps in self.vector_implementation.items()):
+            raise ValueError(f"op {self.name!r}: vector_implementation requires vector classes and opcode counts")
+        if not isinstance(self.vector_extra_accesses, (tuple, list)) or any(
+                not isinstance(access, Access) for access in self.vector_extra_accesses):
+            raise ValueError(f"op {self.name!r}: vector_extra_accesses must contain tensor accesses")
+        object.__setattr__(self, "vector_extra_accesses", tuple(self.vector_extra_accesses))
+        if type(self.vector_storage_lowered) is not bool:
+            raise ValueError(f"op {self.name!r}: vector_storage_lowered must be a Boolean")
+        if type(self.vector_rms_norm) is not bool:
+            raise ValueError(f"op {self.name!r}: vector_rms_norm must be a Boolean")
 
     @property
     def read_bytes(self) -> float:

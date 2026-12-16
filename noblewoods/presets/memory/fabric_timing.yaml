@@ -1,11 +1,8 @@
 # Physical organization is separate from device-specific command budgets.
 hbm3: &hbm3_timing
   device_command_minima: true
-  pseudochannels_per_channel: 2
-  bits_per_pseudochannel: 32
-  prefetch_beats: 8
+  interface_geometry: hbm3_pseudochannel
   page_bytes: 1KiB
-  pin_transfers_per_clock: 4
   tREFI_ns: 3900
   refresh_mode: all_bank
   organization:
@@ -17,6 +14,12 @@ hbm3: &hbm3_timing
       banks_per_pseudochannel: 48
       bank_groups: 12
       source: "JEDEC JESD238A Tables 4 and 5, 16 Gib dice, twelve-die stack, density code 0110, three valid SID values."
+  organization_by_density_gib:
+    24:
+      8:
+        source: "JEDEC JESD238A Tables 4 and 5, 24 Gib dice, eight-die stack, density code 1001, one SID address bit, three-fourths of the row address space populated."
+      12:
+        source: "JEDEC JESD238A Tables 4 and 5, 24 Gib dice, twelve-die stack, density code 1010, three valid SID values, three-fourths of the row address space populated."
   source: "JEDEC JESD238A section 2 and Table 4 give HBM3 pseudochannels, width, burst length, page and base refresh period. Table 92 gives tCK 0.714 ns at 5.6 Gb/s, four data UIs per CK. The design schedules all-bank refresh. JEDEC JESD238A, High Bandwidth Memory DRAM (HBM3): https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
   programmed_cycles:
     # Logical controller names tCL and tCWL represent device RL and WL.
@@ -29,6 +32,34 @@ hbm3: &hbm3_timing
     tCWL: [4, 16]
     tRTP: [2, 15]
     source: "JEDEC JESD238A Tables 13, 12 and 16, inclusive read latency, write latency and read-to-auto-precharge mode-register encodings. JEDEC JESD238A, High Bandwidth Memory DRAM (HBM3): https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
+  jesd238a_commands:
+    read_row_close: RDA
+    clock_range_ns: [0.625, 20]
+    write_input_min_ns: 0.3
+    read_output_max_ns: 2.5
+    read_to_write_edge_cycles: 0.5
+    cross_sid_read_extra_cycles: 2
+    precharge_spacing_cycles: 2
+    max_open_row_refresh_intervals: 9
+    device_defined_minima: [tRC, tRAS, tRCDRD, tRCDWR, tRRDL, tRRDS, tFAW, tRTP, tRP, tWR, tWTRL, tWTRS]
+    source: >-
+      JEDEC JESD238A sections 2.2 and 10, Tables 3 and 92–93. Table 92 gives the
+      command clock range across its example bins and tWDQS2DQ_I minimum
+      and tWDQS2DQ_O maximum at the HBM interface micropillars. Section 8.8
+      Figure 91 defines the 2.5 pF output reference load. Table 93 notes 6 and 18
+      give the Read DBI condition and system read-to-write equation. Section
+      6.3.3.3.3 Figure 43 gives the write-to-read interval from the end of
+      the BL8 write burst to the READ command. Table 93
+      gives same-pseudochannel PRE spacing, base refresh and maximum active
+      time, the four-command window (note 10), and the cross-SID READ options
+      (note 17). Table 16 and section 6.3.2.3.1 Table 33 give the selected
+      READ with auto-precharge (RDA) relationship and the explicit write
+      precharge timing. RDA requires an MR5 RTP encoding supported by the
+      device that covers its specified minimum. The schedule uses rising
+      command edges and separately rounds write recovery and precharge to
+      whole clocks (section 6.3.2.4 and Table 93 note 12). Numerical
+      device-defined minima are blank in Table 93. JEDEC JESD238A:
+      https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A
   command_budget_cycles:
     tCCD_S: 3
     tCCD_L: 4
@@ -49,10 +80,20 @@ hbm3: &hbm3_timing
     8: 350
     12: 410
     source: "Design: schedule REFab at the JESD238A Table 93 minimum tRFCab for 16 Gib dies in eight- and twelve-die stacks, the same durations as the Table 84 measurement loop. JEDEC JESD238A, High Bandwidth Memory DRAM (HBM3): https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
-  refresh_minimum_component_density_gib: 16  # Population of the JESD238A Table 93 limits.
+  refresh_minimum_ns_by_density_gib:
+    16: {8: 350, 12: 410}
+    24: {8: 410, 12: 450}
+    source: "JEDEC JESD238A Table 93 all-bank refresh recovery by die density and stack height: https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
+  bank_refresh_recovery:
+    minimum_ns_by_component_gibit: {16: 200, 24: 240}
+    command_spacing_min_ns: 8
+    command_spacing_cycles: 3
+    source: "JEDEC JESD238A Table 93 gives tRFCpb by die density, tRREFD as max(3 tCK, 8 ns), and tREFIpb as tREFI divided by the bank count for the supported stack heights: https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
 
 hbm3e:
   <<: *hbm3_timing
+  jesd238a_commands: null
+  bank_refresh_recovery: null
   source: "JEDEC JESD238A sections 2 and 10 and Tables 4 and 93 supply HBM3 organization and command relationships. The interface operates at a declared design rate. Array delays are device defined. JEDEC JESD238A, High Bandwidth Memory DRAM (HBM3): https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
   array_budget_ns:
     tWR: 20
@@ -80,6 +121,7 @@ lpddr5:
     tRCD_write: 18
     tRAS: 42
     tRP: 18
+    tRP_all: 21
     tRTP: 7.5
     tWR: 34
     tRRD_S: 5
@@ -94,6 +136,7 @@ lpddr5:
     tRCD_write: 2
     tRAS: 3
     tRP: 2
+    tRP_all: 2
     tRTP: 2
     tWR: 3
     tRRD_S: 2
@@ -128,6 +171,7 @@ lpddr5x:
     tRCD_write: 8
     tRAS: 42
     tRP: 18
+    tRP_all: 21
     tRTP: 7.5
     tWR: 34
     tRRD_S: 3.75
@@ -189,11 +233,10 @@ sedram:
     source: "Design: every modeled bank row refreshes within a 32 ms nominal retention scenario. The cell's retention requires qualification."
 
 ddr5:
+  interface_geometry: ddr5_bl16
   pseudochannels_per_channel: 1
   bits_per_pseudochannel: 32
-  prefetch_beats: 16
   page_bytes: 4KiB
-  pin_transfers_per_clock: 2
   refresh_mode: all_bank
   organization:
     4:

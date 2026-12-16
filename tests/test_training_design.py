@@ -1,11 +1,13 @@
 """Training boundary checks through the shared design evaluator."""
 import json
+import math
 from pathlib import Path
 
 import pytest
 import yaml
 
 from noblewoods.cli import main
+from priced_inputs import priced
 from noblewoods.design import evaluate_config
 
 DESIGNS = Path(__file__).resolve().parents[1] / "examples" / "design"
@@ -101,7 +103,9 @@ def test_adjacent_rank_pair_respects_single_link_and_stage_floor(tmp_path):
     result = evaluate_config(cfg, detail=True)
     params = 2 * 8192 * 16 + 16 + 2 * (32 + 3 * 16**2 + 3 * 16 * 24)
     wire = 4 * params
-    single_link = 8 * 45e9 / 8
+    from noblewoods.run import load_hw
+
+    single_link = load_hw("fabric_hbm").links["fabric_between"].bandwidth_bytes_per_s
     path = result["constraints"]["collective_path_per_rank"]["fabric_between"]
     assert path["wire_bytes"] == wire
     assert path["seconds"] >= wire / single_link
@@ -111,15 +115,23 @@ def test_adjacent_rank_pair_respects_single_link_and_stage_floor(tmp_path):
         assert op["physical_floor"]["seconds"] >= (wire / 2 / single_link)
         assert op["time_s"] >= op["physical_floor"]["seconds"]
     floor = result["constraints"]["physical_floor"]
-    assert floor["resources"]["transport:grad_sync.dense"]["seconds"] == pytest.approx(wire / single_link)
+    ring = floor["resources"]["transport:grad_sync.dense"]
+    # The ring's serial ceiling is the installed port's delivered rate, never above the link's.
+    assert ring["required_work"] == wire and ring["ceiling_per_s"] <= single_link
+    assert ring["ceiling_per_s"] == pytest.approx(single_link, rel=1e-4)
+    assert ring["seconds"] == pytest.approx(wire / ring["ceiling_per_s"])
     assert result["results"]["step_time_s"] >= floor["seconds"] >= wire / single_link
 
 
+@pytest.mark.usefixtures("board_test_transport")
+@pytest.mark.usefixtures("compact_package_mesh")
 def test_staged_gradient_rounds_charge_reserved_endpoint(tmp_path):
     cfg = declaration(tmp_path)
     cfg["workload"].update(batch=4, parallelism={"dp": 4})
+    cfg["hardware"] = priced("fabric_hbm", transport=True)
     baseline = evaluate_config(cfg, detail=True)
-    cfg["hardware"] = yaml.safe_load((DESIGNS / "staged_hbm_decode.yaml").read_text())["hardware"]
+    cfg["hardware"] = priced(yaml.safe_load((DESIGNS / "staged_hbm_decode.yaml").read_text())["hardware"],
+                             transport=True)
     staged = evaluate_config(cfg, detail=True)
     staged_capacity = staged["constraints"]["capacity_bytes"]["sram"]
     assert staged_capacity["reserved_staging"] == 2**20
@@ -146,10 +158,12 @@ def test_package_rank_stripes_share_outer_link_and_bind_rounds(tmp_path):
     assert len(actual_rounds(result)) == 4
 
 
+@pytest.mark.usefixtures("board_test_transport")
 @pytest.mark.parametrize("preset,ranks,ports", [
     ("fabric_hbm", 2, {"between": 1}),
     ("fabric_hbm_in_package", 4, {"within": 1, "between": 2}),
 ])
+@pytest.mark.usefixtures("compact_package_mesh")
 def test_explicit_gradient_rounds_price_dependent_clock_messages(tmp_path, preset, ranks, ports):
     from math import ceil
 
@@ -160,8 +174,8 @@ def test_explicit_gradient_rounds_price_dependent_clock_messages(tmp_path, prese
     steps = []
     for clock in (0.25, 0.5):
         # Per-word handshake service and energy are the subject.
-        cfg["hardware"] = {"extends": preset, "system": {role: {"transfer_clock_ghz": clock} for role in ports},
-                           "clock_domains": {"crossing": "four_phase_handshake"}}
+        cfg["hardware"] = priced({"extends": preset, "system": {role: {"transfer_clock_ghz": clock} for role in ports},
+                                  "clock_domains": {"crossing": "four_phase_handshake"}}, transport=True)
         result = evaluate_config(cfg, detail=True)
         steps.append(result["results"]["step_time_s"])
         bridges = result["constraints"]["clock_domains"]["crossings"]
@@ -210,34 +224,71 @@ INDEPENDENT_DOMAINS = {
 
 
 def test_training_reference_independent_clocks_refuse_default_fifo_lanes_by_die_area(tmp_path, capsys):
-    # The default crossing is the pipelined FIFO. Its lanes for the matrix unit's
-    # SRAM operand stream (and the result streams back) need more logic area than
-    # the die has left, so the design is refused with that reason.
+    _check_training_reference_clock_area(tmp_path, capsys, crossing=None)
+
+
+def test_training_reference_independent_clocks_refuse_handshake_area(tmp_path, capsys):
+    _check_training_reference_clock_area(tmp_path, capsys, crossing="four_phase_handshake")
+
+
+def _check_training_reference_clock_area(tmp_path, capsys, crossing):
+    # The reference installs three Gemmini meshes, the most whose arrays fit the 840 mm2
+    # logic die. When the SRAM and the vector unit run on their own clock, the matrix unit
+    # reaches SRAM across an asynchronous boundary. The default pipelined FIFO sizes each
+    # direction's lanes to that consumer's own stream. A four-phase handshake sizes its request
+    # lanes at rate x round time. Either crossing set fits in what the meshes leave, so the design is
+    # evaluated. The die budget books the installed crossings at their upper-bound lanes; lanes
+    # sized from the mapped traffic, which the evaluation reports, never exceed that area.
+    from noblewoods.run import load_hw
+
     config = training_reference()
-    config["pools"]["accelerator"]["hardware"]["clock_domains"] = {"domains": INDEPENDENT_DOMAINS}
-    path = write_design(tmp_path, config)
-    assert main(["design", str(path), "--offline"]) == 2
+    hardware = config["pools"]["accelerator"]["hardware"]
+    clock_domains = {"domains": INDEPENDENT_DOMAINS, **({"crossing": crossing} if crossing else {})}
+    shared = load_hw({**hardware, "clock_domains": {"mode": "shared"}})
+    independent = load_hw({**hardware, "clock_domains": clock_domains})
+    hardware["clock_domains"] = clock_domains
+    output = tmp_path / "independent.json"
+    assert main(["design", str(write_design(tmp_path, config)), "--offline", "--json-out", str(output)]) == 0
+    assert "Traceback" not in capsys.readouterr().err
+    result = json.loads(output.read_text())
+    assert result["results"]["feasible"] is True
+    crossings = result["constraints"]["clock_domains"]["crossings"]
+    assert ("compute:mxu", "controller:sram") in {tuple(row["endpoints"]) for row in crossings}
+    assert all(row["host"] == "logic" and row["on_logic_die"] for row in crossings)
+    assert {row["style"] for row in crossings} == {crossing or "pipelined_async_fifo"}
+    installed = independent.meta["_clock_bridges"].values()
+    assert all(bridge.host == "logic" for bridge in installed)
+    area_mm2 = math.fsum(bridge.area_mm2 for bridge in installed)
+    assert math.fsum(row["area_mm2"] for row in crossings) <= area_mm2
+    (die,), (base,) = (hw.meta["fabric"]["dies"] for hw in (independent, shared))
+    budget = die["placement_budget"]
+    assert "clock_handoffs_mm2" not in base["placement_budget"]
+    assert budget["clock_handoffs_mm2"] == pytest.approx(area_mm2, rel=1e-12, abs=0)
+    assert budget["die_used_mm2"] == pytest.approx(base["placement_budget"]["die_used_mm2"] + area_mm2,
+                                                   rel=1e-12, abs=0)
+    assert budget["die_used_mm2"] <= die["area_mm2"] == 840
+
+    # Tighten the declared die to the next whole mm² above the shared-clock
+    # footprint. The shared-clock hardware still fits, but its remaining area
+    # cannot hold either style of asynchronous crossing.
+    hardware["dies"][0]["area_mm2"] = math.ceil(base["placement_budget"]["die_used_mm2"])
+    tight = load_hw({**hardware, "clock_domains": {"mode": "shared"}})
+    tight_die, = tight.meta["fabric"]["dies"]
+    assert tight_die["placement_budget"]["die_used_mm2"] < tight_die["area_mm2"]
+    assert main(["design", str(write_design(tmp_path, config)), "--offline"]) == 2
     error = capsys.readouterr().err
     assert "hardware.clock_domains: clock handoffs need" in error
-    assert "mm² on logic, which has" in error and "four_phase_handshake" in error
+    assert "mm² on logic, which has" in error and "fewer clock domains" in error
+    assert ("four_phase_handshake" in error) == (crossing is None)
     assert "Traceback" not in error
 
 
-@pytest.mark.parametrize(("clock_mode", "sram_reserved", "local_reserved"),
-                         [("independent", 0, 81_920), ("shared", 0, 81_920)])
+@pytest.mark.parametrize(("clock_mode", "sram_reserved", "local_reserved"), [("shared", 0, 81_920)])
 def test_training_reference_completes_materialized_memory_paths(tmp_path, capsys, clock_mode, sram_reserved, local_reserved):
     output = tmp_path / "reference.json"
     config = training_reference()
     hardware = config["pools"]["accelerator"]["hardware"]
-    if clock_mode == "shared":
-        hardware["clock_domains"] = {"mode": "shared"}
-    else:
-        # The SRAM and the vector unit run on their own clock, so the matrix
-        # unit reaches SRAM across an asynchronous boundary. Pipelined FIFO
-        # lanes for that stream are refused by die area (the test above), so
-        # this design declares the four-phase handshake. The staged read window
-        # is held in the matrix unit's local banks, not behind the crossing.
-        hardware["clock_domains"] = {"crossing": "four_phase_handshake", "domains": INDEPENDENT_DOMAINS}
+    hardware["clock_domains"] = {"mode": "shared"}
     path = write_design(tmp_path, config)
     assert main(["design", str(path), "--offline", "--detail", "--json-out", str(output)]) == 0
     result = json.loads(output.read_text())
@@ -246,7 +297,8 @@ def test_training_reference_completes_materialized_memory_paths(tmp_path, capsys
     assert result["results"]["feasible"] is True
     assert set(hardware["memory"]) == {"local", "sram"}
     assert {tier["attachment"] for tier in hardware["memory"].values()} == {"on_die"}
-    assert hardware["logic"]["exponential_issue"]["profile"] == "scheduled_polynomial"
+    assert hardware["logic"]["vector"]["recipes"]["exp"]["instructions"]["fma"] > 0
+    assert hardware["logic"]["vector"]["recipes"]["log_positive_sum"]["instructions"]["div"] == 1
     assert result["schedule"]["hardware_evidence"]["proxy_inputs"] is False
     assert report["memory_completion"]["status"] == "complete"
     assert report["memory_completion"]["missing"] == []
@@ -260,14 +312,20 @@ def test_training_reference_completes_materialized_memory_paths(tmp_path, capsys
     assert model["intermediate_sizes"] == [768]
     assert (model["attention_heads"], model["kv_heads"], model["head_sizes"]) == ([4], [2], [64])
     scope = result["constraints"]["capacity_scope"]
-    assert scope["on_die_per_rank"]["sram"] == {
-        "resident_bytes": 48_247_940, "reserved_bytes": sram_reserved, "available_bytes": 56_623_104,
-    }
-    assert scope["on_die_per_rank"]["local"] == {
-        "resident_bytes": 0, "reserved_bytes": local_reserved, "available_bytes": 2_097_152,
-    }
+    # Serial kernels share workspace. Placement and reuse can differ with the
+    # clock configuration and the selected mesh geometry.
+    reserved_total = 0
+    for name, resident, capacity in (("sram", 48_247_940, 56_623_104), ("local", 0, 2_097_152)):
+        row = scope["on_die_per_rank"][name]
+        assert row["resident_bytes"] == resident and row["available_bytes"] == capacity
+        peak = max(plan["reserved_bytes"].get(name, 0)
+                   for op in report["ops"] for plan in op["tile_plans"].values())
+        assert peak <= row["reserved_bytes"] <= capacity - resident
+        reserved_total += row["reserved_bytes"]
+    assert reserved_total > 0
     assert "vocabulary 2,048 | hidden 256 | 2 layers | untied embeddings" in console
     assert "FFN width 768" in console and "query heads 4" in console and "KV heads 2" in console
+    sram_reserved = scope["on_die_per_rank"]["sram"]["reserved_bytes"]
     assert f"sram 48.25 MB required + {sram_reserved / 1e6:.2f} MB reserved / 56.62 MB available" in console
     for probe, (vocab, required, tensor) in zip(scope["vocabulary_probes"],
             [(3072, 57.85, "embed_tokens"), (4096, 67.45, "lm_head.exp_avg")], strict=True):
@@ -297,22 +355,47 @@ def test_capacity_disclosure_follows_resolved_tied_model(tmp_path, capsys):
     assert "vocabulary 4,096 | hidden 256 | 2 layers | tied embeddings" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("incomplete", ["hbm_phy", "analytical_fusion", "disabled"])
+def test_qualified_training_prices_unscheduled_fusion_with_a_labelled_coarse_bound():
+    cfg = training_reference()
+    cfg["pools"]["accelerator"]["hardware"].pop("fusion_patterns")
+    cfg["options"] = {"mapper": "analytic"}
+    result = evaluate_config(cfg)
+    # Without a tile schedule, compute starts at the last operand beat and releases output at
+    # completion. The bound is priced, so qualification holds, and the assumption is disclosed.
+    assert result["schedule"]["hardware_evidence"]["memory_completion"] == "complete"
+    assert "Fused timing without a tile schedule assumes all operands arrive before compute" in json.dumps(result)
+
+
+@pytest.mark.parametrize("incomplete", ["unpublished_route", "board_client", "disabled"])
 def test_qualified_training_refuses_unpriced_paths(incomplete):
     cfg = training_reference()
     pool = cfg["pools"]["accelerator"]
-    if incomplete == "hbm_phy":
-        pool["hardware"] = {"extends": "fabric_hbm", "fusion_patterns": ["none"]}
-        reason = r"links\.hbm_attachment\.analog_phy_endpoint"
-    elif incomplete == "analytical_fusion":
-        pool["hardware"].pop("fusion_patterns")
-        cfg["options"] = {"mapper": "analytic"}
-        reason = r"fusion without a tile schedule: (operand beat readiness|output beat release)"
+    if incomplete == "unpublished_route":
+        # A memory route the vendor does not publish has no basis for an estimate, so the path stays unpriced.
+        pool["hardware"] = "amd_mi300x"
+        cfg["stages"][0]["placement"] = [{"class": "weight", "level": "hbm3"}]
+        reason = r"memory\.hbm3\.(data|request)_path"
+    elif incomplete == "board_client":
+        fixture = Path(__file__).parent / "fixtures" / "board_endpoint_range.yaml"
+        pool["hardware"] = {**yaml.safe_load(fixture.read_text())["hardware"], "fusion_patterns": ["none"]}
+        cfg["stages"][0]["workload"].update(batch=4, parallelism={"dp": 2, "microbatches": 2})
+        reason = r"links\.fabric_between\.mac_client"
     else:
         cfg["options"] = {"include_latency": False}
         reason = "memory completion is disabled"
     with pytest.raises(ValueError, match=rf"schedule\.require_memory_completion: .*{reason}"):
         evaluate_config(cfg)
+
+
+def test_qualified_training_accepts_bonded_phy_at_labeled_estimates():
+    cfg = training_reference()
+    # A bonded endpoint without a characterized PHY charges labeled strobe and handoff estimates, so the path is
+    # priced and the schedule says it rests on estimates.
+    cfg["pools"]["accelerator"]["hardware"] = {"extends": "fabric_direct_dram", "fusion_patterns": ["none"]}
+    cfg["options"] = {"mapper": "analytic"}
+    evidence = evaluate_config(cfg)["schedule"]["hardware_evidence"]
+    assert evidence["memory_completion"] == "complete"
+    assert evidence["status"] == "estimated"
 
 
 def test_materialized_attention_uses_the_resolved_operator_mode(tmp_path):

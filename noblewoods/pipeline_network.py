@@ -4,7 +4,7 @@ from collections import Counter, defaultdict, deque
 from dataclasses import dataclass, field, replace
 
 from noblewoods.backends.builtin import default_dims, ring_sent_bytes
-from noblewoods.clock_domains import bridge_component, charges, link_handoffs
+from noblewoods.clock_domains import bridge_component, link_handoff_charges, link_handoffs
 from noblewoods.evaluate import BITS_PER_BYTE, NS, PJ, local_level, resolved_interconnect
 from noblewoods.expert_network_inputs import exchange_inputs
 from noblewoods.fabric_collectives import LinkCost
@@ -102,12 +102,13 @@ class PipelineNetwork:
         typed = self.hw.links.get(link.link)
         self.physical_links[level] = link.link
         if typed is not None:
-            self.idle_ports[link.link] = link.links_per_chip
+            self.idle_ports[link.link] = network.get("links_per_chip", link.links_per_chip)
         shared = typed is not None and typed.shared_directions
         supply = network.get("delivery_bandwidth", {})
         scalar = {"effective_bytes_per_s": link.link_bandwidth_bytes_per_s,
                   "installed_bytes_per_s": supply.get("installed_external_bytes_per_s", link.link_bandwidth_bytes_per_s),
-                  "endpoint_bytes_per_s": supply.get("endpoint_bytes_per_s"),
+                  "endpoint_bytes_per_s": supply.get("endpoint_bytes_per_s", link.endpoint_bytes_per_s),
+                  "ethernet": link.ethernet,
                   "binding": supply.get("binding", "declared link"),
                   "latency_ns": link.latency_us * 1000, "energy_pj_per_bit": link.energy_pj_per_bit,
                   "endpoint_energy_pj_per_bit": float(), "from_branches": (), "to_branches": ()}
@@ -289,7 +290,7 @@ class PipelineNetwork:
         for pairs, chunk, rounds in payloads:
             phases = defaultdict(Counter)
             forwarded = defaultdict(Counter)
-            clock_work = defaultdict(lambda: defaultdict(Counter))
+            clock_routes = defaultdict(list)
             for source, target in pairs:
                 path = self.route(source, target)
                 for hop, edge in enumerate(path):
@@ -298,20 +299,21 @@ class PipelineNetwork:
                         physical = self.physical_links[self.edges[edge]["level"]]
                         if physical:
                             sender, receiver = edge
-                            if sender not in self.switches:
-                                clock_work[hop][sender].update(link_handoffs(
-                                    self.hw, physical, outgoing=chunk, include_bank=hop == 0))
-                            if receiver not in self.switches:
-                                clock_work[hop][receiver].update(link_handoffs(
-                                    self.hw, physical, incoming=chunk, include_bank=hop + 1 == len(path)))
+                            launch = {} if sender in self.switches else link_handoffs(
+                                self.hw, physical, outgoing=chunk, include_bank=hop == 0, directed=True)
+                            capture = {} if receiver in self.switches else link_handoffs(
+                                self.hw, physical, incoming=chunk, include_bank=hop + 1 == len(path), directed=True)
+                            clock_routes[hop].append((sender, launch, receiver, capture, chunk))
                     if hop + 1 < len(path):
                         forwarded[hop][edge[1]] += chunk
             for hop, phase in sorted(phases.items()):
                 for level in {self.edges[edge]["level"] for edge in phase}:
                     traversals[level] += rounds
                 priced = [(self.edges[edge], amount) for edge, amount in phase.items()]
-                times = phase_times(priced)
-                seconds += rounds * maximum(times)
+                directed = [] if clocked else None
+                times = phase_times(priced, directed=directed)
+                phase_seconds = maximum(times)
+                seconds += rounds * phase_seconds
                 transfers.extend((edge, amount * rounds, time * rounds)
                                  for edge, amount, time in zip(phase, phase.values(), times))
                 buffered = []
@@ -321,16 +323,16 @@ class PipelineNetwork:
                     buffered.append(delay)
                 seconds += rounds * maximum(buffered, default=float())
                 if clocked:
-                    busy = defaultdict(float)
-                    for rank, work in clock_work[hop].items():
-                        for component, (handoff_s, joules) in charges(self.hw, work).items():
-                            busy[component] = maximum(busy[component], handoff_s)
+                    window = dict(zip(phase, directed, strict=True))
+                    delays, by_rank, _ = link_handoff_charges(self.hw, clock_routes[hop], window, phase_seconds=phase_seconds)
+                    for rank, components in by_rank.items():
+                        for component, joules in components.items():
                             clock_energy[component] += joules * rounds
                             if rank in self.stage_of or rank in self.relay_ranks:
                                 rank_clock_energy[rank] += joules * rounds
                                 if component not in self.die_clock_components:
                                     rank_off_die_clock_energy[rank] += joules * rounds
-                    clock_seconds.update({component: delay * rounds for component, delay in busy.items()})
+                    clock_seconds.update({component: delay * rounds for component, delay in delays.items()})
         return RouteCharge(seconds, tuple(transfers), tuple(relays), dict(traversals),
                            dict(clock_seconds), dict(clock_energy), dict(rank_clock_energy),
                            dict(rank_off_die_clock_energy))

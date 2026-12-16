@@ -7,9 +7,10 @@ from math import ceil, isclose
 
 from noblewoods.dram_timing import (
     addressed_extents, addressed_units, configured_pseudochannels, controller_burst_bytes, host_request_links, interleaved_access,
-    interleaved_group, logical_access_bytes,
+    interleaved_group, logical_access_bytes, untimed_request_bytes,
 )
 from noblewoods.mappers.base import EvaluationError, link_path
+from noblewoods.marginal_trace import tracing
 from noblewoods.spec import LinkModel
 
 _NS = 1e-9
@@ -109,6 +110,7 @@ class Payload:
     carries_payload: bool = True
     dram_extents: tuple = ()
     independent_lines: tuple = ()
+    staged: bool = False
 
 
 def _split_lines(read, write, lines):
@@ -125,14 +127,14 @@ def _payload_with_lines(read, write, gathers, lines, stripe, channels, start, st
 
 
 def _payload(level, link, read_bytes, write_bytes, *, sram_gap, gathers=(), carries_payload=True,
-             independent_lines=(), dram_extents=()):
+             independent_lines=(), dram_extents=(), staged=False):
     command = flit = 0.0
     burst = controller_burst_bytes(level)
     request_visits = (host_request_links(level) if burst else level.request_path or ()).count(link)
-    if not burst and read_bytes and (link == sram_gap or request_visits):
-        granule = level.access_granularity_bytes
-        command = (ceil(read_bytes / granule) * max(1, request_visits) *
-                   (level.controller_pipeline or {}).get("request_bytes", granule))
+    if not burst:
+        visits = int(link == sram_gap) if staged else request_visits
+        if visits:
+            command = visits * untimed_request_bytes(level, read_bytes, independent_lines)
     elif level.dram_timing and request_visits:
         flit = request_visits * (level.controller_pipeline or {}).get("request_bytes", float())
         if flit:
@@ -148,12 +150,30 @@ def _payload(level, link, read_bytes, write_bytes, *, sram_gap, gathers=(), carr
     elif burst and request_visits:
         command = request_visits * (ceil(read_bytes / burst) + ceil(write_bytes / burst)) * (
             level.controller_pipeline.get("request_bytes", float()))
-    return Payload(read_bytes, write_bytes, command, gathers, flit, carries_payload, independent_lines=independent_lines, dram_extents=dram_extents)
+    return Payload(read_bytes, write_bytes, command, gathers, flit, carries_payload,
+                   independent_lines=independent_lines, dram_extents=dram_extents, staged=staged)
 
 
 def _addressed_bursts(extents, start, stop, burst):
     return sum(addressed_units(part.start, part.read_bytes, burst) + addressed_units(part.start, part.write_bytes, burst)
                for part in extents if start <= part.pc < stop)
+
+
+def _source_bytes(traffic, stripe, channels, start, stop, burst):
+    """Partition useful bytes and command flits over one timed source's channels."""
+    if traffic.dram_extents:
+        size = (sum(part.bytes for part in traffic.dram_extents if start <= part.pc < stop)
+                if traffic.carries_payload else 0.0)
+        commands = traffic.command_flit_bytes * _addressed_bursts(traffic.dram_extents, start, stop, burst)
+    else:
+        read = max(0.0, traffic.read_bytes - sum(size for _, size in traffic.gathers))
+        args = (read, traffic.write_bytes, traffic.gathers, traffic.independent_lines, stripe, channels, start, stop)
+        size = _payload_with_lines(*args) if traffic.carries_payload else 0.0
+        commands = traffic.command_flit_bytes * _payload_with_lines(*args, burst) if traffic.command_flit_bytes else 0.0
+    return size, commands
+
+
+_cached_source_bytes = lru_cache(maxsize=_SOURCE_PAYLOAD_CACHE_SIZE)(_source_bytes)
 
 
 def link_bytes(hw, access):
@@ -177,7 +197,7 @@ def link_bytes(hw, access):
                     payloads.setdefault(link, {})[level.name, tensor] = _payload(
                         level, link, useful.read_bytes, useful.write_bytes, sram_gap=gap, gathers=gathers,
                         carries_payload=link in data, independent_lines=traffic.independent_lines,
-                        dram_extents=extents)
+                        dram_extents=extents, staged=traffic.staged)
     return payloads
 
 
@@ -240,37 +260,52 @@ def placed_link_service(hw, access, phases, *, latency=False, energy_activity=No
     actual = link_bytes(hw, access)
     reads = defaultdict(lambda: defaultdict(float))
     writes = defaultdict(lambda: defaultdict(float))
+    mapped_lines = defaultdict(lambda: defaultdict(float))
     levels = {level.name: level for level in hw.memory}
     energy = defaultdict(float)
     seconds = defaultdict(float)
+    traced = tracing()
+    timed_source_bytes = _source_bytes if traced else _cached_source_bytes
+    # Each payload is a frozen record, and the same records are charged on every
+    # branch row and wave. Within this call a record and its channel range give one
+    # partition. Each entry holds its record, so an identity key is never reused.
+    partitions = {}
+    timed_geometry = {}
+
+    def partition(tier, traffic, start, stop):
+        geometry = timed_geometry.get(tier)
+        if geometry is None:
+            level = levels[tier]
+            record = level.dram_timing
+            geometry = timed_geometry[tier] = (level.channel_interleave_bytes, configured_pseudochannels(record),
+                                               record["organization"]["burst_bytes"], level.access_granularity_bytes)
+        stripe, channels, line_burst, granule = geometry
+        burst = line_burst if traffic.independent_lines and not traffic.dram_extents else granule
+        # Addressed extents may contain long traces. Keep them out of
+        # the bounded cache used by repeated, unaddressed panels.
+        compute = _source_bytes if traffic.dram_extents else timed_source_bytes
+        if traced:
+            return compute(traffic, stripe, channels, start, stop, burst)
+        key = (id(traffic), tier, start, stop)
+        known = partitions.get(key)
+        if known is not None and known[0] is traffic:
+            return known[1]
+        value = compute(traffic, stripe, channels, start, stop, burst)
+        partitions[key] = (traffic, value)
+        return value
 
     def charge(name, row, payloads, count, fraction, flight, source_service, occupied=None):
         elapsed = 0.0
+        timed_row = "sources" in row
         for source in row.get("sources", (row,)):
             model = source.get("link_model")
             volumes, payload_sizes = [], []
             for payload in payloads:
                 for (tier, tensor), traffic in payload.items():
                     level = levels[tier]
-                    if "sources" in row and level.dram_timing:
-                        record = level.dram_timing
-                        channels = configured_pseudochannels(record)
+                    if timed_row and level.dram_timing:
                         start, stop = source["pseudochannel_slots"]
-                        if traffic.dram_extents:
-                            size = sum(part.bytes for part in traffic.dram_extents
-                                       if start <= part.pc < stop) if traffic.carries_payload else 0.0
-                            commands = traffic.command_flit_bytes * _addressed_bursts(
-                                traffic.dram_extents, start, stop, level.access_granularity_bytes)
-                        else:
-                            read = max(0.0, traffic.read_bytes - sum(size for _, size in traffic.gathers))
-                            size = (_payload_with_lines(read, traffic.write_bytes, traffic.gathers, traffic.independent_lines,
-                                                   level.channel_interleave_bytes, channels, start, stop)
-                                    if traffic.carries_payload else 0.0)
-                            commands = traffic.command_flit_bytes * _payload_with_lines(
-                                read, traffic.write_bytes, traffic.gathers, traffic.independent_lines,
-                                level.channel_interleave_bytes, channels, start, stop,
-                                record["organization"]["burst_bytes"] if traffic.independent_lines
-                                else level.access_granularity_bytes) if traffic.command_flit_bytes else 0.0
+                        size, commands = partition(tier, traffic, start, stop)
                     else:
                         # An untimed device exposes balanced interface supply but no address-to-channel map.
                         share = source["source_share"] if "sources" in row else 1.0
@@ -327,6 +362,8 @@ def placed_link_service(hw, access, phases, *, latency=False, energy_activity=No
                     for key, traffic in values.items():
                         reads[name][key] += traffic.read_bytes * count
                         writes[name][key] += traffic.write_bytes * count
+                        for span, line_reads, _ in traffic.independent_lines:
+                            mapped_lines[name][key, span] += line_reads * count
                     if intake(rows):
                         seconds_per_bank = sum(t.read_bytes + t.write_bytes for t in values.values()
                                                if t.carries_payload) / bank_rate
@@ -363,9 +400,17 @@ def placed_link_service(hw, access, phases, *, latency=False, energy_activity=No
                 gathers = demand.gathers if not used_read else ()
                 if demand.dram_extents and (used_read or used_write):
                     raise EvaluationError(f"{name}: addressed traffic needs offsets in the mapped panel path")
-                residual[key] = _payload(levels[tier], name, read, write, sram_gap=gap, gathers=gathers,
+                level = levels[tier]
+                lines = demand.independent_lines
+                if not controller_burst_bytes(level) and used_read and lines:
+                    counts = defaultdict(float)
+                    for span, line_reads, _ in lines:
+                        counts[span] += line_reads
+                    lines = tuple((span, max(0, line_reads - mapped_lines[name][key, span]), 0)
+                                  for span, line_reads in counts.items())
+                residual[key] = _payload(level, name, read, write, sram_gap=gap, gathers=gathers,
                                          carries_payload=demand.carries_payload, dram_extents=demand.dram_extents,
-                                         independent_lines=demand.independent_lines)
+                                         independent_lines=lines, staged=demand.staged)
         seconds.setdefault(name, 0.0)
         if residual:
             source_service = defaultdict(float)

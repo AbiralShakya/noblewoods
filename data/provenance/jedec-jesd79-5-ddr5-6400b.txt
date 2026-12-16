@@ -1,0 +1,11 @@
+JESD79-5 (2020). Selected DDR5-6400B timing cells, with units normalized.
+Table 475 — DDR5-6400 Speed Bins and Operations
+DDR5-6400B tRCD minimum 16.224 ns (read or write)
+DDR5-6400B tRP minimum 16.224 ns
+DDR5-6400B tRAS minimum 32 ns
+DDR5-6400B CL / nRCD / nRP: 52 / 52 / 52 CK
+DDR5-6400B CWL = CL minus two, 50 CK.
+Table 282 — tRFC Parameters by Device Density
+16 Gib normal REFab tRFC1 minimum 295 ns
+Table 281 — tREFI Parameters for REFab and REFsb Commands
+Normal REFab at 0–85 °C: 3.9 us, equivalent to 3900 ns

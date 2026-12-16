@@ -15,6 +15,7 @@ from noblewoods.serving import evaluate_serving_config
 from noblewoods.spec import Interconnect
 
 from test_serving_invariants import model, stage
+from thermal_boundary import assert_assumed_boundary
 
 pytestmark = pytest.mark.usefixtures("hotspot_default")
 
@@ -29,7 +30,7 @@ def _pool(positions):
             "format": "noblewoods.fabric/1", "name": "placed_sram",
             "source": "Hypothetical assembled SRAM modules for a geometry sensitivity study.",
             "timing_pipeline": "compact",
-            "logic": {"profile": "banked_45nm", "array_count": 1, "exponential_issue": "scheduled_polynomial"},
+            "logic": {"profile": "banked_45nm", "array_count": 1},
             "dies": [{"name": "logic", "role": "logic", "node": "freepdk45", "area_mm2": 440}],
             "tiers": [{"name": "local", "technology": "sram", "attachment": "on_die", "host": "logic",
                        "size": "2MiB", "regions": 1, "active_banks_per_region": 8,
@@ -112,8 +113,10 @@ def test_placed_shard_handoff_and_collective(model, tmp_path, capsys):
         assert installed["watts_by_chip"] == [row[f"{side}_adapter"]["idle_w"] for row in (first, second)]
         assert new[f"{side}_adapter_j_per_request"] == pytest.approx(
             sum(row[f"{side}_adapter"]["energy_j"] for row in (first, second)))
-    assert new["energy_j_per_request"] == pytest.approx(
-        new["source_copy_j_per_request"] + new["target_copy_j_per_request"] + new["link_energy_j_per_request"])
+    assert new["energy_j_per_request"] == pytest.approx(sum(new[f"{term}_j_per_request"] for term in (
+        "source_copy", "target_copy", "link_energy", "source_clock", "target_clock",
+        "source_board_standby", "target_board_standby",
+    )), abs=0)
     assert new["seconds_per_request"] == pytest.approx(
         new["source_copy_s_per_request"] + new["target_copy_s_per_request"] + new["wire_hold_s_per_request"]
         + new["wire_completion_delay_s_per_request"])
@@ -261,7 +264,17 @@ def test_paired_interposer_layer_simulation_reconciles_live_capacity_and_handoff
     points = [evaluate_config(case, detail=True) for case in (graph, shifted)]
     for point in points:
         handoff, = point["transfers"]
-        sample, = point["simulation"]["nominal_candidates"]
+        # The joint heat is published under the assumed package boundary. The handoff wire timing, with its
+        # labeled protocol estimate, is complete; the simulated rate stays nominal for the open kernel handoff.
+        active = [stage["constraints"].get("thermal") for stage in point["stages"] if stage["calls_per_request"]]
+        assert_assumed_boundary(point["thermal"], active)
+        assert_assumed_boundary(point["simulation"]["joint_thermal"], active)
+        assert point["results"]["feasible"] is True
+        reasons = point["simulation"].get("precision_reasons", ())
+        assert not any("incomplete wire timing" in reason for reason in reasons), reasons
+        sample, = point["simulation"]["candidates"]
+        assert any("kernel_handoff" in reason for reason in reasons), reasons
+        assert sample["slo_output_tokens_per_s"] is None and sample["nominal_slo_output_tokens_per_s"] > 0
         assert [row["bytes_per_call"] for row in handoff["placed_shards"]] == [2048, 2048]
         capacities = point["simulation"]["pipeline_pool_peak_capacity"]
         assert capacities.keys() == graph["pools"].keys()
@@ -275,13 +288,21 @@ def test_paired_interposer_layer_simulation_reconciles_live_capacity_and_handoff
         assert ledger.keys() == {f"link:handoff:{kind}" for kind in ("read", "send_adapter", "wire", "receive_adapter", "write")}
         assert all(leg["started_payload_bytes"] == 4096 for leg in ledger.values())
         assert ledger["link:handoff:wire"]["occupied_seconds"] == pytest.approx(handoff["wire_hold_s_per_request"])
-        assert sum(leg["service_energy_j"] for leg in ledger.values()) == pytest.approx(handoff["energy_j_per_request"])
+        service_j = sum(leg["service_energy_j"] for leg in ledger.values())
+        copy_and_wire_j = sum(handoff[f"{term}_j_per_request"]
+                              for term in ("source_copy", "target_copy", "link_energy"))
+        endpoint_standby_j = sum(handoff[f"{side}_{term}_j_per_request"]
+                                 for side in ("source", "target") for term in ("clock", "board_standby"))
+        assert service_j == pytest.approx(copy_and_wire_j, abs=0)
+        assert handoff["energy_j_per_request"] == pytest.approx(service_j + endpoint_standby_j, abs=0)
+        assert sample["idle_energy_j"] > endpoint_standby_j > 0
+        assert sample["energy_j"] == pytest.approx(sample["service_energy_j"] + sample["idle_energy_j"], abs=0)
     nominal, moved = points
     before, = nominal["transfers"]
     after, = moved["transfers"]
     assert after["wire_completion_delay_s_per_request"] > before["wire_completion_delay_s_per_request"]
     assert after["link_energy_j_per_request"] > before["link_energy_j_per_request"]
-    assert moved["simulation"]["nominal_candidates"][0]["ttft"]["mean_s"] > nominal["simulation"]["nominal_candidates"][0]["ttft"]["mean_s"]
+    assert moved["simulation"]["candidates"][0]["ttft"]["mean_s"] > nominal["simulation"]["candidates"][0]["ttft"]["mean_s"]
 
     # Inject the resolved message terms at the same boundary as range replay.
     terms = {("serving_event", None): ("event", 200_000), ("serving_hold", None): ("hold", 10)}
@@ -290,7 +311,7 @@ def test_paired_interposer_layer_simulation_reconciles_live_capacity_and_handoff
     })
     charged = evaluate_config(graph)
     transfer, = charged["transfers"]
-    sample, = charged["simulation"]["nominal_candidates"]
+    sample, = charged["simulation"]["candidates"]
     assert sample["completed_requests"] == 2
     hold = before["wire_hold_s_per_request"] + 10e-9
     energy = before["link_energy_j_per_request"] + 2 * 200_000e-12
@@ -320,8 +341,21 @@ def test_capped_timing_only_overlap_is_conditional(model, layers, capsys):
     timing = evaluate_config(graph)
 
     assert not priced["transfers"][0].get("power_unverified_reasons")
+    # Heat is published under the assumed package boundary, but the overlapping wire power still cannot
+    # be checked without payload wire energy, so feasibility and the rate stay withheld for that reason.
+    active = [stage["constraints"].get("thermal") for stage in timing["stages"] if stage["calls_per_request"]]
+    assert_assumed_boundary(timing["thermal"], active)
+    assert_assumed_boundary(timing["simulation"]["joint_thermal"], active)
     assert timing["results"]["feasible"] is None
     assert timing["results"]["tokens_per_s"] is None
+    assert not any("thermal" in reason or "jointly" in reason for reason in timing["results"]["unverified_reasons"])
+    # Heat publishes under the assumed package boundary, but an unpriced wire cannot be checked
+    # against the power cap while it overlaps service: that, not heat, withholds the rate.
+    assert priced["results"]["feasible"] is True and priced["thermal"]["status"] == "assumed package boundary"
+    assert timing["thermal"]["status"] == "assumed package boundary"
+    assert timing["results"]["feasible"] is None
+    assert timing["results"]["feasibility_status"] == "unverified"
+    assert timing["results"]["tokens_per_s"] is timing["results"]["tokens_per_j"] is None
     transfer, = timing["transfers"]
     assert transfer["link_energy_j_per_request"] is None
     assert transfer["wire_hold_s_per_request"] == priced["transfers"][0]["wire_hold_s_per_request"] > 0
@@ -331,10 +365,16 @@ def test_capped_timing_only_overlap_is_conditional(model, layers, capsys):
     simulation = timing["simulation"]
     assert reason in simulation["unverified_reasons"]
     assert simulation["best"] is None
-    candidate, = simulation["nominal_candidates"]
+    candidate, = simulation["candidates"]
     assert candidate["completed_requests"] == 2
     assert candidate["slo_output_tokens_per_s"] is None
     assert candidate["nominal_slo_output_tokens_per_s"] > 0
+    # The emitted rate is published; SLO attainment and energy wait on the unverified wire power.
+    assert candidate["output_tokens_per_s"] > 0
+    assert candidate["output_tokens_per_s"] == pytest.approx(
+        candidate["emitted_output_tokens"] / candidate["measurement_s"], rel=1e-12)
+    assert candidate["slo_attainment"] is candidate["slo_output_tokens_per_s"] is None
+    assert candidate["energy_j"] is None
     _print_serving_result(timing)
     output = capsys.readouterr().out
     assert reason in output and "mean TPOT unavailable" in output
@@ -343,7 +383,7 @@ def test_capped_timing_only_overlap_is_conditional(model, layers, capsys):
 
 
 def test_fixed_admission_retains_regional_kv_for_a_smaller_wave(model):
-    from noblewoods.evaluate import evaluate
+    from noblewoods.evaluate import evaluate, evaluate_wafer_layout
     from noblewoods.ir import Scenario
     from noblewoods.mappers.base import CapacityError, level_by_name
     from noblewoods.pool_residency import plan_pool_residence
@@ -361,8 +401,8 @@ def test_fixed_admission_retains_regional_kv_for_a_smaller_wave(model):
                                     admission_programs={0: (admission, ())})
     prior = baseline.options(0, live, (), options)
     current = admitting.options(0, live, (), options)
-    admitted = evaluate(hardware, admission, _wafer_layout_only=True, _wafer_admission_tensors=set(floors),
-                        pin={name: admitting.homes[0][name].level for name in floors})
+    admitted = evaluate_wafer_layout(hardware, admission, _wafer_admission_tensors=set(floors),
+                                     pin={name: admitting.homes[0][name].level for name in floors})
     assert prior["_pool_reserved_bytes"] == current["_pool_reserved_bytes"]
     tier = next(iter({record.level for record in admitted}))
     assert any(new > old for new, old in zip(current["_pool_reserved_regions"][tier],
@@ -452,7 +492,9 @@ def test_placed_activation_shards_keep_both_directions(model, tmp_path):
     outward["tensor"] = "activation"
     graph["transfers"].append({**outward, "from": outward["to"], "to": outward["from"]})
     graph["schedule"] = {"policy": "layer_pipeline"}
-    for transfer in evaluate_serving_config(graph, tmp_path)["transfers"]:
+    transfers = evaluate_serving_config(graph, tmp_path)["transfers"]
+    assert sorted((row["from"], row["to"]) for row in transfers) == [("emit", "ingest"), ("ingest", "emit")]
+    for transfer in transfers:
         left, right = transfer["placed_shards"]
         assert transfer["bytes_per_call"] == left["bytes_per_call"] + right["bytes_per_call"] > 0
         assert left["bytes_per_call"] == right["bytes_per_call"]

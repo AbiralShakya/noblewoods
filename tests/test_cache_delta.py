@@ -149,6 +149,25 @@ def test_affine_line_demands_match_small_enumerated_spans():
         assert useful == len(starts) * size / units
 
 
+def test_native_modulo_consumes_nested_iterators_with_warmup(monkeypatch):
+    from noblewoods.cache_stream import Repeat
+
+    monkeypatch.setattr(cache_stream, "_engine", lambda: "haystack")
+
+    def unexpected_symbolic(*args, **kwargs):
+        pytest.fail("the small modulo stream must use native replay")
+
+    monkeypatch.setattr(cache_stream, "_count_affine", unexpected_symbolic)
+    warm = Scan("x", Affine(0), 8)
+    read = Scan("x", Affine(0, (16,)), 8)
+    expected = (Demand("x", False, 2, 1, 0, 16), Demand("x", False, 1, 0, 1, 8))
+    for warmup in ((warm,), iter((warm,))):
+        program = iter((Repeat(2, iter((read,))), warm))
+        assert cache_stream.count_affine(
+            program, {"x": 24}, capacity=16, line_bytes=8, sets=2, warmup=warmup,
+        ) == expected
+
+
 def design_for(tmp_path, addresses, ranks=1):
     config = _read_mapping(REFERENCE)
     model = json.loads(REFERENCE.with_suffix(".json").read_text())
@@ -454,6 +473,10 @@ def test_fixed_mapping_reports_index_and_control_endpoints(tmp_path):
 
 
 def test_fixed_mapping_reprices_bank_and_control_on_the_same_bounded_windows(tmp_path, monkeypatch):
+    from noblewoods import cache_traffic
+    from noblewoods import clock_domains as clocks
+    from noblewoods.fixed_plan import EvaluationPlan
+
     config = design_for(tmp_path, [(0, 4)])
     cache = config["hardware"]["tiers"][1]
     cache["size"] = 512
@@ -466,7 +489,31 @@ def test_fixed_mapping_reprices_bank_and_control_on_the_same_bounded_windows(tmp
 
     monkeypatch.setattr("noblewoods.cache_traffic.count_affine", timeout)
     monkeypatch.setattr("noblewoods.cache_traffic._engine", lambda: "haystack")
-    result = evaluate_config(config, detail=True)["constraints"]["hardware_cache"]["tagged"]
+    replay_policy = EvaluationPlan.replay
+    add_sensitivity = cache_traffic.add_cache_sensitivity
+    comparisons = []
+
+    def observed_sensitivity(*args, **kwargs):
+        reports = clocks._REPORTS.get()
+        count = len(reports)
+        replay_count = len(comparisons)
+
+        def observed_replay(plan, *args, **kwargs):
+            assert kwargs["_cache_comparison"]
+            assert clocks._REPORTS.get() is not reports
+            comparisons.append(1)
+            return replay_policy(plan, *args, **kwargs)
+
+        with monkeypatch.context() as observe:
+            observe.setattr(EvaluationPlan, "replay", observed_replay)
+            add_sensitivity(*args, **kwargs)
+        assert len(reports) == count
+        assert len(comparisons) - replay_count == 2
+
+    with clocks.collect_mapped_reports(), monkeypatch.context() as observe:
+        observe.setattr(cache_traffic, "add_cache_sensitivity", observed_sensitivity)
+        result = evaluate_config(config, detail=True)["constraints"]["hardware_cache"]["tagged"]
+    assert comparisons
     assert calls == [1]
     assert result["affine_windows"] == {"eligible": 1, "bounded": 1}
     base = result["sensitivity_base"]
@@ -687,8 +734,11 @@ def test_inspection_reports_serial_hit_ceiling_separately():
     raw = inspect_config(REFERENCE)["fabric"]["memory"]["tagged"]["bandwidth"]
     assert raw["installed_data_bytes_per_s"] == 12.8e9
     assert raw["installed_tag_and_data_hit_bytes_per_s"] == pytest.approx(3.2e9)
-    assert raw["binding"] == "clock handoff"
-    assert raw["effective_weight_bytes_per_s"] == raw["clock_handoff_bytes_per_s"] < 3.2e9
+    # The request and payload FIFOs are sized for the stream, so the serial
+    # tag-then-data hit, not the clock handoff, sets the rate.
+    assert raw["binding"] == "serial tag and data hit"
+    assert raw["effective_weight_bytes_per_s"] == pytest.approx(3.2e9)
+    assert raw["clock_handoff_bytes_per_s"] >= raw["effective_weight_bytes_per_s"]
 
     config = _read_mapping(REFERENCE)
     config["hardware"]["clock_domains"] = {"mode": "shared"}
@@ -776,7 +826,7 @@ def test_physical_same_die_package_cache_is_a_public_declaration():
     assert tagged["scope"] == "per_package"
 
 
-def check_modulo_whole_decoder(tmp_path, context, *, timeout):
+def check_modulo_whole_decoder(tmp_path, context, *, timeout, hbm_circuit=None):
     import resource
     import subprocess
     import sys
@@ -789,6 +839,11 @@ def check_modulo_whole_decoder(tmp_path, context, *, timeout):
     tagged["cache"].update(ways=8, indexing="modulo", next_tier="hbm")
     tagged["arrays"]["address_bits"] = 52
     hardware["tiers"].insert(2, tagged)
+    if hbm_circuit is not None:
+        assertions = hardware.setdefault("asserted", {})
+        key = "memory.hbm.dram_circuit"
+        assert key not in assertions, f"{key} is already specified by the hardware preset"
+        assertions[key] = hbm_circuit
     config["hardware"] = hardware
     config["workload"]["context"] = context
     config["workload"]["model"] = str(ROOT / "examples/models/Llama-3.2-1B.config.json")
@@ -814,7 +869,12 @@ def check_modulo_whole_decoder(tmp_path, context, *, timeout):
         lower, upper = (cache["bounded_analysis"][f"backing_bytes_{end}"] for end in ("lower", "upper"))
         assert upper > lower >= 0
     assert any(row["read_requests"] for row in cache["by_tensor_class"].values())
-    assert constraints["energy_j_per_rank"]["memory:tagged"] > 0
+    energy = constraints["energy_j_per_rank"]
+    assert energy is not None, constraints.get("metric_coverage", {}).get("step_energy")
+    assert energy["memory:tagged"] > 0
+    if hbm_circuit is not None:
+        assert energy["memory:hbm"] > 0
+        assert energy["link:hbm_attachment"] > 0
     coverage = [(kind, row["read_requests"], row["write_requests"],
                  row["covered_read_bytes"] + row["covered_write_bytes"],
                  row["uncovered_read_bytes"] + row["uncovered_write_bytes"])

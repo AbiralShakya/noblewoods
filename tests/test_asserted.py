@@ -1,7 +1,8 @@
 """A single physical assertion interface across declaration forms."""
 
 import ast
-from copy import deepcopy
+from copy import copy, deepcopy
+from io import StringIO
 import json
 from pathlib import Path
 
@@ -9,7 +10,7 @@ import pytest
 import yaml
 
 from noblewoods.asserted import LABEL, resolve
-from noblewoods.cli import main
+from noblewoods.cli import _print_characterized_compute, main
 from noblewoods.design import evaluate_config, inspect_config
 from noblewoods.run import load_hw, save_workload
 from test_rate_properties import declaration, workload
@@ -18,6 +19,72 @@ from test_rate_properties import declaration, workload
 ROOT = Path(__file__).resolve().parents[1]
 PATH = "compute.vpu.launch_overhead_us"
 RECORD = {"value": "2us", "source": "Dispatch trace for one queue.", "scope": "compute.vpu"}
+
+
+def test_inline_topology_accounts_for_installed_port_idle():
+    from noblewoods.evaluate import _board_static_power, resolved_interconnect
+    from noblewoods.hardware_coverage import coverage
+
+    raw = hardware("rate")
+    interconnect = {"topology": "ring", "links_per_chip": 2, "link_bandwidth": "25GB/s",
+                    "latency_us": 1, "energy_pj_per_bit": 5}
+    raw["system"] = {"chips": 4, "interconnect": interconnect}
+    unknown = load_hw(raw)
+    assert coverage(unknown, (), include_idle=True)["idle_power"] == ["system.interconnect.idle_w_per_port"]
+    interconnect["idle_w_per_port"] = 0.5
+    installed = load_hw(raw)
+    installed.meta.setdefault("fabric", {})["networks"] = {"legacy": {"links_per_chip": 2}}
+    rated = resolved_interconnect(installed)
+    assert rated.link is None
+    assert rated.topology == "ring"
+    assert rated.link_bandwidth_bytes_per_s == pytest.approx(25e9)
+    assert rated.energy_pj_per_bit == pytest.approx(5)
+    assert coverage(installed, (), include_idle=True)["idle_power"] == []
+    _, die, total, *_ = _board_static_power(installed, None, True, [])
+    assert die["static:interconnect"] == pytest.approx(1)
+    assert total == pytest.approx(1)
+
+
+def test_serving_ethernet_assertions_price_message_and_installed_endpoints():
+    from types import SimpleNamespace
+
+    from noblewoods.asserted import compile_serving_links
+    from noblewoods.ethernet import link_model, rates
+    from noblewoods.range_transport import message_cost_records, message_leg
+
+    mode = "400GBASE-KR4"
+    _, mac, bandwidth = rates(mode)
+    circuit = link_model({"ethernet": mode, "kind": "test"}, mac, 4, 50, 150)["link_circuits"]
+    route = {"ethernet": mode, "length_mm": 50, "link_circuits": circuit,
+             "latency_s": circuit["fixed_latency_budget_ns"] * 1e-9, "propagation_s": (50 / 150) * 1e-9,
+             "bandwidth_bytes_per_s": bandwidth, "timing_unknown": ("actual_endpoint_latency_ns",),
+             "energy_pj_per_bit": None, "phy_idle_power_w": None, "endpoint_bytes_per_s": None,
+             "endpoints": dict.fromkeys(("source", "sink"),
+                                        SimpleNamespace(effective_bandwidth_bytes_per_s=bandwidth))}
+    scope = "links.kv_fabric"
+    declared = {f"{scope}.{field}": {"value": value, "source": "Test endpoint characterization", "scope": scope}
+                for field, value in {"endpoint_bytes_per_s": "1GB/s", "energy_pj_per_bit": 4,
+                                     "phy_idle_power_w": "0.75 W"}.items()}
+    assert message_leg(route, 1500, 1).dynamic_j is None
+    priced = compile_serving_links({"kv_fabric": route}, declared)["kv_fabric"]
+    leg = message_leg(priced, 1500, 1)
+    assert leg.hold_s == pytest.approx(1500 / 1e9, abs=1e-12)
+    assert leg.dynamic_j == pytest.approx(1500 * 8 * 4e-12)
+    assert leg.endpoint_w == {"source": 0.75, "sink": 0.75}
+    assert sum(row["installed_w"] for row in message_cost_records(priced, leg, 1, 1).values()) == 1.5
+    field = f"{scope}.phy_latency_s"
+    latency = {field: {"value": "300ns", "source": "Controlled PHY timing", "scope": scope}}
+    timed = compile_serving_links({"kv_fabric": route}, latency)["kv_fabric"]
+    receipt = timed["link_circuits"]["characterized_inputs"]["actual_endpoint_latency_ns"]
+    assert receipt["value"] == pytest.approx(300)
+    assert receipt["scope"] == scope
+    assert receipt["source"] == "Controlled PHY timing"
+    assert timed["latency_s"] - timed["propagation_s"] == pytest.approx(300e-9)
+    assert "actual_endpoint_latency_ns" not in timed["link_circuits"]["unresolved_reasons"]
+    assert not timed["timing_unknown"]
+    latency[field]["value"] = "2us"
+    with pytest.raises(ValueError, match="exceeds the .* ns endpoint allocation"):
+        compile_serving_links({"kv_fabric": route}, latency)
 
 
 def hardware(form):
@@ -56,6 +123,29 @@ def test_same_assertion_across_hardware_forms(tmp_path, capsys, form, encoding):
     assert row["scope"] == RECORD["scope"] and row["source"] == RECORD["source"]
     if form in {"bare", "rate", "tensor"}:
         assert row["derived_value"] == 1
+    if form == "bare":
+        baseline = inspect_config({key: value for key, value in config.items() if key != "asserted"})
+        baseline_fields = baseline["fabric"]["input_evidence"]["fields"]
+        fields = inspected["fabric"]["input_evidence"]["fields"]
+        assert {key: value for key, value in fields.items() if key != PATH} == {
+            key: value for key, value in baseline_fields.items() if key != PATH
+        }
+        assert inspected["memory"] == baseline["memory"]
+        leaf = fields[PATH]
+        assert leaf["kind"] == "asserted"
+        assert leaf["value"] == 2
+        assert leaf["reason"] == RECORD["source"]
+        assert leaf["scope"] == RECORD["scope"]
+
+        inspection = tmp_path / "inspection.json"
+        assert main(["design", str(path), "--inspect", "--json-out", str(inspection)]) == 0
+        lines = [line.strip() for line in capsys.readouterr().out.splitlines()
+                 if line.strip().startswith(f"{PATH} = ")]
+        assert lines == [
+            f"{PATH} = {leaf['value']} [{label}] {leaf['reason']} | scope {leaf['scope']}"
+            for label in ("asserted", LABEL)
+        ]
+        assert json.loads(inspection.read_text())["fabric"]["input_evidence"]["fields"][PATH] == leaf
     result = evaluate_config(path, detail=True)
     assert result["report"]["host_issue_s"] == pytest.approx(2e-6)
     effect = result["results"]["asserted"][PATH]
@@ -181,6 +271,32 @@ def test_asserted_coefficient_replaces_a_characterized_link():
     assert result["fabric"]["asserted"][field]["derived_value"] != 0.2
 
 
+def test_asserted_compute_clock_scales_the_characterized_shared_domain():
+    hardware = {"extends": "fabric_hbm", "logic": {"matrix_rows": 8}, "clock_domains": {"mode": "shared"}}
+    baseline = inspect_config({"hardware": hardware})
+    original = baseline["fabric"]["logic"]
+    clock = original["matrix"]["clock_ghz"] / 2
+    assertion = {"value": clock, "source": "Single clock divided by two in this test.", "scope": "compute.vpu"}
+    declared = {"compute.vpu.freq_ghz": assertion}
+    actual = inspect_config({"hardware": hardware, "asserted": declared})
+    logic = actual["fabric"]["logic"]
+    assert {unit["freq_ghz"] for unit in actual["compute"]} == {clock}
+    assert logic["matrix"]["clock_ghz"] == logic["vector"]["clock_ghz"] == clock
+    assert logic["matrix"]["clock_assertion"] == LABEL
+    assert logic["matrix"]["clock_binding"] == original["matrix"]["clock_binding"]
+    assert logic["ingress"]["peak_bytes_per_s"]["bf16"] == original["ingress"]["peak_bytes_per_s"]["bf16"] / 2
+    assert logic["vector"]["operations_per_s_per_rank"]["exp"] == original["vector"]["operations_per_s_per_rank"]["exp"] / 2
+    port = "operand_ingress_bytes_per_s_by_format"
+    assert actual["compute"][0][port]["bf16"] == baseline["compute"][0][port]["bf16"] / 2
+    console = StringIO()
+    _print_characterized_compute(actual["fabric"], file=console)
+    assert f"Shared clock is {LABEL}" in console.getvalue()
+    assert "Vector timing lowers" not in console.getvalue()
+    declared["compute.mxu.freq_ghz"] = {**assertion, "value": clock / 2, "scope": "compute.mxu"}
+    with pytest.raises(ValueError, match="must share the same clock"):
+        inspect_config({"hardware": hardware, "asserted": declared})
+
+
 @pytest.mark.parametrize("form", ["rate", "fabric"])
 def test_design_scoped_host_dispatch_uses_the_same_resolution(tmp_path, form):
     model = tmp_path / "ops.json"
@@ -211,14 +327,17 @@ def test_alternate_spellings_cannot_assert_one_field_twice():
             PATH: RECORD, "units.vpu.launch_overhead_us": RECORD}})
 
 
-def test_design_budget_uses_the_shared_assertion_and_is_consumed_before_link_pricing():
+def test_design_budget_uses_the_shared_assertion_and_is_consumed_before_link_pricing(board_test_transport):
     from noblewoods.default_assumptions import inspect_defaults
     from noblewoods.evaluate import apply_overrides, get_path
     from noblewoods.presets import preset_path
     from noblewoods.spec import hardware_from_dict, load_yaml
 
-    field = "attachments.scaleup_board.endpoint_budget.latency_ns"
+    field = "attachments.test_board_transport.endpoint_budget.latency_ns"
     raw = load_yaml(preset_path("fabric_hbm_in_package"))
+    between = raw["system"]["between"]
+    between.pop("endpoint_characterization", None)
+    between["attachment"] = "test_board_transport"
     reference = hardware_from_dict(raw)
     raw["asserted"] = {field: {"value": "0.5 us", "scope": "design", "source": "Independent latency allocation"}}
 
@@ -291,3 +410,42 @@ def test_normative_command_minimum_can_be_asserted_for_a_declared_mode():
     timing = hw.memory[0].dram_timing
     assert timing["timings_ns"]["tCCD_S"] == 3 * timing["clock_ns"]
     assert hw.meta["asserted_inputs"][field]["derived_value"] == 2
+
+
+def test_assertion_replays_follow_the_selected_report(monkeypatch):
+    from noblewoods import asserted
+    from noblewoods.evaluate import _PendingAssertions, _evaluate, _selected_assertions, _selected_report_scope, evaluate
+    from noblewoods.spec import hardware_from_dict
+
+    raw = hardware("rate")
+    raw["tech"] = "45nm"
+    raw["links"] = {"wire": {"lanes": 8, "derive": {"kind": "hybrid_bond_3d", "pitch_um": 4}}}
+    raw["memory"][0].update(link="wire", io_included=False, energy_pj_per_bit=2)
+    field = "links.wire.package_wires.hybrid_bond.ground_ff"
+    raw["asserted"] = {field: {"value": "4 fF", "scope": "links.wire", "source": "Independent ground load"}}
+    spec = hardware_from_dict(raw)
+
+    immediate = _evaluate(spec, workload(), provenance=True)
+    assert immediate.asserted[field]["sensitivity"]["tokens_per_j"] < 0
+    assert evaluate(spec, workload(), provenance=True).asserted == immediate.asserted
+
+    replays = []
+    replay = asserted.sensitivities
+    monkeypatch.setattr(asserted, "sensitivities", lambda *args, **kwargs: replays.append(1) or replay(*args, **kwargs))
+    token = _selected_report_scope.set(True)
+    try:
+        discarded = _evaluate(spec, workload(), provenance=True)
+        held = _evaluate(spec, workload(), provenance=True)
+    finally:
+        _selected_report_scope.reset(token)
+    assert isinstance(held.asserted, _PendingAssertions) and not held.asserted and not replays
+    # A solver may hand back a copy of the evaluated report: every copy carries the same single replay.
+    deep, shallow = deepcopy(held), copy(held)
+    sibling = deepcopy(held)
+    assert _selected_assertions(deep).asserted == immediate.asserted
+    assert sibling.asserted == held.asserted == shallow.asserted == immediate.asserted
+    assert sibling.asserted[field] is not held.asserted[field]
+    assert len(replays) == 1
+    assert _selected_assertions(shallow).asserted == _selected_assertions(held).asserted == immediate.asserted
+    assert len(replays) == 1
+    assert not discarded.asserted and isinstance(discarded.asserted, _PendingAssertions)

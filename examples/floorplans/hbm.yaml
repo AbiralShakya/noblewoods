@@ -5,23 +5,23 @@ dies:
     height_mm: 26
     blocks:
       array/0:
-        x_mm: 10
+        x_mm: 6.1
         y_mm: 1
-        width_mm: 4.6
-        height_mm: 6
+        width_mm: 9.4
+        height_mm: 6.2
         array: {columns: 1, rows: 4, pitch_mm: [0, 6.25]}
-        pins: {bus: [0, 0.7], network: [2.3, 2.9]}
+        pins: {bus: [0, 0.7], network: [4.7, 3.1]}
         source: 'Design: arrays and vector banks in two columns between the HBM shores.'
       array/4:
-        x_mm: 17.70769230769231
+        x_mm: 16.80769230769231
         y_mm: 1
-        width_mm: 4.6
-        height_mm: 6
+        width_mm: 9.4
+        height_mm: 6.2
         array: {columns: 1, rows: 4, pitch_mm: [0, 6.25]}
-        pins: {bus: [4.6, 0.7], network: [2.3, 2.9]}
+        pins: {bus: [9.4, 0.7], network: [4.7, 3.1]}
         source: 'Design: arrays and vector banks in two columns between the HBM shores.'
       sram/local/0/0:
-        x_mm: 5.4
+        x_mm: 1.5
         y_mm: 1
         width_mm: 4.6
         height_mm: 0.7
@@ -29,7 +29,7 @@ dies:
         pins: {bus: [4.6, 0.7]}
         source: 'Design: each local SRAM root sits at the shared array edge.'
       sram/local/0/4:
-        x_mm: 22.30769230769231
+        x_mm: 26.20769230769231
         y_mm: 1
         width_mm: 4.6
         height_mm: 0.7
@@ -37,7 +37,7 @@ dies:
         pins: {bus: [0, 0.7]}
         source: 'Design: each local SRAM root sits at the shared array edge.'
       sram/sram/0/0:
-        x_mm: 5.4
+        x_mm: 1.5
         y_mm: 1.7
         width_mm: 4.6
         height_mm: 5.34
@@ -45,7 +45,7 @@ dies:
         pins: {bus: [4.6, 0]}
         source: 'Design: each main SRAM root sits at the shared array edge.'
       sram/sram/0/4:
-        x_mm: 22.30769230769231
+        x_mm: 26.20769230769231
         y_mm: 1.7
         width_mm: 4.6
         height_mm: 5.34

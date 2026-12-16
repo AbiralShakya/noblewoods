@@ -5,7 +5,7 @@ from math import isclose
 from noblewoods.dram_timing import derive_dram_timing
 from noblewoods.evaluate import BITS_PER_BYTE, HZ_PER_GHZ
 from noblewoods.mappers.base import MATRIX_KINDS
-from noblewoods.rate_hardware import _strip_evidence
+from noblewoods.rate_hardware import _indexed_efficiency_scope, _strip_evidence
 from noblewoods.rate_schema import MEMORY_FIELDS, citation, _compute, _memory, _named
 from noblewoods.spec import _build, ComputeUnit
 
@@ -77,6 +77,7 @@ def rate_memory(tier, sku, *, external):
     result = {key: value for key, value in record.items() if key not in MEMORY_FIELDS | {"capacity", "bandwidth"}}
     result.update(capacity_bytes=record.get("capacity", record.get("capacity_bytes")),
                   bandwidth_bytes_per_s=record.get("bandwidth", record.get("bandwidth_bytes_per_s")))
+    result.update(_indexed_efficiency_scope(record))
     result.setdefault("energy_pj_per_bit", None)
     result.setdefault("assumptions", {})
     if not external and result.get("stream_efficiency") is None and result.get("stream_efficiency_read") is None:

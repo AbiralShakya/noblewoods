@@ -63,7 +63,7 @@ def price_shards(path, source, target, messages, *, pace):
         payload = sum(sizes)
         if path.get("range_costs"):
             link = {**link, "range_costs": path["range_costs"]}
-        wire = message_leg(link, payload, len(sizes))
+        wire = message_leg(link, payload, len(sizes), message_sizes=sizes)
         legs = []
         for pool in (source, target):
             adapter = link["endpoints"][pool]

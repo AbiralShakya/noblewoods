@@ -125,8 +125,16 @@ def test_infeasible_budget_is_reported(tech, grid):
 def test_committed_derivation():
     d = json.loads(pdn.JSON_PATH.read_text())
     tile = d["reference_tile"]
-    bf = tile["formats"]["bf16"]
-    assert bf["mac_w"] == pytest.approx(bf["energy_pj_per_mac"] * 1e-12 * bf["macs_per_cycle"] * tile["clock_ghz"] * 1e9)
+    assert tile["array_clock_w"] > 0
+    formats = tile["formats"].values()
+    assert sum(row["active_mesh_area_mm2"] for row in formats) == pytest.approx(tile["array_area_mm2"])
+    assert sum(row["active_mesh_clock_w"] for row in formats) == pytest.approx(tile["array_clock_w"])
+    assert sum(row["active_mesh_leakage_w"] for row in formats) == pytest.approx(tile["array_leakage_w"])
+    for row in formats:
+        assert row["mac_w"] == pytest.approx(
+            row["energy_pj_per_mac"] * 1e-12 * row["macs_per_cycle"] * tile["clock_ghz"] * 1e9)
+        assert row["array_w_per_mm2"] == pytest.approx(
+            (row["mac_w"] + row["active_mesh_clock_w"] + row["active_mesh_leakage_w"]) / row["active_mesh_area_mm2"])
     assert tile["design_w_per_mm2"] == max(f["array_w_per_mm2"] for f in tile["formats"].values())
     for row in d["options"]:
         assert row["feasible"] and row["static_collapse_v"] <= row["budget_v"]
@@ -147,8 +155,27 @@ def test_committed_derivation():
 
 
 def test_reference_tile_reproduces_the_committed_density():
-    d = json.loads(pdn.JSON_PATH.read_text())
-    assert pdn.reference_tile()["design_w_per_mm2"] == pytest.approx(d["reference_tile"]["design_w_per_mm2"], rel=1e-12)
+    committed = json.loads(pdn.JSON_PATH.read_text())["reference_tile"]
+    tile = pdn.reference_tile()
+    assert tile["design_w_per_mm2"] == pytest.approx(committed["design_w_per_mm2"], rel=1e-12)
+    assert tile["design_format"] == committed["design_format"]
+    assert tile["formats"].keys() == committed["formats"].keys()
+    for fmt, row in tile["formats"].items():
+        assert row == pytest.approx(committed["formats"][fmt], rel=1e-12)
+
+
+def test_reference_tile_counts_an_asserted_array_clock_once(tmp_path):
+    from noblewoods.spec import load_yaml
+
+    config = load_yaml(pdn.REPO / pdn.REFERENCE_CONFIG)
+    config.setdefault("asserted", {})["compute.mxu.clock_pj_per_cycle"] = {
+        "value": 1000.0, "scope": "compute.mxu", "source": "Declared array clock energy per cycle.",
+    }
+    path = tmp_path / "asserted_clock.json"
+    path.write_text(json.dumps(config))
+    tile = pdn.reference_tile(str(path))
+    assert tile["array_clock_w"] == pytest.approx(tile["clock_ghz"])
+    assert sum(row["active_mesh_clock_w"] for row in tile["formats"].values()) == pytest.approx(tile["array_clock_w"])
 
 
 @pytest.mark.skipif(shutil.which("ngspice") is None, reason="ngspice not installed")

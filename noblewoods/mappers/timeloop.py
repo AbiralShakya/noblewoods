@@ -426,6 +426,7 @@ class TimeloopSpec:
     native: Tuple[int, int, int] = ()          # tensor core: MACs per cycle as (M, N, K) per unit
     cta: Optional[Tuple[int, int, int, int, int, int]] = None   # CTA tiling evaluated (tensor cores)
     active_array_count: Optional[int] = None   # disjoint-output systolic mapping can leave arrays idle
+    output_only: Tuple[str, ...] = ()          # staged levels that pass final outputs but hold no partial sums
 
 
 def _ds_bits_word(bits: Mapping[str, float], policy: str) -> int:
@@ -452,9 +453,44 @@ def _eff_bandwidth(hw: HardwareSpec, lvl: MemoryLevel) -> float:
     return bw
 
 
-def _energy_pj_per_bit(hw: HardwareSpec, lvl: MemoryLevel) -> float:
-    """Array energy plus every link on the level's path (what the evaluator charges per bit)."""
-    return lvl.energy_pj_per_bit + sum(hw.link(ln).energy_pj_per_bit for ln in link_path(lvl))
+# Timeloop objectives that rank mappings by access energy.
+_ENERGY_METRICS = ("energy", "edp")
+
+
+def _energy_inputs(hw: HardwareSpec, lvl: MemoryLevel) -> List[Tuple[str, Optional[float]]]:
+    """The level's array energy and each link energy on its path, by input path."""
+    parts = [(f"memory.{lvl.name}.energy_pj_per_bit", lvl.energy_pj_per_bit)]
+    return parts + [(f"links.{ln}.energy_pj_per_bit", hw.link(ln).energy_pj_per_bit) for ln in link_path(lvl)]
+
+
+def _energy_pj_per_bit(hw: HardwareSpec, lvl: MemoryLevel) -> Optional[float]:
+    """Array energy plus every link on the level's path (what the evaluator charges per bit);
+    None when any of them is not stated."""
+    parts = _energy_inputs(hw, lvl)
+    return None if any(v is None for _, v in parts) else sum(v for _, v in parts)
+
+
+def _search_metrics(levels: Sequence["_Level"], metrics: Sequence[str], missing: Sequence[str],
+                    notes: List[str]) -> Tuple[str, ...]:
+    """Timeloop's objective given which access energies are known.
+
+    With an unknown access energy on any level an energy ranking would treat that level's traffic as
+    free, so the search ranks by the remaining objectives and every level's access energy is sent as 0.
+    The mapping's energy is charged afterwards by the evaluator, which reports the unknown inputs."""
+    if not missing:
+        return tuple(metrics)
+    for lv in levels:
+        if "vector_access_energy" in lv.attrs:
+            lv.attrs["vector_access_energy"] = 0.0
+    kept = tuple(m for m in metrics if m not in _ENERGY_METRICS)
+    if not kept:
+        raise EvaluationError(f"Timeloop objective {list(metrics)} ranks mappings by energy, but the access "
+                              f"energy of {sorted(missing)} is not stated")
+    dropped = [m for m in metrics if m in _ENERGY_METRICS]
+    if dropped:
+        notes.append(f"Timeloop search ranks mappings by {list(kept)} only: access energy of {sorted(missing)} "
+                     f"is not stated, so {dropped} cannot rank them")
+    return kept
 
 
 def _yaml_scalar(v: Any) -> str:
@@ -600,6 +636,17 @@ def build_timeloop_inputs(op: Op, unit: ComputeUnit, hw: HardwareSpec, home_leve
     def words_per_cycle(bytes_per_s: float) -> float:
         return bytes_per_s / f_hz * 8.0 / wb
 
+    missing_energy: List[str] = []
+
+    def access_energy(lvl: MemoryLevel) -> Optional[float]:
+        """Energy per Timeloop word at ``lvl``; None (and the unknown inputs recorded) when not stated."""
+        pj = _energy_pj_per_bit(hw, lvl)
+        if pj is None:
+            missing_energy.extend(path for path, v in _energy_inputs(hw, lvl)
+                                  if v is None and path not in missing_energy)
+            return None
+        return pj * wb
+
     levels: List[_Level] = []
     # HOME: virtual backing store; each operand consumes its own home's bandwidth.
     ref_bw = _eff_bandwidth(hw, far_lvl)
@@ -611,13 +658,14 @@ def build_timeloop_inputs(op: Op, unit: ComputeUnit, hw: HardwareSpec, home_leve
         name=HOME, nw_level=None, instances=1, mesh_x=1,
         attrs={"datawidth": wb, "width": wb, "block_size": 1, "shared_bandwidth": words_per_cycle(ref_bw),
                "per_dataspace_bandwidth_consumption_scale": {d: scale[d] for d in DS},
-               "vector_access_energy": _energy_pj_per_bit(hw, far_lvl) * wb},
+               "vector_access_energy": access_energy(far_lvl)},
         keep=DS, force=True))
     if len(set(home_of.values())) > 1:
         notes.append("operands homed in different levels share Timeloop's one backing level: their home "
                      "transfer times add (conservative when both are near their bandwidth)")
 
     # Staging: spec levels strictly nearer than the farthest home.
+    output_only: List[str] = []
     U = max(int(unit.count), 1)
     staging = [m for m in hw.memory if index[m.name] < index[far_home]]
     per_chip = [m for m in staging if m.scope != "per_unit"]
@@ -634,15 +682,23 @@ def build_timeloop_inputs(op: Op, unit: ComputeUnit, hw: HardwareSpec, home_leve
             allowed = tuple(d for d in nearer if may_hold(m, d))
             byp = tuple(d for d in DS if d not in allowed)
             must = tuple(d for d in nearer if m.name in (by_name[home_of[d]].staged_through or ()))
-            bad = [d for d in must if d not in allowed]
+            # A level on the outputs' path that holds outputs but not partial sums passes the final
+            # outputs; the readback check rejects any mapping that keeps partial sums there.
+            passes = tuple(d for d in must if d == "Z" and d not in allowed and m.kind != "cache"
+                           and "output" in m.holds)
+            bad = [d for d in must if d not in allowed and d not in passes]
+            byp = tuple(d for d in byp if d not in passes)
             if bad:
                 raise EvaluationError(f"{sorted({home_of[d] for d in bad})} is staged_through {m.name!r}, but "
                                       f"{m.name}.holds {list(m.holds)} excludes {[HOLDS_ROLE[d] for d in bad]}")
-            if set(nearer) - set(allowed):
-                notes.append(f"{m.name!r} holds {list(m.holds)}: {sorted(set(nearer) - set(allowed))} bypass it"
-                             + (" (outputs pass through it, partial sums never stay)" if "output" in m.holds
-                                and "Z" not in allowed else ""))
-            if not allowed:
+            if set(nearer) - set(allowed) - set(passes):
+                notes.append(f"{m.name!r} holds {list(m.holds)}: {sorted(set(nearer) - set(allowed) - set(passes))} "
+                             "bypass it" + (" (outputs pass through it, partial sums never stay)"
+                                            if "output" in m.holds and "Z" not in allowed else ""))
+            if passes:
+                output_only.append(m.name)
+                notes.append(f"final outputs pass through {m.name!r}; it holds no partial sums")
+            if not allowed and not passes:
                 continue
             if depth < 1:
                 if must:
@@ -655,7 +711,7 @@ def build_timeloop_inputs(op: Op, unit: ComputeUnit, hw: HardwareSpec, home_leve
                                      "shared_bandwidth": words_per_cycle(_eff_bandwidth(hw, m) / inst),
                                      "per_dataspace_bandwidth_consumption_scale": {d: tl_bits[d] / wb for d in DS},
                                      "multiple_buffering": buffers,
-                                     "vector_access_energy": _energy_pj_per_bit(hw, m) * wb}
+                                     "vector_access_energy": access_energy(m)}
             if inst > 1:
                 attrs["meshX"] = inst
             levels.append(_Level(name=m.name, nw_level=m.name, instances=inst, mesh_x=inst, attrs=attrs,
@@ -891,6 +947,7 @@ def build_timeloop_inputs(op: Op, unit: ComputeUnit, hw: HardwareSpec, home_leve
             if lv.keep or lv.bypass:
                 constraints.append("\n".join(parts))
     # ---- emit YAML -------------------------------------------------------------------------
+    metrics = _search_metrics(levels, opts.metrics, missing_energy, notes)
     y: List[str] = ["architecture:", "  version: 0.4", "  subtree:", "    - name: system",
                     "      attributes:", f"        technology: {hw.tech or 'unspecified'!r}",
                     "      local:"]
@@ -912,7 +969,7 @@ def build_timeloop_inputs(op: Op, unit: ComputeUnit, hw: HardwareSpec, home_leve
     y += ["mapspace:", "  version: 0.4", "  template: uber"]
     y += (["  targets:"] + constraints) if constraints else ["  targets: []"]
     y += ["mapper:", "  version: 0.4", f"  algorithm: {opts.algorithm}", f"  num_threads: {opts.threads}",
-          f"  optimization_metrics: [{', '.join(opts.metrics)}]",
+          f"  optimization_metrics: [{', '.join(metrics)}]",
           f"  victory_condition: {opts.victory_condition}", f"  timeout: {opts.search_timeout}",
           f"  max_permutations_per_if_visit: {opts.max_permutations_per_if_visit}",
           f"  filter_revisits: {'true' if opts.filter_revisits else 'false'}",
@@ -925,7 +982,7 @@ def build_timeloop_inputs(op: Op, unit: ComputeUnit, hw: HardwareSpec, home_leve
                      "links": {n: dataclasses.asdict(l) for n, l in hw.links.items()}},
         "shape": dims, "padded_shape": dims_pad, "formats": dict(b.fmts), "compute_fmt": fmt,
         "dataflow": df if unit.kind == "systolic" else "native", "homes": dict(home_of),
-        "resident_bytes": resident, "options": opts.search_key(),
+        "resident_bytes": resident, "options": opts.search_key(), "search_metrics": list(metrics),
     }
     proj = {"A": "GMK", "B": "GKN", "Z": "GMN"}
     pad_scale = {d: math.prod(dims[x] / dims_pad[x] for x in proj[d]) for d in DS}
@@ -936,7 +993,7 @@ def build_timeloop_inputs(op: Op, unit: ComputeUnit, hw: HardwareSpec, home_leve
     return TimeloopSpec(text=text, key=key, levels=levels, word_bits=wb, bits=dict(tl_bits), home_of=home_of,
                         pipelining=pipelining, psum_bits=psum_bits, out_bits=b.bits["Z"],
                         pe_level=pe_level, stationary=stationary, array=array, notes=notes, pad_scale=pad_scale,
-                        native=native, cta=cta,
+                        native=native, cta=cta, output_only=tuple(output_only),
                         active_array_count=math.prod(spread.values()) if unit.split_reduction is False else None)
 
 
@@ -1358,8 +1415,7 @@ class TimeloopMapper:
             if not (unit.kind == "systolic" and spec.pe_level):
                 return tl
             R = spec.array[0]
-            C = int(unit.shape[1])
-            fill = unit.array_edge_cycles((R - 1) + (C - 1))            # pipeline fill + drain, as the analytic mapper
+            fill = unit.fill_drain_cycles(op.compute_fmt)
             rows_pc = unit.weight_load_rows_per_cycle
             # stationary load (WS/IS: ceil(R / rows per cycle)) or output drain (OS: R) per fold
             load = math.ceil(R / rows_pc) if (rows_pc and spec.stationary != "Z") else R
@@ -1420,12 +1476,27 @@ class TimeloopMapper:
                 if not b.roles[d]:
                     continue
                 ps = spec.pad_scale.get(d, 1.0)
-                if d == "Z":
+                if d == "Z" and lv.name in spec.output_only:
+                    # only final outputs may pass: each element written once, read once toward home
+                    elems = _role_elems(op)["Z"]
+                    moved = (c["fills"] + c["updates"]) * ps
+                    if c["fills"] or moved > elems + 1e-9 or c["reads"] * ps > elems + 1e-9:
+                        raise EvaluationError(f"{op.name!r}: Timeloop placed partial sums at {target!r}, "
+                                              "which excludes 'psum' in MemoryLevel.holds")
+                    rd = c["reads"] * ps * spec.out_bits / 8.0
+                    wr = moved * spec.out_bits / 8.0
+                elif d == "Z":
                     # partial sums move at psum width; at home the last update of each element is
                     # the final output, written in the output tensor's format
                     final = min(c["updates"] * ps, _role_elems(op)["Z"]) if lv.name == HOME else 0.0
+                    partial_writes = (c["fills"] + c["updates"]) * ps - final
+                    if lv.name == HOME and (c["reads"] or partial_writes > 1e-9):
+                        home = next(m for m in hw.memory if m.name == target)
+                        if home.holds and "psum" not in home.holds:
+                            raise EvaluationError(f"{op.name!r}: Timeloop placed partial sums at {target!r}, "
+                                                  "which excludes 'psum' in MemoryLevel.holds")
                     rd = c["reads"] * ps * spec.psum_bits / 8.0
-                    wr = (final * spec.out_bits + ((c["fills"] + c["updates"]) * ps - final) * spec.psum_bits) / 8.0
+                    wr = (final * spec.out_bits + partial_writes * spec.psum_bits) / 8.0
                 else:
                     rd = c["reads"] * ps * b.bits[d] / 8.0
                     wr = (c["fills"] + c["updates"]) * ps * b.bits[d] / 8.0
@@ -1472,7 +1543,7 @@ class TimeloopMapper:
         edges = None
         if unit.kind == "systolic" and spec.pe_level:
             count = (1 if spec.pipelining == "pipelined" else folds) * share
-            edges = (count * unit.array_edge_cycles((spec.array[0] - 1) + (unit.shape[1] - 1)), count, unit.array_edge_basis)
+            edges = (count * unit.fill_drain_cycles(op.compute_fmt), count, unit.array_edge_basis)
         return TimeloopMappingResult(
             pipeline_edges=edges,
             cycles=cycles, stall_cycles=max(0.0, cycles - ideal), utilization=util, accesses=acc, notes=notes,

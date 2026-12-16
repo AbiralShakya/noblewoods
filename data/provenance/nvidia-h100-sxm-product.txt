@@ -1,0 +1,3 @@
+Table Product Specifications (H100 SXM column)
+| GPU Memory Bandwidth | 3.35TB/s | 3.9TB/s |
+| Max Thermal Design Power (TDP) | Up to 700W (configurable) | 350-400W (configurable) |

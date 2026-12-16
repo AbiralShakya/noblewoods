@@ -24,6 +24,34 @@ def _term_order(row, label):
     return -abs(value) if value is not None else 0
 
 
+def _print_nominal_projections(estimate, labels, emit):
+    emit("  Nominal serving projections at the priced schedule boundaries")
+    # As in the range rows, a metric is shown when some projection carries it, so query positions
+    # scored without autoregressive output print no TTFT or TPOT.
+    shown = [row for row in DISPLAY_METRICS
+             if any(estimate[label]["nominal_projection"]["status"] == "projected"
+                    and estimate[label]["nominal_projection"]["metrics"].get(row[0]) is not None for label in labels)]
+    for label in labels:
+        projection = estimate[label]["nominal_projection"]
+        name = label.replace("_", " ")
+        qualification = ("qualified rate withheld" if projection["qualification_status"] == "withheld"
+                         else "range rate emitted")
+        if projection["status"] != "projected":
+            emit(f"    {name} ({qualification})  unavailable")
+            continue
+        metrics, evaluation = projection["metrics"], projection["evaluation"]
+        kind = "query positions" if projection["token_kind"] == "query" else f"{projection['token_kind']} tokens"
+        quantities = [f"{_number(metrics['tokens_per_s'])} tokens/s",
+                      f"{_number(projection['tokens'])} {kind} per {projection['basis']}",
+                      f"{_number(projection['interval_s'], 1e3)} ms per {projection['basis']}",
+                      f"{_number(projection['energy_j'], 1e3)} mJ per {projection['basis']}"]
+        quantities.extend(f"{title} {_number(metrics[key], scale)} {unit}"
+                          for key, title, unit, scale in shown if key in metrics)
+        emit(f"    {name} ({qualification})  " + " | ".join(quantities))
+        if equivalent := evaluation.get("equivalent_to"):
+            emit(f"      Independent fixed-plan pricing reconciles with {equivalent} at identical inputs and clocks.")
+
+
 def print_estimate_range(estimate, *, file):
     emit = partial(print, file=file)
     labels = [label for label in ("optimistic", "realistic", "realistic_low", "realistic_high") if label in estimate]
@@ -58,8 +86,19 @@ def print_estimate_range(estimate, *, file):
         simulation = point.get("simulation") or {}
         if simulation.get("status") == "unavailable":
             emit(f"      Simulation unavailable  {simulation['reason']}")
+            for reason in simulation.get("infeasibility_reasons", ()):
+                emit(f"        Infeasible  {reason}")
+            for reason in simulation.get("unverified_reasons", ()):
+                emit(f"        Unqualified  {reason}")
+            for corner in dict.fromkeys((row["component"], corner["temperature_c"], corner["reason"])
+                                        for row in simulation.get("sram_temperature_failures", ())
+                                        for corner in row["failed_corners"]):
+                component, temperature, reason = corner
+                emit(f"        {component} failed qualification at {temperature:g} °C. {reason}")
         elif simulation and simulation["best"] is None:
             emit(f"      None of {len(simulation['candidates'])} simulated offered loads met the SLO.")
+    if "nominal_projection" in estimate["optimistic"]:
+        _print_nominal_projections(estimate, labels, emit)
     for name, row in sorted(estimate["terms"].items(), key=lambda item: _term_order(item[1], labels[-1])):
         target = "/".join(row["target"][key] for key in ("pool", "name", "endpoint") if key in row["target"])
         cases = row["cases"]
@@ -100,7 +139,9 @@ def print_estimate_range(estimate, *, file):
 
     omissions = {}
     for label in labels:
-        for field, reason in estimate[label]["omitted"].items():
+        point = estimate[label]
+        missing = {**point["omitted"], **point.get("nominal_projection", {}).get("missing_bounds", {})}
+        for field, reason in missing.items():
             omissions.setdefault((field, reason), []).append(label.replace("_", " "))
     for (field, reason), cases in sorted(omissions.items()):
         emit(f"    {field} ({', '.join(cases)})  {reason}")

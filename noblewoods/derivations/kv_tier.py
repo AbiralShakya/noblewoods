@@ -28,12 +28,17 @@ excluded, so the cache options are lower bounds on cost.
 from __future__ import annotations
 
 import argparse
+from base64 import urlsafe_b64encode
 from dataclasses import asdict, replace
+from hashlib import sha256
+from importlib.metadata import PackageNotFoundError, distribution
+from io import BytesIO
 import json
 from math import ceil, log2
 from pathlib import Path
 import subprocess
 import sys
+import sysconfig
 import tempfile
 import warnings
 
@@ -46,6 +51,7 @@ REPO = Path(__file__).resolve().parents[2]
 MODEL_CONFIG = REPO / "tests" / "fixtures" / "hf_configs" / "qwen4_35b_a3b" / "config.json"
 JSON_PATH = REPO / "data" / "derivations" / "kv_tier.json"
 HAYSTACK_PATH = REPO / "data" / "derivations" / "kv_tier_haystack_cases.json"
+REPLAY_PIN = REPO / "data" / "derivations" / "kv_tier_replay_pin.json"
 TRACE_PATH = REPO / "data" / "derivations" / "kv_tier_trace.npz"
 FIGURE = REPO / "docs" / "figures" / "fig_kv_tier"
 DOC = REPO / "docs" / "derivations" / "kv_tier.md"
@@ -94,6 +100,65 @@ def recurrent_state_bytes(model):
 
 
 # ---------------------------------------------------------------------------------------------- replay
+
+class ReplayProvenanceError(RuntimeError):
+    """The simulator installation cannot be identified for a generated result."""
+
+
+def _replay_provenance():
+    pin = json.loads(REPLAY_PIN.read_text())
+    install_hint = "use the hashed source installation in docs/derivations/kv_tier.md"
+    try:
+        installed = distribution(pin["distribution"])
+    except PackageNotFoundError as error:
+        raise ReplayProvenanceError(f'{pin["distribution"]} is required; {install_hint}') from error
+    installed_name = installed.metadata.get("Name", "").lower()
+    if installed_name != pin["distribution"]:
+        raise ReplayProvenanceError(f"mismatched installed simulator distribution; {install_hint}")
+    if installed.version != pin["version"]:
+        raise ReplayProvenanceError(f'expected {pin["distribution"]}=={pin["version"]}, '
+                                    f'found {installed.version}; {install_hint}')
+    try:
+        origin = json.loads(installed.read_text("direct_url.json") or "{}")
+        archive = origin.get("archive_info", {})
+        source_hash = archive.get("hashes", {}).get("sha256")
+        legacy_hash = archive.get("hash", "")
+        if source_hash is None and legacy_hash.startswith("sha256="):
+            source_hash = legacy_hash.split("=", 1)[1]
+    except (AttributeError, OSError, ValueError) as error:
+        raise ReplayProvenanceError(f"invalid simulator installation metadata; {install_hint}") from error
+    if source_hash != pin["sdist_sha256"]:
+        raise ReplayProvenanceError(f"missing or mismatched simulator source hash; {install_hint}")
+
+    try:
+        import cachesim
+        from cachesim import backend, cache
+    except ImportError as error:
+        raise ReplayProvenanceError(f"cannot load the cache simulator; {install_hint}") from error
+
+    records = {item.locate().resolve(): item.hash for item in installed.files or ()}
+    hashes = {}
+    for name, module in (("package", cachesim), ("cache", cache), ("backend", backend)):
+        path = Path(module.__file__).resolve()
+        record = records.get(path)
+        digest = sha256(path.read_bytes())
+        wheel_hash = urlsafe_b64encode(digest.digest()).decode("ascii").rstrip("=")
+        if record is None or record.mode != "sha256" or record.value != wheel_hash:
+            raise ReplayProvenanceError(f"loaded simulator {name} differs from the installed build; {install_hint}")
+        hashes[name] = digest.hexdigest()
+    return {"distribution": installed_name, "version": installed.version,
+            "sdist_sha256": source_hash, "installed_sha256": hashes, "python": sys.version.split()[0],
+            "python_abi": sysconfig.get_config_var("SOABI"),
+            "generator_sha256": sha256(Path(__file__).read_bytes()).hexdigest()}
+
+
+def _bind_replay_output(data, provenance, command):
+    """Bind the payload and observed build before writing the result."""
+    data["replay_provenance"] = {**provenance, "command": command}
+    canonical = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
+    data["replay_provenance"]["record_sha256"] = sha256(canonical.encode("ascii")).hexdigest()
+    return data
+
 
 def _bases(sizes, line, gap_lines=0):
     """Disjoint line-aligned allocations in declared order, ``gap_lines`` empty lines apart."""
@@ -224,7 +289,7 @@ def design(workload, sram_bytes):
         out = json.loads((folder / "o.json").read_text())
     res, mem = out["results"], out["hardware"]["memory"]
     tier = mem[HBM_TIER if sram_bytes is None else SRAM_TIER]
-    dynamic = {k: v for k, v in res["energy_by_component"].items() if not k.startswith("static")}
+    dynamic = {k: v for k, v in res["energy_by_component"].items() if not k.startswith(("static", "clock:"))}
     return {"feasible": True, "dynamic_j": sum(dynamic.values()), "dynamic_by_component_j": dynamic,
             "step_time_s": res["step_time_s"], "time_by_component_s": res["time_by_component"],
             "tier_stream_bytes_per_s": tier["bandwidth"]["device_stream_bytes_per_s"] * tier.get("instances", 1)
@@ -304,19 +369,25 @@ def cache_cost(counts, arrays, hbm_pj_per_byte, line, steps):
 
 def recorded_selections(path=TRACE_PATH):
     """The recorded real-text selections and their shuffled-token control, when the trace is present."""
-    if not Path(path).exists():
+    try:
+        payload = Path(path).read_bytes()
+    except FileNotFoundError:
         return (), None
-    trace = np.load(path)
-    meta = json.loads(str(trace["meta"]))
-    models = []
-    for stream, label in (("text", "recorded text"), ("shuffled", "recorded shuffled control")):
-        windows = {int(key.split("_")[1]): trace[key] for key in trace.files if key.startswith(stream + "_")}
-        if windows:
-            models.append(RecordedSelection(label, windows))
+    with np.load(BytesIO(payload)) as trace:
+        meta = json.loads(str(trace["meta"]))
+        # The archive hash identifies the exact consumed bytes without publishing its local model directory.
+        meta.pop("model_dir", None)
+        meta["trace_sha256"] = sha256(payload).hexdigest()
+        models = []
+        for stream, label in (("text", "recorded text"), ("shuffled", "recorded shuffled control")):
+            windows = {int(key.split("_")[1]): trace[key] for key in trace.files if key.startswith(stream + "_")}
+            if windows:
+                models.append(RecordedSelection(label, windows))
     return tuple(models), meta
 
 
 def measure(contexts=CONTEXTS, cache_mib=CACHE_MIB, selection=None):
+    provenance = _replay_provenance()
     geometry, model = model_geometry()
     recorded, trace_meta = recorded_selections()
     selection = selection if selection is not None else SELECTION + recorded
@@ -368,12 +439,12 @@ def measure(contexts=CONTEXTS, cache_mib=CACHE_MIB, selection=None):
                      "footprint_bytes": footprint, "index_footprint_bytes": index_footprint,
                      "hbm_pj_per_byte": hbm_pj_per_byte, "priced": priced,
                      "pinned_index_leakage_w": index_leak, "caches": caches})
-    return {"model_config": str(MODEL_CONFIG.relative_to(REPO)), "reference": REFERENCE,
+    data = {"model_config": str(MODEL_CONFIG.relative_to(REPO)), "reference": REFERENCE,
             "geometry": asdict(geometry), "recurrent_state_bytes": state, "hardware": HARDWARE,
             "line_bytes": LINE_BYTES, "ways": WAYS, "measured_steps": MEASURED_STEPS, "seed": SEED,
             "selection_models": [{"label": s.label, "local_fraction": s.local_fraction} for s in selection],
-            "trace": trace_meta,
-            "rows": rows}
+            "trace": trace_meta, "rows": rows}
+    return _bind_replay_output(data, provenance, "measure")
 
 
 # ---------------------------------------------------------------------------------------------- report
@@ -661,6 +732,7 @@ def haystack_cases():
     """Small streams of the same generator with their exact replay counts (fully associative)."""
     from noblewoods.cache_stream import compile_program
 
+    provenance = _replay_provenance()
     small = SparseKVGeometry(layers=2, kv_heads=2, head_dim=16, kv_bytes=2, index_kv_heads=1, index_head_dim=16,
                              index_bytes=2, compress_ratio=4, budget_tokens=16)
     cases = []
@@ -674,7 +746,7 @@ def haystack_cases():
         cases.append({"context": context, "selection": sel.label, "capacity_bytes": capacity, "line_bytes": 64,
                       "program": [_node(n) for n in programs[-1]], "warmup": [_node(n) for n in warm],
                       "extents": sizes, "replay_misses": counted})
-    return {"geometry": asdict(small), "cases": cases}
+    return _bind_replay_output({"geometry": asdict(small), "cases": cases}, provenance, "haystack-request")
 
 
 def _replay_flat(programs, sizes, capacity, line):
@@ -748,10 +820,16 @@ def main(argv=None):
     sub.add_parser("haystack-request", help="write the HayStack cross-check cases")
     sub.add_parser("haystack-check", help="count the cases with NOBLEWOODS_HAYSTACK and compare with the replay")
     args = parser.parse_args(argv)
-    if args.command == "measure":
-        JSON_PATH.write_text(json.dumps(measure(), indent=1) + "\n")
-    elif args.command == "haystack-request":
-        HAYSTACK_PATH.write_text(json.dumps(haystack_cases(), indent=1) + "\n")
+    if args.command in {"measure", "haystack-request"}:
+        path, generate = (JSON_PATH, measure) if args.command == "measure" else (HAYSTACK_PATH, haystack_cases)
+        try:
+            data = generate()
+            with tempfile.TemporaryDirectory(dir=path.parent, prefix=f".{path.name}.") as folder:
+                pending = Path(folder) / path.name
+                pending.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
+                pending.replace(path)
+        except (ReplayProvenanceError, OSError) as error:
+            parser.exit(1, f"kv_tier: {error}\n")
     elif args.command == "haystack-check":
         result = haystack_check(json.loads(HAYSTACK_PATH.read_text()))
         print(json.dumps(result, indent=1))

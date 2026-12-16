@@ -9,7 +9,27 @@ python -m noblewoods.derivations.kv_tier measure   # replay + price, writes data
 python -m noblewoods.derivations.kv_tier report    # tables, docs/figures/fig_kv_tier.{svg,png}, this page's block
 ```
 
-`measure` needs `pycachesim==0.3.1` (the repository's trace-replay validation dependency).
+Both `measure` and `haystack-request` need the source distribution pinned in
+`data/derivations/kv_tier_replay_pin.json`. In a clean environment, pass the
+[hashed source archive URL](https://files.pythonhosted.org/packages/cd/97/0e26c2804369ffd7e952d94e0e21b57393ecfa50f0e1d450eca53b8547c3/pycachesim-0.3.1.tar.gz#sha256=1d84977a2b8873e537b9e589f484faec42a9323bb6526ce279d0798a54f35c5a)
+as the package argument to `python -m pip install` so the installer records the
+archive hash in `direct_url.json`.
+
+The generator checks the installed version and archive hash and matches the loaded Python files
+and compiled backend to their installed wheel records. Each JSON result records those files'
+SHA-256 digests, the distribution, version, source archive hash, Python version and ABI,
+generator SHA-256, and the generating command under `replay_provenance`. The
+`record_sha256` field covers the entire result and its receipt with that field omitted.
+When a recorded selection archive is present, its SHA-256 is included under `trace`.
+To verify it, serialize the result as ASCII JSON with sorted keys, comma and colon
+separators without spaces, and no trailing newline. The generator digest is checked
+against the committed generator source. Keep that source with the generated results
+and regenerate both files when updating it. The record verifies digest consistency
+and relies on the installer metadata and the generation environment for build identity.
+The saved tier results and HayStack request are historical research artifacts with unverified
+simulator versions and builds. The pin above specifies the regeneration environment. The saved
+tier results use the uniform and recent-window selection assumptions and contain no model selection
+trace. Their tier comparisons describe those archived simulations.
 
 ## The short version
 
@@ -85,7 +105,7 @@ $F(S) = B_\text{scan}(S) + B_\text{fetch}(S)$ distinct bytes.
 * **Shared cache.** Qwen4's linear-attention layers read and rewrite a fixed recurrent state every token.
   If that state passes through the same cache, it adds to every reuse distance.
 
-The counts are exact LRU replays of the stream (pycachesim, write-back, write-allocate, modulo set index,
+The replay source uses pycachesim for exact LRU replays of the stream (write-back, write-allocate, modulo set index,
 128 B lines, 16 ways).
 
 Under modulo indexing the hit rate also depends on where the allocations sit. Qwen4's per-head K and V
@@ -284,9 +304,9 @@ Takeaways computed from these tables:
   below the budget the query reads every position.
 * The stream lowers to the same affine SCoP the cache model sends to HayStack, and its line demand equals
   the expanded spans line for line.
-* Two independent counters agree. For four small streams of the same generator (both selection models,
-  hits and thrashing), the symbolic HayStack counts (pinned 0753e076 with the counts adapter, warm-up
-  references excluded) equal the pycachesim replay misses for every class
+* In the archived four-case comparison (both selection models, hits and thrashing), symbolic
+  HayStack counts (0753e076 with the counts adapter, warm-up references excluded) matched the
+  saved pycachesim replay misses for every class
   (`python -m noblewoods.derivations.kv_tier haystack-check`;
   `data/derivations/kv_tier_haystack_cases.json`).
 * Replay limits: with everything resident only the write-allocated appends miss; with one set smaller than
@@ -295,12 +315,11 @@ Takeaways computed from these tables:
 
 ## 6. What this does not show
 
-* **Selection statistics.** The two stand-in models bracket the reuse between "independent uniform" and
-  "always the newest groups". They are assumptions, not measurements. `scripts/qwen4_qsa_trace.py` records
-  the reference indexer's selections on a long public-domain document and on a random permutation of the
-  same tokens (the control), with the real checkpoint. When its output is saved as
-  `data/derivations/kv_tier_trace.npz`, `measure` adds both as selection models, labelled as recorded,
-  and the tables show the real text next to its control.
+* **Selection statistics.** The two synthetic selection models represent independent uniform selection
+  and selection of only the newest groups. There is a separate research trace of the reference
+  indexer's selections on public-domain text and a permutation of the same tokens. The published
+  replay generator can add those arms when supplied with a compatible recorded selection archive.
+  The trace is outside the distributed study data and has no accompanying priced replay.
 * Batch 1, one sequence. Larger batches multiply the resident data and the per-token traffic by the batch
   and share one cache.
 * The `r - 1` uncompressed indexer keys of the unfinished group and their rotary phases (a fixed state of

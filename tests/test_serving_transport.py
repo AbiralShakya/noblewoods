@@ -120,6 +120,20 @@ def test_resident_payload_prices_each_read_and_write_at_its_actual_tier():
     assert write.energy_j == pytest.approx(256 * 8 * (3 + 1) * 1e-12)
 
 
+def test_resident_copy_prices_the_endpoint_memory_clock():
+    hw, report = _hardware(), _report()
+    transfers = [BufferCopy("buf.exchange", 64, 4, 2)]
+    report.throttle_factor = 0.5
+    report._off_core_clock_factor = 1.0
+    fixed = price_resident_copy(hw, report, transfers, writes=False, label="producer")
+    report._off_core_clock_factor = None
+    shared = price_resident_copy(hw, report, transfers, writes=False, label="producer")
+    assert fixed.seconds == pytest.approx(128 / 5000 + 15e-9, abs=1e-12)
+    # The SRAM service and its 10 ns access track the clock. Wire propagation stays at 5 ns.
+    assert shared.seconds == pytest.approx((128 / 5000 + 10e-9) / 0.5 + 5e-9, abs=1e-12)
+    assert shared.energy_j == fixed.energy_j == pytest.approx(256 * 8 * 3e-12)
+
+
 def test_resident_copy_refuses_unmaterialized_or_oversized_payloads():
     hw = _hardware()
     with pytest.raises(ValueError, match="no materialized tier residence"):

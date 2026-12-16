@@ -542,7 +542,6 @@ def preset_values() -> Dict[str, Any]:
             "energy_pj_per_bit_current_table": energy_decomposition("hbm3")["incremental_pj_per_bit"],
         },
         "google_tpu_v5e.yaml memory.hbm (hbm2e, 16 channels)": {
-            "stream_efficiency": s1, "random_access_efficiency": random_access_efficiency("hbm2e", 2048, 2048),
             "leakage_w_ayna": 16 * ram.load_table("hbm2e")["idle"]["idle_w_per_channel"],
             "energy_pj_per_bit_current_table": energy_decomposition("hbm2e")["incremental_pj_per_bit"],
         },

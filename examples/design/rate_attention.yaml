@@ -1,17 +1,53 @@
 format: noblewoods.rates/1
 name: SRAM-backed attention unit
-limitations: [Nominal service for the declared operation table. Launch and on-die path latency are unspecified.]
+tech: 45nm
+limitations:
+  - Nominal service for the declared operation table. Launch and on-die path latency are unspecified.
+  - Energy, leakage, SRAM timing, die area and cost are 45 nm design estimates scaled from routed Nangate45 arithmetic and FreePDK45 OpenRAM macro characterizations. They are not silicon measurements of this unit.
 compute:
   - name: products
     kind: matrix
     macs_per_s: {bf16: 64GMAC/s}
     hard_rate_ceiling: true
     operand_ingress_bytes_per_s: 32GB/s
+    energy_pj_per_mac: {bf16: 10.89}
+    leakage_w: 0.058
     assertion: Prototype contract budgets sixty-four MACs per nanosecond and one 32-byte operand word per nanosecond.
+    evidence:
+      energy_pj_per_mac.bf16:
+        kind: default_assumption
+        source_class: local_characterization
+        basis: >-
+          Routed Nangate45 BF16 multiply with FP32 accumulate processing element, 4x4 array with
+          recorded activity: 10.89 pJ per MAC including clock and pipeline registers. Energy per MAC is
+          held at that value for the 64 GMAC/s contract.
+      leakage_w:
+        kind: default_assumption
+        source_class: local_characterization
+        basis: >-
+          The same processing element reaches 0.228 GHz and leaks 206.6 uW at 25 °C. Supplying
+          64 GMAC/s takes 64 / 0.228 = 281 elements, so 281 x 206.6 uW = 0.058 W.
   - name: elements
     kind: vector
     vector_ops_per_s: {mul: 16Gop/s, compare: 16Gop/s, add: 16Gop/s, exp: 16Gop/s, reduce: 16Gop/s, div: 16Gop/s, convert: 16Gop/s}
+    energy_pj_per_vector_op: {mul: 22.78, compare: 8.42, add: 21.96, exp: 195.2, reduce: 21.96, div: 112.2, convert: 7.56}
+    leakage_w: 0.023
     assertion: Prototype contract budgets sixteen shared issue slots per nanosecond for these element operations.
+    evidence:
+      energy_pj_per_vector_op:
+        kind: default_assumption
+        source_class: local_characterization
+        basis: >-
+          Per-instruction dynamic energy of a routed Nangate45 four-lane FP32 FPnew vector bank:
+          add and reduce 21.96 pJ, mul 22.78 pJ, compare 8.42 pJ, FP32-to-BF16 convert 7.56 pJ and
+          iterative divide 112.2 pJ. Exponential is the seven-FMA plus one-multiply polynomial recipe,
+          7 x 24.64 + 22.78 = 195.2 pJ.
+      leakage_w:
+        kind: default_assumption
+        source_class: local_characterization
+        basis: >-
+          One four-lane bank issues four operations per 2.566 ns cycle and leaks 2.27 mW at 25 °C.
+          Sixteen operations per nanosecond take 10.3 banks, so 10.3 x 2.27 mW = 0.023 W.
 memory:
   - name: store
     technology: sram
@@ -21,7 +57,65 @@ memory:
     bandwidth: 32GB/s
     shared_ceiling_bytes_per_s: 32GB/s
     stream_efficiency: 1
+    access_granularity_bytes: 32
+    latency_ns: 2.14
+    write_latency_ns: 2.14
+    energy_pj_per_bit: 0.0864
+    leakage_w: 0.0043
     assertion: Traffic is serialized on one 32-byte per nanosecond port with conflict-free access to the allocated store.
+    evidence:
+      access_granularity_bytes:
+        kind: default_assumption
+        source_class: design_budget
+        basis: One 32-byte port word per access, the stated port width.
+      latency_ns:
+        kind: default_assumption
+        source_class: local_characterization
+        basis: >-
+          The store is eight 256-word by 256-bit FreePDK45 OpenRAM single-port macros. One access completes
+          within the calibrated 2.14 ns macro cycle, so one macro sustains 32 B / 2.14 ns = 15.0 GB/s.
+          The 32 GB/s port keeps three macros active in rotation, 3 x 15.0 = 44.9 GB/s, with consecutive
+          32-byte words interleaved across all eight macros. Accesses that repeat one macro within
+          2.14 ns are outside this rate.
+      write_latency_ns:
+        kind: default_assumption
+        source_class: local_characterization
+        basis: One write completes within the same calibrated 2.14 ns macro cycle.
+      energy_pj_per_bit:
+        kind: default_assumption
+        source_class: local_characterization
+        basis: >-
+          Calibrated macro write energy 22.13 pJ per 256-bit word, 0.0864 pJ/bit, applied to reads
+          and writes. The read value is 0.0671 pJ/bit. Port wiring outside the macro is not included.
+      leakage_w:
+        kind: default_assumption
+        source_class: local_characterization
+        basis: Eight macros at 0.535 mW each at 25 °C.
+package:
+  area_mm2: 11
+  installed_cost:
+    usd: 3
+    basis: per_rank
+    source: {document: Design estimate, location: 45 nm wafer and assembly scenario for an 11 mm² die}
+    scope: >-
+      One packaged unit. About 5,200 good dies per USD 3,000 300 mm wafer (0.3 defects/cm², 0.9 wafer
+      survival) gives about USD 0.60 per die. About USD 2.40 covers a small flip-chip package, assembly and test.
+      Excludes board, host and non-recurring engineering.
+  evidence:
+    area_mm2:
+      kind: default_assumption
+      source_class: design_budget
+      basis: >-
+        Processing elements 3.7 mm², vector banks 2.2 mm² and SRAM macros 2.7 mm², 8.6 mm² of blocks
+        at 80% placement utilization.
+thermal:
+  model: w_per_mm2
+  max_w_per_mm2: 0.5
+  evidence:
+    max_w_per_mm2:
+      kind: default_assumption
+      source_class: design_budget
+      basis: First-order power-density envelope for an air-cooled 45 nm die, the same budget as the reference fabric designs.
 fusion: {patterns: [none]}
 workload:
   model: causal_attention.json

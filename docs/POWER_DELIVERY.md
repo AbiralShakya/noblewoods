@@ -4,6 +4,8 @@
 
 The standalone pad-budget study sizes the pad grid under a static drop budget. Its signal-pad share is an upper bound that excludes electromigration, clock and repair lanes. A fabric design can independently declare its installed grid for thermal and electrical accounting. First-droop sizing is enabled by a package inductance assertion.
 
+On designs with characterized always-clocked compute banks, a kernel-scoped board cap screens each kernel at the common tested compute clock. Clocked bank power scales with that clock throughout the step. Memory and package link clocks retain their declared operating points.
+
 ## Inputs and their sources
 
 | Input | Value | Source |
@@ -13,7 +15,7 @@ The standalone pad-budget study sizes the pad grid under a static drop budget. I
 | Via stacks (mesh check only) | via1–3 5 Ω, via4–6 3 Ω per cut; cut arrays fill each overlap | NanGate45 tech LEF `RESISTANCE`, `WIDTH`, `SPACING`; enclosure not deducted (lower-bound stack R). |
 | Pad footprint | microbump disk of diameter p/2; hybrid-bond square of side 0.569 p | The tech's own microbump (Zheng 2023) and hybrid-bond (Ayoub 2023) geometry. |
 | Pad resistance | microbump 1.86 mΩ at 50 µm, hybrid bond 13.2 mΩ at 4 µm, ∝ 1/p² | The tech's `vertical` models. |
-| Load | 0.196 W/mm² (bf16) over one 64×64 array, 1.1 V | `examples/design/hbm_decode.yaml`: characterized MAC energy × 2048 MAC/cycle × 0.39 GHz + the array's leakage, over its area. |
+| Load | 0.238 W/mm² (INT8), 1.1 V | `examples/design/hbm_decode.yaml`: characterized MAC energy above clocked idle × 4096 MAC/cycle × 0.319 GHz, plus the active mesh's clocked idle and leakage, divided by its 11.36 mm² footprint. The BF16 mesh draws 0.178 W/mm² over 44.96 mm². |
 | Budget | static supply collapse (VDD drop + VSS rise) ≤ 2.5 % of Vdd = 27.5 mV | Design input; 1 % and 5 % as sensitivity lines. |
 
 ## Derivation
@@ -34,7 +36,7 @@ $$\Delta V_{max} \approx \frac{rI}{2\pi}\ln\frac{L_1}{2\pi a} + \frac{r_x J L_2^
 
 A disk pad has the conformal radius (a + a·s)/2 of its ellipse. A square of side c has Γ(1/4)²/(4π^{3/2})·c = 0.590 c, taken with the same (1 + s)/2 factor. The full-contact formula lies within 13 % below the unmasked lattice over the tested aspect ratios 1–4 and both pad shapes (`tests/test_derivations_pdn.py`). A stripe-masked pad uses the smaller contact footprint in the lattice solve.
 
-**Lattice.** The model solves the scaled cell on a periodic square lattice (nine nodes across the pad's smaller scaled dimension; 9 → 18 nodes moves the drop 0.3 %). The pad lands on the top stripes: it contacts the sheet only along the metal7 stripe through its centre (and any other metal7 stripe it covers). The periodic Green's function comes from the FFT of 1/λ(k) with λ = g_x(2 − 2cos k_x) + g_y(2 − 2cos k_y); the pad nodes are held at one potential by a small dense solve. The solver matches a direct nodal solve to 1e-9 and ngspice on the identical lattice to 2e-12.
+**Lattice.** The model solves the scaled cell on a periodic square lattice (nine nodes across the pad's smaller scaled dimension; 9 → 18 nodes moves the drop 0.3 %). The pad lands on the top stripes: it contacts the sheet only along the metal7 stripe through its centre (and any other metal7 stripe it covers). The periodic Green's function comes from the FFT of 1/λ(k) with λ = g_x(2 − 2cos k_x) + g_y(2 − 2cos k_y); the pad nodes are held at one potential by a small dense solve. The solver matches a direct nodal solve to 1e-9, and the maximum relative difference on the identical ngspice lattice is 3.1e-12.
 
 **Pad count.** Each net's drop is the lattice maximum plus I·R_pad. The supply collapses by twice that (VSS mirrors VDD). The derivation takes the largest k that keeps the collapse within the budget, so the next larger k fails it.
 
@@ -44,20 +46,20 @@ A disk pad has the conformal radius (a + a·s)/2 of its ellipse. A square of sid
 
 | Option | Pad pitch | P/G pad spacing | P/G share of sites | Static collapse | Loss on the die |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Microbump | 50 µm | 150 µm (k = 3) | 22.2 % | 16.4 mV | 2.19 mW/mm² (1.1 % of tile power) |
-| Interposer (die microbumps) | 50 µm | 150 µm | 22.2 %; 107 signal bumps lost per mm of a 1.2 mm deep shoreline | 16.4 mV | 2.19 mW/mm² |
-| Hybrid bond `hybrid_sram` | 9 µm | 171 µm (k = 19) | 0.55 % | 26.7 mV | 3.81 mW/mm² (1.9 %) |
-| Hybrid bond `hybrid_sedram` | 3 µm | 165 µm (k = 55) | 0.066 % | 26.9 mV | 3.89 mW/mm² (2.0 %) |
+| Microbump | 50 µm | 150 µm (k = 3) | 22.2 % | 19.9 mV | 3.23 mW/mm² |
+| Interposer (die microbumps) | 50 µm | 150 µm | 22.2 % and 107 signal bumps lost per mm of a 1.2 mm deep shoreline | 19.9 mV | 3.23 mW/mm² |
+| Hybrid bonds `hybrid_sram` and `hybrid_sedram` | 10 µm | 150 µm (k = 15) | 0.89 % | 24.4 mV | 4.20 mW/mm² |
+| Hybrid bond used by the packaging and carrier designs | 9 µm | 153 µm (k = 17) | 0.69 % | 25.4 mV | 4.38 mW/mm² |
 
-The grid, not the pads, sets the spacing: a 50 µm microbump drops 7 µV, a 3 µm hybrid bond 0.11 mV, against 8–13 mV of grid spreading per net. The weak metal4 direction dominates. Microbumps come in steps of whole sites (k = 4 would exceed the budget), so their share jumps from 12.5 % to 22.2 %; fine bonds place power pads where the grid needs them and lose almost no sites.
+Grid spreading sets the spacing. A 50 µm microbump drops 9 µV and a 10 µm hybrid bond drops 10 µV per net. The grid drops 10–13 mV per net. The weak metal4 direction dominates. A 200 µm microbump spacing exceeds the voltage budget at the INT8 mesh load.
 
-Drop map of one net in the microbump cell (pad at the corners, 25 °C): 0 at the pad, 1.4–2.6 mV along the pad's row, 8.2 mV at the cell centre. At 50 °C (the tile presets' declared junction) the maximum is 9.0 mV and at 100 °C 10.6 mV per net (`maps` in the JSON).
+The microbump cell reaches 9.95 mV per net at 25 °C, 10.93 mV at 50 °C, and 12.89 mV at 100 °C (`maps` in the JSON).
 
-Sensitivity (P/G share of sites, microbump / `hybrid_sram`): budget 1 % → 50 % / 1.4 %, 5 % → 8 % / 0.30 %; power density ×2 → 50 % / 1.0 %, ×4 → 50 % / 2.0 %; the ORFS platform default grid (metal4 and metal7 at twice the pitch) → 50 % / 1.0 %; int8 peak load → 12.5 % / 0.35 %; 100 °C → 22.2 % / 0.69 %.
+A 1 % voltage budget reserves 50 % of microbump sites and 2.0 % of `hybrid_sram` sites. A 5 % budget reserves 12.5 % and 0.45 %, respectively. Doubling either the load density or the metal4 and metal7 stripe pitches raises those shares to 50 % and 1.65 %. At four times the load density the microbump field exceeds the voltage budget even with its densest supply lattice. The BF16 mesh load requires shares of 22.2 % and 0.62 %.
 
 ## Link bandwidth density (opt-in, labelled)
 
-The fabric catalog declares that a quarter of each hybrid-bond attachment's sites carry payload. The derivation's static pad share allows at most 99.4 % (`hybrid_sram`: 24.6 Tb/s/mm² against the declared 6.2) and 99.9 % (`hybrid_sedram`: 28.9 against 7.2). These are upper bounds: clock, repair and first-droop pads are not deducted. An attachment opts in with `data_fraction: pdn` in the catalog; the fabric then reads the derived share from `data/derivations/pdn.json` at the attachment's pitch, records it as `data_fraction_source`, and refuses an attachment whose pitch has no derivation. No attachment opts in by default.
+The fabric catalog declares that a quarter of each hybrid-bond attachment's sites carry payload. The static grid leaves up to 99.1 % at their 10 µm pitch, equivalent to 9.91 Tb/s/mm² at 1 Gb/s per lane before clock, repair and first-droop reservations. Attachments that declare `data_fraction: pdn` use the share for their pitch from `data/derivations/pdn.json`. The fabric reports the source and rejects unsupported pitches.
 
 Edge-geometry interposer media keep their cited beachfront density, which comes from measured designs with their own power pads; the derivation reports only the shoreline bumps a static P/G map would take.
 
@@ -67,11 +69,11 @@ The homogenised sheet is checked against an explicit netlist of the same grid: e
 
 | Case | Mesh max drop | Lattice max drop | Lattice − mesh |
 | --- | ---: | ---: | ---: |
-| 420 × 420 µm, microbump pad on a stripe crossing | 76.7 mV | 79.3 mV | +3.4 % |
-| same, rails split every 1.4 µm instead of 2.8 µm | 76.7 mV | 79.3 mV | +3.4 % (rail discretisation: < 0.01 %) |
-| same pad between stripes (touches two metal7 stripes) | 62.3 mV | 79.3 mV | +27 % |
-| 840 × 420 µm, microbump on a crossing | 125.1 mV | 131.0 mV | +4.7 % |
-| 420 × 420 µm, 5.1 µm hybrid-bond pad on a crossing | 81.4 mV | 94.9 mV | +17 % |
+| 420 × 420 µm, microbump pad on a stripe crossing | 93.2 mV | 96.3 mV | +3.4 % |
+| same, rails split every 1.4 µm instead of 2.8 µm | 93.2 mV | 96.3 mV | +3.4 % (rail discretisation: < 0.01 %) |
+| same pad between stripes (touches two metal7 stripes) | 75.7 mV | 96.3 mV | +27 % |
+| 840 × 420 µm, microbump on a crossing | 152.0 mV | 159.1 mV | +4.7 % |
+| 420 × 420 µm, 5.1 µm hybrid-bond pad on a crossing | 98.8 mV | 115.2 mV | +17 % |
 
 The lattice is conservative in every case: it never predicts less drop than the explicit grid. A pad that covers two metal7 stripes drops 19 % less than one centred on a stripe, which the model does not credit.
 

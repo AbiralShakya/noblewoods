@@ -15,6 +15,9 @@ class Visit:
     receiver: int | None = None
     floor_s: float = field(default_factory=float)
     dynamic_j: float = field(default_factory=float)
+    # Seconds the pool's shared host is held from the visit's start. It may outlast the visit, so host
+    # submission hidden behind device work contends for the host without lengthening this partition.
+    host_s: float = field(default_factory=float)
 
 
 def stage_order(policy, stage, stages, microbatches):
@@ -95,12 +98,13 @@ def schedule_pipeline(policy, templates, microbatches, *, trace=False):
     available = defaultdict(float)
     timeline = []
     stage_service = [0.0] * stages
-    fabric_service = 0.0
+    fabric_service = host_service = 0.0
     while ready:
         earliest, key = heappop(ready)
         visit = visits[key]
         resources = (*visit.stages, "fabric") if visit.network else visit.stages
-        start = maximum(earliest, *(available[r] for r in resources))
+        held = ("host",) if visit.host_s else ()
+        start = maximum(earliest, *(available[r] for r in (*resources, *held)))
         if ready and (start, key) > ready[0]:
             heappush(ready, (start, key))
             continue
@@ -109,6 +113,9 @@ def schedule_pipeline(policy, templates, microbatches, *, trace=False):
         causal_floor[key] = visit.floor_s + maximum((causal_floor[parent] for parent in parents[key]), default=float())
         for resource in resources:
             available[resource] = finish
+        for resource in held:
+            available[resource] = start + visit.host_s
+        host_service += visit.host_s
         for stage in visit.stages:
             stage_service[stage] += visit.seconds
         if visit.network:
@@ -125,13 +132,20 @@ def schedule_pipeline(policy, templates, microbatches, *, trace=False):
                 heappush(ready, (dependency_end[child], child))
     if len(completions) != len(visits):
         raise ValueError("workload.pipeline.schedule: the stage dependencies contain a cycle")
-    elapsed = maximum(completions.values())
-    floor = maximum(*stage_service, fabric_service)
+    # Responses complete with the last visit. The host can still be submitting then; the next step's
+    # submissions wait for it, so the service interval and its floor cover that tail.
+    completion = maximum(completions.values())
+    elapsed = maximum(completion, available["host"]) if host_service else completion
+    floor = maximum(*stage_service, fabric_service, host_service)
     result = {"schedule": policy, "microbatches": microbatches, "step_time_s": elapsed,
               "stage_busy_s": stage_service, "fabric_busy_s": fabric_service,
               "resource_service_floor_s": floor, "bubble_factor": elapsed / floor if floor else 1.0,
               "causal_dependency_floor_s": maximum(causal_floor.values()),
               "stage_idle_fraction": 1 - accurate_total(stage_service) / (stages * elapsed) if elapsed else 0.0}
+    if host_service:
+        result["host_busy_s"] = host_service
+    if elapsed > completion:
+        result["completion_latency_s"] = completion
     if policy == "forward":
         result["first_microbatch_s"] = completions[last[stages - 1, "forward", 0]]
         result["microbatch_completion_s"] = [completions[last[stages - 1, "forward", m]]

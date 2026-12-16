@@ -1,5 +1,6 @@
 """Online softmax and weighted-value accumulation within one compute bank."""
 
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from dataclasses import replace
 from itertools import groupby
@@ -20,21 +21,27 @@ from noblewoods.mappers.timeloop import may_hold, partial_sum_bits
 
 def _key_fragments(block, mask, keys, tile):
     """Issue only rows with a nonempty intersection with this key tile."""
-    intervals = {q: mask.key_interval(q, keys) for q in range(block.query_start, block.query_stop)}
+    if block.query_start >= block.query_stop:
+        return
+    left, right = zip(*(mask.key_interval(q, keys) for q in range(block.query_start, block.query_stop)))
     for start in range(block.key_start, block.key_stop, tile):
         stop = min(block.key_stop, start + tile)
-
-        def row_step(left, right):
-            ordinal = start // tile - left // tile
+        # Both interval ends are nondecreasing in query order. Among the
+        # intersecting queries, only a new starting tile or a finishing
+        # boundary can change the state transition.
+        first = bisect_right(right, start)
+        end = bisect_left(left, stop)
+        terminal = bisect_right(right, stop, first)
+        while first < end:
+            initial = left[first] // tile
+            ordinal = start // tile - initial
+            finishes = first < terminal
+            limit = terminal if finishes else end
+            after = bisect_left(left, (initial + 1) * tile, first + 1, min(end, limit))
             previous = (ordinal - 1) % ONLINE_STATE_SLOTS if ordinal else None
-            return previous, ordinal % ONLINE_STATE_SLOTS, right <= stop
-
-        active = ((q, row_step(left, right)) for q, (left, right) in intervals.items()
-                  if max(start, left) < min(stop, right))
-        for (previous, current, finishes), rows in groupby(active, key=lambda row: row[1]):
-            queries = [q for q, _ in rows]
-            yield OnlineKeyTile(queries[0], queries[-1] + 1, start, stop, previous is not None, finishes,
-                                previous, current)
+            yield OnlineKeyTile(block.query_start + first, block.query_start + after, start, stop,
+                                previous is not None, finishes, previous, ordinal % ONLINE_STATE_SLOTS)
+            first = after
 
 
 def _paged_fragments(block, mask, keys, tile):
@@ -119,10 +126,10 @@ def _lifetimes(local, budget, widths, conversions, reduction_depth, value_depth,
     return tuple(live)
 
 
-def _fold_service(unit, queries, cols, inner, rows, columns):
+def _fold_service(unit, queries, cols, inner, rows, columns, fmt):
     """Keep one partial-sum stripe and retire it before the next output fold."""
     col_folds, red_folds = math.ceil(cols / columns), math.ceil(inner / rows)
-    fill = unit.array_edge_cycles(sum(unit.shape) - 2)
+    fill = unit.fill_drain_cycles(fmt)
     load = math.ceil(rows / (unit.weight_load_rows_per_cycle or 1))
     drains = col_folds * red_folds
     if unit.fold_pipelining == "none":
@@ -263,6 +270,8 @@ def build_online_attention(ops, unit, hw, homes, local, budget, head_tile, key_t
     durations = {op.name: [] for op in (qk, pv)}
     edge_demands = {op.name: [] for op in (qk, pv)}
     matrix_ops = defaultdict(float)
+    partial_sums = defaultdict(float)
+    partial_sum_depths = defaultdict(int)
     vector_ops = {op.name: defaultdict(float) for op in ops if op.kind == "vector"}
     vector_panels = {name: [] for name in vector_ops}
     ingress_panels = {op.name: [] for op in (qk, pv)}
@@ -274,6 +283,20 @@ def build_online_attention(ops, unit, hw, homes, local, budget, head_tile, key_t
     score_scale = "mul" in softmax.vector_ops
     convert_score = home_formats[operands["S"]] != working
     convert_output = home_formats[operands["O"]] != working
+    characterized_vector = any(candidate.vector_instructions for candidate in hw.compute)
+    cast_recipe = {}
+    if characterized_vector:
+        from noblewoods.vector import conversion, scaled_conversion
+
+        casts = {f"Cast{role}": (home_formats[operands[role]], qk.compute_fmt) for role in conversions}
+        casts.update(CastProbability=(working, home_formats[operands["P"]]),
+                     NormalizeOutput=(working, home_formats[operands["O"]]),
+                     ScoreScale=(home_formats[operands["S"]], working),
+                     MaskAndScale=(home_formats[operands["S"]], working))
+        for branch, (source, result) in casts.items():
+            cast_recipe[branch] = (scaled_conversion(softmax, source, result)
+                                   if source in ("int4", "int8") and source != result
+                                   else conversion(softmax, source, result))
     owners = {"QK": qk_owner, "PV": pv_owner, "HoldQuery": qk_owner,
               **dict.fromkeys(("CastQ", "CastK", "CastV"), cast_owner)}
     member_indices = {op.name: index for index, op in enumerate(ops)}
@@ -287,8 +310,9 @@ def build_online_attention(ops, unit, hw, homes, local, budget, head_tile, key_t
     for block in query_blocks:
         def signature(cache, fragment):
             start, stop = fragment.key_start, fragment.key_stop
-            limits = [mask.key_interval(q, keys) for q in range(fragment.query_start, fragment.query_stop)]
-            predicates = int(any(left > start for left, _ in limits)) + int(any(right < stop for _, right in limits))
+            left = mask.key_interval(fragment.query_stop - 1, keys)[0]
+            right = mask.key_interval(fragment.query_start, keys)[1]
+            predicates = int(left > start) + int(right < stop)
             return (cache, head_tile * (fragment.query_stop - fragment.query_start), stop - start, predicates,
                     OnlineTilePass(fragment.continues, fragment.finishes, cast_probability, exchange is not None))
 
@@ -342,7 +366,15 @@ def build_online_attention(ops, unit, hw, homes, local, budget, head_tile, key_t
                         panel_macs += count
                     else:
                         for cls, per_element in vector_classes[branch].items():
-                            if per_element:
+                            if not per_element:
+                                continue
+                            if characterized_vector and cls == "convert":
+                                for instruction in cast_recipe[branch]:
+                                    block_vector[owner][instruction] += count * per_element
+                            elif characterized_vector and cls == "compare" and branch in ("MaskAndScale", "ScoreScale"):
+                                block_vector[owner]["int_compare"] += count * per_element
+                                block_vector[owner]["select"] += count
+                            else:
                                 block_vector[owner][cls] += count * per_element
                     kind = "Mac" if matrix else "Vector"
                     counts[owner, kind, "compute", "", verb if matrix else branch, "operations"] += count * groups
@@ -369,10 +401,13 @@ def build_online_attention(ops, unit, hw, homes, local, budget, head_tile, key_t
                     _add_native_traffic(accesses[owner], tier, target, verb, count * groups / 8)
 
             for op, cols, inner in ((qk, n, qk.k), (pv, pv.n, n)):
-                tile_cycles, loads, drains = _fold_service(unit, m, cols, inner, rows, columns)
+                tile_cycles, loads, drains = _fold_service(unit, m, cols, inner, rows, columns, op.compute_fmt)
                 cycles[op.name] += repeats * tile_cycles
                 edges[op.name] += repeats * drains
                 total_loads += repeats * groups * loads
+                depth = math.ceil(inner / rows) - 1
+                partial_sums[op.name] += repeats * groups * m * cols * depth
+                partial_sum_depths[op.name] = max(partial_sum_depths[op.name], depth)
 
         for op in (qk, pv):
             durations[op.name].append((cycles[op.name], groups))
@@ -388,7 +423,8 @@ def build_online_attention(ops, unit, hw, homes, local, budget, head_tile, key_t
         if terminal.continues:
             suffix["fma"] = final_elements
         if exchange is None and convert_output:
-            suffix["convert"] = final_elements
+            for instruction in cast_recipe["NormalizeOutput"] if characterized_vector else ("convert",):
+                suffix[instruction] = final_elements
         panels.append(Panel(head_tile * (block.query_stop - block.query_start), block.key_stop - block.key_start,
                             groups, sum(cycles.values()), sum(ingress.values()), block_traffic, dict(resident_reads),
                             boundary_by_member=boundary, entry_roles=("Q",), issued_macs=panel_macs,
@@ -423,8 +459,11 @@ def build_online_attention(ops, unit, hw, homes, local, budget, head_tile, key_t
             edge_count = wave_peak_sum(edge_demands[op.name], unit.count)
             members.append(MappingResult(wave_peak_sum(durations[op.name], unit.count), 0,
                                          accesses=accesses[op.name], model="AccelForge online attention",
+                                         partial_sum_adds=partial_sums[op.name],
+                                         partial_sum_depth=partial_sum_depths[op.name],
                                          issued_macs=matrix_ops[op.name],
-                                         pipeline_edges=(unit.array_edge_cycles(sum(unit.shape) - 2) * edge_count, edge_count, unit.array_edge_basis)))
+                                         pipeline_edges=(unit.fill_drain_cycles(op.compute_fmt) * edge_count,
+                                                         edge_count, unit.array_edge_basis)))
         else:
             classes = vector_ops[op.name]
             busiest = {cls: wave_peak_sum(((panel.get(cls, 0), groups) for panel in vector_panels[op.name]), unit.count)
@@ -432,6 +471,8 @@ def build_online_attention(ops, unit, hw, homes, local, budget, head_tile, key_t
             # Final output normalization replaces per-score divisions. Keep
             # declared useful work only where the online schedule issues it.
             floor = {cls: min(amount, classes[cls]) for cls, amount in op.vector_ops.items() if cls in classes}
+            if characterized_vector:
+                floor = dict(classes)
             members.append(MappingResult(0, 0, accesses=accesses[op.name], model="AccelForge online attention",
                                          compute_fmt=working if op is softmax else op.compute_fmt,
                                          issued_vector_ops=dict(classes), floor_vector_ops=floor,

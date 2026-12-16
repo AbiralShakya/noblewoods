@@ -45,11 +45,23 @@ def _merge(base: Any, patch: Any, compose: bool = False) -> Any:
     A deletion followed by a new value composes to a replacement (``{"_replace": value}`` for a
     key, ``_replace: true`` on a named entry): applied, it replaces the preset's value instead of
     merging into it, exactly as applying the two patches in order does."""
+    if isinstance(patch, dict) and set(patch) == {"_patch_sequence"}:
+        for step in patch["_patch_sequence"]:
+            base = _merge(base, step, compose)
+        return base
     if isinstance(patch, dict) and not isinstance(base, dict):
         base = {} if not compose or base is None else base
         if not isinstance(base, dict):
             return copy.deepcopy(patch)
     if isinstance(base, dict) and isinstance(patch, dict):
+        attachment = patch.get("attachment", base.get("attachment"))
+        if _is_replace(attachment):
+            attachment = attachment["_replace"]
+        if not compose and "attachment" in base and attachment != base["attachment"]:
+            # Physical evidence and media declarations belong to their original attachment.
+            base = base.copy()
+            base.pop("endpoint_characterization", None)
+            base.pop("fiber_type", None)
         out = dict(base)
         for k, v in patch.items():
             if v is None:
@@ -110,15 +122,26 @@ def _is_replace(v: Any) -> bool:
     return isinstance(v, dict) and set(v) == {"_replace"}
 
 
+def _edits_attachment(patch: Any) -> bool:
+    if isinstance(patch, dict):
+        return bool({"attachment", "_patch_sequence"} & patch.keys()) or any(
+            _edits_attachment(value) for value in patch.values()
+        )
+    return isinstance(patch, list) and any(_edits_attachment(value) for value in patch)
+
+
 def compose_patches(*patches: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
-    """One patch equal to applying ``patches`` in order: a later patch's deletions (``null``,
-    ``_delete: true``) are kept for the preset, not lost against an earlier patch."""
+    """One patch equal to applying the patches in order, including their deletions."""
     from noblewoods.chip_names import normalize_hardware
 
+    steps = [normalize_hardware(dict(patch)) for patch in patches if patch]
+    if any(_edits_attachment(step) for step in steps):
+        # Whether to drop endpoint evidence depends on the attachment at each step.
+        return {"_patch_sequence": steps}
+
     out: Dict[str, Any] = {}
-    for p in patches:
-        if p:
-            out = _merge(out, normalize_hardware(dict(p)), compose=True)
+    for step in steps:
+        out = _merge(out, step, compose=True)
     return out
 
 
@@ -152,10 +175,9 @@ def _hardware_definition(ref, patch=None):
 
 def _compile_hardware(d, overrides, *, retain_declaration=False):
     if d.get("format") == "noblewoods.fabric/1" and overrides:
-        from noblewoods.fabric import override_fabric
+        from noblewoods.evaluate import apply_fabric_overrides
 
-        d = override_fabric(d, overrides)
-        overrides = None
+        return apply_fabric_overrides(d, overrides, retain_declaration=retain_declaration)
     hw = hardware_from_dict(d)
     if retain_declaration and d.get("format") == "noblewoods.fabric/1":
         hw = dataclasses.replace(hw, meta={**hw.meta, "fabric_declaration": d})
@@ -169,16 +191,30 @@ def _compile_hardware(d, overrides, *, retain_declaration=False):
 # ======================================================================================
 
 def workload_to_dict(wl: Workload) -> Dict[str, Any]:
-    tensors = [{key: value for key, value in dataclasses.asdict(tensor).items()
-                if key != "rotary_position_range" or value is not None} for tensor in wl.tensors().values()]
     if wl.expert_program:
         raise ValueError("workload.build.expert_routing: use the model and routing config to reproduce dynamic calls")
+    tensors = wl.tensors()
+
+    def access_dict(access):
+        previous = tensors.setdefault(access.tensor.name, access.tensor)
+        if previous != access.tensor:
+            raise ValueError(f"tensor {access.tensor.name!r} declared twice with different specs")
+        d = {"tensor": access.tensor.name, "read_bytes": access.read_bytes, "write_bytes": access.write_bytes}
+        if access.operand_bytes is not None:
+            d["operand_bytes"] = access.operand_bytes
+        return d
+
     ops = []
     for op in wl.ops:
-        d = {f.name: getattr(op, f.name) for f in dataclasses.fields(op) if f.name != "accesses"}
-        d["accesses"] = [{"tensor": a.tensor.name, "read_bytes": a.read_bytes, "write_bytes": a.write_bytes,
-                          **({"operand_bytes": a.operand_bytes} if a.operand_bytes is not None else {})}
-                         for a in op.accesses]
+        d = {f.name: getattr(op, f.name) for f in dataclasses.fields(op)
+             if f.name not in ("accesses", "vector_extra_accesses")}
+        d["accesses"] = [access_dict(a) for a in op.accesses]
+        if op.vector_extra_accesses:
+            d["vector_extra_accesses"] = [access_dict(a) for a in op.vector_extra_accesses]
+        for key in ("vector_conversions", "vector_implementation", "vector_storage_lowered", "vector_rms_norm",
+                    "matrix_emulated_format"):
+            if not d[key]:
+                del d[key]
         if op.softmax_reduction is not None:
             d["softmax_reduction"] = dataclasses.asdict(op.softmax_reduction)
             if op.softmax_reduction.queries_per_head is None:
@@ -208,7 +244,9 @@ def workload_to_dict(wl: Workload) -> Dict[str, Any]:
         ops.append(d)
     return {"format": WORKLOAD_FORMAT, "name": wl.name, "phase": wl.phase, "batch": wl.batch,
             "seq_len": wl.seq_len, "tokens_per_step": wl.tokens_per_step, "meta": dict(wl.meta),
-            "tensors": tensors, "ops": ops}
+            "tensors": [{key: value for key, value in dataclasses.asdict(t).items()
+                         if (key != "address_index" or value)
+                         and (key != "rotary_position_range" or value is not None)} for t in tensors.values()], "ops": ops}
 
 
 def workload_from_dict(d: Mapping[str, Any]) -> Workload:
@@ -221,6 +259,17 @@ def workload_from_dict(d: Mapping[str, Any]) -> Workload:
         if unknown:
             raise ValueError(f"tensor {t.get('name')!r}: unknown fields {sorted(unknown)}")
         tensors[t["name"]] = Tensor(**t)
+
+    def accesses(rows, op_name):
+        out = []
+        for row in rows:
+            if row["tensor"] not in tensors:
+                raise ValueError(f"op {op_name!r} accesses undeclared tensor {row['tensor']!r}")
+            ob = row.get("operand_bytes")
+            out.append(Access(tensors[row["tensor"]], float(row.get("read_bytes", 0.0)),
+                              float(row.get("write_bytes", 0.0)), None if ob is None else float(ob)))
+        return tuple(out)
+
     ofields = {f.name for f in dataclasses.fields(Op)}
     ops = []
     for o in d["ops"]:
@@ -228,13 +277,9 @@ def workload_from_dict(d: Mapping[str, Any]) -> Workload:
         unknown = set(o) - ofields
         if unknown:
             raise ValueError(f"op {o.get('name')!r}: unknown fields {sorted(unknown)}")
-        accs = []
-        for a in o.pop("accesses", []):
-            if a["tensor"] not in tensors:
-                raise ValueError(f"op {o['name']!r} accesses undeclared tensor {a['tensor']!r}")
-            ob = a.get("operand_bytes")
-            accs.append(Access(tensors[a["tensor"]], float(a.get("read_bytes", 0.0)), float(a.get("write_bytes", 0.0)),
-                               None if ob is None else float(ob)))
+        for key in ("accesses", "vector_extra_accesses"):
+            if key in o:
+                o[key] = accesses(o[key], o["name"])
         if "deps" in o:
             o["deps"] = tuple(o["deps"])
         if "ordered_spans" in o:
@@ -259,13 +304,13 @@ def workload_from_dict(d: Mapping[str, Any]) -> Workload:
             from noblewoods.ir import VectorAccess
 
             field = f"op {o.get('name')!r}.vector_accesses"
-            accesses = o["vector_accesses"]
-            if not isinstance(accesses, list) or any(not isinstance(a, dict)
+            views = o["vector_accesses"]
+            if not isinstance(views, list) or any(not isinstance(a, dict)
                 or not {"index", "direction", "projection"} <= set(a)
-                or set(a) - {field.name for field in dataclasses.fields(VectorAccess)} for a in accesses):
+                or set(a) - {field.name for field in dataclasses.fields(VectorAccess)} for a in views):
                 raise ValueError(f"{field} needs a list of records containing index, direction and projection")
-            o["vector_accesses"] = tuple(VectorAccess(**access) for access in accesses)
-        op = Op(accesses=tuple(accs), **o)
+            o["vector_accesses"] = tuple(VectorAccess(**access) for access in views)
+        op = Op(**o)
         if op.vector_schedule is not None:
             bindings = {(access.index, access.direction): access for access in op.vector_accesses}
             path = f"op {op.name!r}.vector_accesses"
@@ -842,7 +887,7 @@ def _run_verified_point(hw, wl, options, sens, verify):
 
 
 def _priced_run_point(declaration, overrides, wl, options, sens, verify):
-    from noblewoods.design_cost import cost_proxy, missing_cost_inputs
+    from noblewoods.design_cost import cost_coverage, cost_proxy
     from noblewoods.fixed_plan import product_hardware, product_repricing
 
     hw = product_hardware(None, lambda: _compile_hardware(declaration, overrides))
@@ -852,7 +897,7 @@ def _priced_run_point(declaration, overrides, wl, options, sens, verify):
     installed_cost = cost_proxy(hw, report.tokens_per_s if report.feasible else None,
                                 token_kind="prompt" if report.phase == "prefill" else "output")
     return {"results": report.summary(), "report_obj": report, "sensitivity": sensitivity_result,
-            "mapper_check": mapper_check, "cost_proxy": installed_cost, "cost_missing": missing_cost_inputs(hw)}
+            "mapper_check": mapper_check, "cost_proxy": installed_cost, **cost_coverage({"": hw})}
 
 
 def run(hw_ref: Union[str, Path], model: str, scenarios: Sequence[Scenario],
@@ -899,7 +944,7 @@ def run(hw_ref: Union[str, Path], model: str, scenarios: Sequence[Scenario],
         reports.append(rep)
         res = {"scenario": scenario_dict(sc) if sc else None, "report": rep.to_dict(),
                "sensitivity": priced["sensitivity"], "cost_proxy": priced["cost_proxy"],
-               "cost_missing": priced["cost_missing"]}
+               "cost_missing": priced["cost_missing"], "cost_unpublished": priced["cost_unpublished"]}
         if priced["mapper_check"] is not None:
             res["mapper_check"] = priced["mapper_check"]
         if priced.get("default_assumptions"):

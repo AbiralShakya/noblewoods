@@ -6,6 +6,7 @@ import hashlib
 import json
 import math
 import sys
+from collections import Counter
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -201,7 +202,7 @@ def chip_summary(out):
         "ir_discretization": out["ir_discretization"],
         "status": {"clock_tree_skew_and_insertion_delay": "measured", "global_route_wirelength_and_congestion": "measured",
                    "worst_ir_drop": "measured", "average_ir_drop": "measured; the analytical model has no average value",
-                   "per_region_tiled_ir_solve": "not run tonight"},
+                   "per_region_tiled_ir_solve": "not modelled"},
         "ir_method": ("PDNSim VDD solves of the whole die with macro power pins cut into segments of each measured "
                       "length, extrapolated to first order in segment length to the target length. The error bound "
                       "is worst_spread_mv and average_spread_mv: the difference between the estimates from the two "
@@ -216,7 +217,9 @@ def chip_summary(out):
 def _clock_model(diagnostics):
     model = diagnostics["model_at_applied_source_and_sink_positions"]
     return {"tolerance": diagnostics["tolerance"], "clock_buffers": model["clock_buffers"], "arms": model["segments"],
-            "arrivals_ns": dict(zip(sorted(diagnostics["arrivals_ns"]), model["arrivals_ns"])), "method": model["method"]}
+            "arrivals_ns": dict(zip(sorted(diagnostics["arrivals_ns"]), model["arrivals_ns"])),
+            "buffer_cells": model["buffer_cells"], "repair_buffers": model["repair_buffers"],
+            "openroad_buffer_cells": diagnostics["openroad_buffer_cells"], "method": model["method"]}
 
 
 def ir_comparison(ref, single, prediction, discretization):
@@ -257,6 +260,7 @@ def compare(record, single_record, prediction, inspect, *, pdn_only=False, ladde
 
 APPLIED_CLOCK = ("Model at the clock entry and bank pins the flow applied; the I/O placer chooses the entry, so the "
                  "floorplan-only prediction uses the die centre.")
+CTS_CELL = "CLKBUF_X3"
 CLOCK_TOLERANCE = {"insertion_delay_rel": 0.10, "skew_rel": 0.25, "wire_rel": 0.05}
 
 
@@ -278,7 +282,8 @@ def route_comparison(ref, expected, prediction, ir_rows):
     worst_arrival, skew = max(arrivals.values()), max(arrivals.values()) - min(arrivals.values())
     center = lambda box: ((box[0] + box[2]) / (2 * scale), (box[1] + box[3]) / (2 * scale))
     clock_geometry = clock_distribution([center(ref["clock_pin_boxes_dbu"][pin]) for pin in sorted(arrivals)],
-                                        center(ref["clock_source_box_dbu"]), ref["inputs"]["clock_ghz"])
+                                        center(ref["clock_source_box_dbu"]), ref["inputs"]["clock_ghz"],
+                                        [tuple(v / scale for v in box) for box in db["macro"].values()])
     rows = [
         _row("die area", floorplan["die_area_mm2"], die_area, "mm²", "OpenROAD includes the assembly clearance"),
         _row("placed block area", floorplan["block_area_mm2"], macro_area, "mm²"),
@@ -292,6 +297,11 @@ def route_comparison(ref, expected, prediction, ir_rows):
              ref["clock_tree_power_w"], "W",
              "Boundary difference: model includes synthetic drivers and receivers. OpenROAD sums inserted CTS cells and "
              "the nets they drive. The clock input port is external to that power sum."),
+        _row("clock tree power at the applied entry", clock_geometry["dynamic_w"] + clock_geometry["leakage_w"],
+             ref["clock_tree_power_w"], "W", APPLIED_CLOCK),
+        _row("clock repair buffer power", clock_geometry["repair_w"],
+             sum(w for cell, w in ref["clock_cell_power_w"].items() if cell != CTS_CELL), "W",
+             f"Buffers other than the CTS {CTS_CELL} with the nets they drive. {APPLIED_CLOCK}"),
         _row("rising clock insertion delay", clock_geometry["insertion_delay_ns"], worst_arrival, "ns", APPLIED_CLOCK),
         _row("rising clock skew", clock_geometry["skew_ns"], skew, "ns", APPLIED_CLOCK),
     ]
@@ -302,9 +312,12 @@ def route_comparison(ref, expected, prediction, ir_rows):
         "clock_diagnostics": {"source_box_dbu": ref["clock_source_box_dbu"], "sink_boxes_dbu": ref["clock_pin_boxes_dbu"],
                               "arrivals_ns": arrivals, "openroad_sink_capacitance_ff": ref["inputs"]["bank_clock_pin_cap_ff"],
                               "model_at_applied_source_and_sink_positions": clock_geometry,
-                              "model_load": ("Each arm ends on one CLKBUF_X3 input (the next arm's buffer or the bank pin); "
-                                             "the branch buffer of a split drives both child arms' first segments "
-                                             "as separate chains."),
+                              "model_load": ("Each stage drives its wire into the next buffer's Liberty input or the "
+                                             "bank pin; the branch buffer of a split drives both child arms' first "
+                                             "segments."),
+                              "model_buffer_cells": clock_geometry["buffer_cells"],
+                              "openroad_buffer_cells": dict(sorted(Counter(ref["clock_cells"].values()).items())),
+                              "openroad_cell_power_w": ref["clock_cell_power_w"],
                               "tolerance": CLOCK_TOLERANCE},
     }
 

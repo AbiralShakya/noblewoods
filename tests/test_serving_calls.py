@@ -9,12 +9,23 @@ import pytest
 import yaml
 
 from model_fixtures import full_workload
+from thermal_boundary import assert_assumed_boundary
+from noblewoods.serving_thermal import REQUEST_ENERGY_GAP
 from noblewoods.cli import main
 from noblewoods.design import evaluate_config
 from noblewoods.ir import CallShape
 from noblewoods.run import ModelSource, make_scenario
+from priced_inputs import priced
 
-pytestmark = pytest.mark.usefixtures("compact_package_mesh", "hotspot_default")
+pytestmark = pytest.mark.usefixtures("board_test_transport", "compact_package_mesh", "hotspot_default")
+
+# One package of the HBM reference with the scoped inputs it leaves unresolved (priced_inputs).
+PRICED_HBM = priced({"extends": "fabric_hbm", "system": {"packages": 1, "between": None}})
+# JESD238A leaves HBM array and PHY endpoint timing unspecified, so HBM designs withhold latency.
+# Call-latency checks use the reference die's sourced SRAM tier instead.
+SRAM_ONLY = {"extends": "fabric_hbm", "system": {"packages": 1, "between": None}, "tiers": [
+    {"name": "hbm", "_delete": True},
+    {"name": "sram", "auto_classes": ["activation", "kv_cache", "recurrent_state", "weight", "embedding_table"]}]}
 
 
 @pytest.fixture
@@ -135,6 +146,7 @@ def test_routed_growth_reserves_a_common_kv_home_per_physical_stage(model, tmp_p
         {"name": "near", "technology": "sram", "attachment": "on_die", "host": "logic",
          "size": "4KiB", "regions": 1, "active_banks_per_region": 1,
          "classes": ["kv_cache"], "source": "Capacity boundary fixture."}]}
+    hardware = priced(hardware, rails=False, transport=True)
     workload = {"model": str(model), "phase": "decode", "context": 128,
                 "parallelism": {"pp": 2, "tp": 2}}
     flexible = [{"class": "kv_cache", "levels": ["near", "sram"]}]
@@ -235,10 +247,10 @@ def test_traffic_examples_use_and_document_the_shared_interface():
     for name in ("request_distribution", "mixed_traffic", "long_context_128k", "long_context_1m"):
         config = yaml.safe_load((directory / f"{name}.yaml").read_text())
         pool, = config["pools"].values()
-        assert pool["hardware"] == {"extends": "fabric_hbm", "clock_domains": {"mode": "shared"}}
+        assert pool["hardware"] == {"extends": "fabric_hbm"}
     assert "memory interface comes from the shared catalog" in example
     for field in (f'memory.{hbm["technology"]}', f'attachments.{hbm["attachment"]}',
-                  f'attachments.{preset["system"]["between"]["attachment"]}', "serial.cei_112g_lr_pam4",
+                  f'attachments.{preset["system"]["between"]["attachment"]}', "ethernet.40GBASE-KR4",
                   "DRAM timing", "SRAM derivation", "controller routes", "Installed cost", "hardware measurement"):
         assert field in example
 
@@ -282,7 +294,7 @@ def test_static_pages_charge_only_touched_ranges_and_round_residency(model):
 
 def test_growing_context_sums_exact_decode_service_and_preserves_latency_milestone(model):
     options = {"estimate_range": False}
-    config = {"pools": {"compute": {"hardware": "fabric_hbm"}},
+    config = {"pools": {"compute": {"hardware": SRAM_ONLY}},
               "options": options,
               "stages": [{"name": "token", "pool": "compute", "workload": {"model": str(model), "context": 6}}],
               "schedule": {"policy": "pipeline", "requests": {"decode_tokens": 3, "context_policy": "growing",
@@ -290,7 +302,7 @@ def test_growing_context_sums_exact_decode_service_and_preserves_latency_milesto
                            "slo": {"ttft_s": 1, "tpot_s": 1}}}
     result = evaluate_config(config)
     exact = [
-        evaluate_config({"hardware": "fabric_hbm", "options": options, "workload": {"model": str(model), "context": context}})
+        evaluate_config({"hardware": SRAM_ONLY, "options": options, "workload": {"model": str(model), "context": context}})
         for context in (6, 7, 8)]
     times = [row["results"]["step_time_s"] for row in exact]
     energies = [row["results"]["j_per_token"] for row in exact]
@@ -311,23 +323,40 @@ def test_growing_context_sums_exact_decode_service_and_preserves_latency_milesto
     assert request["exact_energy_j"] == pytest.approx(fsum(energies), rel=1e-10, abs=0)
     assert result["stages"][0]["isolated_profile_energy_j_per_request"] == pytest.approx(
         fsum(energies), rel=1e-10, abs=0)
-    assert result["results"]["energy_j_per_request"] is None
-    assert result["results"]["tokens_per_j"] is None
-    assert "leakage over the repeated thermal cycle" in thermal["request_energy_unavailable_reason"]
+    # The repeated request prices leakage once, at the steady response to its time-averaged heat map.
+    cycle = thermal["request_energy"]
+    assert "request_energy_unavailable_reason" not in thermal
+    assert cycle["classification"] == "estimate" and "time-averaged power map" in cycle["basis"]
+    assert cycle["isolated_energy_j"] == pytest.approx(fsum(energies), rel=1e-10, abs=0)
+    assert cycle["energy_j_per_request"] == pytest.approx(
+        cycle["isolated_energy_j"] + cycle["leakage_change_j"], rel=1e-12)
+    assert cycle["isolated_placed_heat_j"] <= cycle["isolated_energy_j"] * (1 + 1e-12)
+    assert cycle["resolved_isolated_heat_j"] == pytest.approx(cycle["isolated_placed_heat_j"], rel=1e-6)
+    # The three calls differ by one context token, so the mean map changes leakage only slightly.
+    assert abs(cycle["leakage_change_j"]) < 1e-3 * cycle["isolated_energy_j"]
+    assert cycle["energy_j_per_request"] <= cycle["upper_bound_j"]
+    stage = result["stages"][0]
+    assert stage["energy_j_per_request"] == cycle["energy_j_per_request"]
+    assert stage["energy_basis"] == cycle["basis"]
+    assert stage["energy_j_per_request_upper_bound"] == cycle["upper_bound_j"]
+    assert result["results"]["energy_j_per_request"] == pytest.approx(cycle["energy_j_per_request"], rel=1e-12)
+    assert result["results"]["tokens_per_j"] == pytest.approx(3 / cycle["energy_j_per_request"], rel=1e-12)
+    assert not result["results"].get("metric_coverage", {}).get("request_energy")
+    assert result["results"]["metrics_scope"] == "joint thermal throughput with estimated repeated-request energy"
     assert result["latency"]["ttft_s"] == pytest.approx(times[0], rel=1e-10, abs=0)
     assert result["latency"]["tpot_s"] == pytest.approx(fsum(times[1:]) / 2, rel=1e-10, abs=0)
     assert result["latency"]["slo_eligible"] is True
     assert result["latency"]["slo_tokens_per_s"] == result["results"]["tokens_per_s"]
-    assert result["latency"]["slo_tokens_per_j"] is None
+    assert result["latency"]["slo_tokens_per_j"] == result["results"]["tokens_per_j"]
 
 
 @pytest.mark.parametrize("separate", [False, True])
 def test_chunked_serving_reports_terminal_prefill_then_remaining_intervals(model, separate):
-    pools = {"front": {"hardware": "fabric_hbm"}}
+    pools = {"front": {"hardware": SRAM_ONLY}}
     generation = "front"
     if separate:
         generation = "back"
-        pools[generation] = {"hardware": "fabric_hbm"}
+        pools[generation] = {"hardware": SRAM_ONLY}
     workload = {"model": str(model), "batch": 1}
     config = {
         "pools": pools,
@@ -342,7 +371,7 @@ def test_chunked_serving_reports_terminal_prefill_then_remaining_intervals(model
                      "slo": {"ttft_s": 0.1, "tpot_s": 0.1}},
     }
     if separate:
-        config["links"] = {"bus": {"attachment": "scaleup_board", "lanes": 4, "lane_gbps": 45}}
+        config["links"] = {"bus": {"attachment": "test_board_transport", "lanes": 4, "lane_gbps": 45}}
         config["transfers"] = [{"from": "load", "to": "step", "tensor": "kv_cache", "link": "bus", "overlap": True}]
     result = evaluate_config(config)
     load, decode = result["stages"]
@@ -355,8 +384,17 @@ def test_chunked_serving_reports_terminal_prefill_then_remaining_intervals(model
     assert result["latency"]["tpot_s"] == pytest.approx(sum(
         row["latency"]["tpot_contribution_s"] or 0 for row in (*result["stages"], *result["transfers"])))
     assert result["latency"]["first_output_milestone"] == "terminal prefill sampling"
-    assert result["simulation"]["best"] is None
-    candidate = result["simulation"]["nominal_best"]
+    # Repeated prefill, decode and idle heat is not solved jointly, so the scheduler result is
+    # published under the stated JESD51 package boundary instead of being withheld.
+    assert_assumed_boundary(result["thermal"], [stage["constraints"].get("thermal") for stage in result["stages"]])
+    assert_assumed_boundary(result["simulation"]["joint_thermal"], [
+        stage["constraints"].get("thermal") for stage in result["stages"] if stage["calls_per_request"]])
+    assert result["results"]["feasible"] is True
+    assert result["results"]["metrics_scope"] == "assumed package boundary"
+    candidate = result["simulation"]["best"]
+    assert candidate in result["simulation"]["candidates"]
+    assert candidate["slo_attainment"] == 1
+    assert candidate["slo_output_tokens_per_s"] == candidate["output_tokens_per_s"] > 0
     assert candidate["completed_requests"] == 2
     assert candidate["output_emissions_by_stage"]["load"] == 2
     assert candidate["output_emissions_by_stage"]["step"] == 4
@@ -475,22 +513,42 @@ def test_windowed_stripe_uses_bytes_per_live_position(model):
 
 def test_routed_transport_power_checks_receiving_rank(model):
     model.write_text(json.dumps({**json.loads(model.read_text()), "num_hidden_layers": 2, "max_position_embeddings": 20}))
-    point = evaluate_config({"pools": {"compute": {"hardware": {"extends": "fabric_sram_mesh", "power_limit_w": 7,
-                                                                "clock_domains": {"mode": "shared"}}}},
-                             "stages": [{"name": "emit", "pool": "compute", "workload": {
-                                 "model": str(model), "phase": "decode", "context": 8,
-                                 "pipeline": {"schedule": "forward"},
-                                 "parallelism": {"pp": 2, "tp": 2}}}],
-                             "schedule": {"policy": "pipeline", "requests": {"decode_tokens": 1}},
-                             "options": {"exclude_terms": ["thermal"]}})
-    assert point["results"]["tokens_per_s"] is None
-    constraints = point["stages"][0]["constraints"]
+    hardware = priced({"extends": "fabric_sram_mesh", "power_limit_w": 160, "clock_domains": {"mode": "shared"}},
+                      rails=False, transport=True)
+    config = {"pools": {"compute": {"hardware": hardware}},
+              "stages": [{"name": "emit", "pool": "compute", "workload": {
+                  "model": str(model), "phase": "decode", "context": 8,
+                  "pipeline": {"schedule": "forward"},
+                  "parallelism": {"pp": 2, "tp": 2}}}],
+              "schedule": {"policy": "pipeline", "requests": {"decode_tokens": 1}},
+              "options": {"exclude_terms": ["thermal"]}}
+    nominal = evaluate_config(config)
+    constraints = nominal["stages"][0]["constraints"]
     source, receiver = (stage["rank_ids"][0] for stage in constraints["stage_constraints"])
     rank_power = constraints["rank_power"]
     assert rank_power[receiver]["network_energy_upper_j"] > rank_power[source]["network_energy_upper_j"] > 0
-    assert rank_power[receiver]["board_power_upper_w"] > rank_power[source]["board_power_upper_w"]
-    assert any(f"rank {receiver}: conservative pipeline board power bound" in reason and "7 W" in reason
-               for reason in point["results"]["infeasibility_reasons"])
+    low, high = (rank_power[r]["board_power_upper_w"] for r in (source, receiver))
+    assert low < high
+    cap = (low + high) / 2
+    # A step-scoped cap is checked against each rank's pipeline bound and paces the interval. Only the
+    # receiving rank, which also pays for the transfer, exceeds this cap, so it alone sets the pace.
+    hardware.update(power_limit_w=cap, power_limit_scope="step")
+    point = evaluate_config(config)
+    paced = point["stages"][0]["constraints"]["rank_power"]
+    assert point["results"]["feasible"] is True
+    assert point["results"]["tokens_per_s"] < nominal["results"]["tokens_per_s"]
+    assert paced[receiver]["board_power_upper_w"] == pytest.approx(cap, rel=1e-9)
+    assert paced[source]["board_power_upper_w"] < cap
+    # A kernel-scoped cap applies to every kernel. The shared clock is lowered until each kernel meets it,
+    # so every rank's pipeline bound also meets it.
+    hardware.update(power_limit_scope="kernel")
+    point = evaluate_config(config)
+    clocked = point["stages"][0]["constraints"]
+    assert point["results"]["feasible"] is True
+    assert point["results"]["tokens_per_s"] < nominal["results"]["tokens_per_s"]
+    assert all(row["board_power_upper_w"] <= cap for row in clocked["rank_power"].values())
+    assert any(f"exceeds the {cap:g} W limit: compute clock" in warning
+               for stage in clocked["stage_constraints"] for warning in stage["constraints"]["warnings"])
 
 
 def test_growing_decode_brackets_every_known_page_transition(model, full_workload):
@@ -518,7 +576,7 @@ def test_growing_decode_brackets_every_known_page_transition(model, full_workloa
 
 def test_typed_prefill_preserves_all_logits(model, tmp_path, capsys):
     workload = {"model": str(model), "phase": "prefill", "build": {"prefill_logits": "all"}}
-    config = {"hardware": "fabric_hbm", "workload": {**workload, "context": 8}}
+    config = {"hardware": SRAM_ONLY, "workload": {**workload, "context": 8}}
     legacy = evaluate_config(config, detail=True)
     path, output = tmp_path / "queries.json", tmp_path / "result.json"
     config["workload"] = {**workload, "call": {"cached_prefix": 0, "query_tokens": 8, "emit_logits": True}}
@@ -540,7 +598,7 @@ def test_typed_prefill_preserves_all_logits(model, tmp_path, capsys):
 
 def test_serving_prefill_scores_supplied_queries_without_output_slo(model, tmp_path, capsys):
     workload = {"model": str(model), "phase": "prefill", "context": 8, "build": {"prefill_logits": "all"}}
-    config = {"pools": {"box": {"hardware": "fabric_hbm"}},
+    config = {"pools": {"box": {"hardware": SRAM_ONLY}},
               "stages": [{"name": "score", "pool": "box", "workload": workload}],
               "schedule": {"policy": "pipeline"}}
     path, output = tmp_path / "score.json", tmp_path / "score-output.json"
@@ -548,7 +606,7 @@ def test_serving_prefill_scores_supplied_queries_without_output_slo(model, tmp_p
     assert main(["design", str(path), "--json-out", str(output)]) == 0
     console = capsys.readouterr().out
     point = json.loads(output.read_text())
-    standalone = evaluate_config({"hardware": "fabric_hbm", "workload": workload})
+    standalone = evaluate_config({"hardware": SRAM_ONLY, "workload": workload})
     stage, = point["stages"]
     assert point["results"]["token_kind"] == "query"
     assert point["results"]["tokens_per_batch"] == stage["sampling"]["rows_per_rank"] == 8
@@ -578,7 +636,7 @@ def test_serving_prefill_scores_supplied_queries_without_output_slo(model, tmp_p
 def test_supplied_queries_have_call_duration_without_output_slo(model, tmp_path, capsys, emit_logits):
     from noblewoods.cli import main
 
-    config = {"hardware": "fabric_hbm", "workload": {"model": str(model), "phase": "decode",
+    config = {"hardware": SRAM_ONLY, "workload": {"model": str(model), "phase": "decode",
               "call": {"cached_prefix": 3, "query_tokens": 4, "emit_logits": emit_logits}}}
     path, output = tmp_path / "query.json", tmp_path / "result.json"
     path.write_text(json.dumps(config))
@@ -615,8 +673,7 @@ def check_growing_pages(model, page_tokens, *, full_scale):
                "exclude_terms": ["thermal"], "estimate_range": False}
     # The approximate-fit tolerance belongs to the shared-clock control.
     # The exhaustive arm still reconciles every independent-clock call.
-    hardware = ("fabric_hbm" if page_tokens == 2 else
-                {"extends": "fabric_hbm", "clock_domains": {"mode": "shared"}})
+    hardware = (PRICED_HBM if page_tokens == 2 else {**PRICED_HBM, "clock_domains": {"mode": "shared"}})
     prompt, output = (20, 29) if page_tokens else (21, 35)
     if not full_scale:
         prompt, output = {None: (8, 27), 2: (30, 5), 16: (12, 27)}[page_tokens]
@@ -647,13 +704,30 @@ def check_growing_pages(model, page_tokens, *, full_scale):
         result["schedule"]["throughput_interval_s"] - fsum(times), abs=1e-15)
     assert request["signed_energy_error_j"] == pytest.approx(isolated_j - fsum(joules), abs=1e-15)
     # Isolated call prices reconcile the trajectory even when the repeated thermal cycle is unqualified.
-    assert result["thermal"]["status"] == "unqualified joint schedule"
+    # The repeated cycle is published under the assumed package boundary: its service rate is the
+    # solved trajectory, while installed request energy still needs leakage over that cycle.
+    assert_assumed_boundary(result["thermal"], [stage["constraints"].get("thermal")])
+    assert result["results"]["feasible"] is True
+    assert result["results"]["metrics_scope"] == "assumed package boundary"
     assert stage["energy_j_per_request"] is None
     assert result["results"]["energy_j_per_request"] is None
-    assert result["results"]["tokens_per_s"] is None
+    assert result["results"]["tokens_per_s"] == (
+        result["results"]["tokens_per_request"] / result["schedule"]["throughput_interval_s"])
     assert result["results"]["tokens_per_j"] is None
-    assert result["latency"]["slo_eligible"] is None
-    assert result["latency"]["slo_tokens_per_s"] is None
+    assert result["results"]["metric_coverage"]["request_energy"] == [REQUEST_ENERGY_GAP]
+    if trajectory["method"] == "piecewise linear estimate":
+        # Interpolated latency cannot decide the SLO, whatever the thermal boundary.
+        assert result["latency"]["slo_status"] == "unverified for interpolated latency"
+        assert result["latency"]["slo_eligible"] is None
+        assert result["latency"]["slo_tokens_per_s"] is None
+    else:
+        # The exact trajectory decides the SLO. The HBM pages charge their labeled array and PHY
+        # endpoint delay, so latency qualifies and the goodput is the solved trajectory rate.
+        latency = result["latency"]
+        assert latency["ttft_s"] <= 1 and latency["tpot_s"] <= 1
+        assert latency["slo_eligible"] is True
+        assert latency["slo_tokens_per_s"] == result["results"]["tokens_per_s"]
+    # The assumed boundary keeps the request energy gap, so goodput per joule stays withheld.
     assert result["latency"]["slo_tokens_per_j"] is None
     end = 0
     for segment in evidence["segments"]:

@@ -48,18 +48,19 @@ class PhaseInterface:
         # Device timing is referenced to the final edge of the command frame.
         return self.control_ns + (self.framing_ck - 1) * self.ck_ns
 
-    def timing(self, times, burst_bytes, dq_bits):
+    def timing(self, times, burst_bytes, dq_bits, *, read_pin_valid_ns=0.0, read_pin_sample_ns=0.0):
         """Express the pin-domain plan using interface timing relationships."""
         word_ns = burst_bytes * 8 * self.ck_ns / (dq_bits * self.data_ui_per_ck)
         beat_bits = dq_bits * self.data_ui_per_ck * self.controller_ratio
         # Offset from the logical DFI command to that command's DQ rendezvous.
-        dq_read_ns = self.command_ns + device_edge_ns(times["tCL"], self.ck_ns)
+        read_reference_ns = self.command_ns + device_edge_ns(times["tCL"], self.ck_ns)
+        dq_read_ns = read_reference_ns + read_pin_valid_ns
         dq_write_ns = self.command_ns + device_edge_ns(times["tCWL"], self.ck_ns)
-        # Enable capture no later than the command's first read data arrives.
-        read_enable = floor_cycles(dq_read_ns, self.ck_ns)
+        # Arm capture at the programmed read reference, ahead of pin output.
+        read_enable = floor_cycles(read_reference_ns, self.ck_ns)
         # Available after the full burst plus PHY transit, on a slow clock edge.
-        read_valid_ns = (ceiling_cycles(dq_read_ns + word_ns + self.read_capture_ns, self.controller_ns)
-                         * self.controller_ns)
+        burst_available_ns = read_reference_ns + read_pin_sample_ns + word_ns + self.read_capture_ns
+        read_valid_ns = ceiling_cycles(burst_available_ns, self.controller_ns) * self.controller_ns
         # Choose the last early phase for the PHY to ship the write data to
         # the explicitly reserved pin-domain slot.
         write_enable = floor_cycles(dq_write_ns - self.write_launch_ns, self.ck_ns)
@@ -87,7 +88,7 @@ class PhaseInterface:
             "first_dq_write_ns": dq_write_ns,
             "burst_ns": word_ns,
             "read_valid_ns": read_valid_ns,
-            "read_alignment_ns": max(0.0, read_valid_ns - (dq_read_ns + word_ns + self.read_capture_ns)),
+            "read_alignment_ns": max(0.0, read_valid_ns - burst_available_ns),
         }
 
 

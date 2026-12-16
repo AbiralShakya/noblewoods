@@ -2,7 +2,6 @@ pools:
   inference:
     hardware:
       extends: fabric_hbm
-      clock_domains: {mode: shared}
     parallelism: {tp: 4}
 stages:
   - name: prepare

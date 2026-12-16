@@ -1,0 +1,47 @@
+{
+  "format": "noblewoods.physical_receipt/1",
+  "scope": "NVIDIA H100 SXM",
+  "procedure": "Count one payload DQ lane per bit of the published interface width.",
+  "producer": {
+    "path": "data/provenance/nvidia-commercial/h100/ratio.py",
+    "sha256": "05a323bf5f639d9ac17892d9814ad9fd20c2e6dbd5614109cca7374761865497",
+    "entrypoint": "scaled_ratio"
+  },
+  "inputs": {
+    "value": {
+      "path": "data/provenance/nvidia-commercial/h100/inputs.txt",
+      "sha256": "55f326207b40de2c76dcfd87543505eacd5782bceee1d46fe30008630fc1ebaa",
+      "selector": "/h100_width/dq"
+    },
+    "factor": {
+      "path": "data/provenance/nvidia-commercial/h100/inputs.txt",
+      "sha256": "55f326207b40de2c76dcfd87543505eacd5782bceee1d46fe30008630fc1ebaa",
+      "selector": "/units/one"
+    },
+    "scale": {
+      "path": "data/provenance/nvidia-commercial/h100/inputs.txt",
+      "sha256": "55f326207b40de2c76dcfd87543505eacd5782bceee1d46fe30008630fc1ebaa",
+      "selector": "/units/one"
+    },
+    "divisor": {
+      "path": "data/provenance/nvidia-commercial/h100/inputs.txt",
+      "sha256": "55f326207b40de2c76dcfd87543505eacd5782bceee1d46fe30008630fc1ebaa",
+      "selector": "/units/one"
+    }
+  },
+  "output": {
+    "path": "data/provenance/nvidia-commercial/h100/h100-dq-value.txt",
+    "sha256": "4b7c3713dffac91b0cd13128573a7ff188f94b0794e6b2abe5e02f46d9cea58e"
+  },
+  "tools": [
+    {
+      "name": "CPython",
+      "version": "3.13.18",
+      "license": "PSF License",
+      "identity": {
+        "path": "data/provenance/nvidia-commercial/h100/python-identity.txt",
+        "sha256": "c42938e1fb6c6c41b0a05311d07c974d4a460751053c8d5341c069142f7c3938"
+      }
+    }
+  ]
+}

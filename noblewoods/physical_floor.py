@@ -8,7 +8,8 @@ from math import floor, inf, sqrt
 from typing import Mapping
 
 from noblewoods.dram_timing import (
-    configured_pseudochannels, controller_burst_bytes, controller_command_ns, controller_data_port_ns, controller_issue_ns, controller_port_ns, host_request_links,
+    configured_pseudochannels, controller_burst_bytes, controller_command_ns, controller_data_port_ns,
+    controller_issue_ns, controller_port_ns, request_transfer_links,
 )
 from noblewoods.fixed_plan import UNCHANGED_RATE, array_service_multiplier
 from noblewoods.marginal_trace import labelled, maximum, tracing
@@ -68,7 +69,7 @@ def boundary_resources(hw):
     return ({f"memory:{level.name}" for level in hw.memory}
             | {f"link:{name}" for name in hw.links}
             | {f"intake:{unit.name}" for unit in hw.compute
-               if unit.kind in MATRIX_KINDS and unit.operand_ingress_bytes_per_s
+               if unit.kind in MATRIX_KINDS and (unit.operand_ingress_bytes_per_s or unit.operand_ingress_bytes_per_s_by_format)
                and (unit.rate_ceiling_ghz or unit.hard_rate_ceiling)})
 
 
@@ -183,7 +184,7 @@ def _movement(hw, direct, staged, credit):
     staging_copies = defaultdict(Traffic)
     caps = {}
     levels = {level.name: level for level in hw.memory}
-    branches = hw.meta.get("floorplan_branches", {})
+    memory_topology = hw.meta.get("fabric", {}).get("memory", {})
     track_commands = credit == BoundaryCredit()
 
     def add(key, amount, port, copy=Traffic()):
@@ -191,20 +192,21 @@ def _movement(hw, direct, staged, credit):
         staging_copies[key] = staging_copies[key].add(copy)
         caps[key] = port
 
-    def add_commands(level, amount):
+    def add_commands(level, amount, *, staging=False):
         # A partially filled transaction still needs a whole command.
         # Divisible command work is a lower bound on panel-by-panel rounding.
         timed_bursts = controller_burst_bytes(level)
-        links = host_request_links(level) if timed_bursts else (
-            link for link in level.request_path or () if link in branches)
         granule = timed_bursts or level.access_granularity_bytes
         if not granule:
             return
-        for link in links:
-            gap = link in branches and branches[link][0]["family"] == "SRAM gap"
-            flit = (level.controller_pipeline or {}).get("request_bytes", level.access_granularity_bytes if gap else 0)
-            command = (amount.total if timed_bursts else amount.read_bytes) * flit / granule
-            if command:
+        links = request_transfer_links(level)
+        if staging and not timed_bursts:
+            gap = memory_topology.get(level.name, {}).get("sram_gap")
+            links = (gap,) if gap else ()
+        flit = (level.controller_pipeline or {}).get("request_bytes", 0)
+        command = (amount.total if timed_bursts else amount.read_bytes) * flit / granule
+        if command:
+            for link in links:
                 add(f"link:{link}", Traffic(write_bytes=command), _link_port(hw, link))
 
     for name, demand in direct.items():
@@ -221,7 +223,7 @@ def _movement(hw, direct, staged, credit):
                 level = levels[stage]
                 add(f"memory:{stage}", both, _memory_port(hw, level), copy)
                 if track_commands:
-                    add_commands(level, both)
+                    add_commands(level, both, staging=True)
                 if not hw.capabilities.directional_serial_links:
                     for link in link_path(level):
                         wire.setdefault(link, (both, copy))
@@ -347,22 +349,37 @@ def _arithmetic(op, effective, unit, array_scale):
     emulation = (unit.emulates.get(op.compute_fmt)
                  if matrix and op.compute_fmt != effective.compute_fmt else None)
     passes = emulation["passes"] if emulation else 1
-    route = ("declared emulation" if emulation else
+    route = ("materialized BF16 residual product" if op.matrix_emulated_format else
+             "cross-fold accumulation" if op.kind == "matmul" and effective.kind == "vector" else
+             "declared emulation" if emulation else
              "format substitution" if op.compute_fmt != effective.compute_fmt else "native")
     if matrix:
         rate = (unit if unit.direct_rate else replace(unit, freq_ghz=unit.rate_ceiling_ghz)).peak_macs_per_s(
             effective.compute_fmt)
         work = [("mac", macs_of(effective), rate * array_scale, "MAC")]
     else:
-        kinds = ({"fma": macs_of(effective)} if op.kind == "matmul" else
-                 effective.vector_ops or {"flop": effective.flops})
+        if unit.vector_instructions:
+            from noblewoods.vector import expand
+
+            kinds = expand(effective, unit)
+        else:
+            kinds = ({"fma": macs_of(effective)} if op.kind == "matmul" else
+                     effective.vector_ops or {"flop": effective.flops})
         work = [(kind, count, (issue_rate(unit, kind, effective.compute_fmt) or 0) * unit.count * clock,
                  "FLOP" if kind == "flop" else "element-op") for kind, count in kinds.items()]
+    if unit.vector_resources and not matrix:
+        group_work = {}
+        for instruction, count, rate, _ in work:
+            resource = unit.vector_resources[instruction]
+            capacity = unit.vector_resource_width[resource] * unit.count * clock
+            group_work[resource] = group_work.get(resource, 0.0) + count * capacity / rate
+        work += [(f"{group}_issue", count, unit.vector_resource_width[group] * unit.count * clock,
+                  "lane-cycle") for group, count in group_work.items()]
     return {
         f"compute:{unit.name}:{kind}": {
             "resource": f"compute:{unit.name}", "direction": kind, "required_work": count, "charged_work": count,
             "boundary_credit": float(), "work_unit": work_unit, "ceiling_per_s": rate, "seconds": count / rate,
-            "requested_format": op.compute_fmt, "execution_format": effective.compute_fmt,
+            "requested_format": op.matrix_emulated_format or op.compute_fmt, "execution_format": effective.compute_fmt,
             "accumulator_format": unit.accumulator_fmt.get(effective.compute_fmt), "precision_route": route,
             "passes": passes, "clock_ceiling_ghz": unit.rate_ceiling_ghz, "instances": unit.count,
             "contract": ("Executes the declared passes in the execution format. Numerical equivalence depends on the recipe."
@@ -443,7 +460,7 @@ class Boundaries:
             if j in internal or tensor.name in conditional:
                 continue
             read = min(tensor.bytes, a.read_bytes) if tensor.name not in self.produced else 0.0
-            if op.kind == "gather" and op.gather_rows and op.gather_row_bytes:
+            if op.kind == "gather" and op.gather_rows and op.gather_row_bytes and not tensor.address_index:
                 read = min(read, op.gather_row_bytes)
             write = min(tensor.bytes, a.write_bytes)
             read = min(read, extents.get((tensor.name, "read"), read))
@@ -597,13 +614,14 @@ class StageFloor:
         return _gemm_io(self.hw, op, homes, word, staging)
 
     def _weight_paths(self, op, homes, unit, effective, internal, staging, resources):
-        if (op.kind != "matmul" or unit.kind not in MATRIX_KINDS or
-                not unit.operand_ingress_bytes_per_s or not (unit.rate_ceiling_ghz or unit.hard_rate_ceiling)):
+        ingress = unit.operand_ingress(effective.compute_fmt)
+        if (op.kind != "matmul" or unit.kind not in MATRIX_KINDS or not ingress
+                or not (unit.rate_ceiling_ghz or unit.hard_rate_ceiling)):
             return
         ports = self.hw.meta.get("fabric", {}).get("logic", {}).get("ingress", {})
         rated = ports.get("peak_bytes_per_s", {}).get(effective.compute_fmt)
         scales = self.hw.meta.get("operand_intake_rate_multipliers", {})
-        rate = rated * scales.get(unit.name, UNCHANGED_RATE) if rated else unit.operand_ingress_bytes_per_s
+        rate = rated * scales.get(unit.name, UNCHANGED_RATE) if rated else ingress
         if not unit.direct_rate:
             rate *= unit.rate_ceiling_ghz / unit.freq_ghz
         tier_bytes = defaultdict(dict)

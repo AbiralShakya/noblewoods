@@ -12,6 +12,7 @@ class MessageLeg:
     completion_s: float
     dynamic_j: float | None
     endpoint_w: dict
+    trailing_gap_s: float = 0.0
 
     @property
     def seconds(self):
@@ -23,10 +24,11 @@ def message_hold_s(path, costs):
 
 
 def endpoint_standby_w(path, endpoint):
-    return path.get("range_costs", {}).get(("serving_standby", endpoint), ("", 0.0))[1]
+    return ((path.get("phy_idle_power_w") or 0.0)
+            + path.get("range_costs", {}).get(("serving_standby", endpoint), ("", 0.0))[1])
 
 
-def message_leg(path, payload, messages):
+def message_leg(path, payload, messages, *, message_sizes=None):
     """External channel occupation ends before propagation and completion."""
     from noblewoods.serving_transport import wire_occupancy
 
@@ -35,19 +37,27 @@ def message_leg(path, payload, messages):
     def value(kind, endpoint=None):
         return costs.get((kind, endpoint), ("", 0.0))[1]
 
-    hold = wire_occupancy(path, payload) + messages * message_hold_s(path, costs)
+    if path.get("ethernet") and message_sizes is not None:
+        wire = sum(wire_occupancy(path, size) for size in message_sizes)
+        last_size = message_sizes[-1] if message_sizes else 0
+    else:
+        wire = wire_occupancy(path, payload)
+        last_size = payload
+    trailing_gap = (wire_occupancy(path, last_size) - wire_occupancy(path, last_size, drain=False)
+                    if path.get("ethernet") else 0.0)
+    hold = wire + messages * message_hold_s(path, costs)
     completion = messages * (path["latency_s"] + path.get("completion_delay_s", float())
                              + value("serving_completion") * NS)
     coefficient = path["energy_pj_per_bit"]
     energy = (None if payload and coefficient is None else
               (payload * BITS_PER_BYTE * (coefficient or float()) + messages * value("serving_event")) * PJ)
     endpoint = {pool: endpoint_standby_w(path, pool) for pool in path["endpoints"]}
-    return MessageLeg(hold, completion, energy, endpoint)
+    return MessageLeg(hold, completion - trailing_gap, energy, endpoint, trailing_gap)
 
 
 def message_cost_records(path, leg, messages, calls):
     rows = {}
-    for (kind, endpoint), (term, value) in path["range_costs"].items():
+    for (kind, endpoint), (term, value) in path.get("range_costs", {}).items():
         is_static = kind == "serving_standby"
         count = 0 if is_static else messages * calls
         rows[term] = {"event_count": count,
@@ -55,7 +65,18 @@ def message_cost_records(path, leg, messages, calls):
                                         if kind in ("serving_hold", "serving_completion")
                                         else 0.0),
                       "local_added_j": count * value * PJ if kind == "serving_event" else 0.0,
-                      "installed_w": leg.endpoint_w[endpoint] if is_static else 0.0}
+                      "installed_w": value if is_static else 0.0}
+    if path.get("phy_idle_power_w") is not None:
+        field = next((key for key, receipt in path.get("asserted", {}).items()
+                      if receipt["field"] == "phy_idle_power_w"), None)
+        if field is None:
+            field = path.get("phy_idle_source_field")
+        if field:
+            for endpoint in leg.endpoint_w:
+                rows[f"{field}.endpoints.{endpoint}"] = {
+                    "event_count": 0, "local_added_s": 0.0, "local_added_j": 0.0,
+                    "installed_w": path["phy_idle_power_w"],
+                }
     return rows
 
 

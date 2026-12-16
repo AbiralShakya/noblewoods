@@ -1,0 +1,15 @@
+hardware:
+  extends: fabric_hbm
+  system:
+    packages: 2
+    between:
+      attachment: scaleup_board_40g_kr4
+      endpoint_characterization: null
+      lanes: 4
+      lane_gbps: 10
+workload:
+  model: ../../examples/models/Llama-3.2-1B.config.json
+  phase: decode
+  batch: 1
+  context: 256
+  parallelism: {tp: 2}

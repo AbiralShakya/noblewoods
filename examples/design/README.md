@@ -9,23 +9,32 @@ Run a complete system and workload with `noblewoods design examples/design/hbm_d
 | `hbm_transient.yaml` | Time-resolved package temperatures and copper route pricing from the placed operation schedule. | Local operation table |
 | `fullstack_reference.yaml` | Four bonded-carrier HBM modules with layer visits, placed KV shards, tagged and staged memory, independent clocks, and steady junction checks. | Local synthetic decoder |
 | `hbm_decode.yaml` | Logic die connected to lateral HBM through a silicon interposer. | Local model configuration |
+| `hbm_decode_llama3b.yaml` | Llama 3.2 3B decode with four-way tensor parallelism on the lateral HBM reference hardware. | Pinned Hub `unsloth/Llama-3.2-3B`, revision `d4446454d87d51aa42e1fb174f25acc5f8762331`, or its cache |
+| `hbm_decode_marginal.yaml` | Lateral HBM decode at fixed clocks for marginal resource prices, with thermal feasibility unverified. | Local model configuration |
+| `aws_trainium2_decode.yaml` | Llama 3.2 1B decode on the AWS Trainium2 Tensor Engine with explicit BF16 weights, activations, KV cache, and compute. | Local model configuration |
+| `intel_gaudi3_decode.yaml` | Llama 3.2 1B decode on the Intel Gaudi 3 Matrix Multiplication Engine with explicit BF16 weights, activations, KV cache, and compute. | Local model configuration |
+| `fabric_speculative_decode.yaml` | Llama 3.2 1B decode across the two HBM-backed ranks of the speculative fabric. | Local model configuration |
+| `tenstorrent_wormhole_n150_decode.yaml` | Llama 3.2 1B decode on a single Wormhole ASIC with board-mounted GDDR6. | Local model configuration |
 | `direct_dram_decode.yaml` | DRAM directly bonded to a logic die with independent local SRAM. | Local model configuration |
 | `carrier_hbm_decode.yaml` | HBM and allocated SRAM on an active bonded I/O carrier. | Local model configuration |
 | `causal_attention.yaml` | Causal attention with keys and values in HBM. | Local operation table |
 | `clock_domains.yaml` | Separate matrix, vector and SRAM clocks and their physical handoffs. | Local operation table |
 | `host_dispatch.yaml` | Declared CPU, PCIe protocol and sequencer for host submission. | Local operation table |
-| `endpoint_range.yaml` | Single-lane 100 Gb/s board route with an unresolved endpoint boundary. | Local model configuration |
+| `optical/scaleup_decode.yaml` | Two accelerator packages joined by a 100 m IEEE 400GBASE-DR4 link. | [Optical Ethernet derivation](../../docs/ETHERNET.md) |
 | `package_scaleup_decode.yaml` | Logic ranks communicate through both intra-package and inter-package links. | Local model configuration |
 | `lpddr_prefill.yaml` | Board LPDDR sizing and prefill scheduling. | Local model configuration |
 | `staged_hbm_decode.yaml` | An explicit, reserved bank-local SRAM staging buffer for the HBM path. | Local model configuration |
 | `sram_mesh_decode.yaml` | Stage and tensor partitions mapped to separate SRAM ranks of a routed mesh. | Pinned Hub `JackFram/llama-68m`, revision `9de84537b6aa98de634ad0fbb1608e9d6a019355`, or its cache |
 | `wafer_decode.yaml` | Exploratory SRAM wafer layout with physically charged wire paths between region banks and the collective gateway. | Local model configuration |
+| `vector_bank.yaml` | One measured arithmetic lane and one divide/square-root port per bank on the 16-token attention workload. | Local operation table |
 | `hbm_floorplan_decode.yaml` | HBM stacks on opposite edges of an explicit interposer placement. | Local model configuration |
 | `hbm_poor_floorplan_decode.yaml` | HBM stacks share the same edge in an explicit placement. | Local model configuration |
 | `hbm_floorplan_fast_bus_decode.yaml` | Opposite-edge HBM placement with a faster on-die bus. | Local model configuration |
 | `hbm_poor_floorplan_fast_bus_decode.yaml` | Same-edge HBM placement with a faster on-die bus. | Local model configuration |
 | `marginal_switch.yaml` | Sweep SRAM service across a hand-computable bottleneck switch. | Local operation table |
 | `rate_a100_attention.yaml` | A100 PCIe 80 GB memory path and analytical query-row dependencies. | Local operation table |
+| `rate_cerebras_wse3_attention.yaml` | Cerebras WSE-3 rate preset with query, key and value tensors in local SRAM. | Local FP16 operation table |
+| `rate_groq_tsp_attention.yaml` | Groq TSP rate preset with query, key and value tensors in local SRAM. | Local FP16 operation table |
 | `rate_h200_attention.yaml` | H200 SXM memory path and analytical query-row dependencies. | Local operation table |
 | `rate_attention.yaml` | Asserted matrix and vector rates with a shared SRAM port. | Local operation table |
 | `rate_mixed_attention.yaml` | Declared clocked compute installed with characterized banked SRAM. | Local operation table |
@@ -79,6 +88,25 @@ zero-offset causal mask and tensor formats. Run
 `noblewoods design examples/design/causal_attention.yaml --detail`. See
 [AccelForge plans](../../docs/backends/ACCELFORGE.md).
 
+The WSE-3 and Groq TSP examples use a single 16-token causal attention head
+with FP16 matrix operations and an FP32 softmax. The operation table starts
+with query, key and value tensors and fits in each preset's local SRAM.
+The CLI reports incomplete memory timing where the rate preset lacks
+characterized completion paths.
+
+Run the installed CLI from the source checkout.
+
+```bash
+noblewoods design examples/design/rate_cerebras_wse3_attention.yaml --detail --json-out wse3-attention.json
+noblewoods design examples/design/rate_groq_tsp_attention.yaml --detail --json-out groq-attention.json
+```
+
+The attention workload starts after input embedding. Substituting Groq TSP
+into the single-rank HBM decoder example still fails capacity sizing because
+its embedding table exceeds the SRAM left after other tensor allocations.
+
+Run `noblewoods design examples/design/vector_bank.yaml --inspect` for the qualified clock, placed area, and per-instruction initiation intervals, latencies and energies of the configured bank. The catalog lists each measured lane, divider and pipeline combination. [Vector bank characterization](../../docs/backends/VECTOR.md)
+
 To compare a design with and without split-KV attention, copy it and add
 `options: {mapper_options: {attention_split: disabled}}`. Both runs then use
 the same hardware, workload and evaluator.
@@ -106,9 +134,54 @@ the schema, route assumptions and LEF/DEF import command.
 to the same edge. The [opposite-edge fast-bus example](hbm_floorplan_fast_bus_decode.yaml)
 and [same-edge fast-bus example](hbm_poor_floorplan_fast_bus_decode.yaml) reuse
 these placements with M7 and M8 at 0.55 GHz.
+## Energy boundary of the kernel and wafer examples
+
+The energy of a call covers every installed package. The HBM reference
+hardware installs four packages with one rank each (`system.packages: 4`,
+`chips_per_package: 1`). A kernel example runs on one rank. The other three
+packages stay powered and draw standby power, made up of leakage at their
+solved temperature, controller standby and idle clocks. The system energy
+of one call is
+
+    E_call = (P_active + idle_packages × P_idle) × t_call
+
+where t_call is the modeled call time. For `causal_attention.yaml` the
+active rank draws P_active = 11.213 W, of which 11.108 W is static. Each idle
+package draws P_idle = 11.108 W, and t_call = 3.532 µs. That gives
+E_call = 44.54 W × 3.532 µs = 157.3 µJ, or 9.83 µJ for each of the 16 tokens.
+Both terms scale with t_call, so tokens/J does not depend on the call
+length. It is the rate divided by the installed power:
+4.531e6 tokens/s / 44.54 W = 1.017e5 tokens/J. Of that, the idle packages
+contribute 33.32 W, or 75% of the energy. The striping and host dispatch
+examples use the same boundary, and so does `marginal_switch.yaml`, where
+each idle package draws 9.488 W. Serving uses the same rule: unoccupied
+installed ranks draw static power over the measurement window
+([serving economics](../../docs/SERVING_ECONOMICS.md)). The JSON field
+`thermal_detail.package_occupancy` lists the active and idle packages with
+their watts. `thermal_detail.energy_balance` reconciles the installed
+energy (`installed_idle_j`, `report_j_installed`). The console power is per
+active rank. With `options: {exclude_terms: [thermal]}`, no package
+temperature is solved and the energy covers the active ranks only.
+
+The stitched SRAM wafer charges leakage at an upper bound. Each temperature
+dependent leakage term is held at the largest value of its characterized
+response over 25–85 °C: the OpenRAM FreePDK45 SRAM response, which is
+2.017 times its value at the 50 °C compiled reference, and the Nangate45 logic
+response, which is 2.176 times its value at 25 °C
+([HotSpot leakage inputs](../../docs/backends/HOTSPOT.md)). The reticle
+heat balance and the energy ledger use the same bound. Per rank, SRAM
+leakage is 407.4 W, matrix and vector logic 89.4 W, and local SRAM 4.2 W.
+With 67.7 W of clock, crossing and stitch standby, which does not depend on
+temperature, static power is 568.8 W of the 572.9 W rank power. At the
+75.40 tokens/s decode rate, the four ranks give 0.03290 tokens/J. The
+solved reticle junction bound sits 3.3 °C below its limit, so the
+characterized range covers the operating point. A temperature at the solved
+junction instead of the range maximum would lower the leakage by at most the
+curve's change between that junction and 85 °C.
+
 # Multi-level package network
 
-`package_network.yaml` uses three package-network levels and evaluates a fixed collective operation table. `leaf_spine_network.yaml` describes a scaled two-tier compute fabric. `network_pair_legacy.yaml` and `network_pair_named.yaml` show the two-rank migration and its accounting boundary. [Package network declarations](../../docs/PACKAGE_NETWORKS.md)
+`package_network.yaml` uses three package-network levels and evaluates a fixed collective operation table. `leaf_spine_network.yaml` describes a scaled two-tier compute fabric. Both exercise collective scheduling over hypothetical copper budgets. Channel closure requires a PHY and channel specification. `network_pair_legacy.yaml` and `network_pair_named.yaml` use a synthetic 8 Gb/s service to show the two-rank migration and its accounting boundary. [Package network declarations](../../docs/PACKAGE_NETWORKS.md)
 
 [layer_pipeline_decode.yaml](layer_pipeline_decode.yaml) splits the model
 between two named stages and runs two microbatches through the package network.
@@ -152,15 +225,15 @@ noblewoods design examples/design/marginal_switch.yaml --marginal --json-out mar
 noblewoods sweep examples/sweeps/marginal_switch.yaml
 ```
 
-The operation table has 524,288 element adds at 49.92 billion adds/s and three
-1 MiB SRAM streams. With shared clocks and causal beat timing disabled for this roofline
-example, the step takes the larger of the vector time and the SRAM service
-time. Eight active ports per region give 256 GB/s and 81,380 tokens/s.
-Increasing SRAM service by 1 GB/s buys about 318 tokens/s near that point.
-The vector unit takes over at 299.52 GB/s. The full port sweep reaches 91,553
-tokens/s at 288 GB/s and 95,215 tokens/s at 320 GB/s, where the marginal
-throughput gain of increasing SRAM service is zero through the reported
-interval. [Marginal resource value](../../docs/backends/MARGINAL_VALUE.md)
+The operation table has 524,288 FP32 element adds and three 2 MiB SRAM
+streams. This roofline example declares one shared clock (`clock_domains: {mode: shared}`) and disables causal
+beat timing. The step
+takes the larger of the characterized vector time and the SRAM service
+time. One active port per region gives 32 GB/s and about 5,086 tokens/s.
+Each additional GB/s of SRAM service buys about 159 tokens/s until the
+selected vector configuration becomes the limiting resource. The port
+sweep crosses that limit and shows the zero marginal gain from additional
+SRAM service. [Marginal resource value](../../docs/backends/MARGINAL_VALUE.md)
 
 See the [bonded-carrier HBM serving reference](FULLSTACK_REFERENCE.md) for a walkthrough of the combined physical and serving ledgers.
 
@@ -176,8 +249,20 @@ The [per-model study](../../docs/SYNTHESIS.md) uses those same configurations.
 
 The four `packaging/` designs share a compute profile, SRAM macro family and hypothetical HBM4 inventory.
 The hybrid arm adds a bonded SRAM die, and the four-chiplet arm uses tensor parallelism. Each file declares
-trial attachment geometry and circuit inputs. The modeled link, DRAM power and thermal scope make these
-exploratory configurations. From a source checkout, run
+trial attachment geometry and circuit inputs. From an installed Noblewoods package, run
 `python -m noblewoods.packaging_compare --decode-batch 1 --decode-batch 16 --prefill-context 1024`
-to evaluate all four for the study workload points. The
-[packaging study](../../docs/design/PACKAGING.md) explains the results.
+to compute nominal throughput for all four at the study workload points. The trial stacks lack
+DRAM core and standby energy characterization, so the comparison withholds system energy and
+thermal qualification. The [packaging study](../../docs/design/PACKAGING.md) describes the designs.
+
+### Bonded DRAM read-window sizing
+
+The bonded DRAM example reserves a read window from modeled path timing and reports unresolved device service. To study the earlier 80 ns device-service budget, add this optional declaration to a copy of `direct_dram_decode.yaml`. The budget affects the read-window reservation and appears as an assertion in console and JSON output.
+
+```yaml
+asserted:
+  memory.dram.latency_ns:
+    value: 80 ns
+    source: "Hypothetical bonded DRAM device service budget for read-window sizing."
+    scope: memory.dram
+```

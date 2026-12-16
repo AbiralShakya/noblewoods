@@ -1,17 +1,22 @@
 """Rate format input and common evaluator identity."""
 
 from copy import deepcopy
+from dataclasses import replace
+from io import StringIO
 import json
 from pathlib import Path
 
 import pytest
 
-from noblewoods.evaluate import evaluate
+from noblewoods.cli import _print_memory_controllers
+from noblewoods.evaluate import evaluate, hardware_sources
 from noblewoods.design import evaluate_config, inspect_config
 from noblewoods.ir import Access, Op, Tensor, Workload
+from noblewoods.mappers.base import GatherMemoryCharacterizationError, LevelTraffic, declared_traffic, transfer_times
+from noblewoods.memory_completion import memory_paths
 from noblewoods.spec import hardware_from_dict, load_yaml
 
-pytestmark = pytest.mark.usefixtures("hotspot_default")
+pytestmark = pytest.mark.usefixtures("board_test_transport", "hotspot_default")
 
 
 def _bare():
@@ -102,6 +107,19 @@ def test_unpriced_external_idle_cannot_satisfy_board_cap():
     assert "power limit" in complete.clock_limited_by
 
 
+def test_residual_idle_placement_requires_its_own_source():
+    data = _rates(_bare())
+    path = "meta.thermal_attribution.package_static_residual"
+    residual = {"destinations": "off_stack"}
+    data["meta"] = {"thermal_attribution": {"source": "https://example.org/link", "package_static_residual": residual}}
+    with pytest.raises(ValueError, match=r"package_static_residual\.source: required"):
+        hardware_from_dict(data)
+    residual["source"] = {"document": "Idle power characterization", "location": "Table 2"}
+    sources = hardware_sources(hardware_from_dict(data))
+    assert sources[path] == "Idle power characterization, Table 2"
+    assert sources["meta.thermal_attribution"] == "https://example.org/link"
+
+
 def test_rate_override_rebinds_sourced_field():
     from noblewoods.run import load_hw
 
@@ -124,14 +142,105 @@ def test_rate_memory_installed_on_the_characterized_host():
             {"name": "sram", "size": None, "regions": None, "active_banks_per_region": None,
              "rates": {"capacity": "16MiB", "bandwidth": "32GB/s", "stream_efficiency": 1,
                        "area_mm2": 100, "latency_ns": 8,
+                       "access_granularity_bytes": 8, "indexed_read_issue_ns": 2,
                        "assertion": "Allocate the prototype SRAM rectangle and shared port."}}]},
     }
     tier = inspect_config(data)["fabric"]["memory"]["sram"]
     assert tier["bandwidth"]["device_peak_bytes_per_s"] == 32e9
     assert tier["area_mm2"] == 100
-    data["hardware"]["tiers"][0]["rates"]["area_mm2"] = 900
+    from noblewoods.design import _hardware_config, _load_design_hardware
+
+    installed = _load_design_hardware(_hardware_config(data, Path.cwd()))
+    sram = next(level for level in installed.memory if level.name == "sram")
+    assert sram.access_granularity_bytes == 8
+    assert sram.indexed_read_issue_ns == 2
+    issue_path = "memory.sram.indexed_read_issue_ns"
+    source = "The experiment issues one aligned word every six nanoseconds."
+    override = {**data, "asserted": {issue_path: {"value": 6, "scope": "memory.sram", "source": source}}}
+    inspected = inspect_config(override)
+    fields = inspected["fabric"]["input_evidence"]["fields"]
+    level = next(level for level in inspected["memory"] if level["name"] == "sram")
+    assert fields[issue_path] == {"kind": "asserted", "value": 6, "scope": "memory.sram", "reason": source}
+    assert fields["memory.sram.per_instance.indexed_read_issue_ns"]["value"] == 2
+    assert level["indexed_read_issue_ns"] == 6
+    assert level["assumptions"]["indexed_read_issue_ns"] == source
+    rates = data["hardware"]["tiers"][0]["rates"]
+    rates["random_row_max_bytes"] = 8
+    with pytest.raises(ValueError, match="indexed_read_issue_ns is incompatible with random_row_max_bytes"):
+        inspect_config(data)
+    del rates["random_row_max_bytes"]
+    rates["area_mm2"] = 900
     with pytest.raises(ValueError, match="SRAM consumes more area than the die"):
         inspect_config(data)
+
+
+@pytest.mark.parametrize("row_bytes", [16, 32])
+def test_local_fabric_rate_preserves_indexed_row_scope(row_bytes):
+    from noblewoods.design import _hardware_config, _load_design_hardware
+
+    rates = {
+        "capacity": "16MiB", "bandwidth": "32GB/s", "stream_efficiency": 1,
+        "area_mm2": 100, "latency_ns": 8, "access_granularity_bytes": 8,
+        "assertion": "Allocate the prototype SRAM rectangle and shared port.",
+        "random_access_efficiency": 0.25,
+        "evidence": {"random_access_efficiency": {
+            "kind": "asserted", "reason": "Charge one quarter of the port rate for 32-byte rows.",
+            "row_bytes": 32,
+        }},
+    }
+    tier = {"name": "sram", "size": None, "regions": None, "active_banks_per_region": None, "rates": rates}
+    data = {"hardware": {"extends": "fabric_hbm", "tiers": [tier]}}
+    hw = _load_design_hardware(_hardware_config(data, Path.cwd()))
+    sram = next(level for level in hw.memory if level.name == "sram")
+    table = Tensor("table", "embedding_table", 1024, "int8")
+    gather = Op("lookup", "gather", "decode", 0, "int8", (Access(table, row_bytes),),
+                gather_rows=1, gather_row_bytes=row_bytes)
+    if row_bytes == 16:
+        with pytest.raises(GatherMemoryCharacterizationError,
+                           match="16-byte row; missing random-read parameters: random_access_efficiency"):
+            declared_traffic(gather, {"table": sram}, hw)
+    else:
+        traffic = declared_traffic(gather, {"table": sram}, hw)
+        assert traffic["sram"]["table"].read_bytes == 32
+        assert transfer_times(hw, traffic, 1.0)["memory:sram"] == pytest.approx(32 / (32e9 * 0.25))
+
+
+def test_generated_openram_indexed_schedule_binds_declaration_and_clock_evidence():
+    data = {"hardware": {"extends": "fabric_hbm",
+                         "tiers": [{"name": "sram", "indexed_read_schedule": "serial"}]}}
+    inspected = inspect_config(data)
+    fabric = inspected["fabric"]
+    schedule = fabric["memory"]["sram"]["indexed_read_schedule"]
+    fields = fabric["input_evidence"]["fields"]
+    level = next(level for level in inspected["memory"] if level["name"] == "sram")
+    mode = "memory.sram.indexed_read_schedule"
+    clock = "memory.sram.sram_rated_clock_ghz"
+    design_clock = "memory.sram.sram_design_clock_ghz"
+    min_period = "memory.sram.sram_macro_min_period_ns"
+    issue = fields["memory.sram.indexed_read_issue_ns"]
+
+    assert level["access_granularity_bytes"] == 8
+    assert fields[mode]["value"] == schedule["mode"] == "serial"
+    assert fields[mode]["kind"] == fields[design_clock]["kind"] == "asserted"
+    assert fields[min_period]["kind"] == "characterized"
+    assert "OpenRAM" in fields[min_period]["source"]
+    assert fields[clock]["inputs"] == [design_clock, min_period]
+    assert fields[clock]["value"] == schedule["clock_ghz"] <= fields[design_clock]["value"]
+    assert 1 / fields[clock]["value"] >= fields[min_period]["value"]
+    assert issue["kind"] == "derived"
+    assert issue["inputs"] == [mode, clock]
+    assert issue["value"] == level["indexed_read_issue_ns"] == pytest.approx(1 / fields[clock]["value"])
+    assert "H-tree propagation is modeled separately" in issue["source"]
+
+    source = "The experiment issues one aligned word every six nanoseconds."
+    issue_path = "memory.sram.indexed_read_issue_ns"
+    data["asserted"] = {issue_path: {"value": 6, "scope": "memory.sram", "source": source}}
+    inspected = inspect_config(data)
+    issue = inspected["fabric"]["input_evidence"]["fields"][issue_path]
+    level = next(level for level in inspected["memory"] if level["name"] == "sram")
+    assert issue["kind"] == "asserted"
+    assert issue["value"] == level["indexed_read_issue_ns"] == 6
+    assert issue["reason"] == level["assumptions"]["indexed_read_issue_ns"] == source
 
 
 def test_time_only_collective_uses_the_named_rank_service():
@@ -162,6 +271,13 @@ def small_model(tmp_path):
     return str(model)
 
 
+def _priced_transfer_pool(hardware):
+    """Price array rails and installed idle independently of the explicit cross-pool wire."""
+    from priced_inputs import priced
+
+    return {"hardware": priced(hardware, transport=True)}
+
+
 @pytest.mark.parametrize("wire_priced", [True, False])
 @pytest.mark.usefixtures("isolated_thermal")
 def test_sparse_mixed_memory_charges_cross_pool_transfer(small_model, wire_priced):
@@ -171,11 +287,11 @@ def test_sparse_mixed_memory_charges_cross_pool_transfer(small_model, wire_price
                    "area_mm2": 100, "latency_ns": 8, "access_granularity_bytes": 32,
                    "random_access_efficiency": 1, "assertion": "Local SRAM with a 32-byte port."}}]}
     graph = {
-        "pools": {"source": {"hardware": mixed}, "target": {"hardware": "fabric_hbm"}},
+        "pools": {"source": _priced_transfer_pool(mixed), "target": _priced_transfer_pool("fabric_hbm")},
         "stages": [{"name": name, "pool": pool, "workload": {"model": small_model, "context": 8, "phase": phase},
                     "placement": [{"class": "kv_cache", "level": "sram"}]}
                    for name, pool, phase in (("prompt", "source", "prefill"), ("decode", "target", "decode"))],
-        "links": {"path": {"attachment": "scaleup_board", "lanes": 4, "lane_gbps": 45, "length_mm": 50,
+        "links": {"path": {"attachment": "test_board_transport", "lanes": 4, "lane_gbps": 45, "length_mm": 50,
                            "price_energy": wire_priced}},
         "transfers": [{"from": "prompt", "to": "decode", "tensor": "kv_cache", "link": "path"}],
         "schedule": {"policy": "pipeline", "requests": {"decode_tokens": 1}},
@@ -241,6 +357,132 @@ def test_rate_pin_organization_reproduces_gpu_command_timing(card, instances, wi
     assert pins["dram_timing"]["rated_per_instance_bytes_per_s"] * instances == rate
 
 
+def test_rated_gddr6_device_burst_supplies_completion_granule():
+    data = _rates(_bare())
+    data["memory"] = [{
+        "name": "store", "technology": "gddr6", "capacity": "1GiB", "bandwidth": "56GB/s",
+        "data_io_bits": 32, "device_io_bits": 32, "lane_rate_gbps": 14,
+        "location": "off_package", "attachment": "external GDDR6",
+        "assertion": "Synthetic device organization for the x16 channel and BL16 service test.",
+    }]
+    hw = hardware_from_dict(data)
+    level, = hw.memory
+    assert level.access_granularity_bytes is None
+    assert level.dram_timing["organization"]["burst_bytes"] == 32
+    traffic = {"store": {"operand": LevelTraffic(read_bytes=12)}}
+    path, = memory_paths(hw, traffic)
+    assert "memory.store.access_granularity_bytes" not in path.missing
+    assert any(stage.name == "store read data" and stage.beat_s > 0 for stage in path.stages)
+    untimed = replace(hw, memory=[replace(level, dram_timing=None, controller_pipeline=None)])
+    path, = memory_paths(untimed, traffic)
+    assert "memory.store.access_granularity_bytes" in path.missing
+
+    data["memory"][0].update(link="host", io_included=False, controller_pipeline={
+        "clock_ghz": 1, "request_cycles": 1, "response_cycles": 1, "memory_side_links": 0,
+        "source": "Synthetic host controller boundary.",
+    })
+    data["links"] = {"host": {
+        "kind": "serdes", "lanes": 8, "lane_rate_gbps": 8, "wires_per_bit": 1,
+        "latency_ns": 1, "assertion": "Synthetic host transport.",
+    }}
+    path, = memory_paths(hardware_from_dict(data), traffic)
+    assert "memory.store.access_granularity_bytes" in path.missing
+    host = next(stage for stage in path.stages if stage.name == "return host data")
+    assert host.beat_s == 0
+    assert host.stream_s == pytest.approx(12 / 8e9, abs=1e-16)
+
+    data["memory"][0]["access_granularity_bytes"] = 64
+    path, = memory_paths(hardware_from_dict(data), traffic)
+    assert "memory.store.access_granularity_bytes" not in path.missing
+    assert next(stage for stage in path.stages if stage.name == "return host data").beat_s > 0
+
+
+def test_declared_hbm3_pin_budget_requires_a_supported_timed_attachment():
+    data = _rates(_bare())
+    source = "https://studylib.net/doc/28550091/jesd238a-hbm3"
+    data["memory"] = [{
+        "name": "store", "technology": "hbm3", "capacity": "16GiB", "bandwidth": "716.8GB/s",
+        "data_io_bits": 1024, "device_io_bits": 1024, "lane_rate_gbps": 5.6,
+        "location": "package_25d", "attachment": "silicon interposer", "link": "bump",
+        "request_path": ["bump"], "io_included": False, "source": source,
+    }]
+    data["links"] = {"bump": {
+        "kind": "interposer_25d", "lanes": 1024, "lane_rate_gbps": 5.6, "wires_per_bit": 1,
+        "latency_ns": 0.027, "assertion": "Declared 27 ps transit for the test route.",
+    }}
+    hw = hardware_from_dict(data)
+    tier, = hw.memory
+    description = hw.meta["rate_description"]
+    phase = json.loads(json.dumps(description["memory"]["store"]["memory_interface"]))
+    pins = phase["hbm3_pins"]
+    assert "routed_dq" not in pins
+    assert phase["qualification"] == "unresolved"
+    sample = pins["read"]["sample_after_rl_ns"]
+    assert pins["read"]["valid_by_after_rl_ns"] == pytest.approx(2.55)
+    assert tier.controller_pipeline["read_pin_sample_ns"] == sample
+    assert "analog_phy_endpoint" in hw.links["bump"].timing_unknown
+    console = StringIO()
+    _print_memory_controllers(description, file=console)
+    assert "Device command phase unresolved" in console.getvalue()
+    assert f"sample at RL + {sample:.9g} ns" in console.getvalue()
+    assert "Unresolved host" in console.getvalue()
+
+    pipe = {key: value for key, value in tier.controller_pipeline.items()
+            if key not in ("read_pin_sample_ns", "read_pin_source")}
+    baseline = replace(hw, memory=[replace(tier, controller_pipeline=pipe)])
+    burst = tier.dram_timing["organization"]["burst_bytes"]
+    read = {"store": {"operand": LevelTraffic(read_bytes=burst)}}
+    before, after = (
+        next(stage for stage in memory_paths(config, read)[0].stages if stage.name == "store read data")
+        for config in (baseline, hw)
+    )
+    assert (after.delay_s - before.delay_s) * 1e9 == pytest.approx(sample)
+    assert (after.beat_s, after.stream_s) == (before.beat_s, before.stream_s)
+
+    unsupported = deepcopy(data)
+    unsupported["memory"][0].update(bandwidth="640GB/s", lane_rate_gbps=5)
+    unsupported["links"]["bump"]["lane_rate_gbps"] = 5
+    other = hardware_from_dict(unsupported)
+    assert "read_pin_sample_ns" not in other.memory[0].controller_pipeline
+    untimed = deepcopy(data)
+    del untimed["links"]["bump"]["latency_ns"]
+    no_attachment = hardware_from_dict(untimed)
+    assert "read_pin_sample_ns" not in no_attachment.memory[0].controller_pipeline
+
+    unqualified = []
+    explicit_geometry = deepcopy(data)
+    explicit_geometry["memory"][0].update(
+        capacity="14GiB", device_capacity="16GiB",
+        dq_geometry={"selected_bits": 1024, "alternatives_bits": [896, 1024],
+                     "basis": "Active channels of the test stack."},
+    )
+    geometry_hw = hardware_from_dict(explicit_geometry)
+    assert geometry_hw.memory[0].controller_pipeline["read_pin_sample_ns"] == sample
+    for fixture, hop_fields in (
+        (data, {"kind": "serdes"}), (data, {"lane_rate_gbps": 6.4}), (data, {"wires_per_bit": 2}),
+        (explicit_geometry, {"lane_rate_gbps": 6.4}),
+    ):
+        incompatible = deepcopy(fixture)
+        incompatible["links"]["bump"].update(hop_fields)
+        compiled = hardware_from_dict(incompatible)
+        assert compiled.links["bump"].lane_rate_gbps == incompatible["links"]["bump"]["lane_rate_gbps"]
+        assert "read_pin_sample_ns" not in compiled.memory[0].controller_pipeline
+        assert "hbm3_pins" not in compiled.meta["rate_description"]["memory"]["store"]["memory_interface"]
+        unqualified.append((compiled, {}))
+
+    for config, fields in (
+        (other, {}),
+        (no_attachment, {}),
+        *unqualified,
+        (hw, {"read_pin_sample_ns": 1.0}),
+        (hw, {"read_pin_source": "authored delay"}),
+    ):
+        bad_pipe = {**tier.controller_pipeline, **fields}
+        bad = replace(config, memory=[replace(config.memory[0], controller_pipeline=bad_pipe)])
+        with pytest.raises(ValueError, match="timed HBM3 device attachment and its JESD238A speed-bin"):
+            bad.validate()
+
+
 @pytest.mark.parametrize(
     ("section", "field", "value", "path"),
     [("compute", "source", None, "hardware.compute.matrix.shape"),
@@ -271,11 +513,11 @@ def test_unused_transfer_has_zero_incremental_energy(small_model, priced):
     mixed = {"extends": "fabric_hbm", "tiers": [{"name": "sram", "size": None, "regions": None,
                                                "active_banks_per_region": None, "rates": rate}]}
     result = evaluate_config({
-        "pools": {"a": {"hardware": mixed}, "b": {"hardware": "fabric_hbm"}},
+        "pools": {"a": _priced_transfer_pool(mixed), "b": _priced_transfer_pool("fabric_hbm")},
         "stages": [{"name": stage, "pool": pool, "workload": {"model": small_model, "phase": phase, "context": 8},
                     "placement": [{"class": "kv_cache", "level": "sram"}]}
                    for stage, pool, phase in (("prompt", "a", "prefill"), ("generate", "b", "decode"))],
-        "links": {"path": {"attachment": "scaleup_board", "lanes": 4, "lane_gbps": 45, "length_mm": 50,
+        "links": {"path": {"attachment": "test_board_transport", "lanes": 4, "lane_gbps": 45, "length_mm": 50,
                            "price_energy": priced}},
         "transfers": [{"from": "prompt", "to": "generate", "tensor": "kv_cache", "link": "path"}],
         "schedule": {"policy": "pipeline", "requests": {"decode_tokens": 4, "prefill_fraction": 0}},
@@ -289,8 +531,8 @@ def test_unused_transfer_has_zero_incremental_energy(small_model, priced):
     assert "missing_energy" not in transfer
     assert decode["calls_per_request"] == 4 and decode["energy_j_per_request"] > 0
     assert result["results"]["energy_j_per_request"] == decode["energy_j_per_request"]
-    assert result["results"]["tokens_per_j"] is None
-    assert result["results"]["nominal_tokens_per_j"] == 4 / decode["energy_j_per_request"]
+    assert result["results"]["tokens_per_j"] is not None
+    assert result["results"]["tokens_per_j"] == 4 / decode["energy_j_per_request"]
 
 
 def test_mixed_controller_requires_closed_geometry_and_domain():
@@ -316,7 +558,7 @@ def test_separate_logic_dies_have_independently_budgeted_clocked_endpoints():
     inspection = inspect_config({
         "pools": {"producer": {"hardware": mixed}, "consumer": {"hardware": "fabric_hbm"}},
         "stages": [{"name": "prompt", "pool": "producer"}, {"name": "generate", "pool": "consumer"}],
-        "links": {"path": {"attachment": "scaleup_board", "lanes": 4, "lane_gbps": 45, "length_mm": 50}},
+        "links": {"path": {"attachment": "test_board_transport", "lanes": 4, "lane_gbps": 45, "length_mm": 50}},
         "transfers": [{"from": "prompt", "to": "generate", "tensor": "kv_cache", "link": "path"}],
     })
     endpoints = inspection["links"]["path"]["endpoints"]

@@ -4,7 +4,7 @@ import os
 
 import pytest
 
-from noblewoods.cache_stream import Affine, Repeat, Scan, compile_program, count_affine
+from noblewoods.cache_stream import Affine, Repeat, Scan, compile_program, count_affine, scan_bits
 
 
 @pytest.fixture
@@ -54,6 +54,52 @@ def test_symbolic_modulo_sets_and_warm_window():
     for sets, expected in ((1, 1), (2, 0)):
         *_, last = count_affine(program, {"a": 128}, capacity=64, line_bytes=32, sets=sets)
         assert (last.compulsory, last.capacity) == (0, expected)
+
+
+    # Check a non-power-of-two geometry, signed warmup placement, and
+    # scans that cross line boundaries at affine bit and byte offsets.
+    from cache_reference import replay
+
+    extents = {"a": 96, "b": 128, "warm": 96}
+    bases = {"a": 384, "b": 704, "warm": -160}
+    warmup = (Scan("a", Affine(0), 96), Scan("warm", Affine(0), 96))
+    program = (Repeat(3, (
+        scan_bits("b", 242, (121,), 319, write=True),
+        Scan("a", Affine(64, (-17,)), 32),
+    )), Scan("b", Affine(76), 5))
+    for ways in (1, 2):
+        options = dict(capacity=3 * ways * 32, line_bytes=32, sets=3,
+                       allocation_bases=bases, warmup=warmup)
+        assert tuple(count_affine(program, extents, **options)) == replay(program, extents, **options)
+
+
+def test_native_modulo_replay_matches_symbolic_and_physical_counts(monkeypatch):
+    import noblewoods.cache_stream as stream
+    from cache_reference import replay
+
+    extents = {"data": 256, "warm": 64}
+    bases = {"data": 512, "warm": -96}
+    warmup = (Scan("warm", Affine(0), 64), Scan("data", Affine(192), 64))
+    program = (Repeat(3, (
+        Scan("data", Affine(190, (-16,)), 42, write=True),
+        Repeat(4, (scan_bits("data", 111, (13, 127), 277),)),
+        Scan("data", Affine(64, (0,)), 96),
+    )),)
+    options = dict(capacity=3 * 2 * 32, line_bytes=32, sets=3, warmup=warmup,
+                   allocation_bases=bases)
+    expected = replay(program, extents, **options)
+
+    def unexpected_symbolic_call(*args, **kwargs):
+        pytest.fail("the bounded modulo trace must take the native path")
+
+    with monkeypatch.context() as native:
+        native.setattr(stream, "_engine", lambda: "unused")
+        native.setattr(stream, "_count_affine", unexpected_symbolic_call)
+        assert count_affine(program, extents, **options) == expected
+
+    if os.environ.get("NOBLEWOODS_HAYSTACK"):
+        monkeypatch.setattr(stream, "_modulo_counts", lambda *args: None)
+        assert count_affine(program, extents, **options) == expected
 
 
 @pytest.mark.skipif(not os.environ.get("NW_CACHE_REPLAY"), reason="requires the pinned offline replay environment")
@@ -397,10 +443,10 @@ def test_placed_tagged_cache_pays_the_installed_data_branch():
     def rect(x, y, width, height):
         return dict(x_mm=x, y_mm=y, width_mm=width, height_mm=height)
 
-    placement = {"tagged": rect(6, 0, 4, 4), "scratch": rect(0, 5, 2, 2), "backing": rect(2, 5, 3, 2)}
+    placement = {"tagged": rect(6, 0, 4, 4), "scratch": rect(6, 4, 2, 2), "backing": rect(6, 6, 3, 2)}
     declaration["hardware"]["floorplan"] = {"dies": {"compute": {
         "width_mm": 10, "height_mm": 10, "blocks": {
-            "array/0": rect(0, 0, 6, 5), **{f"sram/{name}/0/0": block for name, block in placement.items()},
+            "array/0": rect(0, 0, 6, 10), **{f"sram/{name}/0/0": block for name, block in placement.items()},
         },
     }}}
     result = evaluate_config(declaration, detail=True)
@@ -451,7 +497,8 @@ def test_fixed_plan_reprices_cache_geometry_and_preserves_the_floor():
     from pathlib import Path
 
     from noblewoods.design import _hardware_config, _read_design
-    from noblewoods.fixed_plan import capture_plan
+    from noblewoods.evaluate import evaluate
+    from noblewoods.fixed_plan import ReplayUnavailable, capture_plan
     from noblewoods.ir import Access, Op, Tensor, Workload
     from noblewoods.spec import hardware_from_dict
 
@@ -479,11 +526,15 @@ def test_fixed_plan_reprices_cache_geometry_and_preserves_the_floor():
     tagged = next(tier for tier in short_line["hardware"]["tiers"] if tier.get("kind") == "cache")
     tagged["cache"]["line_bytes"] //= 2
     short_line_hw = hardware_from_dict(_hardware_config(short_line, directory))
-    repriced = plan.replay(short_line_hw, _pricing_only=True)
-    events = repriced.hardware_cache["tagged"]["by_tensor_class"]["weight"]
+    with pytest.raises(ReplayUnavailable, match="clock handoffs"):
+        plan.replay(short_line_hw, _pricing_only=True)
+    short_line_result = evaluate(
+        short_line_hw, workload, pin={"shared": "backing"}, include_latency=True, floor_boundary={}
+    )
+    events = short_line_result.hardware_cache["tagged"]["by_tensor_class"]["weight"]
     assert events["read_requests"] == 8
     assert events["read_hits"] == events["fill_reads"] == 4
-    assert repriced.step_time_s >= repriced.physical_floor["seconds"]
+    assert short_line_result.step_time_s >= short_line_result.physical_floor["seconds"]
 
 
 def test_tagged_route_preserves_copy_staging_and_refuses_a_cache_as_workspace(monkeypatch):

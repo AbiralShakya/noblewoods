@@ -1,0 +1,47 @@
+{
+  "format": "noblewoods.physical_receipt/1",
+  "scope": "NVIDIA A100 80GB SXM",
+  "procedure": "Convert the exact module SKU's published HBM rating to bytes per second for the shared read/write ceiling.",
+  "producer": {
+    "path": "data/provenance/nvidia-commercial/a100/ratio.py",
+    "sha256": "05a323bf5f639d9ac17892d9814ad9fd20c2e6dbd5614109cca7374761865497",
+    "entrypoint": "scaled_ratio"
+  },
+  "inputs": {
+    "value": {
+      "path": "data/provenance/nvidia-commercial/a100/inputs.txt",
+      "sha256": "2496181def2b019ddcb71fd6dedfcb065e191ee1ca734bf60f0ba9904069a995",
+      "selector": "/a100_hbm/gb_s"
+    },
+    "factor": {
+      "path": "data/provenance/nvidia-commercial/a100/inputs.txt",
+      "sha256": "2496181def2b019ddcb71fd6dedfcb065e191ee1ca734bf60f0ba9904069a995",
+      "selector": "/units/giga"
+    },
+    "scale": {
+      "path": "data/provenance/nvidia-commercial/a100/inputs.txt",
+      "sha256": "2496181def2b019ddcb71fd6dedfcb065e191ee1ca734bf60f0ba9904069a995",
+      "selector": "/units/one"
+    },
+    "divisor": {
+      "path": "data/provenance/nvidia-commercial/a100/inputs.txt",
+      "sha256": "2496181def2b019ddcb71fd6dedfcb065e191ee1ca734bf60f0ba9904069a995",
+      "selector": "/units/one"
+    }
+  },
+  "output": {
+    "path": "data/provenance/nvidia-commercial/a100/a100-ceiling-value.txt",
+    "sha256": "fa9e3c4617b6b4e425c9e4e9866c35c2409e680532602278f01158d22416cae9"
+  },
+  "tools": [
+    {
+      "name": "CPython",
+      "version": "3.13.18",
+      "license": "PSF License",
+      "identity": {
+        "path": "data/provenance/nvidia-commercial/a100/python-identity.txt",
+        "sha256": "c42938e1fb6c6c41b0a05311d07c974d4a460751053c8d5341c069142f7c3938"
+      }
+    }
+  ]
+}

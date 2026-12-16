@@ -10,6 +10,7 @@ from silicon.links import PDN_SUBLATTICE_MAX, PDN_SUBLATTICE_MIN, cell_ir_drop, 
 from silicon.tech import load_tech
 
 INDUCTANCE_PATH = "package.inductance_ph"
+JOINT_TRANSPORT_GAP = "routed transport needs a joint endpoint load and supplied-die map"
 _FIELD = "hardware.power_delivery"
 # Metric prefix conversions. A square millimeter contains one million square micrometers.
 _UM2_PER_MM2 = 1e6
@@ -204,17 +205,25 @@ def peak_grid_drop_v(delivery, load_w):
 
 
 class PlacedGrid:
-    """Use existing host block areas for grid heat on each modeled rank."""
+    """Use existing host block areas for grid heat on each modeled rank.
 
-    def __init__(self, delivery, targets):
+    transport_w is an upper bound on transport power each rank's supplied die draws outside the placed map,
+    such as serving adapters and routed pipeline endpoints. Grid loss is convex in load, so adding the bound
+    to every rank and every grid overstates the loss.
+    """
+
+    def __init__(self, delivery, targets, transport_w=0.0):
         self.delivery = delivery
+        self.transport_w = transport_w
         self.weights = {}
         for rank, areas in targets[f"host:{delivery['die']}"].items():
             total = math.fsum(areas.values())
             self.weights[rank] = {block: area / total for block, area in areas.items()}
 
-    def loads(self, power):
-        return {rank: math.fsum(power.get(block, 0.0) for block in blocks) for rank, blocks in self.weights.items()}
+    def loads(self, power, *, transport=True):
+        extra = self.transport_w if transport else 0.0
+        return {rank: math.fsum(power.get(block, 0.0) for block in blocks) + extra
+                for rank, blocks in self.weights.items()}
 
     def __call__(self, power):
         losses = {rank: grid_loss_w(self.delivery, load) for rank, load in self.loads(power).items()}
@@ -225,7 +234,7 @@ class PlacedGrid:
                 for rank, blocks in self.weights.items() for block, share in blocks.items()}
 
     def summarize(self, total, extra, dynamic):
-        watts = self.loads(extra)
+        watts = self.loads(extra, transport=False)
         load = self.loads({block: total[block] - extra.get(block, 0.0) for block in total})
         dynamic_w = self.loads(dynamic)
         return {rank: {"grid_loss_w": value,
@@ -245,7 +254,7 @@ class ScheduledGrid:
         self.grid = grid
         load_visits = []
         for start, duration, energy in visits:
-            loads = grid.loads(energy)
+            loads = grid.loads(energy, transport=False)
             loads["board"] = math.fsum(energy.values()) / active if active else 0.0
             load_visits.append((start, duration, loads))
         self.phases = list(power_phases(span, load_visits))

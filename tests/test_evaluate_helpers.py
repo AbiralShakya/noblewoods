@@ -170,6 +170,101 @@ TILE_THERMAL: Dict[str, Any] = {} if HOTSPOT else {"backends": {"thermal": "w_pe
 TILE_THERMAL_CLI: List[str] = [] if HOTSPOT else ["--backend", "thermal=w_per_mm2"]
 
 
+# The H100 preset declares its L2 staging reservation unpublished, so an evaluation of the
+# bare preset is refused and names memory.hbm.staging_buffer_bytes.l2. Tests of other behaviour
+# assert a reservation through the general asserted-input mechanism.
+H100_TEST_STAGING: Dict[str, Any] = {"asserted": {"memory.hbm.staging_buffer_bytes.l2": {
+    "value": "4KiB", "source": "Test fixture: asserted L2 transfer buffer", "scope": "memory.hbm"}}}
+
+
+# fabric_hbm characterizes only the paired analog idle of its KR4 lanes, so the complete PHY
+# standby is a declared gap and thermal and board power stay unchecked. Tests of limit decisions
+# declare a complete-PHY standby for the fixture.
+FABRIC_TEST_KR4_STANDBY: Dict[str, Any] = {"system": {"between": {"endpoint_characterization": {
+    "leakage_w_per_lane": {"value": 0.02, "basis": "complete_phy_idle",
+                           "source": "Test fixture: declared complete KR4 PHY standby",
+                           "scope": "One direction and one paired TX/RX lane."}}}}}
+
+
+def without_gathers(wl: Workload) -> Workload:
+    """``wl`` without its indexed gathers, for tiers whose indexed service is a declared gap."""
+    from dataclasses import replace
+
+    return replace(wl, ops=[op for op in wl.ops if op.kind != "gather"])
+
+
+def fabric_test_hbm_circuit(dq: bool = False) -> Dict[str, Any]:
+    """A synthetic HBM circuit assertion for fabric tests whose assertions need DRAM array energy.
+
+    ``dq``: also price the DQ lanes, for a tier whose attachment has no clocked DQ characterization.
+    """
+    from test_dram_energy_paths import _reference_dram_circuit
+
+    circuit = {key: value for key, value in _reference_dram_circuit().items() if dq or key != "dq"}
+    return {"asserted": {"memory.hbm.dram_circuit": {
+        "scope": "memory.hbm", "value": circuit, "source": "Synthetic HBM circuit fixture."}}}
+
+
+def characterized_fabric(hardware: Dict[str, Any], *, dq: bool = False) -> Dict[str, Any]:
+    """A fabric hardware mapping with the fixture HBM circuit and, on a board network, KR4 standby.
+
+    For tests whose subject needs complete energy and power coverage.
+    """
+    out = copy.deepcopy(hardware)
+    out["asserted"] = {**out.get("asserted", {}), **fabric_test_hbm_circuit(dq)["asserted"]}
+    system = out.setdefault("system", {})
+    if "between" not in system or system["between"] is not None:
+        between = system.setdefault("between", {}) or {}
+        characterization = between.setdefault("endpoint_characterization", {})
+        characterization.update(copy.deepcopy(
+            FABRIC_TEST_KR4_STANDBY["system"]["between"]["endpoint_characterization"]))
+        system["between"] = between
+    return out
+
+
+def h100_test_hw() -> HardwareSpec:
+    """The H100 preset with the test fixture's asserted L2 staging reservation."""
+    from noblewoods.run import load_hw
+
+    return load_hw("nvidia_h100_sxm", patch=H100_TEST_STAGING)
+
+
 def tile_opts(name: str) -> Dict[str, Any]:
     """evaluate() options for preset ``name``: TILE_THERMAL for the tile presets, else none."""
     return dict(TILE_THERMAL) if name.startswith("tile_45nm") else {}
+
+
+def _git_timeout(*_args, **_kwargs):
+    import subprocess
+    raise subprocess.TimeoutExpired("git", 10)
+
+
+def test_git_guard_waits_out_an_overloaded_host_only(monkeypatch, tmp_path):
+    import os
+    import subprocess
+
+    import pytest
+
+    from noblewoods import evaluate as ev
+
+    calls = []
+
+    def slow_then_answer(*args, **kwargs):
+        calls.append(args)
+        if len(calls) == 1:
+            _git_timeout()
+        return subprocess.CompletedProcess(args, 0, stdout="abc\n")
+
+    monkeypatch.setattr(ev.subprocess, "run", slow_then_answer)
+    monkeypatch.setattr(os, "getloadavg", lambda: (10_000.0, 0.0, 0.0))
+    assert ev._git(tmp_path, "rev-parse", "HEAD") == "abc"
+    assert len(calls) == 2
+    monkeypatch.setattr(ev.subprocess, "run", _git_timeout)
+    monkeypatch.setattr(os, "getloadavg", lambda: (0.0, 0.0, 0.0))
+    with pytest.raises(TimeoutError, match=r"git rev-parse did not answer within the 10 s host hang guard \(one-minute load 0"):
+        ev.git_info(tmp_path)
+    ticks = iter(range(0, 1000, 30))
+    monkeypatch.setattr(ev.time, "monotonic", lambda: next(ticks))
+    monkeypatch.setattr(os, "getloadavg", lambda: (10_000.0, 0.0, 0.0))
+    with pytest.raises(TimeoutError, match="host hang guard"):
+        ev._git(tmp_path, "status", "--porcelain")

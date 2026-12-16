@@ -232,6 +232,22 @@ def rename_program(program, names):
                  else replace(node, tensor=names.get(node.tensor, node.tensor)) for node in program)
 
 
+def _allocation_offsets(extents, line_bytes, sets, gap, bases):
+    offsets = {}
+    total = 0
+    for name, size in extents.items():
+        _check_budget()
+        base = total if bases is None else bases[name]
+        if sets > 1:
+            # Compact disjoint allocations while preserving each line's set.
+            # This also places synthetic warmup ranges at nonnegative offsets.
+            base = total + ((base - total) // line_bytes % sets) * line_bytes
+        offsets[name] = base
+        padded = -(-size // line_bytes) * line_bytes
+        total = max(total, base + padded + gap * line_bytes)
+    return offsets, total
+
+
 def compile_program(program, extents, line_bytes, *, linear_address_space=False,
                     sets=1, warmup=(), allocation_gap_lines=0, allocation_bases=None):
     """Lower the mapper's line-coalesced scans to one annotated C SCoP.
@@ -242,17 +258,14 @@ def compile_program(program, extents, line_bytes, *, linear_address_space=False,
     program orders independent modulo sets outside their original
     reference order. No line can recur in a different set's subsequence.
     """
-    offsets = {}
+    linear_address_space = linear_address_space or sets > 1
+    offsets, total = _allocation_offsets(extents, line_bytes, sets, allocation_gap_lines, allocation_bases)
+    arrays = {name: f"a{index}" for index, name in enumerate(offsets)}
     code = ["void accesses(void) {", "  unsigned char sink = 0;"]
-    total = 0
-    for name, size in extents.items():
-        _check_budget()
-        base = total if allocation_bases is None else allocation_bases[name]
-        offsets[name] = (f"a{len(offsets)}", base)
-        padded = -(-size // line_bytes) * line_bytes
-        if not linear_address_space:
-            code.append(f"  unsigned char {offsets[name][0]}[{padded}];")
-        total = max(total, base + padded + allocation_gap_lines * line_bytes)
+    if not linear_address_space:
+        for name, size in extents.items():
+            padded = -(-size // line_bytes) * line_bytes
+            code.append(f"  unsigned char {arrays[name]}[{padded}];")
     if linear_address_space:
         code.append(f"  unsigned char address_space[{total}];")
     code.append("#pragma scop")
@@ -275,24 +288,30 @@ def compile_program(program, extents, line_bytes, *, linear_address_space=False,
             units_per_byte = BITS_PER_BYTE if node.bits else 1
             _scan_domain(node, limits, extents, units_per_byte)
             start = node.start.expression(indices)
-            array, address_base = offsets[node.tensor]
+            array, address_base = arrays[node.tensor], offsets[node.tensor]
             base = 0
             if linear_address_space:
                 array = "address_space"
                 base = address_base
             line_units = line_bytes * units_per_byte
-            first = f"(({start}) / {line_units})"
-            last = f"((({start}) + {node.nbytes - 1}) / {line_units})"
-            code.append(f"{indent}for (long q = {first}; q <= {last}; ++q) {{")
-            address = f"{array}[{base} + q * {line_bytes}]"
             if sets > 1:
-                residue = address_base // line_bytes % sets
-                code.append(f"{indent}  if (({residue} + q) % {sets} == cache_set) {{")
+                # The physical line is q * sets + cache_set. Solve the scan's
+                # first and last line inequalities for q, using nonnegative
+                # dividends so C division implements floor exactly.
+                base_line = base // line_bytes
+                period = line_units * sets
+                shift = f"({base_line + sets} - cache_set) * {line_units}"
+                first = f"((({start}) + {shift} - {line_units}) / {period})"
+                stop = f"((({start}) + {node.nbytes - 1} + {shift}) / {period})"
+                address = f"{array}[(q * {sets} + cache_set) * {line_bytes}]"
+                code.append(f"{indent}for (long q = {first}; q < {stop}; ++q) {{")
+            else:
+                first = f"(({start}) / {line_units})"
+                last = f"((({start}) + {node.nbytes - 1}) / {line_units})"
+                address = f"{array}[{base} + q * {line_bytes}]"
+                code.append(f"{indent}for (long q = {first}; q <= {last}; ++q) {{")
             references.append(Reference(len(code) + 1, node.tensor, node.write, repeats * node.useful_bytes, is_warmup))
-            code.append(indent + ("    " if sets > 1 else "  ")
-                        + (f"{address} = 0;" if node.write else f"sink = {address};"))
-            if sets > 1:
-                code.append(f"{indent}  }}")
+            code.append(indent + "  " + (f"{address} = 0;" if node.write else f"sink = {address};"))
             code.append(f"{indent}}}")
 
     emit(warmup, (), (), 1, True)
@@ -345,14 +364,83 @@ def _count_affine(path, code, capacity, line_bytes, guard_s):
     return tuple(rows)
 
 
+def _modulo_counts(program, warmup, extents, line_bytes, sets, ways, gap, bases):
+    # These are host work and memory limits for choosing between two exact
+    # counters. Symbolic analysis remains available for larger traces.
+    max_replay_bytes = 32 * 1024**2
+    max_replay_work = 2**29
+    offsets, total = _allocation_offsets(extents, line_bytes, sets, gap, bases)
+    lines = total // line_bytes
+    if ways <= 0 or gap < 0 or total >= 2**60 or (lines + 7) // 8 + 8 * sets * ways > max_replay_bytes:
+        return None
+
+    work = 0
+    instructions = []
+    scan_count = 0
+
+    def emit(nodes, limits, trips):
+        nonlocal scan_count, work
+        for node in nodes:
+            _check_budget()
+            if isinstance(node, Repeat):
+                enter = len(instructions)
+                instructions.append((1, node.count))
+                emit(node.body, (*limits, node.count), trips * node.count)
+                if len(instructions) == enter + 1:
+                    instructions.pop()
+                else:
+                    instructions.append((2, 0, enter + 1))
+                continue
+            units = line_bytes * (BITS_PER_BYTE if node.bits else 1)
+            # A scan can cross one more line than its aligned span.
+            work += trips * (1 + -(-(node.nbytes - 1) // units)) * (ways + 1)
+            strides = tuple(stride if count > 1 else 0
+                            for stride, count in zip(node.start.coefficients, limits))
+            instructions.append((0, scan_count, offsets[node.tensor] // line_bytes,
+                                 units, node.start.constant, node.nbytes, *strides))
+            scan_count += 1
+
+    emit(warmup, (), 1)
+    emit(program, (), 1)
+    if work > max_replay_work or not instructions:
+        return None
+
+    from noblewoods.cache_replay import replay_modulo
+
+    return replay_modulo(tuple(instructions), lines, sets, ways, scan_count)
+
+
+def _replayable_program(nodes):
+    program = []
+    for node in nodes:
+        _check_budget()
+        if isinstance(node, Repeat):
+            if type(node.count) is not int or node.count <= 0:
+                raise ValueError("cache repeat count must be a positive integer")
+            node = replace(node, body=_replayable_program(node.body))
+        program.append(node)
+    return tuple(program)
+
+
 def count_affine(program, extents, *, capacity, line_bytes, sets=1, warmup=(), allocation_gap_lines=0,
                  allocation_bases=None):
     engine = _engine()
     if engine is None:
         return ()
+    if sets > 1:
+        # Both lowerings must see the same stream, including generator bodies.
+        warmup = _replayable_program(warmup)
+        program = _replayable_program(program)
     code, references = compile_program(program, extents, line_bytes, sets=sets, warmup=warmup,
                                        allocation_gap_lines=allocation_gap_lines, allocation_bases=allocation_bases)
     projected = _admit(len(references), (code, capacity // sets, line_bytes))
+    if sets > 1:
+        counts = _modulo_counts(program, warmup, extents, line_bytes, sets, capacity // sets // line_bytes,
+                                allocation_gap_lines, allocation_bases)
+        if counts is not None:
+            return tuple(Demand(ref.tensor, ref.write, int(requests), int(cold), int(replaced), ref.useful_bytes)
+                         for ref, (requests, cold, replaced) in zip(references, counts, strict=True)
+                         if not ref.warmup)
     expected = {ref.source_line: ref for ref in references}
     results = []
     for source_line, verb, requests, cold, capacity_misses in _count_affine(

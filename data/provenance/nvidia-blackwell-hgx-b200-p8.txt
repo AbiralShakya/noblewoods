@@ -1,0 +1,3 @@
+Table Technical Specifications (page 8, NVIDIA HGX B200 column)
+GPU Memory | Bandwidth 186 GB HBM3E | 8 TB/s 186 GB HBM3E | 8 TB/s 180 GB HBM3E | 7.7 TB/s
+Max Thermal Design Power (TDP) Configurable up to 1,200 W Configurable up to 1,200 W Configurable up to 1,000 W

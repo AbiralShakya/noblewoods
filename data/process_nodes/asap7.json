@@ -392,7 +392,7 @@
           8.2
         ],
         "environment_comparison": {
-          "scope": "Same M7 pitch, length, terminal loads, vias and opposite-switch convention. FasterCap uses 32 nm wires with filled adjacent planes. OpenRCX uses unshielded minimum-width 33 nm LEF wires.",
+          "scope": "Same M7 pitch, length, terminal loads, vias and opposite-switch convention. FasterCap uses 32 nm wires with filled adjacent planes. OpenRCX uses unshielded 32 nm LEF wires.",
           "points": [
             {
               "length_um": 10,

@@ -50,6 +50,8 @@ def normalize_overrides(overrides):
     for path, value in overrides.items():
         parent, _, key = path.rpartition(".")
         name = SYSTEM_FIELDS.get(key) if parent == "system" or parent.startswith("system.") else None
+        if parent == "floorplan.package" and key == "ranks":
+            name = "chips"
         field = f"{parent}.{name}" if name else path
         if field in fields:
             raise ValueError(f"{field}: specify only one override")

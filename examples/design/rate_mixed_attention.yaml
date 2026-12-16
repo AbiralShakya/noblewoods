@@ -3,6 +3,8 @@ hardware:
   name: Declared compute with characterized banked SRAM
   source: One FreePDK45 die with a declared clocked matrix group, element units and OpenRAM banks.
   classification: exploratory
+  # One clock is physical here: the only die is the logic die, the matrix group and element units
+  # run at 0.5 GHz and the on-die SRAM port is clocked by the logic clock, so nothing crosses a clock.
   clock_domains: {mode: shared}
   timing_pipeline: compact
   logic:
@@ -20,20 +22,59 @@ hardware:
         fold_pipelining: pipelined
         operand_ingress_bytes_per_s: 64GB/s
         area_mm2: 100
+        energy_pj_per_mac: {bf16: 10.89}
+        stationary_write_energy_pj: {bf16: 5.27}
+        leakage_w: 0.423
         assertion: Allocate eight identical banks, each taking four rows of sixteen two-byte operands per cycle at 0.5 GHz.
+        evidence:
+          energy_pj_per_mac.bf16:
+            kind: default_assumption
+            source_class: local_characterization
+            basis: >-
+              Routed Nangate45 BF16 multiply with FP32 accumulate processing element, 4x4 array with
+              recorded activity: 10.89 pJ per MAC including clock and pipeline registers.
+            scope: Per useful MAC at the characterized supply. Energy per MAC is held fixed at the 0.5 GHz allocation.
+          stationary_write_energy_pj.bf16:
+            kind: default_assumption
+            source_class: local_characterization
+            basis: >-
+              Routed Nangate45 BF16 4x4 array with recorded activity: reloading stationary weights adds 5.27 pJ
+              per processing element per weight load over stationary operation.
+            scope: Per stationary weight written. Broadcast delivery wiring outside the array is not included.
+          leakage_w:
+            kind: default_assumption
+            source_class: local_characterization
+            basis: 2048 processing elements at the characterized 206.6 uW each at 25 °C, 0.423 W.
+            scope: Eight 16x16 banks. Temperature scaling of leakage is outside this estimate.
       - name: elements
         kind: vector
         count: 8
         freq_ghz: 0.5
         vector_rates: {mul: 4, compare: 4, add: 4, exp: 0.015625, reduce: 4, div: 4, convert: 4}
         area_mm2: 20
+        energy_pj_per_vector_op: {mul: 22.78, compare: 8.42, add: 21.96, exp: 195.2, reduce: 21.96, div: 112.2, convert: 7.56}
+        leakage_w: 0.0182
         assertion: Budget one four-issue element unit per bank in the same clock domain.
         evidence:
+          energy_pj_per_vector_op:
+            kind: default_assumption
+            source_class: local_characterization
+            basis: >-
+              Per-instruction dynamic energy of a routed Nangate45 four-lane FP32 FPnew vector bank:
+              add and reduce 21.96 pJ, mul 22.78 pJ, compare 8.42 pJ, FP32-to-BF16 convert 7.56 pJ and
+              iterative divide 112.2 pJ. Exponential is the seven-FMA plus one-multiply polynomial recipe,
+              7 x 24.64 + 22.78 = 195.2 pJ.
+            scope: Per element operation, independent of the issue clock at the characterized supply.
+          leakage_w:
+            kind: default_assumption
+            source_class: local_characterization
+            basis: Eight four-lane banks at the characterized 2.27 mW each at 25 °C, 0.0182 W.
+            scope: Eight element units. Temperature scaling of leakage is outside this estimate.
           vector_rates.exp:
             kind: default_assumption
             source_class: design_budget
             basis: Budget one exponential result per bank every 64 cycles.
-            scope: Per bank per logic clock. The arithmetic circuit and its energy are unspecified.
+            scope: Per bank per logic clock. Energy uses the polynomial recipe stated for energy_pj_per_vector_op.
   dies:
     - name: logic
       role: logic

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 import math
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from noblewoods.ir import Op
 from noblewoods.mappers.base import (CALIBRATED, MATRIX_KINDS, UNVALIDATED, EvaluationError, LevelTraffic, MappingResult, declared_traffic, weight_load_pj,
@@ -25,12 +25,14 @@ class IdealMapper:
         cyc, by_class = ideal_cycles(op, unit)
         if unit.direct_rate and unit.kind in MATRIX_KINDS:
             notes = []
-            elapsed = max(cyc, operand_ingress_cycles(op, unit, notes))
+            input_bytes = sum(operand_bytes(a) for a in op.accesses)
+            elapsed = max(cyc, operand_ingress_cycles(op, unit, notes, nbytes=input_bytes))
             return MappingResult(cycles=elapsed, utilization=cyc / elapsed if elapsed else 0.0,
-                                 accesses=declared_traffic(op, home_levels), cycles_by_class=by_class,
+                                 accesses=declared_traffic(op, home_levels, hw), cycles_by_class=by_class,
+                                 array_cycles=cyc, operand_ingress_bytes=input_bytes,
                                  notes=notes, validation=UNVALIDATED, model="Direct MAC rate and operand intake")
         return MappingResult(cycles=cyc, utilization=cyc / cyc if cyc else 0.0,
-                             accesses=declared_traffic(op, home_levels), cycles_by_class=by_class,
+                             accesses=declared_traffic(op, home_levels, hw), cycles_by_class=by_class,
                              validation=UNVALIDATED, model="ideal: peak rate (upper bound)")
 
 
@@ -76,7 +78,7 @@ class AnalyticMapper:
         self.reuse_traffic = bool(reuse_traffic)
 
     def map(self, op, unit, hw, home_levels):
-        acc = declared_traffic(op, home_levels)
+        acc = declared_traffic(op, home_levels, hw)
         if not (op.kind == "matmul" and unit.kind in MATRIX_KINDS):
             cyc, by_class = vector_cycles(op, unit)
             return MappingResult(cycles=cyc, utilization=cyc / cyc if cyc else 0.0, accesses=acc,
@@ -87,16 +89,19 @@ class AnalyticMapper:
         if n:
             notes.append(n)
         ideal = ideal_matrix_cycles(op, unit)
+        input_bytes = sum(operand_bytes(a) for a in op.accesses)
         if not (op.m and op.n and op.k):
             notes.append("matmul has no GEMM shape (m,n,k); analytic mapper used the peak rate")
-            cycles = max(ideal, operand_ingress_cycles(op, unit, notes))
+            cycles = max(ideal, operand_ingress_cycles(op, unit, notes, nbytes=input_bytes))
             return MappingResult(cycles=cycles, utilization=ideal / cycles if cycles else 0.0, accesses=acc, notes=notes,
-                                 validation=UNVALIDATED, model="analytic without shape: peak rate", array_cycles=ideal)
+                                 validation=UNVALIDATED, model="analytic without shape: peak rate", array_cycles=ideal,
+                                 operand_ingress_bytes=input_bytes)
         load_pj = float()
         edges = None
 
         missing_energy = []
         frac = computed_fraction(op)            # masked GEMM (causal attention): only that share is computed
+        group_ingress = None
         if unit.kind == "systolic":
             cycles, extra, tile_loads, edges = self._systolic(op, unit, hw, home_levels, notes)
             if frac is not None:
@@ -125,11 +130,19 @@ class AnalyticMapper:
                          timing["waves"] * (frac or 1.0),
                          "asserted (user)" if unit.cta_issue_cycles is not None or unit.cta_drain_cycles is not None
                          else "priced proxy")
+            elif unit.work_group:
+                cycles, group_ingress, input_bytes, edges = self._group_tiled(op, unit, input_bytes, notes)
+                cycles, group_ingress = cycles * (frac or 1.0), group_ingress * (frac or 1.0)
+                input_bytes *= frac or 1.0
+                edges = (edges[0] * (frac or 1.0), edges[1] * (frac or 1.0), edges[2])
             else:
                 cycles = self._tensor_core(op, unit) * (frac or 1.0)
-            model = ("analytic tensor-core: MMA-tile and wave quantization, back-to-back issue; "
+            model = ("analytic tensor-core: work-group tile, tile and group-wave quantization, operand re-reads "
+                     "per tile at the input port" if unit.work_group and not unit.gemm_tiling else
+                     "analytic tensor-core: MMA-tile and wave quantization, back-to-back issue; "
                      "compulsory traffic only (no thread-block tile in the spec)")
-        ingress_cycles = operand_ingress_cycles(op, unit, notes)
+        ingress_cycles = (operand_ingress_cycles(op, unit, notes, nbytes=input_bytes)
+                          if group_ingress is None else group_ingress)
         if ingress_cycles > cycles:
             notes.append("matrix input port takes longer than the array cycle model")
         array_cycles = cycles
@@ -137,6 +150,7 @@ class AnalyticMapper:
         return MappingResult(cycles=cycles, stall_cycles=cycles - ideal,
                              utilization=ideal / cycles if cycles else 0.0, accesses=acc, notes=notes,
                              validation=UNVALIDATED, model=model, extra_energy_pj=load_pj, array_cycles=array_cycles,
+                             operand_ingress_bytes=input_bytes,
                              pipeline_edges=edges, missing_energy=tuple(missing_energy))
 
     def _systolic(self, op: Op, unit: ComputeUnit, hw, home_levels, notes: List[str]):
@@ -193,7 +207,7 @@ class AnalyticMapper:
             rounds, s = math.ceil(total / U), stream
         else:
             rounds, s = 1, math.ceil(stream / (U // total))
-        fill = unit.array_edge_cycles((R - 1) + (C - 1))
+        fill = unit.fill_drain_cycles(op.compute_fmt)
         mode = unit.fold_pipelining
         if mode == "none":
             cycles = rounds * (s + fill + load)
@@ -287,6 +301,69 @@ class AnalyticMapper:
 
 
     @staticmethod
+    def _group_tiled(op: Op, unit: ComputeUnit, compulsory: float,
+                     notes: List[str]) -> Tuple[float, float, float, Tuple[float, float, str]]:
+        """Compute cycles, input port cycles and bytes, and pipeline edges on work-group tiles.
+
+        A group of ``units`` matrix units computes one Tm x Tn output tile (power-of-two multiples
+        of the unit's MMA shape) whose partial sums fit ``accumulator_bytes``; its MMA tiles spread
+        over the group's units. Tiles of M x N x count issue in waves over count / units groups, so
+        a small or ragged matrix pays its padded tile and its fractional last wave. Each group's tile in
+        a wave also pays one array fill/drain edge (ComputeUnit.array_edge_cycles:
+        pipeline_fill_drain_cycles, else m + n + k - 2 of the unit shape, an ASSUMED systolic fill/drain:
+        no published tensor-core pipeline depth), so more, smaller tiles cost more issue. Each tile streams
+        its A row panel and B column panel, so A is read once per tile column and B once per tile
+        row at operand_ingress_bytes_per_s (when stated). The tile minimizing max(compute, port)
+        is chosen; ties go to the larger tile."""
+        from noblewoods.ir import FORMAT_BITS
+
+        if len(unit.shape) < 3:
+            raise EvaluationError(f"tensor_core unit {unit.name!r} needs shape [m, n, k]")
+        m, n, k = (int(x) for x in unit.shape[:3])
+        mma_cycles = n * k / unit.macs_per_pe_per_cycle[op.compute_fmt]
+        units = int(unit.work_group["units"])
+        groups = unit.count // units
+        acc_fmt = unit.accumulator_fmt.get(op.compute_fmt, op.compute_fmt)
+        tile_elements = float(unit.work_group["accumulator_bytes"]) * 8.0 / FORMAT_BITS[acc_fmt]
+        rows, cols, depth, batch = int(op.m), int(op.n), int(op.k), max(int(op.count), 1)
+        element = FORMAT_BITS[op.compute_fmt] / 8.0
+        ingress = unit.operand_ingress(op.compute_fmt)
+        clock = unit.freq_ghz * 1e9
+        k_steps = math.ceil(depth / k)
+        edge = float(unit.array_edge_cycles(m + n + k - 2))   # assumed systolic fill/drain (spec.TENSOR_CORE_EDGE_BASIS)
+        best = None
+        a = 1
+        while m * a * n <= tile_elements:
+            b = 1
+            while m * a * n * b <= tile_elements:
+                tm, tn = m * a, n * b
+                tile_rows, tile_cols = math.ceil(rows / tm), math.ceil(cols / tn)
+                tiles = tile_rows * tile_cols * batch
+                waves = math.ceil(tiles / groups)
+                compute = waves * (math.ceil(a * b / units) * k_steps * mma_cycles + edge)
+                port_bytes = compulsory + batch * depth * element * (rows * (tile_cols - 1) + cols * (tile_rows - 1))
+                port = port_bytes * clock / ingress if ingress else 0.0
+                key = (max(compute, port), -tm * tn)
+                if best is None or key < best[0]:
+                    best = (key, tm, tn, tiles, waves, compute, port, port_bytes)
+                if tn >= cols:
+                    break
+                b *= 2
+            if m * a >= rows:
+                break
+            a *= 2
+        if best is None:
+            raise EvaluationError(f"{unit.name}.work_group.accumulator_bytes holds less than one {m}x{n} "
+                                  f"{acc_fmt} MMA tile")
+        _, tm, tn, tiles, waves, compute, port, port_bytes = best
+        last = (tiles - (waves - 1) * groups) / groups
+        notes.append(f"work-group tile {tm}x{tn}: {tiles} tiles in {waves} waves over {groups} groups "
+                     f"(last wave {last:.3g} occupied)" +
+                     f"; {edge:g}-cycle edge per tile wave" +
+                     (f"; input port {port_bytes:g} B with per-tile re-reads" if ingress else ""))
+        return compute, port, port_bytes, (edge * waves, float(waves), unit.array_edge_basis)
+
+    @staticmethod
     def _cta_tiled(op: Op, unit: ComputeUnit) -> float:
         """Cycles at the unit's clock of the compute part of noblewoods.derivations.gemm_tiling's
         cuBLAS-like tile choice (tile and wave quantization, occupancy, per-CTA prologue and
@@ -343,7 +420,7 @@ class CalibratedMapper:
         eta = float(unit.efficiency[key])
         if eta <= 0:
             raise EvaluationError(f"efficiency[{key!r}] on {unit.name!r} must be > 0")
-        acc = declared_traffic(op, home_levels)
+        acc = declared_traffic(op, home_levels, hw)
         cyc, by_class = ideal_cycles(op, unit)
         f_hz = unit.freq_ghz * 1e9
         t_ideal = max([cyc / f_hz] + list(transfer_times(hw, acc, 1.0).values()))

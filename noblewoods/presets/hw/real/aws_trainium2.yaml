@@ -44,6 +44,8 @@ compute:
     #   TensorE (S2 lists "cFP8, FP16, BF16, TF32, and FP32 inputs"). Structured sparsity (S2: "up to
     #   316 TFLOPS" per core) is not modelled.
     macs_per_pe_per_cycle: {fp8_e4m3: 2, fp8_e5m2: 2, bf16: 1, fp16: 1, tf32: 1, fp32: 0.25}
+    # S17, Data types: NeuronCore-v3 Tensor Engine accumulates internally in FP32.
+    accumulator_fmt: {bf16: fp32, fp16: fp32, fp32: fp32, fp8_e4m3: fp32, fp8_e5m2: fp32, tf32: fp32}
     # Q[S5 Tensor Engine]: "LoadStationary (short for LS): This instruction loads the stationary from SBUF and caches it in internal storage of TensorE"
     # Q[S5 Tensor Engine]: "MultiplyMoving (short for MM): This instruction loads the moving from SBUF and multiplies moving across the pre-loaded stationary matrix"
     # Q[S4 Double FP8 Matmul Performance]: "The LoadStationary instruction loads the stationary tensor (K/2=128, 2, M=128) into TensorE"
@@ -59,7 +61,7 @@ compute:
     # Q[S5 Vector Engine Performance Consideration]: "we need to add a static instruction overhead of 100 engine cycles to the above execution cost estimate."
     # Q[S4 Descriptor Generation Engine]: "Each DGE-based DMA instruction takes about 600 ns to execute on NeuronCore-v3."
     launch_overhead_us: null   # REQUIRED-UNKNOWN: AWS publishes no per-kernel launch/dispatch cost for NeuronCore-v3 engines
-    source: "S4 (Table 4 clock and data path, 128x128 PE grid, double-rate FP8, per-core TFLOPS); S5 (systolic array, stationary/moving dataflow, background LoadStationary, FP32 cost, parallel engines); S1/S2 (8 cores per chip)"
+    source: "S4 (Table 4 clock and data path, 128x128 PE grid, double-rate FP8, per-core TFLOPS); S5 (systolic array, stationary/moving dataflow, background LoadStationary, FP32 cost, parallel engines); S1/S2 (8 cores per chip); S17 (Data types, FP32 accumulation)"
     assumptions:
       macs_per_pe_per_cycle: "fp32 = 1/4 of the BF16 rate: S4 gives 20 FP32 and 79 BF16 dense TFLOPS per NeuronCore-v3 (ratio 0.253) and S5 states the roughly 4x FP32 cost only for NeuronCore-v2; the exact ratio moves FP32 matmul time by about 1%. Replace with AWS's NeuronCore-v3 FP32 matmul instruction cost when published."
       concurrent_with: "S5 states that the four engines run independent instruction streams in parallel for NeuronCore-v2; S4 calls the NeuronCore-v3 engine arrangement similar to NeuronCore-v2 and lifts two SBUF/PSUM access restrictions, without restating engine concurrency. Replace with AWS's NeuronCore-v3 statement when published."
@@ -72,6 +74,7 @@ compute:
     count: 8
     # Q[S4 Table 4]: "Vector ... 512 BF16/FP16 input/output; 256 input/output for other data types ... 0.96"
     freq_ghz: 0.96
+    energy_pj_per_flop: null   # REQUIRED-UNKNOWN: AWS publishes neither chip power nor energy per operation
     # Q[S4 Vector Engine]: "NeuronCore-v3 Vector Engine delivers a total of 1.0 TFLOPS of FP32 computations"
     # Q[S2 Vector Engine]: "Vector Engines are highly parallelized, and deliver a total of 1 TFLOPS of FP32 computations."
     # DERIVED: 1.0e12 FLOP/s / 0.96e9 cycle/s = 1041.67 FP32 FLOP/cycle per engine. AWS does not say
@@ -107,7 +110,6 @@ compute:
     # Q[S4 Data Movement Updates]: "Both VectorE and ScalarE can access PSUM at full bandwidth in parallel, as long as their accesses do not collide on the same PSUM bank."
     concurrent_with: [tensor_engine, scalar_engine]
     launch_overhead_us: null   # REQUIRED-UNKNOWN: AWS publishes no per-kernel launch/dispatch cost (S5's 100-cycle figure is a per-instruction overhead, see tensor_engine)
-    energy_pj_per_flop: null   # REQUIRED-UNKNOWN: AWS (Annapurna Labs) publishes no energy per operation
     source: "S4 (Table 4 clock and data path; 1.0 TFLOPS FP32; performance-mode lifts); S2; S5 (128 lanes, cost model, parallel engines)"
     assumptions:
       flops_per_cycle: "1041.67 FP32 FLOP/cycle is AWS's 1.0 TFLOPS FP32 figure divided by the 0.96 GHz clock; AWS does not say how it counts FLOPs (the data path moves 256 FP32 or 512 BF16/FP16 elements per cycle). Vector op classes use vector_rates instead. Replace with AWS's FLOP counting rule or a measured FP32 FLOP rate on Trn2."
@@ -149,10 +151,43 @@ compute:
       vector_rates: "exp and rsqrt run on ScalarE at its one-input activation rate, 128 element-ops per cycle, from S5's N-cycle cost model (which S5 says carries over to ScalarE) and the 128-element data path of S4 Table 4. S5 names Gelu, Sqrt and the softmax exponential as ScalarE functions but not rsqrt, which gets the same activation rate; S5 gives no per-function cost (it says only that the scale and bias options do not change an activation's cost). Replace with per-function ScalarE cycle counts from the nki.isa.activation reference or a Trn2 profile."
       concurrent_with: "S5 states that the four engines run independent instruction streams in parallel for NeuronCore-v2; S4 lets VectorE and ScalarE access PSUM in parallel on NeuronCore-v3 but does not restate engine concurrency. Replace with AWS's NeuronCore-v3 statement when published."
 
+  - name: gpsimd
+    kind: vector
+    count: 8
+    freq_ghz: 1.2
+    energy_pj_per_flop: null   # REQUIRED-UNKNOWN: AWS publishes neither chip power nor energy per operation
+    # GpSimd generates descriptors from the dynamic indices in SBUF; the DMA
+    # engines then transfer the selected HBM rows (S15-S16).
+    executes: [gather]
+    # AWS S5, GpSimd Engine: 128 parallel 32-bit lanes on NeuronCore-v2.
+    # https://awsdocs-neuron.readthedocs-hosted.com/en/latest/nki/guides/architecture/trainium_inferentia2_arch.html#gpsimd-engine
+    # Width-based scenario for NeuronCore-v3: one FP32 addition per lane per cycle.
+    flops_per_cycle: 128
+    source: "S1 (eight NeuronCores); S2 (one GpSimd engine per core); S4 (Table 4 clock); S15-S16 (indirect DMA)"
+
 memory:
-  # SBUF (28 MiB per core, 224 MiB per chip) and PSUM (2 MiB per core) are not modelled: their
-  # bandwidth is not stated in the text of any source (see meta.omitted).
+  # The documented SBUF and PSUM capacities are per NeuronCore. Their array service rates are unpublished.
+  - name: psum
+    capacity: 2MiB
+    energy_pj_per_bit: null
+    scope: per_unit
+    technology: sram
+    location: on_die
+    holds: [psum]
+    source: "S4 (NeuronCore-v3 capacity and Tensor Engine datapath); S17 (local accumulator destination)"
+  - name: sbuf
+    capacity: 28MiB
+    energy_pj_per_bit: null
+    scope: per_unit
+    technology: sram
+    location: on_die
+    holds: [input, weight, output]
+    staged_through: []
+    source: "S4 (NeuronCore-v3 capacity and Tensor Engine datapath); S5 (HBM DMA and Tensor Engine operand residency)"
   - name: hbm
+    staged_through: [sbuf]
+    # S17, Memory types: Tensor Engine accumulates into on-chip PSUM.
+    holds: [input, weight, output]
     # Q[S1 Trainium2 chip components]: "96 GiB of device memory with 2.9 TB/sec of bandwidth."
     # Q[S4]: "4 HBM stacks with a total device memory capacity of 96GiB and bandwidth of 3TB/s."
     # Q[S3 Trn2 instance specifications]: "Device Memory (GiB) ... 96 ... 1,536"
@@ -167,33 +202,48 @@ memory:
     # Cross-checks, not inputs: per-core DMA and per-stack figures from AWS's NKI/profiling guides:
     # Q[S14]: "TRN2 23 B/ns 16 368 GB/s"   (DMA bandwidth per engine, engines per NeuronCore, aggregate per NeuronCore)
     # Q[S13 Stage 2]: "hbm_ddr_bandwidth 716 GB/s Memory floor at LNC=2. Peak for one HBM stack, shared across both cores."
-    # DERIVED check: 8 cores x 368 GB/s = 2.94 TB/s; 4 stacks x 716 GB/s = 2.86 TB/s; both within 2% of 2.9 TB/s
+    # Four stacks × 716 GB/s = 2.864 TB/s, which rounds to the published 2.9 TB/s.
+    # The separate DMA engine ceiling is 8 × 368 GB/s = 2.944 TB/s.
     bandwidth: 2.9TB/s
-    energy_pj_per_bit: null           # REQUIRED-UNKNOWN: AWS does not publish HBM access energy
     scope: per_chip
     # HBM stacks sit in the package beside the compute silicon (S4 "4 HBM stacks"); AWS does not
     # describe the interposer/bridge.
     location: package_25d
-    access_granularity_bytes: null    # REQUIRED-UNKNOWN: AWS does not document the HBM access/burst granularity
-    random_access_efficiency: null    # REQUIRED-UNKNOWN: not published
+    # Native data payload for one HBM3 pseudo-channel command, excluding ECC.
+    # AWS S7 identifies HBM3: https://aws.amazon.com/ec2/instance-types/trn2/
+    # JEDEC JESD238A §3.1.2 and Table 4: 32 data bits × 8 beats / 8 bits per byte = 32 B.
+    # https://studylib.net/doc/27298996/jesd238a
     # Context only (a utilization claim and a DMA statement, not a published measured HBM streaming bandwidth):
     # Q[S8]: "A single Trainium2 chip delivers up to 1.3 petaflops of dense FP8 compute and up to 5.2 petaflops of sparse FP8 compute, and can drive 95% utilization of memory bandwidth thanks to automated reordering of the HBM queue."
     # Q[S4 HBM2SBUF DMA transpose]: "DMA transpose on Trainium2 can achieve up to 90% DMA throughput utilization given hardware-friendly tensor access patterns, compared to up to 100% throughput utilization for a DMA copy."
-    # No measured HBM copy bandwidth is published for Trainium2 (S8's 95% is a claim with no access pattern or
-    # method; S4's "up to 100%" is DMA throughput). From this repo's memory backend for the matching standard
-    # (contract option for HBM levels without a published measurement): the cross-GPU measured HBM streaming-read
-    # fraction of noblewoods.derivations.dram_efficiency (measured variant, read fraction 1.0); see `source`.
-    stream_efficiency: 0.8988
+    stream_efficiency: 0.888
     # Q[S7]: "Trn2 instances have a total of 1.5 TB HBM3 with 46 terabytes per second (TBps) of memory bandwidth"
     technology: hbm3
-    # staged_through: [] (direct): HBM is the nearest level in this file (SBUF is omitted, meta.omitted);
-    # on the chip the engines read SBUF/PSUM only and DMA moves HBM data into SBUF:
-    # Q[S5 Tensor Engine]: "TensorE must read input matrices from SBUF and write output matrices to PSUM."
-    staged_through: []
-    source: "S1 (capacity, bandwidth); S3, S4, S8 (same figures); S7 (HBM3); stream_efficiency: noblewoods.derivations.dram_efficiency.measured_stream(1.0) = 0.8988, the mean measured HBM streaming-read fraction of peak over the GPUs measured (A100-SXM4 BabelStream Dot 0.856, H200 read 0.942; data/derivations/dram_measured_bandwidth.yaml); leave-one-GPU-out error over 13 measured points on A100, H100 and H200: mean 5.8%, max 10.0%. It replaces the H200 HBM3E copy fraction 0.828646 (one chip's copy, read fraction 0.5) as the stand-in for a read stream on this chip's undocumented controller"
+    source: "S1 (capacity, bandwidth); S3, S4, S8 (same figures); S7 (HBM3); S17 (matmul accumulation destination)"
+    evidence:
+      capacity:
+        kind: published
+        source:
+          document: https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/about-neuron/arch/neuron-hardware/trainium2.html
+          location: "Trainium2 chip components, 96 GiB of device memory per chip"
+      bandwidth:
+        kind: published
+        source:
+          document: https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/about-neuron/arch/neuron-hardware/trainium2.html
+          location: "Trainium2 chip components, 2.9 TB/sec rated device memory bandwidth per chip"
+      stream_efficiency:
+        kind: derived
+        source:
+          document: https://github.com/tonyhuangai2026/trn2-bench/tree/89d825103166b2dd2e80eceb418ad98e20cc70bc/report.md#2-hbm-bandwidth
+          location: "§2(a), concurrent DMA copy, 64 logical ranks on trn2.48xlarge"
+        inputs:
+          - "41.2 TB/s measured aggregate HBM traffic counting reads and writes, 1 GB copied per rank"
+          - "16 chips per Trn2 instance, AWS Trn2 Architecture: https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/about-neuron/arch/neuron-hardware/trn2-arch.html"
+          - "2.9 TB/s rated per chip, AWS Trainium2 chip components: https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/about-neuron/arch/neuron-hardware/trainium2.html"
+          - "41.2e12 B/s / (16 × 2.9e12 B/s) = 0.887931…, rounded to 0.888"
+        scope: "Observed streaming fraction for balanced DMA-copy traffic across one instance. Rates use decimal TB/s and the measured numerator counts both directions. Read-only and write-only fractions are unmeasured."
     assumptions:
       location: "package_25d because S4 lists 4 HBM stacks in the Trainium2 device, and HBM stacks are mounted beside the logic on an interposer or bridge; AWS does not describe the package. Replace with AWS's package description when published."
-      staged_through: "HBM is the only level here because no NeuronCore-v3 SBUF bandwidth is published; on the chip, engines read only SBUF and PSUM and DMA engines move HBM data into SBUF (S5), so the SBUF staging hop's energy and bandwidth are not charged. Replace with staged_through: [sbuf] once an SBUF level with a sourced bandwidth is added."
 
 links: {}
 
@@ -202,13 +252,13 @@ package:
   # 2.5d is inferred from the in-package HBM stacks (HBM is mounted beside the logic on an
   # interposer or bridge); AWS publishes no package description, die count or die area.
   kind: 2.5d
-  area_mm2: null   # REQUIRED-UNKNOWN: AWS does not publish the Trainium2 die area or die count
+  area_mm2: 6343.75  # S18 slide 13: 87.5 mm × 72.5 mm Trainium2 package outline
   static_power_w: null   # REQUIRED-UNKNOWN: AWS publishes no Trainium2 idle/static power (nor a TDP)
   # Q[S4]: "20 CC-Cores for collective communication."
   # Q[S1 Trainium2 chip components]: "16 CC-Cores orchestrate collective communication among Trainium2 chips within and across instances."
   # Q[S1 Data movement table]: "CC Cores 6 16"   (columns: Trainium | Trainium2)
   layout: "8 NeuronCore-v3, 4 HBM stacks, 128 DMA engines, 20 CC-Cores (S4; S1 says 16), 4 NeuronLink-v3 (S4 device diagram); die count/arrangement not published"
-  source: "S4 (device diagram list)"
+  source: "S4 (device diagram list); S18 (slide 13, AI Package Examples, AWS Trainium2 package dimensions)"
   assumptions:
     kind: "2.5d because S4 lists 4 HBM stacks in the Trainium2 device and HBM stacks sit beside the logic on an interposer or bridge; AWS publishes no package description, die count or die area. Replace with AWS's package description when published."
 
@@ -233,23 +283,21 @@ system:
     dims: [4, 4]
     # Q[S4]: "4 NeuronLink-v3 for device-to-device collective communication."
     links_per_chip: 4
-    # link_bandwidth_bytes_per_s is null (REQUIRED-UNKNOWN, alternatives in meta.omitted): AWS gives a
-    # per-chip total without saying whether it is per direction or the sum of both directions, and
-    # labels the same figures in two different units:
-    # Q[S3 Trn2 instance specifications]: "Intra-instance NeuronLink-v3 bandwidth (GiB/sec/chip) Not applicable 1,024 1,024"   (columns: trn2.3xlarge | trn2.48xlarge / trn2u.48xlarge | Trn2 UltraServer)
-    # Q[S3 Trn2 instance specifications]: "Inter-instance NeuronLink-v3 bandwidth (GiB/sec/chip) Not applicable Not applicable 256"
-    # Q[S1 Interconnect table]: "Trainium Trainium2 Improvement factor Inter-chip Interconnect (GB/sec/chip) 384 1280"   (columns: Trainium | Trainium2)
-    # Q[S1 Trainium2 chip components]: "NeuronLink-v3 for chip-to-chip interconnect provides 1.28 TB/sec bandwidth per chip."
-    #   S3 labels 1,024 + 256 = 1,280 in GiB/s; S1 labels the same 1,280 total GB/s and writes
-    #   1.28 TB/sec (1,280 GiB/s would be 1.374 TB/s), so the unit is uncertain as well as the direction.
-    # For the next generation AWS does state the direction convention (not stated for Trn2):
-    # Q[S12]: "All NeuronLink-v4 bandwidth numbers on this page are the sum of both directions."
-    link_bandwidth_bytes_per_s: null   # REQUIRED-UNKNOWN: per-link, per-direction bandwidth not stated (see comments above and meta.omitted)
-    energy_pj_per_bit: null   # REQUIRED-UNKNOWN: not published
-    latency_us: null          # REQUIRED-UNKNOWN: no per-hop NeuronLink-v3 latency is published
+    # Q[S1]: "Inter-chip Interconnect (GB/sec/chip) ... 1,280"
+    # Q[S3]: "Inter-instance NeuronLink-v3 bandwidth" 256 (UltraServer only); intra-instance 1,024 per chip
+    # DERIVED: (1,280 - 256) GB/s per chip / 4 links / 2 directions (S12 sum-of-both convention) = 128 GB/s
+    link_bandwidth: 128GB/s
+    # Effective cross-chip small-collective increment, including synchronization.
+    # trn2-bench §4: 32 B BF16 all-reduce at 16 ranks (4 chips) vs 4 ranks
+    # (1 chip): 8.2 µs - 7.4 µs = 0.8 µs.
+    # https://github.com/tonyhuangai2026/trn2-bench/tree/89d825103166b2dd2e80eceb418ad98e20cc70bc/report.md#4-collective-communication-nccom-test-bf16-single-node-neuronlink
+    latency_us: 0.8
+    energy_pj_per_bit: null   # REQUIRED-UNKNOWN: not published by AWS (declared under unpublished)
+    idle_w_per_port: null   # REQUIRED-UNKNOWN: not published by AWS (declared under unpublished)
     source: "S3 (16 chips, 4x4 2D torus, 1,024 GiB/s/chip intra-instance); S4 (4 NeuronLink-v3); S1; S8; S12 (Trn3 convention, context only)"
     assumptions:
-      links_per_chip: "4 is the count of NeuronLink-v3 per device in S4; reading each as one link to one of the 4 neighbours of the 4x4 2D torus is my interpretation, since AWS does not describe the wiring, and an UltraServer's extra ring between instances (S3) is not accounted for by these 4. Replace with AWS's per-port link count and wiring when published."
+      links_per_chip: "AWS S4 gives four NeuronLink-v3 links per device for device-to-device collectives. Replace with the per-dimension link count if AWS documents the torus wiring."
+      link_bandwidth: "AWS S1 labels the per-chip inter-chip figure 1,280 GB/s and S3 assigns 256 of it to the UltraServer inter-instance ring, leaving 1,024 GB/s per chip across the four intra-instance NeuronLink-v3 links (S4). AWS states its Trn3 NeuronLink-v4 figures are the sum of both directions (S12); reading Trn2 the same way gives 1,024 / 4 / 2 = 128 GB/s per link per direction. Under S3's GiB label the same reading gives 137.4 GB/s, and a per-direction reading doubles it. Replace with an AWS statement of the Trn2 NeuronLink-v3 direction convention and unit."
 
 fusion:
   # Q[S10]: "This document is relevant for: Trn2, Trn3"
@@ -265,7 +313,131 @@ fusion:
   assumptions:
     patterns: "attn because AWS's NKI Library ships a fused Attention CTE kernel for Trn2 (S10) that computes QK, exp and PV in one pipelined kernel sized to fit in SBUF; a model gets it only when its framework path calls the NKI attention kernels. Replace with none for a workload compiled without NKI attention kernels."
 
+unpublished:
+  compute.tensor_engine.leakage_w:
+    source: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
+    scope: "Trainium2 NeuronCore-v3 tensor engine, eight per chip. AWS publishes engine data paths and clocks without chip power, idle power or engine leakage."
+  compute.vector_engine.leakage_w:
+    source: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
+    scope: "Trainium2 NeuronCore-v3 vector engine, eight per chip. AWS publishes engine data paths and clocks without chip power, idle power or engine leakage."
+  compute.scalar_engine.leakage_w:
+    source: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
+    scope: "Trainium2 NeuronCore-v3 scalar engine, eight per chip. AWS publishes engine data paths and clocks without chip power, idle power or engine leakage."
+  compute.gpsimd.leakage_w:
+    source: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
+    scope: "Trainium2 NeuronCore-v3 gpsimd, eight per chip. AWS publishes engine data paths and clocks without chip power, idle power or engine leakage."
+  compute.tensor_engine.energy_pj_per_mac.bf16:
+    source: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
+    scope: "Trainium2 Tensor Engine bf16 MAC energy. AWS publishes the 128x128 array and per-format throughput without chip power or energy per operation."
+  compute.tensor_engine.weight_load_pj_per_pe.bf16:
+    source: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
+    scope: "Trainium2 Tensor Engine bf16 stationary load energy per PE. AWS publishes LoadStationary behaviour without its energy."
+  compute.tensor_engine.energy_pj_per_mac.fp16:
+    source: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
+    scope: "Trainium2 Tensor Engine fp16 MAC energy. AWS publishes the 128x128 array and per-format throughput without chip power or energy per operation."
+  compute.tensor_engine.weight_load_pj_per_pe.fp16:
+    source: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
+    scope: "Trainium2 Tensor Engine fp16 stationary load energy per PE. AWS publishes LoadStationary behaviour without its energy."
+  compute.tensor_engine.energy_pj_per_mac.fp32:
+    source: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
+    scope: "Trainium2 Tensor Engine fp32 MAC energy. AWS publishes the 128x128 array and per-format throughput without chip power or energy per operation."
+  compute.tensor_engine.weight_load_pj_per_pe.fp32:
+    source: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
+    scope: "Trainium2 Tensor Engine fp32 stationary load energy per PE. AWS publishes LoadStationary behaviour without its energy."
+  compute.tensor_engine.energy_pj_per_mac.fp8_e4m3:
+    source: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
+    scope: "Trainium2 Tensor Engine fp8_e4m3 MAC energy. AWS publishes the 128x128 array and per-format throughput without chip power or energy per operation."
+  compute.tensor_engine.weight_load_pj_per_pe.fp8_e4m3:
+    source: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
+    scope: "Trainium2 Tensor Engine fp8_e4m3 stationary load energy per PE. AWS publishes LoadStationary behaviour without its energy."
+  compute.tensor_engine.energy_pj_per_mac.fp8_e5m2:
+    source: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
+    scope: "Trainium2 Tensor Engine fp8_e5m2 MAC energy. AWS publishes the 128x128 array and per-format throughput without chip power or energy per operation."
+  compute.tensor_engine.weight_load_pj_per_pe.fp8_e5m2:
+    source: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
+    scope: "Trainium2 Tensor Engine fp8_e5m2 stationary load energy per PE. AWS publishes LoadStationary behaviour without its energy."
+  compute.tensor_engine.energy_pj_per_mac.tf32:
+    source: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
+    scope: "Trainium2 Tensor Engine tf32 MAC energy. AWS publishes the 128x128 array and per-format throughput without chip power or energy per operation."
+  compute.tensor_engine.weight_load_pj_per_pe.tf32:
+    source: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
+    scope: "Trainium2 Tensor Engine tf32 stationary load energy per PE. AWS publishes LoadStationary behaviour without its energy."
+  compute.vector_engine.energy_pj_per_vector_op.compare:
+    source: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
+    scope: "Trainium2 vector engine compare energy per element. AWS publishes engine rates without chip power or energy per operation."
+  compute.vector_engine.energy_pj_per_vector_op.convert:
+    source: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
+    scope: "Trainium2 vector engine convert energy per element. AWS publishes engine rates without chip power or energy per operation."
+  compute.vector_engine.energy_pj_per_vector_op.div:
+    source: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
+    scope: "Trainium2 vector engine div energy per element. AWS publishes engine rates without chip power or energy per operation."
+  compute.vector_engine.energy_pj_per_vector_op.rotate:
+    source: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
+    scope: "Trainium2 vector engine rotate energy per element. AWS publishes engine rates without chip power or energy per operation."
+  compute.scalar_engine.energy_pj_per_vector_op.exp:
+    source: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
+    scope: "Trainium2 scalar engine exp energy per element. AWS publishes engine rates without chip power or energy per operation."
+  compute.scalar_engine.energy_pj_per_vector_op.rsqrt:
+    source: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
+    scope: "Trainium2 scalar engine rsqrt energy per element. AWS publishes engine rates without chip power or energy per operation."
+  system.interconnect.energy_pj_per_bit:
+    source: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/about-neuron/arch/neuron-hardware/trn2-arch.html"
+    scope: "Trainium2 NeuronLink-v3 device-to-device transfer energy per bit. AWS publishes link count and bandwidth without link energy."
+  system.interconnect.idle_w_per_port:
+    source: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/about-neuron/arch/neuron-hardware/trn2-arch.html"
+    scope: "Trainium2 NeuronLink-v3 idle power per link port. AWS publishes link count and bandwidth without idle power."
+  memory.hbm.energy_pj_per_bit:
+    source: "https://aws.amazon.com/ec2/instance-types/trn2/"
+    scope: "Trainium2. Incremental installed HBM3 read energy per DQ bit. AWS publishes HBM3 capacity and bandwidth."
+  memory.hbm.leakage_w:
+    source: "https://aws.amazon.com/ec2/instance-types/trn2/"
+    scope: "Trainium2. Installed HBM3 stack standby power per Trainium2 chip. AWS publishes HBM3 capacity and bandwidth."
+  memory.hbm.latency_ns:
+    source: "https://aws.amazon.com/ec2/instance-types/trn2/"
+    scope: "Trainium2. Installed HBM3 row-hit read first-data latency. AWS publishes HBM3 capacity and bandwidth."
+  memory.hbm.write_latency_ns:
+    source: "https://aws.amazon.com/ec2/instance-types/trn2/"
+    scope: "Trainium2. Installed HBM3 row-hit write data-start latency. AWS publishes HBM3 capacity and bandwidth."
+  package.installed_cost:
+    source: "https://aws.amazon.com/ec2/instance-types/trn2/"
+    scope: "Trainium2 hardware in the Trn2 instance. AWS offers EC2 usage pricing without publishing an installed Trainium2 hardware acquisition price."
+  memory.hbm.access_granularity_bytes:
+    row_bytes: [4, 2048, 4096]
+    source: https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html
+    scope: "Trainium2 NeuronCore indexed HBM service for 4-byte sampling reads and 2,048- and 4,096-byte embedding rows: controller-side request granule"
+  memory.hbm.random_access_efficiency:
+    row_bytes: [4, 2048, 4096]
+    source: https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html
+    scope: "Trainium2 NeuronCore indexed HBM service for 4-byte sampling reads and 2,048- and 4,096-byte embedding rows: sustained indexed HBM service relative to the installed supply ceiling"
+  memory.hbm.indexed_read_issue_ns:
+    row_bytes: [4, 2048, 4096]
+    source: https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html
+    scope: "Trainium2 NeuronCore indexed HBM service for 4-byte sampling reads and 2,048- and 4,096-byte embedding rows: issued indexed-read interval at workload concurrency"
+  memory.hbm.controller_pipeline:
+    row_bytes: [4, 2048, 4096]
+    source: https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html
+    scope: "Trainium2 NeuronCore indexed HBM service for 4-byte sampling reads and 2,048- and 4,096-byte embedding rows: request framing, stages and return service for the indexed workload"
+  memory.hbm.indexed_consumer_intake:
+    row_bytes: [4, 2048, 4096]
+    source: https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html
+    scope: "Trainium2 NeuronCore indexed HBM service for 4-byte sampling reads and 2,048- and 4,096-byte embedding rows: delivery through SBUF to the consuming compute engine at workload concurrency"
+  memory.psum.bandwidth_bytes_per_s:
+    source: https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html
+    scope: "Trainium2 NeuronCore installed PSUM array bandwidth by access direction"
+  memory.sbuf.bandwidth_bytes_per_s:
+    source: https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html
+    scope: "Trainium2 NeuronCore installed SBUF array bandwidth by access direction"
+
 meta:
+  installed_hbm:
+    stack_count: 4
+    stack_count_source: "AWS Trainium2 chip components; private per-stack topology unspecified"
+    published_peak_bytes_per_s_per_stack: 716000000000
+    chip_rating_resolution_bytes_per_s: 100000000000  # S1 publishes the per-chip rating to 0.1 TB/s.
+    per_stack_rate_source: "AWS Neuron Profile Analysis vLLM Neuron Developer Guide, Stage 2, LNC=2 peak for one stack"
+  residency:
+    # Keep tensor backing in HBM. SBUF stages DMA transfers and PSUM holds native workspace.
+    auto_classes: {sbuf: [], psum: []}
   vendor: AWS (Annapurna Labs)
   chip: "Trainium2"
   process: null   # REQUIRED-UNKNOWN: AWS does not publish the process node in S1-S14
@@ -333,11 +505,21 @@ meta:
     S14: {title: "AWS Neuron documentation (NKI): DMA Bandwidth Guide (cross-check only)", kind: programming_guide,
           url: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/deep-dives/nki-dma-bandwidth-guide.html",
           retrieved: "2026-12-12", sha256: "c2232d805e4e30036a7f2a464d126518816067801f49dd7cc4d76038db02a967"}
+    S15: {title: "AWS NKI nki.isa.dma_copy, Indirect addressing", kind: isa_guide,
+          url: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/api/generated/nki.isa.dma_copy.html",
+          retrieved: "2026-12-14", sha256: "5a084ea3622425df267f8f31e8041c054481df2c543669e178acba3998232a61"}
+    S16: {title: "AWS NKI Dynamic DMA Descriptor Generation", kind: programming_guide,
+          url: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/deep-dives/nki-dge.html",
+          retrieved: "2026-12-14", sha256: "dc08da39b0577399e96c7db2257be7bf7ac4e3115a25c6bbe2d925c4a2ca5448"}
+    S17: {title: "AWS NKI nki.isa.nc_matmul, Data types", kind: isa_guide,
+          url: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/api/generated/nki.isa.nc_matmul.html",
+          retrieved: "2026-12-14", sha256: "0d47383e8a823394a9d4bedf11b8d8ff15b51b246eefd72029f2e178a4bf480d"}
+    S18: {title: "E. Jan Vardaman, TechSearch International: AI Technology and the Markets", kind: conference_presentation,
+          url: "https://eps.ieee.org/wp-content/uploads/2025/11/Oct_8_Vardaman_.pdf#page=13",
+          retrieved: "2026-12-15", sha256: "f90abd2b0cf02f382c4e406a4df7d960316e276c3ac20be0face970090418a5a"}
   omitted:
-    - {what: "SBUF level (state buffer)", why: "capacity is published (S4: 'NeuronCore-v3 SBUF capacity is 28MiB (or, 128 partitions of 224KiB)'; S1: 224 MiB per chip) but no NeuronCore-v3 SBUF bandwidth is stated in text. S5 gives only the NeuronCore-v2 figure (128 elements/cycle at 1.4 GHz per read/write interface). A memory-hierarchy figure in S4 (image nki-trn2-arch-5-1.png) labels SBUF '~25 MB, ~10 TB/sec' and PSUM '~2 MB, ~10 TB/sec' (approximate, image only, and its '~50 GB' HBM label does not match Trn2): not used. Every engine reads SBUF (S5), so without this level HBM traffic is not charged the SBUF staging hop (see memory hbm assumptions.staged_through). REQUIRED-UNKNOWN"}
-    - {what: "PSUM level (partial-sum buffer)", why: "capacity is published (S4: 'PSUM capacity remains the same at 2MiB' per NeuronCore-v3, 16 MiB per chip) but not its bandwidth. REQUIRED-UNKNOWN"}
-    - {what: "system.interconnect.link_bandwidth_bytes_per_s (one link, one direction; set to null)", why: "no Trn2 source says whether the NeuronLink-v3 per-chip figure is per direction or the sum of both directions, and AWS labels it in two units. S3: 'Intra-instance NeuronLink-v3 bandwidth (GiB/sec/chip)' 1,024, plus 256 'Inter-instance' in an UltraServer; S1 labels the same 1,280 total 'Inter-chip Interconnect (GB/sec/chip)' and '1.28 TB/sec' (1,280 GiB/s would be 1.374 TB/s); S8: '1 TB/second'. Per-direction alternatives for the 16-chip torus: under S3's GiB label, 1,024 GiB/s = 1,099.5 GB/s if the figure is per direction, or 512 GiB/s = 549.8 GB/s if it is the sum of both; under S1's GB label, 1,024 GB/s or 512 GB/s. AWS's Trn3 page states its NeuronLink-v4 figures are 'the sum of both directions' (S12); if that convention also holds for Trn2, the value is 549.8 or 512 GB/s. Per link (the 1,024 total / links_per_chip 4): 274.9 or 137.4 GB/s under the GiB label, 256 or 128 GB/s under the GB label. REQUIRED-UNKNOWN"}
-    - {what: "GpSimd engine as a compute unit", why: "S2: 'eight fully-programmable 512-bit wide vector processors' per core, S4 Table 4: 1.2 GHz, S5: '128 parallel compute lanes for 32-bit computation data types', but no FLOP or op rate is published (S5: 'there is no rule-of-thumb to estimate execution cost of a GpSimdE instruction')"}
+    - what: "SBUF-indexed indirect DMA service"
+      why: "S15-S16 specify the descriptor path. GpSimd descriptor issue, indexed HBM command service, and DMA-to-SBUF intake are unspecified."
     - {what: "published per-class vector rates", why: "AWS publishes engine data-path widths (S4 Table 4), a per-instruction cost model (S5) and performance-mode lifts (S4), not a rate per op class; the vector_rates in this file are derived from those with the class-to-instruction mapping in each unit's assumptions.vector_rates"}
     - {what: "process node, die count, die area, TDP", why: "not published in any AWS source used (S1-S14); third-party figures exist but are not used. REQUIRED-UNKNOWN"}
     - {what: "per-unit and per-level energies, leakage, link energy, latencies", why: "not published by AWS"}

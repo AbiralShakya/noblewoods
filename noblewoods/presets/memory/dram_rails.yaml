@@ -1,0 +1,32 @@
+ddr4:
+  rails_v: {VDD: 1.2, VDDQ: 1.2, VPP: 2.5}
+  source: "JEDEC JESD79-4 Table 63, Recommended DC Operating Conditions. https://www.jedec.org/document_search?search_api_views_fulltext=JESD79-4"
+ddr5:
+  rails_v: {VDD: 1.1, VDDQ: 1.1, VPP: 1.8}
+  source: "JEDEC JESD79-5B Table 198, DC Operating Conditions. https://www.jedec.org/document_search?search_api_views_fulltext=JESD79-5B"
+lpddr4:
+  rails_v: {VDD1: 1.8, VDD2: 1.1, VDDQ: 1.1}
+  source: "JEDEC JESD209-4B Table 98, Recommended DC Operating Conditions. https://www.jedec.org/document_search?search_api_views_fulltext=JESD209-4B"
+lpddr4x:
+  rails_v: {VDD1: 1.8, VDD2: 1.1, VDDQ: 0.6}
+  source: "JEDEC JESD209-4-1 Table 13, Recommended DC Operating Conditions. https://www.jedec.org/document_search?search_api_views_fulltext=JESD209-4-1"
+lpddr5: &lpddr5
+  rails_v: {VDD1: 1.8, VDD2H: 1.05, VDD2L: 1.05, VDDQ: 0.5}
+  source: "JEDEC JESD209-5C §4.1.1 and Table 408, single VDD2 supply and normal VDDQ, DVFSC and DVFSQ disabled. https://www.jedec.org/document_search?search_api_views_fulltext=JESD209-5C"
+lpddr5x: *lpddr5
+hbm2: &hbm2
+  rails_v: {VDDC: 1.2, VDDQ: 1.2, VPP: 2.5}
+  source: "JEDEC JESD235C Table 49, Recommended DC Operating Condition. https://www.jedec.org/document_search?search_api_views_fulltext=JESD235C"
+hbm2e: *hbm2
+hbm3: &hbm3
+  rails_v: {VDDC: 1.1, VDDQ: 1.1, VDDQL: 0.4, VPP: 1.8}
+  source: "JEDEC JESD238A Table 70, Recommended DC Operating Condition. https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
+hbm3e: *hbm3
+hbm4:
+  required_rails: [VDDC, VDDQ, VDDQL, VPP]
+  source: "JEDEC JESD270-4A Table 84, DC Operating Conditions. Declare the installed voltage option. https://www.jedec.org/document_search?search_api_views_fulltext=JESD270-4A"
+gddr6:
+  rail_options_v:
+    - {VDD: 1.25, VDDQ: 1.25, VPP: 1.8}
+    - {VDD: 1.35, VDDQ: 1.35, VPP: 1.8}
+  source: "JEDEC JESD250D Table 62, DC Operating Conditions. Declare the installed POD125 or POD135 voltage option. https://www.jedec.org/document_search?search_api_views_fulltext=JESD250D"

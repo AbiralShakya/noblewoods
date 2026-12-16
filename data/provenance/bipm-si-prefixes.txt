@@ -1,0 +1,5 @@
+Table 7. SI prefixes
+pico: factor 1e-12
+nano: factor 1e-09
+micro: factor 1e-06
+giga: factor 1000000000.0

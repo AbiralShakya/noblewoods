@@ -2,10 +2,14 @@ name: streamed addition across an SRAM service switch
 hardware:
   - ref: fabric_hbm
     patch:
+      # Held on one clock as the roofline control that the README and tests/test_marginal_value.py
+      # describe: the call uses only the logic die's vector unit and on-die SRAM ports, and the
+      # HBM stacks fabric_hbm installs stay idle. With independent domains this call runs at
+      # 10,458 tokens/s with eight ports; the clock crossing on that SRAM path is still open.
       clock_domains: {mode: shared}
 models: [../design/marginal_switch.json]
 sweep:
-  tiers.sram.active_banks_per_region: [8, 9, 10]
+  tiers.sram.active_banks_per_region: [1, 2, 3, 4, 5]
 options:
   marginal: true
   include_latency: false

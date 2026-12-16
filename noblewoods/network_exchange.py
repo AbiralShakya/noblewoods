@@ -47,7 +47,8 @@ class PackageExchange:
     def _interface(self, name, topology, ports):
         link = self.links[name]
         return Interconnect(topology=topology, link=name, links_per_chip=ports,
-                            link_bandwidth_bytes_per_s=link.bandwidth_bytes_per_s,
+                            link_bandwidth_bytes_per_s=link.bandwidth_bytes_per_s, ethernet=link.ethernet,
+                            endpoint_bytes_per_s=link.endpoint_bytes_per_s,
                             energy_pj_per_bit=link.energy_pj_per_bit, latency_us=link.latency_ns * NS / US)
 
     def switch_id(self, level, resource):

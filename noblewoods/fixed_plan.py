@@ -121,14 +121,14 @@ class ProductPlan:
     observations: list | None = None
 
     def replay(self, *, hardware=None, links=None, view="policy_resolved", observations=None,
-               recompile=False, reuse_evaluations=False, _pricing_only=False):
-        """Replay the product call with replacements keyed by its hardware scopes."""
+               recompile=False, reuse_evaluations=False, reprice_unchanged=False, _pricing_only=False):
+        """Replay captured work, optionally evaluating calls whose inputs are unchanged."""
         _check_view(view)
-        if reuse_evaluations and (hardware or links or recompile or view != "policy_resolved"):
+        if reuse_evaluations and (hardware or links or recompile or reprice_unchanged or view != "policy_resolved"):
             raise ValueError("reuse_evaluations requires unchanged hardware, links and policy")
         state = _ProductUse(self, view, iter(self.evaluations), hardware or {}, links or {},
                             observations=observations, pricing_only=_pricing_only, recompile=recompile,
-                            reuse_evaluations=reuse_evaluations)
+                            reuse_evaluations=reuse_evaluations, reprice_unchanged=reprice_unchanged)
         token = _active.set(state)
         try:
             result = self.call(*self.args, **self.kwargs)
@@ -152,6 +152,7 @@ class _ProductUse:
     pricing_only: bool = False
     recompile: bool = False
     reuse_evaluations: bool = False
+    reprice_unchanged: bool = False
     mapping_calls: dict = field(default_factory=dict)
 
     @property
@@ -192,6 +193,14 @@ def capture_plan(hw, workload, **options):
 
 def capture_product(call, *args, observe=False, retain_if=None, inputs=None, **kwargs):
     """Return (result, plan) for one ordinary design or serving graph call."""
+    from noblewoods.memory_pricing import compiled_declaration_routes, disable_compiled_routes
+
+    disable_compiled_routes()
+    with compiled_declaration_routes(False):
+        return _capture_product(call, *args, observe=observe, retain_if=retain_if, inputs=inputs, **kwargs)
+
+
+def _capture_product(call, *args, observe=False, retain_if=None, inputs=None, **kwargs):
     plan = ProductPlan(call, args, kwargs, inputs=dict(inputs or {}))
     if observe:
         plan.observations = []
@@ -232,13 +241,21 @@ def product_plan_active():
     return _active.get() is not None
 
 
-def isolated_diagnostic(call, *args, **kwargs):
-    """Evaluate a diagnostic without recording its workload calls in the product plan."""
+@contextmanager
+def _outside_product_plan():
     token = _active.set(None)
     try:
-        return call(*args, **kwargs)
+        yield
     finally:
         _active.reset(token)
+
+
+def isolated_diagnostic(call, *args, **kwargs):
+    """Evaluate a diagnostic outside the product plan and crossing observations."""
+    from noblewoods.clock_domains import isolate_mapped_reports
+
+    with _outside_product_plan(), isolate_mapped_reports():
+        return call(*args, **kwargs)
 
 
 def product_replays_diagnostics():
@@ -273,6 +290,9 @@ def product_links(paths):
 
 
 _profile_key = ContextVar("fixed_profile_key", default=None)
+# Evaluations made so far in the current visit of a serving profile. A profile such as a
+# layer-pipelined stage makes several calls; each keeps its own plan at its ordinal.
+_profile_calls = ContextVar("fixed_profile_calls", default=None)
 _call_weight = ContextVar("fixed_call_weight", default=int(True))
 _memory_replay = ContextVar("fixed_memory_replay", default=None)
 
@@ -313,9 +333,16 @@ def product_profile(key, *, nested=False):
         parent = _profile_key.get()
         key = (*parent, key) if parent is not None else None
     token = _profile_key.set(key)
+    calls = _profile_calls.set([0])
     try:
         yield
+        active = _active.get()
+        if key is not None and active is not None and active.replaying:
+            expected = len(active.plan.profiled.get(key, ()))
+            if _profile_calls.get()[0] < expected:
+                raise ReplayUnavailable(f"fixed product plan has unused calls for profile {key!r}")
     finally:
+        _profile_calls.reset(calls)
         _profile_key.reset(token)
 
 
@@ -337,7 +364,8 @@ def product_decision(key, choose, *, immutable=False, recompile=False):
         return choose()
     if active.replaying:
         if active.recompile and recompile:
-            return isolated_diagnostic(choose)
+            with _outside_product_plan():
+                return choose()
         if key not in active.plan.decisions:
             if isinstance(key, tuple) and key[0] == "shared stage options":
                 _, stage, batch, context = key[:4]
@@ -418,6 +446,11 @@ def fixed_evaluation(evaluate):
                 return result
             return evaluate(hw, wl, **options)
         profile = _profile_key.get()
+        ordinal = None
+        if profile is not None:
+            counter = _profile_calls.get()
+            ordinal = counter[0]
+            counter[0] += 1
         if not active.replaying and active.retain_if is not None:
             active.retain = active.retain_if(active.plan)
             active.retain_if = None
@@ -427,9 +460,13 @@ def fixed_evaluation(evaluate):
                 active.observations.append((hw, _call_weight.get(), result, profile))
             return result
         if active.replaying:
-            plan = active.plan.profiled.get(profile) if profile is not None else next(active.evaluations, None)
-            if plan is None and profile is not None:
-                raise ReplayUnavailable(f"stage {profile[0]}: uncaptured batch {profile[1]}, context {profile[2]}")
+            if profile is None:
+                plan = next(active.evaluations, None)
+            else:
+                calls = active.plan.profiled.get(profile)
+                if calls is None:
+                    raise ReplayUnavailable(f"stage {profile[0]}: uncaptured batch {profile[1]}, context {profile[2]}")
+                plan = calls[ordinal] if ordinal < len(calls) else None
             if plan is None or (wl.name, len(wl.ops)) != (plan.workload.name, len(plan.workload.ops)):
                 raise ReplayUnavailable(f"fixed product plan has no matching call for {wl.name!r}")
             if active.reuse_evaluations:
@@ -442,7 +479,8 @@ def fixed_evaluation(evaluate):
             activity = options.get("link_activity", plan.options.get("link_activity"))
             unchanged = (hw == plan.hardware and activity == plan.options.get("link_activity")
                          if active.recompile else _unchanged_call(plan, hw))
-            if (active.pricing_only and not cache_window and unchanged and reserve_unchanged
+            if (active.pricing_only and not active.reprice_unchanged and not cache_window
+                    and unchanged and reserve_unchanged
                     and (active.view == "policy_resolved" or plan.operating_point == OperatingPoint(1.0, None, None))):
                 return copy(plan.report)
             if active.recompile and "link_activity" in options:
@@ -457,7 +495,8 @@ def fixed_evaluation(evaluate):
                                                            "_cache_shared_allocations") if key in options}
             options = {**plan.options, **shared_window, "_fixed_plan": PlanUse(
                 plan, active.view, True, pricing_only=active.pricing_only and not active.recompile,
-                range_metrics=active.observations is not None, cache_comparison=active.recompile)}
+                range_metrics=active.observations is not None and not active.reprice_unchanged,
+                cache_comparison=active.recompile)}
             if reserve is not None:
                 options["_board_power_reserve_w"] = reserve
             else:
@@ -478,11 +517,17 @@ def fixed_evaluation(evaluate):
                 if profile is None:
                     active.plan.evaluations.append(plan)
                 else:
-                    active.plan.profiled[profile] = plan
+                    # A later visit of the same profile replaces the earlier one call by call.
+                    calls = [] if ordinal == 0 else active.plan.profiled.setdefault(profile, [])
+                    if len(calls) != ordinal:
+                        raise RuntimeError(f"fixed product plan captured profile {profile!r} out of order")
+                    calls.append(plan)
+                    active.plan.profiled[profile] = calls
             if _capture_evaluation_plan is not None:
                 _capture_evaluation_plan.append(plan)
             options["_fixed_plan"] = PlanUse(plan, active.view, False)
-        if (active.replaying and not active.recompile and plan.baseline is not None and reserve_unchanged
+        if (active.replaying and not active.recompile and not active.reprice_unchanged
+                and plan.baseline is not None and reserve_unchanged
                 and not cache_window
                 and (options.get("backends") or {}).get("collective") not in {"routed_mesh", "scheduled_pipeline"}
                 and _unchanged_range_call(hw, plan)):
@@ -494,7 +539,8 @@ def fixed_evaluation(evaluate):
             network = hw.meta.get("range_network", {})
             shared_route = network and any(
                 name in network for tier in hw.memory for name in (*link_path(tier), *(tier.request_path or ())))
-            eligible = (plan.range_capture and (not active.pricing_only or active.recompile)
+            eligible = (plan.range_capture and not active.reprice_unchanged
+                        and (not active.pricing_only or active.recompile)
                         and not hw.meta.get("fabric", {}).get("wafer_stitch") and not shared_route
                         and (hw.memory == plan.hardware.memory or not hw.meta.get("declared_controller_scenarios"))
                         and all(kind in supported and (kind != "controller_stage" or side == "request")
@@ -538,7 +584,7 @@ def check_layout(base, hardware):
             hw.meta.get("fabric", {}).get("wafer_stitch", {}).get("reticles"),
             tuple(sorted((name, clock.domain) for name, clock in hw.meta.get("_clock_domains", {}).items())),
             tuple(sorted((endpoints, None if lines.intersection(endpoints) else bridge.word_bytes,
-                          bridge.parallel_words)
+                          bridge.style, bridge.reverse, bridge.lane_count(False), bridge.lane_count(True))
                          for endpoints, bridge in hw.meta.get("_clock_bridges", {}).items())),
         )
 

@@ -1,0 +1,4 @@
+Micron Y52Q LPDDR5X Rev G, May 2025, pp. 32–33
+Table 16: WT IDD Parameters — Single Channel of 2 Ch Die
+WT data-rate column: 8533 MT/s.
+Channel mode: x16. Data width: 16 bits.

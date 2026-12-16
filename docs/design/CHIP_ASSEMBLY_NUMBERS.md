@@ -51,4 +51,4 @@ Sheet r_x = 1.61 Ω/sq (metal7 straps), r_y = 4.2 Ω/sq (metal6 block pins). Ran
 
 ## Predictions for the assembly comparison
 
-Uniform periodic VDD sheet, reference pads: 1.99 mV. Global wirelength 7.984e+04 mm. Clock tree 65.3 mm, 3.7 mW dynamic, skew 0.342 ns.
+Uniform periodic VDD sheet, reference pads: 1.99 mV. Global wirelength 7.984e+04 mm. Clock tree 65.3 mm, 7.6 mW dynamic, skew 0.362 ns.

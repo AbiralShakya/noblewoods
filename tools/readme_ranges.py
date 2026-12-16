@@ -55,16 +55,22 @@ def table_kind(headers):
 
 
 def _rate(estimate, arm, per_call):
-    value = estimate[arm]["metrics"].get("tokens_per_s")
-    return "infeasible" if value is None else f"{value / per_call:.6g}"
+    point = estimate[arm]
+    value = point["metrics"].get("tokens_per_s")
+    if value is None:
+        return "infeasible" if point["feasible"] is False else "unavailable"
+    return f"{value / per_call:.6g}"
 
 
 def _range(estimate, per_call):
     optimistic = _rate(estimate, "optimistic", per_call)
     if "realistic" in estimate:
         return optimistic, _rate(estimate, "realistic", per_call)
-    return optimistic, (f"{_rate(estimate, 'realistic_low', per_call)} low / "
-                        f"{_rate(estimate, 'realistic_high', per_call)} high")
+    low = _rate(estimate, "realistic_low", per_call)
+    high = _rate(estimate, "realistic_high", per_call)
+    if low == high == "unavailable":
+        return optimistic, low
+    return optimistic, f"{low} low / {high} high"
 
 
 def _seconds(term, key):

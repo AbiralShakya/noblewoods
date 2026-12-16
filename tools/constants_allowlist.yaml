@@ -151,6 +151,16 @@ entries:
   value: 0.0015
   class: D
   justification: Projected HayStack seconds per pair of emitted references, from the same fit (1 to 13 references, 0.03 to 0.49 s). It makes the analysis budget deterministic; no hardware quantity.
+- file: noblewoods/evaluate.py
+  name: _GIT_ANSWER_S
+  value: 10
+  class: D
+  justification: Host hang guard for one provenance git call only. Forty concurrent calls on an idle node answer within 0.15 s, so a call silent for 10 s with spare cores is a hang. Reaching it raises and publishes no result.
+- file: noblewoods/evaluate.py
+  name: _GIT_OVERLOAD_WAIT_S
+  value: 60
+  class: D
+  justification: Longest wait for a provenance git call on a host whose one-minute load exceeds its usable cores. A measured start-up burst of 40 evaluations held git status for 20 s at load 630; past 60 s the call raises and publishes no result.
 - file: noblewoods/cache_stream.py
   name: HANG_GUARD_SECONDS
   value: 120.0
@@ -1632,26 +1642,26 @@ entries:
   class: D
   justification: LLMCompass's device template has three memory levels (local buffer, global buffer, main memory);
     a two-level spec omits main memory as LLMCompass's own TPUv3 description does (structural)
-- file: noblewoods/backends/openroad.py
+- file: noblewoods/backends/openroad_pe.py
   scope: _fit_eval
   name: '1'
   value: 1
   class: D
   justification: intercept term of the array-size fit (the '1' basis function is 1)
-- file: noblewoods/backends/openroad.py
+- file: noblewoods/backends/openroad_pe.py
   scope: array_estimate
   name: None
   value: 1.0e-09
   class: D
   justification: float slack of the routed-fmax comparison (relative 1e-9)
-- file: noblewoods/backends/openroad.py
+- file: noblewoods/backends/openroad_pe.py
   scope: emit_yaml
   name: None
   value: 34
   class: P
   justification: ASCII code points of the double (34) and single (39) quote characters, swapped when writing YAML
     strings (definition)
-- file: noblewoods/backends/openroad.py
+- file: noblewoods/backends/openroad_pe.py
   scope: emit_yaml
   name: None
   value: 39
@@ -2316,6 +2326,24 @@ entries:
   value: 3
   class: D
   justification: tile-count arithmetic (identity / rounding)
+- file: noblewoods/mappers/builtin.py
+  scope: AnalyticMapper._group_tiled
+  name: None
+  value: 3
+  class: D
+  justification: a tensor_core shape is [m, n, k]; the group tile needs all three dimensions (structural, as in AnalyticMapper._tensor_core)
+- file: noblewoods/mappers/builtin.py
+  scope: AnalyticMapper._group_tiled
+  name: a
+  value: 1
+  class: D
+  justification: the power-of-two tile-row multiplier starts at one unit MMA tile (identity), then doubles while the partial sums fit
+- file: noblewoods/mappers/builtin.py
+  scope: AnalyticMapper._group_tiled
+  name: b
+  value: 1
+  class: D
+  justification: the power-of-two tile-column multiplier starts at one unit MMA tile (identity), then doubles while the partial sums fit
 - file: noblewoods/mappers/timeloop.py
   scope: TimeloopMapper._result
   name: None
@@ -2514,17 +2542,17 @@ entries:
   class: D
   justification: sensitivity step / neutral defaults
 - file: noblewoods/run.py
-  scope: workload_from_dict
+  scope: workload_from_dict.accesses
   name: get('read_bytes')
   value: 0
   class: D
-  justification: sensitivity step / neutral defaults
+  justification: An operand with no read declaration contributes no operand traffic in that direction.
 - file: noblewoods/run.py
-  scope: workload_from_dict
+  scope: workload_from_dict.accesses
   name: get('write_bytes')
   value: 0
   class: D
-  justification: sensitivity step / neutral defaults
+  justification: An operand with no write declaration contributes no operand traffic in that direction.
 - file: noblewoods/spec.py
   scope: <module>
   name: ''
@@ -3935,6 +3963,89 @@ entries:
   value: 0
   class: D
   justification: the single coordinator begins in the first wave of each ordered memory phase
+- file: noblewoods/spec.py
+  scope: ComputeUnit
+  name: clock_pj_per_cycle
+  value: 0.0
+  class: D
+  justification: A legacy unit supplies no independent clock energy record. A characterized bank supplies the measured value.
+- file: noblewoods/spec.py
+  scope: HardwareSpec.validate
+  role: expr
+  value: 3
+  class: D
+  justification: The BF16 residual recipe retains the high–high product and the two cross products.
+- file: noblewoods/ir.py
+  scope: Op.__post_init__
+  role: expr
+  value: 4
+  class: D
+  justification: A conversion tuple names its source, destination, element count, and scaling flag.
+- file: noblewoods/vector.py
+  name: _ONE_INSTRUCTION
+  value: 1.0
+  class: D
+  justification: Each direct scalar opcode uses one instruction on one eligible physical pipeline.
+- file: noblewoods/vector_recipes.py
+  name: _FRACTION_BITS
+  value: 23
+  class: D
+  justification: IEEE 754 binary32 encodes 23 trailing significand bits before the exponent field.
+- file: noblewoods/vector_recipes.py
+  name: _LOG_SERIES_LAST_POWER
+  value: 13
+  class: D
+  justification: At the reduced magnitude of at most one third, the thirteenth-power truncation has a remainder below 1.1e-8. The retained binary32 recipe passes its independent Decimal accuracy check.
+- file: noblewoods/vector.py
+  scope: lower_matrix_emulation
+  name: operand_bytes
+  value: 0
+  class: D
+  justification: The accumulator read is traffic for an FP32 partial sum and is outside both BF16 multiplication operands.
+- file: workloads/builders.py
+  scope: _sample_gathered_logits
+  name: expm1
+  value: 1.0
+  class: D
+  justification: The cap recipe uses one cancellation-safe expm1 for each exponential in the legacy operation class.
+- file: noblewoods/logic.py
+  scope: logic_profile
+  name: rows_per_cycle
+  value: 1
+  class: D
+  justification: Gemmini's row input accepts one stationary weight row on each valid edge, as checked in the mesh stimulus.
+- file: noblewoods/backends/openroad.py
+  name: STOCK_TILE_SIDE
+  value: 1
+  class: D
+  justification: One PE per tile is the qualified stock Mesh reference topology in CharacterizeMesh.scala.
+- file: noblewoods/backends/openroad.py
+  name: STOCK_TILE_DELAY
+  value: 0
+  class: D
+  justification: The stock comparison configuration uses Gemmini's mandatory hop register and zero added tile or output registers.
+- file: noblewoods/backends/openroad.py
+  name: STOCK_MAC_STAGES
+  value: 0
+  class: D
+  justification: The unmodified Gemmini PE uses a combinational HardFloat MulAddRecFN with no internal MAC registers.
+- file: noblewoods/cli.py
+  scope: _print_floorplan
+  value: 100
+  class: P
+  justification: Convert a unitless track allocation fraction to its displayed percent, preserving fractional shares.
+- file: noblewoods/logic.py
+  scope: logic_profile
+  name: arithmetic
+  value: 16
+  class: D
+  justification: Four independent 32-bit operand registers per arithmetic lane accept sixteen bytes each cycle.
+- file: noblewoods/logic.py
+  scope: logic_profile
+  name: result_port_bytes_per_cycle
+  value: 4
+  class: D
+  justification: Each arithmetic or special-function pipeline retires one 32-bit result word per cycle.
 - file: noblewoods/range_defaults.py
   name: _FIFO_LOW
   value: 2
@@ -4832,7 +4943,6 @@ entries:
   scope: stitch_fifo_times.crossing
   name: get
   role: default
-  line: 1566
   value: 1.0
   class: D
   justification: A bridge without a service multiplier keeps its original packet time before the memory-clock and wafer-tick conversion.
@@ -4840,7 +4950,6 @@ entries:
   scope: <module>
   name: _STITCH_SCHEDULE_LIMIT
   role: assign
-  line: 1538
   value: 4096
   class: D
   justification: Solver budget for the wafer-stitch packet schedule memo, not a physical value; it bounds the cache's memory and never changes a result, because a schedule missing from the memo is recomputed.
@@ -4869,7 +4978,6 @@ entries:
   scope: charges
   name: get
   role: default
-  line: 1744
   value: 1.0
   class: D
   justification: A missing perturbation multiplies the sum of bridge startup and group service by unity.
@@ -4891,7 +4999,7 @@ entries:
   scope: fifo_stream_times
   name: get
   role: default
-  line: 1776
+  line: 2198
   value: 1.0
   class: D
   justification: In the absence of a component perturbation, packet fill and interval retain their computed durations.
@@ -4899,7 +5007,7 @@ entries:
   scope: fifo_stream_times
   name: get
   role: default
-  line: 1793
+  line: 2221
   value: 1.0
   class: D
   justification: The first group already counted in fill is subtracted at the ordinary group duration unless the component is scaled.
@@ -4907,7 +5015,7 @@ entries:
   scope: fifo_stream_times
   name: get
   role: default
-  line: 1813
+  line: 2270
   value: 1.0
   class: D
   justification: An omitted perturbation leaves both descriptor startup and its remaining group service at their computed durations.
@@ -4915,7 +5023,7 @@ entries:
   scope: fifo_stream_times
   name: default
   role: kwarg
-  line: 1827
+  line: 2293
   value: 0.0
   class: D
   justification: An empty set of returning payload fills adds zero seconds to the read-credit reuse time.
@@ -4923,18 +5031,25 @@ entries:
   scope: fifo_stream_times
   name: default
   role: kwarg
-  line: 1830
+  line: 2278
   value: 0.0
   class: D
   justification: An empty set of directed payload loads contributes zero occupied time to the carrier window.
 - file: noblewoods/clock_domains.py
+  scope: fifo_stream_times
+  name: get
+  role: default
+  line: 2314
+  value: 1.0
+  class: D
+  justification: An omitted component perturbation preserves the period of the posted descriptor batches passed to the read-credit probe.
+- file: noblewoods/clock_domains.py
   scope: _bridges.payload
   name: default
   role: kwarg
-  line: 759
   value: 0.0
   class: D
-  justification: A crossing direction whose memory states neither a payload rate nor a port ceiling carries no stream in that direction, so it installs no FIFO lanes for it.
+  justification: Zero bytes per second records that neither the payload rate nor port ceiling supplies a positive directional route limit. Lane sizing can still use the crossing's endpoint rates and port capacity.
 - file: noblewoods/clock_domains.py
   scope: memory_handoff_service
   name: logic
@@ -4960,7 +5075,6 @@ entries:
   scope: _kernel_terms
   name: get
   role: default
-  line: 1946
   value: 1.0
   class: D
   justification: Multiplying occupied transfer time by unity preserves the installed rate for resources outside the stack's stream partition.
@@ -4968,10 +5082,155 @@ entries:
   scope: _kernel_terms
   name: default
   role: kwarg
-  line: 2174
   value: 0.0
   class: D
   justification: An endpoint copy without any non-crossing resource visits contributes zero carrier service before causal completion is applied.
+- file: noblewoods/clock_domains.py
+  scope: link_handoff_charges
+  name: default
+  role: kwarg
+  value: 0.0
+  class: D
+  justification: A set without carrier windows has zero carrier elapsed seconds for comparison with crossing service.
+- file: noblewoods/backends/openroad.py
+  scope: window_internal_energy.internal_per_cycle
+  name: rel_tol
+  role: kwarg
+  value: 1e-6
+  class: D
+  justification: >-
+    One part per million checks reconciliation of the OpenSTA internal and switching watts with the
+    reported pJ per cycle after the unit conversion. The capture JSON writes watts to six significant
+    digits and the collector derives energy from those serialized watts. This tolerance is an arithmetic
+    consistency check, separate from physical power accuracy.
+- file: noblewoods/backends/openroad.py
+  scope: window_internal_energy.internal_above_idle
+  name: rel_tol
+  role: kwarg
+  value: 1e-6
+  class: D
+  justification: >-
+    One part per million checks that the reported per-MAC or per-write energy reconstructs the
+    collector's activity-minus-idle pJ per cycle after multiplying by the routed event count. Both sides
+    use the same captured dynamic energies, so this checks arithmetic consistency of the report.
+- file: noblewoods/logic.py
+  scope: logic_profile
+  name: add
+  role: dictval
+  value: 1
+  class: D
+  justification: A scalar floating-point addition contributes one FLOP when converting the measured instruction energy to energy per FLOP.
+- file: noblewoods/logic.py
+  scope: logic_profile
+  name: mul
+  role: dictval
+  value: 1
+  class: D
+  justification: A scalar floating-point multiplication contributes one FLOP when converting the measured instruction energy to energy per FLOP.
+- file: noblewoods/logic.py
+  scope: logic_profile
+  name: fma
+  role: dictval
+  value: 2
+  class: D
+  justification: A scalar fused multiply-add performs a multiplication and an addition, so its measured instruction energy covers two FLOPs.
+- file: noblewoods/serving.py
+  scope: _finish
+  name: "get('installed_idle_adapter_j')"
+  role: default
+  value: 0.0
+  class: D
+  justification: When the stage has neither an explicit adapter idle power nor an installed-idle adapter energy receipt, add zero joules to the active adapter standby already included for the stage. The installed adapter charge still enters the request ledger separately.
+- file: noblewoods/serving_thermal.py
+  scope: _ordered_load
+  name: scale
+  role: assign
+  value: 1.0
+  class: D
+  justification: Without an internal-energy ratio bound, the unity multiplier keeps the call's recorded heat trace at its priced energy.
+- file: noblewoods/serving_thermal.py
+  scope: _cold_power_envelope
+  role: return
+  value: 1.0
+  class: D
+  justification: With no temperature-repriced call or standby term, a unity envelope preserves the recorded energy and power.
+- file: noblewoods/serving_thermal.py
+  scope: _cold_power_envelope
+  name: "get('enabled_clock_factor')"
+  role: default
+  value: 1.0
+  class: D
+  justification: The crossing report omits the clock factor exactly at its declared rate, so a missing factor charges bridge idle clock energy at full frequency.
+- file: noblewoods/serving_thermal.py
+  scope: _cold_power_envelope
+  name: get
+  role: default
+  value: 1.0
+  class: D
+  justification: When a non-logic tree member has no reported effective-to-declared frequency ratio, its standby bound includes full declared dynamic clock power.
+- file: noblewoods/serving_transport.py
+  scope: standby_board_bound_w
+  name: "get('max_active_static_w')"
+  role: default
+  value: 0.0
+  class: D
+  justification: Without a mapped-board thermal maximum, zero watts is the lower operand of the maximum, leaving the nonnegative modeled standby average as the bound.
+- file: noblewoods/serving_transport.py
+  scope: spare_board_bound_w
+  name: "get('idle_rank_slots')"
+  role: default
+  value: 0
+  class: D
+  justification: Without an installed-idle receipt the report supplies no idle rank slots over which to distribute measured idle power.
+- file: noblewoods/serving_transport.py
+  scope: spare_board_bound_w
+  name: "get('max_idle_static_w')"
+  role: default
+  value: 0.0
+  class: D
+  justification: Without a spare-board thermal maximum, zero watts leaves the nonnegative receipts-based idle-board average as the bound.
+- file: noblewoods/serving_transport.py
+  scope: installed_idle_board_watts
+  name: clock_factor
+  role: default
+  value: 1.0
+  class: D
+  justification: Unity keeps an unoccupied rank's logic clock and associated dynamic clock power at the declared operating reference.
+- file: noblewoods/serving_transport.py
+  scope: installed_idle_board_watts
+  name: memory_factor
+  role: default
+  value: 1.0
+  class: D
+  justification: Unity keeps memory-side clock-tree dynamic power at the declared operating frequency for the unoccupied rank.
+- file: noblewoods/serving_transport.py
+  scope: price_tensor_wires
+  name: logic
+  role: default
+  value: 1.0
+  class: D
+  justification: A tensor wire visit without a logic clock override prices launch and capture at the declared logic domain frequency.
+- file: noblewoods/serving_transport.py
+  scope: price_tensor_wires
+  name: memory
+  role: default
+  value: 1.0
+  class: D
+  justification: A tensor wire visit without a memory clock override prices memory-side service and crossings at the declared memory domain frequency.
+- file: noblewoods/thermal.py
+  scope: PackageThermal.assess
+  name: "get('installed_idle_bank_clock_w')"
+  role: default
+  value: 0.0
+  class: D
+  justification: A package occupancy row without a separate idle bank clock receipt attributes zero watts to that component of installed idle power.
+- file: noblewoods/vector.py
+  scope: service
+  name: "get('flop')"
+  role: default
+  value: 0
+  class: D
+  justification: Without generic arithmetic in the operation mix, zero untyped FLOPs need the energy correction from FMA-slot pricing.
 - file: noblewoods/fabric_collectives.py
   scope: _placed_serialization
   name: default
@@ -5033,18 +5292,18 @@ entries:
   scope: nominal_logic_timing
   name: None
   role: expr
-  line: 58
+  line: 150
   value: 25
   class: D
-  justification: The receipt must match the baseline Liberty nominal temperature recorded in data/openroad/nangate45_inverter_nominal.json before the timing errors can be compared at that operating point.
+  justification: The timing receipt must match the 25 degrees Celsius reference of the pinned Nangate45 Liberty linked in docs/backends/THERMAL_CHARACTERIZATION.md. The validator in physical/thermal/validate_liberty.py compares both libraries at that reference temperature.
 - file: noblewoods/thermal_characterization.py
   scope: nominal_logic_timing
   name: None
   role: expr
-  line: 69
+  line: 161
   value: 25
   class: D
-  justification: The nominal Celsius row identified by the reference characterization is the row whose Liberty digest must equal the qualified timing library digest.
+  justification: At the 25 degrees Celsius timing qualification reference, the sweep row must identify the characterized Liberty by the same digest recorded in the nominal comparison receipt.
 - file: noblewoods/thermal_characterization.py
   scope: nominal_logic_timing
   name: temperature_c
@@ -5077,9 +5336,9 @@ entries:
   role: kwarg
   value: 1
   class: D
-  justification: The module reads one Liberty clock-buffer record, so the cache holds exactly one entry.
+  justification: Each cached reader takes no arguments and reads one Liberty record (the CTS buffer or the repair buffer set), so its cache holds exactly one entry.
 - file: noblewoods/clock_htree.py
-  scope: clock_cell
+  scope: _view
   role: expr
   value: 100
   class: P
@@ -5097,6 +5356,18 @@ entries:
   value: 5
   class: D
   justification: Golden-section search ratio (sqrt(5)-1)/2 for the least-delay-per-length repeater pitch.
+- file: noblewoods/clock_htree.py
+  scope: _route
+  role: dictval
+  value: 0.0
+  class: D
+  justification: Shortest-path search starts at zero routed length at the arm's start node.
+- file: noblewoods/clock_htree.py
+  scope: build
+  role: expr
+  value: 4
+  class: D
+  justification: A blockage rectangle has four coordinates (x0, y0, x1, y1).
 - file: noblewoods/clock_htree.py
   scope: _branches
   role: expr
@@ -5319,6 +5590,29 @@ entries:
   justification: The nominal conductor keeps its corner resistance, so its temperature coefficient is zero at the corner reference temperature.
 - file: noblewoods/backends/mesh_assembly.py
   scope: <module>
+  name: CHANNEL_UM
+  value: 15.0
+  class: D
+  justification: Routing channel between block macros in the OpenROAD mesh-assembly floorplan. physical/openroad/gemmini/make_assembly_config.py imports it as its default, and the committed assemblies record the channel they used (channel_um in data/openroad/nangate45_gemmini_blocks.json), which the model reads.
+- file: noblewoods/backends/mesh_assembly.py
+  scope: <module>
+  name: MARGIN_UM
+  value: 40.0
+  class: D
+  justification: Core margin around the block grid in the OpenROAD mesh-assembly floorplan, shared with physical/openroad/gemmini/make_assembly_config.py; an assembly record that states margin_um overrides it.
+- file: noblewoods/backends/mesh_assembly.py
+  scope: <module>
+  name: DIE_EDGE_UM
+  value: 9.8
+  class: D
+  justification: Die edge beyond the core in the OpenROAD mesh-assembly floorplan; only physical/openroad/gemmini/make_assembly_config.py reads it, so the generated flow configuration and this module share one value.
+- file: noblewoods/mappers/vector.py
+  scope: _class_rate
+  value: 1
+  class: D
+  justification: An opcode the unit issues natively is one step of itself in its own recipe (structural count).
+- file: noblewoods/backends/mesh_assembly.py
+  scope: <module>
   name: SITE_WIDTH_UM
   value: 0.19
   class: P
@@ -5406,3 +5700,196 @@ entries:
   value: 10
   class: P
   justification: TritonCTS sink clustering reserves leaf groups at an electrical effort of ten buffer inputs (OpenROAD 93e80ffb10 cts/src/SinkClustering.h line 117), the reference CTS the tree follows.
+- file: noblewoods/clock_domains.py
+  scope: <module>
+  name: _DIRECTIONS
+  role: assign
+  value: 2
+  class: D
+  justification: A clock crossing has two directions, forward and reverse, each with its own lane count.
+- file: noblewoods/clock_domains.py
+  scope: _reference_s
+  name: default
+  role: kwarg
+  value: 0.0
+  class: D
+  justification: A kernel with no term outside clock crossings has no time to stream its words in, which the demand treats as needing every lane.
+- file: noblewoods/clock_domains.py
+  scope: _needed_lanes
+  role: return
+  value: 1
+  class: D
+  justification: A crossing direction that no mapped kernel moves words through keeps the one lane an installed direction needs.
+- file: noblewoods/clock_domains.py
+  scope: _needed_lanes
+  role: expr
+  value: 1.0e-12
+  class: D
+  justification: Numerical method. Words per second times the group interval that equals a whole lane count in exact arithmetic must not round up to one more lane from the last bit of the floating-point product.
+- file: noblewoods/clock_domains.py
+  scope: crossing_sizing
+  name: passes
+  role: default
+  value: 2
+  class: D
+  justification: The record counts the two passes of the compile, the upper-bound mapping and the sized evaluation.
+- file: noblewoods/design.py
+  scope: <module>
+  name: _SIZING_PASSES
+  role: assign
+  value: 4
+  class: D
+  justification: Bound on the number of crossing-sizing evaluations, not a physical value. The lanes only grow toward the upper bound between passes, and the record states whether the last pass is a fixed point.
+- file: noblewoods/design.py
+  scope: _evaluate_design.size_crossings
+  name: demands,passes
+  role: assign
+  value: 2
+  class: D
+  justification: After the upper-bound mapping and the first sized evaluation, two passes have run.
+- file: noblewoods/thermal_characterization.py
+  scope: price_at_temperature.residual
+  name: default
+  role: kwarg
+  value: 0.0
+  class: D
+  justification: When every characterized temperature is unresolved, no charged and solved temperature pair remains to differ, so the residual is zero kelvin.
+- file: noblewoods/backends/openroad_pe.py
+  scope: _internal_energy_fit
+  name: rel_tol
+  role: kwarg
+  value: 1.0e-6
+  class: D
+  justification: Numerical method. The fitted dynamic energy point and the internal plus switching split of its routed array are both written from the same OpenSTA power report, so they agree to floating-point roundoff (worst 2.2e-16 relative across the Nangate45 and ASAP7 records); a disagreement above one part per million means the split belongs to a different run and the internal fit is withheld.
+- file: noblewoods/backends/openroad_pe.py
+  scope: _internal_energy_fit
+  name: '1'
+  role: dictval
+  value: 1
+  class: D
+  justification: The constant term of the routed array energy fit has basis value one at every array size, the same basis _fit_eval uses to evaluate the fitted coefficients.
+- file: noblewoods/backends/openroad_vector.py
+  scope: internal_energy
+  name: rel_tol
+  role: kwarg
+  value: [1.0e-6, 1.0e-9]
+  class: D
+  justification: Numerical method. The idle split and the matching instruction window are written from the same OpenSTA power report as the recorded idle and instruction energies, so they agree to floating-point roundoff (worst 1.5e-16 relative in data/openroad/nangate45_fpnew_characterization.json), while every other activity window of an instruction differs from its energy by more than 7 percent; the idle check rejects a split from another run and the window check selects the window measured for that instruction.
+- file: noblewoods/backends/openroad_vector.py
+  scope: internal_energy
+  name: abs_tol
+  role: kwarg
+  value: 1.0e-12
+  class: D
+  justification: Numerical method. An absolute floor of 1e-12 picojoules lets an instruction whose recorded incremental energy is zero still match its own window, which a purely relative band cannot do at zero; matching windows agree within 1.5e-14 picojoules and every other window differs by more than 0.9 picojoules.
+- file: noblewoods/estimate_range.py
+  scope: estimate_range
+  name: start
+  role: kwarg
+  line: 489
+  value: 1
+  class: D
+  justification: The captured serving schedule reserves evaluation number zero, so replay enumeration begins at one to give each endpoint a distinct evaluation number.
+- file: noblewoods/range_output.py
+  scope: _print_nominal_projections
+  name: quantities
+  role: expr
+  line: 41
+  value: 1e3
+  class: P
+  justification: Convert the projected interval in seconds to milliseconds using the SI milli prefix, one thousandth of a second.
+- file: noblewoods/range_output.py
+  scope: _print_nominal_projections
+  name: quantities
+  role: expr
+  line: 42
+  value: 1e3
+  class: P
+  justification: Convert the projected energy in joules to millijoules using the SI milli prefix, one thousandth of a joule.
+- file: noblewoods/mappers/vector.py
+  scope: _bank_phase_terms
+  name: "pop('mul')"
+  role: default
+  line: 518
+  value: 0
+  class: D
+  justification: If this storage conversion phase has no integer scale multiply, it adds no multiply latency to the cast dependency.
+- file: noblewoods/mappers/vector.py
+  scope: _bank_phase_terms
+  name: default
+  role: kwarg
+  line: 520
+  value: 0
+  class: D
+  justification: An empty set of instruction paths has zero dependent cycles in this phase.
+- file: noblewoods/mappers/vector.py
+  scope: bank_schedule_cycles
+  role: dictval
+  line: 556
+  value: 1
+  class: D
+  justification: The terminal tail is the issue-to-retirement adjustment of the final dependent instruction, evaluated for one instruction after other issues have been counted.
+- file: noblewoods/mappers/vector.py
+  scope: bank_schedule_cycles
+  name: default
+  role: kwarg
+  line: 590
+  value: 0
+  class: D
+  justification: A pointwise panel with no arithmetic phase has zero arithmetic dependency cycles.
+- file: noblewoods/mappers/vector.py
+  scope: bank_schedule_cycles
+  name: default
+  role: kwarg
+  line: 591
+  value: 0
+  class: D
+  justification: A pointwise panel with no arithmetic phase has neither arithmetic issue spread nor arithmetic completion time.
+- file: noblewoods/mappers/vector.py
+  scope: _plan.class_cycles
+  name: extent
+  role: default
+  line: 718
+  value: 1
+  class: D
+  justification: When the caller gives a panel-local amount directly, dividing by one preserves that word count.
+- file: noblewoods/mappers/vector.py
+  scope: _plan.class_cycles
+  name: repetitions
+  role: default
+  line: 718
+  value: 1
+  class: D
+  justification: One occurrence of the declared opcode stage is issued when the caller supplies no repeat count.
+- file: noblewoods/mappers/vector.py
+  scope: _plan
+  name: fillvalue
+  role: kwarg
+  line: 739
+  value: 0
+  class: D
+  justification: A visible softmax row whose pair reduction has finished contributes zero pairs to deeper reduction levels of other rows.
+- file: noblewoods/mappers/vector.py
+  scope: _plan
+  name: repetitions
+  role: kwarg
+  line: 773
+  value: 2
+  class: D
+  justification: After the inverse RMS is available, RMS normalization multiplies each input by that inverse and then multiplies by the learned scale.
+- file: noblewoods/mappers/vector.py
+  scope: _plan
+  name: entry
+  role: assign
+  line: 791
+  value: 1
+  class: D
+  justification: This phase already contains the conversion instruction counts for all words of the panel and therefore issues once per panel visit.
+- file: noblewoods/mappers/vector.py
+  scope: _plan
+  name: position
+  role: assign
+  line: 796
+  value: -1
+  class: D
+  justification: List insertion immediately before the final multiply phase places the RMS input reread after inverse RMS and before normalization and gain.

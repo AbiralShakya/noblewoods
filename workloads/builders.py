@@ -93,6 +93,7 @@ from typing import Any, Dict, Iterable, List, Literal, Mapping, Optional, Sequen
 from noblewoods.ir import FORMAT_BITS, Access, Op, RotaryTable, Scenario, SoftmaxReduction, Tensor, VectorAccess, Workload
 from workloads.expert_routing import Law, PROBS, FIELD as ROUTING_FIELD, inclusion, layer_map, peak_bounds, routing_options
 from workloads.hf import _QKV, AttentionSpec, LayerSpec, LinearAttentionSpec, MLPSpec, ModelConfig
+from workloads.ngram_hash import hash_work
 from workloads.training import OPERAND_CAST_FORMATS, gradient_bucket, materialize_matrix_inputs, muon_polynomial
 
 __all__ = [
@@ -158,6 +159,9 @@ class BuildOptions:
     # Elementwise math format when activations are stored in a sub-16-bit format (fp8/fp4 activations are
     # widened for vector ops on GPUs and TPUs); with fp32/bf16/fp16 activations vector ops use that format.
     low_precision_vector_fmt: str = "bf16"
+    # Storage format of learned one-dimensional parameters that have no explicit model dtype of their own.
+    # By default they are stored in the checkpoint dtype independently of matrix quantization.
+    vector_weight_fmt: Optional[str] = None
     # Compute format of activation x activation GEMMs (attention QK^T / PV, relative-position logits, Gated DeltaNet
     # chunk products). None = the reference's: Q, K, V are held in the float format activations are computed in (the
     # activation format, or low_precision_vector_fmt when activations are stored below 16 bits), whatever the weight
@@ -412,9 +416,9 @@ class _Builder:
 
     # ---- tensors ------------------------------------------------------------------------
     def tensor(self, name: str, cls: str, nbytes: float, fmt: str, shared: bool = True,
-               transient: bool = False, scratch: bool = False) -> Tensor:
+               transient: bool = False, scratch: bool = False, address_index: bool = False) -> Tensor:
         t = Tensor(name=name, cls=cls, bytes=float(nbytes), fmt=fmt, shared_across_batch=shared,  # type: ignore[arg-type]
-                   transient=transient, scratch=scratch)
+                   transient=transient, scratch=scratch, address_index=address_index)
         prev = self.t.get(name)
         if prev is not None and prev != t:
             raise ValueError(f"tensor {name!r} redeclared: {prev} vs {t}")
@@ -446,7 +450,7 @@ class _Builder:
             fmt = (self.cfg.weight_format(component, layer, key) if self.c.weight_mode == "checkpoint"
                    else self.c.weight_mode)
         else:
-            fmt = vec_fmt or self.cfg.weight_dtype or self.c.act    # 1-D parameters stay in the model dtype
+            fmt = vec_fmt or self.c.opt.vector_weight_fmt or self.cfg.weight_dtype or self.c.act
         t = self.tensor(name, "embedding_table" if component in ("embed_tokens", "ngram_table") else "weight",
                         numel * _fb(fmt), fmt)
         if name not in self.w:
@@ -522,14 +526,15 @@ class _Builder:
                 elems = op_bytes / _fb(w.fmt)
                 self._emit(kind="vector", name=self.name(f"{nm}.dequant"), flops=elems,
                            vector_ops=_v(convert=elems), fusion_group=fusion, compute_fmt=cfmt,
-                           m=_dim(elems / max(k, 1)), n=_dim(k), projection_operand="B")
+                           m=_dim(elems / max(k, 1)), n=_dim(k), projection_operand="B",
+                           vector_conversions=((w.fmt, cfmt, elems, w.fmt in ("int4", "int8")),))
         if weight_gemm and cfmt in _QUANTIZED and cfmt != self.c.act:
             # on-the-fly activation quantization of the A operand (e.g. NVFP4 per-token; fine-grained FP8: dynamic
             # per-token scales over groups of block_k inputs, or one static per-tensor scale)
             qv = (_fp8_act_quant_ops(m * count, k, fp8) if fp8 is not None else _quantize_ops(m * k * count, cfmt))
             self._emit(kind="vector", name=self.name(f"{nm}.quant_act"), flops=_vflops(qv), vector_ops=qv,
                        fusion_group=fusion, compute_fmt=cfmt, m=_dim(m * count), n=_dim(k),
-                       projection_operand="A")
+                       projection_operand="A", vector_conversions=((self.c.act, cfmt, qv["convert"], False),))
         if fp8 is not None:
             # block-scaled FP8 GEMM: every block_k slice of the dot product is rescaled by the activation scale and
             # the weight-block scale before it is accumulated (acc += dot * a_s * b_s, fp32)
@@ -559,6 +564,9 @@ class _Builder:
                dependency: Tuple[str, ...] = (),
                softmax_reduction: Optional[SoftmaxReduction] = None,
                projection_epilogue: Optional[Literal["gated_pair", "pointwise", "row_sample"]] = None,
+               conversions: Tuple[Tuple[str, str, float, bool], ...] = (),
+               implementation: Optional[Dict[str, Dict[str, float]]] = None,
+               vector_extra_accesses: Tuple[Access, ...] = (), rms_norm: bool = False,
                vector_schedule: Optional[str] = None,
                vector_accesses: Tuple[VectorAccess, ...] = (), rotary_table: Optional[RotaryTable] = None) -> Op:
         """Vector op; ``shape = (rows, row length)``: the reduced dimension for softmax / norms, the elements per
@@ -571,16 +579,34 @@ class _Builder:
                           vector_dependency=dependency,
                           m=_dim(shape[0]), n=_dim(shape[1]), count=max(1, int(count)),
                           softmax_reduction=softmax_reduction, projection_epilogue=projection_epilogue,
+                          vector_conversions=conversions, vector_implementation=implementation or {},
+                          vector_extra_accesses=vector_extra_accesses, vector_rms_norm=rms_norm,
                           vector_schedule=vector_schedule, vector_accesses=vector_accesses, rotary_table=rotary_table)
 
+
     def gather(self, nm: str, rows: float, row_bytes: float, *, src: Sequence[Tuple[Tensor, float]],
-               outs: Iterable[Tuple[Tensor, float]] = (), fusion: Optional[str] = None,
-               vops: Optional[Dict[str, float]] = None) -> Op:
+               outs: Iterable[Tuple[Tensor, float]] = (), fusion: Optional[str] = None) -> Op:
         accesses = [Access(t, read_bytes=b) for t, b in src] + [Access(t, write_bytes=b) for t, b in outs]
-        vops = vops or {}
-        return self._emit(kind="gather", name=self.name(nm), flops=_vflops(vops), vector_ops=dict(vops),
+        return self._emit(kind="gather", name=self.name(nm), flops=0.0,
                           gather_rows=float(rows), gather_row_bytes=float(row_bytes), accesses=tuple(accesses),
                           fusion_group=fusion, compute_fmt=self.c.vector_fmt)
+
+    def gather_rows_into(self, nm: str, rows: float, width: int, table: Tensor, output: Tensor,
+                         raw_key: str, *, indices: Optional[Tensor] = None) -> None:
+        row_bytes = width * _fb(table.fmt)
+        src = [(table, rows * row_bytes)]
+        if indices is not None:
+            src.append((indices, indices.bytes))
+        if table.fmt not in _QUANTIZED or table.fmt == output.fmt:
+            self.gather(nm, rows, row_bytes, src=src, outs=[(output, output.bytes)])
+            return
+        elements = rows * width
+        scaled = table.fmt in ("int4", "int8")
+        gathered = self.act(raw_key, elements, fmt=table.fmt, transient=True)
+        self.gather(nm, rows, row_bytes, src=src, outs=[(gathered, gathered.bytes)])
+        self.vector(f"{nm}.convert", _v(convert=elements), shape=(rows, width), cfmt="fp32" if scaled else output.fmt,
+                    ins=[(gathered, gathered.bytes)], outs=[(output, elements * _fb(output.fmt))],
+                    conversions=((table.fmt, output.fmt, elements, scaled),))
 
     def collective(self, nm: str, pattern: str, payload: float, group: int, axis: str,
                    phase: Optional[str] = None, *, accesses: Sequence[Access] = (),
@@ -691,7 +717,7 @@ def _norm(b: _Builder, key: str, rows: float, width: float, x: Tensor, out: Tens
             VectorAccess(0, "read", "mn"), scale, VectorAccess(2, "write", "mn"),
         )}
     b.vector(f"{key}", _rms(rows, width), shape=(rows / instances, width), ins=ins, outs=[(out, out.bytes)],
-             fusion=b.name(f"{key}.norm"), **typed)
+             fusion=b.name(f"{key}.norm"), rms_norm=True, **typed)
 
 
 def _projection_bias(b: _Builder, key: str, rows: int, width: int, full_width: int, output: Tensor) -> None:
@@ -780,13 +806,19 @@ def _attention(b: _Builder, ls: LayerSpec, a: AttentionSpec, x: Tensor, xk: Tens
         elements = tok * (h + kv) * a.rotary_dim
         rope_inputs = [(q, q.bytes), (k_new, k_new.bytes)]
         factors = None
+        extra = ()
         if c.dense_training_accounting:
             factors = b.tensor(f"rotary_factors.{S}x{a.rotary_dim}", "activation", S * a.rotary_dim * _fb(c.act), c.act)
             rope_inputs.append((factors, factors.bytes))
+        else:
+            # Each output reads the sine and cosine words for its pair.
+            coeff = Tensor(f"rope_coefficients.{a.rotary_dim}", "weight", S * a.rotary_dim * _fb("fp32"),
+                           "fp32", shared_across_batch=True)
+            extra = (Access(coeff, read_bytes=2 * elements * _fb("fp32")),)
         work = _v(mul=2 * elements, add=elements) if c.dense_training_accounting else _v(rotate=elements)
         rope = b.vector("rope", work, shape=(tok * (h + kv), a.rotary_dim),
                         ins=rope_inputs, outs=[(q, q.bytes), (k_new, k_new.bytes)],
-                        fusion=ep("rope"), rotary_table=table)
+                        fusion=ep("rope"), vector_extra_accesses=extra, rotary_table=table)
         b.linear_vectors.add(rope.name)
         if factors is not None:
             b.rotary_factors[rope.name] = factors
@@ -935,7 +967,9 @@ def _attention(b: _Builder, ls: LayerSpec, a: AttentionSpec, x: Tensor, xk: Tens
         widen = (tok * ixh * ix.head_dim if iq.fmt != "fp32" else 0.0) + (ik_read if ik_fmt != "fp32" else 0.0)
         if widen:
             b.vector("indexer_operand_convert", _v(convert=widen), shape=(widen / ix.head_dim, ix.head_dim),
-                     fusion=ep("indexer"))
+                     fusion=ep("indexer"), conversions=tuple(
+                         (fmt, "fp32", points, False) for fmt, points in
+                         ((iq.fmt, tok * ixh * ix.head_dim), (ik_fmt, ik_read)) if fmt != "fp32"))
         b.matmul("indexer_scores", ixh * T, max(1, _dim(g_sum / max(T, 1))), ix.head_dim, B * ix.n_kv_heads,
                  flops=2.0 * B * ixh * ix.head_dim * g_sum,
                  ins=[(iq, iq.bytes * ixh * ix.head_dim / ix_out), (icache, ik_read * _fb(ik_fmt))],
@@ -985,7 +1019,11 @@ def _attention(b: _Builder, ls: LayerSpec, a: AttentionSpec, x: Tensor, xk: Tens
                                                           if t.fmt != af)
     if widen and not (c.serial_training and af in OPERAND_CAST_FORMATS
                       and all(t.fmt in OPERAND_CAST_FORMATS for t in (q, k_src, v_src))):
-        b.vector("attn_operand_convert", _v(convert=widen), shape=(widen / hd, hd), fusion=ep("attention"))
+        conversions = tuple((tensor.fmt, af, points, tensor.fmt in ("int4", "int8"))
+                            for tensor, points in ((q, tok * h * hd), (k_src, k_bytes / _fb(k_src.fmt)),
+                                                   (v_src, v_bytes / _fb(v_src.fmt))) if tensor.fmt != af)
+        b.vector("attn_operand_convert", _v(convert=widen), shape=(widen / hd, hd),
+                 fusion=ep("attention"), conversions=conversions)
     scores = b.act("attn_scores", rows * n_keys, fmt=c.opt.score_fmt, transient=True)
     save_probs = plain_training and dense
     probs = (scores if scores.fmt == af and not save_probs
@@ -1013,7 +1051,8 @@ def _attention(b: _Builder, ls: LayerSpec, a: AttentionSpec, x: Tensor, xk: Tens
         softmax_work = _vadd(_softmax(B * h, width_sum), _v(mul=B * h * key_sum), extra_vops)
     softmax = b.vector("softmax", shape=(rows, width_sum / max(T, 1)), vops=_vadd(softmax_work, cast),
                        ins=[(scores, scores.bytes)], outs=[(probs, probs.bytes)], fusion=ep("attention"),
-                       softmax_reduction=reduction)
+                       softmax_reduction=reduction,
+                       conversions=((scores.fmt, probs.fmt, B * h * key_sum, False),) if cast else ())
     ao = b.act("attn_out", tok * h * hd)
     pv = b.matmul("pv", g * T, hd, mean_keys, B * kv, flops=2.0 * B * h * hd * key_sum,
                   ins=[(probs, probs.bytes), (v_src, v_bytes)], outs=[(ao, ao.bytes)], fusion=ep("attention"),
@@ -1393,22 +1432,28 @@ def _ple(b: _Builder, ls: LayerSpec, hyper: Tensor) -> None:
     c, tok, B = b.c, b.c.tok, b.c.B
     tp = c.tp
     grp = b.name("ple")
-    # hashed ids (integer mul/xor/mod), token-context state (ngram_size-1 ids per sequence)
-    ctx = b.tensor(f"L{ls.index}.ple_token_context", "recurrent_state" if not c.training else "activation",
-                   B * ng.context_tokens * _INT64_BYTES, "int8", shared=False)   # int64 ids, as bytes
-    # hash: for each n-gram order n = 2..N, n multiplies and n-1 xors; then a modulo and an offset per head
-    orders = range(2, ng.ngram_size + 1)
-    b.vector("ple.hash", shape=(tok, ng.rows_per_token), vops=_v(mul=tok * sum(orders), add=tok * (sum(n - 1 for n in orders) + ng.rows_per_token),
-                            div=tok * ng.rows_per_token),
-             rw=[(ctx, ctx.bytes if c.phase == "decode" else 0.0, ctx.bytes)], fusion=grp)
+    if ng.n_rows > 1 << 31:
+        raise ValueError("n-gram hash requires head moduli and table indices representable by signed INT32")
+    token_ids = b.tensor("input_ids", "activation", _fb("int32") * tok, "int32",
+                         shared=False, address_index=True)
+    indices = b.tensor(f"{b.prefix}.ple_indices", "activation", _fb("int32") * tok * ng.rows_per_token,
+                       "int32", shared=False, transient=not c.training, address_index=True)
+    work, dependency, words = hash_work(b.cfg.vocab_size, ng.ngram_size, ng.heads_per_ngram)
+    constants = b.tensor(f"L{ls.index}.ple_hash_operands", "weight", _fb("int32") * words, "int32")
+    state = []
+    if not c.training:
+        ctx = b.tensor(f"L{ls.index}.ple_token_context", "recurrent_state",
+                       _fb("int32") * B * ng.context_tokens, "int32", shared=False)
+        state.append((ctx, ctx.bytes if c.phase == "decode" else 0.0, ctx.bytes))
+    b.vector("ple.hash", shape=(tok, ng.rows_per_token), vops=_vscale(work, tok),
+             cfmt="int32", dependency=dependency, ins=[(token_ids, token_ids.bytes), (constants, constants.bytes)],
+             rw=state, outs=[(indices, indices.bytes)])
     rows_chip = math.ceil(ng.n_rows / tp)
     tbl = b.weight("ple.table", "ngram_table", rows_chip * ng.row_dim, ng.n_rows * ng.row_dim,
                    matrices=[(ng.n_rows, ng.row_dim, 1)], tp_sharded=tp > 1)
-    row_b = ng.row_dim * _fb(tbl.fmt)
     rows = tok * ng.rows_per_token / tp        # vocab-parallel: each chip fetches the rows it owns
     emb = b.act("ple_embed", tok * ng.embed_dim)
-    b.gather("ple.gather", rows, row_b, src=[(tbl, rows * row_b)], outs=[(emb, emb.bytes)], fusion=grp,
-             vops=_v(convert=rows * ng.row_dim) if tbl.fmt in _QUANTIZED else None)
+    b.gather_rows_into("ple.gather", rows, ng.row_dim, tbl, emb, "ple_embed_rows", indices=indices)
     b.collective("ple.tp_allreduce", "all_reduce", emb.bytes, tp, "tp", operand=emb)
     wk = b.weight("ple.key_proj", "ple_proj", ng.embed_dim * ng.key_out, ng.embed_dim * ng.key_out,
                   matrices=[(ng.key_out, ng.embed_dim, 1)])
@@ -1564,11 +1609,14 @@ def _sample_gathered_logits(b: _Builder, local: Tensor, rows: int, vocab: int) -
         # when a finite-precision approximation gives adjacent inputs a different order.
         # The small-argument predicate runs concurrently with the exponential path.
         b.vector("sample.cap", _steps(widen + cap + ("compare",), points), shape=(rows, vocab),
-                 dependency=widen + cap, cfmt="fp32", ins=[scores], outs=[(capped, capped.bytes)])
+                 dependency=widen + cap, cfmt="fp32", ins=[scores], outs=[(capped, capped.bytes)],
+                 implementation={"exp": {"expm1": 1.0}},
+                 conversions=((local.fmt, "fp32", points, False),) if widen else ())
         scores, widen = (capped, capped.bytes), ()
     b.vector("sample.max", _vadd(_steps(widen, points), _v(compare=points)),
              shape=(rows, vocab), dependency=widen + reduction,
-             cfmt="fp32", ins=[scores], outs=[(maxima, maxima.bytes)])
+             cfmt="fp32", ins=[scores], outs=[(maxima, maxima.bytes)],
+             conversions=((local.fmt, "fp32", points, False),) if widen else ())
 
     # Every stored row has complete sibling pairs. A missing right child has zero
     # mass, including for a one-token vocabulary. Keep all levels for the descent.
@@ -1576,7 +1624,8 @@ def _sample_gathered_logits(b: _Builder, local: Tensor, rows: int, vocab: int) -
     leaves = b.act("sample_mass.0", rows * (width + width % 2), fmt="fp32", scratch=True)
     weight_steps = widen + ("add", "exp")
     b.vector("sample.weights", _steps(weight_steps, points), shape=(rows, width), dependency=weight_steps,
-             cfmt="fp32", ins=[scores, (maxima, maxima.bytes)], outs=[(leaves, leaves.bytes)])
+             cfmt="fp32", ins=[scores, (maxima, maxima.bytes)], outs=[(leaves, leaves.bytes)],
+             conversions=((local.fmt, "fp32", points, False),) if widen else ())
     levels = [leaves]
     while width > 2:
         width = (width + 1) // 2
@@ -1609,13 +1658,17 @@ def _sample_gathered_logits(b: _Builder, local: Tensor, rows: int, vocab: int) -
             ops = _vadd(ops, _v(compare=pair_predicates * pairs, add=pairs))
             b.vector(f"sample.split.{depth}", ops, shape=(rows, pairs // rows), cfmt="fp32", ins=inputs,
                      dependency=branch + ("add", "compare"),
-                     rw=[(children, children.bytes, children.bytes)])
+                     rw=[(children, children.bytes, children.bytes)],
+                     implementation={"compare": {"compare": 2 / pair_predicates, "predicate": 1 / pair_predicates,
+                                                  "select": 2 / pair_predicates}})
         else:
             # Write a one-hot int32 mask for valid leaves. Left wins iff the
             # parent is active and the right child did not win.
             ops = _vadd(ops, _v(compare=pair_predicates * pairs))
             b.vector("sample.select", ops, shape=(rows, pairs // rows), cfmt="fp32", dependency=branch + ("compare",),
-                     ins=[*inputs, (children, children.bytes)], outs=[(selected, selected.bytes)])
+                     ins=[*inputs, (children, children.bytes)], outs=[(selected, selected.bytes)],
+                     implementation={"compare": {"compare": 2 / pair_predicates, "predicate": 1 / pair_predicates,
+                                                  "select": 2 / pair_predicates}})
         parent = children
     tokens = b.act("sampled_token", rows, fmt="int32")
     # The maximum of token-ID times the one-hot flag gives the selected int32 ID.
@@ -1675,13 +1728,12 @@ def _forward(b: _Builder, schedule: Sequence[Tuple[int, int]], first: bool, last
         v_chip = math.ceil(cfg.vocab_size / tp)
         emb = b.weight("embed_tokens", "embed_tokens", v_chip * d, cfg.vocab_size * d,
                        matrices=[(cfg.vocab_size, d, 1)], tp_sharded=tp > 1, layer=None)
-        rb = d * _fb(emb.fmt)
         rows = tok / tp if tp > 1 else tok
-        token_ids = (b.tensor("input_ids", "activation", tok * _INT64_BYTES, "int64", shared=False)
-                     if c.dense_training_accounting else None)
-        src = [(emb, rows * rb)] + ([(token_ids, token_ids.bytes)] if token_ids is not None else [])
-        b.gather("embed", rows, rb, src=src, outs=[(hyper, hyper.bytes)],
-                 vops=_v(convert=rows * d) if emb.fmt in _QUANTIZED else None)
+        token_fmt = "int32" if any(layer.ngram is not None for layer in cfg.layers) else "int64"
+        token_ids = (b.tensor("input_ids", "activation", tok * _fb(token_fmt), token_fmt,
+                              shared=False, address_index=True)
+                     if token_fmt == "int32" or c.dense_training_accounting else None)
+        b.gather_rows_into("embed", rows, d, emb, hyper, "embed_rows", indices=token_ids)
         b.collective("embed.tp_allreduce", "all_reduce", tok * d * _fb(c.act), tp, "tp", operand=hyper)
         if cfg.embedding_norm:
             wn = b.weight("embed_norm", "vector", d, d, is_matrix=False, layer=None)
@@ -1840,17 +1892,20 @@ def _forward(b: _Builder, schedule: Sequence[Tuple[int, int]], first: bool, last
                  ins=[(xf, xf.bytes * lt / max(tok, 1))], outs=[(logits, logits.bytes)], fusion="lm_head.gemm_epilogue")
         cap = _vadd(_tanh(lt * v_rows), _v(mul=2 * lt * v_rows)) if cfg.logit_softcap else {}
         if c.dense_training_accounting and tp == 1:
-            targets = b.tensor("labels", "activation", lt * _INT64_BYTES, "int64", shared=False)
+            targets = b.tensor("labels", "activation", lt * _INT64_BYTES, "int64", shared=False, address_index=True)
             logsumexp = b.act("logsumexp", lt, fmt=c.opt.score_fmt)
             loss = b.act("mean_loss", 1, fmt=c.opt.score_fmt)
-            # Compare the row maximum, sum shifted exponentials, form logsumexp, subtract the label logit,
-            # and average the losses. The vector issue model charges log at its transcendental (exp) rate.
+            # The row maximum gives a shifted exponential sum of at least one.
+            # Keep the legacy transcendental class and specify the exact work for routed instruction banks.
             terms = _v(compare=lt * (v_rows - 1), add=lt * (v_rows + 2), exp=lt * (v_rows + 1),
                        reduce=lt * v_rows - 1, mul=1)
-            b.vector("cross_entropy", shape=(lt, v_rows), vops=_vadd(cap, terms),
+            work = _vadd(cap, terms)
+            logs = lt / work["exp"]
+            b.vector("cross_entropy", shape=(lt, v_rows), vops=work,
                      ins=[(logits, logits.bytes), (targets, targets.bytes)],
                      outs=[(logsumexp, logsumexp.bytes), (loss, loss.bytes)],
-                     fusion="lm_head.gemm_epilogue")
+                     fusion="lm_head.gemm_epilogue",
+                     implementation={"exp": {"exp": 1 - logs, "log_positive_sum": logs}})
         elif c.training:
             b.vector("cross_entropy", shape=(lt, v_rows), vops=_vadd(cap, _softmax(lt, v_rows), _v(add=lt, exp=lt)),
                      ins=[(logits, logits.bytes)], fusion="lm_head.gemm_epilogue")
@@ -1979,8 +2034,19 @@ def _pipeline_backward(b: _Builder, fwd: List[Op]) -> List[Op]:
                     g = wgrad(a.tensor)
                     acc.append(Access(g, read_bytes=g.bytes * (mb - 1), write_bytes=g.bytes * mb))
             vops = _vscale(op.vector_ops, _BWD_VECTOR_FACTOR)
+            conversions = ()
+            if op.vector_conversions and "convert" in vops:
+                if len(vops) > 1:
+                    # The arithmetic reads and writes the derivative's own storage formats.
+                    # Vector lowering prices the casts at those boundaries.
+                    del vops["convert"]
+                else:
+                    conversions = tuple((target, source, amount, scale)
+                                        for source, target, amount, scale in op.vector_conversions)
+                    vops["convert"] = sum(amount for _, _, amount, _ in conversions)
             out.append(Op(name=f"{op.name}.bwd", kind="vector", flops=_vflops(vops), vector_ops=vops,
-                          accesses=tuple(acc), fusion_group=grp, m=op.m, n=op.n, count=op.count, **base))
+                          vector_conversions=conversions, accesses=tuple(acc), fusion_group=grp,
+                          m=op.m, n=op.n, count=op.count, **base))
         elif op.kind == "gather":
             tables = [a for a in reads if a.tensor.cls == "embedding_table"]
             if not tables:
@@ -2070,6 +2136,8 @@ def _backward(b: _Builder, fwd: List[Op]) -> List[Op]:
 
     mb = c.mb
     for op in reversed(fwd):
+        if op.name.endswith(".ple.hash"):
+            continue
         base = dict(phase="train_bwd", layer=op.layer, compute_fmt=op.compute_fmt)
         grp = f"{op.fusion_group}.bwd" if op.fusion_group else None
         reads = [a for a in op.accesses if a.read_bytes > 0]
@@ -2221,7 +2289,7 @@ def _backward(b: _Builder, fwd: List[Op]) -> List[Op]:
                               (Access(g, write_bytes=g.bytes),), m=1, n=_dim(g.bytes / _fb(gfmt)), layer=op.layer))
             written_weights.add(g.name)
             acc = [Access(gtensor(a.tensor), read_bytes=a.write_bytes) for a in writes]
-            acc += [a for a in reads if a.tensor.fmt == "int64"]
+            acc += [a for a in reads if a.tensor.address_index]
             acc.append(Access(g, read_bytes=op.gather_rows * row_g, write_bytes=op.gather_rows * row_g))
             out.append(Op(name=f"{op.name}.bwd_scatter_add", kind="gather", flops=op.gather_rows * row_g / _fb(gfmt),
                           vector_ops=_v(add=op.gather_rows * row_g / _fb(gfmt)), gather_rows=op.gather_rows,
@@ -2264,6 +2332,7 @@ def _optimizer(b: _Builder, optimizer: str, par_dp: int, par_ep: int, local_grou
         master = wt if wt.fmt == ofmt else b.tensor(f"{name}.master", "master_weight", n * ob, ofmt)
         refresh = (Access(wt, write_bytes=wt.bytes),) if master is not wt else ()
         master_write = _v(convert=n) if refresh else {}
+        refresh_cast = ((ofmt, wt.fmt, n, False),) if refresh else ()
         mom = b.tensor(f"{name}.exp_avg", "optimizer_state", n * ob, ofmt)
         use_muon = optimizer == "muon" and info.is_matrix and info.component not in ("embed_tokens", "lm_head",
                                                                                      "ngram_table")
@@ -2276,7 +2345,7 @@ def _optimizer(b: _Builder, optimizer: str, par_dp: int, par_ep: int, local_grou
                              for verb in ("read", "write") if getattr(access, f"{verb}_bytes"))
             ops.append(Op(name=f"opt.{name}.adamw", kind="vector", flops=_vflops(vops), vector_ops=vops, **shp,
                           accesses=accesses, vector_schedule="pointwise", vector_accesses=bindings,
-                          layer=info.layer, **base))
+                          layer=info.layer, vector_conversions=refresh_cast, **base))
             groups["adamw"] += info.numel_full
             continue
         groups["muon"] += info.numel_full
@@ -2284,12 +2353,13 @@ def _optimizer(b: _Builder, optimizer: str, par_dp: int, par_ep: int, local_grou
         vops = _steps(_MUON_MOMENTUM_STEPS, n)
         if ofmt != c.compute:
             vops["convert"] = n
+        momentum_cast = ((ofmt, c.compute, n, False),) if ofmt != c.compute else ()
         ws = b.tensor(f"opt.ns_work#{int(n)}{c.compute}", "activation", n * _fb(c.compute), c.compute, shared=True,
                       transient=True)
         ops.append(Op(name=f"opt.{name}.muon_momentum", kind="vector", flops=_vflops(vops), vector_ops=vops, **shp,
                       accesses=(Access(mom, mom.bytes, mom.bytes), Access(g, read_bytes=g.bytes),
                                 Access(ws, write_bytes=ws.bytes)), layer=info.layer, fusion_group=f"opt.{name}.muon",
-                      **base))
+                      vector_conversions=momentum_cast, **base))
         shard = info.shard if info.tp_sharded else 1
         if shard == 1:
             ops.extend(muon_polynomial(name, info.matrices, ws, ns_iters, info.layer, b.tensor))
@@ -2321,11 +2391,13 @@ def _optimizer(b: _Builder, optimizer: str, par_dp: int, par_ep: int, local_grou
             b.collectives[f"opt.{name}.muon_scatter"] = {"axis": "tp", "group_size": shard, "payload_bytes": ws.bytes,
                                                           "pattern_note": "orthogonalized update back to shards"}
         vops = _vadd(_steps(_MUON_UPDATE_STEPS, n), master_write)
+        update_casts = refresh_cast
         if ofmt != c.compute:
             vops = _vadd(vops, _v(convert=n))
+            update_casts += ((c.compute, ofmt, n, False),)
         ops.append(Op(name=f"opt.{name}.muon_update", kind="vector", flops=_vflops(vops), vector_ops=vops, **shp,
                           accesses=(Access(master, master.bytes, master.bytes), Access(ws, read_bytes=ws.bytes)) + refresh,
-                          layer=info.layer, fusion_group=f"opt.{name}.muon",
+                          layer=info.layer, fusion_group=f"opt.{name}.muon", vector_conversions=update_casts,
                       **base))
     # data-parallel gradient synchronisation (once per step, after the last microbatch)
     # dense parameters are replicated over dp; experts over the dp replicas outside their EP group
@@ -2401,6 +2473,9 @@ def build_workload(cfg: ModelConfig, scenario: Scenario, options: Optional[Build
         raise ValueError(f"attention_impl must be 'skip_masked' or 'dense_masked', got {opt.attention_impl!r}")
     if opt.prefill_logits not in ("last", "all"):
         raise ValueError(f"BuildOptions.prefill_logits must be 'last' or 'all', got {opt.prefill_logits!r}")
+    if opt.vector_weight_fmt is not None and (
+            not isinstance(opt.vector_weight_fmt, str) or opt.vector_weight_fmt not in FORMAT_BITS):
+        raise ValueError("workload.build.vector_weight_fmt must name a supported storage format")
     par = scenario.parallelism
     prec = scenario.precision
     phase_req = scenario.phase
@@ -2480,6 +2555,8 @@ def build_workload(cfg: ModelConfig, scenario: Scenario, options: Optional[Build
 
     weight_mode = pick("weights", prec.weights, "checkpoint",
                        "checkpoint formats (config torch_dtype + quantization config, per tensor)")
+    if opt.vector_weight_fmt is not None:
+        resolved["vector_weights"] = opt.vector_weight_fmt, "vector parameter storage policy"
     act = pick("activations", prec.activations, cfg.weight_dtype, "config torch_dtype")
     if act is None:
         raise ValueError(f"{cfg.name}: config declares no torch_dtype; set Scenario.precision.activations and "
@@ -2612,6 +2689,9 @@ def build_workload(cfg: ModelConfig, scenario: Scenario, options: Optional[Build
                         "component": i.component, "layer": i.layer,
                         "fmt": i.fmt, "is_matrix": i.is_matrix, "expert": i.expert, "tp_sharded": i.tp_sharded}
                     for n, i in b.w.items()}
+    reported_options = vars(opt).copy()
+    if opt.vector_weight_fmt is None:
+        reported_options.pop("vector_weight_fmt")
     assumptions = [
         "attention K/V (and indexer keys) are read once per op: the algorithmic minimum; tiling re-reads are the "
         "evaluator's",
@@ -2651,7 +2731,7 @@ def build_workload(cfg: ModelConfig, scenario: Scenario, options: Optional[Build
          "issued work and reserved storage follow the selected mapping" if training else
          "causal attention ops carry n (or k) = the mean keys per query, so 2*m*n*k*count matches their FLOPs; the "
          "UT-transform triangular solve keeps its C x C shape with the triangle's FLOPs"),
-        f"build options: {', '.join(f'{k}={v!r}' for k, v in vars(opt).items() if k not in ('expert_probs', 'expert_routing'))}"
+        f"build options: {', '.join(f'{k}={v!r}' for k, v in reported_options.items() if k not in ('expert_probs', 'expert_routing'))}"
         + (f", expert_routing={laws.law}" if laws else
            ", expert_probs=measured" if opt.expert_probs is not None else ", expert_probs=uniform routing"),
     ] + b.assumptions
@@ -2685,7 +2765,7 @@ def build_workload(cfg: ModelConfig, scenario: Scenario, options: Optional[Build
         **({"scored_positions_per_sequence": logits_tokens // B if chosen == pp - 1 else 0}
            if call is None and phase_req == "prefill" and opt.prefill_logits == "all" else {}),
         "build_options": {k: (v if k != "expert_probs" or v is None else "measured")
-                          for k, v in vars(opt).items() if k != "expert_routing"},
+                          for k, v in reported_options.items() if k != "expert_routing"},
         "assumptions": assumptions,
         "warnings": warn,
         "not_modelled": [f"MTP drafter ({cfg.mtp_params} params, {cfg.mtp_layers} layers) - counted, not executed"]

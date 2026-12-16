@@ -60,15 +60,9 @@ def scope_exchange(hardware):
 
 def budget_inputs(hardware):
     """The physical coefficients affected by each named study assumption."""
-    fabric = hardware.meta.get("fabric", {})
     result = {}
     for name in hardware.meta.get("expert_wire_propagation_ns", {}):
         result.setdefault("wire_idle_w_per_port", []).append(f"links.{name}.leakage_w_per_lane")
-    for tier, record in fabric.get("memory", {}).items():
-        if record.get("study_memory"):
-            result.setdefault("hbm_array_energy_pj_per_bit", []).extend(
-                (f"memory.{tier}.energy_pj_per_bit", f"memory.{tier}.write_energy_pj_per_bit"))
-            result.setdefault("hbm_idle_w_per_stack", []).append(f"memory.{tier}.leakage_w")
     return result
 
 
@@ -77,7 +71,8 @@ def _budget_points(evaluate, report, options, vary, factors=_BUDGET_FACTORS):
     from noblewoods.fixed_plan import isolated_diagnostic
     from noblewoods.mappers import EvaluationError
 
-    trial_options = {**options, "assumption_sensitivity": False, "provenance": False}
+    # Each point uses the composed trial's rates and feasibility, without its own default sensitivities.
+    trial_options = {**options, "assumption_sensitivity": False, "provenance": False, "_compute_defaults": False}
     points = []
     for factor in factors:
         try:

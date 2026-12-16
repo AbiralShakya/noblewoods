@@ -2,7 +2,6 @@ pools:
   generation:
     hardware:
       extends: fabric_hbm
-      clock_domains: {mode: shared}
     parallelism: {tp: 4}
     placement:
       - class: kv_cache

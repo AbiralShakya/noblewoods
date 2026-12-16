@@ -113,6 +113,20 @@ def pdn_option(kind, pitch_um, field):
     return min(rows, key=lambda row: row["signal_site_fraction_max"])
 
 
+def record_clock_boundary(link, stage):
+    """Expose the physical channel scope and the remaining endpoint clock inputs."""
+    link.setdefault("link_circuits", {})["clock_boundary"] = {
+        "medium": link["kind"],
+        "source": link["source"],
+        "modeled_latency_ns": link["latency_ns"],
+        "modeled_scope": link.get("assumptions", {}).get("latency_ns", "Declared attachment latency budget."),
+        "missing_stage": stage,
+        "required_inputs": (
+            "Endpoint clock relationship and verified handoff implementation and latency at the declared lane rate."
+        ),
+    }
+
+
 def edge_signals_per_mm(technology, field, *, bump_pitch_um=None, reserve_power=True):
     """Single-ended signals one millimetre of die edge can escape onto a silicon interposer.
 

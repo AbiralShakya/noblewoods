@@ -40,6 +40,28 @@ array_budget_ns:
   tRREFD: 10
   source: "Design: independent exposed-row, command-to-data, turnaround, and refresh recovery budgets in nanoseconds. Use a matching device timing record to qualify the operating mode."
 
+# Widths count data DQ only. Burst beats are I/O transfers per selected command.
+interface_geometries:
+  hbm2_pseudochannel:
+    source: "JEDEC JESD235D section 3.1.2.2 and Table 4, pseudo-channel BL4 over double-data-rate DQ. https://www.jedec.org/document_search?search_api_views_fulltext=JESD235D"
+    fields:
+      pseudochannels_per_channel: 2
+      bits_per_pseudochannel: 64
+      prefetch_beats: 4
+      pin_transfers_per_clock: 2
+  hbm3_pseudochannel:
+    source: "JEDEC JESD238A sections 3.1.1 and 3.1.2 and Table 92, pseudo-channel BL8 and four DQ unit intervals per CK. https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A"
+    fields:
+      pseudochannels_per_channel: 2
+      bits_per_pseudochannel: 32
+      prefetch_beats: 8
+      pin_transfers_per_clock: 4
+  ddr5_bl16:
+    source: "JEDEC JESD79-5B section 3.2, 16n prefetch, two DQ transfers per CK and explicit BL16 selection. https://www.jedec.org/document_search?search_api_views_fulltext=JESD79-5B"
+    fields:
+      prefetch_beats: 16
+      pin_transfers_per_clock: 2
+
 devices:
   ddr4:
     source: "JEDEC JESD79-4 §§2.7, 4.9 and 12, Tables 23 and 80. DDR4-1600K x16, 8 Gb, BL8. JEDEC JESD79-4, DDR4 SDRAM: https://www.jedec.org/document_search?search_api_views_fulltext=JESD79-4"
@@ -112,14 +134,13 @@ devices:
     enforced_cycle_minima: [tWR]
   lpddr4x: *lpddr4
   ddr5:
+    interface_geometry: ddr5_bl16
     channels_per_instance: 1
     pseudochannels_per_channel: 1
     bits_per_pseudochannel: 32
     banks_per_pseudochannel: 32
     bank_groups: 8
-    prefetch_beats: 16
     page_bytes: 4KiB
-    pin_transfers_per_clock: 2
     tREFI_ns: 3900
     refresh_mode: all_bank
     source: "JEDEC JESD79-5 Tables 5 and 281, x8 BL16 devices in a 32-bit rank subchannel with normal refresh at or below 85 °C. JEDEC JESD79-5, DDR5 SDRAM: https://www.jedec.org/document_search?search_api_views_fulltext=JESD79-5"
@@ -145,14 +166,11 @@ devices:
     <<: *lpddr_bg
     standard_minima: lpddr5x
   hbm2: &hbm2_pc
+    interface_geometry: hbm2_pseudochannel
     channels_per_instance: 8
-    pseudochannels_per_channel: 2
-    bits_per_pseudochannel: 64
     banks_per_pseudochannel: 32
     bank_groups: 8
-    prefetch_beats: 4
     page_bytes: 1KiB
-    pin_transfers_per_clock: 2
     tREFI_ns: 3900
     refresh_mode: per_bank
     source: "JEDEC JESD235D section 3.1.2.2 and Tables 4–6, eight-channel DDR interface, BL4 with two x64 pseudochannels, 1 KiB pages and the two-SID organization. Default bank geometry represents this selected interface scenario. JEDEC JESD235D, High Bandwidth Memory (HBM) DRAM: https://www.jedec.org/document_search?search_api_views_fulltext=JESD235D"
@@ -174,14 +192,11 @@ devices:
     <<: *hbm2_pc
     device_defined_array_archive: hbm2
   hbm3: &hbm3_pc
+    interface_geometry: hbm3_pseudochannel
     channels_per_instance: 16
-    pseudochannels_per_channel: 2
-    bits_per_pseudochannel: 32
     banks_per_pseudochannel: 32
     bank_groups: 8
-    prefetch_beats: 8
     page_bytes: 1KiB
-    pin_transfers_per_clock: 4
     tREFI_ns: 3900
     refresh_mode: all_bank
     minimum_cycles:
@@ -236,7 +251,7 @@ devices:
     source: "JEDEC JESD250D Figure 1, Table 19 and section 4.3, two x16 channels, BL16, density-specific page addressing and normal refresh. JEDEC JESD250D, Graphics Double Data Rate (GDDR6) SGRAM Standard: https://www.jedec.org/document_search?search_api_views_fulltext=JESD250D"
   sedram:
     refresh_mode: array_rows
-    source: "Design: bonded single-rank array interface with independently budgeted organization and retention."
+    source: "Design: bonded single-rank array interface with independently budgeted organization and retention. The published SeDRAM test vehicle uses LPDDR4/4X (ISSCC 2021, https://ieeexplore.ieee.org/document/9372039/). Its device generation and measured timings do not define this exploratory array."
     organization_budget:
       channels_per_instance: 1
       pseudochannels_per_channel: 1

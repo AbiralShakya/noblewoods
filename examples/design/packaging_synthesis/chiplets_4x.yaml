@@ -9,10 +9,8 @@ hardware:
   classification: exploratory
   source: "Packaging study: the 840 mm² logic die of the other configurations split into four 210 mm² chiplets on one silicon interposer, each with a quarter of the matrix arrays, a quarter of the SRAM and one of the four HBM4 stacks."
   timing_pipeline: compact
-  clock_domains: {mode: shared}
   logic:
     profile: banked_45nm
-    exponential_issue: scheduled_polynomial
     array_count: 2
     source: "Design: a quarter of the fabric_hbm reference compute die (two of its eight matrix arrays and their vector banks)."
   dies:

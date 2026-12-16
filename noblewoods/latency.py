@@ -74,6 +74,7 @@ class StepTiming:
     # Offsets, spans and joules of independently priced work within the visit.
     energy_intervals: tuple[tuple[float, float, float | None], ...] = ()
     payload_bytes: float | None = None
+    heat: tuple | None = None
 
     def __post_init__(self):
         _number(self.seconds, "stage service seconds", positive=True)
@@ -94,6 +95,9 @@ class PipelineVisit:
     deposit: str | None = None
     releases_mailbox: bool = False
     emission_positions: tuple[int, ...] = ()
+    # Further resources held from the visit's start for their own seconds, such as a shared host
+    # whose submission work can outlast the visit.
+    held: tuple[tuple[str, float], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -345,12 +349,14 @@ class _PipelineCall:
 
 
 class _Simulation:
-    def __init__(self, plan, policy, duration_s, warmup_s):
+    def __init__(self, plan, policy, duration_s, warmup_s, heat_trace=None):
         self.plan = plan
         self.static = policy.mode == "static"
         self.duration_s = duration_s
         self.warmup_s = warmup_s
         self.interval = duration_s - warmup_s
+        self.heat_trace = heat_trace
+        self.step_outside_window = False
         self.events = []
         self.order = count()
         self.pending: dict[StageKey, dict[int, _Work]] = {}
@@ -571,6 +577,8 @@ class _Simulation:
             raise ValueError(f"stage {name!r} service time cannot advance the simulation clock")
         occupied = {resource: dispatch.slots[resource] for resource in stage.resources}
         charged = self._occupy(now, end, timing.seconds, timing.energy_j, occupied, timing.energy_intervals)
+        if self.heat_trace is not None:
+            self.heat_trace.visit(now, end, timing.seconds, timing.energy_j, charged, timing.heat)
         if timing.payload_bytes is not None:
             ledger = self.transfer_service.setdefault(name, dict(started_payload_bytes=0.0, occupied_seconds=0.0,
                                                                 service_energy_j=0.0))
@@ -580,6 +588,8 @@ class _Simulation:
             previous = ledger["service_energy_j"]
             ledger["service_energy_j"] = None if None in (charged, previous) else previous + charged
         completion = end + timing.completion_delay_s
+        if self.heat_trace is not None and completion >= self.duration_s:
+            self.step_outside_window = True
         if self.static or stage.bind_batch:
             self._event(completion, self._advance, _Work(requests, dispatch.work[0].route, now, True))
         else:
@@ -587,11 +597,14 @@ class _Simulation:
                 self._event(completion, self._advance, work)
 
     def _window_overlap(self, start, end):
+        # Reservations follow the event clock through their scheduled release.
         return max(0.0, min(end, self.duration_s) - max(start, self.warmup_s))
 
     def _window_energy(self, start, span, energy):
-        overlap = self._window_overlap(start, start + span)
         if span:
+            # Energy intervals can be shorter than the spacing between event timestamps.
+            window_start = max(start, self.warmup_s)
+            overlap = max(0.0, min(span - (window_start - start), self.duration_s - window_start))
             return 0.0 if not overlap else None if energy is None else energy * min(1.0, overlap / span)
         return energy if self.warmup_s <= start < self.duration_s else 0.0
 
@@ -629,7 +642,7 @@ class _Simulation:
     def _visit_choices(self):
         for (ticket, index), call in self.pipeline_ready.items():
             visit = call.timing.visits[index]
-            if any(call.replica not in self.free[name] for name in visit.resources):
+            if any(call.replica not in self.free[name] for name in (*visit.resources, *(n for n, _ in visit.held))):
                 continue
             stage, wave = visit.mailbox_owner
             owner = ticket, wave
@@ -650,6 +663,8 @@ class _Simulation:
         if not isfinite(end) or (visit.seconds and end <= now):
             raise ValueError(f"stage {call.name!r} visit cannot advance the simulation clock")
         self._occupy(now, end, visit.seconds, visit.energy_j, dict.fromkeys(visit.resources, call.replica))
+        for name, seconds in visit.held:
+            self._occupy(now, now + seconds, seconds, 0.0, {name: call.replica})
         self._event(end, self._finish_visit, call, index)
 
     def _finish_visit(self, when, call, index):
@@ -826,6 +841,7 @@ def simulate_serving(
     seed: int = 0,
     arrival_process: str = "poisson",
     warmup_s: float = 0,
+    heat_trace=None,
 ) -> ServingMetrics:
     """Simulate from time zero and measure on [warmup_s, duration_s)."""
     _number(duration_s, "duration_s", positive=True)
@@ -846,8 +862,12 @@ def simulate_serving(
     for row in requests:
         weights.append((weights[-1] if weights else 0) + row.weight / scale)
 
-    sim = _Simulation(plan, policy, duration_s, warmup_s)
+    sim = _Simulation(plan, policy, duration_s, warmup_s, heat_trace)
     sim.run(_arrival_times(arrival_rate_rps, arrival_process, seed), requests, weights, Random(str(seed)))
+    if heat_trace is not None:
+        heat_trace.finish(drained=not (sim.step_outside_window or sim.pending or sim.mailboxes
+                                      or sim.pipeline_ready or sim.pipeline_calls or sim.events),
+                          service_j=sim.service_energy)
     return sim.metrics(arrival_rate_rps, slo)
 
 
@@ -863,6 +883,7 @@ def optimize_serving(
     seed: int = 0,
     arrival_process: str = "poisson",
     warmup_s: float = 0,
+    heat_trace_factory=None,
 ) -> ServingOptimization:
     """Maximize qualifying output per second or Joule over the supplied rates."""
     objectives = {"tokens_per_s": "slo_output_tokens_per_s", "tokens_per_j": "slo_output_tokens_per_j"}
@@ -872,7 +893,8 @@ def optimize_serving(
         raise ValueError("arrival_rates_rps must include at least one offered load")
     candidate_metrics = tuple(
         simulate_serving(plan, requests, policy, duration_s=duration_s, arrival_rate_rps=rate,
-                         slo=slo, seed=seed, arrival_process=arrival_process, warmup_s=warmup_s)
+                         slo=slo, seed=seed, arrival_process=arrival_process, warmup_s=warmup_s,
+                         heat_trace=heat_trace_factory(rate, duration_s, warmup_s) if heat_trace_factory else None)
         for rate in arrival_rates_rps
     )
     metric = objectives[objective]

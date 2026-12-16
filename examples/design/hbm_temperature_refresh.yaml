@@ -21,12 +21,7 @@ hardware:
         - {up_to_c: 30, code: "00"}
         - {up_to_c: 75, code: "01"}
         - {up_to_c: 85, code: "11"}
-        nominal_refresh_w: 0.446363076923077
-        source: >-
-          Hypothetical trip points. The nominal 1x refresh share estimates
-          192 Gibit times the difference between total idle and precharged
-          standby power per 8 Gibit in the archived HBM3 Ayna model.
-          See docs/DRAM_TEMPERATURE.md.
+        source: "Hypothetical trip points for the temperature-band example."
 workload:
   model: causal_attention.json
 placement:

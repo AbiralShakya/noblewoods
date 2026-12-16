@@ -1,0 +1,24 @@
+{
+  "device": "HBM3E at 6400 MT/s, per-pseudo-channel currents of Ayna's H200 validation (case study hbm3e_validation)",
+  "standard": "HBM3/HBM3E",
+  "data_rate_mtps": 6400,
+  "source": {
+    "repo": "https://github.com/CMU-SAFARI/HBM-Power",
+    "commit": "318d3d1f7ae8664800f369147d76a23073e2156b",
+    "path": "case_studies/hbm3e_validation/configs/HBM3_6400_power_datapattern.json",
+    "sha256": "eee6a79823490cd47b79b83c204b0b2573e5689d94d5a746e13c79b832fe2dc7",
+    "quote_method": "Per pseudo-channel, the read trace runs with all knobs at 0.5 and the idle trace with all knobs at 0. Both results are multiplied by 192 pseudo-channels (H200). (case_studies/hbm3e_validation/README.md)",
+    "quote_derivation": "case_studies/hbm3e_validation/configs/HBM3_6400_power_datapattern.json holds per-pseudo-channel rails for HBM3E at 6400 MT/s, with static data and without the board offset. They are extrapolated from the HBM2 measurements (docs/explanation/idd-derivation.md)",
+    "paper": "A. Olgun et al., MICRO 2026, arXiv:2610.14244, Section 6.2 / Fig. 22",
+    "why_not_ramulators_default": "Ramulator 2.1's built-in HBM3 entry uses Ayna's config/HBM3E_6400MTs, whose rails are each lowered by half of IDD2N (70.5 mA) to split standby over 16 pseudo-channels per HBM2 stack; that set was not the one compared with H200 and predicts 17 W idle against 38 W measured."
+  },
+  "voltages_V": {"vDD": 1.1, "vDDQ": 1.1},
+  "currents_mA_per_pseudochannel": {
+    "iDD0": 176.6, "iDD2N": 141.0, "iDD3N1": 141.7, "iDD3N16": 143.8,
+    "iDD4R": 631.2, "iDD4W": 460.0, "iDD5B": 235.2
+  },
+  "datapattern": {
+    "floor_pJbit": 2.759, "c_dq": 1.192, "c_t2bit": 1.331, "c_busflip": 0.72,
+    "mapping": "file keys coef_T_DQ -> c_dq, coef_T_2bit -> c_t2bit, coef_busflip -> c_busflip (HBM-Power src/cli/main/HBM3_runner.cpp lines 85-88)"
+  }
+}

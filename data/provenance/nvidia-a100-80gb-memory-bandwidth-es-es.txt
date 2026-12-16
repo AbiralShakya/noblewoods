@@ -1,0 +1,3 @@
+Table NVIDIA A100 (es-ES, A100 80 GB SXM column)
+A100 80 GB PCIe | A100 80 GB SXM
+Ancho de banda de memoria de la GPU | 1935 GB/s | 2039 GB/s

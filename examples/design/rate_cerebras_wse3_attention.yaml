@@ -1,0 +1,3 @@
+hardware: cerebras_wse3
+workload:
+  model: causal_attention_fp16.json

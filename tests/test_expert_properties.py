@@ -7,24 +7,29 @@ from pathlib import Path
 
 import pytest
 
+from assumed_boundary_check import check_assumed_boundary
 from noblewoods.design import evaluate_config
 from noblewoods.expert_collectives import ExpertFabric
 from noblewoods.expert_study import study_catalog
 from noblewoods.run import load_hw
+from noblewoods.serving_thermal import ASSUMED_BOUNDARY, ASSUMED_STATUS, ISOLATED_ENERGY_BASIS
 from test_expert_routing import (MODEL, SAME_RANK, config, design_cli, graph_config, layer, refusal,
                                 score, switch_forwarding, token_law)
 
-pytestmark = pytest.mark.usefixtures("hotspot_default")
+pytestmark = pytest.mark.usefixtures("board_test_transport", "hotspot_default")
 
 
 @pytest.mark.parametrize("path,enabled,serving", tuple(product(("wire", "memory"), (True, False), (False, True))))
-def test_certificate_requires_complete_active_paths(config, tmp_path, capsys, path, enabled, serving):
+def test_certificate_requires_complete_active_paths(config, tmp_path, capsys, request, path, enabled, serving):
+    if not enabled:
+        # The certified case needs complete inputs. With latency, the preset's open completion stays unknown.
+        request.getfixturevalue("characterized_test_fabric")
     # Narrow activations and a fixed local route isolate controller completion.
     tokens = SAME_RANK[::-1] if path == "wire" else SAME_RANK
     config["workload"].update(precision=dict.fromkeys(("weights", "activations", "compute", "kv_cache"), "bf16"),
                               build={"expert_routing": token_law((tokens, 1))})
     config["options"]["include_latency"] = enabled
-    config["hardware"] = {"extends": "fabric_hbm", "system": {"between": {"lane_gbps": 51}}}
+    config["hardware"] = {"extends": "fabric_hbm", "system": {"between": {"attachment": "test_board_transport", "lane_gbps": 51}}}
     if serving:
         config = graph_config(config)
         config["schedule"]["slo"] = {"ttft_s": 1, "tpot_s": 1}
@@ -33,22 +38,51 @@ def test_certificate_requires_complete_active_paths(config, tmp_path, capsys, pa
     report, console = design_cli(config, tmp_path, capsys)
     result = report["results"]
     details = report["stages"][0]["constraints"] if serving else report["report"]
-    if enabled:
+    charged = ("links.hbm_attachment.analog_phy_endpoint", "memory.hbm.device_array_timing")
+    if enabled and path == "wire":
+        # The assumed package boundary covers unsolved heat only. The board endpoint lacks a physical
+        # completion, a cause other than heat, so the record stays unverified and names it.
         assert report["latency"]["slo_eligible"] is None
-        assert result["feasibility_status"] == "unverified"
+        assert result["feasible"] is None
+        assert result["feasibility_status"] == report["latency"]["feasibility_status"] == "unverified"
+        reasons = " ".join(result["unverified_reasons"])
+        assert "physical completion unavailable" in reasons.lower()
+        assert "links.fabric_between.phy_and_protocol_endpoint" in reasons
+        assert not any(stage in reasons for stage in charged)
         assert result["precision_status"] == "unverified"
         assert result["tokens_per_s"] is report["latency"]["slo_tokens_per_s"] is None
         assert details["expert_routing"]["step_time_upper_bound_s"] is None
         missing = details["memory_completion"]["missing"]
-        assert "links.hbm_attachment.analog_phy_endpoint" in missing
-        assert ("links.fabric_between.phy_and_protocol_endpoint" in missing) == (path == "wire")
-        assert "analog_phy_endpoint" in console.out
+        assert "links.fabric_between.phy_and_protocol_endpoint" in missing
+        assert not set(charged) & set(missing)
+        assert "phy_and_protocol_endpoint" in console.out
+    elif enabled:
+        # The local HBM path charges its host PHY and array budgets at labeled estimates, so it completes.
+        assert details["memory_completion"]["missing"] == []
+        assert report["latency"]["slo_eligible"] is True
+        assert result["tokens_per_s"] == report["latency"]["slo_tokens_per_s"] > 0
+        assert "Default assumption controller_interfaces.hbm3.host_phy.launch_ck = 2 CK" in console.out
     else:
-        assert report["latency"]["slo_eligible"] is None
-        assert result["tokens_per_s"] is None
-        assert details["expert_routing"]["nominal_tokens_per_s"] > 0
+        # Joint heat no longer withholds the design. The config's thermal_policy ignore leaves the
+        # routed ranks' own package heat unsolved, so the rates publish as that counterfactual.
+        thermal = details["thermal" if serving else "thermal_detail"]
+        assert thermal["status"] == "counterfactual: thermal policy ignore"
+        assert "package heat is not solved" in thermal["reason"]
+        assert result["feasibility_status"] == "feasible" and result["precision_status"] == "exact"
+        assert report["latency"]["slo_eligible"] is True
+        assert result["tokens_per_s"] == report["latency"]["slo_tokens_per_s"] > 0
+        if serving:
+            graph = report["thermal"]
+            # The graph boundary over the unsolved routed stage states that no package is solved.
+            assert graph["status"] == ASSUMED_STATUS and graph["assumed"] is True
+            assert graph["conditions"] == {**ASSUMED_BOUNDARY["conditions"], "package": ASSUMED_BOUNDARY["unsolved_package"]}
+            assert graph["unsolved_package_reasons"] == [thermal["reason"]]
+            assert graph["references"] == ASSUMED_BOUNDARY["references"]
+            assert graph["unsolved_stage_status"] == ["counterfactual: thermal policy ignore"]
+            assert "min_stage_margin_c" not in graph
 
 
+@pytest.mark.usefixtures("characterized_test_fabric")
 @pytest.mark.parametrize("subset", tuple(combinations(range(4), 2)))
 @pytest.mark.parametrize("topology", ("ring", "switch", "mesh2d", "hierarchy"))
 @pytest.mark.parametrize("enabled,symmetric", tuple(product((True, False), repeat=2)))
@@ -98,13 +132,25 @@ def test_exchange_conserves_bytes_and_charges_each_traversal(config, topology, s
 
 
 @pytest.mark.parametrize("study,enabled,remote", tuple(product((True, False), repeat=3)))
-def test_every_used_default_has_rate_and_efficiency_sensitivity(config, tmp_path, capsys, study, enabled, remote):
-    hardware = {"extends": "fabric_hbm"}
+def test_every_used_default_has_rate_and_efficiency_sensitivity(config, tmp_path, capsys, request, study, enabled,
+                                                                remote):
+    from test_dram_energy_paths import _reference_dram_circuit
+
+    if not enabled:
+        # Decided points need complete inputs. With latency the preset's open completion stages stay unknown.
+        request.getfixturevalue("characterized_test_fabric")
+
+    circuit = _reference_dram_circuit()
+    if not study:
+        # The preset's clocked HBM characterization already prices the DQ attachment.
+        del circuit["dq"]
+    hardware = {"extends": "fabric_hbm", "asserted": {"memory.hbm.dram_circuit": {
+        "scope": "memory.hbm", "value": circuit, "source": "Synthetic HBM circuit fixture.",
+    }}}
     if study:
         # One 24 GiB stack accommodates this model and leaves power for the
-        # exchange at the preset's package limit, including the standby sweep.
-        hardware.update(logic={"exponential_issue": "scheduled_polynomial"},
-                        tiers=[{"name": "hbm", "technology": "hbm3_jedec", "instances": 1}])
+        # exchange at the preset's package limit.
+        hardware["tiers"] = [{"name": "hbm", "technology": "hbm3_jedec", "instances": 1}]
     config["hardware"] = hardware
     tokens = SAME_RANK[::-1] if remote else SAME_RANK
     config["workload"]["build"] = {"expert_routing": token_law((tokens, 1))}
@@ -122,18 +168,24 @@ def test_every_used_default_has_rate_and_efficiency_sensitivity(config, tmp_path
         points = entry["effect"]["points"]
         assert [point["factor"] for point in points] == [0.5, 1.5]
         for line, point in zip(lines[1:3], points, strict=True):
-            assert point["feasibility_status"] is None
+            # Without latency each perturbed design is decided (joint heat no longer withholds it). With latency,
+            # the remote wire endpoint and the study stack keep open stages, while the preset's local HBM path is
+            # charged at labeled estimates and is decided.
+            undecided = enabled and (study or remote)
+            assert point["feasibility_status"] is (None if undecided else True)
             changes = point["change_percent"]
             assert set(changes) == {"tokens_per_s", "tokens_per_j"}
             assert f"{point['factor']:g}×" in line
             for metric, change in changes.items():
-                if enabled:
+                if undecided:
                     assert metrics[metric] is change is None
                     assert f"{metric} unavailable" in line
                 else:
-                    assert metrics[metric] is None
-                    assert metrics["expert_routing"][f"nominal_{metric}"] > 0
+                    assert metrics[metric] > 0
                     assert f"{metric} {change:+.4g}%" in line
+    if not enabled:
+        assert metrics["feasibility_status"] == "feasible"
+        assert report["report"]["thermal_detail"]["status"] == "counterfactual: thermal policy ignore"
 
 
 # Mutations are generated for every integer geometry field in the routed model
@@ -168,6 +220,7 @@ def test_expert_schema_names_unknown_keys(config, tmp_path, capsys, section, key
     refusal(config, tmp_path, capsys, key)
 
 
+@pytest.mark.usefixtures("characterized_test_fabric")
 @pytest.mark.parametrize("rare,output,reverse", tuple(product((62, 63, 64), (1, 2), (False, True))))
 def test_simulation_checks_unsampled_positive_weight_profiles(config, tmp_path, capsys, rare, output, reverse):
     # One 4 KiB SRAM macro holds 64 KV positions at 64 B per position.
@@ -193,8 +246,8 @@ def test_simulation_checks_unsampled_positive_weight_profiles(config, tmp_path, 
     result = evaluate_config(pinned)["simulation"]
     contexts = {65, *range(rare, rare + output)}
     assert result["profiled_shapes"] == len(contexts)
-    assert result["feasibility_status"] == "unverified"
-    assert result["best"] is None and result["nominal_best"] is not None
+    assert result["feasibility_status"] == "feasible"
+    assert result["best"] is not None
 
 
 @pytest.mark.parametrize("fmt", ("json", "yaml"))
@@ -237,6 +290,7 @@ def test_documented_weights_match_ordered_draws(config, expert_count, top_k, exp
             [1 - (1 - q)**workload["batch"] for q in inclusions])
 
 
+@pytest.mark.usefixtures("characterized_test_fabric")
 @pytest.mark.parametrize("context_range,width", [((7, 8, 9), 2), ((11, 12, 13, 14), 3)])
 def test_mix_profile_count_covers_every_context_and_admitted_width(config, context_range, width):
     config["workload"].update(batch=1, context=context_range[0], parallelism={},
@@ -251,8 +305,19 @@ def test_mix_profile_count_covers_every_context_and_admitted_width(config, conte
                     "arrival_process": "regular", "max_batch_size": width})
     simulation = evaluate_config(graph)["simulation"]
     assert simulation["profiled_shapes"] == len(context_range) * width
-    assert simulation["feasibility_status"] == "unverified"
-    assert simulation["nominal_best"] is not None
+    # Every profile is checked and repeated heat publishes under the assumed package boundary.
+    check_assumed_boundary(simulation["joint_thermal"],
+                           "Repeated arrival, batching and idle heat loads are not solved jointly.", package_solved=False)
+    assert simulation["feasibility_status"] == "feasible" and simulation["precision_status"] == "exact"
+    best = simulation["best"]
+    assert best["arrivals"] == best["completed_requests"] == best["emitted_output_tokens"] == 3  # 1000 rps over 3 ms
+    assert best["output_tokens_per_s"] == pytest.approx(3 / 0.003, rel=1e-12)
+    assert best["slo_attainment"] == 1
+    assert simulation["feasibility_status"] == "feasible"
+    assert simulation["best"] is not None and simulation.get("nominal_best") is None
+    joint = simulation["joint_thermal"]
+    assert joint["request_energy_basis"] == ISOLATED_ENERGY_BASIS
+    assert joint["unsolved_stage_status"] == ["counterfactual: thermal policy ignore"]
 
 
 @pytest.mark.parametrize("field,bad", (
@@ -288,6 +353,7 @@ def test_missing_energy_withholds_only_results_that_require_it(config, tmp_path,
         assert any("memory.l2.energy_pj_per_bit" in reason for reason in simulation["precision_reasons"])
 
 
+@pytest.mark.usefixtures("characterized_test_fabric")
 @pytest.mark.parametrize("hot", ((0, 2), (0, 3), (1, 2), (1, 3)))
 def test_staged_expert_bytes_pay_both_staging_accesses(config, hot):
     config["placement"] = [{"experts": list(hot), "level": "sram"}]
@@ -301,4 +367,15 @@ def test_staged_expert_bytes_pay_both_staging_accesses(config, hot):
         a, b = before["expected_bytes_by_tier"], after["expected_bytes_by_tier"]
         assert a["hbm"] == b["hbm"] > 0
         assert b["sram"] == a["sram"] + 2 * b["hbm"]
-    assert staged["expert_routing"]["system_energy_j"] > direct["expert_routing"]["system_energy_j"]
+    direct_routing, staged_routing = (result["expert_routing"] for result in (direct, staged))
+    direct_energy = direct_routing["system_energy_by_component_j"]
+    staged_energy = staged_routing["system_energy_by_component_j"]
+    for component in ("memory:hbm", "memory_controller:hbm"):
+        assert staged_energy[component] == pytest.approx(direct_energy[component], rel=1e-12, abs=0)
+    # Staging changes the crossing path and can shorten the step, reducing clock and standby energy.
+    # Each HBM byte still incurs one SRAM write and one SRAM read, including non-expert traffic.
+    hbm_bytes = sum(rank["expected_bytes_by_tier"]["hbm"] for rank in direct_routing["ranks"])
+    sram = next(level for level in load_hw("fabric_hbm").memory if level.name == "sram")
+    added_sram_j = hbm_bytes * 8 * (sram.energy_pj_per_bit + sram.write_energy_pj_per_bit) * 1e-12
+    assert staged_energy["memory:sram"] - direct_energy["memory:sram"] == pytest.approx(
+        added_sram_j, rel=1e-12, abs=0)

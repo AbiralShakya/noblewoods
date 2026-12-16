@@ -1,6 +1,5 @@
 hardware:
   extends: fabric_hbm
-  clock_domains: {mode: shared}
 workload:
   model: ../../tests/fixtures/hf_configs/inkling_2_mini
   phase: decode

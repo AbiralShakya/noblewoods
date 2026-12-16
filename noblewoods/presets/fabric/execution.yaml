@@ -1,28 +1,10 @@
-exponential_issue:
-  software_fp32:
-    sequence:
-      fma: 7
-      mul: 1
-    kind: independent FP32 software instruction issue
-    source: "Design: two FP32 FMA issue slots for range reduction, five for Horner evaluation, and one multiply slot for rescaling."
-    scope: "Issue ceiling for independent EXP requests, as a sequence on the vector lanes. Data dependence, exponent-field manipulation and accuracy require the compiled kernel."
-reference_vector:
-  name: vpu
-  kind: vector
-  executes:
-  - vector
-  - gather
 matrix_emulation:
-  source: "Henry, Tang and Heinecke, ARITH 2019, sections II–III. The declared lowering uses three bfloat16 passes. https://arxiv.org/abs/1904.06376"
+  source: "Henry, Tang and Heinecke, ARITH 2019, sections II–III, three BF16 products from high and residual terms. https://arxiv.org/abs/1904.06376"
   emulates:
     fp32:
       via: bf16
       passes: 3
-      vector_ops_per_mac:
-        convert: 2
-        add: 1
-  assumptions:
-    emulates: "Conversion and addition counts conservatively charge a split per emulated MAC because the compiler lowering is unspecified. Replace them with the selected compiler's split and reuse counts."
+      operand_split: bf16_residual
 fusion:
   patterns:
   - attention

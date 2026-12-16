@@ -1,3 +1,127 @@
-hardware: ../../validation/gpu/design/h200_sxm.yaml
+hardware:
+  extends: ../../validation/gpu/design/h200_sxm.yaml
+  compute:
+    - name: tensor_core
+      energy_pj_per_mac: {bf16: 0.7601}
+      evidence:
+        energy_pj_per_mac.bf16:
+          kind: default_assumption
+          source_class: design_budget
+          basis: >-
+            Board power envelope proxy, not a measured per-unit energy. Active board power is the 700 W TDP less a 73.3 W idle estimate, 626.7 W. An assumed compute share of 0.6 gives 376 W to arithmetic issue; the remaining 250.7 W is left for HBM, L2, on-die distribution, links and board losses, which the evaluator charges from their own memory and link energy inputs. 132 SMs at 1.83 GHz. Peak dense BF16 rate 528 Tensor Cores x 8 x 64 x 1.83 GHz: 376 W / 4.94715e+14 MAC/s = 0.7601 pJ per dense BF16 MAC.
+          scope: >-
+            Peak-issue envelope for dense BF16 MACs. Each class charges the whole compute share at its own peak rate, so classes that issue at the same time, added to the memory and link energy, can exceed the TDP.
+          alternatives:
+            compute share 0.4: {compute.tensor_core.energy_pj_per_mac.bf16: 0.5067}
+            compute share 0.8: {compute.tensor_core.energy_pj_per_mac.bf16: 1.0135}
+    - name: cuda_cores
+      energy_pj_per_vector_op: {fma: 12.1612, add: 12.1612, mul: 12.1612, compare: 24.3224, convert: 97.2895, reduce: 12.1612, rotate: 12.1612}
+      evidence:
+        energy_pj_per_vector_op:
+          kind: default_assumption
+          source_class: design_budget
+          basis: >-
+            Board power envelope proxy, not a measured per-unit energy. Active board power is the 700 W TDP less a 73.3 W idle estimate, 626.7 W. An assumed compute share of 0.6 gives 376 W to arithmetic issue; the remaining 250.7 W is left for HBM, L2, on-die distribution, links and board losses, which the evaluator charges from their own memory and link energy inputs. 132 SMs at 1.83 GHz. Each class divides 376 W by its peak rate in results per SM per cycle: fma 128, add 128, mul 128, compare 64, convert 16, reduce 128, rotate 128.
+          scope: >-
+            Peak-issue envelope per element operation, including register and instruction overhead. Each class charges the whole compute share at its own peak rate, so classes that issue at the same time, added to the memory and link energy, can exceed the TDP.
+    - name: sfu
+      energy_pj_per_vector_op: {exp: 97.2895, rsqrt: 97.2895, div: 97.2895}
+      evidence:
+        energy_pj_per_vector_op:
+          kind: default_assumption
+          source_class: design_budget
+          basis: >-
+            Board power envelope proxy, not a measured per-unit energy. Active board power is the 700 W TDP less a 73.3 W idle estimate, 626.7 W. An assumed compute share of 0.6 gives 376 W to arithmetic issue; the remaining 250.7 W is left for HBM, L2, on-die distribution, links and board losses, which the evaluator charges from their own memory and link energy inputs. 132 SMs at 1.83 GHz. Each class divides 376 W by its peak rate in results per SM per cycle: exp 16, rsqrt 16, div 16.
+          scope: >-
+            Peak-issue envelope per special-function result. Each class charges the whole compute share at its own peak rate, so classes that issue at the same time, added to the memory and link energy, can exceed the TDP.
+  memory:
+    - name: smem
+      energy_pj_per_bit: 0.08
+      evidence:
+        energy_pj_per_bit:
+          kind: default_assumption
+          source_class: design_budget
+          basis: >-
+            Estimate for a 4 nm-class bank-local SRAM read or write, about 0.08 pJ/bit including bitline, sense and local wiring.
+          scope: Bank-local shared-memory array access per bit. Register and crossbar energy outside the bank is in the compute envelope.
+    - name: l2
+      energy_pj_per_bit: 0.2
+      evidence:
+        energy_pj_per_bit:
+          kind: default_assumption
+          source_class: design_budget
+          basis: >-
+            Estimate for a 4 nm-class multi-megabyte L2 slice access, about 0.2 pJ/bit including the larger array's word and bit lines.
+          scope: L2 array access per bit at the array boundary. The route to the SMs is priced on sm_distribution.
+  links:
+    hbm_attachment:
+      activity: 0.5
+      energy_pj_per_bit: 0.5
+      evidence:
+        activity:
+          kind: default_assumption
+          source_class: design_budget
+          basis: Random payload toggles each line with probability one half per transfer, the activity at which the bit energy is stated.
+          scope: Bit energy reference activity. Payload with other statistics scales the switched part.
+        energy_pj_per_bit:
+          kind: default_assumption
+          source_class: design_budget
+          basis: >-
+            HBM3e DQ over a silicon interposer: about 1.3 pF of trace, pad and ESD load per pin at the 0.4 V VDDQ with transition probability one half, 1.3 x 0.16 x 0.5 = 0.10 pJ/bit, plus about 0.4 pJ/bit of serializer, driver and receiver at both ends.
+          scope: DQ transfer across the interposer, both ends. The DRAM array, row and refresh energy come from the device circuit defaults.
+    sm_distribution:
+      activity: 0.5
+      energy_pj_per_bit: 0.6
+      evidence:
+        activity:
+          kind: default_assumption
+          source_class: design_budget
+          basis: Random payload toggles each line with probability one half per transfer, the activity at which the bit energy is stated.
+          scope: Bit energy reference activity. Payload with other statistics scales the switched part.
+        energy_pj_per_bit:
+          kind: default_assumption
+          source_class: design_budget
+          basis: >-
+            About 20 mm average route on the 814 mm² die at about 0.03 pJ/bit/mm for repeated 4 nm-class global wire, 0.6 pJ/bit.
+          scope: One traversal of the on-die distribution between L2 slices and SMs per payload bit.
+  package:
+    static_power_w: 73.3
+    static_on_die_fraction: 0.55
+    evidence:
+      static_power_w:
+        kind: default_assumption
+        source_class: design_budget
+        basis: Measured bare idle of an H100 SXM, the same GH100 die. H200 carries six HBM3e stacks where H100 has five, so stack standby may be somewhat higher.
+        scope: Whole-board idle power including HBM standby and refresh, charged once. No per-unit leakage or separate DRAM standby is added.
+      static_on_die_fraction:
+        kind: default_assumption
+        source_class: design_budget
+        basis: >-
+          Of the 73.3 W idle, about 18 W is six HBM3e stacks in standby and about 15 W is board regulation and auxiliary circuits, leaving about 40 W, 0.55, in the GH100 die.
+        scope: Share of board idle power dissipated in the compute die for density and junction checks.
+  thermal:
+    model: w_per_mm2
+    max_w_per_mm2: 0.859951
+    evidence:
+      max_w_per_mm2:
+        kind: default_assumption
+        source_class: design_budget
+        basis: 700 W board TDP over the 814 mm² compute die, 700 / 814 = 0.86 W/mm². HBM and package area are excluded from the denominator.
+        scope: Density budget for the rated board. Installed cooling capacity is not stated by the vendor.
+  meta:
+    thermal_attribution:
+      link_die_fraction: 1
+    evidence:
+      thermal_attribution.link_die_fraction:
+        kind: default_assumption
+        source_class: design_budget
+        basis: >-
+          Conservative attribution: all modeled DQ and on-die distribution energy is dissipated in the compute die.
+          About half of the DQ energy is in the HBM base die, so this overstates die power by that half.
+        scope: Compute-die density and junction checks only. Board power counts each link energy once.
+  unpublished:
+    package.installed_cost:
+      source: "https://dam-cdn.nvd.orangelogic.com/AssetLink/5o2qgy5d2835ve2pm11i62kv8mphqta8.pdf"
+      scope: "Installed acquisition cost of one H200 SXM 141 GB board. NVIDIA publishes the board specifications without a list price."
 workload:
   model: causal_attention.json

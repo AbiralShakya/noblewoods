@@ -23,6 +23,16 @@
 # was tuned: those two peaks carry a mismatch_note.
 name: nvidia_b200
 tech: ""
+asserted:
+  memory.hbm.stream_efficiency:
+    value: 0.5175
+    scope: memory.hbm
+    source: >-
+      S19, IPDPS 2026 B200 STREAM case study, 16 GB row
+      (https://raw.githubusercontent.com/UD-CRPL/IPDPS_26_B200_Microbenchmark/91411b53aebaa4733477f22bde576b5182c669fc/results/blackwell/stream_results.csv).
+      Apply the measured 4.140 TB/s divided by the benchmark's rated 8.00 TB/s
+      proportionally to HGX B200's 7.7 TB/s as a streaming scenario.
+      The delivered rate for HGX B200 and for other traffic mixes is unavailable.
 
 compute:
   - name: sm_tensor
@@ -79,6 +89,74 @@ compute:
     assumptions:
       freq_ghz: "NVIDIA publishes no B200 clock; 1.8557987 GHz is back-solved from the dense FP16/BF16 peak (2.25 PFLOPS) with 148 SMs x 4096 MAC/clk (S6, S11), so every sm_tensor peak equals NVIDIA's figure by construction for fp16/bf16 and by S11's ratios for fp8/fp4. It scales every sm_tensor rate and the smem bandwidth. Replace with NVIDIA's published B200 (HGX, 1,000 W) Tensor Core clock when one exists, or with a measured sustained clock under GEMM load."
       macs_per_pe_per_cycle: "S11 gives one dense rate per element width (FP8, FP6, FP4 '+µ-scale'), so fp8_e5m2, mxfp8, mxfp4 and nvfp4 take the rate of their width; int8 (8192/SM) and tf32 (2048/SM) are inferred from datasheet peak ratios (INT8 = FP8, TF32 = FP16/2), and fp64 (64/SM) from the equal FP64 and FP64 Tensor Core peaks plus S13's FP64 FMA rate. Affects matmuls in those formats. Replace with per-format Tensor Core rates if NVIDIA publishes them (e.g. a CUDA guide Tensor Core throughput table)."
+    energy_pj_per_mac: {"bf16": 0.8888888888888888, "fp16": 0.8888888888888888, "fp6": 0.4444444444444444, "fp64": 54.054054054054056, "fp8_e4m3": 0.4444444444444444, "fp8_e5m2": 0.4444444444444444, "int8": 0.4444444444444444, "mxfp4": 0.2222222222222222, "mxfp8": 0.4444444444444444, "nvfp4": 0.2222222222222222, "tf32": 1.7777777777777777}
+    evidence:
+      energy_pj_per_mac.tf32:
+        kind: derived
+        inputs:
+          - "NVIDIA Blackwell Architecture Technical Brief v2.1, Table 3 (https://dam-cdn.nvd.orangelogic.com/AssetLink/gl2l4l4812s5fw0p614s6i8bv6mi3vx5.pdf#page=25); NVIDIA HGX B200 product carbon footprint summary, p. 1, 1000 W per module (https://images.nvidia.com/aem-dam/Solutions/documents/HGX-B200-PCF-Summary.pdf#page=1). NVIDIA Blackwell, Hot Chips 2024, slides 9–15 (https://hc2024.hotchips.org/assets/program/conference/day1/64_HC2024.NVIDIA.TirumalaWong.pdf#page=15). NVIDIA HGX B200 datasheet p. 1 gives 18 sparse PFLOP/s across eight GPUs, or 1.125 dense PFLOP/s per GPU."
+        formula: "1000 W × 1e12 / (1.125e+15 dense operations/s ÷ 2 operations/MAC)."
+        scope: "Isolated board-envelope estimate for dense tf32 at peak, with full module power allocated to one instruction stream. Encodings use the documented operand-width rate including where NVIDIA groups microscaled formats."
+      energy_pj_per_mac.nvfp4:
+        kind: derived
+        inputs:
+          - "NVIDIA Blackwell Architecture Technical Brief v2.1, Table 3 (https://dam-cdn.nvd.orangelogic.com/AssetLink/gl2l4l4812s5fw0p614s6i8bv6mi3vx5.pdf#page=25); NVIDIA HGX B200 product carbon footprint summary, p. 1, 1000 W per module (https://images.nvidia.com/aem-dam/Solutions/documents/HGX-B200-PCF-Summary.pdf#page=1). NVIDIA Blackwell, Hot Chips 2024, slides 9–15 (https://hc2024.hotchips.org/assets/program/conference/day1/64_HC2024.NVIDIA.TirumalaWong.pdf#page=15)."
+        formula: "1000 W × 1e12 / (9e+15 dense operations/s ÷ 2 operations/MAC)."
+        scope: "Isolated board-envelope estimate for dense nvfp4 at peak, with full module power allocated to one instruction stream. Encodings use the documented operand-width rate including where NVIDIA groups microscaled formats."
+      energy_pj_per_mac.mxfp8:
+        kind: derived
+        inputs:
+          - "NVIDIA Blackwell Architecture Technical Brief v2.1, Table 3 (https://dam-cdn.nvd.orangelogic.com/AssetLink/gl2l4l4812s5fw0p614s6i8bv6mi3vx5.pdf#page=25); NVIDIA HGX B200 product carbon footprint summary, p. 1, 1000 W per module (https://images.nvidia.com/aem-dam/Solutions/documents/HGX-B200-PCF-Summary.pdf#page=1). NVIDIA Blackwell, Hot Chips 2024, slides 9–15 (https://hc2024.hotchips.org/assets/program/conference/day1/64_HC2024.NVIDIA.TirumalaWong.pdf#page=15)."
+        formula: "1000 W × 1e12 / (4.5e+15 dense operations/s ÷ 2 operations/MAC)."
+        scope: "Isolated board-envelope estimate for dense mxfp8 at peak, with full module power allocated to one instruction stream. Encodings use the documented operand-width rate including where NVIDIA groups microscaled formats."
+      energy_pj_per_mac.mxfp4:
+        kind: derived
+        inputs:
+          - "NVIDIA Blackwell Architecture Technical Brief v2.1, Table 3 (https://dam-cdn.nvd.orangelogic.com/AssetLink/gl2l4l4812s5fw0p614s6i8bv6mi3vx5.pdf#page=25); NVIDIA HGX B200 product carbon footprint summary, p. 1, 1000 W per module (https://images.nvidia.com/aem-dam/Solutions/documents/HGX-B200-PCF-Summary.pdf#page=1). NVIDIA Blackwell, Hot Chips 2024, slides 9–15 (https://hc2024.hotchips.org/assets/program/conference/day1/64_HC2024.NVIDIA.TirumalaWong.pdf#page=15)."
+        formula: "1000 W × 1e12 / (9e+15 dense operations/s ÷ 2 operations/MAC)."
+        scope: "Isolated board-envelope estimate for dense mxfp4 at peak, with full module power allocated to one instruction stream. Encodings use the documented operand-width rate including where NVIDIA groups microscaled formats."
+      energy_pj_per_mac.int8:
+        kind: derived
+        inputs:
+          - "NVIDIA Blackwell Architecture Technical Brief v2.1, Table 3 (https://dam-cdn.nvd.orangelogic.com/AssetLink/gl2l4l4812s5fw0p614s6i8bv6mi3vx5.pdf#page=25); NVIDIA HGX B200 product carbon footprint summary, p. 1, 1000 W per module (https://images.nvidia.com/aem-dam/Solutions/documents/HGX-B200-PCF-Summary.pdf#page=1). NVIDIA Blackwell, Hot Chips 2024, slides 9–15 (https://hc2024.hotchips.org/assets/program/conference/day1/64_HC2024.NVIDIA.TirumalaWong.pdf#page=15)."
+        formula: "1000 W × 1e12 / (4.5e+15 dense operations/s ÷ 2 operations/MAC)."
+        scope: "Isolated board-envelope estimate for dense int8 at peak, with full module power allocated to one instruction stream. Encodings use the documented operand-width rate including where NVIDIA groups microscaled formats."
+      energy_pj_per_mac.fp8_e5m2:
+        kind: derived
+        inputs:
+          - "NVIDIA Blackwell Architecture Technical Brief v2.1, Table 3 (https://dam-cdn.nvd.orangelogic.com/AssetLink/gl2l4l4812s5fw0p614s6i8bv6mi3vx5.pdf#page=25); NVIDIA HGX B200 product carbon footprint summary, p. 1, 1000 W per module (https://images.nvidia.com/aem-dam/Solutions/documents/HGX-B200-PCF-Summary.pdf#page=1). NVIDIA Blackwell, Hot Chips 2024, slides 9–15 (https://hc2024.hotchips.org/assets/program/conference/day1/64_HC2024.NVIDIA.TirumalaWong.pdf#page=15)."
+        formula: "1000 W × 1e12 / (4.5e+15 dense operations/s ÷ 2 operations/MAC)."
+        scope: "Isolated board-envelope estimate for dense fp8_e5m2 at peak, with full module power allocated to one instruction stream. Encodings use the documented operand-width rate including where NVIDIA groups microscaled formats."
+      energy_pj_per_mac.fp8_e4m3:
+        kind: derived
+        inputs:
+          - "NVIDIA Blackwell Architecture Technical Brief v2.1, Table 3 (https://dam-cdn.nvd.orangelogic.com/AssetLink/gl2l4l4812s5fw0p614s6i8bv6mi3vx5.pdf#page=25); NVIDIA HGX B200 product carbon footprint summary, p. 1, 1000 W per module (https://images.nvidia.com/aem-dam/Solutions/documents/HGX-B200-PCF-Summary.pdf#page=1). NVIDIA Blackwell, Hot Chips 2024, slides 9–15 (https://hc2024.hotchips.org/assets/program/conference/day1/64_HC2024.NVIDIA.TirumalaWong.pdf#page=15)."
+        formula: "1000 W × 1e12 / (4.5e+15 dense operations/s ÷ 2 operations/MAC)."
+        scope: "Isolated board-envelope estimate for dense fp8_e4m3 at peak, with full module power allocated to one instruction stream. Encodings use the documented operand-width rate including where NVIDIA groups microscaled formats."
+      energy_pj_per_mac.fp64:
+        kind: derived
+        inputs:
+          - "NVIDIA Blackwell Architecture Technical Brief v2.1, Table 3 (https://dam-cdn.nvd.orangelogic.com/AssetLink/gl2l4l4812s5fw0p614s6i8bv6mi3vx5.pdf#page=25); NVIDIA HGX B200 product carbon footprint summary, p. 1, 1000 W per module (https://images.nvidia.com/aem-dam/Solutions/documents/HGX-B200-PCF-Summary.pdf#page=1). NVIDIA Blackwell, Hot Chips 2024, slides 9–15 (https://hc2024.hotchips.org/assets/program/conference/day1/64_HC2024.NVIDIA.TirumalaWong.pdf#page=15). NVIDIA Blackwell datasheet technical specifications p. 8, HGX B200 FP64 / FP64 Tensor Core row (37 TFLOP/s)."
+        formula: "1000 W × 1e12 / (3.7e+13 dense operations/s ÷ 2 operations/MAC)."
+        scope: "Isolated board-envelope estimate for dense fp64 at peak, with full module power allocated to one instruction stream. Encodings use the documented operand-width rate including where NVIDIA groups microscaled formats."
+      energy_pj_per_mac.fp6:
+        kind: derived
+        inputs:
+          - "NVIDIA Blackwell Architecture Technical Brief v2.1, Table 3 (https://dam-cdn.nvd.orangelogic.com/AssetLink/gl2l4l4812s5fw0p614s6i8bv6mi3vx5.pdf#page=25); NVIDIA HGX B200 product carbon footprint summary, p. 1, 1000 W per module (https://images.nvidia.com/aem-dam/Solutions/documents/HGX-B200-PCF-Summary.pdf#page=1). NVIDIA Blackwell, Hot Chips 2024, slides 9–15 (https://hc2024.hotchips.org/assets/program/conference/day1/64_HC2024.NVIDIA.TirumalaWong.pdf#page=15)."
+        formula: "1000 W × 1e12 / (4.5e+15 dense operations/s ÷ 2 operations/MAC)."
+        scope: "Isolated board-envelope estimate for dense fp6 at peak, with full module power allocated to one instruction stream. Encodings use the documented operand-width rate including where NVIDIA groups microscaled formats."
+      energy_pj_per_mac.fp16:
+        kind: derived
+        inputs:
+          - "NVIDIA Blackwell Architecture Technical Brief v2.1, Table 3 (https://dam-cdn.nvd.orangelogic.com/AssetLink/gl2l4l4812s5fw0p614s6i8bv6mi3vx5.pdf#page=25); NVIDIA HGX B200 product carbon footprint summary, p. 1, 1000 W per module (https://images.nvidia.com/aem-dam/Solutions/documents/HGX-B200-PCF-Summary.pdf#page=1). NVIDIA Blackwell, Hot Chips 2024, slides 9–15 (https://hc2024.hotchips.org/assets/program/conference/day1/64_HC2024.NVIDIA.TirumalaWong.pdf#page=15)."
+        formula: "1000 W × 1e12 / (2.25e+15 dense operations/s ÷ 2 operations/MAC)."
+        scope: "Isolated board-envelope estimate for dense fp16 at peak, with full module power allocated to one instruction stream. Encodings use the documented operand-width rate including where NVIDIA groups microscaled formats."
+      energy_pj_per_mac.bf16:
+        kind: derived
+        inputs:
+          - "NVIDIA Blackwell Architecture Technical Brief v2.1, Table 3 (https://dam-cdn.nvd.orangelogic.com/AssetLink/gl2l4l4812s5fw0p614s6i8bv6mi3vx5.pdf#page=25); NVIDIA HGX B200 product carbon footprint summary, p. 1, 1000 W per module (https://images.nvidia.com/aem-dam/Solutions/documents/HGX-B200-PCF-Summary.pdf#page=1). NVIDIA Blackwell, Hot Chips 2024, slides 9–15 (https://hc2024.hotchips.org/assets/program/conference/day1/64_HC2024.NVIDIA.TirumalaWong.pdf#page=15)."
+        formula: "1000 W × 1e12 / (2.25e+15 dense operations/s ÷ 2 operations/MAC)."
+        scope: "Isolated board-envelope estimate for dense bf16 at peak, with full module power allocated to one instruction stream. Encodings use the documented operand-width rate including where NVIDIA groups microscaled formats."
 
   - name: sm_fp32
     kind: vector
@@ -110,13 +188,41 @@ compute:
     #   (x*cos - y*sin per output element = one FMUL + one FFMA on the add.f32 pipe)
     vector_rates: {fma: 128, add: 128, mul: 128, compare: 128, convert: 16, reduce: 128, rotate: 64, "fma:fp16": 128, "fma:bf16": 128, "add:fp16": 128, "add:bf16": 128, "mul:fp16": 128, "mul:bf16": 128, "compare:fp16": 256, "compare:bf16": 256}
     executes: [vector, gather]
-    energy_pj_per_flop: null   # REQUIRED-UNKNOWN: NVIDIA publishes no energy per operation
+    energy_pj_per_flop: 13.333333333333334
+    energy_pj_per_vector_op: {compare: 26.666666666666668, convert: 213.33333333333334, rotate: 53.333333333333336}
+    evidence:
+      energy_pj_per_flop:
+        kind: derived
+        inputs:
+          - "NVIDIA Blackwell datasheet p.8, HGX B200 column: 1000 W configurable maximum and 75 TFLOP/s FP32 (https://dam-cdn.nvd.orangelogic.com/AssetLink/y441155802qub41q118b2852i557jem5.pdf#page=8)."
+        formula: "1e12 pJ/J * 1000 W / (75e12 FP32 FLOP/s) = 13.333333333333334 pJ/FLOP"
+        scope: >-
+          Rated board-envelope proxy including memory, I/O and idle power. FP16
+          and BF16 packed add, multiply and FMA have the same modeled element
+          throughput as FP32 in Table 5. Use as an arithmetic fallback, without
+          separate board energy for the same work. Isolated core energy was not measured.
+      energy_pj_per_vector_op.compare:
+        kind: derived
+        inputs: &simd_op_inputs
+          - "NVIDIA Blackwell datasheet p.8, HGX B200 column: 1000 W and 75 TFLOP/s FP32 (https://dam-cdn.nvd.orangelogic.com/AssetLink/y441155802qub41q118b2852i557jem5.pdf#page=8)."
+          - "NVIDIA CUDA Best Practices Guide §12.1.1 Table 5, CC 10.0: 128 FP32 FMA and min/max results per SM per clock, 16 FP32 to FP16/BF16 conversions per SM per clock (note 10) (https://docs.nvidia.com/cuda/cuda-c-best-practices-guide/index.html#throughput-of-native-arithmetic-instructions). Count two FLOPs per FMA."
+        formula: "R = (75e12 / 2) * (128 / 128) = 37.5e12 results/s. 1e12 pJ/J * 1000 W / R = 26.666666666666668 pJ/result."
+        scope: "Rated board-envelope proxy including noncompute power at the FP32 min/max rate. Generic compare fallback for packed narrower formats."
+      energy_pj_per_vector_op.convert:
+        kind: derived
+        inputs: *simd_op_inputs
+        formula: "R = (75e12 / 2) * (16 / 128) = 4.6875e12 results/s. 1e12 pJ/J * 1000 W / R = 213.33333333333334 pJ/result."
+        scope: "Rated board-envelope proxy including noncompute power for FP32 downcasts to FP16/BF16 at the rated FP32 clock."
+      energy_pj_per_vector_op.rotate:
+        kind: derived
+        inputs: *simd_op_inputs
+        formula: "R = (75e12 / 2) / 2 = 18.75e12 results/s. 1e12 pJ/J * 1000 W / R = 53.333333333333336 pJ/result."
+        scope: "Rated board-envelope proxy including noncompute power for one FP32 multiply plus one FMA per rotation result with register operands."
     launch_overhead_us: null   # REQUIRED-UNKNOWN: NVIDIA publishes no B200 kernel-launch overhead
     source: "S13 §12.1.1 Table 5 (CUDA C++ Best Practices Guide 13.5, compute capability 10.0); S6 (SM count)"
     assumptions:
       freq_ghz: "One clock per SM: this unit runs at the Tensor-Core-implied 1.8557987 GHz, so its FP32 peak is 70.3 TFLOPS against NVIDIA's 75 TFLOPS (-6.25 %); NVIDIA's FP32 figure implies 1.9795 GHz. Affects every vector op (and gathers) by up to 6.7 %. Replace with NVIDIA's published B200 clock, or with a measured SM clock under the workload."
       vector_rates: "compare uses S13's min/max rows and convert the FP32 -> FP16/BF16 rate of note 10 (FP16 -> FP32 converts run at 64 and BF16 -> FP32 at 32, so upcasts are over-costed 2-4x); FP8/FP4 conversion rates are not in S13. The 16-bit keys count each half of an f16x2/bf16x2 result as one element-op, and the 10.0 value of the 16-bit rows is applied to bf16 because S13 footnotes bf16 only where it differs (7.5, 8.0). reduce = one element-op per input element of a reduction (a row of n elements = n): one FP32 add per element at 128/clk; the cross-lane tree (5 warp shuffles at 32/clk plus 5 adds per 32-lane partial, about 6 clocks) is not included, which under-costs a row of 4096 elements per warp by about 16 %. rotate = one element-op per output element of a RoPE rotation (x*cos - y*sin) with cos and sin already in registers: two FP32-pipe instructions per output. Affects activation, softmax, norm, RoPE and cast ops. Replace with measured per-class element throughputs on a B200 (one microbenchmark per op)."
-
   - name: sm_sfu
     kind: vector
     # Q[S6]: "an NVIDIA HGX B200 system with 8 Blackwell GPUs that normally have 148 SMs"
@@ -143,6 +249,26 @@ compute:
     assumptions:
       freq_ghz: "One clock per SM: the SFU runs at the Tensor-Core-implied 1.8557987 GHz (4.39e12 exp/s per GPU); if NVIDIA quotes SFU throughput at its CUDA-core clock, as its GB200 figures suggest, HGX B200 would reach 4.69e12/s at 1.9795 GHz (+6.7 %). Affects softmax/exp-bound attention time. Replace with an NVIDIA-published B200 SFU throughput or clock."
       vector_rates: "div: S13 lists no division instruction; the fast path (__fdividef) is a reduced-precision reciprocal on this unit (16/clk, note 5) followed by one multiply on the FP32 pipe (128/clk), so the reciprocal bounds it at 16 and the multiply is not charged; IEEE division (the default / operator) takes more instructions and is slower. exp counts one SFU base-2 exponential per element; exp(x) also needs one FMUL by log2(e) on the FP32 pipe, not charged. Affects softmax normalisation, divides and exp-bound attention. Replace with measured per-element division and exp throughputs on a B200."
+    energy_pj_per_vector_op: {"div": 227.555551847998, "exp": 227.555551847998, "rsqrt": 227.555551847998}
+    evidence:
+      energy_pj_per_vector_op.rsqrt:
+        kind: derived
+        inputs:
+          - "NVIDIA Blackwell Architecture Technical Brief v2.1, Table 3 (https://dam-cdn.nvd.orangelogic.com/AssetLink/gl2l4l4812s5fw0p614s6i8bv6mi3vx5.pdf#page=25); NVIDIA HGX B200 product carbon footprint summary, p. 1, 1000 W per module (https://images.nvidia.com/aem-dam/Solutions/documents/HGX-B200-PCF-Summary.pdf#page=1). NVIDIA Blackwell, Hot Chips 2024, slides 9–15 (https://hc2024.hotchips.org/assets/program/conference/day1/64_HC2024.NVIDIA.TirumalaWong.pdf#page=15). NVIDIA CUDA Best Practices Guide §12.1.1 Table 5, compute capability 10.0 (https://docs.nvidia.com/cuda/cuda-c-best-practices-guide/index.html#throughput-of-native-arithmetic-instructions)."
+        formula: "1000 W × 1e12 / (148 SM × 1.8557987e9 clocks/s × 16 scalar results/SM/clock), using the clock inferred from the dense FP16 peak and Hot Chips per-SM MAC rate."
+        scope: "Isolated SFU board-envelope estimate per scalar result for one approximate reciprocal square root. Assumes peak throughput and allocates the module power limit to this instruction stream alone."
+      energy_pj_per_vector_op.exp:
+        kind: derived
+        inputs:
+          - "NVIDIA Blackwell Architecture Technical Brief v2.1, Table 3 (https://dam-cdn.nvd.orangelogic.com/AssetLink/gl2l4l4812s5fw0p614s6i8bv6mi3vx5.pdf#page=25); NVIDIA HGX B200 product carbon footprint summary, p. 1, 1000 W per module (https://images.nvidia.com/aem-dam/Solutions/documents/HGX-B200-PCF-Summary.pdf#page=1). NVIDIA Blackwell, Hot Chips 2024, slides 9–15 (https://hc2024.hotchips.org/assets/program/conference/day1/64_HC2024.NVIDIA.TirumalaWong.pdf#page=15). NVIDIA CUDA Best Practices Guide §12.1.1 Table 5, compute capability 10.0 (https://docs.nvidia.com/cuda/cuda-c-best-practices-guide/index.html#throughput-of-native-arithmetic-instructions)."
+        formula: "1000 W × 1e12 / (148 SM × 1.8557987e9 clocks/s × 16 scalar results/SM/clock), using the clock inferred from the dense FP16 peak and Hot Chips per-SM MAC rate."
+        scope: "Isolated SFU board-envelope estimate per scalar result for one approximate base-2 exponential. Assumes peak throughput and allocates the module power limit to this instruction stream alone."
+      energy_pj_per_vector_op.div:
+        kind: derived
+        inputs:
+          - "NVIDIA Blackwell Architecture Technical Brief v2.1, Table 3 (https://dam-cdn.nvd.orangelogic.com/AssetLink/gl2l4l4812s5fw0p614s6i8bv6mi3vx5.pdf#page=25); NVIDIA HGX B200 product carbon footprint summary, p. 1, 1000 W per module (https://images.nvidia.com/aem-dam/Solutions/documents/HGX-B200-PCF-Summary.pdf#page=1). NVIDIA Blackwell, Hot Chips 2024, slides 9–15 (https://hc2024.hotchips.org/assets/program/conference/day1/64_HC2024.NVIDIA.TirumalaWong.pdf#page=15). NVIDIA CUDA Best Practices Guide §12.1.1 Table 5, compute capability 10.0 (https://docs.nvidia.com/cuda/cuda-c-best-practices-guide/index.html#throughput-of-native-arithmetic-instructions)."
+        formula: "1000 W × 1e12 / (148 SM × 1.8557987e9 clocks/s × 16 scalar results/SM/clock), using the clock inferred from the dense FP16 peak and Hot Chips per-SM MAC rate."
+        scope: "Isolated SFU board-envelope estimate per scalar result for approximate reciprocal, with the multiply on FP32 separately. Assumes peak throughput and allocates the module power limit to this instruction stream alone."
 
 memory:
   - name: smem
@@ -157,8 +283,6 @@ memory:
     # DERIVED: per SM 32 banks x 4 B = 128 B/clk x 1.8557987e9 clk/s (the back-solved SM clock of
     #   sm_tensor) = 2.3754223e11 B/s (x 148 SMs = 3.515625e13 B/s per GPU)
     bandwidth: 237.54223GB/s
-    energy_pj_per_bit: null          # REQUIRED-UNKNOWN: NVIDIA does not publish shared-memory access energy
-    latency_ns: null                 # REQUIRED-UNKNOWN: not published
     #   on-chip SRAM array (the SM's combined L1/texture/shared memory, S9 §1.4.2.3 above)
     technology: sram
     scope: per_unit
@@ -166,13 +290,28 @@ memory:
     # Q[S14 §2.3.4.2]: "Shared memory has 32 banks that are organized such that successive 32-bit words map to successive banks."
     # DERIVED: one bank word = 32 bits = 4 bytes
     access_granularity_bytes: 4
-    random_access_efficiency: null   # REQUIRED-UNKNOWN: not published (bank conflicts serialize, S14)
+    random_access_efficiency: 0.5
     stream_efficiency: 1.0
     source: "S9 §1.4.1.1 and §1.4.2.3, S10 Table 34 (capacity per SM, KiB); S14 §2.3.4.2 (banks); clock back-solved (sm_tensor)"
+    evidence:
+      write_latency_ns:
+        kind: derived
+        inputs:
+          - "NVIDIA CUDA Programming Guide §2.3.4.2 (https://docs.nvidia.com/cuda/cuda-programming-guide/02-basics/writing-cuda-kernels.html#shared-memory); NVIDIA Blackwell Hot Chips slide 15 and tech brief Table 3. NVIDIA Blackwell, Hot Chips 2024, slides 9–15 (https://hc2024.hotchips.org/assets/program/conference/day1/64_HC2024.NVIDIA.TirumalaWong.pdf#page=15)."
+        formula: "One bank write beat at the documented 32-bit/clock bank width, times 1 / 1.8557987 GHz."
+        scope: "Shared SRAM write bank service allowance for a conflict-free beat; excludes issue, address generation and synchronization."
+      random_access_efficiency:
+        kind: derived
+        inputs:
+          - "NVIDIA CUDA Programming Guide §2.3.4.2, Figure 15 middle panel: a warp of 32 distinct 32-bit reads at a two-word stride uses 16 of the 32 banks in two serialized service rounds. Each bank serves 32 bits per cycle (https://docs.nvidia.com/cuda/cuda-programming-guide/02-basics/writing-cuda-kernels.html#shared-memory)."
+          - "NVIDIA Blackwell Tuning Guide §1.4.1.1 and §1.4.2.3 identifies the B200's CC 10.0 shared-memory tier (https://docs.nvidia.com/cuda/blackwell-tuning-guide/index.html)."
+        formula: "32 bits / 8 bits per byte = 4 B; (32 * 4 B / 2 cycles) / (32 * 4 B/cycle) = 0.5."
+        scope: "Per-SM full-warp indexed 32-bit reads with the documented two-way conflict pattern. Other bank mappings or broadcasts change efficiency."
     assumptions:
       bandwidth: "bytes/clk from S14 (thread accesses through 32 banks) times the Tensor-Core-implied clock 1.8557987 GHz, which NVIDIA does not publish (at the FP32-implied 1.9795 GHz it is 253.4 GB/s per SM, +6.7 %). The Tensor Core operand path from shared memory (tcgen05.mma descriptors) has no published bandwidth and is not represented. Affects every kernel whose tiles stream through shared memory. Replace with an NVIDIA-published B200 shared-memory bandwidth or a measured one."
       access_granularity_bytes: "S14 gives the 32-bit bank word; this level also backs the L1 cache, whose global-memory granule is a 32-byte transaction (S14 §2.3.4.1). Affects only gathers from shared memory. Replace with a measured gather granule if the workload gathers from shared memory."
       stream_efficiency: "No measured streaming bandwidth for B200 shared memory is published; 1.0 uses the bank peak above, an upper bound on achieved bandwidth, so shared-memory time is a lower bound. Replace with a measured shared-memory copy bandwidth per SM divided by 237.5 GB/s."
+    write_latency_ns: 0.5388515467760593
 
   - name: hbm
     # Q[S8 p.8]: "GPU Memory | Bandwidth 186 GB HBM3E | 8 TB/s 186 GB HBM3E | 8 TB/s 180 GB HBM3E | 7.7 TB/s"
@@ -190,8 +329,10 @@ memory:
     # Q[S8 p.8]: "Total Memory Bandwidth 576 TB/s 32 TB/s 62 TB/s"
     # Q[S2 p.3]: "GPU Memory 1,440 GB total, 64 TB/s HBM3e bandwidth"
     bandwidth: 7.7TB/s
-    energy_pj_per_bit: null          # REQUIRED-UNKNOWN: not published
-    latency_ns: null                 # REQUIRED-UNKNOWN: not published
+    link: hbm_phy
+    io_included: false
+    energy_pj_per_bit: 2.6178710937500007
+    latency_ns: 33.125
     # Q[S8 p.8]: "180 GB HBM3E | 7.7 TB/s"   (HGX B200 column)
     technology: hbm3e
     # Q[S14 §2.3.3.6]: "GPU devices have a multi-level cache structure which includes L2 and L1 caches."
@@ -205,50 +346,152 @@ memory:
     location: package_25d
     # Q[S14 §2.3.4.1]: "Global memory is accessed via 32-byte memory transactions."
     access_granularity_bytes: 32
-    random_access_efficiency: null   # REQUIRED-UNKNOWN: not published
-    # From this repo's memory backend for the matching standard (contract option for HBM levels without a
-    # published measurement on the part): noblewoods.backends.ramulator.access_profile("hbm3e", "stream_rw",
-    # read_fraction=0.5) (a copy: one read, one write per element) returns 0.828646, which for HBM3/HBM3E is the
-    # measured H200 HBM3E copy fraction (3977.5 GB/s of 4.8 TB/s, Ayna artifact) carried to this HBM3E part
-    # (Ramulator supplies only the read-fraction trend; at a copy it is the measurement itself). Its source
-    # string is in `source` below.
-    # Corroboration on this part (IEEE IPDPS 2026 artifact, gpu-benches cuda-stream on a B200):
-    # Q[S18]: "This repository is for the IPDPS 2026 paper "Microbenchmarking NVIDIA's Blackwell Architecture"."
-    # Q[S17]: "block smBlocks   threads    occ%   |                init       read       scale     triad       3pt        5pt"
-    # Q[S17]: "1024    303104       2  100.0%     |  GB/s:        5613       2609       4148       6347       4057       3888"
-    #   triad 6347e9 / 7.7e12 = 0.824, within 0.5% of 0.828646. Every kernel in that table is still rising at its
-    #   largest launch (triad 6195, 6269, 6347 GB/s over the last three rows), so its figures are lower bounds; the
-    #   copy-like scale kernel (4148 GB/s) and the artifact's own STREAM case study are lower still:
-    # Q[S19]: "array_size_gb,gpu,bandwidth_tbs,theoretical_peak_tbs,efficiency_pct"
+    random_access_efficiency: 0.028169014084507
     # Q[S19]: "16,NVIDIA B200,4.140,8.00,51.8"
-    #   (that study divides by an 8.00 TB/s peak, i.e. a B200 configured above this HGX part's 7.7 TB/s).
-    stream_efficiency: 0.828646
-    source: "S8 p.8 (HGX B200 column), S1 p.26, S9 §1.4.2.1, S4 (capacity, bandwidth, HBM3E); S11 p.9, S5 (on-package HBM3e); S14 §2.3.4.1 (transaction size), §2.3.3.6 (L2); stream_efficiency: noblewoods.backends.ramulator.access_profile('hbm3e', 'stream_rw', read_fraction=0.5): Ramulator 2.1 @7bead6cb7c (HBM3 org=HBM3_16Gb_8hi timing=HBM3_6400Mbps; FR-FCFS/open row/MOP4CLXOR; refresh HBM34PerBankRefresh; 128-entry read/write buffers; 1 channel(s), 200000 requests); timing: tool preset; Ramulator labels nCL/nRCD/nRP/nRAS/nWR/nRTP/nRRD/nFAW/nWTR 'Ramulator Guesstimate'; energy: Ayna with the per-pseudo-channel HBM3E currents and data-pattern coefficients of Ayna's H200 validation (devices/ayna_hbm3e_6400_h200_validated.json), passed as ayna_power() overrides [HBM device: core (VDD) + DRAM-side read I/O (VDDQ share of reads), Ayna]; anchored to measured H200 HBM3E: read 0.942, copy 0.829 of peak (3 GPUs, Ayna artifact); Ramulator gives the ratio to its own streaming run at this read fraction; noblewoods/backends/ramulator_data/hbm3.json; corroborated by S17-S19 (IPDPS 2026 B200 artifact, triad 6347 GB/s)"
+    stream_efficiency: null
+    source: "S8 p.8 (HGX B200 column), S1 p.26, S9 §1.4.2.1, S4 (capacity, bandwidth, HBM3E); S11 p.9, S5 (on-package HBM3e); S14 §2.3.4.1 (transaction size), §2.3.3.6 (L2); see asserted.memory.hbm.stream_efficiency for the streaming scenario."
     assumptions:
       capacity: "binary part (HBM3E DRAM stacks); NVIDIA writes 180 GB (S8, S9, S4); read as GiB per the project convention (contract d7c04fa): 180 GiB = 193,273,528,320 B, 7.4 % more than the decimal reading 180e9 B. S1 Table 3 says up to 192 GB for the same part. Affects which models and batches fit. Replace with the byte count the driver/runtime reports for an HGX B200 GPU (nvidia-smi --query-gpu=memory.total)."
       bandwidth: "NVIDIA prints 7.7 TB/s per GPU (S8, S1) but 62 TB/s per 8 GPUs (S8, 7.75 TB/s each) and 64 TB/s per DGX B200 (S2, 8 TB/s each); 7.7 TB/s read as 7.7e12 B/s. Up to 3.9 % sensitivity on memory-bound time. Replace with NVIDIA's single per-GPU figure for HGX B200 or a measured streaming bandwidth."
       access_granularity_bytes: "S14 states the 32-byte transaction size of global-memory accesses from the SMs (through L2); the HBM burst itself is not published. Affects gather cost from HBM. Replace with an NVIDIA-published DRAM access granule if it differs."
       staged_through: "Every global-memory access passes through the on-device L2 (S14), but this file has no L2 level because NVIDIA publishes no B200 L2 bandwidth (S9 gives an L2 capacity only for GB200), so [] charges HBM traffic without L2 staging and without L2 hits; Tensor Core operands are also copied into shared memory by the kernels, which the mapper counts as shared-memory traffic. Replace with [l2] once an L2 level with a published B200 bandwidth is added."
+    evidence:
+      bandwidth_bytes_per_s:
+        kind: published
+        source:
+          document: https://www.nvidia.com/en-us/data-center/hgx/
+          location: HGX B200 technical specifications, memory bandwidth per GPU
+      controller_pipeline:
+        kind: derived
+        inputs:
+          - "JEDEC JESD238A Table 4 and Figure 31 (https://studylib.net/doc/28550091/jesd238a-hbm3). NVIDIA HGX B200 technical specifications, 7.7 TB/s per GPU (https://www.nvidia.com/en-us/data-center/hgx/), eight 1024-DQ HBM stacks per GPU. Ramulator2 HBM34Controller::tick (https://github.com/CMU-SAFARI/ramulator2/tree/main/src/ramulator/controller/impl/hbm34_controller.cpp#L55) and ControllerBase::serve_completed_reads (https://github.com/CMU-SAFARI/ramulator2/tree/main/src/ramulator/controller/controller_base.cpp#L438)."
+        formula: "7.7e12 B/s × 8 bit/B / 8192 DQ / 4 transfers per CK / 1e9 = 1.8798828125 GHz. Allow one clock for request issue on the command edge. Completion callback fires on its ready tick, so the reference adds zero fixed response cycles."
+        scope: "HBM3 command clock and reference-scheduler pipeline estimate for a ready request. DRAM device access time, serialization and queuing are accounted separately."
+      write_latency_ns:
+        kind: derived
+        inputs:
+          - "CMU SAFARI Ayna HBM3E 6400 MT/s timing.json and organization.json (https://github.com/CMU-SAFARI/HBM-Power/tree/main/config/HBM3E_6400MTs/)."
+        formula: "(15 nRCDWR + 10 nWL + 8 beats ÷ 4 beats/CK) × 0.625 ns"
+        scope: "HBM3E reference timing for a closed precharged bank from ACT through device-side burst completion. Refresh, queueing, conflicts and subsequent bank recovery are outside this coefficient."
+      latency_ns:
+        kind: derived
+        inputs:
+          - "CMU SAFARI Ayna HBM3E 6400 MT/s timing.json and organization.json (https://github.com/CMU-SAFARI/HBM-Power/tree/main/config/HBM3E_6400MTs/)."
+        formula: "(31 nRCD + 20 nRL + 8 beats ÷ 4 beats/CK) × 0.625 ns"
+        scope: "HBM3E reference timing for a closed precharged bank from ACT through device-side burst completion. Refresh, queueing, conflicts and subsequent bank recovery are outside this coefficient."
+      energy_pj_per_bit:
+        kind: derived
+        inputs:
+          - "CMU SAFARI Ayna HBM3E 6400 MT/s, power.json and organization.json (https://github.com/CMU-SAFARI/HBM-Power/tree/main/config/HBM3E_6400MTs/); NVIDIA Blackwell, Hot Chips 2024 slide 9, eight HBM3E sites. NVIDIA Blackwell, Hot Chips 2024, slides 9–15 (https://hc2024.hotchips.org/assets/program/conference/day1/64_HC2024.NVIDIA.TirumalaWong.pdf#page=15)."
+        formula: "(560.7 − 73.3) mA × 1.1 V × (2 × 0.625 ns) / (8 × 32 bits)."
+        scope: "Incremental static-data read burst, above 16-bank active standby, from HBM3E supply current at 6400 MT/s. Includes the HBM device and its internal transfers; logic-side PHY is separate."
+      leakage_w:
+        kind: derived
+        inputs:
+          - "CMU SAFARI Ayna HBM3E 6400 MT/s, power.json and organization.json (https://github.com/CMU-SAFARI/HBM-Power/tree/main/config/HBM3E_6400MTs/); NVIDIA Blackwell, Hot Chips 2024 slide 9, eight HBM3E sites. NVIDIA Blackwell, Hot Chips 2024, slides 9–15 (https://hc2024.hotchips.org/assets/program/conference/day1/64_HC2024.NVIDIA.TirumalaWong.pdf#page=15)."
+        formula: "1.1 V × 0.0705 A IDD2N per pseudo-channel × 32 pseudo-channels per stack × 8 stacks."
+        scope: "Precharged standby of the installed HBM array, modeled from the published HBM3E reference. Refresh, separate GPU PHY, and logic-die leakage are outside this coefficient."
+      random_access_efficiency:
+        kind: derived
+        inputs:
+          - "CMU SAFARI Ramulator 2, HBM3_6400Mbps preset and Bank ACT-to-ACT constraint (https://github.com/CMU-SAFARI/ramulator2/tree/main/python/ramulator/dram/hbm3.py). JEDEC JESD238A Table 4 defines 32-bit pseudo-channels (https://studylib.net/doc/28550091/jesd238a-hbm3)."
+        formula: "One full 32-byte BL8 burst uses 2 CK. The reference row-cycle interval is nRC = nRAS + nRP = 45 + 26 CK. Bus utilization = 2 / 71."
+        scope: "HBM3 timing-model proxy for B200 HBM3E. Each pseudo-channel services one 32-byte burst per row miss to the same bank, with no bank interleaving or refresh. The coefficient applies to full on-wire granules."
+    leakage_w: 19.8528
+    write_latency_ns: 16.875
+    controller_pipeline: {"clock_ghz": 1.8798828125, "request_cycles": 1, "response_cycles": 0, "source": "JEDEC JESD238A Table 4 and Figure 31 (https://studylib.net/doc/28550091/jesd238a-hbm3). NVIDIA HGX B200 technical specifications, 7.7 TB/s per GPU (https://www.nvidia.com/en-us/data-center/hgx/), eight 1024-DQ HBM stacks per GPU. Ramulator2 HBM34Controller::tick (https://github.com/CMU-SAFARI/ramulator2/tree/main/src/ramulator/controller/impl/hbm34_controller.cpp#L55) and ControllerBase::serve_completed_reads (https://github.com/CMU-SAFARI/ramulator2/tree/main/src/ramulator/controller/controller_base.cpp#L438)."}
 
-links: {}
+links:
+  hbm_phy:
+    kind: interposer_25d
+    lanes: 8192
+    lane_rate_gbps: 7.51953125
+    wires_per_bit: 1
+    shared_directions: true
+    energy_pj_per_bit: null   # REQUIRED-UNKNOWN: not published by NVIDIA (declared under unpublished)
+    leakage_w_per_lane: null   # REQUIRED-UNKNOWN: not published by NVIDIA (declared under unpublished)
+    source: >-
+      NVIDIA Blackwell Datasheet p.8, Technical Specifications, NVIDIA HGX B200
+      column (S8), gives 7.7 TB/s. NVIDIA
+      Hot Chips 2024 p.9 (S11) identifies eight HBM3e sites. Micron HBM3E
+      product details give 1024 DQ pins per stack
+      (https://www.micron.com/products/memory/hbm/hbm3e), hence 8192 DQ
+      across the package. Die affinity and NV-HBI traffic are unspecified.
+      The effective lane rate is published peak GB/s times 8 divided by aggregate
+      DQ width. One DQ carries one bit per transfer and is shared between reads and
+      writes. This is installed data supply. The timing and transport energy
+      assumptions use the references listed below.
+    latency_ns: 0.132987012987013
+    assumptions:
+      activity: "CMU SAFARI Ayna HBM3E 6400 MT/s power.json datapattern.dq_rate (https://github.com/CMU-SAFARI/HBM-Power/tree/main/config/HBM3E_6400MTs/power.json). For independent equiprobable data bits, P(toggle) = P(0→1) + P(1→0) = 0.5. Random transmitted-data DQ activity assumption; traffic with structure or bus inversion can differ."
+      latency_ns: "JEDEC JESD238A, Figure 31 and Table 4 (https://studylib.net/doc/28550091/jesd238a-hbm3); effective B200 DQ rate from NVIDIA HGX B200 peak and installed pin count. NVIDIA Blackwell, Hot Chips 2024, slides 9–15 (https://hc2024.hotchips.org/assets/program/conference/day1/64_HC2024.NVIDIA.TirumalaWong.pdf#page=15). One DQ data unit interval, 8192 DQ / (8 × 7.7e12 bit/s) = 0.132987 ns. Synchronous data-interface capture allowance of one unit interval; DRAM core cycles, burst serialization and controller stages are separate."
+    activity: 0.5
 
 package:
+  board_power_rating_w: 1000
   # Q[S1 p.8]: "two GPU dies. Each of the two GPU dies are the largest die possible within the limits of reticle size"
   # Q[S1 p.8]: "The two dies are connected and unified with a single 10 terabyte-per-second (TB/s) chip-to-chip NVIDIA High-Bandwidth Interface (NV-HBI), providing one fully coherent chip."
   # Q[S8 p.9]: "All NVIDIA Blackwell products feature two reticle-limited dies connected by a 10 TB/s chip-to-chip interconnect in a unified single GPU."
   # Q[S5]: "it offers 3.6x more on-package memory than H100 and 50% more than Blackwell"
   kind: 2.5d
   # Q[S11 p.10]: "Volta Ampere Hopper Blackwell >21 billion transistors >54 billion transistors >80 billion transistors >208 billion transistors 815mm^2 826 mm^2 814 mm^2 >1600 mm^2 TSMC 12nm FFN TSMC N7 TSMC 4N TSMC 4NP"
-  area_mm2: null   # REQUIRED-UNKNOWN: NVIDIA gives only a lower bound for both dies together (">1600 mm^2", S11), no exact area
+  area_mm2: 1600
   static_power_w: null   # REQUIRED-UNKNOWN: NVIDIA publishes no idle or static power for the B200 (only the 1,000 W TDP)
   layout: "two reticle-limited GPU dies joined by NV-HBI (10 TB/s), 8 HBM3e sites on the package (S1 p.8, S8 p.9, S11 p.9); interposer or bridge technology not stated by NVIDIA"
-  source: "S1 p.7-8, S8 p.9, S11 p.9-10, S5"
+  # Modeled setting at the configurable maximum; use the installed set point when known.
+  power_limit_w: 1000
+  source: "S1 p.7-8, S8 p.9, S11 p.9-10, S5. NVIDIA Blackwell Datasheet p.8, Technical Specifications, NVIDIA HGX B200 column (S8), gives up to 1,000 W configurable TDP per GPU. Used as the advertised power envelope."
   assumptions:
+    board_power_rating_w: "NVIDIA HGX AI Factory reference architecture, HGX B200 8-GPU Baseboard, configurable maximum per B200 GPU. https://docs.nvidia.com/reference-architectures/hgx-ai-factory-h100-h200-b200/components"
+    area_mm2: "NVIDIA Blackwell Hot Chips 2024, slide 10 (https://hc2024.hotchips.org/assets/program/conference/day1/64_HC2024.NVIDIA.TirumalaWong.pdf#page=10). Use the published greater-than-1600 mm² bound as the numeric floor. Combined silicon footprint of the two logic dies for package power-density calculations; HBM, interposer and substrate are outside that area."
     kind: "NVIDIA states two dies joined by NV-HBI plus on-package HBM3e but names no interposer or bridge; 2.5d is the class for dies and HBM side by side on one package. Affects only which area power density is charged against. Replace if NVIDIA documents the packaging technology."
 
 thermal:
-  max_w_per_mm2: null   # REQUIRED-UNKNOWN: NVIDIA publishes a per-GPU TDP (meta.tdp_w), not a W/mm2 limit
+  max_w_per_mm2: null
   source: ""
+
+unpublished:
+  compute.sm_tensor.leakage_w:
+    source: "https://dam-cdn.nvd.orangelogic.com/AssetLink/y441155802qub41q118b2852i557jem5.pdf#page=8"
+    scope: "NVIDIA HGX B200 sm tensor units, 148 SMs. NVIDIA publishes rates and the 1000 W module rating without SM leakage or idle power."
+  compute.sm_fp32.leakage_w:
+    source: "https://dam-cdn.nvd.orangelogic.com/AssetLink/y441155802qub41q118b2852i557jem5.pdf#page=8"
+    scope: "NVIDIA HGX B200 sm fp32 units, 148 SMs. NVIDIA publishes rates and the 1000 W module rating without SM leakage or idle power."
+  compute.sm_sfu.leakage_w:
+    source: "https://dam-cdn.nvd.orangelogic.com/AssetLink/y441155802qub41q118b2852i557jem5.pdf#page=8"
+    scope: "NVIDIA HGX B200 sm sfu units, 148 SMs. NVIDIA publishes rates and the 1000 W module rating without SM leakage or idle power."
+  memory.smem.leakage_w:
+    source: "https://docs.nvidia.com/cuda/blackwell-tuning-guide/index.html"
+    scope: "NVIDIA B200 per-SM programmable shared memory standby power. NVIDIA publishes capacity and bank organization for compute capability 10.0 without this value."
+  memory.smem.latency_ns:
+    source: "https://docs.nvidia.com/cuda/blackwell-tuning-guide/index.html"
+    scope: "NVIDIA B200 per-SM programmable shared memory dependent read latency. NVIDIA publishes capacity and bank organization for compute capability 10.0 without this value."
+  memory.smem.energy_pj_per_bit:
+    source: "https://docs.nvidia.com/cuda/blackwell-tuning-guide/index.html"
+    scope: "NVIDIA B200 per-SM programmable shared memory access energy. NVIDIA publishes capacity and bank organization for compute capability 10.0 without this value."
+  links.hbm_phy.energy_pj_per_bit:
+    source: "https://dam-cdn.nvd.orangelogic.com/AssetLink/y441155802qub41q118b2852i557jem5.pdf#page=8"
+    scope: "NVIDIA HGX B200 GPU-side HBM3E PHY transfer energy per DQ bit. NVIDIA publishes HBM3E bandwidth and stack count without PHY energy."
+  links.hbm_phy.leakage_w_per_lane:
+    source: "https://dam-cdn.nvd.orangelogic.com/AssetLink/y441155802qub41q118b2852i557jem5.pdf#page=8"
+    scope: "NVIDIA HGX B200 GPU-side HBM3E PHY idle power per DQ lane. NVIDIA publishes HBM3E bandwidth and stack count without PHY idle power."
+  package.installed_cost:
+    source: "https://images.nvidia.com/aem-dam/Solutions/documents/HGX-B200-PCF-Summary.pdf#page=1"
+    scope: "NVIDIA B200 accelerator module in HGX B200. The vendor specifies the module and baseboard without a module acquisition price."
+  memory.hbm.request_path:
+    source: "https://dam-cdn.nvd.orangelogic.com/AssetLink/gl2l4l4812s5fw0p614s6i8bv6mi3vx5.pdf#page=25"
+    scope: "HGX B200 native HBM3e command route from the memory client through the controller to the installed stacks, including request framing and per-hop service. NVIDIA gives aggregate HBM3e capacity and bandwidth."
+  meta.thermal_attribution.link_die_fraction:
+    source: "https://www.nvidia.com/en-us/data-center/hgx/"
+    scope: "HGX B200 SXM GPU and its NVLink interfaces. NVIDIA specifies the NVLink throughput without specifying the share of modeled link and interconnect energy dissipated on the compute dies."
+  thermal.max_w_per_mm2:
+    source: https://dam-cdn.nvd.orangelogic.com/AssetLink/y441155802qub41q118b2852i557jem5.pdf#page=8
+    scope: >-
+      NVIDIA specifies up to 1,000 W TDP per HGX B200 SXM GPU. The two compute dies total more than
+      1,600 mm² per NVIDIA's Hot Chips 2024 slide 10
+      (https://hc2024.hotchips.org/assets/program/conference/day1/64_HC2024.NVIDIA.TirumalaWong.pdf#page=10).
+      At the 1,000 W rating the die-area-normalized budget is bounded above by 0.625 W/mm².
+      The exact area denominator and installed cooling capacity are unspecified.
 
 system:
   # Q[S3 p.1]: "Form Factor 8x NVIDIA Blackwell SXM6"
@@ -268,9 +511,14 @@ system:
     # DERIVED (check): 18 links x 50 GB/s = 900 GB/s per direction per GPU (= 1.8 TB/s bidirectional / 2),
     #   the per-chip figure this file gave before the per-link contract
     links_per_chip: 18
-    energy_pj_per_bit: null   # REQUIRED-UNKNOWN: not published
-    latency_us: null          # REQUIRED-UNKNOWN: NVIDIA publishes no per-hop NVLink / NVLink Switch latency for HGX B200
+    energy_pj_per_bit: 12.5
+    latency_us: 1.85
     source: "S1 p.10 (NVLink 5: 18 links, 900 GB/s per direction); S3, S4, S8 p.6 (HGX/DGX B200 NVLink Switch fabric)"
+    assumptions:
+      idle_w_per_port: "A data-driven multi-level profiling framework for power and utilization optimization in GPU-centric data centers, device power model near Eq. 22 (https://www.sciencedirect.com/science/article/pii/S2090447926003874); NVIDIA Fabric Manager User Guide Table 11.5 (https://docs.nvidia.com/datacenter/tesla/pdf/fabric-manager-user-guide.pdf#page=100). 20 W modeled NVSwitch idle / (8 GPU × 9 GPU-facing ports per switch per GPU) = 0.277778 W per GPU-facing port. Even allocation of the published modeled switch baseline across HGX B200 ports, excluding any separate GPU transceiver idle draw."
+      latency_us: "NVLE evaluation, §5.3, NVLE bandwidth and latency on four B200s (https://arxiv.org/html/2608.26575). 3.7 μs measured native (unencrypted) GPU-to-GPU median short-write latency / 2 serial GPU–switch link traversals. Effective per-link startup budget from an end-to-end transfer; includes its share of endpoint and switch overheads."
+      energy_pj_per_bit: "D. Velenis, imec, Breaking the Interconnect Wall, slide 5, GB200 NVL72 NVLink case study (https://www.semi.org/sites/semi.org/files/2025-11/03%20Dimitrios%20Velenis%20imec.pdf#page=5). Midpoint of the reported 5 to 20 pJ/bit range, (5 + 20) / 2. Blackwell intra-rack short-reach NVLink estimate, including link endpoints. The cited 0.7 m cable differs from HGX board routing."
+    idle_w_per_port: 0.2777777777777778
 
 fusion:
   # Q[S15]: "FlashAttention-4 is written in CuTeDSL and optimized for Hopper and Blackwell GPUs (e.g. H100, B200)."
@@ -280,6 +528,20 @@ fusion:
   source: "S15 (FlashAttention README at commit d4b5841): FlashAttention-4 fused attention kernels target B200; S16 (FlashAttention-4 paper, MLSys 2026): its kernels overlap tensor cores, softmax and memory operations"
 
 meta:
+  installed_hbm:
+    stack_count: 8
+    stack_count_source: "NVIDIA Blackwell Hot Chips 2024, slide 9, identifies eight HBM3e sites. TechInsights' teardown confirms eight populated HBM3e stacks on HGX B200. https://hc2024.hotchips.org/assets/program/conference/day1/64_HC2024.NVIDIA.TirumalaWong.pdf#page=9 https://www.techinsights.com/blog/techinsights-nvidia-hgx-b200-analysis-reveals-hbm3e-supplier-and-advanced-packaging-innovation"
+    dq_bits_per_stack: 1024
+    channels_per_stack: 16
+    dq_bits_per_channel: 64
+    effective_data_rate_gt_per_s_per_pin: 7.52
+    geometry_source: "NVIDIA Blackwell Datasheet, p. 8, HGX B200 column, gives 180 GB HBM3e and 7.7 TB/s. JEDEC JESD238B.01 defines 16 physical channels of 64 DQ per stack. The rounded product bandwidth divided by 8192 DQ gives approximately 7.52 GT/s per DQ as an equivalent rated supply. https://dam-cdn.nvd.orangelogic.com/AssetLink/y441155802qub41q118b2852i557jem5.pdf#page=8 https://store.accuristech.com/products/preview/3017543#page=14"
+    device_protocol:
+      activate_command_ck_cycles: 1.5
+      read_write_command_ck_cycles: 1
+      pseudo_channel_read_write_burst_dq_ui: 8
+      source: "JEDEC HBM3 device-bus protocol. JESD238B.01 section 1 lists the eight-unit-interval data burst in pseudo-channel mode. JESD238A Tables 30–31 document ACT and RD/WR command occupancies for the HBM3 command interface. https://store.accuristech.com/products/preview/3017543#page=14 https://avadocuments2026.com/preview/jedec-jesd238a-2023.pdf#page=49 https://avadocuments2026.com/preview/jedec-jesd238a-2023.pdf#page=50"
+      unpublished: "NVIDIA does not publish the HGX B200 programmed HBM3e pin rate, device mode-register settings or programmed request-to-data latency."
   vendor: NVIDIA
   chip: "B200 (HGX B200 / DGX B200 SXM GPU, configurable up to 1,000 W, 180 GB HBM3E, 7.7 TB/s)"
   # Q[S1 p.7]: "Built with 208 billion transistors, more than 2.5x the amount of transistors in NVIDIA Hopper GPUs, and using TSMC’s 4NP process tailored for NVIDIA"
@@ -351,7 +613,7 @@ meta:
           url: "https://docs.nvidia.com/cuda/cuda-programming-guide/05-appendices/compute-capabilities.html",
           retrieved: "2026-12-08", sha256: "2c116eb13a1c4d851c0c6a40bde6c226bcc8b2f04dc78cf20ede3597110d0bc3"}
     S11: {title: "NVIDIA Blackwell Platform: Advancing Generative AI and Accelerated Computing (A. Tirumala, R. Wong, NVIDIA; Hot Chips 2024)", kind: conference_talk,
-          url: "https://www.hc2024.hotchips.org/assets/program/conference/day1/64_HC2024.NVIDIA.TirumalaWong.pdf",
+          url: "https://hc2024.hotchips.org/assets/program/conference/day1/64_HC2024.NVIDIA.TirumalaWong.pdf",
           retrieved: "2026-12-08", sha256: "fb50b2953769348cdb18175dc7d4b2b5e3b8fc4c27bd4449ea3a0f5a1dd1911f"}
     S12: {title: "Parallel Thread Execution ISA (PTX ISA 9.5), §9.7.18 tcgen05", kind: isa_manual,
           url: "https://docs.nvidia.com/cuda/parallel-thread-execution/index.html",

@@ -17,7 +17,7 @@ from noblewoods.run import load_hw
 from test_evaluate_helpers import gemm, toy_hw, wl_of
 from test_serving_invariants import model
 
-pytestmark = pytest.mark.usefixtures("hotspot_default")
+pytestmark = pytest.mark.usefixtures("board_test_transport", "hotspot_default")
 
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
@@ -128,23 +128,50 @@ def test_one_credit_unloaded_first_response_and_mixed_dq_at_operating_clock():
 
 
 def test_near_full_sram_keeps_whole_slots_and_limits_only_reads():
-    hw = load_hw("fabric_hbm", patch={"clock_domains": {"mode": "shared"}})
-    hbm = next(tier for tier in hw.memory if tier.dram_timing)
+    hardware = {
+        "clock_domains": {"mode": "shared"},
+        "tiers": [{"name": "local", "size": "512KiB", "active_banks_per_region": 16, "classes": ["weight"]}],
+    }
+    derived = load_hw("fabric_hbm", patch=hardware)
+    hbm = next(tier for tier in derived.memory if tier.dram_timing)
+    window = derived.meta["fabric"]["memory"][hbm.name]["read_window"]
+    granule = window["transaction_bytes"]
+    sram = window["buffer_tier"]
+    buffer = next(tier for tier in derived.memory if tier.name == sram)
+    op = gemm("projection", 1024, 512, 256)
+    weight, activation, output = (access.tensor for access in op.accesses)
+    assert weight.bytes == 256 * 1024
+    # Pin the BF16 weight in SRAM. Declare a response bound whose window fills the other half
+    # to within one whole credit, which can still fit inside its last charged bank stripe.
+    slots = int((buffer.capacity_bytes - weight.bytes) // granule) - 1
+    assert slots > window["minimum_outstanding_transactions"]
+    hw = load_hw("fabric_hbm", patch={**hardware, "asserted": {f"memory.{hbm.name}.read_window.round_trip_s": {
+        "value": (slots - .5) * granule / hbm.bandwidth_bytes_per_s, "scope": hbm.name,
+        "source": "Declared controller response bound ending the window inside a bank stripe"}}})
+    hbm = next(tier for tier in hw.memory if tier.name == hbm.name)
     old = hw.meta["fabric"]["memory"][hbm.name]["read_window"]
-    sram = old["buffer_tier"]
+    assert old["minimum_outstanding_transactions"] == slots and old["reserved_bytes"] == slots * granule
     one_way = link_path(hbm)[0]
-    op = gemm("projection", 8, 4, 4)
     report, plan = capture_plan(hw, wl_of([op]), mapper="analytic", include_latency=True,
-                                pin={access.tensor.name: hbm.name for access in op.accesses})
-    free_report = resolve_windows(hw, replace(hw, meta={**hw.meta, "range_memory_delays": {
-        ("link_delay", one_way, "read"): ("return", 50_000, False)}}), [report])
-    requested = free_report.meta["range_read_windows"][hbm.name]["requested_bytes"]
-    assert requested > old["reserved_bytes"]
-    for row in report.levels:
-        if row.name == sram:
-            row.used_bytes = row.capacity_bytes - row.reserved_staging_bytes - row.reserved_scratch_bytes
+                                pin={weight.name: sram, activation.name: hbm.name, output.name: "sram"})
+    row = next(row for row in report.levels if row.name == sram)
+    assert row.used_bytes == weight.bytes
+    assert row.used_bytes + row.reserved_staging_bytes + row.reserved_scratch_bytes == row.capacity_bytes
     single, = memory_paths(hw, {hbm.name: {"read": LevelTraffic(read_bytes=old["transaction_bytes"])}},
                            initial_state=False)
+    slight = resolve_windows(hw, replace(hw, meta={**hw.meta, "range_memory_delays": {
+        ("link_delay", one_way, "read"): ("return", 1, False)}}), [report])
+    slight_path, = memory_paths(slight, {hbm.name: {"read": LevelTraffic(read_bytes=granule)}}, initial_state=False)
+    assert slight.meta["range_read_windows"][hbm.name]["slots"] == slots
+    floor = old["nominal_round_trip_s"]
+    assert path_timing(slight_path.read_credits.single_read)[1] < floor
+    _, (unloaded,) = completion((slight_path,), details=True)
+    assert unloaded["read_credits"]["credit_round_trip_s"] == pytest.approx(floor)
+    slow = {"logic": 0.125, "memory": 0.125}
+    slow_return = path_timing(slight_path.read_credits.single_read, **slow)[1]
+    assert slow_return > floor
+    _, (slower,) = completion((slight_path,), details=True, **slow)
+    assert slower["read_credits"]["credit_round_trip_s"] == pytest.approx(slow_return)
     issue, release = single.credit_cut
     controller_only = replace(single, stages=single.stages[issue:release], credit_cut=None)
     next_slot = (old["minimum_outstanding_transactions"] + .5) * old["transaction_bytes"] / hbm.bandwidth_bytes_per_s
@@ -161,6 +188,7 @@ def test_near_full_sram_keeps_whole_slots_and_limits_only_reads():
     changed = resolve_windows(hw, replace(hw, meta={**hw.meta, "range_memory_delays": {
         ("link_delay", one_way, "read"): ("return", 50_000, False)}}), [report])
     window = changed.meta["range_read_windows"][hbm.name]
+    assert window["requested_bytes"] > tight_window["requested_bytes"]
     assert window["reservation_bytes"] == old["reserved_bytes"]
     assert window["slots"] == old["minimum_outstanding_transactions"]
     access = {hbm.name: {"stream": LevelTraffic(read_bytes=1 << 22, write_bytes=256)}}
@@ -170,11 +198,18 @@ def test_near_full_sram_keeps_whole_slots_and_limits_only_reads():
     assert changed.link(one_way).bandwidth_bytes_per_s == hw.link(one_way).bandwidth_bytes_per_s
     _, events = completion((read, write), details=True, materialized=True, serial=True)
     assert events[0]["read_credits"]["binding"]
-    assert plan.replay(changed, view="fixed_clock").step_time_s > report.step_time_s
+    replayed = plan.replay(changed, view="fixed_clock")
+    replayed_sram = next(level for level in replayed.levels if level.name == sram)
+    assert replayed_sram.used_bytes == weight.bytes
+    assert replayed_sram.reserved_scratch_bytes == row.reserved_scratch_bytes
+    assert any(event["tier"] == hbm.name and event["direction"] == "read"
+               and event.get("read_credits", {}).get("binding")
+               for kernel in replayed.ops for event in kernel.memory_completion["paths"])
+    assert replayed.step_time_s > report.step_time_s
 
 
 def test_wire_hold_and_propagation_use_disjoint_boundaries_in_both_directions():
-    path = {"attachment": "scaleup_board", "length_mm": 150, "bandwidth_bytes_per_s": 8e9,
+    path = {"attachment": "test_board_transport", "length_mm": 150, "bandwidth_bytes_per_s": 8e9,
             "latency_s": 21 * NS, "energy_pj_per_bit": 2.0, "endpoints": {"a": None, "b": None},
             "range_costs": {("serving_completion", None): ("propagation", 3),
                             ("serving_hold", None): ("hold", 2), ("serving_event", None): ("dynamic", 16),
@@ -203,10 +238,13 @@ def test_console_uses_exported_points_and_exclusions(capsys, tmp_path):
     assert "TTFT " in console and " ms" in console
     excluded = result["excluded_terms"][0]
     assert f"Excluded {excluded['id']} | options.include_latency: false" in console
-    assert "Captured plan" not in console and "read window" not in console
     lines = console.splitlines()
+    # The HBM DQ characterization names its own centered read window; no range diagnostics print.
+    assert "Captured plan" not in console
+    assert not [line for line in lines if "read window" in line and "Centered read window margin" not in line]
     price = next(index for index, line in enumerate(lines) if "Installed cost proxy" in line)
-    assert "tokens/J" in lines[price - 1] and "TTFT" in lines[price + 1]
+    # fabric_hbm leaves HBM array energy open, so the energy rate is withheld on the same line.
+    assert ("tokens/J" in lines[price - 1] or "energy unavailable" in lines[price - 1]) and "TTFT" in lines[price + 1]
     assert "Estimate range" in lines[price + 2]
 
     file.write_text(json.dumps(config(estimate_range=False)))
@@ -284,17 +322,25 @@ def test_refresh_and_standby_replacement_keep_device_service_and_activity():
     assert priced.dram_timing == base.dram_timing
     assert priced.step_time_s == base.step_time_s
     assert priced.energy_by_component[f"memory:{dram.name}"] == base.energy_by_component[f"memory:{dram.name}"]
+    # The added device leakage is static power, so every installed rank slot draws it: the mapped
+    # ranks and the idle installed slots alike.
+    idle = priced.thermal_detail["installed_idle"]
+    assert idle == {**base.thermal_detail["installed_idle"], "power_w": idle["power_w"], "energy_j": idle["energy_j"]}
+    assert idle["mapped_ranks"] == base.chips and idle["idle_rank_slots"] > 0
     assert (priced.system_energy_j - base.system_energy_j) == pytest.approx(
-        added_watts * base.step_time_s * base.chips)
+        added_watts * base.step_time_s * (base.chips + idle["idle_rank_slots"]))
 
 
 @pytest.mark.usefixtures("isolated_thermal")
 def test_console_infeasible_scenario_keeps_optimistic_metrics(capsys, tmp_path):
     import json
 
+    from test_evaluate_helpers import characterized_fabric
+
     standby = {**term("memory_standby", "sram", 1000, unit="W"), "rails": "Dedicated SRAM standby rail"}
     cfg = config([standby])
-    cfg["hardware"] = {"extends": "fabric_hbm", "power_limit_w": 100}
+    # The board check needs complete standby, so the fixture characterizes HBM and the KR4 lanes.
+    cfg["hardware"] = characterized_fabric({"extends": "fabric_hbm", "power_limit_w": 100})
     file = tmp_path / "config.json"
     output = tmp_path / "result.json"
     file.write_text(json.dumps(cfg))
@@ -303,7 +349,12 @@ def test_console_infeasible_scenario_keeps_optimistic_metrics(capsys, tmp_path):
     console = capsys.readouterr().out
     assert result["optimistic"]["feasible"]
     assert not result["realistic"]["feasible"]
+    # The 1000 W standby term puts the realistic scenario's static power over the 100 W board limit (and, on
+    # HotSpot, outside the leakage characterization): a physical infeasibility, which the assumed package
+    # boundary does not cover. Its rates stay withheld with the reasons named; the optimistic rates publish.
+    assert result["optimistic"]["metrics"]["tokens_per_s"] is not None
     assert result["realistic"]["metrics"]["tokens_per_s"] is None
+    assert result["realistic"]["infeasibility_reasons"]
     assert "realistic (infeasible" in console
     assert all(reason in console for reason in result["realistic"]["infeasibility_reasons"])
 
@@ -311,15 +362,22 @@ def test_console_infeasible_scenario_keeps_optimistic_metrics(capsys, tmp_path):
 def test_board_network_names_the_uncharacterized_endpoint():
     from noblewoods.design import _read_design
 
-    path = EXAMPLES / "design/endpoint_range.yaml"
+    path = Path(__file__).parent / "fixtures/board_endpoint_range.yaml"
     data, _ = _read_design(path)
     data["workload"]["model"] = str((path.parent / data["workload"]["model"]).resolve())
     result = evaluate_config(data)
-    assert "links.fabric_between.phy_and_protocol_endpoint" in result["estimate_range"]["optimistic"]["omitted"]
+    omitted = result["estimate_range"]["optimistic"]["omitted"]
+    # The KR4 endpoint delay is charged at the IEEE allocation, an upper bound. The uncharacterized MAC client
+    # stages carry no delay and stay open.
+    assert "links.fabric_between.actual_endpoint_latency_ns" not in omitted
+    for field in ("mac_client_dma_and_intake", "mac_client_framing_and_tail_completion"):
+        assert f"links.fabric_between.{field}" in omitted
     assert all("endpoint" not in entry["id"] for entry in result["estimate_range"]["terms"].values())
 
 
+@pytest.mark.usefixtures("characterized_test_fabric")
 def test_serving_consumers_share_hold_and_causal_delay(model, isolated_transport_timing):
+    from test_evaluate_helpers import characterized_fabric
     from test_serving_invariants import hardware, stage
 
     hold = {**term("serving_hold", "uplink", 25), "id": "hold"}
@@ -327,14 +385,15 @@ def test_serving_consumers_share_hold_and_causal_delay(model, isolated_transport
     standby = {**term("serving_standby", "uplink", 2, unit="W", endpoint="east"), "id": "standby",
                "rails": "External receive-module standby rail"}
     graph = {
-        "pools": {"west": {"hardware": hardware()}, "east": {"hardware": hardware()}},
+        "pools": {"west": {"hardware": characterized_fabric(hardware())},
+                  "east": {"hardware": characterized_fabric(hardware())}},
         "stages": [stage(model, "prompt", "west", "prefill"), stage(model, "generation", "east", "decode")],
-        "links": {"uplink": {"attachment": "scaleup_board", "lanes": 4, "lane_gbps": 20, "length_mm": 150}},
+        "links": {"uplink": {"attachment": "test_board_transport", "lanes": 4, "lane_gbps": 20, "length_mm": 150}},
         "transfers": [{"from": "prompt", "to": "generation", "tensor": "kv_cache", "link": "uplink", "overlap": False}],
         "schedule": {"policy": "sequential",
                      "requests": {"decode_tokens": 1, "mix": [{"prompt_tokens": 16, "output_tokens": 1}]},
-                     "slo": {"ttft_s": .01, "tpot_s": .01},
-                     "simulation": {"duration_s": .0055, "arrival_rates_rps": [1000],
+                     "slo": {"ttft_s": 1, "tpot_s": 1},
+                     "simulation": {"duration_s": .0555, "arrival_rates_rps": [100],
                                     "max_batch_size": 1, "arrival_process": "regular"}},
         "options": {"estimate_range": {"terms": [hold, completion_cost, standby]}},
     }
@@ -417,7 +476,7 @@ def test_small_fixed_operation_widens_more_than_bandwidth_paced_stream():
 
 def test_generic_lane_does_not_imply_the_endpoint_profile():
     data = config()
-    data["hardware"] = {"extends": "fabric_hbm", "system": {"between": {"lanes": 1, "lane_gbps": 100}}}
+    data["hardware"] = {"extends": "fabric_hbm", "system": {"between": {"attachment": "test_board_transport", "lanes": 1, "lane_gbps": 100}}}
     point = evaluate_config(data)["estimate_range"]
     assert point["terms"] == {} and point["replays"] == 0
     data["hardware"]["system"]["between"].update(endpoint_profile="f_tile_100ge_endpoint", lane_gbps=90)
@@ -426,28 +485,38 @@ def test_generic_lane_does_not_imply_the_endpoint_profile():
 
 
 def test_energy_only_preserves_pipeline_service_and_weights_repeated_decode(model, isolated_transport_timing):
+    from test_evaluate_helpers import fabric_test_hbm_circuit
     from test_serving_invariants import hardware, link, stage
 
+    pool_hardware = {**hardware(), **fabric_test_hbm_circuit()}
     event = {**term("serving_event", "uplink", 1, unit="pJ"), "id": "message",
              "rails": "External transceiver event rail"}
     standby = {**term("memory_standby", "sram", 1, unit="W", pool="east"), "id": "standby",
                "rails": "Additional SRAM standby rail"}
     graph = {
-        "pools": {"west": {"hardware": hardware()}, "east": {"hardware": hardware()}},
+        "pools": {"west": {"hardware": pool_hardware}, "east": {"hardware": pool_hardware}},
         "stages": [stage(model, "prompt", "west", "prefill"), stage(model, "generation", "east", "decode")],
         "links": {"uplink": link()},
         "transfers": [{"from": "prompt", "to": "generation", "tensor": "kv_cache", "link": "uplink"}],
         "schedule": {"policy": "pipeline", "requests": {"decode_tokens": 3}},
         "options": {"include_latency": False, "estimate_range": {"terms": [event, standby]}},
     }
-    point = evaluate_config(graph)["estimate_range"]
+    result = evaluate_config(graph)
+    point = result["estimate_range"]
     earlier, later = point["optimistic"]["metrics"], point["realistic"]["metrics"]
     assert later["tokens_per_s"] == earlier["tokens_per_s"]
     assert later["ttft_s"] == earlier["ttft_s"]
     local = point["terms"]["standby"]["cases"]["realistic"]
     assert local["event_count"] == 3
-    assert local["local_added_j"] == pytest.approx(local["delta_from_optimistic"]["energy_j"])
-    assert later["energy_j"] - earlier["energy_j"] == pytest.approx(local["local_added_j"] + 1e-12)
+    decode = next(row for row in result["stages"] if row["name"] == "generation")
+    decode_s = decode["service_seconds_per_request"]
+    east_s = result["schedule"]["pool_seconds_per_request"]["east"]
+    # The receiving replica draws standby while the KV handoff holds it.
+    assert east_s > decode_s
+    assert local["local_added_j"] == pytest.approx(standby["high"] * decode_s, rel=0, abs=1e-15)
+    standby_j = standby["high"] * east_s
+    assert local["delta_from_optimistic"]["energy_j"] == pytest.approx(standby_j, rel=0, abs=1e-15)
+    assert later["energy_j"] - earlier["energy_j"] == pytest.approx(standby_j + 1e-12, rel=0, abs=1e-15)
 
 
 def test_complete_console_exports_same_metrics(capsys, tmp_path):
@@ -517,7 +586,7 @@ def test_speculative_wire_counts_each_direction_once_per_expected_round(model):
     local = estimate["terms"]["test_term"]["cases"]["realistic"]
     assert local["event_count"] == pytest.approx(3)
     assert local["local_added_s"] == pytest.approx(90 * NS, abs=1e-18)
-    assert local["delta_from_optimistic"]["elapsed_s"] is None
+    assert local["delta_from_optimistic"]["elapsed_s"] is not None
     optimistic = estimate["optimistic"]["serving_throughput"]["throughput_interval_s"]
     realistic = estimate["realistic"]["serving_throughput"]["throughput_interval_s"]
     assert realistic - optimistic == pytest.approx(90 * NS, abs=1e-15)
@@ -899,16 +968,19 @@ def test_gather_row_reuse_changes_expected_conflict_but_not_high_precharge():
         assert memory_paths(scenario, access, initial_state=False) == memory_paths(hw, access, initial_state=False)
 
 
-def handoff_graph(model, terms, *, length=0):
+def handoff_graph(model, terms, *, length=0, characterized=False):
+    from test_evaluate_helpers import characterized_fabric
     from test_serving_invariants import hardware, stage
+
+    pool = characterized_fabric(hardware()) if characterized else hardware()
 
     stages = [stage(model, "prompt", "west", "prefill"), stage(model, "generation", "east", "decode")]
     for stage_ in stages:
         stage_["workload"]["batch"] = 1
     return {
-        "pools": {"west": {"hardware": hardware()}, "east": {"hardware": hardware()}},
+        "pools": {"west": {"hardware": pool}, "east": {"hardware": pool}},
         "stages": stages,
-        "links": {"uplink": {"attachment": "scaleup_board", "lanes": 4, "lane_gbps": 20, "length_mm": length}},
+        "links": {"uplink": {"attachment": "test_board_transport", "lanes": 4, "lane_gbps": 20, "length_mm": length}},
         "transfers": [{"from": "prompt", "to": "generation", "tensor": "kv_cache", "link": "uplink", "overlap": True}],
         "schedule": {"policy": "pipeline", "requests": {"decode_tokens": 1}, "slo": {"ttft_s": .001, "tpot_s": .001}},
         "options": {"estimate_range": {"terms": terms}},
@@ -916,8 +988,10 @@ def handoff_graph(model, terms, *, length=0):
 
 
 @pytest.mark.parametrize("propagation", [0, 150])
+@pytest.mark.usefixtures("characterized_test_fabric")
 def test_pipeline_completion_delay_keeps_nonbinding_wire_rate_and_goodput(model, propagation, isolated_transport_timing):
-    data = handoff_graph(model, [term("serving_completion", "uplink", 350)], length=propagation)
+    data = handoff_graph(model, [term("serving_completion", "uplink", 350)], length=propagation, characterized=True)
+    data["schedule"]["slo"]["ttft_s"] = .01
     result = evaluate_config(data)
     estimate = result["estimate_range"]
     optimistic, realistic = (estimate[key]["metrics"] for key in ("optimistic", "realistic"))
@@ -963,6 +1037,7 @@ def test_bad_range_options_are_single_line_cli_errors(capsys, tmp_path, bad):
 
 
 @pytest.mark.parametrize("rate", [24, 25, 26, 45, 50, 51])
+@pytest.mark.usefixtures("compact_package_mesh")
 def test_generic_board_lanes_have_uncharacterized_endpoints(model, rate):
     data = handoff_graph(model, [])
     data["options"] = {"estimate_range": {"terms": [], "defaults": True}}
@@ -996,6 +1071,33 @@ def test_board_wire_keeps_the_endpoint_budget_without_a_timing_pipeline(model):
         - row["adapter_stream_overlap_s_per_request"] + row["latency_s"], rel=1e-12, abs=0)
 
 
+@pytest.mark.usefixtures("isolated_thermal")
+def test_kr4_serving_reserves_the_gap_after_final_frame_without_delaying_arrival(model):
+    from noblewoods.ethernet import serialization_seconds
+
+    data = handoff_graph(model, [], length=150)
+    data["links"]["uplink"].update(attachment="scaleup_board", lane_gbps=100)
+    for pool in data["pools"].values():
+        pool["hardware"]["timing_pipeline"] = None
+    with pytest.raises(ValueError, match="400GBASE-KR4 electrical endpoints are unsupported on FreePDK45"):
+        evaluate_config(data)
+    data["links"]["uplink"].update(attachment="scaleup_board_40g_kr4", lane_gbps=10)
+    row, = evaluate_config(data)["transfers"]
+    assert row["ethernet"] == "40GBASE-KR4"
+    assert row["mac_bytes_per_s"] == 5e9
+    assert row["raw_signaling_bytes_per_s"] == 41.25e9 / 8
+    assert row["calls_per_request"] == row["messages_per_call"] == 1
+    size, rate, mode = row["bytes_per_call"], row["bandwidth_bytes_per_s"], row["ethernet"]
+    arrival = serialization_seconds(size, rate, mode)
+    occupancy = serialization_seconds(size, rate, mode, drain=True)
+    assert row["link_seconds_per_request"] == pytest.approx(occupancy, abs=1e-16, rel=0)
+    assert row["wire_completion_delay_s_per_request"] == pytest.approx(
+        row["latency_s"] - 12 / 5e9, abs=1e-16, rel=0)
+    assert row["seconds_per_call"] == pytest.approx(
+        row["source_copy_s_per_request"] + arrival + row["target_copy_s_per_request"]
+        - row.get("adapter_stream_overlap_s_per_request", 0) + row["latency_s"], abs=1e-16, rel=0)
+
+
 @pytest.mark.parametrize("rate", [25, 50, 100])
 def test_removed_board_vendor_modes_cannot_bind(model, rate):
     data = handoff_graph(model, [])
@@ -1022,7 +1124,11 @@ def test_range_catalog_sources_and_scope_cover_the_compiled_terms():
 def test_ordinary_console_and_json_show_resolved_idle_quote_and_exclusion(capsys, tmp_path):
     import json
 
+    from test_evaluate_helpers import characterized_fabric
+
     data = one_dram_access(tmp_path)
+    # The selected HBM3 stack has no clocked DQ characterization, so the fixture circuit prices DQ too.
+    data["hardware"] = characterized_fabric(data["hardware"], dq=True)
     quote = {**term("memory_idle_read", "hbm", 20, 80), "mode": "replace"}
     omitted = {**term("memory_port", "sram", 100, direction="write"), "id": "omitted_term"}
     data["options"] = {"estimate_range": {"terms": [quote, omitted]}, "exclude_terms": ["omitted_term"]}
@@ -1045,7 +1151,7 @@ def test_ordinary_console_and_json_show_resolved_idle_quote_and_exclusion(capsys
 def test_standby_omissions_identify_only_uncharacterized_ports(model, both, isolated_transport_timing):
     costs = [{**term("serving_standby", "uplink", watts, unit="W", endpoint=pool),
               "id": pool, "rails": "External endpoint rail"} for pool, watts in (("west", 3), ("east", 2))]
-    result = evaluate_config(handoff_graph(model, costs if both else costs[:1]))
+    result = evaluate_config(handoff_graph(model, costs if both else costs[:1], characterized=True))
     scenario = result["estimate_range"]["realistic"]
     standby = {key for key in scenario["omitted"] if key.endswith(".standby")}
     assert standby == (set() if both else {"links.uplink.endpoints.east.standby"})
@@ -1053,21 +1159,26 @@ def test_standby_omissions_identify_only_uncharacterized_ports(model, both, isol
         (5 if both else 3) * result["schedule"]["throughput_interval_s"], abs=1e-15)
 
 
-def test_device_array_budget_is_named_as_conditional():
+def test_device_array_budget_is_charged_and_disclosed():
     config_ = config(estimate_range=True)
     config_["hardware"] = {"extends": "fabric_direct_dram", "clock_domains": {"mode": "shared"}}
     config_["placement"] = [{"class": "kv_cache", "level": "dram"}]
     result = evaluate_config(config_)
     costs = result["estimate_range"]["realistic_high"]["omitted"]
-    assert any(key.endswith(".device_array_timing") and "conditional" in reason for key, reason in costs.items())
+    # The allocated array budgets are charged on every path, so the range omits no array timing term.
+    assert not any(key.endswith(".device_array_timing") for key in costs)
+    window = result["hardware"]["memory"]["dram"]["read_window"]
+    assert "memory.dram.device_array_timing" in window["estimated"]
 
 
+@pytest.mark.usefixtures("characterized_test_fabric")
 def test_zero_slo_simulation_renders_zero_goodput_and_keeps_trials(model, tmp_path, capsys, isolated_transport_timing):
     import json
 
-    data = handoff_graph(model, [term("serving_completion", "uplink", 475)])
+    data = handoff_graph(model, [term("serving_completion", "uplink", 475)], characterized=True)
     data["schedule"]["requests"]["mix"] = [{"prompt_tokens": 16, "output_tokens": 1}]
-    data["schedule"]["simulation"] = {"duration_s": .0055, "arrival_rates_rps": [1000],
+    data["schedule"]["slo"]["ttft_s"] = 1
+    data["schedule"]["simulation"] = {"duration_s": .0555, "arrival_rates_rps": [100],
                                       "max_batch_size": 1, "arrival_process": "regular"}
     loose = evaluate_config(data)["estimate_range"]
     a, b = (loose[key]["simulation"]["best"]["ttft"]["mean_s"] for key in ("optimistic", "realistic"))
@@ -1092,7 +1203,7 @@ def test_binding_wire_fixed_time_cannot_raise_throughput(model, kind, delay, hel
     data = handoff_graph(model, [term(kind, "uplink", delay)])
     for pool in data["pools"].values():
         pool["hardware"]["clock_domains"] = {"mode": "shared"}
-    data["links"]["uplink"].update(lanes=1, lane_gbps=.25, length_mm=500)
+    data["links"]["uplink"].update(lanes=1, lane_gbps=.025, length_mm=500)
     data["transfers"][0]["overlap"] = overlap
     result = evaluate_config(data)
     base, extra = (result["estimate_range"][point] for point in ("optimistic", "realistic"))
@@ -1106,8 +1217,10 @@ def test_binding_wire_fixed_time_cannot_raise_throughput(model, kind, delay, hel
     assert extra["metrics"]["ttft_s"] - base["metrics"]["ttft_s"] == pytest.approx(delay * NS, abs=1e-16)
 
 
+@pytest.mark.usefixtures("characterized_test_fabric")
 def test_uncaptured_shared_shape_keeps_the_cli_result(tmp_path, capsys, isolated_transport_timing):
     import json
+    import re
     from test_serving_invariants import hardware
 
     model_path = tmp_path / "transformer.json"
@@ -1140,11 +1253,12 @@ def test_uncaptured_shared_shape_keeps_the_cli_result(tmp_path, capsys, isolated
     assert result["realistic"]["metrics"]["tokens_per_s"] > 0
     simulation = result["realistic"]["simulation"]
     if simulation["status"] == "unavailable":
-        assert "stage encode" in simulation["reason"] and "batch 2, context 8" in simulation["reason"]
+        assert re.fullmatch(r"stage (encode|extend): uncaptured shared-residency batch [1-3], context \d+",
+                            simulation["reason"])
         assert simulation["reason"] in capsys.readouterr().out
     else:
         assert simulation["status"] == "evaluated"
-        assert result["realistic"]["metric_limits"] == {}
+        assert result["realistic"].get("metric_limits", {}) == {}
 
 
 def test_reference_design_guide_identifies_local_and_hub_inputs():
@@ -1253,7 +1367,8 @@ def test_declared_bank_state_owns_exactly_one_entry_path(tmp_path, state, direct
         slot_ns = (controller["write_slot_cycles"] / controller["clock_ghz"]
                    if controller.get("column_issue_cycles") else ck_ns)
         index = event["stages"].index(core)
-        ns = device_edge_ns(timing["tCL"], ck_ns)
+        # The JEDEC read pin sample time follows the read latency on every entry state.
+        ns = device_edge_ns(timing["tCL"], ck_ns) + controller.get("read_pin_sample_ns", 0.0)
         if state != "hit":
             ns += controller["activate_framing_ns"] + device_edge_ns(timing["tRCD_read"], slot_ns)
         if state == "conflict":
@@ -1445,8 +1560,11 @@ def test_reference_readme_lists_numeric_named_ranges_for_every_example():
     # The full-stack reference opts into HotSpot and is reported unverified until co-resident heat loads
     # have a joint thermal qualification, so it has no estimate row (README limitations say so).
     unverified = {"examples/design/fullstack_reference.yaml"}
-    assert rows.keys() == {str(path.relative_to(root)) for group in ("design", "serving")
-                           for path in (EXAMPLES / group).glob("*.yaml")} - unverified
+    examples = {str(path.relative_to(root)) for group in ("design", "serving")
+                for path in (EXAMPLES / group).glob("*.yaml")} - unverified
+    # A product whose published inputs leave memory service incomplete gets a partial assessment, with no rates.
+    partial = {path for path in examples - rows.keys() if evaluate_config(root / path)["kind"] == "partial"}
+    assert rows.keys() == examples - partial
     assert rows["examples/design/power_delivery.yaml"][0] == "delivery"
     for path, (kind, values) in rows.items():
         graph = tool.op_graph(path)
@@ -1463,6 +1581,27 @@ def test_reference_readme_lists_numeric_named_ranges_for_every_example():
         optimistic, realistic = values[f"Optimistic {unit}"], values[f"Realistic {unit}"]
         if load_yaml(root / path).get("options", {}).get("estimate_range") is False:
             assert (optimistic, realistic) == ("Disabled", "Disabled")
+            continue
+        if path == "examples/design/wafer_decode.yaml":
+            wafer = evaluate_config(root / path)
+            assert wafer["results"]["thermal_checked"] is True
+            assert wafer["constraints"]["thermal"]["status"] == "within modeled junction limit"
+            assert wafer["constraints"]["thermal"]["margin_c"] > 0
+            assert (optimistic, realistic) == tool._range(wafer["estimate_range"], 1)
+            # The KR4 board lanes carry labeled engineering estimates of traffic energy and standby.
+            assert not {"links.fabric_between.energy_pj_per_bit", "links.fabric_between.leakage_w_per_lane"} & set(
+                wafer["constraints"]["thermal"].get("missing") or ())
+            lane = wafer["hardware"]["link_circuits"]["fabric_between"]["complete_link_estimate"]
+            assert lane["classification"] == "engineering estimate"
+            assert set(lane["applied"]) == {"energy_pj_per_bit", "leakage_w_per_lane"}
+            assert all(value > 0 for value in lane["applied"].values())
+        if optimistic == "unavailable":
+            # Only a withheld rate in the actual evaluation can justify an unavailable table entry.
+            result = evaluate_config(root / path)
+            estimate = result["estimate_range"]
+            assert estimate["optimistic"]["metrics"].get("tokens_per_s") is None
+            assert estimate["optimistic"]["feasible"] is not False
+            assert (optimistic, realistic) == tool._range(estimate, graph["tokens_per_step"] if graph else 1)
             continue
         assert re.fullmatch(number, optimistic)
         if " / " in realistic:

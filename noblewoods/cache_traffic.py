@@ -1,5 +1,8 @@
 """Translate eligible affine requests into array and backing-memory service."""
 from collections import ChainMap, Counter, defaultdict
+from contextlib import contextmanager
+from contextvars import ContextVar
+from copy import deepcopy
 from dataclasses import dataclass, field, fields, replace
 from math import ceil, gcd, isfinite
 
@@ -18,6 +21,36 @@ SELECTED_ANALYSIS_SECONDS = 20.0
 QUERY_OVER_BUDGET = "HayStack query projected over the per-query analysis budget"
 BUDGET_EXHAUSTED = "whole-call projected analysis budget exhausted"
 OTHER_HISTORY = {"full": "capacity", "capacity": "full"}
+# Window query outcomes of one evaluation, shared by its repricing trials and sizing passes.
+window_outcomes = ContextVar("cache_window_outcomes", default=None)
+
+
+def _frozen(value):
+    """A hashable value equal to ``value``'s contents: containers by their frozen items, records by their fields."""
+    if isinstance(value, (set, frozenset, type({}.keys()))):
+        return frozenset(_frozen(item) for item in value)
+    if isinstance(value, dict):
+        return tuple(sorted((key, _frozen(item)) for key, item in value.items()))
+    if isinstance(value, (list, tuple)):
+        return tuple(_frozen(item) for item in value)
+    if hasattr(value, "__dataclass_fields__"):
+        return (type(value).__name__, tuple(_frozen(getattr(value, f.name)) for f in fields(value)))
+    return value
+
+
+@contextmanager
+def window_outcome_scope():
+    """Query each cache window once per evaluation. A window's outcome, a refusal or timeout included, depends
+    on its program, address space, history, cache geometry and the call's analysis budget, not on temperature
+    or clock, so repricing trials and sizing passes of the same evaluation reuse it with its budget charge."""
+    if window_outcomes.get() is not None:
+        yield
+        return
+    token = window_outcomes.set({})
+    try:
+        yield
+    finally:
+        window_outcomes.reset(token)
 
 
 @dataclass
@@ -627,6 +660,30 @@ class CacheAccounting:
         return tuple(program), frozenset(names)
 
     def _estimate_window(self, tier, cache, config, program, prior, physical, record, allocations):
+        outcomes = window_outcomes.get()
+        if outcomes is None:
+            return self._query_window(tier, cache, config, program, prior, physical, record, allocations)
+        # A warmup allocation can evict a queried line without being queried itself.
+        addresses = prior.names | physical.keys()
+        window = _frozen((tier, cache.capacity_bytes, config, program, prior, sorted(physical.items()),
+                          [(name, allocations[name]) for name in sorted(addresses)], record))
+        # Query keys are already immutable. Share one budget snapshot with the recorded charge delta.
+        charged_before = frozenset(self.charged_queries)
+        key = (window, self.analysis_seconds[record], charged_before, _engine())
+        timeouts = self.timed_out if record else self.candidate_timeouts
+        if key in outcomes:
+            outcome, remaining, charged, timed_out = outcomes[key]
+            self.analysis_seconds[record] = remaining
+            self.charged_queries |= charged
+            timeouts[tier] += timed_out
+            return deepcopy(outcome)
+        before = timeouts[tier]
+        outcome = self._query_window(tier, cache, config, program, prior, physical, record, allocations)
+        outcomes[key] = (deepcopy(outcome), self.analysis_seconds[record], self.charged_queries - charged_before,
+                         timeouts[tier] - before)
+        return outcome
+
+    def _query_window(self, tier, cache, config, program, prior, physical, record, allocations):
         budget = AnalysisBudget(self.analysis_seconds[record], self.charged_queries)
         token = analysis_budget.set(budget)
         try:
@@ -833,6 +890,7 @@ def cache_lines(summary):
 
 def add_cache_sensitivity(plan, report, *, view="policy_resolved"):
     """Reprice scenario endpoints through the same fixed-plan and route ledgers."""
+    from noblewoods.clock_domains import isolate_mapped_reports
     from noblewoods.fixed_plan import ReplayUnavailable
 
     def metrics(point, tier):
@@ -894,8 +952,9 @@ def add_cache_sensitivity(plan, report, *, view="policy_resolved"):
                 memory = list(hw.memory)
                 memory[slot] = changed
                 try:
-                    trial = plan.replay(replace(hw, memory=memory), view=view, _pricing_only=True,
-                                        _cache_comparison=True)
+                    with isolate_mapped_reports():
+                        trial = plan.replay(replace(hw, memory=memory), view=view, _pricing_only=True,
+                                            _cache_comparison=True)
                     alternative = metrics(trial, level.name)
                     if (alternative["covered_bytes"] == base["covered_bytes"]
                             and alternative["bounded_windows"] == base["bounded_windows"]):

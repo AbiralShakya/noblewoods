@@ -138,8 +138,11 @@ def compile_stages(source, scenario, spec, installed):
         raise EvaluationError(f"workload.parallelism.pp={p.pp} exceeds the {len(cfg.schedule)} layer applications")
     if p.ep > 1 and not cfg.is_moe:
         raise EvaluationError("workload.parallelism.ep requires a model with experts")
-    if cfg.attn_residual is not None or any(layer.ngram for layer in cfg.layers):
-        raise EvaluationError("workload.pipeline.stages: this model needs residual-history or token-ID boundary tensors")
+    if cfg.attn_residual is not None:
+        raise EvaluationError("workload.pipeline.stages: this model needs residual-history boundary tensors")
+    if any(layer.ngram is not None for layer in cfg.layers):
+        raise EvaluationError("workload.parallelism.pp: n-gram layers require a token-ID boundary for pipeline "
+                              "parallelism; use pp=1")
     if scenario.phase == "train" and cfg.tie_word_embeddings:
         raise EvaluationError("workload.model: training tied embedding and head across stages needs shared-gradient synchronization")
     options = build_options(source.build)

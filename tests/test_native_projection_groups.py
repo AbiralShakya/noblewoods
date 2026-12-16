@@ -286,7 +286,14 @@ def test_sharded_wafer_sampling_reads_local_mailboxes_over_the_mesh(monkeypatch,
     assert kernel.terms_s["memory:sram"] >= worker.resident_reads["B"] / per_reticle
     _, read_phase = kernel.memory_completion["mapped_wave_boundaries"]
     assert read_phase["stitch_service_s"] == pytest.approx(sum(t.seconds for t in transfers))
-    assert "mapped wafer operands: stitch-arrival offsets" in kernel.memory_completion["missing"]
+    # Routed stitch receive offsets bound the mailbox read phase.
+    assert "mapped wafer operands: stitch-arrival offsets" not in kernel.memory_completion["missing"]
+    assert "routed stitch receiver offsets" in kernel.memory_completion["mapped_wave_scope"]
+    received = read_phase["stitch_receive_not_before_s"]
+    assert read_phase["phase_start_not_before_s"] < received["mailbox_first_beat"] <= received["mailbox_last_beat"]
+    assert read_phase["terminal_compute_release_not_before_s"] >= received["mailbox_last_beat"]
+    assert read_phase["completion_not_before_s"] >= (
+        read_phase["phase_start_not_before_s"] + read_phase["stitch_service_with_crossings_s"])
 
 
 @pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
@@ -408,8 +415,8 @@ def test_sharded_sampling_waits_for_the_routed_mailbox(monkeypatch, compact_pack
                barrier["write_to_vector_release_s"] > barrier["bank_vector_service_s"] > 0
                for barrier in workers["post_array_barriers"])
     assert workers["post_array_barriers"]
-    unit = next(unit for unit in hw.compute if unit.kind == "vector" and "compare" in unit.vector_rates)
-    slower = replace(unit, vector_rates={**unit.vector_rates, "compare": 0.04})
+    unit = hw.unit("vpu")
+    slower = replace(unit, vector_rates={**unit.vector_rates, "max": 0.04})
     slower_hw = replace(hw, compute=[slower if original is unit else original for original in hw.compute])
     vector_limited = _evaluate(slower_hw, ops, pin=pin, include_latency=True).ops[0]
     normal, _ = fast.memory_completion["mapped_wave_boundaries"]
@@ -421,6 +428,7 @@ def test_sharded_sampling_waits_for_the_routed_mailbox(monkeypatch, compact_pack
 
 @pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 @pytest.mark.usefixtures("hotspot_default")
+@pytest.mark.usefixtures("characterized_test_energy")
 def test_weight_conversion_enters_before_the_activation_arrives_but_mac_waits(monkeypatch, compact_package_mesh):
     from noblewoods.run import load_hw
     from test_design_accelforge import _evaluate
@@ -471,20 +479,20 @@ def test_sharded_sampling_names_the_busiest_vector_class_on_the_bank(monkeypatch
            for op in ops for a in op.accesses if not a.tensor.transient}
     hw = load_hw("fabric_hbm")
     matrix, vector = hw.compute
-    vector = replace(vector, vector_rates={**vector.vector_rates, "compare": 0.03, "exp": 0.018})
+    native_rate = vector.vector_rates["int_shift_left"]
+    vector = replace(vector, vector_rates={**vector.vector_rates, "int_shift_left": native_rate / 10_000})
     force_sharded_sampling(monkeypatch)
     kernel = _evaluate(replace(hw, compute=[matrix, vector]), ops, pin=pin).ops[0]
 
-    # Full-row exponentiation has more occupied cycles per bank than the local
-    # shard, shard maxima, and full-row selection comparisons on that bank.
-    assert 512 / 0.018 > (64 + 8 + 512) / 0.03
-    assert kernel.bound_by == "compute:vpu:exp"
+    # Exp range reconstruction issues two exponent shifts per result.
+    assert kernel.bound_by == "compute:vpu:int_shift_left"
 
 
 @pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 @pytest.mark.parametrize("exp_lanes", [1, 8])
 def test_joined_sampling_validates_the_vector_unit_that_runs_each_class(exp_lanes, compact_package_mesh):
     from noblewoods.run import load_hw
+    from noblewoods.spec import internal_energy_problems
     from test_design_accelforge import _evaluate
 
     ops = groups(vocab=512)["lm_head.gemm_epilogue"]
@@ -492,9 +500,23 @@ def test_joined_sampling_validates_the_vector_unit_that_runs_each_class(exp_lane
            for op in ops for a in op.accesses if not a.tensor.transient}
     hw = load_hw("fabric_hbm")
     matrix, vector = hw.compute
+    exp = hw.meta["fabric"]["logic"]["vector"]["recipes"]["exp"]
+    # Exercise the legacy separate-unit dispatch contract with a legacy unit.
+    # The characterized bank instead binds both resources inside one instance.
+    vector = replace(vector, vector_instructions={}, vector_resources={}, vector_resource_width={}, clock_pj_per_cycle=0,
+                     vector_rates={**vector.vector_rates, "compare": vector.vector_rates["max"],
+                                   "convert": vector.vector_rates["float_to_bf16"]},
+                     energy_pj_per_vector_op={**vector.energy_pj_per_vector_op,
+                                             "convert": vector.energy_pj_per_vector_op["float_to_bf16"]})
+    # The separate unit carries only the exponent recipe, so its internal-energy split is that
+    # recipe's routed internal share; a split of an operation it lacks is invalid hardware.
     exponent = replace(vector, name="separate_exp", count=exp_lanes,
-                       vector_rates={"exp": vector.vector_rates["exp"]})
-    vector = replace(vector, vector_rates={cls: rate for cls, rate in vector.vector_rates.items() if cls != "exp"})
+                       vector_rates={"exp": exp["ideal_results_per_cycle"]},
+                       energy_pj_per_vector_op={"exp": exp["dynamic_pj"]},
+                       internal_energy_fraction={"energy_pj_per_vector_op:exp": exp["internal_pj"] / exp["dynamic_pj"]})
+    for unit in (vector, exponent):
+        assert not [key for key, value in unit.internal_energy_fraction.items()
+                    if internal_energy_problems(unit, key, value)]
     result = _evaluate(replace(hw, compute=[matrix, vector, exponent]), ops, pin=pin, include_latency=True).ops[0]
 
     assert result.terms_s["compute:separate_exp"] > 0

@@ -87,7 +87,10 @@ def candidates(mapper, ops, units, hw, homes, local, budgets, constraints=None):
                                   *matrix_plan.lifetimes), reserved_bytes=by_level,
                        panels=(start, *finish), panel_phases=((start,), finish))
         member = MappingResult(0, 0, accesses=rms.accesses, compute_cycles=rms.cycles_by_unit[vector.name],
-                               phase_vector_ops=(norm.vector_ops, {}), model="AccelForge whole-row RMS producer")
+                               phase_vector_ops=(norm.vector_ops, {}), model="AccelForge whole-row RMS producer",
+                               storage_casts={action.action: action.count for action in rms.actions
+                                              if action.stage == "storage cast"},
+                               bank_schedule=rms.bank_schedules.get(vector.name, ()))
         schedules = ()
         if constraints is not None:
             schedules = (

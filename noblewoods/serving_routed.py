@@ -6,6 +6,12 @@ from noblewoods.hardware_coverage import scale
 from noblewoods.fixed_plan import product_call_weight
 from noblewoods.routed_pipeline import evaluate_routed_pipeline
 from noblewoods.serving_context import DecodeShape, rotary_residence_contexts, validate_context_sum
+from noblewoods.thermal import sram_temperature_status
+
+
+def _response(results):
+    """A call's response completes before a host still submitting frees the route for the next call."""
+    return results["pipeline"].get("completion_latency_s", results["step_time_s"])
 
 
 def routed_serving(policy, stages, pools, _edges, _links, raw_schedule, options, detail,
@@ -66,8 +72,13 @@ def routed_serving(policy, stages, pools, _edges, _links, raw_schedule, options,
            "active_ranks": report["workload"]["active_ranks"],
            "installed_ranks_per_replica": pool.hardware.system.chips, "replicas": pool.replicas,
            "feasible": raw["feasible"], "constraints": report["constraints"],
-           "nominal_feasible": raw.get("nominal_tokens_per_s") is not None,
+           **sram_temperature_status((raw,)),
+           "nominal_feasible": raw["feasible"] is True or raw.get("nominal_tokens_per_s") is not None,
            "fixed_operation_time": report.get("fixed_operation_time"),
+           # The first output is visible at the first call's response. Successive calls, TPOT and
+           # throughput keep the full service interval, which covers any host tail.
+           "first_response_seconds": _response(raw),
+           "response_tail_seconds": raw["step_time_s"] - _response(raw),
            **({"layer_pipeline": raw["pipeline"]} if "completion_status" in raw["pipeline"] else {}),
            "infeasibility_reasons": report["constraints"]["infeasibility_reasons"]}
     capacity = {}
@@ -104,6 +115,7 @@ def routed_serving(policy, stages, pools, _edges, _links, raw_schedule, options,
         transitions = set().union(*(boundary.live_steps for boundary in boundaries))
         rounded = set().union(*(boundary.rounded_steps for boundary in boundaries)) - transitions
         regimes = {}
+        responses = {}
 
         missing_energy = False
 
@@ -127,6 +139,8 @@ def routed_serving(policy, stages, pools, _edges, _links, raw_schedule, options,
                                                  profile_observer=observe, residence=residence)
                 failures.extend(other["constraints"]["infeasibility_reasons"])
                 sample = other["results"]
+            row.update(sram_temperature_status((row, sample)))
+            responses[index] = _response(sample)
             energy = sample["system_energy_j"]
             missing_energy |= energy is None
             return sample["step_time_s"], energy or float()
@@ -143,9 +157,12 @@ def routed_serving(policy, stages, pools, _edges, _links, raw_schedule, options,
                 **{key: value for key, value in validation.items() if key not in ("segments", "profile_count")},
             }
         seconds, joules = trajectory.total()
+        first_interval = trajectory.total(stop=1)[0]
         row.update(service_seconds_per_request=seconds, energy_j_per_request=None if missing_energy else joules,
-                   first_decode_seconds=trajectory.total(stop=1)[0],
-                   feasible=not failures and raw["feasible"], infeasibility_reasons=list(dict.fromkeys(failures)))
+                   first_decode_seconds=first_interval, first_response_seconds=responses[0],
+                   response_tail_seconds=first_interval - responses[0],
+                   feasible=False if failures else None if row.get("sram_temperature_failures") else raw["feasible"],
+                   infeasibility_reasons=list(dict.fromkeys(failures)))
         extra = {"decode_trajectory": {"context_start": shape.context(0),
                                        "context_stop_inclusive": shape.context(count - 1),
                                        "peak_context": peak, **trajectory.evidence},

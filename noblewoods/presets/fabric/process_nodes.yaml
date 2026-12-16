@@ -25,6 +25,7 @@ asap7:
     rows: 4
     load_rows_per_cycle: 1
     cols: 4
+    vector_geometry: {vector_lanes: 1, vector_dividers: 1, vector_pipeline_registers: 3, vector_arithmetic: fp32_bf16}
     source: "Design: replicate the characterized 4×4 matrix and one-lane FPnew bank as complete independently supplied engines."
     vector_recipe_source: "Design: compose the routed FPnew arithmetic with serial issue on the shared lane. RoPE uses multiply and FMA, reciprocal square root uses sqrt then divide, and exponential uses the declared arithmetic polynomial recipe."
     vector_operations:
