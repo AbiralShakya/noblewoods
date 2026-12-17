@@ -138,5 +138,434 @@
    "block-bf16-8-8-0-2/activity.json": "0e534416d183df34c8123a0855eb6e5f95f7b5c3b0f6170535a4498b4449d468",
    "block-bf16-8-8-0-2/MeshBlock.lib": "cb5530f81fd36cca7732646d1df2bdf0b9abe165c7a8606e681d55289a276392"
   }
+ },
+ {
+  "format": "bf16",
+  "mesh": [
+   64,
+   64
+  ],
+  "tile_latency": 0,
+  "mac_pipeline_stages": 2,
+  "implementation": "hierarchical",
+  "structure": "circuit characterization test structure: not a manufacturable single die, no stitching validated",
+  "hierarchy": [
+   "PE",
+   "MeshBlock",
+   "MeshGroup16x8",
+   "Mesh2Groups",
+   "Mesh4Groups",
+   "Mesh"
+  ],
+  "die_mm": [
+   109.31175,
+   2.0705999999999998
+  ],
+  "core_mm": [
+   109.30947,
+   2.06836
+  ],
+  "fits_reticle_field": false,
+  "reticle_field_mm": [
+   26.076809620810597,
+   32.59601202601324
+  ],
+  "routed": {
+   "core_area_mm2": 226.09133536920004,
+   "period_ps": 3600.0,
+   "setup_slack_ns": 0.022,
+   "hold_slack_ns": 0.019,
+   "active_power_w": 15.500927929434816,
+   "core_power_w": 15.500697082095554,
+   "input_port_nets_w": 0.00023084733926145585
+  },
+  "timing_scopes": {
+   "setup": {
+    "external_input": {
+     "covered_endpoints": 1666,
+     "wns_ns": 0.053
+    },
+    "reset_to_child": {
+     "covered_endpoints": 2,
+     "wns_ns": 0.053
+    },
+    "external_output": {
+     "covered_endpoints": 2048,
+     "wns_ns": 0.022
+    },
+    "external_to_register": {
+     "covered_endpoints": 2048,
+     "wns_ns": 2.242
+    },
+    "register_to_external": {
+     "covered_endpoints": 2688,
+     "wns_ns": 3.35
+    },
+    "register_to_register": {
+     "covered_endpoints": 4736,
+     "wns_ns": 3.431
+    },
+    "register_to_child": {
+     "covered_endpoints": 2048,
+     "wns_ns": 3.267
+    },
+    "child_to_register": {
+     "covered_endpoints": 1664,
+     "wns_ns": 1.646
+    },
+    "seam": {
+     "covered_endpoints": 3712,
+     "wns_ns": 0.613
+    }
+   },
+   "hold": {
+    "external_input": {
+     "covered_endpoints": 1666,
+     "wns_ns": 0.319
+    },
+    "reset_to_child": {
+     "covered_endpoints": 2,
+     "wns_ns": 2.591
+    },
+    "external_output": {
+     "covered_endpoints": 2048,
+     "wns_ns": 1.354
+    },
+    "external_to_register": {
+     "covered_endpoints": 2048,
+     "wns_ns": 1.099
+    },
+    "register_to_external": {
+     "covered_endpoints": 2688,
+     "wns_ns": 0.192
+    },
+    "register_to_register": {
+     "covered_endpoints": 4736,
+     "wns_ns": 0.05
+    },
+    "register_to_child": {
+     "covered_endpoints": 2048,
+     "wns_ns": 0.019
+    },
+    "child_to_register": {
+     "covered_endpoints": 1664,
+     "wns_ns": 1.028
+    },
+    "seam": {
+     "covered_endpoints": 3712,
+     "wns_ns": 0.246
+    }
+   }
+  },
+  "seam_constant_nets": 1024,
+  "input_drive": {
+   "ideal_input_bits": 3714,
+   "ideal_clock_ports": [
+    "clock"
+   ],
+   "input_delay_ns": [
+    0.72
+   ],
+   "finite_drive": {
+    "setup": {
+     "external_input": {
+      "covered_endpoints": 1666,
+      "wns_ns": 0.024
+     },
+     "external_to_register": {
+      "covered_endpoints": 2048,
+      "wns_ns": 2.241
+     },
+     "reset_to_child": {
+      "covered_endpoints": 2,
+      "wns_ns": 0.024
+     }
+    },
+    "hold": {
+     "external_input": {
+      "covered_endpoints": 1666,
+      "wns_ns": 0.321
+     },
+     "external_to_register": {
+      "covered_endpoints": 2048,
+      "wns_ns": 1.1
+     },
+     "reset_to_child": {
+      "covered_endpoints": 2,
+      "wns_ns": 2.645
+     }
+    }
+   },
+   "finite_drivers": [
+    "set_driving_cell -lib_cell BUF_X32"
+   ],
+   "closure": "3713 data and reset input bits are ideal in the main analysis and re-timed with set_driving_cell -lib_cell BUF_X32 on external_input, external_to_register, reset_to_child, with non-negative slack on those paths. The clock port clock keeps an ideal source at the start of the propagated tree.",
+   "scenarios": {
+    "drv_BUF_X32": {
+     "kind": "driving cell",
+     "setup_wns_ns": 0.024,
+     "hold_wns_ns": 0.321,
+     "scopes": [
+      "external_input",
+      "external_to_register",
+      "reset_to_child"
+     ],
+     "passes": true
+    },
+    "drv_BUF_X8": {
+     "kind": "driving cell",
+     "setup_wns_ns": -0.061,
+     "hold_wns_ns": 0.322,
+     "scopes": [
+      "external_input",
+      "external_to_register",
+      "reset_to_child"
+     ],
+     "passes": false
+    },
+    "drv_DFF_X1": {
+     "kind": "driving cell",
+     "setup_wns_ns": -1.211,
+     "hold_wns_ns": 0.334,
+     "scopes": [
+      "external_input",
+      "external_to_register",
+      "reset_to_child"
+     ],
+     "passes": false
+    },
+    "drv_INV_X32": {
+     "kind": "driving cell",
+     "setup_wns_ns": 0.03,
+     "hold_wns_ns": 0.321,
+     "scopes": [
+      "external_input",
+      "external_to_register",
+      "reset_to_child"
+     ],
+     "passes": true
+    },
+    "ideal": {
+     "kind": "ideal reference",
+     "setup_wns_ns": 0.053,
+     "hold_wns_ns": 0.319,
+     "scopes": [
+      "external_input",
+      "external_to_register",
+      "reset_to_child"
+     ],
+     "passes": true
+    },
+    "slew_0.020": {
+     "kind": "input transition",
+     "setup_wns_ns": 0.043,
+     "hold_wns_ns": 0.313,
+     "scopes": [
+      "external_input",
+      "external_to_register",
+      "reset_to_child"
+     ],
+     "passes": true
+    },
+    "slew_0.199": {
+     "kind": "input transition",
+     "setup_wns_ns": -0.026,
+     "hold_wns_ns": 0.154,
+     "scopes": [
+      "external_input",
+      "external_to_register",
+      "reset_to_child"
+     ],
+     "passes": false
+    },
+    "slew_0.269": {
+     "kind": "input transition",
+     "setup_wns_ns": -0.045,
+     "hold_wns_ns": 0.122,
+     "scopes": [
+      "external_input",
+      "external_to_register",
+      "reset_to_child"
+     ],
+     "passes": false
+    }
+   },
+   "scenarios_scope": "Re-timed input paths only, for each source the finite-drive job ran. The ideal entry is the signoff analysis's own ideal-source reference, not a driver. Only the recorded finite driver is the closure; other entries are measured sensitivity and pass only where marked."
+  },
+  "timing_coverage": {
+   "checks": {
+    "ExternalDelay (Late)": {
+     "checks": 4736,
+     "met": 4736,
+     "violated": 0,
+     "untested": 0
+    },
+    "PulseWidth": {
+     "checks": 18948,
+     "met": 18948,
+     "violated": 0,
+     "untested": 0
+    },
+    "Setup": {
+     "checks": 19970,
+     "met": 15874,
+     "violated": 0,
+     "untested": 4096
+    },
+    "ExternalDelay (Early)": {
+     "checks": 4736,
+     "met": 4736,
+     "violated": 0,
+     "untested": 0
+    },
+    "Hold": {
+     "checks": 19970,
+     "met": 15874,
+     "violated": 0,
+     "untested": 4096
+    }
+   },
+   "untested_reasons": {
+    "Setup: constant_0_child_model_output_seam": 1024,
+    "Setup: constant_0_rtl_zero_extended_input_tie": 2048,
+    "Setup: constant_0_child_model_output_to_flop": 1024,
+    "Hold: constant_0_child_model_output_seam": 1024,
+    "Hold: constant_0_rtl_zero_extended_input_tie": 2048,
+    "Hold: constant_0_child_model_output_to_flop": 1024
+   }
+  },
+  "drc": {
+   "rule_checks": 167,
+   "antenna_checks": 11,
+   "results": 0
+  },
+  "lvs": {
+   "cells_correct": [
+    "PE",
+    "MeshBlock",
+    "MeshGroup16x8",
+    "Mesh2Groups",
+    "Mesh4Groups",
+    "Mesh"
+   ]
+  },
+  "timing_liberty": [
+   "Mesh4Groups_typ.lib",
+   "NangateOpenCellLibrary_typical.lib"
+  ],
+  "power_scope": "Whole mesh at the constrained period, every net annotated from captured-operand replay, including the top input-port nets charged from their extracted capacitance; the core figure leaves those nets out. Model limitations: Zero-delay functional activity: glitch power is not modeled. No IR drop or supply noise: every cell at the library's nominal voltage. One typical library corner; no temperature or process spread. Input-port nets are charged at 0.5 C V^2 per transition from their extracted capacitance; the external driver cells' own internal power is outside the mesh. Child macros are linked as their signoff timing models at the parent; their input-pin loads are replaced by the extracted internal loads and any output-pin load at the parent is removed. Leakage is state-weighted by the window's high times; one captured-operand site per window. Each window's level_method says how each level was computed: the sum over its instances, each analyzed alone on its own window activity, where per-instance results are bound; otherwise n x the power of the mean activity, which is exact for switching power and low for state-dependent internal power and leakage. Measured at the PE level over all 4,096 PEs: mean-activity power 0.6% low in the compute and mixed windows and about 15% low in the idle and weight-shift windows (sequential internal about 25% low). Register QN outputs without a net take the activity of their Q net (same toggles, complementary duty).",
+  "pinned_child_views": [
+   "Mesh4Groups.antenna.lef",
+   "Mesh4Groups.gds.gz",
+   "Mesh4Groups.lef",
+   "Mesh4Groups.physical.v",
+   "Mesh4Groups_typ.lib"
+  ],
+  "views_sha256": {
+   "Mesh.gds.gz": "8f266da3fea9164372313f8370e4cbf18d20416bee649243ce5cea6b070687b9",
+   "Mesh.physical.v": "8a8f662f98c0cd6471e419b02ec52bd19a113fc0c4fa27aa3f8633377d96adc3",
+   "Mesh4Groups.physical.v": "8d5d97f1a558cfc194c1c9acead0d7c2c110a4f3bc42054a6adaf1cb853822bb",
+   "Mesh2Groups.physical.v": "45c441519ce5782d567428c8e0c84bb0f1f589e04b00403dfe08cf66ce60d619",
+   "MeshGroup16x8.physical.v": "033d9ed4b18e5596de1a540cf4f4bb891a4e4b067d47d001edfb3592ee66ce70",
+   "MeshBlock.physical.v": "e8340050cba0246f424fe2814b6dffe1cccb2fa4c84627e9036645844583ef27",
+   "PE.physical.v": "3cf54a9519c92b03e620545b24498924e93d19d6b765d35db1bccca787bf14b5",
+   "Mesh4Groups_typ.lib": "da8f039372b1c585e6550bfcd105e8a74c935577b5144466dd5124c89a474019",
+   "NangateOpenCellLibrary_typical.lib": "8d540a4d4cf6d09d27c87ad067857a9c0c2eeb023ab7a56e058cd3113db4e9b1",
+   "Mesh.spef.gz": "6cb24972c08419a49253c0ba95d49dfa46b68e77b76c1616d365b7c82277dcf5",
+   "Mesh4Groups.antenna.lef": "7e09f20e826e006d5dcda4caac4173ec737e343e89c7ca57553567dc2f3b503d",
+   "Mesh4Groups.lef": "e30eae9649faac665a15714b17e93be687195388f066b9e4ac60b028a43789d8",
+   "Mesh4Groups.gds.gz": "38211f31d6bce150f198599bbc0b8b5dfa32fc33f64bc66ecacde94d739abd59"
+  },
+  "activity": {
+   "annotated_nets": 24480727,
+   "total_nets": 24480727,
+   "windows": 1,
+   "limitations": [
+    "Zero-delay functional activity: glitch power is not modeled.",
+    "No IR drop or supply noise: every cell at the library's nominal voltage.",
+    "One typical library corner; no temperature or process spread.",
+    "Input-port nets are charged at 0.5 C V^2 per transition from their extracted capacitance; the external driver cells' own internal power is outside the mesh.",
+    "Child macros are linked as their signoff timing models at the parent; their input-pin loads are replaced by the extracted internal loads and any output-pin load at the parent is removed.",
+    "Leakage is state-weighted by the window's high times; one captured-operand site per window.",
+    "Each window's level_method says how each level was computed: the sum over its instances, each analyzed alone on its own window activity, where per-instance results are bound; otherwise n x the power of the mean activity, which is exact for switching power and low for state-dependent internal power and leakage. Measured at the PE level over all 4,096 PEs: mean-activity power 0.6% low in the compute and mixed windows and about 15% low in the idle and weight-shift windows (sequential internal about 25% low).",
+    "Register QN outputs without a net take the activity of their Q net (same toggles, complementary duty)."
+   ]
+  },
+  "power_inputs_sha256": {
+   "PE_typ.lib": "923353ecc7fa3f7848aa5030be8b49290fd2cfdaee307b92eac9403be6ab80d0",
+   "MeshBlock_typ.lib": "400afe61dbbddeaffed488bf194d1e8ba47a96f7f66a1ba9de729831cbc2b7ed",
+   "MeshGroup16x8_typ.lib": "7739152c51487e77e3739af3ff28431fc2b86854b4f507dc8e6d0ac77885ebdc",
+   "Mesh2Groups_typ.lib": "08fc2ce0f30e20864da49bba52c5ab91ea6925ee9249a29db88cb41c81d3ccf1",
+   "source.v.gz": "6518b14747cb4803f0a7a24254e58fabcd460bfcef219d16703f4b35081b5e20",
+   "pe.v": "7034e98003c60e18e183c199097ce839978d4499955f7fce5324c9fb07bce66c",
+   "matrix.npz": "2f4921151867641b2d6bb2939e4a80f3a2ccb2a1ac78ef2ee662523072dd2ea6",
+   "matrix.json": "f1efd052ca66c1f1b7bd05e6abceeeda5bb26679615da9d9f07cf085f58b6f3f",
+   "PE.spef.gz": "bf6d95a0e250212d68577907f0526798dca967bf4aab736030a95ca27fbf9dbc",
+   "MeshBlock.spef.gz": "997754d99bbb92fb028d9e63c05d156512ccd06ab9a8fde75142eaedb16b26d6",
+   "MeshGroup16x8.spef.gz": "e474c133a6279e7daa6b0090950950e73043a088492cfa4475d4e166ddb27a49",
+   "Mesh2Groups.spef.gz": "d36ab04924d297f6031cfb25b04302afd452a182ff444a0a8d55e9650a858658",
+   "Mesh4Groups.spef.gz": "99a430b4a9ccf88477a7d840ccb18b55ce8611151d6673a63922c6b1cd169b5e",
+   "Mesh.spef.gz": "6cb24972c08419a49253c0ba95d49dfa46b68e77b76c1616d365b7c82277dcf5",
+   "source.v": "2079dcb0eec3209c26f19ae10ed63f456e364a55e5f2a77ed54daab460906b70",
+   "PE.lef": "21b1bde3c703e9bb6e9b8d8d7c0db4976ce87886f1eb501ddbf8c96ff14b2833",
+   "MeshBlock.lef": "c8b3d77a24e171b846736dab2ab74a0b8f5dd712f7092d66584eb1c57db78183",
+   "MeshGroup16x8.lef": "66f4ecd706449aa07a1e644bfac6e0386a562248a735bb96401d58b455ced791",
+   "Mesh2Groups.lef": "927a7b8f07a50da39665bf52cd790f2e5cc624a88034dd29f86d835cb4b2a3a2",
+   "Mesh4Groups.lef": "e30eae9649faac665a15714b17e93be687195388f066b9e4ac60b028a43789d8"
+  },
+  "block": [
+   8,
+   8
+  ],
+  "composed_comparison": {
+   "core_area_mm2": {
+    "composed": 89.31242200999999,
+    "routed": 226.09133536920004,
+    "use": "descriptive only",
+    "reason": "The composed figure assumes the library block's compact grid and routing channels; the hierarchical floorplan sets its own arrangement, rims and seams."
+   },
+   "period_ps": {
+    "composed": 3138.0,
+    "routed": 3600.0,
+    "use": "descriptive only",
+    "reason": "The composed figure is a minimum-period estimate; the routed figure is the constrained period the signoff checked, not a minimum."
+   },
+   "core_power_w": {
+    "composed": 14.056738836622875,
+    "routed": 15.500697082095554,
+    "use": "descriptive only",
+    "reason": "The composed figure prices the library block's characterized activity; the routed figure is a separate implementation's own replayed activity."
+   }
+  },
+  "composed_scope": "Library block composition beside a hierarchically implemented top. The figures are raw values for description, not an error measurement of the composed model.",
+  "sources_sha256": {
+   "pe_source:pe.v": "7034e98003c60e18e183c199097ce839978d4499955f7fce5324c9fb07bce66c",
+   "mesh_source:mesh_top.v": "0f8d8f8cfc876ad7b0cf37bd0c2accb6882e003f057462cb2661eacc7eb5b558",
+   "sdc:row_functional.sdc": "a481a3516fcd7b5814922e4e2fe473a816dcdc9c796944a487244e97a1974431",
+   "latency_sdc:latency.sdc": "ce5c99b355a86140a1f80c8d4f97b0abb4c3a29eda61a98ca7a1e37de15abc89",
+   "analysis_views:analysis-views.rpt": "d08ab23a009ea837c535c47160f486d07b41e24cb435c1b02158325349a9bee5",
+   "floorplan:Mesh.fp.gz": "6505021b1975c5550f02084ff54244f68e7f4f84fd4923d5da14e3c3450e26ae",
+   "boundary:boundary-summary.tsv": "83e0a067c72608d7ff02e1597b54c1c0d890658ac4b62dd254119e4c7497482a",
+   "seam:seam-summary.tsv": "8b51a2a2087ba30fe3722bd1bb811769af07347f10687da824b2706df2c5296d",
+   "seam_constants:seam-constants.tsv": "fa9d65db700827d178a72a9038ed121106020c0f861c28dd45b270e7e9884a24",
+   "baseline:boundary-summary.tsv": "782c2c2593ddc6dd4c66da451162297a5fdec886701b4e883a0d644518b2276e",
+   "ideal_inputs:ideal-inputs.txt": "8e4934dfa99dee5f1685836e432bd18062bf400f2de8f4ae93dd01acb67da8d4",
+   "drc:Mesh.drc.summary": "6168a49a741bb6d352e53267719e0578791505ee4b0b8a2d6e7efd2190bd0a0b",
+   "lvs:mask.lvs.rep": "3969a59ba6e0a721187f28d98a32f51e17ead74ee54f993ff288a2164d0f28fc",
+   "coverage:cov-summary.rpt": "55bc89a2fbe893a8a4494cd222ee8e6bea245ecb51e7f98302b6882c95bd0a76",
+   "coverage:cov-hold-summary.rpt": "e00c464803a19e8445ba7dd7a9c433de6f5a03f770817c03df2bec497ec7f94c",
+   "untested:untested-checks.txt": "118a8eaa8000b9c1c94ec831bb1a23d2afbe855dfd873affdab821ae9d115d84",
+   "finite_drive:finite-drive-drv_BUF_X32.tsv": "fa3012d1d135c8071a3597a9a113e143c74bb1ce235153fce3ffc4f2e5a697c2",
+   "finite_drive_sdc:applied-drv_BUF_X32.sdc": "d8f9ccabd8829a06ecc59f87878c2d6a02c0599850eb6e8f9f66ac613fd930c3",
+   "power:top-activity.json": "740f09ccc0b856819fbe12bdca757ff00ad18e29cb43567ea89e58a328ca03c3",
+   "drive_scenario:finite-drive-drv_BUF_X32.tsv": "fa3012d1d135c8071a3597a9a113e143c74bb1ce235153fce3ffc4f2e5a697c2",
+   "drive_scenario:finite-drive-drv_BUF_X8.tsv": "bee78cfbe423824d56afce54d0b7aa3d9c032e93bc00ddfb7f3c713bfe759abd",
+   "drive_scenario:finite-drive-drv_DFF_X1.tsv": "b77a7fc7d53fa111073f97bf2b8db911f6c4a48644fb936d4b2aa0bc2d670258",
+   "drive_scenario:finite-drive-drv_INV_X32.tsv": "5521fe6a97573128286ee95550482bf14df67176ab8c1682c34aafe8ccc80551",
+   "drive_scenario:finite-drive-ideal.tsv": "1e77d24a10f6979979eccfb4bd085aeea8d8f792be6dd3ad9a0376d2c1e283d0",
+   "drive_scenario:finite-drive-slew_0.020.tsv": "b1bc298e21ec10ef8746e68fb518f6e32fdb9d7c7eac62596d8de4082d4e1c1f",
+   "drive_scenario:finite-drive-slew_0.199.tsv": "108b1a03cb80d54f2f964dfbe90b38bcab9bbb734584edb802e742623292b62f",
+   "drive_scenario:finite-drive-slew_0.269.tsv": "a5b8b6105808c8d5baad5f5822fdf384568e2ce855ffc0e8fa1db170031bca94"
+  }
  }
 ]
