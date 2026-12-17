@@ -2062,8 +2062,9 @@ def _compile_fabric(data, *, serving=False, assertions=None, characterization=No
                          "remove logic.exponential_issue")
     if "special_function_pipelines" in data["logic"]:
         raise ValueError("logic.special_function_pipelines was replaced by logic.vector_dividers")
-    matrix_inputs = ("matrix_rows", "matrix_tile_rows", "matrix_tile_columns", "matrix_tile_latency",
-                     "matrix_output_delay", "mac_pipeline_stages")
+    matrix_inputs = ("matrix_rows", "matrix_columns", "matrix_energy", "matrix_clock", "matrix_tile_rows",
+                     "matrix_tile_columns",
+                     "matrix_tile_latency", "matrix_output_delay", "mac_pipeline_stages")
     vector_inputs = ("vector_lanes", "vector_dividers", "vector_pipeline_registers", "vector_arithmetic")
     selectors = (*matrix_inputs, *vector_inputs)
     _keys(data["logic"], [], ["profile", "compute", "array_count", "compute_area_budget_mm2", "formats",

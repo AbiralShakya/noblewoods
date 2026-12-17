@@ -355,6 +355,7 @@ ESTIMATED = ("feasible", "estimated", "within modeled junction limit")
 CHECKED_NOMINAL = ("feasible", "nominal timing at stated service ceilings", "within modeled junction limit")
 EXPECTED_STATUS = {
     'board_endpoint_range': CHECKED_NOMINAL,
+    'bf16_mesh64': ESTIMATED,
     'carrier_hbm_decode': ESTIMATED,
     'causal_attention': ESTIMATED,
     'clock_domains': ESTIMATED,

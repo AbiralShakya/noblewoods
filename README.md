@@ -177,6 +177,7 @@ Language-model examples report tokens/s. Prefill throughput counts prompt tokens
 | [Direct-bonded DRAM](examples/design/direct_dram_decode.yaml) | 56.8827 | 56.8827 | 129.5 | 4756 | 95.34 partial | 0 | Pipeline |
 | [Carrier HBM](examples/design/carrier_hbm_decode.yaml) | 56.7513 | 56.7513 low / 56.688 high | 49.59 | 4756 | 39.74 partial | 0 | Pipeline |
 | [Board LPDDR5 prefill](examples/design/lpddr_prefill.yaml) | 1114.58 | 1114.58 low / 1114.57 high | 22.32 | 5521 | 12.77 partial | 0 | Pipeline |
+| [BF16 64×64 mesh with post-layout simulated energy](examples/design/bf16_mesh64.yaml) | 504.944 | 504.944 low / 504.935 high | 24.27 | 2.648e+04 | 13.73 partial | 0 | Pipeline |
 | [SRAM mesh](examples/design/sram_mesh_decode.yaml) | 1321.36 | 1321.36 | 2.92 | 177.3 | 3.628 partial | 0 | Pipeline |
 | [Stitched SRAM wafer](examples/design/wafer_decode.yaml) | 37.16 | 37.16 | 9.754 | 6639 | 10.94 partial | 0 | Pipeline |
 | [Hierarchical package and board links](examples/design/package_scaleup_decode.yaml) | 58.1483 | 58.1483 low / 57.4838 high | 229.4 | 4756 | 191.8 partial | 0 | Pipeline |

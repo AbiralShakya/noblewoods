@@ -39,6 +39,7 @@ W64_CHARACTERIZATION = (W64_TEMPERATURE_TABLE, *W64_LIBERTIES)
 RESOURCE_PATTERNS = (
     "data/openroad/*_characterization.json",
     "data/openroad/nangate45_gemmini_blocks.json",
+    "data/openroad/nangate45_gemmini_characterized_energy.json",
     "data/openroad/nangate45_*fifo.json",
     "data/openroad/nangate45_pulp_fifo_power_split.json",
     "data/openroad/nangate45_*handoff.json",

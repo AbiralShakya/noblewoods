@@ -595,7 +595,8 @@ def _print_catalog(result):
             metrics = _reference_sensitivity_metrics(row)
             name = Path(row["configuration"]).stem.replace("_", " ")
             print(f"  {name:<25} {choice:<8} {geometry.get('vector_arithmetic', 'fp32'):<10} {metrics}")
-    print("Editable fields include logic.array_count, logic.formats, logic.matrix_rows, logic.mac_pipeline_stages, "
+    print("Editable fields include logic.array_count, logic.formats, logic.matrix_rows, logic.matrix_columns, "
+          "logic.matrix_energy, logic.matrix_clock, logic.mac_pipeline_stages, "
           "logic.matrix_tile_rows, logic.matrix_tile_columns, logic.matrix_tile_latency, logic.matrix_output_delay, "
           "logic.vector_lanes, "
           "logic.vector_dividers, logic.vector_pipeline_registers, logic.vector_arithmetic, "
@@ -1475,6 +1476,15 @@ def _print_characterized_compute(fabric, *, detail=False, effective=None, file=N
                       f"{block['rows']}×{block['columns']} block in {block['file']}, with analytical ceiling limited by the "
                       f"{mesh['assembly']['clock_binding']}; power-grid IR drop is not modelled. "
                       f"Characterize a new block design once with: {mesh['assembly_command']}", file=file)
+                if cap := mesh.get("reference_clock"):
+                    print(f"      Clock {mesh['fmax_ghz']:.4g} GHz: compact estimate "
+                          f"{cap['estimated_compact_fmax_ghz']:.4g} GHz (not signed off) capped at the "
+                          f"{cap['reference_period_ps']:,} ps period a matching implementation was signed off at "
+                          f"({cap['file']}).", file=file)
+                if measured := mesh.get("characterized_energy"):
+                    print(f"      Energy per MAC, weight write and idle cycle and leakage from post-layout simulation "
+                          f"of a separately implemented mesh of this geometry ({measured['file']}). "
+                          f"Limits: {' '.join(measured['limitations'])}", file=file)
                 if validation := mesh.get("assembly_validation"):
                     errors = validation["relative_error"]
                     values = (("core area", "area_mm2"), ("period", "period_ps"), ("active power", "active_power_w"))

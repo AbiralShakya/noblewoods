@@ -6,7 +6,7 @@ area and energy measurements. A physical package supplies the memory hierarchy a
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from functools import lru_cache
 import math
 from typing import Any
@@ -44,6 +44,9 @@ def logic_profile(name: str, *, array_count: int | None = None,
                   compute_area_budget_mm2: float | None = None,
                   formats: Sequence[str] = ("int8", "bf16"),
                   matrix_rows: int | None = None,
+                  matrix_columns: Mapping[str, int] | None = None,
+                  matrix_energy: str = "characterized",
+                  matrix_clock: str = "auto",
                   matrix_tile_rows: int = openroad.STOCK_TILE_SIDE,
                   matrix_tile_columns: int = openroad.STOCK_TILE_SIDE,
                   matrix_tile_latency: int = openroad.STOCK_TILE_DELAY,
@@ -55,6 +58,11 @@ def logic_profile(name: str, *, array_count: int | None = None,
                   vector_arithmetic: str | None = None, process=None) -> dict[str, Any]:
     """Build raw ``HardwareSpec.compute`` mappings and an auditable per-chip intake budget.
 
+    ``matrix_columns`` sets a format's physical mesh columns; by default INT8 is square and BF16 has half the
+    columns for equal weight-port width. ``matrix_energy`` is ``characterized`` (use post-layout simulated energies of an
+    exactly matching implementation when one is recorded) or ``composed`` (block composition only). ``matrix_clock``
+    is ``auto`` (cap the compact clock estimate of an exactly matching mesh at the period its implementation was
+    signed off at) or ``composed`` (the compact estimate). The two choices are independent.
     ``array_count`` overrides the number of independent banks. ``compute_area_budget_mm2``
     selects the largest whole number of banks fitting the supplied compute-only silicon area.
     The accumulator, bulk SRAM, interface circuitry, and NoC require additional area. The
@@ -78,6 +86,20 @@ def logic_profile(name: str, *, array_count: int | None = None,
             or any(f not in ("int8", "bf16") for f in formats) or len(set(formats)) != len(formats)):
         raise ValueError("logic.formats must be a nonempty list of distinct int8 and/or bf16 formats")
     formats = tuple(formats)
+    format_columns = {"int8": rows, "bf16": rows // 2}
+    if matrix_columns is not None:
+        if (not isinstance(matrix_columns, Mapping) or not matrix_columns
+                or any(f not in formats for f in matrix_columns)):
+            raise ValueError("logic.matrix_columns maps installed formats to physical mesh column counts")
+        for fmt, value in matrix_columns.items():
+            if type(value) is not int or value < 1:
+                raise ValueError(f"logic.matrix_columns.{fmt} must be a positive integer")
+            format_columns[fmt] = value
+    format_columns = {f: format_columns[f] for f in formats}
+    if matrix_energy not in ("characterized", "composed"):
+        raise ValueError("logic.matrix_energy must be characterized or composed")
+    if matrix_clock not in ("auto", "composed"):
+        raise ValueError("logic.matrix_clock must be auto or composed")
     tile = {"tile_rows": matrix_tile_rows, "tile_columns": matrix_tile_columns,
             "tile_latency": matrix_tile_latency}
     if matrix_output_delay is not None:
@@ -92,9 +114,10 @@ def logic_profile(name: str, *, array_count: int | None = None,
         default_tile = (matrix_tile_rows, matrix_tile_columns, matrix_tile_latency) == (1, 1, 0)
         mac_pipeline_stages = 0
         if "bf16" in formats and default_tile and not routed_compute:
-            mac_pipeline_stages = recommended.get(str(rows))
+            mac_pipeline_stages = recommended.get(str(rows)) if format_columns["bf16"] == rows // 2 else None
             if mac_pipeline_stages is None:
-                mac_pipeline_stages = openroad.tiling_block_stages("bf16", rows, rows // 2, matrix_tile_latency)
+                mac_pipeline_stages = openroad.tiling_block_stages("bf16", rows, format_columns["bf16"],
+                                                                   matrix_tile_latency)
     if type(mac_pipeline_stages) is not int or mac_pipeline_stages not in (0, 1, 2):
         raise ValueError("logic.mac_pipeline_stages must be an integer from 0 to 2")
     if mac_pipeline_stages and "bf16" not in formats:
@@ -113,6 +136,8 @@ def logic_profile(name: str, *, array_count: int | None = None,
 
         if rows != default_rows:
             raise ValueError(f"logic.matrix_rows: {process.name} has qualified {default_rows}-row meshes")
+        if matrix_columns is not None:
+            raise ValueError(f"logic.matrix_columns: {process.name} has qualified mesh columns")
         for field, value in tile.items():
             if value != int(field in ("tile_rows", "tile_columns")):
                 raise ValueError(f"logic.matrix_{field}: no qualified geometry for {process.name}")
@@ -129,10 +154,10 @@ def logic_profile(name: str, *, array_count: int | None = None,
     if process.openroad_platform != "nangate45":
         raise ValueError(f"hardware.dies.node: {process.name} has no qualified Gemmini and FPnew compute bank")
 
-    cols = rows
-    format_columns = {"int8": cols, "bf16": cols // 2}
+    cols = max(rows, *format_columns.values())
     estimates = {fmt: openroad.matrix_mesh(fmt, rows, format_columns[fmt], **tile,
-                                          mac_pipeline_stages=mac_pipeline_stages if fmt == "bf16" else 0)
+                                          mac_pipeline_stages=mac_pipeline_stages if fmt == "bf16" else 0,
+                                          energy=matrix_energy, clock=matrix_clock)
                  for fmt in formats}
     matrix_clock = min(mesh["fmax_ghz"] for mesh in estimates.values())
     bank, vector_source = vector_bank(vector_lanes, vector_dividers, vector_pipeline_registers, vector_arithmetic)
@@ -160,6 +185,16 @@ def logic_profile(name: str, *, array_count: int | None = None,
         "weight_load_rows_per_cycle": "Gemmini shifts one row into the inactive stationary registers per cycle.",
         "area_mm2": "Sum of the selected Gemmini mesh core areas. SRAM, controller and NoC area are budgeted separately.",
     }
+    characterized = {fmt: e["characterized_energy"] for fmt, e in estimates.items() if "characterized_energy" in e}
+    if characterized:
+        matrix_assumptions["energy_pj_per_mac"] = (
+            "Post-layout simulated per-event energies of a separately implemented mesh of the same format and geometry, "
+            "transferred to this mesh; its area comes from the block composition. "
+            + " ".join(" ".join(c["limitations"]) for c in characterized.values()))
+    capped = [fmt.upper() for fmt, e in estimates.items() if "reference_clock" in e]
+    if capped:
+        matrix_assumptions["freq_ghz"] += (f" The {' and '.join(capped)} compact clock estimate, which is not signed "
+                                           "off, is capped at the period a matching implementation was signed off at.")
     register_write_pj = {fmt: estimates[fmt]["weight_shift_pj_per_write"] for fmt in formats}
     matrix_assumptions["stationary_write_energy_pj"] = (
         "Each loaded weight traverses the mesh shift chain. The measured energy is per physical write above clocked idle."

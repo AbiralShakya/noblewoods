@@ -1,0 +1,15 @@
+hardware:
+  extends: fabric_hbm
+  logic:
+    array_count: 4
+    formats: [bf16]
+    matrix_rows: 64
+    matrix_columns: {bf16: 64}
+workload:
+  model: ../models/Llama-3.2-1B.config.json
+  phase: prefill
+  precision: {weights: bf16, activations: bf16, kv_cache: bf16, compute: bf16}
+  batch: 1
+  context: 512
+  parallelism:
+    tp: 4

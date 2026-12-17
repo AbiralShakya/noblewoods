@@ -156,6 +156,55 @@ It is a circuit characterization test structure, not a product die. The routed d
 
 The composed prediction from the 8×8 library block is 89.31 mm² of core at a 3,138 ps minimum period and 14.06 W at the 3,600 ps period. The record keeps both figures as descriptive values, each with its reason, and reports no error between them. The composed figure assumes a compact grid with the block's own routing channels; the routed core is a single row of groups, with each level's boundary rim and seam. The routed period is the constrained period, not a minimum-period search.
 
+#### Use in the evaluator
+
+`logic.matrix_columns` sets each format's physical mesh columns, for example `{bf16: 64}` with `logic.matrix_rows: 64`. By default INT8 is square and BF16 has half the columns. A geometry that no record or library block covers is refused.
+
+A record in `data/openroad/nangate45_gemmini_characterized_energy.json` applies only to a composed mesh whose platform, format, rows, columns, tile size, tile latency, output delay and MAC stages all match it. The energy choice affects only that mesh. A clock cap can slow every installed format and the vector unit because they share one clock.
+
+- `logic.matrix_energy` is `characterized` by default. The energy per MAC and per weight write above idle, the idle energy per cycle, the leakage and their internal shares come from the record's post-layout simulated stationary, idle, shift and mixed windows, in place of the composed values. `composed` keeps the block composition.
+- `logic.matrix_clock` is `auto` by default. The composed compact-floorplan clock estimate, which is not signed off, is capped at the period the matching implementation was signed off at on its own floorplan. `composed` keeps the compact estimate.
+
+Area always stays the block composition. The BF16 64×64 record is the hierarchical test structure above, and no preset uses its floorplan. Inspection and JSON report the record, the clock cap and the composed values replaced, under `characterized_energy` and `reference_clock` of each mesh.
+
+The windows are post-layout gate-level simulation estimates, not silicon measurements:
+
+- Idle is the clocked mesh with every PE fed valid zero-valued tokens.
+- Leakage is the idle window's state-weighted leakage.
+- Every hierarchy level is summed over its own instances, and the top is one instance.
+- Each window is a 36-cycle capture at one captured-operand site.
+- Core power leaves out the top input-port nets and the external drivers.
+- The longer wires of the strip floorplan may make these energies higher than a compact floorplan's. The size of that difference is not quantified.
+
+The mixed window adds to within 0.03 pJ per cycle of the compute and shift windows.
+
+| BF16 64×64 | Composed | Post-layout simulated |
+| --- | --- | --- |
+| MAC above idle | 7.997 pJ | 9.639 pJ |
+| Weight write above idle | 0.320 pJ | 1.150 pJ |
+| Idle | 14,871 pJ/cycle | 13,938 pJ/cycle |
+| Leakage | 827 mW | 673 mW |
+
+| BF16 64×64 clock | Value |
+| --- | --- |
+| Composed compact estimate, not signed off | 318.7 MHz (3,138 ps) |
+| Signed-off period of the matching implementation | 277.8 MHz (3,600 ps) |
+
+[`examples/design/bf16_mesh64.yaml`](../../examples/design/bf16_mesh64.yaml) runs Llama-3.2-1B prefill at 512 tokens on four chips with tensor parallelism 4, each chip with four banks. The table shows it with each energy and clock choice. Prompt tokens/s and tokens/J are for the whole system. Power is per chip, so tokens/J is prompt tokens/s divided by four times the per-chip power. Every energy and power term of these runs is covered, with no partial energy scope:
+
+| `matrix_energy` / `matrix_clock` | Clock | Prompt tokens/s (system) | Tokens/J (system) | Power W per chip |
+| --- | --- | ---: | ---: | ---: |
+| characterized / auto (default) | 3,600 ps | 504.94 | 3.629 | 34.79 |
+| composed / auto | 3,600 ps | 504.94 | 3.475 | 36.33 |
+| characterized / composed | 3,138 ps | 576.99 | 3.871 | 37.26 |
+| composed / composed | 3,138 ps | 576.99 | 3.706 | 38.93 |
+
+At either clock, the energies alone leave throughput unchanged and raise tokens/J by 4.4%. No power or thermal limit binds this workload. Its matrix arrays are busy for under 1% of each step, so the lower idle energy and leakage outweigh the higher energy per MAC.
+
+The clock cap alone lowers throughput by 12.5% and tokens/J by 6.3% at either energy choice. The matrix and vector units share one clock, and the step is dominated by vector reduction time.
+
+At 3,600 ps each 64-column BF16 array takes 35.6 GB/s of stationary weights, one row of 64 BF16 values per cycle, with 64 cycles to load a tile and 256 fill and drain cycles.
+
 ## Matched 4×4 comparison
 
 | Format | Compute mesh | Core mm² | Cell mm² | Clock ceiling GHz | Dynamic pJ/MAC |

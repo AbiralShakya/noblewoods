@@ -1,0 +1,80 @@
+{
+ "schema_version": 1,
+ "platform": "nangate45",
+ "use": "Per-event energies from post-layout simulation of an exactly matching mesh geometry, transferred to the evaluator's compact mesh. Area and the compact clock estimate stay with the block composition.",
+ "records": [
+  {
+   "format": "bf16",
+   "rows": 64,
+   "columns": 64,
+   "tile_rows": 1,
+   "tile_columns": 1,
+   "tile_latency": 0,
+   "output_delay": 2,
+   "mac_pipeline_stages": 2,
+   "macs_per_cycle": 4096,
+   "weight_writes_per_cycle": 4096,
+   "windows": {
+    "stationary": {
+     "period_ps": 3600,
+     "cycles": 36,
+     "internal_w": 6.81526490155919,
+     "switching_w": 8.023282203190675,
+     "leakage_w": 0.6621499773456879,
+     "outputs_checked": 18560,
+     "mismatches": 0
+    },
+    "idle": {
+     "period_ps": 3600,
+     "cycles": 36,
+     "internal_w": 3.054742792427094,
+     "switching_w": 0.8169106069523571,
+     "leakage_w": 0.6729401430787884,
+     "outputs_checked": 18560,
+     "mismatches": 0
+    },
+    "shift": {
+     "period_ps": 3600,
+     "cycles": 36,
+     "internal_w": 3.275925537362081,
+     "switching_w": 1.9036123242801701,
+     "leakage_w": 0.675899794642588,
+     "outputs_checked": 18560,
+     "mismatches": 0
+    },
+    "mixed": {
+     "period_ps": 3600,
+     "cycles": 36,
+     "internal_w": 7.036453918511006,
+     "switching_w": 9.109986283980424,
+     "leakage_w": 0.6651098411568883,
+     "outputs_checked": 18560,
+     "mismatches": 0
+    }
+   },
+   "measured_period_ps": 3600,
+   "measured_supply_v": 1.1,
+   "signoff": {
+    "file": "data/openroad/nangate45_gemmini_macro_route_bf16.json",
+    "implementation": "hierarchical",
+    "period_ps": 3600.0,
+    "setup_slack_ns": 0.022,
+    "hold_slack_ns": 0.019,
+    "structure": "circuit characterization test structure: not a manufacturable single die, no stitching validated"
+   },
+   "power_record_sha256": "740f09ccc0b856819fbe12bdca757ff00ad18e29cb43567ea89e58a328ca03c3",
+   "windows_scope": "Core power of the signed-off hierarchical implementation from post-layout gate-level simulation: every level's own cells and wires with extracted parasitics, over zero-delay windows driven by captured operands. Stationary: every PE issues a MAC every cycle. Idle: clocked, every PE fed valid zero-valued tokens. Shift: every PE writes a weight every cycle. Mixed: compute and shifts together. Leakage is the idle window's state-weighted leakage.",
+   "limitations": [
+    "Post-layout gate-level simulation estimate, not a silicon measurement.",
+    "Zero-delay functional activity: glitch power is not modeled.",
+    "No IR drop or supply noise: every cell at the library's nominal voltage.",
+    "One typical library corner; no temperature or process spread.",
+    "Each window is a 36-cycle capture at one captured-operand site.",
+    "Core power leaves out the top input-port nets and the external driver cells' own power.",
+    "Every hierarchy level is the sum of its instances, each analyzed on its own window activity, and the top is one instance; only the linear port-wire correction uses the mean activity.",
+    "Simulated on a single-row strip floorplan wider than one reticle field. Its longer wires may make these energies higher than a compact floorplan's; the size of that difference is not quantified."
+   ],
+   "source": "Post-layout gate-level power simulation of the hierarchically implemented BF16 64x64 Gemmini test structure (Nangate45, typical corner, 3,600 ps constrained period)."
+  }
+ ]
+}

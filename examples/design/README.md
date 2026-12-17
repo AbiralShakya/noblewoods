@@ -23,6 +23,7 @@ Run a complete system and workload with `noblewoods design examples/design/hbm_d
 | `optical/scaleup_decode.yaml` | Two accelerator packages joined by a 100 m IEEE 400GBASE-DR4 link. | [Optical Ethernet derivation](../../docs/ETHERNET.md) |
 | `package_scaleup_decode.yaml` | Logic ranks communicate through both intra-package and inter-package links. | Local model configuration |
 | `lpddr_prefill.yaml` | Board LPDDR sizing and prefill scheduling. | Local model configuration |
+| `bf16_mesh64.yaml` | Four banks of 64×64 BF16 meshes using post-layout simulated energies of a separately implemented mesh of the same geometry. | Local model configuration |
 | `staged_hbm_decode.yaml` | An explicit, reserved bank-local SRAM staging buffer for the HBM path. | Local model configuration |
 | `sram_mesh_decode.yaml` | Stage and tensor partitions mapped to separate SRAM ranks of a routed mesh. | Pinned Hub `JackFram/llama-68m`, revision `9de84537b6aa98de634ad0fbb1608e9d6a019355`, or its cache |
 | `wafer_decode.yaml` | Exploratory SRAM wafer layout with physically charged wire paths between region banks and the collective gateway. | Local model configuration |

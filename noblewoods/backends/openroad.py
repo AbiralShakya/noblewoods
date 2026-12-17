@@ -10,6 +10,11 @@ from noblewoods._resources import resource_path
 
 DATA = "nangate45_gemmini_characterization.json"
 BLOCKS = "nangate45_gemmini_blocks.json"
+CHARACTERIZED = "nangate45_gemmini_characterized_energy.json"
+GEOMETRY_KEYS = ("format", "rows", "columns", "tile_rows", "tile_columns", "tile_latency", "output_delay",
+                 "mac_pipeline_stages")
+ENERGY_FIELDS = ("energy_pj_per_mac", "internal_pj_per_mac", "weight_shift_pj_per_write",
+                 "weight_shift_internal_pj_per_write", "idle_pj_per_cycle", "idle_internal_pj_per_cycle", "leakage_w")
 CHARACTERIZE_BLOCK = ("NW_STAGES='elaborate block' physical/openroad/gemmini/run_assembly.sh WORK FORMAT ROWS "
                       "COLUMNS TILE_LATENCY MAC_STAGES PERIOD_NS")
 FORMATS = ("int8", "bf16")
@@ -224,6 +229,124 @@ def block_library():
         raise ValueError(f"logic.matrix_rows: cannot load data/openroad/{BLOCKS}: {error}") from None
 
 
+def characterized_window_energy(record):
+    """Per-event core energies from the stationary, idle, shift and mixed windows of one implementation.
+
+    A window's power times the capture period is energy per cycle (W x ps = pJ). MAC and weight-write energies
+    are the stationary and shift windows above idle, divided by the events per cycle; idle energy and leakage
+    come from the idle window. The mixed window checks that compute and shifts add.
+    """
+    period = record["measured_period_ps"]
+    if type(period) not in (int, float) or not math.isfinite(period) or period <= 0:
+        raise ValueError("the simulated period must be a finite positive number of picoseconds")
+    windows = record["windows"]
+    if set(windows) != {"stationary", "idle", "shift", "mixed"}:
+        raise ValueError("needs stationary, idle, shift and mixed windows")
+    for name, w in windows.items():
+        values = [w[k] for k in ("internal_w", "switching_w", "leakage_w")]
+        if (w["period_ps"] != period or w["mismatches"] != 0 or type(w["outputs_checked"]) is not int
+                or w["outputs_checked"] <= 0 or any(type(v) not in (int, float) or not math.isfinite(v) or v < 0
+                                                    for v in values)):
+            raise ValueError(f"{name} window is not a clean capture at the measured period")
+    dynamic = {n: (w["internal_w"] + w["switching_w"]) * period for n, w in windows.items()}
+    internal = {n: w["internal_w"] * period for n, w in windows.items()}
+    macs, writes = record["macs_per_cycle"], record["weight_writes_per_cycle"]
+    if (macs, writes) != (record["rows"] * record["columns"],) * 2:
+        raise ValueError("MAC and weight-write counts per cycle must equal the mesh's PE count")
+    energy = {
+        "energy_pj_per_mac": (dynamic["stationary"] - dynamic["idle"]) / macs,
+        "internal_pj_per_mac": (internal["stationary"] - internal["idle"]) / macs,
+        "weight_shift_pj_per_write": (dynamic["shift"] - dynamic["idle"]) / writes,
+        "weight_shift_internal_pj_per_write": (internal["shift"] - internal["idle"]) / writes,
+        "idle_pj_per_cycle": dynamic["idle"], "idle_internal_pj_per_cycle": internal["idle"],
+        "leakage_w": windows["idle"]["leakage_w"],
+    }
+    for total, part in (("energy_pj_per_mac", "internal_pj_per_mac"),
+                        ("weight_shift_pj_per_write", "weight_shift_internal_pj_per_write"),
+                        ("idle_pj_per_cycle", "idle_internal_pj_per_cycle")):
+        if not energy[total] > 0 or not 0 <= energy[part] <= energy[total]:
+            raise ValueError(f"{total} must be positive with its internal share inside it")
+    residual = dynamic["mixed"] - (dynamic["stationary"] + dynamic["shift"] - dynamic["idle"])
+    return energy, residual
+
+
+def _check_signoff(record, key):
+    """The simulated period must be the signed-off period, with finite non-negative setup and hold slack."""
+    signoff = record["signoff"]
+    values = (signoff["period_ps"], signoff["setup_slack_ns"], signoff["hold_slack_ns"])
+    if (any(type(v) not in (int, float) or not math.isfinite(v) for v in values) or values[0] <= 0
+            or min(values[1:]) < 0 or values[0] != record["measured_period_ps"]):
+        raise ValueError(f"{key}: the simulated period must be the signed-off period with non-negative slack")
+
+
+@lru_cache
+def characterized_energy():
+    """Exact-geometry energy records from post-layout simulation of separately implemented meshes, by geometry."""
+    path = resource_path("data", "openroad", CHARACTERIZED)
+    try:
+        table = json.loads(path.read_text())
+        if table["schema_version"] != 1 or not isinstance(table["records"], list):
+            raise ValueError("expected schema version 1 and a record list")
+        records = {}
+        for record in table["records"]:
+            key = (table["platform"], *(record[k] for k in GEOMETRY_KEYS))
+            if key in records or record["format"] not in FORMATS or any(
+                    type(record[k]) is not int or record[k] < 0 for k in GEOMETRY_KEYS[1:]):
+                raise ValueError(f"invalid or duplicate geometry {key}")
+            energy, residual = characterized_window_energy(record)
+            _check_signoff(record, key)
+            records[key] = {**record, "energy": energy, "mixed_additive_residual_pj_per_cycle": residual}
+        return records
+    except (OSError, KeyError, TypeError, ValueError) as error:
+        raise ValueError(f"logic.matrix_energy: cannot load data/openroad/{CHARACTERIZED}: {error}") from None
+
+
+def _with_characterized_energy(mesh, platform="nangate45", energy="characterized", clock="auto"):
+    """Apply an exactly matching implementation's record to a composed mesh, energies and clock separately.
+
+    ``energy`` characterized replaces the composed energies with the record's post-layout simulated energies.
+    ``clock`` auto caps the composed compact estimate, which is not signed off, at the period the matching
+    implementation was signed off at. Area always stays the composed estimate.
+    """
+    record = characterized_energy().get((platform, *(mesh[k] for k in GEOMETRY_KEYS)))
+    if record is None:
+        return mesh
+    rows, columns = mesh["rows"], mesh["columns"]
+    result = dict(mesh)
+    if clock == "auto":
+        compact_ghz = mesh["fmax_ghz"]
+        capped = min(compact_ghz, 1000 / record["measured_period_ps"])
+        result.update({
+            "fmax_ghz": capped, "peak_gmac_per_s_at_estimated_clock": capped * rows * columns,
+            "reference_clock": {
+                "reference_period_ps": record["measured_period_ps"], "estimated_compact_fmax_ghz": compact_ghz,
+                "file": f"data/openroad/{CHARACTERIZED}", "signoff": record["signoff"],
+                "basis": ("The composed clock is a compact-floorplan estimate and is not signed off. It is capped at "
+                          "the period the matching implementation was signed off at, on its own floorplan."),
+            },
+            "source": (f"{result['source']} The clock is capped at the {record['measured_period_ps']:,} ps period a "
+                       f"matching {mesh['format']} {rows}×{columns} implementation was signed off at."),
+        })
+    if energy != "characterized":
+        return result
+    composed_energy = {k: mesh[k] for k in ENERGY_FIELDS}
+    return {
+        **result, **record["energy"],
+        "characterized_energy": {
+            "file": f"data/openroad/{CHARACTERIZED}", "power_record_sha256": record["power_record_sha256"],
+            "measured_period_ps": record["measured_period_ps"], "signoff": record["signoff"],
+            "windows_scope": record["windows_scope"], "limitations": record["limitations"],
+            "mixed_additive_residual_pj_per_cycle": record["mixed_additive_residual_pj_per_cycle"],
+            "composed_energy": composed_energy,
+            "transfer": ("Post-layout simulated per-event energies of the matching implementation are used for the "
+                         "compact mesh. Its area stays with the block composition."),
+        },
+        "source": (f"{result['source']} Energy per MAC, weight write and idle cycle and leakage are post-layout "
+                   f"simulation estimates of a separately implemented {mesh['format']} {rows}×{columns} mesh of the "
+                   f"same geometry (data/openroad/{CHARACTERIZED})."),
+    }
+
+
 def tiling_block_stages(fmt, rows, columns, tile_latency):
     """MAC pipeline depth of the routed library block that tiles a mesh; stock (0) when none or several do."""
     stages = {b["mac_pipeline_stages"] for b in block_library()["blocks"]
@@ -280,8 +403,15 @@ def _composed(fmt, rows, columns, geometry):
 
 
 def matrix_mesh(fmt, rows, columns, *, tile_rows=STOCK_TILE_SIDE, tile_columns=STOCK_TILE_SIDE,
-                tile_latency=STOCK_TILE_DELAY, output_delay=None, mac_pipeline_stages=STOCK_MAC_STAGES):
-    """Select the exact physical configuration recorded in the catalogue."""
+                tile_latency=STOCK_TILE_DELAY, output_delay=None, mac_pipeline_stages=STOCK_MAC_STAGES,
+                energy="characterized", clock="auto"):
+    """Select the exact physical configuration recorded in the catalogue.
+
+    For a mesh composed from library blocks with an exactly matching implementation record, ``energy``
+    (characterized or composed) chooses its energies and ``clock`` (auto or composed) whether its compact clock
+    estimate is capped at that implementation's signed-off period. Other meshes are unaffected."""
+    if energy not in ("characterized", "composed") or clock not in ("auto", "composed"):
+        raise ValueError("matrix energy must be characterized or composed, and matrix clock auto or composed")
     catalog = matrix_catalog()
     geometry = {"tile_rows": tile_rows, "tile_columns": tile_columns, "tile_latency": tile_latency,
                 "output_delay": output_delay, "mac_pipeline_stages": mac_pipeline_stages}
@@ -298,7 +428,7 @@ def matrix_mesh(fmt, rows, columns, *, tile_rows=STOCK_TILE_SIDE, tile_columns=S
                 choices.append((row["rows"], row["columns"]))
     composed = _composed(fmt, rows, columns, geometry)
     if composed is not None:
-        return composed
+        return _with_characterized_energy(composed, energy=energy, clock=clock)
     raise ValueError(f"logic.matrix_rows: no qualified Gemmini {fmt} {rows}×{columns} mesh; "
                      f"routed shapes for {geometry} are {choices}, and data/openroad/{BLOCKS} has no block that "
                      f"tiles it. Characterize one with: {CHARACTERIZE_BLOCK}")

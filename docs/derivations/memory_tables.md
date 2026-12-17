@@ -280,6 +280,21 @@ Hardware `aws_trainium2`, 16 chip(s), per rank (one installed compute die and th
 | hbm | HBM | hbm3 device via package_25d | 96 GiB | 2900 | - | - | - | - | - | - | - |
 - Not in this configuration: SRAM banks, L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
 
+## examples/design/bf16_mesh64.yaml
+
+Hardware `fabric_hbm`, 4 chip(s), per rank (one installed compute die and the memory it owns) unless a row states otherwise.
+
+| Tier | Class | Cells on | Capacity | Installed GB/s | Read GB/s | Write GB/s | Read binding | Read pJ/bit | Write pJ/bit | Device ns | Load-to-use ns |
+| --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| mxu stationary registers (bf16) | registers | logic | 32 KiB | 142.22 | - | 142.22 | read by the MAC every cycle | - | 4.598 | - | - |
+| local | scratchpad | logic via on_die | 2 MiB | 1048.6 | 285.65 | 284.18 | clock crossing compute:mxu ↔ controller:local | 1.705 | 0.985 | 1.549 | 1.549 |
+| sram | SRAM banks | logic via on_die | 16 MiB | 2097.3 | 286.44 | 284.41 | clock crossing compute:mxu ↔ controller:sram | 1.891 | 1.17 | 3.196 | 3.196 |
+| hbm | HBM | 2 x hbm3_12high device via hbm_interposer | 48 GiB | 1433.6 | 114.45 | 44.987 | link:logic_controller_to_bank | 11.84 | 10.88 | 42.55 | 66.83 |
+- local: an unloaded read stream reaches 27.2% of the installed 1048.6 GB/s; clock crossing compute:mxu ↔ controller:local binds.
+- sram: an unloaded read stream reaches 13.7% of the installed 2097.3 GB/s; clock crossing compute:mxu ↔ controller:sram binds.
+- hbm: an unloaded read stream reaches 8.0% of the installed 1433.6 GB/s; link:logic_controller_to_bank binds (device: column cadence).
+- Not in this configuration: L2 / staging SRAM, cache, bonded SRAM, stacked DRAM, in-package DRAM, board DRAM.
+
 ## examples/design/carrier_hbm_decode.yaml
 
 Hardware `fabric_hbm_hybrid_cache`, 4 chip(s), per rank (one installed compute die and the memory it owns) unless a row states otherwise.
