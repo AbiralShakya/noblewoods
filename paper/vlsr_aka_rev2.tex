@@ -1,0 +1,325 @@
+\documentclass[10pt,conference]{IEEEtran}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{cite}
+\usepackage[hidelinks]{hyperref}
+\usepackage{float}
+\usepackage[none]{hyphenat}
+\sloppy
+
+\renewcommand{\arraystretch}{1.05}
+\setlength{\textfloatsep}{5pt plus 1pt minus 2pt}
+\setlength{\dbltextfloatsep}{5pt plus 1pt minus 2pt}
+\setlength{\floatsep}{4pt plus 1pt minus 2pt}
+\setlength{\dblfloatsep}{4pt plus 1pt minus 2pt}
+\setlength{\abovecaptionskip}{2pt}
+\setlength{\belowcaptionskip}{1pt}
+
+\begin{document}
+
+\title{Very Large Scale Rooflines: On Die, 2.5D, and 3D Interconnects and Thermals in 45\,nm CMOS}
+
+\author{\IEEEauthorblockN{Abiral Shakya and Akachukwu Egbosimba}
+\IEEEauthorblockA{ECE 462 VLSI Final Project, Princeton University}}
+
+\maketitle
+
+\begin{abstract}
+Interconnect circuits are compared by energy per bit, but a language model accelerator is judged by tokens per second and joules per token. We design on die wires, 2.5D interposer traces, 3D microbumps, and 3D hybrid bonds in 45\,nm CMOS, verify them with open source circuit, layout, and thermal tools, and evaluate five packages of one chip running one model. The links span $200\times$ in energy per bit yet use under 3\% of the energy per token, since most energy is static power paid for elapsed time. Packaging therefore matters through runtime and temperature: stacked SRAM pays off only when it shortens runtime, and DRAM stacked on logic loses to a side by side layout once heat is modeled.
+\end{abstract}
+
+% ---------------------------------------------------------------------------
+\begin{table*}[t]
+\centering
+\caption{The nine 45\,nm interconnect designs. Hand = analytical model; Sim = \texttt{ngspice} (\texttt{OpenROAD} for the router); flip flops excluded. Eyes are normalized to swing. P/G = signal pads per power/ground pad pair (power/ground share of all pads).}
+\label{tab:interconnects}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccccccl@{}}
+\toprule
+\textbf{Link} & \textbf{Length} & \textbf{Energy, Hand / Sim (fJ/bit)} & \textbf{Energy, SS corner} & \textbf{Delay or Eye at Signoff} & \textbf{Latency} & \textbf{Bandwidth Density} & \textbf{P/G Pads} & \textbf{Main Limitation} \\
+\midrule
+On die repeated bus, M8 ($n{=}8$, $k{=}6$) & 14.5\,mm & 739 / \textbf{844} & 645 & 2,512\,ps of 2,855\,ps & 1 cycle & 46\,GB/s per mm of edge & --- & Routing tracks; 0.86\,mm$^2$ of repeaters \\
+On die repeated bus, M10 ($n{=}2$, $k{=}6$) & 14.5\,mm & 771 / \textbf{838} & 657 & 2,371\,ps of 2,855\,ps & 1 cycle & 12\,GB/s per mm (est.) & --- & Blocked by bump pads \\
+On die low swing, M8 (300\,mV) & 14.5\,mm & 443 / \textbf{428} (+11 reg.) & 347 & 106\,mV margin & 2 cycles & 23\,GB/s per mm (shielded) & --- & 26\,mm$^2$ decap; shields halve tracks \\
+Routed mesh NoC (4 hops) & 14.5\,mm & --- / \textbf{1,388} & --- & 3.9\,ns per hop (est.) & 20 cycles & 20\,GB/s per mesh & --- & 232\,mm$^2$ of routers for HBM rate \\
+\midrule
+2.5D interposer, full swing, unterminated & 4.0\,mm & 234 / \textbf{246} & 240 & Eye 1.00 TT / 0.98 SS & 63\,ps & 3.84\,Tb/s per mm of edge & --- & Trace capacitance (90\% of load) \\
+2.5D interposer, 0.30\,V swing, unterminated & 4.0\,mm & 102 / \textbf{137} & 131 & Eye 1.00 TT / 0.98 SS & 63\,ps & 3.84\,Tb/s per mm of edge & --- & Best 2.5D option ($-44\%$ energy) \\
+2.5D chip to chip (UCIe style) & 2.0\,mm & 112 / \textbf{131} & 126 & Eye 1.00 TT / 0.99 SS & 32\,ps & 3.84\,Tb/s per mm of edge & --- & Die edge length and bump pitch \\
+\midrule
+3D microbump (50\,$\mu$m pitch) & 25\,$\mu$m & 17.6 / \textbf{23.6} & 19.8 & 71\,ps & 1 cycle & 0.17\,Tb/s per mm$^2$ & 45:1 (12--22\%) & Supply inductance and IR drop \\
+3D hybrid bond (9\,$\mu$m pitch) & 3\,$\mu$m & 3.25 / \textbf{3.75} & 2.96 & 105\,ps & 1 cycle & 3.89\,Tb/s per mm$^2$ & 160:1 (1.2\%) & ESD capacitance (75\% of load) \\
+\bottomrule
+\end{tabular}}
+\end{table*}
+
+% ---------------------------------------------------------------------------
+\section{Introduction}
+
+A large language model (LLM) generates text one \emph{token} (a word fragment) at a time, and each token requires reading every weight it uses from DRAM. For a single user this \emph{decode} phase performs about two arithmetic operations per byte read, so in the \emph{roofline} model~\cite{williams09} it sits on the memory bandwidth slope, far below the compute ceiling: runtime is set by data movement.
+
+Between a DRAM cell and a multiplier, a weight crosses some of four physical boundaries: long on die metal; traces on a silicon \emph{interposer} beneath side by side chips (2.5D packaging); solder \emph{microbumps} between stacked dies; or direct copper to copper \emph{hybrid bonds} between stacked dies (3D packaging). Circuit designers compare these in femtojoules per bit (fJ/bit); an LLM service is judged in tokens per second (tok/s) and joules per token (J/tok). We connect the two scales by asking (i) what each interconnect costs when designed at 45\,nm and signed off at the worst case corner, (ii) whether circuit level differences carry through to tok/s and J/tok, and (iii) whether effects a circuit only analysis ignores (routing area, variation, leakage, temperature) reverse any conclusions.
+
+\emph{Expectations.} Per bit numbers suggest 3D bonds, $200\times$ cheaper than on die wires, should win clearly, and stacking DRAM on logic should save the interposer energy outright. A token level view is more cautious: a link can save at most the energy share it already uses.
+
+% ---------------------------------------------------------------------------
+\section{Experimental Setup}
+
+\subsection{One Chip, One Model, Five Packages}
+
+\emph{Chip.} One 840\,mm$^2$ die ($29\times29$\,mm, near the reticle limit) in 45\,nm CMOS at 318.7\,MHz ($T = 3{,}138$\,ps), with eight $64\times64$ Gemmini systolic arrays~\cite{gemmini} for matrix multiplication, 32 FPnew vector units~\cite{fpnew} for operations such as softmax, and 18\,MiB of OpenRAM SRAM~\cite{openram}. Four HBM4 DRAM stacks (48\,GiB each) supply 8.19\,TB/s.
+
+\emph{Model.} Qwen4-35B-A3B is a \emph{mixture of experts} (MoE) model: a learned router activates only about 3 of its 35 billion weights per token, so each token reads about 3.3\,GB of int8 weights. We run decode at batch 1 and batch 16 (16 users share each weight read), both with 4,096 tokens of context, and \emph{prefill} of a 1,024 token prompt, measured by time to first token (TTFT).
+
+\emph{Packages} (Fig.~\ref{fig:xsec}). \texttt{1x\_25d}, the baseline, places HBM beside the logic on 4\,mm interposer traces. \texttt{1x\_3d\_sram} adds a 64\,MiB SRAM die hybrid bonded on top of the logic. \texttt{1x\_3d\_dram} instead stacks the HBM directly on the logic on 50\,$\mu$m microbumps, removing the interposer. \texttt{4x\_25d} joins four baseline chips in a ring of 2\,mm chip to chip links and splits each weight matrix four ways (\emph{tensor parallelism}), summing partial results after each layer. \texttt{4x\_combined} gives each of the four chips both 3D SRAM and 3D DRAM. Each runs at a fixed 25\,$^\circ$C (\emph{Thermal OFF}) and with temperature solved from its power and cooling (\emph{Thermal ON}).
+
+\subsection{Tool Flow}
+
+Each circuit is designed by hand and checked on the FreePDK45/NanGate45 process~\cite{freepdk45}: \texttt{ngspice} for transistor level delay and energy, \texttt{FasterCap}~\cite{fastercap} for capacitance extracted from 3D geometry, \texttt{OpenROAD}~\cite{openroad} for placement, routing, and timing, and \texttt{HotSpot}~\cite{hotspot} for temperature.
+
+To go from fJ/bit to J/tok we use \emph{Noble Woods}~\cite{noblewoods}, an analytical accelerator simulator we developed. (1)~It expands the model's published configuration into operations (matrix multiplies, attention, normalizations) with their arithmetic and bytes per tensor. (2)~The AccelForge mapper tiles each operation across DRAM, SRAM, and the arrays, fixing how many bits cross each memory and link. (3)~Each operation's time is set by its slowest resource (compute, memory, or link), a roofline per operation. Energy is the dynamic part (bits $\times$ fJ/bit for every link and memory on the path, plus operations $\times$ energy per operation) plus the static part (idle, refresh, and leakage power $\times$ elapsed time). Link parameters come from Section~\ref{sec:circuits}. (4)~With Thermal ON, block powers go to \texttt{HotSpot}, whose temperatures update leakage and DRAM refresh until the loop settles. Device models match published Intel 45\,nm data within $\pm20\%$~\cite{intel45}; since all designs share this error, we focus on differences between them.
+
+\emph{Timing signoff.} Every link is signed off at the slow corner (SS, 0.99\,V, 125\,$^\circ$C), where a fanout of 4 inverter is $1.92\times$ slower than typical (19.98 vs.\ 10.39\,ps). Subtracting flip flop clock to output (72.0\,ps) and setup (23.4\,ps), 5\% clock skew (157\,ps), and 30\,ps jitter from the period leaves \textbf{2,855\,ps} for the wire. Wire capacitance assumes both neighbors switch opposite to the victim (Miller factor $m=2$).
+
+% ---------------------------------------------------------------------------
+\section{Circuit Results by Boundary}
+\label{sec:circuits}
+
+Table~\ref{tab:interconnects} summarizes the nine designs; Fig.~\ref{fig:schematics} shows the circuits.
+
+\subsection{On Die Repeated Wires}
+
+Weights travel up to $L = 14.5$\,mm from the HBM controllers to the farthest compute bank. Because unrepeated wire delay grows as $L^2$, the wire is split into $n$ segments of length $\ell = L/n$, each driven by an inverter $k$ times unit size. By the Elmore model~\cite{bakoglu85},
+\begin{align}
+  \tau_{\mathrm{seg}} &= 0.69\!\left[\tfrac{R_0}{k}\big((2\!+\!\gamma)kC_0\!+\!c\ell\big)\!+\!r\ell kC_0\right] \!+\! 0.38\,rc\ell^2, \label{eq:elmore}\\
+  E &= \tfrac{a}{2}V^2\big[cL + (1+\gamma)C_0(nk+1) + C_D\big], \label{eq:ebus}
+\end{align}
+where $R_0$, $C_0$, and $\gamma$ are the unit inverter's resistance, input capacitance, and self loading ratio; $r$ and $c$ are wire resistance and capacitance per length; $a=0.5$ is switching activity; and $C_D$ is the receiving flop. The capacitance $c = c_g + 2mc_c$ includes coupling $c_c$ to each neighbor. On M8 (0.8\,$\mu$m pitch) coupling exceeds ground capacitance ($c_c = 57.5$, $c_g = 42.3$\,fF/mm), so $c$ varies $6.4\times$, from 42 to 272\,fF/mm, with neighbor activity.
+
+\emph{Size for energy, not speed.} The textbook delay optimal design ($n=22$, $k=44$) crosses in 920\,ps, far faster than needed, at 1,662\,fJ/bit, 58\% of it in repeaters. The lowest energy design meeting 2,855\,ps uses $n=8$, $k=6$ (2,512\,ps, \textbf{844\,fJ/bit}): about half the energy, with repeaters only 7\% of the load. Thick M10 is similar (838\,fJ/bit) but mostly blocked by bump pads.
+
+\emph{Where the hand model falls short.} Eqs.~\eqref{eq:elmore}--\eqref{eq:ebus} underestimate simulated delay by 7\% and energy by 12\%. Simulating one segment with realistic and ideal step inputs (Table~\ref{tab:corners}) shows why: small repeaters make slow edges, during which pull up and pull down both conduct. This \emph{crowbar} current is 16.7\% of the load charge, versus 1.9\% for a step.
+
+\emph{Routing capacity.} After placing all 4,892 blocks and power straps in \texttt{OpenROAD} (Fig.~\ref{fig:eda}b), 33,645 M8 tracks cross the narrowest cut, within 0.4\% of the hand estimate. At one bit per track per cycle this is 1.34\,TB/s, one sixth of the HBM supply, so the on die bus rather than DRAM limits weight delivery: it accounts for 3.03\,ms (23.5\%) of the 12.88\,ms batch 1 decode step.
+
+\subsection{On Die Alternatives: Low Swing Wires and a NoC}
+
+\emph{Low swing signaling} drives the wire at $V_s = 300$\,mV and restores full levels with a clocked StrongARM sense amplifier~\cite{razavi15,zhang00}. Energy falls to $E = \frac{a}{2}CVV_s + E_{\mathrm{clk}}$, which beats full swing above 573\,fF (3.6\,mm of wire). Four signoff costs erode this:
+(1)~\emph{Yield.} Mismatch gives each amplifier a random offset with spread $\propto 1/\sqrt{\text{area}}$~\cite{pelgrom89}. For 99.9\% of dies to have all 33,645 lanes working, each needs $5.5\sigma$ margin; a minimum size amplifier ($\sigma = 21.1$\,mV) yields only 6\% of dies. Enlarging it $2.5\times$ ($\sigma = 13.3$\,mV) restores yield but doubles its clock energy.
+(2)~\emph{Temperature.} Wire resistance rises 39\% at 125\,$^\circ$C, forcing two 7.25\,mm hops and an extra cycle.
+(3)~\emph{Supply.} The 300\,mV rail comes from a 29\% efficient linear regulator that needs 26\,mm$^2$ of decoupling capacitance to hold 14\,mV droop.
+(4)~\emph{Noise.} Full swing neighbors would swamp a 300\,mV signal, so each wire needs a grounded shield, halving the lane count.
+The result, \textbf{428\,fJ/bit}, is $2\times$ below full swing, yet the halved bus bandwidth makes the system 8.8\% slower and 6.4\% \emph{less} energy efficient per token: a first sign that runtime outweighs link energy.
+
+A \emph{network on chip} (NoC) of packet routers~\cite{dally01} is worse still: our routed router costs 236\,fJ/bit per hop, so a four hop crossing costs \textbf{1,388\,fJ/bit} and 20 cycles, and carrying the HBM stream would take 232\,mm$^2$ of routers.
+
+\subsection{2.5D Interposer Traces}
+
+Wide interposer traces ($2\times1\,\mu$m copper) have low resistance ($8.39\,\Omega$/mm) and significant inductance (characteristic impedance $Z_0 = 43.6\,\Omega$). While a line's total resistance stays below about $2Z_0$ (up to 10.4\,mm here), it acts as a transmission line, and the signal arrives as a wavefront rather than diffusing as on an RC wire. In \texttt{ngspice} eye diagrams (Fig.~\ref{fig:rdl_eye}), a 12\,mm line at 8\,Gb/s keeps 60\% of its eye open, while an RC only model predicts 19\%. Termination only costs energy here (series: $+40\%$; parallel: 829--3,129\,fJ/bit). The best option is an unterminated 0.30\,V swing driver: \textbf{137\,fJ/bit} over 4\,mm at 8\,Gb/s with a fully open eye.
+
+\subsection{3D Hybrid Bonds and Microbumps}
+
+A 3D connection is micrometres long, so pad capacitance sets its energy. \texttt{FasterCap} extractions from 1 to 20\,$\mu$m pitch fit $C_{\mathrm{pad}} = 1.06 + 0.152p$\,fF within 1\%. Each pad also carries electrostatic discharge (ESD) diodes on both dies, sized for a 5\,V charged device event~\cite{jep196}. At 9\,$\mu$m pitch,
+\begin{equation}
+  E_{\mathrm{bond}} = \tfrac{a}{2}V^2(C_{\mathrm{pad}} + 2C_{\mathrm{ESD}}) = 3.25\,\mathrm{fJ}\,(2.43 + 8.30\,\mathrm{fF}).
+\end{equation}
+ESD is 75\% of the load, so finer pitch adds density but saves little energy. A standard flip flop drives the pad directly: \textbf{3.75\,fJ/bit} simulated, over $200\times$ below the on die bus.
+
+\emph{Hold across wafers.} Bonded dies may come from opposite corners. With one fast and cold and the other slow and hot, their clocks differ by 402\,ps, so new data arrives before the old bit is captured (hold slack $-352$\,ps). Instead of 29 delay buffers per lane (63\,fJ/bit), we invert the receiving die's local clock so it captures half a cycle later, leaving over 1,000\,ps of setup and hold slack at no energy cost.
+
+\emph{Microbumps.} A 50\,$\mu$m microbump costs \textbf{23.6\,fJ/bit} with 30\,V ESD protection, still $10\times$ below the interposer. But its height gives supply bumps 11--15\,pH of inductance ($8\times$ a bond), so simultaneous switching rings the supply by 35--40\,mV. Containing it takes one power/ground bump pair per 43--56 signals (versus 160 for bonds); with IR drop included, 12--22\% of bumps carry power, leaving $20\times$ less bandwidth per mm$^2$.
+
+% ---------------------------------------------------------------------------
+\section{System Results}
+
+\begin{table}[t]
+\centering
+\caption{Qwen4-35B-A3B on the five packages. Paired energies are Thermal OFF (25\,$^\circ$C) / ON (cold plate; logic temperature in parentheses).}
+\label{tab:system_short}
+\scriptsize
+\setlength{\tabcolsep}{2.4pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}l|cc|cc|cc@{}}
+\toprule
+& \multicolumn{2}{c|}{\textbf{Decode, batch 1}} & \multicolumn{2}{c|}{\textbf{Decode, batch 16}} & \multicolumn{2}{c}{\textbf{Prefill, 1k prompt}} \\
+\textbf{Package} & \textbf{tok/s} & \textbf{J/tok} & \textbf{tok/s} & \textbf{J/tok} & \textbf{TTFT} & \textbf{J/tok} \\
+\midrule
+\texttt{1x\_25d} (40.7\,$^\circ$C) & 77.7 & 1.230 / 1.239 & 145.5 & 0.649 / 0.653 & 3.01\,s & 0.258 / 0.259 \\
+\texttt{1x\_3d\_sram} (43.3\,$^\circ$C) & 77.7 & 1.307 / 1.321 & 145.5 & 0.690 / 0.698 & 3.01\,s & 0.275 / 0.279 \\
+\quad + prefetch into SRAM & 83.4 & 1.242 & 147.1 & 0.685 & --- & --- \\
+\quad + low leakage SRAM cells & \textbf{83.4} & \textbf{1.164} & \textbf{147.1} & \textbf{0.640} & --- & --- \\
+\texttt{1x\_3d\_dram} (\textbf{65.1\,$^\circ$C}) & 77.7 & 1.224 / 1.244 & 145.5 & 0.646 / 0.657 & 3.01\,s & 0.257 / 0.261 \\
+\midrule
+\texttt{4x\_25d} (OFF) & 121.6 & 2.951 & 284.5 & 1.261 & 1.90\,s & 0.635 \\
+\texttt{4x\_combined} (OFF) & 121.4 & 3.142 & 284.5 & 1.343 & 1.90\,s & 0.679 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Energy Is Mostly Time}
+
+Table~\ref{tab:system_short} and Fig.~\ref{fig:system} give results for every package. In the baseline at batch 1, a decode step takes 12.88\,ms at 95.6\,W (1.230\,J/tok). \textbf{87.6\% of that energy is paid for elapsed time}: 57.9\% static power (mostly 43.3\,W of HBM standby and refresh) and 29.7\% clocks that toggle every cycle. The on die bus is 2.4\% and the interposer 0.6\%. Removing the interposer could save at most 0.6\% of J/tok, whereas a 10\% shorter step saves about 9\%. Batching is far stronger: batch 16 shares each weight read across 16 tokens and halves J/tok.
+
+\subsection{Stacked SRAM Pays Off Only If It Saves Time}
+
+Adding 64\,MiB of hybrid bonded SRAM first \emph{raises} J/tok by 6.2\% with no speedup: in decode, weights are read once per token and never reused, so the SRAM catches only 3\% of traffic while its leakage adds 6.5\,W. We therefore use half of it as a \emph{prefetch buffer}: the experts and attention context a token will need can often be predicted early, and staging them in the stacked SRAM lets them reach the arrays through bonds directly above, bypassing the congested bus. At an 85\% prediction hit rate, 937\,MB per token is staged and throughput rises 7.4\% to 83.4\,tok/s, offsetting most of the leakage (1.242\,J/tok). Swapping in a published 40\,nm low leakage SRAM cell (10\,pW/bit vs.\ 11.9\,nW/bit~\cite{yokoyama14}) removes the remaining 6.5\,W, giving a design \textbf{7.4\% faster and 5.4\% more energy efficient} than the baseline. In prefill, a single chip's 64\,MiB catches almost no traffic (0.06\%) because its weights do not fit, but in \texttt{4x\_combined} tensor parallelism shrinks each chip's working set and the stacked SRAM absorbs 62.5\% of HBM traffic (20.4 of 32.6\,GB).
+
+\subsection{Four Chips: Faster but Less Efficient}
+
+Four chips speed up decode $1.57\times$ (batch 1) and $1.96\times$ (batch 16), and prefill $1.58\times$. The chip to chip links are not the limit: per layer sums take under 0.4\% of the step. Scaling is capped by operations that cannot be split and run on every chip. Because every chip also pays its own HBM standby power, batch 1 efficiency falls from 0.813 to 0.339\,tok/s/W ($=1/$J/tok); at batch 16 the extra work keeps it near baseline (0.793).
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.92\columnwidth]{figures/fig_main_thermal_flip.png}
+  \caption{\texttt{HotSpot} results. (a) Peak DRAM temperature vs.\ logic power density on air: stacked DRAM reaches 85\,$^\circ$C, where refresh doubles, at 0.09\,W/mm$^2$ and exceeds 95\,$^\circ$C at 0.12\,W/mm$^2$. (b) Decode energy relative to the 2.5D baseline at 25\,$^\circ$C: the 3D DRAM gain becomes a loss on a cold plate and a larger loss on air.}
+  \label{fig:main_therm}
+\end{figure}
+
+\subsection{Heat Reverses the 3D DRAM Result}
+
+At a constant 25\,$^\circ$C, stacking HBM on the logic die saves 6.7\,mJ/tok by removing the interposer, as the per bit view predicts. With temperature modeled, the result reverses. In 3D, logic heat must pass through four 12 high DRAM stacks, which add 43.3\,W of their own, instead of flowing straight into the cold plate. On a cold plate the logic rises from 40.7 to 65.1\,$^\circ$C. Leakage, roughly exponential in temperature, adds 20.3\,mJ/tok, so \textbf{3D DRAM ends 4.9\,mJ/tok worse} than the baseline at batch 1, batch 16, and prefill alike.
+
+Air cooling is worse (Figs.~\ref{fig:main_therm} and~\ref{fig:hsmaps}). At 40\,W of logic power, 3D logic reaches 77.8\,$^\circ$C versus 58.4\,$^\circ$C for 2.5D, and the energy penalty is 68.8 versus 44.5\,mJ/tok. The 3D DRAM passes 85\,$^\circ$C, where refresh doubles, at 0.09\,W/mm$^2$ of logic power and its 95\,$^\circ$C limit at 0.12\,W/mm$^2$; 2.5D stays below 71\,$^\circ$C.
+
+% ---------------------------------------------------------------------------
+\section{Conclusions}
+
+The interconnect is a small part of the energy per token; what matters is how a design changes runtime and temperature. Circuit designers should size repeaters for energy rather than speed, judge low swing links only after yield, regulator area, and lost tracks are counted, model interposer inductance, and fix cross wafer hold with opposite edge capture. System designers should make stacked SRAM shorten runtime and should not claim 3D DRAM wins without coupled thermal simulation. Next we will extend the flow to 7\,nm, SerDes and optical links, and multi rack systems.
+
+% =========================================================================
+% APPENDICES
+% =========================================================================
+\clearpage
+\onecolumn
+\appendices
+\setlength{\intextsep}{3pt plus 1pt minus 1pt}
+\setlength{\abovecaptionskip}{1.5pt}
+\setlength{\belowcaptionskip}{1pt}
+
+\section{Circuit Models and Verification}
+\label{app:models}
+
+\vspace{-2pt}
+\noindent\begin{minipage}[t]{0.56\textwidth}
+\begin{table}[H]
+\centering
+\caption{Physical Constants Used in the Hand Models and Simulations}
+\label{tab:constants}
+\scriptsize
+\setlength{\tabcolsep}{3.0pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Parameter} & \textbf{Value} & \textbf{Source} \\
+\midrule
+Unit inverter $R_0$, $C_0$, $\gamma$ & $1{,}726\,\Omega$, 1.759\,fF, 0.886 & ngspice, FreePDK45 (Intel 45\,nm $\pm 20\%$~\cite{intel45}) \\
+Supply $V$; $\frac{a}{2}V^2$ & 1.1\,V (0.99\,V at SS); 0.3025\,fJ/fF & Nominal; $-10\%$ at signoff \\
+M8 / M10 $r$ (25\,$^\circ$C) & 187.5 / 37.5\,$\Omega$/mm & NanGate45 LEF; TCR $3.93{\times}10^{-3}$/K \\
+M8 / M10 $c_g$; $c_c$ & 42.3 / 22.7; 57.5 / 75.1\,fF/mm & FasterCap (M8); 2D field solver (M10) \\
+Interposer $r$, $c$, $l$; $Z_0$ & 8.39\,$\Omega$, 151\,fF, 0.287\,nH per mm; 43.6\,$\Omega$ & $2\times1\,\mu$m Cu in SiO$_2$, FasterCap \\
+Hybrid bond $C_{\mathrm{pad}}$ & $1.06 + 0.152p$\,fF (2.43\,fF at 9\,$\mu$m) & FasterCap, 1--20\,$\mu$m pitch \\
+Microbump $C$, $L$ & 8.30\,fF; 11.1--15.3\,pH (50\,$\mu$m) & FasterCap $5\times5$ array; two wire loop \\
+CDM ESD (5 / 30\,V) & 4.15 / 24.9\,fF per pad & JEP196~\cite{jep196} \\
+SRAM leakage & 11.9\,nW/bit (45\,nm) vs.\ 10\,pW/bit (40\,nm LL) & OpenRAM vs.\ silicon~\cite{yokoyama14} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.42\textwidth}
+\begin{table}[H]
+\centering
+\caption{Corners and M8 Crowbar Charge (\texttt{ngspice})}
+\label{tab:corners}
+\scriptsize
+\setlength{\tabcolsep}{2.8pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Corner} & \textbf{FO4} & \textbf{vs.\ TT} & \textbf{$t_{c\to q}$} & \textbf{$t_{\mathrm{setup}}$} \\
+\midrule
+SS 0.99\,V 125\,$^\circ$C & 19.98\,ps & 1.92 & 72.0\,ps & 23.4\,ps \\
+TT 1.10\,V 27\,$^\circ$C & 10.39\,ps & 1.00 & 36.8\,ps & 10.7\,ps \\
+FF 1.21\,V 0\,$^\circ$C & 8.20\,ps & 0.79 & 28.7\,ps & 8.0\,ps \\
+\midrule
+\textbf{Segment input} & \textbf{Delay} & \textbf{Total $Q$} & \textbf{Crowbar $Q$} & \textbf{Share} \\
+\midrule
+TT, realistic edge & 107.8\,ps & 386.8\,fC & 54.3\,fC & \textbf{16.7\%} \\
+TT, ideal step & 77.2\,ps & 338.8\,fC & 6.3\,fC & 1.9\% \\
+SS, realistic edge & 188.2\,ps & 330.0\,fC & 31.1\,fC & 10.7\% \\
+SS, ideal step & 130.9\,ps & 306.5\,fC & 7.6\,fC & 2.6\% \\
+\bottomrule
+\end{tabular}}
+\end{table}
+\end{minipage}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[height=2.12in]{figures/fig2_circuit_schematics.pdf}
+  \caption{Link circuits simulated in \texttt{ngspice}: (a) repeated bus; (b) low swing bus; (c) 3D bond/microbump with opposite edge capture; (d) interposer line.}
+  \label{fig:schematics}
+\end{figure}
+\begin{figure}[H]
+  \centering
+  \includegraphics[height=1.60in]{figures/ngspice_interposer_eye.png}
+  \caption{Interposer eye diagrams (PRBS7): 12\,mm at 8\,Gb/s with vs.\ without inductance (0.60 vs.\ 0.19); best 4\,mm, 0.30\,V link (open eye, 137\,fJ/bit).}
+  \label{fig:rdl_eye}
+\end{figure}
+\begin{figure}[H]
+  \centering
+  \includegraphics[height=1.68in]{figures/fig4_eda_layouts.png}
+  \caption{\texttt{OpenROAD}/\texttt{KLayout} results: (a) routed five port NoC router ($213\times 213\,\mu$m); (b) 840\,mm$^2$ floorplan with 33,645 free M8 tracks across the narrowest cut; (c) static IR drop of the power grid (12.7\,mV worst case).}
+  \label{fig:eda}
+\end{figure}
+
+\clearpage
+\section{Packages, System Breakdown, and Thermal Maps}
+\label{app:results}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[height=1.85in]{figures/fig1_package_cross_sections.pdf}
+  \caption{Cross sections of the packages. All use the same logic die and model; \texttt{4x\_combined} (not drawn) adds the 3D SRAM and 3D DRAM of (b) and (c) to each chip in (d).}
+  \label{fig:xsec}
+\end{figure}
+\begin{figure}[H]
+  \centering
+  \includegraphics[height=1.72in]{figures/fig5_system_matrix.png}
+  \caption{System results for Qwen4-35B-A3B: (a) throughput of each package and the speedup from four chips; (b) decode energy breakdown at batch 1, of which 87.6\% is time proportional background power; (c) steps that turn stacked SRAM from a loss into a win.}
+  \label{fig:system}
+\end{figure}
+\begin{figure}[H]
+  \centering
+  \includegraphics[height=1.72in]{figures/hotspot_2d_maps.png}
+  \caption{\texttt{HotSpot} logic die temperature maps on air cooling (45\,$^\circ$C ambient, 40\,W logic, four HBM4 stacks): HBM beside the die (2.5D, 58.4\,$^\circ$C peak) vs.\ stacked on it (3D, 77.8\,$^\circ$C peak).}
+  \label{fig:hsmaps}
+\end{figure}
+
+\vspace{-6pt}
+\begin{thebibliography}{10}
+\scriptsize
+\setlength{\itemsep}{0pt}
+\setlength{\parskip}{0pt}
+\bibitem{williams09} S.~Williams, A.~Waterman, and D.~Patterson, ``Roofline: an insightful visual performance model for multicore architectures,'' \emph{Commun. ACM}, vol.~52, no.~4, pp.~65--76, 2009.
+\bibitem{gemmini} H.~Genc et al., ``Gemmini: enabling systematic deep-learning architecture evaluation via full-stack integration,'' in \emph{Proc. DAC}, 2021.
+\bibitem{fpnew} S.~Mach, F.~Schuiki, F.~Zaruba, and L.~Benini, ``FPnew: an open-source multiformat floating-point unit architecture for energy-proportional transprecision computing,'' \emph{IEEE TVLSI}, vol.~29, no.~4, pp.~774--787, 2021.
+\bibitem{openram} M.~R. Guthaus et al., ``OpenRAM: an open-source memory compiler,'' in \emph{Proc. ICCAD}, 2016.
+\bibitem{freepdk45} J.~E. Stine et al., ``FreePDK: an open-source variation-aware design kit,'' in \emph{Proc. MSE}, 2007, pp.~173--174.
+\bibitem{fastercap} E.~Di~Lorenzo, \emph{FasterCap 6.0.7}, FastFieldSolvers S.R.L., 2017.
+\bibitem{openroad} T.~Ajayi et al., ``Toward an open-source digital flow: OpenROAD,'' in \emph{Proc. DAC}, 2019.
+\bibitem{hotspot} K.~Skadron et al., ``Temperature-aware microarchitecture,'' in \emph{Proc. ISCA}, 2003, pp.~2--13.
+\bibitem{noblewoods} A.~Shakya et al., ``Noble Woods: an analytical architecture simulator for LLM accelerators,'' v0.2.2, 2026.
+\bibitem{intel45} K.~Mistry et al., ``A 45nm logic technology with high-k+metal gate transistors,'' in \emph{Proc. IEDM}, 2007, pp.~247--250.
+\bibitem{bakoglu85} H.~B. Bakoglu and J.~D. Meindl, ``Optimal interconnection circuits for VLSI,'' \emph{IEEE TED}, vol.~32, no.~5, pp.~903--909, 1985.
+\bibitem{razavi15} B.~Razavi, ``The StrongARM latch,'' \emph{IEEE SSC Mag.}, vol.~7, no.~2, pp.~12--17, 2015.
+\bibitem{zhang00} H.~Zhang, V.~George, and J.~M. Rabaey, ``Low-swing on-chip signaling techniques,'' \emph{IEEE TVLSI}, vol.~8, no.~3, pp.~264--272, 2000.
+\bibitem{pelgrom89} M.~J.~M. Pelgrom et al., ``Matching properties of MOS transistors,'' \emph{IEEE JSSC}, vol.~24, no.~5, pp.~1433--1439, 1989.
+\bibitem{dally01} W.~J. Dally and B.~Towles, ``Route packets, not wires,'' in \emph{Proc. DAC}, 2001, pp.~684--689.
+\bibitem{jep196} Industry Council on ESD Target Levels, ``Lowering CDM ESD specifications,'' JEDEC JEP196, 2023.
+\bibitem{yokoyama14} Y.~Yokoyama et al., ``40nm ultra-low leakage SRAM at 170\,$^\circ$C operation,'' in \emph{Proc. ISQED}, 2014, pp.~24--31.
+\end{thebibliography}
+
+\end{document}
