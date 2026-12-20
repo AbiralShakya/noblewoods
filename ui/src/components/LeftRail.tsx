@@ -67,7 +67,16 @@ export function ControlsCard(p: Props) {
 
   const sorted = useMemo(() => {
     const rank = (a: Assumption) => (p.highlight?.has(a.path) ? 10000 : 0) + Math.abs(a.impact_pct ?? 0);
-    return [...p.assumptions].sort((a, b) => rank(b) - rank(a));
+    const seen = new Set<string>();
+    return [...p.assumptions]
+      .filter((a) => !a.path.includes("clock_handoff") && !a.path.includes("estimate_range") && a.path !== "hardware.extends" && a.path !== "workload.model")
+      .filter((a) => {
+        const lbl = cleanLabel(a.path, a.label);
+        if (seen.has(lbl)) return false;
+        seen.add(lbl);
+        return true;
+      })
+      .sort((a, b) => rank(b) - rank(a));
   }, [p.assumptions, p.highlight]);
 
   const primary = useMemo(
