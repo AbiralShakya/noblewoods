@@ -29,9 +29,8 @@ const TABS: Array<{ id: StageTab; label: string }> = [
   { id: "energy", label: "Energy" },
   { id: "floorplan", label: "Floorplan" },
   { id: "memory", label: "Memory" },
-  { id: "provenance", label: "Provenance" },
+  { id: "provenance", label: "Sources" },
   { id: "extraction", label: "Spec" },
-  { id: "yaml", label: "YAML" },
 ];
 
 const METRICS: Array<{ id: Metric; label: string; unit: string }> = [

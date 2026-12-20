@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import { ArrowUp, ChevronDown, Cpu, KeyRound, Paperclip, Pin, Share2, Terminal } from "lucide-react";
+import { ArrowUp, ChevronDown, Code2, Cpu, KeyRound, Paperclip, Pin, Share2, Terminal } from "lucide-react";
 import type { Health, PresetsResponse, Settings, StarterScene } from "../types";
 import { Button, Input, Select, UiPopover, cn } from "./ui/primitives";
 
@@ -10,6 +10,7 @@ interface TopBarProps {
   onPin: () => void;
   onShare: () => void;
   onCopyCli: () => void;
+  onOpenConfig: () => void;
   settings: Settings;
   setSettings: (s: Settings) => void;
 }
@@ -36,6 +37,9 @@ export function TopBar(p: TopBarProps) {
         </Button>
         <Button size="sm" variant="ghost" onClick={p.onShare}>
           <Share2 className="h-3.5 w-3.5" /> Share
+        </Button>
+        <Button size="sm" variant="ghost" onClick={p.onOpenConfig}>
+          <Code2 className="h-3.5 w-3.5" /> Config
         </Button>
         <Button size="sm" variant="ghost" onClick={p.onCopyCli}>
           <Terminal className="h-3.5 w-3.5" /> CLI

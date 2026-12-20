@@ -15,6 +15,7 @@ import { MetricsStrip } from "./components/Kpis";
 import { BranchStrip, ErrorBanner, RefusalBanner, UnmodeledBanner } from "./components/Banners";
 import { PrimaryStage, type StageTab } from "./components/PrimaryStage";
 import { AttachModal } from "./components/AttachModal";
+import { Button, UiDialog } from "./components/ui/primitives";
 
 interface Baseline { yaml: string; result: EvaluateResponse }
 type SweepSpec = { param: string; values: Array<number | string> } | null;
@@ -118,6 +119,8 @@ export function App() {
   };
 
   const [attachOpen, setAttachOpen] = useState(false);
+  const [configOpen, setConfigOpen] = useState(false);
+  const [configDraft, setConfigDraft] = useState("");
   const [extracting, setExtracting] = useState(false);
   const [extractError, setExtractError] = useState<string | null>(null);
   const [extraction, setExtraction] = useState<ExtractResponse | null>(null);
@@ -442,6 +445,7 @@ export function App() {
         onPin={togglePin}
         onShare={share}
         onCopyCli={copyCli}
+        onOpenConfig={() => { setConfigDraft(effectiveYaml); setConfigOpen(true); }}
         settings={settings}
         setSettings={setSettings}
       />
@@ -563,6 +567,23 @@ export function App() {
       </main>
 
       {attachOpen && <AttachModal onClose={() => setAttachOpen(false)} onSubmit={doExtract} busy={extracting} error={extractError} />}
+      {configOpen && (
+        <UiDialog open onOpenChange={setConfigOpen} title="Configuration" description="Edit or copy the underlying system & workload specification">
+          <div className="flex flex-col gap-3">
+            <textarea
+              rows={12}
+              value={configDraft}
+              onChange={(e) => setConfigDraft(e.target.value)}
+              spellCheck={false}
+              className="w-full rounded-xl border border-border bg-surface-soft p-3.5 font-mono text-xs leading-relaxed text-ink outline-none focus:border-rust focus:bg-surface"
+            />
+            <div className="flex justify-end gap-2">
+              <Button size="sm" variant="ghost" onClick={() => void copyText(configDraft).then(() => toast("Copied"))}>Copy</Button>
+              <Button size="sm" variant="primary" onClick={() => { setBaseYaml(configDraft); setOverrides([]); setConfigOpen(false); toast("Applied"); }}>Apply</Button>
+            </div>
+          </div>
+        </UiDialog>
+      )}
       {toastMsg && (
         <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full bg-ink px-4 py-2 text-xs font-medium text-canvas shadow-lg" role="status">
           {toastMsg}

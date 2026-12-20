@@ -291,7 +291,7 @@ function ParamRow({
         <span className={cn("text-xs font-medium", hl === "hl" ? "text-rust font-semibold" : "text-ink")} title={a.path}>
           {label}
           {(origin === "inferred" || origin === "asserted") && (
-            <span className="ml-1.5 text-[10px] font-semibold text-rust uppercase">· {origin}</span>
+            <span className="ml-1.5 text-[10px] font-semibold text-rust uppercase">· {origin === "asserted" ? "override" : origin}</span>
           )}
         </span>
         {impact && <span className="shrink-0 font-mono text-[11px] font-medium text-rust">{impact}</span>}
