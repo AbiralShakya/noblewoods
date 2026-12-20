@@ -997,13 +997,13 @@ def thermal_svg(summary: Mapping[str, Any]) -> str:
     draw_side(flat_stacks[:left_n], True)
     draw_side(flat_stacks[left_n:], False)
 
-    bar_w, bar_x, bar_y = 260.0, (W - 260.0) / 2.0, H - 36.0
+    bar_w, bar_x, bar_y = 320.0, (W - 320.0) / 2.0, H - 36.0
     parts.append(
         f'<rect x="{bar_x:.1f}" y="{bar_y:.1f}" width="{bar_w:.1f}" height="8" rx="4" fill="url(#vlsrThermalScale)" stroke="#D6C8B6" stroke-width="0.8"/>'
-        f'<text x="{bar_x:.1f}" y="{bar_y + 21:.1f}" font-size="10" fill="#8D8175" font-family="JetBrains Mono, monospace">{ambient_c:.0f} °C</text>'
-        f'<text x="{bar_x + bar_w / 2:.1f}" y="{bar_y + 21:.1f}" text-anchor="middle" font-size="10" fill="#5C5248">'
-        f'{"HotSpot 7.0 solved" if peak_c is not None else "Power-density estimate"} · {side_mm:.1f} mm die</text>'
-        f'<text x="{bar_x + bar_w:.1f}" y="{bar_y + 21:.1f}" text-anchor="end" font-size="10" fill="#C2532A" font-family="JetBrains Mono, monospace">{limit_c:.0f} °C limit</text>'
+        f'<text x="{bar_x:.1f}" y="{bar_y + 22:.1f}" font-size="10" fill="#8D8175" font-family="JetBrains Mono, monospace">{ambient_c:.0f} °C</text>'
+        f'<text x="{bar_x + bar_w / 2:.1f}" y="{bar_y + 22:.1f}" text-anchor="middle" font-size="10" fill="#5C5248">'
+        f'{"HotSpot 7.0" if peak_c is not None else "Screen"}</text>'
+        f'<text x="{bar_x + bar_w:.1f}" y="{bar_y + 22:.1f}" text-anchor="end" font-size="10" fill="#C2532A" font-family="JetBrains Mono, monospace">{limit_c:.0f} °C limit</text>'
     )
     parts.append("</svg>")
     return "".join(parts)
