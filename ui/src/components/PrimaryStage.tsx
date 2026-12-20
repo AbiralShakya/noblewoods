@@ -398,20 +398,62 @@ function MemoryView({ rows }: { rows: MemoryRow[] }) {
   );
 }
 
-function cleanProvLabel(label: string): string {
-  if (!label.includes(".") && !label.includes("_")) return label;
+const PROV_FRIENDLY: Record<string, { name: string; unit?: string }> = {
+  "hardware.logic.fold_pipelining": { name: "Fold pipelining" },
+  "hardware.logic.weight_load_mode": { name: "Weight load mode" },
+  "hardware.logic.weight_load_rows_per_cycle": { name: "Weight rows / cycle" },
+  "hardware.logic.partial_sum_unit": { name: "Partial-sum unit" },
+  "hardware.logic.vector_banks_per_array": { name: "Vector banks / array" },
+  "hardware.logic.split_reduction": { name: "Split reduction" },
+  "hardware.logic.meshes.int8": { name: "INT8 64×64 mesh energy", unit: "pJ/MAC" },
+  "hardware.logic.meshes.bf16": { name: "BF16 64×32 mesh energy", unit: "pJ/MAC" },
+  "hardware.compute.mxu.area_mm2": { name: "Core area", unit: "mm²" },
+  "hardware.compute.mxu.count": { name: "Array count" },
+  "hardware.compute.mxu.freq_ghz": { name: "Clock frequency", unit: "GHz" },
+  "hardware.compute.mxu.rate_ceiling_ghz": { name: "Max clock", unit: "GHz" },
+  "hardware.compute.mxu.leakage_w": { name: "Leakage power", unit: "W" },
+  "hardware.compute.mxu.energy_pj_per_mac.bf16": { name: "BF16 energy / MAC", unit: "pJ" },
+  "hardware.compute.mxu.energy_pj_per_mac.int8": { name: "INT8 energy / MAC", unit: "pJ" },
+  "hardware.compute.mxu.emulates.fp32.passes": { name: "FP32 emulation passes" },
+  "hardware.compute.vpu.area_mm2": { name: "Vector area", unit: "mm²" },
+  "hardware.compute.vpu.count": { name: "Vector banks" },
+  "hardware.compute.vpu.energy_pj_per_flop": { name: "Energy / FLOP", unit: "pJ" },
+};
+
+function cleanProvLabel(path: string, label: string): { name: string; unit?: string } {
+  if (PROV_FRIENDLY[path]) return PROV_FRIENDLY[path];
+  if (path.includes("energy_pj_per_vector_op.")) {
+    const op = path.split("energy_pj_per_vector_op.")[1].replace(/_/g, " ");
+    return { name: `${op.charAt(0).toUpperCase() + op.slice(1)} energy`, unit: "pJ/op" };
+  }
+  if (path.includes("peak_macs_per_s.")) {
+    const fmt = path.split("peak_macs_per_s.")[1].toUpperCase();
+    return { name: `Peak ${fmt} throughput`, unit: "MAC/s" };
+  }
+  if (path.includes("operand_ingress_bytes_per_s")) {
+    return { name: "Operand ingress", unit: "B/s" };
+  }
+  if (!label.includes(".") && !label.includes("_")) return { name: label };
   const parts = label.replace(/\./g, " ").replace(/_/g, " ").split(/\s+/).filter(Boolean);
-  const cleaned = parts.filter((w) => !["compute", "hardware", "memory", "system", "logic"].includes(w.toLowerCase()));
+  const cleaned = parts.filter((w) => !["compute", "hardware", "mxu", "vpu", "memory", "system", "logic"].includes(w.toLowerCase()));
   const text = (cleaned.length ? cleaned : parts).join(" ");
-  return text.charAt(0).toUpperCase() + text.slice(1);
+  return { name: text.charAt(0).toUpperCase() + text.slice(1) };
 }
 
-function provGroup(path: string, label: string): string {
-  const low = `${path} ${label}`.toLowerCase();
-  if (low.includes("hbm") || low.includes("dram") || low.includes("sram") || low.includes("memory") || low.includes("cache")) return "Memory";
-  if (low.includes("thermal") || low.includes("power") || low.includes("package") || low.includes("cooling")) return "Thermal & Package";
-  if (low.includes("link") || low.includes("interconnect") || low.includes("clock") || low.includes("noc") || low.includes("serdes")) return "Interconnect & Clocks";
-  return "Compute";
+function provGroup(path: string): string {
+  if (path.startsWith("hardware.logic.")) return "Defaults";
+  if (path.startsWith("hardware.compute.mxu.")) return "Matrix Array";
+  if (path.startsWith("hardware.compute.vpu.")) return "Vector Unit";
+  return "Memory & System";
+}
+
+function formatProvVal(val: unknown, unit?: string): string {
+  if (typeof val === "number") {
+    if (Math.abs(val) >= 1e9) return `${fmtNum(val / 1e9, 2)} G${unit || ""}`.trim();
+    const num = Math.abs(val) >= 100 ? fmtNum(val, 0) : fmtNum(val, 2);
+    return unit ? `${num} ${unit}` : num;
+  }
+  return formatValue(val);
 }
 
 const PLAIN_DEFAULTS: Record<string, string> = {
@@ -425,18 +467,18 @@ const PLAIN_DEFAULTS: Record<string, string> = {
 
 function shortSource(path: string, src?: string | null): string {
   if (PLAIN_DEFAULTS[path]) return PLAIN_DEFAULTS[path];
-  if (!src) return "Physical baseline";
+  if (!src) return "45 nm physical baseline";
   const clean = src
     .replace(/https?:\/\/\S+/g, "")
     .replace(/NanGate45 routed Gemmini baseline/gi, "45 nm systolic array baseline")
     .replace(/\s+/g, " ")
     .trim();
   const first = clean.split(/(?<=[.!?])\s+/)[0] || clean;
-  return first.length > 68 ? `${first.slice(0, 65)}…` : first;
+  return first.length > 64 ? `${first.slice(0, 61)}…` : first;
 }
 
 function ProvenanceView({ rows, onAssert }: { rows: EvaluateResponse["provenance"]; onAssert: (path: string, v: unknown, src: string) => void }) {
-  const [openGroup, setOpenGroup] = useState<string>("Compute");
+  const [openGroup, setOpenGroup] = useState<string>("Defaults");
   const [expandedRow, setExpandedRow] = useState<string | null>(null);
   const [editingRow, setEditingRow] = useState<string | null>(null);
   const [showAllProv, setShowAllProv] = useState(false);
@@ -447,20 +489,22 @@ function ProvenanceView({ rows, onAssert }: { rows: EvaluateResponse["provenance
   const groups = useMemo(() => {
     const map = new Map<string, NonNullable<EvaluateResponse["provenance"]>>();
     for (const r of rows ?? []) {
-      const g = provGroup(r.path, r.label);
+      // Skip low-level internal fractions/shape indices unless user searches
+      if (r.path.includes("internal_energy_fraction") || r.path.includes(".shape.")) continue;
+      const g = provGroup(r.path);
       if (!map.has(g)) map.set(g, []);
       map.get(g)!.push(r);
     }
-    return ["Compute", "Memory", "Interconnect & Clocks", "Thermal & Package"]
+    return ["Defaults", "Matrix Array", "Vector Unit", "Memory & System"]
       .filter((g) => map.has(g))
       .map((g) => ({ name: g, items: map.get(g)! }));
   }, [rows]);
 
-  if (!groups.length) return <div className="grid h-[260px] place-items-center text-sm text-ink-subtle">No provenance records.</div>;
+  if (!groups.length) return <div className="grid h-[260px] place-items-center text-sm text-ink-subtle">No source records.</div>;
 
   const activeGroup = groups.find((g) => g.name === openGroup) ?? groups[0];
   const filtered = query.trim()
-    ? activeGroup.items.filter((r) => `${r.label} ${r.path} ${r.source ?? ""}`.toLowerCase().includes(query.toLowerCase()))
+    ? activeGroup.items.filter((r) => `${cleanProvLabel(r.path, r.label).name} ${r.path} ${r.source ?? ""}`.toLowerCase().includes(query.toLowerCase()))
     : activeGroup.items;
   const visibleRows = showAllProv || query.trim() ? filtered : filtered.slice(0, 8);
 
@@ -487,7 +531,7 @@ function ProvenanceView({ rows, onAssert }: { rows: EvaluateResponse["provenance
         </div>
 
         <Input
-          className="h-8 max-w-[200px] text-xs"
+          className="h-8 max-w-[180px] text-xs"
           placeholder="Filter…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -498,6 +542,7 @@ function ProvenanceView({ rows, onAssert }: { rows: EvaluateResponse["provenance
         {visibleRows.map((r) => {
           const isOpen = expandedRow === r.path;
           const isEdit = editingRow === r.path;
+          const meta = cleanProvLabel(r.path, r.label);
           return (
             <div key={r.path} className="py-2.5">
               <button
@@ -507,28 +552,30 @@ function ProvenanceView({ rows, onAssert }: { rows: EvaluateResponse["provenance
               >
                 <span className="flex min-w-0 items-center gap-2">
                   {isOpen ? <ChevronDown className="h-3.5 w-3.5 shrink-0 text-ink-subtle" /> : <ChevronRight className="h-3.5 w-3.5 shrink-0 text-ink-subtle" />}
-                  <span className="truncate text-xs font-medium text-ink">{cleanProvLabel(r.label)}</span>
+                  <span className="truncate text-xs font-medium text-ink">{meta.name}</span>
                 </span>
                 <span className="flex shrink-0 items-center gap-3">
                   <span className="hidden max-w-[240px] truncate text-xs text-ink-subtle sm:inline">{shortSource(r.path, r.source)}</span>
                   <span className={cn("font-mono text-xs font-medium", r.status === "asserted" ? "rounded-full bg-rust-soft px-2 py-0.5 text-rust" : "text-ink")}>
-                    {formatValue(r.value)}
+                    {formatProvVal(r.value, meta.unit)}
                   </span>
                 </span>
               </button>
 
               {isOpen && (
                 <div className="mt-2.5 ml-5 flex flex-col gap-2.5 rounded-xl bg-surface-soft p-3 text-xs">
-                  <div className="flex items-center justify-between gap-2 text-[11px] text-ink-subtle">
-                    <span>{r.status === "asserted" ? "User override" : "Default baseline"} · current value: <strong className="font-mono text-ink">{formatValue(r.value)}</strong></span>
+                  <div className="text-[11px] text-ink-subtle">
+                    {r.status === "asserted" ? "User override" : "Default baseline"} · current: <strong className="font-mono text-ink">{formatProvVal(r.value, meta.unit)}</strong>
                   </div>
-                  <div className="leading-relaxed text-ink-muted">{PLAIN_DEFAULTS[r.path] ? `${PLAIN_DEFAULTS[r.path]}. (${r.source || "45 nm baseline"})` : (r.source || "45 nm physical baseline.")}</div>
+                  <div className="leading-relaxed text-ink-muted">
+                    {PLAIN_DEFAULTS[r.path] ? `${PLAIN_DEFAULTS[r.path]}.` : (r.source || "45 nm physical baseline.")}
+                  </div>
                   {r.overridable_as_asserted && (
                     isEdit ? (
                       <div className="flex flex-wrap items-center gap-2">
                         <Input className="h-8 w-24 font-mono text-xs" value={val} onChange={(e) => setVal(e.target.value)} />
                         <Input className="h-8 min-w-[160px] flex-1 text-xs" placeholder="Source reference" value={src} onChange={(e) => setSrc(e.target.value)} />
-                        <Button size="sm" variant="primary" onClick={() => { onAssert(r.path, coerce(val, r.value), src || "user asserted"); setEditingRow(null); }}>
+                        <Button size="sm" variant="primary" onClick={() => { onAssert(r.path, coerce(val, r.value), src || "user override"); setEditingRow(null); }}>
                           Save
                         </Button>
                         <Button size="sm" variant="ghost" onClick={() => setEditingRow(null)}>Cancel</Button>
