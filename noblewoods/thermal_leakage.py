@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections import defaultdict
 from functools import lru_cache
 import json
+from pathlib import Path
 import math
 
 from noblewoods._resources import resource_path
@@ -26,9 +27,15 @@ def normalized_upper_curve(curves, reference_c):
                  for t in temperatures)
 
 
-@lru_cache
 def sram_curve(reference_c=SRAM_JUNCTION_C):
-    data = json.loads(resource_path("data", "openram", "temperature_leakage.json").read_text())
+    from noblewoods.techpack import data_file
+
+    return _sram_curve(str(data_file("openram.temperature_leakage")), reference_c)
+
+
+@lru_cache
+def _sram_curve(path_str, reference_c):
+    data = json.loads(Path(path_str).read_text())
     macro = data["runs"]["freepdk45_w32_d256_b1_1rw_spice"]
     points = tuple(sorted((float(t), float(w)) for t, w in macro["leakage_w_by_temp_c"].items()))
     samples = macro.get("characterized_curves", {})
@@ -41,9 +48,15 @@ def sram_curve(reference_c=SRAM_JUNCTION_C):
     return normalized_upper_curve(curves, reference_c), data["source"]
 
 
-@lru_cache
 def logic_curve():
-    data = json.loads(resource_path("data", "openroad", "logic_temperature_leakage.json").read_text())
+    from noblewoods.techpack import data_file
+
+    return _logic_curve(str(data_file("openroad.logic_temperature_leakage")))
+
+
+@lru_cache
+def _logic_curve(path_str):
+    data = json.loads(Path(path_str).read_text())
     states = tuple({float(t): w for t, w in row.items()} for row in data["cells"].values())
     reference = data["reference_c"]
     # The largest normalized response limits the extrapolation across the

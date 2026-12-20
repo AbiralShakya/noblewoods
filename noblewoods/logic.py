@@ -56,7 +56,13 @@ def logic_profile(name: str, *, array_count: int | None = None,
                   vector_lanes: int | None = None,
                   vector_dividers: int | None = None,
                   vector_pipeline_registers: int | None = None,
-                  vector_arithmetic: str | None = None, process=None) -> dict[str, Any]:
+                  vector_arithmetic: str | None = None,
+                  fold_pipelining: str = "none",
+                  split_reduction: bool = False,
+                  weight_load_rows_per_cycle: int | None = None,
+                  weight_load_mode: str = "shift_chain",
+                  vector_banks_per_array: int = 1,
+                  partial_sum_unit: str | None = "vpu", process=None) -> dict[str, Any]:
     """Build raw ``HardwareSpec.compute`` mappings and an auditable per-chip intake budget.
 
     ``matrix_columns`` sets a format's physical mesh columns; by default INT8 is square and BF16 has half the
@@ -135,12 +141,26 @@ def logic_profile(name: str, *, array_count: int | None = None,
     if compute_area_budget_mm2 is not None and (
             type(compute_area_budget_mm2) not in (int, float) or not 0 < compute_area_budget_mm2 < math.inf):
         raise ValueError("logic.compute_area_budget_mm2 must be a finite positive number")
+    if fold_pipelining not in ("none", "double_buffered", "pipelined"):
+        raise ValueError("logic.fold_pipelining must be 'none', 'double_buffered', or 'pipelined'")
+    if type(split_reduction) is not bool:
+        raise ValueError("logic.split_reduction must be a Boolean")
+    if weight_load_mode not in ("shift_chain", "broadcast"):
+        raise ValueError("logic.weight_load_mode must be 'shift_chain' or 'broadcast'")
+    rows_per_cycle = 1 if weight_load_rows_per_cycle is None else weight_load_rows_per_cycle
+    if type(rows_per_cycle) is not int or not 1 <= rows_per_cycle <= rows:
+        raise ValueError(f"logic.weight_load_rows_per_cycle must be an integer from 1 to {rows}")
+    if type(vector_banks_per_array) is not int or vector_banks_per_array < 1:
+        raise ValueError("logic.vector_banks_per_array must be a positive integer")
+    if partial_sum_unit not in ("vpu", "accumulator", None):
+        raise ValueError("logic.partial_sum_unit must be 'vpu', 'accumulator', or null")
 
     if routed_compute:
         from noblewoods.process_routed_logic import routed_logic_profile
 
-        if rows != default_rows:
-            raise ValueError(f"logic.matrix_rows: {process.name} has qualified {default_rows}-row meshes")
+        if rows % default_rows:
+            raise ValueError(f"logic.matrix_rows: {process.name} has qualified {default_rows}-row meshes "
+                             f"(give a multiple of {default_rows} to tile them)")
         if matrix_columns is not None:
             raise ValueError(f"logic.matrix_columns: {process.name} has qualified mesh columns")
         for field, value in tile.items():
@@ -151,11 +171,31 @@ def logic_profile(name: str, *, array_count: int | None = None,
         vector_geometry = routed_compute["vector_geometry"]
         requested = {"vector_lanes": vector_lanes, "vector_dividers": vector_dividers,
                      "vector_pipeline_registers": vector_pipeline_registers, "vector_arithmetic": vector_arithmetic}
-        for field, value in requested.items():
-            measured = vector_geometry[field]
+        # Lanes replicate the routed bank (each copy brings its own divider); dividers may be fewer than copies.
+        copies = 1
+        if vector_lanes is not None:
+            measured = vector_geometry["vector_lanes"]
+            if type(vector_lanes) is not int or vector_lanes < measured or vector_lanes % measured:
+                raise ValueError(f"logic.vector_lanes: {process.name} has a routed {measured}-lane bank "
+                                 f"(give a multiple of {measured} to replicate it)")
+            copies = vector_lanes // measured
+        dividers = None
+        if vector_dividers is not None:
+            if (type(vector_dividers) is not int or vector_dividers < 1
+                    or vector_dividers > copies * vector_geometry["vector_dividers"]):
+                raise ValueError(f"logic.vector_dividers: at most {copies * vector_geometry['vector_dividers']} "
+                                 f"with {copies} routed bank copies")
+            dividers = vector_dividers
+        for field in ("vector_pipeline_registers", "vector_arithmetic"):
+            measured, value = vector_geometry[field], requested[field]
             if value is not None and (type(value) is not type(measured) or value != measured):
                 raise ValueError(f"logic.{field}: {process.name} has qualified {measured!r} for this field")
-        return routed_logic_profile(process, name, design, formats, array_count, compute_area_budget_mm2)
+        from noblewoods.techpack import active as active_techpack
+
+        exact = bool(active_techpack().routed_vector_instructions) or copies > 1 or dividers is not None
+        return routed_logic_profile(process, name, design, formats, array_count, compute_area_budget_mm2,
+                                    tiles=rows // default_rows, vector_copies=copies, vector_dividers=dividers,
+                                    exact_vector=exact)
     if process.openroad_platform != "nangate45":
         raise ValueError(f"hardware.dies.node: {process.name} has no qualified Gemmini and FPnew compute bank")
 
@@ -171,23 +211,33 @@ def logic_profile(name: str, *, array_count: int | None = None,
     clock_binding = [f"Gemmini {fmt.upper()}" for fmt, mesh in estimates.items() if mesh["fmax_ghz"] == clock]
     if vector_fmax == clock:
         clock_binding.append("FPnew vector bank")
-    rows_per_cycle = 1  # Gemmini's weight port shifts one row of resident weights through the mesh.
     vector_area = bank["core_area_um2"] / 1e6
     vector_leakage = bank["leakage_w"]
     matrix_area = sum(e["area_mm2"] for e in estimates.values())
-    bank_area = matrix_area + vector_area
+    bank_area = matrix_area + vector_banks_per_array * vector_area
     if compute_area_budget_mm2 is not None:
         if compute_area_budget_mm2 < bank_area:
             raise ValueError(f"compute_area_budget_mm2 must fit at least one {bank_area:.5g} mm² compute bank")
         count = math.floor(compute_area_budget_mm2 / bank_area)
     else:
         count = array_count or default_count
+    vpu_count = count * vector_banks_per_array
 
+    fold_desc = {
+        "none": "Each tile loads its stationary weights before execution and drains before the next tile.",
+        "double_buffered": "Next stationary tile loads into shadow registers concurrently with execution; fill/drain remain sequential.",
+        "pipelined": "Next stationary tile loads into Gemmini c1/c2 shadow registers concurrently with execution and pipelined folds.",
+    }[fold_pipelining]
+    load_desc = (
+        "Gemmini shifts one row into the inactive stationary registers per cycle."
+        if rows_per_cycle == 1 and weight_load_mode == "shift_chain"
+        else f"Declared weight loader delivers {rows_per_cycle} rows/cycle via {weight_load_mode} into stationary registers."
+    )
     matrix_assumptions = {
         "rate_ceiling_ghz": "All execution routes share the specified clock. This design allocates no higher clock mode.",
         "freq_ghz": "Shared clock is the lowest of the installed Gemmini and FPnew clock ceilings.",
-        "fold_pipelining": "Each tile loads its stationary weights before execution and drains before the next tile.",
-        "weight_load_rows_per_cycle": "Gemmini shifts one row into the inactive stationary registers per cycle.",
+        "fold_pipelining": fold_desc,
+        "weight_load_rows_per_cycle": load_desc,
         "area_mm2": "Sum of the selected Gemmini mesh core areas. SRAM, controller and NoC area are budgeted separately.",
     }
     characterized = {fmt: e["characterized_energy"] for fmt, e in estimates.items() if "characterized_energy" in e}
@@ -211,6 +261,8 @@ def logic_profile(name: str, *, array_count: int | None = None,
     register_write_pj = {fmt: estimates[fmt]["weight_shift_pj_per_write"] for fmt in formats}
     matrix_assumptions["stationary_write_energy_pj"] = (
         "Each loaded weight traverses the mesh shift chain. The measured energy is per physical write above clocked idle."
+        if weight_load_mode == "shift_chain"
+        else "Broadcast load writes each stationary register once using the routed per-write energy baseline."
     )
     matrix = {
         "name": "mxu", "kind": "systolic", "count": count, "shape": [rows, cols], "freq_ghz": clock,
@@ -225,8 +277,8 @@ def logic_profile(name: str, *, array_count: int | None = None,
         "area_mm2": count * matrix_area,
         "leakage_w": count * sum(e["leakage_w"] for e in estimates.values()),
         "executes": ["matmul"], "mapper": "analytic", "dataflow": "weight_stationary",
-        "fold_pipelining": "none", "split_reduction": False,
-        "weight_load_rows_per_cycle": rows_per_cycle, "weight_load_mode": "shift_chain",
+        "fold_pipelining": fold_pipelining, "split_reduction": split_reduction,
+        "weight_load_rows_per_cycle": rows_per_cycle, "weight_load_mode": weight_load_mode,
         "source": f"{organization} ({source}). " + " ".join(e["source"] for e in estimates.values()),
         "assumptions": matrix_assumptions,
     }
@@ -242,9 +294,9 @@ def logic_profile(name: str, *, array_count: int | None = None,
                     for op, entry in instructions.items()}
     vector_energies = {op: entry["dynamic_pj"] for op, entry in instructions.items()}
     vector = {
-        "name": "vpu", "kind": "vector", "executes": ["vector", "gather"], "count": count,
+        "name": "vpu", "kind": "vector", "executes": ["vector", "gather"], "count": vpu_count,
         "freq_ghz": clock, "rate_ceiling_ghz": clock, "flops_per_cycle": 2 * vector_rates["fma"],
-        "area_mm2": vector_area * count, "leakage_w": vector_leakage * count,
+        "area_mm2": vector_area * vpu_count, "leakage_w": vector_leakage * vpu_count,
         "vector_rates": vector_rates, "energy_pj_per_vector_op": vector_energies,
         "vector_instructions": {op: entry["result_latency_cycles"] for op, entry in instructions.items()},
         "vector_resources": {op: entry["resource"] for op, entry in instructions.items()},
@@ -288,12 +340,12 @@ def logic_profile(name: str, *, array_count: int | None = None,
     # holds valid and presents zero operands after fill. Its operation energies are measured above this baseline.
     matrix_idle_pj = sum(e["idle_pj_per_cycle"] for e in estimates.values())
     powered_idle_w = {matrix["name"]: count * clock / 1000 * matrix_idle_pj,
-                      vector["name"]: count * clock / 1000 * bank["idle_pj_per_cycle"]}
+                      vector["name"]: vpu_count * clock / 1000 * bank["idle_pj_per_cycle"]}
     powered_idle_internal = {vector["name"]: bank["idle_internal_pj_per_cycle"] / bank["idle_pj_per_cycle"]}
     if all(e.get("idle_internal_pj_per_cycle") is not None for e in estimates.values()):
         powered_idle_internal[matrix["name"]] = (sum(e["idle_internal_pj_per_cycle"] for e in estimates.values())
                                                  / matrix_idle_pj)
-    matrix["partial_sum_unit"] = vector["name"]
+    matrix["partial_sum_unit"] = vector["name"] if partial_sum_unit == "vpu" else None
 
     clock_hz = clock * HZ_PER_GHZ
     per_array_ingress = {f: rows_per_cycle * format_columns[f] * FORMAT_BITS[f] / BITS_PER_BYTE * clock_hz
@@ -322,14 +374,14 @@ def logic_profile(name: str, *, array_count: int | None = None,
                                         "and idle power follow the selected meshes."},
         "peak_macs_per_s": {f: count * rows * format_columns[f] * clock_hz for f in formats},
         "vector": {
-            **bank, "unit": vector["name"], "banks_per_rank": count, "source": vector_source,
+            **bank, "unit": vector["name"], "banks_per_rank": vpu_count, "source": vector_source,
             "clock_ghz": clock, "routed_ceiling_ghz": vector_fmax,
             "matrix_clock_limit_ghz": matrix_clock, "domain": "shared with matrix",
             "matrix_peak_rate_fraction": clock / matrix_clock,
             "clock_binding": "vector bank timing" if clock < matrix_clock else "matrix clock limit",
             "operations_per_cycle_per_bank": useful_rates,
-            "operations_per_s_per_rank": {op: count * rate * clock_hz for op, rate in useful_rates.items()},
-            "installed_area_mm2": count * vector_area, "installed_leakage_w": count * vector_leakage,
+            "operations_per_s_per_rank": {op: vpu_count * rate * clock_hz for op, rate in useful_rates.items()},
+            "installed_area_mm2": vpu_count * vector_area, "installed_leakage_w": vpu_count * vector_leakage,
             "operand_port_bytes_per_cycle": {"arithmetic": 16 * bank["vector_lanes"],
                                              "divider": 8 * bank["vector_dividers"]},
             "design_dependence": (
@@ -341,7 +393,7 @@ def logic_profile(name: str, *, array_count: int | None = None,
         "vector_ingress": {
             "unit": vector["name"], "operation": "fma",
             "operands_per_operation": FMA_SOURCE_OPERANDS, "element_bits": FORMAT_BITS["fp32"],
-            "peak_bytes_per_s": count * vector["vector_rates"]["fma"] * FMA_SOURCE_OPERANDS
+            "peak_bytes_per_s": vpu_count * vector["vector_rates"]["fma"] * FMA_SOURCE_OPERANDS
             * FORMAT_BITS["fp32"] / BITS_PER_BYTE * clock_hz,
             "derivation": "vector_rates.fma per tile × FMA source operands × FP32 element width × logic clock × tiles",
             "scope": "Each issuing FPnew FMA lane reads its three FP32 source operands per cycle, the rate the "

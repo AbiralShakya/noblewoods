@@ -108,8 +108,10 @@ def validate_training_workload(source, scenario):
         if str(exc).startswith("workload.model"):
             raise
         raise ValueError(f"workload.model: {exc}") from exc
-    if not supports_serial_training(model):
-        raise ValueError("workload.model requires a dense training graph with full or sliding attention and gated SiLU")
+    hybrid = source.build.get("hybrid_training") is True
+    if not hybrid and not supports_serial_training(model):
+        raise ValueError("workload.model requires a dense training graph with full or sliding attention and gated SiLU "
+                         "(or workload.build.hybrid_training: true for the general backward pass)")
     formats = ("fp32", "bf16", "fp16")
     precision = asdict(scenario.precision)
     for role, value in precision.items():
@@ -127,7 +129,10 @@ def validate_training_workload(source, scenario):
     if precision["kv_cache"] not in (None, act):
         raise ValueError("workload.precision.kv_cache must match activations for training")
     build = source.build
-    for field in sorted(set(build) - {"attention_impl", "muon_ns_iterations", "score_fmt"}):
+    allowed_build = {"attention_impl", "muon_ns_iterations", "score_fmt"}
+    if hybrid:
+        allowed_build |= {"hybrid_training", "gdn_chunk_size", "sparse_table_updates", "sequence_parallel"}
+    for field in sorted(set(build) - allowed_build):
         raise ValueError(f"workload.build.{field}: unsupported training option")
     for field, allowed in (("score_fmt", formats), ("attention_impl", ("skip_masked", "dense_masked"))):
         if field in build and (type(build[field]) is not str or build[field] not in allowed):

@@ -7,7 +7,6 @@ from pathlib import Path
 from shutil import copy2
 import subprocess
 import sys
-import tomllib
 
 from setuptools import setup
 from setuptools.command.bdist_wheel import bdist_wheel
@@ -45,6 +44,7 @@ RESOURCE_PATTERNS = (
     "data/openroad/nangate45_*handoff.json",
     "data/openroad/nangate45_clock_gate.json",
     "data/process_nodes/*.json",
+    "data/techpacks/*.yaml",
     "data/openram/freepdk45.json",
     "data/openram/temperature_leakage.json",
     "data/openroad/logic_temperature_leakage.json",
@@ -77,6 +77,9 @@ RESOURCE_PATTERNS = (
     "examples/**/*.md",
     "examples/**/*.yaml",
     # Preserve the relative paths used by examples to reach these inputs.
+    "data/models/NOTICE",
+    "data/models/*.json",
+    "data/models/*/*.json",
     "tests/fixtures/hf_configs/NOTICE",
     "tests/fixtures/hf_configs/inkling_2_mini/*.json",
     "tests/fixtures/hf_configs/qwen3_8b/*.json",
@@ -95,6 +98,10 @@ def check_model_sources(root):
 
 def check_packaged_inputs(source, archive_root, resource_root, resources):
     """Check that both archives carry the inputs checked in the source tree."""
+    try:
+        import tomllib
+    except ModuleNotFoundError:     # Python 3.10
+        import tomli as tomllib
     package_data = tomllib.loads((source / "pyproject.toml").read_text())["tool"]["setuptools"]["package-data"]
     paths = [(source / path, resource_root / path) for path in resources]
     for package, patterns in package_data.items():

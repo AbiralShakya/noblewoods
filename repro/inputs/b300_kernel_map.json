@@ -1,0 +1,66 @@
+{
+ "gdn.in_proj_qkv": [
+  "L0.in_proj_qkv"
+ ],
+ "gdn.in_proj_z": [
+  "L0.in_proj_z"
+ ],
+ "gdn.in_proj_ab": [
+  "L0.in_proj_ab"
+ ],
+ "gdn.out_proj": [
+  "L0.out_proj"
+ ],
+ "attn.q_proj": [
+  "L3.q_proj"
+ ],
+ "attn.k_proj": [
+  "L3.k_proj"
+ ],
+ "attn.v_proj": [
+  "L3.v_proj"
+ ],
+ "attn.o_proj": [
+  "L3.o_proj"
+ ],
+ "moe.shared_gate_up": [
+  "L0.moe.shared.gate_up"
+ ],
+ "moe.shared_down": [
+  "L0.moe.shared.down"
+ ],
+ "moe.router": [
+  "L0.router"
+ ],
+ "router_softmax_topk": [
+  "L0.router_topk"
+ ],
+ "lm_head": [
+  "lm_head"
+ ],
+ "moe.routed_top8": [
+  "L0.moe_permute",
+  "L0.experts.select",
+  "L0.experts.gate_up",
+  "L0.experts.act",
+  "L0.experts.down",
+  "L0.moe_combine"
+ ],
+ "gdn.recurrent_step": [
+  "L0.state_decay",
+  "L0.kv_mem",
+  "L0.delta",
+  "L0.state_update",
+  "L0.readout",
+  "L0.state_store"
+ ],
+ "attn.sparse_read_2048": [
+  "L3.kv_select",
+  "L3.qk",
+  "L3.softmax",
+  "L3.pv"
+ ],
+ "rmsnorm_hc": [
+  "L0.attn_hc.hc_norm"
+ ]
+}

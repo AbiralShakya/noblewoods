@@ -1,0 +1,704 @@
+{
+ "kernels": [
+  {
+   "kernel": "gdn.in_proj_qkv",
+   "B": 1,
+   "measured_s": 6.909599900245667e-06,
+   "eager_s": 2.7952000498771667e-05,
+   "nw_s": 8.640740973540599e-06,
+   "nw_ops": [
+    "L0.in_proj_qkv"
+   ],
+   "floor_s": 4.196864e-06,
+   "hand_expect_s": 5.24608e-06,
+   "energy_raw_j": null,
+   "energy_net_j": null,
+   "impl": "torch.matmul (cuBLAS), bf16",
+   "method": "cuda_graph",
+   "error": null
+  },
+  {
+   "kernel": "gdn.in_proj_z",
+   "B": 1,
+   "measured_s": 8.071999996900559e-06,
+   "eager_s": 2.7952000498771667e-05,
+   "nw_s": 8.640740973540599e-06,
+   "nw_ops": [
+    "L0.in_proj_z"
+   ],
+   "floor_s": 2.098688e-06,
+   "hand_expect_s": 3e-06,
+   "energy_raw_j": null,
+   "energy_net_j": null,
+   "impl": "torch.matmul (cuBLAS), bf16",
+   "method": "cuda_graph",
+   "error": null
+  },
+  {
+   "kernel": "gdn.in_proj_ab",
+   "B": 1,
+   "measured_s": 5.167999863624573e-06,
+   "eager_s": 3.038400039076805e-05,
+   "nw_s": 8.624267682230232e-06,
+   "nw_ops": [
+    "L0.in_proj_ab"
+   ],
+   "floor_s": 3.3296e-08,
+   "hand_expect_s": 3e-06,
+   "energy_raw_j": null,
+   "energy_net_j": null,
+   "impl": "torch.matmul (cuBLAS), bf16",
+   "method": "cuda_graph",
+   "error": null
+  },
+  {
+   "kernel": "gdn.out_proj",
+   "B": 1,
+   "measured_s": 9.400799870491027e-06,
+   "eager_s": 3.027200046926737e-05,
+   "nw_s": 1.72142024220046e-05,
+   "nw_ops": [
+    "L0.out_proj"
+   ],
+   "floor_s": 2.098688e-06,
+   "hand_expect_s": 3e-06,
+   "energy_raw_j": null,
+   "energy_net_j": null,
+   "impl": "torch.matmul (cuBLAS), bf16",
+   "method": "cuda_graph",
+   "error": null
+  },
+  {
+   "kernel": "attn.q_proj",
+   "B": 1,
+   "measured_s": 6.693600118160248e-06,
+   "eager_s": 2.7103999629616738e-05,
+   "nw_s": 8.640740973540599e-06,
+   "nw_ops": [
+    "L3.q_proj"
+   ],
+   "floor_s": 4.196864e-06,
+   "hand_expect_s": 5.24608e-06,
+   "energy_raw_j": null,
+   "energy_net_j": null,
+   "impl": "torch.matmul (cuBLAS), bf16",
+   "method": "cuda_graph",
+   "error": null
+  },
+  {
+   "kernel": "attn.k_proj",
+   "B": 1,
+   "measured_s": 5.452000163495541e-06,
+   "eager_s": 3.004799969494343e-05,
+   "nw_s": 8.640740973540599e-06,
+   "nw_ops": [
+    "L3.k_proj"
+   ],
+   "floor_s": 2.62784e-07,
+   "hand_expect_s": 3e-06,
+   "energy_raw_j": null,
+   "energy_net_j": null,
+   "impl": "torch.matmul (cuBLAS), bf16",
+   "method": "cuda_graph",
+   "error": null
+  },
+  {
+   "kernel": "attn.v_proj",
+   "B": 1,
+   "measured_s": 5.7328000664711e-06,
+   "eager_s": 2.9920000582933426e-05,
+   "nw_s": 8.640740973540599e-06,
+   "nw_ops": [
+    "L3.v_proj"
+   ],
+   "floor_s": 2.62784e-07,
+   "hand_expect_s": 3e-06,
+   "energy_raw_j": null,
+   "energy_net_j": null,
+   "impl": "torch.matmul (cuBLAS), bf16",
+   "method": "cuda_graph",
+   "error": null
+  },
+  {
+   "kernel": "attn.o_proj",
+   "B": 1,
+   "measured_s": 9.390399977564812e-06,
+   "eager_s": 3.0352000147104263e-05,
+   "nw_s": 1.72142024220046e-05,
+   "nw_ops": [
+    "L3.o_proj"
+   ],
+   "floor_s": 2.098688e-06,
+   "hand_expect_s": 3e-06,
+   "energy_raw_j": null,
+   "energy_net_j": null,
+   "impl": "torch.matmul (cuBLAS), bf16",
+   "method": "cuda_graph",
+   "error": null
+  },
+  {
+   "kernel": "moe.shared_gate_up",
+   "B": 1,
+   "measured_s": 7.520800083875656e-06,
+   "eager_s": 2.7119999751448632e-05,
+   "nw_s": 8.624267682230232e-06,
+   "nw_ops": [
+    "L0.moe.shared.gate_up"
+   ],
+   "floor_s": 5.25056e-07,
+   "hand_expect_s": 3e-06,
+   "energy_raw_j": null,
+   "energy_net_j": null,
+   "impl": "torch.matmul (cuBLAS), bf16",
+   "method": "cuda_graph",
+   "error": null
+  },
+  {
+   "kernel": "moe.shared_down",
+   "B": 1,
+   "measured_s": 3.705599904060364e-06,
+   "eager_s": 2.7408000081777574e-05,
+   "nw_s": 2.198289918709825e-06,
+   "nw_ops": [
+    "L0.moe.shared.down"
+   ],
+   "floor_s": 2.62784e-07,
+   "hand_expect_s": 3e-06,
+   "energy_raw_j": null,
+   "energy_net_j": null,
+   "impl": "torch.matmul (cuBLAS), bf16",
+   "method": "cuda_graph",
+   "error": null
+  },
+  {
+   "kernel": "moe.router",
+   "B": 1,
+   "measured_s": 5.543200112879276e-06,
+   "eager_s": 3.030399978160858e-05,
+   "nw_s": 8.640740973540599e-06,
+   "nw_ops": [
+    "L0.router"
+   ],
+   "floor_s": 1.31648e-07,
+   "hand_expect_s": 3e-06,
+   "energy_raw_j": null,
+   "energy_net_j": null,
+   "impl": "torch.matmul (cuBLAS), bf16",
+   "method": "cuda_graph",
+   "error": null
+  },
+  {
+   "kernel": "lm_head",
+   "B": 1,
+   "measured_s": 0.0001513848006725311,
+   "eager_s": 0.00016785600036382675,
+   "nw_s": 0.00024593877046169777,
+   "nw_ops": [
+    "lm_head"
+   ],
+   "floor_s": 0.000127202432,
+   "hand_expect_s": 0.00015900303999999998,
+   "energy_raw_j": null,
+   "energy_net_j": null,
+   "impl": "torch.matmul (cuBLAS), bf16",
+   "method": "cuda_graph",
+   "error": null
+  },
+  {
+   "kernel": "moe.routed_top8",
+   "B": 1,
+   "measured_s": 0.00018991599678993225,
+   "eager_s": 0.0008373920023441315,
+   "nw_s": 0.00023434143574185256,
+   "nw_ops": [
+    "L0.moe_permute",
+    "L0.experts.select",
+    "L0.experts.gate_up",
+    "L0.experts.act",
+    "L0.experts.down",
+    "L0.moe_combine"
+   ],
+   "floor_s": 6.303744e-06,
+   "hand_expect_s": 0.00012,
+   "energy_raw_j": null,
+   "energy_net_j": null,
+   "impl": "per-expert loop over 8 distinct experts (grouped by expert), cuBLAS + index_add",
+   "method": "cuda_graph",
+   "error": null
+  },
+  {
+   "kernel": "moe.one_expert",
+   "B": 1,
+   "measured_s": 1.4732799679040909e-05,
+   "eager_s": 6.439999863505364e-05,
+   "nw_s": null,
+   "nw_ops": [],
+   "floor_s": 7.87712e-07,
+   "hand_expect_s": 1.5e-05,
+   "energy_raw_j": null,
+   "energy_net_j": null,
+   "impl": "gate/up matmul, SiLU*up, down matmul (3 cuBLAS + 2 elementwise)",
+   "method": "cuda_graph",
+   "error": null
+  },
+  {
+   "kernel": "gdn.recurrent_step",
+   "B": 1,
+   "measured_s": 3.3167999237775805e-06,
+   "eager_s": 0.00011395200341939927,
+   "nw_s": 3.179982189299105e-06,
+   "nw_ops": [
+    "L0.state_decay",
+    "L0.kv_mem",
+    "L0.delta",
+    "L0.state_update",
+    "L0.readout",
+    "L0.state_store"
+   ],
+   "floor_s": 5.2736e-07,
+   "hand_expect_s": 3e-06,
+   "energy_raw_j": null,
+   "energy_net_j": null,
+   "impl": "fla.ops.gated_delta_rule.fused_recurrent_gated_delta_rule (Triton)",
+   "method": "cuda_graph",
+   "error": null
+  },
+  {
+   "kernel": "attn.sparse_read_2048",
+   "B": 1,
+   "measured_s": 2.6848800480365753e-05,
+   "eager_s": 5.7231999933719635e-05,
+   "nw_s": 2.9490100237996235e-05,
+   "nw_ops": [
+    "L3.kv_select",
+    "L3.qk",
+    "L3.softmax",
+    "L3.pv"
+   ],
+   "floor_s": 5.26336e-07,
+   "hand_expect_s": 9e-06,
+   "energy_raw_j": null,
+   "energy_net_j": null,
+   "impl": "gather 2,048 rows of K and V, then SDPA (GQA 16/2)",
+   "method": "cuda_graph",
+   "error": null
+  },
+  {
+   "kernel": "rmsnorm",
+   "B": 1,
+   "measured_s": 2.972800005227327e-06,
+   "eager_s": 2.3135999217629433e-05,
+   "nw_s": null,
+   "nw_ops": [],
+   "floor_s": 1.536e-09,
+   "hand_expect_s": 3e-06,
+   "energy_raw_j": null,
+   "energy_net_j": null,
+   "impl": "torch.nn.functional.rms_norm",
+   "method": "cuda_graph",
+   "error": null
+  },
+  {
+   "kernel": "rmsnorm_hc",
+   "B": 1,
+   "measured_s": 5.86559996008873e-06,
+   "eager_s": 2.300800010561943e-05,
+   "nw_s": 4.2243918301277593e-08,
+   "nw_ops": [
+    "L0.attn_hc.hc_norm"
+   ],
+   "floor_s": 6.144e-09,
+   "hand_expect_s": 3e-06,
+   "energy_raw_j": null,
+   "energy_net_j": null,
+   "impl": "torch.nn.functional.rms_norm over 8,192",
+   "method": "cuda_graph",
+   "error": null
+  },
+  {
+   "kernel": "router_softmax_topk",
+   "B": 1,
+   "measured_s": 1.3611199706792833e-05,
+   "eager_s": 5.2432000637054444e-05,
+   "nw_s": 3.4037433904259993e-08,
+   "nw_ops": [
+    "L0.router_topk"
+   ],
+   "floor_s": 5.12e-10,
+   "hand_expect_s": 1.2e-05,
+   "energy_raw_j": null,
+   "energy_net_j": null,
+   "impl": "fp32 softmax over 256, top-8, renormalize",
+   "method": "cuda_graph",
+   "error": null
+  },
+  {
+   "kernel": "gdn.in_proj_qkv",
+   "B": 16,
+   "measured_s": 4.9056001007556915e-06,
+   "eager_s": 2.6800000108778476e-05,
+   "nw_s": 8.640740973540599e-06,
+   "nw_ops": [
+    "L0.in_proj_qkv"
+   ],
+   "floor_s": 4.235264e-06,
+   "hand_expect_s": 5.294079999999999e-06,
+   "energy_raw_j": null,
+   "energy_net_j": null,
+   "impl": "torch.matmul (cuBLAS), bf16",
+   "method": "cuda_graph",
+   "error": null
+  },
+  {
+   "kernel": "gdn.in_proj_z",
+   "B": 16,
+   "measured_s": 4.896000027656556e-06,
+   "eager_s": 2.7008000761270522e-05,
+   "nw_s": 8.640740973540599e-06,
+   "nw_ops": [
+    "L0.in_proj_z"
+   ],
+   "floor_s": 2.121728e-06,
+   "hand_expect_s": 3e-06,
+   "energy_raw_j": null,
+   "energy_net_j": null,
+   "impl": "torch.matmul (cuBLAS), bf16",
+   "method": "cuda_graph",
+   "error": null
+  },
+  {
+   "kernel": "gdn.in_proj_ab",
+   "B": 16,
+   "measured_s": 5.439200066030025e-06,
+   "eager_s": 3.009600006043911e-05,
+   "nw_s": 8.624267682230232e-06,
+   "nw_ops": [
+    "L0.in_proj_ab"
+   ],
+   "floor_s": 4.1216e-08,
+   "hand_expect_s": 3e-06,
+   "energy_raw_j": null,
+   "energy_net_j": null,
+   "impl": "torch.matmul (cuBLAS), bf16",
+   "method": "cuda_graph",
+   "error": null
+  },
+  {
+   "kernel": "gdn.out_proj",
+   "B": 16,
+   "measured_s": 9.34000015258789e-06,
+   "eager_s": 3.0511999502778055e-05,
+   "nw_s": 1.72142024220046e-05,
+   "nw_ops": [
+    "L0.out_proj"
+   ],
+   "floor_s": 2.121728e-06,
+   "hand_expect_s": 3e-06,
+   "energy_raw_j": null,
+   "energy_net_j": null,
+   "impl": "torch.matmul (cuBLAS), bf16",
+   "method": "cuda_graph",
+   "error": null
+  },
+  {
+   "kernel": "attn.q_proj",
+   "B": 16,
+   "measured_s": 4.918399825692177e-06,
+   "eager_s": 2.707199938595295e-05,
+   "nw_s": 8.640740973540599e-06,
+   "nw_ops": [
+    "L3.q_proj"
+   ],
+   "floor_s": 4.235264e-06,
+   "hand_expect_s": 5.294079999999999e-06,
+   "energy_raw_j": null,
+   "energy_net_j": null,
+   "impl": "torch.matmul (cuBLAS), bf16",
+   "method": "cuda_graph",
+   "error": null
+  },
+  {
+   "kernel": "attn.k_proj",
+   "B": 16,
+   "measured_s": 5.669599957764148e-06,
+   "eager_s": 3.033600002527237e-05,
+   "nw_s": 8.640740973540599e-06,
+   "nw_ops": [
+    "L3.k_proj"
+   ],
+   "floor_s": 2.72384e-07,
+   "hand_expect_s": 3e-06,
+   "energy_raw_j": null,
+   "energy_net_j": null,
+   "impl": "torch.matmul (cuBLAS), bf16",
+   "method": "cuda_graph",
+   "error": null
+  },
+  {
+   "kernel": "attn.v_proj",
+   "B": 16,
+   "measured_s": 5.684800073504448e-06,
+   "eager_s": 2.9984000138938428e-05,
+   "nw_s": 8.640740973540599e-06,
+   "nw_ops": [
+    "L3.v_proj"
+   ],
+   "floor_s": 2.72384e-07,
+   "hand_expect_s": 3e-06,
+   "energy_raw_j": null,
+   "energy_net_j": null,
+   "impl": "torch.matmul (cuBLAS), bf16",
+   "method": "cuda_graph",
+   "error": null
+  },
+  {
+   "kernel": "attn.o_proj",
+   "B": 16,
+   "measured_s": 9.443999826908112e-06,
+   "eager_s": 3.0880000442266465e-05,
+   "nw_s": 1.72142024220046e-05,
+   "nw_ops": [
+    "L3.o_proj"
+   ],
+   "floor_s": 2.121728e-06,
+   "hand_expect_s": 3e-06,
+   "energy_raw_j": null,
+   "energy_net_j": null,
+   "impl": "torch.matmul (cuBLAS), bf16",
+   "method": "cuda_graph",
+   "error": null
+  },
+  {
+   "kernel": "moe.shared_gate_up",
+   "B": 16,
+   "measured_s": 6.466399878263474e-06,
+   "eager_s": 2.7248000726103782e-05,
+   "nw_s": 8.624267682230232e-06,
+   "nw_ops": [
+    "L0.moe.shared.gate_up"
+   ],
+   "floor_s": 5.36576e-07,
+   "hand_expect_s": 3e-06,
+   "energy_raw_j": null,
+   "energy_net_j": null,
+   "impl": "torch.matmul (cuBLAS), bf16",
+   "method": "cuda_graph",
+   "error": null
+  },
+  {
+   "kernel": "moe.shared_down",
+   "B": 16,
+   "measured_s": 3.014400042593479e-06,
+   "eager_s": 2.702399995177984e-05,
+   "nw_s": 2.198289918709825e-06,
+   "nw_ops": [
+    "L0.moe.shared.down"
+   ],
+   "floor_s": 2.72384e-07,
+   "hand_expect_s": 3e-06,
+   "energy_raw_j": null,
+   "energy_net_j": null,
+   "impl": "torch.matmul (cuBLAS), bf16",
+   "method": "cuda_graph",
+   "error": null
+  },
+  {
+   "kernel": "moe.router",
+   "B": 16,
+   "measured_s": 5.676800012588501e-06,
+   "eager_s": 3.0192000791430474e-05,
+   "nw_s": 8.640740973540599e-06,
+   "nw_ops": [
+    "L0.router"
+   ],
+   "floor_s": 1.40288e-07,
+   "hand_expect_s": 3e-06,
+   "energy_raw_j": null,
+   "energy_net_j": null,
+   "impl": "torch.matmul (cuBLAS), bf16",
+   "method": "cuda_graph",
+   "error": null
+  },
+  {
+   "kernel": "lm_head",
+   "B": 16,
+   "measured_s": 0.00015763440132141114,
+   "eager_s": 0.0001748960018157959,
+   "nw_s": 0.00024955245162111805,
+   "nw_ops": [
+    "lm_head"
+   ],
+   "floor_s": 0.000128141312,
+   "hand_expect_s": 0.00016017663999999998,
+   "energy_raw_j": null,
+   "energy_net_j": null,
+   "impl": "torch.matmul (cuBLAS), bf16",
+   "method": "cuda_graph",
+   "error": null
+  },
+  {
+   "kernel": "moe.routed_top8",
+   "B": 16,
+   "measured_s": 0.0022745952606201174,
+   "eager_s": 0.00987385606765747,
+   "nw_s": 0.0028600529499960945,
+   "nw_ops": [
+    "L0.moe_permute",
+    "L0.experts.select",
+    "L0.experts.gate_up",
+    "L0.experts.act",
+    "L0.experts.down",
+    "L0.moe_combine"
+   ],
+   "floor_s": 8.038291523873497e-05,
+   "hand_expect_s": 0.0015300000000000001,
+   "energy_raw_j": null,
+   "energy_net_j": null,
+   "impl": "per-expert loop over 98 distinct experts (grouped by expert), cuBLAS + index_add",
+   "method": "cuda_graph",
+   "error": null
+  },
+  {
+   "kernel": "moe.one_expert",
+   "B": 16,
+   "measured_s": 1.4374400675296783e-05,
+   "eager_s": 6.617599725723267e-05,
+   "nw_s": null,
+   "nw_ops": [],
+   "floor_s": 8.06912e-07,
+   "hand_expect_s": 1.5e-05,
+   "energy_raw_j": null,
+   "energy_net_j": null,
+   "impl": "gate/up matmul, SiLU*up, down matmul (3 cuBLAS + 2 elementwise)",
+   "method": "cuda_graph",
+   "error": null
+  },
+  {
+   "kernel": "gdn.recurrent_step",
+   "B": 16,
+   "measured_s": 1.3551200181245806e-05,
+   "eager_s": 0.00011462400108575821,
+   "nw_s": 4.8849224397069386e-05,
+   "nw_ops": [
+    "L0.state_decay",
+    "L0.kv_mem",
+    "L0.delta",
+    "L0.state_update",
+    "L0.readout",
+    "L0.state_store"
+   ],
+   "floor_s": 8.43776e-06,
+   "hand_expect_s": 1.05472e-05,
+   "energy_raw_j": null,
+   "energy_net_j": null,
+   "impl": "fla.ops.gated_delta_rule.fused_recurrent_gated_delta_rule (Triton)",
+   "method": "cuda_graph",
+   "error": null
+  },
+  {
+   "kernel": "attn.sparse_read_2048",
+   "B": 16,
+   "measured_s": 0.0001418559968471527,
+   "eager_s": 0.00015513599663972852,
+   "nw_s": 0.0003321002112378613,
+   "nw_ops": [
+    "L3.kv_select",
+    "L3.qk",
+    "L3.softmax",
+    "L3.pv"
+   ],
+   "floor_s": 8.421376e-06,
+   "hand_expect_s": 1.0526719999999998e-05,
+   "energy_raw_j": null,
+   "energy_net_j": null,
+   "impl": "gather 2,048 rows of K and V, then SDPA (GQA 16/2)",
+   "method": "cuda_graph",
+   "error": null
+  },
+  {
+   "kernel": "rmsnorm",
+   "B": 16,
+   "measured_s": 2.912000007927418e-06,
+   "eager_s": 2.329600043594837e-05,
+   "nw_s": null,
+   "nw_ops": [],
+   "floor_s": 1.6896e-08,
+   "hand_expect_s": 3e-06,
+   "energy_raw_j": null,
+   "energy_net_j": null,
+   "impl": "torch.nn.functional.rms_norm",
+   "method": "cuda_graph",
+   "error": null
+  },
+  {
+   "kernel": "rmsnorm_hc",
+   "B": 16,
+   "measured_s": 5.98640013486147e-06,
+   "eager_s": 2.3280000314116477e-05,
+   "nw_s": 1.0160623714185731e-07,
+   "nw_ops": [
+    "L0.attn_hc.hc_norm"
+   ],
+   "floor_s": 6.7584e-08,
+   "hand_expect_s": 3e-06,
+   "energy_raw_j": null,
+   "energy_net_j": null,
+   "impl": "torch.nn.functional.rms_norm over 8,192",
+   "method": "cuda_graph",
+   "error": null
+  },
+  {
+   "kernel": "router_softmax_topk",
+   "B": 16,
+   "measured_s": 1.6239999979734422e-05,
+   "eager_s": 5.2175998687744144e-05,
+   "nw_s": 3.774757883179623e-08,
+   "nw_ops": [
+    "L0.router_topk"
+   ],
+   "floor_s": 8.192e-09,
+   "hand_expect_s": 1.2e-05,
+   "energy_raw_j": null,
+   "energy_net_j": null,
+   "impl": "fp32 softmax over 256, top-8, renormalize",
+   "method": "cuda_graph",
+   "error": null
+  }
+ ],
+ "e2e": [
+  {
+   "work": "decode_b1",
+   "meas_tok_s": 8.35136093025108,
+   "graphs_tok_s": null,
+   "nw_tok_s": 53.038068682207516,
+   "meas_j": null,
+   "meas_j_net": null,
+   "nw_j": null,
+   "avg_w": null,
+   "nw_error": null
+  },
+  {
+   "work": "decode_b16",
+   "meas_tok_s": 127.39544702112472,
+   "graphs_tok_s": null,
+   "nw_tok_s": 123.05466238988211,
+   "meas_j": null,
+   "meas_j_net": null,
+   "nw_j": null,
+   "avg_w": null,
+   "nw_error": null
+  },
+  {
+   "work": "prefill_1024",
+   "meas_tok_s": 6692.383006671398,
+   "graphs_tok_s": null,
+   "nw_tok_s": 3350.9586522978075,
+   "meas_j": null,
+   "meas_j_net": null,
+   "nw_j": null,
+   "avg_w": null,
+   "nw_error": null
+  }
+ ],
+ "nsys": []
+}

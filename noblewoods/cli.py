@@ -1,6 +1,9 @@
-"""noblewoods command line.
+"""noblewoods command line (installed as both ``vlsr`` and ``noblewoods``).
 
   noblewoods design examples/design/hbm_decode.yaml
+  vlsr doctor [--json]
+  vlsr ui [--host 127.0.0.1] [--port 8000] [--no-browser]
+  vlsr mcp
   noblewoods sweep experiment.yaml
   noblewoods design system.yaml
   noblewoods pareto experiment.yaml|results.json [--objectives tokens_per_s,tokens_per_j] [--max power_density_w_mm2=0.86]
@@ -139,8 +142,13 @@ def _build_options(a: argparse.Namespace) -> Dict[str, Any]:
     return out
 
 
+def _prog() -> str:
+    name = Path(sys.argv[0]).name if sys.argv and sys.argv[0] else ""
+    return "vlsr" if name.startswith("vlsr") else "noblewoods"
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="noblewoods",
+    parser = argparse.ArgumentParser(prog=_prog(),
                                      description="Configurable hardware x LLM workload evaluator with provenance")
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -230,7 +238,62 @@ def build_parser() -> argparse.ArgumentParser:
                    help="set options.mapper_options.K for this run, overriding the YAML, "
                         "e.g. attention_split=disabled")
 
+    x = sub.add_parser("doctor", help="check this installation: Python, evaluator, data and optional tools")
+    x.add_argument("--json", action="store_true", help="print the checks as JSON")
+
+    u = sub.add_parser("ui", help="serve the local web interface (needs the ui extra)")
+    u.add_argument("--host", default="127.0.0.1", help="interface address (default 127.0.0.1)")
+    u.add_argument("--port", type=int, default=8000, help="port (default 8000)")
+    u.add_argument("--no-browser", action="store_true", help="do not open a browser window")
+
+    sub.add_parser("mcp", help="serve the Model Context Protocol tools over stdio (needs the mcp extra)")
+
     return parser
+
+
+_UI_HINT = 'the web interface needs the ui extra: pip install "noblewoods[ui]"'
+
+
+def _cmd_doctor(a: argparse.Namespace) -> int:
+    from noblewoods.doctor import main as doctor
+
+    return doctor(as_json=a.json)
+
+
+def _cmd_ui(a: argparse.Namespace) -> int:
+    import importlib.util
+
+    missing = [name for name in ("fastapi", "uvicorn") if importlib.util.find_spec(name) is None]
+    if missing:
+        print(f"{_prog()} ui: {_UI_HINT} (missing {', '.join(missing)})", file=sys.stderr)
+        return 1
+    if importlib.util.find_spec("noblewoods.ui_server") is None:
+        print(f"{_prog()} ui: this installation has no web interface module (noblewoods.ui_server)", file=sys.stderr)
+        return 1
+    if not 0 < a.port < 65536:
+        raise ValueError(f"--port must be between 1 and 65535, got {a.port}")
+    import uvicorn
+
+    url = f"http://{'127.0.0.1' if a.host in ('0.0.0.0', '::') else a.host}:{a.port}/"
+    if not a.no_browser:
+        import threading
+        import webbrowser
+
+        threading.Timer(1.0, webbrowser.open, args=(url,)).start()
+    print(f"Serving the Noble Woods interface at {url} (Ctrl+C to stop)", file=sys.stderr)
+    uvicorn.run("noblewoods.ui_server:app", host=a.host, port=a.port, log_level="info")
+    return 0
+
+
+def _cmd_mcp(a: argparse.Namespace) -> int:
+    import importlib.util
+
+    if importlib.util.find_spec("mcp") is None:
+        print(f"{_prog()} mcp: the MCP server needs the mcp extra: pip install \"noblewoods[mcp]\"", file=sys.stderr)
+        return 1
+    from noblewoods.mcp_server import main as serve
+
+    return serve()
 
 
 def _write_json(path: Path, obj: Any) -> None:
@@ -3399,7 +3462,29 @@ def _cmd_design(a: argparse.Namespace) -> int:
     return 0 if a.inspect or result["results"]["feasible"] is not False else 2
 
 
+def _first_answer(argv: Sequence[str]) -> int:
+    """noblewoods run MODEL.json CHIP.yaml [--batch ..] [--context ..] [--out dir] [--exact] [--no-run]"""
+    ap = argparse.ArgumentParser(prog="noblewoods run", description=(
+        "First answer for a model on a chip spec: anchors on the full simulator (cached by spec hash), the batch x "
+        "context grid filled by per-op re-timing, a design card, JSON and a regime map."))
+    ap.add_argument("model", help="model config.json (Hugging Face format)")
+    ap.add_argument("chip", help="chip spec YAML (see examples/chips)")
+    ap.add_argument("--batch", default=None, help="comma list of batch sizes for the card (default 1,16)")
+    ap.add_argument("--context", default=None, help="comma list of context lengths for the card (default 8192)")
+    ap.add_argument("--out", default=None, help="output directory (default results/<chip>_<model>)")
+    ap.add_argument("--exact", action="store_true", help="run the full simulator at every requested point instead")
+    ap.add_argument("--no-run", action="store_true", help="use cached anchors only; fail if one is missing")
+    a = ap.parse_args(list(argv))
+    from noblewoods.firstanswer import run_cli
+    ints = lambda v: tuple(int(x) for x in v.split(",")) if v else None
+    return run_cli(a.model, a.chip, ints(a.batch), ints(a.context), a.out, a.exact, None, a.no_run)
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
+    import sys as _sys
+    av = list(_sys.argv[1:] if argv is None else argv)
+    if len(av) >= 3 and av[0] == "run" and not av[1].startswith("-") and not av[2].startswith("-"):
+        return _first_answer(av[1:])
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
@@ -3414,6 +3499,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             return _cmd_pareto(args)
         if args.command == "calibrate":
             return _cmd_calibrate(args)
+        if args.command == "doctor":
+            return _cmd_doctor(args)
+        if args.command == "ui":
+            return _cmd_ui(args)
+        if args.command == "mcp":
+            return _cmd_mcp(args)
     except (EvaluationError, OSError, KeyError, ValueError, TypeError) as e:
         from noblewoods.mapping_control import MappingControlError
         from noblewoods.mappers.base import GatherMemoryCharacterizationError

@@ -1548,7 +1548,7 @@ def test_reference_readme_lists_numeric_named_ranges_for_every_example():
     spec.loader.exec_module(tool)
     number = r"\d+(?:\.\d+)?(?:e[+-]\d+)?"
     rows, headers = {}, None
-    for line in (root / "README.md").read_text().splitlines():
+    for line in (root / "docs" / "REFERENCE.md").read_text().splitlines():
         if header := tool.HEADER.match(line):
             headers = [cell.strip() for cell in header.group(1).split("|")]
         elif match := tool.ROW.match(line):

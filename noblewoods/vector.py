@@ -323,6 +323,13 @@ def service(op, unit):
     dep = max(dep, *(dependency_cycles(op, unit, (recipe,)) for recipe in recipes)) if recipes else dep
     if reduction and issued.get("reduce"):
         dep = max(dep, (op.n - 1).bit_length() * unit.vector_instructions["reduce"])
+    # Port circuits (noblewoods.vector_circuits, opt-in) convert in the load/store path: their stream overlaps
+    # the serialized lane phases.
+    from noblewoods.vector_circuits import overlapped
+    port = [c for c in by_class if overlapped(unit, c)]
+    if port:
+        lanes = sum(v for c, v in by_class.items() if c not in port)
+        return max(lanes, max(by_class[c] for c in port), dep), by_class, energy
     return max(sum(by_class.values()), dep), by_class, energy
 
 

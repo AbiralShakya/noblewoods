@@ -302,6 +302,13 @@ def _installed_power_coverage(declaration, results, constraints):
 
 
 def inspect_config(config: str | Path | Mapping[str, Any], *, config_dir: Path | None = None) -> dict:
+    from noblewoods import techpack
+
+    with techpack.use(techpack.pack_for_config(config, config_dir)):
+        return _inspect_config(config, config_dir=config_dir)
+
+
+def _inspect_config(config: str | Path | Mapping[str, Any], *, config_dir: Path | None = None) -> dict:
     from noblewoods.dispatch import resolve_control
 
     data, root = _read_design(config, config_dir=config_dir)
@@ -419,8 +426,22 @@ def _source(cfg, root):
         raise ValueError(f"workload.model: {exc}") from exc
 
 
+def _default_mapper():
+    """AccelForge where it is installed (Python 3.12+); otherwise the analytic mapper, with a warning that lands in the
+    result's diagnostics, since mapped contraction times can then differ from a 3.12+ run."""
+    from noblewoods.mappers.base import is_available
+
+    if is_available("accelforge"):
+        return "accelforge"
+    import warnings
+
+    warnings.warn("AccelForge is not installed (it needs Python 3.12+): contractions use the analytic mapper",
+                  RuntimeWarning, stacklevel=3)
+    return "analytic"
+
+
 def _runtime_options(value, root):
-    options = {"mapper": "accelforge", "floor_boundary": {}, "include_latency": DEFAULT_INCLUDE_LATENCY,
+    options = {"mapper": None, "floor_boundary": {}, "include_latency": DEFAULT_INCLUDE_LATENCY,
                **_mapping(value, "options")}
     from noblewoods.range_inputs import range_exclusion_names
 
@@ -431,7 +452,7 @@ def _runtime_options(value, root):
     options["reserve_shared_ports"] = True
     options["_physical_timing"] = True
     if options["mapper"] is None:
-        options["mapper"] = "accelforge"
+        options["mapper"] = _default_mapper()
     if options["floor_boundary"] is None:
         options["floor_boundary"] = {}
     mapper = options["mapper"]
@@ -439,7 +460,7 @@ def _runtime_options(value, root):
     if isinstance(mapper, Mapping):
         options["mapper"] = dict(mapper)
         if options["mapper"].get("*") is None:
-            options["mapper"]["*"] = "accelforge"
+            options["mapper"]["*"] = _default_mapper()
     if type(options["include_latency"]) is not bool:
         raise ValueError("options.include_latency must be true or false")
     excluded = options.get("exclude_terms", [])
@@ -970,9 +991,16 @@ def evaluate_config(config: str | Path | Mapping[str, Any], *, detail: bool | Li
     ))
     owned = (type(config) in (str, PosixPath, WindowsPath, _PrivateDesignMapping) and plain_overrides
              and not product_active() and native_backends() and native_mappers())
-    with window_outcome_scope(), compiled_declaration_routes(owned):
-        return _evaluate_config_in_scope(config, detail=detail, mapper_options=mapper_options, marginal=marginal,
-                                         config_dir=config_dir)
+    from noblewoods import techpack
+
+    pack = techpack.pack_for_config(config, config_dir)
+    with window_outcome_scope(), compiled_declaration_routes(owned), techpack.use(pack):
+        result = _evaluate_config_in_scope(config, detail=detail, mapper_options=mapper_options, marginal=marginal,
+                                           config_dir=config_dir)
+    if pack is not None and pack.name != techpack.DEFAULT and isinstance(result, dict):
+        # Only a non-default pack is reported, so default results stay byte-identical.
+        result["techpack"] = pack.summary()
+    return result
 
 
 def _evaluate_config_in_scope(config, *, detail, mapper_options, marginal, config_dir) -> dict:

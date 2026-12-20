@@ -7,11 +7,13 @@ from copy import deepcopy
 from dataclasses import dataclass, replace
 from functools import lru_cache
 import json
+from pathlib import Path
 from math import ceil, isclose, isfinite
 from sys import float_info
 from types import SimpleNamespace
 
 from noblewoods._resources import resource_path
+from noblewoods.techpack import data_file
 from noblewoods.derivations import pulp_fifo
 from noblewoods.dram_timing import (
     controller_burst_bytes, controller_packet_only, dram_bandwidth, host_request_links, is_dram_attachment,
@@ -42,16 +44,21 @@ BUS_SERVICE_SCOPE = ("Register latency and wire capacity are priced. Sustained u
                      "service is unknown.")
 
 
-@lru_cache
 def _characterization():
-    measured = resource_path("data", "openroad", _HANDOFF_RECORD)
+    return _characterization_from(str(data_file("openroad.clock_handoff_record")),
+                                  str(data_file("openroad.clock_handoff_proxy")))
+
+
+@lru_cache
+def _characterization_from(record, proxy):
+    measured = Path(record)
     if measured.is_file():
         data = json.loads(measured.read_text())
         if (data.get("protocol") != "four_phase" or not data.get("provenance", {}).get("tools_sha256")
                 or not all(point.get("mapped_netlist_sha256") for point in data.get("points", ()))):
             raise ValueError(f"{_FIELD}.crossing: four-phase characterization identity mismatch")
         return data
-    return json.loads(resource_path("data", "openroad", _HANDOFF_PROXY).read_text())
+    return json.loads(Path(proxy).read_text())
 
 
 def _handshake_source():
@@ -1233,10 +1240,14 @@ def sized_handoff(pair, width, parallel, *ghz, style=ASYNC_FIFO, reverse=None, c
                   directions_per_instance=directions, reverse=reverse)
 
 
-@lru_cache
 def clock_gate():
-    """Characterized Nangate45 integrated clock-gating cell that gates one FIFO lane clock."""
-    return json.loads(resource_path("data", "openroad", "nangate45_clock_gate.json").read_text())
+    """Characterized integrated clock-gating cell that gates one FIFO lane clock (the active process pack's)."""
+    return _json_file(str(data_file("openroad.clock_gate")))
+
+
+@lru_cache
+def _json_file(path_str):
+    return json.loads(Path(path_str).read_text())
 
 
 def sized_fifo(pair, width, parallel, *ghz, reverse=None, clock_fields=None):

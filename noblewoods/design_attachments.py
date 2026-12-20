@@ -89,7 +89,9 @@ def _pdn_options():
     from noblewoods._resources import resource_path
     from noblewoods.spec import load_yaml
 
-    return load_yaml(resource_path("data", "derivations", "pdn.json"))
+    from noblewoods.techpack import data_file
+
+    return load_yaml(data_file("derivations.pdn"))
 
 
 def pdn_signal_fraction(kind, pitch_um, field):

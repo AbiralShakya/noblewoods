@@ -1,0 +1,7 @@
+{
+ "repo_id": "mistralai/Mixtral-8x7B-v0.1",
+ "revision": "58301445dc1378584211722b7ebf8743ec4e192b",
+ "files_sha256": {
+  "config.json": "9d56d04b36d0fd12ff54ae4c5bac769cc176e254e64ff71144614b6318b40793"
+ }
+}

@@ -1,0 +1,1 @@
+{"fits": false, "why": "tensor 'L11.kv' (kv_cache, 6.872e+10 B) fits in no memory level of 'packaging_interposer_25d' (local: 1.511e+06/2.097e+06 B free, sram: 0/1.678e+07 B free, hbm: 6.524e+10/1.031e+11 B free); the workload names 8.259e+11 B of tensor extents per rank. Adjust workload.parallelism, placement, tensor precision, or the tier capacities."}

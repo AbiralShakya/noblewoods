@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-ROW = re.compile(r"^\| \[([^\n]+?)\]\((examples/[^)]+\.yaml)\) \|(.*)\|$")
+ROW = re.compile(r"^\| \[([^\n]+?)\]\((?:\.\./)?(examples/[^)]+\.yaml)\) \|(.*)\|$")
 HEADER = re.compile(r"^\| Example \|(.*)\|$")
 TERMS = {"First access (µs)": ("memory_first_access", "Memory"),
          "Fill/drain (µs)": ("pipeline_fill_drain", "Pipeline"),
@@ -141,10 +141,10 @@ def cells(path, headers):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--write", action="store_true", help="replace the rows in README.md")
+    parser.add_argument("--write", action="store_true", help="replace the rows in docs/REFERENCE.md")
     parser.add_argument("--only", nargs="*", default=(), metavar="PATH", help="evaluate only these example rows")
     args = parser.parse_args(argv)
-    readme = ROOT / "README.md"
+    readme = ROOT / "docs" / "REFERENCE.md"
     lines = readme.read_text().splitlines()
     headers = None
     for index, line in enumerate(lines):
@@ -157,7 +157,7 @@ def main(argv=None):
         label, path, _ = match.groups()
         if args.only and path not in args.only:
             continue
-        lines[index] = f"| [{label}]({path}) | " + " | ".join(cells(path, headers)) + " |"
+        lines[index] = f"| [{label}](../{path}) | " + " | ".join(cells(path, headers)) + " |"
         print(lines[index], flush=True)
     if args.write:
         readme.write_text("\n".join(lines) + "\n")

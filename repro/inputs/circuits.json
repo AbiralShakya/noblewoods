@@ -1,0 +1,52 @@
+{
+ "pipelined_divider": {
+  "latency_cycles": 9,
+  "energy_pj": 79.517,
+  "area_um2": 37312.3,
+  "leakage_w": 0.0004840436,
+  "idle_pj_per_cycle": 9.332,
+  "source": "routed NanGate45 div (qwen4_circuits/div), SDF-annotated power on real Qwen4 operands at 3.2 ns",
+  "layout": {
+   "cell_um2": 21268.0,
+   "utilization": 0.57,
+   "core_um2": 37312.28070175439,
+   "period_ns": {
+    "typ": 2.69,
+    "slow": 9.65,
+    "fast": 1.5
+   },
+   "e_op_pj_sdf": 88.84859648,
+   "e_op_pj_zero_delay": 41.13096448,
+   "glitch_logic": 2.564700381041854,
+   "leakage_w": 0.0004840436,
+   "idle_pj_per_cycle": 9.3316575392,
+   "clock_share": 0.03480047420761557,
+   "replaced_pj": 112.24
+  }
+ },
+ "port_converters": {
+  "latency_cycles": 3,
+  "energy_pj": 3.412,
+  "area_um2": 4144.8,
+  "leakage_w": 5.030828e-05,
+  "idle_pj_per_cycle": 2.501,
+  "source": "routed NanGate45 cvt (qwen4_circuits/cvt), SDF-annotated power on real Qwen4 operands at 3.2 ns",
+  "layout": {
+   "cell_um2": 2404.0,
+   "utilization": 0.58,
+   "core_um2": 4144.827586206897,
+   "period_ns": {
+    "typ": 1.87,
+    "slow": 7.0,
+    "fast": 1.02
+   },
+   "e_op_pj_sdf": 5.912315904000001,
+   "e_op_pj_zero_delay": 4.625848704,
+   "glitch_logic": 1.619268986257379,
+   "leakage_w": 5.030828e-05,
+   "idle_pj_per_cycle": 2.5005308128,
+   "clock_share": 0.13497500140944738,
+   "replaced_pj": 6.0
+  }
+ }
+}

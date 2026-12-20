@@ -3,8 +3,10 @@
 from functools import lru_cache
 import json
 import math
+from pathlib import Path
 
 from noblewoods._resources import resource_path
+from noblewoods.techpack import data_file
 from noblewoods.vector_recipes import RECIPE_COUNTS, RECIPES, recipe_latency
 
 DATA = "nangate45_fpnew_characterization.json"
@@ -18,9 +20,13 @@ RESOURCE_FIELDS = {"lanes": "vector_lanes", "divider": "vector_dividers"}
 FMA_SOURCE_OPERANDS = 3
 
 
-@lru_cache
 def _read():
-    path = resource_path("data", "openroad", DATA)
+    return _read_path(str(data_file("openroad.fpnew")))
+
+
+@lru_cache
+def _read_path(path_str):
+    path = Path(path_str)
     try:
         data = json.loads(path.read_text())
         if data["platform"] != "nangate45" or data["schema_version"] != 2 or not data["banks"]:

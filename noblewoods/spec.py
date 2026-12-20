@@ -279,6 +279,10 @@ class ComputeUnit:
     # Units this one runs concurrently with (TPU MXU || VPU). On a GPU SM, tensor
     # cores and CUDA cores share issue slots: leave empty to serialize.
     concurrent_with: Tuple[str, ...] = ()
+    # Opt-in split-K for tensor_core units (mappers.builtin._tensor_core): when an op has fewer output tiles than
+    # units, its K steps are split over the idle units (cuBLAS/Triton split-K or GEMV kernels). False = one unit
+    # per output tile for the whole K (the original model).
+    split_k: bool = False
     # Measured or fitted efficiency per op class (filled by `noblewoods calibrate`).
     efficiency: Dict[str, float] = field(default_factory=dict)
     # Mapper for this unit's ops ("analytic", "ideal", "calibrated", "timeloop", ...);

@@ -1,0 +1,10 @@
+# A B300-class GPU: the B200 preset with the B300 SXM6 corrections (160 SMs at 1.907 GHz, finer tensor tile, fp32 on the
+# CUDA cores) and the lessons measured on one B300 (validation/gpu_blackwell): 5.7 us / 3 us per-kernel floors, HBM
+# stream efficiency 0.84, split-K, per-op kernel counts of the transformers + fla stack. Graph-mode GPU time.
+chip: b300_class
+base: preset:b300_class_base
+process: {node: derived}
+die: {clock_ghz: derived}
+compute: {arrays: {count: derived}}
+memory: {hbm: {bandwidth: derived, capacity: derived, stream_efficiency: derived}}
+system: {chips: 1}

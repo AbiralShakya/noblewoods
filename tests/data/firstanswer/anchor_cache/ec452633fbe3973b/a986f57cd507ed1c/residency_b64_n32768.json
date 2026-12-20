@@ -1,0 +1,1 @@
+{"fits": false, "why": "tensor 'L1.ple.table' (embedding_table, 2.048e+10 B) fits in no memory level of 'packaging_interposer_25d' (local: 1.511e+06/2.097e+06 B free, sram: 5632/1.678e+07 B free, hbm: 1.918e+10/1.031e+11 B free); the workload names 1.069e+11 B of tensor extents per rank. Adjust workload.parallelism, placement, tensor precision, or the tier capacities."}

@@ -134,7 +134,7 @@ class PackageExchange:
                         return self.switch_id(names[port.name], node)
 
                     edge = tuple(map(label, nodes))
-                    wire[port.name, *edge] += payload
+                    wire[(port.name, *edge)] += payload
                     fabrics[port.name] += payload
         for src, dst, size in messages:
             sent[self.logical[src]] += size

@@ -1,0 +1,35 @@
+# Local VLSR stack.
+#
+#   docker compose up --build             # full image (HotSpot thermal) on http://localhost:8000
+#   docker compose --profile hosted up    # the hosted demo image on http://localhost:8001, as deployed
+#
+# Provider keys are optional: without one, the workbench maps prompts with its built-in parser (zero-key mode).
+
+services:
+  vlsr:
+    build:
+      context: .
+      target: full
+    image: ghcr.io/vlsr/vlsr:latest
+    ports:
+      - "8000:8000"
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    volumes:
+      - vlsr-home:/home/vlsr/.vlsr          # saved chip and kernel presets
+      - ./:/work:ro                          # your design YAMLs, readable as /work/... from the workbench and CLI
+    restart: unless-stopped
+
+  vlsr-hosted:
+    profiles: ["hosted"]
+    build:
+      context: .
+      target: hosted
+    image: ghcr.io/vlsr/vlsr:hosted
+    ports:
+      - "8001:8000"
+    restart: unless-stopped
+
+volumes:
+  vlsr-home:

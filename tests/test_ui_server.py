@@ -1,0 +1,538 @@
+"""Workbench server: every endpoint, the starter scenes, sweeps, prompt compilation, document extraction and the
+hosted guardrails, against the real evaluator and the bundled models (no network)."""
+import json
+import shutil
+
+import pytest
+import yaml
+
+pytest.importorskip("fastapi")
+pytest.importorskip("httpx")
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from noblewoods import ui_compiler, ui_engine  # noqa: E402
+from noblewoods.ui_server import STARTER_SCENES, create_app  # noqa: E402
+
+LLAMA_HBM = ("hardware:\n  extends: fabric_hbm\nworkload:\n  model: llama3_2_1b\n  phase: decode\n  batch: 1\n"
+             "  context: 4096\n  parallelism:\n    tp: 4\n")
+QWEN_SRAM = ("hardware:\n  extends: fabric_sram_mesh\nworkload:\n  model: qwen3_8b\n  phase: decode\n  batch: 1\n"
+             "  context: 4096\n  parallelism:\n    tp: 4\n")
+
+SPEC_MD = """# Acme X100 Accelerator Datasheet
+
+| Specification | Value |
+|---|---|
+| BF16 Tensor Throughput (dense) | 990 TFLOPS |
+| INT8 Tensor Throughput | 1979 TOPS |
+| GPU Memory | 80 GB HBM3 |
+| Memory Bandwidth | 3.35 TB/s |
+| NVLink | 900 GB/s |
+| Max TDP | 700 W |
+| Process | TSMC 4 nm |
+| Die size | 814 mm² |
+| Streaming Multiprocessors | 132 SMs |
+| Boost clock | 1980 MHz |
+"""
+
+TRITON = """import triton
+import triton.language as tl
+
+BLOCK_M = 128
+
+@triton.jit
+def attn_fwd(Q, K, V, Out):
+    q = tl.load(Q)
+    qk = tl.dot(q, tl.load(K))
+    p = tl.exp(qk - tl.max(qk, 1)[:, None])
+    acc = tl.dot(p.to(tl.bfloat16), tl.load(V))
+    tl.store(Out, acc / tl.sum(p, 1)[:, None])
+"""
+
+
+@pytest.fixture(scope="module")
+def engine():
+    eng = ui_engine.Engine(workers=4)
+    yield eng
+    eng.shutdown()
+
+
+@pytest.fixture(scope="module")
+def presets_dir(tmp_path_factory):
+    return tmp_path_factory.mktemp("presets")
+
+
+@pytest.fixture(scope="module")
+def client(engine, presets_dir, tmp_path_factory):
+    static = tmp_path_factory.mktemp("no_static")
+    app = create_app(hosted=False, engine=engine, presets_dir=presets_dir, static_dir=static)
+    with TestClient(app) as c:
+        yield c
+
+
+@pytest.fixture(scope="module")
+def warmed(engine):
+    """Start every scene's evaluation at once so the suite's evaluations overlap in the worker pool."""
+    futures = []
+    for text in [s["config_yaml"] for s in STARTER_SCENES] + [LLAMA_HBM]:
+        resolved = ui_engine.resolve(ui_engine.parse_config(text))[0]
+        cfg = ui_engine.evaluation_config(resolved, hosted=False, local_dir=None)
+        futures.append(engine.submit(ui_engine.cache_key(resolved, "fast"), cfg, "fast"))
+    return futures
+
+
+def test_health(client):
+    body = client.get("/api/health").json()
+    assert body["ok"] is True and body["hosted"] is False
+    assert body["backends"]["core"] is True
+    assert set(body["backends"]) >= {"core", "hotspot", "accelforge", "ramulator", "ngspice"}
+    assert isinstance(body["llm_configured"], bool) and body["version"]
+
+
+def test_presets_lists_models_hardware_and_scenes(client):
+    body = client.get("/api/presets").json()
+    ids = {p["id"] for p in body["hardware_presets"]}
+    assert {"fabric_hbm", "fabric_direct_dram", "fabric_sram_mesh", "nvidia_a100_sxm4_80gb"} <= ids
+    assert {p["category"] for p in body["hardware_presets"]} == {"fabric", "real"}
+    models = {m["id"]: m for m in body["models"]}
+    assert set(models) == {"qwen3_8b", "qwen4_35b_a3b", "llama3_2_1b"}
+    assert models["qwen4_35b_a3b"]["is_moe"] is True
+    assert len(body["starter_scenes"]) == 4
+    for scene in body["starter_scenes"]:
+        assert {"id", "title", "prompt", "description", "config_yaml", "sweep_param", "sweep_values"} <= set(scene)
+    assert body["local_presets"] == []
+
+
+@pytest.mark.parametrize("scene", STARTER_SCENES, ids=[s["id"] for s in STARTER_SCENES])
+def test_starter_scene_evaluates(client, warmed, scene):
+    r = client.post("/api/evaluate", json={"config_yaml": scene["config_yaml"], "include_sensitivity": False,
+                                           "include_floorplan": False, "include_memory_table": False})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["ok"] and body["feasible"], body.get("refusal_reason")
+    head = body["headline"]
+    assert head["tokens_per_s"] > 0 and head["energy_j_per_token"] > 0 and head["power_w"] > 0
+    assert head["die_area_mm2"] > 0 and head["thermal_status"].startswith("fast_screen")
+    assert body["binding_chain"] and abs(sum(b["share_pct"] for b in body["binding_chain"]) - 100) < 5
+    assert body["energy_breakdown"]
+    # The scene's own sweep parameter is a path the configuration can take.
+    ui_engine.with_value(ui_engine.parse_config(scene["config_yaml"]), scene["sweep_param"], scene["sweep_values"][0])
+
+
+def test_evaluate_full_response(client, warmed):
+    r = client.post("/api/evaluate", json={"config_yaml": LLAMA_HBM, "field_origins": {"workload.batch": "inferred"}})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert len(body["cache_key"]) == 64 and body["feasible"]
+    head = body["headline"]
+    assert head["energy_mj_per_token"] == pytest.approx(head["energy_j_per_token"] * 1e3)
+    assert head["cost_per_million_tokens_usd"] > 0
+    assert "W/mm²" in head["thermal_label"]
+    top = body["binding_chain"][0]
+    assert top["category"] in ("compute", "memory", "network", "clock") and top["related_knobs"]
+    knobs = {k for row in body["binding_chain"] for k in row["related_knobs"]}
+    assert "hardware.logic.fold_pipelining" in knobs and "workload.batch" in knobs
+    card = {row["path"]: row for row in body["assumptions_card"]}
+    assert card["workload.batch"]["origin"] == "inferred" and card["workload.batch"]["impact_pct"] is not None
+    assert card["workload.batch"]["sweepable"] and card["workload.batch"]["options"]
+    assert card["hardware.logic.fold_pipelining"]["value"] == "none"
+    impacts = [row["impact_pct"] for row in body["assumptions_card"] if row["impact_pct"] is not None]
+    assert impacts == sorted(impacts, reverse=True)
+    prov = {row["path"]: row for row in body["provenance"]}
+    assert prov["hardware.logic.fold_pipelining"]["status"] == "characterized"
+    assert {"characterized", "extrapolated"} & {row["status"] for row in body["provenance"]}
+    assert body["floorplan_svg"].startswith("<svg") and "</svg>" in body["floorplan_svg"]
+    tiers = {row["tier"]: row for row in body["memory_table"]}
+    assert tiers["hbm"]["capacity_gb"] > 1 and tiers["hbm"]["bandwidth_gb_s"] > 100
+    assert tiers["hbm"]["energy_pj_per_bit"] > 0
+    assert "llama3_2_1b" in body["resolved_yaml"] and body["cli_command"].startswith("vlsr design")
+    assert "Llama-3.2-1B.config.json" in body["cli_yaml"]
+    again = client.post("/api/evaluate", json={"config_yaml": LLAMA_HBM}).json()
+    assert again["cached"] and again["cache_key"] == body["cache_key"]
+    assert again["headline"]["tokens_per_s"] == head["tokens_per_s"]
+
+
+def test_evaluate_infeasible_returns_fixes(client):
+    body = client.post("/api/evaluate", json={"config_yaml": QWEN_SRAM, "include_sensitivity": True}).json()
+    assert body["ok"] and body["feasible"] is False
+    assert "fits in no memory level" in body["refusal_reason"]
+    assert body["feasibility_fixes"] and all("patch" in fix for fix in body["feasibility_fixes"])
+    assert body["headline"] is None
+
+
+@pytest.mark.parametrize("text", ["", "not: [valid", "- a list", "workload: {model: x}",
+                                  "hardware: fabric_hbm\nworkload: {batch: 2}"])
+def test_evaluate_rejects_bad_config(client, text):
+    r = client.post("/api/evaluate", json={"config_yaml": text})
+    assert r.status_code == 400 and r.json()["ok"] is False
+
+
+def test_evaluate_rejects_unknown_thermal_mode(client):
+    assert client.post("/api/evaluate", json={"config_yaml": LLAMA_HBM, "thermal_mode": "x"}).status_code == 400
+
+
+def test_sweep_logic_knob_and_extrapolated_provenance(client):
+    r = client.post("/api/sweep", json={"config_yaml": LLAMA_HBM, "param": "hardware.logic.fold_pipelining",
+                                        "values": ["none", "pipelined"]})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["param_label"] == "Array fold pipelining"
+    assert [p["value"] for p in body["points"]] == ["none", "pipelined"]
+    assert all(p["feasible"] and p["tokens_per_s"] > 0 and p["binding_label"] for p in body["points"])
+    pipelined = ui_engine.dump_yaml(ui_engine.with_value(ui_engine.parse_config(LLAMA_HBM),
+                                                         "hardware.logic.fold_pipelining", "pipelined"))
+    ev = client.post("/api/evaluate", json={"config_yaml": pipelined, "include_sensitivity": False,
+                                            "include_floorplan": False, "include_memory_table": False}).json()
+    assert ev["cached"]
+    prov = {row["path"]: row for row in ev["provenance"]}
+    assert prov["hardware.logic.fold_pipelining"]["status"] == "extrapolated"
+
+
+def test_sweep_batch_with_compare(client):
+    compare = LLAMA_HBM.replace("fabric_hbm", "fabric_direct_dram")
+    body = client.post("/api/sweep", json={"config_yaml": LLAMA_HBM, "param": "workload.batch", "values": [1, 4],
+                                           "compare_config_yaml": compare}).json()
+    assert body["ok"] and len(body["points"]) == 2 and len(body["compare_points"]) == 2
+    assert body["points"][1]["tokens_per_s"] > body["points"][0]["tokens_per_s"]
+    assert body["crossover"] is None or {"at_value", "from", "to"} <= set(body["crossover"])
+
+
+def test_sweep_limits(client):
+    assert client.post("/api/sweep", json={"config_yaml": LLAMA_HBM, "param": "workload.batch",
+                                           "values": list(range(1, 40))}).status_code == 400
+    assert client.post("/api/sweep", json={"config_yaml": LLAMA_HBM, "param": "bad path!",
+                                           "values": [1]}).status_code == 400
+    assert client.post("/api/sweep", json={"config_yaml": LLAMA_HBM, "param": "workload.batch",
+                                           "values": []}).status_code == 400
+
+
+def test_crossover_detection():
+    from noblewoods.ui_server import _crossover
+
+    pts = [{"value": 1, "feasible": True, "binding_label": "HBM3 pin rate"},
+           {"value": 16, "feasible": True, "binding_label": "Matrix arrays"}]
+    assert _crossover(pts) == {"at_value": 16, "from": "HBM3 pin rate", "to": "Matrix arrays"}
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Prompt compilation
+# ---------------------------------------------------------------------------------------------------------------
+
+def test_compile_flagship_prompt_validates(client, warmed):
+    scene = STARTER_SCENES[0]
+    r = client.post("/api/compile-prompt", json={"prompt": scene["prompt"]})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    config = yaml.safe_load(body["config_yaml"])
+    assert config["hardware"]["extends"] == "fabric_hbm" and config["workload"]["model"] == "qwen3_8b"
+    assert body["sweep_spec"] == {"param": "workload.batch", "values": [1, 2, 4, 8, 16, 32, 64]}
+    assert body["view_intent"] == "compare" and body["used_llm"] is False
+    assert yaml.safe_load(body["compare_config_yaml"])["hardware"]["extends"] == "fabric_direct_dram"
+    assert body["branch_alternatives"][0]["active"] and body["branch_alternatives"][1]["id"] == "fabric_direct_dram"
+    assert "workload.context" in body["inferred_fields"] and body["field_origins"]["workload.model"] == "explicit"
+    assert body["validation"]["checked"] and body["validation"]["feasible"]
+    assert body["explanation"]
+
+
+def test_compile_sram_prompt_flags_infeasible(client):
+    body = client.post("/api/compile-prompt",
+                       json={"prompt": "How fast is Qwen3-8B decode on a fast SRAM chip?"}).json()
+    assert yaml.safe_load(body["config_yaml"])["hardware"]["extends"] == "fabric_sram_mesh"
+    assert set(body["inferred_fields"]) >= {"workload.batch", "workload.context"}
+    assert body["validation"]["feasible"] is False and body["validation"]["feasibility_fixes"]
+    assert any(u["label"] == "Infeasible as compiled" for u in body["unmodeled_constraints"])
+    assert {b["id"] for b in body["branch_alternatives"]} >= {"fabric_hbm"}
+
+
+def test_compile_edits_current_config_never_silent(client):
+    body = client.post("/api/compile-prompt", json={
+        "prompt": "batch 16, 8k context, tp 8, pipelined folds, broadcast weight load, 2 vector banks, "
+                  "split reduction, accumulator partial sums, 4 rows per cycle, frobnicate 37 widgets, nvfp4",
+        "current_config_yaml": LLAMA_HBM, "validate": False}).json()
+    config = yaml.safe_load(body["config_yaml"])
+    assert config["workload"]["batch"] == 16 and config["workload"]["context"] == 8192
+    assert config["workload"]["parallelism"]["tp"] == 8
+    assert config["hardware"]["logic"] == {"fold_pipelining": "pipelined", "weight_load_mode": "broadcast",
+                                           "weight_load_rows_per_cycle": 4, "partial_sum_unit": "accumulator",
+                                           "vector_banks_per_array": 2, "split_reduction": True}
+    assert "- workload.batch: 1" in body["yaml_diff"] and "+ workload.batch: 16" in body["yaml_diff"]
+    assert body["field_origins"]["workload.batch"] == "explicit"
+    texts = " ".join(u["text"] for u in body["unmodeled_constraints"])
+    assert "37 widgets" in texts and "nvfp4" in texts
+    assert body["validation"] == {"checked": False}
+
+
+def test_compile_moe_prefetch_and_logic_on_product(client):
+    body = client.post("/api/compile-prompt", json={
+        "prompt": "Qwen4 MoE on HBM with speculative expert prefetch at hit rate 80%, batch 16", "validate": False}).json()
+    config = yaml.safe_load(body["config_yaml"])
+    assert config["workload"]["model"] == "qwen4_35b_a3b" and config["hardware"]["extends"] == "fabric_hbm"
+    assert config["options"]["weight_prefetch"] == {"speculate_gathers": True, "hit_rate": 0.8}
+    body = client.post("/api/compile-prompt", json={"prompt": "A100 with pipelined folds", "validate": False}).json()
+    assert yaml.safe_load(body["config_yaml"])["hardware"] == {"extends": "nvidia_a100_sxm4_80gb"}
+    assert any("fabric" in u["reason"] for u in body["unmodeled_constraints"])
+
+
+def test_compile_context_sweep_and_prefill():
+    out = ui_compiler.compile_prompt("Llama 1B prefill, sweep context from 1k to 16k on direct-bonded DRAM", None)
+    assert out["config"]["workload"]["phase"] == "prefill"
+    assert out["sweep_spec"]["param"] == "workload.context"
+    assert out["sweep_spec"]["values"][0] == 1024 and out["sweep_spec"]["values"][-1] == 16384
+    assert out["config"]["hardware"]["extends"] == "fabric_direct_dram" and out["view_intent"] == "sweep"
+
+
+def test_compile_with_llm_patch(client, monkeypatch):
+    seen = {}
+
+    def fake(system, user, provider, key, model=None, timeout=30.0):
+        seen.update(provider=provider, key=key)
+        return {"set": {"workload.batch": 32, "hardware.extends": "fabric_direct_dram", "bogus.path": 1},
+                "sweep": None, "view_intent": "evaluate", "unmodeled": [{"text": "p99", "reason": "SLO"}],
+                "explanation": "Batch 32 on direct-bonded DRAM."}
+
+    monkeypatch.setattr(ui_compiler, "llm_json", fake)
+    body = client.post("/api/compile-prompt", json={"prompt": "something", "current_config_yaml": LLAMA_HBM,
+                                                    "api_key": "sk-ant-test", "validate": False}).json()
+    assert body["used_llm"] is True and seen == {"provider": "anthropic", "key": "sk-ant-test"}
+    config = yaml.safe_load(body["config_yaml"])
+    assert config["workload"]["batch"] == 32 and config["hardware"]["extends"] == "fabric_direct_dram"
+    assert {u["text"] for u in body["unmodeled_constraints"]} >= {"p99", "bogus.path: 1"}
+    assert "sk-ant-test" not in json.dumps(body)
+
+
+def test_compile_llm_failure_falls_back_to_rules(client, monkeypatch):
+    def broken(*args, **kwargs):
+        raise RuntimeError("network down")
+
+    monkeypatch.setattr(ui_compiler, "llm_json", broken)
+    body = client.post("/api/compile-prompt", json={"prompt": "batch 8", "current_config_yaml": LLAMA_HBM,
+                                                    "provider": "openai", "api_key": "k", "validate": False}).json()
+    assert body["used_llm"] is False and "rule-based" in body["explanation"]
+    assert yaml.safe_load(body["config_yaml"])["workload"]["batch"] == 8
+
+
+def test_compile_rejects_empty_prompt(client):
+    assert client.post("/api/compile-prompt", json={"prompt": "  "}).status_code == 400
+    with pytest.raises(ValueError):
+        ui_compiler.compile_prompt("", None)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Document extraction and local presets
+# ---------------------------------------------------------------------------------------------------------------
+
+def test_extract_hardware_markdown(client):
+    r = client.post("/api/extract-doc", files={"file": ("x100.md", SPEC_MD.encode(), "text/markdown")})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["detected_kind"] == "hardware" and body["suggested_name"].startswith("acme_x100")
+    fields = {row["field"]: row for row in body["extractions"]}
+    assert fields["compute[0].macs_per_s.bf16"]["value"] == "495TMAC/s"
+    assert fields["compute[0].macs_per_s.bf16"]["status"] == "derived"
+    assert "990 TFLOPS" in fields["compute[0].macs_per_s.bf16"]["citation"]
+    assert fields["memory[0].bandwidth"]["value"] == "3.35TB/s" and fields["memory[0].capacity"]["value"] == "80GB"
+    assert {g["field"] for g in body["gaps"]} >= {"memory[0].stream_efficiency", "memory[0].energy_pj_per_bit"}
+    assert any("900 GB/s" in note for note in body["unmodeled_notes"])
+    doc = yaml.safe_load(body["config_yaml"])
+    assert doc["format"] == "noblewoods.rates/1"
+    assert doc["memory"][0]["evidence"]["bandwidth"]["kind"] == "published"
+    assert "3.35 TB/s" in doc["memory"][0]["evidence"]["bandwidth"]["source"]["location"]
+    assert body["validation"]["ok"] is True, body["validation"]
+
+
+def test_extract_text_form_and_kind_override(client):
+    body = client.post("/api/extract-doc", data={"text": SPEC_MD, "kind": "hardware"}).json()
+    assert body["detected_kind"] == "hardware"
+    assert client.post("/api/extract-doc", data={"text": SPEC_MD, "kind": "nope"}).status_code == 400
+    assert client.post("/api/extract-doc", data={}).status_code == 400
+
+
+def test_extract_hf_config(client):
+    data = (ui_engine.model_path("qwen4_35b_a3b") / "config.json").read_bytes()
+    body = client.post("/api/extract-doc", files={"file": ("config.json", data, "application/json")}).json()
+    assert body["detected_kind"] == "kernel" and body["subkind"] == "hf_config" and body["is_moe"]
+    assert {row["op"] for row in body["op_graph"]} >= {"attention", "experts", "lm_head"}
+    assert body["validation"]["ok"]
+    assert json.loads(body["config_yaml"])["model_type"]
+
+
+def test_extract_triton_kernel(client):
+    body = client.post("/api/extract-doc", files={"file": ("attn.py", TRITON.encode(), "text/x-python")}).json()
+    assert body["detected_kind"] == "kernel" and body["subkind"] == "code"
+    kinds = {row["kind"] for row in body["op_graph"]}
+    assert {"matmul", "exp", "reduce"} <= kinds
+    workload = json.loads(body["config_yaml"])
+    assert workload["ops"] and workload["ops"][0]["kind"] == "matmul"
+    assert any(g["field"] == "shapes.m_n_k" for g in body["gaps"])
+
+
+def test_extract_pdf_when_reader_available(client):
+    if not shutil.which("pdftotext"):
+        pytest.importorskip("pypdf")
+    pdf = _tiny_pdf("Acme X1 BF16 throughput 400 TFLOPS. Memory bandwidth 2 TB/s HBM3 80 GB.")
+    r = client.post("/api/extract-doc", files={"file": ("x1.pdf", pdf, "application/pdf")})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["detected_kind"] == "hardware"
+    assert any(row["citation"].startswith("p.1") for row in body["extractions"])
+
+
+def _tiny_pdf(text: str) -> bytes:
+    stream = f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET".encode()
+    objects = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+               b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R "
+               b"/Resources << /Font << /F1 5 0 R >> >> >>",
+               b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream",
+               b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    out, offsets = b"%PDF-1.4\n", []
+    for i, obj in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % i + obj + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    out += b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, xref)
+    return out
+
+
+def test_local_presets_roundtrip(client, presets_dir):
+    extracted = client.post("/api/extract-doc", data={"text": SPEC_MD}).json()
+    r = client.post("/api/local-presets", json={"name": "acme_x100", "kind": "hardware",
+                                                "yaml": extracted["config_yaml"]})
+    assert r.status_code == 200, r.text
+    assert r.json()["reference"] == "local:acme_x100" and (presets_dir / "acme_x100.yaml").is_file()
+    model = (ui_engine.model_path("qwen3_8b") / "config.json").read_text()
+    assert client.post("/api/local-presets", json={"name": "my_model", "kind": "model",
+                                                   "content": model}).status_code == 200
+    listed = {p["id"]: p for p in client.get("/api/presets").json()["local_presets"]}
+    assert listed["acme_x100"]["kind"] == "hardware" and listed["my_model"]["kind"] == "model"
+    resolved = ui_engine.evaluation_config(
+        {"hardware": {"extends": "local:acme_x100"}, "workload": {"model": "local:my_model"}},
+        hosted=False, local_dir=presets_dir)
+    assert resolved["hardware"]["format"] == "noblewoods.rates/1"
+    assert resolved["workload"]["model"].endswith("my_model.config.json")
+
+
+def test_local_presets_reject_bad_input(client):
+    assert client.post("/api/local-presets", json={"name": "../x", "yaml": "a: 1"}).status_code == 400
+    r = client.post("/api/local-presets", json={"name": "broken", "kind": "hardware",
+                                                "yaml": "format: noblewoods.rates/1\nname: x\n"})
+    assert r.status_code == 422 and r.json()["ok"] is False
+    assert client.post("/api/local-presets", json={"name": "k", "kind": "kernel", "content": "{"}).status_code == 400
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Verification stream
+# ---------------------------------------------------------------------------------------------------------------
+
+def _events(response):
+    return [json.loads(line[len("data: "):]) for line in response.text.splitlines() if line.startswith("data: ")]
+
+
+def test_verify_streams_unavailable_without_hotspot(client):
+    if client.get("/api/health").json()["backends"]["hotspot"]:
+        pytest.skip("HotSpot is installed here")
+    r = client.post("/api/verify", json={"config_yaml": LLAMA_HBM, "backend": "hotspot"})
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/event-stream")
+    events = _events(r)
+    assert events[-1]["stage"] == "unavailable" and "docker run" in events[-1]["message"]
+
+
+def test_verify_unknown_backend_and_bad_config(client):
+    events = _events(client.post("/api/verify", json={"config_yaml": LLAMA_HBM, "backend": "magic"}))
+    assert events[-1]["stage"] == "unavailable"
+    assert client.post("/api/verify", json={"config_yaml": "nope", "backend": "hotspot"}).status_code == 400
+
+
+def test_verify_runs_when_backend_available(client, monkeypatch):
+    state = client.app.state.vlsr
+    monkeypatch.setattr(state, "_backends", {**state.backends(), "hotspot": True})
+    r = client.post("/api/verify", json={"config_yaml": LLAMA_HBM, "backend": "hotspot"})
+    events = _events(r)
+    assert events[0]["stage"] == "started" and events[-1]["stage"] == "done", events[-1]
+    assert events[-1]["result"]["headline"]["tokens_per_s"] > 0
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Hosted guardrails and static files
+# ---------------------------------------------------------------------------------------------------------------
+
+@pytest.fixture()
+def hosted(engine, monkeypatch, tmp_path):
+    app = create_app(hosted=True, engine=engine, static_dir=tmp_path)
+    with TestClient(app) as c:
+        yield c
+
+
+def test_hosted_guardrails(hosted):
+    assert hosted.get("/api/health").json()["hosted"] is True
+    assert hosted.post("/api/local-presets", json={"name": "x", "yaml": "a: 1"}).status_code == 403
+    assert hosted.get("/api/local-presets").status_code == 403
+    assert hosted.get("/api/presets").json()["local_presets"] == []
+    absolute = LLAMA_HBM.replace("llama3_2_1b", "/etc/passwd")
+    r = hosted.post("/api/evaluate", json={"config_yaml": absolute})
+    assert r.status_code == 400 and "hosted" in r.json()["error"]
+    parent = LLAMA_HBM.replace("extends: fabric_hbm", "extends: ../../secret.yaml")
+    assert hosted.post("/api/evaluate", json={"config_yaml": parent}).status_code == 400
+    local = LLAMA_HBM.replace("extends: fabric_hbm", "extends: local:mine")
+    assert hosted.post("/api/evaluate", json={"config_yaml": local}).status_code == 400
+    assert hosted.post("/api/sweep", json={"config_yaml": LLAMA_HBM, "param": "workload.batch",
+                                           "values": list(range(1, 14))}).status_code == 400
+
+
+def test_hosted_verify_points_to_docker(hosted):
+    if hosted.get("/api/health").json()["backends"]["hotspot"]:
+        pytest.skip("HotSpot is installed here")
+    events = _events(hosted.post("/api/verify", json={"config_yaml": LLAMA_HBM, "backend": "hotspot"}))
+    assert events[-1]["stage"] == "unavailable"
+    assert "hosted" in events[-1]["message"] and events[-1]["docker_command"].startswith("docker run")
+
+
+def test_hosted_request_timeout(hosted):
+    hosted.app.state.vlsr.request_timeout = 0.05
+    slow = LLAMA_HBM.replace("context: 4096", "context: 3000")
+    r = hosted.post("/api/evaluate", json={"config_yaml": slow, "include_sensitivity": False})
+    assert r.status_code == 504 and "exceeded" in r.json()["error"]
+
+
+def test_placeholder_page_without_build(client):
+    r = client.get("/")
+    assert r.status_code == 200 and "VLSR Workbench" in r.text and "npm run build" in r.text
+
+
+def test_static_frontend_served(engine, tmp_path):
+    (tmp_path / "index.html").write_text("<html><body>workbench app</body></html>")
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "assets" / "app.js").write_text("console.log(1)")
+    with TestClient(create_app(hosted=False, engine=engine, static_dir=tmp_path, presets_dir=tmp_path)) as c:
+        assert "workbench app" in c.get("/").text
+        assert "workbench app" in c.get("/some/client/route").text
+        assert c.get("/assets/app.js").text == "console.log(1)"
+        assert c.get("/api/nope").status_code == 404
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Engine helpers
+# ---------------------------------------------------------------------------------------------------------------
+
+def test_cache_key_is_order_independent():
+    a = yaml.safe_load(LLAMA_HBM)
+    b = {"workload": dict(reversed(list(a["workload"].items()))), "hardware": a["hardware"]}
+    assert ui_engine.cache_key(a, "fast") == ui_engine.cache_key(b, "fast")
+    assert ui_engine.cache_key(a, "fast") != ui_engine.cache_key(a, "full")
+
+
+def test_schematic_svg_without_floorplan():
+    svg = ui_engine.schematic_svg({"dies": [{"name": "logic", "role": "logic", "area_mm2": 400, "count": 2}],
+                                   "memory": {"hbm": {"technology": "hbm3", "attachment": "hbm_interposer",
+                                                      "instances": 2}}})
+    assert svg.startswith("<svg") and "400 mm²" in svg and "hbm3" in svg
+
+
+def test_binding_component_mapping():
+    cfg = yaml.safe_load(STARTER_SCENES[1]["config_yaml"])
+    summary = {"memory": {"hbm": {"technology": "hbm3_12high"}}}
+    row = ui_engine.binding_component("memory:hbm", summary, cfg)
+    assert row["label"] == "HBM3 pin rate" and row["category"] == "memory"
+    assert "options.weight_prefetch.speculate_gathers" in row["related_knobs"]
+    assert ui_engine.binding_component("compute:vpu:div", summary, cfg)["label"].startswith("Vector unit div")

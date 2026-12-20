@@ -158,7 +158,8 @@ def test_repository_pins_accelforge_to_the_commit_the_mapper_checks():
     assert getattr(importlib.import_module(module), function) is accelforge_available
 
     project = tomllib.loads((SCRIPTS.parent / "pyproject.toml").read_text())["project"]
-    assert offline_bundle.git_dependencies(project["dependencies"]) == [{
+    assert offline_bundle.git_dependencies(project["dependencies"]) == []
+    assert offline_bundle.git_dependencies(offline_bundle.bundled_requirements(project)) == [{
         "name": "accelforge",
         "url": ACCELFORGE_URL,
         "commit": ACCELFORGE_COMMIT,

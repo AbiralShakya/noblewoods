@@ -1,6 +1,6 @@
 # User guide
 
-Run `python -m pip install --build-constraint constraints-accelforge-build.txt .` from the repository root with Python 3.12 or newer and pip 25.3 or newer. Run `noblewoods design examples/design/hbm_decode.yaml` for a self-contained example. The examples evaluate model configuration parameters.
+Run `python -m pip install .` from the repository root with Python 3.10 to 3.13 for the core evaluator, or `python -m pip install --build-constraint constraints-accelforge-build.txt ".[mapping]"` to add AccelForge, the contraction mapper (Python 3.12+; without it the analytic mapper is used) and pip 25.3 or newer. From Python, `noblewoods.run(model, chip, batch=..., context=...)` evaluates one point; see the [README](README.md). Run `noblewoods design examples/design/hbm_decode.yaml` for a self-contained example. The examples evaluate model configuration parameters.
 
 - `noblewoods design --list` lists named reference systems and exploratory designs.
 - `noblewoods design --show fabric_hbm` shows the hardware definition for one reference.
@@ -13,4 +13,4 @@ For serving, start with the [serving examples](examples/serving/README.md). Thes
 
 Read the reported bandwidth for both installed supply and logic intake. The effective rate is bounded by each leg used by the workload. The throughput and energy figures apply to the described workload, routes and scheduling assumptions. See [serving economics](docs/SERVING_ECONOMICS.md) for latency, goodput and cost boundaries.
 
-The [AccelForge mapper](docs/backends/ACCELFORGE.md) runs the [causal attention example](examples/design/causal_attention.yaml) after `python -m pip install --build-constraint constraints-accelforge-build.txt .`.
+The [AccelForge mapper](docs/backends/ACCELFORGE.md) runs the [causal attention example](examples/design/causal_attention.yaml) after `python -m pip install --build-constraint constraints-accelforge-build.txt ".[mapping]"`.

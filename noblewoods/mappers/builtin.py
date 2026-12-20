@@ -297,7 +297,13 @@ class AnalyticMapper:
         per_pe = unit.macs_per_pe_per_cycle[op.compute_fmt]
         out_tiles = math.ceil(op.m / m) * math.ceil(op.n / n) * max(op.count, 1)
         rounds = math.ceil(out_tiles / unit.count)
-        return rounds * math.ceil(op.k / k) * (m * n * k) / (m * per_pe)
+        k_steps = math.ceil(op.k / k)
+        if getattr(unit, "split_k", False) and out_tiles < unit.count:
+            # split-K: idle units take slices of K; the slowest unit does ceil(k_steps / splits) steps. The partial
+            # sums' reduction is not charged here (it is m x n x splits accumulator words, small for GEMVs).
+            splits = min(unit.count // out_tiles, k_steps)
+            k_steps = math.ceil(k_steps / max(splits, 1))
+        return rounds * k_steps * (m * n * k) / (m * per_pe)
 
 
     @staticmethod

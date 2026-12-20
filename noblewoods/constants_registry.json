@@ -1,0 +1,565 @@
+{
+ "schema": "noblewoods.constants_registry/1",
+ "scope": "final design (2.5D, redesign + GDN engine 1,024 lanes + pipelined divider + converters), runs qc_both_b1 / qc_both_b16",
+ "statuses": [
+  "recomputed-and-matches",
+  "measured-only",
+  "asserted",
+  "known-unrealistic"
+ ],
+ "entries": [
+  {
+   "id": "link.logic_controller_to_bank.pj_per_bit",
+   "label": "on-die bus, controller to bank (full swing, repeated M8)",
+   "value": 0.4403635277146242,
+   "unit": "pJ/bit",
+   "feeds": [
+    "link:logic_controller_to_bank"
+   ],
+   "simulator_key": "hardware.links.logic_controller_to_bank.energy_pj_per_bit (input_evidence: characterized)",
+   "code": "silicon/links.py (wire_2d), evaluate.py per-op link energy",
+   "tool": "ngspice on FreePDK45 + NanGate45 repeaters (silicon.spice_gen fullswing bench)",
+   "hand": {
+    "formula": "E = (a/2) V^2 [c L + (1+gamma) C0 (n k + 1) + C_D]; per mm of M8: 50 fJ/bit/mm (hand) against 55 (ngspice)",
+    "source": "docs/scripts/check_derivations.py (A.1), docs/design/packaging_table.tex",
+    "gap_pct": -9.2,
+    "cause": "short-circuit current on 200 ps repeater input ramps"
+   },
+   "status": "recomputed-and-matches",
+   "used_in_final_design": true
+  },
+  {
+   "id": "link.hbm_attachment.pj_per_bit",
+   "label": "HBM attachment, 4 mm interposer RDL lane at 8 Gb/s",
+   "value": 0.24961443914998319,
+   "unit": "pJ/bit",
+   "feeds": [
+    "link:hbm_attachment"
+   ],
+   "simulator_key": "hardware.links.hbm_attachment.energy_pj_per_bit (attachment hbm_rdl)",
+   "code": "silicon/links.py (interposer_25d)",
+   "tool": "ngspice, lossy line (LTRA) with FasterCap RLGC, microbumps",
+   "hand": {
+    "formula": "(a/2) C_tot V^2 + driver; C_tot = 4 x 151.2 + 2 x 8.30 + 3.37 fF",
+    "value_pj_per_bit": 0.234,
+    "source": "docs/design/p4_hand.py, docs/design/RESULTS.md P4",
+    "gap_pct": -24.0,
+    "cause": "taper and driver self-load, line inductance"
+   },
+   "status": "measured-only",
+   "note": "hand differs by 24 % (above the 15 % bar)",
+   "used_in_final_design": true,
+   "status_before_memory_audit": "measured-only",
+   "memory_audit": {
+    "evidence": "0.25 pJ/bit: plausible as interposer wire energy; low if meant to cover the host PHY (0.29 pJ/bit Samsung 4 nm HBM3 PHY, JSSC 2023; 0.5 pJ/bit Intel 4, VLSID 2025); may double-count the DRAM-side driver already inside the read current.",
+    "sources": "~/noblewoods-report/trust/memory/sources.md",
+    "date": "2026-12-17"
+   }
+  },
+  {
+   "id": "memory.hbm.dram_energy",
+   "label": "HBM4 device read/write energy (per-op implied 2.1-4.3 pJ/bit)",
+   "value": null,
+   "unit": "pJ/bit (per access mix)",
+   "feeds": [
+    "memory:hbm"
+   ],
+   "simulator_key": "hardware.memory.hbm.dram_energy (IDD/IPP model), backends/ramulator_data/hbm3.json",
+   "code": "noblewoods/dram_timing.py, fabric._dram (DRAMPower-style core + I/O terms)",
+   "tool": "document: HBM3 IDD 'estimated defaults' (Ayna, H200-validated) scaled to HBM4's 32 channels",
+   "hand": null,
+   "status": "known-unrealistic",
+   "used_in_final_design": true,
+   "status_before_memory_audit": "asserted",
+   "memory_audit": {
+    "evidence": "Read 2.62 / write 1.70 pJ/bit reproduce Ayna's HBM3E static-data (all-zeros) currents exactly; H200 measurements show random data adds ~0.7-0.8 pJ/bit and total reads cost 7.05 pJ/bit (5.1-5.9 active); Ayna projects HBM4 at 6.24-6.73 pJ/bit. Low by about 2x for real data (trust/memory/sources.md).",
+    "sources": "~/noblewoods-report/trust/memory/sources.md",
+    "date": "2026-12-17"
+   }
+  },
+  {
+   "id": "memory.hbm.standby_refresh_w",
+   "label": "HBM4 standby (precharge, no power-down) + refresh, 2 stacks",
+   "value": 21.592,
+   "unit": "W",
+   "feeds": [
+    "static"
+   ],
+   "simulator_key": "memory.hbm.dram_energy.standby_w_per_instance (9.926 W), refresh_w_per_instance (0.870 W)",
+   "code": "evaluate.py _board_static_power",
+   "tool": "document: HBM3 IDD2N per pseudo-channel scaled to HBM4",
+   "hand": null,
+   "status": "asserted",
+   "note": "precharge standby with no power-down: an upper estimate (docs/ASSUMPTIONS.md)",
+   "used_in_final_design": true,
+   "status_before_memory_audit": "asserted",
+   "memory_audit": {
+    "evidence": "9.93 W/stack standby = 141 mA x 1.1 V x 64 pseudo-channels (Ayna HBM3E IDD2N scaled); measured H200 memory idle 5.8-7.7 W/stack incl. refresh; Ayna HBM4 projections 5.9-11.8 W/stack. Plausible, mid-to-high; charged with no power-down or self-refresh unless logic.memory_power_states is on. Refresh 0.87 W/stack plausible at HBM4 tRFC 450-490 ns. No public IDD2P/IDD6 for HBM3/3E/4.",
+    "sources": "~/noblewoods-report/trust/memory/sources.md",
+    "date": "2026-12-17"
+   }
+  },
+  {
+   "id": "memory_controller.hbm.dynamic",
+   "label": "HBM controller pipeline, per byte",
+   "value": null,
+   "unit": "pJ/bit (implied 0.03-1.6)",
+   "feeds": [
+    "memory_controller:hbm"
+   ],
+   "simulator_key": "hardware.controller_routes.logic.controller_pipeline",
+   "code": "evaluate.py per-op controller energy",
+   "tool": "analytic controller model",
+   "hand": null,
+   "status": "asserted",
+   "used_in_final_design": true,
+   "status_before_memory_audit": "asserted",
+   "memory_audit": {
+    "evidence": "No public controller dynamic energy per access; unverified.",
+    "sources": "~/noblewoods-report/trust/memory/sources.md",
+    "date": "2026-12-17"
+   }
+  },
+  {
+   "id": "memory_controller.hbm.standby_w",
+   "label": "HBM controllers standby + leakage",
+   "value": 3.277,
+   "unit": "W",
+   "feeds": [
+    "static"
+   ],
+   "simulator_key": "controller_pipeline.standby_w (3.095 W) + 2 x 0.091 W leakage",
+   "code": "evaluate.py _board_static_power",
+   "tool": "analytic controller model",
+   "hand": null,
+   "status": "asserted",
+   "used_in_final_design": true,
+   "status_before_memory_audit": "asserted",
+   "memory_audit": {
+    "evidence": "1.55 W/stack controller standby cannot be checked: Synopsys/Cadence/Rambus publish no PHY or controller power; bound ~1-2.5 W idle (20-30 % of PHY power at full bandwidth). Order of magnitude plausible.",
+    "sources": "~/noblewoods-report/trust/memory/sources.md",
+    "date": "2026-12-17"
+   }
+  },
+  {
+   "id": "compute.mxu.energy_pj_per_mac",
+   "label": "array MAC energy (int8 / bf16) and weight load per PE",
+   "value": {
+    "int8": 1.1503291366111141,
+    "bf16": 7.993747077936446,
+    "weight_load_int8": 0.7444835636898446,
+    "weight_load_bf16": 7.314929009275679
+   },
+   "unit": "pJ",
+   "feeds": [
+    "compute:mxu"
+   ],
+   "simulator_key": "hardware.compute.mxu.energy_pj_per_mac.*, weight_load_pj_per_pe.*",
+   "code": "backends/mesh_assembly.py from data/openroad/nangate45_gemmini_blocks.json",
+   "tool": "routed Gemmini 8x8 blocks (OpenROAD, NanGate45 typical), delay-annotated power on recorded operands",
+   "hand": null,
+   "status": "measured-only",
+   "used_in_final_design": true
+  },
+  {
+   "id": "compute.mxu.idle_clock_pj_per_cycle",
+   "label": "array idle clock capture per array (int8 64x64 + bf16 64x32)",
+   "value": {
+    "int8": 3459.5,
+    "bf16": 7435.6,
+    "per_array": 10895.1,
+    "nominal_w": 27.778146959999997
+   },
+   "unit": "pJ/cycle",
+   "feeds": [
+    "clock:mxu"
+   ],
+   "simulator_key": "logic.powered_idle_w[mxu] = arrays x f_GHz/1000 x sum idle_pj_per_cycle",
+   "code": "noblewoods/logic.py logic_profile; evaluate.py step_clock_w (charged for the whole step)",
+   "tool": "routed Gemmini blocks' measured idle + analytic top tree (backends/mesh_assembly.py)",
+   "hand": {
+    "formula": "flops x ngspice DFF_X1 clock energy + tree wire C V^2",
+    "source": "chapters/ch3-noble-woods.md (Ch. 4.3)",
+    "gap_pct": -4.2,
+    "cause": "clock buffers"
+   },
+   "status": "known-unrealistic",
+   "note": "hand within 4.2 %, but the run charges it every cycle of the step: the array clock is never gated, which no current design ships",
+   "used_in_final_design": true
+  },
+  {
+   "id": "compute.mxu.leakage_w",
+   "label": "array leakage (8 arrays, nominal 25 C)",
+   "value": 4.104807208624862,
+   "unit": "W",
+   "feeds": [
+    "static"
+   ],
+   "simulator_key": "hardware.compute.mxu.leakage_w; thermal_detail.leakage_w_per_rank['static:compute:mxu'] at the solved junction",
+   "code": "evaluate.py _board_static_power, thermal.py leakage_laws (HotSpot fixed point)",
+   "tool": "routed blocks' idle leakage (NanGate45 typical) + FreePDK45 INV/DFF leakage-temperature law (ngspice)",
+   "hand": null,
+   "status": "measured-only",
+   "used_in_final_design": true
+  },
+  {
+   "id": "compute.vpu.energy_pj_per_vector_op",
+   "label": "vector lane op energies (fma 24.8, add 22.1, div 79.5, exp 143.8 pJ, ...)",
+   "value": {
+    "fma": 24.758964730000002,
+    "add": 22.13874903,
+    "mul": 22.85352813,
+    "max": 9.918917330000001,
+    "int_to_float": 7.2344734299999995,
+    "float_to_int": 9.339132829999999,
+    "bf16_to_float": 3.412,
+    "float_to_bf16": 3.412,
+    "compare": 8.337826730000002,
+    "int_add": 1.551117439999997,
+    "int_mul": 3.3511544099999977,
+    "int_max": 7.136272229999998,
+    "select": 7.350943129999999,
+    "int4_to_float": 3.8040401399999997,
+    "int8_to_float": 3.412,
+    "float_to_int8": 3.412,
+    "predicate": -0.0004486999999997465,
+    "int_compare": 5.551335629999999,
+    "int_min": 6.81436203,
+    "int_shift_left": 5.465415989999999,
+    "float_to_int_nearest_away": 9.294839729999998,
+    "sub": 14.923332529999998,
+    "int_and": 6.884038729999995,
+    "int_sub": 6.2257317300000015,
+    "fmsub": 25.23221503,
+    "div": 79.517,
+    "sqrt": 126.80995059809526,
+    "reduce": 22.13874903,
+    "exp": 143.82830159133587
+   },
+   "unit": "pJ/op",
+   "feeds": [
+    "compute:vpu"
+   ],
+   "simulator_key": "hardware.compute.vpu.energy_pj_per_vector_op.*",
+   "code": "evaluate.py per-op vector energy",
+   "tool": "routed CVFPU/FPnew and Ara blocks, NanGate45 TypTyp detailed route",
+   "hand": null,
+   "status": "measured-only",
+   "used_in_final_design": true
+  },
+  {
+   "id": "compute.vpu.idle_clock_w",
+   "label": "vector bank clocks",
+   "value": 0.832,
+   "unit": "W",
+   "feeds": [
+    "clock:vpu"
+   ],
+   "simulator_key": "logic.powered_idle_w[vpu]",
+   "code": "noblewoods/logic.py",
+   "tool": "routed blocks' idle capture",
+   "hand": null,
+   "status": "measured-only",
+   "used_in_final_design": true
+  },
+  {
+   "id": "compute.vpu.leakage_w",
+   "label": "vector banks + divider + converters + engine leakage",
+   "value": 0.25115574702758403,
+   "unit": "W",
+   "feeds": [
+    "static"
+   ],
+   "simulator_key": "hardware.compute.vpu.leakage_w",
+   "code": "evaluate.py _board_static_power",
+   "tool": "routed blocks' idle leakage",
+   "hand": null,
+   "status": "measured-only",
+   "used_in_final_design": true
+  },
+  {
+   "id": "vpu.pipelined_divider",
+   "label": "pipelined Newton-Raphson divider (64 units)",
+   "value": 79.517,
+   "unit": "pJ/divide",
+   "feeds": [
+    "compute:vpu"
+   ],
+   "simulator_key": "hardware.logic.vector_circuits.pipelined_divider.energy_pj",
+   "code": "evaluate.py vector circuits",
+   "tool": "routed NanGate45 divider (qwen4_circuits/div), SDF power on real operands",
+   "hand": {
+    "formula": "multipliers alpha C V^2",
+    "value": 30.0,
+    "source": "qwen4_circuits/RESULTS.md",
+    "gap_pct": 196,
+    "cause": "multiplier glitching 2.56x; nets 1.6x the assumed 3 fF"
+   },
+   "status": "measured-only",
+   "note": "the run reads 79.5 pJ; the SDF-annotated measurement is 88.8 pJ (+12 %)",
+   "used_in_final_design": true
+  },
+  {
+   "id": "vpu.port_converters",
+   "label": "operand-port format converters (128)",
+   "value": 3.412,
+   "unit": "pJ/conversion",
+   "feeds": [
+    "compute:vpu"
+   ],
+   "simulator_key": "hardware.logic.vector_circuits.port_converters.energy_pj",
+   "code": "evaluate.py vector circuits",
+   "tool": "routed NanGate45 converter, SDF power",
+   "hand": {
+    "value": 1.5,
+    "gap_pct": 127,
+    "cause": "flops dominate"
+   },
+   "status": "measured-only",
+   "note": "the run reads 3.41 pJ; the SDF-annotated measurement is 5.91 pJ",
+   "used_in_final_design": true
+  },
+  {
+   "id": "memory.sram.pj_per_bit",
+   "label": "shared SRAM read / write",
+   "value": {
+    "read": 0.40562068978300303,
+    "write": 0.42794306221952644
+   },
+   "unit": "pJ/bit",
+   "feeds": [
+    "memory:sram"
+   ],
+   "simulator_key": "hardware.memory.sram.energy_pj_per_bit",
+   "code": "evaluate.py per-op SRAM",
+   "tool": "OpenRAM FreePDK45 macros (structural SPICE)",
+   "hand": null,
+   "status": "measured-only",
+   "used_in_final_design": true
+  },
+  {
+   "id": "memory.local.pj_per_bit",
+   "label": "local SRAM read / write",
+   "value": {
+    "read": 0.22021685518053422,
+    "write": 0.24253922761705762
+   },
+   "unit": "pJ/bit",
+   "feeds": [
+    "memory:local"
+   ],
+   "simulator_key": "hardware.memory.local.energy_pj_per_bit",
+   "code": "evaluate.py per-op SRAM",
+   "tool": "OpenRAM FreePDK45 macros",
+   "hand": null,
+   "status": "measured-only",
+   "used_in_final_design": true
+  },
+  {
+   "id": "memory.sram_local.leakage",
+   "label": "SRAM leakage, 16 MiB shared + 2 MiB local (11.9 nW per bit at 40 C)",
+   "value": {
+    "sram_w_nominal": 1.480985226885301,
+    "local_w_nominal": 0.18512315336066262,
+    "nw_per_bit_at_tj": 11.882439194380487
+   },
+   "unit": "W",
+   "feeds": [
+    "static"
+   ],
+   "simulator_key": "hardware.memory.{sram,local}.leakage_w; thermal_detail.leakage_w_per_rank",
+   "code": "evaluate.py _board_static_power; physical/openram/leakage.py",
+   "tool": "OpenRAM FreePDK45 structural-idle SPICE, VTL cells",
+   "hand": null,
+   "status": "known-unrealistic",
+   "note": "11.9 nW/bit is a low-threshold research card; published 40 nm low-leakage bitcells are 1.5-1.9 pW/bit and HP cells ~0.01-1 nW/bit",
+   "used_in_final_design": true
+  },
+  {
+   "id": "pdn.grid_loss",
+   "label": "on-die power-grid loss (dynamic and standby)",
+   "value": 8.215694975287168e-05,
+   "unit": "ohm",
+   "feeds": [
+    "grid_loss:logic",
+    "static:grid_loss:logic"
+   ],
+   "simulator_key": "data/derivations/pdn.json (grid loss at the reference tile load)",
+   "code": "evaluate.py pdn grid loss",
+   "tool": "analytic grid derivation (noblewoods/derivations)",
+   "hand": null,
+   "status": "asserted",
+   "used_in_final_design": true
+  },
+  {
+   "used_in_final_design": false,
+   "id": "link.bond_9um_5vesd",
+   "label": "hybrid bond 9 um, 5 V ESD, flop drives pad",
+   "value": 3.75,
+   "unit": "fJ/bit",
+   "tool": "ngspice (examples/design/scripts/pf_bond.py)",
+   "hand": {
+    "formula": "(a/2) V^2 (C_pad + 2 C_ESD)",
+    "value": 3.25,
+    "gap_pct": -13.5,
+    "source": "check_derivations.py A.3",
+    "cause": "flop output-stage short circuit"
+   },
+   "status": "recomputed-and-matches",
+   "feeds": [],
+   "simulator_key": null,
+   "code": null
+  },
+  {
+   "used_in_final_design": false,
+   "id": "link.microbump_40_55um",
+   "label": "microbump 40 / 55 um, no ESD",
+   "value": {
+    "um40": 2.57,
+    "um55": 3.01
+   },
+   "unit": "fJ/bit",
+   "tool": "ngspice (ppa_levers packaging)",
+   "hand": {
+    "value": {
+     "um40": 2.27,
+     "um55": 2.64
+    },
+    "gap_pct": -12
+   },
+   "status": "recomputed-and-matches",
+   "feeds": [],
+   "simulator_key": null,
+   "code": null
+  },
+  {
+   "used_in_final_design": false,
+   "id": "link.lowswing_2hop_300mV",
+   "label": "shielded low-swing bus, 2 hops, 4x TX, 300 mV",
+   "value": 305,
+   "unit": "fJ/bit",
+   "tool": "ngspice (docs/scripts/vr_lowswing_design.py)",
+   "hand": {
+    "value": 291,
+    "gap_pct": -4.6,
+    "source": "check_derivations.py A.2",
+    "cause": "latches and pre-drivers omitted"
+   },
+   "status": "recomputed-and-matches",
+   "feeds": [],
+   "simulator_key": null,
+   "code": null
+  },
+  {
+   "used_in_final_design": false,
+   "id": "link.fullswing_bus_resized",
+   "label": "14.49 mm full-swing bus, n 10 k 3.5",
+   "value": 799,
+   "unit": "fJ/bit",
+   "tool": "ngspice",
+   "hand": {
+    "value": 725.5,
+    "gap_pct": -9.2,
+    "source": "check_derivations.py A.1"
+   },
+   "status": "recomputed-and-matches",
+   "feeds": [],
+   "simulator_key": null,
+   "code": null
+  },
+  {
+   "used_in_final_design": false,
+   "id": "lever.clock_gate",
+   "label": "CLKGATETST_X1 per PE: cost per gated cycle",
+   "value": 5.3,
+   "unit": "fJ",
+   "tool": "ngspice (vr_clockgate.py)",
+   "hand": {
+    "value": 12.1,
+    "gap_pct": -56
+   },
+   "status": "measured-only",
+   "note": "lever, not in the ungated final run",
+   "feeds": [],
+   "simulator_key": null,
+   "code": null
+  },
+  {
+   "used_in_final_design": false,
+   "id": "lever.power_gate_header",
+   "label": "VTL PMOS header, 20 ns ramp: wake energy and break-even",
+   "value": {
+    "e_wake_nj": 8.51,
+    "breakeven_cycles": 104
+   },
+   "tool": "ngspice (docs/design/power_gate.py)",
+   "hand": {
+    "value": {
+     "breakeven_cycles": 71
+    },
+    "gap_pct": 47
+   },
+   "status": "measured-only",
+   "note": "lever, not in the ungated final run",
+   "unit": "",
+   "feeds": [],
+   "simulator_key": null,
+   "code": null
+  }
+ ],
+ "component_constants": {
+  "memory:hbm": [
+   "memory.hbm.dram_energy"
+  ],
+  "memory_controller:hbm": [
+   "memory_controller.hbm.dynamic"
+  ],
+  "link:logic_controller_to_bank": [
+   "link.logic_controller_to_bank.pj_per_bit"
+  ],
+  "link:hbm_attachment": [
+   "link.hbm_attachment.pj_per_bit"
+  ],
+  "compute:mxu": [
+   "compute.mxu.energy_pj_per_mac"
+  ],
+  "compute:vpu": [
+   "compute.vpu.energy_pj_per_vector_op",
+   "vpu.pipelined_divider",
+   "vpu.port_converters"
+  ],
+  "memory:sram": [
+   "memory.sram.pj_per_bit"
+  ],
+  "memory:local": [
+   "memory.local.pj_per_bit"
+  ],
+  "clock:mxu": [
+   "compute.mxu.idle_clock_pj_per_cycle"
+  ],
+  "clock:vpu": [
+   "compute.vpu.idle_clock_w"
+  ],
+  "grid_loss:logic": [
+   "pdn.grid_loss"
+  ],
+  "static:grid_loss:logic": [
+   "pdn.grid_loss"
+  ],
+  "static": [
+   "memory.hbm.standby_refresh_w",
+   "memory_controller.hbm.standby_w",
+   "compute.mxu.leakage_w",
+   "compute.vpu.leakage_w",
+   "memory.sram_local.leakage"
+  ]
+ },
+ "static_split_w": {
+  "memory.hbm.standby_refresh_w": 21.592,
+  "memory_controller.hbm.standby_w": 3.277,
+  "compute.mxu.leakage_w": 5.114303547180168,
+  "compute.vpu.leakage_w": 0.311045739953279,
+  "memory.sram_local.leakage": 1.7926659525713322
+ },
+ "static_split_source": "docs/design/data/diag_diag_both_b16.json thermal_detail.leakage_w_per_rank + HBM and controller standby (docs/design/RESULTS.md section 1)"
+}

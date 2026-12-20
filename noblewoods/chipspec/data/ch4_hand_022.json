@@ -1,0 +1,102 @@
+{
+ "fold": {
+  "load_cycles": 64,
+  "fill_int8": 126,
+  "fill_bf16": 224,
+  "cycles_per_fold_b1": 191,
+  "ns_per_fold_b1": 599.358,
+  "useful_fraction_b1": 0.005235602094240838,
+  "weights_per_fold": 4096,
+  "effective_bytes_per_cycle_per_array": 21.445026178010473,
+  "effective_gbps_8_arrays": 54.671832193780695,
+  "shift_chain_port_gbps_8_arrays": 163.16124920331424
+ },
+ "lm_head": {
+  "folds": 124160,
+  "per_array": 15520.0,
+  "ms": 9.302036159999998
+ },
+ "all_int8_ideal_ms": 60.76255114746093,
+ "clock": {
+  "block_idle_pj": {
+   "bf16": 231.3024507,
+   "int8": 53.79911439
+  },
+  "blocks_per_mesh": {
+   "int8": 64,
+   "bf16": 32
+  },
+  "blocks_only_pj": {
+   "int8": 3443.14332096,
+   "bf16": 7401.6784224
+  },
+  "mesh_pj": {
+   "int8": 3459.508125250256,
+   "bf16": 7435.590564708435
+  },
+  "p_w": {
+   "int8": 8.819651052263241,
+   "bf16": 18.956253829721952
+  },
+  "p_total_w": 27.77590488198519
+ },
+ "hbm": {
+  "read_pj_per_bit": 2.6178710937500003,
+  "write_pj_per_bit": 1.69833984375,
+  "idd2n_mw_per_pc": 155.10000000000002,
+  "pseudochannels": 64,
+  "standby_w_per_stack": 9.926400000000001,
+  "refresh_pj_per_page": 566.671875,
+  "refresh_w_per_stack": 0.8912977919999999,
+  "leak_w_per_stack": 10.817697792,
+  "leak_w_4_stacks": 43.270791168,
+  "simulator_w": 43.187232
+ },
+ "static_hand_w": {
+  "hbm": 43.270791168,
+  "hbm_controller_standby": 6.190698535378791,
+  "mxu_leakage": 4.104807208624862,
+  "vpu_leakage": 0.02100264,
+  "sram_leakage": 1.480985226885301,
+  "local_leakage": 0.18512315336066262,
+  "lane_leakage": 0.04444720937205644,
+  "total": 55.297855141621675
+ },
+ "broadcast": {
+  "mesh_side_um": {
+   "int8": [
+    3271.16,
+    3263.4
+   ],
+   "bf16": [
+    4668.08,
+    9345
+   ]
+  },
+  "wire_pj_per_weight": {
+   "int8": 0.6199480980000001,
+   "bf16": 6.994562421000001
+  },
+  "write_pj_per_weight": {
+   "int8": 0.7444835636898446,
+   "bf16": 7.314929009275679
+  },
+  "shift_chain_pj_per_weight": {
+   "int8": 7.970269804150047,
+   "bf16": 20.503461649643384
+  },
+  "area_mm2_per_array": {
+   "4": 0.125304832,
+   "16": 0.13513523200000002
+  },
+  "tracks_um_int8_16rows": 2293.76,
+  "int8_mesh_width_um": 3271.16,
+  "unrepeated_delay_ps_bf16": 7095.2649586874995,
+  "unrepeated_delay_ps_int8": 865.2679648011
+ },
+ "accumulator": {
+  "area_mm2_per_array": 0.017977344,
+  "add_pj": 1.551117439999997,
+  "clock_w_per_array": 0.004604410452517528
+ }
+}

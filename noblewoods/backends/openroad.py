@@ -7,6 +7,7 @@ from pathlib import Path
 from statistics import mean
 
 from noblewoods._resources import resource_path
+from noblewoods.techpack import data_file
 
 DATA = "nangate45_gemmini_characterization.json"
 BLOCKS = "nangate45_gemmini_blocks.json"
@@ -34,7 +35,7 @@ def _load(platform="nangate45", data_dir=None):
         return table
     if platform != "nangate45":
         raise ValueError(f"{platform}: select the routed compute evidence for this process")
-    path = resource_path("data", "openroad", DATA)
+    path = data_file("openroad.gemmini_characterization")
     try:
         table = json.loads(path.read_text())
         if table["schema_version"] != 1 or table["platform"] != "nangate45" or not table["meshes"]:
@@ -182,10 +183,14 @@ def matrix_catalog():
         raise ValueError(f"logic.matrix_rows: invalid Gemmini mesh record in data/openroad/{DATA}: {error}") from None
 
 
-@lru_cache
 def block_library():
-    """Routed Gemmini blocks that meshes are assembled from at evaluation time."""
-    path = resource_path("data", "openroad", BLOCKS)
+    """Routed Gemmini blocks that meshes are assembled from at evaluation time (the active process pack's file)."""
+    return _block_library(str(data_file("openroad.gemmini_blocks")))
+
+
+@lru_cache
+def _block_library(path_str):
+    path = Path(path_str)
     try:
         table = json.loads(path.read_text())
         if table["schema_version"] != 1 or table["platform"] != "nangate45" or not isinstance(table["blocks"], list):

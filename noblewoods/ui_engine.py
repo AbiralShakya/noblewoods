@@ -1,0 +1,1157 @@
+"""Evaluation engine behind the workbench server (``noblewoods.ui_server``).
+
+A workbench configuration is a design YAML (``hardware:`` + ``workload:`` + optional ``options:``), the same file
+``noblewoods design`` reads, with two conveniences: ``workload.model`` may name one of the bundled models by id
+(``qwen3_8b``), and ``hardware.extends`` may name a saved local preset (``local:<name>``).
+
+Every evaluation runs the real evaluator (:func:`noblewoods.design.evaluate_config`) in a pool of worker processes,
+so a slow point never blocks the server and a sweep runs in parallel. Results are cached in memory, keyed by the
+SHA-256 of the resolved YAML and the thermal mode. ``thermal_mode="fast"`` takes the power-density screen (the
+evaluator's behaviour with ``NOBLEWOODS_DEFAULT_THERMAL_MODEL=none``) inside the worker only; ``"full"`` keeps the
+default thermal model (HotSpot where it is installed).
+"""
+from __future__ import annotations
+
+import concurrent.futures as cf
+import copy
+import hashlib
+import json
+import math
+import multiprocessing
+import os
+import re
+import tempfile
+import threading
+import time
+from collections import OrderedDict
+from pathlib import Path
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+
+import yaml
+
+from noblewoods._resources import resource_path
+
+THERMAL_MODES = ("fast", "full")
+DEFAULT_WORKLOAD = {"phase": "decode", "batch": 1, "context": 4096}
+
+# Bundled models a configuration may name by id. Paths are relative to the resource root (source checkout or the
+# installed package's data), so the default scenes need no network.
+MODELS: Tuple[Dict[str, Any], ...] = (
+    {"id": "qwen3_8b", "name": "Qwen3-8B", "path": "tests/fixtures/hf_configs/qwen3_8b", "params_b": 8.2,
+     "is_moe": False},
+    {"id": "qwen4_35b_a3b", "name": "Qwen4-35B-A3B (MoE)", "path": "tests/fixtures/hf_configs/qwen4_35b_a3b",
+     "params_b": 35.0, "is_moe": True},
+    {"id": "llama3_2_1b", "name": "Llama-3.2-1B", "path": "examples/models/Llama-3.2-1B.config.json",
+     "params_b": 1.24, "is_moe": False},
+)
+MODEL_IDS = {m["id"]: m for m in MODELS}
+
+# Knobs the workbench explains. Labels are what the interface shows; paths are YAML paths in the design file.
+KNOB_LABELS = {
+    "hardware.extends": "Hardware preset",
+    "workload.model": "Model",
+    "workload.phase": "Phase",
+    "workload.batch": "Batch size",
+    "workload.context": "Context length",
+    "workload.parallelism.tp": "Tensor parallel ranks",
+    "workload.parallelism.pp": "Pipeline stages",
+    "workload.precision.weights": "Weight precision",
+    "workload.precision.kv_cache": "KV-cache precision",
+    "hardware.logic.array_count": "Matrix arrays per die",
+    "hardware.logic.matrix_rows": "Matrix array rows",
+    "hardware.logic.fold_pipelining": "Array fold pipelining",
+    "hardware.logic.weight_load_mode": "Weight load mode",
+    "hardware.logic.weight_load_rows_per_cycle": "Weight load rows per cycle",
+    "hardware.logic.partial_sum_unit": "Partial-sum unit",
+    "hardware.logic.vector_banks_per_array": "Vector banks per array",
+    "hardware.logic.split_reduction": "Split reduction",
+    "options.weight_prefetch": "Weight prefetch",
+    "options.weight_prefetch.speculate_gathers": "Speculative expert prefetch",
+    "options.weight_prefetch.hit_rate": "Prefetch hit rate",
+    "options.weight_prefetch.speculation": "Speculation mode",
+    "options.weight_prefetch.staging_bytes": "Prefetch staging bytes",
+}
+LOGIC_KNOBS = ("fold_pipelining", "weight_load_mode", "weight_load_rows_per_cycle", "partial_sum_unit",
+               "vector_banks_per_array", "split_reduction")
+LOGIC_DEFAULTS = {"fold_pipelining": "none", "weight_load_mode": "shift_chain", "weight_load_rows_per_cycle": 1,
+                  "partial_sum_unit": "vpu", "vector_banks_per_array": 1, "split_reduction": False}
+LOGIC_OPTIONS = {"fold_pipelining": ["none", "double_buffered", "pipelined"],
+                 "weight_load_mode": ["shift_chain", "broadcast"],
+                 "weight_load_rows_per_cycle": [1, 2, 4, 8, 16],
+                 "partial_sum_unit": ["vpu", "accumulator"],
+                 "vector_banks_per_array": [1, 2, 4],
+                 "split_reduction": [False, True]}
+PREFETCH_KNOBS = ("options.weight_prefetch.speculate_gathers", "options.weight_prefetch.hit_rate",
+                  "options.weight_prefetch.speculation")
+POWERS_OF_TWO = [1, 2, 4, 8, 16, 32, 64]
+CONTEXTS = [512, 1024, 2048, 4096, 8192, 16384, 32768]
+
+# Cost-per-token basis: installed hardware cost over a three-year straight-line life at full utilization, plus
+# electricity at USD 0.10 per kWh. An estimate for comparison between designs, not a price.
+AMORTIZATION_S = 3 * 365 * 86400
+USD_PER_KWH = 0.10
+
+
+class ConfigError(ValueError):
+    """A configuration the workbench cannot evaluate as written (bad YAML, unknown model, refused path)."""
+
+
+# ----------------------------------------------------------------------------------------------------------------
+# Presets and models
+# ----------------------------------------------------------------------------------------------------------------
+
+def repo_root() -> Path:
+    return resource_path()
+
+
+def model_path(model_id: str) -> Path:
+    return resource_path(MODEL_IDS[model_id]["path"])
+
+
+def model_list() -> List[Dict[str, Any]]:
+    return [{**m, "path": m["path"]} for m in MODELS if model_path(m["id"]).exists()]
+
+
+_PRESET_NAMES = {
+    "fabric_hbm": "HBM3 Fabric (45 nm)",
+    "fabric_direct_dram": "Direct-Bonded DRAM Fabric (45 nm)",
+    "fabric_sram_mesh": "SRAM Mesh Fabric (45 nm)",
+    "fabric_wafer_sram": "Wafer-Scale SRAM Fabric (45 nm)",
+    "fabric_hbm_hybrid_cache": "HBM3 + Hybrid Cache Fabric (45 nm)",
+    "fabric_hbm_in_package": "In-Package HBM Fabric (45 nm)",
+    "fabric_speculative": "Speculative-Decode Fabric (45 nm)",
+    "fabric_edge": "Edge Fabric (45 nm)",
+    "nvidia_a100_sxm4_80gb": "NVIDIA A100 SXM4 80GB",
+    "nvidia_h100_sxm": "NVIDIA H100 SXM",
+    "nvidia_b200": "NVIDIA B200",
+    "amd_mi300x": "AMD Instinct MI300X",
+    "aws_trainium2": "AWS Trainium2",
+    "cerebras_wse3": "Cerebras WSE-3",
+    "google_tpu_v4": "Google TPU v4",
+    "google_tpu_v5e": "Google TPU v5e",
+    "google_tpu_v5p": "Google TPU v5p",
+    "google_tpu_v6e": "Google TPU v6e",
+    "groq_tsp": "Groq TSP",
+    "intel_gaudi3": "Intel Gaudi 3",
+    "tenstorrent_blackhole_p150": "Tenstorrent Blackhole p150",
+    "tenstorrent_wormhole_n150": "Tenstorrent Wormhole n150",
+}
+
+
+def _summary_of(path: Path) -> str:
+    """First sentence of a preset's own description (its ``source`` field or its leading comment)."""
+    text = path.read_text(encoding="utf-8", errors="replace")
+    try:
+        data = yaml.safe_load(text) or {}
+    except yaml.YAMLError:
+        data = {}
+    summary = ""
+    if isinstance(data, dict):
+        source = data.get("source")
+        if isinstance(source, str):
+            summary = source
+    if not summary:
+        comments = [line.lstrip("# ").strip() for line in text.splitlines()[:6] if line.startswith("#")]
+        summary = " ".join(c for c in comments if c)
+    summary = re.sub(r"\s+", " ", summary).strip()
+    first = re.split(r"(?<=[.;])\s", summary, maxsplit=1)[0]
+    return first[:240]
+
+
+def hardware_presets() -> List[Dict[str, Any]]:
+    root = Path(__file__).resolve().parent / "presets" / "hw"
+    rows = []
+    for path in sorted(root.rglob("*.yaml")):
+        name = path.stem
+        category = "fabric" if name.startswith("fabric_") else "real"
+        rows.append({"id": name, "name": _PRESET_NAMES.get(name, name.replace("_", " ")), "category": category,
+                     "summary": _summary_of(path)})
+    rows.sort(key=lambda r: (r["category"] != "fabric", r["id"] != "fabric_hbm", r["name"]))
+    return rows
+
+
+def preset_ids() -> set:
+    return {p["id"] for p in hardware_presets()}
+
+
+# ----------------------------------------------------------------------------------------------------------------
+# Configuration handling
+# ----------------------------------------------------------------------------------------------------------------
+
+def parse_config(text: str) -> Dict[str, Any]:
+    if not isinstance(text, str) or not text.strip():
+        raise ConfigError("config_yaml is empty")
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError as error:
+        raise ConfigError(f"config_yaml is not valid YAML: {error}") from error
+    if not isinstance(data, dict):
+        raise ConfigError("config_yaml must be a mapping with hardware: and workload: sections")
+    if "hardware" not in data:
+        raise ConfigError("config_yaml needs a hardware: section (e.g. hardware: {extends: fabric_hbm})")
+    if "workload" not in data or not isinstance(data["workload"], dict):
+        raise ConfigError("config_yaml needs a workload: mapping (model, phase, batch, context)")
+    if "model" not in data["workload"]:
+        raise ConfigError("workload.model is required (a bundled model id such as qwen3_8b, or a config path)")
+    return data
+
+
+def dump_yaml(data: Mapping[str, Any]) -> str:
+    return yaml.safe_dump(_plain(data), sort_keys=False, allow_unicode=True, default_flow_style=False)
+
+
+def _plain(value):
+    if isinstance(value, Mapping):
+        return {str(k): _plain(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_plain(v) for v in value]
+    return value
+
+
+def resolve(config: Mapping[str, Any]) -> Tuple[Dict[str, Any], List[str]]:
+    """The configuration with workbench defaults filled in, and a list of the fields that were filled."""
+    resolved = copy.deepcopy(dict(config))
+    if isinstance(resolved["hardware"], str):
+        resolved["hardware"] = {"extends": resolved["hardware"]}
+    workload = resolved["workload"]
+    filled = []
+    for key, value in DEFAULT_WORKLOAD.items():
+        if key not in workload:
+            workload[key] = value
+            filled.append(f"workload.{key}")
+    return resolved, filled
+
+
+def get_path(data: Mapping[str, Any], path: str, default=None):
+    node: Any = data
+    for part in path.split("."):
+        if isinstance(node, Mapping) and part in node:
+            node = node[part]
+        else:
+            return default
+    return node
+
+
+def set_path(data: Dict[str, Any], path: str, value) -> Dict[str, Any]:
+    parts = path.split(".")
+    node = data
+    for part in parts[:-1]:
+        if isinstance(node.get(part), str) and part == "hardware":
+            node[part] = {"extends": node[part]}
+        if not isinstance(node.get(part), dict):
+            node[part] = {} if node.get(part) in (None, True) else node[part]
+            if not isinstance(node[part], dict):
+                raise ConfigError(f"cannot set {path}: {part} is not a mapping")
+        node = node[part]
+    if value is None:
+        node.pop(parts[-1], None)
+    else:
+        node[parts[-1]] = value
+    return data
+
+
+def with_value(config: Mapping[str, Any], path: str, value) -> Dict[str, Any]:
+    out = copy.deepcopy(dict(config))
+    if path == "hardware.extends" and isinstance(out.get("hardware"), dict):
+        hw = out["hardware"]
+        out["hardware"] = {**hw, "extends": value}
+        return out
+    return set_path(out, path, value)
+
+
+def flatten(data: Any, prefix: str = "") -> Dict[str, Any]:
+    out: Dict[str, Any] = {}
+    if isinstance(data, Mapping):
+        for key, value in data.items():
+            path = f"{prefix}.{key}" if prefix else str(key)
+            if isinstance(value, Mapping) and value:
+                out.update(flatten(value, path))
+            else:
+                out[path] = value
+    else:
+        out[prefix] = data
+    return out
+
+
+def diff_lines(before: Mapping[str, Any], after: Mapping[str, Any]) -> List[str]:
+    a, b = flatten(before), flatten(after)
+    lines = []
+    for path in sorted(set(a) | set(b)):
+        if path in a and path not in b:
+            lines.append(f"- {path}: {_fmt(a[path])}")
+        elif path in b and path not in a:
+            lines.append(f"+ {path}: {_fmt(b[path])}")
+        elif a[path] != b[path]:
+            lines.append(f"- {path}: {_fmt(a[path])}")
+            lines.append(f"+ {path}: {_fmt(b[path])}")
+    return lines
+
+
+def _fmt(value) -> str:
+    if isinstance(value, (dict, list)):
+        return yaml.safe_dump(_plain(value), default_flow_style=True).strip()
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value)
+
+
+def cache_key(resolved: Any, thermal_mode: str) -> str:
+    """SHA-256 of the resolved configuration (canonical form, so key order does not matter) and the thermal mode."""
+    data = yaml.safe_load(resolved) if isinstance(resolved, str) else resolved
+    canonical = json.dumps(_plain(data), sort_keys=True, separators=(",", ":"), default=str)
+    return hashlib.sha256(f"{canonical}\n--thermal:{thermal_mode}".encode()).hexdigest()
+
+
+_FILE_KEYS = {"model", "floorplan", "extends", "characterization", "thermal_stack", "file", "process"}
+
+
+def _check_paths(value, path: str = "") -> None:
+    """Hosted mode: refuse file references that leave the bundled data (absolute paths, home, parent dirs)."""
+    if isinstance(value, Mapping):
+        for key, item in value.items():
+            _check_paths(item, f"{path}.{key}" if path else str(key))
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            _check_paths(item, f"{path}[{index}]")
+    elif isinstance(value, str):
+        last = path.rsplit(".", 1)[-1].split("[")[0]
+        if last in _FILE_KEYS or "/" in value or "\\" in value:
+            if value.startswith(("/", "~", "\\")) or re.match(r"^[A-Za-z]:[\\/]", value) or ".." in Path(value).parts:
+                raise ConfigError(f"{path}: file references outside the bundled data are not allowed on the hosted "
+                                  f"workbench; run it locally to use your own files")
+
+
+def evaluation_config(resolved: Mapping[str, Any], *, hosted: bool, local_dir: Optional[Path]) -> Dict[str, Any]:
+    """The mapping handed to the evaluator: bundled model ids and local preset names become file paths."""
+    if hosted:
+        _check_paths(resolved)
+    cfg = copy.deepcopy(dict(resolved))
+    model = cfg["workload"].get("model")
+    if isinstance(model, str) and model in MODEL_IDS:
+        cfg["workload"]["model"] = str(model_path(model))
+    elif isinstance(model, str) and model.startswith("local:"):
+        if hosted or local_dir is None:
+            raise ConfigError("local models are not available on the hosted workbench")
+        name = model.split(":", 1)[1]
+        if not re.fullmatch(r"[A-Za-z0-9_\-]{1,64}", name):
+            raise ConfigError(f"workload.model: invalid local preset name {name!r}")
+        for suffix in (".config.json", ".workload.json"):
+            if (local_dir / f"{name}{suffix}").is_file():
+                cfg["workload"]["model"] = str(local_dir / f"{name}{suffix}")
+                break
+        else:
+            raise ConfigError(f"workload.model: no local model or workload named {name!r}")
+    hw = cfg.get("hardware")
+    extends = hw.get("extends") if isinstance(hw, dict) else hw
+    if isinstance(extends, str) and extends.startswith("local:"):
+        if hosted or local_dir is None:
+            raise ConfigError("local presets are not available on the hosted workbench")
+        name = extends.split(":", 1)[1]
+        if not re.fullmatch(r"[A-Za-z0-9_\-]{1,64}", name):
+            raise ConfigError(f"hardware.extends: invalid local preset name {name!r}")
+        path = local_dir / f"{name}.yaml"
+        if not path.is_file():
+            raise ConfigError(f"hardware.extends: no local preset named {name!r}")
+        stored = yaml.safe_load(path.read_text()) or {}
+        stored_hw = stored.get("hardware", stored) if isinstance(stored, dict) else stored
+        if isinstance(stored_hw, dict) and stored_hw.get("format") == "noblewoods.rates/1" and isinstance(hw, dict) \
+                and set(hw) == {"extends"}:
+            cfg["hardware"] = stored_hw
+        else:
+            hw_path = path if not (isinstance(stored, dict) and "hardware" in stored) else _hardware_only(path, stored)
+            if isinstance(hw, dict):
+                cfg["hardware"] = {**hw, "extends": str(hw_path)}
+            else:
+                cfg["hardware"] = str(hw_path)
+    return cfg
+
+
+def cli_config(resolved: Mapping[str, Any]) -> Dict[str, Any]:
+    """The configuration as a file the command line reads from the repository root (bundled ids become paths)."""
+    cfg = copy.deepcopy(dict(resolved))
+    model = get_path(cfg, "workload.model")
+    if isinstance(model, str) and model in MODEL_IDS:
+        cfg["workload"]["model"] = "./" + MODEL_IDS[model]["path"]
+    return cfg
+
+
+def _hardware_only(path: Path, stored: Mapping[str, Any]) -> Path:
+    target = path.with_suffix(".hardware.yaml")
+    target.write_text(dump_yaml(stored["hardware"]))
+    return target
+
+
+# ----------------------------------------------------------------------------------------------------------------
+# Worker side
+# ----------------------------------------------------------------------------------------------------------------
+
+_ORIGINAL_THERMAL: Any = "unset"
+
+
+def _worker_init() -> None:
+    os.environ.setdefault("HF_HUB_OFFLINE", "1")
+    os.environ.setdefault("PYTHONWARNINGS", "ignore")
+    import warnings
+
+    warnings.simplefilter("ignore")
+    import noblewoods.design  # noqa: F401  (warm the imports once per worker)
+
+
+def _set_thermal_mode(mode: str) -> None:
+    """Fast mode: the power-density screen for designs that state no thermal model. Process-local to the worker."""
+    global _ORIGINAL_THERMAL
+    from noblewoods import backends
+
+    if _ORIGINAL_THERMAL == "unset":
+        _ORIGINAL_THERMAL = backends.DEFAULT_THERMAL_MODEL
+    backends.DEFAULT_THERMAL_MODEL = None if mode == "fast" else _ORIGINAL_THERMAL
+
+
+def run_point(cfg: Mapping[str, Any], thermal_mode: str, root: str, *, memory_table: bool = False,
+              floorplan: bool = False) -> Dict[str, Any]:
+    """Evaluate one configuration and return a compact, JSON-ready summary. Runs inside a worker process."""
+    import warnings
+
+    from noblewoods.design import evaluate_config
+
+    _set_thermal_mode(thermal_mode)
+    cfg = copy.deepcopy(dict(cfg))
+    if thermal_mode == "fast":
+        options = cfg.setdefault("options", {}) if isinstance(cfg.get("options", {}), dict) else cfg["options"]
+        if isinstance(options, dict):
+            options.setdefault("estimate_range", False)
+    started = time.perf_counter()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        try:
+            result = evaluate_config(cfg, config_dir=Path(root))
+        except Exception as error:  # a refused or infeasible design is an answer, not a crash
+            return {"ok": True, "feasible": False, "error_type": type(error).__name__,
+                    "refusal_reason": str(error)[:2000], "elapsed_ms": _ms(started)}
+    summary = summarize(result)
+    summary["elapsed_ms"] = _ms(started)
+    if memory_table:
+        summary["memory_table"] = _memory_table(cfg, root)
+    if floorplan:
+        summary["floorplan_svg"] = _floorplan_svg(result, summary)
+    return summary
+
+
+def _ms(started: float) -> int:
+    return int(round((time.perf_counter() - started) * 1000))
+
+
+def _num(value) -> Optional[float]:
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        out = float(value)
+    except (TypeError, ValueError):
+        return None
+    return out if math.isfinite(out) else None
+
+
+def summarize(result: Mapping[str, Any]) -> Dict[str, Any]:
+    res = result.get("results", result) or {}
+    hw = result.get("hardware") if isinstance(result.get("hardware"), dict) else {}
+    feasible = res.get("feasible")
+    reasons = res.get("infeasibility_reasons") or []
+    thermal = dict(res.get("thermal_detail") or {})
+    constraint_thermal = (result.get("constraints") or {}).get("thermal") or {}
+    cost = result.get("cost_proxy") or {}
+    dies = [{k: d.get(k) for k in ("name", "role", "node", "area_mm2", "count")}
+            for d in (hw.get("dies") or []) if isinstance(d, dict)]
+    memory = {}
+    for name, row in (hw.get("memory") or {}).items() if isinstance(hw.get("memory"), dict) else []:
+        if isinstance(row, dict):
+            memory[name] = {k: row.get(k) for k in ("technology", "attachment", "host", "instances", "delivery")}
+    logic = hw.get("logic") if isinstance(hw.get("logic"), dict) else {}
+    evidence = ((hw.get("input_evidence") or {}).get("fields") or {}) if isinstance(hw.get("input_evidence"), dict) \
+        else {}
+    evidence_rows = {}
+    for path, row in evidence.items():
+        if isinstance(row, dict):
+            source = row.get("source") or row.get("reason") or row.get("basis") or ""
+            evidence_rows[path] = {"kind": row.get("kind"), "value": _jsonable(row.get("value")),
+                                   "source": re.sub(r"\s+", " ", str(source))[:300]}
+    defaults = []
+    for row in res.get("default_assumptions") or []:
+        if not isinstance(row, dict):
+            continue
+        sens = (row.get("sensitivity") or {}) if isinstance(row.get("sensitivity"), dict) else {}
+        tps = sens.get("tokens_per_s_change_fraction") or {}
+        tpj = sens.get("tokens_per_j_change_fraction") or {}
+        defaults.append({"path": row.get("path"), "value": _jsonable(row.get("value")),
+                         "basis": re.sub(r"\s+", " ", str(row.get("basis") or ""))[:300],
+                         "source_class": row.get("source_class"),
+                         "tokens_per_s_change": {k: _num(v) for k, v in tps.items()} if tps else None,
+                         "tokens_per_j_change": {k: _num(v) for k, v in tpj.items()} if tpj else None})
+    peak = _peak_temperature(constraint_thermal) if isinstance(constraint_thermal, dict) else None
+    return {
+        "ok": True,
+        "feasible": bool(feasible) if feasible is not None else None,
+        "refusal_reason": "; ".join(map(str, reasons)) or None if feasible is False else None,
+        "error_type": None,
+        "kind": result.get("kind"),
+        "tokens_per_s": _num(res.get("tokens_per_s")),
+        "j_per_token": _num(res.get("j_per_token")),
+        "power_w": _num(res.get("power_w")),
+        "power_on_die_w": _num(res.get("power_on_die_w")),
+        "power_density_w_mm2": _num(res.get("power_density_w_mm2")),
+        "step_time_s": _num(res.get("step_time_s")),
+        "throttle_factor": _num(res.get("throttle_factor")),
+        "chips": res.get("chips"),
+        "batch": res.get("batch"),
+        "seq_len": res.get("seq_len"),
+        "phase": res.get("phase"),
+        "time_by_component": {k: _num(v) for k, v in (res.get("time_by_component") or {}).items()},
+        "energy_by_component": {k: _num(v) for k, v in (res.get("energy_by_component") or {}).items()},
+        "thermal": {"model": thermal.get("model") or constraint_thermal.get("model"),
+                    "status": constraint_thermal.get("status"),
+                    "reason": constraint_thermal.get("reason"),
+                    "w_per_mm2": _num(thermal.get("w_per_mm2")),
+                    "max_w_per_mm2": _num(thermal.get("max_w_per_mm2")),
+                    "area_mm2": _num(thermal.get("area_mm2")),
+                    "peak_temp_c": peak},
+        "dies": dies,
+        "memory": memory,
+        "logic": _logic_summary(logic),
+        "has_floorplan": bool(hw.get("floorplan")),
+        "cost_usd": {k: _num(v) for k, v in (cost.get("total_usd") or {}).items()},
+        "cost_basis": cost.get("basis"),
+        "evidence": evidence_rows,
+        "default_assumptions": defaults,
+        "metrics_scope": res.get("metrics_scope"),
+        "evidence_status": res.get("evidence_status"),
+        "warnings": [str(w) for w in (res.get("warnings") or [])][:20],
+        "diagnostics": [str(d) for d in (result.get("diagnostics") or [])][:20],
+        "memory_residency": {k: _num(v) for k, v in (res.get("residency_by_level") or {}).items()},
+    }
+
+
+def _jsonable(value):
+    if isinstance(value, (str, int, float, bool)) or value is None:
+        return value if not isinstance(value, float) or math.isfinite(value) else None
+    if isinstance(value, (list, tuple)):
+        return [_jsonable(v) for v in value][:32]
+    if isinstance(value, Mapping):
+        return {str(k): _jsonable(v) for k, v in list(value.items())[:32]}
+    return str(value)
+
+
+def _peak_temperature(thermal: Mapping[str, Any]) -> Optional[float]:
+    best = None
+    stack = [thermal]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, Mapping):
+            for key, value in node.items():
+                k = str(key).lower()
+                if isinstance(value, (Mapping, list)):
+                    stack.append(value)
+                elif ("peak" in k or "max_temp" in k or k in ("tj_c", "junction_c")) and k.endswith("_c") \
+                        and "margin" not in k and "limit" not in k and _num(value) is not None:
+                    best = max(best or -1e9, float(value))
+        elif isinstance(node, list):
+            stack.extend(node)
+    return best
+
+
+def _logic_summary(logic: Mapping[str, Any]) -> Dict[str, Any]:
+    if not logic:
+        return {}
+    matrix = logic.get("matrix") if isinstance(logic.get("matrix"), dict) else {}
+    meshes = {}
+    for fmt, mesh in (matrix.get("meshes") or {}).items():
+        if isinstance(mesh, dict):
+            meshes[fmt] = {k: _jsonable(mesh.get(k)) for k in ("rows", "columns", "extrapolated", "composed",
+                                                                  "energy_pj_per_mac", "fmax_ghz", "area_mm2")}
+            for key in ("characterized", "characterization", "implementation", "record"):
+                if key in mesh:
+                    meshes[fmt][key] = _jsonable(mesh[key]) if not isinstance(mesh[key], Mapping) else True
+    return {"array_count": logic.get("array_count"), "formats": logic.get("formats"),
+            "profile": logic.get("name"), "meshes": meshes,
+            **{k: _jsonable(matrix.get(k)) for k in LOGIC_KNOBS if k in matrix}}
+
+
+def _memory_table(cfg: Mapping[str, Any], root: str) -> List[Dict[str, Any]]:
+    try:
+        from noblewoods.derivations.memory_table import config_tables
+        from noblewoods.design import _hardware
+
+        hardware = _hardware(copy.deepcopy(cfg["hardware"]), Path(root))
+        tables = config_tables({"hardware": hardware}, label="configuration")
+    except Exception as error:
+        return [{"tier": "unavailable", "note": f"memory table unavailable: {error}"[:300]}]
+    rows = []
+    for table in tables:
+        for tier in table.get("tiers", []):
+            bandwidth = tier.get("bandwidth") or {}
+            energy = tier.get("energy") or {}
+            latency = tier.get("latency") or {}
+            read = bandwidth.get("read") if isinstance(bandwidth.get("read"), dict) else {}
+            capacity = _num(tier.get("capacity_bytes"))
+            rows.append({
+                "tier": tier.get("tier") or tier.get("name"),
+                "class": tier.get("class"),
+                "technology": tier.get("technology"),
+                "scope": tier.get("scope"),
+                "capacity_gb": capacity / 1e9 if capacity is not None else None,
+                "capacity_bytes": capacity,
+                "bandwidth_gb_s": _gb(bandwidth.get("installed_bytes_per_s")) if isinstance(bandwidth, dict) else None,
+                "effective_read_gb_s": _gb(read.get("bytes_per_s")),
+                "binding": read.get("binding"),
+                "energy_pj_per_bit": _path_num(energy, "read.pj_per_bit", "device_read_pj_per_bit",
+                                               "write.pj_per_bit", "device_write_pj_per_bit"),
+                "device_energy_pj_per_bit": _path_num(energy, "device_read_pj_per_bit", "device_write_pj_per_bit"),
+                "latency_ns": _path_num(latency, "read.first_beat_ns", "device_read_ns", "tile_load_ns"),
+                "area_mm2": _num(tier.get("area_mm2")),
+                "leakage_w": _num(tier.get("leakage_w")),
+            })
+    return rows
+
+
+def _path_num(node, *paths) -> Optional[float]:
+    for path in paths:
+        value = get_path(node, path) if isinstance(node, Mapping) else None
+        if _num(value) is not None:
+            return _num(value)
+    return None
+
+
+def _gb(value) -> Optional[float]:
+    v = _num(value)
+    return v / 1e9 if v is not None else None
+
+
+def _floorplan_svg(result: Mapping[str, Any], summary: Mapping[str, Any]) -> str:
+    hw = result.get("fabric") or result.get("hardware") or {}
+    if isinstance(hw, dict) and hw.get("floorplan"):
+        try:
+            from noblewoods.floorplan_export import write_svg
+
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "floorplan.svg"
+                write_svg(path, [("", hw)])
+                return path.read_text(encoding="utf-8")
+        except Exception:
+            pass
+    return schematic_svg(summary)
+
+
+def _esc(text: Any) -> str:
+    return (str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;"))
+
+
+def schematic_svg(summary: Mapping[str, Any]) -> str:
+    """A to-scale block schematic of the dies and memory tiers when no placed floorplan is supplied."""
+    dies = [d for d in summary.get("dies") or [] if _num(d.get("area_mm2"))]
+    memory = summary.get("memory") or {}
+    width, pad = 640, 16
+    parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" viewBox="0 0 {width} HEIGHT" '
+             f'font-family="system-ui, sans-serif">',
+             '<title>Package schematic (no placed floorplan supplied)</title>']
+    y = pad
+    parts.append(f'<text x="{pad}" y="{y + 12}" font-size="13" fill="#172938">Package schematic '
+                 f'(areas to scale; placement not modelled)</text>')
+    y += 28
+    if not dies:
+        area = _num((summary.get("thermal") or {}).get("area_mm2"))
+        if area:
+            dies = [{"name": "package", "role": "package", "area_mm2": area, "count": 1}]
+    max_side = max((math.sqrt(_num(d["area_mm2"])) for d in dies), default=1.0)
+    scale = min(260 / max_side, 12.0) if dies else 1.0
+    x = pad
+    row_height = 0.0
+    for die in dies:
+        side = math.sqrt(float(die["area_mm2"])) * scale
+        count = int(die.get("count") or 1)
+        fill = "#c0d9e7" if die.get("role") in ("logic", "package") else "#e8dcc6"
+        parts.append(f'<g><rect x="{x:.1f}" y="{y:.1f}" width="{side:.1f}" height="{side:.1f}" fill="{fill}" '
+                     f'stroke="#405b70"/><text x="{x + 6:.1f}" y="{y + 16:.1f}" font-size="11" fill="#172938">'
+                     f'{_esc(die.get("name"))} ({_esc(die.get("role"))})</text>'
+                     f'<text x="{x + 6:.1f}" y="{y + 30:.1f}" font-size="10" fill="#405b70">'
+                     f'{float(die["area_mm2"]):.0f} mm²{" × " + str(count) if count > 1 else ""}'
+                     f'{" · " + _esc(die.get("node")) if die.get("node") else ""}</text></g>')
+        x += side + pad
+        row_height = max(row_height, side)
+    y += row_height + pad
+    if memory:
+        parts.append(f'<text x="{pad}" y="{y + 12:.1f}" font-size="12" fill="#172938">Memory tiers</text>')
+        y += 20
+        for name, row in memory.items():
+            label = f'{name}: {row.get("technology") or "?"}'
+            where = row.get("attachment") or row.get("delivery") or ""
+            parts.append(f'<rect x="{pad}" y="{y:.1f}" width="{width - 2 * pad}" height="22" fill="#f1f5f9" '
+                         f'stroke="#94a3b8"/><text x="{pad + 8}" y="{y + 15:.1f}" font-size="11" fill="#172938">'
+                         f'{_esc(label)}{" · " + _esc(where) if where else ""}'
+                         f'{" × " + str(row.get("instances")) if (row.get("instances") or 1) > 1 else ""}</text>')
+            y += 28
+    parts.append("</svg>")
+    return "".join(parts).replace("HEIGHT", f"{int(y + pad)}", 1)
+
+
+# ----------------------------------------------------------------------------------------------------------------
+# Engine: pool + cache
+# ----------------------------------------------------------------------------------------------------------------
+
+class Engine:
+    def __init__(self, workers: Optional[int] = None, cache_size: int = 256):
+        self.workers = workers or int(os.environ.get("VLSR_WORKERS") or max(1, min(4, (os.cpu_count() or 2) - 1)))
+        self.cache_size = cache_size
+        self._cache: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()
+        self._inflight: Dict[str, cf.Future] = {}
+        self._lock = threading.Lock()
+        self._pool: Optional[cf.ProcessPoolExecutor] = None
+
+    @property
+    def pool(self) -> cf.ProcessPoolExecutor:
+        with self._lock:
+            if self._pool is None:
+                self._pool = cf.ProcessPoolExecutor(max_workers=self.workers,
+                                                    mp_context=multiprocessing.get_context("spawn"),
+                                                    initializer=_worker_init)
+            return self._pool
+
+    def warm(self) -> None:
+        for _ in range(self.workers):
+            self.pool.submit(_worker_init)
+
+    def shutdown(self) -> None:
+        with self._lock:
+            if self._pool is not None:
+                self._pool.shutdown(wait=True, cancel_futures=True)
+                self._pool = None
+
+    def cached(self, key: str) -> Optional[Dict[str, Any]]:
+        with self._lock:
+            if key in self._cache:
+                self._cache.move_to_end(key)
+                return self._cache[key]
+        return None
+
+    def submit(self, key: str, cfg: Mapping[str, Any], thermal_mode: str, *, memory_table: bool = False,
+               floorplan: bool = False) -> cf.Future:
+        """A future for the summary of ``cfg``; a cached or in-flight evaluation with the same key is reused."""
+        full_key = f"{key}:{int(memory_table)}{int(floorplan)}"
+        with self._lock:
+            hit = self._cache.get(full_key)
+            if hit is None and not memory_table and not floorplan:
+                hit = next((v for k, v in self._cache.items() if k.startswith(key + ":")), None)
+            if hit is not None:
+                done: cf.Future = cf.Future()
+                done.set_result({**hit, "cached": True})
+                return done
+            if full_key in self._inflight:
+                return self._inflight[full_key]
+        future = self.pool.submit(run_point, cfg, thermal_mode, str(repo_root()), memory_table=memory_table,
+                                  floorplan=floorplan)
+        with self._lock:
+            self._inflight[full_key] = future
+
+        def store(fut: cf.Future) -> None:
+            with self._lock:
+                self._inflight.pop(full_key, None)
+                if not fut.cancelled() and fut.exception() is None:
+                    self._cache[full_key] = fut.result()
+                    self._cache.move_to_end(full_key)
+                    while len(self._cache) > self.cache_size:
+                        self._cache.popitem(last=False)
+
+        future.add_done_callback(store)
+        return future
+
+
+# ----------------------------------------------------------------------------------------------------------------
+# Response building (server side)
+# ----------------------------------------------------------------------------------------------------------------
+
+def _tier_label(name: str, summary: Mapping[str, Any]) -> Tuple[str, str]:
+    row = (summary.get("memory") or {}).get(name) or {}
+    tech = str(row.get("technology") or name)
+    pretty = {"hbm3_12high": "HBM3", "hbm3": "HBM3", "hbm3e": "HBM3e", "hbm4": "HBM4", "sram": "SRAM"}
+    t = pretty.get(tech.lower(), tech.upper() if len(tech) <= 6 else tech)
+    return t, tech
+
+
+def binding_component(component: str, summary: Mapping[str, Any], config: Mapping[str, Any]) -> Dict[str, Any]:
+    """Interface label, category and the YAML knobs that move one timed component."""
+    parts = component.split(":")
+    is_moe = _is_moe(config)
+    prefetch = list(PREFETCH_KNOBS) if is_moe else ["options.weight_prefetch"]
+    fabric = _is_fabric(config)
+    logic = [f"hardware.logic.{k}" for k in LOGIC_KNOBS] if fabric else []
+    if parts[0] == "compute":
+        unit = parts[1] if len(parts) > 1 else "compute"
+        op = parts[2] if len(parts) > 2 else None
+        if unit in ("mxu",) or "tensor" in unit or "matrix" in unit:
+            label = "Matrix arrays" + (" (Gemmini MXU)" if fabric else f" ({unit})")
+            knobs = (["hardware.logic.array_count", "hardware.logic.fold_pipelining", "hardware.logic.weight_load_mode",
+                      "hardware.logic.weight_load_rows_per_cycle", "hardware.logic.split_reduction",
+                      "hardware.logic.partial_sum_unit"] if fabric else []) + ["workload.batch",
+                                                                              "workload.parallelism.tp"]
+        else:
+            label = f"Vector unit{(' ' + op) if op else ''}" + (f" ({unit})" if unit != "vpu" else "")
+            knobs = (["hardware.logic.vector_banks_per_array", "hardware.logic.partial_sum_unit",
+                      "hardware.logic.split_reduction"] if fabric else []) + ["workload.context", "workload.batch"]
+        return {"id": component.replace(":", "_"), "label": label, "category": "compute", "related_knobs": knobs}
+    if parts[0] == "memory":
+        tier = parts[1] if len(parts) > 1 else "memory"
+        pretty, tech = _tier_label(tier, summary)
+        dram = any(t in tech.lower() for t in ("hbm", "dram", "ddr", "gddr"))
+        label = f"{pretty} pin rate" if dram else f"{pretty} bandwidth ({tier})"
+        knobs = ["workload.batch", "workload.context", "workload.parallelism.tp", "workload.precision.weights"]
+        if dram:
+            knobs += prefetch
+        return {"id": f"{tier}_bandwidth", "label": label, "category": "memory", "related_knobs": knobs}
+    if parts[0] in ("interconnect", "link", "network", "collective"):
+        name = parts[1] if len(parts) > 1 else "interconnect"
+        return {"id": component.replace(":", "_"), "label": f"Interconnect ({name})" if len(parts) > 1
+                else "Chip-to-chip interconnect", "category": "network",
+                "related_knobs": ["workload.parallelism.tp", "workload.parallelism.pp", "workload.batch"]}
+    if component.startswith("clock crossing"):
+        return {"id": re.sub(r"[^A-Za-z0-9_]", "_", component)[:64],
+                "label": "Clock-domain crossing" + component[len("clock crossing"):], "category": "clock",
+                "related_knobs": ["workload.batch", "workload.parallelism.tp"] + (
+                    ["hardware.logic.array_count"] if fabric else [])}
+    if component.startswith("memory_completion") or component.startswith("memory_controller"):
+        return {"id": component.replace(":", "_"), "label": "Memory request completion", "category": "memory",
+                "related_knobs": ["workload.batch", "workload.context"] + prefetch}
+    if "launch" in component or "host" in component or "dispatch" in component or "min_kernel" in component:
+        return {"id": component.replace(":", "_"), "label": "Kernel launch / host", "category": "host",
+                "related_knobs": ["workload.batch"]}
+    return {"id": re.sub(r"[^A-Za-z0-9_]", "_", component), "label": component, "category": "other",
+            "related_knobs": ["workload.batch"]}
+
+
+def binding_chain(summary: Mapping[str, Any], config: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    times = {k: v for k, v in (summary.get("time_by_component") or {}).items() if v and v > 0}
+    # Roll the per-operation vector entries into their unit only when the unit total is absent.
+    total = sum(times.values()) or 1.0
+    rows = []
+    for component, seconds in sorted(times.items(), key=lambda kv: -kv[1]):
+        row = binding_component(component, summary, config)
+        row.update(share_pct=round(100 * seconds / total, 2), time_ms=seconds * 1e3, component=component)
+        rows.append(row)
+    return rows[:12]
+
+
+_ENERGY_GROUPS = (
+    ("Matrix arrays", ("compute:mxu", "compute:tensor", "compute:matrix")),
+    ("Vector units", ("compute",)),
+    ("Clock tree (always on)", ("clock:",)),
+    ("Clock-domain crossings", ("clock crossing",)),
+    ("Static (leakage, standby)", ("static",)),
+    ("Memory controllers", ("memory_controller",)),
+    ("On-die SRAM", ("memory:sram", "memory:local", "memory:sram_local", "memory:smem", "memory:l1", "memory:l2")),
+    ("Links and buses", ("link", "interconnect")),
+)
+
+
+def energy_breakdown(summary: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    by = {k: v for k, v in (summary.get("energy_by_component") or {}).items() if v}
+    jpt = summary.get("j_per_token")
+    total = sum(by.values())
+    if not total or not jpt:
+        return []
+    groups: Dict[str, float] = {}
+    for key, joules in by.items():
+        label = None
+        for name, prefixes in _ENERGY_GROUPS:
+            if key.startswith(prefixes):
+                label = name
+                break
+        if label is None and key.startswith("memory:"):
+            tier = key.split(":", 1)[1]
+            pretty, _ = _tier_label(tier, summary)
+            label = f"{pretty} devices"
+        groups[label or "Other"] = groups.get(label or "Other", 0.0) + joules
+    rows = [{"label": name, "mj_per_token": jpt * 1e3 * share / total, "share_pct": round(100 * share / total, 2)}
+            for name, share in groups.items()]
+    return sorted(rows, key=lambda r: -r["mj_per_token"])
+
+
+def headline(summary: Mapping[str, Any], thermal_mode: str) -> Dict[str, Any]:
+    tps, jpt, power = summary.get("tokens_per_s"), summary.get("j_per_token"), summary.get("power_w")
+    thermal = summary.get("thermal") or {}
+    status, label = thermal_status(thermal, summary, thermal_mode)
+    area = die_area(summary)
+    cost = cost_per_million(summary)
+    return {"tokens_per_s": tps, "energy_j_per_token": jpt, "energy_mj_per_token": jpt * 1e3 if jpt else None,
+            "power_w": power, "peak_temp_c": thermal.get("peak_temp_c"), "thermal_status": status,
+            "thermal_label": label, "cost_per_million_tokens_usd": cost, "die_area_mm2": area,
+            "step_time_ms": summary["step_time_s"] * 1e3 if summary.get("step_time_s") else None,
+            "chips": summary.get("chips")}
+
+
+def thermal_status(thermal: Mapping[str, Any], summary: Mapping[str, Any], mode: str) -> Tuple[str, str]:
+    density, limit = thermal.get("w_per_mm2"), thermal.get("max_w_per_mm2")
+    throttle = summary.get("throttle_factor")
+    if thermal.get("peak_temp_c") is not None:
+        return "hotspot_solved", f"HotSpot peak junction {thermal['peak_temp_c']:.1f} °C"
+    if thermal.get("status") == "unchecked":
+        return "unchecked", str(thermal.get("reason") or "thermal unchecked")
+    if density is not None:
+        over = (limit is not None and density > limit) or (throttle is not None and throttle < 1.0)
+        prefix = "fast_screen" if mode == "fast" else "power_density"
+        if over:
+            note = f", clocks throttled to {throttle:.0%}" if throttle is not None and throttle < 1.0 else ""
+            return f"{prefix}_over", f"Power-density screen over budget ({density:.2f} W/mm² > {limit:g}{note})"
+        limit_note = f" of {limit:g}" if limit is not None else ""
+        return f"{prefix}_ok", f"Power-density screen OK ({density:.2f} W/mm²{limit_note})"
+    return "not_modelled", "No thermal screen for this hardware"
+
+
+def die_area(summary: Mapping[str, Any]) -> Optional[float]:
+    dies = summary.get("dies") or []
+    logic = [d for d in dies if d.get("role") in ("logic", None) and _num(d.get("area_mm2"))]
+    if logic:
+        return sum(float(d["area_mm2"]) * int(d.get("count") or 1) for d in logic)
+    return (summary.get("thermal") or {}).get("area_mm2")
+
+
+def cost_per_million(summary: Mapping[str, Any]) -> Optional[float]:
+    tps, power = summary.get("tokens_per_s"), summary.get("power_w") or 0.0
+    capex = (summary.get("cost_usd") or {}).get("central")
+    if not tps or capex is None:
+        return None
+    per_s = capex / AMORTIZATION_S + power * USD_PER_KWH / 3.6e6
+    return per_s / tps * 1e6
+
+
+def _is_moe(config: Mapping[str, Any]) -> bool:
+    model = get_path(config, "workload.model")
+    if model in MODEL_IDS:
+        return bool(MODEL_IDS[model]["is_moe"])
+    return isinstance(model, str) and bool(re.search(r"moe|a3b|mixtral|expert", model, re.I))
+
+
+def _is_fabric(config: Mapping[str, Any]) -> bool:
+    hw = config.get("hardware")
+    extends = hw.get("extends") if isinstance(hw, dict) else hw
+    if isinstance(hw, dict) and (hw.get("format") == "noblewoods.fabric/1" or "logic" in hw):
+        return True
+    return isinstance(extends, str) and extends.startswith("fabric_")
+
+
+def sweepable_knobs(config: Mapping[str, Any]) -> List[str]:
+    knobs = ["workload.batch", "workload.context", "workload.parallelism.tp"]
+    if _is_fabric(config):
+        knobs += ["hardware.logic.array_count"] + [f"hardware.logic.{k}" for k in LOGIC_KNOBS]
+    if _is_moe(config) or get_path(config, "options.weight_prefetch") is not None:
+        knobs += ["options.weight_prefetch.hit_rate"]
+    return knobs
+
+
+def knob_options(path: str, value) -> Tuple[str, Optional[list]]:
+    if path == "workload.batch":
+        return "enum", POWERS_OF_TWO + [128]
+    if path == "workload.context":
+        return "enum", CONTEXTS
+    if path == "workload.parallelism.tp":
+        return "enum", [1, 2, 4, 8, 16]
+    if path == "workload.phase":
+        return "enum", ["decode", "prefill"]
+    if path == "hardware.extends":
+        return "enum", sorted(preset_ids())
+    if path == "workload.model":
+        return "enum", [m["id"] for m in MODELS]
+    if path.startswith("hardware.logic."):
+        key = path.rsplit(".", 1)[-1]
+        if key == "array_count":
+            return "enum", [1, 2, 4, 8, 16]
+        if key in LOGIC_OPTIONS:
+            return ("bool" if key == "split_reduction" else "enum"), LOGIC_OPTIONS[key]
+    if path == "options.weight_prefetch.hit_rate":
+        return "number", [0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+    if path == "options.weight_prefetch.speculate_gathers":
+        return "bool", [False, True]
+    if path == "options.weight_prefetch.speculation":
+        return "enum", ["overfetch", "demand"]
+    if isinstance(value, bool):
+        return "bool", [False, True]
+    if isinstance(value, (int, float)):
+        return "number", None
+    return "text", None
+
+
+def knob_category(path: str) -> str:
+    if path.startswith("workload."):
+        return "workload"
+    if path.startswith("options."):
+        return "options"
+    return "hardware"
+
+
+def perturbations(config: Mapping[str, Any], limit: int = 5) -> List[Tuple[str, Any, str]]:
+    """Fast one-sided perturbations (path, new value, description) over the knobs that usually move the answer."""
+    out: List[Tuple[str, Any, str]] = []
+    batch = int(get_path(config, "workload.batch", 1) or 1)
+    context = int(get_path(config, "workload.context", 4096) or 4096)
+    tp = get_path(config, "workload.parallelism.tp")
+    out.append(("workload.batch", batch * 2, f"batch {batch}→{batch * 2}"))
+    out.append(("workload.context", context * 2 if context < 65536 else context // 2,
+                f"context {context}→{context * 2 if context < 65536 else context // 2}"))
+    if isinstance(tp, int) and tp >= 1:
+        new_tp = tp * 2 if tp < 16 else tp // 2
+        out.append(("workload.parallelism.tp", new_tp, f"TP {tp}→{new_tp}"))
+    if _is_fabric(config):
+        fold = get_path(config, "hardware.logic.fold_pipelining", "none")
+        if fold != "pipelined":
+            out.append(("hardware.logic.fold_pipelining", "pipelined", f"fold pipelining {fold}→pipelined"))
+        mode = get_path(config, "hardware.logic.weight_load_mode", "shift_chain")
+        out.append(("hardware.logic.weight_load_mode", "broadcast" if mode == "shift_chain" else "shift_chain",
+                    f"weight load {mode}→{'broadcast' if mode == 'shift_chain' else 'shift_chain'}"))
+    if _is_moe(config):
+        hit = get_path(config, "options.weight_prefetch.hit_rate")
+        if hit is None:
+            out.append(("options.weight_prefetch", {"speculate_gathers": True, "hit_rate": 0.8},
+                        "speculative expert prefetch on (hit rate 0.8)"))
+        else:
+            new = round(max(0.5, float(hit) - 0.2), 2) if float(hit) > 0.6 else 1.0
+            out.append(("options.weight_prefetch.hit_rate", new, f"prefetch hit rate {hit}→{new}"))
+    return out[:limit]
+
+
+def impact(base: Optional[float], new: Optional[float], feasible: bool) -> Tuple[Optional[float], str]:
+    if not feasible:
+        return None, "becomes infeasible"
+    if not base or new is None:
+        return None, "n/a"
+    ratio = new / base
+    pct = abs(ratio - 1.0) * 100.0
+    if ratio >= 1.995 or ratio <= 0.5:
+        label = f"{ratio:.2g}× tok/s"
+    else:
+        label = f"{(ratio - 1) * 100:+.0f}% tok/s"
+    return round(pct, 2), label
+
+
+def provenance(summary: Mapping[str, Any], config: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    """Where each number that sets the answer comes from: characterized baseline, extrapolated, estimate or
+    asserted (user-supplied constant)."""
+    rows: List[Dict[str, Any]] = []
+    asserted = config.get("asserted") if isinstance(config.get("asserted"), dict) else {}
+    logic = summary.get("logic") or {}
+    if _is_fabric(config) and logic:
+        meshes = logic.get("meshes") or {}
+        extrapolated = any(m.get("extrapolated") for m in meshes.values())
+        for key in LOGIC_KNOBS:
+            user = get_path(config, f"hardware.logic.{key}")
+            value = user if user is not None else logic.get(key, LOGIC_DEFAULTS[key])
+            if f"logic.{key}" in asserted or f"hardware.logic.{key}" in asserted:
+                status, source = "asserted", "User-asserted constant"
+            elif user is None or user == LOGIC_DEFAULTS[key]:
+                status, source = "characterized", "NanGate45 routed Gemmini baseline"
+            else:
+                status = "extrapolated"
+                source = "Composed from routed Gemmini blocks beyond the characterized baseline setting"
+            rows.append({"path": f"hardware.logic.{key}", "label": KNOB_LABELS[f"hardware.logic.{key}"],
+                         "value": value, "status": status, "source": source, "overridable_as_asserted": True})
+        for fmt, mesh in meshes.items():
+            rows.append({"path": f"hardware.logic.meshes.{fmt}",
+                         "label": f"{fmt.upper()} mesh {mesh.get('rows')}×{mesh.get('columns')}",
+                         "value": mesh.get("energy_pj_per_mac"),
+                         "status": "extrapolated" if mesh.get("extrapolated") else "characterized",
+                         "source": ("Assembled from routed 8×8 Gemmini blocks; inter-block wires and clock tree "
+                                    "priced analytically" if mesh.get("extrapolated") or mesh.get("composed")
+                                    else "Post-layout characterized implementation"),
+                         "overridable_as_asserted": True})
+        del extrapolated
+    prefetch = get_path(config, "options.weight_prefetch")
+    if prefetch is not None:
+        for key in ("speculate_gathers", "hit_rate", "speculation"):
+            value = prefetch.get(key) if isinstance(prefetch, dict) else None
+            rows.append({"path": f"options.weight_prefetch.{key}", "label": KNOB_LABELS[f"options.weight_prefetch.{key}"],
+                         "value": value, "status": "estimate" if value is not None else "default",
+                         "source": "User-chosen scheduling option (no silicon characterization)",
+                         "overridable_as_asserted": False})
+    kind_map = {"published": "characterized", "measured": "characterized", "derived": "derived",
+                "asserted": "asserted", "default_assumption": "estimate", "default assumption": "estimate",
+                "estimate": "estimate", "extrapolated": "extrapolated", "characterized": "characterized"}
+    priority = ("compute.", "memory.", "links.", "package.", "thermal.")
+    evidence = summary.get("evidence") or {}
+    for path in sorted(evidence, key=lambda p: (next((i for i, x in enumerate(priority) if p.startswith(x)), 9), p)):
+        row = evidence[path]
+        kind = str(row.get("kind") or "")
+        status = kind_map.get(kind, "estimate" if "assum" in kind else kind or "unknown")
+        if path in asserted:
+            status = "asserted"
+        rows.append({"path": f"hardware.{path}", "label": path.replace("_", " "), "value": row.get("value"),
+                     "status": status, "source": row.get("source") or kind,
+                     "overridable_as_asserted": status != "asserted"})
+        if len(rows) >= 60:
+            break
+    return rows
+
+
+def assumptions_card(config: Mapping[str, Any], field_origins: Mapping[str, str], summary: Mapping[str, Any],
+                     sensitivity: Mapping[str, Tuple[Optional[float], str]], filled: Sequence[str]) -> List[Dict]:
+    rows: List[Dict[str, Any]] = []
+    paths = ["hardware.extends", "workload.model", "workload.phase", "workload.batch", "workload.context",
+             "workload.parallelism.tp"]
+    paths += [p for p in sweepable_knobs(config) if p not in paths]
+    for path in sensitivity:
+        if path not in paths:
+            paths.append(path)
+    for path in paths:
+        value = get_path(config, path)
+        if value is None and path.startswith("hardware.logic.") and _is_fabric(config):
+            value = (summary.get("logic") or {}).get(path.rsplit(".", 1)[-1], LOGIC_DEFAULTS.get(path.rsplit(".", 1)[-1]))
+            origin_default = "default"
+        else:
+            origin_default = "inferred" if path in filled else ("explicit" if value is not None else "default")
+        if value is None and path not in sensitivity:
+            continue
+        kind, options = knob_options(path, value)
+        imp = sensitivity.get(path)
+        origin = field_origins.get(path, origin_default)
+        rows.append({"path": path, "label": KNOB_LABELS.get(path, path), "value": value, "origin": origin,
+                     "provenance": "user" if origin in ("explicit", "inferred") else
+                     ("preset" if origin == "preset" else "default"),
+                     "impact_pct": imp[0] if imp else None, "impact_label": imp[1] if imp else None,
+                     "kind": kind, "options": options, "sweepable": path in sweepable_knobs(config)
+                     or path in ("workload.batch", "workload.context"), "category": knob_category(path)})
+    for row in summary.get("default_assumptions") or []:
+        change = row.get("tokens_per_s_change") or {}
+        values = [abs(v) for v in change.values() if v is not None]
+        if not values:
+            continue
+        pct = max(values) * 100
+        rows.append({"path": f"hardware.{row['path']}" if row.get("path") else None, "label": row.get("path"),
+                     "value": row.get("value"), "origin": "default", "provenance": "estimate",
+                     "impact_pct": round(pct, 3), "impact_label": f"±{pct:.2g}% tok/s (fixed plan)",
+                     "kind": "number", "options": None, "sweepable": False, "category": "assumption",
+                     "basis": row.get("basis")})
+    rows.sort(key=lambda r: (r["impact_pct"] is None, -(r["impact_pct"] or 0)))
+    return rows
+
+
+def feasibility_fixes(config: Mapping[str, Any], summary: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    if summary.get("feasible") is not False:
+        return []
+    reason = (summary.get("refusal_reason") or "").lower()
+    fixes: List[Dict[str, Any]] = []
+    tp = get_path(config, "workload.parallelism.tp") or 1
+    if "fits in no memory level" in reason or "capacity" in reason or summary.get("error_type") == "CapacityError":
+        if isinstance(tp, int) and tp < 64:
+            fixes.append({"label": f"Shard over more chips (TP {tp}→{tp * 4})",
+                          "patch": {"workload.parallelism.tp": tp * 4}})
+        context = get_path(config, "workload.context") or 4096
+        if context > 512:
+            fixes.append({"label": f"Shorter context ({context}→{max(256, context // 4)})",
+                          "patch": {"workload.context": max(256, context // 4)}})
+        if get_path(config, "workload.precision.weights") != "int8":
+            fixes.append({"label": "INT8 weights", "patch": {"workload.precision.weights": "int8"}})
+        extends = get_path(config, "hardware.extends")
+        if extends != "fabric_hbm":
+            fixes.append({"label": "Switch to the HBM3 fabric", "patch": {"hardware.extends": "fabric_hbm"}})
+    elif "thermal" in reason or "power" in reason:
+        batch = get_path(config, "workload.batch") or 1
+        if batch > 1:
+            fixes.append({"label": f"Smaller batch ({batch}→{max(1, batch // 2)})",
+                          "patch": {"workload.batch": max(1, batch // 2)}})
+        fixes.append({"label": "Shard over more chips", "patch": {"workload.parallelism.tp": (tp or 1) * 2}})
+    elif "parallel" in reason or "divis" in reason or "tp" in reason:
+        fixes.append({"label": "Tensor parallel 4", "patch": {"workload.parallelism.tp": 4}})
+    return fixes

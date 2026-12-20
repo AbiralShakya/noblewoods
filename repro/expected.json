@@ -1,0 +1,19 @@
+{
+ "final_design": {
+  "b1": {
+   "tokens_per_s": 145.8782666663398,
+   "energy_j_per_token": 0.5518300919711818
+  },
+  "b16": {
+   "tokens_per_s": 239.73540438467896,
+   "energy_j_per_token": 0.3179172153403496
+  }
+ },
+ "b300": {
+  "b1_tokens_per_s": 23.2155,
+  "b16_tokens_per_s": 120.972,
+  "kernel_gmean_error": 1.33,
+  "kernel_median_error": 1.17
+ },
+ "source": "final_design: repro/final_design.py without the GDN engine, run Dec 19 2026 (macOS, HotSpot 7.0 + the pinned patches built against Homebrew SuperLU 7.0.1); b300: b300_lessons/RESULTS.md, Dec 17 2026"
+}

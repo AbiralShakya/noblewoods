@@ -39,7 +39,13 @@ def sram(distribution: bool, *, capacity_bytes: int = SRAM_BYTES,
         raise ValueError("macro_area_scale must be finite and positive")
     dist = {"distribution_pj_per_bit": float(), "distribution_latency_ns": float(), "distribution_area_mm2": float()}
     tech, silicon = OPENRAM_TECH, SILICON_TECH
-    if process is not None:
+    from noblewoods.techpack import active as active_techpack
+
+    carried_sram = active_techpack().sram_technology
+    if process is not None and carried_sram:
+        # The process pack carries SRAM macros and their distribution wires from another characterized process.
+        tech, silicon = carried_sram["openram"], carried_sram["wiring"]
+    elif process is not None:
         tech = process.require("openram_technology", "hardware.tiers.node")
         silicon = process.require("wiring_technology", "hardware.tiers.node")
         if tech != OPENRAM_TECH:

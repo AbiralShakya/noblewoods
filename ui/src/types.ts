@@ -1,0 +1,250 @@
+// Shapes follow the workbench API contract. Every field the UI reads is
+// optional-tolerant so a partial backend response degrades instead of crashing.
+
+export type Origin = "inferred" | "explicit" | "preset" | "clicked" | "asserted";
+
+export interface Health {
+  ok: boolean;
+  version?: string;
+  hosted?: boolean;
+  backends?: Record<string, boolean>;
+  llm_configured?: boolean;
+}
+
+export interface HardwarePreset {
+  id: string;
+  name: string;
+  category?: string;
+  summary?: string;
+}
+
+export interface LocalPreset {
+  id: string;
+  name: string;
+  kind: "hardware" | "kernel" | string;
+  yaml: string;
+}
+
+export interface ModelEntry {
+  id: string;
+  name: string;
+  path?: string;
+  params_b?: number;
+  is_moe?: boolean;
+}
+
+export interface StarterScene {
+  id: string;
+  title: string;
+  prompt: string;
+  description?: string;
+  config_yaml: string;
+  sweep_param?: string | null;
+  sweep_values?: Array<number | string> | null;
+}
+
+export interface PresetsResponse {
+  hardware_presets: HardwarePreset[];
+  local_presets: LocalPreset[];
+  models: ModelEntry[];
+  starter_scenes: StarterScene[];
+}
+
+export interface Headline {
+  tokens_per_s?: number | null;
+  energy_j_per_token?: number | null;
+  energy_mj_per_token?: number | null;
+  power_w?: number | null;
+  peak_temp_c?: number | null;
+  thermal_status?: string | null;
+  thermal_label?: string | null;
+  cost_per_million_tokens_usd?: number | null;
+  die_area_mm2?: number | null;
+}
+
+export type Category = "memory" | "compute" | "interconnect" | "dispatch" | "thermal" | "other" | string;
+
+export interface BindingSegment {
+  id: string;
+  label: string;
+  share_pct: number;
+  time_ms?: number;
+  category?: Category;
+  related_knobs?: string[];
+}
+
+export interface EnergyRow {
+  label: string;
+  mj_per_token: number;
+  share_pct?: number;
+}
+
+export interface Assumption {
+  path: string;
+  label: string;
+  value: unknown;
+  origin?: Origin | string;
+  provenance?: string;
+  impact_pct?: number | null;
+  impact_label?: string | null;
+  kind?: "enum" | "number" | "bool" | "text" | string;
+  options?: Array<number | string | boolean> | null;
+  sweepable?: boolean;
+  category?: string;
+  min?: number;
+  max?: number;
+  unit?: string;
+}
+
+export interface ProvenanceRow {
+  path: string;
+  label: string;
+  value: unknown;
+  status?: string;
+  source?: string;
+  overridable_as_asserted?: boolean;
+}
+
+export interface MemoryRow {
+  tier: string;
+  capacity_gb?: number | null;
+  bandwidth_gb_s?: number | null;
+  energy_pj_per_bit?: number | null;
+  [k: string]: unknown;
+}
+
+export interface FeasibilityFix {
+  label: string;
+  patch?: Record<string, unknown>;
+  description?: string;
+}
+
+export interface EvaluateResponse {
+  ok: boolean;
+  error?: string;
+  cache_key?: string;
+  elapsed_ms?: number;
+  feasible?: boolean;
+  refusal_reason?: string | null;
+  feasibility_fixes?: Array<FeasibilityFix | string>;
+  headline?: Headline;
+  binding_chain?: BindingSegment[];
+  energy_breakdown?: EnergyRow[];
+  assumptions_card?: Assumption[];
+  provenance?: ProvenanceRow[];
+  floorplan_svg?: string | null;
+  memory_table?: MemoryRow[];
+  resolved_yaml?: string;
+  diff_lines?: string[];
+  cli_command?: string;
+  raw_summary?: Record<string, unknown>;
+  roofline?: RooflineData | null;
+}
+
+export interface RooflineData {
+  peak_flops?: number;
+  bandwidth_bytes_per_s?: number;
+  points?: Array<{ label: string; intensity: number; flops: number }>;
+}
+
+export interface SweepPoint {
+  value: number | string;
+  feasible?: boolean;
+  tokens_per_s?: number | null;
+  energy_mj_per_token?: number | null;
+  power_w?: number | null;
+  binding_label?: string | null;
+  binding_category?: Category | null;
+}
+
+export interface SweepResponse {
+  ok: boolean;
+  error?: string;
+  param: string;
+  param_label?: string;
+  points: SweepPoint[];
+  compare_points?: SweepPoint[] | null;
+  crossover?: { at_value: number | string; from: string; to: string } | null;
+}
+
+export interface BranchAlt {
+  label: string;
+  id: string;
+  active?: boolean;
+  patch?: Record<string, unknown>;
+}
+
+export interface UnmodeledConstraint {
+  label?: string;
+  message?: string;
+  fixes?: Array<{ label: string; patch?: Record<string, unknown>; prompt?: string }>;
+}
+
+export interface CompileResponse {
+  ok: boolean;
+  error?: string;
+  config_yaml: string;
+  yaml_diff?: string[];
+  field_origins?: Record<string, Origin | string>;
+  inferred_fields?: string[];
+  branch_alternatives?: BranchAlt[];
+  unmodeled_constraints?: Array<UnmodeledConstraint | string>;
+  view_intent?: "evaluate" | "sweep" | "compare" | string;
+  sweep_spec?: { param: string; values: Array<number | string> } | null;
+  explanation?: string;
+  used_llm?: boolean;
+}
+
+export interface Extraction {
+  field: string;
+  label?: string;
+  value: unknown;
+  status?: string;
+  citation?: string;
+  formula?: string;
+}
+
+export interface Gap {
+  field: string;
+  label?: string;
+  default_value?: unknown;
+  impact_label?: string;
+  reason?: string;
+}
+
+export interface OpGraphNode {
+  id?: string;
+  op?: string;
+  label?: string;
+  name?: string;
+  status?: string;
+  supported?: boolean;
+  note?: string;
+}
+
+export interface ExtractResponse {
+  ok: boolean;
+  error?: string;
+  detected_kind?: string;
+  suggested_name?: string;
+  config_yaml?: string;
+  extractions?: Extraction[];
+  gaps?: Gap[];
+  op_graph?: Array<OpGraphNode | string>;
+  unmodeled_notes?: string[];
+}
+
+export interface VerifyEvent {
+  stage: "started" | "progress" | "done" | "unavailable" | "error" | string;
+  message?: string;
+  progress?: number;
+  ok?: boolean;
+  result?: EvaluateResponse;
+}
+
+export interface Settings {
+  provider: string;
+  apiKey: string;
+  model: string;
+  theme: "dark" | "light";
+}

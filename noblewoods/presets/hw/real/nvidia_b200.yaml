@@ -386,6 +386,7 @@ memory:
     # Q[S14 §2.3.4.1]: "Global memory is accessed via 32-byte memory transactions."
     access_granularity_bytes: 32
     random_access_efficiency: 0.028169014084507
+    random_row_max_bytes: 1024   # one HBM page per pseudo-channel (JESD238A): longer gathered rows (expert slices, 4 KB KV rows) stream; B300 analysis, Dec 17 2026
     # Q[S19]: "16,NVIDIA B200,4.140,8.00,51.8"
     stream_efficiency: null
     source: "S8 p.8 (HGX B200 column), S1 p.26, S9 §1.4.2.1, S4 (capacity, bandwidth, HBM3E); S11 p.9, S5 (on-package HBM3e); S14 §2.3.4.1 (transaction size), §2.3.3.6 (L2); see asserted.memory.hbm.stream_efficiency for the streaming scenario."

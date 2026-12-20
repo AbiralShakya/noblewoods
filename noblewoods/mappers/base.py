@@ -424,6 +424,8 @@ DEFAULT_PREFERENCE: Dict[str, Tuple[str, ...]] = {
 MISSING_DEFAULT_HINT: Dict[str, str] = {
     "timeloop": ("set $NOBLEWOODS_TIMELOOP_BIN to your Timeloop mapper executable, or opt out "
                  "explicitly with --mapper analytic (evaluate(..., mapper='analytic'))"),
+    "accelforge": ('install the mapping extra on Python 3.12+ (pip install "noblewoods[mapping]"), or opt out '
+                   "explicitly with --mapper analytic"),
 }
 
 
@@ -488,7 +490,9 @@ def make_mapper(name: str, **options: Any) -> Mapper:
     except KeyError:
         raise EvaluationError(f"unknown mapper {name!r}; registered: {registered_mappers()}") from None
     if not is_available(name):
-        raise EvaluationError(f"mapper {name!r} is registered but its backend is not available here")
+        hint = MISSING_DEFAULT_HINT.get(name)
+        raise EvaluationError(f"mapper {name!r} is registered but its backend is not available here"
+                              + (f": {hint}" if hint else ""))
     from noblewoods.mappers import _NATIVE_MAPPERS
 
     if factory is not _NATIVE_MAPPERS.get(name):

@@ -246,7 +246,7 @@ def evaluate_point(path, phase, clock, prefill_context=None, batch=None, hotspot
                 "nominal_tokens_per_s": metrics.get("tokens_per_s"),
                 "thermal_model": thermal.get("model"), "unverified_reasons": reasons, "opt_ins": _opt_ins(result),
                 "error": "; ".join(reasons or ["see design constraints"])}
-    per_rank = metrics["energy_by_component"]
+    per_rank = metrics.get("energy_by_component")   # nw_train_par: pipeline (routed) results have no per-rank breakdown
     groups = defaultdict(float)
     for component, joules in (per_rank or {}).items():
         groups[_group(component, result["hardware"].get("memory", {}), kinds)] += joules * ranks / tokens
@@ -259,12 +259,12 @@ def evaluate_point(path, phase, clock, prefill_context=None, batch=None, hotspot
     total = sum(per_rank.values()) * ranks / tokens if per_rank is not None else None
     return {
         **base, "feasible": metrics["feasible"], "tokens_per_s": metrics["tokens_per_s"],
-        "tokens_per_j": metrics["tokens_per_j"], "power_w_per_rank": metrics["power_w"],
-        "energy_j_per_token": total, "energy_j_per_token_by_group": dict(groups) if per_rank is not None else None,
+        "tokens_per_j": metrics.get("tokens_per_j"), "power_w_per_rank": metrics.get("power_w"),
+        "energy_j_per_token": total if total is not None else (1 / metrics["tokens_per_j"] if metrics.get("tokens_per_j") else None), "energy_j_per_token_by_group": dict(groups) if per_rank is not None else None,
         "energy_j_per_token_by_component": (
             {name: joules * ranks / tokens for name, joules in per_rank.items()} if per_rank is not None else None),
         "energy_check": {"sum_of_components_j_per_token": total,
-                         "inverse_tokens_per_j": 1 / metrics["tokens_per_j"] if metrics["tokens_per_j"] else None}
+                         "inverse_tokens_per_j": 1 / metrics["tokens_per_j"] if metrics.get("tokens_per_j") else None}
         if per_rank is not None else None,
         "opt_ins": _opt_ins(result),
         "latency": result.get("latency"),
@@ -273,7 +273,7 @@ def evaluate_point(path, phase, clock, prefill_context=None, batch=None, hotspot
         "throttle_factor": metrics.get("throttle_factor"),
         "zero_dram_core": _zero_dram_core(result["hardware"], dram),
         **({"asserted": result["hardware"]["asserted"]} if "asserted" in result["hardware"] else {}),
-        **({"op_seconds_by_name": _op_seconds(result["report"]["ops"])} if "report" in result else {}),
+        **({"op_seconds_by_name": _op_seconds(result["report"]["ops"])} if "ops" in result.get("report", {}) else {}),
     }
 
 

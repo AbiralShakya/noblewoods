@@ -300,7 +300,7 @@ def test_readme_hbm_marginal_ranking(capsys, tmp_path):
     throughput = console.split("\n  Throughput\n", 1)[1].splitlines()
     assert throughput[0].startswith("  Resource | Installed | Gain per unit (tokens/s) | % per +1%")
     actual = [line.strip().split(" | ")[:4] for line in throughput[1:4]]
-    readme = (ROOT / "README.md").read_text().split("## Marginal value on HBM decode", 1)[1]
+    readme = (ROOT / "docs" / "REFERENCE.md").read_text().split("## Marginal value on HBM decode", 1)[1]
     table = [line.strip().strip("|").strip().split(" | ") for line in readme.splitlines() if line.startswith("|")]
     documented = table[2:5]
 

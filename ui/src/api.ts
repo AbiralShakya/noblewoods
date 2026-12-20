@@ -1,0 +1,141 @@
+import type {
+  CompileResponse, EvaluateResponse, ExtractResponse, Health, PresetsResponse, SweepResponse, VerifyEvent,
+} from "./types";
+
+async function detail(res: Response): Promise<string> {
+  try {
+    const body = await res.json();
+    if (typeof body?.detail === "string") return body.detail;
+    if (typeof body?.error === "string") return body.error;
+    if (Array.isArray(body?.detail)) return body.detail.map((d: { msg?: string }) => d.msg ?? String(d)).join("; ");
+  } catch {
+    /* fall through */
+  }
+  return `${res.status} ${res.statusText}`;
+}
+
+async function post<T>(url: string, body: unknown, signal?: AbortSignal): Promise<T> {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!res.ok) throw new Error(await detail(res));
+  return (await res.json()) as T;
+}
+
+export async function getHealth(): Promise<Health> {
+  const res = await fetch("/api/health");
+  if (!res.ok) throw new Error(await detail(res));
+  return res.json();
+}
+
+export async function getPresets(): Promise<PresetsResponse> {
+  const res = await fetch("/api/presets");
+  if (!res.ok) throw new Error(await detail(res));
+  const p = (await res.json()) as Partial<PresetsResponse>;
+  return {
+    hardware_presets: p.hardware_presets ?? [],
+    local_presets: p.local_presets ?? [],
+    models: p.models ?? [],
+    starter_scenes: p.starter_scenes ?? [],
+  };
+}
+
+export function evaluate(
+  config_yaml: string,
+  field_origins: Record<string, string>,
+  signal?: AbortSignal,
+): Promise<EvaluateResponse> {
+  return post("/api/evaluate", {
+    config_yaml,
+    field_origins,
+    include_sensitivity: true,
+    include_floorplan: true,
+    include_memory_table: true,
+    thermal_mode: "fast",
+  }, signal);
+}
+
+export function sweep(
+  config_yaml: string,
+  param: string,
+  values: Array<number | string>,
+  compare_config_yaml: string | null,
+  signal?: AbortSignal,
+): Promise<SweepResponse> {
+  return post("/api/sweep", { config_yaml, param, values, compare_config_yaml }, signal);
+}
+
+export function compilePrompt(
+  prompt: string,
+  current_config_yaml: string,
+  provider: string,
+  api_key: string | null,
+  model: string | null,
+): Promise<CompileResponse> {
+  return post("/api/compile-prompt", { prompt, current_config_yaml, provider, api_key, model });
+}
+
+export async function extractDoc(args: {
+  file?: File | null;
+  text?: string;
+  kind: string;
+  apiKey?: string;
+  provider?: string;
+}): Promise<ExtractResponse> {
+  const form = new FormData();
+  if (args.file) form.append("file", args.file);
+  if (args.text) form.append("text", args.text);
+  form.append("kind", args.kind);
+  if (args.apiKey) form.append("api_key", args.apiKey);
+  if (args.provider) form.append("provider", args.provider);
+  const res = await fetch("/api/extract-doc", { method: "POST", body: form });
+  if (!res.ok) throw new Error(await detail(res));
+  return res.json();
+}
+
+export async function saveLocalPreset(body: { name: string; kind: string; yaml: string }): Promise<{ ok: boolean; id?: string; path?: string; error?: string }> {
+  return post("/api/local-presets", body);
+}
+
+/** Streams Tier-2 verification events from the SSE endpoint. */
+export async function verify(
+  config_yaml: string,
+  backend: string,
+  onEvent: (ev: VerifyEvent) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const res = await fetch("/api/verify", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+    body: JSON.stringify({ config_yaml, backend }),
+    signal,
+  });
+  if (!res.ok || !res.body) throw new Error(await detail(res));
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let idx: number;
+    while ((idx = buffer.indexOf("\n\n")) >= 0) {
+      const chunk = buffer.slice(0, idx);
+      buffer = buffer.slice(idx + 2);
+      const data = chunk
+        .split("\n")
+        .filter((l) => l.startsWith("data:"))
+        .map((l) => l.slice(5).trimStart())
+        .join("\n");
+      if (!data) continue;
+      try {
+        onEvent(JSON.parse(data) as VerifyEvent);
+      } catch {
+        onEvent({ stage: "progress", message: data });
+      }
+    }
+  }
+}

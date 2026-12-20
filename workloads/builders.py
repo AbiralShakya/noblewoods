@@ -139,6 +139,36 @@ class BuildOptions:
     # for those: it sets the intra-chunk C x C work. The transformers reference ``torch_chunk_gated_delta_rule`` and
     # flash-linear-attention's ``chunk_gated_delta_rule`` both use chunk_size=64.
     gdn_chunk_size: Optional[int] = None
+    # Gated DeltaNet decode lowering. False (default): the reference / fused-recurrent kernel's five passes over a
+    # transient copy of the state (decay, kv_mem, update, readout, store). True: one row-local pass (opt-in kernel
+    # lowering; no example chip or workload turns it on): each state row is read once, decayed, dotted with k, updated,
+    # dotted with q and written back once, so the state moves state.bytes in and state.bytes out per token with no
+    # transient copy.
+    gdn_fused_decode: bool = False
+    # Sequence parallelism (local opt-in, nw_train_par; Korthikanti et al., "Reducing Activation Recomputation in
+    # Large Transformer Models", MLSys 2023, Sec. 4.2.2). False (default): each tensor-parallel block ends in an
+    # all-reduce and the hyper-connection mixing, norms and injection between blocks run on every token on every TP
+    # rank. True (needs tp > 1 and tokens divisible by tp): each block-output all-reduce becomes a reduce-scatter
+    # (tokens sharded over the TP group) plus an all-gather of the next block's input, the same bytes in total, and
+    # the between-block hc ops (norm, mix_down/mix_up/inject_w, mix, inject) run on tokens / tp.
+    sequence_parallel: bool = False
+    # Pipeline parallelism with n-gram (PLE) layers (local opt-in, nw_train_par). The n-gram hash reads the step's
+    # token IDs; a stage after the first does not have them. True: every pipeline boundary before the last stage
+    # that holds an n-gram layer also sends the step's int32 token IDs (one p2p "pp.send_ids", tokens x 4 B; the
+    # stage keeps its own (ngram_size - 1)-token history per sequence for decode). False: such models are refused
+    # for pp > 1, as before.
+    pipeline_token_ids: bool = False
+    # Row-sparse updates of lookup tables in training (local opt-in, nw_train_par). False (default): PyTorch's dense
+    # nn.Embedding semantics: the table gradient is a dense tensor (zeroed every step) and AdamW updates every row.
+    # True: the embedding and n-gram table gradients are sparse (only the gathered rows are written, no dense zero)
+    # and the optimizer updates only those rows ("lazy" row-wise AdamW, as torch.optim.SparseAdam: untouched rows'
+    # moments do not decay that step). The resident optimizer state is unchanged (full table).
+    sparse_table_updates: bool = False
+    # Training of models outside the serial dense schedule (local opt-in, nw_train_par): hybrid blocks (Gated
+    # DeltaNet, sparse attention, MoE, hyper-connections, n-gram tables) take the builder's general backward pass
+    # (_backward) instead of the explicit serial schedule. The builder ignores the flag; it lets
+    # noblewoods.training_design accept such a graph. False (default): those models are refused for training.
+    hybrid_training: bool = False
     # Muon Newton-Schulz iterations. Required for optimizer="muon"; the Muon reference (K. Jordan, 2024) and
     # Moonlight use ns_steps=5.
     muon_ns_iterations: Optional[int] = None
@@ -623,6 +653,13 @@ class _Builder:
             self.collectives[op.name] = {"axis": axis, "group_size": group, "payload_bytes": float(payload)}
             return op
 
+        if (self.c.opt.sequence_parallel and pattern == "all_reduce" and axis == "tp"
+                and nm.split(".")[0] in _SP_BLOCKS and nm.endswith("tp_allreduce")):
+            # Sequence parallelism: reduce-scatter the block output, all-gather the next block's input (same buffer).
+            stem = nm[: -len("tp_allreduce")]
+            first = wire(stem + "tp_reduce_scatter", "reduce_scatter", tuple(accesses))
+            wire(stem + "tp_all_gather", "all_gather")
+            return first
         if self.c.opt.expert_routing is not None:
             from workloads.routed_expert_ops import pair_collective
 
@@ -1131,7 +1168,16 @@ def _gated_deltanet(b: _Builder, ls: LayerSpec, gsp: LinearAttentionSpec, x: Ten
     core = b.act("gdn_core_out", tok * hv * dv)
     sbytes = state.bytes
     st_t = b.act("gdn_state_work", B * hv * dk * dv, fmt=st_fmt, transient=True)
-    if c.phase == "decode":
+    if c.phase == "decode" and c.opt.gdn_fused_decode:
+        # One row-local pass (see BuildOptions.gdn_fused_decode): same arithmetic as the five-pass lowering below
+        # (decay exp per head and mul per element, three dk-long fmas per element, the delta per value column),
+        # but the state is read once and written once.
+        grp = ep("gdn_recurrent")
+        n = B * hv * T
+        b.vector("state_fused", _v(exp=n, mul=n * dk * dv + n * dv, add=n * dv, fma=3 * n * dk * dv),
+                 shape=(n * dv, dk), ins=[(qkv, qkv.bytes)], rw=[(state, sbytes, sbytes)], outs=[(core, core.bytes)],
+                 fusion=grp)
+    elif c.phase == "decode":
         # Recurrent update per (sequence, value head, token), as the reference and fused-recurrent kernels run it:
         # an elementwise / GEMV memory-bound update of the dk x dv state (vector units, not the MAC array).
         grp = ep("gdn_recurrent")
@@ -1385,17 +1431,29 @@ def _moe_shared(b: _Builder, m: MLPSpec, x: Tensor, out: Tensor) -> None:
                                       VectorAccess(1, "write", "mn")))
 
 
+_SP_BLOCKS = ("attn", "gdn", "moe", "mlp")
+
+
+def _sp_tokens(c) -> float:
+    """Tokens this TP rank holds between blocks: all of them, or tokens / tp under sequence parallelism."""
+    if not c.opt.sequence_parallel or c.tp <= 1:
+        return c.tok
+    if c.tok % c.tp:
+        raise ValueError(f"build.sequence_parallel: tokens per step ({c.tok:g}) must be divisible by tp={c.tp}")
+    return c.tok / c.tp
+
+
 def _hc_pre(b: _Builder, key: str, hyper: Tensor, mixed: Tensor, with_inject: bool, layer: Optional[int]) -> None:
     """Gated residual: mix n streams into one block input (+ per-stream injection weights)."""
     c, cfg, d = b.c, b.cfg, b.cfg.hidden_size
     hc = cfg.hyper_connections
     assert hc is not None
-    n, r, tok = hc.n_streams, hc.lowrank, c.tok
+    n, r, tok = hc.n_streams, hc.lowrank, _sp_tokens(c)
     w = n * d
     grp = b.name(f"{key}")
     wn = b.weight(f"{key}.hc_norm", "vector", w, w, is_matrix=False, layer=layer)
     normed = b.act("hc_normed", tok * w, transient=True)
-    b.vector(f"{key}.hc_norm", _rms(tok * n, d), shape=(tok * n, d), ins=[(hyper, hyper.bytes), (wn, wn.bytes)], outs=[(normed, normed.bytes)],
+    b.vector(f"{key}.hc_norm", _rms(tok * n, d), shape=(tok * n, d), ins=[(hyper, hyper.bytes * tok / c.tok), (wn, wn.bytes)], outs=[(normed, normed.bytes)],
              fusion=grp)
     wd = b.weight(f"{key}.mix_down", "hc", w * r, w * r, matrices=[(r, w, 1)], layer=layer)
     lo = b.act("hc_lowrank", tok * r, transient=True)
@@ -1422,8 +1480,9 @@ def _hc_post(b: _Builder, key: str, hyper: Tensor, block_out: Tensor) -> None:
     c, hc, d = b.c, b.cfg.hyper_connections, b.cfg.hidden_size
     assert hc is not None
     n = hc.n_streams
-    b.vector(f"{key}.inject", _v(fma=c.tok * n * d), shape=(c.tok, n * d), ins=[(block_out, block_out.bytes)],
-             rw=[(hyper, hyper.bytes, hyper.bytes)], fusion=b.name(f"{key}.inject"))
+    tok = _sp_tokens(c)
+    b.vector(f"{key}.inject", _v(fma=tok * n * d), shape=(tok, n * d), ins=[(block_out, block_out.bytes)],
+             rw=[(hyper, hyper.bytes * tok / c.tok, hyper.bytes * tok / c.tok)], fusion=b.name(f"{key}.inject"))
 
 
 def _ple(b: _Builder, ls: LayerSpec, hyper: Tensor) -> None:
@@ -1930,6 +1989,10 @@ def _forward(b: _Builder, schedule: Sequence[Tuple[int, int]], first: bool, last
             b._emit(name="pp.send.read", kind="vector", flops=float(), compute_fmt=hyper.fmt,
                     accesses=(Access(hyper, read_bytes=hyper.bytes),))
         b.collective("pp.send", "p2p", tok * width * d * _fb(c.act), 2, "pp")
+        later = cfg.schedule[sched_offset + len(schedule):]
+        if c.opt.pipeline_token_ids and any(cfg.layers[li].ngram is not None for li, _ in later):
+            # token IDs for an n-gram layer in a later stage (BuildOptions.pipeline_token_ids)
+            b.collective("pp.send_ids", "p2p", tok * _fb("int32"), 2, "pp")
 
 
 # ---- backward ------------------------------------------------------------------------
@@ -2284,7 +2347,7 @@ def _backward(b: _Builder, fwd: List[Op]) -> List[Op]:
             tb = tables[0].tensor
             g = wgrad(tb)
             row_g = op.gather_row_bytes / _fb(tb.fmt) * _fb(gfmt)
-            if g.name not in written_weights:
+            if g.name not in written_weights and not b.c.opt.sparse_table_updates:
                 out.append(Op(f"{op.name}.grad_zero", "vector", "train_bwd", 0, gfmt,
                               (Access(g, write_bytes=g.bytes),), m=1, n=_dim(g.bytes / _fb(gfmt)), layer=op.layer))
             written_weights.add(g.name)
@@ -2320,6 +2383,13 @@ def _optimizer(b: _Builder, optimizer: str, par_dp: int, par_ep: int, local_grou
     groups = {"adamw": 0.0, "muon": 0.0}
     gradients: Dict[str, List[Tensor]] = {"dense": [], "expert": []}
     base = dict(phase="optimizer", compute_fmt=ofmt)
+    touched_rows: Dict[str, float] = {}
+    if c.opt.sparse_table_updates:
+        for fop in b.ops:
+            if fop.kind == "gather" and fop.gather_rows:
+                for a in fop.accesses:
+                    if a.tensor.cls == "embedding_table" and a.read_bytes:
+                        touched_rows[a.tensor.name] = touched_rows.get(a.tensor.name, 0.0) + fop.gather_rows
     for name, info in b.w.items():
         wt = b.t[name]
         g = b.t.get(f"{name}.grad")
@@ -2327,6 +2397,25 @@ def _optimizer(b: _Builder, optimizer: str, par_dp: int, par_ep: int, local_grou
             g = b.tensor(f"{name}.grad", "gradient", info.numel * ob, ofmt)
         gradients["expert" if info.expert else "dense"].append(g)
         n = info.numel
+        if wt.name in touched_rows and info.component in ("embed_tokens", "ngram_table"):
+            row = info.matrices[0][1] if info.matrices else 1
+            n = min(n, touched_rows[wt.name] * row)      # lazy row-wise update (BuildOptions.sparse_table_updates)
+            frac = n / info.numel
+            shp_sparse = dict(m=_dim(n / max(row, 1)), n=_dim(row))
+            master = wt if wt.fmt == ofmt else b.tensor(f"{name}.master", "master_weight", info.numel * ob, ofmt)
+            mom = b.tensor(f"{name}.exp_avg", "optimizer_state", info.numel * ob, ofmt)
+            var = b.tensor(f"{name}.exp_avg_sq", "optimizer_state", info.numel * ob, ofmt)
+            refresh = (Access(wt, write_bytes=wt.bytes * frac),) if master is not wt else ()
+            vops = _vadd(_steps(_ADAMW_STEPS, n), _v(convert=n) if refresh else {})
+            accesses = (Access(master, master.bytes * frac, master.bytes * frac), Access(mom, mom.bytes * frac, mom.bytes * frac),
+                        Access(var, var.bytes * frac, var.bytes * frac), Access(g, read_bytes=n * ob)) + refresh
+            bindings = tuple(VectorAccess(i, verb, "mn") for i, access in enumerate(accesses)
+                             for verb in ("read", "write") if getattr(access, f"{verb}_bytes"))
+            ops.append(Op(name=f"opt.{name}.adamw_rows", kind="vector", flops=_vflops(vops), vector_ops=vops, **shp_sparse,
+                          accesses=accesses, vector_schedule="pointwise", vector_accesses=bindings, layer=info.layer,
+                          vector_conversions=((ofmt, wt.fmt, n, False),) if refresh else (), **base))
+            groups["adamw"] += info.numel_full
+            continue
         cols = info.matrices[0][1] if info.matrices else n          # row length of the parameter
         shp = dict(m=_dim(n / max(cols, 1)), n=_dim(cols))
         master = wt if wt.fmt == ofmt else b.tensor(f"{name}.master", "master_weight", n * ob, ofmt)

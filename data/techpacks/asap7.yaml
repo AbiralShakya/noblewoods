@@ -1,0 +1,1133 @@
+# ASAP7 technology pack. Roles listed under runtime.carried still read the 45 nm file (no ASAP7 characterization yet)
+# and are reported with every result that uses this pack.
+schema: noblewoods.techpack/2
+runtime:
+  name: asap7
+  node: asap7
+  silicon_tech: asap7
+  attachment_technology: 45nm
+  carried_technology: 45nm
+  routed_vector_instructions: true
+  sram_technology: {openram: freepdk45, wiring: 45nm}
+  label: 'ASAP7 predictive 7 nm FinFET (ASU/Arm r1p7): routed compute, SRAM column and upper-metal wires from data/process_nodes/asap7.json; circuit
+    constants from the ASAP7 port (ngspice + BSIM-CMG). PREDICTIVE: no foundry data.'
+  files:
+    openroad.gemmini_characterization: openroad/nangate45_gemmini_characterization.json
+    openroad.gemmini_blocks: openroad/nangate45_gemmini_blocks.json
+    openroad.fpnew: openroad/nangate45_fpnew_characterization.json
+    openroad.parallel_lane: openroad/parallel_lane_characterization.json
+    openroad.clock_handoff_record: openroad/nangate45_four_phase_handoff.json
+    openroad.clock_handoff_proxy: openroad/nangate45_clock_handoff.json
+    openroad.clock_gate: openroad/nangate45_clock_gate.json
+    openroad.clkbuf_x3: openroad/nangate45_clkbuf_x3.json
+    openroad.buffers: openroad/nangate45_buffers.json
+    openroad.clock_rules: openroad/openroad_clock_rules.json
+    openroad.logic_temperature_leakage: openroad/logic_temperature_leakage.json
+    openroad.inverter_nominal: openroad/nangate45_inverter_nominal.json
+    openroad.cell_internal_energy: openroad/nangate45_cell_internal_energy_temperature.json
+    openroad.bus_wire_reference: openroad/bus_ct_metal5_1000um.json
+    openroad.async_fifo: openroad/nangate45_async_fifo.json
+    openroad.pulp_fifo: openroad/nangate45_pulp_fifo.json
+    openroad.pulp_fifo_split: openroad/nangate45_pulp_fifo_power_split.json
+    openram.temperature_leakage: openram/temperature_leakage.json
+    derivations.pdn: derivations/pdn.json
+  carried:
+  - openroad.gemmini_characterization
+  - openroad.gemmini_blocks
+  - openroad.fpnew
+  - openroad.parallel_lane
+  - openroad.clock_handoff_record
+  - openroad.clock_handoff_proxy
+  - openroad.clock_gate
+  - openroad.clkbuf_x3
+  - openroad.buffers
+  - openroad.clock_rules
+  - openroad.logic_temperature_leakage
+  - openroad.inverter_nominal
+  - openroad.cell_internal_energy
+  - openroad.bus_wire_reference
+  - openroad.async_fifo
+  - openroad.pulp_fifo
+  - openroad.pulp_fifo_split
+  - openram.temperature_leakage
+  - derivations.pdn
+statuses:
+- recomputed-and-matches
+- measured-only
+- asserted
+- known-unrealistic
+- derived
+- carried-from-45nm
+correlation: see ../RESULTS.md (hand against ngspice) and VERSIONS.md; device currents against the ASAP7 paper in process_files
+design_constants:
+- id: device.fo4.SS_0.63V_125C
+  label: FO4 inverter delay, INVx1 RVT extracted, SS_0.63V_125C
+  value: 28.98
+  unit: ps
+  status: measured-only
+  source: ngspice-47 + BSIM-CMG 110 (OSDI), asap7sc7p5t_28 xAct3D netlists (scripts/s1_gates.py fo4)
+  read_at: null
+  code: null
+  hand:
+    formula: 0.69 R0 C0 (4 + gamma), R0 = V / (2 ln2 I_eff) from the ASAP7 paper's Table 3-4, C0 from fin geometry
+    value: 13.87
+    source: scripts/hand1.py
+    gap_pct: -52.1
+    cause: hand C0 omits the cell's own MOL/M1 wiring (0.29 fF of the extracted 0.62 fF)
+  note: null
+  used_in_final_design: false
+- id: device.fo4.TT_0.7V_27C
+  label: FO4 inverter delay, INVx1 RVT extracted, TT_0.7V_27C
+  value: 18.94
+  unit: ps
+  status: measured-only
+  source: ngspice-47 + BSIM-CMG 110 (OSDI), asap7sc7p5t_28 xAct3D netlists (scripts/s1_gates.py fo4)
+  read_at: null
+  code: null
+  hand:
+    formula: 0.69 R0 C0 (4 + gamma), R0 = V / (2 ln2 I_eff) from the ASAP7 paper's Table 3-4, C0 from fin geometry
+    value: 9.21
+    source: scripts/hand1.py
+    gap_pct: -51.4
+    cause: hand C0 omits the cell's own MOL/M1 wiring (0.29 fF of the extracted 0.62 fF)
+  note: null
+  used_in_final_design: false
+- id: device.fo4.FF_0.77V_0C
+  label: FO4 inverter delay, INVx1 RVT extracted, FF_0.77V_0C
+  value: 13.54
+  unit: ps
+  status: measured-only
+  source: ngspice-47 + BSIM-CMG 110 (OSDI), asap7sc7p5t_28 xAct3D netlists (scripts/s1_gates.py fo4)
+  read_at: null
+  code: null
+  hand:
+    formula: 0.69 R0 C0 (4 + gamma), R0 = V / (2 ln2 I_eff) from the ASAP7 paper's Table 3-4, C0 from fin geometry
+    value: 6.69
+    source: scripts/hand1.py
+    gap_pct: -50.6
+    cause: hand C0 omits the cell's own MOL/M1 wiring (0.29 fF of the extracted 0.62 fF)
+  note: null
+  used_in_final_design: false
+- id: device.unit_inverter.SS_0.63V_125C
+  label: unit inverter (INVx1 RVT, extracted) R0, C0, gamma, SS_0.63V_125C
+  value:
+    R0_ohm: 16379
+    C0_ff: 0.5763
+    gamma: 0.475
+  unit: ''
+  status: measured-only
+  source: ngspice FO-n chains n = 1..6 (logical-effort fit, residual < 0.15 ps) and input charge (s1_gates.py rc)
+  read_at: null
+  code: null
+  hand: null
+  note: the only fitted numbers of the hand models, as R0/C0/gamma were at 45 nm
+  used_in_final_design: false
+- id: device.unit_inverter.TT_0.7V_27C
+  label: unit inverter (INVx1 RVT, extracted) R0, C0, gamma, TT_0.7V_27C
+  value:
+    R0_ohm: 10079
+    C0_ff: 0.6151
+    gamma: 0.448
+  unit: ''
+  status: measured-only
+  source: ngspice FO-n chains n = 1..6 (logical-effort fit, residual < 0.15 ps) and input charge (s1_gates.py rc)
+  read_at: null
+  code: null
+  hand: null
+  note: the only fitted numbers of the hand models, as R0/C0/gamma were at 45 nm
+  used_in_final_design: false
+- id: device.unit_inverter.FF_0.77V_0C
+  label: unit inverter (INVx1 RVT, extracted) R0, C0, gamma, FF_0.77V_0C
+  value:
+    R0_ohm: 6604
+    C0_ff: 0.6779
+    gamma: 0.414
+  unit: ''
+  status: measured-only
+  source: ngspice FO-n chains n = 1..6 (logical-effort fit, residual < 0.15 ps) and input charge (s1_gates.py rc)
+  read_at: null
+  code: null
+  hand: null
+  note: the only fitted numbers of the hand models, as R0/C0/gamma were at 45 nm
+  used_in_final_design: false
+- id: cell.dffhqnx1.SS_0.63V_125C
+  label: DFFHQNx1 clock-to-QN, setup, clock energy per cycle, SS_0.63V_125C
+  value:
+    c2q_ps: 86.7
+    setup_ps: 12.0
+    clock_energy_fj_per_cycle: 1.119
+    clk_pin_ff: 0.444
+  unit: ''
+  status: measured-only
+  source: ngspice, extracted DFFHQNx1 into 4 INVx1, 10 ps clock edges, setup at 10 % clock-to-Q push-out (s1_gates.py dff); Liberty asap7sc7p5t_SEQ_RVT
+    (same netlist, HSPICE) within 3 %
+  read_at: null
+  code: null
+  hand: null
+  note: hand clock-to-Q (3.5 FO4 of the hand FO4) 49 ps
+  used_in_final_design: false
+- id: cell.dffhqnx1.TT_0.7V_27C
+  label: DFFHQNx1 clock-to-QN, setup, clock energy per cycle, TT_0.7V_27C
+  value:
+    c2q_ps: 57.4
+    setup_ps: 5.0
+    clock_energy_fj_per_cycle: 1.425
+    clk_pin_ff: 0.47
+  unit: ''
+  status: measured-only
+  source: ngspice, extracted DFFHQNx1 into 4 INVx1, 10 ps clock edges, setup at 10 % clock-to-Q push-out (s1_gates.py dff); Liberty asap7sc7p5t_SEQ_RVT
+    (same netlist, HSPICE) within 3 %
+  read_at: null
+  code: null
+  hand: null
+  note: hand clock-to-Q (3.5 FO4 of the hand FO4) 32 ps
+  used_in_final_design: false
+- id: cell.dffhqnx1.FF_0.77V_0C
+  label: DFFHQNx1 clock-to-QN, setup, clock energy per cycle, FF_0.77V_0C
+  value:
+    c2q_ps: 41.4
+    setup_ps: 1.4
+    clock_energy_fj_per_cycle: 1.812
+    clk_pin_ff: 0.512
+  unit: ''
+  status: measured-only
+  source: ngspice, extracted DFFHQNx1 into 4 INVx1, 10 ps clock edges, setup at 10 % clock-to-Q push-out (s1_gates.py dff); Liberty asap7sc7p5t_SEQ_RVT
+    (same netlist, HSPICE) within 3 %
+  read_at: null
+  code: null
+  hand: null
+  note: null
+  used_in_final_design: false
+- id: device.leakage.inv_nand2_dff
+  label: static leakage per cell (W), RVT extracted, by corner and temperature
+  value:
+    TT_0C:
+      inv: 1.385e-11
+      nand2xp33: 9.868e-12
+      dffhqnx1: 7.64e-11
+    TT_25C:
+      inv: 3.927e-11
+      nand2xp33: 2.232e-11
+      dffhqnx1: 1.884e-10
+    TT_85C:
+      inv: 5.322e-10
+      nand2xp33: 2.49e-10
+      dffhqnx1: 2.311e-09
+    TT_125C:
+      inv: 2.214e-09
+      nand2xp33: 9.991e-10
+      dffhqnx1: 9.445e-09
+    SS_0C:
+      inv: 7.341e-12
+      nand2xp33: 4.978e-12
+      dffhqnx1: 4.469e-11
+    SS_25C:
+      inv: 2.181e-11
+      nand2xp33: 1.182e-11
+      dffhqnx1: 1.047e-10
+    SS_85C:
+      inv: 3.14e-10
+      nand2xp33: 1.418e-10
+      dffhqnx1: 1.347e-09
+    SS_125C:
+      inv: 1.339e-09
+      nand2xp33: 5.861e-10
+      dffhqnx1: 5.647e-09
+    FF_0C:
+      inv: 2.578e-11
+      nand2xp33: 1.917e-11
+      dffhqnx1: 1.47e-10
+    FF_25C:
+      inv: 6.881e-11
+      nand2xp33: 4.001e-11
+      dffhqnx1: 3.34e-10
+    FF_85C:
+      inv: 8.675e-10
+      nand2xp33: 4.136e-10
+      dffhqnx1: 3.786e-09
+    FF_125C:
+      inv: 3.526e-09
+      nand2xp33: 1.613e-09
+      dffhqnx1: 1.509e-08
+  unit: W
+  status: measured-only
+  source: ngspice DC operating point per input state, mean over states (s1_gates.py leak)
+  read_at: null
+  code: null
+  hand: null
+  note: 'hand INVx1 TT 25 C 63 pW (Table 3-4 I_off + 0.33 nA/um gate leakage) against 39 pW: the card''s gate leakage is far below the paper''s
+    quoted value; 125/25 C ratio hand 91x, ngspice 56x (the card''s dVt/dT is about -0.6 mV/K, not the -0.8 assumed)'
+  used_in_final_design: false
+- id: link.bus_1000ps.M9_w0.16.4hop
+  label: 14.49 mm repeated bus, M9 w0.16, 4 hop(s), n 9 k 26 per hop, sized for least energy at 1000 ps
+  value: 374.9
+  unit: fJ/bit (TT, random data)
+  status: measured-only
+  source: ngspice, 3 coupled lines, compact repeaters (s2_grid.py)
+  read_at: null
+  code: null
+  hand:
+    formula: (a/2) V^2 [c L + (1+gamma) C0 n k + C_D] (+ mid-route flops)
+    value: null
+    source: scripts/hand2.py
+    gap_pct: null
+    cause: short-circuit current on slow repeater input ramps
+  note: null
+  used_in_final_design: false
+- id: link.bus_1000ps.M9_w0.32.4hop
+  label: 14.49 mm repeated bus, M9 w0.32, 4 hop(s), n 4 k 26 per hop, sized for least energy at 1000 ps
+  value: 414.5
+  unit: fJ/bit (TT, random data)
+  status: measured-only
+  source: ngspice, 3 coupled lines, compact repeaters (s2_grid.py)
+  read_at: null
+  code: null
+  hand:
+    formula: (a/2) V^2 [c L + (1+gamma) C0 n k + C_D] (+ mid-route flops)
+    value: null
+    source: scripts/hand2.py
+    gap_pct: null
+    cause: short-circuit current on slow repeater input ramps
+  note: null
+  used_in_final_design: false
+- id: link.bus_1000ps.M9_w0.32.3hop
+  label: 14.49 mm repeated bus, M9 w0.32, 3 hop(s), n 14 k 26 per hop, sized for least energy at 1000 ps
+  value: 483.5
+  unit: fJ/bit (TT, random data)
+  status: measured-only
+  source: ngspice, 3 coupled lines, compact repeaters (s2_grid.py)
+  read_at: null
+  code: null
+  hand:
+    formula: (a/2) V^2 [c L + (1+gamma) C0 n k + C_D] (+ mid-route flops)
+    value: 409.2
+    source: scripts/hand2.py
+    gap_pct: -15.4
+    cause: short-circuit current on slow repeater input ramps
+  note: null
+  used_in_final_design: false
+- id: link.bus_3138ps.M9_w0.08.4hop
+  label: 14.49 mm repeated bus, M9 w0.08, 4 hop(s), n 5 k 6 per hop, sized for least energy at 3138 ps
+  value: 278.9
+  unit: fJ/bit (TT, random data)
+  status: measured-only
+  source: ngspice, 3 coupled lines, compact repeaters (s2_grid.py)
+  read_at: null
+  code: null
+  hand:
+    formula: (a/2) V^2 [c L + (1+gamma) C0 n k + C_D] (+ mid-route flops)
+    value: null
+    source: scripts/hand2.py
+    gap_pct: null
+    cause: short-circuit current on slow repeater input ramps
+  note: null
+  used_in_final_design: false
+- id: link.bus_3138ps.M9_w0.16.4hop
+  label: 14.49 mm repeated bus, M9 w0.16, 4 hop(s), n 2 k 6 per hop, sized for least energy at 3138 ps
+  value: 281.1
+  unit: fJ/bit (TT, random data)
+  status: measured-only
+  source: ngspice, 3 coupled lines, compact repeaters (s2_grid.py)
+  read_at: null
+  code: null
+  hand:
+    formula: (a/2) V^2 [c L + (1+gamma) C0 n k + C_D] (+ mid-route flops)
+    value: null
+    source: scripts/hand2.py
+    gap_pct: null
+    cause: short-circuit current on slow repeater input ramps
+  note: null
+  used_in_final_design: false
+- id: link.bus_3138ps.M9_w0.16.3hop
+  label: 14.49 mm repeated bus, M9 w0.16, 3 hop(s), n 4 k 6 per hop, sized for least energy at 3138 ps
+  value: 282.4
+  unit: fJ/bit (TT, random data)
+  status: measured-only
+  source: ngspice, 3 coupled lines, compact repeaters (s2_grid.py)
+  read_at: null
+  code: null
+  hand:
+    formula: (a/2) V^2 [c L + (1+gamma) C0 n k + C_D] (+ mid-route flops)
+    value: null
+    source: scripts/hand2.py
+    gap_pct: null
+    cause: short-circuit current on slow repeater input ramps
+  note: null
+  used_in_final_design: false
+- id: link.bus_3138ps.M9_w0.08.3hop
+  label: 14.49 mm repeated bus, M9 w0.08, 3 hop(s), n 14 k 6 per hop, sized for least energy at 3138 ps
+  value: 289.9
+  unit: fJ/bit (TT, random data)
+  status: measured-only
+  source: ngspice, 3 coupled lines, compact repeaters (s2_grid.py)
+  read_at: null
+  code: null
+  hand:
+    formula: (a/2) V^2 [c L + (1+gamma) C0 n k + C_D] (+ mid-route flops)
+    value: null
+    source: scripts/hand2.py
+    gap_pct: null
+    cause: short-circuit current on slow repeater input ramps
+  note: null
+  used_in_final_design: false
+- id: link.bus_3138ps.M9_w0.16.2hop
+  label: 14.49 mm repeated bus, M9 w0.16, 2 hop(s), n 9 k 13 per hop, sized for least energy at 3138 ps
+  value: 300.9
+  unit: fJ/bit (TT, random data)
+  status: measured-only
+  source: ngspice, 3 coupled lines, compact repeaters (s2_grid.py)
+  read_at: null
+  code: null
+  hand:
+    formula: (a/2) V^2 [c L + (1+gamma) C0 n k + C_D] (+ mid-route flops)
+    value: null
+    source: scripts/hand2.py
+    gap_pct: null
+    cause: short-circuit current on slow repeater input ramps
+  note: null
+  used_in_final_design: false
+- id: link.bus_3138ps.M9_w0.08.2hop
+  label: 14.49 mm repeated bus, M9 w0.08, 2 hop(s), n 21 k 13 per hop, sized for least energy at 3138 ps
+  value: 322.8
+  unit: fJ/bit (TT, random data)
+  status: recomputed-and-matches
+  source: ngspice, 3 coupled lines, compact repeaters (s2_grid.py)
+  read_at: null
+  code: null
+  hand:
+    formula: (a/2) V^2 [c L + (1+gamma) C0 n k + C_D] (+ mid-route flops)
+    value: 310.6
+    source: scripts/hand2.py
+    gap_pct: -3.8
+    cause: short-circuit current on slow repeater input ramps
+  note: null
+  used_in_final_design: false
+- id: link.bus_3138ps.M9_w0.32.4hop
+  label: 14.49 mm repeated bus, M9 w0.32, 4 hop(s), n 1 k 6 per hop, sized for least energy at 3138 ps
+  value: 368.8
+  unit: fJ/bit (TT, random data)
+  status: measured-only
+  source: ngspice, 3 coupled lines, compact repeaters (s2_grid.py)
+  read_at: null
+  code: null
+  hand:
+    formula: (a/2) V^2 [c L + (1+gamma) C0 n k + C_D] (+ mid-route flops)
+    value: null
+    source: scripts/hand2.py
+    gap_pct: null
+    cause: short-circuit current on slow repeater input ramps
+  note: null
+  used_in_final_design: false
+- id: link.bus_3138ps.M9_w0.32.3hop
+  label: 14.49 mm repeated bus, M9 w0.32, 3 hop(s), n 3 k 6 per hop, sized for least energy at 3138 ps
+  value: 374.0
+  unit: fJ/bit (TT, random data)
+  status: measured-only
+  source: ngspice, 3 coupled lines, compact repeaters (s2_grid.py)
+  read_at: null
+  code: null
+  hand:
+    formula: (a/2) V^2 [c L + (1+gamma) C0 n k + C_D] (+ mid-route flops)
+    value: null
+    source: scripts/hand2.py
+    gap_pct: null
+    cause: short-circuit current on slow repeater input ramps
+  note: null
+  used_in_final_design: false
+- id: link.bus_3138ps.M9_w0.32.2hop
+  label: 14.49 mm repeated bus, M9 w0.32, 2 hop(s), n 5 k 13 per hop, sized for least energy at 3138 ps
+  value: 384.2
+  unit: fJ/bit (TT, random data)
+  status: measured-only
+  source: ngspice, 3 coupled lines, compact repeaters (s2_grid.py)
+  read_at: null
+  code: null
+  hand:
+    formula: (a/2) V^2 [c L + (1+gamma) C0 n k + C_D] (+ mid-route flops)
+    value: null
+    source: scripts/hand2.py
+    gap_pct: null
+    cause: short-circuit current on slow repeater input ramps
+  note: null
+  used_in_final_design: false
+- id: link.bus_3138ps.M9_w0.16.1hop
+  label: 14.49 mm repeated bus, M9 w0.16, 1 hop(s), n 48 k 26 per hop, sized for least energy at 3138 ps
+  value: 407.8
+  unit: fJ/bit (TT, random data)
+  status: recomputed-and-matches
+  source: ngspice, 3 coupled lines, compact repeaters (s2_grid.py)
+  read_at: null
+  code: null
+  hand:
+    formula: (a/2) V^2 [c L + (1+gamma) C0 n k + C_D] (+ mid-route flops)
+    value: 365.0
+    source: scripts/hand2.py
+    gap_pct: -10.5
+    cause: short-circuit current on slow repeater input ramps
+  note: null
+  used_in_final_design: false
+- id: link.bus_3138ps.M9_w0.32.1hop
+  label: 14.49 mm repeated bus, M9 w0.32, 1 hop(s), n 29 k 26 per hop, sized for least energy at 3138 ps
+  value: 448.9
+  unit: fJ/bit (TT, random data)
+  status: recomputed-and-matches
+  source: ngspice, 3 coupled lines, compact repeaters (s2_grid.py)
+  read_at: null
+  code: null
+  hand:
+    formula: (a/2) V^2 [c L + (1+gamma) C0 n k + C_D] (+ mid-route flops)
+    value: 386.2
+    source: scripts/hand2.py
+    gap_pct: -14.0
+    cause: short-circuit current on slow repeater input ramps
+  note: null
+  used_in_final_design: false
+- id: link.bond1um_esd0V
+  label: hybrid bond 1 um, 0 V CDM ESD, flop drives pad, energy the lane adds
+  value: 0.153
+  unit: fJ/bit (TT, PRBS7, 1 GHz)
+  status: recomputed-and-matches
+  source: ngspice (s4_bond.py)
+  read_at: null
+  code: null
+  hand:
+    formula: (a/2) V^2 (C_pad + 2 C_ESD)
+    value: 0.148
+    source: scripts/hand4.py
+    gap_pct: -3.3
+    cause: flop output-stage short-circuit current
+  note: null
+  used_in_final_design: false
+- id: link.bond1um_esd5V
+  label: hybrid bond 1 um, 5 V CDM ESD, flop drives pad, energy the lane adds
+  value: 1.267
+  unit: fJ/bit (TT, PRBS7, 1 GHz)
+  status: recomputed-and-matches
+  source: ngspice (s4_bond.py)
+  read_at: null
+  code: null
+  hand:
+    formula: (a/2) V^2 (C_pad + 2 C_ESD)
+    value: 1.236
+    source: scripts/hand4.py
+    gap_pct: -2.4
+    cause: flop output-stage short-circuit current
+  note: null
+  used_in_final_design: false
+- id: link.bond3um_esd0V
+  label: hybrid bond 3 um, 0 V CDM ESD, flop drives pad, energy the lane adds
+  value: 0.192
+  unit: fJ/bit (TT, PRBS7, 1 GHz)
+  status: recomputed-and-matches
+  source: ngspice (s4_bond.py)
+  read_at: null
+  code: null
+  hand:
+    formula: (a/2) V^2 (C_pad + 2 C_ESD)
+    value: 0.186
+    source: scripts/hand4.py
+    gap_pct: -3.1
+    cause: flop output-stage short-circuit current
+  note: null
+  used_in_final_design: false
+- id: link.bond3um_esd5V
+  label: hybrid bond 3 um, 5 V CDM ESD, flop drives pad, energy the lane adds
+  value: 1.305
+  unit: fJ/bit (TT, PRBS7, 1 GHz)
+  status: recomputed-and-matches
+  source: ngspice (s4_bond.py)
+  read_at: null
+  code: null
+  hand:
+    formula: (a/2) V^2 (C_pad + 2 C_ESD)
+    value: 1.274
+    source: scripts/hand4.py
+    gap_pct: -2.4
+    cause: flop output-stage short-circuit current
+  note: null
+  used_in_final_design: false
+- id: link.bond9um_esd0V
+  label: hybrid bond 9 um, 0 V CDM ESD, flop drives pad, energy the lane adds
+  value: 0.307
+  unit: fJ/bit (TT, PRBS7, 1 GHz)
+  status: recomputed-and-matches
+  source: ngspice (s4_bond.py)
+  read_at: null
+  code: null
+  hand:
+    formula: (a/2) V^2 (C_pad + 2 C_ESD)
+    value: 0.297
+    source: scripts/hand4.py
+    gap_pct: -3.3
+    cause: flop output-stage short-circuit current
+  note: null
+  used_in_final_design: false
+- id: link.bond9um_esd5V
+  label: hybrid bond 9 um, 5 V CDM ESD, flop drives pad, energy the lane adds
+  value: 1.419
+  unit: fJ/bit (TT, PRBS7, 1 GHz)
+  status: recomputed-and-matches
+  source: ngspice (s4_bond.py)
+  read_at: null
+  code: null
+  hand:
+    formula: (a/2) V^2 (C_pad + 2 C_ESD)
+    value: 1.385
+    source: scripts/hand4.py
+    gap_pct: -2.4
+    cause: flop output-stage short-circuit current
+  note: null
+  used_in_final_design: false
+- id: link.bond9um_esd30V
+  label: hybrid bond 9 um, 30 V CDM ESD, flop drives pad, energy the lane adds
+  value: 6.922
+  unit: fJ/bit (TT, PRBS7, 1 GHz)
+  status: recomputed-and-matches
+  source: ngspice (s4_bond.py)
+  read_at: null
+  code: null
+  hand:
+    formula: (a/2) V^2 (C_pad + 2 C_ESD)
+    value: 6.825
+    source: scripts/hand4.py
+    gap_pct: -1.4
+    cause: flop output-stage short-circuit current
+  note: null
+  used_in_final_design: false
+- id: link.ubump40um_esd0V
+  label: microbump 40 um, 0 V CDM ESD, flop drives pad, energy the lane adds
+  value: 0.943
+  unit: fJ/bit (TT, PRBS7, 1 GHz)
+  status: recomputed-and-matches
+  source: ngspice (s4_bond.py)
+  read_at: null
+  code: null
+  hand:
+    formula: (a/2) V^2 (C_pad + 2 C_ESD)
+    value: 0.919
+    source: scripts/hand4.py
+    gap_pct: -2.5
+    cause: flop output-stage short-circuit current
+  note: null
+  used_in_final_design: false
+- id: link.ubump40um_esd5V
+  label: microbump 40 um, 5 V CDM ESD, flop drives pad, energy the lane adds
+  value: 2.051
+  unit: fJ/bit (TT, PRBS7, 1 GHz)
+  status: recomputed-and-matches
+  source: ngspice (s4_bond.py)
+  read_at: null
+  code: null
+  hand:
+    formula: (a/2) V^2 (C_pad + 2 C_ESD)
+    value: 2.007
+    source: scripts/hand4.py
+    gap_pct: -2.1
+    cause: flop output-stage short-circuit current
+  note: null
+  used_in_final_design: false
+- id: link.ubump40um_esd30V
+  label: microbump 40 um, 30 V CDM ESD, flop drives pad, energy the lane adds
+  value: 7.53
+  unit: fJ/bit (TT, PRBS7, 1 GHz)
+  status: recomputed-and-matches
+  source: ngspice (s4_bond.py)
+  read_at: null
+  code: null
+  hand:
+    formula: (a/2) V^2 (C_pad + 2 C_ESD)
+    value: 7.446
+    source: scripts/hand4.py
+    gap_pct: -1.1
+    cause: flop output-stage short-circuit current
+  note: null
+  used_in_final_design: false
+- id: link.lowswing_9hop_300mV_M28
+  label: shielded low-swing link 14.49 mm, 9 hops of 1.61 mm on M9 w0.16, Vs 0.3 V, StrongARM 28x, 3,138 ps
+  value: 235.5
+  unit: fJ/bit (TT, PRBS7)
+  status: measured-only
+  source: ngspice (s3_link.py), z = 6.5 at sign-off on the worst-case pattern
+  read_at: null
+  code: null
+  hand:
+    formula: (a/2) c L V Vs + hops x (E_clk(M) + TX + latch)
+    value: 336.4
+    source: build_results / collect_all
+    gap_pct: 42.8
+    cause: hand comparator charge counts full extracted gate capacitance per fin
+  note: null
+  used_in_final_design: false
+- id: comparator.strongarm_M28
+  label: StrongARM 28x (input 112 fins), offset sigma at sign-off (MC 100, A_VT 1.5 mV um) and energy per decision TT
+  value:
+    sigma_offset_mv: 19.83
+    e_decision_fj: 12.94
+  unit: ''
+  status: measured-only
+  source: ngspice Monte Carlo (s3_strongarm.py), Vs/2 = 0.15 V common mode
+  read_at: null
+  code: null
+  hand: null
+  note: null
+  used_in_final_design: false
+- id: lever.clock_gate
+  label: 'ICGx1 per PE of 98 DFFHQNx1: energy per gated cycle'
+  value: 2.88
+  unit: fJ
+  status: measured-only
+  source: ngspice (s5_gating.py cg)
+  read_at: null
+  code: null
+  hand:
+    formula: clock-pin and clkn charge per cycle
+    value: 1.5
+    source: scripts/hand5.py
+    gap_pct: -47.9
+    cause: null
+  note: break-even gated fraction 0.012
+  used_in_final_design: false
+- id: lever.power_gate_header.sram.TT_0.7V_27C
+  label: PMOS header (sram) for one 64x64 int8 array, TT_0.7V_27C
+  value:
+    e_wake_nj: 2.67
+    breakeven_cycles_1ghz: 5895
+    header_fins: 501320
+  unit: ''
+  status: measured-only
+  source: ngspice (s5_gating.py pg)
+  read_at: null
+  code: null
+  hand: null
+  note: null
+  used_in_final_design: false
+- id: lever.power_gate_header.rvt.TT_0.7V_85C
+  label: PMOS header (rvt) for one 64x64 int8 array, TT_0.7V_85C
+  value:
+    e_wake_nj: 2.635
+    breakeven_cycles_1ghz: 436
+    header_fins: 492618
+  unit: ''
+  status: measured-only
+  source: ngspice (s5_gating.py pg)
+  read_at: null
+  code: null
+  hand: null
+  note: null
+  used_in_final_design: false
+- id: lever.power_gate_header.sram.TT_0.7V_85C
+  label: PMOS header (sram) for one 64x64 int8 array, TT_0.7V_85C
+  value:
+    e_wake_nj: 2.633
+    breakeven_cycles_1ghz: 434
+    header_fins: 558378
+  unit: ''
+  status: measured-only
+  source: ngspice (s5_gating.py pg)
+  read_at: null
+  code: null
+  hand: null
+  note: null
+  used_in_final_design: false
+- id: lever.power_gate_header.rvt.SS_0.63V_125C
+  label: PMOS header (rvt) for one 64x64 int8 array, SS_0.63V_125C
+  value:
+    e_wake_nj: 1.944
+    breakeven_cycles_1ghz: 130
+    header_fins: 766499
+  unit: ''
+  status: measured-only
+  source: ngspice (s5_gating.py pg)
+  read_at: null
+  code: null
+  hand: null
+  note: null
+  used_in_final_design: false
+- id: lever.power_gate_header.sram.SS_0.63V_125C
+  label: PMOS header (sram) for one 64x64 int8 array, SS_0.63V_125C
+  value:
+    e_wake_nj: 1.933
+    breakeven_cycles_1ghz: 126
+    header_fins: 898200
+  unit: ''
+  status: measured-only
+  source: ngspice (s5_gating.py pg)
+  read_at: null
+  code: null
+  hand: null
+  note: null
+  used_in_final_design: false
+process_files:
+  asap7 device and cell card:
+    description: ASAP7 PDK r1p7 BSIM-CMG cards (7nm_TT/SS/FF_160803.pm, version 107) run with BSIM-CMG 110.0.0 via OpenVAF/OSDI in ngspice-47;
+      asap7sc7p5t_28 RVT cells
+    constants:
+    - key: node_nm
+      value: 7
+      unit: nm
+      status: asserted
+      source: ASAP7 (predictive)
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: vdd_nominal
+      value: 0.7
+      unit: V
+      status: asserted
+      source: ASAP7 nominal
+      consumers: silicon.tech
+      scope: hypothetical
+    - key: corners.SS
+      value:
+        card: 7nm_SS_160803.pm
+        vdd: 0.63
+        temp_c: 125
+      unit: ''
+      status: asserted
+      source: 'sign-off: slow card, nominal - 10 %, 125 C (the 45 nm choice)'
+      consumers: silicon.tech
+      scope: hypothetical
+    - key: corners.TT
+      value:
+        card: 7nm_TT_160803.pm
+        vdd: 0.7
+        temp_c: 27
+      unit: ''
+      status: asserted
+      source: typical
+      consumers: silicon.tech
+      scope: hypothetical
+    - key: corners.FF
+      value:
+        card: 7nm_FF_160803.pm
+        vdd: 0.77
+        temp_c: 0
+      unit: ''
+      status: asserted
+      source: fast
+      consumers: silicon.tech
+      scope: hypothetical
+    - key: fin
+      value:
+        hfin_nm: 32
+        tfin_nm: 6.5
+        fin_pitch_nm: 27
+        l_gate_nm: 20
+        eot_nm_TT: 1.0
+        w_eff_nm_per_fin: 70.5
+      unit: ''
+      status: derived
+      source: TT card and ASAP7 paper Table 1
+      consumers: mismatch, ESD
+      scope: hypothetical
+    - key: mismatch.a_vt_mv_um
+      value: 1.5
+      unit: mV um
+      status: asserted
+      source: stated FinFET assumption (cards carry none); sensitivity 1.0-2.0
+      consumers: low-swing comparator
+      scope: hypothetical
+    - key: per_fin.nmos_rvt
+      value:
+        idsat_ua: 35.87
+        ieff_ua: 16.98
+        ioff_na: 0.0166
+      unit: per fin, TT 25 C 0.7 V
+      status: measured-only
+      source: ngspice; ASAP7 paper Tables 3-4 give 37.85 uA / 0.019 nA
+      consumers: silicon.tech
+      scope: hypothetical
+    - key: per_fin.pmos_rvt
+      value:
+        idsat_ua: 31.86
+        ieff_ua: 13.62
+        ioff_na: 0.0207
+      unit: per fin, TT 25 C 0.7 V
+      status: measured-only
+      source: ngspice; ASAP7 paper Tables 3-4 give 32.88 uA / 0.023 nA
+      consumers: silicon.tech
+      scope: hypothetical
+    - key: per_fin.nmos_lvt
+      value:
+        idsat_ua: 43.34
+        ieff_ua: 22.17
+        ioff_na: 0.139
+      unit: per fin, TT 25 C 0.7 V
+      status: measured-only
+      source: ngspice; ASAP7 paper Tables 3-4 give 45.19 uA / 0.242 nA
+      consumers: silicon.tech
+      scope: hypothetical
+    - key: per_fin.pmos_lvt
+      value:
+        idsat_ua: 38.92
+        ieff_ua: 17.61
+        ioff_na: 0.1959
+      unit: per fin, TT 25 C 0.7 V
+      status: measured-only
+      source: ngspice; ASAP7 paper Tables 3-4 give 39.88 uA / 0.23 nA
+      consumers: silicon.tech
+      scope: hypothetical
+    - key: per_fin.nmos_slvt
+      value:
+        idsat_ua: 49.13
+        ieff_ua: 27.2
+        ioff_na: 1.3785
+      unit: per fin, TT 25 C 0.7 V
+      status: measured-only
+      source: ngspice; ASAP7 paper Tables 3-4 give 50.79 uA / 2.444 nA
+      consumers: silicon.tech
+      scope: hypothetical
+    - key: per_fin.pmos_slvt
+      value:
+        idsat_ua: 44.75
+        ieff_ua: 21.98
+        ioff_na: 1.9786
+      unit: per fin, TT 25 C 0.7 V
+      status: measured-only
+      source: ngspice; ASAP7 paper Tables 3-4 give 45.6 uA / 2.41 nA
+      consumers: silicon.tech
+      scope: hypothetical
+    - key: per_fin.nmos_sram
+      value:
+        idsat_ua: 26.52
+        ieff_ua: 12.15
+        ioff_na: 0.0051
+      unit: per fin, TT 25 C 0.7 V
+      status: measured-only
+      source: ngspice; ASAP7 paper Tables 3-4 give 28.57 uA / 0.001 nA
+      consumers: silicon.tech
+      scope: hypothetical
+    - key: per_fin.pmos_sram
+      value:
+        idsat_ua: 25.97
+        ieff_ua: 10.99
+        ioff_na: 0.0039
+      unit: per fin, TT 25 C 0.7 V
+      status: measured-only
+      source: ngspice; ASAP7 paper Tables 3-4 give 26.9 uA / 0.004 nA
+      consumers: silicon.tech
+      scope: hypothetical
+  asap7 BEOL (field solver input):
+    description: 'ASAP7 BEOL (Harris et al. Table II): AR 2:1, low-k 2.9, cap layer at 0.1 x metal thickness with eps 4.2: the printed eps 42
+      is rejected by the PDK''s extraction (ORFS OpenRCX rules: +43-59 % total capacitance with 42, +6-10 % with 4.2; scripts/fit_rcx.py). The
+      QRC tech file hides its process. Governing source: OpenRCX rules for minimum-pitch wires, this solver elsewhere.'
+    constants:
+    - key: M4.w24nm
+      value:
+        width_um: 0.024
+        space_um: 0.024
+        thick_um: 0.048
+        r_ohm_per_mm_25C: 32083
+        c_ground_ff_per_mm: 53.5
+        c_coup_each_ff_per_mm: 66.3
+        environment: between
+      unit: ''
+      status: measured-only
+      source: 2D FD solve, +0.1 to +7 % against FasterCap 6.0.7 (asap7.json points)
+      consumers: backends.fastercap; silicon.links
+      scope: hypothetical
+    - key: M5.w24nm
+      value:
+        width_um: 0.024
+        space_um: 0.024
+        thick_um: 0.048
+        r_ohm_per_mm_25C: 32083
+        c_ground_ff_per_mm: 47.4
+        c_coup_each_ff_per_mm: 70.3
+        environment: between
+      unit: ''
+      status: measured-only
+      source: 2D FD solve, +0.1 to +7 % against FasterCap 6.0.7 (asap7.json points)
+      consumers: backends.fastercap; silicon.links
+      scope: hypothetical
+    - key: M6.w32nm
+      value:
+        width_um: 0.032
+        space_um: 0.032
+        thick_um: 0.064
+        r_ohm_per_mm_25C: 15625
+        c_ground_ff_per_mm: 54.5
+        c_coup_each_ff_per_mm: 68.3
+        environment: between
+      unit: ''
+      status: measured-only
+      source: 2D FD solve, +0.1 to +7 % against FasterCap 6.0.7 (asap7.json points)
+      consumers: backends.fastercap; silicon.links
+      scope: hypothetical
+    - key: M7.w32nm
+      value:
+        width_um: 0.032
+        space_um: 0.032
+        thick_um: 0.064
+        r_ohm_per_mm_25C: 15625
+        c_ground_ff_per_mm: 47.4
+        c_coup_each_ff_per_mm: 70.2
+        environment: between
+      unit: ''
+      status: measured-only
+      source: 2D FD solve, +0.1 to +7 % against FasterCap 6.0.7 (asap7.json points)
+      consumers: backends.fastercap; silicon.links
+      scope: hypothetical
+    - key: M8.w40nm
+      value:
+        width_um: 0.04
+        space_um: 0.04
+        thick_um: 0.08
+        r_ohm_per_mm_25C: 9000
+        c_ground_ff_per_mm: 52.7
+        c_coup_each_ff_per_mm: 68.7
+        environment: between
+      unit: ''
+      status: measured-only
+      source: 2D FD solve, +0.1 to +7 % against FasterCap 6.0.7 (asap7.json points)
+      consumers: backends.fastercap; silicon.links
+      scope: hypothetical
+    - key: M9.w40nm
+      value:
+        width_um: 0.04
+        space_um: 0.04
+        thick_um: 0.08
+        r_ohm_per_mm_25C: 9000
+        c_ground_ff_per_mm: 31.5
+        c_coup_each_ff_per_mm: 75.4
+        environment: below
+      unit: ''
+      status: measured-only
+      source: 2D FD solve, +0.1 to +7 % against FasterCap 6.0.7 (asap7.json points)
+      consumers: backends.fastercap; silicon.links
+      scope: hypothetical
+    - key: M9.w40nm
+      value:
+        width_um: 0.04
+        space_um: 0.04
+        thick_um: 0.08
+        r_ohm_per_mm_25C: 9000
+        c_ground_ff_per_mm: 31.5
+        c_coup_each_ff_per_mm: 75.4
+        environment: below
+      unit: ''
+      status: measured-only
+      source: 2D FD solve, +0.1 to +7 % against FasterCap 6.0.7 (asap7.json points)
+      consumers: backends.fastercap; silicon.links
+      scope: hypothetical
+    - key: M9.w80nm
+      value:
+        width_um: 0.08
+        space_um: 0.08
+        thick_um: 0.08
+        r_ohm_per_mm_25C: 4500
+        c_ground_ff_per_mm: 55.3
+        c_coup_each_ff_per_mm: 42.6
+        environment: below
+      unit: ''
+      status: measured-only
+      source: 2D FD solve, +0.1 to +7 % against FasterCap 6.0.7 (asap7.json points)
+      consumers: backends.fastercap; silicon.links
+      scope: hypothetical
+    - key: M9.w160nm
+      value:
+        width_um: 0.16
+        space_um: 0.16
+        thick_um: 0.08
+        r_ohm_per_mm_25C: 2250
+        c_ground_ff_per_mm: 98.2
+        c_coup_each_ff_per_mm: 22.5
+        environment: below
+      unit: ''
+      status: measured-only
+      source: 2D FD solve, +0.1 to +7 % against FasterCap 6.0.7 (asap7.json points)
+      consumers: backends.fastercap; silicon.links
+      scope: hypothetical
+    - key: M9.w320nm
+      value:
+        width_um: 0.32
+        space_um: 0.32
+        thick_um: 0.08
+        r_ohm_per_mm_25C: 1125
+        c_ground_ff_per_mm: 171.2
+        c_coup_each_ff_per_mm: 9.6
+        environment: below
+      unit: ''
+      status: measured-only
+      source: 2D FD solve, +0.1 to +7 % against FasterCap 6.0.7 (asap7.json points)
+      consumers: backends.fastercap; silicon.links
+      scope: hypothetical
+    - key: M8.w40nm
+      value:
+        width_um: 0.04
+        space_um: 0.04
+        thick_um: 0.08
+        r_ohm_per_mm_25C: 9000
+        c_ground_ff_per_mm: 52.1
+        c_coup_each_ff_per_mm: 67.6
+        environment: between
+      unit: ''
+      status: measured-only
+      source: 2D FD solve, +0.1 to +7 % against FasterCap 6.0.7 (asap7.json points)
+      consumers: backends.fastercap; silicon.links
+      scope: hypothetical
+    - key: M8.w80nm
+      value:
+        width_um: 0.08
+        space_um: 0.08
+        thick_um: 0.08
+        r_ohm_per_mm_25C: 4500
+        c_ground_ff_per_mm: 98.1
+        c_coup_each_ff_per_mm: 31.8
+        environment: between
+      unit: ''
+      status: measured-only
+      source: 2D FD solve, +0.1 to +7 % against FasterCap 6.0.7 (asap7.json points)
+      consumers: backends.fastercap; silicon.links
+      scope: hypothetical
+    - key: M8.w160nm
+      value:
+        width_um: 0.16
+        space_um: 0.16
+        thick_um: 0.08
+        r_ohm_per_mm_25C: 2250
+        c_ground_ff_per_mm: 175.4
+        c_coup_each_ff_per_mm: 9.5
+        environment: between
+      unit: ''
+      status: measured-only
+      source: 2D FD solve, +0.1 to +7 % against FasterCap 6.0.7 (asap7.json points)
+      consumers: backends.fastercap; silicon.links
+      scope: hypothetical
+    - key: M8.w320nm
+      value:
+        width_um: 0.32
+        space_um: 0.32
+        thick_um: 0.08
+        r_ohm_per_mm_25C: 1125
+        c_ground_ff_per_mm: 295.2
+        c_coup_each_ff_per_mm: 1.2
+        environment: between
+      unit: ''
+      status: measured-only
+      source: 2D FD solve, +0.1 to +7 % against FasterCap 6.0.7 (asap7.json points)
+      consumers: backends.fastercap; silicon.links
+      scope: hypothetical
+  pads and ESD:
+    description: geometry-only pad capacitances carried from the 45 nm FasterCap solves; ESD per CDM volt
+    constants:
+    - key: hybrid_bond.c_pad_ff
+      value: 1.06 + 0.152 p_um
+      unit: fF
+      status: carried-from-45nm
+      source: FasterCap fit 1-20 um (45 nm study)
+      consumers: tech.hybrid_bond_parasitics
+      scope: hypothetical
+    - key: microbump40.c_pad_ff
+      value: 7.5
+      unit: fF
+      status: carried-from-45nm
+      source: FasterCap 5 x 5 array (45 nm study)
+      consumers: links.microbump_3d
+      scope: hypothetical
+    - key: esd.c_per_cdm_volt_ff
+      value: 0.888
+      unit: fF/V per pad
+      status: asserted
+      source: JEP196 current per CDM volt and the 45 nm diode current/capacitance, x 1.07 for the 0.7 V swing; FinFET x 2 sensitivity
+      consumers: silicon/esd.py
+      scope: hypothetical

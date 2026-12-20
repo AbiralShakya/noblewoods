@@ -1,0 +1,33 @@
+{
+ "repo_id": "Qwen/Qwen3-0.6B",
+ "revision": "c1899de289a04d12100db370d81485cdf75e47ca",
+ "retrieved": "2026-12-08",
+ "method": "safetensors JSON headers fetched with HTTP range requests; params = numel, U8 packed FP4 counted as 2 params/byte, *_scale/*_amax/*_outer_scale_denominator are block/tensor scales (bytes, not params), I64 tensors are integer buffers (bytes, not params)",
+ "index_total_size_bytes": null,
+ "hub_api_safetensors_total": 751632384,
+ "groups": {
+  "text": {
+   "params": 751632384,
+   "bytes": 1503264768,
+   "scale_bytes": 0,
+   "int_buffer_bytes": 0,
+   "tensors": 311
+  }
+ },
+ "all_in_index": {
+  "params": 751632384,
+  "bytes": 1503264768,
+  "scale_bytes": 0,
+  "int_buffer_bytes": 0,
+  "tensors": 311
+ },
+ "tied_duplicates": [
+  {
+   "stored_as": "lm_head.weight",
+   "duplicate_of": "model.embed_tokens.weight",
+   "params": 155582464,
+   "evidence": "config tie_word_embeddings=true; SHA-256 of five 1 MiB slices (offsets 0%, 25%, 50%, 75% and the last MiB) of both tensors are identical (HTTP range requests at the pinned revision)"
+  }
+ ],
+ "unique_params": 596049920
+}

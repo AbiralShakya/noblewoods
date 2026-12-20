@@ -1,0 +1,53 @@
+{
+ "bit_exact": {
+  "cases": 28146,
+  "mismatches": 0
+ },
+ "exp_netlist": {
+  "cells": 20131,
+  "area_um2": 20674.850000000002,
+  "leakage_w": 0.000466843622637,
+  "critical_path_ns": 18.07195868517475,
+  "zero_delay_pj": 37.679200757100695,
+  "switch_pj": 22.234576454474325,
+  "internal_pj": 15.444624302626373,
+  "mean_toggles_per_net": 0.39801416968854003,
+  "top_cells": {
+   "NAND2_X1": 4426,
+   "INV_X1": 2510,
+   "XNOR2_X1": 2176,
+   "OAI21_X1": 1947,
+   "AOI21_X1": 1851,
+   "NAND3_X1": 1701,
+   "NOR2_X1": 1518,
+   "XOR2_X1": 840
+  }
+ },
+ "mul24_netlist": {
+  "cells": 2789,
+  "area_um2": 3177.902,
+  "zero_delay_pj": 5.987018305096848,
+  "critical_path_ns": 2.9150866144738887
+ },
+ "fpnew_mul_pj": 22.85352813,
+ "bridge_factor": 3.817180266601893,
+ "pipeline": {
+  "period_ns": 2.564102564102564,
+  "stages": 8,
+  "register_bits": 802,
+  "register_area_um2": 3626.6440000000002,
+  "register_zero_delay_pj": 4.8812126000000005
+ },
+ "recipe": {
+  "instructions": 26,
+  "energy_pj": 361.5,
+  "lane_issue_cycles": 26,
+  "dependency_cycles": 75
+ },
+ "simulator_inputs": {
+  "area_um2": 24301.494000000002,
+  "leakage_w": 0.000530291693653,
+  "energy_pj_per_result": 143.82830159133587,
+  "latency_cycles": 8
+ }
+}

@@ -17,7 +17,9 @@ JSON_PATH = resource_path("data", "derivations", "async_fifo.json")
 
 
 def _record():
-    return json.loads(resource_path("data", "openroad", "nangate45_async_fifo.json").read_text())
+    from noblewoods.techpack import data_file
+
+    return json.loads(data_file("openroad.async_fifo").read_text())
 
 
 def predicted_rate(depth: int, write_ghz: float, read_ghz: float) -> float:

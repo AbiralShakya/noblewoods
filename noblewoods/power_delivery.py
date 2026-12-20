@@ -179,7 +179,13 @@ def derived_delivery(fields, dies, explicit, wafer):
             continue
         path = f"hardware.dies.{die}"
         data = _pdn_options()
-        tech = process_node(dies[die]["node"], f"{path}.node").wiring_technology
+        from noblewoods.techpack import active as active_techpack
+
+        pack = active_techpack()
+        # A pack that carries the pad study (derivations.pdn) from another process prices the grid on that study's
+        # wiring; otherwise the die's own wiring must match the study's.
+        tech = (pack.carried_technology if "derivations.pdn" in pack.carried else None) \
+            or process_node(dies[die]["node"], f"{path}.node").wiring_technology
         if wafer or tech is None or load_tech(tech).name != data["tech"]:
             raise ValueError(f"{path}: PDN pad loss requires discrete die placement and {data['tech']} wiring")
         row = pdn_option(kind, pitch, path)

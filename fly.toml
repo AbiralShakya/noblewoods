@@ -1,0 +1,46 @@
+# Hosted VLSR workbench on Fly.io.
+#
+#   fly launch --no-deploy --copy-config --name <your-app>   # once; keeps this file
+#   fly deploy                                                # builds the `hosted` image target and rolls it out
+#
+# Machines stop when idle and start on the next request, so an idle demo costs nothing but storage.
+
+app = "vlsr-demo"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+  build-target = "hosted"
+
+[env]
+  VLSR_HOSTED = "1"
+  HF_HUB_OFFLINE = "1"
+  HOST = "0.0.0.0"
+  PORT = "8000"
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+  processes = ["app"]
+
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 8
+    hard_limit = 16
+
+  [[http_service.checks]]
+    grace_period = "60s"
+    interval = "30s"
+    timeout = "5s"
+    method = "GET"
+    path = "/api/health"
+
+[[vm]]
+  # 2 GB fits the largest bundled configurations (Llama-3.1-70B, Qwen4-35B-A3B) with sweeps; 1 GB serves the
+  # small starter scenes. Evaluations are CPU-bound, so a second shared CPU mostly helps concurrent sweeps.
+  memory = "2gb"
+  cpu_kind = "shared"
+  cpus = 2

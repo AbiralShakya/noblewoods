@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from hashlib import sha256
 import json
+from pathlib import Path
 from math import ceil, floor, fsum, isfinite, log
 
 from noblewoods._resources import resource_path
@@ -142,10 +143,16 @@ def signed_contrast_pj_per_read(idle, busy):
     return dynamic, leakage, dynamic + leakage
 
 
-@lru_cache
 def _record():
+    from noblewoods.techpack import data_file
+
+    return _record_from(str(data_file("openroad.pulp_fifo")))
+
+
+@lru_cache
+def _record_from(path_str):
     try:
-        raw = resource_path("data", "openroad", FILE).read_bytes()
+        raw = Path(path_str).read_bytes()
     except FileNotFoundError as error:
         raise ValueError(f"{FIELD}: missing routed PULP FIFO evidence") from error
     if sha256(raw).hexdigest() != SHA256:
@@ -160,7 +167,9 @@ def internal_fractions():
     OpenSTA's report_power splits dynamic power into cell internal power and net switching power
     (C x VDD^2 x activity). The split record must reproduce the lane record's idle captures exactly.
     """
-    split = json.loads(resource_path("data", "openroad", SPLIT_FILE).read_text())
+    from noblewoods.techpack import data_file
+
+    split = json.loads(data_file("openroad.pulp_fifo_split").read_text())
     lane = _record()
     if split["lane_record_sha256"] != SHA256:
         raise ValueError(f"{FIELD}: the routed FIFO power split names a different lane record")

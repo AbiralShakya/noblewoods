@@ -1,0 +1,3408 @@
+# FreePDK45 + NanGate45 technology pack (runtime files and characterized constants). Schema: noblewoods/techpack.py
+schema: noblewoods.techpack/2
+runtime:
+  name: freepdk45
+  node: freepdk45
+  silicon_tech: 45nm_freepdk45_vtl
+  label: FreePDK45 (PTM VTL cards) + NanGate45 cells; routed blocks, OpenRAM macros and FasterCap solves of this repository
+  files:
+    openroad.gemmini_characterization: openroad/nangate45_gemmini_characterization.json
+    openroad.gemmini_blocks: openroad/nangate45_gemmini_blocks.json
+    openroad.fpnew: openroad/nangate45_fpnew_characterization.json
+    openroad.parallel_lane: openroad/parallel_lane_characterization.json
+    openroad.clock_handoff_record: openroad/nangate45_four_phase_handoff.json
+    openroad.clock_handoff_proxy: openroad/nangate45_clock_handoff.json
+    openroad.clock_gate: openroad/nangate45_clock_gate.json
+    openroad.clkbuf_x3: openroad/nangate45_clkbuf_x3.json
+    openroad.buffers: openroad/nangate45_buffers.json
+    openroad.clock_rules: openroad/openroad_clock_rules.json
+    openroad.logic_temperature_leakage: openroad/logic_temperature_leakage.json
+    openroad.inverter_nominal: openroad/nangate45_inverter_nominal.json
+    openroad.cell_internal_energy: openroad/nangate45_cell_internal_energy_temperature.json
+    openroad.bus_wire_reference: openroad/bus_ct_metal5_1000um.json
+    openroad.async_fifo: openroad/nangate45_async_fifo.json
+    openroad.pulp_fifo: openroad/nangate45_pulp_fifo.json
+    openroad.pulp_fifo_split: openroad/nangate45_pulp_fifo_power_split.json
+    openram.temperature_leakage: openram/temperature_leakage.json
+    derivations.pdn: derivations/pdn.json
+statuses:
+- recomputed-and-matches
+- measured-only
+- asserted
+- known-unrealistic
+- derived
+correlation: 'published-silicon correlation of each primitive: docs/TECHPACK.md'
+design_constants:
+- id: link.logic_controller_to_bank.pj_per_bit
+  label: on-die bus, controller to bank (full swing, repeated M8)
+  value: 0.4403635277146242
+  unit: pJ/bit
+  status: recomputed-and-matches
+  source: ngspice on FreePDK45 + NanGate45 repeaters (silicon.spice_gen fullswing bench)
+  read_at: 'hardware.links.logic_controller_to_bank.energy_pj_per_bit (input_evidence: characterized)'
+  code: silicon/links.py (wire_2d), evaluate.py per-op link energy
+  hand:
+    formula: 'E = (a/2) V^2 [c L + (1+gamma) C0 (n k + 1) + C_D]; per mm of M8: 50 fJ/bit/mm (hand) against 55 (ngspice)'
+    source: docs/scripts/check_derivations.py (A.1), docs/design/packaging_table.tex
+    gap_pct: -9.2
+    cause: short-circuit current on 200 ps repeater input ramps
+  note: null
+  used_in_final_design: true
+- id: link.hbm_attachment.pj_per_bit
+  label: HBM attachment, 4 mm interposer RDL lane at 8 Gb/s
+  value: 0.24961443914998319
+  unit: pJ/bit
+  status: measured-only
+  source: ngspice, lossy line (LTRA) with FasterCap RLGC, microbumps
+  read_at: hardware.links.hbm_attachment.energy_pj_per_bit (attachment hbm_rdl)
+  code: silicon/links.py (interposer_25d)
+  hand:
+    formula: (a/2) C_tot V^2 + driver; C_tot = 4 x 151.2 + 2 x 8.30 + 3.37 fF
+    value_pj_per_bit: 0.234
+    source: docs/design/p4_hand.py, docs/design/RESULTS.md P4
+    gap_pct: -24.0
+    cause: taper and driver self-load, line inductance
+  note: hand differs by 24 % (above the 15 % bar)
+  used_in_final_design: true
+- id: memory.hbm.dram_energy
+  label: HBM4 device read/write energy (per-op implied 2.1-4.3 pJ/bit)
+  value: null
+  unit: pJ/bit (per access mix)
+  status: asserted
+  source: 'document: HBM3 IDD ''estimated defaults'' (Ayna, H200-validated) scaled to HBM4''s 32 channels'
+  read_at: hardware.memory.hbm.dram_energy (IDD/IPP model), backends/ramulator_data/hbm3.json
+  code: noblewoods/dram_timing.py, fabric._dram (DRAMPower-style core + I/O terms)
+  hand: null
+  note: null
+  used_in_final_design: true
+- id: memory.hbm.standby_refresh_w
+  label: HBM4 standby (precharge, no power-down) + refresh, 2 stacks
+  value: 21.592
+  unit: W
+  status: asserted
+  source: 'document: HBM3 IDD2N per pseudo-channel scaled to HBM4'
+  read_at: memory.hbm.dram_energy.standby_w_per_instance (9.926 W), refresh_w_per_instance (0.870 W)
+  code: evaluate.py _board_static_power
+  hand: null
+  note: 'precharge standby with no power-down: an upper estimate (docs/ASSUMPTIONS.md)'
+  used_in_final_design: true
+- id: memory_controller.hbm.dynamic
+  label: HBM controller pipeline, per byte
+  value: null
+  unit: pJ/bit (implied 0.03-1.6)
+  status: asserted
+  source: analytic controller model
+  read_at: hardware.controller_routes.logic.controller_pipeline
+  code: evaluate.py per-op controller energy
+  hand: null
+  note: null
+  used_in_final_design: true
+- id: memory_controller.hbm.standby_w
+  label: HBM controllers standby + leakage
+  value: 3.277
+  unit: W
+  status: asserted
+  source: analytic controller model
+  read_at: controller_pipeline.standby_w (3.095 W) + 2 x 0.091 W leakage
+  code: evaluate.py _board_static_power
+  hand: null
+  note: null
+  used_in_final_design: true
+- id: compute.mxu.energy_pj_per_mac
+  label: array MAC energy (int8 / bf16) and weight load per PE
+  value:
+    int8: 1.1503291366111141
+    bf16: 7.993747077936446
+    weight_load_int8: 0.7444835636898446
+    weight_load_bf16: 7.314929009275679
+  unit: pJ
+  status: measured-only
+  source: routed Gemmini 8x8 blocks (OpenROAD, NanGate45 typical), delay-annotated power on recorded operands
+  read_at: hardware.compute.mxu.energy_pj_per_mac.*, weight_load_pj_per_pe.*
+  code: backends/mesh_assembly.py from data/openroad/nangate45_gemmini_blocks.json
+  hand: null
+  note: null
+  used_in_final_design: true
+- id: compute.mxu.idle_clock_pj_per_cycle
+  label: array idle clock capture per array (int8 64x64 + bf16 64x32)
+  value:
+    int8: 3459.5
+    bf16: 7435.6
+    per_array: 10895.1
+    nominal_w: 27.778146959999997
+  unit: pJ/cycle
+  status: known-unrealistic
+  source: routed Gemmini blocks' measured idle + analytic top tree (backends/mesh_assembly.py)
+  read_at: logic.powered_idle_w[mxu] = arrays x f_GHz/1000 x sum idle_pj_per_cycle
+  code: noblewoods/logic.py logic_profile; evaluate.py step_clock_w (charged for the whole step)
+  hand:
+    formula: flops x ngspice DFF_X1 clock energy + tree wire C V^2
+    source: chapters/ch3-noble-woods.md (Ch. 4.3)
+    gap_pct: -4.2
+    cause: clock buffers
+  note: 'hand within 4.2 %, but the run charges it every cycle of the step: the array clock is never gated, which no current design ships'
+  used_in_final_design: true
+- id: compute.mxu.leakage_w
+  label: array leakage (8 arrays, nominal 25 C)
+  value: 4.104807208624862
+  unit: W
+  status: measured-only
+  source: routed blocks' idle leakage (NanGate45 typical) + FreePDK45 INV/DFF leakage-temperature law (ngspice)
+  read_at: hardware.compute.mxu.leakage_w; thermal_detail.leakage_w_per_rank['static:compute:mxu'] at the solved junction
+  code: evaluate.py _board_static_power, thermal.py leakage_laws (HotSpot fixed point)
+  hand: null
+  note: null
+  used_in_final_design: true
+- id: compute.vpu.energy_pj_per_vector_op
+  label: vector lane op energies (fma 24.8, add 22.1, div 79.5, exp 143.8 pJ, ...)
+  value:
+    fma: 24.758964730000002
+    add: 22.13874903
+    mul: 22.85352813
+    max: 9.918917330000001
+    int_to_float: 7.2344734299999995
+    float_to_int: 9.339132829999999
+    bf16_to_float: 3.412
+    float_to_bf16: 3.412
+    compare: 8.337826730000002
+    int_add: 1.551117439999997
+    int_mul: 3.3511544099999977
+    int_max: 7.136272229999998
+    select: 7.350943129999999
+    int4_to_float: 3.8040401399999997
+    int8_to_float: 3.412
+    float_to_int8: 3.412
+    predicate: -0.0004486999999997465
+    int_compare: 5.551335629999999
+    int_min: 6.81436203
+    int_shift_left: 5.465415989999999
+    float_to_int_nearest_away: 9.294839729999998
+    sub: 14.923332529999998
+    int_and: 6.884038729999995
+    int_sub: 6.2257317300000015
+    fmsub: 25.23221503
+    div: 79.517
+    sqrt: 126.80995059809526
+    reduce: 22.13874903
+    exp: 143.82830159133587
+  unit: pJ/op
+  status: measured-only
+  source: routed CVFPU/FPnew and Ara blocks, NanGate45 TypTyp detailed route
+  read_at: hardware.compute.vpu.energy_pj_per_vector_op.*
+  code: evaluate.py per-op vector energy
+  hand: null
+  note: null
+  used_in_final_design: true
+- id: compute.vpu.idle_clock_w
+  label: vector bank clocks
+  value: 0.832
+  unit: W
+  status: measured-only
+  source: routed blocks' idle capture
+  read_at: logic.powered_idle_w[vpu]
+  code: noblewoods/logic.py
+  hand: null
+  note: null
+  used_in_final_design: true
+- id: compute.vpu.leakage_w
+  label: vector banks + divider + converters + engine leakage
+  value: 0.25115574702758403
+  unit: W
+  status: measured-only
+  source: routed blocks' idle leakage
+  read_at: hardware.compute.vpu.leakage_w
+  code: evaluate.py _board_static_power
+  hand: null
+  note: null
+  used_in_final_design: true
+- id: vpu.pipelined_divider
+  label: pipelined Newton-Raphson divider (64 units)
+  value: 79.517
+  unit: pJ/divide
+  status: measured-only
+  source: routed NanGate45 divider (qwen4_circuits/div), SDF power on real operands
+  read_at: hardware.logic.vector_circuits.pipelined_divider.energy_pj
+  code: evaluate.py vector circuits
+  hand:
+    formula: multipliers alpha C V^2
+    value: 30.0
+    source: qwen4_circuits/RESULTS.md
+    gap_pct: 196
+    cause: multiplier glitching 2.56x; nets 1.6x the assumed 3 fF
+  note: the run reads 79.5 pJ; the SDF-annotated measurement is 88.8 pJ (+12 %)
+  used_in_final_design: true
+- id: vpu.port_converters
+  label: operand-port format converters (128)
+  value: 3.412
+  unit: pJ/conversion
+  status: measured-only
+  source: routed NanGate45 converter, SDF power
+  read_at: hardware.logic.vector_circuits.port_converters.energy_pj
+  code: evaluate.py vector circuits
+  hand:
+    value: 1.5
+    gap_pct: 127
+    cause: flops dominate
+  note: the run reads 3.41 pJ; the SDF-annotated measurement is 5.91 pJ
+  used_in_final_design: true
+- id: memory.sram.pj_per_bit
+  label: shared SRAM read / write
+  value:
+    read: 0.40562068978300303
+    write: 0.42794306221952644
+  unit: pJ/bit
+  status: measured-only
+  source: OpenRAM FreePDK45 macros (structural SPICE)
+  read_at: hardware.memory.sram.energy_pj_per_bit
+  code: evaluate.py per-op SRAM
+  hand: null
+  note: null
+  used_in_final_design: true
+- id: memory.local.pj_per_bit
+  label: local SRAM read / write
+  value:
+    read: 0.22021685518053422
+    write: 0.24253922761705762
+  unit: pJ/bit
+  status: measured-only
+  source: OpenRAM FreePDK45 macros
+  read_at: hardware.memory.local.energy_pj_per_bit
+  code: evaluate.py per-op SRAM
+  hand: null
+  note: null
+  used_in_final_design: true
+- id: memory.sram_local.leakage
+  label: SRAM leakage, 16 MiB shared + 2 MiB local (11.9 nW per bit at 40 C)
+  value:
+    sram_w_nominal: 1.480985226885301
+    local_w_nominal: 0.18512315336066262
+    nw_per_bit_at_tj: 11.882439194380487
+  unit: W
+  status: known-unrealistic
+  source: OpenRAM FreePDK45 structural-idle SPICE, VTL cells
+  read_at: hardware.memory.{sram,local}.leakage_w; thermal_detail.leakage_w_per_rank
+  code: evaluate.py _board_static_power; physical/openram/leakage.py
+  hand: null
+  note: 11.9 nW/bit is a low-threshold research card; published 40 nm low-leakage bitcells are 1.5-1.9 pW/bit and HP cells ~0.01-1 nW/bit
+  used_in_final_design: true
+- id: pdn.grid_loss
+  label: on-die power-grid loss (dynamic and standby)
+  value: 8.215694975287168e-05
+  unit: ohm
+  status: asserted
+  source: analytic grid derivation (noblewoods/derivations)
+  read_at: data/derivations/pdn.json (grid loss at the reference tile load)
+  code: evaluate.py pdn grid loss
+  hand: null
+  note: null
+  used_in_final_design: true
+- id: link.bond_9um_5vesd
+  label: hybrid bond 9 um, 5 V ESD, flop drives pad
+  value: 3.75
+  unit: fJ/bit
+  status: recomputed-and-matches
+  source: ngspice (examples/design/scripts/pf_bond.py)
+  read_at: null
+  code: null
+  hand:
+    formula: (a/2) V^2 (C_pad + 2 C_ESD)
+    value: 3.25
+    gap_pct: -13.5
+    source: check_derivations.py A.3
+    cause: flop output-stage short circuit
+  note: null
+  used_in_final_design: false
+- id: link.microbump_40_55um
+  label: microbump 40 / 55 um, no ESD
+  value:
+    um40: 2.57
+    um55: 3.01
+  unit: fJ/bit
+  status: recomputed-and-matches
+  source: ngspice (ppa_levers packaging)
+  read_at: null
+  code: null
+  hand:
+    value:
+      um40: 2.27
+      um55: 2.64
+    gap_pct: -12
+  note: null
+  used_in_final_design: false
+- id: link.lowswing_2hop_300mV
+  label: shielded low-swing bus, 2 hops, 4x TX, 300 mV
+  value: 305
+  unit: fJ/bit
+  status: recomputed-and-matches
+  source: ngspice (docs/scripts/vr_lowswing_design.py)
+  read_at: null
+  code: null
+  hand:
+    value: 291
+    gap_pct: -4.6
+    source: check_derivations.py A.2
+    cause: latches and pre-drivers omitted
+  note: null
+  used_in_final_design: false
+- id: link.fullswing_bus_resized
+  label: 14.49 mm full-swing bus, n 10 k 3.5
+  value: 799
+  unit: fJ/bit
+  status: recomputed-and-matches
+  source: ngspice
+  read_at: null
+  code: null
+  hand:
+    value: 725.5
+    gap_pct: -9.2
+    source: check_derivations.py A.1
+  note: null
+  used_in_final_design: false
+- id: lever.clock_gate
+  label: 'CLKGATETST_X1 per PE: cost per gated cycle'
+  value: 5.3
+  unit: fJ
+  status: measured-only
+  source: ngspice (vr_clockgate.py)
+  read_at: null
+  code: null
+  hand:
+    value: 12.1
+    gap_pct: -56
+  note: lever, not in the ungated final run
+  used_in_final_design: false
+- id: lever.power_gate_header
+  label: 'VTL PMOS header, 20 ns ramp: wake energy and break-even'
+  value:
+    e_wake_nj: 8.51
+    breakeven_cycles: 104
+  unit: ''
+  status: measured-only
+  source: ngspice (docs/design/power_gate.py)
+  read_at: null
+  code: null
+  hand:
+    value:
+      breakeven_cycles: 71
+    gap_pct: 47
+  note: lever, not in the ungated final run
+  used_in_final_design: false
+process_files:
+  silicon/presets/45nm_freepdk45_vtl.yaml:
+    description: device and cell card (FreePDK45 PTM VTL, NanGate45)
+    constants:
+    - key: calibration.vdd_points[0]
+      value: 1.1
+      unit: count or dimensionless
+      status: asserted
+      source: calibration#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration.vdd_points[1]
+      value: 0.99
+      unit: count or dimensionless
+      status: asserted
+      source: calibration#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration.vdd_points[2]
+      value: 0.88
+      unit: count or dimensionless
+      status: asserted
+      source: calibration#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration.vdd_points[3]
+      value: 0.77
+      unit: count or dimensionless
+      status: asserted
+      source: calibration#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration.vdd_points[4]
+      value: 0.65
+      unit: count or dimensionless
+      status: asserted
+      source: calibration#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: corners.FF.temp_c
+      value: 25
+      unit: °C
+      status: asserted
+      source: corners.FF#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: corners.SS.temp_c
+      value: 25
+      unit: °C
+      status: asserted
+      source: corners.SS#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: corners.TT.temp_c
+      value: 25
+      unit: °C
+      status: asserted
+      source: corners.TT#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: node_nm
+      value: 45
+      unit: nm
+      status: asserted
+      source: $#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: timing.delay_guard.full_swing
+      value: 0.2
+      unit: count or dimensionless
+      status: asserted
+      source: timing.delay_guard#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: timing.delay_guard.strongarm
+      value: 0.35
+      unit: count or dimensionless
+      status: asserted
+      source: timing.delay_guard#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: vdd_nom
+      value: 1.1
+      unit: count or dimensionless
+      status: asserted
+      source: $#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: card.extra_sha256[0]
+      value: '"97fc614d8e96884ed31ea9c25509919edecd80fec06270ec17b661e6dfdbb8eb"'
+      unit: fc614d8e96884ed31ea9c25509919edecd80fec06270ec17b661e6dfdbb8eb
+      status: measured-only
+      source: card#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: circuits.area.reference.inv_areas_um2.1
+      value: 0.532
+      unit: µm²
+      status: measured-only
+      source: circuits.area#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: circuits.area.reference.inv_areas_um2.16
+      value: 4.522
+      unit: µm²
+      status: measured-only
+      source: circuits.area#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: circuits.area.reference.inv_areas_um2.2
+      value: 0.798
+      unit: µm²
+      status: measured-only
+      source: circuits.area#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: circuits.area.reference.inv_areas_um2.32
+      value: 8.778
+      unit: µm²
+      status: measured-only
+      source: circuits.area#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: circuits.area.reference.inv_areas_um2.4
+      value: 1.33
+      unit: µm²
+      status: measured-only
+      source: circuits.area#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: circuits.area.reference.inv_areas_um2.8
+      value: 2.394
+      unit: µm²
+      status: measured-only
+      source: circuits.area#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: circuits.area.reference.inv_x1_width_um
+      value: 1.045
+      unit: µm
+      status: measured-only
+      source: circuits.area#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: circuits.boundary_ff.area_um2
+      value: 4.522
+      unit: µm²
+      status: measured-only
+      source: circuits.boundary_ff#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: unit_inverter.diff_ext_um
+      value: 0.0
+      unit: µm
+      status: measured-only
+      source: unit_inverter#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: unit_inverter.l_um
+      value: 0.05
+      unit: µm
+      status: measured-only
+      source: unit_inverter#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: unit_inverter.wn_um
+      value: 0.415
+      unit: µm
+      status: measured-only
+      source: unit_inverter#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: unit_inverter.wp_um
+      value: 0.63
+      unit: µm
+      status: measured-only
+      source: unit_inverter#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+  silicon/presets/45nm_freepdk45_vtl.calibration.yaml:
+    description: ngspice calibration of the card (R0, C0, gamma, energies, leakage)
+    constants:
+    - key: calibration_report.alpha_power_fit_rms_rel
+      value: 0.0017838253916924853
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.area_fit.a_um2
+      value: 0.26599999999999957
+      unit: µm²
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.area_fit.b_um2_per_um
+      value: 0.2545454545454546
+      unit: µm
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.area_fit.fit_rms_rel
+      value: 4.577566798522237e-16
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.area_fit.w_x1_um
+      value: 1.045
+      unit: µm
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.capture_flop_d_pin_by_clock_state_ff.clock_high
+      value: 0.9542727272727273
+      unit: fF
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.capture_flop_d_pin_by_clock_state_ff.clock_low
+      value: 1.1168636363636364
+      unit: fF
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.capture_flop_d_pin_ff
+      value: 1.0355681818181819
+      unit: fF
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.crowbar_cycle_energy_pj_by_fanout.16.0[0]
+      value: 0.03580150605510789
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.crowbar_cycle_energy_pj_by_fanout.16.0[1]
+      value: 0.03629902603790175
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.crowbar_cycle_energy_pj_by_fanout.16.0[2]
+      value: 0.037911715913244395
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.crowbar_cycle_energy_pj_by_fanout.16.0[3]
+      value: 0.042475297904213644
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.crowbar_cycle_energy_pj_by_fanout.16.0[4]
+      value: 0.05429107711175773
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.crowbar_cycle_energy_pj_by_fanout.16.0[5]
+      value: 0.082433285450999
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.crowbar_cycle_energy_pj_by_fanout.4.0[0]
+      value: 0.01047111279293746
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.crowbar_cycle_energy_pj_by_fanout.4.0[1]
+      value: 0.011484835863269706
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.crowbar_cycle_energy_pj_by_fanout.4.0[2]
+      value: 0.014296685272516553
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.crowbar_cycle_energy_pj_by_fanout.4.0[3]
+      value: 0.021179521292834957
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.crowbar_cycle_energy_pj_by_fanout.4.0[4]
+      value: 0.03638264451571709
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.crowbar_cycle_energy_pj_by_fanout.4.0[5]
+      value: 0.06809414276578461
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.crowbar_cycle_energy_pj_by_fanout.64.0[0]
+      value: 0.13745552509642395
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.crowbar_cycle_energy_pj_by_fanout.64.0[1]
+      value: 0.13763038625788002
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.crowbar_cycle_energy_pj_by_fanout.64.0[2]
+      value: 0.13832770962111024
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.crowbar_cycle_energy_pj_by_fanout.64.0[3]
+      value: 0.14065515530725267
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.crowbar_cycle_energy_pj_by_fanout.64.0[4]
+      value: 0.1475419439053558
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.crowbar_cycle_energy_pj_by_fanout.64.0[5]
+      value: 0.16628454013407998
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.crowbar_fit_range_tau_out_ps[0]
+      value: 14.837043687737527
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.crowbar_fit_range_tau_out_ps[1]
+      value: 197.0299509689617
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.crowbar_fit_range_tau_ps[0]
+      value: 14.837043687737529
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.crowbar_fit_range_tau_ps[1]
+      value: 237.39269900380046
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.crowbar_fit_rms_of_stage_energy
+      value: 0.007005318423419511
+      unit: schema-defined
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.crowbar_fit_rms_rel
+      value: 0.09034390185784939
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.crowbar_floor_bias_at_half_tau_ref
+      value: 0.08826622185993015
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.crowbar_input_tau_ps[0]
+      value: 7.418521843868764
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.crowbar_input_tau_ps[1]
+      value: 14.837043687737529
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.crowbar_input_tau_ps[2]
+      value: 29.674087375475057
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.crowbar_input_tau_ps[3]
+      value: 59.348174750950115
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.crowbar_input_tau_ps[4]
+      value: 118.69634950190023
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.crowbar_input_tau_ps[5]
+      value: 237.39269900380046
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.crowbar_load_c
+      value: 1.467799267622069
+      unit: °C
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.crowbar_output_tau_ps_by_fanout.16.0
+      value: 51.275625143982346
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.crowbar_output_tau_ps_by_fanout.4.0
+      value: 14.837043687737527
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.crowbar_output_tau_ps_by_fanout.64.0
+      value: 197.0299509689617
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.crowbar_tau_ref_ps
+      value: 14.837043687737529
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.fo2_ps
+      value: 6.074705
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.fo4_ps_by_vdd.0.65
+      value: 16.741799999999998
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.fo4_ps_by_vdd.0.77
+      value: 13.58685
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.fo4_ps_by_vdd.0.88
+      value: 11.9774
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.fo4_ps_by_vdd.0.99
+      value: 10.96575
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.fo4_ps_by_vdd.1.1
+      value: 10.284255000000002
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.i_leak_na_by_vdd.0.65
+      value: 22.716937500000004
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.i_leak_na_by_vdd.0.77
+      value: 31.242124999999998
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.i_leak_na_by_vdd.0.88
+      value: 42.153875000000006
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.i_leak_na_by_vdd.0.99
+      value: 58.323375
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.i_leak_na_by_vdd.1.1
+      value: 85.932
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.leak_fit_rms_rel
+      value: 0.05259094835203636
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.short_circuit_frac
+      value: 0.0014406494356016264
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.strongarm_e_clk_pj
+      value: 0.050386325
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.strongarm_r_drive_factor
+      value: 0.17432134585680747
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.strongarm_t_channel_ps
+      value: 8.27952
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.strongarm_t_resolve_ps
+      value: 7.931203333333542
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.tg_ff_t_cq_ps
+      value: 34.4943
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: calibration_report.tg_ff_t_setup_ps
+      value: 11.0634
+      unit: count or dimensionless
+      status: measured-only
+      source: calibration_report#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: card_sha256
+      value: '"60f5f164288c2a58053d2d62f9ddd5393dac4ac593668e9e580e6c478ff76f9e"'
+      unit: f5f164288c2a58053d2d62f9ddd5393dac4ac593668e9e580e6c478ff76f9e
+      status: measured-only
+      source: $
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: circuits.area.a_um2
+      value: 0.26599999999999957
+      unit: µm²
+      status: measured-only
+      source: circuits.area#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: circuits.area.b_um2_per_um
+      value: 0.2545454545454546
+      unit: µm
+      status: measured-only
+      source: circuits.area#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: circuits.area.fit_rms_rel
+      value: 4.577566798522237e-16
+      unit: count or dimensionless
+      status: measured-only
+      source: circuits.area#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: circuits.boundary_ff.c_clk_ff
+      value: 4.773692727272727
+      unit: fF
+      status: measured-only
+      source: circuits.boundary_ff#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: circuits.boundary_ff.c_d_pin_ff
+      value: 1.0355681818181819
+      unit: fF
+      status: measured-only
+      source: circuits.boundary_ff#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: circuits.boundary_ff.c_data_ff
+      value: 18.489297727272728
+      unit: fF
+      status: measured-only
+      source: circuits.boundary_ff#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: circuits.boundary_ff.leak_units
+      value: 4.0771889400921655
+      unit: fF
+      status: measured-only
+      source: circuits.boundary_ff#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: circuits.full_swing.rx_load_ff
+      value: 1.0355681818181819
+      unit: fF
+      status: measured-only
+      source: circuits.full_swing#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: circuits.strongarm.e_clk_pj
+      value: 0.050386325
+      unit: count or dimensionless
+      status: measured-only
+      source: circuits.strongarm#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: circuits.strongarm.r_drive_factor
+      value: 0.17432134585680747
+      unit: count or dimensionless
+      status: measured-only
+      source: circuits.strongarm#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: circuits.strongarm.t_resolve_ps
+      value: 7.931203333333542
+      unit: count or dimensionless
+      status: measured-only
+      source: circuits.strongarm#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: timing.t_cq_fo4
+      value: 3.3540883612862573
+      unit: count or dimensionless
+      status: measured-only
+      source: timing#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: timing.t_setup_fo4
+      value: 1.075760956919096
+      unit: count or dimensionless
+      status: measured-only
+      source: timing#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: units.alpha
+      value: 1.02
+      unit: count or dimensionless
+      status: measured-only
+      source: units#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: units.c_in_ff
+      value: 1.7591386363636363
+      unit: fF
+      status: measured-only
+      source: units#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: units.crowbar_fj_per_ps
+      value: 0.13237511160078158
+      unit: count or dimensionless
+      status: measured-only
+      source: units#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: units.crowbar_load_c
+      value: 1.467799267622069
+      unit: °C
+      status: measured-only
+      source: units#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: units.fit_rms_rel.alpha_power_fo4
+      value: 0.0017838253916924853
+      unit: count or dimensionless
+      status: measured-only
+      source: units#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: units.fit_rms_rel.crowbar_linear
+      value: 0.09034390185784939
+      unit: count or dimensionless
+      status: measured-only
+      source: units#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: units.fit_rms_rel.leakage
+      value: 0.05259094835203636
+      unit: count or dimensionless
+      status: measured-only
+      source: units#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: units.fit_vdd_max
+      value: 1.1
+      unit: count or dimensionless
+      status: measured-only
+      source: units#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: units.fit_vdd_min
+      value: 0.65
+      unit: count or dimensionless
+      status: measured-only
+      source: units#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: units.fo4_ps
+      value: 10.284255000000002
+      unit: count or dimensionless
+      status: measured-only
+      source: units#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: units.gamma
+      value: 0.8861541019823962
+      unit: count or dimensionless
+      status: measured-only
+      source: units#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: units.i_leak_na
+      value: 85.932
+      unit: count or dimensionless
+      status: measured-only
+      source: units#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: units.leak_dibl_per_v
+      value: 1.94
+      unit: V
+      status: measured-only
+      source: units#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: units.short_circuit_frac
+      value: 0.0014406494356016264
+      unit: count or dimensionless
+      status: measured-only
+      source: units#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: units.vth_n
+      value: 0.385
+      unit: count or dimensionless
+      status: measured-only
+      source: units#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+    - key: units.vth_p
+      value: 0.385
+      unit: count or dimensionless
+      status: measured-only
+      source: units#source
+      consumers: silicon.tech; silicon.links
+      scope: hypothetical
+  physical/fastercap/beol_nangate45.yaml:
+    description: BEOL geometry and dielectric for FasterCap
+    constants:
+    - key: eps_r.value
+      value: 2.5
+      unit: count or dimensionless
+      status: measured-only
+      source: eps_r#source
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: layers.metal3.height_um
+      value: 0.88
+      unit: µm
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: layers.metal3.pitch_um
+      value: 0.14
+      unit: µm
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: layers.metal3.spacing_um
+      value: 0.07
+      unit: µm
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: layers.metal3.thickness_um
+      value: 0.14
+      unit: µm
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: layers.metal3.width_um
+      value: 0.07
+      unit: µm
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: layers.metal4.height_um
+      value: 1.14
+      unit: µm
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: layers.metal4.pitch_um
+      value: 0.28
+      unit: µm
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: layers.metal4.spacing_um
+      value: 0.14
+      unit: µm
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: layers.metal4.thickness_um
+      value: 0.28
+      unit: µm
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: layers.metal4.width_um
+      value: 0.14
+      unit: µm
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: layers.metal5.height_um
+      value: 1.71
+      unit: µm
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: layers.metal5.pitch_um
+      value: 0.28
+      unit: µm
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: layers.metal5.spacing_um
+      value: 0.14
+      unit: µm
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: layers.metal5.thickness_um
+      value: 0.28
+      unit: µm
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: layers.metal5.width_um
+      value: 0.14
+      unit: µm
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: layers.metal6.height_um
+      value: 2.28
+      unit: µm
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: layers.metal6.pitch_um
+      value: 0.28
+      unit: µm
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: layers.metal6.spacing_um
+      value: 0.14
+      unit: µm
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: layers.metal6.thickness_um
+      value: 0.28
+      unit: µm
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: layers.metal6.width_um
+      value: 0.14
+      unit: µm
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: layers.metal7.height_um
+      value: 2.85
+      unit: µm
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: layers.metal7.pitch_um
+      value: 0.8
+      unit: µm
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: layers.metal7.spacing_um
+      value: 0.4
+      unit: µm
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: layers.metal7.thickness_um
+      value: 0.8
+      unit: µm
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: layers.metal7.width_um
+      value: 0.4
+      unit: µm
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: layers.metal8.height_um
+      value: 4.47
+      unit: µm
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: layers.metal8.pitch_um
+      value: 0.8
+      unit: µm
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: layers.metal8.spacing_um
+      value: 0.4
+      unit: µm
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: layers.metal8.thickness_um
+      value: 0.8
+      unit: µm
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: layers.metal8.width_um
+      value: 0.4
+      unit: µm
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: layers.metal9.height_um
+      value: 6.09
+      unit: µm
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: layers.metal9.pitch_um
+      value: 1.6
+      unit: µm
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: layers.metal9.spacing_um
+      value: 0.8
+      unit: µm
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: layers.metal9.thickness_um
+      value: 2.0
+      unit: µm
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: layers.metal9.width_um
+      value: 0.8
+      unit: µm
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: n_lines
+      value: 3
+      unit: count or dimensionless
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: solver.accuracy
+      value: 0.001
+      unit: count or dimensionless
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: solver.plane_margin_gaps
+      value: 10
+      unit: count or dimensionless
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: solver.plane_thickness_um
+      value: 0.5
+      unit: µm
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: spacing_multipliers[0]
+      value: 1
+      unit: count or dimensionless
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: spacing_multipliers[1]
+      value: 2
+      unit: count or dimensionless
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: spacing_multipliers[2]
+      value: 3
+      unit: count or dimensionless
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: spacing_multipliers[3]
+      value: 5
+      unit: count or dimensionless
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: width_multipliers[0]
+      value: 1
+      unit: count or dimensionless
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+    - key: width_multipliers[1]
+      value: 2
+      unit: count or dimensionless
+      status: measured-only
+      source: $
+      consumers: backends.fastercap
+      scope: hypothetical
+  data/openroad/nangate45_clock_handoff.json:
+    description: routed clock-domain handoff characterization
+    constants:
+    - key: $.clock_half_periods_ps[0]
+      value: 1282
+      unit: ps
+      status: measured-only
+      source: physical/openroad/cdc/characterize.sh and pinned RTL/library hashes in the characterization receipt
+      consumers: clock_domains.sized_handoff
+      scope: characterization input
+    - key: $.setup_constraints_ns[0]
+      value: 2.564102564
+      unit: ns
+      status: measured-only
+      source: physical/openroad/cdc/characterize.sh and pinned RTL/library hashes in the characterization receipt
+      consumers: clock_domains.cell_clock_limit_ghz
+      scope: characterization input
+    - key: $.clock_half_periods_ps[1]
+      value: 1000
+      unit: ps
+      status: measured-only
+      source: physical/openroad/cdc/characterize.sh and pinned RTL/library hashes in the characterization receipt
+      consumers: clock_domains.sized_handoff
+      scope: characterization input
+    - key: $.setup_constraints_ns[1]
+      value: 2.0
+      unit: ns
+      status: measured-only
+      source: physical/openroad/cdc/characterize.sh and pinned RTL/library hashes in the characterization receipt
+      consumers: clock_domains.cell_clock_limit_ghz
+      scope: characterization input
+    - key: $.points[0].bits
+      value: 8
+      unit: bit
+      status: measured-only
+      source: physical/openroad/cdc/characterize.sh and pinned RTL/library hashes in the characterization receipt
+      consumers: clock_domains.sized_handoff
+      scope: characterization input
+    - key: $.points[0].area_um2
+      value: 149.226
+      unit: µm²
+      status: measured-only
+      source: physical/openroad/cdc/characterize.sh and pinned RTL/library hashes in the characterization receipt
+      consumers: clock_domains.sized_handoff
+      scope: characterization input
+    - key: $.points[0].incremental_pj_per_word
+      value: 0.04473546524099315
+      unit: pJ/word
+      status: measured-only
+      source: physical/openroad/cdc/characterize.sh and pinned RTL/library hashes in the characterization receipt
+      consumers: clock_domains.sized_handoff
+      scope: characterization input
+    - key: $.points[0].idle.dynamic_w
+      value: 7.14459602e-05
+      unit: W
+      status: measured-only
+      source: physical/openroad/cdc/characterize.sh and pinned RTL/library hashes in the characterization receipt
+      consumers: clock_domains.sized_handoff
+      scope: characterization input
+    - key: $.points[0].busy.leakage_w
+      value: 2.779839633e-06
+      unit: W
+      status: measured-only
+      source: physical/openroad/cdc/characterize.sh and pinned RTL/library hashes in the characterization receipt
+      consumers: clock_domains.sized_handoff
+      scope: characterization input
+    - key: $.points[0].busy.setup_slack_ns
+      value: 1.68077
+      unit: ns
+      status: measured-only
+      source: physical/openroad/cdc/characterize.sh and pinned RTL/library hashes in the characterization receipt
+      consumers: clock_domains.cell_clock_limit_ghz
+      scope: characterization input
+    - key: $.points[1].bits
+      value: 64
+      unit: bit
+      status: measured-only
+      source: physical/openroad/cdc/characterize.sh and pinned RTL/library hashes in the characterization receipt
+      consumers: clock_domains.sized_handoff
+      scope: characterization input
+    - key: $.points[1].area_um2
+      value: 864.5
+      unit: µm²
+      status: measured-only
+      source: physical/openroad/cdc/characterize.sh and pinned RTL/library hashes in the characterization receipt
+      consumers: clock_domains.sized_handoff
+      scope: characterization input
+    - key: $.points[1].incremental_pj_per_word
+      value: 0.341570406079956
+      unit: pJ/word
+      status: measured-only
+      source: physical/openroad/cdc/characterize.sh and pinned RTL/library hashes in the characterization receipt
+      consumers: clock_domains.sized_handoff
+      scope: characterization input
+    - key: $.points[1].idle.dynamic_w
+      value: 0.000418116455
+      unit: W
+      status: measured-only
+      source: physical/openroad/cdc/characterize.sh and pinned RTL/library hashes in the characterization receipt
+      consumers: clock_domains.sized_handoff
+      scope: characterization input
+    - key: $.points[1].busy.leakage_w
+      value: 1.583020639e-05
+      unit: W
+      status: measured-only
+      source: physical/openroad/cdc/characterize.sh and pinned RTL/library hashes in the characterization receipt
+      consumers: clock_domains.sized_handoff
+      scope: characterization input
+    - key: $.points[1].busy.setup_slack_ns
+      value: 1.314335
+      unit: ns
+      status: measured-only
+      source: physical/openroad/cdc/characterize.sh and pinned RTL/library hashes in the characterization receipt
+      consumers: clock_domains.cell_clock_limit_ghz
+      scope: characterization input
+  silicon/tech_45nm.py:
+    description: legacy analytical 45 nm constants (still read by the analytical models)
+    constants:
+    - key: <module>:e_mac_fp4_pj_nom@31:51
+      value: 0.085
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm.<module>
+      scope: hypothetical
+    - key: <module>:e_mac_fp8_pj_nom@31:78
+      value: 0.16
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm.<module>
+      scope: hypothetical
+    - key: <module>:e_mac_int8_pj_nom@31:25
+      value: 0.2
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm.<module>
+      scope: hypothetical
+    - key: <module>:e_sram_bit_pj_nom@32:56
+      value: 0.065
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm.<module>
+      scope: hypothetical
+    - key: <module>:io_area_inv_ff_um2@33:51
+      value: 12.25
+      unit: µm²
+      status: asserted
+      source: local expression
+      consumers: tech_45nm.<module>
+      scope: hypothetical
+    - key: <module>:io_area_inv_um2@33:23
+      value: 2.25
+      unit: µm²
+      status: asserted
+      source: local expression
+      consumers: tech_45nm.<module>
+      scope: hypothetical
+    - key: <module>:io_area_sense_amp_um2@33:83
+      value: 25.0
+      unit: µm²
+      status: asserted
+      source: local expression
+      consumers: tech_45nm.<module>
+      scope: hypothetical
+    - key: <module>:io_area_serdes_um2@33:111
+      value: 64.0
+      unit: µm²
+      status: asserted
+      source: local expression
+      consumers: tech_45nm.<module>
+      scope: hypothetical
+    - key: <module>:layout_cpp_um@34:21
+      value: 0.19
+      unit: µm
+      status: asserted
+      source: local expression
+      consumers: tech_45nm.<module>
+      scope: hypothetical
+    - key: <module>:layout_m1_pitch_um@34:49
+      value: 0.13
+      unit: µm
+      status: asserted
+      source: local expression
+      consumers: tech_45nm.<module>
+      scope: hypothetical
+    - key: <module>:layout_well_tap_overhead@34:83
+      value: 1.25
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm.<module>
+      scope: hypothetical
+    - key: <module>:sram_eff_bit_area_um2@32:29
+      value: 0.65
+      unit: µm²
+      status: asserted
+      source: local expression
+      consumers: tech_45nm.<module>
+      scope: hypothetical
+    - key: Tech45nm.fo4_ps:expr@75:62
+      value: 4.0
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm.Tech45nm.fo4_ps
+      scope: hypothetical
+    - key: _build_io_cell_catalog:analytical_default@383:34
+      value: 12.0
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:analytical_default@409:34
+      value: 30.0
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:clk_mult@261:51
+      value: 4.0
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:clk_mult@288:41
+      value: 3.0
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:embedded@385:0
+      value: 0.8
+      unit: count or dimensionless
+      status: asserted
+      source: documentation string
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: validation
+    - key: _build_io_cell_catalog:embedded@385:0
+      value: 1.6
+      unit: count or dimensionless
+      status: asserted
+      source: documentation string
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: validation
+    - key: _build_io_cell_catalog:embedded@385:0
+      value: 12.0
+      unit: count or dimensionless
+      status: asserted
+      source: documentation string
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: validation
+    - key: _build_io_cell_catalog:embedded@385:0
+      value: 4
+      unit: count or dimensionless
+      status: asserted
+      source: documentation string
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: validation
+    - key: _build_io_cell_catalog:embedded@385:0
+      value: 90
+      unit: count or dimensionless
+      status: asserted
+      source: documentation string
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: validation
+    - key: _build_io_cell_catalog:embedded@398:0
+      value: 10f
+      unit: count or dimensionless
+      status: asserted
+      source: documentation string
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: validation
+    - key: _build_io_cell_catalog:embedded@398:0
+      value: 25
+      unit: count or dimensionless
+      status: asserted
+      source: documentation string
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: validation
+    - key: _build_io_cell_catalog:embedded@398:0
+      value: 25.0
+      unit: count or dimensionless
+      status: asserted
+      source: documentation string
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: validation
+    - key: _build_io_cell_catalog:embedded@398:0
+      value: 4
+      unit: count or dimensionless
+      status: asserted
+      source: documentation string
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: validation
+    - key: _build_io_cell_catalog:embedded@398:0
+      value: 5.0
+      unit: count or dimensionless
+      status: asserted
+      source: documentation string
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: validation
+    - key: _build_io_cell_catalog:embedded@398:0
+      value: 8f
+      unit: count or dimensionless
+      status: asserted
+      source: documentation string
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: validation
+    - key: _build_io_cell_catalog:hiraki95_devs@271:34
+      value: 0.36
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:hiraki95_devs@271:40
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:hiraki95_devs@272:34
+      value: 0.36
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:hiraki95_devs@272:40
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:hiraki95_devs@273:34
+      value: 0.36
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:hiraki95_devs@273:40
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:hiraki95_devs@274:38
+      value: 0.18
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:hiraki95_devs@274:44
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:hiraki95_devs@275:38
+      value: 0.36
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:hiraki95_devs@275:44
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:hiraki95_devs@276:38
+      value: 0.18
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:hiraki95_devs@276:44
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:hiraki95_devs@277:38
+      value: 0.36
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:hiraki95_devs@277:44
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:hiraki95_devs@278:38
+      value: 0.18
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:hiraki95_devs@278:44
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:hiraki95_devs@279:38
+      value: 0.36
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:hiraki95_devs@279:44
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:hiraki95_devs@280:32
+      value: 0.54
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:hiraki95_devs@280:38
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:hiraki95_devs@281:37
+      value: 0.18
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:hiraki95_devs@281:43
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:hiraki95_devs@282:37
+      value: 0.36
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:hiraki95_devs@282:43
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:hiraki95_devs@283:37
+      value: 0.18
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:hiraki95_devs@283:43
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:hiraki95_devs@284:37
+      value: 0.36
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:hiraki95_devs@284:43
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:hiraki95_devs@285:32
+      value: 0.36
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:hiraki95_devs@285:38
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:hiraki95_devs@286:38
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:inv_drv_devs@211:66
+      value: 3.0
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:inv_ff_devs@213:76
+      value: 3.0
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:m1_tracks@314:25
+      value: 9
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:m1_tracks@327:25
+      value: 10
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:m1_tracks@340:25
+      value: 10
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:m1_tracks@353:25
+      value: 9
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:m1_tracks@366:25
+      value: 10
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:m1_tracks@379:25
+      value: 11
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:m1_tracks@392:25
+      value: 14
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:m1_tracks@405:25
+      value: 12
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:m1_tracks@418:25
+      value: 11
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:mom_cap_um2@316:27
+      value: 0.0
+      unit: µm²
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:mom_cap_um2@329:27
+      value: 0.0
+      unit: µm²
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:mom_cap_um2@342:27
+      value: 0.0
+      unit: µm²
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:mom_cap_um2@355:27
+      value: 0.0
+      unit: µm²
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:mom_cap_um2@368:27
+      value: 0.0
+      unit: µm²
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:mom_cap_um2@381:27
+      value: 0.0
+      unit: µm²
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:mom_cap_um2@394:27
+      value: 0.0
+      unit: µm²
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:mom_cap_um2@407:27
+      value: 8.0
+      unit: µm²
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:mom_cap_um2@420:27
+      value: 0.0
+      unit: µm²
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:poly_cols@313:25
+      value: 7
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:poly_cols@326:25
+      value: 31
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:poly_cols@339:25
+      value: 21
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:poly_cols@352:25
+      value: 12
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:poly_cols@365:25
+      value: 53
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:poly_cols@378:25
+      value: 26
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:poly_cols@391:25
+      value: 36
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:poly_cols@404:25
+      value: 48
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:poly_cols@417:25
+      value: 145
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:pulse_gen_devs@228:28
+      value: 0.8
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:pulse_gen_devs@229:30
+      value: 1.2
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:pulse_gen_devs@232:35
+      value: 0.36
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:pulse_gen_devs@232:41
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:pulse_gen_devs@233:35
+      value: 0.36
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:pulse_gen_devs@233:41
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:pulse_gen_devs@234:35
+      value: 0.36
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:pulse_gen_devs@234:41
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:pulse_gen_devs@235:35
+      value: 0.36
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:pulse_gen_devs@235:41
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:pulse_gen_devs@236:30
+      value: 0.24
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:pulse_gen_devs@236:36
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:pulse_gen_devs@237:30
+      value: 0.36
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:pulse_gen_devs@237:36
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:pulse_gen_devs@239:30
+      value: 1.2
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:pulse_gen_devs@240:29
+      value: 1.4
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:pulse_gen_devs@241:30
+      value: 1.4
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:routing_margin@315:30
+      value: 1.15
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:routing_margin@328:30
+      value: 1.25
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:routing_margin@341:30
+      value: 1.25
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:routing_margin@354:30
+      value: 1.18
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:routing_margin@367:30
+      value: 1.2
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:routing_margin@380:30
+      value: 1.38
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:routing_margin@393:30
+      value: 1.6
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:routing_margin@406:30
+      value: 1.25
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:routing_margin@419:30
+      value: 1.3
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:serdes_devs@293:42
+      value: 1.5
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:serdes_devs@295:37
+      value: 0.36
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:serdes_devs@295:43
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:serdes_devs@296:37
+      value: 0.54
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:serdes_devs@296:43
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:serdes_devs@297:37
+      value: 0.36
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:serdes_devs@297:43
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:serdes_devs@298:37
+      value: 0.54
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:serdes_devs@298:43
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:serdes_devs@299:37
+      value: 0.36
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:serdes_devs@299:43
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:serdes_devs@300:37
+      value: 0.54
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:serdes_devs@300:43
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:serdes_devs@301:37
+      value: 0.36
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:serdes_devs@301:43
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:serdes_devs@302:37
+      value: 0.54
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:serdes_devs@302:43
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:serdes_devs@306:32
+      value: 6.0
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:serdes_devs@307:30
+      value: 3.0
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:shared_lanes@317:28
+      value: 1
+      unit: fraction
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:shared_lanes@330:28
+      value: 1
+      unit: fraction
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:shared_lanes@343:28
+      value: 1
+      unit: fraction
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:shared_lanes@356:28
+      value: 1
+      unit: fraction
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:shared_lanes@369:28
+      value: 4
+      unit: fraction
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:shared_lanes@382:28
+      value: 1
+      unit: fraction
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:shared_lanes@395:28
+      value: 1
+      unit: fraction
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:shared_lanes@408:28
+      value: 1
+      unit: fraction
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:shared_lanes@421:28
+      value: 4
+      unit: fraction
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:tspc_devs@215:34
+      value: 0.75
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:tspc_devs@216:24
+      value: 0.24
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:tspc_devs@216:30
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:tspc_devs@217:24
+      value: 0.24
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:tspc_devs@217:30
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:tspc_devs@218:24
+      value: 0.18
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:tspc_devs@218:30
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:tspc_devs@219:24
+      value: 0.3
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:tspc_devs@219:30
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:tspc_devs@220:24
+      value: 0.24
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:tspc_devs@220:30
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:tspc_devs@221:24
+      value: 0.24
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:tspc_devs@221:30
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:tspc_devs@222:24
+      value: 0.3
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:tspc_devs@222:30
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:tspc_devs@223:24
+      value: 0.24
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:tspc_devs@223:30
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:tspc_devs@224:24
+      value: 0.24
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:tspc_devs@224:30
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:w_ccn@261:98
+      value: 0.8
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:w_ccn@288:88
+      value: 0.7
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:w_ccp@261:86
+      value: 1.2
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:w_ccp@288:76
+      value: 1.0
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:w_in@261:74
+      value: 2.0
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:w_in@288:64
+      value: 1.6
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:w_pre@261:110
+      value: 0.8
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:w_pre@288:100
+      value: 0.6
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:w_tail@261:63
+      value: 3.2
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:w_tail@288:53
+      value: 2.4
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:zhang98_devs@249:32
+      value: 0.8
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:zhang98_devs@249:38
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:zhang98_devs@250:32
+      value: 0.8
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:zhang98_devs@250:38
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:zhang98_devs@251:32
+      value: 0.8
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:zhang98_devs@251:38
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:zhang98_devs@252:32
+      value: 0.8
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:zhang98_devs@252:38
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:zhang98_devs@253:32
+      value: 1.6
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:zhang98_devs@253:38
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:zhang98_devs@253:45
+      value: 4
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:zhang98_devs@254:32
+      value: 1.6
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:zhang98_devs@254:38
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:zhang98_devs@254:45
+      value: 4
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:zhang98_devs@255:34
+      value: 0.18
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:zhang98_devs@255:40
+      value: 0.09
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:zhang98_devs@256:34
+      value: 0.18
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _build_io_cell_catalog:zhang98_devs@256:40
+      value: 0.09
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: hypothetical
+    - key: _inv_devs:expr@134:39
+      value: 0.36
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._inv_devs
+      scope: hypothetical
+    - key: _inv_devs:expr@135:39
+      value: 0.18
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._inv_devs
+      scope: hypothetical
+    - key: _inv_devs:l_um@130:60
+      value: 0.045
+      unit: µm
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._inv_devs
+      scope: hypothetical
+    - key: _inv_devs:mult@130:41
+      value: 1.0
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._inv_devs
+      scope: hypothetical
+    - key: _sa_core_devs:expr@193:46
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._sa_core_devs
+      scope: hypothetical
+    - key: _sa_core_devs:expr@193:79
+      value: 0.4
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._sa_core_devs
+      scope: hypothetical
+    - key: _sa_core_devs:expr@194:44
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._sa_core_devs
+      scope: hypothetical
+    - key: _sa_core_devs:expr@194:75
+      value: 0.4
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._sa_core_devs
+      scope: hypothetical
+    - key: _sa_core_devs:expr@195:44
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._sa_core_devs
+      scope: hypothetical
+    - key: _sa_core_devs:expr@195:75
+      value: 0.4
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._sa_core_devs
+      scope: hypothetical
+    - key: _sa_core_devs:expr@196:45
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._sa_core_devs
+      scope: hypothetical
+    - key: _sa_core_devs:expr@196:77
+      value: 0.4
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._sa_core_devs
+      scope: hypothetical
+    - key: _sa_core_devs:expr@197:45
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._sa_core_devs
+      scope: hypothetical
+    - key: _sa_core_devs:expr@197:77
+      value: 0.4
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._sa_core_devs
+      scope: hypothetical
+    - key: _sa_core_devs:expr@198:45
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._sa_core_devs
+      scope: hypothetical
+    - key: _sa_core_devs:expr@198:77
+      value: 0.4
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._sa_core_devs
+      scope: hypothetical
+    - key: _sa_core_devs:expr@199:45
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._sa_core_devs
+      scope: hypothetical
+    - key: _sa_core_devs:expr@199:77
+      value: 0.4
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._sa_core_devs
+      scope: hypothetical
+    - key: _sa_core_devs:expr@200:47
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._sa_core_devs
+      scope: hypothetical
+    - key: _sa_core_devs:expr@200:79
+      value: 0.4
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._sa_core_devs
+      scope: hypothetical
+    - key: _sa_core_devs:expr@201:47
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._sa_core_devs
+      scope: hypothetical
+    - key: _sa_core_devs:expr@201:79
+      value: 0.4
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._sa_core_devs
+      scope: hypothetical
+    - key: _sa_core_devs:expr@202:47
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._sa_core_devs
+      scope: hypothetical
+    - key: _sa_core_devs:expr@202:79
+      value: 0.4
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._sa_core_devs
+      scope: hypothetical
+    - key: _sa_core_devs:expr@203:47
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._sa_core_devs
+      scope: hypothetical
+    - key: _sa_core_devs:expr@203:79
+      value: 0.4
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._sa_core_devs
+      scope: hypothetical
+    - key: _tg_ff_devs:expr@155:41
+      value: 0.24
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._tg_ff_devs
+      scope: hypothetical
+    - key: _tg_ff_devs:expr@155:47
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._tg_ff_devs
+      scope: hypothetical
+    - key: _tg_ff_devs:expr@156:41
+      value: 0.36
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._tg_ff_devs
+      scope: hypothetical
+    - key: _tg_ff_devs:expr@156:47
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._tg_ff_devs
+      scope: hypothetical
+    - key: _tg_ff_devs:expr@161:41
+      value: 0.24
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._tg_ff_devs
+      scope: hypothetical
+    - key: _tg_ff_devs:expr@161:47
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._tg_ff_devs
+      scope: hypothetical
+    - key: _tg_ff_devs:expr@162:41
+      value: 0.36
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._tg_ff_devs
+      scope: hypothetical
+    - key: _tg_ff_devs:expr@162:47
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._tg_ff_devs
+      scope: hypothetical
+    - key: _tg_latch_devs:expr@173:40
+      value: 0.24
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._tg_latch_devs
+      scope: hypothetical
+    - key: _tg_latch_devs:expr@173:46
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._tg_latch_devs
+      scope: hypothetical
+    - key: _tg_latch_devs:expr@174:40
+      value: 0.36
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._tg_latch_devs
+      scope: hypothetical
+    - key: _tg_latch_devs:expr@174:46
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._tg_latch_devs
+      scope: hypothetical
+    - key: _tristate_keeper_devs:return@142:35
+      value: 0.24
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._tristate_keeper_devs
+      scope: hypothetical
+    - key: _tristate_keeper_devs:return@142:41
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._tristate_keeper_devs
+      scope: hypothetical
+    - key: _tristate_keeper_devs:return@142:48
+      value: 1
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._tristate_keeper_devs
+      scope: hypothetical
+    - key: _tristate_keeper_devs:return@143:35
+      value: 0.24
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._tristate_keeper_devs
+      scope: hypothetical
+    - key: _tristate_keeper_devs:return@143:41
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._tristate_keeper_devs
+      scope: hypothetical
+    - key: _tristate_keeper_devs:return@143:48
+      value: 1
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._tristate_keeper_devs
+      scope: hypothetical
+    - key: _tristate_keeper_devs:return@144:35
+      value: 0.18
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._tristate_keeper_devs
+      scope: hypothetical
+    - key: _tristate_keeper_devs:return@144:41
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._tristate_keeper_devs
+      scope: hypothetical
+    - key: _tristate_keeper_devs:return@144:48
+      value: 1
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._tristate_keeper_devs
+      scope: hypothetical
+    - key: _tristate_keeper_devs:return@145:35
+      value: 0.18
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._tristate_keeper_devs
+      scope: hypothetical
+    - key: _tristate_keeper_devs:return@145:41
+      value: 0.045
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._tristate_keeper_devs
+      scope: hypothetical
+    - key: _tristate_keeper_devs:return@145:48
+      value: 1
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm._tristate_keeper_devs
+      scope: hypothetical
+    - key: hybrid_bond_parasitics:scale@95:59
+      value: 1.0
+      unit: count or dimensionless
+      status: asserted
+      source: local expression
+      consumers: tech_45nm.hybrid_bond_parasitics
+      scope: hypothetical
+    - key: Tech45nm.fo4_ps:expr@75:87
+      value: 0.001
+      unit: count or dimensionless
+      status: derived
+      source: 'unit conversion: milli'
+      consumers: tech_45nm.Tech45nm.fo4_ps
+      scope: hypothetical
+    - key: _build_io_cell_catalog:pulse_gen_devs@230:61
+      value: 6
+      unit: count or dimensionless
+      status: derived
+      source: argument of range()
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: validation
+    - key: _build_io_cell_catalog:pulsed_latch_4x_devs@243:92
+      value: 4
+      unit: count or dimensionless
+      status: derived
+      source: argument of range()
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: validation
+    - key: _build_io_cell_catalog:serdes_devs@292:52
+      value: 4
+      unit: count or dimensionless
+      status: derived
+      source: argument of range()
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: validation
+    - key: _build_io_cell_catalog:serdes_devs@293:62
+      value: 8
+      unit: count or dimensionless
+      status: derived
+      source: argument of range()
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: validation
+    - key: _build_io_cell_catalog:serdes_devs@304:58
+      value: 8
+      unit: count or dimensionless
+      status: derived
+      source: argument of range()
+      consumers: tech_45nm._build_io_cell_catalog
+      scope: validation
+    - key: _inv_devs:expr@134:52
+      value: 4
+      unit: count or dimensionless
+      status: derived
+      source: argument of round()
+      consumers: tech_45nm._inv_devs
+      scope: validation
+    - key: _inv_devs:expr@135:52
+      value: 4
+      unit: count or dimensionless
+      status: derived
+      source: argument of round()
+      consumers: tech_45nm._inv_devs
+      scope: validation
+    - key: estimate_45nm_io_layout_area:total_width_um@445:61
+      value: 4
+      unit: µm
+      status: derived
+      source: argument of round()
+      consumers: tech_45nm.estimate_45nm_io_layout_area
+      scope: validation

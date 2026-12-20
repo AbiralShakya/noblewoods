@@ -698,6 +698,36 @@ def _board_static_power(hw, wafer, use_static, excludes, coll_be=None, controlle
     return static_w, static_die, static_total, static_missing, leak_total, adapter_idle
 
 
+
+def _array_modes(hw, energy, kernels, durs, all_terms, span, static_die):
+    """Opt-in array clock gating (noblewoods.array_clock_gating) and, on top of it, power gating or DVFS of idle
+    arrays (noblewoods.array_power_modes). Rewrites the energy dict in place; returns the summary or None."""
+    from noblewoods import array_clock_gating as _acg
+    from noblewoods import array_power_modes as _apm
+    logic = hw.meta.get("fabric", {}).get("logic", {})
+    from noblewoods import memory_power_states as _mps
+    mcfg = _mps.parse(logic.get("memory_power_states"))
+    mps_summary = None
+    if mcfg is not None:
+        lvl = next((m for m in hw.memory if m.name == mcfg.get("level", "hbm")), None)
+        if lvl is not None:
+            mps_summary = _mps.apply(energy, durs, all_terms, span, float(lvl.leakage_w or 0.0), mcfg)
+    cfg = _acg.parse(logic.get("array_clock_gating"))
+    if cfg is None:
+        return {"memory_power_states": mps_summary} if mps_summary else None
+    mxu = next(u.name for u in hw.compute if u.kind != "vector")
+    summary = _acg.apply(energy, all_terms, span, mxu, cfg)
+    if mps_summary:
+        summary["memory_power_states"] = mps_summary
+    pm = _apm.parse(logic.get("array_power_modes"))
+    if pm is not None:
+        unit = next(u for u in hw.compute if u.name == mxu)
+        leak = static_die.get(f"static:{mxu}", unit.leakage_w or 0.0)
+        summary["power_modes"] = _apm.apply(
+            energy, [k.energy for k in kernels], durs, all_terms, span, mxu, leak,
+            summary["clock_j_ungated"] / span, summary["ratio_gated"], summary["gateable_fraction"], unit.count, pm)
+    return summary
+
 def _static_power_at_tj(hw: HardwareSpec, wl: Workload, tj: float, opts: Mapping[str, Any]) -> "Report":
     """Re-evaluate with package.die_temp_c at the thermal model's hottest junction until static
     power (static_power_w_per_c) and junction temperature agree to the thermal model's resolution."""
@@ -1094,12 +1124,14 @@ def _operation_dependencies(wl: Workload, comm_overlap: bool):
             rd = tuple(a.tensor.name for a in op.accesses if a.read_bytes > 0)
             wr = tuple(a.tensor.name for a in op.accesses if a.write_bytes > 0)
         dep_ops = set()
+        from noblewoods import kernel_concurrency as _kc
+        _dataflow = _kc.dataflow() and (rd or wr)
         if op.deps:
             for d in op.deps:
                 if d not in name_to_idx:
                     raise EvaluationError(f"op {op.name!r} depends on unknown op {d!r}")
                 dep_ops.add(name_to_idx[d])
-        else:
+        elif not _dataflow:
             prev = prev_noncoll if (comm_overlap and op.kind != "collective") else prev_any
             if prev is not None:
                 dep_ops.add(prev)
@@ -2593,7 +2625,8 @@ def _kernel_conflict(hw, left, right, comm_overlap):
 
 
 def _kernel_resources(kernel):
-    return (*kernel.units, None) if kernel.uses_network else kernel.units
+    units = kernel.units
+    return (*units, None) if kernel.uses_network else units
 
 
 def _serial_without_launch(hw, kernels, comm_overlap, sync_s, step_pre):
@@ -2756,6 +2789,18 @@ def evaluate(hw: HardwareSpec, wl: Workload, **options) -> Report:
     """Evaluate the workload at the thermal operating point when available."""
     from noblewoods.cache_traffic import window_outcome_scope
 
+    from noblewoods import kernel_concurrency as _kc
+    _kc.configure(hw)
+    if _kc.active():
+        # reserve: whole-interval port holds (pessimistic); floor / none: no holds (floor adds the shared-service floor)
+        options = {**options, "reserve_shared_ports": _kc._STATE.get("shared_bandwidth") == "reserve"}
+    # Opt-in software overhead: a fixed dispatch time added to every kernel (options.kernel_dispatch_us; 0 = none).
+    _kc._STATE_DISPATCH = float(options.pop("kernel_dispatch_us", 0.0) or 0.0)
+    # Opt-in per-op sequencer cost in cycles of the kernel's unit clock (options.kernel_dispatch_cycles =
+    # {"issue": n, "vector_fill": m}): every kernel pays `issue`; a kernel with a vector term also pays `vector_fill`
+    # (a dependent op refills the vector pipeline). See noblewoods/op_fixed_cost.py.
+    from noblewoods import op_fixed_cost as _ofc
+    _ofc.configure(hw, options.pop("kernel_dispatch_cycles", None))
     with window_outcome_scope():
         report = _evaluate_at_operating_point(hw, wl, **options)
         return report.with_sram_temperature_status() if report.thermal_detail.get("sram_temperature_failures") else report
@@ -2897,6 +2942,8 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
              chips: Optional[int] = None,
              include_latency: bool = DEFAULT_INCLUDE_LATENCY,
              reserve_shared_ports: bool = False,
+             weight_prefetch: Any = None,
+             weight_unpack: Any = None,
              backends: Optional[Mapping[str, str]] = None,
              backend_options: Optional[Mapping[str, Mapping[str, Any]]] = None,
              launch_mode: Optional[str] = None,
@@ -3000,9 +3047,12 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
         assumption the run used (2 evaluations each). Off by default; the assumptions are
         always listed in ``Report.assumptions_used``.
     """
+    # Opt-in native weight unpack (noblewoods.weight_unpack): integer weight widening in the arrays' load path.
+    from noblewoods.weight_unpack import apply as _apply_weight_unpack
+    wl, unpacked_ops = _apply_weight_unpack(wl, weight_unpack)
     if (not _wafer_layout_only and hw.thermal.transient is not None and not _thermal_link_pass and "thermal" not in exclude_terms
             and "thermal" not in _default_exclude_terms):
-        options = dict(locals())
+        options = {k: v for k, v in locals().items() if k not in ("_apply_weight_unpack", "unpacked_ops")}
         from noblewoods.thermal_transient import settings as transient_settings
 
         transient = transient_settings(hw.thermal.transient)
@@ -3030,7 +3080,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
             if hw is _fixed_plan.plan.hardware:
                 return deepcopy(_fixed_plan.plan.report)
             raise ReplayUnavailable("Rank-resolved expert routing does not expose a fixed-plan repricer.")
-        options = dict(locals())
+        options = {k: v for k, v in locals().items() if k not in ("_apply_weight_unpack", "unpacked_ops")}
         for name in ("hw", "wl", "evaluate_experts", "_fixed_plan"):
             options.pop(name)
         for name in ("_cache_window", "_cache_namespace", "_cache_shared_allocations"):
@@ -3115,7 +3165,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
         pin=pin, placement=placement, allowed_classes=allowed_classes, thermal_policy=thermal_policy,
         link_die_fraction=link_die_fraction,
         fmt_fallback=fmt_fallback, unit_for=unit_for, chips=chips, include_latency=include_latency,
-        reserve_shared_ports=reserve_shared_ports,
+        reserve_shared_ports=reserve_shared_ports, weight_prefetch=weight_prefetch, weight_unpack=weight_unpack,
         backends=backends, backend_options=backend_options, launch_mode=launch_mode, stack=declared_stack, control=control, handoff=handoff, _control_path=_control_path,
         _physical_timing=_physical_timing, _dispatch_enabled=_dispatch_enabled,
         link_activity=link_activity, exclude_terms=tuple(exclude_terms), floor_boundary=floor_boundary)
@@ -6166,6 +6216,9 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                         "launch_overhead_us is not stated")
     launch_s = max((k.launch_s for k in kernels), default=0.0)
     launch_us = {u: stated_launch[u] for u in sorted(stated_launch)}
+    # Opt-in: launched kernels per op from the real stack's structure (hardware meta kernel_counts)
+    from noblewoods import kernel_counts as _kcounts
+    _kcounts.apply(hw, wl, kernels)
     # GPU-side floor of each kernel: n_kernels x the largest min_kernel_us of its units
     min_us = {u.name: u.min_kernel_us for u in hw.compute if u.min_kernel_us is not None}
     no_floor = []
@@ -6393,10 +6446,36 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
 
     def schedule_priced(durs, all_terms, *, with_launch=True, finish_times=None):
         reserve_ports = reserve_shared_ports or include_latency or cache_accounting is not None
-        return _schedule(hw, kernels, durs, comm_overlap, with_launch, launch_mode, sync_s, step_pre,
-                         resource_times=all_terms if reserve_ports or layouts else reserved_resource_times(all_terms),
-                         commands=None, visibility=visibility_schedule, serial=serial,
-                         region_capacity=capacity_by_region, finish_times=finish_times)
+        from noblewoods import kernel_concurrency as _kc0
+        _rt = all_terms if reserve_ports or layouts else reserved_resource_times(all_terms)
+        if _kc0.active() and _kc0._STATE.get("shared_bandwidth") in ("floor", "none"):
+            _rt = None     # no whole-interval port holds (the address-layout path would otherwise hold every shared port)
+        span_, starts_ = _schedule(hw, kernels, durs, comm_overlap, with_launch, launch_mode, sync_s, step_pre,
+                                   resource_times=_rt,
+                                   commands=None, visibility=visibility_schedule, serial=serial,
+                                   region_capacity=capacity_by_region, finish_times=finish_times)
+        from noblewoods import kernel_concurrency as _kc
+        if _kc.active():
+            shared_names = [f"memory:{m.name}" for m in hw.memory if m.scope != "per_unit"]
+            floors = _kc.shared_floor(all_terms, shared_names)
+            busiest = max(floors.items(), key=lambda kv: kv[1]) if floors else (None, 0.0)
+            _kc.LAST.update(dict(schedule_span_s=span_, serial_sum_s=sum(durs), shared_floor=busiest,
+                                 shared_totals=floors, mode=_kc._STATE.get("shared_bandwidth")))
+            if _kc._STATE.get("shared_bandwidth") == "floor" and busiest[1] > span_:
+                span_ = busiest[1]
+        return span_, starts_
+
+    # Opt-in cross-kernel weight prefetch (noblewoods.weight_prefetch): source-path time of HBM-bound
+    # kernels hidden under the idle source path of earlier kernels, staged through on-die SRAM.
+    from noblewoods.weight_prefetch import PrefetchConfig, WeightPrefetch
+    prefetch_cfg = PrefetchConfig.parse(weight_prefetch)
+    prefetcher = None
+    if prefetch_cfg is not None:
+        free_bytes = {m.name: level_capacity(hw, m) - (peer_bytes.get(m.name, 0.0) + used.get(m.name, 0.0)
+                                                      + staging.get(m.name, 0.0) + scratch.get(m.name, 0.0))
+                      for m in hw.memory}
+        prefetcher = WeightPrefetch(hw, wl, kernels, prefetch_cfg, free_bytes=free_bytes, level=_level,
+                                    link_path=link_path)
 
     def run_at(f: float, f_off: Optional[float] = None, finish_times=None):
         durs, all_terms, bounds = [], [], []
@@ -6406,6 +6485,19 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                 durs.append(t)
                 all_terms.append(terms)
                 bounds.append(b)
+        from noblewoods import kernel_concurrency as _kcd
+        if getattr(_kcd, "_STATE_DISPATCH", 0.0):
+            d_s = _kcd._STATE_DISPATCH * 1e-6
+            durs = [d + d_s for d in durs]
+            all_terms = [type(t)({**t, "dispatch": d_s}) if not hasattr(t, "clock_reservations") else t for t in all_terms]
+        from noblewoods import op_fixed_cost as _ofc
+        if _ofc.active():
+            add = [_ofc.seconds(t, f) for t in all_terms]
+            durs = [d + a for d, a in zip(durs, add)]
+            all_terms = [type(t)({**t, "op_fixed": a}) if not hasattr(t, "clock_reservations") else t
+                         for t, a in zip(all_terms, add)]
+        if prefetcher is not None:
+            durs, all_terms = prefetcher.apply(durs, all_terms, bounds, dyn)
         span, starts = schedule_priced(durs, all_terms, finish_times=finish_times)
         return span, durs, all_terms, bounds, starts
 
@@ -7522,6 +7614,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
         if tree_w:
             energy["static:clock_tree"] = tree_w * span
         charge_grid(energy, stage_seconds, span)
+        _array_modes(hw, energy, kernels, durs, all_terms, span, static_die)
         chip_e = sum(energy.values())
         return dataclasses.replace(
             base, step_time_s=span, feasible=feasible, infeasibility_reasons=infeasibility_reasons,
@@ -7593,6 +7686,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
 
     # ---- assemble ------------------------------------------------------------------------
     energy = step_energy(f, span)
+    _acg_summary = None
     # Idle power of memory levels this step neither reads, writes nor stores anything in (the
     # hardware is there, so it is charged), shown on its own line so it is not mistaken for work.
     touched = {l for k in kernels for l, per in k.access.items() if any(tr.bytes for tr in per.values())}
@@ -7615,6 +7709,13 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
     if unused_w:
         idle_w["static:unused_levels"] = sum(unused_w.values())
     energy.update({name: watts * span for name, watts in idle_w.items()})
+    _e_before = math.fsum(energy.values())
+    _acg_summary = _array_modes(hw, energy, kernels, durs, all_terms, span, static_die)
+    if _acg_summary is not None and "installed_mapped_power_w" in thermal_detail:
+        # The heat map was solved with the ungated array power (a conservative, slightly hot die): keep the thermal
+        # ledger consistent with the gated energy without re-solving the temperature.
+        _acg_summary["thermal_note"] = "temperature solved at ungated array power (not fed back)"
+        thermal_detail["installed_mapped_power_w"] += (math.fsum(energy.values()) - _e_before) * n_chips / stage_time
     if window_points:
         from noblewoods.thermal_characterization import sram_organization
 
@@ -8017,6 +8118,9 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
         "thermal_policy": policy, "link_die_fraction": link_die_fraction, "fmt_fallback": fmt_fallback,
         "unit_for": unit_for, "chips": n_chips, "include_latency": include_latency, "launch_mode": launch_mode,
         "reserve_shared_ports": reserve_shared_ports,
+        "weight_prefetch": prefetcher.summary() if prefetcher is not None else None,
+        "array_clock_gating": _acg_summary,
+        "weight_unpack": {"pairs": [list(p) for p in weight_unpack or ()], "removed_ops": len(unpacked_ops)},
         "fusion_patterns": list(hw.fusion.patterns or []), "fusion_overlap": dict(hw.fusion.overlap),
         "mapping_cache": cache_stats,
         "backends": {sl: be[sl].name for sl in SLOTS},

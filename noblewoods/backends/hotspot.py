@@ -1034,8 +1034,7 @@ def available() -> bool:
 
 
 def _sha256_file(p: Path) -> str:
-    with Path(p).open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
+    return hashlib.sha256(Path(p).read_bytes()).hexdigest()   # hashlib.file_digest needs Python 3.11
 
 
 def _sha256_text(s: str) -> str:
@@ -1086,7 +1085,10 @@ def cap(kind, budget):
     allowed = budget if hard == resource.RLIM_INFINITY else min(hard, budget)
     resource.setrlimit(kind, (allowed, allowed))
 
-cap(resource.RLIMIT_AS, address_space)
+try:
+    cap(resource.RLIMIT_AS, address_space)
+except (ValueError, OSError):
+    pass  # macOS cannot lower RLIMIT_AS (local run only)
 cap(resource.RLIMIT_FSIZE, file_size)
 os.execv(sys.argv[3], sys.argv[3:])
 """

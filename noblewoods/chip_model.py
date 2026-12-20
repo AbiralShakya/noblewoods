@@ -209,7 +209,9 @@ def pad_lattice(option: Optional[str] = None) -> Dict[str, Any]:
 
     stack = load_stack()
     option = option or stack["pads"]["derivation_option"]
-    with open(resource_path("data", "derivations", "pdn.json")) as fh:
+    from noblewoods.techpack import data_file
+
+    with open(data_file("derivations.pdn")) as fh:
         rows = {r["option"]: r for r in json.load(fh)["options"]}
     row = rows[option]
     return {"option": option, "site_pitch_um": row["pitch_um"], "spacing_um": row["pad_spacing_um"],

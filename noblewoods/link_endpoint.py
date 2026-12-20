@@ -139,10 +139,16 @@ def propagation_velocity(medium):
     return LIGHT_MM_PER_NS / index
 
 
-@lru_cache
 def characterization():
-    path = resource_path("data", "openroad", "parallel_lane_characterization.json")
-    return json.loads(path.read_text(encoding="utf-8"))
+    from noblewoods.techpack import data_file
+
+    return _characterization(str(data_file("openroad.parallel_lane")))
+
+
+@lru_cache
+def _characterization(path_str):
+    with open(path_str, encoding="utf-8") as fh:
+        return json.load(fh)
 
 
 def lumped_endpoint(medium, lane_rate):

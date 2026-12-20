@@ -1,0 +1,8 @@
+{
+ "repo_id": "NousResearch/Meta-Llama-3.1-70B",
+ "revision": "beb678ba5bd7eb1aafeffa01e2a2b3b5e93d1dd3",
+ "retrieved": "2026-12-20",
+ "files_sha256": {
+  "config.json": "37653c55ea907be0dc75070afd416fc77e20981c60b7c7e9521ba343678c5349"
+ }
+}

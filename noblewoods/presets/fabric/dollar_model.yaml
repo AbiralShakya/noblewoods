@@ -1,0 +1,77 @@
+# Dollar model inputs (noblewoods/dollar_model.py). Every input is [low, central, high] with its source. "favorable"
+# says which end makes hardware cheaper, so the optimistic / pessimistic scenarios pair the ends consistently.
+# These are published estimates and model outputs, not contract prices.
+wafer_usd:
+  favorable: low
+  cset_source: &cset "Khan & Mann, 'AI Chips: What They Are and Why They Matter', CSET, Apr 2020, Tables 7 and 9 (modelled TSMC foundry sale price per 300 mm wafer). https://doi.org/10.51593/20190014"
+  by_node:
+    3: {range: [18000, 20000, 25000], source: "Trade-press reports of TSMC N3 wafer pricing (about $18-20k, 2023-2024); high end allows 2026 price rises. Replace with a quote."}
+    5: {range: [15000, 16988, 20000], source: *cset}
+    7: {range: [8000, 9346, 11000], source: *cset}
+    16: {range: [3500, 3984, 4500], source: *cset}
+    28: {range: [2500, 2891, 3300], source: *cset}
+    45: {range: [1900, 2274, 2700], source: "CSET 2020 (40 nm column, used for 45 nm) https://doi.org/10.51593/20190014"}
+    65: {range: [1600, 1937, 2300], source: *cset}
+defect_density_per_cm2:
+  favorable: low
+  range: [0.07, 0.1, 0.3]
+  source: "TSMC N5/N7 at volume about 0.1 /cm2 or below (TSMC Technology Symposium 2020, reported by AnandTech 'TSMC: 5nm D0 below 0.1'); 0.3 covers an early-ramp node."
+clustering_alpha:
+  favorable: high
+  range: [1.0, 2.0, 5.0]
+  source: "Negative-binomial clustering parameter; alpha = 2 is the classic ITRS / Stapper default for logic (Stapper, 'Integrated circuit yield statistics', Proc. IEEE 1983); 1-5 spans reported fits."
+reticle_mm2:
+  value: 858
+  source: "ASML scanner full field 26 mm x 33 mm = 858 mm2 (ASML NXT/NXE product data)."
+wafer_diameter_mm:
+  value: 300
+  edge_exclusion_mm: 3
+  source: "SEMI M1 300 mm wafer; 3 mm edge exclusion (SEMI M1-0707 Table 1)."
+hbm_usd_per_gb:
+  favorable: low
+  range: [7.5, 8.33, 15.3]
+  source: "Silicon Analysts HBM pricing table (Nov 2026): HBM2e $7.50/GB, HBM3/HBM3E $8.33/GB factory-gate, HBM4 est. $15.28/GB; revenue-implied basis about 2x higher. https://siliconanalysts.com/data/hbm-pricing"
+interposer_wafer_usd:
+  favorable: low
+  range: [1600, 1937, 3000]
+  source: "Passive silicon interposer on a 65 nm-class line: CSET 2020 65 nm wafer ($1,937); high end for TSV and RDL processing. https://doi.org/10.51593/20190014"
+interposer_defect_density_per_cm2:
+  favorable: low
+  range: [0.005, 0.02, 0.05]
+  source: "Silicon Analysts packaging model, passive interposer D0 0.001 (mature) to 0.05 (high risk) /cm2. https://siliconanalysts.com/tools/packaging"
+assembly_usd_per_package:
+  favorable: low
+  range: [150, 300, 500]
+  source: "2.5D assembly and substrate excluding interposer silicon and HBM, back-solved from Silicon Analysts' $600-900 CoWoS-S package (H100-class) less the interposer. https://siliconanalysts.com/analysis/cowos-packaging-cost-chiplet-vs-monolithic-2026"
+kgd_test_usd_per_die:
+  favorable: low
+  range: [5, 10, 15]
+  source: "Known-good-die test $5-15 per chiplet (Silicon Analysts, CoWoS 2026 guide)."
+attach_yield_per_component:
+  favorable: high
+  range: [0.98, 0.99, 0.998]
+  source: "2.5D micro-bump attach yield per die or stack; assumed range (rework impossible once bonded, Silicon Analysts 2026). Replace with a foundry figure."
+hybrid_bond_yield_per_die:
+  favorable: high
+  range: [0.95, 0.99, 0.999]
+  source: "imec collective die-to-wafer hybrid bonding, N=2 tier: bond yield close to 100 % and +99 % die transfer (Kennes et al., ECTC 2024); N=3-4 tiers significantly lower; low end for an early process."
+power_usd_per_kwh:
+  favorable: low
+  range: [0.06, 0.10, 0.15]
+  source: "US EIA Electric Power Monthly, Table 5.6.A: industrial about $0.08 and commercial about $0.13 per kWh (2024 averages)."
+pue:
+  favorable: low
+  range: [1.1, 1.3, 1.6]
+  source: "Uptime Institute Global Data Center Survey 2024: average PUE 1.56; hyperscale sites report about 1.1."
+lifetime_years:
+  favorable: high
+  range: [4, 5, 6]
+  source: "Hyperscaler server depreciation lives of 5-6 years (Microsoft, Alphabet, Meta 10-K filings 2022-2024); 4 for a faster refresh."
+utilization:
+  favorable: high
+  range: [0.4, 0.6, 0.8]
+  source: "Fraction of wall time serving at the modelled rate; assumed range for an inference fleet."
+nre_usd:
+  favorable: low
+  range: [0, 0, 0]
+  source: "Optional: masks plus design, amortized over units. Off by default; set per study."

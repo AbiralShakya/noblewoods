@@ -967,6 +967,11 @@ _QWEN3_NEXT_KNOWN = {
 }
 
 
+# Qwen3.5 text keys beyond Qwen3-Next's: the output gate flag, the MTP draft head (not executed by a decode step)
+# and the rope parameter block (its partial_rotary_factor is read; mrope sections do not change the op graph).
+_QWEN3_5_EXTRA = {"attn_output_gate", "mtp_num_hidden_layers", "mtp_use_dedicated_embeddings", "rope_parameters"}
+
+
 _QWEN4_KNOWN = {
     "full_attention_interval", "hc_count", "hc_lowrank", "head_dim", "heads_per_ngram", "indexer_budget",
     "indexer_compress_ratio", "indexer_head_dim", "indexer_kv_heads", "indexer_n_heads", "layer_types",
@@ -1228,7 +1233,7 @@ _TOP_LEVEL_KNOWN = {"text_config", "vision_config", "quantization_config", "mtp_
 _TEXT_MODEL_TYPES = {
     "llama": "llama", "mistral": "mistral", "qwen2": "qwen2", "qwen3": "qwen3", "qwen2_moe": "qwen2_moe",
     "qwen3_moe": "qwen3_moe", "mixtral": "mixtral", "qwen4_moe": "qwen4_moe", "qwen4_moe_text": "qwen4_moe",
-    "qwen3_next": "qwen3_next",
+    "qwen3_next": "qwen3_next", "qwen3_5": "qwen3_5", "qwen3_5_text": "qwen3_5",
     "inkling2_loop": "inkling2_loop", "inkling2_loop_text": "inkling2_loop",
 }
 
@@ -1275,6 +1280,17 @@ def config_from_dict(
         fields = _parse_qwen4_moe(t)
     elif family == "qwen3_next":
         t = _KeyTracker(text, prefix, _QWEN3_NEXT_KNOWN)
+        fields = _parse_qwen3_next(t)
+    elif family == "qwen3_5":
+        # Qwen3.5 text: the Qwen3-Next layout (Gated DeltaNet + gated full attention, two RMSNorms per layer) with
+        # dense MLPs when the config declares no experts (transformers/models/qwen3_5). The rotary fraction sits in
+        # rope_parameters; the MTP head is a speculative-decoding module and is not executed by a plain decode step.
+        rope = text.get("rope_parameters") or {}
+        if "partial_rotary_factor" not in text and "partial_rotary_factor" in rope:
+            text["partial_rotary_factor"] = rope["partial_rotary_factor"]
+        if text.get("attn_output_gate", True) is not True:
+            raise NotImplementedError("qwen3_5 attn_output_gate=False")
+        t = _KeyTracker(text, prefix, _QWEN3_NEXT_KNOWN | _QWEN3_5_EXTRA)
         fields = _parse_qwen3_next(t)
     else:
         t = _KeyTracker(text, prefix, _INKLING_KNOWN)

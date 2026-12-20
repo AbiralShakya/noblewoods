@@ -74,7 +74,7 @@ def pipeline_dependencies(policy, templates, microbatches):
         for stage in range(stages):
             parents[first[stage, "backward", microbatches - 1]].update(forward)
     if policy != "forward":
-        backward = {last[i, *orders[i][-2]] for i in range(stages)}
+        backward = {last[(i, *orders[i][-2])] for i in range(stages)}
         for stage in range(stages):
             parents[first[stage, "update", 0]].update(backward)
 

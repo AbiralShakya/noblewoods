@@ -19,10 +19,17 @@ NOMINAL_CELL_RECORD = "nangate45_inverter_nominal.json"
 TRUSTED_ROUTED_LOGIC_TABLES = "trusted_routed_logic_tables.json"
 
 
-def _openroad_data(name):
-    from noblewoods._resources import resource_path
+_ROLES = {"nangate45_inverter_nominal.json": "openroad.inverter_nominal",
+          "nangate45_cell_internal_energy_temperature.json": "openroad.cell_internal_energy",
+          "logic_temperature_leakage.json": "openroad.logic_temperature_leakage"}
 
-    return resource_path("data", "openroad", name)
+
+def _openroad_data(name):
+    """The active process pack's file for a cell record named here by its 45 nm file name."""
+    from noblewoods._resources import resource_path
+    from noblewoods.techpack import data_file
+
+    return data_file(_ROLES[name]) if name in _ROLES else resource_path("data", "openroad", name)
 
 
 def nominal_energy_qualification(record=None):
@@ -746,7 +753,9 @@ def link_driver_internal_fraction():
     from noblewoods.clock_htree import clock_cell
 
     cell = clock_cell()
-    wire = json.loads(resource_path("data", "openroad", "bus_ct_metal5_1000um.json").read_text())
+    from noblewoods.techpack import data_file
+
+    wire = json.loads(data_file("openroad.bus_wire_reference").read_text())
     load_ff = wire["per_mm_interior"]["c_total_ff"] + cell.input_ff
     internal_fj = max(cell.lookup("internal", slew, load_ff) for slew in cell.slew_ps)
     switching_fj = load_ff * cell.vdd ** 2

@@ -228,7 +228,9 @@ def _pdn_data_fraction(name, record):
     from noblewoods.spec import load_yaml
     from noblewoods._resources import resource_path
 
-    derived = load_yaml(resource_path("data", "derivations", "pdn.json"))["bandwidth_density"].get(name)
+    from noblewoods.techpack import data_file
+
+    derived = load_yaml(data_file("derivations.pdn"))["bandwidth_density"].get(name)
     if derived is None or derived["pitch_um"] != record.get("pitch_um"):
         raise ValueError(f"attachment {name}: data_fraction: pdn needs the PDN derivation at its pitch; run "
                          f"python -m noblewoods.derivations.pdn")
@@ -867,7 +869,7 @@ def _level(tier, dies, used, timing=None, host_clock_ghz=None, wafer_grid=None, 
     if not local:
         m["link"] = f"{tier['name']}_attachment"
         link = _link(medium, bandwidth * instances, length, physical_lanes * instances if physical_lanes else None,
-                     ports=instances, nodes=(die["node"],), technology=host_process.wiring_technology)
+                     ports=instances, nodes=(die["node"],), technology=_offdie_wiring(host_process))
         route = link.get("link_circuits", {}).get("routed_lane")
         # Installed lanes draw standby whether or not they carry traffic. Explicit inputs win.
         apply_lane_standby_default(
@@ -1224,7 +1226,7 @@ def _network_link(network, dies, used, group, path):
                          f"the {required} peers in a fully connected fabric")
     bw = _port_rate(lanes, rate)
     _port_geometry(used, medium, host, bw, ports, network["attachment"], lanes=lanes)
-    link = _link(medium, bw, length, lanes, nodes=(dies[host]["node"],), technology=host_process.wiring_technology,
+    link = _link(medium, bw, length, lanes, nodes=(dies[host]["node"],), technology=_offdie_wiring(host_process),
                  path=path)
     if "transfer_clock_ghz" in network:
         link["transfer_clock_ghz"] = _positive(network["transfer_clock_ghz"], f"{path}.transfer_clock_ghz")
@@ -1329,7 +1331,10 @@ def _check_processes(data, dies, compute, carrier):
         medium = _sku(tier["attachment"], "attachments")
         storage = _tier_process(tier, sku, medium, die)
         if storage:
-            tech = storage.require("openram_technology", f"{field}.node")
+            from noblewoods.techpack import active as active_techpack
+
+            carried_sram = active_techpack().sram_technology
+            tech = carried_sram["openram"] if carried_sram else storage.require("openram_technology", f"{field}.node")
             if not openram.available(tech):
                 raise ValueError(f"{field}.node: {storage.name} has no qualified OpenRAM {tech} macro table")
             if storage.name != die["node"]:
@@ -1417,7 +1422,7 @@ def _add_delivery(data, die, carrier, levels, topology, links, used, profile, ti
         if "esd" in decl:
             # Size the protected lane first to bound both rate and landing area.
             bond = _link({**medium, "declared": False}, _port_rate(1, lane_rate), length, 1,
-                         technology=host_process.wiring_technology)
+                         technology=_offdie_wiring(host_process))
             lane_rate = min(lane_rate, bond["lane_rate_gbps"] / bond["wires_per_bit"])
             pad_fraction *= min(1.0, (pitch_mm * 1000) ** 2 / bond["lane_area_um2"])
         fitted = parallel_payload_capacity(medium, math.floor(window * pad_fraction / pitch_mm**2))
@@ -1431,7 +1436,7 @@ def _add_delivery(data, die, carrier, levels, topology, links, used, profile, ti
             links[name] = {**bond, "lanes": lanes, "lane_rate_gbps": rate * BITS_PER_BYTE / (lanes * HZ_PER_GHZ)
                            * bond["wires_per_bit"]}
         else:
-            links[name] = _link(medium, rate, length, lanes, technology=host_process.wiring_technology)
+            links[name] = _link(medium, rate, length, lanes, technology=_offdie_wiring(host_process))
         if timing:
             bond = links[name]
             apply_phy_timing(bond, medium, length, corner=timing)
@@ -1961,7 +1966,12 @@ def _compile_fabric_inputs(data, *, serving=False, assertions=None, characteriza
         raise ValueError("hardware.dies: declare the dies before attachments that derive their links on them")
     _, logic, _ = _validate_dies(deepcopy(data))
     node = process_node(logic["node"], f"hardware.dies.{logic['name']}.node")
-    records = compile_attachments(data["attachments"], node.require("wiring_technology", "hardware.dies.node"))
+    from noblewoods.techpack import active as active_techpack
+
+    # A process pack may route off-die attachment lanes on another technology's characterized PHY wires (reported as
+    # a carried role); otherwise they use the compute die's own wiring.
+    records = compile_attachments(data["attachments"], active_techpack().attachment_technology
+                                  or node.require("wiring_technology", "hardware.dies.node"))
     with declared(records):
         hw = _compile_fabric({key: value for key, value in data.items() if key != "attachments"},
                              serving=serving, assertions=assertions, characterization=characterization)
@@ -2011,11 +2021,19 @@ def _record_hbm3_input_gaps(hw):
         })
 
 
+
+def _offdie_wiring(process):
+    """Wiring technology of off-die lanes (attachments, package ports, carrier bonds) on a die of ``process``: the
+    active process pack may carry them from another characterized technology (reported in its summary)."""
+    from noblewoods.techpack import active as active_techpack
+
+    return active_techpack().attachment_technology or process.wiring_technology
+
 def _compile_fabric(data, *, serving=False, assertions=None, characterization=None):
     _keys(data, ["format", "name", "logic", "dies", "tiers", "system", "source"],
           ["power_limit_w", "power_limit_scope", "thermal", "cooling", "carrier_link", "classification", "assumptions",
            "proxy_inputs", "timing_pipeline", "floorplan", "fusion_patterns", "_catalog_floorplan_lengths", "clock_domains",
-           "power_delivery", "package"])
+           "power_delivery", "package", "process"])
     if data["format"] != FORMAT:
         raise ValueError(f"unsupported fabric format {data['format']!r}")
     commercial_package = data.get("package", {})
@@ -2062,14 +2080,20 @@ def _compile_fabric(data, *, serving=False, assertions=None, characterization=No
                          "remove logic.exponential_issue")
     if "special_function_pipelines" in data["logic"]:
         raise ValueError("logic.special_function_pipelines was replaced by logic.vector_dividers")
+    if "gdn_engine" in data["logic"]:
+        raise ValueError("logic.gdn_engine (the memory-side gated-delta-rule engine) was removed: Noble Woods models "
+                         "only general accelerator hardware, and the Gated DeltaNet state update runs on the vector "
+                         "units; remove logic.gdn_engine")
     matrix_inputs = ("matrix_rows", "matrix_columns", "matrix_energy", "matrix_clock", "matrix_area",
-                     "matrix_tile_rows",
-                     "matrix_tile_columns",
-                     "matrix_tile_latency", "matrix_output_delay", "mac_pipeline_stages")
-    vector_inputs = ("vector_lanes", "vector_dividers", "vector_pipeline_registers", "vector_arithmetic")
+                     "matrix_tile_rows", "matrix_tile_columns", "matrix_tile_latency",
+                     "matrix_output_delay", "mac_pipeline_stages",
+                     "fold_pipelining", "split_reduction", "weight_load_rows_per_cycle", "weight_load_mode",
+                     "partial_sum_unit")
+    vector_inputs = ("vector_lanes", "vector_dividers", "vector_pipeline_registers", "vector_arithmetic",
+                     "vector_banks_per_array")
     selectors = (*matrix_inputs, *vector_inputs)
     _keys(data["logic"], [], ["profile", "compute", "array_count", "compute_area_budget_mm2", "formats",
-                              "source", "assumptions", "unlisted_fast_state_bytes", *selectors])
+                              "source", "assumptions", "unlisted_fast_state_bytes", "vector_circuits", "array_clock_gating", "array_power_modes", "kernel_concurrency", "memory_power_states", *selectors])
     logic_options = {
         key: data["logic"][key] for key in ("array_count", "compute_area_budget_mm2", "formats", *selectors)
         if key in data["logic"]}
@@ -2151,6 +2175,42 @@ def _compile_fabric(data, *, serving=False, assertions=None, characterization=No
         profile["unlisted_fast_state_bytes"] = _reticle_inventory(size, wafer_grid, "wafer fast-state bytes") if wafer_grid else size
     if data["logic"].get("source"):
         profile["sources"].append(data["logic"]["source"])
+    if data["logic"].get("array_clock_gating"):
+        # Opt-in array clock gating (noblewoods.array_clock_gating): gate area here, clock energy in the evaluator.
+        from noblewoods.array_clock_gating import parse as _parse_acg
+
+        _acg = _parse_acg(data["logic"]["array_clock_gating"])
+        profile["array_clock_gating"] = dict(_acg)          # read by the evaluator from hw.meta['fabric']['logic']
+        profile["logic_area_estimate_mm2"] += int(_acg["gates"]) * float(_acg["area_um2_per_gate"]) * 1e-6
+        _mx = next(u for u in profile["compute"] if u.get("kind") != "vector")
+        _mx["leakage_w"] = _mx.get("leakage_w", 0.0) + int(_acg["gates"]) * float(_acg.get("leakage_w_per_gate", 0.0))
+        profile.setdefault("sources", []).append(f"array_clock_gating: {_acg['source']}")
+    if data["logic"].get("memory_power_states"):
+        from noblewoods.memory_power_states import parse as _parse_mps
+
+        profile["memory_power_states"] = dict(_parse_mps(data["logic"]["memory_power_states"]))
+    if data["logic"].get("kernel_concurrency"):
+        # Opt-in concurrent kernels (noblewoods.kernel_concurrency): mutual concurrent_with on the listed units.
+        from noblewoods.kernel_concurrency import parse as _parse_kc
+
+        _kc = _parse_kc(data["logic"]["kernel_concurrency"])
+        profile["kernel_concurrency"] = dict(_kc)
+        for _u in profile["compute"]:
+            if _u.get("name") in _kc["units"]:
+                _u["concurrent_with"] = [n for n in _kc["units"] if n != _u["name"]]
+    if data["logic"].get("array_power_modes"):
+        from noblewoods.array_power_modes import parse as _parse_apm
+
+        _apm = _parse_apm(data["logic"]["array_power_modes"])
+        profile["array_power_modes"] = dict(_apm)
+        if not data["logic"].get("array_clock_gating"):
+            raise ValueError("logic.array_power_modes needs logic.array_clock_gating")
+        profile["logic_area_estimate_mm2"] += profile["compute"][0].get("count", 0) * float(_apm["header_area_um2_per_array"]) * 1e-6
+    if data["logic"].get("vector_circuits"):
+        # Opt-in Qwen4-derived vector circuits (noblewoods.vector_circuits): pipelined divider, port converters.
+        from noblewoods.vector_circuits import apply as _apply_vector_circuits
+
+        _apply_vector_circuits(profile, data["logic"]["vector_circuits"])
     profile["assumptions"].update(data["logic"].get("assumptions", {}))
     used = defaultdict(lambda: {"edge_ports": [], "bond_windows": [], "on_die_tiers": [],
                                 "on_die_mm2": float(), "controller_route_mm2": float(), "phy_landing_mm2": float(),
@@ -2639,8 +2699,11 @@ def describe_fabric(hardware):
 
 _LOGIC_OVERRIDE_INPUTS = {
     "logic.matrix_rows", "logic.matrix_tile_rows", "logic.matrix_tile_columns", "logic.matrix_tile_latency",
-    "logic.matrix_output_delay", "logic.mac_pipeline_stages", "logic.vector_lanes", "logic.vector_dividers",
-    "logic.vector_pipeline_registers", "logic.vector_arithmetic",
+    "logic.matrix_output_delay", "logic.mac_pipeline_stages",
+    "logic.fold_pipelining", "logic.split_reduction", "logic.weight_load_rows_per_cycle", "logic.weight_load_mode",
+    "logic.partial_sum_unit",
+    "logic.vector_lanes", "logic.vector_dividers", "logic.vector_pipeline_registers", "logic.vector_arithmetic",
+    "logic.vector_banks_per_array",
 }
 _REMOVED_LOGIC_OVERRIDE_INPUTS = {"logic.exponential_issue", "logic.special_function_pipelines"}
 

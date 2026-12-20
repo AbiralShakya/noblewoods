@@ -5,3 +5,5 @@ __pycache__/
 *.raw
 *.egg-info/
 build/
+repro/out/*
+!repro/out/SUMMARY.md

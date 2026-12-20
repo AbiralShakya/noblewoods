@@ -49,6 +49,8 @@ SOURCE_PRODUCTS = (".git", "build", "dist", "*.egg-info", "__pycache__", ".pytes
 # Functions a project provides to confirm, after installation, that its dependencies are
 # the ones it requires. Each is "module:function" and must return True.
 INSTALL_CHECKS = {"noblewoods": ["noblewoods.mappers.accelforge:accelforge_available"]}
+# Optional extras a bundle carries, so an offline install has the same mappers as a full online one.
+BUNDLED_EXTRAS = {"noblewoods": ["mapping"]}
 CHECK_NAME = re.compile(r"[A-Za-z_][\w.]*:[A-Za-z_]\w*")
 
 
@@ -101,6 +103,14 @@ def check_requires_python(specifier, version=None):
         if not compare[match[1]](version[:len(bound)], bound):
             return False
     return True
+
+
+def bundled_requirements(project):
+    """The project's own requirements plus those of the extras its bundle carries."""
+    extras = project.get("optional-dependencies", {})
+    return [*project.get("dependencies", []),
+            *(requirement for extra in BUNDLED_EXTRAS.get(normalize(project["name"]), [])
+              for requirement in extras.get(extra, []))]
 
 
 def git_dependencies(requirements):
@@ -435,7 +445,7 @@ def build(source, output, build_constraint=None):
     if not check_requires_python(requires_python):
         raise BundleError(f"{name} requires Python {requires_python}, but {sys.executable} is "
                           f"{platform.python_version()}. Pass --python with a supported interpreter.")
-    dependencies = git_dependencies(project.get("dependencies", []))
+    dependencies = git_dependencies(bundled_requirements(project))
     if dependencies:
         check_git()
     if build_constraint is None and (source / "constraints-accelforge-build.txt").is_file():
@@ -475,7 +485,10 @@ def build(source, output, build_constraint=None):
 
         step(f"Building wheels for {name} {version} and its dependencies")
         copy_source(source, work / "source", output if source in output.parents else None)
-        run([*pip, "wheel", "--quiet", "--wheel-dir", str(wheels), *constraint_args, str(work / "source")],
+        extras = ",".join(extra for extra in BUNDLED_EXTRAS.get(normalize(name), [])
+                          if extra in project.get("optional-dependencies", {}))
+        target = f"{work / 'source'}[{extras}]" if extras else str(work / "source")
+        run([*pip, "wheel", "--quiet", "--wheel-dir", str(wheels), *constraint_args, target],
             f"Collecting wheels failed. {network}.", git_rewrites(dict(env), root, dependencies))
         pinned = {dependency["name"]: dependency for dependency in dependencies}
         for wheel in wheels.glob("*.whl"):

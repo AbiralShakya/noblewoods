@@ -7,6 +7,19 @@
 # S1 describes A100 as launched (40 GB HBM2). Use its per-cycle architecture rates with the
 # target A100-SXM4-80GB device properties from NVIDIA's SPEC disclosure (S13 pp.2-3).
 # The independent product peaks are recorded in meta.datasheet_peaks (S2).
+asserted:
+  compute.sm_tensor.launch_overhead_us:
+    value: 7.7
+    scope: compute.sm_tensor
+    source: "LLMCompass A100 measurements (github.com/PrincetonUniversity/LLMCompass ae/figure5 real_hardware, host-timed eager torch calls), fit half only: alternate points of the matmul/softmax/layernorm/gelu sweeps and the TP4 decode allreduce; held-out half in llmcompass/COMPARISON.md"
+  compute.sm_fp32.launch_overhead_us:
+    value: 16.9
+    scope: compute.sm_fp32
+    source: "LLMCompass A100 measurements (github.com/PrincetonUniversity/LLMCompass ae/figure5 real_hardware, host-timed eager torch calls), fit half only: alternate points of the matmul/softmax/layernorm/gelu sweeps and the TP4 decode allreduce; held-out half in llmcompass/COMPARISON.md"
+  compute.sm_sfu.launch_overhead_us:
+    value: 16.9
+    scope: compute.sm_sfu
+    source: "LLMCompass A100 measurements (github.com/PrincetonUniversity/LLMCompass ae/figure5 real_hardware, host-timed eager torch calls), fit half only: alternate points of the matmul/softmax/layernorm/gelu sweeps and the TP4 decode allreduce; held-out half in llmcompass/COMPARISON.md"
 name: nvidia_a100_sxm4_80gb
 tech: ""
 
@@ -36,7 +49,9 @@ compute:
     #   int4 = 64 x 64 FFMA = 4096   -> 256
     #   fp64 = 64                    -> 4
     # 2:4 structured sparsity doubles these (S1 Table 1: "312 TFLOPS | 624 TFLOPS"); not modelled.
-    macs_per_pe_per_cycle: {fp16: 64, bf16: 64, tf32: 32, int8: 128, int4: 256, fp64: 4}
+    # fp32 (no TF32): cuBLAS runs an fp32 GEMM as FFMA on the SM's FP32 lanes, 64 per SM per clock (S4 / CUDA guide,
+    #   compute capability 8.0) = 19.5 TFLOP/s, the same MAC rate as the FP64 row -> 4 per PE.
+    macs_per_pe_per_cycle: {fp16: 64, bf16: 64, tf32: 32, int8: 128, int4: 256, fp64: 4, fp32: 4}
     executes: [matmul]
     energy_pj_per_mac:
       bf16: 1.4
@@ -197,7 +212,7 @@ compute:
     # DERIVED: fma/add/mul = 64 (FP32 row); at fp16 = 256 and bf16 = 128 (16-bit row, note 3);
     #   compare = 64 (max.f32), at fp16/bf16 = 64 x 2 = 128 (max.f16x2); convert = 16 (FP32 -> FP16/BF16, note 10);
     #   reduce = 64 (one FP32 add per input element); rotate = 64 / 2 = 32 (x*cos - y*sin = FMUL + FFMA per output)
-    vector_rates: {fma: 64, add: 64, mul: 64, compare: 64, convert: 16, reduce: 64, rotate: 32, "fma:fp16": 256, "add:fp16": 256, "mul:fp16": 256, "fma:bf16": 128, "add:bf16": 128, "mul:bf16": 128, "compare:fp16": 128, "compare:bf16": 128}
+    vector_rates: {fma: 64, add: 64, mul: 64, compare: 64, convert: 16, reduce: 64, rotate: 32, "fma:fp16": 256, "add:fp16": 256, "mul:fp16": 256, "fma:bf16": 128, "add:bf16": 128, "mul:bf16": 128, "compare:fp16": 128, "compare:bf16": 128, int_add: 64, int_sub: 64, int_compare: 64, int_min: 64, int_max: 64, int_and: 64, int_shift_left: 64, int_mul: 64, int_to_float: 16}
     executes: [vector, gather]
     energy_pj_per_flop: 12.97
     energy_pj_per_vector_op:
@@ -286,7 +301,7 @@ compute:
           document: https://www.spec.org/accel2023/results/res2023q4/accel2023-20231027-00004.pdf#page=3
           location: "p.3, nvaccelinfo Clock Rate for NVIDIA A100-SXM4-80GB, converted from MHz to GHz"
     assumptions:
-      vector_rates: "convert uses the FP32 -> FP16/BF16 rate (16); FP16 -> FP32 runs at 64 and BF16 -> FP32 at 32 (S9 note 10), so upcasts are over-costed 2-4x, and FP8 conversions are not in S4/S9. compare:fp16/bf16 count each half of a max.f16x2 result as one element-op and apply S9's 16-bit min/max row to bf16 as well (S9 footnotes no bf16 difference in that row). reduce = one element-op per input element of a reduction (a row of n elements = n): one FP32 add per element at 64/clk; the cross-lane tree (5 warp shuffles at 32/clk plus 5 adds per 32-lane partial, about 7.5 clocks) is not included, which under-costs a row of 4096 elements per warp by about 10 %. rotate = one element-op per output element of a RoPE rotation (x*cos - y*sin) with cos and sin already in registers: two FP32-pipe instructions per output. Affects activation, softmax, norm, RoPE and cast ops. Replace with measured per-class element throughputs on an A100 (one microbenchmark per op)."
+      vector_rates: "convert uses the FP32 -> FP16/BF16 rate (16); FP16 -> FP32 runs at 64 and BF16 -> FP32 at 32 (S9 note 10), so upcasts are over-costed 2-4x, and FP8 conversions are not in S4/S9. compare:fp16/bf16 count each half of a max.f16x2 result as one element-op and apply S9's 16-bit min/max row to bf16 as well (S9 footnotes no bf16 difference in that row). reduce = one element-op per input element of a reduction (a row of n elements = n): one FP32 add per element at 64/clk; the cross-lane tree (5 warp shuffles at 32/clk plus 5 adds per 32-lane partial, about 7.5 clocks) is not included, which under-costs a row of 4096 elements per warp by about 10 %. rotate = one element-op per output element of a RoPE rotation (x*cos - y*sin) with cos and sin already in registers: two FP32-pipe instructions per output. Affects activation, softmax, norm, RoPE and cast ops. Replace with measured per-class element throughputs on an A100 (one microbenchmark per op). 32-bit integer ops (int_add, int_sub, int_compare, int_min, int_max, int_and, int_shift_left, int_mul) run at 64 and int_to_float at 16 per SM per clock: CUDA C++ Programming Guide, arithmetic instruction throughput table, compute capability 8.0 (used by integer hashing such as Qwen4 n-gram tables)."
 
   - name: sm_sfu
     kind: vector
@@ -601,6 +616,7 @@ memory:
     # Q: "Reading 32 64-bit words achieves about 1400 GB/s"   (every warp reads random coalesced arrays)
     # DERIVED: 1400 GB/s / 2039 GB/s (bandwidth above) = 0.6866110838646395
     random_access_efficiency: 0.6866110838646395
+    random_row_max_bytes: 1024   # one HBM page per pseudo-channel (JESD238A): longer gathered rows (expert slices, 4 KB KV rows) stream; B300 analysis, Dec 17 2026
     # Measured on this part (BabelStream 4.0, CUDA, FP64, 8.6 GB arrays, 100 runs; posted in BabelStream's own
     # issue tracker by Jeff Hammond, 2022):
     # Q[S11]: "Version: 4.0"
@@ -999,6 +1015,11 @@ fusion:
   source: "S6 (FlashAttention README at commit d4b5841): fused attention kernels run on A100 (fp16/bf16); S10 (FlashAttention-2 forward kernel at the same commit) and S1 p.17 (asynchronous copy): K/V tile loads overlap compute"
 
 meta:
+  kernel_counts:
+    source: "LLMCompass A100 measurements (github.com/PrincetonUniversity/LLMCompass ae/figure5 real_hardware, host-timed eager torch calls), fit half only: alternate points of the matmul/softmax/layernorm/gelu sweeps and the TP4 decode allreduce; held-out half in llmcompass/COMPARISON.md"
+    rules:
+      - {match: "layernorm", kernels: 3}
+      - {match: "gelu", kernels: 3}
   thermal_attribution:
     link_die_fraction: 0.186890
     package_static_residual:

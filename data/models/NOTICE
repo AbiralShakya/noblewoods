@@ -1,0 +1,16 @@
+Each directory here holds a config.json copied unmodified from the Hugging Face Hub repository and
+commit named in its _source.json (architecture metadata only; no weights). checkpoint_totals.json and
+tensor_patterns.json, where present, are derived from the same repositories' safetensors headers
+(tensor names, dtypes and shapes only).
+
+  llama3_2_1b/    Llama 3.2 Community License (Meta)
+  llama3_1_8b/    Llama 3.1 Community License (Meta)
+  llama3_1_70b/   Llama 3.1 Community License (Meta)
+  mixtral_8x7b/   Apache License 2.0 (Mistral AI)
+  qwen3_0p6b/     Apache License 2.0 (Qwen team, Alibaba Cloud)
+  qwen3_8b/       Apache License 2.0 (Qwen team, Alibaba Cloud)
+  qwen4_35b_a3b/  Apache License 2.0 (Qwen team, Alibaba Cloud)
+  smollm2_135m/   Apache License 2.0 (Hugging Face)
+
+Model architecture dimensions are factual parameters; copyright in the files remains with their authors.
+catalog.json indexes these directories for the workbench and offline mode.

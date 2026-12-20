@@ -1,0 +1,26 @@
+{
+ "repo_id": "HuggingFaceTB/SmolLM2-135M",
+ "revision": "93efa2f097d58c2a74874c7e644dbc9b0cee75a2",
+ "retrieved": "2026-12-08",
+ "method": "safetensors JSON headers fetched with HTTP range requests; params = numel, U8 packed FP4 counted as 2 params/byte, *_scale/*_amax/*_outer_scale_denominator are block/tensor scales (bytes, not params), I64 tensors are integer buffers (bytes, not params)",
+ "index_total_size_bytes": null,
+ "hub_api_safetensors_total": 134515008,
+ "groups": {
+  "text": {
+   "params": 134515008,
+   "bytes": 269030016,
+   "scale_bytes": 0,
+   "int_buffer_bytes": 0,
+   "tensors": 272
+  }
+ },
+ "all_in_index": {
+  "params": 134515008,
+  "bytes": 269030016,
+  "scale_bytes": 0,
+  "int_buffer_bytes": 0,
+  "tensors": 272
+ },
+ "tied_duplicates": [],
+ "unique_params": 134515008
+}

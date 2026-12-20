@@ -47,6 +47,7 @@ import bisect
 import dataclasses
 import heapq
 import json
+from pathlib import Path
 import math
 from collections import Counter
 from dataclasses import dataclass, field
@@ -55,6 +56,7 @@ from itertools import count
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from noblewoods._resources import resource_path
+from noblewoods.techpack import data_file
 
 LN2 = math.log(2.0)
 # TritonCTS reserves leaf groups at an electrical effort of ten before building the trunk.
@@ -135,23 +137,31 @@ def _view(d, wire) -> ClockCell:
                      c_ff_per_um=wire["wire_c_ff_per_um"], slew_rc=math.log((1 - lo / 100) / (1 - hi / 100)))
 
 
-def _clkbuf():
-    return json.loads(resource_path("data", "openroad", "nangate45_clkbuf_x3.json").read_text())
+def _clkbuf(path_str=None):
+    return json.loads(Path(path_str or data_file("openroad.clkbuf_x3")).read_text())
 
 
-@lru_cache(maxsize=1)
 def clock_cell() -> ClockCell:
-    """The CTS buffer (CLKBUF_X3)."""
-    d = _clkbuf()
+    """The CTS buffer (CLKBUF_X3) of the active process pack."""
+    return _clock_cell(str(data_file("openroad.clkbuf_x3")))
+
+
+@lru_cache(maxsize=4)
+def _clock_cell(path_str) -> ClockCell:
+    d = _clkbuf(path_str)
     return _view(d, d)
 
 
-@lru_cache(maxsize=1)
 def repair_cells() -> Tuple[ClockCell, ...]:
     """The Liberty buffers BUF_X1..BUF_X32 that repair the nets the CTS leaves unbuffered, smallest first."""
-    lib = json.loads(resource_path("data", "openroad", "nangate45_buffers.json").read_text())
+    return _repair_cells(str(data_file("openroad.buffers")), str(data_file("openroad.clkbuf_x3")))
+
+
+@lru_cache(maxsize=4)
+def _repair_cells(buffers, clkbuf) -> Tuple[ClockCell, ...]:
+    lib = json.loads(Path(buffers).read_text())
     shared = {"nom_voltage_v": lib["nom_voltage_v"], "default_max_transition_ns": lib["default_max_transition_ns"]}
-    return tuple(_view({**d, **shared, "cell": name}, _clkbuf()) for name, d in lib["cells"].items())
+    return tuple(_view({**d, **shared, "cell": name}, _clkbuf(clkbuf)) for name, d in lib["cells"].items())
 
 
 @dataclass(eq=False)
@@ -264,9 +274,13 @@ def repeater_pitch_um(cell: ClockCell) -> float:
     return (a + b) / 2
 
 
-@lru_cache(maxsize=1)
 def _rules():
-    return json.loads(resource_path("data", "openroad", "openroad_clock_rules.json").read_text())
+    return _rules_from(str(data_file("openroad.clock_rules")))
+
+
+@lru_cache(maxsize=4)
+def _rules_from(path_str):
+    return json.loads(Path(path_str).read_text())
 
 
 def _bisect(f, hi: float) -> float:

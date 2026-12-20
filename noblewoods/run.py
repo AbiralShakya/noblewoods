@@ -1212,3 +1212,19 @@ def pareto_front(records: Iterable[Mapping[str, Any]], objectives: Sequence[str]
 
 def safe_name(s: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "_", s).strip("_")
+
+
+import sys as _sys
+
+
+class _CallableModule(_sys.modules[__name__].__class__):
+    """``noblewoods.run`` is both this module (the ``noblewoods run`` command) and the Python entry point
+    :func:`noblewoods.api.run`: importing the module must not shadow the function on the package."""
+
+    def __call__(self, *args, **kwargs):
+        from noblewoods.api import run as _run
+
+        return _run(*args, **kwargs)
+
+
+_sys.modules[__name__].__class__ = _CallableModule
