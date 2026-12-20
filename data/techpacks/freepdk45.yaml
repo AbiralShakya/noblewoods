@@ -137,7 +137,7 @@ design_constants:
   code: vlsr/logic.py logic_profile; evaluate.py step_clock_w (charged for the whole step)
   hand:
     formula: flops x ngspice DFF_X1 clock energy + tree wire C V^2
-    source: chapters/ch3-noble-woods.md (Ch. 4.3)
+    source: docs/DERIVATIONS.md
     gap_pct: -4.2
     cause: clock buffers
   note: 'hand within 4.2 %, but the run charges it every cycle of the step: the array clock is never gated, which no current design ships'

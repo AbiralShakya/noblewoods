@@ -179,7 +179,7 @@
    "tool": "routed Gemmini blocks' measured idle + analytic top tree (backends/mesh_assembly.py)",
    "hand": {
     "formula": "flops x ngspice DFF_X1 clock energy + tree wire C V^2",
-    "source": "chapters/ch3-noble-woods.md (Ch. 4.3)",
+    "source": "docs/DERIVATIONS.md",
     "gap_pct": -4.2,
     "cause": "clock buffers"
    },
