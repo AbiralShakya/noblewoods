@@ -1,5 +1,5 @@
 hardware:
-  format: noblewoods.fabric/1
+  format: vlsr.fabric/1
   name: attention_sram_package
   clock_domains: {crossing: four_phase_handshake}
   source: Hypothetical SRAM-only fabric package for a small attention workload.

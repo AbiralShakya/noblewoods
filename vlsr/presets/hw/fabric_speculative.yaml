@@ -1,0 +1,271 @@
+format: vlsr.fabric/1
+name: fabric_speculative
+source: 'Exploratory design: two 45 nm HBM3 ranks with co-resident draft and target allocations. Corsair uses SRAM-backed
+  drafting and HBM verifier on separate systems. https://www.d-matrix.ai/corsair-speculative-decoding/'
+timing_pipeline: compact
+logic:
+  profile: banked_45nm
+  array_count: 8
+  source: 'Design: matrix array count allocated within the active 45 nm die area; Nangate45 switch, timing and area come
+    from the logic profile.'
+dies:
+- name: logic
+  role: logic
+  node: freepdk45
+  area_mm2: 840
+  source: 'Design: square 45 nm die area budget for matrix, local memory and controller routing. Outline applies per
+    physical die.'
+tiers:
+- name: local
+  technology: sram
+  attachment: on_die
+  host: logic
+  size: 2MiB
+  regions: 8
+  active_banks_per_region: 32
+  classes: []
+  source: 'Design: allocated SRAM capacity, parallel regions and active macro ports per region. Macro area, timing and
+    access costs derive from FreePDK45 OpenRAM.'
+- name: sram
+  technology: sram
+  attachment: on_die
+  host: logic
+  size: 25MiB
+  regions: 8
+  active_banks_per_region: 64
+  classes:
+  - activation
+  - kv_cache
+  - recurrent_state
+  - weight
+  - embedding_table
+  source: 'Design: SRAM capacity fits beside the eight routed 64-row matrix meshes, their clock handoffs and the HBM
+    controllers in the 840 mm² die; parallel regions and active macro ports per region. Macro area, timing and
+    access costs derive from FreePDK45 OpenRAM.'
+- name: hbm
+  technology: hbm3_12high
+  attachment: hbm_interposer
+  host: logic
+  instances: 2
+  clocked_hbm_characterization:
+    energy_model: nominal_hbm3_burst
+    attachment:
+      host: logic
+      host_node: freepdk45
+      medium: hbm_interposer
+      stack: hbm3_12high
+      route_mm: 4.0
+      rate_gbps: 5.6
+    route_rc:
+      resistance_ohm: 28.50064146998
+      c_ground_ff: 352.6852288
+      c_coupling_ff: 322.0503312
+    temperature_c: 25.0
+    io_v: 0.4
+    core_v: 1.1
+    scope: >-
+      Nominal three-lane groups on the stated route at 0.28 UI strobe source phase. Restored data latches and
+      receiving bumps qualify DQ, DBI/DMI and CA against the matched receiving clock using 0.14 V low and
+      0.26 V high thresholds. Bounded setup and hold use observed mask crossings. Pulse widths use 0.2 V crossings.
+      DQ uses 01101001 on lane 0 and its complement on lanes 1 and 2, with the transition from each held initial
+      level counted. DBI/DMI uses 10110010 and CA uses 11010010, each complemented on lane 1.
+      Clock work includes CK, the data-direction strobe (RDQS for reads, WDQS for writes), and the loaded forward
+      WDQS on reads. The two read strobes are independently stimulated. Signed rail differences meter the loaded
+      route and endpoints per group, including latch and clock load. The DQ contribution already includes the
+      routed DQ work measured separately by the transition coupon. The nominal attachment estimate repeats the
+      observed patterns at the JESD238A channel group ratios. It excludes held work, array work and unmeasured
+      auxiliary pins. Stack return timing, trained phase, corners and actual workload waveforms remain open.
+      This binding covers the modeled lane from each logic die to its HBM stack. Contention and
+      activity from the co-resident draft and target allocations are outside the coupon.
+    read:
+      source: >-
+        Native Spectre clocked read with receiving-bump aperture matched to the same latch samples.
+        Reduction SHA-256
+        5242d530e946ed622f676f23fb1ccbb3e50ecf2bb95b43b96c15c3d06920c3a7.
+      valid_latch_samples:
+        dq: 24
+        dbi_dmi: 24
+        ca: 21
+      dq_transitions: 15
+      work_window_start_ui: 0.5
+      work_window_end_ui: 23
+      rail_work_pj:
+        dq:
+          active_minus_clock: 4.222655117418919
+          clock_minus_held: 0.008553339578359322
+        strobe:
+          active_minus_clock: -0.0033524135098613786
+          clock_minus_held: 10.472618701625327
+        ck:
+          active_minus_clock: 0.00041651677727200237
+          clock_minus_held: 3.1819744720004923
+        ca:
+          active_minus_clock: 2.740387126000308
+          clock_minus_held: -0.0037320956808757784
+        dbi:
+          active_minus_clock: 3.231581431961227
+          clock_minus_held: 0.059120427978228994
+        read_wdqs:
+          active_minus_clock: 2.566348926446617e-11
+          clock_minus_held: 12.549065480344373
+      source_phase_ui: 0.28
+      receiving_bump_aperture:
+        dq:
+          mask_pass_samples: 24
+          minimum_bounded_setup_ps: 21.036724074429927
+          minimum_bounded_hold_ps: 118.30069588360404
+          minimum_bounded_pulse_ps: 174.2592153912528
+        dbi_dmi:
+          mask_pass_samples: 24
+          minimum_bounded_setup_ps: 36.72212675614839
+          minimum_bounded_hold_ps: 114.16143167025788
+          minimum_bounded_pulse_ps: 174.74898362323165
+        ca:
+          mask_pass_samples: 21
+          minimum_bounded_setup_ps: 165.56163087387125
+          minimum_bounded_hold_ps: 163.9620125487399
+          minimum_bounded_pulse_ps: 353.3818688732178
+    write:
+      source: >-
+        Native Spectre clocked write with receiving-bump aperture matched to the same latch samples.
+        Reduction SHA-256
+        ed518e0173d47b58a5b059bd73ebb081a135029929404c53fb6adf8ada962592.
+      valid_latch_samples:
+        dq: 24
+        dbi_dmi: 24
+        ca: 21
+      dq_transitions: 15
+      work_window_start_ui: 0.5
+      work_window_end_ui: 23
+      rail_work_pj:
+        dq:
+          active_minus_clock: 4.236156546421357
+          clock_minus_held: 0.056638723292356745
+        strobe:
+          active_minus_clock: 0.0011081390569379107
+          clock_minus_held: 10.474121311011709
+        ck:
+          active_minus_clock: 0.00014626090205520565
+          clock_minus_held: 3.1828614701648066
+        ca:
+          active_minus_clock: 2.7460845623392087
+          clock_minus_held: 0.017462251394164123
+        dbi:
+          active_minus_clock: 3.2768289708024536
+          clock_minus_held: 0.035232099956288225
+      source_phase_ui: 0.28
+      receiving_bump_aperture:
+        dq:
+          mask_pass_samples: 24
+          minimum_bounded_setup_ps: 21.03700711431124
+          minimum_bounded_hold_ps: 118.30032812457343
+          minimum_bounded_pulse_ps: 174.25896103008935
+        dbi_dmi:
+          mask_pass_samples: 24
+          minimum_bounded_setup_ps: 36.72217545696344
+          minimum_bounded_hold_ps: 114.16150666047196
+          minimum_bounded_pulse_ps: 174.74893977874436
+        ca:
+          mask_pass_samples: 21
+          minimum_bounded_setup_ps: 165.56157687417794
+          minimum_bounded_hold_ps: 163.96187998400978
+          minimum_bounded_pulse_ps: 353.38179924642486
+  source: 'Design: installed physical memory instances per chip. Device capacity, payload rate and pin count come from
+    the named memory technology.'
+system:
+  packages: 2
+  chips_per_package: 1
+  between:
+    attachment: scaleup_board_40g_kr4
+    endpoint_characterization:
+      actual_endpoint_latency_ns:
+        value: 38.4
+        basis: registered_design
+        source: '40GBASE-KR4 registered endpoint design and tagged cycle schedule in physical/openroad/ethernet/README.md.'
+        scope: >-
+          Hypothetical one-way design assuming a trained, equal-lane link at 10.3125 GBd with Clause 74 FEC disabled.
+          Three 6.4 ns registered stages at each endpoint. Serialization, channel flight,
+          client DMA and client tail are separate. Physical endpoint timing is unmeasured.
+      leakage_w_per_lane:
+        value: 0.020208285371359117
+        basis: paired_analog_idle
+        source: 'Direct-terminated 45 nm coded-idle pilot and rail-work reduction in physical/openroad/ethernet/README.md.'
+        scope: >-
+          Simulated nominal active idle at 27 °C for one direction and one paired TX/RX lane.
+          Five rails include the energized termination, data predriver, fixed-reference sampler,
+          reference and local clock leaf. Four lanes and 1056 decisions including fine repeats.
+          Complete PHY idle, routed channel and shared clock and digital power remain uncharacterized.
+      client_dma_latency_ns:
+        basis: ready_client_bridge
+        value: 2.0
+        source: 'Nangate45 OpenROAD routed characterization and RTL beat timing in physical/openroad/ethernet/README.md.'
+        scope: 'One 1 ns registered beat stage at each end of the one-way KR4 link, from DMA to TX packetization and
+          from RX frame release to DMA. Covers accepted-beat startup. Frame service, wire time and aggregate intake are separate.'
+      endpoint_bytes_per_s:
+        value: 64000000000
+        basis: ready_client_bridge
+        source: Nangate45 OpenROAD routed client bridge and RTL beat timing in physical/openroad/ethernet/README.md.
+        scope: >-
+          One independent full-duplex bridge per installed KR4 port, accepting one 64-byte beat each 1 ns
+          cycle per direction when ready (64 bytes / 1 ns = 64000000000 bytes/s). This is the
+          raw bridge intake capacity. Frame boundaries, wire framing and downstream memory or compute
+          service have separate timing.
+      client_tail_latency_ns:
+        value: 3.2
+        basis: xlgmii_transfer_budget
+        source: >-
+          IEEE Std 802.3-2015 §§81.1.3 and 81.1.6
+          (https://www.onetel.de/wp-content/uploads/2016/11/802.3-2015_SECTION6.pdf#page=101)
+          specify the 64-bit 40 Gb/s XLGMII.
+          One transfer takes 64 bits / (40 bits/ns) = 1.6 ns. The model budgets one
+          transfer period at each end for a total of 3.2 ns.
+        scope: >-
+          Nominal one-way allowance for two XLGMII transfer periods. Client
+          packetization, frame release and local delivery remain uncharacterized.
+          Frame serialization, PHY latency, flight and DMA startup are separate.
+      energy_pj_per_bit:
+        value: 0.36
+        basis: deenergized_termination
+        source: >-
+          IEEE Std 802.3-2012 §84.8.1
+          (https://www.my-wire.de/schnittstellenbeschreibung/ethernet.pdf#page=3515)
+          refers to §§72.7.1.2 and 72.7.1.4
+          (https://www.my-wire.de/schnittstellenbeschreibung/ethernet.pdf#page=2988)
+          for the 100 ohm test load and 1.2 V peak-to-peak alternating-pattern limit.
+          Ideal NRZ levels of +0.6 and -0.6 V dissipate 0.6^2 / 100 = 0.0036 W
+          per lane. Relative to a de-energized load, 0.0036 W / (10.3125 Gb/s
+          * 64/66) = 0.36 pJ per nominal MAC bit.
+        scope: >-
+          One-way matched termination dissipation at the IEEE test swing limit
+          on a lossless path. The coefficient includes 64b/66b line coding.
+          MAC framing energy, channel loss, internal TX and RX circuitry and
+          energized idle dissipation are outside this calculation. This test-load reference
+          is excluded from traffic pricing because the active-idle rails include termination.
+      activity:
+        value: 1.0
+        source: >-
+          Directly terminated 40G NRZ pilot stimulus, alternating 1010 on the
+          NRZ line with one bit per 10.3125 GBd symbol. Each consecutive
+          lane-bit pair has one toggle. This is the alternating test pattern
+          specified by IEEE Std 802.3-2012 §§84.8.1 and 72.7.1.4.
+        scope: >-
+          Per-lane bit-toggle fraction for the PMD test stimulus used by the
+          matched-load estimate. PCS-scrambled traffic and coded idle have
+          their own activity.
+    host: logic
+    lanes: 4
+    lane_gbps: 10
+    links_per_chip: 1
+    topology: ring
+    source: 'Design: IEEE 802.3 Clause 84 40GBASE-KR4 per port with Clause 82 PCS and optional FEC disabled.
+      Each physical lane signals at 10.3125 GBd with 10 Gb/s of MAC allocation. Port count follows the declared topology.'
+  source: 'Design: package and rank counts for the homogeneous system. Each installed rank uses the specified physical
+    die and memory topology.'
+thermal:
+  max_w_per_mm2: 0.5
+  source: 'Design: average power-density screening budget per compute-die footprint.'
+power_limit_w: 160
+classification: exploratory
+assumptions:
+  power_limit_w: Per-rank power budget for the constructed package. Replace with a measured electrical budget from the
+    selected physical package and host.

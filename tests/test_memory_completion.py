@@ -10,12 +10,12 @@ import pytest
 import yaml
 
 from model_fixtures import COMPACT_DECODER, compact_decode, full_workload
-from noblewoods.cli import _print_memory_completion, main
-from noblewoods.evaluate import with_staging
-from noblewoods.mappers.base import LevelTraffic, link_path, transfer_times
-from noblewoods.memory_completion import (completion, completion_sides, completion_summary, endpoint_completion,
+from vlsr.cli import _print_memory_completion, main
+from vlsr.evaluate import with_staging
+from vlsr.mappers.base import LevelTraffic, link_path, transfer_times
+from vlsr.memory_completion import (completion, completion_sides, completion_summary, endpoint_completion,
                                           memory_paths, record_sides)
-from noblewoods.run import load_hw
+from vlsr.run import load_hw
 
 
 def _tier(hw, name, **fields):
@@ -28,10 +28,10 @@ def _event(hw, access, **kwargs):
 
 
 def test_scoped_memory_paths_reprice_traffic_hardware_and_clocks():
-    from noblewoods.backends.builtin import Fields
-    from noblewoods.memory_completion import _walk, charge_paths
-    from noblewoods.memory_pricing import memory_pricing_scope
-    from noblewoods.spec import HardwareSpec, MemoryLevel
+    from vlsr.backends.builtin import Fields
+    from vlsr.memory_completion import _walk, charge_paths
+    from vlsr.memory_pricing import memory_pricing_scope
+    from vlsr.spec import HardwareSpec, MemoryLevel
 
     tier = MemoryLevel("sram", 4096, 8e9, 1, access_granularity_bytes=32,
                        stream_efficiency=1, latency_ns=10)
@@ -68,9 +68,9 @@ def test_scoped_memory_paths_reprice_traffic_hardware_and_clocks():
 
 
 def test_route_snapshot_reprices_nested_controller_changes_between_batches():
-    from noblewoods.backends.builtin import Fields
-    from noblewoods.memory_pricing import memory_pricing_scope, memory_route_snapshot
-    from noblewoods.spec import HardwareSpec, LinkModel, MemoryLevel
+    from vlsr.backends.builtin import Fields
+    from vlsr.memory_pricing import memory_pricing_scope, memory_route_snapshot
+    from vlsr.spec import HardwareSpec, LinkModel, MemoryLevel
 
     controller = {"clock_ghz": 1, "request_cycles": 1, "response_cycles": 1, "request_bytes": 8}
     tier = MemoryLevel("remote", 4096, 8e9, 1, link=("data",), request_path=("request",),
@@ -99,7 +99,7 @@ def test_route_snapshot_reprices_nested_controller_changes_between_batches():
 
 
 def test_compiled_route_identity_validates_once_per_hardware_variant(monkeypatch):
-    from noblewoods import memory_pricing as pricing
+    from vlsr import memory_pricing as pricing
 
     hw = load_hw("fabric_hbm")
     retimed = replace(hw, meta={**hw.meta, "dram_service_rate_multipliers": {"hbm": 0.5}})
@@ -129,8 +129,8 @@ def test_compiled_route_identity_validates_once_per_hardware_variant(monkeypatch
 
 
 def test_registered_extensions_disable_compiled_routes(monkeypatch):
-    from noblewoods import backends, mappers
-    from noblewoods.mappers import base
+    from vlsr import backends, mappers
+    from vlsr.mappers import base
 
     assert backends.native_registrations()
     assert mappers.native_registrations()
@@ -142,7 +142,7 @@ def test_registered_extensions_disable_compiled_routes(monkeypatch):
 
 
 def _mutable_priced_route():
-    from noblewoods.spec import HardwareSpec, LinkModel, MemoryLevel
+    from vlsr.spec import HardwareSpec, LinkModel, MemoryLevel
 
     data = LinkModel("data", "noc", 1, lanes=8, lane_rate_gbps=8, wires_per_bit=1, latency_ns=1)
     tier = MemoryLevel("remote", 4096, 8e9, 1, link=("data",), request_path=("request",),
@@ -153,9 +153,9 @@ def _mutable_priced_route():
 
 @pytest.mark.parametrize("extension", ["mapper", "backend"])
 def test_late_registry_callback_reads_live_route(monkeypatch, extension):
-    from noblewoods import backends, memory_pricing as pricing
-    from noblewoods.backends.builtin import Fields
-    from noblewoods.mappers import base
+    from vlsr import backends, memory_pricing as pricing
+    from vlsr.backends.builtin import Fields
+    from vlsr.mappers import base
 
     hw = _mutable_priced_route()
     access = {"remote": {"operand": LevelTraffic(read_bytes=64)}}
@@ -184,10 +184,10 @@ def test_late_registry_callback_reads_live_route(monkeypatch, extension):
 def test_external_product_retain_callback_keeps_live_route(tmp_path, monkeypatch):
     from types import SimpleNamespace
 
-    from noblewoods import design, memory_pricing as pricing
-    from noblewoods.backends.builtin import Fields
-    from noblewoods.fixed_plan import capture_product, fixed_evaluation
-    from noblewoods.mappers import base
+    from vlsr import design, memory_pricing as pricing
+    from vlsr.backends.builtin import Fields
+    from vlsr.fixed_plan import capture_product, fixed_evaluation
+    from vlsr.mappers import base
 
     declaration = tmp_path / "design.yaml"
     declaration.write_text("options: {}\n")
@@ -225,9 +225,9 @@ def test_external_product_retain_callback_keeps_live_route(tmp_path, monkeypatch
 
 
 def test_route_snapshot_transfer_prices_follow_traffic_clocks_and_service(monkeypatch):
-    from noblewoods.backends.builtin import Fields
-    from noblewoods.mappers import base
-    from noblewoods.memory_pricing import memory_pricing_scope, memory_route_snapshot
+    from vlsr.backends.builtin import Fields
+    from vlsr.mappers import base
+    from vlsr.memory_pricing import memory_pricing_scope, memory_route_snapshot
 
     hw = load_hw("fabric_hbm")
     multiplier = {"hbm": 1.0}
@@ -271,8 +271,8 @@ def test_route_snapshot_transfer_prices_follow_traffic_clocks_and_service(monkey
 
 
 def test_unstaged_paths_reuse_physical_traffic_across_tensor_names_and_tiers():
-    from noblewoods.memory_pricing import memory_pricing_scope
-    from noblewoods.spec import HardwareSpec, MemoryLevel
+    from vlsr.memory_pricing import memory_pricing_scope
+    from vlsr.spec import HardwareSpec, MemoryLevel
 
     near = MemoryLevel("near", 4096, 8e9, 1, access_granularity_bytes=32,
                        stream_efficiency=1, latency_ns=10)
@@ -294,9 +294,9 @@ def test_unstaged_paths_reuse_physical_traffic_across_tensor_names_and_tiers():
 def test_route_snapshot_lazily_falls_back_for_deep_unused_metadata(monkeypatch):
     import sys
 
-    from noblewoods import memory_pricing
-    from noblewoods.backends.builtin import Fields
-    from noblewoods.spec import HardwareSpec, MemoryLevel
+    from vlsr import memory_pricing
+    from vlsr.backends.builtin import Fields
+    from vlsr.spec import HardwareSpec, MemoryLevel
 
     nested = []
     for _ in range(sys.getrecursionlimit()):
@@ -750,7 +750,7 @@ def test_latency_scope_and_column_burst_are_validated():
 ])
 @pytest.mark.parametrize("size", [16, 32, 64])
 def test_column_command_tiers_move_whole_bursts(preset, name, dq, ca, dq_rate, ca_rate, command, size):
-    from noblewoods.dram_timing import column_command_bytes, memory_access_directions, untimed_request_bytes
+    from vlsr.dram_timing import column_command_bytes, memory_access_directions, untimed_request_bytes
 
     hw = _tier(load_hw(preset), name, stream_efficiency=1)
     tier = next(tier for tier in hw.memory if tier.name == name)
@@ -787,11 +787,11 @@ def test_gaudi3_partial_access_uses_full_dq_burst(direction, label):
 
 
 def test_declared_request_route_limits_untimed_memory_delivery():
-    from noblewoods.backends.builtin import Fields
-    from noblewoods.floorplan_traffic import link_bytes
-    from noblewoods.physical_floor import transfer_memory_floor
-    from noblewoods.serving_transport import copy_energy_parts
-    from noblewoods.spec import HardwareSpec, LinkModel, MemoryLevel
+    from vlsr.backends.builtin import Fields
+    from vlsr.floorplan_traffic import link_bytes
+    from vlsr.physical_floor import transfer_memory_floor
+    from vlsr.serving_transport import copy_energy_parts
+    from vlsr.spec import HardwareSpec, LinkModel, MemoryLevel
 
     tier = MemoryLevel(
         "remote", 4096, 8e9, 1, link=("data",), staged_through=(), request_path=("request",),
@@ -892,10 +892,10 @@ def _drop_route_scoped_captures(tier):
 
 
 def test_hbm3_passive_write_route_consumes_geometry_and_reports_in_console(capsys):
-    from noblewoods.cli import _print_memory_controllers
-    from noblewoods.fabric import compile_fabric
-    from noblewoods.presets import preset_path
-    from noblewoods.spec import load_yaml
+    from vlsr.cli import _print_memory_controllers
+    from vlsr.fabric import compile_fabric
+    from vlsr.presets import preset_path
+    from vlsr.spec import load_yaml
 
     config = load_yaml(preset_path("fabric_hbm"))
     base = compile_fabric(config)
@@ -933,9 +933,9 @@ def test_hbm3_passive_write_route_consumes_geometry_and_reports_in_console(capsy
 
 
 def _hbm3_installed_config():
-    from noblewoods.fabric import compile_fabric
-    from noblewoods.presets import preset_path
-    from noblewoods.spec import load_yaml
+    from vlsr.fabric import compile_fabric
+    from vlsr.presets import preset_path
+    from vlsr.spec import load_yaml
 
     config = load_yaml(preset_path("fabric_hbm"))
     baseline = compile_fabric(config)
@@ -963,8 +963,8 @@ def _hbm3_installed_config():
 
 
 def test_hbm3_installed_timing_record_applies_to_the_compiled_attachment(capsys):
-    from noblewoods.cli import _print_memory_controllers
-    from noblewoods.fabric import compile_fabric
+    from vlsr.cli import _print_memory_controllers
+    from vlsr.fabric import compile_fabric
 
     config, pins, evidence = _hbm3_installed_config()
     installed = compile_fabric(config)
@@ -1034,8 +1034,8 @@ def test_hbm3_installed_timing_record_applies_to_the_compiled_attachment(capsys)
 
 
 def test_hbm3_installed_timing_binds_authored_controller_and_console(capsys):
-    from noblewoods.cli import _print_memory_controllers
-    from noblewoods.fabric import compile_fabric
+    from vlsr.cli import _print_memory_controllers
+    from vlsr.fabric import compile_fabric
 
     config, nominal, evidence = _hbm3_installed_config()
     authored = {"clock_ghz": .5, "request_cycles": 3, "response_cycles": 2,
@@ -1078,9 +1078,9 @@ def test_hbm3_installed_timing_binds_authored_controller_and_console(capsys):
 
 
 def test_hbm3_refresh_limits_follow_die_density_and_stack_height():
-    from noblewoods.fabric import compile_fabric
-    from noblewoods.presets import preset_path
-    from noblewoods.spec import load_yaml
+    from vlsr.fabric import compile_fabric
+    from vlsr.presets import preset_path
+    from vlsr.spec import load_yaml
 
     config = load_yaml(preset_path("fabric_hbm"))
     timing = compile_fabric(config).memory[-1].dram_timing
@@ -1097,12 +1097,12 @@ def test_hbm3_refresh_limits_follow_die_density_and_stack_height():
 
 
 def test_hbm3_refresh_assertion_preserves_and_validates_authored_bank_cadence():
-    from noblewoods.dram_energy import refresh_power
-    from noblewoods.dram_temperature import apply_state
-    from noblewoods.dram_timing import dram_bandwidth, hbm3_refpb_rotation
-    from noblewoods.fabric import compile_fabric
-    from noblewoods.presets import preset_path
-    from noblewoods.spec import load_yaml
+    from vlsr.dram_energy import refresh_power
+    from vlsr.dram_temperature import apply_state
+    from vlsr.dram_timing import dram_bandwidth, hbm3_refpb_rotation
+    from vlsr.fabric import compile_fabric
+    from vlsr.presets import preset_path
+    from vlsr.spec import load_yaml
 
     config = load_yaml(preset_path("fabric_hbm"))
     overrides = config["tiers"][-1]["dram_timing_overrides"] = {
@@ -1225,7 +1225,7 @@ def test_staging_orders_write_before_read_and_keeps_the_port_service():
 
 
 def test_design_defaults_to_completion_and_reports_unknown_paths(tmp_path, capsys, full_workload):
-    from noblewoods.design import evaluate_config
+    from vlsr.design import evaluate_config
 
     model = Path(__file__).resolve().parents[1] / "examples/models/Llama-3.2-1B.config.json"
     design = {
@@ -1419,7 +1419,7 @@ def test_link_stages_are_never_counted_as_local_memory_by_default():
 
 
 def test_a_wire_record_lists_the_open_and_the_charged_stages_of_its_link_on_the_collective_side():
-    from noblewoods.memory_completion import collective_completion, link_stage_gaps
+    from vlsr.memory_completion import collective_completion, link_stage_gaps
 
     # A link names its open stages and the stages its latency charges from labeled estimates, in its own
     # namespace. Ethernet circuits keep their estimates under the standard's detail.
@@ -1476,10 +1476,10 @@ def test_a_link_stage_on_a_memory_route_and_a_collective_is_listed_on_both_sides
 
 
 def test_unpublished_collective_latency_is_an_open_collective_stage_without_latency():
-    from noblewoods.evaluate import evaluate
-    from noblewoods.ir import Op, Workload
-    from noblewoods.presets import resolve_hardware_path
-    from noblewoods.spec import hardware_from_dict
+    from vlsr.evaluate import evaluate
+    from vlsr.ir import Op, Workload
+    from vlsr.presets import resolve_hardware_path
+    from vlsr.spec import hardware_from_dict
 
     latency = "system.interconnect.latency_us"
     hw = hardware_from_dict(yaml.safe_load(resolve_hardware_path("google_tpu_v6e").read_text()))
@@ -1504,9 +1504,9 @@ def test_unpublished_collective_latency_is_an_open_collective_stage_without_late
 
 
 def test_mapped_wave_positions_keep_late_operands_out_of_entry():
-    from noblewoods.mapped_timing import boundary_timing, compile_boundaries
-    from noblewoods.mappers.base import Panel, TilePlan
-    from noblewoods.spec import ComputeUnit, HardwareSpec, MemoryLevel
+    from vlsr.mapped_timing import boundary_timing, compile_boundaries
+    from vlsr.mappers.base import Panel, TilePlan
+    from vlsr.spec import ComputeUnit, HardwareSpec, MemoryLevel
 
     unit = ComputeUnit("array", "systolic", 2, 1, (2, 2), {"bf16": 1})
     ports = [MemoryLevel(name, 4096, 8e9, 1, access_granularity_bytes=8,
@@ -1532,9 +1532,9 @@ def test_mapped_wave_positions_keep_late_operands_out_of_entry():
 
 
 def test_sharded_worker_commits_all_logit_beats_before_readback():
-    from noblewoods.mapped_timing import (DependencyPhase, MaterializedBarrier, OperandPath, WaveBoundary,
+    from vlsr.mapped_timing import (DependencyPhase, MaterializedBarrier, OperandPath, WaveBoundary,
                                          boundary_timing)
-    from noblewoods.memory_completion import BeatStage, MemoryPath
+    from vlsr.memory_completion import BeatStage, MemoryPath
 
     def visit(member, role, direction, stream_ns):
         stage = BeatStage(f"{role} {direction}", 0, 1e-9, stream_ns * 1e-9)
@@ -1584,7 +1584,7 @@ def test_sharded_worker_commits_all_logit_beats_before_readback():
 
 
 def test_output_tail_uses_data_beats_independently_of_release():
-    from noblewoods.memory_completion import BeatStage, MemoryPath, path_tail, path_timing
+    from vlsr.memory_completion import BeatStage, MemoryPath, path_tail, path_timing
 
     path = MemoryPath("output", "write", (
         BeatStage("request", 5e-9, 2e-9, 0, before_payload=True),
@@ -1596,8 +1596,8 @@ def test_output_tail_uses_data_beats_independently_of_release():
 
 
 def test_resident_vector_suffix_delays_output_without_materializing_a_shard():
-    from noblewoods.mapped_timing import DependencyPhase, OperandPath, WaveBoundary, boundary_timing
-    from noblewoods.memory_completion import BeatStage, MemoryPath
+    from vlsr.mapped_timing import DependencyPhase, OperandPath, WaveBoundary, boundary_timing
+    from vlsr.memory_completion import BeatStage, MemoryPath
 
     write = MemoryPath("output", "write", (BeatStage("output SRAM", 0, 2e-9, 2e-9),), frozenset())
     bank = WaveBoundary((), (OperandPath(2, "O", write),), 1, array_s=10e-9,
@@ -1649,9 +1649,9 @@ def test_first_request_uses_a_registered_bank_stripe():
 
 
 def test_board_phy_charges_ieee_latency_allocation_and_trace():
-    from noblewoods.fabric import catalog
-    from noblewoods.presets import preset_path
-    from noblewoods.spec import load_yaml
+    from vlsr.fabric import catalog
+    from vlsr.presets import preset_path
+    from vlsr.spec import load_yaml
 
     between = load_yaml(preset_path("fabric_hbm"))["system"]["between"]
     medium = catalog()["attachments"][between["attachment"]]
@@ -1692,7 +1692,7 @@ def test_board_phy_charges_ieee_latency_allocation_and_trace():
 
 
 def test_unsourced_sram_and_carrier_endpoints_charge_labeled_estimates_when_used():
-    from noblewoods.evaluate import _board_static_power
+    from vlsr.evaluate import _board_static_power
 
     stacked = load_hw("fabric_hbm", overrides={
         "tiers.sram.attachment": "hybrid_sram", "tiers.sram.size": "2MiB",
@@ -1747,7 +1747,7 @@ def test_unsourced_sram_and_carrier_endpoints_charge_labeled_estimates_when_used
 def test_wafer_router_pipeline_is_charged_per_forwarding_hop():
     from collections import deque
 
-    from noblewoods.wafer import WaferTraffic
+    from vlsr.wafer import WaferTraffic
 
     short = WaferTraffic(load_hw("fabric_wafer_sram"))
     long = WaferTraffic(load_hw("fabric_wafer_sram", overrides={"timing_pipeline": "buffered"}))
@@ -1864,8 +1864,8 @@ def test_dram_write_joins_command_and_dq_instead_of_adding_them():
 
 
 def test_required_input_and_produced_output_gate_compute():
-    from noblewoods.evaluate import _Kernel, _kernel_terms
-    from noblewoods.spec import HardwareSpec, MemoryLevel
+    from vlsr.evaluate import _Kernel, _kernel_terms
+    from vlsr.spec import HardwareSpec, MemoryLevel
 
     def port(name, read, write):
         return MemoryLevel(name, 1024, 8e9, 0.0, access_granularity_bytes=8, stream_efficiency=1,
@@ -1900,8 +1900,8 @@ def test_required_input_and_produced_output_gate_compute():
 
 
 def test_concurrent_units_reserve_the_same_occupied_memory_port():
-    from noblewoods.evaluate import _Kernel, _schedule
-    from noblewoods.spec import ComputeUnit, HardwareSpec, MemoryLevel
+    from vlsr.evaluate import _Kernel, _schedule
+    from vlsr.spec import ComputeUnit, HardwareSpec, MemoryLevel
 
     hw = HardwareSpec("shared", [
         ComputeUnit(name="a", kind="vector", count=1, freq_ghz=1.0, concurrent_with=("b",)),
@@ -1921,7 +1921,7 @@ def test_concurrent_units_reserve_the_same_occupied_memory_port():
 
 
 def test_declared_controller_request_cycles_raise_read_window_requirement():
-    from noblewoods.design import inspect_config
+    from vlsr.design import inspect_config
 
     hardware = {"extends": "fabric_hbm", "tiers": [{
         "name": "hbm", "controller_pipeline": {
@@ -1958,7 +1958,7 @@ def test_last_beat_responds_to_channel_stripings_without_reserializing_dq():
     first, before = _event(narrow, access)
     last, after = _event(wide, access)
     assert before["first_beat_s"] == pytest.approx(after["first_beat_s"], abs=1e-16)
-    from noblewoods.memory_completion import _device
+    from vlsr.memory_completion import _device
 
     def train(hw_):
         tier_ = next(m for m in hw_.memory if m.name == "hbm")
@@ -1982,7 +1982,7 @@ def test_last_beat_responds_to_channel_stripings_without_reserializing_dq():
 
 
 def test_independent_gather_extents_rotate_across_channels_in_both_models():
-    from noblewoods.dram_timing import busiest_direction_bursts, dram_bandwidth
+    from vlsr.dram_timing import busiest_direction_bursts, dram_bandwidth
 
     hw = _tier(load_hw("fabric_hbm"), "hbm", channel_interleave_bytes=256)
     tier = next(m for m in hw.memory if m.name == "hbm")
@@ -1998,7 +1998,7 @@ def _gather_kernel(eff, latency_ns):
     sys.path.insert(0, str(Path(__file__).parent / "golden"))
     from test_golden_gather import gather_hw, gather_wl
 
-    from noblewoods.evaluate import evaluate
+    from vlsr.evaluate import evaluate
 
     hw = _tier(gather_hw(dram_random_eff=eff), "dram", latency_ns=latency_ns)
     return evaluate(hw, gather_wl(), mapper="ideal").ops[0]
@@ -2020,7 +2020,7 @@ def test_gather_latency_precedes_the_derated_row_stream(eff):
 def test_derated_tier_latency_and_efficiency_both_set_kernel_time():
     from test_evaluate_helpers import gemm, toy_hw, wl_of
 
-    from noblewoods.evaluate import evaluate, set_path
+    from vlsr.evaluate import evaluate, set_path
 
     gemv = wl_of([gemm("gemv", 1, 4096, 4096)])
     weights = 4096 * 4096 * 2
@@ -2039,10 +2039,10 @@ def test_derated_tier_latency_and_efficiency_both_set_kernel_time():
 
 
 def test_memory_backend_derating_reaches_the_causal_stream():
-    from noblewoods.backends import register_backend
+    from vlsr.backends import register_backend
     from test_evaluate_helpers import gemm, toy_hw, wl_of
 
-    from noblewoods.evaluate import evaluate, set_path
+    from vlsr.evaluate import evaluate, set_path
 
     class Half:
         name, validation, model = "half_causal_test", "first-order-unvalidated", "50% of streaming bandwidth"
@@ -2074,8 +2074,8 @@ def _dram_bound_hbm():
 
 
 def test_timed_dram_stream_keeps_its_path_latency():
-    from noblewoods.ir import Access, Op, Tensor, Workload
-    from noblewoods.evaluate import evaluate
+    from vlsr.ir import Access, Op, Tensor, Workload
+    from vlsr.evaluate import evaluate
 
     weights = Tensor("w", "weight", 64 * 2**20, "bf16")
     out = Tensor("y", "activation", 4096, "bf16", shared_across_batch=False)

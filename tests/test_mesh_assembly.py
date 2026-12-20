@@ -4,7 +4,7 @@ import math
 
 import pytest
 
-from noblewoods.backends import mesh_assembly, openroad
+from vlsr.backends import mesh_assembly, openroad
 from silicon.tech import ELMORE, load_tech
 
 

@@ -4,11 +4,11 @@ import hashlib
 import json
 from pathlib import Path
 
-from noblewoods.cli import _print_model_source, main
-from noblewoods.design import _summary, inspect_config
-from noblewoods.ir import Scenario
-from noblewoods.run import ModelSource
-from noblewoods.spec import load_yaml
+from vlsr.cli import _print_model_source, main
+from vlsr.design import _summary, inspect_config
+from vlsr.ir import Scenario
+from vlsr.run import ModelSource
+from vlsr.spec import load_yaml
 
 
 def test_design_provenance_and_endpoint_identity(tmp_path, capsys):

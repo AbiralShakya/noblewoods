@@ -1,5 +1,5 @@
 {
- "schema": "noblewoods.sram.cacti/1",
+ "schema": "vlsr.sram.cacti/1",
  "provenance": {
   "tool": "CACTI",
   "version": "7.0",

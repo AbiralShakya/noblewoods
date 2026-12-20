@@ -7,8 +7,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from noblewoods.evaluate import _operation_dependencies
-from noblewoods.ir import Parallelism, Precision, Scenario
+from vlsr.evaluate import _operation_dependencies
+from vlsr.ir import Parallelism, Precision, Scenario
 from workloads.builders import BuildOptions, build_workload
 from workloads.hf import load_config
 

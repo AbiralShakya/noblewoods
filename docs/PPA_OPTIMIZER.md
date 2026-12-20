@@ -2,7 +2,7 @@
 
 **Experimental.** Its model is a fit to today's design points; check any optimum it proposes with a simulator run.
 
-`noblewoods/ppa_optimizer.py` optimizes power, performance and area by search and root-finding over **stored**
+`vlsr/ppa_optimizer.py` optimizes power, performance and area by search and root-finding over **stored**
 per-op ledgers. It never runs the evaluator and has no learned or LLM component.
 
 * **Model.** Each op of a stored run is re-timed by its own rule (max of its terms, or array phase then vector phase

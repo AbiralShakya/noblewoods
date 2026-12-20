@@ -1,4 +1,4 @@
-"""Derive a link (`noblewoods.spec.LinkModel`) from technology physics.
+"""Derive a link (`vlsr.spec.LinkModel`) from technology physics.
 
 ``characterize_link(name, tech, kind, **params)`` is what a hardware YAML's
 ``links: {x: {derive: {kind: ..., ...}}}`` calls. It sizes the driver/repeaters for the
@@ -34,7 +34,7 @@ Common: vdd [tech vdd_nom], receiver ["full_swing" | "strongarm" | "hiraki95_cs"
 activity [tech link_defaults: i.i.d. random bits toggle with probability 1/2], include_boundary_ff [False]
 (a launch and a capture flop), clock_ghz [tech timing], clock_margin_ps [tech timing],
 miller [tech link_defaults: quiet or uncorrelated neighbours], miller_delay [miller: the factor the drivers are
-sized to and the delay is computed at; opt-in, e.g. the worst case of noblewoods.derivations.link_coupling],
+sized to and the delay is computed at; opt-in, e.g. the worst case of vlsr.derivations.link_coupling],
 corner ["TT"], calibrate [None | "spice"],
 sizing ["meet_clock": minimum energy that still runs at the clock, else minimum energy x delay |
 "delay_optimal" | "energy_optimal" (needs max_delay_penalty)], lanes (passed through).
@@ -48,7 +48,7 @@ Energy accounting per bit at toggle probability ``a``:
            low-swing wires: a/2 * C * Vdd * Vswing (the swing rail is an LDO from Vdd)
   clocked  receiver / serializer / flop clock energy per bit slot, NOT scaled by a
   leakage  P_leak per lane (W), charged by the evaluator over the time the lane exists (busy or idle)
-LinkModel carries the split (noblewoods.spec contract): ``energy_pj_per_bit = fixed_pj_per_bit +
+LinkModel carries the split (vlsr.spec contract): ``energy_pj_per_bit = fixed_pj_per_bit +
 activity * switching_pj_per_toggle`` (fixed = clocked energy, switching = dynamic energy per data toggle;
 leakage is NOT in it) and ``leakage_w_per_lane``. LinkDesign.e_total_pj (the validation's figure) adds the
 leakage over one bit period at the lane rate.
@@ -670,7 +670,7 @@ _PASSTHROUGH = {"lanes", "source"}          # LinkModel fields a YAML may set be
 
 def validate_link_inputs(record, path, *, deferred=()):
     """Validate authored inputs, deferring required fields supplied by the compiled route."""
-    from noblewoods.rate_schema import _number, _shape, mapping, text
+    from vlsr.rate_schema import _number, _shape, mapping, text
 
     row = mapping(record, path)
     kind = row.get("kind")
@@ -739,7 +739,7 @@ def resolve_params(tech: TechSpec, kind: str, params: Dict[str, Any], max_activi
             p["transceiver"] = resolve_transceiver(tech, p["transceiver"])
             if p["calibrate"] == "spice":
                 raise ValueError("transceiver: analytical only; its ngspice check is the eye bench of "
-                                 "noblewoods.derivations.interconnect")
+                                 "vlsr.derivations.interconnect")
         if int(p["mux_ratio"]) < 2:
             raise ValueError("serdes mux_ratio must be >= 2")
     else:
@@ -771,7 +771,7 @@ def resolve_params(tech: TechSpec, kind: str, params: Dict[str, Any], max_activi
     if kind == "interposer_25d":
         p.setdefault("bump_pitch_um", tech.interposer.bump_pitch_um)
         if "rdl_resistivity_ohm_m" in p:
-            from noblewoods.rate_schema import _number
+            from vlsr.rate_schema import _number
 
             _number(p["rdl_resistivity_ohm_m"], "rdl_resistivity_ohm_m", positive=True)
     if kind in ("hybrid_bond_3d", "microbump_3d"):
@@ -784,7 +784,7 @@ def resolve_params(tech: TechSpec, kind: str, params: Dict[str, Any], max_activi
         p["esd"] = validate_esd(p["esd"], "esd")
         if p["calibrate"] == "spice":
             raise ValueError("esd: the SPICE-calibrated path does not model the ESD diodes; use the analytical model "
-                             "(noblewoods.derivations.esd_links.spice_check simulates them)")
+                             "(vlsr.derivations.esd_links.spice_check simulates them)")
     if not (0 <= p["activity"] <= max_activity):
         raise ValueError(f"activity must be a toggle probability in [0, 1], got {p['activity']}")
     if "miller_delay" in p:
@@ -1062,12 +1062,12 @@ def esd_statement(tech: TechSpec, kind: str, p: Dict[str, Any], d: LinkDesign, c
 
 def characterize_link_detailed(name: str, tech: Any, kind: str, *, compact_sizing=False, **params: Any):
     """Like characterize_link but also returns the LinkDesign breakdown."""
-    from noblewoods.spec import LinkModel
+    from vlsr.spec import LinkModel
 
-    from noblewoods.process_nodes import registered_wire_process
+    from vlsr.process_nodes import registered_wire_process
 
     if isinstance(tech, str) and registered_wire_process(tech):
-        from noblewoods.process_wires import characterize_registered_link
+        from vlsr.process_wires import characterize_registered_link
 
         return characterize_registered_link(name, tech, kind, params)
     ts = load_tech(tech)
@@ -1093,7 +1093,7 @@ def characterize_link_detailed(name: str, tech: Any, kind: str, *, compact_sizin
             extra["assumptions"]["silicon.serdes.clock_generation"] = SERDES_CLOCK_NOTE
         if d.c_esd_ff:
             extra["assumptions"]["silicon.esd"] = esd_statement(ts, kind, p, d, compact_sizing)
-    # Contract (noblewoods.spec.LinkModel): energy_pj_per_bit = fixed + activity * switching; leakage per lane.
+    # Contract (vlsr.spec.LinkModel): energy_pj_per_bit = fixed + activity * switching; leakage per lane.
     split = {"fixed_pj_per_bit": d.e_clock_pj, "switching_pj_per_toggle": d.e_toggle_pj,
              "leakage_w_per_lane": d.p_leak_uw * 1e-6 / d.wires_per_bit}
     extra.update({k: v for k, v in split.items() if k in fields_})
@@ -1111,7 +1111,7 @@ def characterize_link_detailed(name: str, tech: Any, kind: str, *, compact_sizin
 
 
 def characterize_link(name: str, tech: Any, kind: str, **params: Any):
-    """Derive a ``noblewoods.spec.LinkModel`` for one link from technology physics.
+    """Derive a ``vlsr.spec.LinkModel`` for one link from technology physics.
 
     ``energy_pj_per_bit = fixed_pj_per_bit + activity * switching_pj_per_toggle`` (leakage excluded; it is
     ``leakage_w_per_lane``), ``lane_rate_gbps`` from the guarded analytical (or SPICE-measured) delay.
@@ -1138,7 +1138,7 @@ def resize_link_miller(link, miller):
     tech, kind = recipe["tech"], recipe["kind"]
     params = {key: value for key, value in recipe.items() if key not in ("tech", "kind")}
     if link.package_wire_budget:
-        from noblewoods.package_wires import design_link_technology
+        from vlsr.package_wires import design_link_technology
 
         _, tech = design_link_technology(link.name, tech, kind, params)
     tech = load_tech(tech)
@@ -1194,7 +1194,7 @@ class PowerGrid:
 
 def load_power_grid(path: Optional[str] = None) -> PowerGrid:
     import yaml
-    from noblewoods._resources import resource_path
+    from vlsr._resources import resource_path
 
     p = path or resource_path(*PDN_GRID_PATH)
     with open(p) as fh:

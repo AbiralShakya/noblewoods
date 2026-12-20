@@ -3,7 +3,7 @@ import math
 
 import pytest
 
-from noblewoods import circuit_options as C
+from vlsr import circuit_options as C
 
 
 @pytest.fixture(scope="module")

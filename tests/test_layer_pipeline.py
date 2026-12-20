@@ -9,9 +9,9 @@ import pytest
 from assumed_boundary_check import check_assumed_boundary
 from model_fixtures import integration_mapper
 
-from noblewoods.cli import main
-from noblewoods.design import evaluate_config
-from noblewoods.pipeline_schedule import Visit, saved_slots, schedule_pipeline, stage_order
+from vlsr.cli import main
+from vlsr.design import evaluate_config
+from vlsr.pipeline_schedule import Visit, saved_slots, schedule_pipeline, stage_order
 
 pytestmark = pytest.mark.usefixtures("board_test_transport", "hotspot_default")
 
@@ -167,7 +167,7 @@ def test_expert_groups_span_data_replicas_without_duplicating_outputs(tmp_path):
 
 
 def test_shared_port_directions_have_one_service_budget():
-    from noblewoods.floorplan_network import phase_times
+    from vlsr.floorplan_network import phase_times
 
     branch = {"to": "lane", "source_share": 1, "bandwidth_bytes_per_s": 1e9, "latency_ns": 0}
     def edge(a, b, shared):
@@ -202,7 +202,7 @@ def _relay_design(tmp_path, preset="fabric_hbm", *, target=2, packages=4):
 
 
 def test_global_minimax_tie_uses_earliest_cuts():
-    from noblewoods.layer_pipeline import _balance
+    from vlsr.layer_pipeline import _balance
 
     assert _balance([1, 1, 1, 2, 3], 4) == (1, 1, 2, 1)
 
@@ -518,8 +518,8 @@ def test_link_length_perturbation_charges_each_wave_once(tmp_path):
 
 def test_pipeline_transport_accepts_the_same_installed_rates_in_both_hardware_forms(tmp_path):
     from dataclasses import asdict
-    from noblewoods.design import _hardware_config
-    from noblewoods.run import load_hw
+    from vlsr.design import _hardware_config
+    from vlsr.run import load_hw
 
     cfg = _relay_design(tmp_path, "fabric_sram_mesh", target=1, packages=2)
     physical = evaluate_config(cfg)
@@ -538,8 +538,8 @@ def test_pipeline_transport_accepts_the_same_installed_rates_in_both_hardware_fo
 def test_pipeline_die_power_follows_local_and_routed_clock_hosts(tmp_path, monkeypatch, transport_on_die):
     from dataclasses import replace
 
-    from noblewoods import design
-    from noblewoods.thermal_characterization import internal_energy_sweep, internal_ratio
+    from vlsr import design
+    from vlsr.thermal_characterization import internal_energy_sweep, internal_ratio
 
     config = _relay_design(tmp_path, "fabric_sram_mesh", target=1, packages=2)
     config["hardware"]["system"]["between"]["transfer_clock_ghz"] = 0.4

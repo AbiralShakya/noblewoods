@@ -1,11 +1,11 @@
 import pytest
 
-from noblewoods.design import _read_mapping
-from noblewoods.ir import Access, Op, Tensor, format_bytes
-from noblewoods.mappers import make_mapper
-from noblewoods.presets import resolve_hardware_path
-from noblewoods.rate_evidence import field_evidence
-from noblewoods.run import load_hw
+from vlsr.design import _read_mapping
+from vlsr.ir import Access, Op, Tensor, format_bytes
+from vlsr.mappers import make_mapper
+from vlsr.presets import resolve_hardware_path
+from vlsr.rate_evidence import field_evidence
+from vlsr.run import load_hw
 
 
 @pytest.mark.parametrize(

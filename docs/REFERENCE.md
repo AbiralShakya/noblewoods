@@ -1,12 +1,12 @@
-# Noble Woods
+# VLSR
 
-Noble Woods evaluates how memory, compute and interconnect constrain language-model inference and training. A YAML file describes both the system and the workload. The evaluator reports performance, energy, installed capacity, memory supply and logic intake, the binding limit on each path, and a capital-cost proxy where the model has enough information. The console and the JSON report carry the same results.
+VLSR evaluates how memory, compute and interconnect constrain language-model inference and training. A YAML file describes both the system and the workload. The evaluator reports performance, energy, installed capacity, memory supply and logic intake, the binding limit on each path, and a capital-cost proxy where the model has enough information. The console and the JSON report carry the same results.
 
 From the repository root, install with Python 3.12 or newer and pip 25.3 or newer. The first example trains a small transformer on a single die with on-die SRAM. It checks the 160 W board limit and uses a first-order power-density screen of 0.5 W/mm².
 
 ```bash
 python -m pip install --build-constraint constraints-accelforge-build.txt .
-noblewoods design examples/design/transformer_training.yaml
+vlsr design examples/design/transformer_training.yaml
 ```
 
 For a decode comparison with HBM3, run the following example. Throughput is nominal where endpoint timing is incomplete. The board link uses an engineering estimate for the complete lane power.
@@ -14,7 +14,7 @@ For a decode comparison with HBM3, run the following example. Throughput is nomi
 The HBM3 example estimates DRAM reads, writes, page activation and precharge, refresh and standby from the Ayna HBM3E-6400 current model. The estimate holds energy per transferred bit constant across pin rates and scales standby with the number of equivalent 32-bit pseudochannels. Refresh follows the operating temperature's refresh rate. The attachment model charges data-pin energy separately. You can supply a device circuit through `asserted` to replace individual estimates.
 
 ```bash
-noblewoods design examples/design/hbm_decode.yaml
+vlsr design examples/design/hbm_decode.yaml
 ```
 
 Start with the [user guide](../USER_GUIDE.md), the [design examples](../examples/design/README.md), the [serving examples](../examples/serving/README.md) and the [physical derivations](DERIVATIONS.md).
@@ -26,133 +26,133 @@ Each feature has one example run. Paths are relative to the repository root.
 **Reference library.** Named reference systems and exploratory designs can be listed, shown and extended with `hardware: {extends: fabric_hbm}`.
 
 ```bash
-noblewoods design --list
-noblewoods design --show fabric_hbm
+vlsr design --list
+vlsr design --show fabric_hbm
 ```
 
 **Physical constraints.** `--inspect` shows installed capacity, staging and scratch reservations, die-edge and bond placement, and the route from each memory controller to the consuming banks.
 
 ```bash
-noblewoods design examples/design/hbm_decode.yaml --inspect
+vlsr design examples/design/hbm_decode.yaml --inspect
 ```
 
 **Pretrained model workloads.** `workload.model` accepts a pinned model identifier or a local model configuration. The evaluator reads model metadata without loading weights.
 
 ```bash
-noblewoods design examples/design/qwen3_8b_decode.yaml --json-out qwen3.json
+vlsr design examples/design/qwen3_8b_decode.yaml --json-out qwen3.json
 ```
 
 **Memory organizations and placement.** Lateral HBM, direct-bonded DRAM, carrier HBM, board LPDDR5, SRAM meshes and stitched SRAM wafers use the same evaluator. `placement` assigns tensor classes to tiers in order of preference.
 
 ```bash
-noblewoods design examples/design/staged_hbm_decode.yaml
+vlsr design examples/design/staged_hbm_decode.yaml
 ```
 
 **Memory controllers and DRAM timing.** Controllers, pseudochannel striping and DRAM timing come from cited device parameters. `--memory-table` prints the memory derivation for one design.
 
 ```bash
-noblewoods design examples/design/hbm_decode.yaml --memory-table
+vlsr design examples/design/hbm_decode.yaml --memory-table
 ```
 
 **On-die tagged caches.** A tier with `kind: cache` intercepts the demand on its named next tier. Software placement cannot allocate tagged capacity.
 
 ```bash
-noblewoods design examples/design/on_die_tagged_cache.yaml --detail
+vlsr design examples/design/on_die_tagged_cache.yaml --detail
 ```
 
-**Rate-level hardware.** The `noblewoods.rates/1` format describes hardware by the rates it can deliver, from datasheets, and can be mixed with characterized fabric. See the [rate hardware format](RATE_HARDWARE.md).
+**Rate-level hardware.** The `vlsr.rates/1` format describes hardware by the rates it can deliver, from datasheets, and can be mixed with characterized fabric. See the [rate hardware format](RATE_HARDWARE.md).
 
 ```bash
-noblewoods design examples/design/rate_mixed_attention.yaml
+vlsr design examples/design/rate_mixed_attention.yaml
 ```
 
 **Clock domains and dispatch.** Independent clock groups run at their qualified ceilings. Host-launched work charges the declared launch path. Each clock-crossing FIFO is sized per direction: read lanes carry the smaller of the consumer's operand intake and the memory read rate, and write lanes the smaller of its result stream and the memory write rate. A vector unit's intake is a labelled datapath upper bound (its stated vector rate times source operands, element width and clock), not its mapped traffic.
 
 ```bash
-noblewoods design examples/design/clock_domains.yaml
-noblewoods design examples/design/host_dispatch.yaml
+vlsr design examples/design/clock_domains.yaml
+vlsr design examples/design/host_dispatch.yaml
 ```
 
 **Clock trees.** Chip and tile clock trees use one buffered H-tree builder with characterized Liberty buffers. On the two reference tiles the modeled delay, energy, leakage and skew are within 3.3% of SPICE.
 
 ```bash
-noblewoods design examples/design/clock_domains.yaml --json-out clock.json
+vlsr design examples/design/clock_domains.yaml --json-out clock.json
 ```
 
 **Floorplans.** Die floorplans place memory edges and macros and charge the on-die distribution they imply. `--floorplan-svg` draws the placement.
 
 ```bash
-noblewoods design examples/design/hbm_floorplan_decode.yaml --inspect --floorplan-svg floorplan.svg
+vlsr design examples/design/hbm_floorplan_decode.yaml --inspect --floorplan-svg floorplan.svg
 ```
 
 **Process nodes.** The 45 nm library is characterized from OpenRAM, OpenROAD and circuit-derived link models. Other nodes are labeled projections with their scaling assumptions.
 
 ```bash
-noblewoods design --catalog --json-out process-catalog.json
-noblewoods design examples/process/tight_pitch_14nm.yaml --quick-look --json-out quick-look.json
+vlsr design --catalog --json-out process-catalog.json
+vlsr design examples/process/tight_pitch_14nm.yaml --quick-look --json-out quick-look.json
 ```
 
 **Package and board networks.** Collectives run over named package, board and leaf/spine network levels.
 
 ```bash
-noblewoods design examples/design/package_network.yaml
+vlsr design examples/design/package_network.yaml
 ```
 
 **Layer pipelines.** Model layers can be split into stages on separate pools with charged hand-offs.
 
 ```bash
-noblewoods design examples/design/layer_pipeline_decode.yaml
+vlsr design examples/design/layer_pipeline_decode.yaml
 ```
 
 **Serving.** Serving graphs place prompt and generation stages, attention and feed-forward stages, or speculative stages on separately provisioned pools. Request mixes, latency targets and long contexts are supported. The request simulation and the analytic hand-off use one streaming model: a FIFO adapter that streams with the wire holds its endpoint for its message's wire time.
 
 ```bash
-noblewoods design examples/serving/prefill_decode.yaml
+vlsr design examples/serving/prefill_decode.yaml
 ```
 
 **Mixture-of-experts routing.** Expert inclusion probabilities or a joint top-k routing law drive per-rank expert traffic. See [expert routing](EXPERT_ROUTING.md).
 
 ```bash
-noblewoods design examples/serving/mixtral_experts.yaml
+vlsr design examples/serving/mixtral_experts.yaml
 ```
 
 **Training.** A `train` workload uses the same hardware tiers, compute units and physical ledger as inference. See [training](design/TRAINING.md).
 
 ```bash
-noblewoods design examples/design/transformer_training.yaml
+vlsr design examples/design/transformer_training.yaml
 ```
 
 **Thermal analysis.** A design that states `thermal.model: hotspot` gets HotSpot junction temperatures, temperature-adjusted static power and joint thermal qualification. Steady heat from compute and SRAM is placed on the array slots and SRAM banks each operation used. Repeated steady solves of one package reuse cached solves, within 0.01 C of an exact solve. The qualification budget is charged in projected solver seconds, so a mesh costs the same on any host and load. When a design's thermal check cannot run, its thermal record says unchecked and names the missing input, for example `package.die_temp_c` or `thermal.max_w_per_mm2`. See [HotSpot](backends/HOTSPOT.md).
 
 ```bash
-noblewoods design examples/design/power_delivery.yaml --json-out power.json
+vlsr design examples/design/power_delivery.yaml --json-out power.json
 ```
 
 **Estimate ranges.** Each design reports an optimistic estimate and realistic low and high cases that add first access, fill and drain, hand-off and dispatch time. Language-model examples report tokens/s. Kernel examples report kernel calls/s, and the power delivery example reports its supply grid result. See [estimate ranges](backends/ESTIMATE_RANGES.md).
 
 ```bash
-noblewoods design examples/design/hbm_decode.yaml --json-out range.json
+vlsr design examples/design/hbm_decode.yaml --json-out range.json
 ```
 
 **Marginal value.** `--marginal` reports how much each installed resource is worth at the captured plan, with the interval over which each gain holds. See [marginal value](backends/MARGINAL_VALUE.md).
 
 ```bash
-noblewoods design examples/design/marginal_switch.yaml --marginal --json-out marginal.json
+vlsr design examples/design/marginal_switch.yaml --marginal --json-out marginal.json
 ```
 
 **Sweeps.** A sweep file evaluates a design over a grid of edits.
 
 ```bash
-noblewoods sweep examples/sweeps/marginal_switch.yaml
+vlsr sweep examples/sweeps/marginal_switch.yaml
 ```
 
 **Mapping.** The design command searches AccelForge tile plans for supported operations and reports their service beside the analytical physical floor. See the [mapper documentation](backends/ACCELFORGE.md).
 
 ```bash
-noblewoods design examples/design/causal_attention.yaml
+vlsr design examples/design/causal_attention.yaml
 ```
 
-The same entry point is available from Python as `noblewoods.design.evaluate_config("decode.yaml")`.
+The same entry point is available from Python as `vlsr.design.evaluate_config("decode.yaml")`.
 
 ## Reference estimate ranges and fixed operation time
 
@@ -262,7 +262,7 @@ Fixed-time terms and available ranges use the same evaluator for every
 hardware declaration. The Mixtral timing subtotals cover the first local
 rank envelope. Its end-to-end rate is withheld when power inputs are incomplete.
 
-The same entry point is available as `noblewoods.design.evaluate_config("examples/design/hbm_decode_llama3b.yaml")`. Optional circuit reproduction requires ngspice; the design command uses the packaged model coefficients.
+The same entry point is available as `vlsr.design.evaluate_config("examples/design/hbm_decode_llama3b.yaml")`. Optional circuit reproduction requires ngspice; the design command uses the packaged model coefficients.
 
 ## Marginal value on HBM decode
 
@@ -271,7 +271,7 @@ The [fixed-clock HBM example](../examples/design/hbm_decode_marginal.yaml) sets
 thermal feasibility as unverified.
 
 ```sh
-noblewoods design examples/design/hbm_decode_marginal.yaml --offline --marginal --json-out marginal.json
+vlsr design examples/design/hbm_decode_marginal.yaml --offline --marginal --json-out marginal.json
 ```
 
 This example keeps the design's independent clock groups at their selected
@@ -316,7 +316,7 @@ and [hand-checkable SRAM example](../examples/design/README.md#a-hand-checkable-
 - Packaging and HBM4 configurations are exploratory. Their attachment geometry and inventory are trial values.
 - Serving latency comes from the modeled schedule. Arrival and queueing delay appear only when a request mix and `schedule.simulation` are given.
 - Some examples read model and tokenizer metadata from pinned Hugging Face revisions and need network access the first time. Use `--offline` after the metadata is cached.
-- Thermal analysis is on by default in 0.2.2. A physical design that states no thermal model gets HotSpot temperatures when HotSpot is installed (`third_party/hotspot/install.sh`). Without HotSpot it runs the power-density screen and reports its thermal status as unchecked, with the reason "thermal unchecked: HotSpot not installed (run third_party/hotspot/install.sh)". A design that states `thermal.model: hotspot` still requires HotSpot. Designs whose joint heat is not yet solved publish rates under an assumed JESD51 package boundary, labelled as such. `NOBLEWOODS_DEFAULT_THERMAL_MODEL=none` makes thermal analysis opt-in again. A stated `thermal.max_w_per_mm2` runs the power-density check, and the record names any input that check is missing.
+- Thermal analysis is on by default in 0.2.2. A physical design that states no thermal model gets HotSpot temperatures when HotSpot is installed (`third_party/hotspot/install.sh`). Without HotSpot it runs the power-density screen and reports its thermal status as unchecked, with the reason "thermal unchecked: HotSpot not installed (run third_party/hotspot/install.sh)". A design that states `thermal.model: hotspot` still requires HotSpot. Designs whose joint heat is not yet solved publish rates under an assumed JESD51 package boundary, labelled as such. `VLSR_DEFAULT_THERMAL_MODEL=none` makes thermal analysis opt-in again. A stated `thermal.max_w_per_mm2` runs the power-density check, and the record names any input that check is missing.
 - On the HotSpot path, a design within 5 C of a junction limit is solved on up to two finer meshes. If successive meshes differ by more than 1 C, or the finer solves exceed the solver budget, the design is reported unqualified instead of feasible. The budget is charged in projected solver seconds, not elapsed time, so every host and load reaches the same verdict.
 - Clock crossings are sized from the mapped operand traffic. A FIFO stream overlaps a consumer that pipelines on it and is charged in sequence otherwise, so a narrow crossing can lengthen the step.
 - The README tables are regenerated for 0.2.2. Compare them with earlier tables with care: thermal analysis, clock-domain crossings and memory-request crossings changed in this release.
@@ -328,4 +328,4 @@ and [hand-checkable SRAM example](../examples/design/README.md#a-hand-checkable-
 - `examples/design/qwen3_8b_prefill.yaml` and `examples/design/hbm_mapping_decode.yaml` take several minutes each to evaluate (4.5 to 7.5 minutes in our runs).
 - Optional circuit reproduction needs ngspice. Optional backends (HotSpot, FasterCap, Ramulator, AccelForge) need their own installations. The design command uses the packaged coefficients otherwise.
 
-Noble Woods is released under the MIT License. See [LICENSE](../LICENSE) and [third-party notices](../THIRD_PARTY_NOTICES).
+VLSR is released under the MIT License. See [LICENSE](../LICENSE) and [third-party notices](../THIRD_PARTY_NOTICES).

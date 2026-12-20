@@ -1,6 +1,6 @@
 # A100 32k decode miss: diagnosis (Qwen3.5-2B, vLLM 0.35, CUDA graphs, one A100 80GB PCIe)
 
-**Verdict.** Noble Woods does not undercount bytes at 32k. It counts *more* bytes than a fused decode moves (40.8 GB
+**Verdict.** VLSR does not undercount bytes at 32k. It counts *more* bytes than a fused decode moves (40.8 GB
 against 32.0 GB at batch 64, the extra being the recurrent state read and written once per unfused op), and it
 streams them at the preset's achievable 1,748 GB/s. The measured GPU, by the same byte count, moved them at
 367-529 GB/s at batch 16-64 (19-27 % of the card's 1,935 GB/s peak), against 811-993 GB/s at 4k. The miss is
@@ -64,7 +64,7 @@ At batch 1 the ratio (1.9-2.0) is the same at 4k and 32k: the per-kernel floor (
 So in this measurement each extra 32k-token KV byte costs about 5.5x what HBM bandwidth allows (1,748 / 318), and
 aggregate throughput is flat from batch 16 to 64 (781 -> 734 tok/s): the measured system is not HBM-bound at 32k.
 
-## 2. Noble Woods' own breakdown for the same points
+## 2. VLSR' own breakdown for the same points
 
 Verification run with `detail=True`, the same design as `predict/predict_a100.py` graph mode
 (`nvidia_a100_sxm4_80gb`, `exclude_terms: [launch]`, bf16). Tokens/s match the stored predictions exactly
@@ -83,12 +83,12 @@ Verification run with `detail=True`, the same design as `predict/predict_a100.py
 * **Recurrent state is over-counted, not under-counted**: 9.66 GB against 2.50 GB at b64, because the IR prices
   `state_decay`, `state_update`, `state_store` (2.42 GB each) and `readout`, `kv_mem` (1.21 GB each) as separate
   HBM-resident ops, where a fused recurrent decode kernel reads and writes the state once. At batch 1 the state
-  (18.9 MB) is resident on chip and costs no HBM bytes. Fixing this would make Noble Woods *faster* at batch 64
+  (18.9 MB) is resident on chip and costs no HBM bytes. Fixing this would make VLSR *faster* at batch 64
   (about 4 ms less) and widen the 32k gap, so it is not the cause; it is recorded as an open modelling question
   (it also inflates the 4k b64 prediction, which nevertheless lands 8 % above the measurement).
 * Weights + activations 3.7-4.7 GB against 3.76 GB of weights: consistent.
 
-So Noble Woods' byte accounting is right or high at every point, and its time is its bytes at the preset bandwidth.
+So VLSR' byte accounting is right or high at every point, and its time is its bytes at the preset bandwidth.
 
 ## 3. What the measurement actually times (prod_bench.py, lines 112-119)
 
@@ -124,7 +124,7 @@ unverified until that is checked.
 
 | candidate | evidence | status |
 |---|---|---|
-| Noble Woods miscounts bytes | hand count 32.0 GB, NW 40.8 GB at b64 (KV within 2.4 %, state 3.9x high) | **ruled out** as the cause (wrong direction) |
+| VLSR miscounts bytes | hand count 32.0 GB, NW 40.8 GB at b64 (KV within 2.4 %, state 3.9x high) | **ruled out** as the cause (wrong direction) |
 | SXM preset on a PCIe card | 2,039 vs 1,935 GB/s | real, **5 %** of a 2.2-3.4x gap |
 | KV capacity / preemption | vLLM reported 162 concurrent 32k requests | ruled out (by the run) |
 | measurement = mixed prefill/decode difference | decode is 11-12 % of the run at 32k; no step-level timing recorded | **open**, cannot be excluded from the data |
@@ -142,7 +142,7 @@ One A100 80GB **PCIe** (record `nvidia-smi -q` product name, memory clock, power
 1. **Steady decode with no prefill in the window.** Prefill all B requests first (e.g. generate 1 token), then time
    only steps whose scheduled batch is B decode tokens and zero prefill tokens: per-step wall time from vLLM's
    scheduler/iteration stats or an nsys timeline (`nsys profile --trace=cuda,nvtx`), median over >= 32 steps. If
-   this step time is close to Noble Woods' 8.3 / 24.3 ms (plus about 1.4 ms of per-kernel floor), the miss was the
+   this step time is close to VLSR' 8.3 / 24.3 ms (plus about 1.4 ms of per-kernel floor), the miss was the
    benchmark; fix prod_bench (measure TPOT over the all-decode window) and rerun the comparison.
 2. **Per-kernel time and DRAM bytes in those steps** (Nsight Compute on one replayed decode step, or nsys with
    CUDA-graph node tracing): for the attention kernel, the recurrent-state kernel, the MLP GEMMs and the LM head,
@@ -156,8 +156,8 @@ One A100 80GB **PCIe** (record `nvidia-smi -q` product name, memory clock, power
 4. **Clocks and power** during the decode window: `nvidia-smi --query-gpu=clocks.sm,clocks.mem,power.draw,
    clocks_throttle_reasons.active --format=csv -lms 100`, and NVML energy for the one GPU index used only.
 
-Decision rule: if (1) lands within 15 % of Noble Woods plus the per-kernel floor, the model stands and the
-benchmark is fixed. If (1) reproduces about 87 ms at b64, then (2) names the kernel; Noble Woods should then model
+Decision rule: if (1) lands within 15 % of VLSR plus the per-kernel floor, the model stands and the
+benchmark is fixed. If (1) reproduces about 87 ms at b64, then (2) names the kernel; VLSR should then model
 that kernel's achieved bandwidth from its measured DRAM throughput (a sourced per-kernel efficiency for
 long-sequence decode attention with its stated parallelism), not a fudge factor on the whole step.
 

@@ -3,10 +3,10 @@ from math import fsum
 
 import pytest
 
-from noblewoods.evaluate import _Kernel, _kernel_terms, unordered_completion_gaps
-from noblewoods.mappers.base import LevelTraffic
-from noblewoods.memory_completion import completion, memory_paths
-from noblewoods.spec import HardwareSpec, MemoryLevel
+from vlsr.evaluate import _Kernel, _kernel_terms, unordered_completion_gaps
+from vlsr.mappers.base import LevelTraffic
+from vlsr.memory_completion import completion, memory_paths
+from vlsr.spec import HardwareSpec, MemoryLevel
 
 COMPUTE_S = 2e-7
 PANEL_GAPS = {"mapper without ordered panel boundaries: operand beat readiness",

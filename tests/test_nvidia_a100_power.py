@@ -2,7 +2,7 @@
 
 import pytest
 
-from noblewoods.run import load_hw
+from vlsr.run import load_hw
 
 
 def test_module_power_envelope():

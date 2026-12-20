@@ -13,7 +13,7 @@ for p in (ROOT, ROOT / "tests"):
 
 from test_evaluate_helpers import TOY, attention_decode, gemm, toy_hw, wl_of  # noqa: E402
 
-from noblewoods.evaluate import evaluate, set_path  # noqa: E402
+from vlsr.evaluate import evaluate, set_path  # noqa: E402
 
 
 def rel(a, b):
@@ -79,7 +79,7 @@ class TestF3StalledMapperCycles(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        from noblewoods.mappers import MappingResult, declared_traffic, register_mapper
+        from vlsr.mappers import MappingResult, declared_traffic, register_mapper
 
         class Stalled:
             name = "stalled_f3_test"
@@ -116,7 +116,7 @@ class TestF5UnfusedOverlapRule(unittest.TestCase):
     def test_unfused_softmax_uses_the_softmax_rule(self):
         import copy
 
-        from noblewoods.spec import hardware_from_dict
+        from vlsr.spec import hardware_from_dict
         d = copy.deepcopy(TOY)
         d["fusion"] = {"patterns": ["none"], "overlap": {"attention": True, "softmax": False, "norm": True},
                        "launch_overhead_us": {"attention": 50.0}}
@@ -132,7 +132,7 @@ class TestF5UnfusedOverlapRule(unittest.TestCase):
     def test_a_missing_rule_is_named(self):
         import copy
 
-        from noblewoods.spec import hardware_from_dict
+        from vlsr.spec import hardware_from_dict
         d = copy.deepcopy(TOY)
         d["fusion"] = {"patterns": ["none"], "overlap": {"attention": True}}
         r = evaluate(hardware_from_dict(d), wl_of(attention_decode(256)))
@@ -144,7 +144,7 @@ class TestSmallerTimeFindings(unittest.TestCase):
     kernel-side fixed times slow with a uniform thermal throttle."""
 
     def test_staging_copy_follows_gather_reuse(self):
-        from noblewoods.ir import Access, Op, Tensor
+        from vlsr.ir import Access, Op, Tensor
         hw = set_path(set_path(set_path(toy_hw(), "memory.dram.access_granularity_bytes", 32),
                                "memory.dram.gather_reuse_level", "sram"), "memory.dram.staged_through", ["sram"])
         tab = Tensor("table", "embedding_table", 50_000, "bf16")
@@ -157,7 +157,7 @@ class TestSmallerTimeFindings(unittest.TestCase):
         self.assertEqual(r.bytes_by_level["sram"], 2 * 50_000 + 1000 * 128)
 
     def test_layer_experts_ignores_attention(self):
-        from noblewoods.ir import Access, Op, Tensor
+        from vlsr.ir import Access, Op, Tensor
         exp = gemm("experts", 4, 256, 256, layer=0)
         exp = Op(exp.name, exp.kind, exp.phase, exp.flops * 8, exp.compute_fmt, exp.accesses, m=4, n=256, k=256,
                  count=8, layer=0)
@@ -195,7 +195,7 @@ class TestHostDeviceOverlap(unittest.TestCase):
         hw = set_path(toy_hw(), "compute.vpu.launch_overhead_us", host_us)
         ops = []
         for i in range(n):
-            from noblewoods.ir import Access, Op, Tensor
+            from vlsr.ir import Access, Op, Tensor
             x = Tensor(f"x{i}", "activation", 64, "bf16", False)
             y = Tensor(f"y{i}", "activation", 64, "bf16", False)
             ops.append(Op(f"e{i}", "vector", "decode", 32.0, "bf16", (Access(x, 64), Access(y, 0.0, 64)),

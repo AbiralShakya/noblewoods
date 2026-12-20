@@ -3,10 +3,10 @@ from pathlib import Path
 
 import pytest
 
-from noblewoods.ir import Parallelism, Scenario
-from noblewoods.layer_pipeline import PipelineSpec, compile_stages
-from noblewoods.mappers.base import EvaluationError
-from noblewoods.run import ModelSource
+from vlsr.ir import Parallelism, Scenario
+from vlsr.layer_pipeline import PipelineSpec, compile_stages
+from vlsr.mappers.base import EvaluationError
+from vlsr.run import ModelSource
 from workloads.builders import BuildOptions, build_workload
 from workloads.hf import load_config
 from workloads.ngram_hash import _bucket, _multiply, _tokens_in_segment, _xor, hash_work
@@ -104,9 +104,9 @@ def test_serving_hash_reads_current_token_ids_and_feeds_gather_addresses(phase):
 def test_serving_hash_prices_on_exact_routed_integer_lanes():
     from dataclasses import replace
 
-    from noblewoods.evaluate import evaluate
-    from noblewoods.ir import Workload
-    from noblewoods.spec import hardware_from_dict
+    from vlsr.evaluate import evaluate
+    from vlsr.ir import Workload
+    from vlsr.spec import hardware_from_dict
     from test_rate_hardware import _rates
     from test_routed_compute import _lanes
 

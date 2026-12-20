@@ -117,12 +117,12 @@ def check_packaged_inputs(source, archive_root, resource_root, resources):
 
 
 def check_release_distribution(archive_root, source, resource_root, resources, distribution):
-    if os.environ.get("NOBLEWOODS_RELEASE_BUILD") != "1":
+    if os.environ.get("VLSR_RELEASE_BUILD") != "1":
         return
     table = resource_root / W64_TEMPERATURE_TABLE
     if not table.is_file():
         raise FileNotFoundError(f"Required release characterization missing: {W64_TEMPERATURE_TABLE}")
-    if sha256(table.read_bytes()).hexdigest() != os.environ.get("NOBLEWOODS_RELEASE_SRAM_SHA256"):
+    if sha256(table.read_bytes()).hexdigest() != os.environ.get("VLSR_RELEASE_SRAM_SHA256"):
         raise RuntimeError(f"Release characterization differs from the approved payload: {W64_TEMPERATURE_TABLE}")
     evidence = (source / "tools/numeric_provenance_evidence.json").read_bytes()
     if sha256(evidence).hexdigest().encode("ascii") != APPROVED_NUMERIC_EVIDENCE_SHA256:
@@ -156,7 +156,7 @@ class BuildPy(build_py):
         super().run()
         if self.editable_mode:
             return
-        resource_root = Path(self.build_lib) / "noblewoods" / "_data"
+        resource_root = Path(self.build_lib) / "vlsr" / "_data"
         for path in W64_CHARACTERIZATION:
             (resource_root / path).unlink(missing_ok=True)
         for path in self.resource_files():
@@ -174,14 +174,14 @@ class BdistWheel(bdist_wheel):
         if self.relative:
             install = self.get_finalized_command("install")
             archive_root /= self._ensure_relative(install.install_base)
-        resource_root = archive_root / "noblewoods" / "_data"
+        resource_root = archive_root / "vlsr" / "_data"
         for path in W64_CHARACTERIZATION:
             target = resource_root / path
             target.unlink(missing_ok=True)
             if path.is_file():
                 target.parent.mkdir(parents=True, exist_ok=True)
                 copy2(path, target)
-        if os.environ.get("NOBLEWOODS_RELEASE_BUILD") == "1":
+        if os.environ.get("VLSR_RELEASE_BUILD") == "1":
             resources = self.get_finalized_command("build_py").resource_files()
             check_release_distribution(
                 archive_root, Path(__file__).resolve().parent, resource_root, resources, "wheel",
@@ -194,7 +194,7 @@ class Sdist(sdist):
         for path in W64_CHARACTERIZATION:
             (stage / path).unlink(missing_ok=True)
         super().make_release_tree(base_dir, files)
-        if os.environ.get("NOBLEWOODS_RELEASE_BUILD") == "1":
+        if os.environ.get("VLSR_RELEASE_BUILD") == "1":
             resources = self.get_finalized_command("build_py").resource_files()
             check_release_distribution(stage, Path(__file__).resolve().parent, stage, resources, "sdist")
 

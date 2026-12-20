@@ -9,11 +9,11 @@ import pytest
 from model_fixtures import integration_mapper
 from thermal_boundary import assert_assumed_boundary
 
-from noblewoods.clock_domains import COMPONENT_PREFIX
-from noblewoods.design import evaluate_config
-from noblewoods.serving_thermal import ISOLATED_ENERGY_BASIS
-from noblewoods.ir import Access, Op, Tensor, Workload
-from noblewoods.run import load_hw, save_workload
+from vlsr.clock_domains import COMPONENT_PREFIX
+from vlsr.design import evaluate_config
+from vlsr.serving_thermal import ISOLATED_ENERGY_BASIS
+from vlsr.ir import Access, Op, Tensor, Workload
+from vlsr.run import load_hw, save_workload
 from priced_inputs import bonded_dram_assertion, priced, standby_assertion
 
 
@@ -112,7 +112,7 @@ def link():
 
 def assert_published_boundary(result):
     """Joint schedule heat is unsolved, so the rates publish under the stated JESD51 package boundary."""
-    from noblewoods.serving_thermal import ASSUMED_BOUNDARY
+    from vlsr.serving_thermal import ASSUMED_BOUNDARY
 
     stage_thermals = _stage_thermals(result)
     records = [result["thermal"]] + ([result["simulation"]["joint_thermal"]] if result.get("simulation") else [])
@@ -177,7 +177,7 @@ def _adapter_service(adapter, payload, *, receive=False, service_factor=1.0):
 @pytest.mark.parametrize("external_clock", [0.4, 0.5])
 @pytest.mark.usefixtures("isolated_thermal")
 def test_serving_adapter_reports_priced_handoff_evidence_and_sensitivity(model, tmp_path, capsys, external_clock):
-    from noblewoods.cli import main
+    from vlsr.cli import main
 
     prefill = stage(model, "prepare", "west", "prefill")
     decode = stage(model, "generate", "east", "decode")
@@ -442,7 +442,7 @@ def test_chunked_cohort_hands_off_only_continuing_prefixes(model):
 
 @pytest.mark.parametrize("overlap", [True, False])
 def test_public_saturation_matches_width_one_kv_admission(model, tmp_path, capsys, overlap, integration_mapper):
-    from noblewoods.cli import main
+    from vlsr.cli import main
 
     cfg = _width_one_handoff(model, pool_hardware=_sram_hardware)
     cfg["options"] = {"mapper": integration_mapper}
@@ -519,8 +519,8 @@ def test_public_saturation_matches_width_one_kv_admission(model, tmp_path, capsy
 
 @pytest.mark.parametrize("evidence", ["sram", "estimated-dram", "missing-dram-evidence"])
 def test_kv_handoff_charges_endpoint_copies_and_matches_graph_denominators(model, evidence, capsys, monkeypatch):
-    from noblewoods import serving
-    from noblewoods.cli import _print_serving_result
+    from vlsr import serving
+    from vlsr.cli import _print_serving_result
 
     ledgers = {}
     record = serving.copy_energy_parts
@@ -590,7 +590,7 @@ def test_kv_handoff_charges_endpoint_copies_and_matches_graph_denominators(model
         assert "tokens/s (output tokens) | energy unavailable" in capsys.readouterr().out
         return
     if evidence == "estimated-dram":
-        from noblewoods.dram_timing import controller_burst_bytes
+        from vlsr.dram_timing import controller_burst_bytes
 
         # The labeled DRAM current estimates price each copy from its own components. The array charge is
         # column energy per bit plus one page open per opened row. Background current is excluded from both:
@@ -768,8 +768,8 @@ def test_layer_pipeline_checks_unique_directions_and_prices_each_boundary(model)
 def test_split_speculative_round_sends_logits_at_the_emitted_score_precision(model, capsys, monkeypatch):
     from dataclasses import replace
 
-    from noblewoods import serving
-    from noblewoods.cli import _print_serving_result
+    from vlsr import serving
+    from vlsr.cli import _print_serving_result
 
     draft, target = stage(model, "proposal", "west", "decode"), stage(model, "verify", "east", "decode")
     draft["workload"]["build"] = {"score_fmt": "fp32"}
@@ -890,7 +890,7 @@ def test_split_speculative_round_sends_logits_at_the_emitted_score_precision(mod
 
 
 def test_speculative_mapping_selects_original_and_scheduled_call_names(model):
-    from noblewoods.mappers.accelforge import accelforge_available
+    from vlsr.mappers.accelforge import accelforge_available
 
     if not accelforge_available():
         pytest.skip("pinned AccelForge is unavailable")
@@ -981,8 +981,8 @@ def test_split_speculative_branches_keep_the_same_kv_home(model):
 
 
 def test_assumed_repeated_thermal_keeps_scheduler_metrics():
-    from noblewoods.serving_simulation import label_assumed_thermal_boundary
-    from noblewoods.serving_thermal import ASSUMED_STATUS, ISOLATED_ENERGY_BASIS, REQUEST_ENERGY_GAP, unqualified
+    from vlsr.serving_simulation import label_assumed_thermal_boundary
+    from vlsr.serving_thermal import ASSUMED_STATUS, ISOLATED_ENERGY_BASIS, REQUEST_ENERGY_GAP, unqualified
 
     no_assembly = unqualified("The serving assembly is not solved jointly.",
                               request_energy_unavailable_reason=REQUEST_ENERGY_GAP)
@@ -1004,8 +1004,8 @@ def test_assumed_repeated_thermal_keeps_scheduler_metrics():
 
 
 def test_fixed_decode_shape_and_single_output_slo(tmp_path, compact_package_mesh, capsys):
-    from noblewoods.cli import _print_serving_result
-    from noblewoods.serving_thermal import REQUEST_ENERGY_GAP
+    from vlsr.cli import _print_serving_result
+    from vlsr.serving_thermal import REQUEST_ENERGY_GAP
 
     path = tmp_path / "projection.json"
     weight = Tensor("w", "weight", 128, "bf16")
@@ -1042,7 +1042,7 @@ def test_fixed_decode_shape_and_single_output_slo(tmp_path, compact_package_mesh
     # which rests on the one solved stage package. Request energy is the sum of isolated call energies at their
     # steady operating points, which is the boundary's schedule condition, so tokens/J selection is published.
     from thermal_boundary import assert_assumed_boundary
-    from noblewoods.serving_thermal import ISOLATED_ENERGY_BASIS
+    from vlsr.serving_thermal import ISOLATED_ENERGY_BASIS
 
     joint = simulation["joint_thermal"]
     assert stage_row["constraints"]["thermal"]["status"] == "within modeled junction limit"
@@ -1202,7 +1202,7 @@ def test_queue_cost_prices_estimated_lpddr_array_energy(tmp_path):
 
 
 def test_shared_prefill_decode_and_simulated_shapes_use_one_cache_and_checkpoint(model, monkeypatch):
-    from noblewoods import serving
+    from vlsr import serving
 
     prep, decode = stage(model, "start", "pair", "prefill"), stage(model, "step", "pair", "decode")
     for row in (prep, decode):
@@ -1292,7 +1292,7 @@ def test_shared_pool_retains_the_decode_rotary_slice(model):
 
 
 def test_shared_address_map_deduplicates_a_checkpoint_and_checks_bank_capacity(tmp_path):
-    from noblewoods.ir import VectorAccess
+    from vlsr.ir import VectorAccess
 
     extent = 40 * 1024
     backing = Tensor("coefficients", "weight", extent, "bf16")
@@ -1425,7 +1425,7 @@ def test_distinct_mixed_models_price_shared_pool_spill_and_refuse_conflicting_ca
 def test_arrival_distribution_aggregates_nominal_work_and_withholds_slo(model, tmp_path, capsys, request):
     from random import Random
 
-    from noblewoods.cli import main
+    from vlsr.cli import main
     from test_evaluate_helpers import TOY
 
     decode = stage(model, "step", "pool", "decode")
@@ -1551,7 +1551,7 @@ def test_arrival_distribution_aggregates_nominal_work_and_withholds_slo(model, t
 
 
 def test_exogenous_cohorts_reconcile_batch_and_request_units(model, tmp_path, capsys):
-    from noblewoods.cli import main
+    from vlsr.cli import main
 
     prefill = stage(model, "prepare", "front", "prefill")
     decode = stage(model, "advance", "back", "decode")
@@ -1678,7 +1678,7 @@ def test_finished_rows_at_position_limit_use_legal_dummy_slots(model, batching):
     # Repeated arrival and idle heat publishes the scheduler result under the stated JESD51 package boundary.
     # Thermal is excluded here, so no stage package is solved and the record claims no junction margin.
     from thermal_boundary import assert_assumed_boundary
-    from noblewoods.serving_thermal import ISOLATED_ENERGY_BASIS
+    from vlsr.serving_thermal import ISOLATED_ENERGY_BASIS
 
     simulation = result["simulation"]
     stage_thermals = [row["constraints"]["thermal"] for row in result["stages"]]
@@ -1712,7 +1712,7 @@ def test_finished_rows_at_position_limit_use_legal_dummy_slots(model, batching):
 
 
 def test_serving_power_throttle_names_the_profile_and_effective_clock(model, tmp_path, capsys):
-    from noblewoods.cli import main
+    from vlsr.cli import main
 
     path = Path(model)
     path.write_text(json.dumps({**json.loads(path.read_text()), "num_hidden_layers": 1, "vocab_size": 128}))
@@ -1749,7 +1749,7 @@ def test_serving_power_throttle_names_the_profile_and_effective_clock(model, tmp
 
 
 def test_refused_chunked_service_suppresses_latency_in_json_and_console(model, tmp_path, capsys):
-    from noblewoods.cli import main
+    from vlsr.cli import main
 
     cfg = _width_one_handoff(model)
     for pool in cfg["pools"].values():
@@ -2022,7 +2022,7 @@ def test_simulation_charges_installed_idle_pool_without_admitting_its_route(mode
 
 @pytest.mark.parametrize("policy", [[], {}, False, "other"])
 def test_serving_policy_type_reports_its_field(model, tmp_path, capsys, policy):
-    from noblewoods.cli import main
+    from vlsr.cli import main
 
     cfg = _width_one_handoff(model)
     cfg["schedule"]["policy"] = policy
@@ -2030,12 +2030,12 @@ def test_serving_policy_type_reports_its_field(model, tmp_path, capsys, policy):
     path.write_text(json.dumps(cfg))
     assert main(["design", str(path)]) == 2
     error = capsys.readouterr().err.strip().splitlines()
-    assert error == ["noblewoods design: error: schedule.policy must be sequential, pipeline, "
+    assert error == ["vlsr design: error: schedule.policy must be sequential, pipeline, "
                      "layer_pipeline, mixed or speculative"]
 
 
 def test_exact_sum_reports_physical_cohort_and_width_one_request(model, tmp_path, capsys):
-    from noblewoods.cli import main
+    from vlsr.cli import main
 
     cfg = _width_one_handoff(model, pool_hardware=_sram_hardware)
     for row in cfg["stages"]:
@@ -2077,9 +2077,9 @@ def test_exact_sum_reports_physical_cohort_and_width_one_request(model, tmp_path
     ("kernel", "no per-kernel power breakdown"),
 ])
 def test_split_pool_power_checks_the_transport_boundary(model, tmp_path, capsys, scope, diagnostic):
-    from noblewoods.cli import main
-    from noblewoods.run import load_hw
-    from noblewoods.serving_transport import installed_idle_board_watts
+    from vlsr.cli import main
+    from vlsr.run import load_hw
+    from vlsr.serving_transport import installed_idle_board_watts
 
     path = Path(model)
     path.write_text(json.dumps({**json.loads(path.read_text()), "max_position_embeddings": 256, "vocab_size": 96}))
@@ -2127,8 +2127,8 @@ def test_split_pool_power_checks_the_transport_boundary(model, tmp_path, capsys,
 
 
 def test_streamed_scalar_handoff_checks_coincident_board_power(model, tmp_path, capsys):
-    from noblewoods.cli import main
-    from noblewoods.fixed_plan import capture_product
+    from vlsr.cli import main
+    from vlsr.fixed_plan import capture_product
 
     model_path = Path(model)
     model_path.write_text(json.dumps({**json.loads(model_path.read_text()),
@@ -2425,7 +2425,7 @@ def test_streamed_scalar_handoff_checks_coincident_board_power(model, tmp_path, 
 
 
 def test_scalar_and_one_class_width_two_use_the_same_batch_and_arrival_units(model, tmp_path, capsys):
-    from noblewoods.cli import main
+    from vlsr.cli import main
 
     cfg = _width_one_handoff(model, pool_hardware=_sram_hardware)
     cfg["schedule"].pop("simulation")
@@ -2469,7 +2469,7 @@ def test_scalar_and_one_class_width_two_use_the_same_batch_and_arrival_units(mod
 
 
 def test_serving_pool_crossings_keep_their_upper_bound(model, tmp_path, capsys):
-    from noblewoods.cli import main
+    from vlsr.cli import main
     from test_expert_routing import _assert_run_time_upper_bound
 
     config = {"pools": {"west": {"hardware": hardware()}}, "stages": [stage(model, "generate", "west", "decode")],

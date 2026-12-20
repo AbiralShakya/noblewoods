@@ -10,11 +10,11 @@ import json
 from hashlib import sha256
 from pathlib import Path
 
-from noblewoods.backends.sram_bindings import (
+from vlsr.backends.sram_bindings import (
     ROOT, SimulatorBindings, _compiler_nodes, access_measurement_program, idle_control_names, idle_control_program,
     namespace_program, pulse_measurements,
 )
-from noblewoods.backends.sram_extraction import (
+from vlsr.backends.sram_extraction import (
     NGSPICE_LAUNCHER_SHA256, NGSPICE_LIBRARIES_SHA256, NGSPICE_SHA256, NGSPICE_STARTUP_SHA256, NOMINAL_MODELS_SHA256,
 )
 
@@ -294,7 +294,7 @@ def reuse_validated_routed_records(monkeypatch):
     the bytes of every file in the routed bundle directory, so any change to the record, manifest or evidence
     runs the production validator again. Failures are never reused.
     """
-    from noblewoods import thermal_characterization
+    from vlsr import thermal_characterization
 
     validate = thermal_characterization.hot_sram_record
     accepted = {}

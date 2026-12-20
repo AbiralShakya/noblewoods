@@ -8,12 +8,12 @@ from shutil import which
 import pytest
 import yaml
 
-from noblewoods.backends import hotspot
-from noblewoods.backends.builtin import resolve_stack_path
-from noblewoods.cli import main
-from noblewoods.design import _hardware
-from noblewoods.fabric import compile_fabric
-from noblewoods.floorplan_export import generate_floorplan
+from vlsr.backends import hotspot
+from vlsr.backends.builtin import resolve_stack_path
+from vlsr.cli import main
+from vlsr.design import _hardware
+from vlsr.fabric import compile_fabric
+from vlsr.floorplan_export import generate_floorplan
 
 pytestmark = pytest.mark.usefixtures("hotspot_default")
 
@@ -321,7 +321,7 @@ def _fullstack_reference(tmp_path, capsys, *, junction, qualified=False):
         assert simulation["service_energy_j"] is None and simulation["output_tokens_per_j"] is None
     assert simulation["output_tokens_per_s"] == pytest.approx(
         simulation["emitted_output_tokens"] / simulation["measurement_s"])
-    from noblewoods.cli import _format_quantity
+    from vlsr.cli import _format_quantity
 
     assert "Thermal boundary [assumed]" in console.out
     if junction:
@@ -340,7 +340,7 @@ def _fullstack_reference(tmp_path, capsys, *, junction, qualified=False):
 
 def test_fullstack_reference(tmp_path, capsys):
     junction = hotspot.available()
-    haystack = which(os.getenv("NOBLEWOODS_HAYSTACK", "haystack"))
+    haystack = which(os.getenv("VLSR_HAYSTACK", "haystack"))
     qualified = os.getenv("NW_FULLSTACK_QUALIFY") == "1" or bool(junction and haystack)
     if qualified:
         assert junction, "Qualification requires the manifest-checked HotSpot binary"

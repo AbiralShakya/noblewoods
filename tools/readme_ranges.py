@@ -25,7 +25,7 @@ DELIVERY = ("Worst grid drop (mV)", "DC drop check (mV)", "DC drop limit (mV)", 
 
 def op_graph(path):
     """Return the op graph an example runs, or None when its workload is a language model."""
-    from noblewoods.spec import load_yaml
+    from vlsr.spec import load_yaml
 
     data = load_yaml(ROOT / path)
     workloads = [data.get("workload"), *(stage.get("workload") for stage in data.get("stages") or ())]
@@ -102,8 +102,8 @@ def _delivery_cells(delivery):
 
 
 def cells(path, headers):
-    from noblewoods.design import evaluate_config
-    from noblewoods.spec import load_yaml
+    from vlsr.design import evaluate_config
+    from vlsr.spec import load_yaml
 
     kind = table_kind(headers)
     graph = op_graph(path)

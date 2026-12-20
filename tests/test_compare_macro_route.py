@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from noblewoods.backends import openroad
-from noblewoods.backends.mesh_assembly import compose
+from vlsr.backends import openroad
+from vlsr.backends.mesh_assembly import compose
 
 SPEC = importlib.util.spec_from_file_location(
     "compare_macro_route", Path(__file__).resolve().parents[1] / "physical/openroad/gemmini/compare_macro_route.py")

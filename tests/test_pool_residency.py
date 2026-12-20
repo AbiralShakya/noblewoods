@@ -2,11 +2,11 @@ from dataclasses import replace
 
 import pytest
 
-from noblewoods.design import _constraints
-from noblewoods.evaluate import evaluate
-from noblewoods.ir import Access, Op, Tensor
-from noblewoods.mappers import CapacityError
-from noblewoods.pool_residency import plan_pool_residence
+from vlsr.design import _constraints
+from vlsr.evaluate import evaluate
+from vlsr.ir import Access, Op, Tensor
+from vlsr.mappers import CapacityError
+from vlsr.pool_residency import plan_pool_residence
 from test_evaluate_helpers import toy_hw, wl_of
 
 
@@ -57,9 +57,9 @@ def test_binding_stage_workspace_precedes_flexible_peer_data():
 
 
 def test_speculative_outputs_keep_their_source_placement_rules_and_pins():
-    from noblewoods.evaluate import plan_residency
-    from noblewoods.pipeline import _proposal_outputs, compose_pipeline
-    from noblewoods.placement import prepare_placement
+    from vlsr.evaluate import plan_residency
+    from vlsr.pipeline import _proposal_outputs, compose_pipeline
+    from vlsr.placement import prepare_placement
 
     logits = Tensor("buf.logits", "activation", 32, "fp32")
     token = Tensor("buf.sampled_token", "activation", 4, "int32")

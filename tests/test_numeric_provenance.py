@@ -63,42 +63,42 @@ def record(site, classification, **fields):
 def test_rejects_repinned_noninput_numpy_payloads(tmp_path):
     build = tmp_path / "wheel"
     evidence = tmp_path / "source"
-    write(build, "noblewoods/coefficients.yaml", "rate: 19\n")
+    write(build, "vlsr/coefficients.yaml", "rate: 19\n")
     ledger(evidence)
     dispositions = {}
     payloads = (("gain.npy", np.save), ("array.bin", np.save), ("archive.bin", np.savez))
     for name, save in payloads:
-        path = build / "noblewoods" / name
+        path = build / "vlsr" / name
         with path.open("wb") as stream:
             save(stream, np.array([19]))
-        dispositions[f"noblewoods/{name}"] = {
+        dispositions[f"vlsr/{name}"] = {
             "use": "Documentation only",
             "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
         }
-    archive = build / "noblewoods" / "archive.lib"
+    archive = build / "vlsr" / "archive.lib"
     with ZipFile(archive, "w"):
         pass
-    dispositions["noblewoods/archive.lib"] = {
+    dispositions["vlsr/archive.lib"] = {
         "use": "Documentation only",
         "sha256": hashlib.sha256(archive.read_bytes()).hexdigest(),
     }
-    prefixed = write(build, "noblewoods/prefixed.lib", "Documentation heading\n")
+    prefixed = write(build, "vlsr/prefixed.lib", "Documentation heading\n")
     with ZipFile(prefixed, "a") as stream:
         stream.writestr("coefficients.yaml", "rate: 19\n")
-    dispositions["noblewoods/prefixed.lib"] = {
+    dispositions["vlsr/prefixed.lib"] = {
         "use": "Documentation only",
         "sha256": hashlib.sha256(prefixed.read_bytes()).hexdigest(),
     }
-    readme = write(build, "noblewoods/README.txt", "Package documentation")
-    dispositions["noblewoods/README.txt"] = {
+    readme = write(build, "vlsr/README.txt", "Package documentation")
+    dispositions["vlsr/README.txt"] = {
         "use": "Documentation only",
         "sha256": hashlib.sha256(readme.read_bytes()).hexdigest(),
     }
     index = write(evidence, TRUST, json.dumps({"noninputs": dispositions}))
     findings = dict(check(build, evidence, approved_evidence=hashlib.sha256(index.read_bytes()).hexdigest()))
     assert findings == {
-        "noblewoods/coefficients.yaml:1 /document/0/rate": "missing numeric provenance",
-        **{f"noblewoods/{name}": "cannot inspect build input: NumPy or ZIP payload needs numeric "
+        "vlsr/coefficients.yaml:1 /document/0/rate": "missing numeric provenance",
+        **{f"vlsr/{name}": "cannot inspect build input: NumPy or ZIP payload needs numeric "
            "provenance coverage before distribution"
            for name in [*(name for name, _ in payloads), archive.name, prefixed.name]},
     }
@@ -107,7 +107,7 @@ def test_rejects_repinned_noninput_numpy_payloads(tmp_path):
 def test_numeric_sources_and_exact_public_export(tmp_path):
     build = tmp_path / "generated"
     evidence = tmp_path / "source"
-    name = "noblewoods/presets/example.yaml"
+    name = "vlsr/presets/example.yaml"
     path = write(build, name, "vacuum_speed: 299792458\n")
     site, = scan(path, name)
     ledger(evidence)
@@ -230,10 +230,10 @@ def test_staged_cache_named_paths_require_evidence(tmp_path):
     ledger(evidence)
     trust(evidence)
     name = "data/__pycache__/settings.yaml"
-    write(wheel, f"noblewoods/_data/{name}", "fallback: 19\n")
-    write(wheel, "noblewoods/.pytest_cache/data.bin", "artifact")
+    write(wheel, f"vlsr/_data/{name}", "fallback: 19\n")
+    write(wheel, "vlsr/.pytest_cache/data.bin", "artifact")
     assert list(check(wheel, evidence)) == [
-        ("noblewoods/.pytest_cache/data.bin",
+        ("vlsr/.pytest_cache/data.bin",
          "cannot inspect build input: unrecognized shipped format has no approved non-input disposition"),
         (f"{name}:1 /document/0/fallback", "missing numeric provenance"),
     ]
@@ -290,7 +290,7 @@ def copy_model_configs(root, approved):
     return model_files
 
 
-@pytest.mark.parametrize(("distribution", "prefix"), [("sdist", ""), ("wheel", "noblewoods/_data")])
+@pytest.mark.parametrize(("distribution", "prefix"), [("sdist", ""), ("wheel", "vlsr/_data")])
 def test_model_configs_bind_only_verified_upstream_files(tmp_path, distribution, prefix):
     evidence = tmp_path / "evidence"
     build = tmp_path / "build"
@@ -328,7 +328,7 @@ def test_model_configs_bind_only_verified_upstream_files(tmp_path, distribution,
                for _, reason in check(build, evidence, **options))
 
     inkling = MODEL_FIXTURES / "inkling_2_mini"
-    misplaced_root = build if prefix else build / "noblewoods/_data"
+    misplaced_root = build if prefix else build / "vlsr/_data"
     (misplaced_root / inkling).parent.mkdir(parents=True, exist_ok=True)
     (root / inkling).rename(misplaced_root / inkling)
     for location in (misplaced_root / inkling, None):
@@ -394,7 +394,7 @@ def test_astra_sweep_requires_the_bound_artifact_and_evidence(tmp_path):
         check(stage, evidence, approved_evidence=approved)
     )
 
-    misplaced = stage / "noblewoods" / "_data" / ASTRA_SWEEP
+    misplaced = stage / "vlsr" / "_data" / ASTRA_SWEEP
     misplaced.parent.mkdir(parents=True)
     shutil.copy2(ROOT / ASTRA_SWEEP, misplaced)
     assert (ASTRA_SWEEP, "cannot inspect build input: ASTRA-sim sweep is outside its runtime package path") in list(
@@ -445,10 +445,10 @@ def test_derived_output_requires_an_actual_input_to_output_proof(tmp_path):
     wheel = tmp_path / "wheel"
     evidence = tmp_path / "source"
     name = "data/rate.json"
-    path = write(wheel, f"noblewoods/_data/{name}", '{"rate": 12}\n')
+    path = write(wheel, f"vlsr/_data/{name}", '{"rate": 12}\n')
     site, = scan(path, name)
     proof = {
-        "format": "noblewoods.physical_receipt/1",
+        "format": "vlsr.physical_receipt/1",
         "scope": "fixture device",
         "procedure": "Multiply parallel lanes by the rate of one lane",
         "producer": {**pin(evidence, "derive.py", "def generate(lanes, per_lane):\n"
@@ -487,8 +487,8 @@ def test_derived_output_requires_an_actual_input_to_output_proof(tmp_path):
     assert [message for _, message in check(wheel, evidence)] == [
         "producer proof does not reproduce the pinned output"]
 
-    path = write(wheel, "noblewoods/loader.py", "rate = generate(4, 3)\n")
-    site, = (row for row in scan(path, "noblewoods/loader.py") if row.expression is not None)
+    path = write(wheel, "vlsr/loader.py", "rate = generate(4, 3)\n")
+    site, = (row for row in scan(path, "vlsr/loader.py") if row.expression is not None)
     proof["output"] = pin(evidence, "native_output.json", '{"rate": 12}')
     store()
     assert any(message == "computed site does not run the pinned producer"
@@ -506,13 +506,13 @@ def test_derived_output_requires_an_actual_input_to_output_proof(tmp_path):
          "producer entry point is ambiguous"),
     ):
         path.write_text(code)
-        proof["producer"].update(pin(evidence, "noblewoods/loader.py", code))
-        site, = (row for row in scan(path, "noblewoods/loader.py") if row.expression is not None)
+        proof["producer"].update(pin(evidence, "vlsr/loader.py", code))
+        site, = (row for row in scan(path, "vlsr/loader.py") if row.expression is not None)
         store()
         messages = [message for location, message in check(wheel, evidence) if site.key in location]
         assert messages == ([finding] if finding else [])
 
-    write(wheel, "noblewoods/presets/model.params", "window = 19\n")
+    write(wheel, "vlsr/presets/model.params", "window = 19\n")
     assert any("unrecognized shipped format" in message for _, message in check(wheel, evidence))
 
 
@@ -521,12 +521,12 @@ def test_wheel_metadata_keeps_runtime_inputs_in_scope(tmp_path):
     evidence = tmp_path / "source"
     ledger(evidence)
     trust(evidence)
-    info = "noblewoods-0.2.2.dist-info"
-    metadata = "Metadata-Version: 2.4\nName: noblewoods\nVersion: 0.2.2\n\nExample batch size 8.\n"
+    info = "vlsr-0.2.2.dist-info"
+    metadata = "Metadata-Version: 2.4\nName: vlsr\nVersion: 0.2.2\n\nExample batch size 8.\n"
     write(build, f"{info}/METADATA", metadata)
     write(build, f"{info}/WHEEL", "Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n")
     write(build, f"{info}/RECORD", f"{info}/RECORD,,\n")
-    write(build, f"noblewoods/_data/{info}/METADATA", metadata)
+    write(build, f"vlsr/_data/{info}/METADATA", metadata)
     write(build, f"{info}/settings.yaml", "batch: 8\n")
     findings = dict(check(build, evidence, distribution="wheel"))
     assert findings == {
@@ -545,21 +545,21 @@ def test_release_checks_model_inputs_and_the_approved_sram_payload(tmp_path, mon
     check_release = namespace["check_release_distribution"]
     source = tmp_path / "source"
     stage = tmp_path / "wheel"
-    resources = stage / "noblewoods" / "_data"
-    write(source, "pyproject.toml", '[tool.setuptools.package-data]\nnoblewoods = ["presets/*.yaml"]\n')
-    preset = "noblewoods/presets/model.yaml"
+    resources = stage / "vlsr" / "_data"
+    write(source, "pyproject.toml", '[tool.setuptools.package-data]\nvlsr = ["presets/*.yaml"]\n')
+    preset = "vlsr/presets/model.yaml"
     write(source, preset, "rate: 17\n")
     write(source, W64_TABLE, "{}\n")
 
     calls = []
     monkeypatch.setitem(check_release.__globals__, "check_model_sources", calls.append)
-    monkeypatch.setenv("NOBLEWOODS_RELEASE_BUILD", "1")
+    monkeypatch.setenv("VLSR_RELEASE_BUILD", "1")
     with pytest.raises(FileNotFoundError, match="Required release characterization missing"):
         check_release(stage, source, resources, [W64_TABLE], "wheel")
 
     table = write(resources, W64_TABLE, "{}\n")
     approved_digest = hashlib.sha256(table.read_bytes()).hexdigest()
-    monkeypatch.setenv("NOBLEWOODS_RELEASE_SRAM_SHA256", approved_digest)
+    monkeypatch.setenv("VLSR_RELEASE_SRAM_SHA256", approved_digest)
     evidence = json.dumps({"openram_stock_w64_composite": {"files": {W64_TABLE: approved_digest}}})
     write(source, TRUST, evidence)
     monkeypatch.setitem(check_release.__globals__, "APPROVED_NUMERIC_EVIDENCE_SHA256",
@@ -570,7 +570,7 @@ def test_release_checks_model_inputs_and_the_approved_sram_payload(tmp_path, mon
         check_release(stage, source, resources, [W64_TABLE], "wheel")
 
     write(stage, preset, "rate: 17\n")
-    added = write(stage, "noblewoods/presets/unexpected.yaml", "rate: 24\n")
+    added = write(stage, "vlsr/presets/unexpected.yaml", "rate: 24\n")
     with pytest.raises(RuntimeError, match="Packaged model input inventory differs"):
         check_release(stage, source, resources, [W64_TABLE], "wheel")
     added.unlink()
@@ -594,7 +594,7 @@ def test_python_fingerprint_includes_empty_ast_fields(tmp_path):
 def test_wse3_local_sram_published_proof():
     evidence = json.loads((ROOT / TRUST).read_text())
     rows = {(row["path"], row["key"]): row for row in json.loads((ROOT / LEDGER).read_text())["sites"]}
-    name = "noblewoods/presets/hw/real/cerebras_wse3.yaml"
+    name = "vlsr/presets/hw/real/cerebras_wse3.yaml"
     path = ROOT / name
     site = next(site for site in scan(path, name) if site.key == "/document/0/memory/0/latency_ns")
     entry = rows[site.identity]

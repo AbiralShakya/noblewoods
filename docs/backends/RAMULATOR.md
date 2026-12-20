@@ -19,7 +19,7 @@ Ramulator 2.1 integrates a power model (Ayna) for HBM2/HBM3/HBM4 only; DDR and L
 
 ```bash
 third_party/ramulator/install.sh          # -> third_party/ramulator/_install (gitignored)
-NOBLEWOODS_RAMULATOR_HOME=/opt/nw-ram PYTHON=/usr/bin/python3 third_party/ramulator/install.sh
+VLSR_RAMULATOR_HOME=/opt/nw-ram PYTHON=/usr/bin/python3 third_party/ramulator/install.sh
 ```
 
 Ubuntu 24.04 (x86_64, g++ 13.3, CMake 3.28, Python 3.12, 4 cores): 2 min 25 s into an empty prefix on
@@ -34,9 +34,9 @@ python3-dev`. The Python bindings are built for one interpreter (`PYTHON`); `phy
 and `access_profile(..., run=True)` must run under it. Ramulator's own self-tests (below) also need
 `pytest` and `matplotlib` (its `requirements-dev.txt`; the latency-throughput suite draws plots).
 
-**Package data**: the cached tables live in `noblewoods/backends/ramulator_data/` and are read with
+**Package data**: the cached tables live in `vlsr/backends/ramulator_data/` and are read with
 `importlib.resources`. For wheels, `pyproject.toml` needs `"backends/ramulator_data/**/*.json"` added to
-`[tool.setuptools.package-data] noblewoods` (not added here: pyproject is outside this stream's files).
+`[tool.setuptools.package-data] vlsr` (not added here: pyproject is outside this stream's files).
 
 ## How we drive it
 
@@ -86,7 +86,7 @@ refresh at all; it is counted in `unmodelled_commands`).
 
 ## Results (one channel, main controller)
 
-Each cell: *simulated* fraction of peak / incremental pJ per bit moved (idle excluded; HBM includes DRAM-side I/O, DDR5/LPDDR5X are core only). HBM3/HBM3E fractions used by the backend are these times the H200 anchor (see below). Regenerate with `python validation/memory/summarize.py`; per-point details (row hits, activates, energy by component, command counts, energy with idle) are in `noblewoods/backends/ramulator_data/<std>.json`.
+Each cell: *simulated* fraction of peak / incremental pJ per bit moved (idle excluded; HBM includes DRAM-side I/O, DDR5/LPDDR5X are core only). HBM3/HBM3E fractions used by the backend are these times the H200 anchor (see below). Regenerate with `python validation/memory/summarize.py`; per-point details (row hits, activates, energy by component, command counts, energy with idle) are in `vlsr/backends/ramulator_data/<std>.json`.
 
 | pattern | hbm3 | hbm2 | hbm2e | ddr5 | lpddr5 | lpddr5x |
 |---|---|---|---|---|---|---|
@@ -299,7 +299,7 @@ compared), all re-timed standards, every 3D-DRAM number.
 ## How the evaluator should call it
 
 ```python
-from noblewoods.backends import ramulator as ram
+from vlsr.backends import ramulator as ram
 
 # memory-access slot: keyed on level.technology; returns (fraction of peak, INCREMENTAL pJ/bit)
 bw_frac, pj = ram.access_efficiency(level, {"kind": "gather", "row_bytes": 256, "channel_interleave_bytes": 256})
@@ -342,8 +342,8 @@ energy, multi-rank DIMMs, HBM4, DDR5 same-bank refresh.
 
 ## Files
 
-- `noblewoods/backends/ramulator.py`: the backend.
-- `noblewoods/backends/ramulator_data/`: cached tables with provenance, `sensitivity/` runs, and the H200
+- `vlsr/backends/ramulator.py`: the backend.
+- `vlsr/backends/ramulator_data/`: cached tables with provenance, `sensitivity/` runs, and the H200
   measurements.
 - `physical/ramulator/sweep.py`, `patterns.py`: sweep and trace generators; `devices/*.json`: datasheet
   and Ayna currents with sources.

@@ -1,5 +1,5 @@
 hardware:
-  format: noblewoods.fabric/1
+  format: vlsr.fabric/1
   name: registered_ddr5
   source: "Design: one predictive logic die with independently priced registered routes and an external DDR5 subchannel."
   logic:

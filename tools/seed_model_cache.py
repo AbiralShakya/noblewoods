@@ -4,7 +4,7 @@
 
 Every model in data/models/catalog.json is resolved at its pinned commit through the same loader the
 evaluator uses (so the cache holds exactly the files a run reads, plus the record of files the commit
-lacks), and the repository's ``main`` ref is pointed at that commit. With ``NOBLEWOODS_HF_CACHE`` set to
+lacks), and the repository's ``main`` ref is pointed at that commit. With ``VLSR_HF_CACHE`` set to
 CACHE_DIR and ``HF_HUB_OFFLINE=1``, ``workload.model: Qwen/Qwen3-8B`` then runs without network access.
 A repository the Hub refuses (gated, removed) falls back to the bundled config.json, which is listed.
 """
@@ -18,10 +18,10 @@ from pathlib import Path
 
 def main(argv: list[str]) -> int:
     cache = Path(argv[1] if len(argv) > 1 else os.environ.get(
-        "NOBLEWOODS_HF_CACHE", Path.home() / ".cache" / "noblewoods" / "hf")).resolve()
-    os.environ["NOBLEWOODS_HF_CACHE"] = str(cache)
+        "VLSR_HF_CACHE", Path.home() / ".cache" / "vlsr" / "hf")).resolve()
+    os.environ["VLSR_HF_CACHE"] = str(cache)
     os.environ.pop("HF_HUB_OFFLINE", None)
-    from noblewoods._resources import resource_path
+    from vlsr._resources import resource_path
     from workloads.hf import load_config
 
     catalog = json.loads(resource_path("data", "models", "catalog.json").read_text())

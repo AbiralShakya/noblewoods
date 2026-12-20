@@ -10,7 +10,7 @@ from traceback import format_exc
 import pytest
 
 from thermal_boundary import assert_assumed_boundary
-from noblewoods.design import evaluate_config
+from vlsr.design import evaluate_config
 
 pytestmark = pytest.mark.usefixtures("board_test_transport", "hotspot_default")
 
@@ -89,7 +89,7 @@ def placed_run_directory(tmp_path_factory, request):
 
 @pytest.fixture
 def placed_hotspot_grids(placed_run_directory, monkeypatch, compact_package_mesh):
-    from noblewoods.backends.hotspot import ENV_CACHE_DIR
+    from vlsr.backends.hotspot import ENV_CACHE_DIR
 
     base, _ = placed_run_directory
     # Each case still assesses its own power and thermal constraints. Only
@@ -186,7 +186,7 @@ def test_placed_layer_visits_hold_under_kernel_power_cap(placed_arms):
 
 
 def test_concurrent_pipeline_calls_wait_for_receiver_mailbox():
-    from noblewoods.latency import (BatchingPolicy, PipelineTiming, PipelineVisit, RequestClass,
+    from vlsr.latency import (BatchingPolicy, PipelineTiming, PipelineVisit, RequestClass,
                                     Resource, ServingPlan, Stage, simulate_serving)
 
     resources = {"pipeline": Resource(max_resident_requests_per_replica=2),
@@ -218,7 +218,7 @@ def _paired_pipeline_modules(x, mirrored):
         return dict(x_mm=x, y_mm=y, width_mm=width, height_mm=height, **extra)
 
     return {"package": "shared_plane", "hardware": {
-        "format": "noblewoods.fabric/1", "name": "sram_pipeline",
+        "format": "vlsr.fabric/1", "name": "sram_pipeline",
         "source": "Study assembly for comparing placed layer and KV transfer service.",
         "timing_pipeline": "compact",
         "logic": {"profile": "banked_45nm", "array_count": 1},
@@ -245,7 +245,7 @@ def _paired_pipeline_modules(x, mirrored):
 
 
 def test_placed_kv_shards_preserve_pipeline_cohort_and_respond_to_trace_length(tmp_path, isolated_transport_timing):
-    pytest.importorskip("noblewoods.serving_shards")
+    pytest.importorskip("vlsr.serving_shards")
     cfg = _placed_pipeline(tmp_path)
     cfg["options"] = {"estimate_range": False}
     cfg["pools"] = {"prompt": _paired_pipeline_modules(0, False),
@@ -318,7 +318,7 @@ def test_placed_kv_shards_preserve_pipeline_cohort_and_respond_to_trace_length(t
 def test_kernel_cap_paces_mapped_send_without_replacing_system_joules():
     from types import SimpleNamespace
 
-    from noblewoods.pipeline_design import _visit_templates
+    from vlsr.pipeline_design import _visit_templates
 
     def record(name, energy, links):
         return SimpleNamespace(name=name, phase="decode", energy_j=energy, time_s=1.0,
@@ -351,7 +351,7 @@ def test_kernel_cap_paces_mapped_send_without_replacing_system_joules():
 def test_step_copy_pacing_uses_declared_board_headroom():
     from types import SimpleNamespace
 
-    from noblewoods.serving_transport import TransportPower, copy_seconds
+    from vlsr.serving_transport import TransportPower, copy_seconds
 
     hw = SimpleNamespace(meta={"fabric": {"floorplan": True}})
     report = SimpleNamespace(power_limit_w=None, feasible=True, metric_coverage={}, step_time_s=1.0,
@@ -370,7 +370,7 @@ def test_step_copy_pacing_uses_declared_board_headroom():
 
 
 def test_transfer_window_clips_each_parallel_component():
-    from noblewoods.latency import (BatchingPolicy, RequestClass, Resource, ServingPlan, Stage, StepTiming,
+    from vlsr.latency import (BatchingPolicy, RequestClass, Resource, ServingPlan, Stage, StepTiming,
                                     simulate_serving)
 
     timing = StepTiming(4.0, 5.0, energy_intervals=((0.0, 1.0, 1.0), (0.0, 4.0, 4.0)),
@@ -386,7 +386,7 @@ def test_transfer_window_clips_each_parallel_component():
 
 @pytest.mark.usefixtures("placed_hotspot_grids")
 def test_live_pipeline_profiles_hold_fixed_kv_across_widths(tmp_path, monkeypatch):
-    from noblewoods import pipeline_design
+    from vlsr import pipeline_design
 
     cfg = _placed_pipeline(tmp_path)
     cfg["options"] = {"estimate_range": False}
@@ -428,7 +428,7 @@ def test_live_pipeline_profiles_hold_fixed_kv_across_widths(tmp_path, monkeypatc
 
 @pytest.mark.usefixtures("placed_hotspot_grids")
 def test_unchecked_live_pipeline_keeps_nominal_slo_and_withholds_selection(tmp_path, monkeypatch):
-    from noblewoods import pipeline_design
+    from vlsr import pipeline_design
 
     cfg = _placed_pipeline(tmp_path)
     cfg["options"] = {"estimate_range": False}

@@ -4,7 +4,7 @@ import pytest
 @pytest.fixture
 def synthetic_optical_attachment(monkeypatch):
     """Supply assumed transport costs for the serving and expert-routing regressions."""
-    from noblewoods.fabric import catalog
+    from vlsr.fabric import catalog
 
     name = "synthetic_optical"
     monkeypatch.setitem(catalog()["attachments"], name, {
@@ -25,7 +25,7 @@ def synthetic_optical_attachment(monkeypatch):
 @pytest.fixture
 def compact_package_mesh(monkeypatch):
     """Solve the real package on a smaller grid for non-spatial assertions."""
-    from noblewoods.thermal_stack import DEFAULTS
+    from vlsr.thermal_stack import DEFAULTS
 
     _, source = DEFAULTS["grid_short_side"]
     monkeypatch.setitem(DEFAULTS, "grid_short_side", (8, source))
@@ -34,10 +34,10 @@ def compact_package_mesh(monkeypatch):
 @pytest.fixture
 def hotspot_default(monkeypatch):
     """Make HotSpot the thermal model of designs that state none, for tests of the opted-in thermal path."""
-    from noblewoods import backends
+    from vlsr import backends
 
     monkeypatch.setattr(backends, "DEFAULT_THERMAL_MODEL", "hotspot")
-    monkeypatch.setenv("NOBLEWOODS_DEFAULT_THERMAL_MODEL", "hotspot")  # for design subprocesses
+    monkeypatch.setenv("VLSR_DEFAULT_THERMAL_MODEL", "hotspot")  # for design subprocesses
 
 
 @pytest.fixture
@@ -45,8 +45,8 @@ def isolated_thermal(monkeypatch):
     """Load hardware under the explicit power-density thermal model for tests whose subject is not thermal."""
     from dataclasses import replace
 
-    import noblewoods
-    from noblewoods import run, spec
+    import vlsr
+    from vlsr import run, spec
 
     load = spec.hardware_from_dict
 
@@ -58,7 +58,7 @@ def isolated_thermal(monkeypatch):
         return replace(hw, thermal=replace(hw.thermal, model=model),
                        meta={**hw.meta, "validation": "isolated thermal fixture"})
 
-    for module in (spec, run, noblewoods):
+    for module in (spec, run, vlsr):
         monkeypatch.setattr(module, "hardware_from_dict", load_isolated)
 
 
@@ -70,7 +70,7 @@ def isolated_transport_timing(isolated_thermal):
 @pytest.fixture
 def board_test_transport(monkeypatch):
     """Keep synthetic network rates independent of the installed Ethernet standard."""
-    from noblewoods.fabric import catalog
+    from vlsr.fabric import catalog
 
     attachments = catalog()["attachments"]
     medium = dict(attachments["scaleup_board"])
@@ -181,15 +181,15 @@ def characterize_for_test(hw, *, timing=True):
 
 
 def _load_through(monkeypatch, complete):
-    import noblewoods
-    from noblewoods import run, spec
+    import vlsr
+    from vlsr import run, spec
 
     load = spec.hardware_from_dict
 
     def load_characterized(raw, **kwargs):
         return complete(load(raw, **kwargs))
 
-    for module in (spec, run, noblewoods):
+    for module in (spec, run, vlsr):
         monkeypatch.setattr(module, "hardware_from_dict", load_characterized)
 
 

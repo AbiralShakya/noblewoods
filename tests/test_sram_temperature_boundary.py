@@ -6,12 +6,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from noblewoods.backends import openram
-from noblewoods.cli import main
-from noblewoods.ir import Access, Op, Tensor, Workload
-from noblewoods.run import save_workload
-from noblewoods.thermal import PackageThermal
-from noblewoods.thermal_characterization import sram_organization
+from vlsr.backends import openram
+from vlsr.cli import main
+from vlsr.ir import Access, Op, Tensor, Workload
+from vlsr.run import save_workload
+from vlsr.thermal import PackageThermal
+from vlsr.thermal_characterization import sram_organization
 from sram_routed_evidence import (
     executed_programs, idle_controls, install_witnesses, listing, reuse_validated_routed_records, routed_macro,
     routed_pulses,
@@ -189,7 +189,7 @@ csample sense_rx bl_cell 1f
 
 
 def test_extracted_sram_requires_live_resistance_and_coupling():
-    from noblewoods.backends.sram_extraction import verify_active_paths
+    from vlsr.backends.sram_extraction import verify_active_paths
 
     top = "macro"
     deck, probes = extraction_fixture(top, 1)
@@ -210,12 +210,12 @@ def test_extracted_sram_requires_live_resistance_and_coupling():
 
 def test_native_sram_runtime_uses_measured_layout_service_and_temperature_gap(
         design, compact_package_mesh, tmp_path, capsys, monkeypatch):
-    from noblewoods import design as design_module, packaging_compare
-    from noblewoods.backends.sram_extraction import (
+    from vlsr import design as design_module, packaging_compare
+    from vlsr.backends.sram_extraction import (
         NGSPICE_LAUNCHER_SHA256, NGSPICE_LIBRARIES_SHA256, NGSPICE_SHA256, NGSPICE_STARTUP_SHA256, NOMINAL_MODELS_SHA256,
         extraction_identity, validate_access,
     )
-    from noblewoods.run import load_hw
+    from vlsr.run import load_hw
 
     config, _ = design
     validated = reuse_validated_routed_records(monkeypatch)
@@ -474,9 +474,9 @@ def test_native_sram_runtime_uses_measured_layout_service_and_temperature_gap(
 
 
 def test_sampled_service_keeps_sram_and_electrical_failures():
-    from noblewoods.estimate_range import _simulation
-    from noblewoods.range_projection import unavailable_projection
-    from noblewoods.serving_simulation import UnverifiedProfile, check_profile_feasibility
+    from vlsr.estimate_range import _simulation
+    from vlsr.range_projection import unavailable_projection
+    from vlsr.serving_simulation import UnverifiedProfile, check_profile_feasibility
 
     failure = {"component": "memory:sram", "reason": "The SRAM tier exceeds its qualified range.",
                "failed_corners": [{"temperature_c": 125, "reason": "Write receiving edge failed."}]}
@@ -497,7 +497,7 @@ def test_sampled_service_keeps_sram_and_electrical_failures():
 
 
 def test_sram_range_failure_allows_a_cooler_clock_trial():
-    from noblewoods.thermal import select_operating_point
+    from vlsr.thermal import select_operating_point
 
     failure = {"qualified_range_c": [0, 105], "reason": "The full-power point exceeds the SRAM range."}
 
@@ -513,7 +513,7 @@ def test_sram_range_failure_allows_a_cooler_clock_trial():
 
 
 def test_joint_decode_carries_sram_heat_bound_and_qualification(monkeypatch):
-    from noblewoods import serving_thermal
+    from vlsr import serving_thermal
 
     name = "memory:working_set"
     failure = {"component": name, "qualified_range_c": [0, 105], "reason": "Joint heat exceeds the range."}

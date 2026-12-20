@@ -9,10 +9,10 @@ from pathlib import Path
 import pytest
 import yaml
 
-from noblewoods.asserted import LABEL, resolve
-from noblewoods.cli import _print_characterized_compute, main
-from noblewoods.design import evaluate_config, inspect_config
-from noblewoods.run import load_hw, save_workload
+from vlsr.asserted import LABEL, resolve
+from vlsr.cli import _print_characterized_compute, main
+from vlsr.design import evaluate_config, inspect_config
+from vlsr.run import load_hw, save_workload
 from test_rate_properties import declaration, workload
 
 
@@ -22,8 +22,8 @@ RECORD = {"value": "2us", "source": "Dispatch trace for one queue.", "scope": "c
 
 
 def test_inline_topology_accounts_for_installed_port_idle():
-    from noblewoods.evaluate import _board_static_power, resolved_interconnect
-    from noblewoods.hardware_coverage import coverage
+    from vlsr.evaluate import _board_static_power, resolved_interconnect
+    from vlsr.hardware_coverage import coverage
 
     raw = hardware("rate")
     interconnect = {"topology": "ring", "links_per_chip": 2, "link_bandwidth": "25GB/s",
@@ -48,9 +48,9 @@ def test_inline_topology_accounts_for_installed_port_idle():
 def test_serving_ethernet_assertions_price_message_and_installed_endpoints():
     from types import SimpleNamespace
 
-    from noblewoods.asserted import compile_serving_links
-    from noblewoods.ethernet import link_model, rates
-    from noblewoods.range_transport import message_cost_records, message_leg
+    from vlsr.asserted import compile_serving_links
+    from vlsr.ethernet import link_model, rates
+    from vlsr.range_transport import message_cost_records, message_leg
 
     mode = "400GBASE-KR4"
     _, mac, bandwidth = rates(mode)
@@ -222,7 +222,7 @@ def test_generic_resolver_has_no_hardware_kind_gate():
     assert resolve(None, path=PATH, derived=1, scope="compute.vpu", parse=float) == (1, None)
 
     offenders = []
-    for file in sorted((ROOT / "noblewoods").rglob("*.py")):
+    for file in sorted((ROOT / "vlsr").rglob("*.py")):
         tree = ast.parse(file.read_text())
         for node in ast.walk(tree):
             if not isinstance(node, (ast.If, ast.IfExp)):
@@ -230,11 +230,11 @@ def test_generic_resolver_has_no_hardware_kind_gate():
             condition = ast.unparse(node.test).lower()
             acceptance = any(token in condition for token in ("vendor_software", "asserted", "timing_only"))
             discriminates = any(token in condition for token in ("is_gpu", "is_fabric", "timing_validation",
-                                                                  "checks_metric_coverage", "characterized", "noblewoods.fabric/",
+                                                                  "checks_metric_coverage", "characterized", "vlsr.fabric/",
                                                                   "hw.tech"))
-            if ("noblewoods.timing/1" in condition or acceptance and discriminates or
+            if ("vlsr.timing/1" in condition or acceptance and discriminates or
                     file.name in {"asserted.py", "evaluate.py"} and any(token in condition for token in
-                                                      ("noblewoods.rates/", "noblewoods.fabric/", "is_gpu"))):
+                                                      ("vlsr.rates/", "vlsr.fabric/", "is_gpu"))):
                 offenders.append(f"{file.relative_to(ROOT)}:{node.lineno}")
     assert offenders == []
 
@@ -328,10 +328,10 @@ def test_alternate_spellings_cannot_assert_one_field_twice():
 
 
 def test_design_budget_uses_the_shared_assertion_and_is_consumed_before_link_pricing(board_test_transport):
-    from noblewoods.default_assumptions import inspect_defaults
-    from noblewoods.evaluate import apply_overrides, get_path
-    from noblewoods.presets import preset_path
-    from noblewoods.spec import hardware_from_dict, load_yaml
+    from vlsr.default_assumptions import inspect_defaults
+    from vlsr.evaluate import apply_overrides, get_path
+    from vlsr.presets import preset_path
+    from vlsr.spec import hardware_from_dict, load_yaml
 
     field = "attachments.test_board_transport.endpoint_budget.latency_ns"
     raw = load_yaml(preset_path("fabric_hbm_in_package"))
@@ -356,9 +356,9 @@ def test_design_budget_uses_the_shared_assertion_and_is_consumed_before_link_pri
 
 
 def test_dram_budget_assertion_resolves_for_the_named_tier():
-    from noblewoods.default_assumptions import inspect_defaults
-    from noblewoods.presets import preset_path
-    from noblewoods.spec import hardware_from_dict, load_yaml
+    from vlsr.default_assumptions import inspect_defaults
+    from vlsr.presets import preset_path
+    from vlsr.spec import hardware_from_dict, load_yaml
 
     field = "memory.hbm.fabric_timing.hbm3.array_budget_ns.tRCD_read"
     raw = load_yaml(preset_path("fabric_hbm"))
@@ -377,8 +377,8 @@ def test_dram_budget_assertion_resolves_for_the_named_tier():
 
 
 def test_asserted_package_load_replays_the_derived_reference_and_both_arms():
-    from noblewoods.evaluate import evaluate
-    from noblewoods.spec import hardware_from_dict
+    from vlsr.evaluate import evaluate
+    from vlsr.spec import hardware_from_dict
 
     raw = hardware("rate")
     raw["tech"] = "45nm"
@@ -397,7 +397,7 @@ def test_asserted_package_load_replays_the_derived_reference_and_both_arms():
 
 
 def test_normative_command_minimum_can_be_asserted_for_a_declared_mode():
-    from noblewoods.spec import hardware_from_dict
+    from vlsr.spec import hardware_from_dict
 
     raw = hardware("rate")
     memory = raw["memory"][0]
@@ -413,9 +413,9 @@ def test_normative_command_minimum_can_be_asserted_for_a_declared_mode():
 
 
 def test_assertion_replays_follow_the_selected_report(monkeypatch):
-    from noblewoods import asserted
-    from noblewoods.evaluate import _PendingAssertions, _evaluate, _selected_assertions, _selected_report_scope, evaluate
-    from noblewoods.spec import hardware_from_dict
+    from vlsr import asserted
+    from vlsr.evaluate import _PendingAssertions, _evaluate, _selected_assertions, _selected_report_scope, evaluate
+    from vlsr.spec import hardware_from_dict
 
     raw = hardware("rate")
     raw["tech"] = "45nm"

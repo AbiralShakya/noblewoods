@@ -1,8 +1,8 @@
-"""Unit tests of the native weight unpack rewrite (noblewoods.weight_unpack)."""
+"""Unit tests of the native weight unpack rewrite (vlsr.weight_unpack)."""
 from dataclasses import dataclass, field
 from typing import Any, Dict, Tuple
 import pytest
-from noblewoods.weight_unpack import apply, parse
+from vlsr.weight_unpack import apply, parse
 
 
 @dataclass(frozen=True)

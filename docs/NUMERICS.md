@@ -1,7 +1,7 @@
 # Numerics contract
 
-`noblewoods/numerics_contract.py` states, for each tensor class and arithmetic unit of a design, how well its number
-format is backed. Rules: `noblewoods/numerics_rules.py`. Tests: `tests/test_numerics_contract.py`.
+`vlsr/numerics_contract.py` states, for each tensor class and arithmetic unit of a design, how well its number
+format is backed. Rules: `vlsr/numerics_rules.py`. Tests: `tests/test_numerics_contract.py`.
 
 ## Interface
 

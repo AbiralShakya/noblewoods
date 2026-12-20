@@ -8,11 +8,11 @@ from pathlib import Path
 import pytest
 import yaml
 
-from noblewoods.backends.builtin import check_power_keys, place_power
-from noblewoods.backends.hotspot import stack_dict_from_hardware, stack_from_dict, stack_from_hardware
-from noblewoods.design import evaluate_config
-from noblewoods.mappers.base import EvaluationError
-from noblewoods.spec import hardware_from_dict, load_yaml
+from vlsr.backends.builtin import check_power_keys, place_power
+from vlsr.backends.hotspot import stack_dict_from_hardware, stack_from_dict, stack_from_hardware
+from vlsr.design import evaluate_config
+from vlsr.mappers.base import EvaluationError
+from vlsr.spec import hardware_from_dict, load_yaml
 
 
 def test_declared_host_rename_preserves_installed_standby_heat(tmp_path):

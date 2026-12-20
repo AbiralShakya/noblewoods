@@ -1,10 +1,10 @@
 # Measured HBM streaming bandwidth of real GPUs, the validation set of
-# noblewoods/derivations/dram_efficiency.py. Each record: the chip (the leave-one-out unit), the
+# vlsr/derivations/dram_efficiency.py. Each record: the chip (the leave-one-out unit), the
 # memory technology, the kernel's read fraction (reads / (reads + writes) of the DRAM bytes it moves),
 # the achieved bytes/s and the peak it is a fraction of, with the quote and the document.
 #
 # Measurements kept in other repository files are read there, not copied here:
-#   - H200 HBM3E: noblewoods/backends/ramulator_data/h200_hbm3e_measured.json (Ayna artifact)
+#   - H200 HBM3E: vlsr/backends/ramulator_data/h200_hbm3e_measured.json (Ayna artifact)
 #   - A100 80GB PCIe: CUDA-event medians for 4 GiB STREAM cases and random row gathers.
 #
 # use: false marks a measurement reported but left out of the fit, with the reason.

@@ -7,11 +7,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from noblewoods.design import evaluate_config
-from noblewoods.ir import Op, Workload
-from noblewoods.routed_pipeline import MeshPlacement, RoutedMeshCollective, _aggregate, _clock_hops, _routed_round
-from noblewoods.run import load_hw
-from noblewoods.spec import Interconnect, PackageSpec
+from vlsr.design import evaluate_config
+from vlsr.ir import Op, Workload
+from vlsr.routed_pipeline import MeshPlacement, RoutedMeshCollective, _aggregate, _clock_hops, _routed_round
+from vlsr.run import load_hw
+from vlsr.spec import Interconnect, PackageSpec
 
 pytestmark = pytest.mark.usefixtures("hotspot_default")
 
@@ -47,7 +47,7 @@ def test_paired_pipeline_ranks_use_physical_column_links():
 
 @pytest.mark.parametrize("lanes", ((2, 8), (8, 2)))
 def test_routed_clock_hops_price_the_lane_bank_in_each_direction(lanes):
-    from noblewoods.clock_domains import Clock, sized_fifo
+    from vlsr.clock_domains import Clock, sized_fifo
     from test_evaluate_helpers import toy_hw
 
     pair = ("compute:mxu", "router:phy")
@@ -72,8 +72,8 @@ def test_routed_clock_hops_price_the_lane_bank_in_each_direction(lanes):
 
 
 def test_routed_energy_uses_one_boundary_for_all_stages(monkeypatch):
-    monkeypatch.setattr("noblewoods.design._constraints", lambda report: {})
-    monkeypatch.setattr("noblewoods.routed_pipeline._physical_stage_paths", lambda *args: ({}, {}, {}))
+    monkeypatch.setattr("vlsr.design._constraints", lambda report: {})
+    monkeypatch.setattr("vlsr.routed_pipeline._physical_stage_paths", lambda *args: ({}, {}, {}))
     layout = MeshPlacement((2, 2), tp=2, pp=2, wraps=False)
     package = PackageSpec()
     reports = [SimpleNamespace(step_time_s=duration, energy_by_component={
@@ -135,7 +135,7 @@ def test_design_moves_only_the_pinned_operation_across_mesh_stages(tmp_path, tp)
 
 
 def test_rank_relocation_cli_prints_the_executed_path(tmp_path, capsys):
-    from noblewoods.cli import main
+    from vlsr.cli import main
 
     model = _tiny_dense_model(tmp_path)
     cfg, output = tmp_path / "mesh.json", tmp_path / "result.json"
@@ -219,9 +219,9 @@ def _test_transport(hardware):
 
 @pytest.mark.usefixtures("isolated_thermal", "board_test_transport")
 def test_mesh_design_checks_all_stages_and_prices_route_length(tmp_path, monkeypatch):
-    import noblewoods.routed_pipeline
+    import vlsr.routed_pipeline
 
-    monkeypatch.setattr(noblewoods.routed_pipeline, "uses_layer_schedule", lambda *args: False)
+    monkeypatch.setattr(vlsr.routed_pipeline, "uses_layer_schedule", lambda *args: False)
     model = tmp_path / "model.json"
     model.write_text(json.dumps({
         "model_type": "llama", "hidden_size": 96, "intermediate_size": 192,

@@ -6,9 +6,9 @@ from math import ceil
 import numpy as np
 import pytest
 
-from noblewoods.evaluate import evaluate
-from noblewoods.ir import Access, Parallelism, Scenario
-from noblewoods.stage_workload import partition_workload
+from vlsr.evaluate import evaluate
+from vlsr.ir import Access, Parallelism, Scenario
+from vlsr.stage_workload import partition_workload
 from test_evaluate_helpers import toy_hw
 from workloads.builders import BuildOptions, build_workload
 from workloads.hf import config_from_dict
@@ -302,7 +302,7 @@ def test_single_rank_default_draw_reads_local_tiles_and_returns_global_ids(phase
 
 
 def test_single_rank_tile_must_fit_its_physical_placement():
-    from noblewoods.mappers import CapacityError
+    from vlsr.mappers import CapacityError
 
     wl = partition_workload(workload(17, 1, sampling_tile_columns=4), "head").workload
     tile = wl.tensors()["buf.sample_tile"]
@@ -318,7 +318,7 @@ def test_single_rank_tile_must_fit_its_physical_placement():
 
 
 def test_single_rank_streaming_and_materialized_policies_obey_the_same_capacity():
-    from noblewoods.mappers import CapacityError
+    from vlsr.mappers import CapacityError
 
     hardware = toy_hw()
     near, bulk = hardware.memory

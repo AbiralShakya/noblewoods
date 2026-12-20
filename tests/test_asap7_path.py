@@ -5,8 +5,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from noblewoods._resources import resource_path
-from noblewoods.design import inspect_config
+from vlsr._resources import resource_path
+from vlsr.design import inspect_config
 
 REPO = Path(__file__).resolve().parents[1]
 SPEC = REPO / "examples" / "process_packs" / "final_7nm.yaml"
@@ -46,7 +46,7 @@ def test_matrix_rows_must_tile_the_routed_mesh(tmp_path):
 
 
 def test_divider_still_requires_the_instruction_it_replaces():
-    from noblewoods.vector_circuits import apply
+    from vlsr.vector_circuits import apply
 
     profile = {"compute": [{"name": "vpu", "kind": "vector", "count": 1, "freq_ghz": 1.0, "vector_rates": {"add": 1.0},
                             "vector_resources": {}, "vector_instructions": {}, "energy_pj_per_vector_op": {},

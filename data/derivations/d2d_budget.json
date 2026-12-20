@@ -1,5 +1,5 @@
 {
- "kind": "noblewoods.derivations.d2d_budget/1",
+ "kind": "vlsr.derivations.d2d_budget/1",
  "derivation": "docs/sections/INTERCONNECT.md",
  "tech": "45nm_freepdk45_vtl",
  "vdd": 1.1,
@@ -2943,14 +2943,14 @@
    "data/derivations/pdn.json": "cacd4048121ed9267d6baa51736f393eda7c5bd299486d0d6b08a2c5b186d26d",
    "silicon/presets/45nm.yaml": "a0126ce2040901bc0b46033f6690407872d0cf87295df5dd35d7dbd50966c5b4",
    "data/pdn/nangate45_orfs_grid.yaml": "30d98a6a6c3ee79b40c0258d58c8476ca45d41edd0faff5d6f5f9ee634746fbb",
-   "noblewoods/presets/fabric/catalog.yaml": "f922b6002784dda1b9dacad459bf6c144dae7ec4f546bb553f37c5001f436254",
+   "vlsr/presets/fabric/catalog.yaml": "f922b6002784dda1b9dacad459bf6c144dae7ec4f546bb553f37c5001f436254",
    "data/derivations/link_power_split.json": "11dfa327fb6df0f169aeacf5e77e50fb95e5ce55437f3161bd691e54161cfbdb",
    "silicon/links.py": "039adc5ea410d5ace5b5290b27bcca1c7214c8c1a661dd90d92faca68597f0e0",
    "silicon/esd.py": "41c1359262c66f0ef5f3d7d4f1b8f19656f86405952eea22516fb814eb3976ac",
-   "noblewoods/derivations/d2d_budget.py": "ec07d8256d45bb4953aaf12019f717f7beae6edd7cec6c8d30e850d2b4b6828c",
-   "noblewoods/derivations/esd_links.py": "f28e15b57b273b4f215594cb10a07764db1e6855ef884e5b81eb9686215f42ef",
-   "noblewoods/derivations/link_power_split.py": "cb38c3e3199b343f132d66d0b37ad274e7063db6ac6b552826d7f2ba32ece5ef",
-   "noblewoods/derivations/figure_style.py": "0cd2b4dc66d1e39fcf9219a66ead6615690ebf67c616778e1c010e542176bbb1"
+   "vlsr/derivations/d2d_budget.py": "ec07d8256d45bb4953aaf12019f717f7beae6edd7cec6c8d30e850d2b4b6828c",
+   "vlsr/derivations/esd_links.py": "f28e15b57b273b4f215594cb10a07764db1e6855ef884e5b81eb9686215f42ef",
+   "vlsr/derivations/link_power_split.py": "cb38c3e3199b343f132d66d0b37ad274e7063db6ac6b552826d7f2ba32ece5ef",
+   "vlsr/derivations/figure_style.py": "0cd2b4dc66d1e39fcf9219a66ead6615690ebf67c616778e1c010e542176bbb1"
   },
   "device_card_sha256": {
    "NMOS_VTL_nom.inc": "e5a86b413e3c58c0d4f1fc6e3e0388e49d0ad040ba72f4593d2364a177786ad6",

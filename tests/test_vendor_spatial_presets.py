@@ -5,12 +5,12 @@ from dataclasses import replace
 
 import pytest
 
-from noblewoods.backends import presets_real, resolve_backends
-from noblewoods.backends.builtin import Fields
-from noblewoods.cli import _print_input_evidence, _print_rate_limits
-from noblewoods.hardware_provenance import evidence_for
-from noblewoods.ir import Access, Op, Tensor
-from noblewoods.mappers.base import GatherMemoryCharacterizationError, LevelTraffic, make_mapper, transfer_times
+from vlsr.backends import presets_real, resolve_backends
+from vlsr.backends.builtin import Fields
+from vlsr.cli import _print_input_evidence, _print_rate_limits
+from vlsr.hardware_provenance import evidence_for
+from vlsr.ir import Access, Op, Tensor
+from vlsr.mappers.base import GatherMemoryCharacterizationError, LevelTraffic, make_mapper, transfer_times
 
 
 def assert_cli_and_json_derived(hw, path, value, reference, capsys):

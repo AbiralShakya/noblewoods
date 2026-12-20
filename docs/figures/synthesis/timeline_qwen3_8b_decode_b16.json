@@ -114,5 +114,5 @@
    "workload": "Qwen/Qwen3-8B:decode"
   }
  ],
- "schema": "noblewoods.timeline/1"
+ "schema": "vlsr.timeline/1"
 }

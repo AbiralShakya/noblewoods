@@ -18,12 +18,12 @@ for p in (ROOT, ROOT / "tests"):
 
 from test_evaluate_helpers import H100_TEST_STAGING, TILE_SKIP, gemm, h100_test_hw, without_gathers, tile_opts, tiny_decoder, toy_hw, wl_of  # noqa: E402
 
-from noblewoods.evaluate import EvaluationError, evaluate, set_path, stated_assumptions  # noqa: E402
-from noblewoods.ir import Op  # noqa: E402
-from noblewoods.mappers import MappingResult, declared_traffic, register_mapper  # noqa: E402
-from noblewoods.mappers.base import level_bandwidth  # noqa: E402
-from noblewoods.presets import load_preset  # noqa: E402
-from noblewoods.run import load_hw, save_workload, sweep, verify_mapper  # noqa: E402
+from vlsr.evaluate import EvaluationError, evaluate, set_path, stated_assumptions  # noqa: E402
+from vlsr.ir import Op  # noqa: E402
+from vlsr.mappers import MappingResult, declared_traffic, register_mapper  # noqa: E402
+from vlsr.mappers.base import level_bandwidth  # noqa: E402
+from vlsr.presets import load_preset  # noqa: E402
+from vlsr.run import load_hw, save_workload, sweep, verify_mapper  # noqa: E402
 
 K = N = 4096
 W_BYTES = K * N * 2
@@ -58,7 +58,7 @@ class TestStaticPowerAndLaunch(unittest.TestCase):
 
         hw = set_path(set_path(toy_hw(), "compute.vpu.launch_overhead_us", 5.0), "compute.mxu.launch_overhead_us", 5.0)
         short = wl_of([tiny_vec("a"), tiny_vec("b"), tiny_vec("c")])
-        evaluator = import_module("noblewoods.evaluate")
+        evaluator = import_module("vlsr.evaluate")
         with patch.object(evaluator, "_kernel_terms", wraps=evaluator._kernel_terms) as price:
             eager = evaluate(hw, short)
         self.assertEqual(price.call_count, len(eager.ops))
@@ -205,7 +205,7 @@ class TestAssumptionsUsed(unittest.TestCase):
         link = hw.links["logic_controller_to_bank"]
         link = replace(link, assumptions={**link.assumptions, "derive.activity": "Test the stated toggle probability."})
         hw = replace(hw, links={**hw.links, "logic_controller_to_bank": link})
-        from noblewoods.evaluate import sensitivity
+        from vlsr.evaluate import sensitivity
 
         wl = tiny_decoder(layers=1)
         opts = {"mapper": "analytic", "pin": {"cls:weight": "hbm", "cls:embedding_table": "hbm"},
@@ -230,7 +230,7 @@ class TestYamlKeyAssumptions(unittest.TestCase):
 
         from test_evaluate_helpers import TOY
 
-        from noblewoods.spec import hardware_from_dict
+        from vlsr.spec import hardware_from_dict
         d = copy.deepcopy(TOY)
         d["memory"][1]["assumptions"] = {"bandwidth": "datasheet peak, not measured", "capacity": "board option"}
         d["system"] = {"chips": 2, "interconnect": {"topology": "ring", "link_bandwidth": "50GB/s", "links_per_chip": 2,
@@ -322,7 +322,7 @@ class TestMapperSpotCheck(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         # Leave the process with only the native mappers, as later tests expect.
-        from noblewoods.mappers.base import _AVAILABLE, _MAPPERS
+        from vlsr.mappers.base import _AVAILABLE, _MAPPERS
 
         for name in ("twice_test", "stalled_test", "absent_test"):
             _MAPPERS.pop(name, None)
@@ -382,7 +382,7 @@ class TestMapperSpotCheck(unittest.TestCase):
 
 class TestScenarioRequired(unittest.TestCase):
     def test_cli_needs_phase_batch_seq_for_a_config_model(self):
-        from noblewoods.cli import main
+        from vlsr.cli import main
 
         cfg = ROOT / "tests" / "fixtures" / "hf_configs" / "qwen3_0p6b"
         with self.assertRaises(SystemExit) as cm:

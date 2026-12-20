@@ -1,7 +1,7 @@
-"""Unit tests of the design card (noblewoods.design_card)."""
+"""Unit tests of the design card (vlsr.design_card)."""
 import json
 
-from noblewoods import design_card as C
+from vlsr import design_card as C
 
 
 def _row(tag, tok, J):

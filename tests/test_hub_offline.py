@@ -38,7 +38,7 @@ def offline(*_args, **_kwargs):
 
 @pytest.fixture
 def caches(tmp_path, monkeypatch):
-    monkeypatch.setenv("NOBLEWOODS_HF_CACHE", str(tmp_path / "noblewoods"))
+    monkeypatch.setenv("VLSR_HF_CACHE", str(tmp_path / "vlsr"))
     monkeypatch.setenv("HF_HUB_CACHE", str(tmp_path / "huggingface"))
     # Recorded so teardown also undoes the CLI switch, which sets the variable directly.
     monkeypatch.setenv("HF_HUB_OFFLINE", "0")
@@ -67,7 +67,7 @@ def test_offline_load_matches_online_provenance(caches, monkeypatch, revision):
 def test_unreachable_hub_leaves_a_branch_symbolic_and_records_no_missing_repository(caches, monkeypatch):
     monkeypatch.setattr(hf._HUB_OPENER, "open", FakeHub())
     hf.load_config(REPO, "main")
-    assert (caches / "noblewoods" / REPO.replace("/", "--") / "refs" / "main").read_text() == SHA
+    assert (caches / "vlsr" / REPO.replace("/", "--") / "refs" / "main").read_text() == SHA
 
     def unreachable(*_args, **_kwargs):
         raise urllib.error.URLError("no route to host")
@@ -81,7 +81,7 @@ def test_unreachable_hub_leaves_a_branch_symbolic_and_records_no_missing_reposit
 
     monkeypatch.setattr(hf._HUB_OPENER, "open", private)
     assert hf._hub_fetch(REPO, "generation_config.json", SHA) is None
-    assert not (caches / "noblewoods" / REPO.replace("/", "--") / SHA / ".no_exist" / "generation_config.json").exists()
+    assert not (caches / "vlsr" / REPO.replace("/", "--") / SHA / ".no_exist" / "generation_config.json").exists()
 
 
 def test_offline_reads_the_standard_hugging_face_cache(caches, monkeypatch):
@@ -100,19 +100,19 @@ def test_offline_reads_the_standard_hugging_face_cache(caches, monkeypatch):
 
 
 def test_offline_without_the_revision_names_the_field_and_the_prefetch(caches, monkeypatch):
-    from noblewoods.run import ModelSource
+    from vlsr.run import ModelSource
 
     monkeypatch.setattr(hf._HUB_OPENER, "open", offline)
     monkeypatch.setenv("HF_HUB_OFFLINE", "1")
     with pytest.raises(hf.HubCacheMiss, match=r"workload\.model .*workload\.revision .*prefetch it by running"):
         ModelSource(REPO, revision=SHA).model_config()
-    assert not (caches / "noblewoods").exists()
+    assert not (caches / "vlsr").exists()
 
     # A cached config without a record of the revision's missing files is still incomplete.
     monkeypatch.setenv("HF_HUB_OFFLINE", "0")
     monkeypatch.setattr(hf._HUB_OPENER, "open", FakeHub())
     hf.load_config(REPO, SHA)
-    (caches / "noblewoods" / REPO.replace("/", "--") / SHA / ".no_exist" / "hf_quant_config.json").unlink()
+    (caches / "vlsr" / REPO.replace("/", "--") / SHA / ".no_exist" / "hf_quant_config.json").unlink()
     monkeypatch.setenv("HF_HUB_OFFLINE", "1")
     monkeypatch.setattr(hf._HUB_OPENER, "open", offline)
     with pytest.raises(hf.HubCacheMiss, match="hf_quant_config.json is not in the local cache"):
@@ -120,7 +120,7 @@ def test_offline_without_the_revision_names_the_field_and_the_prefetch(caches, m
 
 
 def test_design_json_is_identical_online_and_offline(caches, monkeypatch, capsys, full_workload, integration_mapper):
-    from noblewoods.cli import main
+    from vlsr.cli import main
 
     config = caches / "decode.yaml"
     config.write_text(yaml.safe_dump({
@@ -139,7 +139,7 @@ def test_design_json_is_identical_online_and_offline(caches, monkeypatch, capsys
     assert (caches / "offline.json").read_bytes() == (caches / "online.json").read_bytes()
     assert '"revision_unresolved_reason"' not in (caches / "offline.json").read_text()
 
-    monkeypatch.setenv("NOBLEWOODS_HF_CACHE", str(caches / "empty"))
+    monkeypatch.setenv("VLSR_HF_CACHE", str(caches / "empty"))
     assert main(["design", str(config), "--offline", "--json-out", str(caches / "missing.json")]) == 2
     error = capsys.readouterr().err
     assert "workload.model 'HuggingFaceTB/SmolLM2-135M'" in error and "prefetch it by running" in error
@@ -147,8 +147,8 @@ def test_design_json_is_identical_online_and_offline(caches, monkeypatch, capsys
 
 
 def test_offline_tokenizer_metadata_matches_online_and_names_the_field(caches, monkeypatch):
-    from noblewoods.run import ModelSource
-    from noblewoods.tokenizer import _assets
+    from vlsr.run import ModelSource
+    from vlsr.tokenizer import _assets
 
     monkeypatch.setattr(hf._HUB_OPENER, "open", FakeHub())
     ModelSource(REPO, revision=SHA).model_config()

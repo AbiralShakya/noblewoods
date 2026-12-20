@@ -1,13 +1,13 @@
-"""Timeloop mapper (noblewoods/mappers/timeloop.py): translation, validation, cross-check.
+"""Timeloop mapper (vlsr/mappers/timeloop.py): translation, validation, cross-check.
 
 Translation tests run everywhere. Tests that run Timeloop skip cleanly when ``timeloop-mapper``
 is not installed (scripts/install_timeloop.sh). They use a private cache directory so they
 measure real runs, except the 20-shape cross-check, which uses the user cache
-(~/.cache/noblewoods/timeloop) so that re-runs are fast.
+(~/.cache/vlsr/timeloop) so that re-runs are fast.
 
 Regenerate results/mapper_crosscheck.json (with the sensitivity runs) with::
 
-    python tests/test_mapper_timeloop.py            # or NOBLEWOODS_WRITE_CROSSCHECK=1 pytest -k crosscheck
+    python tests/test_mapper_timeloop.py            # or VLSR_WRITE_CROSSCHECK=1 pytest -k crosscheck
 """
 
 from __future__ import annotations
@@ -27,10 +27,10 @@ REPO = Path(__file__).resolve().parents[1]
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
-from noblewoods.ir import Access, Op, Tensor, format_bytes  # noqa: E402
-from noblewoods.mappers import make_mapper  # noqa: E402
-from noblewoods.mappers import timeloop as tl  # noqa: E402
-from noblewoods.spec import ComputeUnit, HardwareSpec, LinkModel, MemoryLevel  # noqa: E402
+from vlsr.ir import Access, Op, Tensor, format_bytes  # noqa: E402
+from vlsr.mappers import make_mapper  # noqa: E402
+from vlsr.mappers import timeloop as tl  # noqa: E402
+from vlsr.spec import ComputeUnit, HardwareSpec, LinkModel, MemoryLevel  # noqa: E402
 
 needs_timeloop = pytest.mark.skipif(not tl.timeloop_available(),
                                     reason="timeloop-mapper not installed (scripts/install_timeloop.sh)")
@@ -505,8 +505,8 @@ def test_search_budget_converged(tmp_cache):
 
 @needs_timeloop
 def test_evaluator_uses_timeloop_counts(tmp_cache):
-    from noblewoods.evaluate import evaluate
-    from noblewoods.ir import Workload
+    from vlsr.evaluate import evaluate
+    from vlsr.ir import Workload
 
     hw = systolic_hw(64, 64)
     op = gemm(256, 512, 512)
@@ -595,7 +595,7 @@ def formula_cycles(s: dict, R: int, C_eff: int, C: int) -> float:
 SENSITIVITY: Dict[str, Tuple[Dict[str, Any], Dict[str, Any], str]] = {
     # name: (mapper options, unit changes, what it changes)
     "budget_x10": ({"timeloop_victory_condition": 1000, "timeloop_search_timeout": 10000}, {},
-                   "10x the search budget of noblewoods/mappers/timeloop_search.yaml"),
+                   "10x the search budget of vlsr/mappers/timeloop_search.yaml"),
     "stationary_load_free": ({"timeloop_stationary_load": "free"}, {},
                              "weight tiles load without the R-cycle column shift"),
     "partial_sums_output_format": ({"timeloop_partial_sum_fmt": "output"}, {},
@@ -710,7 +710,7 @@ def run_crosscheck(fmt: str = "bf16", cache_dir: Optional[str] = None, sensitivi
 
 @needs_timeloop
 def test_d_crosscheck_llm_shapes_against_analytic_formula():
-    write = bool(os.environ.get("NOBLEWOODS_WRITE_CROSSCHECK"))
+    write = bool(os.environ.get("VLSR_WRITE_CROSSCHECK"))
     res = run_crosscheck(sensitivity=write)
     if write:
         CROSSCHECK_JSON.write_text(json.dumps(res, indent=1, default=str) + "\n")
@@ -746,7 +746,7 @@ def test_wall_clock_limit_is_a_hang_guard_that_publishes_no_mapping(tmp_path, mo
     mapper = tmp_path / "timeloop-mapper"
     mapper.write_text("#!/bin/sh\necho 'Summary Stats' > timeloop-mapper.stats.txt\nexec sleep 30\n")
     mapper.chmod(0o755)
-    monkeypatch.setenv("NOBLEWOODS_TIMELOOP_BIN", str(mapper))
+    monkeypatch.setenv("VLSR_TIMELOOP_BIN", str(mapper))
     with pytest.raises(tl.TimeloopHostTimeout, match="host hang guard after 0.5 seconds") as caught:
         tl._run_timeloop("mapper: {}\n", _opts(wall_timeout_s=0.5))
     assert not isinstance(caught.value, tl.EvaluationError)

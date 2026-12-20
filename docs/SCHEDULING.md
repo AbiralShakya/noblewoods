@@ -1,6 +1,6 @@
-# How Noble Woods schedules work
+# How VLSR schedules work
 
-This page explains what the scheduler in Noble Woods does. Everything here
+This page explains what the scheduler in VLSR does. Everything here
 comes from reading the code: each rule names the function that applies it.
 Every number and figure is produced by one command:
 
@@ -9,9 +9,9 @@ python scripts/scheduling_report.py
 ```
 
 The command evaluates each configuration below with
-`noblewoods design CONFIG --detail --json-out`, using the unchanged evaluator
+`vlsr design CONFIG --detail --json-out`, using the unchanged evaluator
 and default options. It then lays the evaluated times out on resource lanes
-with `noblewoods.timeline`. It rewrites the figures in
+with `vlsr.timeline`. It rewrites the figures in
 `docs/figures/scheduling/` and the tables between the `generated` markers on
 this page. Nothing on this page was typed by hand.
 
@@ -31,7 +31,7 @@ this page. Nothing on this page was typed by hand.
 
 ## The short version
 
-Noble Woods does not simulate cycles. It builds a time for each of five nested
+VLSR does not simulate cycles. It builds a time for each of five nested
 scopes. Each scope takes the times of the scope inside it as fixed durations:
 
 | Scope | What gets a time | Rule | Code |
@@ -117,7 +117,7 @@ link's service rate. The result is a set of *terms*, one per resource.
 
 If the hardware can stream operands while it computes, the kernel lasts as
 long as its busiest resource. If it cannot, the kernel lasts as long as the
-sum of its terms. `_kernel_terms` (`noblewoods/evaluate.py`) applies the two
+sum of its terms. `_kernel_terms` (`vlsr/evaluate.py`) applies the two
 cases:
 
 $$
@@ -233,7 +233,7 @@ per-burst floor:
 $\text{excess} = \max(0,\ \text{DQ}/\text{fraction} - \text{active} - \text{refresh})$.
 That floor caps the `memory:hbm` term and, through the path stream floor, the
 causal paths too. The scheduler *behaviour* (FR-FCFS, refresh, pseudochannels)
-is Ramulator's; Noble Woods only consumes its measured fraction.
+is Ramulator's; VLSR only consumes its measured fraction.
 
 ## 3. Waves: first and last bank waves of a native plan
 
@@ -454,7 +454,7 @@ thermal policy are solved again.
 ## Reading a timeline
 
 `python scripts/export_timeline.py CONFIG.yaml --out STEM` (or a saved `--detail`
-JSON) writes `STEM.json` and `STEM.png`; the lanes come from `noblewoods.timeline`. It adds no time of its own: every
+JSON) writes `STEM.json` and `STEM.png`; the lanes come from `vlsr.timeline`. It adds no time of its own: every
 start and duration comes from the report. The exporter rebuilds each kernel's
 `time_s` from its `terms_s` using the rules of Section 1, and places each term
 on its resource lane:
@@ -477,7 +477,7 @@ Within one kernel the evaluator prices how long each resource is busy, not
 when. So the placement of a term inside its kernel is drawn, not modelled.
 Kernel starts and ends, and pipeline visits, are the scheduler's own.
 
-JSON (`noblewoods.timeline/1`):
+JSON (`vlsr.timeline/1`):
 
 - `kernel_timelines[]` has one entry per rank program, or per stage in a
   pipeline. Each `operations[]` entry carries `start_s`, `end_s`,

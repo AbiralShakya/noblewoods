@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from subprocess import TimeoutExpired
 
-from noblewoods.backends import fastercap as fc
+from vlsr.backends import fastercap as fc
 
 
 SOURCE = "https://pages.hmc.edu/harris/research/asap7.pdf"
@@ -89,7 +89,7 @@ def main():
             positive = min(check["c_ground_fF_per_mm"], check[adjacent]["adjacent"]) > 0
             points.append({"nominal": check, "convergence": variation,
                            "passed": positive and max(variation.values()) <= 0.05})
-    args.output.write_text(json.dumps({"schema": "noblewoods.beol.extract/1", "node": "asap7",
+    args.output.write_text(json.dumps({"schema": "vlsr.beol.extract/1", "node": "asap7",
                                       "source": SOURCE, "scope": "Upper-metal stripline at nominal geometry",
                                       "points": points, "failed": failures}, indent=2) + "\n")
     if failures or not all(row["passed"] for row in points):

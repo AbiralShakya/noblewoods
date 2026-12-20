@@ -1,5 +1,5 @@
 {
- "schema": "noblewoods.derivations.link_power_split/1",
+ "schema": "vlsr.derivations.link_power_split/1",
  "constant": "meta.thermal_attribution.power_keys (link entries) and link_die_fraction, 0.5 per end",
  "method": "-------------\nA full-swing link is a chain of stages (taper, driver, repeaters, receiver), each charging the node it\ndrives through its own output resistance and, where the node is a channel, through the channel's\nresistance. The C V^2 energy of a node is dissipated in the resistances of the path that charges and\ndischarges it (the transistors of the stage that drives it, the wire/RDL/bond between), so:\n\n* every stage's own diffusion capacitance, short-circuit and slow-edge crowbar energy heats that stage;\n* a stage's channel (wire segment, bond, interposer line) and the gate at its far end heat the stage's\n  driver and the channel resistance in the ratio this module computes *exactly* for the linear RC\n  network (step source behind the driver's effective resistance ``R_unit/k``, the channel as a\n  64-section ladder, the driver's diffusion at the near end, the next gate at the far end):\n  ``E_R = (1/R) * integral i_R(t)^2 dt``, from the network's eigen-decomposition\n  (:func:`rc_dissipation`, closed-form ``sum_mn u_m z_m u_n z_n / (lambda_m + lambda_n)``; the shares sum\n  to ``sum(C)/2`` per edge, checked). Approximation: the driver is a linear resistor (the tech's\n  alpha-power ``r_unit_at``) under a step; the ngspice check (:func:`spice_check`) measures the same\n  split on the transistor-level bench with real edges;\n* a repeater heats the wire where it sits (repeater ``r`` of ``n`` at ``r/n`` of the route); the receiver,\n  its load and the capture flop heat the receiving (RX) die; the launch flop heats the TX die; leakage\n  stays with each device.\n\nDirection matters: the TX die of a read (memory -> array) is the memory die. The evaluator knows each\nlevel's read and write bytes per step; this module takes the mix from the headline run\n(``experiments/tile_decode_3d_vs_2d.yaml``, analytic mapper, thermal term excluded: HotSpot and Timeloop\nare not installed where it ran) and returns per-direction shares, the traffic-weighted ``power_keys``\nrule per link and the energy-weighted ``link_die_fraction`` per preset.",
  "presets": {
@@ -2088,14 +2088,14 @@
   ]
  },
  "provenance": {
-  "generator": "python -m noblewoods.derivations.link_power_split all",
-  "noblewoods_commit": "e6f83696a50c5196e53766d3d62d182f751810c0",
+  "generator": "python -m vlsr.derivations.link_power_split all",
+  "vlsr_commit": "e6f83696a50c5196e53766d3d62d182f751810c0",
   "date_utc": "2026-12-09T09:46:32Z",
   "tech": "45nm (alias of 45nm_freepdk45_vtl)",
   "headline": "experiments/tile_decode_3d_vs_2d.yaml",
   "inputs": [
    "silicon/links.py (LinkDesign, FullSwingDesign)",
-   "noblewoods/presets/hw/tile_45nm_*.yaml",
+   "vlsr/presets/hw/tile_45nm_*.yaml",
    "experiments/systems/tiles_x8_ici.yaml"
   ]
  }

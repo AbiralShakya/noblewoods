@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from noblewoods.cli import main
+from vlsr.cli import main
 
 
 DESIGNS = Path(__file__).resolve().parents[1] / "examples" / "design"
@@ -66,7 +66,7 @@ def test_rate_preset_checks_local_sram_for_decode(preset, tmp_path, capsys):
         assert 0 < capacity["required"] <= capacity["total"]
         assert result["results"]["step_time_s"] > 0
         # Removing the indexed-read inputs must still refuse the embedding gather.
-        from noblewoods import design as api
+        from vlsr import design as api
         raw = api._read_mapping(api._rate_paths()[preset], check_finite=False)
         sram = next(level for level in raw["memory"] if level["name"] == "sram")
         for field in ("access_granularity_bytes", "random_access_efficiency"):

@@ -7,17 +7,17 @@ from types import SimpleNamespace
 
 import pytest
 
-from noblewoods.clock_domains import ASYNC_FIFO
-from noblewoods.evaluate import ResidencyRecord, with_staging
-from noblewoods.mappers.base import LevelTraffic
-from noblewoods.run import load_hw
-from noblewoods.serving_transport import BufferCopy, compile_transport_routes, price_resident_copy
-from noblewoods.spec import HardwareSpec, LinkModel, MemoryLevel
+from vlsr.clock_domains import ASYNC_FIFO
+from vlsr.evaluate import ResidencyRecord, with_staging
+from vlsr.mappers.base import LevelTraffic
+from vlsr.run import load_hw
+from vlsr.serving_transport import BufferCopy, compile_transport_routes, price_resident_copy
+from vlsr.spec import HardwareSpec, LinkModel, MemoryLevel
 from silicon.tech import load_tech
 
 
 def test_wire_power_replaces_the_reserve_for_its_shared_channel():
-    from noblewoods.serving_transport import TransportPower
+    from vlsr.serving_transport import TransportPower
 
     power = TransportPower(limit_w=10, scope="step", adapter_idle_w=1,
                            concurrent_wire_w={"road": 3, "other": 2})

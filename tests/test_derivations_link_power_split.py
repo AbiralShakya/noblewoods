@@ -1,4 +1,4 @@
-"""noblewoods.derivations.link_power_split: where link energy is dissipated (fast; no evaluator runs)."""
+"""vlsr.derivations.link_power_split: where link energy is dissipated (fast; no evaluator runs)."""
 
 import json
 import math
@@ -6,7 +6,7 @@ import shutil
 
 import pytest
 
-from noblewoods.derivations import link_power_split as lps
+from vlsr.derivations import link_power_split as lps
 from silicon.links import Channel
 
 

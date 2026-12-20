@@ -1,5 +1,5 @@
 """Thermal slot: model selection from ThermalSpec.model, the HotSpot backend behind it
-(noblewoods/backends/hotspot.py through backends.builtin.HotSpotThermal), the placement of
+(vlsr/backends/hotspot.py through backends.builtin.HotSpotThermal), the placement of
 unit power on a HotSpot stack (meta.thermal_attribution.power_keys), and the first-order
 w_per_mm2 alternative. Tests that run HotSpot skip where the pinned HotSpot is not installed."""
 
@@ -20,19 +20,19 @@ for p in (ROOT, ROOT / "tests"):
 
 from test_evaluate_helpers import HOTSPOT, NO_HOTSPOT, TOY, gemm, tiny_decoder, toy_hw, wl_of  # noqa: E402
 
-from noblewoods.backends import chosen_backend, register_backend, resolve_backends  # noqa: E402
-from noblewoods.backends import hotspot as hs  # noqa: E402
-from noblewoods.backends.builtin import (HotSpotThermal, check_power_keys, place_power,  # noqa: E402
+from vlsr.backends import chosen_backend, register_backend, resolve_backends  # noqa: E402
+from vlsr.backends import hotspot as hs  # noqa: E402
+from vlsr.backends.builtin import (HotSpotThermal, check_power_keys, place_power,  # noqa: E402
                                          resolve_stack_path)
-from noblewoods.evaluate import EvaluationError, evaluate, set_path  # noqa: E402
-from noblewoods.presets import load_preset  # noqa: E402
+from vlsr.evaluate import EvaluationError, evaluate, set_path  # noqa: E402
+from vlsr.presets import load_preset  # noqa: E402
 
 THERMAL_CASES = ("planar", "interposer", "bonded")
 
 
 def thermal_case(name):
     """Small explicit thermal fixtures, separate from serving hardware."""
-    from noblewoods.evaluate import set_path
+    from vlsr.evaluate import set_path
 
     stacked = name == "bonded"
     base = load_preset("fabric_direct_dram" if stacked else "fabric_hbm")
@@ -84,7 +84,7 @@ def with_meta(hw, **thermal_attribution):
 
 class TestModelSelection(unittest.TestCase):
     def test_package_split_and_network_idle_have_distinct_coverage(self):
-        from noblewoods.hardware_coverage import coverage
+        from vlsr.hardware_coverage import coverage
 
         hw = toy_hw(package={"area_mm2": 100, "static_power_w": 12})
         missing = coverage(hw, (), include_idle=True, network_idle_missing=("phy",))
@@ -97,7 +97,7 @@ class TestModelSelection(unittest.TestCase):
         self.assertNotIn(package_split, missing["step_energy"])
 
     def test_dry_probe_validates_generated_physical_boundaries(self):
-        from noblewoods.thermal_stack import DEFAULTS
+        from vlsr.thermal_stack import DEFAULTS
 
         cases = ("fabric_direct_dram", "fabric_edge", "fabric_hbm", "fabric_hbm_hybrid_cache",
                  "fabric_hbm_in_package", "fabric_speculative", "fabric_sram_mesh", "fabric_wafer_sram")
@@ -118,8 +118,8 @@ class TestModelSelection(unittest.TestCase):
                         backend.validate_stack(set_path(hw, "thermal.tj_max_c", {"absent_junction": 90.0}))
 
     def test_generated_idle_split_changes_heat_without_losing_supply_load(self):
-        from noblewoods.cli import _print_unchecked_constraints
-        from noblewoods.thermal import PackageThermal
+        from vlsr.cli import _print_unchecked_constraints
+        from vlsr.thermal import PackageThermal
 
         hw = load_preset("fabric_hbm_in_package")
         residual = "static:package_static_residual"
@@ -152,7 +152,7 @@ class TestModelSelection(unittest.TestCase):
         self.assertTrue(any("12 W against a 10 W board limit" in reason for reason in report.infeasibility_reasons))
 
     def test_stacked_memory_requires_idle_split_with_full_board_load(self):
-        from noblewoods.cli import _print_unchecked_constraints
+        from vlsr.cli import _print_unchecked_constraints
 
         hw = toy_hw(memory=[dict(TOY["memory"][0], location="stacked_3d", tiers=2)], links={},
                     package={"kind": "3d", "area_mm2": 100, "power_limit_w": 10, "static_power_w": 12},
@@ -178,7 +178,7 @@ class TestModelSelection(unittest.TestCase):
         self.assertEqual(chosen_backend(tile, "thermal", {"thermal": "w_per_mm2"}), "w_per_mm2")
 
     def test_unpublished_die_area_keeps_nominal_timing(self):
-        from noblewoods.design import evaluate_config
+        from vlsr.design import evaluate_config
 
         result = evaluate_config(ROOT / "examples/design/tenstorrent_wormhole_n150_decode.yaml")
         self.assertGreater(result["results"]["step_time_s"], 0)
@@ -186,7 +186,7 @@ class TestModelSelection(unittest.TestCase):
         self.assertIn("package.area_mm2", result["constraints"]["thermal"]["reason"])
 
     def test_a_rated_board_outline_does_not_imply_a_physical_heat_map(self):
-        from noblewoods.run import load_hw
+        from vlsr.run import load_hw
 
         rated = load_hw(ROOT / "validation/gpu/design/a100_pcie_80gb.yaml")
         self.assertEqual(rated.package.kind, "2.5d")

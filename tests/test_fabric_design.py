@@ -8,20 +8,20 @@ from pathlib import Path
 
 import pytest
 
-from noblewoods.cli import main
-from noblewoods.design import _hardware, inspect_config
-from noblewoods.evaluate import Report
-from noblewoods.fabric import compile_fabric, override_fabric
-from noblewoods.presets import preset_path
-from noblewoods.run import compose_patches, load_hw
-from noblewoods.spec import load_yaml
+from vlsr.cli import main
+from vlsr.design import _hardware, inspect_config
+from vlsr.evaluate import Report
+from vlsr.fabric import compile_fabric, override_fabric
+from vlsr.presets import preset_path
+from vlsr.run import compose_patches, load_hw
+from vlsr.spec import load_yaml
 
 @pytest.mark.parametrize("preset", ["fabric_hbm_in_package", "fabric_speculative"])
 @pytest.mark.parametrize("direction", ["read", "write"])
 def test_matching_hbm_route_charges_one_directional_burst(preset, direction):
-    from noblewoods.dram_timing import memory_access_directions
-    from noblewoods.evaluate import _link_access_energy_pj
-    from noblewoods.mappers.base import LevelTraffic, link_path, serial_sector_bytes
+    from vlsr.dram_timing import memory_access_directions
+    from vlsr.evaluate import _link_access_energy_pj
+    from vlsr.mappers.base import LevelTraffic, link_path, serial_sector_bytes
 
     hw = load_hw(preset)
     level = next(tier for tier in hw.memory if tier.name == "hbm")
@@ -158,8 +158,8 @@ def test_link_substitution_replaces_inherited_endpoint_characterization():
 
 
 def test_lr4_case6_uses_single_mode_and_rejects_unscoped_evidence():
-    from noblewoods.cli import _print_link_circuits
-    from noblewoods.ethernet import peer_bundle_ports
+    from vlsr.cli import _print_link_circuits
+    from vlsr.ethernet import peer_bundle_ports
 
     case = Path(__file__).resolve().parents[1] / "examples/design/optical/scaleup_decode.yaml"
     hardware = load_yaml(case)["hardware"]
@@ -268,7 +268,7 @@ class TestFabricDesign(unittest.TestCase):
                 compile_fabric(override_fabric(self.reference, {prefix: {**reference[field], "route_rc": bad_rc}}))
 
     def test_whole_tier_override_validates_authored_hbm_measurements(self):
-        from noblewoods.evaluate import apply_fabric_overrides
+        from vlsr.evaluate import apply_fabric_overrides
 
         fields = ("dq_transition_characterization", "clocked_hbm_characterization")
         tiers = deepcopy(self.reference["tiers"])
@@ -316,7 +316,7 @@ class TestFabricDesign(unittest.TestCase):
         hbm = next(tier for tier in h.memory if tier.name == "hbm")
         self.assertEqual(hbm.capacity_bytes, 2 * 24 * 2**30)
         self.assertEqual(hbm.bandwidth_bytes_per_s, 2 * 716.8e9)
-        from noblewoods.dram_timing import dram_bandwidth
+        from vlsr.dram_timing import dram_bandwidth
 
         device = dram_bandwidth(hbm)["effective_bytes_per_s"]
         report = h.meta["fabric"]["memory"]["hbm"]["bandwidth"]
@@ -394,7 +394,7 @@ class TestFabricDesign(unittest.TestCase):
         self.assertEqual(h.links["hbm_attachment"].lanes, 6 * 1024)
 
     def test_vector_bank_uses_extracted_geometry_and_retirement_rate(self):
-        from noblewoods.backends.openroad_vector import vector_bank
+        from vlsr.backends.openroad_vector import vector_bank
 
         record, source = vector_bank(1, 1)
         hw = load_hw("fabric_hbm", {"logic.array_count": 2, "logic.vector_lanes": 1,
@@ -476,7 +476,7 @@ class TestFabricDesign(unittest.TestCase):
             self.assertIn('"edge_available_mm"', out.read_text())
 
     def test_sweep_compiles_each_physical_input(self):
-        from noblewoods.run import sweep, workload_to_dict
+        from vlsr.run import sweep, workload_to_dict
         from test_evaluate_helpers import tiny_decoder
 
         with tempfile.TemporaryDirectory() as workdir:
@@ -511,8 +511,8 @@ class TestFabricDesign(unittest.TestCase):
         self.assertGreater(link.latency_ns, 0)
 
     def test_parallel_clock_and_repair_consume_signal_sites_and_energy(self):
-        from noblewoods.fabric import _link, _port_rate, _sku
-        from noblewoods.link_endpoint import parallel_payload_capacity
+        from vlsr.fabric import _link, _port_rate, _sku
+        from vlsr.link_endpoint import parallel_payload_capacity
 
         medium = _sku("hybrid_sram", "attachments")
         self.assertEqual(parallel_payload_capacity(medium, 78), 64)
@@ -533,7 +533,7 @@ class TestFabricDesign(unittest.TestCase):
         self.assertAlmostEqual(expanded["latency_ns"] - plain["latency_ns"], 0.25)
 
     def test_bridge_prices_its_analytical_lane_and_circuit_overheads(self):
-        from noblewoods.fabric import _link, _port_rate, _sku
+        from vlsr.fabric import _link, _port_rate, _sku
         from silicon.links import characterize_link
 
         medium = _sku("cache_bridge", "attachments")
@@ -550,8 +550,8 @@ class TestFabricDesign(unittest.TestCase):
                                        sum(circuits["latency_increment_ns"].values()))
 
     def test_board_ethernet_reports_distinct_signaling_and_payload_rates(self):
-        from noblewoods.cli import _print_link_circuits
-        from noblewoods.ethernet import latency_ns, serialization_seconds
+        from vlsr.cli import _print_link_circuits
+        from vlsr.ethernet import latency_ns, serialization_seconds
 
         characterization = self.reference["system"]["between"]["endpoint_characterization"]
         installed = compile_fabric(self.reference).meta["fabric"]["link_circuits"]["fabric_between"]
@@ -608,9 +608,9 @@ class TestFabricDesign(unittest.TestCase):
     def test_freepdk45_kr4_overrides_preserve_inherited_endpoint(self):
         from dataclasses import replace
 
-        from noblewoods.evaluate import apply_fabric_overrides, apply_overrides
-        from noblewoods.mappers.base import EvaluationError
-        from noblewoods.spec import hardware_from_dict
+        from vlsr.evaluate import apply_fabric_overrides, apply_overrides
+        from vlsr.mappers.base import EvaluationError
+        from vlsr.spec import hardware_from_dict
 
         original = compile_fabric(self.reference)
         inherited = apply_fabric_overrides(
@@ -648,7 +648,7 @@ class TestFabricDesign(unittest.TestCase):
             apply_overrides(direct, {"system.interconnect.ethernet": "400GBASE-KR4"})
 
     def test_shoreline_counts_installed_signals_when_rate_changes(self):
-        from noblewoods.fabric import _port_rate, _sku, attachment_shoreline_mm
+        from vlsr.fabric import _port_rate, _sku, attachment_shoreline_mm
 
         board = _sku("scaleup_board", "attachments")
         bridge = _sku("cache_bridge", "attachments")
@@ -668,15 +668,15 @@ if __name__ == "__main__":
 @pytest.mark.parametrize("name,replacement", [("hbm3_h100", "hbm3_8high"), ("hbm3e_24gb", "hbm3e_12high"),
                                               ("sedram_jiang", "bonded_dram")])
 def test_retired_product_memory_names_are_refused_with_their_replacement(name, replacement):
-    from noblewoods.fabric import _sku
+    from vlsr.fabric import _sku
 
     with pytest.raises(ValueError, match=f"memory '{name}' described a specific product's stack.*'{replacement}'"):
         _sku(name, "memory")
 
 
 def test_openram_write_service_is_independent_of_router_pipeline():
-    from noblewoods.fabric import _sram, catalog
-    from noblewoods.presets import tile_derivations as td
+    from vlsr.fabric import _sram, catalog
+    from vlsr.presets import tile_derivations as td
 
     tier = {"name": "scratch", "size": "2MiB", "regions": 8, "active_banks_per_region": 32}
     sku = catalog()["memory"]["sram"]

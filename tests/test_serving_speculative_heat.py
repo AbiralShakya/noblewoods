@@ -7,8 +7,8 @@ from math import fsum
 import pytest
 
 from model_fixtures import COMPACT_DECODER, integration_mapper
-from noblewoods.design import evaluate_config
-from noblewoods import serving_speculative_heat as heat
+from vlsr.design import evaluate_config
+from vlsr import serving_speculative_heat as heat
 
 
 def test_speculative_dispatch_qualifies_with_complete_round_receipts(
@@ -78,8 +78,8 @@ def test_split_edges_account_for_coincident_load_on_separate_coolers(monkeypatch
     from collections import Counter
     from types import SimpleNamespace
 
-    from noblewoods.evaluate import BITS_PER_BYTE, PJ
-    from noblewoods.serving_transport import EndpointRoute
+    from vlsr.evaluate import BITS_PER_BYTE, PJ
+    from vlsr.serving_transport import EndpointRoute
 
     from test_serving_linked_thermal import _module
 

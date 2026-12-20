@@ -6,9 +6,9 @@ from pathlib import Path
 import pytest
 import yaml
 
-from noblewoods.cli import main
-from noblewoods.design import evaluate_config, inspect_config
-from noblewoods.run import load_hw
+from vlsr.cli import main
+from vlsr.design import evaluate_config, inspect_config
+from vlsr.run import load_hw
 
 
 GPU_CONFIGS = Path(__file__).resolve().parents[1] / "validation" / "gpu" / "design"

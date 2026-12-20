@@ -12,14 +12,14 @@ sys.path.insert(0, str(ROOT))
 
 from test_evaluate_helpers import gemm, wl_of  # noqa: E402
 
-from noblewoods.evaluate import evaluate, set_path  # noqa: E402
-from noblewoods.spec import load_hardware  # noqa: E402
+from vlsr.evaluate import evaluate, set_path  # noqa: E402
+from vlsr.spec import load_hardware  # noqa: E402
 
 EX = ("thermal", "power_limit", "launch", "static_power")
 
 
 def _hw(**group):
-    hw = load_hardware(ROOT / "noblewoods" / "presets" / "hw" / "real" / "nvidia_a100_sxm4_80gb.yaml")
+    hw = load_hardware(ROOT / "vlsr" / "presets" / "hw" / "real" / "nvidia_a100_sxm4_80gb.yaml")
     return hw if not group else set_path(hw, "compute.sm_tensor.work_group", group)
 
 
@@ -71,8 +71,8 @@ class TestWorkGroupTiles(unittest.TestCase):
     def test_gpu_designs_model_one_unit_per_tensor_core(self):
         # rule 12: A100 and H200 declare one unit per Tensor Core (4 per SM), so the array edge is
         # computed from the same per-core shape on both, not from an SM-aggregated unit
-        from noblewoods.spec import TENSOR_CORE_EDGE_BASIS
-        from noblewoods.run import load_hw
+        from vlsr.spec import TENSOR_CORE_EDGE_BASIS
+        from vlsr.run import load_hw
         edges = {}
         for card, sms in (("a100_pcie_80gb", 108), ("h200_sxm", 132)):
             unit = load_hw(ROOT / "validation/gpu/design" / f"{card}.yaml").compute[0]

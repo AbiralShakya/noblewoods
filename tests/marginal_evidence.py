@@ -5,12 +5,12 @@ import math
 from pathlib import Path
 import sys
 
-from noblewoods.design import _evaluate_design, _read_design
-from noblewoods.fixed_plan import ReplayUnavailable, capture_product
-from noblewoods.mappers.base import CapacityError
-from noblewoods.mappers.native_plan_cache import native_plan_scope
-from noblewoods.marginal import metrics
-from noblewoods.marginal_resources import hardware_resources, serving_resources
+from vlsr.design import _evaluate_design, _read_design
+from vlsr.fixed_plan import ReplayUnavailable, capture_product
+from vlsr.mappers.base import CapacityError
+from vlsr.mappers.native_plan_cache import native_plan_scope
+from vlsr.marginal import metrics
+from vlsr.marginal_resources import hardware_resources, serving_resources
 
 
 VIEWS = ("fixed_clock", "policy_resolved")

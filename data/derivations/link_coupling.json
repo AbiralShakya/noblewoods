@@ -1,5 +1,5 @@
 {
- "kind": "noblewoods.derivations.link_coupling/1",
+ "kind": "vlsr.derivations.link_coupling/1",
  "constant": "silicon/presets/*.yaml link_defaults.miller = 1.0 (quiet or uncorrelated neighbours)",
  "derivation": "docs/derivations/link_coupling.md",
  "definition": {
@@ -77,7 +77,7 @@
    "forward": "CPU, bf16 weights and activations, eager attention, one prefill pass per text",
    "torch": "2.14.1+cu126",
    "transformers": "5.21.0",
-   "code": "noblewoods/derivations/link_coupling.py (capture_texts, measure_runtime)",
+   "code": "vlsr/derivations/link_coupling.py (capture_texts, measure_runtime)",
    "date": "2026-12-12"
   }
  },
@@ -3174,8 +3174,8 @@
   }
  },
  "provenance": {
-  "code": "noblewoods/derivations/link_coupling.py",
-  "streams": "noblewoods/derivations/link_activity.py",
+  "code": "vlsr/derivations/link_coupling.py",
+  "streams": "vlsr/derivations/link_activity.py",
   "raw": "data/derivations/link_coupling_raw.json",
   "runtime": "data/derivations/link_coupling_runtime.json",
   "date": "2026-12-12"

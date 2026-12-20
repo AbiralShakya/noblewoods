@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Reproducible install of HotSpot 7.0 for noblewoods (fresh Ubuntu 24.04; root or passwordless sudo).
+# Reproducible install of HotSpot 7.0 for vlsr (fresh Ubuntu 24.04; root or passwordless sudo).
 #
 #   third_party/hotspot/install.sh [PREFIX]
 #
@@ -9,7 +9,7 @@
 #   PREFIX/examples/              HotSpot's distributed examples (validation/thermal/reproduce_examples.py)
 #   PREFIX/hotspot.json           manifest: commit, patch sha256s, binary sha256s, build flags, compiler,
 #                                 package versions, platform, date, and the command that produced it
-# The noblewoods backend finds the binary through $NOBLEWOODS_HOTSPOT or PREFIX/bin/hotspot and refuses to
+# The vlsr backend finds the binary through $VLSR_HOTSPOT or PREFIX/bin/hotspot and refuses to
 # run a binary whose sha256 does not match the manifest.
 #
 # Package versions are pinned (versions.env). If Ubuntu has since replaced a pinned version, the install
@@ -115,4 +115,4 @@ cat >"$PREFIX/hotspot.json" <<JSON
 }
 JSON
 echo "[hotspot] manifest $PREFIX/hotspot.json; build ${END}-${START} -> $((END - START)) s"
-echo "[hotspot] installed: $PREFIX/bin/hotspot  (export NOBLEWOODS_HOTSPOT=$PREFIX/bin/hotspot)"
+echo "[hotspot] installed: $PREFIX/bin/hotspot  (export VLSR_HOTSPOT=$PREFIX/bin/hotspot)"

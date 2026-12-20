@@ -1,7 +1,7 @@
-# First answer: `noblewoods run MODEL.json CHIP.yaml`
+# First answer: `vlsr run MODEL.json CHIP.yaml`
 
     pip install .                       # from this checkout (Python >= 3.12)
-    noblewoods run examples/chips/qwen4_35b_a3b_config.json examples/chips/nw45_final.yaml --batch 1,16 --context 8192
+    vlsr run examples/chips/qwen4_35b_a3b_config.json examples/chips/nw45_final.yaml --batch 1,16 --context 8192
 
 ## Output
 
@@ -18,7 +18,7 @@ The command prints a design card, and writes `card.json`, `grid.json` and `regim
 ## How it is fast
 
 1. **Anchors.** Five full-simulator runs per (chip, model), at batch × context: 1 × 1k, 1 × 128k, 16 × 128k, 256 × 1k
-   and 16 × 8k. They are cached under `$NOBLEWOODS_CACHE` (default `~/.cache/noblewoods/anchors`), keyed by the chip
+   and 16 × 8k. They are cached under `$VLSR_CACHE` (default `~/.cache/vlsr/anchors`), keyed by the chip
    spec's hash and the model file's hash. Change the spec and they re-run; otherwise they are reused.
 2. **Re-timing.** Each op type's time and each energy component is fitted over the anchors, in the basis
    1, b, √b, n, b·n, by non-negative least squares. Leakage, standby and always-on clocks are fitted as power × step
@@ -43,7 +43,7 @@ The anchors reproduce the stored runs exactly.
 
 ## The chip spec
 
-One page of YAML. The schema and every supported field are in the `noblewoods/chipspec/__init__.py` docstring; the
+One page of YAML. The schema and every supported field are in the `vlsr/chipspec/__init__.py` docstring; the
 examples are in `examples/chips/`.
 
 | field | design base (`design:<packaging>`) | preset base (`preset:<name>`, `file:<yaml>`) |

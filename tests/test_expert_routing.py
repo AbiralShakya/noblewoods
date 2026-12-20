@@ -13,17 +13,17 @@ import pytest
 
 from assumed_boundary_check import check_assumed_boundary, check_unsolved_rank_heat
 from model_fixtures import compact_expert_decode, full_workload
-from noblewoods.backends.astrasim import link_params
-from noblewoods.cli import main
-from noblewoods.design import evaluate_config
-from noblewoods.evaluate import evaluate
-from noblewoods.expert_collectives import ExpertFabric
-from noblewoods.expert_evaluation import LocalCost, _route_layer
-from noblewoods.expert_study import study_catalog
-from noblewoods.ir import RankExchange
-from noblewoods.mappers import CapacityError
-from noblewoods.run import ModelSource, load_hw, make_scenario
-from noblewoods.spec import HardwareSpec, Interconnect, SystemSpec
+from vlsr.backends.astrasim import link_params
+from vlsr.cli import main
+from vlsr.design import evaluate_config
+from vlsr.evaluate import evaluate
+from vlsr.expert_collectives import ExpertFabric
+from vlsr.expert_evaluation import LocalCost, _route_layer
+from vlsr.expert_study import study_catalog
+from vlsr.ir import RankExchange
+from vlsr.mappers import CapacityError
+from vlsr.run import ModelSource, load_hw, make_scenario
+from vlsr.spec import HardwareSpec, Interconnect, SystemSpec
 from workloads.expert_routing import inclusion, placement_estimate, routing_options
 
 pytestmark = pytest.mark.usefixtures("board_test_transport", "hotspot_default")
@@ -74,12 +74,12 @@ def layer(result):
 @pytest.fixture(params=["default", "hotspot"])
 def thermal_model(request, monkeypatch):
     """Run on the default power-density model and on the opted-in HotSpot path."""
-    from noblewoods import backends
+    from vlsr import backends
 
     request.getfixturevalue("hotspot_default")
     if request.param == "default":
         monkeypatch.setattr(backends, "DEFAULT_THERMAL_MODEL", None)
-        monkeypatch.setenv("NOBLEWOODS_DEFAULT_THERMAL_MODEL", "none")
+        monkeypatch.setenv("VLSR_DEFAULT_THERMAL_MODEL", "none")
     return request.param
 
 
@@ -155,7 +155,7 @@ def graph_config(config):
 
 @pytest.mark.usefixtures("characterized_test_fabric")
 def test_expert_product_replay_reuses_rank_local_evaluations(config):
-    from noblewoods.fixed_plan import capture_product
+    from vlsr.fixed_plan import capture_product
 
     config["workload"].update(batch=1, parallelism={}, build={"expert_routing": {"law": "uniform_subsets"}})
     config["options"]["assumption_sensitivity"] = True
@@ -219,7 +219,7 @@ def test_ranges_keep_the_expert_rank_and_outcome_calls(config):
 
 
 def test_expert_exchange_scope_keeps_declared_startup_increment():
-    from noblewoods.expert_study import scope_exchange
+    from vlsr.expert_study import scope_exchange
 
     hw = load_hw("fabric_hbm")
     name, propagation = next(iter(hw.meta["expert_wire_propagation_ns"].items()))
@@ -669,7 +669,7 @@ def test_dense_and_routed_work_follow_capped_voltage_energy(config):
 
 def test_within_package_exchange_uses_the_within_fabric(config):
     import yaml
-    from noblewoods.run import HW_DIR
+    from vlsr.run import HW_DIR
 
     raw = yaml.safe_load((HW_DIR / "fabric_hbm_in_package.yaml").read_text())
     raw["system"]["packages"] = 1
@@ -890,10 +890,10 @@ def test_sample_envelope_checks_unobserved_local_workspace(config):
 @pytest.fixture
 def default_thermal(hotspot_default, monkeypatch):
     """Keep designs that state no thermal model on the default path, for subjects that are not thermal."""
-    from noblewoods import backends
+    from vlsr import backends
 
     monkeypatch.setattr(backends, "DEFAULT_THERMAL_MODEL", None)
-    monkeypatch.setenv("NOBLEWOODS_DEFAULT_THERMAL_MODEL", "none")
+    monkeypatch.setenv("VLSR_DEFAULT_THERMAL_MODEL", "none")
 
 
 @pytest.mark.usefixtures("characterized_test_fabric")
@@ -965,8 +965,8 @@ def test_timing_only_routes_withhold_all_energy_and_preserve_service(config, tmp
 def test_dr4_port_bundles_match_installed_and_routed_bandwidth():
     from io import StringIO
 
-    from noblewoods.backends.builtin import realistic_collective
-    from noblewoods.cli import _print_link_circuits
+    from vlsr.backends.builtin import realistic_collective
+    from vlsr.cli import _print_link_circuits
 
     between = {"attachment": "scaleup_optical", "lanes": 4, "lane_gbps": 100,
                "topology": "fully_connected", "links_per_chip": 4}
@@ -1080,7 +1080,7 @@ def test_unsampled_rare_service_cannot_qualify_for_slo(review_exchange, tmp_path
     assert serving["latency"]["slo_attainment"] is None
     assert standalone["report"]["tokens_per_s"] is None
     assert standalone["report"]["precision_status"] == "unverified"
-    from noblewoods.run import pareto_front
+    from vlsr.run import pareto_front
 
     # The always-remote law is exact and publishes as the thermal-policy-ignore counterfactual (rank package
     # heat is not solved); the sampled law stays unverified for precision.

@@ -4,10 +4,10 @@ from pathlib import Path
 
 import pytest
 
-from noblewoods.evaluate import with_staging
-from noblewoods.mappers.base import LevelTraffic, serial_link_traffic, transfer_times
-from noblewoods.memory_completion import charge_paths, completion, memory_paths, path_timing
-from noblewoods.spec import hardware_from_dict, load_yaml
+from vlsr.evaluate import with_staging
+from vlsr.mappers.base import LevelTraffic, serial_link_traffic, transfer_times
+from vlsr.memory_completion import charge_paths, completion, memory_paths, path_timing
+from vlsr.spec import hardware_from_dict, load_yaml
 
 
 GPU = Path(__file__).resolve().parents[1] / "validation/gpu/design"
@@ -66,7 +66,7 @@ def test_mixed_direction_keeps_distribution_occupancy_when_it_binds():
 @pytest.mark.parametrize("card, field, expected", [("a100_pcie_80gb", "command_edges_per_ck", 2),
                                                     ("h200_sxm", "activate_edge_span_ck", 1)])
 def test_device_phase_receipt_marks_the_unenforced_jedec_boundary(card, field, expected):
-    from noblewoods.rate_hardware import hardware_description
+    from vlsr.rate_hardware import hardware_description
 
     hw = hardware_from_dict(load_yaml(GPU / f"{card}.yaml"))
     phase = hardware_description(hw)["memory"]["hbm"]["memory_interface"]
@@ -81,8 +81,8 @@ def test_device_phase_receipt_marks_the_unenforced_jedec_boundary(card, field, e
 
 
 def test_hbm3e_uses_density_reference_and_can_compile_both_sxm_widths():
-    from noblewoods.dram_timing import directional_stripes
-    from noblewoods.rate_hardware import hardware_description
+    from vlsr.dram_timing import directional_stripes
+    from vlsr.rate_hardware import hardware_description
 
     data = load_yaml(GPU / "h200_sxm.yaml")
     reference = hardware_description(hardware_from_dict(data))["memory"]["hbm"]

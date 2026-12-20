@@ -9,13 +9,13 @@ from subprocess import check_output
 import pytest
 import yaml
 
-from noblewoods.backends import openram, openroad
-from noblewoods.cli import main
-from noblewoods.fabric import compile_fabric
-from noblewoods.presets import preset_path
-from noblewoods.process_nodes import process_evidence, validate_process_evidence
-from noblewoods.process_quicklook import quick_look
-from noblewoods.spec import load_yaml
+from vlsr.backends import openram, openroad
+from vlsr.cli import main
+from vlsr.fabric import compile_fabric
+from vlsr.presets import preset_path
+from vlsr.process_nodes import process_evidence, validate_process_evidence
+from vlsr.process_quicklook import quick_look
+from vlsr.spec import load_yaml
 
 
 @pytest.mark.parametrize("bad_node", [None, 7, ["asap7"], "ASAP7", "freepdk7"])
@@ -64,7 +64,7 @@ def test_unavailable_sram_refuses_the_design_before_mapping(tmp_path, capsys, mo
 
 def test_mislabelled_openram_and_openroad_records_are_refused(tmp_path, monkeypatch):
     ram = tmp_path / "test-node.json"
-    ram.write_text(json.dumps({"schema": "noblewoods.sram.openram/1", "tech": "freepdk45"}))
+    ram.write_text(json.dumps({"schema": "vlsr.sram.openram/1", "tech": "freepdk45"}))
     monkeypatch.setattr(openram, "DATA_DIR", tmp_path)
     with pytest.raises(ValueError, match="expected an OpenRAM table for 'test-node'"):
         openram.load_table("test-node")
@@ -169,8 +169,8 @@ def test_remote_memory_evaluates_with_owner_compute_wire_and_paid_registers(tmp_
     assert window["clock_power_w"] > 0 and window["area_mm2"] > 0
     assert memory["bandwidth"]["effective_weight_bytes_per_s"] <= deliver.bandwidth_bytes_per_s
 
-    from noblewoods.ir import Access, Op, Tensor, Workload
-    from noblewoods.run import save_workload
+    from vlsr.ir import Access, Op, Tensor, Workload
+    from vlsr.run import save_workload
 
     weights = Tensor("w", "weight", 32, "bf16")
     inputs = Tensor("x", "activation", 8, "bf16")
@@ -260,9 +260,9 @@ def test_registered_geometry_can_limit_the_accepted_rate():
 
 
 def test_asap7_logic_names_its_routed_compute_clock(capsys):
-    from noblewoods.cli import _print_characterized_compute
-    from noblewoods.logic import logic_profile
-    from noblewoods.process_nodes import process_node
+    from vlsr.cli import _print_characterized_compute
+    from vlsr.logic import logic_profile
+    from vlsr.process_nodes import process_node
 
     logic = logic_profile("banked_45nm", process=process_node("asap7", "hardware.dies.node"))
     clock = logic["routed_compute_clock"]
@@ -274,9 +274,9 @@ def test_asap7_logic_names_its_routed_compute_clock(capsys):
 
 
 def test_asap7_vector_prices_native_precision_from_capture(monkeypatch):
-    from noblewoods import process_routed_logic
-    from noblewoods.ir import Op
-    from noblewoods.mappers.base import vector_cycles, vector_energy_j
+    from vlsr import process_routed_logic
+    from vlsr.ir import Op
+    from vlsr.mappers.base import vector_cycles, vector_energy_j
 
     evidence = deepcopy(process_evidence("asap7"))
     capture = evidence["fpnew_vector_bank"]
@@ -303,9 +303,9 @@ def test_asap7_vector_prices_native_precision_from_capture(monkeypatch):
 
 
 def test_asap7_vector_conversion_uses_directional_capture(monkeypatch):
-    from noblewoods import process_routed_logic
-    from noblewoods.evaluate import evaluate
-    from noblewoods.ir import Access, Op, Tensor, Workload
+    from vlsr import process_routed_logic
+    from vlsr.evaluate import evaluate
+    from vlsr.ir import Access, Op, Tensor, Workload
 
     evidence = deepcopy(process_evidence("asap7"))
     capture = evidence["fpnew_vector_bank"]
@@ -347,9 +347,9 @@ def test_asap7_vector_conversion_uses_directional_capture(monkeypatch):
 def test_asap7_scaled_conversion_issues_its_recipe_on_the_directional_bank():
     from dataclasses import replace
 
-    from noblewoods.evaluate import evaluate
-    from noblewoods.ir import Access, Op, Tensor, Workload
-    from noblewoods.mappers.base import EvaluationError
+    from vlsr.evaluate import evaluate
+    from vlsr.ir import Access, Op, Tensor, Workload
+    from vlsr.mappers.base import EvaluationError
 
     capture = process_evidence("asap7")["fpnew_vector_bank"]
     hw = compile_fabric(_external_fabric("asap7"))
@@ -377,9 +377,9 @@ def test_asap7_scaled_conversion_issues_its_recipe_on_the_directional_bank():
 def test_asap7_vector_conversion_needs_result_latency_for_dependency(opcode):
     from dataclasses import replace
 
-    from noblewoods.evaluate import evaluate
-    from noblewoods.ir import Op, Workload
-    from noblewoods.mappers.base import EvaluationError
+    from vlsr.evaluate import evaluate
+    from vlsr.ir import Op, Workload
+    from vlsr.mappers.base import EvaluationError
 
     hw = compile_fabric(_external_fabric("asap7"))
     op = Op(opcode, "vector", "decode", 0, "fp32", vector_ops={opcode: 64})
@@ -405,7 +405,7 @@ def test_hbm_path_requires_an_endpoint_model_for_the_declared_process():
 
 
 def test_placed_ddr5_delivery_reports_owner_metal():
-    from noblewoods.floorplan_export import generate_floorplan
+    from vlsr.floorplan_export import generate_floorplan
 
     root = Path(__file__).resolve().parents[1]
     fabric = load_yaml(root / "examples" / "process" / "registered_ddr5.yaml")["hardware"]
@@ -421,9 +421,9 @@ def test_placed_ddr5_delivery_reports_owner_metal():
 
 
 def test_registered_window_nominal_repricing_replaces_the_installed_circuit():
-    from noblewoods.design import evaluate_config, inspect_config
-    from noblewoods.mappers.base import link_path
-    from noblewoods.range_defaults import nominal_hardware
+    from vlsr.design import evaluate_config, inspect_config
+    from vlsr.mappers.base import link_path
+    from vlsr.range_defaults import nominal_hardware
 
     sample = Path(__file__).resolve().parents[1] / "examples/process/registered_ddr5.yaml"
     raw = compile_fabric(load_yaml(sample)["hardware"])
@@ -453,7 +453,7 @@ def test_registered_window_nominal_repricing_replaces_the_installed_circuit():
 
 
 def test_inferred_carrier_preserves_the_reference_area_arithmetic():
-    from noblewoods.fabric_routes import _characterize, _controller_policy
+    from vlsr.fabric_routes import _characterize, _controller_policy
     from silicon.links import area_from_width, inverter_width_um
     from silicon.tech import load_tech
 
@@ -485,17 +485,17 @@ def test_public_derived_link_cannot_set_another_technology(tmp_path, capsys, tec
 
 
 def test_inherited_technology_file_resolves_at_its_declaration(tmp_path):
-    from noblewoods.design import _hardware
+    from vlsr.design import _hardware
 
     parent = tmp_path / "parent"
     parent.mkdir()
-    (parent / "base.yaml").write_text("format: noblewoods.rates/1\ntech: ./technology.yaml\n")
-    loaded = _hardware({"format": "noblewoods.rates/1", "extends": "parent/base.yaml"}, tmp_path)
+    (parent / "base.yaml").write_text("format: vlsr.rates/1\ntech: ./technology.yaml\n")
+    loaded = _hardware({"format": "vlsr.rates/1", "extends": "parent/base.yaml"}, tmp_path)
     assert Path(loaded["tech"]) == parent / "technology.yaml"
 
 
 def test_malformed_derive_pairs_are_refused():
-    from noblewoods.spec import hardware_from_dict
+    from vlsr.spec import hardware_from_dict
 
     with pytest.raises(ValueError, match=r"links\.route\.derive: expected a mapping"):
         hardware_from_dict({"name": "root", "tech": "asap7", "compute": [],
@@ -572,7 +572,7 @@ def test_replay_ties_qualified_components_to_fixed_inputs_and_controls():
     evidence = process_evidence("asap7")
     manifest_file = evidence["gemmini_bf16_4x4"]["provenance"]["replay_manifest"]
     manifest = json.loads((root / "data" / "process_nodes" / manifest_file).read_text())
-    assert manifest["schema"] == "noblewoods.process-replay/1"
+    assert manifest["schema"] == "vlsr.process-replay/1"
     revisions = manifest["local_file_revisions"]
     assert revisions.keys() <= manifest["local_file_sha256"].keys()
     for path, digest in manifest["local_file_sha256"].items():

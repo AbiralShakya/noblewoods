@@ -2,10 +2,10 @@
 
 import pytest
 
-from noblewoods.default_assumptions import collect_defaults
-from noblewoods.hardware_coverage import network_standby_gaps
-from noblewoods.link_characterization import KR4_LANE_ESTIMATE_W
-from noblewoods.run import load_hw
+from vlsr.default_assumptions import collect_defaults
+from vlsr.hardware_coverage import network_standby_gaps
+from vlsr.link_characterization import KR4_LANE_ESTIMATE_W
+from vlsr.run import load_hw
 
 ANALOG_IDLE_W = 0.020208285371359117
 KEY = "attachments.scaleup_board_40g_kr4.complete_link"

@@ -49,8 +49,8 @@ from silicon.spice_gen import (
 from silicon.tech import TechSpec, load_tech
 from silicon.analytical import sweep_receiver_crossover  # noqa: F401  re-export of the one implementation (scripts import it here)
 
-NGSPICE_ENV = "NOBLEWOODS_NGSPICE"      # override the binary (path or name)
-TIMEOUT_S = float(os.environ.get("NOBLEWOODS_NGSPICE_TIMEOUT", "120"))
+NGSPICE_ENV = "VLSR_NGSPICE"      # override the binary (path or name)
+TIMEOUT_S = float(os.environ.get("VLSR_NGSPICE_TIMEOUT", "120"))
 
 
 class NgspiceNotFound(RuntimeError):

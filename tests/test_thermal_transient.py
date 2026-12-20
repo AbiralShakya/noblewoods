@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from noblewoods.backends import hotspot as hs
-from noblewoods.thermal_transient import coupled, grid_inputs, material_means, power_bins, run, settings, with_conductivities
+from vlsr.backends import hotspot as hs
+from vlsr.thermal_transient import coupled, grid_inputs, material_means, power_bins, run, settings, with_conductivities
 
 pytestmark = pytest.mark.usefixtures("hotspot_default")
 
@@ -73,8 +73,8 @@ def test_constant_hotspot_trace_reaches_steady_state_and_capacity_slows_heating(
 def test_growing_decode_board_bound_includes_cold_bank_clocks(monkeypatch, slot_resolved):
     from types import SimpleNamespace
 
-    from noblewoods import serving_thermal
-    from noblewoods.thermal_characterization import internal_energy_sweep, internal_ratio
+    from vlsr import serving_thermal
+    from vlsr.thermal_characterization import internal_energy_sweep, internal_ratio
 
     _, curve = internal_energy_sweep()
     hot_ratio = internal_ratio(curve, 100)
@@ -129,7 +129,7 @@ def test_bad_material_inputs_name_the_field():
 def test_pinned_operation_places_only_the_issued_array_and_bank_joules():
     from types import SimpleNamespace
 
-    from noblewoods.thermal_transient import scheduled_heat
+    from vlsr.thermal_transient import scheduled_heat
 
     for host, tier in (("logic", "local"), ("core", "scratch")):
         first, selected = (f"endpoint:{host}:array/{i}" for i in (0, 1))
@@ -160,7 +160,7 @@ def test_copper_rc_rerates_fixed_sizing(tmp_path):
 
     import yaml
 
-    from noblewoods.thermal_links import reprice
+    from vlsr.thermal_links import reprice
     from silicon.links import characterize_link
     from silicon.tech import PRESETS_DIR, calibration_path, load_tech, raw_tech_dict
 
@@ -213,7 +213,7 @@ def test_first_short_hotspot_step_uses_the_physical_cell_heat_capacity():
 def test_transient_limit_checks_all_package_occupancies(monkeypatch):
     from types import SimpleNamespace
 
-    from noblewoods.thermal import PackageThermal
+    from vlsr.thermal import PackageThermal
 
     hw = SimpleNamespace(system=SimpleNamespace(chips=3),
                          thermal=SimpleNamespace(ambient_c=None, transient={"samples": 2}), meta={})
@@ -239,14 +239,14 @@ def test_transient_limit_checks_all_package_occupancies(monkeypatch):
 
 @pytest.mark.parametrize("witness", ("grid_and_envelope", "read_window"))
 def test_scheduled_grid_and_hbm_envelope_survive_copper_replay(monkeypatch, witness, characterized_test_fabric):
-    from noblewoods import thermal_links, thermal_transient
-    from noblewoods.design import _read_design, evaluate_config
-    from noblewoods.fabric import read_window_paths
-    from noblewoods.fixed_plan import capture_product
-    from noblewoods.floorplan_traffic import physical_link
-    from noblewoods.mappers.base import CapacityError, LevelTraffic, link_path
-    from noblewoods.memory_completion import path_timing
-    from noblewoods.thermal import PackageThermal
+    from vlsr import thermal_links, thermal_transient
+    from vlsr.design import _read_design, evaluate_config
+    from vlsr.fabric import read_window_paths
+    from vlsr.fixed_plan import capture_product
+    from vlsr.floorplan_traffic import physical_link
+    from vlsr.mappers.base import CapacityError, LevelTraffic, link_path
+    from vlsr.memory_completion import path_timing
+    from vlsr.thermal import PackageThermal
 
     examples = Path(__file__).resolve().parents[1] / "examples" / "design"
     config, _ = _read_design(examples / "hbm_transient.yaml")
@@ -459,7 +459,7 @@ def test_hotspot_cell_capacity_is_invariant_to_partitioning_the_same_material():
 
 
 def test_bond_resistance_follows_its_conductor_material():
-    from noblewoods.thermal_links import reprice
+    from vlsr.thermal_links import reprice
     from silicon.links import characterize_link
 
     bond = characterize_link("stack", "45nm", "hybrid_bond_3d", pitch_um=9, clock_ghz=2, lanes=64)
@@ -496,7 +496,7 @@ def test_bond_resistance_follows_its_conductor_material():
 def test_lane_rate_policy_at_the_solved_temperature(monkeypatch, policy):
     from types import SimpleNamespace
 
-    from noblewoods import thermal_links
+    from vlsr import thermal_links
     from silicon.links import characterize_link
 
     wire = characterize_link("bus", "45nm", "wire_2d", length_mm=7, layer="M8", clock_ghz=0.5, lanes=32)

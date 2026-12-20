@@ -8,11 +8,11 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
-from noblewoods.backends import hotspot
-from noblewoods.dram_temperature import (apply_state, evaluate_at_dram_temperature, temperature_state, tier_state,
+from vlsr.backends import hotspot
+from vlsr.dram_temperature import (apply_state, evaluate_at_dram_temperature, temperature_state, tier_state,
                                          validate_temperature_config)
-from noblewoods.dram_timing import derive_dram_timing, dram_bandwidth
-from noblewoods.spec import MemoryLevel
+from vlsr.dram_timing import derive_dram_timing, dram_bandwidth
+from vlsr.spec import MemoryLevel
 
 pytestmark = pytest.mark.usefixtures("hotspot_default")
 
@@ -193,8 +193,8 @@ def test_hot_lpddr4_apply_state_prices_derated_cycles():
 
 @pytest.mark.skipif(not hotspot.available(), reason="HotSpot executable is required")
 def test_thermal_example_reprices_timing_and_refresh_energy(compact_package_mesh):
-    from noblewoods.design import evaluate_config
-    from noblewoods.spec import load_yaml
+    from vlsr.design import evaluate_config
+    from vlsr.spec import load_yaml
     from test_dram_energy_paths import _reference_dram_circuit
 
     path = Path(__file__).resolve().parents[1] / "examples/design/hbm_temperature_refresh.yaml"
@@ -317,8 +317,8 @@ def test_device_minimum_is_checked_on_coldest_attributed_die():
 
 @pytest.mark.skipif(not hotspot.available(), reason="HotSpot executable is required")
 def test_hbm_minimum_without_bands_reports_violation_and_unresolved_refresh(compact_package_mesh):
-    from noblewoods.cli import _print_thermal_constraints
-    from noblewoods.design import evaluate_config
+    from vlsr.cli import _print_thermal_constraints
+    from vlsr.design import evaluate_config
 
     example = Path(__file__).resolve().parents[1] / "examples/design/hbm_temperature_refresh.yaml"
     config = yaml.safe_load(example.read_text())
@@ -436,9 +436,9 @@ def test_hbm2_refresh_profile_must_match_table_4_address_count(capacity_gib, hei
 
 @pytest.mark.skipif(not hotspot.available(), reason="HotSpot executable is required")
 def test_thermal_hbm_geometry_and_charged_service_are_rename_invariant(compact_package_mesh):
-    from noblewoods.design import evaluate_config
-    from noblewoods.presets import HW_DIR
-    from noblewoods.rate_evidence import _ATTACHMENT_MEASUREMENTS
+    from vlsr.design import evaluate_config
+    from vlsr.presets import HW_DIR
+    from vlsr.rate_evidence import _ATTACHMENT_MEASUREMENTS
 
     example = Path(__file__).resolve().parents[1] / "examples/design/hbm_temperature_refresh.yaml"
     config = yaml.safe_load(example.read_text())
@@ -472,10 +472,10 @@ def test_thermal_hbm_geometry_and_charged_service_are_rename_invariant(compact_p
 
 @pytest.mark.skipif(not hotspot.available(), reason="HotSpot executable is required")
 def test_hot_lpddr5_workload_charges_derated_refresh_and_reports_per_bank_refusal(compact_package_mesh, monkeypatch):
-    from noblewoods.cli import _print_thermal_constraints
-    from noblewoods.design import evaluate_config
-    from noblewoods.fabric import catalog
-    from noblewoods.presets import HW_DIR
+    from vlsr.cli import _print_thermal_constraints
+    from vlsr.design import evaluate_config
+    from vlsr.fabric import catalog
+    from vlsr.presets import HW_DIR
 
     example = Path(__file__).resolve().parents[1] / "examples/design/hbm_temperature_refresh.yaml"
     config = yaml.safe_load(example.read_text())
@@ -598,7 +598,7 @@ def test_hot_lpddr5_workload_charges_derated_refresh_and_reports_per_bank_refusa
 
 
 def test_reference_refresh_reports_unresolved_service_for_each_tier():
-    from noblewoods.cli import _print_thermal_constraints
+    from vlsr.cli import _print_thermal_constraints
 
     memory = [MemoryLevel(name=name, technology=protocol, bandwidth_bytes_per_s=bandwidth,
                           capacity_bytes=4 * 2**30, energy_pj_per_bit=1, location=location,
@@ -622,8 +622,8 @@ def test_reference_refresh_reports_unresolved_service_for_each_tier():
 
 
 def test_nonsettling_tiers_keep_charged_state_and_withdraw_thermal_coverage():
-    from noblewoods.cli import _print_thermal_constraints
-    from noblewoods.spec import HardwareSpec
+    from vlsr.cli import _print_thermal_constraints
+    from vlsr.spec import HardwareSpec
 
     memory = [MemoryLevel(name=name, technology="ddr5", bandwidth_bytes_per_s=25.6e9,
                           capacity_bytes=2**30, energy_pj_per_bit=1, location="package_25d",
@@ -661,7 +661,7 @@ def test_nonsettling_tiers_keep_charged_state_and_withdraw_thermal_coverage():
 
 @pytest.mark.parametrize(("technology", "rate"), [("lpddr5", 12.8e9), ("lpddr5x", 17.066e9)])
 def test_hot_mode_change_retains_estimated_refresh_energy(technology, rate):
-    from noblewoods.dram_energy import install_array_energy
+    from vlsr.dram_energy import install_array_energy
 
     record = derive_dram_timing(technology, rate, instance_capacity_bytes=2**30)
     # Start in per-bank mode with the device's actual command timings and allow automatic switching.

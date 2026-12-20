@@ -2,7 +2,7 @@
 
 Replaces, opt-in, the constant `link_defaults.miller = 1.0` of `silicon/presets/*.yaml` ("quiet or uncorrelated
 neighbours"), which `silicon.links` applies to the coupling capacitance of every derived link for both its
-switching energy and the delay its drivers are sized to. Code: `noblewoods/derivations/link_coupling.py`; data:
+switching energy and the delay its drivers are sized to. Code: `vlsr/derivations/link_coupling.py`; data:
 `data/derivations/link_coupling.json` (from `link_coupling_raw.json` and `link_coupling_spice.json`).
 
 ## 1. Energy of a coupled bus
@@ -57,7 +57,7 @@ or a shield forbids that pattern; the measurement says whether real data ever do
 
 ## 3. Lane arrangement and packing
 
-Streams are those of `noblewoods.derivations.link_activity` (Qwen3-0.6B at its pinned revision; weights in
+Streams are those of `vlsr.derivations.link_activity` (Qwen3-0.6B at its pinned revision; weights in
 `ws_tile` order quantized to int8 / fp8_e4m3 / bf16, and mxfp8 / nvfp4 row-major with in-band block scales), on the
 same lane widths: `hbm_phy` 1024, `sram_bus_25d` 4096, `sram_bus_2d` 8192 lanes side by side on a **line**
 ($C_{ij}$ = one adjacent-wire coupling), and `sram_bus_3d` 32768 lanes on a **grid** of hybrid bonds, 64 per row
@@ -77,7 +77,7 @@ tokens each) through the same checkpoint on CPU (bf16 weights and activations, e
 They are encoded at the same five formats (int8 / fp8_e4m3 scaled per row of the last axis, i.e. per token or per
 (head, token); mxfp8 / nvfp4 with in-band block scales along that axis) on the same links, packings and first 256
 beats. Only the toggle and coupling statistics are kept, with the model, tokenizer and text hashes and the library
-versions: `data/derivations/link_coupling_runtime.json` (`python -m noblewoods.derivations.link_coupling capture
+versions: `data/derivations/link_coupling_runtime.json` (`python -m vlsr.derivations.link_coupling capture
 --model-dir DIR --arrays WORK`, then `runtime --arrays WORK` and `publish`; the captured arrays are working files).
 
 Rule 3: every cell is reported beside a random-bit control of the same lanes and beats (i.i.d. uniform bits), and

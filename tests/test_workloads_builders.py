@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import unittest
 
-from noblewoods.ir import Parallelism, Precision, Scenario
+from vlsr.ir import Parallelism, Precision, Scenario
 from workloads.builders import (
     BuildOptions,
     build_workload,

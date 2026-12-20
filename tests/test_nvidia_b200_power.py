@@ -1,6 +1,6 @@
 """The advertised B200 module power envelope."""
 
-from noblewoods.run import load_hw
+from vlsr.run import load_hw
 
 
 def test_module_power_envelope():

@@ -2,9 +2,9 @@
 
 import pytest
 
-from noblewoods.mappers.base import LevelTraffic
-from noblewoods.memory_completion import memory_paths
-from noblewoods.run import load_hw
+from vlsr.mappers.base import LevelTraffic
+from vlsr.memory_completion import memory_paths
+from vlsr.run import load_hw
 
 
 def test_h100_sxm_installed_hbm_supply():

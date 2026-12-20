@@ -7,7 +7,7 @@ capacity and banking.
 
 | | |
 |---|---|
-| Module | `noblewoods/backends/openram.py` (plain functions; slot: memory-level derivation) |
+| Module | `vlsr/backends/openram.py` (plain functions; slot: memory-level derivation) |
 | Data | `data/openram/freepdk45.json` (macro table + validation + provenance), `data/cacti/cacti7_45nm.json` |
 | Flows | `physical/openram/{run_macro,sweep,build_table}.py`, `validation/sram/{cacti_run,solver_check,report}.py` |
 | Install | `third_party/openram/install.sh`, `third_party/cacti/install.sh` |
@@ -131,7 +131,7 @@ config, command, versions, platform, date and wall time. Two characterization mo
   started with UIC from every node at 0 V, with the precharge off (OpenRAM deselects a bank by
   turning its precharge off, so the bitlines float and the sense amplifiers draw a crowbar
   current). That is power-up settling, not leakage; the derivations stream found it
-  (`noblewoods/derivations/sram_openram.py`) and it reproduces on these netlists (32x256:
+  (`vlsr/derivations/sram_openram.py`) and it reproduces on these netlists (32x256:
   OpenRAM 251 uW vs 87 uW structural at 25 C). `physical/openram/leakage.py` measures the macro
   idle instead: deselected, clock low, every wordline off, the bank's precharge held on
   (`p_en_bar` tied low), every bitcell holding data (`.nodeset` + 10 MOhm tilt resistors, as the
@@ -191,7 +191,7 @@ Not modelled, and how it biases the numbers:
 ## Contract
 
 ```python
-from noblewoods.backends import openram
+from vlsr.backends import openram
 
 openram.macro(tech, words, word_bits, banks, ports) -> dict
 #   read_energy_pj, write_energy_pj, read_pj_per_bit, write_pj_per_bit, leakage_w, area_mm2,
@@ -495,8 +495,8 @@ For scale: the constant being replaced was 0.065 pJ/bit for every capacity.
 ```bash
 bash third_party/openram/install.sh            # ngspice 42 (apt) + OpenRAM 1.2.48 venv + patch, ~1-2 min
 bash third_party/cacti/install.sh              # CACTI 7 at 1ffd8df, `make opt`, ~15 s
-export NOBLEWOODS_OPENRAM_PYTHON=$HOME/.noblewoods/openram/venv/bin/python
-export NOBLEWOODS_CACTI=$HOME/.noblewoods/cacti/src/cacti
+export VLSR_OPENRAM_PYTHON=$HOME/.vlsr/openram/venv/bin/python
+export VLSR_CACTI=$HOME/.vlsr/cacti/src/cacti
 ```
 
 Pinned: ngspice `42+ds-3build1` (Ubuntu 24.04), OpenRAM `1.2.48` (wheel sha256
@@ -570,7 +570,7 @@ loads per stage. It enables perimeter pins and supply routing. Generate the
 schematic and layout from the installed compiler with signal routing enabled.
 
 ```bash
-PY=$NOBLEWOODS_OPENRAM_PYTHON
+PY=$VLSR_OPENRAM_PYTHON
 config=physical/openram/configs/freepdk45_w64_d512_b1_1rw_hot_config.py
 PYTHONHASHSEED=0 "$PY" - "$config" macro <<'PYTHON'
 from pathlib import Path
@@ -614,7 +614,7 @@ thermal models require their own characterization scope.
 ### FreePDK45 sweep
 
 ```bash
-PY=$NOBLEWOODS_OPENRAM_PYTHON
+PY=$VLSR_OPENRAM_PYTHON
 # layout + analytical model, every macro (placement-only area for macros whose routing is too slow)
 $PY physical/openram/sweep.py --plan analytical -j 8 --no-perimeter-pins --skip-signal-routing --out runs/openram
 $PY physical/openram/sweep.py --plan analytical -j 8 --no-perimeter-pins --out runs/openram   # routed, small macros
@@ -625,7 +625,7 @@ $PY physical/openram/run_macro.py --tech freepdk45 --word-bits 64 --words 256 --
     --vdd 1.0 --temp-c 25 --load-ff 0.2091 --slew-ns 0.005 --delay-chain-stages 15 --full-energy --out runs/openram_spice
 python3 validation/sram/solver_check.py --run runs/openram_spice/freepdk45_w32_d256_b1_1rw_spice \
     --out data/openram/solver_check_w32_d256.json
-python3 validation/sram/cacti_run.py --cacti $NOBLEWOODS_CACTI --temp-k 300 --out data/cacti/cacti7_45nm.json
+python3 validation/sram/cacti_run.py --cacti $VLSR_CACTI --temp-k 300 --out data/cacti/cacti7_45nm.json
 $PY physical/openram/build_table.py --tech freepdk45 --analytical-runs runs/openram \
     --spice-runs runs/openram_spice --cacti data/cacti/cacti7_45nm.json --out data/openram/freepdk45.json \
     --archive data/openram/runs

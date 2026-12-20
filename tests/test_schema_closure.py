@@ -1,6 +1,6 @@
 import pytest
 
-from noblewoods import design
+from vlsr import design
 from tools.schema_closure import report, trace
 
 

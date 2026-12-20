@@ -35,7 +35,7 @@
 >   the victim / quiet / against it); other values raise.
 > * Receiver: one unit inverter (NanGate45 INV_X1 on VTL) into the capture flop's D pin, whose capacitance is
 >   measured on the tech's flop (VTL DFF_X1: 1.04 fF; the NanGate45 Liberty gives 1.06 / 1.14 fF fall / rise).
-> * Packaging capacitance comes from FasterCap field solutions (`noblewoods.backends.fastercap`): the hybrid bond is
+> * Packaging capacitance comes from FasterCap field solutions (`vlsr.backends.fastercap`): the hybrid bond is
 >   the CEA-Leti stack (pads + bonding vias + landing lines) scaled with pitch, in SiCN (eps_r 4.9, the bonding
 >   interface of Hou et al., IRPS 2022; `table_eps_r: 3.9` selects SiO2): 1.68 fF at 4 um. Microbump (Zheng 2023
 >   geometry, 8.30 fF at 50 um) and 2 um / 2 um RDL (151 fF/mm) are read from the tables at load time. Bond, bump
@@ -75,7 +75,7 @@
 
 > *"Before you scale a model across 10,000 chips, ask what it costs to move one bit 5 millimeters across one chip."*
 
-This subdocument derives the silicon foundation of `noblewoods` (`silicon/tech_45nm.py`, `silicon/analytical.py`, `silicon/spice_gen.py`, `workloads/weight_stats.py`) from ECE 462 first principles and verifies every equation against live `ngspice 47` 45 nm BSIM4 simulations.
+This subdocument derives the silicon foundation of `vlsr` (`silicon/tech_45nm.py`, `silicon/analytical.py`, `silicon/spice_gen.py`, `workloads/weight_stats.py`) from ECE 462 first principles and verifies every equation against live `ngspice 47` 45 nm BSIM4 simulations.
 
 ---
 

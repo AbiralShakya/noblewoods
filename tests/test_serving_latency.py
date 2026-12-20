@@ -2,7 +2,7 @@ from math import nextafter
 
 import pytest
 
-from noblewoods.latency import (
+from vlsr.latency import (
     BatchingPolicy, RequestClass, Resource, SLO, ServingPlan, Stage, StepTiming,
     optimize_serving, simulate_serving,
 )
@@ -127,7 +127,7 @@ def test_static_keeps_padded_positions_and_continuous_reuses_them():
 
 
 def test_static_padding_survives_release_and_reuse_of_the_finished_kv_slot():
-    from noblewoods.latency import _Simulation
+    from vlsr.latency import _Simulation
 
     events = []
 
@@ -331,7 +331,7 @@ def test_mixed_output_requires_a_decode_path():
 def test_chunk_priority_tracks_emission_and_shared_replica_busy_time():
     from random import Random
 
-    from noblewoods.latency import _Simulation
+    from vlsr.latency import _Simulation
 
     class Trace(_Simulation):
         def __init__(self, plan):
@@ -369,7 +369,7 @@ def test_chunk_priority_tracks_emission_and_shared_replica_busy_time():
 def test_chunk_handoff_reserves_both_slots_until_the_destination_write():
     from random import Random
 
-    from noblewoods.latency import _Simulation
+    from vlsr.latency import _Simulation
 
     class Trace(_Simulation):
         def __init__(self, plan):
@@ -405,8 +405,8 @@ def test_chunk_handoff_reserves_both_slots_until_the_destination_write():
 
 
 def test_matched_width_one_pipeline_approaches_shared_link_ceiling():
-    from noblewoods.serving import _finish
-    from noblewoods.spec import HardwareSpec
+    from vlsr.serving import _finish
+    from vlsr.spec import HardwareSpec
     from types import SimpleNamespace
 
     hardware = HardwareSpec("synthetic pipeline", [], [])

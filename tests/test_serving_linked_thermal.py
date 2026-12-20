@@ -6,15 +6,15 @@ from types import SimpleNamespace
 
 import pytest
 
-from noblewoods import design, serving
-from noblewoods.evaluate import BITS_PER_BYTE, PJ
-from noblewoods.ir import Scenario
-from noblewoods.latency import RequestClass
-from noblewoods.serving_schedule_heat import QUALIFIED
-from noblewoods.serving_simulation import simulate_graph
-from noblewoods.serving_transport import TransferLeg
-from noblewoods.thermal import PackageThermal
-from noblewoods.spec import (ComputeUnit, HardwareSpec, Interconnect, MemoryLevel, PackageSpec, SystemSpec,
+from vlsr import design, serving
+from vlsr.evaluate import BITS_PER_BYTE, PJ
+from vlsr.ir import Scenario
+from vlsr.latency import RequestClass
+from vlsr.serving_schedule_heat import QUALIFIED
+from vlsr.serving_simulation import simulate_graph
+from vlsr.serving_transport import TransferLeg
+from vlsr.thermal import PackageThermal
+from vlsr.spec import (ComputeUnit, HardwareSpec, Interconnect, MemoryLevel, PackageSpec, SystemSpec,
                              ThermalSpec)
 
 

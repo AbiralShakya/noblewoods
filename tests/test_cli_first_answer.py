@@ -1,4 +1,4 @@
-"""`noblewoods run MODEL CHIP` routes to the first-answer path, prints the card and writes JSON and the figure."""
+"""`vlsr run MODEL CHIP` routes to the first-answer path, prints the card and writes JSON and the figure."""
 import json
 from pathlib import Path
 
@@ -6,8 +6,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_run_model_chip_writes_card(tmp_path, monkeypatch, capsys):
-    from noblewoods.cli import main
-    monkeypatch.setenv("NOBLEWOODS_CACHE", str(ROOT / "tests/data/firstanswer/anchor_cache"))
+    from vlsr.cli import main
+    monkeypatch.setenv("VLSR_CACHE", str(ROOT / "tests/data/firstanswer/anchor_cache"))
     rc = main(["run", str(ROOT / "examples/chips/qwen4_35b_a3b_config.json"), str(ROOT / "examples/chips/nw45_final.yaml"),
                "--batch", "1,16", "--context", "8192", "--out", str(tmp_path), "--no-run"])
     assert rc == 0
@@ -19,7 +19,7 @@ def test_run_model_chip_writes_card(tmp_path, monkeypatch, capsys):
 
 
 def test_bad_chip_spec_is_a_clear_error(tmp_path, capsys):
-    from noblewoods.cli import main
+    from vlsr.cli import main
     bad = tmp_path / "bad.yaml"
     bad.write_text("chip: x\nbase: design:interposer_25d\ndie: {clock_ghz: 2.0}\n")
     assert main(["run", str(ROOT / "examples/chips/qwen4_35b_a3b_config.json"), str(bad), "--no-run"]) == 2

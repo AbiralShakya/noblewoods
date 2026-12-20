@@ -1,0 +1,498 @@
+# Google TPU v4: VLSR HardwareSpec preset (real hardware, every number sourced)
+# Conventions: docs/backends/PRESETS.md. Q[...] = verbatim quote from meta.sources; DERIVED = arithmetic
+# shown; REQUIRED-UNKNOWN = not public, supply it yourself. SECONDARY = Google-authored but not an official
+# product document (S5, the "How to Scale Your Model" book), used only where S1-S3 are silent.
+name: google_tpu_v4
+tech: ""
+compute:
+  - name: mxu
+    kind: systolic
+    # Q[S2]: "Each TPU v4 chip contains two TensorCores. Each TensorCore has four matrix-multiply units (MXUs), a vector unit, and a scalar unit."
+    # Q[S1 p.2]: "each TPU v4 contains two TensorCores (TC). Each TC contains four 128x128 Matrix Multiply Units (MXUs)"
+    # DERIVED: 2 TensorCores x 4 MXUs = 8 MXUs per chip
+    count: 8
+    # Q[S1 p.7 Table 4]: "Clock Rate 1050 MHz"
+    freq_ghz: 1.05
+    # Q[S3]: "An MXU is composed of either 256 x 256 (TPU v6e and TPU7x) or 128 x 128 (TPU versions prior to v6e) multiply-accumulators in a systolic array."
+    shape: [128, 128]
+    # Q[S3]: "Each 128 x 128 MXU (TPU v5p and earlier) performs 16K multiply-accumulate operations per cycle."
+    # DERIVED: bf16 = 16K (16384) MAC/cycle / (128 x 128 = 16384 PEs) = 1 MAC/PE/cycle
+    # Q[S1 p.7 Table 4]: "Peak TFLOPS 275 (bf16 or int8)"
+    # Q[S2]: "Peak compute per chip 275 teraflops (bf16 or int8)"
+    # DERIVED: int8 = bf16 rate x (275 int8 / 275 bf16) = 1 MAC/PE/cycle (no Google source gives the int8 MXU rate
+    #   directly, so the int8 peak check below is circular).
+    # Q[S2]: "Faster MXU weight loading bandwidth and 8-bit mode support to allow lower batch sizes and improved inference latency."
+    # Conflict, not used: S4 (JAX table) lists INT8 Peak N/A for V4, against S1 and S2 above:
+    # Q[S4]: "V4 TPU v4 2 16 MiB 65429 KiB 1024 KiB 17 GB 615.0 GB/s 138 TFLOPs/s N/A N/A N/A No"
+    # Not entered: fp32 (no MXU fp32 rate is published; S3 says multiplies take bf16 or lower-precision inputs:)
+    # Q[S3]: "All multiplies take bfloat16 inputs, as well as lower-precision formats on supported generations (such as 8-bit integer on TPU v5e and v6e, and FP8 on TPU v5p and TPU7x), while accumulations are performed in FP32 number format."
+    # Not entered: fp8, int4 (no v4 source gives them).
+    macs_per_pe_per_cycle: {bf16: 1, int8: 1}
+    energy_pj_per_mac: {bf16: 0.74, int8: 0.74}
+    weight_load_pj_per_pe: {bf16: 1.875, int8: 0.9375}
+    accumulator_fmt: {bf16: fp32, int8: int32}
+    # Q[S3]: "To perform the matrix operations, the TPU loads the parameters from HBM into the Matrix Multiplication Unit (MXU)."
+    # Q[S3]: "Then, the TPU loads data from HBM. As each multiplication is executed, the result is passed to the next multiply-accumulator."
+    dataflow: weight_stationary
+    # SECONDARY (S5; S1-S3 do not say how consecutive weight tiles of one GEMM follow each other). S5's systolic-array
+    # appendix covers 128x128 and 256x256 MXUs:
+    # Q[S5]: "At the core of the TPU MXU is a 256x256 systolic array (128x128 prior to TPU v6e)."
+    # Q[S5]: "There is an initial pipeline bubble as the weights (RHS) and activations (LHS) are loaded. After that initial bubble, new inputs and weights can be loaded in without an additional bubble."
+    fold_pipelining: pipelined
+    launch_overhead_us: null   # REQUIRED-UNKNOWN: Google publishes no per-kernel launch/dispatch overhead for TPU v4
+    # Q[S9]: "Compute units: A TensorCore has a scalar unit, vector unit (VPU) and matrix unit (MXU) that can do numerical computation. Each of these compute units can operate asynchronously, but this is managed by the TPU compiler and thus from the programmer’s perspective a TPU program is single-threaded."
+    concurrent_with: [vpu]
+    executes: [matmul]
+    source: "S1 p.2, p.7 Table 4 (MXU count/size, clock, peak); S2 (TensorCores, MXUs, peak); S3 (MXU MAC/cycle, dataflow); S9 (MXU and VPU operate asynchronously); S5 (SECONDARY fold pipelining)"
+    evidence:
+      count:
+        kind: derived
+        source: https://arxiv.org/pdf/2304.01433v3#page=2
+        inputs: ["2 TensorCores per chip", "4 MXUs per TensorCore"]
+      freq_ghz:
+        kind: published
+        source:
+          document: https://arxiv.org/pdf/2304.01433v3
+          location: "Page 7, Table 4, TPU v4 clock rate of 1050 MHz"
+      shape:
+        kind: published
+        source:
+          document: https://arxiv.org/pdf/2304.01433v3
+          location: "Page 2, TPU v4 chip architecture, 128 by 128 MXUs"
+      weight_load_pj_per_pe.bf16:
+        kind: derived
+        source: https://www.cs.cmu.edu/~18742/papers/Jouppi2021.pdf#page=3
+        inputs:
+          - "Jouppi et al., ISCA 2021, Table 2: one 7 nm 8 KiB SRAM access costs 7.5 pJ per 64 bits. One 16-bit local storage access per PE gives 7.5 × 16 / 64 = 1.875 pJ/PE."
+        scope: "Estimate from Google's 7 nm local SRAM access energy, used for writing one stationary BF16 operand into a PE of the weight-stationary MXU. It is not a TPU v4 MXU measurement. It scales linearly with operand width and excludes separate array distribution energy."
+      weight_load_pj_per_pe.int8:
+        kind: derived
+        source: https://www.cs.cmu.edu/~18742/papers/Jouppi2021.pdf#page=3
+        inputs:
+          - "Jouppi et al., ISCA 2021, Table 2: one 7 nm 8 KiB SRAM access costs 7.5 pJ per 64 bits. One 8-bit local storage access per PE gives 7.5 × 8 / 64 = 0.9375 pJ/PE."
+        scope: "Estimate from Google's 7 nm local SRAM access energy, used for writing one stationary INT8 operand into a PE of the weight-stationary MXU. It is not a TPU v4 MXU measurement. It scales linearly with operand width and excludes separate array distribution energy."
+      macs_per_pe_per_cycle.bf16:
+        kind: derived
+        source: https://docs.cloud.google.com/tpu/docs/system-architecture-tpu-vm#tpu-chip
+        inputs: ["16384 MACs per MXU per cycle", "16384 processing elements per MXU"]
+      energy_pj_per_mac.bf16:
+        kind: derived
+        source: https://arxiv.org/pdf/2304.01433v3#page=7
+        inputs:
+          - "Jouppi et al., ISCA 2023, Table 4 reports ASIC plus HBM idle power of 90 W and a maximum of 192 W in production. The TDP column is unavailable."
+          - "Table 4 and the Google Cloud TPU v4 specifications (https://docs.cloud.google.com/tpu/docs/v4) give 275e12 FLOP/s at bf16 precision. One multiply plus one accumulation per MAC gives 137.5e12 MAC/s."
+          - "Incremental package envelope = (192 W - 90 W) * 1e12 pJ/J / (137.5e12 MAC/s) = 0.741818 pJ/MAC, recorded to two significant figures."
+        scope: "ASIC-plus-HBM envelope proxy for a peak-rate bf16 matrix scenario. Idle is charged through package static power. The remaining budget can include active non-MXU power and is not an isolated MXU measurement. The precision modes are alternative uses of the same envelope."
+      energy_pj_per_mac.int8:
+        kind: derived
+        source: https://arxiv.org/pdf/2304.01433v3#page=7
+        inputs:
+          - "Jouppi et al., ISCA 2023, Table 4 reports ASIC plus HBM idle power of 90 W and a maximum of 192 W in production. The TDP column is unavailable."
+          - "Table 4 and the Google Cloud TPU v4 specifications (https://docs.cloud.google.com/tpu/docs/v4) give 275e12 integer operations/s at int8 precision. One multiply plus one accumulation per MAC gives 137.5e12 MAC/s."
+          - "Incremental package envelope = (192 W - 90 W) * 1e12 pJ/J / (137.5e12 MAC/s) = 0.741818 pJ/MAC, recorded to two significant figures."
+        scope: "ASIC-plus-HBM envelope proxy for a peak-rate int8 matrix scenario. Idle is charged through package static power. The remaining budget can include active non-MXU power and is not an isolated MXU measurement. The precision modes are alternative uses of the same envelope."
+      accumulator_fmt.bf16:
+        kind: published
+        source:
+          document: https://docs.cloud.google.com/tpu/docs/system-architecture-tpu-vm#tpu-chip
+          location: "TPU chip, BF16 multiply and FP32 accumulation"
+      accumulator_fmt.int8:
+        kind: derived
+        source: https://www.cs.cmu.edu/~18742/papers/Jouppi2021.pdf#page=6
+        inputs:
+          - "Jouppi et al. ISCA 2021, §3 p.6: TPU v4 and TPU v4i implement the same TensorCore design."
+          - "Hennessy et al., Computer Architecture 7e, §7.4 p.620, TPU v4 lite Architecture (https://caaqa.bmukou.org/ch07.html): native 8-bit integer MXU multiplication accumulates into 32-bit integers."
+          - "Jouppi et al. ISCA 2023, p.7 Table 4 (https://arxiv.org/pdf/2304.01433v3#page=7): the dual-core TPU v4 implements native INT8 matrix multiplication. Its shared MXU design gives the same 32-bit integer partial sums."
+    assumptions:
+      fold_pipelining: "S1, S2 and S3 do not say how consecutive weight tiles of one GEMM follow each other; the SECONDARY S5 appendix, written for both 128x128 and 256x256 MXUs, says that after the first fill new inputs and weights load without an additional bubble, which is the 'pipelined' mode (one fill/drain per GEMM). Replace with a Google architecture statement on TPU v4 MXU weight loading."
+  - name: vpu
+    kind: vector
+    # Q[S1 p.2]: "Each TC contains four 128x128 Matrix Multiply Units (MXUs) and a Vector Processing Unit (VPU) with 128 lanes (16 ALUs per lane) and a 16 MiB Vector Memory (VMEM)."
+    # Q[S2]: "Each TPU v4 chip contains two TensorCores."
+    # DERIVED: 2 TensorCores x 1 VPU = 2 VPUs per chip
+    count: 2
+    # Q[S1 p.7 Table 4]: "Clock Rate 1050 MHz"
+    # (S1 gives one clock for the chip; the VPU runs at it with the MXU)
+    freq_ghz: 1.05
+    # DERIVED: ALUs per VPU = 128 lanes x 16 ALUs per lane = 2048 (S1 above). Official sources give no per-ALU or
+    # per-class rate; S10 (JAX docs) ranks op costs and S5 (SECONDARY, TPU7x by default) gives the per-ALU rate:
+    # Q[S10]: "Vector Processing Units (VPUs) and Cross-Lane Units (XLUs) execute 2D vector arithmetic, reductions, transpositions, and lane permutations."
+    # Q[S10]: "It is worth noting that the hardware generally only supports elementwise computation using 32-bit types."
+    # Q[S10]: "we outline three categories of supported operations: cheap (🟢), medium (🌕) and expensive (🔴)."
+    # Q[S10]: "jnp.add, + 🟢 jnp.sub, - 🟢 jnp.mul, * 🟢 /, //, % 🌕 jnp.max, jnp.min 🟢"
+    # Q[S10]: "Comparisons (==, …) 🟢 Type casts (.astype) 🟢 jnp.exp 🌕 jnp.tanh 🌕 jnp.pow 🌕 jnp.sin 🔴"
+    # Q[S5]: "Unless otherwise noted, we’ll provide specs for a TPU7x."
+    # Q[S5]: "The VPU executes most arithmetic instructions in one cycle in each of its ALUs (like vadd or vector add) with a latency of 2 cycles"
+    # Q[S5]: "Cross-lane reductions are much harder and involve a separate hardware unit called the XLU or “cross lane unit”, which is slow and fairly expensive."
+    # DERIVED (each step inferred, see assumptions.vector_rates): add = mul = compare = convert = 2048 (one element
+    #   per ALU per cycle); fma = 2048 / 2 = 1024 (one mul + one add); exp = rsqrt = div = reduce = 2048 (the
+    #   cheap-op rate as an upper bound); rotate = 2048 / 3 = 682.67 (2 mul + 1 sub per output element).
+    vector_rates: {fma: 1024, add: 2048, mul: 2048, exp: 2048, rsqrt: 2048, div: 2048, compare: 2048, reduce: 2048, convert: 2048, rotate: 682.67}
+    # DERIVED: 2 FLOPs per FMA x fma rate 1024 = 2048 FLOPs per cycle per VPU
+    flops_per_cycle: 2048
+    energy_pj_per_flop: 23.716517857
+    energy_pj_per_vector_op:
+      compare: 23.716517857
+      convert: 23.716517857
+      div: 23.716517857
+      exp: 23.716517857
+      rotate: 71.149206163
+      rsqrt: 23.716517857
+    launch_overhead_us: null   # REQUIRED-UNKNOWN: Google publishes no per-kernel launch/dispatch overhead for TPU v4
+    # Q[S9]: "Each of these compute units can operate asynchronously"
+    concurrent_with: [mxu]
+    # S12 shows indexed row selection on TensorCore; S10 describes staging
+    # HBM blocks in VMEM via DMA for vector loads.
+    executes: [vector, gather]
+    source: "S1 p.2 (VPU lanes and ALUs), p.7 Table 4 (clock); S2 (TensorCores); S9 (asynchronous units); S10 (op cost classes); S5 (SECONDARY per-ALU rate, XLU)"
+    evidence:
+      energy_pj_per_flop:
+        kind: derived
+        source: https://arxiv.org/pdf/2304.01433v3#page=7
+        inputs:
+          - "Jouppi et al., ISCA 2023, Table 4 reports ASIC plus HBM idle power of 90 W and a maximum of 192 W in production. Idle is charged through package static power."
+          - "Peak VPU rate = 2 VPUs x 1.05e9 cycles/s x 2048 FLOPs per cycle = 4.3008e12 FLOP/s, from this record's count, clock and flops_per_cycle."
+          - "Incremental package envelope = (192 W - 90 W) x 1e12 / 4.3008e12 = 23.716517857 pJ/FLOP."
+        scope: "ASIC-plus-HBM envelope for a standalone peak-rate FP32 VPU phase. The remaining budget includes active non-VPU power and is not an isolated VPU measurement."
+      energy_pj_per_vector_op.compare:
+        kind: derived
+        source: https://arxiv.org/pdf/2304.01433v3#page=7
+        inputs:
+          - "Jouppi et al., ISCA 2023, Table 4 reports ASIC plus HBM idle power of 90 W and a maximum of 192 W in production. Idle is charged through package static power."
+          - "Peak element rate = 2 VPUs x 1.05e9 cycles/s x 2048 elements per cycle from this record's vector_rates. E = (192 - 90) x 1e12 / rate = 23.716517857 pJ per element operation."
+        scope: "ASIC-plus-HBM envelope for a standalone compare phase at the record's issue rate. Multi-instruction sequences and cross-lane movement lower delivered throughput; the budget includes active non-VPU power."
+      energy_pj_per_vector_op.convert:
+        kind: derived
+        source: https://arxiv.org/pdf/2304.01433v3#page=7
+        inputs:
+          - "Jouppi et al., ISCA 2023, Table 4 reports ASIC plus HBM idle power of 90 W and a maximum of 192 W in production. Idle is charged through package static power."
+          - "Peak element rate = 2 VPUs x 1.05e9 cycles/s x 2048 elements per cycle from this record's vector_rates. E = (192 - 90) x 1e12 / rate = 23.716517857 pJ per element operation."
+        scope: "ASIC-plus-HBM envelope for a standalone convert phase at the record's issue rate. Multi-instruction sequences and cross-lane movement lower delivered throughput; the budget includes active non-VPU power."
+      energy_pj_per_vector_op.div:
+        kind: derived
+        source: https://arxiv.org/pdf/2304.01433v3#page=7
+        inputs:
+          - "Jouppi et al., ISCA 2023, Table 4 reports ASIC plus HBM idle power of 90 W and a maximum of 192 W in production. Idle is charged through package static power."
+          - "Peak element rate = 2 VPUs x 1.05e9 cycles/s x 2048 elements per cycle from this record's vector_rates. E = (192 - 90) x 1e12 / rate = 23.716517857 pJ per element operation."
+        scope: "ASIC-plus-HBM envelope for a standalone div phase at the record's issue rate. Multi-instruction sequences and cross-lane movement lower delivered throughput; the budget includes active non-VPU power."
+      energy_pj_per_vector_op.exp:
+        kind: derived
+        source: https://arxiv.org/pdf/2304.01433v3#page=7
+        inputs:
+          - "Jouppi et al., ISCA 2023, Table 4 reports ASIC plus HBM idle power of 90 W and a maximum of 192 W in production. Idle is charged through package static power."
+          - "Peak element rate = 2 VPUs x 1.05e9 cycles/s x 2048 elements per cycle from this record's vector_rates. E = (192 - 90) x 1e12 / rate = 23.716517857 pJ per element operation."
+        scope: "ASIC-plus-HBM envelope for a standalone exp phase at the record's issue rate. Multi-instruction sequences and cross-lane movement lower delivered throughput; the budget includes active non-VPU power."
+      energy_pj_per_vector_op.rotate:
+        kind: derived
+        source: https://arxiv.org/pdf/2304.01433v3#page=7
+        inputs:
+          - "Jouppi et al., ISCA 2023, Table 4 reports ASIC plus HBM idle power of 90 W and a maximum of 192 W in production. Idle is charged through package static power."
+          - "Peak element rate = 2 VPUs x 1.05e9 cycles/s x 682.67 elements per cycle from this record's vector_rates. E = (192 - 90) x 1e12 / rate = 71.149206163 pJ per element operation."
+        scope: "ASIC-plus-HBM envelope for a standalone rotate phase at the record's issue rate. Multi-instruction sequences and cross-lane movement lower delivered throughput; the budget includes active non-VPU power."
+      energy_pj_per_vector_op.rsqrt:
+        kind: derived
+        source: https://arxiv.org/pdf/2304.01433v3#page=7
+        inputs:
+          - "Jouppi et al., ISCA 2023, Table 4 reports ASIC plus HBM idle power of 90 W and a maximum of 192 W in production. Idle is charged through package static power."
+          - "Peak element rate = 2 VPUs x 1.05e9 cycles/s x 2048 elements per cycle from this record's vector_rates. E = (192 - 90) x 1e12 / rate = 23.716517857 pJ per element operation."
+        scope: "ASIC-plus-HBM envelope for a standalone rsqrt phase at the record's issue rate. Multi-instruction sequences and cross-lane movement lower delivered throughput; the budget includes active non-VPU power."
+    assumptions:
+      vector_rates: "Google gives the TPU v4 VPU's ALU count (S1: 128 lanes x 16 ALUs per lane = 2048) but no per-class rate. Inferred: (1) add, mul, compare, convert = 2048 per cycle, one element per ALU per cycle, from the SECONDARY S5 statement that the VPU executes most arithmetic instructions in one cycle in each of its ALUs (written for TPU7x) and S10 ranking add, mul, comparisons and type casts cheap; (2) fma = 1024, because no Google source documents a fused multiply-add in the VPU, so one FMA is one mul plus one add; (3) exp, rsqrt, div = 2048, the cheap-op rate used as an upper bound because S10 ranks exp and '/' medium (costlier than add) without a rate, and rsqrt, absent from S10, is treated like exp, so their time is a lower bound; (4) reduce = 2048 input elements per cycle, one add per input element, an upper bound that ignores the XLU cross-lane step S5 calls slow; (5) rotate = 2048/3 = 682.67 output elements per cycle, x*cos - y*sin as two muls and one subtract, ignoring the lane permutation that pairs x and y. Replace with per-class throughputs measured on TPU v4 or a Google VPU throughput table."
+      flops_per_cycle: "Derived from the inferred fma rate (1024 FMAs per cycle per VPU, one mul plus one add because no fused multiply-add is documented) times 2 FLOPs per FMA; a VPU that fuses multiply-add would double it to 4096. Replace with a Google-published TPU v4 VPU FLOP rate."
+memory:
+  - name: vmem
+    energy_pj_per_bit: null
+    capacity: 32MiB
+    scope: per_chip
+    addressable_regions: 2
+    technology: sram
+    location: on_die
+    holds: [weight, input, psum, output]
+    source: "S1 p.2 and p.7 Table 4 (VMEM per TensorCore and per chip); S9 (TensorCore scratchpad); JAX Pallas TPU matmul (accumulator scratch)"
+    evidence:
+      capacity:
+        kind: published
+        source:
+          document: https://arxiv.org/pdf/2304.01433v3
+          location: "Page 7, Table 4, 32 MiB of VMEM per chip"
+      addressable_regions:
+        kind: published
+        source:
+          document: https://arxiv.org/pdf/2304.01433v3
+          location: "Page 2, two TensorCores with 16 MiB VMEM each"
+      holds:
+        kind: published
+        source:
+          document: https://docs.jax.dev/en/latest/pallas/tpu/matmul.html
+          location: "Matmul with a VMEM accumulator scratch buffer and pipelined operand blocks"
+  - name: hbm
+    staged_through: [vmem]
+    # Q[S1 p.7 Table 4]: "HBM2 capacity, BW 32 GiB, 1200 GB/s"
+    # Q[S2]: "HBM2 capacity and bandwidth 32 GiB, 1200 GBps"
+    # Q[S2]: "v4 TPU chips have a unified 32-GiB HBM memory space across the entire chip, enabling better coordination between the two on-chip TensorCores."
+    # (32 GiB is the physical capacity:)
+    # Q[S2]: "report user-allocatable HBM, which is less than the physical capacity in the preceding table."
+    capacity: 32GiB
+    # DERIVED: 1200 GB/s = 1.2e12 B/s (decimal GB: the same table row writes the capacity in GiB, the bandwidth in GB)
+    # (S4 lists 615.0 GB/s per TensorCore, 2 x 615 = 1230 GB/s per chip, +2.5%; S1/S2 used)
+    bandwidth: 1200GB/s
+    # Q[S1 p.7 Table 4]: "HBM2 capacity, BW"
+    technology: hbm2
+    energy_pj_per_bit: 5.46875
+    scope: per_chip
+    # Q[S1 p.3]: "Figure 2: The TPU v4 package (ASIC in center plus 4 HBM stacks)"
+    # (HBM stacks beside the ASIC in one package; the paper does not name the interposer/bridge technology)
+    location: package_25d
+    # On the chip HBM data is staged through VMEM, a hop this file does not model:
+    # Q[S10]: "DMA engines transfer blocks asynchronously between off-chip High Bandwidth Memory (pltpu.HBM) and fast on-chip memory—vector memory (pltpu.VMEM) and scalar memory (pltpu.SMEM)—because compute units cannot read or write HBM directly."
+    # Q[S2]: "Improved DMA performance profile with built-in support for high-performance striding at 512B granularities."
+    # TPUv4i ISCA 2021 §3: TPUv4i and TPU v4 "used the same core, scaled versions of the same uncore"; its tensor DMA
+    # engines sit in that uncore, "off-chip HBM can only be accessed using DMAs", and "the inner vector is the TPUv4i
+    # memory system's native 512B word size", giving "512B-granular 4D tensor copies, reshapes, scatters, gathers".
+    # Scope: every HBM access this file models is TensorCore-issued (SparseCores are omitted, meta.omitted).
+    access_granularity_bytes: 512
+    latency_ns: 23.893333333
+    write_latency_ns: 15.36
+    controller_pipeline:
+      clock_ghz: 1.171875
+      request_cycles: 1
+      response_cycles: 1
+      source: "Derived HBM-facing interface staging from JESD235C READ timing (Figure 41). One CK frames and registers the read command and one CK covers a DDR capture period. Google does not publish the TPU v4 controller stage count or clock, so the derivation covers interface staging only. TPU v4 ISCA 2023 Figure 2 and Table 4 (https://arxiv.org/pdf/2304.01433v3): 1200 GB/s × 8 / (4 stacks × 1024 DQ × 2 transfers per CK) = 1.171875 GHz."
+    indexed_read_issue_ns: 3.413333333
+    stream_efficiency: 0.819
+    source: "S1 p.7 Table 4; S2 (HBM2 capacity and bandwidth)"
+    evidence:
+      energy_pj_per_bit:
+        kind: derived
+        source: https://www.cs.cmu.edu/~18742/papers/Jouppi2021.pdf#page=3
+        inputs:
+          - "Jouppi et al., ISCA 2021, Table 2: HBM2 I/O costs 250–450 pJ per 64-bit access. Midpoint per bit = (250 + 450) / (2 × 64) = 5.46875 pJ."
+        scope: "HBM2 I/O proxy from Google’s TPUv4i paper. TPU v4 uses HBM2 (its ISCA 2023 Table 4). The range covers I/O energy and excludes internal DRAM energy."
+      latency_ns:
+        kind: derived
+        source: https://www.ece.mcmaster.ca/faculty/hassan/assets/publications/hbm_iccad2021.pdf#page=2
+        inputs:
+          - "ICCAD 2021 Table I HBM: tRCD = 14 CK, tRL = 14 CK. (14 + 14) / 1.171875 = 23.893333333 ns. TPU v4 ISCA 2023 Figure 2 and Table 4 (https://arxiv.org/pdf/2304.01433v3): 1200 GB/s × 8 / (4 stacks × 1024 DQ × 2 transfers per CK) = 1.171875 GHz."
+        scope: "Closed-bank read from ACT to first data using Table I cycle counts at the inferred TPU v4 memory clock. Transfer time after the first data beat is separate."
+      write_latency_ns:
+        kind: derived
+        source: https://www.ece.mcmaster.ca/faculty/hassan/assets/publications/hbm_iccad2021.pdf#page=2
+        inputs:
+          - "ICCAD 2021 Table I HBM: tRCD = 14 CK, tWL = 4 CK. (14 + 4) / 1.171875 = 15.36 ns. TPU v4 ISCA 2023 Figure 2 and Table 4 (https://arxiv.org/pdf/2304.01433v3): 1200 GB/s × 8 / (4 stacks × 1024 DQ × 2 transfers per CK) = 1.171875 GHz."
+        scope: "Closed-bank write from ACT to first data using Table I cycle counts at the inferred TPU v4 memory clock. Transfer time after the first data beat is separate."
+      indexed_read_issue_ns:
+        kind: derived
+        source: "JEDEC JESD235C, cited by document number"
+        inputs:
+          - "JESD235C Figure 41 illustrates HBM consecutive READs four CK cycles apart."
+          - "TPU v4 ISCA 2023 Figure 2 and Table 4 (https://arxiv.org/pdf/2304.01433v3): 4 HBM2 stacks, 1200 GB/s aggregate. JESD235C: 1024 DQ per stack, two transfers per CK."
+          - "Inferred CK = 1200 GB/s × 8 / (4 × 1024 × 2) = 1.171875 GHz. Four CK / 1.171875 GHz = 3.413333333 ns."
+        scope: "Estimate of the indexed issue interval from the HBM2 standard's consecutive column-command spacing at the inferred TPU v4 memory clock. It is not a TPU v4 measurement. Row misses and TPU DMA scheduling can increase the interval."
+      access_granularity_bytes:
+        kind: derived
+        source: https://docs.cloud.google.com/tpu/docs/v4
+        inputs: ["TPU v4 DMA striding at 512B granularities (Cloud TPU v4 page, TPU v4 chip features)",
+                 "TPUv4i and TPU v4 share the same core and scaled versions of the same uncore (Jouppi et al., ISCA 2021, doi:10.1109/ISCA52012.2021.00010, §3)",
+                 "HBM is reachable only by tensor DMA whose inner vector is the memory system's native 512B word, with 512B-granular gathers (same paper, §3, four-dimensional tensor DMA)"]
+        scope: TensorCore-issued HBM accesses; SparseCore embedding accesses are not modelled by this preset.
+      stream_efficiency:
+        kind: asserted
+        reason: >-
+          The Software Frontier, Inside Google's TPU, section What the TPU compiler thinks each chip is,
+          TPU v4 row of the compiler-versus-published figure
+          (https://www.thesoftwarefrontier.com/p/inside-googles-tpu-how-it-works-and): the libtpu 0.0.48
+          XLA aggregate byte-service roofline for two TensorCores per chip is published as 81.9% of
+          Google's per-chip HBM peak of 1200 GB/s.
+        scope: >-
+          TPU v4 XLA roofline scenario for aggregate nonindexed HBM read plus write bytes on one chip.
+          The compiler coefficient is estimated stream service. Indexed service, directional efficiency,
+          and measured latency require separate evidence.
+    assumptions:
+      location: "S1 Figure 2 shows 4 HBM stacks beside the ASIC inside the TPU v4 package but does not name the interposer or bridge; package_25d is the category for in-package HBM beside the die. It only decides whose area HBM power is charged to. Replace with Google's description of the v4 package substrate if one is published."
+  # VMEM (16 MiB per TensorCore), CMEM (128 MiB) and the register file (0.25 MiB) omitted: capacity published,
+  # bandwidth not (see meta.omitted).
+links: {}
+package:
+  # Q[S1 p.3]: "Figure 2: The TPU v4 package (ASIC in center plus 4 HBM stacks)"
+  kind: 2.5d
+  area_mm2: 600
+  # Q[S1 p.7]: "Table 4: TPU v4 and TPU v3 [26] features. Measured power is for the ASIC and HBM running production applications."
+  # Q[S1 p.7 Table 4]: "Idle, min/mean/max ... 90, 121/170/192 W"
+  # (measured idle power of ASIC + HBM)
+  static_power_w: 90
+  static_on_die_fraction: 0.985456
+  layout: "one TPU v4 ASIC in the center of the package plus 4 HBM stacks (S1 Figure 2 caption)"
+  source:
+    document: https://arxiv.org/pdf/2304.01433v3
+    location: "p. 7, Table 4, measured per-chip ASIC plus HBM idle"
+  assumptions:
+    area_mm2: "Google ISCA 2023 Table 4 (https://arxiv.org/pdf/2304.01433v3#page=7) bounds the TPU v4 compute die below 600 mm². Use the published 600 mm² ceiling for the power-density model’s compute-die area. This gives a lower bound on power density for fixed die power."
+    static_on_die_fraction: "Estimate of where the 90 W idle dissipates. Google ISCA 2023 Fig. 2 and Table 4 (https://arxiv.org/pdf/2304.01433v3#page=7) give four HBM stacks and 90 W measured for the ASIC and HBM, so the measurement covers no voltage-regulator loss or board circuitry and none is subtracted. Off the die: precharged standby of the four HBM stacks, 4 × 0.2727 A × 1.2 V = 1.309 W, from the IDD2N mean of Olgun et al. MICRO 2026 (https://arxiv.org/pdf/2610.14244), sections 4.2 and 5.1 Finding 3. On the die: everything else, including the ICI PHY idle on the ASIC. Die fraction = [90 − 1.309] / 90 = 0.985456. The split moves heat only: the full 90 W stays charged once as package idle."
+    kind: "S1 Figure 2 shows the ASIC and 4 HBM stacks in one package but does not name the interposer or bridge that joins them; 2.5d is the category for HBM beside the die in a package. It only affects how package area and power density are attributed. Replace with Google's description of the v4 package substrate if one is published."
+thermal:
+  max_w_per_mm2: null   # REQUIRED-UNKNOWN: Google publishes no TDP ("TDP N.A.", S1 Table 4), only measured power (meta)
+  source: ""
+system:
+  # Q[S2]: "A TPU v4 Pod is composed of 4096 chips interconnected with reconfigurable high-speed links."
+  # Q[S2]: "TPU Pod size 4096 chips"
+  # Q[S1 p.1]: "The TPU v4 supercomputer is 4x larger at 4096 chips"
+  chips: 4096
+  interconnect:
+    # Q[S1 p.2]: "To provide the wraparound links of a 3D torus, the links on the opposing sides must connect to the same OCS."
+    # Q[S2]: "Slices of one or more full 4x4x4 cubes (where each dimension A, B, and C in the AxBxC topology is a multiple of 4) include wraparound links that connect the opposite sides of the slice into a 3D torus, whereas smaller slices form a 3D mesh without wraparound links."
+    # (S2's spec table says "Interconnect topology 3D mesh"; the full 4096-chip pod is a 3D torus per the text above.)
+    topology: torus3d
+    # Q[S1 p.7 Table 4]: "Inter Chip Interconnect 6 links @ 50 GB/s"
+    # Q[S1 p.10]: "ICI link bandwidth is 2x IB—400 vs 200 Gbit/s"
+    # Direction: S1 does not say whether 50 GB/s (= 400 Gbit/s / 8) is one-way or both ways. S2's pod rows settle it:
+    # Q[S2]: "All-reduce bandwidth per Pod 1.1 PB/s"
+    # Q[S2]: "Bisection bandwidth per Pod 24 TB/s"
+    # read with the convention Google's v6e page (S8) follows exactly (all-reduce = chips x per-chip one-direction
+    # bandwidth; bisection = cut links x per-link one-direction bandwidth):
+    # Q[S8]: "Bidirectional inter-chip interconnect (ICI) bandwidth (per chip) 800 GBps"
+    # Q[S8]: "ICI ports per chip 4"
+    # Q[S8]: "All-reduce bandwidth per Pod 102.4 TB/s"
+    # Q[S8]: "Bisection bandwidth per Pod 3.2 TB/s"
+    # Q[S8]: "16x16 256 32 64 ct6e-standard-4t Multi-host"
+    #   v6e check: 256 chips x (800/2 = 400 GB/s) = 102.4 TB/s; a 16x16 2D torus bisection cuts 2 x 16 = 32 links,
+    #   32 x (400 GB/s / 4 ports = 100 GB/s) = 3.2 TB/s. Both match exactly.
+    # DERIVED (v4, same convention): all-reduce 1.1e15 B/s / 4096 chips = 268.6 GB/s per chip = 6 x 44.8 GB/s per link;
+    #   a 16x16x16 torus bisection cuts 2 x 16 x 16 = 512 links: 24e12 B/s / 512 = 46.9 GB/s per link.
+    #   With 50 GB/s per direction: 4096 x 300 GB/s = 1.23 PB/s and 512 x 50 GB/s = 25.6 TB/s (+12%, +7%);
+    #   with 50 GB/s two-way (25 per direction): 0.61 PB/s and 12.8 TB/s (-44%, -47%). So 50 GB/s is per direction.
+    # SECONDARY S5 agrees (one-way 4.5e10 B/s per link, near the 44.8-46.9 GB/s above):
+    # Q[S5]: "ICI BW/link (one-way, bytes/s) ICI BW/link (bidi, bytes/s)"
+    # Q[S5]: "TPU v4p 4.5e10 9.0e10"
+    # DERIVED: one link, one direction = 50 GB/s (S1's 400 Gbit/s line rate). Per chip = 6 x 50 = 300 GB/s per
+    #   direction, as before; Google's pod rows imply about 269 GB/s per chip in effect (-10%), see assumptions.
+    link_bandwidth: 50GB/s
+    # Q[S2]: "Six interconnect links per chip to enable network topologies that have smaller network diameters."
+    # Q[S1 p.7 Table 4]: "Inter Chip Interconnect 6 links"
+    links_per_chip: 6
+    # v4 pod shape ("163" is 16^3 with the superscript flattened by text extraction):
+    # Q[S1 p.4]: "interconnect bandwidth up to 163 (4096) chips"
+    # DERIVED: 16 x 16 x 16 = 4096 = system.chips. SECONDARY S5 gives the same pod shape:
+    # Q[S5]: "TPU v4p 16x16x16 2x2x1 32GiB 1.2e12 2.75e14 2.75e14"
+    dims: [16, 16, 16]
+    energy_pj_per_bit: 25.0
+    latency_us: 1.0
+    source: "S1 p.7 Table 4, p.10 (link rate), p.4 (16^3 pod); S2 (6 links, pod all-reduce and bisection bandwidth, torus); S8 (pod-figure convention, v6e page); S5 (SECONDARY one-way per link, pod shape)"
+    assumptions:
+      energy_pj_per_bit: "Estimate from a comparable optical endpoint: FS 400GBASE-DR4 datasheet p. 1 (https://resource.fs.com/mall/file/datasheet/400g-qsfp-dd-dr4-siph.pdf#page=1) gives 10 W max per full-duplex optical module. Google ISCA 2023 p. 10 (https://arxiv.org/pdf/2304.01433v3#page=10) gives 400 Gbit/s per ICI link direction. Gross two-endpoint estimate at full duplex: (2 × 10 W) / (2 × 400 Gbit/s) = 25 pJ/bit. Covers comparable optical endpoints at rated power with their standby included, so it is an upper estimate for TPU v4 ICI transfer energy. Google does not publish TPU v4 ICI energy per bit. Replace with a measured or Google-published TPU v4 ICI energy per bit."
+      latency_us: "Estimate from How to Scale Your Model, How to Think About TPUs, Worked Problem 5 (https://jax-ml.github.io/scaling-book/tpus/#worked-problems), which uses 1 µs one-way first-byte latency per TPU v5e ICI hop. Applied to the TPU v4 link traversal, with serialization charged separately. Google does not publish a TPU v4 per-hop ICI latency. Replace with a measured TPU v4 one-hop first-byte latency."
+      link_bandwidth: "Per-direction reading is supported by S2's pod rows (1.1 PB/s all-reduce, 24 TB/s bisection), which under the convention of Google's v6e page (S8) imply about 269 GB/s per chip per direction (44.8-46.9 GB/s per link), 10% below the 6 x 50 GB/s taken from S1's 400 Gbit/s line rate; the secondary S5 one-way 4.5e10 B/s per link agrees with the lower figure. Modelled ICI collectives can therefore be up to 10% optimistic. Replace with a measured v4 ICI all-reduce bandwidth."
+  # Q[S2]: "TPU Pod size 4096 chips"
+  source: "S2 (TPU Pod size 4096 chips; Pod composed of 4096 chips); S1 p.1 (4096-chip supercomputer)"
+fusion:
+  # Q[S6]: "MaxText uses a Pallas attention kernel for training (Flash/Splash-style) and paged/ragged attention for inference"
+  # Q[S6]: "Training Attention (Flash/Splash-style): This kernel is the default for training Transformer models in MaxText, such as DeepSeek, Gemma and Llama. It avoids creating the large [L,L] attention matrix to save memory, processing data in smaller, tiled chunks with online softmax accumulation."
+  # Q[S7]: "Flash Attention TPU kernel."
+  # (S6 is Google's MaxText reference stack, S7 the kernel shipped in JAX; neither names a TPU generation.)
+  patterns: [attn]
+  # Overlap: S7's kernel is a pallas_call with a grid and BlockSpecs, which Pallas runs as a double-buffered
+  # pipeline that overlaps HBM<->VMEM copies with compute:
+  # Q[S7]: "o, *aux = pl.pallas_call( ... grid_spec=pltpu.PrefetchScalarGridSpec( ... grid=grid, ... in_specs=in_specs,"
+  # Q[S11]: "The pl.pallas_call function is the main entry point to Pallas and performs pipelined execution when a grid and BlockSpecs are supplied."
+  # Q[S11]: "Pallas offers a pipelining API that abstracts away the boilerplate of maintaining multiple buffers and overlapping asynchronous communication with computation."
+  # Q[S11]: "Pallas on TPU only supports double-buffering"
+  overlap: {attn: true}
+  source: "S6 (MaxText Pallas kernels guide), S7 (JAX Pallas TPU flash attention kernel), S11 (Pallas pipelining)"
+  assumptions:
+    patterns: "S6 (MaxText) and S7 (JAX) document a fused flash/splash attention Pallas kernel for TPUs in Google's JAX stack, and S6 says it is the MaxText training default, but neither names TPU v4; attn is applied to this chip on that basis. It decides whether attention scores round-trip through HBM. Replace with [none] when modelling plain XLA without the Pallas kernel, or with a Google statement listing the TPU generations the kernel supports."
+unpublished:
+  package.installed_cost:
+    source: "https://docs.cloud.google.com/tpu/docs/v4"
+    scope: "TPU v4 hardware. Google Cloud offers usage pricing without publishing an installed hardware acquisition price."
+  memory.hbm.random_access_efficiency:
+    row_bytes: 2048
+    source: https://docs.cloud.google.com/tpu/docs/v4
+    scope: "TPU v4 TensorCore 2,048-byte embedding reads: sustained indexed HBM service relative to the installed supply ceiling"
+  memory.hbm.indexed_consumer_intake:
+    row_bytes: 2048
+    source: https://docs.cloud.google.com/tpu/docs/v4
+    scope: "TPU v4 TensorCore 2,048-byte embedding reads: delivered indexed-data intake at the compute consumer"
+  memory.vmem.access_granularity_bytes:
+    row_bytes: 4
+    source: https://docs.jax.dev/en/latest/pallas/tpu/hardware.html
+    scope: "TPU v4 TensorCore 4-byte indexed sampling accumulation: effective VMEM request granule for the indexed read"
+  memory.vmem.random_access_efficiency:
+    row_bytes: 4
+    source: https://docs.jax.dev/en/latest/pallas/tpu/hardware.html
+    scope: "TPU v4 TensorCore 4-byte indexed sampling accumulation: sustained indexed VMEM read service relative to installed peak supply"
+  memory.vmem.bandwidth_bytes_per_s:
+    source: https://docs.cloud.google.com/tpu/docs/v4
+    scope: "TPU v4 TensorCore installed VMEM array bandwidth by access direction"
+
+meta:
+  thermal_attribution:
+    package_static_residual:
+      source: >-
+        Google ISCA 2023 Table 4 (https://arxiv.org/pdf/2304.01433v3#page=7) for the 90 W ASIC plus HBM idle; Olgun et
+        al. MICRO 2026 (https://arxiv.org/pdf/2610.14244), sections 4.2 and 5.1 Finding 3, for the HBM standby share; the
+        split follows package.static_on_die_fraction.
+      destinations: {"memory:hbm": 1.0}
+  installed_hbm:
+    stack_count: 4
+    stack_count_source: "Google TPU v4 ISCA 2023 Figure 2"
+    dq_bits_per_stack: 1024
+    geometry_source: "JESD235 HBM2 interface for the HBM2 technology identified by TPU v4 ISCA 2023 Table 4"
+  residency:
+    # The VMEM regions are private to each TensorCore and shared by its MXUs and VPU.
+    bank_regions: {vmem: 2}
+    auto_classes: {vmem: [activation]}
+  vendor: Google
+  chip: "TPU v4"
+  # Q[S1 p.8]: "Manufactured in 7 nm instead of 16 nm"
+  process: "7 nm"
+  # Q[S1 p.7 Table 4]: "Transistor count 22 billion"
+  transistors: 22.0e9
+  # REQUIRED-UNKNOWN: no TDP published:
+  # Q[S1 p.7 Table 4]: "TDP N.A."
+  tdp_w: null
+  # Q[S1 p.7]: "Table 4: TPU v4 and TPU v3 [26] features. Measured power is for the ASIC and HBM running production applications."
+  # Q[S1 p.7 Table 4]: "Idle, min/mean/max ... 90, 121/170/192 W"
+  # (S2 instead says "Measured min/mean/max power 90/170/192 W", i.e. it lists the idle 90 W as the minimum.)
+  measured_power_w: {idle: 90, min: 121, mean: 170, max: 192}
+  tdp_note: "no TDP published; measured power of ASIC + HBM running production applications (S1 Table 4)"
+  datasheet_peaks:
+    # Q[S1 p.7 Table 4]: "Peak TFLOPS 275 (bf16 or int8)"
+    - {fmt: bf16, value: 275, unit: TFLOPS, units: [mxu], source: S1}
+    - {fmt: int8, value: 275, unit: TOPS, units: [mxu], source: S1, circular: true,
+       note: "int8 MAC/PE/cycle derived from the bf16 = int8 peak equality, so this reproduces the bf16 check"}
+  sources:
+    S1: {title: "Jouppi et al., TPU v4: An Optically Reconfigurable Supercomputer for Machine Learning with Hardware Support for Embeddings (ISCA 2023, arXiv 2304.01433)", kind: paper, url: "https://arxiv.org/pdf/2304.01433v3", retrieved: "2026-12-08", sha256: "94f08ac4cd041e46e5037876793761df8043296ac374aa5372af7afb0bdf3ce2"}
+    S2: {title: "Google Cloud TPU documentation: TPU v4", kind: product_page, url: "https://cloud.google.com/tpu/docs/v4", retrieved: "2026-12-08", sha256: "b7a5b5ac591970ca4a3580db7a97ac6dc44513088d274fae7b7f45add1d9cdd8"}
+    S3: {title: "Google Cloud TPU documentation: TPU architecture", kind: developer_docs, url: "https://cloud.google.com/tpu/docs/system-architecture-tpu-vm", retrieved: "2026-12-08", sha256: "3f5c93170ce994bee7e8e63843ba8945c56c2ec3b957bf3211de93b14b987364"}
+    S4: {title: "JAX documentation: Pallas TPU Hardware Reference (per-TensorCore table from pltpu.get_tpu_info_for_chip)", kind: developer_docs, url: "https://docs.jax.dev/en/latest/pallas/tpu/hardware.html", retrieved: "2026-12-08", sha256: "5bd8b64f823f6a0e32aa09837bb3edde3d41b28ccd06c4755a7e2ff52258cbbe"}
+    S5: {title: "How to Scale Your Model, Part 2: All About TPUs (Google DeepMind authors; SECONDARY)", kind: book_secondary, url: "https://jax-ml.github.io/scaling-book/tpus/", retrieved: "2026-12-08", sha256: "5dfc1387850d5cda49933785c7ac1c33986ae39443673da62a16fd9e0bec64a1"}
+    S6: {title: "MaxText documentation: Optimizing with Pallas kernels", kind: developer_docs, url: "https://maxtext.readthedocs.io/en/maxtext-v0.2.7/guides/optimization/pallas_kernels_performance.html", retrieved: "2026-12-12", sha256: "7a1c2615e53b22996ece890c366a0ba5c77060e213aeff8431c37506657381b2"}
+    S7: {title: "JAX source: jax/experimental/pallas/ops/tpu/flash_attention.py (commit 8d29c94, last change on main as of 2026-12-08)", kind: source_code, url: "https://raw.githubusercontent.com/jax-ml/jax/8d29c9406d186a6c6be8fdfcb8f17f4f36a85a19/jax/experimental/pallas/ops/tpu/flash_attention.py", retrieved: "2026-12-08", sha256: "5db8dc2466ca64adad72ec5de360d5df98880af43dc097b8f8a1eafe1ce279c4"}
+    S8: {title: "Google Cloud TPU documentation: TPU v6e (cited only for the pod-bandwidth convention behind S2's pod rows)", kind: product_page, url: "https://cloud.google.com/tpu/docs/v6e", retrieved: "2026-12-08", sha256: "a6bc45bff37e1de30cd6f5ecb2615143ec23dc98fde475cfd11945edd6abd84c"}
+    S9: {title: "JAX documentation: Pallas TPU Pipelining (TPU and its memory spaces, compute units)", kind: developer_docs, url: "https://docs.jax.dev/en/latest/pallas/tpu/pipelining.html", retrieved: "2026-12-08", sha256: "e10ec8fc54d4debaf45ad97bedf7466061437e6a822e759220beffbf95453b4d"}
+    S10: {title: "JAX documentation: Writing TPU kernels with Pallas", kind: developer_docs, url: "https://docs.jax.dev/en/latest/pallas/tpu/details.html", retrieved: "2026-12-08", sha256: "b07d53ed780f328531a76df1e43ff839d5dbe11039a77ca2379e438d6aa060d6"}
+    S11: {title: "JAX documentation: Pallas Software Pipelining", kind: developer_docs, url: "https://docs.jax.dev/en/latest/pallas/pipelining.html", retrieved: "2026-12-08", sha256: "5a5ef57ef4e0b9676b90f3607e2c3a0ad17e5fdf4bc09b6e1af20e4972049544"}
+    S12: {title: "JAX documentation: Pallas SparseCore Kernel Writing, Benchmark against TensorCore",
+         kind: developer_docs, url: "https://docs.jax.dev/en/latest/pallas/tpu/sparsecore.html",
+         retrieved: "2026-12-14", sha256: "bacf7e9e4bb46a092722df14071f8d9ad8115daaff36afa7b5d2358c2abbc4da"}
+  omitted:
+    - what: "TensorCore gather service"
+      why: "DMA-to-VMEM intake is unspecified. VPU arithmetic rates do not price indexed loads."
+    - what: "VMEM level (vector memory, per TensorCore scratchpad)"
+      why: >-
+        capacity published (S1 p.2 "a 16 MiB Vector Memory (VMEM)" per TensorCore; S1 Table 4 "32 MiB (VMEM)" per chip;
+        S4 "16 MiB" per TensorCore), bandwidth not published; HBM data is staged through VMEM on the chip (S10), a hop
+        this file does not model
+    - what: "CMEM level (common memory shared by the two TensorCores)"
+      why: >-
+        capacity published (S1 p.2 "The two TCs share a 128 MiB Common Memory (CMEM)"; S4 lists 65429 KiB per
+        TensorCore, i.e. 127.8 MiB per chip), bandwidth not published
+    - what: "register file level"
+      why: "capacity published (S1 Table 4 'Register File Size 0.25 MiB'), bandwidth not published"
+    - what: "cross-lane units (XLUs) as a separate compute unit"
+      why: >-
+        S10 says VPUs and XLUs execute reductions, transpositions and lane permutations; no v4 XLU count or rate is
+        published, so the vpu's reduce/rotate rates leave the XLU step out (see vpu assumptions)
+    - what: "SparseCores (4 per chip, 10 MiB spMEM)"
+      why: "S1 Table 4 'SparseCores / Chip 4'; embedding dataflow processors, not modelled by the IR; no rates published"
+    - what: "meta.tdp_w"
+      why: "S1 Table 4 'TDP N.A.'; only measured power is published (meta.measured_power_w)"

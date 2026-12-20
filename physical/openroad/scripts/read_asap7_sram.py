@@ -54,7 +54,7 @@ def read_views(views, macro):
     if not read_delays:
         raise ValueError(f"{macro}: no clock-to-data arc tables")
     words, word_bits = re.search(r"reg\s*\[(\d+):0\]\s*mem\s*\[(\d+):0\]", verilog).groups()[::-1]
-    return {"schema": "noblewoods.asap7.sram_views/1", "node": "asap7", "macro": macro,
+    return {"schema": "vlsr.asap7.sram_views/1", "node": "asap7", "macro": macro,
             "words": int(words) + 1, "word_bits": int(word_bits) + 1, "ports": "1rw",
             "lef_dimensions_um": [width, height], "area_um2": width * height,
             "nominal_v": float(_attr(library, "nom_voltage")), "nominal_c": float(_attr(library, "nom_temperature")),

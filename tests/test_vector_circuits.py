@@ -4,7 +4,7 @@ from decimal import Decimal, localcontext
 from fractions import Fraction
 from pathlib import Path
 
-from noblewoods.vector_recipes import execute_recipe
+from vlsr.vector_recipes import execute_recipe
 
 
 def test_log_of_shifted_exponential_sum(monkeypatch):

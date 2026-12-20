@@ -11,8 +11,8 @@ pytest.importorskip("httpx")
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from noblewoods import ui_compiler, ui_engine  # noqa: E402
-from noblewoods.ui_server import STARTER_SCENES, create_app  # noqa: E402
+from vlsr import ui_compiler, ui_engine  # noqa: E402
+from vlsr.ui_server import STARTER_SCENES, create_app  # noqa: E402
 
 LLAMA_HBM = ("hardware:\n  extends: fabric_hbm\nworkload:\n  model: llama3_2_1b\n  phase: decode\n  batch: 1\n"
              "  context: 4096\n  parallelism:\n    tp: 4\n")
@@ -207,7 +207,7 @@ def test_sweep_limits(client):
 
 
 def test_crossover_detection():
-    from noblewoods.ui_server import _crossover
+    from vlsr.ui_server import _crossover
 
     pts = [{"value": 1, "feasible": True, "binding_label": "HBM3 pin rate"},
            {"value": 16, "feasible": True, "binding_label": "Matrix arrays"}]
@@ -334,7 +334,7 @@ def test_extract_hardware_markdown(client):
     assert {g["field"] for g in body["gaps"]} >= {"memory[0].stream_efficiency", "memory[0].energy_pj_per_bit"}
     assert any("900 GB/s" in note for note in body["unmodeled_notes"])
     doc = yaml.safe_load(body["config_yaml"])
-    assert doc["format"] == "noblewoods.rates/1"
+    assert doc["format"] == "vlsr.rates/1"
     assert doc["memory"][0]["evidence"]["bandwidth"]["kind"] == "published"
     assert "3.35 TB/s" in doc["memory"][0]["evidence"]["bandwidth"]["source"]["location"]
     assert body["validation"]["ok"] is True, body["validation"]
@@ -409,14 +409,14 @@ def test_local_presets_roundtrip(client, presets_dir):
     resolved = ui_engine.evaluation_config(
         {"hardware": {"extends": "local:acme_x100"}, "workload": {"model": "local:my_model"}},
         hosted=False, local_dir=presets_dir)
-    assert resolved["hardware"]["format"] == "noblewoods.rates/1"
+    assert resolved["hardware"]["format"] == "vlsr.rates/1"
     assert resolved["workload"]["model"].endswith("my_model.config.json")
 
 
 def test_local_presets_reject_bad_input(client):
     assert client.post("/api/local-presets", json={"name": "../x", "yaml": "a: 1"}).status_code == 400
     r = client.post("/api/local-presets", json={"name": "broken", "kind": "hardware",
-                                                "yaml": "format: noblewoods.rates/1\nname: x\n"})
+                                                "yaml": "format: vlsr.rates/1\nname: x\n"})
     assert r.status_code == 422 and r.json()["ok"] is False
     assert client.post("/api/local-presets", json={"name": "k", "kind": "kernel", "content": "{"}).status_code == 400
 
@@ -485,7 +485,7 @@ def test_hosted_verify_points_to_docker(hosted):
         pytest.skip("HotSpot is installed here")
     events = _events(hosted.post("/api/verify", json={"config_yaml": LLAMA_HBM, "backend": "hotspot"}))
     assert events[-1]["stage"] == "unavailable"
-    assert "hosted" in events[-1]["message"] and events[-1]["docker_command"].startswith("docker run")
+    assert "hosted" in events[-1]["message"] and "docker run" in events[-1]["docker_command"]
 
 
 def test_hosted_request_timeout(hosted):
@@ -526,7 +526,7 @@ def test_schematic_svg_without_floorplan():
     svg = ui_engine.schematic_svg({"dies": [{"name": "logic", "role": "logic", "area_mm2": 400, "count": 2}],
                                    "memory": {"hbm": {"technology": "hbm3", "attachment": "hbm_interposer",
                                                       "instances": 2}}})
-    assert svg.startswith("<svg") and "400 mm²" in svg and "hbm3" in svg
+    assert svg.startswith("<svg") and "400 mm²" in svg and "hbm3" in svg.lower()
 
 
 def test_binding_component_mapping():

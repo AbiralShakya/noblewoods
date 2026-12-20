@@ -1,11 +1,11 @@
-"""Die-to-die link budget (noblewoods.derivations.d2d_budget): each published cell is what silicon.links derives."""
+"""Die-to-die link budget (vlsr.derivations.d2d_budget): each published cell is what silicon.links derives."""
 
 import json
 
 import pytest
 
-from noblewoods.derivations import d2d_budget as B
-from noblewoods.derivations import esd_links
+from vlsr.derivations import d2d_budget as B
+from vlsr.derivations import esd_links
 from silicon.links import characterize_link, characterize_link_detailed
 
 REL = 1e-5          # the JSON is rounded to 6 significant digits

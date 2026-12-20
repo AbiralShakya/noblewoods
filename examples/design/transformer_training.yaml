@@ -1,7 +1,7 @@
 pools:
   accelerator:
     hardware:
-      format: noblewoods.fabric/1
+      format: vlsr.fabric/1
       name: dense_training_sram
       classification: reference
       source: "Design: single 45 nm training die with OpenRAM banks and a materialized forward and backward schedule."

@@ -2,8 +2,8 @@ import math
 
 import pytest
 
-from noblewoods.mappers.accelforge import _run_tree, accelforge_available
-from noblewoods.mappers.base import EvaluationError
+from vlsr.mappers.accelforge import _run_tree, accelforge_available
+from vlsr.mappers.base import EvaluationError
 from test_design_accelforge import _actions, _evaluate, _hardware, _pin_to_external
 from test_evaluate_helpers import gemm
 

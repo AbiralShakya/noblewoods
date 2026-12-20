@@ -44,7 +44,7 @@ class TestLoadConfig(unittest.TestCase):
                                                                    "HF_HUB_DISABLE_IMPLICIT_TOKEN": "0"}):
             from tempfile import TemporaryDirectory
 
-            with TemporaryDirectory() as directory, patch.dict("os.environ", {"NOBLEWOODS_HF_CACHE": directory,
+            with TemporaryDirectory() as directory, patch.dict("os.environ", {"VLSR_HF_CACHE": directory,
                                                                                   "HF_HUB_OFFLINE": "0"}):
                 with patch("workloads.hf._HUB_OPENER.open", side_effect=get):
                     self.assertEqual(_resolve_revision("org/model", "refs/test"), (sha, None))

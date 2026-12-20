@@ -1,6 +1,6 @@
 import json
 
-from noblewoods.cli import main
+from vlsr.cli import main
 
 
 def test_tpu_v5e_published_ici_ports_and_installed_ceiling(tmp_path, capsys):

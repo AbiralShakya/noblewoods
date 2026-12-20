@@ -3,8 +3,8 @@ from math import exp, pi, sqrt
 
 import pytest
 
-from noblewoods import dollar_model as dm
-from noblewoods.cost import negative_binomial_yield
+from vlsr import dollar_model as dm
+from vlsr.cost import negative_binomial_yield
 
 
 def test_every_input_has_a_source_and_ordered_range():

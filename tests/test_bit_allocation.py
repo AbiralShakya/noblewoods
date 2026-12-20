@@ -1,5 +1,5 @@
 """Bit allocation: acceptance checks (pure arithmetic on embedded measured numbers, no evaluation)."""
-from noblewoods import bit_allocation as B
+from vlsr import bit_allocation as B
 
 SLOW = (2, 8, 11, 13, 16, 24, 25)      # Qwen4 layer-0 heads with mean alpha > 0.99
 

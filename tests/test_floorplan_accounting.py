@@ -13,7 +13,7 @@ from xml.etree import ElementTree
 import pytest
 import yaml
 
-from noblewoods.floorplan_routes import allocate_lanes
+from vlsr.floorplan_routes import allocate_lanes
 from test_floorplan import box, hardware
 from test_floorplan_regressions import design, local_hardware, op, tiny
 
@@ -165,7 +165,7 @@ def test_hbm_requests_share_controller_tracks_with_return_payload(design, tiny):
 
 
 def test_two_plane_allocator_reassigns_flexible_controller_stripes(design):
-    from noblewoods.logic import logic_profile
+    from vlsr.logic import logic_profile
 
     raw = compact_hbm()
     raw["logic"].update(array_count=2, matrix_rows=16)
@@ -267,7 +267,7 @@ def test_wire_sizing_is_bounded_for_detours(tmp_path):
     script = """import resource, sys
 limit = 256 * 1024**2
 resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
-from noblewoods.cli import main
+from vlsr.cli import main
 raise SystemExit(main(sys.argv[1:]))
 """
     raw = m6_detour()

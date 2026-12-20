@@ -14,10 +14,10 @@ for p in (ROOT, ROOT / "tests"):
 
 from test_evaluate_helpers import TOY, attention_decode, gemm, tiny_decoder, toy_hw, wl_of  # noqa: E402
 
-from noblewoods.evaluate import (CapacityError, EvaluationError, alpha_beta, evaluate, sensitivity,  # noqa: E402
+from vlsr.evaluate import (CapacityError, EvaluationError, alpha_beta, evaluate, sensitivity,  # noqa: E402
                                  set_path, sourced_params)
-from noblewoods.ir import Access, Op, Tensor, Workload  # noqa: E402
-from noblewoods.mappers import MappingResult, LevelTraffic, declared_traffic, register_mapper  # noqa: E402
+from vlsr.ir import Access, Op, Tensor, Workload  # noqa: E402
+from vlsr.mappers import MappingResult, LevelTraffic, declared_traffic, register_mapper  # noqa: E402
 
 K = N = 4096
 W_BYTES = K * N * 2          # 32 MiB, does not fit the 16 MiB SRAM
@@ -91,7 +91,7 @@ class TestRooflineBasics(unittest.TestCase):
                                         "energy_pj_per_mac": {"bf16": 1.0}}],
              "memory": [{"name": "hbm", "capacity": "80GB", "bandwidth": "100TB/s", "energy_pj_per_bit": 1.0,
                          "stream_efficiency": 1.0}]}
-        from noblewoods.spec import hardware_from_dict
+        from vlsr.spec import hardware_from_dict
         hw = hardware_from_dict(d)
         # M=1 pads to 64 rows; 4096/8 = 512 output tiles over 4 units = 128 waves; 256 k-steps of 4 cycles
         r = evaluate(hw, wl_of([gemm("g", 1, 4096, 4096)]), mapper="analytic")
@@ -195,7 +195,7 @@ class TestCollectives(unittest.TestCase):
         d = {**TOY, "system": {"chips": 16, "interconnect": {"topology": topology, "link_bandwidth": "100GB/s",
                                                              "links_per_chip": 1, "latency_us": 1.0,
                                                              "energy_pj_per_bit": 10.0}}}
-        from noblewoods.spec import hardware_from_dict
+        from vlsr.spec import hardware_from_dict
         return hardware_from_dict(d)
 
     def _ar(self, p, kind="all_reduce", topology="ring", M=1e6):
@@ -331,7 +331,7 @@ class TestVectorFusionSchedule(unittest.TestCase):
 
     def test_unit_assignment_errors_are_explicit(self):
         d = {**TOY, "compute": [TOY["compute"][0]]}
-        from noblewoods.spec import hardware_from_dict
+        from vlsr.spec import hardware_from_dict
         hw = hardware_from_dict(d)
         with self.assertRaises(EvaluationError) as cm:
             evaluate(hw, wl_of([Op("softmax", "vector", "decode", 10.0, "bf16")]))
@@ -411,7 +411,7 @@ class TestBackends(unittest.TestCase):
         self.assertIn("w_per_mm2", r.model_status["thermal"]["model"])
 
     def test_custom_backends_in_every_slot(self):
-        from noblewoods.backends import VectorCost, register_backend
+        from vlsr.backends import VectorCost, register_backend
 
         class FlatNet:
             name, validation, model = "flat_test", "calibrated", "fixed 5 us"

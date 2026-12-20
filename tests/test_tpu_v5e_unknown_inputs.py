@@ -2,11 +2,11 @@ import json
 
 import pytest
 
-from noblewoods.cli import main
-from noblewoods.design import inspect_config
-from noblewoods.ir import Access, Op, Tensor, Workload
-from noblewoods.mappers.base import declared_traffic, indexed_read_transactions, transfer_times
-from noblewoods.run import load_hw, save_workload
+from vlsr.cli import main
+from vlsr.design import inspect_config
+from vlsr.ir import Access, Op, Tensor, Workload
+from vlsr.mappers.base import declared_traffic, indexed_read_transactions, transfer_times
+from vlsr.run import load_hw, save_workload
 
 
 def test_tpu_v5e_staged_hbm_granularity_and_unknown_energy():

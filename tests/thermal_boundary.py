@@ -1,5 +1,5 @@
 """Checks of the stated JESD51 package boundary that stands in for an unsolved joint heat schedule."""
-from noblewoods.serving_thermal import ASSUMED_BOUNDARY
+from vlsr.serving_thermal import ASSUMED_BOUNDARY
 
 REFERENCES = ["JEDEC JESD51-2A", "JEDEC JESD51-7", "JEDEC JESD51"]
 

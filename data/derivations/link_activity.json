@@ -1,5 +1,5 @@
 {
- "kind": "noblewoods.derivations.link_activity/1",
+ "kind": "vlsr.derivations.link_activity/1",
  "constant": "link bit-toggle activity: presets derive.activity / activity 0.5 (tile_45nm_{2d,25d,3d_hb4um} sram_bus, die_xing, hbm_phy, sedram_if; nvidia_h100_sxm / google_tpu_v5e hbm_phy) and silicon/presets/45nm_legacy.yaml link_defaults.activity",
  "definition": "probability that a link lane carries a different bit in consecutive beats; words packed contiguously (lanes/word_bits words per beat); the evaluator's link_activity unit",
  "links": {
@@ -643,7 +643,7 @@
   }
  },
  "provenance": {
-  "code": "noblewoods/derivations/link_activity.py (python -m noblewoods.derivations.link_activity)",
+  "code": "vlsr/derivations/link_activity.py (python -m vlsr.derivations.link_activity)",
   "models": {
    "Qwen/Qwen3-0.6B": {
     "checkpoint": "https://huggingface.co/Qwen/Qwen3-0.6B/resolve/c1899de289a04d12100db370d81485cdf75e47ca/model.safetensors",
@@ -678,7 +678,7 @@
     "text_sha256": "bce1acef947a5e51fd5a6f6baa74d2dac400f4090d211d7d82798bb7565ebbc8"
    },
    "code": {
-    "source": "Python source: noblewoods/evaluate.py lines 1339-1420 at the time of the derivation (memory and link energy loop), stored here verbatim",
+    "source": "Python source: vlsr/evaluate.py lines 1339-1420 at the time of the derivation (memory and link energy loop), stored here verbatim",
     "text_sha256": "218354b157ad8eae8957431c824c56fc4efae1a2023a0bf58bb8fdc157ad3b88"
    }
   },

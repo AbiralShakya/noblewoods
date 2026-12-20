@@ -2,10 +2,10 @@ import json
 
 import pytest
 
-from noblewoods.cli import main
-from noblewoods.design import inspect_config
-from noblewoods.mappers.base import LevelTraffic, transfer_times
-from noblewoods.run import load_hw
+from vlsr.cli import main
+from vlsr.design import inspect_config
+from vlsr.mappers.base import LevelTraffic, transfer_times
+from vlsr.run import load_hw
 
 
 def test_tpu_hbm_uses_published_allocatable_capacity():

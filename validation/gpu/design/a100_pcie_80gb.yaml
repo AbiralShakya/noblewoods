@@ -1,4 +1,4 @@
-format: noblewoods.rates/1
+format: vlsr.rates/1
 name: NVIDIA A100 80GB PCIe
 tech: TSMC N7
 sources:

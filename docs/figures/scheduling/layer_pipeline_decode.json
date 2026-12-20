@@ -1,5 +1,5 @@
 {
- "schema": "noblewoods.timeline/1",
+ "schema": "vlsr.timeline/1",
  "config": "examples/design/layer_pipeline_decode.yaml",
  "hardware": "banked_45nm",
  "kernel_timelines": [

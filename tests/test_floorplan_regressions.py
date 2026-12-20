@@ -10,9 +10,9 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
-from noblewoods.cli import main
-from noblewoods.ir import Access, Op, Tensor, Workload
-from noblewoods.run import save_workload
+from vlsr.cli import main
+from vlsr.ir import Access, Op, Tensor, Workload
+from vlsr.run import save_workload
 from test_floorplan import EXAMPLES, box, hardware
 
 
@@ -57,7 +57,7 @@ def check_assumed_boundary(record, scope, stages):
 
     Each stage's own package is solved by HotSpot, and the record carries the smallest stage junction margin.
     """
-    from noblewoods.serving_thermal import ASSUMED_BOUNDARY
+    from vlsr.serving_thermal import ASSUMED_BOUNDARY
 
     assert record["model"] == "hotspot" and record["assumed"] is True
     assert record["status"] == "assumed package boundary"
@@ -120,7 +120,7 @@ def test_workspace_same_die_sram_gap_in_decode_and_speculation(design, tiny):
     answer, _ = design(graph, args=("--detail",))
     # Repeated draft and verify rounds on the shared pool are solved jointly on its installed package,
     # every reachable branch included, and the speculative rate publishes on that solved boundary.
-    from noblewoods.serving_schedule_heat import QUALIFIED
+    from vlsr.serving_schedule_heat import QUALIFIED
 
     thermal = answer["thermal"]
     assert thermal["status"] == QUALIFIED, thermal.get("scope")
@@ -332,10 +332,10 @@ def network(topology, links, medium="test_board_transport"):
 
 
 def test_kr4_ring_delivery_replay_keeps_routed_and_unplaced_signaling():
-    from noblewoods.design import _hardware, _load_design_hardware
-    from noblewoods.evaluate import resolved_interconnect
-    from noblewoods.fabric_collectives import ring_round
-    from noblewoods.marginal_resources import hardware_resources
+    from vlsr.design import _hardware, _load_design_hardware
+    from vlsr.evaluate import resolved_interconnect
+    from vlsr.fabric_collectives import ring_round
+    from vlsr.marginal_resources import hardware_resources
 
     raw = local_hardware()
     raw["system"] = {"packages": 4, "chips_per_package": 1,
@@ -374,11 +374,11 @@ def test_placed_dr4_prices_every_port_in_the_peer_bundle(monkeypatch):
     from io import StringIO
     from types import SimpleNamespace
 
-    from noblewoods.cli import _print_link_circuits
-    from noblewoods.design import _hardware, _load_design_hardware
-    from noblewoods.evaluate import _board_static_power, resolved_interconnect
-    from noblewoods.fabric import catalog
-    from noblewoods.fabric_collectives import Hierarchy, placed_collective
+    from vlsr.cli import _print_link_circuits
+    from vlsr.design import _hardware, _load_design_hardware
+    from vlsr.evaluate import _board_static_power, resolved_interconnect
+    from vlsr.fabric import catalog
+    from vlsr.fabric_collectives import Hierarchy, placed_collective
 
     attachments = catalog()["attachments"]
     monkeypatch.setitem(attachments, "test_dr4_edge", dict(
@@ -705,7 +705,7 @@ def test_kr4_serving_exposes_unknown_client_timing_and_charges_estimated_idle(de
 
 @pytest.mark.usefixtures("hotspot_default")
 def test_uncharacterized_kr4_serving_keeps_installed_idle_unknown(design, tiny, monkeypatch):
-    from noblewoods.fabric import catalog
+    from vlsr.fabric import catalog
 
     # A KR4 board port without the simulated analog idle characterization has no basis for a lane estimate.
     attachments = catalog()["attachments"]
@@ -770,7 +770,7 @@ def test_kr4_serving_consumes_characterized_client_stages(design, tiny):
 
 @pytest.mark.parametrize("preset", ("edge", "hbm", "hbm_in_package", "sram_mesh"))
 def test_kr4_installed_client_bridge_limits_readiness(design, tmp_path, preset):
-    source = EXAMPLES.parent / "noblewoods" / "presets" / "hw" / f"fabric_{preset}.yaml"
+    source = EXAMPLES.parent / "vlsr" / "presets" / "hw" / f"fabric_{preset}.yaml"
     hardware = yaml.safe_load(source.read_text())
     system = hardware["system"]
     bridge = system["between"]
@@ -850,7 +850,7 @@ def test_kr4_installed_client_bridge_limits_readiness(design, tmp_path, preset):
 
 
 def test_kr4_installed_client_bridge_serving_readiness(design, tiny):
-    source = EXAMPLES.parent / "noblewoods" / "presets" / "hw" / "fabric_edge.yaml"
+    source = EXAMPLES.parent / "vlsr" / "presets" / "hw" / "fabric_edge.yaml"
     bridge = yaml.safe_load(source.read_text())["system"]["between"]
     tail_input = "client_tail_latency_ns"
     fields = ("endpoint_bytes_per_s", "client_dma_latency_ns", tail_input)
@@ -963,8 +963,8 @@ def test_placed_adapter_standby_covers_powered_replicas_and_stage_limits(design,
 
 @pytest.mark.usefixtures("hotspot_default")
 def test_simulated_adapter_watts_extend_into_idle_time(design, tiny):
-    from noblewoods.design import _hardware, _load_design_hardware
-    from noblewoods.serving_transport import installed_idle_board_watts
+    from vlsr.design import _hardware, _load_design_hardware
+    from vlsr.serving_transport import installed_idle_board_watts
 
     graph = serving_graph(tiny)
     simulate_population(graph, prompt=16, duration=0.006, rate=50)
@@ -986,7 +986,7 @@ def test_simulated_adapter_watts_extend_into_idle_time(design, tiny):
 
 
 def test_serving_copy_board_cap_uses_the_busiest_rank():
-    from noblewoods.serving_transport import copy_seconds, idle_board_watts
+    from vlsr.serving_transport import copy_seconds, idle_board_watts
 
     hw = SimpleNamespace(meta={"fabric": {"floorplan": True}})
     report = SimpleNamespace(step_time_s=1.0, feasible=True, power_limit_w=12.0, metric_coverage={},
@@ -1002,7 +1002,7 @@ def test_serving_copy_board_cap_uses_the_busiest_rank():
 
 
 def test_serving_copy_clocks_include_all_mapped_rank_groups():
-    from noblewoods.serving_transport import replica_copy_standby_watts
+    from vlsr.serving_transport import replica_copy_standby_watts
     from test_evaluate_helpers import toy_hw
 
     hw = toy_hw()
@@ -1016,12 +1016,12 @@ def test_serving_copy_clocks_include_all_mapped_rank_groups():
 
 
 def test_serving_copy_spare_rank_charges_the_installed_clock_tree():
-    from noblewoods.clock_domains import clock_side
-    from noblewoods.default_assumptions import collect_defaults
-    from noblewoods.derivations.clock_tree import charged_members
-    from noblewoods.hardware_coverage import network_standby_gaps
-    from noblewoods.run import load_hw
-    from noblewoods.serving_transport import installed_idle_board_watts
+    from vlsr.clock_domains import clock_side
+    from vlsr.default_assumptions import collect_defaults
+    from vlsr.derivations.clock_tree import charged_members
+    from vlsr.hardware_coverage import network_standby_gaps
+    from vlsr.run import load_hw
+    from vlsr.serving_transport import installed_idle_board_watts
     from conftest import characterize_for_test
 
     charged = {"exclude_terms": [], "clock_distribution": "charged"}
@@ -1068,7 +1068,7 @@ def test_serving_copy_spare_rank_charges_the_installed_clock_tree():
 
 
 def test_serving_copy_clock_joules_use_the_population_denominator():
-    from noblewoods.serving_demand import report_demand_denominators
+    from vlsr.serving_demand import report_demand_denominators
 
     row = {"source_clock_j_per_request": 8.0, "target_clock_j_per_request": 6.0, "energy_j_per_request": 20.0}
     point = {"transfers": [row], "stages": [], "results": {}, "schedule": {
@@ -1196,7 +1196,7 @@ def test_floorplan_export_diagnoses_graph_and_points_to_pool_inspection(design, 
 ])
 @pytest.mark.usefixtures("characterized_test_fabric")
 def test_native_mixed_wave_reconciles_useful_dq_and_boundary_beats(design, tmp_path, monkeypatch, lanes, waves):
-    from noblewoods.mappers.accelforge import AccelForgeMapper
+    from vlsr.mappers.accelforge import AccelForgeMapper
 
     raw = hardware()
     raw["logic"]["matrix_rows"] = 16
@@ -1316,7 +1316,7 @@ def test_simulation_bypasses_coincident_adapter(design, tiny):
 
 
 def test_lr4_endpoint_gaps_are_disclosed_in_assessments():
-    from noblewoods.run import load_hw
+    from vlsr.run import load_hw
 
     hw = load_hw({"extends": "fabric_hbm", "system": {"between": {
         "attachment": "scaleup_optical_40g_lr4", "endpoint_characterization": None}}})

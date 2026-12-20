@@ -2,12 +2,12 @@
 
 import pytest
 
-from noblewoods.default_assumptions import collect_defaults
-from noblewoods.ethernet import KR4, LR4, rates
-from noblewoods.fabric import _link, _sku
-from noblewoods.memory_completion import memory_paths
-from noblewoods.mappers.base import LevelTraffic
-from noblewoods.run import load_hw
+from vlsr.default_assumptions import collect_defaults
+from vlsr.ethernet import KR4, LR4, rates
+from vlsr.fabric import _link, _sku
+from vlsr.memory_completion import memory_paths
+from vlsr.mappers.base import LevelTraffic
+from vlsr.run import load_hw
 
 ALIGNMENT = "attachments.scaleup_board_40g_kr4.registered_endpoint.receive_alignment_ns"
 HOST_PHY = "controller_interfaces.hbm3.host_phy"
@@ -79,7 +79,7 @@ def test_hbm3_host_phy_estimate_is_charged_once_and_replayable():
 
 
 def test_receive_alignment_default_is_one_record_across_links_with_different_routes():
-    from noblewoods.link_characterization import registered_receive_alignment
+    from vlsr.link_characterization import registered_receive_alignment
 
     link = {"ethernet": KR4}
     with collect_defaults() as run:
@@ -100,7 +100,7 @@ def test_receive_alignment_default_is_one_record_across_links_with_different_rou
 def test_serving_examples_with_two_registered_kr4_links_compile(example):
     from pathlib import Path
 
-    from noblewoods.cli import main
+    from vlsr.cli import main
 
     # Pool boards and the serving link share one attachment over different routes.
     config = Path(__file__).resolve().parents[1] / "examples" / "serving" / f"{example}.yaml"

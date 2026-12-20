@@ -1,6 +1,6 @@
-"""Unit tests of opt-in array power modes (noblewoods.array_power_modes)."""
+"""Unit tests of opt-in array power modes (vlsr.array_power_modes)."""
 import pytest
-from noblewoods import array_power_modes as A
+from vlsr import array_power_modes as A
 
 CFG = dict(mode="race_to_idle", t_breakeven_s=1.0, wake_s=0.5, off_ratio=0.0, header_area_um2_per_array=80,
            v_nom=1.1, vt=0.35, alpha=1.3, v_min=0.7, dibl_sigma=0.1, n_vt=0.039, source="test")

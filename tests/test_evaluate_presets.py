@@ -16,12 +16,12 @@ for p in (ROOT, ROOT / "tests"):
 from test_evaluate_helpers import (FABRIC_TEST_KR4_STANDBY, TILE_SKIP, fabric_test_hbm_circuit,  # noqa: E402
                                    h100_test_hw, tile_opts, tiny_decoder, without_gathers)
 
-from noblewoods.mappers.base import GatherMemoryCharacterizationError  # noqa: E402
+from vlsr.mappers.base import GatherMemoryCharacterizationError  # noqa: E402
 
-from noblewoods.backends.builtin import Fields  # noqa: E402
-from noblewoods.evaluate import EvaluationError, evaluate, hardware_sources, sensitivity, sourced_params  # noqa: E402
-from noblewoods.presets import list_presets, load_preset, preset_path  # noqa: E402
-from noblewoods.run import load_hw  # noqa: E402
+from vlsr.backends.builtin import Fields  # noqa: E402
+from vlsr.evaluate import EvaluationError, evaluate, hardware_sources, sensitivity, sourced_params  # noqa: E402
+from vlsr.presets import list_presets, load_preset, preset_path  # noqa: E402
+from vlsr.run import load_hw  # noqa: E402
 
 EXPECTED = {"fabric_hbm", "fabric_hbm_hybrid_cache", "fabric_direct_dram", "nvidia_h100_sxm", "google_tpu_v5e"}
 
@@ -91,8 +91,8 @@ class TestPresets(unittest.TestCase):
             self.assertTrue(sourced_params(hw), name)
 
     def test_design_memory_matches_its_derivation(self):
-        from noblewoods.presets import tile_derivations as td
-        from noblewoods.spec import load_yaml
+        from vlsr.presets import tile_derivations as td
+        from vlsr.spec import load_yaml
 
         for name in ("fabric_hbm", "fabric_hbm_hybrid_cache", "fabric_direct_dram"):
             with self.subTest(name=name):

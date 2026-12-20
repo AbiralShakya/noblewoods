@@ -1,5 +1,5 @@
 {
- "schema": "noblewoods.fastercap.validation_analytic/1",
+ "schema": "vlsr.fastercap.validation_analytic/1",
  "runs": [
   {
    "tool": {
@@ -25,8 +25,8 @@
     "accuracy": 0.001,
     "cases": "cube,disk,coated_coax"
    },
-   "noblewoods_git_sha": "fe1ba199ff0a02d774e3e582597391a4cc340312",
-   "noblewoods_git_dirty": false,
+   "vlsr_git_sha": "fe1ba199ff0a02d774e3e582597391a4cc340312",
+   "vlsr_git_dirty": false,
    "platform": {
     "system": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
     "machine": "x86_64",
@@ -58,8 +58,8 @@
     "accuracy": 0.001,
     "cases": "wires_2d"
    },
-   "noblewoods_git_sha": "fe1ba199ff0a02d774e3e582597391a4cc340312",
-   "noblewoods_git_dirty": false,
+   "vlsr_git_sha": "fe1ba199ff0a02d774e3e582597391a4cc340312",
+   "vlsr_git_dirty": false,
    "platform": {
     "system": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
     "machine": "x86_64",
@@ -91,8 +91,8 @@
     "accuracy": 0.001,
     "cases": "wire_wall"
    },
-   "noblewoods_git_sha": "fe1ba199ff0a02d774e3e582597391a4cc340312",
-   "noblewoods_git_dirty": false,
+   "vlsr_git_sha": "fe1ba199ff0a02d774e3e582597391a4cc340312",
+   "vlsr_git_dirty": false,
    "platform": {
     "system": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
     "machine": "x86_64",
@@ -124,8 +124,8 @@
     "accuracy": 0.001,
     "cases": "plates"
    },
-   "noblewoods_git_sha": "fe1ba199ff0a02d774e3e582597391a4cc340312",
-   "noblewoods_git_dirty": false,
+   "vlsr_git_sha": "fe1ba199ff0a02d774e3e582597391a4cc340312",
+   "vlsr_git_dirty": false,
    "platform": {
     "system": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
     "machine": "x86_64",

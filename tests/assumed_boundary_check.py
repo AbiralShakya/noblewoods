@@ -9,7 +9,7 @@ def check_assumed_boundary(thermal, scope, *, package_solved=True):
     ``package_solved`` is False where the rank evaluation excluded the HotSpot package solve: the record must
     then say so and name why instead of claiming a steady package solution.
     """
-    from noblewoods.serving_thermal import ASSUMED_BOUNDARY
+    from vlsr.serving_thermal import ASSUMED_BOUNDARY
 
     assert thermal["model"] == "hotspot"
     assert thermal["status"] == "assumed package boundary" and thermal["assumed"] is True

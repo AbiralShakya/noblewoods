@@ -1,7 +1,7 @@
 """Opt-in split-K in the tensor-core mapper (mappers.builtin._tensor_core, ComputeUnit.split_k)."""
 from types import SimpleNamespace as NS
 import pytest
-from noblewoods.mappers.builtin import AnalyticMapper as BuiltinMapper
+from vlsr.mappers.builtin import AnalyticMapper as BuiltinMapper
 
 
 def _unit(split):

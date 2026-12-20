@@ -5,10 +5,10 @@ chapters/scripts/ch4_sim_022.py): the redesign's die edits are applied to the de
 generator exactly as there. Inputs in repro/inputs. usage: python final_design.py OUT.json [batches...]"""
 import copy, json, sys, time
 from pathlib import Path
-import noblewoods
-import noblewoods.logic as lg
-import noblewoods.packaging_compare as pc
-import noblewoods.design as design_mod
+import vlsr
+import vlsr.logic as lg
+import vlsr.packaging_compare as pc
+import vlsr.design as design_mod
 
 REPO = Path(__file__).resolve().parents[1]
 IN = Path(__file__).resolve().parent / "inputs"
@@ -81,7 +81,7 @@ def run(batch):
     row = pc.evaluate_point(str(REPO / "examples/design/packaging/interposer_25d.yaml"), "decode", "shared", None, batch)
     return {"batch": batch, "feasible": row.get("feasible"), "tokens_per_s": row.get("tokens_per_s"),
             "energy_j_per_token": row.get("energy_j_per_token"), "error": row.get("error"), "wall_s": time.time() - t,
-            "noblewoods": noblewoods.__file__}
+            "vlsr": vlsr.__file__}
 
 if __name__ == "__main__":
     out = Path(sys.argv[1]); batches = [int(x) for x in sys.argv[2:]] or [1, 16]

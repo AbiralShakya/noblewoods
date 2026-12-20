@@ -9,11 +9,11 @@ import shutil
 import pytest
 import yaml
 
-from noblewoods.backends import hotspot
-from noblewoods.design import evaluate_config, inspect_config
-from noblewoods.derivations.pdn_droop import first_droop
-from noblewoods.power_delivery import PlacedGrid, compile_delivery, grid_loss_w
-from noblewoods.thermal import PackageThermal
+from vlsr.backends import hotspot
+from vlsr.design import evaluate_config, inspect_config
+from vlsr.derivations.pdn_droop import first_droop
+from vlsr.power_delivery import PlacedGrid, compile_delivery, grid_loss_w
+from vlsr.thermal import PackageThermal
 
 pytestmark = pytest.mark.usefixtures("board_test_transport", "hotspot_default")
 
@@ -223,7 +223,7 @@ def test_asserted_first_droop(package_grid_config, tmp_path, capsys):
         inspect_config(invalid)
 
     # The user-facing console and JSON use the same compiled quantities.
-    from noblewoods.cli import main
+    from vlsr.cli import main
 
     path, output = tmp_path / "design.yaml", tmp_path / "result.json"
     path.write_text(yaml.safe_dump(config))
@@ -274,7 +274,7 @@ def test_grid_pitch_temperature_and_geometry_validation():
 
 @pytest.mark.skipif(shutil.which("ngspice") is None, reason="ngspice not installed")
 def test_example_grid_matches_ngspice_with_stripe_landing():
-    from noblewoods.derivations.pdn import _ngspice
+    from vlsr.derivations.pdn import _ngspice
     from silicon.links import PDN_PAD_NODES
 
     hardware = yaml.safe_load(EXAMPLE.read_text())["hardware"]
@@ -338,7 +338,7 @@ def test_rank_skew_and_endpoint_boundary_precede_quadratic_loss():
 
 
 def test_unplaced_transport_bound_loads_every_rank_before_squaring():
-    from noblewoods.power_delivery import ScheduledGrid
+    from vlsr.power_delivery import ScheduledGrid
 
     delivery = {"vdd_v": 1.0, "loop_resistance_ohm": 0.01, "peak_drop_ohm": 0.02, "die": "logic"}
     targets = {"host:logic": {0: {"logic0": 1, "adapter0": 1}, 1: {"logic1": 2}}}
@@ -559,7 +559,7 @@ def test_generated_package_grid_conserves_heat_at_production_mesh():
 
 
 def test_transport_grid_loss_disclosure(capsys):
-    from noblewoods.cli import _print_thermal_constraints
+    from vlsr.cli import _print_thermal_constraints
 
     load = {"w_per_rank": 2.5, "classification": "upper bound", "basis": "Endpoint load on the supplied die."}
     for constraints in ({"thermal": {"grid_transport_bound": load}},

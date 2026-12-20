@@ -3,7 +3,7 @@
 Run the offline example from the source checkout with the manifest-checked HotSpot backend. Install the patched HayStack build to price supported cache streams.
 
 ```sh
-noblewoods design examples/design/fullstack_reference.yaml --offline --json-out fullstack.json
+vlsr design examples/design/fullstack_reference.yaml --offline --json-out fullstack.json
 ```
 
 The design places four modules on a 68 × 41 mm silicon interposer, two for prompt processing and two for token generation. Each has a 45 nm compute die hybrid-bonded to an active carrier with allocated SRAM and one lateral HBM3 stack. Each pool assigns one decoder layer to each chip and sends the intermediate activations over a placed 1 mm link. Two independent 2 mm traces carry the corresponding KV layer shards between pools. The floorplan gives die rectangles, projected bond windows, stack and PHY footprints, and serving-port locations. The model fits these geometric envelopes and derives path lengths and conductor budgets. The envelopes are inputs for a hypothetical assembly. The carrier declares a 9 µm bond pitch from a hybrid-bond demonstration and derives the available signal share from the static power-delivery pad budget. Package signal integrity, manufacturability, yield, and sign-off require implementation data. [Floorplan model](../../docs/design/FLOORPLAN.md) · [Lin et al., VLSI 2024](https://doi.org/10.1109/VLSITECHNOLOGYANDCIR46783.2024.10631440)

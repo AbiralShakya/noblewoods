@@ -1,6 +1,6 @@
-"""Unit tests of the cross-kernel weight prefetch plan (noblewoods.weight_prefetch.plan)."""
+"""Unit tests of the cross-kernel weight prefetch plan (vlsr.weight_prefetch.plan)."""
 import pytest
-from noblewoods.weight_prefetch import plan, PrefetchConfig
+from vlsr.weight_prefetch import plan, PrefetchConfig
 
 SRC = ("memory:hbm", "link:bus")
 KW = dict(source_keys=SRC, staging_key="memory:sram")

@@ -1,4 +1,4 @@
-"""Miller factors of measured link data (noblewoods.derivations.link_coupling) and their opt-in use."""
+"""Miller factors of measured link data (vlsr.derivations.link_coupling) and their opt-in use."""
 
 import dataclasses
 import json
@@ -8,8 +8,8 @@ import shutil
 import numpy as np
 import pytest
 
-from noblewoods.derivations import link_coupling as lc
-from noblewoods.derivations import link_activity as la
+from vlsr.derivations import link_coupling as lc
+from vlsr.derivations import link_activity as la
 
 
 def _stats(bits, topology="line", **kw):
@@ -88,7 +88,7 @@ def test_published_values_and_random_control():
 
 
 def test_runtime_record_is_compact_and_from_the_pinned_model():
-    from noblewoods.derivations import link_activity as la
+    from vlsr.derivations import link_activity as la
 
     rt = json.loads(lc.RUNTIME_PATH.read_text())
     assert lc.RUNTIME_PATH.stat().st_size < 1_000_000
@@ -159,8 +159,8 @@ def test_links_default_is_unchanged_and_split_is_linear():
 
 
 def test_evaluator_link_miller_is_opt_in():
-    from noblewoods.evaluate import _link_access_energy_pj, _miller_for
-    from noblewoods.spec import LinkModel
+    from vlsr.evaluate import _link_access_energy_pj, _miller_for
+    from vlsr.spec import LinkModel
 
     lk = LinkModel(name="l", kind="wire_2d", energy_pj_per_bit=0.2, activity=0.5, fixed_pj_per_bit=0.0,
                    switching_pj_per_toggle=0.4, coupling_pj_per_toggle=0.2, miller=1.0, coupling_topology="line")
@@ -172,7 +172,7 @@ def test_evaluator_link_miller_is_opt_in():
 
 @pytest.mark.parametrize("clock, closes", [(2, True), (4, False)])
 def test_evaluator_resizes_the_wire_at_the_same_clock_for_miller_two(clock, closes):
-    from noblewoods.evaluate import evaluate
+    from vlsr.evaluate import evaluate
     from silicon.links import characterize_link_detailed
     from test_evaluate_helpers import gemm, toy_hw, wl_of
 
@@ -205,7 +205,7 @@ def test_evaluator_resizes_the_wire_at_the_same_clock_for_miller_two(clock, clos
 
 
 def test_miller_sizing_uses_hot_wire_resistance():
-    from noblewoods.thermal_links import reprice
+    from vlsr.thermal_links import reprice
     from silicon.links import characterize_link, resize_link_miller
 
     wire = characterize_link("phy", "45nm_freepdk45_vtl", "wire_2d", length_mm=2, clock_ghz=4)

@@ -3,8 +3,8 @@
 In a fabric configuration, `hardware.dies[].node` selects the owning die's logic and wiring. On-die SRAM follows its host die. An explicit `tiers[].node` on an on-die SRAM tier must agree with that die. External DRAM device technology and its attachment are specified separately. Cross-die routes that require compatible process endpoints must have evidence for both endpoints. Public timing configurations select their on-die wire technology through `hardware.tech`. Relative technology files resolve from the file that declares them, including inherited configurations.
 
 ```sh
-noblewoods design --catalog --json-out process-catalog.json
-noblewoods design examples/process/registered_ddr5.yaml --offline --detail --json-out projection-result.json
+vlsr design --catalog --json-out process-catalog.json
+vlsr design examples/process/registered_ddr5.yaml --offline --detail --json-out projection-result.json
 ```
 
 | Node | Characterized or modeled components | Unavailable or assumed |
@@ -125,7 +125,7 @@ The matrix and vector stimuli supply bit patterns for both process arms of the p
 ## Quick-look wire and device scaling
 
 ```sh
-noblewoods design examples/process/tight_pitch_14nm.yaml --quick-look --json-out quick-look.json
+vlsr design examples/process/tight_pitch_14nm.yaml --quick-look --json-out quick-look.json
 ```
 
 Use a `process_quick_look` mapping with `node_nm`, `length_mm` and `lane_gbps`. Use a positive on-die length within the modeled reticle diagonal. Quick look accepts its own JSON output and rejects evaluation and floorplan options. The device comparison uses the nearest eligible characterized inverter, currently ASAP7 for 16, 14 and 10 nm. Device ratios use Stillmaker and Baas, and the wire R, C and via resistance use the 2016 IRDS More Moore tight-pitch roadmap entries. [Device scaling](https://vcl.ece.ucdavis.edu/pubs/2017.02.VLSIintegration.TechScale/) [IRDS roadmap](https://irds.ieee.org/images/files/pdf/2016_MM.pdf#page=15)

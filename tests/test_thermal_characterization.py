@@ -10,13 +10,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from noblewoods import thermal_characterization
-from noblewoods.backends import openroad
-from noblewoods._resources import resource_path
-from noblewoods.ir import Workload
-from noblewoods.run import load_hw
-from noblewoods.thermal import PackageThermal, select_operating_point
-from noblewoods.thermal_characterization import (LOGIC_ENERGY_STATUS, MIXED_ENERGY_BASIS, NOMINAL_ENERGY_BASIS,
+from vlsr import thermal_characterization
+from vlsr.backends import openroad
+from vlsr._resources import resource_path
+from vlsr.ir import Workload
+from vlsr.run import load_hw
+from vlsr.thermal import PackageThermal, select_operating_point
+from vlsr.thermal_characterization import (LOGIC_ENERGY_STATUS, MIXED_ENERGY_BASIS, NOMINAL_ENERGY_BASIS,
                                                  SPLIT_ENERGY_BASIS,
                                                  clock_checks, internal_energy_law, internal_energy_sweep,
                                                  logic_at_temperature, logic_energy_basis, logic_energy_status,
@@ -98,9 +98,9 @@ def trusted_characterized_package(characterized_package, monkeypatch):
 
 
 def test_ordered_fabric_overrides_preserve_compile_context(tmp_path, monkeypatch):
-    from noblewoods.design import _load_design_hardware
-    from noblewoods.evaluate import apply_overrides
-    from noblewoods.spec import load_yaml
+    from vlsr.design import _load_design_hardware
+    from vlsr.evaluate import apply_overrides
+    from vlsr.spec import load_yaml
     from test_floorplan_regressions import hardware_blocks, local_hardware, port
 
     examples = Path(__file__).resolve().parents[1] / "examples"
@@ -230,15 +230,15 @@ def test_routed_table_must_match_the_installed_block(characterized_package, chan
 
 
 def test_sram_reprices_accesses_before_committing_the_schedule(trusted_characterized_package, monkeypatch):
-    import noblewoods.evaluate as evaluator
-    from noblewoods.backends import hotspot, openram
-    from noblewoods.cli import _print_thermal_constraints
-    from noblewoods.design import _constraints
-    from noblewoods.run import ModelSource
-    from noblewoods.thermal_wafer import WaferThermal
+    import vlsr.evaluate as evaluator
+    from vlsr.backends import hotspot, openram
+    from vlsr.cli import _print_thermal_constraints
+    from vlsr.design import _constraints
+    from vlsr.run import ModelSource
+    from vlsr.thermal_wafer import WaferThermal
 
     from conftest import characterize_for_test
-    from noblewoods.hardware_coverage import network_standby_gaps
+    from vlsr.hardware_coverage import network_standby_gaps
 
     shipped = load_hw(trusted_characterized_package)
     invocations = []
@@ -470,9 +470,9 @@ def test_internal_energy_sweep_scales_only_the_internal_part():
 
 
 def test_clocked_array_baseline_heats_both_slots_between_mapped_visits():
-    from noblewoods.evaluate import _board_static_power, _placed_clock_standby, _unit_clock_power
-    from noblewoods.fabric import compile_fabric
-    from noblewoods.thermal_transient import power_bins, scheduled_heat
+    from vlsr.evaluate import _board_static_power, _placed_clock_standby, _unit_clock_power
+    from vlsr.fabric import compile_fabric
+    from vlsr.thermal_transient import power_bins, scheduled_heat
     from test_floorplan import hardware
 
     raw = hardware()
@@ -561,7 +561,7 @@ def test_clock_heat_keeps_distinct_temperatures_on_replicated_ranks(monkeypatch)
 
 
 def test_compiled_clock_power_follows_the_installed_bank_count_and_frequency():
-    from noblewoods.serving_transport import installed_idle_board_watts
+    from vlsr.serving_transport import installed_idle_board_watts
     hw = load_hw("fabric_hbm")
     original = hw.unit("mxu")
     resized = load_hw({"extends": "fabric_hbm", "asserted": {"compute.mxu.count": {
@@ -573,7 +573,7 @@ def test_compiled_clock_power_follows_the_installed_bank_count_and_frequency():
         assert variant.meta["compute_powered_idle_w"] == pytest.approx({**watts, "mxu": watts["mxu"] / 2})
         assert variant.meta["fabric"]["logic"]["powered_idle_w"] == variant.meta["compute_powered_idle_w"]
 
-    from noblewoods.evaluate import _board_static_power, _placed_clock_standby, _unit_clock_power
+    from vlsr.evaluate import _board_static_power, _placed_clock_standby, _unit_clock_power
 
     declared = watts["mxu"] * 1000 / (original.count * original.freq_ghz)
     overridden = load_hw({"extends": "fabric_hbm", "asserted": {"compute.mxu.clock_pj_per_cycle": {
@@ -598,8 +598,8 @@ def test_compiled_clock_power_follows_the_installed_bank_count_and_frequency():
 @pytest.mark.parametrize("limit", ("board", "kernel", "density"))
 @pytest.mark.parametrize("exclude_leakage", (False, True))
 def test_installed_clock_power_scales_with_fixed_voltage_clock(limit, exclude_leakage):
-    from noblewoods.evaluate import evaluate
-    from noblewoods.ir import Op
+    from vlsr.evaluate import evaluate
+    from vlsr.ir import Op
     from test_evaluate_helpers import toy_hw, wl_of
 
     hw = toy_hw()
@@ -637,9 +637,9 @@ def test_matrix_capture_rejects_an_inconsistent_mac_denominator():
 
 
 def test_serving_installed_standby_includes_declared_unit_clocks():
-    from noblewoods.evaluate import evaluate
-    from noblewoods.ir import Op
-    from noblewoods.serving_transport import idle_board_watts, installed_idle_board_watts
+    from vlsr.evaluate import evaluate
+    from vlsr.ir import Op
+    from vlsr.serving_transport import idle_board_watts, installed_idle_board_watts
     from test_evaluate_helpers import toy_hw, wl_of
 
     hw = toy_hw()
@@ -654,8 +654,8 @@ def test_serving_installed_standby_includes_declared_unit_clocks():
 
 
 def test_declared_clock_heat_reaches_powered_spare_ranks():
-    from noblewoods.evaluate import _board_static_power, _placed_clock_standby, _unit_clock_power
-    from noblewoods.serving_transport import installed_idle_board_watts
+    from vlsr.evaluate import _board_static_power, _placed_clock_standby, _unit_clock_power
+    from vlsr.serving_transport import installed_idle_board_watts
 
     hw = load_hw("fabric_hbm_in_package")
     unit = replace(hw.unit("vpu"), clock_pj_per_cycle=2.0)
@@ -684,7 +684,7 @@ def test_declared_clock_heat_reaches_powered_spare_ranks():
 
 
 def test_growing_decode_envelope_bounds_clock_heat_from_ambient_at_each_slot():
-    from noblewoods.serving_thermal import _cold_power_envelope
+    from vlsr.serving_thermal import _cold_power_envelope
 
     meta = {"compute_powered_idle_w": {"mxu": 10.0}, "compute_powered_idle_internal_fraction": {"mxu": 0.8}}
     model = SimpleNamespace(hw=SimpleNamespace(meta=meta), geometry=(SimpleNamespace(
@@ -697,9 +697,9 @@ def test_growing_decode_envelope_bounds_clock_heat_from_ambient_at_each_slot():
 
 
 def test_growing_decode_envelope_bounds_charged_clock_tree_and_handoff_heat():
-    from noblewoods.clock_domains import bridge_component
-    from noblewoods.derivations.clock_tree import charged_members
-    from noblewoods.serving_thermal import _cold_power_envelope
+    from vlsr.clock_domains import bridge_component
+    from vlsr.derivations.clock_tree import charged_members
+    from vlsr.serving_thermal import _cold_power_envelope
 
     hw = load_hw("fabric_hbm")
     pair, bridge = next((pair, bridge) for pair, bridge in hw.meta["_clock_bridges"].items()
@@ -724,7 +724,7 @@ def test_growing_decode_envelope_bounds_charged_clock_tree_and_handoff_heat():
 
 
 def test_growing_decode_bounds_each_call_before_selecting_peak_power():
-    from noblewoods.serving_thermal import _ordered_load
+    from vlsr.serving_thermal import _ordered_load
 
     _, sweep = internal_energy_sweep()
     curve = dict(sweep)
@@ -769,7 +769,7 @@ def test_internal_energy_law_covers_the_swept_cells_and_states_the_flop_assumpti
 
 
 def test_temperature_feedback_keeps_discovered_clock_sites_in_solver_order(monkeypatch):
-    from noblewoods import backends
+    from vlsr import backends
 
     hw = load_hw("fabric_hbm")
     monkeypatch.setattr(backends, "physical_thermal", lambda _: True)
@@ -794,9 +794,9 @@ def test_temperature_feedback_keeps_discovered_clock_sites_in_solver_order(monke
 
 
 def test_dynamic_energy_at_temperature_converges_in_the_power_temperature_loop(monkeypatch):
-    from noblewoods import backends
-    from noblewoods.thermal_characterization import price_at_temperature
-    from noblewoods.thermal_leakage import TEMPERATURE_TOL_C
+    from vlsr import backends
+    from vlsr.thermal_characterization import price_at_temperature
+    from vlsr.thermal_leakage import TEMPERATURE_TOL_C
 
     hw = load_hw("fabric_hbm")
     monkeypatch.setattr(backends, "physical_thermal", lambda _: True)
@@ -846,7 +846,7 @@ def test_dynamic_energy_at_temperature_converges_in_the_power_temperature_loop(m
 
 
 def test_logic_temperatures_are_area_weighted_over_active_ranks():
-    from noblewoods.thermal_characterization import logic_temperatures
+    from vlsr.thermal_characterization import logic_temperatures
 
     unit = SimpleNamespace(name="mxu", internal_energy_fraction={"energy_pj_per_mac:bf16": 0.4})
     plain = SimpleNamespace(name="vpu", internal_energy_fraction={})
@@ -862,10 +862,10 @@ def test_logic_temperatures_are_area_weighted_over_active_ranks():
 
 
 def test_each_repricing_trial_is_one_assessment_unless_the_caller_shares_a_budget(monkeypatch):
-    from noblewoods import backends
-    from noblewoods.backends.hotspot import SolverBudget
-    from noblewoods.thermal import _SOLVE_BUDGET_S
-    from noblewoods.thermal_characterization import MAX_SERVICE_TRIALS, price_at_temperature
+    from vlsr import backends
+    from vlsr.backends.hotspot import SolverBudget
+    from vlsr.thermal import _SOLVE_BUDGET_S
+    from vlsr.thermal_characterization import MAX_SERVICE_TRIALS, price_at_temperature
 
     hw = load_hw("fabric_hbm")
     monkeypatch.setattr(backends, "physical_thermal", lambda _: True)
@@ -903,10 +903,10 @@ def test_each_repricing_trial_is_one_assessment_unless_the_caller_shares_a_budge
 
 @pytest.mark.parametrize("shared", (False, True))
 def test_temperature_probes_defer_diagnostics_to_the_reported_point(monkeypatch, shared):
-    from noblewoods import backends
-    from noblewoods.backends.hotspot import SolverBudget
-    from noblewoods.thermal import _SOLVE_BUDGET_S
-    from noblewoods.thermal_characterization import price_at_temperature
+    from vlsr import backends
+    from vlsr.backends.hotspot import SolverBudget
+    from vlsr.thermal import _SOLVE_BUDGET_S
+    from vlsr.thermal_characterization import price_at_temperature
 
     hw = load_hw("fabric_hbm")
     monkeypatch.setattr(backends, "physical_thermal", lambda _: True)
@@ -929,7 +929,7 @@ def test_temperature_probes_defer_diagnostics_to_the_reported_point(monkeypatch,
     assert reported == {"_compute_defaults": True, "_compute_assertions": True}
 
 def test_routed_fifo_split_reproduces_the_charged_idle_capture():
-    from noblewoods.derivations import pulp_fifo
+    from vlsr.derivations import pulp_fifo
 
     fractions = pulp_fifo.internal_fractions()
     lane = json.loads(resource_path("data", "openroad", pulp_fifo.FILE).read_text())
@@ -940,9 +940,9 @@ def test_routed_fifo_split_reproduces_the_charged_idle_capture():
 
 
 def test_handoff_and_clock_tree_internal_energy_scale_at_temperature():
-    from noblewoods.clock_domains import bridge_component
-    from noblewoods.derivations.clock_tree import charged_members, domain_distribution
-    from noblewoods.thermal_characterization import clock_tree_internal_pj, internal_ratio, logic_temperatures
+    from vlsr.clock_domains import bridge_component
+    from vlsr.derivations.clock_tree import charged_members, domain_distribution
+    from vlsr.thermal_characterization import clock_tree_internal_pj, internal_ratio, logic_temperatures
 
     hw = load_hw("fabric_hbm")
     _, curve = internal_energy_sweep()
@@ -980,8 +980,8 @@ def test_handoff_and_clock_tree_internal_energy_scale_at_temperature():
 
 
 def test_handoff_energy_converges_with_the_solved_host_temperature(monkeypatch):
-    from noblewoods import backends
-    from noblewoods.thermal_characterization import internal_ratio, price_at_temperature
+    from vlsr import backends
+    from vlsr.thermal_characterization import internal_ratio, price_at_temperature
 
     hw = load_hw("fabric_hbm")
     monkeypatch.setattr(backends, "physical_thermal", lambda _: True)
@@ -1007,7 +1007,7 @@ def test_handoff_energy_converges_with_the_solved_host_temperature(monkeypatch):
 
 
 def test_link_drivers_are_load_dominated():
-    from noblewoods.thermal_characterization import link_driver_internal_fraction
+    from vlsr.thermal_characterization import link_driver_internal_fraction
 
     driver = link_driver_internal_fraction()
     assert driver["switching_fj_per_cycle"] == pytest.approx(driver["load_ff"] * 1.1 ** 2)
@@ -1015,8 +1015,8 @@ def test_link_drivers_are_load_dominated():
 
 
 def test_handoffs_without_a_routed_split_name_why_they_stay_nominal():
-    from noblewoods.clock_domains import HANDSHAKE, bridge_component
-    from noblewoods.thermal_characterization import component_energy_targets, handoff_energy_reasons
+    from vlsr.clock_domains import HANDSHAKE, bridge_component
+    from vlsr.thermal_characterization import component_energy_targets, handoff_energy_reasons
 
     hw = load_hw("fabric_hbm")
     assert handoff_energy_reasons(hw) == {}

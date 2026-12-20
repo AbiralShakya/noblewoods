@@ -8,7 +8,7 @@ ngspice energies in data/openram/freepdk45.json are lower bounds. This script
    layers of its ``bl``/``br`` and ``wl`` pins from OpenRAM's own FreePDK45 cell library;
 2. counts, in a generated netlist, the physical rows on a bitline and the cells on a wordline (array + replica +
    dummy rows/columns) and the column-spanning control nets of the bank;
-3. ``--geometry-only``: writes those counts and lengths as JSON (``noblewoods.derivations.memory_depth`` prices
+3. ``--geometry-only``: writes those counts and lengths as JSON (``vlsr.derivations.memory_depth`` prices
    them with the silicon tech's per-um wire R and C);
 4. otherwise: builds one bench and simulates the netlist as generated (``--variant base``) or with the wires
    inserted (``--variant wire``: a distributed RC ladder of one segment per cell on every bitline, the replica

@@ -8,7 +8,7 @@ footprint_mm:
 grid:
   rows: 64
   cols: 64
-source: 'die areas from arch.tile.build_tile(topology, sram_mb=16.0, mac_array_dim=256) at noblewoods fe1ba199ff0a:
+source: 'die areas from arch.tile.build_tile(topology, sram_mb=16.0, mac_array_dim=256) at vlsr fe1ba199ff0a:
   logic 101.745 mm2, SRAM 87.242 mm2 (reference footprint: 2D/2.5D 188.986 mm2, 3D 101.745 mm2); dies drawn
   square unless stated'
 assumptions:
@@ -36,7 +36,7 @@ stack:
         device: silicon
         bulk: silicon
       device_power: logic
-    source: 'die areas from arch.tile.build_tile(topology, sram_mb=16.0, mac_array_dim=256) at noblewoods fe1ba199ff0a:
+    source: 'die areas from arch.tile.build_tile(topology, sram_mb=16.0, mac_array_dim=256) at vlsr fe1ba199ff0a:
       logic 101.745 mm2, SRAM 87.242 mm2 (reference footprint: 2D/2.5D 188.986 mm2, 3D 101.745 mm2); dies
       drawn square unless stated'
     assumptions:
@@ -76,7 +76,7 @@ stack:
       - 9.340317
       materials: *id001
       device_power: sram
-    source: 'die areas from arch.tile.build_tile(topology, sram_mb=16.0, mac_array_dim=256) at noblewoods fe1ba199ff0a:
+    source: 'die areas from arch.tile.build_tile(topology, sram_mb=16.0, mac_array_dim=256) at vlsr fe1ba199ff0a:
       logic 101.745 mm2, SRAM 87.242 mm2 (reference footprint: 2D/2.5D 188.986 mm2, 3D 101.745 mm2); dies
       drawn square unless stated'
     assumptions:

@@ -31338,7 +31338,7 @@
    "tokens_per_step": 1
   }
  ],
- "schema": "noblewoods.synthesis/2",
+ "schema": "vlsr.synthesis/2",
  "sweep_contexts": [
   1024,
   4096,

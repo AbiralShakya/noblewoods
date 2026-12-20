@@ -1,7 +1,7 @@
 from dataclasses import replace
 
-from noblewoods.mappers.timeloop import partial_sum_bits
-from noblewoods.run import load_hw
+from vlsr.mappers.timeloop import partial_sum_bits
+from vlsr.run import load_hw
 
 
 def test_mi300x_matrix_partial_sum_formats():

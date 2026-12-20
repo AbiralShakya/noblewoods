@@ -10,7 +10,7 @@ The base package requires Python 3.12 or later and pins
 its required component packages, and the complete Python runtime dependency set.
 The Windows-only Colorama dependency is selected by its platform marker.
 Component model discovery is disabled. Physical prices come from the
-Noble Woods design.
+VLSR design.
 
 Install from the source checkout with Git and pip 25.3 or later.
 
@@ -18,7 +18,7 @@ Install from the source checkout with Git and pip 25.3 or later.
 python -m pip install --build-constraint constraints-accelforge-build.txt .
 ```
 
-Run `noblewoods design DESIGN.yaml --detail --json-out result.json`. AccelForge
+Run `vlsr design DESIGN.yaml --detail --json-out result.json`. AccelForge
 is the default for supported accelerator operations. The evaluator chooses
 the fastest candidate at nominal clock from the plans it searches. The
 console and JSON report the resulting schedule, the [analytical physical
@@ -27,8 +27,8 @@ Use `options.mapper: analytic` for a run with the analytical mapper alone.
 Per-unit overrides keep AccelForge on unlisted units unless the wildcard
 names another mapper. Collectives use the configured interconnect model.
 Timeloop is reserved for independent comparisons through
-`noblewoods.run.verify_mapper`. In the source tools, `noblewoods run` and
-`noblewoods sweep` also accept `--verify-mapper timeloop N`.
+`vlsr.run.verify_mapper`. In the source tools, `vlsr run` and
+`vlsr sweep` also accept `--verify-mapper timeloop N`.
 
 The detailed operation report records tile sizes, native actions in bits or
 MAC operations, buffer lifetimes, physical traffic, service terms and the
@@ -237,7 +237,7 @@ The search prices this schedule alongside full-row and bank-local online
 attention. [Flash-Decoding](https://crfm.stanford.edu/2023/10/12/flashdecoding.html)
 
 Set `options: {mapper_options: {attention_split: disabled}}` in a design, or
-run `noblewoods design CONFIG --mapper-option attention_split=disabled`, to
+run `vlsr design CONFIG --mapper-option attention_split=disabled`, to
 remove split-KV schedules from this search while keeping full-row and
 bank-local online attention. The default `auto` prices all three. The console and the JSON `mapping` section
 report the chosen setting, so a design with split-KV disabled is an ordinary
@@ -484,7 +484,7 @@ unit uses `dataflow`. Output-stationary service uses the declared
 each dispatch. The row and column axes follow the stationary operand.
 The evaluator selects among the admitted modes using mapped compute and
 memory service. AccelForge evaluates the candidate loop tree to count actions.
-Noble Woods owns the capacity check, path and register charges and kernel
+VLSR owns the capacity check, path and register charges and kernel
 schedule. The mapping summary includes supplied constraints and the selected
 panel dimensions.
 

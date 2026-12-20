@@ -1,5 +1,5 @@
-# FreePDK45 + NanGate45 technology pack (runtime files and characterized constants). Schema: noblewoods/techpack.py
-schema: noblewoods.techpack/2
+# FreePDK45 + NanGate45 technology pack (runtime files and characterized constants). Schema: vlsr/techpack.py
+schema: vlsr.techpack/2
 runtime:
   name: freepdk45
   node: freepdk45
@@ -71,7 +71,7 @@ design_constants:
   status: asserted
   source: 'document: HBM3 IDD ''estimated defaults'' (Ayna, H200-validated) scaled to HBM4''s 32 channels'
   read_at: hardware.memory.hbm.dram_energy (IDD/IPP model), backends/ramulator_data/hbm3.json
-  code: noblewoods/dram_timing.py, fabric._dram (DRAMPower-style core + I/O terms)
+  code: vlsr/dram_timing.py, fabric._dram (DRAMPower-style core + I/O terms)
   hand: null
   note: null
   used_in_final_design: true
@@ -134,7 +134,7 @@ design_constants:
   status: known-unrealistic
   source: routed Gemmini blocks' measured idle + analytic top tree (backends/mesh_assembly.py)
   read_at: logic.powered_idle_w[mxu] = arrays x f_GHz/1000 x sum idle_pj_per_cycle
-  code: noblewoods/logic.py logic_profile; evaluate.py step_clock_w (charged for the whole step)
+  code: vlsr/logic.py logic_profile; evaluate.py step_clock_w (charged for the whole step)
   hand:
     formula: flops x ngspice DFF_X1 clock energy + tree wire C V^2
     source: chapters/ch3-noble-woods.md (Ch. 4.3)
@@ -200,7 +200,7 @@ design_constants:
   status: measured-only
   source: routed blocks' idle capture
   read_at: logic.powered_idle_w[vpu]
-  code: noblewoods/logic.py
+  code: vlsr/logic.py
   hand: null
   note: null
   used_in_final_design: true
@@ -290,7 +290,7 @@ design_constants:
   value: 8.215694975287168e-05
   unit: ohm
   status: asserted
-  source: analytic grid derivation (noblewoods/derivations)
+  source: analytic grid derivation (vlsr/derivations)
   read_at: data/derivations/pdn.json (grid loss at the reference tile load)
   code: evaluate.py pdn grid loss
   hand: null

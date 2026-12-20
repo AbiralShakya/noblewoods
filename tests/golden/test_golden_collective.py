@@ -30,9 +30,9 @@ from __future__ import annotations
 
 import pytest
 
-from noblewoods.evaluate import evaluate
-from noblewoods.ir import Op, Workload
-from noblewoods.spec import (ComputeUnit, HardwareSpec, Interconnect, MemoryLevel, PackageSpec,
+from vlsr.evaluate import evaluate
+from vlsr.ir import Op, Workload
+from vlsr.spec import (ComputeUnit, HardwareSpec, Interconnect, MemoryLevel, PackageSpec,
                              SystemSpec)
 
 GiB = 2**30

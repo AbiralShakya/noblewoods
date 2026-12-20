@@ -5,7 +5,7 @@ import math
 
 import pytest
 
-from noblewoods.spec import LinkModel, hardware_from_dict
+from vlsr.spec import LinkModel, hardware_from_dict
 from silicon.links import characterize_link, characterize_link_detailed, crowbar_pj, optimal_stage_effort
 from silicon.tech import ELMORE, card_available, load_tech, preset_names
 
@@ -430,7 +430,7 @@ def test_link_energy_splits_into_fixed_and_per_toggle_parts(kw):
 # ----------------------------------------------------------------------------------------------------------------
 
 def test_hybrid_bond_table_equals_the_fastercap_backend():
-    from noblewoods.backends import fastercap as fc
+    from vlsr.backends import fastercap as fc
 
     hb = load_tech("45nm_ptm").hybrid_bond
     assert hb.dielectric == "SiCN"
@@ -447,7 +447,7 @@ def test_hybrid_bond_table_equals_the_fastercap_backend():
 
 
 def test_microbump_and_rdl_are_read_from_the_fastercap_backend():
-    from noblewoods.backends import fastercap as fc
+    from vlsr.backends import fastercap as fc
 
     for tech in ("45nm_freepdk45_vtl", "45nm_ptm", "22nm_ptm"):
         t = load_tech(tech)
@@ -561,7 +561,7 @@ def test_zhang98_receiver_load_is_a_parameter():
 def test_nangate45_wire_capacitance_is_the_fastercap_extraction():
     """metal4-metal8 C is read from the FasterCap NanGate45 BEOL table at each layer's own width / spacing in the
     environment the preset states; ground and per-neighbour coupling are kept apart for the Miller handling."""
-    from noblewoods.backends import fastercap as fc
+    from vlsr.backends import fastercap as fc
     from silicon.tech import _metal_fields
 
     for tech in ("45nm_freepdk45_vtl", "45nm_ptm"):

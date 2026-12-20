@@ -5,7 +5,7 @@ import tailwindcss from "@tailwindcss/vite";
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   build: {
-    outDir: "../noblewoods/ui_static",
+    outDir: "../vlsr/ui_static",
     emptyOutDir: true,
   },
   server: {

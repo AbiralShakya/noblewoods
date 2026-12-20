@@ -6,7 +6,7 @@ short-circuit fraction and the slow-edge crowbar term over input edge and output
 boundary-flop constants (clock and
 data capacitance, D-pin capacitance = the link receiver's load where the tech says so, t_cq, setup) are
 measured, plus a report with every fit's range and residual.
-Results are cached in memory and on disk (``$NOBLEWOODS_CACHE_DIR`` or ``~/.cache/noblewoods``) under a key
+Results are cached in memory and on disk (``$VLSR_CACHE_DIR`` or ``~/.cache/vlsr``) under a key
 over everything the measurement depends on: card bytes, unit device, corners (and PDK corner cards), flop
 cell netlist, supply points, circuit definitions, clock, and the bond / metal / interposer / link-default data
 of the StrongARM fit channel. ngspice missing -> NgspiceNotFound.
@@ -33,7 +33,7 @@ _MEM: Dict[str, Tuple[Dict[str, Any], Dict[str, Any]]] = {}
 
 
 def _cache_directory() -> Path:
-    return Path(os.environ.get("NOBLEWOODS_CACHE_DIR", Path.home() / ".cache" / "noblewoods"))
+    return Path(os.environ.get("VLSR_CACHE_DIR", Path.home() / ".cache" / "vlsr"))
 
 
 def _read_calibration(key):

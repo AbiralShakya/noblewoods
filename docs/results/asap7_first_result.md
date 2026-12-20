@@ -38,7 +38,7 @@ step is 1.43× longer. Revised J/token: **0.5–0.8×**, held to the original 0.
 
 ## Result (ASAP7 predictive numbers)
 
-`noblewoods design examples/process_packs/final_{45,7}nm.yaml --offline`, Qwen4-35B-A3B decode, batch 16, context 4,096:
+`vlsr design examples/process_packs/final_{45,7}nm.yaml --offline`, Qwen4-35B-A3B decode, batch 16, context 4,096:
 
 | | 45 nm (FreePDK45) | 7 nm (ASAP7, predictive) | 7 nm / 45 nm |
 |---|---:|---:|---:|

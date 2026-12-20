@@ -18,8 +18,8 @@ Add `hardware.floorplan` as an inline mapping or the path to a YAML or JSON mapp
 Use `hardware.floorplan: {file: placement.yaml, bus: {...}}` to reuse a file's geometry with a different bus organization.
 
 ```bash
-noblewoods design examples/design/hbm_floorplan_decode.yaml --inspect --floorplan-svg floorplan.svg
-noblewoods design examples/design/hbm_floorplan_decode.yaml --json-out result.json
+vlsr design examples/design/hbm_floorplan_decode.yaml --inspect --floorplan-svg floorplan.svg
+vlsr design examples/design/hbm_floorplan_decode.yaml --json-out result.json
 ```
 
 Each die has `width_mm`, `height_mm`, and `blocks`. Die names match the hardware declarations. A block has `x_mm`, `y_mm`, `width_mm` and `height_mm`. Coordinates start at the lower left of the die or package. Pins are local offsets from the lower left of their block. Use `pins.bus` for the SRAM H-tree root, array operand boundary, or internal network port pin. Use `pins.network` to choose an array's collective and serving boundary. Omitted internal pins use the bus pin or block center. A shoreline port names its `side` and defaults its `external` pin to the midpoint of that edge. Its `source` must explain the rectangle's depth. Use the edge facing the array for an SRAM root and the array boundary that the SRAM leg actually terminates at.
@@ -62,7 +62,7 @@ Declared lanes reserve resources first. The automatic allocator grows whole-lane
 
 ### Chip clock distribution
 
-The placed compute banks are characterized blocks, and their clock trees are included in their idle energy. The chip adds the tree that reaches every `array/` bank from the centre of the compute die. A means-and-medians tree places each node at the centre of mass of the banks it serves and splits them at the median of the wider spread [(Jackson, Srinivasan and Kuh, DAC 1990)](https://doi.org/10.1145/123186.123406). Each Manhattan edge is a repeated metal7 wire sized at the bank clock with the [on-die link model](../01_SILICON_WIRES_BONDS_AND_TRANSCEIVERS.md). Inspection and JSON (`floorplan.chip_overheads`) show the tree's wire length, its dynamic power and leakage, its insertion delay, and the skew from unequal path delays. These are reported beside the block-sum ledger and are not yet charged to step energy. Power-grid IR drop has no model attached and is reported as not modelled. [Chip assembly](../../noblewoods/chip_assembly.py)
+The placed compute banks are characterized blocks, and their clock trees are included in their idle energy. The chip adds the tree that reaches every `array/` bank from the centre of the compute die. A means-and-medians tree places each node at the centre of mass of the banks it serves and splits them at the median of the wider spread [(Jackson, Srinivasan and Kuh, DAC 1990)](https://doi.org/10.1145/123186.123406). Each Manhattan edge is a repeated metal7 wire sized at the bank clock with the [on-die link model](../01_SILICON_WIRES_BONDS_AND_TRANSCEIVERS.md). Inspection and JSON (`floorplan.chip_overheads`) show the tree's wire length, its dynamic power and leakage, its insertion delay, and the skew from unequal path delays. These are reported beside the block-sum ledger and are not yet charged to step energy. Power-grid IR drop has no model attached and is reported as not modelled. [Chip assembly](../../vlsr/chip_assembly.py)
 
 ### Controller bus organization
 
@@ -97,11 +97,11 @@ Placed serving adapters reside on the compute die and draw standby power for the
 ## Export and import
 
 ```bash
-noblewoods design CONFIG --write-floorplan placement.yaml --phy-depths depths.yaml
-noblewoods design CONFIG --floorplan-from placement.def --lef macros.lef --blocks mapping.yaml --write-floorplan placement.yaml
+vlsr design CONFIG --write-floorplan placement.yaml --phy-depths depths.yaml
+vlsr design CONFIG --floorplan-from placement.def --lef macros.lef --blocks mapping.yaml --write-floorplan placement.yaml
 ```
 
-Export and import take a standalone design with `hardware`. Use `noblewoods design GRAPH --inspect` to validate serving pool placements in their joint frame. The writer exports a supplied legal placement or attempts a deterministic rectangular placement from the inventory. It checks the complete result through the explicit compiler before writing and prints both the derived distances and the accepted placement distances when both are available. Inventory without a PHY depth needs a YAML record keyed by die and block ID. Use `{depth_mm: <dimension>, source: <drawing or assumption>}` as the leaf. The generator supports shelf placement and a simple lateral stack rail. Carrier transforms, complex chip arrays, and shapes it cannot pack require user geometry.
+Export and import take a standalone design with `hardware`. Use `vlsr design GRAPH --inspect` to validate serving pool placements in their joint frame. The writer exports a supplied legal placement or attempts a deterministic rectangular placement from the inventory. It checks the complete result through the explicit compiler before writing and prints both the derived distances and the accepted placement distances when both are available. Inventory without a PHY depth needs a YAML record keyed by die and block ID. Use `{depth_mm: <dimension>, source: <drawing or assumption>}` as the leaf. The generator supports shelf placement and a simple lateral stack rail. Carrier transforms, complex chip arrays, and shapes it cannot pack require user geometry.
 
 The importer reads a macro-only LEF and a placement DEF with rectangular `DIEAREA`, `UNITS DISTANCE MICRONS`, and `COMPONENTS` using `PLACED` or `FIXED`. The map names a target `die` and a `components` mapping keyed by DEF instance. Each entry has a `block` ID and a `pins` mapping from pin roles to LEF pin names or `{representative_um: [x, y]}` offsets from the unrotated placement rectangle's lower left. A LEF pin uses the center of its first rectangular PORT shape. Supply a representative pin when a single rectangle cannot describe the intended interface. The importer applies LEF origin, DEF orientation and the DEF die lower-corner translation. The map's optional `floorplan` supplies other dies and package geometry in the same YAML schema. Unsupported statements and unmapped or unplaced components produce file-and-line errors. The emitted YAML passes the same validation as a hand-written layout. [LEF/DEF Language Reference, Version 5.8, reference, Macro Origin and Component Orientation](https://si2.org/?p=385)
 
@@ -113,7 +113,7 @@ Compare the opposite-edge and same-edge placements at the default bus and with M
 
 ```bash
 for arm in hbm_floorplan_decode hbm_poor_floorplan_decode hbm_floorplan_fast_bus_decode hbm_poor_floorplan_fast_bus_decode; do
-  noblewoods design "examples/design/$arm.yaml" --json-out "$arm.json"
+  vlsr design "examples/design/$arm.yaml" --json-out "$arm.json"
 done
 ```
 

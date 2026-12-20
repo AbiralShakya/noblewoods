@@ -1,7 +1,7 @@
 """Golden staging test: in a non-overlapped kernel a staging copy pipelines with the stream it
 stages; independent levels still add.
 
-Every expected number below is worked out by hand from the contract (noblewoods/spec.py
+Every expected number below is worked out by hand from the contract (vlsr/spec.py
 MemoryLevel.staged_through; docs/GOLDEN_TESTS.md). None is copied from the implementation. If one
 of these fails, the disagreement is a finding: don't edit the number.
 
@@ -36,9 +36,9 @@ from __future__ import annotations
 
 import pytest
 
-from noblewoods.evaluate import evaluate
-from noblewoods.ir import Access, Op, Tensor, Workload
-from noblewoods.spec import ComputeUnit, HardwareSpec, MemoryLevel
+from vlsr.evaluate import evaluate
+from vlsr.ir import Access, Op, Tensor, Workload
+from vlsr.spec import ComputeUnit, HardwareSpec, MemoryLevel
 
 MiB = 2**20
 EXCL = ("static_power", "launch", "thermal")

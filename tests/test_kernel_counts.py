@@ -1,4 +1,4 @@
-from noblewoods.kernel_counts import counts
+from vlsr.kernel_counts import counts
 
 SPEC = {"rules": [{"match": r"experts\.(gate_up|down)(\.rest)?", "per": "instances"},
                   {"match": r"experts\.select", "per": "experts", "kernels": 3},

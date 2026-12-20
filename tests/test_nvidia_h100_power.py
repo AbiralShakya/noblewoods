@@ -5,8 +5,8 @@ from pathlib import Path
 
 import yaml
 
-from noblewoods.cli import main
-from noblewoods.run import load_hw
+from vlsr.cli import main
+from vlsr.run import load_hw
 
 
 def test_module_power_envelope():

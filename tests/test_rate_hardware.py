@@ -8,13 +8,13 @@ from pathlib import Path
 
 import pytest
 
-from noblewoods.cli import _print_memory_controllers
-from noblewoods.evaluate import evaluate, hardware_sources
-from noblewoods.design import evaluate_config, inspect_config
-from noblewoods.ir import Access, Op, Tensor, Workload
-from noblewoods.mappers.base import GatherMemoryCharacterizationError, LevelTraffic, declared_traffic, transfer_times
-from noblewoods.memory_completion import memory_paths
-from noblewoods.spec import hardware_from_dict, load_yaml
+from vlsr.cli import _print_memory_controllers
+from vlsr.evaluate import evaluate, hardware_sources
+from vlsr.design import evaluate_config, inspect_config
+from vlsr.ir import Access, Op, Tensor, Workload
+from vlsr.mappers.base import GatherMemoryCharacterizationError, LevelTraffic, declared_traffic, transfer_times
+from vlsr.memory_completion import memory_paths
+from vlsr.spec import hardware_from_dict, load_yaml
 
 pytestmark = pytest.mark.usefixtures("board_test_transport", "hotspot_default")
 
@@ -32,7 +32,7 @@ def _bare():
 
 
 def _rates(bare):
-    return {**deepcopy(bare), "format": "noblewoods.rates/1", "limitations": ["Nominal compute and memory ports."],
+    return {**deepcopy(bare), "format": "vlsr.rates/1", "limitations": ["Nominal compute and memory ports."],
             "memory": [{**record, "attachment": "local SRAM"} for record in bare["memory"]]}
 
 
@@ -121,7 +121,7 @@ def test_residual_idle_placement_requires_its_own_source():
 
 
 def test_rate_override_rebinds_sourced_field():
-    from noblewoods.run import load_hw
+    from vlsr.run import load_hw
 
     data = _rates(_bare())
     with pytest.raises(ValueError, match=r"hardware.compute.matrix.freq_ghz: override requires"):
@@ -148,7 +148,7 @@ def test_rate_memory_installed_on_the_characterized_host():
     tier = inspect_config(data)["fabric"]["memory"]["sram"]
     assert tier["bandwidth"]["device_peak_bytes_per_s"] == 32e9
     assert tier["area_mm2"] == 100
-    from noblewoods.design import _hardware_config, _load_design_hardware
+    from vlsr.design import _hardware_config, _load_design_hardware
 
     installed = _load_design_hardware(_hardware_config(data, Path.cwd()))
     sram = next(level for level in installed.memory if level.name == "sram")
@@ -176,7 +176,7 @@ def test_rate_memory_installed_on_the_characterized_host():
 
 @pytest.mark.parametrize("row_bytes", [16, 32])
 def test_local_fabric_rate_preserves_indexed_row_scope(row_bytes):
-    from noblewoods.design import _hardware_config, _load_design_hardware
+    from vlsr.design import _hardware_config, _load_design_hardware
 
     rates = {
         "capacity": "16MiB", "bandwidth": "32GB/s", "stream_efficiency": 1,

@@ -1,11 +1,11 @@
-"""Unit tests of the opt-in Qwen4-derived vector circuits (noblewoods.vector_circuits)."""
+"""Unit tests of the opt-in Qwen4-derived vector circuits (vlsr.vector_circuits)."""
 import copy
 from types import SimpleNamespace
 
 import pytest
 
-from noblewoods import vector as V
-from noblewoods.vector_circuits import apply, overlapped
+from vlsr import vector as V
+from vlsr.vector_circuits import apply, overlapped
 
 DIV = dict(count=64, latency_cycles=9, energy_pj=90.4, area_um2=21268, leakage_w=4.84e-4, idle_pj_per_cycle=3.1,
            source="routed fdiv")

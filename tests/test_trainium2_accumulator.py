@@ -3,10 +3,10 @@ from dataclasses import replace
 import pytest
 from test_evaluate_helpers import gemm
 
-from noblewoods.mappers import timeloop
-from noblewoods.mappers.base import EvaluationError
-from noblewoods.mappers.builtin import AnalyticMapper
-from noblewoods.run import load_hw
+from vlsr.mappers import timeloop
+from vlsr.mappers.base import EvaluationError
+from vlsr.mappers.builtin import AnalyticMapper
+from vlsr.run import load_hw
 
 
 def test_trainium2_tensor_engine_partial_sum_width():

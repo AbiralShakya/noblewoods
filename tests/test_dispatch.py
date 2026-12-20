@@ -7,8 +7,8 @@ from random import Random
 import pytest
 import yaml
 
-from noblewoods.dispatch import Control, ReadyCommands, Sequencer, pcie_standard, resolve_control
-from noblewoods.evaluate import _Kernel, _schedule
+from vlsr.dispatch import Control, ReadyCommands, Sequencer, pcie_standard, resolve_control
+from vlsr.evaluate import _Kernel, _schedule
 from test_evaluate_helpers import toy_hw
 from test_serving_invariants import model
 
@@ -122,7 +122,7 @@ def test_pcie_generation_and_flit_width_name_the_field(generation, lanes, diagno
 
 
 def test_host_protocol_declaration_applies_to_each_hardware_description():
-    from noblewoods.run import load_hw
+    from vlsr.run import load_hw
 
     card = EXAMPLE.parents[2] / "validation" / "gpu" / "design" / "a100_pcie_80gb.yaml"
     hardware = (toy_hw(), load_hw("fabric_hbm"), load_hw(card))
@@ -183,7 +183,7 @@ def test_fixed_clock_monotonicity_for_positive_fixed_time(term):
 
 
 def test_dispatch_toggle_keeps_power_limited_hardware_and_energy():
-    from noblewoods.design import evaluate_config
+    from vlsr.design import evaluate_config
 
     data = yaml.safe_load(EXAMPLE.read_text())
     data["workload"]["model"] = str(EXAMPLE.with_name("causal_attention.json"))
@@ -216,7 +216,7 @@ def test_dispatch_toggle_keeps_power_limited_hardware_and_energy():
 
 @pytest.mark.parametrize("mode,edges", [("double_buffered", 4), ("pipelined", 1)])
 def test_analytic_edge_cycles_follow_realized_fold_mode(mode, edges):
-    from noblewoods.mappers.builtin import AnalyticMapper
+    from vlsr.mappers.builtin import AnalyticMapper
     from test_evaluate_helpers import gemm
 
     hw = toy_hw()
@@ -233,7 +233,7 @@ def test_analytic_edge_cycles_follow_realized_fold_mode(mode, edges):
 
 @pytest.mark.parametrize("ctas,waves", [(1, 1), (4, 1), (5, 2)])
 def test_gpu_cta_schedule_counts_ramp_and_tail_once_per_wave(ctas, waves):
-    from noblewoods.derivations import gemm_tiling as tiling
+    from vlsr.derivations import gemm_tiling as tiling
 
     # Two SMs with two resident CTAs each, one warp per CTA. The timing
     # fixture supplies values directly, independently of any card trace.
@@ -247,8 +247,8 @@ def test_gpu_cta_schedule_counts_ramp_and_tail_once_per_wave(ctas, waves):
 
 
 def test_rate_level_without_pipeline_or_port_inputs_reports_partial_terms():
-    from noblewoods.evaluate import evaluate
-    from noblewoods.ir import Access, Op, Tensor
+    from vlsr.evaluate import evaluate
+    from vlsr.ir import Access, Op, Tensor
     from test_evaluate_helpers import wl_of
 
     tensor = Tensor("input", "activation", 32, "bf16")
@@ -281,7 +281,7 @@ def test_bad_dispatch_input_names_the_field(block, field, value, diagnostic):
 
 
 def test_routed_pool_dispatch_matches_global_and_validates_scope(model):
-    from noblewoods.design import evaluate_config, inspect_config
+    from vlsr.design import evaluate_config, inspect_config
     from test_serving_invariants import stage
 
     data = {"pools": {"source": {"hardware": "fabric_sram_mesh", "parallelism": {"tp": 2, "pp": 2}}},
@@ -364,9 +364,9 @@ def test_routed_pool_dispatch_matches_global_and_validates_scope(model):
 
 
 def test_declared_mesh_routes_dispatch_without_placed_hardware_metadata(model):
-    from noblewoods.design import _runtime_options
-    from noblewoods.routed_pipeline import applies, evaluate_routed_call
-    from noblewoods.run import ModelSource, load_hw, make_scenario
+    from vlsr.design import _runtime_options
+    from vlsr.routed_pipeline import applies, evaluate_routed_call
+    from vlsr.run import ModelSource, load_hw, make_scenario
 
     physical = load_hw("fabric_sram_mesh")
     flat = replace(physical, meta={key: value for key, value in physical.meta.items() if key != "fabric"})
@@ -395,7 +395,7 @@ def test_hypothetical_cpu_refuses_ineligible_source_classes(class_value):
 def test_cpu_default_assumption_reports_sensitivity_in_both_outputs(tmp_path, capsys):
     import json
 
-    from noblewoods.cli import main
+    from vlsr.cli import main
 
     out = tmp_path / "host.json"
     assert main(["design", str(EXAMPLE), "--json-out", str(out)]) == 0
@@ -479,7 +479,7 @@ def test_cpu_default_assumption_reports_sensitivity_in_both_outputs(tmp_path, ca
 
 
 def test_dispatch_assertions_replace_derived_stages_at_their_physical_boundary():
-    from noblewoods.design import evaluate_config
+    from vlsr.design import evaluate_config
 
     data = yaml.safe_load(EXAMPLE.read_text())
     data["workload"]["model"] = str(EXAMPLE.with_name(data["workload"]["model"]))
@@ -506,7 +506,7 @@ def test_dispatch_assertions_replace_derived_stages_at_their_physical_boundary()
 def test_disabled_dispatch_still_validates_realized_wait_index(tmp_path, capsys):
     import json
 
-    from noblewoods.cli import main
+    from vlsr.cli import main
 
     data = yaml.safe_load(EXAMPLE.read_text())
     data["workload"]["model"] = str(EXAMPLE.with_name("causal_attention.json"))

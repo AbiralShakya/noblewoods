@@ -1,4 +1,4 @@
-# Values stack_from_hardware (noblewoods/backends/hotspot.py) uses where a HardwareSpec states
+# Values stack_from_hardware (vlsr/backends/hotspot.py) uses where a HardwareSpec states
 # nothing. Each record's `source` covers its value, or the value is listed under `assumptions`
 # with why it is used and how it will be replaced; `why` (when present) is the text recorded in a
 # generated stack. stack_from_hardware(assume={key: value}) overrides any of them per call.

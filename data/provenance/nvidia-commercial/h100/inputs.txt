@@ -27,7 +27,7 @@
     "bits_per_bank_cycle": 32
   },
   "h100_clock": {
-    "path": "noblewoods/presets/hw/nvidia_h100_sxm.yaml",
+    "path": "vlsr/presets/hw/nvidia_h100_sxm.yaml",
     "key": "/document/0/compute/0/freq_ghz",
     "clock_hz": 1830000000,
     "normalization": "1.83 GHz × 10^9 Hz/GHz",

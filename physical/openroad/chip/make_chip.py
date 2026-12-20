@@ -17,7 +17,7 @@ of the abstract view, not of the grid. Each strip is therefore written as segmen
 so the block draws its current where the chip grid's straps reach it.
 
 Supply bumps. The bump array PDNSim analyzes is the power-pad lattice of the power-delivery derivation
-(noblewoods.derivations.pdn, data/derivations/pdn.json, option "microbump"): pads on the tech's microbump site
+(vlsr.derivations.pdn, data/derivations/pdn.json, option "microbump"): pads on the tech's microbump site
 pitch, one VDD pad every pad_spacing_um in x and y, pad size half the site pitch. Two sensitivity cases vary
 the pad size and the pad spacing.
 """
@@ -34,7 +34,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 sys.path.insert(0, str(REPO))
-from noblewoods.chip_routes import installed_routes  # noqa: E402
+from vlsr.chip_routes import installed_routes  # noqa: E402
 
 PDN_JSON = REPO / "data" / "derivations" / "pdn.json"
 PDN_OPTION = "microbump"

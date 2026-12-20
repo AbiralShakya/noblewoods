@@ -15,11 +15,11 @@ for p in (ROOT, ROOT / "tests"):
 
 from test_evaluate_helpers import TOY, gemm, toy_hw, wl_of  # noqa: E402
 
-from noblewoods.evaluate import (EvaluationError, apply_overrides, evaluate, set_path)  # noqa: E402
-from noblewoods.ir import Access, Op, Tensor  # noqa: E402
-from noblewoods.mappers import default_mapper_name  # noqa: E402
-from noblewoods.run import pareto_front  # noqa: E402
-from noblewoods.spec import hardware_from_dict  # noqa: E402
+from vlsr.evaluate import (EvaluationError, apply_overrides, evaluate, set_path)  # noqa: E402
+from vlsr.ir import Access, Op, Tensor  # noqa: E402
+from vlsr.mappers import default_mapper_name  # noqa: E402
+from vlsr.run import pareto_front  # noqa: E402
+from vlsr.spec import hardware_from_dict  # noqa: E402
 
 MiB = 2 ** 20
 
@@ -240,7 +240,7 @@ class TestSoftwarePathContracts(unittest.TestCase):
         self.assertLess(rel(r.launch_overhead_s, 12e-6), 1e-9)
 
     def test_dict_vector_backend_is_a_registry_swap(self):
-        from noblewoods.backends import register_backend
+        from vlsr.backends import register_backend
 
         class DictRoofline:
             name, validation, model = "dict_test", "first-order-unvalidated", "returns a dict"
@@ -263,10 +263,10 @@ class TestSoftwarePathContracts(unittest.TestCase):
         """backends/vector_roofline.vector_op_cost (merged 8a7a46a) behind the registry gives the built-in's
         numbers, including the FLOP-energy pricing of an 'add' that has no per-class energy (TOY's VPU)."""
         try:
-            from noblewoods.backends import vector_roofline as vr
+            from vlsr.backends import vector_roofline as vr
         except ImportError:
-            self.skipTest("noblewoods.backends.vector_roofline is not in this tree")
-        from noblewoods.backends import builtin, register_backend
+            self.skipTest("vlsr.backends.vector_roofline is not in this tree")
+        from vlsr.backends import builtin, register_backend
 
         class Merged:
             name, validation, model = "vector_roofline_test", "first-order-unvalidated", "vector_op_cost"
@@ -332,8 +332,8 @@ class TestStallAttribution(unittest.TestCase):
     def test_mapper_cycles_that_include_memory_stalls_are_labelled_by_their_memory_level(self):
         """A mapper whose cycles include memory stalls (Timeloop) reports compute_cycles; a kernel
         whose time is the stall is memory-bound, not 'compute' (seen on H100 B=64 decode)."""
-        from noblewoods.mappers import MappingResult, declared_traffic
-        from noblewoods.mappers.base import transfer_times
+        from vlsr.mappers import MappingResult, declared_traffic
+        from vlsr.mappers.base import transfer_times
 
         class Stalled:
             name = "stalled_test"
@@ -415,7 +415,7 @@ class TestRegenerationEngineIssues(unittest.TestCase):
         self.assertIn("idle power of unused levels: dram 0.5 W", r.format())
 
     def test_a_named_interconnect_link_fills_what_the_interconnect_omits(self):
-        from noblewoods.evaluate import resolved_interconnect
+        from vlsr.evaluate import resolved_interconnect
 
         d = dict(TOY, system={"chips": 4, "interconnect": {"topology": "fully_connected", "links_per_chip": 3,
                                                           "link": "serdes"}},
@@ -434,7 +434,7 @@ class TestRegenerationEngineIssues(unittest.TestCase):
     def test_a_qualified_package_link_sets_the_chip_to_chip_network(self):
         """Interconnect.link naming a derived parallel package link: per-link bandwidth, energy and
         latency come from the derivation; only links_per_chip, topology and dims are stated."""
-        from noblewoods.evaluate import resolved_interconnect
+        from vlsr.evaluate import resolved_interconnect
 
         derive = {"kind": "hybrid_bond_3d", "pitch_um": 4.0}
         d = dict(TOY, tech="45nm_ptm",
@@ -486,8 +486,8 @@ class TestRegenerationEngineIssues(unittest.TestCase):
         self.assertGreater(link.latency_ns, 0)
 
     def test_package_wire_capacitance_budget_is_disclosed_and_replayed(self):
-        from noblewoods.default_assumptions import price_defaults, replaying_defaults
-        from noblewoods.package_wires import characterize_design_link
+        from vlsr.default_assumptions import price_defaults, replaying_defaults
+        from vlsr.package_wires import characterize_design_link
 
         def evaluate_link():
             link = characterize_design_link("bond", "45nm", "hybrid_bond_3d", pitch_um=4.0,
@@ -504,7 +504,7 @@ class TestRegenerationEngineIssues(unittest.TestCase):
         self.assertLess(high["change_percent"]["tokens_per_j"], 0)
 
     def test_null_in_a_patch_deletes_the_key(self):
-        from noblewoods.run import _merge
+        from vlsr.run import _merge
         base = {"meta": {"thermal_attribution": {"power_keys": {"sedram_if": "mxu", "die_xing": "mxu"}}}}
         out = _merge(base, {"meta": {"thermal_attribution": {"power_keys": {"sedram_if": None}}}})
         self.assertEqual(out["meta"]["thermal_attribution"]["power_keys"], {"die_xing": "mxu"})
@@ -513,7 +513,7 @@ class TestRegenerationEngineIssues(unittest.TestCase):
     def test_composed_patches_keep_their_deletions(self):
         """Patches composed before the preset (experiments merging patch files) apply exactly as
         if applied one after the other: a later null / _delete reaches the preset."""
-        from noblewoods.run import _merge, compose_patches, load_hw
+        from vlsr.run import _merge, compose_patches, load_hw
         preset = {"memory": [{"name": "sram", "bw": 1}, {"name": "dram", "bw": 2}], "meta": {"a": 1, "b": {"c": 2}}}
         p1 = {"memory": [{"name": "dram", "bw": 3}], "meta": {"b": {"d": 4}}}
         p2 = {"memory": [{"name": "dram", "_delete": True}], "meta": {"a": None}}
@@ -533,7 +533,7 @@ class TestRegenerationEngineIssues(unittest.TestCase):
         self.assertNotIn("extra", hw.meta)
 
     def test_bound_label_counts_the_arrays_own_time_for_every_mapper(self):
-        from noblewoods.mappers import timeloop as tl
+        from vlsr.mappers import timeloop as tl
         if not tl.timeloop_available():
             self.skipTest("timeloop-mapper not installed")
         self._check_decode_bound_label("timeloop")

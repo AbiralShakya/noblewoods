@@ -4,9 +4,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from noblewoods.evaluate import evaluate
-from noblewoods.fixed_operation_time import hardware_terms
-from noblewoods.ir import Access, Op, Tensor
+from vlsr.evaluate import evaluate
+from vlsr.fixed_operation_time import hardware_terms
+from vlsr.ir import Access, Op, Tensor
 from test_evaluate_helpers import toy_hw, wl_of
 
 VISIBILITY = {"cycles": 3, "clock_ghz": 1, "source": "Test input: completion register and two synchronizer stages."}

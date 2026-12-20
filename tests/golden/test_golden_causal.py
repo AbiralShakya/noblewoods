@@ -1,7 +1,7 @@
 """Golden causal-attention tests: a masked GEMM stated as its full tile range is charged for the
 work it computes, not for the square.
 
-Every expected number below is worked out by hand from the contract (noblewoods/ir.py: Op.flops is
+Every expected number below is worked out by hand from the contract (vlsr/ir.py: Op.flops is
 the work; m, n, k, count the GEMM shape). None is copied from the implementation. If one of these
 fails, the disagreement is a finding: see docs/GOLDEN_TESTS.md, don't edit the number.
 
@@ -35,9 +35,9 @@ from __future__ import annotations
 
 import pytest
 
-from noblewoods.evaluate import evaluate
-from noblewoods.ir import Access, Op, Tensor, Workload
-from noblewoods.spec import ComputeUnit, HardwareSpec, MemoryLevel
+from vlsr.evaluate import evaluate
+from vlsr.ir import Access, Op, Tensor, Workload
+from vlsr.spec import ComputeUnit, HardwareSpec, MemoryLevel
 
 T, D = 1024, 128
 PAIRS = T * (T + 1) / 2          # 524800

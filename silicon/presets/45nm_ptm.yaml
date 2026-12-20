@@ -27,7 +27,7 @@ card:
 
 # NanGate45 routing layers (FreePDK45 geometry). Geometry and R: OpenROAD-flow-scripts platforms/nangate45
 # lef/NangateOpenCellLibrary.tech.lef (WIDTH, PITCH, THICKNESS, RPERSQ); R = RPERSQ / WIDTH.
-# C of metal4-metal8: FasterCap field solution of the NanGate45/FreePDK45 stack (noblewoods.backends.fastercap
+# C of metal4-metal8: FasterCap field solution of the NanGate45/FreePDK45 stack (vlsr.backends.fastercap
 # .wire_capacitance_per_mm, data/fastercap/beol_nangate45.json, validated against FreePDK45's Cadence capacitance
 # table), read at load time at each layer's own width and spacing (pitch - width) in the environment its `fastercap`
 # block names: c_coup_each = to one adjacent line (Miller-scaled by the link model), c_gnd = the rest.
@@ -116,7 +116,7 @@ metal:
 
 roles: {local: M3, semi_global: M6, global: M8, bond_landing: M6}
 
-# Packaging parasitics: field-solved capacitance (FasterCap, noblewoods.backends.fastercap) for the bonds, microbumps
+# Packaging parasitics: field-solved capacitance (FasterCap, vlsr.backends.fastercap) for the bonds, microbumps
 # and RDL; resistances derived from published geometry and resistivity. Inherited by 45nm_freepdk45_vtl and 22nm_ptm.
 vertical:
   hybrid_bond:
@@ -138,7 +138,7 @@ vertical:
     landing_layer: M6
     source: >-
       C: FasterCap 6.0.7 (commit b42179a8) field solution, data/fastercap/hybrid_bond.json family 'pitch_scaled_stack'
-      read with noblewoods.backends.fastercap.bond_capacitance(p,
+      read with vlsr.backends.fastercap.bond_capacitance(p,
       0.569444 p, dielectric='vacuum', pad_thickness_um=0.72, family='pitch_scaled_stack') at the tabulated pitches
       at exact grid points. Geometry: the
       CEA-Leti 1.44 um-pitch hybrid-bonding stack of Ayoub (2023, HAL tel-04437757) Fig. C.3(a) - square bond pads
@@ -157,7 +157,7 @@ vertical:
         thicknesses and scale its layout with the pitch (the backend's declared pitch_scaled_stack family). Replace
         with the target process's bonding design rules and re-run the FasterCap table when they are available.
   microbump:
-    # read from the FasterCap microbump table at the link's pitch (noblewoods.backends.fastercap.microbump_capacitance)
+    # read from the FasterCap microbump table at the link's pitch (vlsr.backends.fastercap.microbump_capacitance)
     fastercap: {structure: microbump, family: bump_only, dielectric: underfill_zheng, bump_ratio: 0.5, bump_height_um: 25.0}
     pitch_min_um: 40.0
     pitch_max_um: 55.0
@@ -195,7 +195,7 @@ interposer:
   source: >-
     RDL derived at load time from its `rdl` geometry: C per um, the line-to-line share (coupling_fraction = 1 -
     C_ground / C_total) and trace pitch (w + s, s = w) from the FasterCap table data/fastercap/interposer_rdl.json
-    family 'microstrip' via noblewoods.backends.fastercap.rdl_capacitance_per_mm(2, thickness_um=1, height_um=2,
+    family 'microstrip' via vlsr.backends.fastercap.rdl_capacitance_per_mm(2, thickness_um=1, height_um=2,
     dielectric='SiO2') (151.2 fF/mm, 70.7 to ground, 36.6 to each adjacent line); R = sheet resistance / width. Sources:
     X. Zhang et al., Appl. Phys. Rev. 2, 021308 (2015): "For 1 um thick M1 to M4 Cu lines having width = 2 um and
     spacing = 2 um, the measured sheet-resistance and capacitance is 14.2 mOhm/sq" (so R = 0.0142 / 2 = 7.1 ohm/mm);

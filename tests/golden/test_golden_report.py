@@ -20,9 +20,9 @@ from pathlib import Path
 
 import pytest
 
-from noblewoods.evaluate import evaluate
-from noblewoods.ir import Access, Op, Tensor, Workload
-from noblewoods.spec import (ComputeUnit, HardwareSpec, Interconnect, LinkModel, MemoryLevel, PackageSpec,
+from vlsr.evaluate import evaluate
+from vlsr.ir import Access, Op, Tensor, Workload
+from vlsr.spec import (ComputeUnit, HardwareSpec, Interconnect, LinkModel, MemoryLevel, PackageSpec,
                              SystemSpec, ThermalSpec)
 
 MiB = 2**20
@@ -253,7 +253,7 @@ def test_missing_compute_energy_is_an_error_or_a_named_warning():
         name=hw.name, compute=[ComputeUnit(name="mxu", kind="systolic", accumulator_fmt={"bf16": "fp32", "fp16": "fp32", "fp8_e4m3": "fp32", "int8": "int32"}, count=1, freq_ghz=1.0, shape=(128, 128),
                                            macs_per_pe_per_cycle={"bf16": 1.0})],
         memory=hw.memory, links=hw.links, package=hw.package, thermal=hw.thermal, meta=hw.meta).validate()
-    from noblewoods.evaluate import EvaluationError
+    from vlsr.evaluate import EvaluationError
     try:
         r = evaluate(no_energy, Workload("g", "decode", 1, 1, 1, ops=[gemv_op()]), mapper="ideal")
     except EvaluationError:
@@ -265,7 +265,7 @@ def test_inferred_collective_group_size_is_an_error_or_a_named_warning():
     op = Op("tp_allreduce", "collective", "decode", flops=0.0, compute_fmt="bf16",
             collective="all_reduce", collective_bytes=8192.0)
     wl = Workload("g", "decode", 1, 1, 1, ops=[op], meta={"parallelism": {"tp": 2}})
-    from noblewoods.evaluate import EvaluationError
+    from vlsr.evaluate import EvaluationError
     try:
         r = evaluate(report_hw(), wl, mapper="ideal")
     except EvaluationError:

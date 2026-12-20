@@ -1,0 +1,844 @@
+{
+ "schema": "vlsr.circuit_library/1",
+ "corners": {
+  "spice_slow": "SPICE slow: slow-process card, 1.1 V, 100 C (FO4 1.60x typical)",
+  "library_slow": "library slow: NanGate45 slow library, 0.95 V, 125 C"
+ },
+ "die_clock_ps": 3138,
+ "statuses": [
+  "measured",
+  "estimate",
+  "assumed"
+ ],
+ "options": [
+  {
+   "id": "bus.fullswing.typ_sized",
+   "family": "on_die_link",
+   "name": "full-swing repeated M8 bus, sized at typical (n 16, k 1.19)",
+   "replaces": "baseline",
+   "bottlenecks": [
+    "link_energy",
+    "link_bandwidth"
+   ],
+   "cost": {
+    "energy_fj_per_bit": 767,
+    "energy_hand_fj_per_bit": 709.5,
+    "delay_ps": {
+     "typ_quiet": 2876,
+     "typ_opposite": 4919,
+     "spice_slow_opposite": 7719
+    },
+    "hand_delay_ps": {
+     "typ_quiet": 2480,
+     "typ_opposite": 4244,
+     "spice_slow_opposite": 6711
+    },
+    "tracks_per_bit": 1,
+    "area_um2_per_bit": 9.3
+   },
+   "valid": {
+    "length_mm": 14.49,
+    "layer": "M8",
+    "clock_ps": 3138,
+    "budget_ps": 3061,
+    "neighbours": "must assume both switching opposite"
+   },
+   "verdict": "misses the 3,061 ps budget at every corner with opposite neighbours (2.5x at SPICE slow); do not use",
+   "source": "docs/scripts/out/bus_corners_full.json; check_derivations.py A.1, A.6",
+   "status": "measured"
+  },
+  {
+   "id": "bus.fullswing.resized",
+   "family": "on_die_link",
+   "name": "full-swing repeated M8 bus, re-sized at the worst corner (n 10, k 3.5)",
+   "replaces": "bus.fullswing.typ_sized",
+   "bottlenecks": [
+    "link_energy",
+    "link_bandwidth"
+   ],
+   "cost": {
+    "energy_fj_per_bit": 799,
+    "energy_hand_fj_per_bit": 725.5,
+    "energy_fj_per_bit_per_mm": 55.0,
+    "energy_hand_fj_per_bit_per_mm": 50.0,
+    "energy_range_nine_corners_fj": [
+     777,
+     840
+    ],
+    "delay_ps": {
+     "typ_opposite": 1964,
+     "spice_slow_opposite": 3008
+    },
+    "hand_delay_ps": {
+     "typ_opposite": 1762,
+     "spice_slow_opposite": 2701
+    },
+    "tracks_per_bit": 1,
+    "area_um2_per_bit": 12.0,
+    "bandwidth_tbps_per_mm_width_per_layer": 0.4,
+    "bandwidth_die_TBps": 1.44
+   },
+   "valid": {
+    "length_mm": 14.49,
+    "layer": "M8",
+    "clock_ps": 3138,
+    "budget_ps": 3061,
+    "corner": "SPICE slow: slow-process card, 1.1 V, 100 C (FO4 1.60x typical)",
+    "neighbours": "both opposite"
+   },
+   "alternatives": {
+    "clock_scaled_with_corner": {
+     "n": 12,
+     "k": 2.0,
+     "delay_ps": 4764,
+     "budget_ps": 4944,
+     "energy_saving_pct": 2
+    }
+   },
+   "verdict": "meets the fixed clock at every corner for +4 % energy; the wire is 95 % of the energy",
+   "source": "docs/scripts/out/bus_resize.json, bus_scaled.json",
+   "status": "measured"
+  },
+  {
+   "id": "bus.lowswing.shielded",
+   "family": "on_die_link",
+   "name": "shielded low-swing bus, 4x NMOS transmitter, 300 mV, two 7.25 mm hops, StrongARM",
+   "replaces": "bus.fullswing.resized",
+   "bottlenecks": [
+    "link_energy"
+   ],
+   "cost": {
+    "energy_fj_per_bit": 305,
+    "energy_fj_per_bit_spice_slow": 297,
+    "energy_hand_fj_per_bit": 291,
+    "energy_per_hop_hand_fj": 145.6,
+    "margin_mv": {
+     "typ": 137,
+     "spice_slow": 118
+    },
+    "margin_needed_mv": {
+     "typ": 92.7,
+     "spice_slow": 112
+    },
+    "tracks_per_bit": 2,
+    "hops": 2,
+    "extra_latency_cycles": 1,
+    "bandwidth_die_TBps": 0.72
+   },
+   "valid": {
+    "min_length_mm": 1.4,
+    "max_hop_mm_at_100C": 7.25,
+    "crossover_C_fF": 222,
+    "needs": "grounded shield tracks between signals",
+    "a_vt_mv_um": 2.0,
+    "corner": "SPICE slow: slow-process card, 1.1 V, 100 C (FO4 1.60x typical)"
+   },
+   "sensitivity_a_vt": [
+    {
+     "a_vt": 1.5,
+     "swing_mv": 224,
+     "tx": 4,
+     "energy_fj": 244
+    },
+    {
+     "a_vt": 2.0,
+     "swing_mv": 300,
+     "tx": 4,
+     "energy_fj": 291
+    },
+    {
+     "a_vt": 3.0,
+     "swing_mv": 400,
+     "tx": 16,
+     "energy_fj": 364
+    }
+   ],
+   "rejected": {
+    "unit_tx_unshielded": "fails with opposite neighbours (-8 mV at SPICE slow)",
+    "unshielded_8x_400mV": 357,
+    "differential": 393
+   },
+   "verdict": "2.6x below the full-swing bus; needs shields (half the tracks) and a mid-way comparator",
+   "source": "docs/scripts/out/lowswing_design.json, avt_sensitivity.json; docs/design/lowswing_xtalk.json",
+   "status": "measured"
+  },
+  {
+   "id": "noc.router_hop",
+   "family": "on_die_link",
+   "name": "5-port mesh router hop (70-bit flit, 64-bit payload)",
+   "replaces": "bus segments",
+   "bottlenecks": [
+    "link_energy"
+   ],
+   "cost": {
+    "ungated": {
+     "pj_per_flit": 15.08,
+     "hand_pj_per_flit": 13.43,
+     "fj_per_payload_bit": 236,
+     "area_um2": 45405,
+     "leak_uw": 360,
+     "period_ns": {
+      "typ": 2.04,
+      "library_slow": 7.28,
+      "spice_slow_est": 3.26
+     },
+     "equivalent_bus_mm": 4.3
+    },
+    "gated": {
+     "pj_per_flit": 8.71,
+     "hand_pj_per_flit": 5.43,
+     "fj_per_payload_bit": 136,
+     "area_um2": 34670,
+     "equivalent_bus_mm": 2.5
+    }
+   },
+   "law": "E(s)/E_bus = 1 + (E_hop / e_wire) / s, s = mm of wire between hops, e_wire = 55 fJ/bit/mm",
+   "verdict": "pays only when hops are several mm apart; across the die at the tile pitch (30 hops) it is 7.9 pJ/bit, 10x the bus",
+   "source": "docs/design/ (routed), vlsi_report report Appendix C",
+   "status": "measured"
+  },
+  {
+   "id": "bond.hybrid.4.5um",
+   "family": "vertical_io",
+   "name": "hybrid bond 4.5 um, 5 V CDM ESD, flop drives the pad",
+   "replaces": "on-die bus for data held on a stacked die",
+   "bottlenecks": [
+    "link_energy",
+    "link_bandwidth",
+    "vertical_io_count"
+   ],
+   "cost": {
+    "energy_fj_per_bit": 3.51,
+    "energy_hand_fj_per_bit": 3.05,
+    "c_pad_ff": 1.744,
+    "c_esd_ff_each": 4.15,
+    "delay_ps": {
+     "typ": 53,
+     "spice_slow": 86,
+     "hand_spice_slow": 89
+    },
+    "sites_per_mm2": 49383,
+    "signals_per_pg_pair": 159,
+    "pg_share": {
+     "static": 0.0018,
+     "bounce": 0.012422360248447204
+    },
+    "usable_tbps_per_mm2_at_die_clock": 15.543,
+    "loop_inductance_ph": 1.64,
+    "bounce_mv_budget": 55
+   },
+   "valid": {
+    "rate_gbps": 0.3187,
+    "esd": "5 V CDM",
+    "bond_height_um_assumed": 3.0,
+    "two_dies": "opposite-edge capture needed (two-die clocking)"
+   },
+   "verdict": "ESD is 77 % of the load: pitch buys density, not energy; about 1 % of sites go to power and ground",
+   "source": "examples/design/scripts/pf_out/bond_corners.json; docs/design/RESULTS.md P2; docs/design/packaging_table.tex",
+   "status": "measured"
+  },
+  {
+   "id": "bond.hybrid.9um",
+   "family": "vertical_io",
+   "name": "hybrid bond 9 um, 5 V CDM ESD, flop drives the pad",
+   "replaces": "on-die bus for data held on a stacked die",
+   "bottlenecks": [
+    "link_energy",
+    "link_bandwidth",
+    "vertical_io_count"
+   ],
+   "cost": {
+    "energy_fj_per_bit": 3.75,
+    "energy_hand_fj_per_bit": 3.24,
+    "c_pad_ff": 2.428,
+    "c_esd_ff_each": 4.15,
+    "delay_ps": {
+     "typ": 53,
+     "spice_slow": 86,
+     "hand_spice_slow": 89
+    },
+    "sites_per_mm2": 12346,
+    "signals_per_pg_pair": 161,
+    "pg_share": {
+     "static": 0.0069,
+     "bounce": 0.012269938650306749
+    },
+    "usable_tbps_per_mm2_at_die_clock": 3.886,
+    "loop_inductance_ph": 1.64,
+    "bounce_mv_budget": 55
+   },
+   "valid": {
+    "rate_gbps": 0.3187,
+    "esd": "5 V CDM",
+    "bond_height_um_assumed": 3.0,
+    "two_dies": "opposite-edge capture needed (two-die clocking)"
+   },
+   "verdict": "ESD is 77 % of the load: pitch buys density, not energy; about 1 % of sites go to power and ground",
+   "source": "examples/design/scripts/pf_out/bond_corners.json; docs/design/RESULTS.md P2; docs/design/packaging_table.tex",
+   "status": "measured"
+  },
+  {
+   "id": "bond.hybrid.18um",
+   "family": "vertical_io",
+   "name": "hybrid bond 18 um, 5 V CDM ESD, flop drives the pad",
+   "replaces": "on-die bus for data held on a stacked die",
+   "bottlenecks": [
+    "link_energy",
+    "link_bandwidth",
+    "vertical_io_count"
+   ],
+   "cost": {
+    "energy_fj_per_bit": 4.24,
+    "energy_hand_fj_per_bit": 3.64,
+    "c_pad_ff": 3.796,
+    "c_esd_ff_each": 4.15,
+    "delay_ps": {
+     "typ": 53,
+     "spice_slow": 86,
+     "hand_spice_slow": 89
+    },
+    "sites_per_mm2": 3086,
+    "signals_per_pg_pair": 164,
+    "pg_share": {
+     "static": 0.0312,
+     "bounce": 0.012048192771084338
+    },
+    "usable_tbps_per_mm2_at_die_clock": 0.953,
+    "loop_inductance_ph": 1.64,
+    "bounce_mv_budget": 55
+   },
+   "valid": {
+    "rate_gbps": 0.3187,
+    "esd": "5 V CDM",
+    "bond_height_um_assumed": 3.0,
+    "two_dies": "opposite-edge capture needed (two-die clocking)"
+   },
+   "verdict": "ESD is 77 % of the load: pitch buys density, not energy; about 1 % of sites go to power and ground",
+   "source": "examples/design/scripts/pf_out/bond_corners.json; docs/design/RESULTS.md P2; docs/design/packaging_table.tex",
+   "status": "measured"
+  },
+  {
+   "id": "bump.micro.40um",
+   "family": "vertical_io",
+   "name": "microbump 40 um",
+   "replaces": "hybrid bond (coarser, cheaper assembly)",
+   "bottlenecks": [
+    "vertical_io_count",
+    "link_bandwidth"
+   ],
+   "cost": {
+    "energy_fj_per_bit": {
+     "no_esd": 2.57,
+     "esd_30v": 21.4
+    },
+    "energy_hand_fj_per_bit": {
+     "no_esd": 2.27
+    },
+    "sites_per_mm2": 625,
+    "signals_per_pg_pair": 56,
+    "pg_share": {
+     "static": 0.125,
+     "bounce": 0.034482758620689655
+    },
+    "usable_tbps_per_mm2_at_die_clock": 0.174,
+    "loop_inductance_ph": 11.1,
+    "delay_ps": {
+     "typ_30v": 103,
+     "slow_30v": 161
+    }
+   },
+   "valid": {
+    "rate_gbps": 0.3187,
+    "bump_height": "p/2 (assumed)"
+   },
+   "verdict": "loses 12-22 % of sites to power and ground; at 150 um P/G spacing it adds 129 mV IR drop (+21 % period) to a tile fed from above",
+   "source": "docs/design/RESULTS.md P2; docs/design/packaging_table.tex; gdn_engine/tile/pdn_io/RESULTS.md",
+   "status": "measured"
+  },
+  {
+   "id": "bump.micro.55um",
+   "family": "vertical_io",
+   "name": "microbump 55 um",
+   "replaces": "hybrid bond (coarser, cheaper assembly)",
+   "bottlenecks": [
+    "vertical_io_count",
+    "link_bandwidth"
+   ],
+   "cost": {
+    "energy_fj_per_bit": {
+     "no_esd": 3.01,
+     "esd_30v": 21.9
+    },
+    "energy_hand_fj_per_bit": {
+     "no_esd": 2.64
+    },
+    "sites_per_mm2": 331,
+    "signals_per_pg_pair": 43,
+    "pg_share": {
+     "static": 0.222,
+     "bounce": 0.044444444444444446
+    },
+    "usable_tbps_per_mm2_at_die_clock": 0.082,
+    "loop_inductance_ph": 15.2,
+    "delay_ps": {
+     "typ_30v": 103,
+     "slow_30v": 161
+    }
+   },
+   "valid": {
+    "rate_gbps": 0.3187,
+    "bump_height": "p/2 (assumed)"
+   },
+   "verdict": "loses 12-22 % of sites to power and ground; at 150 um P/G spacing it adds 129 mV IR drop (+21 % period) to a tile fed from above",
+   "source": "docs/design/RESULTS.md P2; docs/design/packaging_table.tex; gdn_engine/tile/pdn_io/RESULTS.md",
+   "status": "measured"
+  },
+  {
+   "id": "stack.sram_64mib",
+   "family": "vertical_io",
+   "name": "64 MiB SRAM die bonded over the logic die (state storage)",
+   "replaces": "HBM for per-sequence state",
+   "bottlenecks": [
+    "link_energy",
+    "idle_leakage"
+   ],
+   "cost": {
+    "leak_sweep": [
+     {
+      "nw_per_bit": 11.9,
+      "die_w": 6.38,
+      "delta_pct": [
+       7.65,
+       7.63,
+       8.12
+      ]
+     },
+     {
+      "nw_per_bit": 1.0,
+      "die_w": 0.54,
+      "delta_pct": [
+       0.4,
+       0.36,
+       0.8
+      ]
+     },
+     {
+      "nw_per_bit": 0.1,
+      "die_w": 0.054,
+      "delta_pct": [
+       -0.2,
+       -0.25,
+       0.19
+      ]
+     },
+     {
+      "nw_per_bit": 0.01,
+      "die_w": 0.005,
+      "delta_pct": [
+       -0.26,
+       -0.31,
+       0.13
+      ]
+     }
+    ],
+    "batches": [
+     1,
+     2,
+     16
+    ],
+    "saves_pj_per_byte": 17.9,
+    "capacity_sequences": 2
+   },
+   "verdict": "a wash per token with a realistic low-leakage cell (within 0.3 %): wires are 0.3 % of a token",
+   "source": "docs/data/bond_leak_sweep.json; docs/design/RESULTS.md section 6",
+   "status": "measured"
+  },
+  {
+   "id": "clocking.two_die",
+   "family": "two_die_clocking",
+   "name": "clocking a bond crossing between dies from different wafers",
+   "replaces": "shared clock with same-edge capture",
+   "bottlenecks": [
+    "vertical_io_count",
+    "link_bandwidth"
+   ],
+   "cost": {
+    "shared_same_edge": {
+     "worst_hold_ps": -352,
+     "fails": "fast launch die, slow capture die"
+    },
+    "shared_opposite_edge": {
+     "min_setup_ps": 1073,
+     "min_hold_ps": 1203,
+     "energy_fj_per_bit": 0,
+     "cost": "one inverter per clock group"
+    },
+    "delay_buffers": {
+     "pairs": 29,
+     "energy_fj_per_bit": 63,
+     "ratio_to_lane": 3.7
+    },
+    "forwarded_strobe": {
+     "min_setup_ps": 1534,
+     "min_hold_ps": 1536,
+     "cost": "one strobe bond per lane group, two capture flops, a second domain"
+    }
+   },
+   "valid": {
+    "clock_ps": 3138,
+    "skew_ps": 402,
+    "tree": "H-tree 12 mm global + 1.5 mm tile"
+   },
+   "verdict": "opposite-edge capture; source-synchronous only when the period nears about 1 ns",
+   "source": "docs/design/RESULTS.md P1",
+   "status": "measured"
+  },
+  {
+   "id": "interposer.links",
+   "family": "interposer_link",
+   "name": "4 mm RDL interposer lane, 8 Gb/s (Z0 43.6 ohm, 6.6 ps/mm)",
+   "replaces": "HBM attachment lane",
+   "bottlenecks": [
+    "link_energy",
+    "link_bandwidth"
+   ],
+   "cost": {
+    "unterminated": {
+     "energy_fj_per_bit": 246,
+     "hand": 234,
+     "eye": {
+      "typ": 1.0,
+      "spice_slow": 0.98
+     }
+    },
+    "series": {
+     "energy_fj_per_bit": 345,
+     "eye": {
+      "typ": 1.0
+     }
+    },
+    "far_end_parallel": {
+     "energy_fj_per_bit": 829,
+     "energy_fj_per_bit_2gbps": 3129,
+     "eye": {
+      "typ": 0.44
+     }
+    },
+    "low_swing_300mV": {
+     "energy_fj_per_bit": 137,
+     "energy_spice_slow": 131,
+     "eye_v": {
+      "typ": 0.3,
+      "spice_slow": 0.296
+     },
+     "hand": 102
+    }
+   },
+   "regimes": {
+    "lumped_below_mm": 1.9,
+    "transmission_line_below_mm": 10.4,
+    "rc_ladder_valid_below_mm": 2,
+    "no_design_at_spice_slow_8gbps_by_mm": 12
+   },
+   "crosstalk": {
+    "spacing_um_min": 2,
+    "eye_16gbps_spice_slow": {
+     "s0p5": 0.33,
+     "s8": 0.59
+    }
+   },
+   "verdict": "unterminated low swing at 2 um spacing or more; termination buys nothing because the 57.5 ohm driver already exceeds Z0",
+   "source": "docs/design/RESULTS.md P4",
+   "status": "measured"
+  },
+  {
+   "id": "clock.tree_rule",
+   "family": "clock",
+   "name": "clock tree sized by slew; gate per lane beside its flops",
+   "replaces": "default CTS buffering and shared clock gates",
+   "bottlenecks": [
+    "array_clock_energy"
+   ],
+   "cost": {
+    "max_sinks_per_buffer": 27,
+    "rule": "k <= 100 ps / (2.2 R C_sink), CLKBUF_X3 R 1.17 kOhm, sink 1.44 fF",
+    "tile": {
+     "default_cts_pj": 106.2,
+     "handsized_cts_pj": 97.9,
+     "per_lane_gates_pj": 76.7,
+     "buffers_default": 3043,
+     "buffers_rule": 595,
+     "clock_energy_saving_pct": 44,
+     "gate_clones": {
+      "shared": 3436,
+      "per_lane": 1578
+     },
+     "area_saving_pct": 11
+    }
+   },
+   "verdict": "known CTS behaviours (gate cloning per sink cluster, over-buffering); size by slew, gate where flops cluster",
+   "source": "gdn_engine/tile/RESULTS.md",
+   "status": "measured"
+  },
+  {
+   "id": "gating.clock_gate",
+   "family": "gating",
+   "name": "CLKGATETST_X1 per PE (98 flops)",
+   "replaces": "always-on array clock",
+   "bottlenecks": [
+    "array_clock_energy"
+   ],
+   "cost": {
+    "gate_fj_per_gated_cycle": 5.3,
+    "hand_fj": 12.1,
+    "pe_fj_per_cycle": {
+     "enabled": 1124.7,
+     "gated": 132.5
+    },
+    "area_mm2_die": 0.2,
+    "system_j_per_token_pct": {
+     "vs_never_gated": {
+      "b1": -15.8,
+      "b16": -22.1
+     },
+     "vs_coarse_gated": {
+      "b1": -2.9,
+      "b16": -3.7
+     }
+    }
+   },
+   "verdict": "worth 3-4 % against a baseline that already gates idle arrays; 16-22 % only against a never-gated clock",
+   "source": "docs/scripts/out/clockgate.json; docs/design/RESULTS_nw.md; docs/ASSUMPTIONS.md claim 3",
+   "status": "measured"
+  },
+  {
+   "id": "gating.power_gate",
+   "family": "gating",
+   "name": "VTL PMOS header per 64x64 array (W 159 um, 20 ns gate ramp)",
+   "replaces": "leaking idle arrays",
+   "bottlenecks": [
+    "idle_leakage",
+    "supply_noise"
+   ],
+   "cost": {
+    "breakeven_cycles": 104,
+    "breakeven_ns": 327,
+    "wake_ns": 310,
+    "wake_energy_nj": 8.51,
+    "rush_peak_a": 0.142,
+    "off_on_leak_ratio": 0.0006,
+    "ir_drop_on_mv": 55,
+    "simultaneous_wake_limit": 42,
+    "droop_mv_per_array": 1.35,
+    "stagger_ns_min": 100,
+    "stagger_avoid_ns": [
+     40,
+     70
+    ],
+    "system_j_per_token_pct": {
+     "b1": -21.2,
+     "b16": -30.0,
+     "b16_on_coarse_gated": -10
+    }
+   },
+   "valid": {
+    "package_l_ph_assumed": 100,
+    "decap_uf_assumed": 0.8,
+    "wake_lead_ns": 310
+   },
+   "verdict": "gate stretches longer than 104 cycles; up to 42 arrays may wake at once (the die has 8)",
+   "source": "docs/design/power_gate.json; docs/design/RESULTS.md P3",
+   "status": "measured"
+  },
+  {
+   "id": "pdn.ir_derate",
+   "family": "supply",
+   "name": "tile period after supply drop, by feed style",
+   "replaces": "period before IR drop",
+   "bottlenecks": [
+    "supply_noise",
+    "slow_unit"
+   ],
+   "cost": {
+    "edge_fed": {
+     "mv": 26,
+     "derate_pct": 3.3,
+     "period_ns": 3.59
+    },
+    "bump_150um": {
+     "mv": 129,
+     "derate_pct": 21,
+     "period_ns": 4.21
+    },
+    "bond_9um": {
+     "mv": 7.3,
+     "derate_pct": 0.9,
+     "period_ns": 3.51
+    },
+    "law": "alpha-power: +1.26 % delay per 10 mV at 1.1 V"
+   },
+   "verdict": "bonds remove the supply as a timing term; 150 um bumps need a thick redistribution mesh",
+   "source": "gdn_engine/tile/pdn_io/RESULTS.md",
+   "status": "measured"
+  },
+  {
+   "id": "leakage.temp_vt",
+   "family": "leakage",
+   "name": "leakage against temperature and threshold flavour",
+   "replaces": "VTL cells at the solved junction",
+   "bottlenecks": [
+    "idle_leakage"
+   ],
+   "cost": {
+    "vtl_27_to_85C": 2.1,
+    "vtg_reduction": [
+     6,
+     8
+    ],
+    "vtg_fo4_penalty_pct": 21,
+    "vth_reduction": 130.7,
+    "vth_slowdown": 2.3
+   },
+   "verdict": "VTG for always-on logic off the critical path; VTH for a stacked SRAM die",
+   "status": "measured",
+   "source": "docs/design/leakage_temp.json"
+  },
+  {
+   "id": "state.storage_schemes",
+   "family": "state_precision",
+   "name": "state storage schemes in the tile",
+   "replaces": "bf16 round-to-nearest state",
+   "bottlenecks": [
+    "state_precision"
+   ],
+   "cost": {
+    "schemes": [
+     {
+      "scheme": "bf16 RTN (as built)",
+      "datapath": "none (RNE incrementer on y[31:16])",
+      "stored_bits": 16,
+      "lane_ops_per_element": 4,
+      "bytes_per_element_rw": 4.0,
+      "tile_pj_per_element": 76.7,
+      "hbm_pj_per_element": 84.8,
+      "total_pj_per_element": 161.5,
+      "area_um2_per_lane": 14609,
+      "area_delta_pct": 0.0,
+      "state_time_x": 1.0,
+      "note": "measured tile"
+     },
+     {
+      "scheme": "bf16 SR",
+      "datapath": "32-bit xorshift per lane, gated, advanced per element; 32-bit noise adder replaces the 17-bit RNE incrementer",
+      "stored_bits": 16,
+      "lane_ops_per_element": 4,
+      "bytes_per_element_rw": 4.0,
+      "tile_pj_per_element": 78.0,
+      "hbm_pj_per_element": 84.8,
+      "total_pj_per_element": 162.8,
+      "area_um2_per_lane": 15077,
+      "area_delta_pct": 3.2,
+      "state_time_x": 1.0,
+      "note": "random source per lane; no extra ops"
+     },
+     {
+      "scheme": "bf16 Weyl dither",
+      "datapath": "16-bit phase accumulator per lane (+= round(phi * 2^16)) and 16-bit noise adder; per-entry offset from the element index",
+      "stored_bits": 16,
+      "lane_ops_per_element": 4,
+      "bytes_per_element_rw": 4.0,
+      "tile_pj_per_element": 78.8,
+      "hbm_pj_per_element": 84.8,
+      "total_pj_per_element": 163.6,
+      "area_um2_per_lane": 14959,
+      "area_delta_pct": 2.4,
+      "state_time_x": 1.0,
+      "note": "deterministic, counter not RNG; phase convention to check against Khilar 2609.39185"
+     },
+     {
+      "scheme": "per-head fp32 (8 of 32 heads, layer 0 rule)",
+      "datapath": "state buffer 32 bits wide; fp32 heads take the decay in 3 FMAs (S + S*(-delta_hi) + S*(-delta_lo)); mode bit per head",
+      "stored_bits": "16 / 32",
+      "lane_ops_per_element": 4.25,
+      "bytes_per_element_rw": 5.0,
+      "tile_pj_per_element": 81.5,
+      "hbm_pj_per_element": 106.0,
+      "total_pj_per_element": 187.5,
+      "area_um2_per_lane": 16570,
+      "area_delta_pct": 13.4,
+      "state_time_x": 1.0625,
+      "note": "fp32 heads cost 5 ops and 8 B per element"
+     },
+     {
+      "scheme": "LoReS-style INT6 / INT4 (slowest half INT6) + SR",
+      "datapath": "int <-> fp32 dequant/requant in the lanes (2 extra FMAs), per-row amax across lanes + reciprocal, RNG for SR, clamp; scale grouped along the tile row (LoReS groups along the value axis, which spans all 128 rows here and would need the whole head buffered: 512 Kbit)",
+      "stored_bits": "6 / 4 (+ fp16 scale per 128)",
+      "lane_ops_per_element": 6.125,
+      "bytes_per_element_rw": 1.28125,
+      "tile_pj_per_element": 118.9,
+      "hbm_pj_per_element": 27.1,
+      "total_pj_per_element": 146.1,
+      "area_um2_per_lane": 14020,
+      "area_delta_pct": -4.0,
+      "state_time_x": 1.53125,
+      "note": "tile-bound: 1.53x the lane work, 0.32x the bytes"
+     }
+    ]
+   },
+   "status": "estimate",
+   "verdict": "SR or Weyl dither are nearly free (+1 %); per-head fp32 costs +16 %; INT6/INT4 saves 10 % only when HBM-bound",
+   "source": "numerics/hw_state_schemes.json, numerics/RESULTS.md section E"
+  },
+  {
+   "id": "vpu.divider_pipelined",
+   "family": "vector_unit",
+   "name": "pipelined Newton-Raphson divider (64 units)",
+   "replaces": "iterative divider (12 cycles/result, 112 pJ)",
+   "bottlenecks": [
+    "slow_unit"
+   ],
+   "cost": {
+    "pj_per_divide": 88.85,
+    "hand_pj": 30,
+    "cycles_per_result": 1,
+    "latency_cycles": 9,
+    "period_ns": {
+     "typ": 2.69,
+     "library_slow": 9.65,
+     "spice_slow_est": 4.3
+    },
+    "area_um2_cell": 21268,
+    "area_mm2_64": 2.39,
+    "system": {
+     "b1_tok_s": "129.9 -> 156.7 with converters",
+     "b16_j": "0.299 -> 0.232"
+    }
+   },
+   "verdict": "binds once the state stops moving (41-48 % of vector time); fixes it at 0.28 % of the die",
+   "source": "qwen4_circuits/data/circuits.json; report Appendix F",
+   "status": "measured"
+  },
+  {
+   "id": "vpu.port_converters",
+   "family": "vector_unit",
+   "name": "operand-port format converters (128)",
+   "replaces": "casts on lane cycles",
+   "bottlenecks": [
+    "slow_unit"
+   ],
+   "cost": {
+    "pj": 5.91,
+    "hand_pj": 1.5,
+    "area_um2_cell": 2404,
+    "period_ns": {
+     "typ": 1.87,
+     "library_slow": 7.0,
+     "spice_slow_est": 2.99
+    }
+   },
+   "verdict": "removes casts from the lanes",
+   "source": "qwen4_circuits/data/circuits.json",
+   "status": "measured"
+  }
+ ]
+}

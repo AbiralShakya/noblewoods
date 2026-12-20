@@ -3,9 +3,9 @@
 from dataclasses import replace
 from math import isclose, isfinite
 
-from noblewoods.asserted import declarations
-from noblewoods.dram_energy import refresh_power
-from noblewoods.spec import hardware_from_dict
+from vlsr.asserted import declarations
+from vlsr.dram_energy import refresh_power
+from vlsr.spec import hardware_from_dict
 
 
 def _matches(actual, expected):

@@ -2,8 +2,8 @@
 
 import pytest
 
-from noblewoods.hardware_provenance import evidence_for
-from noblewoods.run import load_hw
+from vlsr.hardware_provenance import evidence_for
+from vlsr.run import load_hw
 
 
 def test_installed_hbm_supply():

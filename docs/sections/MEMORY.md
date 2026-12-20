@@ -16,7 +16,7 @@ run uses the characterized macro table, configured distribution model and declar
 Everything below is produced by one command from data in the repository:
 
 ```
-python -m noblewoods.derivations.memory_depth --write-docs
+python -m vlsr.derivations.memory_depth --write-docs
 ```
 
 It writes `data/derivations/memory_depth.json`, every table between the `BEGIN … (generated)` / `END …` markers,
@@ -30,7 +30,7 @@ the pinned [HayStack counts adapter](../backends/HARDWARE_CACHE.md). The result 
 retains its backing-tier charge when the adapter is unavailable.
 
 ```sh
-noblewoods design examples/design/on_die_tagged_cache.yaml --detail --json-out tagged-cache.json
+vlsr design examples/design/on_die_tagged_cache.yaml --detail --json-out tagged-cache.json
 ```
 
 <!-- BEGIN SUMMARY (generated) -->
@@ -221,7 +221,7 @@ for depth in 256 512; do
     args=(--openram-tech "$OPENRAM_TECH" --netlist "$OPENRAM_NETLIST_DIR/$top.sp"
           --top "$top" --out "$folder")
     python physical/openram/intra_macro_wires.py "${args[@]}" --geometry-only
-    python -m noblewoods.derivations.memory_depth --segments "$folder/geometry.json" "$folder/segments.json"
+    python -m vlsr.derivations.memory_depth --segments "$folder/geometry.json" "$folder/segments.json"
     case "$depth" in
         256) period=1.406; wired=wire_bl ;;
         512) period=1.484; wired=wire ;;
@@ -239,7 +239,7 @@ The comparison checks the staged deck and cards, verifies the original netlist i
 the expected wired netlist from that base and the declared RC before admitting a pair.
 
 ```bash
-python -m noblewoods.derivations.memory_depth --out runs/memory_depth.json \
+python -m vlsr.derivations.memory_depth --out runs/memory_depth.json \
     --spice-runs runs/sram_w32_d256 --spice-runs runs/sram_w32_d512
 ```
 
@@ -289,7 +289,7 @@ OpenRAM builds one subarray per bank: the bitlines span every row and the wordli
 mats of short subarrays (`Ndwl` wordline and `Ndbl` bitline divisions, `Nspd` sets per wordline) and picks the
 partition its cost function prefers. The two tables below compare them.
 
-**The pool.** The compute tile's 16 MiB pool (`noblewoods/presets/tile_derivations.py`) targets 65,536 bits per
+**The pool.** The compute tile's 16 MiB pool (`vlsr/presets/tile_derivations.py`) targets 65,536 bits per
 cycle at 0.5 GHz from one H-tree region. For every characterized single-port macro shape the pool is rebuilt with
 that macro: area from the layout, macro read energy from the table, H-tree energy from
 `openram.htree_distribution` at the resulting area (the evaluator's own path), and §2's wire energy added per bit
@@ -475,7 +475,7 @@ committed device model. The SPICE arm refits the device model and sizes again be
 covers a repeated wire with a quiet-neighbor load and analytically supplemented boundary flop energy.
 
 To generate a fixed-size comparison, run
-`python -m noblewoods.derivations.memory_depth --htree-spice runs/htree-wire`. It uses the geometric
+`python -m vlsr.derivations.memory_depth --htree-spice runs/htree-wire`. It uses the geometric
 root-to-leaf lengths, one TT analytical sizing per length and neighbor condition, and runs that same sizing in
 SPICE. It writes the deck, device card digests, sizes, measurement windows and raw results. The
 opposite-switching arm drives an explicit neighboring line for the maximum-coupling case. Add `--prepare-only`
@@ -500,7 +500,7 @@ the Miller factor the line is sized for (§4.4's last row).
 
 ## 5. Cache tags
 
-The tagged cache tier ([HARDWARE_CACHE.md](../backends/HARDWARE_CACHE.md), `noblewoods/cache_tier.py`) keeps, per
+The tagged cache tier ([HARDWARE_CACHE.md](../backends/HARDWARE_CACHE.md), `vlsr/cache_tier.py`) keeps, per
 set, every way's tag, a valid and a dirty bit and an exact LRU rank, in OpenRAM macros of `tag_word_bits`:
 
 $$t = A - \log_2 S - \log_2 L,\qquad s = W\,(t + 2 + \lceil\log_2 W\rceil),\qquad

@@ -22,7 +22,7 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "sim"))
-from noblewoods.backends.mesh_assembly import CHANNEL_UM, interpolate
+from vlsr.backends.mesh_assembly import CHANNEL_UM, interpolate
 from physical.openroad.gemmini.collect_meshes import IMAGE_SIF
 from physical.openroad.gemmini.make_assembly_config import lef_size
 from physical.openroad.gemmini.measure_mesh import geometry, operands as case_operands, stimulus as case_stimulus
@@ -262,7 +262,7 @@ def internal_energy(cases, macs_per_cycle):
     The MAC energy of a case is its activity window above its idle window, per MAC; the internal part
     is the Internal group of the same two windows. Load switching is the remainder.
     """
-    from noblewoods.backends.openroad import window_internal_energy
+    from vlsr.backends.openroad import window_internal_energy
 
     rows = [window_internal_energy(case, macs_per_cycle) for case in cases]
     fields = ("internal_pj_per_mac", "weight_shift_internal_pj_per_write", "idle_internal_pj_per_cycle")

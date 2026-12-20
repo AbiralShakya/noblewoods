@@ -1,6 +1,6 @@
 # Nangate45 vector compute
 
-The hypothetical 45 nm fabric places a registered vector bank beside each local matrix array. FPnew supplies floating-point compare, convert, add, multiply, fused multiply-add, divide and square root. Ara supplies integer arithmetic, shifts, comparisons and predicate operations. Set `logic.vector_lanes`, `logic.vector_dividers`, `logic.vector_pipeline_registers` and `logic.vector_arithmetic` using the combinations in `noblewoods design --catalog`. `noblewoods design CONFIG --inspect` reports the selected clock, area, leakage, operation costs and native issue intervals. [Pinned sources and licenses](../../physical/openroad/upstream/README.md)
+The hypothetical 45 nm fabric places a registered vector bank beside each local matrix array. FPnew supplies floating-point compare, convert, add, multiply, fused multiply-add, divide and square root. Ara supplies integer arithmetic, shifts, comparisons and predicate operations. Set `logic.vector_lanes`, `logic.vector_dividers`, `logic.vector_pipeline_registers` and `logic.vector_arithmetic` using the combinations in `vlsr design --catalog`. `vlsr design CONFIG --inspect` reports the selected clock, area, leakage, operation costs and native issue intervals. [Pinned sources and licenses](../../physical/openroad/upstream/README.md)
 
 FPnew's typed floating-point operations and configurable register placement fit a bank whose operands are already scheduled and delivered by the fabric. An entire Ara or Saturn RVV accelerator would put vector register files and the RISC-V issue and memory machinery inside the measured boundary. FPnew has published silicon measurements. Ara's integer primitives cover full-width ID and predicate work alongside it. Nangate45 evaluation uses detailed-route measurements of the selected organization. [FPnew paper, § V](https://arxiv.org/abs/2007.01530) · [Ara](https://github.com/pulp-platform/ara) · [Saturn manual, § 1](https://saturn-vectors.org/)
 
@@ -22,7 +22,7 @@ The scheduler expands each useful operation into primitive issues and sums its a
 - **Reciprocal and reciprocal square root.** Execute `div(1, x)` or `sqrt(x); div(1, root)`. Both rsqrt instructions share one divider port and incur dependent latency.
 - **RoPE.** Read the paired activations and resident sine/cosine table. For each output, compute the second product and use native FMSUB to subtract it from the first product with one rounding.
 
-The [instruction dependency graphs](../../noblewoods/vector_recipes.py) specify every instruction and constant. The [accuracy runner](../../physical/openroad/sim/vector_accuracy.py) compares them with a 120-digit Decimal evaluation across all binary32 exponent bins, range-reduction transitions, overflow and underflow edges, special values, and seeded random encodings. The maximum error is an observation over this stimulus.
+The [instruction dependency graphs](../../vlsr/vector_recipes.py) specify every instruction and constant. The [accuracy runner](../../physical/openroad/sim/vector_accuracy.py) compares them with a 120-digit Decimal evaluation across all binary32 exponent bins, range-reduction transitions, overflow and underflow edges, special values, and seeded random encodings. The maximum error is an observation over this stimulus.
 
 ## Characterization
 

@@ -24,11 +24,11 @@ from pathlib import Path
 
 import pytest
 
-from noblewoods.backends.presets_real import load
-from noblewoods.evaluate import EvaluationError, evaluate, select_unit, sensitivity, sourced_params
-from noblewoods.ir import Access, Op, Precision, Scenario, Tensor, Workload
-from noblewoods.mappers.base import GatherMemoryCharacterizationError
-from noblewoods.spec import ComputeUnit, HardwareSpec, LinkModel, MemoryLevel, PackageSpec
+from vlsr.backends.presets_real import load
+from vlsr.evaluate import EvaluationError, evaluate, select_unit, sensitivity, sourced_params
+from vlsr.ir import Access, Op, Precision, Scenario, Tensor, Workload
+from vlsr.mappers.base import GatherMemoryCharacterizationError
+from vlsr.spec import ComputeUnit, HardwareSpec, LinkModel, MemoryLevel, PackageSpec
 from tools import schema_closure
 from workloads.builders import build_workload
 from workloads.hf import load_config
@@ -350,7 +350,7 @@ def test_gather_energy_is_charged_on_the_rounded_bytes():
 
 
 def test_scheduled_indexed_read_prices_installed_granules_and_reports_service(capsys):
-    from noblewoods.cli import _print_detailed_memory
+    from vlsr.cli import _print_detailed_memory
 
     base = gather_hw()
     level = replace(base.memory[1], technology="sram", indexed_read_issue_ns=3,

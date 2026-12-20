@@ -1,6 +1,6 @@
 # Memory path completion
 
-`noblewoods design` includes causal memory timing by default. It reports a first and last beat bound for each active memory tier and traffic direction in detailed JSON. A path with unstated stages is marked **incomplete**. The design can still price the known bound. The missing components are listed in the console and JSON, and the detailed path represents each unknown with null. A joint expert routing result with an incomplete active path withholds the physical service upper bound, certified feasibility and dependent SLO quantities.
+`vlsr design` includes causal memory timing by default. It reports a first and last beat bound for each active memory tier and traffic direction in detailed JSON. A path with unstated stages is marked **incomplete**. The design can still price the known bound. The missing components are listed in the console and JSON, and the detailed path represents each unknown with null. A joint expert routing result with an incomplete active path withholds the physical service upper bound, certified feasibility and dependent SLO quantities.
 
 Use `options.include_latency: false` to omit memory access latency from a bandwidth-and-compute comparison. With a joint expert routing law, collective paths also omit propagation and switch forwarding latency and retain serialization. Calls without a joint law retain collective and pipeline-transfer propagation. Hardware design results exclude host launch overhead, measured kernel launch floors and a software stack's fixed device time per kernel. Keep those terms in separate software-stack validation, which excludes host launch alone with `exclude_terms: [launch]`.
 
@@ -65,7 +65,7 @@ HBM logic is reported as **DDR-class controller logic per HBM pseudo-channel**. 
 
 HBM and GDDR use an internal phase contract at their JEDEC device edges. The DFI Group first added official HBM support in DFI 6.0. The active internal phase model applies the timing relationships above and leaves analog PHY behavior and full initialization and training unresolved. [DFI Group](https://ddr-phy.org/)
 
-Run `noblewoods design examples/design/lpddr_controller.yaml --detail` to see the controller ledger and timed LPDDR path at its all-bank refresh mode. The evaluation API and the command use the same pricing. Setting `options.include_latency: false` retains installed rates and energy while omitting causal latency. [Example configuration](../../examples/design/lpddr_controller.yaml)
+Run `vlsr design examples/design/lpddr_controller.yaml --detail` to see the controller ledger and timed LPDDR path at its all-bank refresh mode. The evaluation API and the command use the same pricing. Setting `options.include_latency: false` retains installed rates and energy while omitting causal latency. [Example configuration](../../examples/design/lpddr_controller.yaml)
 
 ## Mapped kernel boundaries
 

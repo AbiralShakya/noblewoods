@@ -10,11 +10,11 @@ import yaml
 
 from model_fixtures import full_workload
 from thermal_boundary import assert_assumed_boundary
-from noblewoods.serving_thermal import REQUEST_ENERGY_GAP
-from noblewoods.cli import main
-from noblewoods.design import evaluate_config
-from noblewoods.ir import CallShape
-from noblewoods.run import ModelSource, make_scenario
+from vlsr.serving_thermal import REQUEST_ENERGY_GAP
+from vlsr.cli import main
+from vlsr.design import evaluate_config
+from vlsr.ir import CallShape
+from vlsr.run import ModelSource, make_scenario
 from priced_inputs import priced
 
 pytestmark = pytest.mark.usefixtures("board_test_transport", "compact_package_mesh", "hotspot_default")
@@ -242,7 +242,7 @@ def test_traffic_examples_use_and_document_the_shared_interface():
     root = Path(__file__).resolve().parents[1]
     directory = root / "examples/serving"
     example = (directory / "README.md").read_text()
-    preset = yaml.safe_load((root / "noblewoods/presets/hw/fabric_hbm.yaml").read_text())
+    preset = yaml.safe_load((root / "vlsr/presets/hw/fabric_hbm.yaml").read_text())
     hbm = next(tier for tier in preset["tiers"] if tier["name"] == "hbm")
     for name in ("request_distribution", "mixed_traffic", "long_context_128k", "long_context_1m"):
         config = yaml.safe_load((directory / f"{name}.yaml").read_text())
@@ -408,7 +408,7 @@ def test_chunked_serving_reports_terminal_prefill_then_remaining_intervals(model
 
 
 def test_sampled_decode_reports_observed_sum_errors_and_unverified_coverage():
-    from noblewoods.serving_context import decode_trajectory
+    from vlsr.serving_context import decode_trajectory
 
     def price(position):
         return float(2 + position * position), float(5 + position)
@@ -424,7 +424,7 @@ def test_sampled_decode_reports_observed_sum_errors_and_unverified_coverage():
 
 
 def test_dense_pages_require_explicit_exact_service_when_estimate_cannot_split(model):
-    from noblewoods.serving_context import decode_trajectory
+    from vlsr.serving_context import decode_trajectory
 
     model.write_text(json.dumps({**json.loads(model.read_text()), "max_position_embeddings": 300}))
     placement = [{"class": "kv_cache", "levels": ["sram", "hbm"],
@@ -444,7 +444,7 @@ def test_dense_pages_require_explicit_exact_service_when_estimate_cannot_split(m
 
 
 def test_observed_mapper_changes_keep_the_long_decode_profile_budget():
-    from noblewoods.serving_context import decode_trajectory
+    from vlsr.serving_context import decode_trajectory
 
     measured = set()
 
@@ -479,8 +479,8 @@ def test_exhaustive_validation_counts_estimator_and_total_contexts(model, tmp_pa
 
 
 def test_striped_capacity_steps_partition_a_decode_trajectory(model):
-    from noblewoods.evaluate import _allocation_extent
-    from noblewoods.serving_context import DecodeShape, context_transitions, decode_trajectory
+    from vlsr.evaluate import _allocation_extent
+    from vlsr.serving_context import DecodeShape, context_transitions, decode_trajectory
 
     prompt, count, stripe = 2, 35, 256
     shape = DecodeShape(((prompt, count),))
@@ -500,7 +500,7 @@ def test_striped_capacity_steps_partition_a_decode_trajectory(model):
 
 
 def test_windowed_stripe_uses_bytes_per_live_position(model):
-    from noblewoods.serving_context import DecodeShape, context_transitions
+    from vlsr.serving_context import DecodeShape, context_transitions
 
     shape = DecodeShape(((2, 35),))
     model.write_text(json.dumps({**json.loads(model.read_text()), "model_type": "mistral",
@@ -634,7 +634,7 @@ def test_serving_prefill_scores_supplied_queries_without_output_slo(model, tmp_p
 
 @pytest.mark.parametrize("emit_logits", [False, True])
 def test_supplied_queries_have_call_duration_without_output_slo(model, tmp_path, capsys, emit_logits):
-    from noblewoods.cli import main
+    from vlsr.cli import main
 
     config = {"hardware": SRAM_ONLY, "workload": {"model": str(model), "phase": "decode",
               "call": {"cached_prefix": 3, "query_tokens": 4, "emit_logits": emit_logits}}}

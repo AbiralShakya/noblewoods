@@ -3,10 +3,10 @@ import math
 
 import pytest
 
-from noblewoods.ir import Access, Op, Tensor
-from noblewoods.mappers.base import EvaluationError
-from noblewoods.spec import ComputeUnit
-from noblewoods.vector import expand, lower_matrix_emulation, lower_rms_norm, service, with_vector_accesses
+from vlsr.ir import Access, Op, Tensor
+from vlsr.mappers.base import EvaluationError
+from vlsr.spec import ComputeUnit
+from vlsr.vector import expand, lower_matrix_emulation, lower_rms_norm, service, with_vector_accesses
 
 
 def bank():
@@ -54,7 +54,7 @@ def test_dequantization_expands_unpack_scale_and_round():
 
 
 def test_rotary_charges_one_resident_coefficient_pair_and_two_reads_per_output():
-    from noblewoods.ir import Precision, Scenario
+    from vlsr.ir import Precision, Scenario
     from workloads.builders import build_workload
     from workloads.hf import config_from_dict
 
@@ -75,7 +75,7 @@ def test_rotary_charges_one_resident_coefficient_pair_and_two_reads_per_output()
 
 
 def test_vector_weights_can_use_a_different_storage_format_from_matrix_weights():
-    from noblewoods.ir import Precision, Scenario
+    from vlsr.ir import Precision, Scenario
     from workloads.builders import BuildOptions, build_workload
     from workloads.hf import config_from_dict
 
@@ -101,7 +101,7 @@ def test_vector_weights_can_use_a_different_storage_format_from_matrix_weights()
 def test_inferred_vector_weight_storage_is_scoped_to_characterized_designs(tmp_path):
     import json
 
-    from noblewoods.design import _source_and_scenario
+    from vlsr.design import _source_and_scenario
     from test_evaluate_helpers import toy_hw
 
     config = dict(model_type="llama", hidden_size=8, intermediate_size=12, num_attention_heads=2,
@@ -132,7 +132,7 @@ def test_integer_arithmetic_cannot_use_fp32_energies():
 
 
 def test_native_bf16_arithmetic_needs_no_storage_casts():
-    from noblewoods.backends.openroad_vector import vector_bank
+    from vlsr.backends.openroad_vector import vector_bank
 
     row, _ = vector_bank(1, 1, 3, "fp32_bf16")
     add = row["instructions"]["bf16_add"]
@@ -207,8 +207,8 @@ def test_rms_norm_stripes_one_row_and_materializes_the_partials():
 
 @pytest.mark.parametrize("limit", ("board", "thermal"))
 def test_clock_power_slows_with_the_routed_domain_and_leakage_does_not(limit):
-    from noblewoods.evaluate import evaluate
-    from noblewoods.spec import PackageSpec, ThermalSpec
+    from vlsr.evaluate import evaluate
+    from vlsr.spec import PackageSpec, ThermalSpec
     from test_evaluate_helpers import toy_hw, wl_of
 
     unit = replace(bank(), clock_pj_per_cycle=2, leakage_w=0.001)
@@ -235,9 +235,9 @@ def test_bank_service_charges_partial_issue_windows_and_result_latency():
 
 
 def test_routed_bank_choices_and_shared_clock_cost(monkeypatch):
-    from noblewoods.backends import openroad_vector
-    from noblewoods.logic import logic_profile
-    from noblewoods.vector_recipes import RECIPE_COUNTS
+    from vlsr.backends import openroad_vector
+    from vlsr.logic import logic_profile
+    from vlsr.vector_recipes import RECIPE_COUNTS
 
     matrix_limit = logic_profile("banked_45nm", array_count=1)["vector"]["matrix_clock_limit_ghz"]
     opcodes = {"fma"} | {opcode for counts in RECIPE_COUNTS.values() for opcode in counts}

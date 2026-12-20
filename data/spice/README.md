@@ -19,6 +19,6 @@ measurement inputs.
 The ngspice 42 FreePDK45 VTL calibration is preserved in
 `archive/45nm_freepdk45_vtl-ngspice42.calibration.yaml` for reproducing
 that characterization. Use the installed binary selected by
-`NOBLEWOODS_NGSPICE` and one simulator thread to reproduce the fit.
+`VLSR_NGSPICE` and one simulator thread to reproduce the fit.
 The paired runs disabled executable initialization files with ngspice
 `-n`.

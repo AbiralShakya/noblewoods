@@ -7,12 +7,12 @@ import json
 import pytest
 import yaml
 
-from noblewoods.design import evaluate_config, inspect_config
-from noblewoods.evaluate import evaluate, sensitivity
-from noblewoods.hardware_provenance import evidence_for
-from noblewoods.ir import Access, Op, Tensor, Workload
-from noblewoods.run import load_hw, run, save_workload
-from noblewoods.spec import hardware_from_dict, load_hardware
+from vlsr.design import evaluate_config, inspect_config
+from vlsr.evaluate import evaluate, sensitivity
+from vlsr.hardware_provenance import evidence_for
+from vlsr.ir import Access, Op, Tensor, Workload
+from vlsr.run import load_hw, run, save_workload
+from vlsr.spec import hardware_from_dict, load_hardware
 
 
 ASSUMPTION = "Independent ports and issue rates for a hypothetical installation."
@@ -21,7 +21,7 @@ CITATION = {"document": "Hardware specifications", "location": "Table 3"}
 
 def declaration():
     return {
-        "format": "noblewoods.rates/1", "name": "Two ports",
+        "format": "vlsr.rates/1", "name": "Two ports",
         "limitations": ["Nominal service of the stated installation."],
         "source": CITATION,
         "compute": [{"name": "lanes", "kind": "vector", "vector_ops_per_s": {"add": "32Gop/s"},
@@ -94,7 +94,7 @@ def test_conservation(order, directions, route, shared, form):
         assert sum(floor[key + ":" + side]["required_work"] for side, volume in (
             ("read", read), ("write", write)) if volume) == total
     assert report.step_time_s >= report.physical_floor["seconds"]
-    from noblewoods.serving_transport import BufferCopy, price_resident_copy
+    from vlsr.serving_transport import BufferCopy, price_resident_copy
 
     copy = BufferCopy("data", max(read, write), 1, 1)
     copied = price_resident_copy(hardware_from_dict(hw), report, [copy], writes=bool(write), label="transfer")
@@ -108,7 +108,7 @@ def test_conservation(order, directions, route, shared, form):
 @pytest.mark.parametrize(("canonical", "extension", "overlay"), list(product(
     (False, True), ("yaml", "json"), (False, True))))
 def test_one_compile_path(tmp_path, canonical, extension, overlay):
-    from noblewoods.serving import _parse_pools
+    from vlsr.serving import _parse_pools
 
     hw = declaration()
     hw["compute"][0].pop("leakage_w")
@@ -259,7 +259,7 @@ def test_names_and_evidence_round_trip(name, evidence_kind):
 
 
 def test_installed_cost_overlay_and_package_count(tmp_path, capsys):
-    from noblewoods.cli import main
+    from vlsr.cli import main
 
     hw = declaration()
     hw["system"] = {"chips": 4}

@@ -5,15 +5,15 @@ from io import StringIO
 import pytest
 import yaml
 
-from noblewoods.cli import _print_power_coverage
-from noblewoods.design import _hardware, _installed_power_coverage, _load_design_hardware
-from noblewoods.evaluate import evaluate
-from noblewoods.ir import Op, Workload
-from noblewoods.presets import HW_DIR, resolve_hardware_path
-from noblewoods.serving import _service_latency
-from noblewoods.spec import hardware_from_dict, load_hardware
-from noblewoods.hardware_coverage import coverage
-from noblewoods.unpublished import LINK_DIE_FRACTION, unavailable
+from vlsr.cli import _print_power_coverage
+from vlsr.design import _hardware, _installed_power_coverage, _load_design_hardware
+from vlsr.evaluate import evaluate
+from vlsr.ir import Op, Workload
+from vlsr.presets import HW_DIR, resolve_hardware_path
+from vlsr.serving import _service_latency
+from vlsr.spec import hardware_from_dict, load_hardware
+from vlsr.hardware_coverage import coverage
+from vlsr.unpublished import LINK_DIE_FRACTION, unavailable
 
 
 def test_installed_power_disclosures_match_console_and_json(tmp_path):

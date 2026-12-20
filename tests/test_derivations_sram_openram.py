@@ -1,4 +1,4 @@
-"""noblewoods/derivations/sram_openram.py: SRAM leakage structure, bank conflicts, published JSON.
+"""vlsr/derivations/sram_openram.py: SRAM leakage structure, bank conflicts, published JSON.
 
 Fast and pure python: reads data/derivations/sram_openram{,_spice}.json and data/openram/freepdk45.json;
 no ngspice or OpenRAM run."""
@@ -11,10 +11,10 @@ import math
 
 import pytest
 
-from noblewoods.derivations import sram_openram as so
+from vlsr.derivations import sram_openram as so
 
 pytestmark = pytest.mark.skipif(not so.JSON_PATH.exists() or not so.SPICE_PATH.exists(),
-                                reason="run python -m noblewoods.derivations.sram_openram spice / publish")
+                                reason="run python -m vlsr.derivations.sram_openram spice / publish")
 
 
 @pytest.fixture(scope="module")
@@ -148,7 +148,7 @@ def test_per_cell_model_cross_checks_the_backend_leakage(pub):
     leakage of the control logic, delay chain and flops (the backend's fit has 23.5 uW per macro), and its
     temperature rise is the cell's (x1.51 from 25 to 50 C) where the full macro measured x1.295 (periphery
     leakage rises less with temperature)."""
-    from noblewoods.backends import openram as orb
+    from vlsr.backends import openram as orb
 
     sp = so.prepared_spice()
     for words, bits in ((256, 32), (512, 32), (256, 64), (512, 64)):

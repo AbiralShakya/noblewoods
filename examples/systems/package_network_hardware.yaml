@@ -1,4 +1,4 @@
-format: noblewoods.fabric/1
+format: vlsr.fabric/1
 name: sram_package_network
 classification: exploratory
 source: "Exploratory SRAM accelerator packages with two direct network levels and an oversubscribed two-leaf, one-spine fabric. Al-Fares et al. Section 3 motivates the separation of edge and aggregation roles. https://cseweb.ucsd.edu/~vahdat/papers/sigcomm08.pdf"

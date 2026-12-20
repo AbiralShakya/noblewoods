@@ -3,7 +3,7 @@ from hashlib import sha256
 
 import pytest
 
-from noblewoods.dram_characterize import characterize, characterize_burst, main
+from vlsr.dram_characterize import characterize, characterize_burst, main
 
 
 def _capture():

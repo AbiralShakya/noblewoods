@@ -1,10 +1,10 @@
 import json
 from dataclasses import replace
 
-from noblewoods.cli import main
-from noblewoods.ir import Access, Op, Tensor, Workload
-from noblewoods.mappers.base import declared_traffic
-from noblewoods.run import load_hw, save_workload
+from vlsr.cli import main
+from vlsr.ir import Access, Op, Tensor, Workload
+from vlsr.mappers.base import declared_traffic
+from vlsr.run import load_hw, save_workload
 
 SCOPE = "TPU v6e TensorCore 2,048-byte embedding reads: controller-side request granule"
 

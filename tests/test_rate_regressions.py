@@ -8,12 +8,12 @@ from pathlib import Path
 import pytest
 import yaml
 
-from noblewoods.cli import main
-from noblewoods.design import evaluate_config, inspect_config
-from noblewoods.ir import Access, Op, Tensor, Workload
-from noblewoods.run import load_hw, save_workload
-from noblewoods.serving_thermal import ASSUMED_BOUNDARY
-from noblewoods.spec import hardware_from_dict
+from vlsr.cli import main
+from vlsr.design import evaluate_config, inspect_config
+from vlsr.ir import Access, Op, Tensor, Workload
+from vlsr.run import load_hw, save_workload
+from vlsr.serving_thermal import ASSUMED_BOUNDARY
+from vlsr.spec import hardware_from_dict
 from test_rate_hardware import _bare, _rates
 
 
@@ -510,7 +510,7 @@ def test_layered_evidence_rebinds_mixed_overrides_and_document_paths(tmp_path):
         load_hw(path, patch=patch)
     hw = load_hw(path, overrides={"logic.compute.products.operand_ingress_bytes_per_s": "8GB/s"})
     assert hw.unit("products").operand_ingress_bytes_per_s == 8e9
-    from noblewoods.hardware_provenance import evidence_for
+    from vlsr.hardware_provenance import evidence_for
 
     entry = evidence_for(hw)["fields"]["compute.products.operand_ingress_bytes_per_s"]
     assert entry["reason"].startswith("Explicit perturbation")
@@ -554,7 +554,7 @@ def test_published_and_derived_inputs_are_attributed():
     assert evidence["memory.smem.bandwidth"]["kind"] == "derived"
     assert evidence["compute.tensor_core.freq_ghz"]["kind"] == "published"
     assert "datasheet" in evidence["package.board_power_rating_w"]["source"]
-    from noblewoods.design import reference_catalog
+    from vlsr.design import reference_catalog
 
     catalog = reference_catalog()["input_evidence"]["fields"]
     assert catalog["logic.banked_45nm.rows"]["kind"] == "asserted"
@@ -819,8 +819,8 @@ def test_zero_energy_density_and_token_metrics_are_finite_json(tmp_path, capsys,
     assert thermal["allowed_power_scale_reason"] == "no power-limited component"
     assert "Thermal power scale unbounded at nominal service: no power-limited component" in capsys.readouterr().out
     if tokens:
-        from noblewoods.evaluate import sensitivity
-        from noblewoods.run import workload_from_dict
+        from vlsr.evaluate import sensitivity
+        from vlsr.run import workload_from_dict
 
         parameter = "compute.lanes.freq_ghz"
         elasticity = sensitivity(hardware_from_dict(hw), workload_from_dict(workload), params=[parameter])
@@ -948,10 +948,10 @@ def test_staged_read_write_reconciles_each_boundary(tmp_path):
 
 
 def test_all_bare_presets_load_through_file_name_and_design():
-    from noblewoods.design import _rate_paths
-    from noblewoods.mappers.base import EvaluationError, level_bandwidth, level_capacity
-    from noblewoods.spec import load_hardware
-    from noblewoods.unpublished import LABEL, unavailable
+    from vlsr.design import _rate_paths
+    from vlsr.mappers.base import EvaluationError, level_bandwidth, level_capacity
+    from vlsr.spec import load_hardware
+    from vlsr.unpublished import LABEL, unavailable
 
     for name, file in _rate_paths().items():
         old = load_hardware(file)
@@ -976,8 +976,8 @@ def test_all_bare_presets_load_through_file_name_and_design():
 
 
 def test_all_real_preset_overrides_rebind_evidence():
-    from noblewoods.backends import presets_real
-    from noblewoods.hardware_provenance import evidence_for
+    from vlsr.backends import presets_real
+    from vlsr.hardware_provenance import evidence_for
 
     reason = "Fixture access-energy coefficient and rank inventory."
     for name in presets_real.list_presets():

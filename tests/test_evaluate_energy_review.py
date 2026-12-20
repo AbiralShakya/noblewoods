@@ -13,8 +13,8 @@ for p in (ROOT, ROOT / "tests"):
 
 from test_evaluate_helpers import gemm, h100_test_hw, toy_hw, wl_of  # noqa: E402
 
-from noblewoods.evaluate import evaluate, sensitivity, set_path, sourced_params  # noqa: E402
-from noblewoods.presets import load_preset  # noqa: E402
+from vlsr.evaluate import evaluate, sensitivity, set_path, sourced_params  # noqa: E402
+from vlsr.presets import load_preset  # noqa: E402
 
 KW = dict(backends={"thermal": "w_per_mm2"}, mapper="analytic")
 
@@ -59,12 +59,12 @@ class TestF5DeviceDrivenLink(unittest.TestCase):
     Default drives_link false: the full link (the SRAM's energy stops at its port)."""
 
     def test_derived_hbm_phy_share_and_effect(self):
-        from noblewoods.evaluate import read_host_share
+        from vlsr.evaluate import read_host_share
         from dataclasses import replace
 
         from silicon.links import characterize_link
 
-        from noblewoods.run import load_hw
+        from vlsr.run import load_hw
 
         # The shipped stack prices its attachment from the clocked DQ coupon, which bypasses the link's
         # receiver share. Remove the coupon so the derived link below prices the attachment.
@@ -149,7 +149,7 @@ class TestF8ComposeEqualsSequential(unittest.TestCase):
     def test_every_order_of_four_patches(self):
         import itertools
 
-        from noblewoods.run import _merge, compose_patches
+        from vlsr.run import _merge, compose_patches
         preset = {"memory": [{"name": "sram", "bw": 1, "leakage_w": 2},
                              {"name": "dram", "bw": 2, "leakage_w": 5, "link": "phy"}],
                   "package": {"area": 10, "static_power_w": 3}, "meta": {"a": 1, "b": {"c": 2}}}
@@ -173,7 +173,7 @@ class TestF10InterconnectLaneLeakage(unittest.TestCase):
 
         from test_evaluate_helpers import TOY
 
-        from noblewoods.spec import hardware_from_dict
+        from vlsr.spec import hardware_from_dict
         d = copy.deepcopy(TOY)
         d["compute"] = [dict(c, leakage_w=1.0) for c in d["compute"]]
         d["memory"] = [dict(m, leakage_w=0.5) for m in d["memory"]]
@@ -195,14 +195,14 @@ class TestF10InterconnectLaneLeakage(unittest.TestCase):
 
 class TestDerivedLinkActivity(unittest.TestCase):
     """options link_activity: derived (or a JSON path) in run_point: each tensor's measured bit-toggle
-    activity by class and format (noblewoods/derivations/link_activity.py) replaces the link's
+    activity by class and format (vlsr/derivations/link_activity.py) replaces the link's
     characterized one on split (derived) links. Default: the link's characterized activity."""
 
     def test_derived_activity_reaches_the_links(self):
         from test_evaluate_helpers import tiny_decoder
 
-        from noblewoods.derivations import link_activity as la
-        from noblewoods.run import run_point
+        from vlsr.derivations import link_activity as la
+        from vlsr.run import run_point
         hw, wl = load_preset("fabric_hbm"), tiny_decoder(layers=1)
         opts = {"mapper": "analytic", "backends": {"thermal": "w_per_mm2"}}
         opts["pin"] = {"cls:kv_cache": "hbm"}

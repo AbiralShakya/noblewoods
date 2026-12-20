@@ -1,14 +1,14 @@
-# HotSpot thermal backend (`noblewoods/backends/hotspot.py`)
+# HotSpot thermal backend (`vlsr/backends/hotspot.py`)
 
-`noblewoods design` checks steady-state junction temperatures with HotSpot 7 on physical
+`vlsr design` checks steady-state junction temperatures with HotSpot 7 on physical
 package declarations. HotSpot takes the per-chip energy ledger and the evaluated stage
 interval. The generated package retains the installed die and memory instances, rank count,
 and declared floorplan coordinates and orientations. Without a floorplan, it places blocks
 by area, bonds vertical devices over their hosts, and puts lateral memory beside its host.
 
-Run `noblewoods design examples/design/causal_attention.yaml` for a small case, or use
+Run `vlsr design examples/design/causal_attention.yaml` for a small case, or use
 `examples/design/hbm_floorplan_decode.yaml` to exercise package-frame placement. The solver
-requires the patched executable from `third_party/hotspot/install.sh`. `NOBLEWOODS_HOTSPOT`
+requires the patched executable from `third_party/hotspot/install.sh`. `VLSR_HOTSPOT`
 can point to the executable in another installation.
 
 The report gives the spatial peak and mean for each junction layer and die, the hotspot
@@ -95,7 +95,7 @@ compiler, platform, date, command).
 
 `data/hotspot/install_check.json` records a reproducibility check of the build used
 for the archived thermal examples. The backend finds the binary through
-`$NOBLEWOODS_HOTSPOT` or `third_party/hotspot/install/bin/hotspot` and refuses a binary
+`$VLSR_HOTSPOT` or `third_party/hotspot/install/bin/hotspot` and refuses a binary
 whose sha256 is not in the manifest, or the unpatched one.
 
 The manifest is `hotspot.json` one level above the binary's `bin/` folder. It must record
@@ -104,7 +104,7 @@ The manifest is `hotspot.json` one level above the binary's `bin/` folder. It mu
 `binaries.hotspot.sha256` and `binaries.hotspot.patched` (`true`). An install that lacks
 any of these fields, such as one written by an older script without `tag`, is refused with
 a message naming the missing fields; rerun `third_party/hotspot/install.sh [PREFIX]` and
-set `NOBLEWOODS_HOTSPOT` to `PREFIX/bin/hotspot`.
+set `VLSR_HOTSPOT` to `PREFIX/bin/hotspot`.
 
 The installer applies these patches in order.
 
@@ -212,7 +212,7 @@ python physical/hotspot/generate.py physical/hotspot/stacks/tile45_3d_sram_on_to
 ## API (how the evaluator should call it)
 
 ```python
-from noblewoods.backends import hotspot as hs
+from vlsr.backends import hotspot as hs
 
 stack = hs.load_stack("physical/hotspot/stacks/tile45_3d_sram_on_top.yaml",
                       hs.with_cooler("air_hotspot_ref"))           # or stack_from_dict(d)
@@ -299,7 +299,7 @@ named boundary and a declared floorplan can be used together. Layer and die name
 validated before the solver starts.
 
 The generated stack uses the declared junction limits or the modeling boundary in
-`noblewoods/presets/fabric/thermal.yaml`. The same geometry and limit validation is
+`vlsr/presets/fabric/thermal.yaml`. The same geometry and limit validation is
 available without running the solver through `HotSpotThermal.validate_stack`.
 With aggregate package idle power, `package.static_on_die_fraction` identifies
 the portion dissipated by the logic die. Under
@@ -362,7 +362,7 @@ coordinate.
 HotSpot executes each subprocess in a fresh directory and reports hashes of the exact rendered
 inputs, the binary, and its patches. The process-local cache reuses grids for identical
 inputs, binary and solver options after the grid shape and temperatures pass validation.
-Setting `NOBLEWOODS_HOTSPOT_CACHE` to a directory also stores those grids on disk under the
+Setting `VLSR_HOTSPOT_CACHE` to a directory also stores those grids on disk under the
 same key, shared between processes. A stored grid is validated again before reuse, and an
 unreadable or invalid entry is solved again.
 
@@ -381,7 +381,7 @@ a long leakage iteration ends with a field for every key. Only exact solves are 
 assessments, through the grid and disk caches above. Such results carry
 `source.method` and `source.superposition` (anchor power, probe watts and the input hashes of
 every field used). Independent unit-power solves run concurrently, up to
-`NOBLEWOODS_HOTSPOT_JOBS` processes (default: at most 4 usable cores). Transient and
+`VLSR_HOTSPOT_JOBS` processes (default: at most 4 usable cores). Transient and
 conductivity-coupled solves always run exactly. The qualification budget is charged one projected
 exact solve of the request's mesh before each request, however it is answered (exact solve,
 grid cache, disk cache or fields), so caching never changes where a budget runs out.
@@ -450,8 +450,8 @@ the repository root.
 
 ```sh
 third_party/hotspot/install.sh
-NOBLEWOODS_HOTSPOT="$PWD/third_party/hotspot/install/bin/hotspot" \
-  noblewoods design examples/design/hbm_transient.yaml --json-out thermal.json
+VLSR_HOTSPOT="$PWD/third_party/hotspot/install/bin/hotspot" \
+  vlsr design examples/design/hbm_transient.yaml --json-out thermal.json
 ```
 
 This example models a hypothetical silicon-interposer package with placed arrays and SRAM,

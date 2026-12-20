@@ -1,5 +1,5 @@
 # On-die power grid of one supply net (VDD; VSS mirrors it) and the power-pad footprints used by the
-# static IR derivation (silicon.links power delivery section, noblewoods.derivations.pdn).
+# static IR derivation (silicon.links power delivery section, vlsr.derivations.pdn).
 name: nangate45_orfs_m1_m4_m7
 tech: 45nm
 # Engineering applicability screen for the nominal-current approximation.

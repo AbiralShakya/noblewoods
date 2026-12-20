@@ -2,7 +2,7 @@
 indexer scores) are stated, at the CUDA guide's compute-capability 8.0 throughputs."""
 import json
 
-from noblewoods.cli import main
+from vlsr.cli import main
 
 
 def _fields(tmp_path):

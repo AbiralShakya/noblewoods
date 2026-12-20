@@ -27,7 +27,7 @@ def _config(model, batch, context_policy):
 
 def _with_host_tail(monkeypatch):
     """Hold the route for a further host tail after each real call's response completes."""
-    from noblewoods import serving_routed
+    from vlsr import serving_routed
 
     evaluate = serving_routed.evaluate_routed_pipeline
 
@@ -46,7 +46,7 @@ def _with_host_tail(monkeypatch):
 @pytest.mark.parametrize("context_policy", ["final", "growing"])
 def test_routed_first_output_excludes_the_host_tail_that_later_outputs_pay(model, monkeypatch, batch,
                                                                             context_policy):
-    from noblewoods.design import evaluate_config
+    from vlsr.design import evaluate_config
 
     data = _config(model, batch, context_policy)
     base = evaluate_config(data)
@@ -66,7 +66,7 @@ def test_routed_first_output_excludes_the_host_tail_that_later_outputs_pay(model
 
 
 def test_routed_cohorts_screen_first_response_separately_from_interval(model, monkeypatch):
-    from noblewoods.design import evaluate_config
+    from vlsr.design import evaluate_config
 
     data = _config(model, 2, "growing")
     del data["stages"][0]["workload"]["context"]

@@ -1,8 +1,8 @@
 """Check the published MXM formats on the analytic partial-sum path."""
 
-from noblewoods.backends import presets_real
-from noblewoods.ir import Access, FORMAT_BITS, Op, Tensor
-from noblewoods.mappers.builtin import AnalyticMapper
+from vlsr.backends import presets_real
+from vlsr.ir import Access, FORMAT_BITS, Op, Tensor
+from vlsr.mappers.builtin import AnalyticMapper
 
 
 def test_groq_mxm_accumulator_formats_size_partial_sum_traffic():

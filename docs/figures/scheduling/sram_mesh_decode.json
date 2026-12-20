@@ -1,5 +1,5 @@
 {
- "schema": "noblewoods.timeline/1",
+ "schema": "vlsr.timeline/1",
  "config": "examples/design/sram_mesh_decode.yaml",
  "hardware": "groq_like",
  "kernel_timelines": [

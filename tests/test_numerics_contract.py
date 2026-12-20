@@ -1,6 +1,6 @@
 """The numerics contract on the final design (no evaluation: pure rule checks on embedded measured facts)."""
-from noblewoods import numerics_contract as C
-from noblewoods import numerics_rules as R
+from vlsr import numerics_contract as C
+from vlsr import numerics_rules as R
 
 
 def _design(**kw):

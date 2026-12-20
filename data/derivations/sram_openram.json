@@ -21,7 +21,7 @@
   }
  },
  "what": "FreePDK45/OpenRAM-derived values for the tile presets' sram and acc levels: leakage from a structural model (cells x ngspice cell leakage + per-column/per-row/fixed periphery from block-split full-macro DC operating points), the energy calibration re-derived with DC leakage, OpenRAM area, and a bank-conflict model for random_access_efficiency",
- "code": "noblewoods/derivations/sram_openram.py",
+ "code": "vlsr/derivations/sram_openram.py",
  "cell": {
   "temps_c": [
    25,
@@ -984,9 +984,9 @@
    "sha256": "c67c357768a7b316f2b4ceb85893cafae01a20f61cab401b22f26c37fb9ca631"
   },
   "presets": {
-   "noblewoods/presets/hw/tile_45nm_2d.yaml": "b74155a0ac3d79877e82cca12a785fd1af00d2dac2b92ea876e925905889f6d2",
-   "noblewoods/presets/hw/tile_45nm_25d.yaml": "02fd8239d997f24bb36c478147702cd073ddedeb99181f7e09feca30d7b0e009",
-   "noblewoods/presets/hw/tile_45nm_3d_hb4um.yaml": "eb0fc3ff9eef663b6f400194659f75f34753a5069286a252a5ddaff207c24534"
+   "vlsr/presets/hw/tile_45nm_2d.yaml": "b74155a0ac3d79877e82cca12a785fd1af00d2dac2b92ea876e925905889f6d2",
+   "vlsr/presets/hw/tile_45nm_25d.yaml": "02fd8239d997f24bb36c478147702cd073ddedeb99181f7e09feca30d7b0e009",
+   "vlsr/presets/hw/tile_45nm_3d_hb4um.yaml": "eb0fc3ff9eef663b6f400194659f75f34753a5069286a252a5ddaff207c24534"
   },
   "hotspot_rows": {
    "path": "data/hotspot/preset_stacks.json",

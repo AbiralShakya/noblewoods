@@ -1,8 +1,8 @@
 {
  "what": "DRAM bandwidth efficiencies vs access pattern, HBM idle power, SeDRAM stand-ins (derived + validated)",
  "code": [
-  "noblewoods/derivations/dram_efficiency.py",
-  "noblewoods/backends/ramulator.py"
+  "vlsr/derivations/dram_efficiency.py",
+  "vlsr/backends/ramulator.py"
  ],
  "recommended_variant": {
   "hbm": "measured",
@@ -349,7 +349,7 @@
      "evaluated_at_rf": 1.0,
      "measured": 0.94175,
      "use": true,
-     "source": "noblewoods/backends/ramulator_data/h200_hbm3e_measured.json units[].read_GBps (mean of 3 GPUs) / 4.8 TB/s",
+     "source": "vlsr/backends/ramulator_data/h200_hbm3e_measured.json units[].read_GBps (mean of 3 GPUs) / 4.8 TB/s",
      "raw": 0.993422,
      "anchored": 0.94175,
      "anchored_in_sample": true,
@@ -366,7 +366,7 @@
      "evaluated_at_rf": 0.5,
      "measured": 0.828646,
      "use": true,
-     "source": "noblewoods/backends/ramulator_data/h200_hbm3e_measured.json unit1_other_kernels.copy_rand / 4.8 TB/s",
+     "source": "vlsr/backends/ramulator_data/h200_hbm3e_measured.json unit1_other_kernels.copy_rand / 4.8 TB/s",
      "raw": 0.743104,
      "anchored": 0.828646,
      "anchored_in_sample": true,
@@ -383,7 +383,7 @@
      "evaluated_at_rf": 0.0,
      "measured": 0.901563,
      "use": true,
-     "source": "noblewoods/backends/ramulator_data/h200_hbm3e_measured.json unit1_other_kernels.write_const_00 / 4.8 TB/s",
+     "source": "vlsr/backends/ramulator_data/h200_hbm3e_measured.json unit1_other_kernels.write_const_00 / 4.8 TB/s",
      "raw": null,
      "anchored": null,
      "anchored_in_sample": true,
@@ -1304,31 +1304,31 @@
  },
  "provenance": {
   "tables": {
-   "noblewoods/backends/ramulator_data/ddr5.json": "a52b5284e6d73e92c0642971ac0dffd39c99c2eff601d0553f78efe34def8df6",
-   "noblewoods/backends/ramulator_data/h200_hbm3e_measured.json": "07da1661d321bd7ddf61d26c05360a5c6f93936bedf9b29cd0a251376948651b",
-   "noblewoods/backends/ramulator_data/hbm2.json": "1ecf85d61876ee8d967393e005bdf674aa26f86bb0b86952b74af3505323df91",
-   "noblewoods/backends/ramulator_data/hbm2e.json": "6a303f27352ef76761e198cf119ac5fc4d7c1c3fedd6b64ae05cfeebb6ff3d14",
-   "noblewoods/backends/ramulator_data/hbm3.json": "c4252ca515b04ecb01adb6bacc152f6a11dea2a286f592237b9c0324c548191a",
-   "noblewoods/backends/ramulator_data/lpddr5.json": "93eec1276ef3b831f1dc63021a243980489cee70e336cc071553ac883f909d33",
-   "noblewoods/backends/ramulator_data/lpddr5x.json": "5520ac9b0c9a6231351122f2613261df0eb39319ca7d1448408a2b037ae70805",
-   "noblewoods/backends/ramulator_data/sensitivity/ddr5_allbank.json": "60cd00c5cb0ed2dbca5bee8e688cbbdf9591fb5748ca8cad8129d7314671468d",
-   "noblewoods/backends/ramulator_data/sensitivity/ddr5_buf32.json": "c941c6bb9afb5782de1331038957e0ba10324dd37afe0811922690fdfcdffbc9",
-   "noblewoods/backends/ramulator_data/sensitivity/ddr5_rho0p063.json": "74eb44f5f69ad07209f7ce85dc9172f60bf379ed7e616d9695d690162462868f",
-   "noblewoods/backends/ramulator_data/sensitivity/ddr5_robaracoch.json": "0ec33d750f929d14be7be00d4c3c1eba7a384dce27fa94b7cadcbdd226381c1a",
-   "noblewoods/backends/ramulator_data/sensitivity/ddr5_tooldefault.json": "ee47ca35a92f9e6685b1f7b603815925f24625888fc8424858a8d69be9c0efa0",
-   "noblewoods/backends/ramulator_data/sensitivity/hbm3_allbank.json": "b74fc068c21d6943f0b74997c59fdfafa28732663d5a3f16326e41a499de9b79",
-   "noblewoods/backends/ramulator_data/sensitivity/hbm3_buf32.json": "cef99410f300e0728271965d74c91ed953ff144138dcfdfd3238bfc2b066815e",
-   "noblewoods/backends/ramulator_data/sensitivity/hbm3_ch4.json": "cde55a1b6c67b240856f74ebcc29fd2743c350a727098416e02b8004f226745d",
-   "noblewoods/backends/ramulator_data/sensitivity/hbm3_robaracoch.json": "94d96eaacc99f1ff6f1562bec686f7058b350a5059d863b61f8d00fb21bad956",
-   "noblewoods/backends/ramulator_data/sensitivity/hbm3_tooldefault.json": "015d13b1e305ea58159ff128e764c2aa78253263e3354a604ea82c49e86f7c4c",
-   "noblewoods/backends/ramulator_data/sensitivity/lpddr5x_allbank.json": "4916fd6e7a2f12a5343430d40e1c60f4fb2aad8a0ecfe459de5c4a536517d9a3",
-   "noblewoods/backends/ramulator_data/sensitivity/lpddr5x_buf32.json": "0cb9ba0510fd0daf3d870de3424619e070f5753616b105e7fe70afc1495ffa58",
-   "noblewoods/backends/ramulator_data/sensitivity/lpddr5x_robaracoch.json": "9579add5c7079a2a256e5b3a41971cd5ae08f8cb29015d33c62a33985a65892b",
-   "noblewoods/backends/ramulator_data/sensitivity/lpddr5x_tooldefault.json": "962b2c4ad0af1ba369b50ca7260fdf550c8460b98ccf988bccabadbb8b1922f4"
+   "vlsr/backends/ramulator_data/ddr5.json": "a52b5284e6d73e92c0642971ac0dffd39c99c2eff601d0553f78efe34def8df6",
+   "vlsr/backends/ramulator_data/h200_hbm3e_measured.json": "07da1661d321bd7ddf61d26c05360a5c6f93936bedf9b29cd0a251376948651b",
+   "vlsr/backends/ramulator_data/hbm2.json": "1ecf85d61876ee8d967393e005bdf674aa26f86bb0b86952b74af3505323df91",
+   "vlsr/backends/ramulator_data/hbm2e.json": "6a303f27352ef76761e198cf119ac5fc4d7c1c3fedd6b64ae05cfeebb6ff3d14",
+   "vlsr/backends/ramulator_data/hbm3.json": "c4252ca515b04ecb01adb6bacc152f6a11dea2a286f592237b9c0324c548191a",
+   "vlsr/backends/ramulator_data/lpddr5.json": "93eec1276ef3b831f1dc63021a243980489cee70e336cc071553ac883f909d33",
+   "vlsr/backends/ramulator_data/lpddr5x.json": "5520ac9b0c9a6231351122f2613261df0eb39319ca7d1448408a2b037ae70805",
+   "vlsr/backends/ramulator_data/sensitivity/ddr5_allbank.json": "60cd00c5cb0ed2dbca5bee8e688cbbdf9591fb5748ca8cad8129d7314671468d",
+   "vlsr/backends/ramulator_data/sensitivity/ddr5_buf32.json": "c941c6bb9afb5782de1331038957e0ba10324dd37afe0811922690fdfcdffbc9",
+   "vlsr/backends/ramulator_data/sensitivity/ddr5_rho0p063.json": "74eb44f5f69ad07209f7ce85dc9172f60bf379ed7e616d9695d690162462868f",
+   "vlsr/backends/ramulator_data/sensitivity/ddr5_robaracoch.json": "0ec33d750f929d14be7be00d4c3c1eba7a384dce27fa94b7cadcbdd226381c1a",
+   "vlsr/backends/ramulator_data/sensitivity/ddr5_tooldefault.json": "ee47ca35a92f9e6685b1f7b603815925f24625888fc8424858a8d69be9c0efa0",
+   "vlsr/backends/ramulator_data/sensitivity/hbm3_allbank.json": "b74fc068c21d6943f0b74997c59fdfafa28732663d5a3f16326e41a499de9b79",
+   "vlsr/backends/ramulator_data/sensitivity/hbm3_buf32.json": "cef99410f300e0728271965d74c91ed953ff144138dcfdfd3238bfc2b066815e",
+   "vlsr/backends/ramulator_data/sensitivity/hbm3_ch4.json": "cde55a1b6c67b240856f74ebcc29fd2743c350a727098416e02b8004f226745d",
+   "vlsr/backends/ramulator_data/sensitivity/hbm3_robaracoch.json": "94d96eaacc99f1ff6f1562bec686f7058b350a5059d863b61f8d00fb21bad956",
+   "vlsr/backends/ramulator_data/sensitivity/hbm3_tooldefault.json": "015d13b1e305ea58159ff128e764c2aa78253263e3354a604ea82c49e86f7c4c",
+   "vlsr/backends/ramulator_data/sensitivity/lpddr5x_allbank.json": "4916fd6e7a2f12a5343430d40e1c60f4fb2aad8a0ecfe459de5c4a536517d9a3",
+   "vlsr/backends/ramulator_data/sensitivity/lpddr5x_buf32.json": "0cb9ba0510fd0daf3d870de3424619e070f5753616b105e7fe70afc1495ffa58",
+   "vlsr/backends/ramulator_data/sensitivity/lpddr5x_robaracoch.json": "9579add5c7079a2a256e5b3a41971cd5ae08f8cb29015d33c62a33985a65892b",
+   "vlsr/backends/ramulator_data/sensitivity/lpddr5x_tooldefault.json": "962b2c4ad0af1ba369b50ca7260fdf550c8460b98ccf988bccabadbb8b1922f4"
   },
   "inputs": {
    "data/derivations/dram_measured_bandwidth.yaml": "279fde75a67db802ddae1e229488bb84e88a02f255a9475a2a645c9cdcccb2b6",
-   "noblewoods/presets/memory/ramulator_published.yaml": "10366bbb9c02cf486e78438efb4e9e8db846a3fd1c93c1dd4f53d2f083100f87"
+   "vlsr/presets/memory/ramulator_published.yaml": "10366bbb9c02cf486e78438efb4e9e8db846a3fd1c93c1dd4f53d2f083100f87"
   }
  }
 }

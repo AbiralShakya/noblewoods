@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from noblewoods.pipeline_schedule import Visit, schedule_pipeline
-from noblewoods.timeline import design_timeline, kernel_timeline, pipeline_timeline
+from vlsr.pipeline_schedule import Visit, schedule_pipeline
+from vlsr.timeline import design_timeline, kernel_timeline, pipeline_timeline
 
 ROOT = Path(__file__).resolve().parents[1]
 OVERLAP = {"overlap": {"model": "kernel time = max(compute, each level, each link) (evaluator overlap option)"}}
@@ -81,7 +81,7 @@ def test_pipeline_lanes_reproduce_the_scheduler_totals():
 
 
 def test_design_export_rebuilds_every_kernel_of_an_example():
-    from noblewoods.design import evaluate_config
+    from vlsr.design import evaluate_config
 
     design = json.loads(json.dumps(evaluate_config(ROOT / "examples" / "design" / "marginal_switch.yaml",
                                                    detail=True), default=str))

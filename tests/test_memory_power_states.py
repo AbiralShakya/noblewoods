@@ -1,6 +1,6 @@
-"""Unit tests of opt-in DRAM power-down / self-refresh states (noblewoods.memory_power_states)."""
+"""Unit tests of opt-in DRAM power-down / self-refresh states (vlsr.memory_power_states)."""
 import pytest
-from noblewoods import memory_power_states as M
+from vlsr import memory_power_states as M
 
 CFG = M.parse({"level": "hbm", "refresh_w_share": 0.1, "source": "t", "states": [
     {"name": "pd", "power_ratio": 0.5, "entry_s": 1e-9, "exit_s": 1e-9, "refresh": "kept"},

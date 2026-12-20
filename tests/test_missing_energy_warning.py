@@ -1,6 +1,6 @@
 """The evaluator's warning for operations without an energy input."""
 
-from noblewoods.evaluate import missing_energy_warning
+from vlsr.evaluate import missing_energy_warning
 
 
 def test_no_missing_energy_gives_no_warning():

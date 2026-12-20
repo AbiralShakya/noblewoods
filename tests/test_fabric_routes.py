@@ -4,8 +4,8 @@ from math import floor, sqrt
 
 import pytest
 
-from noblewoods.fabric_routes import controller_route
-from noblewoods.spec import _link_from_dict
+from vlsr.fabric_routes import controller_route
+from vlsr.spec import _link_from_dict
 
 
 def test_longer_route_increases_transfer_cost_and_can_limit_lane_count():

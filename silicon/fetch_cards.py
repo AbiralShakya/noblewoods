@@ -4,8 +4,8 @@ The Predictive Technology Model cards (ptm.asu.edu) grant no redistribution righ
 22 nm HP cards used by the ``45nm_ptm`` and ``22nm_ptm`` presets are not in the repository. This script
 downloads them from the VTR mirror (github.com/verilog-to-routing/vtr-verilog-to-routing, pinned commit,
 vtr_flow/tech/PTM_*), checks each file's sha256 against the one its preset records, and only then writes it
-to ``silicon/cards/`` (git-ignored), or with ``--cache`` to ``$NOBLEWOODS_CACHE_DIR/cards`` (default
-``~/.cache/noblewoods/cards``), where the loader also looks::
+to ``silicon/cards/`` (git-ignored), or with ``--cache`` to ``$VLSR_CACHE_DIR/cards`` (default
+``~/.cache/vlsr/cards``), where the loader also looks::
 
     python -m silicon.fetch_cards            # both cards
     python -m silicon.fetch_cards ptm45hp.pm # one card

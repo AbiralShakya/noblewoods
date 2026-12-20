@@ -4,7 +4,7 @@ import math
 
 import pytest
 
-from noblewoods.chip_assembly import chip_overheads, clock_distribution, manhattan, mmm_tree
+from vlsr.chip_assembly import chip_overheads, clock_distribution, manhattan, mmm_tree
 
 
 def test_means_and_medians_tree_of_four_corners_is_an_h():
@@ -87,7 +87,7 @@ def test_reference_die_matches_the_routed_clock_tree_within_tolerance():
 
 
 def test_tritoncts_arms_take_a_clkbuf_x3_every_four_characterized_segments():
-    from noblewoods.clock_htree import build, clock_cell, repair_cells, tritoncts_pitch_um
+    from vlsr.clock_htree import build, clock_cell, repair_cells, tritoncts_pitch_um
 
     cell = clock_cell()
     # Ten 1.4 um cell heights per unit, four units per segment; slew starts at one of seven steps, threshold four.
@@ -101,7 +101,7 @@ def test_tritoncts_arms_take_a_clkbuf_x3_every_four_characterized_segments():
 
 
 def test_resizer_repair_sizes_repeaters_by_target_load_at_the_max_wire_length():
-    from noblewoods.clock_htree import _repair_plan, repair_cells, resizer_repair
+    from vlsr.clock_htree import _repair_plan, repair_cells, resizer_repair
 
     max_um, loads, slew = resizer_repair()
     cells = repair_cells()
@@ -115,7 +115,7 @@ def test_resizer_repair_sizes_repeaters_by_target_load_at_the_max_wire_length():
 
 
 def test_long_repair_arm_takes_large_liberty_buffers_and_charges_their_energy():
-    from noblewoods.clock_htree import build, repair_cells
+    from vlsr.clock_htree import build, repair_cells
 
     sinks, root = [(10000.0, 0.0, 1.421162)], (0.0, 0.0)
     full = build(sinks, root, repair=repair_cells())[0]
@@ -140,7 +140,7 @@ def test_outer_banks_sit_on_longer_leaf_arms_and_arrive_later():
 
 
 def test_long_arms_take_more_buffers_within_the_library_transition_limit():
-    from noblewoods.clock_htree import clock_cell
+    from vlsr.clock_htree import clock_cell
 
     cell = clock_cell()
     short, long_ = (clock_distribution([(0, 0), (length, 0)], (length / 2, 0), 0.3) for length in (4.0, 16.0))
@@ -152,7 +152,7 @@ def test_long_arms_take_more_buffers_within_the_library_transition_limit():
 
 
 def test_arms_route_around_a_macro_and_branch_points_leave_it():
-    from noblewoods.clock_htree import _clear, _route, clock_tree
+    from vlsr.clock_htree import _clear, _route, clock_tree
 
     macro = (1000.0, -500.0, 2000.0, 500.0)
     # A straight arm through the macro detours over its nearer edge: 3000 um plus 2 x 500 um.

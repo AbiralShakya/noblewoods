@@ -2,11 +2,11 @@
 
 import pytest
 
-from noblewoods.default_assumptions import collect_defaults
-from noblewoods.link_characterization import DQ_LANE_IDLE_ESTIMATE_W
-from noblewoods.link_endpoint import bonded_lane_standby, lumped_endpoint
-from noblewoods.fabric import catalog
-from noblewoods.run import load_hw
+from vlsr.default_assumptions import collect_defaults
+from vlsr.link_characterization import DQ_LANE_IDLE_ESTIMATE_W
+from vlsr.link_endpoint import bonded_lane_standby, lumped_endpoint
+from vlsr.fabric import catalog
+from vlsr.run import load_hw
 
 LPDDR_IDLE_KEY = "attachments.lpddr_board.endpoint_budget.lpddr5_idle_w_per_lane"
 
@@ -131,7 +131,7 @@ def test_device_dq_price_keeps_precedence_over_the_routed_lane():
 def test_budget_interface_without_an_idle_estimate_stays_unknown():
     medium = _medium("gddr_board")
     link = {"energy_pj_per_bit": medium["endpoint_budget"]["energy"], "leakage_w_per_lane": None, "assumptions": {}}
-    from noblewoods.link_characterization import apply_lane_standby_default
+    from vlsr.link_characterization import apply_lane_standby_default
 
     assert apply_lane_standby_default(link, medium, technology="gddr6") is None
     assert link["leakage_w_per_lane"] is None
@@ -143,7 +143,7 @@ def test_budget_interface_without_an_idle_estimate_stays_unknown():
 
 
 def test_routed_hbm_dq_is_completed_by_the_device_side_estimate_once():
-    from noblewoods.link_characterization import AYNA_HBM3E_DATAPATTERN, HBM_BASE_DIE_PHY_IDLE_W_PER_LANE
+    from vlsr.link_characterization import AYNA_HBM3E_DATAPATTERN, HBM_BASE_DIE_PHY_IDLE_W_PER_LANE
 
     with collect_defaults() as run:
         hw = load_hw("fabric_hbm_hybrid_cache")
@@ -190,7 +190,7 @@ def test_bundled_datapattern_coefficients_match_the_device_record():
     import json
     from pathlib import Path
 
-    from noblewoods.link_characterization import AYNA_HBM3E_DATAPATTERN
+    from vlsr.link_characterization import AYNA_HBM3E_DATAPATTERN
 
     path = Path(__file__).resolve().parents[1] / "physical/ramulator/devices/ayna_hbm3e_6400_h200_validated.json"
     pattern = json.loads(path.read_text())["datapattern"]

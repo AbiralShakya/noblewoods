@@ -22,9 +22,9 @@ from test_evaluate_calibrate import MAPPING, synthetic_trace  # noqa: E402
 from test_evaluate_helpers import (H100_TEST_STAGING, TILE_SKIP, TILE_THERMAL, TILE_THERMAL_CLI,  # noqa: E402
                                    h100_test_hw, tiny_decoder, without_gathers)
 
-from noblewoods.cli import main  # noqa: E402
-from noblewoods.presets import load_preset  # noqa: E402
-from noblewoods.run import load_hw, save_workload, workload_from_dict, workload_to_dict  # noqa: E402
+from vlsr.cli import main  # noqa: E402
+from vlsr.presets import load_preset  # noqa: E402
+from vlsr.run import load_hw, save_workload, workload_from_dict, workload_to_dict  # noqa: E402
 
 
 def cli(*args):
@@ -265,7 +265,7 @@ class TestBuildOptions(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_missing_required_option_names_its_flag(self):
-        from noblewoods.run import make_scenario, run
+        from vlsr.run import make_scenario, run
 
         out = run("nvidia_h100_sxm", GDN_MODEL, [make_scenario("prefill", 1, 4096, parallelism={"tp": 8})],
                   options={"mapper": "analytic"})
@@ -305,12 +305,12 @@ class TestBuildOptions(unittest.TestCase):
         save_workload(tiny_decoder(layers=1), optable)
         with self.assertRaises(SystemExit):
             cli("run", "--hw", "nvidia_h100_sxm", "--model", str(optable), "--gdn-chunk-size", "64", "--no-json")
-        from noblewoods.run import build_options
+        from vlsr.run import build_options
         with self.assertRaises(ValueError):
             build_options({"chunk": 64})
 
     def test_sweep_build_block_per_model_override_and_cli(self):
-        from noblewoods.run import sweep
+        from vlsr.run import sweep
 
         exp = {"name": "build_sweep", "hardware": [{"ref": "google_tpu_v5e", "overrides": V5E_HBM_SERVICE}],
                "models": [{"ref": SMALL_MODEL, "label": "dense"},

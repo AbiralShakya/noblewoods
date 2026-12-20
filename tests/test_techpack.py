@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from noblewoods import techpack
-from noblewoods._resources import resource_path
+from vlsr import techpack
+from vlsr._resources import resource_path
 
 # The files each role read before packs existed (the default pack must name exactly these).
 HISTORICAL = {
@@ -100,8 +100,8 @@ def _custom_pack(tmp_path, role, payload):
 
 def test_readers_go_through_the_pack(tmp_path):
     """Swapping one file in a pack changes what the evaluator reads (the reader is not hard-wired)."""
-    from noblewoods.clock_domains import clock_gate
-    from noblewoods.link_endpoint import characterization
+    from vlsr.clock_domains import clock_gate
+    from vlsr.link_endpoint import characterization
 
     original = clock_gate()
     changed = dict(original, cell="CUSTOM_ICG")
@@ -116,13 +116,13 @@ def test_readers_go_through_the_pack(tmp_path):
 
 
 def test_default_readers_return_the_historical_contents():
-    from noblewoods.backends.openroad import block_library
-    from noblewoods.backends.openroad_vector import _read
-    from noblewoods.clock_domains import clock_gate
-    from noblewoods.clock_htree import _rules, clock_cell
-    from noblewoods.derivations.async_fifo import _record as fifo
-    from noblewoods.link_endpoint import characterization
-    from noblewoods.thermal_leakage import logic_curve
+    from vlsr.backends.openroad import block_library
+    from vlsr.backends.openroad_vector import _read
+    from vlsr.clock_domains import clock_gate
+    from vlsr.clock_htree import _rules, clock_cell
+    from vlsr.derivations.async_fifo import _record as fifo
+    from vlsr.link_endpoint import characterization
+    from vlsr.thermal_leakage import logic_curve
 
     load = lambda rel: json.loads(resource_path("data", *rel.split("/")).read_text())
     assert clock_gate() == load(HISTORICAL["openroad.clock_gate"])

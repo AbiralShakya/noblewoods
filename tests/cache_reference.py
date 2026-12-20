@@ -7,7 +7,7 @@ other misses, with warm-up references excluded from the result.
 """
 from collections import Counter, OrderedDict, defaultdict
 
-from noblewoods.cache_stream import Demand, Repeat
+from vlsr.cache_stream import Demand, Repeat
 
 
 def expand(program, line_bytes):

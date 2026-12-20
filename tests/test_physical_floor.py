@@ -9,13 +9,13 @@ import pytest
 import yaml
 
 from model_fixtures import COMPACT_DECODER, compact_decode, compact_prefill, long_prefill
-from noblewoods.cli import main
-from noblewoods.design import evaluate_config
-from noblewoods.evaluate import evaluate
-from noblewoods.ir import Access, Op, Tensor, Workload
-from noblewoods.physical_floor import BoundaryCredit, StageFloor, Traffic, boundary_credit
-from noblewoods.spec import ComputeUnit, HardwareSpec, LinkModel, MemoryLevel
-from noblewoods.thermal_leakage import logic_curve
+from vlsr.cli import main
+from vlsr.design import evaluate_config
+from vlsr.evaluate import evaluate
+from vlsr.ir import Access, Op, Tensor, Workload
+from vlsr.physical_floor import BoundaryCredit, StageFloor, Traffic, boundary_credit
+from vlsr.spec import ComputeUnit, HardwareSpec, LinkModel, MemoryLevel
+from vlsr.thermal_leakage import logic_curve
 
 pytestmark = pytest.mark.usefixtures("board_test_transport", "hotspot_default")
 
@@ -502,7 +502,7 @@ def test_compact_physical_floor_is_at_most_evaluated_design_time(design):
     result = evaluate_config(config)
     _floor_is_bounded(result, design.stem)
     if design.stem == "wafer_decode":
-        from noblewoods.presets import preset_path
+        from vlsr.presets import preset_path
 
         thermal = result["constraints"]["thermal"]
         assert thermal["margin_c"] > 0
@@ -595,9 +595,9 @@ def test_serving_transfer_floor_uses_compiled_copy_and_wire_legs(tmp_path, capsy
     ({"a": Traffic(read_bytes=16), "b": Traffic(read_bytes=64)}, 10.0),
 ])
 def test_floor_charges_whole_column_commands_per_access(accesses, commands):
-    from noblewoods.dram_timing import untimed_request_bytes
-    from noblewoods.physical_floor import transfer_memory_floor
-    from noblewoods.run import load_hw
+    from vlsr.dram_timing import untimed_request_bytes
+    from vlsr.physical_floor import transfer_memory_floor
+    from vlsr.run import load_hw
 
     hw = load_hw("tenstorrent_blackhole_p150")
     tier = next(tier for tier in hw.memory if tier.name == "gddr6")
@@ -611,8 +611,8 @@ def test_floor_charges_whole_column_commands_per_access(accesses, commands):
 
 
 def test_floor_charges_whole_host_packets_per_read_access():
-    from noblewoods.physical_floor import transfer_memory_floor
-    from noblewoods.run import load_hw
+    from vlsr.physical_floor import transfer_memory_floor
+    from vlsr.run import load_hw
 
     hw = load_hw("nvidia_a100_sxm4_80gb")
     rows = transfer_memory_floor(hw, {"hbm": {"a": Traffic(read_bytes=16), "b": Traffic(read_bytes=16)}})
@@ -622,8 +622,8 @@ def test_floor_charges_whole_host_packets_per_read_access():
 
 
 def test_floor_reports_an_unstated_host_packet_on_reads():
-    from noblewoods.physical_floor import summarize, transfer_memory_floor
-    from noblewoods.run import load_hw
+    from vlsr.physical_floor import summarize, transfer_memory_floor
+    from vlsr.run import load_hw
 
     field = "memory.gddr6.controller_pipeline.host_request_bytes"
     hw = load_hw("tenstorrent_blackhole_p150")
@@ -653,8 +653,8 @@ def test_floor_reports_an_unstated_host_packet_on_reads():
 
 @pytest.mark.parametrize("direction,volume", [("read", 64), ("read", 40000), ("write", 16), ("write", 40000)])
 def test_floor_counts_noc_packet_headers_in_both_directions(direction, volume):
-    from noblewoods.physical_floor import transfer_memory_floor
-    from noblewoods.run import load_hw
+    from vlsr.physical_floor import transfer_memory_floor
+    from vlsr.run import load_hw
 
     hw = load_hw("tenstorrent_blackhole_p150")
     rows = transfer_memory_floor(hw, {"gddr6": {"a": Traffic(**{f"{direction}_bytes": volume})}})
@@ -675,7 +675,7 @@ def test_floor_counts_noc_packet_headers_in_both_directions(direction, volume):
 def test_unstated_host_packet_is_missing_in_energy_and_floor_outputs(tmp_path, capsys):
     # The p150 preset without its NoC header estimate: a column-command tier with a host request hop.
     field = "memory.gddr6.controller_pipeline.host_request_bytes"
-    preset = Path(__file__).resolve().parents[1] / "noblewoods/presets/hw/real/tenstorrent_blackhole_p150.yaml"
+    preset = Path(__file__).resolve().parents[1] / "vlsr/presets/hw/real/tenstorrent_blackhole_p150.yaml"
     text, lines = re.subn(r"\n *# One header-only 64-byte NoC read request[^\n]*\n *host_request_bytes: 64\n", "\n",
                           preset.read_text())
     text, blocks = re.subn(r"\n      controller_pipeline\.host_request_bytes:\n(?:        [^\n]*\n)+", "\n", text)
@@ -712,8 +712,8 @@ def test_unstated_host_packet_is_missing_in_energy_and_floor_outputs(tmp_path, c
 
 
 def test_floor_writes_do_not_visit_a_read_only_staging_tier():
-    from noblewoods.physical_floor import transfer_memory_floor
-    from noblewoods.run import load_hw
+    from vlsr.physical_floor import transfer_memory_floor
+    from vlsr.run import load_hw
 
     hw = load_hw("amd_mi300x")
     reads = transfer_memory_floor(hw, {"hbm3": {"a": Traffic(read_bytes=4096)}})
@@ -725,7 +725,7 @@ def test_floor_writes_do_not_visit_a_read_only_staging_tier():
 
 
 def test_equal_time_floor_resources_name_payload_ports_before_commands():
-    from noblewoods.physical_floor import summarize
+    from vlsr.physical_floor import summarize
 
     def row(resource, direction, seconds, **extra):
         return {"resource": resource, "direction": direction, "seconds": seconds, **extra}
@@ -751,8 +751,8 @@ def test_equal_time_floor_resources_name_payload_ports_before_commands():
 
 
 def test_floor_reports_an_unstated_request_packet_on_an_untimed_route():
-    from noblewoods.physical_floor import summarize, transfer_memory_floor
-    from noblewoods.run import load_hw
+    from vlsr.physical_floor import summarize, transfer_memory_floor
+    from vlsr.run import load_hw
 
     import dataclasses
 
@@ -779,8 +779,8 @@ def test_floor_reports_an_unstated_request_packet_on_an_untimed_route():
 
 @pytest.mark.parametrize("preset,link", [("intel_gaudi3", "engine_fabric"), ("nvidia_b200", "l2_crossbar")])
 def test_floor_charges_the_estimated_engine_fabric_rate(preset, link):
-    from noblewoods.physical_floor import summarize, transfer_memory_floor
-    from noblewoods.run import load_hw
+    from vlsr.physical_floor import summarize, transfer_memory_floor
+    from vlsr.run import load_hw
 
     hw = load_hw(preset)
     rate = hw.link(link).bandwidth_bytes_per_s

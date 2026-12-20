@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install Noble Woods from an offline bundle into a new virtual environment.
+# Install VLSR from an offline bundle into a new virtual environment.
 #
 #   install_offline.sh [--python PYTHON] [--no-checksum] BUNDLE NEW_VENV
 #

@@ -4,7 +4,7 @@ import math
 import numpy as np
 import pytest
 
-from noblewoods.firstanswer import Retimer, basis, energy_groups, leave_one_out, limit_groups, nnls
+from vlsr.firstanswer import Retimer, basis, energy_groups, leave_one_out, limit_groups, nnls
 
 
 def test_nnls_matches_known_solution():
@@ -57,7 +57,7 @@ def test_groups_sum_to_one():
 
 def test_grid_and_anchors_clamped_to_model_context(tmp_path):
     import json
-    from noblewoods.firstanswer import fit_to_model
+    from vlsr.firstanswer import fit_to_model
     cfg = json.loads((__import__("pathlib").Path(__file__).resolve().parents[1] / "tests/fixtures/hf_configs/qwen3_8b/config.json").read_text())
     p = tmp_path / "config.json"; p.write_text(json.dumps(cfg))
     cs, an = fit_to_model(p, (1024, 8192, 32768, 131072), ((1, 1024), (1, 131072), (16, 131072), (16, 8192)))

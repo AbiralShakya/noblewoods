@@ -15,7 +15,7 @@ import argparse
 import re
 from pathlib import Path
 
-from noblewoods.backends.mesh_assembly import CHANNEL_UM, DIE_EDGE_UM, MARGIN_UM, ROW_HEIGHT_UM, grid_layout, grid_snap
+from vlsr.backends.mesh_assembly import CHANNEL_UM, DIE_EDGE_UM, MARGIN_UM, ROW_HEIGHT_UM, grid_layout, grid_snap
 
 HERE = Path(__file__).resolve().parent
 BLOCK_MAX_ROUTING_LAYER = "metal6"

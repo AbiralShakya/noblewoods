@@ -3,10 +3,10 @@ from dataclasses import replace
 
 import pytest
 
-from noblewoods.cli import main
-from noblewoods.ir import FORMAT_BITS, Access, Op, Tensor
-from noblewoods.mappers.builtin import AnalyticMapper
-from noblewoods.run import load_hw
+from vlsr.cli import main
+from vlsr.ir import FORMAT_BITS, Access, Op, Tensor
+from vlsr.mappers.builtin import AnalyticMapper
+from vlsr.run import load_hw
 from test_evaluate_helpers import gemm
 
 

@@ -30,9 +30,9 @@ from __future__ import annotations
 
 import pytest
 
-from noblewoods.evaluate import EvaluationError, evaluate
-from noblewoods.ir import Access, Op, Tensor, Workload
-from noblewoods.spec import ComputeUnit, FusionSpec, HardwareSpec, LinkModel, MemoryLevel, PackageSpec
+from vlsr.evaluate import EvaluationError, evaluate
+from vlsr.ir import Access, Op, Tensor, Workload
+from vlsr.spec import ComputeUnit, FusionSpec, HardwareSpec, LinkModel, MemoryLevel, PackageSpec
 
 KiB = 2**10
 GiB = 2**30

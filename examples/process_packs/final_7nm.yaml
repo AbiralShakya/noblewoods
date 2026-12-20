@@ -1,13 +1,13 @@
 # The same chip spec at 7 nm: process: asap7 selects data/techpacks/asap7.yaml and the die's node: asap7 its routed
 # ASAP7 compute and wires. PREDICTIVE (ASAP7 r1p7, no foundry data). Carried from 45 nm and reported in the result's
 # techpack summary: SRAM macros (no ASAP7 OpenRAM table), off-die PHY lanes, and the runtime roles the pack lists.
-# Run: noblewoods design examples/process_packs/final_7nm.yaml --offline
+# Run: vlsr design examples/process_packs/final_7nm.yaml --offline
 # Local SRAM is 4 MiB (2 MiB at 45 nm): the controller read windows compile to 3.0 MB at 7 nm (2.1 MB fit in 2 MiB).
 # Each 64×64 matrix is a 16×16 grid of the routed ASAP7 4×4 Gemmini mesh (inter-mesh wires not priced).
 # Each vector unit is 4 copies of the routed ASAP7 FPnew lane with 2 dividers in use, the 45 nm bank's 4 lanes and 2
 # dividers. The pipelined dividers and port converters are the 45 nm routed circuits, carried.
 hardware:
-  format: noblewoods.fabric/1
+  format: vlsr.fabric/1
   name: final_7nm
   classification: exploratory
   source: 'The ECE 462 final design (report Sec. I): the interposer_25d reference die with two HBM4 stacks, a 7.25 mm controller

@@ -1,0 +1,907 @@
+# Intel Gaudi 3 AI accelerator, HL-325L OAM: VLSR HardwareSpec preset (real hardware, every
+# number sourced)
+#
+# Conventions: docs/backends/PRESETS.md. Q[...] = verbatim quote from meta.sources (checked by
+# validation/presets_real/verify_quotes.py); DERIVED = arithmetic shown; REQUIRED-UNKNOWN = not
+# public, supply it yourself (the evaluator must raise on null, never substitute a value).
+#
+# Sources: S1 = Intel Gaudi 3 AI Accelerator technical paper (white paper), "July 2025 - V1 Rev. 3",
+# Intel-hosted PDF; S2 = Intel's Hot Chips 2024 talk (Roman Kaplan, Intel); S3 = HL-325L product
+# brief (Intel-hosted PDF); S4-S8 = Intel Gaudi documentation (docs.habana.ai, v1.24).
+#
+# Clocks: Intel publishes no MME or TPC clock. Both are back-solved from published peaks (circular).
+# Intel's own BF16/FP8 matrix peak differs between documents: S2 (Aug 2024) says 1835 TFLOPS and S1
+# p.2 / S4 say "1.8 PFlops", while S1 Rev. 3's tables say 1678 (p.12 text: "1677"). The MME clock is
+# back-solved from S2's 1835 (1.75 GHz), which also reproduces S1's own FP16/TF32/FP32 matrix and TPC
+# vector figures and S1 p.3's "more than 2x FP8 ... more than 4x BF16 GEMM FLOPs" over Gaudi 2 (1678
+# would give only 1.94x / 3.88x); S1's 1678 is recorded as a separate peak with a mismatch_note (it
+# implies 1.600 GHz).
+name: intel_gaudi3
+tech: ""
+
+compute:
+  - name: mme
+    kind: systolic
+    # Q[S1 p.8]: "8 Matrix Multiplication Engines (MMEs)"
+    # Q[S2 p.4]: "MME Units 8"
+    # Q[S1 p.2]: "The Intel Gaudi 3 AI accelerator features two compute dies, which together contain 8 MME engines, 64 TPC engines and 24x 200 Gbps RDMA NIC ports."
+    count: 8
+    # Intel publishes no clock. DERIVED (back-solved from S2's BF16 matrix peak; circular):
+    #   1835e12 FLOP/s / (8 MME x 65,536 MAC/cycle x 2 FLOP/MAC) = 1.749992e9 Hz -> 1.75 GHz
+    # Q[S2 p.4]: "BF16 Matrix TFLOPs 1835 FP8 Matrix TFLOPs 1835"   (Gaudi 3 only)
+    # Q[S2 p.2]: "Peak Compute (BF16) 60 TFLOPs 432 TFLOPs 1835 TFLOPs"   (columns: Gaudi | Gaudi 2 | Gaudi 3)
+    # Q[S1 p.2]: "excels at training and inference with 1.8 PFlops of FP8 and BF16 compute"
+    # Conflicting Intel figure (S1 Rev. 3), which would back-solve to 1678e12 / 1,048,576 = 1.600 GHz:
+    # Q[S1 p.11 Table 5]: "FP8 1678 BF16 1678 FP16 (signed) 459 TF32 459 FP32 229"   (MME rows of Table 5; Gaudi 3 only)
+    # Q[S1 p.12]: "Each of these engines is equipped with 64K Multiply-Accumulate Units (MACs), which collectively enable a peak throughput of 1677 TFlops per MME chip."
+    # 1.75 GHz is used because S1's own FP16/TF32 (459 = 1835/4) and FP32 (229 = 1835/8) matrix
+    # figures and the TPC vector figures (TPC clock back-solved separately: 1.7517 GHz) fit it; at
+    # 1.600 GHz the FP16 rate would be 0.2736 MAC/PE/cycle, not a hardware fraction. S1's own
+    # generation-over-generation claim also fits 1835 and not 1678:
+    # Q[S1 p.3]: "With more than 2x FP8 GEMM FLOPs and more than 4x BF16 GEMM FLOPs compared to the Intel Gaudi 2 AI accelerator"
+    # Q[S1 p.3 Table 1]: "BF16 MME TFLOPS 432 1678 FP8 MME TFLOPS 865 1678"   (columns: Gaudi 2 | Gaudi 3)
+    # DERIVED: vs Gaudi 2's 865 FP8 / 432 BF16, 1835 gives 2.12x / 4.25x (claim holds), while 1678
+    #   gives only 1.94x / 3.88x (claim fails).
+    freq_ghz: 1.75
+    # Q[S2 p.6]: "Each MME is a large output stationary systolic array: ... 256x256 MAC structure w/ FP32 accumulators ... 64k MACs/cycle for BF16 and FP8"
+    # Q[S1 p.13]: "The MME contains 256 rows over 256 columns"
+    # Q[S1 p.13]: "This diagram assumes the MME and cores are organized as square 2D matrices."
+    # (S1 qualifies its Fig. 10 geometry as a diagram simplification; S2 states the 256x256 structure)
+    shape: [256, 256]
+    # Q[S2 p.6]: "64k MACs/cycle for BF16 and FP8"
+    # Q[S1 p.13]: "The Intel Gaudi 3 AI accelerator MME supports all the key AI compute datatypes: FP8 (both E4M3 and E5M2), BF16, FP16, TF32 and FP32. All datatypes are accumulated into an FP32 accumulator."
+    # Q[S1 p.11 Table 5]: "FP8 1678 BF16 1678 FP16 (signed) 459 TF32 459 FP32 229"
+    # DERIVED (per PE per cycle, 256 x 256 = 65,536 PEs):
+    #   bf16 = fp8_e4m3 = fp8_e5m2 = 65,536 MAC/cycle / 65,536 PEs = 1
+    #   fp16 = tf32 = 459e12 / (8 x 65,536 x 2 x 1.75e9) = 0.2501 -> 1/4 (back-solved with the
+    #     back-solved clock: circular); fp32 = 229e12 / (8 x 65,536 x 2 x 1.75e9) = 0.1248 -> 1/8
+    #   No INT8 MME rate is listed (S1 p.13 data types above).
+    macs_per_pe_per_cycle: {bf16: 1, fp8_e4m3: 1, fp8_e5m2: 1, fp16: 0.25, tf32: 0.25, fp32: 0.125}
+    # S1 p.13, MME Data Types: every supported MME input uses an FP32 accumulator.
+    accumulator_fmt: {bf16: fp32, fp8_e4m3: fp32, fp8_e5m2: fp32, fp16: fp32, tf32: fp32, fp32: fp32}
+    # Q[S2 p.6]: "Each MME is a large output stationary systolic array:"
+    dataflow: output_stationary
+    executes: [matmul]
+    # Q[S2 p.6]: "Internal pipeline to maximize compute throughput: ... Input read, compute & output write all execute in parallel"
+    # Q[S2 p.6]: "Accumulated result is converted to any precision before write out"
+    fold_pipelining: pipelined
+    # Q[S1 p.7]: "Intel Gaudi architecture was designed to allow activating all engines in parallel. This means that MME, TPC and NIC can all work at the same time."
+    concurrent_with: [tpc]
+    energy_pj_per_mac:
+      bf16: 0.51547208114
+      fp16: 2.06188832454
+      fp32: 4.12377664908
+      fp8_e4m3: 0.51547208114
+      fp8_e5m2: 0.51547208114
+      tf32: 2.06188832454
+    evidence:
+      energy_pj_per_mac.bf16:
+        kind: derived
+        estimate: true
+        source: >-
+          Intel Hot Chips p. 4 (Gaudi 3 BF16 and FP8 matrix peak, also the modeled clock basis):
+          https://hc2024.hotchips.org/assets/program/conference/day1/60_HC2024.Intel.RomanKaplan.Gaudi3-0826.pdf#page=4
+          HL-325L product brief p. 1 (900 W card-level TDP):
+          https://cdrdv2-public.intel.com/817487/gaudi-3-ai-accelerator-hl-325l-oam-mezzanine-card-product-brief.pdf#page=1
+          bf16 estimated compute share: 1e12 pJ/J * 472.9477 W / (1835.008e12 FLOP/s /
+          (2 FLOP/MAC)) = 0.51547208114 pJ/MAC, at this record's rate (8 MMEs × 65536 MAC/cycle × 1.75e9 Hz; Intel rounds it to 1835 TFLOP/s). Split of the 900 W card envelope at its reference operating point: the engine at its peak on a compute-bound 8192 × 8192 × 8192 BF16 GEMM, with the memory traffic the evaluator maps for it, which draws 194.12 W (on-die SRAM 162.82, HBM2E device 21.31, PHY 5.30, engine fabric 4.37, command pins 0.33): A, B and C cross HBM2E once and the MME operand traffic the evaluator maps to the on-die SRAM is priced there, outside the share. The estimated card idle charged once through package.static_power_w is 164.4 W. Compute share = 900 − 164.4 − 194.12 = 541.48 W. MME and TPC run concurrently (concurrent_with), so the share is split between them by the A100-calibrated vector-to-Tensor-Core energy per FLOP, 12.97 / 0.70 = 18.5286 (Yao Table 5.1, an estimate for Gaudi 3): MME 541.48 × 1835.008 / (1835.008 + 18.5286 × 14.3494656) = 472.95 W at its BF16 peak and TPC 68.53 W at its FP32 peak, so both at peak draw the whole share.
+          Intel white paper Rev. 3 Table 5 reports the separate 1678 TFLOP/s peak.
+      energy_pj_per_mac.fp16:
+        kind: derived
+        estimate: true
+        source: >-
+          Intel white paper Rev. 3 p. 11 Table 5 (Gaudi 3 MME peak, signed FP16 where applicable):
+          https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf#page=11
+          HL-325L product brief p. 1 (900 W card-level TDP):
+          https://cdrdv2-public.intel.com/817487/gaudi-3-ai-accelerator-hl-325l-oam-mezzanine-card-product-brief.pdf#page=1
+          fp16 estimated compute share: 1e12 pJ/J * 472.9477 W / (458.752e12 FLOP/s /
+          (2 FLOP/MAC)) = 2.06188832454 pJ/MAC, at this record's rate (8 MMEs × 65536 × 1/4 MAC/cycle × 1.75e9 Hz; Intel rounds it to 459 TFLOP/s). Split of the 900 W card envelope at its reference operating point: the engine at its peak on a compute-bound 8192 × 8192 × 8192 BF16 GEMM, with the memory traffic the evaluator maps for it, which draws 194.12 W (on-die SRAM 162.82, HBM2E device 21.31, PHY 5.30, engine fabric 4.37, command pins 0.33): A, B and C cross HBM2E once and the MME operand traffic the evaluator maps to the on-die SRAM is priced there, outside the share. The estimated card idle charged once through package.static_power_w is 164.4 W. Compute share = 900 − 164.4 − 194.12 = 541.48 W. MME and TPC run concurrently (concurrent_with), so the share is split between them by the A100-calibrated vector-to-Tensor-Core energy per FLOP, 12.97 / 0.70 = 18.5286 (Yao Table 5.1, an estimate for Gaudi 3): MME 541.48 × 1835.008 / (1835.008 + 18.5286 × 14.3494656) = 472.95 W at its BF16 peak and TPC 68.53 W at its FP32 peak, so both at peak draw the whole share.
+      energy_pj_per_mac.fp32:
+        kind: derived
+        estimate: true
+        source: >-
+          Intel white paper Rev. 3 p. 11 Table 5 (Gaudi 3 MME peak, signed FP16 where applicable):
+          https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf#page=11
+          HL-325L product brief p. 1 (900 W card-level TDP):
+          https://cdrdv2-public.intel.com/817487/gaudi-3-ai-accelerator-hl-325l-oam-mezzanine-card-product-brief.pdf#page=1
+          fp32 estimated compute share: 1e12 pJ/J * 472.9477 W / (229.376e12 FLOP/s /
+          (2 FLOP/MAC)) = 4.12377664908 pJ/MAC, at this record's rate (8 MMEs × 65536 × 1/8 MAC/cycle × 1.75e9 Hz; Intel rounds it to 229 TFLOP/s). Split of the 900 W card envelope at its reference operating point: the engine at its peak on a compute-bound 8192 × 8192 × 8192 BF16 GEMM, with the memory traffic the evaluator maps for it, which draws 194.12 W (on-die SRAM 162.82, HBM2E device 21.31, PHY 5.30, engine fabric 4.37, command pins 0.33): A, B and C cross HBM2E once and the MME operand traffic the evaluator maps to the on-die SRAM is priced there, outside the share. The estimated card idle charged once through package.static_power_w is 164.4 W. Compute share = 900 − 164.4 − 194.12 = 541.48 W. MME and TPC run concurrently (concurrent_with), so the share is split between them by the A100-calibrated vector-to-Tensor-Core energy per FLOP, 12.97 / 0.70 = 18.5286 (Yao Table 5.1, an estimate for Gaudi 3): MME 541.48 × 1835.008 / (1835.008 + 18.5286 × 14.3494656) = 472.95 W at its BF16 peak and TPC 68.53 W at its FP32 peak, so both at peak draw the whole share.
+      energy_pj_per_mac.fp8_e4m3:
+        kind: derived
+        estimate: true
+        source: >-
+          Intel Hot Chips p. 4 (Gaudi 3 BF16 and FP8 matrix peak, also the modeled clock basis):
+          https://hc2024.hotchips.org/assets/program/conference/day1/60_HC2024.Intel.RomanKaplan.Gaudi3-0826.pdf#page=4
+          HL-325L product brief p. 1 (900 W card-level TDP):
+          https://cdrdv2-public.intel.com/817487/gaudi-3-ai-accelerator-hl-325l-oam-mezzanine-card-product-brief.pdf#page=1
+          fp8_e4m3 estimated compute share: 1e12 pJ/J * 472.9477 W / (1835.008e12 FLOP/s /
+          (2 FLOP/MAC)) = 0.51547208114 pJ/MAC, at this record's rate (8 MMEs × 65536 MAC/cycle × 1.75e9 Hz; Intel rounds it to 1835 TFLOP/s). Split of the 900 W card envelope at its reference operating point: the engine at its peak on a compute-bound 8192 × 8192 × 8192 BF16 GEMM, with the memory traffic the evaluator maps for it, which draws 194.12 W (on-die SRAM 162.82, HBM2E device 21.31, PHY 5.30, engine fabric 4.37, command pins 0.33): A, B and C cross HBM2E once and the MME operand traffic the evaluator maps to the on-die SRAM is priced there, outside the share. The estimated card idle charged once through package.static_power_w is 164.4 W. Compute share = 900 − 164.4 − 194.12 = 541.48 W. MME and TPC run concurrently (concurrent_with), so the share is split between them by the A100-calibrated vector-to-Tensor-Core energy per FLOP, 12.97 / 0.70 = 18.5286 (Yao Table 5.1, an estimate for Gaudi 3): MME 541.48 × 1835.008 / (1835.008 + 18.5286 × 14.3494656) = 472.95 W at its BF16 peak and TPC 68.53 W at its FP32 peak, so both at peak draw the whole share.
+          Intel white paper Rev. 3 Table 5 reports the separate 1678 TFLOP/s peak.
+      energy_pj_per_mac.fp8_e5m2:
+        kind: derived
+        estimate: true
+        source: >-
+          Intel Hot Chips p. 4 (Gaudi 3 BF16 and FP8 matrix peak, also the modeled clock basis):
+          https://hc2024.hotchips.org/assets/program/conference/day1/60_HC2024.Intel.RomanKaplan.Gaudi3-0826.pdf#page=4
+          HL-325L product brief p. 1 (900 W card-level TDP):
+          https://cdrdv2-public.intel.com/817487/gaudi-3-ai-accelerator-hl-325l-oam-mezzanine-card-product-brief.pdf#page=1
+          fp8_e5m2 estimated compute share: 1e12 pJ/J * 472.9477 W / (1835.008e12 FLOP/s /
+          (2 FLOP/MAC)) = 0.51547208114 pJ/MAC, at this record's rate (8 MMEs × 65536 MAC/cycle × 1.75e9 Hz; Intel rounds it to 1835 TFLOP/s). Split of the 900 W card envelope at its reference operating point: the engine at its peak on a compute-bound 8192 × 8192 × 8192 BF16 GEMM, with the memory traffic the evaluator maps for it, which draws 194.12 W (on-die SRAM 162.82, HBM2E device 21.31, PHY 5.30, engine fabric 4.37, command pins 0.33): A, B and C cross HBM2E once and the MME operand traffic the evaluator maps to the on-die SRAM is priced there, outside the share. The estimated card idle charged once through package.static_power_w is 164.4 W. Compute share = 900 − 164.4 − 194.12 = 541.48 W. MME and TPC run concurrently (concurrent_with), so the share is split between them by the A100-calibrated vector-to-Tensor-Core energy per FLOP, 12.97 / 0.70 = 18.5286 (Yao Table 5.1, an estimate for Gaudi 3): MME 541.48 × 1835.008 / (1835.008 + 18.5286 × 14.3494656) = 472.95 W at its BF16 peak and TPC 68.53 W at its FP32 peak, so both at peak draw the whole share.
+          Intel white paper Rev. 3 Table 5 reports the separate 1678 TFLOP/s peak.
+      energy_pj_per_mac.tf32:
+        kind: derived
+        estimate: true
+        source: >-
+          Intel white paper Rev. 3 p. 11 Table 5 (Gaudi 3 MME peak, signed FP16 where applicable):
+          https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf#page=11
+          HL-325L product brief p. 1 (900 W card-level TDP):
+          https://cdrdv2-public.intel.com/817487/gaudi-3-ai-accelerator-hl-325l-oam-mezzanine-card-product-brief.pdf#page=1
+          tf32 estimated compute share: 1e12 pJ/J * 472.9477 W / (458.752e12 FLOP/s /
+          (2 FLOP/MAC)) = 2.06188832454 pJ/MAC, at this record's rate (8 MMEs × 65536 × 1/4 MAC/cycle × 1.75e9 Hz; Intel rounds it to 459 TFLOP/s). Split of the 900 W card envelope at its reference operating point: the engine at its peak on a compute-bound 8192 × 8192 × 8192 BF16 GEMM, with the memory traffic the evaluator maps for it, which draws 194.12 W (on-die SRAM 162.82, HBM2E device 21.31, PHY 5.30, engine fabric 4.37, command pins 0.33): A, B and C cross HBM2E once and the MME operand traffic the evaluator maps to the on-die SRAM is priced there, outside the share. The estimated card idle charged once through package.static_power_w is 164.4 W. Compute share = 900 − 164.4 − 194.12 = 541.48 W. MME and TPC run concurrently (concurrent_with), so the share is split between them by the A100-calibrated vector-to-Tensor-Core energy per FLOP, 12.97 / 0.70 = 18.5286 (Yao Table 5.1, an estimate for Gaudi 3): MME 541.48 × 1835.008 / (1835.008 + 18.5286 × 14.3494656) = 472.95 W at its BF16 peak and TPC 68.53 W at its FP32 peak, so both at peak draw the whole share.
+    launch_overhead_us: null   # REQUIRED-UNKNOWN: Intel publishes no per-kernel launch/dispatch cost for the MME
+    source: "S2 p.4, p.6 (256x256 output-stationary MAC array, 64k MACs/cycle BF16/FP8, 1835 TFLOPS, internal pipeline); S1 p.8, p.11-13 (8 MMEs, data types, Table 5 per-format peaks), p.7 (engines run in parallel)"
+    assumptions:
+      fold_pipelining: "pipelined because S2 states that the MME's input read, compute and output write all execute in parallel; in an output-stationary array the next tile's inputs stream in while the previous tile's accumulated result is written out, so consecutive tiles follow without a load or drain gap. Intel does not describe tile-to-tile scheduling in more detail. Replace with Intel's description of MME tile sequencing when published."
+      freq_ghz: "Intel publishes no MME clock; 1.75 GHz is back-solved from the 1835 TFLOPS BF16/FP8 peak in S2 and also fits the FP16, TF32 and FP32 matrix figures of S1 Table 5. S1 Rev. 3 instead gives 1678 TFLOPS for BF16/FP8, i.e. 1.600 GHz, which would make every MME op 9.4% slower. Replace with Intel's sustained MME clock for the HL-325L or a measured large-GEMM rate."
+      macs_per_pe_per_cycle: "bf16/fp8 = 1 follows from the quoted 64k MACs/cycle on a 256x256 array; fp16/tf32 = 1/4 and fp32 = 1/8 are back-solved from S1 Table 5 (459, 459, 229 TFLOPS) at the back-solved 1.75 GHz clock (0.2501 and 0.1248, read as the hardware fractions 1/4 and 1/8). Replace with Intel's per-format MME MACs per cycle when published."
+
+  - name: tpc
+    kind: vector
+    # Q[S1 p.8]: "64 Tensor Processor Cores (TPCs)"
+    # Q[S2 p.7]: "Total of 64 TPC units across the chip"
+    count: 64
+    # Intel publishes no clock. DERIVED (back-solved from the BF16 vector peak; circular for BF16):
+    #   28.7e12 FLOP/s / (64 TPC x 128 BF16 lanes x 2 FLOP/MAC) = 1.7517e9 Hz
+    #   (128 BF16 lanes = 256 B / 2 B; see flops_per_cycle below)
+    # Q[S2 p.4]: "BF16 Vector TFLOPs 28.7"
+    # Q[S1 p.11 Table 5]: "FP8 57.3 BF16 28.7 FP16 28.7 FP32 14.3"
+    freq_ghz: 1.7517
+    # Q[S1 p.14]: "The TPC is a general-purpose single instruction, multiple data (SIMD) VLIW processor. It is 256B wide and supports FP32, BF16, FP16 & FP8 (both E4M3 and E5M2) datatypes."
+    # Q[S2 p.7]: "VLIW with 4 separate pipeline slots: ... Vector: 256B-wide SIMD"
+    # Q[S6 MAC]: "float64 v_f32_mac_b(float64 a, float64 b, float64 accumulator, int switches=0, bool predicate=1, bool polarity=0)"
+    # Q[S6 MAC]: "bfloat128 v_bf16_mac_b(bfloat128 a, bfloat128 b, bfloat128 accumulator, int switches=0, bool predicate=1, bool polarity=0)"
+    # DERIVED: 256 B / 4 B = 64 FP32 lanes (the float64 vector type), x 2 FLOP per MAC = 128 FP32
+    #   FLOP/cycle per TPC, assuming one vector MAC issues per cycle in the single vector slot (Intel
+    #   states the slot and width, not the issue rate). Consistency only (not independent evidence:
+    #   the clock is back-solved from BF16 28.7 with the same lane ratios): 64 x 128 x 1.7517e9 =
+    #   14.35 TFLOPS vs S1 FP32 14.3; FP8: 64 x 512 x 1.7517e9 = 57.4 vs 57.3.
+    #   Vector op classes use vector_rates below, not this figure.
+    flops_per_cycle: 128
+    # S9 LD_TNSR takes explicit tensor coordinates and loads a vector (128
+    # elements for BF16). A gather tiles each selected row with these loads.
+    executes: [vector, gather]
+    # Element-ops per cycle per TPC (an FMA is one element-op):
+    # Q[S7 Instruction Slots and Processor Pipeline]: "The TPC processor has four execution slots: ... VPU slot - performs vector arithmetic."
+    # Q[S7]: "TPC has an exposed pipeline architecture. Each instruction has a predefined latency, with four cycles being the most prevalent latency."
+    # Q[S1 p.11 Table 5]: "FP8 57.3 BF16 28.7 FP16 28.7 FP32 14.3"   (TPC rows)
+    # Q[S6 MAC]: "float64 v_f32_mac_b(float64 a, float64 b, float64 accumulator"
+    # Q[S8 Built-in Special Functions]: "Table 2: Built-in Special Functions ... Single-precision Floating Point - max ULPs ... float64 v_reciprocal_f32(float64 x) ... float64 v_exp_f32(float64 x) ... float64 v_rsqrt_f32(float64 x) ... float64 v_div_f32(float64 x, float64 y)"
+    # Q[S8 Built-in Vector Reduction Intrinsics]: "Vector Reduction Intrinsics provide an easy way to compute the summation, product, minimum, maximum, argmin and argmax of a vector."
+    # DERIVED (per TPC per cycle, from Table 5 at the 1.7517 GHz clock, 2 FLOP per MAC):
+    #   fma: FP32 14.3e12 / (64 x 2 x 1.7517e9) = 63.8 -> 64 (= 256 B / 4 B lanes, the float64 type);
+    #   BF16/FP16 28.7e12 / (64 x 2 x 1.7517e9) = 128 (= 256 B / 2 B); FP8 57.3e12 / (...) = 255.6 -> 256.
+    #   add, mul, compare: one 256-byte vector per cycle in the single VPU slot, as for MAC: 64 FP32,
+    #   128 BF16/FP16. reduce: one vector add/max per input vector plus one v_f32_reduce_add per row:
+    #   64 / 128. convert: one 256-byte FP32 vector (64 elements) per instruction = 64.
+    #   exp, rsqrt, div: library special functions (S8 Table 2, accuracy given in ULPs, no cycle
+    #   count); 64 = one float64 vector per VPU instruction, an upper bound. rotate: x*cos - y*sin =
+    #   MUL then MAC per output vector: 64/2 = 32 FP32, 128/2 = 64 BF16/FP16.
+    vector_rates: {fma: 64, "fma:bf16": 128, "fma:fp16": 128, "fma:fp8_e4m3": 256, "fma:fp8_e5m2": 256,
+                   add: 64, "add:bf16": 128, "add:fp16": 128, mul: 64, "mul:bf16": 128, "mul:fp16": 128,
+                   compare: 64, "compare:bf16": 128, reduce: 64, "reduce:bf16": 128, convert: 64,
+                   exp: 64, rsqrt: 64, div: 64, rotate: 32, "rotate:bf16": 64, "rotate:fp16": 64}
+    # Q[S1 p.7]: "Intel Gaudi architecture was designed to allow activating all engines in parallel. This means that MME, TPC and NIC can all work at the same time."
+    concurrent_with: [mme]
+    # Intel claims no gap between TPC kernels but gives no number (not used as a value):
+    # Q[S1 p.14]: "the same advanced microarchitecture allows consecutive execution, free of idle time, between kernels."
+    launch_overhead_us: null   # REQUIRED-UNKNOWN: Intel publishes no per-kernel launch/dispatch time for the TPC
+    energy_pj_per_flop: 4.7754806374
+    energy_pj_per_vector_op:
+      compare: 9.550961275
+      convert: 9.550961275
+      div: 9.550961275
+      exp: 9.550961275
+      rotate: 19.101922549
+      rsqrt: 9.550961275
+    evidence:
+      energy_pj_per_vector_op.compare:
+        kind: derived
+        estimate: true
+        source: >-
+          Intel Gaudi 3 white paper pp. 8, 11 Table 5, and 14 (64 TPCs,
+          28.7 TFLOP/s BF16, 256 B SIMD):
+          https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf#page=11
+          HL-325L product brief p. 1 (900 W card TDP):
+          https://cdrdv2-public.intel.com/817487/gaudi-3-ai-accelerator-hl-325l-oam-mezzanine-card-product-brief.pdf#page=1
+          TPC User Guide, Instruction Slots and Processor Pipeline:
+          https://docs.habana.ai/en/latest/TPC/TPC_User_Guide/Processor_Architectural_Overview.html
+          1.7517 GHz = 28.7e12 / (64 TPCs * 128 BF16 lanes * 2 FLOP/MAC).
+          1e12 pJ/J * 68.5278 W / (64 TPCs * 1.7517e9 Hz * 64 element-ops/cycle)
+          = 9.550961275 pJ/element-op. The model issues one 64-element FP32-width vector per cycle.
+          Estimated compute share of the card envelope (68.5278 W, split as for
+          compute.mme.energy_pj_per_mac).
+      energy_pj_per_vector_op.convert:
+        kind: derived
+        estimate: true
+        source: >-
+          Intel Gaudi 3 white paper pp. 8, 11 Table 5, and 14 (64 TPCs,
+          28.7 TFLOP/s BF16, 256 B SIMD):
+          https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf#page=11
+          HL-325L product brief p. 1 (900 W card TDP):
+          https://cdrdv2-public.intel.com/817487/gaudi-3-ai-accelerator-hl-325l-oam-mezzanine-card-product-brief.pdf#page=1
+          TPC User Guide, Instruction Slots and Processor Pipeline:
+          https://docs.habana.ai/en/latest/TPC/TPC_User_Guide/Processor_Architectural_Overview.html
+          1.7517 GHz = 28.7e12 / (64 TPCs * 128 BF16 lanes * 2 FLOP/MAC).
+          1e12 pJ/J * 68.5278 W / (64 TPCs * 1.7517e9 Hz * 64 element-ops/cycle)
+          = 9.550961275 pJ/element-op. The model issues one 64-element FP32-width vector per cycle.
+          Estimated compute share of the card envelope (68.5278 W, split as for
+          compute.mme.energy_pj_per_mac).
+      energy_pj_per_vector_op.div:
+        kind: derived
+        estimate: true
+        source: >-
+          Intel Gaudi 3 white paper pp. 8, 11 Table 5, and 14 (64 TPCs,
+          28.7 TFLOP/s BF16, 256 B SIMD):
+          https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf#page=11
+          HL-325L product brief p. 1 (900 W card TDP):
+          https://cdrdv2-public.intel.com/817487/gaudi-3-ai-accelerator-hl-325l-oam-mezzanine-card-product-brief.pdf#page=1
+          TPC User Guide, Instruction Slots and Processor Pipeline:
+          https://docs.habana.ai/en/latest/TPC/TPC_User_Guide/Processor_Architectural_Overview.html
+          1.7517 GHz = 28.7e12 / (64 TPCs * 128 BF16 lanes * 2 FLOP/MAC).
+          1e12 pJ/J * 68.5278 W / (64 TPCs * 1.7517e9 Hz * 64 element-ops/cycle)
+          = 9.550961275 pJ/element-op. Special-function issue is a modeled upper-bound rate.
+          Estimated compute share of the card envelope (68.5278 W, split as for
+          compute.mme.energy_pj_per_mac).
+      energy_pj_per_vector_op.exp:
+        kind: derived
+        estimate: true
+        source: >-
+          Intel Gaudi 3 white paper pp. 8, 11 Table 5, and 14 (64 TPCs,
+          28.7 TFLOP/s BF16, 256 B SIMD):
+          https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf#page=11
+          HL-325L product brief p. 1 (900 W card TDP):
+          https://cdrdv2-public.intel.com/817487/gaudi-3-ai-accelerator-hl-325l-oam-mezzanine-card-product-brief.pdf#page=1
+          TPC User Guide, Instruction Slots and Processor Pipeline:
+          https://docs.habana.ai/en/latest/TPC/TPC_User_Guide/Processor_Architectural_Overview.html
+          1.7517 GHz = 28.7e12 / (64 TPCs * 128 BF16 lanes * 2 FLOP/MAC).
+          1e12 pJ/J * 68.5278 W / (64 TPCs * 1.7517e9 Hz * 64 element-ops/cycle)
+          = 9.550961275 pJ/element-op. Special-function issue is a modeled upper-bound rate.
+          Estimated compute share of the card envelope (68.5278 W, split as for
+          compute.mme.energy_pj_per_mac).
+      energy_pj_per_vector_op.rotate:
+        kind: derived
+        estimate: true
+        source: >-
+          Intel Gaudi 3 white paper pp. 8, 11 Table 5, and 14 (64 TPCs,
+          28.7 TFLOP/s BF16, 256 B SIMD):
+          https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf#page=11
+          HL-325L product brief p. 1 (900 W card TDP):
+          https://cdrdv2-public.intel.com/817487/gaudi-3-ai-accelerator-hl-325l-oam-mezzanine-card-product-brief.pdf#page=1
+          TPC User Guide, Instruction Slots and Processor Pipeline:
+          https://docs.habana.ai/en/latest/TPC/TPC_User_Guide/Processor_Architectural_Overview.html
+          1.7517 GHz = 28.7e12 / (64 TPCs * 128 BF16 lanes * 2 FLOP/MAC).
+          1e12 pJ/J * 68.5278 W / (64 TPCs * 1.7517e9 Hz * 32 element-ops/cycle)
+          = 19.101922549 pJ/element-op. Rotate uses two VPU instructions per output vector.
+          Estimated compute share of the card envelope (68.5278 W, split as for
+          compute.mme.energy_pj_per_mac).
+      energy_pj_per_vector_op.rsqrt:
+        kind: derived
+        estimate: true
+        source: >-
+          Intel Gaudi 3 white paper pp. 8, 11 Table 5, and 14 (64 TPCs,
+          28.7 TFLOP/s BF16, 256 B SIMD):
+          https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf#page=11
+          HL-325L product brief p. 1 (900 W card TDP):
+          https://cdrdv2-public.intel.com/817487/gaudi-3-ai-accelerator-hl-325l-oam-mezzanine-card-product-brief.pdf#page=1
+          TPC User Guide, Instruction Slots and Processor Pipeline:
+          https://docs.habana.ai/en/latest/TPC/TPC_User_Guide/Processor_Architectural_Overview.html
+          1.7517 GHz = 28.7e12 / (64 TPCs * 128 BF16 lanes * 2 FLOP/MAC).
+          1e12 pJ/J * 68.5278 W / (64 TPCs * 1.7517e9 Hz * 64 element-ops/cycle)
+          = 9.550961275 pJ/element-op. Special-function issue is a modeled upper-bound rate.
+          Estimated compute share of the card envelope (68.5278 W, split as for
+          compute.mme.energy_pj_per_mac).
+      energy_pj_per_flop:
+        kind: derived
+        estimate: true
+        source:
+          document: https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf#page=11
+          location: "Page 11, Table 5, TPC FP32 peak, per accelerator"
+        inputs:
+          - "14.3 TFLOP/s FP32 peak = 14.3e12 FLOP/s, reported to 0.1 TFLOP/s."
+          - "900 W maximum HL-325L card TDP, Intel product brief p. 1: https://cdrdv2-public.intel.com/817487/gaudi-3-ai-accelerator-hl-325l-oam-mezzanine-card-product-brief.pdf#page=1"
+          - "This record's FP32 rate is 64 TPCs × 128 FLOP/cycle × 1.7517e9 Hz = 14.3494656e12 FLOP/s, which Intel rounds to 14.3. 1e12 pJ/J × 68.5278 J/s / 14.3494656e12 FLOP/s = 4.7754806374 pJ/FLOP."
+        scope: "Estimated compute share of the card envelope normalized to FP32 TPC peak. The generic fallback uses that reference for supported arithmetic classes. Split of the 900 W card envelope at its reference operating point: the engine at its peak on a compute-bound 8192 × 8192 × 8192 BF16 GEMM, with the memory traffic the evaluator maps for it, which draws 194.12 W (on-die SRAM 162.82, HBM2E device 21.31, PHY 5.30, engine fabric 4.37, command pins 0.33): A, B and C cross HBM2E once and the MME operand traffic the evaluator maps to the on-die SRAM is priced there, outside the share. The estimated card idle charged once through package.static_power_w is 164.4 W. Compute share = 900 − 164.4 − 194.12 = 541.48 W. MME and TPC run concurrently (concurrent_with), so the share is split between them by the A100-calibrated vector-to-Tensor-Core energy per FLOP, 12.97 / 0.70 = 18.5286 (Yao Table 5.1, an estimate for Gaudi 3): MME 541.48 × 1835.008 / (1835.008 + 18.5286 × 14.3494656) = 472.95 W at its BF16 peak and TPC 68.53 W at its FP32 peak, so both at peak draw the whole share."
+    source: "S1 p.8, p.11 (64 TPCs, Table 5 vector peaks), p.14 (256B SIMD); S2 p.4, p.7; S6 (vector MAC intrinsics); S7 (VLIW slots, latency); S8 (special functions, reductions)"
+    assumptions:
+      freq_ghz: "Intel publishes no TPC clock; 1.7517 GHz is back-solved from the 28.7 TFLOPS BF16 vector peak with 128 BF16 lanes x 2 FLOP per MAC per TPC per cycle, and every TPC op time scales inversely with it. Replace with Intel's TPC clock when published."
+      flops_per_cycle: "128 FP32 FLOP/cycle = 64 lanes (256 B / 4 B) x 2 FLOP per MAC, with one 256-byte vector MAC issued per cycle in the single VPU slot; Intel states the SIMD width and the slot but not the issue rate. Vector op classes use vector_rates instead. Replace with per-instruction TPC throughput from Intel's TPC documentation or a TPC-C kernel profile."
+      vector_rates: "fma follows Table 5 (FP32 14.3, BF16/FP16 28.7, FP8 57.3 TFLOPS) at the back-solved clock. add, mul, compare and convert are given the same one-vector-per-cycle issue in the single VPU slot as MAC, which S7 implies (one VPU slot, 4-cycle latency) but does not state as a throughput. reduce counts one element-op per input element (vector add or max per input vector, plus one intra-vector reduction intrinsic per row). exp, rsqrt and div are multi-instruction library functions (S8 Table 2 lists them with accuracy in ULPs but no cycle count), so 64 per cycle (one FP32 vector per instruction) overstates their throughput and understates their time by the unpublished instruction count. rotate is one element-op per output element of x*cos - y*sin, a MUL and a MAC per vector. Replace with per-instruction cycle counts from Intel's TPC documentation or a TPC-C kernel profile on Gaudi 3."
+
+memory:
+  # TPC-private storage (12 KB vector register file and 80 KB vector local memory per TPC, S2 p.7)
+  # is not modelled: no bandwidth is published (meta.omitted).
+  - name: sram_l2
+    # Q[S1 p.16]: "The on-die 96 MB of SRAM can be used as a uniformly accessible last-level cache (L3) or split to 4 slices of 24 MB L2 cache each, with each slice accessible to 2 MMEs and 16 TPCs. L2 provides 2x higher cache I/O throughput compared to L3."
+    # Q[S2 p.5]: "Each DCORE: 2xMME, 16xTPC, 24MB cache"
+    # Q[S3 p.1]: "128 GB of HBM2E memory and 96 MB of SRAM"
+    # Q[S1 p.16]: "The on-die 96 MB of SRAM"
+    # DERIVED: 4 slices x 24 MB = 96 MB chip total; written as 96 MiB (binary-sized SRAM, project
+    #   convention of contract d7c04fa; see assumptions.capacity).
+    capacity: 96MiB
+    # Q[S1 p.3 Table 1]: "On-die SRAM Bandwidth (read/write) 6.4/6.4 TB/s 12.8/6.4 TB/s"   (columns: Gaudi 2 | Gaudi 3)
+    # Q[S2 p.4]: "On-die SRAM Bandwidth (L2 Cache) 12.8 TB/s"   (Gaudi 3 only)
+    # Q[S1 p.17]: "The system provides a total throughput of up to 19.2 TB/s for L2 accesses and 6.4 TB/s for L3 accesses."
+    # Aggregate L2 peak (S1 Table 8 and p.17): 12.8 TB/s read + 6.4 TB/s write.
+    # L3 mode has a separate published rating for the same physical SRAM and is outside this profile.
+    bandwidth: 19.2TB/s
+    energy_pj_per_bit: 1.59
+    read_ceiling_bytes_per_s: 12800000000000
+    write_ceiling_bytes_per_s: 6400000000000
+    shared_ceiling_bytes_per_s: 19200000000000
+    # per_chip totals: the 4 slices serve DCOREs (2 MMEs + 16 TPCs each), not single MME or TPC
+    # instances (S1 p.16; see assumptions.scope)
+    scope: per_chip
+    location: on_die
+    technology: sram
+    access_granularity_bytes: 256
+    evidence:
+      energy_pj_per_bit:
+        kind: derived
+        estimate: true
+        source: https://escholarship.org/content/qt58j8j04k/qt58j8j04k.pdf#page=38
+        inputs:
+          - >-
+            Engineering estimate. Yao Table 5.1 p.27 fits 12.72 pJ/B (1.59 pJ/bit) to shared-memory accesses
+            on the NVIDIA A100 (TSMC N7), an on-SM SRAM access with no cache crossbar. It stands for one
+            array access here.
+        scope: Gaudi 3 on-die L2 SRAM dynamic SRAM access energy per bit, one access, without crossbar wires.
+      access_granularity_bytes:
+        kind: derived
+        source: >-
+          Habana Gaudi 3 driver, device definition (exact device cache line, 256 B):
+          https://github.com/HabanaAI/drivers.accel.habanalabs.kernel/tree/770ad12e9ec033b4e586f89805bdbc5f934dfc3d/drivers/accel/habanalabs/include/gaudi3/gaudi3.h#L144
+          SRAM setup uses this cache-line property:
+          https://github.com/HabanaAI/drivers.accel.habanalabs.kernel/tree/770ad12e9ec033b4e586f89805bdbc5f934dfc3d/drivers/accel/habanalabs/gaudi3/gaudi3.c#L3150-L3158
+          Intel Hot Chips pp. 7–8 reports 256 B TPC SIMD and configurable L2 cache access:
+          https://hc2024.hotchips.org/assets/program/conference/day1/60_HC2024.Intel.RomanKaplan.Gaudi3-0826.pdf#page=7
+          An aligned full-width TPC load resident in the L2 uses one device-cache-line modeled
+          charge: 1 line * 256 B/line = 256 B. Applicable to cache-line accounting for such loads,
+          including aligned full-vector tiles of wider rows. Does not establish sub-line hardware
+          command size or the accepted indexed issue rate.
+    indexed_read_issue_ns: 0.02
+    # Peak tier-wide service proxy for independent full-line L2 hits.
+    # 256 B / 12.8e12 B/s × 1e9 ns/s = 0.02 ns per issued line.
+    # A single dependent request and requests concentrated on one slice can take longer.
+    # https://hc2024.hotchips.org/assets/program/conference/day1/60_HC2024.Intel.RomanKaplan.Gaudi3-0826.pdf#page=4
+    # https://github.com/HabanaAI/drivers.accel.habanalabs.kernel/tree/770ad12e9ec033b4e586f89805bdbc5f934dfc3d/drivers/accel/habanalabs/include/gaudi3/gaudi3.h#L144
+    stream_efficiency: 1.0
+    source: "S1 p.3 (Table 1), p.16-17 (SRAM, L2/L3 modes, 19.2 TB/s L2); S2 p.4-5 (12.8 TB/s L2, 24 MB per DCORE); S3"
+    assumptions:
+      capacity: "binary part (on-die SRAM arrays); Intel writes 96 MB (24 MB per DCORE slice) and is read as 96 MiB per the project convention (contract d7c04fa); the decimal reading, 96e6 B, is 4.6% smaller and would change which tiles fit in L2. Replace with the byte count Intel's documentation or driver reports."
+      scope: "per_chip with chip totals because the real partition is a group, not a unit instance: in L2 mode the SRAM is 4 slices of 24 MB, each serving one DCORE of 2 MMEs and 16 TPCs (S1 p.16: split to 4 slices of 24 MB L2 cache each, each slice accessible to 2 MMEs and 16 TPCs), so an engine reaches only its DCORE's 24 MiB. An even split of the 12.8 TB/s read-only chip peak would give 3.2 TB/s of reads per DCORE, which this chip-wide level does not enforce. In L3 mode the whole 96 MB is shared by all engines at 6.4 TB/s. Replace with a per-DCORE scope (4 x 24 MiB) when the schema supports groups, or with 6.4 TB/s when modelling L3 mode."
+      indexed_read_issue_ns: "Peak aggregate L2 issued-line interval from Hot Chips p.4 and Gaudi3 driver gaudi3.h line 144: 256 B / 12.8 TB/s = 0.02 ns, assuming independent full-line indexed hits distributed across the four slices."
+      stream_efficiency: "An asserted 1.0 uses the published aggregate peak for ideal streaming across all four L2 slices. The directional ceilings still constrain each traffic mix. Achieved L2 streaming efficiency requires a Gaudi 3 measurement with documented direction and DCORE placement."
+
+  - name: hbm
+    # HBM2E data crosses the DQ pins, then the on-die and die-to-die fabric to the engines
+    # (engine_fabric: Intel publishes no rate, delay or energy; its bit energy is an estimate).
+    link: [hbm2e_dq, engine_fabric]
+    io_included: true
+    # Q[S1 p.16]: "Each HBM2e device capacity is 16 GB, reaching a total 128 GB"
+    # Q[S1 p.17]: "The Intel Gaudi 3 AI accelerator memory subsystem includes 8 High Bandwidth Memory (HBM) instances, providing a total capacity of up to 128 GB and a total bandwidth of 3.7 TB/s."
+    # Q[S3 p.1]: "128 GB of HBM2E memory and 96 MB of SRAM"
+    # DERIVED: 8 devices x 16 GB = 128 GB; written as 128 GiB (binary-sized HBM2e, project convention
+    #   of contract d7c04fa; see assumptions.capacity).
+    capacity: 128GiB
+    # Q[S1 p.16]: "Intel Gaudi 3 AI accelerator integrates 8 HBM2e devices running at 3.6GHz frequency, providing 3.7 TB/s peak HBM bandwidth"
+    # Q[S3 p.2]: "capacity of 128GB and total throughput of 3.7 TB/s"
+    # Q[S2 p.4]: "HBM Bandwidth 3.67 TB/s"   (the Hot Chips figure; S1, S3 and S4 say 3.7)
+    bandwidth: 3.7TB/s
+    # SK hynix IEDM 2023 §III.B, p. 2, reports approximately 4.3 pJ/bit for HBM2E.
+    # It is a same-generation reference energy across traffic directions.
+    # https://iedm23.mapyourshow.com/mys_shared/iedm23/handouts/15-6_Tue_14482.pdf#page=2
+    energy_pj_per_bit: 4.3
+    # An engine's request crosses the same fabric to the controller, which issues the column command.
+    request_path: [engine_fabric, hbm2e_column_ca]
+    controller_pipeline:
+      clock_ghz: 1.8
+      request_cycles: 0
+      response_cycles: 0
+      memory_side_links: 1
+      request_bytes: 2
+      # One 8-byte engine read request per 32-byte HBM read on engine_fabric (estimate below).
+      host_request_bytes: 8
+      column_commands: true
+      # JESD235D pseudo-channel burst: 64 DQ × BL4 / 8 = 32 bytes per column command.
+      column_burst_bytes: 32
+      source: >-
+        Intel white paper p. 16 identifies 3.6 Gb/s per pin HBM2E:
+        https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf#page=16
+        SK hynix HBM2E product specifications corroborate that pin rate:
+        https://product.skhynix.com/products/dram/hbm/hbm2e.go
+        Device CK = 3.6 Gb/s / 2 DDR transfers per cycle = 1.8 GHz. Micron HBM2E
+        technical brief p. 8 shows a column command occupying one CK and a read burst
+        of four DDR beats occupying two CK:
+        https://www.micron.com/content/dam/micron/global/public/products/technical-marketing-brief/micron-hbm2e-memory-wp.pdf#page=8
+        The CA link accounts for the device-facing command slot. The DQ link
+        accounts for read and write data serialization. Host queueing and compute-fabric
+        traversal are outside this scope.
+    scope: per_chip
+    # Q[S2 p.3]: "8 HBM2e stacks"
+    # Q[S1 p.16]: "integrates 8 HBM2e devices"
+    # (neither says how the stacks are mounted; only the compute dies are stated to sit on the bridge)
+    location: package_25d
+    # Q[S1 p.16]: "Intel Gaudi 3 AI accelerator integrates 8 HBM2e devices running at 3.6GHz frequency"
+    technology: hbm2e
+    # HBM data need not pass through the SRAM: the cache directives include no caching, and the
+    # software picks the allocation per tensor:
+    # Q[S2 p.8]: "Cache Directives: ... No-$, L2$, L3$, L2$+L3$"
+    # Q[S1 p.16]: "Using the on-die memory as L2 cache, it is fully configurable by the Intel Gaudi software stack, which dynamically decides per I/O tensor its optimal cache allocation."
+    staged_through: []
+    access_granularity_bytes: 32
+    evidence:
+      bandwidth_bytes_per_s:
+        kind: published
+        source:
+          document: https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf
+          location: Gaudi 3 memory subsystem, aggregate HBM2E bandwidth
+      controller_pipeline.host_request_bytes:
+        kind: derived
+        estimate: true
+        source: https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf#page=16
+        inputs:
+          - >-
+            Engineering estimate, not an Intel figure. An engine read request carries a device
+            address and a command: a 48-bit address plus 16 bits of opcode, length and transaction
+            tag is 64 bits = 8 bytes, the same size as the A100 SM-to-L2 request estimate. One
+            request precedes each 32-byte HBM read (access_granularity_bytes). Intel does not
+            publish the Gaudi 3 fabric request format.
+        scope: >-
+          Engine-to-controller read request bytes on engine_fabric per 32-byte HBM read. Writes carry
+          their address with the payload. An engine that requests larger blocks sends fewer
+          requests, so the count is an upper value.
+      access_granularity_bytes:
+        kind: derived
+        source: >-
+          Intel white paper Rev. 3 p. 16 identifies the eight installed HBM2E devices:
+          https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf#page=16
+          JEDEC JESD235D §3.1.2.2 specifies a 64-bit data bus and burst length 4 per
+          pseudo-channel: https://www.jedec.org/sites/default/files/docs/JESD235D.pdf
+          Micron HBM2E technical brief p. 4 independently states 256 data bits per
+          read or write command:
+          https://www.micron.com/content/dam/micron/global/public/products/technical-marketing-brief/micron-hbm2e-memory-wp.pdf#page=4
+          Native aligned HBM2E payload = 64 data bits/beat * 4 beats / (8 bits/B) = 32 B.
+          This charges whole device-side pseudo-channel bursts. Controller-client coalescing,
+          larger software alignment, and controller latency are outside that scope.
+      energy_pj_per_bit:
+        kind: published
+        source:
+          document: https://iedm23.mapyourshow.com/mys_shared/iedm23/handouts/15-6_Tue_14482.pdf#page=2
+          location: "SK hynix, IEDM 2023, §III.B: approximately 4.3 pJ/bit for HBM2E"
+        scope: "Same-generation HBM2E device access energy across traffic directions; Intel does not publish a Gaudi 3 figure."
+    indexed_read_issue_ns: 0.00864864865
+    stream_efficiency: 1.0
+    source: "S1 p.16-17; S2 p.3-4, p.8; S3 p.1-2"
+    assumptions:
+      stream_efficiency: "Intel publishes no measured Gaudi 3 HBM streaming bandwidth. 1.0 uses the published 3.7 TB/s aggregate peak (white paper p.16), an upper bound on achieved bandwidth, so HBM streaming time is a lower bound. Replace with an Intel-published measured streaming rate."
+      capacity: "binary part (HBM2e devices); Intel writes 128 GB (16 GB per device) and is read as 128 GiB per the project convention (contract d7c04fa); the decimal reading, 128e9 B, is 6.9% smaller and would change which models and batch sizes fit. Replace with the byte count the driver/runtime (hl-smi) reports."
+      indexed_read_issue_ns: >-
+        Peak aggregate issue interval for independent, row-hit, full HBM2E requests
+        striped across eight stacks. 32 B / 3.7e12 B/s × 1e9 ns/s = 0.00864864865 ns.
+        Intel white paper Rev. 3 p. 16 gives the bandwidth
+        (https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf#page=16).
+        Micron HBM2E technical brief p. 4 gives 256 bits per pseudo-channel command
+        (https://www.micron.com/content/dam/micron/global/public/products/technical-marketing-brief/micron-hbm2e-memory-wp.pdf#page=4).
+      staged_through: "[] models uncached HBM access: S2 lists a no-cache directive and S1 says the software chooses the cache allocation per tensor, so whether a tensor's HBM traffic passes through the SRAM depends on that choice, which Intel does not document per op. Replace with [sram_l2] for tensors the Gaudi software allocates in L2 (for example from a profile showing L2 hits)."
+      location: "package_25d because S2 lists 8 HBM2e stacks on the OAM and S1 says the chip integrates 8 HBM2e devices; Intel states that the two compute dies are joined over an interposer bridge (S1 p.3) but not how the HBM stacks are mounted. This only affects whose area the HBM power counts against. Replace with Intel's package description when published."
+
+links:
+  hbm2e_column_ca:
+    kind: interposer_25d
+    lanes: 512
+    lane_rate_gbps: 3.6
+    wires_per_bit: 1
+    transfer_clock_ghz: 1.8
+    transfer_stripes: 64
+    energy_pj_per_bit: 1.07
+    activity: 0.5
+    # Eight-pin column command baseline per channel; the host scheduler delay is inside the unpublished
+    # command latency (see unpublished).
+    source: >-
+      Intel identifies eight HBM2E stacks at 3.6 Gb/s per DQ pin (white paper
+      p. 16). Micron's HBM2E technical brief pp. 4 and 8 describes eight
+      channels per stack, two pseudochannels sharing column CA and one
+      DDR column command slot per CK. JESD235C Table 1 specifies eight
+      or nine column pins per channel. Count the eight-pin baseline:
+      8 stacks × 8 channels × 1.8 GHz × 2 bytes per CK = 230.4 GB/s of
+      equivalent column command slots, independent of the optional ninth pin.
+      https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf#page=16
+      https://www.micron.com/content/dam/micron/global/public/products/technical-marketing-brief/micron-hbm2e-memory-wp.pdf#page=4
+    evidence:
+      activity:
+        kind: derived
+        estimate: true
+        source: https://github.com/CMU-SAFARI/HBM-Power/tree/main/config/HBM3E_6400MTs/power.json
+        inputs:
+          - >-
+            Toggle fraction of the declared bit energy for independent, equiprobable data or command
+            bits: P(toggle) = 2 × 0.5 × 0.5 = 0.5. Structured traffic or bus inversion changes it.
+        scope: Reference toggle fraction at which energy_pj_per_bit is stated.
+      energy_pj_per_bit:
+        kind: derived
+        estimate: true
+        source: https://hc32.hotchips.org/assets/program/posters/HC2020.SamsungFoundry.SangyunHwang.v03.pdf#page=2
+        inputs:
+          - >-
+            Engineering estimate, not a vendor figure. Hwang et al. (Samsung Foundry), Hot Chips 32
+            poster p. 2, report 1.07 pJ/bit write-operation I/O energy for a 3.2 Gb/s/pin HBM2E
+            host PHY on a 2.5D interposer (https://hc32.hotchips.org/assets/program/posters/HC2020.SamsungFoundry.SangyunHwang.v03.pdf#page=2). Gaudi 3 runs HBM2E at 3.6 Gb/s. The I/O energy per bit of an unterminated interposer channel follows C·V² per transition, not the pin rate. The column command pins use the same host drivers and interposer wiring as DQ. The vendor PHY circuit
+            differs. A read uses the host receiver, which draws less than the host driver, so the
+            figure is an upper value for reads.
+        scope: >-
+          Host-side HBM2E PHY and interposer channel per transferred bit. The SK hynix 4.3 pJ/bit HBM2E figure on memory.hbm is the stack-side energy including its base-die I/O and command decode (io_included), so only the host-side driver is added here.
+  hbm2e_dq:
+    kind: interposer_25d
+    lanes: 8192
+    lane_rate_gbps: 3.6
+    wires_per_bit: 1
+    shared_directions: true
+    transfer_clock_ghz: 1.8
+    transfer_stripes: 128
+    energy_pj_per_bit: 1.07
+    activity: 0.5
+    source: >-
+      Intel's Gaudi 3 white paper p. 16 gives eight HBM2E stacks at 3.6 Gb/s
+      per pin. JEDEC JESD235D defines 1024 DQ per stack. The installed DQ
+      supply is 8 × 1024 × 3.6e9 / 8 = 3.6864e12 B/s, rounded to
+      3.7 TB/s by Intel. Host PHY timing is unspecified. The host PHY and
+      channel energy is the engineering estimate under evidence. The route
+      from the controllers to the engines is engine_fabric.
+      https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf#page=16
+      https://www.jedec.org/sites/default/files/docs/JESD235D.pdf
+    evidence:
+      transfer_clock_ghz: &gaudi3_dq_pseudochannels
+        kind: derived
+        estimate: true
+        source: https://www.micron.com/content/dam/micron/global/public/products/technical-marketing-brief/micron-hbm2e-memory-wp.pdf#page=4
+        inputs:
+          - >-
+            Engineering estimate from the HBM2E standard, not an Intel figure. An HBM2E stack has
+            eight channels, each split into two 64-DQ pseudochannels, and a pseudochannel burst is
+            four DDR beats on 64 DQ: 64 × 4 / 8 = 32 bytes (Micron HBM2E technical brief pp. 4
+            and 8). Eight stacks give 8 × 8 × 2 = 128 pseudochannels, the 8192 DQ of this link.
+          - >-
+            HBM2E transfers DQ at twice CK, so 3.6 Gb/s (white paper p. 16) gives CK = 1.8 GHz,
+            the clock of links.hbm2e_column_ca. One pseudochannel moves 64 × 2 / 8 = 16 bytes per
+            CK, so a 32-byte burst takes 2 CK = 1.111 ns.
+        scope: >-
+          Independent HBM2E pseudochannels that serve the first burst of an access. The two
+          pseudochannels of a channel share its column command pins (64 stripes on
+          links.hbm2e_column_ca) but carry separate bursts.
+      transfer_stripes: *gaudi3_dq_pseudochannels
+      activity:
+        kind: derived
+        estimate: true
+        source: https://github.com/CMU-SAFARI/HBM-Power/tree/main/config/HBM3E_6400MTs/power.json
+        inputs:
+          - >-
+            Toggle fraction of the declared bit energy for independent, equiprobable data or command
+            bits: P(toggle) = 2 × 0.5 × 0.5 = 0.5. Structured traffic or bus inversion changes it.
+        scope: Reference toggle fraction at which energy_pj_per_bit is stated.
+      energy_pj_per_bit:
+        kind: derived
+        estimate: true
+        source: https://hc32.hotchips.org/assets/program/posters/HC2020.SamsungFoundry.SangyunHwang.v03.pdf#page=2
+        inputs:
+          - >-
+            Engineering estimate, not a vendor figure. Hwang et al. (Samsung Foundry), Hot Chips 32
+            poster p. 2, report 1.07 pJ/bit write-operation I/O energy for a 3.2 Gb/s/pin HBM2E
+            host PHY on a 2.5D interposer (https://hc32.hotchips.org/assets/program/posters/HC2020.SamsungFoundry.SangyunHwang.v03.pdf#page=2). Gaudi 3 runs HBM2E at 3.6 Gb/s. The I/O energy per bit of an unterminated interposer channel follows C·V² per transition, not the pin rate. The vendor PHY circuit
+            differs. A read uses the host receiver, which draws less than the host driver, so the
+            figure is an upper value for reads.
+        scope: >-
+          Host-side HBM2E PHY and interposer channel per transferred bit. The SK hynix 4.3 pJ/bit HBM2E figure on memory.hbm is the stack-side energy including its base-die I/O (io_included), so only the host-side PHY and channel are added here.
+
+  engine_fabric:
+    kind: noc
+    # Intel publishes no rate, delay or bit energy for this fabric (see unpublished below). The
+    # link adds no rate limit, and every priced path names the rate and delay as missing. The
+    # bit energy is the wire estimate under evidence.
+    energy_pj_per_bit: 0.756
+    activity: 0.5
+    # 24 MB of L2 per DCORE at 19.2 TB/s aggregate (evidence below); the traversal delay is unpublished.
+    lanes: 85333
+    lane_rate_gbps: 1.8
+    wires_per_bit: 1
+    source: >-
+      Intel's Gaudi 3 white paper describes two compute dies joined over an interposer
+      bridge (p. 3) and eight HBM2E stacks with 3.7 TB/s aggregate bandwidth (p. 16).
+      HBM2E data and requests cross the on-die and die-to-die fabric between the
+      controllers and the MME, TPC and L2 engines. Intel publishes no rate, traversal
+      delay or energy per bit for that fabric. The energy per bit is the engineering
+      estimate under evidence.
+      https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf#page=3
+      https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf#page=16
+    evidence:
+      lanes:
+        kind: derived
+        estimate: true
+        source: https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf#page=8
+        inputs:
+          - >-
+            Engineering estimate, not an Intel figure. The same engine-side fabric delivers the on-die SRAM at
+            the 19.2 TB/s this record states for memory.sram_l2, so it is taken as the fabric rate:
+            19.2e12 B/s × 8 / 1.8e9 Hz = 85,333 bit lanes at the 1.8 GHz controller clock, 19.2 TB/s, above the
+            3.7 TB/s HBM2E supply.
+        scope: Engine-fabric delivery rate between the HBM2E controllers, the L2 and the engines.
+      lane_rate_gbps:
+        kind: derived
+        estimate: true
+        source: https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf#page=8
+        inputs: ["Clocked with the HBM2E controllers at 1.8 GHz, the clock memory.hbm.controller_pipeline uses."]
+        scope: Engine-fabric lane clock.
+      activity:
+        kind: derived
+        estimate: true
+        source: https://github.com/CMU-SAFARI/HBM-Power/tree/main/config/HBM3E_6400MTs/power.json
+        inputs:
+          - >-
+            Toggle fraction of the declared bit energy for independent, equiprobable data or command
+            bits: P(toggle) = 2 × 0.5 × 0.5 = 0.5. Structured traffic or bus inversion changes it.
+        scope: Reference toggle fraction at which energy_pj_per_bit is stated.
+      energy_pj_per_bit:
+        kind: derived
+        estimate: true
+        source: https://pages.hmc.edu/harris/research/asap7.pdf
+        inputs:
+          - >-
+            Engineering estimate of on-die wire energy, toggle fraction × C/mm × V² × mean route
+            length, not an Intel figure. Die: Morgan Stanley Research Exhibit 14 lists 650 mm² per
+            compute die (Morgan Stanley Research report, cited by name).
+            The working-module photo
+            (https://www.servethehome.com/wp-content/uploads/2024/04/Intel-Gaudi-3-OAM-Working-Sample-Package-1-1068x777.jpg)
+            shows the two dies stacked along the long axis of a 93 × 248 px compute region, so
+            each die is 93 × 124 px (aspect 4:3), with four HBM2E stacks in a column on each side.
+            At 650 mm² that gives W = √(650 × 93 / 124) = 22.08 mm across and H = 650 / 22.08 =
+            29.44 mm along the bridge axis. Each die then has two stacks on each long edge, whose
+            controllers sit at the edge midpoints of the stacks (H/4 and 3H/4). Route: engines are
+            spread uniformly over the die and the HBM address space is interleaved evenly over the
+            eight stacks, so half of the bits go to the engine die's own controllers and half cross
+            the bridge. Manhattan distance from a uniform point: own die, W/2 + (5/16)H = 11.04 +
+            9.20 = 20.24 mm; other die, W/2 + H = 11.04 + 29.44 = 40.48 mm; mean (20.24 + 40.48) /
+            2 = 30.36 mm. Wire: 177.1 fF/mm for a 7 nm-class upper metal at two-track pitch, from
+            data/process_nodes/asap7.json, upper_metal_wires (FasterCap on the ASAP7 PDK geometry,
+            https://pages.hmc.edu/harris/research/asap7.pdf), as the nearest characterized
+            geometry to the TSMC 5 nm die (white paper p. 2), at an assumed 0.75 V core supply,
+            which Intel does not publish. Equiprobable data toggles half the bits and the supply
+            charges a wire on each rising edge: 0.25 × 0.1771 pF/mm × 0.75² V² = 0.02491
+            pJ/bit/mm, × 30.36 mm = 0.756 pJ/bit. Repeaters, router buffers, crossbars and the
+            die-to-die bridge interface circuits are not included, so it is a lower bound.
+        scope: >-
+          On-die and die-to-die fabric transfer between the HBM2E controllers and the engines per
+          bit. The SK hynix 4.3 pJ/bit figure on memory.hbm stops at the stack base die, and
+          hbm2e_dq and hbm2e_column_ca price the host PHY and interposer channel up to the
+          controller, so none of them contains this route.
+
+package:
+  # Q[S1 p.3]: "The Intel Gaudi 3 AI accelerator (Figure 1) features two identical compute dies, connected through a high-bandwidth, low-latency interconnect over an interposer bridge."
+  # Q[S2 p.3]: "2 compute dies connected over an interposer bridge"
+  # Q[S2 p.3]: "8 HBM2e stacks"   (a separate bullet; how the HBM stacks are mounted is not stated)
+  kind: 2.5d
+  # Combined footprint of the two HL-325L compute dies (S1 pp. 3–4).
+  # Morgan Stanley Research Exhibit 14 (report cited by name) lists 650 mm² per die: 2 × 650 = 1300 mm².
+  # The working-module photo gives about 1255 mm² from (93 × 248 px) /
+  # (437 × 729 px) × (102 × 170 mm²). OCP OAM 2.0 §6.1 supplies the module size.
+  # https://www.servethehome.com/wp-content/uploads/2024/04/Intel-Gaudi-3-OAM-Working-Sample-Package-1-1068x777.jpg
+  # https://www.opencompute.org/documents/oai-oam-base-specification-r2-0-v1-0-20230919-pdf/#page=11
+  # The estimate covers compute silicon and excludes HBM, substrate, and PCB.
+  area_mm2: 1300
+  static_power_w: 164.4   # Estimated card idle (assumptions.static_power_w).
+  static_on_die_fraction: 0.851910
+  layout: "2 identical compute dies on an interposer bridge (S1 p.3); 4 DCOREs of 2 MME + 16 TPC + 24 MB L2 (S1 p.8); 8 HBM2e stacks (S2 p.3); 24 x 200 GbE NIC ports, PCIe Gen5 x16"
+  power_limit_w: 900
+  source: "S1 p.3, p.8; S2 p.3"
+  assumptions:
+    static_power_w: "Engineering estimate. Intel publishes no idle power. Measured idle of two peer accelerators is about 18 % of their power limit, at different scopes: 137 W of 750 W socket power on the MI300X OAM (SC25 artifact pre-run socket power, https://github.com/hibagus/SC25_AMD_CDNA3_Artifact/tree/e59ad675c954aa97d0e89b75b6a68c99db863daf/data/5_Memory/MI300X/smi/20250404_044511_gpu-latency.csv#L2-L8) and 182 W of 1,000 W module power on the B200 SXM (Vadari, The Model Parking Tax, https://arxiv.org/html/2605.23918). 900 W × 137 / 750 = 164.4 W for the HL-325L, covering its two dies, eight HBM2E stacks, integrated Ethernet and the card, charged once per step with no component leakage beside it."
+    static_on_die_fraction: "Estimate of where the 164.4 W idle dissipates. Off the compute die: voltage-regulator conversion loss at an assumed 88% light-load efficiency, 0.12 × 164.4 = 19.728 W; management, clock and sensor circuitry, assumed 2.0 W; precharged standby of the eight HBM2E stacks, 8 stacks × 0.2727 A IDD2N × 1.2 V = 2.618 W, using the HBM2E-class IDD2N mean of Olgun et al. MICRO 2026 (https://arxiv.org/pdf/2610.14244), sections 4.2 and 5.1 Finding 3, as the A100 record does. On the die: everything else, 140.054 W, on the two Gaudi 3 compute dies, including the integrated Ethernet and PCIe SerDes idle. Die fraction = 140.054 / 164.4 = 0.851910. The split moves heat only: the full 164.4 W stays charged once as idle."
+    power_limit_w: "Intel HL-325L product brief p. 1 gives a card-level TDP of up to 900 W, which includes the HBM. Applied to sustained step power as the card envelope. https://cdrdv2-public.intel.com/817487/gaudi-3-ai-accelerator-hl-325l-oam-mezzanine-card-product-brief.pdf#page=1"
+
+thermal:
+  max_w_per_mm2: null
+  source: ""
+
+unpublished:
+  links.engine_fabric.leakage_w_per_lane:
+    source: "https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf#page=16"
+    scope: "Gaudi 3 HL-325L engine fabric standby power per lane. Intel publishes the 900 W card TDP without fabric idle power. The package idle (package.static_power_w) covers it, so it is not charged separately."
+  links.hbm2e_dq.latency_ns:
+    source: "https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf#page=16"
+    scope: "Gaudi 3 HL-325L HBM2E PHY and interposer DQ flight delay. Intel publishes eight HBM2E devices at 3.6 Gb/s without PHY or channel timing."
+  links.hbm2e_dq.leakage_w_per_lane:
+    source: "https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf#page=16"
+    scope: "Gaudi 3 HL-325L HBM2E host PHY standby power per DQ lane. Intel publishes the 900 W card TDP without PHY idle power. The package idle (package.static_power_w) covers it, so it is not charged separately."
+  links.hbm2e_column_ca.latency_ns:
+    source: "https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf#page=16"
+    scope: "Gaudi 3 HL-325L HBM2E column command delay from the host scheduler through the command pins, for the eight-pin command baseline. Intel publishes no controller scheduling or command timing."
+  system.interconnect.energy_pj_per_bit:
+    source: "https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf#page=21"
+    scope: "Gaudi 3 HL-325L integrated 200 GbE scale-up NIC. Intel specifies per-direction bandwidth without incremental transfer energy per bit."
+  system.interconnect.idle_w_per_port:
+    source: "https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf#page=4"
+    scope: "Gaudi 3 HL-325L integrated scale-up NIC. Intel describes the 21 ports connecting each card to its peers without standby watts per port. The package idle (package.static_power_w) covers it, so it is not charged separately."
+  compute.mme.leakage_w:
+    source: "https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf#page=8"
+    scope: "Intel Gaudi 3 HL-325L MME arrays. Intel publishes MME count and array dimensions without MME leakage or idle power. The package idle (package.static_power_w) covers it, so it is not charged separately."
+  compute.tpc.leakage_w:
+    source: "https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf#page=14"
+    scope: "Intel Gaudi 3 HL-325L TPC cores. Intel publishes TPC count and SIMD width without TPC leakage or idle power. The package idle (package.static_power_w) covers it, so it is not charged separately."
+  memory.sram_l2.latency_ns:
+    source: "https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf#page=16"
+    scope: "Intel Gaudi 3 on-die SRAM L2 read latency. Intel publishes capacity and bandwidth without access latency."
+  memory.sram_l2.write_latency_ns:
+    source: "https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf#page=16"
+    scope: "Intel Gaudi 3 on-die SRAM L2 write latency. Intel publishes capacity and bandwidth without access latency."
+  memory.sram_l2.leakage_w:
+    source: "https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf#page=16"
+    scope: "Intel Gaudi 3 on-die 96 MB SRAM standby power. Intel publishes capacity and bandwidth without SRAM standby power. The package idle (package.static_power_w) covers it, so it is not charged separately."
+  memory.hbm.latency_ns:
+    source: "https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf#page=16"
+    scope: "Intel Gaudi 3 installed HBM2E read first-data latency. Intel publishes eight HBM2E devices at 3.6 Gb/s and aggregate bandwidth without device timing."
+  memory.hbm.write_latency_ns:
+    source: "https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf#page=16"
+    scope: "Intel Gaudi 3 installed HBM2E write data-start latency. Intel publishes eight HBM2E devices at 3.6 Gb/s and aggregate bandwidth without device timing."
+  memory.hbm.leakage_w:
+    source: "https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf#page=16"
+    scope: "Intel Gaudi 3 installed HBM2E stack standby power. Intel publishes eight HBM2E devices and capacity without standby power. The package idle (package.static_power_w) covers it, so it is not charged separately."
+  links.engine_fabric.latency_ns:
+    source: "https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf#page=16"
+    scope: "Gaudi 3 HL-325L traversal delay of HBM2E read returns, write payloads and requests between the HBM2E controllers and the accelerator engines. Intel documents eight HBM2E stacks, aggregate peak bandwidth and the two-die interposer bridge."
+  package.installed_cost:
+    source: "https://cdrdv2-public.intel.com/817487/gaudi-3-ai-accelerator-hl-325l-oam-mezzanine-card-product-brief.pdf#page=1"
+    scope: "Intel Gaudi 3 HL-325L OAM. The vendor specifies the module without a standalone acquisition price for that OAM."
+  meta.thermal_attribution.link_die_fraction:
+    source: "https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf"
+    scope: "Gaudi 3 HL-325L OAM and its integrated Ethernet interfaces. Intel specifies interface topology and rates without specifying the share of modeled link and interconnect energy dissipated on the compute dies."
+  thermal.max_w_per_mm2:
+    source: https://cdrdv2-public.intel.com/817487/gaudi-3-ai-accelerator-hl-325l-oam-mezzanine-card-product-brief.pdf#page=1
+    scope: >-
+      Intel rates one HL-325L OAM mezzanine card at 900 W TDP. Intel describes the dual-die accelerator
+      but gives no compute-die or package area for this SKU in its architecture white paper
+      (https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf#page=4).
+      The area denominator and installed cooling capacity are unspecified.
+
+system:
+  # Q[S1 p.4]: "The HLB-325 supports eight Intel Gaudi 3 AI accelerator cards that are passively interconnected on its PCB in a non-blocking, all-to-all configuration, using 21 NICs from each card (3x 200 GbE ports to every other of the 7 cards)"
+  # Q[S2 p.12]: "8x Gaudi 3 OAM Cards ... Peer-to-peer (P2P) connection between each pair of Gaudi3 ... cards"
+  chips: 8
+  source: "S1 p.4 (HLB-325 baseboard: eight cards, all-to-all); S2 p.12 (HLS-3 node: 8x Gaudi 3 OAM cards, P2P between each pair)"
+  interconnect:
+    # Q[S1 p.4]: "passively interconnected on its PCB in a non-blocking, all-to-all configuration"
+    topology: fully_connected
+    # Q[S1 p.21]: "aggregated bandwidth of 4.8 Tb/s in each direction"   (all 24 ports)
+    # Q[S1 p.2]: "24x 200 Gbps RDMA NIC ports"
+    # DERIVED: 4.8 Tb/s / 24 ports = 200 Gb/s per port per direction (= 25 GB/s; lowercase b = bits)
+    link_bandwidth: 200Gb/s
+    # Q[S1 p.4]: "using 21 NICs from each card (3x 200 GbE ports to every other of the 7 cards)"
+    # Q[S1 p.6 Table 3]: "21 x 200 GbE for OAM-to-OAM connections"
+    # Q[S1 p.6 Table 3]: "3 x 200 GbE for scale-out"   (the other 3 of the 24 ports leave the node; not part of the 8-card domain)
+    # Q[S2 p.12]: "Scale-up BW: Total of 67.2Tb/s bi-directional"   (whole 8-card node)
+    # DERIVED: chip bandwidth = 21 links x 25 GB/s = 525 GB/s per direction (unchanged from the
+    #   previous per-chip figure); check: 67.2 Tb/s / 8 cards / 2 directions = 4.2 Tb/s = 525 GB/s.
+    #   Per peer: 3 links = 75 GB/s per direction.
+    links_per_chip: 21
+    energy_pj_per_bit: null
+    idle_w_per_port: null
+    # IEEE 802.3ck Table 116-6, reproduced on task-force slide 9: 200GBASE-R
+    # PMA 92.16 ns + 200GBASE-KR2 PMD 40.96 ns = 0.13312 µs. The PMD
+    # allowance includes the backplane medium. The 200 GbE electrical path
+    # budget excludes PCS, MAC, RDMA processing and queueing.
+    # https://www.ieee802.org/3/df/public/23_0926/brown_3df_01a_230926.pdf#page=9
+    latency_us: 0.13312
+    source: "S1 p.2, p.4, p.6, p.21 (port count, all-to-all HLB-325 wiring, per-direction NIC bandwidth); S2 p.12 (67.2 Tb/s check)"
+    assumptions:
+      link_bandwidth: "200 Gb/s is the raw Ethernet line rate of one port per direction (S1); RoCE v2 framing and headers lower the payload rate by an amount Intel does not publish. Replace with a measured per-port RDMA bandwidth, or an HCCL bus bandwidth divided by 21, on an 8-card HLS-3 node."
+      links_per_chip: "21 counts each 200 GbE scale-up port as one link; in this fully connected node 3 parallel ports go to each of the 7 peers (S1 p.4), so a transfer to one peer can use at most 3 links (75 GB/s per direction), and the 3 scale-out ports are excluded. Replace with a per-peer link model if the evaluator distinguishes parallel links to one peer."
+
+fusion:
+  # Q[S5 Using Fused Scaled Dot Product Attention (FusedSDPA)]: "FusedSDPA is a fused implementation of torch.nn.functional.scaled_dot_product_attention() for Gaudi. It maintains the same functionality as the original function with reduced memory usage and implements selected Flash Attention optimization approaches."
+  # Q[S1 p.19]: "The Intel Gaudi software PyTorch Python packages expose several Intel Gaudi optimized operations, such as Flash Attention"
+  patterns: [attn]
+  # Memory traffic overlaps compute inside the MME and TPC, and the engines run in a pipeline:
+  # Q[S2 p.6]: "Internal pipeline to maximize compute throughput: ... Input read, compute & output write all execute in parallel"
+  # Q[S2 p.7]: "Latency hiding mechanism"
+  # Q[S1 p.7]: "the dependent engines are scheduled to execute in a pipelined manner with a producer-consumer relation."
+  overlap: {attn: true}
+  source: "S5 (FusedSDPA); S1 p.7, p.19; S2 p.6-7"
+  assumptions:
+    overlap: "true because Intel states that the MME reads inputs while it computes (S2 p.6), that the TPC has a latency hiding mechanism (S2 p.7), and that dependent MME and TPC work is pipelined producer to consumer (S1 p.7); Intel does not describe FusedSDPA's own schedule. Replace with false if a Gaudi 3 profile of FusedSDPA shows its HBM loads serialized with compute."
+    patterns: "attn because Intel's PyTorch stack ships FusedSDPA, a flash-attention-style fused kernel for Gaudi (S5), and S1 lists Flash Attention among its optimized operations; a model gets it only when its code calls FusedSDPA. Replace with none for a workload that runs plain torch scaled_dot_product_attention without FusedSDPA."
+
+meta:
+  thermal_attribution:
+    package_static_residual:
+      source: >-
+        The off-die share of the 164.4 W idle in package assumptions.static_on_die_fraction: voltage-regulator
+        loss and module circuitry off the package stack, and the memory standby (2.618 W) on its memory.
+      destinations: {"memory:hbm": 0.107530, off_stack: 0.892470}
+  installed_hbm:
+    stack_count: 8
+    stack_count_source: "Intel Gaudi 3 Hot Chips 2024, OAM block diagram, p. 3. https://hc2024.hotchips.org/assets/program/conference/day1/60_HC2024.Intel.RomanKaplan.Gaudi3-0826.pdf#page=3"
+    physical_capacity_bytes_per_stack: 17179869184
+    dq_bits_per_stack: 1024
+    channels_per_stack: 8
+    dq_bits_per_channel: 128
+    data_rate_gt_per_s_per_pin: 3.6
+    geometry_source: "Intel Gaudi 3 white paper, p. 16 (eight 16 GB HBM2e devices and nominal 3.6 data rate, described as GHz in the paper; 8 × 1024 × 3.6 / 8 = 3.6864 TB/s, consistent with the rounded 3.7 TB/s). https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf#page=16 JEDEC JESD235D §3.1 supplies the 8 × 128-bit device channel organization; the controller channel mode is undisclosed. https://www.jedec.org/sites/default/files/docs/JESD235D.pdf"
+    device_protocol:
+      activate_command_ck_cycles: 2
+      read_write_command_ck_cycles: 1
+      pseudo_channel_read_write_burst_dq_ui: 4
+      source: "JEDEC JESD235D section 3.1.2.2 and Table 7 define HBM2 device-bus command occupancy and the four-unit-interval data burst conditional on pseudo-channel mode. https://www.jedec.org/sites/default/files/docs/JESD235D.pdf"
+      unpublished: "Intel does not publish the Gaudi 3 HL-325L installed DRAM mode-register settings or programmed request-to-data latency."
+  vendor: Intel (Habana Labs)
+  chip: "Gaudi 3 AI accelerator, HL-325L OAM mezzanine card"
+  # Q[S1 p.2]: "the Intel Gaudi 3 AI accelerator is manufactured in TSMC 5nm process"
+  process: "TSMC 5nm"
+  # Q[S3 p.1]: "supports card level TDP of up to 900 watts"
+  # Q[S1 p.4]: "supports up to 900W Total Device Power (TDP) with passive cooling and up to 900W TDP with liquid cooling."
+  # Q[S2 p.2]: "TDP (OAM) 400 W 600W 900W (Air) / 1200W (Liquid)"   (columns: Gaudi | Gaudi 2 | Gaudi 3)
+  tdp_w: 900
+  tdp_note: "HL-325L card-level TDP (S3), so it includes the HBM. S2 (Hot Chips 2024) lists 1200 W for a liquid-cooled OAM; S1 Rev. 3 says 900 W for both passive and liquid cooling."
+  datasheet_peaks:   # dense (no sparsity figures are published for Gaudi 3)
+    # Q[S2 p.4]: "BF16 Matrix TFLOPs 1835 FP8 Matrix TFLOPs 1835"   (Gaudi 3 only)
+    - {fmt: bf16, value: 1835, unit: TFLOPS, units: [mme], source: S2, circular: true}
+    - {fmt: fp8_e4m3, value: 1835, unit: TFLOPS, units: [mme], source: S2, circular: true}
+    # Q[S1 p.3 Table 1]: "BF16 MME TFLOPS 432 1678 FP8 MME TFLOPS 865 1678"   (columns: Gaudi 2 | Gaudi 3)
+    # Q[S1 p.3]: "With more than 2x FP8 GEMM FLOPs and more than 4x BF16 GEMM FLOPs compared to the Intel Gaudi 2 AI accelerator"
+    - {fmt: bf16, value: 1678, unit: TFLOPS, units: [mme], source: S1,
+       mismatch_note: "Intel's figures conflict: S2 (Hot Chips 2024) gives 1835 BF16/FP8 matrix TFLOPS and S1 p.2 / S4 say '1.8 PFlops', but S1 Rev. 3 Tables 1 and 5 give 1678 (p.12 text: '1677'). 1678 = 8 x 65,536 MAC x 2 x 1.600 GHz, while S1's own FP16/TF32 459 (= 1835/4), FP32 229 (= 1835/8) and TPC vector figures fit 1.75 GHz, and S1 p.3's 'more than 2x FP8 ... more than 4x BF16 GEMM FLOPs' over Gaudi 2 (865 / 432, Table 1) holds for 1835 (2.12x / 4.25x) but not for 1678 (1.94x / 3.88x). The clock is back-solved from 1835; computed 1835.0 vs 1678 = +9.4%. Not tuned."}
+    - {fmt: fp8_e4m3, value: 1678, unit: TFLOPS, units: [mme], source: S1,
+       mismatch_note: "same conflict as bf16 (S1 Rev. 3: 1678; S2: 1835; S1 p.3's 'more than 2x FP8' over Gaudi 2's 865 needs more than 1730); computed 1835.0 = +9.4%. Not tuned."}
+    # Q[S1 p.11 Table 5]: "FP8 1678 BF16 1678 FP16 (signed) 459 TF32 459 FP32 229"   (MME rows of Table 5; Gaudi 3 only)
+    - {fmt: fp16, value: 459, unit: TFLOPS, units: [mme], source: S1, circular: true}
+    - {fmt: tf32, value: 459, unit: TFLOPS, units: [mme], source: S1, circular: true}
+    - {fmt: fp32, value: 229, unit: TFLOPS, units: [mme], source: S1, circular: true}
+    # Q[S1 p.11 Table 5]: "FP8 57.3 BF16 28.7 FP16 28.7 FP32 14.3"   (TPC rows of Table 5; Gaudi 3 only)
+    # BF16/FP8 vector peaks cannot be entries: a vector unit's peak is its FP32 flops_per_cycle.
+    - {fmt: fp32, value: 14.3, unit: TFLOPS, units: [tpc], source: S1, circular: true,
+       note: "the TPC clock is back-solved from the BF16 vector peak 28.7 TFLOPS, and 14.3 = 28.7 / 2 follows from the 2:1 BF16:FP32 lane-width ratio (256 B / 2 B vs 256 B / 4 B) that the derivation uses, so this entry reproduces by construction"}
+  sources:
+    S1: {title: "Intel Gaudi 3 AI Accelerator Technical Paper (white paper), July 2025 - V1 Rev. 3 (Intel document 817486)", kind: whitepaper,
+         url: "https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf",
+         retrieved: "2026-12-08", sha256: "cecab8cf5e553e81a11c06256e949570625ef3b1a5f440765ee8b3a847d5816e"}
+    S2: {title: "Kaplan (Intel), Intel Gaudi 3 AI Accelerator: Architected for Gen AI Training and Inference, Hot Chips 2024 slides", kind: talk,
+         url: "https://hc2024.hotchips.org/assets/program/conference/day1/60_HC2024.Intel.RomanKaplan.Gaudi3-0826.pdf",
+         retrieved: "2026-12-08", sha256: "820a39696525858c0a0afa5f0db2bb8719deae1fbde9a028465c5cb36c6b191b"}
+    S3: {title: "Product Brief: Intel Gaudi 3 AI Accelerator HL-325L OAM Mezzanine Card (Intel document 817487)", kind: datasheet,
+         url: "https://cdrdv2-public.intel.com/817487/gaudi-3-ai-accelerator-hl-325l-oam-mezzanine-card-product-brief.pdf",
+         retrieved: "2026-12-08", sha256: "7fe7164a6f210cecb0396455acc4355dfad3b4446e8fbc59915c319a8a2ef3cc"}
+    S4: {title: "Intel Gaudi documentation v1.24: Gaudi Architecture", kind: vendor_docs,
+         url: "https://docs.habana.ai/en/latest/Gaudi_Overview/Gaudi_Architecture.html",
+         retrieved: "2026-12-08", sha256: "fb0a5f3b01145489655ca94ead6e9ccb2bca379fc592e7d2f5cbc045a8fabcfc"}
+    S5: {title: "Intel Gaudi documentation v1.24: Optimizations of PyTorch Models (Using Fused Scaled Dot Product Attention, FusedSDPA)", kind: vendor_docs,
+         url: "https://docs.habana.ai/en/latest/PyTorch/Model_Optimization_PyTorch/Optimization_in_PyTorch_Models.html",
+         retrieved: "2026-12-08", sha256: "9a30e127b190a5ac1489eecd2e7f5e56ceec41ad63adceb2f01ba14a809d4537"}
+    S6: {title: "Intel Gaudi documentation v1.24: TPC Intrinsics Guide, Arithmetic (MAC)", kind: isa_guide,
+         url: "https://docs.habana.ai/en/latest/TPC/TPC_Intrinsics_Guide/Arithmetic.html",
+         retrieved: "2026-12-08", sha256: "2a39f1183a42ebea896c2911d39f21b3359eaa410725d843ef3e04bb7ea632b9"}
+    S7: {title: "Intel Gaudi documentation v1.24: TPC User Guide, Processor Architectural Overview (VLIW slots, pipeline, memory spaces)", kind: isa_guide,
+         url: "https://docs.habana.ai/en/latest/TPC/TPC_User_Guide/Processor_Architectural_Overview.html",
+         retrieved: "2026-12-08", sha256: "6ef633753fd87b307e751e97f2ea7510632f3021671ff3cdfd0f4c26be1a6dc0"}
+    S8: {title: "Intel Gaudi documentation v1.24: TPC User Guide, Built-in Functions (special functions, reduction intrinsics)", kind: isa_guide,
+         url: "https://docs.habana.ai/en/latest/TPC/TPC_User_Guide/Built_in_Functions.html",
+         retrieved: "2026-12-08", sha256: "6b3e632dbc40b92baa152659a1f806d9c9891c18bc79dc7c2d919dfb99c446b6"}
+    S9: {title: "Intel Gaudi TPC Intrinsics Guide, Load Tensor", kind: isa_guide,
+         url: "https://docs.habana.ai/en/latest/TPC/TPC_Intrinsics_Guide/Load.html",
+         retrieved: "2026-12-14", sha256: "bb1f2fe0b0f3e2d0792b6d6706faceb4b697cb988a306b65847a9a9455f06712"}
+  omitted:
+    - what: "TPC indexed tensor load service"
+      why: "S9 specifies vector width and addressing. Indexed L2/HBM command service and TPC load intake are unspecified."
+    - {what: "MME and TPC clocks as published values", why: "Intel publishes neither; both freq_ghz values are back-solved from published peaks (circular), see compute comments"}
+    - {what: "TPC vector register file and vector local memory levels", why: "S2 p.7: '12KB vector register file' and '80KB of vector local memory (VLM)' per TPC. S7 says the VLM 'can be either read from or written to on every cycle with no BW constraint' in aligned 128-/256-byte chunks (only 16 KB is free when special functions are used), but it is TPC-private scratch that the MME cannot read and tensors are not stored there (TPC kernels reach tensors in global memory), so it is not added as the nearest level of the shared hierarchy; no register-file bandwidth is published"}
+    - {what: "SRAM in L3 mode", why: "the same 96 MB SRAM can instead be a uniformly accessible last-level cache at 6.4 TB/s (S1 p.16-17); modelled once, in L2 mode, to avoid counting the SRAM twice"}
+    - {what: "MME internal input-reuse buffers", why: "S2 p.6: 'Internal buffers for input reuse - replacing L1$'; no size or bandwidth published"}
+    - {what: "published TPC per-class rates", why: "Intel publishes the SIMD width (S1, S2), the VPU slot and 4-cycle latency (S7), the vector peaks (S1 Table 5) and the special-function list with accuracy only (S8), not a throughput per op class; the tpc vector_rates are derived from those as explained in its assumptions.vector_rates"}
+    - {what: "Intel-specified die area", why: "not published by Intel (S1-S8); the area uses the sourced combined compute-die footprint"}
+    - {what: "scale-out network", why: "3 x 200 GbE per card (S1 p.6 Table 3) to the node's OSFP ports; system.interconnect models the 8-card scale-up domain only"}
+    - {what: "per-unit and per-level energies, leakage, link energy, latencies", why: "not published by Intel"}

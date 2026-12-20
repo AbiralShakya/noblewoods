@@ -6,14 +6,14 @@ import pytest
 
 from pathlib import Path
 
-from noblewoods.spec import load_hardware
+from vlsr.spec import load_hardware
 
-REAL = Path(__file__).resolve().parents[1] / "noblewoods/presets/hw/real"
+REAL = Path(__file__).resolve().parents[1] / "vlsr/presets/hw/real"
 
 
 def load_preset(name):
     return load_hardware(REAL / f"{name}.yaml")
-from noblewoods.thermal import PackageThermal
+from vlsr.thermal import PackageThermal
 
 RESIDUAL = "static:package_static_residual"
 
@@ -34,7 +34,7 @@ def test_declared_off_die_idle_lands_on_its_destinations(name, fraction, hbm_sha
     # placed on the in-package HBM reference fabric, whose geometry is complete.
     import dataclasses
 
-    from noblewoods.presets import load_preset as load_fabric
+    from vlsr.presets import load_preset as load_fabric
 
     fabric = load_fabric("fabric_hbm_in_package")
     attribution = {"source": "test: shipped residual destinations", "package_static_residual":
@@ -55,7 +55,7 @@ LINK = "meta.thermal_attribution.link_die_fraction"
 def _evaluate(name, asserted):
     import yaml
 
-    from noblewoods.design import evaluate_config
+    from vlsr.design import evaluate_config
 
     config = yaml.safe_load(EXAMPLE.read_text())
     config["workload"]["model"] = str(EXAMPLE.parent / config["workload"]["model"])

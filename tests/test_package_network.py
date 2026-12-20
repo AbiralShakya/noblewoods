@@ -7,16 +7,16 @@ from pathlib import Path
 import pytest
 
 from model_fixtures import COMPACT_DECODER, compact_expert_decode, full_workload
-from noblewoods.clock_domains import bridge_component
-from noblewoods.backends import hotspot
-from noblewoods.backends.builtin import HotSpotThermal
-from noblewoods.cli import main
-from noblewoods.design import evaluate_config, inspect_config
-from noblewoods.evaluate import evaluate
-from noblewoods.ir import Op
-from noblewoods.network_collectives import NetworkCollectives, Routes, register
-from noblewoods.network_levels import NetworkLevel, Switch, validate_levels
-from noblewoods.spec import LinkModel, SystemSpec, hardware_from_dict, load_yaml
+from vlsr.clock_domains import bridge_component
+from vlsr.backends import hotspot
+from vlsr.backends.builtin import HotSpotThermal
+from vlsr.cli import main
+from vlsr.design import evaluate_config, inspect_config
+from vlsr.evaluate import evaluate
+from vlsr.ir import Op
+from vlsr.network_collectives import NetworkCollectives, Routes, register
+from vlsr.network_levels import NetworkLevel, Switch, validate_levels
+from vlsr.spec import LinkModel, SystemSpec, hardware_from_dict, load_yaml
 
 from test_evaluate_helpers import toy_hw, wl_of
 
@@ -555,7 +555,7 @@ def test_collective_metadata_validates_before_zero_or_singleton(design_case, met
 
 
 def test_one_packet_fits_one_relay_slot():
-    from noblewoods.network_levels import Endpoint
+    from vlsr.network_levels import Endpoint
 
     level = NetworkLevel("board", "torus2d", 8, 1, (4, 2), 3, "pod")
     endpoint = Endpoint(128, 16, 1, 1, 1, "bf16", "fixture", "sram")
@@ -783,7 +783,7 @@ def test_network_channel_mode_and_completion_scope(design_case):
 
 
 def test_speculative_console_distinguishes_branch_counts_from_expected_path(capsys):
-    from noblewoods.cli import _print_collective_schedules
+    from vlsr.cli import _print_collective_schedules
 
     constraints = {"collective_schedules": {"reduce": {"kind": "all_reduce", "selected_policy": "hierarchical"}},
                    "collective_path_per_rank": {"board": {"wire_bytes": 32, "seconds": 1e-6, "energy_j": 1e-9}},
@@ -808,7 +808,7 @@ def test_pipeline_builder_routes_staged_activations_across_levels(design_case, k
     network["rank_order"] = [1, 0, 3, 2, 5, 4, 7, 6]
     cfg["hardware"]["system"]["rank_order"] = network["rank_order"]
     if kind != "characterized":
-        from noblewoods.design import _hardware
+        from vlsr.design import _hardware
 
         cfg["hardware"]["clock_domains"] = {"mode": "shared"}
         physical = hardware_from_dict(_hardware(cfg["hardware"], Path.cwd()))

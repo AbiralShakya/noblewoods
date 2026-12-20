@@ -3,7 +3,7 @@ Qwen4-35B-A3B decode at context 4096, batch 1 and 16 (graph mode: GPU time, no h
 34 graph-timed kernels of run 20261217_210015. usage: python b300.py OUT.json"""
 import json, math, sys, time
 from pathlib import Path
-from noblewoods.design import evaluate_config
+from vlsr.design import evaluate_config
 REPO = Path(__file__).resolve().parents[1]; IN = Path(__file__).resolve().parent / "inputs"
 MODEL = str(REPO / "tests/fixtures/hf_configs/qwen4_35b_a3b")
 MAP = json.loads((IN / "b300_kernel_map.json").read_text())

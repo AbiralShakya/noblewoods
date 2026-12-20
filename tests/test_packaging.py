@@ -7,13 +7,13 @@ from pathlib import Path
 
 import pytest
 
-from noblewoods import packaging_compare
-from noblewoods.design import _read_mapping, evaluate_config, inspect_config
-from noblewoods.design_attachments import active, edge_signals_per_mm, pdn_signal_fraction
-from noblewoods.fabric import _port_geometry, _sku, catalog
-from noblewoods.network_levels import effective_endpoint, vector_add
-from noblewoods.presets import tile_derivations as td
-from noblewoods.spec import load_yaml
+from vlsr import packaging_compare
+from vlsr.design import _read_mapping, evaluate_config, inspect_config
+from vlsr.design_attachments import active, edge_signals_per_mm, pdn_signal_fraction
+from vlsr.fabric import _port_geometry, _sku, catalog
+from vlsr.network_levels import effective_endpoint, vector_add
+from vlsr.presets import tile_derivations as td
+from vlsr.spec import load_yaml
 from silicon.links import characterize_link
 from silicon.tech import load_tech
 
@@ -158,7 +158,7 @@ def test_derived_channel_refuses_a_rate_it_cannot_close():
 
 
 def test_package_study_arms_reserve_declared_network_shoreline():
-    from noblewoods.derivations import package_links
+    from vlsr.derivations import package_links
 
     for directory in ("packaging", "packaging_synthesis"):
         budgets = package_links.build(directory=directory)["links"]
@@ -211,7 +211,7 @@ def test_derived_endpoint_uses_the_vector_add_and_the_buffer_sram(design_case_hw
 
 @pytest.fixture
 def design_case_hw(tmp_path):
-    from noblewoods.design import _hardware_config, _load_design_hardware
+    from vlsr.design import _hardware_config, _load_design_hardware
 
     source = Path("examples/design/package_network.yaml").resolve()
     raw = load_yaml(source.parent / load_yaml(source)["hardware"])
@@ -219,7 +219,7 @@ def design_case_hw(tmp_path):
     for key in ("io_gbps", "io_pj_per_bit", "add_gops", "add_pj"):
         endpoint.pop(key)
     hw = _load_design_hardware(_hardware_config({"hardware": raw}, source.parent))
-    from noblewoods.network_levels import Endpoint
+    from vlsr.network_levels import Endpoint
 
     return hw, Endpoint(**{key: value for key, value in hw.meta["fabric"]["network_endpoint"].items()
                            if key != "derived"}, derived=tuple(hw.meta["fabric"]["network_endpoint"]["derived"]))
@@ -256,8 +256,8 @@ def test_independent_clock_comparison_displays_infeasibility():
 
 
 def test_generated_package_places_routed_ring_and_direct_hbm_landings():
-    from noblewoods.design import _hardware_config, _load_design_hardware
-    from noblewoods.thermal_stack import DEFAULTS, _package_dies
+    from vlsr.design import _hardware_config, _load_design_hardware
+    from vlsr.thermal_stack import DEFAULTS, _package_dies
 
     values = {key: value for key, (value, _) in DEFAULTS.items()}
 
@@ -292,8 +292,8 @@ def test_generated_package_places_routed_ring_and_direct_hbm_landings():
 def test_generated_package_rejects_lateral_device_below_clearance(monkeypatch):
     from dataclasses import replace
 
-    from noblewoods import thermal_stack
-    from noblewoods.design import _hardware_config, _load_design_hardware
+    from vlsr import thermal_stack
+    from vlsr.design import _hardware_config, _load_design_hardware
 
     hw = _load_design_hardware(_hardware_config(example("chiplets_4x"), EXAMPLES))
     values = {key: value for key, (value, _) in thermal_stack.DEFAULTS.items()}
@@ -407,7 +407,7 @@ def test_declared_memory_lane_must_close_at_the_device_pin_rate():
 
 
 def test_package_link_budget_hand_estimate_and_regime():
-    from noblewoods.derivations import package_links
+    from vlsr.derivations import package_links
 
     data = package_links.build()
     kinds = {row["kind"] for row in data["links"]}
@@ -432,7 +432,7 @@ def test_package_link_budget_hand_estimate_and_regime():
 
 
 def test_single_declaration_extending_a_derived_base_keeps_its_inherited_settings(monkeypatch):
-    from noblewoods.design_attachments import compile_attachments
+    from vlsr.design_attachments import compile_attachments
 
     monkeypatch.setitem(catalog()["attachments"]["hybrid_sram_short"], "derive",
                         {"kind": "hybrid_bond_3d", "clock_ghz": 0.5})
@@ -456,8 +456,8 @@ def test_changing_the_link_kind_needs_an_asserted_memory_compatibility():
 
 
 def test_floorplan_generator_sees_declared_attachments():
-    from noblewoods.design import _hardware_config
-    from noblewoods.floorplan_export import generate_floorplan
+    from vlsr.design import _hardware_config
+    from vlsr.floorplan_export import generate_floorplan
 
     raw = _hardware_config(example("interposer_25d"), EXAMPLES)
     depths = {"logic": {f"phy/hbm/{index}": {"depth_mm": 1.2, "source": "test: bump field depth"} for index in range(4)}}
@@ -485,7 +485,7 @@ def test_packaging_compare_resolves_hardware_paths_and_refuses_malformed_inputs(
 
 
 def test_packaging_compare_preserves_catalog_floorplan_provenance():
-    from noblewoods.design import _hardware_config
+    from vlsr.design import _hardware_config
 
     path = Path("examples/design/wafer_decode.yaml").resolve()
     for clock in ("shared", "independent"):
@@ -496,7 +496,7 @@ def test_packaging_compare_preserves_catalog_floorplan_provenance():
 
 
 def test_console_names_the_derived_package_network(capsys):
-    from noblewoods.cli import _print_package_network
+    from vlsr.cli import _print_package_network
 
     fabric = hardware("chiplets_4x")["fabric"]
     _print_package_network(fabric)
@@ -582,7 +582,7 @@ def test_memory_attachment_checks_kind_as_well_as_base():
 
 
 def test_declared_carrier_rate_cannot_exceed_requested_payload():
-    from noblewoods.fabric import _link, _port_rate
+    from vlsr.fabric import _link, _port_rate
 
     inspected = hardware("hybrid_bond_3d")
     medium = {**inspected["fabric"]["attachments"]["sram_bond"], "declared": True}
@@ -605,7 +605,7 @@ def test_collective_endpoint_requires_supported_add_and_sram_energy(design_case_
 def test_package_link_budget_uses_the_named_carrier_attachment(monkeypatch, tmp_path):
     import yaml
 
-    from noblewoods.derivations import package_links
+    from vlsr.derivations import package_links
 
     config = example("hybrid_bond_3d")
     attachments = config["hardware"]["attachments"]
@@ -623,7 +623,7 @@ def test_package_link_budget_uses_the_named_carrier_attachment(monkeypatch, tmp_
 def test_package_link_budget_reads_derived_uplink_operating_point(monkeypatch, tmp_path):
     import yaml
 
-    from noblewoods.derivations import package_links
+    from vlsr.derivations import package_links
 
     config = example("chiplets_4x")
     network = config["hardware"]["system"]["network_levels"][0]

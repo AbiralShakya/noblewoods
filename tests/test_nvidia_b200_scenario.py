@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from noblewoods.asserted import LABEL
-from noblewoods.cli import main
+from vlsr.asserted import LABEL
+from vlsr.cli import main
 
 
 def test_asserted_scenario_is_reported_in_console_and_json(tmp_path, capsys):

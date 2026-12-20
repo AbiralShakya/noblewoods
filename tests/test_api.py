@@ -1,10 +1,10 @@
-"""noblewoods.run: the Python way in returns the simulator's numbers for one point as a Card."""
+"""vlsr.run: the Python way in returns the simulator's numbers for one point as a Card."""
 import math
 from pathlib import Path
 
 import pytest
 
-import noblewoods as nw
+import vlsr as nw
 
 MODEL = Path(__file__).resolve().parent / "fixtures" / "hf_configs" / "smollm2_135m" / "config.json"
 
@@ -33,7 +33,7 @@ def test_card_prints_and_serializes(card):
 
 
 def test_run_is_callable_after_the_run_module_is_imported():
-    import noblewoods.run  # noqa: F401  (the `noblewoods run` command's module shares the name)
+    import vlsr.run  # noqa: F401  (the `vlsr run` command's module shares the name)
 
     assert callable(nw.run)
 

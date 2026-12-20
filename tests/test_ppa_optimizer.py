@@ -1,7 +1,7 @@
 """Acceptance tests for the PPA optimizer, from stored runs only (no simulator run)."""
 import pytest
 
-from noblewoods import ppa_optimizer as O
+from vlsr import ppa_optimizer as O
 
 pytestmark = pytest.mark.skipif(not (O.R / "dossier/data/mbu_ops_pf_b1.json").exists(), reason="stored ledgers not found")
 

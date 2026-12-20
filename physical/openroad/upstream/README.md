@@ -8,7 +8,7 @@ The registered characterization boundary instantiates the following source snaps
 | [PULP common_cells](https://github.com/pulp-platform/common_cells/tree/1281545696eb3fcba50ec5b4275993476a3c710e) | `1281545696eb3fcba50ec5b4275993476a3c710e` | CVFPU's pinned register macros, priority tree and leading-zero count | Solderpad 0.51 |
 | [PULP Ara](https://github.com/pulp-platform/ara/tree/56f1008049d98915a39aa068c1d3d0b6d9d25668) | `56f1008049d98915a39aa068c1d3d0b6d9d25668` | SIMD ALU and multiplier | Solderpad 0.51 |
 | [PULP CVA6](https://github.com/pulp-platform/cva6/tree/99eac9a649001bdf5b8f9da52e0ca73d5c48db1c) | `99eac9a649001bdf5b8f9da52e0ca73d5c48db1c` | Ara's pinned RISC-V package and dependencies, including the AXI package shipped with that snapshot | Solderpad 0.51 and 2.0, Apache 2.0, BSD |
-| [Arm Optimized Routines](https://github.com/ARM-software/optimized-routines/tree/60cd7990b5ac254523f973e01747bb89e1a1a3a2/math/aarch64/advsimd/la) | `60cd7990b5ac254523f973e01747bb89e1a1a3a2` | Range-reduction constants and polynomial coefficients in the [exponential recipes](../../../noblewoods/vector_recipes.py) | MIT |
+| [Arm Optimized Routines](https://github.com/ARM-software/optimized-routines/tree/60cd7990b5ac254523f973e01747bb89e1a1a3a2/math/aarch64/advsimd/la) | `60cd7990b5ac254523f973e01747bb89e1a1a3a2` | Range-reduction constants and polynomial coefficients in the [exponential recipes](../../../vlsr/vector_recipes.py) | MIT |
 
 CVFPU's vendored OpenC910 and OpenE906 origins are identified in the respective lock files. The OpenE906 source supports the optional FP32 divider elaboration branch. The characterized configuration selects the OpenC910 branch.
 

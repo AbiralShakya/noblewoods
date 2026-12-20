@@ -1,6 +1,6 @@
-"""Unit tests of the levers report (noblewoods.levers_report)."""
+"""Unit tests of the levers report (vlsr.levers_report)."""
 import pytest
-from noblewoods import levers_report as L
+from vlsr import levers_report as L
 
 OPS = [
     {"name": "L0.state_update", "time_s": 4.0, "start_s": 0.0, "bound_by": "compute:vpu:fma",
@@ -52,5 +52,5 @@ def test_numerics_status(tmp_path):
     # with the installed static rules module the int8 weights get a rule verdict; a class with no rule says so
     assert out["weights"]["status"] in ("passes static rules", "fails or not covered by static rules", "unverified")
     if out["weights"]["status"] != "unverified":
-        assert out["weights"]["rules"].startswith("noblewoods.numerics")
+        assert out["weights"]["rules"].startswith("vlsr.numerics")
         assert out["kv_cache"]["status"] in ("passes static rules", "fails or not covered by static rules")

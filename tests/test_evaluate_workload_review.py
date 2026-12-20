@@ -29,11 +29,11 @@ for p in (ROOT, ROOT / "tests"):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 
-from noblewoods.ir import FORMAT_BITS, Access, Op, Parallelism, Precision, Scenario  # noqa: E402
-from noblewoods.mappers import make_mapper  # noqa: E402
-from noblewoods.mappers import timeloop as tl  # noqa: E402
-from noblewoods.presets import load_preset  # noqa: E402
-from noblewoods.run import workload_from_dict, workload_to_dict  # noqa: E402
+from vlsr.ir import FORMAT_BITS, Access, Op, Parallelism, Precision, Scenario  # noqa: E402
+from vlsr.mappers import make_mapper  # noqa: E402
+from vlsr.mappers import timeloop as tl  # noqa: E402
+from vlsr.presets import load_preset  # noqa: E402
+from vlsr.run import workload_from_dict, workload_to_dict  # noqa: E402
 
 QWEN3_30B = ROOT / "data" / "model_oracle" / "Qwen__Qwen3-30B-A3B@ad44e777bcd1.json"
 W_OPERAND = 128 * 1536 * 2048          # B, int8
@@ -64,7 +64,7 @@ def expert_gemm():
 
 def _os_tile():
     from test_evaluate_helpers import toy_hw
-    from noblewoods.evaluate import set_path
+    from vlsr.evaluate import set_path
 
     hw = set_path(toy_hw(), "memory.dram.name", "hbm")
     u = next(c for c in hw.compute if c.kind == "systolic")
@@ -92,7 +92,7 @@ class TestF6GatheredWeightOperand:
         assert r.accesses["hbm"].get(w) is None or r.accesses["hbm"][w].read_bytes == 0.0
 
     def test_operand_bytes_survive_the_workload_json(self, expert_gemm):
-        from noblewoods.ir import Workload
+        from vlsr.ir import Workload
         wl = Workload("f6", "prefill", 1, 8192, 8192, [expert_gemm])
         back = workload_from_dict(json.loads(json.dumps(workload_to_dict(wl))))
         assert back.ops[0].accesses == expert_gemm.accesses

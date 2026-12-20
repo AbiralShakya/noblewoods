@@ -1,12 +1,12 @@
 # Where should a sparse-attention KV cache live?
 
-Code: `noblewoods/sparse_kv_stream.py` (the fetch stream) and `noblewoods/derivations/kv_tier.py` (replay,
+Code: `vlsr/sparse_kv_stream.py` (the fetch stream) and `vlsr/derivations/kv_tier.py` (replay,
 pricing, tables, figure). Data: `data/derivations/kv_tier.json`. Every number below the generated marker is
 written by
 
 ```sh
-python -m noblewoods.derivations.kv_tier measure   # replay + price, writes data/derivations/kv_tier.json
-python -m noblewoods.derivations.kv_tier report    # tables, docs/figures/fig_kv_tier.{svg,png}, this page's block
+python -m vlsr.derivations.kv_tier measure   # replay + price, writes data/derivations/kv_tier.json
+python -m vlsr.derivations.kv_tier report    # tables, docs/figures/fig_kv_tier.{svg,png}, this page's block
 ```
 
 Both `measure` and `haystack-request` need the source distribution pinned in
@@ -84,7 +84,7 @@ $$T < T^\ast = \varphi\,\frac{e_\text{far} - e_\text{near}}{p_\text{leak}} .$$
 For the compressed keys $\varphi = 1$ (they are scanned in full), so $T^\ast$ does not depend on the context
 length at all: it is a property of the two memories. For K and V, $\varphi = K/S$, so the break-even
 period shrinks as the context grows. That is the intuition for the sparse fetch living far away. The energies
-here are the design tool's own, for the same ordered stream: `noblewoods design` on the `fabric_hbm`
+here are the design tool's own, for the same ordered stream: `vlsr design` on the `fabric_hbm`
 preset (FreePDK45 OpenRAM SRAM with its H-tree distribution, and the HBM3 device, controller and wires).
 The leakage is the OpenRAM table's structural idle leakage of the tier's 512 x 64 b macro at 25 °C. Area
 decides first: the design check rejects an SRAM tier that does not fit the die.
@@ -115,7 +115,7 @@ the cache size, so no single placement is reported. Every cache arm is replayed 
 by 0, 1/8, 1/4 and 3/8 of the set span and reported as a range; flips are given at the worst and the best
 placement. The cache starts from a prefill that wrote every cached position, then runs enough
 warm-up tokens to cycle its capacity, and then four counted tokens, one full group cycle. The tag and LRU
-arrays are OpenRAM macros from `noblewoods.cache_tier.characterize`. Their control logic (tag compare, way
+arrays are OpenRAM macros from `vlsr.cache_tier.characterize`. Their control logic (tag compare, way
 select, LRU update) has no characterized source in this repository and is left out, so every cache row is
 a lower bound on its cost.
 
@@ -136,7 +136,7 @@ device stream rate (for a cache, its arrays and the HBM misses), standing leakag
 token period $T^\ast$ against `hbm`, and the energy per token including leakage over the model's own token
 period. An option that saves dynamic energy also saves total
 energy only if the model's real token period is shorter than $T^\ast$. That period comes from the same tool:
-`noblewoods design` of the whole model at batch 1 on the same preset, at each context. The design tool's own step time for
+`vlsr design` of the whole model at batch 1 on the same preset, at each context. The design tool's own step time for
 this isolated gather is bound by the vector-unit clock crossing on this preset, for every tier alike. It is
 recorded in the JSON and not used to compare tiers.
 
@@ -152,7 +152,7 @@ Geometry from `tests/fixtures/hf_configs/qwen4_35b_a3b/config.json`: 10 sparse l
 | resident K/V and compressed keys per context token | 21120 B |
 | recurrent state read and rewritten per token | 60 MiB |
 
-Model token period (`noblewoods design`, whole model, batch 1, `fabric_hbm`, `parallelism: {tp: 2, ep: 2}`):
+Model token period (`vlsr design`, whole model, batch 1, `fabric_hbm`, `parallelism: {tp: 2, ep: 2}`):
 
 | context | step time | binding |
 |---:|---:|---|
@@ -307,7 +307,7 @@ Takeaways computed from these tables:
 * In the archived four-case comparison (both selection models, hits and thrashing), symbolic
   HayStack counts (0753e076 with the counts adapter, warm-up references excluded) matched the
   saved pycachesim replay misses for every class
-  (`python -m noblewoods.derivations.kv_tier haystack-check`;
+  (`python -m vlsr.derivations.kv_tier haystack-check`;
   `data/derivations/kv_tier_haystack_cases.json`).
 * Replay limits: with everything resident only the write-allocated appends miss; with one set smaller than
   a token every read line misses; a fully associative cache never gains misses from more capacity (LRU

@@ -5,8 +5,8 @@ from copy import deepcopy
 
 import pytest
 
-from noblewoods import serving_serdes
-from noblewoods.design import evaluate_config
+from vlsr import serving_serdes
+from vlsr.design import evaluate_config
 from test_serving_pipeline_simulation import _paired_pipeline_modules, _placed_pipeline
 
 pytestmark = pytest.mark.usefixtures("board_test_transport", "isolated_transport_timing")
@@ -96,7 +96,7 @@ def test_cdr_serdes_charges_its_elastic_buffer_and_keeps_lock_after_idle_open(tm
 
 @pytest.mark.parametrize("clocking", ["forwarded", "cdr"])
 def test_serdes_wire_lists_its_charged_protocol_estimate_on_the_collective_side(tmp_path, capsys, clocking):
-    from noblewoods.cli import _print_serving_result
+    from vlsr.cli import _print_serving_result
 
     result = evaluate_config(_graph(tmp_path, clocking), detail=True)
     handoff, = result["transfers"]
@@ -120,8 +120,8 @@ def test_serdes_wire_lists_its_charged_protocol_estimate_on_the_collective_side(
 
 
 def test_protocol_estimate_sensitivity_replays_the_pipelined_serving_plan(tmp_path):
-    from noblewoods.default_assumptions import replaying_defaults
-    from noblewoods.fixed_plan import capture_product
+    from vlsr.default_assumptions import replaying_defaults
+    from vlsr.fixed_plan import capture_product
 
     cfg = _graph(tmp_path)
     base, plan = capture_product(evaluate_config, deepcopy(cfg), detail=True, observe=True)

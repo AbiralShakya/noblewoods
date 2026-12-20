@@ -5,13 +5,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from noblewoods.dram_timing import DirectionBytes, derive_dram_timing, dram_bandwidth, dram_traffic_service
-from noblewoods.evaluate import evaluate
-from noblewoods.ir import Access, Op, Tensor
-from noblewoods.mappers.base import LevelTraffic, transfer_times
-from noblewoods.serving import _kv_endpoint
-from noblewoods.serving_transport import BufferCopy, price_resident_copy
-from noblewoods.spec import LinkModel
+from vlsr.dram_timing import DirectionBytes, derive_dram_timing, dram_bandwidth, dram_traffic_service
+from vlsr.evaluate import evaluate
+from vlsr.ir import Access, Op, Tensor
+from vlsr.mappers.base import LevelTraffic, transfer_times
+from vlsr.serving import _kv_endpoint
+from vlsr.serving_transport import BufferCopy, price_resident_copy
+from vlsr.spec import LinkModel
 
 from test_evaluate_helpers import toy_hw, wl_of
 
@@ -215,8 +215,8 @@ def _reference_dram_circuit():
 
 
 def _compile_hbm_circuit(circuit=None, *, refresh_multiplier=1, study=False, length_mm=None, board_idle_w_per_lane=None):
-    from noblewoods.presets import preset_path
-    from noblewoods.spec import hardware_from_dict, load_yaml
+    from vlsr.presets import preset_path
+    from vlsr.spec import hardware_from_dict, load_yaml
 
     definition = load_yaml(preset_path("fabric_hbm"))
     tier = next(tier for tier in definition["tiers"] if tier["name"] == "hbm")
@@ -249,9 +249,9 @@ def test_rated_dram_circuit_reaches_runtime_and_description(routed_compute):
     from io import StringIO
     import json
 
-    from noblewoods.cli import _print_memory_controllers
-    from noblewoods.hardware_provenance import described_hardware
-    from noblewoods.spec import hardware_from_dict
+    from vlsr.cli import _print_memory_controllers
+    from vlsr.hardware_provenance import described_hardware
+    from vlsr.spec import hardware_from_dict
     from test_rate_hardware import _bare, _rates
 
     data = _rates(_bare())
@@ -383,8 +383,8 @@ def test_rated_dram_circuit_reaches_runtime_and_description(routed_compute):
 
 
 def test_dram_circuit_reconciles_array_rails_and_dq_boundary():
-    from noblewoods.evaluate import _link_access_energy_pj
-    from noblewoods.mappers.base import link_path
+    from vlsr.evaluate import _link_access_energy_pj
+    from vlsr.mappers.base import link_path
 
     circuit = _reference_dram_circuit()
     circuit["dq"]["write"] = {**circuit["dq"]["write"], "termination": {
@@ -415,8 +415,8 @@ def test_dram_circuit_reconciles_array_rails_and_dq_boundary():
 
 
 def test_dram_circuit_reports_missing_and_rejects_unphysical_swing(capsys):
-    from noblewoods.cli import _print_memory_controllers
-    from noblewoods.hardware_coverage import coverage
+    from vlsr.cli import _print_memory_controllers
+    from vlsr.hardware_coverage import coverage
 
     missing = _compile_hbm_circuit({})
     fabric = missing.meta["fabric"]
@@ -436,7 +436,7 @@ def test_dram_circuit_reports_missing_and_rejects_unphysical_swing(capsys):
 
 
 def test_dram_circuit_hot_state_reprices_refresh_and_standby():
-    from noblewoods.dram_temperature import apply_state
+    from vlsr.dram_temperature import apply_state
 
     hw = _compile_hbm_circuit(_reference_dram_circuit())
     level = next(level for level in hw.memory if level.name == "hbm")
@@ -470,7 +470,7 @@ def test_hbm3_all_bank_refresh_counts_commands_per_stack():
 
 
 def test_dram_circuit_refresh_power_prices_each_per_bank_command():
-    from noblewoods.dram_energy import refresh_power
+    from vlsr.dram_energy import refresh_power
 
     timing = derive_dram_timing("hbm2", 256e9, io_bits=1024)
     assert timing["refresh_mode"] == "per_bank"
@@ -489,7 +489,7 @@ def test_dram_circuit_refresh_power_prices_each_per_bank_command():
 @pytest.mark.parametrize("study", [False, True])
 @pytest.mark.parametrize("perturbation", ["capacitance", "measured_charge"])
 def test_dram_circuit_perturbation_reaches_runtime_and_copy(study, perturbation):
-    from noblewoods.dram_characterize import characterize
+    from vlsr.dram_characterize import characterize
 
     def execute(circuit):
         hw = _compile_hbm_circuit(circuit, study=study)
@@ -532,16 +532,16 @@ def test_design_discloses_evaluated_hbm_power_and_thermal_limits(tmp_path, capsy
 
     import yaml
 
-    from noblewoods import backends
-    from noblewoods.cli import main
-    from noblewoods.run import save_workload
+    from vlsr import backends
+    from vlsr.cli import main
+    from vlsr.run import save_workload
 
     payload = Tensor("payload", "activation", 64, "bf16")
     op = Op("copy", "vector", "decode", 16, "bf16", (Access(payload, 32, 32),), vector_ops={"add": 16})
     table, config, output = (tmp_path / name for name in ("ops.json", "design.yaml", "result.json"))
     save_workload(wl_of([op]), table)
-    from noblewoods.presets import preset_path
-    from noblewoods.spec import load_yaml
+    from vlsr.presets import preset_path
+    from vlsr.spec import load_yaml
 
     hardware = load_yaml(preset_path("fabric_hbm"))
     tier = next(tier for tier in hardware["tiers"] if tier["name"] == "hbm")
@@ -656,7 +656,7 @@ def test_design_discloses_evaluated_hbm_power_and_thermal_limits(tmp_path, capsy
 
 
 def test_expert_circuit_charges_dq_for_each_independent_copy_access():
-    from noblewoods.serving_transport import copy_energy_parts
+    from vlsr.serving_transport import copy_energy_parts
 
     hw = _compile_hbm_circuit(_reference_dram_circuit(), study=True)
     level = next(level for level in hw.memory if level.name == "hbm")
@@ -671,7 +671,7 @@ def test_expert_circuit_charges_dq_for_each_independent_copy_access():
 
 @pytest.mark.parametrize("direction", ["read", "write"])
 def test_dram_circuit_one_direction_handles_independent_lines(direction):
-    from noblewoods.evaluate import _level_access_energy_pj
+    from vlsr.evaluate import _level_access_energy_pj
 
     circuit = _reference_dram_circuit()
     circuit.pop("write" if direction == "read" else "read")
@@ -688,8 +688,8 @@ def test_dram_circuit_one_direction_handles_independent_lines(direction):
 @pytest.mark.parametrize("other_failure", [False, True])
 @pytest.mark.parametrize("native_timeout", [False, True])
 def test_dram_circuit_outside_standby_samples_withholds_operating_power(monkeypatch, other_failure, native_timeout):
-    from noblewoods import dram_temperature
-    from noblewoods.evaluate import format_report
+    from vlsr import dram_temperature
+    from vlsr.evaluate import format_report
 
     hw = _compile_hbm_circuit(_reference_dram_circuit(), board_idle_w_per_lane=0.001)
     payload = Tensor("temperature_payload", "activation", 64, "bf16")
@@ -781,8 +781,8 @@ def test_dram_circuit_outside_standby_samples_withholds_operating_power(monkeypa
 def test_dram_circuit_coupled_standby_reports_charged_power(monkeypatch):
     from types import SimpleNamespace
 
-    from noblewoods import dram_temperature
-    from noblewoods.thermal_leakage import TEMPERATURE_TOL_C
+    from vlsr import dram_temperature
+    from vlsr.thermal_leakage import TEMPERATURE_TOL_C
 
     hw = _compile_hbm_circuit(_reference_dram_circuit(), study=True)
     nominal = next(level for level in hw.memory if level.name == "hbm")
@@ -813,7 +813,7 @@ def test_dram_circuit_coupled_standby_reports_charged_power(monkeypatch):
 
 
 def test_dram_circuit_expert_ceiling_keeps_timing_and_uses_same_rail_boundary():
-    from noblewoods.memory_completion import completion, memory_paths
+    from vlsr.memory_completion import completion, memory_paths
 
     for circuit in (None, _reference_dram_circuit()):
         hw = _compile_hbm_circuit(circuit, study=True)
@@ -846,8 +846,8 @@ def test_dram_circuit_expert_ceiling_keeps_timing_and_uses_same_rail_boundary():
 
 
 def test_dram_circuit_prices_installed_route_capacitance_at_device_swing():
-    from noblewoods.evaluate import _link_access_energy_pj
-    from noblewoods.mappers.base import link_path
+    from vlsr.evaluate import _link_access_energy_pj
+    from vlsr.mappers.base import link_path
 
     circuit = _reference_dram_circuit()
     for direction in ("read", "write"):
@@ -875,17 +875,17 @@ def test_dram_circuit_prices_installed_route_capacitance_at_device_swing():
     ("hbm3", "hbm3_folded_banks"),
 ])
 def test_dram_published_array_requires_applicable_generation_and_quantities(technology, profile):
-    from noblewoods.dram_published_energy import published_energy
+    from vlsr.dram_published_energy import published_energy
 
     assert published_energy(technology, {"profile": profile}, {}, 1) == {}
 
 
 @pytest.mark.parametrize(("preset", "tier"), [("fabric_hbm", "hbm"), ("fabric_direct_dram", "dram")])
 def test_dram_default_estimates_include_array_energy_and_idle(preset, tier, capsys):
-    from noblewoods.cli import _print_memory_controllers
-    from noblewoods.hardware_coverage import coverage
-    from noblewoods.presets import preset_path
-    from noblewoods.spec import hardware_from_dict, load_yaml
+    from vlsr.cli import _print_memory_controllers
+    from vlsr.hardware_coverage import coverage
+    from vlsr.presets import preset_path
+    from vlsr.spec import hardware_from_dict, load_yaml
 
     hw = hardware_from_dict(load_yaml(preset_path(preset)))
     fabric = hw.meta["fabric"]
@@ -940,8 +940,8 @@ def test_dram_explicit_array_override_charges_only_asserted_idle_terms():
 
 
 def test_dram_edge_retains_supported_lpddr5_array_reference():
-    from noblewoods.presets import preset_path
-    from noblewoods.spec import hardware_from_dict, load_yaml
+    from vlsr.presets import preset_path
+    from vlsr.spec import hardware_from_dict, load_yaml
 
     hw = hardware_from_dict(load_yaml(preset_path("fabric_edge")))
     detail = hw.meta["fabric"]["memory"]["lpddr"]["dram_energy"]
@@ -953,8 +953,8 @@ def test_dram_edge_retains_supported_lpddr5_array_reference():
 
 
 def test_user_refresh_power_replaces_estimated_refresh_only():
-    from noblewoods.dram_energy import install_array_energy
-    from noblewoods.dram_timing import derive_dram_timing
+    from vlsr.dram_energy import install_array_energy
+    from vlsr.dram_timing import derive_dram_timing
     timing = derive_dram_timing("ddr4", 3.2e9, io_bits=16, instance_capacity_bytes=2**30,
                                 overrides={"temperature": {"nominal_refresh_w": 0.5, "source": "test"}})
     energy, detail = install_array_energy("ddr4", timing, name="tier", assertions=None, core_parallelism=1)
@@ -964,8 +964,8 @@ def test_user_refresh_power_replaces_estimated_refresh_only():
 
 
 def test_lpddr5_estimate_tracks_both_refresh_modes():
-    from noblewoods.dram_energy import install_array_energy, refresh_power
-    from noblewoods.dram_timing import derive_dram_timing
+    from vlsr.dram_energy import install_array_energy, refresh_power
+    from vlsr.dram_timing import derive_dram_timing
     timing = derive_dram_timing("lpddr5", 12.8e9, instance_capacity_bytes=2**28,
                                 overrides={"refresh_mode": "per_bank", "timings_ns": {"tRFC_all": 130}})
     _, detail = install_array_energy("lpddr5", timing, name="tier", assertions=None, core_parallelism=1)
@@ -983,8 +983,8 @@ def test_dq_only_assertion_retains_estimated_array():
 
 
 def test_hbm_standby_tracks_pseudochannels_and_refresh_tracks_capacity():
-    from noblewoods.dram_published_energy import estimated_energy
-    from noblewoods.dram_energy import refresh_power
+    from vlsr.dram_published_energy import estimated_energy
+    from vlsr.dram_energy import refresh_power
 
     level = next(level for level in _compile_hbm_circuit().memory if level.name == "hbm")
     timing = level.dram_timing

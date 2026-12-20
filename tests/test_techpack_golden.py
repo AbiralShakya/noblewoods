@@ -7,13 +7,13 @@ from pathlib import Path
 
 import pytest
 
-from noblewoods import techpack
+from vlsr import techpack
 
 REPO = Path(__file__).resolve().parents[1]
 REFERENCE = REPO / "examples" / "design" / "packaging" / "interposer_25d.yaml"
 # sha256 of json.dumps(inspect_config(REFERENCE), sort_keys=True, default=str), recorded before the change.
 COMPILED_SHA256 = "7511be5183fb595d3adcafa7d975e1ead2207da852d6cc30c897365d371c4429"
-# The results of the full evaluation, recorded at ffadb4e with `noblewoods design --offline --json-out` (the CLI's
+# The results of the full evaluation, recorded at ffadb4e with `vlsr design --offline --json-out` (the CLI's
 # JSON and console output were byte-identical before and after). Floats compare exactly. About 5 minutes.
 EVALUATED = Path(__file__).resolve().parent / "data" / "techpack_golden_interposer_25d.json"
 
@@ -23,7 +23,7 @@ def _digest(result):
 
 
 def test_default_compiled_hardware_is_bit_identical():
-    from noblewoods.design import inspect_config
+    from vlsr.design import inspect_config
 
     assert techpack.active().name == "freepdk45"
     assert _digest(inspect_config(str(REFERENCE))) == COMPILED_SHA256
@@ -31,7 +31,7 @@ def test_default_compiled_hardware_is_bit_identical():
 
 def test_naming_the_default_pack_changes_nothing(tmp_path):
     import yaml
-    from noblewoods.design import inspect_config
+    from vlsr.design import inspect_config
 
     spec = yaml.safe_load(REFERENCE.read_text())
     spec["hardware"]["process"] = "freepdk45"
@@ -41,9 +41,9 @@ def test_naming_the_default_pack_changes_nothing(tmp_path):
     assert _digest(inspect_config(str(path))) == COMPILED_SHA256
 
 
-@pytest.mark.skipif(not os.environ.get("NOBLEWOODS_SLOW"), reason="full evaluation takes minutes; set NOBLEWOODS_SLOW=1")
+@pytest.mark.skipif(not os.environ.get("VLSR_SLOW"), reason="full evaluation takes minutes; set VLSR_SLOW=1")
 def test_default_evaluation_is_bit_identical():
-    from noblewoods.design import evaluate_config
+    from vlsr.design import evaluate_config
 
     os.environ["HF_HUB_OFFLINE"] = "1"
     expected = json.loads(EVALUATED.read_text())

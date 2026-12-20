@@ -8,11 +8,11 @@ from pathlib import Path
 import pytest
 
 from assumed_boundary_check import check_assumed_boundary
-from noblewoods.design import evaluate_config
-from noblewoods.expert_collectives import ExpertFabric
-from noblewoods.expert_study import study_catalog
-from noblewoods.run import load_hw
-from noblewoods.serving_thermal import ASSUMED_BOUNDARY, ASSUMED_STATUS, ISOLATED_ENERGY_BASIS
+from vlsr.design import evaluate_config
+from vlsr.expert_collectives import ExpertFabric
+from vlsr.expert_study import study_catalog
+from vlsr.run import load_hw
+from vlsr.serving_thermal import ASSUMED_BOUNDARY, ASSUMED_STATUS, ISOLATED_ENERGY_BASIS
 from test_expert_routing import (MODEL, SAME_RANK, config, design_cli, graph_config, layer, refusal,
                                 score, switch_forwarding, token_law)
 
@@ -115,7 +115,7 @@ def test_expert_completion_reports_all_to_all_stages_on_the_collective_side(conf
 
 @pytest.mark.parametrize("serving", (False, True))
 def test_expert_completion_lists_all_to_all_link_estimates_on_the_collective_side(config, tmp_path, capsys, serving):
-    from noblewoods.memory_completion import fabric_link_circuits, link_timing_estimates
+    from vlsr.memory_completion import fabric_link_circuits, link_timing_estimates
 
     # The preset board link is 40GBASE-KR4. Its latency charges the MAC client and endpoint stages from labeled
     # estimates and leaves no stage open, so routed tokens cross a link that is charged but not characterized.

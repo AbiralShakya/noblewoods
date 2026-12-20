@@ -1,6 +1,6 @@
 # Marginal resource value
 
-Run `noblewoods design CONFIG --marginal` or set `options.marginal: true`. The
+Run `vlsr design CONFIG --marginal` or set `options.marginal: true`. The
 console ranks rate increases by percentage gain within each objective. Rows
 combine the operating-point views where their responses agree. The JSON block
 records both rate directions, switch evidence and pricing work. Use

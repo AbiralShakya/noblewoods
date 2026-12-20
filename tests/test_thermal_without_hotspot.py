@@ -3,11 +3,11 @@ from pathlib import Path
 
 import pytest
 
-from noblewoods.backends import HOTSPOT_MISSING_REASON
-from noblewoods.cli import main
-from noblewoods.design import evaluate_config
-from noblewoods.mappers.base import EvaluationError
-from noblewoods.spec import load_yaml
+from vlsr.backends import HOTSPOT_MISSING_REASON
+from vlsr.cli import main
+from vlsr.design import evaluate_config
+from vlsr.mappers.base import EvaluationError
+from vlsr.spec import load_yaml
 
 pytestmark = pytest.mark.usefixtures("hotspot_default")
 
@@ -17,7 +17,7 @@ EXAMPLE = ROOT / "examples/design/causal_attention.yaml"
 
 @pytest.fixture
 def no_hotspot(monkeypatch, tmp_path):
-    monkeypatch.setenv("NOBLEWOODS_HOTSPOT", str(tmp_path / "missing" / "hotspot"))
+    monkeypatch.setenv("VLSR_HOTSPOT", str(tmp_path / "missing" / "hotspot"))
 
 
 def _config():

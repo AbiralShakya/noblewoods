@@ -2,7 +2,7 @@ from dataclasses import replace
 
 import pytest
 
-from noblewoods.cost import (
+from vlsr.cost import (
     CostCatalog, CostRange, LogicDie, Memory, Package, UnitPrice, WaferProcess, WaferScaleLogic,
     default_cost_catalog, estimate_system_cost, gross_dies_per_wafer, negative_binomial_yield,
 )

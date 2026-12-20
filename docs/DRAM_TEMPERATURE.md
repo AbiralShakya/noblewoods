@@ -87,7 +87,7 @@ case. A design above its band ceiling is out of specification.
 Run the HBM example with the HotSpot installation:
 
 ```sh
-noblewoods design examples/design/hbm_temperature_refresh.yaml --json-out hbm_temperature_refresh.json
+vlsr design examples/design/hbm_temperature_refresh.yaml --json-out hbm_temperature_refresh.json
 ```
 
 The example instantiates one stack with eight 24 Gibit dice and the 240 ns

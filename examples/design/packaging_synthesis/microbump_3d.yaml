@@ -1,9 +1,9 @@
 # Packaging comparison, configuration 3 of 4: DRAM stacked on logic with microbumps.
 # The same four HBM4 stacks sit directly on the logic die; each DQ lane is one vertical microbump.
-# Run: noblewoods design examples/design/packaging_synthesis/microbump_3d.yaml --offline
-# Compare all four: python -m noblewoods.packaging_compare   (docs/design/PACKAGING_SYNTHESIS.md)
+# Run: vlsr design examples/design/packaging_synthesis/microbump_3d.yaml --offline
+# Compare all four: python -m vlsr.packaging_compare   (docs/design/PACKAGING_SYNTHESIS.md)
 hardware:
-  format: noblewoods.fabric/1
+  format: vlsr.fabric/1
   name: packaging_microbump_3d
   classification: exploratory
   source: "Packaging study: one 45 nm logic die with four HBM4 stacks bonded on top through microbumps. Each stack retains its base die. This is an interface placement assumption for an exploratory model."

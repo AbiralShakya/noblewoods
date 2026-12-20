@@ -1,5 +1,5 @@
 hardware:
-  format: noblewoods.fabric/1
+  format: vlsr.fabric/1
   name: clocked_sram_attention
   source: "Design study of a local SRAM interface feeding matrix and vector engines."
   timing_pipeline: compact

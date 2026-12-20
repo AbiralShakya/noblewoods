@@ -8,13 +8,13 @@ import numpy as np
 import pytest
 import yaml
 
-from noblewoods.cli import main
-from noblewoods.ir import SoftmaxReduction
-from noblewoods.mappers.accelforge import AccelForgeMapper, accelforge_available
-from noblewoods.mappers.attention import attention_candidates, build_attention
-from noblewoods.mappers.base import CapacityError, WorkspaceBudget
-from noblewoods.mappers.online_attention import build_online_attention
-from noblewoods.run import load_hw, save_workload
+from vlsr.cli import main
+from vlsr.ir import SoftmaxReduction
+from vlsr.mappers.accelforge import AccelForgeMapper, accelforge_available
+from vlsr.mappers.attention import attention_candidates, build_attention
+from vlsr.mappers.base import CapacityError, WorkspaceBudget
+from vlsr.mappers.online_attention import build_online_attention
+from vlsr.run import load_hw, save_workload
 from test_design_accelforge import _evaluate, _external_attention_pins, _hardware, _typed_attention
 
 pytestmark = pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
@@ -173,8 +173,8 @@ def test_physical_floor_follows_online_output_normalization():
 
 
 def test_wafer_online_attention_reports_the_context_in_console_and_json(tmp_path, capsys, monkeypatch):
-    from noblewoods import design
-    from noblewoods.mappers import split_attention
+    from vlsr import design
+    from vlsr.mappers import split_attention
 
     monkeypatch.setattr(split_attention, "split_attention_candidates", lambda *args: ())
 

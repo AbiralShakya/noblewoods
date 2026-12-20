@@ -1,5 +1,5 @@
 {
- "schema": "noblewoods.sram.openram/1",
+ "schema": "vlsr.sram.openram/1",
  "tech": "freepdk45",
  "conditions": {
   "process": "TT",
@@ -40,7 +40,7 @@
    ]
   },
   "build_command": "build_table.py --tech freepdk45 --analytical-runs <work>/runs/openram --analytical-runs <work>/runs_helper/openram --spice-runs <work>/runs/openram_spice --spice-runs <work>/runs_helper/openram_spice --spice-runs <work>/runs/openram_spice2 --spice-runs <work>/runs_helper2/openram_spice --cacti data/cacti/cacti7_45nm.json --out data/openram/freepdk45.json --archive data/openram/runs",
-  "noblewoods_git": "7cbf592c93dd1b8e0f98fb715533e84778d21c64",
+  "vlsr_git": "7cbf592c93dd1b8e0f98fb715533e84778d21c64",
   "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
   "date_utc": "2026-12-09T10:27:46+00:00",
   "pdk": "FreePDK45 transistor models (NCSU FreePDK45 v1.4, Apache-2.0) as bundled by OpenRAM in technology/freepdk45/models/tran_models; see docs/backends/OPENRAM.md",

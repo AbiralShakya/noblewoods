@@ -4,7 +4,7 @@ import os
 
 import pytest
 
-from noblewoods.cache_stream import Affine, Repeat, Scan, compile_program, count_affine, scan_bits
+from vlsr.cache_stream import Affine, Repeat, Scan, compile_program, count_affine, scan_bits
 
 
 @pytest.fixture
@@ -25,7 +25,7 @@ def test_affine_lowering_preserves_order_and_byte_extent(tiled_scans):
         compile_program(tiled_scans, {"weight": 64, "activation": 32}, 32)
 
 
-@pytest.mark.skipif(not os.environ.get("NOBLEWOODS_HAYSTACK"), reason="requires the pinned HayStack executable")
+@pytest.mark.skipif(not os.environ.get("VLSR_HAYSTACK"), reason="requires the pinned HayStack executable")
 def test_affine_symbolic_cold_and_capacity_misses(tiled_scans):
     extents = {"weight": 64, "activation": 64}
     # W0 W1 A0 W0 W1 A1. Three ways retain both weights across A0.
@@ -37,7 +37,7 @@ def test_affine_symbolic_cold_and_capacity_misses(tiled_scans):
             count_affine(tiled_scans, extents, capacity=64, line_bytes=32)} == expected
 
 
-@pytest.mark.skipif(not os.environ.get("NOBLEWOODS_HAYSTACK"), reason="requires the pinned HayStack executable")
+@pytest.mark.skipif(not os.environ.get("VLSR_HAYSTACK"), reason="requires the pinned HayStack executable")
 def test_symbolic_modulo_sets_and_warm_window():
     def scan(line):
         return Scan("a", Affine(line * 32), 1)
@@ -74,7 +74,7 @@ def test_symbolic_modulo_sets_and_warm_window():
 
 
 def test_native_modulo_replay_matches_symbolic_and_physical_counts(monkeypatch):
-    import noblewoods.cache_stream as stream
+    import vlsr.cache_stream as stream
     from cache_reference import replay
 
     extents = {"data": 256, "warm": 64}
@@ -97,7 +97,7 @@ def test_native_modulo_replay_matches_symbolic_and_physical_counts(monkeypatch):
         native.setattr(stream, "_count_affine", unexpected_symbolic_call)
         assert count_affine(program, extents, **options) == expected
 
-    if os.environ.get("NOBLEWOODS_HAYSTACK"):
+    if os.environ.get("VLSR_HAYSTACK"):
         monkeypatch.setattr(stream, "_modulo_counts", lambda *args: None)
         assert count_affine(program, extents, **options) == expected
 
@@ -146,7 +146,7 @@ def test_pinned_trace_replay_per_tensor_class():
         actual = replay(1, ways, range(7))
         print("fully associative", ways, actual)
         assert actual == expected
-        if os.environ.get("NOBLEWOODS_HAYSTACK"):
+        if os.environ.get("VLSR_HAYSTACK"):
             programs = (
                 Scan("weight", Affine(0), 96),
                 Scan("activation", Affine(0), 64, write=True),
@@ -180,12 +180,12 @@ def test_pinned_trace_replay_per_tensor_class():
 def test_cache_ledger_charges_partial_stores_and_preserves_backing_allocation(monkeypatch):
     from dataclasses import replace
 
-    from noblewoods.cache_stream import Demand
-    from noblewoods.cache_traffic import CacheAccounting
-    from noblewoods.evaluate import CapacityError, plan_residency
-    from noblewoods.ir import Access, Op, Tensor, Workload
-    from noblewoods.mappers.base import LevelTraffic
-    from noblewoods.spec import ComputeUnit, HardwareSpec, MemoryLevel
+    from vlsr.cache_stream import Demand
+    from vlsr.cache_traffic import CacheAccounting
+    from vlsr.evaluate import CapacityError, plan_residency
+    from vlsr.ir import Access, Op, Tensor, Workload
+    from vlsr.mappers.base import LevelTraffic
+    from vlsr.spec import ComputeUnit, HardwareSpec, MemoryLevel
 
     organization = dict(line_bytes=32, ways=2, banks=1, slices=1, replacement="lru",
                         write_policy="write_back", write_allocate=True, inclusivity="non_inclusive",
@@ -212,7 +212,7 @@ def test_cache_ledger_charges_partial_stores_and_preserves_backing_allocation(mo
         assert (capacity, line_bytes) == (64, 32)
         return (Demand("x", True, 1, 1, 0, 20),)
 
-    monkeypatch.setattr("noblewoods.cache_traffic.count_affine", one_cold_store)
+    monkeypatch.setattr("vlsr.cache_traffic.count_affine", one_cold_store)
     ledger = CacheAccounting(hw, {"x": x})
     traffic, _ = ledger.apply(op, {"far": {"x": LevelTraffic(write_bytes=20)}}, record=True)
     assert traffic["near"]["x"] == LevelTraffic(read_bytes=32, write_bytes=64)
@@ -228,11 +228,11 @@ def test_short_warmup_preserves_misses_and_trial_displacement_stays_private(monk
     from types import SimpleNamespace
 
     from cache_reference import replay
-    from noblewoods.cache_traffic import CacheAccounting
-    from noblewoods.fixed_plan import EvaluationPlan, PlanUse
-    from noblewoods.ir import Tensor
-    from noblewoods.mappers.base import LevelTraffic
-    from noblewoods.spec import MemoryLevel
+    from vlsr.cache_traffic import CacheAccounting
+    from vlsr.fixed_plan import EvaluationPlan, PlanUse
+    from vlsr.ir import Tensor
+    from vlsr.mappers.base import LevelTraffic
+    from vlsr.spec import MemoryLevel
 
     line = 32
     geometry = dict(line_bytes=line, ways=2, banks=1, slices=1, replacement="lru",
@@ -252,7 +252,7 @@ def test_short_warmup_preserves_misses_and_trial_displacement_stays_private(monk
         seen.append((tuple(extents), options, rows))
         return rows
 
-    monkeypatch.setattr("noblewoods.cache_traffic.count_affine", counted)
+    monkeypatch.setattr("vlsr.cache_traffic.count_affine", counted)
 
     def read(name, size=line, **options):
         traffic = {"backing": {name: LevelTraffic(read_bytes=size)}}
@@ -334,7 +334,7 @@ def test_kerncraft_layer_condition_for_streaming_stencil():
 @pytest.mark.parametrize("field,value", [("line_bytes", 24), ("ways", 1.5), ("banks", True),
                                         ("write_allocate", 1), ("next_tier", [])])
 def test_cache_geometry_names_malformed_field(field, value):
-    from noblewoods.cache_tier import geometry
+    from vlsr.cache_tier import geometry
 
     config = dict(line_bytes=32, ways=2, banks=1, slices=1, replacement="lru", write_policy="write_back",
                   write_allocate=True, inclusivity="non_inclusive", next_tier="physical backing")
@@ -347,9 +347,9 @@ def test_fabric_cache_uses_its_array_clock_for_request_crossing():
     from dataclasses import replace
     from pathlib import Path
 
-    from noblewoods.clock_domains import _clockable
-    from noblewoods.design import _hardware_config, _read_design
-    from noblewoods.spec import hardware_from_dict
+    from vlsr.clock_domains import _clockable
+    from vlsr.design import _hardware_config, _read_design
+    from vlsr.spec import hardware_from_dict
 
     example = Path(__file__).resolve().parents[1] / "examples/design/on_die_tagged_cache.yaml"
     declaration, directory = _read_design(example)
@@ -379,12 +379,12 @@ def test_fabric_cache_uses_its_array_clock_for_request_crossing():
         hardware_from_dict(_hardware_config(declaration, directory))
 
 
-@pytest.mark.skipif(not os.environ.get("NOBLEWOODS_HAYSTACK"), reason="requires the pinned HayStack executable")
+@pytest.mark.skipif(not os.environ.get("VLSR_HAYSTACK"), reason="requires the pinned HayStack executable")
 def test_cache_window_carries_a_shared_allocation_and_opaque_access_clears_it():
-    from noblewoods.cache_traffic import CacheAccounting, CacheWindow
-    from noblewoods.ir import Access, AddressSpan, Op, Tensor
-    from noblewoods.mappers.base import LevelTraffic
-    from noblewoods.spec import ComputeUnit, HardwareSpec, MemoryLevel
+    from vlsr.cache_traffic import CacheAccounting, CacheWindow
+    from vlsr.ir import Access, AddressSpan, Op, Tensor
+    from vlsr.mappers.base import LevelTraffic
+    from vlsr.spec import ComputeUnit, HardwareSpec, MemoryLevel
 
     organization = dict(line_bytes=32, ways=1, banks=1, slices=1, replacement="lru",
                         write_policy="write_back", write_allocate=True, inclusivity="non_inclusive",
@@ -416,8 +416,8 @@ def test_cache_window_carries_a_shared_allocation_and_opaque_access_clears_it():
 
 
 def test_ordered_spans_round_trip_and_rejects_an_out_of_range_access():
-    from noblewoods.ir import Access, AddressSpan, Op, Tensor, Workload
-    from noblewoods.run import workload_from_dict, workload_to_dict
+    from vlsr.ir import Access, AddressSpan, Op, Tensor, Workload
+    from vlsr.run import workload_from_dict, workload_to_dict
 
     tensor = Tensor("rows", "embedding_table", 128, "int8")
     op = Op("gather", "gather", "decode", 0, "int8", accesses=(Access(tensor, read_bytes=4),),
@@ -430,11 +430,11 @@ def test_ordered_spans_round_trip_and_rejects_an_out_of_range_access():
         workload_from_dict(data)
 
 
-@pytest.mark.skipif(not os.environ.get("NOBLEWOODS_HAYSTACK"), reason="requires the pinned HayStack executable")
+@pytest.mark.skipif(not os.environ.get("VLSR_HAYSTACK"), reason="requires the pinned HayStack executable")
 def test_placed_tagged_cache_pays_the_installed_data_branch():
     from pathlib import Path
 
-    from noblewoods.design import _read_design, evaluate_config
+    from vlsr.design import _read_design, evaluate_config
 
     example = Path(__file__).resolve().parents[1] / "examples/design/on_die_tagged_cache.yaml"
     declaration, _ = _read_design(example)
@@ -456,12 +456,12 @@ def test_placed_tagged_cache_pays_the_installed_data_branch():
     assert result["results"]["step_time_s"] >= constraints["physical_floor"]["seconds"]
 
 
-@pytest.mark.skipif(not os.environ.get("NOBLEWOODS_HAYSTACK"), reason="requires the pinned HayStack executable")
+@pytest.mark.skipif(not os.environ.get("VLSR_HAYSTACK"), reason="requires the pinned HayStack executable")
 def test_package_cache_merges_rank_traffic_and_charges_the_shared_link():
-    from noblewoods.cache_traffic import CacheAccounting
-    from noblewoods.ir import Access, AddressSpan, Op, Tensor
-    from noblewoods.mappers.base import LevelTraffic, transfer_times
-    from noblewoods.spec import ComputeUnit, HardwareSpec, LinkModel, MemoryLevel, SystemSpec
+    from vlsr.cache_traffic import CacheAccounting
+    from vlsr.ir import Access, AddressSpan, Op, Tensor
+    from vlsr.mappers.base import LevelTraffic, transfer_times
+    from vlsr.spec import ComputeUnit, HardwareSpec, LinkModel, MemoryLevel, SystemSpec
 
     organization = dict(line_bytes=32, ways=1, banks=1, slices=1, replacement="lru",
                         write_policy="write_back", write_allocate=True, inclusivity="non_inclusive",
@@ -491,16 +491,16 @@ def test_package_cache_merges_rank_traffic_and_charges_the_shared_link():
         assert report["by_tensor_class"]["weight"]["read_hits"] == hits
 
 
-@pytest.mark.skipif(not os.environ.get("NOBLEWOODS_HAYSTACK"), reason="requires the pinned HayStack executable")
+@pytest.mark.skipif(not os.environ.get("VLSR_HAYSTACK"), reason="requires the pinned HayStack executable")
 def test_fixed_plan_reprices_cache_geometry_and_preserves_the_floor():
     from copy import deepcopy
     from pathlib import Path
 
-    from noblewoods.design import _hardware_config, _read_design
-    from noblewoods.evaluate import evaluate
-    from noblewoods.fixed_plan import ReplayUnavailable, capture_plan
-    from noblewoods.ir import Access, Op, Tensor, Workload
-    from noblewoods.spec import hardware_from_dict
+    from vlsr.design import _hardware_config, _read_design
+    from vlsr.evaluate import evaluate
+    from vlsr.fixed_plan import ReplayUnavailable, capture_plan
+    from vlsr.ir import Access, Op, Tensor, Workload
+    from vlsr.spec import hardware_from_dict
 
     example = Path(__file__).resolve().parents[1] / "examples/design/on_die_tagged_cache.yaml"
     declaration, directory = _read_design(example)
@@ -540,12 +540,12 @@ def test_fixed_plan_reprices_cache_geometry_and_preserves_the_floor():
 def test_tagged_route_preserves_copy_staging_and_refuses_a_cache_as_workspace(monkeypatch):
     from dataclasses import replace
 
-    from noblewoods.cache_stream import Demand
-    from noblewoods.cache_traffic import CacheAccounting
-    from noblewoods.evaluate import with_staging
-    from noblewoods.ir import Access, Op, Tensor
-    from noblewoods.mappers.base import LevelTraffic
-    from noblewoods.spec import ComputeUnit, HardwareSpec, MemoryLevel
+    from vlsr.cache_stream import Demand
+    from vlsr.cache_traffic import CacheAccounting
+    from vlsr.evaluate import with_staging
+    from vlsr.ir import Access, Op, Tensor
+    from vlsr.mappers.base import LevelTraffic
+    from vlsr.spec import ComputeUnit, HardwareSpec, MemoryLevel
 
     scratch = MemoryLevel("near", 64, 8e9, 2)
     tagged = MemoryLevel("tagged", 64, 8e9, 2, kind="cache", staged_through=(), access_granularity_bytes=32,
@@ -566,7 +566,7 @@ def test_tagged_route_preserves_copy_staging_and_refuses_a_cache_as_workspace(mo
     tensor = Tensor("data", "activation", 20, "int8")
     op = Op("read", "vector", "decode", 20, "int8", accesses=(Access(tensor, read_bytes=20),))
     traffic = with_staging(hardware, {"far": {tensor.name: LevelTraffic(read_bytes=20)}})
-    monkeypatch.setattr("noblewoods.cache_traffic.count_affine",
+    monkeypatch.setattr("vlsr.cache_traffic.count_affine",
                         lambda *_args, **_kwargs: (Demand(tensor.name, False, 1, 1, 0, 20),))
     modeled, _ = CacheAccounting(hardware, {tensor.name: tensor}).apply(op, traffic, record=True)
     assert modeled["near"] == {"data@far": LevelTraffic(read_bytes=20, write_bytes=20, staged=True,

@@ -7,11 +7,11 @@ from pathlib import Path
 import pytest
 import yaml
 
-from noblewoods import pipeline_design
-from noblewoods.backends import hotspot
-from noblewoods.design import evaluate_config
-from noblewoods.power_delivery import JOINT_TRANSPORT_GAP
-from noblewoods.thermal import PackageThermal
+from vlsr import pipeline_design
+from vlsr.backends import hotspot
+from vlsr.design import evaluate_config
+from vlsr.power_delivery import JOINT_TRANSPORT_GAP
+from vlsr.thermal import PackageThermal
 
 pytestmark = pytest.mark.usefixtures("board_test_transport", "hotspot_default")
 

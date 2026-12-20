@@ -4,11 +4,11 @@ import dataclasses
 
 import pytest
 
-from noblewoods.evaluate import evaluate, plan_residency
-from noblewoods.fabric_collectives import register
-from noblewoods.ir import Access, Op, Tensor
-from noblewoods.mappers import CapacityError
-from noblewoods.spec import Interconnect, MemoryLevel, SystemSpec
+from vlsr.evaluate import evaluate, plan_residency
+from vlsr.fabric_collectives import register
+from vlsr.ir import Access, Op, Tensor
+from vlsr.mappers import CapacityError
+from vlsr.spec import Interconnect, MemoryLevel, SystemSpec
 
 from test_evaluate_helpers import toy_hw, wl_of
 

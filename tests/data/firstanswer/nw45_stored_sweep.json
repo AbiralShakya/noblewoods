@@ -1,5 +1,5 @@
 {
- "source": "noblewoods.chipspec runner, exact simulator at each cell on examples/chips/nw45_final.yaml without the GDN engine (spec ec452633fbe3973b), Qwen4-35B-A3B decode, HotSpot thermal, run Dec 19 2026 (replaces the Dec 17 study-runner sweep of the engine design)",
+ "source": "vlsr.chipspec runner, exact simulator at each cell on examples/chips/nw45_final.yaml without the GDN engine (spec ec452633fbe3973b), Qwen4-35B-A3B decode, HotSpot thermal, run Dec 19 2026 (replaces the Dec 17 study-runner sweep of the engine design)",
  "cells": [
   {
    "batch": 1,

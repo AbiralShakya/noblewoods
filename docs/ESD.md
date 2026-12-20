@@ -144,7 +144,7 @@ that meets the clock), so both arms are sized fairly.
 
 ## Results (45 nm, Vdd 1.1 V, 1.8 GHz clock, activity 0.5)
 
-`python -m noblewoods.derivations.esd_links --spice` regenerates `data/derivations/esd_links.json`.
+`python -m vlsr.derivations.esd_links --spice` regenerates `data/derivations/esd_links.json`.
 
 - **pJ/bit** is `energy_pj_per_bit` at the meet-clock sizing.
 - **Max rate** is the delay-optimal lane's channel rate.
@@ -234,7 +234,7 @@ small share of a long line's capacitance.
 
 ## Check against ngspice
 
-`spice_check` in `noblewoods/derivations/esd_links.py` simulates the diodes as the card's own BSIM4 drain
+`spice_check` in `vlsr/derivations/esd_links.py` simulates the diodes as the card's own BSIM4 drain
 junctions: an off NMOS and an off PMOS with the derived `ad`/`pd`. The junctions are nonlinear and
 bias-dependent, and nothing in the derivation is fitted to these runs. Both checks use targets the study does not
 use (10 V CDM and 1.5 kV HBM; a 45 µm microbump).

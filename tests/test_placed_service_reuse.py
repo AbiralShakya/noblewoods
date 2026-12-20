@@ -4,10 +4,10 @@ import pytest
 
 
 def _placed_kernel():
-    from noblewoods.evaluate import _Kernel
-    from noblewoods.floorplan_traffic import panel_payloads
-    from noblewoods.mappers.base import LevelTraffic
-    from noblewoods.spec import hardware_from_dict
+    from vlsr.evaluate import _Kernel
+    from vlsr.floorplan_traffic import panel_payloads
+    from vlsr.mappers.base import LevelTraffic
+    from vlsr.spec import hardware_from_dict
     from test_clock_domains import hardware
 
     raw = hardware()
@@ -31,10 +31,10 @@ def _trace_record(trace):
 
 
 def test_traced_clock_trials_price_placed_service_at_every_clock(monkeypatch):
-    import noblewoods.floorplan_traffic as traffic
-    from noblewoods.backends.builtin import Fields
-    from noblewoods.evaluate import _kernel_terms
-    from noblewoods.marginal_trace import Trace
+    import vlsr.floorplan_traffic as traffic
+    from vlsr.backends.builtin import Fields
+    from vlsr.evaluate import _kernel_terms
+    from vlsr.marginal_trace import Trace
 
     hw, kernel = _placed_kernel()
     calls = []
@@ -78,8 +78,8 @@ def test_traced_clock_trials_price_placed_service_at_every_clock(monkeypatch):
 
 
 def test_long_tuple_keys_match_fresh_keys_and_are_rebuilt_while_tracing():
-    import noblewoods.marginal_trace as marginal
-    from noblewoods.marginal_trace import Number, Trace, exact_key
+    import vlsr.marginal_trace as marginal
+    from vlsr.marginal_trace import Number, Trace, exact_key
 
     ledger = tuple((pc, 64 * pc, Number(2.0 * pc, 1.0, labels=frozenset({"bank"})), 0.0) for pc in range(100))
     fresh = (tuple, tuple(exact_key(item) for item in ledger))

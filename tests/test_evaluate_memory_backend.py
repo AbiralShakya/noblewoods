@@ -12,12 +12,12 @@ for p in (ROOT, ROOT / "tests"):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 
-from noblewoods.backends import resolve_backends  # noqa: E402
-from noblewoods.evaluate import evaluate  # noqa: E402
-from noblewoods.ir import Access, Op, Tensor, Workload  # noqa: E402
-from noblewoods.mappers.base import LevelTraffic, transfer_times  # noqa: E402
-from noblewoods.presets import load_preset  # noqa: E402
-from noblewoods.run import load_hw  # noqa: E402
+from vlsr.backends import resolve_backends  # noqa: E402
+from vlsr.evaluate import evaluate  # noqa: E402
+from vlsr.ir import Access, Op, Tensor, Workload  # noqa: E402
+from vlsr.mappers.base import LevelTraffic, transfer_times  # noqa: E402
+from vlsr.presets import load_preset  # noqa: E402
+from vlsr.run import load_hw  # noqa: E402
 
 
 def _scalar_fixture():
@@ -54,8 +54,8 @@ class TestAccessPattern(unittest.TestCase):
     def test_transfer_scope_reuses_identical_traffic_at_the_same_rates(self):
         from unittest.mock import patch
 
-        from noblewoods.backends.builtin import Fields
-        from noblewoods.mappers import base
+        from vlsr.backends.builtin import Fields
+        from vlsr.mappers import base
 
         hw = _scalar_fixture()
         slower = dataclasses.replace(hw, memory=[
@@ -109,7 +109,7 @@ class TestAccessPattern(unittest.TestCase):
         op = Op("g", "gather", "decode", 0.0, "bf16", (Access(tab, 1000 * 64), Access(out, 0.0, out.bytes)),
                 gather_rows=1000, gather_row_bytes=64)
         wl = Workload("g", "decode", 1, 1, 1, [op])
-        hw_i = __import__("noblewoods.evaluate", fromlist=["set_path"]).set_path(
+        hw_i = __import__("vlsr.evaluate", fromlist=["set_path"]).set_path(
             hw, "memory.hbm.channel_interleave_bytes", 2048)
         a = evaluate(hw_i, wl, backends={"memory": "fields", "thermal": "w_per_mm2"}, pin={"table": "hbm"})
         self.assertGreater(a.ops[0].terms_s["memory:hbm"], 0)

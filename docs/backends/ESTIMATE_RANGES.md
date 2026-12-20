@@ -1,6 +1,6 @@
 # Conditional estimate ranges
 
-`noblewoods design CONFIG` reports the mapped hardware estimate as
+`vlsr design CONFIG` reports the mapped hardware estimate as
 **optimistic**. It includes modeled first access, realized pipeline edges
 and any declared device visibility. The other points replay the same
 mapping at the optimistic operating clocks with compatible row states and

@@ -93,5 +93,5 @@
    "workload": "thinkingmachines/Inkling-2-Mini:prefill"
   }
  ],
- "schema": "noblewoods.timeline/1"
+ "schema": "vlsr.timeline/1"
 }

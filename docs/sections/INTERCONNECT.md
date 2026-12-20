@@ -15,10 +15,10 @@ dominates and ESD becomes the small term.
 This section folds three studies into one budget for a die-to-die lane: ESD protection ([ESD.md](../ESD.md)),
 neighbour coupling on real data ([link_coupling.md](../derivations/link_coupling.md)) and power delivery
 ([POWER_DELIVERY.md](../POWER_DELIVERY.md)). Each step of the budget is re-derived by `silicon.links`. The tables
-below are generated from `data/derivations/d2d_budget.json` by `noblewoods/derivations/d2d_budget.py`:
+below are generated from `data/derivations/d2d_budget.json` by `vlsr/derivations/d2d_budget.py`:
 
 ```
-python -m noblewoods.derivations.d2d_budget --write-docs
+python -m vlsr.derivations.d2d_budget --write-docs
 ```
 
 The command rewrites the block between the `BEGIN GENERATED` and `END GENERATED` markers and the figure in
@@ -51,7 +51,7 @@ $$T_\text{bit} \ge t_d\,(1 + g) + (t_{cq} + t_{su})\,\text{FO4}(V_{dd}) + t_m,$$
 **Sizing.** Every arm and every step below uses `meet_clock` sizing: the minimum-energy driver whose lane rate
 still reaches the clock. The **max rate** column is a second sizing of the same channel, `delay_optimal`.
 
-**Energy.** The contract of `noblewoods.spec.LinkModel` gives the energy per bit as
+**Energy.** The contract of `vlsr.spec.LinkModel` gives the energy per bit as
 
 $$E_\text{bit} = E_\text{fixed} + \alpha\,E_\text{sw},\qquad
 E_\text{sw} = \tfrac12\,C_\text{sw}\,V_{dd}^2\,(1+s) + E_\text{crowbar}.$$
@@ -64,7 +64,7 @@ E_\text{sw} = \tfrac12\,C_\text{sw}\,V_{dd}^2\,(1+s) + E_\text{crowbar}.$$
 - Leakage is charged per lane by the evaluator and is not in $E_\text{bit}$.
 
 **Operating point.** The technology, Vdd, clock and activity are those of the ESD study
-(`noblewoods.derivations.esd_links.TECH` with the technology's defaults). The module reads them; they are printed
+(`vlsr.derivations.esd_links.TECH` with the technology's defaults). The module reads them; they are printed
 at the top of the generated block. The link options include the ESD study's pitches, the 9 µm field from the
 packaging and carrier designs, and the catalog's 10 µm attachment fields. The study also includes a 50 µm
 microbump, a 4 mm interposer line and a 4:1 SerDes over a 4 µm bond.
@@ -197,7 +197,7 @@ placements.
 
 ### Where the energy dissipates
 
-`noblewoods.derivations.link_power_split.link_sites` places every term of the link's energy.
+`vlsr.derivations.link_power_split.link_sites` places every term of the link's energy.
 
 - **Driver.** It heats the driving stage. The split of channel energy between the driver and the channel
   resistance is the exact closed-form solution of the linear RC network, with the card's DC I-V driver (the
@@ -217,7 +217,7 @@ The table keys identify a direct hybrid bond (`hybrid_bond_3d`), face-to-face mi
 (`microbump_3d`), interposer RDL and bumps (`interposer_25d`), or serialized lanes across a hybrid bond
 (`serdes` in this study).
 
-<!-- BEGIN GENERATED: python -m noblewoods.derivations.d2d_budget --write-docs -->
+<!-- BEGIN GENERATED: python -m vlsr.derivations.d2d_budget --write-docs -->
 Generated from `data/derivations/d2d_budget.json`. 45nm_freepdk45_vtl, Vdd 1.1 V, clock 1.8 GHz, activity 0.5, meet_clock sizing in every step. pJ/bit = fixed + activity x switching.
 
 **Energy stack (pJ/bit; each column adds one term to the previous).** (d) is charged at the measured energy Miller factor of real Qwen3-0.6B weights; `rand` is the same charge at the random-bit control's factor; `real - rand` is their difference.

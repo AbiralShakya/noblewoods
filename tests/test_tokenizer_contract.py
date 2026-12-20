@@ -5,8 +5,8 @@ from dataclasses import replace
 
 import pytest
 
-from noblewoods.run import ModelSource
-from noblewoods.tokenizer import verify_tokenizers
+from vlsr.run import ModelSource
+from vlsr.tokenizer import verify_tokenizers
 
 
 VOCAB = {"<s>": 0, "letter": 1, "</s>": 2, "alternate": 3, "occupied": 4}

@@ -209,8 +209,8 @@ point the platform's health check at `/api/health`.
 | `VLSR_HOSTED` | `1` / `0` | hosted mode, above |
 | `HOST`, `PORT` | `0.0.0.0`, `8000` | where `vlsr ui` listens in the container |
 | `HF_HUB_OFFLINE` | `1` / unset | forbid Hugging Face downloads |
-| `NOBLEWOODS_HF_CACHE` | `/opt/vlsr/hf-cache` | model config cache, pre-filled with the bundled catalog |
-| `NOBLEWOODS_HOTSPOT` | unset / `/opt/hotspot/bin/hotspot` | HotSpot binary (checked against its install manifest) |
+| `VLSR_HF_CACHE` | `/opt/vlsr/hf-cache` | model config cache, pre-filled with the bundled catalog |
+| `VLSR_HOTSPOT` | unset / `/opt/hotspot/bin/hotspot` | HotSpot binary (checked against its install manifest) |
 | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` | unset | language model for prompts and document ingestion (local installs) |
 
 ### Health check

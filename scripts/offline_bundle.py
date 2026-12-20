@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Build and install offline bundles of Noble Woods.
+"""Build and install offline bundles of VLSR.
 
-A bundle holds a wheel for Noble Woods and for each runtime dependency, the
+A bundle holds a wheel for VLSR and for each runtime dependency, the
 wheels needed to build dependencies that are pinned to a Git commit, and a bare
 Git mirror of each such dependency. The installer builds those dependencies
 from their mirror under their original URL, so pip records the same PEP 610
-origin (direct_url.json) as a networked install. Noble Woods checks that
+origin (direct_url.json) as a networked install. VLSR checks that
 origin before it uses AccelForge.
 
   build    collect a bundle on a networked machine (build_offline_bundle.sh)
@@ -48,9 +48,9 @@ LEGACY_BUILD_REQUIRES = ["setuptools>=40.8.0"]
 SOURCE_PRODUCTS = (".git", "build", "dist", "*.egg-info", "__pycache__", ".pytest_cache", ".venv")
 # Functions a project provides to confirm, after installation, that its dependencies are
 # the ones it requires. Each is "module:function" and must return True.
-INSTALL_CHECKS = {"noblewoods": ["noblewoods.mappers.accelforge:accelforge_available"]}
+INSTALL_CHECKS = {"vlsr": ["vlsr.mappers.accelforge:accelforge_available"]}
 # Optional extras a bundle carries, so an offline install has the same mappers as a full online one.
-BUNDLED_EXTRAS = {"noblewoods": ["mapping"]}
+BUNDLED_EXTRAS = {"vlsr": ["mapping"]}
 CHECK_NAME = re.compile(r"[A-Za-z_][\w.]*:[A-Za-z_]\w*")
 
 
@@ -228,7 +228,7 @@ def write_manifest(root, manifest):
 def load_manifest(root):
     path = Path(root) / MANIFEST
     if not path.is_file():
-        raise BundleError(f"{root} is not a Noble Woods offline bundle: it has no {MANIFEST}.")
+        raise BundleError(f"{root} is not a VLSR offline bundle: it has no {MANIFEST}.")
     try:
         manifest = json.loads(path.read_text())
     except (OSError, UnicodeDecodeError, ValueError) as error:
@@ -342,7 +342,7 @@ def open_bundle(path, scratch, checksum_required=True):
         with tarfile.open(path) as tar:
             tops = {Path(member.name).parts[0] for member in tar.getmembers() if Path(member.name).parts}
             if len(tops) != 1:
-                raise BundleError(f"{path.name} is not a Noble Woods offline bundle: it must hold one top-level directory.")
+                raise BundleError(f"{path.name} is not a VLSR offline bundle: it must hold one top-level directory.")
             tar.extractall(scratch, filter="data")
     except tarfile.FilterError as error:
         raise BundleError(f"{path.name} contains an unsafe entry ({error}).") from None
@@ -435,7 +435,7 @@ def build(source, output, build_constraint=None):
                           "Choose a directory outside the checkout, or a subdirectory of it such as dist.")
     pyproject = source / "pyproject.toml"
     if not pyproject.is_file():
-        raise BundleError(f"No pyproject.toml in {source}. Run this script from a Noble Woods source checkout.")
+        raise BundleError(f"No pyproject.toml in {source}. Run this script from a VLSR source checkout.")
     try:
         project = tomllib.loads(pyproject.read_text())["project"]
         name, version = project["name"], project["version"]
@@ -621,7 +621,7 @@ def install(bundle, destination, checksum_required=True):
     destination = Path(destination).absolute()
     if destination.exists() or destination.is_symlink():
         raise BundleError(f"{destination} already exists. Choose a path for a new virtual environment.")
-    with tempfile.TemporaryDirectory(prefix="noblewoods-offline-") as scratch:
+    with tempfile.TemporaryDirectory(prefix="vlsr-offline-") as scratch:
         root = open_bundle(bundle, scratch, checksum_required)
         manifest = verify_bundle(root)
         dependencies = manifest["git"]
@@ -643,14 +643,14 @@ def install(bundle, destination, checksum_required=True):
             raise
     bin_dir = venv_python(destination).parent
     print(f"Installed. Activate with `source {shlex.quote(str(bin_dir / 'activate'))}`, "
-          f"or run {shlex.quote(str(bin_dir / 'noblewoods'))} directly.")
+          f"or run {shlex.quote(str(bin_dir / 'vlsr'))} directly.")
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
     build_command = commands.add_parser("build", help="build a bundle for this Python on a networked machine")
-    build_command.add_argument("--source", default=HERE.parent, help="Noble Woods source checkout")
+    build_command.add_argument("--source", default=HERE.parent, help="VLSR source checkout")
     build_command.add_argument("--output", default="dist", help="directory for the bundle archive, outside the "
                                "source checkout or inside it (default: dist)")
     build_command.add_argument("--build-constraint", help="pins for build requirements "
@@ -668,7 +668,7 @@ def main(argv=None):
         if args.command == "build":
             build(args.source, args.output, args.build_constraint)
         elif args.command == "verify":
-            with tempfile.TemporaryDirectory(prefix="noblewoods-offline-") as scratch:
+            with tempfile.TemporaryDirectory(prefix="vlsr-offline-") as scratch:
                 manifest = verify_bundle(open_bundle(args.bundle, scratch, not args.no_checksum))
             print(f"Bundle verified: {manifest['project']['name']} {manifest['project']['version']} "
                   f"for {describe(manifest['target'])}, {len(manifest['files'])} files.")

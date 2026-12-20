@@ -10,7 +10,7 @@ compares each class's own service time to the targets and adds the fractions
 of the classes that pass. Fresh requests include the prefill and its causal
 handoff, and both classes count the same number of decoded output tokens.
 
-`noblewoods.latency` accepts one or more stage paths and a timing function per
+`vlsr.latency` accepts one or more stage paths and a timing function per
 stage. Build a `ServingPlan` from the schedule's physical resources. A stage
 runs on a named resource and may hold other named resources for the same
 interval. All stage calls with the same resource contend for its replicas.
@@ -130,7 +130,7 @@ schedule and batching policy.
 
 ## Pricing installed components
 
-`noblewoods.cost.estimate_system_cost` takes counted `LogicDie`, `Memory`,
+`vlsr.cost.estimate_system_cost` takes counted `LogicDie`, `Memory`,
 `Package`, and optionally `WaferScaleLogic` entries. A result contains a USD
 range for the listed system, line-item detail and, if given an output rate, a
 range for output tokens/s per USD. Pass a measured or projected rate for the
@@ -153,7 +153,7 @@ expected count gives USD per good die. The 45 nm central scenario allocates USD
 3,000 per started 300 mm wafer, 0.3 defects/cm², clustering of five and 90% wafer
 survival. The model charges the full die area and leaves a 3 mm radial edge
 exclusion. Additional node prices are independent spending scenarios. Each
-field and range is declared in [the cost catalog](../noblewoods/presets/fabric/cost.yaml).
+field and range is declared in [the cost catalog](../vlsr/presets/fabric/cost.yaml).
 
 Memory line items use installed decimal GB (one GB is one billion bytes) per
 purchased component and its unit count. DDR, LPDDR, GDDR, HBM and specialized

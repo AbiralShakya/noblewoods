@@ -1,4 +1,4 @@
-"""ESD capacitance on off-die links (silicon.esd, the `esd` link setting, noblewoods.derivations.esd_links)."""
+"""ESD capacitance on off-die links (silicon.esd, the `esd` link setting, vlsr.derivations.esd_links)."""
 
 import math
 import shutil
@@ -134,7 +134,7 @@ def test_esd_is_not_a_setting_of_on_die_wires():
 
 @pytest.mark.skipif(shutil.which("ngspice") is None, reason="ngspice not installed")
 def test_junction_capacitance_matches_bsim4_in_ngspice():
-    from noblewoods.derivations.esd_links import spice_junction_check
+    from vlsr.derivations.esd_links import spice_junction_check
 
     for row in spice_junction_check(ramps_ps=(10.0, 1000.0), settles_ps=(200.0,)):
         assert abs(row["error_rel"]) < 0.03

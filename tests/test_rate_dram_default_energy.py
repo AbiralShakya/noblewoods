@@ -4,10 +4,10 @@ from copy import deepcopy
 
 import pytest
 
-from noblewoods.evaluate import evaluate
-from noblewoods.ir import Access, Op, Tensor, Workload
-from noblewoods.spec import hardware_from_dict
-from noblewoods.unpublished import disclosure_lines, unavailable
+from vlsr.evaluate import evaluate
+from vlsr.ir import Access, Op, Tensor, Workload
+from vlsr.spec import hardware_from_dict
+from vlsr.unpublished import disclosure_lines, unavailable
 
 pytestmark = pytest.mark.usefixtures("board_test_transport", "isolated_thermal")
 
@@ -17,7 +17,7 @@ _ALL_FIELDS = ["activation_energy_pj_per_page", "energy_pj_per_bit", "leakage_w"
 def _device(**memory):
     """A rate-described chip with one HBM3 stack on a declared bump attachment (scoped test inputs)."""
     return {
-        "name": "array", "format": "noblewoods.rates/1", "limitations": ["Nominal compute and memory ports."],
+        "name": "array", "format": "vlsr.rates/1", "limitations": ["Nominal compute and memory ports."],
         "compute": [{"name": "lanes", "kind": "vector", "freq_ghz": 1, "leakage_w": 0,
                      "vector_rates": {"add:bf16": 16}, "assertion": "16 lanes issue one add per cycle."}],
         "memory": [{

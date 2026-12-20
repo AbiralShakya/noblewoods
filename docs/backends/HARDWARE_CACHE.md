@@ -10,12 +10,12 @@ The [tagged SRAM design](../../examples/design/on_die_tagged_cache.yaml)
 contains scratch, tagged SRAM and backing SRAM. Inspect it with:
 
 ```sh
-noblewoods design examples/design/on_die_tagged_cache.yaml --inspect
-noblewoods design examples/design/on_die_tagged_cache.yaml --detail
+vlsr design examples/design/on_die_tagged_cache.yaml --inspect
+vlsr design examples/design/on_die_tagged_cache.yaml --detail
 ```
 
 Install HayStack with the [absolute counts adapter](../../physical/cache/haystack-counts.patch)
-and set `NOBLEWOODS_HAYSTACK` to its executable. The result identifies
+and set `VLSR_HAYSTACK` to its executable. The result identifies
 executable availability, unsupported address order, query timeouts
 and analysis-budget exhaustion separately. Uncovered requests use
 the backing route. Eligible windows that run out of analysis time use
@@ -74,7 +74,7 @@ operation order, then rank order, with distinct per-rank allocations.
 The rank traffic columns give the package event totals divided by the
 active rank count, and installed shared port service is apportioned across
 the chip slots. A package with a different active rank group size needs a
-separate evaluation. A rate description using `noblewoods.rates/1`
+separate evaluation. A rate description using `vlsr.rates/1`
 can declare `scope: per_package`, `meta.chips_per_package` and a named
 shared interposer or stacked endpoint link with a positive installed
 rate. The physical fabric's same-die declaration can use package scope
@@ -209,7 +209,7 @@ beside `history.yaml`:
 ```
 
 With the pinned counter enabled, run
-`noblewoods design history.yaml --detail --json-out history-result.json`.
+`vlsr design history.yaml --detail --json-out history-result.json`.
 The six read requests bill 320 B of backing traffic with full history
 and 384 B in the capacity sensitivity. Set `cache.history_retention:
 capacity` in the tagged tier to make the capped result the primary point.

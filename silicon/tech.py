@@ -34,10 +34,10 @@ CARDS_DIR = SILICON_DIR / "cards"
 
 def fetched_cards_dir() -> Path:
     """Second place a card that is not redistributed is looked for (``python -m silicon.fetch_cards --cache``):
-    ``$NOBLEWOODS_CACHE_DIR/cards`` or ``~/.cache/noblewoods/cards``."""
+    ``$VLSR_CACHE_DIR/cards`` or ``~/.cache/vlsr/cards``."""
     import os
 
-    return Path(os.environ.get("NOBLEWOODS_CACHE_DIR", Path.home() / ".cache" / "noblewoods")) / "cards"
+    return Path(os.environ.get("VLSR_CACHE_DIR", Path.home() / ".cache" / "vlsr")) / "cards"
 
 
 def resolve_card_file(path: Union[str, Path]) -> str:
@@ -169,7 +169,7 @@ class MetalLayer:
     source gives only R and C; then lane density per mm of edge cannot be derived for that layer.
 
     With a ``fastercap`` block ({layer: <metal name in the extraction>, environment: between | below |
-    substrate}) the loader reads c_gnd and c_coup_each from noblewoods.backends.fastercap.wire_capacitance_per_mm
+    substrate}) the loader reads c_gnd and c_coup_each from vlsr.backends.fastercap.wire_capacitance_per_mm
     at this layer's own width and spacing (pitch - width): ground = everything but the two adjacent lines,
     coupling = to one adjacent line (Miller-scaled by the link model)."""
     name: str
@@ -244,7 +244,7 @@ class BondModel:
     # (exact for a homogeneous dielectric); `dielectric` names it.
     table_eps_r: Optional[float] = None     # required with a table (1 for a table already in its dielectric)
     dielectric: str = ""
-    # Field-solved capacitance read from noblewoods.backends.fastercap at the requested pitch instead of a
+    # Field-solved capacitance read from vlsr.backends.fastercap at the requested pitch instead of a
     # table: {structure: microbump | hybrid_bond, family, dielectric, and bump_ratio + bump_height_um
     # (microbump) or pad_ratio + pad_thickness_um (hybrid_bond)}. Its source string is added to `source`.
     fastercap: Optional[Dict[str, Any]] = None
@@ -300,9 +300,9 @@ class BondModel:
 @functools.lru_cache(maxsize=None)
 def fastercap_vertical(spec: tuple, pitch_um: float) -> Tuple[float, float, float, str]:
     """(c_self, c_axial, c_diag, source) of the centre link of a field-solved 5x5 array at `pitch_um`, from
-    noblewoods.backends.fastercap (tables; interpolation only inside the solved grid, else it raises).
+    vlsr.backends.fastercap (tables; interpolation only inside the solved grid, else it raises).
     c_self = everything but the 4 edge and 4 diagonal neighbours (ground, far field, second ring)."""
-    from noblewoods.backends import fastercap as fc
+    from vlsr.backends import fastercap as fc
 
     s = dict(spec)
     if s["structure"] == "microbump":
@@ -319,8 +319,8 @@ def fastercap_vertical(spec: tuple, pitch_um: float) -> Tuple[float, float, floa
 
 @functools.lru_cache(maxsize=None)
 def fastercap_rdl(spec: tuple) -> Dict[str, Any]:
-    """Per-mm capacitance of the centre line of a field-solved RDL cross-section (noblewoods.backends.fastercap)."""
-    from noblewoods.backends import fastercap as fc
+    """Per-mm capacitance of the centre line of a field-solved RDL cross-section (vlsr.backends.fastercap)."""
+    from vlsr.backends import fastercap as fc
 
     s = dict(spec)
     return fc.rdl_capacitance_per_mm(s["width_um"], thickness_um=s["thickness_um"], height_um=s["height_um"],
@@ -558,8 +558,8 @@ _WIRE_C_DERIVED = ("c_gnd_ff_per_um", "c_coup_each_ff_per_um")
 
 @functools.lru_cache(maxsize=None)
 def fastercap_wire(layer: str, width_um: float, spacing_um: float, environment: str) -> Dict[str, Any]:
-    """Per-um capacitance of the centre of three parallel lines (noblewoods.backends.fastercap)."""
-    from noblewoods.backends import fastercap as fc
+    """Per-um capacitance of the centre of three parallel lines (vlsr.backends.fastercap)."""
+    from vlsr.backends import fastercap as fc
 
     return fc.wire_capacitance_per_mm(layer, width_um, spacing_um, environment=environment)
 

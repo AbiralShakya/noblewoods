@@ -36,7 +36,7 @@ STANDARD_ORIGINS = {
 }
 PRECISE_LOCATOR = re.compile(r"^(?:§\s*|(?:clause|section|table|equation|figure)\s+)\S", re.IGNORECASE)
 HEX_DIGEST = re.compile(r"^[0-9a-f]{64}$")
-WHEEL_DATA = PurePosixPath("noblewoods/_data")
+WHEEL_DATA = PurePosixPath("vlsr/_data")
 ROUTED_CAPTURES = {
     "data/openroad/nangate45_fpnew_characterization.json": ("banks", "fpnew_bank"),
     "data/openroad/nangate45_characterization.json": ("formats", "systolic"),
@@ -162,7 +162,7 @@ def _own_result(record, site, file, root, receipts):
 
 
 def _replay_result(root, replay, selector, *, site=None, file=None, verify_snapshots=False):
-    _require(replay["format"] == "noblewoods.physical_receipt/1", "unknown producer receipt format")
+    _require(replay["format"] == "vlsr.physical_receipt/1", "unknown producer receipt format")
     producer = replay["producer"]
     producer_text = _verify_content(root, producer).decode("utf-8")
     _require(Path(producer["path"]).suffix == ".py", "unsupported producer entry point")
@@ -337,7 +337,7 @@ def _upstream_model_config(file, name, tree, proof):
         verify(key, pin["sha256"])
 
 
-ASTRA_SWEEP = "noblewoods/backends/astrasim_data/collectives_sweep.json"
+ASTRA_SWEEP = "vlsr/backends/astrasim_data/collectives_sweep.json"
 OPENRAM_CATALOG = "data/openram/freepdk45.json"
 STOCK_W64_TOP = "freepdk45_w64_d512_b1_1rw"
 STOCK_W64_TABLE = f"data/openram/{STOCK_W64_TOP}_temperature.json"
@@ -1045,8 +1045,8 @@ def _check_replayed_derivation(file, name, tree, resource_root, evidence_root, p
         archived = _json(file.read_bytes())["provenance"]
         _require(bool(re.fullmatch(r"[a-f0-9]{40}", original["revision"]))
                  and bool(HEX_DIGEST.fullmatch(original["sha256"]))
-                 and archived["noblewoods_commit"] == original["revision"]
-                 and archived["generator"] == "python -m noblewoods.derivations.link_power_split all",
+                 and archived["vlsr_commit"] == original["revision"]
+                 and archived["generator"] == "python -m vlsr.derivations.link_power_split all",
                  "link power table does not identify the approved generator revision")
         raw_pin = next(pin for pin in proof["inputs"] if pin["path"].endswith("/link_power_split_raw.json"))
         if _relative(evidence_root, raw_pin["path"]).is_file():
@@ -1062,7 +1062,7 @@ def _check_replayed_derivation(file, name, tree, resource_root, evidence_root, p
     return keys
 
 
-CONTROLLER_TABLE = "noblewoods/presets/fabric/controller_characterization.yaml"
+CONTROLLER_TABLE = "vlsr/presets/fabric/controller_characterization.yaml"
 
 
 def _controller_recipe_sites(file, evidence_root, proof):
@@ -1127,7 +1127,7 @@ def _generated_wheel_metadata(tree):
     import csv
     from email.parser import BytesParser
 
-    candidates = list(tree.glob("noblewoods-*.dist-info/METADATA"))
+    candidates = list(tree.glob("vlsr-*.dist-info/METADATA"))
     if len(candidates) != 1:
         return set()
     metadata, = candidates
@@ -1138,8 +1138,8 @@ def _generated_wheel_metadata(tree):
     except (OSError, ValueError):
         return set()
     version = headers["Version"]
-    if (headers.defects or headers["Name"] != "noblewoods" or not version
-            or metadata.parent.name != f"noblewoods-{version}.dist-info"
+    if (headers.defects or headers["Name"] != "vlsr" or not version
+            or metadata.parent.name != f"vlsr-{version}.dist-info"
             or not headers["Metadata-Version"]):
         return set()
     approved = {metadata}

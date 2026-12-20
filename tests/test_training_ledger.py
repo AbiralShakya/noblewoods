@@ -3,10 +3,10 @@ import json
 from pathlib import Path
 import pytest
 
-from noblewoods.evaluate import plan_residency
-from noblewoods.ir import Precision, Scenario
-from noblewoods.mappers import CapacityError
-from noblewoods.spec import HardwareSpec, MemoryLevel
+from vlsr.evaluate import plan_residency
+from vlsr.ir import Precision, Scenario
+from vlsr.mappers import CapacityError
+from vlsr.spec import HardwareSpec, MemoryLevel
 from workloads.builders import BuildOptions, build_workload
 from workloads.hf import load_config
 

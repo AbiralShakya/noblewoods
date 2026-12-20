@@ -15,11 +15,11 @@ for p in (ROOT, ROOT / "tests"):
 
 from test_evaluate_helpers import gemm, toy_hw, wl_of  # noqa: E402
 
-from noblewoods.backends import astrasim  # noqa: E402
-from noblewoods.backends.builtin import measured_stack, realistic_collective  # noqa: E402
-from noblewoods.evaluate import evaluate  # noqa: E402
-from noblewoods.ir import Op  # noqa: E402
-from noblewoods.spec import Interconnect  # noqa: E402
+from vlsr.backends import astrasim  # noqa: E402
+from vlsr.backends.builtin import measured_stack, realistic_collective  # noqa: E402
+from vlsr.evaluate import evaluate  # noqa: E402
+from vlsr.ir import Op  # noqa: E402
+from vlsr.spec import Interconnect  # noqa: E402
 
 M = 2 ** 26
 STACK = "nccl-2.29.3_torch-2.14.1_a100-sxm4-80gb_nv4"
@@ -98,7 +98,7 @@ class TestUnshapeableGroups(unittest.TestCase):
     of a torus whose dims the interconnect states gets its own shape."""
 
     def _ic(self, topo, dims):
-        from noblewoods.spec import Interconnect
+        from vlsr.spec import Interconnect
         return Interconnect(topology=topo, link_bandwidth_bytes_per_s=50e9, links_per_chip=2 * len(dims),
                             latency_us=1.0, dims=dims)
 

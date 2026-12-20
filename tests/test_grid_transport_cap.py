@@ -8,10 +8,10 @@ from pathlib import Path
 import pytest
 import yaml
 
-from noblewoods.backends import hotspot
-from noblewoods.design import evaluate_config
-from noblewoods.power_delivery import PlacedGrid, ScheduledGrid, grid_loss_w, peak_grid_drop_v
-from noblewoods.thermal import PackageThermal
+from vlsr.backends import hotspot
+from vlsr.design import evaluate_config
+from vlsr.power_delivery import PlacedGrid, ScheduledGrid, grid_loss_w, peak_grid_drop_v
+from vlsr.thermal import PackageThermal
 
 pytestmark = pytest.mark.usefixtures("board_test_transport", "hotspot_default")
 

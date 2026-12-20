@@ -1,19 +1,19 @@
 # Timeloop mapper
 
-`noblewoods/mappers/timeloop.py` registers the mapper `"timeloop"`, which uses Timeloop to map
+`vlsr/mappers/timeloop.py` registers the mapper `"timeloop"`, which uses Timeloop to map
 matmul ops onto a systolic or tensor-core unit. Select it with `evaluate(..., mapper="timeloop")`,
-`ComputeUnit.mapper: timeloop`, or `hw.meta.mapper`. `noblewoods.run.verify_mapper` uses it to spot-check
+`ComputeUnit.mapper: timeloop`, or `hw.meta.mapper`. `vlsr.run.verify_mapper` uses it to spot-check
 the analytic mapper.
 
 Vector ops, gathers and collectives keep the evaluator's own models. When this mapper receives one of
 them, it delegates to `analytic`.
 
 Whether Timeloop is the *default* for matmuls is the evaluator's call (`DEFAULT_PREFERENCE` in
-`noblewoods/mappers/base.py`). It is currently `analytic` everywhere, so that results do not depend on
+`vlsr/mappers/base.py`). It is currently `analytic` everywhere, so that results do not depend on
 which tools are installed.
 
-**Mappers count, Noble Woods prices.** Timeloop returns cycles and the reads, fills and updates per
-storage level per dataspace. The adapter turns these into bytes per Noble Woods memory level per tensor
+**Mappers count, VLSR prices.** Timeloop returns cycles and the reads, fills and updates per
+storage level per dataspace. The adapter turns these into bytes per VLSR memory level per tensor
 (`MappingResult.accesses`). The evaluator then charges each byte the level's array energy plus the
 energy of every link on the level's path, both from our circuit models. Timeloop's own energy numbers
 are never reported. Accelergy is not used; see "Install".
@@ -40,13 +40,13 @@ repository pins:
 * **Build time.** About 10 minutes on 4 idle cores; about 30 minutes on a loaded machine.
 * **Verified here.** Ubuntu 24.04.5 with g++ 13.3.0, twice: into `/opt/timeloop`, and from scratch into
   a fresh prefix (barvinok included). The tests pass against both binaries.
-* **How the adapter finds the binary.** It looks in `$NOBLEWOODS_TIMELOOP_BIN` (a directory or the
+* **How the adapter finds the binary.** It looks in `$VLSR_TIMELOOP_BIN` (a directory or the
   binary), then `$PATH`, then `/opt/timeloop/bin`. Without a binary, the mapper reports itself unavailable
   and the Timeloop tests in `tests/test_mapper_timeloop.py` skip.
 * **Why a native build rather than Docker.** Docker is available here, but the evaluator calls the binary
   hundreds of times per sweep, so the native build is the supported route. The official image
   `timeloopaccelergy/accelergy-timeloop-infrastructure` contains the same `timeloop-mapper` and works if
-  `NOBLEWOODS_TIMELOOP_BIN` points at a wrapper that runs it in the container.
+  `VLSR_TIMELOOP_BIN` points at a wrapper that runs it in the container.
 * **Why no Accelergy.** Its only use here would be area. Its area comes from its own plug-ins (CACTI,
   Aladdin tables), not from our circuit models, and would contradict the `area_mm2` the hardware YAML
   already carries.
@@ -59,7 +59,7 @@ architecture, problem, mapspace constraints and mapper. Every number in it comes
 * the `Op`;
 * a Timeloop convention;
 * an explicit option of `TimeloopOptions`;
-* the search-budget file `noblewoods/mappers/timeloop_search.yaml`.
+* the search-budget file `vlsr/mappers/timeloop_search.yaml`.
 
 ### Problem and operands
 
@@ -141,7 +141,7 @@ Levels from outer to inner:
     operands are re-read from the nearest level for every native tile, and a note says so.
 * **Energies are only the search tie-breaker.**
   * Staging and home levels get `vector_access_energy = (energy_pj_per_bit + Σ link energy_pj_per_bit) ×
-    word_bits`. Among equal-delay mappings, Timeloop therefore picks the one Noble Woods would price
+    word_bits`. Among equal-delay mappings, Timeloop therefore picks the one VLSR would price
     lowest.
   * Inner registers and MACs get zero, because they are inside `energy_pj_per_mac`.
   * Timeloop's energy output is discarded.
@@ -242,7 +242,7 @@ Levels from outer to inner:
 * **Why not `hybrid` or `random_pruned`.** Both sample index factorizations. Without `filter_revisits`,
   a thread whose split contains only unmappable factorizations can run indefinitely. The four-thread
   `lm_head` GEMV (1×151936×1024) reached the wall-clock limit in this configuration.
-* **Cache.** Results are cached in memory and in `~/.cache/noblewoods/timeloop/<sha256>.json`.
+* **Cache.** Results are cached in memory and in `~/.cache/vlsr/timeloop/<sha256>.json`.
   * **Key:** the generated Timeloop input together with the hardware fingerprint (the unit, every memory
     level and link), the shape and padded shape, the formats, the dataflow, the homes, the resident
     bytes, the search options, the adapter version and the Timeloop version.
@@ -269,7 +269,7 @@ conservative check. Wall times are on a shared, loaded 4-core machine.
 | 8×(2×4096×128) bf16 (attention) | 65536 c, 8.65 MB, 2.3 s | same, 4.2 s | same, 2.9 s | same, 27.0 s | same, 6.5 s |
 
 * **Same answer everywhere.** Every configuration found the same cycles and the same bytes per level
-  (c = Timeloop cycles before fold pipelining; MB = bytes over all Noble Woods levels).
+  (c = Timeloop cycles before fold pipelining; MB = bytes over all VLSR levels).
 * **Why `linear_pruned` at victory 100.** It was the fastest in most cases, and it always terminates.
 * **Why the other algorithms are out.** With 4 threads and no `filter_revisits`, `hybrid` and
   `random_pruned` did not terminate on the lm_head GEMV. The tested `hybrid` therefore ran on 3 threads.

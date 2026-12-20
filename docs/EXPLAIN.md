@@ -1,6 +1,6 @@
 # explain: trace an output to its constants
 
-`python -m noblewoods.explain RUN.json FIELD [--tag TAG] [--top N] [--json]`
+`python -m vlsr.explain RUN.json FIELD [--tag TAG] [--top N] [--json]`
 
 Reads a **stored** run record (a dict, or a list of them selected with `--tag`) and prints how FIELD is built:
 
@@ -13,7 +13,7 @@ Reads a **stored** run record (a dict, or a list of them selected with `--tag`) 
   `clock:mxu` is compared with the registry's 8 x 0.3187 GHz x 10,895 pJ/cycle.
 * `tokens_per_s` = `tokens_per_step` / `step_time_s`, with `step_time_s` = the sum of the ops' times (serial schedule).
 
-Every constant in the chain is looked up in `noblewoods/constants_registry.json`: its value in the run, where the
+Every constant in the chain is looked up in `vlsr/constants_registry.json`: its value in the run, where the
 simulator reads it, the tool that produced it, the hand formula where one exists, and a status:
 
 | status | meaning |

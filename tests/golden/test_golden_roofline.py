@@ -1,7 +1,7 @@
 """Golden roofline tests: hand-computed time and energy for a GEMV and a GEMM.
 
 The expected values are derived by hand from the hardware and workload contracts
-in noblewoods/spec.py and noblewoods/ir.py. See docs/GOLDEN_TESTS.md for the derivations.
+in vlsr/spec.py and vlsr/ir.py. See docs/GOLDEN_TESTS.md for the derivations.
 
 Contract used here
 ------------------
@@ -33,9 +33,9 @@ import dataclasses
 
 import pytest
 
-from noblewoods.evaluate import EvaluationError, evaluate
-from noblewoods.ir import Access, Op, Tensor, Workload
-from noblewoods.spec import ComputeUnit, HardwareSpec, LinkModel, MemoryLevel, PackageSpec
+from vlsr.evaluate import EvaluationError, evaluate
+from vlsr.ir import Access, Op, Tensor, Workload
+from vlsr.spec import ComputeUnit, HardwareSpec, LinkModel, MemoryLevel, PackageSpec
 
 MiB = 2**20
 GiB = 2**30

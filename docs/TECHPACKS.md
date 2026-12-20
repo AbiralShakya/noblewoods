@@ -1,7 +1,7 @@
 # Process packs
 
 A process pack is one YAML file that names every process-dependent input the evaluator reads. Code reads process data
-only through `noblewoods.techpack.data_file(role)`, so swapping the pack swaps the process; nothing else changes.
+only through `vlsr.techpack.data_file(role)`, so swapping the pack swaps the process; nothing else changes.
 
 ```
 data/techpacks/freepdk45.yaml    default: FreePDK45 devices, NanGate45 cells, OpenRAM macros (the historical files)
@@ -14,7 +14,7 @@ data/techpacks/asap7.yaml        ASAP7 predictive 7 nm: routed compute, SRAM col
   `node: asap7`. A die's node alone selects no pack, so a node without SRAM characterization is still refused
   rather than silently carrying 45 nm macros.
 - In Python: `nw.run(model, chip, process="asap7")` (also sets the compute dies' node), or
-  `with noblewoods.techpack.use("my_pack.yaml"): ...` around any evaluator call.
+  `with vlsr.techpack.use("my_pack.yaml"): ...` around any evaluator call.
 - The default pack changes nothing: the 45 nm reference design compiles and evaluates to the same bytes as before packs
   existed (`tests/test_techpack_golden.py`).
 
@@ -26,10 +26,10 @@ from another process.
 Copy `data/techpacks/freepdk45.yaml` and change the `runtime` block:
 
 ```yaml
-schema: noblewoods.techpack/2
+schema: vlsr.techpack/2
 runtime:
   name: my_n5
-  node: my_n5                    # a node in noblewoods/presets/fabric/process_nodes.yaml (routed compute, wires)
+  node: my_n5                    # a node in vlsr/presets/fabric/process_nodes.yaml (routed compute, wires)
   silicon_tech: my_n5            # device and wire preset (silicon/presets) for links and repeaters
   label: "Our N5 characterization, rev 3"
   files:                         # role -> path under data/; each reader validates its own schema

@@ -2,7 +2,7 @@
 
 This example follows one attention score product, S = Q K^T, from the
 Hugging Face model configuration through AccelForge and into the JSON that
-`noblewoods design --detail --json-out` writes. Every block below is the
+`vlsr design --detail --json-out` writes. Every block below is the
 unedited output of the command in [Reproduce](#reproduce); long records are
 trimmed only where a `[... trimmed ...]` marker says so.
 
@@ -33,7 +33,7 @@ selects split-KV attention: the 4096 keys are cut into 4 shards of 1024 keys,
 each shard runs QK^T, softmax and PV independently and exports a partial
 maximum, sum and output, and a merge step combines the shards. One AccelForge
 problem describes one KV head (both of its query heads) on one 1024-key shard.
-Noble Woods evaluates it once and multiplies its counts by the 2 KV heads x 4
+VLSR evaluates it once and multiplies its counts by the 2 KV heads x 4
 shards = 8 tiles of the rank.
 
 ## Reproduce
@@ -46,7 +46,7 @@ PYTHONPATH=. python docs/examples/accelforge_qkt.py
 ```
 
 [`accelforge_qkt.py`](accelforge_qkt.py) runs
-`noblewoods design docs/examples/accelforge_qkt.yaml --detail --json-out FILE`,
+`vlsr design docs/examples/accelforge_qkt.yaml --detail --json-out FILE`,
 records each AccelForge problem the attention planner evaluates, keeps the one
 behind the selected tile of layer `L0`, and prints that problem, what
 AccelForge returns for its `QK` einsum, and the matching records of the JSON.
@@ -63,9 +63,9 @@ online candidates for tiles of 1 and 2 query heads, and split-KV candidates
 with 1024- and 2048-key shards for 2-head tiles. Layers with the same
 shapes reuse a solved plan instead of evaluating it again.
 
-## 1. What Noble Woods hands to AccelForge
+## 1. What VLSR hands to AccelForge
 
-[`noblewoods/mappers/attention.py`](../../noblewoods/mappers/attention.py)
+[`vlsr/mappers/attention.py`](../../vlsr/mappers/attention.py)
 (`_joined_tile`) builds one AccelForge `Spec` for the whole attention tile: a
 workload of einsums, an architecture, and an explicit mapping. AccelForge
 evaluates that mapping (`Spec.evaluate_mapping`); it does not search for one.
@@ -149,7 +149,7 @@ evaluates that mapping (`Spec.evaluate_mapping`); it does not search for one.
 {"node": "Compute", "name": "Engine"}
 ```
 
-| AccelForge node | Noble Woods tier or unit | Holds in this tile |
+| AccelForge node | VLSR tier or unit | Holds in this tile |
 | --- | --- | --- |
 | `Home1` | `sram` (memory index 1), 16 MiB | `K`, `V` (KV cache) |
 | `Home2` | `hbm` (memory index 2), 48 GiB | `Q`, partial max, sum and output exported by each shard |
@@ -163,8 +163,8 @@ evaluates that mapping (`Spec.evaluate_mapping`); it does not search for one.
 memory list. Every memory declares `bits_per_action: 1`, so every storage
 count AccelForge returns is in bits. Energy, latency and area of every action
 are zero (`_UNPRICED_ACTION` and `_UNPRICED_COMPONENT` in
-[`noblewoods/mappers/accelforge.py`](../../noblewoods/mappers/accelforge.py)):
-AccelForge counts, Noble Woods prices.
+[`vlsr/mappers/accelforge.py`](../../vlsr/mappers/accelforge.py)):
+AccelForge counts, VLSR prices.
 
 ### Mapping
 
@@ -195,7 +195,7 @@ query rows (`m`) stream past it.
 
 ## 2. What AccelForge returns
 
-`Spec.evaluate_mapping()` returns a `Mappings` object. Noble Woods reads two
+`Spec.evaluate_mapping()` returns a `Mappings` object. VLSR reads two
 things from it: `resource_usage()`, where any value above 1 means the tile
 does not fit and is rejected, and `actions(per_einsum=True, per_tensor=True)`,
 a dictionary keyed by `(einsum, component, tensor, action)`. Counts are bits
@@ -241,9 +241,9 @@ Each count checks by hand:
 | `Fold S write` / `read` | 131,072 each | 2 x 1024 fp32 partial scores = 65,536 bits, twice: the 128-deep reduction runs as 2 row folds |
 | `Scratch S write` | 65,536 | the final 2 x 1024 fp32 scores, written once |
 
-## 3. What Noble Woods writes with `--json-out`
+## 3. What VLSR writes with `--json-out`
 
-[`noblewoods/mappers/online_attention.py`](../../noblewoods/mappers/online_attention.py)
+[`vlsr/mappers/online_attention.py`](../../vlsr/mappers/online_attention.py)
 (`build_online_attention`, called by `split_attention.py` for split-KV
 schedules) turns the returned dictionary into native actions:
 
@@ -269,7 +269,7 @@ tier's and link's service rate for its traffic.
 kernel in `report.ops`.
 
 ```text
-===== Noble Woods JSON: top-level keys
+===== VLSR JSON: top-level keys
 "hardware"
 "kind"
 "results"
@@ -295,7 +295,7 @@ PV). Time (`time_s`, `terms_s`, in seconds) and energy (`energy_j`,
 whole.
 
 ```text
-===== Noble Woods JSON: report.ops[name=L0.attention] summary
+===== VLSR JSON: report.ops[name=L0.attention] summary
 {
  "name": "L0.attention",
  "kind": "fused",
@@ -347,7 +347,7 @@ whole.
 ### Tile plan and native actions of `L0.qk`
 
 ```text
-===== Noble Woods JSON: report.ops[name=L0.attention].tile_plans: tile, grid, QK operands
+===== VLSR JSON: report.ops[name=L0.attention].tile_plans: tile, grid, QK operands
 {
  "tile": {
   "query": 1,
@@ -369,7 +369,7 @@ whole.
 ```
 
 ```text
-===== Noble Woods JSON: report.ops[name=L0.attention].tile_plans.native_actions with stage L0.qk
+===== VLSR JSON: report.ops[name=L0.attention].tile_plans.native_actions with stage L0.qk
 {"component": "Mac", "storage": "compute", "operand": null, "action": "compute", "count": 2097152.0, "unit": "operations", "stage": "L0.qk"}
 {"component": "Register", "storage": "register", "operand": "K", "action": "read", "count": 33554432.0, "unit": "bits", "stage": "L0.qk"}
 {"component": "Register", "storage": "register", "operand": "K", "action": "write", "count": 16777216.0, "unit": "bits", "stage": "L0.qk"}
@@ -401,7 +401,7 @@ MACs alone would take 0.33 us. The trimmed `hbm` and link entries carry
 the 512 B int8 query of the rank's 4 heads.
 
 ```text
-===== Noble Woods JSON: report.ops[name=L0.attention].physical_floor.members[L0.qk]
+===== VLSR JSON: report.ops[name=L0.attention].physical_floor.members[L0.qk]
 {
  "seconds": 1.024e-06,
  "limiting_resource": "memory:sram:read",

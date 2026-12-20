@@ -7,10 +7,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from noblewoods import cache_traffic
-from noblewoods.cache_stream import Affine, Scan
-from noblewoods.cache_tier import CacheGeometry
-from noblewoods.design import _read_mapping, evaluate_config
+from vlsr import cache_traffic
+from vlsr.cache_stream import Affine, Scan
+from vlsr.cache_tier import CacheGeometry
+from vlsr.design import _read_mapping, evaluate_config
 
 from cache_reference import byte_reads, expand, replay
 
@@ -42,7 +42,7 @@ def decoder(tmp_path, *, context=64, phase="decode", model=TINY, size="32KiB", w
     tagged.update(host="logic", size=size)
     tagged["cache"].update(ways=ways, indexing="modulo", next_tier="hbm")
     tagged["arrays"]["address_bits"] = 52
-    hardware = _read_mapping(ROOT / "noblewoods/presets/hw/fabric_hbm.yaml")
+    hardware = _read_mapping(ROOT / "vlsr/presets/hw/fabric_hbm.yaml")
     hardware["tiers"].insert(2, tagged)
     return {"hardware": hardware, "options": {"estimate_range": False},
             "workload": {"model": str(path), "phase": phase, "batch": 1, "context": context}}
@@ -207,7 +207,7 @@ def test_repeated_decode_calls_start_from_the_steady_cache_state(tmp_path, recor
 
 
 def _random_program(rng, tensors, scans):
-    from noblewoods.cache_stream import Affine, Repeat, Scan
+    from vlsr.cache_stream import Affine, Repeat, Scan
 
     nodes = []
     for _ in range(scans):
@@ -240,11 +240,11 @@ def test_unaddressed_displacement_never_overstates_retained_hits(sets, gather):
     import random
     from types import SimpleNamespace
 
-    from noblewoods.cache_stream import Affine, Scan
-    from noblewoods.cache_traffic import CacheAccounting, CacheWindow
-    from noblewoods.ir import Tensor
-    from noblewoods.mappers.base import LevelTraffic
-    from noblewoods.spec import MemoryLevel
+    from vlsr.cache_stream import Affine, Scan
+    from vlsr.cache_traffic import CacheAccounting, CacheWindow
+    from vlsr.ir import Tensor
+    from vlsr.mappers.base import LevelTraffic
+    from vlsr.spec import MemoryLevel
 
     rng = random.Random(7 * sets + gather)
     line, ways = 16, 4
@@ -301,7 +301,7 @@ def test_a_lone_decode_stage_warms_its_later_calls(tmp_path, recorded):
 
 
 def test_console_and_json_agree_on_first_and_repeated_calls(tmp_path, recorded, capsys):
-    from noblewoods.cli import main
+    from vlsr.cli import main
 
     config = serving(tmp_path, decode_tokens=3, size="256KiB")
     design, output = tmp_path / "serving.json", tmp_path / "result.json"
@@ -321,9 +321,9 @@ def test_retained_history_drops_only_lines_the_cache_cannot_still_hold(sets):
     import random
     from types import SimpleNamespace
 
-    from noblewoods.cache_traffic import CacheAccounting, CacheWindow
-    from noblewoods.ir import Tensor
-    from noblewoods.spec import MemoryLevel
+    from vlsr.cache_traffic import CacheAccounting, CacheWindow
+    from vlsr.ir import Tensor
+    from vlsr.spec import MemoryLevel
 
     rng = random.Random(11 + sets)
     line, ways = 16, 4 // sets + 1

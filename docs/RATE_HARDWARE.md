@@ -1,13 +1,13 @@
 # Rate-level hardware
 
-Use `noblewoods.rates/1` to describe hardware by the rates it can deliver.
-Use `noblewoods.fabric/1` to size physical devices and routes from the circuit
+Use `vlsr.rates/1` to describe hardware by the rates it can deliver.
+Use `vlsr.fabric/1` to size physical devices and routes from the circuit
 and attachment library. Either format can be used as `hardware` in a design,
 as the top-level mapping next to `workload`, or as the hardware for a serving
 pool. A file path is resolved from the configuration declaring it.
 
 ```yaml
-format: noblewoods.rates/1
+format: vlsr.rates/1
 name: Local matrix store
 limitations: [Peak service only. The thermal and software paths are unspecified.]
 compute:
@@ -30,7 +30,7 @@ memory:
 This hardware can execute matrix operations and indexed reads from reachable
 memory. Add a vector or scalar unit for workloads with element operations,
 including any conversion after an embedding lookup. Run a complete example with
-`noblewoods design examples/design/rate_attention.yaml`.
+`vlsr design examples/design/rate_attention.yaml`.
 
 ## Compute
 
@@ -306,7 +306,7 @@ keep-out budgets.
   library.
 
 The GPU hardware profiles are rate-format declarations. A
-`noblewoods.timing/1` file needs migration. Move
+`vlsr.timing/1` file needs migration. Move
 `meta.timing.sources` and `meta.timing.limitations` to the top level,
 each `meta.timing.memory_paths` entry into its named memory record,
 and `meta.timing.board_power_rating_w` into `package`. Use

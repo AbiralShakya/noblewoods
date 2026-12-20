@@ -1,9 +1,9 @@
 import json
 
-from noblewoods.cli import main
-from noblewoods.ir import Access, Op, Tensor, Workload
-from noblewoods.mappers.base import indexed_read_transactions
-from noblewoods.run import load_hw, save_workload
+from vlsr.cli import main
+from vlsr.ir import Access, Op, Tensor, Workload
+from vlsr.mappers.base import indexed_read_transactions
+from vlsr.run import load_hw, save_workload
 
 
 def test_tpu_v4_hbm_dma_word_evidence_and_gather(tmp_path, capsys):

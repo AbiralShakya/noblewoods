@@ -1,4 +1,4 @@
-format: noblewoods.rates/1
+format: vlsr.rates/1
 name: NVIDIA H200 SXM 141GB
 tech: TSMC 4N
 sources:

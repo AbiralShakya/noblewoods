@@ -5,11 +5,11 @@ from io import StringIO
 
 import pytest
 
-from noblewoods import evaluate as evaluator
-from noblewoods.design import evaluate_config
-from noblewoods.fixed_plan import ProductPlan
-from noblewoods.range_output import print_estimate_range
-from noblewoods.range_projection import _missing_bounds
+from vlsr import evaluate as evaluator
+from vlsr.design import evaluate_config
+from vlsr.fixed_plan import ProductPlan
+from vlsr.range_output import print_estimate_range
+from vlsr.range_projection import _missing_bounds
 from test_dram_energy_paths import _reference_dram_circuit
 from test_estimate_range import NS, term
 from test_serving_invariants import hardware, link, model, stage

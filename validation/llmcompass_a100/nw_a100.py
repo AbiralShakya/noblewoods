@@ -1,14 +1,14 @@
-"""Noble Woods on LLMCompass's A100 validation workloads (LLMCompass ae/figure5: matmul, softmax, layernorm, gelu, and
+"""VLSR on LLMCompass's A100 validation workloads (LLMCompass ae/figure5: matmul, softmax, layernorm, gelu, and
 a GPT-3 175B layer with TP=4, prefill bs 8 x 2048 and decode bs 8 at KV 3072), each op its own one-op workload on
 the released A100 SXM4 80GB preset. Shapes follow LLMCompass's software_model exactly. fp16 throughout.
 usage: python nw_a100.py OUT.json"""
 import json, math, sys, time
-from noblewoods.ir import Op, Tensor, Access, Workload
-from noblewoods.spec import load_hardware
-from noblewoods.evaluate import evaluate
-import noblewoods, pathlib
+from vlsr.ir import Op, Tensor, Access, Workload
+from vlsr.spec import load_hardware
+from vlsr.evaluate import evaluate
+import vlsr, pathlib
 import os
-HW = load_hardware(os.environ.get("NW_A100") or pathlib.Path(noblewoods.__file__).parent / "presets/hw/real/nvidia_a100_sxm4_80gb.yaml")
+HW = load_hardware(os.environ.get("NW_A100") or pathlib.Path(vlsr.__file__).parent / "presets/hw/real/nvidia_a100_sxm4_80gb.yaml")
 F = "fp16"; B2 = 2
 
 def mm(name, m, k, n, count=1, w_kind="weight"):

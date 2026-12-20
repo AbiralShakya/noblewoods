@@ -2,10 +2,10 @@ from dataclasses import replace
 
 import pytest
 
-from noblewoods.design import _constraints
-from noblewoods.evaluate import evaluate, plan_residency
-from noblewoods.ir import Access, Op, Tensor
-from noblewoods.mappers import CapacityError
+from vlsr.design import _constraints
+from vlsr.evaluate import evaluate, plan_residency
+from vlsr.ir import Access, Op, Tensor
+from vlsr.mappers import CapacityError
 from test_evaluate_helpers import toy_hw, wl_of
 
 
@@ -91,7 +91,7 @@ def test_in_place_collective_finishes_before_its_slot_is_reused():
 
 
 def test_retained_fused_output_materializes_its_final_version_and_in_place_updates():
-    from noblewoods.evaluate import classify_transients, fused_groups
+    from vlsr.evaluate import classify_transients, fused_groups
 
     t = replace(buffer("out"), transient=True)
     group = "stage.norm"
@@ -114,7 +114,7 @@ def test_retained_fused_output_materializes_its_final_version_and_in_place_updat
 
 @pytest.mark.parametrize("names", [["missing"], ["weight"], "out", None, [True]])
 def test_invalid_retained_names_are_diagnosed_before_placement_or_composition(names):
-    from noblewoods.pipeline import compose_pipeline
+    from vlsr.pipeline import compose_pipeline
 
     w = Tensor("weight", "weight", 8, "bf16")
     wl = wl_of([op("produce", read(w), write(buffer("out")))], retained_activations=names)
@@ -125,7 +125,7 @@ def test_invalid_retained_names_are_diagnosed_before_placement_or_composition(na
 
 
 def test_slices_validate_and_project_retained_outputs():
-    from noblewoods.stage_workload import partition_workload
+    from vlsr.stage_workload import partition_workload
 
     a, b = buffer("a"), buffer("b")
     wl = wl_of([op("embed", write(a)), op("mix", read(a), write(b))],

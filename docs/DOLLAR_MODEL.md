@@ -1,4 +1,4 @@
-# Dollar model (`noblewoods/dollar_model.py`, inputs in `presets/fabric/dollar_model.yaml`)
+# Dollar model (`vlsr/dollar_model.py`, inputs in `presets/fabric/dollar_model.yaml`)
 
 **What it computes:**
 * $ per good die;
@@ -15,7 +15,7 @@ contract prices; replace any of them with a quote. The hand predictions were wri
 
 | piece | formula and inputs |
 |---|---|
-| logic die | wafer price ÷ (gross dies × negative-binomial yield); gross dies use a 300 mm wafer, 3 mm edge, and the area-plus-edge-loss formula of `noblewoods.cost`; refused above the 858 mm² reticle |
+| logic die | wafer price ÷ (gross dies × negative-binomial yield); gross dies use a 300 mm wafer, 3 mm edge, and the area-plus-edge-loss formula of `vlsr.cost`; refused above the 858 mm² reticle |
 | HBM | stacks × GB × $/GB (factory-gate per-stack basis) |
 | interposer | 65 nm-class wafer ÷ (gross × negative-binomial yield at the interposer's defect density) |
 | package | (dies + known-good-die test + HBM + interposer + assembly) ÷ assembly yield, where assembly yield = attach yield^(dies + stacks attached) × hybrid-bond yield^(bonded dies). A failed assembly scraps every good part in it. |

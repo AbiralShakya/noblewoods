@@ -1,6 +1,6 @@
-# LLMCompass vs Noble Woods on the held-out half of LLMCompass's A100 measurements
+# LLMCompass vs VLSR on the held-out half of LLMCompass's A100 measurements
 
-Noble Woods' A100 inputs were fitted on the other half only (`fit/fit.py`, 28 points):
+VLSR' A100 inputs were fitted on the other half only (`fit/fit.py`, 28 points):
 * sustained fp16 GEMM efficiency 0.879;
 * launch cost per kernel: 7.7 µs on the tensor cores, 16.9 µs on the vector units;
 * kernels per call: layernorm 3, GELU 3;
@@ -10,7 +10,7 @@ LLMCompass's numbers are its own simulations with the per-call overheads its scr
 
 ## matmul (held out: 128, 512, 2048, 8192, 32768)
 
-| size | measured (µs) | LLMCompass (µs) | Noble Woods (µs) | Noble Woods before (µs) | meas/LLMC | meas/NW |
+| size | measured (µs) | LLMCompass (µs) | VLSR (µs) | VLSR before (µs) | meas/LLMC | meas/NW |
 |---:|---:|---:|---:|---:|---:|---:|
 | 128 | 200.3 | 179.6 | 204.2 | 173.3 | 1.12 | 0.98 |
 | 512 | 611.8 | 577.6 | 571.7 | 497.5 | 1.06 | 1.07 |
@@ -20,7 +20,7 @@ LLMCompass's numbers are its own simulations with the per-call overheads its scr
 
 ## softmax (held out: 64, 256, 1024, 4096, 16384)
 
-| size | measured (µs) | LLMCompass (µs) | Noble Woods (µs) | Noble Woods before (µs) | meas/LLMC | meas/NW |
+| size | measured (µs) | LLMCompass (µs) | VLSR (µs) | VLSR before (µs) | meas/LLMC | meas/NW |
 |---:|---:|---:|---:|---:|---:|---:|
 | 64 | 13.4 | 12.9 | 17.2 | 0.3 | 1.03 | 0.78 |
 | 256 | 15.3 | 15.7 | 18.0 | 1.1 | 0.97 | 0.85 |
@@ -30,7 +30,7 @@ LLMCompass's numbers are its own simulations with the per-call overheads its scr
 
 ## layernorm (held out: 64, 256, 1024, 4096, 16384)
 
-| size | measured (µs) | LLMCompass (µs) | Noble Woods (µs) | Noble Woods before (µs) | meas/LLMC | meas/NW |
+| size | measured (µs) | LLMCompass (µs) | VLSR (µs) | VLSR before (µs) | meas/LLMC | meas/NW |
 |---:|---:|---:|---:|---:|---:|---:|
 | 64 | 54.1 | 46.1 | 50.7 | 0.1 | 1.18 | 1.07 |
 | 256 | 53.5 | 47.6 | 50.8 | 0.4 | 1.12 | 1.05 |
@@ -40,7 +40,7 @@ LLMCompass's numbers are its own simulations with the per-call overheads its scr
 
 ## gelu (held out: 2048, 8192, 32768, 131072, 524288, 2097152, 8388608, 33554432, 134217728, 536870912)
 
-| size | measured (µs) | LLMCompass (µs) | Noble Woods (µs) | Noble Woods before (µs) | meas/LLMC | meas/NW |
+| size | measured (µs) | LLMCompass (µs) | VLSR (µs) | VLSR before (µs) | meas/LLMC | meas/NW |
 |---:|---:|---:|---:|---:|---:|---:|
 | 2048 | 47.2 | 45.0 | 50.7 | 0.0 | 1.05 | 0.93 |
 | 8192 | 48.2 | 45.0 | 50.7 | 0.0 | 1.07 | 0.95 |
@@ -55,7 +55,7 @@ LLMCompass's numbers are its own simulations with the per-call overheads its scr
 
 ## GPT-3 175B layer, TP 4, prefill
 
-| op | measured (µs) | LLMCompass (µs) | Noble Woods (µs) | Noble Woods before (µs) | meas/LLMC | meas/NW |
+| op | measured (µs) | LLMCompass (µs) | VLSR (µs) | VLSR before (µs) | meas/LLMC | meas/NW |
 |---|---:|---:|---:|---:|---:|---:|
 | qkv | 13721.8 | 13206.7 | 13559.8 | 11901.9 | 1.04 | 1.01 |
 | q_mul_k | 1881.1 | 1525.9 | 1187.0 | 1036.8 | 1.23 | 1.58 |
@@ -71,7 +71,7 @@ LLMCompass's numbers are its own simulations with the per-call overheads its scr
 
 ## GPT-3 175B layer, TP 4, decode (allreduce used for fitting, not scored)
 
-| op | measured (µs) | LLMCompass (µs) | Noble Woods (µs) | Noble Woods before (µs) | meas/LLMC | meas/NW |
+| op | measured (µs) | LLMCompass (µs) | VLSR (µs) | VLSR before (µs) | meas/LLMC | meas/NW |
 |---|---:|---:|---:|---:|---:|---:|
 | qkv | 212.4 | 175.4 | 170.5 | 131.3 | 1.21 | 1.25 |
 | q_mul_k | 106.1 | 95.7 | 106.0 | 87.0 | 1.11 | 1.00 |
@@ -87,7 +87,7 @@ LLMCompass's numbers are its own simulations with the per-call overheads its scr
 
 ## Geometric-mean error factor on the held-out points
 
-| suite | n | LLMCompass | Noble Woods | Noble Woods before |
+| suite | n | LLMCompass | VLSR | VLSR before |
 |---|---:|---:|---:|---:|
 | matmul | 5 | ×1.05 | ×1.51 | ×1.71 |
 | matmul without M = 8192 | 4 | ×1.06 | ×1.04 | |

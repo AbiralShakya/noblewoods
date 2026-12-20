@@ -1,5 +1,5 @@
 hardware:
-  format: noblewoods.fabric/1
+  format: vlsr.fabric/1
   name: on-die tagged SRAM
   classification: exploratory
   source: Independent on-die SRAM arrays and one weight-stationary engine within the stated die budget.

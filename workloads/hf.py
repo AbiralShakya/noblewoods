@@ -4,8 +4,8 @@ This module is the single place where model architecture facts enter the tool.
 It reads a real ``config.json`` (plus ``hf_quant_config.json`` when the repo ships
 one) and produces a :class:`ModelConfig` whose fields say, layer by layer, what
 each block computes and stores. The workload builders (``workloads.builders``)
-turn a ``ModelConfig`` plus a :class:`noblewoods.ir.Scenario` into a
-:class:`noblewoods.ir.Workload`; they never look at model names.
+turn a ``ModelConfig`` plus a :class:`vlsr.ir.Scenario` into a
+:class:`vlsr.ir.Workload`; they never look at model names.
 
 Supported families (``model_type``)
 -----------------------------------
@@ -1396,7 +1396,7 @@ _SOURCE_SIDECAR = "_source.json"   # written next to fixture copies: {"repo_id":
 
 
 def _read_json(p: Path) -> Dict[str, Any]:
-    from noblewoods.config_json import load_json
+    from vlsr.config_json import load_json
 
     try:
         result = load_json(p.read_text(encoding="utf-8"))
@@ -1452,7 +1452,7 @@ def hub_offline() -> bool:
 
 
 def _own_cache(repo_id: str) -> Path:
-    cache = Path(os.environ.get("NOBLEWOODS_HF_CACHE", Path.home() / ".cache" / "noblewoods" / "hf"))
+    cache = Path(os.environ.get("VLSR_HF_CACHE", Path.home() / ".cache" / "vlsr" / "hf"))
     return cache / repo_id.replace("/", "--")
 
 
@@ -1465,8 +1465,8 @@ def _hf_cache(repo_id: str) -> Path:
 
 
 def _prefetch_hint(repo_id: str, revision: str) -> str:
-    return (f"prefetch it by running the same command once with network access and the same NOBLEWOODS_HF_CACHE "
-            f"(default ~/.cache/noblewoods/hf; use a shared filesystem path for compute nodes). That run records "
+    return (f"prefetch it by running the same command once with network access and the same VLSR_HF_CACHE "
+            f"(default ~/.cache/vlsr/hf; use a shared filesystem path for compute nodes). That run records "
             f"{repo_id}@{revision} and the files the revision lacks, so offline runs give identical results")
 
 

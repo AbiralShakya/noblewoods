@@ -18,10 +18,10 @@ for p in (ROOT, ROOT / "tests"):
 from conftest import characterize_for_test  # noqa: E402
 from test_evaluate_helpers import gemm  # noqa: E402
 
-from noblewoods.mappers import EvaluationError, make_mapper  # noqa: E402
-from noblewoods.mappers import timeloop as tl  # noqa: E402
-from noblewoods.presets import load_preset  # noqa: E402
-from noblewoods.run import load_hw  # noqa: E402
+from vlsr.mappers import EvaluationError, make_mapper  # noqa: E402
+from vlsr.mappers import timeloop as tl  # noqa: E402
+from vlsr.presets import load_preset  # noqa: E402
+from vlsr.run import load_hw  # noqa: E402
 
 needs_timeloop = pytest.mark.skipif(not tl.timeloop_available(), reason="timeloop-mapper not installed")
 
@@ -130,7 +130,7 @@ def test_a_free_search_with_no_valid_mapping_escalates_its_budget():
 def _causal_qk(causal: bool, T: int = 1024, D: int = 128, H: int = 4):
     """QK^T over T queries and keys, stated as the full T x T tile range; causal = the triangle's
     FLOPs (validation/gpu/bench/cases.py states prefill attention this way)."""
-    from noblewoods.ir import Access, Op, Tensor, Workload
+    from vlsr.ir import Access, Op, Tensor, Workload
 
     pairs = T * (T + 1) / 2 if causal else float(T * T)
     q = Tensor("q", "activation", H * T * D * 2, "bf16", False)
@@ -145,7 +145,7 @@ def _causal_qk(causal: bool, T: int = 1024, D: int = 128, H: int = 4):
 def test_causal_attention_is_charged_its_triangle_by_every_mapper():
     """RTX 3070 validation finding: causal prefill attention was charged the full square. Every
     mapper now charges the computed fraction; Timeloop and the analytic mapper agree."""
-    from noblewoods.evaluate import evaluate
+    from vlsr.evaluate import evaluate
 
     from test_evaluate_helpers import toy_hw
 

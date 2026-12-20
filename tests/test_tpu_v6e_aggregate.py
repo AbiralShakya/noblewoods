@@ -1,6 +1,6 @@
 import json
 
-from noblewoods.cli import main
+from vlsr.cli import main
 
 
 def test_tpu_v6e_stream_assumption_in_console_and_json(tmp_path, capsys):

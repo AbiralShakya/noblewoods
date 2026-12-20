@@ -8,18 +8,18 @@ import pytest
 import yaml
 
 from assumed_boundary_check import check_assumed_boundary
-from noblewoods.cli import main
-from noblewoods.clock_domains import bridge_component, clock_gate
-from noblewoods.design import _hardware, inspect_config
-from noblewoods.evaluate import with_staging
-from noblewoods.fabric import compile_fabric
-from noblewoods.floorplan_def import import_floorplan
-from noblewoods.floorplan import Rect
-from noblewoods.floorplan_routes import Wire, size_wires
-from noblewoods.floorplan_traffic import panel_payloads, placed_link_service
-from noblewoods.mappers.base import LevelTraffic, link_path
-from noblewoods.memory_completion import memory_paths
-from noblewoods.presets import HW_DIR
+from vlsr.cli import main
+from vlsr.clock_domains import bridge_component, clock_gate
+from vlsr.design import _hardware, inspect_config
+from vlsr.evaluate import with_staging
+from vlsr.fabric import compile_fabric
+from vlsr.floorplan_def import import_floorplan
+from vlsr.floorplan import Rect
+from vlsr.floorplan_routes import Wire, size_wires
+from vlsr.floorplan_traffic import panel_payloads, placed_link_service
+from vlsr.mappers.base import LevelTraffic, link_path
+from vlsr.memory_completion import memory_paths
+from vlsr.presets import HW_DIR
 
 from test_serving_invariants import model, stage
 
@@ -304,7 +304,7 @@ def test_propagation_track_energy_and_read_window_boundary():
     rank = raw["floorplan"]["package"]["chips"][0]
     rank["dies"]["logic"]["x_mm"] += 4
     far = compile_fabric(raw)
-    from noblewoods.package_wires import budgets
+    from vlsr.package_wires import budgets
     from silicon.links import characterize_link
     from silicon.tech import load_tech
 
@@ -561,8 +561,8 @@ END DESIGN
 
 
 def test_native_single_bank_equivalence_and_idle_wire(compact_package_mesh):
-    from noblewoods.evaluate import evaluate
-    from noblewoods.ir import Access, Op, Tensor
+    from vlsr.evaluate import evaluate
+    from vlsr.ir import Access, Op, Tensor
     from test_evaluate_helpers import wl_of
 
     tensors = (Tensor("input", "activation", 64, "bf16"), Tensor("weight", "weight", 64, "bf16"),
@@ -600,7 +600,7 @@ def test_native_single_bank_equivalence_and_idle_wire(compact_package_mesh):
 
 
 def test_exporter_accepts_generated_and_explicit_rectangles(tmp_path):
-    from noblewoods.floorplan_export import generate_floorplan
+    from vlsr.floorplan_export import generate_floorplan
 
     raw = hardware(two=False)
     raw.pop("floorplan")
@@ -629,7 +629,7 @@ def test_exporter_accepts_generated_and_explicit_rectangles(tmp_path):
 
 
 def check_serving_geometry(model, tmp_path, capsys, mapper, *, estimate_range=True):
-    from noblewoods.design import evaluate_config
+    from vlsr.design import evaluate_config
     from test_serving_invariants import link
 
     placement = yaml.safe_load((EXAMPLES / "floorplans" / "hbm.yaml").read_text())
@@ -756,7 +756,7 @@ def test_openroad_macro_excerpt():
     ("FN", (8, 3)), ("FS", (2, 17)), ("FW", (3, 2)), ("FE", (17, 8)),
 ])
 def test_lef_def_orientations(orientation, xy):
-    from noblewoods.floorplan_def import _offset
+    from vlsr.floorplan_def import _offset
 
     assert _offset(orientation, (10, 20), (2, 3)) == xy
 
@@ -789,8 +789,8 @@ def test_standalone_unknown_serving_port_and_tier_field(capsys, tmp_path):
 
 
 def test_alternating_wave_resource_limits_apply_without_flight():
-    from noblewoods.backends.builtin import Fields
-    from noblewoods.evaluate import _Kernel, _kernel_terms
+    from vlsr.backends.builtin import Fields
+    from vlsr.evaluate import _Kernel, _kernel_terms
 
     raw = hardware()
     raw["clock_domains"] = {"mode": "shared"}
@@ -1089,7 +1089,7 @@ def _check_main_sram_fifos(hardware, clocks, units):
 
 
 def _placed_decode_energy(arm, units):
-    from noblewoods.thermal_characterization import internal_energy_sweep, internal_ratio
+    from vlsr.thermal_characterization import internal_energy_sweep, internal_ratio
 
     hardware, metrics = arm["hardware"], arm["results"]
     thermal = arm["constraints"]["thermal"]
@@ -1196,7 +1196,7 @@ def check_opposite_edges_and_workload_effect(capsys, *, full_scale, model_dir=No
     """
     import json
 
-    from noblewoods.design import evaluate_config
+    from vlsr.design import evaluate_config
     from priced_inputs import IDLE_ASSERTION
     from test_dram_energy_paths import _reference_dram_circuit
 
@@ -1315,7 +1315,7 @@ def check_opposite_edges_and_workload_effect(capsys, *, full_scale, model_dir=No
     delta_j_per_token = good["results"]["j_per_token"] - poor["results"]["j_per_token"]
     assert delta_j_per_token == pytest.approx(4 * (standby_premium_j - saved_j), rel=1e-9, abs=1e-11)
     assert (delta_j_per_token > 0) == (standby_premium_j > saved_j)
-    from noblewoods.cli import _bandwidth, _print_design_result
+    from vlsr.cli import _bandwidth, _print_design_result
 
     _print_design_result({key: value for key, value in good.items() if key != "report"})
     console = capsys.readouterr().out

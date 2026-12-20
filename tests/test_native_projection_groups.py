@@ -4,10 +4,10 @@ from dataclasses import replace
 
 import pytest
 
-from noblewoods.ir import Precision, Scenario
-from noblewoods.mappers.accelforge import accelforge_available
-from noblewoods.mappers.base import WorkspaceBudget
-from noblewoods.mappers.projections import bind_projection, build_projection
+from vlsr.ir import Precision, Scenario
+from vlsr.mappers.accelforge import accelforge_available
+from vlsr.mappers.base import WorkspaceBudget
+from vlsr.mappers.projections import bind_projection, build_projection
 from test_design_accelforge import _hardware
 from workloads.builders import BuildOptions, build_workload
 from workloads.hf import config_from_dict
@@ -44,7 +44,7 @@ def test_missing_conversion_annotation_is_not_inferred_from_vector_shape():
 @pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 @pytest.mark.parametrize("fmt,bits", [("int4", 4), ("int8", 8)])
 def test_joined_conversion_and_gated_pair(fmt, bits, monkeypatch):
-    from noblewoods import vector as vector_model
+    from vlsr import vector as vector_model
     from test_design_accelforge import _evaluate
 
     ops = groups(fmt)["L0.mlp.gate_up.gemm_epilogue"]
@@ -183,7 +183,7 @@ def test_one_sampling_row_can_use_the_only_active_slot_in_each_sram_region():
 
 
 def sampling_candidates(*, corridor=True, exchange_per_bank=8192, local_per_bank=8192, banks=2, vocab=12):
-    from noblewoods.mappers.projections import projection_candidates
+    from vlsr.mappers.projections import projection_candidates
 
     ops = groups(vocab=vocab)["lm_head.gemm_epilogue"]
     hw = _hardware(count=banks)
@@ -235,7 +235,7 @@ def test_vocabulary_shards_require_routed_shared_storage_and_mailbox_capacity():
 @pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 @pytest.mark.parametrize("macs_per_pe", [0.125, 0.625])
 def test_vocabulary_shards_require_whole_active_columns(macs_per_pe):
-    from noblewoods.mappers.projections import projection_candidates
+    from vlsr.mappers.projections import projection_candidates
 
     ops = groups()["lm_head.gemm_epilogue"]
     hw = _hardware(count=2)
@@ -262,7 +262,7 @@ def test_shards_can_sample_when_a_complete_local_row_does_not_fit():
 
 
 def force_sharded_sampling(monkeypatch):
-    from noblewoods.mappers.accelforge import AccelForgeMapper
+    from vlsr.mappers.accelforge import AccelForgeMapper
     candidates = AccelForgeMapper.group_candidates
 
     def sharded_only(self, *args):
@@ -275,8 +275,8 @@ def force_sharded_sampling(monkeypatch):
 @pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 @pytest.mark.parametrize("weight_class", ["weight", "embedding_table"])
 def test_sharded_wafer_sampling_reads_local_mailboxes_over_the_mesh(monkeypatch, weight_class):
-    from noblewoods.run import load_hw
-    from noblewoods.wafer import WaferTraffic
+    from vlsr.run import load_hw
+    from vlsr.wafer import WaferTraffic
     from test_design_accelforge import _evaluate
 
     hw = load_hw("fabric_wafer_sram")
@@ -324,9 +324,9 @@ def test_sharded_wafer_sampling_reads_local_mailboxes_over_the_mesh(monkeypatch,
 
 @pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 def test_wafer_vocabulary_capacity_is_local_to_each_reticle():
-    from noblewoods.mappers import CapacityError
-    from noblewoods.mappers.projections import projection_candidates
-    from noblewoods.run import load_hw
+    from vlsr.mappers import CapacityError
+    from vlsr.mappers.projections import projection_candidates
+    from vlsr.run import load_hw
 
     hw = load_hw("fabric_wafer_sram")
     local, sram = hw.memory
@@ -351,9 +351,9 @@ def test_wafer_vocabulary_capacity_is_local_to_each_reticle():
 
 @pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 def test_wafer_vocabulary_preserves_other_sram_residents_at_each_producer():
-    from noblewoods.ir import Access, Op, Tensor
-    from noblewoods.mappers import CapacityError
-    from noblewoods.run import load_hw
+    from vlsr.ir import Access, Op, Tensor
+    from vlsr.mappers import CapacityError
+    from vlsr.run import load_hw
     from test_design_accelforge import _evaluate
 
     hw = load_hw("fabric_wafer_sram", {"tiers.sram.size": "1MiB", "tiers.sram.regions": 128})
@@ -373,8 +373,8 @@ def test_wafer_vocabulary_preserves_other_sram_residents_at_each_producer():
 
 @pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 def test_wafer_complete_vocabulary_rows_route_one_resident_weight_copy():
-    from noblewoods.run import load_hw
-    from noblewoods.wafer import WaferTraffic
+    from vlsr.run import load_hw
+    from vlsr.wafer import WaferTraffic
     from test_design_accelforge import _evaluate
 
     hw = load_hw("fabric_wafer_sram", {
@@ -407,7 +407,7 @@ def test_wafer_complete_vocabulary_rows_route_one_resident_weight_copy():
 
 @pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 def test_sharded_sampling_waits_for_the_routed_mailbox(monkeypatch, compact_package_mesh):
-    from noblewoods.run import load_hw
+    from vlsr.run import load_hw
     from test_design_accelforge import _evaluate
 
     ops = groups(vocab=512)["lm_head.gemm_epilogue"]
@@ -456,7 +456,7 @@ def test_sharded_sampling_waits_for_the_routed_mailbox(monkeypatch, compact_pack
 @pytest.mark.usefixtures("hotspot_default")
 @pytest.mark.usefixtures("characterized_test_energy")
 def test_weight_conversion_enters_before_the_activation_arrives_but_mac_waits(monkeypatch, compact_package_mesh):
-    from noblewoods.run import load_hw
+    from vlsr.run import load_hw
     from test_design_accelforge import _evaluate
 
     # Two complete 32-column BF16 folds suffice for distinct worker shards.
@@ -497,7 +497,7 @@ def test_weight_conversion_enters_before_the_activation_arrives_but_mac_waits(mo
 
 @pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 def test_sharded_sampling_names_the_busiest_vector_class_on_the_bank(monkeypatch):
-    from noblewoods.run import load_hw
+    from vlsr.run import load_hw
     from test_design_accelforge import _evaluate
 
     ops = groups(vocab=512)["lm_head.gemm_epilogue"]
@@ -517,8 +517,8 @@ def test_sharded_sampling_names_the_busiest_vector_class_on_the_bank(monkeypatch
 @pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 @pytest.mark.parametrize("exp_lanes", [1, 8])
 def test_joined_sampling_validates_the_vector_unit_that_runs_each_class(exp_lanes, compact_package_mesh):
-    from noblewoods.run import load_hw
-    from noblewoods.spec import internal_energy_problems
+    from vlsr.run import load_hw
+    from vlsr.spec import internal_energy_problems
     from test_design_accelforge import _evaluate
 
     ops = groups(vocab=512)["lm_head.gemm_epilogue"]

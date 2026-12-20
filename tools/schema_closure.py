@@ -15,13 +15,13 @@ import math
 from pathlib import Path
 import subprocess
 
-from noblewoods import design, rate_schema
-from noblewoods.asserted import Assertions, _ALIASES
-from noblewoods.ethernet import CLIENT_TIMING_GAPS, profile as ethernet_profile
-from noblewoods.fabric import catalog
-from noblewoods.logic import logic_profile_inputs
-from noblewoods.mappers.base import FLOPS_PER_ELEMENT_OP
-from noblewoods.spec import (
+from vlsr import design, rate_schema
+from vlsr.asserted import Assertions, _ALIASES
+from vlsr.ethernet import CLIENT_TIMING_GAPS, profile as ethernet_profile
+from vlsr.fabric import catalog
+from vlsr.logic import logic_profile_inputs
+from vlsr.mappers.base import FLOPS_PER_ELEMENT_OP
+from vlsr.spec import (
     ComputeUnit, FusionSpec, Interconnect, LinkModel, MemoryLevel, PackageSpec, SystemSpec, ThermalSpec,
     hardware_from_dict,
 )
@@ -451,7 +451,7 @@ def memory(graph, path, row, *, further, rates=False, physical_technology=None, 
         pin = all(item.state == "satisfied" for item in pin_fields)
         if pin:
             try:
-                from noblewoods.dram_timing import validate_timing_overrides
+                from vlsr.dram_timing import validate_timing_overrides
                 validate_timing_overrides(technology, row.get("dram_timing_overrides") or {},
                                           f"{path}.dram_timing_overrides")
             except (ValueError, TypeError, KeyError) as error:
@@ -738,7 +738,7 @@ def power(graph, idle, *, fabric=False):
 
 
 def clock_domains(graph):
-    from noblewoods.clock_domains import representable_clock
+    from vlsr.clock_domains import representable_clock
 
     graph.optional("clock_domains.clock_mode", "clock_domains", ("mode", "crossing"))
     if graph.get("clock_domains.mode") == "shared":
@@ -816,7 +816,7 @@ def dram_circuit(graph, name, *, generated=False):
 
 
 def bind_routed_compute(graph, path, unit):
-    from noblewoods.routed_compute import bind
+    from vlsr.routed_compute import bind
 
     record_input(graph, "routed_compute.bind", "selected routed capture", path, ("characterization",))
     declaration = unit["characterization"]
@@ -1023,8 +1023,8 @@ def fabric_network(graph, attachments):
 
 def generated_operations(graph, logic):
     from inspect import signature
-    from noblewoods.backends.openroad_vector import vector_bank
-    from noblewoods.logic import logic_profile
+    from vlsr.backends.openroad_vector import vector_bank
+    from vlsr.logic import logic_profile
 
     formats = logic.get("formats", signature(logic_profile).parameters["formats"].default)
     if not isinstance(formats, (list, tuple)) or not all(isinstance(fmt, str) for fmt in formats):
@@ -1052,8 +1052,8 @@ def generated_operations(graph, logic):
 
 
 def fabric(graph, raw):
-    from noblewoods.cache_tier import CacheGeometry
-    from noblewoods.fabric_path_timing import timing_profiles
+    from vlsr.cache_tier import CacheGeometry
+    from vlsr.fabric_path_timing import timing_profiles
 
     catalogs = catalog()
     attachments = {**catalogs["attachments"], **table(graph.get("system.network_attachments"))}
@@ -1403,7 +1403,7 @@ def comparison(presets, baseline, base):
 def scan(output, base, baseline=None):
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     subprocess.run(["git", "merge-base", "--is-ancestor", base, revision], check=True)
-    subprocess.run(["git", "diff", "--quiet", base, "--", "noblewoods"], check=True)
+    subprocess.run(["git", "diff", "--quiet", base, "--", "vlsr"], check=True)
     output.mkdir(parents=True, exist_ok=True)
     presets = {}
     inactive_arithmetic = []

@@ -3,7 +3,7 @@
 A design's memory is a ladder. The rung nearest the arithmetic is small, fast and cheap per bit; each rung
 further out holds more and costs more to reach. Five numbers describe a rung well enough to reason about a
 workload on paper: how much it holds, how fast it delivers, what a bit costs, how long the first word takes,
-and which piece of silicon holds the cells. `noblewoods design CONFIG --memory-table` prints those five numbers
+and which piece of silicon holds the cells. `vlsr design CONFIG --memory-table` prints those five numbers
 for every rung of one configuration, with the source of each.
 
 The table types nothing in. Every number is either a field of the resolved hardware (the same object the
@@ -11,10 +11,10 @@ evaluator prices) or the evaluator's own charge for a small probe access. Change
 with it; a test perturbs tier energy and bandwidth and checks the change comes through.
 
 ```bash
-noblewoods design examples/design/hbm_decode.yaml --memory-table            # one design, console
-noblewoods design examples/design/hbm_decode.yaml --memory-table --json-out t.json
-python -m noblewoods.derivations.memory_table fabric_hbm nvidia_h100_sxm    # catalog systems by name
-python -m noblewoods.derivations.memory_table --write                       # regenerate the reference tables
+vlsr design examples/design/hbm_decode.yaml --memory-table            # one design, console
+vlsr design examples/design/hbm_decode.yaml --memory-table --json-out t.json
+python -m vlsr.derivations.memory_table fabric_hbm nvidia_h100_sxm    # catalog systems by name
+python -m vlsr.derivations.memory_table --write                       # regenerate the reference tables
 ```
 
 `--write` regenerates [the reference tables](../derivations/memory_tables.md) for every catalog system, rate
@@ -151,7 +151,7 @@ lists no separate read energy for them.
 
 ## Occupancy
 
-`python -m noblewoods.derivations.memory_table CONFIG --occupancy` also evaluates the configuration and adds the
+`python -m vlsr.derivations.memory_table CONFIG --occupancy` also evaluates the configuration and adds the
 bytes the residency plan placed on each tier and the staging and scratch it reserved. KV pages split across
 tiers by `kv_extent` when the placement declares `kv_pages`; serving graphs place stage homes with
 `pool_residency` and report them in the serving result.

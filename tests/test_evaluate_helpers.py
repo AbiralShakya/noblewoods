@@ -9,8 +9,8 @@ from __future__ import annotations
 import copy
 from typing import Any, Dict, List, Optional
 
-from noblewoods.ir import Access, Op, Tensor, Workload
-from noblewoods.spec import HardwareSpec, _hardware_from_rates
+from vlsr.ir import Access, Op, Tensor, Workload
+from vlsr.spec import HardwareSpec, _hardware_from_rates
 
 TOY: Dict[str, Any] = {
     "name": "toy",
@@ -161,11 +161,11 @@ TILE_SKIP = None
 # pinned HotSpot is not installed, tests that are not about thermal run the presets' stated
 # first-order alternative instead (thermal.max_w_per_mm2, backend w_per_mm2); the HotSpot tests
 # themselves skip.
-from noblewoods.backends import is_available  # noqa: E402
+from vlsr.backends import is_available  # noqa: E402
 
 HOTSPOT = is_available("thermal", "hotspot")
 NO_HOTSPOT = None if HOTSPOT else ("HotSpot 7.0 not installed (third_party/hotspot/install.sh; "
-                                   "$NOBLEWOODS_HOTSPOT)")
+                                   "$VLSR_HOTSPOT)")
 TILE_THERMAL: Dict[str, Any] = {} if HOTSPOT else {"backends": {"thermal": "w_per_mm2"}}
 TILE_THERMAL_CLI: List[str] = [] if HOTSPOT else ["--backend", "thermal=w_per_mm2"]
 
@@ -224,7 +224,7 @@ def characterized_fabric(hardware: Dict[str, Any], *, dq: bool = False) -> Dict[
 
 def h100_test_hw() -> HardwareSpec:
     """The H100 preset with the test fixture's asserted L2 staging reservation."""
-    from noblewoods.run import load_hw
+    from vlsr.run import load_hw
 
     return load_hw("nvidia_h100_sxm", patch=H100_TEST_STAGING)
 
@@ -245,7 +245,7 @@ def test_git_guard_waits_out_an_overloaded_host_only(monkeypatch, tmp_path):
 
     import pytest
 
-    from noblewoods import evaluate as ev
+    from vlsr import evaluate as ev
 
     calls = []
 

@@ -27,7 +27,7 @@ make -C src install
 
 The patch exposes the result from `HayStack::countCacheMisses` as integer
 counts per source line. It preserves the analytical implementation. Set
-`NOBLEWOODS_HAYSTACK` to the installed binary if it is outside `PATH`.
+`VLSR_HAYSTACK` to the installed binary if it is outside `PATH`.
 
 The validation environment can install pycachesim 0.3.1 and Kerncraft 0.8.18
 without adding either to the runtime package. See the cache documentation for

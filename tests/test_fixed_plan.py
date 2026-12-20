@@ -8,10 +8,10 @@ import pytest
 import yaml
 
 from model_fixtures import COMPACT_DECODER, compact_decode, compact_expert_decode, compact_prefill, long_prefill
-from noblewoods.design import evaluate_config
-from noblewoods.evaluate import set_path
-from noblewoods.fixed_plan import ReplayUnavailable, capture_plan, capture_product
-from noblewoods.mappers import CapacityError
+from vlsr.design import evaluate_config
+from vlsr.evaluate import set_path
+from vlsr.fixed_plan import ReplayUnavailable, capture_plan, capture_product
+from vlsr.mappers import CapacityError
 from test_evaluate_helpers import gemm, toy_hw, wl_of
 
 
@@ -28,7 +28,7 @@ LARGE_REPLAYS = {
 @pytest.fixture
 def isolated_transport_timing(monkeypatch):
     """Replay identity is not a thermal subject: use the explicit power-density thermal model."""
-    from noblewoods import design
+    from vlsr import design
 
     load = design._load_design_hardware
 
@@ -130,8 +130,8 @@ def _routed_stage_plan(tmp_path, between=LINK_BOUND_BETWEEN, *, hidden=96, batch
     base, plan = capture_product(evaluate_config, config, detail=True)
     assert len(plan.evaluations) == 4
     assert json.dumps(base) == json.dumps(plan.replay())
-    from noblewoods.marginal import _pricer
-    from noblewoods.marginal_resources import hardware_resources
+    from vlsr.marginal import _pricer
+    from vlsr.marginal_resources import hardware_resources
 
     link = next(resource for resource in hardware_resources(None, plan.hardware[None])
                 if resource.kind == "collective_link")
@@ -140,13 +140,13 @@ def _routed_stage_plan(tmp_path, between=LINK_BOUND_BETWEEN, *, hidden=96, batch
 
 @pytest.mark.usefixtures("board_test_transport")
 def test_routed_stage_replay_is_bit_identical(tmp_path, compact_package_mesh, monkeypatch):
-    from noblewoods import backends
-    from noblewoods.marginal import metrics, walk
+    from vlsr import backends
+    from vlsr.marginal import metrics, walk
 
     # The affine replay certifies the power-density path; with HotSpot (the shipped default) the replay is
     # refused, which test_routed_stage_link_price_refuses_uncertified_hotspot_schedule covers.
     monkeypatch.setattr(backends, "DEFAULT_THERMAL_MODEL", None)
-    monkeypatch.setenv("NOBLEWOODS_DEFAULT_THERMAL_MODEL", "none")
+    monkeypatch.setenv("VLSR_DEFAULT_THERMAL_MODEL", "none")
 
     base, _, link, pricer = _routed_stage_plan(tmp_path)
     assert link.knob == "links.fabric_between.lane_rate_gbps"
@@ -167,10 +167,10 @@ def test_routed_stage_replay_is_bit_identical(tmp_path, compact_package_mesh, mo
 
 @pytest.mark.parametrize("hidden,batch", [(96, 1), (1536, 8)])
 def test_routed_kr4_delivery_is_bounded_by_the_standard_line_rate(tmp_path, compact_package_mesh, monkeypatch, hidden, batch):
-    from noblewoods import backends
+    from vlsr import backends
 
     monkeypatch.setattr(backends, "DEFAULT_THERMAL_MODEL", None)
-    monkeypatch.setenv("NOBLEWOODS_DEFAULT_THERMAL_MODEL", "none")
+    monkeypatch.setenv("VLSR_DEFAULT_THERMAL_MODEL", "none")
     base, plan, link, _ = _routed_stage_plan(tmp_path, between=None, hidden=hidden, batch=batch)
     assert link.knob == "links.fabric_between.endpoint_bytes_per_s"
     installed = plan.hardware[None].links["fabric_between"]
@@ -201,7 +201,7 @@ def test_routed_stage_link_price_refuses_uncertified_hotspot_schedule(tmp_path, 
     # The full replay solves each stage's own HotSpot package again, so the routed schedule's
     # unsolved joint (colocated, transfer and idle) heat publishes under the stated JESD51 package
     # boundary instead of being withheld. Only the affine price above stays refused.
-    from noblewoods.serving_thermal import ASSUMED_BOUNDARY, ASSUMED_STATUS
+    from vlsr.serving_thermal import ASSUMED_BOUNDARY, ASSUMED_STATUS
 
     for report in (base, faster):
         thermal, results = report["constraints"]["thermal"], report["results"]
@@ -225,8 +225,8 @@ def test_replay_refuses_spilling_captured_tensors(monkeypatch):
     def no_search(*_args, **_kwargs):
         raise AssertionError("replay invoked search")
 
-    monkeypatch.setattr("noblewoods.evaluate.plan_residency", no_search)
-    monkeypatch.setattr("noblewoods.mappers.builtin.AnalyticMapper.map", no_search)
+    monkeypatch.setattr("vlsr.evaluate.plan_residency", no_search)
+    monkeypatch.setattr("vlsr.mappers.builtin.AnalyticMapper.map", no_search)
     assert plan.replay().to_dict() == base.to_dict()
     smaller = set_path(hw, f"memory.{hw.memory[0].name}.capacity_bytes", 1)
     with pytest.raises(CapacityError, match="capacity_bytes: fixed plan requires"):
@@ -258,8 +258,8 @@ def test_pricing_replay_charges_clock_energy_once():
 
 
 def test_non_gather_projection_reports_hbm_completion(compact_package_mesh):
-    from noblewoods.evaluate import evaluate
-    from noblewoods.presets import load_preset
+    from vlsr.evaluate import evaluate
+    from vlsr.presets import load_preset
 
     hw = load_preset("fabric_hbm")
     op = gemm("projection", 8, 4, 4)
@@ -271,8 +271,8 @@ def test_non_gather_projection_reports_hbm_completion(compact_package_mesh):
 
 
 def test_timed_dram_service_reprices_drain_without_changing_pin_supply(compact_package_mesh):
-    from noblewoods.fixed_plan import with_dram_service_rate
-    from noblewoods.presets import load_preset
+    from vlsr.fixed_plan import with_dram_service_rate
+    from vlsr.presets import load_preset
 
     hw = load_preset("fabric_hbm")
     op = gemm("projection", 8, 4, 4)
@@ -290,7 +290,7 @@ def test_timed_dram_service_reprices_drain_without_changing_pin_supply(compact_p
 
 
 def test_fixed_plan_checks_installed_controller_read_windows():
-    from noblewoods.presets import load_preset
+    from vlsr.presets import load_preset
 
     hw = load_preset("fabric_hbm")
     _, plan = capture_plan(hw, wl_of([gemm("projection", 8, 4, 4)]), mapper="analytic")
@@ -301,8 +301,8 @@ def test_fixed_plan_checks_installed_controller_read_windows():
 
 
 def test_profiled_stage_keeps_each_pipeline_call_in_order():
-    from noblewoods.evaluate import evaluate
-    from noblewoods.fixed_plan import product_profile
+    from vlsr.evaluate import evaluate
+    from vlsr.fixed_plan import product_profile
 
     hw = toy_hw()
     calls = [wl_of([gemm("first", 8, 4, 4)]), wl_of([gemm("second", 8, 4, 4), gemm("third", 4, 4, 8)])]

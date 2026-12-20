@@ -1,6 +1,6 @@
 # Physical service floors
 
-`noblewoods design SYSTEM.yaml --detail --json-out result.json` reports a physical
+`vlsr design SYSTEM.yaml --detail --json-out result.json` reports a physical
 time floor beside the estimate for each stage call and each named transfer. It
 uses the program, placement and resource routes of that evaluation. The mapper
 is selected by `options.mapper`, with `analytic` as the default.

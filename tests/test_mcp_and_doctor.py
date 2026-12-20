@@ -17,8 +17,8 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 DESIGN = ROOT / "examples" / "design"
 
-from noblewoods import cli, doctor, mcp_server  # noqa: E402
-from noblewoods.cli import main  # noqa: E402
+from vlsr import cli, doctor, mcp_server  # noqa: E402
+from vlsr.cli import main  # noqa: E402
 
 
 def run_cli(*args):
@@ -43,7 +43,7 @@ def _project():
 
 def test_both_console_scripts_point_at_the_same_entry_point():
     scripts = _project()["project"]["scripts"]
-    assert scripts["vlsr"] == scripts["noblewoods"] == "noblewoods.cli:main"
+    assert scripts["vlsr"] == scripts["vlsr"] == "vlsr.cli:main"
 
 
 def test_core_dependencies_are_pure_python_wheels_and_mapping_is_optional():
@@ -58,14 +58,14 @@ def test_core_dependencies_are_pure_python_wheels_and_mapping_is_optional():
 
 
 def test_ui_static_assets_ship_when_present():
-    data = _project()["tool"]["setuptools"]["package-data"]["noblewoods"]
+    data = _project()["tool"]["setuptools"]["package-data"]["vlsr"]
     assert "ui_static/**/*" in data
 
 
 def test_accelforge_hint_names_the_mapping_extra():
-    from noblewoods.mappers.base import MISSING_DEFAULT_HINT
+    from vlsr.mappers.base import MISSING_DEFAULT_HINT
 
-    assert "noblewoods[mapping]" in MISSING_DEFAULT_HINT["accelforge"]
+    assert "vlsr[mapping]" in MISSING_DEFAULT_HINT["accelforge"]
 
 
 # Command line
@@ -91,8 +91,8 @@ def test_new_commands_parse_with_defaults():
 def test_program_name_follows_the_installed_script(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["/env/bin/vlsr", "doctor"])
     assert cli.build_parser().prog == "vlsr"
-    monkeypatch.setattr(sys, "argv", ["/env/bin/noblewoods", "doctor"])
-    assert cli.build_parser().prog == "noblewoods"
+    monkeypatch.setattr(sys, "argv", ["/env/bin/vlsr", "doctor"])
+    assert cli.build_parser().prog == "vlsr"
 
 
 def _hide_modules(monkeypatch, *hidden):
@@ -107,7 +107,7 @@ def test_ui_without_the_extra_prints_the_install_hint(monkeypatch):
     _hide_modules(monkeypatch, "fastapi")
     rc, out, err = run_cli("ui", "--no-browser")
     assert rc == 1 and out == ""
-    assert 'pip install "noblewoods[ui]"' in err and "fastapi" in err
+    assert 'pip install "vlsr[ui]"' in err and "fastapi" in err
 
 
 def test_ui_launches_uvicorn_on_the_app(monkeypatch):
@@ -116,7 +116,7 @@ def test_ui_launches_uvicorn_on_the_app(monkeypatch):
 
     real = importlib.util.find_spec
     monkeypatch.setattr(importlib.util, "find_spec",
-                        lambda name, *a, **k: object() if name == "noblewoods.ui_server" else real(name, *a, **k))
+                        lambda name, *a, **k: object() if name == "vlsr.ui_server" else real(name, *a, **k))
     calls = []
     monkeypatch.setattr(uvicorn, "run", lambda app, **kw: calls.append((app, kw)))
     opened = []
@@ -125,7 +125,7 @@ def test_ui_launches_uvicorn_on_the_app(monkeypatch):
     monkeypatch.setattr(webbrowser, "open", lambda url: opened.append(url))
     rc, _, err = run_cli("ui", "--port", "8123", "--no-browser")
     assert rc == 0 and not opened
-    assert calls == [("noblewoods.ui_server:app", {"host": "127.0.0.1", "port": 8123, "log_level": "info"})]
+    assert calls == [("vlsr.ui_server:app", {"host": "127.0.0.1", "port": 8123, "log_level": "info"})]
     assert "http://127.0.0.1:8123/" in err
 
 
@@ -133,14 +133,14 @@ def test_ui_rejects_an_impossible_port(monkeypatch):
     pytest.importorskip("uvicorn")
     real = importlib.util.find_spec
     monkeypatch.setattr(importlib.util, "find_spec",
-                        lambda name, *a, **k: object() if name == "noblewoods.ui_server" else real(name, *a, **k))
+                        lambda name, *a, **k: object() if name == "vlsr.ui_server" else real(name, *a, **k))
     rc, _, err = run_cli("ui", "--port", "70000", "--no-browser")
     assert rc == 2 and "--port must be between 1 and 65535" in err
 
 
 def test_ui_without_the_interface_module_says_so(monkeypatch):
     pytest.importorskip("uvicorn")
-    _hide_modules(monkeypatch, "noblewoods.ui_server")
+    _hide_modules(monkeypatch, "vlsr.ui_server")
     rc, _, err = run_cli("ui", "--no-browser")
     assert rc == 1 and "no web interface module" in err
 
@@ -149,7 +149,7 @@ def test_mcp_without_the_extra_prints_the_install_hint(monkeypatch):
     _hide_modules(monkeypatch, "mcp")
     rc, out, err = run_cli("mcp")
     assert rc == 1 and out == ""
-    assert 'pip install "noblewoods[mcp]"' in err
+    assert 'pip install "vlsr[mcp]"' in err
 
 
 # Doctor
@@ -177,7 +177,7 @@ def test_doctor_reports_every_check_as_json():
 def test_doctor_table_shows_hints_for_missing_tools(monkeypatch):
     _hide_modules(monkeypatch, "mcp")
     rc, out, _ = run_cli("doctor")
-    assert "MCP server" in out and 'pip install "noblewoods[mcp]"' in out
+    assert "MCP server" in out and 'pip install "vlsr[mcp]"' in out
     assert out.strip().splitlines()[-1] in ("Core evaluator ready.",
                                             "1 check(s) failed: the core evaluator cannot run.")
 
@@ -200,19 +200,19 @@ def test_a_crashing_probe_is_reported_not_raised(monkeypatch):
 
 
 def test_doctor_reports_accelforge_fallback(monkeypatch):
-    import noblewoods.mappers.accelforge as accelforge
+    import vlsr.mappers.accelforge as accelforge
 
     monkeypatch.setattr(accelforge, "accelforge_available", lambda: False)
     monkeypatch.setattr(doctor, "_version", lambda name: None)
     check = doctor.check_accelforge()
     assert check.status == doctor.OPTIONAL and "analytic mapper" in check.detail
-    assert "noblewoods[mapping]" in check.hint
+    assert "vlsr[mapping]" in check.hint
 
 
 # MCP tools
 
 def test_list_presets_names_every_installed_preset():
-    from noblewoods.design import _rate_paths, system_paths
+    from vlsr.design import _rate_paths, system_paths
 
     answer = strict_json(mcp_server.vlsr_list_presets())
     assert answer["ok"] is True and answer["count"] == len(answer["presets"])
@@ -389,7 +389,7 @@ def test_server_registers_the_six_tools_with_typed_inputs():
 def test_stdio_server_answers_the_protocol():
     pytest.importorskip("mcp")
     env = {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, [str(ROOT), os.environ.get("PYTHONPATH")]))}
-    proc = subprocess.Popen([sys.executable, "-m", "noblewoods.cli", "mcp"], cwd=ROOT, env=env, text=True,
+    proc = subprocess.Popen([sys.executable, "-m", "vlsr.cli", "mcp"], cwd=ROOT, env=env, text=True,
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
     def call(message):

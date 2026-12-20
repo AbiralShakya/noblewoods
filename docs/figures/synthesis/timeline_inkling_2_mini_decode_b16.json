@@ -108,5 +108,5 @@
    "workload": "thinkingmachines/Inkling-2-Mini:decode"
   }
  ],
- "schema": "noblewoods.timeline/1"
+ "schema": "vlsr.timeline/1"
 }

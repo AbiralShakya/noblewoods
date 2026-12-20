@@ -28,7 +28,7 @@ from silicon.tech import load_tech
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "results" / "silicon_validation.json"
 TECHS = ("45nm_freepdk45_vtl", "45nm_ptm", "22nm_ptm", "45nm_legacy")
-HW_PRESETS = ROOT / "noblewoods" / "presets" / "hw"
+HW_PRESETS = ROOT / "vlsr" / "presets" / "hw"
 # Sweep grids (validation coverage choices). Wires run to 12 mm, past the longest link a hardware preset derives.
 WIRE_LENGTHS_MM = (0.05, 0.2, 0.5, 1.0, 2.0, 3.0, 5.0, 8.0, 10.0, 12.0)
 GLOBAL_LENGTHS_MM = (1.0, 3.0, 5.0, 8.0, 10.0, 12.0)
@@ -77,7 +77,7 @@ def provenance(techs: Sequence[str]) -> Dict[str, Any]:
 
     return {"command": "python -m silicon.validation", "generated_utc": _dt.datetime.now(_dt.timezone.utc).isoformat(),
             "git_sha": git("rev-parse", "HEAD"),
-            "git_dirty_silicon": bool(git("status", "--porcelain", "--", "silicon", "noblewoods/backends/fastercap.py",
+            "git_dirty_silicon": bool(git("status", "--porcelain", "--", "silicon", "vlsr/backends/fastercap.py",
                                           "data/fastercap")),
             "ngspice": ngspice_version(), "python": platform.python_version(),
             "model_files_sha256": {t: model_files(t) for t in techs}}
@@ -85,7 +85,7 @@ def provenance(techs: Sequence[str]) -> Dict[str, Any]:
 
 def preset_links(tech: str) -> List[Dict[str, Any]]:
     """Characterization inputs for the actual derived links of compiled hardware references."""
-    from noblewoods.spec import load_hardware
+    from vlsr.spec import load_hardware
 
     wanted = load_tech(tech).name
     out = []

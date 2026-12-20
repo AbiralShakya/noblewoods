@@ -1,6 +1,6 @@
 # ASAP7 technology pack. Roles listed under runtime.carried still read the 45 nm file (no ASAP7 characterization yet)
 # and are reported with every result that uses this pack.
-schema: noblewoods.techpack/2
+schema: vlsr.techpack/2
 runtime:
   name: asap7
   node: asap7

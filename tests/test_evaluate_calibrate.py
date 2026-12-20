@@ -13,8 +13,8 @@ for p in (ROOT, ROOT / "tests"):
 
 from test_evaluate_helpers import tiny_decoder, toy_hw  # noqa: E402
 
-from noblewoods.calibrate import calibrate, format_calibration, load_mapping, load_trace  # noqa: E402
-from noblewoods.evaluate import evaluate  # noqa: E402
+from vlsr.calibrate import calibrate, format_calibration, load_mapping, load_trace  # noqa: E402
+from vlsr.evaluate import evaluate  # noqa: E402
 
 MAPPING = {
     r"(L\d+\.(qkv|o_proj|up|down)|lm_head)": "sm90_xmma_gemm",

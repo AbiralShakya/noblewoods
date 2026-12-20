@@ -1,9 +1,9 @@
-"""The circuit-library numbers: every measured option in noblewoods/circuit_library.json with its key figures and
+"""The circuit-library numbers: every measured option in vlsr/circuit_library.json with its key figures and
 status, as the levers report and circuit options read them. usage: python circuits.py OUT.json"""
 import json, sys
 from pathlib import Path
-import noblewoods
-lib = json.loads((Path(noblewoods.__file__).parent / "circuit_library.json").read_text())
+import vlsr
+lib = json.loads((Path(vlsr.__file__).parent / "circuit_library.json").read_text())
 rows = []
 for o in lib["options"]:
     keep = {k: o.get(k) for k in ("id", "family", "name", "status", "verdict") if k in o}

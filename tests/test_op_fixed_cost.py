@@ -1,6 +1,6 @@
 from types import SimpleNamespace as NS
 import pytest
-from noblewoods import op_fixed_cost as ofc
+from vlsr import op_fixed_cost as ofc
 
 
 def test_issue_and_vector_fill():

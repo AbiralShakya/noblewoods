@@ -2,11 +2,11 @@ from dataclasses import replace
 
 import pytest
 
-from noblewoods.dram_timing import DirectionBytes, controller_energy_pj, derive_dram_timing, dram_bandwidth
-from noblewoods.mappers.base import LevelTraffic, transfer_times
-from noblewoods.memory_completion import BeatStage, MemoryPath, path_timing
-from noblewoods.memory_interface import PhaseInterface, next_write_slot
-from noblewoods.spec import HardwareSpec, LinkModel, MemoryLevel
+from vlsr.dram_timing import DirectionBytes, controller_energy_pj, derive_dram_timing, dram_bandwidth
+from vlsr.mappers.base import LevelTraffic, transfer_times
+from vlsr.memory_completion import BeatStage, MemoryPath, path_timing
+from vlsr.memory_interface import PhaseInterface, next_write_slot
+from vlsr.spec import HardwareSpec, LinkModel, MemoryLevel
 
 
 def test_dfi_active_lpddr5_phase_accounting():

@@ -1,4 +1,4 @@
-# The chip-assembly stack the analytical whole-chip model (noblewoods.chip_model) and the OpenROAD assembly
+# The chip-assembly stack the analytical whole-chip model (vlsr.chip_model) and the OpenROAD assembly
 # (physical/openroad/chip) share: routing layers and their global-routing capacity, what a block macro blocks, the
 # chip power grid over the blocks, and the supply pads. tests/test_chip_model.py checks every entry that the
 # OpenROAD scripts also state against those scripts.

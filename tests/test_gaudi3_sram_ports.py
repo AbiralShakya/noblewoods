@@ -2,8 +2,8 @@ from dataclasses import replace
 
 import pytest
 
-from noblewoods.mappers.base import LevelTraffic, transfer_times
-from noblewoods.run import load_hw
+from vlsr.mappers.base import LevelTraffic, transfer_times
+from vlsr.run import load_hw
 
 
 def test_gaudi3_l2_directional_service():

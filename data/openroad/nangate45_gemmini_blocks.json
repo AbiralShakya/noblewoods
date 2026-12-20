@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "platform": "nangate45",
-  "source": "Gemmini blocks placed and routed once through physical/openroad/gemmini/run_assembly.sh (block stage) and collected by physical/openroad/gemmini/collect_blocks.py; meshes are assembled from them analytically by noblewoods/backends/mesh_assembly.py",
+  "source": "Gemmini blocks placed and routed once through physical/openroad/gemmini/run_assembly.sh (block stage) and collected by physical/openroad/gemmini/collect_blocks.py; meshes are assembled from them analytically by vlsr/backends/mesh_assembly.py",
   "blocks": [
     {
       "format": "bf16",

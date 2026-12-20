@@ -80,7 +80,7 @@ def make_wheel(directory, name, version, requires=(), code=""):
 
 
 # The demo application's own check that its Git-pinned library is the one it requires,
-# as noblewoods.mappers.accelforge.accelforge_available() is for AccelForge.
+# as vlsr.mappers.accelforge.accelforge_available() is for AccelForge.
 APP_CODE = """
 import importlib.metadata
 
@@ -151,9 +151,9 @@ def test_repository_pins_accelforge_to_the_commit_the_mapper_checks():
     import importlib
     import tomllib
 
-    from noblewoods.mappers.accelforge import ACCELFORGE_COMMIT, ACCELFORGE_URL, accelforge_available
+    from vlsr.mappers.accelforge import ACCELFORGE_COMMIT, ACCELFORGE_URL, accelforge_available
 
-    check, = offline_bundle.INSTALL_CHECKS["noblewoods"]
+    check, = offline_bundle.INSTALL_CHECKS["vlsr"]
     module, function = check.split(":")
     assert getattr(importlib.import_module(module), function) is accelforge_available
 

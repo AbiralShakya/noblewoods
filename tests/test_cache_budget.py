@@ -8,9 +8,9 @@ import pytest
 from cache_reference import replay
 from test_cache_delta import with_ordered_ops
 
-from noblewoods import cache_stream, cache_traffic
-from noblewoods.cache_traffic import BUDGET_EXHAUSTED
-from noblewoods.design import evaluate_config
+from vlsr import cache_stream, cache_traffic
+from vlsr.cache_traffic import BUDGET_EXHAUSTED
+from vlsr.design import evaluate_config
 
 
 @pytest.fixture
@@ -50,7 +50,7 @@ def skew_every_clock(monkeypatch):
         real = getattr(time, name)
         jumped = (lambda real: lambda: real() + 3600 * next(skew))(real)
         monkeypatch.setattr(time, name, jumped)
-        for module in [m for key, m in sys.modules.items() if key.startswith("noblewoods") and m is not None]:
+        for module in [m for key, m in sys.modules.items() if key.startswith("vlsr") and m is not None]:
             if getattr(module, name, None) is real:
                 monkeypatch.setattr(module, name, jumped)
 

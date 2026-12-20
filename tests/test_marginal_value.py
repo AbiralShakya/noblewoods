@@ -10,18 +10,18 @@ import pytest
 
 from model_fixtures import integration_mapper
 
-from noblewoods.cli import main
-from noblewoods.design import evaluate_config
-from noblewoods.evaluate import set_path
-from noblewoods.fixed_plan import capture_plan, capture_product
-from noblewoods.ir import Access, Op, Tensor
-from noblewoods.marginal import Branch, Metric, _pricer, metrics, walk
-from noblewoods.marginal_resources import Resource, hardware_resources
-from noblewoods.marginal_response import Sample, summarize
-from noblewoods.marginal_trace import Number, Trace, affine, ceil_beat, labelled, maximum
-from noblewoods.presets import load_preset
-from noblewoods.run import sweep
-from noblewoods.spec import load_yaml
+from vlsr.cli import main
+from vlsr.design import evaluate_config
+from vlsr.evaluate import set_path
+from vlsr.fixed_plan import capture_plan, capture_product
+from vlsr.ir import Access, Op, Tensor
+from vlsr.marginal import Branch, Metric, _pricer, metrics, walk
+from vlsr.marginal_resources import Resource, hardware_resources
+from vlsr.marginal_response import Sample, summarize
+from vlsr.marginal_trace import Number, Trace, affine, ceil_beat, labelled, maximum
+from vlsr.presets import load_preset
+from vlsr.run import sweep
+from vlsr.spec import load_yaml
 from test_evaluate_helpers import TOY as TOY_HARDWARE, gemm, toy_hw, wl_of
 
 pytestmark = pytest.mark.usefixtures("board_test_transport", "hotspot_default")
@@ -103,7 +103,7 @@ def test_budget_stop_keeps_certified_frontier_and_observed_endpoint():
 
 @pytest.mark.parametrize("side", [-1, 1])
 def test_leading_first_switch_walks_past_the_secondary_event_budget(side):
-    from noblewoods.marginal import _evaluate, _event_budget
+    from vlsr.marginal import _evaluate, _event_budget
 
     def response(x):
         for step in range(1, 31):
@@ -211,7 +211,7 @@ def test_euler_scales_all_reciprocal_rates_and_additive_time():
 
 
 def _vector_instruction_time(result, op, words):
-    from noblewoods.backends.openroad_vector import RESOURCE_FIELDS
+    from vlsr.backends.openroad_vector import RESOURCE_FIELDS
 
     bank = result["hardware"]["logic"]["vector"]
     instructions = bank["instructions"][op]
@@ -380,7 +380,7 @@ def test_invalid_marginal_options_are_one_line(tmp_path, capsys):
     config.write_text("hardware: fabric_hbm\noptions:\n  marginal: {steps: \"yes\"}\n")
     assert main(["design", str(config)]) == 2
     assert capsys.readouterr().err.splitlines() == [
-        "noblewoods design: error: options.marginal.steps must be true or false"]
+        "vlsr design: error: options.marginal.steps must be true or false"]
 
 
 @pytest.fixture
@@ -430,7 +430,7 @@ def test_shared_pool_prices_all_calls_and_nonoverlap(model):
     endpoint_hold = max(_fifo_stream_seconds(transfer[f"{side}_adapter"], payload)
                         for side in ("source", "target"))
     assert payload / (rate * 1e9) > endpoint_hold
-    from noblewoods.marginal_resources import serving_resources
+    from vlsr.marginal_resources import serving_resources
     resource = next(r for r in serving_resources(plan.decisions["serving routes"][1]) if r.kind == "serving_link")
     pricer = _pricer(plan, resource, "fixed_clock")
     outcomes = walk(pricer, metrics(base), resource, "fixed_clock", -1)["objectives"]
@@ -464,10 +464,10 @@ def test_shared_pool_prices_all_calls_and_nonoverlap(model):
 
 
 def test_split_serving_path_identifies_adapter_and_resident_copy_at_each_pool(model, monkeypatch):
-    from noblewoods import backends
-    from noblewoods.mappers.base import link_path
-    from noblewoods.marginal import _transfer_uses_link
-    from noblewoods.marginal_resources import serving_resources
+    from vlsr import backends
+    from vlsr.mappers.base import link_path
+    from vlsr.marginal import _transfer_uses_link
+    from vlsr.marginal_resources import serving_resources
 
     def hardware(preset, tiers=()):
         return {"extends": preset, "system": {"packages": 1, "chips_per_package": 1, "between": None},
@@ -494,7 +494,7 @@ def test_split_serving_path_identifies_adapter_and_resident_copy_at_each_pool(mo
     # The subject is the published serving path, so the design runs on the
     # default thermal model, where each pool qualifies on its own board budget.
     monkeypatch.setattr(backends, "DEFAULT_THERMAL_MODEL", None)
-    monkeypatch.setenv("NOBLEWOODS_DEFAULT_THERMAL_MODEL", "none")
+    monkeypatch.setenv("VLSR_DEFAULT_THERMAL_MODEL", "none")
     plain, plan = capture_product(evaluate_config, data)
     result = evaluate_config(data, marginal=True)
     transfer, = result["transfers"]
@@ -613,7 +613,7 @@ def test_renaming_preserves_local_response():
 
 @pytest.fixture
 def purchase_hardware(compact_package_mesh):
-    from noblewoods.design import _hardware
+    from vlsr.design import _hardware
 
     # The streamed operands fit in SRAM. One HBM stack still exercises the
     # external-memory purchase without duplicating the idle stack in each solve.
@@ -622,8 +622,8 @@ def purchase_hardware(compact_package_mesh):
 
 def test_capacity_macro_step_and_port_purchase_share_the_compiler(integration_mapper, compact_package_mesh,
                                                                   characterized_test_fabric):
-    from noblewoods.design import _read_design, _evaluate_design
-    from noblewoods.marginal_steps import product_purchases
+    from vlsr.design import _read_design, _evaluate_design
+    from vlsr.marginal_steps import product_purchases
 
     data, root = _read_design(SWITCH)
     data["hardware"]["tiers"].append({"name": "hbm", "instances": 1})
@@ -654,7 +654,7 @@ def test_a_distinct_time_within_two_ulps_is_not_a_tie():
 
 
 def test_full_design_thermal_refusal_retains_latency_objectives(integration_mapper):
-    from noblewoods.marginal_console import format_marginal
+    from vlsr.marginal_console import format_marginal
 
     data = {
         "hardware": {"extends": "fabric_hbm", "clock_domains": {"mode": "shared"}, "tiers": [{"name": "sram", "active_banks_per_region": 8}],
@@ -695,7 +695,7 @@ def test_full_design_thermal_refusal_retains_latency_objectives(integration_mapp
 
 
 def test_density_limit_switch_retains_latency_objectives(integration_mapper):
-    from noblewoods.marginal_console import format_marginal
+    from vlsr.marginal_console import format_marginal
 
     # A rate declaration with a stated die area exercises the density backend.
     # A placed fabric design needs the junction-qualified package model.
@@ -745,8 +745,8 @@ def test_density_limit_switch_retains_latency_objectives(integration_mapper):
 
 
 def test_purchases_work_with_top_level_fabric_declarations(integration_mapper, purchase_hardware):
-    from noblewoods.design import _evaluate_design
-    from noblewoods.marginal_steps import product_purchases
+    from vlsr.design import _evaluate_design
+    from vlsr.marginal_steps import product_purchases
 
     next(tier for tier in purchase_hardware["tiers"] if tier["name"] == "sram")["active_banks_per_region"] = 8
     data = {**purchase_hardware, "workload": {"model": SWITCH.with_suffix(".json").name},
@@ -770,9 +770,9 @@ def test_an_isolated_attained_value_is_a_switch():
 def test_smallest_physical_capacity_step_improves_workspace_without_migrating_homes(tmp_path):
     from copy import deepcopy
 
-    from noblewoods.design import _evaluate_design
-    from noblewoods.marginal_steps import product_purchases
-    from noblewoods.run import save_workload
+    from vlsr.design import _evaluate_design
+    from vlsr.marginal_steps import product_purchases
+    from vlsr.run import save_workload
 
     name = "projection.json"
     save_workload(wl_of([gemm("projection", 256, 64, 128)]), tmp_path / name)
@@ -810,7 +810,7 @@ def test_smallest_physical_capacity_step_improves_workspace_without_migrating_ho
 
 
 def test_replay_checks_peers_and_staging_before_reusing_workspace():
-    from noblewoods.mappers import CapacityError
+    from vlsr.mappers import CapacityError
     from test_design_accelforge import _hardware, _pin_to_external
 
     op = gemm("projection", 16, 16, 32)
@@ -846,8 +846,8 @@ def test_floor_finds_a_hidden_runner_up_operation():
 
 
 def test_tier_names_are_atomic_in_purchases(integration_mapper, purchase_hardware):
-    from noblewoods.design import _evaluate_design
-    from noblewoods.marginal_steps import product_purchases
+    from vlsr.design import _evaluate_design
+    from vlsr.marginal_steps import product_purchases
 
     purchase_hardware["tiers"][0]["name"] = "cache.local"
     data = {"hardware": purchase_hardware, "workload": {"model": SWITCH.with_suffix(".json").name},
@@ -881,7 +881,7 @@ def test_feasibility_can_switch_at_the_installed_point():
 
 
 def test_nearly_parallel_branches_bound_the_switch_when_float_rounding_obscures_it():
-    from noblewoods.marginal_console import _transition_lines
+    from vlsr.marginal_console import _transition_lines
 
     price = _model(lambda r: max(r, r + (r - 2) * 1e-12))
     arm = walk(price, price(1, None), TOY, "fixed_clock", 1, leading={"throughput"}, event_budget=0)
@@ -923,7 +923,7 @@ def test_leading_candidate_with_a_sub_resolution_change_records_the_attained_end
 
 def test_traced_sum_preserves_float_values_and_small_affine_coefficients():
     from math import ulp
-    from noblewoods.marginal_trace import Number, total
+    from vlsr.marginal_trace import Number, total
 
     coefficients = [2.0] + [ulp(1.0) / 2] * 128
     values = [1.0] + [ulp(1.0) / 2] * 128
@@ -1079,7 +1079,7 @@ def test_routed_serving_link_and_slo_under_assumed_package_boundary(tmp_path):
     screened = evaluate_config(data, marginal=True)
     # The routed schedule now publishes under the assumed package boundary instead of being
     # withheld, so a TTFT target 0.1% below the modelled TTFT is a decided miss: zero SLO goodput.
-    from noblewoods.serving_thermal import ASSUMED_BOUNDARY, ASSUMED_STATUS
+    from vlsr.serving_thermal import ASSUMED_BOUNDARY, ASSUMED_STATUS
 
     for report in (base, screened):
         assert report["thermal"]["status"] == ASSUMED_STATUS and report["thermal"]["assumed"] is True
@@ -1097,7 +1097,7 @@ def test_routed_serving_link_and_slo_under_assumed_package_boundary(tmp_path):
 
 
 def test_unused_installed_controller_and_attachment_have_a_reason():
-    from noblewoods.marginal_console import format_marginal
+    from vlsr.marginal_console import format_marginal
 
     result = evaluate_config(_isolated_switch(), marginal=True)
     block = result["marginal_value"]
@@ -1213,7 +1213,7 @@ def test_speculative_stage_rename_preserves_all_floor_keys(model, compact_packag
 
 def test_infeasible_fixed_clock_numbers_and_unavailable_reason_reach_console(
         model, integration_mapper, compact_package_mesh):
-    from noblewoods.marginal_console import format_marginal
+    from vlsr.marginal_console import format_marginal
     from test_serving_invariants import hardware, link, stage
 
     refused = {**hardware(), "thermal": {"policy": "reject", "tj_max_c": {"*": 30.0}}}
@@ -1251,7 +1251,7 @@ def test_marginal_mapping_rejects_mixed_key_types(tmp_path, capsys):
     config.write_text("hardware: fabric_hbm\noptions:\n  marginal: {10: true, bad: false}\n")
     assert main(["design", str(config), "--marginal"]) == 2
     assert capsys.readouterr().err.splitlines() == [
-        "noblewoods design: error: options.marginal keys must be strings. The supported field is steps."]
+        "vlsr design: error: options.marginal keys must be strings. The supported field is steps."]
 
 
 def test_sweep_and_design_expose_same_isolated_latency():
@@ -1346,7 +1346,7 @@ def test_reference_evidence_checks_both_directions_and_full_rankings(tmp_path):
 
 
 def test_runtime_over_target_explains_additional_pricing_work(tmp_path):
-    from noblewoods.marginal_console import format_marginal
+    from vlsr.marginal_console import format_marginal
 
     block = evaluate_config(_priority_design(tmp_path), marginal=True)["marginal_value"]
     text = format_marginal({**block, "elapsed_s": 37.0})
@@ -1365,8 +1365,8 @@ def test_runtime_over_target_explains_additional_pricing_work(tmp_path):
 def test_ranking_perturbs_incumbent_relative_to_its_revised_rate(kind, field):
     from types import SimpleNamespace
 
-    from noblewoods.marginal_cache import pricing_cache
-    from noblewoods.marginal_priority import _PROBE, _price
+    from vlsr.marginal_cache import pricing_cache
+    from vlsr.marginal_priority import _PROBE, _price
 
     hw = load_preset("fabric_hbm")
     resource = next(r for r in hardware_resources(None, hw) if r.kind == kind and (
@@ -1392,7 +1392,7 @@ def test_cached_model_source_retains_full_replay_diagnostics(model, observe):
 
 
 def test_infeasible_landmark_throughput_is_labelled_at_its_rate():
-    from noblewoods.marginal_console import _range_cell
+    from vlsr.marginal_console import _range_cell
 
     landmark = {"status": "bracketed", "rate_interval": [250, 300],
                 "before": {"tokens_per_s": 810, "feasible": True},
@@ -1404,7 +1404,7 @@ def test_infeasible_landmark_throughput_is_labelled_at_its_rate():
 def test_installed_beat_jump_groups_unobservable_intervals():
     from math import ulp
 
-    from noblewoods.marginal import _evaluate, _installed_switches
+    from vlsr.marginal import _evaluate, _installed_switches
 
     price = _model(lambda r: 1 + ceil_beat((1 + ulp(1)) * r) + ceil_beat(r))
     base = price(1, None)

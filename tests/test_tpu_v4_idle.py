@@ -1,6 +1,6 @@
 import json
 
-from noblewoods.cli import main
+from vlsr.cli import main
 
 
 def test_tpu_v4_idle_evidence_covers_asic_and_hbm(tmp_path, capsys):

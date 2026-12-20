@@ -2,9 +2,9 @@
 # The configuration-1 die split into four quarter dies on one silicon interposer, each with one HBM4
 # stack, joined in a ring by short parallel die-to-die links; tensor parallelism of four with the
 # package-network collectives (docs/PACKAGE_NETWORKS.md).
-# Run: noblewoods design examples/design/packaging/chiplets_4x.yaml --offline
+# Run: vlsr design examples/design/packaging/chiplets_4x.yaml --offline
 hardware:
-  format: noblewoods.fabric/1
+  format: vlsr.fabric/1
   name: packaging_chiplets_4x
   classification: exploratory
   source: "Packaging study: the 840 mm² logic die of the other configurations split into four 210 mm² chiplets on one silicon interposer, each with a quarter of the matrix arrays, a quarter of the SRAM and one of the four HBM4 stacks."

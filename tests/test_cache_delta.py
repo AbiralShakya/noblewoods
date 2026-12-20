@@ -13,20 +13,20 @@ import pytest
 
 from cache_reference import replay
 
-from noblewoods.cache_stream import Affine, AffineAnalysisTimeout, AffineCounterError, Demand, Scan
-from noblewoods import cache_stream
-from noblewoods.cache_traffic import BUDGET_EXHAUSTED, QUERY_OVER_BUDGET, CacheAccounting
-from noblewoods.design import _read_mapping, evaluate_config, inspect_config
-from noblewoods.dram_timing import memory_access_directions
-from noblewoods.ir import Access, AddressSpan, Op, Tensor, Workload
-from noblewoods.mappers.base import LevelTraffic
-from noblewoods.physical_floor import Boundaries
-from noblewoods.spec import MemoryLevel
+from vlsr.cache_stream import Affine, AffineAnalysisTimeout, AffineCounterError, Demand, Scan
+from vlsr import cache_stream
+from vlsr.cache_traffic import BUDGET_EXHAUSTED, QUERY_OVER_BUDGET, CacheAccounting
+from vlsr.design import _read_mapping, evaluate_config, inspect_config
+from vlsr.dram_timing import memory_access_directions
+from vlsr.ir import Access, AddressSpan, Op, Tensor, Workload
+from vlsr.mappers.base import LevelTraffic
+from vlsr.physical_floor import Boundaries
+from vlsr.spec import MemoryLevel
 
 
 ROOT = Path(__file__).resolve().parents[1]
 REFERENCE = ROOT / "examples/design/on_die_tagged_cache.yaml"
-needs_engine = pytest.mark.skipif(not os.environ.get("NOBLEWOODS_HAYSTACK"),
+needs_engine = pytest.mark.skipif(not os.environ.get("VLSR_HAYSTACK"),
                                   reason="requires the pinned HayStack executable")
 
 
@@ -57,7 +57,7 @@ def check_independent_lines(line, burst, locations, write):
     spans = tuple(AddressSpan("x", address * line, line, direction) for address in locations)
     op = Op("ordered", "vector", "decode", 1, "int8", (Access(tensor, **amounts),), ordered_spans=spans)
     counter = len(locations)
-    with patch("noblewoods.cache_traffic.count_affine", return_value=(Demand("x", write, counter, counter, 0,
+    with patch("vlsr.cache_traffic.count_affine", return_value=(Demand("x", write, counter, counter, 0,
                                                                              counter * line),)):
         result, _ = ledger_for(line, tensor, backing).apply(
             op, {"backing": {"x": LevelTraffic(**amounts)}}, record=True)
@@ -117,8 +117,8 @@ def test_affine_budget_bounds_search_and_selected_analysis_independently(monkeyp
         cache_stream.analysis_budget.get().remaining -= 30
         raise AffineAnalysisTimeout("test query timeout")
 
-    monkeypatch.setattr("noblewoods.cache_traffic.count_affine", timeout)
-    monkeypatch.setattr("noblewoods.cache_traffic._engine", lambda: "haystack")
+    monkeypatch.setattr("vlsr.cache_traffic.count_affine", timeout)
+    monkeypatch.setattr("vlsr.cache_traffic._engine", lambda: "haystack")
     for record in (False, False, True, True):
         traffic, _ = ledger.apply(op, demand, record=record)
         assert traffic["tagged"]["x"].read_bytes == 24
@@ -135,7 +135,7 @@ def test_affine_budget_bounds_search_and_selected_analysis_independently(monkeyp
 
 
 def test_affine_line_demands_match_small_enumerated_spans():
-    from noblewoods.cache_stream import Affine, Repeat, Scan, affine_line_demand
+    from vlsr.cache_stream import Affine, Repeat, Scan, affine_line_demand
 
     for stride, inner_stride, units, size in product((-17, -1, 0, 3, 64), (0, 7, 18), (1, 8), (1, 7, 8, 26, 121)):
         span = Scan("x", Affine(128, (stride, inner_stride)), size, bits=units == 8)
@@ -150,7 +150,7 @@ def test_affine_line_demands_match_small_enumerated_spans():
 
 
 def test_native_modulo_consumes_nested_iterators_with_warmup(monkeypatch):
-    from noblewoods.cache_stream import Repeat
+    from vlsr.cache_stream import Repeat
 
     monkeypatch.setattr(cache_stream, "_engine", lambda: "haystack")
 
@@ -202,9 +202,9 @@ def with_ordered_ops(tmp_path, operations):
 
 
 def test_history_retention_preserves_hits_outside_the_capacity_suffix(tmp_path, monkeypatch):
-    from noblewoods.cache_traffic import cache_lines
+    from vlsr.cache_traffic import cache_lines
 
-    monkeypatch.setattr("noblewoods.cache_traffic.count_affine", replay)
+    monkeypatch.setattr("vlsr.cache_traffic.count_affine", replay)
     line = 64
     config = with_ordered_ops(tmp_path, [(line, 1, 0, "read"), (0, 4, 2 * line, "read"), (line, 1, 0, "read")])
     cache = config["hardware"]["tiers"][1]
@@ -241,9 +241,9 @@ def test_history_retention_preserves_hits_outside_the_capacity_suffix(tmp_path, 
 
 
 def test_history_sensitivity_replays_the_live_serving_window_in_both_directions(monkeypatch):
-    from noblewoods.fixed_plan import capture_product
+    from vlsr.fixed_plan import capture_product
 
-    monkeypatch.setattr("noblewoods.cache_traffic.count_affine", replay)
+    monkeypatch.setattr("vlsr.cache_traffic.count_affine", replay)
     hardware = _read_mapping(REFERENCE)["hardware"]
     cache = hardware["tiers"][1]
     cache["size"] = 256
@@ -260,7 +260,7 @@ def test_history_sensitivity_replays_the_live_serving_window_in_both_directions(
                   ordered_spans=(span,)) for i, span in enumerate(spans)]
         return Workload("ordered reuse", phase, 1, context, 1, ops)
 
-    monkeypatch.setattr("noblewoods.serving._serving_workload", workload)
+    monkeypatch.setattr("vlsr.serving._serving_workload", workload)
     design = {
         "pools": {"one": {"hardware": hardware}},
         "stages": [{"name": phase, "pool": "one", "workload": {"model": model, "phase": phase, "context": 1}}
@@ -293,7 +293,7 @@ def test_full_history_reuses_one_prefix_for_a_long_scan_sequence(tmp_path, monke
         prefixes.add(len(options.get("warmup", ())))
         return replay(program, extents, **options)
 
-    monkeypatch.setattr("noblewoods.cache_traffic.count_affine", count)
+    monkeypatch.setattr("vlsr.cache_traffic.count_affine", count)
     operations = 128
     config = with_ordered_ops(tmp_path, [(0, 8, 64, "read")] * operations)
     config["hardware"]["tiers"][1]["cache"]["ways"] = 4
@@ -319,7 +319,7 @@ def test_source_compilation_obeys_the_whole_call_analysis_budget(monkeypatch):
     tensor = Tensor("x", "weight", 64, "int8")
     ledger = ledger_for(8, tensor, backing)
     monkeypatch.setattr(cache_stream, "_engine", lambda: "haystack")
-    monkeypatch.setattr("noblewoods.cache_traffic._engine", lambda: "haystack")
+    monkeypatch.setattr("vlsr.cache_traffic._engine", lambda: "haystack")
     monkeypatch.setattr(cache_stream.subprocess, "run", timeout)
     one = cache_stream.projected_query_seconds(1)
     # Less than one projected query remains: the window is bounded before HayStack starts.
@@ -375,7 +375,7 @@ def test_failed_optional_history_counter_leaves_capacity_result_available(tmp_pa
             raise AffineCounterError(message)
         return replay(program, extents, **options)
 
-    monkeypatch.setattr("noblewoods.cache_traffic.count_affine", count)
+    monkeypatch.setattr("vlsr.cache_traffic.count_affine", count)
     config = with_ordered_ops(tmp_path, [(64, 1, 0, "read"), (0, 4, 128, "read"), (64, 1, 0, "read")])
     cache = config["hardware"]["tiers"][1]["cache"]
     cache.update(ways=2, history_retention="capacity")
@@ -389,8 +389,8 @@ def test_failed_optional_history_counter_leaves_capacity_result_available(tmp_pa
 
 
 def test_opaque_residues_and_truncated_history_keep_physical_fill_lower_bounds(monkeypatch):
-    monkeypatch.setattr("noblewoods.cache_traffic._engine", lambda: "haystack")
-    monkeypatch.setattr("noblewoods.cache_traffic.count_affine", replay)
+    monkeypatch.setattr("vlsr.cache_traffic._engine", lambda: "haystack")
+    monkeypatch.setattr("vlsr.cache_traffic.count_affine", replay)
     backing = MemoryLevel("backing", 8192, 32e9, 4)
 
     def accounting(ways, tensors, **options):
@@ -422,7 +422,7 @@ def test_opaque_residues_and_truncated_history_keep_physical_fill_lower_bounds(m
     read(capped, "y", 0, count=4, stride=128)
     assert capped.history["tagged"].truncated
     assert "x" not in capped.history["tagged"].names
-    monkeypatch.setattr("noblewoods.cache_traffic.count_affine", timeout)
+    monkeypatch.setattr("vlsr.cache_traffic.count_affine", timeout)
     for ledger in (opaque, capped):
         read(ledger, "x", 64)
         bound = ledger.report()["tagged"]["bounded_analysis"]
@@ -430,9 +430,9 @@ def test_opaque_residues_and_truncated_history_keep_physical_fill_lower_bounds(m
 
 
 def test_writeback_sensitivity_labels_the_billed_endpoint(tmp_path, monkeypatch):
-    from noblewoods.cache_traffic import cache_lines
+    from vlsr.cache_traffic import cache_lines
 
-    monkeypatch.setattr("noblewoods.cache_traffic.count_affine", replay)
+    monkeypatch.setattr("vlsr.cache_traffic.count_affine", replay)
     config = with_ordered_ops(tmp_path, [(0, 1, 0, "read"), (64, 4, 64, "read"), (0, 2, 0, "write")])
     config["hardware"]["tiers"][1]["cache"]["ways"] = 4
     rows = evaluate_config(config)["constraints"]["hardware_cache"]
@@ -450,7 +450,7 @@ def test_writeback_sensitivity_labels_the_billed_endpoint(tmp_path, monkeypatch)
 
 @needs_engine
 def test_fixed_mapping_reports_index_and_control_endpoints(tmp_path):
-    from noblewoods.fixed_plan import capture_product
+    from vlsr.fixed_plan import capture_product
 
     config = design_for(tmp_path, [(offset, 1) for offset in (0, 64, 128, 0)])
     cache = config["hardware"]["tiers"][1]
@@ -473,9 +473,9 @@ def test_fixed_mapping_reports_index_and_control_endpoints(tmp_path):
 
 
 def test_fixed_mapping_reprices_bank_and_control_on_the_same_bounded_windows(tmp_path, monkeypatch):
-    from noblewoods import cache_traffic
-    from noblewoods import clock_domains as clocks
-    from noblewoods.fixed_plan import EvaluationPlan
+    from vlsr import cache_traffic
+    from vlsr import clock_domains as clocks
+    from vlsr.fixed_plan import EvaluationPlan
 
     config = design_for(tmp_path, [(0, 4)])
     cache = config["hardware"]["tiers"][1]
@@ -487,8 +487,8 @@ def test_fixed_mapping_reprices_bank_and_control_on_the_same_bounded_windows(tmp
         calls.append(1)
         raise AffineAnalysisTimeout("test query timeout")
 
-    monkeypatch.setattr("noblewoods.cache_traffic.count_affine", timeout)
-    monkeypatch.setattr("noblewoods.cache_traffic._engine", lambda: "haystack")
+    monkeypatch.setattr("vlsr.cache_traffic.count_affine", timeout)
+    monkeypatch.setattr("vlsr.cache_traffic._engine", lambda: "haystack")
     replay_policy = EvaluationPlan.replay
     add_sensitivity = cache_traffic.add_cache_sensitivity
     comparisons = []
@@ -533,7 +533,7 @@ def test_fixed_mapping_reprices_bank_and_control_on_the_same_bounded_windows(tmp
         return replay(*args, **options)
 
     cache["cache"]["indexing"] = "unknown"
-    monkeypatch.setattr("noblewoods.cache_traffic.count_affine", modulo_timeout)
+    monkeypatch.setattr("vlsr.cache_traffic.count_affine", modulo_timeout)
     result = evaluate_config(config, detail=True)["constraints"]["hardware_cache"]["tagged"]
     alternatives = {row["scenario"]: row for row in result["sensitivity"]}
     assert result["affine_windows"] == {"eligible": 1, "symbolic": 1}
@@ -555,7 +555,7 @@ def test_serving_reports_fixed_mapping_cache_sensitivity_per_stage(tmp_path, pol
                  num_key_value_heads=2, num_hidden_layers=1, vocab_size=32)
     model_path = tmp_path / "model.json"
     model_path.write_text(json.dumps(model))
-    hardware = _read_mapping(ROOT / "noblewoods/presets/hw/fabric_hbm.yaml")
+    hardware = _read_mapping(ROOT / "vlsr/presets/hw/fabric_hbm.yaml")
     tagged = deepcopy(_read_mapping(REFERENCE)["hardware"]["tiers"][1])
     tagged.update(host="logic", size=256)
     tagged["cache"].update(ways=2, banks=2, indexing="unknown", next_tier="hbm")
@@ -570,7 +570,7 @@ def test_serving_reports_fixed_mapping_cache_sensitivity_per_stage(tmp_path, pol
     }
     design, output = tmp_path / "serving.json", tmp_path / "result.json"
     design.write_text(json.dumps(serving))
-    completed = subprocess.run([sys.executable, "-m", "noblewoods.cli", "design", str(design),
+    completed = subprocess.run([sys.executable, "-m", "vlsr.cli", "design", str(design),
                                 "--json-out", str(output)], capture_output=True, text=True, timeout=120)
     assert completed.returncode == 0, completed.stderr
     stages = json.loads(output.read_text())["stages"]
@@ -623,7 +623,7 @@ def test_ordered_repeats_charge_a_cache_port_and_only_distinct_backing_bytes(tmp
 def test_wafer_tagged_island_occupies_and_routes_a_physical_reticle(tmp_path, explicit_reticle):
     config = design_for(tmp_path, [(0, 1), (0, 1), (128, 1)])
     tagged = deepcopy(config["hardware"]["tiers"][1])
-    wafer = _read_mapping(ROOT / "noblewoods/presets/hw/fabric_wafer_sram.yaml")
+    wafer = _read_mapping(ROOT / "vlsr/presets/hw/fabric_wafer_sram.yaml")
     tagged.update(host="wafer")
     tagged["cache"]["next_tier"] = "sram"
     tagged["arrays"]["address_bits"] = 52
@@ -646,7 +646,7 @@ def test_public_rates_package_cache_charges_shared_endpoint(tmp_path):
     config["options"] = {"include_latency": False}
     assertion = "Synthetic values for the shared-cache endpoint regression."
     config["hardware"] = {
-        "format": "noblewoods.rates/1", "name": "Shared package test", "tech": "freepdk45",
+        "format": "vlsr.rates/1", "name": "Shared package test", "tech": "freepdk45",
         "limitations": ["Synthetic rate fixture."],
         "system": {"chips": 2, "assertion": assertion}, "package": {},
         "compute": [{"name": "lane", "kind": "vector", "count": 1, "freq_ghz": 1, "flops_per_cycle": 1,
@@ -682,8 +682,8 @@ def test_cache_mixed_type_keys_name_the_table(tmp_path):
 
 
 def test_missing_engine_has_installation_diagnostic(tmp_path, monkeypatch):
-    monkeypatch.delenv("NOBLEWOODS_HAYSTACK", raising=False)
-    monkeypatch.setattr("noblewoods.cache_stream.shutil.which", lambda _: None)
+    monkeypatch.delenv("VLSR_HAYSTACK", raising=False)
+    monkeypatch.setattr("vlsr.cache_stream.shutil.which", lambda _: None)
     config = design_for(tmp_path, [(0, 1)])
     result = evaluate_config(config)
     tagged = result["constraints"]["hardware_cache"]["tagged"]
@@ -691,7 +691,7 @@ def test_missing_engine_has_installation_diagnostic(tmp_path, monkeypatch):
 
 
 def test_unused_line_transactions_do_not_leak_into_the_report_schema():
-    from noblewoods.evaluate import _report_fields
+    from vlsr.evaluate import _report_fields
 
     assert "independent_lines" not in asdict(LevelTraffic(read_bytes=8), dict_factory=_report_fields)
     traffic = LevelTraffic(read_bytes=8, independent_lines=((8, 1, 0),))
@@ -703,7 +703,7 @@ def test_unused_line_transactions_do_not_leak_into_the_report_schema():
 def test_two_distant_fills_pay_two_bursts_in_the_hbm_attachment(tmp_path, include_latency):
     config = design_for(tmp_path, [(0, 1), (128, 1)])
     tagged = deepcopy(config["hardware"]["tiers"][1])
-    hardware = _read_mapping(ROOT / "noblewoods/presets/hw/fabric_hbm.yaml")
+    hardware = _read_mapping(ROOT / "vlsr/presets/hw/fabric_hbm.yaml")
     tagged.update(host="logic", size=64)
     tagged["cache"].update(next_tier="hbm", line_bytes=8, ways=8)
     tagged["arrays"]["address_bits"] = 52
@@ -768,9 +768,9 @@ def test_tagged_clock_domain_must_match_the_characterized_array_clock():
 def test_grouped_attention_ranks_and_reports_post_cache_clock_work(tmp_path, monkeypatch):
     import importlib
 
-    from noblewoods.clock_domains import bridge_component, handoffs
+    from vlsr.clock_domains import bridge_component, handoffs
 
-    evaluator = importlib.import_module("noblewoods.evaluate")
+    evaluator = importlib.import_module("vlsr.evaluate")
     work_for = evaluator.kernel_handoffs
     ranked, selected = set(), {}
 
@@ -797,7 +797,7 @@ def test_grouped_attention_ranks_and_reports_post_cache_clock_work(tmp_path, mon
     tagged.update(host="logic", size="32KiB")
     tagged["cache"]["next_tier"] = "hbm"
     tagged["arrays"]["address_bits"] = 52
-    hardware = _read_mapping(ROOT / "noblewoods/presets/hw/fabric_hbm.yaml")
+    hardware = _read_mapping(ROOT / "vlsr/presets/hw/fabric_hbm.yaml")
     hardware["tiers"].insert(2, tagged)
     config.update(hardware=hardware, options={"estimate_range": False})
     report = evaluate_config(config, detail=True)["report"]
@@ -834,7 +834,7 @@ def check_modulo_whole_decoder(tmp_path, context, *, timeout, hbm_circuit=None):
 
     config = _read_mapping(ROOT / "examples/design/hbm_decode.yaml")
     tagged = deepcopy(_read_mapping(REFERENCE)["hardware"]["tiers"][1])
-    hardware = _read_mapping(ROOT / "noblewoods/presets/hw/fabric_hbm.yaml")
+    hardware = _read_mapping(ROOT / "vlsr/presets/hw/fabric_hbm.yaml")
     tagged.update(host="logic", size=65536)
     tagged["cache"].update(ways=8, indexing="modulo", next_tier="hbm")
     tagged["arrays"]["address_bits"] = 52
@@ -851,7 +851,7 @@ def check_modulo_whole_decoder(tmp_path, context, *, timeout, hbm_circuit=None):
     output = tmp_path / "results.json"
     design.write_text(json.dumps(config))
     start = monotonic()
-    finished = subprocess.run([sys.executable, "-m", "noblewoods.cli", "design", str(design),
+    finished = subprocess.run([sys.executable, "-m", "vlsr.cli", "design", str(design),
                                "--json-out", str(output)], capture_output=True, text=True, timeout=timeout)
     elapsed = monotonic() - start
     assert finished.returncode == 0, finished.stderr

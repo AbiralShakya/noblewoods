@@ -6,9 +6,9 @@ from pathlib import Path
 import pytest
 import yaml
 
-from noblewoods.cli import main
+from vlsr.cli import main
 from priced_inputs import priced
-from noblewoods.design import evaluate_config
+from vlsr.design import evaluate_config
 
 DESIGNS = Path(__file__).resolve().parents[1] / "examples" / "design"
 
@@ -35,7 +35,7 @@ def write_design(tmp_path, cfg):
 def test_validate_build_before_evaluation(tmp_path, build, field, monkeypatch):
     cfg = declaration(tmp_path)
     cfg["workload"]["build"] = build
-    monkeypatch.setattr("noblewoods.design.run_point", lambda *args, **kwargs: pytest.fail("entered evaluator"))
+    monkeypatch.setattr("vlsr.design.run_point", lambda *args, **kwargs: pytest.fail("entered evaluator"))
     with pytest.raises(ValueError, match=rf"workload\.build\.{field}"):
         evaluate_config(cfg)
 
@@ -50,7 +50,7 @@ def test_validate_build_before_evaluation(tmp_path, build, field, monkeypatch):
 ])
 def test_invalid_geometry_and_resolved_formats(tmp_path, change, field, monkeypatch):
     cfg = declaration(tmp_path, **change)
-    monkeypatch.setattr("noblewoods.design.run_point", lambda *args, **kwargs: pytest.fail("entered evaluator"))
+    monkeypatch.setattr("vlsr.design.run_point", lambda *args, **kwargs: pytest.fail("entered evaluator"))
     with pytest.raises(ValueError, match=field):
         evaluate_config(cfg)
 
@@ -59,7 +59,7 @@ def test_invalid_geometry_and_resolved_formats(tmp_path, change, field, monkeypa
 def test_unsupported_training_precision(tmp_path, role, monkeypatch):
     cfg = declaration(tmp_path)
     cfg["workload"]["precision"] = {role: "int8"}
-    monkeypatch.setattr("noblewoods.design.run_point", lambda *args, **kwargs: pytest.fail("entered evaluator"))
+    monkeypatch.setattr("vlsr.design.run_point", lambda *args, **kwargs: pytest.fail("entered evaluator"))
     with pytest.raises(ValueError, match=rf"workload\.precision\.{role}"):
         evaluate_config(cfg)
 
@@ -71,7 +71,7 @@ def test_fixed_forward_cannot_claim_a_training_update(tmp_path, monkeypatch):
         op["phase"] = "train_fwd"
     path = tmp_path / "forward.json"
     path.write_text(json.dumps(data))
-    monkeypatch.setattr("noblewoods.design.run_point", lambda *args, **kwargs: pytest.fail("entered evaluator"))
+    monkeypatch.setattr("vlsr.design.run_point", lambda *args, **kwargs: pytest.fail("entered evaluator"))
     with pytest.raises(ValueError, match="workload.model: training requires a generated model graph"):
         evaluate_config({"hardware": "fabric_hbm", "workload": {"model": str(path)}})
 
@@ -103,7 +103,7 @@ def test_adjacent_rank_pair_respects_single_link_and_stage_floor(tmp_path):
     result = evaluate_config(cfg, detail=True)
     params = 2 * 8192 * 16 + 16 + 2 * (32 + 3 * 16**2 + 3 * 16 * 24)
     wire = 4 * params
-    from noblewoods.run import load_hw
+    from vlsr.run import load_hw
 
     single_link = load_hw("fabric_hbm").links["fabric_between"].bandwidth_bytes_per_s
     path = result["constraints"]["collective_path_per_rank"]["fabric_between"]
@@ -239,7 +239,7 @@ def _check_training_reference_clock_area(tmp_path, capsys, crossing):
     # lanes at rate x round time. Either crossing set fits in what the meshes leave, so the design is
     # evaluated. The die budget books the installed crossings at their upper-bound lanes; lanes
     # sized from the mapped traffic, which the evaluation reports, never exceed that area.
-    from noblewoods.run import load_hw
+    from vlsr.run import load_hw
 
     config = training_reference()
     hardware = config["pools"]["accelerator"]["hardware"]

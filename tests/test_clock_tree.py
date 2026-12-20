@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from noblewoods.derivations import clock_tree as ct
+from vlsr.derivations import clock_tree as ct
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "examples/design/clock_domains.yaml"
@@ -87,7 +87,7 @@ def test_flop_pin_is_derived_from_the_cell_netlist():
 def test_shared_tree_sums_branch_loads_and_keeps_library_limits():
     from dataclasses import replace
 
-    from noblewoods.clock_htree import build, clock_cell
+    from vlsr.clock_htree import build, clock_cell
 
     cell = clock_cell()
 
@@ -120,12 +120,12 @@ def test_shared_tree_sums_branch_loads_and_keeps_library_limits():
 
 
 def test_example_reports_trees_and_crossing_split_in_console_and_json(capsys):
-    from noblewoods import clock_domains as cd
-    from noblewoods.backends import openram
-    from noblewoods.cli import main
-    from noblewoods.design import evaluate_config
-    from noblewoods.presets import tile_derivations as td
-    from noblewoods.spec import hardware_from_dict, load_yaml
+    from vlsr import clock_domains as cd
+    from vlsr.backends import openram
+    from vlsr.cli import main
+    from vlsr.design import evaluate_config
+    from vlsr.presets import tile_derivations as td
+    from vlsr.spec import hardware_from_dict, load_yaml
 
     result = evaluate_config(EXAMPLE, detail=True)
     domains = result["constraints"]["clock_domains"]
@@ -269,7 +269,7 @@ def test_example_reports_trees_and_crossing_split_in_console_and_json(capsys):
 
 
 def test_inspection_reports_trees_without_an_energy_split():
-    from noblewoods.design import inspect_config
+    from vlsr.design import inspect_config
 
     clocks = inspect_config(EXAMPLE)["clock_domains"]
     matrix = clocks["distribution"]["domains"]["array"]["members"]["compute:mxu"]
@@ -355,13 +355,13 @@ def _case(tmp_path, **options):
 
 
 def _run(path):
-    from noblewoods.design import evaluate_config
+    from vlsr.design import evaluate_config
 
     return evaluate_config(path)["results"]
 
 
 def check_thermal_ratios(thermal, internal_curve, logic_split, idle_fraction):
-    from noblewoods.thermal_characterization import internal_ratio
+    from vlsr.thermal_characterization import internal_ratio
 
     arm = thermal["logic_energy"]["internal_energy_ratio"]
     clock_ratios = thermal["logic_energy"]["compute_clock_internal_energy_ratio"]
@@ -407,13 +407,13 @@ def test_charged_tree_adds_exactly_its_power_for_the_step(tmp_path, hotspot_defa
     from io import StringIO
     from types import SimpleNamespace
 
-    from noblewoods.backends.openroad import matrix_catalog, matrix_mesh
-    from noblewoods.cli import _print_thermal_constraints
-    from noblewoods.clock_domains import COMPONENT_PREFIX, bridge_component
-    from noblewoods.design import evaluate_config
-    from noblewoods.spec import hardware_from_dict, load_yaml
-    from noblewoods.thermal_characterization import _report_clock_tree_energy, internal_energy_sweep, internal_ratio
-    from noblewoods.thermal_leakage import POWER_REL_TOL, logic_curve, sram_curve
+    from vlsr.backends.openroad import matrix_catalog, matrix_mesh
+    from vlsr.cli import _print_thermal_constraints
+    from vlsr.clock_domains import COMPONENT_PREFIX, bridge_component
+    from vlsr.design import evaluate_config
+    from vlsr.spec import hardware_from_dict, load_yaml
+    from vlsr.thermal_characterization import _report_clock_tree_energy, internal_energy_sweep, internal_ratio
+    from vlsr.thermal_leakage import POWER_REL_TOL, logic_curve, sram_curve
 
     base = _run(_case(tmp_path, clock_distribution="reported"))
     design = evaluate_config(_case(tmp_path, clock_distribution="charged"))
@@ -520,7 +520,7 @@ def test_charged_tree_adds_exactly_its_power_for_the_step(tmp_path, hotspot_defa
 
     # One member's buffer internal energy is the CLKBUF_X3 Liberty internal energy summed over its buffer
     # stages, each at its own input slew and load: rebuild the tile tree and propagate every stage here.
-    from noblewoods.clock_htree import build, clock_cell
+    from vlsr.clock_htree import build, clock_cell
 
     member, tile = min(((m, t) for row in rows.values() for m, t in row["members"].items()), key=lambda mt: mt[0])
     cell = clock_cell()
@@ -697,17 +697,17 @@ def test_charged_tree_adds_exactly_its_power_for_the_step(tmp_path, hotspot_defa
 
 
 def test_charged_tree_heats_the_members_it_clocks(tmp_path, monkeypatch):
-    from noblewoods.backends import register_backend
+    from vlsr.backends import register_backend
 
     # Exercise the stack attribution interface with the recording backend.
-    monkeypatch.setattr("noblewoods.backends.fixture_thermal", lambda _: True)
+    monkeypatch.setattr("vlsr.backends.fixture_thermal", lambda _: True)
     register_backend("thermal", _RecordingThermal.name, _RecordingThermal)
     maps = {}
     for mode in ("reported", "charged"):
         _RecordingThermal.maps.clear()
         _run(_case(tmp_path, clock_distribution=mode, backends={"thermal": _RecordingThermal.name}))
         maps[mode] = _RecordingThermal.maps[-1]
-    from noblewoods.design import evaluate_config
+    from vlsr.design import evaluate_config
 
     tree = evaluate_config(_case(tmp_path, clock_distribution="charged"))["results"]["clock_domains"]["distribution"]
     expected = {}
@@ -723,7 +723,7 @@ def test_charged_tree_heats_the_members_it_clocks(tmp_path, monkeypatch):
 
 
 def test_charged_tree_respects_static_exclusion_and_rejects_unknown_modes(tmp_path):
-    from noblewoods.evaluate import EvaluationError
+    from vlsr.evaluate import EvaluationError
 
     excluded = _run(_case(tmp_path, clock_distribution="charged", exclude_terms=["static_power"]))
     assert ct.CHARGE_COMPONENT not in excluded["energy_by_component"]
@@ -732,7 +732,7 @@ def test_charged_tree_respects_static_exclusion_and_rejects_unknown_modes(tmp_pa
 
 
 def test_charged_console_names_the_boundary(tmp_path, capsys):
-    from noblewoods.cli import main
+    from vlsr.cli import main
 
     assert main(["design", str(_case(tmp_path, clock_distribution="charged"))]) == 0
     console = capsys.readouterr().out

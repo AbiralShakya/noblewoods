@@ -1,4 +1,4 @@
-"""ModelConfig + Scenario -> per-chip :class:`noblewoods.ir.Workload`.
+"""ModelConfig + Scenario -> per-chip :class:`vlsr.ir.Workload`.
 
 ``build_workload(cfg, scenario)`` emits one step on one chip after parallelism:
 
@@ -90,7 +90,7 @@ import warnings
 from dataclasses import dataclass, field, replace
 from typing import Any, Dict, Iterable, List, Literal, Mapping, Optional, Sequence, Tuple
 
-from noblewoods.ir import FORMAT_BITS, Access, Op, RotaryTable, Scenario, SoftmaxReduction, Tensor, VectorAccess, Workload
+from vlsr.ir import FORMAT_BITS, Access, Op, RotaryTable, Scenario, SoftmaxReduction, Tensor, VectorAccess, Workload
 from workloads.expert_routing import Law, PROBS, FIELD as ROUTING_FIELD, inclusion, layer_map, peak_bounds, routing_options
 from workloads.hf import _QKV, AttentionSpec, LayerSpec, LinearAttentionSpec, MLPSpec, ModelConfig
 from workloads.ngram_hash import hash_work
@@ -167,7 +167,7 @@ class BuildOptions:
     # Training of models outside the serial dense schedule (local opt-in, nw_train_par): hybrid blocks (Gated
     # DeltaNet, sparse attention, MoE, hyper-connections, n-gram tables) take the builder's general backward pass
     # (_backward) instead of the explicit serial schedule. The builder ignores the flag; it lets
-    # noblewoods.training_design accept such a graph. False (default): those models are refused for training.
+    # vlsr.training_design accept such a graph. False (default): those models are refused for training.
     hybrid_training: bool = False
     # Muon Newton-Schulz iterations. Required for optimizer="muon"; the Muon reference (K. Jordan, 2024) and
     # Moonlight use ns_steps=5.
@@ -2604,7 +2604,7 @@ def build_workload(cfg: ModelConfig, scenario: Scenario, options: Optional[Build
     expert_laws = {}
     identifier_bytes = 0
     if laws is not None:
-        from noblewoods.expert_study import study_budget
+        from vlsr.expert_study import study_budget
 
         identifier_bytes = (study_budget("identifier_bytes")["value"] if _expert_identifier_bytes is None
                             else _expert_identifier_bytes)

@@ -52,7 +52,7 @@ def _run(slug, overrides, mode, S, B):
     import torch
     from torch.utils.flop_counter import FlopCounterMode
     from transformers import AutoConfig, AutoModelForCausalLM
-    from noblewoods.ir import Scenario
+    from vlsr.ir import Scenario
     from workloads.builders import BuildOptions, build_workload
     from workloads.hf import config_from_dict
 

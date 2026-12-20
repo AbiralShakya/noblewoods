@@ -1,4 +1,4 @@
-# Collective backend: ASTRA-sim 2.0 and alpha-beta (`noblewoods/backends/astrasim.py`)
+# Collective backend: ASTRA-sim 2.0 and alpha-beta (`vlsr/backends/astrasim.py`)
 
 Slot: **collective**. Given a collective, its size, the NPU count, the topology and the
 link parameters, return the collective's time, labelled with the model that produced it,
@@ -69,7 +69,7 @@ warning: ASTRA-sim cannot express them). `alternatives=True` adds the other mode
 1. **Chakra trace**: one `COMM_COLL_NODE` per rank (or a whole node list, see the decode
    example), written by this module run as a script under the install's venv
    (`python -I astrasim.py write-et spec.json`) with Chakra's `et_def.proto` as compiled by
-   ASTRA-sim's build. The Noble Woods environment needs no protobuf.
+   ASTRA-sim's build. The VLSR environment needs no protobuf.
 2. **Sizes**: ASTRA-sim divides sizes with integer division (`Ring.cc`:
    `msg_size = data_size / nodes_in_ring`), so a size that is not a multiple of p loses its
    remainder silently. `astra_sim_bytes` gives ASTRA-sim the nearest multiple of p (powers of
@@ -157,7 +157,7 @@ and every other combination is hypothetical, there to show how the models disagr
 
 ## Validation: ASTRA-sim against its own closed form
 
-`validation/astrasim/sweep.py` ran 10,032 simulations in 1408 s on 4 vCPUs (code commit `4ea7f52`, 1 ps ticks): 4 collectives x 5 topologies x 10 NPU counts (2, 4, 8, 16, 32, 64, 72, 128, 256, 512; torus shapes from `default_dims`, e.g. 72 = 8x9 and 3x4x6, 512 = 16x32 and 8x8x8) x 11 sizes (1 KiB..1 GiB, x4 steps, rounded to multiples of 72 for 72 NPUs) x 3 link points, on both backends where the topology allows. 132 cases ASTRA-sim cannot run are recorded, not filled in (the aware Ring on 2 NPUs). rel err = (ASTRA-sim - closed form of its own algorithm) / closed form. Full tables: `data/astrasim/error_table.md`; runs and provenance: `noblewoods/backends/astrasim_data/collectives_sweep.json`. **Bold** = what `auto` returns from ASTRA-sim (other rows are alternatives).
+`validation/astrasim/sweep.py` ran 10,032 simulations in 1408 s on 4 vCPUs (code commit `4ea7f52`, 1 ps ticks): 4 collectives x 5 topologies x 10 NPU counts (2, 4, 8, 16, 32, 64, 72, 128, 256, 512; torus shapes from `default_dims`, e.g. 72 = 8x9 and 3x4x6, 512 = 16x32 and 8x8x8) x 11 sizes (1 KiB..1 GiB, x4 steps, rounded to multiples of 72 for 72 NPUs) x 3 link points, on both backends where the topology allows. 132 cases ASTRA-sim cannot run are recorded, not filled in (the aware Ring on 2 NPUs). rel err = (ASTRA-sim - closed form of its own algorithm) / closed form. Full tables: `data/astrasim/error_table.md`; runs and provenance: `vlsr/backends/astrasim_data/collectives_sweep.json`. **Bold** = what `auto` returns from ASTRA-sim (other rows are alternatives).
 
 | topology | collective | ASTRA-sim backend | median | min .. max | median at >= 64 MiB |
 |---|---|---|---|---|---|
@@ -252,7 +252,7 @@ than the uplink allows) was not traced.
 
 ## Cached table (`run=False` or ASTRA-sim not installed)
 
-`noblewoods/backends/astrasim_data/collectives_sweep.json` stores the recorded runs and
+`vlsr/backends/astrasim_data/collectives_sweep.json` stores the recorded runs and
 link points. `cached_time()` looks up the backend, collective, topology, dimensions,
 participant count, exact bytes, bandwidth and latency. A match returns the original
 duration, the link-point name and `source: astrasim-cache-replay:<backend>`.
@@ -328,7 +328,7 @@ This is one node, one NCCL version and two group sizes; other systems need their
 `validation/astrasim/decode_step.py` builds one decode step's collectives for
 Mixtral-8x7B-v0.1 (`config.json` at Hugging Face revision `fc7ac94`, sha256 recorded, copy in
 `validation/astrasim/`: hidden_size 4096, 32 layers, 8 experts, top-2, bfloat16) as
-`noblewoods.ir.Op` collectives, turns them into a 128-node Chakra trace with `trace_from_ir`,
+`vlsr.ir.Op` collectives, turns them into a 128-node Chakra trace with `trace_from_ir`,
 and runs it through ASTRA-sim where it can model the network. Layout (one consistent choice,
 stated in the output): 8 chips; attention TP=8 and MoE EP=8 on the same chips
 (`Parallelism(tp=8, ep=8).chips == 8`). Per layer, for `batch` tokens: all-reduce of the
@@ -357,7 +357,7 @@ per-op times with source, warnings, hops and wire bytes; both trace runs; proven
 
 Every data file records `code_commit` (the commit it was generated from) and `sources`
 (sha256 of each file that produced it: the module, the pins, the link points, the generator
-script, and for the decode example `noblewoods/ir.py` and the model config).
+script, and for the decode example `vlsr/ir.py` and the model config).
 `validation/astrasim/provenance.py` refuses to generate data while any of those files differs
 from that commit; `tests/test_backend_astrasim.py::test_data_provenance_is_verifiable`
 checks that each recorded commit is an ancestor of HEAD and that the files in it have the
@@ -367,11 +367,11 @@ table) records that file's sha256 too.
 ## Install
 
 ```bash
-bash third_party/astrasim/install.sh               # -> ~/.local/share/noblewoods/astrasim
+bash third_party/astrasim/install.sh               # -> ~/.local/share/vlsr/astrasim
 WITH_NS3=1 bash third_party/astrasim/install.sh    # also the ns-3 backend (cross-check only)
 ```
 
-Pins (`noblewoods/backends/astrasim_data/versions.json`, package data, read by both the
+Pins (`vlsr/backends/astrasim_data/versions.json`, package data, read by both the
 installer and the module, which refuses live runs on any other commit): ASTRA-sim
 `4ce9ecfe746a3ee5fe47559a11d91644d641fa7f` (master, 2026-09-20), submodules as pinned by it
 (Chakra `0e3cd40`, astra-network-analytical `e8c5119` = v2.2.1, astra-memory-analytical
@@ -386,17 +386,17 @@ ends with a smoke test against the closed form and writes `install.json` (commit
 versions, platform, date, command, timings), which every result embeds.
 
 **Packaging (for the lead, pyproject.toml is not mine to edit):** add
-`"backends/astrasim_data/*.json"` to `[tool.setuptools.package-data] noblewoods`, next to
+`"backends/astrasim_data/*.json"` to `[tool.setuptools.package-data] vlsr`, next to
 the Ramulator entry, so the cache and the pins ship with the package.
 
 Python dependencies: none beyond the standard library for the module; `pytest` and `pyyaml`
 for the tests, which load the module, `spec.py` and `ir.py` by path and so need no numpy.
-The generators import `noblewoods.ir` (decode example) and therefore the package's numpy.
+The generators import `vlsr.ir` (decode example) and therefore the package's numpy.
 
 ## How the evaluator should call it
 
 ```python
-from noblewoods.backends import astrasim
+from vlsr.backends import astrasim
 
 # per collective op (ir.Op, kind == "collective"), over a group of `npus` chips of the system:
 n = astrasim.nccl_bytes_from_ir(op, npus)                      # = op.collective_bytes
@@ -406,7 +406,7 @@ r = astrasim.collective_time(op.collective, n, npus, run=True, stack=stack,
 t_s = r["time_s"]          # r["source"]: alpha-beta:<algorithm> | astrasim:<backend> | astrasim-cache-replay:<backend>
 warnings = r["warnings"]   # e.g. ASTRA-sim one-way rings; cache used; p2p placement assumed; size rounded
 
-# energy (Noble Woods prices it):
+# energy (VLSR prices it):
 topology = hw.system.interconnect.topology
 e_j = npus * astrasim.wire_bytes(op.collective, n, npus, topology) \
            * astrasim.hops(op.collective, npus, topology) * 8 * pj_per_bit * 1e-12

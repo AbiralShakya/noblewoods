@@ -6,12 +6,12 @@ from pathlib import Path
 
 import pytest
 
-from noblewoods import design
-from noblewoods.pipeline import compose_pipeline
-from noblewoods.mappers.accelforge import accelforge_available
-from noblewoods.mappers.attention import _blocks, bind_attention, build_attention
-from noblewoods.mappers.base import WorkspaceBudget
-from noblewoods.ir import SoftmaxReduction
+from vlsr import design
+from vlsr.pipeline import compose_pipeline
+from vlsr.mappers.accelforge import accelforge_available
+from vlsr.mappers.attention import _blocks, bind_attention, build_attention
+from vlsr.mappers.base import WorkspaceBudget
+from vlsr.ir import SoftmaxReduction
 from test_design_accelforge import _hardware
 
 
@@ -34,8 +34,8 @@ def _group(tmp_path, phase, window=None, context=19):
 
 @pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 def test_native_plan_cache_rebinds_arbitrary_names_and_separates_masks(tmp_path, monkeypatch):
-    from noblewoods.mappers.accelforge import AccelForgeMapper
-    from noblewoods.mappers.native_plan_cache import NativePlanCache, native_plan_scope, native_plans
+    from vlsr.mappers.accelforge import AccelForgeMapper
+    from vlsr.mappers.native_plan_cache import NativePlanCache, native_plan_scope, native_plans
 
     ops = _group(tmp_path, "decode", window=5)
     hw = _hardware(count=4, shape=(16, 16))
@@ -210,7 +210,7 @@ def test_earlier_decode_reads_only_its_prefix_in_a_shared_packed_cache(tmp_path)
 
 @pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 def test_attention_candidates_trade_kv_reloads_for_active_banks(tmp_path):
-    from noblewoods.mappers.attention import attention_candidates
+    from vlsr.mappers.attention import attention_candidates
 
     ops = _group(tmp_path, "decode", window=5)
     hw = _hardware(count=8, shape=(16, 16))
@@ -238,14 +238,14 @@ def test_attention_candidates_trade_kv_reloads_for_active_banks(tmp_path):
     assert invalid is None and "divisor" in reason
 
 
-@pytest.mark.skipif(not accelforge_available() or not os.environ.get("NOBLEWOODS_HAYSTACK"),
+@pytest.mark.skipif(not accelforge_available() or not os.environ.get("VLSR_HAYSTACK"),
                     reason="requires pinned AccelForge and HayStack")
 def test_native_gqa_cache_preserves_packed_kv_sharing(tmp_path):
     from collections import Counter
 
-    from noblewoods.cache_stream import count_affine
-    from noblewoods.mappers.attention import attention_candidates
-    from noblewoods.spec import MemoryLevel
+    from vlsr.cache_stream import count_affine
+    from vlsr.mappers.attention import attention_candidates
+    from vlsr.spec import MemoryLevel
 
     ops = _group(tmp_path, "decode")
     hw = _hardware(count=8, shape=(16, 16))

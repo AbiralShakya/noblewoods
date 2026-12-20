@@ -1,4 +1,4 @@
-"""noblewoods.derivations.memory_depth: hand cases, identities with the code it draws on, and doc/JSON agreement."""
+"""vlsr.derivations.memory_depth: hand cases, identities with the code it draws on, and doc/JSON agreement."""
 import copy
 import hashlib
 import json
@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from noblewoods.derivations import memory_depth as md
-from noblewoods.derivations import memory_spice_receipts as receipts
+from vlsr.derivations import memory_depth as md
+from vlsr.derivations import memory_spice_receipts as receipts
 
 
 
@@ -69,7 +69,7 @@ def test_htree_levels_match_the_closed_form(L):
 
 
 def test_htree_one_region_is_the_tile_preset(data):
-    from noblewoods.presets import tile_derivations as td
+    from vlsr.presets import tile_derivations as td
 
     r1 = data["htree"]["regions"][0]
     assert r1["regions"] == 1
@@ -249,7 +249,7 @@ def test_spice_runs_record_their_bench(data):
 def test_figures_match_json(data, tmp_path):
     import matplotlib
     import matplotlib.pyplot as plt
-    from noblewoods.derivations.memory_figures import FIG_DIR, write_figures
+    from vlsr.derivations.memory_figures import FIG_DIR, write_figures
 
     matplotlib.use("Agg")
     with matplotlib.rc_context({"axes.titleweight": "bold", "figure.dpi": 160, "savefig.dpi": 160}):

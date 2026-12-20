@@ -3,7 +3,7 @@ pools:
   prompt:
     package: serving_interposer
     hardware: &module
-      format: noblewoods.fabric/1
+      format: vlsr.fabric/1
       name: bonded_carrier_hbm
       classification: exploratory
       source: Hypothetical 45 nm compute die hybrid-bonded to an active SRAM and HBM controller carrier.

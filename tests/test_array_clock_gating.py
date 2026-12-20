@@ -1,6 +1,6 @@
-"""Unit tests of opt-in array clock gating (noblewoods.array_clock_gating)."""
+"""Unit tests of opt-in array clock gating (vlsr.array_clock_gating)."""
 import pytest
-from noblewoods.array_clock_gating import apply, gated_clock_energy, parse
+from vlsr.array_clock_gating import apply, gated_clock_energy, parse
 
 CFG = dict(granularity="pe", gateable_fraction=0.9, enabled_fj_per_cycle=1124.7, gated_fj_per_cycle=132.5,
            gates=1000, area_um2_per_gate=4.0, source="ngspice CLKGATETST_X1 + 98 DFF_X1")

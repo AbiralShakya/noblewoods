@@ -3,7 +3,7 @@
 from dataclasses import dataclass, replace
 from collections import Counter
 
-from noblewoods.ir import Access, Tensor, VectorAccess
+from vlsr.ir import Access, Tensor, VectorAccess
 from workloads.expert_routing import FIELD, Law
 from workloads.builders import _Builder, _Ctx, _WInfo, _act, _fb, _tanh, _v, _vadd
 from workloads.hf import MLPSpec

@@ -1,5 +1,5 @@
 {
-  "schema": "noblewoods.process.evidence/1",
+  "schema": "vlsr.process.evidence/1",
   "node": "asap7",
   "openroad_platform": "asap7",
   "components": {

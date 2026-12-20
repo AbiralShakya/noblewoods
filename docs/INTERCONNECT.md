@@ -1,6 +1,6 @@
 # Interconnect circuits in depth: from one wire to a SerDes
 
-> Every number, table and figure on this page is produced by `python -m noblewoods.derivations.interconnect all` (studies, ngspice checks, figures, this file) from the repository's 45 nm technology (FreePDK45 VTL devices, NanGate45 metal, 1.1 V; `silicon/presets/45nm_freepdk45_vtl.yaml`). Data: `data/derivations/interconnect.json`, `data/derivations/interconnect_spice.json`. Code: `silicon/links.py` (every link), `silicon/serdes.py` (the SerDes transceiver), `noblewoods/derivations/interconnect*.py` (study, benches, figures, text).
+> Every number, table and figure on this page is produced by `python -m vlsr.derivations.interconnect all` (studies, ngspice checks, figures, this file) from the repository's 45 nm technology (FreePDK45 VTL devices, NanGate45 metal, 1.1 V; `silicon/presets/45nm_freepdk45_vtl.yaml`). Data: `data/derivations/interconnect.json`, `data/derivations/interconnect_spice.json`. Code: `silicon/links.py` (every link), `silicon/serdes.py` (the SerDes transceiver), `vlsr/derivations/interconnect*.py` (study, benches, figures, text).
 
 ## The short version
 
@@ -17,7 +17,7 @@ Every link here is a driver charging a capacitance through a resistance, and a r
 $$E_\text{bit} = \underbrace{E_\text{fixed}}_{\text{clocks, every bit}} + a \cdot \underbrace{\tfrac12 C_\text{switched} V^2}_{E_\text{toggle}},$$
 which is exactly the contract every link model in this repository returns (`fixed_pj_per_bit + activity × switching_pj_per_toggle`; leakage is charged per lane over time, separately). Random data has $a = 1/2$; real data does not (section 7).
 
-How fast the lane runs is the other half. A driver of resistance $R$ into a lumped $C$ crosses $V/2$ after $\ln 2 \cdot RC$; for a distributed line the Elmore delay $\tau = \sum_i R_i C_{\text{down},i}$ plays the same role. Every number below comes from these two ideas, with the devices' $R$ and $C$ measured on the tech's own card (`silicon/presets/45nm_freepdk45_vtl.calibration.yaml`) and the wire, bond and bump $C$ from field solutions (`noblewoods.backends.fastercap`).
+How fast the lane runs is the other half. A driver of resistance $R$ into a lumped $C$ crosses $V/2$ after $\ln 2 \cdot RC$; for a distributed line the Elmore delay $\tau = \sum_i R_i C_{\text{down},i}$ plays the same role. Every number below comes from these two ideas, with the devices' $R$ and $C$ measured on the tech's own card (`silicon/presets/45nm_freepdk45_vtl.calibration.yaml`) and the wire, bond and bump $C$ from field solutions (`vlsr.backends.fastercap`).
 
 **One sizing objective for every option.** Each design below is the *minimum-energy* design that still closes timing at its clock (`sizing: meet_clock`; 1.8 GHz unless stated). Comparing a delay-optimal 2D repeater chain against an energy-optimal 3D link would inflate the 2D energy; the same objective everywhere avoids that.
 
@@ -332,7 +332,7 @@ Simulator: ngspice-42, the same device cards. No model parameter is fitted to an
 | 1,111 | 4 | 461.30 | 0.70490 |
 | 556 | 8 | 460.77 | 0.70530 |
 
-**SerDes eye.** Bench (`noblewoods/derivations/interconnect_spice.py`): stimulus PRBS7 (x⁷+x⁶+1) at the lane rate through the design's own source, taper and driver into the interposer ladder (8 π-sections per distributed element) and the StrongARM input capacitance; window: bits 30–157 (the first 30 let the pattern reach steady state); strobe: every UI at a phase swept over two UIs, eye = min(v | 1) − max(v | 0) at the best phase. Model: the linear network with the driver as $R_\text{eff}/k$ (design) or $R_\text{on}/k$ (bound); $R_\text{eff}$ = 1,726 Ω, $R_\text{on}$ = 570 Ω for the unit inverter (DC operating point, 10 mV across the device).
+**SerDes eye.** Bench (`vlsr/derivations/interconnect_spice.py`): stimulus PRBS7 (x⁷+x⁶+1) at the lane rate through the design's own source, taper and driver into the interposer ladder (8 π-sections per distributed element) and the StrongARM input capacitance; window: bits 30–157 (the first 30 let the pattern reach steady state); strobe: every UI at a phase swept over two UIs, eye = min(v | 1) − max(v | 0) at the best phase. Model: the linear network with the driver as $R_\text{eff}/k$ (design) or $R_\text{on}/k$ (bound); $R_\text{eff}$ = 1,726 Ω, $R_\text{on}$ = 570 Ω for the unit inverter (DC operating point, 10 mV across the device).
 
 | interposer | Gb/s | k | eye, model R_eff (mV) | eye, ngspice (mV) | eye, model R_on (mV) | CV²/2 per toggle (pJ) | ngspice per toggle (pJ) |
 |---|---|---|---|---|---|---|---|

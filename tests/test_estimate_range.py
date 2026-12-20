@@ -5,15 +5,15 @@ from pathlib import Path
 
 import pytest
 
-from noblewoods import cli
-from noblewoods.design import evaluate_config
-from noblewoods.fixed_plan import capture_plan
-from noblewoods.mappers.base import EvaluationError, LevelTraffic, link_path, reservation_bytes
-from noblewoods.memory_completion import BeatStage, MemoryPath, completion, memory_paths, path_timing
-from noblewoods.range_credits import CreditPath, resolve_windows
-from noblewoods.range_inputs import range_options
-from noblewoods.range_transport import message_leg
-from noblewoods.run import load_hw
+from vlsr import cli
+from vlsr.design import evaluate_config
+from vlsr.fixed_plan import capture_plan
+from vlsr.mappers.base import EvaluationError, LevelTraffic, link_path, reservation_bytes
+from vlsr.memory_completion import BeatStage, MemoryPath, completion, memory_paths, path_timing
+from vlsr.range_credits import CreditPath, resolve_windows
+from vlsr.range_inputs import range_options
+from vlsr.range_transport import message_leg
+from vlsr.run import load_hw
 from test_evaluate_helpers import gemm, toy_hw, wl_of
 from test_serving_invariants import model
 
@@ -121,7 +121,7 @@ def test_one_credit_unloaded_first_response_and_mixed_dq_at_operating_clock():
             assert events[1]["tier_service_complete_not_before_s"] == pytest.approx(40 * NS, abs=1e-18)
             assert completion((read, write), memory=.5, materialized=True, serial=True)[0] == pytest.approx(
                 380 * NS, abs=1e-18)
-            from noblewoods.fixed_plan import ReplayUnavailable
+            from vlsr.fixed_plan import ReplayUnavailable
 
             with pytest.raises(ReplayUnavailable, match="mixed read/write DQ needs the command order"):
                 completion((read, write))
@@ -256,7 +256,7 @@ def test_console_uses_exported_points_and_exclusions(capsys, tmp_path):
 
 @pytest.mark.parametrize("name", ["causal_attention", "sram_mesh_decode"])
 def test_cached_timing_matches_rebuilt_paths(monkeypatch, name):
-    import noblewoods.fixed_plan as fixed_plan
+    import vlsr.fixed_plan as fixed_plan
 
     example = EXAMPLES / f"design/{name}.yaml"
     fast = evaluate_config(example)["estimate_range"]
@@ -292,9 +292,9 @@ def test_policy_can_reverse_a_positive_causal_increment():
     assert optimistic.clock_limited_by and not realistic.clock_limited_by
     assert fixed.step_time_s > optimistic.step_time_s > realistic.step_time_s
 
-    from noblewoods.estimate_range import capture_estimate, estimate_range
-    from noblewoods.evaluate import evaluate
-    from noblewoods.fixed_plan import product_hardware
+    from vlsr.estimate_range import capture_estimate, estimate_range
+    from vlsr.evaluate import evaluate
+    from vlsr.fixed_plan import product_hardware
 
     def price(_cfg, _root, _detail):
         fitted = product_hardware(None, lambda: replace(hw, meta={**hw.meta, "fabric": {}}))
@@ -360,7 +360,7 @@ def test_console_infeasible_scenario_keeps_optimistic_metrics(capsys, tmp_path):
 
 
 def test_board_network_names_the_uncharacterized_endpoint():
-    from noblewoods.design import _read_design
+    from vlsr.design import _read_design
 
     path = Path(__file__).parent / "fixtures/board_endpoint_range.yaml"
     data, _ = _read_design(path)
@@ -433,7 +433,7 @@ def test_controller_credit_releases_before_downstream_consumer():
 
 
 def test_asserted_credit_limit_is_reserved_and_charged_at_reuse():
-    from noblewoods.design import _hardware, _load_design_hardware
+    from vlsr.design import _hardware, _load_design_hardware
 
     config = _hardware("fabric_hbm", Path.cwd())
     path = "memory.hbm.read_window.slots"
@@ -567,7 +567,7 @@ def test_wafer_reprices_directed_router_hops(model):
 def test_speculative_wire_counts_each_direction_once_per_expected_round(model):
     from io import StringIO
 
-    from noblewoods.range_output import print_estimate_range
+    from vlsr.range_output import print_estimate_range
     from test_serving_invariants import hardware, link, stage
 
     start = term("serving_completion", "pair", 30)
@@ -598,7 +598,7 @@ def test_speculative_wire_counts_each_direction_once_per_expected_round(model):
 
 
 def test_overlap_credit_join_with_an_independent_output_cannot_hide_a_shared_dq_conflict():
-    from noblewoods.fixed_plan import ReplayUnavailable
+    from vlsr.fixed_plan import ReplayUnavailable
 
     def read(beats):
         return MemoryPath("dram", "read", (BeatStage("request", 5 * NS, 0, 0, before_payload=True),
@@ -627,8 +627,8 @@ def test_exclusion_typo_is_never_treated_as_a_valid_cost(id_):
 def test_throttled_serving_copy_requires_its_own_operating_clock():
     from types import SimpleNamespace
 
-    from noblewoods.fixed_plan import ReplayUnavailable
-    from noblewoods.range_transport import require_copy_clock
+    from vlsr.fixed_plan import ReplayUnavailable
+    from vlsr.range_transport import require_copy_clock
 
     base = MemoryPath("tier", "read", (BeatStage("memory", 0, NS, NS),), frozenset())
     changed = replace(base, stages=(*base.stages, BeatStage("extension", NS, 0, 0, range_cost="port")))
@@ -640,8 +640,8 @@ def test_throttled_serving_copy_requires_its_own_operating_clock():
 
 
 def test_fifo_phase_and_declared_controller_charge_only_unpriced_cycles():
-    from noblewoods.memory_completion import _controller
-    from noblewoods.range_defaults import hardware_terms, nominal_hardware
+    from vlsr.memory_completion import _controller
+    from vlsr.range_defaults import hardware_terms, nominal_hardware
 
     hw = nominal_hardware(load_hw("fabric_hbm", patch={"clock_domains": {"mode": "shared"}}))
     level = next(level for level in hw.memory if level.dram_timing)
@@ -664,7 +664,7 @@ def test_fifo_phase_and_declared_controller_charge_only_unpriced_cycles():
         # The native command launch can absorb the added FIFO phase at its edge.
         expected = .5 * NS / (1 if direction == "response" else 2)
         if direction == "request":
-            from noblewoods.memory_interface import device_edge_ns
+            from vlsr.memory_interface import device_edge_ns
 
             launch = (pipeline["clock_crossing"]["receiving_cycles"] + pipeline["request_cycles"]) / 2
             expected = (device_edge_ns(launch + .25, .5) - device_edge_ns(launch, .5) + .5) * NS
@@ -677,7 +677,7 @@ def test_refresh_closed_forms_match_random_phase_simulation(domains, credit):
     from random import Random
     from statistics import mean
 
-    from noblewoods.range_refresh import residual_mean
+    from vlsr.range_refresh import residual_mean
 
     rng = Random(273)
     samples = 30_000
@@ -690,8 +690,8 @@ def test_refresh_closed_forms_match_random_phase_simulation(domains, credit):
 
 
 def test_refresh_wait_reuses_occupied_allowance_and_respects_step_budget():
-    from noblewoods.memory_completion import _bank_start, _drain_at_charged_rate
-    from noblewoods.range_refresh import entry_delay, refresh_horizons
+    from vlsr.memory_completion import _bank_start, _drain_at_charged_rate
+    from vlsr.range_refresh import entry_delay, refresh_horizons
 
     hw = load_hw("fabric_hbm")
     level = next(level for level in hw.memory if level.dram_timing)
@@ -735,7 +735,7 @@ def test_refresh_wait_reuses_occupied_allowance_and_respects_step_budget():
 
 
 def test_refresh_mode_selects_device_duration_and_target_revisit_interval():
-    from noblewoods.range_refresh import refresh_period
+    from vlsr.range_refresh import refresh_period
 
     timing = {"tREFI": 3900, "tREFI_bank_command": 3900 / 16, "tRFC_bank": 200, "tRFC_all": 410}
     record = {"timings_ns": timing, "refresh_rate_multiplier": 2, "refresh_mode": "all_bank"}
@@ -744,8 +744,8 @@ def test_refresh_mode_selects_device_duration_and_target_revisit_interval():
 
 
 def test_mixed_dq_read_tail_uses_only_its_directional_refresh_credit():
-    from noblewoods.memory_completion import _drain_at_charged_rate
-    from noblewoods.range_refresh import RefreshEntry
+    from vlsr.memory_completion import _drain_at_charged_rate
+    from vlsr.range_refresh import RefreshEntry
 
     array = BeatStage("read data", 10 * NS, 5 * NS, 5 * NS, resource="memory:dram", native_stream_s=5 * NS)
     stages = _drain_at_charged_rate((array,), {"memory:dram": 10 * NS})
@@ -761,7 +761,7 @@ def test_mixed_dq_read_tail_uses_only_its_directional_refresh_credit():
 
 
 def test_initial_bank_state_is_single_in_mixed_dq_and_absent_from_credit_reuse():
-    from noblewoods.range_refresh import refresh_horizons
+    from vlsr.range_refresh import refresh_horizons
 
     hw = load_hw("fabric_hbm")
     level = next(level for level in hw.memory if level.dram_timing)
@@ -780,9 +780,9 @@ def test_initial_bank_state_is_single_in_mixed_dq_and_absent_from_credit_reuse()
 
 
 def test_native_wave_edges_share_the_aggregate_refresh_budget():
-    from noblewoods.mapped_timing import boundary_timing, compile_boundaries
-    from noblewoods.mappers.base import Panel, TilePlan
-    from noblewoods.range_refresh import refresh_horizons
+    from vlsr.mapped_timing import boundary_timing, compile_boundaries
+    from vlsr.mappers.base import Panel, TilePlan
+    from vlsr.range_refresh import refresh_horizons
 
     hw = load_hw("fabric_hbm")
     tier = next(level.name for level in hw.memory if level.dram_timing)
@@ -809,8 +809,8 @@ def test_native_wave_edges_share_the_aggregate_refresh_budget():
 
 @pytest.mark.parametrize("payload_ns,extra_ns", [(0, 1), (11, 0), (12, 0), (100, 0)])
 def test_write_refresh_credit_cannot_shorten_a_late_payload(payload_ns, extra_ns):
-    from noblewoods.memory_completion import _drain_at_charged_rate
-    from noblewoods.range_refresh import RefreshEntry
+    from vlsr.memory_completion import _drain_at_charged_rate
+    from vlsr.range_refresh import RefreshEntry
 
     array = BeatStage("write data", 10 * NS, 5 * NS, 5 * NS, resource="memory:dram",
                       command_can_precede_payload=True, service_overlap_s=5 * NS, native_stream_s=5 * NS)
@@ -829,7 +829,7 @@ def test_write_refresh_credit_cannot_shorten_a_late_payload(payload_ns, extra_ns
 
 
 def test_idle_endpoint_subtracts_the_known_slice_and_leaves_fifo_and_state_separate():
-    from noblewoods.memory_completion import _idle_endpoint
+    from vlsr.memory_completion import _idle_endpoint
 
     stages = (
         BeatStage("h request clock crossing", 3 * NS, 0, 0, in_idle_slice=False),
@@ -846,7 +846,7 @@ def test_idle_endpoint_subtracts_the_known_slice_and_leaves_fifo_and_state_separ
 
 
 def test_registered_issue_prices_one_dependent_kernel_without_repricing_compute():
-    from noblewoods.evaluate import _Kernel, _kernel_terms
+    from vlsr.evaluate import _Kernel, _kernel_terms
 
     hw = toy_hw()
     unit = hw.compute[0]
@@ -866,7 +866,7 @@ def test_registered_issue_prices_one_dependent_kernel_without_repricing_compute(
 
 @pytest.mark.parametrize("hardware", ["fabric_sram_mesh", "fabric_hbm"])
 def test_cached_memory_replay_matches_full_path_rebuild(monkeypatch, hardware):
-    import noblewoods.fixed_plan as fixed_plan
+    import vlsr.fixed_plan as fixed_plan
 
     cfg = config(estimate_range=True)
     cfg["hardware"] = hardware
@@ -877,7 +877,7 @@ def test_cached_memory_replay_matches_full_path_rebuild(monkeypatch, hardware):
 
 
 def test_unexhausted_or_pin_rate_credit_never_binds_mixed_service():
-    from noblewoods.range_credits import credit_completion
+    from vlsr.range_credits import credit_completion
 
     def unloaded(*args):
         return 0, 100 * NS
@@ -1050,7 +1050,7 @@ def test_generic_board_lanes_have_uncharacterized_endpoints(model, rate):
 
 @pytest.mark.usefixtures("isolated_thermal")
 def test_board_wire_keeps_the_endpoint_budget_without_a_timing_pipeline(model):
-    from noblewoods.fabric import catalog
+    from vlsr.fabric import catalog
 
     data = handoff_graph(model, [], length=150)
     [link] = data["links"].values()
@@ -1073,7 +1073,7 @@ def test_board_wire_keeps_the_endpoint_budget_without_a_timing_pipeline(model):
 
 @pytest.mark.usefixtures("isolated_thermal")
 def test_kr4_serving_reserves_the_gap_after_final_frame_without_delaying_arrival(model):
-    from noblewoods.ethernet import serialization_seconds
+    from vlsr.ethernet import serialization_seconds
 
     data = handoff_graph(model, [], length=150)
     data["links"]["uplink"].update(attachment="scaleup_board", lane_gbps=100)
@@ -1107,8 +1107,8 @@ def test_removed_board_vendor_modes_cannot_bind(model, rate):
 
 
 def test_range_catalog_sources_and_scope_cover_the_compiled_terms():
-    from noblewoods.design import _hardware, _load_design_hardware
-    from noblewoods.range_defaults import hardware_terms, nominal_hardware
+    from vlsr.design import _hardware, _load_design_hardware
+    from vlsr.range_defaults import hardware_terms, nominal_hardware
 
     matched = {"extends": "fabric_hbm", "clock_domains": {"mode": "shared"},
                "tiers": [{"name": "hbm", "technology": "hbm3_8high"}]}
@@ -1360,7 +1360,7 @@ def test_declared_bank_state_owns_exactly_one_entry_path(tmp_path, state, direct
     timing = device["timings_ns"]
     assert op["terms_s"]["memory:hbm"] > 0
     if direction == "read":
-        from noblewoods.memory_interface import device_edge_ns
+        from vlsr.memory_interface import device_edge_ns
 
         controller = result["hardware"]["memory"]["hbm"]["controller_pipeline"]
         ck_ns = 1 / core["clock_ghz"]
@@ -1405,7 +1405,7 @@ def test_refresh_multiplier_provenance_and_monotonic_range(tmp_path, capsys):
 
 
 def test_inspect_and_evaluate_use_same_fifo_and_window(tmp_path):
-    from noblewoods.design import inspect_config
+    from vlsr.design import inspect_config
 
     data = one_dram_access(tmp_path)
     data["hardware"] = {"extends": "fabric_hbm_hybrid_cache", "clock_domains": {"mode": "shared"}}
@@ -1419,7 +1419,7 @@ def test_inspect_and_evaluate_use_same_fifo_and_window(tmp_path):
 def test_hbm_controller_clock_agrees_in_inspection_completion_and_console(tmp_path, capsys):
     import json
 
-    from noblewoods.design import inspect_config
+    from vlsr.design import inspect_config
 
     config = one_dram_access(tmp_path)
     config["hardware"]["clock_domains"] = {"domains": {
@@ -1445,7 +1445,7 @@ def test_hbm_controller_clock_agrees_in_inspection_completion_and_console(tmp_pa
 
 
 def test_hbm3_refresh_requires_matching_organization():
-    from noblewoods.range_defaults import standard_dram
+    from vlsr.range_defaults import standard_dram
 
     hw = load_hw("fabric_hbm")
     level = next(tier for tier in hw.memory if tier.dram_timing)
@@ -1461,7 +1461,7 @@ def test_hbm3_refresh_requires_matching_organization():
 
 
 def test_lpddr5_refresh_requires_matching_device_density():
-    from noblewoods.range_defaults import standard_dram
+    from vlsr.range_defaults import standard_dram
 
     hw = load_hw("fabric_edge")
     level = next(tier for tier in hw.memory if tier.dram_timing)
@@ -1479,7 +1479,7 @@ def test_declared_fifo_preserves_user_timing_even_with_the_same_topology_source(
     default = evaluate_config(data)["hardware"]["memory"]["hbm"]["controller_pipeline"]
     crossing = default["clock_crossing"]
     crossing["receiving_cycles"] = 2
-    from noblewoods.fabric_path_timing import timing_profiles
+    from vlsr.fabric_path_timing import timing_profiles
 
     crossing["source"] = timing_profiles()["clock_crossing"]["source"]
     del data["hardware"]["clock_domains"]
@@ -1515,7 +1515,7 @@ def test_fifo_assertion_replaces_the_nominal_phase_and_attribution(tmp_path, sta
 
 
 def test_capture_keeps_a_changed_low_point_when_high_is_covered(tmp_path, monkeypatch):
-    from noblewoods.range_resolve import ResolvedTerm
+    from vlsr.range_resolve import ResolvedTerm
 
     data = one_dram_access(tmp_path)
     data["options"]["estimate_range"] = {"terms": [
@@ -1540,7 +1540,7 @@ def test_reference_readme_lists_numeric_named_ranges_for_every_example():
     import importlib.util
     import re
 
-    from noblewoods.spec import load_yaml
+    from vlsr.spec import load_yaml
 
     root = EXAMPLES.parent
     spec = importlib.util.spec_from_file_location("readme_ranges", root / "tools" / "readme_ranges.py")

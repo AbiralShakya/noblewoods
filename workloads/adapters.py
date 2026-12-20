@@ -1,4 +1,4 @@
-"""Graph and table frontends that produce a :class:`noblewoods.ir.Workload`.
+"""Graph and table frontends that produce a :class:`vlsr.ir.Workload`.
 
 ``from_torch_export(exported_program, scenario)``
     Walks the ATen graph of a ``torch.export.ExportedProgram``. Weights are identified from the
@@ -28,7 +28,7 @@ import warnings
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple, Union
 
-from noblewoods.ir import FORMAT_BITS, Access, Op, Scenario, Tensor, Workload, ordered_spans
+from vlsr.ir import FORMAT_BITS, Access, Op, Scenario, Tensor, Workload, ordered_spans
 
 __all__ = ["from_torch_export", "from_op_table", "OP_TABLE_SCHEMA_DOC"]
 
@@ -37,7 +37,7 @@ __all__ = ["from_torch_export", "from_op_table", "OP_TABLE_SCHEMA_DOC"]
 # torch.export
 # --------------------------------------------------------------------------------------
 
-# torch dtype name -> IR format (bits per element in noblewoods.ir.FORMAT_BITS)
+# torch dtype name -> IR format (bits per element in vlsr.ir.FORMAT_BITS)
 _DTYPE_FMT = {
     "float32": "fp32", "float": "fp32", "bfloat16": "bf16", "float16": "fp16", "half": "fp16",
     "float8_e4m3fn": "fp8_e4m3", "float8_e5m2": "fp8_e5m2", "int8": "int8", "uint8": "int8",
@@ -687,10 +687,10 @@ def from_torch_export(
 # --------------------------------------------------------------------------------------
 
 OP_TABLE_SCHEMA_DOC = """
-noblewoods operator table, schema "noblewoods.op_table/v1" (JSON object):
+vlsr operator table, schema "vlsr.op_table/v1" (JSON object):
 
 {
-  "schema": "noblewoods.op_table/v1",          required
+  "schema": "vlsr.op_table/v1",          required
   "name": "my-model",                           required
   "phase": "decode",                            required: prefill | decode | train | train_fwd | train_bwd | optimizer
   "batch": 1, "seq_len": 4096,                  required: the step this table describes
@@ -701,7 +701,7 @@ noblewoods operator table, schema "noblewoods.op_table/v1" (JSON object):
       "cls": "weight",                          required: weight | embedding_table | kv_cache | recurrent_state |
                                                           activation | gradient | optimizer_state | master_weight
       "bytes": 1.4e9,                           required, >= 0: resident size
-      "fmt": "nvfp4",                           required: a key of noblewoods.ir.FORMAT_BITS
+      "fmt": "nvfp4",                           required: a key of vlsr.ir.FORMAT_BITS
       "shared_across_batch": true,              optional (default: true for weight/embedding_table, else false)
       "transient": false                        optional (default false)
     }, ...
@@ -716,10 +716,10 @@ noblewoods operator table, schema "noblewoods.op_table/v1" (JSON object):
       "accesses": [{"tensor": "w_qkv", "read_bytes": 1.4e9, "write_bytes": 0}],   optional; tensors must exist;
                                                 an access may add "operand_bytes": the operand bytes the op consumes
                                                 when another op (a gather) moved them and holds that traffic
-                                                (noblewoods.ir.Access.operand_bytes; default: read_bytes)
+                                                (vlsr.ir.Access.operand_bytes; default: read_bytes)
       "m": 1, "n": 4096, "k": 2048, "count": 1, matmul: m, n, k required (> 0); count optional (default 1)
       "layer": 0,                               optional
-      "vector_ops": {"exp": 1e6},               vector ops: optional; classes of noblewoods.ir.VectorClass
+      "vector_ops": {"exp": 1e6},               vector ops: optional; classes of vlsr.ir.VectorClass
       "gather_rows": 16, "gather_row_bytes": 256,  gather: required
       "fusion_group": "block",                  optional group identifier
       "fusion_kind": "attention",               matched against hardware fusion.patterns; all group members agree
@@ -730,7 +730,7 @@ noblewoods operator table, schema "noblewoods.op_table/v1" (JSON object):
       "deps": ["L0.norm"],                      optional; names of earlier ops
       "collective": "all_reduce",               collective: required (all_reduce | all_gather | reduce_scatter |
       "collective_bytes": 8192                                          all_to_all | p2p) and the per-participant
-                                                buffer in nccl-tests' convention (noblewoods.ir.Op.collective_bytes):
+                                                buffer in nccl-tests' convention (vlsr.ir.Op.collective_bytes):
                                                 all_reduce: the buffer; all_gather: the gathered OUTPUT;
                                                 reduce_scatter: the INPUT; all_to_all: the send buffer; p2p: the message
     }, ...
@@ -782,7 +782,7 @@ def from_op_table(source: Union[str, Path, Mapping[str, Any]], scenario: Scenari
     for k in ("schema", "name", "phase", "batch", "seq_len", "tokens_per_step", "source", "tensors", "ops"):
         if k not in raw:
             raise OpTableError(f"table: missing required key {k!r}")
-    if raw["schema"] != "noblewoods.op_table/v1":
+    if raw["schema"] != "vlsr.op_table/v1":
         raise OpTableError(f"table: unsupported schema {raw['schema']!r}")
     if raw["phase"] not in _PHASES:
         raise OpTableError(f"table: phase {raw['phase']!r} not in {sorted(_PHASES)}")

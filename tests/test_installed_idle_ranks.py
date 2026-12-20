@@ -5,18 +5,18 @@ import pytest
 from conftest import SYNTHETIC_LINK_STANDBY_W_PER_LANE
 from priced_inputs import priced
 
-from noblewoods import backends
-from noblewoods.design import evaluate_config
-from noblewoods.spec import load_yaml
+from vlsr import backends
+from vlsr.design import evaluate_config
+from vlsr.spec import load_yaml
 
 CAUSAL_ATTENTION = Path(__file__).resolve().parents[1] / "examples/design/causal_attention.yaml"
 
 
 def _evaluate(monkeypatch, default_model, hotspot=None):
     monkeypatch.setattr(backends, "DEFAULT_THERMAL_MODEL", default_model)
-    monkeypatch.setenv("NOBLEWOODS_DEFAULT_THERMAL_MODEL", default_model or "none")
+    monkeypatch.setenv("VLSR_DEFAULT_THERMAL_MODEL", default_model or "none")
     if hotspot is not None:
-        monkeypatch.setenv("NOBLEWOODS_HOTSPOT", hotspot)
+        monkeypatch.setenv("VLSR_HOTSPOT", hotspot)
     config = load_yaml(CAUSAL_ATTENTION)
     config["workload"]["model"] = str(CAUSAL_ATTENTION.with_suffix(".json"))
     # The shipped preset leaves HBM array energy and 40GBASE-KR4 installed port idle unresolved.

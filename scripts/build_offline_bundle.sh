@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Build an offline installation bundle of Noble Woods on a networked machine.
+# Build an offline installation bundle of VLSR on a networked machine.
 #
 #   scripts/build_offline_bundle.sh [--python PYTHON] [--output DIR] [--build-constraint FILE]
 #
 # The bundle targets the Python version, operating system and architecture of
 # PYTHON (default python3); build it with the same Python version as the
 # offline machine. It needs pip and Git. The result is one archive,
-# DIR/noblewoods-VERSION-offline-PYTAG-PLATFORM.tar (DIR defaults to dist),
+# DIR/vlsr-VERSION-offline-PYTAG-PLATFORM.tar (DIR defaults to dist),
 # with a .sha256 file beside it. Install it with install_offline.sh.
 set -euo pipefail
 

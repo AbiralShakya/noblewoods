@@ -2,7 +2,7 @@
 
 import json
 
-from noblewoods.cli import main
+from vlsr.cli import main
 
 
 def test_a100_exact_device_evidence(tmp_path, capsys):

@@ -1,11 +1,11 @@
-"""noblewoods.derivations.link_activity: toggle statistics, stream orders, and the published JSON."""
+"""vlsr.derivations.link_activity: toggle statistics, stream orders, and the published JSON."""
 
 import json
 
 import numpy as np
 import pytest
 
-from noblewoods.derivations import link_activity as la
+from vlsr.derivations import link_activity as la
 
 
 def test_constant_stream_never_toggles():
@@ -67,7 +67,7 @@ def test_bus_invert_never_exceeds_half_per_word():
 
 
 def test_activity_map_uses_class_and_format():
-    from noblewoods.ir import Access, Op, Tensor, Workload
+    from vlsr.ir import Access, Op, Tensor, Workload
 
     t_w = Tensor("L0.attn.q_proj", "weight", 100.0, "int8")
     t_kv = Tensor("L0.kv", "kv_cache", 100.0, "bf16", shared_across_batch=False)

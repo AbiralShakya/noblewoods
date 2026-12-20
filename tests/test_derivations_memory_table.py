@@ -9,9 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from noblewoods.cli import main
-from noblewoods.derivations import memory_table as mt
-from noblewoods.ir import FORMAT_BITS
+from vlsr.cli import main
+from vlsr.derivations import memory_table as mt
+from vlsr.ir import FORMAT_BITS
 
 REPO = Path(__file__).resolve().parents[1]
 HBM = str(REPO / "examples/design/hbm_decode.yaml")
@@ -110,7 +110,7 @@ def test_shared_clock_sram_streams_at_the_array_rate(hbm, hbm_shared):
 
 @pytest.mark.parametrize("preset,tier", [("fabric_hbm", "hbm"), ("fabric_direct_dram", "dram")])
 def test_fifo_stream_reports_the_link_that_limits_dram_delivery(preset, tier):
-    from noblewoods.run import load_hw
+    from vlsr.run import load_hw
 
     hw = load_hw(preset)
     level = next(level for level in hw.memory if level.name == tier)
@@ -128,7 +128,7 @@ def test_fifo_stream_reports_the_link_that_limits_dram_delivery(preset, tier):
 
 
 def test_equal_rate_bindings_name_the_payload_bus_and_list_the_tie():
-    from noblewoods.run import load_hw
+    from vlsr.run import load_hw
 
     # Gaudi 3 HBM2E: two command bytes per 32-byte burst at 230.4 GB/s equal the 3.6864 TB/s DQ supply.
     table = mt.hardware_table(load_hw("intel_gaudi3"))
@@ -147,7 +147,7 @@ def test_equal_rate_bindings_name_the_payload_bus_and_list_the_tie():
 
 
 def test_estimated_route_energy_is_labelled_in_the_table():
-    from noblewoods.run import load_hw
+    from vlsr.run import load_hw
 
     hw = load_hw("intel_gaudi3")
     # Stack (4.3, base die included), host PHY and channel (1.07), two command bytes per 32-byte burst on
@@ -190,7 +190,7 @@ def test_estimated_route_energy_is_labelled_in_the_table():
     ("nvidia_a100_sxm4_80gb", "hbm", "hbm_column_ca", 1.07, 4),
 ])
 def test_command_link_energy_is_charged_per_access(preset, tier, ca, pj_per_bit, command_bytes):
-    from noblewoods.run import load_hw
+    from vlsr.run import load_hw
 
     # Each 64-byte access sends its stated column command bytes over the CA pins.
     for direction in ("read", "write"):
@@ -204,7 +204,7 @@ def test_command_link_energy_is_charged_per_access(preset, tier, ca, pj_per_bit,
 
 
 def test_asserted_host_request_packet_prices_its_link_energy():
-    from noblewoods.run import load_hw
+    from vlsr.run import load_hw
 
     field = "memory.hbm3.controller_pipeline.host_request_bytes"
     hw = load_hw("amd_mi300x", overrides={field: 64})
@@ -236,7 +236,7 @@ def _without_host_packet(hw, tier, *, unframed=()):
 
 
 def test_p150_noc_packets_carry_their_headers_in_both_directions():
-    from noblewoods.run import load_hw
+    from vlsr.run import load_hw
 
     row = _row(mt.hardware_table(load_hw("tenstorrent_blackhole_p150")), "gddr6")
     read, write = row["energy"]["read"], row["energy"]["write"]
@@ -263,7 +263,7 @@ def test_p150_noc_packets_carry_their_headers_in_both_directions():
 
 
 def test_unstated_host_packet_leaves_read_energy_and_rate_open():
-    from noblewoods.run import load_hw
+    from vlsr.run import load_hw
 
     field = "memory.gddr6.controller_pipeline.host_request_bytes"
     table = mt.hardware_table(_without_host_packet(load_hw("tenstorrent_blackhole_p150"), "gddr6",
@@ -292,7 +292,7 @@ def test_unstated_host_packet_leaves_read_energy_and_rate_open():
 
 
 def test_zero_energy_host_hop_prices_mi300x_reads_and_leaves_their_rate_open():
-    from noblewoods.run import load_hw
+    from vlsr.run import load_hw
 
     field = "memory.hbm3.controller_pipeline.host_request_bytes"
     hw = _zero_energy_hop(_without_host_packet(load_hw("amd_mi300x"), "hbm3"))
@@ -309,7 +309,7 @@ def test_zero_energy_host_hop_prices_mi300x_reads_and_leaves_their_rate_open():
 
 
 def test_fifo_stream_reports_the_read_credit_window_when_it_limits_delivery():
-    from noblewoods.run import load_hw
+    from vlsr.run import load_hw
 
     hw = load_hw("fabric_hbm")
     original = _row(mt.hardware_table(hw), "hbm")["bandwidth"]["read"]
@@ -350,8 +350,8 @@ def _hbm_with_read_credits(clock_domains, slots):
     {"mode": "independent", "crossing": "four_phase_handshake"},
 ], ids=["shared", "fifo", "handshake"])
 def test_stream_applies_asserted_read_credits_in_each_clock_mode(clocks):
-    from noblewoods.memory_completion import path_timing
-    from noblewoods.range_credits import read_credits
+    from vlsr.memory_completion import path_timing
+    from vlsr.range_credits import read_credits
 
     hw = _hbm_with_read_credits(clocks, slots=1)
     bandwidth = _row(mt.hardware_table(hw), "hbm")["bandwidth"]
@@ -370,8 +370,8 @@ def test_stream_applies_asserted_read_credits_in_each_clock_mode(clocks):
 
 @pytest.mark.parametrize("trailing_link", [False, True], ids=["one-leg", "fast-final-leg"])
 def test_stream_releases_read_credits_before_host_delivery(trailing_link):
-    from noblewoods.mappers.base import LevelTraffic, link_path
-    from noblewoods.memory_completion import memory_paths, path_timing
+    from vlsr.mappers.base import LevelTraffic, link_path
+    from vlsr.memory_completion import memory_paths, path_timing
 
     hw = _hbm_with_read_credits({"mode": "shared"}, slots=2)
     level = next(level for level in hw.memory if level.name == "hbm")
@@ -405,9 +405,9 @@ def test_stream_releases_read_credits_before_host_delivery(trailing_link):
 
 
 def test_stream_exposes_credit_wait_at_the_consumer_fifo():
-    from noblewoods.clock_domains import bridge_component
-    from noblewoods.memory_completion import path_timing
-    from noblewoods.range_credits import read_credits
+    from vlsr.clock_domains import bridge_component
+    from vlsr.memory_completion import path_timing
+    from vlsr.range_credits import read_credits
 
     hw = _hbm_with_read_credits({"mode": "independent"}, slots=2)
     pair = ("compute:mxu", "link:logic_controller_to_bank")
@@ -429,7 +429,7 @@ def test_stream_exposes_credit_wait_at_the_consumer_fifo():
 
 
 def test_stream_overlaps_descriptor_service_with_asserted_credit_reuse():
-    from noblewoods.clock_domains import DESCRIPTOR, bridge_component
+    from vlsr.clock_domains import DESCRIPTOR, bridge_component
 
     hw = _hbm_with_read_credits({"mode": "independent"}, slots=1)
     bridges = hw.meta["_clock_bridges"]
@@ -462,9 +462,9 @@ def test_stream_overlaps_descriptor_service_with_asserted_credit_reuse():
 
 
 def test_stream_credit_reuse_preserves_descriptor_spacing_in_a_partial_group():
-    from noblewoods.clock_domains import DESCRIPTOR, bridge_component
-    from noblewoods.memory_completion import path_timing
-    from noblewoods.range_credits import read_credits
+    from vlsr.clock_domains import DESCRIPTOR, bridge_component
+    from vlsr.memory_completion import path_timing
+    from vlsr.range_credits import read_credits
 
     hw = _hbm_with_read_credits({"mode": "independent"}, slots=2)
     bridges = hw.meta["_clock_bridges"]
@@ -525,7 +525,7 @@ def test_stream_write_service_is_bounded_by_array_result_egress(request, fixture
 
 
 def test_stream_uses_memory_service_when_result_width_is_unstated():
-    from noblewoods.run import load_hw
+    from vlsr.run import load_hw
 
     rated = load_hw("intel_gaudi3")
     assert next(level for level in rated.memory if level.name == "hbm").stream_efficiency == 1.0
@@ -535,7 +535,7 @@ def test_stream_uses_memory_service_when_result_width_is_unstated():
     unmeasured = _row(mt.hardware_table(unknown), "hbm")["bandwidth"]
     assert unmeasured["installed_bytes_per_s"] == 3.7e12
     assert "stream_efficiency" in unmeasured["write"]["error"]
-    from noblewoods.clock_domains import _consumer_results
+    from vlsr.clock_domains import _consumer_results
 
     hw = load_hw("intel_gaudi3", overrides={"memory.hbm.stream_efficiency": 0.5})
     write = _row(mt.hardware_table(hw), "hbm")["bandwidth"]["write"]
@@ -554,7 +554,7 @@ def test_stream_uses_memory_service_when_result_width_is_unstated():
 
 
 def test_stream_reports_the_descriptor_path_even_when_all_reads_fit_the_window():
-    from noblewoods.clock_domains import DESCRIPTOR
+    from vlsr.clock_domains import DESCRIPTOR
 
     hw = _hbm_with_read_credits({"mode": "independent"}, slots=4)
     bridges = hw.meta["_clock_bridges"]
@@ -585,9 +585,9 @@ def test_stream_reports_the_descriptor_path_even_when_all_reads_fit_the_window()
 
 
 def test_stream_carries_credit_stalls_through_the_return_fifo():
-    from noblewoods.clock_domains import bridge_component
-    from noblewoods.memory_completion import path_timing
-    from noblewoods.range_credits import read_credits
+    from vlsr.clock_domains import bridge_component
+    from vlsr.memory_completion import path_timing
+    from vlsr.range_credits import read_credits
 
     hw = _hbm_with_read_credits({"mode": "independent"}, slots=1)
     bridges = hw.meta["_clock_bridges"]
@@ -608,9 +608,9 @@ def test_stream_carries_credit_stalls_through_the_return_fifo():
 
 
 def test_stream_charges_an_intermediate_credit_stall_with_the_same_final_controller_release():
-    from noblewoods.clock_domains import DESCRIPTOR
-    from noblewoods.memory_completion import path_timing
-    from noblewoods.range_credits import read_credits
+    from vlsr.clock_domains import DESCRIPTOR
+    from vlsr.memory_completion import path_timing
+    from vlsr.range_credits import read_credits
 
     hw = _hbm_with_read_credits({"mode": "independent"}, slots=2)
     bridges = hw.meta["_clock_bridges"]
@@ -650,7 +650,7 @@ def test_hbm_energy_components_are_the_evaluator_charges(hbm_priced):
     activation_per_page = level.activation_energy_pj_per_page / (level.activation_page_bytes * 8)
     assert parts[("memory", "hbm")] == pytest.approx(level.energy_pj_per_bit + activation_per_page)
     attachment = hw.link("hbm_attachment")
-    from noblewoods.evaluate import read_host_share
+    from vlsr.evaluate import read_host_share
 
     host_share = read_host_share(attachment) if level.drives_link else 1
     # The attachment is priced per direction by the clocked burst coupon, not one flat link figure.
@@ -665,10 +665,10 @@ def test_hbm_energy_components_are_the_evaluator_charges(hbm_priced):
 
 
 def test_labelled_parts_match_the_copy_charges(hbm):
-    from noblewoods.backends.builtin import Fields
-    from noblewoods.evaluate import with_staging
-    from noblewoods.mappers.base import LevelTraffic
-    from noblewoods.serving_transport import copy_energy_parts, copy_energy_terms
+    from vlsr.backends.builtin import Fields
+    from vlsr.evaluate import with_staging
+    from vlsr.mappers.base import LevelTraffic
+    from vlsr.serving_transport import copy_energy_parts, copy_energy_terms
 
     hw, _ = hbm
     level = next(level for level in hw.memory if level.name == "hbm")
@@ -800,7 +800,7 @@ def test_memory_table_rejects_evaluation_options():
 
 
 def test_committed_tables_are_current():
-    from noblewoods.design import _read_design
+    from vlsr.design import _read_design
 
     committed = json.loads(mt.JSON_PATH.read_text())
     assert not committed["failures"]
@@ -832,7 +832,7 @@ def _same(a, b):
 
 
 def test_occupancy_comes_from_the_evaluated_residency():
-    from noblewoods.design import evaluate_config
+    from vlsr.design import evaluate_config
 
     config = str(REPO / "examples/design/rate_mixed_attention.yaml")
     table, = mt.config_tables(config, occupancy=True)
@@ -854,7 +854,7 @@ def test_hbm_table_charges_default_array_energy_and_activation(hbm):
 
 
 def test_unstated_request_packet_on_an_untimed_route_is_reported():
-    from noblewoods.run import load_hw
+    from vlsr.run import load_hw
 
     # MI300X Infinity Cache reads send a request over iod_xcd; without its packet size the read rate is open.
     # The hop is priced at zero here so the zero-energy request case stays tested.
@@ -900,7 +900,7 @@ def test_unstated_request_packet_on_an_untimed_route_is_reported():
 
 
 def test_framed_host_hop_states_its_read_request():
-    from noblewoods.run import load_hw
+    from vlsr.run import load_hw
 
     # Without host_request_bytes the p150 NoC read request is still one 64-byte header packet.
     hw = load_hw("tenstorrent_blackhole_p150")
@@ -912,7 +912,7 @@ def test_framed_host_hop_states_its_read_request():
 
 
 def test_engineering_estimates_of_zero_mark_the_energy():
-    from noblewoods.run import load_hw
+    from vlsr.run import load_hw
 
     # Links whose zero bit energy is an engineering estimate stay listed, so the cell carries the mark.
     # The MI300X XCD-IOD hop is priced in the preset; a zero-energy copy keeps the zero case tested.
@@ -934,7 +934,7 @@ def test_engineering_estimates_of_zero_mark_the_energy():
 
 
 def test_engine_fabric_and_crossbar_wire_estimates_are_priced_and_labelled():
-    from noblewoods.run import load_hw
+    from vlsr.run import load_hw
 
     # The Gaudi 3 engine fabric and the B200 SM-to-L2 crossbar state an estimated rate and an estimated wire energy,
     # priced and labelled in the table.
@@ -952,7 +952,7 @@ def test_engine_fabric_and_crossbar_wire_estimates_are_priced_and_labelled():
 
 
 def test_a100_hbm_fill_states_the_l2_coefficient_as_an_upper_bound():
-    from noblewoods.run import load_hw
+    from vlsr.run import load_hw
 
     table = mt.hardware_table(load_hw("nvidia_a100_sxm4_80gb"))
     evidence = _row(table, "l2")["provenance"]["energy_pj_per_bit"]
@@ -963,7 +963,7 @@ def test_a100_hbm_fill_states_the_l2_coefficient_as_an_upper_bound():
 
 
 def test_untimed_request_without_a_granule_is_open_not_zero():
-    from noblewoods.run import load_hw
+    from vlsr.run import load_hw
 
     from test_envelope_energy_basis import _hw, _read_stream
 
@@ -992,8 +992,8 @@ def test_untimed_request_without_a_granule_is_open_not_zero():
 
 
 def test_column_host_request_without_a_granule_is_open_not_zero():
-    from noblewoods.dram_timing import column_host_request_bytes, request_packet_gaps
-    from noblewoods.run import load_hw
+    from vlsr.dram_timing import column_host_request_bytes, request_packet_gaps
+    from vlsr.run import load_hw
 
     # The B200 HBM3E tier sends an 8-byte host read request over the unframed SM-to-L2 crossbar per 32-byte read.
     hw = load_hw("nvidia_b200")

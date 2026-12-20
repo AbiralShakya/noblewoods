@@ -7,10 +7,10 @@ import pytest
 import yaml
 
 from model_fixtures import full_workload
-from noblewoods.design import evaluate_config
-from noblewoods.evaluate import evaluate
-from noblewoods.mappers.accelforge import accelforge_available
-from noblewoods.run import ModelSource, load_hw, make_scenario, run, save_workload, sweep, verify_mapper
+from vlsr.design import evaluate_config
+from vlsr.evaluate import evaluate
+from vlsr.mappers.accelforge import accelforge_available
+from vlsr.run import ModelSource, load_hw, make_scenario, run, save_workload, sweep, verify_mapper
 from test_evaluate_helpers import FABRIC_TEST_KR4_STANDBY, fabric_test_hbm_circuit, gemm, wl_of
 
 
@@ -46,7 +46,7 @@ def test_run_and_sweep_validate_embedded_precision_at_source(tmp_path):
 @pytest.mark.parametrize("explicit_scenario", [True, False])
 def test_sweep_cli_resolves_fixed_table_from_experiment(tmp_path, monkeypatch, capsys, weights, relative_model,
                                                        explicit_scenario):
-    from noblewoods import cli
+    from vlsr import cli
 
     experiment_dir = tmp_path / "experiment"
     experiment_dir.mkdir()
@@ -70,7 +70,7 @@ def test_sweep_cli_resolves_fixed_table_from_experiment(tmp_path, monkeypatch, c
     result_path = tmp_path / "results" / "fixed-table.json"
     if weights == "int4":
         assert status == 2
-        assert "noblewoods sweep: error: operation table meta.precision.weights='int4'" in terminal.err
+        assert "vlsr sweep: error: operation table meta.precision.weights='int4'" in terminal.err
         assert "bf16" in terminal.err and "Traceback" not in terminal.err
         assert not result_path.exists()
     else:
@@ -87,7 +87,7 @@ def test_sweep_cli_resolves_fixed_table_from_experiment(tmp_path, monkeypatch, c
 @pytest.mark.parametrize(("command", "explicit_scenario"), [("sweep", True), ("sweep", False), ("design", False)])
 def test_cli_rejects_missing_table_present_in_caller_directory(tmp_path, monkeypatch, capsys, command,
                                                               explicit_scenario):
-    from noblewoods import cli
+    from vlsr import cli
 
     declaring = tmp_path / "declaring"
     declaring.mkdir()
@@ -162,7 +162,7 @@ def test_resolves_hub_model_despite_caller_directory_collision(tmp_path, monkeyp
 
 @pytest.mark.parametrize("ref", ["caller-only.yaml", "./devices/caller-only.yaml"])
 def test_sweep_rejects_hardware_present_only_in_caller_directory(tmp_path, monkeypatch, capsys, ref):
-    from noblewoods import cli
+    from vlsr import cli
 
     declaring = tmp_path / "declaring"
     declaring.mkdir()
@@ -182,9 +182,9 @@ def test_sweep_rejects_hardware_present_only_in_caller_directory(tmp_path, monke
 
 
 def test_declared_sweep_keeps_file_and_builtin_references(tmp_path, monkeypatch):
-    from noblewoods.run import _resolve_runtime_files
-    from noblewoods import stacks
-    from noblewoods.stacks import load_stack
+    from vlsr.run import _resolve_runtime_files
+    from vlsr import stacks
+    from vlsr.stacks import load_stack
 
     declaring = tmp_path / "declaring"
     declaring.mkdir()
@@ -402,7 +402,7 @@ def test_fitted_reference_uses_compute_only_cycles_for_compute_ratio():
 
 @pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 def test_run_captures_reference_during_primary_evaluation(tmp_path, monkeypatch):
-    from noblewoods.fixed_plan import product_repricing
+    from vlsr.fixed_plan import product_repricing
 
     calls = []
     table = tmp_path / "table.json"
@@ -412,8 +412,8 @@ def test_run_captures_reference_during_primary_evaluation(tmp_path, monkeypatch)
         calls.append((options.get("mapper"), "_mapping_observer" in options, product_repricing()))
         return evaluate(hw, wl, **options)
 
-    monkeypatch.setattr("noblewoods.run.evaluate", counted)
-    from noblewoods.default_assumptions import replaying_defaults
+    monkeypatch.setattr("vlsr.run.evaluate", counted)
+    from vlsr.default_assumptions import replaying_defaults
 
     with replaying_defaults():
         output = run("fabric_hbm", str(table), [], options={"mapper": "analytic"}, verify=("accelforge", 1))
@@ -438,9 +438,9 @@ def test_run_captures_reference_during_primary_evaluation(tmp_path, monkeypatch)
 @pytest.mark.parametrize("command", ["run", "sweep"])
 @pytest.mark.parametrize("level, hbm_bytes", [("sram", 0), ("hbm", 1024)])
 def test_direct_mapper_verification_uses_evaluated_placement(tmp_path, monkeypatch, command, level, hbm_bytes):
-    from noblewoods import cli
-    from noblewoods.default_assumptions import replaying_defaults
-    from noblewoods.fixed_plan import product_repricing
+    from vlsr import cli
+    from vlsr.default_assumptions import replaying_defaults
+    from vlsr.fixed_plan import product_repricing
 
     hw = load_hw("fabric_hbm")
     hw = replace(hw, compute=[replace(unit, efficiency={"matmul": 0.5}) if unit.name == "mxu" else unit
@@ -459,7 +459,7 @@ def test_direct_mapper_verification_uses_evaluated_placement(tmp_path, monkeypat
         calls.append(({key: opts[key] for key in options}, product_repricing()))
         return evaluate(hw, wl, **opts)
 
-    monkeypatch.setattr("noblewoods.run.evaluate", counted)
+    monkeypatch.setattr("vlsr.run.evaluate", counted)
     if command == "run":
         with replaying_defaults():
             output = run(hw_path, str(table), [], options=options, verify=("calibrated", 1))
@@ -554,7 +554,7 @@ def test_standalone_mapper_verification_rejects_infeasible_arm(thermal_mapper_in
 @pytest.mark.parametrize(("primary", "candidate"), [("analytic", "calibrated"), ("calibrated", "analytic")])
 def test_mapper_verification_cli_reports_rejected_arm(thermal_mapper_inputs, tmp_path, monkeypatch, capsys, command,
                                                       limit, primary, candidate):
-    from noblewoods import cli
+    from vlsr import cli
 
     hw, workload, board_cap = thermal_mapper_inputs
     policy = "reject"
@@ -600,7 +600,7 @@ def test_mapper_verification_cli_reports_rejected_arm(thermal_mapper_inputs, tmp
 
 
 def test_sweep_console_identifies_verified_points_and_respects_quiet(thermal_mapper_inputs, tmp_path, capsys):
-    from noblewoods import cli
+    from vlsr import cli
 
     hw, workload, _ = thermal_mapper_inputs
     device = tmp_path / "device.json"
@@ -644,7 +644,7 @@ def test_sweep_console_identifies_verified_points_and_respects_quiet(thermal_map
 
 
 def test_mapper_rejection_preserves_fallback_details(capsys):
-    from noblewoods.cli import _print_mapper_check
+    from vlsr.cli import _print_mapper_check
 
     hw = load_hw("fabric_hbm", patch=[FABRIC_TEST_KR4_STANDBY, fabric_test_hbm_circuit()])
     hw = replace(hw, thermal=replace(hw.thermal, tj_max_c={"*": 30.0}))
@@ -667,7 +667,7 @@ def test_mapper_rejection_preserves_fallback_details(capsys):
 
 
 def test_unavailable_candidate_preserves_primary_rejection(thermal_mapper_inputs, tmp_path, capsys):
-    from noblewoods import cli
+    from vlsr import cli
 
     hw, workload, _ = thermal_mapper_inputs
     device = tmp_path / "device.json"
@@ -692,8 +692,8 @@ def test_unavailable_candidate_preserves_primary_rejection(thermal_mapper_inputs
 
 
 def test_timeloop_is_reserved_for_independent_verification(capsys):
-    from noblewoods.cli import main
-    from noblewoods.run import sweep
+    from vlsr.cli import main
+    from vlsr.run import sweep
 
     assert main(["run", "--hw", "fabric_hbm", "--model", "examples/models/Llama-3.2-1B.config.json",
                  "--phase", "decode",

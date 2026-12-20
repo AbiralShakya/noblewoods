@@ -1,5 +1,5 @@
-from noblewoods.design import inspect_config
-from noblewoods.run import load_hw
+from vlsr.design import inspect_config
+from vlsr.run import load_hw
 
 
 def test_tpu_hbm_uses_published_allocatable_capacity():

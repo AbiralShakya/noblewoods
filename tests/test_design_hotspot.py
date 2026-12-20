@@ -7,12 +7,12 @@ from pathlib import Path
 
 import pytest
 
-from noblewoods.backends import hotspot
-from noblewoods.cli import main
-from noblewoods.design import _hardware, _load_design_hardware, evaluate_config
-from noblewoods.spec import load_yaml
-from noblewoods.thermal import _MESH_SCREEN_C, PackageThermal
-from noblewoods.thermal_leakage import at_temperature, balance, normalized_upper_curve, sram_curve
+from vlsr.backends import hotspot
+from vlsr.cli import main
+from vlsr.design import _hardware, _load_design_hardware, evaluate_config
+from vlsr.spec import load_yaml
+from vlsr.thermal import _MESH_SCREEN_C, PackageThermal
+from vlsr.thermal_leakage import at_temperature, balance, normalized_upper_curve, sram_curve
 
 pytestmark = pytest.mark.usefixtures("hotspot_default")
 
@@ -74,8 +74,8 @@ def _package(ref):
     ("fabric_direct_dram", "dram", "bonded"),
 ])
 def test_compiled_placement_reaches_hotspot_junctions(preset, memory, placement):
-    from noblewoods.presets import HW_DIR
-    from noblewoods.thermal_stack import explicit_package_plates
+    from vlsr.presets import HW_DIR
+    from vlsr.thermal_stack import explicit_package_plates
 
     thermal = _package(preset)
     stack, blocks, ranks = thermal.geometry
@@ -190,7 +190,7 @@ def test_installed_idle_rank_still_heats_the_package():
 
 
 def test_zero_asserted_clock_energy_has_no_active_or_idle_heat():
-    from noblewoods.thermal_characterization import internal_energy_sweep, logic_at_temperature
+    from vlsr.thermal_characterization import internal_energy_sweep, logic_at_temperature
 
     package = _package({"extends": "fabric_hbm_in_package", "asserted": {"compute.mxu.clock_pj_per_cycle": {
         "value": 0, "source": "Zero clock energy for the thermal boundary test", "scope": "compute.mxu"}}})
@@ -205,9 +205,9 @@ def test_zero_asserted_clock_energy_has_no_active_or_idle_heat():
 
 
 def test_untyped_vector_energy_bounds_routed_plain_arithmetic():
-    from noblewoods.backends.builtin import Roofline
-    from noblewoods.ir import Op
-    from noblewoods.thermal_characterization import internal_energy_sweep, logic_at_temperature
+    from vlsr.backends.builtin import Roofline
+    from vlsr.ir import Op
+    from vlsr.thermal_characterization import internal_energy_sweep, logic_at_temperature
 
     hw = _package("fabric_direct_dram").hw
     _, curve = internal_energy_sweep()
@@ -229,7 +229,7 @@ def test_untyped_vector_energy_bounds_routed_plain_arithmetic():
 def test_placed_logic_energy_weights_the_characterized_ratios():
     from types import SimpleNamespace
 
-    from noblewoods.thermal_characterization import internal_energy_sweep, logic_temperatures, price_at_temperature
+    from vlsr.thermal_characterization import internal_energy_sweep, logic_temperatures, price_at_temperature
 
     hw = _package("fabric_direct_dram").hw
     target = "compute:mxu"
@@ -261,9 +261,9 @@ def test_placed_logic_energy_weights_the_characterized_ratios():
 def test_growing_decode_bounds_fifo_heat_at_its_mixed_endpoint_rate():
     from types import SimpleNamespace
 
-    from noblewoods.clock_domains import bridge_component
-    from noblewoods.serving_thermal import _cold_power_envelope
-    from noblewoods.thermal_characterization import internal_energy_sweep, logic_at_temperature
+    from vlsr.clock_domains import bridge_component
+    from vlsr.serving_thermal import _cold_power_envelope
+    from vlsr.thermal_characterization import internal_energy_sweep, logic_at_temperature
 
     package = _package("fabric_direct_dram")
     pair, bridge = next((pair, bridge) for pair, bridge in package.hw.meta["_clock_bridges"].items()
@@ -286,9 +286,9 @@ def test_growing_decode_bounds_fifo_heat_at_its_mixed_endpoint_rate():
 def test_analytical_clock_tree_keeps_its_declared_energy_in_a_cold_envelope():
     from types import SimpleNamespace
 
-    from noblewoods.derivations.clock_tree import charged_members
-    from noblewoods.serving_thermal import _cold_power_envelope
-    from noblewoods.thermal_characterization import clock_tree_internal_pj, internal_energy_sweep
+    from vlsr.derivations.clock_tree import charged_members
+    from vlsr.serving_thermal import _cold_power_envelope
+    from vlsr.thermal_characterization import clock_tree_internal_pj, internal_energy_sweep
 
     source = _package("fabric_direct_dram").hw
     hw = replace(source, tech="45nm_legacy", meta={"_clock_domains": source.meta["_clock_domains"]})
@@ -308,8 +308,8 @@ def test_analytical_clock_tree_keeps_its_declared_energy_in_a_cold_envelope():
 def test_clock_search_rejects_a_point_with_an_uncharacterized_spatial_temperature(selected_rate, require_repricing):
     from types import SimpleNamespace
 
-    from noblewoods.thermal import select_operating_point
-    from noblewoods.thermal_characterization import check_spatial_energy_range, internal_energy_sweep, price_at_temperature
+    from vlsr.thermal import select_operating_point
+    from vlsr.thermal_characterization import check_spatial_energy_range, internal_energy_sweep, price_at_temperature
 
     hw = _package("fabric_direct_dram").hw
     hw = replace(hw, thermal=replace(hw.thermal, model="hotspot"))
@@ -489,7 +489,7 @@ def test_hotspot_default_leaves_low_junction_budget_unqualified(single_hbm_packa
     assert "Throughput unverified | energy efficiency unverified" in console.out
     assert f"HotSpot thermal   {thermal['status']}" in console.out and thermal["reason"] in console.out
 
-    from noblewoods.cli import _print_design_result
+    from vlsr.cli import _print_design_result
 
     # Exercise the console with a separately established hard constraint failure.
     reason = "package network switch power limit exceeded"
@@ -497,7 +497,7 @@ def test_hotspot_default_leaves_low_junction_budget_unqualified(single_hbm_packa
     limited["constraints"]["infeasibility_reasons"] = [reason]
     _print_design_result(limited)
     mixed = capsys.readouterr()
-    assert "noblewoods design: infeasible" in mixed.err
+    assert "vlsr design: infeasible" in mixed.err
     assert reason in mixed.err and thermal["reason"] in mixed.err
 
 
@@ -515,11 +515,11 @@ def test_hotspot_rejects_inlet_above_junction_budget_at_zero_load():
 
 
 def test_inline_null_legacy_density_and_physical_spec_share_the_default():
-    from noblewoods.backends import chosen_backend
-    from noblewoods.spec import ThermalSpec
+    from vlsr.backends import chosen_backend
+    from vlsr.spec import ThermalSpec
 
     hw = _package("fabric_hbm").hw
-    raw = load_yaml(ROOT / "noblewoods/presets/hw/fabric_hbm.yaml")
+    raw = load_yaml(ROOT / "vlsr/presets/hw/fabric_hbm.yaml")
     raw["thermal"]["model"] = None
     for candidate in (_package(raw).hw, _package({"extends": "fabric_hbm", "thermal": {"model": None}}).hw,
                       replace(hw, meta={}, thermal=ThermalSpec())):
@@ -528,8 +528,8 @@ def test_inline_null_legacy_density_and_physical_spec_share_the_default():
     declared = replace(hw, meta={}, thermal=ThermalSpec(model="w_per_mm2"))
     assert chosen_backend(declared, "thermal") == "w_per_mm2"
 
-    from noblewoods.evaluate import evaluate
-    from noblewoods.run import ModelSource
+    from vlsr.evaluate import evaluate
+    from vlsr.run import ModelSource
 
     workload = ModelSource(str(ROOT / "examples/design/causal_attention.json")).workload(None)
     direct = replace(hw, meta={}, thermal=ThermalSpec())
@@ -579,8 +579,8 @@ def test_hybrid_carrier_sits_on_logic_independent_of_lateral_hbm_height():
 
 
 def test_channel_group_heat_retains_asymmetric_instance_and_xy_placement():
-    from noblewoods.mappers.base import LevelTraffic
-    from noblewoods.thermal import memory_instance_shares
+    from vlsr.mappers.base import LevelTraffic
+    from vlsr.thermal import memory_instance_shares
 
     package = _package({"extends": "fabric_hbm", "floorplan": "examples/floorplans/hbm.yaml"})
     level = next(m for m in package.hw.memory if m.name == "hbm")
@@ -639,7 +639,7 @@ def test_hbm_geometry_requires_the_installed_die_count():
 
 @pytest.mark.parametrize("example", ("interposer_25d", "microbump_3d", "hybrid_bond_3d", "chiplets_4x"))
 def test_packaging_comparison_hotspot_geometry_uses_authored_hbm_population(example):
-    from noblewoods.packaging_compare import _design
+    from vlsr.packaging_compare import _design
 
     path = ROOT / "examples" / "design" / "packaging" / f"{example}.yaml"
     design = _design(path, "decode", "shared")
@@ -669,7 +669,7 @@ def test_named_cooler_changes_boundary_and_keeps_all_junctions_at_zero_watts(com
 
 def test_assumed_boundary_graph_publishes_stage_rate():
     from types import SimpleNamespace
-    from noblewoods.serving import _finish
+    from vlsr.serving import _finish
 
     hw = _package("fabric_hbm").hw
     pool = SimpleNamespace(hardware=hw, replicas=1)
@@ -703,7 +703,7 @@ def test_installed_heat_includes_partial_and_fully_idle_packages(monkeypatch):
 
 
 def test_shared_clock_search_handles_cold_and_outside_curve_as_distinct_points():
-    from noblewoods.thermal import select_operating_point
+    from vlsr.thermal import select_operating_point
 
     def assess(_, factor):
         return {"status": "outside leakage characterization" if factor > 0.0625 else "within modeled junction limit",
@@ -723,9 +723,9 @@ def test_shared_clock_search_handles_cold_and_outside_curve_as_distinct_points()
 def test_shared_clock_search_preserves_native_timeout_reason(missing):
     from types import SimpleNamespace
 
-    from noblewoods.dram_temperature import CLOCK_BUDGET_EXHAUSTED
-    from noblewoods.thermal import select_operating_point
-    from noblewoods.thermal_characterization import internal_energy_sweep, price_at_temperature
+    from vlsr.dram_temperature import CLOCK_BUDGET_EXHAUSTED
+    from vlsr.thermal import select_operating_point
+    from vlsr.thermal_characterization import internal_energy_sweep, price_at_temperature
 
     hw = _package("fabric_direct_dram").hw
     sweep, _ = internal_energy_sweep()
@@ -767,7 +767,7 @@ def test_shared_clock_search_preserves_native_timeout_reason(missing):
 
 @pytest.mark.parametrize("missing_factor", [1.0, 0.5, None], ids=["nominal", "lower", "covered"])
 def test_shared_clock_search_requires_hot_dram_rail_coverage(missing_factor):
-    from noblewoods.thermal import select_operating_point
+    from vlsr.thermal import select_operating_point
 
     field = "memory.dram.dram_circuit.standby"
     status = "unqualified DRAM temperature"
@@ -815,11 +815,11 @@ def test_shared_clock_search_requires_hot_dram_rail_coverage(missing_factor):
 
 @pytest.mark.skipif(not hotspot.available(), reason="HotSpot executable is required")
 def test_bonded_package_clock_search_scales_enabled_watts_and_idle_inventory(tmp_path, compact_package_mesh):
-    from noblewoods.clock_domains import COMPONENT_PREFIX
-    from noblewoods.fixed_plan import capture_product
-    from noblewoods.ir import Access, Op, Tensor, Workload
-    from noblewoods.run import save_workload
-    from noblewoods.thermal_characterization import internal_energy_sweep, internal_ratio
+    from vlsr.clock_domains import COMPONENT_PREFIX
+    from vlsr.fixed_plan import capture_product
+    from vlsr.ir import Access, Op, Tensor, Workload
+    from vlsr.run import save_workload
+    from vlsr.thermal_characterization import internal_energy_sweep, internal_ratio
 
     # A compute-bound bf16 score matmul streams its key from the bonded DRAM.
     # The installed matrix and vector banks also draw power while clocked and idle.
@@ -1020,7 +1020,7 @@ def test_bonded_package_clock_search_scales_enabled_watts_and_idle_inventory(tmp
     assert (replay_clocks["distribution"]["charged_energy"]
             == constraints["clock_domains"]["distribution"]["charged_energy"])
 
-    from noblewoods.thermal_stack import explicit_package_plates
+    from vlsr.thermal_stack import explicit_package_plates
 
     package = _package(config["hardware"])
     stack, blocks, _ = package.geometry
@@ -1066,8 +1066,8 @@ def test_bonded_package_clock_search_scales_enabled_watts_and_idle_inventory(tmp
 @pytest.mark.skipif(not hotspot.available(), reason="HotSpot executable is required")
 def test_cold_board_power_checks_actual_leakage_before_refusing(tmp_path, monkeypatch, capsys, compact_package_mesh):
     import json
-    from noblewoods.cli import main
-    from noblewoods.spec import load_yaml
+    from vlsr.cli import main
+    from vlsr.spec import load_yaml
 
     path = ROOT / "examples/design/causal_attention.yaml"
     config = load_yaml(path)
@@ -1081,7 +1081,7 @@ def test_cold_board_power_checks_actual_leakage_before_refusing(tmp_path, monkey
     assert thermal["operating_clock_factor"] == 1.0
     assert thermal["board_power_w_per_rank"] == pytest.approx(control)
 
-    monkeypatch.setattr("noblewoods.thermal._MAX_CLOCK_TRIALS", 1)
+    monkeypatch.setattr("vlsr.thermal._MAX_CLOCK_TRIALS", 1)
     config["hardware"]["power_limit_w"] = thermal["board_static_w_per_rank"] - 0.02
     cfg, receipt = tmp_path / "design.json", tmp_path / "result.json"
     cfg.write_text(json.dumps(config))
@@ -1100,8 +1100,8 @@ def test_cold_board_power_checks_actual_leakage_before_refusing(tmp_path, monkey
 def test_zoned_wafer_conserves_edge_gateway_and_remote_heat():
     import io
 
-    from noblewoods.cli import _print_thermal_constraints
-    from noblewoods.thermal_wafer import WaferThermal, compile_zones
+    from vlsr.cli import _print_thermal_constraints
+    from vlsr.thermal_wafer import WaferThermal, compile_zones
 
     hw = _package("fabric_wafer_sram").hw
     wafer = WaferThermal(hw, active_ranks=hw.system.chips, link_die_fraction=0.75)
@@ -1151,7 +1151,7 @@ def test_mesh_disagreement_cannot_approve_a_near_threshold():
 
 
 def test_generated_solver_resolves_physical_plates_and_preserves_source_coordinates():
-    from noblewoods.thermal_stack import explicit_package_plates
+    from vlsr.thermal_stack import explicit_package_plates
 
     package = _package({"extends": "fabric_hbm", "floorplan": "examples/floorplans/hbm.yaml"})
     original, blocks, _ = package.geometry
@@ -1194,7 +1194,7 @@ def test_hbm_rail_envelope_refines_even_when_nominal_margin_is_large():
 def test_coupled_sensitivity_reports_each_declared_perturbation_and_budget():
     import io
 
-    from noblewoods.cli import _print_thermal_constraints
+    from vlsr.cli import _print_thermal_constraints
 
     package = _package("fabric_hbm")
     result = {"status": "within modeled junction limit", "margin_c": 40.0, "limiting": "logic", "ambient_c": 35.0,
@@ -1231,7 +1231,7 @@ def test_coupled_sensitivity_reports_each_declared_perturbation_and_budget():
 
 
 def test_generated_air_fill_changes_solved_junction_margin(tmp_path, capsys):
-    from noblewoods.cli import _print_thermal_constraints, _write_design_json
+    from vlsr.cli import _print_thermal_constraints, _write_design_json
 
     package = _package({"extends": "fabric_hbm", "system": {"packages": 1, "between": None}})
     air_k = 0.02623
@@ -1314,7 +1314,7 @@ def test_generated_air_fill_changes_solved_junction_margin(tmp_path, capsys):
 def test_generic_sensitivity_reuses_the_thermal_budget_and_withholds_unqualified_slopes(monkeypatch):
     from types import SimpleNamespace
 
-    from noblewoods.evaluate import sensitivity
+    from vlsr.evaluate import sensitivity
 
     hw = _package("fabric_hbm").hw
     base = SimpleNamespace(feasible=True, tokens_per_s=10.0, tokens_per_j=2.0,
@@ -1327,7 +1327,7 @@ def test_generic_sensitivity_reuses_the_thermal_budget_and_withholds_unqualified
         return replace_status
 
     replace_status = SimpleNamespace(feasible=False, tokens_per_s=12.0, tokens_per_j=3.0)
-    monkeypatch.setattr("noblewoods.evaluate.evaluate", replay)
+    monkeypatch.setattr("vlsr.evaluate.evaluate", replay)
     parameter = "package.power_limit_w"
     result = sensitivity(hw, None, [parameter], _base_report=base, _budget=budget)
     assert calls == [budget, budget]
@@ -1344,9 +1344,9 @@ def test_generic_sensitivity_reuses_the_thermal_budget_and_withholds_unqualified
 def test_assessment_diagnostics_never_spend_the_assessment_budget(monkeypatch):
     # A diagnostic replay that spends its whole budget leaves the assessment it describes untouched:
     # the assessment charges and reports the same with and without diagnostics.
-    from noblewoods.evaluate import evaluate
-    from noblewoods.run import ModelSource
-    from noblewoods.thermal import _SOLVE_BUDGET_S
+    from vlsr.evaluate import evaluate
+    from vlsr.run import ModelSource
+    from vlsr.thermal import _SOLVE_BUDGET_S
 
     hw = _package("fabric_hbm").hw
     workload = ModelSource(str(ROOT / "examples/design/causal_attention.json")).workload(None)
@@ -1357,7 +1357,7 @@ def test_assessment_diagnostics_never_spend_the_assessment_budget(monkeypatch):
         _budget.charged_s = _budget.seconds
         return {path: {"note": "diagnostic replay budget spent"} for path in params or ()}
 
-    monkeypatch.setattr("noblewoods.evaluate.sensitivity", diagnostic)
+    monkeypatch.setattr("vlsr.evaluate.sensitivity", diagnostic)
     runs = {}
     for diagnostics in (True, False):
         budget = hotspot.SolverBudget(_SOLVE_BUDGET_S)
@@ -1404,7 +1404,7 @@ def test_invalid_hotspot_install_is_rejected_and_relative_path_is_resolved(tmp_p
             "binaries": {"hotspot": {"sha256": hashlib.sha256(executable.read_bytes()).hexdigest(), "patched": True}}}
     manifest.write_text(json.dumps(data))
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("NOBLEWOODS_HOTSPOT", "bin/hotspot")
+    monkeypatch.setenv("VLSR_HOTSPOT", "bin/hotspot")
     with pytest.raises(hotspot.HotSpotNotInstalled, match="supported build"):
         hotspot.find_binary()
     manifest.write_text(json.dumps({**data, "tool": "HotSpot", "make_flags": "SUPERLU=1"}))
@@ -1430,7 +1430,7 @@ def test_unknown_limit_is_reported_before_any_solver_call(monkeypatch):
 
 def test_budget_exhaustion_has_its_own_unqualified_status(monkeypatch):
     package = _package("fabric_hbm")
-    monkeypatch.setattr("noblewoods.thermal._MAX_SOLVER_CELLS", 1)
+    monkeypatch.setattr("vlsr.thermal._MAX_SOLVER_CELLS", 1)
     result = package.assess({})
     assert result["status"] == "qualification budget exhausted"
     assert result["grid_evaluations"] == 0
@@ -1443,7 +1443,7 @@ def test_budget_exhaustion_has_its_own_unqualified_status(monkeypatch):
 ))
 def test_serving_adapter_heat_already_charged_to_idle_ranks_is_counted_once(thermal, durations):
     from types import SimpleNamespace
-    from noblewoods.serving import _finish
+    from vlsr.serving import _finish
 
     hw = _package("fabric_hbm_in_package").hw
     hw = replace(hw, system=replace(hw.system, chips=2), meta={**hw.meta, "serving_adapter_idle_w": {"edge": 2.0}})
@@ -1467,9 +1467,9 @@ def test_serving_adapter_heat_already_charged_to_idle_ranks_is_counted_once(ther
 def test_electrical_serving_charges_spare_clock_and_adapter_once():
     from types import SimpleNamespace
 
-    from noblewoods.evaluate import evaluate
-    from noblewoods.ir import Op
-    from noblewoods.serving import _finish
+    from vlsr.evaluate import evaluate
+    from vlsr.ir import Op
+    from vlsr.serving import _finish
     from test_evaluate_helpers import toy_hw, wl_of
 
     hw = toy_hw()
@@ -1498,7 +1498,7 @@ def test_electrical_serving_charges_spare_clock_and_adapter_once():
 
 
 def test_reticle_envelope_bounds_a_conductively_coupled_two_node_case():
-    from noblewoods.thermal_wafer import WaferThermal
+    from vlsr.thermal_wafer import WaferThermal
 
     hw = _package("fabric_wafer_sram").hw
     wafer = WaferThermal(hw, active_ranks=hw.system.chips, link_die_fraction=1.0)
@@ -1520,7 +1520,7 @@ def test_reticle_envelope_bounds_a_conductively_coupled_two_node_case():
 
 
 def test_stock_wafer_bank_tile_bound_contains_two_coupled_columns():
-    from noblewoods.thermal_wafer import WaferThermal
+    from vlsr.thermal_wafer import WaferThermal
 
     hw = _package("fabric_wafer_sram").hw
     wafer = WaferThermal(hw, active_ranks=1, link_die_fraction=1.0)
@@ -1565,7 +1565,7 @@ def test_partial_package_default_charges_installed_idle_to_delivered_efficiency(
     ledger = thermal["energy_balance"]
     report = result["report"]
     # Two ranks with shoreline HBM landings make a near-square package; its explicit plates set the grid.
-    from noblewoods.thermal_stack import explicit_package_plates
+    from vlsr.thermal_stack import explicit_package_plates
 
     plates, _ = explicit_package_plates(_package(config["hardware"]).geometry[0])
     assert thermal["grid"] == [plates.grid_rows, plates.grid_cols]
@@ -1585,7 +1585,7 @@ def test_partial_package_default_charges_installed_idle_to_delivered_efficiency(
 def test_growing_decode_heat_bound_on_production_mesh():
     from types import SimpleNamespace
 
-    from noblewoods.serving_thermal import qualify_growing_decode
+    from vlsr.serving_thermal import qualify_growing_decode
 
     hw = _package("fabric_hbm").hw
     logic = f"compute:{hw.compute[0].name}"
@@ -1646,8 +1646,8 @@ def test_growing_decode_heat_bound_on_production_mesh():
 def test_growing_decode_prices_leakage_at_the_request_mean_temperature():
     from types import SimpleNamespace
 
-    from noblewoods.serving_thermal import CYCLE_ENERGY_BASIS, qualify_growing_decode
-    from noblewoods.thermal import assessment_budget
+    from vlsr.serving_thermal import CYCLE_ENERGY_BASIS, qualify_growing_decode
+    from vlsr.thermal import assessment_budget
 
     hw = _package("fabric_hbm").hw
     logic = f"compute:{hw.compute[0].name}"
@@ -1691,7 +1691,7 @@ def test_growing_decode_prices_leakage_at_the_request_mean_temperature():
     assert energy["leakage_change_j"] == pytest.approx(0.0, abs=1e-6 * isolated)
     assert energy["energy_j_per_request"] <= energy["upper_bound_j"]
 
-    from noblewoods.serving_thermal import cycle_request_energy
+    from vlsr.serving_thermal import cycle_request_energy
 
     unavailable, reason = cycle_request_energy(solver, same, 3e-6, {})
     assert unavailable is None and "request interval" in reason
@@ -1725,9 +1725,9 @@ def test_growing_decode_prices_leakage_at_the_request_mean_temperature():
 
 @pytest.mark.skipif(not hotspot.available(), reason="HotSpot executable is required")
 def test_affine_repricing_refuses_before_starting_hotspot(monkeypatch):
-    from noblewoods.evaluate import evaluate
-    from noblewoods.fixed_plan import EvaluationPlan, PlanUse, ReplayUnavailable
-    from noblewoods.run import ModelSource
+    from vlsr.evaluate import evaluate
+    from vlsr.fixed_plan import EvaluationPlan, PlanUse, ReplayUnavailable
+    from vlsr.run import ModelSource
 
     hw = _package("fabric_hbm").hw
     workload = ModelSource(str(ROOT / "examples/design/causal_attention.json")).workload(None)
@@ -1739,7 +1739,7 @@ def test_affine_repricing_refuses_before_starting_hotspot(monkeypatch):
 
 
 def test_striped_wafer_bounds_whole_banks_and_preserves_gateway_heat():
-    from noblewoods.thermal_wafer import WaferThermal
+    from vlsr.thermal_wafer import WaferThermal
 
     hw = _package("fabric_wafer_sram").hw
     wafer = WaferThermal(hw, active_ranks=1, link_die_fraction=1.0)

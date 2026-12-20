@@ -17,9 +17,9 @@ MODEL = ROOT / "examples/chips/qwen4_35b_a3b_config.json"
 
 @pytest.fixture(scope="module")
 def grid(monkeypatch_module):
-    from noblewoods.chipspec import compile_chip
-    from noblewoods.firstanswer import grid as fill
-    monkeypatch_module.setenv("NOBLEWOODS_CACHE", str(DATA / "anchor_cache"))
+    from vlsr.chipspec import compile_chip
+    from vlsr.firstanswer import grid as fill
+    monkeypatch_module.setenv("VLSR_CACHE", str(DATA / "anchor_cache"))
     chip = compile_chip(ROOT / "examples/chips/nw45_final.yaml")
     return fill(chip, str(MODEL), run_missing=False, log=lambda *a: None)
 

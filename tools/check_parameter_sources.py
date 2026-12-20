@@ -9,23 +9,23 @@ import math
 import yaml
 
 
-CATALOG = "noblewoods/presets/fabric/catalog.yaml"
-DRAM_RAILS = "noblewoods/presets/memory/dram_rails.yaml"
-ARRAY_TIMING = "noblewoods/presets/memory/fabric_timing.yaml"
-GENERIC_TIMING = "noblewoods/presets/memory/dram_timing.yaml"
+CATALOG = "vlsr/presets/fabric/catalog.yaml"
+DRAM_RAILS = "vlsr/presets/memory/dram_rails.yaml"
+ARRAY_TIMING = "vlsr/presets/memory/fabric_timing.yaml"
+GENERIC_TIMING = "vlsr/presets/memory/dram_timing.yaml"
 DRAM_INTERFACE_UNITS = {
     "pseudochannels_per_channel": "pseudochannels",
     "bits_per_pseudochannel": "bits",
     "prefetch_beats": "beats",
     "pin_transfers_per_clock": "UI/CK",
 }
-PATH_TIMING = "noblewoods/presets/fabric/path_timing.yaml"
-LOGIC = "noblewoods/presets/fabric/logic.yaml"
-COST = "noblewoods/presets/fabric/cost.yaml"
-DEFAULTS = "noblewoods/presets/fabric/design_defaults.yaml"
-PHY = "noblewoods/presets/fabric/link_phy.yaml"
-PACKAGE_WIRES = "noblewoods/presets/fabric/package_wires.yaml"
-EXPERT = "noblewoods/presets/fabric/expert_study.yaml"
+PATH_TIMING = "vlsr/presets/fabric/path_timing.yaml"
+LOGIC = "vlsr/presets/fabric/logic.yaml"
+COST = "vlsr/presets/fabric/cost.yaml"
+DEFAULTS = "vlsr/presets/fabric/design_defaults.yaml"
+PHY = "vlsr/presets/fabric/link_phy.yaml"
+PACKAGE_WIRES = "vlsr/presets/fabric/package_wires.yaml"
+EXPERT = "vlsr/presets/fabric/expert_study.yaml"
 PROVENANCE = "tools/parameter_provenance.tsv"
 LANE = "data/openroad/parallel_lane_characterization.json"
 ACTIVITY = "data/derivations/link_activity.json"
@@ -178,7 +178,7 @@ PROXY_CLASSES_ARCHIVED = {"archive", "validation"}
 STRUCTURAL_UNITS = {"count", "bits", "bits/channel", "channels", "devices", "banks", "groups", "beats", "selector",
                     "pseudochannels", "signals/direction", "layers", "lanes"}
 # Shipped hypothetical declarations. Recorded device tables are for product profiles.
-HYPOTHETICAL_DECLARATIONS = ("noblewoods/presets/hw/fabric_*.yaml", "examples/**/*.yaml", "examples/**/*.json")
+HYPOTHETICAL_DECLARATIONS = ("vlsr/presets/hw/fabric_*.yaml", "examples/**/*.yaml", "examples/**/*.json")
 
 
 def _yaml(repo, name):

@@ -1,8 +1,8 @@
 {
   "provenance": {
-    "generated_by": "noblewoods.backends.hotspot",
-    "noblewoods_commit": "d70d1426b3491b39290ba8f0d47866456d45730d",
-    "noblewoods_dirty_files": [],
+    "generated_by": "vlsr.backends.hotspot",
+    "vlsr_commit": "d70d1426b3491b39290ba8f0d47866456d45730d",
+    "vlsr_dirty_files": [],
     "command": "validation/thermal/check_1d.py",
     "date_utc": "2026-12-09T00:39:57+00:00",
     "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",

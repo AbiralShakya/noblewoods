@@ -3,9 +3,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from noblewoods.mappers.accelforge import accelforge_available
-from noblewoods.mappers.schedule_search import evaluate_schedules
-from noblewoods.run import run_point
+from vlsr.mappers.accelforge import accelforge_available
+from vlsr.mappers.schedule_search import evaluate_schedules
+from vlsr.run import run_point
 from test_design_accelforge import _hardware, _pin_to_external
 from test_evaluate_helpers import gemm, wl_of
 from test_floorplan_regressions import design
@@ -82,8 +82,8 @@ def test_serial_array_pin_adds_useful_mac_obligations_across_the_whole_step():
 
 
 def test_matrix_constraints_and_scoped_issues_are_stable_through_capture_and_replay():
-    from noblewoods.fixed_plan import capture_product
-    from noblewoods.mappers.native_plan_cache import native_plan_scope
+    from vlsr.fixed_plan import capture_product
+    from vlsr.mappers.native_plan_cache import native_plan_scope
 
     assert accelforge_available()
     hw = _hardware(count=2, shape=(4, 4))
@@ -130,9 +130,9 @@ def test_matrix_constraints_and_scoped_issues_are_stable_through_capture_and_rep
 
 @pytest.mark.parametrize("reverse", [False, True])
 def test_addressed_copy_tape_and_burst_counts_survive_fixed_replay(reverse):
-    from noblewoods.fixed_plan import capture_product
-    from noblewoods.ir import Access, Op, Tensor, VectorAccess
-    from noblewoods.run import load_hw
+    from vlsr.fixed_plan import capture_product
+    from vlsr.ir import Access, Op, Tensor, VectorAccess
+    from vlsr.run import load_hw
 
     assert accelforge_available()
     hw = load_hw("fabric_hbm")
@@ -174,7 +174,7 @@ def test_addressed_copy_tape_and_burst_counts_survive_fixed_replay(reverse):
 
 
 def test_addressed_matrix_shapes_reprice_each_region_layout_in_both_orders():
-    from noblewoods.ir import AddressSpan
+    from vlsr.ir import AddressSpan
 
     assert accelforge_available()
     hw = _hardware(count=2, shape=(8, 8))
@@ -216,7 +216,7 @@ def test_addressed_matrix_shapes_reprice_each_region_layout_in_both_orders():
 
 
 def test_detailed_design_displays_the_same_final_trial_as_json(design, tmp_path):
-    from noblewoods.run import save_workload
+    from vlsr.run import save_workload
 
     assert accelforge_available()
     program = wl_of([gemm("projection", 2, 3, 5)])

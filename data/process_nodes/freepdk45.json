@@ -1,5 +1,5 @@
 {
-  "schema": "noblewoods.process.evidence/1",
+  "schema": "vlsr.process.evidence/1",
   "node": "freepdk45",
   "openroad_platform": "nangate45",
   "components": {

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from noblewoods.backends import hotspot as hs
+from vlsr.backends import hotspot as hs
 
 
 def test_budget_charges_projected_seconds_and_names_the_solve_it_refuses():
@@ -51,7 +51,7 @@ def test_design_verdict_does_not_depend_on_elapsed_time(monkeypatch):
     """The same design on the same code gives the same thermal record when the clock races ahead."""
     import yaml
 
-    from noblewoods.design import evaluate_config
+    from vlsr.design import evaluate_config
     from test_dram_energy_paths import _reference_dram_circuit
 
     designs = Path(__file__).resolve().parents[1] / "examples/design"
@@ -101,8 +101,8 @@ def test_assessment_results_do_not_depend_on_request_order(monkeypatch):
     """Power-only changes share one stack; each assessment answers from its own anchors and fields."""
     import json
 
-    from noblewoods.design import _hardware, _load_design_hardware
-    from noblewoods.thermal import PackageThermal
+    from vlsr.design import _hardware, _load_design_hardware
+    from vlsr.thermal import PackageThermal
 
     root = Path(__file__).resolve().parents[1]
     hw = _load_design_hardware(_hardware("fabric_hbm", root))

@@ -1,6 +1,6 @@
 # Dense training schedules
 
-`noblewoods design` accepts a `train` workload in a single named stage with `schedule.policy: training`.
+`vlsr design` accepts a `train` workload in a single named stage with `schedule.policy: training`.
 The stage uses the same hardware tiers, compute units, placement and physical ledger as other workloads.
 The pool is one installed rank group. `parallelism.dp` specifies synchronized replicas in that group.
 `parallelism.microbatches` splits each rank's portion of the system batch into equal sequential

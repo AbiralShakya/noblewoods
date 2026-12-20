@@ -1,6 +1,6 @@
 """Operation recipes for unsharded optimizer work and data-parallel gradient synchronization."""
 
-from noblewoods.ir import Access, Op, format_bytes
+from vlsr.ir import Access, Op, format_bytes
 
 OPERAND_CAST_FORMATS = ("fp32", "bf16", "fp16")
 

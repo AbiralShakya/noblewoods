@@ -1,7 +1,7 @@
 import json
 
-from noblewoods.cli import main
-from noblewoods.run import load_hw
+from vlsr.cli import main
+from vlsr.run import load_hw
 
 
 def test_tpu_v6e_vpu_count_uses_product_architecture(tmp_path, capsys):

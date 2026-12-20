@@ -1,9 +1,9 @@
 # Packaging comparison, configuration 1 of 4: 2.5D silicon interposer.
 # One 45 nm logic die with four HBM4 stacks beside it on a passive silicon interposer.
-# Run: noblewoods design examples/design/packaging_synthesis/interposer_25d.yaml --offline
-# Compare all four: python -m noblewoods.packaging_compare   (docs/design/PACKAGING_SYNTHESIS.md)
+# Run: vlsr design examples/design/packaging_synthesis/interposer_25d.yaml --offline
+# Compare all four: python -m vlsr.packaging_compare   (docs/design/PACKAGING_SYNTHESIS.md)
 hardware:
-  format: noblewoods.fabric/1
+  format: vlsr.fabric/1
   name: packaging_interposer_25d
   classification: exploratory
   source: "Packaging study: one 45 nm logic die and four HBM4 stacks beside it on a silicon interposer. The logic, SRAM and HBM device blocks are shared with the other three packaging configurations; only the package changes."

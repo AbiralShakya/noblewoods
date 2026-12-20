@@ -1,4 +1,4 @@
-"""GEMM tiling derivation (noblewoods/derivations/gemm_tiling.py): hand-computed tile / wave counts,
+"""GEMM tiling derivation (vlsr/derivations/gemm_tiling.py): hand-computed tile / wave counts,
 occupancy against the Nsight Compute launch statistics of the A100 run, and the committed result file."""
 
 import hashlib
@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from noblewoods.derivations import gemm_tiling as G
+from vlsr.derivations import gemm_tiling as G
 
 ROOT = Path(__file__).resolve().parents[1]
 

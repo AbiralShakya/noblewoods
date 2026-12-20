@@ -1,6 +1,6 @@
 # Model input provenance
 
-Named devices and their sources live in the [physical catalog](../noblewoods/presets/fabric/catalog.yaml). A [system reference](../noblewoods/presets/hw/) specifies how many devices to install and where they attach. Derived limits and modeled values are shown by `noblewoods design CONFIG --inspect`.
+Named devices and their sources live in the [physical catalog](../vlsr/presets/fabric/catalog.yaml). A [system reference](../vlsr/presets/hw/) specifies how many devices to install and where they attach. Derived limits and modeled values are shown by `vlsr design CONFIG --inspect`.
 
 ## Guard policy
 

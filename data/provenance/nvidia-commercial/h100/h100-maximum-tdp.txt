@@ -1,5 +1,5 @@
 {
-  "format": "noblewoods.physical_receipt/1",
+  "format": "vlsr.physical_receipt/1",
   "scope": "NVIDIA H100 SXM",
   "procedure": "Read the matching product column's configurable maximum TDP in watts and strip the unit and any digit-grouping comma.",
   "producer": {

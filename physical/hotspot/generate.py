@@ -6,7 +6,7 @@
 Writes one .flp per layer, stack.lcf, stack.config, power.ptrace and
 description.json (the resolved stack with every source and assumption) into
 --out. With --run it also runs HotSpot there and prints the per-layer summary.
-The generator itself lives in noblewoods/backends/hotspot.py so the evaluator
+The generator itself lives in vlsr/backends/hotspot.py so the evaluator
 imports the same code.
 """
 
@@ -20,7 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from noblewoods.backends import hotspot as hs  # noqa: E402
+from vlsr.backends import hotspot as hs  # noqa: E402
 
 
 def main() -> int:

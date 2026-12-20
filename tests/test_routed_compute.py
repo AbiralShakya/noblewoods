@@ -6,13 +6,13 @@ import json
 
 import pytest
 
-from noblewoods.backends.openroad import matrix_catalog
-from noblewoods.backends.openroad_vector import vector_bank
-from noblewoods.cli import main
-from noblewoods.evaluate import evaluate
-from noblewoods.ir import Op, Workload
-from noblewoods.mappers.base import EvaluationError
-from noblewoods.spec import hardware_from_dict
+from vlsr.backends.openroad import matrix_catalog
+from vlsr.backends.openroad_vector import vector_bank
+from vlsr.cli import main
+from vlsr.evaluate import evaluate
+from vlsr.ir import Op, Workload
+from vlsr.mappers.base import EvaluationError
+from vlsr.spec import hardware_from_dict
 from test_rate_hardware import _bare, _rates
 
 

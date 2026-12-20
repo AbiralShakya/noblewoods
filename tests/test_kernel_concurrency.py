@@ -1,10 +1,10 @@
-"""Unit tests of opt-in kernel concurrency (noblewoods.kernel_concurrency)."""
+"""Unit tests of opt-in kernel concurrency (vlsr.kernel_concurrency)."""
 from types import SimpleNamespace as NS
 
 import pytest
 
-from noblewoods import evaluate as E
-from noblewoods import kernel_concurrency as KC
+from vlsr import evaluate as E
+from vlsr import kernel_concurrency as KC
 
 
 def _op(name, reads=(), writes=()):

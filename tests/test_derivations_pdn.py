@@ -1,4 +1,4 @@
-"""Static IR drop of the on-die power grid and the power/ground pad budget (silicon.links, noblewoods.derivations.pdn)."""
+"""Static IR drop of the on-die power grid and the power/ground pad budget (silicon.links, vlsr.derivations.pdn)."""
 
 import json
 import math
@@ -7,7 +7,7 @@ import shutil
 import numpy as np
 import pytest
 
-from noblewoods.derivations import pdn
+from vlsr.derivations import pdn
 from silicon import links as L
 from silicon.tech import load_tech
 
@@ -165,7 +165,7 @@ def test_reference_tile_reproduces_the_committed_density():
 
 
 def test_reference_tile_counts_an_asserted_array_clock_once(tmp_path):
-    from noblewoods.spec import load_yaml
+    from vlsr.spec import load_yaml
 
     config = load_yaml(pdn.REPO / pdn.REFERENCE_CONFIG)
     config.setdefault("asserted", {})["compute.mxu.clock_pj_per_cycle"] = {
@@ -186,7 +186,7 @@ def test_lattice_netlist_matches_fft_in_ngspice():
 
 
 def test_data_fraction_opt_in(monkeypatch):
-    from noblewoods import fabric
+    from vlsr import fabric
 
     base = fabric.catalog()
     assert fabric._sku("hybrid_sedram", "attachments")["data_fraction"] == base["attachments"]["hybrid_sedram"]["data_fraction"]

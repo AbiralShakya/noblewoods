@@ -5,14 +5,14 @@ from math import ceil
 import numpy as np
 import pytest
 
-from noblewoods.cache_stream import affine_line_demand, compile_program
-from noblewoods.sparse_kv_stream import (SelectionModel, SparseKVGeometry, decode_step, decode_stream, expand,
+from vlsr.cache_stream import affine_line_demand, compile_program
+from vlsr.sparse_kv_stream import (SelectionModel, SparseKVGeometry, decode_step, decode_stream, expand,
                                          extents, select_groups, selected_positions, span_bytes)
 
 
 @pytest.fixture(scope="module")
 def qwen4():
-    from noblewoods.derivations.kv_tier import model_geometry
+    from vlsr.derivations.kv_tier import model_geometry
 
     return model_geometry()[0]
 
@@ -100,7 +100,7 @@ def test_invalid_selections_are_rejected(qwen4):
 
 def test_replay_limits(qwen4):
     pytest.importorskip("cachesim")
-    from noblewoods.derivations.kv_tier import replay
+    from vlsr.derivations.kv_tier import replay
 
     small = SparseKVGeometry(2, 2, 32, 2, 1, 32, 2, 4, 64)
     context = 512
@@ -124,9 +124,9 @@ def test_replay_limits(qwen4):
         previous = misses
 
 
-@pytest.mark.skipif(not os.environ.get("NOBLEWOODS_HAYSTACK"), reason="requires the pinned HayStack executable")
+@pytest.mark.skipif(not os.environ.get("VLSR_HAYSTACK"), reason="requires the pinned HayStack executable")
 def test_haystack_reproduces_the_replay():
-    from noblewoods.derivations.kv_tier import HAYSTACK_PATH, haystack_check
+    from vlsr.derivations.kv_tier import HAYSTACK_PATH, haystack_check
 
     result = haystack_check(json.loads(HAYSTACK_PATH.read_text()), budget_s=600.0)
     assert result["agree"], result
@@ -141,7 +141,7 @@ def test_replay_exports_bind_the_loaded_simulator_and_result(monkeypatch, tmp_pa
     import sys
     from types import ModuleType
 
-    from noblewoods.derivations import kv_tier
+    from vlsr.derivations import kv_tier
 
     pin = json.loads(kv_tier.REPLAY_PIN.read_text())
     metadata = tmp_path / "simulator.dist-info"
@@ -223,7 +223,7 @@ def test_replay_exports_bind_the_loaded_simulator_and_result(monkeypatch, tmp_pa
 def test_scan_overtakes_fetch_at_the_closed_form_context(qwen4):
     from dataclasses import asdict
 
-    from noblewoods.derivations.kv_tier import derived
+    from vlsr.derivations.kv_tier import derived
 
     # S_x = 2 r K h_kv d / (h_I d_I) = 2 * 4 * 2048 * 2 * 256 / (1 * 128) = 65536 tokens.
     value = derived({"geometry": asdict(qwen4), "recurrent_state_bytes": 0})["scan_equals_fetch_context"]
@@ -234,7 +234,7 @@ def test_scan_overtakes_fetch_at_the_closed_form_context(qwen4):
 
 
 def test_placement_spacing_keeps_allocations_disjoint():
-    from noblewoods.derivations.kv_tier import _bases
+    from vlsr.derivations.kv_tier import _bases
 
     sizes = {"a": 100, "b": 300, "c": 64}
     for gap in (0, 1, 5):
@@ -247,8 +247,8 @@ def test_placement_spacing_keeps_allocations_disjoint():
 def test_recorded_selections_drive_the_stream(tmp_path):
     from hashlib import sha256
 
-    from noblewoods.derivations.kv_tier import recorded_selections
-    from noblewoods.sparse_kv_stream import RecordedSelection
+    from vlsr.derivations.kv_tier import recorded_selections
+    from vlsr.sparse_kv_stream import RecordedSelection
 
     small = SparseKVGeometry(2, 1, 8, 2, 1, 8, 2, 4, 8)
     window = np.full((2, 3, 2), -1, dtype=np.int32)   # layers x steps x group budget; contexts 18, 19, 20

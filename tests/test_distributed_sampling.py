@@ -5,9 +5,9 @@ from math import ceil
 
 import pytest
 
-from noblewoods.evaluate import evaluate
-from noblewoods.ir import Access, Parallelism, Scenario
-from noblewoods.stage_workload import partition_workload
+from vlsr.evaluate import evaluate
+from vlsr.ir import Access, Parallelism, Scenario
+from vlsr.stage_workload import partition_workload
 from workloads.builders import BuildOptions, build_workload
 from workloads.hf import config_from_dict
 from test_evaluate_helpers import toy_hw
@@ -211,9 +211,9 @@ def test_balanced_mass_levels_preserve_small_probabilities_across_shards():
 
 
 def test_dependency_uses_each_executing_units_clock_and_survives_export():
-    from noblewoods.ir import Op
-    from noblewoods.mappers import EvaluationError
-    from noblewoods.run import workload_from_dict, workload_to_dict
+    from vlsr.ir import Op
+    from vlsr.mappers import EvaluationError
+    from vlsr.run import workload_from_dict, workload_to_dict
     from test_evaluate_helpers import wl_of
 
     hw = toy_hw()

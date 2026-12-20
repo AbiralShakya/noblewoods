@@ -1,6 +1,6 @@
 # DRAM energy
 
-Fabric tiers and explicit `noblewoods.rates/1` tiers with declared pin
+Fabric tiers and explicit `vlsr.rates/1` tiers with declared pin
 organization derive installed organization and command service from the
 selected protocol and population. Energy is available when the design
 supplies evidence for the corresponding circuits. Use the existing `asserted`
@@ -32,7 +32,7 @@ The ceiling is a service counterfactual even when circuit energy is available.
 
 | Field | Physical scope |
 | --- | --- |
-| `rails_v` | Positive supply voltages in V. Reference modes use the [JEDEC operating rails](../noblewoods/presets/memory/dram_rails.yaml). Supply the installed rails for devices that require a voltage selection, including bonded arrays. |
+| `rails_v` | Positive supply voltages in V. Reference modes use the [JEDEC operating rails](../vlsr/presets/memory/dram_rails.yaml). Supply the installed rails for devices that require a voltage selection, including bonded arrays. |
 | `act_pre` | One opened and precharged page per component, including `cell_per_bit`, `bitline_per_bit`, `wordline_per_page` and `peripheral_per_page`. The page comprises the selected component's share of the logical channel row. |
 | `read`, `write` | An already open row's column access, with `data_per_dq_bit` and `peripheral_per_burst`. The latter applies once per responding component. |
 | `refresh` | A mapping from refresh mode to its circuit. Each mode gives the same load fields as a row cycle, `rows_per_bank` touched by one command, and `peripheral_per_command`. Per-bank mode also gives `banks_per_command`, which must meet the configured bank interval. For HBM the charge and target counts are expressed per modeled pseudochannel, with shared control apportioned from the physical command. |

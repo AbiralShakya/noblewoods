@@ -21,9 +21,9 @@ from __future__ import annotations
 
 import pytest
 
-from noblewoods.evaluate import EvaluationError, evaluate
-from noblewoods.ir import Access, Op, Tensor, Workload
-from noblewoods.spec import ComputeUnit, HardwareSpec, MemoryLevel, PackageSpec
+from vlsr.evaluate import EvaluationError, evaluate
+from vlsr.ir import Access, Op, Tensor, Workload
+from vlsr.spec import ComputeUnit, HardwareSpec, MemoryLevel, PackageSpec
 
 MiB = 2**20
 

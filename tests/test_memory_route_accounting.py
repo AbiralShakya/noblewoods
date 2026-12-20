@@ -4,13 +4,13 @@ from dataclasses import replace
 from math import ceil
 import unittest
 
-from noblewoods.clock_domains import (
+from vlsr.clock_domains import (
     CONTROL, Clock, apply_clock_domains, bridge_component, charges, command_slices, handoffs, memory_handoff_service,
 )
-from noblewoods.mappers.base import LevelTraffic, transfer_times
-from noblewoods.memory_completion import charge_paths, completion, memory_paths, path_tail, path_timing
-from noblewoods.spec import ComputeUnit, HardwareSpec, LinkModel, MemoryLevel
-from noblewoods.unpublished import finish, prepare
+from vlsr.mappers.base import LevelTraffic, transfer_times
+from vlsr.memory_completion import charge_paths, completion, memory_paths, path_tail, path_timing
+from vlsr.spec import ComputeUnit, HardwareSpec, LinkModel, MemoryLevel
+from vlsr.unpublished import finish, prepare
 
 
 class MemoryRouteAccountingTests(unittest.TestCase):

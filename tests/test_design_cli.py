@@ -8,12 +8,12 @@ import pytest
 import yaml
 
 from model_fixtures import integration_mapper
-from noblewoods.cli import main
-from noblewoods.design import references
-from noblewoods.ir import Precision, Scenario
-from noblewoods.presets import HW_DIR
-from noblewoods.run import ModelSource
-from noblewoods.tokenizer import verify_tokenizers
+from vlsr.cli import main
+from vlsr.design import references
+from vlsr.ir import Precision, Scenario
+from vlsr.presets import HW_DIR
+from vlsr.run import ModelSource
+from vlsr.tokenizer import verify_tokenizers
 from workloads.hf import config_from_dict
 
 pytestmark = pytest.mark.usefixtures("board_test_transport", "compact_package_mesh", "hotspot_default")
@@ -22,8 +22,8 @@ pytestmark = pytest.mark.usefixtures("board_test_transport", "compact_package_me
 def test_run_discloses_and_reprices_package_assumptions(tmp_path, capsys):
     from test_evaluate_helpers import TOY, gemm, wl_of
 
-    from noblewoods.default_assumptions import replaying_defaults
-    from noblewoods.run import run, save_workload
+    from vlsr.default_assumptions import replaying_defaults
+    from vlsr.run import run, save_workload
 
     compute = [{**unit, "leakage_w": 0.1} for unit in TOY["compute"]]
     compute[0]["weight_load_pj_per_pe"] = {"bf16": 0.02}
@@ -72,7 +72,7 @@ def _package_idle_only(raw):
 def test_vendor_unpublished_static_power_in_run(tmp_path, capsys, preset):
     from test_evaluate_helpers import TOY, gemm, wl_of
 
-    from noblewoods.run import save_workload
+    from vlsr.run import save_workload
 
     field = "package.static_power_w"
     if preset == "toy":
@@ -140,8 +140,8 @@ def test_vendor_unpublished_static_power_in_run(tmp_path, capsys, preset):
 
 
 def test_schema_closure_vendor_disclosure_is_metadata():
-    from noblewoods import design
-    from noblewoods.spec import hardware_from_dict
+    from vlsr import design
+    from vlsr.spec import hardware_from_dict
     from tools.schema_closure import report, trace
 
     raw = design._hardware("google_tpu_v5e", HW_DIR)
@@ -213,8 +213,8 @@ def test_vendor_unpublished_indexed_field_and_validation():
 
     from test_evaluate_helpers import TOY, gemm, wl_of
 
-    from noblewoods.evaluate import evaluate
-    from noblewoods.spec import hardware_from_dict
+    from vlsr.evaluate import evaluate
+    from vlsr.spec import hardware_from_dict
 
     entry = {"source": "https://example.test/memory-specification", "scope": "SRAM completion and limits"}
     field = "memory.0.write_latency_ns"
@@ -254,7 +254,7 @@ def test_vendor_unpublished_indexed_field_and_validation():
 
 
 def test_vendor_unpublished_fabric_inspection(tmp_path, capsys):
-    from noblewoods.spec import hardware_from_dict
+    from vlsr.spec import hardware_from_dict
 
     field = "package.static_power_w"
     row = {"source": "https://example.test/fabric-specification", "scope": "Installed package idle power"}
@@ -277,9 +277,9 @@ def test_vendor_unpublished_fabric_inspection(tmp_path, capsys):
 def test_vendor_unpublished_collective_timing():
     from test_evaluate_helpers import TOY, wl_of
 
-    from noblewoods.evaluate import EvaluationError, evaluate, format_report
-    from noblewoods.ir import Op
-    from noblewoods.spec import hardware_from_dict
+    from vlsr.evaluate import EvaluationError, evaluate, format_report
+    from vlsr.ir import Op
+    from vlsr.spec import hardware_from_dict
 
     field = "links.phy.latency_ns"
     row = {"source": "https://example.test/link-specification", "scope": "One-way link latency"}
@@ -311,8 +311,8 @@ def test_vendor_unpublished_collective_timing():
 def test_vendor_unpublished_component_leakage_and_thermal_scope():
     from test_evaluate_helpers import TOY, gemm, wl_of
 
-    from noblewoods.evaluate import EvaluationError, evaluate
-    from noblewoods.spec import hardware_from_dict
+    from vlsr.evaluate import EvaluationError, evaluate
+    from vlsr.spec import hardware_from_dict
 
     compute = [{**unit, "leakage_w": 0.1} for unit in TOY["compute"]]
     compute[0]["weight_load_pj_per_pe"] = {"bf16": 0.02}
@@ -454,7 +454,7 @@ def test_tied_head_scores_only_valid_rows_of_stored_table(tmp_path, unpadded, ex
 
 
 def test_prefill_only_rejects_partial_requests_and_reports_prompt_denominator(tmp_path, capsys, characterized_test_fabric):
-    from noblewoods.design import inspect_config
+    from vlsr.design import inspect_config
 
     _model(tmp_path / "model.json", layers=1)
     path, out = tmp_path / "design.yaml", tmp_path / "full.json"
@@ -556,7 +556,7 @@ def test_fresh_and_cached_slo_uses_conditional_service_times(tmp_path, capsys, i
         assert thermal["board_power_w_per_rank"] < budget
     assert full["results"]["feasible"] is True
     # Joint prefill, handoff and decode heat is not solved; the graph publishes under the stated boundary.
-    from noblewoods.serving_thermal import ASSUMED_BOUNDARY
+    from vlsr.serving_thermal import ASSUMED_BOUNDARY
 
     assert full["thermal"]["status"] == "assumed package boundary"
     assert full["thermal"]["conditions"] == ASSUMED_BOUNDARY["conditions"]
@@ -614,7 +614,7 @@ def test_fresh_and_cached_slo_uses_conditional_service_times(tmp_path, capsys, i
 
 
 def test_normal_design_outputs_physical_paths_and_model_context(tmp_path, capsys, monkeypatch, compact_package_mesh):
-    from noblewoods.thermal_stack import DEFAULTS
+    from vlsr.thermal_stack import DEFAULTS
 
     # These assertions concern the exposed ledgers and sensitivities. A four-cell
     # starting mesh allows HotSpot to refine the grid in the qualification solve.
@@ -835,7 +835,7 @@ def test_full_acceptance_uses_catchup_branch_for_console_and_json(tmp_path, caps
     args = ("--detail", "--json-out", str(out))
     assert _command(cfg, *args) == 2
     diagnostic = capsys.readouterr().err
-    assert diagnostic.startswith("noblewoods design: error: speculative tokenizer mismatch:")
+    assert diagnostic.startswith("vlsr design: error: speculative tokenizer mismatch:")
     assert "different IDs" in diagnostic
     assert len(diagnostic.splitlines()) == 1
     assert not out.exists()
@@ -937,7 +937,7 @@ def test_direct_dram_assumptions_agree_between_console_and_json(tmp_path, capsys
         assert line in inspection_console and line in evaluation_console
 
 def test_bonded_read_window_latency_is_an_explicit_assertion(tmp_path, capsys):
-    from noblewoods.design import inspect_config
+    from vlsr.design import inspect_config
 
     _model(tmp_path / "model.json")
     config = _config(tmp_path, {"model": "model.json", "context": 8}, "fabric_direct_dram")
@@ -1002,8 +1002,8 @@ def test_direct_dram_characterized_circuit_closes_thermal_and_board_power(tmp_pa
         })
     config = _config(tmp_path, {"model": "model.json", "context": 8}, hardware)
     if not covered:
-        from noblewoods import power_delivery
-        from noblewoods.thermal import PackageThermal
+        from vlsr import power_delivery
+        from vlsr.thermal import PackageThermal
 
         original_assess = PackageThermal.assess
         peak_drop = power_delivery.peak_grid_drop_v
@@ -1111,7 +1111,7 @@ def test_serving_graph_cli_exposes_stages_transfer_and_binding(tmp_path, capsys)
 
 
 def test_rejects_nested_nonfinite_report_before_writing(tmp_path, capsys, monkeypatch):
-    from noblewoods import design
+    from vlsr import design
 
     monkeypatch.setattr(design, "evaluate_config", lambda *args, **kwargs: {"schedule": {"times": [float("inf")]}})
     out = tmp_path / "result.json"
@@ -1139,7 +1139,7 @@ def test_rejects_nonfinite_nested_config_with_or_without_output(tmp_path, capsys
 
 
 def test_speculation_preserves_unpriced_energy(tmp_path):
-    from noblewoods.design import evaluate_config
+    from vlsr.design import evaluate_config
 
     model = _model(tmp_path / "model.json")
     profile = Path(__file__).resolve().parents[1] / "validation/gpu/design/a100_pcie_80gb.yaml"
@@ -1161,7 +1161,7 @@ def test_speculation_preserves_unpriced_energy(tmp_path):
 
 
 def test_speculative_cli_reports_committed_tokens_and_tiny_rates(capsys):
-    from noblewoods.cli import _print_serving_result
+    from vlsr.cli import _print_serving_result
 
     _print_serving_result({
         "results": {"feasible": True, "token_kind": "output", "tokens_per_s": 0.000123,
@@ -1176,7 +1176,7 @@ def test_speculative_cli_reports_committed_tokens_and_tiny_rates(capsys):
 
 
 def test_unknown_intake_keeps_timing_tier_weight_eligible(capsys):
-    from noblewoods.cli import _print_weight_delivery
+    from vlsr.cli import _print_weight_delivery
 
     _print_weight_delivery({"gddr": {"bandwidth": {"device_peak_bytes_per_s": 2e9,
         "device_stream_bytes_per_s": 1e9, "weight_port_bytes_per_s": None,
@@ -1187,7 +1187,7 @@ def test_unknown_intake_keeps_timing_tier_weight_eligible(capsys):
 
 
 def test_speculative_floor_prints_each_branch_mapped_time(capsys):
-    from noblewoods.cli import _print_floor_constraints
+    from vlsr.cli import _print_floor_constraints
 
     branches = {
         "normal": {"seconds": 0.002, "evaluated_seconds": 0.003,
@@ -1210,7 +1210,7 @@ def test_worker_pool_process_warnings_stay_out_of_design_diagnostics(monkeypatch
 
     import joblib
 
-    from noblewoods import design
+    from vlsr import design
 
     tracker = Path(joblib.__file__).parent / "externals" / "loky" / "backend" / "resource_tracker.py"
 

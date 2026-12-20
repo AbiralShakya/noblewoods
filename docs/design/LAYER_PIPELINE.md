@@ -2,7 +2,7 @@
 
 A layer pipeline divides the ordered model applications among stages in one
 hardware pool. Run the [decode example](../../examples/design/layer_pipeline_decode.yaml)
-with `noblewoods design examples/design/layer_pipeline_decode.yaml --detail`.
+with `vlsr design examples/design/layer_pipeline_decode.yaml --detail`.
 Use `--json-out ledger.json` to save the event timeline, resident bytes, and
 directed link charges. The example demonstrates scheduling on the hardware
 reference's stated inputs. Its estimates inherit the reference's applicability

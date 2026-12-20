@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from noblewoods.run import ModelSource, make_scenario
-from noblewoods.stage_workload import partition_workload
+from vlsr.run import ModelSource, make_scenario
+from vlsr.stage_workload import partition_workload
 
 
 @pytest.fixture

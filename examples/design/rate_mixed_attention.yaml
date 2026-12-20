@@ -1,5 +1,5 @@
 hardware:
-  format: noblewoods.fabric/1
+  format: vlsr.fabric/1
   name: Declared compute with characterized banked SRAM
   source: One FreePDK45 die with a declared clocked matrix group, element units and OpenRAM banks.
   classification: exploratory

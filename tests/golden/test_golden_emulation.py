@@ -1,6 +1,6 @@
 """Golden emulation test: a format the matrix unit lacks, executed with one it has.
 
-Every expected number below is worked out by hand from the contract (noblewoods/spec.py
+Every expected number below is worked out by hand from the contract (vlsr/spec.py
 ComputeUnit.emulates). None is copied from the implementation. If one of these fails, the
 disagreement is a finding: don't edit the number.
 
@@ -26,9 +26,9 @@ from __future__ import annotations
 
 import pytest
 
-from noblewoods.evaluate import EvaluationError, evaluate
-from noblewoods.ir import Access, Op, Tensor, Workload
-from noblewoods.spec import ComputeUnit, HardwareSpec, MemoryLevel
+from vlsr.evaluate import EvaluationError, evaluate
+from vlsr.ir import Access, Op, Tensor, Workload
+from vlsr.spec import ComputeUnit, HardwareSpec, MemoryLevel
 
 MACS = 128 * 1024 * 1024
 EXCL = ("static_power", "launch", "thermal")

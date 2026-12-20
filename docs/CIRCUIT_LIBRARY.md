@@ -1,8 +1,8 @@
 # Circuit library: what the bottom of the hourglass can offer
 
-`noblewoods/circuit_library.json` holds every design option measured for the 45 nm die (ngspice on FreePDK45, routed
+`vlsr/circuit_library.json` holds every design option measured for the 45 nm die (ngspice on FreePDK45, routed
 NanGate45 blocks, PDNSim), each with what it replaces, its cost, the conditions it is valid under, the hand and
-simulated values, its source and its status. `noblewoods/circuit_options.py` answers, for a bottleneck the levers
+simulated values, its source and its status. `vlsr/circuit_options.py` answers, for a bottleneck the levers
 report names, which options apply, what each costs and saves for your inputs, and what rules one out. Pure functions,
 no simulator imports: `circuit_options.recommend("link_energy", bits_per_token=..., length_mm=...)`.
 

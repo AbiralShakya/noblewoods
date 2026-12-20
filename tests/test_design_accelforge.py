@@ -6,13 +6,13 @@ import json
 import pytest
 import yaml
 
-from noblewoods.cli import main
-from noblewoods.design import evaluate_config
-from noblewoods.evaluate import evaluate, structural_kind
-from noblewoods.ir import Access, Op, Tensor
-from noblewoods.mappers import CapacityError
-from noblewoods.mappers.accelforge import ACCELFORGE_COMMIT, accelforge_available
-from noblewoods.run import save_workload
+from vlsr.cli import main
+from vlsr.design import evaluate_config
+from vlsr.evaluate import evaluate, structural_kind
+from vlsr.ir import Access, Op, Tensor
+from vlsr.mappers import CapacityError
+from vlsr.mappers.accelforge import ACCELFORGE_COMMIT, accelforge_available
+from vlsr.run import save_workload
 from test_evaluate_helpers import gemm, toy_hw, wl_of
 
 
@@ -364,7 +364,7 @@ def test_design_reports_each_unsupported_operation_beside_the_native_plan(tmp_pa
 @pytest.mark.parametrize(("spill", "pin_panel"), [(False, False), (True, False), (True, True)],
                          ids=["False", "True", "pinned_two_waves"])
 def test_controller_lanes_charge_the_largest_bank_in_each_wave(tmp_path, monkeypatch, spill, pin_panel):
-    from noblewoods.run import load_hw
+    from vlsr.run import load_hw
 
     config = _design_case(tmp_path)
     config["hardware"] = {"extends": "fabric_hbm", "clock_domains": {"mode": "shared"}}
@@ -414,11 +414,11 @@ def test_serial_traffic_sharing_a_staging_tier_charges_each_stream_once():
 @pytest.mark.parametrize("reprice", [True, False], ids=["hotspot", "nominal"])
 @pytest.mark.usefixtures("characterized_test_energy")
 def test_derived_dram_and_route_service_match_same_traffic(tmp_path, monkeypatch, reprice):
-    from noblewoods import backends
-    from noblewoods.clock_domains import COMPONENT_PREFIX, bridge_component
+    from vlsr import backends
+    from vlsr.clock_domains import COMPONENT_PREFIX, bridge_component
 
     monkeypatch.setattr(backends, "DEFAULT_THERMAL_MODEL", "hotspot" if reprice else None)
-    monkeypatch.setenv("NOBLEWOODS_DEFAULT_THERMAL_MODEL", "hotspot" if reprice else "none")
+    monkeypatch.setenv("VLSR_DEFAULT_THERMAL_MODEL", "hotspot" if reprice else "none")
     config = _design_case(tmp_path)
     save_workload(wl_of([gemm("projection", 8, 8, 8)]), tmp_path / "operations.json")
     monkeypatch.chdir(tmp_path)
@@ -499,7 +499,7 @@ def test_derived_dram_and_route_service_match_same_traffic(tmp_path, monkeypatch
 
 
 def _typed_attention(queries, keys, *, depth=16, heads=1, causal=False, offset=0, inplace=False):
-    from noblewoods.ir import SoftmaxReduction
+    from vlsr.ir import SoftmaxReduction
 
     pairs = sum(min(keys, q + offset + 1) if causal else keys for q in range(queries)) * heads
     query, key, value, output = [Tensor(name, "activation", elems * heads * 2, "bf16")
@@ -530,11 +530,11 @@ def _external_attention_pins(ops):
 def test_joined_ranking_observes_controller_mutation_from_cache_window(tmp_path, monkeypatch):
     from importlib import import_module
 
-    from noblewoods.cache_traffic import CacheWindow
-    from noblewoods.spec import MemoryLevel
+    from vlsr.cache_traffic import CacheWindow
+    from vlsr.spec import MemoryLevel
     from test_native_grouped_attention import _group
 
-    evaluator = import_module("noblewoods.evaluate")
+    evaluator = import_module("vlsr.evaluate")
     hardware = _hardware(count=8, shape=(16, 16), size=65536)
     matrix, vector = hardware.compute
     local, dram = hardware.memory
@@ -597,7 +597,7 @@ def test_typed_causal_attention_skips_wholly_masked_tiles():
 
 
 def test_fused_attention_dram_traffic_and_service_use_the_common_ledger(monkeypatch):
-    from noblewoods.mappers.accelforge import AccelForgeMapper
+    from vlsr.mappers.accelforge import AccelForgeMapper
 
     ops = _typed_attention(128, 128, causal=True)
     hw = _hardware(shape=(16, 16), size=32768, staging=64)
@@ -689,8 +689,8 @@ def test_typed_attention_through_design_cli(tmp_path, capsys):
 
 
 def test_model_builder_declares_the_full_causal_domain():
-    from noblewoods.ir import Scenario
-    from noblewoods.mappers.attention import bind_attention
+    from vlsr.ir import Scenario
+    from vlsr.mappers.attention import bind_attention
     from workloads.builders import build_workload
     from workloads.hf import config_from_dict
 
@@ -725,8 +725,8 @@ def test_cached_group_fallback_keeps_the_diagnostic_for_each_group():
 
 
 def test_joined_wafer_routes_resident_queries_and_keeps_workspace_local():
-    from noblewoods.run import load_hw
-    from noblewoods.wafer import WaferTraffic, _routed_edges
+    from vlsr.run import load_hw
+    from vlsr.wafer import WaferTraffic, _routed_edges
 
     ops = _typed_attention(2, 4, depth=128)
     ops = [
@@ -763,8 +763,8 @@ def test_joined_wafer_routes_resident_queries_and_keeps_workspace_local():
 def test_joined_wafer_routes_the_tail_wave_to_its_own_consumers():
     from types import SimpleNamespace
 
-    from noblewoods.run import load_hw
-    from noblewoods.wafer import WaferTraffic, _routed_edges
+    from vlsr.run import load_hw
+    from vlsr.wafer import WaferTraffic, _routed_edges
 
     router = WaferTraffic(load_hw("fabric_wafer_sram"))
     demands = [SimpleNamespace(resident_reads={"Q": amount}, repetitions=2) for amount in (16, 32)]

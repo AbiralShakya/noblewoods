@@ -1,7 +1,7 @@
 # physical/hotspot
 
 Stack descriptions and libraries for the HotSpot thermal backend
-(`noblewoods/backends/hotspot.py`; full documentation in `docs/backends/HOTSPOT.md`).
+(`vlsr/backends/hotspot.py`; full documentation in `docs/backends/HOTSPOT.md`).
 
 | file | what |
 |---|---|

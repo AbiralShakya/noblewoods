@@ -1,6 +1,6 @@
 """Keep Trainium2 device command geometry outside service characterization."""
 
-from noblewoods.run import load_hw
+from vlsr.run import load_hw
 
 
 def test_trainium2_hbm_service_granularity_is_unknown():

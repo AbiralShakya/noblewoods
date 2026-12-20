@@ -2,9 +2,9 @@ from dataclasses import replace
 
 import pytest
 
-from noblewoods.ir import Access, Op, Tensor
-from noblewoods.mappers.base import GatherMemoryCharacterizationError, declared_traffic
-from noblewoods.run import load_hw
+from vlsr.ir import Access, Op, Tensor
+from vlsr.mappers.base import GatherMemoryCharacterizationError, declared_traffic
+from vlsr.run import load_hw
 
 
 def _gather(hw, row_bytes):
@@ -96,7 +96,7 @@ def test_indexed_alternatives_without_matching_disclosure():
 
 
 def test_staging_reservation_assertion_applies_only_to_the_declared_receiving_tier():
-    from noblewoods.unpublished import unavailable
+    from vlsr.unpublished import unavailable
 
     preset = "nvidia_h100_sxm"
     reservation = "memory.hbm.staging_buffer_bytes.l2"

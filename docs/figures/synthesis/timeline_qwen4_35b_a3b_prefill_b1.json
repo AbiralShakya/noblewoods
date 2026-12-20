@@ -114,5 +114,5 @@
    "workload": "Qwen/Qwen4-35B-A3B:prefill"
   }
  ],
- "schema": "noblewoods.timeline/1"
+ "schema": "vlsr.timeline/1"
 }

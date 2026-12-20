@@ -5,8 +5,8 @@ from subprocess import CompletedProcess
 
 import pytest
 
-from noblewoods.backends import sram_bindings, sram_extraction
-from noblewoods.backends.sram_bindings import (
+from vlsr.backends import sram_bindings, sram_extraction
+from vlsr.backends.sram_bindings import (
     SimulatorBindings, _compiler_nodes, check_access_bench, simulator_bindings, validate_routed_pulses,
 )
 

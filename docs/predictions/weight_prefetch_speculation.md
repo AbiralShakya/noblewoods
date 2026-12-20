@@ -1,6 +1,6 @@
 # Weight prefetch with speculative gathers: semantics, hand derivation, prediction
 
-Code: `noblewoods/weight_prefetch.py` (`options.weight_prefetch`: `speculate_gathers`, `hit_rate`, new `speculation`).
+Code: `vlsr/weight_prefetch.py` (`options.weight_prefetch`: `speculate_gathers`, `hit_rate`, new `speculation`).
 
 ## 1. Physical accounting
 
@@ -54,9 +54,9 @@ the speculative targets) with `options.weight_prefetch: {speculate_gathers: true
 ## 4. Result
 
 Run as predicted: the same design, `options.weight_prefetch: {source: hbm, staging: sram, speculate_gathers: true,
-hit_rate: h}` (plus `speculation: demand` for the demand row), evaluated with `noblewoods.design.evaluate_config`
+hit_rate: h}` (plus `speculation: demand` for the demand row), evaluated with `vlsr.design.evaluate_config`
 at the baseline (base) and under physical accounting. Prefetch figures are the evaluator's prefetch summary
-(`noblewoods.weight_prefetch.LAST`). Step without prefetch: 125.633 ms, 7.959676 tokens/s, identical in both models.
+(`vlsr.weight_prefetch.LAST`). Step without prefetch: 125.633 ms, 7.959676 tokens/s, identical in both models.
 
 | run | tokens/s | useful bytes u | fetched f | wasted | wasted / u | source time saved | prefetch energy |
 |---|---:|---:|---:|---:|---:|---:|---:|

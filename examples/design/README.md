@@ -1,6 +1,6 @@
 # Example designs
 
-Run a complete system and workload with `noblewoods design examples/design/hbm_decode.yaml` from the source checkout. Copy the YAML beside the original or update its relative model path when moving it. The SRAM mesh uses a pinned Hub model or its cached configuration.
+Run a complete system and workload with `vlsr design examples/design/hbm_decode.yaml` from the source checkout. Copy the YAML beside the original or update its relative model path when moving it. The SRAM mesh uses a pinned Hub model or its cached configuration.
 
 | Example | Physical decision | Model input |
 | --- | --- | --- |
@@ -86,7 +86,7 @@ reports them beside the analytical floor. The `causal_attention.yaml` example
 runs a single 16-token attention head on the HBM reference hardware with keys
 and values placed in HBM. Its operation table declares the key reduction,
 zero-offset causal mask and tensor formats. Run
-`noblewoods design examples/design/causal_attention.yaml --detail`. See
+`vlsr design examples/design/causal_attention.yaml --detail`. See
 [AccelForge plans](../../docs/backends/ACCELFORGE.md).
 
 The WSE-3 and Groq TSP examples use a single 16-token causal attention head
@@ -98,21 +98,21 @@ characterized completion paths.
 Run the installed CLI from the source checkout.
 
 ```bash
-noblewoods design examples/design/rate_cerebras_wse3_attention.yaml --detail --json-out wse3-attention.json
-noblewoods design examples/design/rate_groq_tsp_attention.yaml --detail --json-out groq-attention.json
+vlsr design examples/design/rate_cerebras_wse3_attention.yaml --detail --json-out wse3-attention.json
+vlsr design examples/design/rate_groq_tsp_attention.yaml --detail --json-out groq-attention.json
 ```
 
 The attention workload starts after input embedding. Substituting Groq TSP
 into the single-rank HBM decoder example still fails capacity sizing because
 its embedding table exceeds the SRAM left after other tensor allocations.
 
-Run `noblewoods design examples/design/vector_bank.yaml --inspect` for the qualified clock, placed area, and per-instruction initiation intervals, latencies and energies of the configured bank. The catalog lists each measured lane, divider and pipeline combination. [Vector bank characterization](../../docs/backends/VECTOR.md)
+Run `vlsr design examples/design/vector_bank.yaml --inspect` for the qualified clock, placed area, and per-instruction initiation intervals, latencies and energies of the configured bank. The catalog lists each measured lane, divider and pipeline combination. [Vector bank characterization](../../docs/backends/VECTOR.md)
 
 To compare a design with and without split-KV attention, copy it and add
 `options: {mapper_options: {attention_split: disabled}}`. Both runs then use
 the same hardware, workload and evaluator.
 
-Run `noblewoods design examples/design/transformer_training.yaml --offline` for a training step.
+Run `vlsr design examples/design/transformer_training.yaml --offline` for a training step.
 The model is a local dense grouped-query decoder. The batch counts sequences across all ranks,
 and context is the number of tokens in each sequence. Every position has a supplied target.
 The results report device step time, phase kernel service and the processed-token denominator.
@@ -209,11 +209,11 @@ Use `coverage: all` for an expanded mapping comparison. The detailed
 report records the path used for each operation, including reasons when the
 operation needs the analytical path.
 
-Run `noblewoods design examples/design/clock_domains.yaml` for a local SRAM attention workload with separate matrix, vector and storage clock domains. The [clock-domain reference](../../docs/backends/CLOCK_DOMAINS.md) describes the clock and handoff declarations.
+Run `vlsr design examples/design/clock_domains.yaml` for a local SRAM attention workload with separate matrix, vector and storage clock domains. The [clock-domain reference](../../docs/backends/CLOCK_DOMAINS.md) describes the clock and handoff declarations.
 
 ## Marginal value on a reference design
 
-Run `noblewoods design examples/design/hbm_decode.yaml --marginal` to rank
+Run `vlsr design examples/design/hbm_decode.yaml --marginal` to rank
 resources for the Llama 3.2 1B decode workload and find the first change in
 binding service. [HBM decode results](../../README.md#marginal-value-on-hbm-decode)
 
@@ -222,8 +222,8 @@ binding service. [HBM decode results](../../README.md#marginal-value-on-hbm-deco
 Run the fixed-plan report and the physical port sweep from the source checkout.
 
 ```sh
-noblewoods design examples/design/marginal_switch.yaml --marginal --json-out marginal.json
-noblewoods sweep examples/sweeps/marginal_switch.yaml
+vlsr design examples/design/marginal_switch.yaml --marginal --json-out marginal.json
+vlsr sweep examples/sweeps/marginal_switch.yaml
 ```
 
 The operation table has 524,288 FP32 element adds and three 2 MiB SRAM
@@ -250,8 +250,8 @@ The [per-model study](../../docs/SYNTHESIS.md) uses those same configurations.
 
 The four `packaging/` designs share a compute profile, SRAM macro family and hypothetical HBM4 inventory.
 The hybrid arm adds a bonded SRAM die, and the four-chiplet arm uses tensor parallelism. Each file declares
-trial attachment geometry and circuit inputs. From an installed Noblewoods package, run
-`python -m noblewoods.packaging_compare --decode-batch 1 --decode-batch 16 --prefill-context 1024`
+trial attachment geometry and circuit inputs. From an installed VLSR package, run
+`python -m vlsr.packaging_compare --decode-batch 1 --decode-batch 16 --prefill-context 1024`
 to compute nominal throughput for all four at the study workload points. The trial stacks lack
 DRAM core and standby energy characterization, so the comparison withholds system energy and
 thermal qualification. The [packaging study](../../docs/design/PACKAGING.md) describes the designs.

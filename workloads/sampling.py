@@ -3,7 +3,7 @@
 import math
 import struct
 
-from noblewoods.ir import Access, FORMAT_BITS, VectorAccess
+from vlsr.ir import Access, FORMAT_BITS, VectorAccess
 
 
 def _positive_fp32(value, name):

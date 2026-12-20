@@ -1,5 +1,5 @@
 {
-  "format": "noblewoods.physical_receipt/1",
+  "format": "vlsr.physical_receipt/1",
   "scope": "NVIDIA HGX B200 asserted 16 GB STREAM scenario",
   "procedure": "Divide the reported throughput for the 16 GB B200 STREAM case by its reported peak; applying the ratio to HGX B200 is the scenario assumption.",
   "producer": {

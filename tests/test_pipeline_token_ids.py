@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from noblewoods.ir import Parallelism, Scenario
+from vlsr.ir import Parallelism, Scenario
 from workloads.builders import BuildOptions, build_workload
 from workloads.hf import load_config
 

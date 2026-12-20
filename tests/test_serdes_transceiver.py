@@ -22,8 +22,8 @@ def test_links_without_transceiver_are_unchanged():
     """Ordinary links retain their full identity when temperature repricing is available."""
     import dataclasses
 
-    from noblewoods.thermal_links import reprice
-    from noblewoods.thermal_stack import COPPER_TEMPERATURE
+    from vlsr.thermal_links import reprice
+    from vlsr.thermal_stack import COPPER_TEMPERATURE
 
     for row in json.loads(FIXTURE.read_text()):
         kind, kw = row["case"]

@@ -8,7 +8,7 @@
     "data/derivations/link_power_split.json": {
       "sha256": "11dfa327fb6df0f169aeacf5e77e50fb95e5ce55437f3161bd691e54161cfbdb",
       "producer": {
-        "path": "noblewoods/derivations/link_power_split.py",
+        "path": "vlsr/derivations/link_power_split.py",
         "sha256": "cb38c3e3199b343f132d66d0b37ad274e7063db6ac6b552826d7f2ba32ece5ef"
       },
       "original_producer": {
@@ -35,7 +35,7 @@
     "data/derivations/link_coupling.json": {
       "sha256": "df65c43f4ffa525fd0a8e70d93b8f202ee6c3679a9ec2d6cc9b8582d25767c21",
       "producer": {
-        "path": "noblewoods/derivations/link_coupling.py",
+        "path": "vlsr/derivations/link_coupling.py",
         "sha256": "d2b7fa34fa3cc53e4e07d4378b13b75deeeb5b71c7d151e466e811445d7862b2"
       },
       "replay": "Replay publish with the archived raw weight and measured runtime stream observations. Published delay, detail, and evaluator projections match exactly.",
@@ -49,7 +49,7 @@
           "sha256": "de2d4a19937958dade982057026ddb633a7b36f5c57aaec31c328464aee5fd11"
         },
         {
-          "path": "noblewoods/derivations/link_activity.py",
+          "path": "vlsr/derivations/link_activity.py",
           "sha256": "974b75af3c25abcb73c025cabab689bed13449fd24b5026a252483065f34a1a1"
         }
       ],
@@ -58,7 +58,7 @@
     "data/derivations/pdn.json": {
       "sha256": "cacd4048121ed9267d6baa51736f393eda7c5bd299486d0d6b08a2c5b186d26d",
       "producer": {
-        "path": "noblewoods/derivations/pdn.py",
+        "path": "vlsr/derivations/pdn.py",
         "sha256": "f5c5610bbdb75e85f64671f2e1dd4495abee2f3dba64350824a1bf267a28db0b"
       },
       "replay": "Replay derive without the external SPICE diagnostics and compare the published static solution. Only floating-point roundoff within 2e-13 relative and 1e-15 absolute tolerance was observed. SPICE diagnostics and authored design settings are outside the binding.",
@@ -84,7 +84,7 @@
           "sha256": "0a83531e609e037c97bc347a5e9a0efb029722bca4abf015dbf06b07f3d5b524"
         },
         {
-          "path": "noblewoods/presets/fabric/catalog.yaml",
+          "path": "vlsr/presets/fabric/catalog.yaml",
           "sha256": "93ba17d14803863cd444511e695cf0324dc6938e21f75823f00007d2e1ed9014"
         }
       ],
@@ -392,7 +392,7 @@
       },
       "claims": {
         "pod-chips": {
-          "path": "noblewoods/presets/hw/real/google_tpu_v4.yaml",
+          "path": "vlsr/presets/hw/real/google_tpu_v4.yaml",
           "key": "/document/0/system/chips",
           "scope": "TPU v4",
           "unit": "chip",
@@ -402,10 +402,10 @@
           "quote": "TPU Pod size | 4096 chips",
           "token": "4096",
           "value": 4096,
-          "profile": "noblewoods/presets/hw/real/google_tpu_v4.yaml"
+          "profile": "vlsr/presets/hw/real/google_tpu_v4.yaml"
         },
         "bf16-peak": {
-          "path": "noblewoods/presets/hw/real/google_tpu_v4.yaml",
+          "path": "vlsr/presets/hw/real/google_tpu_v4.yaml",
           "key": "/document/0/meta/datasheet_peaks/0/value",
           "scope": "TPU v4",
           "unit": "TFLOPS",
@@ -415,7 +415,7 @@
           "quote": "Peak compute per chip | 275 teraflops (bf16 or int8)",
           "token": "275",
           "value": 275,
-          "profile": "noblewoods/presets/hw/real/google_tpu_v4.yaml"
+          "profile": "vlsr/presets/hw/real/google_tpu_v4.yaml"
         }
       },
       "product": "TPU v4"
@@ -431,7 +431,7 @@
       },
       "claims": {
         "pod-chips": {
-          "path": "noblewoods/presets/hw/real/google_tpu_v5p.yaml",
+          "path": "vlsr/presets/hw/real/google_tpu_v5p.yaml",
           "key": "/document/0/system/chips",
           "scope": "TPU v5p",
           "unit": "chip",
@@ -441,10 +441,10 @@
           "quote": "Number of chips per pod | 8960",
           "token": "8960",
           "value": 8960,
-          "profile": "noblewoods/presets/hw/real/google_tpu_v5p.yaml"
+          "profile": "vlsr/presets/hw/real/google_tpu_v5p.yaml"
         },
         "bf16-peak": {
-          "path": "noblewoods/presets/hw/real/google_tpu_v5p.yaml",
+          "path": "vlsr/presets/hw/real/google_tpu_v5p.yaml",
           "key": "/document/0/meta/datasheet_peaks/0/value",
           "scope": "TPU v5p",
           "unit": "TFLOPS",
@@ -454,7 +454,7 @@
           "quote": "Peak compute per chip (BF16) (TFLOPs) | 459",
           "token": "459",
           "value": 459,
-          "profile": "noblewoods/presets/hw/real/google_tpu_v5p.yaml"
+          "profile": "vlsr/presets/hw/real/google_tpu_v5p.yaml"
         }
       },
       "product": "TPU v5p"
@@ -470,7 +470,7 @@
       },
       "claims": {
         "pod-chips": {
-          "path": "noblewoods/presets/hw/real/google_tpu_v6e.yaml",
+          "path": "vlsr/presets/hw/real/google_tpu_v6e.yaml",
           "key": "/document/0/system/chips",
           "scope": "TPU v6e (Trillium)",
           "unit": "chip",
@@ -480,10 +480,10 @@
           "quote": "TPU Pod size | 256 chips",
           "token": "256",
           "value": 256,
-          "profile": "noblewoods/presets/hw/real/google_tpu_v6e.yaml"
+          "profile": "vlsr/presets/hw/real/google_tpu_v6e.yaml"
         },
         "bf16-peak": {
-          "path": "noblewoods/presets/hw/real/google_tpu_v6e.yaml",
+          "path": "vlsr/presets/hw/real/google_tpu_v6e.yaml",
           "key": "/document/0/meta/datasheet_peaks/0/value",
           "scope": "TPU v6e (Trillium)",
           "unit": "TFLOPS",
@@ -493,10 +493,10 @@
           "quote": "Peak compute per chip (bf16) | 918 TFLOPs",
           "token": "918",
           "value": 918,
-          "profile": "noblewoods/presets/hw/real/google_tpu_v6e.yaml"
+          "profile": "vlsr/presets/hw/real/google_tpu_v6e.yaml"
         },
         "int8-peak": {
-          "path": "noblewoods/presets/hw/real/google_tpu_v6e.yaml",
+          "path": "vlsr/presets/hw/real/google_tpu_v6e.yaml",
           "key": "/document/0/meta/datasheet_peaks/1/value",
           "scope": "TPU v6e (Trillium)",
           "unit": "TOPS",
@@ -506,10 +506,10 @@
           "quote": "Peak compute per chip (Int8) | 1836 TOPs",
           "token": "1836",
           "value": 1836,
-          "profile": "noblewoods/presets/hw/real/google_tpu_v6e.yaml"
+          "profile": "vlsr/presets/hw/real/google_tpu_v6e.yaml"
         },
         "ici-ports": {
-          "path": "noblewoods/presets/hw/real/google_tpu_v6e.yaml",
+          "path": "vlsr/presets/hw/real/google_tpu_v6e.yaml",
           "key": "/document/0/system/interconnect/links_per_chip",
           "scope": "TPU v6e (Trillium)",
           "unit": "port",
@@ -519,7 +519,7 @@
           "quote": "ICI ports per chip | 4",
           "token": "4",
           "value": 4,
-          "profile": "noblewoods/presets/hw/real/google_tpu_v6e.yaml"
+          "profile": "vlsr/presets/hw/real/google_tpu_v6e.yaml"
         }
       },
       "product": "TPU v6e (Trillium)"
@@ -535,7 +535,7 @@
       },
       "claims": {
         "hotspot-celsius-reference": {
-          "path": "noblewoods/backends/hotspot.py",
+          "path": "vlsr/backends/hotspot.py",
           "key": "/body/32/value",
           "scope": "SI Celsius temperature scale",
           "unit": "K",
@@ -547,7 +547,7 @@
           "value": 273.15
         },
         "rate-schema-celsius-reference": {
-          "path": "noblewoods/rate_schema.py",
+          "path": "vlsr/rate_schema.py",
           "key": "/body/13/value/operand",
           "scope": "SI Celsius temperature scale",
           "unit": "K",
@@ -566,8 +566,8 @@
           "heading_line": 1,
           "key": "/document/0/meta/datasheet_peaks/0/value",
           "locator": "Table 1 (page 1, A100 specifications, 80GB SXM column)",
-          "path": "noblewoods/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
-          "profile": "noblewoods/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
+          "path": "vlsr/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
+          "profile": "vlsr/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
           "quote": "BFLOAT16: 312 TFLOPS",
           "row_line": 3,
           "scope": "NVIDIA A100 80GB SXM",
@@ -579,8 +579,8 @@
           "heading_line": 1,
           "key": "/document/0/meta/datasheet_peaks/1/value",
           "locator": "Table 1 (page 1, A100 specifications, 80GB SXM column)",
-          "path": "noblewoods/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
-          "profile": "noblewoods/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
+          "path": "vlsr/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
+          "profile": "vlsr/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
           "quote": "FP16 Tensor Core: 312 TFLOPS",
           "row_line": 4,
           "scope": "NVIDIA A100 80GB SXM",
@@ -592,8 +592,8 @@
           "heading_line": 1,
           "key": "/document/0/meta/datasheet_peaks/2/value",
           "locator": "Table 1 (page 1, A100 specifications, 80GB SXM column)",
-          "path": "noblewoods/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
-          "profile": "noblewoods/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
+          "path": "vlsr/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
+          "profile": "vlsr/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
           "quote": "Tensor Float 32: 156 TFLOPS",
           "row_line": 5,
           "scope": "NVIDIA A100 80GB SXM",
@@ -605,8 +605,8 @@
           "heading_line": 1,
           "key": "/document/0/meta/datasheet_peaks/3/value",
           "locator": "Table 1 (page 1, A100 specifications, 80GB SXM column)",
-          "path": "noblewoods/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
-          "profile": "noblewoods/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
+          "path": "vlsr/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
+          "profile": "vlsr/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
           "quote": "INT8 Tensor Core: 624 TOPS",
           "row_line": 6,
           "scope": "NVIDIA A100 80GB SXM",
@@ -618,8 +618,8 @@
           "heading_line": 1,
           "key": "/document/0/meta/datasheet_peaks/5/value",
           "locator": "Table 1 (page 1, A100 specifications, 80GB SXM column)",
-          "path": "noblewoods/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
-          "profile": "noblewoods/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
+          "path": "vlsr/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
+          "profile": "vlsr/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
           "quote": "FP64 Tensor Core: 19.5 TFLOPS",
           "row_line": 7,
           "scope": "NVIDIA A100 80GB SXM",
@@ -631,8 +631,8 @@
           "heading_line": 1,
           "key": "/document/0/meta/datasheet_peaks/6/value",
           "locator": "Table 1 (page 1, A100 specifications, 80GB SXM column)",
-          "path": "noblewoods/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
-          "profile": "noblewoods/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
+          "path": "vlsr/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
+          "profile": "vlsr/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
           "quote": "FP32: 19.5 TFLOPS",
           "row_line": 8,
           "scope": "NVIDIA A100 80GB SXM",
@@ -644,8 +644,8 @@
           "heading_line": 1,
           "key": "/document/0/meta/tdp_w",
           "locator": "Table 1 (page 1, A100 specifications, 80GB SXM column)",
-          "path": "noblewoods/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
-          "profile": "noblewoods/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
+          "path": "vlsr/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
+          "profile": "vlsr/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
           "quote": "Max Thermal Design Power: 400 W",
           "row_line": 2,
           "scope": "NVIDIA A100 80GB SXM",
@@ -657,8 +657,8 @@
           "heading_line": 1,
           "key": "/document/0/thermal/max_w_per_mm2",
           "locator": "Table 1 (page 1, A100 specifications, 80GB SXM column)",
-          "path": "noblewoods/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
-          "profile": "noblewoods/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
+          "path": "vlsr/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
+          "profile": "vlsr/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
           "quote": "Max Thermal Design Power: 400 W",
           "row_line": 2,
           "scope": "NVIDIA A100 80GB SXM",
@@ -683,8 +683,8 @@
           "heading_line": 1,
           "key": "/document/0/memory/2/bandwidth",
           "locator": "Table NVIDIA A100 (es-ES, A100 80 GB SXM column)",
-          "path": "noblewoods/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
-          "profile": "noblewoods/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
+          "path": "vlsr/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
+          "profile": "vlsr/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
           "quote": "Ancho de banda de memoria de la GPU | 1935 GB/s | 2039 GB/s",
           "row_line": 3,
           "scope": "NVIDIA A100 80GB SXM",
@@ -714,7 +714,7 @@
       },
       "claims": {
         "clock": {
-          "path": "noblewoods/presets/hw/real/cerebras_wse3.yaml",
+          "path": "vlsr/presets/hw/real/cerebras_wse3.yaml",
           "key": "/document/0/memory/0/latency_ns",
           "scope": "Cerebras WSE-3",
           "unit": "GHz",
@@ -724,7 +724,7 @@
           "quote": "# 850MHz --> 1 cycle = (1/0.85) ns = (1/0.85)*1.e-3 us",
           "token": "0.85",
           "value": 0.85,
-          "profile": "noblewoods/presets/hw/real/cerebras_wse3.yaml",
+          "profile": "vlsr/presets/hw/real/cerebras_wse3.yaml",
           "applicability": [
             {
               "document": "cerebras-wse3-sdk-target",
@@ -737,7 +737,7 @@
           ]
         },
         "write-clock": {
-          "path": "noblewoods/presets/hw/real/cerebras_wse3.yaml",
+          "path": "vlsr/presets/hw/real/cerebras_wse3.yaml",
           "key": "/document/0/memory/0/write_latency_ns",
           "scope": "Cerebras WSE-3",
           "unit": "GHz",
@@ -747,7 +747,7 @@
           "quote": "# 850MHz --> 1 cycle = (1/0.85) ns = (1/0.85)*1.e-3 us",
           "token": "0.85",
           "value": 0.85,
-          "profile": "noblewoods/presets/hw/real/cerebras_wse3.yaml",
+          "profile": "vlsr/presets/hw/real/cerebras_wse3.yaml",
           "applicability": [
             {
               "document": "cerebras-wse3-sdk-target",
@@ -774,10 +774,10 @@
       },
       "claims": {
         "local-access": {
-          "path": "noblewoods/presets/hw/real/cerebras_wse3.yaml",
+          "path": "vlsr/presets/hw/real/cerebras_wse3.yaml",
           "key": "/document/0/memory/0/latency_ns",
           "scope": "Cerebras WSE-3",
-          "profile": "noblewoods/presets/hw/real/cerebras_wse3.yaml",
+          "profile": "vlsr/presets/hw/real/cerebras_wse3.yaml",
           "locator": "Section Cluster-Scale in a Single Chip",
           "heading_line": 1,
           "row_line": 2,
@@ -800,10 +800,10 @@
       },
       "claims": {
         "compile-target": {
-          "path": "noblewoods/presets/hw/real/cerebras_wse3.yaml",
+          "path": "vlsr/presets/hw/real/cerebras_wse3.yaml",
           "key": "/document/0/memory/0/latency_ns",
           "scope": "Cerebras WSE-3",
-          "profile": "noblewoods/presets/hw/real/cerebras_wse3.yaml",
+          "profile": "vlsr/presets/hw/real/cerebras_wse3.yaml",
           "locator": "Section WSE-3 SDK bandwidth test build and launch",
           "heading_line": 1,
           "row_line": 2,
@@ -811,10 +811,10 @@
           "unit": "GHz"
         },
         "run-script": {
-          "path": "noblewoods/presets/hw/real/cerebras_wse3.yaml",
+          "path": "vlsr/presets/hw/real/cerebras_wse3.yaml",
           "key": "/document/0/memory/0/latency_ns",
           "scope": "Cerebras WSE-3",
-          "profile": "noblewoods/presets/hw/real/cerebras_wse3.yaml",
+          "profile": "vlsr/presets/hw/real/cerebras_wse3.yaml",
           "locator": "Section WSE-3 SDK bandwidth test build and launch",
           "heading_line": 1,
           "row_line": 3,
@@ -822,10 +822,10 @@
           "unit": "GHz"
         },
         "compile-target-write": {
-          "path": "noblewoods/presets/hw/real/cerebras_wse3.yaml",
+          "path": "vlsr/presets/hw/real/cerebras_wse3.yaml",
           "key": "/document/0/memory/0/write_latency_ns",
           "scope": "Cerebras WSE-3",
-          "profile": "noblewoods/presets/hw/real/cerebras_wse3.yaml",
+          "profile": "vlsr/presets/hw/real/cerebras_wse3.yaml",
           "locator": "Section WSE-3 SDK bandwidth test build and launch",
           "heading_line": 1,
           "row_line": 2,
@@ -833,10 +833,10 @@
           "unit": "GHz"
         },
         "run-script-write": {
-          "path": "noblewoods/presets/hw/real/cerebras_wse3.yaml",
+          "path": "vlsr/presets/hw/real/cerebras_wse3.yaml",
           "key": "/document/0/memory/0/write_latency_ns",
           "scope": "Cerebras WSE-3",
-          "profile": "noblewoods/presets/hw/real/cerebras_wse3.yaml",
+          "profile": "vlsr/presets/hw/real/cerebras_wse3.yaml",
           "locator": "Section WSE-3 SDK bandwidth test build and launch",
           "heading_line": 1,
           "row_line": 3,
@@ -857,10 +857,10 @@
       },
       "claims": {
         "local-write": {
-          "path": "noblewoods/presets/hw/real/cerebras_wse3.yaml",
+          "path": "vlsr/presets/hw/real/cerebras_wse3.yaml",
           "key": "/document/0/memory/0/write_latency_ns",
           "scope": "Cerebras WSE-3",
-          "profile": "noblewoods/presets/hw/real/cerebras_wse3.yaml",
+          "profile": "vlsr/presets/hw/real/cerebras_wse3.yaml",
           "locator": "Section SIMD Mode",
           "heading_line": 1,
           "row_line": 2,
@@ -883,10 +883,10 @@
       },
       "claims": {
         "sram-read-write-energy": {
-          "path": "noblewoods/presets/hw/real/groq_tsp.yaml",
+          "path": "vlsr/presets/hw/real/groq_tsp.yaml",
           "key": "/document/0/memory/0/energy_pj_per_bit",
           "scope": "GroqChip 1",
-          "profile": "noblewoods/presets/hw/real/groq_tsp.yaml",
+          "profile": "vlsr/presets/hw/real/groq_tsp.yaml",
           "locator": "Section Groq LPU scales largely in space as an assembly line",
           "heading_line": 1,
           "row_line": 2,
@@ -909,8 +909,8 @@
       "url": "https://images.nvidia.com/aem-dam/en-zz/Solutions/data-center/nvidia-ampere-architecture-whitepaper.pdf#page=14",
       "claims": {
         "die_area": {
-          "path": "noblewoods/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
-          "profile": "noblewoods/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
+          "path": "vlsr/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
+          "profile": "vlsr/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
           "scope": "NVIDIA A100 80GB SXM",
           "key": "/document/0/thermal/max_w_per_mm2",
           "unit": "mm\u00b2",
@@ -935,8 +935,8 @@
       "url": "https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/data-sheets/amd-instinct-mi300x-data-sheet.pdf#page=1",
       "claims": {
         "module_power": {
-          "path": "noblewoods/presets/hw/real/amd_mi300x.yaml",
-          "profile": "noblewoods/presets/hw/real/amd_mi300x.yaml",
+          "path": "vlsr/presets/hw/real/amd_mi300x.yaml",
+          "profile": "vlsr/presets/hw/real/amd_mi300x.yaml",
           "scope": "AMD Instinct MI300X OAM",
           "key": "/document/0/thermal/max_w_per_mm2",
           "unit": "W",
@@ -962,8 +962,8 @@
       "url": "https://substack-post-media.s3.amazonaws.com/public/images/62444551-a7bc-4619-ae99-74199208f209_2880x1620.jpeg",
       "claims": {
         "die_count": {
-          "path": "noblewoods/presets/hw/real/amd_mi300x.yaml",
-          "profile": "noblewoods/presets/hw/real/amd_mi300x.yaml",
+          "path": "vlsr/presets/hw/real/amd_mi300x.yaml",
+          "profile": "vlsr/presets/hw/real/amd_mi300x.yaml",
           "scope": "AMD Instinct MI300X OAM",
           "key": "/document/0/thermal/max_w_per_mm2",
           "unit": "count",
@@ -975,8 +975,8 @@
           "row_line": 3
         },
         "die_area": {
-          "path": "noblewoods/presets/hw/real/amd_mi300x.yaml",
-          "profile": "noblewoods/presets/hw/real/amd_mi300x.yaml",
+          "path": "vlsr/presets/hw/real/amd_mi300x.yaml",
+          "profile": "vlsr/presets/hw/real/amd_mi300x.yaml",
           "scope": "AMD Instinct MI300X OAM",
           "key": "/document/0/thermal/max_w_per_mm2",
           "unit": "mm\u00b2",
@@ -1000,7 +1000,7 @@
       },
       "claims": {
         "lpddr5-minimum_ns-tRCD_read": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/minimum_ns/tRCD_read",
           "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
           "unit": "ns",
@@ -1012,7 +1012,7 @@
           "value": 18
         },
         "lpddr5-minimum_cycles-tRCD_read": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/minimum_cycles/tRCD_read",
           "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
           "unit": "CK",
@@ -1024,7 +1024,7 @@
           "value": 2
         },
         "lpddr5-minimum_ns-tRP_all": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/minimum_ns/tRP_all",
           "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
           "unit": "ns",
@@ -1036,7 +1036,7 @@
           "value": 21
         },
         "lpddr5-minimum_cycles-tRP_all": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/minimum_cycles/tRP_all",
           "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
           "unit": "CK",
@@ -1048,7 +1048,7 @@
           "value": 2
         },
         "lpddr5-minimum_ns-tRP": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/minimum_ns/tRP",
           "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
           "unit": "ns",
@@ -1060,7 +1060,7 @@
           "value": 18
         },
         "lpddr5-minimum_cycles-tRP": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/minimum_cycles/tRP",
           "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
           "unit": "CK",
@@ -1072,7 +1072,7 @@
           "value": 2
         },
         "lpddr5-minimum_ns-tRAS": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/minimum_ns/tRAS",
           "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
           "unit": "ns",
@@ -1084,7 +1084,7 @@
           "value": 42
         },
         "lpddr5-minimum_cycles-tRAS": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/minimum_cycles/tRAS",
           "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
           "unit": "CK",
@@ -1096,7 +1096,7 @@
           "value": 3
         },
         "lpddr5-minimum_ns-tWR": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/minimum_ns/tWR",
           "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
           "unit": "ns",
@@ -1108,7 +1108,7 @@
           "value": 34
         },
         "lpddr5-minimum_cycles-tWR": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/minimum_cycles/tWR",
           "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
           "unit": "CK",
@@ -1120,7 +1120,7 @@
           "value": 3
         },
         "lpddr5-minimum_ns-tRTP": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/minimum_ns/tRTP",
           "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
           "unit": "ns",
@@ -1132,7 +1132,7 @@
           "value": 7.5
         },
         "lpddr5-minimum_cycles-tRTP": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/minimum_cycles/tRTP",
           "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
           "unit": "CK",
@@ -1144,7 +1144,7 @@
           "value": 2
         },
         "lpddr5-minimum_ns-tWTR_S": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/minimum_ns/tWTR_S",
           "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
           "unit": "ns",
@@ -1156,7 +1156,7 @@
           "value": 6.25
         },
         "lpddr5-minimum_cycles-tWTR_S": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/minimum_cycles/tWTR_S",
           "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
           "unit": "CK",
@@ -1168,7 +1168,7 @@
           "value": 4
         },
         "lpddr5-minimum_ns-tWTR_L": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/minimum_ns/tWTR_L",
           "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
           "unit": "ns",
@@ -1180,7 +1180,7 @@
           "value": 12
         },
         "lpddr5-minimum_cycles-tWTR_L": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/minimum_cycles/tWTR_L",
           "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
           "unit": "CK",
@@ -1192,7 +1192,7 @@
           "value": 4
         },
         "lpddr5-minimum_ns-tRCD_write": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/minimum_ns/tRCD_write",
           "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
           "unit": "ns",
@@ -1204,7 +1204,7 @@
           "value": 18
         },
         "lpddr5-minimum_cycles-tRCD_write": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/minimum_cycles/tRCD_write",
           "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
           "unit": "CK",
@@ -1216,7 +1216,7 @@
           "value": 2
         },
         "lpddr5-minimum_ns-tRRD_S": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/minimum_ns/tRRD_S",
           "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
           "unit": "ns",
@@ -1228,7 +1228,7 @@
           "value": 5
         },
         "lpddr5-minimum_cycles-tRRD_S": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/minimum_cycles/tRRD_S",
           "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
           "unit": "CK",
@@ -1240,7 +1240,7 @@
           "value": 2
         },
         "lpddr5-minimum_ns-tRRD_L": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/minimum_ns/tRRD_L",
           "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
           "unit": "ns",
@@ -1252,7 +1252,7 @@
           "value": 5
         },
         "lpddr5-minimum_cycles-tRRD_L": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/minimum_cycles/tRRD_L",
           "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
           "unit": "CK",
@@ -1264,7 +1264,7 @@
           "value": 2
         },
         "lpddr5-minimum_ns-tFAW": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/minimum_ns/tFAW",
           "scope": "LPDDR5 x16 BG with DVFSC and write link ECC disabled, CKR 4:1",
           "unit": "ns",
@@ -1276,7 +1276,7 @@
           "value": 20
         },
         "lpddr5x-minimum_ns-tRCD_read": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/minimum_ns/tRCD_read",
           "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
           "unit": "ns",
@@ -1288,7 +1288,7 @@
           "value": 18
         },
         "lpddr5x-minimum_cycles-tRCD_read": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/minimum_cycles/tRCD_read",
           "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
           "unit": "CK",
@@ -1300,7 +1300,7 @@
           "value": 2
         },
         "lpddr5x-minimum_ns-tRP_all": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/minimum_ns/tRP_all",
           "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
           "unit": "ns",
@@ -1312,7 +1312,7 @@
           "value": 21
         },
         "lpddr5x-minimum_cycles-tRP_all": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/minimum_cycles/tRP_all",
           "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
           "unit": "CK",
@@ -1324,7 +1324,7 @@
           "value": 2
         },
         "lpddr5x-minimum_ns-tRP": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/minimum_ns/tRP",
           "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
           "unit": "ns",
@@ -1336,7 +1336,7 @@
           "value": 18
         },
         "lpddr5x-minimum_cycles-tRP": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/minimum_cycles/tRP",
           "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
           "unit": "CK",
@@ -1348,7 +1348,7 @@
           "value": 2
         },
         "lpddr5x-minimum_ns-tRAS": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/minimum_ns/tRAS",
           "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
           "unit": "ns",
@@ -1360,7 +1360,7 @@
           "value": 42
         },
         "lpddr5x-minimum_cycles-tRAS": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/minimum_cycles/tRAS",
           "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
           "unit": "CK",
@@ -1372,7 +1372,7 @@
           "value": 3
         },
         "lpddr5x-minimum_ns-tWR": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/minimum_ns/tWR",
           "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
           "unit": "ns",
@@ -1384,7 +1384,7 @@
           "value": 34
         },
         "lpddr5x-minimum_cycles-tWR": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/minimum_cycles/tWR",
           "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
           "unit": "CK",
@@ -1396,7 +1396,7 @@
           "value": 3
         },
         "lpddr5x-minimum_ns-tRTP": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/minimum_ns/tRTP",
           "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
           "unit": "ns",
@@ -1408,7 +1408,7 @@
           "value": 7.5
         },
         "lpddr5x-minimum_cycles-tRTP": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/minimum_cycles/tRTP",
           "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
           "unit": "CK",
@@ -1420,7 +1420,7 @@
           "value": 2
         },
         "lpddr5x-minimum_ns-tWTR_S": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/minimum_ns/tWTR_S",
           "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
           "unit": "ns",
@@ -1432,7 +1432,7 @@
           "value": 6.25
         },
         "lpddr5x-minimum_cycles-tWTR_S": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/minimum_cycles/tWTR_S",
           "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
           "unit": "CK",
@@ -1444,7 +1444,7 @@
           "value": 4
         },
         "lpddr5x-minimum_ns-tWTR_L": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/minimum_ns/tWTR_L",
           "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
           "unit": "ns",
@@ -1456,7 +1456,7 @@
           "value": 12
         },
         "lpddr5x-minimum_cycles-tWTR_L": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/minimum_cycles/tWTR_L",
           "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
           "unit": "CK",
@@ -1468,7 +1468,7 @@
           "value": 4
         },
         "lpddr5x-minimum_ns-tRCD_write": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/minimum_ns/tRCD_write",
           "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
           "unit": "ns",
@@ -1480,7 +1480,7 @@
           "value": 8
         },
         "lpddr5x-minimum_cycles-tRCD_write": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/minimum_cycles/tRCD_write",
           "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
           "unit": "CK",
@@ -1492,7 +1492,7 @@
           "value": 2
         },
         "lpddr5x-minimum_ns-tRRD_S": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/minimum_ns/tRRD_S",
           "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
           "unit": "ns",
@@ -1504,7 +1504,7 @@
           "value": 3.75
         },
         "lpddr5x-minimum_cycles-tRRD_S": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/minimum_cycles/tRRD_S",
           "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
           "unit": "CK",
@@ -1516,7 +1516,7 @@
           "value": 2
         },
         "lpddr5x-minimum_ns-tRRD_L": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/minimum_ns/tRRD_L",
           "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
           "unit": "ns",
@@ -1528,7 +1528,7 @@
           "value": 3.75
         },
         "lpddr5x-minimum_cycles-tRRD_L": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/minimum_cycles/tRRD_L",
           "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
           "unit": "CK",
@@ -1540,7 +1540,7 @@
           "value": 2
         },
         "lpddr5x-minimum_ns-tFAW": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/minimum_ns/tFAW",
           "scope": "LPDDR5X x16 BG with DVFSC and write link ECC disabled, CKR 4:1, enhanced DVFSC disabled",
           "unit": "ns",
@@ -1552,7 +1552,7 @@
           "value": 15
         },
         "lpddr5-minimum_ns-tRFC_all": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/minimum_ns/tRFC_all",
           "scope": "LPDDR5 x16 BG, 16 Gib device, base refresh with enhanced DVFSC disabled",
           "unit": "ns",
@@ -1564,7 +1564,7 @@
           "value": 280
         },
         "lpddr5-interface-tREFI_bank_command_ns": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/interface/tREFI_bank_command_ns",
           "scope": "LPDDR5 x16 BG, 16 Gib device, base refresh with enhanced DVFSC disabled",
           "unit": "ns",
@@ -1576,7 +1576,7 @@
           "value": 488
         },
         "lpddr5-bank_refresh_recovery-minimum_ns_by_channel_gibit-2": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/bank_refresh_recovery/minimum_ns_by_channel_gibit/2",
           "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
           "unit": "ns",
@@ -1588,7 +1588,7 @@
           "value": 60
         },
         "lpddr5-bank_refresh_recovery-minimum_ns_by_channel_gibit-2-@key": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/bank_refresh_recovery/minimum_ns_by_channel_gibit/2/@key",
           "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
           "unit": "Gib",
@@ -1600,7 +1600,7 @@
           "value": 2
         },
         "lpddr5-bank_refresh_recovery-minimum_ns_by_channel_gibit-3": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/bank_refresh_recovery/minimum_ns_by_channel_gibit/3",
           "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
           "unit": "ns",
@@ -1612,7 +1612,7 @@
           "value": 90
         },
         "lpddr5-bank_refresh_recovery-minimum_ns_by_channel_gibit-3-@key": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/bank_refresh_recovery/minimum_ns_by_channel_gibit/3/@key",
           "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
           "unit": "Gib",
@@ -1624,7 +1624,7 @@
           "value": 3
         },
         "lpddr5-bank_refresh_recovery-minimum_ns_by_channel_gibit-4": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/bank_refresh_recovery/minimum_ns_by_channel_gibit/4",
           "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
           "unit": "ns",
@@ -1636,7 +1636,7 @@
           "value": 90
         },
         "lpddr5-bank_refresh_recovery-minimum_ns_by_channel_gibit-4-@key": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/bank_refresh_recovery/minimum_ns_by_channel_gibit/4/@key",
           "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
           "unit": "Gib",
@@ -1648,7 +1648,7 @@
           "value": 4
         },
         "lpddr5-bank_refresh_recovery-minimum_ns_by_channel_gibit-6": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/bank_refresh_recovery/minimum_ns_by_channel_gibit/6",
           "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
           "unit": "ns",
@@ -1660,7 +1660,7 @@
           "value": 120
         },
         "lpddr5-bank_refresh_recovery-minimum_ns_by_channel_gibit-6-@key": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/bank_refresh_recovery/minimum_ns_by_channel_gibit/6/@key",
           "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
           "unit": "Gib",
@@ -1672,7 +1672,7 @@
           "value": 6
         },
         "lpddr5-bank_refresh_recovery-minimum_ns_by_channel_gibit-8": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/bank_refresh_recovery/minimum_ns_by_channel_gibit/8",
           "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
           "unit": "ns",
@@ -1684,7 +1684,7 @@
           "value": 120
         },
         "lpddr5-bank_refresh_recovery-minimum_ns_by_channel_gibit-8-@key": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/bank_refresh_recovery/minimum_ns_by_channel_gibit/8/@key",
           "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
           "unit": "Gib",
@@ -1696,7 +1696,7 @@
           "value": 8
         },
         "lpddr5-bank_refresh_recovery-minimum_ns_by_channel_gibit-12": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/bank_refresh_recovery/minimum_ns_by_channel_gibit/12",
           "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
           "unit": "ns",
@@ -1708,7 +1708,7 @@
           "value": 140
         },
         "lpddr5-bank_refresh_recovery-minimum_ns_by_channel_gibit-12-@key": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/bank_refresh_recovery/minimum_ns_by_channel_gibit/12/@key",
           "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
           "unit": "Gib",
@@ -1720,7 +1720,7 @@
           "value": 12
         },
         "lpddr5-bank_refresh_recovery-minimum_ns_by_channel_gibit-16": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/bank_refresh_recovery/minimum_ns_by_channel_gibit/16",
           "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
           "unit": "ns",
@@ -1732,7 +1732,7 @@
           "value": 140
         },
         "lpddr5-bank_refresh_recovery-minimum_ns_by_channel_gibit-16-@key": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/bank_refresh_recovery/minimum_ns_by_channel_gibit/16/@key",
           "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
           "unit": "Gib",
@@ -1744,7 +1744,7 @@
           "value": 16
         },
         "lpddr5-bank_refresh_recovery-minimum_ns_by_channel_gibit-24": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/bank_refresh_recovery/minimum_ns_by_channel_gibit/24",
           "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
           "unit": "ns",
@@ -1756,7 +1756,7 @@
           "value": 190
         },
         "lpddr5-bank_refresh_recovery-minimum_ns_by_channel_gibit-24-@key": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/bank_refresh_recovery/minimum_ns_by_channel_gibit/24/@key",
           "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
           "unit": "Gib",
@@ -1768,7 +1768,7 @@
           "value": 24
         },
         "lpddr5-bank_refresh_recovery-minimum_ns_by_channel_gibit-32": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/bank_refresh_recovery/minimum_ns_by_channel_gibit/32",
           "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
           "unit": "ns",
@@ -1780,7 +1780,7 @@
           "value": 190
         },
         "lpddr5-bank_refresh_recovery-minimum_ns_by_channel_gibit-32-@key": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5/bank_refresh_recovery/minimum_ns_by_channel_gibit/32/@key",
           "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
           "unit": "Gib",
@@ -1792,7 +1792,7 @@
           "value": 32
         },
         "lpddr5x-minimum_ns-tRFC_all": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/minimum_ns/tRFC_all",
           "scope": "LPDDR5X x16 BG, 8 Gib device, base refresh with enhanced DVFSC disabled",
           "unit": "ns",
@@ -1804,7 +1804,7 @@
           "value": 210
         },
         "lpddr5x-interface-tREFI_bank_command_ns": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/interface/tREFI_bank_command_ns",
           "scope": "LPDDR5X x16 BG, 8 Gib device, base refresh with enhanced DVFSC disabled",
           "unit": "ns",
@@ -1816,7 +1816,7 @@
           "value": 488
         },
         "lpddr5x-bank_refresh_recovery-minimum_ns_by_channel_gibit-2": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/bank_refresh_recovery/minimum_ns_by_channel_gibit/2",
           "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
           "unit": "ns",
@@ -1828,7 +1828,7 @@
           "value": 60
         },
         "lpddr5x-bank_refresh_recovery-minimum_ns_by_channel_gibit-2-@key": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/bank_refresh_recovery/minimum_ns_by_channel_gibit/2/@key",
           "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
           "unit": "Gib",
@@ -1840,7 +1840,7 @@
           "value": 2
         },
         "lpddr5x-bank_refresh_recovery-minimum_ns_by_channel_gibit-3": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/bank_refresh_recovery/minimum_ns_by_channel_gibit/3",
           "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
           "unit": "ns",
@@ -1852,7 +1852,7 @@
           "value": 90
         },
         "lpddr5x-bank_refresh_recovery-minimum_ns_by_channel_gibit-3-@key": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/bank_refresh_recovery/minimum_ns_by_channel_gibit/3/@key",
           "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
           "unit": "Gib",
@@ -1864,7 +1864,7 @@
           "value": 3
         },
         "lpddr5x-bank_refresh_recovery-minimum_ns_by_channel_gibit-4": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/bank_refresh_recovery/minimum_ns_by_channel_gibit/4",
           "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
           "unit": "ns",
@@ -1876,7 +1876,7 @@
           "value": 90
         },
         "lpddr5x-bank_refresh_recovery-minimum_ns_by_channel_gibit-4-@key": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/bank_refresh_recovery/minimum_ns_by_channel_gibit/4/@key",
           "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
           "unit": "Gib",
@@ -1888,7 +1888,7 @@
           "value": 4
         },
         "lpddr5x-bank_refresh_recovery-minimum_ns_by_channel_gibit-6": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/bank_refresh_recovery/minimum_ns_by_channel_gibit/6",
           "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
           "unit": "ns",
@@ -1900,7 +1900,7 @@
           "value": 120
         },
         "lpddr5x-bank_refresh_recovery-minimum_ns_by_channel_gibit-6-@key": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/bank_refresh_recovery/minimum_ns_by_channel_gibit/6/@key",
           "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
           "unit": "Gib",
@@ -1912,7 +1912,7 @@
           "value": 6
         },
         "lpddr5x-bank_refresh_recovery-minimum_ns_by_channel_gibit-8": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/bank_refresh_recovery/minimum_ns_by_channel_gibit/8",
           "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
           "unit": "ns",
@@ -1924,7 +1924,7 @@
           "value": 120
         },
         "lpddr5x-bank_refresh_recovery-minimum_ns_by_channel_gibit-8-@key": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/bank_refresh_recovery/minimum_ns_by_channel_gibit/8/@key",
           "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
           "unit": "Gib",
@@ -1936,7 +1936,7 @@
           "value": 8
         },
         "lpddr5x-bank_refresh_recovery-minimum_ns_by_channel_gibit-12": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/bank_refresh_recovery/minimum_ns_by_channel_gibit/12",
           "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
           "unit": "ns",
@@ -1948,7 +1948,7 @@
           "value": 140
         },
         "lpddr5x-bank_refresh_recovery-minimum_ns_by_channel_gibit-12-@key": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/bank_refresh_recovery/minimum_ns_by_channel_gibit/12/@key",
           "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
           "unit": "Gib",
@@ -1960,7 +1960,7 @@
           "value": 12
         },
         "lpddr5x-bank_refresh_recovery-minimum_ns_by_channel_gibit-16": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/bank_refresh_recovery/minimum_ns_by_channel_gibit/16",
           "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
           "unit": "ns",
@@ -1972,7 +1972,7 @@
           "value": 140
         },
         "lpddr5x-bank_refresh_recovery-minimum_ns_by_channel_gibit-16-@key": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/bank_refresh_recovery/minimum_ns_by_channel_gibit/16/@key",
           "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
           "unit": "Gib",
@@ -1984,7 +1984,7 @@
           "value": 16
         },
         "lpddr5x-bank_refresh_recovery-minimum_ns_by_channel_gibit-24": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/bank_refresh_recovery/minimum_ns_by_channel_gibit/24",
           "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
           "unit": "ns",
@@ -1996,7 +1996,7 @@
           "value": 190
         },
         "lpddr5x-bank_refresh_recovery-minimum_ns_by_channel_gibit-24-@key": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/bank_refresh_recovery/minimum_ns_by_channel_gibit/24/@key",
           "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
           "unit": "Gib",
@@ -2008,7 +2008,7 @@
           "value": 24
         },
         "lpddr5x-bank_refresh_recovery-minimum_ns_by_channel_gibit-32": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/bank_refresh_recovery/minimum_ns_by_channel_gibit/32",
           "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
           "unit": "ns",
@@ -2020,7 +2020,7 @@
           "value": 190
         },
         "lpddr5x-bank_refresh_recovery-minimum_ns_by_channel_gibit-32-@key": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/lpddr5x/bank_refresh_recovery/minimum_ns_by_channel_gibit/32/@key",
           "scope": "JEDEC LPDDR5/5X BG mode with enhanced DVFSC disabled",
           "unit": "Gib",
@@ -2044,7 +2044,7 @@
       },
       "claims": {
         "minimum_ns-tRCD_read": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/ddr5/minimum_ns/tRCD_read",
           "scope": "DDR5-6400B default non-optional timing",
           "unit": "ns",
@@ -2056,7 +2056,7 @@
           "value": 16.224
         },
         "minimum_ns-tRCD_write": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/ddr5/minimum_ns/tRCD_write",
           "scope": "DDR5-6400B default non-optional timing",
           "unit": "ns",
@@ -2068,7 +2068,7 @@
           "value": 16.224
         },
         "minimum_ns-tRP": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/ddr5/minimum_ns/tRP",
           "scope": "DDR5-6400B default non-optional timing",
           "unit": "ns",
@@ -2080,7 +2080,7 @@
           "value": 16.224
         },
         "minimum_ns-tRAS": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/ddr5/minimum_ns/tRAS",
           "scope": "DDR5-6400B default non-optional timing",
           "unit": "ns",
@@ -2092,7 +2092,7 @@
           "value": 32
         },
         "minimum_cycles-tRCD_read": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/ddr5/minimum_cycles/tRCD_read",
           "scope": "DDR5-6400B default non-optional timing",
           "unit": "CK",
@@ -2104,7 +2104,7 @@
           "value": 52
         },
         "minimum_cycles-tRCD_write": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/ddr5/minimum_cycles/tRCD_write",
           "scope": "DDR5-6400B default non-optional timing",
           "unit": "CK",
@@ -2116,7 +2116,7 @@
           "value": 52
         },
         "minimum_cycles-tRP": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/ddr5/minimum_cycles/tRP",
           "scope": "DDR5-6400B default non-optional timing",
           "unit": "CK",
@@ -2128,7 +2128,7 @@
           "value": 52
         },
         "interface-tCL": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/ddr5/interface/tCL",
           "scope": "DDR5-6400B default non-optional timing",
           "unit": "CK",
@@ -2140,7 +2140,7 @@
           "value": 52
         },
         "interface-tCWL": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/ddr5/interface/tCWL",
           "scope": "DDR5-6400B default non-optional timing",
           "unit": "CK",
@@ -2152,7 +2152,7 @@
           "value": 50
         },
         "minimum_ns-tRFC_all": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/ddr5/minimum_ns/tRFC_all",
           "scope": "16 Gib DDR5 normal all-bank refresh",
           "unit": "ns",
@@ -2164,7 +2164,7 @@
           "value": 295
         },
         "interface-tREFI_ns": {
-          "path": "noblewoods/presets/memory/fabric_timing.yaml",
+          "path": "vlsr/presets/memory/fabric_timing.yaml",
           "key": "/document/0/ddr5/interface/tREFI_ns",
           "scope": "DDR5 normal all-bank refresh at no more than 85 C",
           "unit": "ns",
@@ -2188,9 +2188,9 @@
       },
       "claims": {
         "int4": {
-          "path": "noblewoods/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
+          "path": "vlsr/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
           "key": "/document/0/meta/datasheet_peaks/4/value",
-          "profile": "noblewoods/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
+          "profile": "vlsr/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
           "scope": "A100 SXM4 80GB",
           "unit": "TOPS",
           "locator": "Table 1. NVIDIA A100 Tensor Core GPU Performance Specs",
@@ -2214,9 +2214,9 @@
       },
       "claims": {
         "IDD01": {
-          "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "path": "vlsr/presets/memory/dram_published_energy.yaml",
           "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD0/VDD1",
-          "profile": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "profile": "vlsr/presets/memory/dram_published_energy.yaml",
           "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
           "unit": "mA",
           "locator": "Table 9: IDD Parameters \u2013 Single Die",
@@ -2227,9 +2227,9 @@
           "value": 2.8
         },
         "IDD02H": {
-          "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "path": "vlsr/presets/memory/dram_published_energy.yaml",
           "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD0/VDD2H",
-          "profile": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "profile": "vlsr/presets/memory/dram_published_energy.yaml",
           "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
           "unit": "mA",
           "locator": "Table 9: IDD Parameters \u2013 Single Die",
@@ -2240,9 +2240,9 @@
           "value": 32
         },
         "IDD02L": {
-          "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "path": "vlsr/presets/memory/dram_published_energy.yaml",
           "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD0/VDD2L",
-          "profile": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "profile": "vlsr/presets/memory/dram_published_energy.yaml",
           "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
           "unit": "mA",
           "locator": "Table 9: IDD Parameters \u2013 Single Die",
@@ -2253,9 +2253,9 @@
           "value": 0.25
         },
         "IDD0Q": {
-          "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "path": "vlsr/presets/memory/dram_published_energy.yaml",
           "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD0/VDDQ",
-          "profile": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "profile": "vlsr/presets/memory/dram_published_energy.yaml",
           "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
           "unit": "mA",
           "locator": "Table 9: IDD Parameters \u2013 Single Die",
@@ -2266,9 +2266,9 @@
           "value": 0.75
         },
         "IDD2N1": {
-          "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "path": "vlsr/presets/memory/dram_published_energy.yaml",
           "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD2N/VDD1",
-          "profile": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "profile": "vlsr/presets/memory/dram_published_energy.yaml",
           "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
           "unit": "mA",
           "locator": "Table 9: IDD Parameters \u2013 Single Die",
@@ -2279,9 +2279,9 @@
           "value": 1.2
         },
         "IDD2N2H": {
-          "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "path": "vlsr/presets/memory/dram_published_energy.yaml",
           "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD2N/VDD2H",
-          "profile": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "profile": "vlsr/presets/memory/dram_published_energy.yaml",
           "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
           "unit": "mA",
           "locator": "Table 9: IDD Parameters \u2013 Single Die",
@@ -2292,9 +2292,9 @@
           "value": 16
         },
         "IDD2N2L": {
-          "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "path": "vlsr/presets/memory/dram_published_energy.yaml",
           "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD2N/VDD2L",
-          "profile": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "profile": "vlsr/presets/memory/dram_published_energy.yaml",
           "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
           "unit": "mA",
           "locator": "Table 9: IDD Parameters \u2013 Single Die",
@@ -2305,9 +2305,9 @@
           "value": 0.25
         },
         "IDD2NQ": {
-          "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "path": "vlsr/presets/memory/dram_published_energy.yaml",
           "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD2N/VDDQ",
-          "profile": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "profile": "vlsr/presets/memory/dram_published_energy.yaml",
           "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
           "unit": "mA",
           "locator": "Table 9: IDD Parameters \u2013 Single Die",
@@ -2318,9 +2318,9 @@
           "value": 0.75
         },
         "IDD3N1": {
-          "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "path": "vlsr/presets/memory/dram_published_energy.yaml",
           "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD3N/VDD1",
-          "profile": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "profile": "vlsr/presets/memory/dram_published_energy.yaml",
           "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
           "unit": "mA",
           "locator": "Table 9: IDD Parameters \u2013 Single Die",
@@ -2331,9 +2331,9 @@
           "value": 1.6
         },
         "IDD3N2H": {
-          "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "path": "vlsr/presets/memory/dram_published_energy.yaml",
           "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD3N/VDD2H",
-          "profile": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "profile": "vlsr/presets/memory/dram_published_energy.yaml",
           "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
           "unit": "mA",
           "locator": "Table 9: IDD Parameters \u2013 Single Die",
@@ -2344,9 +2344,9 @@
           "value": 23
         },
         "IDD3N2L": {
-          "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "path": "vlsr/presets/memory/dram_published_energy.yaml",
           "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD3N/VDD2L",
-          "profile": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "profile": "vlsr/presets/memory/dram_published_energy.yaml",
           "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
           "unit": "mA",
           "locator": "Table 9: IDD Parameters \u2013 Single Die",
@@ -2357,9 +2357,9 @@
           "value": 0.25
         },
         "IDD3NQ": {
-          "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "path": "vlsr/presets/memory/dram_published_energy.yaml",
           "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD3N/VDDQ",
-          "profile": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "profile": "vlsr/presets/memory/dram_published_energy.yaml",
           "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
           "unit": "mA",
           "locator": "Table 9: IDD Parameters \u2013 Single Die",
@@ -2370,9 +2370,9 @@
           "value": 0.75
         },
         "IDD4R1": {
-          "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "path": "vlsr/presets/memory/dram_published_energy.yaml",
           "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD4R/VDD1",
-          "profile": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "profile": "vlsr/presets/memory/dram_published_energy.yaml",
           "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
           "unit": "mA",
           "locator": "Table 9: IDD Parameters \u2013 Single Die",
@@ -2383,9 +2383,9 @@
           "value": 7.1
         },
         "IDD4R2H": {
-          "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "path": "vlsr/presets/memory/dram_published_energy.yaml",
           "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD4R/VDD2H",
-          "profile": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "profile": "vlsr/presets/memory/dram_published_energy.yaml",
           "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
           "unit": "mA",
           "locator": "Table 9: IDD Parameters \u2013 Single Die",
@@ -2396,9 +2396,9 @@
           "value": 360
         },
         "IDD4R2L": {
-          "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "path": "vlsr/presets/memory/dram_published_energy.yaml",
           "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD4R/VDD2L",
-          "profile": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "profile": "vlsr/presets/memory/dram_published_energy.yaml",
           "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
           "unit": "mA",
           "locator": "Table 9: IDD Parameters \u2013 Single Die",
@@ -2409,9 +2409,9 @@
           "value": 0.25
         },
         "IDD4RQ": {
-          "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "path": "vlsr/presets/memory/dram_published_energy.yaml",
           "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD4R/VDDQ",
-          "profile": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "profile": "vlsr/presets/memory/dram_published_energy.yaml",
           "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
           "unit": "mA",
           "locator": "Table 9: IDD Parameters \u2013 Single Die",
@@ -2422,9 +2422,9 @@
           "value": 105.78
         },
         "IDD4W1": {
-          "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "path": "vlsr/presets/memory/dram_published_energy.yaml",
           "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD4W/VDD1",
-          "profile": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "profile": "vlsr/presets/memory/dram_published_energy.yaml",
           "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
           "unit": "mA",
           "locator": "Table 9: IDD Parameters \u2013 Single Die",
@@ -2435,9 +2435,9 @@
           "value": 6.1
         },
         "IDD4W2H": {
-          "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "path": "vlsr/presets/memory/dram_published_energy.yaml",
           "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD4W/VDD2H",
-          "profile": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "profile": "vlsr/presets/memory/dram_published_energy.yaml",
           "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
           "unit": "mA",
           "locator": "Table 9: IDD Parameters \u2013 Single Die",
@@ -2448,9 +2448,9 @@
           "value": 280
         },
         "IDD4W2L": {
-          "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "path": "vlsr/presets/memory/dram_published_energy.yaml",
           "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD4W/VDD2L",
-          "profile": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "profile": "vlsr/presets/memory/dram_published_energy.yaml",
           "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
           "unit": "mA",
           "locator": "Table 9: IDD Parameters \u2013 Single Die",
@@ -2461,9 +2461,9 @@
           "value": 0.25
         },
         "IDD4WQ": {
-          "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "path": "vlsr/presets/memory/dram_published_energy.yaml",
           "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD4W/VDDQ",
-          "profile": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "profile": "vlsr/presets/memory/dram_published_energy.yaml",
           "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
           "unit": "mA",
           "locator": "Table 9: IDD Parameters \u2013 Single Die",
@@ -2474,9 +2474,9 @@
           "value": 0.75
         },
         "IDD51": {
-          "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "path": "vlsr/presets/memory/dram_published_energy.yaml",
           "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD5/VDD1",
-          "profile": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "profile": "vlsr/presets/memory/dram_published_energy.yaml",
           "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
           "unit": "mA",
           "locator": "Table 9: IDD Parameters \u2013 Single Die",
@@ -2487,9 +2487,9 @@
           "value": 20
         },
         "IDD52H": {
-          "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "path": "vlsr/presets/memory/dram_published_energy.yaml",
           "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD5/VDD2H",
-          "profile": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "profile": "vlsr/presets/memory/dram_published_energy.yaml",
           "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
           "unit": "mA",
           "locator": "Table 9: IDD Parameters \u2013 Single Die",
@@ -2500,9 +2500,9 @@
           "value": 160
         },
         "IDD52L": {
-          "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "path": "vlsr/presets/memory/dram_published_energy.yaml",
           "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD5/VDD2L",
-          "profile": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "profile": "vlsr/presets/memory/dram_published_energy.yaml",
           "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
           "unit": "mA",
           "locator": "Table 9: IDD Parameters \u2013 Single Die",
@@ -2513,9 +2513,9 @@
           "value": 0.25
         },
         "IDD5Q": {
-          "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "path": "vlsr/presets/memory/dram_published_energy.yaml",
           "key": "/document/0/micron_y31m_lpddr5/currents_ma/IDD5/VDDQ",
-          "profile": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "profile": "vlsr/presets/memory/dram_published_energy.yaml",
           "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
           "unit": "mA",
           "locator": "Table 9: IDD Parameters \u2013 Single Die",
@@ -2526,9 +2526,9 @@
           "value": 0.75
         },
         "VDD1-nominal": {
-          "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "path": "vlsr/presets/memory/dram_published_energy.yaml",
           "key": "/document/0/micron_y31m_lpddr5/rails_v/VDD1",
-          "profile": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "profile": "vlsr/presets/memory/dram_published_energy.yaml",
           "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
           "unit": "V",
           "locator": "Section Features \u2014 low-voltage core and I/O supplies",
@@ -2539,9 +2539,9 @@
           "value": 1.8
         },
         "VDD2H-nominal": {
-          "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "path": "vlsr/presets/memory/dram_published_energy.yaml",
           "key": "/document/0/micron_y31m_lpddr5/rails_v/VDD2H",
-          "profile": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "profile": "vlsr/presets/memory/dram_published_energy.yaml",
           "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
           "unit": "V",
           "locator": "Section Features \u2014 low-voltage core and I/O supplies",
@@ -2552,9 +2552,9 @@
           "value": 1.05
         },
         "VDD2L-nominal": {
-          "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "path": "vlsr/presets/memory/dram_published_energy.yaml",
           "key": "/document/0/micron_y31m_lpddr5/rails_v/VDD2L",
-          "profile": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "profile": "vlsr/presets/memory/dram_published_energy.yaml",
           "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
           "unit": "V",
           "locator": "Section Features \u2014 low-voltage core and I/O supplies",
@@ -2565,9 +2565,9 @@
           "value": 0.9
         },
         "VDDQ-nominal": {
-          "path": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "path": "vlsr/presets/memory/dram_published_energy.yaml",
           "key": "/document/0/micron_y31m_lpddr5/rails_v/VDDQ",
-          "profile": "noblewoods/presets/memory/dram_published_energy.yaml",
+          "profile": "vlsr/presets/memory/dram_published_energy.yaml",
           "scope": "Micron Y31M Rev A LPDDR5 x16 single 8 Gib die, WT, 6400 Mb/s",
           "unit": "V",
           "locator": "Section Features \u2014 low-voltage core and I/O supplies",
@@ -2591,8 +2591,8 @@
       },
       "claims": {
         "definition-retime_mtps": {
-          "path": "noblewoods/backends/ramulator_data/lpddr5x.json",
-          "profile": "noblewoods/backends/ramulator_data/lpddr5x.json",
+          "path": "vlsr/backends/ramulator_data/lpddr5x.json",
+          "profile": "vlsr/backends/ramulator_data/lpddr5x.json",
           "key": "/definition/retime_mtps",
           "scope": "Micron Y52Q LPDDR5X, 8 Gb per x16 channel, WT",
           "unit": "MT/s",
@@ -2604,8 +2604,8 @@
           "value": 8533
         },
         "resolved_timing-rate": {
-          "path": "noblewoods/backends/ramulator_data/lpddr5x.json",
-          "profile": "noblewoods/backends/ramulator_data/lpddr5x.json",
+          "path": "vlsr/backends/ramulator_data/lpddr5x.json",
+          "profile": "vlsr/backends/ramulator_data/lpddr5x.json",
           "key": "/resolved_timing/rate",
           "scope": "Micron Y52Q LPDDR5X, 8 Gb per x16 channel, WT",
           "unit": "MT/s",
@@ -2617,8 +2617,8 @@
           "value": 8533
         },
         "resolved_org-dq": {
-          "path": "noblewoods/backends/ramulator_data/lpddr5x.json",
-          "profile": "noblewoods/backends/ramulator_data/lpddr5x.json",
+          "path": "vlsr/backends/ramulator_data/lpddr5x.json",
+          "profile": "vlsr/backends/ramulator_data/lpddr5x.json",
           "key": "/resolved_org/dq",
           "scope": "Micron Y52Q LPDDR5X, 8 Gb per x16 channel, WT",
           "unit": "bits",
@@ -2630,8 +2630,8 @@
           "value": 16
         },
         "resolved_org-channel_width": {
-          "path": "noblewoods/backends/ramulator_data/lpddr5x.json",
-          "profile": "noblewoods/backends/ramulator_data/lpddr5x.json",
+          "path": "vlsr/backends/ramulator_data/lpddr5x.json",
+          "profile": "vlsr/backends/ramulator_data/lpddr5x.json",
           "key": "/resolved_org/channel_width",
           "scope": "Micron Y52Q LPDDR5X, 8 Gb per x16 channel, WT",
           "unit": "bits",
@@ -2643,8 +2643,8 @@
           "value": 16
         },
         "channel_width_bits": {
-          "path": "noblewoods/backends/ramulator_data/lpddr5x.json",
-          "profile": "noblewoods/backends/ramulator_data/lpddr5x.json",
+          "path": "vlsr/backends/ramulator_data/lpddr5x.json",
+          "profile": "vlsr/backends/ramulator_data/lpddr5x.json",
           "key": "/channel_width_bits",
           "scope": "Micron Y52Q LPDDR5X, 8 Gb per x16 channel, WT",
           "unit": "bits",
@@ -2668,7 +2668,7 @@
       },
       "claims": {
         "evaluate-PJ": {
-          "path": "noblewoods/evaluate.py",
+          "path": "vlsr/evaluate.py",
           "key": "/body/46/value",
           "scope": "Decimal SI prefix conversion",
           "unit": "J/pJ",
@@ -2680,7 +2680,7 @@
           "value": 1e-12
         },
         "evaluate-NS": {
-          "path": "noblewoods/evaluate.py",
+          "path": "vlsr/evaluate.py",
           "key": "/body/47/value",
           "scope": "Decimal SI prefix conversion",
           "unit": "s/ns",
@@ -2692,7 +2692,7 @@
           "value": 1e-09
         },
         "evaluate-US": {
-          "path": "noblewoods/evaluate.py",
+          "path": "vlsr/evaluate.py",
           "key": "/body/48/value",
           "scope": "Decimal SI prefix conversion",
           "unit": "s/\u00b5s",
@@ -2704,7 +2704,7 @@
           "value": 1e-06
         },
         "evaluate-HZ_PER_GHZ": {
-          "path": "noblewoods/evaluate.py",
+          "path": "vlsr/evaluate.py",
           "key": "/body/49/value",
           "scope": "Decimal SI prefix conversion",
           "unit": "Hz/GHz",
@@ -2716,7 +2716,7 @@
           "value": 1000000000.0
         },
         "evaluate-GBS": {
-          "path": "noblewoods/evaluate.py",
+          "path": "vlsr/evaluate.py",
           "key": "/body/50/value",
           "scope": "Decimal SI prefix conversion",
           "unit": "(B/s)/(GB/s)",
@@ -2728,7 +2728,7 @@
           "value": 1000000000.0
         },
         "builtin-PJ": {
-          "path": "noblewoods/backends/builtin.py",
+          "path": "vlsr/backends/builtin.py",
           "key": "/body/12/value",
           "scope": "Decimal SI prefix conversion",
           "unit": "J/pJ",
@@ -2740,7 +2740,7 @@
           "value": 1e-12
         },
         "builtin-US": {
-          "path": "noblewoods/backends/builtin.py",
+          "path": "vlsr/backends/builtin.py",
           "key": "/body/13/value",
           "scope": "Decimal SI prefix conversion",
           "unit": "s/\u00b5s",
@@ -2752,7 +2752,7 @@
           "value": 1e-06
         },
         "builtin-HZ_PER_GHZ": {
-          "path": "noblewoods/backends/builtin.py",
+          "path": "vlsr/backends/builtin.py",
           "key": "/body/14/value",
           "scope": "Decimal SI prefix conversion",
           "unit": "Hz/GHz",
@@ -2764,7 +2764,7 @@
           "value": 1000000000.0
         },
         "base-_PJ": {
-          "path": "noblewoods/mappers/base.py",
+          "path": "vlsr/mappers/base.py",
           "key": "/body/14/value",
           "scope": "Decimal SI prefix conversion",
           "unit": "J/pJ",
@@ -2776,7 +2776,7 @@
           "value": 1e-12
         },
         "clock_domains-_HZ": {
-          "path": "noblewoods/clock_domains.py",
+          "path": "vlsr/clock_domains.py",
           "key": "/body/17/value",
           "scope": "Decimal SI prefix conversion",
           "unit": "Hz/GHz",
@@ -2788,7 +2788,7 @@
           "value": 1000000000.0
         },
         "clock_domains-_PS": {
-          "path": "noblewoods/clock_domains.py",
+          "path": "vlsr/clock_domains.py",
           "key": "/body/18/value",
           "scope": "Decimal SI prefix conversion",
           "unit": "s/ps",
@@ -2812,7 +2812,7 @@
       },
       "claims": {
         "hbm3/definition/stack_channels": {
-          "path": "noblewoods/backends/ramulator_data/hbm3.json",
+          "path": "vlsr/backends/ramulator_data/hbm3.json",
           "key": "/definition/stack_channels",
           "scope": "HBM3 channel and pseudo-channel organization",
           "unit": "channels",
@@ -2824,7 +2824,7 @@
           "value": 16
         },
         "hbm3/resolved_org/channel_width": {
-          "path": "noblewoods/backends/ramulator_data/hbm3.json",
+          "path": "vlsr/backends/ramulator_data/hbm3.json",
           "key": "/resolved_org/channel_width",
           "scope": "HBM3 channel and pseudo-channel organization",
           "unit": "bits",
@@ -2836,7 +2836,7 @@
           "value": 64
         },
         "hbm3/channel_width_bits": {
-          "path": "noblewoods/backends/ramulator_data/hbm3.json",
+          "path": "vlsr/backends/ramulator_data/hbm3.json",
           "key": "/channel_width_bits",
           "scope": "HBM3 channel and pseudo-channel organization",
           "unit": "bits",
@@ -2848,7 +2848,7 @@
           "value": 64
         },
         "hbm3/resolved_org/pseudochannel": {
-          "path": "noblewoods/backends/ramulator_data/hbm3.json",
+          "path": "vlsr/backends/ramulator_data/hbm3.json",
           "key": "/resolved_org/pseudochannel",
           "scope": "HBM3 channel and pseudo-channel organization",
           "unit": "channels",
@@ -2860,7 +2860,7 @@
           "value": 2
         },
         "hbm3/resolved_org/dq": {
-          "path": "noblewoods/backends/ramulator_data/hbm3.json",
+          "path": "vlsr/backends/ramulator_data/hbm3.json",
           "key": "/resolved_org/dq",
           "scope": "HBM3 channel and pseudo-channel organization",
           "unit": "bits",
@@ -2872,7 +2872,7 @@
           "value": 32
         },
         "catalog/document/0/memory/hbm3_8high/organization/channels_per_instance": {
-          "path": "noblewoods/presets/fabric/catalog.yaml",
+          "path": "vlsr/presets/fabric/catalog.yaml",
           "key": "/document/0/memory/hbm3_8high/organization/channels_per_instance",
           "scope": "HBM3 channel and pseudo-channel organization",
           "unit": "channels",
@@ -2884,7 +2884,7 @@
           "value": 16
         },
         "catalog/document/0/memory/hbm3_8high/organization/dq_bits_per_channel": {
-          "path": "noblewoods/presets/fabric/catalog.yaml",
+          "path": "vlsr/presets/fabric/catalog.yaml",
           "key": "/document/0/memory/hbm3_8high/organization/dq_bits_per_channel",
           "scope": "HBM3 channel and pseudo-channel organization",
           "unit": "bits",
@@ -2896,7 +2896,7 @@
           "value": 64
         },
         "catalog/document/0/memory/hbm3_24gib_8high/organization/channels_per_instance": {
-          "path": "noblewoods/presets/fabric/catalog.yaml",
+          "path": "vlsr/presets/fabric/catalog.yaml",
           "key": "/document/0/memory/hbm3_24gib_8high/organization/channels_per_instance",
           "scope": "HBM3 channel and pseudo-channel organization",
           "unit": "channels",
@@ -2908,7 +2908,7 @@
           "value": 16
         },
         "catalog/document/0/memory/hbm3_24gib_8high/organization/dq_bits_per_channel": {
-          "path": "noblewoods/presets/fabric/catalog.yaml",
+          "path": "vlsr/presets/fabric/catalog.yaml",
           "key": "/document/0/memory/hbm3_24gib_8high/organization/dq_bits_per_channel",
           "scope": "HBM3 channel and pseudo-channel organization",
           "unit": "bits",
@@ -2920,7 +2920,7 @@
           "value": 64
         },
         "catalog/document/0/memory/hbm3_12high/organization/channels_per_instance": {
-          "path": "noblewoods/presets/fabric/catalog.yaml",
+          "path": "vlsr/presets/fabric/catalog.yaml",
           "key": "/document/0/memory/hbm3_12high/organization/channels_per_instance",
           "scope": "HBM3 channel and pseudo-channel organization",
           "unit": "channels",
@@ -2932,7 +2932,7 @@
           "value": 16
         },
         "catalog/document/0/memory/hbm3_12high/organization/dq_bits_per_channel": {
-          "path": "noblewoods/presets/fabric/catalog.yaml",
+          "path": "vlsr/presets/fabric/catalog.yaml",
           "key": "/document/0/memory/hbm3_12high/organization/dq_bits_per_channel",
           "scope": "HBM3 channel and pseudo-channel organization",
           "unit": "bits",
@@ -2944,7 +2944,7 @@
           "value": 64
         },
         "catalog/document/0/memory/hbm3e_12high/organization/channels_per_instance": {
-          "path": "noblewoods/presets/fabric/catalog.yaml",
+          "path": "vlsr/presets/fabric/catalog.yaml",
           "key": "/document/0/memory/hbm3e_12high/organization/channels_per_instance",
           "scope": "HBM3 channel and pseudo-channel organization",
           "unit": "channels",
@@ -2956,7 +2956,7 @@
           "value": 16
         },
         "catalog/document/0/memory/hbm3e_12high/organization/dq_bits_per_channel": {
-          "path": "noblewoods/presets/fabric/catalog.yaml",
+          "path": "vlsr/presets/fabric/catalog.yaml",
           "key": "/document/0/memory/hbm3e_12high/organization/dq_bits_per_channel",
           "scope": "HBM3 channel and pseudo-channel organization",
           "unit": "bits",
@@ -2968,7 +2968,7 @@
           "value": 64
         },
         "dram_timing/document/0/interface_geometries/hbm3_pseudochannel/fields/pseudochannels_per_channel": {
-          "path": "noblewoods/presets/memory/dram_timing.yaml",
+          "path": "vlsr/presets/memory/dram_timing.yaml",
           "key": "/document/0/interface_geometries/hbm3_pseudochannel/fields/pseudochannels_per_channel",
           "scope": "HBM3 channel and pseudo-channel organization",
           "unit": "channels",
@@ -2980,7 +2980,7 @@
           "value": 2
         },
         "dram_timing/document/0/interface_geometries/hbm3_pseudochannel/fields/bits_per_pseudochannel": {
-          "path": "noblewoods/presets/memory/dram_timing.yaml",
+          "path": "vlsr/presets/memory/dram_timing.yaml",
           "key": "/document/0/interface_geometries/hbm3_pseudochannel/fields/bits_per_pseudochannel",
           "scope": "HBM3 channel and pseudo-channel organization",
           "unit": "bits",
@@ -2992,7 +2992,7 @@
           "value": 32
         },
         "dram_timing/document/0/interface_geometries/hbm3_pseudochannel/fields/prefetch_beats": {
-          "path": "noblewoods/presets/memory/dram_timing.yaml",
+          "path": "vlsr/presets/memory/dram_timing.yaml",
           "key": "/document/0/interface_geometries/hbm3_pseudochannel/fields/prefetch_beats",
           "scope": "HBM3 channel and pseudo-channel organization",
           "unit": "beats",
@@ -3004,7 +3004,7 @@
           "value": 8
         },
         "catalog/document/0/memory/hbm3_8high/organization/component_density_gib": {
-          "path": "noblewoods/presets/fabric/catalog.yaml",
+          "path": "vlsr/presets/fabric/catalog.yaml",
           "key": "/document/0/memory/hbm3_8high/organization/component_density_gib",
           "scope": "HBM3 die density and stack height",
           "unit": "Gib",
@@ -3016,7 +3016,7 @@
           "value": 16
         },
         "catalog/document/0/memory/hbm3_8high/organization/components_per_instance": {
-          "path": "noblewoods/presets/fabric/catalog.yaml",
+          "path": "vlsr/presets/fabric/catalog.yaml",
           "key": "/document/0/memory/hbm3_8high/organization/components_per_instance",
           "scope": "HBM3 die density and stack height",
           "unit": "dies",
@@ -3028,7 +3028,7 @@
           "value": 8
         },
         "catalog/document/0/memory/hbm3_12high/organization/component_density_gib": {
-          "path": "noblewoods/presets/fabric/catalog.yaml",
+          "path": "vlsr/presets/fabric/catalog.yaml",
           "key": "/document/0/memory/hbm3_12high/organization/component_density_gib",
           "scope": "HBM3 die density and stack height",
           "unit": "Gib",
@@ -3040,7 +3040,7 @@
           "value": 16
         },
         "catalog/document/0/memory/hbm3_12high/organization/components_per_instance": {
-          "path": "noblewoods/presets/fabric/catalog.yaml",
+          "path": "vlsr/presets/fabric/catalog.yaml",
           "key": "/document/0/memory/hbm3_12high/organization/components_per_instance",
           "scope": "HBM3 die density and stack height",
           "unit": "dies",
@@ -3052,7 +3052,7 @@
           "value": 12
         },
         "catalog/document/0/memory/hbm3_24gib_8high/organization/component_density_gib": {
-          "path": "noblewoods/presets/fabric/catalog.yaml",
+          "path": "vlsr/presets/fabric/catalog.yaml",
           "key": "/document/0/memory/hbm3_24gib_8high/organization/component_density_gib",
           "scope": "HBM3 die density and stack height",
           "unit": "Gib",
@@ -3064,7 +3064,7 @@
           "value": 24
         },
         "catalog/document/0/memory/hbm3_24gib_8high/organization/components_per_instance": {
-          "path": "noblewoods/presets/fabric/catalog.yaml",
+          "path": "vlsr/presets/fabric/catalog.yaml",
           "key": "/document/0/memory/hbm3_24gib_8high/organization/components_per_instance",
           "scope": "HBM3 die density and stack height",
           "unit": "dies",
@@ -3076,7 +3076,7 @@
           "value": 8
         },
         "catalog/document/0/memory/hbm3e_12high/organization/component_density_gib": {
-          "path": "noblewoods/presets/fabric/catalog.yaml",
+          "path": "vlsr/presets/fabric/catalog.yaml",
           "key": "/document/0/memory/hbm3e_12high/organization/component_density_gib",
           "scope": "HBM3 die density and stack height",
           "unit": "Gib",
@@ -3088,7 +3088,7 @@
           "value": 16
         },
         "catalog/document/0/memory/hbm3e_12high/organization/components_per_instance": {
-          "path": "noblewoods/presets/fabric/catalog.yaml",
+          "path": "vlsr/presets/fabric/catalog.yaml",
           "key": "/document/0/memory/hbm3e_12high/organization/components_per_instance",
           "scope": "HBM3 die density and stack height",
           "unit": "dies",
@@ -3100,7 +3100,7 @@
           "value": 12
         },
         "hbm3/resolved_org/stack_height": {
-          "path": "noblewoods/backends/ramulator_data/hbm3.json",
+          "path": "vlsr/backends/ramulator_data/hbm3.json",
           "key": "/resolved_org/stack_height",
           "scope": "HBM3 die density and stack height",
           "unit": "dies",
@@ -3280,7 +3280,7 @@
       "classification": "structural",
       "scope": "Commercial preset provenance metadata",
       "usage": {
-        "path": "noblewoods/presets/hw/real/cerebras_wse3.yaml",
+        "path": "vlsr/presets/hw/real/cerebras_wse3.yaml",
         "key": "/document/0/memory/0/assumptions/latency_ns",
         "sha256": "c8920fcc792f3423be7135f84becc1020b77f01c4fa2b30ece59c231a3dbc749",
         "value": "\"Nominal local SRAM access from one core. The WSE-3 datasheet p.1 specifies one clock cycle (https://8968533.fs1.hubspotusercontent-na2.net/hubfs/8968533/Datasheets/WSE-3%20Datasheet.pdf#page=1). S11 lines 88\u201389 and 475 convert PE cycles at 850 MHz (https://raw.githubusercontent.com/Cerebras/sdk-examples/d19f2ca3e51285fc5904c78643b38819a2f26c44/benchmarks/bandwidth-test/run.py), and S12 runs that example for WSE-3. One cycle / 0.85 GHz = 1.1764705882352942 ns. This assumes the SDK example's PE clock and covers local access only.\"",
@@ -3302,7 +3302,7 @@
       "classification": "structural",
       "scope": "Commercial preset provenance metadata",
       "usage": {
-        "path": "noblewoods/presets/hw/real/cerebras_wse3.yaml",
+        "path": "vlsr/presets/hw/real/cerebras_wse3.yaml",
         "key": "/document/0/memory/0/assumptions/write_latency_ns",
         "value": "\"The CSL appendix specifies that a PE performs a local write in one cycle (S5, https://cerebras-sdk-docs-140.netlify.app/csl/language/appendix#simd-mode). One cycle divided by the nominal PE clock from Cerebras' WSE-3 SDK example (S11/S12) gives the uncontended local write acceptance time.\"",
         "context": "/document/0/memory/0/assumptions",
@@ -3313,7 +3313,7 @@
       "classification": "structural",
       "scope": "Commercial preset provenance metadata",
       "usage": {
-        "path": "noblewoods/presets/hw/real/groq_tsp.yaml",
+        "path": "vlsr/presets/hw/real/groq_tsp.yaml",
         "key": "/document/0/memory/0/evidence/energy_pj_per_bit/source/document",
         "value": "'https://www.alcf.anl.gov/sites/default/files/2024-11/ALCFGroqDay2.pdf#page=114'",
         "context": "/document/0/memory/0/evidence/energy_pj_per_bit/source",
@@ -3324,7 +3324,7 @@
       "classification": "structural",
       "scope": "Commercial preset provenance metadata",
       "usage": {
-        "path": "noblewoods/presets/hw/real/groq_tsp.yaml",
+        "path": "vlsr/presets/hw/real/groq_tsp.yaml",
         "key": "/document/0/memory/0/evidence/energy_pj_per_bit/source/location",
         "value": "'Groq AI Workshop, PDF page 114'",
         "context": "/document/0/memory/0/evidence/energy_pj_per_bit/source",
@@ -3335,7 +3335,7 @@
       "classification": "structural",
       "scope": "Commercial preset provenance metadata",
       "usage": {
-        "path": "noblewoods/presets/hw/real/groq_tsp.yaml",
+        "path": "vlsr/presets/hw/real/groq_tsp.yaml",
         "key": "/document/0/meta/sources/S7/url",
         "value": "'https://www.alcf.anl.gov/sites/default/files/2024-11/ALCFGroqDay2.pdf'",
         "context": "/document/0/meta/sources/S7",
@@ -3346,7 +3346,7 @@
       "classification": "structural",
       "scope": "Commercial preset provenance metadata",
       "usage": {
-        "path": "noblewoods/presets/hw/real/groq_tsp.yaml",
+        "path": "vlsr/presets/hw/real/groq_tsp.yaml",
         "key": "/document/0/meta/sources/S7/retrieved",
         "value": "'2026-12-14'",
         "context": "/document/0/meta/sources/S7",
@@ -3357,7 +3357,7 @@
       "classification": "structural",
       "scope": "Commercial thermal density source annotation",
       "usage": {
-        "path": "noblewoods/presets/hw/real/intel_gaudi3.yaml",
+        "path": "vlsr/presets/hw/real/intel_gaudi3.yaml",
         "key": "/document/0/unpublished/thermal.max_w_per_mm2/scope",
         "sha256": "57c300059c84e387bb8876ce9e855f70927dddc39b01072576ee557fa71dfb90",
         "value": "'Intel rates one HL-325L OAM mezzanine card at 900 W TDP. Intel describes the dual-die accelerator but gives no compute-die or package area for this SKU in its architecture white paper (https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf#page=4). The area denominator and installed cooling capacity are unspecified.'",
@@ -3368,7 +3368,7 @@
       "classification": "structural",
       "scope": "Commercial thermal density source annotation",
       "usage": {
-        "path": "noblewoods/presets/hw/real/intel_gaudi3.yaml",
+        "path": "vlsr/presets/hw/real/intel_gaudi3.yaml",
         "key": "/document/0/unpublished/thermal.max_w_per_mm2/source",
         "sha256": "57c300059c84e387bb8876ce9e855f70927dddc39b01072576ee557fa71dfb90",
         "value": "'https://cdrdv2-public.intel.com/817487/gaudi-3-ai-accelerator-hl-325l-oam-mezzanine-card-product-brief.pdf#page=1'",
@@ -3379,7 +3379,7 @@
       "classification": "structural",
       "scope": "Commercial thermal density source annotation",
       "usage": {
-        "path": "noblewoods/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
+        "path": "vlsr/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
         "key": "/document/0/thermal/source",
         "sha256": "a22576fd15373a24aa217aa8e53220c8037e5d64dbee2915ea3d88071194e016",
         "value": "'Derived density budget for one A100 80 GB SXM4 module. Divide its 400 W maximum module TDP by the 826 mm\u00b2 GA100 compute-die area, excluding HBM and package area from the denominator. Installed cooling capacity is unspecified. NVIDIA A100 datasheet, SXM form factor, p. 1 (https://www.nvidia.com/content/dam/en-zz/Solutions/Data-Center/a100/pdf/nvidia-a100-datasheet-us-nvidia-1758950-r4-web.pdf#page=1) and NVIDIA Ampere architecture whitepaper p. 14 (https://images.nvidia.com/aem-dam/en-zz/Solutions/data-center/nvidia-ampere-architecture-whitepaper.pdf#page=14).'",
@@ -3390,7 +3390,7 @@
       "classification": "structural",
       "scope": "Commercial thermal density source annotation",
       "usage": {
-        "path": "noblewoods/presets/hw/real/nvidia_b200.yaml",
+        "path": "vlsr/presets/hw/real/nvidia_b200.yaml",
         "key": "/document/0/unpublished/thermal.max_w_per_mm2/scope",
         "sha256": "aa01a1b796a3824d760f11b43dd81f86c7e68501783b9873bb53bf2a32a95c94",
         "value": "\"NVIDIA specifies up to 1,000 W TDP per HGX B200 SXM GPU. The two compute dies total more than 1,600 mm\u00b2 per NVIDIA's Hot Chips 2024 slide 10 (https://hc2024.hotchips.org/assets/program/conference/day1/64_HC2024.NVIDIA.TirumalaWong.pdf#page=10). At the 1,000 W rating the die-area-normalized budget is bounded above by 0.625 W/mm\u00b2. The exact area denominator and installed cooling capacity are unspecified.\"",
@@ -3401,7 +3401,7 @@
       "classification": "structural",
       "scope": "Commercial thermal density source annotation",
       "usage": {
-        "path": "noblewoods/presets/hw/real/nvidia_b200.yaml",
+        "path": "vlsr/presets/hw/real/nvidia_b200.yaml",
         "key": "/document/0/unpublished/thermal.max_w_per_mm2/source",
         "sha256": "aa01a1b796a3824d760f11b43dd81f86c7e68501783b9873bb53bf2a32a95c94",
         "value": "'https://dam-cdn.nvd.orangelogic.com/AssetLink/y441155802qub41q118b2852i557jem5.pdf#page=8'",
@@ -3412,7 +3412,7 @@
       "classification": "structural",
       "scope": "Commercial thermal density source annotation",
       "usage": {
-        "path": "noblewoods/presets/hw/real/amd_mi300x.yaml",
+        "path": "vlsr/presets/hw/real/amd_mi300x.yaml",
         "key": "/document/0/thermal/source",
         "sha256": "73e0b5adcf2822158474ae7fafb33c350cd513956a8ec96102f88b05ea93d5b0",
         "value": "'Derived density budget for one MI300X OAM. Divide 750 W maximum total board power, including on-module HBM, by 880 mm\u00b2 of compute-die area (eight 110 mm\u00b2 XCDs, excluding I/O dies, HBM, interposer and substrate). Installed cooling capacity is unspecified. AMD MI300X datasheet p. 1 (https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/data-sheets/amd-instinct-mi300x-data-sheet.pdf#page=1) and AMD ISSCC 2026 session 2.1 slide 7, MI300X column (https://studylib.net/doc/29121066/session2-processors#:~:text=110%20mm2).'",
@@ -3423,7 +3423,7 @@
       "classification": "structural",
       "scope": "Commercial thermal density source annotation",
       "usage": {
-        "path": "noblewoods/presets/hw/real/tenstorrent_blackhole_p150.yaml",
+        "path": "vlsr/presets/hw/real/tenstorrent_blackhole_p150.yaml",
         "key": "/document/0/unpublished/thermal.max_w_per_mm2/scope",
         "sha256": "15ea92cea294c8c33ca86aa6f8495facd931a49447732c01557812957ddee843",
         "value": "\"Tenstorrent's firmware specifies a default 150 W ASIC TDP limit on both P150A and P150B. The separate 300 W firmware board power limit applies to the whole board. Tenstorrent's p150 specifications (https://docs.tenstorrent.com/aibs/blackhole/index.html#specifications) leave the chip die area and installed cooling capacity unspecified.\"",
@@ -3434,7 +3434,7 @@
       "classification": "structural",
       "scope": "rate-schema input-domain validation",
       "usage": {
-        "path": "noblewoods/rate_schema.py",
+        "path": "vlsr/rate_schema.py",
         "key": "/body/35/body/4/body/1/test/comparators/0",
         "value": "0",
         "context": "If(test=Compare(left=Subscript(value=Name(id='row', ctx=Load()), slice=Name(id='key', ctx=Load()), ctx=Load()), ops=[Lt()], comparators=[Constant(value=0)]), body=[Raise(exc=Call(func=Name(id='ValueError', ctx=Load()), args=[JoinedStr(values=[FormattedValue(value=Name(id='path', ctx=Load()), conversion=-1), Constant(value='.'), FormattedValue(value=Name(id='key', ctx=Load()), conversion=-1), Constant(value=': expected a nonnegative whole cycle count')])], keywords=[]))], orelse=[])",
@@ -3445,7 +3445,7 @@
       "classification": "structural",
       "scope": "rate-schema input-domain validation",
       "usage": {
-        "path": "noblewoods/rate_schema.py",
+        "path": "vlsr/rate_schema.py",
         "key": "/body/35/body/6/body/0/body/1/test/comparators/0",
         "value": "0",
         "context": "If(test=Compare(left=Subscript(value=Name(id='row', ctx=Load()), slice=Name(id='key', ctx=Load()), ctx=Load()), ops=[Lt()], comparators=[Constant(value=0)]), body=[Raise(exc=Call(func=Name(id='ValueError', ctx=Load()), args=[JoinedStr(values=[FormattedValue(value=Name(id='path', ctx=Load()), conversion=-1), Constant(value='.'), FormattedValue(value=Name(id='key', ctx=Load()), conversion=-1), Constant(value=': expected a nonnegative link count')])], keywords=[]))], orelse=[])",
@@ -3456,7 +3456,7 @@
       "classification": "structural",
       "scope": "rate-schema input-domain validation",
       "usage": {
-        "path": "noblewoods/rate_schema.py",
+        "path": "vlsr/rate_schema.py",
         "key": "/body/36/body/0/body/1/body/1/test/values/0/comparators/0",
         "value": "0",
         "context": "If(test=BoolOp(op=Or(), values=[Compare(left=Name(id='value', ctx=Load()), ops=[Lt()], comparators=[Constant(value=0)]), BoolOp(op=And(), values=[Compare(left=Name(id='key', ctx=Load()), ops=[Eq()], comparators=[Constant(value='activity')]), Compare(left=Name(id='value', ctx=Load()), ops=[Gt()], comparators=[Constant(value=1)])])]), body=[Raise(exc=Call(func=Name(id='ValueError', ctx=Load()), args=[JoinedStr(values=[FormattedValue(value=Name(id='path', ctx=Load()), conversion=-1), Constant(value='.'), FormattedValue(value=Name(id='key', ctx=Load()), conversion=-1), Constant(value=': expected a nonnegative coefficient or valid toggle fraction')])], keywords=[]))], orelse=[])",
@@ -3467,7 +3467,7 @@
       "classification": "structural",
       "scope": "rate-schema input-domain validation",
       "usage": {
-        "path": "noblewoods/rate_schema.py",
+        "path": "vlsr/rate_schema.py",
         "key": "/body/36/body/0/body/1/body/1/test/values/1/values/1/comparators/0",
         "value": "1",
         "context": "If(test=BoolOp(op=Or(), values=[Compare(left=Name(id='value', ctx=Load()), ops=[Lt()], comparators=[Constant(value=0)]), BoolOp(op=And(), values=[Compare(left=Name(id='key', ctx=Load()), ops=[Eq()], comparators=[Constant(value='activity')]), Compare(left=Name(id='value', ctx=Load()), ops=[Gt()], comparators=[Constant(value=1)])])]), body=[Raise(exc=Call(func=Name(id='ValueError', ctx=Load()), args=[JoinedStr(values=[FormattedValue(value=Name(id='path', ctx=Load()), conversion=-1), Constant(value='.'), FormattedValue(value=Name(id='key', ctx=Load()), conversion=-1), Constant(value=': expected a nonnegative coefficient or valid toggle fraction')])], keywords=[]))], orelse=[])",
@@ -3746,7 +3746,7 @@
   "export_removals": {},
   "published_derivations": {
     "cerebras_wse3": {
-      "path": "noblewoods/presets/hw/real/cerebras_wse3.yaml",
+      "path": "vlsr/presets/hw/real/cerebras_wse3.yaml",
       "key": "/document/0/memory/0/latency_ns",
       "scope": "Cerebras WSE-3",
       "unit": "ns",
@@ -3766,7 +3766,7 @@
       "representation": "float"
     },
     "cerebras_wse3_local_sram_write": {
-      "path": "noblewoods/presets/hw/real/cerebras_wse3.yaml",
+      "path": "vlsr/presets/hw/real/cerebras_wse3.yaml",
       "key": "/document/0/memory/0/write_latency_ns",
       "scope": "Cerebras WSE-3",
       "unit": "ns",
@@ -3786,7 +3786,7 @@
       "representation": "float"
     },
     "nvidia_a100_sxm4_80gb_density": {
-      "path": "noblewoods/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
+      "path": "vlsr/presets/hw/real/nvidia_a100_sxm4_80gb.yaml",
       "key": "/document/0/thermal/max_w_per_mm2",
       "scope": "NVIDIA A100 80GB SXM",
       "unit": "W/mm\u00b2",
@@ -3806,7 +3806,7 @@
       }
     },
     "amd_mi300x_density": {
-      "path": "noblewoods/presets/hw/real/amd_mi300x.yaml",
+      "path": "vlsr/presets/hw/real/amd_mi300x.yaml",
       "key": "/document/0/thermal/max_w_per_mm2",
       "scope": "AMD Instinct MI300X OAM",
       "unit": "W/mm\u00b2",
@@ -3851,7 +3851,7 @@
       "sites": 32844,
       "scope": "historical HBM fixture with provisional bank characterization",
       "consumer": {
-        "path": "noblewoods/derivations/chip_grid.py",
+        "path": "vlsr/derivations/chip_grid.py",
         "sha256": "69f9901e91bcb49aaa91fdef81532ce480ba0f5e5904ac5c87f97f761c3f12a8"
       },
       "prediction": {
@@ -3865,7 +3865,7 @@
       "version": "6.0.7",
       "revision": "b42179a8fdd25ab42fe45527282b4a738d7e7f87",
       "geometry_builder": {
-        "path": "noblewoods/backends/fastercap.py",
+        "path": "vlsr/backends/fastercap.py",
         "sha256": "c8fb355368cd92ffded8730599cfd1dd237d69c672bbb8705dfa730d6ed5f916"
       },
       "producer": {
@@ -3895,7 +3895,7 @@
       "version": "6.0.7",
       "revision": "b42179a8fdd25ab42fe45527282b4a738d7e7f87",
       "geometry_builder": {
-        "path": "noblewoods/backends/fastercap.py",
+        "path": "vlsr/backends/fastercap.py",
         "sha256": "c8fb355368cd92ffded8730599cfd1dd237d69c672bbb8705dfa730d6ed5f916"
       },
       "producer": {
@@ -3926,7 +3926,7 @@
       "version": "6.0.7",
       "revision": "b42179a8fdd25ab42fe45527282b4a738d7e7f87",
       "geometry_builder": {
-        "path": "noblewoods/backends/fastercap.py",
+        "path": "vlsr/backends/fastercap.py",
         "sha256": "c8fb355368cd92ffded8730599cfd1dd237d69c672bbb8705dfa730d6ed5f916"
       },
       "producer": {
@@ -3956,7 +3956,7 @@
       "version": "6.0.7",
       "revision": "b42179a8fdd25ab42fe45527282b4a738d7e7f87",
       "geometry_builder": {
-        "path": "noblewoods/backends/fastercap.py",
+        "path": "vlsr/backends/fastercap.py",
         "sha256": "c8fb355368cd92ffded8730599cfd1dd237d69c672bbb8705dfa730d6ed5f916"
       },
       "producer": {
@@ -4044,7 +4044,7 @@
         "orfs_tag": "26Q4-689-g5878d7927",
         "openroad_version": "26Q4-2853-g93e80ffb10",
         "yosys_version": "0.68+post (git sha1 a5af9d690)",
-        "noblewoods_git_sha": "a980a01571a7a5a8416139f8b9744419cff9c173"
+        "vlsr_git_sha": "a980a01571a7a5a8416139f8b9744419cff9c173"
       },
       "scope": "OpenROAD/ORFS timing and power observations at the recorded extraction stage and independently checked per-PE arithmetic. Fits, target settings and extrapolations are excluded.",
       "sources": [

@@ -5,10 +5,10 @@ from math import inf, nextafter
 
 import pytest
 
-from noblewoods.asserted import Assertions
-from noblewoods.default_assumptions import compiling_defaults
-from noblewoods.dram_temperature import apply_state, temperature_state, uses_temperature_profile
-from noblewoods.dram_timing import (
+from vlsr.asserted import Assertions
+from vlsr.default_assumptions import compiling_defaults
+from vlsr.dram_temperature import apply_state, temperature_state, uses_temperature_profile
+from vlsr.dram_timing import (
     AddressedExtent,
     DRAMTimingError,
     DirectionBytes,
@@ -20,11 +20,11 @@ from noblewoods.dram_timing import (
     hbm3_refpb_rotation,
     stream_activation_count,
 )
-from noblewoods.evaluate import evaluate
-from noblewoods.ir import Access, Op, Tensor
-from noblewoods.mappers.base import LevelTraffic, declared_traffic
-from noblewoods.run import load_hw
-from noblewoods.spec import MemoryLevel
+from vlsr.evaluate import evaluate
+from vlsr.ir import Access, Op, Tensor
+from vlsr.mappers.base import LevelTraffic, declared_traffic
+from vlsr.run import load_hw
+from vlsr.spec import MemoryLevel
 
 from test_evaluate_helpers import toy_hw, wl_of
 
@@ -37,9 +37,9 @@ def _tier(kind, rated, pins, *, instances=1, capacity=None, overrides=None):
 
 
 def test_scoped_dram_service_retains_timing_and_allocation_identity():
-    from noblewoods.backends.builtin import Fields
-    from noblewoods.dram_timing import group_bandwidth
-    from noblewoods.memory_pricing import memory_pricing_scope
+    from vlsr.backends.builtin import Fields
+    from vlsr.dram_timing import group_bandwidth
+    from vlsr.memory_pricing import memory_pricing_scope
 
     tier = dataclasses.replace(
         _tier("hbm3", 819.2e9, 1024),
@@ -81,9 +81,9 @@ def test_scoped_dram_service_retains_timing_and_allocation_identity():
 
 
 def test_private_timing_ids_follow_route_snapshot_lifetime():
-    from noblewoods.dram_timing import _timing_token
-    from noblewoods.memory_pricing import active_pricing, memory_pricing_scope, memory_route_snapshot, route_configuration
-    from noblewoods.spec import HardwareSpec
+    from vlsr.dram_timing import _timing_token
+    from vlsr.memory_pricing import active_pricing, memory_pricing_scope, memory_route_snapshot, route_configuration
+    from vlsr.spec import HardwareSpec
 
     tier = dataclasses.replace(
         _tier("hbm3", 819.2e9, 1024),
@@ -165,7 +165,7 @@ def test_declared_device_population_does_not_take_an_alternate_timing_mode():
 
 
 def test_unqualified_hbm4_reports_its_organization_and_refresh_budgets():
-    from noblewoods.default_assumptions import inspect_defaults
+    from vlsr.default_assumptions import inspect_defaults
 
     timing = inspect_defaults(lambda: derive_dram_timing("hbm4", 2048e9, io_bits=2048))
     budgets = timing["default_assumptions"]
@@ -356,8 +356,8 @@ def test_jesd238a_refpb_nominal_clocks_at_56g():
 def test_jesd238a_refpb_fractional_rotation_deadline_uses_whole_clocks(
     spacing_ns, base_clocks, reserved_clocks,
 ):
-    from noblewoods.dram_energy import refresh_power
-    from noblewoods.dram_temperature import apply_state
+    from vlsr.dram_energy import refresh_power
+    from vlsr.dram_temperature import apply_state
 
     population = {"component_density_gib": 16, "components_per_instance": 12, "channels_per_instance": 16}
     clock, rate, banks = .625, 819.2e9, 48
@@ -682,7 +682,7 @@ def test_jesd238a_write_to_read_uses_physical_burst_and_reserved_slot(rate_scale
 
 
 def test_selected_hbm3e_faw_budget_changes_busy_channel_service():
-    from noblewoods.default_assumptions import collect_defaults
+    from vlsr.default_assumptions import collect_defaults
 
     rate = 1200e9
     population = {"component_density_gib": 16, "components_per_instance": 12, "channels_per_instance": 16}
@@ -881,7 +881,7 @@ def test_timed_dram_uses_physical_wire_only_on_the_device_link():
     internal = dataclasses.replace(link, name="internal")
     tier = dataclasses.replace(tier, link=("phy", "internal"), io_included=True)
     hw = dataclasses.replace(hw, memory=[hw.memory[0], tier], links={"phy": link, "internal": internal})
-    from noblewoods.mappers.base import transfer_times
+    from vlsr.mappers.base import transfer_times
 
     costs = transfer_times(hw, {"dram": {"KV": LevelTraffic(read_bytes=12)}}, 1.0)
     assert costs["link:phy"] == pytest.approx(64 / link.bandwidth_bytes_per_s)
@@ -943,8 +943,8 @@ SOURCE = {"document": "Recorded HBM2E device table", "location": "repository HBM
 
 
 def test_selected_device_record_reproduces_the_recorded_product_timing():
-    from noblewoods.backends.ramulator import load_table
-    from noblewoods.dram_timing import device_records
+    from vlsr.backends.ramulator import load_table
+    from vlsr.dram_timing import device_records
 
     name, sources = next(iter(device_records()["hbm2e"]["eligible_products"].items()))
     recorded = derive_dram_timing("hbm2e", 1935e9, instances=5, io_bits=1024,
@@ -982,7 +982,7 @@ def test_device_record_must_name_the_tier_technology(overrides, message):
 
 
 def test_hbm2e_record_matches_product_citation_and_applies_standard_commands():
-    from noblewoods.dram_timing import device_records
+    from vlsr.dram_timing import device_records
 
     record = device_records()["hbm2e"]
     pcie, sxm = record["eligible_products"].items()

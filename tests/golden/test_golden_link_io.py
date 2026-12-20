@@ -1,7 +1,7 @@
 """Golden link I/O test: a read from a memory level whose energy already includes its own I/O
 charges the path link only the host-side share it states.
 
-Every expected number is worked out by hand from the contract (noblewoods/spec.py MemoryLevel.io_included,
+Every expected number is worked out by hand from the contract (vlsr/spec.py MemoryLevel.io_included,
 LinkModel.read_host_share). None is copied from the implementation. If one fails, the disagreement is a
 finding: don't edit the number.
 
@@ -22,9 +22,9 @@ from __future__ import annotations
 
 import pytest
 
-from noblewoods.evaluate import evaluate
-from noblewoods.ir import Access, Op, Tensor, Workload
-from noblewoods.spec import ComputeUnit, HardwareSpec, LinkModel, MemoryLevel
+from vlsr.evaluate import evaluate
+from vlsr.ir import Access, Op, Tensor, Workload
+from vlsr.spec import ComputeUnit, HardwareSpec, LinkModel, MemoryLevel
 
 
 def exact(v: float):

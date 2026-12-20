@@ -9,7 +9,7 @@ the installed channel capacitance, coupling and endpoint circuit at the
 declared voltage and activity.
 [JEDEC HBM3 standard](https://www.jedec.org/document_search?search_api_views_fulltext=JESD238A)
 
-Use `python -m noblewoods.dram_characterize capture.json` to integrate signed
+Use `python -m vlsr.dram_characterize capture.json` to integrate signed
 supply current at a fixed voltage. The capture includes `source`, `boundary`,
 `reference_state`, `stimulus`, `temperature_c`, `duration_s`, and `rails_v`, a
 mapping from rail names to their voltages. Each `reference` or `active` sample

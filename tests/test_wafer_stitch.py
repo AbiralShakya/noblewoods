@@ -5,20 +5,20 @@ from types import SimpleNamespace
 
 import pytest
 
-from noblewoods.cli import main
-from noblewoods.ethernet import latency_ns
-from noblewoods.evaluate import _board_static_power, resolved_interconnect
-from noblewoods.fabric_collectives import ring_round
-from noblewoods.hardware_coverage import network_standby_gaps
-from noblewoods.kr4_pipeline import ENDPOINT_NS, UI_NS, tagged_slot
-from noblewoods.link_characterization import apply_endpoint_characterization
-from noblewoods.marginal_cache import pricing_cache
-from noblewoods.marginal_kernels import _same_packets
-from noblewoods.marginal_resources import hardware_resources
-from noblewoods.marginal_trace import Trace
-from noblewoods.mappers.base import LevelTraffic
-from noblewoods.run import load_hw
-from noblewoods.wafer import WaferTraffic, _routed_edges, _tree_depths
+from vlsr.cli import main
+from vlsr.ethernet import latency_ns
+from vlsr.evaluate import _board_static_power, resolved_interconnect
+from vlsr.fabric_collectives import ring_round
+from vlsr.hardware_coverage import network_standby_gaps
+from vlsr.kr4_pipeline import ENDPOINT_NS, UI_NS, tagged_slot
+from vlsr.link_characterization import apply_endpoint_characterization
+from vlsr.marginal_cache import pricing_cache
+from vlsr.marginal_kernels import _same_packets
+from vlsr.marginal_resources import hardware_resources
+from vlsr.marginal_trace import Trace
+from vlsr.mappers.base import LevelTraffic
+from vlsr.run import load_hw
+from vlsr.wafer import WaferTraffic, _routed_edges, _tree_depths
 
 
 def test_neighbor_routes_count_each_multicast_edge_once():
@@ -425,7 +425,7 @@ def test_wafer_requires_a_routed_integral_partition():
 
 
 def test_wafer_reserves_whole_region_stripes_for_resident_tensors():
-    from noblewoods.evaluate import plan_residency
+    from vlsr.evaluate import plan_residency
     from test_evaluate_helpers import gemm, wl_of
 
     hardware = load_hw("fabric_wafer_sram")
@@ -440,9 +440,9 @@ def test_wafer_reserves_whole_region_stripes_for_resident_tensors():
 
 @pytest.mark.parametrize("near_capacity", [False, True])
 def test_wafer_capacity_charges_serial_scratch_slot_once(near_capacity):
-    from noblewoods.design import _constraints
-    from noblewoods.evaluate import evaluate, plan_residency
-    from noblewoods.ir import Access, Op, Tensor
+    from vlsr.design import _constraints
+    from vlsr.evaluate import evaluate, plan_residency
+    from vlsr.ir import Access, Op, Tensor
     from test_evaluate_helpers import wl_of
 
     hardware = load_hw("fabric_wafer_sram")

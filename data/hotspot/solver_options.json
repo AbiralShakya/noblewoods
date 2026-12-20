@@ -1,8 +1,8 @@
 {
   "provenance": {
-    "generated_by": "noblewoods.backends.hotspot",
-    "noblewoods_commit": "d70d1426b3491b39290ba8f0d47866456d45730d",
-    "noblewoods_dirty_files": [
+    "generated_by": "vlsr.backends.hotspot",
+    "vlsr_commit": "d70d1426b3491b39290ba8f0d47866456d45730d",
+    "vlsr_dirty_files": [
       "data/hotspot/check_1d.json",
       "data/hotspot/check_spreading.json",
       "data/hotspot/examples.json"

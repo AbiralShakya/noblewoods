@@ -1,6 +1,6 @@
-"""Print the AccelForge problem behind one decode QK^T and the records Noble Woods writes for it.
+"""Print the AccelForge problem behind one decode QK^T and the records VLSR writes for it.
 
-Runs ``noblewoods design CONFIG --detail --json-out OUT``, records every
+Runs ``vlsr design CONFIG --detail --json-out OUT``, records every
 AccelForge problem the attention planner evaluates, keeps the one that matches
 the selected attention tile of the requested layer, and prints:
 
@@ -9,7 +9,7 @@ the selected attention tile of the requested layer, and prints:
 2. what AccelForge returns for the QK einsum
    (``Mappings.actions(per_einsum=True, per_tensor=True)`` and
    ``Mappings.resource_usage()``),
-3. the matching records of the Noble Woods JSON.
+3. the matching records of the VLSR JSON.
 
 Usage: python docs/examples/accelforge_qkt.py [CONFIG] [--layer L0] [--json-out OUT]
 """
@@ -68,7 +68,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("config", nargs="?", default=str(HERE / "accelforge_qkt.yaml"))
     parser.add_argument("--layer", default="L0", help="layer prefix of the attention group (default L0)")
-    parser.add_argument("--json-out", default=None, help="keep the Noble Woods JSON here")
+    parser.add_argument("--json-out", default=None, help="keep the VLSR JSON here")
     args = parser.parse_args(argv)
 
     from accelforge.frontend.spec import Spec
@@ -83,13 +83,13 @@ def main(argv=None):
         return result
 
     Spec.evaluate_mapping = recording
-    from noblewoods.cli import main as noblewoods
+    from vlsr.cli import main as vlsr
 
     with tempfile.TemporaryDirectory() as scratch:
         out = Path(args.json_out or Path(scratch) / "design.json")
         console = io.StringIO()
         with contextlib.redirect_stdout(console):
-            status = noblewoods(["design", args.config, "--detail", "--json-out", str(out)])
+            status = vlsr(["design", args.config, "--detail", "--json-out", str(out)])
         if status:
             sys.stdout.write(console.getvalue())
             return status
@@ -138,19 +138,19 @@ def main(argv=None):
     _section("AccelForge return: Mappings.resource_usage() (fraction of capacity or fanout)",
              {name: float(value) for name, value in result.resource_usage().items()})
 
-    _section("Noble Woods JSON: top-level keys", list(design))
-    _section(f"Noble Woods JSON: report.ops[name={group['name']}] summary", {
+    _section("VLSR JSON: top-level keys", list(design))
+    _section(f"VLSR JSON: report.ops[name={group['name']}] summary", {
         key: group[key] for key in ("name", "kind", "ops", "mapper", "units", "compute_fmt", "flops", "time_s",
                                     "energy_j", "bound_by", "terms_s", "bytes_by_level", "energy_by_component")
     })
-    _section(f"Noble Woods JSON: report.ops[name={group['name']}].tile_plans: tile, grid, QK operands", {
+    _section(f"VLSR JSON: report.ops[name={group['name']}].tile_plans: tile, grid, QK operands", {
         "tile": plan["tile"], "grid": plan["grid"],
         "operands": {role: plan["operands"][role] for role in qk_tensors if role in plan["operands"]},
     })
-    _section(f"Noble Woods JSON: report.ops[name={group['name']}].tile_plans.native_actions with stage {qk_name}",
+    _section(f"VLSR JSON: report.ops[name={group['name']}].tile_plans.native_actions with stage {qk_name}",
              [action for action in plan["native_actions"] if action["stage"] == qk_name])
     floor = group["physical_floor"]["members"][qk_name]
-    _section(f"Noble Woods JSON: report.ops[name={group['name']}].physical_floor.members[{qk_name}]", {
+    _section(f"VLSR JSON: report.ops[name={group['name']}].physical_floor.members[{qk_name}]", {
         "seconds": floor["seconds"], "limiting_resource": floor["limiting_resource"],
         "resources": {name: {key: item[key] for key in ("required_work", "work_unit", "ceiling_per_s", "seconds")}
                       for name, item in floor["resources"].items()},

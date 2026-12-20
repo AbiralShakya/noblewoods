@@ -1,4 +1,4 @@
-"""Tests for noblewoods/derivations/dram_efficiency.py and the ``ramulator`` memory backend adapter.
+"""Tests for vlsr/derivations/dram_efficiency.py and the ``ramulator`` memory backend adapter.
 
 Fast: cached Ramulator tables, the measured stream file and data/derivations inputs only."""
 
@@ -10,9 +10,9 @@ import math
 
 import pytest
 
-from noblewoods.backends import ramulator as ram
-from noblewoods.derivations import dram_efficiency as de
-from noblewoods.mappers.base import EvaluationError
+from vlsr.backends import ramulator as ram
+from vlsr.derivations import dram_efficiency as de
+from vlsr.mappers.base import EvaluationError
 
 
 def test_measured_points_read_from_sources():
@@ -157,7 +157,7 @@ def test_adapter_no_silent_fallback():
 
 
 def test_adapter_sram_uses_fields_and_sedram_adds_activation():
-    from noblewoods.spec import MemoryLevel
+    from vlsr.spec import MemoryLevel
     be = ram.RamulatorMemory(channel_interleave_bytes={"d3": 2048})
     sram = MemoryLevel(name="s", capacity_bytes=1e6, bandwidth_bytes_per_s=1e12, energy_pj_per_bit=0.3,
                        stream_efficiency=1.0, technology="sram")

@@ -1,10 +1,10 @@
 from dataclasses import replace
 
-from noblewoods.backends.presets_real import raw
-from noblewoods.ir import Access, Op, Tensor, format_bytes
-from noblewoods.mappers import make_mapper
-from noblewoods.rate_evidence import field_evidence
-from noblewoods.run import load_hw
+from vlsr.backends.presets_real import raw
+from vlsr.ir import Access, Op, Tensor, format_bytes
+from vlsr.mappers import make_mapper
+from vlsr.rate_evidence import field_evidence
+from vlsr.run import load_hw
 
 
 def test_tpu_v6e_bf16_accumulator_controls_fold_traffic():

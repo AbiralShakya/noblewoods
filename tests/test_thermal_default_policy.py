@@ -3,9 +3,9 @@ from pathlib import Path
 
 import pytest
 
-from noblewoods.cli import main
-from noblewoods.design import evaluate_config
-from noblewoods.spec import load_yaml
+from vlsr.cli import main
+from vlsr.design import evaluate_config
+from vlsr.spec import load_yaml
 
 CAUSAL_ATTENTION = Path(__file__).resolve().parents[1] / "examples/design/causal_attention.yaml"
 
@@ -13,11 +13,11 @@ CAUSAL_ATTENTION = Path(__file__).resolve().parents[1] / "examples/design/causal
 @pytest.fixture(autouse=True)
 def density_default(monkeypatch):
     """The subject is the power-density default path. HotSpot is the shipped default thermal model, so this
-    module selects the opt-in setting (NOBLEWOODS_DEFAULT_THERMAL_MODEL=none) that keeps that path."""
-    from noblewoods import backends
+    module selects the opt-in setting (VLSR_DEFAULT_THERMAL_MODEL=none) that keeps that path."""
+    from vlsr import backends
 
     monkeypatch.setattr(backends, "DEFAULT_THERMAL_MODEL", None)
-    monkeypatch.setenv("NOBLEWOODS_DEFAULT_THERMAL_MODEL", "none")  # for design subprocesses
+    monkeypatch.setenv("VLSR_DEFAULT_THERMAL_MODEL", "none")  # for design subprocesses
 
 
 def _over_density(thermal):

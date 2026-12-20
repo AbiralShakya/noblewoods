@@ -8,12 +8,12 @@ import numpy as np
 import pytest
 
 from model_fixtures import COMPACT_DECODER, full_workload
-from noblewoods.ir import Access, Op, Tensor
-from noblewoods.mappers.accelforge import AccelForgeMapper, accelforge_available
-from noblewoods.mappers.base import CapacityError, WorkspaceBudget
-from noblewoods.mappers.split_attention import MERGE_SCANS, build_split_attention
-from noblewoods.run import load_hw
-from noblewoods.wafer import WaferTraffic, _routed_edges
+from vlsr.ir import Access, Op, Tensor
+from vlsr.mappers.accelforge import AccelForgeMapper, accelforge_available
+from vlsr.mappers.base import CapacityError, WorkspaceBudget
+from vlsr.mappers.split_attention import MERGE_SCANS, build_split_attention
+from vlsr.run import load_hw
+from vlsr.wafer import WaferTraffic, _routed_edges
 from test_design_accelforge import _evaluate, _external_attention_pins, _hardware, _typed_attention
 from test_evaluate_helpers import gemm
 from thermal_boundary import assert_assumed_boundary
@@ -34,7 +34,7 @@ def _direct(ops, *, capacity=8192, tile=12):
 
 
 def test_split_kv_issues_and_merges_complete_tail_shards(monkeypatch):
-    from noblewoods.mappers.native_plan_cache import NativePlanCache
+    from vlsr.mappers.native_plan_cache import NativePlanCache
 
     ops = _typed_attention(1, 43, depth=8, heads=2)
     result = _direct(ops)
@@ -298,7 +298,7 @@ def _packed_attention(keys, depth):
 
 
 def test_one_wafer_source_read_serves_both_query_cohorts(monkeypatch):
-    from noblewoods.mappers.attention import build_attention
+    from vlsr.mappers.attention import build_attention
 
     keys, depth, heads = 8, 16, 4
     cache = Tensor("packed_kv", "kv_cache", keys * depth * 4, "bf16")
@@ -389,7 +389,7 @@ def test_wafer_rejects_a_cache_owner_that_overfills_one_reticle(peer_residence):
 
 
 def test_wafer_regional_ports_charge_cache_mailbox_and_output_at_their_owners(monkeypatch):
-    evaluator = import_module("noblewoods.evaluate")
+    evaluator = import_module("vlsr.evaluate")
     original = evaluator._kernel_terms
     observed = []
 
@@ -435,7 +435,7 @@ def _headed_cache_call(tag, heads, fraction, depth=128):
 
 
 def _headed_cache_stage(tmp_path, tag, heads, fraction, depth=128):
-    from noblewoods.run import save_workload
+    from vlsr.run import save_workload
 
     workload, rules, cache = _headed_cache_call(tag, heads, fraction, depth)
     path = tmp_path / f"attention_{tag}.json"
@@ -449,8 +449,8 @@ def _headed_cache_stage(tmp_path, tag, heads, fraction, depth=128):
     ((40, 0.30), (40, 0.30), True),    # shared owners with room to spare
 ])
 def test_wafer_pool_charges_co_resident_caches_on_their_owner_reticles(tmp_path, capsys, first, second, fits):
-    from noblewoods.design import evaluate_config
-    from noblewoods.wafer import WaferTraffic
+    from vlsr.design import evaluate_config
+    from vlsr.wafer import WaferTraffic
 
     hw = load_hw("fabric_wafer_sram")
     regions = len(WaferTraffic(hw).nodes)
@@ -499,7 +499,7 @@ def test_wafer_pool_charges_co_resident_caches_on_their_owner_reticles(tmp_path,
     assert pool["busiest_reticle_bytes"] == max(stage_peaks) <= pool["reticle_capacity_bytes"] == per_reticle
 
     # The console reports the same fullest reticle as the JSON.
-    from noblewoods.cli import main
+    from vlsr.cli import main
     import yaml
 
     path = tmp_path / "serving.yaml"
@@ -513,8 +513,8 @@ def test_wafer_pool_charges_co_resident_caches_on_their_owner_reticles(tmp_path,
 
 @pytest.mark.parametrize("variant, peer, fits", [(0.38, 0.38, False), (0.30, 0.30, True)])
 def test_wafer_pool_holds_the_largest_cache_shape_on_its_owner_reticles(variant, peer, fits):
-    from noblewoods.evaluate import evaluate
-    from noblewoods.pool_residency import plan_pool_residence
+    from vlsr.evaluate import evaluate
+    from vlsr.pool_residency import plan_pool_residence
 
     small, rules_a, _ = _headed_cache_call("a", 40, 0.10)
     large, _, _ = _headed_cache_call("a", 40, variant)
@@ -537,8 +537,8 @@ def test_wafer_pool_holds_the_largest_cache_shape_on_its_owner_reticles(variant,
 
 
 def test_wafer_native_workspace_budget_excludes_peer_bytes_on_the_busiest_reticle(monkeypatch):
-    from noblewoods.evaluate import evaluate
-    from noblewoods.pool_residency import plan_pool_residence
+    from vlsr.evaluate import evaluate
+    from vlsr.pool_residency import plan_pool_residence
 
     budgets = []
     original = AccelForgeMapper.group_candidates
@@ -595,8 +595,8 @@ def test_attention_split_option_is_validated_and_reported(tmp_path, capsys, full
 
     import yaml
 
-    from noblewoods.cli import main
-    from noblewoods.design import evaluate_config
+    from vlsr.cli import main
+    from vlsr.design import evaluate_config
 
     from pathlib import Path
 

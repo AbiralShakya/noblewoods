@@ -5,8 +5,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from noblewoods.pipeline_design import Wave, _controlled_templates
-from noblewoods.pipeline_schedule import Visit, schedule_pipeline, stage_order
+from vlsr.pipeline_design import Wave, _controlled_templates
+from vlsr.pipeline_schedule import Visit, schedule_pipeline, stage_order
 from test_serving_invariants import model, stage
 
 NS = 1e-9
@@ -85,8 +85,8 @@ def test_host_time_hidden_behind_device_work_holds_only_the_host():
 
 
 def test_simulated_program_holds_hidden_host_time_separately():
-    from noblewoods.latency import PipelineTiming
-    from noblewoods.serving_simulation import _pipeline_program
+    from vlsr.latency import PipelineTiming
+    from vlsr.serving_simulation import _pipeline_program
 
     resources = {0: "s0", 1: "s1", "fabric": "f", "host": "h"}
     result = {"system_energy_j": None, "pipeline": {"cooldown_s": 0.0}}
@@ -112,7 +112,7 @@ def _pipeline_config(model, control, **options):
 
 
 def _observe_programs(monkeypatch):
-    from noblewoods import serving_simulation
+    from vlsr import serving_simulation
 
     build = serving_simulation._pipeline_program
     seen = []
@@ -127,7 +127,7 @@ def _observe_programs(monkeypatch):
 
 
 def test_simulation_contains_and_pays_partition_control(model, monkeypatch):
-    from noblewoods.design import evaluate_config
+    from vlsr.design import evaluate_config
 
     seen = _observe_programs(monkeypatch)
     fast = evaluate_config(_pipeline_config(model, SEQUENCER))
@@ -146,7 +146,7 @@ def test_simulation_contains_and_pays_partition_control(model, monkeypatch):
 
 
 def test_simulation_holds_the_shared_host_for_each_partition_submission(model, monkeypatch):
-    from noblewoods.design import evaluate_config
+    from vlsr.design import evaluate_config
 
     seen = _observe_programs(monkeypatch)
     evaluate_config(_pipeline_config(model, HOST))
@@ -162,7 +162,7 @@ def test_simulation_holds_the_shared_host_for_each_partition_submission(model, m
 
 
 def test_declared_signal_reaches_the_simulated_request(model):
-    from noblewoods.design import evaluate_config
+    from vlsr.design import evaluate_config
 
     signal = {"cycles": 1000, "clock_ghz": 1, "source": "Declared flag write and poll cycles."}
     plain, signalled = (evaluate_config(_pipeline_config(model, SEQUENCER, **extra))
@@ -191,7 +191,7 @@ def _named_config(tmp_path, control, **options):
 
 
 def test_named_hierarchy_charges_partition_control_and_boundary_signals(tmp_path):
-    from noblewoods.design import evaluate_config
+    from vlsr.design import evaluate_config
 
     base = evaluate_config(_named_config(tmp_path, SEQUENCER))
     dispatch = base["fixed_operation_time"]["launch_dispatch"]
@@ -230,8 +230,8 @@ def test_named_hierarchy_charges_partition_control_and_boundary_signals(tmp_path
 
 
 def test_routed_response_precedes_host_release():
-    from noblewoods.design import _single_call_latency
-    from noblewoods.routed_pipeline import _response_times
+    from vlsr.design import _single_call_latency
+    from vlsr.routed_pipeline import _response_times
 
     summary = {"pipeline": _response_times(15., 40.), "step_time_s": 40., "tokens_per_s": 1 / 40,
                "feasible": True, "feasibility_status": "feasible"}

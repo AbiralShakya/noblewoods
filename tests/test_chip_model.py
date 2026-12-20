@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from noblewoods import chip_model as cm
+from vlsr import chip_model as cm
 from silicon.tech import load_tech
 
 REPO = Path(__file__).resolve().parents[1]
@@ -136,7 +136,7 @@ def test_mesh_star_load_is_below_uniform_and_linear(tech):
 
 @pytest.mark.skipif(shutil.which("ngspice") is None, reason="ngspice is not installed")
 def test_mesh_solver_agrees_with_ngspice(tech):
-    from noblewoods.derivations.pdn import _ngspice
+    from vlsr.derivations.pdn import _ngspice
 
     stack, pads = cm.load_stack(), cm.pad_lattice()
     for load in ("uniform", "star"):
@@ -156,7 +156,7 @@ def test_whole_chip_reports_and_declines_other_technologies(inspect):
 
 
 def test_committed_prediction_regenerates():
-    from noblewoods.derivations.chip_grid import JSON_PATH, derive
+    from vlsr.derivations.chip_grid import JSON_PATH, derive
 
     committed = json.loads(Path(JSON_PATH).read_text())
     fresh = json.loads(json.dumps(derive(spice=False)["prediction"]))
@@ -178,7 +178,7 @@ def test_cugr_omits_overflow_columns_when_edges_fit():
 
 
 def test_planes_and_waypoints_preserve_installed_conductors():
-    from noblewoods.chip_routes import installed_routes
+    from vlsr.chip_routes import installed_routes
 
     route = {"host": "d", "family": "bus", "lane_count": 7,
              "from_mm": [0, 0], "via_mm": [[0, 1], [2, 1]], "to_mm": [2, 0], "length_mm": 4,

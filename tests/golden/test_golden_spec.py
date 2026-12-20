@@ -1,6 +1,6 @@
 """Golden spec tests: validate() refuses incomplete hardware; YAML unit strings parse exactly.
 
-Contract (noblewoods/spec.py): ``HardwareSpec.validate()`` rejects specs that leave an
+Contract (vlsr/spec.py): ``HardwareSpec.validate()`` rejects specs that leave an
 essential number unstated (no silent defaults): no compute units; a unit without
 freq_ghz; a systolic/tensor-core unit without shape or MACs/PE/cycle; a vector/scalar
 unit without flops_per_cycle or vector_rates; a memory level without capacity or
@@ -16,9 +16,9 @@ import textwrap
 
 import pytest
 
-from noblewoods.evaluate import evaluate
-from noblewoods.ir import Access, Op, Tensor, Workload
-from noblewoods.spec import (ComputeUnit, HardwareSpec, LinkModel, MemoryLevel, hardware_from_dict,
+from vlsr.evaluate import evaluate
+from vlsr.ir import Access, Op, Tensor, Workload
+from vlsr.spec import (ComputeUnit, HardwareSpec, LinkModel, MemoryLevel, hardware_from_dict,
                              load_hardware, parse_bandwidth, parse_bytes)
 
 

@@ -7,19 +7,19 @@ import json
 
 import pytest
 
-from noblewoods.clock_domains import ASYNC_FIFO, COMPONENT_PREFIX, CONTROL, HANDSHAKE, bridge_component, handoffs
-from noblewoods.evaluate import evaluate
-from noblewoods.ir import Access, Op, Tensor, Workload
-from noblewoods.mappers.base import LevelTraffic
-from noblewoods.spec import hardware_from_dict
-from noblewoods.thermal_leakage import POWER_ACCOUNTING_TOL
+from vlsr.clock_domains import ASYNC_FIFO, COMPONENT_PREFIX, CONTROL, HANDSHAKE, bridge_component, handoffs
+from vlsr.evaluate import evaluate
+from vlsr.ir import Access, Op, Tensor, Workload
+from vlsr.mappers.base import LevelTraffic
+from vlsr.spec import hardware_from_dict
+from vlsr.thermal_leakage import POWER_ACCOUNTING_TOL
 
 pytestmark = pytest.mark.usefixtures("board_test_transport", "hotspot_default")
 
 
 def _carrier_clock_hardware(*, packages=1):
-    from noblewoods.fabric import catalog
-    from noblewoods.run import load_hw
+    from vlsr.fabric import catalog
+    from vlsr.run import load_hw
     from silicon.links import characterize_link_detailed
     from test_dram_energy_paths import _reference_dram_circuit
 
@@ -155,7 +155,7 @@ def test_every_word_pays_once_and_crossing_cannot_speed_up_service():
 
 
 def test_control_handshake_scales_only_the_throttled_endpoint():
-    from noblewoods.fixed_plan import capture_plan
+    from vlsr.fixed_plan import capture_plan
 
     raw = hardware()
     raw["memory"][0]["controller_pipeline"]["clock_ghz"] = 0.3
@@ -222,8 +222,8 @@ def test_two_handoffs_preserve_each_boundary_and_the_shared_clock_uses_neither()
 def test_example_exposes_same_clock_service_in_console_and_json(capsys):
     from pathlib import Path
 
-    from noblewoods.cli import main
-    from noblewoods.design import evaluate_config
+    from vlsr.cli import main
+    from vlsr.design import evaluate_config
 
     path = Path(__file__).resolve().parents[1] / "examples/design/clock_domains.yaml"
     result = evaluate_config(path, detail=True)
@@ -292,8 +292,8 @@ def test_adding_a_crossing_cannot_reduce_service_at_fixed_clocks(frequency, late
 
 def test_fabric_defaults_to_characterized_independent_groups():
     from pathlib import Path
-    from noblewoods.design import inspect_config
-    from noblewoods.spec import load_yaml
+    from vlsr.design import inspect_config
+    from vlsr.spec import load_yaml
 
     example = Path(__file__).resolve().parents[1] / "examples/design/clock_domains.yaml"
     raw = load_yaml(example)["hardware"]
@@ -324,8 +324,8 @@ def test_asserted_clock_survives_independent_default_and_labels_derived_rate():
 
 
 def test_powered_idle_follows_installed_compute_counts_and_clocks():
-    from noblewoods.design import inspect_config
-    from noblewoods.run import load_hw
+    from vlsr.design import inspect_config
+    from vlsr.run import load_hw
 
     raw = {"extends": "fabric_sram_mesh", "system": {"packages": 1, "between": None}}
     baseline = load_hw(raw)
@@ -360,7 +360,7 @@ def test_powered_idle_follows_installed_compute_counts_and_clocks():
 def test_board_cap_scales_clocked_idle_without_hotspot(scope, declaration, characterized_test_fabric):
     from dataclasses import replace
 
-    from noblewoods.run import load_hw
+    from vlsr.run import load_hw
 
     hw = load_hw("fabric_sram_mesh", overrides={
         "system.packages": 2, "system.between.topology": "ring", "system.between.links_per_chip": 1,
@@ -460,7 +460,7 @@ def test_vector_split_pays_for_remote_operands_and_results(style):
 
 def test_declared_fabric_preserves_distinct_compute_ceilings():
     from pathlib import Path
-    from noblewoods.spec import load_yaml
+    from vlsr.spec import load_yaml
 
     example = Path(__file__).resolve().parents[1] / "examples/design/rate_mixed_attention.yaml"
     raw = load_yaml(example)["hardware"]
@@ -526,8 +526,8 @@ def test_mesh_forwarding_pays_wire_edges_without_reinjecting_at_compute_ports():
     from math import ceil
     from types import SimpleNamespace
 
-    from noblewoods.pipeline_network import PipelineNetwork
-    from noblewoods.routed_pipeline import _clock_hops
+    from vlsr.pipeline_network import PipelineNetwork
+    from vlsr.routed_pipeline import _clock_hops
 
     raw = hardware()
     raw["links"] = {
@@ -561,8 +561,8 @@ def test_mesh_forwarding_pays_wire_edges_without_reinjecting_at_compute_ports():
 def test_memory_port_follows_the_logic_group_during_a_compute_only_cap():
     from pathlib import Path
 
-    from noblewoods.mappers.base import transfer_times
-    from noblewoods.spec import load_yaml
+    from vlsr.mappers.base import transfer_times
+    from vlsr.spec import load_yaml
 
     raw = load_yaml(Path(__file__).resolve().parents[1] / "examples/design/clock_domains.yaml")["hardware"]
     domains = raw["clock_domains"]["domains"]
@@ -579,7 +579,7 @@ def test_native_attention_scratch_visits_have_one_physical_route():
     from math import ceil
     from pathlib import Path
 
-    from noblewoods.design import evaluate_config
+    from vlsr.design import evaluate_config
 
     case = Path(__file__).resolve().parents[1] / "examples/design/clock_domains.yaml"
     result = evaluate_config(case, detail=True)
@@ -592,7 +592,7 @@ def test_native_attention_scratch_visits_have_one_physical_route():
     energy = kernel["energy_by_component"]
     assert bridge_component(("compute:mxu", "compute:vpu")) not in energy
     rows = result["constraints"]["clock_domains"]["crossings"]
-    from noblewoods.spec import load_yaml
+    from vlsr.spec import load_yaml
 
     tier = hardware_from_dict(load_yaml(case)["hardware"]).memory[0]
     scratch = kernel["mapped_traffic"]["local"]
@@ -686,8 +686,8 @@ def test_ring_rounds_each_dependent_message(style):
 
 
 def test_wafer_collective_uses_each_installed_edge_and_concurrent_regions():
-    from noblewoods.run import load_hw
-    from noblewoods.wafer import WaferTraffic, _routed_edges
+    from vlsr.run import load_hw
+    from vlsr.wafer import WaferTraffic, _routed_edges
 
     hw = load_hw("fabric_wafer_sram")
     router = WaferTraffic(hw)
@@ -753,9 +753,9 @@ def test_unwired_compute_does_not_install_a_private_sram_connection():
 def test_core_coupled_sram_example(example, pool, local_ports):
     from pathlib import Path
 
-    from noblewoods.clock_domains import _sram_ceiling
-    from noblewoods.design import _hardware
-    from noblewoods.spec import load_yaml
+    from vlsr.clock_domains import _sram_ceiling
+    from vlsr.design import _hardware
+    from vlsr.spec import load_yaml
 
     path = Path(__file__).resolve().parents[1] / "examples" / example
     design = load_yaml(path)
@@ -802,9 +802,9 @@ def test_handoff_defaults_are_reported_with_fixed_plan_sensitivity(capsys):
     from pathlib import Path
     import re
 
-    from noblewoods.cli import main
-    from noblewoods.evaluate import set_path
-    from noblewoods.fixed_plan import capture_plan
+    from vlsr.cli import main
+    from vlsr.evaluate import set_path
+    from vlsr.fixed_plan import capture_plan
 
     case = Path(__file__).resolve().parents[1] / "examples/design/clock_domains.yaml"
     assert main(["design", str(case)]) == 0
@@ -881,8 +881,8 @@ def test_compiled_hardware_rejects_a_stale_handoff_word_size():
 def test_carrier_handoff_power_stays_in_the_package(compact_package_mesh):
     from math import fsum
 
-    from noblewoods.thermal import DEFAULTS
-    from noblewoods.thermal_characterization import internal_energy_sweep
+    from vlsr.thermal import DEFAULTS
+    from vlsr.thermal_characterization import internal_energy_sweep
     from test_clock_tree import check_thermal_ratios
 
     hw = _carrier_clock_hardware()
@@ -1038,7 +1038,7 @@ def test_carrier_handoff_power_stays_in_the_package(compact_package_mesh):
 def test_hotspot_kernel_cap_keeps_hbm_and_bond_clocks(compact_package_mesh):
     from math import isclose
 
-    from noblewoods.fixed_plan import capture_plan
+    from vlsr.fixed_plan import capture_plan
 
     hw = _carrier_clock_hardware()
     package = replace(hw.package, power_limit_scope="kernel", power_limit_w=None)
@@ -1088,10 +1088,10 @@ def test_hotspot_kernel_cap_keeps_hbm_and_bond_clocks(compact_package_mesh):
 def test_growing_decode_bounds_bank_and_fifo_clock_heat_at_ambient(compact_package_mesh, monkeypatch):
     from types import SimpleNamespace
 
-    from noblewoods.evaluate import _unit_clock_power_w
-    from noblewoods.serving_thermal import qualify_growing_decode
-    from noblewoods.thermal import PackageThermal
-    from noblewoods.thermal_characterization import internal_energy_sweep, internal_ratio
+    from vlsr.evaluate import _unit_clock_power_w
+    from vlsr.serving_thermal import qualify_growing_decode
+    from vlsr.thermal import PackageThermal
+    from vlsr.thermal_characterization import internal_energy_sweep, internal_ratio
 
     hw = _carrier_clock_hardware(packages=2)
     hw = replace(hw, compute=[replace(unit, clock_pj_per_cycle=1000.0) if unit.name == "mxu" else unit
@@ -1138,10 +1138,10 @@ def test_growing_decode_bounds_bank_and_fifo_clock_heat_at_ambient(compact_packa
 @pytest.mark.parametrize("frequency", [1000.0, 1e-320])
 def test_serving_inspection_rejects_invalid_external_clocks_and_shows_effective_rate(
         frequency, tmp_path, capsys):
-    from noblewoods.cli import main
-    from noblewoods.design import inspect_config
-    from noblewoods.run import load_hw
-    from noblewoods.serving_transport import compile_transport_routes
+    from vlsr.cli import main
+    from vlsr.design import inspect_config
+    from vlsr.run import load_hw
+    from vlsr.serving_transport import compile_transport_routes
 
     def pool(preset):
         return {"hardware": {"extends": preset, "system": {"packages": 1, "chips_per_package": 1, "between": None}}}
@@ -1195,8 +1195,8 @@ def test_serving_inspection_rejects_invalid_external_clocks_and_shows_effective_
 def test_declared_vector_unit_bound_is_its_largest_stated_operand_and_result_rate(rates, intake, result, op):
     from dataclasses import replace
 
-    from noblewoods import clock_domains as cd
-    from noblewoods.run import load_hw
+    from vlsr import clock_domains as cd
+    from vlsr.run import load_hw
 
     hw = load_hw("fabric_direct_dram")
     vpu = replace(hw.unit("vpu"), vector_rates=rates)
@@ -1213,8 +1213,8 @@ def test_declared_vector_unit_bound_is_its_largest_stated_operand_and_result_rat
 def test_shared_memory_consumer_without_intake_is_refused():
     from dataclasses import replace
 
-    from noblewoods import clock_domains as cd
-    from noblewoods.run import load_hw
+    from vlsr import clock_domains as cd
+    from vlsr.run import load_hw
 
     hw = load_hw("fabric_direct_dram")
     bare = replace(hw, compute=[replace(unit, vector_rates={}) if unit.name == "vpu" else unit

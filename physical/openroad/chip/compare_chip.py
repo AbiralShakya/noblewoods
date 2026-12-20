@@ -265,7 +265,7 @@ CLOCK_TOLERANCE = {"insertion_delay_rel": 0.10, "skew_rel": 0.25, "wire_rel": 0.
 
 
 def route_comparison(ref, expected, prediction, ir_rows):
-    from noblewoods.chip_assembly import clock_distribution
+    from vlsr.chip_assembly import clock_distribution
 
     pred = prediction["prediction"]
     wiring = prediction["chip"]["global_wiring"]

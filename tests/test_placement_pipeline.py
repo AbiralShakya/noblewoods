@@ -5,14 +5,14 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from noblewoods.design import evaluate_config
-from noblewoods.evaluate import plan_residency
-from noblewoods.ir import Access, Op, Tensor, Workload
-from noblewoods.mappers import CapacityError
-from noblewoods.pipeline import compose_pipeline, prepare_speculative
-from noblewoods.placement import prepare_placement
-from noblewoods.run import ModelSource, make_scenario
-from noblewoods.spec import HardwareSpec, MemoryLevel
+from vlsr.design import evaluate_config
+from vlsr.evaluate import plan_residency
+from vlsr.ir import Access, Op, Tensor, Workload
+from vlsr.mappers import CapacityError
+from vlsr.pipeline import compose_pipeline, prepare_speculative
+from vlsr.placement import prepare_placement
+from vlsr.run import ModelSource, make_scenario
+from vlsr.spec import HardwareSpec, MemoryLevel
 
 
 def one_op(name, accesses, *, seq=1, meta=None):

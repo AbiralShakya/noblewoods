@@ -11,7 +11,7 @@ import warnings
 
 import numpy as np
 
-from noblewoods.ir import Parallelism, Scenario
+from vlsr.ir import Parallelism, Scenario
 from workloads.builders import BuildOptions, build_workload
 from workloads.hf import load_config
 
@@ -250,7 +250,7 @@ class TestDItems(unittest.TestCase):
         self.assertIn("conv", st["source"])
 
     def test_muon_newton_schulz_uses_the_compute_format(self):
-        from noblewoods.ir import Precision
+        from vlsr.ir import Precision
         wl = build_workload(cfg("smollm2_135m"), Scenario(phase="train", batch=1, seq_len=32, optimizer="muon",
                                                           precision=Precision(compute="fp16")), OPTS)
         ns = [o for o in wl.ops if ".ns_" in o.name]

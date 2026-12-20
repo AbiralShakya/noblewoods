@@ -7,12 +7,12 @@ from math import ceil
 
 import pytest
 
-from noblewoods.cli import _print_inspection, _print_serving_result
-from noblewoods.design import evaluate_config, inspect_config
-from noblewoods.fabric_collectives import placed_collective
-from noblewoods.floorplan_network import phase_times, port_loads, port_pairs, shared_wire_id, wire_loads
-from noblewoods.serving import evaluate_serving_config
-from noblewoods.spec import Interconnect
+from vlsr.cli import _print_inspection, _print_serving_result
+from vlsr.design import evaluate_config, inspect_config
+from vlsr.fabric_collectives import placed_collective
+from vlsr.floorplan_network import phase_times, port_loads, port_pairs, shared_wire_id, wire_loads
+from vlsr.serving import evaluate_serving_config
+from vlsr.spec import Interconnect
 
 from test_serving_invariants import model, stage
 from thermal_boundary import assert_assumed_boundary
@@ -27,7 +27,7 @@ def _pool(positions):
     return {
         "package": "assembly",
         "hardware": {
-            "format": "noblewoods.fabric/1", "name": "placed_sram",
+            "format": "vlsr.fabric/1", "name": "placed_sram",
             "source": "Hypothetical assembled SRAM modules for a geometry sensitivity study.",
             "timing_pipeline": "compact",
             "logic": {"profile": "banked_45nm", "array_count": 1},
@@ -251,7 +251,7 @@ def _simulated_graph(model, *, layers):
 
 
 def test_paired_interposer_layer_simulation_reconciles_live_capacity_and_handoff(model, monkeypatch):
-    from noblewoods import serving
+    from vlsr import serving
 
     graph = _simulated_graph(model, layers=True)
     unnamed = deepcopy(graph["pools"]["decode"]["hardware"])
@@ -383,11 +383,11 @@ def test_capped_timing_only_overlap_is_conditional(model, layers, capsys):
 
 
 def test_fixed_admission_retains_regional_kv_for_a_smaller_wave(model):
-    from noblewoods.evaluate import evaluate, evaluate_wafer_layout
-    from noblewoods.ir import Scenario
-    from noblewoods.mappers.base import CapacityError, level_by_name
-    from noblewoods.pool_residency import plan_pool_residence
-    from noblewoods.run import ModelSource, load_hw
+    from vlsr.evaluate import evaluate, evaluate_wafer_layout
+    from vlsr.ir import Scenario
+    from vlsr.mappers.base import CapacityError, level_by_name
+    from vlsr.pool_residency import plan_pool_residence
+    from vlsr.run import ModelSource, load_hw
 
     hardware = load_hw("fabric_wafer_sram")
     source = ModelSource(model)
@@ -434,7 +434,7 @@ def test_fixed_admission_retains_regional_kv_for_a_smaller_wave(model):
 
 
 def test_shard_assertions_replay_per_chip_derivations(model):
-    from noblewoods.estimate_range import _metrics
+    from vlsr.estimate_range import _metrics
 
     graph = _graph(model)
     for pool in graph["pools"].values():

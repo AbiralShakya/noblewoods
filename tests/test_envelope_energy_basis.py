@@ -21,9 +21,9 @@ for p in (ROOT, ROOT / "tests"):
 
 from test_evaluate_helpers import H100_TEST_STAGING, gemm, wl_of  # noqa: E402
 
-from noblewoods.evaluate import evaluate  # noqa: E402
-from noblewoods.ir import Access, Op, Tensor  # noqa: E402
-from noblewoods.run import load_hw, resolve_hardware_path  # noqa: E402
+from vlsr.evaluate import evaluate  # noqa: E402
+from vlsr.ir import Access, Op, Tensor  # noqa: E402
+from vlsr.run import load_hw, resolve_hardware_path  # noqa: E402
 
 # Presets whose compute coefficients are the share of a power limit left after the charged idle and the memory
 # traffic of a compute-bound GEMM.

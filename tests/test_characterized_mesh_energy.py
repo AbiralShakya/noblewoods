@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from noblewoods.backends import openroad
-from noblewoods.design import evaluate_config
-from noblewoods.logic import logic_profile
+from vlsr.backends import openroad
+from vlsr.design import evaluate_config
+from vlsr.logic import logic_profile
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples/design/bf16_mesh64.yaml"
 KEY = ("nangate45", "bf16", 64, 64, 1, 1, 0, 2, 2)
