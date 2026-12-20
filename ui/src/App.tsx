@@ -496,7 +496,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setView("compare")}
-                className="text-xs font-medium text-ink-muted transition hover:text-rust"
+                className="inline-flex h-7 items-center rounded-full px-2 text-xs font-medium text-ink-muted transition hover:bg-canvas-subtle hover:text-rust"
               >
                 ← Compare all chips
               </button>

@@ -350,7 +350,7 @@ function FloorplanView({ svg }: { svg: string | null }) {
       onMouseMove={(e) => { if (drag.current) setT((cur) => ({ ...cur, x: drag.current!.tx + e.clientX - drag.current!.x, y: drag.current!.ty + e.clientY - drag.current!.y })); }}
       onMouseUp={() => { drag.current = null; }}
       onMouseLeave={() => { drag.current = null; }}
-      className="bg-dot-grid relative h-[320px] cursor-grab overflow-hidden rounded-2xl active:cursor-grabbing"
+      className="bg-dot-grid relative h-[320px] touch-none cursor-grab overflow-hidden rounded-2xl active:cursor-grabbing"
     >
       <div className="absolute top-3 right-3 z-10 flex gap-1" onMouseDown={(e) => e.stopPropagation()}>
         <Button size="icon" onClick={() => zoom(1.25)}><Plus className="h-3.5 w-3.5" /></Button>

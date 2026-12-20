@@ -59,7 +59,7 @@ export function MetricsStrip({ h, base, onVerify, verifying, verifyNote }: Props
             type="button"
             onClick={onVerify}
             disabled={verifying}
-            className="inline-flex items-center gap-1 text-[11px] font-medium text-rust hover:underline disabled:opacity-50"
+            className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-[11px] font-medium text-rust transition hover:bg-rust-soft disabled:opacity-50"
           >
             <Flame className="h-3 w-3" /> {verifying ? (verifyNote || "Running…") : (h?.peak_temp_c != null ? `${fmtNum(h.peak_temp_c, 0)}°C` : "HotSpot")}
           </button>

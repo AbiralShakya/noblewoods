@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import { ArrowUp, ChevronDown, Code2, Cpu, KeyRound, Paperclip, Pin, Share2, Terminal } from "lucide-react";
+import { ArrowUp, ChevronDown, Code2, Cpu, Download, KeyRound, Paperclip, Pin, Share2, Terminal } from "lucide-react";
 import type { Health, PresetsResponse, Settings, StarterScene } from "../types";
 import { Button, Input, Select, UiPopover, cn } from "./ui/primitives";
 
@@ -35,15 +35,23 @@ export function TopBar(p: TopBarProps) {
         <Button size="sm" variant={p.pinned ? "active" : "ghost"} onClick={p.onPin}>
           <Pin className="h-3.5 w-3.5" /> {p.pinned ? "Pinned" : "Compare"}
         </Button>
-        <Button size="sm" variant="ghost" onClick={p.onShare}>
-          <Share2 className="h-3.5 w-3.5" /> Share
-        </Button>
-        <Button size="sm" variant="ghost" onClick={p.onOpenConfig}>
-          <Code2 className="h-3.5 w-3.5" /> Config
-        </Button>
-        <Button size="sm" variant="ghost" onClick={p.onCopyCli}>
-          <Terminal className="h-3.5 w-3.5" /> CLI
-        </Button>
+        <UiPopover
+          trigger={
+            <Button size="sm" variant="ghost">
+              <Download className="h-3.5 w-3.5" /> Export
+            </Button>
+          }
+        >
+          <button type="button" onClick={p.onShare} className="flex h-9 items-center gap-2.5 rounded-xl px-2.5 text-left text-xs font-medium text-ink hover:bg-canvas-subtle">
+            <Share2 className="h-3.5 w-3.5 text-ink-subtle" /> Copy share link
+          </button>
+          <button type="button" onClick={p.onCopyCli} className="flex h-9 items-center gap-2.5 rounded-xl px-2.5 text-left text-xs font-medium text-ink hover:bg-canvas-subtle">
+            <Terminal className="h-3.5 w-3.5 text-ink-subtle" /> Copy CLI command
+          </button>
+          <button type="button" onClick={p.onOpenConfig} className="flex h-9 items-center gap-2.5 rounded-xl px-2.5 text-left text-xs font-medium text-ink hover:bg-canvas-subtle">
+            <Code2 className="h-3.5 w-3.5 text-ink-subtle" /> Edit configuration
+          </button>
+        </UiPopover>
         <UiPopover
           title="Model settings"
           trigger={
