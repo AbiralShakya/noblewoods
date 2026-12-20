@@ -73,8 +73,27 @@ export function App() {
   const [chartView, setChartView] = useState<ChartView>("step");
 
   const [segment, setSegment] = useState<string | null>(null);
-  const [drawerOpen, setDrawerOpen] = useState(true);
-  const [drawerTab, setDrawerTab] = useState<DrawerTab>("floorplan");
+  const [_drawerOpen, setDrawerOpen] = useState(true);
+  const [_drawerTab, setDrawerTab] = useState<DrawerTab>("floorplan");
+  const [heroWidget, setHeroWidget] = useState<string>("sweep");
+  const [activeWidgets, setActiveWidgets] = useState<string[]>(["sweep", "kpis", "assumptions"]);
+
+  const toggleWidget = (id: string) => {
+    setActiveWidgets((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+    if (["floorplan", "memory", "provenance", "extraction", "yaml"].includes(id)) {
+      setDrawerTab(id as DrawerTab);
+    }
+    if (["sweep", "step", "energy", "roofline"].includes(id)) {
+      setChartView(id as ChartView);
+    }
+  };
+
+  const applyLayout = (hero: string, widgets: string[]) => {
+    setHeroWidget(hero);
+    setActiveWidgets(widgets);
+    if (["sweep", "step", "energy", "roofline"].includes(hero)) setChartView(hero as ChartView);
+    if (["floorplan", "memory", "provenance", "extraction", "yaml"].includes(hero)) setDrawerTab(hero as DrawerTab);
+  };
 
   const [attachOpen, setAttachOpen] = useState(false);
   const [extracting, setExtracting] = useState(false);
@@ -115,6 +134,16 @@ export function App() {
     setCompileInfo(null);
     setBranches([]);
     setSegment(null);
+    const low = `${s.title} ${s.prompt}`.toLowerCase();
+    if (low.includes("pipelin") || low.includes("gemmini") || low.includes("bottleneck")) {
+      applyLayout("binding", ["binding", "assumptions", "kpis", "sweep"]);
+    } else if (low.includes("prefetch") || low.includes("speculat") || low.includes("energy")) {
+      applyLayout("sweep", ["sweep", "kpis", "assumptions"]);
+    } else if (low.includes("floorplan") || low.includes("sram")) {
+      applyLayout("sweep", ["sweep", "floorplan", "assumptions"]);
+    } else {
+      applyLayout("sweep", ["sweep", "kpis", "assumptions"]);
+    }
     if (s.sweep_param && s.sweep_values?.length) {
       setSweepSpec({ param: s.sweep_param, values: s.sweep_values });
       setChartView("sweep");
@@ -316,6 +345,7 @@ export function App() {
       setAttachOpen(false);
       setDrawerOpen(true);
       setDrawerTab("extraction");
+      applyLayout("extraction", ["extraction", "kpis", "assumptions"]);
     } catch (e) {
       setExtractError((e as Error).message);
     } finally {
@@ -385,6 +415,136 @@ export function App() {
   const unmodeled: Array<UnmodeledConstraint | string> = compileInfo?.unmodeled_constraints ?? [];
   const busy = evaluating;
 
+  const topLeg = result?.binding_chain?.[0];
+  const hwName = presets?.hardware_presets.find((x) => x.id === baseHw)?.name ?? baseHw;
+  const modelName = presets?.models.find((m) => m.id === baseModel || m.path === baseModel)?.name ?? baseModel;
+
+  const DOCK_ITEMS: Array<{ id: string; label: string }> = [
+    { id: "sweep", label: "Sweep & Charts" },
+    { id: "binding", label: "Bottleneck" },
+    { id: "kpis", label: "Metrics" },
+    { id: "assumptions", label: "Key Knobs" },
+    { id: "floorplan", label: "Floorplan" },
+    { id: "memory", label: "Memory" },
+    { id: "provenance", label: "Provenance" },
+    { id: "extraction", label: "Spec Review" },
+    { id: "yaml", label: "YAML" },
+  ];
+
+  const renderWidget = (id: string, isHero = false) => {
+    const cls = `widget-enter ${isHero ? "hero-widget" : ""}`;
+    if (id === "kpis") {
+      return (
+        <div key="kpis" className={cls}>
+          <KpiStrip
+            h={result?.headline}
+            base={baseline?.result.headline ?? null}
+            onVerify={runVerify}
+            verifying={!!verifying}
+            verifyNote={verifying?.message ?? verifyNote}
+            hotspotAvailable={health?.backends?.hotspot}
+          />
+        </div>
+      );
+    }
+    if (id === "binding") {
+      return (
+        <div key="binding" className={cls}>
+          <BindingChain
+            chain={result?.binding_chain ?? []}
+            selected={segment}
+            onSelect={setSegment}
+            assumptionPaths={assumptionPaths}
+            readValue={(path) => readPath(result?.resolved_yaml || effectiveYaml, path)}
+            onSetKnob={(path, v) => setOverride(path, v, "clicked")}
+            onFocusAssumption={focusAssumption}
+          />
+        </div>
+      );
+    }
+    if (id === "sweep" || id === "step" || id === "energy" || id === "roofline") {
+      return (
+        <div key="charts" className={cls}>
+          <ChartPanel
+            view={chartView}
+            setView={setChartView}
+            result={result}
+            baseline={baseline?.result ?? null}
+            sweep={sweepRes}
+            sweepLoading={sweepLoading}
+            sweepError={sweepError}
+            sweepParam={sweepSpec?.param ?? null}
+            onClearSweep={() => { setSweepSpec(null); setSweepRes(null); setChartView("step"); }}
+            onSelectSegment={(sid) => setSegment((cur) => (cur === sid ? null : sid))}
+          />
+        </div>
+      );
+    }
+    if (id === "assumptions") {
+      return (
+        <div key="assumptions" className={cls}>
+          <LeftRail
+            presets={presets}
+            baseHardware={baseHw}
+            baseModel={baseModel}
+            onBaseHardware={onBaseHardware}
+            onBaseModel={onBaseModel}
+            overrides={overrides}
+            onRemoveOverride={removeOverride}
+            onClearOverrides={() => setOverrides([])}
+            assumptions={result?.assumptions_card ?? []}
+            provenance={result?.provenance ?? []}
+            fieldOrigins={fieldOrigins}
+            highlight={highlight}
+            onEdit={(path, v) => setOverride(path, v, "clicked")}
+            onSweep={(a) => {
+              const values = sweepValuesFor(a);
+              if (!values.length) { toast(`No sweep range for ${a.label}`); return; }
+              setSweepSpec({ param: a.path, values });
+              setChartView("sweep");
+              if (!activeWidgets.includes("sweep")) setActiveWidgets((w) => ["sweep", ...w]);
+              setHeroWidget("sweep");
+            }}
+            onAssert={(path, v, src) => { setOverride(path, v, "asserted", src); toast(`Asserted ${path}`); }}
+            sweepParam={sweepSpec?.param ?? null}
+          />
+        </div>
+      );
+    }
+    if (["floorplan", "memory", "provenance", "extraction", "yaml"].includes(id)) {
+      return (
+        <div key={`inspector-${id}`} className={cls}>
+          <Drawer
+            open={true}
+            setOpen={setDrawerOpen}
+            tab={id as DrawerTab}
+            setTab={(t) => {
+              setDrawerTab(t);
+              if (!activeWidgets.includes(t)) setActiveWidgets((w) => [...w.filter((x) => !["floorplan", "memory", "provenance", "extraction", "yaml"].includes(x)), t]);
+            }}
+            result={result}
+            effectiveYaml={effectiveYaml}
+            overrides={overrides}
+            onAssert={(path, v, src) => setOverride(path, v, "asserted", src)}
+            onApplyYaml={(y) => { setBaseYaml(y); setOverrides([]); toast("Config applied"); }}
+            extraction={extraction}
+            onAttach={() => setAttachOpen(true)}
+            onSavePreset={savePreset}
+            onTryHardware={tryHardware}
+            hosted={!!health?.hosted}
+            toast={toast}
+          />
+        </div>
+      );
+    }
+    return null;
+  };
+
+  const heroKey = ["step", "energy", "roofline"].includes(heroWidget) ? "sweep" : heroWidget;
+  const secondaryWidgets = activeWidgets.filter((w) => (["step", "energy", "roofline"].includes(w) ? "sweep" : w) !== heroKey);
+  const showKpisTop = secondaryWidgets.includes("kpis") && heroKey !== "kpis";
+  const gridWidgets = secondaryWidgets.filter((w) => w !== "kpis");
+
   return (
     <div className="app">
       <TopBar
@@ -423,14 +583,6 @@ export function App() {
         />
 
         {bootError && <ErrorBanner message={bootError} onRetry={() => window.location.reload()} />}
-        {compileInfo?.explanation && (
-          <div className="explain-bar">
-            <strong>{compileInfo.used_llm ? "Compiled via model:" : "Compiled:"}</strong> {compileInfo.explanation}
-            {(compileInfo.inferred_fields?.length ?? 0) > 0 && (
-              <> · <span className="pill inferred">inferred</span> <span className="mono faint">{compileInfo.inferred_fields!.join(", ")}</span></>
-            )}
-          </div>
-        )}
         <BranchStrip alts={branches} onSwitch={switchBranch} />
         {result && result.feasible === false && (
           <RefusalBanner
@@ -442,90 +594,66 @@ export function App() {
         <UnmodeledBanner items={unmodeled} onFix={applyFix} />
         {evalError && <ErrorBanner message={evalError} onRetry={() => setEvalNonce((n) => n + 1)} />}
 
-        <div className="col" style={{ opacity: evaluating && result ? 0.72 : 1, transition: "opacity .18s" }}>
-          <KpiStrip
-            h={result?.headline}
-            base={baseline?.result.headline ?? null}
-            onVerify={runVerify}
-            verifying={!!verifying}
-            verifyNote={verifying?.message ?? verifyNote}
-            hotspotAvailable={health?.backends?.hotspot}
-          />
-
-          <div className="work-grid">
-            <div className="col">
-              <BindingChain
-                chain={result?.binding_chain ?? []}
-                selected={segment}
-                onSelect={setSegment}
-                assumptionPaths={assumptionPaths}
-                readValue={(path) => readPath(result?.resolved_yaml || effectiveYaml, path)}
-                onSetKnob={(path, v) => setOverride(path, v, "clicked")}
-                onFocusAssumption={focusAssumption}
-              />
-              <ChartPanel
-                view={chartView}
-                setView={setChartView}
-                result={result}
-                baseline={baseline?.result ?? null}
-                sweep={sweepRes}
-                sweepLoading={sweepLoading}
-                sweepError={sweepError}
-                sweepParam={sweepSpec?.param ?? null}
-                onClearSweep={() => { setSweepSpec(null); setSweepRes(null); setChartView("step"); }}
-                onSelectSegment={(id) => setSegment((cur) => (cur === id ? null : id))}
-              />
+        {result?.headline && (
+          <div className="takeaway widget-enter">
+            <div>
+              <strong>{modelName}</strong> on <strong>{hwName}</strong> hits{" "}
+              <strong>{result.headline.tokens_per_s?.toFixed(1)} tok/s</strong>
+              {result.headline.energy_mj_per_token != null && ` (${Math.round(result.headline.energy_mj_per_token).toLocaleString()} mJ/tok)`}
+              {topLeg && <> — bound by <strong>{topLeg.label}</strong> ({topLeg.share_pct.toFixed(1)}%)</>}
+              {sweepRes?.crossover && <> · knee at <strong>{String(sweepRes.crossover.at_value)}</strong></>}.
             </div>
-
-            <LeftRail
-              presets={presets}
-              baseHardware={baseHw}
-              baseModel={baseModel}
-              onBaseHardware={onBaseHardware}
-              onBaseModel={onBaseModel}
-              overrides={overrides}
-              onRemoveOverride={removeOverride}
-              onClearOverrides={() => setOverrides([])}
-              assumptions={result?.assumptions_card ?? []}
-              provenance={result?.provenance ?? []}
-              fieldOrigins={fieldOrigins}
-              highlight={highlight}
-              onEdit={(path, v) => setOverride(path, v, "clicked")}
-              onSweep={(a) => {
-                const values = sweepValuesFor(a);
-                if (!values.length) { toast(`No sweep range for ${a.label}`); return; }
-                setSweepSpec({ param: a.path, values });
-                setChartView("sweep");
-              }}
-              onAssert={(path, v, src) => { setOverride(path, v, "asserted", src); toast(`Asserted ${path}`); }}
-              sweepParam={sweepSpec?.param ?? null}
-            />
+            <span className="hero-tag">Focus: {DOCK_ITEMS.find((d) => d.id === heroKey)?.label ?? heroKey}</span>
           </div>
+        )}
 
-          <Drawer
-            open={drawerOpen}
-            setOpen={setDrawerOpen}
-            tab={drawerTab}
-            setTab={setDrawerTab}
-            result={result}
-            effectiveYaml={effectiveYaml}
-            overrides={overrides}
-            onAssert={(path, v, src) => setOverride(path, v, "asserted", src)}
-            onApplyYaml={(y) => { setBaseYaml(y); setOverrides([]); toast("Config applied"); }}
-            extraction={extraction}
-            onAttach={() => setAttachOpen(true)}
-            onSavePreset={savePreset}
-            onTryHardware={tryHardware}
-            hosted={!!health?.hosted}
-            toast={toast}
-          />
-
-          {result && (
-            <div className="faint mono" style={{ fontSize: 11.5, textAlign: "right" }}>
-              {result.elapsed_ms != null && `Evaluated in ${result.elapsed_ms} ms`}
-              {result.cache_key && ` · ${result.cache_key.slice(0, 12)}`}
+        <div className="col" style={{ opacity: evaluating && result ? 0.72 : 1, transition: "opacity .18s" }}>
+          {/* Hero Widget + Companion Assumptions first */}
+          {gridWidgets.includes("assumptions") && heroKey !== "assumptions" ? (
+            <div className="work-grid">
+              <div className="col">
+                {renderWidget(heroWidget, true)}
+                {showKpisTop && renderWidget("kpis")}
+                {gridWidgets.filter((w) => w !== "assumptions").map((w) => renderWidget(w))}
+              </div>
+              {renderWidget("assumptions")}
             </div>
+          ) : (
+            <>
+              {renderWidget(heroWidget, true)}
+              {showKpisTop && renderWidget("kpis")}
+              {gridWidgets.length > 0 && (
+                <div className="bento-secondary">
+                  {gridWidgets.map((w) => renderWidget(w))}
+                </div>
+              )}
+            </>
           )}
+
+          {/* Interactive Widget Dock */}
+          <nav className="widget-dock" aria-label="Workspace widgets">
+            <span className="kpi-label" style={{ marginRight: 4 }}>Widgets</span>
+            {DOCK_ITEMS.map((d) => {
+              const isOn = activeWidgets.includes(d.id) || (d.id === "sweep" && ["sweep", "step", "energy", "roofline"].includes(heroWidget));
+              const isHero = heroKey === d.id;
+              return (
+                <button
+                  key={d.id}
+                  type="button"
+                  className={`dock-pill ${isOn ? "on" : ""} ${isHero ? "hero-pill" : ""}`}
+                  onClick={() => toggleWidget(d.id)}
+                >
+                  {isOn ? "✓ " : "+ "}{d.label}
+                </button>
+              );
+            })}
+            <span className="spacer" />
+            {result && (
+              <span className="faint mono" style={{ fontSize: 11.5 }}>
+                {result.elapsed_ms != null && `${result.elapsed_ms} ms`}
+              </span>
+            )}
+          </nav>
         </div>
       </main>
 

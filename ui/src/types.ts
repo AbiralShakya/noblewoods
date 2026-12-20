@@ -190,6 +190,8 @@ export interface CompileResponse {
   branch_alternatives?: BranchAlt[];
   unmodeled_constraints?: Array<UnmodeledConstraint | string>;
   view_intent?: "evaluate" | "sweep" | "compare" | string;
+  hero_widget?: string;
+  active_widgets?: string[];
   sweep_spec?: { param: string; values: Array<number | string> } | null;
   explanation?: string;
   used_llm?: boolean;

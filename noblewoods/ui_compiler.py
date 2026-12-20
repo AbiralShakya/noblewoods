@@ -515,6 +515,30 @@ def apply_llm(base: Mapping[str, Any], patch: Mapping[str, Any], has_current: bo
 # Entry point
 # ------------------------------------------------------------------------------------------------------------------
 
+
+def _widget_layout(prompt: str, view_intent: str, has_sweep: bool, has_compare: bool) -> tuple[str, list[str]]:
+    """Choose the hero widget and default visible widgets based on what the user asked."""
+    low = prompt.lower()
+    if any(k in low for k in ("floorplan", "layout", "die area", "reticle", "placement")):
+        return "floorplan", ["floorplan", "kpis", "assumptions"]
+    if any(k in low for k in ("thermal", "hotspot", "temperature", "cooling", "power density", "watt")):
+        return "kpis", ["kpis", "floorplan", "assumptions"]
+    if any(k in low for k in ("energy", "joule", "mj/tok", "efficiency", "cost", "$/mtok", "dollar")):
+        hero = "sweep" if has_sweep else "energy"
+        return hero, [hero, "kpis", "assumptions"]
+    if any(k in low for k in ("bottleneck", "bound", "binding", "pipelin", "gemmini", "fold", "stall", "why slow")):
+        return "binding", ["binding", "assumptions", "kpis"]
+    if any(k in low for k in ("memory", "hbm", "sram", "bandwidth", "dram", "tier")):
+        if has_sweep or has_compare:
+            return "sweep", ["sweep", "kpis", "assumptions"]
+        return "memory", ["memory", "binding", "assumptions"]
+    if any(k in low for k in ("roofline", "ridge", "intensity")):
+        return "roofline", ["roofline", "kpis", "assumptions"]
+    if has_sweep or view_intent in ("sweep", "compare"):
+        return "sweep", ["sweep", "kpis", "assumptions"]
+    return "binding", ["binding", "kpis", "assumptions"]
+
+
 def compile_prompt(prompt: str, current: Optional[Mapping[str, Any]], *, provider: str = "auto",
                    api_key: Optional[str] = None, model: Optional[str] = None,
                    current_yaml: str = "") -> Dict[str, Any]:
@@ -570,6 +594,8 @@ def compile_prompt(prompt: str, current: Optional[Mapping[str, Any]], *, provide
             [f"+ {p}: {v}" for p, v in flatten(config).items()],
             "field_origins": origins, "inferred_fields": inferred, "branch_alternatives": branch,
             "unmodeled_constraints": rc.unmodeled, "view_intent": view, "sweep_spec": rc.sweep,
+            "hero_widget": _widget_layout(prompt, view, rc.sweep is not None, compare_yaml_patch is not None)[0],
+            "active_widgets": _widget_layout(prompt, view, rc.sweep is not None, compare_yaml_patch is not None)[1],
             "compare_patch": compare_yaml_patch, "explanation": explanation, "used_llm": used_llm,
             "provider": chosen if used_llm else None}
 

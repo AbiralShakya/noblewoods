@@ -726,6 +726,92 @@ button { cursor: pointer; }
 @media (max-width: 640px) {
   .topbar-inner { padding: 10px 16px; }
   .shell { padding: 16px 16px 48px; }
-  .kpi-grid { grid-template-columns: 1fr; }
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .kpi-card { padding: 14px 16px; }
   .kpi-val { font-size: 26px; }
+}
+
+/* Dynamic Widget Canvas & Motion */
+@keyframes widgetIn {
+  from { opacity: 0; transform: translateY(10px) scale(0.992); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.widget-enter {
+  animation: widgetIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.hero-widget {
+  border-color: #EBC8B8 !important;
+  box-shadow: 0 2px 6px rgba(194, 83, 42, 0.06), 0 18px 40px -22px rgba(194, 83, 42, 0.22) !important;
+}
+.hero-tag {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+}
+.takeaway {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 20px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #FFFFFF 0%, #FDF4EE 100%);
+  border: 1px solid #EED6C9;
+  font-size: 14.5px;
+  color: var(--text);
+  box-shadow: var(--shadow-card);
+}
+.takeaway strong { color: var(--accent); font-weight: 700; }
+
+.widget-dock {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 16px;
+  border-radius: 18px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-card);
+}
+.dock-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 13px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line);
+  background: var(--surface-soft);
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  transition: all 0.16s ease;
+}
+.dock-pill:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  transform: translateY(-1px);
+}
+.dock-pill.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(194, 83, 42, 0.25);
+}
+.dock-pill.hero-pill {
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+.bento-secondary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 20px;
+  align-items: start;
 }
