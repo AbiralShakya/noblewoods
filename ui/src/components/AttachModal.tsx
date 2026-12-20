@@ -1,6 +1,13 @@
 import { useState } from "react";
 import { Button, UiDialog, cn } from "./ui/primitives";
 
+const SAMPLE_SPEC = `# Horizon-1 AI Accelerator
+- Dense BF16 Matrix Compute: 750 TFLOP/s (375 TMAC/s)
+- Vector Unit: 32 TFLOP/s FP32
+- On-Die SRAM: 128 MiB at 32 TB/s
+- Package Memory: 144 GB HBM3e at 4.8 TB/s
+- TDP: 450 W`;
+
 interface Props {
   onClose: () => void;
   onSubmit: (args: { file: File | null; text: string; kind: string }) => void | Promise<void>;
@@ -54,7 +61,9 @@ export function AttachModal({ onClose, onSubmit, busy, error }: Props) {
 
         {error && <div className="rounded-xl bg-bad-soft px-3 py-2 text-xs text-bad">{error}</div>}
 
-        <div className="flex justify-end gap-2 pt-1">
+        <div className="flex items-center justify-between gap-2 pt-1">
+          <Button size="sm" variant="ghost" onClick={() => { setText(SAMPLE_SPEC); setKind("hardware"); }}>Load sample spec</Button>
+          <div className="flex gap-2">
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button
             variant="primary"
@@ -63,6 +72,7 @@ export function AttachModal({ onClose, onSubmit, busy, error }: Props) {
           >
             {busy ? "Extracting…" : "Extract"}
           </Button>
+          </div>
         </div>
       </div>
     </UiDialog>

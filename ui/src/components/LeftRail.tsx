@@ -43,7 +43,8 @@ export function ControlsCard(p: Props) {
     return [...p.assumptions].sort((a, b) => rank(b) - rank(a));
   }, [p.assumptions, p.highlight]);
 
-  const visible = showAll || p.highlight ? sorted : sorted.slice(0, 5);
+  const primary = sorted.filter((a) => !a.path.includes("clock_handoff"));
+  const visible = showAll || p.highlight ? sorted : (primary.length >= 3 ? primary : sorted).slice(0, 5);
 
   return (
     <Card className="p-6" aria-label="Controls">

@@ -17,11 +17,14 @@ interface TopBarProps {
 export function TopBar(p: TopBarProps) {
   return (
     <header className="mx-auto flex w-full max-w-[1280px] items-center justify-between gap-4 px-6 pt-5 pb-2">
-      <div className="flex items-center gap-2.5">
-        <div className="grid h-7 w-7 place-items-center rounded-lg bg-rust text-white">
-          <Cpu className="h-4 w-4" />
+      <div className="flex items-center gap-5">
+        <div className="flex items-center gap-2.5">
+          <div className="grid h-7 w-7 place-items-center rounded-lg bg-rust text-white">
+            <Cpu className="h-4 w-4" />
+          </div>
+          <span className="text-[15px] font-bold tracking-tight text-ink">VLSR</span>
         </div>
-        <span className="text-[15px] font-bold tracking-tight text-ink">VLSR</span>
+
       </div>
 
       <div className="flex items-center gap-1">
@@ -93,6 +96,7 @@ interface PromptBarProps {
   onBaseModel: (id: string) => void;
   scenes: StarterScene[];
   activeScene: string | null;
+  showSelectors?: boolean;
   onScene: (s: StarterScene) => void;
 }
 
@@ -130,6 +134,7 @@ export function PromptBar(p: PromptBarProps) {
 
       {/* Quiet inline selectors + starter links */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-1 text-xs">
+        {p.showSelectors !== false && (<>
         <div className="relative inline-flex items-center">
           <select
             aria-label="Base hardware"
@@ -162,6 +167,7 @@ export function PromptBar(p: PromptBarProps) {
           </select>
           <ChevronDown className="pointer-events-none absolute right-0.5 h-3.5 w-3.5 text-ink-subtle" />
         </div>
+        </>) }
 
         <div className="hidden flex-1 sm:block" />
 

@@ -1,5 +1,5 @@
 import type {
-  CompileResponse, EvaluateResponse, ExtractResponse, Health, PresetsResponse, SweepResponse, VerifyEvent,
+  CompileResponse, EvaluateResponse, ExtractResponse, FrontierResponse, Health, PresetsResponse, SweepResponse, VerifyEvent,
 } from "./types";
 
 async function detail(res: Response): Promise<string> {
@@ -138,4 +138,17 @@ export async function verify(
       }
     }
   }
+}
+
+export function frontier(body: {
+  model: string;
+  phase: string;
+  context: number;
+  tp?: number;
+  batches?: number[];
+  chips?: string[];
+  custom_chip_name?: string | null;
+  custom_chip_yaml?: string | null;
+}): Promise<FrontierResponse> {
+  return post<FrontierResponse>("/api/frontier", { method: "POST", body: JSON.stringify(body) });
 }

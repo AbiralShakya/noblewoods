@@ -74,16 +74,12 @@ export function MetricsStrip({ h, base, onVerify, verifying, verifyNote }: Props
       </div>
 
       <div className="flex flex-col gap-1">
-        <span className="text-xs font-medium text-ink-subtle">
-          {h?.cost_per_million_tokens_usd != null ? "Cost" : "Die Area"}
-        </span>
+        <span className="text-xs font-medium text-ink-subtle">Die Area</span>
         <div className="flex items-baseline gap-1.5">
           <span className="text-3xl font-bold tracking-tight text-ink tabular-nums">
-            {h?.cost_per_million_tokens_usd != null ? `$${fmtNum(h.cost_per_million_tokens_usd, 2)}` : fmtNum(h?.die_area_mm2, 0)}
+            {fmtNum(h?.die_area_mm2, 0)}
           </span>
-          <span className="text-xs text-ink-subtle">
-            {h?.cost_per_million_tokens_usd != null ? "/Mtok" : "mm²"}
-          </span>
+          <span className="text-xs text-ink-subtle">mm²</span>
         </div>
       </div>
     </section>

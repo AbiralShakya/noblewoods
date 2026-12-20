@@ -2,13 +2,14 @@ import { parse as parseYaml } from "yaml";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as api from "./api";
 import type {
-  Assumption, BranchAlt, CompileResponse, EvaluateResponse, ExtractResponse, FeasibilityFix, Health,
+  Assumption, BranchAlt, CompileResponse, EvaluateResponse, ExtractResponse, FeasibilityFix, FrontierPoint, FrontierResponse, Health,
   PresetsResponse, Settings, StarterScene, SweepResponse, UnmodeledConstraint,
 } from "./types";
 import type { Override } from "./config";
 import { applyOverrides, decodeShare, encodeShare, readPath, setPath } from "./config";
 import { copyText, useLocalStorage } from "./util";
 import { PromptBar, TopBar } from "./components/TopBar";
+import { FrontierView } from "./components/FrontierView";
 import { ControlsCard } from "./components/LeftRail";
 import { MetricsStrip } from "./components/Kpis";
 import { BranchStrip, ErrorBanner, RefusalBanner, UnmodeledBanner } from "./components/Banners";
@@ -69,6 +70,42 @@ export function App() {
   const [sweepLoading, setSweepLoading] = useState(false);
   const [sweepError, setSweepError] = useState<string | null>(null);
   const [stageTab, setStageTab] = useState<StageTab>("sweep");
+  const [view, setView] = useState<"compare" | "single">("compare");
+  const [fModel, setFModel] = useState("qwen3_8b");
+  const [fPhase, setFPhase] = useState("decode");
+  const [fContext, setFContext] = useState(4096);
+  const [frontierData, setFrontierData] = useState<FrontierResponse | null>(null);
+  const [frontierLoading, setFrontierLoading] = useState(false);
+  const [frontierError, setFrontierError] = useState<string | null>(null);
+  const [customChip, setCustomChip] = useState<{ name: string; yaml: string } | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    setFrontierLoading(true);
+    setFrontierError(null);
+    api.frontier({
+      model: fModel,
+      phase: fPhase,
+      context: fContext,
+      tp: 4,
+      batches: [1, 4, 16, 64],
+      custom_chip_name: customChip?.name ?? null,
+      custom_chip_yaml: customChip?.yaml ?? null,
+    }).then((res) => {
+      if (alive) { setFrontierData(res); setFrontierLoading(false); }
+    }).catch((err) => {
+      if (alive) { setFrontierError((err as Error).message); setFrontierLoading(false); }
+    });
+    return () => { alive = false; };
+  }, [fModel, fPhase, fContext, customChip]);
+
+  const inspectFrontierChip = (pt: FrontierPoint) => {
+    setBaseYaml(pt.config_yaml);
+    setOverrides([]);
+    setSweepSpec({ param: "workload.batch", values: [1, 2, 4, 8, 16, 32, 64] });
+    setStageTab(pt.feasible ? "bottleneck" : "yaml");
+    setView("single");
+  };
 
   const [segment, setSegment] = useState<string | null>(null);
   const applyLayout = (hero: string) => {
@@ -112,6 +149,7 @@ export function App() {
   // ---------- scene loading ----------
   const loadScene = useCallback((s: StarterScene) => {
     setActiveScene(s.id);
+    setView("single");
     setBaseYaml(s.config_yaml);
     setFieldOrigins({ "hardware.extends": "preset" });
     setOverrides([]);
@@ -398,8 +436,8 @@ export function App() {
   return (
     <div className="min-h-screen bg-canvas text-ink">
       <TopBar
-        health={health}
-        onAttach={() => { setExtractError(null); setAttachOpen(true); }}
+                health={health}
+        onAttach={() => setAttachOpen(true)}
         pinned={!!baseline}
         onPin={togglePin}
         onShare={share}
@@ -419,75 +457,109 @@ export function App() {
           presets={presets}
           baseHardware={baseHw}
           baseModel={baseModel}
-          onBaseHardware={onBaseHardware}
-          onBaseModel={onBaseModel}
+          onBaseHardware={(id) => { onBaseHardware(id); setView("single"); }}
+          onBaseModel={(id) => { onBaseModel(id); setFModel(id); }}
           scenes={presets?.starter_scenes ?? []}
-          activeScene={activeScene}
+          activeScene={view === "single" ? activeScene : null}
+          showSelectors={view === "single"}
           onScene={loadScene}
         />
 
         {bootError && <ErrorBanner message={bootError} onRetry={() => window.location.reload()} />}
-        <BranchStrip alts={branches} onSwitch={switchBranch} />
-        {result && result.feasible === false && (
-          <RefusalBanner
-            reason={result.refusal_reason ?? "This configuration cannot be built as specified."}
-            fixes={result.feasibility_fixes ?? []}
-            onFix={applyFix}
+
+        {view === "compare" && (
+          <FrontierView
+            data={frontierData}
+            loading={frontierLoading}
+            error={frontierError}
+            models={presets?.models ?? []}
+            model={fModel}
+            phase={fPhase}
+            context={fContext}
+            onChangeModel={setFModel}
+            onChangePhase={setFPhase}
+            onChangeContext={setFContext}
+            onInspectChip={inspectFrontierChip}
+            customChipName={customChip?.name ?? null}
+            onClearCustom={() => setCustomChip(null)}
           />
         )}
-        <UnmodeledBanner items={unmodeled} onFix={applyFix} />
-        {evalError && <ErrorBanner message={evalError} onRetry={() => setEvalNonce((n) => n + 1)} />}
 
-        <div className="flex flex-col gap-6 transition-opacity duration-150" style={{ opacity: evaluating && result ? 0.65 : 1 }}>
-          <MetricsStrip
-            h={result?.headline}
-            base={baseline?.result.headline ?? null}
-            onVerify={runVerify}
-            verifying={!!verifying}
-            verifyNote={verifying?.message ?? verifyNote}
-          />
 
-          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(310px,1fr)]">
-            <PrimaryStage
-              tab={stageTab}
-              setTab={setStageTab}
-              result={result}
-              sweep={sweepRes}
-              sweepLoading={sweepLoading}
-              sweepError={sweepError}
-              selectedSegment={segment}
-              onSelectSegment={setSegment}
-              effectiveYaml={effectiveYaml}
-              onApplyYaml={(y) => { setBaseYaml(y); setOverrides([]); toast("Applied"); }}
-              onAssert={(path, v, src) => setOverride(path, v, "asserted", src)}
-              extraction={extraction}
-              onAttach={() => setAttachOpen(true)}
-              onSavePreset={savePreset}
-              onTryHardware={tryHardware}
-              hosted={!!health?.hosted}
-              toast={toast}
-            />
+        {view === "single" && (
+          <>
+            <div className="flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => setView("compare")}
+                className="text-xs font-medium text-ink-muted transition hover:text-rust"
+              >
+                ← Compare all chips
+              </button>
+            </div>
+            <BranchStrip alts={branches} onSwitch={switchBranch} />
+            {result && result.feasible === false && (
+              <RefusalBanner
+                reason={result.refusal_reason ?? "This configuration cannot be built as specified."}
+                fixes={result.feasibility_fixes ?? []}
+                onFix={applyFix}
+              />
+            )}
+            <UnmodeledBanner items={unmodeled} onFix={applyFix} />
+            {evalError && <ErrorBanner message={evalError} onRetry={() => setEvalNonce((n) => n + 1)} />}
 
-            <ControlsCard
-              overrides={overrides}
-              onRemoveOverride={removeOverride}
-              onClearOverrides={() => setOverrides([])}
-              assumptions={result?.assumptions_card ?? []}
-              provenance={result?.provenance ?? []}
-              fieldOrigins={fieldOrigins}
-              highlight={highlight}
-              onEdit={(path, v) => setOverride(path, v, "clicked")}
-              onSweep={(a) => {
-                const values = sweepValuesFor(a);
-                if (!values.length) { toast(`No sweep range for ${a.label}`); return; }
-                setSweepSpec({ param: a.path, values });
-                setStageTab("sweep");
-              }}
-              onAssert={(path, v, src) => { setOverride(path, v, "asserted", src); toast(`Asserted ${path}`); }}
-              sweepParam={sweepSpec?.param ?? null}
-            />
-          </div>
-        </div>
+            <div className="flex flex-col gap-6 transition-opacity duration-150" style={{ opacity: evaluating && result ? 0.65 : 1 }}>
+              <MetricsStrip
+                h={result?.headline}
+                base={baseline?.result.headline ?? null}
+                onVerify={runVerify}
+                verifying={!!verifying}
+                verifyNote={verifying?.message ?? verifyNote}
+              />
+
+              <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(310px,1fr)]">
+                <PrimaryStage
+                  tab={stageTab}
+                  setTab={setStageTab}
+                  result={result}
+                  sweep={sweepRes}
+                  sweepLoading={sweepLoading}
+                  sweepError={sweepError}
+                  selectedSegment={segment}
+                  onSelectSegment={setSegment}
+                  effectiveYaml={effectiveYaml}
+                  onApplyYaml={(y) => { setBaseYaml(y); setOverrides([]); toast("Applied"); }}
+                  onAssert={(path, v, src) => setOverride(path, v, "asserted", src)}
+                  extraction={extraction}
+                  onAttach={() => setAttachOpen(true)}
+                  onSavePreset={savePreset}
+                  onTryHardware={tryHardware}
+                  hosted={!!health?.hosted}
+                  toast={toast}
+                />
+
+                <ControlsCard
+                  overrides={overrides}
+                  onRemoveOverride={removeOverride}
+                  onClearOverrides={() => setOverrides([])}
+                  assumptions={result?.assumptions_card ?? []}
+                  provenance={result?.provenance ?? []}
+                  fieldOrigins={fieldOrigins}
+                  highlight={highlight}
+                  onEdit={(path, v) => setOverride(path, v, "clicked")}
+                  onSweep={(a) => {
+                    const values = sweepValuesFor(a);
+                    if (!values.length) { toast(`No sweep range for ${a.label}`); return; }
+                    setSweepSpec({ param: a.path, values });
+                    setStageTab("sweep");
+                  }}
+                  onAssert={(path, v, src) => { setOverride(path, v, "asserted", src); toast(`Asserted ${path}`); }}
+                  sweepParam={sweepSpec?.param ?? null}
+                />
+              </div>
+            </div>
+          </>
+        )}
       </main>
 
       {attachOpen && <AttachModal onClose={() => setAttachOpen(false)} onSubmit={doExtract} busy={extracting} error={extractError} />}

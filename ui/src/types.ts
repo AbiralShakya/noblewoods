@@ -250,3 +250,37 @@ export interface Settings {
   model: string;
   theme: "dark" | "light";
 }
+
+export interface FrontierPoint {
+  chip_id: string;
+  chip_name: string;
+  chip_short: string;
+  batch: number;
+  feasible: boolean;
+  refusal_reason?: string | null;
+  throughput_tps?: number | null;
+  interactivity_tps?: number | null;
+  tok_s_per_w?: number | null;
+  tok_s_per_mm2?: number | null;
+  energy_j_per_token?: number | null;
+  power_w?: number | null;
+  die_area_mm2?: number | null;
+  binding_label?: string | null;
+  config_yaml: string;
+}
+
+export interface FrontierSeries {
+  id: string;
+  name: string;
+  short: string;
+  points: FrontierPoint[];
+}
+
+export interface FrontierResponse {
+  ok: boolean;
+  model: string;
+  phase: string;
+  context: number;
+  tp: number;
+  series: FrontierSeries[];
+}

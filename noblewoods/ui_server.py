@@ -19,6 +19,7 @@ import asyncio
 import concurrent.futures as cf
 import importlib.util
 import json
+import yaml
 import os
 import re
 import shutil
@@ -120,6 +121,28 @@ class EvaluateRequest(BaseModel):
     include_memory_table: bool = True
     thermal_mode: str = "fast"
     previous_config_yaml: Optional[str] = None
+
+
+
+
+DEFAULT_FRONTIER_CHIPS = [
+    {"id": "fabric_hbm", "name": "HBM3 Fabric (45 nm)", "short": "HBM3"},
+    {"id": "fabric_direct_dram", "name": "Direct-Bonded DRAM (45 nm)", "short": "Direct DRAM"},
+    {"id": "fabric_hbm_hybrid_cache", "name": "HBM3 + Hybrid Cache (45 nm)", "short": "HBM3 + Cache"},
+    {"id": "fabric_wafer_sram", "name": "Wafer-Scale SRAM (45 nm)", "short": "Wafer SRAM"},
+    {"id": "fabric_sram_mesh", "name": "SRAM Mesh (45 nm)", "short": "SRAM Mesh"},
+]
+
+
+class FrontierRequest(BaseModel):
+    model: str = "qwen3_8b"
+    phase: str = "decode"
+    context: int = 4096
+    tp: int = 4
+    batches: List[int] = Field(default_factory=lambda: [1, 4, 16, 64])
+    chips: Optional[List[str]] = None
+    custom_chip_name: Optional[str] = None
+    custom_chip_yaml: Optional[str] = None
 
 
 class SweepRequest(BaseModel):
@@ -358,6 +381,122 @@ def create_app(*, hosted: Optional[bool] = None, engine: Optional[E.Engine] = No
     @app.post("/api/evaluate")
     async def evaluate(req: EvaluateRequest):
         return await evaluate_config(state, req)
+
+
+    @app.post("/api/frontier")
+    async def api_frontier(req: FrontierRequest) -> JSONResponse:
+        chip_ids = req.chips or [c["id"] for c in DEFAULT_FRONTIER_CHIPS]
+        batches = [int(b) for b in req.batches[:6]]
+        name_map = {c["id"]: c for c in DEFAULT_FRONTIER_CHIPS}
+
+        # Build (chip_id, chip_name, batch, config_yaml) tasks
+        tasks = []
+        for cid in chip_ids:
+            meta = name_map.get(cid, {"id": cid, "name": cid, "short": cid})
+            for b in batches:
+                cfg = {
+                    "hardware": {"extends": cid},
+                    "workload": {
+                        "model": req.model,
+                        "phase": req.phase,
+                        "batch": b,
+                        "context": int(req.context),
+                        "parallelism": {"tp": int(req.tp)},
+                    },
+                }
+                tasks.append((cid, meta["name"], meta["short"], b, yaml.safe_dump(cfg, sort_keys=False)))
+
+        if req.custom_chip_yaml:
+            try:
+                hw_obj = yaml.safe_load(req.custom_chip_yaml)
+                if isinstance(hw_obj, dict):
+                    cname = req.custom_chip_name or str(hw_obj.get("name") or "Custom Chip")
+                    for b in batches:
+                        cfg = {
+                            "hardware": hw_obj.get("hardware", hw_obj),
+                            "workload": {
+                                "model": req.model,
+                                "phase": req.phase,
+                                "batch": b,
+                                "context": int(req.context),
+                                "parallelism": {"tp": int(req.tp)},
+                            },
+                        }
+                        tasks.append(("__custom", cname, cname, b, yaml.safe_dump(cfg, sort_keys=False)))
+            except Exception:
+                pass
+
+        async def _eval_one(cid: str, cname: str, cshort: str, b: int, cyaml: str):
+            try:
+                res = await evaluate_config(
+                    state,
+                    EvaluateRequest(
+                        config_yaml=cyaml,
+                        include_sensitivity=False,
+                        include_floorplan=False,
+                        include_memory_table=False,
+                        thermal_mode="fast",
+                    ),
+                )
+                h = res.get("headline") or {}
+                tps = h.get("tokens_per_s")
+                power = h.get("power_w")
+                area = h.get("die_area_mm2")
+                chain = res.get("binding_chain") or []
+                top_leg = chain[0]["label"] if chain else None
+                return {
+                    "chip_id": cid,
+                    "chip_name": cname,
+                    "chip_short": cshort,
+                    "batch": b,
+                    "feasible": bool(res.get("feasible", False)),
+                    "refusal_reason": res.get("refusal_reason"),
+                    "throughput_tps": tps,
+                    "interactivity_tps": (tps / b) if (tps is not None and b > 0) else None,
+                    "tok_s_per_w": (tps / power) if (tps is not None and power and power > 0) else None,
+                    "tok_s_per_mm2": (tps / area) if (tps is not None and area and area > 0) else None,
+                    "energy_j_per_token": h.get("energy_j_per_token"),
+                    "power_w": power,
+                    "die_area_mm2": area,
+                    "binding_label": top_leg,
+                    "config_yaml": cyaml,
+                }
+            except Exception as exc:
+                return {
+                    "chip_id": cid,
+                    "chip_name": cname,
+                    "chip_short": cshort,
+                    "batch": b,
+                    "feasible": False,
+                    "refusal_reason": str(exc),
+                    "config_yaml": cyaml,
+                }
+
+        results = await asyncio.gather(*(_eval_one(*t) for t in tasks))
+        by_chip: Dict[str, Dict[str, Any]] = {}
+        for row in results:
+            cid = row["chip_id"]
+            if cid not in by_chip:
+                by_chip[cid] = {
+                    "id": cid,
+                    "name": row["chip_name"],
+                    "short": row["chip_short"],
+                    "points": [],
+                }
+            by_chip[cid]["points"].append(row)
+
+        series = list(by_chip.values())
+        for s_item in series:
+            s_item["points"].sort(key=lambda r: r["batch"])
+        return JSONResponse({
+            "ok": True,
+            "model": req.model,
+            "phase": req.phase,
+            "context": req.context,
+            "tp": req.tp,
+            "series": series,
+        })
+
 
     @app.post("/api/sweep")
     async def sweep(req: SweepRequest):
