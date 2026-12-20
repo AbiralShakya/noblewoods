@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Copy, Maximize2, Minus, Paperclip, Plus } from "lucide-react";
+import { ChevronDown, ChevronRight, Copy, Maximize2, Minus, Paperclip, Plus } from "lucide-react";
 import {
   Area,
   AreaChart,
@@ -364,74 +364,185 @@ function FloorplanView({ svg }: { svg: string | null }) {
 }
 
 function MemoryView({ rows }: { rows: MemoryRow[] }) {
-  if (!rows.length) return <div className="grid h-[260px] place-items-center text-sm text-ink-subtle">No memory table reported.</div>;
+  if (!rows.length) return <div className="grid h-[260px] place-items-center text-sm text-ink-subtle">No memory hierarchy reported.</div>;
+  const maxBw = Math.max(...rows.map((r) => Number(r.bandwidth_gb_s ?? 0)), 1);
+  const prettyTier = (t: string) => ({
+    local: "On-Die Local Buffer",
+    sram: "On-Die SRAM",
+    hbm: "Package HBM",
+    dram: "Direct-Bonded DRAM",
+    lpddr: "Board LPDDR",
+  }[t.toLowerCase()] ?? t.replace(/_/g, " "));
+
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full border-collapse text-sm">
-        <thead>
-          <tr className="border-b border-border text-left text-xs font-medium text-ink-subtle">
-            <th className="py-2.5 pr-4">Tier</th>
-            <th className="px-3 py-2.5 text-right">Capacity (GB)</th>
-            <th className="px-3 py-2.5 text-right">Bandwidth (GB/s)</th>
-            <th className="py-2.5 pl-3 text-right">Energy (pJ/bit)</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-canvas-subtle">
-          {rows.map((r, i) => (
-            <tr key={i}>
-              <td className="py-3 pr-4 font-mono text-xs font-medium text-ink">{r.tier}</td>
-              <td className="px-3 py-3 text-right font-mono text-xs tabular-nums">{fmtNum(r.capacity_gb, 2)}</td>
-              <td className="px-3 py-3 text-right font-mono text-xs tabular-nums">{fmtNum(r.bandwidth_gb_s, 1)}</td>
-              <td className="py-3 pl-3 text-right font-mono text-xs tabular-nums">{fmtNum(r.energy_pj_per_bit, 2)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className="flex flex-col gap-4">
+      {rows.map((r, i) => {
+        const bw = Number(r.bandwidth_gb_s ?? 0);
+        const pct = Math.max((bw / maxBw) * 100, 4);
+        return (
+          <div key={i} className="flex flex-col gap-2 border-b border-canvas-subtle pb-4 last:border-0 last:pb-0">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <span className="text-sm font-semibold text-ink">{prettyTier(r.tier)}</span>
+              <div className="flex items-center gap-4 font-mono text-xs tabular-nums text-ink-muted">
+                {r.capacity_gb != null && <span>{r.capacity_gb < 1 ? `${fmtNum(r.capacity_gb * 1024, 0)} MB` : `${fmtNum(r.capacity_gb, 1)} GB`}</span>}
+                {r.bandwidth_gb_s != null && <span className="font-semibold text-rust">{fmtNum(r.bandwidth_gb_s, 0)} GB/s</span>}
+                {r.energy_pj_per_bit != null && <span>{fmtNum(r.energy_pj_per_bit, 2)} pJ/b</span>}
+              </div>
+            </div>
+            <div className="h-2 w-full overflow-hidden rounded-full bg-canvas-subtle">
+              <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: TONES[i % TONES.length] }} />
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
 
+function cleanProvLabel(label: string): string {
+  if (!label.includes(".") && !label.includes("_")) return label;
+  const parts = label.replace(/\./g, " ").replace(/_/g, " ").split(/\s+/).filter(Boolean);
+  const cleaned = parts.filter((w) => !["compute", "hardware", "memory", "system", "logic"].includes(w.toLowerCase()));
+  const text = (cleaned.length ? cleaned : parts).join(" ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function provGroup(path: string, label: string): string {
+  const low = `${path} ${label}`.toLowerCase();
+  if (low.includes("hbm") || low.includes("dram") || low.includes("sram") || low.includes("memory") || low.includes("cache")) return "Memory";
+  if (low.includes("thermal") || low.includes("power") || low.includes("package") || low.includes("cooling")) return "Thermal & Package";
+  if (low.includes("link") || low.includes("interconnect") || low.includes("clock") || low.includes("noc") || low.includes("serdes")) return "Interconnect & Clocks";
+  return "Compute";
+}
+
+function shortSource(src?: string | null): string {
+  if (!src) return "—";
+  const clean = src.replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim();
+  const first = clean.split(/(?<=[.!?])\s+/)[0] || clean;
+  return first.length > 68 ? `${first.slice(0, 65)}…` : first;
+}
+
 function ProvenanceView({ rows, onAssert }: { rows: EvaluateResponse["provenance"]; onAssert: (path: string, v: unknown, src: string) => void }) {
-  const [active, setActive] = useState<string | null>(null);
+  const [openGroup, setOpenGroup] = useState<string>("Compute");
+  const [expandedRow, setExpandedRow] = useState<string | null>(null);
+  const [editingRow, setEditingRow] = useState<string | null>(null);
+  const [showAllProv, setShowAllProv] = useState(false);
+  const [query, setQuery] = useState("");
   const [val, setVal] = useState("");
   const [src, setSrc] = useState("");
-  if (!rows?.length) return <div className="grid h-[260px] place-items-center text-sm text-ink-subtle">No provenance records.</div>;
+
+  const groups = useMemo(() => {
+    const map = new Map<string, NonNullable<EvaluateResponse["provenance"]>>();
+    for (const r of rows ?? []) {
+      const g = provGroup(r.path, r.label);
+      if (!map.has(g)) map.set(g, []);
+      map.get(g)!.push(r);
+    }
+    return ["Compute", "Memory", "Interconnect & Clocks", "Thermal & Package"]
+      .filter((g) => map.has(g))
+      .map((g) => ({ name: g, items: map.get(g)! }));
+  }, [rows]);
+
+  if (!groups.length) return <div className="grid h-[260px] place-items-center text-sm text-ink-subtle">No provenance records.</div>;
+
+  const activeGroup = groups.find((g) => g.name === openGroup) ?? groups[0];
+  const filtered = query.trim()
+    ? activeGroup.items.filter((r) => `${r.label} ${r.path} ${r.source ?? ""}`.toLowerCase().includes(query.toLowerCase()))
+    : activeGroup.items;
+  const visibleRows = showAllProv || query.trim() ? filtered : filtered.slice(0, 8);
+
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full border-collapse text-sm">
-        <thead>
-          <tr className="border-b border-border text-left text-xs font-medium text-ink-subtle">
-            <th className="py-2.5 pr-4">Parameter</th>
-            <th className="px-3 py-2.5">Value</th>
-            <th className="px-3 py-2.5">Source</th>
-            <th className="py-2.5 pl-3" />
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-canvas-subtle">
-          {rows.map((r) => (
-            <tr key={r.path}>
-              <td className="py-3 pr-4 text-xs font-medium text-ink" title={r.path}>{r.label}</td>
-              <td className="px-3 py-3 font-mono text-xs">{formatValue(r.value)}</td>
-              <td className="max-w-xs px-3 py-3 text-xs text-ink-muted">{r.source ?? "—"}</td>
-              <td className="py-3 pl-3 text-right">
-                {r.overridable_as_asserted && (
-                  active === r.path ? (
-                    <div className="flex items-center justify-end gap-1.5">
-                      <Input className="h-7 w-20 font-mono text-xs" value={val} onChange={(e) => setVal(e.target.value)} />
-                      <Input className="h-7 w-28 text-xs" placeholder="Source" value={src} onChange={(e) => setSrc(e.target.value)} />
-                      <Button size="sm" variant="primary" className="h-7" onClick={() => { onAssert(r.path, coerce(val, r.value), src || "user asserted"); setActive(null); }}>Set</Button>
-                    </div>
-                  ) : (
-                    <button type="button" onClick={() => { setActive(r.path); setVal(formatValue(r.value)); setSrc(""); }} className="text-xs font-medium text-rust hover:underline">
-                      Override
-                    </button>
-                  )
-                )}
-              </td>
-            </tr>
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-1.5">
+          {groups.map((g) => (
+            <button
+              key={g.name}
+              type="button"
+              onClick={() => { setOpenGroup(g.name); setExpandedRow(null); setShowAllProv(false); }}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition",
+                activeGroup.name === g.name
+                  ? "bg-rust-soft font-semibold text-rust"
+                  : "bg-canvas-subtle text-ink-muted hover:text-ink",
+              )}
+            >
+              <span>{g.name}</span>
+              <span className="font-mono text-[10.5px] opacity-70">{g.items.length}</span>
+            </button>
           ))}
-        </tbody>
-      </table>
+        </div>
+
+        <Input
+          className="h-8 max-w-[200px] text-xs"
+          placeholder="Filter…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      </div>
+
+      <div className="divide-y divide-canvas-subtle">
+        {visibleRows.map((r) => {
+          const isOpen = expandedRow === r.path;
+          const isEdit = editingRow === r.path;
+          return (
+            <div key={r.path} className="py-2.5">
+              <button
+                type="button"
+                onClick={() => setExpandedRow(isOpen ? null : r.path)}
+                className="flex w-full items-center justify-between gap-3 text-left transition hover:text-rust"
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  {isOpen ? <ChevronDown className="h-3.5 w-3.5 shrink-0 text-ink-subtle" /> : <ChevronRight className="h-3.5 w-3.5 shrink-0 text-ink-subtle" />}
+                  <span className="truncate text-xs font-medium text-ink">{cleanProvLabel(r.label)}</span>
+                </span>
+                <span className="flex shrink-0 items-center gap-3">
+                  <span className="hidden max-w-[240px] truncate text-xs text-ink-subtle sm:inline">{shortSource(r.source)}</span>
+                  <span className="font-mono text-xs font-medium text-ink">{formatValue(r.value)}</span>
+                </span>
+              </button>
+
+              {isOpen && (
+                <div className="mt-2.5 ml-5 flex flex-col gap-2.5 rounded-xl bg-surface-soft p-3 text-xs">
+                  <div className="leading-relaxed text-ink-muted">{r.source || "Characterized baseline parameter."}</div>
+                  {r.overridable_as_asserted && (
+                    isEdit ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Input className="h-8 w-24 font-mono text-xs" value={val} onChange={(e) => setVal(e.target.value)} />
+                        <Input className="h-8 min-w-[160px] flex-1 text-xs" placeholder="Source citation" value={src} onChange={(e) => setSrc(e.target.value)} />
+                        <Button size="sm" variant="primary" onClick={() => { onAssert(r.path, coerce(val, r.value), src || "user asserted"); setEditingRow(null); }}>
+                          Save
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => setEditingRow(null)}>Cancel</Button>
+                      </div>
+                    ) : (
+                      <div>
+                        <button
+                          type="button"
+                          onClick={() => { setEditingRow(r.path); setVal(formatValue(r.value)); setSrc(""); }}
+                          className="text-xs font-medium text-rust hover:underline"
+                        >
+                          Override this value
+                        </button>
+                      </div>
+                    )
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {filtered.length > 8 && !query.trim() && (
+        <button
+          type="button"
+          onClick={() => setShowAllProv((v) => !v)}
+          className="w-full rounded-xl py-2 text-xs font-medium text-ink-muted transition hover:bg-canvas-subtle hover:text-ink"
+        >
+          {showAllProv ? "Show fewer" : `Show all ${filtered.length} in ${activeGroup.name}`}
+        </button>
+      )}
     </div>
   );
 }

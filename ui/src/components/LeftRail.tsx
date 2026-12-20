@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Activity, ShieldAlert, X } from "lucide-react";
+import { Activity, ChevronDown, ChevronRight, ShieldAlert, X } from "lucide-react";
 import type { Assumption, ProvenanceRow } from "../types";
 import type { Override } from "../config";
 import { coerce, formatValue } from "../config";
@@ -19,10 +19,29 @@ interface Props {
   sweepParam: string | null;
 }
 
-function cleanLabel(label: string) {
-  if (!label.includes(".")) return label;
-  const last = label.split(".").slice(-1)[0].replace(/_/g, " ");
-  return last.charAt(0).toUpperCase() + last.slice(1);
+const FRIENDLY_NAMES: Record<string, string> = {
+  "workload.batch": "Batch size",
+  "workload.context": "Context length",
+  "workload.phase": "Phase",
+  "workload.parallelism.tp": "Tensor parallel",
+  "workload.parallelism.pp": "Pipeline parallel",
+  "hardware.extends": "Architecture",
+  "hardware.logic.fold_pipelining": "Fold pipelining",
+  "hardware.logic.weight_load_mode": "Weight load mode",
+  "hardware.logic.weight_load_rows_per_cycle": "Weight rows / cycle",
+  "hardware.logic.partial_sum_unit": "Partial-sum unit",
+  "hardware.logic.vector_banks_per_array": "Vector banks / array",
+  "hardware.logic.split_reduction": "Split reduction",
+  "options.weight_prefetch.speculate_gathers": "Speculative prefetch",
+  "options.weight_prefetch.hit_rate": "Prefetch hit rate",
+  "options.weight_prefetch.speculation": "Prefetch mode",
+};
+
+function cleanLabel(path: string, label: string) {
+  if (FRIENDLY_NAMES[path]) return FRIENDLY_NAMES[path];
+  if (!label.includes(".") && !label.includes("_")) return label;
+  const tail = label.split(".").slice(-1)[0].replace(/_/g, " ");
+  return tail.charAt(0).toUpperCase() + tail.slice(1);
 }
 
 function cleanImpact(raw?: string | null) {
@@ -30,8 +49,16 @@ function cleanImpact(raw?: string | null) {
   return raw.replace(/\s*\(fixed plan\)/i, "").replace(/^[^:]+:\s*/, "").trim();
 }
 
+function groupFor(path: string): string {
+  if (path.startsWith("workload.")) return "Workload";
+  if (path.startsWith("options.weight_prefetch") || path.includes("memory") || path.includes("hbm") || path.includes("sram")) return "Memory & Prefetch";
+  if (path.includes("logic.") || path.includes("matrix") || path.includes("vector") || path === "hardware.extends") return "Compute Array";
+  return "Advanced";
+}
+
 export function ControlsCard(p: Props) {
-  const [showAll, setShowAll] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [openGroup, setOpenGroup] = useState<string | null>("Workload");
 
   const assertable = useMemo(
     () => new Set(p.provenance.filter((r) => r.overridable_as_asserted).map((r) => r.path)),
@@ -43,11 +70,42 @@ export function ControlsCard(p: Props) {
     return [...p.assumptions].sort((a, b) => rank(b) - rank(a));
   }, [p.assumptions, p.highlight]);
 
-  const primary = sorted.filter((a) => !a.path.includes("clock_handoff"));
-  const visible = showAll || p.highlight ? sorted : (primary.length >= 3 ? primary : sorted).slice(0, 5);
+  const primary = useMemo(
+    () => sorted.filter((a) => !a.path.includes("clock_handoff") && a.path !== "hardware.extends" && a.path !== "workload.model"),
+    [sorted],
+  );
+  const topFive = (primary.length >= 3 ? primary : sorted).slice(0, 5);
+  const topSet = new Set(topFive.map((a) => a.path));
+
+  const extraGroups = useMemo(() => {
+    const map = new Map<string, Assumption[]>();
+    for (const a of sorted) {
+      if (topSet.has(a.path)) continue;
+      const g = groupFor(a.path);
+      if (!map.has(g)) map.set(g, []);
+      map.get(g)!.push(a);
+    }
+    return ["Workload", "Compute Array", "Memory & Prefetch", "Advanced"]
+      .filter((g) => map.has(g))
+      .map((g) => ({ name: g, items: map.get(g)! }));
+  }, [sorted, topFive]);
+
+  const renderRow = (a: Assumption) => (
+    <ParamRow
+      key={a.path}
+      a={a}
+      origin={p.overrides.find((o) => o.path === a.path)?.origin ?? p.fieldOrigins[a.path] ?? a.origin ?? "preset"}
+      hl={p.highlight ? (p.highlight.has(a.path) ? "hl" : "dim") : ""}
+      onEdit={(v) => p.onEdit(a.path, v)}
+      onSweep={() => p.onSweep(a)}
+      canAssert={assertable.has(a.path) || /estimat|default|derived/i.test(a.provenance ?? "")}
+      onAssert={(v, src) => p.onAssert(a.path, v, src)}
+      sweeping={p.sweepParam === a.path}
+    />
+  );
 
   return (
-    <Card className="p-6" aria-label="Controls">
+    <Card className="p-6" aria-label="Parameters">
       <div className="mb-4 flex items-center justify-between gap-2">
         <h2 className="text-sm font-semibold tracking-tight text-ink">Parameters</h2>
         {p.overrides.length > 0 && (
@@ -64,7 +122,7 @@ export function ControlsCard(p: Props) {
               key={`${o.origin}:${o.path}`}
               className="inline-flex items-center gap-1 rounded-full bg-rust-soft py-0.5 pr-1.5 pl-2.5 font-mono text-[11px] text-rust"
             >
-              <span>{o.path.split(".").slice(-1)[0]}={formatValue(o.value)}</span>
+              <span>{cleanLabel(o.path, o.path)}={formatValue(o.value)}</span>
               <button
                 type="button"
                 aria-label={`Remove ${o.path}`}
@@ -81,31 +139,52 @@ export function ControlsCard(p: Props) {
       {sorted.length === 0 ? (
         <div className="py-10 text-center text-xs text-ink-subtle">Loading…</div>
       ) : (
-        <div className="divide-y divide-canvas-subtle">
-          {visible.map((a) => (
-            <ParamRow
-              key={a.path}
-              a={a}
-              origin={p.overrides.find((o) => o.path === a.path)?.origin ?? p.fieldOrigins[a.path] ?? a.origin ?? "preset"}
-              hl={p.highlight ? (p.highlight.has(a.path) ? "hl" : "dim") : ""}
-              onEdit={(v) => p.onEdit(a.path, v)}
-              onSweep={() => p.onSweep(a)}
-              canAssert={assertable.has(a.path) || /estimat|default|derived/i.test(a.provenance ?? "")}
-              onAssert={(v, src) => p.onAssert(a.path, v, src)}
-              sweeping={p.sweepParam === a.path}
-            />
-          ))}
-        </div>
-      )}
+        <>
+          <div className="divide-y divide-canvas-subtle">
+            {(p.highlight ? sorted.filter((a) => p.highlight!.has(a.path)) : topFive).map(renderRow)}
+          </div>
 
-      {sorted.length > 5 && !p.highlight && (
-        <button
-          type="button"
-          onClick={() => setShowAll((s) => !s)}
-          className="mt-4 w-full rounded-xl py-2 text-xs font-medium text-ink-muted transition hover:bg-canvas-subtle hover:text-ink"
-        >
-          {showAll ? "Show fewer" : `Show all ${sorted.length}`}
-        </button>
+          {!p.highlight && extraGroups.length > 0 && (
+            <div className="mt-4 border-t border-canvas-subtle pt-3">
+              <button
+                type="button"
+                onClick={() => setExpanded((e) => !e)}
+                className="flex w-full items-center justify-between rounded-xl px-2 py-1.5 text-xs font-medium text-ink-muted transition hover:bg-canvas-subtle hover:text-ink"
+              >
+                <span>{expanded ? "Hide additional parameters" : `More parameters (${sorted.length - topFive.length})`}</span>
+                {expanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+              </button>
+
+              {expanded && (
+                <div className="mt-2 flex flex-col gap-1">
+                  {extraGroups.map((g) => {
+                    const isOpen = openGroup === g.name;
+                    return (
+                      <div key={g.name} className="border-t border-canvas-subtle/80 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setOpenGroup(isOpen ? null : g.name)}
+                          className="flex w-full items-center justify-between rounded-lg px-2 py-2 text-xs font-semibold text-ink-muted hover:text-ink"
+                        >
+                          <span>{g.name}</span>
+                          <span className="flex items-center gap-1.5 font-mono text-[11px] font-normal text-ink-subtle">
+                            {g.items.length}
+                            {isOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                          </span>
+                        </button>
+                        {isOpen && (
+                          <div className="divide-y divide-canvas-subtle pl-2">
+                            {g.items.map(renderRow)}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </>
       )}
     </Card>
   );
@@ -129,6 +208,7 @@ function ParamRow({
   const [aVal, setAVal] = useState("");
   const [aSrc, setASrc] = useState("");
 
+  const label = cleanLabel(a.path, a.label);
   const impact = cleanImpact(a.impact_label);
 
   let control: JSX.Element;
@@ -209,7 +289,7 @@ function ParamRow({
     <div id={`asm-${a.path}`} className={cn("flex flex-col gap-2 py-3.5 first:pt-0 last:pb-0 transition-opacity", hl === "dim" && "opacity-35")}>
       <div className="flex items-baseline justify-between gap-2">
         <span className={cn("text-xs font-medium", hl === "hl" ? "text-rust font-semibold" : "text-ink")} title={a.path}>
-          {cleanLabel(a.label)}
+          {label}
           {(origin === "inferred" || origin === "asserted") && (
             <span className="ml-1.5 text-[10px] font-semibold text-rust uppercase">· {origin}</span>
           )}
@@ -220,7 +300,7 @@ function ParamRow({
       <div className="flex items-center gap-1.5">
         <div className="min-w-0 flex-1">{control}</div>
         {a.sweepable && (
-          <Button size="icon" variant={sweeping ? "active" : "ghost"} title={`Sweep ${cleanLabel(a.label)}`} onClick={onSweep}>
+          <Button size="icon" variant={sweeping ? "active" : "ghost"} title={`Sweep ${label}`} onClick={onSweep}>
             <Activity className="h-3.5 w-3.5" />
           </Button>
         )}
@@ -231,7 +311,7 @@ function ParamRow({
               if (o) { setAVal(formatValue(a.value)); setASrc(""); }
               setAssertOpen(o);
             }}
-            title={`Assert ${cleanLabel(a.label)}`}
+            title={`Override ${label}`}
             trigger={
               <Button size="icon" variant="ghost" title="Override value">
                 <ShieldAlert className="h-3.5 w-3.5" />
