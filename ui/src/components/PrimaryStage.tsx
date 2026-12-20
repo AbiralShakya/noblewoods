@@ -414,9 +414,23 @@ function provGroup(path: string, label: string): string {
   return "Compute";
 }
 
-function shortSource(src?: string | null): string {
-  if (!src) return "—";
-  const clean = src.replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim();
+const PLAIN_DEFAULTS: Record<string, string> = {
+  "hardware.logic.fold_pipelining": "Loads weights before each tile starts (no compute overlap)",
+  "hardware.logic.weight_load_mode": "Shifts weights row-by-row through the array",
+  "hardware.logic.weight_load_rows_per_cycle": "Loads one weight row per clock cycle",
+  "hardware.logic.partial_sum_unit": "Accumulates partial sums on the vector unit",
+  "hardware.logic.vector_banks_per_array": "One vector bank paired with each matrix array",
+  "hardware.logic.split_reduction": "Runs each matrix reduction on a single array",
+};
+
+function shortSource(path: string, src?: string | null): string {
+  if (PLAIN_DEFAULTS[path]) return PLAIN_DEFAULTS[path];
+  if (!src) return "Physical baseline";
+  const clean = src
+    .replace(/https?:\/\/\S+/g, "")
+    .replace(/NanGate45 routed Gemmini baseline/gi, "45 nm systolic array baseline")
+    .replace(/\s+/g, " ")
+    .trim();
   const first = clean.split(/(?<=[.!?])\s+/)[0] || clean;
   return first.length > 68 ? `${first.slice(0, 65)}…` : first;
 }
@@ -496,14 +510,19 @@ function ProvenanceView({ rows, onAssert }: { rows: EvaluateResponse["provenance
                   <span className="truncate text-xs font-medium text-ink">{cleanProvLabel(r.label)}</span>
                 </span>
                 <span className="flex shrink-0 items-center gap-3">
-                  <span className="hidden max-w-[240px] truncate text-xs text-ink-subtle sm:inline">{shortSource(r.source)}</span>
-                  <span className="font-mono text-xs font-medium text-ink">{formatValue(r.value)}</span>
+                  <span className="hidden max-w-[240px] truncate text-xs text-ink-subtle sm:inline">{shortSource(r.path, r.source)}</span>
+                  <span className={cn("font-mono text-xs font-medium", r.status === "asserted" ? "rounded-full bg-rust-soft px-2 py-0.5 text-rust" : "text-ink")}>
+                    {formatValue(r.value)}
+                  </span>
                 </span>
               </button>
 
               {isOpen && (
                 <div className="mt-2.5 ml-5 flex flex-col gap-2.5 rounded-xl bg-surface-soft p-3 text-xs">
-                  <div className="leading-relaxed text-ink-muted">{r.source || "Characterized baseline parameter."}</div>
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-ink-subtle">
+                    <span>{r.status === "asserted" ? "User override" : "Default baseline"} · current value: <strong className="font-mono text-ink">{formatValue(r.value)}</strong></span>
+                  </div>
+                  <div className="leading-relaxed text-ink-muted">{PLAIN_DEFAULTS[r.path] ? `${PLAIN_DEFAULTS[r.path]}. (${r.source || "45 nm baseline"})` : (r.source || "45 nm physical baseline.")}</div>
                   {r.overridable_as_asserted && (
                     isEdit ? (
                       <div className="flex flex-wrap items-center gap-2">
