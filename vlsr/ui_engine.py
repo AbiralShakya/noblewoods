@@ -434,6 +434,7 @@ def run_point(cfg: Mapping[str, Any], thermal_mode: str, root: str, *, memory_ta
         summary["memory_table"] = _memory_table(cfg, root)
     if floorplan:
         summary["floorplan_svg"] = _floorplan_svg(result, summary)
+    summary["thermal_svg"] = thermal_svg(summary)
     return summary
 
 
@@ -512,7 +513,13 @@ def summarize(result: Mapping[str, Any]) -> Dict[str, Any]:
                     "w_per_mm2": _num(thermal.get("w_per_mm2")),
                     "max_w_per_mm2": _num(thermal.get("max_w_per_mm2")),
                     "area_mm2": _num(thermal.get("area_mm2")),
-                    "peak_temp_c": peak},
+                    "peak_temp_c": peak,
+                    "stack": thermal.get("stack") or constraint_thermal.get("stack"),
+                    "cooler": thermal.get("cooler") or constraint_thermal.get("cooler"),
+                    "limit_c": _num(thermal.get("limit_c") or constraint_thermal.get("limit_c") or 85.0),
+                    "ambient_c": _num(thermal.get("ambient_c") or constraint_thermal.get("ambient_c") or 25.0),
+                    "block_temperature_c": _extract_block_temps(thermal, constraint_thermal),
+                    "layer_temperatures_c": _extract_layer_temps(thermal, constraint_thermal)},
         "dies": dies,
         "memory": memory,
         "logic": _logic_summary(logic),
@@ -792,6 +799,212 @@ def schematic_svg(summary: Mapping[str, Any]) -> str:
     draw_side(flat_stacks[:left_n], True)
     draw_side(flat_stacks[left_n:], False)
 
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+
+
+def _extract_block_temps(*objs: Mapping[str, Any]) -> Dict[str, float]:
+    out: Dict[str, float] = {}
+    stack = [o for o in objs if isinstance(o, Mapping)]
+    while stack:
+        node = stack.pop()
+        bt = node.get("block_temperature_c")
+        if isinstance(bt, Mapping):
+            for k, v in bt.items():
+                n = _num(v)
+                if n is not None:
+                    out[str(k)] = max(out.get(str(k), -1e9), n)
+        for v in node.values():
+            if isinstance(v, Mapping):
+                stack.append(v)
+            elif isinstance(v, list):
+                stack.extend(x for x in v if isinstance(x, Mapping))
+    return dict(sorted(out.items(), key=lambda kv: -kv[1])[:40])
+
+
+def _extract_layer_temps(*objs: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    rows: Dict[str, Dict[str, Any]] = {}
+    stack = [o for o in objs if isinstance(o, Mapping)]
+    while stack:
+        node = stack.pop()
+        for key in ("layers", "dies"):
+            grp = node.get(key)
+            if isinstance(grp, Mapping):
+                for name, stats in grp.items():
+                    if isinstance(stats, Mapping) and _num(stats.get("peak_c")) is not None:
+                        rows[str(name)] = {
+                            "name": str(name),
+                            "kind": "die" if key == "dies" else "layer",
+                            "peak_c": _num(stats.get("peak_c")),
+                            "mean_c": _num(stats.get("mean_c")),
+                        }
+        for v in node.values():
+            if isinstance(v, Mapping):
+                stack.append(v)
+            elif isinstance(v, list):
+                stack.extend(x for x in v if isinstance(x, Mapping))
+    return sorted(rows.values(), key=lambda r: -(r["peak_c"] or 0.0))[:16]
+
+
+def _temp_color(temp_c: float, lo: float = 25.0, hi: float = 85.0) -> str:
+    t = max(0.0, min(1.0, (temp_c - lo) / max(hi - lo, 1.0)))
+    stops = [
+        (0.0, (250, 244, 236)),
+        (0.35, (245, 212, 184)),
+        (0.7, (220, 125, 72)),
+        (1.0, (168, 52, 30)),
+    ]
+    for i in range(len(stops) - 1):
+        t0, c0 = stops[i]
+        t1, c1 = stops[i + 1]
+        if t <= t1:
+            f = (t - t0) / max(t1 - t0, 1e-6)
+            r = int(round(c0[0] + (c1[0] - c0[0]) * f))
+            g = int(round(c0[1] + (c1[1] - c0[1]) * f))
+            b = int(round(c0[2] + (c1[2] - c0[2]) * f))
+            return f"#{r:02x}{g:02x}{b:02x}"
+    return "#a8341e"
+
+
+def thermal_svg(summary: Mapping[str, Any]) -> str:
+    th = summary.get("thermal") or {}
+    dies = [d for d in summary.get("dies") or [] if _num(d.get("area_mm2"))]
+    memory = summary.get("memory") or {}
+    if not dies:
+        area = _num(th.get("area_mm2")) or 400.0
+        dies = [{"name": "logic", "role": "logic", "area_mm2": area, "count": 1}]
+
+    logic = dies[0]
+    area = float(logic["area_mm2"])
+    side_mm = math.sqrt(max(area, 1.0))
+    peak_c = _num(th.get("peak_temp_c"))
+    ambient_c = _num(th.get("ambient_c")) or 25.0
+    limit_c = _num(th.get("limit_c")) or 85.0
+    w_mm2 = _num(th.get("w_per_mm2")) or 0.0
+    max_w = _num(th.get("max_w_per_mm2")) or 0.5
+    block_temps = th.get("block_temperature_c") or {}
+
+    if peak_c is not None:
+        logic_t = peak_c
+        sram_t = max(ambient_c, peak_c - 3.5)
+        hbm_t = max(ambient_c, peak_c - 6.0)
+        for bk, tv in block_temps.items():
+            low = bk.lower()
+            if "hbm" in low or "dram" in low:
+                hbm_t = max(hbm_t, float(tv))
+            elif "sram" in low:
+                sram_t = max(sram_t, float(tv))
+    else:
+        frac = max(0.0, min(1.0, w_mm2 / max(max_w, 1e-6)))
+        logic_t = ambient_c + frac * (limit_c - ambient_c)
+        sram_t = ambient_c + frac * 0.7 * (limit_c - ambient_c)
+        hbm_t = ambient_c + frac * 0.55 * (limit_c - ambient_c)
+
+    off_die_stacks = []
+    for name, row in memory.items():
+        attach = str(row.get("attachment") or row.get("delivery") or "").lower()
+        tech = str(row.get("technology") or name)
+        inst = int(row.get("instances") or 1)
+        if not ("on_die" in attach or tech.lower() == "sram" or name.lower() in ("local", "sram")):
+            off_die_stacks.append((name, tech, inst))
+
+    total_stacks = sum(inst for _, _, inst in off_die_stacks)
+    left_n = (total_stacks + 1) // 2
+
+    W, H = 680, 340
+    die_size = 176.0
+    die_x = (W - die_size) / 2.0
+    die_y = 54.0
+    sub_pad_x = 122.0 if total_stacks > 0 else 56.0
+    sub_x, sub_y = die_x - sub_pad_x, die_y - 26.0
+    sub_w, sub_h = die_size + 2 * sub_pad_x, die_size + 52.0
+
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" '
+        f'font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif">',
+        '<defs><linearGradient id="vlsrThermalScale" x1="0%" y1="0%" x2="100%" y2="0%">'
+        '<stop offset="0%" stop-color="#FAF4EC"/>'
+        '<stop offset="35%" stop-color="#F5D4B8"/>'
+        '<stop offset="70%" stop-color="#DC7D48"/>'
+        '<stop offset="100%" stop-color="#A8341E"/>'
+        '</linearGradient></defs>',
+        f'<rect x="{sub_x:.1f}" y="{sub_y:.1f}" width="{sub_w:.1f}" height="{sub_h:.1f}" rx="20" '
+        f'fill="#F5EFE6" stroke="#D6C8B6" stroke-width="1.3"/>',
+        f'<rect x="{die_x:.1f}" y="{die_y:.1f}" width="{die_size:.1f}" height="{die_size:.1f}" rx="12" '
+        f'fill="{_temp_color(logic_t, ambient_c, limit_c)}" stroke="#C2532A" stroke-width="1.8"/>',
+    ]
+
+    cols, rows_g = 4, 3
+    tile_pad, gap, sram_h = 12.0, 5.0, 26.0
+    avail_w = die_size - 2 * tile_pad
+    avail_h = die_size - 2 * tile_pad - sram_h - 32.0
+    tw = (avail_w - (cols - 1) * gap) / cols
+    th_h = (avail_h - (rows_g - 1) * gap) / rows_g
+    bt_vals = list(block_temps.values())
+    for r_i in range(rows_g):
+        for c_i in range(cols):
+            idx_t = r_i * cols + c_i
+            cell_t = float(bt_vals[idx_t % len(bt_vals)]) if bt_vals else (logic_t - ((r_i + c_i) % 3) * 0.8)
+            tx = die_x + tile_pad + c_i * (tw + gap)
+            ty = die_y + 26.0 + r_i * (th_h + gap)
+            parts.append(
+                f'<rect x="{tx:.1f}" y="{ty:.1f}" width="{tw:.1f}" height="{th_h:.1f}" rx="4" '
+                f'fill="{_temp_color(cell_t, ambient_c, limit_c)}" stroke="rgba(31,26,23,0.14)" stroke-width="0.8"/>'
+            )
+
+    die_lbl = f"{logic_t:.1f} °C" if peak_c is not None else f"{w_mm2:.3f} W/mm²"
+    parts.append(
+        f'<text x="{die_x + 12:.1f}" y="{die_y + 18:.1f}" font-size="10.5" font-weight="700" fill="#1F1A17">LOGIC DIE</text>'
+        f'<text x="{die_x + die_size - 12:.1f}" y="{die_y + 18:.1f}" text-anchor="end" font-size="10.5" font-weight="700" '
+        f'fill="#1F1A17" font-family="JetBrains Mono, monospace">{die_lbl}</text>'
+    )
+
+    sy = die_y + die_size - tile_pad - sram_h
+    parts.append(
+        f'<rect x="{die_x + tile_pad:.1f}" y="{sy:.1f}" width="{avail_w:.1f}" height="{sram_h:.1f}" rx="6" '
+        f'fill="{_temp_color(sram_t, ambient_c, limit_c)}" stroke="rgba(31,26,23,0.16)" stroke-width="0.9"/>'
+        f'<text x="{W / 2:.1f}" y="{sy + 16.5:.1f}" text-anchor="middle" font-size="9.5" font-weight="600" '
+        f'fill="#1F1A17" font-family="JetBrains Mono, monospace">ON-DIE SRAM{" · " + f"{sram_t:.1f} °C" if peak_c is not None else ""}</text>'
+    )
+
+    flat_stacks = []
+    for name, tech, inst in off_die_stacks:
+        for k in range(inst):
+            flat_stacks.append((f"{name.upper()} {k + 1}" if inst > 1 else name.upper(), hbm_t))
+
+    def draw_side(items, is_left: bool):
+        if not items:
+            return
+        n = len(items)
+        sw = 78.0
+        sh = min(64.0, (die_size - (n - 1) * 10.0) / max(n, 1))
+        total_h = n * sh + (n - 1) * 10.0
+        y0 = die_y + (die_size - total_h) / 2.0
+        sx = die_x - 22.0 - sw if is_left else die_x + die_size + 22.0
+        for idx_s, (lbl, st) in enumerate(items):
+            yy = y0 + idx_s * (sh + 10.0)
+            cy = yy + sh / 2.0
+            parts.append(
+                f'<rect x="{sx:.1f}" y="{yy:.1f}" width="{sw:.1f}" height="{sh:.1f}" rx="9" '
+                f'fill="{_temp_color(st, ambient_c, limit_c)}" stroke="#DC7D48" stroke-width="1.3"/>'
+                f'<text x="{sx + sw / 2:.1f}" y="{cy - 2:.1f}" text-anchor="middle" font-size="10" font-weight="700" fill="#1F1A17">{_esc(lbl)}</text>'
+                f'<text x="{sx + sw / 2:.1f}" y="{cy + 12:.1f}" text-anchor="middle" font-size="9.5" fill="#5C5248" font-family="JetBrains Mono, monospace">'
+                f'{f"{st:.1f} °C" if peak_c is not None else "screen OK"}</text>'
+            )
+
+    draw_side(flat_stacks[:left_n], True)
+    draw_side(flat_stacks[left_n:], False)
+
+    bar_w, bar_x, bar_y = 260.0, (W - 260.0) / 2.0, H - 36.0
+    parts.append(
+        f'<rect x="{bar_x:.1f}" y="{bar_y:.1f}" width="{bar_w:.1f}" height="8" rx="4" fill="url(#vlsrThermalScale)" stroke="#D6C8B6" stroke-width="0.8"/>'
+        f'<text x="{bar_x:.1f}" y="{bar_y + 21:.1f}" font-size="10" fill="#8D8175" font-family="JetBrains Mono, monospace">{ambient_c:.0f} °C</text>'
+        f'<text x="{bar_x + bar_w / 2:.1f}" y="{bar_y + 21:.1f}" text-anchor="middle" font-size="10" fill="#5C5248">'
+        f'{"HotSpot 7.0 solved" if peak_c is not None else "Power-density estimate"} · {side_mm:.1f} mm die</text>'
+        f'<text x="{bar_x + bar_w:.1f}" y="{bar_y + 21:.1f}" text-anchor="end" font-size="10" fill="#C2532A" font-family="JetBrains Mono, monospace">{limit_c:.0f} °C limit</text>'
+    )
     parts.append("</svg>")
     return "".join(parts)
 

@@ -380,6 +380,14 @@ function ThermalView({
         </div>
       </div>
 
+      {/* 2D Thermal Heatmap */}
+      {result.thermal_svg && (
+        <div
+          className="bg-dot-grid flex justify-center overflow-hidden rounded-2xl border border-border/70 p-3"
+          dangerouslySetInnerHTML={{ __html: sanitizeSvg(result.thermal_svg) }}
+        />
+      )}
+
       {/* Key Thermal Metrics */}
       <div className="grid grid-cols-2 gap-4 border-y border-canvas-subtle py-4 sm:grid-cols-4">
         <div className="flex flex-col gap-0.5">
@@ -407,6 +415,21 @@ function ThermalView({
           </span>
         </div>
       </div>
+
+      {/* Solved Per-Layer & Hottest Blocks */}
+      {Array.isArray(th.layer_temperatures_c) && (th.layer_temperatures_c as Array<{ name: string; peak_c: number; mean_c?: number }>).length > 0 && (
+        <div className="divide-y divide-canvas-subtle">
+          {(th.layer_temperatures_c as Array<{ name: string; peak_c: number; mean_c?: number }>).slice(0, 6).map((ly) => (
+            <div key={ly.name} className="flex items-center justify-between py-2 text-xs">
+              <span className="font-medium text-ink">{ly.name}</span>
+              <span className="font-mono text-ink-muted tabular-nums">
+                peak <strong className="text-rust">{fmtNum(ly.peak_c, 1)} °C</strong>
+                {ly.mean_c != null ? ` · mean ${fmtNum(ly.mean_c, 1)} °C` : ""}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* HotSpot 7.0 Junction Solver Action */}
       <div className="flex flex-col gap-3 rounded-2xl bg-surface-soft p-4">

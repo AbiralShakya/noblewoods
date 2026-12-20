@@ -133,6 +133,7 @@ export interface EvaluateResponse {
   assumptions_card?: Assumption[];
   provenance?: ProvenanceRow[];
   floorplan_svg?: string | null;
+  thermal_svg?: string | null;
   memory_table?: MemoryRow[];
   resolved_yaml?: string;
   diff_lines?: string[];

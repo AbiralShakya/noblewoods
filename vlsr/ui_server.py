@@ -313,6 +313,7 @@ def build_response(summary, resolved, filled, field_origins, sensitivity, therma
         assumptions_card=E.assumptions_card(resolved, origins, summary, sensitivity, filled),
         provenance=E.provenance(summary, resolved),
         floorplan_svg=summary.get("floorplan_svg"),
+        thermal_svg=summary.get("thermal_svg"),
         memory_table=summary.get("memory_table") or [],
         raw_summary={k: summary.get(k) for k in (
             "tokens_per_s", "j_per_token", "power_w", "power_on_die_w", "power_density_w_mm2", "step_time_s",
