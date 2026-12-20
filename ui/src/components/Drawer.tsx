@@ -120,8 +120,7 @@ function FloorplanView({ svg }: { svg: string | null }) {
         </div>
         <div ref={inner} className="inline-block origin-top-left" style={{ transform: `translate(${t.x}px, ${t.y}px) scale(${t.k})` }} dangerouslySetInnerHTML={{ __html: clean }} />
       </div>
-      <div className="mt-2 text-xs text-ink-subtle">Scroll to zoom · drag to pan · double-click to fit · {Math.round(t.k * 100)}%</div>
-    </div>
+          </div>
   );
 }
 

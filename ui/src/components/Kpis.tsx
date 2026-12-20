@@ -39,8 +39,7 @@ export function KpiStrip({ h, base, onVerify, verifying, verifyNote }: Props) {
           <span className="text-xs font-medium text-ink-subtle">tok/s</span>
           <Delta cur={h?.tokens_per_s} base={base?.tokens_per_s} higherIsBetter />
         </div>
-        <div className="mt-1.5 text-xs text-ink-subtle">Effective end-to-end rate</div>
-      </Card>
+              </Card>
 
       <Card className="p-4 sm:p-5">
         <div className="text-[11px] font-semibold tracking-wider text-ink-subtle uppercase">Energy</div>
@@ -52,7 +51,7 @@ export function KpiStrip({ h, base, onVerify, verifying, verifyNote }: Props) {
           <Delta cur={h?.energy_mj_per_token} base={base?.energy_mj_per_token} higherIsBetter={false} />
         </div>
         <div className="mt-1.5 text-xs text-ink-subtle">
-          {h?.energy_j_per_token != null ? `${fmtNum(h.energy_j_per_token, 2)} J/token` : "Dynamic + static"}
+          {h?.energy_j_per_token != null ? `${fmtNum(h.energy_j_per_token, 2)} J/token` : ""}
         </div>
       </Card>
 
@@ -95,7 +94,7 @@ export function KpiStrip({ h, base, onVerify, verifying, verifyNote }: Props) {
           )}
         </div>
         <div className="mt-1.5 text-xs text-ink-subtle">
-          {h?.die_area_mm2 != null ? `Die area: ${fmtNum(h.die_area_mm2, 0)} mm²` : "Area & capital proxy"}
+          {h?.die_area_mm2 != null ? `Die area: ${fmtNum(h.die_area_mm2, 0)} mm²` : ""}
         </div>
       </Card>
     </section>

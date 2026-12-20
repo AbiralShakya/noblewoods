@@ -42,8 +42,7 @@ export function LeftRail(p: Props) {
   return (
     <Card aria-label="Key assumptions">
       <CardHeader>
-        <CardTitle>Key Knobs</CardTitle>
-        <span className="text-xs text-ink-subtle">Ranked by impact</span>
+        <CardTitle>Knobs</CardTitle>
         <div className="flex-1" />
         {p.overrides.length > 0 && (
           <Button size="sm" variant="ghost" onClick={p.onClearOverrides}>
@@ -96,7 +95,7 @@ export function LeftRail(p: Props) {
 
         {sorted.length > 5 && !p.highlight && (
           <Button size="sm" variant="secondary" className="w-full" onClick={() => setShowAll((s) => !s)}>
-            {showAll ? "Show top 5 knobs" : `Show all ${sorted.length} knobs`}
+            {showAll ? "Less" : `All ${sorted.length}`}
           </Button>
         )}
       </CardBody>
@@ -192,16 +191,14 @@ function AssumptionRow({
       )}
     >
       <div className="flex flex-wrap items-center justify-between gap-1.5">
-        <span className="text-xs font-semibold text-ink">{a.label}</span>
+        <span className="text-xs font-semibold text-ink" title={a.path}>{a.label.includes(".") ? a.label.split(".").slice(-1)[0].replace(/_/g, " ") : a.label}</span>
         <div className="flex flex-wrap items-center gap-1">
-          <Badge tone={originTone}>{origin}</Badge>
-          {a.impact_label && <Badge tone="rust" className="font-mono">{a.impact_label}</Badge>}
+          {(origin === "inferred" || origin === "asserted") && <Badge tone={originTone}>{origin}</Badge>}
+          {a.impact_label && <Badge tone="rust" className="font-mono">{a.impact_label.replace(/\s*\(fixed plan\)/i, "").replace(/^[^:]+:\s*/, "")}</Badge>}
         </div>
       </div>
 
-      <div className="truncate font-mono text-[10.5px] text-ink-subtle" title={a.path}>{a.path}</div>
-
-      <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5">
         <div className="min-w-0 flex-1">{control}</div>
         {a.sweepable && (
           <Button

@@ -608,9 +608,6 @@ export function App() {
               {topLeg && <> — bound by <strong className="font-semibold text-ink">{topLeg.label}</strong> ({topLeg.share_pct.toFixed(1)}%)</>}
               {sweepRes?.crossover && <> · knee at <strong className="font-semibold text-rust">{String(sweepRes.crossover.at_value)}</strong></>}.
             </div>
-            <span className="rounded-full bg-rust-soft px-2.5 py-0.5 text-[11px] font-semibold tracking-wider text-rust uppercase">
-              Focus: {DOCK_ITEMS.find((d) => d.id === heroKey)?.label ?? heroKey}
-            </span>
           </div>
         )}
 
@@ -638,8 +635,7 @@ export function App() {
 
           {/* Interactive Widget Dock */}
           <nav className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface px-4 py-3 shadow-[0_1px_2px_rgba(31,26,23,0.04)]" aria-label="Workspace widgets">
-            <span className="mr-1 text-[11px] font-semibold tracking-wider text-ink-subtle uppercase">Widgets</span>
-            {DOCK_ITEMS.map((d) => {
+                        {DOCK_ITEMS.map((d) => {
               const isOn = activeWidgets.includes(d.id) || (d.id === "sweep" && ["sweep", "step", "energy", "roofline"].includes(heroWidget));
               const isHero = heroKey === d.id;
               return (
