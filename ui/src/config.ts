@@ -84,7 +84,7 @@ export function fmtNum(v: number | null | undefined, digits = 3): string {
   if (a >= 1000) return v.toLocaleString(undefined, { maximumFractionDigits: 0 });
   if (a >= 100 || Number.isInteger(v)) return v.toFixed(0);
   if (a >= 10) return v.toFixed(1);
-  if (a >= 0.01) return v.toPrecision(digits).replace(/\.?0+$/, "");
+  if (a >= 0.01) return v.toPrecision(Math.max(1, digits)).replace(/\.?0+$/, "");
   return v.toExponential(2);
 }
 

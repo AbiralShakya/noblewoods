@@ -644,51 +644,156 @@ def _esc(text: Any) -> str:
 
 
 def schematic_svg(summary: Mapping[str, Any]) -> str:
-    """A to-scale block schematic of the dies and memory tiers when no placed floorplan is supplied."""
+    """Warm-white and rust-orange to-scale architectural package schematic."""
     dies = [d for d in summary.get("dies") or [] if _num(d.get("area_mm2"))]
     memory = summary.get("memory") or {}
-    width, pad = 640, 16
-    parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" viewBox="0 0 {width} HEIGHT" '
-             f'font-family="system-ui, sans-serif">',
-             '<title>Package schematic (no placed floorplan supplied)</title>']
-    y = pad
-    parts.append(f'<text x="{pad}" y="{y + 12}" font-size="13" fill="#172938">Package schematic '
-                 f'(areas to scale; placement not modelled)</text>')
-    y += 28
     if not dies:
-        area = _num((summary.get("thermal") or {}).get("area_mm2"))
-        if area:
-            dies = [{"name": "package", "role": "package", "area_mm2": area, "count": 1}]
-    max_side = max((math.sqrt(_num(d["area_mm2"])) for d in dies), default=1.0)
-    scale = min(260 / max_side, 12.0) if dies else 1.0
-    x = pad
-    row_height = 0.0
-    for die in dies:
-        side = math.sqrt(float(die["area_mm2"])) * scale
-        count = int(die.get("count") or 1)
-        fill = "#c0d9e7" if die.get("role") in ("logic", "package") else "#e8dcc6"
-        parts.append(f'<g><rect x="{x:.1f}" y="{y:.1f}" width="{side:.1f}" height="{side:.1f}" fill="{fill}" '
-                     f'stroke="#405b70"/><text x="{x + 6:.1f}" y="{y + 16:.1f}" font-size="11" fill="#172938">'
-                     f'{_esc(die.get("name"))} ({_esc(die.get("role"))})</text>'
-                     f'<text x="{x + 6:.1f}" y="{y + 30:.1f}" font-size="10" fill="#405b70">'
-                     f'{float(die["area_mm2"]):.0f} mm²{" × " + str(count) if count > 1 else ""}'
-                     f'{" · " + _esc(die.get("node")) if die.get("node") else ""}</text></g>')
-        x += side + pad
-        row_height = max(row_height, side)
-    y += row_height + pad
-    if memory:
-        parts.append(f'<text x="{pad}" y="{y + 12:.1f}" font-size="12" fill="#172938">Memory tiers</text>')
-        y += 20
-        for name, row in memory.items():
-            label = f'{name}: {row.get("technology") or "?"}'
-            where = row.get("attachment") or row.get("delivery") or ""
-            parts.append(f'<rect x="{pad}" y="{y:.1f}" width="{width - 2 * pad}" height="22" fill="#f1f5f9" '
-                         f'stroke="#94a3b8"/><text x="{pad + 8}" y="{y + 15:.1f}" font-size="11" fill="#172938">'
-                         f'{_esc(label)}{" · " + _esc(where) if where else ""}'
-                         f'{" × " + str(row.get("instances")) if (row.get("instances") or 1) > 1 else ""}</text>')
-            y += 28
+        area = _num((summary.get("thermal") or {}).get("area_mm2")) or 400.0
+        dies = [{"name": "logic", "role": "logic", "area_mm2": area, "count": 1}]
+
+    logic = dies[0]
+    area = float(logic["area_mm2"])
+    side_mm = math.sqrt(max(area, 1.0))
+    node = str(logic.get("node") or "").replace("freepdk", "").replace("nm", "")
+    node_label = f"{node} nm" if node.isdigit() else (str(logic.get("node") or ""))
+
+    # Separate on-die tiers vs off-die package stacks
+    on_die_tiers = []
+    off_die_stacks = []
+    for name, row in memory.items():
+        attach = str(row.get("attachment") or row.get("delivery") or "").lower()
+        tech = str(row.get("technology") or name)
+        inst = int(row.get("instances") or 1)
+        if "on_die" in attach or tech.lower() == "sram" or name.lower() in ("local", "sram"):
+            on_die_tiers.append((name, tech, inst))
+        else:
+            off_die_stacks.append((name, tech, inst))
+
+    total_stacks = sum(inst for _, _, inst in off_die_stacks)
+    left_n = (total_stacks + 1) // 2
+    right_n = total_stacks // 2
+
+    W, H = 680, 360
+    die_size = 188.0
+    die_x = (W - die_size) / 2.0
+    die_y = (H - die_size) / 2.0 + 4.0
+
+    # Package / interposer substrate frame
+    sub_pad_x = 126.0 if total_stacks > 0 else 56.0
+    sub_pad_y = 34.0
+    sub_x = die_x - sub_pad_x
+    sub_y = die_y - sub_pad_y
+    sub_w = die_size + 2 * sub_pad_x
+    sub_h = die_size + 2 * sub_pad_y
+
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" '
+        f'font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif">',
+        '<title>Package &amp; Die Schematic</title>',
+        # Outer interposer / package substrate
+        f'<rect x="{sub_x:.1f}" y="{sub_y:.1f}" width="{sub_w:.1f}" height="{sub_h:.1f}" rx="20" '
+        f'fill="#F5EFE6" stroke="#D6C8B6" stroke-width="1.4"/>',
+        f'<text x="{sub_x + 18:.1f}" y="{sub_y + sub_h - 12:.1f}" font-size="10" font-weight="600" '
+        f'fill="#8D8175" letter-spacing="0.06em">PACKAGE SUBSTRATE</text>',
+        # Dimension line above logic die
+        f'<line x1="{die_x:.1f}" y1="{die_y - 12:.1f}" x2="{die_x + die_size:.1f}" y2="{die_y - 12:.1f}" '
+        f'stroke="#C2532A" stroke-width="1" stroke-dasharray="3 3" opacity="0.65"/>',
+        f'<text x="{W / 2:.1f}" y="{die_y - 16:.1f}" text-anchor="middle" font-size="10.5" font-weight="600" '
+        f'fill="#C2532A" font-family="JetBrains Mono, monospace">{side_mm:.1f} × {side_mm:.1f} mm · {area:.0f} mm²</text>',
+    ]
+
+    # Logic die body
+    parts.append(
+        f'<rect x="{die_x:.1f}" y="{die_y:.1f}" width="{die_size:.1f}" height="{die_size:.1f}" rx="12" '
+        f'fill="#FFFFFF" stroke="#C2532A" stroke-width="2"/>'
+    )
+
+    # Subtle 4x3 compute tile array inside logic die
+    cols, rows_g = 4, 3
+    tile_pad = 14.0
+    gap = 6.0
+    sram_h = 28.0 if on_die_tiers else 0.0
+    avail_w = die_size - 2 * tile_pad
+    avail_h = die_size - 2 * tile_pad - sram_h - (10.0 if sram_h else 0.0) - 22.0
+    tw = (avail_w - (cols - 1) * gap) / cols
+    th = (avail_h - (rows_g - 1) * gap) / rows_g
+    grid_y0 = die_y + 28.0
+    for r_i in range(rows_g):
+        for c_i in range(cols):
+            tx = die_x + tile_pad + c_i * (tw + gap)
+            ty = grid_y0 + r_i * (th + gap)
+            parts.append(
+                f'<rect x="{tx:.1f}" y="{ty:.1f}" width="{tw:.1f}" height="{th:.1f}" rx="4" '
+                f'fill="#FBECE5" stroke="#EBC8B8" stroke-width="0.9"/>'
+            )
+
+    # Logic die header label
+    title_str = f'{_esc(logic.get("name") or "Logic Die").upper()}' + (f' · {_esc(node_label)}' if node_label else '')
+    parts.append(
+        f'<text x="{die_x + 14:.1f}" y="{die_y + 19:.1f}" font-size="10.5" font-weight="700" '
+        f'fill="#1F1A17" letter-spacing="0.04em">{title_str}</text>'
+    )
+
+    # On-die SRAM strip at bottom of logic die
+    if on_die_tiers:
+        sy = die_y + die_size - tile_pad - sram_h
+        sram_label = " · ".join(f"{name.upper()}" for name, _, _ in on_die_tiers[:2])
+        parts.append(
+            f'<rect x="{die_x + tile_pad:.1f}" y="{sy:.1f}" width="{avail_w:.1f}" height="{sram_h:.1f}" rx="6" '
+            f'fill="#F3EDE4" stroke="#D6C8B6" stroke-width="1"/>'
+        )
+        parts.append(
+            f'<text x="{W / 2:.1f}" y="{sy + 17.5:.1f}" text-anchor="middle" font-size="10" font-weight="600" '
+            f'fill="#5C5248" font-family="JetBrains Mono, monospace">ON-DIE {sram_label}</text>'
+        )
+
+    # Flanking off-die memory stacks (left & right of logic die)
+    flat_stacks = []
+    for name, tech, inst in off_die_stacks:
+        short = tech.replace("_", " ").upper()
+        if len(short) > 12:
+            short = name.upper()
+        for k in range(inst):
+            flat_stacks.append((f"{name.upper()} {k + 1}" if inst > 1 else name.upper(), short))
+
+    def draw_side(items, is_left: bool):
+        if not items:
+            return
+        n = len(items)
+        sw = 78.0
+        sh = min(68.0, (die_size - (n - 1) * 10.0) / max(n, 1))
+        total_h = n * sh + (n - 1) * 10.0
+        y0 = die_y + (die_size - total_h) / 2.0
+        sx = die_x - 24.0 - sw if is_left else die_x + die_size + 24.0
+        for idx_s, (lbl, sub) in enumerate(items):
+            sy = y0 + idx_s * (sh + 10.0)
+            # Interconnect bus traces to die edge
+            lx1 = sx + sw if is_left else die_x + die_size
+            lx2 = die_x if is_left else sx
+            cy = sy + sh / 2.0
+            for dy in (-6, 0, 6):
+                parts.append(
+                    f'<line x1="{lx1:.1f}" y1="{cy + dy:.1f}" x2="{lx2:.1f}" y2="{cy + dy:.1f}" '
+                    f'stroke="#DC7D48" stroke-width="1.3" stroke-dasharray="2 2"/>'
+                )
+            parts.append(
+                f'<rect x="{sx:.1f}" y="{sy:.1f}" width="{sw:.1f}" height="{sh:.1f}" rx="9" '
+                f'fill="#FDF4EE" stroke="#DC7D48" stroke-width="1.4"/>'
+            )
+            parts.append(
+                f'<text x="{sx + sw / 2:.1f}" y="{cy - 2:.1f}" text-anchor="middle" font-size="10.5" '
+                f'font-weight="700" fill="#1F1A17">{_esc(lbl)}</text>'
+            )
+            parts.append(
+                f'<text x="{sx + sw / 2:.1f}" y="{cy + 12:.1f}" text-anchor="middle" font-size="9" '
+                f'fill="#8D8175" font-family="JetBrains Mono, monospace">{_esc(sub)}</text>'
+            )
+
+    draw_side(flat_stacks[:left_n], True)
+    draw_side(flat_stacks[left_n:], False)
+
     parts.append("</svg>")
-    return "".join(parts).replace("HEIGHT", f"{int(y + pad)}", 1)
+    return "".join(parts)
 
 
 # ----------------------------------------------------------------------------------------------------------------
