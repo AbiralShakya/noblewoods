@@ -328,7 +328,7 @@ function ParamRow({
             }
           >
             <Input className="font-mono text-xs" placeholder="Value" value={aVal} onChange={(e) => setAVal(e.target.value)} />
-            <Input className="text-xs" placeholder="Source citation" value={aSrc} onChange={(e) => setASrc(e.target.value)} />
+            <Input className="text-xs" placeholder="Source reference" value={aSrc} onChange={(e) => setASrc(e.target.value)} />
             <div className="flex justify-end gap-1.5">
               <Button size="sm" variant="ghost" onClick={() => setAssertOpen(false)}>Cancel</Button>
               <Button

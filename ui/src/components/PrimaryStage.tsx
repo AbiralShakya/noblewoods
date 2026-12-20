@@ -527,7 +527,7 @@ function ProvenanceView({ rows, onAssert }: { rows: EvaluateResponse["provenance
                     isEdit ? (
                       <div className="flex flex-wrap items-center gap-2">
                         <Input className="h-8 w-24 font-mono text-xs" value={val} onChange={(e) => setVal(e.target.value)} />
-                        <Input className="h-8 min-w-[160px] flex-1 text-xs" placeholder="Source citation" value={src} onChange={(e) => setSrc(e.target.value)} />
+                        <Input className="h-8 min-w-[160px] flex-1 text-xs" placeholder="Source reference" value={src} onChange={(e) => setSrc(e.target.value)} />
                         <Button size="sm" variant="primary" onClick={() => { onAssert(r.path, coerce(val, r.value), src || "user asserted"); setEditingRow(null); }}>
                           Save
                         </Button>
