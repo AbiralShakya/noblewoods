@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, Copy, Maximize2, Minus, Paperclip, Plus } from "lucide-react";
+import { ChevronDown, ChevronRight, Copy, Flame, Maximize2, Minus, Paperclip, Plus } from "lucide-react";
 import {
   Area,
   AreaChart,
@@ -18,7 +18,7 @@ import { coerce, fmtNum, formatValue } from "../config";
 import { copyText, sanitizeSvg } from "../util";
 import { Button, Card, Input, cn } from "./ui/primitives";
 
-export type StageTab = "sweep" | "bottleneck" | "energy" | "floorplan" | "memory" | "provenance" | "extraction" | "yaml";
+export type StageTab = "sweep" | "bottleneck" | "energy" | "thermal" | "floorplan" | "memory" | "provenance" | "extraction" | "yaml";
 type Metric = "tokens_per_s" | "energy_mj_per_token" | "power_w";
 
 const TONES = ["#C2532A", "#DC7D48", "#E9B38A", "#C9B9A6", "#E2D8CC"];
@@ -27,6 +27,7 @@ const TABS: Array<{ id: StageTab; label: string }> = [
   { id: "sweep", label: "Sweep" },
   { id: "bottleneck", label: "Bottleneck" },
   { id: "energy", label: "Energy" },
+  { id: "thermal", label: "Thermal" },
   { id: "floorplan", label: "Floorplan" },
   { id: "memory", label: "Memory" },
   { id: "provenance", label: "Sources" },
@@ -56,6 +57,10 @@ interface Props {
   onSavePreset: (name: string, kind: string, yaml: string) => Promise<void>;
   onTryHardware: (yaml: string, label: string) => void;
   hosted: boolean;
+  hotspotAvailable?: boolean;
+  verifying?: boolean;
+  verifyNote?: string | null;
+  onVerify?: () => void;
   toast: (msg: string) => void;
 }
 
@@ -123,6 +128,16 @@ export function PrimaryStage(p: Props) {
         )}
 
         {p.tab === "energy" && <EnergyView rows={p.result?.energy_breakdown ?? []} />}
+        {p.tab === "thermal" && (
+          <ThermalView
+            result={p.result}
+            hotspotAvailable={!!p.hotspotAvailable}
+            verifying={!!p.verifying}
+            verifyNote={p.verifyNote ?? null}
+            onVerify={p.onVerify}
+            toast={p.toast}
+          />
+        )}
         {p.tab === "floorplan" && <FloorplanView svg={p.result?.floorplan_svg ?? null} />}
         {p.tab === "memory" && <MemoryView rows={p.result?.memory_table ?? []} />}
         {p.tab === "provenance" && <ProvenanceView rows={p.result?.provenance ?? []} onAssert={p.onAssert} />}
@@ -320,6 +335,114 @@ function EnergyView({ rows }: { rows: EnergyRow[] }) {
     </div>
   );
 }
+
+
+function ThermalView({
+  result, hotspotAvailable, verifying, verifyNote, onVerify, toast,
+}: {
+  result: EvaluateResponse | null;
+  hotspotAvailable: boolean;
+  verifying: boolean;
+  verifyNote: string | null;
+  onVerify?: () => void;
+  toast: (m: string) => void;
+}) {
+  const h = result?.headline;
+  const raw = (result?.raw_summary ?? {}) as Record<string, unknown>;
+  const th = (raw.thermal ?? {}) as Record<string, unknown>;
+  const wPerMm2 = Number(th.w_per_mm2 ?? raw.power_density_w_mm2 ?? 0);
+  const maxWPerMm2 = Number(th.max_w_per_mm2 ?? 0.5);
+  const onDieW = raw.power_on_die_w != null ? Number(raw.power_on_die_w) : null;
+  const totalW = h?.power_w ?? null;
+  const area = h?.die_area_mm2 ?? (th.area_mm2 != null ? Number(th.area_mm2) : null);
+  const peakC = h?.peak_temp_c ?? (th.peak_temp_c != null ? Number(th.peak_temp_c) : null);
+  const pct = maxWPerMm2 > 0 ? Math.min((wPerMm2 / maxWPerMm2) * 100, 100) : 0;
+  const over = maxWPerMm2 > 0 && wPerMm2 > maxWPerMm2;
+  const dockerCmd = "docker build --target full -t vlsr:full . && docker run --rm -p 8000:8000 vlsr:full ui";
+
+  if (!result) return <div className="grid h-[260px] place-items-center text-sm text-ink-subtle">No thermal data yet.</div>;
+
+  return (
+    <div className="flex flex-col gap-6">
+      {/* Power Density Bar */}
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <span className="text-xs font-semibold text-ink">On-Die Power Density</span>
+          <span className={cn("font-mono text-xs font-semibold tabular-nums", over ? "text-bad" : "text-rust")}>
+            {fmtNum(wPerMm2, 3)} W/mm² / {fmtNum(maxWPerMm2, 2)} W/mm² limit ({fmtNum(pct, 1)}%)
+          </span>
+        </div>
+        <div className="h-2.5 w-full overflow-hidden rounded-full bg-canvas-subtle">
+          <div
+            className="h-full rounded-full transition-all"
+            style={{ width: `${Math.max(pct, 2)}%`, background: over ? "#B8382B" : "#C2532A" }}
+          />
+        </div>
+      </div>
+
+      {/* Key Thermal Metrics */}
+      <div className="grid grid-cols-2 gap-4 border-y border-canvas-subtle py-4 sm:grid-cols-4">
+        <div className="flex flex-col gap-0.5">
+          <span className="text-[11px] text-ink-subtle">Peak Junction</span>
+          <span className="font-mono text-lg font-bold text-ink tabular-nums">
+            {peakC != null ? `${fmtNum(peakC, 1)} °C` : "—"}
+          </span>
+        </div>
+        <div className="flex flex-col gap-0.5">
+          <span className="text-[11px] text-ink-subtle">On-Die Power</span>
+          <span className="font-mono text-lg font-bold text-ink tabular-nums">
+            {onDieW != null ? `${fmtNum(onDieW, 1)} W` : "—"}
+          </span>
+        </div>
+        <div className="flex flex-col gap-0.5">
+          <span className="text-[11px] text-ink-subtle">Package Power</span>
+          <span className="font-mono text-lg font-bold text-ink tabular-nums">
+            {totalW != null ? `${fmtNum(totalW, 1)} W` : "—"}
+          </span>
+        </div>
+        <div className="flex flex-col gap-0.5">
+          <span className="text-[11px] text-ink-subtle">Die Area</span>
+          <span className="font-mono text-lg font-bold text-ink tabular-nums">
+            {area != null ? `${fmtNum(area, 0)} mm²` : "—"}
+          </span>
+        </div>
+      </div>
+
+      {/* HotSpot 7.0 Junction Solver Action */}
+      <div className="flex flex-col gap-3 rounded-2xl bg-surface-soft p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="text-xs font-semibold text-ink">
+              {peakC != null ? "HotSpot 7.0 junction solve complete" : "HotSpot 7.0 junction solver"}
+            </div>
+            <div className="mt-0.5 text-xs text-ink-muted">
+              {verifyNote
+                ? verifyNote
+                : hotspotAvailable
+                  ? "Solves 3D steady-state die and HBM stack temperatures with temperature-dependent leakage."
+                  : "HotSpot is not installed in this Python environment. Fast power-density screening is active."}
+            </div>
+          </div>
+          {hotspotAvailable && onVerify && (
+            <Button size="sm" variant="primary" disabled={verifying} onClick={onVerify}>
+              <Flame className="h-3.5 w-3.5" /> {verifying ? "Solving…" : peakC != null ? "Re-run HotSpot" : "Run HotSpot"}
+            </Button>
+          )}
+        </div>
+
+        {!hotspotAvailable && (
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-surface px-3 py-2 font-mono text-[11px] text-ink-muted">
+            <span className="truncate">{dockerCmd}</span>
+            <button type="button" onClick={() => void copyText(dockerCmd).then(() => toast("Copied"))} className="shrink-0 font-sans text-xs font-medium text-rust hover:underline">
+              Copy
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 
 function FloorplanView({ svg }: { svg: string | null }) {
   const clean = useMemo(() => sanitizeSvg(svg ?? ""), [svg]);

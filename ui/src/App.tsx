@@ -516,7 +516,7 @@ export function App() {
               <MetricsStrip
                 h={result?.headline}
                 base={baseline?.result.headline ?? null}
-                onVerify={runVerify}
+                onVerify={() => { setStageTab("thermal"); if (health?.backends?.hotspot) void runVerify(); }}
                 verifying={!!verifying}
                 verifyNote={verifying?.message ?? verifyNote}
               />
@@ -539,6 +539,10 @@ export function App() {
                   onSavePreset={savePreset}
                   onTryHardware={tryHardware}
                   hosted={!!health?.hosted}
+                  hotspotAvailable={!!health?.backends?.hotspot}
+                  verifying={!!verifying}
+                  verifyNote={verifying?.message ?? verifyNote}
+                  onVerify={() => void runVerify()}
                   toast={toast}
                 />
 
