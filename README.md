@@ -66,8 +66,9 @@ Setup snippets for Claude Code, Codex and Cursor are in [docs/UI_AND_MCP.md](doc
 **With Docker**
 
 ```bash
-docker run --rm -p 8000:8000 ghcr.io/vlsr/vlsr ui        # workbench with full thermal verification (HotSpot)
-docker run --rm -v "$PWD:/work" -w /work ghcr.io/vlsr/vlsr design my_chip.yaml
+docker build --target full -t vlsr:full .
+docker run --rm -p 8000:8000 vlsr:full ui                  # workbench with full thermal verification (HotSpot)
+docker run --rm -v "$PWD:/work" -w /work vlsr:full design my_chip.yaml
 ```
 
 **From Python**

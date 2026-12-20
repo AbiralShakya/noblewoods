@@ -18,7 +18,8 @@ vlsr ui                          # http://localhost:8000; --port, --host and --n
 or, with nothing installed but Docker:
 
 ```bash
-docker run --rm -p 8000:8000 ghcr.io/vlsr/vlsr ui
+docker build --target full -t vlsr:full .
+docker run --rm -p 8000:8000 vlsr:full ui
 ```
 
 ### Asking a question
@@ -88,7 +89,7 @@ later design. Saving presets is turned off on the hosted demo.
 
 The quick evaluation screens power density. **Verify** runs the full HotSpot thermal solve on the design's
 floorplan and streams its progress; the result replaces the screen with a junction temperature and
-temperature-adjusted leakage. HotSpot is included in the `ghcr.io/vlsr/vlsr` image. A pip install without it, and
+temperature-adjusted leakage. HotSpot is included in the `vlsr:full` image built with `docker build --target full -t vlsr:full .`. A pip install without it, and
 the hosted demo, show the screen and say that thermal is unchecked.
 
 ### Zero-key mode and bring-your-own key
@@ -124,7 +125,7 @@ workbench.
 ```bash
 claude mcp add vlsr -- vlsr mcp
 # or, from the container:
-claude mcp add vlsr -- docker run --rm -i ghcr.io/vlsr/vlsr mcp
+claude mcp add vlsr -- docker run --rm -i vlsr:full mcp
 ```
 
 ### Codex
@@ -154,7 +155,7 @@ In `.cursor/mcp.json` (one project) or `~/.cursor/mcp.json` (every project):
 
 Any other MCP client takes the same command and arguments. If `vlsr` is installed in a virtual environment, give
 the full path to its `vlsr` executable, or use the Docker form (`docker` with arguments
-`["run", "--rm", "-i", "ghcr.io/vlsr/vlsr", "mcp"]`).
+`["run", "--rm", "-i", "vlsr:full", "mcp"]`).
 
 ## Hosted demo and Docker
 

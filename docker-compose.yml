@@ -10,7 +10,7 @@ services:
     build:
       context: .
       target: full
-    image: ghcr.io/vlsr/vlsr:latest
+    image: vlsr:full
     ports:
       - "8000:8000"
     environment:
@@ -26,7 +26,7 @@ services:
     build:
       context: .
       target: hosted
-    image: ghcr.io/vlsr/vlsr:hosted
+    image: vlsr:hosted
     ports:
       - "8001:8000"
     restart: unless-stopped

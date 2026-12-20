@@ -39,7 +39,7 @@ from noblewoods.ui_compiler import compile_prompt, llm_configured, llm_json, pro
 from noblewoods.ui_extract import ExtractError, extract, merge_llm_values
 
 STATIC_DIR = Path(__file__).resolve().parent / "ui_static"
-DOCKER_COMMAND = "docker run -p 8000:8000 ghcr.io/vlsr/vlsr ui"
+DOCKER_COMMAND = "docker build --target full -t vlsr:full . && docker run --rm -p 8000:8000 vlsr:full ui"
 CLI_NAME = "vlsr"
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 

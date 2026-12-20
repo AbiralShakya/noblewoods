@@ -13,7 +13,9 @@ if [ "$1" = "ui" ]; then
   exec vlsr ui "$@"
 fi
 case "$1" in
-  -*) exec vlsr "$@" ;;
+  -*|design|run|mcp|doctor|pareto|calibrate)
+    exec vlsr "$@"
+    ;;
 esac
 if command -v "$1" >/dev/null 2>&1; then
   exec "$@"
