@@ -75,3 +75,10 @@ export const Wordmark = () => (
     <path d="M9 3.5v3M13 3.5v3M9 15.5v3M13 15.5v3M3.5 9h3M3.5 13h3M15.5 9h3M15.5 13h3" stroke="var(--text-3)" strokeWidth="1.2" strokeLinecap="round" />
   </svg>
 );
+
+export const IconDie = ({ size = 16, ...p }: P) => (
+  <svg {...base(size)} {...p}><rect x="3" y="3" width="10" height="10" rx="2" /><rect x="6" y="6" width="4" height="4" rx="0.7" fill="currentColor" stroke="none" /></svg>
+);
+export const IconClose = IconX;
+export const IconClip = IconPaperclip;
+export const IconShare = IconLink;

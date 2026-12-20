@@ -1,71 +1,66 @@
-import { useEffect, useRef, useState } from "react";
-import { IconPaperclip, IconX } from "../icons";
+import { useState } from "react";
+import { IconClose } from "../icons";
 
-export function AttachModal({
-  onClose, onSubmit, busy, error,
-}: {
+interface Props {
   onClose: () => void;
-  onSubmit: (args: { file: File | null; text: string; kind: string }) => void;
+  onSubmit: (args: { file: File | null; text: string; kind: string }) => void | Promise<void>;
   busy: boolean;
   error: string | null;
-}) {
-  const [mode, setMode] = useState<"file" | "paste">("file");
+}
+
+export function AttachModal({ onClose, onSubmit, busy, error }: Props) {
   const [file, setFile] = useState<File | null>(null);
   const [text, setText] = useState("");
-  const [kind, setKind] = useState("auto");
-  const [over, setOver] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === "Escape" && !busy && onClose();
-    document.addEventListener("keydown", k);
-    return () => document.removeEventListener("keydown", k);
-  }, [onClose, busy]);
-  const ready = mode === "file" ? !!file : text.trim().length > 0;
+  const [kind, setKind] = useState<"auto" | "hardware" | "kernel">("auto");
+
   return (
-    <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
-      <div className="modal" role="dialog" aria-label="Attach spec or kernel">
-        <div className="modal-head">
-          <span>Attach spec or kernel</span>
-          <button className="icon-btn" onClick={onClose} disabled={busy}><IconX /></button>
-        </div>
-        <div className="modal-body">
-          <div className="muted" style={{ fontSize: 12.5 }}>
-            Extract a hardware description from a datasheet or paper, or a workload from kernel source. Every value comes back with
-            the line it was read from, and anything the document doesn't state is listed as a gap with its default.
-          </div>
-          <div className="tabs">
-            <button className={`tab ${mode === "file" ? "active" : ""}`} onClick={() => setMode("file")}>Upload file</button>
-            <button className={`tab ${mode === "paste" ? "active" : ""}`} onClick={() => setMode("paste")}>Paste text</button>
-          </div>
-          {mode === "file" ? (
-            <div
-              className={`dropzone ${over ? "over" : ""}`}
-              onClick={() => input.current?.click()}
-              onDragOver={(e) => { e.preventDefault(); setOver(true); }}
-              onDragLeave={() => setOver(false)}
-              onDrop={(e) => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files?.[0]; if (f) setFile(f); }}
-            >
-              <IconPaperclip size={18} />
-              <div style={{ marginTop: 6 }}>{file ? <span className="mono">{file.name} · {(file.size / 1024).toFixed(0)} KB</span> : "Drop a PDF, Markdown, text, or source file — or click to browse"}</div>
-              <input ref={input} type="file" hidden accept=".pdf,.md,.txt,.html,.htm,.py,.cu,.cuh,.c,.cc,.cpp,.h,.hpp,.json,.yaml,.yml,.v,.sv" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+    <div className="modal-backdrop" onMouseDown={onClose}>
+      <div className="modal" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-label="Attach specification or kernel">
+        <div className="row" style={{ justifyContent: "space-between" }}>
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 16 }}>Attach chip spec or kernel</div>
+            <div className="faint" style={{ fontSize: 12.5 }}>
+              PDF datasheet, Markdown spec, Triton/CUDA/PyTorch code, or Hugging Face config.json
             </div>
-          ) : (
-            <textarea className="input" rows={12} placeholder="Paste a datasheet excerpt, spec table, or kernel source…" value={text} onChange={(e) => setText(e.target.value)} />
-          )}
-          <label className="field" style={{ maxWidth: 240 }}>
-            Interpret as
-            <select className="select" value={kind} onChange={(e) => setKind(e.target.value)}>
-              <option value="auto">Auto-detect</option>
-              <option value="hardware">Hardware spec</option>
-              <option value="kernel">Kernel / workload</option>
-            </select>
-          </label>
-          {error && <div className="banner bad"><div>{error}</div></div>}
+          </div>
+          <button type="button" className="icon-btn" onClick={onClose}><IconClose /></button>
         </div>
-        <div className="modal-foot">
-          <button className="btn ghost" onClick={onClose} disabled={busy}>Cancel</button>
-          <button className="btn primary" disabled={!ready || busy} onClick={() => onSubmit({ file: mode === "file" ? file : null, text: mode === "paste" ? text : "", kind })}>
-            {busy ? "Extracting…" : "Extract"}
+
+        <div className="seg-ctrl">
+          {(["auto", "hardware", "kernel"] as const).map((k) => (
+            <button key={k} type="button" className={kind === k ? "on" : ""} onClick={() => setKind(k)}>
+              {k === "auto" ? "Auto-detect" : k === "hardware" ? "Chip spec" : "Kernel / Model"}
+            </button>
+          ))}
+        </div>
+
+        <input
+          type="file"
+          className="input"
+          style={{ paddingTop: 6 }}
+          accept=".pdf,.md,.txt,.json,.yaml,.yml,.py,.cu,.cuh"
+          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+        />
+
+        <textarea
+          className="yaml-box"
+          style={{ minHeight: 140 }}
+          placeholder="Or paste datasheet excerpts, kernel code, or model config JSON here…"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+        />
+
+        {error && <div className="banner bad">{error}</div>}
+
+        <div className="row" style={{ justifyContent: "flex-end" }}>
+          <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
+          <button
+            type="button"
+            className="btn primary"
+            disabled={busy || (!file && !text.trim())}
+            onClick={() => onSubmit({ file, text, kind })}
+          >
+            {busy ? "Extracting…" : "Extract & Review"}
           </button>
         </div>
       </div>

@@ -1,14 +1,12 @@
-import { useCallback, useState } from "react";
-import type { Health, Settings, StarterScene } from "../types";
-import { useDismiss } from "../util";
-import {
-  IconKey, IconLink, IconMoon, IconPaperclip, IconPin, IconReturn, IconSun, IconTerminal, Wordmark,
-} from "../icons";
+import { useState, type RefObject } from "react";
+import type { Health, PresetsResponse, StarterScene, Settings } from "../types";
+import { IconClip, IconCopy, IconDie, IconKey, IconPin, IconShare } from "../icons";
+import { Popover } from "./Popover";
 
 interface Props {
   health: Health | null;
   prompt: string;
-  setPrompt: (s: string) => void;
+  setPrompt: (v: string) => void;
   onSubmit: () => void;
   compiling: boolean;
   busy: boolean;
@@ -19,33 +17,119 @@ interface Props {
   onCopyCli: () => void;
   settings: Settings;
   setSettings: (s: Settings) => void;
-  promptRef: React.RefObject<HTMLInputElement>;
+  promptRef: RefObject<HTMLInputElement>;
 }
 
-const PROVIDERS = [
-  { id: "auto", label: "Auto (server default)" },
-  { id: "anthropic", label: "Anthropic" },
-  { id: "openai", label: "OpenAI" },
-  { id: "gemini", label: "Google Gemini" },
-  { id: "none", label: "None (rule-based only)" },
-];
-
 export function TopBar(p: Props) {
-  const [open, setOpen] = useState(false);
-  const close = useCallback(() => setOpen(false), []);
-  const ref = useDismiss(open, close);
-  const s = p.settings;
-  const backends = Object.entries(p.health?.backends ?? {});
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
   return (
     <header className="topbar">
-      <div className="wordmark">
-        <Wordmark />
-        <span>VLSR</span>
-        <span className="badge">{p.health?.version ? `v${p.health.version}` : "workbench"}</span>
+      <div className="topbar-inner">
+        <div className="brand">
+          <span className="brand-mark"><IconDie /></span>
+          <span>VLSR</span>
+          {p.health?.version && <span className="brand-ver">v{p.health.version}</span>}
+          {p.health?.hosted && <span className="pill">demo</span>}
+        </div>
+
+        <span className="spacer" />
+
+        <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+          <button className="btn sm" onClick={p.onAttach}>
+            <IconClip /> Attach Spec
+          </button>
+          <button className={`btn sm ${p.pinned ? "active" : ""}`} onClick={p.onPin}>
+            <IconPin /> {p.pinned ? "Baseline Pinned" : "Pin Baseline"}
+          </button>
+          <button className="btn sm" onClick={p.onShare}>
+            <IconShare /> Share
+          </button>
+          <button className="btn sm" onClick={p.onCopyCli}>
+            <IconCopy /> Copy CLI
+          </button>
+          <div style={{ position: "relative" }}>
+            <button
+              className={`icon-btn ${p.settings.apiKey ? "on" : ""}`}
+              title="Model & API key settings"
+              onClick={() => setSettingsOpen((o) => !o)}
+            >
+              <IconKey />
+            </button>
+            {settingsOpen && (
+              <Popover onClose={() => setSettingsOpen(false)} title="Prompt compiler settings">
+                <div className="faint" style={{ fontSize: 12 }}>
+                  Works with zero API key for presets, sweeps, and standard edits. Add a key for free-form prompts (stored in browser only).
+                </div>
+                <label className="col" style={{ gap: 4 }}>
+                  <span className="kpi-label">Provider</span>
+                  <select
+                    className="select"
+                    value={p.settings.provider}
+                    onChange={(e) => p.setSettings({ ...p.settings, provider: e.target.value as Settings["provider"] })}
+                  >
+                    <option value="auto">Auto (rules + optional key)</option>
+                    <option value="anthropic">Anthropic</option>
+                    <option value="openai">OpenAI</option>
+                    <option value="google">Google Gemini</option>
+                  </select>
+                </label>
+                <label className="col" style={{ gap: 4 }}>
+                  <span className="kpi-label">API key</span>
+                  <input
+                    className="input mono"
+                    type="password"
+                    placeholder="sk-... (optional)"
+                    value={p.settings.apiKey}
+                    onChange={(e) => p.setSettings({ ...p.settings, apiKey: e.target.value })}
+                  />
+                </label>
+                <label className="col" style={{ gap: 4 }}>
+                  <span className="kpi-label">Model override</span>
+                  <input
+                    className="input mono"
+                    placeholder="default"
+                    value={p.settings.model}
+                    onChange={(e) => p.setSettings({ ...p.settings, model: e.target.value })}
+                  />
+                </label>
+              </Popover>
+            )}
+          </div>
+        </div>
       </div>
+    </header>
+  );
+}
+
+interface HeroProps {
+  prompt: string;
+  setPrompt: (v: string) => void;
+  onSubmit: () => void;
+  compiling: boolean;
+  busy: boolean;
+  promptRef: RefObject<HTMLInputElement>;
+  presets: PresetsResponse | null;
+  baseHardware: string;
+  baseModel: string;
+  onBaseHardware: (id: string) => void;
+  onBaseModel: (id: string) => void;
+  scenes: StarterScene[];
+  activeScene: string | null;
+  onScene: (s: StarterScene) => void;
+}
+
+export function HeroCard(p: HeroProps) {
+  const hwList = p.presets?.hardware_presets ?? [];
+  const localHw = (p.presets?.local_presets ?? []).filter((x) => x.kind === "hardware");
+  const knownHw = hwList.some((x) => x.id === p.baseHardware) || localHw.some((x) => x.id === p.baseHardware || `local:${x.id}` === p.baseHardware);
+  const models = p.presets?.models ?? [];
+  const matchedModel = models.find((m) => m.id === p.baseModel || m.path === p.baseModel);
+
+  return (
+    <section className="hero-card">
       <form
-        className="prompt"
-        style={{ position: "relative" }}
+        className="prompt-form"
         onSubmit={(e) => {
           e.preventDefault();
           p.onSubmit();
@@ -53,106 +137,58 @@ export function TopBar(p: Props) {
       >
         <input
           ref={p.promptRef}
+          className="prompt-input"
+          aria-label="Design prompt"
+          placeholder="Ask VLSR — e.g. Compare HBM3 vs direct-bonded DRAM for Qwen3-8B decode across batch 1 to 64"
           value={p.prompt}
           onChange={(e) => p.setPrompt(e.target.value)}
-          placeholder="Describe a chip and workload — e.g. Qwen3-8B decode on a 45 nm SRAM mesh at batch 16"
-          aria-label="Design prompt"
-          spellCheck={false}
         />
-        {p.compiling ? <span className="faint" style={{ fontSize: 11.5, marginRight: 6 }}>compiling…</span> : <span className="kbd" style={{ marginRight: 6 }}>/</span>}
-        <button className="icon-btn" type="submit" title="Run prompt (Enter)" disabled={!p.prompt.trim() || p.compiling}>
-          <IconReturn />
+        <button className="btn primary" type="submit" disabled={p.compiling}>
+          {p.compiling ? "Compiling…" : p.busy ? "Evaluating…" : "Run"}
         </button>
-        {(p.busy || p.compiling) && <div className="loading-bar" />}
       </form>
-      <button className="btn" onClick={p.onAttach} title="Extract a hardware spec or kernel from a document">
-        <IconPaperclip /> Attach Spec/Kernel
-      </button>
-      <div className="spacer" />
-      <button className={`btn ${p.pinned ? "on" : ""}`} onClick={p.onPin} title="Pin the current design as baseline A; later changes show as B with deltas">
-        <IconPin /> {p.pinned ? "Baseline A pinned" : "Pin Baseline"}
-      </button>
-      <button className="btn" onClick={p.onShare} title="Copy a link that restores this exact design">
-        <IconLink /> Share
-      </button>
-      <button className="btn" onClick={p.onCopyCli} title="Copy the equivalent command-line run">
-        <IconTerminal /> Copy CLI
-      </button>
-      <button
-        className="icon-btn"
-        title={s.theme === "dark" ? "Light theme" : "Dark theme"}
-        onClick={() => p.setSettings({ ...s, theme: s.theme === "dark" ? "light" : "dark" })}
-      >
-        {s.theme === "dark" ? <IconSun /> : <IconMoon />}
-      </button>
-      <div style={{ position: "relative" }}>
-        <button className={`icon-btn ${s.apiKey ? "on" : ""}`} title="Settings and API key" onClick={() => setOpen((o) => !o)}>
-          <IconKey />
-        </button>
-        {open && (
-          <div className="pop" ref={ref} style={{ right: 0, top: 32, width: 320 }}>
-            <h4>Prompt compiler</h4>
-            <div className="col">
-              <label className="field">
-                Provider
-                <select className="select" value={s.provider} onChange={(e) => p.setSettings({ ...s, provider: e.target.value })}>
-                  {PROVIDERS.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
-                </select>
-              </label>
-              <label className="field">
-                API key
-                <input
-                  className="input mono"
-                  type="password"
-                  value={s.apiKey}
-                  placeholder="optional"
-                  autoComplete="off"
-                  onChange={(e) => p.setSettings({ ...s, apiKey: e.target.value })}
-                />
-              </label>
-              <label className="field">
-                Model
-                <input className="input mono" value={s.model} placeholder="provider default" onChange={(e) => p.setSettings({ ...s, model: e.target.value })} />
-              </label>
-              <div className="faint" style={{ fontSize: 11.5 }}>
-                The key stays in this browser's local storage and is sent only with prompt and extraction requests.
-                Everything works without one: prompts fall back to the built-in rule-based compiler.
-                {p.health?.llm_configured && " The server also has a model configured."}
-              </div>
-              {backends.length > 0 && (
-                <div>
-                  <div className="section-title" style={{ marginTop: 6, marginBottom: 6 }}>Backends</div>
-                  <div className="chips">
-                    {backends.map(([k, v]) => (
-                      <span key={k} className="pill neutral" style={{ gap: 5 }}>
-                        <span className="status-dot" style={{ background: v ? "var(--good)" : "var(--text-3)" }} />
-                        {k}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-              {s.apiKey && (
-                <button className="btn sm" onClick={() => p.setSettings({ ...s, apiKey: "" })}>Forget key</button>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
-    </header>
-  );
-}
 
-export function StarterChips({ scenes, active, onScene }: { scenes: StarterScene[]; active: string | null; onScene: (s: StarterScene) => void }) {
-  if (!scenes.length) return null;
-  return (
-    <div className="starter">
-      <span className="k">Try</span>
-      {scenes.slice(0, 4).map((s) => (
-        <button key={s.id} className={`chip ${active === s.id ? "active" : ""}`} onClick={() => onScene(s)} title={s.description || s.prompt}>
-          {s.title}
-        </button>
-      ))}
-    </div>
+      <div className="hero-controls">
+        <div className="selector-pill">
+          <label htmlFor="hw-select">Hardware</label>
+          <select id="hw-select" value={knownHw ? p.baseHardware : "__custom"} onChange={(e) => p.onBaseHardware(e.target.value)}>
+            {!knownHw && <option value="__custom">Custom ({p.baseHardware || "inline"})</option>}
+            {hwList.map((h) => (
+              <option key={h.id} value={h.id}>{h.name}</option>
+            ))}
+            {localHw.map((h) => (
+              <option key={h.id} value={`local:${h.id}`}>{h.name} (local)</option>
+            ))}
+          </select>
+        </div>
+
+        <div className="selector-pill">
+          <label htmlFor="model-select">Model</label>
+          <select id="model-select" value={matchedModel ? matchedModel.id : "__custom"} onChange={(e) => p.onBaseModel(e.target.value)}>
+            {!matchedModel && <option value="__custom">{p.baseModel || "Custom"}</option>}
+            {models.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}{m.params_b ? ` · ${m.params_b}B` : ""}{m.is_moe ? " MoE" : ""}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <span className="spacer" />
+
+        <div className="starters">
+          {p.scenes.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              className={`starter-chip ${p.activeScene === s.id ? "active" : ""}`}
+              onClick={() => p.onScene(s)}
+            >
+              {s.title}
+            </button>
+          ))}
+        </div>
+      </div>
+    </section>
   );
 }

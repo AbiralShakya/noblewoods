@@ -8,7 +8,7 @@ import type {
 import type { Override } from "./config";
 import { applyOverrides, decodeShare, encodeShare, readPath, setPath } from "./config";
 import { copyText, useLocalStorage } from "./util";
-import { StarterChips, TopBar } from "./components/TopBar";
+import { HeroCard, TopBar } from "./components/TopBar";
 import { LeftRail } from "./components/LeftRail";
 import { KpiStrip } from "./components/Kpis";
 import { BindingChain } from "./components/BindingChain";
@@ -20,7 +20,7 @@ import { AttachModal } from "./components/AttachModal";
 interface Baseline { yaml: string; result: EvaluateResponse }
 type SweepSpec = { param: string; values: Array<number | string> } | null;
 
-const DEFAULT_SETTINGS: Settings = { provider: "auto", apiKey: "", model: "", theme: "dark" };
+const DEFAULT_SETTINGS: Settings = { provider: "auto", apiKey: "", model: "", theme: "light" };
 
 function sweepValuesFor(a: Assumption): Array<number | string> {
   if (a.options?.length) return a.options.filter((o): o is number | string => typeof o !== "boolean");
@@ -403,104 +403,132 @@ export function App() {
         setSettings={setSettings}
         promptRef={promptRef}
       />
-      <div className="main">
-        <LeftRail
+
+      <main className="shell">
+        <HeroCard
+          prompt={prompt}
+          setPrompt={setPrompt}
+          onSubmit={() => void runPrompt()}
+          compiling={compiling}
+          busy={busy}
+          promptRef={promptRef}
           presets={presets}
           baseHardware={baseHw}
           baseModel={baseModel}
           onBaseHardware={onBaseHardware}
           onBaseModel={onBaseModel}
-          overrides={overrides}
-          onRemoveOverride={removeOverride}
-          onClearOverrides={() => setOverrides([])}
-          assumptions={result?.assumptions_card ?? []}
-          provenance={result?.provenance ?? []}
-          fieldOrigins={fieldOrigins}
-          highlight={highlight}
-          onEdit={(path, v) => setOverride(path, v, "clicked")}
-          onSweep={(a) => {
-            const values = sweepValuesFor(a);
-            if (!values.length) { toast(`No sweep range for ${a.label}`); return; }
-            setSweepSpec({ param: a.path, values });
-            setChartView("sweep");
-          }}
-          onAssert={(path, v, src) => { setOverride(path, v, "asserted", src); toast(`Asserted ${path}`); }}
-          sweepParam={sweepSpec?.param ?? null}
+          scenes={presets?.starter_scenes ?? []}
+          activeScene={activeScene}
+          onScene={loadScene}
         />
-        <main className="canvas">
-          <StarterChips scenes={presets?.starter_scenes ?? []} active={activeScene} onScene={loadScene} />
-          {bootError && <ErrorBanner message={bootError} onRetry={() => window.location.reload()} />}
-          {compileInfo?.explanation && (
-            <div className="explain">
-              {compileInfo.used_llm ? "Compiled with a language model: " : "Compiled: "}
-              {compileInfo.explanation}
-              {(compileInfo.inferred_fields?.length ?? 0) > 0 && (
-                <> · <span className="pill inferred">inferred</span> <span className="mono faint">{compileInfo.inferred_fields!.join(", ")}</span></>
-              )}
-            </div>
-          )}
-          <BranchStrip alts={branches} onSwitch={switchBranch} />
-          {result && result.feasible === false && (
-            <RefusalBanner reason={result.refusal_reason ?? "This configuration can't be built as specified."} fixes={result.feasibility_fixes ?? []} onFix={applyFix} />
-          )}
-          <UnmodeledBanner items={unmodeled} onFix={applyFix} />
-          {evalError && <ErrorBanner message={evalError} onRetry={() => setEvalNonce((n) => n + 1)} />}
-          <div style={{ opacity: evaluating && result ? 0.7 : 1, transition: "opacity .15s" }} className="col">
-            <KpiStrip
-              h={result?.headline}
-              base={baseline?.result.headline ?? null}
-              onVerify={runVerify}
-              verifying={verifying}
-              verifyNote={verifyNote}
-              hotspotAvailable={health?.backends?.hotspot}
-            />
-            <BindingChain
-              chain={result?.binding_chain ?? []}
-              selected={segment}
-              onSelect={setSegment}
-              assumptionPaths={assumptionPaths}
-              readValue={(p) => readPath(result?.resolved_yaml || effectiveYaml, p)}
-              onSetKnob={(p, v) => setOverride(p, v, "clicked")}
-              onFocusAssumption={focusAssumption}
-            />
-            <ChartPanel
-              view={chartView}
-              setView={setChartView}
-              result={result}
-              baseline={baseline?.result ?? null}
-              sweep={sweepRes}
-              sweepLoading={sweepLoading}
-              sweepError={sweepError}
-              sweepParam={sweepSpec?.param ?? null}
-              onClearSweep={() => { setSweepSpec(null); setSweepRes(null); setChartView("step"); }}
-              onSelectSegment={(id) => setSegment((s) => (s === id ? null : id))}
-            />
-            {result && (
-              <div className="faint mono" style={{ fontSize: 11 }}>
-                {result.elapsed_ms != null && `evaluated in ${result.elapsed_ms} ms`}
-                {result.cache_key && ` · ${result.cache_key.slice(0, 12)}`}
-              </div>
+
+        {bootError && <ErrorBanner message={bootError} onRetry={() => window.location.reload()} />}
+        {compileInfo?.explanation && (
+          <div className="explain-bar">
+            <strong>{compileInfo.used_llm ? "Compiled via model:" : "Compiled:"}</strong> {compileInfo.explanation}
+            {(compileInfo.inferred_fields?.length ?? 0) > 0 && (
+              <> · <span className="pill inferred">inferred</span> <span className="mono faint">{compileInfo.inferred_fields!.join(", ")}</span></>
             )}
           </div>
-        </main>
-        <Drawer
-          open={drawerOpen}
-          setOpen={setDrawerOpen}
-          tab={drawerTab}
-          setTab={setDrawerTab}
-          result={result}
-          effectiveYaml={effectiveYaml}
-          overrides={overrides}
-          onAssert={(path, v, src) => setOverride(path, v, "asserted", src)}
-          onApplyYaml={(y) => { setBaseYaml(y); setOverrides([]); toast("Config applied"); }}
-          extraction={extraction}
-          onAttach={() => setAttachOpen(true)}
-          onSavePreset={savePreset}
-          onTryHardware={tryHardware}
-          hosted={!!health?.hosted}
-          toast={toast}
-        />
-      </div>
+        )}
+        <BranchStrip alts={branches} onSwitch={switchBranch} />
+        {result && result.feasible === false && (
+          <RefusalBanner
+            reason={result.refusal_reason ?? "This configuration cannot be built as specified."}
+            fixes={result.feasibility_fixes ?? []}
+            onFix={applyFix}
+          />
+        )}
+        <UnmodeledBanner items={unmodeled} onFix={applyFix} />
+        {evalError && <ErrorBanner message={evalError} onRetry={() => setEvalNonce((n) => n + 1)} />}
+
+        <div className="col" style={{ opacity: evaluating && result ? 0.72 : 1, transition: "opacity .18s" }}>
+          <KpiStrip
+            h={result?.headline}
+            base={baseline?.result.headline ?? null}
+            onVerify={runVerify}
+            verifying={!!verifying}
+            verifyNote={verifying?.message ?? verifyNote}
+            hotspotAvailable={health?.backends?.hotspot}
+          />
+
+          <div className="work-grid">
+            <div className="col">
+              <BindingChain
+                chain={result?.binding_chain ?? []}
+                selected={segment}
+                onSelect={setSegment}
+                assumptionPaths={assumptionPaths}
+                readValue={(path) => readPath(result?.resolved_yaml || effectiveYaml, path)}
+                onSetKnob={(path, v) => setOverride(path, v, "clicked")}
+                onFocusAssumption={focusAssumption}
+              />
+              <ChartPanel
+                view={chartView}
+                setView={setChartView}
+                result={result}
+                baseline={baseline?.result ?? null}
+                sweep={sweepRes}
+                sweepLoading={sweepLoading}
+                sweepError={sweepError}
+                sweepParam={sweepSpec?.param ?? null}
+                onClearSweep={() => { setSweepSpec(null); setSweepRes(null); setChartView("step"); }}
+                onSelectSegment={(id) => setSegment((cur) => (cur === id ? null : id))}
+              />
+            </div>
+
+            <LeftRail
+              presets={presets}
+              baseHardware={baseHw}
+              baseModel={baseModel}
+              onBaseHardware={onBaseHardware}
+              onBaseModel={onBaseModel}
+              overrides={overrides}
+              onRemoveOverride={removeOverride}
+              onClearOverrides={() => setOverrides([])}
+              assumptions={result?.assumptions_card ?? []}
+              provenance={result?.provenance ?? []}
+              fieldOrigins={fieldOrigins}
+              highlight={highlight}
+              onEdit={(path, v) => setOverride(path, v, "clicked")}
+              onSweep={(a) => {
+                const values = sweepValuesFor(a);
+                if (!values.length) { toast(`No sweep range for ${a.label}`); return; }
+                setSweepSpec({ param: a.path, values });
+                setChartView("sweep");
+              }}
+              onAssert={(path, v, src) => { setOverride(path, v, "asserted", src); toast(`Asserted ${path}`); }}
+              sweepParam={sweepSpec?.param ?? null}
+            />
+          </div>
+
+          <Drawer
+            open={drawerOpen}
+            setOpen={setDrawerOpen}
+            tab={drawerTab}
+            setTab={setDrawerTab}
+            result={result}
+            effectiveYaml={effectiveYaml}
+            overrides={overrides}
+            onAssert={(path, v, src) => setOverride(path, v, "asserted", src)}
+            onApplyYaml={(y) => { setBaseYaml(y); setOverrides([]); toast("Config applied"); }}
+            extraction={extraction}
+            onAttach={() => setAttachOpen(true)}
+            onSavePreset={savePreset}
+            onTryHardware={tryHardware}
+            hosted={!!health?.hosted}
+            toast={toast}
+          />
+
+          {result && (
+            <div className="faint mono" style={{ fontSize: 11.5, textAlign: "right" }}>
+              {result.elapsed_ms != null && `Evaluated in ${result.elapsed_ms} ms`}
+              {result.cache_key && ` · ${result.cache_key.slice(0, 12)}`}
+            </div>
+          )}
+        </div>
+      </main>
+
       {attachOpen && <AttachModal onClose={() => setAttachOpen(false)} onSubmit={doExtract} busy={extracting} error={extractError} />}
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
     </div>

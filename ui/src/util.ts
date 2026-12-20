@@ -1,66 +1,63 @@
 import { useEffect, useRef, useState } from "react";
+import type { Category } from "./types";
 
-export function useLocalStorage<T>(key: string, initial: T): [T, (v: T) => void] {
-  const [val, setVal] = useState<T>(() => {
-    try {
-      const raw = localStorage.getItem(key);
-      return raw ? { ...initial, ...JSON.parse(raw) } : initial;
-    } catch {
-      return initial;
-    }
-  });
-  const set = (v: T) => {
-    setVal(v);
-    try {
-      localStorage.setItem(key, JSON.stringify(v));
-    } catch {
-      /* storage unavailable */
-    }
-  };
-  return [val, set];
+export const CATEGORY_COLOR: Record<string, string> = {
+  compute: "#C2532A",      // rust orange
+  memory: "#D97736",       // burnt amber
+  interconnect: "#8C5A3C", // warm bronze
+  dispatch: "#B5835A",     // clay ochre
+  thermal: "#9E3B24",      // deep terracotta
+  other: "#C6BCB0",        // warm stone
+};
+
+export function catColor(cat?: Category): string {
+  return CATEGORY_COLOR[(cat ?? "other").toLowerCase()] ?? CATEGORY_COLOR.other;
 }
 
-export function useElementWidth<T extends HTMLElement>(): [React.RefObject<T>, number] {
-  const ref = useRef<T>(null);
-  const [w, setW] = useState(640);
+export function useElementWidth<T extends HTMLElement>() {
+  const ref = useRef<T | null>(null);
+  const [width, setWidth] = useState(640);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     const ro = new ResizeObserver((entries) => {
-      const cw = entries[0]?.contentRect.width;
-      if (cw) setW(Math.floor(cw));
+      for (const e of entries) {
+        if (e.contentRect.width > 0) setWidth(Math.round(e.contentRect.width));
+      }
     });
     ro.observe(el);
+    if (el.clientWidth > 0) setWidth(el.clientWidth);
     return () => ro.disconnect();
   }, []);
-  return [ref, w];
+  return [ref, width] as const;
 }
 
-/** Close a popover when clicking outside it or pressing Escape. */
-export function useDismiss(open: boolean, onClose: () => void) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
-    };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    const t = setTimeout(() => document.addEventListener("mousedown", onDown), 0);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      clearTimeout(t);
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open, onClose]);
-  return ref;
+export function sanitizeSvg(raw: string): string {
+  if (!raw) return "";
+  return raw
+    .replace(/<script[\s\S]*?<\/script>/gi, "")
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    .replace(/javascript:/gi, "");
 }
 
-export async function copyText(text: string): Promise<boolean> {
+export function pctDelta(cur?: number | null, base?: number | null): { text: string; dir: "up" | "down" | "flat" } | null {
+  if (cur == null || base == null || !Number.isFinite(cur) || !Number.isFinite(base) || base === 0) return null;
+  const r = cur / base;
+  if (Math.abs(r - 1) < 0.005) return { text: "0%", dir: "flat" };
+  if (r >= 2 || r <= 0.5) return { text: `${r.toFixed(2)}×`, dir: r > 1 ? "up" : "down" };
+  const p = (r - 1) * 100;
+  return { text: `${p > 0 ? "+" : ""}${p.toFixed(1)}%`, dir: p > 0 ? "up" : "down" };
+}
+
+export function copyText(text: string): Promise<boolean> {
+  if (navigator.clipboard?.writeText) {
+    return navigator.clipboard.writeText(text).then(() => true, () => fallbackCopy(text));
+  }
+  return Promise.resolve(fallbackCopy(text));
+}
+
+function fallbackCopy(text: string): boolean {
   try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
     const ta = document.createElement("textarea");
     ta.value = text;
     ta.style.position = "fixed";
@@ -70,35 +67,34 @@ export async function copyText(text: string): Promise<boolean> {
     const ok = document.execCommand("copy");
     ta.remove();
     return ok;
+  } catch {
+    return false;
   }
 }
 
-export function catColor(cat?: string | null): string {
-  switch ((cat || "other").toLowerCase()) {
-    case "memory": return "var(--cat-memory)";
-    case "compute": case "logic": return "var(--cat-compute)";
-    case "interconnect": case "network": case "link": return "var(--cat-interconnect)";
-    case "dispatch": case "host": case "sync": return "var(--cat-dispatch)";
-    case "thermal": case "power": return "var(--cat-thermal)";
-    default: return "var(--cat-other)";
-  }
+export function debounce<T extends unknown[]>(fn: (...a: T) => void, ms: number) {
+  let id: number | undefined;
+  return (...a: T) => {
+    window.clearTimeout(id);
+    id = window.setTimeout(() => fn(...a), ms);
+  };
 }
 
-export function knobTag(path: string): string {
-  if (/weight_prefetch/.test(path)) return "tag-prefetch";
-  if (/(^|\.)logic\.|gemmini|array|fold/.test(path)) return "tag-gemmini";
-  return "";
-}
-
-/** Strip scripts and inline event handlers from server-rendered SVG before injecting it. */
-export function sanitizeSvg(svg: string): string {
-  return svg
-    .replace(/<script[\s\S]*?<\/script>/gi, "")
-    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
-    .replace(/(href|xlink:href)\s*=\s*("javascript:[^"]*"|'javascript:[^']*')/gi, "");
-}
-
-export function relDelta(a: number | null | undefined, b: number | null | undefined): number | null {
-  if (a == null || b == null || !Number.isFinite(a) || !Number.isFinite(b) || b === 0) return null;
-  return (a - b) / Math.abs(b);
+export function useLocalStorage<T>(key: string, initial: T): [T, (v: T | ((cur: T) => T)) => void] {
+  const [val, setVal] = useState<T>(() => {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? { ...initial, ...JSON.parse(raw) } : initial;
+    } catch {
+      return initial;
+    }
+  });
+  const set = (next: T | ((cur: T) => T)) => {
+    setVal((cur) => {
+      const resolved = typeof next === "function" ? (next as (c: T) => T)(cur) : next;
+      try { localStorage.setItem(key, JSON.stringify(resolved)); } catch {}
+      return resolved;
+    });
+  };
+  return [val, set];
 }

@@ -1,8 +1,6 @@
-import { useState } from "react";
 import type { BindingSegment } from "../types";
-import { catColor, knobTag } from "../util";
 import { fmtNum } from "../config";
-import { KnobPopover } from "./Popover";
+import { catColor } from "../util";
 
 interface Props {
   chain: BindingSegment[];
@@ -14,78 +12,109 @@ interface Props {
   onFocusAssumption: (path: string) => void;
 }
 
-export function BindingChain({ chain, selected, onSelect, assumptionPaths, readValue, onSetKnob, onFocusAssumption }: Props) {
-  const [editing, setEditing] = useState<string | null>(null);
+export function BindingChain({ chain, selected, onSelect, assumptionPaths, onFocusAssumption }: Props) {
   if (!chain.length) return null;
-  const total = chain.reduce((s, c) => s + Math.max(0, c.share_pct), 0) || 1;
-  const sel = chain.find((c) => c.id === selected) ?? null;
-  const totalMs = chain.reduce((s, c) => s + (c.time_ms ?? 0), 0);
-  const top = [...chain].sort((a, b) => b.share_pct - a.share_pct)[0];
+
+  // Keep the top 5 meaningful segments (>= 1%) and group tiny tail operations into "Other"
+  const sorted = [...chain].sort((a, b) => b.share_pct - a.share_pct);
+  const major: BindingSegment[] = [];
+  let tailShare = 0;
+  let tailMs = 0;
+  const tailKnobs = new Set<string>();
+  for (const s of sorted) {
+    if (major.length < 5 && s.share_pct >= 1.0) {
+      major.push(s);
+    } else {
+      tailShare += s.share_pct;
+      tailMs += s.time_ms ?? 0;
+      (s.related_knobs ?? []).forEach((k) => tailKnobs.add(k));
+    }
+  }
+  if (tailShare > 0.1) {
+    major.push({
+      id: "__other",
+      label: "Other operations",
+      share_pct: Number(tailShare.toFixed(1)),
+      time_ms: tailMs,
+      category: "other",
+      related_knobs: Array.from(tailKnobs),
+    });
+  }
+
+  const top = major[0];
+  const totalMs = chain.reduce((acc, c) => acc + (c.time_ms ?? 0), 0);
+  const sel = major.find((c) => c.id === selected) ?? null;
+
   return (
-    <div className="panel">
-      <div className="panel-head">
-        <span className="panel-title">Binding chain</span>
-        <span className="faint" style={{ fontSize: 12 }}>
-          {top && <>Bound by <b style={{ color: "var(--text)", fontWeight: 500 }}>{top.label}</b> ({fmtNum(top.share_pct)}% of step)</>}
-          {totalMs > 0 && <> · step {fmtNum(totalMs)} ms</>}
+    <section className="card">
+      <div className="card-head">
+        <span className="card-title">Binding Chain</span>
+        <span className="card-sub">
+          Bound by <strong style={{ color: "var(--accent)" }}>{top.label}</strong> ({fmtNum(top.share_pct, 1)}%)
+          {totalMs > 0 ? ` · ${fmtNum(totalMs, 1)} ms step` : ""}
         </span>
         <span className="spacer" />
-        {selected && <button className="btn sm ghost" onClick={() => onSelect(null)}>Clear filter</button>}
+        {selected && (
+          <button className="btn sm ghost" onClick={() => onSelect(null)}>Clear filter</button>
+        )}
       </div>
-      <div className="panel-body">
-        <div className="chain" role="list">
-          {chain.map((c) => {
-            const w = (Math.max(0, c.share_pct) / total) * 100;
+
+      <div className="card-body">
+        <div className="chain-bar" role="group" aria-label="Step time breakdown">
+          {major.map((seg) => {
+            const isSel = selected === seg.id;
+            const isDim = selected !== null && !isSel;
             return (
               <button
-                key={c.id}
-                role="listitem"
-                className={`chain-seg ${selected && selected !== c.id ? "dim" : ""} ${selected === c.id ? "sel" : ""}`}
-                style={{ flexGrow: w, flexBasis: 0, background: catColor(c.category) }}
-                onClick={() => onSelect(selected === c.id ? null : c.id)}
-                title={`${c.label} — ${fmtNum(c.share_pct)}%${c.time_ms != null ? ` · ${fmtNum(c.time_ms)} ms` : ""}. Click to show the knobs that control it.`}
+                key={seg.id}
+                type="button"
+                className={`chain-seg ${isSel ? "sel" : ""} ${isDim ? "dim" : ""}`}
+                style={{ flexGrow: Math.max(seg.share_pct, 3), flexBasis: 0, background: catColor(seg.category) }}
+                title={`${seg.label}: ${fmtNum(seg.share_pct, 1)}%${seg.time_ms ? ` (${fmtNum(seg.time_ms, 2)} ms)` : ""}`}
+                onClick={() => onSelect(isSel ? null : seg.id)}
               >
-                {w > 9 && <span>{c.label} {fmtNum(c.share_pct)}%</span>}
+                {seg.share_pct >= 12 ? `${seg.label} ${fmtNum(seg.share_pct, 0)}%` : ""}
               </button>
             );
           })}
         </div>
+
         <div className="chain-legend">
-          {chain.map((c) => (
-            <button key={c.id} className={selected === c.id ? "sel" : ""} onClick={() => onSelect(selected === c.id ? null : c.id)}>
-              <span className="swatch" style={{ background: catColor(c.category) }} />
-              {c.label}
-              <span className="mono faint">{fmtNum(c.share_pct)}%{c.time_ms != null ? ` · ${fmtNum(c.time_ms)} ms` : ""}</span>
+          {major.map((seg) => (
+            <button
+              key={seg.id}
+              type="button"
+              className="chain-item"
+              style={{ fontWeight: selected === seg.id ? 600 : 400, color: selected === seg.id ? "var(--accent)" : undefined }}
+              onClick={() => onSelect(selected === seg.id ? null : seg.id)}
+            >
+              <span className="chain-dot" style={{ background: catColor(seg.category) }} />
+              <span>{seg.label}</span>
+              <span className="mono faint">{fmtNum(seg.share_pct, 1)}%</span>
+              {seg.time_ms != null && seg.time_ms > 0 && (
+                <span className="mono faint">· {fmtNum(seg.time_ms, 2)} ms</span>
+              )}
             </button>
           ))}
         </div>
-        {sel && (
-          <div className="knob-list">
-            <span className="faint" style={{ fontSize: 11.5, marginRight: 4 }}>Knobs controlling <b style={{ color: "var(--text)", fontWeight: 500 }}>{sel.label}</b>:</span>
-            {(sel.related_knobs ?? []).length === 0 && <span className="faint" style={{ fontSize: 11.5 }}>none reported</span>}
-            {(sel.related_knobs ?? []).map((k) => (
-              <span key={k} style={{ position: "relative" }}>
-                <button
-                  className={`knob ${knobTag(k)}`}
-                  title={assumptionPaths.has(k) ? "Jump to this assumption" : "Set this knob"}
-                  onClick={() => (assumptionPaths.has(k) ? onFocusAssumption(k) : setEditing(k))}
-                >
-                  {k}
-                </button>
-                {editing === k && (
-                  <KnobPopover
-                    path={k}
-                    current={readValue(k)}
-                    onSet={(v) => onSetKnob(k, v)}
-                    onClose={() => setEditing(null)}
-                    style={{ top: 26, left: 0 }}
-                  />
-                )}
-              </span>
+
+        {sel && (sel.related_knobs?.length ?? 0) > 0 && (
+          <div className="chain-knobs">
+            <span className="kpi-label">Knobs for {sel.label}:</span>
+            {sel.related_knobs!.map((k) => (
+              <button
+                key={k}
+                type="button"
+                className="starter-chip"
+                style={{ padding: "4px 10px", fontSize: 11.5 }}
+                onClick={() => assumptionPaths.has(k) && onFocusAssumption(k)}
+              >
+                <span className="mono">{k}</span>
+              </button>
             ))}
           </div>
         )}
       </div>
-    </div>
+    </section>
   );
 }

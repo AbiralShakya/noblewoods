@@ -1,87 +1,77 @@
-import type { BranchAlt, FeasibilityFix, UnmodeledConstraint } from "../types";
+import type { BranchAlt, FeasibilityFix, StarterScene, UnmodeledConstraint } from "../types";
 
-export function BranchStrip({ alts, onSwitch }: { alts: BranchAlt[]; onSwitch: (a: BranchAlt) => void }) {
-  if (alts.length < 2) return null;
-  const active = alts.find((a) => a.active) ?? alts[0];
+export function StarterChips({ scenes, active, onScene }: { scenes: StarterScene[]; active: string | null; onScene: (s: StarterScene) => void }) {
+  if (!scenes.length) return null;
   return (
-    <div className="branch">
-      <span className="k">Showing</span>
-      <span className="chip active" style={{ cursor: "default" }}>{active.label}</span>
-      <span className="k" style={{ marginLeft: 6 }}>Switch to</span>
-      {alts.filter((a) => a !== active).map((a) => (
-        <button key={a.id} className="chip" onClick={() => onSwitch(a)}>{a.label}</button>
+    <div className="starters">
+      {scenes.map((s) => (
+        <button key={s.id} type="button" className={`starter-chip ${active === s.id ? "active" : ""}`} onClick={() => onScene(s)}>
+          {s.title}
+        </button>
       ))}
     </div>
   );
 }
 
-export function RefusalBanner({
-  reason, fixes, onFix,
-}: {
-  reason: string;
-  fixes: Array<FeasibilityFix | string>;
-  onFix: (f: FeasibilityFix | string) => void;
-}) {
+export function BranchStrip({ alts, onSwitch }: { alts: BranchAlt[]; onSwitch: (b: BranchAlt) => void }) {
+  if (!alts.length) return null;
   return (
-    <div className="banner bad" role="alert">
-      <div className="grow">
-        <span className="banner-title" style={{ color: "var(--bad)" }}>Physically infeasible</span>
-        {reason}
-        {fixes.length > 0 && (
-          <div className="chips">
-            {fixes.map((f, i) => {
-              const label = typeof f === "string" ? f : f.label;
-              return (
-                <button key={i} className="chip fix" onClick={() => onFix(f)} title={typeof f === "string" ? undefined : f.description}>
-                  {label}
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </div>
+    <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
+      <span className="kpi-label">Architecture variants:</span>
+      {alts.map((b) => (
+        <button key={b.id} type="button" className={`starter-chip ${b.active ? "active" : ""}`} onClick={() => onSwitch(b)}>
+          {b.label}
+        </button>
+      ))}
     </div>
   );
 }
 
-export function UnmodeledBanner({
-  items, onFix,
-}: {
-  items: Array<UnmodeledConstraint | string>;
-  onFix: (fix: { label: string; patch?: Record<string, unknown>; prompt?: string }) => void;
-}) {
+export function RefusalBanner({ reason, fixes, onFix }: { reason: string; fixes: Array<FeasibilityFix | string>; onFix: (f: FeasibilityFix) => void }) {
+  return (
+    <div className="banner bad" role="alert">
+      <strong>Physically infeasible configuration</strong>
+      <div>{reason}</div>
+      {fixes.length > 0 && (
+        <div className="row" style={{ flexWrap: "wrap", marginTop: 4 }}>
+          {fixes.map((f, i) => {
+            const obj: FeasibilityFix = typeof f === "string" ? { label: f } : f;
+            return <button key={i} type="button" className="btn sm" onClick={() => onFix(obj)}>{obj.label}</button>;
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function UnmodeledBanner({ items, onFix }: { items: Array<UnmodeledConstraint | string>; onFix: (f: FeasibilityFix) => void }) {
   if (!items.length) return null;
   return (
     <div className="banner warn">
-      <div className="grow">
-        <span className="banner-title" style={{ color: "var(--warn)" }}>Not modeled</span>
-        <span className="muted">Part of the request is outside what the model covers; results ignore it.</span>
-        <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
-          {items.map((u, i) => {
-            const text = typeof u === "string" ? u : u.message || u.label;
-            const fixes = typeof u === "string" ? [] : u.fixes ?? [];
-            return (
-              <li key={i} style={{ marginBottom: 4 }}>
-                {text}
-                {fixes.length > 0 && (
-                  <span className="chips" style={{ display: "inline-flex", marginLeft: 8, marginTop: 0 }}>
-                    {fixes.map((f, j) => <button key={j} className="chip fix" onClick={() => onFix(f)}>{f.label}</button>)}
-                  </span>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      </div>
+      <strong>Outside current model scope</strong>
+      {items.map((it, i) => {
+        const text = typeof it === "string" ? it : `${it.label ? it.label + ": " : ""}${it.message ?? ""}`;
+        const fixes = typeof it === "object" ? (it.fixes ?? []) : [];
+        return (
+          <div key={i} className="row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+            <span>{text}</span>
+            {fixes.map((fx, j) => (
+              <button key={j} type="button" className="btn sm" onClick={() => onFix(fx)}>{fx.label}</button>
+            ))}
+          </div>
+        );
+      })}
     </div>
   );
 }
 
 export function ErrorBanner({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
-    <div className="banner bad">
-      <div className="grow"><span className="banner-title" style={{ color: "var(--bad)" }}>Error</span>{message}</div>
-      {onRetry && <button className="btn sm" onClick={onRetry}>Retry</button>}
+    <div className="banner bad" role="alert">
+      <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
+        <span>{message}</span>
+        {onRetry && <button type="button" className="btn sm" onClick={onRetry}>Retry</button>}
+      </div>
     </div>
   );
 }
