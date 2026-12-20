@@ -432,7 +432,7 @@ export function App() {
   ];
 
   const renderWidget = (id: string, isHero = false) => {
-    const cls = `widget-enter ${isHero ? "hero-widget" : ""}`;
+    const cls = "animate-widget";
     if (id === "kpis") {
       return (
         <div key="kpis" className={cls}>
@@ -451,6 +451,7 @@ export function App() {
       return (
         <div key="binding" className={cls}>
           <BindingChain
+            hero={isHero}
             chain={result?.binding_chain ?? []}
             selected={segment}
             onSelect={setSegment}
@@ -466,6 +467,7 @@ export function App() {
       return (
         <div key="charts" className={cls}>
           <ChartPanel
+            hero={isHero}
             view={chartView}
             setView={setChartView}
             result={result}
@@ -515,12 +517,15 @@ export function App() {
       return (
         <div key={`inspector-${id}`} className={cls}>
           <Drawer
+            hero={isHero}
             open={true}
             setOpen={setDrawerOpen}
             tab={id as DrawerTab}
             setTab={(t) => {
               setDrawerTab(t);
-              if (!activeWidgets.includes(t)) setActiveWidgets((w) => [...w.filter((x) => !["floorplan", "memory", "provenance", "extraction", "yaml"].includes(x)), t]);
+              if (!activeWidgets.includes(t)) {
+                setActiveWidgets((w) => [...w.filter((x) => !["floorplan", "memory", "provenance", "extraction", "yaml"].includes(x)), t]);
+              }
             }}
             result={result}
             effectiveYaml={effectiveYaml}
@@ -546,7 +551,7 @@ export function App() {
   const gridWidgets = secondaryWidgets.filter((w) => w !== "kpis");
 
   return (
-    <div className="app">
+    <div className="min-h-screen bg-canvas text-ink">
       <TopBar
         health={health}
         prompt={prompt}
@@ -564,7 +569,7 @@ export function App() {
         promptRef={promptRef}
       />
 
-      <main className="shell">
+      <main className="mx-auto flex max-w-[1360px] flex-col gap-5 px-5 pt-6 pb-16 sm:px-7">
         <HeroCard
           prompt={prompt}
           setPrompt={setPrompt}
@@ -595,23 +600,24 @@ export function App() {
         {evalError && <ErrorBanner message={evalError} onRetry={() => setEvalNonce((n) => n + 1)} />}
 
         {result?.headline && (
-          <div className="takeaway widget-enter">
-            <div>
-              <strong>{modelName}</strong> on <strong>{hwName}</strong> hits{" "}
-              <strong>{result.headline.tokens_per_s?.toFixed(1)} tok/s</strong>
+          <div className="animate-widget flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rust-border bg-gradient-to-r from-surface to-surface-tint px-5 py-3.5 text-sm shadow-[0_1px_2px_rgba(31,26,23,0.04)]">
+            <div className="leading-relaxed text-ink">
+              <strong className="font-semibold text-rust">{modelName}</strong> on <strong className="font-semibold text-ink">{hwName}</strong> hits{" "}
+              <strong className="font-semibold text-rust">{result.headline.tokens_per_s?.toFixed(1)} tok/s</strong>
               {result.headline.energy_mj_per_token != null && ` (${Math.round(result.headline.energy_mj_per_token).toLocaleString()} mJ/tok)`}
-              {topLeg && <> — bound by <strong>{topLeg.label}</strong> ({topLeg.share_pct.toFixed(1)}%)</>}
-              {sweepRes?.crossover && <> · knee at <strong>{String(sweepRes.crossover.at_value)}</strong></>}.
+              {topLeg && <> — bound by <strong className="font-semibold text-ink">{topLeg.label}</strong> ({topLeg.share_pct.toFixed(1)}%)</>}
+              {sweepRes?.crossover && <> · knee at <strong className="font-semibold text-rust">{String(sweepRes.crossover.at_value)}</strong></>}.
             </div>
-            <span className="hero-tag">Focus: {DOCK_ITEMS.find((d) => d.id === heroKey)?.label ?? heroKey}</span>
+            <span className="rounded-full bg-rust-soft px-2.5 py-0.5 text-[11px] font-semibold tracking-wider text-rust uppercase">
+              Focus: {DOCK_ITEMS.find((d) => d.id === heroKey)?.label ?? heroKey}
+            </span>
           </div>
         )}
 
-        <div className="col" style={{ opacity: evaluating && result ? 0.72 : 1, transition: "opacity .18s" }}>
-          {/* Hero Widget + Companion Assumptions first */}
+        <div className="flex flex-col gap-5 transition-opacity duration-150" style={{ opacity: evaluating && result ? 0.72 : 1 }}>
           {gridWidgets.includes("assumptions") && heroKey !== "assumptions" ? (
-            <div className="work-grid">
-              <div className="col">
+            <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(320px,1fr)]">
+              <div className="flex flex-col gap-5">
                 {renderWidget(heroWidget, true)}
                 {showKpisTop && renderWidget("kpis")}
                 {gridWidgets.filter((w) => w !== "assumptions").map((w) => renderWidget(w))}
@@ -623,7 +629,7 @@ export function App() {
               {renderWidget(heroWidget, true)}
               {showKpisTop && renderWidget("kpis")}
               {gridWidgets.length > 0 && (
-                <div className="bento-secondary">
+                <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
                   {gridWidgets.map((w) => renderWidget(w))}
                 </div>
               )}
@@ -631,8 +637,8 @@ export function App() {
           )}
 
           {/* Interactive Widget Dock */}
-          <nav className="widget-dock" aria-label="Workspace widgets">
-            <span className="kpi-label" style={{ marginRight: 4 }}>Widgets</span>
+          <nav className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface px-4 py-3 shadow-[0_1px_2px_rgba(31,26,23,0.04)]" aria-label="Workspace widgets">
+            <span className="mr-1 text-[11px] font-semibold tracking-wider text-ink-subtle uppercase">Widgets</span>
             {DOCK_ITEMS.map((d) => {
               const isOn = activeWidgets.includes(d.id) || (d.id === "sweep" && ["sweep", "step", "energy", "roofline"].includes(heroWidget));
               const isHero = heroKey === d.id;
@@ -640,25 +646,31 @@ export function App() {
                 <button
                   key={d.id}
                   type="button"
-                  className={`dock-pill ${isOn ? "on" : ""} ${isHero ? "hero-pill" : ""}`}
                   onClick={() => toggleWidget(d.id)}
+                  className={
+                    isOn
+                      ? `inline-flex h-8 items-center gap-1 rounded-full bg-rust px-3 text-xs font-semibold text-white shadow-xs transition hover:bg-rust-hover ${isHero ? "ring-2 ring-rust/30" : ""}`
+                      : "inline-flex h-8 items-center gap-1 rounded-full border border-border bg-surface-soft px-3 text-xs font-medium text-ink-muted transition hover:border-rust hover:text-rust"
+                  }
                 >
                   {isOn ? "✓ " : "+ "}{d.label}
                 </button>
               );
             })}
-            <span className="spacer" />
-            {result && (
-              <span className="faint mono" style={{ fontSize: 11.5 }}>
-                {result.elapsed_ms != null && `${result.elapsed_ms} ms`}
-              </span>
+            <div className="flex-1" />
+            {result?.elapsed_ms != null && (
+              <span className="font-mono text-[11px] text-ink-subtle">{result.elapsed_ms} ms</span>
             )}
           </nav>
         </div>
       </main>
 
       {attachOpen && <AttachModal onClose={() => setAttachOpen(false)} onSubmit={doExtract} busy={extracting} error={extractError} />}
-      {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
+      {toastMsg && (
+        <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full bg-ink px-4 py-2 text-xs font-medium text-canvas shadow-lg" role="status">
+          {toastMsg}
+        </div>
+      )}
     </div>
   );
 }

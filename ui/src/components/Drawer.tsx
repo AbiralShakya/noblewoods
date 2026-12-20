@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Copy, Maximize2, Minus, Paperclip, Plus } from "lucide-react";
 import type { EvaluateResponse, ExtractResponse, MemoryRow } from "../types";
 import type { Override } from "../config";
 import { coerce, fmtNum, formatValue } from "../config";
 import { copyText, sanitizeSvg } from "../util";
-import { IconClip, IconCopy, IconFit, IconMinus, IconPlus } from "../icons";
+import { Badge, Button, Card, CardBody, CardHeader, CardTitle, Input, SegmentedControl } from "./ui/primitives";
 
 export type DrawerTab = "floorplan" | "memory" | "provenance" | "extraction" | "yaml";
 
@@ -23,33 +24,27 @@ interface Props {
   onTryHardware: (yaml: string, label: string) => void;
   hosted: boolean;
   toast: (msg: string) => void;
+  hero?: boolean;
 }
 
 const TABS: Array<{ id: DrawerTab; label: string }> = [
   { id: "floorplan", label: "Floorplan" },
-  { id: "memory", label: "Memory Hierarchy" },
+  { id: "memory", label: "Memory" },
   { id: "provenance", label: "Provenance" },
-  { id: "extraction", label: "Spec Extraction" },
-  { id: "yaml", label: "YAML & Diff" },
+  { id: "extraction", label: "Spec Review" },
+  { id: "yaml", label: "YAML" },
 ];
 
 export function Drawer(p: Props) {
   return (
-    <section className="card" aria-label="Technical inspector">
-      <div className="card-head">
-        <span className="card-title">Deep Inspector</span>
-        <span className="spacer" />
-        <div className="seg-ctrl inspector-tabs">
-          {TABS.map((t) => (
-            <button key={t.id} type="button" className={p.tab === t.id ? "on" : ""} onClick={() => p.setTab(t.id)}>
-              {t.label}
-              {t.id === "extraction" && p.extraction ? " •" : ""}
-            </button>
-          ))}
-        </div>
-      </div>
+    <Card hero={p.hero} aria-label="Technical inspector">
+      <CardHeader>
+        <CardTitle>Inspector</CardTitle>
+        <div className="flex-1" />
+        <SegmentedControl value={p.tab} onChange={p.setTab} options={TABS} className="flex-wrap" />
+      </CardHeader>
 
-      <div className="card-body">
+      <CardBody>
         {p.tab === "floorplan" && <FloorplanView svg={p.result?.floorplan_svg ?? null} />}
         {p.tab === "memory" && <MemoryView rows={p.result?.memory_table ?? []} />}
         {p.tab === "provenance" && <ProvenanceView rows={p.result?.provenance ?? []} onAssert={p.onAssert} />}
@@ -71,8 +66,8 @@ export function Drawer(p: Props) {
             toast={p.toast}
           />
         )}
-      </div>
-    </section>
+      </CardBody>
+    </Card>
   );
 }
 
@@ -99,7 +94,7 @@ function FloorplanView({ svg }: { svg: string | null }) {
     if (clean) window.setTimeout(fit, 30);
   }, [clean]);
 
-  if (!clean) return <div className="empty">No floorplan SVG reported for this hardware configuration.</div>;
+  if (!clean) return <div className="py-10 text-center text-sm text-ink-subtle">No floorplan SVG reported for this configuration.</div>;
 
   const zoom = (f: number) => setT((cur) => ({ ...cur, k: Math.max(0.2, Math.min(4, cur.k * f)) }));
 
@@ -107,7 +102,6 @@ function FloorplanView({ svg }: { svg: string | null }) {
     <div>
       <div
         ref={box}
-        className="fp-box"
         onDoubleClick={fit}
         onWheel={(e) => { e.preventDefault(); zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15); }}
         onMouseDown={(e) => { drag.current = { x: e.clientX, y: e.clientY, tx: t.x, ty: t.y }; }}
@@ -117,41 +111,40 @@ function FloorplanView({ svg }: { svg: string | null }) {
         }}
         onMouseUp={() => { drag.current = null; }}
         onMouseLeave={() => { drag.current = null; }}
+        className="bg-dot-grid relative h-[340px] cursor-grab overflow-hidden rounded-xl border border-border active:cursor-grabbing"
       >
-        <div className="fp-ctrl" onMouseDown={(e) => e.stopPropagation()}>
-          <button type="button" className="icon-btn" title="Zoom in" onClick={() => zoom(1.25)}><IconPlus /></button>
-          <button type="button" className="icon-btn" title="Zoom out" onClick={() => zoom(1 / 1.25)}><IconMinus /></button>
-          <button type="button" className="icon-btn" title="Fit to view" onClick={fit}><IconFit /></button>
+        <div className="absolute top-3 right-3 z-10 flex gap-1.5" onMouseDown={(e) => e.stopPropagation()}>
+          <Button size="icon" title="Zoom in" onClick={() => zoom(1.25)}><Plus className="h-3.5 w-3.5" /></Button>
+          <Button size="icon" title="Zoom out" onClick={() => zoom(1 / 1.25)}><Minus className="h-3.5 w-3.5" /></Button>
+          <Button size="icon" title="Fit" onClick={fit}><Maximize2 className="h-3.5 w-3.5" /></Button>
         </div>
-        <div ref={inner} className="fp-inner" style={{ transform: `translate(${t.x}px, ${t.y}px) scale(${t.k})` }} dangerouslySetInnerHTML={{ __html: clean }} />
+        <div ref={inner} className="inline-block origin-top-left" style={{ transform: `translate(${t.x}px, ${t.y}px) scale(${t.k})` }} dangerouslySetInnerHTML={{ __html: clean }} />
       </div>
-      <div className="faint" style={{ fontSize: 12, marginTop: 8 }}>
-        Scroll to zoom · drag to pan · double-click to fit · {Math.round(t.k * 100)}%
-      </div>
+      <div className="mt-2 text-xs text-ink-subtle">Scroll to zoom · drag to pan · double-click to fit · {Math.round(t.k * 100)}%</div>
     </div>
   );
 }
 
 function MemoryView({ rows }: { rows: MemoryRow[] }) {
-  if (!rows.length) return <div className="empty">No memory hierarchy table reported for this run.</div>;
+  if (!rows.length) return <div className="py-10 text-center text-sm text-ink-subtle">No memory hierarchy table reported.</div>;
   return (
-    <div className="tbl-wrap">
-      <table className="tbl">
+    <div className="overflow-x-auto">
+      <table className="w-full border-collapse text-sm">
         <thead>
-          <tr>
-            <th>Tier</th>
-            <th className="num">Capacity (GB)</th>
-            <th className="num">Bandwidth (GB/s)</th>
-            <th className="num">Energy (pJ/bit)</th>
+          <tr className="border-b border-border text-left text-[11px] font-semibold tracking-wider text-ink-subtle uppercase">
+            <th className="px-3 py-2.5">Tier</th>
+            <th className="px-3 py-2.5 text-right">Capacity (GB)</th>
+            <th className="px-3 py-2.5 text-right">Bandwidth (GB/s)</th>
+            <th className="px-3 py-2.5 text-right">Energy (pJ/bit)</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody className="divide-y divide-canvas-subtle">
           {rows.map((r, i) => (
             <tr key={i}>
-              <td className="mono">{r.tier}</td>
-              <td className="num">{fmtNum(r.capacity_gb, 2)}</td>
-              <td className="num">{fmtNum(r.bandwidth_gb_s, 1)}</td>
-              <td className="num">{fmtNum(r.energy_pj_per_bit, 2)}</td>
+              <td className="px-3 py-2.5 font-mono text-xs font-medium text-ink">{r.tier}</td>
+              <td className="px-3 py-2.5 text-right font-mono text-xs tabular-nums">{fmtNum(r.capacity_gb, 2)}</td>
+              <td className="px-3 py-2.5 text-right font-mono text-xs tabular-nums">{fmtNum(r.bandwidth_gb_s, 1)}</td>
+              <td className="px-3 py-2.5 text-right font-mono text-xs tabular-nums">{fmtNum(r.energy_pj_per_bit, 2)}</td>
             </tr>
           ))}
         </tbody>
@@ -165,41 +158,47 @@ function ProvenanceView({ rows, onAssert }: { rows: EvaluateResponse["provenance
   const [val, setVal] = useState("");
   const [src, setSrc] = useState("");
 
-  if (!rows?.length) return <div className="empty">Provenance records appear after evaluation.</div>;
+  if (!rows?.length) return <div className="py-10 text-center text-sm text-ink-subtle">Provenance records appear after evaluation.</div>;
   return (
-    <div className="tbl-wrap">
-      <table className="tbl">
+    <div className="overflow-x-auto">
+      <table className="w-full border-collapse text-sm">
         <thead>
-          <tr>
-            <th>Parameter</th>
-            <th>Value</th>
-            <th>Status</th>
-            <th>Source</th>
-            <th />
+          <tr className="border-b border-border text-left text-[11px] font-semibold tracking-wider text-ink-subtle uppercase">
+            <th className="px-3 py-2.5">Parameter</th>
+            <th className="px-3 py-2.5">Value</th>
+            <th className="px-3 py-2.5">Status</th>
+            <th className="px-3 py-2.5">Source</th>
+            <th className="px-3 py-2.5" />
           </tr>
         </thead>
-        <tbody>
+        <tbody className="divide-y divide-canvas-subtle">
           {rows.map((r) => (
             <tr key={r.path}>
-              <td>
-                <div style={{ fontWeight: 500 }}>{r.label}</div>
-                <div className="mono faint" style={{ fontSize: 11 }}>{r.path}</div>
+              <td className="px-3 py-2.5">
+                <div className="text-xs font-medium text-ink">{r.label}</div>
+                <div className="font-mono text-[10.5px] text-ink-subtle">{r.path}</div>
               </td>
-              <td className="mono">{formatValue(r.value)}</td>
-              <td><span className={`pill ${r.status ?? ""}`}>{r.status ?? "characterized"}</span></td>
-              <td className="muted" style={{ maxWidth: 340 }}>{r.source ?? "—"}</td>
-              <td>
+              <td className="px-3 py-2.5 font-mono text-xs">{formatValue(r.value)}</td>
+              <td className="px-3 py-2.5">
+                <Badge tone={r.status === "asserted" ? "rust" : r.status === "estimate" ? "warn" : "neutral"}>
+                  {r.status ?? "characterized"}
+                </Badge>
+              </td>
+              <td className="max-w-xs px-3 py-2.5 text-xs text-ink-muted">{r.source ?? "—"}</td>
+              <td className="px-3 py-2.5 text-right">
                 {r.overridable_as_asserted && (
                   active === r.path ? (
-                    <div className="row" style={{ gap: 6 }}>
-                      <input className="input mono" style={{ width: 90, height: 28 }} value={val} onChange={(e) => setVal(e.target.value)} />
-                      <input className="input" style={{ width: 130, height: 28 }} placeholder="Source" value={src} onChange={(e) => setSrc(e.target.value)} />
-                      <button type="button" className="btn sm primary" onClick={() => { onAssert(r.path, coerce(val, r.value), src || "user asserted"); setActive(null); }}>Set</button>
+                    <div className="flex items-center justify-end gap-1.5">
+                      <Input className="h-7 w-20 font-mono text-xs" value={val} onChange={(e) => setVal(e.target.value)} />
+                      <Input className="h-7 w-32 text-xs" placeholder="Source" value={src} onChange={(e) => setSrc(e.target.value)} />
+                      <Button size="sm" variant="primary" className="h-7" onClick={() => { onAssert(r.path, coerce(val, r.value), src || "user asserted"); setActive(null); }}>
+                        Set
+                      </Button>
                     </div>
                   ) : (
-                    <button type="button" className="btn sm" onClick={() => { setActive(r.path); setVal(formatValue(r.value)); setSrc(""); }}>
+                    <Button size="sm" className="h-7" onClick={() => { setActive(r.path); setVal(formatValue(r.value)); setSrc(""); }}>
                       Assert
-                    </button>
+                    </Button>
                   )
                 )}
               </td>
@@ -225,48 +224,60 @@ function ExtractionView({
 
   if (!data) {
     return (
-      <div className="empty">
-        <div style={{ marginBottom: 12 }}>Drop a chip datasheet PDF, Markdown spec, Triton/CUDA kernel, or Hugging Face config.json.</div>
-        <button type="button" className="btn primary" onClick={onAttach}><IconClip /> Attach Spec or Kernel</button>
+      <div className="flex flex-col items-center gap-3 py-10 text-center">
+        <p className="max-w-md text-sm text-ink-subtle">
+          Drop a chip datasheet PDF, Markdown spec, Triton/CUDA kernel, or Hugging Face config.json to extract a cited VLSR config.
+        </p>
+        <Button variant="primary" onClick={onAttach}>
+          <Paperclip className="h-4 w-4" /> Attach Spec or Kernel
+        </Button>
       </div>
     );
   }
 
   return (
-    <div className="col">
-      <div className="row" style={{ flexWrap: "wrap", justifyContent: "space-between" }}>
-        <div className="row">
-          <span className="pill explicit">{data.detected_kind}</span>
-          <strong>{data.suggested_name}</strong>
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Badge tone="rust">{data.detected_kind ?? "hardware"}</Badge>
+          <span className="text-sm font-semibold text-ink">{data.suggested_name}</span>
         </div>
-        <div className="row" style={{ flexWrap: "wrap" }}>
-          <button type="button" className="btn sm primary" onClick={() => onTryHardware(data.config_yaml ?? "", data.suggested_name ?? "custom_chip")}>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="primary" onClick={() => onTryHardware(data.config_yaml ?? "", data.suggested_name ?? "custom_chip")}>
             Evaluate now
-          </button>
+          </Button>
           {!hosted && (
             <>
-              <input className="input mono" style={{ width: 150, height: 30 }} value={name} onChange={(e) => setName(e.target.value)} />
-              <button type="button" className="btn sm" onClick={() => void onSavePreset(name, data.detected_kind ?? "hardware", data.config_yaml ?? "")}>
+              <Input className="h-8 w-36 font-mono text-xs" value={name} onChange={(e) => setName(e.target.value)} />
+              <Button size="sm" onClick={() => void onSavePreset(name, data.detected_kind ?? "hardware", data.config_yaml ?? "")}>
                 Save preset
-              </button>
+              </Button>
             </>
           )}
         </div>
       </div>
 
       {(data.extractions?.length ?? 0) > 0 && (
-        <div className="tbl-wrap">
-          <table className="tbl">
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-sm">
             <thead>
-              <tr><th>Field</th><th>Value</th><th>Status</th><th>Citation</th></tr>
+              <tr className="border-b border-border text-left text-[11px] font-semibold tracking-wider text-ink-subtle uppercase">
+                <th className="px-3 py-2">Field</th>
+                <th className="px-3 py-2">Value</th>
+                <th className="px-3 py-2">Status</th>
+                <th className="px-3 py-2">Citation</th>
+              </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-canvas-subtle">
               {data.extractions!.map((e, i) => (
                 <tr key={i}>
-                  <td><div style={{ fontWeight: 500 }}>{e.label}</div><div className="mono faint" style={{ fontSize: 11 }}>{e.field}</div></td>
-                  <td className="mono">{String(e.value)}</td>
-                  <td><span className={`pill ${e.status}`}>{e.status}</span></td>
-                  <td className="muted">{e.citation || e.formula || "—"}</td>
+                  <td className="px-3 py-2">
+                    <div className="text-xs font-medium">{e.label}</div>
+                    <div className="font-mono text-[10.5px] text-ink-subtle">{e.field}</div>
+                  </td>
+                  <td className="px-3 py-2 font-mono text-xs">{String(e.value)}</td>
+                  <td className="px-3 py-2"><Badge tone="rust">{e.status ?? "extracted"}</Badge></td>
+                  <td className="px-3 py-2 text-xs text-ink-muted">{e.citation || e.formula || "—"}</td>
                 </tr>
               ))}
             </tbody>
@@ -275,12 +286,12 @@ function ExtractionView({
       )}
 
       {(data.gaps?.length ?? 0) > 0 && (
-        <div className="banner warn">
-          <strong>Not in your document (impact-ranked defaults)</strong>
+        <div className="flex flex-col gap-2 rounded-xl border border-warn/25 bg-warn-soft p-3.5 text-xs text-warn">
+          <div className="font-semibold">Not in your document (impact-ranked defaults)</div>
           {data.gaps!.map((g, i) => (
-            <div key={i} className="row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
+            <div key={i} className="flex flex-wrap items-center justify-between gap-2">
               <span><strong>{g.label}</strong> ({g.field} = {String(g.default_value)}) — {g.reason}</span>
-              {g.impact_label && <span className="impact-badge">{g.impact_label}</span>}
+              {g.impact_label && <Badge tone="rust" className="font-mono">{g.impact_label}</Badge>}
             </div>
           ))}
         </div>
@@ -303,34 +314,39 @@ function YamlView({
   useEffect(() => setDraft(effectiveYaml), [effectiveYaml]);
 
   return (
-    <div className="col" style={{ gap: 12 }}>
-      <div className="row" style={{ flexWrap: "wrap", justifyContent: "space-between" }}>
-        <div className="seg-ctrl">
-          <button type="button" className={mode === "edit" ? "on" : ""} onClick={() => setMode("edit")}>Editable YAML</button>
-          <button type="button" className={mode === "resolved" ? "on" : ""} onClick={() => setMode("resolved")}>Resolved YAML</button>
-        </div>
-        <div className="row">
-          <button type="button" className="btn sm" onClick={() => void copyText(mode === "edit" ? draft : resolvedYaml).then(() => toast("YAML copied"))}>
-            <IconCopy /> Copy
-          </button>
-          {mode === "edit" && (
-            <button type="button" className="btn sm primary" onClick={() => onApplyYaml(draft)}>
-              Apply YAML
-            </button>
-          )}
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <SegmentedControl
+          value={mode}
+          onChange={setMode}
+          options={[{ id: "edit", label: "Editable YAML" }, { id: "resolved", label: "Resolved YAML" }]}
+        />
+        <div className="flex gap-2">
+          <Button size="sm" onClick={() => void copyText(mode === "edit" ? draft : resolvedYaml).then(() => toast("YAML copied"))}>
+            <Copy className="h-3.5 w-3.5" /> Copy
+          </Button>
+          {mode === "edit" && <Button size="sm" variant="primary" onClick={() => onApplyYaml(draft)}>Apply YAML</Button>}
         </div>
       </div>
 
       {diffLines.length > 0 && (
-        <div className="explain-bar mono" style={{ fontSize: 12 }}>
+        <div className="rounded-xl border border-rust-border bg-surface-tint px-3 py-2 font-mono text-xs text-ink-muted">
           {diffLines.join("   ")}
         </div>
       )}
 
       {mode === "edit" ? (
-        <textarea className="yaml-box" value={draft} onChange={(e) => setDraft(e.target.value)} spellCheck={false} />
+        <textarea
+          rows={12}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          spellCheck={false}
+          className="w-full rounded-xl border border-border bg-surface-soft p-3.5 font-mono text-xs leading-relaxed text-ink outline-none focus:border-rust focus:ring-2 focus:ring-rust/20"
+        />
       ) : (
-        <pre className="yaml-box" style={{ margin: 0, overflowX: "auto" }}>{resolvedYaml || effectiveYaml}</pre>
+        <pre className="max-h-[340px] overflow-auto rounded-xl border border-border bg-surface-soft p-3.5 font-mono text-xs leading-relaxed text-ink">
+          {resolvedYaml || effectiveYaml}
+        </pre>
       )}
     </div>
   );
