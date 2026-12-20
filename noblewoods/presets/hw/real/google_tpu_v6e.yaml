@@ -41,7 +41,46 @@ compute:
     #   "TPU v5p and TPU7x", and no source names the FP8 variant (see meta.omitted).
     macs_per_pe_per_cycle: {bf16: 2, int8: 4, int4: 8}
     accumulator_fmt: {bf16: fp32, int4: int32, int8: int32}
+    energy_pj_per_mac: {bf16: 0.834, int8: 0.417, int4: 0.208}
     evidence:
+      energy_pj_per_mac.bf16:
+        kind: derived
+        source:
+          document: https://hc2025.hotchips.org/assets/program/conference/day2/61_Google_Ironwood-Final.pdf#page=9
+          location: "Slide 9, Peak Flops Per Watt (TDP), Trillium relative to TPU v2"
+        inputs:
+          - "Google Ironwood, Hot Chips 2025, slide 9 (https://hc2025.hotchips.org/assets/program/conference/day2/61_Google_Ironwood-Final.pdf#page=9), Peak Flops Per Watt (TDP), Trillium 14.6 relative to TPU v2 at 1.0. Google 2025 Environmental Report p. 112 (https://storage.googleapis.com/gweb-mobius-cdn/sustainability/uploads/1699a2e19277e478b38a659f00cb38398a836e8c.pdf#page=112) identifies the normalization to TPU v2."
+          - "Jouppi et al., ISCA 2021, Table 1 (https://www.cs.cmu.edu/~18742/papers/Jouppi2021.pdf#page=2), TPU v2: 46 BF16 TFLOP/s per chip and 280 W chip TDP."
+          - "Google Cloud TPU v6e Specifications (https://docs.cloud.google.com/tpu/docs/v6e#specifications): 918 BF16 TFLOP/s per chip."
+          - "Google Cloud TPU system architecture, TPU chip (https://docs.cloud.google.com/tpu/docs/system-architecture-tpu-vm#tpu-chip): multiply and accumulate are two arithmetic operations per MAC."
+        formula: "P6 = 918 TFLOP/s / (14.6 * 46 TFLOP/s / 280 W) = 382.73 W. E = 1e12 pJ/J * P6 * 2 FLOP/MAC / (918e12 FLOP/s) = 0.834 pJ/MAC, three significant figures."
+        scope: "Rated board-envelope estimate at the chip TDP boundary for a standalone saturated dense BF16 matrix phase. It scales the TPU v2 TDP by the published peak-efficiency ratio and includes in-package memory, I/O and other noncompute power because Google publishes no split. Idle is not separately charged. Simultaneous MXU and VPU work shares the same chip envelope. A third-party 300 W Trillium TDP figure would lower the coefficient by 22 percent."
+      energy_pj_per_mac.int8:
+        kind: derived
+        source:
+          document: https://hc2025.hotchips.org/assets/program/conference/day2/61_Google_Ironwood-Final.pdf#page=9
+          location: "Slide 9, Peak Flops Per Watt (TDP), Trillium relative to TPU v2"
+        inputs:
+          - "Google Ironwood, Hot Chips 2025, slide 9 (https://hc2025.hotchips.org/assets/program/conference/day2/61_Google_Ironwood-Final.pdf#page=9), Peak Flops Per Watt (TDP), Trillium 14.6 relative to TPU v2 at 1.0. Google 2025 Environmental Report p. 112 (https://storage.googleapis.com/gweb-mobius-cdn/sustainability/uploads/1699a2e19277e478b38a659f00cb38398a836e8c.pdf#page=112) identifies the normalization to TPU v2."
+          - "Jouppi et al., ISCA 2021, Table 1 (https://www.cs.cmu.edu/~18742/papers/Jouppi2021.pdf#page=2), TPU v2: 46 BF16 TFLOP/s per chip and 280 W chip TDP."
+          - "Google Cloud TPU v6e Specifications (https://docs.cloud.google.com/tpu/docs/v6e#specifications): 918 BF16 TFLOP/s per chip."
+          - "Google Cloud TPU system architecture, TPU chip (https://docs.cloud.google.com/tpu/docs/system-architecture-tpu-vm#tpu-chip): multiply and accumulate are two arithmetic operations per MAC."
+          - "Google Cloud TPU v6e Specifications (https://docs.cloud.google.com/tpu/docs/v6e#specifications): 1836 INT8 TOP/s per chip."
+        formula: "P6 = 918 TFLOP/s / (14.6 * 46 TFLOP/s / 280 W) = 382.73 W. E = 1e12 pJ/J * P6 * 2 op/MAC / (1836e12 op/s) = 0.417 pJ/MAC, three significant figures."
+        scope: "Rated board-envelope estimate at the chip TDP boundary for a standalone saturated dense INT8 matrix phase. It scales the TPU v2 TDP by the published peak-efficiency ratio and includes in-package memory, I/O and other noncompute power because Google publishes no split. Idle is not separately charged. Simultaneous MXU and VPU work shares the same chip envelope. A third-party 300 W Trillium TDP figure would lower the coefficient by 22 percent."
+      energy_pj_per_mac.int4:
+        kind: derived
+        source:
+          document: https://hc2025.hotchips.org/assets/program/conference/day2/61_Google_Ironwood-Final.pdf#page=9
+          location: "Slide 9, Peak Flops Per Watt (TDP), Trillium relative to TPU v2"
+        inputs:
+          - "Google Ironwood, Hot Chips 2025, slide 9 (https://hc2025.hotchips.org/assets/program/conference/day2/61_Google_Ironwood-Final.pdf#page=9), Peak Flops Per Watt (TDP), Trillium 14.6 relative to TPU v2 at 1.0. Google 2025 Environmental Report p. 112 (https://storage.googleapis.com/gweb-mobius-cdn/sustainability/uploads/1699a2e19277e478b38a659f00cb38398a836e8c.pdf#page=112) identifies the normalization to TPU v2."
+          - "Jouppi et al., ISCA 2021, Table 1 (https://www.cs.cmu.edu/~18742/papers/Jouppi2021.pdf#page=2), TPU v2: 46 BF16 TFLOP/s per chip and 280 W chip TDP."
+          - "Google Cloud TPU v6e Specifications (https://docs.cloud.google.com/tpu/docs/v6e#specifications): 918 BF16 TFLOP/s per chip."
+          - "Google Cloud TPU system architecture, TPU chip (https://docs.cloud.google.com/tpu/docs/system-architecture-tpu-vm#tpu-chip): multiply and accumulate are two arithmetic operations per MAC."
+          - "JAX Pallas TPU Hardware Reference (https://docs.jax.dev/en/latest/pallas/tpu/hardware.html), V6E row: 3680 INT4 TOP/s per TensorCore and one TensorCore per chip."
+        formula: "P6 = 918 TFLOP/s / (14.6 * 46 TFLOP/s / 280 W) = 382.73 W. E = 1e12 pJ/J * P6 * 2 op/MAC / (3680e12 op/s) = 0.208 pJ/MAC, three significant figures."
+        scope: "Rated board-envelope estimate at the chip TDP boundary for a standalone saturated dense INT4 matrix phase. It scales the TPU v2 TDP by the published peak-efficiency ratio and includes in-package memory, I/O and other noncompute power because Google publishes no split. Idle is not separately charged. Simultaneous MXU and VPU work shares the same chip envelope. A third-party 300 W Trillium TDP figure would lower the coefficient by 22 percent."
       accumulator_fmt.bf16:
         kind: published
         source:
@@ -85,6 +124,18 @@ compute:
         source:
           document: https://docs.cloud.google.com/tpu/docs/v6e#system-architecture
           location: System architecture, one 128-by-8 VPU per TensorCore and one TensorCore per chip
+      energy_pj_per_flop:
+        kind: derived
+        source:
+          document: https://trainstation-project.github.io/blog/flat/#benchmark-setup
+          location: "Benchmark Setup, Compute, single-chip TPU v6e Pallas BF16 add loop over VMEM-resident operands, 7.091 TFLOP/s"
+        inputs:
+          - "Google Ironwood, Hot Chips 2025, slide 9 (https://hc2025.hotchips.org/assets/program/conference/day2/61_Google_Ironwood-Final.pdf#page=9), Peak Flops Per Watt (TDP), Trillium 14.6 relative to TPU v2 at 1.0. Google 2025 Environmental Report p. 112 (https://storage.googleapis.com/gweb-mobius-cdn/sustainability/uploads/1699a2e19277e478b38a659f00cb38398a836e8c.pdf#page=112) identifies the normalization to TPU v2."
+          - "Jouppi et al., ISCA 2021, Table 1 (https://www.cs.cmu.edu/~18742/papers/Jouppi2021.pdf#page=2), TPU v2: 46 BF16 TFLOP/s per chip and 280 W chip TDP."
+          - "Google Cloud TPU v6e Specifications (https://docs.cloud.google.com/tpu/docs/v6e#specifications): 918 BF16 TFLOP/s per chip."
+          - "FLAT, Benchmark Setup (https://trainstation-project.github.io/blog/flat/#benchmark-setup): 7.091 TFLOP/s measured VPU BF16 add rate on one TPU v6e chip, one FLOP per add."
+        formula: "P6 = 918 TFLOP/s / (14.6 * 46 TFLOP/s / 280 W) = 382.73 W. E = 1e12 pJ/J * 382.73 W / 7.091e12 FLOP/s = 54.0 pJ/FLOP, three significant figures."
+        scope: "Rated board-envelope estimate at the chip TDP boundary for a standalone vector phase, using the measured BF16 add ceiling as the FLOP rate for all vector arithmetic. It includes non-VPU power because Google publishes no split. Idle is not separately charged. The measured rate is about twice this record's inferred 3.586e12 FLOP/s vector peak, so at the inferred rate the coefficient prices about half the chip envelope. Other precisions, operation-specific activity and cross-lane reductions were not measured. A third-party 300 W Trillium TDP figure would lower the coefficient by 22 percent."
     # DERIVED: the MXU clock back-solved above (918e12 / 524288 = 1.750946e9 Hz); no v6e clock is published,
     # so the VPU is given the same TensorCore clock (see assumptions.freq_ghz).
     freq_ghz: 1.750946
@@ -109,7 +160,7 @@ compute:
     flops_per_cycle: 2048
     # CLEER Tech Report, use-phase hardware utilization, Trillium 300 W TDP
     # (https://reports.sustainableaigroup.com/CLEER-Tech-Report/) describes the chip power envelope.
-    energy_pj_per_flop: null   # REQUIRED-UNKNOWN: Google publishes no TPU v6e power or VPU energy
+    energy_pj_per_flop: 54.0
     launch_overhead_us: null   # REQUIRED-UNKNOWN: Google publishes no per-kernel launch/dispatch overhead for TPU v6e
     # Q[S9]: "Each of these compute units can operate asynchronously"
     concurrent_with: [mxu]
@@ -288,21 +339,12 @@ unpublished:
   compute.mxu.weight_load_pj_per_pe.int4:
     source: "https://docs.cloud.google.com/tpu/docs/v6e#system-architecture"
     scope: "TPU v6e MXU. Incremental energy to load one int4 stationary weight into a processing element. Google publishes TPU v6e peak rates, HBM capacity and bandwidth without chip, idle or per-unit power."
-  compute.mxu.energy_pj_per_mac.int4:
-    source: "https://docs.cloud.google.com/tpu/docs/v6e#system-architecture"
-    scope: "TPU v6e MXU. Incremental energy per int4 multiply-accumulate. Google publishes TPU v6e peak rates, HBM capacity and bandwidth without chip, idle or per-unit power."
   compute.mxu.weight_load_pj_per_pe.int8:
     source: "https://docs.cloud.google.com/tpu/docs/v6e#system-architecture"
     scope: "TPU v6e MXU. Incremental energy to load one int8 stationary weight into a processing element. Google publishes TPU v6e peak rates, HBM capacity and bandwidth without chip, idle or per-unit power."
-  compute.mxu.energy_pj_per_mac.int8:
-    source: "https://docs.cloud.google.com/tpu/docs/v6e#system-architecture"
-    scope: "TPU v6e MXU. Incremental energy per int8 multiply-accumulate. Google publishes TPU v6e peak rates, HBM capacity and bandwidth without chip, idle or per-unit power."
   compute.mxu.weight_load_pj_per_pe.bf16:
     source: "https://docs.cloud.google.com/tpu/docs/v6e#system-architecture"
     scope: "TPU v6e MXU. Incremental energy to load one bf16 stationary weight into a processing element. Google publishes TPU v6e peak rates, HBM capacity and bandwidth without chip, idle or per-unit power."
-  compute.mxu.energy_pj_per_mac.bf16:
-    source: "https://docs.cloud.google.com/tpu/docs/v6e#system-architecture"
-    scope: "TPU v6e MXU. Incremental energy per bf16 multiply-accumulate. Google publishes TPU v6e peak rates, HBM capacity and bandwidth without chip, idle or per-unit power."
   package.installed_cost:
     source: "https://docs.cloud.google.com/tpu/docs/v6e"
     scope: "TPU v6e hardware. Google Cloud offers usage pricing without publishing an installed hardware acquisition price."

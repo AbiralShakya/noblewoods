@@ -6,6 +6,7 @@ from noblewoods.backends.openroad_vector import FMA_SOURCE_OPERANDS
 from noblewoods.backends.openroad import STOCK_MAC_STAGES
 from noblewoods.evaluate import BITS_PER_BYTE, HZ_PER_GHZ
 from noblewoods.ir import FORMAT_BITS
+from noblewoods.mappers.base import FLOPS_PER_ELEMENT_OP
 from noblewoods.process_nodes import process_evidence
 
 
@@ -32,6 +33,12 @@ def routed_logic_profile(process, name, design, formats, count, area_budget):
         return max(window[field] for window in matrix_data[fmt]["activity"])
 
     source = binding["source"]
+    component_manifest = f"data/process_nodes/{process.name}.json"
+    vector_capture = f"{component_manifest}#components.{binding['vector']}"
+    matrix_captures = [f"{component_manifest}#components.{binding['matrix'][fmt]}" for fmt in formats]
+    replay_manifest = f"data/process_nodes/{vector_data['provenance']['replay_manifest']}"
+    matrix_manifests = sorted({f"data/process_nodes/{row['provenance']['replay_manifest']}"
+                               for row in matrix_data.values()})
     matrix = {
         "name": "mxu", "kind": "systolic", "count": count, "shape": [rows, cols],
         "freq_ghz": clock, "rate_ceiling_ghz": clock, "executes": ["matmul"],
@@ -44,7 +51,15 @@ def routed_logic_profile(process, name, design, formats, count, area_budget):
         "weight_load_rows_per_cycle": load_rows, "weight_load_mode": "shift_chain",
         "area_mm2": count * matrix_area,
         "leakage_w": count * sum(largest(f, "active_leakage_w") for f in formats),
-        "source": source, "assumptions": {"clock": "All installed blocks run at the slowest demonstrated period."},
+        "source": f"{source} Capture records: {', '.join(matrix_captures)}. "
+                  f"Replay manifests: {', '.join(matrix_manifests)}.",
+        "assumptions": {
+            "clock": "All installed blocks run at the slowest demonstrated period.",
+            "energy_pj_per_mac": "Routed weight-stationary mesh capture for the installed input "
+            "and accumulator precision. Active energy is measured above clocked idle.",
+            "leakage_w": "Highest routed active-window cell leakage per installed mesh at the "
+            "capture voltage and temperature.",
+        },
     }
 
     op_data = vector_data["activity"]
@@ -53,12 +68,33 @@ def routed_logic_profile(process, name, design, formats, count, area_budget):
     recipes = binding["vector_operations"]
     rates = {op: 1 / sum(issue[part] for part in parts) for op, parts in recipes.items()}
     costs = {op: sum(evidence_energy[part] for part in parts) for op, parts in recipes.items()}
+    native_arithmetic = {}
+    for fmt, operations in binding["vector_native_arithmetic"].items():
+        instructions = {}
+        for operation, opcode in operations.items():
+            key = f"{operation}:{fmt}"
+            rates[key] = 1 / issue[opcode]
+            costs[key] = evidence_energy[opcode]
+            instructions[operation] = {"opcode": opcode, "operations_per_cycle_per_bank": rates[key],
+                                       "incremental_pj_per_op": costs[key]}
+        costs[f"flop:{fmt}"] = max(evidence_energy[opcode] / FLOPS_PER_ELEMENT_OP[operation]
+                                   for operation, opcode in operations.items())
+        native_arithmetic[fmt] = {"instructions": instructions, "incremental_pj_per_flop": costs[f"flop:{fmt}"]}
     vector = {
         "name": "vpu", "kind": "vector", "count": count, "freq_ghz": clock, "rate_ceiling_ghz": clock,
         "executes": ["vector", "gather"], "flops_per_cycle": 2 * rates["fma"], "vector_rates": rates,
-        "energy_pj_per_vector_op": costs, "energy_pj_per_flop": costs["fma"] / 2,
+        "energy_pj_per_vector_op": costs, "energy_pj_per_flop": costs["fma"] / FLOPS_PER_ELEMENT_OP["fma"],
         "area_mm2": count * vector_area, "leakage_w": count * vector_data["idle_leakage_w"],
-        "source": source, "assumptions": {"vector_rates.exp": binding["vector_recipe_source"]},
+        "source": f"{source} {vector_data['scope']} Capture record: {vector_capture}. "
+                  f"Replay manifest: {replay_manifest}.",
+        "assumptions": {
+            "vector_rates.exp": binding["vector_recipe_source"],
+            "energy_pj_per_vector_op": "Typed add, multiply and FMA use the native opcode's routed "
+            "energy above clocked idle. Plain FLOP counts with a characterized precision use the "
+            "highest measured energy per FLOP of the three instructions at that precision.",
+            "leakage_w": "Routed idle cell leakage at the capture voltage and temperature, "
+            "multiplied by the installed bank count.",
+        },
     }
     ingress = {f: load_rows * cols * FORMAT_BITS[f] / BITS_PER_BYTE * clock * HZ_PER_GHZ for f in formats}
     matrix["operand_ingress_bytes_per_s"] = count * max(ingress.values())
@@ -78,6 +114,8 @@ def routed_logic_profile(process, name, design, formats, count, area_budget):
         "routed_compute_clock": {"clock_ghz": clock, "ceilings_ghz": ceilings,
                                  "binding": [unit for unit, ceiling in ceilings.items() if ceiling == clock],
                                  "mac_pipeline_stages": STOCK_MAC_STAGES},
+        "routed_vector_arithmetic": {"precisions": native_arithmetic, "source": vector["source"],
+                                     "capture": vector_capture, "replay_manifest": replay_manifest},
         "peak_macs_per_s": {f: count * largest(f, "useful_macs_per_cycle") * clock * HZ_PER_GHZ for f in formats},
         "powered_idle_w": {
             matrix["name"]: count * clock / 1000 * sum(largest(f, "idle_dynamic_pj_per_cycle") for f in formats),
@@ -89,7 +127,8 @@ def routed_logic_profile(process, name, design, formats, count, area_budget):
                     "peak_bytes_per_s": {f: count * rate for f, rate in ingress.items()},
                     "scope": "One shifted weight row per routed bank per cycle.",
                     "derivation": "row width in bytes × installed bank clock"},
-        "sources": [source, binding["vector_recipe_source"]],
+        "sources": [source, *matrix_captures, vector_capture, *dict.fromkeys([*matrix_manifests, replay_manifest]),
+                    binding["vector_recipe_source"]],
         "assumptions": {"memory": "Controller delivery and memory service are accounted for separately.",
                         "logic_area": "Count complete placed matrix and vector cores.",
                         "powered_idle": "Measured idle dynamic energy per clock is scaled to the selected clock."},

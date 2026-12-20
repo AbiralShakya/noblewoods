@@ -365,7 +365,9 @@ package:
 
 thermal:
   max_w_per_mm2: null
-  source: ""
+  # Cerebras identifies 85 °C as its operating maximum and reports a fleet average below 65 °C.
+  tj_max_c: {logic: 85}
+  source: "https://www.cerebras.ai/blog/what-it-took-to-build-wafer-scale-and-why-it-lasts"
 
 system:
   # Q[S9 p.2]: "Processor 1× Cerebras 3rd Gen Wafer-Scale Engine (WSE-3) — 125 petaFLOPS** FP16,"

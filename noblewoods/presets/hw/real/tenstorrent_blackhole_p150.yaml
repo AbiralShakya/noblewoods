@@ -70,98 +70,107 @@ compute:
     executes: [matmul]
     launch_overhead_us: null   # REQUIRED-UNKNOWN: Tenstorrent publishes no per-op dispatch/launch time as a specification (tt-metal issue threads report model-specific measurements; not used)
     energy_pj_per_mac:
-      bf16: 1.35633680556
-      bfp2: 0.678168402778
-      bfp4: 0.678168402778
-      bfp8: 0.678168402778
-      fp16: 2.71267361111
-      fp8_e4m3: 0.678168402778
-      fp8_e5m2: 0.678168402778
-      int8: 2.71267361111
-      tf32: 2.71267361111
+      bf16: 1.33756908276
+      bfp2: 0.668784541378
+      bfp4: 0.668784541378
+      bfp8: 0.668784541378
+      fp16: 2.67513816551
+      fp8_e4m3: 0.668784541378
+      fp8_e5m2: 0.668784541378
+      int8: 2.67513816551
+      tf32: 2.67513816551
     source: "S1/S2 (120 Tensix cores, 1.35 GHz), S3/S14 (120 of 140 tiles enabled by firmware), S4/S11/S17 (per-FPU rate by fidelity phase, shared WH/BH documentation), S5 (phases per format), S6/S10 (8x16 x 16x16 per cycle), S18 (FP8 e4m3 on Blackhole), S19 p.16 (per-format ratios)"
     evidence:
       energy_pj_per_mac.bf16:
         kind: derived
+        estimate: true
         source:
           document: https://docs.tenstorrent.com/aibs/blackhole/#specifications
           location: "Specifications, p150 columns: 300 W total board power, 75 W idle, 120 Tensix cores, 1.35 GHz"
         inputs:
           - "https://hc2024.hotchips.org/assets/program/conference/day1/88_HC2024.Tenstorrent.Jasmina.Davor.v7.pdf#page=16, matrix throughput table; https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/WormholeB0/TensixTile/TensixCoprocessor/SrcASrcB.md, fidelity table; preset matrix rate uses 2 fidelity phase(s) per MAC for bf16."
-          - "R = 120 x 1.35e9 x (8 x 16 x 16) / 2 MAC/s. E = (300 - 75) x 1e12 / R pJ/MAC."
-        scope: "Incremental whole-board power budget per peak-rate matrix MAC, including power available to GDDR6 and other board components. The rate uses all enabled cores and the preset's fidelity choice."
+          - "R = 120 x 1.35e9 x (8 x 16 x 16) / 2 MAC/s. E = 221.88666 x 1e12 / R pJ/MAC."
+        scope: "Estimated compute share of the board power limit per peak-rate matrix MAC. Split of the 300 W board power limit at its reference operating point: the unit at its peak on a compute-bound 8192 × 8192 × 8192 BF16 GEMM, with the memory traffic the evaluator maps for it, which draws 3.11 W (GDDR6 device 1.67, L1 0.57, DRAM NoC 0.39, DQ 0.37, command pins 0.12): A and B read once from GDDR6 through L1 (268 MB), with C left in L1 for the next operation. The FPU's operand registers (Src and Dst) are inside the share. The 75 W published board idle is charged once through package.static_power_w. Compute share = 300 − 75 − 3.11 = 221.89 W. The rate uses all enabled cores and the preset's fidelity choice."
       energy_pj_per_mac.bfp2:
         kind: derived
+        estimate: true
         source:
           document: https://docs.tenstorrent.com/aibs/blackhole/#specifications
           location: "Specifications, p150 columns: 300 W total board power, 75 W idle, 120 Tensix cores, 1.35 GHz"
         inputs:
           - "https://hc2024.hotchips.org/assets/program/conference/day1/88_HC2024.Tenstorrent.Jasmina.Davor.v7.pdf#page=16, matrix throughput table; https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/WormholeB0/TensixTile/TensixCoprocessor/SrcASrcB.md, fidelity table; preset matrix rate uses 1 fidelity phase(s) per MAC for bfp2."
-          - "R = 120 x 1.35e9 x (8 x 16 x 16) / 1 MAC/s. E = (300 - 75) x 1e12 / R pJ/MAC."
-        scope: "Incremental whole-board power budget per peak-rate matrix MAC, including power available to GDDR6 and other board components. The rate uses all enabled cores and the preset's fidelity choice."
+          - "R = 120 x 1.35e9 x (8 x 16 x 16) / 1 MAC/s. E = 221.88666 x 1e12 / R pJ/MAC."
+        scope: "Estimated compute share of the board power limit per peak-rate matrix MAC. Split of the 300 W board power limit at its reference operating point: the unit at its peak on a compute-bound 8192 × 8192 × 8192 BF16 GEMM, with the memory traffic the evaluator maps for it, which draws 3.11 W (GDDR6 device 1.67, L1 0.57, DRAM NoC 0.39, DQ 0.37, command pins 0.12): A and B read once from GDDR6 through L1 (268 MB), with C left in L1 for the next operation. The FPU's operand registers (Src and Dst) are inside the share. The 75 W published board idle is charged once through package.static_power_w. Compute share = 300 − 75 − 3.11 = 221.89 W. The rate uses all enabled cores and the preset's fidelity choice."
       energy_pj_per_mac.bfp4:
         kind: derived
+        estimate: true
         source:
           document: https://docs.tenstorrent.com/aibs/blackhole/#specifications
           location: "Specifications, p150 columns: 300 W total board power, 75 W idle, 120 Tensix cores, 1.35 GHz"
         inputs:
           - "https://hc2024.hotchips.org/assets/program/conference/day1/88_HC2024.Tenstorrent.Jasmina.Davor.v7.pdf#page=16, matrix throughput table; https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/WormholeB0/TensixTile/TensixCoprocessor/SrcASrcB.md, fidelity table; preset matrix rate uses 1 fidelity phase(s) per MAC for bfp4."
-          - "R = 120 x 1.35e9 x (8 x 16 x 16) / 1 MAC/s. E = (300 - 75) x 1e12 / R pJ/MAC."
-        scope: "Incremental whole-board power budget per peak-rate matrix MAC, including power available to GDDR6 and other board components. The rate uses all enabled cores and the preset's fidelity choice."
+          - "R = 120 x 1.35e9 x (8 x 16 x 16) / 1 MAC/s. E = 221.88666 x 1e12 / R pJ/MAC."
+        scope: "Estimated compute share of the board power limit per peak-rate matrix MAC. Split of the 300 W board power limit at its reference operating point: the unit at its peak on a compute-bound 8192 × 8192 × 8192 BF16 GEMM, with the memory traffic the evaluator maps for it, which draws 3.11 W (GDDR6 device 1.67, L1 0.57, DRAM NoC 0.39, DQ 0.37, command pins 0.12): A and B read once from GDDR6 through L1 (268 MB), with C left in L1 for the next operation. The FPU's operand registers (Src and Dst) are inside the share. The 75 W published board idle is charged once through package.static_power_w. Compute share = 300 − 75 − 3.11 = 221.89 W. The rate uses all enabled cores and the preset's fidelity choice."
       energy_pj_per_mac.bfp8:
         kind: derived
+        estimate: true
         source:
           document: https://docs.tenstorrent.com/aibs/blackhole/#specifications
           location: "Specifications, p150 columns: 300 W total board power, 75 W idle, 120 Tensix cores, 1.35 GHz"
         inputs:
           - "https://hc2024.hotchips.org/assets/program/conference/day1/88_HC2024.Tenstorrent.Jasmina.Davor.v7.pdf#page=16, matrix throughput table; https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/WormholeB0/TensixTile/TensixCoprocessor/SrcASrcB.md, fidelity table; preset matrix rate uses 1 fidelity phase(s) per MAC for bfp8."
-          - "R = 120 x 1.35e9 x (8 x 16 x 16) / 1 MAC/s. E = (300 - 75) x 1e12 / R pJ/MAC."
-        scope: "Incremental whole-board power budget per peak-rate matrix MAC, including power available to GDDR6 and other board components. The rate uses all enabled cores and the preset's fidelity choice."
+          - "R = 120 x 1.35e9 x (8 x 16 x 16) / 1 MAC/s. E = 221.88666 x 1e12 / R pJ/MAC."
+        scope: "Estimated compute share of the board power limit per peak-rate matrix MAC. Split of the 300 W board power limit at its reference operating point: the unit at its peak on a compute-bound 8192 × 8192 × 8192 BF16 GEMM, with the memory traffic the evaluator maps for it, which draws 3.11 W (GDDR6 device 1.67, L1 0.57, DRAM NoC 0.39, DQ 0.37, command pins 0.12): A and B read once from GDDR6 through L1 (268 MB), with C left in L1 for the next operation. The FPU's operand registers (Src and Dst) are inside the share. The 75 W published board idle is charged once through package.static_power_w. Compute share = 300 − 75 − 3.11 = 221.89 W. The rate uses all enabled cores and the preset's fidelity choice."
       energy_pj_per_mac.fp16:
         kind: derived
+        estimate: true
         source:
           document: https://docs.tenstorrent.com/aibs/blackhole/#specifications
           location: "Specifications, p150 columns: 300 W total board power, 75 W idle, 120 Tensix cores, 1.35 GHz"
         inputs:
           - "https://hc2024.hotchips.org/assets/program/conference/day1/88_HC2024.Tenstorrent.Jasmina.Davor.v7.pdf#page=16, matrix throughput table; https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/WormholeB0/TensixTile/TensixCoprocessor/SrcASrcB.md, fidelity table; preset matrix rate uses 4 fidelity phase(s) per MAC for fp16."
-          - "R = 120 x 1.35e9 x (8 x 16 x 16) / 4 MAC/s. E = (300 - 75) x 1e12 / R pJ/MAC."
-        scope: "Incremental whole-board power budget per peak-rate matrix MAC, including power available to GDDR6 and other board components. The rate uses all enabled cores and the preset's fidelity choice."
+          - "R = 120 x 1.35e9 x (8 x 16 x 16) / 4 MAC/s. E = 221.88666 x 1e12 / R pJ/MAC."
+        scope: "Estimated compute share of the board power limit per peak-rate matrix MAC. Split of the 300 W board power limit at its reference operating point: the unit at its peak on a compute-bound 8192 × 8192 × 8192 BF16 GEMM, with the memory traffic the evaluator maps for it, which draws 3.11 W (GDDR6 device 1.67, L1 0.57, DRAM NoC 0.39, DQ 0.37, command pins 0.12): A and B read once from GDDR6 through L1 (268 MB), with C left in L1 for the next operation. The FPU's operand registers (Src and Dst) are inside the share. The 75 W published board idle is charged once through package.static_power_w. Compute share = 300 − 75 − 3.11 = 221.89 W. The rate uses all enabled cores and the preset's fidelity choice."
       energy_pj_per_mac.fp8_e4m3:
         kind: derived
+        estimate: true
         source:
           document: https://docs.tenstorrent.com/aibs/blackhole/#specifications
           location: "Specifications, p150 columns: 300 W total board power, 75 W idle, 120 Tensix cores, 1.35 GHz"
         inputs:
           - "https://hc2024.hotchips.org/assets/program/conference/day1/88_HC2024.Tenstorrent.Jasmina.Davor.v7.pdf#page=16, matrix throughput table; https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/WormholeB0/TensixTile/TensixCoprocessor/SrcASrcB.md, fidelity table; preset matrix rate uses 1 fidelity phase(s) per MAC for fp8_e4m3."
-          - "R = 120 x 1.35e9 x (8 x 16 x 16) / 1 MAC/s. E = (300 - 75) x 1e12 / R pJ/MAC."
-        scope: "Incremental whole-board power budget per peak-rate matrix MAC, including power available to GDDR6 and other board components. The rate uses all enabled cores and the preset's fidelity choice."
+          - "R = 120 x 1.35e9 x (8 x 16 x 16) / 1 MAC/s. E = 221.88666 x 1e12 / R pJ/MAC."
+        scope: "Estimated compute share of the board power limit per peak-rate matrix MAC. Split of the 300 W board power limit at its reference operating point: the unit at its peak on a compute-bound 8192 × 8192 × 8192 BF16 GEMM, with the memory traffic the evaluator maps for it, which draws 3.11 W (GDDR6 device 1.67, L1 0.57, DRAM NoC 0.39, DQ 0.37, command pins 0.12): A and B read once from GDDR6 through L1 (268 MB), with C left in L1 for the next operation. The FPU's operand registers (Src and Dst) are inside the share. The 75 W published board idle is charged once through package.static_power_w. Compute share = 300 − 75 − 3.11 = 221.89 W. The rate uses all enabled cores and the preset's fidelity choice."
       energy_pj_per_mac.fp8_e5m2:
         kind: derived
+        estimate: true
         source:
           document: https://docs.tenstorrent.com/aibs/blackhole/#specifications
           location: "Specifications, p150 columns: 300 W total board power, 75 W idle, 120 Tensix cores, 1.35 GHz"
         inputs:
           - "https://hc2024.hotchips.org/assets/program/conference/day1/88_HC2024.Tenstorrent.Jasmina.Davor.v7.pdf#page=16, matrix throughput table; https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/WormholeB0/TensixTile/TensixCoprocessor/SrcASrcB.md, fidelity table; preset matrix rate uses 1 fidelity phase(s) per MAC for fp8_e5m2."
-          - "R = 120 x 1.35e9 x (8 x 16 x 16) / 1 MAC/s. E = (300 - 75) x 1e12 / R pJ/MAC."
-        scope: "Incremental whole-board power budget per peak-rate matrix MAC, including power available to GDDR6 and other board components. The rate uses all enabled cores and the preset's fidelity choice."
+          - "R = 120 x 1.35e9 x (8 x 16 x 16) / 1 MAC/s. E = 221.88666 x 1e12 / R pJ/MAC."
+        scope: "Estimated compute share of the board power limit per peak-rate matrix MAC. Split of the 300 W board power limit at its reference operating point: the unit at its peak on a compute-bound 8192 × 8192 × 8192 BF16 GEMM, with the memory traffic the evaluator maps for it, which draws 3.11 W (GDDR6 device 1.67, L1 0.57, DRAM NoC 0.39, DQ 0.37, command pins 0.12): A and B read once from GDDR6 through L1 (268 MB), with C left in L1 for the next operation. The FPU's operand registers (Src and Dst) are inside the share. The 75 W published board idle is charged once through package.static_power_w. Compute share = 300 − 75 − 3.11 = 221.89 W. The rate uses all enabled cores and the preset's fidelity choice."
       energy_pj_per_mac.int8:
         kind: derived
+        estimate: true
         source:
           document: https://docs.tenstorrent.com/aibs/blackhole/#specifications
           location: "Specifications, p150 columns: 300 W total board power, 75 W idle, 120 Tensix cores, 1.35 GHz"
         inputs:
           - "https://hc2024.hotchips.org/assets/program/conference/day1/88_HC2024.Tenstorrent.Jasmina.Davor.v7.pdf#page=16, matrix throughput table; https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/WormholeB0/TensixTile/TensixCoprocessor/SrcASrcB.md, fidelity table; preset matrix rate uses 4 fidelity phase(s) per MAC for int8."
-          - "R = 120 x 1.35e9 x (8 x 16 x 16) / 4 MAC/s. E = (300 - 75) x 1e12 / R pJ/MAC."
-        scope: "Incremental whole-board power budget per peak-rate matrix MAC, including power available to GDDR6 and other board components. The rate uses all enabled cores and the preset's fidelity choice."
+          - "R = 120 x 1.35e9 x (8 x 16 x 16) / 4 MAC/s. E = 221.88666 x 1e12 / R pJ/MAC."
+        scope: "Estimated compute share of the board power limit per peak-rate matrix MAC. Split of the 300 W board power limit at its reference operating point: the unit at its peak on a compute-bound 8192 × 8192 × 8192 BF16 GEMM, with the memory traffic the evaluator maps for it, which draws 3.11 W (GDDR6 device 1.67, L1 0.57, DRAM NoC 0.39, DQ 0.37, command pins 0.12): A and B read once from GDDR6 through L1 (268 MB), with C left in L1 for the next operation. The FPU's operand registers (Src and Dst) are inside the share. The 75 W published board idle is charged once through package.static_power_w. Compute share = 300 − 75 − 3.11 = 221.89 W. The rate uses all enabled cores and the preset's fidelity choice."
       energy_pj_per_mac.tf32:
         kind: derived
+        estimate: true
         source:
           document: https://docs.tenstorrent.com/aibs/blackhole/#specifications
           location: "Specifications, p150 columns: 300 W total board power, 75 W idle, 120 Tensix cores, 1.35 GHz"
         inputs:
           - "https://hc2024.hotchips.org/assets/program/conference/day1/88_HC2024.Tenstorrent.Jasmina.Davor.v7.pdf#page=16, matrix throughput table; https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/WormholeB0/TensixTile/TensixCoprocessor/SrcASrcB.md, fidelity table; preset matrix rate uses 4 fidelity phase(s) per MAC for tf32."
-          - "R = 120 x 1.35e9 x (8 x 16 x 16) / 4 MAC/s. E = (300 - 75) x 1e12 / R pJ/MAC."
-        scope: "Incremental whole-board power budget per peak-rate matrix MAC, including power available to GDDR6 and other board components. The rate uses all enabled cores and the preset's fidelity choice."
+          - "R = 120 x 1.35e9 x (8 x 16 x 16) / 4 MAC/s. E = 221.88666 x 1e12 / R pJ/MAC."
+        scope: "Estimated compute share of the board power limit per peak-rate matrix MAC. Split of the 300 W board power limit at its reference operating point: the unit at its peak on a compute-bound 8192 × 8192 × 8192 BF16 GEMM, with the memory traffic the evaluator maps for it, which draws 3.11 W (GDDR6 device 1.67, L1 0.57, DRAM NoC 0.39, DQ 0.37, command pins 0.12): A and B read once from GDDR6 through L1 (268 MB), with C left in L1 for the next operation. The FPU's operand registers (Src and Dst) are inside the share. The 75 W published board idle is charged once through package.static_power_w. Compute share = 300 − 75 − 3.11 = 221.89 W. The rate uses all enabled cores and the preset's fidelity choice."
     assumptions:
       count: "120 is every Tensix core the current p150 firmware enables (S1, S3, S14). TT-Metalium's Blackhole core descriptor for a die with two of its 14 columns disabled (S3: whole 10-tile columns) gives a compute grid of 11x10 = 110 and puts dispatch on the remaining column (S22), and the vendor's Blackhole SDPA test runs on compute_with_storage_grid_size=[11, 10] (S21), so TT-NN kernels see 110/120 = 0.917 of this unit's peak. Replace with 110 when modelling TT-NN/TT-Metalium workloads under the default dispatch configuration."
       macs_per_pe_per_cycle: "Rates use the phase counts of S5's middle precision column (FP8/BFP8/BFP4/BFP2 1, BF16 2, FP16/TF32 4; INT8 4 for arbitrary 8-bit inputs per S4), the column the vendor's Blackhole peaks follow (S1 BLOCKFP8 664; S19 p.16). The fidelity table sits on a Wormhole-tree page; its use for Blackhole rests on that page also documenting Blackhole (its Blackhole sections), S11 saying its numbers apply to both chips, and S17 calling the shared Matrix Unit page similar, but not identical, between Wormhole and Blackhole. fp16 = 64 is checked by no Blackhole peak (S19 p.5 gives 372 TFLOPs for 16-bit without naming the format; the p.16 table lists BFLOAT16 only). The rate scales as 1/phases: BFP8 at full precision (HiFi2) is 128, BF16 at full precision (HiFi4) is 64. Replace with 256/phases for the MathFidelity the workload's matmul kernels are compiled with."
@@ -209,79 +218,86 @@ compute:
     executes: [vector]
     launch_overhead_us: null   # REQUIRED-UNKNOWN: Tenstorrent publishes no per-op dispatch/launch time as a specification (tt-metal issue threads report model-specific measurements; not used)
     # concurrent_with left empty (serialized): no fetched source says the standard stack overlaps FPU and SFPU work.
-    energy_pj_per_flop: 28.93518518518519
+    energy_pj_per_flop: 21.401105324074077
     energy_pj_per_vector_op:
-      compare: 43.4027777778
-      convert: 43.4027777778
-      div: 86.8055555556
-      exp: 43.4027777778
-      rotate: 86.8055555556
-      rsqrt: 43.4027777778
+      compare: 42.8022106482
+      convert: 42.8022106482
+      div: 85.6044212963
+      exp: 42.8022106482
+      rotate: 85.6044212963
+      rsqrt: 42.8022106482
     source: "S8 (32 lanes, 1.35 GHz, SFPMAD/SFPADD/SFPMUL IPC 1), S15 (one SFPU per Tensix tile), S1 (120 Tensix cores), S19 p.17 (vector FP32 peak, 140 cores)"
     evidence:
       energy_pj_per_vector_op.compare:
         kind: derived
+        estimate: true
         source:
           document: https://docs.tenstorrent.com/aibs/blackhole/#specifications
           location: "Specifications, p150 columns: 300 W total board power, 75 W idle, and 120 Tensix cores"
         inputs:
           - "https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/BlackholeA0/TensixTile/TensixCoprocessor/VectorUnit.md, instruction issue table at 1.35 GHz. One SFPGT instruction for a 32-lane comparison."
-          - "R = 120 x 1.35e9 x 32 element operations/s. E = (300 - 75) x 1e12 / R pJ per element operation."
-        scope: "Incremental whole-board power budget divided by the preset's ideal issue rate. Loads, stores, and extra approximation instructions reduce effective throughput."
+          - "R = 120 x 1.35e9 x 32 element operations/s. E = 221.88666 x 1e12 / R pJ per element operation."
+        scope: "Estimated compute share of the board power limit (221.88666 W, split as for compute.fpu) divided by the preset's ideal issue rate. Loads, stores, and extra approximation instructions reduce effective throughput."
       energy_pj_per_vector_op.convert:
         kind: derived
+        estimate: true
         source:
           document: https://docs.tenstorrent.com/aibs/blackhole/#specifications
           location: "Specifications, p150 columns: 300 W total board power, 75 W idle, and 120 Tensix cores"
         inputs:
           - "https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/BlackholeA0/TensixTile/TensixCoprocessor/VectorUnit.md, instruction issue table at 1.35 GHz. One SFPCAST or SFPSTOCHRND instruction for a 32-lane conversion."
-          - "R = 120 x 1.35e9 x 32 element operations/s. E = (300 - 75) x 1e12 / R pJ per element operation."
-        scope: "Incremental whole-board power budget divided by the preset's ideal issue rate. Loads, stores, and extra approximation instructions reduce effective throughput."
+          - "R = 120 x 1.35e9 x 32 element operations/s. E = 221.88666 x 1e12 / R pJ per element operation."
+        scope: "Estimated compute share of the board power limit (221.88666 W, split as for compute.fpu) divided by the preset's ideal issue rate. Loads, stores, and extra approximation instructions reduce effective throughput."
       energy_pj_per_vector_op.div:
         kind: derived
+        estimate: true
         source:
           document: https://docs.tenstorrent.com/aibs/blackhole/#specifications
           location: "Specifications, p150 columns: 300 W total board power, 75 W idle, and 120 Tensix cores"
         inputs:
           - "https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/BlackholeA0/TensixTile/TensixCoprocessor/VectorUnit.md, instruction issue table at 1.35 GHz. One SFPARECIP plus one SFPMUL for 32 approximate quotient elements."
-          - "R = 120 x 1.35e9 x 16 element operations/s. E = (300 - 75) x 1e12 / R pJ per element operation."
-        scope: "Incremental whole-board power budget divided by the preset's ideal issue rate. Loads, stores, and extra approximation instructions reduce effective throughput."
+          - "R = 120 x 1.35e9 x 16 element operations/s. E = 221.88666 x 1e12 / R pJ per element operation."
+        scope: "Estimated compute share of the board power limit (221.88666 W, split as for compute.fpu) divided by the preset's ideal issue rate. Loads, stores, and extra approximation instructions reduce effective throughput."
       energy_pj_per_vector_op.exp:
         kind: derived
+        estimate: true
         source:
           document: https://docs.tenstorrent.com/aibs/blackhole/#specifications
           location: "Specifications, p150 columns: 300 W total board power, 75 W idle, and 120 Tensix cores"
         inputs:
           - "https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/BlackholeA0/TensixTile/TensixCoprocessor/VectorUnit.md, instruction issue table at 1.35 GHz. One SFPARECIP in approximate exp mode for 32 inputs in the instruction's supported range."
-          - "R = 120 x 1.35e9 x 32 element operations/s. E = (300 - 75) x 1e12 / R pJ per element operation."
-        scope: "Incremental whole-board power budget divided by the preset's ideal issue rate. Loads, stores, and extra approximation instructions reduce effective throughput."
+          - "R = 120 x 1.35e9 x 32 element operations/s. E = 221.88666 x 1e12 / R pJ per element operation."
+        scope: "Estimated compute share of the board power limit (221.88666 W, split as for compute.fpu) divided by the preset's ideal issue rate. Loads, stores, and extra approximation instructions reduce effective throughput."
       energy_pj_per_vector_op.rotate:
         kind: derived
+        estimate: true
         source:
           document: https://docs.tenstorrent.com/aibs/blackhole/#specifications
           location: "Specifications, p150 columns: 300 W total board power, 75 W idle, and 120 Tensix cores"
         inputs:
           - "https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/BlackholeA0/TensixTile/TensixCoprocessor/VectorUnit.md, instruction issue table at 1.35 GHz. One SFPMUL plus one SFPMAD for 32 RoPE output elements."
-          - "R = 120 x 1.35e9 x 16 element operations/s. E = (300 - 75) x 1e12 / R pJ per element operation."
-        scope: "Incremental whole-board power budget divided by the preset's ideal issue rate. Loads, stores, and extra approximation instructions reduce effective throughput."
+          - "R = 120 x 1.35e9 x 16 element operations/s. E = 221.88666 x 1e12 / R pJ per element operation."
+        scope: "Estimated compute share of the board power limit (221.88666 W, split as for compute.fpu) divided by the preset's ideal issue rate. Loads, stores, and extra approximation instructions reduce effective throughput."
       energy_pj_per_vector_op.rsqrt:
         kind: derived
+        estimate: true
         source:
           document: https://docs.tenstorrent.com/aibs/blackhole/#specifications
           location: "Specifications, p150 columns: 300 W total board power, 75 W idle, and 120 Tensix cores"
         inputs:
           - "https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/BlackholeA0/TensixTile/TensixCoprocessor/VectorUnit.md, instruction issue table at 1.35 GHz. 32 lanes and at most one issued SFPU instruction per cycle give the preset's throughput ceiling for an rsqrt sequence."
-          - "R = 120 x 1.35e9 x 32 element operations/s. E = (300 - 75) x 1e12 / R pJ per element operation."
-        scope: "Incremental whole-board power budget divided by the preset's ideal issue rate. Loads, stores, and extra approximation instructions reduce effective throughput."
+          - "R = 120 x 1.35e9 x 32 element operations/s. E = 221.88666 x 1e12 / R pJ per element operation."
+        scope: "Estimated compute share of the board power limit (221.88666 W, split as for compute.fpu) divided by the preset's ideal issue rate. Loads, stores, and extra approximation instructions reduce effective throughput."
       energy_pj_per_flop:
         kind: derived
+        estimate: true
         source:
           document: https://docs.tenstorrent.com/aibs/blackhole/#specifications
           location: "Specifications, P150 board variants, 300 W total board power and 120 Tensix cores"
         inputs:
           - "https://github.com/tenstorrent/tt-isa-documentation/tree/main/BlackholeA0/TensixTile/TensixCoprocessor/VectorUnit.md#list-of-instructions, Vector Unit introduction and SFPMAD row: 1.35 GHz, 32 FP32 lanes, 1 multiply-add per lane per cycle (2 FLOPs)."
-          - "R = 120 x 1.35e9 x 32 x 1 x 2 FLOP/s = 10.368e12 FLOP/s. E = 1e12 x 300 W / R = 28.93518518518519 pJ/FLOP (about 29 pJ/FLOP at the source precision)."
-        scope: "FP32 SFPU phase rated-board-envelope proxy. The whole-board numerator includes GDDR6, I/O and other noncompute draw. Use this envelope for serialized SFPU work as modeled here; concurrent engines cannot each claim the same board budget. The peak uses all 120 enabled tiles and excludes dispatch reservations and stalls."
+          - "R = 120 x 1.35e9 x 32 x 1 x 2 FLOP/s = 10.368e12 FLOP/s. E = 1e12 x 221.88666 W / R = 21.4011053241 pJ/FLOP."
+        scope: "FP32 SFPU phase estimated compute share of the board power limit. Split of the 300 W board power limit at its reference operating point: the unit at its peak on a compute-bound 8192 × 8192 × 8192 BF16 GEMM, with the memory traffic the evaluator maps for it, which draws 3.11 W (GDDR6 device 1.67, L1 0.57, DRAM NoC 0.39, DQ 0.37, command pins 0.12): A and B read once from GDDR6 through L1 (268 MB), with C left in L1 for the next operation. The FPU's operand registers (Src and Dst) are inside the share. The 75 W published board idle is charged once through package.static_power_w. Compute share = 300 − 75 − 3.11 = 221.89 W. Use this envelope for serialized SFPU work as modeled here; concurrent engines cannot each claim the same board budget. The peak uses all 120 enabled tiles and excludes dispatch reservations and stalls."
     assumptions:
       count: "120 is every Tensix core the current p150 firmware enables (S1, S3, S14), one SFPU each (S15). TT-Metalium computes on an 11x10 = 110-core grid on this die, with the remaining column for dispatch (S22; the vendor's Blackhole SDPA test uses compute_with_storage_grid_size=[11, 10], S21), so TT-NN kernels see 110/120 = 0.917 of this unit's peak. Replace with 110 when modelling TT-NN/TT-Metalium workloads under the default dispatch configuration."
       vector_rates: "All rates are per-instruction issue rates on 32 FP32 lanes. (1) Operands live in Dst and reach the SFPU's LReg through SFPLOAD/SFPSTORE, which take slots of the same one-instruction-per-cycle issue (S8) unless SFPLOADMACRO overlaps them: a streamed op with one input issues 3 instructions per 32 results (load, op, store), with two inputs 4, and an FMA with three streamed inputs 5, i.e. 3x to 5x below these rates. (2) exp, div and rsqrt are bounds: SFPARECIP gives e^x only for 0 <= x < 2 and 1/x only to about 0.6% (S24), so full-range exp, FP32-accurate div and rsqrt (no square-root instruction, S8) are longer sequences whose length S8/S24 do not state; 32, 16 and 32 are issue-limit upper bounds, so their time is a lower bound. (3) reduce counts one element-op per input element of a reduction (summing a row of n elements = n) at the SFPADD rate, excluding the cross-lane steps that combine the 32 lanes. (4) rotate counts one element-op per output element of a RoPE rotation (x*cos - y*sin) as SFPMUL + SFPMAD. (5) TT-Metalium also runs element-wise add/sub/mul and reductions on the matrix unit (S11: 8x16 element-wise and 16x16 reduce per cycle), up to 4x (add/mul) and 8x (reduce) these SFPU rates; this file routes every vector class to the SFPU. Replace with measured per-core throughputs of ttnn.exp, ttnn.rsqrt, ttnn.div, ttnn.sum, ttnn.add/mul and the RoPE op on a p150."
@@ -318,8 +334,22 @@ memory:
     stream_efficiency: 1.0
     latency_ns: 5.92592592593
     write_latency_ns: 1.48148148148
+    # The load latency is a Baby RISC-V timing taken from the core. The two-cycle store acceptance
+    # stands for the L1 array write, also for a NoC fill (estimate under evidence).
+    latency_scope:
+      read: [requester]
     source: "S7/S15 (1536 KiB per tile), S1 (120 Tensix cores, 180 MB SRAM), S19 p.14 (SRAM local bandwidth, 140 cores)"
     evidence:
+      latency_scope:
+        kind: derived
+        estimate: true
+        source: https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/BlackholeA0/NoC/README.md
+        inputs:
+          - >-
+            Engineering estimate. The 1.48 ns store timing is two cycles at 1.35 GHz. A co-located core store and
+            a NoC write into L1 both end in one L1 array write, so the same two cycles stand for the array write of
+            a GDDR6 fill. Tenstorrent publishes no separate L1 array write timing.
+        scope: L1 array write time used for core stores and NoC fills.
       energy_pj_per_bit:
         kind: derived
         source:
@@ -360,6 +390,10 @@ memory:
       bandwidth: "S19's 94 TB/s is for the 140-core die at a clock the slide does not state; its own FP8 peak implies 745e12 / (140 x 4096) = 1.30 GHz (and its 83 GB/s NoC links of 64 B imply 1.30 GHz), so at the p150's 1.35 GHz the per-core figure could be 4% higher. Dividing evenly over the 140 cores gives 671.43 GB/s per core. Replace with a measured per-core L1 read+write bandwidth at 1.35 GHz."
       stream_efficiency: "No measured streaming bandwidth for a Tensix core's L1 is published; 1.0 uses the per-core share of S19's 94 TB/s peak, an upper bound on achieved L1 bandwidth, so L1 time is a lower bound. Replace with a measured per-core L1 copy bandwidth divided by 671.43 GB/s."
   - name: gddr6
+    link: [gddr6_dq, dram_noc]
+    request_path: [dram_noc, gddr6_ca]
+    # The device energy is IDD4R − IDD3N on the main supply. The VDDQ I/O is priced on gddr6_dq.
+    io_included: false
     # Q[S3]: "24x DRAM tile, collectively exposing 32 GiB of GDDR6 (each 4 GiB is exposed identically on 3 tiles). Depending on the particular product, either 28 or 32 GiB will be available"
     # Q[S1]: "Memory | 28 GB GDDR6 | 32 GB GDDR6 | 32 GB GDDR6"
     # (S1 writes "32 GB"; S3 states binary GiB, used here.)
@@ -370,6 +404,8 @@ memory:
     # Q[S15]: "2x Unpacker, for moving data from L1 into the coprocessor"
     # Q[S23]: "RISC 2, 3, and 4 are responsible for issuing instruction streams to our tile-based matrix processing engine which implements matrix multiplication, element-wise unary and binary operations, and other operations on tensors in L1."
     staged_through: [l1]
+    # L1 keeps fill_and_read: a data movement kernel's DMA writes each byte into L1, then the unpacker reads it, two
+    # physical array accesses.
     # Q[S1]: "Memory Speed | 16 GT/sec | 16 GT/sec | 16 GT/sec ... Memory Bandwidth | 448 GB/sec | 512 GB/sec | 512 GB/sec"
     # Q[S19 p.5]: "DRAM 512 GB/s BW 32 GBs capacity"
     bandwidth: 512GB/s
@@ -383,23 +419,67 @@ memory:
     indexed_read_issue_ns: 1.5
     latency_ns: 15
     write_latency_ns: 9
-    leakage_w: 6.1344
+    staging_buffer_bytes: {l1: 512000}
     controller_pipeline:
       clock_ghz: 1.0
       request_cycles: 1
       response_cycles: 2
+      memory_side_links: 1
+      # Two 20-bit GDDR6 column commands per 64-byte access (estimate below).
+      request_bytes: 5
+      # One header-only 64-byte NoC read request per read response packet on dram_noc (estimate below).
+      host_request_bytes: 64
+      column_commands: true
+      # One column command moves one 32-byte burst (estimate below).
+      column_burst_bytes: 32
       source: "https://www.achronix.com/sites/default/files/docs/Speedster7t_GDDR6_User_Guide_UG091.pdf#page=10 Table 1 and page 28, Achronix GDDR6 256-bit AXI4 port running at 1 GHz for 16 Gb/s memory. Reference with no wait states: one AXI read-address handshake takes one clock, and a 64-byte read (Blackhole Bring-Up Programming Guide, DRAM read unit) over a 32-byte port takes two data clocks. The model covers port serialization before FIFO, DRAM, or NoC delays."
     source: "S3 (32 GiB GDDR6 on 24 DRAM tiles), S1 (32 GB GDDR6, 16 GT/s, 512 GB/s), S19 p.5 (512 GB/s), S15/S19 p.12/S23 (DRAM reaches compute through L1)"
     evidence:
-      leakage_w:
+      staging_buffer_bytes:
         kind: derived
-        source:
-          document: https://datasheet.lcsc.com/datasheet/pdf/52839ef626add36b171d2cdf17bacfd2.pdf?productCode=C2920181#page=147
-          location: "K4Z80325BC rev1.3, Table 83, 1.35 V HC16 x16, IDD2N precharge standby current 284 mA"
+        estimate: true
+        source: https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/BlackholeA0/NoC/README.md
         inputs:
-          - "https://datasheet.lcsc.com/datasheet/pdf/52839ef626add36b171d2cdf17bacfd2.pdf?productCode=C2920181#page=7, HC16 main supply 1.35 V. https://github.com/B0tes/SupplyChain2.0/tree/main/case-studies/tenstorrent/bom/blackhole-p150.tier-sheet.md, 16 Samsung GDDR6 devices."
-          - "16 x 1.35 V x 0.284 A = 6.1344 W."
-        scope: "Board-total GDDR6 precharge standby proxy. Uses the Samsung 8 Gb sibling at the installed speed and includes standby background current."
+          - >-
+            Engineering estimate. Tenstorrent publishes no DRAM round trip. Data movement kernels stage DRAM reads
+            in L1 circular buffers; allowing a generous 1 µs NoC and GDDR6 round trip at the 512 GB/s rating needs
+            512e9 B/s × 1e-6 s = 512,000 B in flight (Little's law), about 4.3 KB of each core's 1536 KiB L1.
+        scope: L1 storage occupied by in-flight GDDR6 transfers at the rated GDDR6 bandwidth.
+      controller_pipeline.request_bytes:
+        kind: derived
+        estimate: true
+        source: https://www.micron-electronic.com/pdf-82/mt61m256m32je-12-n-a.pdf#page=7
+        inputs:
+          - >-
+            Engineering estimate from the GDDR6 interface, not a Tenstorrent figure. A GDDR6
+            channel has ten CA pins sampled on both CK edges, so one command is 2 × 10 = 20 bits
+            (Samsung K4Z80325BC rev. 1.3 pin descriptions and command truth table,
+            https://datasheet.lcsc.com/datasheet/pdf/52839ef626add36b171d2cdf17bacfd2.pdf?productCode=C2920181).
+            The 16n prefetch moves 256 bits = 32 bytes per column READ or WRITE on a 16-bit channel
+            (Micron 8 Gb GDDR6 brief p. 1, MT61M256M32). The 64-byte DRAM read unit
+            (access_granularity_bytes) is two bursts: 2 × 20 bits = 40 bits = 5 bytes per access.
+            The 16-byte write unit rounds up to a whole 32-byte burst, one command.
+        scope: Device column command bytes per 64-byte GDDR6 access. Row commands and write masks are outside it.
+      controller_pipeline.host_request_bytes:
+        kind: derived
+        estimate: true
+        source: https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/BlackholeA0/NoC/README.md
+        inputs:
+          - >-
+            Engineering estimate from the Blackhole A0 NoC documentation, not a measured packet.
+            Every NoC packet is exactly one 64-byte header flit followed by up to 256 data flits.
+            A read request carries no data, so it is one header-only packet of 64 bytes, equal to
+            links.dram_noc.packet_header_bytes. dram_noc counts one request per read response
+            packet.
+        scope: >-
+          Bytes of one NoC read request on dram_noc. Writes carry their address in the header of
+          the write data packet. NoC hop count and bank-port arbitration stay open.
+      controller_pipeline.column_burst_bytes:
+        kind: derived
+        source: https://www.micron-electronic.com/pdf-82/mt61m256m32je-12-n-a.pdf#page=1
+        inputs:
+          - "GDDR6 16n prefetch on a 16-bit channel (Micron 8 Gb GDDR6 brief p. 1, MT61M256M32): 16 beats × 16 DQ / 8 = 32 bytes per column READ or WRITE."
+        scope: Data bytes per GDDR6 column command. A 16-byte write unit rounds up to one burst and one command.
       energy_pj_per_bit:
         kind: derived
         source:
@@ -439,7 +519,253 @@ memory:
       indexed_read_issue_ns: "Reference indexed-read issue timing uses open rows in distinct banks of the same bank group at 2 GHz CK. Row misses and contention change the achieved rate."
       staged_through: "S19/S15/S23 describe DRAM traffic as data-movement kernels moving data between DRAM and SRAM and the unpackers feeding the coprocessor from L1, on Blackhole's shared Tensix design; no Blackhole page states in one sentence that every DRAM read lands in L1 first. Replace with a Blackhole statement of the DRAM-to-compute path if one is published."
       stream_efficiency: "No measured GDDR6 streaming bandwidth is published for Blackhole (Tenstorrent's measured 92% DRAM figures are for Wormhole and are not transferred); 1.0 uses the 512 GB/s peak, an upper bound on achieved bandwidth, so GDDR6 time is a lower bound. Replace with a measured p150 DRAM read bandwidth divided by 512 GB/s."
-links: {}
+links:
+  gddr6_dq:
+    kind: offchip
+    latency_ns: 0.2
+    lanes: 256
+    lane_rate_gbps: 16
+    wires_per_bit: 1
+    shared_directions: true
+    # One addressed burst occupies one x16 channel (evidence below).
+    transfer_clock_ghz: 2.0
+    transfer_stripes: 16
+    energy_pj_per_bit: 0.5695
+    activity: 0.5
+    source: >-
+      Tenstorrent's Blackhole card specifications (S1) give 512 GB/s and
+      16 GT/s. The implied aggregate bus is 512e9 × 8 / 16e9 = 256 DQ,
+      shared by reads and writes.
+      https://docs.tenstorrent.com/aibs/blackhole/#specifications
+    evidence:
+      latency_ns:
+        kind: derived
+        estimate: true
+        source: "Physics estimate (no single source): stripline propagation delay = √εr,eff / c"
+        inputs:
+          - >-
+            Engineering estimate. A GDDR6 device sits a few centimetres from the ASIC on the P150 board; about
+            30 mm of stripline at roughly 6.7 ps/mm (FR-4, effective permittivity near 4) is 0.2 ns of flight.
+            Tenstorrent publishes no board routing.
+        scope: Board DQ trace flight between the ASIC and a GDDR6 device.
+      transfer_clock_ghz: &p150_dq_channels
+        kind: derived
+        estimate: true
+        source: https://www.mouser.com/pdfDocs/tn-ed-04_gddr6_design_guide.pdf#page=3
+        inputs:
+          - >-
+            Engineering estimate from the GDDR6 organization, not a Tenstorrent figure. A GDDR6
+            device has two independent x16 channels, and one burst is 16 transfers on the 16 DQ
+            of one channel: 16 × 16 / 8 = 32 bytes (Micron TN-ED-04 Rev. B p. 3,
+            https://www.mouser.com/pdfDocs/tn-ed-04_gddr6_design_guide.pdf#page=3). The 256 DQ
+            form 256 / 16 = 16 channels, each with its own command pins (links.gddr6_ca).
+          - >-
+            GDDR6 runs DQ at eight times CK (Micron 8 Gb GDDR6 brief p. 7, Figure 4,
+            https://www.micron-electronic.com/pdf-82/mt61m256m32je-12-n-a.pdf#page=7), so 16 Gb/s
+            DQ gives CK = 2 GHz, the clock of links.gddr6_ca. One channel moves 16 × 8 / 8 = 16
+            bytes per CK: a 32-byte burst takes 2 CK (1 ns) and the 64-byte read unit, two
+            bursts, takes 4 CK (2 ns).
+        scope: >-
+          Independent GDDR6 channels that serve the first burst of an access. One addressed
+          access occupies one channel, so its first beat serializes at 512 GB/s / 16 = 32 GB/s,
+          not at the aggregate rate. Board flight is outside it.
+      transfer_stripes: *p150_dq_channels
+      activity:
+        kind: derived
+        estimate: true
+        source: https://github.com/CMU-SAFARI/HBM-Power/tree/main/config/HBM3E_6400MTs/power.json
+        inputs:
+          - >-
+            Reference bit statistics of the declared energy: independent, equiprobable bits toggle
+            with P(toggle) = 2 × 0.5 × 0.5 = 0.5 and are low with P(low) = 0.5. This link's
+            energy is pseudo-open-drain termination current, which follows P(low), not P(toggle).
+        scope: Reference toggle fraction at which energy_pj_per_bit is stated; the low-bit fraction is the same 0.5.
+      energy_pj_per_bit:
+        kind: derived
+        estimate: true
+        source: "JEDEC JESD8-21C, cited by document number"
+        inputs:
+          - >-
+            Engineering estimate from the pseudo-open-drain channel current. JEDEC JESD8-21C POD135 sets
+            VDDQ = 1.35 V with a nominal 40 Ω pull-down driver into a 60 Ω termination to VDDQ. A
+            low bit draws 1.35 V / 100 Ω = 13.5 mA, 18.225 mW, for one 62.5 ps unit interval at
+            16 Gb/s: 1.139 pJ. A high bit draws no static current, so the energy scales with the
+            fraction of low bits, not with the toggle fraction. Equiprobable data has a low-bit
+            fraction of 0.5: 0.5 × 1.139 = 0.5695 pJ/bit. Data bus inversion, where enabled, holds
+            each byte to at most four low bits, so 0.5 is then the upper fraction. The coefficient
+            is not split into fixed and switching parts, so a workload toggle activity does not
+            rescale it. Channel CV² charging and host PHY clocking are not included, so the value
+            is a lower bound on the interface energy.
+        scope: >-
+          GDDR6 DQ termination current per transferred bit, charged once whichever end drives. The
+          device energy on memory.gddr6 is IDD4R − IDD3N on the main supply and excludes the VDDQ
+          I/O (io_included false), so this segment is in no other p150 figure.
+  dram_noc:
+    kind: noc
+    # Every packet is one 64-byte header flit and up to 256 64-byte data flits (estimates below).
+    # Request, write and read response packets carry their headers on this link.
+    packet_header_bytes: 64
+    max_packet_payload_bytes: 16384
+    # 24 DRAM tiles × 2 NoCs × 512-bit flits at 1.35 GHz. One 64-byte flit takes
+    # one cycle on one directed link.
+    lanes: 24576
+    lane_rate_gbps: 1.35
+    wires_per_bit: 1
+    transfer_clock_ghz: 1.35
+    transfer_stripes: 48
+    energy_pj_per_bit: 0.598
+    activity: 0.5
+    # Hop count and bank-port arbitration delay make up the unpublished NoC traversal (see unpublished).
+    source: >-
+      Blackhole A0 NoC documentation: every packet is exactly one 64-byte
+      header flit followed by up to 256 64-byte data flits, and a directed
+      link moves one flit per cycle. At the documented 1.35 GHz this gives
+      86.4 GB/s per directed link. A read request is a header-only packet;
+      write and read response packets carry their headers ahead of the
+      data. The aggregate used routes and bank-to-core hop counts depend on
+      placement and the data-movement kernel.
+      https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/BlackholeA0/NoC/README.md
+    evidence:
+      lanes: &p150_noc_rate
+        kind: derived
+        estimate: true
+        source: https://github.com/tenstorrent/tt-metal/tree/main/tt_metal/soc_descriptors/blackhole_140_arch.yaml
+        inputs:
+          - >-
+            Engineering estimate. The tt-metal Blackhole SoC descriptor places 24 DRAM tiles in
+            columns 0 and 9 of the 17 × 12 grid
+            (https://github.com/tenstorrent/tt-metal/tree/main/tt_metal/soc_descriptors/blackhole_140_arch.yaml).
+            Each tile injects one 64-byte flit per cycle on each of the two NoCs at 1.35 GHz:
+            24 × 2 × 86.4 GB/s = 4.1472 TB/s over 48 independent flit stripes. It exceeds the
+            512 GB/s GDDR6 rating, so it never binds below the DRAM.
+        scope: Aggregate DRAM-tile NoC injection rate. Hop contention and bank-port arbitration stay open.
+      lane_rate_gbps: *p150_noc_rate
+      transfer_clock_ghz: *p150_noc_rate
+      transfer_stripes: *p150_noc_rate
+      packet_header_bytes:
+        kind: derived
+        estimate: true
+        source: https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/BlackholeA0/NoC/README.md
+        inputs:
+          - >-
+            Engineering estimate from the Blackhole A0 NoC documentation, not a measured packet.
+            "Each packet consists of one or more flits (exactly one header flit, followed by up to
+            256 data flits). Each flit consists of exactly 512 bits (64 bytes)." One header flit is
+            512 / 8 = 64 bytes per packet.
+        scope: >-
+          Header bytes of every packet on dram_noc: read requests, write data packets and read
+          response packets. Write acknowledgements of non-posted writes are not counted.
+      max_packet_payload_bytes:
+        kind: derived
+        estimate: true
+        source: https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/BlackholeA0/NoC/README.md
+        inputs:
+          - >-
+            Engineering estimate from the Blackhole A0 NoC documentation: up to 256 data flits of 64
+            bytes per packet, 256 × 64 = 16384 bytes. The same page states that one header and 256
+            data flits transport 16384 bytes.
+        scope: >-
+          Largest data payload of one dram_noc packet. Each contiguous transfer (a streamed tensor
+          or an independent line) is split into 16384-byte packets, and one read request precedes
+          each read response packet. Requests, writes and responses follow the same count. A
+          data-movement kernel that reads smaller pages (for example one 2 KiB bf16 tile per
+          interleaved DRAM page) sends more packets, so the header bytes are a lower bound.
+      activity:
+        kind: derived
+        estimate: true
+        source: https://github.com/CMU-SAFARI/HBM-Power/tree/main/config/HBM3E_6400MTs/power.json
+        inputs:
+          - >-
+            Toggle fraction of the declared bit energy for independent, equiprobable data or command
+            bits: P(toggle) = 2 × 0.5 × 0.5 = 0.5. Structured traffic or bus inversion changes it.
+        scope: Reference toggle fraction at which energy_pj_per_bit is stated.
+      energy_pj_per_bit:
+        kind: derived
+        estimate: true
+        source: https://pages.hmc.edu/harris/research/asap7.pdf
+        inputs:
+          - >-
+            Engineering estimate of NoC wire energy from wire capacitance × V² × toggle. Route
+            length: the mean DRAM-tile-to-Tensix hop count on the unidirectional 17 × 12 torus is
+            13.75 on NoC0 and 14.25 on NoC1 (SoC descriptor coordinates), 14.0 hops. One hop is one
+            tile pitch, √(600 mm² / 204 tiles) = 1.715 mm, with an assumed die area of about
+            600 mm² because Tenstorrent publishes none: 24.0 mm in all. Wire: 177.1 fF/mm for a
+            7 nm-class upper metal at two-track pitch, from data/process_nodes/asap7.json, upper_metal_wires (FasterCap on the ASAP7 PDK geometry, https://pages.hmc.edu/harris/research/asap7.pdf), at an assumed 0.75 V
+            N6 core supply. Equiprobable data toggles half the bits and the supply charges a wire on
+            each rising edge: 0.25 × 0.1771 pF/mm × 0.75² V² = 0.0249 pJ/bit/mm, × 24.0 mm = 0.598
+            pJ/bit. Repeaters, router buffers and crossbars are not included, so it is a lower bound.
+        scope: >-
+          On-die NoC transfer between DRAM tiles and Tensix cores per bit. The GDDR6 device figure
+          stops at the DRAM pins and the L1 coefficient prices local SRAM access, so neither
+          contains the NoC.
+  gddr6_ca:
+    kind: offchip
+    latency_ns: 0.2
+    lanes: 160
+    lane_rate_gbps: 4.0
+    transfer_clock_ghz: 2.0
+    transfer_stripes: 16
+    wires_per_bit: 1
+    energy_pj_per_bit: 2.278
+    activity: 0.5
+    source: >-
+      Samsung K4Z80325BC rev. 1.3 pin descriptions and command tables
+      distinguish CA command and address pins from bidirectional DQ.
+      The P150 board trace flight and NoC-packet-to-command expansion
+      are unspecified.
+      https://datasheet.lcsc.com/datasheet/pdf/52839ef626add36b171d2cdf17bacfd2.pdf?productCode=C2920181
+    evidence:
+      latency_ns:
+        kind: derived
+        estimate: true
+        source: "Physics estimate (no single source): stripline propagation delay = √εr,eff / c"
+        inputs:
+          - >-
+            Engineering estimate. A GDDR6 device sits a few centimetres from the ASIC on the P150 board; about
+            30 mm of stripline at roughly 6.7 ps/mm (FR-4, effective permittivity near 4) is 0.2 ns of flight.
+            Tenstorrent publishes no board routing.
+        scope: Board command and address trace flight between the ASIC and a GDDR6 device.
+      lanes: &p150_ca_rate
+        kind: derived
+        estimate: true
+        source: https://www.micron-electronic.com/pdf-82/mt61m256m32je-12-n-a.pdf#page=7
+        inputs:
+          - >-
+            Engineering estimate from the GDDR6 clocking, not a Tenstorrent figure. The 256 DQ of
+            links.gddr6_dq form 256 / 16 = 16 channels, each with ten CA pins: 160 pins. GDDR6
+            runs DQ at eight times CK and CA at twice CK (Micron 8 Gb GDDR6 brief p. 7, Figure 4),
+            so 16 Gb/s DQ gives CK = 2 GHz, matching the HC16 grade's 2 GHz CK in the Samsung
+            datasheet, and 4 Gb/s per CA pin: 80 GB/s, one 20-bit command per CK per channel.
+        scope: Device-facing GDDR6 command slots of the p150 memory interface. Board flight is outside it.
+      lane_rate_gbps: *p150_ca_rate
+      transfer_clock_ghz: *p150_ca_rate
+      transfer_stripes: *p150_ca_rate
+      activity:
+        kind: derived
+        estimate: true
+        source: https://github.com/CMU-SAFARI/HBM-Power/tree/main/config/HBM3E_6400MTs/power.json
+        inputs:
+          - >-
+            Reference bit statistics of the declared energy: independent, equiprobable bits toggle
+            with P(toggle) = 2 × 0.5 × 0.5 = 0.5 and are low with P(low) = 0.5. This link's
+            energy is pseudo-open-drain termination current, which follows P(low), not P(toggle).
+        scope: Reference toggle fraction at which energy_pj_per_bit is stated; the low-bit fraction is the same 0.5.
+      energy_pj_per_bit:
+        kind: derived
+        estimate: true
+        source: "JEDEC JESD8-21C, cited by document number"
+        inputs:
+          - >-
+            Engineering estimate from the pseudo-open-drain channel current, as for gddr6_dq: JEDEC JESD8-21C POD135,
+            18.225 mW while a CA pin is low. GDDR6 transfers CA at double rate on CK, a quarter of
+            the 16 Gb/s DQ rate: a 250 ps unit interval, 4.556 pJ per low bit. The energy follows
+            the fraction of low command bits, not the toggle fraction: × 0.5 for equiprobable
+            command bits = 2.278 pJ/bit (CA bus inversion, where enabled, makes 0.5 the upper
+            fraction). It is not split into fixed and switching parts, so a workload toggle
+            activity does not rescale it. CV² charging is not included.
+        scope: >-
+          GDDR6 command/address termination current per command bit. The main-supply device
+          energy on memory.gddr6 excludes VDDQ I/O, so it is charged once, here.
 package:
   installed_cost:
     usd: 1399
@@ -450,11 +776,14 @@ package:
   # Q[S12]: "Each p150 card has one Blackhole chip, so a card-to-card link is also a chip-to-chip link."
   kind: 2d
   area_mm2: null   # REQUIRED-UNKNOWN: see unpublished below.
-  static_power_w: null
+  static_power_w: 75
+  static_on_die_fraction: 0.771541
   power_limit_w: 300
   layout: "one Blackhole ASIC per p150 card; GDDR6 on the board, reached through 24 DRAM tiles on the die (S12, S3)"
   source: "S12 (one Blackhole chip per p150), S3 (DRAM tiles)"
   assumptions:
+    static_power_w: "Engineering estimate of the board idle charged once per step: Tenstorrent publishes 75 W idle for the P150 board (https://docs.tenstorrent.com/aibs/blackhole/#specifications). It covers the ASIC, the GDDR6 devices in standby (6.1344 W: sixteen 16 Gb devices for 32 GiB, 16 × 1.35 V × 0.284 A IDD2N, Samsung K4Z80325BC datasheet rev. 1.3, Table 83, HC16 x16, cited by part number) and the board, so no component leakage is charged beside it. Labelled an estimate because the published idle is a board specification, not a measurement at a stated clock."
+    static_on_die_fraction: "Estimate of where the 75 W idle dissipates. Off the compute die: voltage-regulator conversion loss at an assumed 88% light-load efficiency, 0.12 × 75 = 9.000 W; management, clock and sensor circuitry, assumed 2.0 W; precharged standby of the sixteen GDDR6 devices, 16 × 1.35 V × 0.284 A IDD2N = 6.1344 W (Samsung K4Z80325BC datasheet rev. 1.3, Table 83, HC16 x16, cited by part number; the 16 Gb devices are taken at the same standby current). On the die: everything else, 57.866 W, on the Blackhole ASIC, including the Ethernet and PCIe SerDes idle. Die fraction = 57.866 / 75 = 0.771541. The split moves heat only: the full 75 W stays charged once as idle."
     board_power_rating_w: "Tenstorrent Blackhole PCIe Cards, Specifications table, TBP per p150a or p150b card. https://raw.githubusercontent.com/tenstorrent/tenstorrent.github.io/dd5d2b0daa90e253388b84d742dd9ba35bba871b/core/aibs/blackhole/index.md"
     board_idle_power: "https://docs.tenstorrent.com/aibs/blackhole/#specifications lists 75 W idle for the p150a and p150b. This figure is the board-wide baseline for the incremental energy estimates. The preset itemizes installed idle contributions."
     power_limit_w: "Tenstorrent Blackhole Board Configuration, Chip Limits, Board Power Limit row (https://docs.tenstorrent.com/tt-system-firmware/boards/tenstorrent/tt_blackhole/doc/_generated/tt_blackhole_configuration.html#chip-limits), and S29/S30 board_power_limit at line 22 give 300 W for the whole p150a or p150b card. The firmware tables list the ASIC tdp_limit separately. The evaluator compares modeled board demand with this ceiling over the step."
@@ -463,30 +792,33 @@ thermal:
   source: ""
 
 unpublished:
+  links.dram_noc.latency_ns:
+    source: "https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/BlackholeA0/NoC/README.md"
+    scope: "Blackhole p150 NoC traversal delay between DRAM tiles and Tensix cores, including hop count and bank-port arbitration. Tenstorrent documents the packet format and one flit per cycle per link without hop or router timing."
+  links.dram_noc.leakage_w_per_lane:
+    source: "https://docs.tenstorrent.com/aibs/blackhole/#specifications"
+    scope: "Blackhole p150 NoC standby power per lane. Tenstorrent publishes 300 W board power and 75 W board idle without a NoC share. The package idle (package.static_power_w) covers it, so it is not charged separately."
+  links.gddr6_dq.leakage_w_per_lane:
+    source: "https://docs.tenstorrent.com/aibs/blackhole/#specifications"
+    scope: "Blackhole p150 GDDR6 host PHY standby power per DQ lane. Tenstorrent publishes 300 W board power and 75 W board idle without a PHY share. The package idle (package.static_power_w) covers it, so it is not charged separately."
   system.interconnect.idle_w_per_port:
     source: "https://docs.tenstorrent.com/aibs/blackhole/#specifications"
-    scope: "Blackhole p150 QSFP-DD port standby power, including the installed passive cable end. Tenstorrent specifies 800 Gb/s passive ports, 300 W total board power and 75 W board idle power without a per-port split."
+    scope: "Blackhole p150 QSFP-DD port standby power, including the installed passive cable end. Tenstorrent specifies 800 Gb/s passive ports, 300 W total board power and 75 W board idle power without a per-port split. The package idle (package.static_power_w) covers it, so it is not charged separately."
   package.area_mm2:
     source: "https://docs.tenstorrent.com/aibs/blackhole/#specifications"
     scope: "Blackhole ASIC die area. Tenstorrent's p150 specifications list the process, cores, memory and board power without the die area."
   memory.l1.leakage_w:
     source: "https://docs.tenstorrent.com/aibs/blackhole/#specifications"
-    scope: "Blackhole p150. Static power of the 120 enabled Tensix L1 SRAMs. Tenstorrent publishes 300 W total board power and 75 W board idle power without a per-unit split."
+    scope: "Blackhole p150. Static power of the 120 enabled Tensix L1 SRAMs. Tenstorrent publishes 300 W total board power and 75 W board idle power without a per-unit split. The package idle (package.static_power_w) covers it, so it is not charged separately."
   compute.riscv_gather.leakage_w:
     source: "https://docs.tenstorrent.com/aibs/blackhole/#specifications"
-    scope: "Blackhole p150. Static power of the Tensix Baby RISC-V cores that read indexed rows. Tenstorrent publishes 300 W total board power and 75 W board idle power without a per-unit split."
+    scope: "Blackhole p150. Static power of the Tensix Baby RISC-V cores that read indexed rows. Tenstorrent publishes 300 W total board power and 75 W board idle power without a per-unit split. The package idle (package.static_power_w) covers it, so it is not charged separately."
   compute.sfpu.leakage_w:
     source: "https://docs.tenstorrent.com/aibs/blackhole/#specifications"
-    scope: "Blackhole p150. Static power of the 120 enabled Tensix vector units (SFPU). Tenstorrent publishes 300 W total board power and 75 W board idle power without a per-unit split."
+    scope: "Blackhole p150. Static power of the 120 enabled Tensix vector units (SFPU). Tenstorrent publishes 300 W total board power and 75 W board idle power without a per-unit split. The package idle (package.static_power_w) covers it, so it is not charged separately."
   compute.fpu.leakage_w:
     source: "https://docs.tenstorrent.com/aibs/blackhole/#specifications"
-    scope: "Blackhole p150. Static power of the 120 enabled Tensix matrix units. Tenstorrent publishes 300 W total board power and 75 W board idle power without a per-unit split."
-  memory.gddr6.data_path:
-    source: "https://github.com/tenstorrent/tt-isa-documentation/tree/57f0d6009c47ccb59f56797a38ce3229af24b60d/BlackholeA0/NoC/README.md"
-    scope: "Blackhole A0 p150 native installed GDDR6 read-return and write-payload route from the DRAM devices through the controller and NoC to the Tensix endpoints, including service at each interface. Tenstorrent documents on-chip transport and packet format."
-  memory.gddr6.request_path:
-    source: "https://github.com/tenstorrent/tt-isa-documentation/tree/57f0d6009c47ccb59f56797a38ce3229af24b60d/BlackholeA0/NoC/README.md"
-    scope: "Blackhole A0 p150 native GDDR6 command route from the Tensix requester through the NoC and controller to the installed devices, including the controller's command formation and interface service. The NoC packet header describes the transport to the DRAM tile."
+    scope: "Blackhole p150. Static power of the 120 enabled Tensix matrix units. Tenstorrent publishes 300 W total board power and 75 W board idle power without a per-unit split. The package idle (package.static_power_w) covers it, so it is not charged separately."
   meta.thermal_attribution.link_die_fraction:
     source: "https://docs.tenstorrent.com/aibs/blackhole/#specifications"
     scope: "Blackhole p150a and p150b PCIe cards. Tenstorrent specifies the board and Ethernet interfaces without specifying the share of modeled link and interconnect energy dissipated on the Blackhole compute die."
@@ -556,6 +888,13 @@ fusion:
     overlap: "S23 documents the overlapped, double-buffered FlashAttention kernel on Wormhole; for Blackhole it rests on the same TT-Metalium kernel structure (S19: per-core data movement kernels with asynchronous reads and writes, and overlap of data movement and compute as a design goal) and the same op (S20, S21). Replace with a Blackhole SDPA profile showing reader, compute and writer kernels running concurrently."
     patterns: "S20, the op's API page, states the FlashAttention-2 implementation without naming an architecture; that it runs fused on Blackhole rests on Tenstorrent's Blackhole nightly test S21, which runs the op on one Blackhole chip. Replace with a Tenstorrent document that lists Blackhole among the devices the fused SDPA op supports."
 meta:
+  thermal_attribution:
+    package_static_residual:
+      source: >-
+        The off-die share of the 75 W idle in package assumptions.static_on_die_fraction: voltage-regulator
+        loss and board circuitry, and the GDDR6 standby (6.134 W), which sits on the board beside the package, so all of it
+        lands off the package stack.
+      destinations: {off_stack: 1.0}
   installed_gddr6:
     generation: gddr6
     aggregate_dq_bits: 256
@@ -567,7 +906,7 @@ meta:
     x16_dq_equivalents_basis: "256 published DQ bits divided by 16 bits per JESD250D channel interface. Tenstorrent counts eight GDDR6 interfaces at the SoC level."
     device_timing:
       standard: JESD250D
-      source: "https://studylib.net/doc/28509701/hbm3-jesd250d"
+      source: "https://www.jedec.org/standards-documents/docs/jesd250d"
       full_burst_transfers_per_dq: 16
       full_burst_serialization_ns: 1.0
       data_scope: "READ or WRITE BL16 on active DQ at 16 GT/s, 16 / 16 = 1 ns of payload serialization."

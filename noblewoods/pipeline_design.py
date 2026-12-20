@@ -157,7 +157,8 @@ def _floor(floor, loads, network):
         name = f"collective port:rank/{rank}/port/{port}/{branch}"
         resources.update(directed_transfer_resource(name, load["bytes"], load["rate"], direction=direction))
     if floor is not None:
-        return {**floor, **summarize(resources, scope=floor["scope"])}
+        kept = {key: value for key, value in floor.items() if key != "tied_resources"}
+        return {**kept, **summarize(resources, scope=floor["scope"])}
     return summarize(resources, scope="Directed link and shared port service for the entire pipeline step.")
 
 
@@ -738,12 +739,14 @@ def evaluate_pipeline(hw, source, scenario, spec, options, placement=None, *, de
                     effective_bytes_per_s=rate, capacity_bytes=capacity,
                     binding="switch forwarding" if switch else "relay SRAM", owner=network.label(rank))
         resources.update(directed_transfer_resource(f"forwarding:{network.label(rank)}", volume, rate))
+    floor.pop("tied_resources", None)
     floor.update(summarize(resources, scope=floor["scope"]))
     causal = schedule["causal_dependency_floor_s"]
     floor["causal_dependency_floor_s"] = causal
     if causal > (floor["seconds"] or 0.0):
         floor["seconds"] = causal
         floor["limiting_resource"] = None
+        floor.pop("tied_resources", None)
     coverage_paths = defaultdict(set)
     for report in (*reports, *steady):
         for metric, missing_paths in report.metric_coverage.items():

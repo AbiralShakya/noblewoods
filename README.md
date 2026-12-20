@@ -177,7 +177,7 @@ Language-model examples report tokens/s. Prefill throughput counts prompt tokens
 | [Direct-bonded DRAM](examples/design/direct_dram_decode.yaml) | 56.8827 | 56.8827 | 129.5 | 4756 | 95.34 partial | 0 | Pipeline |
 | [Carrier HBM](examples/design/carrier_hbm_decode.yaml) | 56.7513 | 56.7513 low / 56.688 high | 49.59 | 4756 | 39.74 partial | 0 | Pipeline |
 | [Board LPDDR5 prefill](examples/design/lpddr_prefill.yaml) | 1114.58 | 1114.58 low / 1114.57 high | 22.32 | 5521 | 12.77 partial | 0 | Pipeline |
-| [BF16 64×64 mesh with post-layout simulated energy](examples/design/bf16_mesh64.yaml) | 504.944 | 504.944 low / 504.935 high | 24.27 | 2.648e+04 | 13.73 partial | 0 | Pipeline |
+| [BF16 64×64 mesh with post-layout simulated energy](examples/design/bf16_mesh64.yaml) | 499.56 | 499.56 low / 499.551 high | 24.27 | 2.678e+04 | 13.73 partial | 0 | Pipeline |
 | [SRAM mesh](examples/design/sram_mesh_decode.yaml) | 1321.36 | 1321.36 | 2.92 | 177.3 | 3.628 partial | 0 | Pipeline |
 | [Stitched SRAM wafer](examples/design/wafer_decode.yaml) | 37.16 | 37.16 | 9.754 | 6639 | 10.94 partial | 0 | Pipeline |
 | [Hierarchical package and board links](examples/design/package_scaleup_decode.yaml) | 58.1483 | 58.1483 low / 57.4838 high | 229.4 | 4756 | 191.8 partial | 0 | Pipeline |
@@ -208,7 +208,7 @@ Language-model examples report tokens/s. Prefill throughput counts prompt tokens
 | [Fixed-clock lateral HBM](examples/design/hbm_decode_marginal.yaml) | 57.9816 | 57.9816 low / 57.3209 high | 229.4 | 4756 | 191.8 partial | 0 | Pipeline |
 | [Llama 3.2 3B on lateral HBM](examples/design/hbm_decode_llama3b.yaml) | 23.6201 | 23.6201 low / 23.491 high | 259 | 1.301e+04 | 215 partial | 0 | Pipeline |
 | [Speculative fabric decode](examples/design/fabric_speculative_decode.yaml) | 35.719 | 35.719 low / 35.698 high | 37.2 | 9107 | 26.61 partial | 0 | Pipeline |
-| [Intel Gaudi 3](examples/design/intel_gaudi3_decode.yaml) | 4594.32 | 4594.32 | 0.1686 partial | 37.59 partial | 0.03857 partial | 0 | Pipeline |
+| [Intel Gaudi 3](examples/design/intel_gaudi3_decode.yaml) | 4583.65 | 4583.65 | 0.1687 partial | 37.59 partial | 0.03857 partial | 0 | Pipeline |
 | [Tenstorrent Wormhole n150](examples/design/tenstorrent_wormhole_n150_decode.yaml) | 205.185 | 205.185 | 71.73 partial | n/a | 84.95 partial | 0 | Hand-off |
 
 The serial dense training row reports an evaluator prediction for the supplied

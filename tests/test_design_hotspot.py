@@ -1200,22 +1200,115 @@ def test_coupled_sensitivity_reports_each_declared_perturbation_and_budget():
     result = {"status": "within modeled junction limit", "margin_c": 40.0, "limiting": "logic", "ambient_c": 35.0,
               "operating_clock_factor": 1.0, "leakage_feedback": {"status": "converged"},
               "power_on_stack_w": {"logic": 4.0}, "power_off_stack_w": {}}
+    air_k = 0.02623
+    assert package.geometry[0].materials["fill"].k_w_per_mk == air_k
 
     def replay(model):
+        if model.values["material.fill"] != air_k:
+            stack = model.geometry[0]
+            assert stack.materials["fill"].k_w_per_mk == pytest.approx(air_k * 1.1)
+            assert any(layer.material == "fill" for layer in stack.layers)
         return {"status": "within modeled junction limit", "margin_change_c": 35.0 - model.values["ambient_c"],
                 "rate_change_fraction": -0.1, "installed_stage_energy_j": 2e-9}
 
     assumptions = package.assumptions(result, replay=replay)
+    fill = assumptions["thermal.material.fill"]
+    assert fill["value"] == air_k
+    assert "10.1063/1.555744" in fill["basis"]
+    assert fill["sensitivity_cases"][0]["value"] == pytest.approx(air_k * 1.1)
     assert all(len(row["sensitivity_cases"]) == len(row["perturbation_values"]) for row in assumptions.values())
     console = io.StringIO()
     _print_thermal_constraints({"thermal": {**result, "default_assumptions": assumptions}}, file=console)
     assert "Replay 36 | within modeled junction limit | margin -1 C | throughput -10.00% | installed stage energy 2e-09 J" in console.getvalue()
+    assert "thermal.material.fill 0.02623 (constant conductivity assumption)" in console.getvalue()
+    assert "10.1063/1.555744" in console.getvalue()
 
     package.budget = hotspot.SolverBudget(0)
     exhausted = package.assumptions(result, replay=lambda model: pytest.fail("replay exceeded the budget"))
     assert all(case["status"] == "qualification budget exhausted"
                for row in exhausted.values() for case in row["sensitivity_cases"])
     assert package.assumptions(result, replay=replay, extended_budget=True) == assumptions
+
+
+def test_generated_air_fill_changes_solved_junction_margin(tmp_path, capsys):
+    from noblewoods.cli import _print_thermal_constraints, _write_design_json
+
+    package = _package({"extends": "fabric_hbm", "system": {"packages": 1, "between": None}})
+    air_k = 0.02623
+    assert package.geometry[0].materials["fill"].k_w_per_mk == air_k
+
+    # Excite the generated stack with the same unit heat sources in both solves.
+    # The stock HBM preset lacks the device and PHY costs for a workload power map.
+    heat = {"compute:mxu": 1.0, "memory:hbm": 1.0}
+    on, off = package.place(heat)
+    assert not off
+    assert math.fsum(on.values()) == pytest.approx(math.fsum(heat.values()))
+
+    def solve_unit_heat(model, power):
+        # Seed the linear steady-state solver at ambient. Its native 1 kW
+        # response probes retain precision below the 0.01 K grid print step
+        # when the junction temperatures are reconstructed at one watt.
+        partial_power = dict.fromkeys(power, 0.0)
+        result = model.solve(partial_power)
+        response, = model.responses.values()
+        active = [key for key, watts in power.items() if watts]
+        # The physical placement spreads heat over more regions than the
+        # solver can build new response fields for in a single request.
+        for start in range(0, len(active), response.max_missing):
+            for key in active[start:start + response.max_missing]:
+                partial_power[key] = power[key]
+            result = model.solve(partial_power)
+        inputs = result["source"]["superposition"]["unit_power_inputs_sha256"]
+        assert inputs.keys() == set(active)
+        return result, inputs
+
+    baseline, baseline_inputs = solve_unit_heat(package, on)
+    assert baseline["margin_c"] > 0
+
+    def replay(model):
+        if model.values["material.fill"] == air_k:
+            return {"status": "outside air-fill perturbation test"}
+        changed_on, changed_off = model.place(heat)
+        assert changed_on == on and changed_off == off
+        assert model.geometry[0].materials["fill"].k_w_per_mk == pytest.approx(air_k * 1.1)
+        varied, varied_inputs = solve_unit_heat(model, changed_on)
+        for key, inputs in baseline_inputs.items():
+            assert varied_inputs[key]["power.ptrace"] == inputs["power.ptrace"]
+            assert any(varied_inputs[key][name] != digest for name, digest in inputs.items()
+                       if name.endswith(".flp"))
+        assert varied["margin_c"] > 0
+        return {"status": "within modeled junction limit", "margin_c": varied["margin_c"],
+                "margin_change_c": varied["margin_c"] - baseline["margin_c"]}
+
+    constraints = {"thermal": {
+        **baseline, "status": "within modeled junction limit", "operating_clock_factor": 1.0,
+        "leakage_feedback": {"status": "fixed heat input"}, "power_off_stack_w": off,
+        "default_assumptions": package.assumptions(baseline, replay=replay),
+    }}
+    output = tmp_path / "result.json"
+    _write_design_json(output, {"constraints": constraints})
+    _print_thermal_constraints(constraints)
+    thermal = json.loads(output.read_text())["constraints"]["thermal"]
+    fill = thermal["default_assumptions"]["thermal.material.fill"]
+    assert fill["value"] == air_k
+    assert "10.1063/1.555744" in fill["basis"]
+    case, = fill["sensitivity_cases"]
+    assert case["status"] == "within modeled junction limit", case
+    assert case["value"] == pytest.approx(fill["value"] * 1.1)
+    change = case["margin_change_c"]
+    assert case["margin_c"] == pytest.approx(thermal["margin_c"] + change)
+    assert abs(change) > 1e-6
+    with capsys.disabled():
+        print(f"AIR_GAP_DELTA_C {change:+.9g}")
+
+    console = capsys.readouterr().out.splitlines()
+    heading = next(i for i, line in enumerate(console) if line.strip().startswith("thermal.material.fill "))
+    assert console[heading].strip() == (
+        f"thermal.material.fill {fill['value']:g} ({fill['status']}) {fill['basis']}"
+    )
+    assert console[heading + 1].strip() == (
+        f"Replay {case['value']:g} | {case['status']} | margin {change:+.3g} C"
+    )
 
 
 def test_generic_sensitivity_reuses_the_thermal_budget_and_withholds_unqualified_slopes(monkeypatch):
@@ -1245,6 +1338,54 @@ def test_generic_sensitivity_reuses_the_thermal_budget_and_withholds_unqualified
     result = sensitivity(hw, None, [parameter], _base_report=base, _budget=hotspot.SolverBudget(0))
     assert result[parameter]["note"] == "thermal qualification budget exhausted"
     assert not calls
+
+
+
+def test_assessment_diagnostics_never_spend_the_assessment_budget(monkeypatch):
+    # A diagnostic replay that spends its whole budget leaves the assessment it describes untouched:
+    # the assessment charges and reports the same with and without diagnostics.
+    from noblewoods.evaluate import evaluate
+    from noblewoods.run import ModelSource
+    from noblewoods.thermal import _SOLVE_BUDGET_S
+
+    hw = _package("fabric_hbm").hw
+    workload = ModelSource(str(ROOT / "examples/design/causal_attention.json")).workload(None)
+    handed = []
+
+    def diagnostic(_hw, _workload, params=None, rel=0.1, *, _budget=None, **_options):
+        handed.append(_budget)
+        _budget.charged_s = _budget.seconds
+        return {path: {"note": "diagnostic replay budget spent"} for path in params or ()}
+
+    monkeypatch.setattr("noblewoods.evaluate.sensitivity", diagnostic)
+    runs = {}
+    for diagnostics in (True, False):
+        budget = hotspot.SolverBudget(_SOLVE_BUDGET_S)
+        report = evaluate(hw, workload, mapper="analytic", assumption_sensitivity=diagnostics,
+                          _compute_defaults=diagnostics, _thermal_budget=budget)
+        runs[diagnostics] = budget, report
+    (budget, report), (alone, bare) = runs[True], runs[False]
+    assert handed and all(spent is not None and spent not in (budget, alone) for spent in handed)
+    assert len({id(spent) for spent in handed}) == len(handed)
+    assert budget.solves == alone.solves > 0
+    assert budget.charged_s == alone.charged_s < _SOLVE_BUDGET_S
+    # Only the diagnostics differ: default assumptions (thermal ones replayed), the sensitivities and the
+    # validation status that summarizes them.
+    diagnostic = {"assumptions_used", "default_assumptions", "asserted", "validation_status"}
+
+    def outcome(value):
+        if isinstance(value, dict):
+            return {key: outcome(item) for key, item in value.items() if key not in diagnostic}
+        if isinstance(value, (list, tuple)):
+            return [outcome(item) for item in value]
+        return value
+
+    for run in (report, bare):
+        assert diagnostic & run.summary().keys()
+    assert json.dumps(outcome(report.thermal_detail), sort_keys=True, default=str) == json.dumps(
+        outcome(bare.thermal_detail), sort_keys=True, default=str)
+    assert json.dumps(outcome(report.summary()), sort_keys=True, default=str) == json.dumps(
+        outcome(bare.summary()), sort_keys=True, default=str)
 
 
 def test_invalid_hotspot_install_is_rejected_and_relative_path_is_resolved(tmp_path, monkeypatch):

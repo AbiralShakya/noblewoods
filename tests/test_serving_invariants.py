@@ -631,6 +631,23 @@ def test_kv_handoff_charges_endpoint_copies_and_matches_graph_denominators(model
     assert completion["status"] == "incomplete"
     assert "links.pipe.phy_and_protocol_endpoint" in completion["missing"]
     assert completion["missing"] == sorted(transfer["unknown_network_stages"])
+    # The wire between pools is the collective side: its open stages and every stage its latency charges from a
+    # labeled estimate. The endpoint copies are local memory, here complete.
+    charged = sorted(f"links.pipe.{stage}" for stage in transfer.get("link_circuits", {}).get("timing_estimates", ()))
+    assert completion["collective"] == {"status": "incomplete", "missing": completion["missing"],
+                                        **({"estimated": charged} if charged else {})}
+    assert set(charged) <= set(completion.get("estimated", ()))
+    assert completion["local_memory"]["status"] == "complete" and completion["local_memory"]["missing"] == []
+    assert not any(stage.startswith("links.pipe.") for stage in completion["local_memory"].get("estimated", ()))
+    for copies in transfer["endpoint_memory_events"].values():
+        for copy in copies:
+            assert not any(stage.startswith("links.pipe.") for stage in copy["missing"])
+    capsys.readouterr()
+    _print_serving_result(result)
+    console = capsys.readouterr().out
+    assert "    Local memory completion complete\n" in console
+    assert "    Collective completion incomplete\n      Open stages: " + ", ".join(completion["missing"]) + "\n" + (
+        "      Estimated stages: " + ", ".join(charged) + "\n" if charged else "") in console
     assert not transfer.get("missing_energy")
     for side, fixture, name, direction in (
             ("source", west, source_level, "read"), ("target", east, target_level, "write")):

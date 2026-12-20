@@ -2943,7 +2943,7 @@
    "data/derivations/pdn.json": "cacd4048121ed9267d6baa51736f393eda7c5bd299486d0d6b08a2c5b186d26d",
    "silicon/presets/45nm.yaml": "a0126ce2040901bc0b46033f6690407872d0cf87295df5dd35d7dbd50966c5b4",
    "data/pdn/nangate45_orfs_grid.yaml": "30d98a6a6c3ee79b40c0258d58c8476ca45d41edd0faff5d6f5f9ee634746fbb",
-   "noblewoods/presets/fabric/catalog.yaml": "93ba17d14803863cd444511e695cf0324dc6938e21f75823f00007d2e1ed9014",
+   "noblewoods/presets/fabric/catalog.yaml": "f922b6002784dda1b9dacad459bf6c144dae7ec4f546bb553f37c5001f436254",
    "data/derivations/link_power_split.json": "11dfa327fb6df0f169aeacf5e77e50fb95e5ce55437f3161bd691e54161cfbdb",
    "silicon/links.py": "039adc5ea410d5ace5b5290b27bcca1c7214c8c1a661dd90d92faca68597f0e0",
    "silicon/esd.py": "41c1359262c66f0ef5f3d7d4f1b8f19656f86405952eea22516fb814eb3976ac",

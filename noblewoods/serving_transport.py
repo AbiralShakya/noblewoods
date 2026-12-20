@@ -13,7 +13,8 @@ from noblewoods.clock_domains import (ASYNC_FIFO, Bridge, adapter_handoffs, brid
                                       power_basis, service_basis)
 from noblewoods.backends.builtin import Fields
 from noblewoods.dram_timing import (
-    controller_energy_pj, is_dram_attachment, memory_access_directions, request_transfer_bytes, request_transfer_links,
+    controller_energy_pj, request_packet_energy_gaps, is_dram_attachment, memory_access_directions,
+    request_link_bytes,
 )
 from noblewoods.evaluate import (
     BITS_PER_BYTE, DEFAULT_INCLUDE_LATENCY, HZ_PER_GHZ, NS, PJ, Report, _DEFAULT_SENSITIVITY_REL, _level_access_energy_pj,
@@ -694,7 +695,7 @@ def copy_energy_parts(hw, level, accesses, backend, missing):
     if level.owner is not None and any(traffic.bytes for traffic in accesses):
         raise ValueError(f"hardware.memory.{level.name}.owner: the copy endpoint needs a shared delivery "
                          f"route to the port owned by hardware.compute.{level.owner}")
-    from noblewoods.mappers.base import serial_sector_bytes
+    from noblewoods.mappers.base import hop_payload
 
     serial = {id(row) for row in serial_payload(hw, accesses)}
     for traffic, (useful, dq) in zip(accesses, memory_access_directions(level, accesses, for_energy=True)):
@@ -707,26 +708,35 @@ def copy_energy_parts(hw, level, accesses, backend, missing):
         yield "controller", level.name, controller_energy_pj(level, traffic, dq)
         if id(traffic) not in serial:
             continue
-        if (requests := request_transfer_links(level)) and (
-                command := request_transfer_bytes(level, (traffic,), ((useful, dq),))):
-            for name in requests:
-                if name in hw.meta.get("floorplan_branches", {}):
-                    continue
-                link = hw.link(name)
-                if link.bandwidth_bytes_per_s <= 0:
+        gaps = request_packet_energy_gaps(hw, level, traffic.read_bytes, traffic.write_bytes)
+        # Hops that carry an unstated request packet leave its energy open, not zero.
+        missing.update(gaps)
+        for name in dict.fromkeys(name for hops in gaps.values() for name in hops):
+            if name not in hw.meta.get("floorplan_branches", {}) and hw.link(name).energy_pj_per_bit != 0:
+                yield "request", name, None
+        for name, command in request_link_bytes(level, (traffic,), ((useful, dq),), hw.links):
+            if name in hw.meta.get("floorplan_branches", {}):
+                continue
+            link = hw.link(name)
+            if link.bandwidth_bytes_per_s <= 0:
+                # An untimed hop prices its request energy and names its open rate, as on the data route.
+                if not link.timing_unknown:
                     raise ValueError(f"hardware.links.{name}: the request route needs a finite payload rate")
-                if link.energy_pj_per_bit is None:
-                    missing.add(f"links.{name}.energy_pj_per_bit")
-                    yield "request", name, None
-                else:
-                    yield "request", name, BITS_PER_BYTE * command * link.energy_pj_per_bit
+                missing.add(f"links.{name}.bandwidth")
+            if link.energy_pj_per_bit is None:
+                missing.add(f"links.{name}.energy_pj_per_bit")
+                yield "request", name, None
+            else:
+                yield "request", name, BITS_PER_BYTE * command * link.energy_pj_per_bit
         for position, name in enumerate(link_path(level)):
             if name in hw.meta.get("floorplan_branches", {}):
                 continue
             link = hw.link(name)
             if link.bandwidth_bytes_per_s <= 0:
-                raise ValueError(f"hardware.links.{name}: the copy route needs a finite payload rate")
-            payload = serial_sector_bytes(hw, level, name, useful)
+                if not link.timing_unknown:
+                    raise ValueError(f"hardware.links.{name}: the copy route needs a finite payload rate")
+                missing.add(f"links.{name}.bandwidth")
+            payload = hop_payload(hw, level, name, useful, traffic)
             value, absent = _link_access_energy_pj(link, level, position, payload, dq)
             missing.update(absent)
             yield "link", name, value

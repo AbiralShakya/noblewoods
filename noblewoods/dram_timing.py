@@ -917,6 +917,11 @@ def _wire_bursts(size: float, burst: int) -> int:
     return max(1, math.ceil(math.nextafter(size / burst, -math.inf)))
 
 
+def whole_bursts(volume: float, burst: int) -> int:
+    """Whole bursts that carry one independently addressed volume; none for no bytes."""
+    return _wire_bursts(volume, burst) if volume else 0
+
+
 class GatherAllocation(NamedTuple):
     row_bytes: float
     payload_bytes: float
@@ -1110,12 +1115,25 @@ def memory_access_directions(level: Any, traffic, *, for_energy=False) -> list[t
     if for_energy and level.dram_energy_timing and not level.dram_timing:
         level = replace(level, dram_timing=level.dram_energy_timing)
     directions = []
+    # A byte staged through a "fill" tier is charged its fill only; the requester reads the fill buffer.
+    fill_only = for_energy and getattr(level, "staging_access", "fill_and_read") == "fill"
     for access in traffic:
+        if fill_only and getattr(access, "staged", False):
+            useful = DirectionBytes(access.read_bytes, access.write_bytes)
+            fill = max(access.read_bytes, access.write_bytes)
+            directions.append((useful, DirectionBytes(float(), fill)))
+            continue
         if not level.dram_timing:
             useful = DirectionBytes(access.read_bytes, access.write_bytes)
             granule = controller_burst_bytes(level)
-            wire = (DirectionBytes(*(_wire_bursts(volume, granule) * granule if volume else float() for volume in useful))
-                    if granule else useful)
+            if (level.controller_pipeline or {}).get("column_commands"):
+                read_unit, write_unit = column_units(level)
+                reads, writes = _untimed_column_counts(level, *useful, getattr(access, "independent_lines", ()))
+                wire = DirectionBytes(reads * read_unit, writes * write_unit)
+            elif granule:
+                wire = DirectionBytes(*(_wire_bursts(volume, granule) * granule if volume else float() for volume in useful))
+            else:
+                wire = useful
             directions.append((useful, wire))
             continue
         gathers = gather_read_allocations(level, access)
@@ -1155,7 +1173,8 @@ def independent_wire_bytes(level, lines):
 def is_dram_attachment(level: Any, index: int) -> bool:
     """The first device-side link carries the data bus's complete bursts."""
     pipeline = level.controller_pipeline or {}
-    return (not index and level.location != "on_die" and bool(controller_burst_bytes(level))
+    return (not index and level.location != "on_die"
+            and bool(controller_burst_bytes(level) or pipeline.get("column_commands"))
             and pipeline.get("memory_side_links", 1) > 0)
 
 
@@ -1178,30 +1197,203 @@ def request_transfer_links(level):
     """Physical links that carry explicitly sized request transfers."""
     if controller_burst_bytes(level):
         return host_request_links(level)
-    return level.request_path or ()
+    path = level.request_path or ()
+    if (level.controller_pipeline or {}).get("column_commands"):
+        return path[len(host_request_links(level)):]
+    return path
 
 
-def untimed_request_bytes(level, read_bytes, independent_lines):
-    """Count commands for independent reads and the remaining stream."""
-    packet = (level.controller_pipeline or {}).get("request_bytes")
+def _untimed_burst_count(volume, lines, granule):
+    if not volume:
+        return 0
+    # Untimed gathers already include full granules in the useful volume.
+    stream = max(0, volume - sum(size * count for size, count in lines))
+    return sum(_wire_bursts(size, granule) * count for size, count in lines) + (
+        _wire_bursts(stream, granule) if stream else 0
+    )
+
+
+def column_burst_bytes(level):
+    """Data bytes one device column command moves on a column-command tier."""
+    controller = level.controller_pipeline or {}
+    if not controller.get("column_commands"):
+        return None
+    return controller.get("column_burst_bytes") or level.access_granularity_bytes
+
+
+def column_units(level):
+    """Reads move whole read units. Writes move whole column bursts."""
+    return level.access_granularity_bytes, column_burst_bytes(level)
+
+
+def column_command_bytes(level):
+    """Device command bytes of one column command: the per-access command bytes over its bursts."""
+    controller = level.controller_pipeline or {}
+    packet, granule, burst = controller.get("request_bytes"), level.access_granularity_bytes, column_burst_bytes(level)
+    return packet * burst / granule if packet and granule and burst else 0.0
+
+
+def _untimed_column_counts(level, read_bytes, write_bytes, independent_lines):
+    """Read units and write bursts of a column-command access."""
+    read_unit, write_unit = column_units(level)
+    reads = [(size, count) for size, count, _ in independent_lines if count]
+    writes = [(size, count) for size, _, count in independent_lines if count]
+    return (_untimed_burst_count(read_bytes, reads, read_unit),
+            _untimed_burst_count(write_bytes, writes, write_unit))
+
+
+def untimed_request_bytes(level, read_bytes, independent_lines, write_bytes=0):
+    """Count host reads or device column commands for the untimed transfer."""
+    controller = level.controller_pipeline or {}
+    packet = controller.get("request_bytes")
     granule = level.access_granularity_bytes
-    if not packet or not granule or not read_bytes:
+    if not packet or not granule:
         return 0.0
-    lines = [(size, reads) for size, reads, _ in independent_lines if reads]
-    # Untimed gathers already include full granules in read_bytes.
-    stream = max(0, read_bytes - sum(size * reads for size, reads in lines))
-    commands = sum(_wire_bursts(size, granule) * reads for size, reads in lines)
-    if stream:
-        commands += _wire_bursts(stream, granule)
-    return packet * commands
+    if not controller.get("column_commands"):
+        reads = [(size, count) for size, count, _ in independent_lines if count]
+        return packet * _untimed_burst_count(read_bytes, reads, granule)
+    # Each column burst takes one command, including a partial write burst.
+    reads, writes = _untimed_column_counts(level, read_bytes, write_bytes, independent_lines)
+    read_unit, write_unit = column_units(level)
+    return column_command_bytes(level) * (reads * read_unit + writes * write_unit) / column_burst_bytes(level)
 
 
 def request_transfer_bytes(level, accesses, directions):
     """Charge timed host packets or one declared request per addressed read granule."""
     if controller_burst_bytes(level):
         return host_request_bytes(level, sum(wire.bytes for _, wire in directions))
-    return sum(untimed_request_bytes(level, access.read_bytes, access.independent_lines)
+    return sum(untimed_request_bytes(level, access.read_bytes, access.independent_lines, access.write_bytes)
                for access in accesses if not access.staged)
+
+
+def packet_count(link, volume, lines=()):
+    """Packets that carry one access direction on a framed link.
+
+    The remaining stream and each independent line ((bytes, count) pairs) are separate
+    transfers. Each transfer is split into packets of at most the link's largest payload."""
+    if not volume:
+        return 0
+    payload = link.max_packet_payload_bytes
+    stream = max(0, volume - sum(span * count for span, count in lines))
+    packets = (lambda span: _wire_bursts(span, payload)) if payload else (lambda span: 1)
+    return sum(packets(span) * count for span, count in lines) + (packets(stream) if stream else 0)
+
+
+def packet_header_bytes(link, access):
+    """Header bytes of the read response and write packets of one access on a framed link."""
+    header = getattr(link, "packet_header_bytes", None)
+    if not header:
+        return DirectionBytes(float(), float())
+    lines = getattr(access, "independent_lines", ())
+    return DirectionBytes(
+        header * packet_count(link, access.read_bytes, [(span, count) for span, count, _ in lines if count]),
+        header * packet_count(link, access.write_bytes, [(span, count) for span, _, count in lines if count]))
+
+
+def framed_bytes(link, carried, access):
+    """Bytes one access puts on a link: its carried payload plus a header per packet in each direction."""
+    headers = packet_header_bytes(link, access)
+    return DirectionBytes(carried.read_bytes + (headers.read_bytes if carried.read_bytes else 0.0),
+                          carried.write_bytes + (headers.write_bytes if carried.write_bytes else 0.0))
+
+
+def host_request_packet(level, link=None):
+    """Bytes of one host read request on a host hop of a column-command tier.
+
+    A stated host_request_bytes gives it. On a framed hop the request is one header-only
+    packet, so the link header gives it. Otherwise it is unstated (None)."""
+    controller = level.controller_pipeline or {}
+    if not controller.get("column_commands"):
+        return None
+    return controller.get("host_request_bytes") or getattr(link, "packet_header_bytes", None)
+
+
+def column_host_request_bytes(level, read_bytes, independent_lines=(), link=None):
+    """Host request packets that precede device column commands.
+
+    On a framed host hop each read response packet has one header-only request. Otherwise
+    one request precedes each addressed read granule."""
+    packet = host_request_packet(level, link)
+    if not packet or not read_bytes:
+        return 0.0
+    if getattr(link, "packet_header_bytes", None):
+        reads = [(span, count) for span, count, _ in independent_lines if count]
+        return packet * packet_count(link, read_bytes, reads)
+    # Without the granule the request count is open: request_packet_gaps names it.
+    if not level.access_granularity_bytes:
+        return 0.0
+    return packet * _untimed_column_counts(level, read_bytes, 0, independent_lines)[0]
+
+
+def request_packet_gaps(level, read_bytes=1.0, write_bytes=0.0, links=None):
+    """Unstated request packet sizes on a tier's request route, mapped to the hops they leave unsized.
+
+    Each hop of a non-empty request route carries request packets. Their size is stated by
+    controller_pipeline.request_bytes, by host_request_bytes on the host hops of a
+    column-command tier, or by the header of a framed host hop. Without one the hop's request
+    bytes are unknown, not zero, and every priced path reports the field as missing.
+    Untimed requests and column-command host requests precede reads only, one per access
+    granule, so an untimed read without access_granularity_bytes leaves its request count
+    open. Timed host packets and device column commands precede every burst. ``links`` maps
+    link names to their models, so a framed hop states its own request."""
+    controller = level.controller_pipeline or {}
+    field = f"memory.{level.name}.controller_pipeline"
+    gaps = {}
+    if not level.request_path:
+        return gaps
+    column = bool(controller.get("column_commands"))
+    if column:
+        host = tuple(name for name in host_request_links(level)
+                     if not host_request_packet(level, (links or {}).get(name)))
+        if read_bytes and host:
+            gaps[f"{field}.host_request_bytes"] = host
+        # A stated host packet on an unframed hop precedes each read granule; without the granule its count is open.
+        counted = tuple(name for name in host_request_links(level)
+                        if host_request_packet(level, (links or {}).get(name))
+                        and not getattr((links or {}).get(name), "packet_header_bytes", None))
+        if read_bytes and counted and not level.access_granularity_bytes:
+            gaps[f"memory.{level.name}.access_granularity_bytes"] = counted
+    every_burst = column or bool(controller_burst_bytes(level))
+    hops = request_transfer_links(level)
+    if hops and not controller.get("request_bytes") and (read_bytes or (every_burst and write_bytes)):
+        gaps[f"{field}.request_bytes"] = hops
+    # An untimed read sends one request per access granule. Without the granule the request count, and so the
+    # request bytes, are unknown, not zero.
+    if (hops and controller.get("request_bytes") and not every_burst and read_bytes
+            and not level.access_granularity_bytes):
+        gaps[f"memory.{level.name}.access_granularity_bytes"] = hops
+    return gaps
+
+
+def request_packet_energy_gaps(hw, level, read_bytes=1.0, write_bytes=0.0):
+    """The request packet gaps whose hops include a nonzero or unstated bit energy.
+
+    A hop whose stated bit energy is zero adds no request energy for any packet size."""
+    return {field: hops for field, hops in request_packet_gaps(level, read_bytes, write_bytes, hw.links).items()
+            if any(hw.link(name).energy_pj_per_bit != 0 for name in hops)}
+
+
+def request_route_links(level, links=None):
+    """Every link that carries a sized request transfer, in route order."""
+    host = tuple(name for name in host_request_links(level)
+                 if host_request_packet(level, (links or {}).get(name)))
+    return (*host, *request_transfer_links(level))
+
+
+def request_link_bytes(level, accesses, directions, links=None):
+    """Request bytes on each visited request link: host packets, then device commands.
+
+    ``links`` maps link names to their models, so a framed host hop counts its own packets."""
+    accesses = tuple(accesses)
+    out = []
+    for link in host_request_links(level):
+        model = links.get(link) if links else None
+        if host := sum(column_host_request_bytes(level, access.read_bytes, access.independent_lines, model)
+                       for access in accesses if not access.staged):
+            out.append((link, host))
+    if command := request_transfer_bytes(level, accesses, tuple(directions)):
+        out.extend((link, command) for link in request_transfer_links(level))
+    return tuple(out)
 
 
 def controller_packet_only(controller):

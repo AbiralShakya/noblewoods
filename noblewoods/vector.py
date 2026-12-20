@@ -152,6 +152,21 @@ def vector_classes(op):
     return op.vector_ops or ({"flop": op.flops} if op.flops else {})
 
 
+def is_directional_cast(opcode):
+    return opcode in _DIRECT_CONVERSION.values()
+
+
+def has_directional_cast_rates(unit):
+    rates = unit.vector_ops_per_s if unit.direct_rate else unit.vector_rates
+    return any(is_directional_cast(key.partition(":")[0]) for key in rates)
+
+
+def directional_cast_work(op, unit):
+    """Lower casts for a class-rate bank with measured conversion opcodes."""
+    return {"fp32_mul" if opcode == "mul" else opcode: count
+            for opcode, count in instructions(op, unit, "convert").items()}
+
+
 def _lowered_classes(op, unit, work):
     lowered = defaultdict(float)
     for kind, amount in work.items():

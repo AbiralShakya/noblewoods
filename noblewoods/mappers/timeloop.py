@@ -282,6 +282,7 @@ def partial_sum_bits(unit: ComputeUnit, fmt: str, out_bits: float, option: Optio
 # Operand roles of the GEMM dataspaces for MemoryLevel.holds ("weight" / "input" / "output" / "psum").
 # Z at a staging level is partial sums (the final output is only written at its home).
 HOLDS_ROLE = {"A": "input", "B": "weight", "Z": "psum"}
+ROLE_DIRECTION = {"A": "read", "B": "read", "Z": "write"}
 
 
 def may_hold(level: MemoryLevel, d: str) -> bool:
@@ -679,9 +680,14 @@ def build_timeloop_inputs(op: Op, unit: ComputeUnit, hw: HardwareSpec, home_leve
             # role; it must be kept here if its home level declares this level in staged_through
             # (the hardware path passes through it)
             nearer = tuple(d for d in DS if index[m.name] < index[home_of[d]])
-            allowed = tuple(d for d in nearer if may_hold(m, d))
+            # Inputs reach compute in the read direction and outputs return in the write direction.
+            # A staging level that the role's direction does not pass (MemoryLevel.staging_directions)
+            # is bypassed by that role.
+            around = tuple(d for d in nearer if m.name in (by_name[home_of[d]].staged_through or ())
+                           and m.name not in by_name[home_of[d]].stages(ROLE_DIRECTION[d]))
+            allowed = tuple(d for d in nearer if may_hold(m, d) and d not in around)
             byp = tuple(d for d in DS if d not in allowed)
-            must = tuple(d for d in nearer if m.name in (by_name[home_of[d]].staged_through or ()))
+            must = tuple(d for d in nearer if m.name in by_name[home_of[d]].stages(ROLE_DIRECTION[d]))
             # A level on the outputs' path that holds outputs but not partial sums passes the final
             # outputs; the readback check rejects any mapping that keeps partial sums there.
             passes = tuple(d for d in must if d == "Z" and d not in allowed and m.kind != "cache"
@@ -691,8 +697,12 @@ def build_timeloop_inputs(op: Op, unit: ComputeUnit, hw: HardwareSpec, home_leve
             if bad:
                 raise EvaluationError(f"{sorted({home_of[d] for d in bad})} is staged_through {m.name!r}, but "
                                       f"{m.name}.holds {list(m.holds)} excludes {[HOLDS_ROLE[d] for d in bad]}")
-            if set(nearer) - set(allowed) - set(passes):
-                notes.append(f"{m.name!r} holds {list(m.holds)}: {sorted(set(nearer) - set(allowed) - set(passes))} "
+            if around:
+                notes.append(f"{sorted(around)} bypass {m.name!r}: their direction does not pass it "
+                             "(staging_directions)")
+            if set(nearer) - set(allowed) - set(passes) - set(around):
+                notes.append(f"{m.name!r} holds {list(m.holds)}: "
+                             f"{sorted(set(nearer) - set(allowed) - set(passes) - set(around))} "
                              "bypass it" + (" (outputs pass through it, partial sums never stay)"
                                             if "output" in m.holds and "Z" not in allowed else ""))
             if passes:

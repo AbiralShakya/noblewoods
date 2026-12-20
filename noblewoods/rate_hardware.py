@@ -292,7 +292,7 @@ def compile_rate_hardware(data, *, assertions=None):
     return hw
 
 
-def _close_serial_routes(hw):
+def _close_serial_routes(hw, *, allow_partial=False):
     from noblewoods.unpublished import unavailable
 
     closed = {}
@@ -319,13 +319,18 @@ def _close_serial_routes(hw):
         if hops != link_path(level):
             level = replace(level, link=hops)
         closed[level.name] = level
+        # Bare presets can expose native topology before the vendor discloses
+        # its fabric timing or the storage reserved behind that fabric.
+        partial = allow_partial and level.request_path and any(
+            hw.links[name].timing_unknown for name in hops)
         for tier in stages:
             reservation = f"memory.{level.name}.staging_buffer_bytes.{tier}"
-            if tier not in level.staging_buffer_bytes and reservation not in disclosed:
+            if tier not in level.staging_buffer_bytes and reservation not in disclosed and not partial:
                 raise ValueError(f"hardware.memory.{level.name}.staging_buffer_bytes.{tier}: reserve storage "
                                  "for this staging hop")
-        for name in link_path(level):
-            if not hw.links[name].bandwidth_bytes_per_s > 0:
+        for name in hops:
+            link = hw.links[name]
+            if not link.bandwidth_bytes_per_s > 0 and not (partial and link.timing_unknown):
                 raise ValueError(f"hardware.links.{name}.lane_rate_gbps: a serial memory hop needs a finite "
                                  "payload rate from lanes, lane_rate_gbps and wires_per_bit")
     return replace(hw, memory=list(closed.values()))
@@ -423,7 +428,7 @@ def compile_bare_hardware(data, *, assertions=None):
     links = data.get("links") or {}
     if any("shared_directions" in links[name] for level in hw.memory for name in link_path(level)) or any(
             level.link and any(by_name[tier].link for tier in level.staged_through or ()) for level in hw.memory):
-        hw = _close_serial_routes(hw)
+        hw = _close_serial_routes(hw, allow_partial=True)
         hw.meta["closed_serial_routes"] = True
     memory = [{"attachment": level.location, **row} for level, row in zip(hw.memory, data.get("memory", ()))]
     hw.meta["rate_description"] = _description(hw, {**data, "memory": memory, "limitations": [
@@ -454,6 +459,7 @@ def _description(hw, data):
             else:
                 del path["dram_timing_overrides"]
         rates = [hw.links[name].bandwidth_bytes_per_s for name in link_path(level)]
+        serial_ceiling = min(rates) if rates and all(rate > 0 for rate in rates) else None
         direction = level.stream_efficiency_read, level.stream_efficiency_write
         stream = dram["effective_bytes_per_s"] if dram else (
             rate * level.stream_efficiency if rate is not None and level.stream_efficiency is not None else None)
@@ -462,7 +468,7 @@ def _description(hw, data):
             "bandwidth": {
                 "device_peak_bytes_per_s": rate, "device_stream_bytes_per_s": stream,
                 "attachment_bytes_per_s": rate if dram else None,
-                "controller_path_bytes_per_s": min(rates) if rates else None,
+                "controller_path_bytes_per_s": serial_ceiling,
                 "stream_read_bytes_per_s": rate * direction[0] if rate is not None and direction[0] is not None else None,
                 "stream_write_bytes_per_s": rate * direction[1] if rate is not None and direction[1] is not None else None,
                 "weight_port_bytes_per_s": intake if weight else None, "effective_weight_bytes_per_s": None,
@@ -484,8 +490,8 @@ def _description(hw, data):
         if rate is not None and record.get("path_complete") and weight and intake and not level.staged_through:
             device_read = stream if stream is not None else row["bandwidth"]["stream_read_bytes_per_s"]
             ceilings = {"device stream": device_read, "weight register intake": intake}
-            if rates:
-                ceilings["serial link"] = min(rates)
+            if serial_ceiling is not None:
+                ceilings["serial link"] = serial_ceiling
             for key in ("read_ceiling_bytes_per_s", "shared_ceiling_bytes_per_s"):
                 ceiling = getattr(level, key)
                 if ceiling is not None:

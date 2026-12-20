@@ -256,6 +256,20 @@ def test_pricing_replay_charges_clock_energy_once():
     assert priced.chip_energy_j == base.chip_energy_j
 
 
+
+def test_non_gather_projection_reports_hbm_completion(compact_package_mesh):
+    from noblewoods.evaluate import evaluate
+    from noblewoods.presets import load_preset
+
+    hw = load_preset("fabric_hbm")
+    op = gemm("projection", 8, 4, 4)
+    report = evaluate(hw, wl_of([op]), mapper="analytic", include_latency=True,
+                      pin={access.tensor.name: "hbm" for access in op.accesses})
+    kernel, = report.ops
+    assert any(path["tier"] == "hbm" and path["direction"] == "read" and path["last_beat_s"] > 0
+               for path in kernel.memory_completion["paths"])
+
+
 def test_timed_dram_service_reprices_drain_without_changing_pin_supply(compact_package_mesh):
     from noblewoods.fixed_plan import with_dram_service_rate
     from noblewoods.presets import load_preset

@@ -46,6 +46,7 @@ compute:
     macs_per_pe_per_cycle: {fp8_e4m3: 2, fp8_e5m2: 2, bf16: 1, fp16: 1, tf32: 1, fp32: 0.25}
     # S17, Data types: NeuronCore-v3 Tensor Engine accumulates internally in FP32.
     accumulator_fmt: {bf16: fp32, fp16: fp32, fp32: fp32, fp8_e4m3: fp32, fp8_e5m2: fp32, tf32: fp32}
+    energy_pj_per_mac: {bf16: 1.4992503748125936, fp16: 1.4992503748125936, fp32: 5.524861878453039, fp8_e4m3: 0.7698229407236336, fp8_e5m2: 0.7698229407236336, tf32: 1.4992503748125936}
     # Q[S5 Tensor Engine]: "LoadStationary (short for LS): This instruction loads the stationary from SBUF and caches it in internal storage of TensorE"
     # Q[S5 Tensor Engine]: "MultiplyMoving (short for MM): This instruction loads the moving from SBUF and multiplies moving across the pre-loaded stationary matrix"
     # Q[S4 Double FP8 Matmul Performance]: "The LoadStationary instruction loads the stationary tensor (K/2=128, 2, M=128) into TensorE"
@@ -62,6 +63,103 @@ compute:
     # Q[S4 Descriptor Generation Engine]: "Each DGE-based DMA instruction takes about 600 ns to execute on NeuronCore-v3."
     launch_overhead_us: null   # REQUIRED-UNKNOWN: AWS publishes no per-kernel launch/dispatch cost for NeuronCore-v3 engines
     source: "S4 (Table 4 clock and data path, 128x128 PE grid, double-rate FP8, per-core TFLOPS); S5 (systolic array, stationary/moving dataflow, background LoadStationary, FP32 cost, parallel engines); S1/S2 (8 cores per chip); S17 (Data types, FP32 accumulation)"
+    evidence:
+      energy_pj_per_mac.bf16:
+        kind: derived
+        source:
+          document: https://www.kgi.com.hk/en/-/media/files/kgishk/research-reports/tw-reports/it-hardware-07072025e.pdf#page=7
+          location: "KGI Research, Figure 15, US CSPs' ASIC rack design comparison, Teton 1 / Trainium 2 column, TDP – Chip: 500W"
+        inputs:
+          - "500 W Trainium2 chip TDP, KGI Research Figure 15 (third-party analyst figure)"
+          - "667 BF16/FP16/TF32 TFLOPS per Trainium2 chip, dense (the same table lists FP8/FP16/BF16/TF32 sparse separately at 2,563 TFLOPS), AWS Neuron Trainium2 architecture, Trainium2 chip components, https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/about-neuron/arch/neuron-hardware/trainium2.html"
+          - "One MAC is one multiplication and one addition, counted as two FLOPs, AWS Trainium2 Architecture Guide, Double FP8 Matmul Performance, https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
+        equation: "1e12 * 500 W / (667e12 / 2) = 1.4992503748125936 pJ/MAC"
+        scope: >-
+          Isolated chip-envelope estimate for dense bf16 Tensor Engine work at the published chip peak, with the
+          third-party analyst chip TDP allocated to one instruction stream. The estimated TDP also covers idle
+          and non-compute power within its boundary; the preset charges no separate Trainium2 idle or memory
+          energy alongside it.
+          The modeled 2.4 GHz Tensor Engine peak is below the published chip peak (see meta.datasheet_peaks).
+      energy_pj_per_mac.fp16:
+        kind: derived
+        source:
+          document: https://www.kgi.com.hk/en/-/media/files/kgishk/research-reports/tw-reports/it-hardware-07072025e.pdf#page=7
+          location: "KGI Research, Figure 15, US CSPs' ASIC rack design comparison, Teton 1 / Trainium 2 column, TDP – Chip: 500W"
+        inputs:
+          - "500 W Trainium2 chip TDP, KGI Research Figure 15 (third-party analyst figure)"
+          - "667 BF16/FP16/TF32 TFLOPS per Trainium2 chip, dense (the same table lists FP8/FP16/BF16/TF32 sparse separately at 2,563 TFLOPS), AWS Neuron Trainium2 architecture, Trainium2 chip components, https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/about-neuron/arch/neuron-hardware/trainium2.html"
+          - "One MAC is one multiplication and one addition, counted as two FLOPs, AWS Trainium2 Architecture Guide, Double FP8 Matmul Performance, https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
+        equation: "1e12 * 500 W / (667e12 / 2) = 1.4992503748125936 pJ/MAC"
+        scope: >-
+          Isolated chip-envelope estimate for dense fp16 Tensor Engine work at the published chip peak, with the
+          third-party analyst chip TDP allocated to one instruction stream. The estimated TDP also covers idle
+          and non-compute power within its boundary; the preset charges no separate Trainium2 idle or memory
+          energy alongside it.
+          The modeled 2.4 GHz Tensor Engine peak is below the published chip peak (see meta.datasheet_peaks).
+      energy_pj_per_mac.fp32:
+        kind: derived
+        source:
+          document: https://www.kgi.com.hk/en/-/media/files/kgishk/research-reports/tw-reports/it-hardware-07072025e.pdf#page=7
+          location: "KGI Research, Figure 15, US CSPs' ASIC rack design comparison, Teton 1 / Trainium 2 column, TDP – Chip: 500W"
+        inputs:
+          - "500 W Trainium2 chip TDP, KGI Research Figure 15 (third-party analyst figure)"
+          - "181 FP32 TFLOPS per Trainium2 chip, dense (the same table lists FP8/FP16/BF16/TF32 sparse separately at 2,563 TFLOPS), AWS Neuron Trainium2 architecture, Trainium2 chip components, https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/about-neuron/arch/neuron-hardware/trainium2.html"
+          - "One MAC is one multiplication and one addition, counted as two FLOPs, AWS Trainium2 Architecture Guide, Double FP8 Matmul Performance, https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
+        equation: "1e12 * 500 W / (181e12 / 2) = 5.524861878453039 pJ/MAC"
+        scope: >-
+          Isolated chip-envelope estimate for dense fp32 Tensor Engine work at the published chip peak, with the
+          third-party analyst chip TDP allocated to one instruction stream. The estimated TDP also covers idle
+          and non-compute power within its boundary; the preset charges no separate Trainium2 idle or memory
+          energy alongside it.
+          The modeled 2.4 GHz Tensor Engine peak is below the published chip peak (see meta.datasheet_peaks).
+      energy_pj_per_mac.fp8_e4m3:
+        kind: derived
+        source:
+          document: https://www.kgi.com.hk/en/-/media/files/kgishk/research-reports/tw-reports/it-hardware-07072025e.pdf#page=7
+          location: "KGI Research, Figure 15, US CSPs' ASIC rack design comparison, Teton 1 / Trainium 2 column, TDP – Chip: 500W"
+        inputs:
+          - "500 W Trainium2 chip TDP, KGI Research Figure 15 (third-party analyst figure)"
+          - "1,299 FP8 TFLOPS per Trainium2 chip, dense (the same table lists FP8/FP16/BF16/TF32 sparse separately at 2,563 TFLOPS), AWS Neuron Trainium2 architecture, Trainium2 chip components, https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/about-neuron/arch/neuron-hardware/trainium2.html"
+          - "One MAC is one multiplication and one addition, counted as two FLOPs, AWS Trainium2 Architecture Guide, Double FP8 Matmul Performance, https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
+        equation: "1e12 * 500 W / (1299e12 / 2) = 0.7698229407236336 pJ/MAC"
+        scope: >-
+          Isolated chip-envelope estimate for dense fp8_e4m3 Tensor Engine work at the published chip peak, with the
+          third-party analyst chip TDP allocated to one instruction stream. The estimated TDP also covers idle
+          and non-compute power within its boundary; the preset charges no separate Trainium2 idle or memory
+          energy alongside it. S4 Table 4 lists the doubled FP8 data path for both FP8_E4 and FP8_E5 inputs.
+          The modeled 2.4 GHz Tensor Engine peak is below the published chip peak (see meta.datasheet_peaks).
+      energy_pj_per_mac.fp8_e5m2:
+        kind: derived
+        source:
+          document: https://www.kgi.com.hk/en/-/media/files/kgishk/research-reports/tw-reports/it-hardware-07072025e.pdf#page=7
+          location: "KGI Research, Figure 15, US CSPs' ASIC rack design comparison, Teton 1 / Trainium 2 column, TDP – Chip: 500W"
+        inputs:
+          - "500 W Trainium2 chip TDP, KGI Research Figure 15 (third-party analyst figure)"
+          - "1,299 FP8 TFLOPS per Trainium2 chip, dense (the same table lists FP8/FP16/BF16/TF32 sparse separately at 2,563 TFLOPS), AWS Neuron Trainium2 architecture, Trainium2 chip components, https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/about-neuron/arch/neuron-hardware/trainium2.html"
+          - "One MAC is one multiplication and one addition, counted as two FLOPs, AWS Trainium2 Architecture Guide, Double FP8 Matmul Performance, https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
+        equation: "1e12 * 500 W / (1299e12 / 2) = 0.7698229407236336 pJ/MAC"
+        scope: >-
+          Isolated chip-envelope estimate for dense fp8_e5m2 Tensor Engine work at the published chip peak, with the
+          third-party analyst chip TDP allocated to one instruction stream. The estimated TDP also covers idle
+          and non-compute power within its boundary; the preset charges no separate Trainium2 idle or memory
+          energy alongside it. S4 Table 4 lists the doubled FP8 data path for both FP8_E4 and FP8_E5 inputs.
+          The modeled 2.4 GHz Tensor Engine peak is below the published chip peak (see meta.datasheet_peaks).
+      energy_pj_per_mac.tf32:
+        kind: derived
+        source:
+          document: https://www.kgi.com.hk/en/-/media/files/kgishk/research-reports/tw-reports/it-hardware-07072025e.pdf#page=7
+          location: "KGI Research, Figure 15, US CSPs' ASIC rack design comparison, Teton 1 / Trainium 2 column, TDP – Chip: 500W"
+        inputs:
+          - "500 W Trainium2 chip TDP, KGI Research Figure 15 (third-party analyst figure)"
+          - "667 BF16/FP16/TF32 TFLOPS per Trainium2 chip, dense (the same table lists FP8/FP16/BF16/TF32 sparse separately at 2,563 TFLOPS), AWS Neuron Trainium2 architecture, Trainium2 chip components, https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/about-neuron/arch/neuron-hardware/trainium2.html"
+          - "One MAC is one multiplication and one addition, counted as two FLOPs, AWS Trainium2 Architecture Guide, Double FP8 Matmul Performance, https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
+        equation: "1e12 * 500 W / (667e12 / 2) = 1.4992503748125936 pJ/MAC"
+        scope: >-
+          Isolated chip-envelope estimate for dense tf32 Tensor Engine work at the published chip peak, with the
+          third-party analyst chip TDP allocated to one instruction stream. The estimated TDP also covers idle
+          and non-compute power within its boundary; the preset charges no separate Trainium2 idle or memory
+          energy alongside it.
+          The modeled 2.4 GHz Tensor Engine peak is below the published chip peak (see meta.datasheet_peaks).
     assumptions:
       macs_per_pe_per_cycle: "fp32 = 1/4 of the BF16 rate: S4 gives 20 FP32 and 79 BF16 dense TFLOPS per NeuronCore-v3 (ratio 0.253) and S5 states the roughly 4x FP32 cost only for NeuronCore-v2; the exact ratio moves FP32 matmul time by about 1%. Replace with AWS's NeuronCore-v3 FP32 matmul instruction cost when published."
       concurrent_with: "S5 states that the four engines run independent instruction streams in parallel for NeuronCore-v2; S4 calls the NeuronCore-v3 engine arrangement similar to NeuronCore-v2 and lifts two SBUF/PSUM access restrictions, without restating engine concurrency. Replace with AWS's NeuronCore-v3 statement when published."
@@ -212,7 +310,7 @@ memory:
     # Native data payload for one HBM3 pseudo-channel command, excluding ECC.
     # AWS S7 identifies HBM3: https://aws.amazon.com/ec2/instance-types/trn2/
     # JEDEC JESD238A §3.1.2 and Table 4: 32 data bits × 8 beats / 8 bits per byte = 32 B.
-    # https://studylib.net/doc/27298996/jesd238a
+    # JEDEC JESD238A, cited by document number.
     # Context only (a utilization claim and a DMA statement, not a published measured HBM streaming bandwidth):
     # Q[S8]: "A single Trainium2 chip delivers up to 1.3 petaflops of dense FP8 compute and up to 5.2 petaflops of sparse FP8 compute, and can drive 95% utilization of memory bandwidth thanks to automated reordering of the HBM queue."
     # Q[S4 HBM2SBUF DMA transpose]: "DMA transpose on Trainium2 can achieve up to 90% DMA throughput utilization given hardware-friendly tensor access patterns, compared to up to 100% throughput utilization for a DMA copy."
@@ -252,13 +350,13 @@ package:
   # 2.5d is inferred from the in-package HBM stacks (HBM is mounted beside the logic on an
   # interposer or bridge); AWS publishes no package description, die count or die area.
   kind: 2.5d
-  area_mm2: 6343.75  # S18 slide 13: 87.5 mm × 72.5 mm Trainium2 package outline
+  area_mm2: null   # REQUIRED-UNKNOWN: the installed compute-die footprint is unspecified
   static_power_w: null   # REQUIRED-UNKNOWN: AWS publishes no Trainium2 idle/static power (nor a TDP)
   # Q[S4]: "20 CC-Cores for collective communication."
   # Q[S1 Trainium2 chip components]: "16 CC-Cores orchestrate collective communication among Trainium2 chips within and across instances."
   # Q[S1 Data movement table]: "CC Cores 6 16"   (columns: Trainium | Trainium2)
   layout: "8 NeuronCore-v3, 4 HBM stacks, 128 DMA engines, 20 CC-Cores (S4; S1 says 16), 4 NeuronLink-v3 (S4 device diagram); die count/arrangement not published"
-  source: "S4 (device diagram list); S18 (slide 13, AI Package Examples, AWS Trainium2 package dimensions)"
+  source: "S4 (device diagram list)"
   assumptions:
     kind: "2.5d because S4 lists 4 HBM stacks in the Trainium2 device and HBM stacks sit beside the logic on an interposer or bridge; AWS publishes no package description, die count or die area. Replace with AWS's package description when published."
 
@@ -326,39 +424,21 @@ unpublished:
   compute.gpsimd.leakage_w:
     source: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
     scope: "Trainium2 NeuronCore-v3 gpsimd, eight per chip. AWS publishes engine data paths and clocks without chip power, idle power or engine leakage."
-  compute.tensor_engine.energy_pj_per_mac.bf16:
-    source: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
-    scope: "Trainium2 Tensor Engine bf16 MAC energy. AWS publishes the 128x128 array and per-format throughput without chip power or energy per operation."
   compute.tensor_engine.weight_load_pj_per_pe.bf16:
     source: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
     scope: "Trainium2 Tensor Engine bf16 stationary load energy per PE. AWS publishes LoadStationary behaviour without its energy."
-  compute.tensor_engine.energy_pj_per_mac.fp16:
-    source: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
-    scope: "Trainium2 Tensor Engine fp16 MAC energy. AWS publishes the 128x128 array and per-format throughput without chip power or energy per operation."
   compute.tensor_engine.weight_load_pj_per_pe.fp16:
     source: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
     scope: "Trainium2 Tensor Engine fp16 stationary load energy per PE. AWS publishes LoadStationary behaviour without its energy."
-  compute.tensor_engine.energy_pj_per_mac.fp32:
-    source: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
-    scope: "Trainium2 Tensor Engine fp32 MAC energy. AWS publishes the 128x128 array and per-format throughput without chip power or energy per operation."
   compute.tensor_engine.weight_load_pj_per_pe.fp32:
     source: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
     scope: "Trainium2 Tensor Engine fp32 stationary load energy per PE. AWS publishes LoadStationary behaviour without its energy."
-  compute.tensor_engine.energy_pj_per_mac.fp8_e4m3:
-    source: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
-    scope: "Trainium2 Tensor Engine fp8_e4m3 MAC energy. AWS publishes the 128x128 array and per-format throughput without chip power or energy per operation."
   compute.tensor_engine.weight_load_pj_per_pe.fp8_e4m3:
     source: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
     scope: "Trainium2 Tensor Engine fp8_e4m3 stationary load energy per PE. AWS publishes LoadStationary behaviour without its energy."
-  compute.tensor_engine.energy_pj_per_mac.fp8_e5m2:
-    source: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
-    scope: "Trainium2 Tensor Engine fp8_e5m2 MAC energy. AWS publishes the 128x128 array and per-format throughput without chip power or energy per operation."
   compute.tensor_engine.weight_load_pj_per_pe.fp8_e5m2:
     source: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
     scope: "Trainium2 Tensor Engine fp8_e5m2 stationary load energy per PE. AWS publishes LoadStationary behaviour without its energy."
-  compute.tensor_engine.energy_pj_per_mac.tf32:
-    source: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
-    scope: "Trainium2 Tensor Engine tf32 MAC energy. AWS publishes the 128x128 array and per-format throughput without chip power or energy per operation."
   compute.tensor_engine.weight_load_pj_per_pe.tf32:
     source: "https://awsdocs-neuron.readthedocs-hosted.com/en/v2.34.0/nki/guides/architecture/trainium2_arch.html"
     scope: "Trainium2 Tensor Engine tf32 stationary load energy per PE. AWS publishes LoadStationary behaviour without its energy."
@@ -518,6 +598,7 @@ meta:
           url: "https://eps.ieee.org/wp-content/uploads/2025/11/Oct_8_Vardaman_.pdf#page=13",
           retrieved: "2026-12-15", sha256: "f90abd2b0cf02f382c4e406a4df7d960316e276c3ac20be0face970090418a5a"}
   omitted:
+    - {what: "package.area_mm2 (compute-die footprint)", why: "S18 slide 13 reports an 87.5 mm × 72.5 mm substrate outline. Power density and generated HotSpot geometry require the area of the installed compute silicon. REQUIRED-UNKNOWN"}
     - what: "SBUF-indexed indirect DMA service"
       why: "S15-S16 specify the descriptor path. GpSimd descriptor issue, indexed HBM command service, and DMA-to-SBUF intake are unspecified."
     - {what: "published per-class vector rates", why: "AWS publishes engine data-path widths (S4 Table 4), a per-instruction cost model (S5) and performance-mode lifts (S4), not a rate per op class; the vector_rates in this file are derived from those with the class-to-instruction mapping in each unit's assumptions.vector_rates"}

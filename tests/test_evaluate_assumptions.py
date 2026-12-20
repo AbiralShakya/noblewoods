@@ -255,37 +255,39 @@ class TestDatasheetPresets(unittest.TestCase):
     def test_h100_static_power_and_launch_overhead(self):
         # NVIDIA publishes no indexed HBM service, so the decoder runs without its embedding gather.
         r = evaluate(h100_test_hw(), without_gathers(tiny_decoder(layers=2)), mapper="analytic")
-        self.assertNotIn("static", r.energy_by_component)
-        self.assertIn("compute.tensor_core.leakage_w", r.board_power_constraint["missing"])
+        self.assertGreater(r.energy_by_component["static"], 0.0)   # the measured module idle, charged once
+        self.assertNotIn("compute.tensor_core.leakage_w", r.board_power_constraint["missing"])
         self.assertGreater(r.launch_overhead_s, 0.0)
         self.assertFalse(r.thermal_checked)
         self.assertEqual(r.thermal_constraint["status"], "unchecked")
         self.assertIn("thermal.max_w_per_mm2", r.thermal_constraint["missing"])
         self.assertEqual(r.board_power_constraint["status"], "unchecked")
-        self.assertIn("memory.hbm.energy_pj_per_bit", r.board_power_constraint["missing"])
+        self.assertIn("memory.rf.energy_pj_per_bit", r.board_power_constraint["missing"])
         self.assertTrue(any(e.startswith("minimum kernel time") for e in r.excludes))
         self.assertTrue(any(e.startswith("software stack") for e in r.excludes))
         self.assertTrue(r.options["include_latency"])
         self.assertEqual(r.memory_completion["status"], "incomplete")
-        # The 700 W module limit is kept but not applied while HBM energy is unpublished.
+        # The 700 W module limit is kept but not applied while register-file energy is unpublished.
         self.assertIsNone(r.power_limit_w)
         self.assertEqual(r.board_power_constraint["limit_w_per_rank"], 700)
         paths = {a["path"] for a in r.assumptions_used}
         self.assertIn("compute.tensor_core.launch_overhead_us", paths)
         self.assertFalse(any("launch" in w for w in r.warnings))
-        # Unpublished unit leakage stays visible as a gap in the board power check.
-        self.assertIn("compute.tensor_core.leakage_w", r.board_power_constraint["missing"])
-        self.assertNotIn("package.static_power_w", paths)
+        # The measured module idle covers the HBM PHY lane standby, so it is not a gap in the board power check.
+        self.assertNotIn("links.hbm_phy.leakage_w_per_lane", r.board_power_constraint["missing"])
+        # The module idle is a labelled estimate used by the run.
+        self.assertIn("package.static_power_w", paths)
         g = evaluate(h100_test_hw(), without_gathers(tiny_decoder(layers=2)), mapper="analytic", launch_mode="graph",
                      assumption_sensitivity=False)
         self.assertLess(g.step_time_s, r.step_time_s)
 
-    def test_tpu_thermal_unchecked_and_static_power_excluded(self):
+    def test_tpu_thermal_unchecked_and_component_static_power_charged(self):
         hw = load_hw("google_tpu_v5e", overrides={"memory.hbm.stream_efficiency": 0.5,
                                                 "memory.hbm.random_access_efficiency": 0.25})
         r = evaluate(hw, tiny_decoder(layers=1), mapper="analytic", assumption_sensitivity=False)
         self.assertFalse(r.thermal_checked)
-        self.assertTrue(any(e.startswith("static power") for e in r.excludes))
+        self.assertFalse(any(e.startswith("static power") for e in r.excludes))
+        self.assertEqual(r.metric_coverage["idle_power"], ["links.hbm_phy.leakage_w_per_lane"])
 
 
 class TestMapperSpotCheck(unittest.TestCase):
@@ -316,6 +318,15 @@ class TestMapperSpotCheck(unittest.TestCase):
         register_mapper("twice_test", Twice)
         register_mapper("stalled_test", Stalled)
         register_mapper("absent_test", Twice, available=lambda: False)
+
+    @classmethod
+    def tearDownClass(cls):
+        # Leave the process with only the native mappers, as later tests expect.
+        from noblewoods.mappers.base import _AVAILABLE, _MAPPERS
+
+        for name in ("twice_test", "stalled_test", "absent_test"):
+            _MAPPERS.pop(name, None)
+            _AVAILABLE.pop(name, None)
 
     def test_verify_mapper_reports_the_gap(self):
         hw = toy_hw()

@@ -43,7 +43,7 @@ H100_STAGING_CLI = ("--set", "memory.hbm.staging_buffer_bytes.l2=4KiB")
 # NVIDIA's disclosures describe the installed HBM3 stack. A design with another HBM stack drops them, and
 # those inputs are then unknown for that design.
 H100_HBM_SCOPED_DISCLOSURES = (
-    "memory.hbm.staging_buffer_bytes.l2", "memory.hbm.access_granularity_bytes",
+    "memory.hbm.staging_buffer_bytes.l2",
     "memory.hbm.random_access_efficiency", "memory.hbm.indexed_read_issue_ns",
     "memory.hbm.controller_pipeline", "memory.hbm.indexed_consumer_intake")
 
@@ -185,8 +185,7 @@ class TestCLI(unittest.TestCase):
 
     def test_patch_merges_named_entries(self):
         # Without L2 and with another HBM stack, NVIDIA's disclosures for those records no longer apply.
-        dropped = {"unpublished": dict.fromkeys(("memory.l2.leakage_w", "memory.l2.energy_pj_per_bit",
-                                                 *H100_HBM_SCOPED_DISCLOSURES))}
+        dropped = {"unpublished": dict.fromkeys(H100_HBM_SCOPED_DISCLOSURES)}
         hw = load_hw("nvidia_h100_sxm", patch={**dropped, "memory": [
             {"name": "l2", "_delete": True}, {"name": "hbm", "capacity": "40GB", "staged_through": []}]})
         self.assertEqual([m.name for m in hw.memory], ["rf", "smem", "hbm"])
@@ -194,8 +193,8 @@ class TestCLI(unittest.TestCase):
         self.assertEqual(hw.memory[2].bandwidth_bytes_per_s, 3.35e12)
         with self.assertRaisesRegex(ValueError, "staged_through 'l2'"):   # staged through a level that is gone
             load_hw("nvidia_h100_sxm", patch={**dropped, "memory": [{"name": "l2", "_delete": True}]})
-        with self.assertRaisesRegex(ValueError, r"unpublished\.memory\.l2\.leakage_w: unknown hardware record"):
-            load_hw("nvidia_h100_sxm", patch={"memory": [{"name": "l2", "_delete": True}]})
+        with self.assertRaisesRegex(ValueError, r"memory\.smem\.\S+: unknown hardware record"):
+            load_hw("nvidia_h100_sxm", patch={"memory": [{"name": "smem", "_delete": True}]})
 
     def test_calibrate_cli(self):
         hw = h100_test_hw()

@@ -573,6 +573,7 @@ def check_layout(base, hardware):
         return (
             tuple((unit.name, unit.kind, unit.count, unit.shape, unit.concurrent_with) for unit in hw.compute),
             tuple((tier.name, tier.kind, tier.technology, tier.scope, tier.location, tier.link, tier.staged_through,
+                   tier.staging_directions,
                    tier.access_granularity_bytes if tier.kind != "cache" else None, tier.staging_buffer_bytes,
                    tier.cache["next_tier"] if tier.kind == "cache" else None,
                    tier.dram_timing.get("organization") if tier.dram_timing else None) for tier in hw.memory),

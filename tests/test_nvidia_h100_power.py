@@ -13,7 +13,9 @@ def test_module_power_envelope():
     hw = load_hw("nvidia_h100_sxm")
 
     assert hw.package.power_limit_w == 700
-    assert hw.package.static_power_w is None
+    # The measured 73.3 W bare idle is charged once, with no component leakage beside it.
+    assert hw.package.static_power_w == 73.3
+    assert not any(unit.leakage_w for unit in hw.compute) and not any(level.leakage_w for level in hw.memory)
     assert hw.thermal.max_w_per_mm2 is None
 
 
@@ -36,8 +38,9 @@ def test_partial_decode_discloses_unchecked_module_cap(tmp_path, capsys):
     assert cap["status"] == "unchecked"
     assert cap["field"] == "package.power_limit_w"
     assert cap["limit_w_per_rank"] == 700
-    assert "links.hbm_phy.leakage_w_per_lane" in cap["missing"]
-    assert "memory.hbm.leakage_w" in cap["missing"]
+    # The measured module idle covers the PHY and HBM standby, so neither is missing.
+    assert "links.hbm_phy.leakage_w_per_lane" not in cap["missing"]
+    assert "memory.hbm.leakage_w" not in cap["missing"]
     disclosures = report["hardware"]["unpublished_inputs"]
     assert report["results"]["unpublished_inputs"] == disclosures
     assert all(disclosures[path]["status"] == "unavailable" for path in cap["missing"])

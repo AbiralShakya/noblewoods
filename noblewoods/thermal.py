@@ -1072,7 +1072,7 @@ class PackageThermal:
         for key, material in MATERIALS.items():
             defaults[f"thermal.material.{key}"] = {
                 "value": self.values[f"material.{key}"], "basis": material["source"],
-                "status": "default assumption" if key in ("oxide", "fill") else "constant conductivity assumption",
+                "status": "default assumption" if key == "oxide" else "constant conductivity assumption",
             }
         defaults["thermal.leakage_exponent"] = {
             "value": self.leakage_exponent, "status": "default assumption",
@@ -1265,44 +1265,59 @@ class PackageThermal:
         dx = stack.width_m / stack.grid_cols
         dy = stack.height_m / stack.grid_rows
         x_centres, y_centres = hs._cell_centres(stack)
+
+        def hotspot(sample):
+            _, _, region, row, col, width, height, layer, die = sample
+            y = stack.grid_rows - row - 1
+            return {"x_mm": (max(region.x_m, col * dx) + width / 2 - origin[0]) * 1000,
+                    "y_mm": (max(region.y_m, y * dy) + height / 2 - origin[1]) * 1000,
+                    "grid_cell_center_mm": [(x_centres[col] - origin[0]) * 1000,
+                                            (y_centres[row] - origin[1]) * 1000],
+                    "coordinate_scope": "center of the die and hottest cell intersection",
+                    "layer": layer, "die": die}
+
         for li, layer, region, row, col, width, height in _junction_cells(stack):
             name, = region.keys
             die = blocks[name]["die"]
-            temperature = grid[li][row][col]
-            y = stack.grid_rows - row - 1
-            location = {"x_mm": (max(region.x_m, col * dx) + width / 2 - origin[0]) * 1000,
-                        "y_mm": (max(region.y_m, y * dy) + height / 2 - origin[1]) * 1000,
-                        "grid_cell_center_mm": [(x_centres[col] - origin[0]) * 1000,
-                                                (y_centres[row] - origin[1]) * 1000],
-                        "coordinate_scope": "center of the die and hottest cell intersection",
-                        "layer": layer.name, "die": die}
             # Volume weighting leaves a die average unchanged if a foreign z boundary splits its device layer.
-            sample = (temperature, width * height * layer.thickness_m, location)
+            sample = (grid[li][row][col], width * height * layer.thickness_m,
+                      region, row, col, width, height, layer.name, die)
             dies[die].append(sample)
             layers[layer.name].append(sample)
             local[name].append(sample)
-        return _junction_stats(dies), _junction_stats(layers), {k: v["mean_c"] for k, v in _junction_stats(local).items()}
+        return _junction_stats(dies, hotspot), _junction_stats(layers, hotspot), {
+            name: _junction_mean(values) for name, values in local.items()}
 
 
 def _junction_cells(stack):
     dx = stack.width_m / stack.grid_cols
     dy = stack.height_m / stack.grid_rows
+    min_width = math.ulp(dx)
+    min_height = math.ulp(dy)
     for li, layer in enumerate(stack.layers):
         for region in layer.regions:
             if not region.keys:
                 continue
+            columns = []
+            for x in range(max(0, int(region.x_m / dx)), min(stack.grid_cols, math.ceil((region.x_m + region.w_m) / dx))):
+                width = min(region.x_m + region.w_m, (x + 1) * dx) - max(region.x_m, x * dx)
+                if width > min_width:
+                    columns.append((x, width))
             for y in range(max(0, int(region.y_m / dy)), min(stack.grid_rows, math.ceil((region.y_m + region.h_m) / dy))):
-                for x in range(max(0, int(region.x_m / dx)), min(stack.grid_cols, math.ceil((region.x_m + region.w_m) / dx))):
-                    width = min(region.x_m + region.w_m, (x + 1) * dx) - max(region.x_m, x * dx)
-                    height = min(region.y_m + region.h_m, (y + 1) * dy) - max(region.y_m, y * dy)
-                    if width > math.ulp(dx) and height > math.ulp(dy):
-                        yield li, layer, region, stack.grid_rows - y - 1, x, width, height
+                height = min(region.y_m + region.h_m, (y + 1) * dy) - max(region.y_m, y * dy)
+                if height > min_height:
+                    row = stack.grid_rows - y - 1
+                    for col, width in columns:
+                        yield li, layer, region, row, col, width, height
 
 
-def _junction_stats(groups):
+def _junction_mean(values):
+    return math.fsum(sample[0] * sample[1] for sample in values) / math.fsum(sample[1] for sample in values)
+
+
+def _junction_stats(groups, hotspot):
     result = {}
     for name, values in groups.items():
-        peak, _, location = max(values, key=lambda sample: sample[0])
-        mean = math.fsum(t * a for t, a, _ in values) / math.fsum(a for _, a, _ in values)
-        result[name] = {"peak_c": peak, "mean_c": mean, "hotspot": location}
+        peak = max(values, key=lambda sample: sample[0])
+        result[name] = {"peak_c": peak[0], "mean_c": _junction_mean(values), "hotspot": hotspot(peak)}
     return result

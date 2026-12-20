@@ -127,6 +127,187 @@ def test_fifo_stream_reports_the_link_that_limits_dram_delivery(preset, tier):
     assert rates[f"memory:{tier}"] > link_rate >= read["bytes_per_s"]
 
 
+def test_equal_rate_bindings_name_the_payload_bus_and_list_the_tie():
+    from noblewoods.run import load_hw
+
+    # Gaudi 3 HBM2E: two command bytes per 32-byte burst at 230.4 GB/s equal the 3.6864 TB/s DQ supply.
+    table = mt.hardware_table(load_hw("intel_gaudi3"))
+    for direction in ("read", "write"):
+        band = _row(table, "hbm")["bandwidth"][direction]
+        rates = band["service_bytes_per_s"]
+        assert rates["link:hbm2e_dq"] == pytest.approx(rates["link:hbm2e_column_ca"], rel=1e-12)
+        assert band["binding"] == "link:hbm2e_dq"
+        assert band["tied_with"] == ["link:hbm2e_column_ca"]
+    label = "link:hbm2e_dq (tied with link:hbm2e_column_ca)"
+    assert f"read: binding {label};" in "\n".join(mt.format_table(table))
+    assert f"| {label} |" in mt.format_markdown([table])
+    # A tier and a link rated at the tier's own rate name the tier first.
+    l2 = _row(mt.hardware_table(load_hw("nvidia_a100_sxm4_80gb")), "l2")["bandwidth"]["read"]
+    assert (l2["binding"], l2["tied_with"]) == ("memory:l2", ["link:l2_crossbar"])
+
+
+def test_estimated_route_energy_is_labelled_in_the_table():
+    from noblewoods.run import load_hw
+
+    hw = load_hw("intel_gaudi3")
+    # Stack (4.3, base die included), host PHY and channel (1.07), two command bytes per 32-byte burst on
+    # the CA pins, the estimated controller-to-engine fabric (0.756) and, for reads, one 8-byte engine
+    # request per 32-byte read on that fabric. Each segment is charged once.
+    fabric = hw.link("engine_fabric").energy_pj_per_bit
+    assert fabric == pytest.approx(0.25 * 0.17712 * 0.75 ** 2 * 30.36, rel=1e-3)
+    assert next(tier for tier in hw.memory if tier.name == "hbm").controller_pipeline["host_request_bytes"] == 8
+    table = mt.hardware_table(hw)
+    stack_phy_command = 4.3 + 1.07 + 1.07 * 2 / 32
+    expected = {"read": stack_phy_command + fabric + fabric * 8 / 32, "write": stack_phy_command + fabric}
+    for direction, total in expected.items():
+        energy = _row(table, "hbm")["energy"][direction]
+        labelled = {(item["component"], item["resource"]): item.get("evidence") for item in energy["components"]}
+        assert labelled == {("memory", "hbm"): None, ("request", "hbm2e_column_ca"): "engineering estimate",
+                            ("link", "hbm2e_dq"): "engineering estimate",
+                            ("link", "engine_fabric"): "engineering estimate",
+                            **({("request", "engine_fabric"): "engineering estimate"} if direction == "read" else {})}
+        assert energy["estimated"] is True
+        assert energy["pj_per_bit"] == pytest.approx(total)
+        assert "links.engine_fabric.energy_pj_per_bit" not in energy.get("missing", ())
+        assert f"{mt._num(energy['pj_per_bit'])}{mt.ESTIMATE_MARK}" in mt.format_markdown([table])
+    text = "\n".join(mt.format_table(table))
+    assert "link hbm2e_dq 1.07 [engineering estimate]" in text
+    assert "link engine_fabric 0.756 [engineering estimate]" in text
+    # Without a fabric bit energy the payload and request energies are open.
+    hw = dataclasses.replace(hw, links={**hw.links, "engine_fabric": dataclasses.replace(
+        hw.link("engine_fabric"), energy_pj_per_bit=None)})
+    open_energy = _row(mt.hardware_table(hw), "hbm")["energy"]["read"]
+    assert open_energy["pj_per_bit"] is None
+    assert "links.engine_fabric.energy_pj_per_bit" in open_energy["missing"]
+    # A request hop without a rate must declare its open timing to be priced.
+    timed = dataclasses.replace(hw, links={**hw.links, "engine_fabric": dataclasses.replace(
+        hw.link("engine_fabric"), energy_pj_per_bit=0.756, timing_unknown=(), lane_rate_gbps=None)})
+    assert "request route needs a finite payload rate" in _row(mt.hardware_table(timed), "hbm")["energy"]["read"]["error"]
+
+
+@pytest.mark.parametrize("preset,tier,ca,pj_per_bit,command_bytes", [
+    ("tenstorrent_blackhole_p150", "gddr6", "gddr6_ca", 2.278, 5),
+    ("nvidia_a100_sxm4_80gb", "hbm", "hbm_column_ca", 1.07, 4),
+])
+def test_command_link_energy_is_charged_per_access(preset, tier, ca, pj_per_bit, command_bytes):
+    from noblewoods.run import load_hw
+
+    # Each 64-byte access sends its stated column command bytes over the CA pins.
+    for direction in ("read", "write"):
+        energy = _row(mt.hardware_table(load_hw(preset)), tier)["energy"][direction]
+        request = next(item for item in energy["components"] if item["component"] == "request" and
+                       item["resource"] == ca)
+        assert request["pj_per_bit"] == pytest.approx(pj_per_bit * command_bytes / 64, rel=1e-9)
+        assert request["evidence"] == "engineering estimate"
+        assert energy["estimated"] is True
+        assert f"links.{ca}.energy_pj_per_bit" not in energy.get("missing", ())
+
+
+def test_asserted_host_request_packet_prices_its_link_energy():
+    from noblewoods.run import load_hw
+
+    field = "memory.hbm3.controller_pipeline.host_request_bytes"
+    hw = load_hw("amd_mi300x", overrides={field: 64})
+    # A nonzero XCD-IOD coefficient makes the request packet's share visible.
+    hw = dataclasses.replace(hw, links={**hw.links, "iod_xcd": dataclasses.replace(hw.link("iod_xcd"),
+                                                                                   energy_pj_per_bit=1.0)})
+    components = _row(mt.hardware_table(hw), "hbm3")["energy"]["read"]["components"]
+    request = next(item for item in components if item["component"] == "request" and item["resource"] == "iod_xcd")
+    # One 64-byte packet per 32-byte read granule.
+    assert request["pj_per_bit"] == pytest.approx(64 / 32, rel=1e-9)
+    writes = _row(mt.hardware_table(hw), "hbm3")["energy"]["write"]["components"]
+    assert not any(item["component"] == "request" and item["resource"] == "iod_xcd" for item in writes)
+
+
+def _zero_energy_hop(hw, link="iod_xcd"):
+    """The preset with one routed hop priced at a zero bit energy, so zero-energy hop behaviour stays tested."""
+    return dataclasses.replace(hw, links={**hw.links, link: dataclasses.replace(hw.link(link), energy_pj_per_bit=0.0)})
+
+
+def _without_host_packet(hw, tier, *, unframed=()):
+    """The preset without the tier's host packet field and without framing on the ``unframed`` hops."""
+    level = next(level for level in hw.memory if level.name == tier)
+    controller = {key: value for key, value in level.controller_pipeline.items() if key != "host_request_bytes"}
+    links = {name: dataclasses.replace(hw.link(name), packet_header_bytes=None, max_packet_payload_bytes=None)
+             for name in unframed}
+    return dataclasses.replace(hw, links={**hw.links, **links},
+                               memory=[dataclasses.replace(level, controller_pipeline=controller)
+                                       if level.name == tier else level for level in hw.memory])
+
+
+def test_p150_noc_packets_carry_their_headers_in_both_directions():
+    from noblewoods.run import load_hw
+
+    row = _row(mt.hardware_table(load_hw("tenstorrent_blackhole_p150")), "gddr6")
+    read, write = row["energy"]["read"], row["energy"]["write"]
+    volume = row["bandwidth"]["probe_bytes"]
+    # The stream moves in 16 KiB packets (256 data flits), each behind one 64-byte header flit.
+    headers = 64 * math.ceil(volume / 16384)
+
+    def part(energy, component):
+        return next(item for item in energy["components"]
+                    if item["component"] == component and item["resource"] == "dram_noc")
+
+    # One header-only read request per read response packet, at the dram_noc bit energy.
+    request = part(read, "request")
+    assert request["pj_per_bit"] == pytest.approx(0.598 * headers / volume, rel=1e-12)
+    assert request["evidence"] == "engineering estimate"
+    # Read responses and write packets carry their own headers on the same link.
+    for energy in (read, write):
+        assert part(energy, "link")["pj_per_bit"] == pytest.approx(0.598 * (volume + headers) / volume, rel=1e-12)
+    assert "missing" not in read and "missing" not in row["bandwidth"]["read"]
+    # A write carries its address in its own header, so it sends no request.
+    assert not any(item["component"] == "request" and item["resource"] == "dram_noc"
+                   for item in write["components"])
+    assert read["pj_per_bit"] == pytest.approx(write["pj_per_bit"] + request["pj_per_bit"], rel=1e-12)
+
+
+def test_unstated_host_packet_leaves_read_energy_and_rate_open():
+    from noblewoods.run import load_hw
+
+    field = "memory.gddr6.controller_pipeline.host_request_bytes"
+    table = mt.hardware_table(_without_host_packet(load_hw("tenstorrent_blackhole_p150"), "gddr6",
+                                                   unframed=("dram_noc",)))
+    row = _row(table, "gddr6")
+    read, write = row["energy"]["read"], row["energy"]["write"]
+    # The dram_noc hop has a bit energy, so its unknown request packet is open, not zero.
+    assert field in read["missing"]
+    assert read["pj_per_bit"] is None
+    assert {"component": "request", "resource": "dram_noc", "pj_per_bit": None}.items() <= next(
+        item for item in read["components"] if item["component"] == "request" and item["resource"] == "dram_noc"
+    ).items()
+    assert field in row["bandwidth"]["read"]["missing"]
+    # Writes send no host request packet.
+    assert field not in write.get("missing", ())
+    assert "missing" not in row["bandwidth"]["write"]
+    text = "\n".join(mt.format_table(table))
+    read_line = next(line for line in text.splitlines() if line.startswith("    read:") and field in line)
+    assert f"missing {field}" in read_line and f"rate lacks {field}" in read_line
+    assert json.loads(json.dumps(table)) == table
+    # The read rate cell carries the rate-gap mark; the write rate is complete.
+    markdown = next(line for line in mt.format_markdown([table]).splitlines() if line.startswith("| gddr6 |"))
+    cells = [cell.strip() for cell in markdown.split("|")]
+    assert cells[6] == mt._rate(row["bandwidth"]["read"]["bytes_per_s"]) + "\u2021"
+    assert cells[7] == mt._rate(row["bandwidth"]["write"]["bytes_per_s"])
+
+
+def test_zero_energy_host_hop_prices_mi300x_reads_and_leaves_their_rate_open():
+    from noblewoods.run import load_hw
+
+    field = "memory.hbm3.controller_pipeline.host_request_bytes"
+    hw = _zero_energy_hop(_without_host_packet(load_hw("amd_mi300x"), "hbm3"))
+    assert hw.link("iod_xcd").energy_pj_per_bit == 0
+    row = _row(mt.hardware_table(hw), "hbm3")
+    # A zero-energy XCD-IOD hop adds no energy for any packet size.
+    assert row["energy"]["read"]["pj_per_bit"] is not None
+    assert field not in row["energy"]["read"].get("missing", ())
+    # The hop's occupancy still depends on the unstated packet.
+    assert field in row["bandwidth"]["read"]["missing"]
+    assert "\u2021 marks a read or write rate" in mt.format_markdown([])
+    assert f"{mt._rate(row['bandwidth']['read']['bytes_per_s'])}\u2021" in mt.format_markdown(
+        [mt.hardware_table(hw)])
+
+
 def test_fifo_stream_reports_the_read_credit_window_when_it_limits_delivery():
     from noblewoods.run import load_hw
 
@@ -670,3 +851,160 @@ def test_hbm_table_charges_default_array_energy_and_activation(hbm):
         level.energy_pj_per_bit + level.activation_energy_pj_per_page / (level.activation_page_bytes * 8))
     assert read["pj_per_bit"] > array["pj_per_bit"] > 0
     assert not read.get("missing")
+
+
+def test_unstated_request_packet_on_an_untimed_route_is_reported():
+    from noblewoods.run import load_hw
+
+    # MI300X Infinity Cache reads send a request over iod_xcd; without its packet size the read rate is open.
+    # The hop is priced at zero here so the zero-energy request case stays tested.
+    field = "memory.infinity_cache.controller_pipeline.request_bytes"
+    hw = _zero_energy_hop(load_hw("amd_mi300x"))
+    level = next(level for level in hw.memory if level.name == "infinity_cache")
+    controller = {key: value for key, value in level.controller_pipeline.items() if key != "request_bytes"}
+    hw = dataclasses.replace(hw, memory=[dataclasses.replace(item, controller_pipeline=controller)
+                                         if item.name == "infinity_cache" else item for item in hw.memory])
+    tier = next(level for level in hw.memory if level.name == "infinity_cache")
+    assert tuple(tier.request_path) == ("iod_xcd",) and not (tier.controller_pipeline or {}).get("request_bytes")
+    table = mt.hardware_table(hw)
+    row = _row(table, "infinity_cache")
+    read, write = row["bandwidth"]["read"], row["bandwidth"]["write"]
+    # The request hop carries an unknown request volume, so the read rate is an upper bound.
+    assert read["missing"] == [field]
+    assert "missing" not in write
+    # The hop's stated zero bit energy prices the request at zero for any packet size.
+    assert row["energy"]["read"]["pj_per_bit"] is not None
+    assert field not in row["energy"]["read"].get("missing", ())
+    text = "\n".join(mt.format_table(table))
+    assert any(line.startswith("    read:") and f"rate lacks {field}" in line for line in text.splitlines())
+    markdown = next(line for line in mt.format_markdown([table]).splitlines() if line.startswith("| infinity_cache |"))
+    cells = [cell.strip() for cell in markdown.split("|")]
+    assert cells[6] == mt._rate(read["bytes_per_s"]) + "\u2021"
+    assert cells[7] == mt._rate(write["bytes_per_s"])
+    assert json.loads(json.dumps(table)) == table
+
+    # A request hop with bit energy leaves the read energy open as well.
+    priced = dataclasses.replace(hw, links={**hw.links, "iod_xcd": dataclasses.replace(
+        hw.link("iod_xcd"), energy_pj_per_bit=1.0)})
+    energy = _row(mt.hardware_table(priced), "infinity_cache")["energy"]
+    assert energy["read"]["pj_per_bit"] is None
+    assert field in energy["read"]["missing"]
+    assert {"component": "request", "resource": "iod_xcd", "pj_per_bit": None}.items() <= next(
+        item for item in energy["read"]["components"] if item["component"] == "request").items()
+    assert field not in energy["write"].get("missing", ())
+
+    # A stated request packet closes the gap and prices the request hop.
+    stated = load_hw("amd_mi300x", overrides={"memory.infinity_cache.controller_pipeline": {"request_bytes": 64,
+                                                                                          "source": "test"}})
+    assert "missing" not in _row(mt.hardware_table(stated), "infinity_cache")["bandwidth"]["read"]
+
+
+def test_framed_host_hop_states_its_read_request():
+    from noblewoods.run import load_hw
+
+    # Without host_request_bytes the p150 NoC read request is still one 64-byte header packet.
+    hw = load_hw("tenstorrent_blackhole_p150")
+    stated = _row(mt.hardware_table(hw), "gddr6")
+    framed = _row(mt.hardware_table(_without_host_packet(hw, "gddr6")), "gddr6")
+    assert framed["energy"]["read"] == stated["energy"]["read"]
+    assert framed["bandwidth"]["read"] == stated["bandwidth"]["read"]
+    assert "missing" not in framed["bandwidth"]["read"]
+
+
+def test_engineering_estimates_of_zero_mark_the_energy():
+    from noblewoods.run import load_hw
+
+    # Links whose zero bit energy is an engineering estimate stay listed, so the cell carries the mark.
+    # The MI300X XCD-IOD hop is priced in the preset; a zero-energy copy keeps the zero case tested.
+    cases = (("amd_mi300x", "hbm3", {"iod_xcd"}),
+             ("nvidia_a100_sxm4_80gb", "l2", {"l2_crossbar"}))
+    for preset, tier, zero in cases:
+        hw = load_hw(preset)
+        table = mt.hardware_table(_zero_energy_hop(hw) if preset == "amd_mi300x" else hw)
+        energy = _row(table, tier)["energy"]["read"]
+        estimated_zero = {item["resource"] for item in energy["components"] if item["pj_per_bit"] == 0}
+        assert estimated_zero == zero
+        assert all(item["evidence"] == "engineering estimate" for item in energy["components"]
+                   if item["pj_per_bit"] == 0)
+        assert energy["estimated"] is True
+        assert f"| {mt._num(energy['pj_per_bit'])}{mt.ESTIMATE_MARK} |" in mt.format_markdown([table])
+    # The A100 L2 hit is charged only its own coefficient: the estimated zero adds nothing.
+    l2 = _row(mt.hardware_table(load_hw("nvidia_a100_sxm4_80gb")), "l2")["energy"]["read"]
+    assert l2["pj_per_bit"] == pytest.approx(4.71)
+
+
+def test_engine_fabric_and_crossbar_wire_estimates_are_priced_and_labelled():
+    from noblewoods.run import load_hw
+
+    # The Gaudi 3 engine fabric and the B200 SM-to-L2 crossbar state an estimated rate and an estimated wire energy,
+    # priced and labelled in the table.
+    for preset, link in (("intel_gaudi3", "engine_fabric"), ("nvidia_b200", "l2_crossbar")):
+        row = _row(mt.hardware_table(load_hw(preset)), "hbm")
+        for direction in ("read", "write"):
+            assert f"links.{link}.bandwidth" not in row["bandwidth"][direction].get("missing", ())
+            energy = row["energy"][direction]
+            part = next(item for item in energy["components"]
+                        if item["component"] == "link" and item["resource"] == link)
+            assert energy["pj_per_bit"] > 0
+            assert f"links.{link}.energy_pj_per_bit" not in energy.get("missing", ())
+            assert part["pj_per_bit"] == pytest.approx(0.756)
+            assert part["evidence"] == "engineering estimate"
+
+
+def test_a100_hbm_fill_states_the_l2_coefficient_as_an_upper_bound():
+    from noblewoods.run import load_hw
+
+    table = mt.hardware_table(load_hw("nvidia_a100_sxm4_80gb"))
+    evidence = _row(table, "l2")["provenance"]["energy_pj_per_bit"]
+    assert "upper bound for the L2 fill" in evidence["scope"]
+    assert any(item.startswith("Upper bound for an HBM-to-L2 fill") for item in evidence["inputs"])
+    text = "\n".join(mt.format_table(table))
+    assert "Upper bound for an HBM-to-L2 fill" in text
+
+
+def test_untimed_request_without_a_granule_is_open_not_zero():
+    from noblewoods.run import load_hw
+
+    from test_envelope_energy_basis import _hw, _read_stream
+
+    # The H100 HBM3 read sends one 8-byte request per 32-byte sector over the SM-to-L2 crossbar.
+    hw = _hw("nvidia_h100_sxm")
+    read = _row(mt.hardware_table(hw), "hbm")["energy"]["read"]
+    request = next(item for item in read["components"]
+                   if item["component"] == "request" and item["resource"] == "l2_crossbar")
+    assert request["pj_per_bit"] == pytest.approx(hw.link("l2_crossbar").energy_pj_per_bit * 8 / 32, rel=1e-9)
+    # Without the granule the request count is unknown: the request energy and the read rate stay open.
+    field = "memory.hbm.access_granularity_bytes"
+    bare = dataclasses.replace(hw, memory=[dataclasses.replace(level, access_granularity_bytes=None)
+                                           if level.name == "hbm" else level for level in hw.memory])
+    row = _row(mt.hardware_table(bare), "hbm")
+    assert row["energy"]["read"]["pj_per_bit"] is None
+    assert field in row["energy"]["read"]["missing"]
+    assert field in row["bandwidth"]["read"]["missing"]
+    # The evaluator reports the same gap in memory completion and in every energy and power metric, die power
+    # included, since the open request energy lands on the on-die crossbar.
+    report = _read_stream(bare).to_dict()
+    assert field in report["memory_completion"]["missing"]
+    assert report["memory_completion"]["status"] == "incomplete"
+    for metric in ("dynamic_energy", "step_energy", "board_power", "die_power", "power_density"):
+        assert field in report["metric_coverage"][metric], metric
+    assert field not in _read_stream(hw).to_dict()["metric_coverage"]["dynamic_energy"]
+
+
+def test_column_host_request_without_a_granule_is_open_not_zero():
+    from noblewoods.dram_timing import column_host_request_bytes, request_packet_gaps
+    from noblewoods.run import load_hw
+
+    # The B200 HBM3E tier sends an 8-byte host read request over the unframed SM-to-L2 crossbar per 32-byte read.
+    hw = load_hw("nvidia_b200")
+    tier = next(level for level in hw.memory if level.name == "hbm")
+    crossbar = hw.link("l2_crossbar")
+    assert column_host_request_bytes(tier, 1 << 20, (), crossbar) == pytest.approx(8 * (1 << 20) / 32)
+    field = "memory.hbm.access_granularity_bytes"
+    assert field not in request_packet_gaps(tier, 1 << 20, 0, hw.links)
+    bare = dataclasses.replace(tier, access_granularity_bytes=None)
+    assert request_packet_gaps(bare, 1 << 20, 0, hw.links)[field] == ("l2_crossbar",)
+    # A framed host hop still counts one stated request per response packet without the granule.
+    framed = dataclasses.replace(crossbar, packet_header_bytes=64, max_packet_payload_bytes=16384)
+    assert column_host_request_bytes(bare, 1 << 20, (), framed) == pytest.approx(8 * (1 << 20) / 16384)
+    assert field not in request_packet_gaps(bare, 1 << 20, 0, {**hw.links, "l2_crossbar": framed})

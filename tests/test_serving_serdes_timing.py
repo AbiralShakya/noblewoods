@@ -94,6 +94,31 @@ def test_cdr_serdes_charges_its_elastic_buffer_and_keeps_lock_after_idle_open(tm
     assert handoff["memory_completion"]["status"] == "incomplete"
 
 
+@pytest.mark.parametrize("clocking", ["forwarded", "cdr"])
+def test_serdes_wire_lists_its_charged_protocol_estimate_on_the_collective_side(tmp_path, capsys, clocking):
+    from noblewoods.cli import _print_serving_result
+
+    result = evaluate_config(_graph(tmp_path, clocking), detail=True)
+    handoff, = result["transfers"]
+    completion = handoff["memory_completion"]
+    charged = "links.state.phy_protocol_completion"
+    opened = ["links.state.cdr_lock_after_idle"] if clocking == "cdr" else []
+    # The wire charges the protocol completion in its latency, so the transfer record lists it as an estimate on
+    # the collective side. With clock recovery the lock after idle stays open beside it.
+    assert completion["collective"] == {"status": "incomplete" if opened else "complete", "missing": opened,
+                                        "estimated": [charged]}
+    assert charged in completion["estimated"] and charged not in completion["missing"]
+    local = completion["local_memory"]
+    assert not any(stage.startswith("links.state.") for stage in (*local["missing"], *local.get("estimated", ())))
+    assert sorted({*local["missing"], *opened}) == completion["missing"]
+    assert sorted({*local.get("estimated", ()), charged} - set(completion["missing"])) == completion["estimated"]
+    _print_serving_result(result)
+    console = capsys.readouterr().out
+    side = ("    Collective completion incomplete\n      Open stages: links.state.cdr_lock_after_idle\n" if opened
+            else "    Collective completion complete\n")
+    assert side + f"      Estimated stages: {charged}\n" in console
+
+
 def test_protocol_estimate_sensitivity_replays_the_pipelined_serving_plan(tmp_path):
     from noblewoods.default_assumptions import replaying_defaults
     from noblewoods.fixed_plan import capture_product

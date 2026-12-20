@@ -768,6 +768,31 @@ def test_internal_energy_law_covers_the_swept_cells_and_states_the_flop_assumpti
         internal_energy_law(failing)
 
 
+def test_temperature_feedback_keeps_discovered_clock_sites_in_solver_order(monkeypatch):
+    from noblewoods import backends
+
+    hw = load_hw("fabric_hbm")
+    monkeypatch.setattr(backends, "physical_thermal", lambda _: True)
+    site_temperatures = {
+        "2/0/1/compute:mxu": 50.0,
+        "2/1/1/compute:mxu": 75.0,
+    }
+
+    def price(hardware, options):
+        return SimpleNamespace(clock_domains={}, feasible=True, thermal_detail={
+            "logic_temperature_c": {"compute:mxu": 75.0, "compute:vpu": 75.0},
+            "logic_clock_site_temperatures_c": {"compute:mxu": site_temperatures},
+        })
+
+    report = thermal_characterization.price_at_temperature(hw, {}, price)
+    feedback = report.thermal_detail["component_service_feedback"]
+    assert feedback["status"] == "converged"
+    used = feedback["used_temperature_c"]
+    assert [(name, value) for name, value in used.items() if name.startswith("idle:mxu:site:")] == [
+        (f"idle:mxu:site:{site}", value) for site, value in site_temperatures.items()
+    ]
+
+
 def test_dynamic_energy_at_temperature_converges_in_the_power_temperature_loop(monkeypatch):
     from noblewoods import backends
     from noblewoods.thermal_characterization import price_at_temperature
@@ -874,6 +899,34 @@ def test_each_repricing_trial_is_one_assessment_unless_the_caller_shares_a_budge
     assert all(b is shared for b in budgets)
     assert shared.charged_s == pytest.approx(per_assessment_s * len(budgets))
 
+
+
+@pytest.mark.parametrize("shared", (False, True))
+def test_temperature_probes_defer_diagnostics_to_the_reported_point(monkeypatch, shared):
+    from noblewoods import backends
+    from noblewoods.backends.hotspot import SolverBudget
+    from noblewoods.thermal import _SOLVE_BUDGET_S
+    from noblewoods.thermal_characterization import price_at_temperature
+
+    hw = load_hw("fabric_hbm")
+    monkeypatch.setattr(backends, "physical_thermal", lambda _: True)
+    nominal = hw.unit("mxu").energy_pj_per_mac["int8"]
+    calls = []
+
+    def price(hardware, options):
+        calls.append({key: options.get(key, True) for key in ("_compute_defaults", "_compute_assertions")})
+        t = 40 + 60 * hardware.unit("mxu").energy_pj_per_mac["int8"] / nominal
+        basis = logic_energy_basis({"compute:mxu": 1, "compute:vpu": 1, "memory:sram": 1})
+        return SimpleNamespace(feasible=True, clock_domains={}, thermal_detail={
+            "logic_temperature_c": {"compute:mxu": t, "compute:vpu": t}, "logic_energy_basis": basis})
+
+    options = {"_thermal_budget": SolverBudget(10 * _SOLVE_BUDGET_S)} if shared else {}
+    report = price_at_temperature(hw, options, price)
+    assert report.thermal_detail["component_service_feedback"]["status"] == "converged"
+    probes, reported = calls[:-1], calls[-1]
+    assert len(probes) > 1
+    assert all(call == {"_compute_defaults": False, "_compute_assertions": False} for call in probes)
+    assert reported == {"_compute_defaults": True, "_compute_assertions": True}
 
 def test_routed_fifo_split_reproduces_the_charged_idle_capture():
     from noblewoods.derivations import pulp_fifo

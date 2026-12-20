@@ -47,6 +47,7 @@ def logic_profile(name: str, *, array_count: int | None = None,
                   matrix_columns: Mapping[str, int] | None = None,
                   matrix_energy: str = "characterized",
                   matrix_clock: str = "auto",
+                  matrix_area: str = "characterized",
                   matrix_tile_rows: int = openroad.STOCK_TILE_SIDE,
                   matrix_tile_columns: int = openroad.STOCK_TILE_SIDE,
                   matrix_tile_latency: int = openroad.STOCK_TILE_DELAY,
@@ -62,7 +63,9 @@ def logic_profile(name: str, *, array_count: int | None = None,
     columns for equal weight-port width. ``matrix_energy`` is ``characterized`` (use post-layout simulated energies of an
     exactly matching implementation when one is recorded) or ``composed`` (block composition only). ``matrix_clock``
     is ``auto`` (cap the compact clock estimate of an exactly matching mesh at the period its implementation was
-    signed off at) or ``composed`` (the compact estimate). The two choices are independent.
+    signed off at) or ``composed`` (the compact estimate). ``matrix_area`` is ``characterized`` (use the measured core
+    area of an exactly matching implementation on a compact floorplan when one is recorded) or ``composed``. The
+    three choices are independent.
     ``array_count`` overrides the number of independent banks. ``compute_area_budget_mm2``
     selects the largest whole number of banks fitting the supplied compute-only silicon area.
     The accumulator, bulk SRAM, interface circuitry, and NoC require additional area. The
@@ -100,6 +103,8 @@ def logic_profile(name: str, *, array_count: int | None = None,
         raise ValueError("logic.matrix_energy must be characterized or composed")
     if matrix_clock not in ("auto", "composed"):
         raise ValueError("logic.matrix_clock must be auto or composed")
+    if matrix_area not in ("characterized", "composed"):
+        raise ValueError("logic.matrix_area must be characterized or composed")
     tile = {"tile_rows": matrix_tile_rows, "tile_columns": matrix_tile_columns,
             "tile_latency": matrix_tile_latency}
     if matrix_output_delay is not None:
@@ -157,7 +162,7 @@ def logic_profile(name: str, *, array_count: int | None = None,
     cols = max(rows, *format_columns.values())
     estimates = {fmt: openroad.matrix_mesh(fmt, rows, format_columns[fmt], **tile,
                                           mac_pipeline_stages=mac_pipeline_stages if fmt == "bf16" else 0,
-                                          energy=matrix_energy, clock=matrix_clock)
+                                          energy=matrix_energy, clock=matrix_clock, area=matrix_area)
                  for fmt in formats}
     matrix_clock = min(mesh["fmax_ghz"] for mesh in estimates.values())
     bank, vector_source = vector_bank(vector_lanes, vector_dividers, vector_pipeline_registers, vector_arithmetic)
@@ -187,10 +192,18 @@ def logic_profile(name: str, *, array_count: int | None = None,
     }
     characterized = {fmt: e["characterized_energy"] for fmt, e in estimates.items() if "characterized_energy" in e}
     if characterized:
+        composed = [fmt.upper() for fmt in characterized if "characterized_area" not in estimates[fmt]]
         matrix_assumptions["energy_pj_per_mac"] = (
             "Post-layout simulated per-event energies of a separately implemented mesh of the same format and geometry, "
-            "transferred to this mesh; its area comes from the block composition. "
+            "transferred to this mesh. "
+            + (f"The {' and '.join(composed)} mesh area comes from the block composition. " if composed else "")
             + " ".join(" ".join(c["limitations"]) for c in characterized.values()))
+    for basis, wording in ((False, "is the measured core"), (True, "is estimated from the measured cells")):
+        areas = [fmt.upper() for fmt, e in estimates.items()
+                 if "characterized_area" in e and bool(e["characterized_area"].get("estimate")) is basis]
+        if areas:
+            matrix_assumptions["area_mm2"] += (f" The {' and '.join(areas)} mesh core area {wording} of a "
+                                               "separately implemented mesh of the same geometry on a compact floorplan.")
     capped = [fmt.upper() for fmt, e in estimates.items() if "reference_clock" in e]
     if capped:
         matrix_assumptions["freq_ghz"] += (f" The {' and '.join(capped)} compact clock estimate, which is not signed "

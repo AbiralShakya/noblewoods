@@ -60,14 +60,15 @@ class TestPresets(unittest.TestCase):
                 hw = load_hw(name, overrides=TPU_TEST_HBM_EFFICIENCIES)
                 r = evaluate(hw, tiny_decoder(layers=2), mapper="analytic")
                 self.assertGreater(r.tokens_per_s, 0)
-                # Google publishes no per-operation energy for v5e.
-                self.assertIsNone(r.tokens_per_j)
+                # Google publishes no per-operation energy for v5e, so energy metrics are withheld.
+                self.assertIsNone(r.to_dict()["tokens_per_j"])
                 self.assertTrue(r.metric_coverage["dynamic_energy"])
+                self.assertTrue(r.metric_coverage["step_energy"])
             else:
                 assert_h100_declared_gaps(self, hw)
                 r = evaluate(h100_test_hw(), without_gathers(tiny_decoder(layers=2)), mapper="analytic")
                 self.assertGreater(r.tokens_per_s, 0)
-                self.assertIn("memory.hbm.energy_pj_per_bit", r.metric_coverage["step_energy"])
+                self.assertIn("memory.rf.energy_pj_per_bit", r.metric_coverage["step_energy"])
                 self.assertIsNone(r.to_dict()["tokens_per_j"])
 
     @unittest.skipIf(TILE_SKIP, TILE_SKIP or "")

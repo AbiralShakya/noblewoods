@@ -167,6 +167,13 @@ region.
   `write_latency_ns` can give distinct budgets. The controller derives device
   command framing and read-capture alignment. The upstream hops also carry
   the modeled host-side request descriptors.
+  A packet-switched hop states its framing with `packet_header_bytes` and,
+  where packets have a largest payload, `max_packet_payload_bytes`. Every
+  packet on that hop then carries one header: read requests are header-only
+  packets, and write and read response packets send the header ahead of the
+  data. Each contiguous transfer is split into packets of at most the largest
+  payload. Energy, link time, load-to-use and the physical floor count the
+  same header bytes, so the hop needs no separate header delay.
   Set `path_complete: true` when the declared direct delivery boundary and
   serial hops cover the full path to the matrix intake.
 - A farther tier needs `staged_through` naming nearer tiers, or `[]` for

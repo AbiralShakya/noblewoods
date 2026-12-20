@@ -20,6 +20,6 @@ def test_asserted_scenario_is_reported_in_console_and_json(tmp_path, capsys):
 
     assert row["classification"] == LABEL
     assert row["scope"] == "memory.hbm"
-    assert row["value"] == pytest.approx(0.5175)
-    assert "IPDPS_26_B200_Microbenchmark" in row["source"]
+    assert row["value"] == pytest.approx(0.8686)
+    assert "flash-hadamard" in row["source"] and "IPDPS_26_B200_Microbenchmark" in row["source"]
     assert f"{field} = {row['value']} [{LABEL}] {row['source']} | scope {row['scope']}" in console

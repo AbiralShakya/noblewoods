@@ -89,7 +89,12 @@ def coverage(hw, dynamic, *, include_idle, link_die_fraction=None, needs_link_at
     if link_die_fraction == 0:
         off_die.update(f"links.{name}" for name, link in hw.links.items() if link.kind not in ON_STACK_LINK_KINDS)
         off_die.add("system.interconnect")
-    die_dynamic = {key for key in dynamic if key.rpartition(".")[0] not in off_die}
+    # A tier's unknown request granule leaves the request energy of its route open, which lands on its request
+    # hops: on the die when one of them is on the die stack, whatever the tier's own location.
+    request_granules = {f"memory.{level.name}.access_granularity_bytes" for level in hw.memory
+                        if any(name in hw.links and hw.links[name].kind in ON_STACK_LINK_KINDS
+                               for name in level.request_path or ())}
+    die_dynamic = {key for key in dynamic if key.rpartition(".")[0] not in off_die or key in request_granules}
     idle, die_idle = network_missing.copy(), network_missing.copy()
     if include_idle:
         for name in network_idle_missing:

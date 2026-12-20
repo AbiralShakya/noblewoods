@@ -1313,3 +1313,15 @@ def test_simulation_bypasses_coincident_adapter(design, tiny):
     assert transfer["source_adapter"]["route_length_mm"] == 0
     assert transfer["source_adapter_j_per_request"] == 0
     assert check_published_simulation(point)["best"]["slo_attainment"] == 1
+
+
+def test_lr4_endpoint_gaps_are_disclosed_in_assessments():
+    from noblewoods.run import load_hw
+
+    hw = load_hw({"extends": "fabric_hbm", "system": {"between": {
+        "attachment": "scaleup_optical_40g_lr4", "endpoint_characterization": None}}})
+    gaps = hw.meta["unpublished_inputs"]
+    for field in ("energy_pj_per_bit", "leakage_w_per_lane"):
+        assert gaps[f"links.fabric_between.{field}"]["classification"] == "not published by the vendor"
+    for field in ("actual_endpoint_latency_ns", "mac_client_dma_and_intake", "mac_client_framing_and_tail_completion"):
+        assert gaps[f"links.fabric_between.{field}"]["classification"] == "not specified by the standard"

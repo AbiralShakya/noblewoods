@@ -212,7 +212,19 @@ def test_remote_memory_evaluates_with_owner_compute_wire_and_paid_registers(tmp_
     output = tmp_path / "result.json"
     args = ["design", str(config), "--json-out", str(output), "--offline", "--detail"]
     assert main(args) == 0, capsys.readouterr().err
-    report = json.loads(output.read_text())["report"]
+    result = json.loads(output.read_text())
+    report = result["report"]
+    native = result["hardware"]["logic"]["routed_vector_arithmetic"]
+    bf16_mul = native["precisions"]["bf16"]["instructions"]["mul"]
+    console = capsys.readouterr().out
+    assert native["capture"] == "data/process_nodes/asap7.json#components.fpnew_vector_bank"
+    assert native["replay_manifest"] == "data/process_nodes/asap7_replay.json"
+    assert native["source"] in console
+    assert f"Capture record: {native['capture']}." in console
+    assert f"Replay manifest: {native['replay_manifest']}." in console
+    assert bf16_mul["opcode"] == "bf16_mul"
+    assert (f"mul ({bf16_mul['opcode']}) {bf16_mul['incremental_pj_per_op']:.4g} pJ/op at "
+            f"{bf16_mul['operations_per_cycle_per_bank']:.4g} op/bank-cycle") in console
     assert report["feasible"] is not False
     assert report["physical_floor"]["limiting_resource"] == "link:logic_controller_to_bank:shared"
     assert report["step_time_s"] >= 48 / deliver.bandwidth_bytes_per_s
@@ -259,6 +271,125 @@ def test_asap7_logic_names_its_routed_compute_clock(capsys):
     assert clock["mac_pipeline_stages"] == 0
     _print_characterized_compute({"logic": logic})
     assert "Gemmini BF16 and FPnew vector bank ceiling" in capsys.readouterr().out
+
+
+def test_asap7_vector_prices_native_precision_from_capture(monkeypatch):
+    from noblewoods import process_routed_logic
+    from noblewoods.ir import Op
+    from noblewoods.mappers.base import vector_cycles, vector_energy_j
+
+    evidence = deepcopy(process_evidence("asap7"))
+    capture = evidence["fpnew_vector_bank"]
+    windows = capture["activity"]
+    fp32_mul = max(window["mul"][1] for window in windows.values())
+    bf16_mul = max(window["bf16_mul"][1] for window in windows.values())
+    hw = compile_fabric(_external_fabric("asap7"))
+    unit = hw.compute[1]
+    assert unit.leakage_w == pytest.approx(unit.count * capture["idle_leakage_w"])
+    assert capture["provenance"]["replay_manifest"] in unit.source
+    assert unit.energy_pj_per_vector_op["flop:fp32"] == pytest.approx(fp32_mul)
+    assert unit.energy_pj_per_vector_op["flop:bf16"] == pytest.approx(bf16_mul)
+    op = Op("multiply", "vector", "decode", 2, "bf16", vector_ops={"mul": 2})
+    assert vector_cycles(op, unit)[0] == 2 * capture["issue_cycles"]["bf16_mul"] / unit.count
+    assert vector_energy_j(unit, op.vector_ops, "bf16") == pytest.approx(2 * bf16_mul * 1e-12, abs=0)
+    assert vector_energy_j(unit, op.vector_ops, "fp32") == pytest.approx(2 * fp32_mul * 1e-12, abs=0)
+
+    windows["random"]["bf16_mul"][1] *= 2
+    monkeypatch.setattr(process_routed_logic, "process_evidence", lambda _: evidence)
+    updated = compile_fabric(_external_fabric("asap7")).compute[1]
+    assert vector_energy_j(updated, op.vector_ops, "bf16") == pytest.approx(4 * bf16_mul * 1e-12, abs=0)
+    assert vector_energy_j(updated, {"flop": 2}, "bf16") == pytest.approx(4 * bf16_mul * 1e-12, abs=0)
+    assert updated.energy_pj_per_flop == unit.energy_pj_per_flop
+
+
+def test_asap7_vector_conversion_uses_directional_capture(monkeypatch):
+    from noblewoods import process_routed_logic
+    from noblewoods.evaluate import evaluate
+    from noblewoods.ir import Access, Op, Tensor, Workload
+
+    evidence = deepcopy(process_evidence("asap7"))
+    capture = evidence["fpnew_vector_bank"]
+    cases = (("bf16", "fp32", "bf16_to_float"), ("fp32", "bf16", "float_to_bf16"))
+    elements = 64
+
+    def measure():
+        hw = compile_fabric(_external_fabric("asap7"))
+        unit = hw.unit("vpu")
+        observed = {}
+        for source, result, opcode in cases:
+            src = Tensor("source", "activation", elements * (2 if source == "bf16" else 4), source)
+            dst = Tensor("result", "activation", elements * (2 if result == "bf16" else 4), result)
+            op = Op(opcode, "vector", "decode", 0, "fp32",
+                    (Access(src, read_bytes=src.bytes), Access(dst, write_bytes=dst.bytes)),
+                    vector_ops={"convert": elements}, vector_conversions=((source, result, elements, False),))
+            record = evaluate(hw, Workload(opcode, "decode", 1, 1, 1, [op]), floor_boundary={}).ops[0]
+            work = record.physical_floor["resources"]
+            row = work[f"compute:vpu:{opcode}"]
+            assert row["required_work"] == elements
+            assert {key for key in work if key.startswith("compute:vpu:")} == {f"compute:vpu:{opcode}"}
+            energy = max(window[opcode][1] for window in capture["activity"].values()) * elements * 1e-12
+            seconds = elements * capture["issue_cycles"][opcode] / (unit.count * unit.freq_ghz * 1e9)
+            assert record.energy_by_component["compute:vpu"] == pytest.approx(energy, abs=0)
+            assert row["seconds"] == pytest.approx(seconds, abs=0)
+            observed[opcode] = record.energy_by_component["compute:vpu"], row["seconds"]
+        return observed
+
+    original = measure()
+    capture["activity"]["random"]["bf16_to_float"][1] *= 2
+    capture["issue_cycles"]["bf16_to_float"] *= 2
+    monkeypatch.setattr(process_routed_logic, "process_evidence", lambda _: evidence)
+    updated = measure()
+    assert updated["bf16_to_float"][0] > original["bf16_to_float"][0]
+    assert updated["bf16_to_float"][1] == pytest.approx(2 * original["bf16_to_float"][1])
+    assert updated["float_to_bf16"] == original["float_to_bf16"]
+
+
+def test_asap7_scaled_conversion_issues_its_recipe_on_the_directional_bank():
+    from dataclasses import replace
+
+    from noblewoods.evaluate import evaluate
+    from noblewoods.ir import Access, Op, Tensor, Workload
+    from noblewoods.mappers.base import EvaluationError
+
+    capture = process_evidence("asap7")["fpnew_vector_bank"]
+    hw = compile_fabric(_external_fabric("asap7"))
+    elements = 64
+    source = Tensor("source", "activation", 2 * elements, "bf16")
+    result = Tensor("result", "activation", 2 * elements, "bf16")
+    op = Op("rescale", "vector", "decode", 0, "fp32",
+            (Access(source, read_bytes=source.bytes), Access(result, write_bytes=result.bytes)),
+            vector_ops={"convert": elements}, vector_conversions=(("bf16", "bf16", elements, True),))
+    workload = Workload(op.name, "decode", 1, 1, 1, [op])
+    record = evaluate(hw, workload, floor_boundary={}).ops[0]
+    recipe = {"bf16_to_float": "bf16_to_float", "fp32_mul": "mul", "float_to_bf16": "float_to_bf16"}
+    work = {key: row["required_work"] for key, row in record.physical_floor["resources"].items()
+            if key.startswith("compute:")}
+    assert work == {f"compute:vpu:{issued}": elements for issued in recipe}
+    energy = sum(max(window[opcode][1] for window in capture["activity"].values()) for opcode in recipe.values())
+    assert record.energy_by_component["compute:vpu"] == pytest.approx(elements * energy * 1e-12)
+
+    dependent = replace(op, vector_dependency=("convert",))
+    with pytest.raises(EvaluationError, match="dependent conversion requires characterized result latency"):
+        evaluate(hw, replace(workload, ops=[dependent]))
+
+
+@pytest.mark.parametrize("opcode", ["bf16_to_float", "float_to_bf16"])
+def test_asap7_vector_conversion_needs_result_latency_for_dependency(opcode):
+    from dataclasses import replace
+
+    from noblewoods.evaluate import evaluate
+    from noblewoods.ir import Op, Workload
+    from noblewoods.mappers.base import EvaluationError
+
+    hw = compile_fabric(_external_fabric("asap7"))
+    op = Op(opcode, "vector", "decode", 0, "fp32", vector_ops={opcode: 64})
+    workload = Workload(opcode, "decode", 1, 1, 1, [op])
+    record = evaluate(hw, workload, floor_boundary={}).ops[0]
+    assert record.physical_floor["resources"][f"compute:vpu:{opcode}"]["required_work"] == 64
+
+    dependent = replace(op, vector_dependency=(opcode,))
+    with pytest.raises(EvaluationError, match="dependent conversion requires characterized result latency"):
+        evaluate(hw, replace(workload, ops=[dependent]))
 
 
 def test_hbm_path_requires_an_endpoint_model_for_the_declared_process():

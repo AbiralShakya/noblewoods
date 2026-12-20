@@ -14,12 +14,13 @@ def test_tpu_v5e_staged_hbm_granularity_and_unknown_energy():
     mxu = next(unit for unit in hardware.compute if unit.name == "mxu")
     hbm = next(tier for tier in hardware.memory if tier.name == "hbm")
     assert not mxu.energy_pj_per_mac
-    assert hbm.leakage_w == 0
+    assert hbm.leakage_w == 1.2038
     assert hbm.staged_through == ("vmem",)
     assert hbm.access_granularity_bytes == 512
     assert indexed_read_transactions(hbm, ((256, 256), (1024, 1024))) == 3
     fields = inspect_config({"hardware": "google_tpu_v5e"})["fabric"]["input_evidence"]["fields"]
-    assert "memory.hbm.leakage_w" not in fields
+    assert fields["memory.hbm.leakage_w"]["value"] == 1.2038
+    assert fields["memory.hbm.leakage_w"]["kind"] == "derived"
 
 
 def _v5e_design(tmp_path, op, placement):
@@ -94,7 +95,7 @@ def test_tpu_v5e_vmem_matmul_withholds_incomplete_energy(tmp_path, capsys):
     scope = result["results"]["dynamic_energy"]
     assert scope["scope"] == "partial dynamic"
     assert scope["missing"] == result["report"]["metric_coverage"]["dynamic_energy"]
-    assert "compute.mxu.weight_load_pj_per_pe.bf16" in scope["missing"]
+    assert "compute.mxu.weight_load_pj_per_pe.bf16" not in scope["missing"]
     assert "compute.mxu.stationary_write_energy_pj.bf16" not in scope["missing"]
     assert "compute.mxu.leakage_w" not in scope["missing"]
     assert result["report"]["system_energy_j"] is None

@@ -54,6 +54,20 @@ def test_run_discloses_and_reprices_package_assumptions(tmp_path, capsys):
     assert lower["change_percent"]["tokens_per_j"] > 0 > upper["change_percent"]["tokens_per_j"]
 
 
+def _package_idle_only(raw):
+    """Copy a preset so a package idle value is its only idle input."""
+    from copy import deepcopy
+
+    raw = deepcopy(raw)
+    for record in (*raw["compute"], *raw["memory"]):
+        record.pop("leakage_w", None)
+        record.get("evidence", {}).pop("leakage_w", None)
+    interconnect = raw["system"]["interconnect"]
+    interconnect.pop("idle_w_per_port", None)
+    interconnect.get("assumptions", {}).pop("idle_w_per_port", None)
+    return raw
+
+
 @pytest.mark.parametrize("preset", ["toy", "google_tpu_v5e"])
 def test_vendor_unpublished_static_power_in_run(tmp_path, capsys, preset):
     from test_evaluate_helpers import TOY, gemm, wl_of
@@ -90,7 +104,16 @@ def test_vendor_unpublished_static_power_in_run(tmp_path, capsys, preset):
     if preset == "google_tpu_v5e":
         assert energy["scope"] == "partial dynamic" and energy["missing"]
         assert "Energy scope partial dynamic" in console
-        # Exercise a scoped estimate for this scenario without changing the preset.
+        component_idle = {
+            "compute.mxu.leakage_w",
+            "compute.vpu.leakage_w",
+            "memory.hbm.leakage_w",
+            "memory.vmem.leakage_w",
+            "system.interconnect.idle_w_per_port",
+        }
+        assert not component_idle & set(report["metric_coverage"]["step_energy"])
+        # Exercise a scoped package estimate for this scenario in place of the component idle estimates.
+        raw = _package_idle_only(raw)
         raw["asserted"] = {field: {"value": 4, "scope": "package", "source": "Fixture measurement"}}
         hardware.write_text(yaml.safe_dump(raw))
         assert main(args) == 0
@@ -99,15 +122,7 @@ def test_vendor_unpublished_static_power_in_run(tmp_path, capsys, preset):
             **report["unpublished_inputs"][field], "status": "overridden",
         }
         assert f"{field} [not published by the vendor] {source} | scope {scope} | overridden" in capsys.readouterr().out
-        idle_fields = {
-            field,
-            "compute.mxu.leakage_w",
-            "compute.vpu.leakage_w",
-            "links.hbm_phy.leakage_w_per_lane",
-            "memory.hbm.leakage_w",
-            "memory.vmem.leakage_w",
-            "system.interconnect.idle_w_per_port",
-        }
+        idle_fields = {field, "links.hbm_phy.leakage_w_per_lane"}
         excluded = set(report["metric_coverage"]["step_energy"])
         overridden_excluded = set(overridden["metric_coverage"]["step_energy"])
         assert idle_fields <= excluded
@@ -168,11 +183,12 @@ def test_schema_closure_vendor_disclosure_is_metadata():
     assert all(text in group_edge["detail"] for text in
                (f"unpublished.{field}:", "not published by the vendor", entry["source"], entry["scope"]))
 
-    numeric = {**without_disclosure, "package": {**raw["package"], "static_power_w": 4}}
-    asserted = {**raw, "asserted": {**raw.get("asserted", {}), field: {
+    package_only = _package_idle_only(raw)
+    numeric = {**_package_idle_only(without_disclosure), "package": {**raw["package"], "static_power_w": 4}}
+    asserted = {**package_only, "asserted": {**raw.get("asserted", {}), field: {
         "value": 4, "source": "Fixture measurement", "scope": "package",
     }}}
-    conflict = {**raw, "package": numeric["package"]}
+    conflict = {**package_only, "package": numeric["package"]}
     assert hardware_from_dict(asserted).meta["unpublished_inputs"][field]["status"] == "overridden"
     for candidate in (numeric, asserted, conflict):
         candidate_graph = trace(candidate)

@@ -166,6 +166,7 @@ class HostProtocol:
     publication_s: float
     descriptor_requests: int
     minimum_flight_s: float
+    issue_flit_bytes: tuple[int, int] | None
 
 
 @dataclass(frozen=True)
@@ -272,17 +273,24 @@ def _host(value, path):
         # CRC covers all of its TLP bytes, so a receiver checks a TLP with its
         # whole flit: an isolated packet occupies whole flits at the signaling rate.
         framing = flit["tlp_framing_bytes"]
-        flit_s = operating_point["flit_serialization_s"]
+        wire_unit_s = operating_point["flit_serialization_s"]
 
-        def wire(size):
-            return ceil(size / flit["tlp_bytes"]) * flit_s
+        def wire_units(size):
+            return ceil(size / flit["tlp_bytes"])
+
+        def wire_time(units):
+            return units * wire_unit_s
     else:
         framing = standard["framing_and_crc_bytes"]
 
-        def wire(size):
-            return size / byte_rate
+        def wire_units(size):
+            return size
+
+        def wire_time(units):
+            return units / byte_rate
+
     request_header = standard["request_header_bytes"] + framing
-    request = wire(request_header)
+    request = wire_units(request_header)
     completion_header = standard["completion_header_bytes"] + framing
     responses = []
     # Naturally aligned spans start at a 4 KiB boundary. Split requests at
@@ -292,24 +300,30 @@ def _host(value, path):
         for start in range(0, size, mrrs):
             payload = min(mrrs, size - start)
             packets = ceil(payload / mps)
-            responses.append(wire(payload + packets * completion_header))
-    doorbell = wire(request_header + sizes["doorbell_bytes"])
-    completion = wire(request_header + sizes["completion_bytes"]) if sizes["completion_bytes"] else 0.0
+            responses.append(wire_units(payload + packets * completion_header))
+    doorbell = wire_units(request_header + sizes["doorbell_bytes"])
+    completion = wire_units(request_header + sizes["completion_bytes"]) if sizes["completion_bytes"] else 0
+    issue_flit_bytes = (
+        (doors * doorbell + sum(responses)) * flit["flit_bytes"],
+        len(responses) * request * flit["flit_bytes"],
+    ) if flit else None
     flight = flight_ns * _NS
     endpoint_s = endpoint * _NS
     if not isfinite(build + publish):
         raise ValueError(f"{cpath}.clock_ghz: CPU submission duration must be finite at the declared clock")
     return HostProtocol(
-        publish + (0.0 if graph else build), doors * doorbell,
-        (request,) * len(responses), tuple(responses), completion,
+        publish + (0.0 if graph else build), doors * wire_time(doorbell),
+        (wire_time(request),) * len(responses), tuple(map(wire_time, responses)), wire_time(completion),
         flight + endpoint_s, slots, access_s, build if graph else 0.0, graph,
         (0 if graph else 2 * word_accesses) + fence + doors, 0 if graph else 2 * line_accesses,
         {"protocol": _declared_source(proto, ppath), "host_cpu": cpu_source, "pcie": _declared_source(link, lpath),
          "specification": _specification(generation),
-         "effective_bytes_per_s_per_direction": byte_rate, "generation": generation, "lanes": lanes,
-         **({"flit_operating_point": operating_point} if operating_point else {}),
+         "generation": generation, "lanes": lanes,
+         **({"flit_operating_point": operating_point} if operating_point else
+            {"effective_bytes_per_s_per_direction": byte_rate}),
          "propagation_s_per_direction": flight, "endpoint_s_per_direction": endpoint_s},
         build, publish, ceil(sizes["descriptor_bytes"] / mrrs), length / _LIGHT_MM_PER_NS * _NS,
+        issue_flit_bytes,
     )
 
 
@@ -614,17 +628,28 @@ def _dispatch_term(hw, kernels, durations, baseline, schedule, resource_times, c
                          resource_times=resource_times, commands=commands, visibility=visibility)
     host = control.host
     seq = control.sequencer
-    interval = seq.interval_s
+    limits = {"sequencer": seq.interval_s}
     if host and not host.graph:
-        rounds = sum(host.request_packets_s) + sum(host.response_packets_s)
-        dma_limit = (rounds + len(host.request_packets_s) *
+        request_s = sum(host.request_packets_s)
+        response_s = sum(host.response_packets_s)
+        dma_limit = (request_s + response_s + len(host.request_packets_s) *
                      (2 * host.propagation_s + host.completion_visibility_s)) / host.dma_slots
-        interval = max(interval, host.cpu_s, host.doorbell_s + sum(host.response_packets_s),
-                       sum(host.request_packets_s), dma_limit)
+        limits.update(cpu=host.cpu_s, host_to_device_wire=host.doorbell_s + response_s,
+                      device_to_host_wire=request_s, dma_slots=dma_limit)
+    interval = max(limits.values())
+    service = {"seconds_per_issue": limits,
+               "binding_limits": [name for name, seconds in limits.items() if seconds == interval]}
+    if host and not host.graph and host.issue_flit_bytes is not None:
+        host_to_device_bytes, device_to_host_bytes = host.issue_flit_bytes
+        service["wire_intake_scope"] = "Recurring issue traffic | Chain-end completion is charged separately"
+        service["wire_intake_bytes_per_s"] = {
+            "host_to_device": host_to_device_bytes / interval,
+            "device_to_host": device_to_host_bytes / interval,
+        }
     elapsed = max(elapsed, commands.final_signal)
     return {"status": "charged", "style": control.style, "event_unit": "sequencer command",
             "event_count": commands.count, "launch_count": commands.launches, "chain_count": len(commands.chain_first),
-            "issue_interval_s": interval, "first_ready_s": commands.chain_first[0],
+            "issue_interval_s": interval, "issue_service": service, "first_ready_s": commands.chain_first[0],
             "chain_first_ready_s": commands.chain_first, "clock_ghz": seq.clock_ghz,
             "local_s": commands.count * seq.latency_s, "completion_count": commands.signals,
             "host_busy_s": commands.submission.cpu_busy, "exposed_s": (elapsed - baseline) * bubble,

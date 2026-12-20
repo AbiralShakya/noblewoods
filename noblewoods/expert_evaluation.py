@@ -18,7 +18,7 @@ from noblewoods.hardware_coverage import coverage
 from noblewoods.ir import Parallelism, RankExchange
 from noblewoods.evaluate import US
 from noblewoods.mappers import CapacityError, EvaluationError
-from noblewoods.memory_completion import completion_summary
+from noblewoods.memory_completion import collective_completion, completion_stages, completion_summary
 from noblewoods.placement import PlacementRule, prepare_placement
 from workloads.expert_routing import FIELD, placement_estimate
 
@@ -246,10 +246,11 @@ class Diagnostics:
     def add(self, report):
         if (completion := report.memory_completion) is not None:
             # Local programs are memoized. Report the union over each distinct
-            # priced shape, including those visited by the support envelope.
-            key = tuple(completion["missing"]), completion["status"]
-            self.completion[key] = {"missing": completion["missing"], "status": completion["status"],
-                                    "added_kernel_s": float()}
+            # priced shape, including those visited by the support envelope,
+            # with each rank report's local memory and collective sides.
+            stages = completion_stages(completion)
+            key = json.dumps(stages, sort_keys=True)
+            self.completion[key] = {**stages, "added_kernel_s": float()}
         self.missing_energy.update(report.missing_energy)
         self.missing_energy.update(report.metric_coverage.get("step_energy", ()))
         self.warnings.update(report.warnings)
@@ -882,9 +883,9 @@ def _evaluate_experts(evaluate, hardware, workload, options):
         for tier, amount in rank["capacity_by_tier"].items():
             if amount["required_bytes"] > amount["capacity_bytes"]:
                 failures.add(f"{FIELD}: rank {rank['rank']} exceeds memory tier {tier!r}")
-    if network.missing_latency:
-        diagnostics.completion["network"] = {"status": "incomplete", "missing": sorted(network.missing_latency),
-                                             "added_kernel_s": float()}
+    # Expert all-to-all stages time transfers between ranks, so they are the collective side.
+    if wires := collective_completion(network.missing_latency, network.estimated_latency):
+        diagnostics.completion["network"] = wires
     completion = completion_summary(diagnostics.completion.values())
     latency_missing = completion["missing"] if completion and options["include_latency"] else []
     if completion:

@@ -9,6 +9,7 @@ from noblewoods.clock_domains import link_handoff_charges, link_handoffs
 from noblewoods.evaluate import BITS_PER_BYTE, NS, PJ, US, resolved_interconnect
 from noblewoods.expert_network_inputs import SwitchForwarding, exchange_inputs
 from noblewoods.ir import RankExchange
+from noblewoods.memory_completion import fabric_link_circuits, link_stage_gaps
 from noblewoods.mappers import EvaluationError
 from noblewoods.routed_pipeline import MeshPlacement
 from noblewoods.spec import Interconnect
@@ -51,12 +52,14 @@ class ExpertFabric:
         self.switches = {}
         self.input_fields = {}
         self.include_latency = include_latency
+        self.hw = hw
         self.links = hw.links
         self.require_delivery = require_delivery
         host = next((die["name"] for die in fabric.get("dies", ()) if die["role"] == "logic"), None)
         delivery = fabric.get("controller_routes", {}).get(host, {}).get("link")
         self.delivery = hw.links.get(delivery)
         self.missing_latency = set()
+        self.estimated_latency = set()
         self.missing_energy = set()
         primary = resolved_interconnect(hw)
         if fabric.get("wafer_stitch"):
@@ -113,7 +116,13 @@ class ExpertFabric:
             if ic.latency_us is None:
                 self.missing_latency.add(f"{field}.{'latency_ns' if link else 'latency_us'}")
             if link:
-                self.missing_latency.update(f"{field}.{term}" for term in link.timing_unknown)
+                self.link_gaps(link)
+
+    def link_gaps(self, link):
+        """List the open and the charged estimated stages of a link the exchange crosses."""
+        opened, charged = link_stage_gaps(link.name, link.timing_unknown, fabric_link_circuits(self.hw, link.name))
+        self.missing_latency.update(opened)
+        self.estimated_latency.update(charged)
 
     def validate_tensor_groups(self, tp):
         if tp == 1:
@@ -188,7 +197,7 @@ class ExpertFabric:
             if self.include_latency:
                 if delivery.latency_ns is None:
                     self.missing_latency.add(f"links.{delivery.name}.latency_ns")
-                self.missing_latency.update(f"links.{delivery.name}.{term}" for term in delivery.timing_unknown)
+                self.link_gaps(delivery)
         return route
 
     def _edge_bandwidth(self, name):

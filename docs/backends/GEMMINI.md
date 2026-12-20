@@ -89,7 +89,7 @@ The mesh places equal LEF footprints on a snapped grid with a nominal 15 µm rou
 
 The metal7 clock tree follows each branch to the macro clock inputs using their characterized capacitance. It reports maximum insertion delay and nominal leaf spread. Wire energy is half C·V² per transition. Activation and weight transitions replay the block's characterized operand streams. Partial-sum transition estimates extend the streams to deeper rows. The estimates use zero initial sums and reuse one internal block power measurement for each row. Power depends on these operand, load and routing assumptions. The model includes clock charge for MAC pipeline edge registers. Additional edge data switching, control switching under sparse or reloading workloads, and IR drop require physical evidence. [Assembly model](../../noblewoods/backends/mesh_assembly.py) · [Block generator](../../physical/openroad/gemmini/CharacterizeMeshBlock.scala)
 
-The installed evaluator uses the packaged block records. These are composed predictions from those blocks. The macro-routed comparisons below cover INT8 through 64×64 and BF16 through 32×32. The BF16 64×64 row is an analytical estimate. The hierarchical BF16 64×64 test structure described below is a separate implementation.
+The installed evaluator uses the packaged block records. These are composed predictions from those blocks. The macro-routed comparisons below cover INT8 through 64×64 and BF16 through 32×32. The BF16 64×64 row is an analytical estimate. The hierarchical BF16 64×64 implementations described below are separate implementations; by default the evaluator takes that geometry's energies, clock cap and estimated area from the folded implementation's record, as described under Use in the evaluator.
 
 | Format | Mesh | Core mm² | Cell mm² | Period ps | pJ/MAC | Idle pJ/cycle | Leakage mW |
 |---|---|---|---|---|---|---|---|
@@ -156,54 +156,84 @@ It is a circuit characterization test structure, not a product die. The routed d
 
 The composed prediction from the 8×8 library block is 89.31 mm² of core at a 3,138 ps minimum period and 14.06 W at the 3,600 ps period. The record keeps both figures as descriptive values, each with its reason, and reports no error between them. The composed figure assumes a compact grid with the block's own routing channels; the routed core is a single row of groups, with each level's boundary rim and seam. The routed period is the constrained period, not a minimum-period search.
 
+### Folded BF16 64×64 implementation
+
+The same hierarchy was also implemented with its four `Mesh2Groups` pair blocks folded under a routed top level into a 29.59 × 7.85 mm die, which fits one reticle field. The pair blocks enter the top-level timing as their characterized timing models and are signed off at the pair level. This is the BF16 64×64 record the evaluator applies.
+
+| Quantity | Value |
+| --- | --- |
+| Die and core | 232.362 mm² die (29.59 × 7.85 mm), 232.151 mm² core. The four pair blocks take 199.057 mm² (85.7%). |
+| Placed logic cells | 31.237 mm²: 7.765 mm² per pair block (6,314 µm² per PE) and 0.177 mm² of top-level logic. Logic-cell utilization is 15.6% inside each pair block and 36% inside each PE. |
+| Clock | 3,640 ps supported period, typical corner, +4 ps setup and +12 ps hold. The 3,600 ps target fails setup by 36 ps on the reset input and five output paths. Measured periods run from 3,600 to 4,200 ps. |
+| Electrical | No maximum-capacitance, maximum-transition or signal-integrity glitch violations at any measured period. |
+| Physical verification | Calibre DRC: 0 results, antenna rules included. Calibre LVS: correct at all five levels. The final netlist is structurally equivalent to the unfolded one. The router's own process-antenna check lists 362 entries on 190 driven nets that Calibre passes; the cell libraries in that check carry no output diffusion area, which accounts for the difference, but the entries were not re-checked independently. |
+| Power | 15.52 W in the compute window at 3,640 ps: 6.77 W internal, 8.08 W switching and 0.67 W leakage. 9.809 pJ per MAC above idle, against 9.639 pJ for the strip at 3,600 ps (+1.8%). The pair and folded top are 1.2–2.7% of dynamic energy; the PE, row and group levels come from the strip's measurement, whose toggle counts this netlist reproduces exactly. |
+
+The die is 232 mm² because the pair blocks carry floorplan slack, not because the mesh needs it. The record's area is therefore an estimate: the 31.237 mm² of placed logic cells at an assumed 70% placement utilization, 31.237 / 0.70 = 44.624 mm². The implemented die is reported beside it as a fact. The clock and the wire energy were measured on the implemented die, whose wires are longer than a 70%-utilization placement of the same cells would need. They are therefore conservative relative to the estimated area: area and clock or energy do not describe one layout.
+
 #### Use in the evaluator
 
 `logic.matrix_columns` sets each format's physical mesh columns, for example `{bf16: 64}` with `logic.matrix_rows: 64`. By default INT8 is square and BF16 has half the columns. A geometry that no record or library block covers is refused.
 
-A record in `data/openroad/nangate45_gemmini_characterized_energy.json` applies only to a composed mesh whose platform, format, rows, columns, tile size, tile latency, output delay and MAC stages all match it. The energy choice affects only that mesh. A clock cap can slow every installed format and the vector unit because they share one clock.
+A record in `data/openroad/nangate45_gemmini_characterized_energy.json` applies only to a composed mesh whose platform, format, rows, columns, tile size, tile latency, output delay and MAC stages all match it. Every record, whatever the design, has the same fields: its geometry, the floorplan it was implemented on (a name, a description and whether it is compact, meaning its placement matches the evaluator's composed compact grid), its post-layout simulated windows, its signoff period and slack, optionally the input and output delay it was constrained with and the shorter period at which it did not close, optionally a measured core area with its source and scope, and the record's source, scope and limitations. When a geometry has more than one record, the one on a compact floorplan applies. A geometry may have at most one compact record, and a geometry without one may have only one record. The energy and area choices affect only that mesh. A clock cap can slow every installed format and the vector unit because they share one clock.
 
 - `logic.matrix_energy` is `characterized` by default. The energy per MAC and per weight write above idle, the idle energy per cycle, the leakage and their internal shares come from the record's post-layout simulated stationary, idle, shift and mixed windows, in place of the composed values. `composed` keeps the block composition.
 - `logic.matrix_clock` is `auto` by default. The composed compact-floorplan clock estimate, which is not signed off, is capped at the period the matching implementation was signed off at on its own floorplan. `composed` keeps the compact estimate.
+- `logic.matrix_area` is `characterized` by default. A record on a compact floorplan that carries a core area, measured or estimated from its measured cells, replaces the composed area with it. A record on any other floorplan never supplies area, because its core does not describe the evaluator's mesh. `composed` keeps the block composition.
 
-Area always stays the block composition. The BF16 64×64 record is the hierarchical test structure above, and no preset uses its floorplan. Inspection and JSON report the record, the clock cap and the composed values replaced, under `characterized_energy` and `reference_clock` of each mesh.
+BF16 64×64 has two records. The single-row strip test structure is not compact and never supplies area. The folded implementation is compact, so it applies: its energies, its 3,640 ps signed-off clock cap and its estimated 44.624 mm² area. Its area is an estimate, so inspection reports it as estimated from the measured cells and gives the implemented die beside it. The three choices are independent. Inspection and JSON report the record, its floorplan, the clock cap and the composed values replaced, under `characterized_energy`, `characterized_area` and `reference_clock` of each mesh.
 
 The windows are post-layout gate-level simulation estimates, not silicon measurements:
 
 - Idle is the clocked mesh with every PE fed valid zero-valued tokens.
 - Leakage is the idle window's state-weighted leakage.
-- Every hierarchy level is summed over its own instances, and the top is one instance.
+- The PE, row and group levels are summed over their own instances; the pair blocks and the folded top are computed on their own extracted parasitics.
 - Each window is a 36-cycle capture at one captured-operand site.
-- Core power leaves out the top input-port nets and the external drivers.
-- The longer wires of the strip floorplan may make these energies higher than a compact floorplan's. The size of that difference is not quantified.
+- Core power leaves out the top input-port nets (2.89 mW at 3,640 ps) and the external drivers.
+- The clock and the wire energy come from the implemented die at 15.6% logic-cell utilization, so they are conservative relative to the estimated 44.624 mm² area.
 
-The mixed window adds to within 0.03 pJ per cycle of the compute and shift windows.
+The mixed window adds to within 0.04 pJ per cycle of the compute and shift windows.
 
 | BF16 64×64 | Composed | Post-layout simulated |
 | --- | --- | --- |
-| MAC above idle | 7.997 pJ | 9.639 pJ |
-| Weight write above idle | 0.320 pJ | 1.150 pJ |
-| Idle | 14,871 pJ/cycle | 13,938 pJ/cycle |
-| Leakage | 827 mW | 673 mW |
+| MAC above idle | 7.997 pJ | 9.809 pJ |
+| Weight write above idle | 0.320 pJ | 1.212 pJ |
+| Idle | 14,871 pJ/cycle | 13,887 pJ/cycle |
+| Leakage | 827 mW | 677 mW |
 
 | BF16 64×64 clock | Value |
 | --- | --- |
 | Composed compact estimate, not signed off | 318.7 MHz (3,138 ps) |
-| Signed-off period of the matching implementation | 277.8 MHz (3,600 ps) |
+| Signed-off period of the matching implementation | 274.7 MHz (3,640 ps); the 3,600 ps target does not close |
 
-[`examples/design/bf16_mesh64.yaml`](../../examples/design/bf16_mesh64.yaml) runs Llama-3.2-1B prefill at 512 tokens on four chips with tensor parallelism 4, each chip with four banks. The table shows it with each energy and clock choice. Prompt tokens/s and tokens/J are for the whole system. Power is per chip, so tokens/J is prompt tokens/s divided by four times the per-chip power. Every energy and power term of these runs is covered, with no partial energy scope:
+| BF16 64×64 area | Value |
+| --- | --- |
+| Composed from the library block | 89.31 mm² |
+| Estimated from the folded implementation's logic cells (default) | 44.624 mm² |
+| Implemented folded die | 232.362 mm² |
 
-| `matrix_energy` / `matrix_clock` | Clock | Prompt tokens/s (system) | Tokens/J (system) | Power W per chip |
+[`examples/design/bf16_mesh64.yaml`](../../examples/design/bf16_mesh64.yaml) runs Llama-3.2-1B prefill at 512 tokens on four chips with tensor parallelism 4, each chip with four banks. The table shows it with each energy, clock and area choice. Prompt tokens/s and tokens/J are for the whole system. Power is per chip, so tokens/J is prompt tokens/s divided by four times the per-chip power. Every energy and power term of these runs is covered, with no partial energy scope:
+
+| `matrix_energy` / `matrix_clock` / `matrix_area` | Clock | Prompt tokens/s (system) | Tokens/J (system) | Power W per chip |
 | --- | --- | ---: | ---: | ---: |
-| characterized / auto (default) | 3,600 ps | 504.94 | 3.629 | 34.79 |
-| composed / auto | 3,600 ps | 504.94 | 3.475 | 36.33 |
-| characterized / composed | 3,138 ps | 576.99 | 3.871 | 37.26 |
-| composed / composed | 3,138 ps | 576.99 | 3.706 | 38.93 |
+| characterized / auto / characterized (default) | 3,640 ps | 499.56 | 3.609 | 34.60 |
+| characterized / auto / composed | 3,640 ps | 499.56 | 3.611 | 34.59 |
+| composed / auto / characterized | 3,640 ps | 499.56 | 3.454 | 36.16 |
+| composed / auto / composed | 3,640 ps | 499.56 | 3.456 | 36.13 |
+| characterized / composed / characterized | 3,138 ps | 576.99 | 3.872 | 37.26 |
+| characterized / composed / composed | 3,138 ps | 576.99 | 3.873 | 37.25 |
+| composed / composed / characterized | 3,138 ps | 576.99 | 3.703 | 38.95 |
+| composed / composed / composed | 3,138 ps | 576.99 | 3.706 | 38.93 |
 
-At either clock, the energies alone leave throughput unchanged and raise tokens/J by 4.4%. No power or thermal limit binds this workload. Its matrix arrays are busy for under 1% of each step, so the lower idle energy and leakage outweigh the higher energy per MAC.
+These runs use the HotSpot thermal solve. Where HotSpot is not installed, the thermal check reports unchecked and the default row reads 3.653 tokens/J instead of 3.609, at the same throughput.
 
-The clock cap alone lowers throughput by 12.5% and tokens/J by 6.3% at either energy choice. The matrix and vector units share one clock, and the step is dominated by vector reduction time.
+At either clock, the energies alone leave throughput unchanged and raise tokens/J by 4.5%. No power or thermal limit binds this workload. Its matrix arrays are busy for under 1% of each step, so the lower idle energy and leakage outweigh the higher energy per MAC.
 
-At 3,600 ps each 64-column BF16 array takes 35.6 GB/s of stationary weights, one row of 64 BF16 values per cycle, with 64 cycles to load a tile and 256 fill and drain cycles.
+The clock cap alone lowers throughput by 13.4% and tokens/J by 6.8%. The matrix and vector units share one clock, and the step is dominated by vector reduction time.
+
+The area choice leaves throughput unchanged and moves tokens/J by under 0.1%.
+
+At 3,640 ps each 64-column BF16 array takes 35.2 GB/s of stationary weights, one row of 64 BF16 values per cycle, with 64 cycles to load a tile and 256 fill and drain cycles.
 
 ## Matched 4×4 comparison
 

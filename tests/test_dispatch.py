@@ -82,7 +82,9 @@ def test_pcie_flit_mode_packets_occupy_whole_flits():
     declared = yaml.safe_load(EXAMPLE.read_text())["options"]["control"]
     host = resolve_control(declared, toy_hw(), "eager").host
     raw = 16 * 64e9 / 8  # 128 GB/s per direction before the flit's DLP, CRC and ECC bytes
-    assert host.host_sources["effective_bytes_per_s_per_direction"] == pytest.approx(raw * 236 / 256)
+    assert "effective_bytes_per_s_per_direction" not in host.host_sources
+    phy = host.host_sources["flit_operating_point"]
+    assert phy["tlp_region_bytes_per_s_per_direction"] == pytest.approx(raw * 236 / 256)
     assert "6.0" in host.host_sources["specification"]["document"]
     # Each packet here fits in the 236 TLP bytes of one flit and is released
     # with that flit: 256 B at 128 GB/s = 2 ns.
@@ -95,6 +97,7 @@ def test_pcie_flit_mode_packets_occupy_whole_flits():
     declared["host"]["pcie"].update(max_payload_bytes=4096, max_read_request_bytes=4096)
     large = resolve_control(declared, toy_hw(), "eager").host
     assert large.response_packets_s[-1] == pytest.approx(18 * flit_s)
+    assert large.issue_flit_bytes == (20 * 256, 2 * 256)
     declared["host"]["pcie"]["generation"] = 5
     gen5 = resolve_control(declared, toy_hw(), "eager").host
     gen5_rate = 16 * 32e9 * 128 / 130 / 8
@@ -442,8 +445,37 @@ def test_cpu_default_assumption_reports_sensitivity_in_both_outputs(tmp_path, ca
     x8_report = x8["fixed_operation_time"]["launch_dispatch"]
     assert x8_report["stage_seconds"]["posted_doorbells_s"] == pytest.approx(4 * NS + propagation_s, abs=1e-19)
     assert x8_report["first_ready_s"] > report["first_ready_s"]
+    issue = x8_report["issue_service"]
+    limits = issue["seconds_per_issue"]
+    interval = x8_report["issue_interval_s"]
+    assert interval == max(limits.values())
+    assert set(issue["binding_limits"]) == {limit for limit, seconds in limits.items() if seconds == interval}
+    issue_bytes = {"host_to_device": 3 * 256, "device_to_host": 2 * 256}
+    assert issue["wire_intake_bytes_per_s"] == pytest.approx(
+        {direction: size / interval for direction, size in issue_bytes.items()})
     assert x8["results"]["tokens_per_s"] == graph["results"]["tokens_per_s"]
-    assert "64 GB/s installed, 59 GB/s TLP region per direction | 4 ns/FLIT" in capsys.readouterr().out
+    console = capsys.readouterr().out
+    assert "64 GB/s installed, 59 GB/s TLP region per direction | 4 ns/FLIT" in console
+    assert "Wire intake " in console and issue["wire_intake_scope"] in console
+    assert all(limit.replace("_", " ") in console for limit in limits)
+
+    data["asserted"] = {
+        f"dispatch.{name}_service": {
+            "value": f"{delay} ns", "source": "Declared host contract", "scope": "design",
+        }
+        for name, delay in (("doorbell", 100), ("command_read", 80), ("argument_read", 60))
+    }
+    narrower.write_text(yaml.safe_dump(data))
+    assert main(["design", str(narrower), "--json-out", str(out)]) == 0
+    delayed = json.loads(out.read_text())["fixed_operation_time"]["launch_dispatch"]
+    delayed_issue = delayed["issue_service"]
+    assert delayed_issue["binding_limits"] == ["host_to_device_wire"]
+    # Each read's declared service includes its unchanged 4 ns request.
+    delayed_interval = 232 * NS
+    assert delayed["issue_interval_s"] == pytest.approx(delayed_interval)
+    assert delayed_issue["wire_intake_bytes_per_s"] == pytest.approx(
+        {direction: size / delayed_interval for direction, size in issue_bytes.items()})
+    assert "Wire intake 3.31 GB/s host to device, 2.207 GB/s device to host" in capsys.readouterr().out
 
 
 def test_dispatch_assertions_replace_derived_stages_at_their_physical_boundary():

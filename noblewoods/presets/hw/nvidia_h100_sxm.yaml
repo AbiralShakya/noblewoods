@@ -3,7 +3,7 @@
 # Purpose: a datasheet chip to calibrate the method against measurements later
 # (noblewoods calibrate). Each record's `source:` covers its numbers except those listed in
 # its `assumptions:`, which say why no source exists yet and how each will be replaced.
-# Energies per bit are incremental; idle power is package.static_power_w.
+# Energies per bit are incremental; idle power is the per-component leakage and port standby.
 #
 # Convention for tensor_core units (ComputeUnit.peak_macs_per_s): peak = count x shape[0] x
 # macs_per_pe_per_cycle x clock, i.e. macs_per_pe_per_cycle is MACs per cycle per ROW of the
@@ -29,7 +29,7 @@ compute:
     freq_ghz: 1.83
     macs_per_pe_per_cycle: {bf16: 32, fp16: 32, fp8_e4m3: 64, fp8_e5m2: 64, int8: 64}
     accumulator_fmt: {bf16: fp32, fp16: fp32, fp8_e4m3: fp32, fp8_e5m2: fp32, int8: int32}
-    energy_pj_per_mac: {bf16: 1.266790277, fp16: 1.266790277, fp8_e4m3: 0.633395139, fp8_e5m2: 0.633395139, int8: 0.633395139}
+    energy_pj_per_mac: {bf16: 1.234377646, fp16: 1.234377646, fp8_e4m3: 0.617188824, fp8_e5m2: 0.617188824, int8: 0.617188824}
     launch_overhead_us: 10.9
     source: >-
       rates: NVIDIA H100 datasheet (H100 SXM: BF16/FP16 1,979 and FP8/INT8 3,958 TFLOPS/TOPS with
@@ -46,12 +46,12 @@ compute:
         H100 SXM module envelope per peak-rate MAC. The H100 datasheet p.2 gives up to 700 W
         configurable maximum TDP for the H100 SXM module
         (https://resources.nvidia.com/en-us-gpu-resources/h100-datasheet-24306?download=1).
-        Vadari, The Model Parking Tax, Table 5 (https://arxiv.org/pdf/2605.23918#page=6), measures
-        73.3 W bare idle on H100 SXM, charged separately from this residual. Peak MAC rates use this
+        Estimate. The measured 73.3 W bare idle (Vadari Table 5) is charged once through package.static_power_w. The reference operating point is the unit at its peak on a compute-bound 8192 × 8192 × 8192 BF16 GEMM, with the memory traffic the evaluator maps for it (A and B read from HBM3, C written back, each byte filled into L2 once), which draws 16.04 W (HBM3 device 7.51, L2 4.56, SM-to-L2 crossbar wires 2.53 with one 8-byte read request per 32-byte sector, PHY 1.43). Residual = 700 − 73.3 − 16.04 = 610.66 W. Peak MAC rates use this
         record's 132 SMs at 1.83 GHz with 2048 BF16/FP16 or 4096 FP8/INT8 dense MACs per SM-cycle:
-        (700 - 73.3) x 1e12 / (132 x 1.83e9 x 2048) = 1.266790277 pJ/MAC and
-        (700 - 73.3) x 1e12 / (132 x 1.83e9 x 4096) = 0.633395139 pJ/MAC. The residual includes memory,
-        I/O and other active noncompute power, so concurrent units cannot each claim it.
+        610.6650 x 1e12 / (132 x 1.83e9 x 2048) = 1.234377646 pJ/MAC and
+        610.6650 x 1e12 / (132 x 1.83e9 x 4096) = 0.617188824 pJ/MAC. The HBM3 device, PHY, L2 and SM-to-L2 crossbar energy
+        of the reference GEMM are priced on their own and subtracted; register-file and shared-memory energy are unpublished and stay
+        inside the residual. The units are serialized in this record (no concurrent_with), so each may draw the whole residual alone.
       launch_overhead_us: &launch >-
         the per-kernel saving measured for one framework (PyTorch eager with SDPA) also contains framework
         dispatch and stream events, and that stack ran about 281 kernels per step where the builder emits
@@ -65,8 +65,8 @@ compute:
     flops_per_cycle: 256
     vector_rates: {fma: 128, add: 128, mul: 128, rotate: 64, compare: 64, reduce: 32,
                    exp: 16, rsqrt: 16, div: 16, convert: 16}
-    energy_pj_per_flop: 9.366570535
-    energy_pj_per_vector_op: {fma: 18.73314107, add: 18.73314107, mul: 18.73314107, reduce: 74.932564279, compare: 37.46628214, convert: 149.865128558, rotate: 37.46628214, exp: 149.865128558, rsqrt: 149.865128558, div: 149.865128558}
+    energy_pj_per_flop: 9.126913503
+    energy_pj_per_vector_op: {fma: 18.253827008, add: 18.253827008, mul: 18.253827008, reduce: 73.015308029, compare: 36.507654013, convert: 146.030616056, rotate: 36.507654013, exp: 146.030616056, rsqrt: 146.030616056, div: 146.030616056}
     launch_overhead_us: 10.9
     source: >-
       rates per SM per clock for compute capability 9.0, CUDA C++ Programming Guide (12.4), table
@@ -82,13 +82,12 @@ compute:
       since PyTorch 1.12, PyTorch CUDA semantics notes, 'TensorFloat-32 (TF32) on Ampere (and later) devices').
     assumptions:
       energy_pj_per_flop: >-
-        H100 SXM module envelope per peak-rate FP32 FLOP: (700 - 73.3) x 1e12 / (132 x 1.98e9 x 256)
-        = 9.366570535 pJ/FLOP, using the 700 W maximum module TDP (H100 datasheet p.2), the measured
-        73.3 W H100 SXM bare idle (Vadari Table 5) and this record's FP32 issue rate. The residual
-        includes memory, I/O and other active noncompute power.
+        Estimated H100 SXM module envelope share per peak-rate FP32 FLOP: 610.6650 x 1e12 / (132 x 1.98e9 x 256)
+        = 9.126913503 pJ/FLOP, using the 700 W maximum module TDP (H100 datasheet p.2) split as for
+        compute.tensor_core and this record's FP32 issue rate.
       energy_pj_per_vector_op: >-
-        The same H100 SXM residual divided by each class's peak element rate in vector_rates:
-        (700 - 73.3) x 1e12 / (132 x 1.98e9 x rate per SM-cycle) pJ per element operation,
+        The same estimated H100 SXM residual divided by each class's peak element rate in vector_rates:
+        610.6650 x 1e12 / (132 x 1.98e9 x rate per SM-cycle) pJ per element operation,
         with rates fma/add/mul 128, compare/rotate 64, reduce 32 and convert/exp/rsqrt/div 16.
         Each class is a standalone peak-issue envelope; loads, stores and instruction overheads
         lower delivered throughput.
@@ -182,13 +181,27 @@ memory:
     capacity: 50MiB
     latency_ns: 130
     bandwidth: 7.85TB/s
+    energy_pj_per_bit: 1.59
     access_granularity_bytes: 32
     random_access_efficiency: 1.0
     stream_efficiency: 1.0
     staged_through: []
+    staging_access: fill
     technology: sram
     location: on_die
     write_latency_ns: 232.787
+    evidence:
+      energy_pj_per_bit:
+        kind: derived
+        estimate: true
+        source: https://escholarship.org/content/qt58j8j04k/qt58j8j04k.pdf#page=38
+        inputs:
+          - >-
+            Engineering estimate. Yao Table 5.1 p.27 fits 12.72 pJ/B (1.59 pJ/bit) to shared-memory accesses
+            on the NVIDIA A100 (TSMC N7), an on-SM SRAM access with no cache crossbar. It stands for one
+            array access here. A byte another level stages through this tier is charged one access, its fill;
+            the requester reads it from the fill buffer (staging_access: fill).
+        scope: H100 L2 dynamic SRAM access energy per bit, one access, without crossbar wires, which links.l2_crossbar charges.
     source: >-
       granularity: 32 B sectors (CUDA C++ Best Practices Guide, memory coalescing). The SMs read L2
       directly (staged_through none). Only activations may live here (meta.residency): L2 is a
@@ -225,13 +238,40 @@ memory:
     bandwidth: 3.35TB/s
     shared_ceiling_bytes_per_s: 3350000000000  # Published peak across reads and writes on the shared DQ interface.
     staged_through: [l2]
-    energy_pj_per_bit: null
+    energy_pj_per_bit: 2.61787
     technology: hbm3
     location: package_25d
-    link: hbm_phy
-    io_included: false  # Array energy and PHY energy have separate scopes and are both unpublished.
+    link: [hbm_phy, l2_crossbar]
+    # SM read requests cross the SM-to-L2 crossbar ahead of the L2 lookup (8-byte packet, evidence below).
+    request_path: [l2_crossbar]
+    io_included: false  # Array energy and PHY energy have separate scopes; the PHY is priced on links.hbm_phy.
     stream_efficiency: 0.931
+    # One SM read request per 32-byte L2 sector miss (assumptions.access_granularity_bytes).
+    access_granularity_bytes: 32
     area_mm2: 605
+    write_latency_ns: 6.11343
+    controller_pipeline:
+      clock_ghz: 1.30859375
+      request_cycles: 1
+      response_cycles: 0
+      memory_side_links: 0
+      request_bytes: 8
+      source: >-
+        NVIDIA H100 Tensor Core GPU Architecture whitepaper, HBM3 Memory and L2 Cache
+        (https://resources.nvidia.com/en-us-tensor-core/nvidia-h100-tensor-core-gpu),
+        gives five populated 1024-bit stacks and the product bandwidth above.
+        Synopsys, What Designers Need to Know About HBM3, A New Clocking Architecture
+        and High Speed Internal Clocking (https://www.synopsys.com/articles/hbm3-ip-dwtb.html),
+        describes DFI 1:1:2 with four data transfers per controller cycle.
+        3.35 TB/s × 8 / (5120 pins × 4 transfers/clock) = 1.30859375 GHz.
+        Ramulator 2 HBM3/4 controller tick and common controller send/completion
+        (https://github.com/CMU-SAFARI/ramulator2/tree/7bead6cb7c4b03e095c6d4769ae3181a8e0bf6da/src/ramulator/controller/impl/hbm34_controller.cpp#L55-L76
+        and https://github.com/CMU-SAFARI/ramulator2/tree/7bead6cb7c4b03e095c6d4769ae3181a8e0bf6da/src/ramulator/controller/controller_base.cpp#L213-L241
+        and https://github.com/CMU-SAFARI/ramulator2/tree/7bead6cb7c4b03e095c6d4769ae3181a8e0bf6da/src/ramulator/controller/controller_base.cpp#L438-L452)
+        schedule an eligible request at the next command opportunity and notify read
+        completion at its ready time. Estimate of the ready-request path from a reference
+        controller model: one control cycle plus zero extra return cycles, or 0.764179 ns
+        through the controller alone. The installed NVIDIA controller pipeline is not documented.
     source: >-
       bandwidth: NVIDIA H100 datasheet (H100 SXM: 3.35 TB/s). NVIDIA Hopper Architecture In-Depth
       (https://developer.nvidia.com/blog/nvidia-hopper-architecture-in-depth/) identifies five active
@@ -246,20 +286,123 @@ memory:
       STREAM ADD and TRIAD reached 93.06% and 93.10% of peak, respectively.
       Kempner Institute nvidia-hpc-benchmarks p4_nvidia_stream/README.md @4fae977;
       data/derivations/dram_measured_bandwidth.yaml.
+    assumptions:
+      access_granularity_bytes: "The CUDA C++ Best Practices Guide, Coalesced Access to Global Memory, states that a warp's concurrent accesses coalesce into the number of 32-byte transactions needed to service them (https://docs.nvidia.com/cuda/cuda-c-best-practices-guide/index.html#coalesced-access-to-global-memory), so one SM read request on the L2 crossbar and one L2 sector fill cover 32 bytes; the HBM3 burst itself is not published. Sets the read request count and gather cost from HBM. Replace with an NVIDIA-published DRAM access granule if it differs."
     evidence:
+      controller_pipeline.request_bytes:
+        kind: derived
+        estimate: true
+        source: https://resources.nvidia.com/en-us-tensor-core/nvidia-h100-tensor-core-gpu
+        inputs:
+          - >-
+            Engineering estimate, not an NVIDIA figure. One SM read request on the SM-to-L2 crossbar carries a
+            physical sector address, a 4-bit sector mask and an opcode, which fit in 8 bytes, the packet the A100
+            and B200 records use for their crossbars. NVIDIA does not publish the request format.
+        scope: Request packet bytes on the SM-to-L2 crossbar for one HBM3 access.
+      energy_pj_per_bit:
+        kind: derived
+        estimate: true
+        inputs:
+          - "CMU SAFARI HBM-Power HBM3E reference, power.json and organization.json (https://github.com/CMU-SAFARI/HBM-Power/tree/main/config/HBM3E_6400MTs/): 560.7 mA read burst current and 73.3 mA active standby per pseudo-channel at 1.1 V; one 32-byte pseudo-channel burst occupies 2 CK."
+          - "H100 SXM memory CK: 3.35e12 B/s × 8 / (5120 pins × 4 transfers per CK) = 1.30859375 GHz (this record's controller_pipeline evidence)."
+        formula: "(560.7 − 73.3) mA × (1.30859375 GHz / 1.6 GHz) × 1.1 V × (2 / 1.30859375 GHz) / (8 × 32 bits) = 2.61787 pJ/bit."
+        scope: "Estimate of incremental HBM3 device read energy above active standby. The reference model's burst current is stated at 6400 MT/s (1.6 GHz CK); the dynamic part scales with the command clock, so it is scaled to the 1.30859375 GHz CK and the energy per bit equals the reference figure. The GPU-side PHY and command pins are charged on their links."
       bandwidth:
         kind: published
         source:
           document: https://resources.nvidia.com/en-us-gpu-resources/h100-datasheet-24306?download=1
           location: "Page 2, GPU specifications table, H100 SXM GPU memory bandwidth (3.35 TB/s peak)"
+      write_latency_ns:
+        kind: derived
+        estimate: true
+        inputs:
+          - "JEDEC JESD238 Table 12: 8 CK write latency allowed; the AC clock table pairs 6.4 Gb/s per DQ with 1.6 GHz CK."
+          - "5.234375 Gb/s per DQ, links.hbm_phy.lane_rate_gbps of this record, giving 1.30859375 GHz CK at the same DQ-to-CK ratio."
+        formula: "8 CK / 1.30859375 GHz = 6.11343 ns."
+        scope: "Write command to data estimate at an assumed JEDEC write-latency mode-register setting. NVIDIA does not publish the installed H100 HBM3 mode-register settings."
+      controller_pipeline:
+        kind: derived
+        estimate: true
+        inputs:
+          - "Five populated 1024-bit HBM3 stacks at 3.35 TB/s, NVIDIA H100 Tensor Core GPU Architecture whitepaper, HBM3 Memory and L2 Cache (https://resources.nvidia.com/en-us-tensor-core/nvidia-h100-tensor-core-gpu)."
+          - "DFI 1:1:2 with four data transfers per controller cycle, Synopsys, What Designers Need to Know About HBM3 (https://www.synopsys.com/articles/hbm3-ip-dwtb.html)."
+          - "Ramulator 2 HBM3/4 controller schedules an eligible request at the next command opportunity and completes a read at its ready time (https://github.com/CMU-SAFARI/ramulator2/tree/7bead6cb7c4b03e095c6d4769ae3181a8e0bf6da/src/ramulator/controller/impl/hbm34_controller.cpp#L55-L76)."
+        formula: "3.35e12 B/s × 8 / (5120 pins × 4 transfers/clock) = 1.30859375 GHz; 1 request cycle + 0 response cycles = 0.764179 ns."
+        scope: "Ready-request controller estimate from a reference controller model at the DFI clock. Queuing, refresh and the installed NVIDIA scheduler are not included."
 links:
+  l2_crossbar:
+    kind: noc
+    # 50 MiB L2 read at its 7.85 TB/s, 34,320 bit lanes at the 1.83 GHz SM clock (evidence below).
+    lanes: 34320
+    lane_rate_gbps: 1.83
+    wires_per_bit: 1
+    energy_pj_per_bit: 0.756
+    activity: 0.5
+    source: >-
+      The H100 architecture whitepaper places a 50 MB L2 shared by all SMs between the SMs and HBM3, so every
+      HBM3 byte crosses the SM-to-L2 crossbar. NVIDIA publishes no crossbar rate, delay or energy per bit;
+      the rate and energy are the estimates below and the delay is unpublished.
+      https://resources.nvidia.com/en-us-tensor-core/nvidia-h100-tensor-core-gpu
+    evidence:
+      lanes: &h100_xbar_rate
+        kind: derived
+        estimate: true
+        source: https://resources.nvidia.com/en-us-tensor-core/nvidia-h100-tensor-core-gpu
+        inputs:
+          - >-
+            Engineering estimate, not an NVIDIA figure. The crossbar delivers at least the 7.85 TB/s this record
+            states for the L2: 7.85e12 B/s × 8 / 1.83e9 Hz = 34,317 bit lanes, rounded to 34,320, at the 1.83 GHz SM
+            clock of compute.tensor_core, 7.851 TB/s, above the 3.35 TB/s HBM3 supply.
+        scope: SM-to-L2 crossbar delivery rate.
+      lane_rate_gbps: *h100_xbar_rate
+      energy_pj_per_bit:
+        kind: derived
+        estimate: true
+        source: https://pages.hmc.edu/harris/research/asap7.pdf
+        inputs:
+          - >-
+            Engineering estimate of on-die wire energy, not an NVIDIA figure: the same reticle-scale die route, wire
+            capacitance and 0.75 V supply as the B200 and Gaudi 3 records, 0.25 × 0.1771 pF/mm × 0.75² V² × 30.36 mm
+            = 0.756 pJ/bit (ASAP7 PDK upper metal). The L2 array fill is priced once on memory.l2, so this link
+            carries wire energy only, request packets included.
+        scope: SM-to-L2 crossbar wire energy per transferred bit, without L2 array access.
+      activity:
+        kind: derived
+        estimate: true
+        source: https://github.com/CMU-SAFARI/HBM-Power/tree/main/config/HBM3E_6400MTs/power.json
+        inputs: ["Toggle fraction of independent, equiprobable data bits: 2 × 0.5 × 0.5 = 0.5."]
+        scope: Reference toggle fraction at which energy_pj_per_bit is stated.
   hbm_phy:
     kind: interposer_25d
     lanes: 5120
     lane_rate_gbps: 5.234375
     wires_per_bit: 1
     shared_directions: true
-    energy_pj_per_bit: null
+    latency_ns: 4.0
+    activity: 0.5
+    energy_pj_per_bit: 0.5
+    evidence:
+      latency_ns:
+        kind: derived
+        estimate: true
+        inputs:
+          - "Open Compute Project, OpenHBI Specification Proposal, p. 9 (https://146a55aca6f00848c565-a7635525d40ac1c70300198708936b4e.ssl.cf1.rackcdn.com/images/dee03aa0c4abdc0d5c470e58121855d46694fa38.pdf#page=9): 4 ns TX-to-RX endpoint target of the HBM3-PHY based OpenHBI-3 interface."
+        formula: "4 ns endpoint bound."
+        scope: "HBM3 PHY traversal estimate from a related interposer interface timing target. The installed GH100 PHY latency is not published."
+      activity:
+        kind: derived
+        estimate: true
+        inputs:
+          - "HBM-Power HBM3E 6400 MT/s model uniform-random-data DQ activity default (https://github.com/CMU-SAFARI/HBM-Power/tree/61aada9a54ec349efde024b77f868b1a7ebeba0e/config/HBM3E_6400MTs/power.json): 0.5."
+        formula: "0.5 toggle fraction."
+        scope: "DQ toggle estimate for independent, uniformly random reference data. Workload data patterns change it."
+      energy_pj_per_bit:
+        kind: derived
+        estimate: true
+        inputs:
+          - "Mehta et al., VLSID 2025 p. 487 (https://dblp.dagstuhl.de/rec/conf/vlsid/MehtaGRDSGMGSMS25.html): 0.5 pJ/bit published for the Intel 4 host HBM3 PHY at 7.2 Gb/s per pin."
+        formula: "0.5 pJ/bit."
+        scope: "Host HBM3 PHY transfer energy estimate from a different process and vendor PHY at a higher pin rate than the 5.234375 Gb/s used here. Excludes DRAM array energy."
     source: >-
       H100 Tensor Core GPU datasheet p.2, H100 SXM column, gives 3.35 TB/s
       (https://resources.nvidia.com/en-us-gpu-resources/h100-datasheet-24306?download=1).
@@ -274,7 +417,9 @@ package:
   board_power_rating_w: 700
   kind: 2.5d
   area_mm2: 814
-  static_power_w: null
+  static_power_w: 73.3
+  static_on_die_fraction: 0.683438
+  # Measured bare idle charged once per step (assumptions.static_power_w).
   # Modeled setting at the configurable maximum; use the installed set point when known.
   power_limit_w: 700
   source: >-
@@ -284,6 +429,8 @@ package:
     (https://resources.nvidia.com/en-us-gpu-resources/h100-datasheet-24306?download=1), used as the
     advertised module power envelope. Module idle power does not establish die leakage.
   assumptions:
+    static_power_w: "Engineering estimate of the module idle charged once per step: Vadari, The Model Parking Tax, Table 5 (https://arxiv.org/pdf/2605.23918#page=6), measures 73.3 W bare idle on an H100 SXM at 345 MHz. It covers the SMs, caches, HBM3 standby and the module, so no component leakage is charged beside it. NVSwitch idle sits outside the GPU module and is not charged per GPU. Labelled an estimate because the measurement is at the idle clock, not at the operating point."
+    static_on_die_fraction: "Estimate of where the 73.3 W idle dissipates. Off the compute die: voltage-regulator conversion loss at an assumed 88% light-load efficiency, 0.12 × 73.3 = 8.796 W; management, clock and sensor circuitry, assumed 2.0 W; precharged standby of the five HBM3 stacks, 5 stacks × 32 pseudo-channels × 0.0705 A IDD2N × 1.1 V = 12.408 W, from the CMU SAFARI HBM-Power HBM3E reference (https://github.com/CMU-SAFARI/HBM-Power/tree/main/config/HBM3E_6400MTs/). On the die: everything else, 50.096 W, on the GH100 die, including the NVLink and PCIe SerDes idle. Die fraction = 50.096 / 73.3 = 0.683438. The split moves heat only: the full 73.3 W stays charged once as idle."
     board_power_rating_w: "NVIDIA H100 Product Specifications, H100 SXM configurable maximum TDP per module. https://www.nvidia.com/en-us/data-center/h100/#specifications"
 thermal:
   max_w_per_mm2: null
@@ -324,51 +471,29 @@ system:
         load, so an upper bound for one-way link latency (NVIDIA publishes none); replace with nccl-tests
         small-message latency on HGX H100 or ASTRA-sim.
 unpublished:
+  links.l2_crossbar.latency_ns:
+    source: "https://resources.nvidia.com/en-us-tensor-core/nvidia-h100-tensor-core-gpu"
+    scope: "H100 SXM SM-to-L2 crossbar traversal delay of HBM3 read returns, write payloads and requests. NVIDIA documents the shared L2 and the 3.35 TB/s HBM3 supply without crossbar timing."
   thermal.max_w_per_mm2:
     source: "https://resources.nvidia.com/en-us-gpu-resources/h100-datasheet-24306?download=1"
     scope: >-
       H100 SXM compute-die cooling limit in W/mm². NVIDIA specifies up to 700 W for the module
       without specifying a permissible heat flux at the die.
-  system.interconnect.idle_w_per_port:
-    source: "https://resources.nvidia.com/en-us-gpu-resources/h100-datasheet-24306?download=1"
-    scope: "HGX H100 8-GPU NVLink port and NVSwitch standby power per GPU link. NVIDIA publishes the link count and bandwidth without standby power."
   system.interconnect.energy_pj_per_bit:
     source: "https://resources.nvidia.com/en-us-gpu-resources/h100-datasheet-24306?download=1"
     scope: "HGX H100 8-GPU NVLink 4 and NVSwitch transfer energy per bit. NVIDIA publishes 18 NVLinks at 25 GB/s per direction without link or switch energy."
-  memory.l2.leakage_w:
-    source: "https://resources.nvidia.com/en-us-gpu-resources/h100-datasheet-24306?download=1"
-    scope: "H100 SXM. Static power of the 50 MB L2 cache. NVIDIA publishes the 700 W maximum module TDP without idle or per-unit power."
-  memory.l2.energy_pj_per_bit:
-    source: "https://resources.nvidia.com/en-us-gpu-resources/h100-datasheet-24306?download=1"
-    scope: "H100 SXM. Incremental L2 access energy per bit. NVIDIA publishes the 50 MB L2 capacity without access energy."
-  memory.smem.leakage_w:
-    source: "https://resources.nvidia.com/en-us-gpu-resources/h100-datasheet-24306?download=1"
-    scope: "H100 SXM. Static power of one SM's shared-memory array. NVIDIA publishes the 700 W maximum module TDP without idle or per-unit power."
   memory.smem.energy_pj_per_bit:
     source: "https://resources.nvidia.com/en-us-gpu-resources/h100-datasheet-24306?download=1"
     scope: "H100 SXM. Incremental shared-memory access energy per bit. NVIDIA publishes shared-memory capacity and bank organization without access energy."
-  memory.rf.leakage_w:
-    source: "https://resources.nvidia.com/en-us-gpu-resources/h100-datasheet-24306?download=1"
-    scope: "H100 SXM. Static power of one SM's 256 KB register file. NVIDIA publishes the 700 W maximum module TDP without idle or per-unit power."
   memory.rf.energy_pj_per_bit:
     source: "https://resources.nvidia.com/en-us-gpu-resources/h100-datasheet-24306?download=1"
     scope: "H100 SXM. Incremental register-file access energy per bit. NVIDIA publishes the 256 KB per-SM register file without access energy."
-  compute.cuda_cores.leakage_w:
-    source: "https://resources.nvidia.com/en-us-gpu-resources/h100-datasheet-24306?download=1"
-    scope: "H100 SXM. Static power of the SM FP32 and special-function datapaths. NVIDIA publishes the 700 W maximum module TDP without idle or per-unit power."
-  compute.tensor_core.leakage_w:
-    source: "https://resources.nvidia.com/en-us-gpu-resources/h100-datasheet-24306?download=1"
-    scope: "H100 SXM. Static power of the 132 SM Tensor Core arrays. NVIDIA publishes the 700 W maximum module TDP without idle or per-unit power."
   package.installed_cost:
     source: "https://resources.nvidia.com/en-us-tensor-core/nvidia-h100-tensor-core-gpu"
     scope: "NVIDIA H100 SXM accelerator module. The vendor specifies the module without an acquisition price."
   memory.hbm.staging_buffer_bytes.l2:
     source: https://developer.nvidia.com/blog/nvidia-hopper-architecture-in-depth/
     scope: "H100 SXM HBM3 forwarding through shared L2: live L2 storage occupied by in-flight HBM transfers"
-  memory.hbm.access_granularity_bytes:
-    row_bytes: 2048
-    source: https://developer.nvidia.com/blog/nvidia-hopper-architecture-in-depth/
-    scope: "H100 SXM 2,048-byte embedding reads: controller-side request granule"
   memory.hbm.random_access_efficiency:
     row_bytes: 2048
     source: https://developer.nvidia.com/blog/nvidia-hopper-architecture-in-depth/
@@ -377,10 +502,6 @@ unpublished:
     row_bytes: 2048
     source: https://developer.nvidia.com/blog/nvidia-hopper-architecture-in-depth/
     scope: "H100 SXM 2,048-byte embedding reads: issued indexed-read interval at workload concurrency"
-  memory.hbm.controller_pipeline:
-    row_bytes: 2048
-    source: https://developer.nvidia.com/blog/nvidia-hopper-architecture-in-depth/
-    scope: "H100 SXM 2,048-byte embedding reads: request framing, stages and return service for the indexed workload"
   memory.hbm.indexed_consumer_intake:
     row_bytes: 2048
     source: https://developer.nvidia.com/blog/nvidia-hopper-architecture-in-depth/
@@ -388,29 +509,17 @@ unpublished:
   memory.hbm.latency_ns:
     source: https://developer.nvidia.com/blog/nvidia-hopper-architecture-in-depth/
     scope: "H100 SXM installed HBM3 read readiness excluding controller and PHY"
-  memory.hbm.write_latency_ns:
-    source: https://developer.nvidia.com/blog/nvidia-hopper-architecture-in-depth/
-    scope: "H100 SXM installed HBM3 device write readiness"
-  memory.hbm.leakage_w:
-    source: https://developer.nvidia.com/blog/nvidia-hopper-architecture-in-depth/
-    scope: "H100 SXM five-stack HBM3 standby power"
-  memory.hbm.energy_pj_per_bit:
-    source: https://developer.nvidia.com/blog/nvidia-hopper-architecture-in-depth/
-    scope: "H100 SXM HBM3 incremental array access energy"
-  links.hbm_phy.activity:
-    source: https://developer.nvidia.com/blog/nvidia-hopper-architecture-in-depth/
-    scope: "H100 SXM host HBM3 PHY workload-specific signal toggle fraction"
-  links.hbm_phy.latency_ns:
-    source: https://developer.nvidia.com/blog/nvidia-hopper-architecture-in-depth/
-    scope: "H100 SXM host HBM3 PHY traversal latency"
-  links.hbm_phy.energy_pj_per_bit:
-    source: https://developer.nvidia.com/blog/nvidia-hopper-architecture-in-depth/
-    scope: "H100 SXM host HBM3 PHY incremental access energy"
   links.hbm_phy.leakage_w_per_lane:
     source: https://dam-cdn.nvd.orangelogic.com/AssetLink/705n6ur546g0uk43w0117r17n8042d73.pdf#page=18
-    scope: "H100 SXM host HBM3 PHY standby power per data lane, excluding DRAM stack standby"
+    scope: "H100 SXM host HBM3 PHY standby power per data lane, excluding DRAM stack standby The package idle (package.static_power_w) covers it, so it is not charged separately."
 
 meta:
+  thermal_attribution:
+    package_static_residual:
+      source: >-
+        The off-die share of the 73.3 W idle in package assumptions.static_on_die_fraction: voltage-regulator
+        loss and module circuitry off the package stack, and the memory standby (12.408 W) on its memory.
+      destinations: {"memory:hbm": 0.534735, off_stack: 0.465265}
   installed_hbm:
     stack_count: 5
     stack_count_source: "NVIDIA Hopper Architecture In-Depth, five active stacks"

@@ -3,7 +3,7 @@
 from dataclasses import asdict
 import re
 
-from noblewoods.rate_evidence import _blocks, field_evidence
+from noblewoods.rate_evidence import _blocks, field_evidence, is_estimate
 from noblewoods.rate_schema import _numeric_inputs
 
 
@@ -224,7 +224,7 @@ def evidence_for(hw, report=None):
     memory = {tier.name for tier in report.levels if tier.bytes_moved or tier.used_bytes} if report else {
         tier.name for tier in hw.memory}
     material = sorted({path.rsplit(".", 1)[0] for path, entry in fields.items()
-                       if entry["kind"] in {"published", "asserted"}
+                       if (entry["kind"] in {"published", "asserted"} or is_estimate(entry))
                        and (path.startswith(tuple(f"compute.{name}." for name in compute))
                             or path.startswith(tuple(f"memory.{name}." for name in memory))
                             or path.startswith(("links.", "dies.", "system.", "package.", "thermal.", "fusion.")))})

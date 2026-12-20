@@ -16,15 +16,16 @@ from typing import NamedTuple
 
 from noblewoods.clock_domains import COMPONENT_PREFIX, clock_side
 from noblewoods.dram_timing import (
-    controller_burst_bytes, controller_issue_ns, controller_packet_only, controller_port_ns,
-    directional_stripes, host_request_links, is_dram_attachment, memory_access_directions, request_transfer_bytes,
+    controller_burst_bytes, controller_issue_ns, controller_packet_only, controller_port_ns, column_burst_bytes,
+    column_command_bytes, directional_stripes, host_request_links, host_request_packet, is_dram_attachment,
+    memory_access_directions, packet_header_bytes, request_packet_gaps, request_transfer_bytes,
 )
 from noblewoods.memory_interface import device_edge_ns, next_write_slot
 from noblewoods.marginal_cache import active_cache, numeric, traffic_key, varies
 from noblewoods.marginal_trace import accurate_total, ceil_beat, continuous_gt, exact_key, labelled, maximum, minimum, tracing
 from noblewoods.memory_pricing import active_pricing, remember, route_configuration, scalar_key
 from noblewoods.mappers.base import (
-    EvaluationError, LevelTraffic, level_bandwidth, link_path, serial_sector_bytes, staged_sector_bytes, stages_tensor,
+    EvaluationError, LevelTraffic, hop_payload, level_bandwidth, link_path, staged_sector_bytes, stages_tensor,
     transfer_times,
 )
 from noblewoods.range_credits import CreditPath, credit_completion, read_credits, unsupported_mixed_credits
@@ -121,6 +122,21 @@ def link_timing_estimates(circuits):
     return tuple(detail.get("timing_estimates", ()))
 
 
+def fabric_link_circuits(hw, name):
+    """Circuit detail the compiled fabric keeps for a hardware link, or None."""
+    return hw.meta.get("fabric", {}).get("link_circuits", {}).get(name)
+
+
+def link_stage_gaps(name, timing_unknown, circuits):
+    """Open stages and charged estimated stages of one link, named ``links.<name>.<stage>``.
+
+    Every producer that crosses a link takes both lists from here, so a stage the link charges from a labeled
+    estimate is listed wherever the link's open stages are.
+    """
+    return ([f"links.{name}.{stage}" for stage in timing_unknown],
+            [f"links.{name}.{stage}" for stage in link_timing_estimates(circuits)])
+
+
 def _write_slot_ns(controller):
     return controller["write_slot_cycles"] / controller["clock_ghz"] if "write_slot_cycles" in controller else float()
 
@@ -186,8 +202,7 @@ def _parallel_route(hw, name, slot, beat, volume, label, before_payload, source_
         return None
     branches = rows if slot is None else (bank_branch(rows, slot),)
     # Stages the placed link charges as a whole, such as the bus handoff budget, apply to every branch.
-    estimate(missing, (f"links.{name}.{stage}" for stage in link_timing_estimates(
-        hw.meta.get("fabric", {}).get("link_circuits", {}).get(name))))
+    estimate(missing, link_stage_gaps(name, (), fabric_link_circuits(hw, name))[1])
     active = []
     clock = hw.links[name].transfer_clock_ghz
     for branch in branches:
@@ -200,9 +215,10 @@ def _parallel_route(hw, name, slot, beat, volume, label, before_payload, source_
                 useful = volume
             if not useful:
                 continue
-            missing.update(f"links.{name}.{stage}" for stage in source.get("link_model", {}).get("timing_unknown", ()))
-            estimate(missing, (f"links.{name}.{stage}" for stage in
-                               link_timing_estimates(source.get("link_model", {}).get("link_circuits"))))
+            model = source.get("link_model", {})
+            opened, charged = link_stage_gaps(name, model.get("timing_unknown", ()), model.get("link_circuits"))
+            missing.update(opened)
+            estimate(missing, charged)
             useful = volume if label == "request" else useful / len(branches)
             delay = source["latency_ns"] * _NS if include_delay else 0.0
             rate = source.get("bandwidth_bytes_per_s")
@@ -223,19 +239,25 @@ def _parallel_route(hw, name, slot, beat, volume, label, before_payload, source_
                       resource=f"link:{name}"))
 
 
+# Package and board memory channels capture data against a forwarded strobe or a trained eye, so
+# their flight delays the burst instead of fitting inside one launch-to-capture period.
+_FLIGHT_OUTSIDE_PERIOD = frozenset({"interposer_25d", "offchip"})
+
+
 def _link_first_beat(link, beat, volume, delay_s=0.0):
     first = min(beat, volume) / link.bandwidth_bytes_per_s
     if link.transfer_clock_ghz and first:
         period = _NS / link.transfer_clock_ghz
         cycles = first * link.transfer_stripes / period
-        # Only the first addressed word uses a single stripe. Traversal can
-        # be inside the launch-to-capture period.
-        first = maximum(first, ceil_beat(cycles) * period - delay_s)
+        # Only the first addressed word uses a single stripe. On a common-clock
+        # path the traversal is inside the launch-to-capture period.
+        inside = 0.0 if link.kind in _FLIGHT_OUTSIDE_PERIOD else delay_s
+        first = maximum(first, ceil_beat(cycles) * period - inside)
     return first
 
 
 def _route(hw, names, *, beat, payload, label, missing, before_payload=False, shared_dq=None, bank_slot=None,
-           omit_placed_branches=False, source_payload=None, balanced_sources=False):
+           omit_placed_branches=False, source_payload=None, balanced_sources=False, included_burst_bytes=None):
     from noblewoods.floorplan_traffic import bank_specific, physical_link
     from noblewoods.unpublished import unavailable
 
@@ -250,9 +272,13 @@ def _route(hw, names, *, beat, payload, label, missing, before_payload=False, sh
         if omit_placed_branches and name in hw.meta.get("floorplan_branches", {}):
             continue
         stages = None
+        # A data packet on a framed hop sends its header ahead of the first payload word. A request
+        # packet is the header itself.
+        header = (hw.links[name].packet_header_bytes or 0) if label in ("return", "write") else 0
         if source_payload is not None or balanced_sources or (bank_slot is None and bank_specific(hw)):
-            stages = _parallel_route(hw, name, bank_slot, beat, volume, label, before_payload, source_payload, missing,
-                                     balanced_sources=balanced_sources, include_delay=timing_field not in unpublished)
+            stages = _parallel_route(hw, name, bank_slot, beat + header, volume, label, before_payload, source_payload,
+                                     missing, balanced_sources=balanced_sources,
+                                     include_delay=timing_field not in unpublished)
         if stages is not None:
             out.extend(stages)
             link = hw.links[name]
@@ -263,9 +289,9 @@ def _route(hw, names, *, beat, payload, label, missing, before_payload=False, sh
                 link = physical_link(hw, name, bank_slot)
                 if link is None:
                     continue
-            missing.update(f"links.{name}.{stage}" for stage in link.timing_unknown)
-            estimate(missing, (f"links.{name}.{stage}" for stage in link_timing_estimates(
-                hw.meta.get("fabric", {}).get("link_circuits", {}).get(name))))
+            opened, charged = link_stage_gaps(name, link.timing_unknown, fabric_link_circuits(hw, name))
+            missing.update(opened)
+            estimate(missing, charged)
             directional = {"request": link.request_latency_ns, "write": link.write_latency_ns}
             delay_ns = directional.get(label)
             if delay_ns is None and timing_field not in unpublished:
@@ -285,10 +311,16 @@ def _route(hw, names, *, beat, payload, label, missing, before_payload=False, sh
                 out.append(BeatStage(f"{label} {name}", delay_ns * _NS, 0.0, 0.0,
                                      before_payload=before_payload))
             if rate and rate > 0 and volume and name != shared_dq:
-                first_beat = _link_first_beat(link, beat, volume, (delay_ns or 0.0) * _NS)
-                out.append(BeatStage(f"{label} {name} data", 0.0, first_beat,
-                                     volume / rate, clock_side(hw, f"link:{name}", "memory"),
-                                     before_payload=before_payload, resource=f"link:{name}"))
+                delay_s = (delay_ns or 0.0) * _NS
+                first_beat = _link_first_beat(link, beat + header, volume, delay_s)
+                # The source's device timing already covers its first burst on the link. The rest of
+                # a beat that spans several bursts on one channel follows it.
+                included = (minimum(first_beat, _link_first_beat(link, included_burst_bytes, volume, delay_s))
+                            if included_burst_bytes else 0.0)
+                out.append(BeatStage(f"{label} {name} data", 0.0, first_beat - included,
+                                     max(0.0, volume / rate - included),
+                                     clock_side(hw, f"link:{name}", "memory"), before_payload=before_payload,
+                                     resource=f"link:{name}", service_overlap_s=included))
         direction = "read" if label == "return" else label
         if cost := costs.get(("link_router", name, direction)):
             term, cycles, _ = cost
@@ -402,7 +434,10 @@ def _device(level, hw, direction, volume, beat, missing, *, attachment=None, tra
     if delay is None:
         missing.add(f"{name}.{'latency_ns' if direction == 'read' else 'write_latency_ns'}")
     rate = level_bandwidth(hw, level)
-    first = min(beat, volume) / rate
+    # Explicit write latency ends at burst launch. The attached DQ stage
+    # serializes the first beat from that point.
+    column_write = direction == "write" and (level.controller_pipeline or {}).get("column_commands")
+    first = 0.0 if column_write else min(beat, volume) / rate
     stream = volume / rate
     shared_dq = None
     if attachment and attachment not in hw.meta.get("floorplan_branches", {}):
@@ -737,8 +772,27 @@ def _retime_stages(stages, changes):
             if cost := changes.get(("controller_stage", tier, "request")):
                 term, cycles, _ = cost
                 retimed.append(BeatStage(f"{tier} request additional controller service", cycles * _NS / clock,
-                                         0.0, 0.0, stage.clock_domain, before_payload=True, range_cost=term))
+                                         0.0, 0.0, stage.clock_domain, before_payload=stage.before_payload,
+                                         range_cost=term))
     return tuple(retimed)
+
+
+def _within_measurement(stages):
+    """Stages a stated latency already contains add no delay or first beat.
+
+    Their service still bounds the last beat, less the first beat the
+    measurement covers.
+    """
+    return tuple(replace(stage, delay_s=0.0, beat_s=0.0, stream_s=max(0.0, stage.stream_s - stage.beat_s),
+                         service_overlap_s=stage.service_overlap_s + stage.beat_s, edge_period_s=0.0,
+                         receiving_clock=None, request_controller_clock=None,
+                         shared_dq=replace(stage.shared_dq, beat_s=0.0) if stage.shared_dq else None)
+                 for stage in stages)
+
+
+def _scoped(scope, part, stages):
+    stages = tuple(stages)
+    return _within_measurement(stages) if part in scope else stages
 
 
 class _TierRoute(NamedTuple):
@@ -749,6 +803,14 @@ class _TierRoute(NamedTuple):
     shared_dq: str | None
 
 
+def _framed_volume(hw, hop, volume, traffic, direction):
+    """A staged volume on a hop plus the headers of its accesses' packets there."""
+    if not volume:
+        return volume
+    index = 0 if direction == "read" else 1
+    return volume + sum(packet_header_bytes(hw.links[hop], access)[index] for access in traffic)
+
+
 def _tier_route(level):
     links = link_path(level)
     attachments = tuple(is_dram_attachment(level, i) for i in range(len(links)))
@@ -756,8 +818,10 @@ def _tier_route(level):
     if (beat is None and level.dram_timing and not level.staged_through
             and (not links or (len(links) == 1 and level.request_path and attachments[0]))):
         beat = level.dram_timing["organization"]["burst_bytes"]
-    return _TierRoute(links, bool(links or level.location != "on_die"), attachments, beat,
-                      next((link for link, shared in zip(links, attachments) if shared), None))
+    # Column-command DQ is its own route stage after the device timing.
+    shared = (None if (level.controller_pipeline or {}).get("column_commands") else
+              next((link for link, attached in zip(links, attachments) if attached), None))
+    return _TierRoute(links, bool(links or level.location != "on_die"), attachments, beat, shared)
 
 
 def _memory_paths(hw, access, memory_backend, initial_state, bank_slot, omit_placed_branches, probe_channel,
@@ -809,6 +873,9 @@ def _memory_paths(hw, access, memory_backend, initial_state, bank_slot, omit_pla
                 # mapping. Match the placed service model's balanced stripes.
                 route = partial(route_for_slot, balanced_sources=True)
             missing = StageGaps(tier_missing)
+            scope = frozenset(level.latency_scope.get(direction, ()))
+            # Hops whose time a requester-facing staging visit's stated latency contains.
+            covered = set()
             directional = _direction_traffic(home, direction)
             charged = _charged_service(hw, name, directional, memory_backend, missing)
             if bank_slot is not None or omit_placed_branches or bank_specific(hw):
@@ -822,7 +889,8 @@ def _memory_paths(hw, access, memory_backend, initial_state, bank_slot, omit_pla
                 # With no geometry, the known fixed path still provides a bound.
                 beat = 0.0
             stage_plans = []
-            for stage_name in level.staged_through or ():
+            # Only the staging tiers this direction passes are visited.
+            for stage_name in level.stages(direction):
                 if not any(stages_tensor(key, tr, tensor, name)
                            for key, tr in staging_access.get(stage_name, {}).items()
                            for tensor in (tr.staging_source[0] if tr.staging_source else
@@ -830,6 +898,8 @@ def _memory_paths(hw, access, memory_backend, initial_state, bank_slot, omit_pla
                     continue
                 stage = levels[stage_name]
                 closed_route = hw.capabilities.directional_serial_links
+                if closed_route and stage_name not in level.staging_buffer_bytes:
+                    missing.add(f"memory.{name}.staging_buffer_bytes.{stage_name}")
                 gap = hw.meta.get("fabric", {}).get("memory", {}).get(stage_name, {}).get("sram_gap")
                 if (not closed_route and ((link_path(stage) and link_path(stage) != (gap,))
                                           or stage.location != "on_die")) or stage.dram_timing:
@@ -848,6 +918,14 @@ def _memory_paths(hw, access, memory_backend, initial_state, bank_slot, omit_pla
                     _charged_service(hw, stage_name, _direction_traffic(
                         {"staged": LevelTraffic(read_bytes=sector, write_bytes=sector, staged=True)}, visit),
                         memory_backend, missing)) for visit in ("write", "read")}
+                # The device visit on the home side of the staging tier. A
+                # latency timed from the requester does not describe it.
+                inner = "write" if direction == "read" else "read"
+                part = "staging_fill" if inner == "write" else "staging_read"
+                if "requester" in stage.latency_scope.get(inner, ()) and part not in scope:
+                    field = "latency_ns" if inner == "read" else "write_latency_ns"
+                    missing.add(f"memory.{stage_name}.{field}.array_access")
+                    visits[inner] = (replace(visits[inner][0], delay_s=0.0), *visits[inner][1:])
                 write, read = visits["write"], visits["read"]
                 if stage.controller_pipeline:
                     write = (*_controller(hw, stage, "payload", missing), *write)
@@ -859,13 +937,17 @@ def _memory_paths(hw, access, memory_backend, initial_state, bank_slot, omit_pla
                                        missing=missing, before_payload=True), *read)
                     else:
                         missing.add(f"memory.{stage_name}.controller_pipeline.request_bytes")
-                    inbound = route((gap,), beat=size, payload=(sector,), label="write",
-                                     missing=missing)
-                    outbound = route((gap,), beat=size, payload=(sector,), label="return",
-                                      missing=missing)
+                    inbound = route((gap,), beat=size, payload=(_framed_volume(hw, gap, sector, traffic, "write"),),
+                                    label="write", missing=missing)
+                    outbound = route((gap,), beat=size, payload=(_framed_volume(hw, gap, sector, traffic, "read"),),
+                                     label="return", missing=missing)
                     write = (*inbound, *write)
                     read = (*read, *outbound)
+                write, read = _scoped(scope, "staging_fill", write), _scoped(scope, "staging_read", read)
                 cut = len(data_links) - len(link_path(stage)) if closed_route else len(data_links)
+                if "data_path" in stage.latency_scope.get(direction, ()):
+                    covered.update(index for index in range(cut, len(data_links))
+                                   if data_links[index] in link_path(stage))
                 stage_plans.append((cut, (*write, *read)))
             if remote and not data_links:
                 missing.add(f"memory.{name}.data_path")
@@ -877,11 +959,14 @@ def _memory_paths(hw, access, memory_backend, initial_state, bank_slot, omit_pla
             first_direction = direction == "read" or not any(value.read_bytes for value, _ in amounts)
             bank_start = _bank_start(hw, level, core) if initial_state and first_direction else ()
             volumes = tuple(wire if shared else
-                            sum(getattr(serial_sector_bytes(hw, level, link, value), key) for value, _ in amounts)
+                            sum(getattr(hop_payload(hw, level, link, value, access), key)
+                                for access, (value, _) in zip(traffic, amounts))
                             for link, shared in zip(data_links, attachments))
             controller = level.controller_pipeline or {}
             packet_only = controller_packet_only(controller)
+            column_commands = controller.get("column_commands", False)
             memory_side = controller.get("memory_side_links", 0 if packet_only else len(data_links))
+            device = (core, *_port_cost(hw, level, direction, core))
             stages = []
             command = []
             issue = release = None
@@ -896,43 +981,66 @@ def _memory_paths(hw, access, memory_backend, initial_state, bank_slot, omit_pla
                         for cut, visits in (stage_plans if direction == "read" else reversed(stage_plans)):
                             if cut == cursor:
                                 yield from visits
-                    yield from route((data_links[index],), beat=beat, payload=(volumes[index],),
-                                      label="return" if direction == "read" else "write",
-                                      missing=missing, shared_dq=shared_dq)
+                    yield from _scoped(
+                        scope | {"data_path"} if index in covered else scope, "data_path",
+                        route((data_links[index],), beat=beat, payload=(volumes[index],),
+                              label="return" if direction == "read" else "write",
+                              missing=missing, shared_dq=shared_dq,
+                              included_burst_bytes=(column_burst_bytes(level) or beat) if index < memory_side and
+                              controller.get("device_burst_latency_included", False) else None))
                     cursor += 1 if direction == "read" else -1
                 if include_stop and cursor == stop:
                     for cut, visits in (stage_plans if direction == "read" else reversed(stage_plans)):
                         if cut == stop:
                             yield from visits
-            if (direction == "read" or controller_burst_bytes(level)) and (remote or level.controller_pipeline is not None):
+            if (direction == "read" or controller_burst_bytes(level) or column_commands) and (
+                    remote or level.controller_pipeline is not None):
                 if level.request_path is None:
                     missing.add(f"memory.{name}.request_path")
                 requests = level.request_path or ()
                 request_bytes = controller.get("request_bytes", 0)
-                if requests and not request_bytes:
-                    missing.add(f"memory.{name}.controller_pipeline.request_bytes")
                 host_side = len(host_request_links(level))
-                request_volume = request_transfer_bytes(level, traffic, amounts) if packet_only else request_bytes
+                # Column-command tiers state the host packet that reaches the
+                # controller separately from the device command it becomes. A
+                # framed host hop's read request is its header.
+                host_bytes = ((host_request_packet(level, hw.links.get(requests[0])) or 0) if column_commands
+                              and host_side else request_bytes)
+                missing.update(request_packet_gaps(level, direction == "read", direction != "read", hw.links))
+                request_volume = request_transfer_bytes(level, traffic, amounts) if packet_only else host_bytes
                 if packet_only and not request_volume and level.access_granularity_bytes is None:
                     # An active read establishes the first header even when the ledger cannot count all requests.
                     request_volume = request_bytes
-                command.extend(route(requests[:host_side], beat=request_bytes, payload=(request_volume,) * host_side,
-                                      label="request", missing=missing, before_payload=True, shared_dq=shared_dq))
+                # Column-command writes carry no host read request. Their device
+                # commands follow the payload on the memory-side request link.
+                host_requests = requests[:host_side] if direction == "read" or not column_commands else ()
+                command.extend(_scoped(scope, "request_path", route(
+                    host_requests, beat=host_bytes, payload=(request_volume,) * len(host_requests),
+                    label="request", missing=missing, before_payload=True, shared_dq=shared_dq)))
                 posted = {stage.resource: stage.beat_s for stage in command if stage.resource.startswith("link:")
                           and hw.links[stage.resource.removeprefix("link:")].shared_directions}
                 if level.controller_pipeline is not None and level.request_path is not None and not packet_only:
                     issue = len(command)
-                command.extend(_controller(hw, level, "request", missing))
-                command.extend(route(requests[host_side:], beat=request_bytes,
-                                      payload=(request_bytes,) * (len(requests) - host_side),
-                                      label="request", missing=missing, before_payload=True, shared_dq=shared_dq))
+                command.extend(_scoped(scope, "controller", _controller(hw, level, "request", missing)))
+                # The first beat is one command. A device timing that already
+                # contains the data burst also contains the command slot that started it.
+                command.extend(_scoped(scope, "request_path", route(
+                    requests[host_side:], beat=column_command_bytes(level) if column_commands else request_bytes,
+                    payload=(request_bytes,) * (len(requests) - host_side),
+                    label="request", missing=missing, before_payload=True, shared_dq=shared_dq,
+                    included_burst_bytes=column_command_bytes(level) if column_commands and
+                    controller.get("device_burst_latency_included", False) else None)))
+                if column_commands:
+                    # The addressed burst uses one command slot. A train of
+                    # commands must finish before its final data can complete.
+                    command = [replace(stage, stream_s=maximum(stage.stream_s, charged[stage.resource]))
+                               if stage.resource in charged else stage for stage in command]
             if direction == "read":
                 stages.extend(command)
                 command.clear()
-                stages.extend((*bank_start, core, *_port_cost(hw, level, direction, core)))
+                stages.extend((*bank_start, *device))
                 stages.extend(data_route(0, memory_side, include_stop=False))
                 if remote or level.controller_pipeline is not None:
-                    stages.extend(_controller(hw, level, "response", missing))
+                    stages.extend(_scoped(scope, "controller", _controller(hw, level, "response", missing)))
                 if idle and issue is not None:
                     stages.extend(_idle_endpoint(idle, stages[issue:]))
                 if issue is not None:
@@ -941,10 +1049,15 @@ def _memory_paths(hw, access, memory_backend, initial_state, bank_slot, omit_pla
             else:
                 stages.extend(data_route(len(data_links), memory_side, include_stop=True))
                 if level.controller_pipeline and not packet_only:
-                    stages.extend(_controller(hw, level, "payload", missing))
+                    stages.extend(_scoped(scope, "controller", _controller(hw, level, "payload", missing)))
+                if column_commands:
+                    stages.extend(replace(stage, before_payload=False) for stage in command)
+                    command.clear()
+                    stages.extend(device)
                 stages.extend(data_route(memory_side, 0, include_stop=False))
                 command.extend(bank_start)
-                stages.extend((core, *_port_cost(hw, level, direction, core)))
+                if not column_commands:
+                    stages.extend(device)
             stages = [replace(stage, posted_service_s=posted[stage.resource])
                       if not stage.before_payload and stage.resource in posted else stage for stage in stages]
             stages = _drain_at_charged_rate(stages, charged)
@@ -1285,10 +1398,95 @@ def endpoint_completion(paths, resource_s, *, enabled, logic=_NOMINAL_CLOCK, mem
     missing = sorted({key for path in paths for key in path.missing})
     estimated = sorted({key for path in paths for key in path.estimated} - set(missing))
     seconds = max(base, causal) + bridge_s
+    # Endpoint paths are the local memory copies at each end of a transfer. The wire is a record of its own.
     return seconds, {"status": ("incomplete" if missing else "complete") if enabled else "disabled",
                      "missing": missing, "paths": events, "added_kernel_s": seconds - base,
                      **({"estimated": estimated} if estimated and enabled else {}),
+                     **(completion_sides(missing, estimated, (), ()) if enabled else {}),
                      **({"clock_handoff_s": bridge_s} if bridge_s else {})}
+
+
+LINK_STAGE_PREFIXES = ("links.", "system.interconnect")
+
+
+def link_stages(stages):
+    """Stage names that time a link or a system interconnect, by their input namespace."""
+    return sorted({name for name in stages if name.startswith(LINK_STAGE_PREFIXES)})
+
+
+def completion_sides(local_missing, local_estimated, collective_missing, collective_estimated):
+    """Split a completion record into its local memory side and its collective side.
+
+    Each producer of a completion record classifies its own stages, because only the producer knows which
+    path a stage times. A stage that delays a memory route is local memory: a tier, a controller, a link
+    crossed on the way to a memory tier, or a serving endpoint copy. A stage that delays a transfer between
+    ranks, chips, pools or dies is collective: a collective or all-to-all link stage, an unpublished
+    collective latency, a wafer stitch transfer, or an inter-pool wire.
+
+    The sides are present when the record times a collective stage, open or estimated, or names any stage in
+    the link namespace (``LINK_STAGE_PREFIXES``), on either side. A record without sides therefore names no
+    link stage, and ``completion_summary`` rejects one that does. A producer cannot leave a link stage to be
+    counted as local memory by default.
+
+    Each side is ``{status, missing[, estimated]}``: its open stages and the estimated stages charged in their
+    place. A stage open on either side is not listed as estimated. The union of the sides is the combined
+    record. A stage that times both a local memory route and a collective (one link carrying both kinds of
+    traffic) is listed on both sides, so each side's status covers every open stage on its own paths. The
+    combined record lists it once.
+    """
+    missing = {*local_missing, *collective_missing}
+    sides = {}
+    for key, gaps, charged in (("local_memory", local_missing, local_estimated),
+                               ("collective", collective_missing, collective_estimated)):
+        charged = sorted(set(charged) - missing)
+        sides[key] = {"status": "incomplete" if gaps else "complete", "missing": sorted(set(gaps)),
+                      **({"estimated": charged} if charged else {})}
+    collective = sides["collective"]
+    named = (*missing, *local_estimated, *collective_estimated)
+    return sides if collective["missing"] or "estimated" in collective or link_stages(named) else {}
+
+
+def collective_completion(missing, estimated):
+    """Completion record of link stages that time a transfer between ranks, chips or pools.
+
+    All of its stages are the collective side. There is no record when the wires name no open or estimated stage.
+    """
+    missing = sorted(set(missing))
+    estimated = sorted(set(estimated) - set(missing))
+    if not missing and not estimated:
+        return None
+    return {"status": "incomplete" if missing else "complete", "missing": missing,
+            **({"estimated": estimated} if estimated else {}),
+            **completion_sides((), (), missing, estimated), "added_kernel_s": float()}
+
+
+class SideGaps(NamedTuple):
+    local_missing: tuple
+    local_estimated: tuple
+    collective_missing: tuple
+    collective_estimated: tuple
+
+
+def record_sides(record):
+    """Open and estimated stages of a completion record on each side.
+
+    A record with sides reports them as given. A record without sides names no link stage, so all of its stages
+    are local memory; one that names a link stage was built without classifying it and is rejected.
+    """
+    if "collective" in record:
+        local, collective = record["local_memory"], record["collective"]
+        return SideGaps(tuple(local["missing"]), tuple(local.get("estimated", ())),
+                        tuple(collective["missing"]), tuple(collective.get("estimated", ())))
+    if named := link_stages((*record["missing"], *record.get("estimated", ()))):
+        raise ValueError("completion record names link stages without local memory and collective sides: "
+                         + ", ".join(named))
+    return SideGaps(tuple(record["missing"]), tuple(record.get("estimated", ())), (), ())
+
+
+def completion_stages(record):
+    """The status and stage lists of a completion record, without its timing and path detail."""
+    return {key: record[key] for key in ("status", "missing", "estimated", "local_memory", "collective")
+            if key in record}
 
 
 def completion_summary(entries):
@@ -1302,6 +1500,15 @@ def completion_summary(entries):
               "added_kernel_s": fsum(entry["added_kernel_s"] for entry in records)}
     if estimated := sorted({field for entry in records for field in entry.get("estimated", ())} - set(missing)):
         result["estimated"] = estimated
+    if status != "disabled":
+        local_missing, local_estimated, collective_missing, collective_estimated = set(), set(), set(), set()
+        for entry in records:
+            gaps = record_sides(entry)
+            local_missing.update(gaps.local_missing)
+            local_estimated.update(gaps.local_estimated)
+            collective_missing.update(gaps.collective_missing)
+            collective_estimated.update(gaps.collective_estimated)
+        result.update(completion_sides(local_missing, local_estimated, collective_missing, collective_estimated))
     if any("clock_handoff_s" in entry for entry in records):
         result["clock_handoff_s"] = fsum(entry["clock_handoff_s"] for entry in records if "clock_handoff_s" in entry)
     for key in ("mapped_boundary_kernels", "analytical_query_tile_kernels"):

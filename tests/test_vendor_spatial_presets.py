@@ -6,10 +6,11 @@ from dataclasses import replace
 import pytest
 
 from noblewoods.backends import presets_real, resolve_backends
+from noblewoods.backends.builtin import Fields
 from noblewoods.cli import _print_input_evidence, _print_rate_limits
 from noblewoods.hardware_provenance import evidence_for
 from noblewoods.ir import Access, Op, Tensor
-from noblewoods.mappers.base import GatherMemoryCharacterizationError, make_mapper
+from noblewoods.mappers.base import GatherMemoryCharacterizationError, LevelTraffic, make_mapper, transfer_times
 
 
 def assert_cli_and_json_derived(hw, path, value, reference, capsys):
@@ -87,10 +88,12 @@ def test_groq_tsp_sram_energy_and_latency(capsys):
                                 "2206.11062#page=2", capsys)
 
 
-def test_blackhole_p150_board_ceiling_excludes_idle_as_static_power(capsys):
+def test_blackhole_p150_board_ceiling_and_board_idle(capsys):
     hw = presets_real.load("tenstorrent_blackhole_p150")
     assert hw.package.power_limit_w == 300
-    assert hw.package.static_power_w is None
+    # The published 75 W board idle is charged once, with no component leakage beside it.
+    assert hw.package.static_power_w == 75
+    assert not any(level.leakage_w for level in hw.memory)
     assert_cli_and_json_asserted(hw, "package.power_limit_w", hw.package.power_limit_w,
                                  "tt_blackhole_configuration.html#chip-limits", capsys)
 
@@ -118,7 +121,7 @@ def test_mi300x_compute_die_area(capsys):
     assert details["area_mm2"] == area
     assert details["w_per_mm2"] == 0.5
     assert_cli_and_json_asserted(hw, "package.area_mm2", area,
-                                 "29121066/session2-processors", capsys)
+                                 "10.1109/ISSCC49663.2026.11409030", capsys)
 
 
 def test_wormhole_n150_gddr6_burst_granule(capsys):
@@ -133,6 +136,29 @@ def test_wormhole_n150_gddr6_burst_granule(capsys):
     assert gddr6.energy_pj_per_bit is None
     assert_cli_and_json_unpublished(hw, "memory.gddr6.energy_pj_per_bit", "aibs/wormhole/#specifications",
                                     "Incremental installed GDDR6 transfer energy per bit", capsys)
+
+
+def test_wormhole_n150_directional_gddr6_streams(capsys):
+    hw = presets_real.load("tenstorrent_wormhole_n150")
+    gddr6 = next(level for level in hw.memory if level.name == "gddr6")
+    assert gddr6.bandwidth_bytes_per_s == 288e9
+    assert gddr6.stream_efficiency_read == gddr6.stream_efficiency == 0.922
+    assert gddr6.stream_efficiency_write == 261.3 / 288
+    for read_bytes, write_bytes in ((1e9, 0), (0, 1e9), (1e9, 1e9)):
+        traffic = {"gddr6": {"tensor": LevelTraffic(read_bytes=read_bytes, write_bytes=write_bytes)}}
+        service = transfer_times(hw, traffic, 1.0, Fields())
+        assert service["memory:gddr6"] == pytest.approx(read_bytes / 265.536e9 + write_bytes / 261.3e9)
+
+    s8_url = (
+        "https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/"
+        "57f0d6009c47ccb59f56797a38ce3229af24b60d/WormholeB0/DRAMTile/README.md"
+    )
+    assert_cli_and_json_asserted(hw, "memory.gddr6.stream_efficiency_read",
+                                 gddr6.stream_efficiency_read,
+                                 f"S8 Bandwidth, raw lines 108, 112 and 145 ({s8_url})", capsys)
+    assert_cli_and_json_asserted(hw, "memory.gddr6.stream_efficiency_write",
+                                 gddr6.stream_efficiency_write,
+                                 f"S8 Bandwidth, raw lines 108 and 128 ({s8_url})", capsys)
 
 
 def test_blackhole_p150_l1_indexed_granule(capsys):

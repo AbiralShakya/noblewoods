@@ -72,3 +72,52 @@ def test_pipeline_training_requires_ngram_token_id_boundary():
                         parallelism=Parallelism(pp=2))
     with pytest.raises(EvaluationError, match=r"workload\.parallelism\.pp: .*token-ID boundary.*use pp=1"):
         compile_stages(ModelSource(str(_PLE_MODEL)), scenario, PipelineSpec("gpipe"), installed=2)
+
+
+@pytest.mark.parametrize("phase", ("prefill", "decode"))
+def test_serving_hash_reads_current_token_ids_and_feeds_gather_addresses(phase):
+    config = load_config(str(_PLE_MODEL))
+    scenario = Scenario(phase=phase, batch=2, seq_len=16)
+    # The fixture interleaves Gated DeltaNet layers; prefill uses the HF/FLA chunked kernel length.
+    ops = {op.name: op for op in build_workload(config, scenario, BuildOptions(gdn_chunk_size=64)).ops}
+    hashing, lookup = ops["L1.ple.hash"], ops["L1.ple.gather"]
+    reads = {a.tensor.name: a for a in hashing.accesses if a.read_bytes}
+    writes = {a.tensor.name: a for a in hashing.accesses if a.write_bytes}
+    # Every hash word is a signed INT32 lane word: no 64-bit operand, state or result.
+    assert hashing.compute_fmt == "int32"
+    assert {a.tensor.fmt for a in hashing.accesses} == {"int32"}
+    ids = reads["input_ids"]
+    assert ids.tensor.address_index and ids.read_bytes == ids.tensor.bytes == 4 * scenario.batch * (
+        scenario.seq_len if phase == "prefill" else 1)
+    assert "L1.ple_hash_operands" in reads
+    context = "L1.ple_token_context"
+    assert context in writes and (context in reads) == (phase == "decode")
+    work, dependency, _ = hash_work(config.vocab_size, config.layers[1].ngram.ngram_size,
+                                    config.layers[1].ngram.heads_per_ngram)
+    assert hashing.vector_dependency == dependency
+    assert set(hashing.vector_ops) == set(work)
+    indices, = (a for name, a in writes.items() if name != context)
+    assert indices.tensor.address_index
+    assert any(a.tensor == indices.tensor and a.read_bytes == indices.write_bytes for a in lookup.accesses)
+
+
+def test_serving_hash_prices_on_exact_routed_integer_lanes():
+    from dataclasses import replace
+
+    from noblewoods.evaluate import evaluate
+    from noblewoods.ir import Workload
+    from noblewoods.spec import hardware_from_dict
+    from test_rate_hardware import _rates
+    from test_routed_compute import _lanes
+
+    config = load_config(str(_PLE_MODEL))
+    hashing = next(op for op in build_workload(config, Scenario(phase="decode", batch=1, seq_len=16)).ops
+                   if op.name == "L1.ple.hash")
+    hw = hardware_from_dict(_rates(_lanes()))
+    lanes = hw.unit("lanes")
+    assert lanes.exact_vector_instructions
+    report = evaluate(hw, Workload("hash", "decode", 1, 1, 1, [replace(hashing, accesses=())]),
+                      include_latency=False)
+    expected = sum(count * lanes.energy_pj_per_vector_op[opcode] for opcode, count in hashing.vector_ops.items())
+    assert report.energy_by_component["compute:lanes"] == pytest.approx(expected * 1e-12, rel=1e-12)
+    assert report.ops[0].units == ["lanes"]

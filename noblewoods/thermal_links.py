@@ -39,6 +39,18 @@ def _lumped_materials(kind, count, solder):
     return ("solder" if solder else "nominal",) * count  # interposer end microbumps
 
 
+def _ambient_resistance_bound(receipt, solder):
+    coefficients = [(_COPPER_TCR_PER_K, _COPPER_REFERENCE_C)]
+    if solder is not None and any(row["material"] == "solder" for row in receipt["lumped_resistance_ohm"]):
+        coefficients.append((solder["tcr_per_k"], solder["reference_c"]))
+    # The normalized slope is tcr divided by the corner factor. A positive
+    # ratio at ambient alone can also result from two negative factors.
+    return all(tcr >= 0
+               and 0 < 1 + tcr * (receipt["reference_c"] - origin) < float("inf")
+               and 0 < 1 + tcr * (receipt["temperature_c"] - origin) < float("inf")
+               for tcr, origin in coefficients)
+
+
 def reprice(link, temperature, *, solder=None, policy="throttle"):
     from silicon.links import design_link
 
@@ -178,13 +190,20 @@ def solve(hw, links, evaluate, *, validate=None, solder=None, policy="throttle")
     package, routes = _routes(hw, links)
     temperatures = [package.geometry[0].cooling.ambient_c] * len(routes)
     residuals = []
-    for _ in range(_MAX_TRIALS):
+    for trial in range(_MAX_TRIALS):
         priced, receipts = _hardware_at(hw, routes, temperatures, solder=solder, policy=policy)
         if "range_read_windows" not in priced.meta:
             priced = install_asserted_windows(priced)
+        if trial == 0:
+            ambient_priced = priced
+            ambient_receipts = receipts
         result = evaluate(priced)
         detail = result.thermal_detail
         if "block_temperature_c" not in detail:
+            # With a passive ambient boundary and nondecreasing route resistance,
+            # the ambient-priced return path bounds the required window from below.
+            if validate is not None and all(_ambient_resistance_bound(row, solder) for row in ambient_receipts):
+                validate(ambient_priced)
             return result
         local = detail["active_block_temperature_upper_c"]
         updated = [sum(max(local[block] for blocks in package.targets[target].values()

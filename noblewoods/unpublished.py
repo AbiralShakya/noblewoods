@@ -31,12 +31,12 @@ _LINK_ATTRIBUTION_PRESETS = {
     "amd_mi300x", "intel_gaudi3", "nvidia_a100_sxm4_80gb", "nvidia_b200",
     "tenstorrent_blackhole_p150",
 }
+# Presets whose disclosures are checked against their installed memory route.
+# MI300X discloses no route field, but its Infinity Cache controller disclosure
+# is scoped to that tier's route.
 _MEMORY_ROUTE_PRESETS = {
     "google_tpu_v5e": "google_tpu_v5e.yaml",
-    **{name: f"real/{name}.yaml" for name in (
-        "amd_mi300x", "intel_gaudi3", "nvidia_a100_sxm4_80gb", "nvidia_b200",
-        "tenstorrent_blackhole_p150", "tenstorrent_wormhole_n150",
-    )},
+    **{name: f"real/{name}.yaml" for name in ("amd_mi300x", "tenstorrent_wormhole_n150")},
 }
 _MEMORY_ROUTE_FIELDS = {"data_path", "request_path", "staged_through"}
 _LINK_TIMING_FIELDS = {"phy_endpoint", "phy_clock_handoff", "carrier_link_clock_handoff"}
@@ -434,7 +434,10 @@ def finish(hw, rows):
         supply = installed_level_bandwidth(hw, hbm)
         connected = {}
         if hbm.link and (bits := geometry.get("dq_bits_per_stack")):
-            phy = hw.links[hbm.link]
+            from noblewoods.mappers.base import link_path
+
+            # The DQ PHY is the first hop of the HBM data route.
+            phy = hw.links[link_path(hbm)[0]]
             if phy.lanes != count * bits or phy.wires_per_bit != 1 or not phy.shared_directions:
                 raise ValueError("installed HBM PHY does not match the sourced shared DQ inventory")
             phy_rate = phy.bandwidth_bytes_per_s

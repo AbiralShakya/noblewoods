@@ -1,6 +1,7 @@
 """Causal path constraints and missing-timing diagnostics."""
 
 from dataclasses import replace
+from io import StringIO
 import json
 from math import ceil, inf, nextafter, ulp
 from pathlib import Path
@@ -8,11 +9,12 @@ from pathlib import Path
 import pytest
 import yaml
 
-from model_fixtures import COMPACT_DECODER, full_workload
-from noblewoods.cli import main
+from model_fixtures import COMPACT_DECODER, compact_decode, full_workload
+from noblewoods.cli import _print_memory_completion, main
 from noblewoods.evaluate import with_staging
 from noblewoods.mappers.base import LevelTraffic, link_path, transfer_times
-from noblewoods.memory_completion import completion, endpoint_completion, memory_paths
+from noblewoods.memory_completion import (completion, completion_sides, completion_summary, endpoint_completion,
+                                          memory_paths, record_sides)
 from noblewoods.run import load_hw
 
 
@@ -318,6 +320,470 @@ def test_route_snapshot_lazily_falls_back_for_deep_unused_metadata(monkeypatch):
         assert memory_paths(hw, access, backend) == expected
         assert memory_paths(hw, access, backend) == expected
         assert len(copies) == 1 and copies[0] is hw
+
+
+@pytest.mark.parametrize("preset,name,data,request_route,supply", [
+    ("amd_mi300x", "infinity_cache", ("iod_xcd",), ("iod_xcd",), 17.2e12),
+    ("amd_mi300x", "hbm3", ("hbm3_dq", "iod_xcd"), ("iod_xcd", "hbm3_column_ca"), 5.3248e12),
+    ("nvidia_a100_sxm4_80gb", "hbm", ("hbm_phy", "l2_crossbar"), ("l2_crossbar", "hbm_column_ca"), 2.039e12),
+    ("tenstorrent_blackhole_p150", "gddr6", ("gddr6_dq", "dram_noc"), ("dram_noc", "gddr6_ca"), 512e9),
+    ("intel_gaudi3", "hbm", ("hbm2e_dq", "engine_fabric"), ("engine_fabric", "hbm2e_column_ca"), 3.6864e12),
+    ("nvidia_b200", "hbm", ("hbm_phy", "l2_crossbar"), ("l2_crossbar", "hbm_column_ca"), 7.7e12),
+])
+def test_native_memory_routes(preset, name, data, request_route, supply):
+    hw = _tier(load_hw(preset), name, stream_efficiency=1)
+    tier = next(tier for tier in hw.memory if tier.name == name)
+    assert link_path(tier) == data
+    assert tuple(tier.request_path or ()) == request_route
+    if name == "infinity_cache":
+        assert tier.bandwidth_bytes_per_s == pytest.approx(supply)
+    # Every routed payload hop has a finite rate, so the route's energy and service are priced. The
+    # fabric from the controllers to the engines has an unpublished delay, which every path names as open.
+    assert hw.link(data[0]).bandwidth_bytes_per_s == pytest.approx(supply)
+    disclosed = hw.meta.get("unpublished_inputs", {})
+    unpublished = [link for link in dict.fromkeys((*data, *request_route)) if f"links.{link}.latency_ns" in disclosed]
+    assert all(hw.link(link).bandwidth_bytes_per_s > 0 for link in data)
+
+    volume = 1 << 20
+    access = with_staging(hw, {name: {"operand": LevelTraffic(read_bytes=volume)}})
+    deadline, event = _event(hw, access)
+    stages = {stage["component"]: stage for stage in event["stages"]}
+    assert f"memory.{name}.data_path" not in event["unknown_stages"]
+    assert f"memory.{name}.request_path" not in event["unknown_stages"]
+    for link in unpublished:
+        assert f"links.{link}.latency_ns" in event["unknown_stages"]
+        assert f"links.{link}.bandwidth" not in event["unknown_stages"]
+        assert event["status"] == "incomplete"
+    # Gaudi 3 and B200 state their engine and crossbar read requests (estimates).
+    host_packet = f"memory.{name}.controller_pipeline.host_request_bytes"
+    assert host_packet not in event["unknown_stages"]
+    assert f"memory.{name}.staged_through.infinity_cache.route" not in event["unknown_stages"]
+
+    # Every tier sends its device column commands over its CA link.
+    command_supply = {"amd_mi300x": 332.8e9, "nvidia_a100_sxm4_80gb": 127.4375e9, "tenstorrent_blackhole_p150": 80e9,
+                      "intel_gaudi3": 230.4e9, "nvidia_b200": 481.25e9}
+    if name != "infinity_cache":
+        assert tier.controller_pipeline["column_commands"]
+        ca = request_route[-1]
+        resource = f"link:{ca}"
+        command_bytes = tier.controller_pipeline["request_bytes"] / tier.access_granularity_bytes
+        assert command_bytes == 2 / 32 if "hbm" in name else 2.5 / 32
+        seconds = volume * command_bytes / command_supply[preset]
+        assert transfer_times(hw, access, 1)[resource] == pytest.approx(seconds)
+        assert stages[f"request {ca} data"]["last_beat_s"] >= seconds - 1e-15
+        slower_ca = replace(hw, links={**hw.links, ca: replace(hw.link(ca), lane_rate_gbps=hw.link(ca).lane_rate_gbps / 4)})
+        assert _event(slower_ca, access)[0] > deadline
+        writes = with_staging(hw, {name: {"operand": LevelTraffic(write_bytes=volume)}})
+        assert transfer_times(hw, writes, 1)[resource] == pytest.approx(seconds)
+        compute_s = 1e-3
+        write_deadline, write_event = _event(hw, writes, compute_s=compute_s, materialized=True)
+        latency = tier.write_latency_ns
+        if latency is None:
+            # The vendor leaves the device write latency open. An asserted
+            # value is priced between the column command and the DQ burst.
+            assert f"memory.{name}.write_latency_ns" in write_event["unknown_stages"]
+            latency = 5.8
+            asserted = _tier(load_hw(preset, overrides={f"memory.{name}.write_latency_ns": latency}), name,
+                             stream_efficiency=1)
+            write_deadline, write_event = _event(asserted, writes, compute_s=compute_s, materialized=True)
+            assert f"memory.{name}.write_latency_ns" not in write_event["unknown_stages"]
+        write_stages = {stage["component"]: stage for stage in write_event["stages"]}
+        command = write_stages[f"request {ca} data"]
+        device = write_stages[f"{name} write data"]
+        payload = write_stages[f"write {data[0]} data"]
+        assert device["first_beat_s"] - command["first_beat_s"] == pytest.approx(latency * 1e-9, rel=0, abs=1e-15)
+        if tier.controller_pipeline.get("device_burst_latency_included"):
+            # The device write timing already ends with the first burst on DQ. The rest of the access
+            # follows on the same channel.
+            dq = hw.link(data[0])
+            channel = dq.bandwidth_bytes_per_s / dq.transfer_stripes
+            rest = (tier.access_granularity_bytes - tier.controller_pipeline["column_burst_bytes"]) / channel
+            assert payload["first_beat_s"] == pytest.approx(device["first_beat_s"] + rest, rel=0, abs=1e-15)
+        else:
+            assert payload["first_beat_s"] > device["first_beat_s"]
+        assert payload["last_beat_s"] > command["last_beat_s"]
+        assert write_event["tail_after_release_s"] == pytest.approx(write_event["first_beat_s"], rel=0, abs=1e-15)
+        assert write_deadline == pytest.approx(compute_s + write_event["tail_after_release_s"], rel=0, abs=1e-15)
+
+    if preset == "intel_gaudi3":
+        assert stages["return hbm2e_dq data"]["beat_service_s"] == pytest.approx(2 / 1.8e9)
+    if preset == "nvidia_a100_sxm4_80gb" and name == "hbm":
+        assert stages["return hbm_phy data"]["beat_service_s"] == 0
+        # The measured load latency contains the column command slot as well as the DQ burst.
+        assert stages["request hbm_column_ca data"]["beat_service_s"] == 0
+        # The crossbar, PHY and command pins are closed by their estimates.
+        assert not any(stage.startswith("links.") for stage in event["unknown_stages"])
+        assert f"memory.{name}.controller_pipeline.host_request_bytes" not in event["unknown_stages"]
+        # The SM-timed load contains the crossbar request, both L2 visits and the controller:
+        # the first beat is the measured 290 cycles at 1.41 GHz.
+        assert stages["request l2_crossbar data"]["first_beat_s"] == 0
+        assert event["first_beat_s"] == pytest.approx(205.67e-9, rel=1e-12)
+    if preset == "tenstorrent_blackhole_p150":
+        # The read request is one header-only 64-byte packet: one 1.35 GHz flit cycle, serialized once.
+        assert "request dram_noc" not in stages
+        assert stages["request dram_noc data"]["beat_service_s"] == pytest.approx(64 / 86.4e9)
+        # The first command is one 20-bit command on one channel's 10 CA pins at 4 Gb/s. The board
+        # flight before it delays the command and does not shorten it.
+        assert stages["request gddr6_ca data"]["beat_service_s"] == pytest.approx(20 / 40e9, rel=1e-12)
+        # The response's header flit precedes its first 64-byte payload flit: two cycles.
+        payload = stages["return dram_noc data"]
+        assert payload["beat_service_s"] == pytest.approx(2 * 64 / 86.4e9)
+        # The 1 MiB stream returns as 64 packets of 16 KiB, each behind one header. Their 64 requests
+        # travel the opposite direction, so the response direction bounds the hop.
+        packets = volume // 16384
+        assert transfer_times(hw, access, 1)["link:dram_noc"] == pytest.approx(
+            (volume + 64 * packets) / hw.link("dram_noc").bandwidth_bytes_per_s, rel=1e-12)
+        assert "links.dram_noc.latency_ns" in event["unknown_stages"]
+    if preset == "amd_mi300x":
+        assert not any(stage.startswith("links.iod_xcd.") for stage in event["unknown_stages"])
+
+    # The A100 and MI300X reads have every hop measured or estimated.
+    assert event["status"] == ("complete" if preset in ("nvidia_a100_sxm4_80gb", "amd_mi300x") else "incomplete")
+    link = hw.link(data[0])
+    if link.lane_rate_gbps:
+        slower = replace(hw, links={**hw.links, link.name: replace(
+            link, lane_rate_gbps=link.lane_rate_gbps / 2,
+        )})
+        assert _event(slower, access)[0] > deadline
+
+
+def test_asserted_host_request_packet_closes_the_column_command_route():
+    # MI300X HBM3 column commands without the XCD request packet that precedes them.
+    name, field = "hbm3", "memory.hbm3.controller_pipeline.host_request_bytes"
+    volume, packet = 1 << 20, 64
+    base = load_hw("amd_mi300x")
+    controller = next(tier for tier in base.memory if tier.name == name).controller_pipeline
+    hw = _tier(base, name, stream_efficiency=1,
+               controller_pipeline={key: value for key, value in controller.items() if key != "host_request_bytes"})
+    access = with_staging(hw, {name: {"operand": LevelTraffic(read_bytes=volume)}})
+    _, event = _event(hw, access)
+    assert field in event["unknown_stages"]
+    assert not any(stage["component"] == "request iod_xcd data" for stage in event["stages"])
+
+    asserted = _tier(load_hw("amd_mi300x", overrides={field: packet}), name, stream_efficiency=1)
+    access = with_staging(asserted, {name: {"operand": LevelTraffic(read_bytes=volume)}})
+    _, closed = _event(asserted, access)
+    assert field not in closed["unknown_stages"]
+    request = next(stage for stage in closed["stages"] if stage["component"] == "request iod_xcd data")
+    # The measured HBM point contains the request crossing, so the packet adds no first beat there.
+    # A latency that does not contain it pays the packet's serialization.
+    assert request["beat_service_s"] == 0
+    unscoped = _tier(asserted, name, latency_scope={})
+    _, open_scope = _event(unscoped, with_staging(unscoped, {name: {"operand": LevelTraffic(read_bytes=volume)}}))
+    request = next(stage for stage in open_scope["stages"] if stage["component"] == "request iod_xcd data")
+    assert request["beat_service_s"] == pytest.approx(packet / 17.2e12, rel=1e-9)
+    # One packet per 32-byte read granule occupies the XCD-to-IOD direction,
+    # which carries twice the returned payload and binds the directed link.
+    tier = next(tier for tier in asserted.memory if tier.name == name)
+    requests = volume / tier.access_granularity_bytes * packet
+    assert requests == 2 * volume
+    assert transfer_times(hw, access, 1)["link:iod_xcd"] == pytest.approx(volume / 17.2e12, rel=1e-9)
+    assert transfer_times(asserted, access, 1)["link:iod_xcd"] == pytest.approx(requests / 17.2e12, rel=1e-9)
+    # Writes carry no host read request.
+    writes = {name: {"operand": LevelTraffic(write_bytes=volume)}}
+    assert transfer_times(asserted, writes, 1)["link:iod_xcd"] == transfer_times(hw, writes, 1)["link:iod_xcd"]
+
+    # The host packet is a separate field only where the device bus carries column commands.
+    controller = {**tier.controller_pipeline, "column_commands": False}
+    with pytest.raises(ValueError, match="controller_pipeline"):
+        _tier(asserted, name, controller_pipeline=controller).validate()
+
+
+def test_a100_read_burst_is_charged_once():
+    hw = _tier(load_hw("nvidia_a100_sxm4_80gb"), "hbm", stream_efficiency=1)
+    access = with_staging(hw, {"hbm": {"operand": LevelTraffic(read_bytes=64)}})
+    _, event = _event(hw, access)
+    stages = {stage["component"]: stage for stage in event["stages"]}
+    device = stages["hbm read data"]
+    dq = stages["return hbm_phy data"]
+    for beat in ("first_beat_s", "last_beat_s"):
+        assert dq[beat] == pytest.approx(device[beat], rel=0, abs=1e-15)
+    assert transfer_times(hw, access, 1)["link:hbm_phy"] == pytest.approx(64 / 2.039e12, rel=1e-9)
+
+
+def _probe(hw, name, direction, size):
+    access = with_staging(hw, {name: {"probe": LevelTraffic(**{f"{direction}_bytes": size})}})
+    return _event(hw, access)[1]
+
+
+@pytest.mark.parametrize("preset,name,read_ns", [
+    # 290 SM cycles at 1.41 GHz, a dependent load timed from an SM through the L2 to HBM and back.
+    ("nvidia_a100_sxm4_80gb", "hbm", 205.67),
+    # 200 SM cycles at 1.41 GHz.
+    ("nvidia_a100_sxm4_80gb", "l2", 141.84),
+    # 105 ns L2 plateau + 114 ns MALL increment + 131.01 ns HBM increment, against about 350 ns
+    # measured from a CU (the HBM increment is 350 - 218.99 ns).
+    ("amd_mi300x", "hbm3", 350.01),
+    # 105 ns L2 plateau + 114 ns MALL increment, against the 218.99 ns MALL point.
+    ("amd_mi300x", "infinity_cache", 219.0),
+])
+def test_measured_load_latency_is_not_stacked_with_the_stages_it_contains(preset, name, read_ns):
+    hw = load_hw(preset)
+    event = _probe(hw, name, "read", 32)
+    assert event["first_beat_s"] == pytest.approx(read_ns * 1e-9, rel=1e-12)
+    if preset == "nvidia_a100_sxm4_80gb":
+        assert event["status"] == "complete"
+    # Without the scope the same route stacks controller, hop and staging latencies on the measurement.
+    unscoped = replace(hw, memory=[replace(tier, latency_scope={}) for tier in hw.memory])
+    assert _probe(unscoped, name, "read", 32)["first_beat_s"] > event["first_beat_s"]
+
+
+def test_a100_hbm_write_discloses_the_l2_array_access_outside_the_sm_timed_latencies():
+    hw = load_hw("nvidia_a100_sxm4_80gb")
+    event = _probe(hw, "hbm", "write", 64)
+    stages = {stage["component"]: stage for stage in event["stages"]}
+    # The SM store reaches L2 in the measured 281 cycles, crossbar included. The eviction read
+    # of the L2 array is not that SM-timed load, so it is named and charged its sector only.
+    assert stages["write l2_crossbar data"]["first_beat_s"] == 0
+    assert stages["l2 write data"]["first_beat_s"] == pytest.approx(199.29e-9, rel=1e-12)
+    assert "memory.l2.latency_ns.array_access" in event["unknown_stages"]
+    assert event["status"] == "incomplete"
+    sector = 32 / 7.2192e12
+    assert stages["l2 read data"]["first_beat_s"] == pytest.approx(199.29e-9 + sector, rel=1e-12)
+    # Then the 10 ns reference controller and the 29 ns device write timing, which ends with the
+    # first 32-byte burst. The second burst of the 64-byte access follows on the same 64-DQ
+    # pseudochannel: four DDR beats at 3.1859375 Gb/s, two CK.
+    burst = 32 * 8 / (64 * 3.1859375e9)
+    assert stages["write hbm_phy data"]["beat_service_s"] == pytest.approx(burst, rel=1e-12)
+    assert stages["write hbm_phy data"]["first_beat_s"] - stages["hbm write data"]["first_beat_s"] == pytest.approx(
+        burst, rel=0, abs=1e-15)
+    assert event["first_beat_s"] == pytest.approx((199.29 + 10 + 29) * 1e-9 + sector + burst, rel=1e-12)
+
+
+@pytest.mark.parametrize("direction,device_ns", [("read", 33.125), ("write", 16.875)])
+def test_b200_device_timings_are_not_stacked_with_the_command_slot_and_burst_they_contain(direction, device_ns):
+    hw = load_hw("nvidia_b200")
+    tier = next(tier for tier in hw.memory if tier.name == "hbm")
+    assert tier.controller_pipeline["device_burst_latency_included"] is True
+    label = "return" if direction == "read" else "write"
+    event = _probe(hw, "hbm", direction, 32)
+    stages = {stage["component"]: stage for stage in event["stages"]}
+    # ACT through device-side completion of the 8-beat burst: (31 nRCD + 20 nRL + 2) or
+    # (15 nRCDWR + 10 nWL + 2) CK at 0.625 ns. The column command slot, the DQ beat and the capture
+    # of the last unit interval are inside it. Ahead of the command, the SM-to-L2 crossbar carries the
+    # 8-byte read request or the 32-byte write payload; a read returns its 32 bytes across it after.
+    rate = hw.link("l2_crossbar").bandwidth_bytes_per_s
+    ahead = (8 if direction == "read" else 32) / rate
+    crossbar = ahead + (32 / rate if direction == "read" else 0)
+    assert event["first_beat_s"] == pytest.approx(device_ns * 1e-9 + crossbar, rel=0, abs=1e-15)
+    assert stages["request hbm_column_ca data"]["first_beat_s"] == pytest.approx(ahead, rel=0, abs=1e-15)
+    assert stages[f"{label} hbm_phy data"]["first_beat_s"] == pytest.approx(device_ns * 1e-9 + ahead, rel=0, abs=1e-15)
+    assert hw.link("hbm_phy").latency_ns == 0
+    # The crossbar delay stays open.
+    assert "links.hbm_column_ca.latency_ns" not in event["unknown_stages"]
+    assert "links.l2_crossbar.latency_ns" in event["unknown_stages"]
+    assert event["status"] == "incomplete"
+
+    # A device timing that ended before the burst would pay the command slot (2 B on 8 pins at
+    # 2 x 1.8799 GT/s) and the 32 B DQ beat on one 32-DQ pseudo-channel (8 beats, 2 CK) on top of it.
+    controller = {key: value for key, value in tier.controller_pipeline.items()
+                  if key != "device_burst_latency_included"}
+    stacked = _probe(_tier(hw, "hbm", controller_pipeline=controller), "hbm", direction, 32)
+    slot = 16 / (8 * 3.759765625e9)
+    beat = 32 * 8 / (32 * 7.51953125e9)
+    assert beat == pytest.approx(2 / 1.8798828125e9, rel=1e-12)
+    assert stacked["first_beat_s"] == pytest.approx(device_ns * 1e-9 + slot + beat + crossbar, rel=1e-9)
+
+
+@pytest.mark.parametrize("preset,name,direction,wire,channel_dq,dq_gbps", [
+    # HBM2E: a 32-byte BL4 burst on one 64-DQ pseudochannel at 3.6 Gb/s, 2 CK at 1.8 GHz.
+    ("intel_gaudi3", "hbm", "read", 32, 64, 3.6), ("intel_gaudi3", "hbm", "write", 32, 64, 3.6),
+    # GDDR6: the 64-byte read unit is two 32-byte BL16 bursts on one x16 channel at 16 Gb/s (2 ns).
+    # A 32-byte write is one burst (1 ns).
+    ("tenstorrent_blackhole_p150", "gddr6", "read", 64, 16, 16),
+    ("tenstorrent_blackhole_p150", "gddr6", "write", 32, 16, 16),
+])
+def test_device_timings_without_the_burst_charge_the_command_slot_and_burst_once(preset, name, direction, wire,
+                                                                                  channel_dq, dq_gbps):
+    hw = load_hw(preset)
+    tier = next(tier for tier in hw.memory if tier.name == name)
+    # Gaudi 3 states no device timing; the p150 figures are ACTIVATE-to-READ and ACTIVATE-to-WRITE,
+    # which end before the column command, the CAS latency and the burst.
+    assert not tier.controller_pipeline.get("device_burst_latency_included")
+    assert not tier.latency_scope
+    event = _probe(hw, name, direction, 32)
+    stages = [stage for stage in event["stages"] if stage["component"].endswith(" data")]
+    ca, dq = tier.request_path[-1], link_path(tier)[0]
+    label = "return" if direction == "read" else "write"
+    names = [stage["component"] for stage in stages]
+    command = names.index(f"request {ca} data")
+    device = names.index(f"{name} {direction} data")
+    payload = names.index(f"{label} {dq} data")
+    # One command slot, then the device timing, then one DQ beat, each charged once.
+    assert names.count(f"request {ca} data") == names.count(f"{label} {dq} data") == 1
+    assert command < device < payload
+    # The beat serializes on the one channel that holds the access, not on the aggregate bus. Board
+    # flight delays the beat and does not shorten it.
+    beat = wire * 8 / (channel_dq * dq_gbps * 1e9)
+    flight = (hw.link(dq).latency_ns or 0) * 1e-9
+    assert stages[payload]["beat_service_s"] == pytest.approx(beat, rel=1e-12)
+    assert stages[payload]["first_beat_s"] - stages[device]["first_beat_s"] == pytest.approx(beat + flight, rel=0, abs=1e-15)
+    assert event["first_beat_s"] >= stages[payload]["first_beat_s"]
+    assert beat > wire / hw.link(dq).bandwidth_bytes_per_s
+    if tier.latency_ns is not None:
+        delay = (tier.latency_ns if direction == "read" else tier.write_latency_ns) * 1e-9
+        assert stages[device]["first_beat_s"] - stages[command]["first_beat_s"] == pytest.approx(
+            delay, rel=0, abs=1e-15)
+        assert stages[payload]["first_beat_s"] > stages[device]["first_beat_s"]
+    else:
+        field = "latency_ns" if direction == "read" else "write_latency_ns"
+        assert f"memory.{name}.{field}" in event["unknown_stages"]
+
+
+def test_mi300x_writes_do_not_pass_the_infinity_cache():
+    hw = _tier(load_hw("amd_mi300x"), "hbm3", stream_efficiency=1)
+    tier = next(tier for tier in hw.memory if tier.name == "hbm3")
+    assert tier.staged_through == ("infinity_cache", "l2")
+    assert tier.staging_directions == {"infinity_cache": ("read",)}
+    assert tier.stages("read") == ("infinity_cache", "l2") and tier.stages("write") == ("l2",)
+    volume = 1 << 20
+    reads = with_staging(hw, {"hbm3": {"operand": LevelTraffic(read_bytes=volume)}})
+    writes = with_staging(hw, {"hbm3": {"operand": LevelTraffic(write_bytes=volume)}})
+    # A read is filled into and read from both staging tiers.
+    assert sum(item.bytes for item in reads["infinity_cache"].values()) == 2 * volume
+    assert sum(item.bytes for item in reads["l2"].values()) == 2 * volume
+    # A write-back leaves the L2 for the HBM3 channel without an Infinity Cache visit (CDNA 3 white
+    # paper p.10: the memory-side cache cannot hold dirty data evicted from a lower-level cache).
+    assert "infinity_cache" not in writes
+    assert sum(item.bytes for item in writes["l2"].values()) == 2 * volume
+    both = with_staging(hw, {"hbm3": {"operand": LevelTraffic(read_bytes=volume, write_bytes=volume)}})
+    (item,) = both["infinity_cache"].values()
+    assert (item.read_bytes, item.write_bytes) == (volume, volume)
+    assert "memory:infinity_cache" not in transfer_times(hw, writes, 1)
+
+    event = _probe(hw, "hbm3", "write", 32)
+    components = [stage["component"] for stage in event["stages"]]
+    assert not any(component.startswith("infinity_cache") for component in components)
+    assert "memory.hbm3.staging_buffer_bytes.infinity_cache" not in event["unknown_stages"]
+    # The write path: L2 write-back sector, XCD-to-IOD crossing, controller, column command,
+    # the WL4 device write timing and the DQ burst. The 114 ns MALL read increment is not on it.
+    assert event["first_beat_s"] < 10e-9
+    # The burst is 8 beats on one 32-DQ pseudo-channel at 5.2 Gb/s, 2 CK at 1.3 GHz, after the
+    # device write timing. It ends the write.
+    stages = {stage["component"]: stage for stage in event["stages"]}
+    burst = 32 * 8 / (32 * 5.2e9)
+    assert burst == pytest.approx(2 / 1.3e9, rel=1e-12)
+    assert stages["write hbm3_dq data"]["beat_service_s"] == pytest.approx(burst, rel=1e-12)
+    assert stages["write hbm3_dq data"]["first_beat_s"] - stages["hbm3 write data"]["first_beat_s"] == pytest.approx(
+        burst, rel=0, abs=1e-15)
+    assert event["first_beat_s"] == pytest.approx(stages["write hbm3_dq data"]["first_beat_s"], rel=0, abs=1e-15)
+    read = _probe(hw, "hbm3", "read", 32)
+    assert any(stage["component"] == "infinity_cache read data" for stage in read["stages"])
+    assert read["first_beat_s"] == pytest.approx(350.01e-9, rel=1e-12)
+    # Staging writes through the cache as well would add its fill and its 114 ns read visit.
+    through = _probe(_tier(hw, "hbm3", staging_directions={}), "hbm3", "write", 32)
+    assert through["first_beat_s"] - event["first_beat_s"] > 114e-9
+
+
+@pytest.mark.parametrize("direction", ["read", "write"])
+def test_p150_noc_header_is_serialized_once_per_packet(direction):
+    hw = load_hw("tenstorrent_blackhole_p150")
+    noc = hw.link("dram_noc")
+    assert (noc.packet_header_bytes, noc.max_packet_payload_bytes) == (64, 256 * 64)
+    # The request packet's header is its own serialization. No separate request or write delay is stated.
+    assert noc.request_latency_ns is None and noc.write_latency_ns is None
+    event = _probe(hw, "gddr6", direction, 64)
+    names = [stage["component"] for stage in event["stages"]]
+    stages = {stage["component"]: stage for stage in event["stages"]}
+    flit = 64 / 86.4e9
+    label = "return" if direction == "read" else "write"
+    assert not any(name in ("request dram_noc", f"{label} dram_noc") for name in names)
+    # One header and one 64-byte data flit, each one cycle on a directed link.
+    assert stages[f"{label} dram_noc data"]["beat_service_s"] == pytest.approx(2 * flit, rel=1e-12)
+    if direction == "read":
+        assert names.count("request dram_noc data") == 1
+        assert stages["request dram_noc data"]["beat_service_s"] == pytest.approx(flit, rel=1e-12)
+    else:
+        # A write carries its address in its own packet's header; no read request is sent.
+        assert "request dram_noc data" not in names
+    # Unframed, the hop would move the data flit alone.
+    bare = replace(hw, links={**hw.links, "dram_noc": replace(noc, packet_header_bytes=None,
+                                                              max_packet_payload_bytes=None)})
+    stages = {stage["component"]: stage for stage in _probe(bare, "gddr6", direction, 64)["stages"]}
+    assert stages[f"{label} dram_noc data"]["beat_service_s"] == pytest.approx(flit, rel=1e-12)
+
+
+def test_packet_framing_is_validated():
+    hw = load_hw("tenstorrent_blackhole_p150")
+    noc = hw.link("dram_noc")
+    for fields in ({"packet_header_bytes": 0}, {"packet_header_bytes": 64.5}, {"max_packet_payload_bytes": -1},
+                   {"packet_header_bytes": None}):
+        framed = replace(hw, links={**hw.links, "dram_noc": replace(noc, **fields)})
+        with pytest.raises(ValueError, match="packet_header_bytes"):
+            framed.validate()
+    # A read request on a framed hop is one header-only packet, so a stated host packet matches the header.
+    tier = next(tier for tier in hw.memory if tier.name == "gddr6")
+    with pytest.raises(ValueError, match="header-only packet"):
+        _tier(hw, "gddr6", controller_pipeline={**tier.controller_pipeline, "host_request_bytes": 32}).validate()
+    replace(hw, links={**hw.links, "dram_noc": replace(noc, max_packet_payload_bytes=None)}).validate()
+
+
+def test_staging_directions_are_validated():
+    hw = load_hw("amd_mi300x")
+    for directions in ({"l3": ("read",)}, {"infinity_cache": ("fill",)}, {"infinity_cache": ()},
+                       {"infinity_cache": ("read", "read")}):
+        with pytest.raises(ValueError, match="staging_directions"):
+            _tier(hw, "hbm3", staging_directions=directions).validate()
+
+
+def test_latency_scope_and_column_burst_are_validated():
+    hw = load_hw("nvidia_a100_sxm4_80gb")
+    tier = next(tier for tier in hw.memory if tier.name == "hbm")
+    with pytest.raises(ValueError, match="latency_scope"):
+        _tier(hw, "hbm", latency_scope={"read": ("device",)}).validate()
+    with pytest.raises(ValueError, match="latency_scope"):
+        _tier(hw, "hbm", latency_scope={"write": ("controller",)}, write_latency_ns=None).validate()
+    # A column burst divides the read unit.
+    with pytest.raises(ValueError, match="controller_pipeline"):
+        _tier(hw, "hbm", controller_pipeline={**tier.controller_pipeline, "column_burst_bytes": 48}).validate()
+    no_columns = {key: value for key, value in tier.controller_pipeline.items()
+                  if key not in ("column_commands", "host_request_bytes")}
+    with pytest.raises(ValueError, match="controller_pipeline"):
+        _tier(hw, "hbm", controller_pipeline=no_columns).validate()
+
+
+@pytest.mark.parametrize("preset,name,dq,ca,dq_rate,ca_rate,command", [
+    # GDDR6: 32 B per 16n burst on a x16 channel, one 20-bit command per burst.
+    ("tenstorrent_blackhole_p150", "gddr6", "gddr6_dq", "gddr6_ca", 512e9, 80e9, 2.5),
+    # HBM2E pseudochannel: 32 B per BL4 burst on 64 DQ, one 2-byte column command per burst.
+    ("nvidia_a100_sxm4_80gb", "hbm", "hbm_phy", "hbm_column_ca", 2.039e12, 127.4375e9, 2),
+])
+@pytest.mark.parametrize("size", [16, 32, 64])
+def test_column_command_tiers_move_whole_bursts(preset, name, dq, ca, dq_rate, ca_rate, command, size):
+    from noblewoods.dram_timing import column_command_bytes, memory_access_directions, untimed_request_bytes
+
+    hw = _tier(load_hw(preset), name, stream_efficiency=1)
+    tier = next(tier for tier in hw.memory if tier.name == name)
+    assert tier.controller_pipeline["column_burst_bytes"] == 32 and tier.access_granularity_bytes == 64
+    assert column_command_bytes(tier) == command
+    # Reads move the 64-byte read unit, two bursts. Writes round up to whole 32-byte bursts.
+    expected = {"read": 64, "write": 32 * ceil(size / 32)}
+    for direction, wire in expected.items():
+        traffic = LevelTraffic(**{f"{direction}_bytes": size})
+        (_, moved), = memory_access_directions(tier, [traffic])
+        assert getattr(moved, f"{direction}_bytes") == wire
+        commands = command * wire / 32
+        reads, writes = (size, 0) if direction == "read" else (0, size)
+        assert untimed_request_bytes(tier, reads, (), writes) == pytest.approx(commands, rel=1e-12)
+        service = transfer_times(hw, {name: {"operand": traffic}}, 1)
+        assert service[f"link:{dq}"] == pytest.approx(wire / dq_rate, rel=1e-9)
+        assert service[f"link:{ca}"] == pytest.approx(commands / ca_rate, rel=1e-9)
+
+
+@pytest.mark.parametrize("direction,label", [("read", "return"), ("write", "write")])
+def test_gaudi3_partial_access_uses_full_dq_burst(direction, label):
+    hw = _tier(load_hw("intel_gaudi3"), "hbm", stream_efficiency=1)
+    stages = []
+    for volume in (16, 32):
+        access = {"hbm": {"operand": LevelTraffic(**{f"{direction}_bytes": volume})}}
+        service = transfer_times(hw, access, 1)
+        assert service["link:hbm2e_dq"] == pytest.approx(32 / 3.6864e12, rel=1e-9)
+        assert service["link:hbm2e_column_ca"] == pytest.approx(2 / 230.4e9, rel=1e-9)
+        _, event = _event(hw, access)
+        stages.append(next(stage for stage in event["stages"] if stage["component"] == f"{label} hbm2e_dq data"))
+    assert stages[0]["beat_service_s"] == pytest.approx(2 / 1.8e9, rel=1e-9)
+    # Both accesses move one whole burst on DQ; only the engine fabric carries the smaller payload.
+    assert stages[0]["beat_service_s"] == stages[1]["beat_service_s"]
 
 
 def test_declared_request_route_limits_untimed_memory_delivery():
@@ -813,14 +1279,14 @@ def test_design_defaults_to_completion_and_reports_unknown_paths(tmp_path, capsy
         assert f"Default assumption attachments.hybrid_sedram.{key}" in console
 
     # A memory route the vendor does not publish has no basis for an estimate, so it stays open and named.
-    design["hardware"] = "amd_mi300x"
-    design["placement"] = [{"class": "weight", "level": "hbm3"}]
+    design["hardware"] = "tenstorrent_wormhole_n150"
+    design["placement"] = [{"class": "weight", "level": "gddr6"}]
     config.write_text(yaml.safe_dump(design))
     assert main(["design", str(config), "--json-out", str(output)]) == 0
     console = capsys.readouterr().out
     unknown = json.loads(output.read_text())["constraints"]["memory_completion"]
     assert unknown["status"] == "incomplete"
-    assert {"memory.hbm3.data_path", "memory.hbm3.request_path"} <= set(unknown["missing"])
+    assert {"memory.gddr6.data_path", "memory.gddr6.request_path"} <= set(unknown["missing"])
 
     # No DMA or packet-release budget is supplied for this board link.
     del design["placement"]
@@ -835,6 +1301,206 @@ def test_design_defaults_to_completion_and_reports_unknown_paths(tmp_path, capsy
     assert "links.fabric_between.mac_client_dma_and_intake" in unknown["missing"]
     assert "links.fabric_between.mac_client_framing_and_tail_completion" in unknown["missing"]
     assert all(key in console for key in unknown["missing"])
+    # The open client stages belong to the collective link, not to local memory service.
+    local, collective = unknown["local_memory"], unknown["collective"]
+    assert collective["status"] == "incomplete"
+    assert {"links.fabric_between.mac_client_dma_and_intake",
+            "links.fabric_between.mac_client_framing_and_tail_completion"} <= set(collective["missing"])
+    assert not set(local["missing"]) & set(collective["missing"])
+    assert sorted({*local["missing"], *collective["missing"]}) == unknown["missing"]
+    assert "Collective completion incomplete" in console
+    assert "Open stages: " + ", ".join(collective["missing"]) in console
+
+
+def test_mesh_collective_link_stages_are_reported_apart_from_local_memory(tmp_path, capsys):
+    design = Path(__file__).resolve().parents[1] / "examples/design/sram_mesh_decode.yaml"
+    config = tmp_path / "design.yaml"
+    config.write_text(yaml.safe_dump(compact_decode(design)))
+    output = tmp_path / "result.json"
+    assert main(["design", str(config), "--json-out", str(output), "--detail"]) == 0
+    console = capsys.readouterr().out
+    constraints = json.loads(output.read_text())["constraints"]
+    client = {"links.fabric_between.mac_client_dma_and_intake",
+              "links.fabric_between.mac_client_framing_and_tail_completion"}
+    # Both pipeline stages carry routed tensor-parallel traffic on the shared link, and the first stage also sends
+    # the activation to the second. Per-rank collective paths are reported for each stage.
+    stages = constraints["stage_constraints"]
+    assert len(stages) == 2
+    for stage in stages:
+        path = stage["constraints"]["collective_path_per_rank"]["mesh_tensor_collective"]
+        assert path["wire_bytes"] > 0 and path["seconds"] > 0
+    send = stages[0]["constraints"]["collective_path_per_rank"]["mesh_pipeline_send"]
+    assert send["wire_bytes"] > 0 and send["seconds"] > 0
+    # The client stages are charged as estimates on the collective side. Local memory has no link stage.
+    event = constraints["memory_completion"]
+    assert event["status"] == "complete" and event["missing"] == []
+    assert client <= set(event["estimated"])
+    assert event["local_memory"] == {"status": "complete", "missing": []}
+    assert event["collective"] == {"status": "complete", "missing": [], "estimated": event["estimated"]}
+    for stage in stages:
+        record = stage["constraints"]["memory_completion"]
+        assert record["local_memory"] == event["local_memory"]
+        assert client <= set(record["collective"]["estimated"])
+    assert "Memory completion complete" in console
+    assert "Local memory completion complete" in console
+    assert "Collective completion complete" in console
+    assert "      Estimated stages: " + ", ".join(event["collective"]["estimated"]) in console
+
+
+def test_completion_sides_add_up_to_the_combined_record():
+    local_gap = "memory.sram.controller_pipeline"
+    local_charge = "links.sram_attachment.phy_endpoint"
+    network_gap = "links.fabric_between.mac_client_dma_and_intake"
+    network_charge = "links.fabric_between.mac_client_framing_and_tail_completion"
+    # Without a link stage there is nothing to split.
+    assert completion_sides({local_gap}, set(), set(), set()) == {}
+    # A link crossed on a memory route is local memory, and the record still states both sides.
+    assert completion_sides({local_gap}, {local_charge}, set(), set()) == {
+        "local_memory": {"status": "incomplete", "missing": [local_gap], "estimated": [local_charge]},
+        "collective": {"status": "complete", "missing": []},
+    }
+    sides = completion_sides({local_gap}, {local_charge, network_gap}, {network_gap}, {network_charge})
+    # An estimate never stands beside the same stage left open.
+    assert sides == {
+        "local_memory": {"status": "incomplete", "missing": [local_gap], "estimated": [local_charge]},
+        "collective": {"status": "incomplete", "missing": [network_gap], "estimated": [network_charge]},
+    }
+    estimated_only = completion_sides(set(), set(), set(), {network_charge})
+    assert estimated_only["local_memory"] == {"status": "complete", "missing": []}
+    assert estimated_only["collective"] == {"status": "complete", "missing": [], "estimated": [network_charge]}
+
+
+def test_completion_summary_preserves_local_and_collective_stage_gaps():
+    local_gap = "memory.sram.controller_pipeline"
+    local_charge = "links.sram_attachment.phy_endpoint"
+    network_gap = "links.fabric_between.mac_client_dma_and_intake"
+    network_charge = "links.fabric_between.mac_client_framing_and_tail_completion"
+    local = {"status": "incomplete", "missing": [local_gap], "estimated": [local_charge], "added_kernel_s": 1e-9,
+             **completion_sides([local_gap], [local_charge], (), ())}
+    collective = {
+        "status": "incomplete", "missing": [network_gap], "estimated": [network_charge], "added_kernel_s": 2e-9,
+        "local_memory": {"status": "complete", "missing": []},
+        "collective": {"status": "incomplete", "missing": [network_gap], "estimated": [network_charge]},
+    }
+    summary = completion_summary((local, collective))
+    assert summary["status"] == "incomplete"
+    assert summary["missing"] == sorted([local_gap, network_gap])
+    assert summary["estimated"] == sorted([local_charge, network_charge])
+    assert summary["local_memory"] == {"status": "incomplete", "missing": [local_gap], "estimated": [local_charge]}
+    assert summary["collective"] == collective["collective"]
+    assert summary["added_kernel_s"] == pytest.approx(3e-9)
+    # Summaries of summaries keep the same sides, as pipeline and serving records nest them.
+    nested = completion_summary((summary, collective))
+    assert {key: nested[key] for key in ("local_memory", "collective")} == {
+        key: summary[key] for key in ("local_memory", "collective")}
+    # Records without a link stage stay unsplit, and disabled timing reports no sides.
+    unlinked = {"status": "incomplete", "missing": [local_gap], "added_kernel_s": 1e-9}
+    assert "collective" not in completion_summary((unlinked,))
+    disabled = {"status": "disabled", "missing": [], "added_kernel_s": 0.0}
+    split = {**disabled, "local_memory": {"status": "complete", "missing": []},
+             "collective": {"status": "complete", "missing": []}}
+    assert "collective" not in completion_summary((disabled, split))
+
+
+def test_link_stages_are_never_counted_as_local_memory_by_default():
+    gap = "links.fabric_between.mac_client_dma_and_intake"
+    interconnect = "system.interconnect.latency_us"
+    # A producer that lists a link or interconnect stage without classifying it is rejected, whether the
+    # stage is open or estimated, so no stage reaches the local memory side by omission.
+    for record in ({"status": "incomplete", "missing": [gap], "added_kernel_s": 0.0},
+                   {"status": "complete", "missing": [], "estimated": [gap], "added_kernel_s": 0.0},
+                   {"status": "incomplete", "missing": [interconnect], "added_kernel_s": 0.0}):
+        with pytest.raises(ValueError, match="without local memory and collective sides"):
+            record_sides(record)
+        with pytest.raises(ValueError, match="without local memory and collective sides"):
+            completion_summary((record,))
+    plain = {"status": "incomplete", "missing": ["memory.sram.controller_pipeline"], "added_kernel_s": 0.0}
+    assert record_sides(plain) == (("memory.sram.controller_pipeline",), (), (), ())
+
+
+def test_a_wire_record_lists_the_open_and_the_charged_stages_of_its_link_on_the_collective_side():
+    from noblewoods.memory_completion import collective_completion, link_stage_gaps
+
+    # A link names its open stages and the stages its latency charges from labeled estimates, in its own
+    # namespace. Ethernet circuits keep their estimates under the standard's detail.
+    assert link_stage_gaps("state", ("cdr_lock_after_idle",),
+                           {"timing_estimates": {"phy_protocol_completion": {}}}) == (
+        ["links.state.cdr_lock_after_idle"], ["links.state.phy_protocol_completion"])
+    assert link_stage_gaps("board", (), {"ethernet": {"timing_estimates": {"actual_endpoint_latency_ns": {}}}}) == (
+        [], ["links.board.actual_endpoint_latency_ns"])
+    assert link_stage_gaps("bare", (), None) == ([], [])
+    # A wire with no open and no estimated stage adds no record.
+    assert collective_completion([], []) is None
+    # A wire charged only from estimates is complete, and its record still names them on the collective side.
+    charged = collective_completion([], ["links.state.phy_protocol_completion"])
+    assert charged == {"status": "complete", "missing": [], "estimated": ["links.state.phy_protocol_completion"],
+                       "local_memory": {"status": "complete", "missing": []},
+                       "collective": {"status": "complete", "missing": [],
+                                      "estimated": ["links.state.phy_protocol_completion"]},
+                       "added_kernel_s": 0.0}
+    both = collective_completion(["links.state.cdr_lock_after_idle"], ["links.state.phy_protocol_completion"])
+    assert both["collective"] == {"status": "incomplete", "missing": ["links.state.cdr_lock_after_idle"],
+                                  "estimated": ["links.state.phy_protocol_completion"]}
+    # Beside endpoint copies, the summary keeps the wire's stages on the collective side only.
+    copies = {"status": "complete", "missing": [], "estimated": ["memory.sram.controller_physical_implementation"],
+              "added_kernel_s": 0.0}
+    summary = completion_summary((copies, both))
+    assert summary["missing"] == ["links.state.cdr_lock_after_idle"]
+    assert summary["estimated"] == ["links.state.phy_protocol_completion",
+                                    "memory.sram.controller_physical_implementation"]
+    assert summary["local_memory"] == {"status": "complete", "missing": [],
+                                       "estimated": ["memory.sram.controller_physical_implementation"]}
+    assert summary["collective"] == both["collective"]
+
+
+def test_a_link_stage_on_a_memory_route_and_a_collective_is_listed_on_both_sides():
+    shared = "links.fabric_between.phy_and_protocol_endpoint"
+    local_gap = "memory.hbm.device_array_timing"
+    # One link carries a memory route and a collective. Each side lists every open stage on its own paths,
+    # and the combined record lists the shared stage once.
+    sides = completion_sides({shared, local_gap}, (), {shared}, ())
+    assert sides["local_memory"] == {"status": "incomplete", "missing": sorted([local_gap, shared])}
+    assert sides["collective"] == {"status": "incomplete", "missing": [shared]}
+    memory = {"status": "incomplete", "missing": sorted([local_gap, shared]), "added_kernel_s": 0.0,
+              **completion_sides({shared, local_gap}, (), (), ())}
+    wire = {"status": "incomplete", "missing": [shared], "added_kernel_s": 0.0,
+            **completion_sides((), (), {shared}, ())}
+    summary = completion_summary((memory, wire))
+    assert summary["missing"] == sorted([local_gap, shared])
+    assert summary["local_memory"] == sides["local_memory"]
+    assert summary["collective"] == sides["collective"]
+    # A stage estimated on one side and open on the other is open: it is not listed as estimated anywhere.
+    charged = completion_sides((), {shared}, {shared}, ())
+    assert charged["local_memory"] == {"status": "complete", "missing": []}
+    assert charged["collective"] == {"status": "incomplete", "missing": [shared]}
+
+
+def test_unpublished_collective_latency_is_an_open_collective_stage_without_latency():
+    from noblewoods.evaluate import evaluate
+    from noblewoods.ir import Op, Workload
+    from noblewoods.presets import resolve_hardware_path
+    from noblewoods.spec import hardware_from_dict
+
+    latency = "system.interconnect.latency_us"
+    hw = hardware_from_dict(yaml.safe_load(resolve_hardware_path("google_tpu_v6e").read_text()))
+    op = Op("gather", "collective", "decode", 0.0, "bf16", collective="all_gather", collective_bytes=1e6)
+    wl = Workload("ici", "decode", 1, 1, 1, [op], meta={
+        "parallelism": {"tp": 4},
+        "collectives": {"gather": {"axis": "tp", "group_size": 4, "payload_bytes": 1e6}},
+    })
+    report = evaluate(hw, wl, include_latency=False)
+    record = report.memory_completion
+    # Bandwidth-only timing still leaves the unpublished collective latency open. It is the collective side;
+    # without latency no stage is charged at an estimate on either side.
+    assert record["status"] == "incomplete"
+    assert latency in record["missing"] and latency in record["unpublished"]
+    assert record["collective"] == {"status": "incomplete", "missing": [latency]}
+    assert latency not in record["local_memory"]["missing"]
+    assert sorted({*record["local_memory"]["missing"], *record["collective"]["missing"]}) == record["missing"]
+    assert "estimated" not in record and "estimated" not in record["local_memory"]
+    console = StringIO()
+    _print_memory_completion({"memory_completion": record}, file=console)
+    assert "    Collective completion incomplete\n      Open stages: " + latency in console.getvalue()
 
 
 def test_mapped_wave_positions_keep_late_operands_out_of_entry():
@@ -1471,3 +2137,29 @@ def test_activation_paced_gather_keeps_the_last_row_activation(row_state):
     assert last(tRCD_read=timings["tRCD_read"] + added_ns) - base == pytest.approx(added_ns * 1e-9)
     assert last(tCL=timings["tCL"] + added_ns) - base == pytest.approx(added_ns * 1e-9)
     assert base >= transfer_times(hw, access, 1.0)["memory:hbm"]
+
+
+def test_unstated_request_packet_opens_the_infinity_cache_read():
+    base = load_hw("amd_mi300x")
+    controller = next(tier for tier in base.memory if tier.name == "infinity_cache").controller_pipeline
+    hw = _tier(base, "infinity_cache",
+               controller_pipeline={key: value for key, value in controller.items() if key != "request_bytes"})
+    field = "memory.infinity_cache.controller_pipeline.request_bytes"
+    read = _probe(hw, "infinity_cache", "read", 64)
+    assert field in read["unknown_stages"] and read["status"] == "incomplete"
+    write = _probe(hw, "infinity_cache", "write", 64)
+    assert field not in write["unknown_stages"]
+
+
+@pytest.mark.parametrize("direction,device_ns", [("read", 33.125), ("write", 16.875)])
+def test_device_timing_with_its_burst_charges_no_burst_on_a_tier_without_column_commands(direction, device_ns):
+    hw = load_hw("nvidia_b200")
+    tier = next(tier for tier in hw.memory if tier.name == "hbm")
+    # The same device timing, through burst completion, on a tier that issues no column commands:
+    # the burst inside the device timing is charged there once, and the data link adds no burst.
+    controller = {key: value for key, value in tier.controller_pipeline.items()
+                  if key not in ("column_commands", "column_burst_bytes")}
+    event = _probe(_tier(hw, "hbm", controller_pipeline=controller), "hbm", direction, 32)
+    label = "return" if direction == "read" else "write"
+    stages = {stage["component"]: stage for stage in event["stages"]}
+    assert stages[f"{label} hbm_phy data"]["beat_service_s"] == 0

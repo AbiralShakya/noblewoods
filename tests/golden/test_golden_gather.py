@@ -325,6 +325,21 @@ def test_gather_pays_whole_granules_at_random_access_bandwidth():
     assert op.bound_by == "memory:dram"
 
 
+def test_same_shape_gathers_price_index_and_table_reads_separately():
+    workload = gather_wl()
+    lookup, = workload.ops
+    table, output = lookup.accesses
+    table = replace(table, tensor=replace(table.tensor, fmt="int32"))
+    lookup = replace(lookup, accesses=(table, output))
+    index_lookup = replace(lookup, name="index_lookup", accesses=(
+        replace(table, tensor=replace(table.tensor, name="indices", address_index=True)),
+        replace(output, tensor=replace(output.tensor, name="index_output")),
+    ))
+    result = evaluate(gather_hw(), replace(workload, ops=[lookup, index_lookup]),
+                      mapper="ideal", include_latency=False)
+    assert [op.bytes_by_level["dram"] for op in result.ops] == [128_000, 100_000]
+
+
 def test_gather_energy_is_charged_on_the_rounded_bytes():
     r = evaluate(gather_hw(), gather_wl(), mapper="ideal")
     e = r.energy_by_component

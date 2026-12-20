@@ -1047,6 +1047,9 @@ def price_at_temperature(hw, options, price, *, temperature_unavailable=False):
                 return hardware, ratios, current, trial, iteration, None
             probe = {key: value for key, value in options.items()
                      if key not in ("_fixed_plan", "_mapping_observer", "assumption_sensitivity")}
+            # A probe supplies only its thermal detail. Default and asserted-input diagnostics run with
+            # their own budgets, so the reported point alone computes them and the probe result is unchanged.
+            probe.update(_compute_defaults=False, _compute_assertions=False)
             if probe.get("_cache_window") is not None:
                 probe["_cache_window"] = deepcopy(probe["_cache_window"])
             if pin is not None:
@@ -1059,8 +1062,9 @@ def price_at_temperature(hw, options, price, *, temperature_unavailable=False):
                 next_temperatures = solved(trial, enforce_range=True)
             except ValueError as error:
                 return hw, {}, current, trial, iteration, str(error)
-            for name in next_temperatures.keys() - current.keys():
-                current[name] = 1.0 if name.startswith("ratio:") else sweep["reference_c"]
+            for name in next_temperatures:
+                if name not in current:
+                    current[name] = 1.0 if name.startswith("ratio:") else sweep["reference_c"]
             if iteration == 1 and pin is None:
                 # Thermal models without placed block temperatures leave these units at their declared energy.
                 unresolved = (reported.keys() | idle_reported.keys()) - next_temperatures.keys()

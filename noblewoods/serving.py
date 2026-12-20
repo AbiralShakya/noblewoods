@@ -38,7 +38,9 @@ from noblewoods.serving_transport import (
     copy_clock_factors, copy_energy_parts, copy_seconds, pace_adapter, price_resident_copy, replica_copy_standby_watts,
     spare_board_bound_w, standby_board_bound_w, wire_power,
 )
-from noblewoods.memory_completion import charge_paths, completion_summary, endpoint_completion, memory_paths
+from noblewoods.memory_completion import (
+    charge_paths, collective_completion, completion_summary, endpoint_completion, link_stage_gaps, memory_paths,
+)
 from noblewoods.thermal import sram_temperature_status
 
 
@@ -1214,9 +1216,12 @@ def _transfers(rows, paths, stages, workloads, partitions, requests, *, options,
         transfer_floor = summarize(floor_resources, scope="Lower bound for one transfer call from resident "
                                                           "source to resident destination.")
         timing_enabled = reports[source.name].options.get("include_latency", DEFAULT_INCLUDE_LATENCY)
-        timing_unknown = [f"links.{cfg['link']}.{stage}" for stage in path["timing_unknown"]] if timing_enabled else []
-        link_completion = {"status": "incomplete", "missing": timing_unknown,
-                           "added_kernel_s": 0.0} if timing_unknown and messages else None
+        timing_unknown, timing_charged = (
+            link_stage_gaps(cfg["link"], path["timing_unknown"], path.get("link_circuits")) if timing_enabled
+            else ([], []))
+        # The wire between pools is the collective side of the transfer: its open stages and the stages its
+        # latency charges from labeled estimates. Its endpoint copies are local memory.
+        link_completion = collective_completion(timing_unknown, timing_charged) if messages else None
         physical = {key: path[key] for key in (
             "bandwidth_bytes_per_s", "effective_bandwidth_bytes_per_s", "energy_pj_per_bit", "attachment",
             "latency_s", "propagation_s", "length_mm", "source", "assumptions")}
@@ -1397,8 +1402,13 @@ def _finish(policy, stages, transfers, tokens, pools, detail, assumptions, extra
             feasible = True
     from noblewoods.fixed_operation_time import aggregate
 
-    timing = aggregate(((row.get("timing_weight", row["calls_per_request"]), row.get("fixed_operation_time"))
-                       for row in stages), transfers)
+    timing_calls = []
+    for row in stages:
+        if terms := row.get("fixed_operation_time"):
+            dispatch = {**terms["launch_dispatch"], "consumer": {"stage": row["name"], "pool": row["pool"]}}
+            timing_calls.append((row.get("timing_weight", row["calls_per_request"]),
+                                 {**terms, "launch_dispatch": dispatch}))
+    timing = aggregate(timing_calls, transfers)
 
     missing = [f"stages.{stage['name']}.{path}" for stage in active
                for path in stage.get("constraints", {}).get("metric_coverage", {}).get("step_energy", ())]

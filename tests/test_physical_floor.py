@@ -403,7 +403,7 @@ EXPECTED_STATUS = {
     'hbm_decode_llama3b': ESTIMATED,
     'intel_gaudi3_decode': NOMINAL,
     'rate_cerebras_wse3_attention': NOMINAL,
-    'rate_groq_tsp_attention': NOMINAL,
+    'rate_groq_tsp_attention': (NOMINAL[0], NOMINAL[1], None),
     'tenstorrent_wormhole_n150_decode': NOMINAL,
     'aws_trainium2_decode': ('unverified', 'partial', None),
     # Thermal is excluded by the caller, so the throughput is a labeled counterfactual.
@@ -583,3 +583,211 @@ def check_serving_transfer_floor(tmp_path, capsys, model):
 
 def test_serving_transfer_floor_uses_compiled_copy_and_wire_legs(tmp_path, capsys, compact_package_mesh):
     check_serving_transfer_floor(tmp_path, capsys, COMPACT_DECODER)
+
+
+@pytest.mark.parametrize("accesses,commands", [
+    # One 20-bit (2.5 B) GDDR6 column command per 32-byte write burst, per access.
+    ({"a": Traffic(write_bytes=16), "b": Traffic(write_bytes=16)}, 5.0),
+    ({"a": Traffic(write_bytes=80)}, 7.5),
+    ({"a": Traffic(write_bytes=32)}, 2.5),
+    # Reads move the whole 64-byte read unit, two commands.
+    ({"a": Traffic(read_bytes=16)}, 5.0),
+    ({"a": Traffic(read_bytes=16), "b": Traffic(read_bytes=64)}, 10.0),
+])
+def test_floor_charges_whole_column_commands_per_access(accesses, commands):
+    from noblewoods.dram_timing import untimed_request_bytes
+    from noblewoods.physical_floor import transfer_memory_floor
+    from noblewoods.run import load_hw
+
+    hw = load_hw("tenstorrent_blackhole_p150")
+    tier = next(tier for tier in hw.memory if tier.name == "gddr6")
+    rows = transfer_memory_floor(hw, {"gddr6": accesses})
+    row = rows["link:gddr6_ca:write"]
+    assert row["carries"] == "commands"
+    assert row["required_work"] == pytest.approx(commands, rel=1e-12)
+    # The timed route issues the same commands for each access.
+    assert sum(untimed_request_bytes(tier, access.read_bytes, (), access.write_bytes)
+               for access in accesses.values()) == pytest.approx(commands, rel=1e-12)
+
+
+def test_floor_charges_whole_host_packets_per_read_access():
+    from noblewoods.physical_floor import transfer_memory_floor
+    from noblewoods.run import load_hw
+
+    hw = load_hw("nvidia_a100_sxm4_80gb")
+    rows = transfer_memory_floor(hw, {"hbm": {"a": Traffic(read_bytes=16), "b": Traffic(read_bytes=16)}})
+    # Each 16-byte read is one 8-byte SM request packet and one 64-byte read unit, two 2-byte commands.
+    assert rows["link:hbm_column_ca:write"]["required_work"] == pytest.approx(8.0, rel=1e-12)
+    assert rows["link:l2_crossbar:write"]["required_work"] == pytest.approx(16.0, rel=1e-12)
+
+
+def test_floor_reports_an_unstated_host_packet_on_reads():
+    from noblewoods.physical_floor import summarize, transfer_memory_floor
+    from noblewoods.run import load_hw
+
+    field = "memory.gddr6.controller_pipeline.host_request_bytes"
+    hw = load_hw("tenstorrent_blackhole_p150")
+    stated = transfer_memory_floor(hw, {"gddr6": {"a": Traffic(read_bytes=64)}})
+    # One header-only 64-byte NoC request for the single response packet.
+    assert stated["link:dram_noc:write"]["required_work"] == pytest.approx(64.0, rel=1e-12)
+    assert "missing" not in summarize(stated, scope="test")
+
+    level = next(level for level in hw.memory if level.name == "gddr6")
+    controller = {key: value for key, value in level.controller_pipeline.items() if key != "host_request_bytes"}
+    hw = replace(hw, memory=[replace(level, controller_pipeline=controller) if level.name == "gddr6" else level
+                             for level in hw.memory])
+    # The framed hop states its own read request: one header-only packet.
+    framed = transfer_memory_floor(hw, {"gddr6": {"a": Traffic(read_bytes=64)}})
+    assert framed["link:dram_noc:write"]["required_work"] == pytest.approx(64.0, rel=1e-12)
+    assert "missing" not in summarize(framed, scope="test")
+    # Without the packet field and without framing the request size is unstated.
+    hw = replace(hw, links={**hw.links, "dram_noc": replace(hw.link("dram_noc"), packet_header_bytes=None,
+                                                            max_packet_payload_bytes=None)})
+    reads = transfer_memory_floor(hw, {"gddr6": {"a": Traffic(read_bytes=64)}})
+    assert "link:dram_noc:write" not in reads
+    assert field in reads["link:dram_noc:read"]["missing"]
+    assert summarize(reads, scope="test")["missing"] == [field]
+    writes = transfer_memory_floor(hw, {"gddr6": {"a": Traffic(write_bytes=64)}})
+    assert "missing" not in summarize(writes, scope="test")
+
+
+@pytest.mark.parametrize("direction,volume", [("read", 64), ("read", 40000), ("write", 16), ("write", 40000)])
+def test_floor_counts_noc_packet_headers_in_both_directions(direction, volume):
+    from noblewoods.physical_floor import transfer_memory_floor
+    from noblewoods.run import load_hw
+
+    hw = load_hw("tenstorrent_blackhole_p150")
+    rows = transfer_memory_floor(hw, {"gddr6": {"a": Traffic(**{f"{direction}_bytes": volume})}})
+    # Each packet carries at most 256 64-byte data flits behind one 64-byte header flit.
+    headers = 64 * -(-volume // 16384)
+    other = "write" if direction == "read" else "read"
+    assert rows[f"link:dram_noc:{direction}"]["required_work"] == pytest.approx(volume + headers, rel=1e-12)
+    if direction == "read":
+        # One header-only request per response packet travels toward the DRAM tile.
+        assert rows["link:dram_noc:write"]["required_work"] == pytest.approx(headers, rel=1e-12)
+    else:
+        assert f"link:dram_noc:{other}" not in rows
+    # The GDDR6 data pins carry no NoC header.
+    assert rows[f"link:gddr6_dq:{direction}"]["required_work"] == pytest.approx(
+        rows[f"memory:gddr6:{direction}"]["required_work"], rel=1e-12)
+
+
+def test_unstated_host_packet_is_missing_in_energy_and_floor_outputs(tmp_path, capsys):
+    # The p150 preset without its NoC header estimate: a column-command tier with a host request hop.
+    field = "memory.gddr6.controller_pipeline.host_request_bytes"
+    preset = Path(__file__).resolve().parents[1] / "noblewoods/presets/hw/real/tenstorrent_blackhole_p150.yaml"
+    text, lines = re.subn(r"\n *# One header-only 64-byte NoC read request[^\n]*\n *host_request_bytes: 64\n", "\n",
+                          preset.read_text())
+    text, blocks = re.subn(r"\n      controller_pipeline\.host_request_bytes:\n(?:        [^\n]*\n)+", "\n", text)
+    assert lines == blocks == 1
+    # A framed hop states its read request as one header, so the NoC framing goes as well.
+    text, framing = re.subn(r"(?m)^    (?:packet_header_bytes: 64|max_packet_payload_bytes: 16384)\n", "", text)
+    text, framing_blocks = re.subn(
+        r"(?m)^      (?:packet_header_bytes|max_packet_payload_bytes):\n(?:        [^\n]*\n)+", "", text)
+    assert framing == framing_blocks == 2
+    # The link-attribution disclosure is bound to the installed links, which this copy edits.
+    text, attribution = re.subn(r"(?m)^  meta\.thermal_attribution\.link_die_fraction:\n(?:    [^\n]*\n)+", "", text)
+    assert attribution == 1
+    hardware = tmp_path / "p150.yaml"
+    hardware.write_text(text)
+    model = Path(__file__).resolve().parents[1] / "examples/models/Llama-3.2-1B.config.json"
+    cfg_path = tmp_path / "design.yaml"
+    cfg_path.write_text(yaml.safe_dump({
+        "hardware": str(hardware), "options": {"mapper": "analytic"},
+        "workload": {"model": str(model), "phase": "decode", "batch": 1, "context": 4096}}))
+    result_file = tmp_path / "result.json"
+    assert main(["design", str(cfg_path), "--offline", "--json-out", str(result_file)]) == 0
+    console = capsys.readouterr().out
+    data = json.loads(result_file.read_text())
+    constraints = data["constraints"]
+    assert field in constraints["metric_coverage"]["dynamic_energy"]
+    assert field in constraints["physical_floor"]["missing"]
+    assert constraints["physical_floor"]["seconds"] > 0
+    # The preset charges its idle, so the console names the missing inputs of the whole step energy.
+    energy = next(line for line in console.splitlines() if line.strip().startswith("Missing energy inputs:"))
+    assert energy.split(":", 1)[1].strip().split(", ") == constraints["metric_coverage"]["step_energy"]
+    assert field in constraints["metric_coverage"]["step_energy"]
+    floor = next(line for line in console.splitlines() if line.strip().startswith("Physical floor lacks:"))
+    assert floor.split(":", 1)[1].strip().split(", ") == constraints["physical_floor"]["missing"]
+
+
+def test_floor_writes_do_not_visit_a_read_only_staging_tier():
+    from noblewoods.physical_floor import transfer_memory_floor
+    from noblewoods.run import load_hw
+
+    hw = load_hw("amd_mi300x")
+    reads = transfer_memory_floor(hw, {"hbm3": {"a": Traffic(read_bytes=4096)}})
+    writes = transfer_memory_floor(hw, {"hbm3": {"a": Traffic(write_bytes=4096)}})
+    assert reads["memory:infinity_cache:write"]["required_work"] == 4096
+    assert reads["memory:infinity_cache:read"]["required_work"] == 4096
+    assert not any(key.startswith("memory:infinity_cache") for key in writes)
+    assert writes["memory:l2:write"]["required_work"] == writes["memory:l2:read"]["required_work"] == 4096
+
+
+def test_equal_time_floor_resources_name_payload_ports_before_commands():
+    from noblewoods.physical_floor import summarize
+
+    def row(resource, direction, seconds, **extra):
+        return {"resource": resource, "direction": direction, "seconds": seconds, **extra}
+
+    rows = {
+        "link:ca:write": row("link:ca", "write", 2.0, carries="commands"),
+        "link:dq:shared": row("link:dq", "shared", 2.0),
+        "link:noc:read": row("link:noc", "read", 1.0),
+    }
+    for order in (rows, dict(reversed(rows.items()))):
+        floor = summarize(order, scope="test")
+        assert floor["limiting_resource"] == "link:dq:shared"
+        assert floor["tied_resources"] == ["link:ca:write"]
+    # Payload ports keep the route order: the memory array the route adds first leads.
+    floor = summarize({"memory:hbm:read": row("memory:hbm", "read", 2.0), **rows}, scope="test")
+    assert floor["limiting_resource"] == "memory:hbm:read"
+    assert floor["tied_resources"] == ["link:dq:shared", "link:ca:write"]
+    # The shared and read limits of one port are a single binding.
+    port = summarize({**rows, "link:dq:read": row("link:dq", "read", 2.0)}, scope="test")
+    assert (port["limiting_resource"], port["tied_resources"]) == ("link:dq:shared", ["link:ca:write"])
+    alone = summarize({"link:noc:read": rows["link:noc:read"]}, scope="test")
+    assert alone["limiting_resource"] == "link:noc:read" and "tied_resources" not in alone
+
+
+def test_floor_reports_an_unstated_request_packet_on_an_untimed_route():
+    from noblewoods.physical_floor import summarize, transfer_memory_floor
+    from noblewoods.run import load_hw
+
+    import dataclasses
+
+    field = "memory.infinity_cache.controller_pipeline.request_bytes"
+    hw = load_hw("amd_mi300x")
+    level = next(level for level in hw.memory if level.name == "infinity_cache")
+    controller = {key: value for key, value in level.controller_pipeline.items() if key != "request_bytes"}
+    hw = dataclasses.replace(hw, memory=[dataclasses.replace(item, controller_pipeline=controller)
+                                         if item.name == "infinity_cache" else item for item in hw.memory])
+    reads = transfer_memory_floor(hw, {"infinity_cache": {"a": Traffic(read_bytes=4096)}})
+    # No request work is counted toward the IOD, and the data direction names the open packet.
+    assert "link:iod_xcd:write" not in reads
+    assert field in reads["link:iod_xcd:read"]["missing"]
+    assert field in reads["memory:infinity_cache:read"]["missing"]
+    assert summarize(reads, scope="test")["missing"] == [field]
+    writes = transfer_memory_floor(hw, {"infinity_cache": {"a": Traffic(write_bytes=4096)}})
+    assert "missing" not in summarize(writes, scope="test")
+    stated = load_hw("amd_mi300x", overrides={"memory.infinity_cache.controller_pipeline": {"request_bytes": 64,
+                                                                                          "source": "test"}})
+    closed = transfer_memory_floor(stated, {"infinity_cache": {"a": Traffic(read_bytes=4096)}})
+    assert closed["link:iod_xcd:write"]["required_work"] == pytest.approx(4096 / 64 * 64, rel=1e-12)
+    assert "missing" not in summarize(closed, scope="test")
+
+
+@pytest.mark.parametrize("preset,link", [("intel_gaudi3", "engine_fabric"), ("nvidia_b200", "l2_crossbar")])
+def test_floor_charges_the_estimated_engine_fabric_rate(preset, link):
+    from noblewoods.physical_floor import summarize, transfer_memory_floor
+    from noblewoods.run import load_hw
+
+    hw = load_hw(preset)
+    rate = hw.link(link).bandwidth_bytes_per_s
+    for direction in ("read", "write"):
+        rows = transfer_memory_floor(hw, {"hbm": {"a": Traffic(**{f"{direction}_bytes": 4096})}})
+        row = rows[f"link:{link}:{direction}"]
+        # The fabric carries the payload at its estimated rate: its work and its time are counted.
+        assert row["required_work"] == 4096 and row["seconds"] == pytest.approx(4096 / rate, rel=1e-12)
+        assert f"links.{link}.bandwidth" not in row.get("missing", ())
+        assert f"links.{link}.bandwidth" not in summarize(rows, scope="test").get("missing", ())

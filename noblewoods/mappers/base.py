@@ -554,7 +554,7 @@ def gather_memory_completion(hw, level, row_bytes, missing):
     burst_bytes = standard_device_burst_bytes(technology) if technology != "hbm" else None
     row_payload = math.ceil(row_bytes / burst_bytes) * burst_bytes if burst_bytes else row_bytes
     staging = {name: installed_level_bandwidth(hw, level_by_name(hw, name))
-               for name in level.staged_through or ()}
+               for name in level.stages("read")}
     for name, rate in staging.items():
         stage_path = f"memory.{name}.bandwidth_bytes_per_s"
         if rate is None and stage_path in active and paths <= disclosed.keys():
@@ -953,29 +953,33 @@ def serial_sector_bytes(hw, level, hop, useful):
     return useful
 
 
+def hop_payload(hw, level, hop, useful, access):
+    """Bytes one access carries on a data hop: its sector-rounded payload, plus one header per
+    packet in each direction on a framed hop."""
+    from noblewoods.dram_timing import framed_bytes
+
+    return framed_bytes(hw.link(hop), serial_sector_bytes(hw, level, hop, useful), access)
+
+
 def serial_link_traffic(hw, level, traffic):
     """Per-link payload and request traffic in each physical direction."""
-    from noblewoods.dram_timing import (
-        is_dram_attachment, memory_access_directions, request_transfer_bytes, request_transfer_links,
-    )
+    from noblewoods.dram_timing import is_dram_attachment, memory_access_directions, request_link_bytes, request_route_links
 
     links = link_path(level)
-    requests = request_transfer_links(level)
-    if links or requests:
+    if links or request_route_links(level, hw.links):
         accesses = serial_payload(hw, traffic)
         directions = memory_access_directions(level, accesses)
         for index, name in enumerate(links):
-            selected = (dq if is_dram_attachment(level, index) else serial_sector_bytes(hw, level, name, useful)
-                        for useful, dq in directions)
+            selected = (dq if is_dram_attachment(level, index) else hop_payload(hw, level, name, useful, access)
+                        for access, (useful, dq) in zip(accesses, directions))
             counts = LevelTraffic()
             for part in selected:
                 counts.read_bytes += part.read_bytes
                 counts.write_bytes += part.write_bytes
             if counts.bytes:
                 yield name, counts
-        if requests and (command := request_transfer_bytes(level, accesses, directions)):
-            for name in requests:
-                yield name, LevelTraffic(write_bytes=command)
+        for name, command in request_link_bytes(level, accesses, directions, hw.links):
+            yield name, LevelTraffic(write_bytes=command)
 
 
 _transfer_rates = ContextVar("transfer_rates", default=None)

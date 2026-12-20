@@ -108,20 +108,21 @@ from noblewoods.hardware_coverage import (
     board_cap_basis_line, has_component_leakage, power_coverage_lines, reserves_scratch, unchecked_board_cap,
 )
 from noblewoods.mapped_timing import DependencyPhase, boundary_timing, compile_boundaries
-from noblewoods.memory_completion import MemoryPath, completion, memory_paths
+from noblewoods.memory_completion import MemoryPath, completion, completion_sides, memory_paths, record_sides
 from noblewoods.memory_pricing import memory_pricing_scope, prepare_compiled_routes
 from noblewoods.analytical_attention import TilePhase, query_tile, tile_phase, tile_timing
 from noblewoods.dram_energy import partial_refresh_w
 from noblewoods.dram_timing import (
     DirectionBytes, addressed_pages, controller_energy_pj, gather_extent, gather_read_allocations,
     independent_wire_bytes, is_dram_attachment, logical_access_bytes, memory_access_directions,
-    request_transfer_bytes, request_transfer_links, stream_activation_count,
+    packet_header_bytes, request_packet_energy_gaps, request_packet_gaps, request_link_bytes, request_route_links,
+    stream_activation_count,
 )
 from noblewoods.mappers.base import (TilePlan, WorkspaceBudget, computed_fraction, indexed_read_issue_seconds,
                                     indexed_read_transactions, issue_rate, selected_mapper_name,
                                     shared_region_wave_sum, wave_peak_sum, weight_load_writes)
 from noblewoods.mappers.native_plan_cache import native_plans
-from noblewoods.mappers.base import serial_link_traffic, serial_sector_bytes, staged_sector_bytes, transfer_pricing_scope
+from noblewoods.mappers.base import hop_payload, serial_link_traffic, staged_sector_bytes, transfer_pricing_scope
 from noblewoods.mappers.base import access_efficiency as _access_eff  # noqa: E402
 from noblewoods.mappers import (MATRIX_KINDS, VECTOR_KINDS, CapacityError, EvaluationError, LevelTraffic, Mapper,
                                 FLOPS_PER_ELEMENT_OP, class_value, link_path, vector_energy_j,
@@ -196,7 +197,25 @@ def _concurrent(hw: HardwareSpec, a: str, b: str) -> bool:
     return bool((ua and b in ua.concurrent_with) or (ub and a in ub.concurrent_with))
 
 
+def _directional_casts(op: Op, unit: ComputeUnit) -> Optional[Dict[str, float]]:
+    """Measured cast opcodes per conversion on a class-rate bank without a generic convert rate.
+
+    The complete recipe, including the FP32 multiply of a scaled conversion, must be
+    characterized on the bank. Otherwise the bank has no directional lowering.
+    """
+    from noblewoods.vector import directional_cast_work, has_directional_cast_rates
+
+    if (issue_rate(unit, "convert", op.compute_fmt) or 0) > 0 or not has_directional_cast_rates(unit):
+        return None
+    recipe = directional_cast_work(op, unit)
+    if all((issue_rate(unit, opcode, op.compute_fmt) or 0) > 0 for opcode in recipe):
+        return recipe
+    return None
+
+
 def _vector_class_mix(op: Op, unit: ComputeUnit, kind: str) -> Dict[str, float]:
+    if kind == "convert" and not unit.vector_instructions and (casts := _directional_casts(op, unit)):
+        return casts
     if kind != "convert" or not has_scaled_cast(op):
         return {kind: 1.0}
     from noblewoods.vector import instructions
@@ -901,7 +920,8 @@ def _buffer_reservations(hw: HardwareSpec, wl: Workload, groups: Mapping[str, Se
 
 def with_staging(hw: HardwareSpec, acc: Mapping[str, Mapping[str, LevelTraffic]]) -> Dict[str, Dict[str, LevelTraffic]]:
     """Add the traffic of every staging level (MemoryLevel.staged_through): data read from a far
-    level is written into each staging level and read from it (and the reverse for writes)."""
+    level is written into each staging level and read from it (and the reverse for writes). A
+    staging level carries only the directions MemoryLevel.staging_directions passes through it."""
     out: Dict[str, Dict[str, LevelTraffic]] = {l: {t: dataclasses.replace(tr) for t, tr in per.items()}
                                               for l, per in acc.items()}
     for lname, per in acc.items():
@@ -911,13 +931,16 @@ def with_staging(hw: HardwareSpec, acc: Mapping[str, Mapping[str, LevelTraffic]]
             for t, tr in per.items():
                 if tr.bytes <= 0:
                     continue
+                passed = staged_sector_bytes(hw, home, stage, logical_access_bytes(home, tr))
+                payload = home.staged_payload(st, passed.read_bytes, passed.write_bytes)
+                if payload <= 0:
+                    continue
                 label = f"{t}@{lname}"
                 tier = out.setdefault(st, {})
                 source = (t, lname)
                 while label in tier and tier[label].staging_source != source:
                     label += "@"
                 slot = tier.setdefault(label, LevelTraffic(staged=True, staging_source=source))
-                payload = staged_sector_bytes(hw, home, stage, logical_access_bytes(home, tr)).bytes
                 slot.read_bytes += payload
                 slot.write_bytes += payload
     return out
@@ -3823,16 +3846,17 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
             per_bank_rate = hw.link(name).bandwidth_bytes_per_s / controller_banks
             payload_tiers = {level.name for level in hw.memory if name in link_path(level)}
             request_tiers = {level.name: level for level in hw.memory
-                             if name in request_transfer_links(level)}
+                             if name in request_route_links(level, hw.links)}
 
             def bank_link_bytes(tier, traffic):
-                payload = traffic.bytes if tier in payload_tiers else float()
+                payload = (traffic.bytes + sum(packet_header_bytes(hw.link(name), traffic))
+                           if tier in payload_tiers else float())
                 level = request_tiers.get(tier)
                 if level is None:
                     return payload
                 accesses = (traffic,)
-                command = request_transfer_bytes(level, accesses, memory_access_directions(level, accesses))
-                return payload + command * request_transfer_links(level).count(name)
+                return payload + sum(command for link, command in request_link_bytes(
+                    level, accesses, memory_access_directions(level, accesses), hw.links) if link == name)
 
             payloads = tuple(tuple(
                 ({(tier, tensor): bank_link_bytes(tier, traffic) for tier, tensors in accesses.items()
@@ -3909,8 +3933,8 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                (k.fused, tuple(budgets.items()) if budgets is not None else None,
                 tuple((name, act_given.get(name, act_given.get(shard_banks.get(name, name))))
                       for name in names) if budgets is not None and act_given else None) if can_plan else None,
-               tuple((a.tensor.cls, a.tensor.fmt, a.tensor.bytes, a.tensor.transient, a.read_bytes, a.write_bytes,
-                      a.operand_bytes, hl[a.tensor.name].name) for a in op.accesses))
+               tuple((a.tensor.cls, a.tensor.fmt, a.tensor.bytes, a.tensor.transient, a.tensor.address_index,
+                      a.read_bytes, a.write_bytes, a.operand_bytes, hl[a.tensor.name].name) for a in op.accesses))
         # The local winner depends on the current cache history and addressed
         # physical path. Equal shapes and tier names do not guarantee equal prices.
         cacheable = _mapping_selection is None and (
@@ -4217,7 +4241,9 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
 
     vec_units = [u for u in hw.compute if u.kind in VECTOR_KINDS]
 
-    def route_classes(op_eff: Op, unit: ComputeUnit) -> List[Tuple[ComputeUnit, Op]]:
+    def route_classes(
+        op_eff: Op, unit: ComputeUnit, conversion_source: Optional[Op] = None,
+    ) -> List[Tuple[ComputeUnit, Op]]:
         """Split a vector op's element-op classes over the units that list them (an exp on an SFU
         unit, the rest on the vector unit). Classes the chosen unit lists stay on it."""
         scaled_cast = has_scaled_cast(op_eff)
@@ -4234,8 +4260,25 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
         ]
         available = [u for u in [unit, *eligible] if _unit_accepts(u, op_eff)
                      and (not op_eff.vector_dependency or not u.direct_rate)]
-        cast_classes = _vector_class_mix(op_eff, unit, "convert") if scaled_cast else {}
-        counts = _vector_class_work(op_eff, unit)
+        # A joined mapper already accounted for its traffic. Retain the original
+        # operands only as format evidence for a directional bank.
+        cast_op = op_eff
+        if conversion_source is not None and not op_eff.accesses and not op_eff.vector_conversions:
+            cast_op = dataclasses.replace(op_eff, accesses=conversion_source.accesses)
+        # A scaled conversion, or a directional cast recipe, runs complete on one clocked bank.
+        directional = op_eff.vector_ops.get("convert", 0) and _directional_casts(cast_op, unit)
+        cast_classes = _vector_class_mix(cast_op, unit, "convert") if scaled_cast or directional else {}
+        counts = _vector_class_work(cast_op, unit)
+        if counts.get("convert", 0) and not scaled_cast:
+            # Another bank may issue the casts through its measured directional opcodes.
+            for candidate in available:
+                if (issue_rate(candidate, "convert", op_eff.compute_fmt) or 0) > 0:
+                    break
+                recipe = _directional_casts(cast_op, candidate)
+                if recipe:
+                    conversions = counts.pop("convert")
+                    parts[candidate.name] = {opcode: conversions * amount for opcode, amount in recipe.items()}
+                    break
         for c, n_ in counts.items():
             target = next((u for u in available if (c not in cast_classes or u.name == unit.name)
                            and (issue_rate(u, c, op_eff.compute_fmt) or 0) > 0), None)
@@ -4248,14 +4291,16 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                 raise EvaluationError(
                     f"op {op_eff.name!r} needs {c!r} element-ops but no vector unit on {hw.name!r} states a positive "
                     f"vector_rates[{c!r}] (or [{c}:{op_eff.compute_fmt}])")
-            parts.setdefault(target.name, {})[c] = n_
+            work = parts.setdefault(target.name, {})
+            work[c] = work.get(c, 0) + n_
         out_ = []
         if not parts:
             return [(unit, op_eff)]
         traffic_owner = unit.name if unit.name in parts else next(iter(parts))
+        total_issued = sum(sum(work.values()) for work in parts.values())
         for uname, vops in parts.items():
             u = hw.unit(uname)
-            share = sum(vops.values()) / max(sum(counts.values()), 1e-300)
+            share = sum(vops.values()) / max(total_issued, 1e-300)
             sub = dataclasses.replace(op_eff, vector_ops=vops, flops=op_eff.flops * share,
                                       accesses=op_eff.accesses if uname == traffic_owner else (),
                                       vector_accesses=(), vector_schedule=None)
@@ -4369,13 +4414,13 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
             kernel.compute_handoffs[pair] = kernel.compute_handoffs.get(pair, 0) + words
         return unit, add
 
-    def mapped_vector_op(op, member):
+    def mapped_vector_op(op, member, unit):
+        from noblewoods.vector import conversion_mix
+
         conversions = op.vector_conversions
         issued = op.vector_ops if member.issued_vector_ops is None else member.issued_vector_ops
-        if any(u.vector_instructions for u in vec_units) and not conversions and (
-                "convert" in issued or "convert" in op.vector_dependency):
-            from noblewoods.vector import conversion_mix
-
+        if (unit.vector_instructions and not conversions
+                and ("convert" in issued or "convert" in op.vector_dependency)):
             conversions = conversion_mix(op)
         bound = dataclasses.replace(op, accesses=(), compute_fmt=member.compute_fmt or op.compute_fmt,
                                     vector_conversions=conversions, vector_accesses=(), vector_schedule=None)
@@ -4434,9 +4479,9 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
     def joined_vector_failure(group, ops, units, matrix):
         for op, unit, member in zip(ops, units, group.members):
             if unit.kind in VECTOR_KINDS:
-                _, modeled = mapped_vector_op(op, member)
                 try:
-                    routed = route_classes(modeled, unit)
+                    _, modeled = mapped_vector_op(op, member, unit)
+                    routed = route_classes(modeled, unit, op)
                 except EvaluationError as error:
                     return str(error)
                 for target, _ in routed:
@@ -4520,8 +4565,8 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
             if not joint_cache and not trial.ordered_memory and not trial.wafer_backing_reads:
                 price_accesses(trial, acc, timed=False, record=False)
             if unit.kind in VECTOR_KINDS:
-                _, modeled = mapped_vector_op(op, member)
-                for target, sub in route_classes(modeled, unit):
+                _, modeled = mapped_vector_op(op, member, unit)
+                for target, sub in route_classes(modeled, unit, op):
                     for pair, words in vector_handoffs(hw, unit.name, target.name, sub,
                                                        flows=trial.direct_clock_flows).items():
                         trial.compute_handoffs[pair] = trial.compute_handoffs.get(pair, 0) + words
@@ -4657,19 +4702,24 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                 directions = {name: part for name, part in directions.items() if not per_t[name].staged}
             if not directions:
                 continue
-            if request_links := request_transfer_links(lvl):
-                command_bytes = request_transfer_bytes(lvl, (per_t[name] for name in directions), directions.values())
-                for ln in request_links:
-                    if ln in hw.meta.get("floorplan_branches", {}) or not command_bytes:
-                        continue
-                    link = hw.link(ln)
-                    if link.energy_pj_per_bit is None:
-                        if record:
-                            k.missing_energy.add(f"links.{ln}.energy_pj_per_bit")
-                        continue
-                    component = f"link:{ln}"
-                    energy = command_bytes * BITS_PER_BYTE * link.energy_pj_per_bit * PJ
-                    k.energy[component] = k.energy.get(component, 0.0) + energy
+            # An unstated request packet on a hop with bit energy leaves the request energy open. Staging
+            # copies carry no request, as in request_link_bytes.
+            if record:
+                k.missing_energy.update(request_packet_energy_gaps(
+                    hw, lvl, *(sum(getattr(per_t[name], key) for name in directions if not per_t[name].staged)
+                               for key in ("read_bytes", "write_bytes"))))
+            for ln, command_bytes in request_link_bytes(lvl, (per_t[name] for name in directions), directions.values(),
+                                                        hw.links):
+                if ln in hw.meta.get("floorplan_branches", {}):
+                    continue
+                link = hw.link(ln)
+                if link.energy_pj_per_bit is None:
+                    if record:
+                        k.missing_energy.add(f"links.{ln}.energy_pj_per_bit")
+                    continue
+                component = f"link:{ln}"
+                energy = command_bytes * BITS_PER_BYTE * link.energy_pj_per_bit * PJ
+                k.energy[component] = k.energy.get(component, 0.0) + energy
             for pos, ln in enumerate(link_path(lvl)):
                 if ln in hw.meta.get("floorplan_branches", {}):
                     continue
@@ -4688,7 +4738,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                 for tname, (useful, dq) in directions.items():
                     alpha = act_given.get(tname, act_given.get(shard_banks.get(tname, tname),
                                                               act_given.get(f"cls:{tensor_cls.get(tname)}")))
-                    payload = serial_sector_bytes(hw, lvl, ln, useful)
+                    payload = hop_payload(hw, lvl, ln, useful, per_t[tname])
                     m_w = (_miller_for(lk, miller_given.get(tname, miller_given.get(
                         shard_banks.get(tname, tname), miller_given.get(f"cls:{tensor_cls.get(tname)}"))))
                            if miller_given and not fixed_dq else None)
@@ -5196,14 +5246,19 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
 
                     seconds = dependency_cycles(op_eff, unit, chain) / (unit.freq_ghz * HZ_PER_GHZ)
                 else:
+                    from noblewoods.vector import is_directional_cast
+
                     if any(u.direct_rate for u, _ in routes):
                         raise EvaluationError(f"operation {op.name!r}: dependent issue latency needs a clocked compute unit")
                     period = {cls: 1 / (u.freq_ghz * HZ_PER_GHZ) for u, sub in routes for cls in sub.vector_ops}
-                    if use_vector_backend:
-                        seconds = sum(math.ceil(count) * period[issued]
-                                      for cls in chain for issued, count in _vector_class_mix(op_eff, unit, cls).items())
-                    else:
-                        seconds = sum(period[cls] for cls in chain)
+                    issued_chain = [(issued, count) for cls in chain
+                                    for issued, count in _vector_class_mix(op_eff, unit, cls).items()]
+                    # A directional cast states its issue interval, not its result latency.
+                    if any(is_directional_cast(issued) or (issued == "convert" and issued not in period)
+                           for issued, _ in issued_chain):
+                        raise EvaluationError(f"operation {op.name!r}: dependent conversion requires characterized "
+                                              "result latency on the selected vector unit")
+                    seconds = sum(math.ceil(count) * period[issued] for issued, count in issued_chain)
                 k.vector_dependency_s = max(k.vector_dependency_s, seconds)
             if indexed_read:
                 if constraint and constraint.native:
@@ -5299,15 +5354,17 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                 if mapped_member is None and vector_plan is None and getattr(mp, "name", None) == "accelforge":
                     backend = "analytical fallback" if vec_be.name == "roofline" else f"{vec_be.name} fallback"
                     k.vector_mapping_fallbacks[op.name] = f"{backend} ({reason})"
+                conversion_source = None
                 if mapped_member is not None:
                     # The joint plan supplies scratch traffic. Route and price
                     # the typed reduction's element operations as usual.
                     acc = mapped_member.accesses
-                    bound_op, op_eff = mapped_vector_op(op_eff, mapped_member)
+                    conversion_source = op_eff
+                    bound_op, op_eff = mapped_vector_op(op_eff, mapped_member, unit)
                 if (floor_stage is not None and not retained_floor) or _mapping_selection is not None:
-                    floor_routes.extend((u, sub) for u, sub in route_classes(bound_op, unit)
+                    floor_routes.extend((u, sub) for u, sub in route_classes(bound_op, unit, conversion_source)
                                         if _unit_accepts(u, sub))
-                routes = route_classes(op_eff, unit)
+                routes = route_classes(op_eff, unit, conversion_source)
                 if mapped_member is None and len(routes) > 1 and op_eff.accesses and not hw.meta.get("_clock_domains"):
                     k.notes.append("Split operation classes share one declared operand stream. "
                                    "Inter-unit operand delivery is outside this service estimate.")
@@ -5838,7 +5895,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
         error = MemoryCharacterizationError(
             "Memory service or residency requires " + ", ".join(sorted(missing)),
             memory_completion={"status": "incomplete", "added_kernel_s": None,
-                               "missing": sorted(missing),
+                               "missing": sorted(missing), **completion_sides(missing, (), (), ()),
                                "unpublished": {path: rows[path] for path in sorted(missing)}},
         )
         error.gathers = [{"operation": wl.ops[i].name, "reason": str(item), **item.memory_completion}
@@ -7626,10 +7683,8 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
             "report_j_per_rank": chip_e, "report_j_installed": installed_j,
         }
     sys_e = chip_e * n_chips + installed_idle_j
-    if missing_energy and metric_coverage:
-        warnings.append("energy unavailable: missing " + ", ".join(metric_coverage["dynamic_energy"]))
-    elif missing_energy:
-        warnings.append("no energy given for: " + ", ".join(sorted(missing_energy)) + " (counted as 0 J)")
+    if (energy_warning := missing_energy_warning(missing_energy, metric_coverage)) is not None:
+        warnings.append(energy_warning)
     if unstated_overlap:
         warnings.append(f"fusion.overlap not stated for {', '.join(sorted(unstated_overlap))} on {hw.name!r}: those "
                         f"kernels used the evaluator's overlap option ({overlap}); state the rule in the YAML")
@@ -7648,10 +7703,14 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
     if (f, k_caps) == nominal_clocks:
         record_nominal_terms([k.name for k in kernels], all_terms)
     busy: Dict[str, float] = {}
-    from noblewoods.memory_completion import link_timing_estimates
+    from noblewoods.memory_completion import fabric_link_circuits, link_stage_gaps
 
-    completion_missing: set[str] = set()
-    completion_estimated: set[str] = set()
+    # Local memory paths and collective link stages are reported apart, so an open or estimated stage names
+    # the side of the step it times.
+    local_missing: set[str] = set()
+    local_estimated: set[str] = set()
+    collective_missing: set[str] = set()
+    collective_estimated: set[str] = set()
     for ki, (k, t, terms, b, s) in enumerate(zip(kernels, durs, all_terms, bounds, starts)):
         fk = k_factor(ki, f)
         first = wl.ops[k.ops[0]]
@@ -7685,39 +7744,55 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
         captured = base_ops[ki] if base_ops else None
         floor_detail = (floor_stage.kernel(wl.ops[i].name for i in k.ops) if floor_stage
                         else captured.physical_floor if captured else None)
-        memory_detail = captured.memory_completion if captured else None
-        if memory_detail:
-            completion_missing.update(memory_detail["missing"])
-            if include_latency:
-                completion_estimated.update(memory_detail.get("estimated", ()))
-        if k.rank_execution is not None:
-            completion_missing.update(name for _, paths, _, _, _ in k.rank_copy_service
-                                      for path in paths for name in path.missing)
-            if include_latency:
-                completion_estimated.update(name for _, paths, _, _, _ in k.rank_copy_service
-                                            for path in paths for name in path.estimated)
         network_missing = set()
-        estimated = set()
+        network_estimated = set()
         if k.unpublished_collective_latency:
             network_missing.add(k.unpublished_collective_latency)
-            completion_missing.update(network_missing)
+            collective_missing.update(network_missing)
         if include_latency:
             for name in k.collective_by_link:
                 link = hw.links.get(name) or hw.links.get(f"fabric_{name}")
                 if link:
-                    network_missing.update(f"links.{link.name}.{stage}" for stage in link.timing_unknown)
-                    circuits = hw.meta.get("fabric", {}).get("link_circuits", {}).get(link.name)
-                    estimated.update(f"links.{link.name}.{stage}" for stage in link_timing_estimates(circuits))
-            completion_estimated.update(estimated)
+                    opened, charged = link_stage_gaps(link.name, link.timing_unknown,
+                                                      fabric_link_circuits(hw, link.name))
+                    network_missing.update(opened)
+                    network_estimated.update(charged)
             if wafer is not None and k.wafer_s:
-                network_missing.update(f"links.{wafer.name}.{stage}" for stage in wafer.link.timing_unknown)
+                opened, charged = link_stage_gaps(wafer.name, wafer.link.timing_unknown,
+                                                  fabric_link_circuits(hw, wafer.name))
+                network_missing.update(opened)
+                network_estimated.update(charged)
+            collective_estimated.update(network_estimated)
+        # Request hops are timed only with a stated request packet.
+        local_missing.update(gap for name, per_t in k.access.items() for gap in request_packet_gaps(
+            _level(hw, name), *(sum(getattr(traffic, key) for traffic in per_t.values() if not traffic.staged)
+                                for key in ("read_bytes", "write_bytes")), hw.links))
+        memory_detail = captured.memory_completion if captured else None
+        if memory_detail:
+            side_gaps = record_sides(memory_detail)
+            local_missing.update(side_gaps.local_missing)
+            collective_missing.update(side_gaps.collective_missing)
+            if include_latency:
+                local_estimated.update(side_gaps.local_estimated)
+                collective_estimated.update(side_gaps.collective_estimated)
+        if k.rank_execution is not None:
+            local_missing.update(name for _, paths, _, _, _ in k.rank_copy_service
+                                 for path in paths for name in path.missing)
+            if include_latency:
+                local_estimated.update(name for _, paths, _, _, _ in k.rank_copy_service
+                                       for path in paths for name in path.estimated)
         if not pricing_only and (k.memory_paths or network_missing) and not (range_metrics and not include_latency):
             phases = tuple(phase.memory_paths for phase in k.ordered_memory) or (k.memory_paths,)
             paths = [path for phase in phases for path in phase]
-            missing = {name for path in paths for name in path.missing} | network_missing
+            path_missing = {name for path in paths for name in path.missing}
+            path_estimated = set()
             if include_latency:
-                estimated.update(name for path in paths for name in path.estimated)
-            missing.update(unordered_completion_gaps(k, paths))
+                path_estimated.update(name for path in paths for name in path.estimated)
+            path_missing.update(unordered_completion_gaps(k, paths))
+            # Collective link stages and the wafer stitch time transfers between dies or ranks, so they form
+            # the collective side. The stitch-arrival offsets are the arrival times of mapped operands over the
+            # wafer link, the same transfer whose open link stages are listed above.
+            transfer_missing = set(network_missing)
             stitched_boundaries = bool(k.mapped_boundaries and k.wafer_phase_s)
             complete_stitch = stitched_boundaries and all(
                 index < len(k.mapped_boundaries)
@@ -7726,15 +7801,17 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                 for index in k.wafer_phase_s
             )
             if stitched_boundaries and not complete_stitch:
-                missing.add("mapped wafer operands: stitch-arrival offsets")
+                transfer_missing.add("mapped wafer operands: stitch-arrival offsets")
             for phase in k.attention_phases:
                 paths_in_tile = (*phase.reads, *phase.writes, *(path for _, path in phase.inputs))
-                missing.update(name for path in paths_in_tile for name in path.missing)
+                path_missing.update(name for path in paths_in_tile for name in path.missing)
                 if include_latency:
-                    estimated.update(name for path in paths_in_tile for name in path.estimated)
-            estimated.difference_update(missing)
-            completion_estimated.update(estimated)
-            completion_missing.update(missing)
+                    path_estimated.update(name for path in paths_in_tile for name in path.estimated)
+            missing = path_missing | transfer_missing
+            estimated = (path_estimated | network_estimated) - missing
+            local_missing.update(path_missing)
+            local_estimated.update(path_estimated)
+            collective_missing.update(transfer_missing)
             mapped_waves = []
             if k.mapped_boundaries and not range_metrics:
                 phase_floors = [_kernel_terms(hw, phase, fk, False, mem_be, clock_off)[0]
@@ -7769,6 +7846,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
             memory_detail = {"status": "incomplete" if missing else "complete",
                              "missing": sorted(missing), "paths": events,
                              **({"estimated": sorted(estimated)} if estimated else {}),
+                             **completion_sides(path_missing, path_estimated, transfer_missing, network_estimated),
                              "mapped_wave_boundaries": mapped_waves,
                              "unknown_network_stages": dict.fromkeys(sorted(network_missing)),
                              "added_kernel_s": terms.get("memory_completion", float())}
@@ -8082,6 +8160,13 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
         "kernel_fixed": "kernel_fixed" not in skip_terms,
         "stack": profile is not None,
     }
+    completion_missing = local_missing | collective_missing
+    completion_estimated = local_estimated | collective_estimated
+    completion_status = (("incomplete" if completion_missing else "complete")
+                         if include_latency or completion_missing & unpublished else "disabled")
+    sides = {} if completion_status == "disabled" else completion_sides(
+        local_missing, local_estimated if include_latency else (),
+        collective_missing, collective_estimated if include_latency else ())
     report = Report(
         model_status=model_status,
         _compact_memory_trace=not provenance and not range_metrics,
@@ -8118,11 +8203,11 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
         hardware_cache=cache_accounting.report() if cache_accounting else {},
         unpublished_inputs=hw.meta.get("unpublished_inputs", {}),
         _dynamic_energy_j=math.fsum(dyn_at(f, span).values()) if unpublished else None,
-        memory_completion={"status": ("incomplete" if completion_missing else "complete")
-                           if include_latency or completion_missing & unpublished else "disabled",
+        memory_completion={"status": completion_status,
                            "missing": sorted(completion_missing),
                            **({"estimated": sorted(completion_estimated - completion_missing)}
                               if include_latency and completion_estimated - completion_missing else {}),
+                           **sides,
                            **({"qualification": "unavailable", "unpublished": sorted(completion_missing & unpublished),
                                "timing_scope": "nominal timing at stated service ceilings"}
                               if completion_missing & unpublished else {}),
@@ -8234,12 +8319,23 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
         return report
     used_records = _records_used(hw, wl, report, kernels, needs_fraction=bool(needs_fraction),
                                  places_residual=bool(residual_static))
-    thermal_sensitivity = ({"_base_report": report, "_budget": getattr(generated_thermal, "budget", None)}
-                           if generated_thermal is not None else {})
+
+    def thermal_sensitivity():
+        """Replay options for one diagnostic, with its own assessment budget.
+
+        Perturbed replays never spend the budget of the assessment they describe: later solves of that
+        assessment, such as DRAM refresh-band repricing, see the same budget whether or not diagnostics run.
+        """
+        if generated_thermal is None:
+            return {}
+        from noblewoods.thermal import assessment_budget
+
+        return {"_base_report": report, "_budget": assessment_budget()}
+
     entries = stated_assumptions(hw, used_records)
     if entries and assumption_sensitivity:
         with isolate_mapped_reports():
-            sens = sensitivity(hw, source_workload, params=[e["path"] for e in entries], **thermal_sensitivity,
+            sens = sensitivity(hw, source_workload, params=[e["path"] for e in entries], **thermal_sensitivity(),
                                **dict(call_opts, provenance=False, assumption_sensitivity=False))
         for e in entries:
             r_ = sens.get(e["path"], {})
@@ -8266,7 +8362,7 @@ def _evaluate(hw: HardwareSpec, wl: Workload, *,
                                        _compute_defaults=False, _compute_assertions=False)
             with independent_evaluation(), isolate_mapped_reports():
                 changes = sensitivity(hw, source_workload, params=numeric_paths, rel=_DEFAULT_SENSITIVITY_REL,
-                                      **thermal_sensitivity, **sensitivity_options) if numeric_paths else {}
+                                      **thermal_sensitivity(), **sensitivity_options) if numeric_paths else {}
                 for path, entry in defaults.items():
                     if "alternatives" in entry:
                         trials = {}
@@ -8635,6 +8731,18 @@ def set_path(hw: HardwareSpec, path: str, value: Any) -> HardwareSpec:
 
 
 _HOST_SHARE_CACHE: Dict[Any, float] = {}
+
+
+def missing_energy_warning(missing_energy, metric_coverage):
+    """The report warning for operations without an energy input, or None when every operation has one.
+
+    Energy is unavailable only when the coverage records dynamic energy as missing; other recorded gaps (idle or
+    board power, power delivery) leave the step energy computed, so the unpriced operations count as 0 J."""
+    if not missing_energy:
+        return None
+    if missing := (metric_coverage or {}).get("dynamic_energy"):
+        return "energy unavailable: missing " + ", ".join(missing)
+    return "no energy given for: " + ", ".join(sorted(missing_energy)) + " (counted as 0 J)"
 
 
 def read_host_share(link: LinkModel) -> Optional[float]:

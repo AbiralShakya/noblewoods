@@ -30,6 +30,7 @@ compute:
     # Q[S1 p.8]: "The matrix execution module (MXM) provides four (4) independent 320×320 (Figure 7) planes of multiply-accumulate (MACC) units."
     # Q[S5 p.14 slide 14]: "The matrix unit (MXM) has 320 lanes x 320 features"
     shape: [320, 320]
+    leakage_w: 0.055867904
     # Q[S2 p.9]: "the compiler decomposes a matrix multiply into [1× K]×[K × 320] sub-operations, where K=[160,320] i.e. the vector lengths of the hardware for FP16 and int8 respectively. Additionally, a TSP can run two FP16 or four int8 sub-operations each cycle."
     # Q[S1 p.9]: "The MXM supports numerics for both 8-bit integer, and 16-bit floating point by using two 320×320 byte-planes in tandem for 16-bit floating point results."
     # DERIVED (dense MACs per cycle, chip; then / (4 planes x 320 x 320 PEs) for macs_per_pe_per_cycle):
@@ -42,6 +43,16 @@ compute:
     macs_per_pe_per_cycle: {int8: 1, fp16: 0.25}
     energy_pj_per_mac: {fp16: 2.93, int8: 0.733}
     evidence:
+      leakage_w:
+        kind: derived
+        source:
+          document: data/openroad/asap7_characterization.json
+          location: "formats.int8.arrays.4x4.vectorless_power_at_target.total.leakage_w, detailed-route INT8 4x4 systolic array, ASAP7 RVT TT, 0.70 V, 25 C"
+        inputs:
+          - "2.18234e-6 W leakage per routed 4x4 INT8 systolic array of 16 PEs"
+          - "Four MXM planes of 320 x 320 MACC units, Groq ISCA 2020 p.8, https://groq.humain.ai/wp-content/uploads/2020/06/ISCA-TSP.pdf#page=8"
+          - "(4 x 320 x 320 PEs / 16 PEs per array) x 2.18234e-6 W = 0.055867904 W"
+        scope: "Aggregate MXM leakage estimate from a routed INT8 systolic array in the ASAP7 predictive 7 nm library. The 14 nm GroqChip MXM differs in process, supply voltage, datapath and FP16 support."
       energy_pj_per_mac.fp16:
         kind: derived
         inputs: &mxm_envelope_inputs
@@ -90,6 +101,7 @@ compute:
     # Q[S1 p.8]: "Each superlane implements a 4x4 mesh of vector ALUs capable of doing ×16-SIMD computations — 16 vector ALUs per lane."
     # Q[S1 p.12]: "for a total of 5,120 vector ALUs on-chip, capable of 32-bit ﬁxed and ﬂoating point operations."
     count: 5120
+    leakage_w: 3.3604224
     # same core clock as the MXM:
     # Q[S1 p.1]: "for its 25×29 mm 14nm chip operating at a nominal clock frequency of 900 MHz."
     freq_ghz: 0.9
@@ -138,6 +150,16 @@ compute:
       rotate: 179
       rsqrt: 59.7
     evidence:
+      leakage_w:
+        kind: derived
+        source:
+          document: data/openroad/nangate45_fpnew_characterization.json
+          location: "Four-lane, two-divider FP32 CVFPU/Ara bank, Nangate45 TypTyp detailed route, idle leakage_w"
+        inputs:
+          - "0.00262533 W idle leakage per routed four-lane FP32 vector bank"
+          - "5,120 VXM ALUs, Groq ISCA 2020 p.12, https://groq.humain.ai/wp-content/uploads/2020/06/ISCA-TSP.pdf#page=12"
+          - "(5,120 ALUs / 4 lanes per bank) x 0.00262533 W = 3.3604224 W"
+        scope: "Aggregate VXM leakage estimate with one routed 45 nm open-library FP32 lane per GroqChip ALU. The 14 nm GroqChip ALUs differ in process, supply voltage and datapath."
       energy_pj_per_flop:
         kind: derived
         source:
@@ -205,6 +227,7 @@ memory:
     #   230.7e6 B, i.e. the same capacity in decimal MB; the paper's binary figure is used.
     # Q[S3 p.2]: "230 MB SRAM per chip"
     capacity: 220MiB
+    leakage_w: 0.547557998592
     # The level's bandwidth is the STREAM bandwidth, the only path between MEM and the functional units:
     # Q[S1 p.6]: "For the sake of exposition, assume a 1 GHz operating frequency of the core clock."
     # Q[S1 p.6]: "The stream registers provide a combined capacity of 20 TiB/s of read (operand) and write (result) bandwidth, as shown in Eq. 1."
@@ -229,6 +252,16 @@ memory:
     # Q[S7 p.114]: "Lowest SRAM power (0.3 pJ/bit for R/W)"
     energy_pj_per_bit: 0.3
     evidence:
+      leakage_w:
+        kind: derived
+        source:
+          document: https://www.sciencedirect.com/science/article/abs/pii/S2210537922000270
+          location: "Abstract, simulated 14 nm 7T FinFET SRAM cell leakage"
+        inputs:
+          - "296.7 pW leakage per simulated 14 nm 7T FinFET SRAM bit"
+          - "220 MiB on-chip MEM SRAM, Groq ISCA 2020 p.5, https://groq.humain.ai/wp-content/uploads/2020/06/ISCA-TSP.pdf#page=5"
+          - "220 MiB x 2^20 B/MiB x 8 bits/B x 296.7e-12 W/bit = 0.547557998592 W"
+        scope: "Chip-wide MEM SRAM leakage estimate from a published 14 nm FinFET cell simulation, bitcells only. Periphery, sense amplifiers and the GroqChip bank design are outside the estimate."
       write_latency_ns:
         kind: derived
         inputs:
@@ -280,8 +313,14 @@ package:
   source: "S1 p.1, p.4-5; S3 p.1; S4 p.1"
 
 thermal:
-  max_w_per_mm2: null
-  source: ""
+  # DERIVED: S3 p.2 processor TDP divided by S1 p.1 die area, 215 W / (25 mm × 29 mm).
+  max_w_per_mm2: 0.296551724137931
+  source: >-
+    Derived average die power-density budget for one GroqChip processor: the 215 W
+    processor TDP (S3 p.2) divided by the 725 mm² silicon die (25 mm × 29 mm, S1 p.1)
+    gives 0.296551724137931 W/mm².
+  assumptions:
+    max_w_per_mm2: "Estimate: the TDP spread over the whole die is the cooling budget; the installed cooling capacity and any hot-spot limit are not characterized. Replace with Groq's stated cooling limit when published."
 
 system:
   # Q[S2 p.3]: "The basic building block of the system packaging is a 4U chassis enclosure which houses eight TSPs"
@@ -387,18 +426,6 @@ meta:
     - {what: "per-unit energies, leakage, link energy", why: "not published by Groq"}
 
 unpublished:
-  memory.mem_sram.leakage_w:
-    source: "https://www.bittware.com/files/GroqCard%E2%84%A2-Accelerator-Product-Brief-v1.5-.pdf#page=2"
-    scope: "GroqChip on the PCIe GroqCard. Static power of the 220 MiB on-chip MEM SRAM. Groq publishes 375 W maximum, 275 W TDP and 240 W typical card power without idle or per-unit power."
-  compute.vxm.leakage_w:
-    source: "https://www.bittware.com/files/GroqCard%E2%84%A2-Accelerator-Product-Brief-v1.5-.pdf#page=2"
-    scope: "GroqChip on the PCIe GroqCard. Static power of the 5,120 VXM ALUs. Groq publishes 375 W maximum, 275 W TDP and 240 W typical card power without idle or per-unit power."
-  compute.mxm.leakage_w:
-    source: "https://www.bittware.com/files/GroqCard%E2%84%A2-Accelerator-Product-Brief-v1.5-.pdf#page=2"
-    scope: "GroqChip on the PCIe GroqCard. Static power of the four MXM planes. Groq publishes 375 W maximum, 275 W TDP and 240 W typical card power without idle or per-unit power."
   package.power_limit_w:
     source: "https://www.bittware.com/files/GroqCard%E2%84%A2-Accelerator-Product-Brief-v1.5-.pdf#page=2"
     scope: "Enforced board power cap for one PCIe GroqCard. The vendor specifies 375 W maximum board power, 275 W TDP and 240 W typical power. The power-control setpoint and enforcement behavior remain unspecified."
-  thermal.max_w_per_mm2:
-    source: "https://www.bittware.com/files/GroqCard%E2%84%A2-Accelerator-Product-Brief-v1.5-.pdf#page=2"
-    scope: "GroqChip on the PCIe GroqCard at the card's published operating conditions. The matching operating junction limit and thermal path to the installed cooling inlet remain unspecified."

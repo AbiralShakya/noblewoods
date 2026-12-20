@@ -62,6 +62,9 @@ import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass, field
+from functools import reduce
+from itertools import chain
+from operator import add
 from pathlib import Path
 from threading import Lock
 from time import monotonic
@@ -1691,7 +1694,9 @@ class SuperposedSteady:
         temps = temps.copy()
         for key, dw in delta.items():
             temps += dw * self.fields[key]
-        res = _steady_result(self.stack, power, temps.tolist(), dict(prov), None, False, True)
+        res = _steady_result(self.stack, power, temps.tolist(), dict(prov), None, False, False)
+        temps -= _ZERO_C_K
+        res["grid_c"] = temps.tolist()
         res["source"]["method"] = "superposition on an exact HotSpot anchor"
         res["source"]["superposition"] = {
             "anchor_power_w": dict(base), "field_probe_w": self.FIELD_PROBE_W,
@@ -1789,16 +1794,14 @@ def _summarize(stack: Stack, temps: List[List[List[float]]]) -> Dict[str, Any]:
     warnings: List[str] = []
     for li, l in enumerate(stack.layers):
         grid = temps[li]
-        best = (-math.inf, 0, 0)
-        tot = 0.0
-        for i, row in enumerate(grid):
-            for j, t in enumerate(row):
-                tot += t
-                if t > best[0]:
-                    best = (t, i, j)
-        tmax[l.name] = round(best[0] - _ZERO_C_K, 4)
+        cells = list(chain.from_iterable(grid))
+        # Keep the original row-major additions, including rounding after each addition.
+        tot = reduce(add, cells, 0.0)
+        peak = max(chain((-math.inf,), cells))
+        row, col = divmod(cells.index(peak), stack.grid_cols) if peak > -math.inf else (0, 0)
+        tmax[l.name] = round(peak - _ZERO_C_K, 4)
         tmean[l.name] = round(tot / (stack.grid_rows * stack.grid_cols) - _ZERO_C_K, 4)
-        hot[l.name] = {"x_mm": xs[best[2]] / _MM, "y_mm": ys[best[1]] / _MM, "t_c": best[0] - _ZERO_C_K}
+        hot[l.name] = {"x_mm": xs[col] / _MM, "y_mm": ys[row] / _MM, "t_c": peak - _ZERO_C_K}
         if l.group:
             gmax[l.group] = max(gmax.get(l.group, -math.inf), tmax[l.name])
         for r in l.regions:

@@ -5,6 +5,11 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 
 
+def is_estimate(entry):
+    """An evidence entry that states an engineering estimate rather than a vendor or measured value."""
+    return isinstance(entry, dict) and (entry.get("kind") == "default_assumption" or entry.get("estimate") is True)
+
+
 def field_evidence(record, name, source=None):
     aliases = {"capacity": "capacity_bytes", "bandwidth": "bandwidth_bytes_per_s",
                "link_bandwidth": "link_bandwidth_bytes_per_s"}

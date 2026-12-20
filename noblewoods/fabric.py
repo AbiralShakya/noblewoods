@@ -2003,7 +2003,7 @@ def _record_hbm3_input_gaps(hw):
         hw.meta.setdefault("unpublished_inputs", {}).update({
             field: {
                 "classification": "not specified by the standard",
-                "source": "JEDEC JESD238A (https://studylib.net/doc/28550091/jesd238a-hbm3)",
+                "source": "JEDEC JESD238A",
                 "scope": scope,
                 "status": "estimated" if field in estimated else "unavailable",
             }
@@ -2062,7 +2062,8 @@ def _compile_fabric(data, *, serving=False, assertions=None, characterization=No
                          "remove logic.exponential_issue")
     if "special_function_pipelines" in data["logic"]:
         raise ValueError("logic.special_function_pipelines was replaced by logic.vector_dividers")
-    matrix_inputs = ("matrix_rows", "matrix_columns", "matrix_energy", "matrix_clock", "matrix_tile_rows",
+    matrix_inputs = ("matrix_rows", "matrix_columns", "matrix_energy", "matrix_clock", "matrix_area",
+                     "matrix_tile_rows",
                      "matrix_tile_columns",
                      "matrix_tile_latency", "matrix_output_delay", "mac_pipeline_stages")
     vector_inputs = ("vector_lanes", "vector_dividers", "vector_pipeline_registers", "vector_arithmetic")
@@ -2583,6 +2584,23 @@ def _compile_fabric(data, *, serving=False, assertions=None, characterization=No
     _price_registered_delivery_clocks(hw)
     if hw.meta.get("controller_clock_power_w") or hw.meta.get("_clock_bridges"):
         _bandwidth_report(hw, topology, profile, classes)
+    between = meta["fabric"].get("link_circuits", {}).get("fabric_between", {})
+    optical = between.get("ethernet")
+    if isinstance(optical, dict) and optical.get("phy") == "40GBASE-LR4":
+        reasons = optical["unresolved_reasons"]
+        vendor_fields = {"energy_pj_per_bit", "leakage_w_per_lane"}
+        for field in ("actual_endpoint_latency_ns", "energy_pj_per_bit", "leakage_w_per_lane",
+                      "mac_client_dma_and_intake", "mac_client_framing_and_tail_completion"):
+            if field not in reasons:
+                continue
+            vendor = field in vendor_fields
+            hw.meta.setdefault("unpublished_inputs", {}).setdefault(f"links.fabric_between.{field}", {
+                "classification": "not published by the vendor" if vendor else "not specified by the standard",
+                "source": (optical.get("module_power_budget", {}).get("source", optical["source"])
+                           if vendor else optical["source"]),
+                "scope": reasons[field],
+                "status": "unavailable",
+            })
     for row in topology.values():
         row.pop("authored_rates", None)
     between = meta["fabric"].get("link_circuits", {}).get("fabric_between", {})

@@ -46,14 +46,19 @@ def _fullstack_reference(tmp_path, capsys, *, junction, qualified=False):
     assert status == 0, console.err
     assert not console.err
     graph = json.loads(output.read_text())
-    dispatch_models = [graph["fixed_operation_time"]["launch_dispatch"]]
+    dispatch_models = [(graph["fixed_operation_time"]["launch_dispatch"], None)]
     flit_links = []
+    consumers = set()
     while dispatch_models:
-        model = dispatch_models.pop()
-        dispatch_models.extend(model.get("call_models", ()))
+        model, consumer = dispatch_models.pop()
+        consumer = model.get("consumer", consumer)
+        dispatch_models.extend((call, consumer) for call in model.get("call_models", ()))
         if phy := model.get("sources", {}).get("flit_operating_point"):
             flit_links.append(phy)
-    assert flit_links
+            consumers.add((consumer["stage"], consumer["pool"]))
+    assert consumers == {("encode", "prompt"), ("emit", "generation")}
+    for stage, pool in consumers:
+        assert f"Dispatch consumer {stage} | pool {pool}" in console.out
     assert all(link["installed_bytes_per_s_per_direction"] == 128e9
                and link["tlp_region_bytes_per_s_per_direction"] == 118e9
                and link["flit_serialization_s"] == 2e-9 for link in flit_links)

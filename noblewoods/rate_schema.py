@@ -225,7 +225,8 @@ def _evidence(record, path, inherited):
             "published": ("source",), "asserted": ("reason",), "derived": ("source", "inputs"),
             "default_assumption": ("basis", "source_class"),
         }
-        optional = ("scope", "alternatives") if kind == "default_assumption" else ("scope",)
+        optional = (("scope", "alternatives") if kind == "default_assumption"
+                    else ("scope", "estimate") if kind == "derived" else ("scope",))
         if name == "random_access_efficiency":
             optional += ("row_bytes",)
         _shape(entry, location, ("kind", *required[kind]), optional)
@@ -233,6 +234,8 @@ def _evidence(record, path, inherited):
             _number(entry["row_bytes"], f"{location}.row_bytes", positive=True, integer=True)
         if "scope" in entry:
             text(entry["scope"], f"{location}.scope")
+        if "estimate" in entry and entry["estimate"] is not True:
+            raise ValueError(f"{location}.estimate: mark an engineering estimate with true or omit it")
         if kind == "default_assumption":
             text(entry["basis"], f"{location}.basis")
             if "alternatives" in entry:

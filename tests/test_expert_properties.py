@@ -82,6 +82,73 @@ def test_certificate_requires_complete_active_paths(config, tmp_path, capsys, re
             assert "min_stage_margin_c" not in graph
 
 
+@pytest.mark.parametrize("serving", (False, True))
+def test_expert_completion_reports_all_to_all_stages_on_the_collective_side(config, tmp_path, capsys, serving):
+    # Tokens routed to another rank cross the board link, whose endpoint timing is open. The local HBM path
+    # charges its host PHY and array budgets at labeled estimates.
+    config["workload"].update(precision=dict.fromkeys(("weights", "activations", "compute", "kv_cache"), "bf16"),
+                              build={"expert_routing": token_law((SAME_RANK[::-1], 1))})
+    config["options"]["include_latency"] = True
+    config["hardware"] = {"extends": "fabric_hbm", "system": {"between": {"attachment": "test_board_transport", "lane_gbps": 51}}}
+    if serving:
+        config = graph_config(config)
+        config["schedule"]["slo"] = {"ttft_s": 1, "tpot_s": 1}
+    else:
+        config["slo"] = {"ttft_s": 1}
+    report, console = design_cli(config, tmp_path, capsys)
+    record = (report["stages"][0]["constraints"] if serving else report["report"])["memory_completion"]
+    wire = "links.fabric_between.phy_and_protocol_endpoint"
+    charged = {"links.hbm_attachment.analog_phy_endpoint", "memory.hbm.device_array_timing"}
+    local, collective = record["local_memory"], record["collective"]
+    # The all-to-all link stage is collective and the rank reports' memory routes keep their own side.
+    assert collective["status"] == "incomplete" and wire in collective["missing"]
+    assert all(stage.startswith(("links.fabric_between.", "system.")) for stage in collective["missing"])
+    assert wire not in local["missing"]
+    assert charged <= set(local["estimated"])
+    assert not charged & set(collective.get("estimated", ()))
+    assert sorted({*local["missing"], *collective["missing"]}) == record["missing"]
+    assert sorted({*local.get("estimated", ()), *collective.get("estimated", ())}) == record["estimated"]
+    assert f"    Local memory completion {local['status']}\n" in console.out
+    assert "    Collective completion incomplete\n      Open stages: " + ", ".join(collective["missing"]) in console.out
+    assert "      Estimated stages: " + ", ".join(local["estimated"]) in console.out
+
+
+@pytest.mark.parametrize("serving", (False, True))
+def test_expert_completion_lists_all_to_all_link_estimates_on_the_collective_side(config, tmp_path, capsys, serving):
+    from noblewoods.memory_completion import fabric_link_circuits, link_timing_estimates
+
+    # The preset board link is 40GBASE-KR4. Its latency charges the MAC client and endpoint stages from labeled
+    # estimates and leaves no stage open, so routed tokens cross a link that is charged but not characterized.
+    config["workload"].update(precision=dict.fromkeys(("weights", "activations", "compute", "kv_cache"), "bf16"),
+                              build={"expert_routing": token_law((SAME_RANK[::-1], 1))})
+    config["options"]["include_latency"] = True
+    config["hardware"] = {"extends": "fabric_hbm"}
+    hw = load_hw("fabric_hbm")
+    assert hw.links["fabric_between"].timing_unknown == ()
+    wire = sorted(f"links.fabric_between.{stage}"
+                  for stage in link_timing_estimates(fabric_link_circuits(hw, "fabric_between")))
+    assert {"links.fabric_between.actual_endpoint_latency_ns", "links.fabric_between.mac_client_dma_and_intake",
+            "links.fabric_between.mac_client_framing_and_tail_completion"} == set(wire)
+    if serving:
+        config = graph_config(config)
+        config["schedule"]["slo"] = {"ttft_s": 1, "tpot_s": 1}
+    else:
+        config["slo"] = {"ttft_s": 1}
+    report, console = design_cli(config, tmp_path, capsys)
+    record = (report["stages"][0]["constraints"] if serving else report["report"])["memory_completion"]
+    local, collective = record["local_memory"], record["collective"]
+    assert set(wire) <= set(collective["estimated"]) and set(wire) <= set(record["estimated"])
+    assert not any(stage.startswith("links.fabric_between.")
+                   for stage in (*local["missing"], *local.get("estimated", ())))
+    assert all(stage.startswith(("links.fabric_between.", "system.")) for stage in
+               (*collective["missing"], *collective["estimated"]))
+    assert sorted({*local["missing"], *collective["missing"]}) == record["missing"]
+    assert sorted({*local.get("estimated", ()), *collective["estimated"]}) == record["estimated"]
+    assert (f"    Collective completion {collective['status']}\n"
+            + ("      Open stages: " + ", ".join(collective["missing"]) + "\n" if collective["missing"] else "")
+            + "      Estimated stages: " + ", ".join(collective["estimated"]) + "\n") in console.out
+
+
 @pytest.mark.usefixtures("characterized_test_fabric")
 @pytest.mark.parametrize("subset", tuple(combinations(range(4), 2)))
 @pytest.mark.parametrize("topology", ("ring", "switch", "mesh2d", "hierarchy"))

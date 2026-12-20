@@ -70,6 +70,21 @@ includes the producer's result egress when the compute datapath specifies it, al
 any installed crossing. For a timed DRAM tier the JSON also gives the DRAM model's own limit and its
 fraction of the rated pin bandwidth.
 
+A rate whose route lacks a stated input lists the field under the rate's `missing` and is marked with `‡`;
+such a rate is an upper bound. Two inputs are checked on every route
+(`dram_timing.request_packet_gaps` and `memory_table.unrated_route_links`):
+
+- the request packet size. Each hop of a non-empty `request_path` carries request packets, whose size comes
+  from `controller_pipeline.request_bytes`, from `host_request_bytes` on the host hops of a column-command
+  tier, or from the header of a framed host hop (a read request there is one header-only packet). Without
+  one, the hop's request bytes are unknown, not zero. Untimed requests and column-command host requests
+  precede reads only; timed host packets and device column commands precede every burst.
+- the hop rate. A payload hop, or on reads a request hop, that states no rate (an unpublished fabric) adds
+  no service time it should, and is named as `links.<name>.bandwidth`.
+
+Load-to-use, transfer time, the physical floor and energy name the same fields. Energy stays priced only
+when every hop the unstated packet crosses states a zero bit energy.
+
 Intuition first: if the table shows a tier delivering a few percent of its installed rate, the cells are not
 the problem; the named resource is. The reference tables state each such case in a sentence under the table.
 
@@ -88,6 +103,11 @@ $$
 - \(E_\text{controller}\) is `dram_timing.controller_energy_pj`: the routed controller slice's energy per burst.
 - \(E_\text{request}\) is the request packets on host-side request links: \(8 \cdot N \cdot r / g \cdot e_\ell\)
   for \(r\) request bytes per \(g\)-byte burst.
+- A link that states packet framing (`packet_header_bytes` \(h\), `max_packet_payload_bytes` \(p\)) carries one
+  header per packet. Each contiguous transfer of \(n\) bytes is \(\lceil n / p \rceil\) packets, so the link
+  carries \(n + h \lceil n / p \rceil\) bytes in the data direction. A read request on such a link is one
+  header-only packet per read response packet. Energy, link time and the physical floor count the same bytes,
+  and the header precedes the first payload word in load-to-use.
 - A derived link is priced as \(e_\ell = e_\text{fixed} + \alpha\, e_\text{switch}\) at its characterized
   activity \(\alpha\). A workload evaluation uses the workload's own toggle rate instead, so the table's
   link energy is the reference point, not the workload's charge.
@@ -97,7 +117,9 @@ $$
   \(E_\text{lookup} / (8 \cdot \text{line bytes})\), as `cache_traffic` charges it. Misses go to its next tier.
 
 Each component carries the resource it belongs to; the device term is dissipated in the memory cells and the
-controller term on the host die, so the table never charges memory power to the wrong die. A field the
+controller term on the host die, so the table never charges memory power to the wrong die. A component that an
+engineering estimate prices at zero (a link whose energy is assumed to sit inside a board-envelope or effective
+tier coefficient) stays listed with its label, so the total carries `†`; a zero from stated inputs is left out. A field the
 hardware does not state (most GPU rate presets give no energies) stays missing and is named; it is never
 filled in.
 

@@ -98,15 +98,16 @@ def streaming_bandwidth(hw: HardwareSpec, m: MemoryLevel, instances: int) -> Tup
 
 def bytes_by_level(op: Op, hw: HardwareSpec, home_levels: HomeLevels, staged: bool = True) -> Dict[str, float]:
     """Bytes each level carries: at the tensor's home level and (``staged``) every level it is
-    staged through on the way to compute (``MemoryLevel.staged_through``)."""
+    staged through on the way to compute (``MemoryLevel.staged_through``), in the directions
+    that pass each staging level (``MemoryLevel.staging_directions``)."""
     out: Dict[str, float] = {}
     for a in op.accesses:
         if a.tensor.name not in home_levels:
             raise KeyError(f"op {op.name!r}: tensor {a.tensor.name!r} has no home level")
         _, m = level(hw, home_levels[a.tensor.name])
-        b = a.read_bytes + a.write_bytes
-        for name in (m.name,) + (tuple(m.staged_through or ()) if staged else ()):
-            out[name] = out.get(name, 0.0) + b
+        out[m.name] = out.get(m.name, 0.0) + a.read_bytes + a.write_bytes
+        for name in (tuple(m.staged_through or ()) if staged else ()):
+            out[name] = out.get(name, 0.0) + m.staged_payload(name, a.read_bytes, a.write_bytes)
     return out
 
 

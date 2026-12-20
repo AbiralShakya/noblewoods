@@ -300,13 +300,16 @@ memory:
       response_cycles: 4
       source: "S1 Specifications, AI Clock, and S8 Clock Domains use the controller's NoC-side 1 GHz reference (https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/WormholeB0/DRAMTile/README.md). Arm AMBA AXI Protocol Specification, Timing, models one cycle per register stage (https://documentation-service.arm.com/static/68b03beb01ae952d9559f9eb#page=40). The derivations2318 pipeline_cycles scenario budgets four such stages per direction, giving (4 + 4) / 1 GHz = 8 ns of controller traversal."
     random_access_efficiency: null   # REQUIRED-UNKNOWN: not published
+    # S8 Bandwidth table for 12 DRAM channels and 12 carefully placed Tensix tiles on NoC #0.
     # Q[S8]: "|12, carefully chosen|DRAM to L1 (read)|Static (‡)|NoC #0|265.5 GB/s (92.2%)|"
     # Q[S8]: "in practice well-written software can expect to achieve approximately 92% of the theoretical maximum bandwidth"
-    # DERIVED: 265.5 / 288 = 0.922 (DRAM->L1 reads, 12 reader tiles placed to avoid NoC hop contention; S8 measures
-    #   writes at 261.3 GB/s = 0.907, and only 27-70% (reads) / 6-60% (writes) when the tiles are chosen at random,
-    #   because of the 32 GB/s per NoC hop limit:)
+    # DERIVED: 265.5 / 288 = 0.922 for reads and 261.3 / 288 = 0.907 for writes, with 12 tiles placed to avoid NoC hop
+    #   contention; S8 measures only 27-70% (reads) / 6-60% (writes) with randomly chosen tiles, because of the 32 GB/s
+    #   per NoC hop limit:
     # Q[S8]: "Each hop in the NoC (between a pair of adjacent routers or between an NIU and a router) can sustain 32 GB/s."
     stream_efficiency: 0.922
+    stream_efficiency_read: 0.922
+    stream_efficiency_write: 0.9072916666666667
     source: "S2, S8 (12 x 1 GiB GDDR6 channels, 24 GB/s each, 288 GB/s, measured DRAM<->L1 bandwidth), S1 (12 GT/s, 288 GB/s)"
     evidence:
       bandwidth_bytes_per_s:
@@ -316,17 +319,19 @@ memory:
           location: Wormhole n150 specifications, GDDR6 memory bandwidth
       indexed_read_issue_ns:
         kind: derived
-        source: https://studylib.net/doc/28509701/hbm3-jesd250d
+        source: https://www.jedec.org/standards-documents/docs/jesd250d
         inputs:
-          - "JESD250D Figure 81, p. 103, shows gapless column reads two CK apart."
+          - "JESD250D Figure 81 shows gapless column reads two CK apart."
           - "S8 Bandwidth: 24 GB/s per channel at 12 GT/s. Micron TN-ED-04 p. 3 and S8 yield one 32 B burst on a ×16 channel."
         formula: "32 B / 24 GB/s = 1.3333333333333333 ns"
         scope: "Gapless open-row column issue on one channel. Random row misses, contention and controller scheduling can increase the interval."
     assumptions:
-      latency_ns: "JESD250D Figure 81, p. 103 (https://studylib.net/doc/28509701/hbm3-jesd250d), illustrates RL = 10 CK and 16 data transfers per 2 CK. At the n150's 12 GT/s (S1 and S8), CK = 12 / 8 = 1.5 GHz, and 10 CK / 1.5 GHz = 6.667 ns. Open-row read command to first data for that illustrative mode, before controller, NoC and row activation."
-      write_latency_ns: "JESD250D Figure 66, p. 87 (https://studylib.net/doc/28509701/hbm3-jesd250d), illustrates WL = 2 CK. At the n150's 12 GT/s (S1 and S8), CK = 12 / 8 = 1.5 GHz, and 2 CK / 1.5 GHz = 1.333 ns. Open-row write command to first data for that illustrative mode, before controller, NoC and write recovery."
+      latency_ns: "JESD250D Figure 81 (read timing, https://www.jedec.org/standards-documents/docs/jesd250d), illustrates RL = 10 CK and 16 data transfers per 2 CK. At the n150's 12 GT/s (S1 and S8), CK = 12 / 8 = 1.5 GHz, and 10 CK / 1.5 GHz = 6.667 ns. Open-row read command to first data for that illustrative mode, before controller, NoC and row activation."
+      write_latency_ns: "JESD250D Figure 66 (write timing, https://www.jedec.org/standards-documents/docs/jesd250d), illustrates WL = 2 CK. At the n150's 12 GT/s (S1 and S8), CK = 12 / 8 = 1.5 GHz, and 2 CK / 1.5 GHz = 1.333 ns. Open-row write command to first data for that illustrative mode, before controller, NoC and write recovery."
       leakage_w: "Micron MT61K512M32KPA-16 data sheet, Table 6 p. 18 (https://pdf.elecfans.com/MICRON/MT61K512M32KPA-16%3AC%20TR.html): use the disabled DQ output leakage limit, 5 µA, at nominal 1.35 V. S8 gives 12 ×16 channels per ASIC, so 12 × 16 × 5e-6 A × 1.35 V = 0.001296 W. This proxy accounts for the static DQ contribution only."
       access_granularity_bytes: "S8 Architecture table and Bandwidth section describe the 16-bit GDDR6 channel (https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/WormholeB0/DRAMTile/README.md). Micron TN-ED-04 Rev. B p.3, Double Prefetch, gives a 16-transfer burst per channel (https://www.mouser.com/pdfDocs/tn-ed-04_gddr6_design_guide.pdf#page=3). A burst carries 16 transfers × 16 bits per transfer / 8 bits per byte = 32 B. Use the physical data burst as the minimum indexed transfer granule; the controller can transfer more."
+      stream_efficiency_read: "S8 Bandwidth, raw lines 108, 112 and 145 (https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/WormholeB0/DRAMTile/README.md). The published rounded ratio is 92.2% for 265.5 GB/s out of 288 GB/s, using a 1 MiB read per tile, 12 carefully placed tiles and static read requests on NoC #0."
+      stream_efficiency_write: "S8 Bandwidth, raw lines 108 and 128 (https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/WormholeB0/DRAMTile/README.md). Divide 261.3 GB/s by 288 GB/s for streaming 1 MiB writes per tile, using 12 carefully placed tiles and static VC allocation on NoC #0."
 links: {}
 package:
   installed_cost:
@@ -449,7 +454,7 @@ meta:
     channel_source: "https://raw.githubusercontent.com/tenstorrent/tt-isa-documentation/57f0d6009c47ccb59f56797a38ce3229af24b60d/WormholeB0/DRAMTile/README.md"
     device_timing:
       standard: JESD250D
-      source: "https://studylib.net/doc/28509701/hbm3-jesd250d"
+      source: "https://www.jedec.org/standards-documents/docs/jesd250d"
       full_burst_transfers_per_dq: 16
       full_burst_bytes_per_channel: 32
       full_burst_serialization_ns: 1.3333333333333333

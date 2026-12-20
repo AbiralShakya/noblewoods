@@ -4,6 +4,7 @@ from collections import Counter
 
 from noblewoods.evaluate import BITS_PER_BYTE, NS, PJ, US
 from noblewoods.expert_collectives import ExchangeCost, ExpertFabric
+from noblewoods.memory_completion import fabric_link_circuits, link_stage_gaps
 from noblewoods.network_collectives import Routes, network_idle, switch_power_rows
 from noblewoods.network_levels import effective_endpoint
 from noblewoods.spec import Interconnect
@@ -30,6 +31,7 @@ class PackageExchange:
         self.interconnects = {}
         self.missing_energy = set()
         self.missing_latency = set()
+        self.estimated_latency = set()
         self.tiers = {}
         for i, level in enumerate(self.levels):
             for role, tier in (("leaf", level.switch), ("spine", level.spine)):
@@ -42,7 +44,10 @@ class PackageExchange:
                 self.interconnects[level.uplink] = self._interface(level.uplink, level.topology, level.uplinks)
             if include_latency:
                 for name in filter(None, (level.link, level.uplink)):
-                    self.missing_latency.update(f"links.{name}.{term}" for term in self.links[name].timing_unknown)
+                    opened, charged = link_stage_gaps(name, self.links[name].timing_unknown,
+                                                      fabric_link_circuits(hardware, name))
+                    self.missing_latency.update(opened)
+                    self.estimated_latency.update(charged)
 
     def _interface(self, name, topology, ports):
         link = self.links[name]

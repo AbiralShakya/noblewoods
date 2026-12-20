@@ -338,9 +338,9 @@ def _priced(hw, level, direction, size):
             tier = next(item for item in hw.memory if item.name == name)
             staged = name != level.name
             for component, resource, pj in copy_energy_parts(hw, tier, list(per.values()), backend, missing):
-                if pj is None or pj:
-                    parts.append({"component": component if not staged else f"staging {component}",
-                                  "resource": resource, "pj": pj})
+                # A zero part stays listed only if an engineering estimate prices it (see _label_estimates).
+                parts.append({"component": component if not staged else f"staging {component}",
+                              "resource": resource, "pj": pj})
     except (ValueError, KeyError) as exc:
         parts, error = [], str(exc)
     flows = []
@@ -371,6 +371,34 @@ def _priced(hw, level, direction, size):
     return service, resource_service, parts, sorted(missing), error
 
 
+def _binding(level, service_rates):
+    """Name the slowest resource. Resources at the same rate are all reported: the tier's own array
+    first, then payload links and staging tiers, then links that carry only commands."""
+    from noblewoods.mappers.base import link_path
+
+    if not service_rates:
+        return None, []
+    slowest = min(service_rates.values())
+    tied = [key for key, rate in service_rates.items() if math.isclose(rate, slowest, rel_tol=1e-12)]
+    commands = set(level.request_path or ()) - set(link_path(level))
+
+    def rank(key):
+        kind, _, name = key.partition(":")
+        if key == f"memory:{level.name}":
+            return 0, key
+        return (2 if kind == "link" and name in commands else 1), key
+
+    first, *others = sorted(tied, key=rank)
+    return first, others
+
+
+def _binding_label(band):
+    binding = band.get("binding")
+    if binding and band.get("tied_with"):
+        return f"{binding} (tied with {', '.join(band['tied_with'])})"
+    return binding
+
+
 def _stream(hw, level, direction, size, dies, tier):
     try:
         service, resource_service, parts, missing, energy_error = _priced(hw, level, direction, size)
@@ -380,7 +408,7 @@ def _stream(hw, level, direction, size, dies, tier):
     seconds = parallel + sum(serialized.values())
     rate = size / seconds if seconds else None
     service_rates = {key: size / seconds for key, seconds in sorted(resource_service.items()) if seconds > 0}
-    binding = min(service_rates, key=service_rates.get, default=None)
+    binding, tied = _binding(level, service_rates)
     bits = size * _BITS
     host = tier.get("host")
     components = []
@@ -395,14 +423,32 @@ def _stream(hw, level, direction, size, dies, tier):
                            **({"dissipated_on": where} if where else {})})
     total = None if any(item["pj_per_bit"] is None for item in components) else math.fsum(
         item["pj_per_bit"] for item in components)
-    bandwidth = {"bytes_per_s": rate, "binding": binding, "service_bytes_per_s": service_rates,
-                 "parallel_service_seconds": parallel, "serialized_service_seconds": serialized}
+    from noblewoods.dram_timing import request_packet_gaps
+
+    # Request hops are timed only with a stated request packet, and a hop without a stated
+    # rate adds no service time it should.
+    gaps = sorted({*request_packet_gaps(level, direction == "read", direction == "write", hw.links),
+                   *unrated_route_links(hw, level, direction)})
+    bandwidth = {"bytes_per_s": rate, "binding": binding, **({"tied_with": tied} if tied else {}),
+                 "service_bytes_per_s": service_rates,
+                 "parallel_service_seconds": parallel, "serialized_service_seconds": serialized,
+                 **({"missing": gaps} if gaps else {})}
     energy = {"pj_per_bit": total, "components": components, **({"missing": missing} if missing else {})}
     if energy_error:
         energy = {"pj_per_bit": None, "components": [], "error": energy_error}
-    elif not components:
+    elif all(item["pj_per_bit"] == 0 for item in components):
         energy["pj_per_bit"] = None
     return bandwidth, energy
+
+
+def unrated_route_links(hw, level, direction):
+    """Missing rate fields of the payload hops, and on reads the request hops, that state no rate."""
+    from noblewoods.mappers.base import link_path
+
+    names = (*link_path(level), *((level.request_path or ()) if direction == "read" else ()))
+    return [f"links.{name}.bandwidth" for name in dict.fromkeys(names)
+            if name not in hw.meta.get("floorplan_branches", {}) and name in hw.links
+            and hw.links[name].bandwidth_bytes_per_s <= 0]
 
 
 def _granule(level):
@@ -468,6 +514,63 @@ def _derivation(level, cls):
     return {"capacity": capacity, "bandwidth": bandwidth, "energy": energy, "latency": latency}
 
 
+ESTIMATE_MARK = "\u2020"
+
+
+def _estimate_inputs(component, resource, tier, direction):
+    """Preset input fields that price one energy component.
+
+    Clock-handoff and placed-wire energies come from the repository's circuit
+    and wire references, not from preset inputs, so they have none."""
+    if component == "memory":
+        return (f"memory.{resource}.energy_pj_per_bit",
+                *((f"memory.{resource}.write_energy_pj_per_bit",) if direction == "write" else ()))
+    if component == "link":
+        return (f"links.{resource}.energy_pj_per_bit",)
+    if component == "request":
+        # The request energy is the link coefficient times the stated packet size.
+        # A staging request belongs to a staging tier the row does not name.
+        return (f"links.{resource}.energy_pj_per_bit", *(
+            f"memory.{tier}.controller_pipeline.{field}"
+            for field in ("request_bytes", "host_request_bytes", "column_burst_bytes") if tier))
+    if component == "controller":
+        return tuple(f"memory.{resource}.controller_pipeline.{field}"
+                     for field in ("activity_pj_per_burst", "standby_w"))
+    return ()
+
+
+def _label_estimates(row, evidence):
+    """Mark energy components priced by an engineering-estimate memory, link, request or controller input.
+
+    A component an estimate prices at zero stays listed and marks the energy: the zero is an
+    estimate, not a stated value. Other zero components are dropped."""
+    from noblewoods.rate_evidence import is_estimate
+
+    for direction in ("read", "write"):
+        energy = row["energy"][direction]
+        if "components" not in energy:
+            continue
+        for item in energy["components"]:
+            component = item["component"].removeprefix("staging ")
+            tier = None if component != item["component"] else row["tier"]
+            if any(is_estimate(evidence.get(field))
+                   for field in _estimate_inputs(component, item["resource"], tier, direction)):
+                item["evidence"] = "engineering estimate"
+                energy["estimated"] = True
+        energy["components"] = [item for item in energy["components"]
+                                if item["pj_per_bit"] != 0 or item.get("evidence")]
+
+
+def _rate_cell(band):
+    """A stream rate, marked when an input of its route is not stated."""
+    return _rate(band.get("bytes_per_s")) + ("\u2021" if band.get("missing") else "")
+
+
+def _energy_cell(energy):
+    value = energy.get("pj_per_bit")
+    return _num(value) + (ESTIMATE_MARK if value is not None and energy.get("estimated") else "")
+
+
 def _tier_row(hw, level, index, tier, dies, evidence, probe_bytes):
     from noblewoods.mappers.base import level_bandwidth, level_capacity
 
@@ -510,10 +613,14 @@ def _tier_row(hw, level, index, tier, dies, evidence, probe_bytes):
         "area_mm2": level.area_mm2,
         "leakage_w": level.leakage_w,
         "staged_through": list(level.staged_through or ()),
+        **({"staging_directions": {stage: list(directions) for stage, directions in level.staging_directions.items()}}
+           if level.staging_directions else {}),
+        **({"staging_access": level.staging_access} if level.staging_access != "fill_and_read" else {}),
         "links": list(_links(level)),
         "provenance": _provenance(evidence, level),
         "derivation": _derivation(level, cls),
     }
+    _label_estimates(row, evidence)
     if level.kind == "cache" and level.cache_array:
         geometry = level.cache_array["geometry"]
         line_bits = geometry["line_bytes"] * _BITS
@@ -672,13 +779,16 @@ def format_table(table: Mapping[str, Any]) -> List[str]:
             where += f" via {cells['attachment']}"
         lines.append(
             f"  {row['tier']:<32} {row['class']:<18} {_bytes(row['capacity_bytes']):>11} "
-            f"{_rate(band.get('installed_bytes_per_s')):>10} {_rate(band['read'].get('bytes_per_s')):>10} "
-            f"{_rate(band['write'].get('bytes_per_s')):>10} {_num(energy['read'].get('pj_per_bit')):>8} "
-            f"{_num(energy['write'].get('pj_per_bit')):>8} {_num(latency.get('device_read_ns')):>7} "
+            f"{_rate(band.get('installed_bytes_per_s')):>10} {_rate_cell(band['read']):>10} "
+            f"{_rate_cell(band['write']):>10} {_energy_cell(energy['read']):>8} "
+            f"{_energy_cell(energy['write']):>8} {_num(latency.get('device_read_ns')):>7} "
             f"{(_num(use) + mark):>7}  {where}")
     lines.append("  Read/Write GB/s: unloaded stream rate at the binding resource. pJ/b: device + controller + "
                  "request + path links (+ staging, handoffs, placed wires) per payload bit. Use ns: first beat of "
-                 "one granule at compute (* = path lacks a stage).")
+                 "one granule at compute (* = path lacks a stage). \u2020 = a memory, link, request or controller "
+                 "input is an engineering estimate, including one estimated at zero (handoff and placed-wire "
+                 "energies come from circuit references). "
+                 "\u2021 = the rate's route lacks a stated input (rate lacks ...), so it is an upper bound.")
     for row in table["tiers"]:
         lines.append(f"  {row['tier']}")
         for direction in ("read", "write"):
@@ -688,8 +798,9 @@ def format_table(table: Mapping[str, Any]) -> List[str]:
                 lines.append(f"    {direction}: unavailable ({band['error']})")
                 continue
             parts = ", ".join(f"{item['component']} {item['resource']} {_num(item['pj_per_bit'])}"
+                              f"{' [engineering estimate]' if item.get('evidence') else ''}"
                               for item in energy.get("components", ()))
-            binding = band.get("binding")
+            binding = _binding_label(band)
             text = f"    {direction}: binding {binding}" if binding else f"    {direction}:"
             if band.get("device_binding"):
                 text += f" ({band['device_binding']}, {_num(band['device_rated_fraction'])} of rated)"
@@ -699,6 +810,8 @@ def format_table(table: Mapping[str, Any]) -> List[str]:
                 text += f"; {energy['note']}"
             if energy.get("missing"):
                 text += f"; missing {', '.join(energy['missing'])}"
+            if band.get("missing"):
+                text += f"; rate lacks {', '.join(band['missing'])}"
             lines.append(text)
         read = row["latency"].get("read", {})
         if read.get("missing"):
@@ -740,7 +853,12 @@ def format_markdown(tables: Iterable[Mapping[str, Any]]) -> str:
            "Each tier's provenance and derivation modules are in `data/derivations/memory_tables.json`. "
            "Bandwidth is the unloaded stream rate at the binding resource; energy per payload bit includes the "
            "device, controller, request packets and path links at their characterized activity; load-to-use is "
-           "the first beat of one access granule at the compute endpoint (* marks a path that lacks a stage). "
+           "the first beat of one access granule at the compute endpoint (* marks a path that lacks a stage; "
+           "\u2020 marks an energy with an engineering-estimate memory, link, request or controller input, including "
+           "one estimated at zero; clock-handoff "
+           "and placed-wire energies come from the repository's circuit references and carry no such mark). "
+           "\u2021 marks a read or write rate whose route lacks a stated input, listed under the rate's `missing` "
+           "in the JSON; the rate is then an upper bound. "
            "The method is in [docs/backends/MEMORY_TABLES.md](../backends/MEMORY_TABLES.md).", ""]
     for table in tables:
         out += [f"## {table['configuration']}", "",
@@ -757,10 +875,10 @@ def format_markdown(tables: Iterable[Mapping[str, Any]]) -> str:
                 where += f" via {cells['attachment']}"
             out.append(
                 f"| {row['tier']} | {row['class']} | {where} | {_bytes(row['capacity_bytes'])} | "
-                f"{_rate(band.get('installed_bytes_per_s'))} | {_rate(band['read'].get('bytes_per_s'))} | "
-                f"{_rate(band['write'].get('bytes_per_s'))} | {band['read'].get('binding') or '-'} | "
-                f"{_num(energy['read'].get('pj_per_bit'))} | "
-                f"{_num(energy['write'].get('pj_per_bit'))} | {_num(latency.get('device_read_ns'))} | "
+                f"{_rate(band.get('installed_bytes_per_s'))} | {_rate_cell(band['read'])} | "
+                f"{_rate_cell(band['write'])} | {_binding_label(band['read']) or '-'} | "
+                f"{_energy_cell(energy['read'])} | "
+                f"{_energy_cell(energy['write'])} | {_num(latency.get('device_read_ns'))} | "
                 f"{_num(read.get('first_beat_ns'))}{'*' if read.get('missing') else ''} |")
         out += [f"- {line}" for line in findings(table)]
         if table.get("absent_classes"):
@@ -775,7 +893,7 @@ def findings(table: Mapping[str, Any], *, below: float = 0.5) -> List[str]:
     for row in table["tiers"]:
         installed = row["bandwidth"].get("installed_bytes_per_s")
         read = row["bandwidth"].get("read", {})
-        rate, binding = read.get("bytes_per_s"), read.get("binding")
+        rate, binding = read.get("bytes_per_s"), _binding_label(read)
         if installed and rate and rate < below * installed:
             device = f" (device: {read['device_binding']})" if read.get("device_binding") else ""
             lines.append(f"{row['tier']}: an unloaded read stream reaches {rate / installed:.1%} of the installed "

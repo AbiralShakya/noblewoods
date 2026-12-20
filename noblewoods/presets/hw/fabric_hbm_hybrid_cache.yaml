@@ -93,7 +93,7 @@ tiers:
       external bias power bounds are 2.2 µW and 6.6 µW per pin, respectively.
       The HBM3 device pin limits cover the HBM interface. The compute-to-carrier
       bond and installed carrier standby supply draw require separate evidence.
-      https://studylib.net/doc/28550091/jesd238a-hbm3
+      JEDEC JESD238A, cited by document number.
   source: 'Design: installed physical memory instances per chip. Device capacity, payload rate and pin count come from
     the named memory technology.'
 system:

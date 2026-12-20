@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass, field, replace
-from math import floor, inf, sqrt
+from math import floor, inf, isclose, sqrt
 from typing import Mapping
 
 from noblewoods.dram_timing import (
-    configured_pseudochannels, controller_burst_bytes, controller_command_ns, controller_data_port_ns,
-    controller_issue_ns, controller_port_ns, request_transfer_links,
+    column_host_request_bytes, configured_pseudochannels, controller_burst_bytes, controller_command_ns,
+    controller_data_port_ns, controller_issue_ns, controller_port_ns, host_request_links, request_packet_gaps,
+    packet_header_bytes, request_transfer_links, untimed_request_bytes, whole_bursts,
 )
 from noblewoods.fixed_plan import UNCHANGED_RATE, array_service_multiplier
 from noblewoods.marginal_trace import labelled, maximum, tracing
@@ -124,7 +125,7 @@ class Port:
         return min((rate for rate in limits if rate is not None), default=None)
 
 
-def _resource_rows(name, port, gross, net):
+def _resource_rows(name, port, gross, net, *, commands_only=False):
     domains = (
         ("read", gross.read_bytes, net.read_bytes, port.direction("read")),
         ("write", gross.write_bytes, net.write_bytes, port.direction("write")),
@@ -135,6 +136,7 @@ def _resource_rows(name, port, gross, net):
             "resource": name, "direction": direction, "required_work": need, "charged_work": charged,
             "boundary_credit": need - charged, "work_unit": "B", "ceiling_per_s": rate,
             "seconds": charged / rate if rate else None,
+            **({"carries": "commands"} if commands_only else {}),
         }
         for direction, need, charged, rate in domains
         if need and (direction != "shared" or rate)
@@ -178,23 +180,47 @@ def _link_port(hw, name):
                 shared_bytes_per_s=rate if link.shared_directions else None)
 
 
+def _total(accesses):
+    total = Traffic()
+    for access in accesses:
+        total = total.add(access)
+    return total
+
+
+def _command_bytes(level, access, granule):
+    """Command bytes of one access, in whole commands as the timed route issues them."""
+    flit = (level.controller_pipeline or {}).get("request_bytes", 0)
+    if controller_burst_bytes(level):
+        # Each direction moves whole bursts, one request per burst.
+        return flit * sum(whole_bursts(volume, granule) for volume in (access.read_bytes, access.write_bytes))
+    # Column-command tiers issue one command per read unit or write burst; other tiers one per read granule.
+    return untimed_request_bytes(level, access.read_bytes, (), access.write_bytes)
+
+
 def _movement(hw, direct, staged, credit):
-    """Series routes can stream concurrently. A repeated hop for one origin is charged once."""
+    """Series routes can stream concurrently. A repeated hop for one origin is charged once.
+
+    ``direct`` and ``staged`` map a home tier to its independently addressed accesses.
+    """
     resources = defaultdict(Traffic)
     staging_copies = defaultdict(Traffic)
     caps = {}
     levels = {level.name: level for level in hw.memory}
     memory_topology = hw.meta.get("fabric", {}).get("memory", {})
     track_commands = credit == BoundaryCredit()
+    payload = set()
+    gaps = defaultdict(set)
 
-    def add(key, amount, port, copy=Traffic()):
+    def add(key, amount, port, copy=Traffic(), *, commands=False):
         resources[key] = resources[key].add(amount)
         staging_copies[key] = staging_copies[key].add(copy)
         caps[key] = port
+        if not commands:
+            payload.add(key)
 
-    def add_commands(level, amount, *, staging=False):
-        # A partially filled transaction still needs a whole command.
-        # Divisible command work is a lower bound on panel-by-panel rounding.
+    def add_commands(level, accesses, *, staging=False):
+        # A partially filled transaction still needs a whole command, per access.
+        # Whole-access command work is a lower bound on panel-by-panel rounding.
         timed_bursts = controller_burst_bytes(level)
         granule = timed_bursts or level.access_granularity_bytes
         if not granule:
@@ -203,31 +229,55 @@ def _movement(hw, direct, staged, credit):
         if staging and not timed_bursts:
             gap = memory_topology.get(level.name, {}).get("sram_gap")
             links = (gap,) if gap else ()
-        flit = (level.controller_pipeline or {}).get("request_bytes", 0)
-        command = (amount.total if timed_bursts else amount.read_bytes) * flit / granule
+        command = sum(_command_bytes(level, access, granule) for access in accesses)
         if command:
             for link in links:
-                add(f"link:{link}", Traffic(write_bytes=command), _link_port(hw, link))
+                add(f"link:{link}", Traffic(write_bytes=command), _link_port(hw, link), commands=True)
+        # Column-command tiers also carry host request packets: one per read granule, or one per
+        # read response packet on a framed hop.
+        for link in () if staging else host_request_links(level):
+            if host := sum(column_host_request_bytes(level, access.read_bytes, link=hw.link(link))
+                           for access in accesses):
+                add(f"link:{link}", Traffic(write_bytes=host), _link_port(hw, link), commands=True)
+        if staging:
+            return
+        # Without a stated packet the request work on its hops is unknown, not zero.
+        for gap, hops in request_packet_gaps(level, *(sum(getattr(access, key) for access in accesses)
+                                                      for key in ("read_bytes", "write_bytes")), hw.links).items():
+            for link in hops:
+                gaps[f"link:{link}"].add(gap)
+            gaps[f"memory:{level.name}"].add(gap)
 
-    for name, demand in direct.items():
+    for name, accesses in direct.items():
         home = levels[name]
+        demand = _total(accesses)
         add(f"memory:{name}", demand, _memory_port(hw, home))
         if track_commands:
-            add_commands(home, demand)
-        wire = {link: (demand, Traffic()) for link in link_path(home)}
+            add_commands(home, accesses)
+        wire = {link: (demand, Traffic(), accesses) for link in link_path(home)}
         if name in staged:
-            copy = staged[name]
-            # Every resident staging action needs an array write and a later array read.
-            both = Traffic(copy.total, copy.total)
             for stage in dict.fromkeys(home.staged_through or ()):
+                # Only the directions that pass the staging tier visit it.
+                visits = tuple(Traffic(passed, passed) for access in staged[name]
+                               if (passed := home.staged_payload(stage, access.read_bytes, access.write_bytes)))
+                if not visits:
+                    continue
+                directions = home.staging_directions.get(stage, ("read", "write"))
+                copy = _total(Traffic(access.read_bytes if "read" in directions else 0.0,
+                                      access.write_bytes if "write" in directions else 0.0)
+                              for access in staged[name])
+                # Every resident staging action needs an array write and a later array read.
+                both = _total(visits)
                 level = levels[stage]
                 add(f"memory:{stage}", both, _memory_port(hw, level), copy)
                 if track_commands:
-                    add_commands(level, both, staging=True)
+                    add_commands(level, visits, staging=True)
                 if not hw.capabilities.directional_serial_links:
                     for link in link_path(level):
-                        wire.setdefault(link, (both, copy))
-        for link, (amount, copy) in wire.items():
+                        wire.setdefault(link, (both, copy, visits))
+        for link, (amount, copy, carried) in wire.items():
+            # A framed hop also carries one header per packet of each access in each direction.
+            amount = _total((amount, *(Traffic(*packet_header_bytes(hw.link(link), access)) for access in carried)))
             add(f"link:{link}", amount, _link_port(hw, link), copy)
     rows = {}
     for name, amount in resources.items():
@@ -238,24 +288,56 @@ def _movement(hw, direct, staged, credit):
         allowance = Traffic(warm.read_bytes + min(warm.write_bytes, copies.write_bytes),
                             warm.write_bytes + min(warm.read_bytes, copies.read_bytes))
         paid = allowance.add(credit.by_resource.get(name, Traffic()))
-        rows.update(_resource_rows(name, caps[name], amount, amount.after_credit(paid)))
+        rows.update(_resource_rows(name, caps[name], amount, amount.after_credit(paid),
+                                   commands_only=name not in payload))
+    for row in rows.values():
+        resource = row["resource"]
+        if resource.startswith("link:") and row["ceiling_per_s"] is None:
+            # A hop without a stated rate bounds nothing. Its service time is open, not zero.
+            gaps[resource].add(f"links.{resource.removeprefix('link:')}.bandwidth")
+        if missing := gaps.get(resource):
+            row["missing"] = sorted(missing)
     return rows
+
+
+def _limiting(resources, times):
+    """The slowest resource and the other ports that take exactly as long. Ports keep the order in
+    which the route added them (memory arrays before their links); links that carry only commands
+    follow every payload port."""
+    if not times:
+        return None, []
+    slowest = max(times.values())
+    tied = [key for key, time in times.items() if isclose(time, slowest, rel_tol=1e-12)]
+    first, *others = sorted(tied, key=lambda key: resources[key].get("carries") == "commands")
+    # Another direction of the same port is the same binding; name each other port once.
+    named = {resources[first].get("resource", first)}
+    distinct = []
+    for key in others:
+        port = resources[key].get("resource", key)
+        if port not in named:
+            named.add(port)
+            distinct.append(key)
+    return first, distinct
 
 
 def summarize(resources, *, scope):
     times = {key: row["seconds"] for key, row in resources.items() if row["seconds"] is not None}
-    limit = max(times, key=times.get, default=None)
+    limit, tied = _limiting(resources, times)
     seconds = times[limit] if limit else None
     if times and tracing():
         seconds = maximum(labelled(labelled(time, name), resources[name].get("operation") or name)
                           for name, time in times.items())
-    return {"scope": scope, "seconds": seconds,
-            "limiting_resource": limit if limit and times[limit] > 0 else None, "resources": resources}
+    binding = limit if limit and times[limit] > 0 else None
+    # A resource whose work lacks a stated input bounds the floor only from below.
+    missing = sorted({field for row in resources.values() for field in row.get("missing", ())})
+    return {"scope": scope, "seconds": seconds, "limiting_resource": binding,
+            **({"tied_resources": tied} if binding and tied else {}), "resources": resources,
+            **({"missing": missing} if missing else {})}
 
 
 def transfer_memory_floor(hw, copies):
     """Service floor for a timed, materialized buffer copy. The caller supplies per-rank bytes."""
-    direct = {tier: Traffic(sum(t.read_bytes for t in tensors.values()), sum(t.write_bytes for t in tensors.values()))
+    direct = {tier: tuple(Traffic(t.read_bytes, t.write_bytes) for t in tensors.values())
               for tier, tensors in copies.items()}
     return _movement(hw, direct, direct, BoundaryCredit())
 
@@ -322,7 +404,9 @@ def _gemm_io(hw, op, homes, word, staging):
     for pos, level in enumerate(hw.memory):
         slow = hw.memory[pos:]
         otherwise = slow[1:]
-        cut = all(staging and level.name in (other.staged_through or ()) for other in otherwise)
+        # Operand reads and the output write must both pass the candidate.
+        cut = all(staging and level.name in other.stages("read") and level.name in other.stages("write")
+                  for other in otherwise)
         capacity = floor(fast / word)
         rate = _memory_port(hw, level).aggregate
         if capacity and rate and cut and {home.name for home in homes.values()} <= {m.name for m in slow}:
@@ -423,7 +507,7 @@ def _operand_word_time(hw, home, direction, word, staging):
     rates = [_memory_port(hw, home).direction(direction)]
     rates.extend(_link_port(hw, link).direction(direction) for link in link_path(home))
     if staging:
-        for name in home.staged_through or ():
+        for name in home.stages(direction):
             buffer = next(level for level in hw.memory if level.name == name)
             # A first word must visit this store in each direction. Do not
             # double its minimum by assuming the two visits cannot overlap.
@@ -476,13 +560,13 @@ class Boundaries:
         self.produced.update(a.tensor.name for a in op.accesses if a.write_bytes)
 
     def resources(self, hw, credit):
-        direct, staged = defaultdict(Traffic), defaultdict(Traffic)
+        direct, staged = defaultdict(tuple), defaultdict(tuple)
         for (level, name), amount in self.extents.items():
-            direct[level] = direct[level].add(amount)
+            direct[level] += (amount,)
             # Anonymous extents may overlap with a path that can bypass the staging tier.
             copy = self.staged.get((level, name), Traffic()).after_credit(self.bypasses.get((level, name), Traffic()))
             if copy.total:
-                staged[level] = staged[level].add(copy)
+                staged[level] += (copy,)
         return _movement(hw, direct, staged, credit)
 
 
@@ -606,7 +690,7 @@ class StageFloor:
         staging = self.staging and staging
         if self.write_credits:
             output = next(a for a in op.accesses if a.write_bytes)
-            writes = {homes[output.tensor.name].name: Traffic(write_bytes=output.write_bytes)}
+            writes = {homes[output.tensor.name].name: (Traffic(write_bytes=output.write_bytes),)}
             output_path = _movement(self.hw, writes, writes if staging else {}, BoundaryCredit())
             if any(row["direction"] == "write" and row["resource"] in self.write_credits
                    for row in output_path.values()):
@@ -653,7 +737,7 @@ class StageFloor:
             for link in link_path(home):
                 rates[f"link:{link}"] = _link_port(self.hw, link).direction("read")
             if staging:
-                for stage in home.staged_through or ():
+                for stage in home.stages("read"):
                     tier = next(level for level in self.hw.memory if level.name == stage)
                     rates[f"memory:{stage}"] = _memory_port(self.hw, tier).copy_rate
                     for link in link_path(tier):

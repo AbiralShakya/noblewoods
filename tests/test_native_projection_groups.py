@@ -43,7 +43,10 @@ def test_missing_conversion_annotation_is_not_inferred_from_vector_shape():
 
 @pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")
 @pytest.mark.parametrize("fmt,bits", [("int4", 4), ("int8", 8)])
-def test_joined_conversion_and_gated_pair(fmt, bits):
+def test_joined_conversion_and_gated_pair(fmt, bits, monkeypatch):
+    from noblewoods import vector as vector_model
+    from test_design_accelforge import _evaluate
+
     ops = groups(fmt)["L0.mlp.gate_up.gemm_epilogue"]
     mapped = plan(ops)
     actions = mapped.plan.native_actions
@@ -57,6 +60,29 @@ def test_joined_conversion_and_gated_pair(fmt, bits):
     assert {role for panel in mapped.plan.panels for role in panel.entry_roles} == {"BGate"}
     assert {a.operand for a in actions if a.stage == ops[2].name and a.action == "read"} == {"ZGate", "ZUp"}
     assert sum(x.bytes_per_bank for x in mapped.plan.lifetimes) * 2 == mapped.plan.reserved_bytes["sram"]
+
+    conversion = replace(ops[0], vector_conversions=())
+    ops = [conversion, *ops[1:]]
+    hw = _hardware(count=2)
+    matrix_bank, generic = hw.compute
+    generic = replace(generic, count=matrix_bank.count)
+    directional = replace(generic, name="directional", vector_rates={"bf16_to_float": 1},
+                          energy_pj_per_vector_op={"bf16_to_float": 1})
+    infer_formats = vector_model.conversion_mix
+
+    def guarded_conversion_mix(op):
+        if op.name == conversion.name:
+            pytest.fail("a pinned generic conversion should not infer directional operand formats")
+        return infer_formats(op)
+
+    monkeypatch.setattr(vector_model, "conversion_mix", guarded_conversion_mix)
+    pin = {a.tensor.name: "dram" for op in ops for a in op.accesses if not a.tensor.transient}
+    options = {"constraints": [{"op": conversion.name, "unit": generic.name}]}
+    result = _evaluate(replace(hw, compute=[matrix_bank, generic, directional]), ops, pin=pin,
+                       mapper_options=options).ops[0]
+    assert result.tile_plans
+    assert result.energy_by_component["compute:vpu"] > 0
+    assert "compute:directional" not in result.energy_by_component
 
 
 @pytest.mark.skipif(not accelforge_available(), reason="pinned AccelForge is unavailable")

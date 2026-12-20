@@ -82,7 +82,6 @@ tiers:
       of the host and DRAM PHYs is not specified by JESD209-5C. The
       installed idle state and its rail draw are uncharacterized for
       this design.
-      https://www.jedec.org/document_search?search_api_views_fulltext=JESD209-5C
     dq_termination_calibration: >-
       Default (published standard, JEDEC JESD209-5C section 7.6.4.2.3,
       Table 264 and Tables 470–471). The DRAM write DQ ODT nominal calibration
@@ -98,7 +97,6 @@ tiers:
       clock and command/address rail work for the installed link.
       The controller's digital energy ends at DFI and DRAM array energy
       is accounted separately. The termination estimate is informational.
-      https://www.jedec.org/document_search?search_api_views_fulltext=JESD209-5C
   source: 'Design: installed physical memory instances per chip. Device capacity, payload rate and pin count come from
     the named memory technology.'
 system:

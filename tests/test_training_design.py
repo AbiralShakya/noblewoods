@@ -372,9 +372,9 @@ def test_qualified_training_refuses_unpriced_paths(incomplete):
     pool = cfg["pools"]["accelerator"]
     if incomplete == "unpublished_route":
         # A memory route the vendor does not publish has no basis for an estimate, so the path stays unpriced.
-        pool["hardware"] = "amd_mi300x"
-        cfg["stages"][0]["placement"] = [{"class": "weight", "level": "hbm3"}]
-        reason = r"memory\.hbm3\.(data|request)_path"
+        pool["hardware"] = "tenstorrent_wormhole_n150"
+        cfg["stages"][0]["placement"] = [{"class": "weight", "level": "gddr6"}]
+        reason = r"memory\.gddr6\.(data|request)_path"
     elif incomplete == "board_client":
         fixture = Path(__file__).parent / "fixtures" / "board_endpoint_range.yaml"
         pool["hardware"] = {**yaml.safe_load(fixture.read_text())["hardware"], "fusion_patterns": ["none"]}

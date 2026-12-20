@@ -77,9 +77,11 @@ materials:
     source: 'Design: lower conductivity budget for the dielectric path with parallel
       metal conduction omitted.'
   fill:
-    k_w_per_mk: 0.025
-    source: 'Design: air-gap conductivity budget of 0.025 W/(m K); no solid path across
-      the gap is credited.'
+    k_w_per_mk: 0.02623
+    source: >-
+      Kadoya, Matsunaga and Nagashima (1985), Table 12, dry air at 300 K and
+      0.10 MPa. Applied at constant conductivity in unoccupied stack regions.
+      https://doi.org/10.1063/1.555744
 
 copper_temperature:
   tcr_per_k: 0.003947

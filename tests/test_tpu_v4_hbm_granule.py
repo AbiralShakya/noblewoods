@@ -39,11 +39,14 @@ def test_tpu_v4_hbm_dma_word_evidence_and_gather(tmp_path, capsys):
         "placement": [{"class": "embedding_table", "level": "hbm"}, {"class": "activation", "level": "hbm"}],
         "options": {"mapper": "analytic"},
     }))
-    report = tmp_path / "error.json"
-    assert main(["design", str(config), "--json-out", str(report)]) == 2
-    error = json.loads(report.read_text())["error"]["message"]
-    console = capsys.readouterr().err
-    assert error in console
-    assert "gather 'lookup' reads 'table' from memory level 'hbm'" in error
-    assert error.endswith("missing random-read parameters: random_access_efficiency")
-    assert "Traceback" not in console
+    report = tmp_path / "partial.json"
+    assert main(["design", str(config), "--json-out", str(report)]) == 0
+    output = capsys.readouterr()
+    constraints = json.loads(report.read_text())["constraints"]
+    # The estimated HBM command spacing and controller staging price the indexed HBM read; the
+    # staging VMEM tier's undisclosed bandwidth is the remaining input.
+    assert constraints["memory_completion"]["missing"] == ["memory.vmem.bandwidth_bytes_per_s"]
+    assert constraints["unpriced_operations"] == {"lookup": ["memory.vmem.bandwidth_bytes_per_s"]}
+    assert "lookup requires unavailable service: memory.vmem.bandwidth_bytes_per_s" in output.out
+    assert "missing random-read parameters" not in output.out + output.err
+    assert "Traceback" not in output.err

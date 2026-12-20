@@ -124,7 +124,8 @@ def _quantity(value, path, field, parts, hint, source):
             nested = normalized_fields({field: {parts[-1]: value}}, path)[field]
             value = nested[parts[-1]]
         nested_count = field in {"controller_pipeline", "router_pipeline"} and parts[-1] in {
-            "cycles", "request_cycles", "response_cycles", "request_bytes", "receiving_cycles", "memory_side_links"}
+            "cycles", "request_cycles", "response_cycles", "request_bytes", "host_request_bytes", "column_burst_bytes",
+            "receiving_cycles", "memory_side_links"}
         _number(value, path, integer=nested_count)
         if nested_count and value < 0:
             raise ValueError(f"{path}: expected a nonnegative whole count")

@@ -596,7 +596,7 @@ def _print_catalog(result):
             name = Path(row["configuration"]).stem.replace("_", " ")
             print(f"  {name:<25} {choice:<8} {geometry.get('vector_arithmetic', 'fp32'):<10} {metrics}")
     print("Editable fields include logic.array_count, logic.formats, logic.matrix_rows, logic.matrix_columns, "
-          "logic.matrix_energy, logic.matrix_clock, logic.mac_pipeline_stages, "
+          "logic.matrix_energy, logic.matrix_clock, logic.matrix_area, logic.mac_pipeline_stages, "
           "logic.matrix_tile_rows, logic.matrix_tile_columns, logic.matrix_tile_latency, logic.matrix_output_delay, "
           "logic.vector_lanes, "
           "logic.vector_dividers, logic.vector_pipeline_registers, logic.vector_arithmetic, "
@@ -1307,9 +1307,12 @@ def _print_cost_missing(result):
 
 
 def _print_input_evidence(hardware, *, full=False):
+    from noblewoods.rate_evidence import is_estimate
+
     evidence = hardware.get("input_evidence", {})
     fields = evidence.get("fields", {})
     groups = {}
+    estimates = []
     manifests = {}
     for path, record in fields.items():
         kind = record["kind"]
@@ -1324,14 +1327,19 @@ def _print_input_evidence(hardware, *, full=False):
             if record.get("inputs"):
                 explanation += " | inputs " + ", ".join(record["inputs"])
             print(f"    {path} = {record['value']} [{kind.replace('_', ' ')}] {explanation}")
-        if kind in {"published", "asserted"}:
+        material = any(path.startswith(prefix + ".") for prefix in evidence.get("material_non_characterized", ()))
+        if kind in {"published", "asserted"} and material:
             group = ".".join(path.split(".")[:2])
-            if any(path.startswith(prefix + ".") for prefix in evidence.get("material_non_characterized", ())):
-                if group.startswith("compute."):
-                    group = _public_label("compute:" + group.split(".", 1)[1], {}, hardware.get("compute_labels"))
-                groups.setdefault(kind, set()).add(group)
+            if group.startswith("compute."):
+                group = _public_label("compute:" + group.split(".", 1)[1], {}, hardware.get("compute_labels"))
+            groups.setdefault(kind, set()).add(group)
+        elif is_estimate(record) and material:
+            estimates.append(f"{path} = {record['value']:.6g}" if isinstance(record["value"], (int, float))
+                             else f"{path} = {record['value']}")
     for kind, paths in groups.items():
         print(f"  {kind.capitalize()} hardware inputs: " + ", ".join(sorted(paths)))
+    if estimates:
+        print("  Estimated hardware inputs [engineering estimate]: " + ", ".join(sorted(estimates)))
     for unit, manifest in sorted(manifests.items()):
         print(f"  compute.{unit} routed capture")
         for key, value in sorted(manifest.items()):
@@ -1480,10 +1488,20 @@ def _print_characterized_compute(fabric, *, detail=False, effective=None, file=N
                     print(f"      Clock {mesh['fmax_ghz']:.4g} GHz: compact estimate "
                           f"{cap['estimated_compact_fmax_ghz']:.4g} GHz (not signed off) capped at the "
                           f"{cap['reference_period_ps']:,} ps period a matching implementation was signed off at "
-                          f"({cap['file']}).", file=file)
+                          f"on its {cap['floorplan']['name']} floorplan ({cap['file']})."
+                          + (f" It did not close at {cap['signoff']['failing_period_ps']:,} ps."
+                             if "failing_period_ps" in cap["signoff"] else ""), file=file)
+                if area := mesh.get("characterized_area"):
+                    how = "estimated from the measured cells of" if area["estimate"] else "measured on"
+                    die = (f" The implemented die is {area['implemented_die_mm2']:.4g} mm²."
+                           if "implemented_die_mm2" in area else "")
+                    print(f"      Core area {area['value_mm2']:.4g} mm² {how} a separately implemented mesh of this "
+                          f"geometry on a {area['floorplan']['name']} floorplan, in place of the composed "
+                          f"{area['composed_area_mm2']:.4g} mm² ({area['file']}).{die} Scope: {area['scope']}", file=file)
                 if measured := mesh.get("characterized_energy"):
                     print(f"      Energy per MAC, weight write and idle cycle and leakage from post-layout simulation "
-                          f"of a separately implemented mesh of this geometry ({measured['file']}). "
+                          f"of a separately implemented mesh of this geometry on a {measured['floorplan']['name']} "
+                          f"floorplan ({measured['file']}). "
                           f"Limits: {' '.join(measured['limitations'])}", file=file)
                 if validation := mesh.get("assembly_validation"):
                     errors = validation["relative_error"]
@@ -1502,6 +1520,14 @@ def _print_characterized_compute(fabric, *, detail=False, effective=None, file=N
                   else f"{source} ceiling")
         print(f"  Shared compute clock  {routed['clock_ghz']:.4g} GHz ({suffix}), "
               f"{routed['mac_pipeline_stages']} internal MAC stages", file=file)
+    if detail and (arithmetic := logic.get("routed_vector_arithmetic")):
+        print(f"  Native vector arithmetic  {arithmetic['source']}", file=file)
+        for fmt, capture in arithmetic["precisions"].items():
+            entries = [f"{op} ({row['opcode']}) {row['incremental_pj_per_op']:.4g} pJ/op at "
+                       f"{row['operations_per_cycle_per_bank']:.4g} op/bank-cycle"
+                       for op, row in capture["instructions"].items()]
+            print(f"    {fmt.upper()} above idle  {', '.join(entries)}. "
+                  f"{capture['incremental_pj_per_flop']:.4g} pJ/FLOP for plain FLOP counts.", file=file)
     bank = logic.get("vector")
     if bank:
         rate = bank["operations_per_s_per_rank"]["exp"] / HZ_PER_GHZ
@@ -2967,6 +2993,14 @@ def _print_memory_completion(constraints, *, file=None, show_status=True):
               file=file)
     if show_status and item["missing"]:
         print("    Missing: " + ", ".join(item["missing"]), file=file)
+    if show_status and "collective" in item:
+        for label, key in (("Local memory", "local_memory"), ("Collective", "collective")):
+            side = item[key]
+            print(f"    {label} completion {side['status']}", file=file)
+            if side["missing"]:
+                print("      Open stages: " + ", ".join(side["missing"]), file=file)
+            if side.get("estimated"):
+                print("      Estimated stages: " + ", ".join(side["estimated"]), file=file)
     if intake := item.get("indexed_consumer_intake"):
         print(f"    Delivered indexed consumer intake {intake['classification']} | {intake['scope']}", file=file)
     if bound := item.get("gather_memory_bound"):
@@ -3142,16 +3176,26 @@ def _print_floor_constraints(constraints, *, file=None, mapped_seconds=None, rol
         evaluated = floor.get("evaluated_seconds", mapped_seconds if not context else None)
         if evaluated is not None:
             print(f"    Mapped call{context}    {evaluated:.9g} s", file=file)
+        lacks = f"      Physical floor{context} lacks: {', '.join(floor['missing'])}" if floor.get("missing") else None
         if seconds is None:
             print(f"    Physical floor{context} unavailable. {floor.get('reason', 'No applicable rate ceiling.')}",
                   file=file)
+            if lacks:
+                print(lacks, file=file)
             return
         key = floor["limiting_resource"]
         term = floor["resources"].get(key)
-        bind = f" ({label(term['resource'])}, {_friendly_name(term['direction'])})" if term else ""
+        bind = f"{label(term['resource'])}, {_friendly_name(term['direction'])}" if term else ""
+        tied = [floor["resources"][other] for other in floor.get("tied_resources", ()) if other in floor["resources"]]
+        if bind and tied:
+            bind += "; tied with " + ", ".join(f"{label(row['resource'])} {_friendly_name(row['direction'])}"
+                                               for row in tied)
+        bind = f" ({bind})" if bind else ""
         time_unit = floor.get("time_unit", "call")
         calls = f", {floor['calls_in_branch']} calls" if "calls_in_branch" in floor else ""
         print(f"    Physical floor{context} {seconds:.9g} s per {time_unit}{bind}{calls}", file=file)
+        if lacks:
+            print(lacks, file=file)
         for path in floor.get("weight_delivery", ()):
             placed = "rate_scope" in path
             def format_rate(value):
@@ -3380,7 +3424,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if completion is not None:
             from noblewoods.unpublished import disclosure_lines
 
-            for gather in getattr(e, "gathers", [completion]):
+            # The error's own record first, with its local memory and collective sides, then each indexed
+            # gather it lists, as the JSON reports both.
+            for gather in (completion, *getattr(e, "gathers", ())):
                 if "reason" in gather and gather["reason"] != str(e):
                     print(f"  {gather['reason']}", file=sys.stderr)
                 _print_memory_completion({"memory_completion": gather}, file=sys.stderr)

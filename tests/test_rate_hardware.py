@@ -399,7 +399,7 @@ def test_rated_gddr6_device_burst_supplies_completion_granule():
 
 def test_declared_hbm3_pin_budget_requires_a_supported_timed_attachment():
     data = _rates(_bare())
-    source = "https://studylib.net/doc/28550091/jesd238a-hbm3"
+    source = {"document": "JEDEC JESD238A", "location": "Table 1, cited by document number"}
     data["memory"] = [{
         "name": "store", "technology": "hbm3", "capacity": "16GiB", "bandwidth": "716.8GB/s",
         "data_io_bits": 1024, "device_io_bits": 1024, "lane_rate_gbps": 5.6,

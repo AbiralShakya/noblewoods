@@ -361,12 +361,25 @@ def print_fixed_operation(terms, *, file=None):
         if key == "pipeline_fill_drain":
             for unit, basis in sorted({(event["unit"], event["basis"]) for event in row.get("events", ())}):
                 print(f"    {unit} edge | {basis}", file=file)
-        events = list(reversed(row.get("call_models", [row])))
+        events = [row]
         while events:
             event = events.pop()
+            if owner := event.get("consumer"):
+                print(f"    Dispatch consumer {owner['stage']} | pool {owner['pool']}", file=file)
             events.extend(reversed(event.get("call_models", ())))
             sources = event.get("sources", {})
             if phy := sources.get("flit_operating_point"):
+                if service := event.get("issue_service"):
+                    binding = ", ".join(limit.replace("_", " ") for limit in service["binding_limits"])
+                    print(f"    Dispatch issue {_number(event['issue_interval_s'], 1e9)} ns | binding {binding}",
+                          file=file)
+                    limits = ", ".join(f"{name.replace('_', ' ')} {_number(seconds, 1e9)} ns"
+                                       for name, seconds in service["seconds_per_issue"].items())
+                    print(f"    Issue service | {limits}", file=file)
+                    if intake := service.get("wire_intake_bytes_per_s"):
+                        print(f"    Wire intake {_number(intake['host_to_device'], 1e-9)} GB/s host to device, "
+                              f"{_number(intake['device_to_host'], 1e-9)} GB/s device to host", file=file)
+                        print(f"    {service['wire_intake_scope']}", file=file)
                 sizes = phy["flit_bytes"]
                 print(f"    PCIe Gen{sources['generation']} ×{sources['lanes']} | "
                       f"{phy['gt_per_s_per_lane']:g} GT/s/lane, {phy['gbaud_per_lane']:g} GBd/lane "

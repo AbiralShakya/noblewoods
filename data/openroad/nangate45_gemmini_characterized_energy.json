@@ -1,7 +1,7 @@
 {
- "schema_version": 1,
+ "schema_version": 2,
  "platform": "nangate45",
- "use": "Per-event energies from post-layout simulation of an exactly matching mesh geometry, transferred to the evaluator's compact mesh. Area and the compact clock estimate stay with the block composition.",
+ "use": "Per-event energies from post-layout simulation of an implementation with exactly the evaluator mesh's geometry, transferred to the evaluator's compact mesh, with the period it was signed off at and, for a compact floorplan, its measured core area. Each record names its floorplan and status. Of the qualified records for one geometry, the one on a compact floorplan applies; a single non-compact record applies when no compact one exists, and its area stays with the block composition. Pending records are never used.",
  "records": [
   {
    "format": "bf16",
@@ -12,6 +12,12 @@
    "tile_latency": 0,
    "output_delay": 2,
    "mac_pipeline_stages": 2,
+   "status": "qualified",
+   "floorplan": {
+    "name": "single-row strip",
+    "compact": false,
+    "description": "The hierarchical groups placed in one row, a 109.31 × 2.07 mm core longer than one reticle field. A circuit characterization test structure, not a manufacturable single die."
+   },
    "macs_per_cycle": 4096,
    "weight_writes_per_cycle": 4096,
    "windows": {
@@ -60,7 +66,8 @@
     "period_ps": 3600.0,
     "setup_slack_ns": 0.022,
     "hold_slack_ns": 0.019,
-    "structure": "circuit characterization test structure: not a manufacturable single die, no stitching validated"
+    "structure": "circuit characterization test structure: not a manufacturable single die, no stitching validated",
+    "io_delay_ps": 720
    },
    "power_record_sha256": "740f09ccc0b856819fbe12bdca757ff00ad18e29cb43567ea89e58a328ca03c3",
    "windows_scope": "Core power of the signed-off hierarchical implementation from post-layout gate-level simulation: every level's own cells and wires with extracted parasitics, over zero-delay windows driven by captured operands. Stationary: every PE issues a MAC every cycle. Idle: clocked, every PE fed valid zero-valued tokens. Shift: every PE writes a weight every cycle. Mixed: compute and shifts together. Leakage is the idle window's state-weighted leakage.",
@@ -75,6 +82,98 @@
     "Simulated on a single-row strip floorplan wider than one reticle field. Its longer wires may make these energies higher than a compact floorplan's; the size of that difference is not quantified."
    ],
    "source": "Post-layout gate-level power simulation of the hierarchically implemented BF16 64x64 Gemmini test structure (Nangate45, typical corner, 3,600 ps constrained period)."
+  },
+  {
+   "format": "bf16",
+   "rows": 64,
+   "columns": 64,
+   "tile_rows": 1,
+   "tile_columns": 1,
+   "tile_latency": 0,
+   "output_delay": 2,
+   "mac_pipeline_stages": 2,
+   "status": "qualified",
+   "floorplan": {
+    "name": "folded",
+    "compact": true,
+    "description": "The hierarchical BF16 64x64 mesh with its four pair blocks folded into a 29.59 x 7.85 mm die that fits one reticle field."
+   },
+   "macs_per_cycle": 4096,
+   "weight_writes_per_cycle": 4096,
+   "windows": {
+    "stationary": {
+     "period_ps": 3640,
+     "cycles": 36,
+     "internal_w": 6.7715047696411155,
+     "switching_w": 8.081363628540009,
+     "leakage_w": 0.6660796171383478,
+     "outputs_checked": 18560,
+     "mismatches": 0
+    },
+    "idle": {
+     "period_ps": 3640,
+     "cycles": 36,
+     "internal_w": 3.017301405366624,
+     "switching_w": 0.7976821379399135,
+     "leakage_w": 0.6770168496474483,
+     "outputs_checked": 18560,
+     "mismatches": 0
+    },
+    "shift": {
+     "period_ps": 3640,
+     "cycles": 36,
+     "internal_w": 3.244678511134084,
+     "switching_w": 1.9339350479408495,
+     "leakage_w": 0.6799385353812479,
+     "outputs_checked": 18560,
+     "mismatches": 0
+    },
+    "mixed": {
+     "period_ps": 3640,
+     "cycles": 36,
+     "internal_w": 6.9988896110322525,
+     "switching_w": 9.217619339884374,
+     "leakage_w": 0.6690013200065483,
+     "outputs_checked": 18560,
+     "mismatches": 0
+    }
+   },
+   "measured_period_ps": 3640,
+   "measured_supply_v": 1.1,
+   "signoff": {
+    "file": "data/openroad/nangate45_gemmini_characterized_energy.json",
+    "implementation": "hierarchical",
+    "period_ps": 3640.0,
+    "setup_slack_ns": 0.004,
+    "hold_slack_ns": 0.012,
+    "io_delay_ps": 720,
+    "failing_period_ps": 3600,
+    "structure": "folded hierarchical implementation: 29.59 x 7.85 mm die, within one reticle field; four characterized pair blocks under a routed top level"
+   },
+   "core_area": {
+    "value_mm2": 44.624,
+    "estimate": true,
+    "implemented_die_mm2": 232.362,
+    "source": "Logic-cell area of the implementation: per-level instances and library cell areas of the PE, MeshBlock, MeshGroup16x8 and Mesh2Groups blocks, read from each block's extracted parasitics (6,314 um2 per PE; 7.765 mm2 per pair block, 31.060 mm2 for the four), plus 0.177 mm2 of folded-top logic: 31.237 mm2.",
+    "scope": "Estimate: 31.237 mm2 of placed logic cells at an assumed 70% placement utilization, 31.237 / 0.70 = 44.624 mm2. The implemented folded die is 232.362 mm2 because its pair blocks carry floorplan slack (15.6% logic-cell utilization; 36% inside each PE), not because the mesh needs it."
+   },
+   "power_record_sha256": "a0a05a49a894c28504393db0874c2be8fc08a1be81ef8e5a726814b6683c1045",
+   "windows_scope": "Core power of the folded implementation from gate-level activity of the captured-operand harness at the supported 3,640 ps period: PE, row and group levels from the reference measurement, whose toggle counts this netlist reproduces exactly, with pair and folded-top power computed on their own extracted parasitics. Stationary: every PE issues a MAC every cycle. Idle: clocked, every PE fed valid zero-valued tokens. Shift: every PE writes a weight every cycle. Mixed: compute and shifts together.",
+   "limitations": [
+    "Post-layout gate-level simulation estimate, not a silicon measurement.",
+    "Zero-delay functional activity: glitch power is not modeled.",
+    "No IR drop or supply noise: every cell at the library's nominal voltage.",
+    "One typical library corner; no slow or fast corner, and no temperature or process spread.",
+    "Supported clock 3,640 ps from top-level timing with the four pair blocks as their characterized timing models; the 3,600 ps design target fails setup by 36 ps on the reset input and five output paths.",
+    "Input and output slacks depend on a clock-port source latency of -4.142 ns set at the clock-tree step.",
+    "Setup margin at the supported period is 4 ps at the typical corner.",
+    "The router's own process-antenna check lists 362 entries on 190 driven nets that the signoff DRC passes with no antenna result; the cell libraries in that check carry no output diffusion area, which accounts for the difference, but the entries were not independently re-checked.",
+    "PE, row and group power come from the reference measurement; pair and folded top are 1.2 to 2.7% of dynamic energy. A reference port-wire term for the four-group level, which the folded design does not have, understates totals by about 1.8 mW.",
+    "Core power leaves out the top input-port nets (2.89 mW at 3,640 ps) and the external drivers' own power.",
+    "Each window is a 36-cycle capture at one captured-operand site.",
+    "Area and clock or energy do not describe one layout: the clock and the wire energy were measured on the implemented folded die (15.6% logic-cell utilization inside its pair blocks), whose wires are longer than a 70%-utilization placement of the same cells at the estimated 44.624 mm2 would need, so they are conservative relative to that area."
+   ],
+   "source": "Post-layout gate-level power of the folded hierarchical BF16 64x64 Gemmini implementation (Nangate45, typical corner) at its supported 3,640 ps period, with Calibre DRC clean, LVS correct at every level and an exact structural equivalence check against the unfolded netlist."
   }
  ]
 }

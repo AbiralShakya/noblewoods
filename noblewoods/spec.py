@@ -49,6 +49,10 @@ from typing import Any, Dict, List, Literal, Optional, Tuple, Union
 
 _PREFIX = {"": 1.0, "k": 1e3, "K": 1e3, "M": 1e6, "G": 1e9, "T": 1e12, "P": 1e15}
 _BIN = {"Ki": 2.0**10, "Mi": 2.0**20, "Gi": 2.0**30, "Ti": 2.0**40, "Pi": 2.0**50}
+# Route parts a measured memory latency can contain (MemoryLevel.latency_scope):
+# the requesting core's issue and return path, the request and command hops, the
+# tier's controller stages, its payload hops, and fills of and reads from its staging tiers.
+LATENCY_SCOPE_PARTS = ("requester", "request_path", "controller", "data_path", "staging_fill", "staging_read")
 
 
 def parse_bytes(v: Union[str, float, int]) -> float:
@@ -79,6 +83,7 @@ def parse_bandwidth(v: Union[str, float, int]) -> float:
 # Spec dataclasses
 # --------------------------------------------------------------------------------------
 
+STAGING_ACCESS = ("fill_and_read", "fill")
 LinkKind = Literal["wire_2d", "interposer_25d", "hybrid_bond_3d", "microbump_3d", "serdes", "noc", "offchip"]
 
 # Basis of a tensor-core unit's m+n+k-2 array edge (ComputeUnit.array_edge_basis): a stated assumption.
@@ -124,6 +129,12 @@ class LinkModel:
     timing_unknown: Tuple[str, ...] = ()  # stages outside the published timing boundary
     transfer_clock_ghz: Optional[float] = None
     transfer_stripes: int = 1  # independent word lanes for first-beat service
+    # Packet framing of a packet-switched hop. Every packet that crosses the link (a request, a write
+    # data packet or a read response) carries one header of packet_header_bytes ahead of its payload,
+    # and one packet carries at most max_packet_payload_bytes (None = one packet per transfer).
+    # None header = the link carries unframed words.
+    packet_header_bytes: Optional[int] = None
+    max_packet_payload_bytes: Optional[int] = None
     vdd: Optional[float] = None
     derived_from: Optional[Dict[str, Any]] = None   # the `derive:` block, kept for provenance
     source: str = ""
@@ -374,8 +385,21 @@ class MemoryLevel:
     # nearest: validate() rejects None there. Each staging level's energy, bandwidth and
     # links are charged too.
     staged_through: Optional[Tuple[str, ...]] = None
+    # Directions whose data passes each staging tier, keyed by a staged_through name: "read" for
+    # data on its way from this level to compute, "write" for data on its way back. A tier not
+    # listed carries both. A memory-side cache that holds no dirty data stages reads only.
+    staging_directions: Dict[str, Tuple[str, ...]] = field(default_factory=dict, kw_only=True)
+    # Array accesses charged per byte another level stages through this one: "fill_and_read" writes the
+    # byte into the array and reads it out again; "fill" writes it once and serves the requester from the
+    # fill or response buffer, so a pass-through byte costs one access. Hits are charged as usual.
+    staging_access: str = field(default="fill_and_read", kw_only=True)
     latency_ns: Optional[float] = None    # Read response at the memory port, including its local distribution
     write_latency_ns: Optional[float] = None  # Acceptance of one write at the memory port, when characterized
+    # Route parts that a stated latency already contains, per direction ("read" for latency_ns,
+    # "write" for write_latency_ns), from LATENCY_SCOPE_PARTS. A figure timed from the requesting
+    # core contains the core's issue and return path ("requester") and the hops it crossed.
+    # Contained parts add no delay or first beat to this tier's route; their service still applies.
+    latency_scope: Dict[str, Tuple[str, ...]] = field(default_factory=dict, kw_only=True)
     initial_row_state: Optional[Literal["precharged", "hit", "conflict"]] = None
     request_path: Optional[Tuple[str, ...]] = None  # Ordered controller-to-memory command hops
     controller_pipeline: Optional[Dict[str, Any]] = None  # clock, request/response cycles and provenance
@@ -479,6 +503,16 @@ class MemoryLevel:
     def indexed_efficiency(self, row_bytes: Optional[float]) -> Optional[float]:
         scope = self.random_access_efficiency_row_bytes
         return self.random_access_efficiency if scope is None or row_bytes == scope else None
+
+    def stages(self, direction: str) -> Tuple[str, ...]:
+        """Staging tiers that data moving in ``direction`` ("read" or "write") passes, in route order."""
+        return tuple(stage for stage in self.staged_through or ()
+                     if direction in self.staging_directions.get(stage, ("read", "write")))
+
+    def staged_payload(self, stage: str, read_bytes: float, write_bytes: float) -> float:
+        """Bytes of a home access that pass one staging tier."""
+        directions = self.staging_directions.get(stage, ("read", "write"))
+        return (read_bytes if "read" in directions else 0.0) + (write_bytes if "write" in directions else 0.0)
 
 
 @dataclass(frozen=True)
@@ -883,6 +917,12 @@ class HardwareSpec:
                     or type(lk.transfer_stripes) is not int or lk.transfer_stripes <= 0
                     or (lk.transfer_stripes != 1 and clock is None)):
                 errs.append(f"links.{ln}: transfer stripes need a positive whole count and a stated transfer clock")
+            header, payload = lk.packet_header_bytes, lk.max_packet_payload_bytes
+            if any(value is not None and (type(value) is not int or value <= 0) for value in (header, payload)):
+                errs.append(f"links.{ln}: packet_header_bytes and max_packet_payload_bytes must be positive whole "
+                            "byte counts")
+            elif payload is not None and header is None:
+                errs.append(f"links.{ln}: max_packet_payload_bytes describes framed packets; state packet_header_bytes")
             if lk.read_host_share is not None and not 0 <= lk.read_host_share <= 1:
                 errs.append(f"links.{ln}: read_host_share must be in [0, 1]")
             if type(lk.shared_directions) is not bool:
@@ -922,6 +962,15 @@ class HardwareSpec:
                 delay = getattr(m, field_name)
                 if delay is not None and (type(delay) not in (int, float) or not math.isfinite(delay) or delay < 0):
                     errs.append(f"memory {m.name}: {field_name} must be finite and nonnegative")
+            scope = m.latency_scope
+            if not isinstance(scope, dict) or any(
+                    direction not in ("read", "write") or not isinstance(parts, tuple) or not parts
+                    or len(set(parts)) != len(parts) or any(part not in LATENCY_SCOPE_PARTS for part in parts)
+                    for direction, parts in scope.items()):
+                errs.append(f"memory.{m.name}.latency_scope: map read or write to distinct route parts from "
+                            f"{', '.join(LATENCY_SCOPE_PARTS)}")
+            elif any((m.latency_ns if direction == "read" else m.write_latency_ns) is None for direction in scope):
+                errs.append(f"memory.{m.name}.latency_scope: scope only a stated latency")
             if m.initial_row_state not in (None, "precharged", "hit", "conflict"):
                 errs.append(f"memory {m.name}: initial_row_state must be precharged, hit or conflict")
             elif m.initial_row_state is not None and not m.dram_timing:
@@ -951,6 +1000,7 @@ class HardwareSpec:
                 required = {"clock_ghz", "request_cycles", "response_cycles", "source"}
                 if not isinstance(controller, dict) or not required <= controller.keys() or set(controller) - required - {
                         "clock_domain", "request_bytes", "memory_side_links", "clock_crossing", "write_slot_cycles",
+                        "column_commands", "host_request_bytes", "column_burst_bytes", "device_burst_latency_included",
                         "command_issue_cycles", "column_issue_cycles", "burst_port_bits", "controller_burst_bytes",
                         "activity_pj_per_burst", "standby_w", "area_mm2",
                         "qualification", "device_command_phase", "burst_interval_ns", "read_window_ns_per_burst",
@@ -976,12 +1026,38 @@ class HardwareSpec:
                             or ("memory_side_links" in controller and (
                                 type(controller["memory_side_links"]) is not int
                                 or not 0 <= controller["memory_side_links"] <= min(request_links, data_links)))
+                            or any(type(controller[field]) is not bool for field in
+                                   ("column_commands", "device_burst_latency_included") if field in controller)
+                            or (controller.get("column_commands") and (
+                                m.dram_timing or "controller_burst_bytes" in controller
+                                or controller.get("memory_side_links", request_links) != 1
+                                or not controller.get("request_bytes") or not m.access_granularity_bytes))
+                            # A column burst is a whole fraction of the read unit on a column-command tier.
+                            or ("column_burst_bytes" in controller and (
+                                not controller.get("column_commands")
+                                or type(controller["column_burst_bytes"]) is not int
+                                or controller["column_burst_bytes"] <= 0
+                                or not m.access_granularity_bytes
+                                or m.access_granularity_bytes % controller["column_burst_bytes"]))
+                            # The host packet is separate from the device command only on column-command tiers.
+                            or ("host_request_bytes" in controller and (
+                                not controller.get("column_commands")
+                                or type(controller["host_request_bytes"]) is not int
+                                or controller["host_request_bytes"] <= 0))
                             or any(field in controller and (
                                 type(controller[field]) is not int or controller[field] <= 0
                             ) for field in ("write_slot_cycles", "command_issue_cycles", "column_issue_cycles",
                                             "burst_port_bits", "controller_burst_bytes"))):
                         errs.append(f"memory {m.name}: controller_pipeline needs a positive clock, sourced "
                                     "nonnegative whole cycles, a logic or memory clock domain and a valid route boundary")
+                    host_packet = controller.get("host_request_bytes")
+                    if controller.get("column_commands") and isinstance(m.request_path, (list, tuple)):
+                        # A read request on a framed hop is one header-only packet.
+                        for hop in m.request_path[:len(m.request_path) - controller.get("memory_side_links", 1)]:
+                            framed = self.links[hop].packet_header_bytes if hop in self.links else None
+                            if framed is not None and host_packet is not None and host_packet != framed:
+                                errs.append(f"memory.{m.name}.controller_pipeline.host_request_bytes: a read request "
+                                            f"on links.{hop} is one {framed}-byte header-only packet")
                     for field in ("standby_w", "area_mm2", "phase_command_ns", "phase_return_ns", "phase_write_ns",
                                   "activate_framing_ns", "burst_interval_ns", "read_window_ns_per_burst"):
                         if field in controller and (type(controller[field]) not in (int, float)
@@ -1112,6 +1188,14 @@ class HardwareSpec:
             for st in (m.staged_through or ()):
                 if st not in names[:idx]:
                     errs.append(f"memory {m.name}: staged_through {st!r} is not a nearer level")
+            if not isinstance(m.staging_directions, dict) or any(
+                    st not in (m.staged_through or ()) or not isinstance(directions, tuple) or not directions
+                    or len(set(directions)) != len(directions) or set(directions) - {"read", "write"}
+                    for st, directions in m.staging_directions.items()):
+                errs.append(f"memory.{m.name}.staging_directions: map a staged_through tier to distinct "
+                            "directions from read, write")
+            if m.staging_access not in STAGING_ACCESS:
+                errs.append(f"memory.{m.name}.staging_access must be one of {', '.join(STAGING_ACCESS)}")
             for st, size in m.staging_buffer_bytes.items():
                 if st not in (m.staged_through or ()):
                     errs.append(f"memory {m.name}: staging_buffer_bytes {st!r} is not in staged_through")
@@ -1150,6 +1234,12 @@ def _memory_from_dict(d: Dict[str, Any]) -> MemoryLevel:
         d["staged_through"] = tuple(d["staged_through"])
     if isinstance(d.get("request_path"), list):
         d["request_path"] = tuple(d["request_path"])
+    if isinstance(d.get("staging_directions"), dict):
+        d["staging_directions"] = {stage: tuple(directions) if isinstance(directions, list) else directions
+                                   for stage, directions in d["staging_directions"].items()}
+    if isinstance(d.get("latency_scope"), dict):
+        d["latency_scope"] = {direction: tuple(parts) if isinstance(parts, list) else parts
+                              for direction, parts in d["latency_scope"].items()}
     for alias, field_name in (("capacity", "capacity_bytes"), ("bandwidth", "bandwidth_bytes_per_s")):
         if alias in d and field_name in d:
             raise ValueError(f"hardware.memory.{d.get('name')}.{alias}: give one spelling for {field_name}")
@@ -1181,7 +1271,7 @@ def _link_from_dict(name: str, d: Dict[str, Any], tech: str) -> LinkModel:
 
         own = {k: d[k] for k in ("read_host_share", "shared_directions", "router_pipeline",
                                  "request_latency_ns", "write_latency_ns", "timing_unknown", "transfer_clock_ghz",
-                                 "transfer_stripes") if k in d}
+                                 "transfer_stripes", "packet_header_bytes", "max_packet_payload_bytes") if k in d}
         extra = {k: v for k, v in d.items() if k not in ("derive", "assumptions") and k not in own}
         derive = d["derive"]
         if not isinstance(derive, Mapping):

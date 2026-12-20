@@ -17,13 +17,8 @@ from noblewoods.unpublished import LINK_DIE_FRACTION, unavailable
 
 
 def test_installed_power_disclosures_match_console_and_json(tmp_path):
-    idle = sorted([
-        "compute.mxu.leakage_w", "compute.vpu.leakage_w", "links.hbm_phy.leakage_w_per_lane",
-        "memory.hbm.leakage_w", "memory.vmem.leakage_w", "package.static_power_w",
-        "system.interconnect.idle_w_per_port",
-    ])
-    presets = ("google_tpu_v5e", "amd_mi300x", "intel_gaudi3", "nvidia_a100_sxm4_80gb",
-               "nvidia_b200", "tenstorrent_blackhole_p150")
+    idle = sorted(["links.hbm_phy.leakage_w_per_lane", "package.static_power_w"])
+    presets = ("google_tpu_v5e", "amd_mi300x", "intel_gaudi3", "nvidia_b200", "tenstorrent_blackhole_p150")
     for preset in presets:
         declaration = _hardware(preset, tmp_path)
         disclosures = _load_design_hardware(declaration).meta["unpublished_inputs"]
@@ -74,9 +69,7 @@ def test_installed_power_disclosures_match_console_and_json(tmp_path):
 
 
 @pytest.mark.parametrize("preset,field", [
-    ("intel_gaudi3", "memory.sram_l2.energy_pj_per_bit"),
-    ("nvidia_b200", "links.hbm_phy.energy_pj_per_bit"),
-    ("nvidia_b200", "memory.smem.energy_pj_per_bit"),
+    ("intel_gaudi3", "system.interconnect.energy_pj_per_bit"),
     ("tenstorrent_wormhole_n150", "memory.l1.energy_pj_per_bit"),
     ("cerebras_wse3", "memory.sram.energy_pj_per_bit"),
 ])
@@ -97,7 +90,32 @@ def test_installed_dynamic_energy_disclosures_reach_power_metrics(preset, field,
     assert _installed_power_coverage(declaration, {**results, "unpublished_inputs": {}}, constraints) == {}
 
 
-@pytest.mark.parametrize("preset", ["google_tpu_v4", "google_tpu_v6e"])
+def test_tpu_v4_estimated_ici_and_weight_load_inputs():
+    prefix = "system.interconnect"
+    energy = f"{prefix}.energy_pj_per_bit"
+    latency = f"{prefix}.latency_us"
+    hw = load_hardware(resolve_hardware_path("google_tpu_v4"))
+    weight = "compute.mxu.weight_load_pj_per_pe"
+    assert not {energy, latency, f"{weight}.bf16", f"{weight}.int8"} & set(hw.meta["unpublished_inputs"])
+    assert hw.system.interconnect.energy_pj_per_bit == 25.0
+    assert hw.system.interconnect.latency_us == 1.0
+    assert hw.compute[0].weight_load_pj_per_pe == {"bf16": 1.875, "int8": 0.9375}
+
+    op = Op("gather", "collective", "decode", 0.0, "bf16",
+            collective="all_gather", collective_bytes=1e6)
+    wl = Workload("ici", "decode", 1, 1, 1, [op], meta={
+        "parallelism": {"tp": 4},
+        "collectives": {"gather": {"axis": "tp", "group_size": 4, "payload_bytes": 1e6}},
+    })
+    report = evaluate(hw, wl)
+    assert latency not in report.memory_completion["missing"]
+    assert latency not in report.memory_completion.get("unpublished", {})
+    assert energy not in report.missing_energy
+    # All-gather over four ranks sends three quarters of the payload per rank at 25 pJ/bit.
+    assert report.energy_by_component["interconnect"] == pytest.approx(0.75e6 * 8 * 25e-12)
+
+
+@pytest.mark.parametrize("preset", ["google_tpu_v6e"])
 def test_unpublished_installed_ici_coefficients(preset):
     prefix = "system.interconnect"
     energy = f"{prefix}.energy_pj_per_bit"
@@ -172,6 +190,10 @@ def test_unpublished_weight_load_and_link_fields():
     weight = "compute.mxu.weight_load_pj_per_pe"
     link = "links.hbm_phy"
     fields = {f"{weight}.bf16", f"{weight}.int8", f"{link}.activity", f"{link}.read_host_share"}
+    # Exercise the weight-load disclosure on a copy without the preset's weight-load estimate.
+    del raw["compute"][0]["weight_load_pj_per_pe"]
+    for fmt in ("bf16", "int8"):
+        del raw["compute"][0]["evidence"][f"weight_load_pj_per_pe.{fmt}"]
     raw["unpublished"].update({
         field: {"source": "https://docs.cloud.google.com/tpu/docs/v5e", "scope": field}
         for field in fields if field not in raw["unpublished"]
@@ -246,7 +268,7 @@ def test_derived_commercial_density_budget(preset, module_power_w, compute_die_a
 
 
 @pytest.mark.parametrize("preset", [
-    "amd_mi300x", "intel_gaudi3", "nvidia_a100_sxm4_80gb", "nvidia_b200", "tenstorrent_blackhole_p150",
+    "amd_mi300x", "intel_gaudi3", "nvidia_b200", "tenstorrent_blackhole_p150",
 ])
 def test_unpublished_link_attribution_only_affects_die_metrics(preset):
     path = resolve_hardware_path(preset)

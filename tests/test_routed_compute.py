@@ -276,6 +276,31 @@ def test_vector_opcodes_and_overrides_match_precision():
             evaluate(hw, Workload("test", "decode", 1, 1, 1, [operation]), include_latency=False)
 
 
+
+def test_int64_vector_work_needs_a_characterized_64_bit_instruction():
+    # A routed bank has 32-bit integer lanes. A 64-bit add is never priced as one lane add, which
+    # would drop its carry and high word, even when an override names that instruction.
+    add = Op("wide add", "vector", "decode", 32, "int64", vector_ops={"add": 32})
+    routed = hardware_from_dict(_rates(_lanes()))
+    for operation in (add, replace(add, vector_implementation={"add": {"int_add": 1}})):
+        with pytest.raises(EvaluationError, match="no measured int64 add instruction on 'lanes'"):
+            evaluate(routed, Workload("test", "decode", 1, 1, 1, [operation]), include_latency=False)
+
+    hardware = _config({
+        "name": "wide", "kind": "vector", "freq_ghz": 1, "vector_rates": {"i64_add": 2},
+        "vector_instructions": {"i64_add": 3}, "energy_pj_per_vector_op": {"i64_add": 5},
+        "assertion": "Two 64-bit adds issue per cycle with a three-cycle result latency.",
+    })
+    clocked = hardware_from_dict(_rates(hardware))
+    with pytest.raises(EvaluationError, match="no characterized int64 add instruction on 'wide'"):
+        evaluate(clocked, Workload("test", "decode", 1, 1, 1, [add]), include_latency=False)
+    native = replace(add, vector_implementation={"add": {"i64_add": 1}})
+    report = evaluate(clocked, Workload("test", "decode", 1, 1, 1, [native]), include_latency=False)
+    assert report.ops[0].units == ["wide"]
+    assert report.energy_by_component["compute:wide"] == pytest.approx(32 * 5e-12, abs=0)
+    # Independent adds: 16 issue cycles cover the three-cycle result latency.
+    assert report.ops[0].terms_s["compute:wide"] == pytest.approx(max(32 / 2, 3) / 1e9, abs=0)
+
 def test_mismatched_implementation_is_rejected():
     base = _mesh()
     for section, field, value, error in (

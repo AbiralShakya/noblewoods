@@ -48,8 +48,87 @@ compute:
     # Q[S9]: "Compute units: A TensorCore has a scalar unit, vector unit (VPU) and matrix unit (MXU) that can do numerical computation. Each of these compute units can operate asynchronously, but this is managed by the TPU compiler and thus from the programmer’s perspective a TPU program is single-threaded."
     concurrent_with: [vpu]
     executes: [matmul]
+    # Labeled estimates: 8 MXUs x 1.0 W gated residual per modeled array (eNPU), see evidence.
+    leakage_w: 8.0
+    energy_pj_per_mac:
+      int8: 0.375
+      int4: 0.187
+      bf16: 0.749
+    weight_load_pj_per_pe:
+      int8: 1.25
+      int4: 0.625
+      bf16: 2.5
     source: "S1 (TensorCores, MXUs, bf16 peak); S2 (MXU size, MAC/cycle, dataflow); S4 (int8/int4 per-TensorCore peaks); S9 (MXU and VPU operate asynchronously); S5 (SECONDARY int8, fold pipelining)"
     evidence:
+      leakage_w:
+        kind: derived
+        source:
+          document: "https://platformxlab.github.io/papers/enpu-micro26.pdf#page=9"
+          location: "Xue et al., eNPU (MICRO 2026), p. 9, Fig. 10 and Table 6 systolic array plot"
+        inputs:
+          - "Approximately 1 W at 0 GHz, read from the modeled single-array plot, taken as the gated residual of one MXU."
+          - "8 MXUs per chip (count) x 1.0 W = 8.0 W."
+        scope: >-
+          Static power estimate for the eight TPU v5p MXUs from a simulated TPU-style systolic array.
+          The simulator's process, array implementation and power gating differ from the v5p silicon.
+          The MXU MAC energies below exclude this gated residual, so it is charged once.
+      weight_load_pj_per_pe.int8:
+        kind: derived
+        source:
+          document: "https://osmarks.net/assets/misc/2014-horowitz-2.pdf#page=32"
+          location: "Horowitz, Computing’s Energy Problem, ISSCC 2014, slide 32, Rough Energy Numbers (45 nm)"
+        inputs:
+          - "The 8 KiB memory reference is 10 pJ per 64-bit access. One weight is stored per PE write."
+          - "10 pJ * 8/64 = 1.25 pJ/PE write."
+        scope: "Estimate for writing one int8 stationary weight into an MXU processing element, from a width-scaled 45 nm 8 KiB SRAM access. The v5p process and PE storage circuit differ."
+      weight_load_pj_per_pe.int4:
+        kind: derived
+        source:
+          document: "https://osmarks.net/assets/misc/2014-horowitz-2.pdf#page=32"
+          location: "Horowitz, Computing’s Energy Problem, ISSCC 2014, slide 32, Rough Energy Numbers (45 nm)"
+        inputs:
+          - "The 8 KiB memory reference is 10 pJ per 64-bit access. One weight is stored per PE write."
+          - "10 pJ * 4/64 = 0.625 pJ/PE write."
+        scope: "Estimate for writing one int4 stationary weight into an MXU processing element, from a width-scaled 45 nm 8 KiB SRAM access. The v5p process and PE storage circuit differ."
+      weight_load_pj_per_pe.bf16:
+        kind: derived
+        source:
+          document: "https://osmarks.net/assets/misc/2014-horowitz-2.pdf#page=32"
+          location: "Horowitz, Computing’s Energy Problem, ISSCC 2014, slide 32, Rough Energy Numbers (45 nm)"
+        inputs:
+          - "The 8 KiB memory reference is 10 pJ per 64-bit access. One weight is stored per PE write."
+          - "10 pJ * 16/64 = 2.5 pJ/PE write."
+        scope: "Estimate for writing one bf16 stationary weight into an MXU processing element, from a width-scaled 45 nm 8 KiB SRAM access. The v5p process and PE storage circuit differ."
+      energy_pj_per_mac.int8:
+        kind: derived
+        source:
+          document: "https://platformxlab.github.io/papers/enpu-micro26.pdf#page=9"
+          location: "Xue et al., eNPU (MICRO 2026), p. 9, Fig. 10 and Table 6 systolic array plot"
+        inputs:
+          - "One modeled array draws approximately 22.5 W at 1.7 GHz and 1.0 W gated. Across eight MXUs, dynamic power is 8 * (22.5 - 1.0) = 172 W."
+          - "Chip peak 918 tera-operations/s for int8 from the JAX V5P per-core table (two cores): https://docs.jax.dev/en/latest/pallas/tpu/hardware.html. Multiply and accumulate count as two operations."
+          - "1e12 * 172 / (918e12 / 2) = 0.375 pJ per MAC."
+        scope: "Incremental int8 MAC energy estimate from a simulated TPU-style systolic array at peak rate. The same array switching power is used for every precision, and the gated residual is charged as leakage_w."
+      energy_pj_per_mac.int4:
+        kind: derived
+        source:
+          document: "https://platformxlab.github.io/papers/enpu-micro26.pdf#page=9"
+          location: "Xue et al., eNPU (MICRO 2026), p. 9, Fig. 10 and Table 6 systolic array plot"
+        inputs:
+          - "One modeled array draws approximately 22.5 W at 1.7 GHz and 1.0 W gated. Across eight MXUs, dynamic power is 8 * (22.5 - 1.0) = 172 W."
+          - "Chip peak 1840 tera-operations/s for int4 from the JAX V5P per-core table (two cores): https://docs.jax.dev/en/latest/pallas/tpu/hardware.html. Multiply and accumulate count as two operations."
+          - "1e12 * 172 / (1840e12 / 2) = 0.187 pJ per MAC."
+        scope: "Incremental int4 MAC energy estimate from a simulated TPU-style systolic array at peak rate. The same array switching power is used for every precision, and the gated residual is charged as leakage_w."
+      energy_pj_per_mac.bf16:
+        kind: derived
+        source:
+          document: "https://platformxlab.github.io/papers/enpu-micro26.pdf#page=9"
+          location: "Xue et al., eNPU (MICRO 2026), p. 9, Fig. 10 and Table 6 systolic array plot"
+        inputs:
+          - "One modeled array draws approximately 22.5 W at 1.7 GHz and 1.0 W gated. Across eight MXUs, dynamic power is 8 * (22.5 - 1.0) = 172 W."
+          - "Chip peak 459 tera-operations/s for bf16 from the TPU v5p specifications: https://cloud.google.com/tpu/docs/v5p#specifications. Multiply and accumulate count as two operations."
+          - "1e12 * 172 / (459e12 / 2) = 0.749 pJ per MAC."
+        scope: "Incremental bf16 MAC energy estimate from a simulated TPU-style systolic array at peak rate. The same array switching power is used for every precision, and the gated residual is charged as leakage_w."
       count:
         kind: derived
         source: https://docs.cloud.google.com/tpu/docs/v5p#system-architecture
@@ -115,14 +194,99 @@ compute:
     vector_rates: {fma: 1024, add: 2048, mul: 2048, exp: 2048, rsqrt: 2048, div: 2048, compare: 2048, reduce: 2048, convert: 2048, rotate: 682.67}
     # DERIVED: 2 FLOPs per FMA x fma rate 1024 = 2048 FLOPs per cycle per VPU
     flops_per_cycle: 2048
-    energy_pj_per_flop: null   # REQUIRED-UNKNOWN: Google publishes no TPU v5p power or VPU energy
+    energy_pj_per_flop: 1.51
     launch_overhead_us: null   # REQUIRED-UNKNOWN: Google publishes no per-kernel launch/dispatch overhead for TPU v5p
     # Q[S9]: "Each of these compute units can operate asynchronously"
     concurrent_with: [mxu]
     # S14 shows indexed row selection on TensorCore; S10 describes staging
     # HBM blocks in VMEM via DMA for vector loads.
     executes: [vector, gather]
+    energy_pj_per_vector_op:
+      rsqrt: 1.51
+      rotate: 4.52
+      exp: 1.51
+      div: 1.51
+      convert: 1.51
+      compare: 1.51
+    # Labeled estimate: 2 VPUs x 0.2 W gated residual per modeled vector unit (eNPU), see evidence.
+    leakage_w: 0.4
     source: "S1 (one vector unit per TensorCore, 2 TensorCores); S9 (asynchronous units); S10 (8x128 vector registers, op cost classes); S12 p.2 (v4 VPU ALUs per lane); S5 (SECONDARY per-ALU rate, XLU)"
+    evidence:
+      leakage_w:
+        kind: derived
+        source:
+          document: "https://platformxlab.github.io/papers/enpu-micro26.pdf#page=9"
+          location: "Xue et al., eNPU (MICRO 2026), p. 9, Fig. 10 and Table 6 vector unit plot"
+        inputs:
+          - "Approximately 0.2 W at 0 GHz, read from the modeled single-vector-unit plot, taken as the gated residual of one VPU."
+          - "2 VPUs per chip (count) x 0.2 W = 0.4 W."
+        scope: >-
+          Static power estimate for the two TPU v5p VPUs from a simulated TPU-style vector unit.
+          The simulator's process and power gating differ from the v5p silicon. The VPU energies
+          below exclude this gated residual, so it is charged once.
+      energy_pj_per_flop:
+        kind: derived
+        source:
+          document: "https://platformxlab.github.io/papers/enpu-micro26.pdf#page=9"
+          location: "Xue et al., eNPU (MICRO 2026), p. 9, Fig. 10 and Table 6 vector unit plot"
+        inputs:
+          - "One modeled VU draws approximately 5.6 W at 1.7 GHz and 0.2 W gated."
+          - "Peak rate is 2048 FLOP/cycle at 1.750946 GHz per VPU from this record. 1e12 * (5.6 - 0.2) / (1.750946e9 * 2048) = 1.51 pJ/FLOP."
+        scope: "Incremental FP32 VPU energy estimate from a simulated TPU-style vector unit at this record's inferred peak rate. The gated residual is charged as leakage_w."
+      energy_pj_per_vector_op.rsqrt:
+        kind: derived
+        source:
+          document: "https://platformxlab.github.io/papers/enpu-micro26.pdf#page=9"
+          location: "Xue et al., eNPU (MICRO 2026), p. 9, Fig. 10 and Table 6 vector unit plot"
+        inputs:
+          - "One modeled VU draws approximately 5.6 W at 1.7 GHz and 0.2 W gated. The same switching power is used for each opcode."
+          - "At this record's issue rate of 2048 rsqrt elements per cycle and 1.750946 GHz, 1e12 * (5.6 - 0.2) / (2048 * 1.750946e9) = 1.51 pJ per element."
+        scope: "Incremental per-element estimate from a simulated TPU-style vector unit at this record's inferred issue rate, which is an upper bound for rsqrt."
+      energy_pj_per_vector_op.rotate:
+        kind: derived
+        source:
+          document: "https://platformxlab.github.io/papers/enpu-micro26.pdf#page=9"
+          location: "Xue et al., eNPU (MICRO 2026), p. 9, Fig. 10 and Table 6 vector unit plot"
+        inputs:
+          - "One modeled VU draws approximately 5.6 W at 1.7 GHz and 0.2 W gated. The same switching power is used for each opcode."
+          - "At this record's issue rate of 682.67 rotate elements per cycle and 1.750946 GHz, 1e12 * (5.6 - 0.2) / (682.67 * 1.750946e9) = 4.52 pJ per element."
+        scope: "Incremental per-output-element estimate from a simulated TPU-style vector unit at this record's inferred issue rate. The lane permutation is not separately charged."
+      energy_pj_per_vector_op.exp:
+        kind: derived
+        source:
+          document: "https://platformxlab.github.io/papers/enpu-micro26.pdf#page=9"
+          location: "Xue et al., eNPU (MICRO 2026), p. 9, Fig. 10 and Table 6 vector unit plot"
+        inputs:
+          - "One modeled VU draws approximately 5.6 W at 1.7 GHz and 0.2 W gated. The same switching power is used for each opcode."
+          - "At this record's issue rate of 2048 exp elements per cycle and 1.750946 GHz, 1e12 * (5.6 - 0.2) / (2048 * 1.750946e9) = 1.51 pJ per element."
+        scope: "Incremental per-element estimate from a simulated TPU-style vector unit at this record's inferred issue rate, which is an upper bound for exp."
+      energy_pj_per_vector_op.div:
+        kind: derived
+        source:
+          document: "https://platformxlab.github.io/papers/enpu-micro26.pdf#page=9"
+          location: "Xue et al., eNPU (MICRO 2026), p. 9, Fig. 10 and Table 6 vector unit plot"
+        inputs:
+          - "One modeled VU draws approximately 5.6 W at 1.7 GHz and 0.2 W gated. The same switching power is used for each opcode."
+          - "At this record's issue rate of 2048 div elements per cycle and 1.750946 GHz, 1e12 * (5.6 - 0.2) / (2048 * 1.750946e9) = 1.51 pJ per element."
+        scope: "Incremental per-element estimate from a simulated TPU-style vector unit at this record's inferred issue rate, which is an upper bound for div."
+      energy_pj_per_vector_op.convert:
+        kind: derived
+        source:
+          document: "https://platformxlab.github.io/papers/enpu-micro26.pdf#page=9"
+          location: "Xue et al., eNPU (MICRO 2026), p. 9, Fig. 10 and Table 6 vector unit plot"
+        inputs:
+          - "One modeled VU draws approximately 5.6 W at 1.7 GHz and 0.2 W gated. The same switching power is used for each opcode."
+          - "At this record's issue rate of 2048 convert elements per cycle and 1.750946 GHz, 1e12 * (5.6 - 0.2) / (2048 * 1.750946e9) = 1.51 pJ per element."
+        scope: "Incremental per-element estimate from a simulated TPU-style vector unit at this record's inferred issue rate."
+      energy_pj_per_vector_op.compare:
+        kind: derived
+        source:
+          document: "https://platformxlab.github.io/papers/enpu-micro26.pdf#page=9"
+          location: "Xue et al., eNPU (MICRO 2026), p. 9, Fig. 10 and Table 6 vector unit plot"
+        inputs:
+          - "One modeled VU draws approximately 5.6 W at 1.7 GHz and 0.2 W gated. The same switching power is used for each opcode."
+          - "At this record's issue rate of 2048 compare elements per cycle and 1.750946 GHz, 1e12 * (5.6 - 0.2) / (2048 * 1.750946e9) = 1.51 pJ per element."
+        scope: "Incremental per-element estimate from a simulated TPU-style vector unit at this record's inferred issue rate."
     assumptions:
       freq_ghz: "Google publishes no v5p clock; the VPU is given the clock back-solved from the MXU bf16 peak (459e12 / 262144 FLOP per cycle = 1.750946 GHz), i.e. one clock for the whole TensorCore. Replace with a published TPU v5p TensorCore clock."
       vector_rates: "No Google source gives the v5p VPU's width, ALU count or per-class rates (S1 says only 'a vector unit'). Inferred: 2048 ALUs per VPU = 128 lanes x 16 ALUs per lane, from S10's 8x128 vector registers for TPUs up to v6 and the TPU v4 paper's 16 ALUs per lane (S12), the nearest documented generation; S5's 4 ALUs per lane and sublane on TPU7x (32 per lane) would double every rate. Per class: (1) add, mul, compare, convert = 2048, one element per ALU per cycle, from the SECONDARY S5 statement that the VPU executes most arithmetic instructions in one cycle in each of its ALUs and S10 ranking these ops cheap; (2) fma = 1024, one mul plus one add, because no Google source documents a fused multiply-add in the VPU; (3) exp, rsqrt, div = 2048, the cheap-op rate used as an upper bound because S10 ranks exp and '/' medium without a rate (rsqrt, absent from S10, is treated like exp), so their time is a lower bound; (4) reduce = 2048 input elements per cycle, one add per element, an upper bound that ignores the slow XLU cross-lane step (S5); (5) rotate = 2048/3 = 682.67 output elements per cycle, x*cos - y*sin as two muls and one subtract, ignoring the lane permutation. Replace with per-class throughputs measured on TPU v5p or a Google VPU throughput table."
@@ -171,8 +335,52 @@ memory:
     # On the chip HBM data is staged through VMEM, a hop this file does not model:
     # Q[S10]: "DMA engines transfer blocks asynchronously between off-chip High Bandwidth Memory (pltpu.HBM) and fast on-chip memory—vector memory (pltpu.VMEM) and scalar memory (pltpu.SMEM)—because compute units cannot read or write HBM directly."
     stream_efficiency: 0.85
+    # Labeled estimates for controller timing, access latency, access energy and standby, see evidence.
+    controller_pipeline:
+      clock_ghz: 0.9
+      request_cycles: 10
+      response_cycles: 10
+      source: "AMD PG276 Tables 1\u20132, reference HBM controller routing latency applied as the derived controller stage count, https://docs.amd.com/r/en-US/pg276-axi-hbm/Performance"
+    latency_ns: 120
+    energy_pj_per_bit: 2.08
+    leakage_w: 12
     source: "S1 (HBM capacity and bandwidth); S13 (HBM2e and six stacks, Table 1; placement, Figure 3)"
     evidence:
+      leakage_w:
+        kind: derived
+        source:
+          document: "https://platformxlab.github.io/papers/enpu-micro26.pdf#page=9"
+          location: "Xue et al., eNPU (MICRO 2026), p. 9, Fig. 10 and Table 6 HBM (Ctrl-Only) plot"
+        inputs:
+          - "Approximately 12 W at zero bandwidth for the paper\u2019s total modeled HBM subsystem, including DRAM, link and controller residual."
+        scope: "Standby estimate for the installed HBM2e subsystem from a simulated accelerator memory system. Stack count, DRAM generation and controller implementation of the simulated system may differ from the six v5p stacks."
+      latency_ns:
+        kind: derived
+        source:
+          document: "https://docs.amd.com/r/en-US/pg276-axi-hbm/Performance"
+          location: "AMD PG276, Tables 1 and 2, closed-page AXI latency"
+        inputs:
+          - "Reference AXI HBM controller, directly aligned memory channel with global address routing disabled. 108 memory clocks / 0.9 GHz = 120 ns for a closed-page read."
+        scope: "HBM read latency estimate from a published reference HBM controller. The v5p controller and DMA path are not documented and can differ."
+      energy_pj_per_bit:
+        kind: derived
+        source:
+          document: "https://platformxlab.github.io/papers/enpu-micro26.pdf#page=9"
+          location: "Xue et al., eNPU (MICRO 2026), p. 9, Fig. 10 and Table 6 HBM (Ctrl-Only) plot"
+        inputs:
+          - "At 2400 GB/s the modeled controller, I/O and DRAM dies draw approximately 52 W versus 12 W at zero bandwidth."
+          - "1e12 * (52 - 12) / (8 * 2400e9) = 2.08 pJ per payload bit."
+        scope: "Incremental HBM access energy estimate, including controller and PHY, from a simulated accelerator memory system. One combined coefficient is used for reads and writes; the standby residual is charged as leakage_w."
+      controller_pipeline:
+        kind: derived
+        source:
+          document: "https://docs.amd.com/r/en-US/pg276-axi-hbm/Performance"
+          location: "AMD PG276, Tables 1 and 2"
+        inputs:
+          - "Reference AXI HBM controller, Table 1 lists a maximum channel memory clock of 900 MHz = 0.9 GHz."
+          - "Global addressing adds 110 - 90 = 20 memory clocks for an open row and 128 - 108 = 20 clocks for a closed row, at the published minimum."
+          - "The routing increment is split evenly across outbound requests and inbound responses, or 20 / 2 = 10 cycles per direction."
+        scope: "Controller routing estimate from a published reference HBM controller. The v5p controller clock and pipeline are not documented."
       capacity:
         kind: published
         source:
@@ -276,57 +484,6 @@ unpublished:
   package.area_mm2:
     source: "https://docs.cloud.google.com/tpu/docs/v5p#system-architecture"
     scope: "TPU v5p compute die area. Google publishes the package layout without die dimensions."
-  memory.hbm.latency_ns:
-    source: "https://docs.cloud.google.com/tpu/docs/v5p#system-architecture"
-    scope: "TPU v5p installed HBM2e read latency from request to first data. Google publishes HBM capacity and bandwidth without access latency."
-  memory.hbm.energy_pj_per_bit:
-    source: "https://docs.cloud.google.com/tpu/docs/v5p#system-architecture"
-    scope: "TPU v5p. Incremental installed HBM2e access energy per bit, including controller and PHY. Google publishes TPU v5p peak rates, HBM capacity and bandwidth without chip, idle or per-unit power."
-  memory.hbm.leakage_w:
-    source: "https://docs.cloud.google.com/tpu/docs/v5p#system-architecture"
-    scope: "TPU v5p. Standby power of the six installed HBM2e stacks. Google publishes TPU v5p peak rates, HBM capacity and bandwidth without chip, idle or per-unit power."
-  compute.vpu.energy_pj_per_vector_op.rsqrt:
-    source: "https://docs.cloud.google.com/tpu/docs/v5p#system-architecture"
-    scope: "TPU v5p VPU. Incremental energy per rsqrt element operation. Google publishes TPU v5p peak rates, HBM capacity and bandwidth without chip, idle or per-unit power."
-  compute.vpu.energy_pj_per_vector_op.rotate:
-    source: "https://docs.cloud.google.com/tpu/docs/v5p#system-architecture"
-    scope: "TPU v5p VPU. Incremental energy per rotate element operation. Google publishes TPU v5p peak rates, HBM capacity and bandwidth without chip, idle or per-unit power."
-  compute.vpu.energy_pj_per_vector_op.exp:
-    source: "https://docs.cloud.google.com/tpu/docs/v5p#system-architecture"
-    scope: "TPU v5p VPU. Incremental energy per exp element operation. Google publishes TPU v5p peak rates, HBM capacity and bandwidth without chip, idle or per-unit power."
-  compute.vpu.energy_pj_per_vector_op.div:
-    source: "https://docs.cloud.google.com/tpu/docs/v5p#system-architecture"
-    scope: "TPU v5p VPU. Incremental energy per div element operation. Google publishes TPU v5p peak rates, HBM capacity and bandwidth without chip, idle or per-unit power."
-  compute.vpu.energy_pj_per_vector_op.convert:
-    source: "https://docs.cloud.google.com/tpu/docs/v5p#system-architecture"
-    scope: "TPU v5p VPU. Incremental energy per convert element operation. Google publishes TPU v5p peak rates, HBM capacity and bandwidth without chip, idle or per-unit power."
-  compute.vpu.energy_pj_per_vector_op.compare:
-    source: "https://docs.cloud.google.com/tpu/docs/v5p#system-architecture"
-    scope: "TPU v5p VPU. Incremental energy per compare element operation. Google publishes TPU v5p peak rates, HBM capacity and bandwidth without chip, idle or per-unit power."
-  compute.vpu.leakage_w:
-    source: "https://docs.cloud.google.com/tpu/docs/v5p#system-architecture"
-    scope: "TPU v5p. Static power of the two VPUs. Google publishes TPU v5p peak rates, HBM capacity and bandwidth without chip, idle or per-unit power."
-  compute.mxu.leakage_w:
-    source: "https://docs.cloud.google.com/tpu/docs/v5p#system-architecture"
-    scope: "TPU v5p. Static power of the eight MXUs. Google publishes TPU v5p peak rates, HBM capacity and bandwidth without chip, idle or per-unit power."
-  compute.mxu.weight_load_pj_per_pe.int4:
-    source: "https://docs.cloud.google.com/tpu/docs/v5p#system-architecture"
-    scope: "TPU v5p MXU. Incremental energy to load one int4 stationary weight into a processing element. Google publishes TPU v5p peak rates, HBM capacity and bandwidth without chip, idle or per-unit power."
-  compute.mxu.energy_pj_per_mac.int4:
-    source: "https://docs.cloud.google.com/tpu/docs/v5p#system-architecture"
-    scope: "TPU v5p MXU. Incremental energy per int4 multiply-accumulate. Google publishes TPU v5p peak rates, HBM capacity and bandwidth without chip, idle or per-unit power."
-  compute.mxu.weight_load_pj_per_pe.int8:
-    source: "https://docs.cloud.google.com/tpu/docs/v5p#system-architecture"
-    scope: "TPU v5p MXU. Incremental energy to load one int8 stationary weight into a processing element. Google publishes TPU v5p peak rates, HBM capacity and bandwidth without chip, idle or per-unit power."
-  compute.mxu.energy_pj_per_mac.int8:
-    source: "https://docs.cloud.google.com/tpu/docs/v5p#system-architecture"
-    scope: "TPU v5p MXU. Incremental energy per int8 multiply-accumulate. Google publishes TPU v5p peak rates, HBM capacity and bandwidth without chip, idle or per-unit power."
-  compute.mxu.weight_load_pj_per_pe.bf16:
-    source: "https://docs.cloud.google.com/tpu/docs/v5p#system-architecture"
-    scope: "TPU v5p MXU. Incremental energy to load one bf16 stationary weight into a processing element. Google publishes TPU v5p peak rates, HBM capacity and bandwidth without chip, idle or per-unit power."
-  compute.mxu.energy_pj_per_mac.bf16:
-    source: "https://docs.cloud.google.com/tpu/docs/v5p#system-architecture"
-    scope: "TPU v5p MXU. Incremental energy per bf16 multiply-accumulate. Google publishes TPU v5p peak rates, HBM capacity and bandwidth without chip, idle or per-unit power."
   package.installed_cost:
     source: "https://docs.cloud.google.com/tpu/docs/v5p"
     scope: "TPU v5p hardware. Google Cloud offers usage pricing without publishing an installed hardware acquisition price."
@@ -348,10 +505,6 @@ unpublished:
     row_bytes: 2048
     source: https://docs.cloud.google.com/tpu/docs/v5p
     scope: "TPU v5p TensorCore 2,048-byte embedding reads: issued indexed-read interval at workload concurrency"
-  memory.hbm.controller_pipeline:
-    row_bytes: 2048
-    source: https://docs.cloud.google.com/tpu/docs/v5p
-    scope: "TPU v5p TensorCore 2,048-byte embedding reads: request framing, stages and return service for the indexed workload"
   memory.hbm.indexed_consumer_intake:
     row_bytes: 2048
     source: https://docs.cloud.google.com/tpu/docs/v5p

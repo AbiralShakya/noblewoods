@@ -6,8 +6,9 @@ from functools import lru_cache
 from math import ceil, isclose
 
 from noblewoods.dram_timing import (
-    addressed_extents, addressed_units, configured_pseudochannels, controller_burst_bytes, host_request_links, interleaved_access,
-    interleaved_group, logical_access_bytes, untimed_request_bytes,
+    addressed_extents, addressed_units, column_host_request_bytes, configured_pseudochannels, controller_burst_bytes,
+    host_request_links, interleaved_access, interleaved_group, logical_access_bytes, request_transfer_links,
+    untimed_request_bytes,
 )
 from noblewoods.mappers.base import EvaluationError, link_path
 from noblewoods.marginal_trace import tracing
@@ -130,11 +131,13 @@ def _payload(level, link, read_bytes, write_bytes, *, sram_gap, gathers=(), carr
              independent_lines=(), dram_extents=(), staged=False):
     command = flit = 0.0
     burst = controller_burst_bytes(level)
-    request_visits = (host_request_links(level) if burst else level.request_path or ()).count(link)
+    request_visits = request_transfer_links(level).count(link)
     if not burst:
         visits = int(link == sram_gap) if staged else request_visits
         if visits:
-            command = visits * untimed_request_bytes(level, read_bytes, independent_lines)
+            command = visits * untimed_request_bytes(level, read_bytes, independent_lines, write_bytes)
+        if not staged and (host_visits := host_request_links(level).count(link)):
+            command += host_visits * column_host_request_bytes(level, read_bytes, independent_lines)
     elif level.dram_timing and request_visits:
         flit = request_visits * (level.controller_pipeline or {}).get("request_bytes", float())
         if flit:
@@ -186,6 +189,9 @@ def link_bytes(hw, access):
         paths = tuple(link for link in dict.fromkeys((*data, *(level.request_path or ()))) if link in branches)
         if not paths:
             continue
+        if framed := [link for link in paths if hw.links[link].packet_header_bytes]:
+            raise EvaluationError(f"hardware.links.{framed[0]}: placed branch service does not frame packets; "
+                                  "a placed branch carries unframed words")
         gap = hw.meta["fabric"]["memory"][level.name].get("sram_gap")
         for tensor, traffic in access[level.name].items():
             useful = logical_access_bytes(level, traffic)

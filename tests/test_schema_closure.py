@@ -31,6 +31,9 @@ def test_validated_non_idle_disclosures_cover_only_complete_alternatives():
     raw = design._read_mapping(path, check_finite=False)
     package_idle = raw["unpublished"]["package.static_power_w"]
     raw["unpublished"] = {"package.static_power_w": package_idle}
+    # Disclose the controller timing on a copy without the preset's controller estimate.
+    hbm = next(level for level in raw["memory"] if level["name"] == "hbm")
+    del hbm["controller_pipeline"], hbm["evidence"]["controller_pipeline"]
     source = package_idle["source"]
     energy = "memory.hbm.energy_pj_per_bit"
     write_energy = "memory.hbm.write_energy_pj_per_bit"
@@ -93,10 +96,7 @@ def test_disclosure_metadata_preserves_physical_validation():
 
 @pytest.mark.parametrize(("preset", "row_bytes", "indexed"), [
     ("aws_trainium2", [4, 2048, 4096], True),
-    ("google_tpu_v4", 2048, True),
-    ("google_tpu_v5p", 2048, True),
     ("google_tpu_v6e", 2048, True),
-    ("nvidia_h100_sxm", 2048, False),
 ])
 def test_row_scoped_hbm_disclosures_keep_quantitative_requirements(preset, row_bytes, indexed):
     raw = design._read_mapping(design._rate_paths()[preset], check_finite=False)
@@ -108,12 +108,7 @@ def test_row_scoped_hbm_disclosures_keep_quantitative_requirements(preset, row_b
     assert rows[f"{declaration}.row_bytes"]["status"] == "source_metadata"
     paths = [f"{pipeline}.{field}" for field in ("clock_ghz", "request_cycles", "response_cycles", "source")]
     if indexed:
-        granule = "memory.hbm.access_granularity_bytes"
-        if preset == "google_tpu_v4":
-            assert rows[granule]["status"] == "satisfied"
-            assert next(t for t in raw["memory"] if t["name"] == "hbm")["access_granularity_bytes"] == 512
-        else:
-            paths.append(granule)
+        paths.append("memory.hbm.access_granularity_bytes")
         paths.append("@any_of:memory.hbm.indexed_read_issue_ns|memory.hbm.random_access_efficiency")
     for path in paths:
         row = rows[path]
@@ -137,23 +132,59 @@ def test_row_scoped_hbm_disclosures_keep_quantitative_requirements(preset, row_b
     assert rows[f"{declaration}.row_bytes"] == "unclassified"
 
 
+def test_tpu_v4_states_estimated_hbm_indexed_service_and_controller_staging():
+    raw = design._read_mapping(design._rate_paths()["google_tpu_v4"], check_finite=False)
+    rows = {row["path"]: row for row in report(trace(raw))}
+    hbm = next(tier for tier in raw["memory"] if tier["name"] == "hbm")
+    assert hbm["access_granularity_bytes"] == 512
+    assert hbm["indexed_read_issue_ns"] == 3.413333333
+    assert hbm["controller_pipeline"]["clock_ghz"] == 1.171875
+    for field in ("memory.hbm.access_granularity_bytes", "memory.hbm.indexed_read_issue_ns",
+                  *(f"memory.hbm.controller_pipeline.{name}"
+                    for name in ("clock_ghz", "request_cycles", "response_cycles", "source"))):
+        assert rows[field]["status"] == "satisfied"
+    assert "unpublished.memory.hbm.controller_pipeline" not in {path.rpartition(".")[0] for path in rows}
+
+
+def test_tpu_v5p_controller_estimate_leaves_indexed_service_row_scoped():
+    raw = design._read_mapping(design._rate_paths()["google_tpu_v5p"], check_finite=False)
+    pipeline = "memory.hbm.controller_pipeline"
+    rows = {row["path"]: row for row in report(trace(raw))}
+
+    assert "unpublished" not in rows
+    assert pipeline not in raw["unpublished"]
+    for field in ("clock_ghz", "request_cycles", "response_cycles", "source"):
+        assert rows[f"{pipeline}.{field}"]["status"] == "satisfied"
+    for path in ("memory.hbm.access_granularity_bytes",
+                 "@any_of:memory.hbm.indexed_read_issue_ns|memory.hbm.random_access_efficiency"):
+        row = rows[path]
+        assert row["status"] == "missing_required"
+        assert all(not edge["provider"] for edge in row["evidence"])
+        assert any("row_bytes 2048" in edge["detail"] for edge in row["evidence"])
+
+
 def test_h100_static_disclosures_are_evidence_only_alongside_row_scoped_disclosures():
     preset = design._rate_paths()["nvidia_h100_sxm"]
     raw = design._hardware("nvidia_h100_sxm", preset.parent)
     rows = {row["path"]: row for row in report(trace(raw))}
-    fields = (
-        "links.hbm_phy.latency_ns", "links.hbm_phy.activity", "memory.hbm.energy_pj_per_bit",
-        "memory.hbm.latency_ns", "memory.hbm.leakage_w", "memory.hbm.write_latency_ns",
-    )
-    for field in fields:
+    for field in ("memory.hbm.latency_ns",):
         declaration = f"unpublished.{field}"
         assert rows[declaration]["status"] == "source_metadata"
         assert any(declaration in edge["detail"] for edge in rows[field]["evidence"])
         assert rows[field]["status"] != "satisfied"
-    for pair in (
-        ("links.hbm_phy.latency_ns", "links.hbm_phy.router_pipeline"),
-        ("memory.hbm.energy_pj_per_bit", "memory.hbm.write_energy_pj_per_bit"),
+    # Labeled estimates state the PHY timing, activity and energy, the HBM device energy, write timing,
+    # controller and the module idle.
+    for field in (
+        "links.hbm_phy.latency_ns", "links.hbm_phy.activity", "links.hbm_phy.energy_pj_per_bit",
+        "memory.hbm.energy_pj_per_bit", "memory.hbm.write_latency_ns", "package.static_power_w",
+        *(f"memory.hbm.controller_pipeline.{key}" for key in ("clock_ghz", "request_cycles", "response_cycles")),
     ):
-        row = rows["@any_of:" + "|".join(pair)]
-        assert row["status"] == "missing_required"
-        assert any(f"unpublished.{pair[0]}" in edge["detail"] for edge in row["evidence"])
+        assert rows[field]["status"] == "satisfied"
+        assert f"unpublished.{field}" not in rows
+    assert "unpublished.memory.hbm.controller_pipeline.row_bytes" not in rows
+    # The HBM3 request granule is stated (the 32-byte L2 sector), so it carries no row-scoped disclosure.
+    assert "unpublished.memory.hbm.access_granularity_bytes.row_bytes" not in rows
+    assert rows["memory.hbm.access_granularity_bytes"]["status"] == "satisfied"
+    pair = ("memory.hbm.energy_pj_per_bit", "memory.hbm.write_energy_pj_per_bit")
+    # The stated HBM device energy closes the read/write energy alternative, which leaves no open row.
+    assert "@any_of:" + "|".join(pair) not in rows or rows["@any_of:" + "|".join(pair)]["status"] == "satisfied"

@@ -29,10 +29,21 @@ def test_installed_hbm_row_disclosures(preset, row_bytes):
     completion = error.value.memory_completion
     assert completion["row_bytes"] == row_bytes
     assert set(completion["missing"]) == set(completion["unpublished"])
-    required = {"memory.hbm.controller_pipeline", "memory.hbm.random_access_efficiency"}
+    required = {"memory.hbm.random_access_efficiency"}
+    # H100 SXM and TPU v5p state estimated ready-request controllers; the other presets leave them undisclosed.
+    controller = "memory.hbm.controller_pipeline"
+    if preset in {"nvidia_h100_sxm", "google_tpu_v5p"}:
+        assert controller not in completion["missing"]
+    else:
+        required.add(controller)
     granule = "memory.hbm.access_granularity_bytes"
-    # TPU v4 publishes its 512 B tensor-DMA word; the other presets leave the granule undisclosed.
+    # TPU v4 publishes its 512 B tensor-DMA word and states estimated HBM command spacing and
+    # controller staging; its delivered indexed intake stays undisclosed.
     if preset == "google_tpu_v4":
+        assert not {granule, *required} & set(completion["missing"])
+        required = {"memory.hbm.indexed_consumer_intake"}
+    elif preset == "nvidia_h100_sxm":
+        # H100 SXM states the 32-byte L2 sector as its HBM3 request granule.
         assert granule not in completion["missing"]
     else:
         required.add(granule)
